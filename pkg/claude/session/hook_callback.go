@@ -65,8 +65,8 @@ type HookCallbackInput struct {
 	StandingOrderOnly bool `json:"-"`
 	// ToolResponse is the structured tool RESULT a PostToolUse carries.
 	// Its shape is per-tool; the only field tclaude reads today is Bash's
-	// backgroundTaskId, the handle for a `run_in_background` launch (see
-	// bgshell.go). Kept raw so an unknown/changed shape costs nothing.
+	// backgroundTaskId, the handle for a command running in the background,
+	// launched there or moved there mid-run (see bgshell.go). Kept raw so an unknown/changed shape costs nothing.
 	ToolResponse         json.RawMessage `json:"tool_response,omitempty"`
 	AgentType            string          `json:"agent_type,omitempty"`
 	AgentID              string          `json:"agent_id,omitempty"`

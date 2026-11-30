@@ -317,8 +317,9 @@ type Harness struct {
 	// BACKGROUND — detached from the turn, so the agent's turn ends while
 	// the command keeps running — and that names each such command in its
 	// hook stream well enough for tclaude to track it. Claude Code sets it
-	// true: its Bash tool takes `run_in_background: true` and its
-	// PostToolUse payload carries the resulting backgroundTaskId. Codex has
+	// true: its Bash tool takes `run_in_background: true` (or moves a
+	// foreground command to the background mid-run), and its PostToolUse
+	// payload carries the resulting backgroundTaskId. Codex has
 	// no equivalent mechanism and leaves it false, so nothing in the
 	// background-shell ledger, its liveness reconcile, or the "⚙+N" badge
 	// engages for a Codex agent. See db.BgShellSet (TCL-613).
