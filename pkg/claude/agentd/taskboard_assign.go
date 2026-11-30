@@ -103,7 +103,26 @@ func resolveTaskboardMember(g *db.AgentGroup, selector string) (agentID, conv st
 	notMember := func() error {
 		return fmt.Errorf("%s is not an active member of %s; an assignee must be", guideText(selector, 60), g.Name)
 	}
-	res, _, rerr := agent.ResolveSelector(selector)
+	res, matches, rerr := agent.ResolveSelector(selector)
+	if errors.Is(rerr, agent.ErrAmbiguous) {
+		// A name shared beyond the group: the group's own active member
+		// that answers to it is the assignee, when there is exactly one.
+		for _, m := range matches {
+			id, _ := db.AgentIDForConv(m.ConvID)
+			c := activeGroupMember(g, id)
+			if c == "" || id == agentID {
+				continue
+			}
+			if agentID != "" {
+				return "", "", fmt.Errorf("%s names more than one member of %s; use the agent id", guideText(selector, 60), g.Name)
+			}
+			agentID, conv = id, c
+		}
+		if agentID == "" {
+			return "", "", notMember()
+		}
+		return agentID, conv, nil
+	}
 	if rerr != nil || res.ConvID == "" {
 		return "", "", notMember()
 	}

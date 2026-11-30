@@ -240,6 +240,61 @@ func TestResolveSelector_AmbiguousByTitle(t *testing.T) {
 	require.Len(t, matches, 2)
 }
 
+// TestResolveSelector_NameReusedAfterRetire: a worker spawned as "codec"
+// after an earlier "codec" was retired shares its title with the retired
+// one's conversation. The name means the live agent, not an ambiguity.
+func TestResolveSelector_NameReusedAfterRetire(t *testing.T) {
+	setupTestDB(t)
+	const oldConv = "0dd00000-2222-3333-4444-555555555555"
+	const newConv = "9e000000-2222-3333-4444-555555555555"
+	upsertConvIndex(t, oldConv, "codec", "", "")
+	upsertConvIndex(t, newConv, "codec", "", "")
+	oldID, _, err := db.EnsureAgentForConv(oldConv, "spawn")
+	require.NoError(t, err)
+	retired, err := db.RetireAgentByID(oldID, "operator", "done")
+	require.NoError(t, err)
+	require.True(t, retired)
+	_, _, err = db.EnsureAgentForConv(newConv, "spawn")
+	require.NoError(t, err)
+
+	r, _, err := resolveSelector("codec")
+	require.NoError(t, err, "the live agent wins over a retired namesake")
+	assert.Equal(t, newConv, r.ConvID)
+
+	// A plain conversation with the same title is history too.
+	upsertConvIndex(t, "70000000-2222-3333-4444-555555555555", "codec", "", "")
+	r, _, err = resolveSelector("codec")
+	require.NoError(t, err)
+	assert.Equal(t, newConv, r.ConvID)
+
+	// Only retired namesakes left: still ambiguous, no live one to prefer.
+	_, err = db.RetireAgent(newConv, "operator", "done")
+	require.NoError(t, err)
+	_, matches, err := resolveSelector("codec")
+	require.True(t, errors.Is(err, errAmbiguous), "expected errAmbiguous, got %v", err)
+	assert.Len(t, matches, 3)
+}
+
+// TestResolveSelector_TitleKeptAcrossGenerations: an agent's earlier
+// generation keeps its title; the name resolves to the current one.
+func TestResolveSelector_TitleKeptAcrossGenerations(t *testing.T) {
+	setupTestDB(t)
+	const convOld = "11111111-aaaa-bbbb-cccc-0000000000aa"
+	const convNew = "22222222-aaaa-bbbb-cccc-0000000000bb"
+	upsertConvIndex(t, convOld, "keeper", "", "")
+	upsertConvIndex(t, convNew, "keeper", "", "")
+	agentID, _, err := db.EnsureAgentForConv(convOld, "spawn")
+	require.NoError(t, err)
+	require.NoError(t, db.LinkConvToAgent(convNew, agentID, db.ConvRoleHead, "reincarnate"))
+	moved, err := db.SetAgentCurrentConv(agentID, convOld, convNew)
+	require.NoError(t, err)
+	require.True(t, moved)
+
+	r, _, err := resolveSelector("keeper")
+	require.NoError(t, err)
+	assert.Equal(t, convNew, r.ConvID)
+}
+
 func TestResolveSelector_NotFound(t *testing.T) {
 	setupTestDB(t)
 	_, _, err := resolveSelector("nope-no-such-conv")
