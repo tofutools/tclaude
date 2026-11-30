@@ -179,6 +179,73 @@ func TestDashboardSnapshot_BgShellCountSurvivesMainAgentStop(t *testing.T) {
 	assert.Equal(t, session.StatusIdle, got.State.Status, "nothing left running: plain idle")
 }
 
+// Scenario (tk_25f1a75e): the agent runs a long command in the FOREGROUND,
+// it outlives Bash's two-minute timeout, and Claude Code moves it to the
+// background instead of killing it. The PostToolUse carries no
+// run_in_background, only the task id (and timedOutAfterMs) in its
+// response, and the agent's turn then ends while the command runs on. The
+// ledger used to require run_in_background, so the agent read as plain idle
+// with no background shell and a coordinator could nudge or retire it.
+func TestDashboardSnapshot_BgShellCountsACommandMovedToTheBackground(t *testing.T) {
+	const conv = "bgmv-1111-2222-3333-4444"
+	const label = "spwn-bgmv"
+	const command = "timeout 1500 go run ./cmd/sim -j 4 options-tabs"
+
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	t.Cleanup(agentd.ResetBgShellReconcileCacheForTest)
+	var mu sync.Mutex
+	live := []string{"/bin/bash -c source snapshot.sh && eval '" + command + "' < /dev/null"}
+	t.Cleanup(agentd.SetBgShellDescendantCommandLinesForTest(func(int) ([]string, bool) {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]string(nil), live...), true
+	}))
+
+	f := newFlow(t)
+	f.HaveGroup("squad")
+	f.HaveAliveSession(conv, label, "tmux-bgmv", f.TestCwd("bgmv"))
+	f.HaveMember("squad", conv)
+	cwd := f.TestCwd("bgmv")
+
+	apply := func(in session.HookCallbackInput) {
+		t.Helper()
+		agentd.ResetBgShellReconcileCacheForTest()
+		require.NoError(t, session.ApplyHook(in, label), "ApplyHook(%s)", in.HookEventName)
+	}
+	member := func() *dashMember {
+		t.Helper()
+		agentd.ResetBgShellReconcileCacheForTest()
+		m := findDashMember(fetchDashSnapshot(t, agentd.BuildDashboardHandlerForTest()), "squad", conv)
+		require.NotNil(t, m, "agent %s missing from group squad members", conv)
+		return m
+	}
+
+	// The PostToolUse of a foreground Bash that timed out into the
+	// background, in the shape Claude Code wrote to the transcript.
+	toolInput, _ := json.Marshal(map[string]any{"command": command, "description": "run the sims"})
+	toolResponse, _ := json.Marshal(map[string]any{
+		"stdout": "", "stderr": "", "interrupted": false, "isImage": false,
+		"noOutputExpected": false, "backgroundTaskId": "b9gx7er28", "timedOutAfterMs": 120000,
+	})
+	apply(session.HookCallbackInput{
+		HookEventName: "PostToolUse", ToolName: "Bash", ConvID: conv, Cwd: cwd,
+		ToolInput: toolInput, ToolResponse: toolResponse,
+	})
+	apply(session.HookCallbackInput{HookEventName: "Stop", ConvID: conv, Cwd: cwd})
+	got := member()
+	assert.Equal(t, 1, got.State.BgShellCount, "the moved command is a background shell")
+	assert.Equal(t, session.StatusMainAgentIdle, got.State.Status, "an agent waiting on it is not idle")
+	assert.Equal(t, "1 background shell running", got.State.StatusDetail)
+
+	// The command finishes (no hook fires): the reconcile retires it.
+	mu.Lock()
+	live = nil
+	mu.Unlock()
+	got = member()
+	assert.Zero(t, got.State.BgShellCount, "a finished command is retired by the process reconcile")
+	assert.Equal(t, session.StatusIdle, got.State.Status, "nothing left running: plain idle")
+}
+
 // The half the earlier investigation thought impossible: a background
 // shell that simply FINISHES fires no hook at all, so the badge can only
 // clear if the daemon notices the process is gone. This drives the real

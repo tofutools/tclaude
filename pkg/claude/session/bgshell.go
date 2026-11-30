@@ -121,9 +121,19 @@ func pluralize(n int, noun string) string {
 }
 
 // bgShellLaunch decodes a PostToolUse payload into a background-shell
-// launch. ok is false for anything that is not a successful `Bash` call
-// carrying run_in_background — the overwhelmingly common case, since this
-// runs on every tool hook.
+// launch. ok is false for anything that is not a `Bash` call that ended up
+// in the background — the overwhelmingly common case, since this runs on
+// every tool hook.
+//
+// A command can get there two ways, and both count:
+//   - run_in_background in tool_input: launched in the background.
+//   - a backgroundTaskId in tool_response with no run_in_background: a
+//     FOREGROUND command Claude Code moved to the background mid-run, either
+//     because it outlived its timeout (the response then carries
+//     timedOutAfterMs) or because the user backgrounded it. It keeps
+//     running past the turn exactly like a launched one. Requiring
+//     run_in_background missed these, so an agent waiting on such a command
+//     read as plain idle.
 //
 // A missing backgroundTaskId yields an empty id rather than a rejection:
 // the launch DID happen (run_in_background said so), and db.BgShellSet.Add
@@ -136,13 +146,16 @@ func bgShellLaunch(input HookCallbackInput) (id, command string, ok bool) {
 		return "", "", false
 	}
 	var in bgShellToolInput
-	if err := json.Unmarshal(input.ToolInput, &in); err != nil || !in.RunInBackground {
+	if err := json.Unmarshal(input.ToolInput, &in); err != nil {
 		return "", "", false
 	}
 	var resp bgShellToolResponse
 	// A tool_response that is absent, or not an object at all, is not a
-	// reason to drop the launch — only to lose the id.
+	// reason to drop a run_in_background launch — only to lose the id.
 	_ = json.Unmarshal(input.ToolResponse, &resp)
+	if !in.RunInBackground && resp.BackgroundTaskID == "" {
+		return "", "", false
+	}
 	return resp.BackgroundTaskID, in.Command, true
 }
 
