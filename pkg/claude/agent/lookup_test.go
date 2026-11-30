@@ -293,6 +293,18 @@ func TestResolveSelector_TitleKeptAcrossGenerations(t *testing.T) {
 	r, _, err := resolveSelector("keeper")
 	require.NoError(t, err)
 	assert.Equal(t, convNew, r.ConvID)
+
+	// Renamed since: the earlier generation's title is not a name of the
+	// agent any more, even beside a retired namesake.
+	upsertConvIndex(t, convNew, "decoder", "", "")
+	const retiredKeeper = "33333333-aaaa-bbbb-cccc-0000000000cc"
+	upsertConvIndex(t, retiredKeeper, "keeper", "", "")
+	retiredID, _, err := db.EnsureAgentForConv(retiredKeeper, "spawn")
+	require.NoError(t, err)
+	_, err = db.RetireAgentByID(retiredID, "operator", "done")
+	require.NoError(t, err)
+	_, _, err = resolveSelector("keeper")
+	require.True(t, errors.Is(err, errAmbiguous), "a renamed agent no longer answers to its old name: %v", err)
 }
 
 func TestResolveSelector_NotFound(t *testing.T) {
@@ -952,6 +964,13 @@ func TestResolveAgentForResume(t *testing.T) {
 		got, err = resolveAgentForResume("bob")
 		require.NoError(t, err)
 		assert.Equal(t, head, got)
+
+		// With another conversation of that title, the old generation
+		// still does not lead to its successor, which is named otherwise.
+		require.NoError(t, db.UpsertConvIndex(&db.ConvIndexRow{ConvID: "dddddddd-1111-2222-3333-444444444444", CustomTitle: "bob-r-1"}))
+		got, err = resolveAgentForResume("bob-r-1")
+		require.NoError(t, err)
+		assert.Empty(t, got)
 	})
 	t.Run("an unknown name is a miss", func(t *testing.T) {
 		got, err := resolveAgentForResume("nobody")

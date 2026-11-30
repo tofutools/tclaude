@@ -413,23 +413,24 @@ func resolveAgentForResume(selector string) (string, error) {
 }
 
 // soleLiveAgent picks, among several conversations sharing a title, the one
-// live agent they lead to, or nil when none or more than one is live. A name
-// is reused: a worker spawned as "codec" after an earlier "codec" was retired
-// shares its title with the retired one's conversations, and the earlier
-// generations of an agent keep its title too. Those are history, and a name
-// means the agent that answers to it now. Two live agents with one name stay
-// ambiguous: only an agent id tells them apart.
+// that is a live agent's current generation, or nil when none or more than
+// one is. A name is reused: a worker spawned as "codec" after an earlier
+// "codec" was retired shares its title with the retired one's conversation.
+// That is history, and a name means the agent that answers to it now. Only a
+// match that is itself the current generation counts: an earlier generation
+// keeps the title its agent had then, and an agent renamed since must not
+// still answer to its old name through it. Two live agents with one name
+// stay ambiguous: only an agent id tells them apart.
 func soleLiveAgent(matches []*resolved) *resolved {
 	live := ""
 	for _, m := range matches {
-		head := db.ResolveLatestConv(m.ConvID)
-		if ok, err := db.IsLiveAgentConv(head); err != nil || !ok {
+		if ok, err := db.IsLiveAgentConv(m.ConvID); err != nil || !ok {
 			continue
 		}
-		if live != "" && live != head {
+		if live != "" && live != m.ConvID {
 			return nil
 		}
-		live = head
+		live = m.ConvID
 	}
 	if live == "" {
 		return nil

@@ -107,7 +107,12 @@ func resolveTaskboardMember(g *db.AgentGroup, selector string) (agentID, conv st
 	if errors.Is(rerr, agent.ErrAmbiguous) {
 		// A name shared beyond the group: the group's own active member
 		// that answers to it is the assignee, when there is exactly one.
+		// Only a current generation answers to its title: an earlier one
+		// keeps the name its agent had then.
 		for _, m := range matches {
+			if live, err := db.IsLiveAgentConv(m.ConvID); err != nil || !live {
+				continue
+			}
 			id, _ := db.AgentIDForConv(m.ConvID)
 			c := activeGroupMember(g, id)
 			if c == "" || id == agentID {
