@@ -50,6 +50,16 @@ func TestBgShellLaunch_RecognisesOnlyBackgroundedBash(t *testing.T) {
 	_, _, ok = bgShellLaunch(bashPostToolUse("ls", false, ""))
 	assert.False(t, ok, "a FOREGROUND Bash is not a background shell")
 
+	// A foreground Bash that Claude Code moved to the background mid-run
+	// (it outlived its timeout, or the user backgrounded it): no
+	// run_in_background, but the response hands back a task id, and the
+	// command keeps running past the turn.
+	moved := bashPostToolUse("timeout 1500 go run ./cmd/sim", false, "task-moved")
+	id, command, ok = bgShellLaunch(moved)
+	require.True(t, ok, "a command moved to the background is a launch too")
+	assert.Equal(t, "task-moved", id)
+	assert.Equal(t, "timeout 1500 go run ./cmd/sim", command)
+
 	// Every other tool hook flows through this decoder; none may match.
 	notBash := bashPostToolUse("npm run dev", true, "task-abc")
 	notBash.ToolName = "Read"

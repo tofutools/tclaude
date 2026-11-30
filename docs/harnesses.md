@@ -373,7 +373,9 @@ default; your own configuration rules.
   [Default resolution](spawning-and-lifecycle.md#default-resolution).
 - **Background shells and monitors** are tracked per task, so an agent waiting
   on one shows `⚙+N` / `👁+N` instead of `idle` in the
-  [dashboard](dashboard.md).
+  [dashboard](dashboard.md). A background shell is either a `Bash` call with
+  `run_in_background`, or a foreground one Claude Code moved to the background
+  (it outlived its timeout, or you backgrounded it).
 
 ### Relocated config, and what that means for `claude mcp`
 
