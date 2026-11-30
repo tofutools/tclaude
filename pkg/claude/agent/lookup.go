@@ -280,6 +280,9 @@ func tryResolve(selector string) (*resolved, []*resolved, error) {
 		return matches[0], nil, nil
 	}
 	if len(matches) > 1 {
+		if live := soleLiveAgent(matches); live != nil {
+			return live, nil, nil
+		}
 		return nil, matches, errAmbiguous
 	}
 
@@ -407,6 +410,33 @@ func resolveAgentForResume(selector string) (string, error) {
 		return "", nil
 	}
 	return res.ConvID, nil
+}
+
+// soleLiveAgent picks, among several conversations sharing a title, the one
+// that is a live agent's current generation, or nil when none or more than
+// one is. A name is reused: a worker spawned as "codec" after an earlier
+// "codec" was retired shares its title with the retired one's conversation.
+// That is history, and a name means the agent that answers to it now. Only a
+// match that is itself the current generation counts: an earlier generation
+// keeps the title its agent had then, and an agent renamed since must not
+// still answer to its old name through it. Two live agents with one name
+// stay ambiguous: only an agent id tells them apart.
+func soleLiveAgent(matches []*resolved) *resolved {
+	live := ""
+	for _, m := range matches {
+		if ok, err := db.IsLiveAgentConv(m.ConvID); err != nil || !ok {
+			continue
+		}
+		if live != "" && live != m.ConvID {
+			return nil
+		}
+		live = m.ConvID
+	}
+	if live == "" {
+		return nil
+	}
+	row, _ := db.GetConvIndex(live)
+	return &resolved{ConvID: live, Row: row}
 }
 
 // isAgentHead reports whether convID is the current generation of an agent.

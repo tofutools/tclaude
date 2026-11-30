@@ -292,3 +292,54 @@ func TestTaskboardHolderProtections(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.NotContains(t, rec.Body.String(), task.ID)
 }
+
+// Scenario (reported): a lead spawns a worker "codec" after an earlier
+// "codec" was retired. The retired one's conversation still carries the
+// title, which made the name ambiguous: assign said "not an active member"
+// and send said "matches multiple conversations". The name means the live
+// worker, for both. A live namesake in another group leaves send ambiguous
+// (only an agent id tells two live agents apart), but assign picks the
+// group's own member.
+func TestTaskboardAssignAndSendByAReusedName(t *testing.T) {
+	h := newTaskboardAssignFlow(t)
+	const oldCodec, newCodec, otherCodec = "codec-old-0001", "codec-new-0002", "codec-else-0003"
+	codec := func(c string) {
+		h.f.HaveConvWithTitle(c, "codec")
+		_, _, err := db.EnsureAgentForConv(c, "spawn")
+		require.NoError(t, err)
+	}
+	codec(oldCodec)
+	codec(newCodec)
+	h.f.HaveMember("crew", oldCodec)
+	_, err := db.RetireAgent(oldCodec, "operator", "done")
+	require.NoError(t, err)
+	h.f.HaveMember("crew", newCodec)
+	task := h.add("snapshot codec", "")
+
+	send := func() (int, string) {
+		rec := h.call(h.lead, http.MethodPost, "/v1/messages", map[string]any{"to": "codec", "subject": "hi", "body": "start"})
+		return rec.Code, rec.Body.String()
+	}
+	code, body := send()
+	require.Equal(t, http.StatusOK, code, "send by name reaches the live worker: %s", body)
+	assert.Equal(t, []string{"hi"}, tbInboxSubjects(t, newCodec))
+
+	code, body = h.post(h.lead, task.ID, "assign", map[string]any{"to": "codec"})
+	require.Equal(t, http.StatusOK, code, "assign by name: %s", body)
+	var got tbAssignTask
+	require.NoError(t, json.Unmarshal([]byte(body), &got))
+	require.NotNil(t, got.Assignee)
+	assert.Equal(t, tbAgentID(t, newCodec), got.Assignee.AgentID)
+
+	// A second live "codec", in another group.
+	codec(otherCodec)
+	h.f.HaveGroup("elsewhere")
+	h.f.HaveMember("elsewhere", otherCodec)
+	code, body = send()
+	assert.Equal(t, http.StatusConflict, code, "two live agents share the name: %s", body)
+	again := h.add("codec follow-up", "")
+	code, body = h.post(h.lead, again.ID, "assign", map[string]any{"to": "codec"})
+	require.Equal(t, http.StatusOK, code, "assign takes crew's own codec: %s", body)
+	require.NoError(t, json.Unmarshal([]byte(body), &got))
+	assert.Equal(t, tbAgentID(t, newCodec), got.Assignee.AgentID)
+}
