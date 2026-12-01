@@ -8,5 +8,21 @@
   "vulnerabilityAlerts": {
     "enabled": true,
     "schedule": ["at any time"]
-  }
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The filtered-proxy smoke pins of pi, kept in step with scripts/ci/pi/package.json",
+      "managerFilePatterns": [
+        "/^scripts/filtered-proxy-smoke/lib/harnesses\\.sh$/",
+        "/^pkg/claude/session/filtered_network_model_endpoint_smoke_test\\.go$/"
+      ],
+      "matchStrings": [
+        "HARNESS_PI_VERSION=\"(?<currentValue>[^\"]+)\"",
+        "filteredPiPinnedVersion = \"(?<currentValue>[^\"]+)\""
+      ],
+      "depNameTemplate": "@earendil-works/pi-coding-agent",
+      "datasourceTemplate": "npm"
+    }
+  ]
 }
