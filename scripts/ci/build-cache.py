@@ -171,11 +171,18 @@ def main():
             output.write(f"save={'true' if allowed else 'false'}\n")
     elif operation == "prune":
         # A failed/no-op save must never discard the last usable snapshot.
+        # The cache list also lags a fresh save, so a missing snapshot is
+        # normal: keep the old caches and let the next run prune them.
+        # Housekeeping like prepare's, so it never fails the job.
         if not any(e["ref"] == "refs/heads/main" and e["key"] == key for e in entries):
-            raise SystemExit("new build snapshot not found; retaining old caches")
+            print(f"::notice title=build cache not pruned::{key} is not listed yet; retaining old caches")
+            return
         for entry in obsolete(entries, prefix, key):
-            if delete(repo, entry):
-                print(f"Deleted previous build snapshot {entry['key']} ({entry['size_in_bytes']} bytes)")
+            try:
+                if delete(repo, entry):
+                    print(f"Deleted previous build snapshot {entry['key']} ({entry['size_in_bytes']} bytes)")
+            except (subprocess.CalledProcessError, OSError, ValueError) as error:
+                print(f"::warning title=cache not pruned::{entry['key']}: {error}")
     else:
         raise SystemExit("expected prepare or prune")
 

@@ -1,6 +1,11 @@
+import contextlib
 import importlib.util
+import io
+import os
 from pathlib import Path
+import subprocess
 import unittest
+from unittest import mock
 
 spec = importlib.util.spec_from_file_location("build_cache", Path(__file__).with_name("build-cache.py"))
 cache = importlib.util.module_from_spec(spec)
@@ -108,6 +113,34 @@ class CachePolicyTests(unittest.TestCase):
         order = sorted(times, key=lambda t: cache.created({"created_at": t}))
         self.assertEqual(order, ["2026-11-14T19:09:14Z", "2026-11-14T19:09:14.76Z",
                                  "2026-11-14T19:09:14.764Z", "2026-11-14T19:09:14.7640001Z"])
+
+    def prune(self, entries, delete):
+        env = {"GITHUB_REF": "refs/heads/main", "GITHUB_REPOSITORY": "o/r"}
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, env), \
+                mock.patch.object(cache, "caches", return_value=entries), \
+                mock.patch.object(cache, "delete", side_effect=delete) as deleted, \
+                mock.patch("sys.argv", ["build-cache.py", "prune", "ours-", "ours-new"]), \
+                contextlib.redirect_stdout(out):
+            cache.main()  # must return, never SystemExit: pruning is housekeeping
+        return out.getvalue(), [c.args[1]["key"] for c in deleted.call_args_list]
+
+    def test_prune_retains_old_caches_without_failing_when_the_new_snapshot_is_not_listed_yet(self):
+        out, deleted = self.prune([{"ref": "refs/heads/main", "key": "ours-old", "size_in_bytes": 1}],
+                                  lambda repo, entry: True)
+        self.assertEqual(deleted, [])
+        self.assertIn("::notice title=build cache not pruned::ours-new", out)
+
+    def test_prune_warns_and_continues_when_a_delete_fails(self):
+        def delete(repo, entry):
+            if entry["key"] == "ours-a":
+                raise subprocess.CalledProcessError(1, "gh")
+            return True
+        entries = [{"ref": "refs/heads/main", "key": k, "size_in_bytes": 1} for k in ("ours-new", "ours-a", "ours-b")]
+        out, deleted = self.prune(entries, delete)
+        self.assertEqual(deleted, ["ours-a", "ours-b"])
+        self.assertIn("::warning title=cache not pruned::ours-a", out)
+        self.assertIn("Deleted previous build snapshot ours-b", out)
 
 
 if __name__ == "__main__":
