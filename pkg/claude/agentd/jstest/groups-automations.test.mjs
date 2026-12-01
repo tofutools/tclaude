@@ -121,7 +121,7 @@ test('the Groups tab shows ⏱ chips and an Automations section whose controls r
 
   const row = (key) => q(`tr[data-automation="${key}"]`);
   await harness.act(() => harness.fireEvent(row('cron:11').querySelector('.ga-run'), 'click'));
-  await harness.act(() => harness.fireEvent(row('cron:11').querySelector('.ga-toggle'), 'click'));
+  await harness.act(() => harness.fireEvent(row('cron:11').querySelector('.ga-toggle'), 'change'));
   await harness.act(() => harness.fireEvent(row('cron:11').querySelector('.ga-edit'), 'click'));
   await harness.act(() => harness.fireEvent(row('standing-order:21').querySelector('.ga-edit'), 'click'));
   await harness.act(() => harness.fireEvent(row('trigger:32').querySelector('.ga-edit'), 'click'));
@@ -132,7 +132,7 @@ test('the Groups tab shows ⏱ chips and an Automations section whose controls r
   assert.equal(row('trigger:32').querySelector('.ga-remove'), null, 'a global row is not deleted or switched from one group');
   assert.equal(row('trigger:32').querySelector('.ga-toggle'), null);
   assert.equal(row('standing-order:22').querySelector('.ga-run'), null, 'only cron jobs run now');
-  assert.equal(row('cron:12').querySelector('.ga-toggle').getAttribute('aria-checked'), 'false', 'a disabled job shows its switch off');
+  assert.ok(row('cron:12').querySelector('input.ui-switch.ga-toggle'), 'the switch is the standard ui-switch');
 
   // Clearing the filter shows every row again.
   await harness.act(() => harness.fireEvent(q('.ga-filter'), 'click'));

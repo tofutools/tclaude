@@ -21,7 +21,7 @@
 import { h } from 'preact';
 import { useEffect } from 'preact/hooks';
 import htm from 'htm';
-import { Button } from './ui-components.js';
+import { Button, Switch } from './ui-components.js';
 import { FusedSection } from './groups-processes.js';
 import { ResourceTable } from './groups-resources.js';
 import { PencilIcon, TrashIcon } from './row-icons.js';
@@ -133,8 +133,10 @@ function ClockIcon() {
   return html`<svg class="ga-clock" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 4.6V8l2.3 1.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
 }
 
+// A chip is a ui-tag that opens something, so it is a button that must not
+// look like one (data-ui-exempt).
 function Chip({ count, title, active, onClick, attrs = {} }) {
-  return html`<button type="button" class=${`ga-chip${active ? ' active' : ''}`} title=${title} aria-label=${title}
+  return html`<button type="button" data-ui-exempt class=${`ui-tag ui-tag-accent ga-chip${active ? ' active' : ''}`} title=${title} aria-label=${title}
     onClick=${(event) => { event.preventDefault(); event.stopPropagation(); onClick(); }} ...${attrs}><${ClockIcon} />${count}</button>`;
 }
 
@@ -195,8 +197,8 @@ function AutomationRow({ row, group, editable, dim }) {
     <td><span class="id">${row.when || '—'}</span></td>
     <td class="gr-timecell"><span class="last-hook" title=${timeTitle}>${timeText}</span></td>
     <td>${controls
-      ? html`<button type="button" class=${`ga-toggle${row.enabled ? ' on' : ''}`} role="switch" aria-checked=${row.enabled ? 'true' : 'false'}
-          title=${toggleTitle} aria-label=${toggleTitle} onClick=${() => act(verbs.toggle, item)}></button>`
+      ? html`<${Switch} class="ga-toggle" checked=${row.enabled} title=${toggleTitle} aria-label=${toggleTitle}
+          onChange=${() => act(verbs.toggle, item)} />`
       : html`<span class="gq-dim">${row.enabled ? 'on' : 'off'}</span>`}</td>
   </tr>`;
 }
