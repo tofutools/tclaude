@@ -22,12 +22,16 @@ function sameGroup(group, name, id) {
   return !!id && Number.isFinite(gid) && Number(id) === gid;
 }
 
+// memberKeys maps each key a job may name a member by (agent id or conv id)
+// to that member's own key (memberAgentKey) and label, so a job naming only
+// a conv counts on the member's chip like one naming its agent.
 function memberKeys(group) {
   const agents = new Map();
   for (const m of group?.members || []) {
     const label = m.title || m.name || m.label || m.agent_id || m.conv_id || '';
-    if (m.agent_id) agents.set(`a:${m.agent_id}`, label);
-    if (m.conv_id) agents.set(`c:${m.conv_id}`, label);
+    const own = memberAgentKey(m);
+    if (m.agent_id) agents.set(`a:${m.agent_id}`, { key: own, label });
+    if (m.conv_id) agents.set(`c:${m.conv_id}`, { key: own, label });
   }
   return agents;
 }
@@ -85,7 +89,8 @@ export function triggerState(rule, now = Date.now()) {
 export function groupAutomationRows(group, { crons = [], orders = [], triggers = [] } = {}) {
   if (!group) return [];
   const members = memberKeys(group);
-  const labelOf = (key) => members.get(key) || '';
+  const labelOf = (key) => members.get(key)?.label || '';
+  const ownKey = (key) => members.get(key)?.key || '';
   const rows = [];
   for (const job of crons) {
     // A job addressed to one agent need not belong to a group (group_id 0):
@@ -94,9 +99,10 @@ export function groupAutomationRows(group, { crons = [], orders = [], triggers =
     if (!sameGroup(group, job.group_name, job.group_id) && !(agentKey && members.has(agentKey))) continue;
     rows.push({
       kind: 'cron', id: job.id, item: job, name: job.name || `cron #${job.id}`,
-      agentKey, agentLabel: agentKey ? (labelOf(agentKey) || job.target_label || '') : '',
+      agentKey: ownKey(agentKey), agentLabel: agentKey ? (labelOf(agentKey) || job.target_label || '') : '',
       when: cronWhen(job), last: job.last_run_at || '', lastStatus: job.last_run_status || '',
-      next: job.next_due_at || '', enabled: !!job.enabled, global: false,
+      // A disabled job keeps a computed due time; it is not due.
+      next: job.enabled ? (job.next_due_at || '') : '', enabled: !!job.enabled, global: false,
       heavy: job.action_kind === 'spawn',
     });
   }
@@ -111,7 +117,7 @@ export function groupAutomationRows(group, { crons = [], orders = [], triggers =
     if (!here) continue;
     rows.push({
       kind: 'standing-order', id: order.id, item: order, name: order.name || `order #${order.id}`,
-      agentKey: members.has(agentKey) ? agentKey : '', agentLabel: labelOf(agentKey) || (t.role ? `role ${t.role}` : ''),
+      agentKey: ownKey(agentKey), agentLabel: labelOf(agentKey) || (t.role ? `role ${t.role}` : ''),
       when: orderWhen(order), last: order.last_evaluation?.at || '', lastStatus: order.last_evaluation?.outcome || '',
       next: '', enabled: !!order.enabled, global,
       heavy: !!(order.trigger?.match_regex || (order.trigger?.selectors || []).length),

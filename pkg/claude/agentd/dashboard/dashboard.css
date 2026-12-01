@@ -14097,8 +14097,6 @@ body.wizard #activity-performance .debug-table td {
 .trigger-add-actions { display: flex; gap: 7px; }
 .trigger-permission-warning { padding: 8px 10px; border: 1px solid #614d14; border-radius: 6px; color: #e3b341; background: #2b2208; font-size: 11px; }
 
-/* Per-group triggers are a deliberately small projection: collapsed by
-   default, read-only, capped to five rows, and linked back to Automations. */
 
 @media (max-width: 900px) {
   .triggers-table { table-layout: auto; min-width: 980px; }

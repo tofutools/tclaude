@@ -181,3 +181,76 @@ test('untilText reads a future instant', async (t) => {
   assert.equal(untilText('2026-01-03T00:00:00Z', now), 'in 2d');
   assert.equal(untilText('nope', now), '');
 });
+
+test('a job naming only a member\'s conv counts on that member; a disabled job shows no next run', async (t) => {
+  const harness = await createPreactHarness(t);
+  const model = await harness.importDashboardModule('js/group-automations-model.js');
+  const rows = model.groupAutomationRows(alpha, { crons: [
+    { id: 41, name: 'conv only', group_id: 0, target_kind: 'conv', target_conv: 'cv_dev', interval_seconds: 60, enabled: true, next_due_at: '2099-01-01T00:00:00Z' },
+    { id: 42, name: 'off', group_id: 3, group_name: 'alpha', target_kind: 'group', interval_seconds: 60, enabled: false, next_due_at: '2000-01-01T00:00:00Z' },
+  ] });
+  const byId = Object.fromEntries(rows.map((r) => [r.id, r]));
+  assert.equal(byId[41].agentKey, 'a:ag_dev', 'keyed as the member row keys itself');
+  assert.equal(model.automationCounts(rows).byAgent.get('a:ag_dev'), 1);
+  assert.equal(byId[41].next, '2099-01-01T00:00:00Z');
+  assert.equal(byId[42].next, '', 'a disabled job is not due');
+});
+
+test('the poll re-reads the jobs only; a change re-reads triggers too; a failing source keeps the other\'s data', async (t) => {
+  const harness = await createPreactHarness(t);
+  const store = await harness.importDashboardModule('js/group-automations-store.js');
+  const prev = { crons: [{ id: 1 }], orders: [], triggers: [{ id: 9 }], loaded: true, jobs: true };
+  let triggerReads = 0;
+  const data = await store.loadGroupAutomations({ loadJobs: async () => [{ kind: 'cron', cron: { id: 2 } }], loadTriggers: null }, prev);
+  assert.deepEqual(data.crons.map((c) => c.id), [2]);
+  assert.deepEqual(data.triggers, [], 'no trigger loader: none readable');
+  await assert.rejects(
+    store.loadGroupAutomations({ loadJobs: async () => { throw new Error('jobs down'); }, loadTriggers: async () => { triggerReads += 1; return [{ id: 10 }]; } }, prev),
+    (error) => {
+      assert.equal(error.message, 'jobs down');
+      assert.deepEqual(error.data.crons.map((c) => c.id), [1], 'the failed source keeps its last data');
+      assert.deepEqual(error.data.triggers.map((r) => r.id), [10], 'the other source still lands');
+      return true;
+    },
+  );
+  assert.equal(triggerReads, 1);
+
+  // Through the hook: mount reads both, the poll only the jobs, a change both.
+  const controller = await harness.importDashboardModule('js/jobs-controller.js');
+  let jobs = 0; let rules = 0; let clock = 0;
+  const actions = { loadAutomationJobs: async () => { jobs += 1; return []; }, loadTriggers: async () => { rules += 1; return []; }, reportError: () => {} };
+  function Probe() { store.useGroupAutomationsLoader({ jobsEnabled: true, triggersEnabled: true, actions, doc: harness.document, now: () => clock }); return null; }
+  const host = harness.document.body.appendChild(harness.document.createElement('div'));
+  const mounted = await harness.mount(harness.html`<${Probe} />`, host);
+  await harness.act(() => new Promise((r) => setTimeout(r, 0)));
+  assert.deepEqual([jobs, rules], [1, 1]);
+  clock = store.REFRESH_MS;
+  await harness.act(async () => { harness.document.dispatchEvent(new harness.document.defaultView.CustomEvent('tclaude:snapshot')); await new Promise((r) => setTimeout(r, 0)); });
+  assert.deepEqual([jobs, rules], [2, 1], 'the poll leaves the per-rule firing reads alone');
+  await harness.act(async () => { controller.announceAutomationsChanged(harness.document); await new Promise((r) => setTimeout(r, 0)); });
+  assert.deepEqual([jobs, rules], [3, 2]);
+  await mounted.unmount();
+});
+
+test('in the fused fleet view the section is read-only, even for this node\'s groups', async (t) => {
+  const harness = await createPreactHarness(t);
+  const [controllerMod, { GroupAutomationsSection }, store] = await Promise.all([
+    harness.importDashboardModule('js/jobs-controller.js'),
+    harness.importDashboardModule('js/groups-automations.js'),
+    harness.importDashboardModule('js/group-automations-store.js'),
+  ]);
+  const unregister = controllerMod.registerJobsController({ openCreate: () => true, openEdit: () => true, openDuplicate: () => true, openStandingOrderCreate: () => true, actions: {} });
+  t.after(unregister);
+  store.groupAutomations.value = { crons: [crons[0]], orders: [], triggers: [], loaded: true, jobs: true };
+  const home = { ...alpha, name: 'alpha@desk', fleet_node: { id: 'inst_self', home: true, local: true } };
+  const host = harness.document.body.appendChild(harness.document.createElement('div'));
+  const mounted = await harness.mount(harness.html`<${GroupAutomationsSection} group=${home} triggers=${[{ id: 5, name: 'r', scope: 'group', group: 'alpha@desk', fleet_node: 'inst_self', source: 'pr.opened', enabled: true }]} />`, host);
+  const section = mounted.container.querySelector('[data-group-automations="alpha@desk"]');
+  assert.equal(section.querySelectorAll('tbody tr').length, 2, 'this node\'s cron job and its trigger');
+  assert.equal(section.querySelector('.ga-run, .ga-edit, .ga-remove, .ga-toggle, [draggable="true"]'), null);
+  const peer = { ...alpha, name: 'alpha@forge', fleet_node: { id: 'inst_forge', home: false, local: false } };
+  const other = await harness.mount(harness.html`<${GroupAutomationsSection} group=${peer} triggers=${[]} />`, host.appendChild(harness.document.createElement('div')));
+  assert.equal(other.container.querySelector('[data-group-automations]'), null, 'another node\'s group never matches this node\'s jobs by id');
+  await mounted.unmount(); await other.unmount();
+  store.groupAutomations.value = { crons: [], orders: [], triggers: [], loaded: false, jobs: false };
+});

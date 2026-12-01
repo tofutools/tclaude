@@ -37,15 +37,28 @@ export function jobsFromList(rows) {
   return { crons, orders };
 }
 
-// loadGroupAutomations reads them once. loadJobs resolves to /api/jobs rows
-// (null: not readable here), loadTriggers to trigger rules (null: likewise).
-export async function loadGroupAutomations({ loadJobs, loadTriggers }) {
-  const [rows, triggers] = await Promise.all([
+// loadGroupAutomations reads them into a copy of prev. loadJobs resolves to
+// /api/jobs rows, loadTriggers to trigger rules (either null: not read this
+// time, prev's kept). A source that fails keeps prev's share too, so one
+// failing read never blanks the other; the first error is rethrown with the
+// merged data on it (error.data).
+export async function loadGroupAutomations({ loadJobs, loadTriggers }, prev = EMPTY) {
+  const [jobs, rules] = await Promise.allSettled([
     loadJobs ? loadJobs() : null,
     loadTriggers ? loadTriggers() : null,
   ]);
-  const { crons, orders } = jobsFromList(rows);
-  return { crons, orders, triggers: Array.isArray(triggers) ? triggers : [], loaded: true, jobs: rows != null };
+  const data = { ...prev, loaded: true };
+  if (loadJobs && jobs.status === 'fulfilled') Object.assign(data, jobsFromList(jobs.value), { jobs: true });
+  if (!loadJobs) Object.assign(data, { crons: [], orders: [], jobs: false });
+  if (loadTriggers && rules.status === 'fulfilled') data.triggers = Array.isArray(rules.value) ? rules.value : [];
+  if (!loadTriggers) data.triggers = [];
+  const failed = [jobs, rules].find((r) => r.status === 'rejected');
+  if (failed) {
+    const error = failed.reason instanceof Error ? failed.reason : new Error(String(failed.reason));
+    error.data = data;
+    throw error;
+  }
+  return data;
 }
 
 // useGroupAutomationsLoader keeps groupAutomations current while the caller
@@ -67,21 +80,29 @@ export function useGroupAutomationsLoader({ jobsEnabled, triggersEnabled, action
     let last = 0;
     let inflight = null;
     let again = false;
+    let reported = false;
     // A change announced mid-read reads again once that read lands, so the
-    // section never settles on data from before the change.
-    const load = () => {
-      if (inflight) { again = true; return inflight; }
+    // section never settles on data from before the change. The poll reads
+    // only the jobs: trigger rules cost a request each (their latest
+    // firing), so they are read on mount and on a change, not every poll.
+    const load = (withTriggers = true) => {
+      if (inflight) { again = again || withTriggers; return inflight; }
       last = now();
-      inflight = loadGroupAutomations({ loadJobs, loadTriggers })
-        .then((data) => { if (live) groupAutomations.value = data; })
-        .catch((error) => { if (live) actionsRef.current?.reportError?.(error); })
+      inflight = loadGroupAutomations({ loadJobs, loadTriggers: withTriggers ? loadTriggers : (loadTriggers && (() => groupAutomations.value.triggers)) }, groupAutomations.value)
+        .then((data) => { if (live) { groupAutomations.value = data; reported = false; } })
+        .catch((error) => {
+          if (!live) return;
+          if (error?.data) groupAutomations.value = error.data;
+          // A lasting failure is reported once, not on every poll.
+          if (!reported) { reported = true; actionsRef.current?.reportError?.(error); }
+        })
         .finally(() => {
           inflight = null;
           if (again && live) { again = false; void load(); }
         });
       return inflight;
     };
-    const onPoll = () => { if (now() - last >= REFRESH_MS) void load(); };
+    const onPoll = () => { if (now() - last >= REFRESH_MS) void load(false); };
     const onChange = () => { void load(); };
     void load();
     doc?.addEventListener?.('tclaude:snapshot', onPoll);

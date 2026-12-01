@@ -69,11 +69,11 @@ const ACTIONS = Object.freeze({
   trigger: { toggle: 'toggleTrigger', remove: 'deleteTrigger' },
 });
 
-// isLocalGroup: the page node's own group, whose cron jobs and standing
-// orders the store holds (another node's group in the fused fleet view
-// shows that node's triggers only).
+// isLocalGroup: the page's own group, whose cron jobs and standing orders
+// the store holds (in the fused fleet view, home: this node's groups on its
+// own page; another node's group shows that node's triggers only).
 export function isLocalGroup(group) {
-  return !group?.fleet_node || !!group.fleet_node.local;
+  return !group?.fleet_node || !!group.fleet_node.home;
 }
 
 // groupRowsFor is group's rows from the store and the node's trigger rules.
@@ -214,8 +214,9 @@ export function GroupAutomationsSection({ group, triggers }) {
   if (!all.length && !jobsHere) return null;
   const rows = applySortState(all, AUTOMATION_ACCESSORS, tableSortState(AUTOMATION_SORT, AUTOMATION_COLS));
   // Edits go through the Automations tab's dialogs and actions on this
-  // node, so another node's rows (the fused fleet view) are read-only.
-  const editable = local && jobsControllerReady();
+  // node. The fused fleet view reads each node's triggers once, named
+  // group@node, so its rows stay read-only there, as they were.
+  const editable = !group.fleet_node && jobsControllerReady();
   const summary = automationsSummary(all);
   const matching = filterKey ? all.filter((r) => r.agentKey === filterKey).length : 0;
   const filterLabel = filterKey ? (all.find((r) => r.agentKey === filterKey)?.agentLabel || 'agent') : '';
