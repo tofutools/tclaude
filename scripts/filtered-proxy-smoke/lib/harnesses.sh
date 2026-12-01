@@ -27,7 +27,7 @@ HARNESS_GEMINI_VERSION="0.62.0"
 # install). Keep in step with filteredPiPinnedVersion in
 # pkg/claude/session/filtered_network_model_endpoint_smoke_test.go. This is
 # the CI-tested pi, not harness.PiMinimumVersion (the oldest pi tclaude accepts).
-HARNESS_PI_VERSION="1.5.0"
+HARNESS_PI_VERSION="1.7.0"
 
 # Where a CI cache may keep pinned harness artifacts between runs. The workflow
 # keys its cache on a hash of THIS FILE, which is where the pins live — a

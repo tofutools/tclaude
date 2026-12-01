@@ -82,7 +82,7 @@ runs:
       if: inputs.shard == 'all' || inputs.shard == 'agentd' || inputs.shard == 'jstest'
       uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
       with:
-        node-version: 26.13.0
+        node-version: 26.14.0
 
     # Package-level parallelism is left at the go test default (GOMAXPROCS):
     # go test buffers each package's output and prints it atomically, and

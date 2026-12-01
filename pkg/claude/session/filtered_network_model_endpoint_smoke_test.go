@@ -33,7 +33,7 @@ const (
 	filteredGeminiPinnedVersion = "0.62.0"
 	// filteredPiPinnedVersion is HARNESS_PI_VERSION in
 	// scripts/filtered-proxy-smoke/lib/harnesses.sh, the pi scripts/ci/pi pins.
-	filteredPiPinnedVersion = "1.5.0"
+	filteredPiPinnedVersion = "1.7.0"
 )
 
 // TestPinnedFilteredModelEndpointEvidence runs the exact Claude and Codex
