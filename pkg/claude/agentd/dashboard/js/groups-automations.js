@@ -177,7 +177,7 @@ function AutomationsPopover({ anchor, heading, rows, editable, onShow, onAdd, ad
   const place = up ? `bottom:${vh - rect.top + 6}px` : `top:${rect.bottom + 6}px`;
   const stop = (event) => event.stopPropagation();
   return html`<div class=${`ui-popover ga-pop${up ? ' up' : ''}`} role="dialog" aria-label=${heading} ref=${panelRef}
-      style=${`position:fixed;${place};left:${left}px;width:${width}px;max-height:${Math.max(160, up ? above : below)}px`} onClick=${stop} onMouseDown=${stop} onDragStart=${(event) => { event.preventDefault(); event.stopPropagation(); }}>
+      style=${`position:fixed;${place};left:${left}px;width:${width}px;max-height:${Math.max(160, up ? above : below)}px`} onClick=${stop} onMouseDown=${stop}>
     <div class="ga-pop-head"><strong>${heading}</strong></div>
     <div class="ga-pop-rows">${rows.map((row) => {
       const verbs = ACTIONS[row.kind];

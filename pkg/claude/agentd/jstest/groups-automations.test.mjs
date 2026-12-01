@@ -302,3 +302,16 @@ test('the group chip\'s popover lists the group\'s own automations; the editor o
   assert.equal(state.openCronEdit({ id: 2 }), true);
   assert.equal(state.dialog.value.drawer, false, 'the Automations tab still opens it centred');
 });
+
+// group-reorder.js imports the dashboard entry module, which needs a full
+// page to boot, so the guard is checked at its source: the header's control
+// selector names .ui-popover, which the ⏱ chip's popover carries.
+test('a press inside a popover on the group header does not start a group drag', async () => {
+  const { readFileSync } = await import('node:fs');
+  const source = readFileSync(new URL('../dashboard/js/group-reorder.js', import.meta.url), 'utf8');
+  const guard = source.match(/const ctl = e\.target\.closest\('([^']+)'\);/);
+  assert.ok(guard, 'the header drag guard is where it was');
+  assert.ok(guard[1].split(',').map((s) => s.trim()).includes('.ui-popover'));
+  const mine = readFileSync(new URL('../dashboard/js/groups-automations.js', import.meta.url), 'utf8');
+  assert.match(mine, /class=\$\{`ui-popover ga-pop/, 'the chip popover is a .ui-popover');
+});
