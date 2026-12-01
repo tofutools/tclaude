@@ -19,7 +19,7 @@
       ],
       "matchStrings": [
         "HARNESS_PI_VERSION=\"(?<currentValue>[^\"]+)\"",
-        "filteredPiPinnedVersion = \"(?<currentValue>[^\"]+)\""
+        "filteredPiPinnedVersion\\s*=\\s*\"(?<currentValue>[^\"]+)\""
       ],
       "depNameTemplate": "@earendil-works/pi-coding-agent",
       "datasourceTemplate": "npm"
