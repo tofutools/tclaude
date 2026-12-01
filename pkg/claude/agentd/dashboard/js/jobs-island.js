@@ -527,6 +527,7 @@ export function mountJobsIsland({
     openDuplicate: state.openCronDuplicate,
     openStandingOrderCreate: state.openStandingOrderCreate,
     openStandingOrderEdit: state.openStandingOrderEdit,
+    openTriggerCreate: state.openTriggerCreate,
     openTriggerEdit: state.openTriggerEdit,
     actions,
   };

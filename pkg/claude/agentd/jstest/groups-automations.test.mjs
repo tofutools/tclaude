@@ -76,7 +76,9 @@ test('the Groups tab shows ⏱ chips and an Automations section whose controls r
   const unregister = controllerMod.registerJobsController({
     openCreate: (prefill) => { calls.push(['create cron', prefill]); return true; },
     openEdit: (job, options = {}) => { calls.push(['edit cron', job.id, !!options.drawer]); return true; },
-    openDuplicate: () => true, openStandingOrderCreate: () => true,
+    openDuplicate: () => true,
+    openStandingOrderCreate: (prefill) => { calls.push(['create order', prefill]); return true; },
+    openTriggerCreate: (prefill, options = {}) => { calls.push(['create trigger', prefill, !!options.drawer]); return true; },
     openStandingOrderEdit: (order, options = {}) => { calls.push(['edit order', order.id, !!options.drawer]); return true; },
     openTriggerEdit: (rule, options = {}) => { calls.push(['edit trigger', rule.id, !!options.drawer]); return true; },
     actions: {
@@ -160,6 +162,32 @@ test('the Groups tab shows ⏱ chips and an Automations section whose controls r
   await harness.act(() => harness.fireEvent(q('.ga-filter'), 'click'));
   assert.equal(store.automationFilter.value.alpha, '');
   assert.equal(q('[data-group-automations="alpha"] tr.ga-dim'), null);
+
+  // The section's ＋ is one menu over every kind, each opening its own
+  // create flow prefilled to the group (the trigger editor in the drawer).
+  calls.splice(0);
+  const plus = () => q('[data-automation-add="alpha"]');
+  // ＋ on the folded line unfolds the section and its menu stays open there.
+  await harness.act(() => harness.fireEvent(q('[data-group-automations="alpha"] .gf-section-fill'), 'click'));
+  assert.equal(q('[data-group-automations="alpha"]').classList.contains('open'), false, 'folded');
+  await harness.act(() => harness.fireEvent(plus(), 'click'));
+  await harness.act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+  assert.ok(q('[data-group-automations="alpha"]').classList.contains('open'), '＋ on the folded line unfolds Automations');
+  assert.ok(q('[data-automation-new="cron"]'), 'the menu survives the move into the open section');
+  assert.equal(harness.document.activeElement, plus(), 'focus follows the button');
+  await harness.act(() => harness.fireEvent(plus(), 'click'));
+  assert.equal(q('[data-automation-new]'), null);
+  await harness.act(() => harness.fireEvent(plus(), 'click'));
+  assert.deepEqual([...q('[data-group-automations="alpha"]').querySelectorAll('[data-automation-new]')].map((el) => el.dataset.automationNew),
+    ['cron', 'standing-order', 'trigger'], 'no processes outside Both');
+  for (const kind of ['cron', 'standing-order', 'trigger']) {
+    if (!q('[data-automation-new]')) await harness.act(() => harness.fireEvent(plus(), 'click'));
+    await harness.act(() => harness.fireEvent(q(`[data-automation-new="${kind}"]`), 'click'));
+    assert.equal(q('[data-automation-new]'), null, 'a pick closes the menu');
+  }
+  const scope = { targetMode: 'group', groupName: 'alpha', scopeGroup: 'alpha' };
+  assert.deepEqual(calls.splice(0), [['create cron', scope], ['create order', scope],
+    ['create trigger', { scope: 'group', group: 'alpha' }, true]]);
 
   // A mutation anywhere announces itself, and the section re-reads at once.
   const before = jobLoads;

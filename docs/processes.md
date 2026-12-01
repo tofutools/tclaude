@@ -17,8 +17,8 @@ which half is which.
 ## Start here
 
 1. Create a template under **Automations › Processes**, or let **Edit with agent** draft it.
-   Or, in a group's Resources section, the **＋** menu › **◈ New process** opens a new one in place.
-2. Start a run from a group's Resources section: the **＋** menu › **▶ Run a process…**.
+   Or, in a group's Automations section, the **＋** menu › **◈ New process** opens a new one in place.
+2. Start a run from a group's Automations section: the **＋** menu › **▶ Run a process…**.
 3. Follow it in [Groups](dashboard-groups.md#agents-and-processes).
 
 [In the dashboard](#in-the-dashboard) covers all of this. The next sections are
@@ -354,7 +354,7 @@ inputs: its title and brief as `{{params.task}}` and its id as
 A task has one live run at a time; a second start for it is refused with the
 live run's id. `runs ls --task tk_…` lists a task's runs. The task card shows
 the run's progress (the step it is on, the round of a loop, who it waits on,
-a bar of its steps), and the run's card in Resources says which task it is
+a bar of its steps), and the run's card in Automations says which task it is
 for and links back to it.
 
 The run's end settles the task. A completed run closes it as done, a failed

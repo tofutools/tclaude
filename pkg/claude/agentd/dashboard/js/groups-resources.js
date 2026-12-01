@@ -484,7 +484,9 @@ export function addGroupShell(group) {
 // pages or shells. `open`/`onOpen` let the caller hold the menu's state, so it stays
 // open when a click on a folded section line moves the button to the open
 // section's title row (a new instance).
-export function AddResource({ group, pages = [], api, source, wizard = false, notify = defaultNotify, onAddProcess, processesOnly = false, open: heldOpen, onOpen }) {
+// processes: whether the menu makes processes too (Both makes them from the
+// Automations section's ＋ instead).
+export function AddResource({ group, pages = [], api, source, wizard = false, notify = defaultNotify, onAddProcess, processesOnly = false, processes = true, open: heldOpen, onOpen }) {
   const [ownOpen, setOwnOpen] = useState(false);
   const held = typeof onOpen === 'function';
   const open = held ? !!heldOpen : ownOpen;
@@ -512,14 +514,14 @@ export function AddResource({ group, pages = [], api, source, wizard = false, no
   // name lives in the title and aria-label.
   const addTitle = processesOnly
     ? `New process in ${group.name}, or run a saved one`
-    : `Add a resource to ${group.name}: a process, drawing board, live page or shell`;
+    : `Add a resource to ${group.name}: ${processes ? 'a process, ' : 'a '}drawing board, live page or shell`;
   return html`<span class="gr-add" ref=${ref}>
     <${Button} size="sm" variant="primary" class="spawn-btn gr-add-btn" domRef=${trigger} data-resource-add=${group.name} aria-haspopup="menu" aria-expanded=${open ? 'true' : 'false'}
       title=${addTitle} aria-label=${addTitle} onClick=${() => setOpen(!open)}><span class="gr-add-plus" aria-hidden="true">＋</span><span class="gr-add-caret" aria-hidden="true">▾</span><//>
     ${open && html`<${Menu} size="sm" class="gr-add-menu gr-new-menu">
-      ${item('data-resource-new-process', process('new'), wizard ? '◈ New rite' : '◈ New process', wizard ? 'Shape it here, as a graph' : 'Opens the editor here, graph first')}
-      ${item('data-resource-run-process', process('run'), wizard ? '▶ Begin a rite…' : '▶ Run a process…', wizard ? 'A written one, for the party or one hero' : 'A saved one, for the group or one agent')}
-      ${!processesOnly && html`<${MenuSep} />
+      ${processes && html`${item('data-resource-new-process', process('new'), wizard ? '◈ New rite' : '◈ New process', wizard ? 'Shape it here, as a graph' : 'Opens the editor here, graph first')}
+      ${item('data-resource-run-process', process('run'), wizard ? '▶ Begin a rite…' : '▶ Run a process…', wizard ? 'A written one, for the party or one hero' : 'A saved one, for the group or one agent')}`}
+      ${!processesOnly && html`${processes && html`<${MenuSep} />`}
       ${item('data-resource-add-drawing-board', addDrawingBoard, 'Drawing board', "A drawing board shared with the group's agents")}
       ${item('data-resource-add-page', addPage, 'Live page', 'A web page a member serves, live here for you to view and mark up; starts blank')}
       ${item('data-resource-add-shell', addShell, 'Shell', cwd ? `A terminal in ${cwd}` : 'Set the group\'s directory first', !cwd)}`}
