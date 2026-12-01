@@ -536,7 +536,7 @@ test('Both shows each group\'s members and runs as sections, each with its contr
   assert.equal(section(fe, 'processes').classList.contains('open'), false, 'Resources without resources folds');
   assert.ok(head(fe, 'processes').querySelector('[data-resource-add="frontend-squad"]'), 'folded, ＋ rides the Resources line');
   // The processes live in Automations: its ＋ and the run controls head it.
-  const autoRow = section(fe, 'automations').querySelector(':scope > .gf-section-body > .gf-title-row');
+  const autoRow = section(fe, 'automations').querySelector(':scope > .gf-section-body > .ga-body > .gf-title-row');
   assert.ok(autoRow.querySelector('[data-automation-add="frontend-squad"]'), '＋ heads the open Automations');
   assert.equal(section(fe, 'automations').querySelector('[data-process-start], [data-process-start-agent]'), null, 'the old start buttons are gone');
   assert.ok(autoRow.querySelector('[data-process-pause-all] [data-run-glyph="pause"]'), 'pause never wears the shutdown glyph');

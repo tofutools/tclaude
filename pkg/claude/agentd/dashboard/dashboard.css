@@ -17921,7 +17921,7 @@ body.wizard .groups-processes-placeholder-glyph { color: #d4af37; }
 .gp-stale { color: #e3b341; font-size: 11px; }
 .gp-group { padding: 4px 0; }
 /* A file dragged over a group: it takes a .pwf (Groups › Processes). */
-.gp-group.gp-pwf-over { outline: 1.5px dashed #58a6ff; outline-offset: 2px; }
+:is(.gp-group, .ga-body).gp-pwf-over { outline: 1.5px dashed #58a6ff; outline-offset: 2px; }
 .gp-group-head { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
 .gp-avatar-strip { display: inline-flex; align-items: center; gap: 8px; }
 /* Avatar availability: a process step (blue ring) wins over the agent's own

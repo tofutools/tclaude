@@ -713,7 +713,10 @@ function GroupRuns({ group, roster, context, filter, wizard, api, runApi = runDe
     const processesShown = runs.length > 0 || planned.length > 0 || memberRuns.length > 0 || savedProcesses.length > 0;
     // The processes, in Automations: a .pwf dropped on them imports one.
     const automations = fused.automations?.({
-      body: html`<div class=${`gp-group ga-processes${pwfOver ? ' gp-pwf-over' : ''}`} data-process-group=${group.name} ...${pwfDrop}>${processBody}</div>`,
+      body: html`<div class="gp-group ga-processes" data-process-group=${group.name}>${processBody}</div>`,
+      // The whole open section takes a dropped .pwf, as Resources did: the
+      // processes may be empty (no drop target of their own).
+      drop: pwfDrop, dropOver: pwfOver,
       count: savedProcesses.length, shown: processesShown || !!starting || !!quick, force: !!starting || !!quick,
       controls: controls(true), onNew: () => addProcess('new'), onRun: () => addProcess('run'),
     });

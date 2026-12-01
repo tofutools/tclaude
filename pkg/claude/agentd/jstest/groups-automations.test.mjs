@@ -167,6 +167,16 @@ test('the Groups tab shows ⏱ chips and an Automations section whose controls r
   // create flow prefilled to the group (the trigger editor in the drawer).
   calls.splice(0);
   const plus = () => q('[data-automation-add="alpha"]');
+  // ＋ on the folded line unfolds the section and its menu stays open there.
+  await harness.act(() => harness.fireEvent(q('[data-group-automations="alpha"] .gf-section-fill'), 'click'));
+  assert.equal(q('[data-group-automations="alpha"]').classList.contains('open'), false, 'folded');
+  await harness.act(() => harness.fireEvent(plus(), 'click'));
+  await harness.act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+  assert.ok(q('[data-group-automations="alpha"]').classList.contains('open'), '＋ on the folded line unfolds Automations');
+  assert.ok(q('[data-automation-new="cron"]'), 'the menu survives the move into the open section');
+  assert.equal(harness.document.activeElement, plus(), 'focus follows the button');
+  await harness.act(() => harness.fireEvent(plus(), 'click'));
+  assert.equal(q('[data-automation-new]'), null);
   await harness.act(() => harness.fireEvent(plus(), 'click'));
   assert.deepEqual([...q('[data-group-automations="alpha"]').querySelectorAll('[data-automation-new]')].map((el) => el.dataset.automationNew),
     ['cron', 'standing-order', 'trigger'], 'no processes outside Both');

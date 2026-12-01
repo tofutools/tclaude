@@ -309,27 +309,36 @@ function AutomationRow({ row, group, editable, dim }) {
 // prefilled to the group. jobs: cron jobs and standing orders can be made
 // here; triggers: trigger rules can; process: the section's processes slot
 // ({ onNew, onRun }) when the group runs processes here.
-export function AddAutomation({ group, wizard = false, jobs = false, triggers = false, process = null }) {
-  const [open, setOpen] = useState(false);
+// open/onOpen hold the menu in the section, so it survives the move from the
+// folded line to the open section (a new instance) that ＋ itself causes.
+// jobsWhy / triggersWhy say why a kind cannot be made here.
+export function AddAutomation({ group, wizard = false, jobs = false, triggers = false, jobsWhy = '', triggersWhy = '', process = null, open = false, onOpen = () => {} }) {
+  const setOpen = onOpen;
   const ref = useRef(null);
+  const trigger = useRef(null);
+  // Mounted already open is that move: focus follows to this button, unless
+  // the operator has focused something else meanwhile.
+  useEffect(() => {
+    const active = typeof document !== 'undefined' ? document.activeElement : null;
+    if (open && (!active || active === document.body)) trigger.current?.focus();
+  }, []);
   useDismissablePopover(ref, open, (why) => { if (why !== 'away') setOpen(false); });
   const scope = { targetMode: 'group', groupName: group.name, scopeGroup: group.name };
   const pick = (fn) => () => { setOpen(false); fn(); };
   const item = (kind, onClick, name, line, disabled = false, why = '') => html`<${MenuItem} data-automation-new=${kind} class="gr-new-item"
     onClick=${onClick} disabled=${disabled} title=${disabled ? why : undefined}><span class="gr-new-name">${name}</span><span class="gr-new-line">${disabled ? why : line}</span><//>`;
-  const noJobs = 'Cron jobs and standing orders are made on this node\'s own page';
   const title = `Add an automation to ${group.name}: a cron job, standing order, trigger${process ? ' or process' : ''}`;
   return html`<span class="gr-add ga-add" ref=${ref}>
-    <${Button} size="sm" variant="primary" class="spawn-btn gr-add-btn ga-add-btn" data-automation-add=${group.name} aria-haspopup="menu"
+    <${Button} size="sm" variant="primary" class="spawn-btn gr-add-btn ga-add-btn" domRef=${trigger} data-automation-add=${group.name} aria-haspopup="menu"
       aria-expanded=${open ? 'true' : 'false'} title=${title} aria-label=${title} onClick=${() => setOpen(!open)}>
       <span class="gr-add-plus" aria-hidden="true">＋</span><span class="gr-add-caret" aria-hidden="true">▾</span><//>
     ${open && html`<${Menu} size="sm" class="gr-add-menu gr-new-menu">
       ${item('cron', pick(() => openCronCreateModal(scope)), wizard ? '⏱ Ritual…' : '⏱ Cron job…',
-        wizard ? 'A recurring ritual, for the party or one hero' : 'On a schedule, for the group or one member', !jobs, noJobs)}
+        wizard ? 'A recurring ritual, for the party or one hero' : 'On a schedule, for the group or one member', !jobs, jobsWhy)}
       ${item('standing-order', pick(() => openStandingOrderCreateModal(scope)), '📜 Standing order…',
-        'Said to members on a session event', !jobs, noJobs)}
+        'Said to members on a session event', !jobs, jobsWhy)}
       ${item('trigger', pick(() => openTriggerCreateModal({ scope: 'group', group: group.name }, { drawer: true })), '⚡ Trigger…',
-        'A reaction to a PR, CI or agent-state event', !triggers, 'This page cannot read trigger rules')}
+        'A reaction to a PR, CI or agent-state event', !triggers, triggersWhy)}
       ${process && html`<${MenuSep} />
       ${item('process', pick(process.onNew), wizard ? '◈ New rite' : '◈ New process', wizard ? 'Shape it here, as a graph' : 'Opens the editor here, graph first')}
       ${item('process-run', pick(process.onRun), wizard ? '▶ Begin a rite…' : '▶ Run a process…', wizard ? 'A written one, for the party or one hero' : 'A saved one, for the group or one agent')}`}
@@ -342,6 +351,7 @@ export function AddAutomation({ group, wizard = false, jobs = false, triggers = 
 // processes: `processes` is that slot ({ body, count, shown, force,
 // controls, onNew, onRun }), drawn above the table.
 export function GroupAutomationsSection({ group, triggers, processes = null }) {
+  const [adding, setAdding] = useState(false);
   const wizard = isWizardActive();
   const data = groupAutomations.value;
   const local = isLocalGroup(group);
@@ -355,7 +365,12 @@ export function GroupAutomationsSection({ group, triggers, processes = null }) {
   const matching = filterKey ? all.filter((r) => r.agentKey === filterKey).length : 0;
   const filterLabel = filterKey ? (all.find((r) => r.agentKey === filterKey)?.agentLabel || 'agent') : '';
   const canAdd = editable && (jobsHere || data.triggersOn);
+  // Why a kind is greyed: the fused fleet view edits on each node's own page;
+  // the Automations tab's editors may not have loaded yet.
+  const notHere = group.fleet_node ? 'Made on that node\'s own page' : !editable ? 'The Automations tab is still loading' : '';
   const add = canAdd || processes ? html`<${AddAutomation} group=${group} wizard=${wizard} jobs=${editable && jobsHere} triggers=${editable && !!data.triggersOn}
+    jobsWhy=${notHere || 'This page does not share cron jobs and standing orders'} triggersWhy=${notHere || 'This page cannot read trigger rules'}
+    open=${adding} onOpen=${setAdding}
     process=${processes ? { onNew: processes.onNew, onRun: processes.onRun } : null} />` : null;
   // Processes bring their own run controls (resume/pause all) beside ＋.
   const head = add || processes?.controls ? html`${add}${processes?.controls}` : null;
@@ -376,6 +391,7 @@ export function GroupAutomationsSection({ group, triggers, processes = null }) {
       auto=${automationsSectionAuto(count) || !!processes?.shown} force=${!!processes?.force} actions=${null} closedActions=${head}
       attrs=${{ 'data-group-automations': group.name }}
       summary=${html`<span class=${`gf-count${count ? '' : ' zero'}`}>${count}</span>${filterPill}${summary && html`<span class="gf-count ga-summary">${summary}</span>`}`}>
+    <div class=${`ga-body${processes?.dropOver ? ' gp-pwf-over' : ''}`} ...${processes?.drop || {}}>
     ${ownRow && head && html`<div class="group-header-actions gf-title-row">${head}</div>`}
     ${processes?.body}
     ${rows.length > 0 && html`<${ResourceTable} cols=${AUTOMATION_COLS} sort=${AUTOMATION_SORT} restCol="when" attrs=${{ class: 'ga-table' }}
@@ -383,5 +399,6 @@ export function GroupAutomationsSection({ group, triggers, processes = null }) {
             key=${`${row.kind}-${row.id}`} row=${row} group=${group.name} editable=${editable}
             dim=${!!filterKey && row.agentKey !== filterKey} />`)}<//>`}
     ${empty}
+    </div>
   <//>`;
 }
