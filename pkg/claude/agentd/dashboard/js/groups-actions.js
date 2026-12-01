@@ -125,6 +125,16 @@ export function createGroupsActions({
     loadTriggers() {
       return loadTriggerRules(fetchImpl);
     },
+    // Every cron job and standing order (the Automations tab's /api/jobs,
+    // unpaged), for the Groups tab's Automations sections.
+    async loadAutomationJobs() {
+      const response = await fetchImpl('/api/jobs', { credentials: 'same-origin' });
+      if (!response.ok) {
+        throw new Error(`load automations failed: ${await responseError(response)}`);
+      }
+      const body = await response.json();
+      return Array.isArray(body?.rows) ? body.rows : [];
+    },
     async setStandingOrderScope(group, row, assigned) {
       const order = row?.order || {};
       const response = await fetchImpl(

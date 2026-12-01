@@ -3,7 +3,7 @@ import { h } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { Button, MenuItem, Select } from './ui-components.js';
-import { Disclosure, DisclosureTri } from './disclosure.js';
+import { Disclosure } from './disclosure.js';
 import { UsageProfileChip } from './usage-profile-chip.js';
 import {
   applySort, tableSortState, RETIRED_COLS, RETIRED_ACCESSORS,
@@ -34,6 +34,7 @@ import { fusedSectionsRevision, setGroupBoxOpen, subgroupsSectionAuto, subgroups
 import { recordGroupInteraction } from './last-group.js';
 import { TaskboardSection } from './groups-taskboard.js';
 import { GroupLinksSection } from './groups-links.js';
+import { GroupAutomationChip, GroupAutomationsSection } from './groups-automations.js';
 import { featureState } from './feature-state-registry.js';
 import { firstUnreadHumanNotification } from './human-notification-attention.js';
 import { groupQueuedSpawns } from './queued-spawns.js';
@@ -441,7 +442,7 @@ function FleetNodeSuffix({ group }) {
     title=${node.local ? 'This node — open its dashboard' : `Open ${node.name}'s dashboard`}>@${node.name}</button>${node.stale ? html` <span class="fleet-stale-label">${node.label}</span>` : null}`;
 }
 
-function RealGroupBox({ node, group, activity, membersView, snapshot, actions, class: boxClass, attrs, children }) {
+function RealGroupBox({ node, group, activity, membersView, snapshot, actions, triggers = [], class: boxClass, attrs, children }) {
   const interactions = useGroupsInteractions();
   // Both perspectives show the member bots and the group's process graphs;
   // Processes adds the dim subgroup total a collapsed parent needs.
@@ -483,6 +484,7 @@ function RealGroupBox({ node, group, activity, membersView, snapshot, actions, c
     <${GroupProcessGraphs} group=${group} snapshot=${snapshot} source=${processes?.source} wizard=${wizard} />
     ${processes ? html`<${SubgroupRunTotal} node=${node} />` : null}
     <${ProcessChip} group=${group} />
+    <${GroupAutomationChip} group=${group} triggers=${triggers} />
     ${group.waves?.pending_waves ? html`<span class="group-waves-chip" title=${`Staged spawn — ${group.waves.pending_agents} agent(s) in ${group.waves.pending_waves} more wave(s) will spawn as each wave settles${group.waves.deadline_at ? `\nnext wave by ${group.waves.deadline_at} at the latest` : ''}`}>🌊 wave ${group.waves.current_wave}/${group.waves.total_waves} pending</span>` : null}
     ${group.pending?.length ? html`<span class="group-pending-chip" title=${`${group.pending.length} pending spawn${group.pending.length === 1 ? '' : 's'} waiting for startup`}>⏳ ${group.pending.length} pending spawn${group.pending.length === 1 ? '' : 's'}</span>` : null}
     <${CapacityQueuedChip} group=${group} snapshot=${snapshot} />
@@ -618,40 +620,6 @@ function ForceBlock({ group }) {
   </div>`;
 }
 
-function compactTriggerState(rule) {
-  if (!rule.enabled) return 'disabled';
-  const firing = rule.firings?.[0];
-  const finished = firing?.finished_at ?? firing?.FinishedAt;
-  const cooldown = Number(rule.cooldown_seconds || 0) * 1000;
-  if (finished && cooldown && new Date(finished).getTime() + cooldown > Date.now()) return 'cooldown';
-  return 'armed';
-}
-
-function GroupTriggersSection({ group, triggers }) {
-  // Collapsed by default and not remembered, as the <details> it was.
-  const [open, setOpen] = useState(false);
-  // In the fused view each rule is its node's (fleet_node): a global rule
-  // covers that node's groups only.
-  const rows = (triggers || []).filter((rule) => (!group.fleet_node || rule.fleet_node === group.fleet_node.id)).filter((rule) => rule.scope === 'global' ||
-    (rule.scope === 'group' && (rule.group === group.name || Number(rule.group_id) === Number(group.id))));
-  if (!rows.length) return null;
-  const visible = rows.slice(0, 5);
-  return html`<${Disclosure} open=${open} onToggle=${() => setOpen(!open)} foldOnHead=${true} keepBody=${true}
-    id=${`group-triggers-${encodeURIComponent(group.name)}`}
-    class="group-triggers-section" headClass="group-triggers-head" toggleClass="group-triggers-toggle" bodyClass="group-triggers-body"
-    toggle=${html`<${DisclosureTri} open=${open} /><strong>Triggers</strong><span class="muted">${rows.length} installed here</span>`}
-    actions=${html`<a href="/automations/triggers" onClick=${(event) => event.stopPropagation()}>edit in Automations →</a>`}
-  ><table class="ui-compact"><thead><tr><th>Name</th><th>When</th><th>State</th><th>Enabled</th></tr></thead><tbody>
-      ${visible.map((rule) => html`<tr key=${rule.id}>
-        <td><span class="rowname">${rule.name}</span>${rule.scope === 'global' && html`<span class="ui-tag trigger-scope global">global</span>`}</td>
-        <td><code>${rule.source}</code><span class="muted">${rule.author_is_agent === true ? ' · agent PRs' : ''}</span></td>
-        <td><span class=${`ui-tag trigger-state ${compactTriggerState(rule)}`}>${compactTriggerState(rule)}</span></td>
-        <td>${rule.enabled ? 'yes' : 'no'}</td>
-      </tr>`)}</tbody></table>
-    ${rows.length > visible.length && html`<div class="muted">+ ${rows.length - visible.length} more — edit in Automations</div>`}
-  <//>`;
-}
-
 function RealGroup({ node, snapshot, actions, triggers, hoveredGroupKey }) {
   const { group } = node;
   const view = groupMembersView(group, groupShowOffline(group.name));
@@ -685,10 +653,10 @@ function RealGroup({ node, snapshot, actions, triggers, hoveredGroupKey }) {
     actions: html`<${GroupActions} group=${group} actions=${actions} controls=${!table} />`,
     closedActions: table ? html`<${GroupActions} group=${group} actions=${actions} fold=${false} />` : null,
     // The task force card belongs to the roster, so it heads the Agents
-    // section; the Task board and then triggers follow both sections.
+    // section; the Task board follows both sections (then Automations and Links).
     // Neither sits above a section line, which would move its controls when
     // the card folds.
-    after: html`<${TaskboardSection} group=${group} snapshot=${snapshot} /><${GroupTriggersSection} group=${group} triggers=${triggers} />`,
+    after: html`<${TaskboardSection} group=${group} snapshot=${snapshot} />`,
     agents: html`<${ForceBlock} group=${group} />${pending}${members}`,
   } : null;
   const wizard = isWizardActive();
@@ -698,7 +666,7 @@ function RealGroup({ node, snapshot, actions, triggers, hoveredGroupKey }) {
     'data-dnd-target-group': fleet ? undefined : group.name,
     'data-fleet-node': fleet?.id, 'data-fleet-node-name': fleet?.name, 'data-fleet-home': fleet?.home ? '' : undefined,
   };
-  return html`<${RealGroupBox} node=${node} group=${group} activity=${node.activity} membersView=${view} snapshot=${snapshot} actions=${actions}
+  return html`<${RealGroupBox} node=${node} group=${group} activity=${node.activity} membersView=${view} snapshot=${snapshot} actions=${actions} triggers=${triggers}
     class=${[classes, fleet?.stale ? 'fleet-stale' : '', subgroupsFolded ? 'subgroups-folded' : ''].filter(Boolean).join(' ')} attrs=${attrs}>
       <${FusedSection} group=${group.name} section="subgroups" label=${wizard ? 'Sub-parties' : 'Subgroups'}
           count=${node.children.length} auto=${node.children.length > 0 && subgroupsSectionAuto(group)} onToggle=${rerenderGroupTree}
@@ -712,10 +680,10 @@ function RealGroup({ node, snapshot, actions, triggers, hoveredGroupKey }) {
         ${processes ? null : pending}
         ${processes ? null : html`<div class="group-header-actions"><${GroupActions} group=${group} actions=${actions} /></div>
         <${ForceBlock} group=${group} />`}
-        <${GroupTriggersSection} group=${group} triggers=${triggers} />
         ${processes ? html`<${GroupProcessBody} group=${group} />` : members}
         <${TaskboardSection} group=${group} snapshot=${snapshot} />
         ${!processes && !fleet && html`<${PeerGroupDrawingBoards} group=${group} />`}`}
+      <${GroupAutomationsSection} group=${group} triggers=${triggers} />
       <${GroupLinksSection} group=${group} snapshot=${snapshot} />
   <//>`;
 }

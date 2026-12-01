@@ -256,7 +256,7 @@ test('fused Groups shows each node\'s triggers in its own groups, read from node
   const mounted = await harness.mount(harness.html`<${island.MergedGroups} state=${state} host=${host} snapshot=${snapshot} fetchImpl=${fetchImpl} timers=${timers} remote="" toast=${() => {}} switchNode=${() => {}} />`, host);
   for (const first of timers.queue.splice(0)) await harness.act(async () => { await first.fn(); });
   await harness.act(() => new Promise((r) => setTimeout(r, 5)));
-  const names = (key) => [...(mounted.container.querySelector(`.group-box[data-group-key="${key}"]`)?.querySelectorAll('.group-triggers-section .rowname') || [])].map((n) => n.textContent);
+  const names = (key) => [...(mounted.container.querySelector(`.group-box[data-group-key="${key}"]`)?.querySelectorAll('[data-group-automations] tbody .rowname') || [])].map((n) => n.textContent);
   assert.deepEqual(names('ops@desk'), ['desk-global'], 'this node\'s global rule, not forge\'s group rule of the same name');
   assert.deepEqual(names('ops@forge'), ['forge-ops'], 'forge\'s rule on its own ops');
   assert.deepEqual(names('qa@lab'), [], 'a restricted peer\'s triggers are not read');

@@ -43,19 +43,19 @@ func TestDashboardTriggersAssets(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"group-triggers-section", "rows.slice(0, 5)", "edit in Automations",
+		"GroupAutomationsSection", "GroupAutomationChip",
 	} {
 		if !strings.Contains(groups, want) {
-			t.Errorf("compact group projection missing %q", want)
+			t.Errorf("group automations projection missing %q", want)
 		}
 	}
 	for _, want := range []string{
 		".trigger-inspector-grid", ".trigger-editor-step", ".trigger-permission-warning", ".trigger-firing-context",
 		".trigger-dwell-states", ".trigger-fact-result.unknown", ".trigger-harness-capabilities",
-		".group-triggers-section", "grid-template-columns: 1fr",
+		"grid-template-columns: 1fr",
 		"#trigger-modal .trigger-modal :is(input:not([type=checkbox]):not([type=radio]), select:where(:not(.ui-select)), textarea)",
 		"body.wizard #trigger-modal .trigger-modal",
-		"body.wizard :is(.trigger-verdicts, .trigger-firings, .group-triggers-section)",
+		"body.wizard :is(.trigger-verdicts, .trigger-firings)",
 		".trigger-scope-option input[type=radio]", ".trigger-scope-fields > .trigger-scope-group",
 	} {
 		if !strings.Contains(css, want) {

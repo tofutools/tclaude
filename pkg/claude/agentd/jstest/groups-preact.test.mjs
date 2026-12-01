@@ -1488,7 +1488,7 @@ test('group standing-order actions use row-versioned assignment endpoints', asyn
   assert.deepEqual(notices, ['shared: enabled for alpha']);
 });
 
-test('Groups keeps its trigger projection read-only, collapsed, and capped', async (t) => {
+test('Groups lists a group\'s triggers in its Automations section, global ones labelled', async (t) => {
   const harness = await createPreactHarness(t);
   const [{ createGroupsState }, { GroupsList }] = await Promise.all([
     harness.importDashboardModule('js/groups-state.js'),
@@ -1497,11 +1497,11 @@ test('Groups keeps its trigger projection read-only, collapsed, and capped', asy
   const state = createGroupsState({ prefs: memoryPrefs(), resetOffsets: () => {}, ...stateDependencies() });
   state.initialize();
   state.publish(snapshot([{ id: 3, name: 'alpha', members: [] }]));
-  const rules = Array.from({ length: 6 }, (_, index) => ({
-    id: index + 1, name: `rule ${index + 1}`, enabled: true,
-    scope: index === 0 ? 'global' : 'group', group: index === 0 ? '' : 'alpha',
-    source: 'pr.opened', author_is_agent: true, firings: [],
-  }));
+  const rules = [
+    { id: 1, name: 'everywhere', enabled: true, scope: 'global', group: '', source: 'pr.opened', firings: [] },
+    { id: 2, name: 'alpha rule', enabled: true, scope: 'group', group: 'alpha', source: 'ci.failed', firings: [] },
+    { id: 3, name: 'beta rule', enabled: true, scope: 'group', group: 'beta', source: 'ci.failed', firings: [] },
+  ];
   const actions = {
     sort: () => {}, page: () => {}, setPageSize: () => {},
     loadTriggers: async () => rules, reportError: (error) => { throw error; },
@@ -1509,21 +1509,15 @@ test('Groups keeps its trigger projection read-only, collapsed, and capped', asy
   const host = harness.document.body.appendChild(harness.document.createElement('div'));
   const mounted = await harness.mount(harness.html`<${GroupsList} host=${host} state=${state} actions=${actions} />`, host);
   await harness.act(() => new Promise((resolve) => setTimeout(resolve, 0)));
-  const projection = mounted.container.querySelector('.group-triggers-section');
-  assert.ok(projection);
-  assert.equal(projection.classList.contains('open'), false, 'the compact projection is collapsed by default');
-  assert.equal(projection.querySelector('.group-triggers-body').hidden, true);
-  assert.equal(projection.querySelector('summary'), null, 'its link is no longer inside a <summary>');
-  const toggle = projection.querySelector('.group-triggers-toggle');
-  assert.match(toggle.textContent, /6 installed here/);
-  await harness.act(() => harness.fireEvent(toggle, 'click'));
-  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
-  assert.equal(projection.querySelector('.group-triggers-body').hidden, false);
-  assert.equal(projection.querySelectorAll('tbody tr').length, 5, 'large rule sets do not grow the Groups view');
-  const edit = projection.querySelector('a');
-  assert.equal(edit.textContent, 'edit in Automations →');
-  assert.equal(edit.getAttribute('href'), '/automations/triggers');
-  assert.equal(projection.querySelectorAll('button:not(.group-triggers-toggle)').length, 0, 'the projection has no editor or mutation controls, only its fold');
+  const section = mounted.container.querySelector('[data-group-automations="alpha"]');
+  assert.ok(section, 'the group has an Automations section');
+  assert.equal(mounted.container.querySelector('.group-triggers-section'), null, 'the old read-only Triggers fold is gone');
+  const names = [...section.querySelectorAll('tbody .rowname')].map((n) => n.textContent).sort();
+  assert.deepEqual(names, ['alpha rule', 'everywhere'], 'its own and the global rule, not another group\'s');
+  const global = section.querySelector('tr[data-automation="trigger:1"]');
+  assert.ok(global.classList.contains('ga-global'));
+  assert.match(global.textContent, /global/);
+  assert.equal(mounted.container.querySelector('[data-group-automation-chip="alpha"]').textContent, '1', 'the header chip counts the group\'s own rule only');
   await mounted.unmount();
 });
 
@@ -1546,7 +1540,7 @@ test('Groups omits the trigger projection and its API load on a peer that does n
   const mounted = await harness.mount(harness.html`<${GroupsList} host=${host} state=${state} actions=${actions} />`, host);
   await harness.act(() => Promise.resolve());
   assert.equal(loads, 0, 'the gated trigger API is not called');
-  assert.equal(mounted.container.querySelector('.group-triggers-section'), null);
+  assert.equal(mounted.container.querySelector('[data-group-automations]'), null);
   await mounted.unmount();
 });
 

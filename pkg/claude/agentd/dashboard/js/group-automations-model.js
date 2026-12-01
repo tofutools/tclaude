@@ -1,0 +1,153 @@
+// group-automations-model.js -- which automations belong to a group, and to
+// each of its members, for the Groups tab's Automations section and its ⏱
+// chips. Pure, so the section, the chips and their tests share one answer.
+//
+// The scoping is the data's own (no new scoping):
+//   - a cron job targets one agent (conv, in a group or none) or a whole
+//     group (fan-out);
+//   - a standing order targets one agent, a group (optionally a role in it,
+//     plus extra groups it was attached to), or everything (global);
+//   - a trigger rule is group- or global-scoped; none targets an agent.
+// Global standing orders and triggers are listed in every group, labelled
+// global, and never counted on a chip: they are not this group's.
+
+import { formatJobInterval } from './jobs-format.js';
+
+export const AUTOMATION_KINDS = Object.freeze(['cron', 'standing-order', 'trigger']);
+
+function sameGroup(group, name, id) {
+  if (!group) return false;
+  if (name && name === group.name) return true;
+  const gid = Number(group.id ?? group.group_id);
+  return !!id && Number.isFinite(gid) && Number(id) === gid;
+}
+
+function memberKeys(group) {
+  const agents = new Map();
+  for (const m of group?.members || []) {
+    const label = m.title || m.name || m.label || m.agent_id || m.conv_id || '';
+    if (m.agent_id) agents.set(`a:${m.agent_id}`, label);
+    if (m.conv_id) agents.set(`c:${m.conv_id}`, label);
+  }
+  return agents;
+}
+
+// cronAgent is the agent key a member-targeted cron job addresses ('' for a
+// group fan-out).
+export function cronAgent(job) {
+  if (job?.target_kind === 'group') return '';
+  if (job?.target_agent) return `a:${job.target_agent}`;
+  return job?.target_conv ? `c:${job.target_conv}` : '';
+}
+
+export function orderAgent(order) {
+  const t = order?.target || {};
+  if (t.kind !== 'conv') return '';
+  if (t.agent) return `a:${t.agent}`;
+  return t.conv ? `c:${t.conv}` : '';
+}
+
+// memberAgentKey is the key a member row's automations are counted under.
+export function memberAgentKey(member) {
+  if (member?.agent_id) return `a:${member.agent_id}`;
+  return member?.conv_id ? `c:${member.conv_id}` : '';
+}
+
+function cronWhen(job) {
+  if (job.cron_expr) return job.cron_desc || job.cron_expr;
+  const every = formatJobInterval(Number(job.interval_seconds) || 0);
+  return every ? `every ${every}` : '';
+}
+
+function orderWhen(order) {
+  return order.trigger?.label || order.trigger?.event || '';
+}
+
+function triggerWhen(rule) {
+  return `${rule.source || ''}${rule.author_is_agent === true ? ' · agent PRs' : ''}`;
+}
+
+// triggerState is the trigger's compact state as the old Triggers fold
+// showed it: armed, cooldown or off.
+export function triggerState(rule, now = Date.now()) {
+  if (!rule.enabled) return 'off';
+  const finished = rule.firings?.[0]?.finished_at;
+  const cooldown = Number(rule.cooldown_seconds || 0) * 1000;
+  if (finished && cooldown && new Date(finished).getTime() + cooldown > now) return 'cooldown';
+  return 'armed';
+}
+
+// groupAutomationRows are the automations shown in group's section:
+// { kind, id, item, name, agentKey, agentLabel, when, last, next, enabled,
+//   global, heavy }. agentKey is the member a row addresses ('' for the whole
+// group or a global row); heavy marks the rows whose editor is more than a
+// few fields (spawn crons, trigger rules, conditional standing orders).
+export function groupAutomationRows(group, { crons = [], orders = [], triggers = [] } = {}) {
+  if (!group) return [];
+  const members = memberKeys(group);
+  const labelOf = (key) => members.get(key) || '';
+  const rows = [];
+  for (const job of crons) {
+    // A job addressed to one agent need not belong to a group (group_id 0):
+    // it is here when it addresses one of the members.
+    const agentKey = cronAgent(job);
+    if (!sameGroup(group, job.group_name, job.group_id) && !(agentKey && members.has(agentKey))) continue;
+    rows.push({
+      kind: 'cron', id: job.id, item: job, name: job.name || `cron #${job.id}`,
+      agentKey, agentLabel: agentKey ? (labelOf(agentKey) || job.target_label || '') : '',
+      when: cronWhen(job), last: job.last_run_at || '', lastStatus: job.last_run_status || '',
+      next: job.next_due_at || '', enabled: !!job.enabled, global: false,
+      heavy: job.action_kind === 'spawn',
+    });
+  }
+  for (const order of orders) {
+    const t = order.target || {};
+    const agentKey = orderAgent(order);
+    const global = t.kind === 'global';
+    const here = global
+      || (t.kind === 'group' && sameGroup(group, t.group_name, t.group_id))
+      || (order.additional_groups || []).some((g) => sameGroup(group, g.group_name, g.group_id))
+      || (agentKey && members.has(agentKey));
+    if (!here) continue;
+    rows.push({
+      kind: 'standing-order', id: order.id, item: order, name: order.name || `order #${order.id}`,
+      agentKey: members.has(agentKey) ? agentKey : '', agentLabel: labelOf(agentKey) || (t.role ? `role ${t.role}` : ''),
+      when: orderWhen(order), last: order.last_evaluation?.at || '', lastStatus: order.last_evaluation?.outcome || '',
+      next: '', enabled: !!order.enabled, global,
+      heavy: !!(order.trigger?.match_regex || (order.trigger?.selectors || []).length),
+    });
+  }
+  for (const rule of triggers) {
+    const global = rule.scope === 'global';
+    if (!global && !(rule.scope === 'group' && sameGroup(group, rule.group, rule.group_id))) continue;
+    rows.push({
+      kind: 'trigger', id: rule.id, item: rule, name: rule.name || `trigger #${rule.id}`,
+      agentKey: '', agentLabel: '', when: triggerWhen(rule),
+      last: rule.firings?.[0]?.finished_at || rule.firings?.[0]?.started_at || '', lastStatus: triggerState(rule),
+      next: '', enabled: !!rule.enabled, global, heavy: true,
+    });
+  }
+  return rows;
+}
+
+// automationCounts is what the ⏱ chips show: the group's own rows (not
+// global ones) and, per member key, the rows that address that member.
+export function automationCounts(rows) {
+  const byAgent = new Map();
+  let group = 0;
+  for (const row of rows) {
+    if (row.global) continue;
+    group++;
+    if (row.agentKey) byAgent.set(row.agentKey, (byAgent.get(row.agentKey) || 0) + 1);
+  }
+  return { group, byAgent };
+}
+
+export function automationsSummary(rows) {
+  const n = (kind) => rows.filter((r) => r.kind === kind).length;
+  return [
+    n('cron') && `${n('cron')} cron`,
+    n('standing-order') && `${n('standing-order')} standing`,
+    n('trigger') && `${n('trigger')} trigger${n('trigger') === 1 ? '' : 's'}`,
+  ].filter(Boolean).join(' · ');
+}

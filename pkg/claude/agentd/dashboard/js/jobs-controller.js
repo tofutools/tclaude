@@ -25,3 +25,38 @@ export function openCronCreateModal(prefill = {}, node = '') {
 export function openStandingOrderCreateModal(prefill = {}, options = {}) {
   return requireController().openStandingOrderCreate(prefill, options);
 }
+
+// Whether the Jobs island has registered (its dialogs and actions are there to
+// open and run). The Groups tab's Automations section offers its row controls
+// only then.
+export function jobsControllerReady() {
+  return !!controller;
+}
+
+// openAutomationEdit opens the Automations tab's own editor for one row of a
+// group's Automations section: kind is 'cron', 'standing-order' or 'trigger'.
+export function openAutomationEdit(kind, item) {
+  const c = requireController();
+  if (kind === 'cron') return c.openEdit(item);
+  if (kind === 'standing-order') return c.openStandingOrderEdit(item);
+  if (kind === 'trigger') return c.openTriggerEdit(item);
+  throw new Error(`unknown automation kind ${kind}`);
+}
+
+// runJobsAction runs one of the Jobs actions (toggleCron, runCron, deleteCron,
+// toggleStandingOrder, deleteStandingOrder, toggleTrigger, deleteTrigger) on
+// item, with its confirmations and toasts.
+export function runJobsAction(name, item) {
+  const fn = requireController().actions?.[name];
+  if (typeof fn !== 'function') throw new Error(`unknown jobs action ${name}`);
+  return fn(item);
+}
+
+// AUTOMATIONS_CHANGED is the document event a cron job, standing order or
+// trigger mutation announces, so views that list them (the Groups tab's
+// Automations sections) re-read rather than wait for their next poll.
+export const AUTOMATIONS_CHANGED = 'tclaude:automations-changed';
+
+export function announceAutomationsChanged(doc = globalThis.document) {
+  doc?.dispatchEvent?.(new CustomEvent(AUTOMATIONS_CHANGED));
+}
