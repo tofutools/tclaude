@@ -126,6 +126,18 @@ type Hub struct {
 	conns  map[string]*conn
 	policy *admittedSnapshot
 	closed bool
+	// dirMu serializes directory broadcasts, snapshot through send. Each
+	// broadcast snapshots presence after the change that triggered it, so
+	// serialized broadcasts reach every connection oldest-first and the last
+	// directory a client gets is current. Unserialized, a broadcast that
+	// snapshotted before a peer connected could be sent after the newer one
+	// and leave clients seeing that peer offline until the next broadcast,
+	// which may be the periodic policy refresh.
+	dirMu sync.Mutex
+	// Test seams around a directory broadcast: before it takes dirMu, and
+	// between its snapshot and its sends. Nil outside tests.
+	dirBroadcastStartingHook atomic.Pointer[func()]
+	dirSnapshotHook          atomic.Pointer[func()]
 	// limiters are per instance, not per connection, so reconnecting does
 	// not refill an instance's budget.
 	limiters map[string]*bucketPair
@@ -651,6 +663,11 @@ func (h *Hub) route(c *conn, f *proto.Frame, size int) {
 }
 
 func (h *Hub) broadcastDirectories() {
+	if hook := h.dirBroadcastStartingHook.Load(); hook != nil {
+		(*hook)()
+	}
+	h.dirMu.Lock()
+	defer h.dirMu.Unlock()
 	all, err := h.store.List()
 	if err != nil {
 		h.log.Warn("directory list failed", "error", err)
@@ -672,6 +689,9 @@ func (h *Hub) broadcastDirectories() {
 	}
 	policy := h.policy
 	h.mu.Unlock()
+	if hook := h.dirSnapshotHook.Load(); hook != nil {
+		(*hook)()
+	}
 	for _, c := range conns {
 		var entries []proto.DirectoryEntry
 		for _, in := range all {

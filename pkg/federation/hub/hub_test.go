@@ -23,7 +23,9 @@ type peer struct {
 	mu  sync.Mutex
 	got []*proto.Sealed
 	dir []proto.DirectoryEntry
-	st  client.Status
+	// dirs counts directory frames received.
+	dirs int
+	st   client.Status
 }
 
 func (p *peer) received() []*proto.Sealed {
@@ -36,6 +38,12 @@ func (p *peer) directory() []proto.DirectoryEntry {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return append([]proto.DirectoryEntry(nil), p.dir...)
+}
+
+func (p *peer) directoryFrames() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.dirs
 }
 
 func (p *peer) status() client.Status {
@@ -71,6 +79,7 @@ func startPeer(t *testing.T, url, name, invite string, id *proto.Identity) *peer
 		OnDirectory: func(d []proto.DirectoryEntry) {
 			p.mu.Lock()
 			p.dir = d
+			p.dirs++
 			p.mu.Unlock()
 		},
 		OnState: func(s client.Status) { p.mu.Lock(); p.st = s; p.mu.Unlock() },
@@ -296,4 +305,55 @@ func TestRevokedCannotRedeemInvite(t *testing.T) {
 	if !strings.Contains(p.status().LastError, "revoked") {
 		t.Fatalf("error = %q", p.status().LastError)
 	}
+}
+
+// TestDirectoryBroadcastsArriveOldestFirst holds the broadcast for C's
+// connect after its presence snapshot ({A, B, C}) until D's connect
+// broadcast ({A, B, C, D}) has started. Unserialized, D's newer directory
+// reached A first and C's stale one overwrote it, so A saw D offline until
+// the next presence change.
+func TestDirectoryBroadcastsArriveOldestFirst(t *testing.T) {
+	h, st, url := newHub(t, hub.Config{})
+	ids := make([]*proto.Identity, 4)
+	for i := range ids {
+		ids[i], _ = proto.NewIdentity()
+		require.NoError(t, st.Admit(ids[i].ID()))
+	}
+	a := startPeer(t, url, "a", "", ids[0])
+	startPeer(t, url, "b", "", ids[1])
+	// A got B's connect broadcast, so no earlier broadcast reaches the hooks.
+	eventually(t, "A sees B online", func() bool { return online(a, ids[1].ID()) })
+
+	frames := a.directoryFrames()
+	var mu sync.Mutex
+	held, release, second := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	snapshots, starts := 0, 0
+	hub.SetDirectoryBroadcastHooksForTest(h, func() {
+		mu.Lock()
+		starts++
+		n := starts
+		mu.Unlock()
+		if n == 2 {
+			close(second)
+		}
+	}, func() {
+		mu.Lock()
+		snapshots++
+		n := snapshots
+		mu.Unlock()
+		if n == 1 {
+			close(held)
+			<-release
+		}
+	})
+
+	startPeer(t, url, "c", "", ids[2])
+	<-held // C's broadcast has snapshotted {A, B, C} and waits to send it
+	startPeer(t, url, "d", "", ids[3])
+	<-second // D's broadcast has started
+	close(release)
+	// The hub's periodic policy refresh would also correct a stale
+	// directory, so check the last of these two frames, not eventual state.
+	eventually(t, "A gets both directories", func() bool { return a.directoryFrames() >= frames+2 })
+	require.True(t, online(a, ids[3].ID()), "the last directory A got must show D online")
 }
