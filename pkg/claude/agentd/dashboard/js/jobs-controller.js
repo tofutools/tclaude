@@ -26,6 +26,12 @@ export function openStandingOrderCreateModal(prefill = {}, options = {}) {
   return requireController().openStandingOrderCreate(prefill, options);
 }
 
+// prefill seeds the rule (scope: 'group', group: name); options.drawer docks
+// the editor at the right edge.
+export function openTriggerCreateModal(prefill = {}, options = {}) {
+  return requireController().openTriggerCreate(prefill, options);
+}
+
 // Whether the Jobs island has registered (its dialogs and actions are there to
 // open and run). The Groups tab's Automations section offers its row controls
 // only then.

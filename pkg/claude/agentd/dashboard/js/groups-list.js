@@ -657,6 +657,10 @@ function RealGroup({ node, snapshot, actions, triggers, hoveredGroupKey }) {
     // Neither sits above a section line, which would move its controls when
     // the card folds.
     after: html`<${TaskboardSection} group=${group} snapshot=${snapshot} />`,
+    // The Automations section, drawn by the processes body after the Task
+    // board: it holds the group's processes (the slot) beside its cron jobs,
+    // standing orders and triggers.
+    automations: (slot) => html`<${GroupAutomationsSection} group=${group} triggers=${triggers} processes=${slot} />`,
     agents: html`<${ForceBlock} group=${group} />${pending}${members}`,
   } : null;
   const wizard = isWizardActive();
@@ -683,7 +687,7 @@ function RealGroup({ node, snapshot, actions, triggers, hoveredGroupKey }) {
         ${processes ? html`<${GroupProcessBody} group=${group} />` : members}
         <${TaskboardSection} group=${group} snapshot=${snapshot} />
         ${!processes && !fleet && html`<${PeerGroupDrawingBoards} group=${group} />`}`}
-      <${GroupAutomationsSection} group=${group} triggers=${triggers} />
+      ${!fused && html`<${GroupAutomationsSection} group=${group} triggers=${triggers} />`}
       <${GroupLinksSection} group=${group} snapshot=${snapshot} />
   <//>`;
 }

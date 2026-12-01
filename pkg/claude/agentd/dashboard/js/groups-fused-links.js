@@ -62,7 +62,7 @@ export function resolveHover(target) {
   const row = el.closest('tr[data-dnd-agent]');
   if (row && inSection(row, 'agents', group)) return { kind: 'agent', group, el: row, agent: row.dataset.dndAgent };
   const card = el.closest('[data-process-run-card]');
-  if (!card || !inSection(card, 'processes', group)) return null;
+  if (!card || !inSection(card, 'automations', group)) return null;
   const node = el.closest('[data-process-node]');
   if (node && performersOf(node).length) return { kind: 'node', group, el: node };
   return { kind: 'card', group, el: card };
@@ -76,7 +76,7 @@ export function linkPairs(hover) {
     if (inSection(row, 'agents', group)) rows.set(row.dataset.dndAgent, row);
   }
   const steps = (scope) => [...scope.querySelectorAll('[data-process-node][data-performers]')]
-    .filter((node) => inSection(node, 'processes', group));
+    .filter((node) => inSection(node, 'automations', group));
   const pairs = [];
   const add = (node) => {
     for (const id of performersOf(node)) if (rows.has(id)) pairs.push([rows.get(id), node]);

@@ -93,14 +93,14 @@ test('from the Route map, a header graph leaves it and ticks its filter without 
   assert.deepEqual(navigated, [{ tab: 'groups' }], 'leaving the Route map is the one entry');
 });
 
-test('a header graph opens the group\'s Processes section', async (t) => {
+test('a header graph opens the group\'s Automations section, where its runs are', async (t) => {
   const { harness, state, navigated, counter, click } = await mountGraphs(t);
   const { dashPrefs } = await harness.importDashboardModule('js/prefs.js');
-  dashPrefs.setItem('tclaude.dash.groups.fused.processes.frontend-squad', '0');
+  dashPrefs.setItem('tclaude.dash.groups.fused.automations.frontend-squad', '0');
   await click();
   assert.equal(counter.toggles, 0);
   assert.deepEqual(navigated, [], 'no view change, no history entry');
-  assert.equal(dashPrefs.getItem('tclaude.dash.groups.fused.processes.frontend-squad'), '1', 'a folded section is opened');
+  assert.equal(dashPrefs.getItem('tclaude.dash.groups.fused.automations.frontend-squad'), '1', 'a folded section is opened');
   assert.equal(state.processFilter.value, 'running,planned');
 });
 

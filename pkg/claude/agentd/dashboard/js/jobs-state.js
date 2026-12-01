@@ -304,8 +304,10 @@ export function createJobsState({ snapshot = dashboardState.snapshot, prefs = da
     return true;
   }
 
-  function openTriggerCreate() {
-    return openTriggerDialog({ kind: 'create' });
+  // prefill seeds the new rule (a group's Automations ＋ sets its scope to
+  // the group); drawer docks the editor at the right edge.
+  function openTriggerCreate(prefill = {}, { drawer = false } = {}) {
+    return openTriggerDialog({ kind: 'create', rule: { ...prefill }, drawer: !!drawer });
   }
 
   function openTriggerEdit(rule = {}, { drawer = false } = {}) {

@@ -441,9 +441,11 @@ function RunControls({ group, runs, agentIds, runApi, source, notify, add, inlin
 
 // GroupRuns is a group's runs. In Both (`fused`) it also lays out the rest of
 // the group body around them, since its start and edit state drive both the
-// process controls and the Processes section: the Agents and Processes
-// sections, each with its own controls on its header line, then
-// `fused.after` (the group's triggers).
+// process controls and the sections they show in: the Agents and Resources
+// sections, each with its own controls on its header line, then `fused.after`
+// (the Task board), then the Automations section (`fused.automations`), which
+// holds the processes beside the group's cron jobs, standing orders and
+// triggers, and whose ＋ makes any of them.
 function GroupRuns({ group, roster, context, filter, wizard, api, runApi = runDetailApi, source, onFocusRun, notify, fused = null, confirm = shellConfirm, scribes = [] }) {
   const [starting, setStarting] = useState(false);
   // quick is the inline editor open in the group: null, {list, saved} (the
@@ -661,13 +663,14 @@ function GroupRuns({ group, roster, context, filter, wizard, api, runApi = runDe
         onGraph=${quick.saved && quick.process ? toGraph : null}
         onNewer=${quick.saved && quick.process ? (view) => openStored(quick.process, view) : null} />`
     : null;
-  // In Both, ＋ also makes the drawing boards, pages and shell its section lists.
+  const addProcess = (kind) => (kind === 'new' ? void newProcess() : (setQuick(null), setStarting({ scope: 'group' })));
+  // In Both, ＋ makes the drawing boards, pages and shell Resources lists; the
+  // processes are made from the Automations ＋ there.
   const add = html`<${AddResource} group=${group} pages=${entry?.pages || []} api=${api} source=${source} wizard=${wizard}
-    notify=${say} processesOnly=${!fused} open=${adding} onOpen=${setAdding}
-    onAddProcess=${(kind) => (kind === 'new' ? void newProcess() : (setQuick(null), setStarting({ scope: 'group' })))} />`;
+    notify=${say} processesOnly=${!fused} processes=${!fused} open=${adding} onOpen=${setAdding} onAddProcess=${addProcess} />`;
   const controls = (inline) => html`<${RunControls} group=${group} runs=${liveGroupRuns(context, entry, members)}
     agentIds=${members.map((member) => member.agent_id).filter(Boolean)} runApi=${runApi}
-    source=${source} notify=${notify} add=${add} inline=${inline} />`;
+    source=${source} notify=${notify} add=${fused ? null : add} inline=${inline} />`;
   // Beside the body, not in it: Both's section unmounts its body when folded,
   // which would lose an open review and replay a dropped file on unfolding.
   // It draws nothing (its button is hidden; its dialog is an overlay), so it
@@ -675,7 +678,7 @@ function GroupRuns({ group, roster, context, filter, wizard, api, runApi = runDe
   // open a gap between the sections around it.
   const importer = html`<span class="gp-pwf-importer" ref=${importerRef}><${WorkflowImportButton} group=${group.name} id="" className="dock-process-import-hidden"
     dropped=${droppedPwf} onImported=${() => void source.refresh()} /></span>`;
-  const body = html`${savedProcesses.length > 0 && html`<${SavedProcesses} group=${group} processes=${savedProcesses} api=${api} source=${source}
+  const processBody = html`${savedProcesses.length > 0 && html`<${SavedProcesses} group=${group} processes=${savedProcesses} api=${api} source=${source}
       wizard=${wizard} notify=${notify || defaultNotify}
       editing=${editing ? quick.process?.templateId || quick.saved?.templateId || quick.draft?.templateId || '' : ''} scribes=${scribes} onRemoved=${closeOn}
       onEdit=${(edit) => {
@@ -698,31 +701,38 @@ function GroupRuns({ group, roster, context, filter, wizard, api, runApi = runDe
     ${!fused && fresh && !starting && !quick && html`<div class="gp-empty ui-empty" data-process-empty=${group.name}>${wizard ? 'No rites yet. The ＋ menu shapes one.' : 'No processes yet. The ＋ menu makes one.'}</div>`}
     ${!fused && !runs.length && !planned.length && !memberRuns.length && !fresh && html`<div class="gp-empty ui-empty">${!label
       ? (wizard ? 'No rites in this party yet.' : 'No processes in this group yet.')
-      : `No ${label} ${wizard ? 'rites' : 'processes'}.`}</div>`}
-    ${fused && html`<${GroupResources} group=${group} drawingBoards=${entry?.drawingBoards || []} pages=${entry?.pages || []} api=${api} source=${source}
-      notify=${notify || defaultNotify} nameOf=${nameOf} head=${!savedProcesses.length} />`}`;
+      : `No ${label} ${wizard ? 'rites' : 'processes'}.`}</div>`}`;
   if (fused) {
     const shell = groupShellsOf(dashboardState.snapshot.value, group).length;
-    const listed = savedProcesses.length + (entry?.drawingBoards || []).length + (entry?.pages || []).length + shell;
-    const shown = runs.length > 0 || planned.length > 0 || memberRuns.length > 0 || listed > 0;
+    const listed = (entry?.drawingBoards || []).length + (entry?.pages || []).length + shell;
     // One line only when the section holds nothing at all: the count is
     // what it lists, and the ＋ menu is the one way to add (no "Get started ▸").
-    const empty = !shown && !starting && !quick && html`<div class="gp-empty ui-empty" data-resources-empty=${group.name}>${wizard
-      ? 'Nothing here yet. The ＋ menu adds a rite, drawing board, page or shell.'
-      : 'No resources yet. The ＋ menu adds a process, drawing board, page or shell.'}</div>`;
-    // The run controls head the open section's content on their own title
-    // row, where the Agents half has its table header; folded, they ride
-    // the section line.
+    const empty = !listed && html`<div class="gp-empty ui-empty" data-resources-empty=${group.name}>${wizard
+      ? 'Nothing here yet. The ＋ menu adds a drawing board, page or shell.'
+      : 'No resources yet. The ＋ menu adds a drawing board, page or shell.'}</div>`;
+    const processesShown = runs.length > 0 || planned.length > 0 || memberRuns.length > 0 || savedProcesses.length > 0;
+    // The processes, in Automations: a .pwf dropped on them imports one.
+    const automations = fused.automations?.({
+      body: html`<div class=${`gp-group ga-processes${pwfOver ? ' gp-pwf-over' : ''}`} data-process-group=${group.name} ...${pwfDrop}>${processBody}</div>`,
+      count: savedProcesses.length, shown: processesShown || !!starting || !!quick, force: !!starting || !!quick,
+      controls: controls(true), onNew: () => addProcess('new'), onRun: () => addProcess('run'),
+    });
+    // Resources' ＋ heads the open section's content on its own title row,
+    // where the Agents half has its table header; folded, it rides the
+    // section line.
     return html`<${FusedSection} group=${group.name} section="agents" label=${wizard ? 'Heroes' : 'Agents'} count=${fused.count}
         actions=${fused.actions} closedActions=${fused.closedActions}>${fused.agents}<//>
       <${FusedSection} group=${group.name} section="processes" label="Resources"
         count=${listed}
         actions=${null}
-        closedActions=${controls(true)}
-        auto=${shown} force=${!!starting || !!quick} attrs=${{ 'data-fused-processes': group.name }}>
-        <div class=${`gp-group${pwfOver ? ' gp-pwf-over' : ''}`} data-process-group=${group.name} ...${pwfDrop}><div class="group-header-actions gf-title-row">${controls(true)}</div>${body}${empty}</div>
+        closedActions=${add}
+        auto=${listed > 0} attrs=${{ 'data-fused-processes': group.name }}>
+        <div class="gp-group" data-resource-group=${group.name}><div class="group-header-actions gf-title-row">${add}</div>
+          <${GroupResources} group=${group} drawingBoards=${entry?.drawingBoards || []} pages=${entry?.pages || []} api=${api} source=${source}
+            notify=${notify || defaultNotify} nameOf=${nameOf} head=${true} />${empty}</div>
       <//>
       ${fused.after}
+      ${automations}
       ${importer}`;
   }
   return html`<div class=${`gp-group${pwfOver ? ' gp-pwf-over' : ''}`} data-process-group=${group.name} ...${pwfDrop}>
@@ -731,7 +741,7 @@ function GroupRuns({ group, roster, context, filter, wizard, api, runApi = runDe
     <div class="gp-group-head">
       <${GroupAvatarStrip} members=${members} busy=${busy} wizard=${wizard} />
     </div>
-    ${body}
+    ${processBody}
   </div>`;
 }
 
@@ -824,7 +834,8 @@ function UnsharedRuns({ group, wizard, fused, notify }) {
       actions=${fused.actions} closedActions=${fused.closedActions}>${fused.agents}<//>
     ${note}
     ${!group.fleet_node?.local && html`<${PeerGroupResources} group=${group} notify=${notify || defaultNotify} />`}
-    ${fused.after}`;
+    ${fused.after}
+    ${fused.automations?.(null)}`;
 }
 
 // ungroupedRuns are the agent-scoped runs of Ungrouped's agents, the only

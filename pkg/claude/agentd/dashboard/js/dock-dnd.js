@@ -267,7 +267,7 @@ function bindDockDnd() {
       if (!group) return;
       void pinToGroup(group, item.name)
         .then(() => {
-          markLanded({ group, section: 'processes', process: item.name });
+          markLanded({ group, section: 'automations', process: item.name });
           return import('./refresh.js').then(({ toast }) => toast(`Pinned ${item.label || item.name} to ${group}`));
         })
         .catch((error) => import('./refresh.js').then(({ toast }) => toast(`Could not pin ${item.label || item.name}: ${error.message}`, true)));

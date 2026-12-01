@@ -116,8 +116,9 @@ Inside the group are folding sections: **Subgroups**, **Agents**,
 folded it, per group. **Subgroups**
 has one button: create a subgroup. **Agents** has three: spawn into this
 group, 🟢 power on everyone offline, and 🛑 shut down everyone running.
-**Resources** has the **＋** menu, resume all and pause all; resume and pause act
-on the group's live runs and stay greyed until there is one. Every section
+**Resources** has its **＋** menu. **Automations** has its **＋** menu, resume
+all and pause all; resume and pause act on the group's live runs and stay
+greyed until there is one. Every section
 places its buttons the same way: on the section line while it is folded, and
 on the first row under the line (the member table's header, for Agents) while
 it is open. A click on a button on a folded line opens the section too, so
@@ -128,13 +129,21 @@ count on its line. It starts open with up to three links and folded with more.
 Its **＋** adds a link from this group; ✎ on a row changes the link's mode, and
 🗑, or dragging the row onto the trash bin, removes it after a confirmation.
 
-**Automations** lists the [cron jobs](dashboard-automations.md#cron-jobs),
+**Automations** shows the group's [processes](#agents-and-processes) (its
+saved processes and their runs), then lists the
+[cron jobs](dashboard-automations.md#cron-jobs),
 [standing orders](dashboard-automations.md#standing-orders) and
 [triggers](dashboard-automations.md#triggers) that act on the group or on one
 of its members, with the member each one addresses. Global standing orders
 and triggers act on every group, so they are listed here too, labelled
-global and dimmed. The section starts open with up to three rows and folded
-with more. Its **＋** schedules a cron job for the group. On a row, ▶ runs a
+global and dimmed. The section starts open with up to three rows, or while a
+process runs, and folded with more. Its **＋** menu makes any of them for the
+group: **Cron job…**, **Standing order…** and **Trigger…** open the
+Automations tab's own editor with the group already filled in, and
+**◈ New process** and **▶ Run a process…** work as described under
+[Agents and processes](#agents-and-processes). A kind this page cannot make
+(cron jobs and standing orders on another node's page, triggers where the
+page cannot read them) is greyed with the reason. On a row, ▶ runs a
 cron job now, the switch turns the row on or off, ✎ opens the same editor the
 Automations tab uses, and 🗑, or dragging the row onto the trash bin, deletes
 it after a confirmation. A global row offers only ✎, since a change there
@@ -151,10 +160,13 @@ member's also narrows it to that member, dimming the other rows, until you
 clear the filter on the section line. **＋ add** schedules a cron job for
 that member, or for the group.
 
-✎ on a spawn cron job, a trigger rule, or a standing order with conditions
-opens its editor docked at the right edge of the page rather than in the
-middle, so the group stays in view while you edit. The editor is the same
-one the Automations tab uses.
+✎ on a spawn cron job, a trigger rule, or a standing order with conditions,
+and **Trigger…** in the **＋** menu, open the editor docked at the right edge
+of the page rather than in the middle, so the group stays in view while you
+edit. The editor is the same one the Automations tab uses. While an agent's
+access request shows its banner at the top of the page, the banner moves
+over the page beside the drawer, or the drawer starts below it on a narrow
+window, so it never covers the editor's title.
 
 ### The group ⚙ menu
 
@@ -496,14 +508,14 @@ for phases act on the whole team. See
 
 ## Agents and processes
 
-Each group card shows its sections: **Subgroups**, **Agents**, **Processes**
-and **Resources**. A section with nothing in it is hidden, and a group with
-nothing running and nothing attached shows **Resources** as a single line.
+Each group card shows its sections: **Subgroups**, **Agents**, **Resources**
+and **Automations**, which holds the processes. A group with nothing attached
+shows **Resources** as a single line.
 
 - **Agents** is the roster, with run counts on each group header and an
   optional **Process** column. Hover an agent to draw dashed lines to the
   steps it performs, and hover a step to see its performers.
-- **Processes** shows the group's runs as live graph cards. Open a run to
+- **Automations** shows the group's runs as live graph cards. Open a run to
   inspect nodes, answer decisions, reassign performers, and pause or resume.
   An open run has its own address, `/groups/runs/<group>/<run-id>`, so Back
   closes it.
@@ -512,7 +524,7 @@ Where processes are not available (a peer that does not share them), each
 group shows its roster only. The older `/groups/agents` and
 `/groups/processes` addresses open `/groups`.
 
-To make a process, open the **＋** menu on the group's Resources section and
+To make a process, open the **＋** menu on the group's Automations section and
 pick **◈ New process**: an untitled draft of the group's opens in place, as a
 graph, with its name ready to type. To start a run, pick **▶ Run a process…**:
 the start form runs a saved process for the group or for one agent. See
@@ -520,16 +532,16 @@ the start form runs a saved process for the group or for one agent. See
 
 ### Resources
 
-**Resources** lists everything attached to the group in a table like the
+**Resources** lists the drawing boards, pages and shells attached to the
+group in a table like the
 agents table, with the columns Name, State, Last, Age, Kind, Lock and
 Detail, in the agents table's order and look; its column widths are its own. Age is
 when a resource was made: a drawing board's creation, a page's first show, a
 saved process's save to the group, a shell's start. Last is its latest
 change: a drawing board's last save, a page's last show (or its close), a
 process's latest active run, a shell's last activity. Either is blank when
-unknown. Its saved processes come first, then their runs, then the rest of
-the table. The kinds are:
-- **Processes:** its saved processes and runs.
+unknown. The group's saved processes and their runs are in **Automations**,
+in rows of the same shape. The kinds are:
 - **Drawing boards:** the collab drawing boards linked to the group.
 - **Pages:** the live pages its members showed into it, including closed
   ones saved with the group.
@@ -539,10 +551,9 @@ the table. The kinds are:
   agent's own group. A shell lists only while it runs: once it exits (or is
   killed) the row goes away, and the **＋** menu starts a new group shell.
 
-The section's count is its saved
-processes, drawing boards, pages and shells (runs are not counted), and a section with
-nothing at all says *No resources yet*.
-The **＋** menu makes a new process or runs a saved one, adds a new drawing board
+The section's count is its drawing boards, pages and shells, and a section
+with nothing at all says *No resources yet*.
+The **＋** menu adds a new drawing board
 linked to the group or a blank live page, or opens the group's shell (once the
 group has a directory). A new drawing board or page first asks for its name, in
 a small dialog that says what is made and in which group, with the usual name

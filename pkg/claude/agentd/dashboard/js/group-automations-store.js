@@ -14,7 +14,7 @@ import { AUTOMATIONS_CHANGED } from './jobs-controller.js';
 
 export const REFRESH_MS = 30_000;
 
-const EMPTY = Object.freeze({ crons: [], orders: [], triggers: [], loaded: false, jobs: false });
+const EMPTY = Object.freeze({ crons: [], orders: [], triggers: [], loaded: false, jobs: false, triggersOn: false });
 
 export const groupAutomations = signal(EMPTY);
 
@@ -50,8 +50,9 @@ export async function loadGroupAutomations({ loadJobs, loadTriggers }, prev = EM
   const data = { ...prev, loaded: true };
   if (loadJobs && jobs.status === 'fulfilled') Object.assign(data, jobsFromList(jobs.value), { jobs: true });
   if (!loadJobs) Object.assign(data, { crons: [], orders: [], jobs: false });
-  if (loadTriggers && rules.status === 'fulfilled') data.triggers = Array.isArray(rules.value) ? rules.value : [];
-  if (!loadTriggers) data.triggers = [];
+  // triggersOn: this page reads trigger rules (so it may offer to make one).
+  if (loadTriggers && rules.status === 'fulfilled') Object.assign(data, { triggers: Array.isArray(rules.value) ? rules.value : [], triggersOn: true });
+  if (!loadTriggers) Object.assign(data, { triggers: [], triggersOn: false });
   const failed = [jobs, rules].find((r) => r.status === 'rejected');
   if (failed) {
     const error = failed.reason instanceof Error ? failed.reason : new Error(String(failed.reason));

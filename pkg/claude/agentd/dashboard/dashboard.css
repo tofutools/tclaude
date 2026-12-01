@@ -18981,6 +18981,15 @@ body.wizard .dock-chip.dock-process-pin { color: #d2a8ff; border-color: #8957e56
 }
 @keyframes jobs-drawer-in { from { transform: translateX(32px); opacity: .6; } }
 @media (prefers-reduced-motion: reduce) { :is(#cron-create-modal, #standing-order-modal, #trigger-modal).jobs-drawer > .ui-dialog { animation: none; } }
+/* The access banner floats at the top centre, over everything. With a drawer
+   open it centres over the page left of the drawer instead, where that is
+   wide enough to hold it, and narrower the drawer starts below it: the
+   banner never covers the editor's title. */
+body:has(.modal-overlay.jobs-drawer) .access-banner.show { left: calc((100vw - min(680px, 100vw)) / 2); }
+@media (max-width: 1080px) {
+  body:has(.modal-overlay.jobs-drawer) .access-banner.show { left: 50%; }
+  body:has(.access-banner.show) :is(#cron-create-modal, #standing-order-modal, #trigger-modal).jobs-drawer > .ui-dialog { padding-top: 64px; }
+}
 .gr-rtable td { vertical-align: middle; }
 .gr-rtable td.gr-namecell { white-space: normal; overflow-wrap: anywhere; }
 .gr-rtable td.gr-namecell .gr-name.ui-btn { max-width: 100%; min-width: 0; height: auto; white-space: normal; text-align: left; justify-content: flex-start; }

@@ -531,23 +531,29 @@ test('Both shows each group\'s members and runs as sections, each with its contr
   const subgroupsHome = subgroups.classList.contains('open') ? subgroups.querySelector(':scope > .gf-section-body > .gf-title-row') : head(fe, 'subgroups');
   assert.ok(subgroupsHome.querySelector('[data-act="create-subgroup"]'), 'create subgroup sits where the section shows it');
   assert.equal(subgroups.querySelectorAll('[data-act="create-subgroup"]').length, 1, 'one create subgroup button at a time');
-  const titleRow = section(fe, 'processes').querySelector('[data-process-group] > .gf-title-row');
-  assert.ok(titleRow.querySelector('[data-resource-add="frontend-squad"]'), '＋ heads the open Resources');
-  assert.equal(section(fe, 'processes').querySelector('[data-process-start], [data-process-start-agent]'), null, 'the old start buttons are gone');
-  assert.ok(titleRow.querySelector('[data-process-pause-all] [data-run-glyph="pause"]'), 'pause never wears the shutdown glyph');
-  assert.equal(head(fe, 'processes').querySelector('[data-resource-add]'), null, '＋ left the open Resources line');
+  // frontend-squad has no drawing boards, pages or shells: Resources folds,
+  // its ＋ on the line.
+  assert.equal(section(fe, 'processes').classList.contains('open'), false, 'Resources without resources folds');
+  assert.ok(head(fe, 'processes').querySelector('[data-resource-add="frontend-squad"]'), 'folded, ＋ rides the Resources line');
+  // The processes live in Automations: its ＋ and the run controls head it.
+  const autoRow = section(fe, 'automations').querySelector(':scope > .gf-section-body > .gf-title-row');
+  assert.ok(autoRow.querySelector('[data-automation-add="frontend-squad"]'), '＋ heads the open Automations');
+  assert.equal(section(fe, 'automations').querySelector('[data-process-start], [data-process-start-agent]'), null, 'the old start buttons are gone');
+  assert.ok(autoRow.querySelector('[data-process-pause-all] [data-run-glyph="pause"]'), 'pause never wears the shutdown glyph');
+  assert.equal(section(fe, 'processes').querySelector('[data-process-pause-all], [data-process-run-card]'), null, 'Resources holds no processes');
   assert.equal(fe.querySelector(':scope > .subtable > .group-header-actions'), null, 'no separate action row');
 
   assert.ok(section(fe, 'agents').querySelector('table'), 'the member table shows');
-  const runs = section(fe, 'processes');
+  const runs = section(fe, 'automations');
   assert.ok(runs.classList.contains('open'), 'a group with runs shows them');
+  assert.ok(runs.compareDocumentPosition(section(fe, 'processes')) & 2 /* PRECEDING */, 'Automations follows Resources');
   assert.ok(runs.querySelector('[data-process-run-card="run_release"]'));
   assert.equal(root.querySelector('.gf-summary'), null, 'section lines carry no counts: the group header shows them');
 
   const infra = details('infra-crew');
   const quiet = section(infra, 'processes');
-  assert.equal(quiet.classList.contains('open'), false, 'a quiet group folds its runs to one line');
-  assert.equal(quiet.querySelector('[data-process-group]'), null);
+  assert.equal(quiet.classList.contains('open'), false, 'a group with no resources folds them to one line');
+  assert.equal(quiet.querySelector('[data-resource-group]'), null);
   assert.ok(quiet.querySelector('.gf-section-actions [data-resource-add="infra-crew"]'), 'a folded section keeps its controls');
   await harness.act(() => harness.fireEvent(quiet.querySelector('.gf-section-toggle'), 'click'));
   assert.equal(section(infra, 'processes').querySelector('[data-quickstart-folded]'), null, 'no Get started line: the ＋ menu does that');
@@ -576,12 +582,18 @@ test('Both shows each group\'s members and runs as sections, each with its contr
   await settle(harness);
   assert.ok(section(infra, 'processes').classList.contains('open'), '＋ on the folded line unfolds Resources');
   // The menu survives the move to the title row.
-  assert.ok(section(infra, 'processes').querySelector('.gf-title-row [data-resource-new-process]'), 'the ＋ menu stays open on the title row');
+  assert.ok(section(infra, 'processes').querySelector('.gf-title-row [data-resource-add-drawing-board]'), 'the ＋ menu stays open on the title row');
+  assert.equal(section(infra, 'processes').querySelector('[data-resource-new-process], [data-resource-run-process]'), null, 'Resources\' ＋ makes no processes');
   assert.equal(document.activeElement, section(infra, 'processes').querySelector('.gf-title-row [data-resource-add]'), 'focus follows the button to the title row');
-  await harness.act(() => harness.fireEvent(section(infra, 'processes').querySelector('[data-resource-run-process]'), 'click'));
+  // Automations' ＋ lists every kind; Run a process… opens the start form there.
+  const infraAuto = () => section(infra, 'automations');
+  await harness.act(() => harness.fireEvent(infraAuto().querySelector('[data-automation-add="infra-crew"]'), 'click'));
+  assert.deepEqual([...infraAuto().querySelectorAll('[data-automation-new]')].map((el) => el.dataset.automationNew),
+    ['cron', 'standing-order', 'trigger', 'process', 'process-run']);
+  await harness.act(() => harness.fireEvent(infraAuto().querySelector('[data-automation-new="process-run"]'), 'click'));
   await settle(harness);
-  assert.ok(section(infra, 'processes').querySelector('form.gp-start-form[data-start-scope="group"]'), 'Run a process… opens the start form');
-  assert.equal(dashPrefs.getItem('tclaude.dash.groups.fused.processes.infra-crew'), '1');
+  assert.ok(infraAuto().querySelector('form.gp-start-form[data-start-scope="group"]'), 'Run a process… opens the start form');
+  assert.ok(infraAuto().classList.contains('open'), 'the form holds Automations open');
 });
 
 for (const status of ['idle', 'unavailable']) {
@@ -634,9 +646,10 @@ test('Both links an agent to its steps, a step to its performers, and a run card
   assert.equal(fe.querySelectorAll('.gf-link-hot, .gf-link-dim').length, 0);
 });
 
-// tcl-dwzsq0: in Both, the group's section is Resources: its processes, then
-// the drawing boards and pages attached to it, a kind only when it has any, each with
-// the operator's agent lock chip; one ＋▾ adds a process or a drawing board.
+// tcl-dwzsq0: in Both, the group's Resources section lists the drawing boards
+// and pages attached to it, a kind only when it has any, each with the
+// operator's agent lock chip; its ＋▾ adds a drawing board, page or shell. The
+// processes, with the same lock chip, are in Automations (tk_4f5f885a).
 test('Both\'s Resources section lists the group\'s drawing boards and pages with lock chips, hiding empty kinds', async (t) => {
   const context = structuredClone(FIXTURE);
   const fe = context.groups.find((g) => g.group === 'frontend-squad');
@@ -659,7 +672,7 @@ test('Both\'s Resources section lists the group\'s drawing boards and pages with
 
   const feSection = section(details('frontend-squad'));
   assert.equal(feSection.querySelector('.gf-label').textContent, 'Resources');
-  assert.equal(feSection.querySelector('.gf-count').textContent, '2', 'the line counts the resources: a process and a drawing board');
+  assert.equal(feSection.querySelector('.gf-count').textContent, '1', 'the line counts the resources: a drawing board (the process is an automation)');
   assert.ok(feSection.querySelector('[data-resource-add="frontend-squad"]'), 'one ＋▾ add');
   const feRes = feSection.querySelector('[data-group-resources="frontend-squad"]');
   assert.ok(feRes.querySelector('[data-resource-kind="drawing_boards"]'));
@@ -668,19 +681,20 @@ test('Both\'s Resources section lists the group\'s drawing boards and pages with
   assert.match(drawingBoard.textContent, /Sprint drawing board/);
   assert.match(drawingBoard.textContent, /2 editing/);
   assert.equal(drawingBoard.querySelector('[data-resource-lock="drawing_board:sprint"]').textContent, '✎ agents can edit');
-  assert.equal(feSection.querySelector('[data-resource-lock="process:ship"]').textContent, '🔒 agents: read-only');
-  // One style per kind: a heading, then rows ending in the lock chip; the
-  // runs stay with the processes, above the other kinds.
-  const shipRow = feSection.querySelector('[data-saved-process="ship"]');
+  const feAuto = details('frontend-squad').querySelector('[data-fused-section="automations"]');
+  assert.equal(feSection.querySelector('[data-saved-process="ship"]'), null, 'the process left Resources');
+  assert.equal(feAuto.querySelector('[data-resource-lock="process:ship"]').textContent, '🔒 agents: read-only');
+  assert.match(feAuto.querySelector('.ga-summary').textContent, /1 process/, 'Automations\' line counts it');
+  // One style per kind: rows ending in the lock chip.
+  const shipRow = feAuto.querySelector('[data-saved-process="ship"]');
   assert.equal(shipRow.querySelector('.gr-lockcell [data-resource-lock]').dataset.resourceLock, 'process:ship', 'a process row has the lock column');
   assert.equal(drawingBoard.querySelector('.gr-lockcell [data-resource-lock]').dataset.resourceLock, 'drawing_board:sprint', 'and so does a drawing board row');
-  assert.equal(feSection.querySelectorAll('thead').length, 1, 'the processes\' table and the resources\' table share one header row');
   assert.equal(shipRow.querySelector('.gr-kindcell').textContent, 'process', 'kind is a column, not a heading');
   assert.deepEqual([...shipRow.children].map((td) => td.className.split(' ').find((c) => c.startsWith('gr-') || c.endsWith('namecell')) || ''),
     ['gr-ctl', 'gq-saved-namecell', '', 'gr-timecell', 'gr-timecell', 'gr-kindcell', 'gr-lockcell', 'gr-meta'],
     'a process row\'s cells follow the header: Last and Age right after State');
-  const lastRun = [...feSection.querySelectorAll('[data-process-run-card]')].pop();
-  assert.ok(lastRun.compareDocumentPosition(feRes) & 4 /* DOCUMENT_POSITION_FOLLOWING */, 'drawing boards follow the runs');
+  assert.equal(feSection.querySelector('[data-process-run-card]'), null, 'the runs are in Automations');
+  assert.ok(feAuto.querySelector('[data-process-run-card]'));
 
   const infraSection = section(details('infra-crew'));
   assert.ok(infraSection.classList.contains('open'), 'a group with a resource opens its section');

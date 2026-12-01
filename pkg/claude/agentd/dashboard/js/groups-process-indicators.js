@@ -63,7 +63,8 @@ export function openGroupInProcesses(groupName, filter = 'running', { doc = docu
   groups.setProcessFilter(withRunKind(groups.processFilter?.value, filter));
   if (groups.focusedRun) focusRun(groups, null, { doc });
   showGroupRuns(groups, { announce: true, doc });
-  setFusedSectionOpen(groupName, 'processes', true);
+  // The runs show in the group's Automations section.
+  setFusedSectionOpen(groupName, 'automations', true);
   setGroupBoxOpen(rowKey, true);
   announceFusedSections();
   groups.rerender?.();
@@ -71,7 +72,7 @@ export function openGroupInProcesses(groupName, filter = 'running', { doc = docu
   const reveal = () => {
     const row = doc.querySelector(`.group-box[data-group-key="${cssString(rowKey)}"]`);
     if (!row) return;
-    const target = row.querySelector(`[data-fused-processes="${cssString(groupName)}"]`) || row;
+    const target = row.querySelector(`[data-group-automations="${cssString(groupName)}"]`) || row;
     target.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
   };
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(reveal));
