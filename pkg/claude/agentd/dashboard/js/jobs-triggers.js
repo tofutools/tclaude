@@ -453,7 +453,8 @@ function TriggerDialog({ descriptor, state, actions }) {
     };
   });
   return html`<${Dialog} id="trigger-modal" dialogClass="cron-create-modal trigger-modal" labelledby="trigger-modal-title"
-    onClose=${state.closeTriggerDialog} blocked=${busy} resizeKey="tclaude.dash.modalSize.trigger">
+    overlayClass=${descriptor.drawer ? 'jobs-drawer' : ''}
+    onClose=${state.closeTriggerDialog} blocked=${busy} resizeKey=${descriptor.drawer ? '' : 'tclaude.dash.modalSize.trigger'}>
     <form onSubmit=${save}>
       <div class="trigger-modal-heading"><div><h3 id="trigger-modal-title">${editing ? `Edit trigger — ${descriptor.rule.name}` : 'New trigger'}</h3>
         <p class="muted">Build a bounded reaction from cause to scope to ordered actions.</p></div>

@@ -74,10 +74,11 @@ test('the Groups tab shows ⏱ chips and an Automations section whose controls r
   ]);
   const calls = [];
   const unregister = controllerMod.registerJobsController({
-    openCreate: () => true, openEdit: (job) => { calls.push(['edit cron', job.id]); return true; },
+    openCreate: (prefill) => { calls.push(['create cron', prefill]); return true; },
+    openEdit: (job, options = {}) => { calls.push(['edit cron', job.id, !!options.drawer]); return true; },
     openDuplicate: () => true, openStandingOrderCreate: () => true,
-    openStandingOrderEdit: (order) => { calls.push(['edit order', order.id]); return true; },
-    openTriggerEdit: (rule) => { calls.push(['edit trigger', rule.id]); return true; },
+    openStandingOrderEdit: (order, options = {}) => { calls.push(['edit order', order.id, !!options.drawer]); return true; },
+    openTriggerEdit: (rule, options = {}) => { calls.push(['edit trigger', rule.id, !!options.drawer]); return true; },
     actions: {
       toggleCron: async (job) => { calls.push(['toggleCron', job.id]); return true; },
       runCron: async (job) => { calls.push(['runCron', job.id]); return true; },
@@ -107,7 +108,26 @@ test('the Groups tab shows ⏱ chips and an Automations section whose controls r
 
   const section = q('[data-group-automations="alpha"]');
   assert.equal(section.classList.contains('open'), false, 'more than three rows start folded');
+  // The chip opens lead's popover: its three rows, each with its controls.
   await harness.act(() => harness.fireEvent(leadChip, 'click'));
+  const pop = q('.ga-pop');
+  assert.ok(pop, 'the chip opens a popover');
+  assert.equal(leadChip.getAttribute('aria-expanded'), 'true');
+  assert.deepEqual([...pop.querySelectorAll('.ga-pop-row')].map((r) => r.dataset.automation).sort(), ['cron:11', 'cron:14', 'standing-order:21']);
+  const popRow = (key) => pop.querySelector(`.ga-pop-row[data-automation="${key}"]`);
+  await harness.act(() => harness.fireEvent(popRow('cron:11').querySelector('.ga-run'), 'click'));
+  await harness.act(() => harness.fireEvent(popRow('cron:11').querySelector('.ga-toggle'), 'change'));
+  assert.equal(popRow('standing-order:21').querySelector('.ga-run'), null, 'only cron jobs run now');
+  assert.deepEqual(calls.splice(0), [['runCron', 11], ['toggleCron', 11]]);
+  await harness.act(() => harness.fireEvent(pop.querySelector('.ga-pop-add'), 'click'));
+  assert.deepEqual(calls.splice(0), [['create cron', { targetMode: 'solo', target: 'ag_lead', owner: 'ag_lead' }]]);
+  assert.equal(q('.ga-pop'), null, 'adding closes the popover');
+  await harness.act(() => harness.fireEvent(leadChip, 'click'));
+  await harness.act(() => harness.fireEvent(q('.ga-pop .ga-pop-row[data-automation="cron:11"] .ga-edit'), 'click'));
+  assert.deepEqual(calls.splice(0), [['edit cron', 11, false]], 'a simple job edits in the centred dialog');
+  await harness.act(() => harness.fireEvent(leadChip, 'click'));
+  await harness.act(() => harness.fireEvent(q('.ga-pop .ga-pop-show'), 'click'));
+  assert.equal(q('.ga-pop'), null);
   assert.equal(store.automationFilter.value.alpha, 'a:ag_lead');
   const opened = q('[data-group-automations="alpha"]');
   assert.ok(opened.classList.contains('open'), 'the chip unfolds the section');
@@ -126,9 +146,11 @@ test('the Groups tab shows ⏱ chips and an Automations section whose controls r
   await harness.act(() => harness.fireEvent(row('standing-order:21').querySelector('.ga-edit'), 'click'));
   await harness.act(() => harness.fireEvent(row('trigger:32').querySelector('.ga-edit'), 'click'));
   await harness.act(() => harness.fireEvent(row('cron:12').querySelector('.ga-remove'), 'click'));
+  await harness.act(() => harness.fireEvent(row('cron:13').querySelector('.ga-edit'), 'click'));
   assert.deepEqual(calls, [
-    ['runCron', 11], ['toggleCron', 11], ['edit cron', 11], ['edit order', 21], ['edit trigger', 32], ['deleteCron', 12],
-  ]);
+    ['runCron', 11], ['toggleCron', 11], ['edit cron', 11, false], ['edit order', 21, false], ['edit trigger', 32, true], ['deleteCron', 12],
+    ['edit cron', 13, true],
+  ], 'heavy editors (trigger rules, spawn crons) open in the drawer');
   assert.equal(row('trigger:32').querySelector('.ga-remove'), null, 'a global row is not deleted or switched from one group');
   assert.equal(row('trigger:32').querySelector('.ga-toggle'), null);
   assert.equal(row('standing-order:22').querySelector('.ga-run'), null, 'only cron jobs run now');
@@ -253,4 +275,30 @@ test('in the fused fleet view the section is read-only, even for this node\'s gr
   assert.equal(other.container.querySelector('[data-group-automations]'), null, 'another node\'s group never matches this node\'s jobs by id');
   await mounted.unmount(); await other.unmount();
   store.groupAutomations.value = { crons: [], orders: [], triggers: [], loaded: false, jobs: false };
+});
+
+test('the group chip\'s popover lists the group\'s own automations; the editor openers carry the drawer flag', async (t) => {
+  const harness = await createPreactHarness(t);
+  const [{ GroupAutomationChip }, store, { createJobsState }] = await Promise.all([
+    harness.importDashboardModule('js/groups-automations.js'),
+    harness.importDashboardModule('js/group-automations-store.js'),
+    harness.importDashboardModule('js/jobs-state.js'),
+  ]);
+  store.groupAutomations.value = { crons, orders, triggers: [], loaded: true, jobs: true };
+  t.after(() => { store.groupAutomations.value = { crons: [], orders: [], triggers: [], loaded: false, jobs: false }; });
+  const host = harness.document.body.appendChild(harness.document.createElement('div'));
+  const mounted = await harness.mount(harness.html`<${GroupAutomationChip} group=${alpha} triggers=${triggers} />`, host);
+  await harness.act(() => harness.fireEvent(mounted.container.querySelector('[data-group-automation-chip="alpha"]'), 'click'));
+  const keys = [...harness.document.querySelectorAll('.ga-pop .ga-pop-row')].map((r) => r.dataset.automation);
+  assert.equal(keys.length, 8);
+  assert.equal(keys.includes('standing-order:24') || keys.includes('trigger:32'), false, 'global rows stay in the section');
+  assert.equal(harness.document.querySelector('.ga-pop .ga-toggle'), null, 'without the Automations editor, read-only');
+  await mounted.unmount();
+
+  const state = createJobsState({ snapshot: harness.signals.signal(null), prefs: { getItem: () => null, setItem: () => {}, removeItem: () => {} } });
+  assert.equal(state.openTriggerEdit({ id: 1 }, { drawer: true }), true);
+  assert.equal(state.triggerDialog.value.drawer, true);
+  state.closeTriggerDialog();
+  assert.equal(state.openCronEdit({ id: 2 }), true);
+  assert.equal(state.dialog.value.drawer, false, 'the Automations tab still opens it centred');
 });

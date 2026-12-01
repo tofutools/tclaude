@@ -15,11 +15,16 @@
 // Global standing orders and triggers act on every group: they are listed,
 // labelled and dimmed, and only their editor is offered here.
 //
-// A member's chip unfolds the section and narrows it to that member (the
-// other rows dim); the group's chip unfolds it unfiltered.
+// A ⏱ chip opens a popover with its rows' switch, ▶ and ✎ in place, and
+// "show in section" (a member's narrows the section to that member, the
+// other rows dimming) and "＋ add" (a new cron job for that member, or the
+// group). ✎ on an editor with more than a few fields (a spawn cron, a
+// trigger rule, a standing order with conditions) docks that editor at the
+// right edge (the drawer) rather than centring it, so the group stays in
+// view.
 
 import { h } from 'preact';
-import { useEffect } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { Button, Switch } from './ui-components.js';
 import { FusedSection } from './groups-processes.js';
@@ -29,7 +34,8 @@ import { registerResourceRemover } from './resource-dnd.js';
 import { applySortState, tableSortState, timestampSortValue } from './sort.js';
 import { relTime } from './helpers.js';
 import { isWizardActive } from './slop.js';
-import { jobsControllerReady, openAutomationEdit, runJobsAction } from './jobs-controller.js';
+import { jobsControllerReady, openAutomationEdit, openCronCreateModal, runJobsAction } from './jobs-controller.js';
+import { useDismissablePopover } from './hover-popover.js';
 import { announceFusedSections, setFusedSectionOpen } from './groups-fused-sections.js';
 import {
   automationCounts, automationsSummary, groupAutomationRows, memberAgentKey,
@@ -133,15 +139,95 @@ function ClockIcon() {
   return html`<svg class="ga-clock" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 4.6V8l2.3 1.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
 }
 
-// A chip is a ui-tag that opens something, so it is a button that must not
+// groupEditable: whether this page can change group's automations here. Edits
+// go through the Automations tab's dialogs and actions on this node; the
+// fused fleet view reads each node's triggers once, named group@node, so its
+// rows stay read-only there.
+export function groupEditable(group) {
+  return !group?.fleet_node && jobsControllerReady();
+}
+
+// editAutomation opens a row's editor: docked at the right edge (the drawer)
+// for the editors with more than a few fields, centred for the rest.
+export function editAutomation(row) {
+  return openAutomationEdit(row.kind, row.item, { drawer: !!row.heavy });
+}
+
+function rowTime(row) {
+  if (row.next) return untilText(row.next);
+  return row.last ? `last ${relTime(row.last)}` : '';
+}
+
+// AutomationsPopover is what a ⏱ chip opens: its rows, each with its
+// switch, ▶ (cron jobs) and ✎, then "show in section" and "＋ add for …".
+// Fixed to the chip's place on screen, so a table cell or the group header
+// never clips it; it closes on a press outside, Escape, or a scroll.
+function AutomationsPopover({ anchor, heading, rows, editable, onShow, onAdd, addLabel, close, panelRef }) {
+  const width = 420;
+  const rect = anchor.getBoundingClientRect();
+  const view = anchor.ownerDocument?.defaultView || globalThis;
+  const vw = view.innerWidth || 1200;
+  const vh = view.innerHeight || 800;
+  const left = Math.max(8, Math.min(rect.left - 12, vw - width - 8));
+  // Below the chip, or above it when the room below is short and there is
+  // more above (a chip near the bottom of the window), capped to that room.
+  const below = vh - rect.bottom - 14;
+  const above = rect.top - 14;
+  const up = below < 240 && above > below;
+  const place = up ? `bottom:${vh - rect.top + 6}px` : `top:${rect.bottom + 6}px`;
+  const stop = (event) => event.stopPropagation();
+  return html`<div class=${`ui-popover ga-pop${up ? ' up' : ''}`} role="dialog" aria-label=${heading} ref=${panelRef}
+      style=${`position:fixed;${place};left:${left}px;width:${width}px;max-height:${Math.max(160, up ? above : below)}px`} onClick=${stop} onMouseDown=${stop} onDragStart=${(event) => { event.preventDefault(); event.stopPropagation(); }}>
+    <div class="ga-pop-head"><strong>${heading}</strong></div>
+    <div class="ga-pop-rows">${rows.map((row) => {
+      const verbs = ACTIONS[row.kind];
+      return html`<div class="ga-pop-row" key=${`${row.kind}-${row.id}`} data-automation=${`${row.kind}:${row.id}`}>
+        <span class=${`ui-tag ga-kind ga-kind-${row.kind}`}>${KIND_LABEL[row.kind]}</span>
+        <span class="ga-pop-name"><span class="ga-pop-title">${row.name}</span>
+          <span class="ga-pop-sub">${[row.when, rowTime(row)].filter(Boolean).join(' · ')}</span></span>
+        ${editable
+          ? html`<${Switch} class="ga-toggle" checked=${row.enabled} title=${`${row.enabled ? 'Disable' : 'Enable'} ${row.name}`}
+              aria-label=${`${row.enabled ? 'Disable' : 'Enable'} ${row.name}`} onChange=${() => act(verbs.toggle, row.item)} />`
+          : html`<span class="gq-dim">${row.enabled ? 'on' : 'off'}</span>`}
+        <span class="ga-pop-acts">
+          ${editable && verbs.run ? html`<${Button} size="sm" icon=${true} class="icon-btn ga-run" title=${`Run ${row.name} now`} aria-label=${`Run ${row.name} now`}
+            onClick=${() => act(verbs.run, row.item)}>▶<//>` : null}
+          ${editable ? html`<${Button} size="sm" icon=${true} class="icon-btn ga-edit" title=${`Edit ${row.name}`} aria-label=${`Edit ${row.name}`}
+            onClick=${() => { close(); editAutomation(row); }}><${PencilIcon} /><//>` : null}
+        </span>
+      </div>`;
+    })}</div>
+    <div class="ga-pop-foot">
+      <${Button} size="sm" variant="link" class="ga-pop-show" onClick=${() => { close(); onShow(); }}>Show in section<//>
+      ${editable && onAdd ? html`<${Button} size="sm" variant="primary" class="ga-pop-add" onClick=${() => { close(); onAdd(); }}>＋ ${addLabel}<//>` : null}
+    </div>
+  </div>`;
+}
+
+// A chip is a ui-tag that opens a popover, so it is a button that must not
 // look like one (data-ui-exempt).
-function Chip({ count, title, active, onClick, attrs = {} }) {
-  return html`<button type="button" data-ui-exempt class=${`ui-tag ui-tag-accent ga-chip${active ? ' active' : ''}`} title=${title} aria-label=${title}
-    onClick=${(event) => { event.preventDefault(); event.stopPropagation(); onClick(); }} ...${attrs}><${ClockIcon} />${count}</button>`;
+function Chip({ count, title, active, attrs = {}, popover }) {
+  const [anchor, setAnchor] = useState(null);
+  const chipRef = useRef(null);
+  const panelRef = useRef(null);
+  const close = () => setAnchor(null);
+  useDismissablePopover([chipRef, panelRef], !!anchor, close);
+  useEffect(() => {
+    if (!anchor) return undefined;
+    const view = anchor.ownerDocument?.defaultView;
+    const onScroll = (event) => { if (!panelRef.current?.contains?.(event.target)) close(); };
+    view?.addEventListener?.('scroll', onScroll, true);
+    view?.addEventListener?.('resize', close);
+    return () => { view?.removeEventListener?.('scroll', onScroll, true); view?.removeEventListener?.('resize', close); };
+  }, [anchor]);
+  return html`<span class="ga-chip-wrap"><button type="button" data-ui-exempt ref=${chipRef} aria-expanded=${anchor ? 'true' : 'false'} aria-haspopup="dialog"
+    class=${`ui-tag ui-tag-accent ga-chip${active || anchor ? ' active' : ''}`} title=${title} aria-label=${title}
+    onClick=${(event) => { event.preventDefault(); event.stopPropagation(); setAnchor(anchor ? null : event.currentTarget); }} ...${attrs}><${ClockIcon} />${count}</button>
+    ${anchor && popover({ anchor, close, panelRef })}</span>`;
 }
 
 // MemberAutomationChip is a member row's ⏱ N, shown only when some cron job
-// or standing order addresses that member.
+// or standing order addresses that member. It opens that member's popover.
 export function MemberAutomationChip({ group, member }) {
   if (!group || !member || !isLocalGroup(group)) return null;
   const key = memberAgentKey(member);
@@ -150,19 +236,29 @@ export function MemberAutomationChip({ group, member }) {
   if (!n) return null;
   const label = member.title || 'this agent';
   const active = (automationFilter.value[group.name] || '') === key;
+  const target = member.agent_id || member.conv_id;
   return html`<${Chip} count=${n} active=${active}
-    title=${`${n} automation${n === 1 ? '' : 's'} for ${label} (cron jobs, standing orders) — show them in the group's Automations`}
-    attrs=${{ 'data-automation-chip': key }} onClick=${() => showGroupAutomations(group.name, key)} />`;
+    title=${`${n} automation${n === 1 ? '' : 's'} for ${label} (cron jobs, standing orders)`}
+    attrs=${{ 'data-automation-chip': key }}
+    popover=${(p) => html`<${AutomationsPopover} ...${p} heading=${`⏱ ${label} · ${n} automation${n === 1 ? '' : 's'}`}
+      rows=${groupRowsFor(group, []).filter((row) => row.agentKey === key)} editable=${groupEditable(group)}
+      onShow=${() => showGroupAutomations(group.name, key)}
+      onAdd=${() => openCronCreateModal({ targetMode: 'solo', target, owner: target })} addLabel=${`add for ${label}`} />`} />`;
 }
 
 // GroupAutomationChip is the group header's ⏱ N: the group's own automations
-// (not the global ones every group shares).
+// (not the global ones every group shares). It opens the group's popover.
 export function GroupAutomationChip({ group, triggers }) {
   if (!group) return null;
-  const n = automationCounts(groupRowsFor(group, triggers)).group;
+  const rows = groupRowsFor(group, triggers).filter((row) => !row.global);
+  const n = rows.length;
   if (!n) return null;
-  return html`<${Chip} count=${n} title=${`${n} automation${n === 1 ? '' : 's'} act on ${group.name} — show them`}
-    attrs=${{ 'data-group-automation-chip': group.name }} onClick=${() => showGroupAutomations(group.name, '')} />`;
+  return html`<${Chip} count=${n} title=${`${n} automation${n === 1 ? '' : 's'} act on ${group.name}`}
+    attrs=${{ 'data-group-automation-chip': group.name }}
+    popover=${(p) => html`<${AutomationsPopover} ...${p} heading=${`⏱ ${group.name} · ${n} automation${n === 1 ? '' : 's'}`}
+      rows=${rows} editable=${groupEditable(group)} onShow=${() => showGroupAutomations(group.name, '')}
+      onAdd=${isLocalGroup(group) && groupAutomations.value.jobs ? () => openCronCreateModal({ targetMode: 'group', groupName: group.name, scopeGroup: group.name }) : null}
+      addLabel="schedule for the group" />`} />`;
 }
 
 function AutomationRow({ row, group, editable, dim }) {
@@ -187,7 +283,7 @@ function AutomationRow({ row, group, editable, dim }) {
             onClick=${() => act(verbs.run, item)}>▶<//>`
         : html`<span class="ga-slot" aria-hidden="true"></span>`}
       ${editable ? html`<${Button} size="sm" icon=${true} class="icon-btn ga-edit" title=${editTitle} aria-label=${editTitle}
-        onClick=${() => openAutomationEdit(kind, item)}><${PencilIcon} /><//>` : null}
+        onClick=${() => editAutomation(row)}><${PencilIcon} /><//>` : null}
       ${controls ? html`<${Button} size="sm" icon=${true} class="icon-btn warn gr-remove ga-remove" title=${`Delete ${row.name}`} aria-label=${`Delete ${row.name}`}
         onClick=${() => act(verbs.remove, item)}><${TrashIcon} /><//>` : null}
     </span></span></td>
@@ -215,10 +311,7 @@ export function GroupAutomationsSection({ group, triggers }) {
   const jobsHere = local && data.jobs;
   if (!all.length && !jobsHere) return null;
   const rows = applySortState(all, AUTOMATION_ACCESSORS, tableSortState(AUTOMATION_SORT, AUTOMATION_COLS));
-  // Edits go through the Automations tab's dialogs and actions on this
-  // node. The fused fleet view reads each node's triggers once, named
-  // group@node, so its rows stay read-only there, as they were.
-  const editable = !group.fleet_node && jobsControllerReady();
+  const editable = groupEditable(group);
   const summary = automationsSummary(all);
   const matching = filterKey ? all.filter((r) => r.agentKey === filterKey).length : 0;
   const filterLabel = filterKey ? (all.find((r) => r.agentKey === filterKey)?.agentLabel || 'agent') : '';

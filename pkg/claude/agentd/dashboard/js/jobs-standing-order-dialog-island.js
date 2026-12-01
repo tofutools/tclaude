@@ -159,10 +159,10 @@ export function StandingOrderDialog({ descriptor, snapshot, actions, confirmDisc
   const cancel = () => actions.closeStandingOrderDialog({ cancelled: true });
 
   return html`<${Dialog} id="standing-order-modal"
-    overlayClass=${editing ? 'standing-order-editing' : ''} onClose=${cancel}
+    overlayClass=${[editing ? 'standing-order-editing' : '', descriptor.drawer ? 'jobs-drawer' : ''].filter(Boolean).join(' ')} onClose=${cancel}
     onSubmitHotkey=${busy ? null : submit} dirty=${dirty} blocked=${busy}
     confirmDiscard=${confirmDiscard} guard=${{ requestClose, registerClose }}
-    resizeKey="tclaude.dash.modalSize.standing-order" title=${html`${editing ? 'Edit standing order' : 'Create standing order'}`}>
+    resizeKey=${descriptor.drawer ? '' : 'tclaude.dash.modalSize.standing-order'} title=${html`${editing ? 'Edit standing order' : 'Create standing order'}`}>
     ${editing && html`<div class="modal-meta">#${descriptor.id} · delivery revision ${draft.revision}</div>`}
     ${descriptor.order?.disabled_reason && html`<div class="jobs-error ui-error-box standing-order-retirement-warning">
       This order was disabled automatically: ${descriptor.order.disabled_reason}.

@@ -55,7 +55,7 @@ func TestDashboardHTML_EscDismissWired(t *testing.T) {
 	must(`id="agent-spawn-modal"`, "the Preact spawn dialog retains its scoped overlay id")
 	must("spawnDraftIsDirty(draft, baseline, attachmentsChanged ? 1 : 0)", "the spawn dialog derives dirty state from its controlled draft")
 	must(`id="cron-create-modal"`, "the cron editor uses the shared Preact overlay")
-	must("overlayClass=${editing ? 'cron-editing' : descriptor.kind === 'duplicate' ? 'cron-duplicating' : ''}",
+	must("overlayClass=${[editing ? 'cron-editing' : descriptor.kind === 'duplicate' ? 'cron-duplicating' : '', descriptor.drawer ? 'jobs-drawer' : ''].filter(Boolean).join(' ')}",
 		"component mode controls only the overlay presentation class")
 	must("onSubmitHotkey=${busy ? null : () => submit(false)} dirty=${dirty} blocked=${busy}",
 		"the cron editor confirms dirty dismissal and blocks close while saving")
