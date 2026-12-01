@@ -158,10 +158,10 @@ export function CronDialog({ descriptor, snapshot, actions, confirmDiscard }) {
 
   return html`<${Fragment}>
     <${Dialog} id="cron-create-modal"
-      overlayClass=${editing ? 'cron-editing' : descriptor.kind === 'duplicate' ? 'cron-duplicating' : ''} onClose=${actions.closeCronDialog}
+      overlayClass=${[editing ? 'cron-editing' : descriptor.kind === 'duplicate' ? 'cron-duplicating' : '', descriptor.drawer ? 'jobs-drawer' : ''].filter(Boolean).join(' ')} onClose=${actions.closeCronDialog}
       onSubmitHotkey=${busy ? null : () => submit(false)} dirty=${dirty} blocked=${busy}
       confirmDiscard=${confirmDiscard} guard=${{ requestClose, registerClose }}
-      resizeKey="tclaude.dash.modalSize.cron-create" title=${title}>
+      resizeKey=${descriptor.drawer ? '' : 'tclaude.dash.modalSize.cron-create'} title=${title}>
       ${meta && html`<div class="modal-meta" id="cron-create-meta">${meta}</div>`}
       <label class="cron-create-row"><span class="cron-create-label">Name</span>
         <input ref=${nameRef} id="cron-create-name" type="text" value=${draft.name}

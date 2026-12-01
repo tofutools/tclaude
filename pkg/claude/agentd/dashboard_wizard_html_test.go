@@ -1137,7 +1137,7 @@ func TestDashboardHTML_WizardCronDialog(t *testing.T) {
 	must(`content: "⏳ Re-binding…";`, "edit-mode in-flight submit copy")
 
 	// The JS toggles the mode class on the modal (a MODE flag, not a theme read).
-	must("overlayClass=${editing ? 'cron-editing' : descriptor.kind === 'duplicate' ? 'cron-duplicating' : ''}",
+	must("overlayClass=${[editing ? 'cron-editing' : descriptor.kind === 'duplicate' ? 'cron-duplicating' : '', descriptor.drawer ? 'jobs-drawer' : ''].filter(Boolean).join(' ')}",
 		"component state controls edit/duplicate mode classes")
 	must("body.wizard #cron-create-modal.cron-duplicating #cron-create-title::before",
 		"duplicate mode has explicit wizard title copy")

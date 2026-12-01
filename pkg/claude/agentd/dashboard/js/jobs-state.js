@@ -253,9 +253,11 @@ export function createJobsState({ snapshot = dashboardState.snapshot, prefs = da
     return openCronDialog({ kind: 'create', prefill: { ...prefill }, originalExpr: '', originalTarget: '', node: String(node || '') });
   }
 
-  function openCronEdit(job = {}) {
+  // { drawer: true } docks the editor at the right edge (the Groups tab's
+  // ✎, which keeps the group in view) instead of centring it.
+  function openCronEdit(job = {}, { drawer = false } = {}) {
     return openCronDialog({
-      kind: 'edit', id: job.id, job: { ...job }, prefill: cronJobToPrefill(job),
+      kind: 'edit', id: job.id, job: { ...job }, prefill: cronJobToPrefill(job), drawer: !!drawer,
       originalExpr: job.cron_expr || '',
       originalTarget: job.target_agent || job.target_conv || '',
     });
@@ -283,9 +285,9 @@ export function createJobsState({ snapshot = dashboardState.snapshot, prefs = da
     return openStandingOrderDialog({ kind: 'create', prefill: { ...prefill }, onCancel, node: String(node || '') });
   }
 
-  function openStandingOrderEdit(order = {}) {
+  function openStandingOrderEdit(order = {}, { drawer = false } = {}) {
     return openStandingOrderDialog({
-      kind: 'edit', id: order.id, order: { ...order },
+      kind: 'edit', id: order.id, order: { ...order }, drawer: !!drawer,
       prefill: standingOrderToPrefill(order),
     });
   }
@@ -306,8 +308,8 @@ export function createJobsState({ snapshot = dashboardState.snapshot, prefs = da
     return openTriggerDialog({ kind: 'create' });
   }
 
-  function openTriggerEdit(rule = {}) {
-    return openTriggerDialog({ kind: 'edit', rule: { ...rule } });
+  function openTriggerEdit(rule = {}, { drawer = false } = {}) {
+    return openTriggerDialog({ kind: 'edit', rule: { ...rule }, drawer: !!drawer });
   }
 
   function closeTriggerDialog() {

@@ -18957,6 +18957,30 @@ body.wizard .dock-chip.dock-process-pin { color: #d2a8ff; border-color: #8957e56
 .ga-chip:hover { border-color: #58a6ff; }
 .ga-chip.active { background: #1f6feb; color: #fff; }
 .ga-chip .ga-clock { width: 11px; height: 11px; }
+/* The chip's popover (groups-automations.js): that agent's or group's rows,
+   each with its switch, ▶ and ✎, then "show in section" and "＋ add". Fixed
+   to the chip's place so no table cell or header clips it. */
+.ga-chip-wrap { display: inline-flex; }
+.ga-pop { display: flex; flex-direction: column; z-index: var(--z-popover); padding: 8px 0 6px; font-size: 12px; font-weight: normal; text-align: left; white-space: normal; cursor: default; }
+.ga-pop-head { padding: 0 12px 6px; border-bottom: 1px solid var(--ui-dialog-line); }
+.ga-pop-rows { min-height: 0; max-height: 320px; overflow-y: auto; }
+.ga-pop-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--ui-dialog-line); }
+.ga-pop-name { display: flex; flex-direction: column; min-width: 0; }
+.ga-pop-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ga-pop-sub { color: var(--ui-muted-text); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ga-pop-acts { display: inline-flex; gap: 4px; min-width: 52px; justify-content: flex-end; }
+.ga-pop-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 12px 0; }
+/* The editor drawer: an Automations editor opened from a group with
+   { drawer: true } docks at the right edge, full height, so the group stays
+   in view beside it. The id selectors outrank each editor's own width. */
+.modal-overlay.jobs-drawer { justify-content: flex-end; align-items: stretch; background: rgba(1, 4, 9, .35); }
+:is(#cron-create-modal, #standing-order-modal, #trigger-modal).jobs-drawer > .ui-dialog {
+  width: min(680px, 100vw); min-width: 0; max-width: 100vw; height: 100vh; max-height: 100vh;
+  margin: 0; border-width: 0 0 0 1px; border-radius: 0; overflow-y: auto;
+  animation: jobs-drawer-in .16s ease-out;
+}
+@keyframes jobs-drawer-in { from { transform: translateX(32px); opacity: .6; } }
+@media (prefers-reduced-motion: reduce) { :is(#cron-create-modal, #standing-order-modal, #trigger-modal).jobs-drawer > .ui-dialog { animation: none; } }
 .gr-rtable td { vertical-align: middle; }
 .gr-rtable td.gr-namecell { white-space: normal; overflow-wrap: anywhere; }
 .gr-rtable td.gr-namecell .gr-name.ui-btn { max-width: 100%; min-width: 0; height: auto; white-space: normal; text-align: left; justify-content: flex-start; }

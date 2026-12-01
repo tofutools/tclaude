@@ -145,9 +145,16 @@ that automations act there. It shows only when there is at least one. The
 header's chip counts the group's own automations, not the global ones. A
 member's chip counts the cron jobs and standing orders addressed to that
 member; triggers apply to a whole group, so they are never counted for one
-member. Clicking a chip opens Automations; a member's chip also narrows it
-to that member, dimming the other rows, until you clear the filter on the
-section line.
+member. Clicking a chip opens a small panel listing them, each with its
+switch, ▶ for a cron job and ✎. **Show in section** opens Automations; a
+member's also narrows it to that member, dimming the other rows, until you
+clear the filter on the section line. **＋ add** schedules a cron job for
+that member, or for the group.
+
+✎ on a spawn cron job, a trigger rule, or a standing order with conditions
+opens its editor docked at the right edge of the page rather than in the
+middle, so the group stays in view while you edit. The editor is the same
+one the Automations tab uses.
 
 ### The group ⚙ menu
 

@@ -35,11 +35,13 @@ export function jobsControllerReady() {
 
 // openAutomationEdit opens the Automations tab's own editor for one row of a
 // group's Automations section: kind is 'cron', 'standing-order' or 'trigger'.
-export function openAutomationEdit(kind, item) {
+// options.drawer docks it at the right edge (the editors with more than a
+// few fields), so the group stays in view beside it.
+export function openAutomationEdit(kind, item, options = {}) {
   const c = requireController();
-  if (kind === 'cron') return c.openEdit(item);
-  if (kind === 'standing-order') return c.openStandingOrderEdit(item);
-  if (kind === 'trigger') return c.openTriggerEdit(item);
+  if (kind === 'cron') return c.openEdit(item, options);
+  if (kind === 'standing-order') return c.openStandingOrderEdit(item, options);
+  if (kind === 'trigger') return c.openTriggerEdit(item, options);
   throw new Error(`unknown automation kind ${kind}`);
 }
 

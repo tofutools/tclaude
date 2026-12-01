@@ -387,7 +387,10 @@ func TestStageStaticSingleFileAndReloadOnSave(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, e.do(t, http.MethodGet, e.host(), "/other.html", nil).StatusCode,
 		"a single-file page serves only that file")
 
-	writeFile(t, file, "<html><head></head>v2</html>")
+	// The save changes the size: the poll's signature is name, size, mtime and
+	// inode, and a same-size rewrite in place keeps the inode and can land in
+	// the same coarse mtime tick as the first write, which no poll can see.
+	writeFile(t, file, "<html><head></head>v2 saved</html>")
 	select {
 	case <-reloads:
 	case <-time.After(5 * time.Second):

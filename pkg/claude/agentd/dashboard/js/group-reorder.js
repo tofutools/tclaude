@@ -385,7 +385,9 @@ function bindGroupReorder() {
   listen(document, 'pointerdown', (e) => {
     const summary = e.target.closest('.group-summary[data-group-reorder]');
     if (!summary) return;
-    const ctl = e.target.closest('button, a, input, select, textarea, label, [data-act], [contenteditable], .group-name, .group-federation-marker');
+    // A popover opened from the header (the ⏱ chip's) is a control too: a
+    // press-and-drag in it selects text, never drags the group.
+    const ctl = e.target.closest('button, a, input, select, textarea, label, [data-act], [contenteditable], .group-name, .group-federation-marker, .ui-popover');
     if (ctl && summary.contains(ctl)) {
       summary.draggable = false;
       suppressedSummary = summary;
