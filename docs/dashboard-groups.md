@@ -112,7 +112,7 @@ options open** in the group's ⚙ menu.
 | 💰 | Default usage profile | Pick one |
 
 Inside the group are folding sections: **Subgroups**, **Agents**,
-**Resources**, the **Task board** and **Links**. Each remembers whether you
+**Resources**, the **Task board**, **Automations** and **Links**. Each remembers whether you
 folded it, per group. **Subgroups**
 has one button: create a subgroup. **Agents** has three: spawn into this
 group, 🟢 power on everyone offline, and 🛑 shut down everyone running.
@@ -127,6 +127,27 @@ what you create shows up.
 count on its line. It starts open with up to three links and folded with more.
 Its **＋** adds a link from this group; ✎ on a row changes the link's mode, and
 🗑, or dragging the row onto the trash bin, removes it after a confirmation.
+
+**Automations** lists the [cron jobs](dashboard-automations.md#cron-jobs),
+[standing orders](dashboard-automations.md#standing-orders) and
+[triggers](dashboard-automations.md#triggers) that act on the group or on one
+of its members, with the member each one addresses. Global standing orders
+and triggers act on every group, so they are listed here too, labelled
+global and dimmed. The section starts open with up to three rows and folded
+with more. Its **＋** schedules a cron job for the group. On a row, ▶ runs a
+cron job now, the switch turns the row on or off, ✎ opens the same editor the
+Automations tab uses, and 🗑, or dragging the row onto the trash bin, deletes
+it after a confirmation. A global row offers only ✎, since a change there
+reaches every group.
+
+A ⏱ chip with a count on the group header, and on a member's name, shows
+that automations act there. It shows only when there is at least one. The
+header's chip counts the group's own automations, not the global ones. A
+member's chip counts the cron jobs and standing orders addressed to that
+member; triggers apply to a whole group, so they are never counted for one
+member. Clicking a chip opens Automations; a member's chip also narrows it
+to that member, dimming the other rows, until you clear the filter on the
+section line.
 
 ### The group ⚙ menu
 

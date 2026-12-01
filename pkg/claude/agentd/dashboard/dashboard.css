@@ -14097,15 +14097,6 @@ body.wizard #activity-performance .debug-table td {
 .trigger-add-actions { display: flex; gap: 7px; }
 .trigger-permission-warning { padding: 8px 10px; border: 1px solid #614d14; border-radius: 6px; color: #e3b341; background: #2b2208; font-size: 11px; }
 
-/* Per-group triggers are a deliberately small projection: collapsed by
-   default, read-only, capped to five rows, and linked back to Automations. */
-.group-triggers-section { margin: 6px 0; border: 1px solid #30363d; border-radius: 6px; background: #0d141b; }
-.group-triggers-head { display: flex; align-items: center; gap: 8px; padding: 6px 9px; cursor: pointer; font-size: 11px; }
-.group-triggers-toggle { display: inline-flex; align-items: center; gap: 8px; font-size: inherit; }
-.group-triggers-head > a { margin-left: auto; color: #58a6ff; }
-.group-triggers-section table { margin: 0; width: 100%; font-size: 10px; }
-.group-triggers-section td:first-child .trigger-scope { margin-left: 6px; }
-.group-triggers-body > .muted { display: block; padding: 5px 9px; }
 
 @media (max-width: 900px) {
   .triggers-table { table-layout: auto; min-width: 980px; }
@@ -14141,14 +14132,12 @@ body.wizard #trigger-modal .trigger-placeholder-chips button:hover {
 }
 body.wizard #trigger-modal .trigger-placeholder-chips button { color: #f0d066; }
 body.wizard .trigger-row:hover, body.wizard .trigger-row.selected { background: #211934; }
-body.wizard :is(.trigger-verdicts, .trigger-firings, .group-triggers-section) {
+body.wizard :is(.trigger-verdicts, .trigger-firings) {
   background: #18122b; border-color: rgba(122, 93, 176, .55);
 }
 body.wizard :is(.trigger-dwell-state, #trigger-modal .trigger-harness-capabilities) {
   background: #18122b; border-color: rgba(122, 93, 176, .55);
 }
-body.wizard .group-triggers-head { color: #f3e6c0; }
-body.wizard .group-triggers-head > a { color: var(--ui-wizard-gold); }
 body.wizard .access-intro,
 body.wizard .access-sub-intro { color: #b39ddb; }
 body.wizard .access-intro strong { color: #f3e6c0; }
@@ -18941,6 +18930,33 @@ body.wizard .dock-chip.dock-process-pin { color: #d2a8ff; border-color: #8957e56
 .gf-section[data-fused-section="links"] { container-type: inline-size; }
 .gl-table .gr-col-name { --ui-track: min(24em, 28cqi); }
 .gl-table .gr-col-dir { --ui-track: 88px; }
+/* A group's Automations (groups-automations.js): the same look, with ▶ ✎ 🗑
+   in the first column, then name, kind, the member it addresses, when,
+   next/last and an on/off switch. A member's ⏱ chip narrows it, dimming the
+   rows for others; global rows (every group's) stay dimmed, labelled. */
+.ga-table .gr-col-ctl { --ui-track: 92px; }
+.gf-section[data-fused-section="automations"] { container-type: inline-size; }
+.ga-table .gr-col-name { --ui-track: min(22em, 26cqi); }
+.ga-table .gr-col-kind { --ui-track: 84px; }
+.ga-table .gr-col-agent { --ui-track: min(12em, 16cqi); }
+.ga-table .gr-col-time { --ui-track: 84px; }
+.ga-table .gr-col-on { --ui-track: 48px; }
+.ga-table .ga-slot { display: inline-block; width: 24px; }
+.ga-table tr.ga-dim td, .ga-table tr.ga-global td { opacity: .5; }
+.ga-table tr.ga-dim:hover td, .ga-table tr.ga-global:hover td { opacity: 1; }
+.ga-kind { font-size: 10.5px; }
+.ga-kind-cron { color: #79c0ff; border-color: #275b8e; }
+.ga-kind-standing-order { color: #d2a8ff; border-color: #593a78; }
+.ga-kind-trigger { color: #e3b341; border-color: #614d14; }
+.ga-global-tag { margin-left: 6px; font-size: 10px; }
+.ga-toggle { vertical-align: middle; }
+.ga-filter { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; padding: 0 8px; border-radius: 9px; background: #1f6feb; color: #fff; font-size: 11px; font-weight: 600; cursor: pointer; }
+/* The ⏱ N chip: on a member's name line and on the group header, only when
+   something is scheduled there; it opens the group's Automations. */
+.ga-chip { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; font-weight: 600; cursor: pointer; vertical-align: middle; }
+.ga-chip:hover { border-color: #58a6ff; }
+.ga-chip.active { background: #1f6feb; color: #fff; }
+.ga-chip .ga-clock { width: 11px; height: 11px; }
 .gr-rtable td { vertical-align: middle; }
 .gr-rtable td.gr-namecell { white-space: normal; overflow-wrap: anywhere; }
 .gr-rtable td.gr-namecell .gr-name.ui-btn { max-width: 100%; min-width: 0; height: auto; white-space: normal; text-align: left; justify-content: flex-start; }

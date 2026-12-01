@@ -1,0 +1,245 @@
+// groups-automations.js -- a group's Automations: one of the group's regular
+// sections (FusedSection, like Task board and Links), listing the cron jobs,
+// standing orders and trigger rules that act on the group or one of its
+// members (group-automations-model.js), plus the ⏱ chips that show, on the
+// group header and on each member row, how many there are.
+//
+// It shares the Links section's mechanics: the blue ＋ (a new cron job for
+// the group, the group menu's "⏰ schedule…") sits in the table header's
+// untitled first cell while open and on the section line while folded; each
+// row's 🗑 deletes behind the Automations tab's confirmation, and so does
+// dragging the row onto the shared trash bin. The simple controls run in
+// place (run now, enable/disable); ✎ opens the Automations tab's own editor
+// for that row (jobs-controller.js), so there is one editor, not two.
+//
+// Global standing orders and triggers act on every group: they are listed,
+// labelled and dimmed, and only their editor is offered here.
+//
+// A member's chip unfolds the section and narrows it to that member (the
+// other rows dim); the group's chip unfolds it unfiltered.
+
+import { h } from 'preact';
+import { useEffect } from 'preact/hooks';
+import htm from 'htm';
+import { Button, Switch } from './ui-components.js';
+import { FusedSection } from './groups-processes.js';
+import { ResourceTable } from './groups-resources.js';
+import { PencilIcon, TrashIcon } from './row-icons.js';
+import { registerResourceRemover } from './resource-dnd.js';
+import { applySortState, tableSortState, timestampSortValue } from './sort.js';
+import { relTime } from './helpers.js';
+import { isWizardActive } from './slop.js';
+import { jobsControllerReady, openAutomationEdit, runJobsAction } from './jobs-controller.js';
+import { announceFusedSections, setFusedSectionOpen } from './groups-fused-sections.js';
+import {
+  automationCounts, automationsSummary, groupAutomationRows, memberAgentKey,
+} from './group-automations-model.js';
+import { automationFilter, groupAutomations, setAutomationFilter } from './group-automations-store.js';
+
+const html = htm.bind(h);
+
+// AUTOMATIONS_UNFOLDED_MAX is the most rows a section shows open by default.
+export const AUTOMATIONS_UNFOLDED_MAX = 3;
+
+export function automationsSectionAuto(count) {
+  return count <= AUTOMATIONS_UNFOLDED_MAX;
+}
+
+export const AUTOMATION_COLS = Object.freeze([
+  { key: 'ctl', label: '' },
+  { key: 'name', label: 'Name', col: 'name' },
+  { key: 'kind', label: 'Kind', col: 'kind' },
+  { key: 'agent', label: 'Agent', col: 'agent' },
+  { key: 'when', label: 'When', col: 'when' },
+  { key: 'time', label: 'Next / last', col: 'time' },
+  { key: 'on', label: 'On', col: 'on' },
+]);
+
+export const AUTOMATION_SORT = 'groupautomations';
+
+const AUTOMATION_ACCESSORS = Object.freeze({
+  name: (r) => r.name, kind: (r) => r.kind, agent: (r) => r.agentLabel || null, when: (r) => r.when || null,
+  time: (r) => timestampSortValue(r.next || r.last), on: (r) => (r.enabled ? 1 : 0),
+});
+
+const KIND_LABEL = Object.freeze({ cron: 'cron', 'standing-order': 'standing', trigger: 'trigger' });
+const ACTIONS = Object.freeze({
+  cron: { toggle: 'toggleCron', remove: 'deleteCron', run: 'runCron' },
+  'standing-order': { toggle: 'toggleStandingOrder', remove: 'deleteStandingOrder' },
+  trigger: { toggle: 'toggleTrigger', remove: 'deleteTrigger' },
+});
+
+// isLocalGroup: the page's own group, whose cron jobs and standing orders
+// the store holds (in the fused fleet view, home: this node's groups on its
+// own page; another node's group shows that node's triggers only).
+export function isLocalGroup(group) {
+  return !group?.fleet_node || !!group.fleet_node.home;
+}
+
+// groupRowsFor is group's rows from the store and the node's trigger rules.
+export function groupRowsFor(group, triggers, data = groupAutomations.value) {
+  const local = isLocalGroup(group);
+  const own = (triggers || []).filter((rule) => !group.fleet_node || rule.fleet_node === group.fleet_node.id);
+  return groupAutomationRows(group, {
+    crons: local ? data.crons : [], orders: local ? data.orders : [], triggers: own,
+  });
+}
+
+// untilText is a future instant as "in 12m" (relTime is for the past).
+export function untilText(iso, now = Date.now()) {
+  const at = new Date(iso).getTime();
+  if (!Number.isFinite(at)) return '';
+  const s = Math.max(0, Math.round((at - now) / 1000));
+  if (s < 60) return 'due now';
+  if (s < 3600) return `in ${Math.floor(s / 60)}m`;
+  if (s < 86400) return `in ${Math.floor(s / 3600)}h`;
+  return `in ${Math.floor(s / 86400)}d`;
+}
+
+function act(name, item) {
+  return Promise.resolve(runJobsAction(name, item)).catch(() => false);
+}
+
+function revealSection(groupName, doc = document) {
+  setFusedSectionOpen(groupName, 'automations', true);
+  announceFusedSections();
+  const reveal = () => {
+    const el = doc.querySelector(`[data-group-automations="${String(groupName).replace(/["\\]/g, '\\$&')}"]`);
+    el?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  };
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(reveal));
+  else reveal();
+}
+
+// showGroupAutomations unfolds group's section, narrowed to agentKey ('' for
+// every row): what the ⏱ chips do.
+export function showGroupAutomations(groupName, agentKey = '', doc = document) {
+  setAutomationFilter(groupName, agentKey);
+  revealSection(groupName, doc);
+}
+
+// memberCounts is group's per-member counts, worked out once per store read
+// and group rather than once per member row.
+const memberCountCache = new WeakMap();
+function memberCounts(group, data = groupAutomations.value) {
+  let byGroup = memberCountCache.get(data);
+  if (!byGroup) { byGroup = new WeakMap(); memberCountCache.set(data, byGroup); }
+  let counts = byGroup.get(group);
+  if (!counts) { counts = automationCounts(groupRowsFor(group, [], data)).byAgent; byGroup.set(group, counts); }
+  return counts;
+}
+
+function ClockIcon() {
+  return html`<svg class="ga-clock" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 4.6V8l2.3 1.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+}
+
+// A chip is a ui-tag that opens something, so it is a button that must not
+// look like one (data-ui-exempt).
+function Chip({ count, title, active, onClick, attrs = {} }) {
+  return html`<button type="button" data-ui-exempt class=${`ui-tag ui-tag-accent ga-chip${active ? ' active' : ''}`} title=${title} aria-label=${title}
+    onClick=${(event) => { event.preventDefault(); event.stopPropagation(); onClick(); }} ...${attrs}><${ClockIcon} />${count}</button>`;
+}
+
+// MemberAutomationChip is a member row's ⏱ N, shown only when some cron job
+// or standing order addresses that member.
+export function MemberAutomationChip({ group, member }) {
+  if (!group || !member || !isLocalGroup(group)) return null;
+  const key = memberAgentKey(member);
+  if (!key) return null;
+  const n = memberCounts(group).get(key) || 0;
+  if (!n) return null;
+  const label = member.title || 'this agent';
+  const active = (automationFilter.value[group.name] || '') === key;
+  return html`<${Chip} count=${n} active=${active}
+    title=${`${n} automation${n === 1 ? '' : 's'} for ${label} (cron jobs, standing orders) — show them in the group's Automations`}
+    attrs=${{ 'data-automation-chip': key }} onClick=${() => showGroupAutomations(group.name, key)} />`;
+}
+
+// GroupAutomationChip is the group header's ⏱ N: the group's own automations
+// (not the global ones every group shares).
+export function GroupAutomationChip({ group, triggers }) {
+  if (!group) return null;
+  const n = automationCounts(groupRowsFor(group, triggers)).group;
+  if (!n) return null;
+  return html`<${Chip} count=${n} title=${`${n} automation${n === 1 ? '' : 's'} act on ${group.name} — show them`}
+    attrs=${{ 'data-group-automation-chip': group.name }} onClick=${() => showGroupAutomations(group.name, '')} />`;
+}
+
+function AutomationRow({ row, group, editable, dim }) {
+  const { kind, item, global } = row;
+  const verbs = ACTIONS[kind];
+  const wizard = isWizardActive();
+  const controls = editable && !global;
+  const dragKey = `${kind}:${row.id}@${group}`;
+  const draggable = controls;
+  useEffect(() => (draggable
+    ? registerResourceRemover(`automation:${dragKey}`, () => act(verbs.remove, item))
+    : undefined), [draggable, dragKey, item]);
+  const dragAttrs = draggable ? { draggable: 'true', 'data-dnd-resource': JSON.stringify({ kind: 'automation', id: dragKey, label: row.name, group }) } : {};
+  const editTitle = global ? `Edit this global ${KIND_LABEL[kind]} (it acts on every group)` : `Edit ${row.name}`;
+  const timeText = row.next ? untilText(row.next) : (row.last ? relTime(row.last) : '—');
+  const timeTitle = [row.next && `next: ${row.next}`, row.last && `last: ${row.last}${row.lastStatus ? ` (${row.lastStatus})` : ''}`].filter(Boolean).join('\n');
+  const toggleTitle = `${row.enabled ? 'Disable' : 'Enable'} ${row.name}`;
+  return html`<tr class=${`gr-trow ga-row${dim ? ' ga-dim' : ''}${global ? ' ga-global' : ''}`} data-automation=${`${kind}:${row.id}`} ...${dragAttrs}>
+    <td class="gr-ctl"><span class="agent-ctl gr-acts"><span class="row-actions">
+      ${verbs.run && controls
+        ? html`<${Button} size="sm" icon=${true} class="icon-btn ga-run" title=${`Run ${row.name} now`} aria-label=${`Run ${row.name} now`}
+            onClick=${() => act(verbs.run, item)}>▶<//>`
+        : html`<span class="ga-slot" aria-hidden="true"></span>`}
+      ${editable ? html`<${Button} size="sm" icon=${true} class="icon-btn ga-edit" title=${editTitle} aria-label=${editTitle}
+        onClick=${() => openAutomationEdit(kind, item)}><${PencilIcon} /><//>` : null}
+      ${controls ? html`<${Button} size="sm" icon=${true} class="icon-btn warn gr-remove ga-remove" title=${`Delete ${row.name}`} aria-label=${`Delete ${row.name}`}
+        onClick=${() => act(verbs.remove, item)}><${TrashIcon} /><//>` : null}
+    </span></span></td>
+    <td class="name-cell gr-namecell"><span class="rowname">${row.name}</span>${global ? html`<span class="ui-tag ga-global-tag">global</span>` : null}</td>
+    <td><span class=${`ui-tag ga-kind ga-kind-${kind}`}>${KIND_LABEL[kind]}</span></td>
+    <td class=${row.agentLabel ? '' : 'gq-dim'}>${row.agentLabel || (global ? 'all groups' : (wizard ? 'whole party' : 'whole group'))}</td>
+    <td><span class="id">${row.when || '—'}</span></td>
+    <td class="gr-timecell"><span class="last-hook" title=${timeTitle}>${timeText}</span></td>
+    <td>${controls
+      ? html`<${Switch} class="ga-toggle" checked=${row.enabled} title=${toggleTitle} aria-label=${toggleTitle}
+          onChange=${() => act(verbs.toggle, item)} />`
+      : html`<span class="gq-dim">${row.enabled ? 'on' : 'off'}</span>`}</td>
+  </tr>`;
+}
+
+// GroupAutomationsSection is a real group's Automations section. jobs says
+// whether this node's cron jobs and standing orders are readable here (a
+// peer view below unrestricted trust shows triggers at most).
+export function GroupAutomationsSection({ group, triggers }) {
+  const wizard = isWizardActive();
+  const data = groupAutomations.value;
+  const local = isLocalGroup(group);
+  const filterKey = automationFilter.value[group.name] || '';
+  const all = groupRowsFor(group, triggers, data);
+  const jobsHere = local && data.jobs;
+  if (!all.length && !jobsHere) return null;
+  const rows = applySortState(all, AUTOMATION_ACCESSORS, tableSortState(AUTOMATION_SORT, AUTOMATION_COLS));
+  // Edits go through the Automations tab's dialogs and actions on this
+  // node. The fused fleet view reads each node's triggers once, named
+  // group@node, so its rows stay read-only there, as they were.
+  const editable = !group.fleet_node && jobsControllerReady();
+  const summary = automationsSummary(all);
+  const matching = filterKey ? all.filter((r) => r.agentKey === filterKey).length : 0;
+  const filterLabel = filterKey ? (all.find((r) => r.agentKey === filterKey)?.agentLabel || 'agent') : '';
+  const addTitle = wizard ? `Bind a recurring ritual to party ${group.name}` : `Schedule a cron job for ${group.name} — the whole group or one member`;
+  const add = jobsHere && editable ? html`<${Button} size="sm" variant="primary" class="spawn-btn gr-add-btn ga-add-btn" data-act="cron-new" data-group=${group.name}
+    data-prefill=${JSON.stringify({ targetMode: 'group', groupName: group.name, scopeGroup: group.name })} data-label=${group.name}
+    title=${addTitle} aria-label=${addTitle}><span class="gr-add-plus" aria-hidden="true">＋</span><//>` : null;
+  // The pill sits in the section's fold button, so it is a span, and its
+  // click clears the filter without folding.
+  const clear = (event) => { event.preventDefault(); event.stopPropagation(); setAutomationFilter(group.name, ''); };
+  const filterPill = filterKey ? html`<span class="ga-filter" role="button" tabindex="0" title="Show every automation again"
+    onClick=${clear} onKeyDown=${(event) => { if (event.key === 'Enter' || event.key === ' ') clear(event); }}>${filterLabel} · ${matching} ✕</span>` : null;
+  return html`<${FusedSection} group=${group.name} section="automations" label=${wizard ? 'Rituals' : 'Automations'}
+      auto=${automationsSectionAuto(all.length)} actions=${all.length ? null : add} closedActions=${all.length ? add : null}
+      attrs=${{ 'data-group-automations': group.name }}
+      summary=${html`<span class=${`gf-count${all.length ? '' : ' zero'}`}>${all.length}</span>${filterPill}${summary && html`<span class="gf-count ga-summary">${summary}</span>`}`}>
+    ${rows.length
+      ? html`<${ResourceTable} cols=${AUTOMATION_COLS} sort=${AUTOMATION_SORT} restCol="when" attrs=${{ class: 'ga-table' }}
+          lead=${add ? html`<span class="group-header-actions gf-table-actions">${add}</span>` : null}>${rows.map((row) => html`<${AutomationRow}
+            key=${`${row.kind}-${row.id}`} row=${row} group=${group.name} editable=${editable}
+            dim=${!!filterKey && row.agentKey !== filterKey} />`)}<//>`
+      : html`<div class="gf-empty ui-empty">${wizard ? 'No rituals are bound to this party.' : 'No cron jobs, standing orders or triggers act on this group.'}</div>`}
+  <//>`;
+}

@@ -16,6 +16,8 @@ import { processContext } from './process-context.js';
 import { ViewMenu, ViewMenuHeading, ViewMenuSep, ViewToggle } from './view-menu.js';
 import { Button, Input } from './ui-components.js';
 import { processesAvailable, triggersReadable } from './feature-availability.js';
+import { pageShares } from './peer-view-limits.js';
+import { groupAutomations, useGroupAutomationsLoader } from './group-automations-store.js';
 
 const html = htm.bind(h);
 
@@ -257,28 +259,19 @@ export function GroupsLensList({
 
 export function GroupsList({ host, state, actions, processSource = undefined }) {
   const wizard = useWizardTheme();
-  const [triggers, setTriggers] = useState([]);
   const current = state.view.value;
   // A peer view reads triggers only where the peer lets it (not at all
-  // below unrestricted trust): no request, so no refusal to report.
+  // below unrestricted trust): no request, so no refusal to report. Cron
+  // jobs and standing orders are the Automations tab's (local_dashboard).
   const triggersEnabled = triggersReadable(state.snapshot.value);
+  const jobsEnabled = pageShares('local_dashboard', { snapshot: state.snapshot.value });
+  useGroupAutomationsLoader({ jobsEnabled, triggersEnabled, actions });
+  const triggers = groupAutomations.value.triggers;
 
   useEffect(() => {
     syncBotAnimations();
     syncWizardOrbit();
   });
-
-  useEffect(() => {
-    if (!triggersEnabled) {
-      setTriggers([]);
-      return undefined;
-    }
-    if (typeof actions.loadTriggers !== 'function') return undefined;
-    let active = true;
-    actions.loadTriggers().then((rows) => { if (active) setTriggers(rows); })
-      .catch((error) => actions.reportError(error));
-    return () => { active = false; };
-  }, [triggersEnabled]);
 
   useGroupsTableControls(host, state, actions);
   const hoveredGroupKey = useGroupsHover(host, current.groups);

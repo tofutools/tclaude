@@ -41,6 +41,7 @@ import { shellToast } from './shell-state.js';
 import { AgentTaskIndicator } from './taskboard-agent-indicator.js';
 import { onActivateKey } from './table-kit.js';
 import { Chevron } from './chevron-icon.js';
+import { MemberAutomationChip } from './groups-automations.js';
 const html = htm.bind(h);
 
 function ThemeText({ regular, wizard = regular }) {
@@ -1082,11 +1083,11 @@ function HumanNotificationAttention({ member, snapshot }) {
   </button>`;
 }
 
-function MemberName({ member, snapshot, actions, grants, editorKey }) {
+function MemberName({ member, snapshot, actions, grants, editorKey, after = null }) {
   const state = member.state || {};
   const canRename = harnessCanRename(snapshot, state.harness);
   const idPrefix = memberColHidden('id') ? `${idTooltip(member.agent_id, member.conv_id)} — ` : '';
-  if (!canRename) return html`<div class="rowname"><${HumanNotificationAttention} member=${member} snapshot=${snapshot} /><span class="rowname-text rowname-fixed" title=${`${idPrefix}This agent's harness does not support renaming`}>${member.title || '(unnamed)'}</span><${PresenceBadge} member=${member} /><${SubscriptionBadge} member=${member} /><${SudoBadge} grants=${grants} conv=${member.conv_id} /></div>`;
+  if (!canRename) return html`<div class="rowname"><${HumanNotificationAttention} member=${member} snapshot=${snapshot} /><span class="rowname-text rowname-fixed" title=${`${idPrefix}This agent's harness does not support renaming`}>${member.title || '(unnamed)'}</span><${PresenceBadge} member=${member} /><${SubscriptionBadge} member=${member} /><${SudoBadge} grants=${grants} conv=${member.conv_id} />${after}</div>`;
   return html`<div class="rowname"><${HumanNotificationAttention} member=${member} snapshot=${snapshot} /><${InlineEditor}
     editorKey=${editorKey} value=${member.title || ''} className="rowname-input"
     placeholder="1-64 chars: A-Za-z0-9 _ - [ ] { } ( ) — Enter saves, Esc cancels"
@@ -1097,7 +1098,7 @@ function MemberName({ member, snapshot, actions, grants, editorKey }) {
       ...memberAttrs(member), 'data-current': member.title || '', 'data-editor-key': editorKey,
       title: `${idPrefix}Click to rename this agent — Enter saves, Esc cancels`,
     }}
-  >${member.title || '(unnamed)'}<//><${PresenceBadge} member=${member} /><${SubscriptionBadge} member=${member} /><${SudoBadge} grants=${grants} conv=${member.conv_id} /></div>`;
+  >${member.title || '(unnamed)'}<//><${PresenceBadge} member=${member} /><${SubscriptionBadge} member=${member} /><${SudoBadge} grants=${grants} conv=${member.conv_id} />${after}</div>`;
 }
 
 // SubscriptionMenuItems: the owner of a lost subscription token sends it
@@ -1281,7 +1282,8 @@ function MemberCell({ column, member, group, snapshot, actions, grants, ungroupe
     // metadata text instead of claiming a line of their own under the cell.
     case 'ctl': return html`<td><div class="agent-ctl"><${AgentStatusDot} member=${member} /><${MemberActions} member=${member} group=${group} snapshot=${snapshot} actions=${actions} ungrouped=${ungrouped} menuKey=${menuKey} /></div><${HarnessLine} member=${member} snapshot=${snapshot} local=${!group?.fleet_node || !!group.fleet_node.local} /></td>`;
     case 'id': return html`<td class="id" title=${idTooltip(member.agent_id, member.conv_id)}>${shortAgentId(member.agent_id, member.conv_id)}</td>`;
-    case 'title': return html`<td class="name-cell"><${MemberName} member=${member} snapshot=${snapshot} actions=${actions} grants=${grants} editorKey=${editorKey} />${!ungrouped && html`<${AgentTaskIndicator} group=${group} member=${member} />`}</td>`;
+    case 'title': return html`<td class="name-cell"><${MemberName} member=${member} snapshot=${snapshot} actions=${actions} grants=${grants} editorKey=${editorKey}
+      after=${ungrouped ? null : html`<${MemberAutomationChip} group=${group} member=${member} />`} />${!ungrouped && html`<${AgentTaskIndicator} group=${group} member=${member} />`}</td>`;
     case 'state': return html`<${StateCell} member=${member} />`;
     case 'last': return html`<td><span class="last-hook" title=${state.last_hook || ''}>${relTime(state.last_hook)}</span></td>`;
     case 'age': return html`<td><span class="last-hook" title=${member.created_at || ''}>${relTime(member.created_at)}</span></td>`;

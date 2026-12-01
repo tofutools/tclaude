@@ -1,5 +1,6 @@
 import { cronRunSucceeded } from './jobs-format.js';
 import { announceNodeChanged, nodeFetch } from './node-api.js';
+import { announceAutomationsChanged } from './jobs-controller.js';
 
 // requestOnNode sends a JSON mutation to another node, failing as
 // requestMutation does (error.body carries the answer).
@@ -50,6 +51,7 @@ export function createJobsActions({
   async function run(label, operation) {
     try {
       await operation();
+      announceAutomationsChanged();
       if (label) notify(label);
       return true;
     } catch (error) {
@@ -100,6 +102,7 @@ export function createJobsActions({
           method: editing ? 'PATCH' : 'POST', body: payload, refreshAfter: false,
         });
         state.invalidateTriggers();
+        announceAutomationsChanged();
         notify(`trigger ${editing ? 'saved' : 'created'}: ${trigger?.name || ('#' + (trigger?.id || ''))}`);
         return trigger;
       } catch (error) {
@@ -151,6 +154,7 @@ export function createJobsActions({
           : await requestMutation(path, { method, body: payload, refreshAfter: false });
         if (node) announceNodeChanged(node);
         else state.upsertCron(cron);
+        announceAutomationsChanged();
         notify(`cron ${method === 'PATCH' ? 'saved' : 'created'}: ${cron?.name || ('#' + (cron?.id || ''))}`);
         void refresh();
         return cron;
@@ -164,6 +168,7 @@ export function createJobsActions({
           ? await requestOnNode(node, path, { method, body: payload })
           : await requestMutation(path, { method, body: payload, refreshAfter: false });
         if (node) announceNodeChanged(node);
+        announceAutomationsChanged();
         notify(`standing order ${method === 'PATCH' ? 'saved' : 'created'}: ${order?.name || ('#' + (order?.id || ''))}`);
         if (order?.hook_setup_warning) {
           notify(`Standing order saved, but hook setup needs attention: ${order.hook_setup_warning}`, true);
@@ -206,6 +211,7 @@ export function createJobsActions({
         const result = await requestMutation(`/api/cron/${encodeURIComponent(job.id)}/run-now`, { method: 'POST' });
         const status = result?.status || 'unknown';
         const succeeded = cronRunSucceeded(status);
+        announceAutomationsChanged();
         notify(`cron run now: ${job.name} — ${status}`, !succeeded);
         return succeeded;
       } catch (error) {
