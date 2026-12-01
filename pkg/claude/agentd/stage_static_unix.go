@@ -172,7 +172,10 @@ func newStageStatic(worktree, target string, onChange func(), guard stageStaticG
 		return nil, stageSourceErrorf("the target is not a file or directory")
 	}
 	if onChange != nil {
-		go s.poll(onChange)
+		// The baseline is taken here, before the source is handed back: taken
+		// in the goroutine, a save landing before it first ran became the
+		// baseline and never reloaded.
+		go s.poll(s.signature(), onChange)
 	}
 	return s, nil
 }
@@ -378,9 +381,9 @@ func (s *stageStatic) RoundTrip(req *http.Request) (*http.Response, error) {
 	return res, nil
 }
 
-// poll calls onChange whenever the signature of the served files changes.
-func (s *stageStatic) poll(onChange func()) {
-	last := s.signature()
+// poll calls onChange whenever the signature of the served files changes
+// from last.
+func (s *stageStatic) poll(last uint64, onChange func()) {
 	tick := time.NewTicker(stageStaticPollEvery)
 	defer tick.Stop()
 	for {
