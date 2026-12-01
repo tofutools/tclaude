@@ -310,50 +310,52 @@ func TestRevokedCannotRedeemInvite(t *testing.T) {
 // TestDirectoryBroadcastsArriveOldestFirst holds the broadcast for C's
 // connect after its presence snapshot ({A, B, C}) until D's connect
 // broadcast ({A, B, C, D}) has started. Unserialized, D's newer directory
-// reached A first and C's stale one overwrote it, so A saw D offline until
-// the next presence change.
+// could reach A first and C's stale one overwrote it, so A saw D offline
+// until the next broadcast.
 func TestDirectoryBroadcastsArriveOldestFirst(t *testing.T) {
-	h, st, url := newHub(t, hub.Config{})
+	// No periodic refresh: it would broadcast too and blur the frame count.
+	h, st, url := newHub(t, hub.Config{PolicyRefresh: time.Hour})
 	ids := make([]*proto.Identity, 4)
 	for i := range ids {
 		ids[i], _ = proto.NewIdentity()
 		require.NoError(t, st.Admit(ids[i].ID()))
 	}
 	a := startPeer(t, url, "a", "", ids[0])
+	// A's own connect broadcast has been sent before B exists, and then B's
+	// has reached A, so no earlier broadcast is still in flight.
+	eventually(t, "A gets its first directory", func() bool { return a.directoryFrames() >= 1 })
 	startPeer(t, url, "b", "", ids[1])
-	// A got B's connect broadcast, so no earlier broadcast reaches the hooks.
 	eventually(t, "A sees B online", func() bool { return online(a, ids[1].ID()) })
-
 	frames := a.directoryFrames()
-	var mu sync.Mutex
+
 	held, release, second := make(chan struct{}), make(chan struct{}), make(chan struct{})
-	snapshots, starts := 0, 0
+	var holdOnce, secondOnce sync.Once
 	hub.SetDirectoryBroadcastHooksForTest(h, func() {
-		mu.Lock()
-		starts++
-		n := starts
-		mu.Unlock()
-		if n == 2 {
-			close(second)
+		if h.OnlineCount() == 4 {
+			secondOnce.Do(func() { close(second) })
 		}
 	}, func() {
-		mu.Lock()
-		snapshots++
-		n := snapshots
-		mu.Unlock()
-		if n == 1 {
-			close(held)
-			<-release
+		if h.OnlineCount() == 3 {
+			holdOnce.Do(func() { close(held); <-release })
 		}
 	})
+	wait := func(what string, ch chan struct{}) {
+		t.Helper()
+		select {
+		case <-ch:
+		case <-time.After(15 * time.Second):
+			close(release)
+			t.Fatalf("timed out waiting for %s", what)
+		}
+	}
 
 	startPeer(t, url, "c", "", ids[2])
-	<-held // C's broadcast has snapshotted {A, B, C} and waits to send it
+	wait("C's broadcast to snapshot", held) // {A, B, C}, waiting to send
 	startPeer(t, url, "d", "", ids[3])
-	<-second // D's broadcast has started
+	wait("D's broadcast to start", second)
 	close(release)
-	// The hub's periodic policy refresh would also correct a stale
-	// directory, so check the last of these two frames, not eventual state.
+	// Check the last of these two frames rather than eventual state, so a
+	// later broadcast cannot mask a stale one.
 	eventually(t, "A gets both directories", func() bool { return a.directoryFrames() >= frames+2 })
 	require.True(t, online(a, ids[3].ID()), "the last directory A got must show D online")
 }
