@@ -618,7 +618,7 @@ type wheelsEntryAddParams struct {
 
 func wheelsEntryAddCmd() *cobra.Command {
 	return boa.CmdT[wheelsEntryAddParams]{
-		Use:   "add <wheel> [text]",
+		Use:   "add",
 		Short: "Add an entry (it joins every recipient's current bag)",
 		Long: "Adds one entry. Its text (up to 16 KB) comes from the argument, --file or --stdin, and is kept as " +
 			"written. Adding does not reset the bags: the new entry is shuffled into each recipient's current round.",
