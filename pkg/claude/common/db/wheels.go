@@ -870,7 +870,7 @@ type WheelDrawFilter struct {
 	Recipient  string
 	Source     string   // cron, trigger or manual
 	SourceIDs  []string // cron: <job id>/<run id>; trigger: <firing id>/<action index>
-	Limit      int // default 50, at most 500
+	Limit      int      // default 50, at most 500
 }
 
 // ListWheelDraws lists logged draws, newest first.
