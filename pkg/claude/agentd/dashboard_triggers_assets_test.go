@@ -43,7 +43,7 @@ func TestDashboardTriggersAssets(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"GroupAutomationsSection", "GroupAutomationChip",
+		"GroupAutomationsSection",
 	} {
 		if !strings.Contains(groups, want) {
 			t.Errorf("group automations projection missing %q", want)

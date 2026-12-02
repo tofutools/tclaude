@@ -1,8 +1,8 @@
 // groups-automations.js -- a group's Automations: one of the group's regular
 // sections (FusedSection, like Task board and Links), listing the cron jobs,
 // standing orders and trigger rules that act on the group or one of its
-// members (group-automations-model.js), plus the ⏱ chips that show, on the
-// group header and on each member row, how many there are.
+// members (group-automations-model.js), plus the ⏱ chips that show, on each
+// member row, how many address that member.
 //
 // It shares the Links section's mechanics: the blue ＋ (a new cron job for
 // the group, the group menu's "⏰ schedule…") sits in the table header's
@@ -165,8 +165,7 @@ function rowTime(row) {
 
 // AutomationsPopover is what a ⏱ chip opens: its rows, each with its
 // switch, ▶ (cron jobs) and ✎, then "show in section" and "＋ add for …".
-// Fixed to the chip's place on screen, so a table cell or the group header
-// never clips it; it closes on a press outside, Escape, or a scroll.
+// Fixed to the chip's place on screen, so no table cell clips it; it closes on a press outside, Escape, or a scroll.
 function AutomationsPopover({ anchor, heading, rows, editable, onShow, onAdd, addLabel, close, panelRef }) {
   const width = 420;
   const rect = anchor.getBoundingClientRect();
@@ -249,21 +248,6 @@ export function MemberAutomationChip({ group, member }) {
       rows=${groupRowsFor(group, []).filter((row) => row.agentKey === key)} editable=${groupEditable(group)}
       onShow=${() => showGroupAutomations(group.name, key)}
       onAdd=${() => openCronCreateModal({ targetMode: 'solo', target, owner: target })} addLabel=${`add for ${label}`} />`} />`;
-}
-
-// GroupAutomationChip is the group header's ⏱ N: the group's own automations
-// (not the global ones every group shares). It opens the group's popover.
-export function GroupAutomationChip({ group, triggers }) {
-  if (!group) return null;
-  const rows = groupRowsFor(group, triggers).filter((row) => !row.global);
-  const n = rows.length;
-  if (!n) return null;
-  return html`<${Chip} count=${n} title=${`${n} automation${n === 1 ? '' : 's'} act on ${group.name}`}
-    attrs=${{ 'data-group-automation-chip': group.name }}
-    popover=${(p) => html`<${AutomationsPopover} ...${p} heading=${`${group.name} · ${n} automation${n === 1 ? '' : 's'}`}
-      rows=${rows} editable=${groupEditable(group)} onShow=${() => showGroupAutomations(group.name, '')}
-      onAdd=${isLocalGroup(group) && groupAutomations.value.jobs ? () => openCronCreateModal({ targetMode: 'group', groupName: group.name, scopeGroup: group.name }) : null}
-      addLabel="schedule for the group" />`} />`;
 }
 
 function AutomationRow({ row, group, editable, dim }) {

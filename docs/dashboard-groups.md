@@ -149,16 +149,15 @@ Automations tab uses, and 🗑, or dragging the row onto the trash bin, deletes
 it after a confirmation. A global row offers only ✎, since a change there
 reaches every group.
 
-A ⏱ chip with a count on the group header, and on a member's name, shows
-that automations act there. It shows only when there is at least one. The
-header's chip counts the group's own automations, not the global ones. A
-member's chip counts the cron jobs and standing orders addressed to that
-member; triggers apply to a whole group, so they are never counted for one
-member. Clicking a chip opens a small panel listing them, each with its
-switch, ▶ for a cron job and ✎. **Show in section** opens Automations; a
-member's also narrows it to that member, dimming the other rows, until you
-clear the filter on the section line. **＋ add** schedules a cron job for
-that member, or for the group.
+A ⏱ chip with a count on a member's name shows that automations address
+that member. It shows only when there is at least one, and counts the cron
+jobs and standing orders addressed to the member; triggers apply to a whole
+group, so they are never counted for one member. The group header has no
+chip: the Automations section line carries the group's count. Clicking a
+chip opens a small panel listing them, each with its switch, ▶ for a cron
+job and ✎. **Show in section** opens Automations and narrows it to that
+member, dimming the other rows, until you clear the filter on the section
+line. **＋ add** schedules a cron job for that member.
 
 ✎ on a spawn cron job, a trigger rule, or a standing order with conditions,
 and **Trigger…** in the **＋** menu, open the editor docked at the right edge

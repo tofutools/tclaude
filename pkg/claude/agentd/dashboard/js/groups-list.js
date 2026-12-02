@@ -34,7 +34,7 @@ import { fusedSectionsRevision, setGroupBoxOpen, subgroupsSectionAuto, subgroups
 import { recordGroupInteraction } from './last-group.js';
 import { TaskboardSection } from './groups-taskboard.js';
 import { GroupLinksSection } from './groups-links.js';
-import { GroupAutomationChip, GroupAutomationsSection } from './groups-automations.js';
+import { GroupAutomationsSection } from './groups-automations.js';
 import { featureState } from './feature-state-registry.js';
 import { firstUnreadHumanNotification } from './human-notification-attention.js';
 import { groupQueuedSpawns } from './queued-spawns.js';
@@ -442,7 +442,7 @@ function FleetNodeSuffix({ group }) {
     title=${node.local ? 'This node — open its dashboard' : `Open ${node.name}'s dashboard`}>@${node.name}</button>${node.stale ? html` <span class="fleet-stale-label">${node.label}</span>` : null}`;
 }
 
-function RealGroupBox({ node, group, activity, membersView, snapshot, actions, triggers = [], class: boxClass, attrs, children }) {
+function RealGroupBox({ node, group, activity, membersView, snapshot, actions, class: boxClass, attrs, children }) {
   const interactions = useGroupsInteractions();
   // Both perspectives show the member bots and the group's process graphs;
   // Processes adds the dim subgroup total a collapsed parent needs.
@@ -484,7 +484,6 @@ function RealGroupBox({ node, group, activity, membersView, snapshot, actions, t
     <${GroupProcessGraphs} group=${group} snapshot=${snapshot} source=${processes?.source} wizard=${wizard} />
     ${processes ? html`<${SubgroupRunTotal} node=${node} />` : null}
     <${ProcessChip} group=${group} />
-    <${GroupAutomationChip} group=${group} triggers=${triggers} />
     ${group.waves?.pending_waves ? html`<span class="group-waves-chip" title=${`Staged spawn — ${group.waves.pending_agents} agent(s) in ${group.waves.pending_waves} more wave(s) will spawn as each wave settles${group.waves.deadline_at ? `\nnext wave by ${group.waves.deadline_at} at the latest` : ''}`}>🌊 wave ${group.waves.current_wave}/${group.waves.total_waves} pending</span>` : null}
     ${group.pending?.length ? html`<span class="group-pending-chip" title=${`${group.pending.length} pending spawn${group.pending.length === 1 ? '' : 's'} waiting for startup`}>⏳ ${group.pending.length} pending spawn${group.pending.length === 1 ? '' : 's'}</span>` : null}
     <${CapacityQueuedChip} group=${group} snapshot=${snapshot} />
@@ -670,7 +669,7 @@ function RealGroup({ node, snapshot, actions, triggers, hoveredGroupKey }) {
     'data-dnd-target-group': fleet ? undefined : group.name,
     'data-fleet-node': fleet?.id, 'data-fleet-node-name': fleet?.name, 'data-fleet-home': fleet?.home ? '' : undefined,
   };
-  return html`<${RealGroupBox} node=${node} group=${group} activity=${node.activity} membersView=${view} snapshot=${snapshot} actions=${actions} triggers=${triggers}
+  return html`<${RealGroupBox} node=${node} group=${group} activity=${node.activity} membersView=${view} snapshot=${snapshot} actions=${actions}
     class=${[classes, fleet?.stale ? 'fleet-stale' : '', subgroupsFolded ? 'subgroups-folded' : ''].filter(Boolean).join(' ')} attrs=${attrs}>
       <${FusedSection} group=${group.name} section="subgroups" label=${wizard ? 'Sub-parties' : 'Subgroups'}
           count=${node.children.length} auto=${node.children.length > 0 && subgroupsSectionAuto(group)} onToggle=${rerenderGroupTree}
