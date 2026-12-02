@@ -11,6 +11,7 @@ import { AsyncLoadState } from './async-load-state.js';
 import { JobsCronDialogRoot } from './jobs-dialog-island.js';
 import { JobsStandingOrderDialogRoot } from './jobs-standing-order-dialog-island.js';
 import { TriggerDialogRoot, TriggerWorkspace } from './jobs-triggers.js';
+import { DrawnEntry, WheelDialogRoot, WheelsWorkspace, agentName } from './wheels-ui.js';
 import { registerJobsController } from './jobs-controller.js';
 import { createPeerJobsActions, usePeerJobs } from './fused-jobs.js';
 import { fleetState } from './fleet-state.js';
@@ -82,7 +83,12 @@ function CronStatus({ status }) {
 }
 
 function CronActionSummary({ job }) {
-  if (job.action_kind !== 'spawn') return html`<span class="ui-tag cron-action-kind message">✉ message</span>`;
+  if (job.action_kind !== 'spawn') {
+    return job.body_wheel_id
+      ? html`<span class="ui-tag cron-action-kind message wheel-kind" data-cron-wheel=${job.body_wheel_id}
+          title=${`Sends one message drawn from wheel ${job.body_wheel_name || job.body_wheel_id}`}>🎡 ${job.body_wheel_name || 'wheel (gone)'}</span>`
+      : html`<span class="ui-tag cron-action-kind message">✉ message</span>`;
+  }
   const roles = (job.spawn_roles || []).join(', ');
   const policy = job.spawn_concurrency_policy || 'Forbid';
   return html`<${Fragment}>
@@ -94,14 +100,36 @@ function CronActionSummary({ job }) {
   </${Fragment}>`;
 }
 
-function CronRunInspector({ id, runs, loading, error, onRefresh }) {
+// WheelRunLog is a wheel-drawing job's runs, one row per recipient: when,
+// which agent, the message drawn (its colour and number on the wheel, and its
+// subject; the body on hover) and the run's status. A run that drew nothing
+// (the wheel was off, empty or gone) is one row saying why.
+function WheelRunLog({ runs, wheel }) {
+  const index = new Map((wheel?.entries || []).map((entry, i) => [entry.id, i]));
+  const rows = runs.flatMap((run) => (run.draws?.length
+    ? run.draws.map((draw) => ({ key: `${run.id}-${draw.id}`, run, draw }))
+    : [{ key: `${run.id}`, run, draw: null }]));
+  return html`<table class="cron-wheel-log ui-compact"><thead><tr><th>When</th><th>Agent</th><th>Drawn</th><th>Status</th></tr></thead><tbody>
+    ${rows.map(({ key, run, draw }) => html`<tr key=${key}>
+      <td>${localStamp(run.fired_at, { empty: 'unknown time' })}</td>
+      <td>${draw?.recipient ? html`<span title=${draw.recipient}>${agentName(dashboardState.snapshot.value, draw.recipient)}</span>` : html`<span class="muted">—</span>`}</td>
+      <td>${draw ? html`<${DrawnEntry} draw=${draw} index=${index.get(draw.entry_id)} />`
+        : html`<span class="muted" title=${run.error_msg || ''}>${run.error_msg || 'nothing drawn'}</span>`}</td>
+      <td><${CronStatus} status=${run.status || 'unknown'} /></td></tr>`)}
+  </tbody></table>`;
+}
+
+function CronRunInspector({ id, runs, loading, error, onRefresh, wheel = null, drawsFromWheel = false }) {
   return html`<div class="cron-run-inspector" id=${id}>
     <div class="cron-run-inspector-head"><strong>Recent runs</strong>
-      <span class="muted">Recorded scheduler outcomes; worker identity appears when a spawn reached a managed worker.</span>
+      <span class="muted">${drawsFromWheel
+        ? 'One row per recipient: the message drawn for each agent, in its wheel colour.'
+        : 'Recorded scheduler outcomes; worker identity appears when a spawn reached a managed worker.'}</span>
       <${Button} size="sm" onClick=${onRefresh} disabled=${loading}>refresh<//></div>
     ${error && html`<div class="jobs-error ui-error-box" role="alert">${error}<${Button} size="sm" onClick=${onRefresh}>retry<//></div>`}
     ${loading ? html`<div class="muted">Loading run history…</div>` : !error && runs.length === 0
       ? html`<div class="muted">No runs recorded.</div>`
+      : drawsFromWheel ? html`<${WheelRunLog} runs=${runs} wheel=${wheel} />`
       : html`<div class="cron-runs">${runs.map((run) => html`<div class="cron-run" key=${run.id}>
           <span>${localStamp(run.fired_at, { empty: 'unknown time' })}</span>
           <${CronStatus} status=${run.status || 'unknown'} />
@@ -119,13 +147,23 @@ function CronRow({ job, actions, triggersEnabled }) {
   const [runs, setRuns] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [wheel, setWheel] = useState(null);
   const isSpawn = job.action_kind === 'spawn';
+  const drawsFromWheel = !isSpawn && !!job.body_wheel_id;
   const actionSummary = isSpawn ? job.spawn_instruction_template : job.body;
   const bodySummary = (actionSummary || '').replace(/\s+/g, ' ').trim();
   const editBlocked = isSpawn && !triggersEnabled;
   const loadRuns = async () => {
     setLoading(true); setError('');
-    try { setRuns(await actions.loadCronLogs(job.id)); }
+    try {
+      // A wheel job's log colours each drawn message as its wheel does.
+      const [rows, wheels] = await Promise.all([
+        actions.loadCronLogs(job.id),
+        drawsFromWheel && actions.loadWheels ? actions.loadWheels().catch(() => []) : null,
+      ]);
+      setRuns(rows);
+      if (wheels) setWheel(wheels.find((w) => w.id === job.body_wheel_id) || null);
+    }
     catch (err) { setError(err?.message || String(err)); }
     finally { setLoading(false); }
   };
@@ -172,7 +210,8 @@ function CronRow({ job, actions, triggersEnabled }) {
     </div></td>
   </tr>
   ${expanded && html`<tr class="cron-run-inspector-row"><td colspan=${JOBS_COLS.length}>
-    <${CronRunInspector} id=${`cron-run-inspector-${job.id}`} runs=${runs || []} loading=${loading} error=${error} onRefresh=${loadRuns} />
+    <${CronRunInspector} id=${`cron-run-inspector-${job.id}`} runs=${runs || []} loading=${loading} error=${error} onRefresh=${loadRuns}
+      wheel=${wheel} drawsFromWheel=${drawsFromWheel} />
   </td></tr>`}
   </${Fragment}>`;
 }
@@ -436,7 +475,9 @@ export function JobsApp({ state, actions, fleet = fleetState, activeTab = dashbo
   const paging = current.paging;
   const total = paging.total || 0;
   const totalAll = paging.total_unfiltered || 0;
-  const count = displayKind === 'trigger' ? '' : current.query
+  // Triggers and wheels have views of their own, with their own filter.
+  const ownView = displayKind === 'trigger' || displayKind === 'wheel';
+  const count = ownView ? '' : current.query
     ? `${total} / ${totalAll}`
     : `${totalAll} ${displayKind === 'all'
       ? `item${totalAll === 1 ? '' : 's'}`
@@ -455,7 +496,7 @@ export function JobsApp({ state, actions, fleet = fleetState, activeTab = dashbo
 
   return html`<div class="jobs-island">
     <${AutomationsSubnav} entries=${subnavEntries} active=${displayKind} onSelect=${selectEntry} />
-    ${displayKind !== 'trigger' && html`<div class="filter-bar">
+    ${!ownView && html`<div class="filter-bar">
       <${Input} domRef=${inputRef} id="filter-jobs" aria-label="Filter automations"
         placeholder="Filter this view (name + agent/owner/target + subject + body + status)"
         autocomplete="off" spellcheck=${false} value=${current.query}
@@ -474,8 +515,12 @@ export function JobsApp({ state, actions, fleet = fleetState, activeTab = dashbo
         <${Button} id="standing-order-create-open" variant="primary"
           title="Create a standing instruction triggered at session boundaries"
           onClick=${() => actions.openStandingOrderCreate({})}>+ new standing order<//>`}
+      ${displayKind === 'all' && html`
+        <${Button} id="wheel-create-open-all" title="Make a wheel of context: reminder messages a cron job or trigger draws from"
+          onClick=${() => actions.openWheelCreate()}>🎡 new wheel<//>`}
     </div>`}
-    ${displayKind === 'trigger' ? (triggersReady
+    ${displayKind === 'wheel' ? html`<${WheelsWorkspace} state=${state} actions=${actions} notify=${notify} />`
+    : displayKind === 'trigger' ? (triggersReady
       ? html`<${TriggerWorkspace} state=${state} actions=${actions} />`
       : html`<div class="empty">Loading triggers…</div>`) : html`<${Fragment}>
     <${AsyncLoadState} label="Automations" request=${current.request}
@@ -529,6 +574,8 @@ export function mountJobsIsland({
     openStandingOrderEdit: state.openStandingOrderEdit,
     openTriggerCreate: state.openTriggerCreate,
     openTriggerEdit: state.openTriggerEdit,
+    openWheelCreate: state.openWheelCreate,
+    openWheelEdit: state.openWheelEdit,
     actions,
   };
   let unregister = null;
@@ -541,6 +588,7 @@ export function mountJobsIsland({
     attempt(() => state.closeCronDialog());
     attempt(() => state.closeStandingOrderDialog());
     attempt(() => state.closeTriggerDialog());
+    attempt(() => state.closeWheelDialog());
     attempt(() => render(null, dialogHost));
     attempt(() => render(null, badgeHost));
     attempt(() => render(null, host));
@@ -555,6 +603,7 @@ export function mountJobsIsland({
       <${JobsCronDialogRoot} state=${state} actions=${actions} confirmDiscard=${confirmDiscard}/>
       <${JobsStandingOrderDialogRoot} state=${state} actions=${actions} confirmDiscard=${confirmDiscard}/>
       <${TriggerDialogRoot} state=${state} actions=${actions}/>
+      <${WheelDialogRoot} state=${state} actions=${actions} confirmDiscard=${confirmDiscard}/>
     </${Fragment}>` , dialogHost);
     registerCleanup(cleanup);
   } catch (error) {

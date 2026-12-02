@@ -18,7 +18,7 @@ test('cron dialog model preserves create, edit, duplicate, and validation contra
   assert.deepEqual(model.buildCronMutation(edit, draft), {
     path: '/api/cron/7', method: 'PATCH',
     payload: {
-      name: 'daily', body: 'Report', subject: 'Status', enabled: true,
+      name: 'daily', body: 'Report', subject: 'Status', enabled: true, body_wheel_id: '',
       run_immediately: false,
       queue_when_offline: false,
       action_kind: 'message', spawn_profile: '', spawn_roles: [],
@@ -29,9 +29,20 @@ test('cron dialog model preserves create, edit, duplicate, and validation contra
     },
   }, 'an untouched solo target is omitted from PATCH');
 
+  // From a wheel: the body becomes an optional prefix, and a wheel must be
+  // picked; switching back to fixed text clears it.
+  const wheelJob = model.createCronDraft(model.cronJobToPrefill({ ...job, body: '', body_wheel_id: 'whl_1' }));
+  assert.equal(wheelJob.bodySource, 'wheel');
+  assert.equal(model.validateCronDraft(edit, wheelJob), null, 'no body needed with a wheel');
+  assert.equal(model.validateCronDraft(edit, { ...wheelJob, wheelId: '' }).code, 'wheel');
+  assert.equal(model.buildCronMutation(edit, wheelJob).payload.body_wheel_id, 'whl_1');
+  assert.equal(model.buildCronMutation(edit, { ...wheelJob, bodySource: 'text', body: 'x' }).payload.body_wheel_id, '');
+  assert.equal(model.buildCronMutation({ kind: 'create' }, { ...wheelJob, interval: '5m' }).payload.body_wheel_id, 'whl_1');
+  assert.equal('body_wheel_id' in model.buildCronMutation({ kind: 'create' }, draft).payload, false, 'a fixed-text create sends no wheel');
+
   const retargeted = { ...draft, target: { ...draft.target, target: 'agt_next' } };
   assert.deepEqual(model.buildCronMutation(edit, retargeted).payload, {
-    name: 'daily', body: 'Report', subject: 'Status', enabled: true,
+    name: 'daily', body: 'Report', subject: 'Status', enabled: true, body_wheel_id: '',
     run_immediately: false,
     queue_when_offline: false,
     action_kind: 'message', spawn_profile: '', spawn_roles: [],

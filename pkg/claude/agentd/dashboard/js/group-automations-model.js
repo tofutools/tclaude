@@ -7,13 +7,15 @@
 //     group (fan-out);
 //   - a standing order targets one agent, a group (optionally a role in it,
 //     plus extra groups it was attached to), or everything (global);
-//   - a trigger rule is group- or global-scoped; none targets an agent.
+//   - a trigger rule is group- or global-scoped; none targets an agent;
+//   - a wheel of context is linked to a group, or owned by an agent (its
+//     memory); a wheel linked nowhere is in the Automations tab only.
 // Global standing orders and triggers are listed in every group, labelled
 // global, and never counted on a chip: they are not this group's.
 
 import { formatJobInterval } from './jobs-format.js';
 
-export const AUTOMATION_KINDS = Object.freeze(['cron', 'standing-order', 'trigger']);
+export const AUTOMATION_KINDS = Object.freeze(['cron', 'standing-order', 'trigger', 'wheel']);
 
 function sameGroup(group, name, id) {
   if (!group) return false;
@@ -57,10 +59,15 @@ export function memberAgentKey(member) {
   return member?.conv_id ? `c:${member.conv_id}` : '';
 }
 
+// wheelMark ends a row's When with 🎡 when its message is drawn from a
+// wheel of context.
+const wheelMark = (when, drawn) => (drawn ? `${when}${when ? ' · ' : ''}🎡` : when);
+
 function cronWhen(job) {
-  if (job.cron_expr) return job.cron_desc || job.cron_expr;
+  const drawn = job.action_kind !== 'spawn' && !!job.body_wheel_id;
+  if (job.cron_expr) return wheelMark(job.cron_desc || job.cron_expr, drawn);
   const every = formatJobInterval(Number(job.interval_seconds) || 0);
-  return every ? `every ${every}` : '';
+  return wheelMark(every ? `every ${every}` : '', drawn);
 }
 
 function orderWhen(order) {
@@ -68,7 +75,8 @@ function orderWhen(order) {
 }
 
 function triggerWhen(rule) {
-  return `${rule.source || ''}${rule.author_is_agent === true ? ' · agent PRs' : ''}`;
+  const drawn = (rule.actions || []).some((action) => action.type === 'message' && action.message?.wheel_id);
+  return wheelMark(`${rule.source || ''}${rule.author_is_agent === true ? ' · agent PRs' : ''}`, drawn);
 }
 
 // triggerState is the trigger's compact state as the old Triggers fold
@@ -86,7 +94,7 @@ export function triggerState(rule, now = Date.now()) {
 //   global, heavy }. agentKey is the member a row addresses ('' for the whole
 // group or a global row); heavy marks the rows whose editor is more than a
 // few fields (spawn crons, trigger rules, conditional standing orders).
-export function groupAutomationRows(group, { crons = [], orders = [], triggers = [] } = {}) {
+export function groupAutomationRows(group, { crons = [], orders = [], triggers = [], wheels = [] } = {}) {
   if (!group) return [];
   const members = memberKeys(group);
   const labelOf = (key) => members.get(key)?.label || '';
@@ -133,6 +141,22 @@ export function groupAutomationRows(group, { crons = [], orders = [], triggers =
       next: '', enabled: !!rule.enabled, global, heavy: true,
     });
   }
+  for (const wheel of wheels) {
+    // A wheel is here when it is linked to the group, or when a member owns
+    // it (that agent's memory, under its name).
+    const agentKey = wheel.owner?.agent ? `a:${wheel.owner.agent}` : '';
+    const mine = agentKey && members.has(agentKey);
+    if (!sameGroup(group, wheel.group?.name, wheel.group?.id) && !mine) continue;
+    const users = (wheel.used_by || []).length;
+    rows.push({
+      kind: 'wheel', id: wheel.id, item: wheel, name: wheel.name || wheel.id,
+      // The owner names the row, but a wheel addresses no one: a member's
+      // chip and filter count what acts on that member.
+      agentKey: '', agentLabel: mine ? (labelOf(agentKey) || wheel.owner.title || '') : '',
+      when: `${(wheel.entries || []).length} messages · ${users ? `used by ${users}` : 'unused'}`,
+      last: '', lastStatus: '', next: '', enabled: !!wheel.enabled, global: false, heavy: true, locked: !!wheel.locked,
+    });
+  }
   return rows;
 }
 
@@ -142,7 +166,8 @@ export function automationCounts(rows) {
   const byAgent = new Map();
   let group = 0;
   for (const row of rows) {
-    if (row.global) continue;
+    // A wheel sends nothing by itself: the chips count what acts.
+    if (row.global || row.kind === 'wheel') continue;
     group++;
     if (row.agentKey) byAgent.set(row.agentKey, (byAgent.get(row.agentKey) || 0) + 1);
   }
@@ -155,5 +180,6 @@ export function automationsSummary(rows) {
     n('cron') && `${n('cron')} cron`,
     n('standing-order') && `${n('standing-order')} standing`,
     n('trigger') && `${n('trigger')} trigger${n('trigger') === 1 ? '' : 's'}`,
+    n('wheel') && `${n('wheel')} wheel${n('wheel') === 1 ? '' : 's'}`,
   ].filter(Boolean).join(' · ');
 }

@@ -39,6 +39,12 @@ const triggers = [
   { id: 31, name: 'alpha trigger', scope: 'group', group: 'alpha', source: 'pr.opened', enabled: true, firings: [] },
   { id: 32, name: 'global trigger', scope: 'global', source: 'ci.failed', enabled: true, firings: [] },
 ];
+const wheels = [
+  { id: 'whl_alpha', name: 'alpha nudges', group: { id: 3, name: 'alpha' }, owner: null, mode: 'bag', enabled: true, locked: true,
+    entries: [{ id: 1, text: 'a', weight: 2 }, { id: 2, text: 'b', weight: 1 }], used_by: [{ kind: 'cron', id: '11', name: 'nudge lead' }] },
+  { id: 'whl_lead', name: 'lead lessons', group: null, owner: { agent: 'ag_lead', title: 'lead' }, mode: 'weighted', enabled: true, entries: [], used_by: [] },
+  { id: 'whl_other', name: 'elsewhere', group: { id: 4, name: 'beta' }, owner: null, mode: 'weighted', enabled: true, entries: [], used_by: [] },
+];
 const jobRows = [...crons.map((cron) => ({ kind: 'cron', cron })), ...orders.map((order) => ({ kind: 'standing-order', order })), { kind: 'export', export: { id: 1 } }];
 
 test('a group\'s automations are its cron jobs, the orders that reach it or a member, and its triggers; chips count only its own', async (t) => {
@@ -60,6 +66,13 @@ test('a group\'s automations are its cron jobs, the orders that reach it or a me
   assert.equal(counts.byAgent.get('a:ag_lead'), 3, 'the crons (one of another group) and the order that address lead');
   assert.equal(counts.byAgent.get('a:ag_dev'), undefined);
   assert.equal(model.automationsSummary(rows), '4 cron · 4 standing · 2 triggers');
+  // Wheels: the one linked to the group and the one a member keeps as its
+  // memory, never another group's; they count on no chip.
+  const withWheels = model.groupAutomationRows(alpha, { wheels });
+  assert.deepEqual(withWheels.map((r) => `${r.id}|${r.agentLabel}|${r.when}|${!!r.locked}`),
+    ['whl_alpha||2 messages · used by 1|true', 'whl_lead|lead|0 messages · unused|false']);
+  assert.equal(model.automationCounts(withWheels).group, 0);
+  assert.equal(model.automationsSummary(withWheels), '2 wheels');
   const loose = model.groupAutomationRows(alpha, { crons: [{ id: 15, name: 'no group', group_id: 0, target_kind: 'conv', target_agent: 'ag_dev', interval_seconds: 60 }] });
   assert.deepEqual(loose.map((r) => r.agentLabel), ['dev'], 'a member\'s job outside any group is still the member\'s');
 });
@@ -81,6 +94,7 @@ test('the Groups tab shows ⏱ chips and an Automations section whose controls r
     openTriggerCreate: (prefill, options = {}) => { calls.push(['create trigger', prefill, !!options.drawer]); return true; },
     openStandingOrderEdit: (order, options = {}) => { calls.push(['edit order', order.id, !!options.drawer]); return true; },
     openTriggerEdit: (rule, options = {}) => { calls.push(['edit trigger', rule.id, !!options.drawer]); return true; },
+    openWheelCreate: (prefill, options = {}) => { calls.push(['create wheel', prefill, !!options.drawer]); return true; },
     actions: {
       toggleCron: async (job) => { calls.push(['toggleCron', job.id]); return true; },
       runCron: async (job) => { calls.push(['runCron', job.id]); return true; },
@@ -96,6 +110,7 @@ test('the Groups tab shows ⏱ chips and an Automations section whose controls r
     sort: () => {}, page: () => {}, setPageSize: () => {},
     loadTriggers: async () => triggers,
     loadAutomationJobs: async () => { jobLoads += 1; return jobRows; },
+    loadWheels: async () => wheels,
     reportError: (error) => { throw error; },
   };
   const host = harness.document.body.appendChild(harness.document.createElement('div'));
@@ -143,7 +158,7 @@ test('the Groups tab shows ⏱ chips and an Automations section whose controls r
   assert.equal(dimmed.includes('cron:11'), false);
   assert.equal(dimmed.includes('standing-order:21'), false);
   assert.equal(dimmed.includes('cron:14'), false);
-  assert.equal(dimmed.length, 7, 'every other row dims');
+  assert.equal(dimmed.length, 9, 'every other row dims, the two wheels too');
   assert.ok(leadChip.classList.contains('active') || q('[data-automation-chip="a:ag_lead"]').classList.contains('active'));
 
   const row = (key) => q(`tr[data-automation="${key}"]`);
@@ -184,15 +199,15 @@ test('the Groups tab shows ⏱ chips and an Automations section whose controls r
   assert.equal(q('[data-automation-new]'), null);
   await harness.act(() => harness.fireEvent(plus(), 'click'));
   assert.deepEqual([...q('[data-group-automations="alpha"]').querySelectorAll('[data-automation-new]')].map((el) => el.dataset.automationNew),
-    ['cron', 'standing-order', 'trigger'], 'no processes outside Both');
-  for (const kind of ['cron', 'standing-order', 'trigger']) {
+    ['cron', 'standing-order', 'trigger', 'wheel'], 'no processes outside Both');
+  for (const kind of ['cron', 'standing-order', 'trigger', 'wheel']) {
     if (!q('[data-automation-new]')) await harness.act(() => harness.fireEvent(plus(), 'click'));
     await harness.act(() => harness.fireEvent(q(`[data-automation-new="${kind}"]`), 'click'));
     assert.equal(q('[data-automation-new]'), null, 'a pick closes the menu');
   }
   const scope = { targetMode: 'group', groupName: 'alpha', scopeGroup: 'alpha' };
   assert.deepEqual(calls.splice(0), [['create cron', scope], ['create order', scope],
-    ['create trigger', { scope: 'group', group: 'alpha' }, true]]);
+    ['create trigger', { scope: 'group', group: 'alpha' }, true], ['create wheel', { group: { name: 'alpha' } }, true]]);
 
   // A mutation anywhere announces itself, and the section re-reads at once.
   const before = jobLoads;

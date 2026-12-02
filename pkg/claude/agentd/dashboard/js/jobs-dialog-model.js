@@ -25,6 +25,7 @@ export function cronJobToPrefill(job = {}, { duplicate = false } = {}) {
     cronExpr: text(job.cron_expr),
     subject: text(job.subject),
     body: text(job.body),
+    bodyWheelId: text(job.body_wheel_id),
     actionKind: job.action_kind === 'spawn' ? 'spawn' : 'message',
     spawnProfile: text(job.spawn_profile),
     spawnRoles: Array.isArray(job.spawn_roles) ? [...job.spawn_roles] : [],
@@ -59,6 +60,10 @@ export function createCronDraft(prefill = {}) {
     cronExpr,
     subject: text(prefill.subject),
     body: text(prefill.body),
+    // Where the message comes from: fixed text, or one drawn from a wheel of
+    // context (then body is an optional prefix).
+    bodySource: text(prefill.bodyWheelId) ? 'wheel' : 'text',
+    wheelId: text(prefill.bodyWheelId),
     actionKind: prefill.actionKind === 'spawn' ? 'spawn' : 'message',
     spawn: {
       profile: text(prefill.spawnProfile),
@@ -105,6 +110,8 @@ export function validateCronDraft(dialog, draft) {
     }
     if (Number(draft.spawn.maxLiveWorkers) <= 0) return { code: 'spawn-max-live', message: 'Max live workers must be positive.' };
     if (Number(draft.spawn.workerDeadlineSeconds) < 0) return { code: 'spawn-deadline', message: 'Worker deadline cannot be negative.' };
+  } else if (draft.bodySource === 'wheel') {
+    if (!draft.wheelId) return { code: 'wheel', message: 'Pick the wheel to draw the message from (or switch back to Fixed text).' };
   } else if (!draft.body) {
     return { code: 'body', message: 'Body is required (the message text the cron job sends).' };
   }
@@ -131,6 +138,9 @@ export function buildCronMutation(dialog, draft) {
   const interval = draft.interval.trim();
   const cronExpr = draft.cronExpr.trim();
   const subject = draft.subject.trim();
+  // A message job draws from a wheel, or sends its fixed body ('' clears a
+  // wheel an edit leaves).
+  const wheelId = draft.actionKind === 'message' && draft.bodySource === 'wheel' ? draft.wheelId : '';
   const spawnPayload = {
     action_kind: draft.actionKind,
     spawn_profile: draft.spawn.profile.trim(),
@@ -144,7 +154,7 @@ export function buildCronMutation(dialog, draft) {
 
   if (dialog.kind === 'edit') {
     const payload = {
-      name, body: draft.body, subject, enabled: draft.enabled,
+      name, body: draft.body, subject, enabled: draft.enabled, body_wheel_id: wheelId,
       run_immediately: draft.runImmediately,
       queue_when_offline: draft.queueWhenOffline,
       ...spawnPayload,
@@ -172,6 +182,7 @@ export function buildCronMutation(dialog, draft) {
     action_kind: draft.actionKind,
   };
   if (draft.actionKind === 'spawn') Object.assign(payload, spawnPayload);
+  if (wheelId) payload.body_wheel_id = wheelId;
   if (draft.scheduleMode === 'cron') payload.cron_expr = cronExpr;
   else payload.interval = interval;
   if (owner) payload.owner = owner;

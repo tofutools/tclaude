@@ -125,6 +125,16 @@ export function createGroupsActions({
     loadTriggers() {
       return loadTriggerRules(fetchImpl);
     },
+    // Every wheel of context this page sees, for the Automations sections
+    // (a wheel linked to the group, or owned by a member as its memory).
+    async loadWheels() {
+      const response = await fetchImpl('/api/wheels', { credentials: 'same-origin' });
+      if (!response.ok) {
+        throw new Error(`load wheels failed: ${await responseError(response)}`);
+      }
+      const body = await response.json();
+      return Array.isArray(body?.wheels) ? body.wheels : [];
+    },
     // Every cron job and standing order (the Automations tab's /api/jobs,
     // unpaged), for the Groups tab's Automations sections.
     async loadAutomationJobs() {

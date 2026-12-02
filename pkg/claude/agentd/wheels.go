@@ -341,13 +341,15 @@ func loadWheel(w http.ResponseWriter, r *http.Request, write bool) (*db.Wheel, s
 }
 
 // changeWheel is loadWheel for a change: it also refuses an agent's change
-// to a locked wheel.
+// to a locked wheel. The operator's dashboard is never refused: its requests
+// carry no local peer, so refuseLockedForAgent alone would take it for an
+// agent.
 func changeWheel(w http.ResponseWriter, r *http.Request) (*db.Wheel, string, bool) {
 	wh, me, ok := loadWheel(w, r, true)
 	if !ok {
 		return nil, "", false
 	}
-	if refuseLockedForAgent(w, r, resourceKindWheel, wh.ID, "wheel "+wh.Name) {
+	if !wheelFromDashboard(r) && refuseLockedForAgent(w, r, resourceKindWheel, wh.ID, "wheel "+wh.Name) {
 		return nil, "", false
 	}
 	return wh, me, true

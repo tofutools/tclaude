@@ -589,7 +589,7 @@ test('Both shows each group\'s members and runs as sections, each with its contr
   const infraAuto = () => section(infra, 'automations');
   await harness.act(() => harness.fireEvent(infraAuto().querySelector('[data-automation-add="infra-crew"]'), 'click'));
   assert.deepEqual([...infraAuto().querySelectorAll('[data-automation-new]')].map((el) => el.dataset.automationNew),
-    ['cron', 'standing-order', 'trigger', 'process', 'process-run']);
+    ['cron', 'standing-order', 'trigger', 'wheel', 'process', 'process-run']);
   await harness.act(() => harness.fireEvent(infraAuto().querySelector('[data-automation-new="process-run"]'), 'click'));
   await settle(harness);
   assert.ok(infraAuto().querySelector('form.gp-start-form[data-start-scope="group"]'), 'Run a process… opens the start form');

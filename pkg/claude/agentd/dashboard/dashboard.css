@@ -18948,6 +18948,8 @@ body.wizard .dock-chip.dock-process-pin { color: #d2a8ff; border-color: #8957e56
 .ga-kind-cron { color: #79c0ff; border-color: #275b8e; }
 .ga-kind-standing-order { color: #d2a8ff; border-color: #593a78; }
 .ga-kind-trigger { color: #e3b341; border-color: #614d14; }
+.ga-kind-wheel { color: #d2a8ff; border-color: #593a78; }
+.ga-lock { margin-left: 6px; font-size: 11px; }
 .ga-global-tag { margin-left: 6px; font-size: 10px; }
 .ga-toggle { vertical-align: middle; }
 .ga-filter { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; padding: 0 8px; border-radius: 9px; background: #1f6feb; color: #fff; font-size: 11px; font-weight: 600; cursor: pointer; }
@@ -18979,13 +18981,13 @@ body.wizard .dock-chip.dock-process-pin { color: #d2a8ff; border-color: #8957e56
    { drawer: true } docks at the right edge, full height, so the group stays
    in view beside it. The id selectors outrank each editor's own width. */
 .modal-overlay.jobs-drawer { justify-content: flex-end; align-items: stretch; background: rgba(1, 4, 9, .35); }
-:is(#cron-create-modal, #standing-order-modal, #trigger-modal).jobs-drawer > .ui-dialog {
+:is(#cron-create-modal, #standing-order-modal, #trigger-modal, #wheel-modal).jobs-drawer > .ui-dialog {
   width: min(680px, 100vw); min-width: 0; max-width: 100vw; height: 100vh; max-height: 100vh;
   margin: 0; border-width: 0 0 0 1px; border-radius: 0; overflow-y: auto;
   animation: jobs-drawer-in .16s ease-out;
 }
 @keyframes jobs-drawer-in { from { transform: translateX(32px); opacity: .6; } }
-@media (prefers-reduced-motion: reduce) { :is(#cron-create-modal, #standing-order-modal, #trigger-modal).jobs-drawer > .ui-dialog { animation: none; } }
+@media (prefers-reduced-motion: reduce) { :is(#cron-create-modal, #standing-order-modal, #trigger-modal, #wheel-modal).jobs-drawer > .ui-dialog { animation: none; } }
 /* The access banner floats at the top centre, over everything. With a drawer
    open it centres over the page left of the drawer instead, where that is
    wide enough to hold it, and narrower the drawer starts below it: the
@@ -18993,7 +18995,7 @@ body.wizard .dock-chip.dock-process-pin { color: #d2a8ff; border-color: #8957e56
 body:has(.modal-overlay.jobs-drawer) .access-banner.show { left: calc((100vw - min(680px, 100vw)) / 2); }
 @media (max-width: 1080px) {
   body:has(.modal-overlay.jobs-drawer) .access-banner.show { left: 50%; }
-  body:has(.access-banner.show) :is(#cron-create-modal, #standing-order-modal, #trigger-modal).jobs-drawer > .ui-dialog { padding-top: 64px; }
+  body:has(.access-banner.show) :is(#cron-create-modal, #standing-order-modal, #trigger-modal, #wheel-modal).jobs-drawer > .ui-dialog { padding-top: 64px; }
 }
 .gr-rtable td { vertical-align: middle; }
 .gr-rtable td.gr-namecell { white-space: normal; overflow-wrap: anywhere; }
@@ -19904,3 +19906,73 @@ body.wizard .gm-wait-field input { background: #1a1430; border-color: rgba(122, 
 .push-settings-devices { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .push-settings-dev { display: flex; align-items: center; gap: 6px; border: 1px solid var(--border, #30363d); border-radius: 6px; padding: 6px 8px; }
 .push-settings-dev-text { display: flex; flex-direction: column; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+
+/* Wheels of context (wheels-ui.js): the Automations tab's Wheels view, the
+   wheel editor (A1: one row per message, its weight and share, the
+   distribution bar, a preview of draws) and the small distribution bar the
+   other surfaces show beside a wheel's name. */
+.wheel-bar { display: inline-flex; width: 120px; height: 6px; border-radius: 3px; overflow: hidden; background: var(--ui-dialog-line); vertical-align: middle; }
+.wheel-bar > span { display: block; min-width: 2px; }
+.wheel-bar.wheel-bar-big { display: flex; flex: none; width: 100%; height: 14px; border-radius: 7px; margin: 12px 0 4px; }
+.wheel-legend { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; }
+.wheel-swatch { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+#wheel-modal > .ui-dialog { width: min(860px, calc(100vw - 32px)); max-width: 100vw; }
+.wheel-entries { width: 100%; border-collapse: collapse; margin-top: 10px; table-layout: fixed; }
+.wheel-entries th { font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--ui-muted-text); text-align: left; }
+.wheel-entries th:first-child { width: 22px; }
+.wheel-entries th:nth-child(3) { width: 180px; }
+.wheel-entries th:nth-child(4) { width: 58px; }
+.wheel-entries th:last-child { width: 64px; }
+.wheel-entries td { vertical-align: top; }
+.wheel-entry-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.wheel-entry-subject { width: 100%; }
+.wheel-entry-body { width: 100%; min-height: 72px; resize: vertical; }
+.wheel-entry-fold { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 2px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.wheel-entry-subj { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wheel-entry-clamp { color: var(--ui-muted-text); font-size: 12px; white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.wheel-entry-fold:hover .wheel-entry-subj { text-decoration: underline; }
+.wheel-entry-weight { white-space: nowrap; }
+.wheel-weight { width: 56px; text-align: center; }
+.wheel-slider { width: 100px; margin-left: 8px; vertical-align: middle; accent-color: var(--wheel-color, #58a6ff); }
+.wheel-share { text-align: right; font-variant-numeric: tabular-nums; color: var(--ui-muted-text); }
+.wheel-entry-acts { white-space: nowrap; text-align: right; }
+.wheel-add-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 12px; }
+.wheel-norepeat { margin-left: 10px; }
+.wheel-preview { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 12px; font-size: 12px; }
+.wheel-draws { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; width: 100%; }
+.wheel-draw { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; color: #0d1117; font-size: 11px; font-weight: 700; cursor: default; }
+.wheel-draw-list { width: 100%; margin: 4px 0 0; padding-left: 22px; columns: 2; column-gap: 24px; font-size: 12px; }
+.wheel-draw-list li { break-inside: avoid; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wheel-used-by { margin-left: 10px; font-size: 12px; }
+.wheels-intro { margin: 0 0 10px; font-size: 12px; }
+.wheels-table { width: 100%; }
+.wheels-table td { vertical-align: top; }
+.ui-tag.wheel-kind { color: #d2a8ff; border-color: #593a78; }
+.wheel-row { cursor: pointer; }
+.wheel-row.selected td { background: rgba(110, 118, 129, .08); }
+.wheel-inspector { display: flex; flex-direction: column; gap: 8px; padding: 6px 4px 10px; font-size: 12.5px; }
+.wheel-inspector-entries { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.wheel-inspector-entries li { display: flex; align-items: flex-start; gap: 4px; }
+.wheel-inspector-text summary { cursor: pointer; }
+.wheel-inspector-body { margin: 4px 0 6px; white-space: pre-wrap; color: var(--ui-muted-text); }
+.wheel-draw-log { width: 100%; font-size: 12px; }
+.wheel-drawn { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 720px) {
+  .wheel-entries th:nth-child(3) { width: 72px; }
+  .wheel-slider { display: none; }
+  .wheel-draw-list { columns: 1; }
+}
+.wheel-pick { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.wheel-pick select { width: 100%; }
+.wheel-pick-line { display: flex; align-items: center; gap: 10px; font-size: 12px; }
+/* A wheel-drawing cron job's runs: one row per recipient (jobs-island.js
+   WheelRunLog), the drawn message in its wheel colour. */
+.cron-wheel-log { width: 100%; font-size: 12px; border: 1px solid #30363d; border-radius: 6px; }
+.cron-wheel-log th { font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--ui-muted-text); text-align: left; }
+/* In a trigger's message action the message source spans the action's grid. */
+.trigger-action-fields > .cron-create-row { grid-column: 1 / -1; display: grid; grid-template-columns: 90px minmax(0, 1fr); align-items: center; gap: 10px; }
+.cron-create-row > .wheel-source { justify-self: start; width: max-content; }
+
+.wheel-scope { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.wheel-scope .cron-create-hint { flex-basis: 100%; }
+.wheel-owner { display: flex; align-items: center; gap: 8px; font-size: 12px; }

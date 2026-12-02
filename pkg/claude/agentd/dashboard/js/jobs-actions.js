@@ -20,6 +20,11 @@ async function requestOnNode(node, path, { method, body }) {
   return result;
 }
 
+// wheelUsers names the cron jobs and triggers that draw from a wheel.
+export function wheelUsers(users) {
+  return (users || []).map((u) => `${u.kind === 'trigger' ? 'trigger' : 'cron job'} ${u.name || u.id}`).join(', ');
+}
+
 export function createJobsActions({
   state,
   requestMutation,
@@ -108,6 +113,85 @@ export function createJobsActions({
       } catch (error) {
         throw new Error(detail(error), { cause: error });
       }
+    },
+    // Wheels of context (wheels-ui.js): their own REST collection, each
+    // change a CAS on the wheel's revision.
+    openWheelCreate: state.openWheelCreate,
+    openWheelEdit: state.openWheelEdit,
+    closeWheelDialog: state.closeWheelDialog,
+    loadWheels: async () => {
+      const response = await requestMutation('/api/wheels', { method: 'GET', refreshAfter: false });
+      return Array.isArray(response?.wheels) ? response.wheels : [];
+    },
+    loadWheelDraws: async (id, limit = 20) => {
+      const response = await requestMutation(`/api/wheels/${encodeURIComponent(id)}/draws?limit=${limit}`, {
+        method: 'GET', refreshAfter: false,
+      });
+      return Array.isArray(response?.draws) ? response.draws : [];
+    },
+    // saveWheel throws, so the editor can show why; a revision conflict says
+    // the wheel changed underneath it.
+    saveWheel: async ({ id, payload }) => {
+      try {
+        const wheel = await requestMutation(id ? `/api/wheels/${encodeURIComponent(id)}` : '/api/wheels', {
+          method: id ? 'PATCH' : 'POST', body: payload, refreshAfter: false,
+        });
+        state.invalidateWheels();
+        announceAutomationsChanged();
+        notify(`wheel ${id ? 'saved' : 'created'}: ${wheel?.name || payload.name}`);
+        return wheel;
+      } catch (error) {
+        if (error?.body?.error === 'revision_conflict') {
+          const conflict = new Error('This wheel changed while you edited it. Close the editor and open it again to see the current version.');
+          conflict.body = error.body;
+          throw conflict;
+        }
+        throw new Error(detail(error));
+      }
+    },
+    // A refused toggle or delete (a stale revision, most often from the
+    // Groups tab's slower read) re-reads every list, so a retry has the
+    // current wheel.
+    toggleWheel: async (wheel) => {
+      const ok = await run(`wheel ${wheel.enabled ? 'disabled' : 'enabled'}: ${wheel.name}`, () => requestMutation(
+        `/api/wheels/${encodeURIComponent(wheel.id)}`,
+        { method: 'PATCH', body: { revision: wheel.revision, enabled: !wheel.enabled }, refreshAfter: false },
+      ));
+      state.invalidateWheels();
+      if (!ok) announceAutomationsChanged();
+      return ok;
+    },
+    // deleteWheel: a wheel a cron job or trigger draws from cannot go; the
+    // refusal names them, so the operator knows what to change first.
+    deleteWheel: async (wheel) => {
+      const users = wheel.used_by || [];
+      if (users.length) {
+        notify(`${wheel.name} is in use: point ${wheelUsers(users)} at another wheel or at fixed text first`, true);
+        return false;
+      }
+      const yes = await confirm({
+        title: 'Delete wheel?',
+        body: 'Removes the wheel, its messages and its draw history. Messages already sent stay.',
+        meta: wheel.name, okLabel: 'Delete wheel',
+      });
+      if (!yes) return false;
+      try {
+        await requestMutation(`/api/wheels/${encodeURIComponent(wheel.id)}?revision=${encodeURIComponent(wheel.revision)}`, {
+          method: 'DELETE', refreshAfter: false,
+        });
+      } catch (error) {
+        const inUse = error?.body?.error === 'wheel_in_use' ? error.body.used_by || [] : null;
+        notify(inUse
+          ? `${wheel.name} is in use: point ${wheelUsers(inUse)} at another wheel or at fixed text first`
+          : `Request failed: ${detail(error)}`, true);
+        state.invalidateWheels();
+        announceAutomationsChanged();
+        return false;
+      }
+      state.invalidateWheels();
+      announceAutomationsChanged();
+      notify(`wheel deleted: ${wheel.name}`);
+      return true;
     },
     toggleTrigger: (rule) => {
       const verb = rule.enabled ? 'disable' : 'enable';
