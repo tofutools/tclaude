@@ -292,6 +292,7 @@ type CronJob struct {
 	IntervalSeconds            int64    `json:"interval_seconds"`
 	Subject                    string   `json:"subject"`
 	Body                       string   `json:"body"`
+	BodyWheelID                string   `json:"body_wheel_id,omitempty"` // the wheel the job draws from; on a node without it each firing is refused, never sent as plain body
 	ActionKind                 string   `json:"action_kind,omitempty"`
 	SpawnProfile               string   `json:"spawn_profile,omitempty"`
 	SpawnRoleRefs              []string `json:"spawn_roles,omitempty"`

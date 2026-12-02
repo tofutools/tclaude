@@ -466,6 +466,8 @@ func cronJobToView(j *db.AgentCronJob, groupNames map[int64]string) dashboardCro
 		CronDesc:                   cronexpr.Describe(j.CronExpr),
 		Subject:                    j.Subject,
 		Body:                       j.Body,
+		BodyWheelID:                j.BodyWheelID,
+		BodyWheelName:              wheelName(j.BodyWheelID),
 		ActionKind:                 j.ActionKind,
 		SpawnProfile:               j.SpawnProfile,
 		SpawnRoleRefs:              j.SpawnRoleRefs,

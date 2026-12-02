@@ -366,3 +366,40 @@ func TestWheelDraw_EmbeddedJSONMatchesTheWheelAPI(t *testing.T) {
 		assert.JSONEq(t, string(want), string(got))
 	}
 }
+
+// A job fires as its owner, so the operator cannot save a wheel job owned by
+// an agent that cannot read the wheel: it would refuse every firing. A job
+// the operator owns sends as the operator, who reads every wheel.
+func TestCronWheel_TheJobsOwnerMustBeAbleToReadTheWheel(t *testing.T) {
+	f := newFlow(t)
+	f.HaveGroup("crew")
+	const x = "cwh5-xxxx-aaaa-bbbb-cccc-000000000001"
+	f.HaveConvWithTitle(x, "x")
+	f.HaveMember("crew", x)
+	canScheduleSelf(t, x)
+	opsWheel := haveWheel(t, testWheel{Name: "operator-only", Entries: []db.WheelEntry{{Text: "x", Weight: 1}}})
+
+	asHuman := func(method, path string, body map[string]any) (int, string) {
+		rec := testharness.Serve(f.Mux, agentd.AsHumanPeer(testharness.JSONRequest(t, method, path, body)))
+		return rec.Code, rec.Body.String()
+	}
+	code, body := asHuman(http.MethodPost, "/v1/cron", map[string]any{
+		"target": x, "interval": "10m", "body_wheel_id": opsWheel})
+	assert.Equal(t, http.StatusBadRequest, code, body)
+	assert.Contains(t, body, "cannot read wheel")
+
+	code, body = asHuman(http.MethodPost, "/v1/cron", map[string]any{
+		"target": "group:crew", "interval": "10m", "body_wheel_id": opsWheel})
+	assert.Equal(t, http.StatusOK, code, "an operator-authored group job may use the operator's wheel: %s", body)
+
+	// An edit that moves an agent-owned job onto that wheel is refused too.
+	plain := createCronJobAsAgent(t, f, x, map[string]any{"target": ".", "interval": "10m", "body": "hi"})
+	path := "/v1/cron/" + strconv.FormatInt(plain, 10)
+	code, body = asHuman(http.MethodPatch, path, map[string]any{"body_wheel_id": opsWheel})
+	assert.Equal(t, http.StatusBadRequest, code, body)
+
+	// Once the agent may read every wheel, it is fine.
+	require.NoError(t, db.SetAgentPermissionOverride(x, agentd.PermWheelsRead, db.PermEffectGrant, "test"))
+	code, body = asHuman(http.MethodPatch, path, map[string]any{"body_wheel_id": opsWheel})
+	assert.Equal(t, http.StatusOK, code, body)
+}

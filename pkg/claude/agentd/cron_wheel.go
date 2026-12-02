@@ -194,19 +194,38 @@ func fireCronWheelJobAndRecord(j *db.AgentCronJob, now time.Time) (string, error
 	return status, db.UpdateAgentCronJobLastRun(j.ID, now, status)
 }
 
-// cronRunDraws returns the draws made in each of a job's runs, by run id.
+// cronRunDraws returns the draws made in each of a job's runs, by run id. It
+// reads them whatever the job draws from now, so runs from before a
+// --no-wheel still show what they drew. When a page of runs drew more than
+// one read returns (a large group), its runs are read one by one, so they
+// do not crowd out each other.
 func cronRunDraws(jobID int64, runs []*db.AgentCronRun) map[int64][]db.WheelDraw {
+	const most = 500 // the most draws one read returns
 	if len(runs) == 0 {
 		return nil
 	}
-	ids := make([]string, 0, len(runs))
 	byID := map[string]int64{}
+	ids := make([]string, 0, len(runs))
 	for _, r := range runs {
 		s := cronDrawSourceID(jobID, r.ID)
-		ids = append(ids, s)
 		byID[s] = r.ID
+		ids = append(ids, s)
 	}
-	draws, err := db.ListWheelDraws(db.WheelDrawFilter{Source: "cron", SourceIDs: ids, Limit: 500})
+	read := func(ids []string) ([]db.WheelDraw, error) {
+		return db.ListWheelDraws(db.WheelDrawFilter{Source: "cron", SourceIDs: ids, Limit: most})
+	}
+	draws, err := read(ids)
+	if err == nil && len(draws) == most && len(ids) > 1 {
+		draws = nil
+		for _, id := range ids {
+			one, rerr := read([]string{id})
+			if rerr != nil {
+				err = rerr
+				break
+			}
+			draws = append(draws, one...)
+		}
+	}
 	if err != nil {
 		slog.Warn("cron: list the runs' draws", "job", jobID, "error", err)
 		return nil
@@ -238,6 +257,36 @@ func resolveCronWheel(w http.ResponseWriter, r *http.Request, wheelID string) (*
 		return nil, false
 	}
 	return wh, true
+}
+
+// cronWheelOwnerRefusal checks, on create and edit, that the agent a wheel
+// job fires as can read its wheel, "" when it can. Each firing checks the
+// owner again; without this, an operator could save a job owned by an agent
+// that cannot read the wheel, which would then refuse every firing. An
+// operator-authored job sends as the operator, who reads every wheel.
+func cronWheelOwnerRefusal(j *db.AgentCronJob) (string, error) {
+	if j.BodyWheelID == "" || j.OperatorAuthored || j.OwnerConv == "" {
+		return "", nil
+	}
+	wh, err := lookupWheel(j.BodyWheelID)
+	if err != nil || wh == nil {
+		return "", err // a missing wheel was already answered as not found
+	}
+	if CanAgentReadWheel(peerAgentID(j.OwnerConv), wh) {
+		return "", nil
+	}
+	return fmt.Sprintf("the job's owner (%s) cannot read wheel %q, so the job could never send; "+
+		"grant it wheels.read, link the wheel to a group it is in, or own the job as the operator", agentTitleOrID(j.OwnerConv), wh.Name), nil
+}
+
+func agentTitleOrID(conv string) string {
+	if id := peerAgentID(conv); id != "" {
+		if t := agentTitle(id); t != "" {
+			return t
+		}
+		return id
+	}
+	return conv
 }
 
 // wheelName returns a wheel's name for a read, "" when it is gone.

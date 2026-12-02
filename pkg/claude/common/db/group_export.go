@@ -321,7 +321,7 @@ func collectCronJobs(d *sql.DB, groupID int64) ([]groupexport.CronJob, []string,
 	// group: exported, they would come back as this node's own.
 	rows, err := d.Query(`
 		SELECT j.id, j.name, j.target_kind, COALESCE(ow.current_conv_id, ''), COALESCE(tg.current_conv_id, ''),
-		       j.interval_seconds, j.subject, j.body, j.action_kind,j.spawn_profile,j.spawn_role_refs_json,
+		       j.interval_seconds, j.subject, j.body, j.body_wheel_id, j.action_kind,j.spawn_profile,j.spawn_role_refs_json,
 		       j.spawn_name_template,j.spawn_instruction_template,j.spawn_concurrency_policy,
 		       j.spawn_max_live_workers,j.spawn_worker_deadline_seconds,
 		       j.enabled, j.run_immediately, j.queue_when_offline, j.operator_authored, j.created_at, j.last_run_at, j.last_run_status
@@ -340,7 +340,7 @@ func collectCronJobs(d *sql.DB, groupID int64) ([]groupexport.CronJob, []string,
 		var spawnRolesJSON string
 		var createdAt, lastRunAt dbTimestamp
 		if err := rows.Scan(&j.ID, &j.Name, &j.TargetKind, &j.OwnerConv, &j.TargetConv,
-			&j.IntervalSeconds, &j.Subject, &j.Body, &j.ActionKind, &j.SpawnProfile, &spawnRolesJSON,
+			&j.IntervalSeconds, &j.Subject, &j.Body, &j.BodyWheelID, &j.ActionKind, &j.SpawnProfile, &spawnRolesJSON,
 			&j.SpawnNameTemplate, &j.SpawnInstructionTemplate, &j.SpawnConcurrencyPolicy,
 			&j.SpawnMaxLiveWorkers, &j.SpawnWorkerDeadlineSeconds,
 			&j.Enabled, &j.RunImmediately, &j.QueueWhenOffline, &j.OperatorAuthored, &createdAt,
@@ -1345,12 +1345,12 @@ func (c *importCtx) cronJobsAndRuns() error {
 		res, err := c.tx.Exec(`
 			INSERT INTO agent_cron_jobs
 				(name, target_kind, owner_agent, target_agent, group_id, interval_seconds,
-				 subject,body,action_kind,spawn_profile,spawn_role_refs_json,spawn_name_template,
+				 subject,body,body_wheel_id,action_kind,spawn_profile,spawn_role_refs_json,spawn_name_template,
 				 spawn_instruction_template,spawn_concurrency_policy,spawn_max_live_workers,
 				 spawn_worker_deadline_seconds,enabled,run_immediately,queue_when_offline,operator_authored,created_at,last_run_at,last_run_status)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			j.Name, kind, ownerAgent, targetAgent, c.newGroupID,
-			j.IntervalSeconds, j.Subject, j.Body, actionKind, j.SpawnProfile, string(spawnRolesJSON),
+			j.IntervalSeconds, j.Subject, j.Body, j.BodyWheelID, actionKind, j.SpawnProfile, string(spawnRolesJSON),
 			j.SpawnNameTemplate, j.SpawnInstructionTemplate, policy,
 			maxLive, j.SpawnWorkerDeadlineSeconds,
 			j.Enabled, j.RunImmediately, j.QueueWhenOffline, j.OperatorAuthored, requiredImportDBTime(j.CreatedAt),

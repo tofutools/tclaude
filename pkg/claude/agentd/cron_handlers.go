@@ -359,10 +359,7 @@ func handleCronLogs(w http.ResponseWriter, r *http.Request, id int64) {
 		writeError(w, http.StatusInternalServerError, "io", "list runs: "+err.Error())
 		return
 	}
-	var draws map[int64][]db.WheelDraw
-	if job.BodyWheelID != "" {
-		draws = cronRunDraws(id, runs)
-	}
+	draws := cronRunDraws(id, runs)
 	out := make([]runJSON, 0, len(runs))
 	for _, run := range runs {
 		j := runJSON{
@@ -734,6 +731,13 @@ func handleCronCreate(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if refusal, err := cronWheelOwnerRefusal(job); err != nil {
+		writeError(w, http.StatusInternalServerError, "io", "wheel lookup: "+err.Error())
+		return
+	} else if refusal != "" {
+		writeError(w, http.StatusBadRequest, "invalid_arg", refusal)
+		return
+	}
 	if job.RunImmediately || explicitRoutingGroup != nil {
 		if cronBeforeAuthorityLockForTest != nil {
 			operation := "create-routing"
@@ -1239,6 +1243,13 @@ func handleCronPatch(w http.ResponseWriter, r *http.Request, id int64) {
 		}
 		if err := validateProposedCronJob(proposedJob); err != nil {
 			writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
+			return
+		}
+		if refusal, err := cronWheelOwnerRefusal(proposedJob); err != nil {
+			writeError(w, http.StatusInternalServerError, "io", "wheel lookup: "+err.Error())
+			return
+		} else if refusal != "" {
+			writeError(w, http.StatusBadRequest, "invalid_arg", refusal)
 			return
 		}
 	}

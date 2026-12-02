@@ -277,6 +277,39 @@ func TestGroupExport_GroupTargetCronJob_RoundTrips(t *testing.T) {
 	assert.Equal(t, CronTargetGroup, imported.TargetKind, "target_kind preserved")
 }
 
+// A wheel job round-trips with its wheel. Dropping it would turn a wheel job
+// with no prefix into a plain job sending an empty body every tick.
+func TestGroupExport_WheelCronJob_KeepsItsWheel(t *testing.T) {
+	setupTestDB(t)
+	srcID, err := CreateAgentGroup("src", "")
+	require.NoError(t, err)
+	_, err = InsertAgentCronJob(&AgentCronJob{
+		Name: "nudge", TargetKind: CronTargetGroup, GroupID: srcID,
+		IntervalSeconds: 600, BodyWheelID: "whl_abc", Enabled: true,
+	})
+	require.NoError(t, err)
+
+	exp, err := CollectGroupExport("src")
+	require.NoError(t, err)
+	require.Len(t, exp.CronJobs, 1)
+	assert.Equal(t, "whl_abc", exp.CronJobs[0].BodyWheelID, "export carries the wheel")
+
+	_, err = ImportGroup(GroupImportPlan{Export: exp, TargetName: "dst", TargetCwd: "/tmp/import-target", ConvRemap: map[string]string{}})
+	require.NoError(t, err)
+	dst, err := GetAgentGroupByName("dst")
+	require.NoError(t, err)
+	jobs, err := ListAgentCronJobs()
+	require.NoError(t, err)
+	var imported *AgentCronJob
+	for _, j := range jobs {
+		if j.GroupID == dst.ID {
+			imported = j
+		}
+	}
+	require.NotNil(t, imported)
+	assert.Equal(t, "whl_abc", imported.BodyWheelID, "the imported job still draws from its wheel")
+}
+
 // actorMeta is the raw agents-table metadata the import's enrollment replay
 // touches, rendered as their compatibility strings at this test boundary.
 type actorMeta struct {
