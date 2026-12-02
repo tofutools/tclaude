@@ -103,7 +103,7 @@ test('the Groups tab shows ⏱ chips and an Automations section whose controls r
   await harness.act(() => new Promise((resolve) => setTimeout(resolve, 0)));
   const q = (sel) => mounted.container.querySelector(sel);
 
-  assert.equal(q('[data-group-automation-chip="alpha"]').textContent, '8');
+  assert.equal(q('[data-group-automation-chip]'), null, 'the group header carries no chip');
   const leadChip = q('[data-automation-chip="a:ag_lead"]');
   assert.equal(leadChip.textContent, '3');
   assert.equal(q('[data-automation-chip="a:ag_dev"]'), null, 'no chip where nothing is scheduled');
@@ -221,7 +221,6 @@ test('without the Jobs island\'s controller the section is read-only, and with n
   const section = mounted.container.querySelector('[data-group-automations="alpha"]');
   assert.ok(section.classList.contains('open'), 'one row starts open');
   assert.equal(section.querySelector('.ga-run, .ga-edit, .ga-remove, .ga-toggle, .ga-add-btn'), null, 'no controls without the Automations editor');
-  assert.equal(mounted.container.querySelector('[data-group-automation-chip="empty"]'), null);
   assert.ok(mounted.container.querySelector('[data-group-automations="empty"] .gf-empty'), 'an empty group says so');
   await mounted.unmount();
 });
@@ -310,24 +309,9 @@ test('in the fused fleet view the section is read-only, even for this node\'s gr
   store.groupAutomations.value = { crons: [], orders: [], triggers: [], loaded: false, jobs: false };
 });
 
-test('the group chip\'s popover lists the group\'s own automations; the editor openers carry the drawer flag', async (t) => {
+test('the editor openers carry the drawer flag; the Automations tab still opens them centred', async (t) => {
   const harness = await createPreactHarness(t);
-  const [{ GroupAutomationChip }, store, { createJobsState }] = await Promise.all([
-    harness.importDashboardModule('js/groups-automations.js'),
-    harness.importDashboardModule('js/group-automations-store.js'),
-    harness.importDashboardModule('js/jobs-state.js'),
-  ]);
-  store.groupAutomations.value = { crons, orders, triggers: [], loaded: true, jobs: true };
-  t.after(() => { store.groupAutomations.value = { crons: [], orders: [], triggers: [], loaded: false, jobs: false }; });
-  const host = harness.document.body.appendChild(harness.document.createElement('div'));
-  const mounted = await harness.mount(harness.html`<${GroupAutomationChip} group=${alpha} triggers=${triggers} />`, host);
-  await harness.act(() => harness.fireEvent(mounted.container.querySelector('[data-group-automation-chip="alpha"]'), 'click'));
-  const keys = [...harness.document.querySelectorAll('.ga-pop .ga-pop-row')].map((r) => r.dataset.automation);
-  assert.equal(keys.length, 8);
-  assert.equal(keys.includes('standing-order:24') || keys.includes('trigger:32'), false, 'global rows stay in the section');
-  assert.equal(harness.document.querySelector('.ga-pop .ga-toggle'), null, 'without the Automations editor, read-only');
-  await mounted.unmount();
-
+  const { createJobsState } = await harness.importDashboardModule('js/jobs-state.js');
   const state = createJobsState({ snapshot: harness.signals.signal(null), prefs: { getItem: () => null, setItem: () => {}, removeItem: () => {} } });
   assert.equal(state.openTriggerEdit({ id: 1 }, { drawer: true }), true);
   assert.equal(state.triggerDialog.value.drawer, true);
@@ -338,13 +322,11 @@ test('the group chip\'s popover lists the group\'s own automations; the editor o
 
 // group-reorder.js imports the dashboard entry module, which needs a full
 // page to boot, so the guard is checked at its source: the header's control
-// selector names .ui-popover, which the ⏱ chip's popover carries.
+// selector names .ui-popover, which the header's hover cards carry.
 test('a press inside a popover on the group header does not start a group drag', async () => {
   const { readFileSync } = await import('node:fs');
   const source = readFileSync(new URL('../dashboard/js/group-reorder.js', import.meta.url), 'utf8');
   const guard = source.match(/const ctl = e\.target\.closest\('([^']+)'\);/);
   assert.ok(guard, 'the header drag guard is where it was');
   assert.ok(guard[1].split(',').map((s) => s.trim()).includes('.ui-popover'));
-  const mine = readFileSync(new URL('../dashboard/js/groups-automations.js', import.meta.url), 'utf8');
-  assert.match(mine, /class=\$\{`ui-popover ga-pop/, 'the chip popover is a .ui-popover');
 });

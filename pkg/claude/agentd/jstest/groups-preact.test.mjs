@@ -1517,7 +1517,6 @@ test('Groups lists a group\'s triggers in its Automations section, global ones l
   const global = section.querySelector('tr[data-automation="trigger:1"]');
   assert.ok(global.classList.contains('ga-global'));
   assert.match(global.textContent, /global/);
-  assert.equal(mounted.container.querySelector('[data-group-automation-chip="alpha"]').textContent, '1', 'the header chip counts the group\'s own rule only');
   await mounted.unmount();
 });
 
