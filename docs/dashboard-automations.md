@@ -7,7 +7,7 @@ separate tab for shell steps you switch on and off.
 ## Automations
 
 Subtabs are **All** (the default), **Exports**, **Cron jobs**, **Standing
-orders**, **Triggers** and **Processes**.
+orders**, **Triggers**, **🎡 Wheels** and **Processes**.
 
 Lists have a filter bar, sortable columns and page sizes from 25 to 200. Use **+
 new cron job** and **+ new standing order** to add one. A badge on the tab counts
@@ -28,6 +28,13 @@ duplicate, enable and delete.
 Replace (stop the live worker first), or Allow with a max number of live
 workers.
 
+A message job's **Message** is **Fixed text** or **🎡 From wheel**. From a
+wheel, each run sends one message drawn from the [wheel](#wheels) you pick; the
+job's subject, if set, replaces the drawn message's, and the body field becomes
+an optional prefix sent before it. A job for a whole group draws once per
+member, so with a shuffle bag each agent gets its own fair cycle. The job's
+recent runs list which message each recipient got.
+
 The CLI equivalent is `tclaude agent cron`.
 
 ### Standing orders
@@ -42,7 +49,10 @@ unsupported.
 
 Rules on PR opened, updated or merged, CI failed or succeeded, or an agent going
 idle or awaiting input. A rule starts an agent or sends a templated message, and is
-scoped globally or to a group. Each is armed, cooling or disabled.
+scoped globally or to a group. Each is armed, cooling or disabled. A message
+action can also draw its text from a [wheel](#wheels) (**🎡 From wheel**); its
+body template is then an optional prefix, and the firing history shows the
+message drawn.
 
 A worker launches from its spawn profile, then the group's default profile,
 then the global default profile, as a direct spawn naming that profile would.
@@ -58,6 +68,41 @@ runs or the trigger's firing history (`profile_disabled` or
 `profile_operator_only`, with the profile's name). The first refusal also
 sends a notice to the owning agent and to your Messages tab. Later identical
 refusals are only recorded, until a run spawns again or the daemon restarts.
+
+### Wheels
+
+A wheel of context is a named set of reminder messages with uneven weights.
+A cron job or a trigger's message action sends one message drawn from it
+instead of fixed text. Each message has a short subject and a body, which can
+be long.
+
+The editor lists the messages: folded, a row shows the subject and the first
+lines of the body; ✎ opens it to edit. Each has a weight from 0 to 100 and its
+share of the draws, and a bar under the list shows the whole distribution. A
+weight of 0 parks a message: it stays on the wheel but is never drawn. Draw
+modes:
+
+- **Weighted random:** each send draws on its own, in proportion to the
+  weights.
+- **Shuffle bag:** a bag holds one slip per weight point and is dealt in
+  shuffled order, then refilled, so a full bag sends each message exactly its
+  weight. Each recipient agent has its own bag.
+- **No immediate repeat** avoids sending the same message twice in a row
+  where another one can go.
+
+**🎲 Preview 10 draws** shows what one recipient would get next, from the
+wheel as it stands in the editor. Changing the messages or weights starts
+every bag again.
+
+A wheel is linked to a group or to none (global), and is owned by you or by an
+agent: an agent can keep wheels of its own, as a memory it adds to and draws
+from. Like a drawing board, a wheel is a group resource: its group's members
+can read and edit it, and its lock chip makes it read-only for agents. A row
+opens to show its messages, which cron jobs and triggers draw from it, and its
+recent draws. A wheel in use cannot be deleted: point those jobs and triggers
+elsewhere first.
+
+The CLI equivalent is `tclaude agent wheels`.
 
 ### Processes
 

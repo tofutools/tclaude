@@ -32,6 +32,12 @@ export function openTriggerCreateModal(prefill = {}, options = {}) {
   return requireController().openTriggerCreate(prefill, options);
 }
 
+// prefill seeds a new wheel of context (group: name links it to a group);
+// options.drawer docks the editor at the right edge.
+export function openWheelCreateModal(prefill = {}, options = {}) {
+  return requireController().openWheelCreate(prefill, options);
+}
+
 // Whether the Jobs island has registered (its dialogs and actions are there to
 // open and run). The Groups tab's Automations section offers its row controls
 // only then.
@@ -48,6 +54,7 @@ export function openAutomationEdit(kind, item, options = {}) {
   if (kind === 'cron') return c.openEdit(item, options);
   if (kind === 'standing-order') return c.openStandingOrderEdit(item, options);
   if (kind === 'trigger') return c.openTriggerEdit(item, options);
+  if (kind === 'wheel') return c.openWheelEdit(item, options);
   throw new Error(`unknown automation kind ${kind}`);
 }
 

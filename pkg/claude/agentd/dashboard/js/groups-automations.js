@@ -35,7 +35,7 @@ import { applySortState, tableSortState, timestampSortValue } from './sort.js';
 import { relTime } from './helpers.js';
 import { isWizardActive } from './slop.js';
 import {
-  jobsControllerReady, openAutomationEdit, openCronCreateModal, openStandingOrderCreateModal, openTriggerCreateModal, runJobsAction,
+  jobsControllerReady, openAutomationEdit, openCronCreateModal, openStandingOrderCreateModal, openTriggerCreateModal, openWheelCreateModal, runJobsAction,
 } from './jobs-controller.js';
 import { useDismissablePopover } from './hover-popover.js';
 import { announceFusedSections, setFusedSectionOpen } from './groups-fused-sections.js';
@@ -70,11 +70,12 @@ const AUTOMATION_ACCESSORS = Object.freeze({
   time: (r) => timestampSortValue(r.next || r.last), on: (r) => (r.enabled ? 1 : 0),
 });
 
-const KIND_LABEL = Object.freeze({ cron: 'cron', 'standing-order': 'standing', trigger: 'trigger' });
+const KIND_LABEL = Object.freeze({ cron: 'cron', 'standing-order': 'standing', trigger: 'trigger', wheel: 'wheel' });
 const ACTIONS = Object.freeze({
   cron: { toggle: 'toggleCron', remove: 'deleteCron', run: 'runCron' },
   'standing-order': { toggle: 'toggleStandingOrder', remove: 'deleteStandingOrder' },
   trigger: { toggle: 'toggleTrigger', remove: 'deleteTrigger' },
+  wheel: { toggle: 'toggleWheel', remove: 'deleteWheel' },
 });
 
 // isLocalGroup: the page's own group, whose cron jobs and standing orders
@@ -89,7 +90,7 @@ export function groupRowsFor(group, triggers, data = groupAutomations.value) {
   const local = isLocalGroup(group);
   const own = (triggers || []).filter((rule) => !group.fleet_node || rule.fleet_node === group.fleet_node.id);
   return groupAutomationRows(group, {
-    crons: local ? data.crons : [], orders: local ? data.orders : [], triggers: own,
+    crons: local ? data.crons : [], orders: local ? data.orders : [], triggers: own, wheels: local ? (data.wheels || []) : [],
   });
 }
 
@@ -245,7 +246,7 @@ export function MemberAutomationChip({ group, member }) {
     title=${`${n} automation${n === 1 ? '' : 's'} for ${label} (cron jobs, standing orders)`}
     attrs=${{ 'data-automation-chip': key }}
     popover=${(p) => html`<${AutomationsPopover} ...${p} heading=${`${label} · ${n} automation${n === 1 ? '' : 's'}`}
-      rows=${groupRowsFor(group, []).filter((row) => row.agentKey === key)} editable=${groupEditable(group)}
+      rows=${groupRowsFor(group, []).filter((row) => row.agentKey === key && row.kind !== 'wheel')} editable=${groupEditable(group)}
       onShow=${() => showGroupAutomations(group.name, key)}
       onAdd=${() => openCronCreateModal({ targetMode: 'solo', target, owner: target })} addLabel=${`add for ${label}`} />`} />`;
 }
@@ -276,7 +277,7 @@ function AutomationRow({ row, group, editable, dim }) {
       ${controls ? html`<${Button} size="sm" icon=${true} class="icon-btn warn gr-remove ga-remove" title=${`Delete ${row.name}`} aria-label=${`Delete ${row.name}`}
         onClick=${() => act(verbs.remove, item)}><${TrashIcon} /><//>` : null}
     </span></span></td>
-    <td class="name-cell gr-namecell"><span class="rowname">${row.name}</span>${global ? html`<span class="ui-tag ga-global-tag">global</span>` : null}</td>
+    <td class="name-cell gr-namecell"><span class="rowname">${row.name}</span>${global ? html`<span class="ui-tag ga-global-tag">global</span>` : null}${row.locked ? html`<span class="ga-lock" title="Locked: read-only for agents">🔒</span>` : null}</td>
     <td><span class=${`ui-tag ga-kind ga-kind-${kind}`}>${KIND_LABEL[kind]}</span></td>
     <td class=${row.agentLabel ? '' : 'gq-dim'}>${row.agentLabel || (global ? 'all groups' : (wizard ? 'whole party' : 'whole group'))}</td>
     <td><span class="id">${row.when || '—'}</span></td>
@@ -299,7 +300,7 @@ function AutomationRow({ row, group, editable, dim }) {
 // open/onOpen hold the menu in the section, so it survives the move from the
 // folded line to the open section (a new instance) that ＋ itself causes.
 // jobsWhy / triggersWhy say why a kind cannot be made here.
-export function AddAutomation({ group, wizard = false, jobs = false, triggers = false, jobsWhy = '', triggersWhy = '', process = null, open = false, onOpen = () => {} }) {
+export function AddAutomation({ group, wizard = false, jobs = false, triggers = false, wheels = false, jobsWhy = '', triggersWhy = '', wheelsWhy = '', process = null, open = false, onOpen = () => {} }) {
   const setOpen = onOpen;
   const ref = useRef(null);
   const trigger = useRef(null);
@@ -326,6 +327,9 @@ export function AddAutomation({ group, wizard = false, jobs = false, triggers = 
         'Said to members on a session event', !jobs, jobsWhy)}
       ${item('trigger', pick(() => openTriggerCreateModal({ scope: 'group', group: group.name }, { drawer: true })), '⚡ Trigger…',
         'A reaction to a PR, CI or agent-state event', !triggers, triggersWhy)}
+      <${MenuSep} />
+      ${item('wheel', pick(() => openWheelCreateModal({ group: { name: group.name } }, { drawer: true })), '🎡 Wheel of context…',
+        'Weighted reminders a cron job or trigger draws from', !wheels, wheelsWhy)}
       ${process && html`<${MenuSep} />
       ${item('process', pick(process.onNew), wizard ? '◈ New rite' : '◈ New process', wizard ? 'Shape it here, as a graph' : 'Opens the editor here, graph first')}
       ${item('process-run', pick(process.onRun), wizard ? '▶ Begin a rite…' : '▶ Run a process…', wizard ? 'A written one, for the party or one hero' : 'A saved one, for the group or one agent')}`}
@@ -356,7 +360,9 @@ export function GroupAutomationsSection({ group, triggers, processes = null }) {
   // the Automations tab's editors may not have loaded yet.
   const notHere = group.fleet_node ? 'Made on that node\'s own page' : !editable ? 'The Automations tab is still loading' : '';
   const add = canAdd || processes ? html`<${AddAutomation} group=${group} wizard=${wizard} jobs=${editable && jobsHere} triggers=${editable && !!data.triggersOn}
+    wheels=${editable && local && !!data.wheelsOn}
     jobsWhy=${notHere || 'This page does not share cron jobs and standing orders'} triggersWhy=${notHere || 'This page cannot read trigger rules'}
+    wheelsWhy=${notHere || 'This page cannot read wheels'}
     open=${adding} onOpen=${setAdding}
     process=${processes ? { onNew: processes.onNew, onRun: processes.onRun } : null} />` : null;
   // Processes bring their own run controls (resume/pause all) beside ＋.
@@ -373,7 +379,7 @@ export function GroupAutomationsSection({ group, triggers, processes = null }) {
   const ownRow = !!processes || !rows.length;
   const empty = !rows.length && !processes?.shown && html`<div class="gf-empty ui-empty">${wizard
     ? 'No rituals are bound to this party. The ＋ menu binds one.'
-    : `No ${processes ? 'processes, ' : ''}cron jobs, standing orders or triggers act on this group.${add ? ' The ＋ menu adds one.' : ''}`}</div>`;
+    : `No ${processes ? 'processes, ' : ''}cron jobs, standing orders, triggers or wheels act on this group.${add ? ' The ＋ menu adds one.' : ''}`}</div>`;
   return html`<${FusedSection} group=${group.name} section="automations" label=${wizard ? 'Rituals' : 'Automations'}
       auto=${automationsSectionAuto(count) || !!processes?.shown} force=${!!processes?.force} actions=${null} closedActions=${head}
       attrs=${{ 'data-group-automations': group.name }}

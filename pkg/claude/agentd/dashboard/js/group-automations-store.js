@@ -1,5 +1,5 @@
-// group-automations-store.js -- the page node's cron jobs, standing orders
-// and trigger rules as the Groups tab's Automations sections and ⏱ chips read
+// group-automations-store.js -- the page node's cron jobs, standing orders,
+// wheels of context and trigger rules as the Groups tab's Automations sections and ⏱ chips read
 // them (group-automations-model.js picks each group's share).
 //
 // The Groups list loads them (useGroupAutomationsLoader): on mount, at once
@@ -14,7 +14,7 @@ import { AUTOMATIONS_CHANGED } from './jobs-controller.js';
 
 export const REFRESH_MS = 30_000;
 
-const EMPTY = Object.freeze({ crons: [], orders: [], triggers: [], loaded: false, jobs: false, triggersOn: false });
+const EMPTY = Object.freeze({ crons: [], orders: [], triggers: [], wheels: [], loaded: false, jobs: false, triggersOn: false, wheelsOn: false });
 
 export const groupAutomations = signal(EMPTY);
 
@@ -38,14 +38,15 @@ export function jobsFromList(rows) {
 }
 
 // loadGroupAutomations reads them into a copy of prev. loadJobs resolves to
-// /api/jobs rows, loadTriggers to trigger rules (either null: not read this
-// time, prev's kept). A source that fails keeps prev's share too, so one
+// /api/jobs rows, loadTriggers to trigger rules, loadWheels to wheels (any
+// null: not read this time, prev's kept). A source that fails keeps prev's share too, so one
 // failing read never blanks the other; the first error is rethrown with the
 // merged data on it (error.data).
-export async function loadGroupAutomations({ loadJobs, loadTriggers }, prev = EMPTY) {
-  const [jobs, rules] = await Promise.allSettled([
+export async function loadGroupAutomations({ loadJobs, loadTriggers, loadWheels = null }, prev = EMPTY) {
+  const [jobs, rules, wheels] = await Promise.allSettled([
     loadJobs ? loadJobs() : null,
     loadTriggers ? loadTriggers() : null,
+    loadWheels ? loadWheels() : null,
   ]);
   const data = { ...prev, loaded: true };
   if (loadJobs && jobs.status === 'fulfilled') Object.assign(data, jobsFromList(jobs.value), { jobs: true });
@@ -53,7 +54,10 @@ export async function loadGroupAutomations({ loadJobs, loadTriggers }, prev = EM
   // triggersOn: this page reads trigger rules (so it may offer to make one).
   if (loadTriggers && rules.status === 'fulfilled') Object.assign(data, { triggers: Array.isArray(rules.value) ? rules.value : [], triggersOn: true });
   if (!loadTriggers) Object.assign(data, { triggers: [], triggersOn: false });
-  const failed = [jobs, rules].find((r) => r.status === 'rejected');
+  // wheelsOn: this page reads wheels (so it may offer to make one).
+  if (loadWheels && wheels.status === 'fulfilled') Object.assign(data, { wheels: Array.isArray(wheels.value) ? wheels.value : [], wheelsOn: true });
+  if (!loadWheels) Object.assign(data, { wheels: [], wheelsOn: false });
+  const failed = [jobs, rules, wheels].find((r) => r.status === 'rejected');
   if (failed) {
     const error = failed.reason instanceof Error ? failed.reason : new Error(String(failed.reason));
     error.data = data;
@@ -70,8 +74,11 @@ export function useGroupAutomationsLoader({ jobsEnabled, triggersEnabled, action
   actionsRef.current = actions;
   const canJobs = typeof actions?.loadAutomationJobs === 'function';
   const canTriggers = typeof actions?.loadTriggers === 'function';
+  const canWheels = typeof actions?.loadWheels === 'function';
   useEffect(() => {
     const loadJobs = jobsEnabled && canJobs ? () => actionsRef.current.loadAutomationJobs() : null;
+    // Wheels are this node's, like its cron jobs: read where those are.
+    const loadWheels = jobsEnabled && canWheels ? () => actionsRef.current.loadWheels() : null;
     const loadTriggers = triggersEnabled && canTriggers ? () => actionsRef.current.loadTriggers() : null;
     if (!loadJobs && !loadTriggers) {
       groupAutomations.value = EMPTY;
@@ -89,7 +96,7 @@ export function useGroupAutomationsLoader({ jobsEnabled, triggersEnabled, action
     const load = (withTriggers = true) => {
       if (inflight) { again = again || withTriggers; return inflight; }
       last = now();
-      inflight = loadGroupAutomations({ loadJobs, loadTriggers: withTriggers ? loadTriggers : (loadTriggers && (() => groupAutomations.value.triggers)) }, groupAutomations.value)
+      inflight = loadGroupAutomations({ loadJobs, loadWheels, loadTriggers: withTriggers ? loadTriggers : (loadTriggers && (() => groupAutomations.value.triggers)) }, groupAutomations.value)
         .then((data) => { if (live) { groupAutomations.value = data; reported = false; } })
         .catch((error) => {
           if (!live) return;
@@ -113,5 +120,5 @@ export function useGroupAutomationsLoader({ jobsEnabled, triggersEnabled, action
       doc?.removeEventListener?.('tclaude:snapshot', onPoll);
       doc?.removeEventListener?.(AUTOMATIONS_CHANGED, onChange);
     };
-  }, [jobsEnabled, triggersEnabled, canJobs, canTriggers]);
+  }, [jobsEnabled, triggersEnabled, canJobs, canTriggers, canWheels]);
 }

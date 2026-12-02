@@ -11,13 +11,14 @@ const KIND_KEY = 'tclaude.dash.jobs.kind';
 const PAGE_SIZE_KEY = 'tclaude.dash.list.jobs.pagesize';
 const SORT_KEY = 'tclaude.dash.sort';
 export const JOBS_PAGE_SIZES = [25, 50, 100, 200];
-export const JOBS_KINDS = ['all', 'export', 'cron', 'standing-order', 'trigger'];
+export const JOBS_KINDS = ['all', 'export', 'cron', 'standing-order', 'trigger', 'wheel'];
 export const JOBS_KIND_SUBTABS = Object.freeze({
   all: '',
   'export': 'exports',
   cron: 'cron-jobs',
   'standing-order': 'standing-orders',
   trigger: 'triggers',
+  wheel: 'wheels',
 });
 const DEFAULT_PAGE_SIZE = 50;
 
@@ -52,6 +53,8 @@ export function createJobsState({ snapshot = dashboardState.snapshot, prefs = da
   const orderDialog = signal(null);
   const triggerDialog = signal(null);
   const triggerRevision = signal(0);
+  const wheelDialog = signal(null);
+  const wheelRevision = signal(0);
   let initialized = false;
   let nextLaunchID = 0;
 
@@ -60,12 +63,13 @@ export function createJobsState({ snapshot = dashboardState.snapshot, prefs = da
       offset: String(offset.value),
       limit: String(limit.value),
     });
-    // Triggers have their own REST collection rather than participating in
-    // the paged /api/jobs union. Keep the background dashboard poll valid
-    // while that sub-view is active.
-    if (kind.value !== 'all' && kind.value !== 'trigger') search.set('kind', kind.value);
+    // Triggers and wheels have their own REST collections rather than
+    // participating in the paged /api/jobs union. Keep the background
+    // dashboard poll valid while one of those sub-views is active.
+    const own = kind.value === 'trigger' || kind.value === 'wheel';
+    if (kind.value !== 'all' && !own) search.set('kind', kind.value);
     const value = query.value.trim();
-    if (value && kind.value !== 'trigger') search.set('q', value);
+    if (value && !own) search.set('q', value);
     return search.toString();
   });
   const location = computed(() => jobsLocation(kind.value));
@@ -90,6 +94,7 @@ export function createJobsState({ snapshot = dashboardState.snapshot, prefs = da
       dialog: dialog.value,
       orderDialog: orderDialog.value,
       triggerDialog: triggerDialog.value,
+      wheelDialog: wheelDialog.value,
       dashboard: value,
     };
   });
@@ -243,8 +248,12 @@ export function createJobsState({ snapshot = dashboardState.snapshot, prefs = da
     return true;
   }
 
+  function anyDialogOpen() {
+    return !!(dialog.value || orderDialog.value || triggerDialog.value || wheelDialog.value);
+  }
+
   function openCronDialog(descriptor) {
-    if (dialog.value || orderDialog.value || triggerDialog.value) return false;
+    if (anyDialogOpen()) return false;
     dialog.value = { ...descriptor, launchID: ++nextLaunchID };
     return true;
   }
@@ -276,7 +285,7 @@ export function createJobsState({ snapshot = dashboardState.snapshot, prefs = da
   }
 
   function openStandingOrderDialog(descriptor) {
-    if (dialog.value || orderDialog.value || triggerDialog.value) return false;
+    if (anyDialogOpen()) return false;
     orderDialog.value = { ...descriptor, launchID: ++nextLaunchID };
     return true;
   }
@@ -299,7 +308,7 @@ export function createJobsState({ snapshot = dashboardState.snapshot, prefs = da
   }
 
   function openTriggerDialog(descriptor) {
-    if (dialog.value || orderDialog.value || triggerDialog.value) return false;
+    if (anyDialogOpen()) return false;
     triggerDialog.value = { ...descriptor, launchID: ++nextLaunchID };
     return true;
   }
@@ -322,14 +331,44 @@ export function createJobsState({ snapshot = dashboardState.snapshot, prefs = da
     triggerRevision.value += 1;
   }
 
+  // A wheel of context's editor (wheels-ui.js). prefill seeds a new wheel
+  // (a group's Automations ＋ links it to the group); drawer docks it at the
+  // right edge.
+  // It may open over a cron job's or trigger's editor (its "✎ edit wheel"),
+  // as their pickers do; not over another wheel's.
+  function openWheelDialog(descriptor) {
+    if (wheelDialog.value) return false;
+    wheelDialog.value = { ...descriptor, launchID: ++nextLaunchID };
+    return true;
+  }
+
+  function openWheelCreate(prefill = {}, { drawer = false } = {}) {
+    if (anyDialogOpen()) return false;
+    return openWheelDialog({ kind: 'create', wheel: { ...prefill }, drawer: !!drawer });
+  }
+
+  function openWheelEdit(wheel = {}, { drawer = false, over = false } = {}) {
+    if (!over && anyDialogOpen()) return false;
+    return openWheelDialog({ kind: 'edit', id: wheel.id, wheel: { ...wheel }, drawer: !!drawer, over: !!over });
+  }
+
+  function closeWheelDialog() {
+    wheelDialog.value = null;
+  }
+
+  function invalidateWheels() {
+    wheelRevision.value += 1;
+  }
+
   return Object.freeze({
-    query, kind, offset, limit, sort, request, dialog, orderDialog, triggerDialog, triggerRevision, params, view, location,
+    query, kind, offset, limit, sort, request, dialog, orderDialog, triggerDialog, triggerRevision, wheelDialog, wheelRevision, params, view, location,
     initialize, setQuery, setKind, applyLocation, cycleSort, page, setPageSize, syncServedOffset,
     beginRequest, acceptsRequest, invalidateRequest,
     commitRequest, failRequest, discardRequest, upsertCron,
     openCronCreate, openCronEdit, openCronDuplicate, closeCronDialog,
     openStandingOrderCreate, openStandingOrderEdit, closeStandingOrderDialog,
     openTriggerCreate, openTriggerEdit, closeTriggerDialog, invalidateTriggers,
+    openWheelCreate, openWheelEdit, closeWheelDialog, invalidateWheels,
   });
 }
 

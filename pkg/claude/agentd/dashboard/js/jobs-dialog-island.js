@@ -13,6 +13,8 @@ import {
 } from './jobs-dialog-model.js';
 import { SpawnActionFields } from './spawn-action-fields.js';
 import { triggersAvailable } from './feature-availability.js';
+import { MessageSource } from './wheels-ui.js';
+import { groupMembers } from './message-access-dialog-model.js';
 
 const html = htm.bind(h);
 const INTERVAL_PRESETS = ['5m', '15m', '1h', '4h', '24h'];
@@ -217,13 +219,20 @@ export function CronDialog({ descriptor, snapshot, actions, confirmDiscard }) {
         </div>`}
       </div></label>
       ${draft.actionKind === 'message' ? html`<${Fragment}>
+      <${MessageSource} id="cron-create-wheel" source=${draft.bodySource} wheelId=${draft.wheelId}
+        wheelName=${descriptor.job?.body_wheel_name || ''} loadWheels=${actions.loadWheels}
+        recipients=${draft.target.mode === 'group' ? Math.max(1, groupMembers(snapshot, draft.target.groupName).length) : 1}
+        onEditWheel=${(wheel) => actions.openWheelEdit?.(wheel, { over: true })} disabledWhy=${descriptor.node ? 'Wheels are picked on that node\'s own page' : ''}
+        onChange=${({ source, wheelId }) => update({ bodySource: source, wheelId })} />
       <label class="cron-create-row"><span class="cron-create-label">Subject</span>
         <input id="cron-create-subject" type="text" maxlength="100" value=${draft.subject}
-          placeholder="optional, shows in inbox listings" autocomplete="off" spellcheck=${false}
+          placeholder=${draft.bodySource === 'wheel' ? 'optional: else the drawn message\'s subject' : 'optional, shows in inbox listings'}
+          autocomplete="off" spellcheck=${false}
           onInput=${(event) => update({ subject: event.currentTarget.value })} /></label>
-      <label class="cron-create-row"><span class="cron-create-label">Body</span>
-        <textarea id="cron-create-body" rows="4" value=${draft.body}
-          placeholder="message text the cron job sends each tick (required)" spellcheck=${false}
+      <label class="cron-create-row"><span class="cron-create-label">${draft.bodySource === 'wheel' ? 'Prefix' : 'Body'}</span>
+        <textarea id="cron-create-body" rows=${draft.bodySource === 'wheel' ? 2 : 4} value=${draft.body}
+          placeholder=${draft.bodySource === 'wheel' ? 'optional fixed text sent before the drawn message' : 'message text the cron job sends each tick (required)'}
+          spellcheck=${false}
           onInput=${(event) => update({ body: event.currentTarget.value })}></textarea></label>
       </${Fragment}>` : html`<div class="cron-create-row cron-spawn-action" id="cron-create-spawn-fields">
         <span class="cron-create-label">Spawn</span><div class="cron-spawn-action-body">

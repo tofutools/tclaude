@@ -24,14 +24,15 @@ const LABELS = {
   cron: 'Cron jobs',
   'standing-order': 'Standing orders',
   trigger: 'Triggers',
+  wheel: '🎡 Wheels',
   [PROCESSES_SUBTAB]: 'Processes',
 };
 
 // automationsSubnavEntries lists the visible entries in display order. A
-// peer that does not offer Triggers or Processes shows neither.
-export function automationsSubnavEntries(snapshot) {
-  const kinds = triggersAvailable(snapshot)
-    ? JOBS_KINDS : JOBS_KINDS.filter((kind) => kind !== 'trigger');
+// peer that does not offer Triggers or Processes shows neither; the phone
+// layout, which has no wheel editor, passes { wheels: false }.
+export function automationsSubnavEntries(snapshot, { wheels = true } = {}) {
+  const kinds = JOBS_KINDS.filter((kind) => (kind !== 'trigger' || triggersAvailable(snapshot)) && (kind !== 'wheel' || wheels));
   return processesAvailable(snapshot) ? [...kinds, PROCESSES_SUBTAB] : kinds;
 }
 

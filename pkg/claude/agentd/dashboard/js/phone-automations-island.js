@@ -121,7 +121,7 @@ export function exportOutcome(job) {
 // it changes and whenever its island comes on screen (a hidden island cannot
 // scroll), so Runs, last in the row, shows that it is the one picked.
 export function AutomationChips({ snapshot, active, onSelect, waiting = 0, shown = true }) {
-  const entries = automationsSubnavEntries(snapshot);
+  const entries = automationsSubnavEntries(snapshot, { wheels: false });
   const row = useRef(null);
   useLayoutEffect(() => {
     if (shown) revealChip(row.current?.querySelector('.phone-chips'));
@@ -332,7 +332,8 @@ export function PhoneJobsApp({ state, actions, activeTab = dashboardState.active
   const current = state.view.value;
   const snapshot = current.dashboard;
   const triggersReady = pageTriggersReadable(snapshot);
-  const kind = snapshot != null && !triggersReady && current.kind === 'trigger' ? 'all' : current.kind;
+  // The phone has no Wheels view: a Wheels pick made on the desktop shows All.
+  const kind = (snapshot != null && !triggersReady && current.kind === 'trigger') || current.kind === 'wheel' ? 'all' : current.kind;
   const active = activeTab.value === 'jobs';
   const [opened, setOpened] = useState(null);
   const triggers = useTriggers(state, actions, active && kind === 'trigger' && triggersReady);

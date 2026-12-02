@@ -8,6 +8,7 @@ import { relTime, shortAgentId } from './helpers.js';
 import { SpawnActionFields, TemplatePlaceholderChips } from './spawn-action-fields.js';
 import { groupScopeLabel, localStamp } from './cell-format.js';
 import { tableState } from './table-kit.js';
+import { DrawnEntry, MessageSource } from './wheels-ui.js';
 
 const html = htm.bind(h);
 const TRIGGER_SOURCES = Object.freeze([
@@ -84,7 +85,8 @@ function actionSummary(action) {
     return `spawn ${spawn.profile || 'profile required'}${roles ? ` · ${roles}` : ''}`;
   }
   const message = action.message || {};
-  return `message ${message.target === 'group' ? 'group' : message.target === 'agent' ? 'selected agent' : 'PR author'}`;
+  const wheel = message.wheel_id ? ` · 🎡 ${message.wheel_name || 'wheel'}` : '';
+  return `message ${message.target === 'group' ? 'group' : message.target === 'agent' ? 'selected agent' : 'PR author'}${wheel}`;
 }
 
 function scopeSummary(rule) {
@@ -211,6 +213,7 @@ function TriggerInspector({ rule, actions, onEdit }) {
                     <code>${firingField(action, 'action_type', 'ActionType')}</code>
                     <strong>${actionOutcome}</strong>
                     <span class="muted">${firingField(action, 'detail', 'Detail') || ''}</span>
+                    ${action.draw ? html`<${DrawnEntry} draw=${action.draw} />` : null}
                   </div>`;
                 })}
               </div>`;
@@ -315,13 +318,29 @@ function createDraft(rule = {}) {
   };
 }
 
+// messageSource is where a message action's text comes from: 'wheel' (drawn
+// from a wheel of context) or 'text'. The editor keeps the choice on the
+// draft as _source, so it follows its action, and the saved rule carries only
+// wheel_id (savedDraft drops _source).
+function messageSource(message) {
+  return message?._source || (message?.wheel_id ? 'wheel' : 'text');
+}
+
+function savedDraft(draft) {
+  return { ...draft, actions: draft.actions.map((action) => {
+    if (action.type !== 'message' || !action.message) return action;
+    const { _source, ...message } = action.message;
+    return { ...action, message: { ...message, wheel_id: _source === 'text' ? '' : (message.wheel_id || '') } };
+  }) };
+}
+
 function draftValid(draft) {
   if (!draft.name.trim() || (draft.scope === 'group' && !draft.group) || !draft.actions.length) return false;
   if (isStateSource(draft.source) && Number(draft.for_seconds) <= 0) return false;
   if (!isStateSource(draft.source) && Number(draft.for_seconds) !== 0) return false;
   return draft.actions.every((action) => action.type === 'spawn'
     ? action.spawn?.profile?.trim() && action.spawn?.instruction_template?.trim() && Number(action.spawn?.max_live_workers) > 0
-    : action.message?.body_template?.trim());
+    : (messageSource(action.message) === 'wheel' ? !!action.message?.wheel_id : !!action.message?.body_template?.trim()));
 }
 
 function Step({ name, summary, expanded, onToggle, valid, children }) {
@@ -353,8 +372,12 @@ function HarnessCapabilityNotes({ harnesses, source }) {
   </div>`;
 }
 
-function ActionEditor({ action, index, update, remove, profileOptions, stateSource }) {
+function ActionEditor({ action, index, update, remove, profileOptions, stateSource, loadWheels, onEditWheel }) {
   const placeholders = stateSource ? STATE_PLACEHOLDERS : PR_PLACEHOLDERS;
+  // A message's text is fixed, or drawn from a wheel of context (then the
+  // body template is an optional prefix, rendered with the drawn text).
+  const source = messageSource(action.message);
+  const fromWheel = action.type === 'message' && source === 'wheel';
   const insert = (field, token) => {
     if (action.type === 'spawn') update({ ...action, spawn: { ...action.spawn, [field]: `${action.spawn?.[field] || ''}${token}` } });
     else update({ ...action, message: { ...action.message, [field]: `${action.message?.[field] || ''}${token}` } });
@@ -389,9 +412,12 @@ function ActionEditor({ action, index, update, remove, profileOptions, stateSour
           ? html`<option value="agent">selected fact agent</option>`
           : html`<option value="pr.author_agent">PR author agent</option>`}
         <option value="group">event group</option><//></label>
+      <${MessageSource} id=${`trigger-action-${index}-wheel`} source=${source} wheelId=${action.message?.wheel_id || ''}
+        wheelName=${action.message?.wheel_name || ''} loadWheels=${loadWheels} onEditWheel=${onEditWheel}
+        onChange=${({ source: next, wheelId }) => update({ ...action, message: { ...action.message, _source: next, wheel_id: next === 'wheel' ? wheelId : '' } })} />
       <label>Subject template<input name="jobs-triggers-input" value=${action.message?.subject_template || ''}
         onInput=${(event) => update({ ...action, message: { ...action.message, subject_template: event.currentTarget.value } })} /></label>
-      <label class="trigger-template-field">Body template<textarea name="jobs-triggers-textarea" rows="4" required value=${action.message?.body_template || ''}
+      <label class="trigger-template-field">${fromWheel ? 'Prefix template (optional)' : 'Body template'}<textarea name="jobs-triggers-textarea" rows=${fromWheel ? 2 : 4} required=${!fromWheel} value=${action.message?.body_template || ''}
         onInput=${(event) => update({ ...action, message: { ...action.message, body_template: event.currentTarget.value } })}></textarea>
         <${TemplatePlaceholderChips} tokens=${placeholders} onInsert=${(token) => insert('body_template', token)} /></label>
     </div>`}
@@ -428,7 +454,7 @@ function TriggerDialog({ descriptor, state, actions }) {
     if (!draftValid(draft) || busy) return;
     setBusy(true); setError('');
     try {
-      await actions.saveTrigger({ editing, id: descriptor.rule?.id, payload: draft });
+      await actions.saveTrigger({ editing, id: descriptor.rule?.id, payload: savedDraft(draft) });
       state.closeTriggerDialog();
     } catch (err) { setError(err.message || String(err)); }
     finally { setBusy(false); }
@@ -497,7 +523,8 @@ function TriggerDialog({ descriptor, state, actions }) {
       <${Step} name="THEN" expanded=${step === 'then'} onToggle=${() => setStep(step === 'then' ? '' : 'then')}
         valid=${thenValid} summary=${draft.actions.length ? draft.actions.map(actionSummary).join(' → ') : 'action required'}>
         <div class="trigger-actions-editor">${draft.actions.map((action, index) => html`<${ActionEditor} key=${index} action=${action} index=${index}
-          update=${(next) => updateAction(index, next)} remove=${() => removeAction(index)} profileOptions=${profileOptions} stateSource=${stateSource} />`)}
+          update=${(next) => updateAction(index, next)} remove=${() => removeAction(index)} profileOptions=${profileOptions} stateSource=${stateSource} loadWheels=${actions.loadWheels}
+          onEditWheel=${actions.openWheelEdit ? (wheel) => actions.openWheelEdit(wheel, { over: true }) : null} />`)}
           <div class="trigger-add-actions"><${Button} size="sm" onClick=${() => setDraft({ ...draft, actions: [...draft.actions, emptyAction('spawn', stateSource)] })}>+ spawn action<//>
             <${Button} size="sm" onClick=${() => setDraft({ ...draft, actions: [...draft.actions, emptyAction('message', stateSource)] })}>+ message action<//></div>
           ${draft.actions.some((action) => action.type === 'spawn') && html`<div class="trigger-permission-warning" role="note">

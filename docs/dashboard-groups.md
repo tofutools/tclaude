@@ -134,12 +134,15 @@ saved processes and their runs), then lists the
 [cron jobs](dashboard-automations.md#cron-jobs),
 [standing orders](dashboard-automations.md#standing-orders) and
 [triggers](dashboard-automations.md#triggers) that act on the group or on one
-of its members, with the member each one addresses. Global standing orders
+of its members, with the member each one addresses, and the group's
+[wheels](dashboard-automations.md#wheels): those linked to it and those a
+member owns. Global standing orders
 and triggers act on every group, so they are listed here too, labelled
 global and dimmed. The section starts open with up to three rows, or while a
 process runs, and folded with more. Its **＋** menu makes any of them for the
-group: **Cron job…**, **Standing order…** and **Trigger…** open the
-Automations tab's own editor with the group already filled in, and
+group: **Cron job…**, **Standing order…**, **Trigger…** and **🎡 Wheel of
+context…** open the Automations tab's own editor with the group already filled
+in, and
 **◈ New process** and **▶ Run a process…** work as described under
 [Agents and processes](#agents-and-processes). A kind this page cannot make
 (cron jobs and standing orders on another node's page, triggers where the
