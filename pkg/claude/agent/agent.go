@@ -78,6 +78,7 @@ func Cmd() *cobra.Command {
 			knowledgeCmd(),
 			stewardCmd(),
 			drawingBoardCmd(),
+			wheelsCmd(),
 			taskboardCmd(),
 			resourcesCmd(),
 			showCmd(),

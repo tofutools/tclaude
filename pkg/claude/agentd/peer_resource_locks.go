@@ -59,6 +59,12 @@ func resourceLockGroups(kind, id string) ([]*db.AgentGroup, bool) {
 			return nil, false
 		}
 		return byID(b.GroupID), true
+	case resourceKindWheel:
+		wh, err := db.GetWheel(id)
+		if err != nil || wh == nil {
+			return nil, false
+		}
+		return byID(wh.GroupID), true
 	case resourceKindPage:
 		livePages.mu.Lock()
 		p := livePages.byID[id]
@@ -103,9 +109,9 @@ func servePeerResourceLock(w http.ResponseWriter, r *http.Request, v *peerView, 
 		return
 	}
 	switch req.Kind {
-	case resourceKindProcess, resourceKindDrawingBoard, resourceKindPage:
+	case resourceKindProcess, resourceKindDrawingBoard, resourceKindWheel, resourceKindPage:
 	default:
-		writeError(w, http.StatusBadRequest, "invalid_arg", "kind must be process, drawing board or page")
+		writeError(w, http.StatusBadRequest, "invalid_arg", "kind must be process, drawing_board, wheel or page")
 		return
 	}
 	groups, _ := resourceLockGroups(req.Kind, req.ID)

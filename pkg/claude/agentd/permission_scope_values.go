@@ -80,6 +80,19 @@ func resourceScopeCatalogue(r *http.Request) ([]permissionScopeValueItem, error)
 		items = append(items, item)
 	}
 
+	wheels, err := db.ListWheels(db.WheelFilter{})
+	if err != nil {
+		return nil, err
+	}
+	slices.SortFunc(wheels, func(a, b db.Wheel) int { return strings.Compare(a.ID, b.ID) })
+	for _, wh := range wheels {
+		item := permissionScopeValueItem{Kind: resourceScopeKindWheel, ID: wh.ID, Title: wh.Name}
+		if wh.GroupName != "" {
+			item.Groups = []string{wh.GroupName}
+		}
+		items = append(items, item)
+	}
+
 	fs, err := store.NewFS(processStoreRoot())
 	if err != nil {
 		return nil, err

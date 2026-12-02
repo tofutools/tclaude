@@ -26,7 +26,9 @@ import (
 //   - the runs scoped to it are cancelled, since they have nothing left to
 //     run on;
 //   - a template step pinned to it goes back to its role, or to nobody yet,
-//     saved as a new version with a note saying why.
+//     saved as a new version with a note saying why;
+//   - its own wheels (its memory) are deleted, unless a cron job or trigger
+//     still draws from one.
 //
 // Kept, a retirement disables the cron jobs and standing orders it owns, as
 // it always has, and leaves the rest. What happens either way: a running step
@@ -55,7 +57,9 @@ type agentCascade struct {
 	Removed       []db.AgentDependent `json:"removed,omitempty"`
 	RunsCancelled []db.AgentScopedRun `json:"runs_cancelled,omitempty"`
 	StepsCleared  []agentPinnedStep   `json:"steps_cleared,omitempty"`
-	Warnings      []string            `json:"warnings,omitempty"`
+	// WheelsDeleted are the agent's own wheels (its memory), by id.
+	WheelsDeleted []string `json:"wheels_deleted,omitempty"`
+	Warnings      []string `json:"warnings,omitempty"`
 }
 
 // agentDependentsPreview is what a retire or delete of one agent would take
@@ -271,6 +275,17 @@ func finishAgentCascade(ctx context.Context, agentID, by, verb string, keep bool
 			out.Warnings = append(out.Warnings, warning)
 		}
 	}
+	deleted, inUse, err := db.DeleteWheelsOwnedBy(agentID)
+	if err != nil {
+		out.Warnings = append(out.Warnings, "delete the agent's wheels: "+err.Error())
+	}
+	for _, wh := range deleted {
+		out.WheelsDeleted = append(out.WheelsDeleted, wh.ID)
+		_ = db.SetGroupResourceLocked(resourceKindWheel, wh.ID, false)
+	}
+	for _, wh := range inUse {
+		out.Warnings = append(out.Warnings, "wheel "+wh.ID+" ("+wh.Name+") is kept: a cron job or trigger still draws from it")
+	}
 	actor, canAct := cascadeActor(by)
 	cancelActor := string(actor)
 	if !canAct {
@@ -394,6 +409,9 @@ func (c *agentCascade) summary() string {
 	}
 	if n := len(c.StepsCleared); n > 0 {
 		out = append(out, fmt.Sprintf("cleared %d template step(s)", n))
+	}
+	if n := len(c.WheelsDeleted); n > 0 {
+		out = append(out, fmt.Sprintf("deleted %d wheel(s)", n))
 	}
 	return strings.Join(out, ", ")
 }

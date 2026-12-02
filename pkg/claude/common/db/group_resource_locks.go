@@ -11,6 +11,7 @@ import (
 const (
 	GroupResourceProcess      = "process"       // a process template, by template id
 	GroupResourceDrawingBoard = "drawing_board" // a collab drawing board, by drawing board id
+	GroupResourceWheel        = "wheel"         // a wheel of context, by wheel id
 )
 
 // GroupResourceLocked reports whether the operator locked a resource against

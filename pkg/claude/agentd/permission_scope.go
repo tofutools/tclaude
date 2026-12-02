@@ -229,8 +229,8 @@ func permissionScopeMatcherShape(dim ScopeDim, spec permissionScopeDimension, ma
 	case permissionScopeMatchResourceRef:
 		kind, id, ok := strings.Cut(matcher, ":")
 		if !ok || !isResourceScopeKind(kind) || strings.TrimSpace(id) == "" || id != strings.TrimSpace(id) {
-			return fmt.Errorf("permission scope dimension %q: %q is not kind:id with kind %s or %s "+
-				"(for example drawing_board:plan)", dim, matcher, resourceScopeKindDrawingBoard, resourceScopeKindProcessTemplate)
+			return fmt.Errorf("permission scope dimension %q: %q is not kind:id with kind %s, %s or %s "+
+				"(for example drawing_board:plan)", dim, matcher, resourceScopeKindDrawingBoard, resourceScopeKindProcessTemplate, resourceScopeKindWheel)
 		}
 	case permissionScopeMatchWorkspaceKey:
 		// Same reasoning one vocabulary over: an AWB workspace key is what the AWB
