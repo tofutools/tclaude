@@ -56,13 +56,15 @@ rules (see [Groups › Resources](dashboard-groups.md#resources)):
   are enough, and membership implies them.
 - An **operator lock** (resource kind `wheel`) refuses every agent change,
   the owner's included. Draws still work.
-- Drawing for another agent moves that agent's bag on, so it needs write
-  access. Drawing for yourself needs read access.
+- Drawing for another agent, or previewing its draws, needs write access:
+  that is its bag. Drawing for yourself needs read access. A recipient is an
+  agent id.
 
 A wheel that a cron job or trigger draws from cannot be deleted. The refusal
 names what uses it. Retiring or deleting an agent deletes the wheels it owns,
 unless the operator keeps its dependents. A wheel something still draws from
-is kept, with a warning.
+is kept, with a warning. A wheel whose owner is gone without that cascade
+becomes the operator's.
 
 ## The CLI
 

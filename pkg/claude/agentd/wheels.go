@@ -84,6 +84,43 @@ func DrawWheel(_ context.Context, wheelID, recipient string, src WheelDrawSource
 	return db.DrawWheel(wheelID, recipient, src.Kind, src.ID, wheelRand())
 }
 
+// CanAgentReadWheel reports whether an agent may read (and so draw from)
+// wh, from its standing permissions alone: it owns the wheel, holds
+// wheels.read, reads the wheel's group as a member (groups.resources.read),
+// or a scoped resources.read reaches it. It needs no request, for checks at
+// fire time (a cron job's or trigger's owner, at each firing). A retired
+// or unknown agent may not.
+func CanAgentReadWheel(agentID string, wh *db.Wheel) bool {
+	if agentID == "" || wh == nil {
+		return false
+	}
+	conv, err := db.CurrentConvForAgent(agentID)
+	if err != nil || conv == "" {
+		return false
+	}
+	if state, err := db.AgentState(conv); err != nil || state == db.AgentStateRetired {
+		return false
+	}
+	if wh.OwnerAgent == agentID {
+		return true
+	}
+	r, err := http.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
+	if err != nil {
+		return false
+	}
+	if ok, _, err := permissionAllowsAction(r, conv, PermWheelsRead, ActionContext{}); err == nil && ok {
+		return true
+	}
+	if agentHoldsGroupResource(r, conv, wh.GroupName, false) {
+		return true
+	}
+	var groups []string
+	if wh.GroupName != "" {
+		groups = []string{wh.GroupName}
+	}
+	return agentReachesThroughScopedUmbrella(r, conv, PermWheelsRead, groups, resourceRef(resourceScopeKindWheel, wh.ID), false)
+}
+
 // --- JSON ---
 
 type wheelOwnerJSON struct {
@@ -555,6 +592,12 @@ func handleWheelPatch(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "revision is required (the wheel's current revision, for compare-and-set)")
 		return
 	}
+	if *req.Revision != wh.Revision {
+		// The gate (access, lock) judged this revision; a write to any
+		// other is refused rather than judged on a stale state.
+		writeWheelRevisionConflict(w, wh.ID)
+		return
+	}
 	p := db.WheelPatch{Name: req.Name, Description: req.Description, Mode: req.Mode, NoRepeat: req.NoRepeat, Enabled: req.Enabled, By: wheelAuthor(me)}
 	if req.Group != nil {
 		gid, ok := resolveWheelGroup(w, r, *req.Group)
@@ -594,6 +637,13 @@ func handleWheelDelete(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		rev = n
+	}
+	if rev == 0 {
+		rev = wh.Revision // the state the gate judged
+	}
+	if rev != wh.Revision {
+		writeWheelRevisionConflict(w, wh.ID)
+		return
 	}
 	err := db.DeleteWheel(wh.ID, rev)
 	if errors.Is(err, db.ErrWheelRevision) {
@@ -665,8 +715,8 @@ const maxWheelDrawN = 100
 
 // POST /wheels/{id}/draw {n?, dry_run?, recipient?} — draw n entries (1 by
 // default) for recipient (the calling agent by default; none for the
-// operator). A draw for another agent moves its bag on, so it needs write;
-// a dry run stores nothing and needs read.
+// operator). Drawing for another agent (moving or previewing its bag) needs
+// write; for oneself, read.
 func handleWheelDraw(w http.ResponseWriter, r *http.Request) {
 	var req wheelDrawReq
 	if r.ContentLength != 0 && !decodeWheelBody(w, r, &req) {
@@ -702,7 +752,15 @@ func serveWheelDraw(w http.ResponseWriter, r *http.Request, req wheelDrawReq) {
 	if recipient == "" {
 		recipient = me
 	}
-	wh, _, ok := loadWheel(w, r, recipient != me && !req.DryRun)
+	if recipient != "" && recipient != me {
+		// Bags are keyed by agent id, as cron and trigger draws key them.
+		if a, err := db.GetAgent(recipient); err != nil || a == nil {
+			writeError(w, http.StatusBadRequest, "invalid_arg", "recipient must be an agent id (agt_…), not "+guideText(recipient, 80))
+			return
+		}
+	}
+	// Another agent's draws, even previewed, are its own: write.
+	wh, _, ok := loadWheel(w, r, recipient != me)
 	if !ok {
 		return
 	}

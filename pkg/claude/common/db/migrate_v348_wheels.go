@@ -10,7 +10,10 @@ import (
 // and triggers and as an agent's own memory.
 //
 //   - wheels: a wheel is a group resource (linked to at most one group) and
-//     may be owned by one agent. revision is the CAS token, bumped on every
+//     may be owned by one agent. Retiring the owner deletes its wheels (the
+//     daemon's cascade, which keeps a wheel still in use); a hard delete of
+//     the agent row only hands them to the operator, so a wheel a cron job
+//     draws from is never dropped behind the in-use check. revision is the CAS token, bumped on every
 //     change; bag_epoch is bumped only by changes that make the per-recipient
 //     bags unfair to keep (a weight change, a removal, a mode change).
 //   - wheel_entries: weight 0..100; 0 parks an entry.
@@ -30,7 +33,7 @@ func migrateV347toV348(d *sql.DB) error {
 			id          TEXT PRIMARY KEY,
 			name        TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 100),
 			description TEXT NOT NULL DEFAULT '' CHECK(length(description) <= 2000),
-			owner_agent TEXT REFERENCES agents(agent_id) ON DELETE CASCADE,
+			owner_agent TEXT REFERENCES agents(agent_id) ON DELETE SET NULL,
 			group_id    INTEGER REFERENCES agent_groups(id) ON DELETE SET NULL,
 			mode        TEXT NOT NULL DEFAULT 'weighted' CHECK(mode IN ('weighted', 'bag')),
 			no_repeat   INTEGER NOT NULL DEFAULT 0,
@@ -78,6 +81,7 @@ func migrateV347toV348(d *sql.DB) error {
 		) STRICT;
 		CREATE INDEX IF NOT EXISTS idx_wheel_draws_wheel ON wheel_draws(wheel_id, id);
 		CREATE INDEX IF NOT EXISTS idx_wheel_draws_message ON wheel_draws(message_id);
+		CREATE INDEX IF NOT EXISTS idx_wheel_draws_source ON wheel_draws(source, source_id);
 	`); err != nil {
 		return fmt.Errorf("migrate v347→v348 (create wheel tables): %w", err)
 	}

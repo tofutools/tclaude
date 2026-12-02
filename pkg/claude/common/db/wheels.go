@@ -868,6 +868,8 @@ type WheelDrawFilter struct {
 	WheelID    string
 	MessageIDs []int64
 	Recipient  string
+	Source     string   // cron, trigger or manual
+	SourceIDs  []string // cron: <job id>/<run id>; trigger: <firing id>/<action index>
 	Limit      int // default 50, at most 500
 }
 
@@ -886,6 +888,16 @@ func ListWheelDraws(f WheelDrawFilter) ([]WheelDraw, error) {
 	if f.Recipient != "" {
 		q += ` AND recipient = ?`
 		args = append(args, f.Recipient)
+	}
+	if f.Source != "" {
+		q += ` AND source = ?`
+		args = append(args, f.Source)
+	}
+	if len(f.SourceIDs) > 0 {
+		q += ` AND source_id IN (` + strings.TrimSuffix(strings.Repeat("?,", len(f.SourceIDs)), ",") + `)`
+		for _, id := range f.SourceIDs {
+			args = append(args, id)
+		}
 	}
 	if len(f.MessageIDs) > 0 {
 		q += ` AND message_id IN (` + strings.TrimSuffix(strings.Repeat("?,", len(f.MessageIDs)), ",") + `)`

@@ -94,6 +94,10 @@ func TestWheelDrawKeepsABagPerRecipientAndLogs(t *testing.T) {
 	require.Equal(t, WheelSourceCron, log[0].Source)
 	require.Equal(t, "job-9", log[0].SourceID)
 	require.Equal(t, "agt_1", log[0].Recipient)
+	bySource, err := ListWheelDraws(WheelDrawFilter{Source: WheelSourceCron, SourceIDs: []string{"job-9", "other"}})
+	require.NoError(t, err)
+	require.Len(t, bySource, 1)
+	require.Equal(t, drawID, bySource[0].ID)
 
 	off := false
 	_, err = UpdateWheel(w.ID, mustWheel(t, w.ID).Revision, WheelPatch{Enabled: &off})

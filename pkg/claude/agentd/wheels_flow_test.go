@@ -143,8 +143,16 @@ func TestWheels_AgentKeepsItsOwnWheelAsMemory(t *testing.T) {
 	rec = h.agent(other, http.MethodGet, "/v1/wheels", nil)
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.JSONEq(t, `{"wheels":[]}`, rec.Body.String())
+	stored, err := db.GetWheel(w.ID)
+	require.NoError(t, err)
+	assert.True(t, agentd.CanAgentReadWheel(h.ids[keeper], stored), "the owner reads it at fire time")
+	assert.False(t, agentd.CanAgentReadWheel(h.ids[other], stored))
+	rec = h.agent(keeper, http.MethodPost, "/v1/wheels/"+w.ID+"/draw", map[string]any{"recipient": "not-an-agent"})
+	assert.Equal(t, http.StatusBadRequest, rec.Code, "a recipient is an agent id: %s", rec.Body.String())
+
 	// wheels.read reaches it; drawing for its owner still needs write.
 	require.NoError(t, db.GrantAgentPermission(other, agentd.PermWheelsRead, "test"))
+	assert.True(t, agentd.CanAgentReadWheel(h.ids[other], stored))
 	decodeWheel(t, h.agent(other, http.MethodGet, "/v1/wheels/"+w.ID, nil), http.StatusOK)
 	rec = h.agent(other, http.MethodPost, "/v1/wheels/"+w.ID+"/draw", map[string]any{"recipient": h.ids[keeper]})
 	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
@@ -175,6 +183,10 @@ func TestWheels_GroupWheelLockCASAndInUse(t *testing.T) {
 	rec := h.agent(outsider, http.MethodGet, "/v1/wheels/"+w.ID, nil)
 	require.Equal(t, http.StatusForbidden, rec.Code)
 	assert.Contains(t, rec.Body.String(), agentd.PermGroupsResourcesRead)
+	stored, err := db.GetWheel(w.ID)
+	require.NoError(t, err)
+	assert.True(t, agentd.CanAgentReadWheel(h.ids[member], stored), "membership reads it at fire time")
+	assert.False(t, agentd.CanAgentReadWheel(h.ids[outsider], stored))
 
 	// The lock refuses the member's change and keeps its draws.
 	require.Equal(t, http.StatusOK, h.operator(http.MethodPost, "/api/resource-locks", map[string]any{"kind": "wheel", "id": w.ID, "locked": true}).Code)
