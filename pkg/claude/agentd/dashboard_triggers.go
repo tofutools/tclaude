@@ -246,6 +246,10 @@ func decodeDashboardTrigger(w http.ResponseWriter, r *http.Request, existing *db
 		writeTriggerError(w, err)
 		return nil, 0, false
 	}
+	if err := checkTriggerWheels(rule); err != nil {
+		writeError(w, 400, "invalid_wheel", err.Error())
+		return nil, 0, false
+	}
 	return rule, body.RowVersion, true
 }
 
@@ -275,6 +279,7 @@ func resolveDashboardTriggerGroup(raw string) (*db.AgentGroup, error) {
 }
 
 func triggerView(rule *db.TriggerRule) dashboardTriggerView {
+	rule = withTriggerWheelNames(rule)
 	view := dashboardTriggerView{TriggerRule: rule}
 	if rule.GroupID > 0 {
 		if g, _ := db.GetAgentGroupByID(rule.GroupID); g != nil {

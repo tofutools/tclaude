@@ -35,10 +35,12 @@ human input is still online: its accepted nudge waits until the pane is safe.
 | `tclaude agent cron add --interval 10m --queue-when-offline --body "..."` | Persist ticks for offline recipients. By default offline ticks are discarded so stale scheduled nudges do not build up. |
 | `tclaude agent cron add --target group:NAME [--role R] --interval 10m --body "..."` | Deliver to a whole group, or one role in it (needs `groups.messages.schedule`) |
 | `tclaude agent cron add --action spawn --target group:NAME --spawn-profile P --instruction "..." --interval 1h` | Start a worker per tick instead of sending a message. Needs `groups.messages.schedule`; when it fires, the job's owner also needs `agent.spawn` or `groups.members.spawn`. |
+| `tclaude agent cron add --interval 45m --wheel <name> [--body "prefix"]` | Send a message drawn from a wheel of context each tick instead of fixed text. With a `group:` target every member gets its own draw. `--body` becomes an optional prefix, and with no `--subject` the drawn entry's subject is used. You need read access to the wheel (your own wheel, a wheel of your group, or `wheels.read`). |
+| `tclaude agent cron edit <id> [--wheel <name> \| --no-wheel] [--body "..."] [--subject "..."]` | Change a job's message, or switch it onto or off a wheel |
 | `tclaude agent cron disable <id>`, `enable <id>`            | Pause and resume a job without deleting it |
 | `tclaude agent cron run-now <id>`                           | Fire a job now, without waiting for its next tick |
 | `tclaude agent cron rm <id>`                                | Delete a job by ID (from `cron ls`)                                                   |
-| `tclaude agent cron logs <id> [--limit N]`                  | Show recent fires (newest first), including `ok`, `skipped_offline`, `partial_offline`, and failure statuses. |
+| `tclaude agent cron logs <id> [--limit N]`                  | Show recent fires (newest first), including `ok`, `skipped_offline`, `partial_offline`, and failure statuses. A wheel job lists what each fire drew for whom; `wheel_unavailable` means its wheel was disabled, empty, gone or no longer readable by the job's owner, and nothing was sent. |
 
 ## Permissions
 

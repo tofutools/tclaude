@@ -556,7 +556,7 @@ func executeTriggerAction(rule *db.TriggerRule, firingID int64, index int, spec 
 	case db.TriggerActionSpawn:
 		o.Outcome, o.Detail, o.SpawnedAgent = executeTriggerSpawn(rule, firingID, index, spec.Spawn, event, now)
 	case db.TriggerActionMessage:
-		o.Outcome, o.Detail, o.MessageID = executeTriggerMessage(rule, spec.Message, event)
+		o.Outcome, o.Detail, o.MessageID = executeTriggerMessage(rule, firingID, index, spec.Message, event)
 	default:
 		o.Outcome, o.Detail = "invalid_action", "unknown action type"
 	}
@@ -940,7 +940,7 @@ func SetManagedWorkerBeforePromotionForTest(fn func(int64)) func() {
 	return func() { managedWorkerBeforePromotionForTest = old }
 }
 
-func executeTriggerMessage(rule *db.TriggerRule, spec *db.TriggerMessageAction, event db.TriggerPREvent) (string, string, int64) {
+func executeTriggerMessage(rule *db.TriggerRule, firingID int64, index int, spec *db.TriggerMessageAction, event db.TriggerPREvent) (string, string, int64) {
 	if spec == nil {
 		return "invalid_action", "missing message payload", 0
 	}
@@ -981,14 +981,34 @@ func executeTriggerMessage(rule *db.TriggerRule, spec *db.TriggerMessageAction, 
 			return "permission_denied", "owner cannot reach selected agent and lacks " + PermMessageDirect, 0
 		}
 	}
-	subject := triggerlogic.RenderTemplate(spec.SubjectTemplate, event, groupName)
+	subjectTemplate, bodyTemplate := spec.SubjectTemplate, spec.BodyTemplate
+	var drawID int64
+	if spec.WheelID != "" {
+		// Draw before rendering, so an entry may use the same {{...}}
+		// placeholders as the body template.
+		entry, id, refusal := drawTriggerWheel(rule, ownerConv, firingID, index, spec.WheelID, targetConv)
+		if refusal != "" {
+			return cronStatusWheelUnavailable, refusal, 0
+		}
+		drawID = id
+		if strings.TrimSpace(subjectTemplate) == "" {
+			subjectTemplate = entry.Subject
+		}
+		bodyTemplate = wheelMessageBody(bodyTemplate, entry.Text)
+	}
+	subject := triggerlogic.RenderTemplate(subjectTemplate, event, groupName)
 	if strings.TrimSpace(subject) == "" {
 		subject = "[trigger:" + rule.Name + "] " + event.Source
 	}
-	body := triggerlogic.RenderTemplate(spec.BodyTemplate, event, groupName)
+	body := triggerlogic.RenderTemplate(bodyTemplate, event, groupName)
 	id, err := db.InsertAgentMessage(&db.AgentMessage{GroupID: groupID, FromConv: ownerConv, ToConv: targetConv, Subject: subject, Body: body, ToRecipients: []string{targetConv}, OperatorAuthored: rule.OperatorAuthored})
 	if err != nil {
 		return "queue_failed", err.Error(), 0
+	}
+	if drawID > 0 {
+		if err := db.SetWheelDrawMessage(drawID, id); err != nil {
+			slog.Warn("triggers: record the draw's message", "rule", rule.ID, "draw", drawID, "error", err)
+		}
 	}
 	maybeFlushUndelivered(targetConv)
 	return "queued", "", id

@@ -91,11 +91,15 @@ type AgentCronJob struct {
 	// resolved at fire time against the live roster (JOH-244). "" or "all" =
 	// the whole group. Unused for a conv-target job. A first-class cron
 	// primitive; template rhythms materialize onto it.
-	TargetRole                 string
-	IntervalSeconds            int64  // fixed-interval mode; 0 when CronExpr is set
-	CronExpr                   string // cron-expression mode (cronexpr syntax); "" = interval mode
-	Subject                    string
-	Body                       string
+	TargetRole      string
+	IntervalSeconds int64  // fixed-interval mode; 0 when CronExpr is set
+	CronExpr        string // cron-expression mode (cronexpr syntax); "" = interval mode
+	Subject         string
+	Body            string
+	// BodyWheelID, when set, names the wheel of context each firing draws its
+	// message from (one draw per recipient); Body is then an optional prefix.
+	// "" = the fixed Body.
+	BodyWheelID                string
 	ActionKind                 string
 	SpawnProfile               string
 	SpawnRoleRefs              []string
@@ -231,7 +235,7 @@ const cronSelect = `SELECT j.id, j.name,
 	j.disabled_reason, j.run_immediately, j.queue_when_offline, j.operator_authored,
 	j.action_kind,j.spawn_profile,j.spawn_role_refs_json,j.spawn_name_template,
 	j.spawn_instruction_template,j.spawn_concurrency_policy,j.spawn_max_live_workers,
-	j.spawn_worker_deadline_seconds, j.owner_peer, j.owner_peer_agent
+	j.spawn_worker_deadline_seconds, j.owner_peer, j.owner_peer_agent, j.body_wheel_id
 	FROM agent_cron_jobs j
 	LEFT JOIN agents ow ON ow.agent_id = j.owner_agent
 	LEFT JOIN agents tg ON tg.agent_id = j.target_agent`
@@ -315,12 +319,12 @@ func insertAgentCronJob(j *AgentCronJob, routingCaller *string) (int64, error) {
 		 cron_expr, subject, body, enabled, run_immediately, queue_when_offline, operator_authored,
 		 action_kind,spawn_profile,spawn_role_refs_json,spawn_name_template,spawn_instruction_template,
 		 spawn_concurrency_policy,spawn_max_live_workers,spawn_worker_deadline_seconds,
-		 owner_peer,owner_peer_agent,created_at,last_run_at,last_run_status)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, '')`,
+		 owner_peer,owner_peer_agent,body_wheel_id,created_at,last_run_at,last_run_status)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, '')`,
 		j.Name, ownerAgent, kind, targetAgent, j.GroupID, j.TargetRole, j.IntervalSeconds,
 		j.CronExpr, j.Subject, j.Body, boolToInt(j.Enabled), boolToInt(j.RunImmediately), boolToInt(j.QueueWhenOffline), boolToInt(j.OperatorAuthored),
 		actionKind, j.SpawnProfile, string(rolesJSON), j.SpawnNameTemplate, j.SpawnInstructionTemplate,
-		policy, maxLive, j.SpawnWorkerDeadlineSeconds, j.OwnerPeer, j.OwnerPeerAgent, now)
+		policy, maxLive, j.SpawnWorkerDeadlineSeconds, j.OwnerPeer, j.OwnerPeerAgent, j.BodyWheelID, now)
 	if err != nil {
 		return 0, err
 	}
@@ -718,6 +722,7 @@ type UpdateCronPatch struct {
 	CronExpr                   *string
 	Subject                    *string
 	Body                       *string
+	BodyWheelID                *string
 	Enabled                    *bool
 	RunImmediately             *bool
 	QueueWhenOffline           *bool
@@ -740,7 +745,7 @@ func (p UpdateCronPatch) Empty() bool {
 	return p.Name == nil && p.OwnerConv == nil && p.TargetKind == nil &&
 		p.TargetConv == nil && p.GroupID == nil && p.TargetRole == nil &&
 		p.IntervalSeconds == nil && p.CronExpr == nil && p.Subject == nil &&
-		p.Body == nil && p.Enabled == nil && p.RunImmediately == nil &&
+		p.Body == nil && p.BodyWheelID == nil && p.Enabled == nil && p.RunImmediately == nil &&
 		p.QueueWhenOffline == nil && p.ActionKind == nil && p.SpawnProfile == nil &&
 		p.SpawnRoleRefs == nil && p.SpawnNameTemplate == nil &&
 		p.SpawnInstructionTemplate == nil && p.SpawnConcurrencyPolicy == nil &&
@@ -839,6 +844,10 @@ func UpdateAgentCronJobFields(id int64, p UpdateCronPatch) (int, error) {
 	if p.Body != nil {
 		sets = append(sets, "body = ?")
 		args = append(args, *p.Body)
+	}
+	if p.BodyWheelID != nil {
+		sets = append(sets, "body_wheel_id = ?")
+		args = append(args, *p.BodyWheelID)
 	}
 	if p.Enabled != nil {
 		// An explicit API/user enablement decision supersedes an automatic
@@ -1004,7 +1013,7 @@ func scanAgentCronJob(s rowScanner) (*AgentCronJob, error) {
 		&j.DisabledReason, &runImmediately, &queueWhenOffline, &operatorAuthored,
 		&j.ActionKind, &j.SpawnProfile, &rolesJSON, &j.SpawnNameTemplate, &j.SpawnInstructionTemplate,
 		&j.SpawnConcurrencyPolicy, &j.SpawnMaxLiveWorkers, &j.SpawnWorkerDeadlineSeconds,
-		&j.OwnerPeer, &j.OwnerPeerAgent)
+		&j.OwnerPeer, &j.OwnerPeerAgent, &j.BodyWheelID)
 	if err != nil {
 		return nil, err
 	}
