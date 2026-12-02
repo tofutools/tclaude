@@ -109,7 +109,7 @@ function WheelRunLog({ runs, wheel }) {
   const rows = runs.flatMap((run) => (run.draws?.length
     ? run.draws.map((draw) => ({ key: `${run.id}-${draw.id}`, run, draw }))
     : [{ key: `${run.id}`, run, draw: null }]));
-  return html`<table class="cron-wheel-log"><thead><tr><th>When</th><th>Agent</th><th>Drawn</th><th>Status</th></tr></thead><tbody>
+  return html`<table class="cron-wheel-log ui-compact"><thead><tr><th>When</th><th>Agent</th><th>Drawn</th><th>Status</th></tr></thead><tbody>
     ${rows.map(({ key, run, draw }) => html`<tr key=${key}>
       <td>${localStamp(run.fired_at, { empty: 'unknown time' })}</td>
       <td>${draw?.recipient ? html`<span title=${draw.recipient}>${agentName(dashboardState.snapshot.value, draw.recipient)}</span>` : html`<span class="muted">—</span>`}</td>

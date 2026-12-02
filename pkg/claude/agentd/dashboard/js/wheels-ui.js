@@ -132,7 +132,7 @@ function EntryRow({ entry, index, share, update, remove, only, open, onToggle })
     <td class="wheel-entry-weight">
       <${Input} size="sm" type="number" min="0" max=${MAX_WEIGHT} step="1" class="wheel-weight" aria-label=${`Weight of ${label}`}
         value=${entry.weight} onInput=${(event) => update({ weight: clampWeight(event.currentTarget.value) })} />
-      <input type="range" min="0" max=${MAX_WEIGHT} step="1" class="wheel-slider" aria-hidden="true" tabindex="-1"
+      <input type="range" name=${`wheel-weight-slider-${index + 1}`} min="0" max=${MAX_WEIGHT} step="1" class="wheel-slider" aria-hidden="true" tabindex="-1"
         style=${`--wheel-color:${wheelColor(index)}`} value=${entry.weight}
         onInput=${(event) => update({ weight: clampWeight(event.currentTarget.value) })} />
     </td>
@@ -248,7 +248,7 @@ function WheelDialog({ descriptor, snapshot, actions, confirmDiscard }) {
         <div class="muted cron-create-hint">${draft.mode === 'bag'
           ? `Shuffle bag: a bag of ${total} slip${total === 1 ? '' : 's'} (one per weight point), dealt in shuffled order and refilled when empty. Each recipient agent has its own bag.`
           : 'Weighted random: each send draws on its own, in proportion to the weights.'}</div></div></div>
-    <table class="wheel-entries"><thead><tr><th></th><th>Message</th><th>Weight</th><th class="wheel-share">Share</th><th></th></tr></thead>
+    <table class="wheel-entries ui-compact"><thead><tr><th></th><th>Message</th><th>Weight</th><th class="wheel-share">Share</th><th></th></tr></thead>
       <tbody>${draft.entries.map((entry, index) => html`<${EntryRow} key=${index} entry=${entry} index=${index} share=${list[index]}
         only=${draft.entries.length === 1} open=${openRows.has(index)} onToggle=${() => toggleRow(index)}
         update=${(patch) => updateEntry(index, patch)} remove=${() => removeEntry(index)} />`)}</tbody></table>
@@ -291,7 +291,7 @@ function WheelDraws({ wheel, actions, snapshot }) {
   if (error) return html`<div class="jobs-error ui-error-box" role="alert">${error}</div>`;
   if (!draws) return html`<div class="muted">Loading draws…</div>`;
   if (!draws.length) return html`<div class="muted">Nothing drawn yet.</div>`;
-  return html`<table class="wheel-draw-log"><thead><tr><th>When</th><th>Agent</th><th>Drawn</th><th>By</th></tr></thead><tbody>
+  return html`<table class="wheel-draw-log ui-compact"><thead><tr><th>When</th><th>Agent</th><th>Drawn</th><th>By</th></tr></thead><tbody>
     ${draws.map((draw) => html`<tr key=${draw.id}>
       <td>${localStamp(draw.drawn_at, { empty: '—' })}</td>
       <td>${draw.recipient ? html`<span title=${draw.recipient}>${agentName(snapshot, draw.recipient)}</span>` : html`<span class="muted">—</span>`}</td>

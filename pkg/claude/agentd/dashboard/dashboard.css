@@ -19918,12 +19918,12 @@ body.wizard .gm-wait-field input { background: #1a1430; border-color: rgba(122, 
 .wheel-swatch { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
 #wheel-modal > .ui-dialog { width: min(860px, calc(100vw - 32px)); max-width: 100vw; }
 .wheel-entries { width: 100%; border-collapse: collapse; margin-top: 10px; table-layout: fixed; }
-.wheel-entries th { font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--ui-muted-text); text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--ui-dialog-line); }
+.wheel-entries th { font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--ui-muted-text); text-align: left; }
 .wheel-entries th:first-child { width: 22px; }
 .wheel-entries th:nth-child(3) { width: 180px; }
 .wheel-entries th:nth-child(4) { width: 58px; }
 .wheel-entries th:last-child { width: 64px; }
-.wheel-entries td { padding: 6px; border-bottom: 1px solid var(--ui-dialog-line); vertical-align: top; }
+.wheel-entries td { vertical-align: top; }
 .wheel-entry-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .wheel-entry-subject { width: 100%; }
 .wheel-entry-body { width: 100%; min-height: 72px; resize: vertical; }
@@ -19968,8 +19968,7 @@ body.wizard .gm-wait-field input { background: #1a1430; border-color: rgba(122, 
 /* A wheel-drawing cron job's runs: one row per recipient (jobs-island.js
    WheelRunLog), the drawn message in its wheel colour. */
 .cron-wheel-log { width: 100%; font-size: 12px; border: 1px solid #30363d; border-radius: 6px; }
-.cron-wheel-log th { font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--ui-muted-text); text-align: left; padding: 5px 9px; }
-.cron-wheel-log td { padding: 5px 9px; border-top: 1px solid #21262d; }
+.cron-wheel-log th { font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--ui-muted-text); text-align: left; }
 /* In a trigger's message action the message source spans the action's grid. */
 .trigger-action-fields > .cron-create-row { grid-column: 1 / -1; display: grid; grid-template-columns: 90px minmax(0, 1fr); align-items: center; gap: 10px; }
 .cron-create-row > .wheel-source { justify-self: start; width: max-content; }
