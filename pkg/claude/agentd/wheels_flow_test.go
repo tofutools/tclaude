@@ -23,6 +23,7 @@ type wheelOut struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
 	Revision int64  `json:"revision"`
+	Enabled  bool   `json:"enabled"`
 	Locked   bool   `json:"locked"`
 	Owner    *struct {
 		Agent string `json:"agent"`
@@ -194,7 +195,12 @@ func TestWheels_GroupWheelLockCASAndInUse(t *testing.T) {
 	require.Equal(t, http.StatusForbidden, rec.Code)
 	assert.Contains(t, rec.Body.String(), "resource_locked")
 	assert.Equal(t, []string{"one"}, drawnTexts(t, h.agent(member, http.MethodPost, "/v1/wheels/"+w.ID+"/draw", nil)), "weighted: the first pick again")
-	assert.True(t, decodeWheel(t, h.operator(http.MethodGet, "/api/wheels/"+w.ID, nil), http.StatusOK).Locked)
+	locked := decodeWheel(t, h.operator(http.MethodGet, "/api/wheels/"+w.ID, nil), http.StatusOK)
+	assert.True(t, locked.Locked)
+	// The lock does not bind the operator: the dashboard still edits it.
+	edited := decodeWheel(t, h.operator(http.MethodPatch, "/api/wheels/"+w.ID, map[string]any{"revision": locked.Revision, "enabled": false}), http.StatusOK)
+	assert.False(t, edited.Enabled)
+	w = decodeWheel(t, h.operator(http.MethodPatch, "/api/wheels/"+w.ID, map[string]any{"revision": edited.Revision, "enabled": true}), http.StatusOK)
 	require.Equal(t, http.StatusOK, h.operator(http.MethodPost, "/api/resource-locks", map[string]any{"kind": "wheel", "id": w.ID, "locked": false}).Code)
 
 	// A patch at a stale revision is refused with the wheel as it is now.
