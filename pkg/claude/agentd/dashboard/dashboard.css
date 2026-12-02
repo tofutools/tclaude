@@ -18952,17 +18952,22 @@ body.wizard .dock-chip.dock-process-pin { color: #d2a8ff; border-color: #8957e56
 .ga-toggle { vertical-align: middle; }
 .ga-filter { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; padding: 0 8px; border-radius: 9px; background: #1f6feb; color: #fff; font-size: 11px; font-weight: 600; cursor: pointer; }
 /* The ⏱ N chip: on a member's name line and on the group header, only when
-   something is scheduled there; it opens the group's Automations. */
-.ga-chip { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; font-weight: 600; cursor: pointer; vertical-align: middle; }
+   something is scheduled there; it opens the group's Automations.
+   .ui-tag's own display (ui.css, loaded later) would win over a bare
+   .ga-chip and leave the clock on the text's baseline, so this names both.
+   The clock is centred on the count, in the chip, the popover title and the
+   section's filter pill alike. */
+.ui-tag.ga-chip { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; font-weight: 600; cursor: pointer; vertical-align: middle; }
 .ga-chip:hover { border-color: #58a6ff; }
 .ga-chip.active { background: #1f6feb; color: #fff; }
-.ga-chip .ga-clock { width: 11px; height: 11px; }
+.ga-clock { flex: none; display: block; width: 11px; height: 11px; }
+.ga-pop-head .ga-clock { width: 13px; height: 13px; }
 /* The chip's popover (groups-automations.js): that agent's or group's rows,
    each with its switch, ▶ and ✎, then "show in section" and "＋ add". Fixed
    to the chip's place so no table cell or header clips it. */
 .ga-chip-wrap { display: inline-flex; }
 .ga-pop { display: flex; flex-direction: column; z-index: var(--z-popover); padding: 8px 0 6px; font-size: 12px; font-weight: normal; text-align: left; white-space: normal; cursor: default; }
-.ga-pop-head { padding: 0 12px 6px; border-bottom: 1px solid var(--ui-dialog-line); }
+.ga-pop-head { display: flex; align-items: center; gap: 6px; padding: 0 12px 6px; border-bottom: 1px solid var(--ui-dialog-line); }
 .ga-pop-rows { min-height: 0; max-height: 320px; overflow-y: auto; }
 .ga-pop-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--ui-dialog-line); }
 .ga-pop-name { display: flex; flex-direction: column; min-width: 0; }

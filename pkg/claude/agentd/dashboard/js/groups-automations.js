@@ -137,8 +137,11 @@ function memberCounts(group, data = groupAutomations.value) {
   return counts;
 }
 
+// ClockIcon is the automations clock: a line icon in the text's colour, not
+// the ⏱ glyph, which sits high beside the count in most fonts. Its chip,
+// popover title and filter pill centre it on the text with inline-flex.
 function ClockIcon() {
-  return html`<svg class="ga-clock" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 4.6V8l2.3 1.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+  return html`<svg class="ga-clock" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 4.6V8l2.3 1.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
 }
 
 // groupEditable: whether this page can change group's automations here. Edits
@@ -180,7 +183,7 @@ function AutomationsPopover({ anchor, heading, rows, editable, onShow, onAdd, ad
   const stop = (event) => event.stopPropagation();
   return html`<div class=${`ui-popover ga-pop${up ? ' up' : ''}`} role="dialog" aria-label=${heading} ref=${panelRef}
       style=${`position:fixed;${place};left:${left}px;width:${width}px;max-height:${Math.max(160, up ? above : below)}px`} onClick=${stop} onMouseDown=${stop}>
-    <div class="ga-pop-head"><strong>${heading}</strong></div>
+    <div class="ga-pop-head"><${ClockIcon} /><strong>${heading}</strong></div>
     <div class="ga-pop-rows">${rows.map((row) => {
       const verbs = ACTIONS[row.kind];
       return html`<div class="ga-pop-row" key=${`${row.kind}-${row.id}`} data-automation=${`${row.kind}:${row.id}`}>
@@ -242,7 +245,7 @@ export function MemberAutomationChip({ group, member }) {
   return html`<${Chip} count=${n} active=${active}
     title=${`${n} automation${n === 1 ? '' : 's'} for ${label} (cron jobs, standing orders)`}
     attrs=${{ 'data-automation-chip': key }}
-    popover=${(p) => html`<${AutomationsPopover} ...${p} heading=${`⏱ ${label} · ${n} automation${n === 1 ? '' : 's'}`}
+    popover=${(p) => html`<${AutomationsPopover} ...${p} heading=${`${label} · ${n} automation${n === 1 ? '' : 's'}`}
       rows=${groupRowsFor(group, []).filter((row) => row.agentKey === key)} editable=${groupEditable(group)}
       onShow=${() => showGroupAutomations(group.name, key)}
       onAdd=${() => openCronCreateModal({ targetMode: 'solo', target, owner: target })} addLabel=${`add for ${label}`} />`} />`;
@@ -257,7 +260,7 @@ export function GroupAutomationChip({ group, triggers }) {
   if (!n) return null;
   return html`<${Chip} count=${n} title=${`${n} automation${n === 1 ? '' : 's'} act on ${group.name}`}
     attrs=${{ 'data-group-automation-chip': group.name }}
-    popover=${(p) => html`<${AutomationsPopover} ...${p} heading=${`⏱ ${group.name} · ${n} automation${n === 1 ? '' : 's'}`}
+    popover=${(p) => html`<${AutomationsPopover} ...${p} heading=${`${group.name} · ${n} automation${n === 1 ? '' : 's'}`}
       rows=${rows} editable=${groupEditable(group)} onShow=${() => showGroupAutomations(group.name, '')}
       onAdd=${isLocalGroup(group) && groupAutomations.value.jobs ? () => openCronCreateModal({ targetMode: 'group', groupName: group.name, scopeGroup: group.name }) : null}
       addLabel="schedule for the group" />`} />`;
@@ -379,7 +382,7 @@ export function GroupAutomationsSection({ group, triggers, processes = null }) {
   // click clears the filter without folding.
   const clear = (event) => { event.preventDefault(); event.stopPropagation(); setAutomationFilter(group.name, ''); };
   const filterPill = filterKey ? html`<span class="ga-filter" role="button" tabindex="0" title="Show every automation again"
-    onClick=${clear} onKeyDown=${(event) => { if (event.key === 'Enter' || event.key === ' ') clear(event); }}>${filterLabel} · ${matching} ✕</span>` : null;
+    onClick=${clear} onKeyDown=${(event) => { if (event.key === 'Enter' || event.key === ' ') clear(event); }}><${ClockIcon} />${filterLabel} · ${matching} ✕</span>` : null;
   // The controls head the open section on their own row when processes
   // come first (or there is no table), else the table's lead cell; folded,
   // they ride the section line.

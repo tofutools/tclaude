@@ -114,6 +114,10 @@ test('the Groups tab shows ⏱ chips and an Automations section whose controls r
   await harness.act(() => harness.fireEvent(leadChip, 'click'));
   const pop = q('.ga-pop');
   assert.ok(pop, 'the chip opens a popover');
+  // The clock is the SVG line icon wherever the chip's count shows, never the
+  // ⏱ glyph, which renders high beside the text.
+  assert.ok(leadChip.querySelector('svg.ga-clock') && pop.querySelector('.ga-pop-head svg.ga-clock'));
+  assert.doesNotMatch(pop.querySelector('.ga-pop-head').textContent, /⏱/);
   assert.equal(leadChip.getAttribute('aria-expanded'), 'true');
   assert.deepEqual([...pop.querySelectorAll('.ga-pop-row')].map((r) => r.dataset.automation).sort(), ['cron:11', 'cron:14', 'standing-order:21']);
   const popRow = (key) => pop.querySelector(`.ga-pop-row[data-automation="${key}"]`);
@@ -134,6 +138,7 @@ test('the Groups tab shows ⏱ chips and an Automations section whose controls r
   const opened = q('[data-group-automations="alpha"]');
   assert.ok(opened.classList.contains('open'), 'the chip unfolds the section');
   assert.match(opened.querySelector('.ga-filter').textContent, /lead · 3/);
+  assert.ok(opened.querySelector('.ga-filter svg.ga-clock'), 'the filter pill draws the same clock');
   const dimmed = [...opened.querySelectorAll('tbody tr')].filter((tr) => tr.classList.contains('ga-dim')).map((tr) => tr.dataset.automation).sort();
   assert.equal(dimmed.includes('cron:11'), false);
   assert.equal(dimmed.includes('standing-order:21'), false);
