@@ -44,6 +44,7 @@ func TestFanOut_ComposesEachRecipientsOwnMessage(t *testing.T) {
 		assert.Equal(t, "nudge for "+m[:9], rows[0].Subject)
 		assert.Equal(t, "body for "+m[:9], rows[0].Body)
 	}
+	require.Contains(t, ids, cid, "a recipient whose message failed is still reported")
 	assert.Zero(t, ids[cid], "no row for a recipient whose message failed")
 	assert.Equal(t, "wheel is empty", errs[cid])
 	assert.Zero(t, msgRowCount(t, cid))
