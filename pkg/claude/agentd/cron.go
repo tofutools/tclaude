@@ -446,7 +446,7 @@ func fireCronJob(j *db.AgentCronJob, now time.Time) string {
 // behaviour for jobs whose reminder should survive downtime.
 //
 // Status: "no_target" if the group was deleted out from under the job;
-// "send_failed" if any recipient row failed to insert; "skipped_offline" if
+// "send_failed" if any recipient row failed to compose or insert; "skipped_offline" if
 // every eligible recipient was offline; "partial_offline" if a mixed roster
 // delivered only to online recipients; "ok" otherwise.
 func fireCronGroupJob(j *db.AgentCronJob, subject string, alive map[string]struct{}) string {
@@ -469,14 +469,14 @@ func fireCronGroupJob(j *db.AgentCronJob, subject string, alive map[string]struc
 		onlineOnly = func(convID string) bool { return isConvOnlineIn(convID, alive) }
 	}
 	recipients, skippedOffline, err := fanOutToGroupFiltered(
-		g, j.OwnerConv, subject, j.Body, j.TargetRole, nil, onlineOnly, false, j.OperatorAuthored, j.ID)
+		g, j.OwnerConv, fixedFanOutContent(subject, j.Body), j.TargetRole, nil, onlineOnly, false, j.OperatorAuthored, j.ID)
 	if err != nil {
 		slog.Warn("cron: group fan-out failed",
 			"job", j.ID, "group", g.Name, "error", err)
 		return "send_failed"
 	}
 	for _, r := range recipients {
-		// fanOutToGroup records a failed insert as MessageID 0; surface
+		// fanOutToGroup records a failed compose or insert as MessageID 0; surface
 		// the job as send_failed so the dashboard pill flags it.
 		if r.MessageID == 0 {
 			return "send_failed"

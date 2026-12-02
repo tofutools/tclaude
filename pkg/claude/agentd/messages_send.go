@@ -776,17 +776,31 @@ func handleOperatorMulticast(w http.ResponseWriter, req *sendReq) {
 // sender and the row is non-replyable. Agent sends pass false.
 func fanOutToGroup(g *db.AgentGroup, fromConv, subject, body, roleFilter string, memberFilter []string, operatorAuthored bool) ([]recipient, error) {
 	recipients, _, err := fanOutToGroupFiltered(
-		g, fromConv, subject, body, roleFilter, memberFilter, nil, true, operatorAuthored, 0)
+		g, fromConv, fixedFanOutContent(subject, body), roleFilter, memberFilter, nil, true, operatorAuthored, 0)
 	return recipients, err
+}
+
+// fanOutContent composes one recipient's message in a group fan-out, given
+// that recipient's live conv. It runs once per recipient that clears every
+// filter, just before its row is queued, so the content may differ per
+// recipient (a cron job drawing each member its own entry from a wheel). An
+// error skips that recipient's row: it is recorded as a failed recipient
+// (MessageID 0) and the rest of the fan-out goes on.
+type fanOutContent func(recipientConv string) (subject, body string, err error)
+
+// fixedFanOutContent sends every recipient the same subject and body.
+func fixedFanOutContent(subject, body string) fanOutContent {
+	return func(string) (string, string, error) { return subject, body, nil }
 }
 
 // fanOutToGroupFiltered optionally applies recipientFilter after all normal
 // membership/role/subset/self filters. A rejected recipient is counted but no
-// inbox row is inserted. Cron uses this to discard offline ticks by default;
+// inbox row is inserted. content composes each recipient's subject and body
+// (fixedFanOutContent for the same message to all). Cron uses this to discard offline ticks by default;
 // bounded=false keeps internal traffic exempt from regular-message
 // backpressure. A non-zero cronJobID additionally coalesces repeated cron
 // ticks to the latest undelivered row for each recipient.
-func fanOutToGroupFiltered(g *db.AgentGroup, fromConv, subject, body, roleFilter string, memberFilter []string,
+func fanOutToGroupFiltered(g *db.AgentGroup, fromConv string, content fanOutContent, roleFilter string, memberFilter []string,
 	recipientFilter func(string) bool, bounded, operatorAuthored bool, cronJobID int64,
 ) ([]recipient, int, error) {
 	members, err := db.ListAgentGroupMembers(g.ID)
@@ -869,6 +883,19 @@ func fanOutToGroupFiltered(g *db.AgentGroup, fromConv, subject, body, roleFilter
 			skipped++
 			continue
 		}
+		subject, body, err := content(finalConv)
+		if err != nil {
+			slog.Warn("fan-out: composing the message failed",
+				"group", g.Name, "to", finalConv, "error", err)
+			out = append(out, recipient{
+				ConvID:         finalConv,
+				AgentID:        peerAgentID(finalConv),
+				Title:          agent.TitleFor(finalConv),
+				Error:          err.Error(),
+				RedirectedFrom: originalTo,
+			})
+			continue
+		}
 		message := &db.AgentMessage{
 			GroupID:          g.ID,
 			FromConv:         fromConv,
@@ -880,7 +907,6 @@ func fanOutToGroupFiltered(g *db.AgentGroup, fromConv, subject, body, roleFilter
 		}
 		var id int64
 		var pending int
-		var err error
 		if bounded {
 			id, pending, err = queueRegularAgentMessage(message)
 		} else if cronJobID > 0 {
