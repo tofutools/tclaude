@@ -847,6 +847,8 @@ type dashboardCronJob struct {
 	CronDesc                   string   `json:"cron_desc,omitempty"` // English rendering of CronExpr; best-effort, may be empty
 	Subject                    string   `json:"subject,omitempty"`
 	Body                       string   `json:"body"`
+	BodyWheelID                string   `json:"body_wheel_id,omitempty"`   // the wheel each firing draws from; "" = the fixed body
+	BodyWheelName              string   `json:"body_wheel_name,omitempty"` // its name, "" when gone
 	ActionKind                 string   `json:"action_kind"`
 	SpawnProfile               string   `json:"spawn_profile,omitempty"`
 	SpawnRoleRefs              []string `json:"spawn_roles,omitempty"`

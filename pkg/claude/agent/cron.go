@@ -32,6 +32,7 @@ func cronCmd() *cobra.Command {
 		SubCmds: []*cobra.Command{
 			cronLsCmd(),
 			cronAddCmd(),
+			cronEditCmd(),
 			cronRmCmd(),
 			cronLogsCmd(),
 			cronEnableCmd(),
@@ -56,6 +57,8 @@ type cronJobJSON struct {
 	TargetRole                 string   `json:"target_role,omitempty"`
 	IntervalSeconds            int64    `json:"interval_seconds"`
 	CronExpr                   string   `json:"cron_expr,omitempty"`
+	BodyWheelID                string   `json:"body_wheel_id,omitempty"`
+	BodyWheelName              string   `json:"body_wheel_name,omitempty"`
 	Subject                    string   `json:"subject,omitempty"`
 	Body                       string   `json:"body"`
 	ActionKind                 string   `json:"action_kind"`
@@ -187,6 +190,7 @@ type cronAddParams struct {
 	Body              string   `long:"body" optional:"true" help:"Message body the cron job sends each tick. Required unless --file is given."`
 	File              string   `long:"file" short:"f" optional:"true" help:"Read the message body from this file instead of --body ('-' reads stdin). Sidesteps shell quoting — best for long, multi-line, or backtick-containing bodies. Mutually exclusive with --body."`
 	Subject           string   `long:"subject" optional:"true" help:"Optional subject. Auto-prefixed with [cron:<name>] when delivered."`
+	Wheel             string   `long:"wheel" optional:"true" help:"Send a message drawn from this wheel of context (name or whl_ id) each tick instead of fixed text; each recipient gets its own draw. --body / --file then become an optional prefix. You need read access to the wheel."`
 	Name              string   `long:"name" optional:"true" help:"Short label for the job (used in dashboard + log lines)."`
 	Role              string   `long:"role" optional:"true" help:"For a group:NAME target only: deliver only to members whose role matches (resolved at fire time). 'all' or empty = whole group."`
 	RunImmediately    bool     `long:"run-immediately" optional:"true" help:"Fire the new job once immediately, then continue on its normal cadence. Omitted jobs wait until the first scheduled due time."`
@@ -246,7 +250,12 @@ func runCronAdd(p *cronAddParams, stdin io.Reader, stdout, stderr io.Writer) int
 	if rc != rcOK {
 		return rc
 	}
-	if strings.TrimSpace(jobBody) == "" {
+	wheel := strings.TrimSpace(p.Wheel)
+	if wheel != "" && action != "message" {
+		fmt.Fprintln(stderr, "Error: --wheel is only for --action message")
+		return rcInvalidArg
+	}
+	if strings.TrimSpace(jobBody) == "" && wheel == "" {
 		fmt.Fprintf(stderr, "Error: a %s is required — pass %s or --file\n", map[bool]string{true: "worker instruction", false: "message body"}[action == "spawn"], payloadFlag)
 		return rcInvalidArg
 	}
@@ -302,6 +311,18 @@ func runCronAdd(p *cronAddParams, stdin io.Reader, stdout, stderr io.Writer) int
 		body["cron_expr"] = cronExpr
 	} else {
 		body["interval"] = interval
+	}
+	if wheel != "" {
+		if remote != "" {
+			fmt.Fprintln(stderr, "Error: --wheel is not supported with --remote")
+			return rcInvalidArg
+		}
+		wheelID, err := resolveWheelSelector(wheel)
+		if err != nil {
+			fmt.Fprintf(stderr, "Error: %v\n", err)
+			return MapDaemonErrorToRC(err)
+		}
+		body["body_wheel_id"] = wheelID
 	}
 	if p.Subject != "" {
 		body["subject"] = p.Subject
@@ -543,6 +564,11 @@ func runCronLogs(p *cronLogsParams, stdout, stderr io.Writer) int {
 			ErrorMsg    string `json:"error_msg"`
 			WorkerID    int64  `json:"worker_id"`
 			WorkerAgent string `json:"worker_agent"`
+			Draws       []struct {
+				EntryID   int64  `json:"entry_id"`
+				EntryText string `json:"entry_text"`
+				Recipient string `json:"recipient"`
+			} `json:"draws"`
 		} `json:"runs"`
 	}
 	if err := remoteRequest(p.Remote, http.MethodGet, path, nil, &resp); err != nil {
@@ -566,6 +592,13 @@ func runCronLogs(p *cronLogsParams, stdout, stderr io.Writer) int {
 			worker = "-"
 		}
 		fmt.Fprintf(stdout, "%-20s  %-20s  %-14s  %s\n", fired, run.Status, worker, run.ErrorMsg)
+		for _, d := range run.Draws {
+			to := shortAgentID(d.Recipient, "")
+			if to == "" {
+				to = "-"
+			}
+			fmt.Fprintf(stdout, "    drew #%d for %s: %s\n", d.EntryID, to, truncate(strings.ReplaceAll(d.EntryText, "\n", " "), 60))
+		}
 	}
 	return rcOK
 }

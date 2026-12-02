@@ -45,20 +45,25 @@ import (
 // struct but uses ISO timestamps and seconds-as-string for human
 // friendliness.
 type jobJSON struct {
-	ID                         int64    `json:"id"`
-	Name                       string   `json:"name,omitempty"`
-	OwnerAgent                 string   `json:"owner_agent,omitempty"`
-	OwnerConv                  string   `json:"owner_conv"`
-	TargetKind                 string   `json:"target_kind"`
-	TargetAgent                string   `json:"target_agent,omitempty"`
-	TargetConv                 string   `json:"target_conv"`
-	GroupID                    int64    `json:"group_id,omitempty"`
-	GroupName                  string   `json:"group_name,omitempty"`
-	TargetRole                 string   `json:"target_role,omitempty"`
-	IntervalSeconds            int64    `json:"interval_seconds"`
-	CronExpr                   string   `json:"cron_expr,omitempty"`
-	Subject                    string   `json:"subject,omitempty"`
-	Body                       string   `json:"body"`
+	ID              int64  `json:"id"`
+	Name            string `json:"name,omitempty"`
+	OwnerAgent      string `json:"owner_agent,omitempty"`
+	OwnerConv       string `json:"owner_conv"`
+	TargetKind      string `json:"target_kind"`
+	TargetAgent     string `json:"target_agent,omitempty"`
+	TargetConv      string `json:"target_conv"`
+	GroupID         int64  `json:"group_id,omitempty"`
+	GroupName       string `json:"group_name,omitempty"`
+	TargetRole      string `json:"target_role,omitempty"`
+	IntervalSeconds int64  `json:"interval_seconds"`
+	CronExpr        string `json:"cron_expr,omitempty"`
+	Subject         string `json:"subject,omitempty"`
+	Body            string `json:"body"`
+	// BodyWheelID names the wheel each firing draws its message from ("" =
+	// the fixed body, which is otherwise the optional prefix); BodyWheelName
+	// is its name, "" when the wheel is gone.
+	BodyWheelID                string   `json:"body_wheel_id"`
+	BodyWheelName              string   `json:"body_wheel_name,omitempty"`
 	ActionKind                 string   `json:"action_kind"`
 	SpawnProfile               string   `json:"spawn_profile,omitempty"`
 	SpawnRoleRefs              []string `json:"spawn_roles,omitempty"`
@@ -103,6 +108,8 @@ func toJobJSON(j *db.AgentCronJob) jobJSON {
 		CronExpr:                   j.CronExpr,
 		Subject:                    j.Subject,
 		Body:                       j.Body,
+		BodyWheelID:                j.BodyWheelID,
+		BodyWheelName:              wheelName(j.BodyWheelID),
 		ActionKind:                 j.ActionKind,
 		SpawnProfile:               j.SpawnProfile,
 		SpawnRoleRefs:              j.SpawnRoleRefs,
@@ -315,6 +322,8 @@ type runJSON struct {
 	ErrorMsg    string `json:"error_msg,omitempty"`
 	WorkerID    int64  `json:"worker_id,omitempty"`
 	WorkerAgent string `json:"worker_agent,omitempty"`
+	// Draws are the wheel entries this firing drew, one per recipient.
+	Draws []db.WheelDraw `json:"draws,omitempty"`
 }
 
 func handleCronLogs(w http.ResponseWriter, r *http.Request, id int64) {
@@ -350,6 +359,7 @@ func handleCronLogs(w http.ResponseWriter, r *http.Request, id int64) {
 		writeError(w, http.StatusInternalServerError, "io", "list runs: "+err.Error())
 		return
 	}
+	draws := cronRunDraws(id, runs)
 	out := make([]runJSON, 0, len(runs))
 	for _, run := range runs {
 		j := runJSON{
@@ -359,6 +369,7 @@ func handleCronLogs(w http.ResponseWriter, r *http.Request, id int64) {
 			ErrorMsg:    run.ErrorMsg,
 			WorkerID:    run.WorkerID,
 			WorkerAgent: run.WorkerAgent,
+			Draws:       draws[run.ID],
 		}
 		if !run.FiredAt.IsZero() {
 			j.FiredAt = run.FiredAt.Format(time.RFC3339)
@@ -451,11 +462,12 @@ func handleCronCreate(w http.ResponseWriter, r *http.Request) {
 		CronExpr                   string   `json:"cron_expr"` // alternative schedule: a cronexpr expression; mutually exclusive with interval
 		Subject                    string   `json:"subject"`
 		Body                       string   `json:"body"`
-		Enabled                    *bool    `json:"enabled,omitempty"`  // optional; defaults to true
-		RunImmediately             bool     `json:"run_immediately"`    // optional; defaults false
-		QueueWhenOffline           bool     `json:"queue_when_offline"` // optional; defaults false
-		GroupID                    int64    `json:"group_id"`           // optional explicit override; auto-inferred from shared groups when 0
-		Role                       string   `json:"role,omitempty"`     // optional role filter for a group target ("" / "all" = whole group)
+		BodyWheelID                string   `json:"body_wheel_id,omitempty"` // optional; draw the message from this wheel, body becomes a prefix
+		Enabled                    *bool    `json:"enabled,omitempty"`       // optional; defaults to true
+		RunImmediately             bool     `json:"run_immediately"`         // optional; defaults false
+		QueueWhenOffline           bool     `json:"queue_when_offline"`      // optional; defaults false
+		GroupID                    int64    `json:"group_id"`                // optional explicit override; auto-inferred from shared groups when 0
+		Role                       string   `json:"role,omitempty"`          // optional role filter for a group target ("" / "all" = whole group)
 		ActionKind                 string   `json:"action_kind,omitempty"`
 		SpawnProfile               string   `json:"spawn_profile,omitempty"`
 		SpawnRoles                 []string `json:"spawn_roles,omitempty"`
@@ -485,7 +497,17 @@ func handleCronCreate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "action_kind must be message or spawn")
 		return
 	}
-	if actionKind == db.CronActionMessage && body.Body == "" {
+	body.BodyWheelID = strings.TrimSpace(body.BodyWheelID)
+	if body.BodyWheelID != "" {
+		if actionKind != db.CronActionMessage {
+			writeError(w, http.StatusBadRequest, "invalid_arg", "body_wheel_id is only for message jobs")
+			return
+		}
+		if _, ok := resolveCronWheel(w, r, body.BodyWheelID); !ok {
+			return
+		}
+	}
+	if actionKind == db.CronActionMessage && body.Body == "" && body.BodyWheelID == "" {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "body is required (the message text the cron job sends)")
 		return
 	}
@@ -591,6 +613,7 @@ func handleCronCreate(w http.ResponseWriter, r *http.Request) {
 		CronExpr:                   cronSpec,
 		Subject:                    body.Subject,
 		Body:                       body.Body,
+		BodyWheelID:                body.BodyWheelID,
 		Enabled:                    enabled,
 		RunImmediately:             body.RunImmediately,
 		QueueWhenOffline:           body.QueueWhenOffline,
@@ -708,6 +731,13 @@ func handleCronCreate(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if refusal, err := cronWheelOwnerRefusal(job); err != nil {
+		writeError(w, http.StatusInternalServerError, "io", "wheel lookup: "+err.Error())
+		return
+	} else if refusal != "" {
+		writeError(w, http.StatusBadRequest, "invalid_arg", refusal)
+		return
+	}
 	if job.RunImmediately || explicitRoutingGroup != nil {
 		if cronBeforeAuthorityLockForTest != nil {
 			operation := "create-routing"
@@ -930,6 +960,9 @@ func applyCronPatch(job *db.AgentCronJob, patch db.UpdateCronPatch) *db.AgentCro
 	if patch.Body != nil {
 		proposed.Body = *patch.Body
 	}
+	if patch.BodyWheelID != nil {
+		proposed.BodyWheelID = *patch.BodyWheelID
+	}
 	if patch.Enabled != nil {
 		proposed.Enabled = *patch.Enabled
 	}
@@ -989,10 +1022,13 @@ func validateProposedCronJob(job *db.AgentCronJob) error {
 	}
 	switch job.ActionKind {
 	case db.CronActionMessage:
-		if job.Body == "" {
+		if job.Body == "" && job.BodyWheelID == "" {
 			return errors.New("body is required (the message text the cron job sends)")
 		}
 	case db.CronActionSpawn:
+		if job.BodyWheelID != "" {
+			return errors.New("body_wheel_id is only for message jobs")
+		}
 		if !job.IsGroupTarget() || job.GroupID <= 0 {
 			return errors.New("spawn jobs require a group target")
 		}
@@ -1041,6 +1077,15 @@ func handleCronPatch(w http.ResponseWriter, r *http.Request, id int64) {
 		return
 	}
 	patch := decoded.patch
+	if patch.BodyWheelID != nil {
+		wheelID := strings.TrimSpace(*patch.BodyWheelID)
+		patch.BodyWheelID = &wheelID
+		if wheelID != "" && wheelID != job.BodyWheelID {
+			if _, ok := resolveCronWheel(w, r, wheelID); !ok {
+				return
+			}
+		}
+	}
 	// Resolve user-facing selectors before taking cronAuthorityMu: the normal
 	// resolver may refresh the conversation index from project files. Errors are
 	// deliberately held until after the common locked boundary so an agent
@@ -1200,6 +1245,13 @@ func handleCronPatch(w http.ResponseWriter, r *http.Request, id int64) {
 			writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
 			return
 		}
+		if refusal, err := cronWheelOwnerRefusal(proposedJob); err != nil {
+			writeError(w, http.StatusInternalServerError, "io", "wheel lookup: "+err.Error())
+			return
+		} else if refusal != "" {
+			writeError(w, http.StatusBadRequest, "invalid_arg", refusal)
+			return
+		}
 	}
 	triggerImmediate := patch.RunImmediately != nil && *patch.RunImmediately && !job.RunImmediately
 	effectiveEnabled := job.Enabled
@@ -1296,6 +1348,7 @@ func decodeCronPatchBody(w http.ResponseWriter, r *http.Request) (decodedCronPat
 		CronExpr                   *string         `json:"cron_expr,omitempty"`
 		Subject                    *string         `json:"subject,omitempty"`
 		Body                       *string         `json:"body,omitempty"`
+		BodyWheelID                *string         `json:"body_wheel_id,omitempty"`
 		Enabled                    *bool           `json:"enabled,omitempty"`
 		RunImmediately             *bool           `json:"run_immediately,omitempty"`
 		QueueWhenOffline           *bool           `json:"queue_when_offline,omitempty"`
@@ -1320,6 +1373,7 @@ func decodeCronPatchBody(w http.ResponseWriter, r *http.Request) (decodedCronPat
 		Name:                       body.Name,
 		Subject:                    body.Subject,
 		Body:                       body.Body,
+		BodyWheelID:                body.BodyWheelID,
 		Enabled:                    body.Enabled,
 		RunImmediately:             body.RunImmediately,
 		QueueWhenOffline:           body.QueueWhenOffline,

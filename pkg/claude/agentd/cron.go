@@ -115,6 +115,9 @@ func fireScheduledCronJob(jobID int64, now time.Time) {
 // anchor to now. Callers serialize it with cronAuthorityMu when it can race the
 // scheduler. Run-history is best-effort because delivery has already happened.
 func fireCronJobAndRecord(j *db.AgentCronJob, now time.Time) (string, error) {
+	if j.BodyWheelID != "" && j.ActionKind != db.CronActionSpawn && !j.IsPeerOwned() {
+		return fireCronWheelJobAndRecord(j, now)
+	}
 	if j.ActionKind != db.CronActionSpawn || j.IsPeerOwned() {
 		status := fireCronJob(j, now)
 		if err := db.UpdateAgentCronJobLastRun(j.ID, now, status); err != nil {
@@ -450,16 +453,24 @@ func fireCronJob(j *db.AgentCronJob, now time.Time) string {
 // every eligible recipient was offline; "partial_offline" if a mixed roster
 // delivered only to online recipients; "ok" otherwise.
 func fireCronGroupJob(j *db.AgentCronJob, subject string, alive map[string]struct{}) string {
+	status, _ := fireCronGroupJobWith(j, fixedFanOutContent(subject, j.Body), alive)
+	return status
+}
+
+// fireCronGroupJobWith is fireCronGroupJob with each recipient's message
+// composed by content (a wheel job draws per recipient). It also returns the
+// fan-out's recipients.
+func fireCronGroupJobWith(j *db.AgentCronJob, content fanOutContent, alive map[string]struct{}) (string, []recipient) {
 	g, err := db.GetAgentGroupByID(j.GroupID)
 	if err != nil {
 		slog.Warn("cron: group lookup failed",
 			"job", j.ID, "group", j.GroupID, "error", err)
-		return "send_failed"
+		return "send_failed", nil
 	}
 	if g == nil {
 		// Target group deleted — nothing to fan out to. Mirrors the solo
 		// path's "no_target".
-		return "no_target"
+		return "no_target", nil
 	}
 	// TargetRole (JOH-244) filters the fan-out to matching members, resolved
 	// against the LIVE roster here at fire time so membership changes stay
@@ -469,26 +480,26 @@ func fireCronGroupJob(j *db.AgentCronJob, subject string, alive map[string]struc
 		onlineOnly = func(convID string) bool { return isConvOnlineIn(convID, alive) }
 	}
 	recipients, skippedOffline, err := fanOutToGroupFiltered(
-		g, j.OwnerConv, fixedFanOutContent(subject, j.Body), j.TargetRole, nil, onlineOnly, false, j.OperatorAuthored, j.ID)
+		g, j.OwnerConv, content, j.TargetRole, nil, onlineOnly, false, j.OperatorAuthored, j.ID)
 	if err != nil {
 		slog.Warn("cron: group fan-out failed",
 			"job", j.ID, "group", g.Name, "error", err)
-		return "send_failed"
+		return "send_failed", nil
 	}
 	for _, r := range recipients {
 		// fanOutToGroup records a failed compose or insert as MessageID 0; surface
 		// the job as send_failed so the dashboard pill flags it.
 		if r.MessageID == 0 {
-			return "send_failed"
+			return "send_failed", recipients
 		}
 	}
 	if skippedOffline > 0 {
 		if len(recipients) == 0 {
-			return "skipped_offline"
+			return "skipped_offline", recipients
 		}
-		return "partial_offline"
+		return "partial_offline", recipients
 	}
-	return "ok"
+	return "ok", recipients
 }
 
 // cronLiveTmuxSessions takes one timeout-bounded batch snapshot for a fire.

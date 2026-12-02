@@ -78,6 +78,11 @@ type TriggerMessageAction struct {
 	Target          string `json:"target,omitempty"` // pr.author_agent or group
 	SubjectTemplate string `json:"subject_template,omitempty"`
 	BodyTemplate    string `json:"body_template"`
+	// WheelID, when set, draws the message from a wheel of context: the drawn
+	// entry's text is rendered like the body template and sent after it, which
+	// then acts as an optional prefix. WheelName is filled in on reads only.
+	WheelID   string `json:"wheel_id,omitempty"`
+	WheelName string `json:"wheel_name,omitempty"`
 }
 
 type TriggerRule struct {
@@ -185,7 +190,13 @@ func (a *TriggerAction) validate() error {
 		if a.Message.Target != "pr.author_agent" && a.Message.Target != "agent" && a.Message.Target != "group" {
 			return errors.New("message target must be pr.author_agent, agent, or group")
 		}
-		if strings.TrimSpace(a.Message.BodyTemplate) == "" || len(a.Message.BodyTemplate) > TriggerTemplateMaxLen {
+		a.Message.WheelID = strings.TrimSpace(a.Message.WheelID)
+		a.Message.WheelName = "" // a read-side field, never stored
+		if len(a.Message.WheelID) > 64 {
+			return errors.New("wheel_id is too long")
+		}
+		// With a wheel the body template is an optional prefix.
+		if (a.Message.WheelID == "" && strings.TrimSpace(a.Message.BodyTemplate) == "") || len(a.Message.BodyTemplate) > TriggerTemplateMaxLen {
 			return errors.New("body_template is required and too long")
 		}
 	default:
@@ -264,6 +275,8 @@ type TriggerActionOutcome struct {
 	SpawnedAgent string    `json:"spawned_agent,omitempty"`
 	MessageID    int64     `json:"message_id,omitempty"`
 	CreatedAt    time.Time `json:"created_at"`
+	// Draw is the wheel entry a message action drew, filled in on reads.
+	Draw *WheelDraw `json:"draw,omitempty"`
 }
 
 type TriggerWorker struct {
@@ -1068,7 +1081,7 @@ func ListTriggerActionOutcomes(firingID int64) ([]TriggerActionOutcome, error) {
 	if err != nil {
 		return nil, err
 	}
-	return queryRows(d, func(rows rowScanner) (TriggerActionOutcome, error) {
+	outcomes, err := queryRows(d, func(rows rowScanner) (TriggerActionOutcome, error) {
 		var o TriggerActionOutcome
 		var ts dbTimestamp
 		if err := rows.Scan(&o.ID, &o.FiringID, &o.ActionIndex, &o.ActionType, &o.Outcome, &o.Detail, &o.SpawnedAgent, &o.MessageID, &ts); err != nil {
@@ -1077,6 +1090,41 @@ func ListTriggerActionOutcomes(firingID int64) ([]TriggerActionOutcome, error) {
 		o.CreatedAt = ts.Time()
 		return o, nil
 	}, `SELECT id,firing_id,action_index,action_type,outcome,detail,spawned_agent,COALESCE(message_id,0),created_at FROM trigger_action_outcomes WHERE firing_id=? ORDER BY action_index`, firingID)
+	if err != nil {
+		return nil, err
+	}
+	return attachTriggerDraws(firingID, outcomes)
+}
+
+// TriggerDrawSourceID is the wheel_draws source id of a draw a trigger's
+// message action made: its firing and action index.
+func TriggerDrawSourceID(firingID int64, index int) string {
+	return strconv.FormatInt(firingID, 10) + "/" + strconv.Itoa(index)
+}
+
+// attachTriggerDraws fills in the wheel draw each message action made.
+func attachTriggerDraws(firingID int64, outcomes []TriggerActionOutcome) ([]TriggerActionOutcome, error) {
+	ids := make([]string, 0, len(outcomes))
+	for _, o := range outcomes {
+		if o.ActionType == TriggerActionMessage {
+			ids = append(ids, TriggerDrawSourceID(firingID, o.ActionIndex))
+		}
+	}
+	if len(ids) == 0 {
+		return outcomes, nil
+	}
+	draws, err := ListWheelDraws(WheelDrawFilter{Source: "trigger", SourceIDs: ids, Limit: 500})
+	if err != nil {
+		return nil, err
+	}
+	for i := range outcomes {
+		for j := range draws {
+			if draws[j].SourceID == TriggerDrawSourceID(firingID, outcomes[i].ActionIndex) {
+				outcomes[i].Draw = &draws[j]
+			}
+		}
+	}
+	return outcomes, nil
 }
 
 // CountLiveManagedWorkers counts durable reservations as live capacity. Exactly
