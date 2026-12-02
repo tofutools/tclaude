@@ -35,11 +35,14 @@ import (
 //   - drawing board: every patch (the agent PATCH route); the operator's dashboard
 //     patch stays open.
 //   - page: patches, eval, close and re-show, by its shower or a member.
+//   - wheel: every change to the wheel or its entries, its owner agent's
+//     included. Draws stay open: drawing is reading.
 
 // Resource kinds as the API names them.
 const (
 	resourceKindProcess      = db.GroupResourceProcess
 	resourceKindDrawingBoard = db.GroupResourceDrawingBoard
+	resourceKindWheel        = db.GroupResourceWheel
 	resourceKindPage         = "page"
 )
 
@@ -123,8 +126,8 @@ func pageLocksHeld(r *http.Request, ids ...string) map[string]bool {
 }
 
 // POST /api/resource-locks {kind, id, locked} — the operator locks or
-// unlocks a resource. kind is process (a template id), drawing board (a drawing board id) or
-// page (a page's public id). A trusted peer's operator reaches the same
+// unlocks a resource. kind is process (a template id), drawing_board (a drawing
+// board id), wheel (a wheel id) or page (a page's public id). A trusted peer's operator reaches the same
 // change through the peer view, under its groups.resources.lock grant
 // (peer_resource_locks.go).
 func handleDashboardResourceLock(w http.ResponseWriter, r *http.Request) {
@@ -151,7 +154,7 @@ func decodeResourceLock(w http.ResponseWriter, r *http.Request) (resourceLockReq
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&req); err != nil || req.Locked == nil {
-		writeError(w, http.StatusBadRequest, "invalid_arg", `body must be {"kind": "process"|"drawing_board"|"page", "id": "...", "locked": true|false}`)
+		writeError(w, http.StatusBadRequest, "invalid_arg", `body must be {"kind": "process"|"drawing_board"|"wheel"|"page", "id": "...", "locked": true|false}`)
 		return req, false
 	}
 	req.ID = strings.TrimSpace(req.ID)
@@ -174,6 +177,11 @@ func applyResourceLock(w http.ResponseWriter, r *http.Request, req resourceLockR
 	case resourceKindDrawingBoard:
 		if _, err := db.GetCollabDrawingBoard(id); *req.Locked && err != nil {
 			writeDrawingBoardStoreError(w, err)
+			return
+		}
+	case resourceKindWheel:
+		if _, err := db.GetWheel(id); *req.Locked && err != nil {
+			writeWheelStoreError(w, err)
 			return
 		}
 	case resourceKindPage:
@@ -210,7 +218,7 @@ func applyResourceLock(w http.ResponseWriter, r *http.Request, req resourceLockR
 		writeJSON(w, http.StatusOK, map[string]any{"kind": req.Kind, "id": id, "locked": *req.Locked})
 		return
 	default:
-		writeError(w, http.StatusBadRequest, "invalid_arg", "kind must be process, drawing board or page")
+		writeError(w, http.StatusBadRequest, "invalid_arg", "kind must be process, drawing_board, wheel or page")
 		return
 	}
 	if err := db.SetGroupResourceLocked(req.Kind, id, *req.Locked); err != nil {

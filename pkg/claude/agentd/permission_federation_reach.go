@@ -110,6 +110,8 @@ var slugFederationReach = map[string]FedReach{
 	PermKnowledgeRead:                     {Kind: FedLocal, Why: "the docs and source of the build answering; a peer's agents read their own"},
 	PermDrawingBoardsRead:                 {Kind: FedPeerAlias, Via: []string{PermGroupsResourcesRead}},
 	PermDrawingBoardsWrite:                {Kind: FedPeerAlias, Via: []string{PermGroupsResourcesWrite}},
+	PermWheelsRead:                        {Kind: FedPeerAlias, Via: []string{PermGroupsResourcesRead}},
+	PermWheelsWrite:                       {Kind: FedPeerAlias, Via: []string{PermGroupsResourcesWrite}},
 	PermResourcesRead:                     {Kind: FedLocal, Why: peerUmbrellaWhy},
 	PermResourcesWrite:                    {Kind: FedLocal, Why: peerUmbrellaWhy},
 	PermHostRead:                          {Kind: FedPeerInstance, Sensitive: true},

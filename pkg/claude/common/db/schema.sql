@@ -2752,3 +2752,66 @@ CREATE TABLE push_outbox (
 CREATE INDEX idx_push_outbox_next ON push_outbox(next_at);
 
 CREATE INDEX idx_push_outbox_subscription ON push_outbox(subscription_id);
+
+CREATE TABLE wheels (
+			id          TEXT PRIMARY KEY,
+			name        TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 100),
+			description TEXT NOT NULL DEFAULT '' CHECK(length(description) <= 2000),
+			owner_agent TEXT REFERENCES agents(agent_id) ON DELETE SET NULL,
+			group_id    INTEGER REFERENCES agent_groups(id) ON DELETE SET NULL,
+			mode        TEXT NOT NULL DEFAULT 'weighted' CHECK(mode IN ('weighted', 'bag')),
+			no_repeat   INTEGER NOT NULL DEFAULT 0,
+			enabled     INTEGER NOT NULL DEFAULT 1,
+			revision    INTEGER NOT NULL DEFAULT 1,
+			bag_epoch   INTEGER NOT NULL DEFAULT 1,
+			created_at  INTEGER NOT NULL,
+			updated_at  INTEGER NOT NULL,
+			updated_by  TEXT NOT NULL DEFAULT ''
+		) STRICT;
+
+CREATE UNIQUE INDEX idx_wheels_owner_name ON wheels(COALESCE(owner_agent, ''), name);
+
+CREATE INDEX idx_wheels_group ON wheels(group_id);
+
+CREATE TABLE wheel_entries (
+			id         INTEGER PRIMARY KEY AUTOINCREMENT,
+			wheel_id   TEXT NOT NULL REFERENCES wheels(id) ON DELETE CASCADE,
+			position   INTEGER NOT NULL,
+			text       TEXT NOT NULL CHECK(length(text) BETWEEN 1 AND 16000),
+			subject    TEXT NOT NULL DEFAULT '' CHECK(length(subject) <= 200),
+			weight     INTEGER NOT NULL DEFAULT 50 CHECK(weight BETWEEN 0 AND 100),
+			created_at INTEGER NOT NULL
+		) STRICT;
+
+CREATE INDEX idx_wheel_entries_wheel ON wheel_entries(wheel_id, position);
+
+CREATE TABLE wheel_cursors (
+			wheel_id      TEXT NOT NULL REFERENCES wheels(id) ON DELETE CASCADE,
+			recipient     TEXT NOT NULL,
+			bag_epoch     INTEGER NOT NULL,
+			seen_entry_id INTEGER NOT NULL DEFAULT 0,
+			bag_json      TEXT NOT NULL DEFAULT '[]',
+			last_entry_id INTEGER NOT NULL DEFAULT 0,
+			PRIMARY KEY (wheel_id, recipient)
+		) STRICT;
+
+CREATE TABLE wheel_draws (
+			id         INTEGER PRIMARY KEY AUTOINCREMENT,
+			wheel_id   TEXT NOT NULL,
+			wheel_name TEXT NOT NULL,
+			entry_id   INTEGER NOT NULL,
+			entry_text TEXT NOT NULL,
+			subject    TEXT NOT NULL DEFAULT '',
+			revision   INTEGER NOT NULL,
+			recipient  TEXT NOT NULL DEFAULT '',
+			source     TEXT NOT NULL CHECK(source IN ('cron', 'trigger', 'manual')),
+			source_id  TEXT NOT NULL DEFAULT '',
+			message_id INTEGER,
+			drawn_at   INTEGER NOT NULL
+		) STRICT;
+
+CREATE INDEX idx_wheel_draws_wheel ON wheel_draws(wheel_id, id);
+
+CREATE INDEX idx_wheel_draws_message ON wheel_draws(message_id);
+
+CREATE INDEX idx_wheel_draws_source ON wheel_draws(source, source_id);

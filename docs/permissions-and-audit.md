@@ -130,14 +130,16 @@ narrowing a template's author declared for every later deployment.
 A manager agent that looks after resources across groups gets one grant
 instead of one per kind:
 
-- `resources.read` reads every drawing board (`drawing-boards.read`), every process template
-  (`process.templates.read`) and every process run (`process.runs.read`).
-- `resources.write` changes every drawing board (`drawing-boards.write`) and process template
-  (`process.templates.manage`), and implies `resources.read`. The per-kind
+- `resources.read` reads every drawing board (`drawing-boards.read`), every wheel
+  (`wheels.read`), every process template (`process.templates.read`) and every
+  process run (`process.runs.read`).
+- `resources.write` changes every drawing board (`drawing-boards.write`), wheel
+  (`wheels.write`) and process template (`process.templates.manage`), and
+  implies `resources.read`. The per-kind
   write slugs still do not imply their read slugs.
 
 Both are scoped like any grant. `group=` reaches the resources linked to
-those groups, `resource=kind:id` (`drawing_board:plan`, `process_template:ship`) the
+those groups, `resource=kind:id` (`drawing_board:plan`, `wheel:whl_…`, `process_template:ship`) the
 named ones, and no scope reaches every resource. A read passes through any
 one of a resource's groups; a write needs every one of them. Operations on
 the whole library (listing changes, imports, pinning, creating a new

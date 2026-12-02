@@ -5,7 +5,7 @@ import (
 )
 
 // Resource umbrellas: resources.read and resources.write cover every kind of
-// resource at once (drawing boards, process templates, and the runs of a template),
+// resource at once (drawing boards, wheels, process templates, and the runs of a template),
 // for a manager agent that looks after resources across groups. They are the
 // privileged counterpart of groups.resources.read/write, which membership
 // confers inside one group:
@@ -32,6 +32,7 @@ const (
 const (
 	resourceScopeKindDrawingBoard    = "drawing_board"
 	resourceScopeKindProcessTemplate = "process_template"
+	resourceScopeKindWheel           = "wheel"
 )
 
 // resourceUmbrellaKind is one resource kind the umbrellas cover: the per-kind
@@ -50,6 +51,7 @@ var resourceUmbrellaKinds = []resourceUmbrellaKind{
 	{kind: resourceScopeKindProcessTemplate,
 		read:  []string{PermProcessTemplatesRead, PermProcessRunsRead},
 		write: []string{PermProcessTemplatesManage}},
+	{kind: resourceScopeKindWheel, read: []string{PermWheelsRead}, write: []string{PermWheelsWrite}},
 }
 
 // resourceUmbrellaFor is the umbrella that implies slug, "" for none.

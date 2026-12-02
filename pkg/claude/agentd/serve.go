@@ -1446,6 +1446,7 @@ func buildMux() http.Handler {
 	mux.HandleFunc("GET /v1/knowledge/ls", handleKnowledgeList)
 	mux.HandleFunc("GET /v1/knowledge/read", handleKnowledgeRead)
 	mux.HandleFunc("GET /v1/knowledge/search", handleKnowledgeSearch)
+	registerWheelRoutes(mux)
 	mux.HandleFunc("GET /v1/drawing-boards", handleDrawingBoardList)
 	mux.HandleFunc("POST /v1/drawing-boards", handleDrawingBoardCreate)
 	mux.HandleFunc("GET /v1/drawing-boards/{id}", handleDrawingBoardRead)
