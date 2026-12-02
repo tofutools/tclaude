@@ -214,3 +214,19 @@ func editCaseTemplate(path, key string) (*model.Template, error) {
 	}
 	return parsed.Template, nil
 }
+
+// FanOutWithContent runs the group fan-out with a per-recipient content func
+// and returns each recipient's message id, keyed by conv (0 when its row was
+// not queued), plus each recipient's error text.
+func FanOutWithContent(g *db.AgentGroup, fromConv string, content func(string) (string, string, error)) (map[string]int64, map[string]string, error) {
+	recipients, _, err := fanOutToGroupFiltered(g, fromConv, content, "", nil, nil, false, false, 0)
+	ids := map[string]int64{}
+	errs := map[string]string{}
+	for _, r := range recipients {
+		ids[r.ConvID] = r.MessageID
+		if r.Error != "" {
+			errs[r.ConvID] = r.Error
+		}
+	}
+	return ids, errs, err
+}
