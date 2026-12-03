@@ -19993,12 +19993,17 @@ body.wizard .gm-wait-field input { background: #1a1430; border-color: rgba(122, 
 .wheel-slice:hover path { filter: brightness(1.12); }
 .wheel-slice.selected path { stroke: var(--ui-text-strong); stroke-width: 2.5; }
 .wheel-slice text { font-size: 12px; font-weight: 700; fill: #0d1117; pointer-events: none; }
+/* Each number turns back by the wheel's turn, about its own centre and on
+   the same timing, so it reads upright throughout a spin. */
+.wheel-slice-num { transform-box: fill-box; transform-origin: center; transition: transform 2.2s cubic-bezier(.15, .7, .2, 1); }
+@media (prefers-reduced-motion: reduce) { .wheel-slice-num { transition: none; } }
 .wheel-pie-empty { fill: none; stroke: var(--ui-dialog-line); stroke-width: 2; stroke-dasharray: 6 5; }
 .wheel-pie-hub { fill: var(--ui-dialog-bg); stroke: var(--ui-dialog-line); }
 .wheel-pie-total { fill: var(--ui-text-strong); font-size: 17px; font-weight: 700; }
 .wheel-pie-unit { fill: var(--ui-muted-text); font-size: 10px; }
 .wheel-pie-pointer { fill: var(--ui-text-strong); stroke: var(--ui-dialog-bg); stroke-width: 1.5; }
 .wheel-view-draws { justify-content: center; }
+.wheel-view-draws > .muted { flex-basis: 100%; text-align: center; font-size: 12px; }
 .wheel-view-pie .wheel-view-hint { text-align: center; }
 .wheel-view-list .wheel-view-hint { margin-top: 6px; }
 .wheel-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--ui-dialog-line); }

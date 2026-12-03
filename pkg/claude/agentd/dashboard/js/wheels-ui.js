@@ -178,8 +178,9 @@ function writeWheelView(view, storage = globalThis.localStorage) {
 }
 
 // WheelPie draws the wheel: a slice per drawable message in its colour, its
-// number on it when it fits, the total weight in the hub and the pointer at
-// the top. Turning it by rotation (degrees) is the spin; the selected
+// number on it when it fits (kept upright as the wheel turns), the total
+// weight in the hub and the pointer at the top. Turning it by rotation
+// (degrees) is the spin; the selected
 // message's slice stands out. Clicking a slice selects its message; the
 // list beside it does the same from the keyboard.
 export function WheelPie({ entries, selected = -1, rotation = 0, onSelect }) {
@@ -194,7 +195,8 @@ export function WheelPie({ entries, selected = -1, rotation = 0, onSelect }) {
             transform=${`translate(${nudge.x} ${nudge.y})`} onClick=${() => onSelect?.(slice.index)}>
           <title>${`#${slice.index + 1} ${entryTitle(entries[slice.index])} · ${shareLabel(slice.share)}`}</title>
           <path d=${slice.path} fill=${wheelColor(slice.index)} />
-          ${slice.label && html`<text x=${slice.label.x} y=${slice.label.y} dy="0.35em" text-anchor="middle">${slice.index + 1}</text>`}
+          ${slice.label && html`<text class="wheel-slice-num" x=${slice.label.x} y=${slice.label.y} dy="0.35em" text-anchor="middle"
+            style=${`transform: rotate(${-rotation}deg)`}>${slice.index + 1}</text>`}
         </g>`;
       }) : html`<circle r="100" class="wheel-pie-empty" />`}
     </g>
