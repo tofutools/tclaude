@@ -76,3 +76,53 @@ test('the wheel draft validates and tracks changes', async (t) => {
   assert.equal(model.wheelDraftDirty(wheel, draft), false);
   assert.equal(model.wheelDraftDirty(wheel, { ...draft, entries: [{ ...draft.entries[0], weight: 3 }] }), true);
 });
+
+test('the wheel is cut into slices by weight, clockwise from the pointer', async (t) => {
+  const harness = await createPreactHarness(t);
+  const model = await harness.importDashboardModule('js/wheels-model.js');
+  const slices = model.pieSlices(entries, { radius: 100 });
+  assert.deepEqual(slices.map((s) => s.index), [0, 1, 2, 3, 4], 'the parked entry has no slice');
+  const turn = Math.PI * 2;
+  assert.equal(slices[0].start, 0);
+  assert.ok(Math.abs(slices[0].end - (5 / 12) * turn) < 1e-9);
+  assert.ok(Math.abs(slices[4].end - turn) < 1e-9, 'the slices close the circle');
+  assert.equal(model.shareLabel(slices[0].share), '41.7%');
+  // 5/12 of a turn from 12 o'clock ends at 5 o'clock: the small arc, sweeping clockwise.
+  assert.equal(slices[0].path, 'M0 0 L0 -100 A100 100 0 0 1 50 86.6 Z');
+  const big = model.pieSlices([{ weight: 3 }, { weight: 1 }]);
+  assert.match(big[0].path, / 0 1 1 /, 'a slice over half the wheel takes the large arc');
+  // The number sits on the slice's middle, inside the rim.
+  assert.deepEqual(slices[0].label, model.piePoint(68, slices[0].mid));
+  assert.ok(slices[3].label, 'a 1-in-12 slice still takes its number');
+  const thin = model.pieSlices([{ weight: 100 }, { weight: 1 }]);
+  assert.equal(thin[1].label, null, 'a 1% slice is too thin to number');
+});
+
+test('a lone message is the whole wheel, and a parked wheel has none', async (t) => {
+  const harness = await createPreactHarness(t);
+  const model = await harness.importDashboardModule('js/wheels-model.js');
+  const [only] = model.pieSlices([{ weight: 0 }, { weight: 4 }, { weight: 0 }]);
+  assert.equal(only.index, 1);
+  assert.equal(only.full, true);
+  assert.equal(only.share, 100);
+  assert.equal(only.path, 'M0 -100 A100 100 0 1 1 0 100 A100 100 0 1 1 0 -100 Z', 'two half circles: one arc cannot close on itself');
+  assert.ok(only.label);
+  assert.deepEqual(model.pieSlices([{ weight: 0 }]), []);
+  assert.deepEqual(model.pieSlices([]), []);
+  assert.equal(model.pieSliceAt([], 0), null);
+});
+
+test('a spin turns the wheel forward and lands the drawn message under the pointer', async (t) => {
+  const harness = await createPreactHarness(t);
+  const model = await harness.importDashboardModule('js/wheels-model.js');
+  const slices = model.pieSlices(entries);
+  let rotation = 0;
+  for (const index of [2, 0, 4, 4, 1]) {
+    const next = model.spinRotation(slices, index, rotation);
+    assert.ok(next >= rotation + 3 * 360, `spins at least three turns (from ${rotation} to ${next})`);
+    assert.ok(next < rotation + 4 * 360);
+    assert.equal(model.pieSliceAt(slices, next).index, index, `lands on #${index + 1}`);
+    rotation = next;
+  }
+  assert.equal(model.spinRotation(slices, 5, 90), 90, 'a parked entry has no slice to land on');
+});

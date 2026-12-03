@@ -145,3 +145,74 @@ export function validateWheelDraft(draft) {
 export function wheelDraftDirty(wheel, draft) {
   return JSON.stringify(wheelDraft(wheel)) !== JSON.stringify(draft);
 }
+
+// --- the wheel itself: pie geometry -------------------------------------
+//
+// Angles are radians clockwise from 12 o'clock, where the editor's pointer
+// sits, and points are in an SVG frame centred on the wheel (y grows down).
+// A parked entry (weight 0) takes no slice; a lone drawable entry is the
+// whole disc.
+
+const TAU = Math.PI * 2;
+
+// A slice narrower than this gets no number printed on it: it would not
+// fit. Its hover title and the entry list still name it.
+export const PIE_MIN_LABEL_ANGLE = 0.22;
+
+const round = (n) => Math.round(n * 100) / 100;
+
+// piePoint is the point at angle a on a circle of radius r.
+export function piePoint(r, a) {
+  return { x: round(r * Math.sin(a)), y: round(-r * Math.cos(a)) };
+}
+
+// pieSlices lays the drawable entries out round the wheel, in entry order:
+// each slice carries its entry index, its angles (start, end, mid), its
+// share in percent, the SVG path, where its number goes (label, or null when
+// the slice is too thin) and whether it is the whole disc (full).
+export function pieSlices(entries, { radius = 100, labelRadius = radius * 0.68 } = {}) {
+  const total = weightTotal(entries);
+  if (!total) return [];
+  const drawable = (entries || []).map((entry, index) => ({ index, weight: clampWeight(entry?.weight) })).filter((s) => s.weight > 0);
+  let at = 0;
+  return drawable.map(({ index, weight }) => {
+    const sweep = (weight / total) * TAU;
+    const start = at;
+    const end = drawable.length === 1 ? TAU : at + sweep;
+    at = end;
+    const mid = (start + end) / 2;
+    const full = drawable.length === 1;
+    let path;
+    if (full) {
+      // One arc cannot close on itself; two half circles make the disc.
+      path = `M0 ${-radius} A${radius} ${radius} 0 1 1 0 ${radius} A${radius} ${radius} 0 1 1 0 ${-radius} Z`;
+    } else {
+      const a = piePoint(radius, start);
+      const b = piePoint(radius, end);
+      path = `M0 0 L${a.x} ${a.y} A${radius} ${radius} 0 ${end - start > Math.PI ? 1 : 0} 1 ${b.x} ${b.y} Z`;
+    }
+    const label = full ? { x: 0, y: round(-labelRadius) } : (end - start >= PIE_MIN_LABEL_ANGLE ? piePoint(labelRadius, mid) : null);
+    return { index, start, end, mid, full, share: (weight * 100) / total, path, label };
+  });
+}
+
+// pieSliceAt is the slice under the pointer when the wheel is turned
+// clockwise by rotation degrees, or null for an empty wheel.
+export function pieSliceAt(slices, rotation) {
+  if (!slices.length) return null;
+  const a = ((((-rotation * Math.PI) / 180) % TAU) + TAU) % TAU;
+  return slices.find((s) => a >= s.start && a < s.end) || slices[slices.length - 1];
+}
+
+// spinRotation is the clockwise turn, in degrees, that brings the middle of
+// entry index's slice under the pointer, starting from rotation from and
+// going round at least turns whole times first, so each spin visibly spins.
+// It returns from unchanged when the entry has no slice.
+export function spinRotation(slices, index, from = 0, turns = 3) {
+  const slice = slices.find((s) => s.index === index);
+  if (!slice) return from;
+  const land = ((-(slice.mid * 180) / Math.PI) % 360 + 360) % 360;
+  const base = from + turns * 360;
+  const offset = ((land - base) % 360 + 360) % 360;
+  return round(base + offset);
+}
