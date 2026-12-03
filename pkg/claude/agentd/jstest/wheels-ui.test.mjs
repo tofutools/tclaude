@@ -244,3 +244,66 @@ test('a trigger\'s message action from a wheel needs a wheel picked, and the sou
   ], 'the editor\'s source choice is not sent');
   await mounted.unmount();
 });
+
+test('the editor\'s wheel view: slices select their message, steppers change weights, spin lands on a draw, and a stored view choice is read safely', async (t) => {
+  const harness = await createPreactHarness(t);
+  const [{ createJobsState }, ui] = await Promise.all([
+    harness.importDashboardModule('js/jobs-state.js'),
+    harness.importDashboardModule('js/wheels-ui.js'),
+  ]);
+  const store = prefs();
+  assert.equal(ui.readWheelView(store), 'table', 'the table is the default');
+  store.setItem('tclaude.dash.wheelEditorView', 'bogus');
+  assert.equal(ui.readWheelView(store), 'table');
+  assert.equal(ui.readWheelView({ getItem: () => { throw new Error('blocked'); } }), 'table', 'blocked storage still renders');
+
+  const state = createJobsState({ snapshot: harness.signals.signal({ groups: [] }), prefs: prefs() });
+  state.initialize();
+  const saved = [];
+  const actions = { closeWheelDialog: state.closeWheelDialog, saveWheel: async (m) => { saved.push(m); return {}; } };
+  state.openWheelEdit(wheels[0]);
+  const mounted = await harness.mount(harness.html`<${ui.WheelDialogRoot} state=${state} actions=${actions} confirmDiscard=${async () => true} />`);
+  const doc = harness.document;
+  const q = (sel) => doc.querySelector(sel);
+  await harness.act(() => harness.fireEvent(q('[data-wheel-view="wheel"]'), 'click'));
+  assert.equal(q('[data-wheel-view="wheel"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(q('.wheel-entries'), null, 'the table gives way to the wheel');
+  assert.equal(doc.querySelectorAll('[data-wheel-slice]').length, 2);
+  assert.match(q('[data-wheel-slice="1"] title').textContent, /#2 Is your PR description still true\? · 37\.5%/);
+  assert.equal(q('.wheel-pie-total').textContent, '8');
+
+  // A slice opens its message's subject and body beside the wheel.
+  assert.equal(q('[aria-label="Body of message 2"]'), null);
+  // linkedom's SVG elements have no onclick property, so Preact registers
+  // the handler under 'Click' (browsers have it, and get 'click').
+  await harness.act(() => harness.fireEvent(q('[data-wheel-slice="1"]'), 'onclick' in q('[data-wheel-slice="1"]') ? 'click' : 'Click'));
+  assert.ok(q('[data-wheel-slice="1"]').getAttribute('class').includes('selected'));
+  const body = q('[aria-label="Body of message 2"]');
+  setValue(body, 'Is your PR Background / Purpose still true?');
+  await harness.act(() => harness.fireEvent(body, 'input'));
+
+  // Steppers move a weight by one; parking takes the slice away.
+  await harness.act(() => harness.fireEvent(q('[aria-label="Raise the weight of message 1"]'), 'click'));
+  assert.equal(q('.wheel-pie-total').textContent, '9');
+  for (let i = 0; i < 3; i += 1) await harness.act(() => harness.fireEvent(q('[aria-label="Lower the weight of message 2"]'), 'click'));
+  assert.equal(q('[aria-label="Lower the weight of message 2"]').disabled, true, 'not below 0');
+  assert.equal(doc.querySelectorAll('[data-wheel-slice]').length, 1, 'a parked message has no slice');
+  assert.match(q('[data-wheel-list="1"]').textContent, /parked/);
+
+  // Spin deals ten (all #1 now) and turns the wheel onto the first.
+  await harness.act(() => harness.fireEvent(q('[data-wheel-spin]'), 'click'));
+  assert.equal(doc.querySelectorAll('[data-wheel-draws] .wheel-draw').length, 10);
+  const turn = q('.wheel-pie-turn').getAttribute('style');
+  assert.match(turn, /rotate\((\d+(\.\d+)?)deg\)/);
+  assert.ok(Number(turn.match(/rotate\(([\d.]+)deg\)/)[1]) >= 3 * 360, 'it spins');
+  // The turn stays with the draws across a view switch.
+  await harness.act(() => harness.fireEvent(q('[data-wheel-view="table"]'), 'click'));
+  await harness.act(() => harness.fireEvent(q('[data-wheel-view="wheel"]'), 'click'));
+  assert.equal(q('.wheel-pie-turn').getAttribute('style'), turn);
+
+  await harness.act(() => harness.fireEvent(q('#wheel-save'), 'click'));
+  await settle(harness);
+  assert.deepEqual(saved[0].payload.entries.map((e) => [e.id, e.weight, e.text]),
+    [[41, 6, 'Before you push, re-run only the tests you touched.'], [42, 0, 'Is your PR Background / Purpose still true?']]);
+  await mounted.unmount();
+});

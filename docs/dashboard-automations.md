@@ -94,6 +94,16 @@ modes:
 wheel as it stands in the editor. Changing the messages or weights starts
 every bag again.
 
+**Messages: Table | 🎡 Wheel** switches how the editor shows the messages,
+and this browser remembers the choice. The table shows every body and is the
+best place to write them. The wheel shows the shares as a pie, in the same
+colours as the bar and the logs. A parked message (weight 0) has no slice.
+Hover a slice for its share and subject. Click a slice, or a message in the
+list beside the wheel, to edit its subject and body. The list has − / ＋
+weight steppers. **🎲 Spin 10** deals the same ten draws as the preview and
+turns the wheel to land on the first one (without animation when the system
+asks for reduced motion).
+
 A wheel is linked to a group or to none (global), and is owned by you or by an
 agent: an agent can keep wheels of its own, as a memory it adds to and draws
 from. Like a drawing board, a wheel is a group resource: its group's members

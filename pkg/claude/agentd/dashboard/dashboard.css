@@ -6657,7 +6657,9 @@ button.perm-scope-twisty[aria-expanded="true"] .perm-scope-chevron { transform: 
    slightly and let the body textarea grow. */
 .cron-create-modal {
   padding: 18px 22px;
-  min-width: 520px;
+  /* 520px, but never wider than the window: below ~550px a fixed minimum
+     pushed the cron, trigger and wheel editors off its left edge. */
+  min-width: min(520px, calc(100vw - 16px));
   /* Default ~640px on desktop — min(640, viewport-gutter), the same used
      size as the old max-width:640 + width:calc(100%-32px). The raised
      max-width is only a drag ceiling for the resizable spawn/clone dialogs
@@ -19976,3 +19978,48 @@ body.wizard .gm-wait-field input { background: #1a1430; border-color: rgba(122, 
 .wheel-scope { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .wheel-scope .cron-create-hint { flex-basis: 100%; }
 .wheel-owner { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+
+/* The wheel editor's "🎡 Wheel" view (wheels-ui.js WheelView): the pie with
+   its Spin beside the messages, stacked when the dialog is narrow. Colours
+   come from the --ui tokens so a skin re-colours it; slices keep the entry
+   colours of the bar, chips and logs. SVG fill and stroke take a flat
+   colour only, so they use --ui-card-bg: a skin's --ui-dialog-bg may be a
+   gradient. */
+.wheel-view-switch { display: flex; align-items: center; gap: 10px; margin: 12px 0 4px; }
+.wheel-view { display: flex; flex-wrap: wrap; gap: 12px 22px; align-items: flex-start; margin-top: 8px; }
+.wheel-view-pie { flex: 1 1 220px; max-width: 290px; margin: 0 auto; display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; }
+.wheel-view-list { flex: 999 1 320px; min-width: 0; }
+.wheel-pie { width: 100%; max-width: 260px; height: auto; display: block; }
+.wheel-pie-turn { transform-origin: 0 0; transition: transform 2.2s cubic-bezier(.15, .7, .2, 1); }
+@media (prefers-reduced-motion: reduce) { .wheel-pie-turn { transition: none; } }
+.wheel-slice { cursor: pointer; }
+.wheel-slice path { stroke: var(--ui-card-bg); stroke-width: 2; transition: filter .12s; }
+.wheel-slice:hover path { filter: brightness(1.12); }
+.wheel-slice.selected path { stroke: var(--ui-text-strong); stroke-width: 2.5; }
+.wheel-slice text { font-size: 12px; font-weight: 700; fill: #0d1117; pointer-events: none; }
+/* Each number turns back by the wheel's turn, about its own centre and on
+   the same timing, so it reads upright throughout a spin. */
+.wheel-slice-num { transform-box: fill-box; transform-origin: center; transition: transform 2.2s cubic-bezier(.15, .7, .2, 1); }
+@media (prefers-reduced-motion: reduce) { .wheel-slice-num { transition: none; } }
+.wheel-pie-empty { fill: none; stroke: var(--ui-dialog-line); stroke-width: 2; stroke-dasharray: 6 5; }
+.wheel-pie-hub { fill: var(--ui-card-bg); stroke: var(--ui-dialog-line); }
+.wheel-pie-total { fill: var(--ui-text-strong); font-size: 17px; font-weight: 700; }
+.wheel-pie-unit { fill: var(--ui-muted-text); font-size: 10px; }
+.wheel-pie-pointer { fill: var(--ui-text-strong); stroke: var(--ui-card-bg); stroke-width: 1.5; }
+.wheel-view-draws { justify-content: center; }
+.wheel-view-draws > .muted { flex-basis: 100%; text-align: center; font-size: 12px; }
+.wheel-view-pie .wheel-view-hint { text-align: center; }
+.wheel-view-list .wheel-view-hint { margin-top: 6px; }
+.wheel-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--ui-dialog-line); }
+.wheel-list-row { border-bottom: 1px solid var(--ui-dialog-line); padding: 5px 2px; }
+.wheel-list-row.selected { background: var(--ui-card-inset-bg); }
+.wheel-list-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.wheel-list-pick { flex: 1; min-width: 0; text-align: left; background: none; border: 0; color: var(--ui-text); font: inherit; cursor: pointer;
+  padding: 3px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: 4px; }
+.wheel-list-pick:hover .wheel-list-title { color: var(--ui-text-strong); text-decoration: underline; }
+.wheel-list-pick:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 1px; }
+.wheel-list-num { color: var(--ui-muted-text); font-variant-numeric: tabular-nums; }
+.wheel-step { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+.wheel-step .wheel-weight { width: 52px; text-align: center; }
+.wheel-list-row .wheel-share { flex: none; width: 52px; text-align: right; font-variant-numeric: tabular-nums; }
+.wheel-list-edit { display: flex; flex-direction: column; gap: 6px; padding: 6px 0 4px 20px; }
