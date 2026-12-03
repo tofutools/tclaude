@@ -6657,7 +6657,9 @@ button.perm-scope-twisty[aria-expanded="true"] .perm-scope-chevron { transform: 
    slightly and let the body textarea grow. */
 .cron-create-modal {
   padding: 18px 22px;
-  min-width: 520px;
+  /* 520px, but never wider than the window: below ~550px a fixed minimum
+     pushed the cron, trigger and wheel editors off its left edge. */
+  min-width: min(520px, calc(100vw - 16px));
   /* Default ~640px on desktop — min(640, viewport-gutter), the same used
      size as the old max-width:640 + width:calc(100%-32px). The raised
      max-width is only a drag ceiling for the resizable spawn/clone dialogs
@@ -19980,7 +19982,9 @@ body.wizard .gm-wait-field input { background: #1a1430; border-color: rgba(122, 
 /* The wheel editor's "🎡 Wheel" view (wheels-ui.js WheelView): the pie with
    its Spin beside the messages, stacked when the dialog is narrow. Colours
    come from the --ui tokens so a skin re-colours it; slices keep the entry
-   colours of the bar, chips and logs. */
+   colours of the bar, chips and logs. SVG fill and stroke take a flat
+   colour only, so they use --ui-card-bg: a skin's --ui-dialog-bg may be a
+   gradient. */
 .wheel-view-switch { display: flex; align-items: center; gap: 10px; margin: 12px 0 4px; }
 .wheel-view { display: flex; flex-wrap: wrap; gap: 12px 22px; align-items: flex-start; margin-top: 8px; }
 .wheel-view-pie { flex: 1 1 220px; max-width: 290px; margin: 0 auto; display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; }
@@ -19989,7 +19993,7 @@ body.wizard .gm-wait-field input { background: #1a1430; border-color: rgba(122, 
 .wheel-pie-turn { transform-origin: 0 0; transition: transform 2.2s cubic-bezier(.15, .7, .2, 1); }
 @media (prefers-reduced-motion: reduce) { .wheel-pie-turn { transition: none; } }
 .wheel-slice { cursor: pointer; }
-.wheel-slice path { stroke: var(--ui-dialog-bg); stroke-width: 2; transition: filter .12s; }
+.wheel-slice path { stroke: var(--ui-card-bg); stroke-width: 2; transition: filter .12s; }
 .wheel-slice:hover path { filter: brightness(1.12); }
 .wheel-slice.selected path { stroke: var(--ui-text-strong); stroke-width: 2.5; }
 .wheel-slice text { font-size: 12px; font-weight: 700; fill: #0d1117; pointer-events: none; }
@@ -19998,10 +20002,10 @@ body.wizard .gm-wait-field input { background: #1a1430; border-color: rgba(122, 
 .wheel-slice-num { transform-box: fill-box; transform-origin: center; transition: transform 2.2s cubic-bezier(.15, .7, .2, 1); }
 @media (prefers-reduced-motion: reduce) { .wheel-slice-num { transition: none; } }
 .wheel-pie-empty { fill: none; stroke: var(--ui-dialog-line); stroke-width: 2; stroke-dasharray: 6 5; }
-.wheel-pie-hub { fill: var(--ui-dialog-bg); stroke: var(--ui-dialog-line); }
+.wheel-pie-hub { fill: var(--ui-card-bg); stroke: var(--ui-dialog-line); }
 .wheel-pie-total { fill: var(--ui-text-strong); font-size: 17px; font-weight: 700; }
 .wheel-pie-unit { fill: var(--ui-muted-text); font-size: 10px; }
-.wheel-pie-pointer { fill: var(--ui-text-strong); stroke: var(--ui-dialog-bg); stroke-width: 1.5; }
+.wheel-pie-pointer { fill: var(--ui-text-strong); stroke: var(--ui-card-bg); stroke-width: 1.5; }
 .wheel-view-draws { justify-content: center; }
 .wheel-view-draws > .muted { flex-basis: 100%; text-align: center; font-size: 12px; }
 .wheel-view-pie .wheel-view-hint { text-align: center; }

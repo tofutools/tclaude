@@ -242,15 +242,11 @@ function WheelListRow({ entry, index, share, selected, onSelect, update, remove,
 
 // WheelView is the editor's wheel: the pie with Spin and its draws on one
 // side, the messages with their steppers on the other (stacked when narrow).
-function WheelView({ draft, list, selected, setSelected, updateEntry, removeEntry, addEntry, result, roll }) {
-  const [rotation, setRotation] = useState(0);
+function WheelView({ draft, list, selected, setSelected, updateEntry, removeEntry, addEntry, result, roll, rotation }) {
   const drawable = weightTotal(draft.entries) > 0;
   // Spin draws ten as the preview does and turns the wheel to land on the
   // first of them; the turn's animation is CSS, off for reduced motion.
-  const spin = () => {
-    const next = roll();
-    if (next?.draws?.length) setRotation((from) => spinRotation(pieSlices(draft.entries), next.draws[0], from));
-  };
+  const spin = () => roll();
   const select = (index) => setSelected(selected === index ? -1 : index);
   return html`<div class="wheel-view">
     <div class="wheel-view-pie">
@@ -310,6 +306,14 @@ function WheelDialog({ descriptor, snapshot, actions, confirmDiscard }) {
   // The wheel view's selected message: a new wheel's first, else none.
   const [selected, setSelected] = useState(editing ? -1 : 0);
   const [result, roll] = useWheelPreview(draft);
+  // The wheel's turn lives with the draws, so switching views keeps the
+  // pointer on the first draw; a preview rolled in the table turns it too.
+  const [rotation, setRotation] = useState(0);
+  const rollAndTurn = () => {
+    const next = roll();
+    if (next?.draws?.length) setRotation((from) => spinRotation(pieSlices(draft.entries), next.draws[0], from));
+    return next;
+  };
   const toggleRow = (index) => setOpenRows((prev) => {
     const next = new Set(prev);
     if (next.has(index)) next.delete(index); else next.add(index);
@@ -383,7 +387,8 @@ function WheelDialog({ descriptor, snapshot, actions, confirmDiscard }) {
       <${Seg} aria-label="Show the messages as">${WHEEL_VIEWS.map((v) => html`<${Button} key=${v} size="sm" pressed=${view === v}
         data-wheel-view=${v} onClick=${() => setView(v)}>${v === 'table' ? 'Table' : '🎡 Wheel'}<//>`)}<//></div>
     ${view === 'wheel' ? html`<${WheelView} draft=${draft} list=${list} selected=${selected} setSelected=${setSelected}
-        updateEntry=${updateEntry} removeEntry=${removeEntry} addEntry=${addEntry} result=${result} roll=${roll} />`
+        updateEntry=${updateEntry} removeEntry=${removeEntry} addEntry=${addEntry} result=${result} roll=${rollAndTurn}
+        rotation=${rotation} />`
       : html`<${Fragment}>
     <table class="wheel-entries ui-compact"><thead><tr><th></th><th>Message</th><th>Weight</th><th class="wheel-share">Share</th><th></th></tr></thead>
       <tbody>${draft.entries.map((entry, index) => html`<${EntryRow} key=${index} entry=${entry} index=${index} share=${list[index]}
@@ -395,7 +400,7 @@ function WheelDialog({ descriptor, snapshot, actions, confirmDiscard }) {
     <//>`}
     <div class="wheel-legend muted"><span>${draft.entries.length} message${draft.entries.length === 1 ? '' : 's'} · ${total} weight point${total === 1 ? '' : 's'}</span>
       ${draft.mode === 'bag' && html`<span>one full bag = ${total} send${total === 1 ? '' : 's'}</span>`}</div>
-    ${view === 'table' && html`<${WheelPreview} draft=${draft} result=${result} roll=${roll} />`}
+    ${view === 'table' && html`<${WheelPreview} draft=${draft} result=${result} roll=${rollAndTurn} />`}
   <//>`;
 }
 

@@ -296,6 +296,10 @@ test('the editor\'s wheel view: slices select their message, steppers change wei
   const turn = q('.wheel-pie-turn').getAttribute('style');
   assert.match(turn, /rotate\((\d+(\.\d+)?)deg\)/);
   assert.ok(Number(turn.match(/rotate\(([\d.]+)deg\)/)[1]) >= 3 * 360, 'it spins');
+  // The turn stays with the draws across a view switch.
+  await harness.act(() => harness.fireEvent(q('[data-wheel-view="table"]'), 'click'));
+  await harness.act(() => harness.fireEvent(q('[data-wheel-view="wheel"]'), 'click'));
+  assert.equal(q('.wheel-pie-turn').getAttribute('style'), turn);
 
   await harness.act(() => harness.fireEvent(q('#wheel-save'), 'click'));
   await settle(harness);
