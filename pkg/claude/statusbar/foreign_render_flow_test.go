@@ -47,8 +47,10 @@ func statuslinePayload(t *testing.T, convID, modelID, displayName, effort string
 		"model":      map[string]any{"id": modelID, "display_name": displayName},
 		"workspace":  map[string]any{"current_dir": t.TempDir()},
 		"context_window": map[string]any{
-			"used_percentage":     pct,
-			"total_input_tokens":  1234,
+			"used_percentage": pct,
+			// Consistent with pct: the meter derives its percentage
+			// from the token count, not from used_percentage.
+			"total_input_tokens":  int64(pct * float64(window) / 100),
 			"total_output_tokens": 56,
 			"context_window_size": window,
 		},

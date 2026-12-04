@@ -97,8 +97,40 @@ func deriveRender(input StatusLineInput, observedWindow, resolvedWindow int64) r
 	}
 
 	d.EffectiveWindow = harness.EffectiveContextWindow(d.RawWindow, resolvedWindow)
-	d.CtxPct = int(harness.RebaseContextPercentage(rawCtxPct, d.RawWindow, d.EffectiveWindow))
+	tokens := cw.TotalInputTokens
+	if !tokensAreCurrentContext(input.Version) {
+		tokens = nil
+	}
+	d.CtxPct = contextPercentage(tokens, rawCtxPct, d.RawWindow, d.EffectiveWindow)
 	return d
+}
+
+// contextPercentage is the share of the effective window the context fills.
+//
+// It is computed from total_input_tokens (the context as of the last API
+// response, cache reads and writes included) rather than from Claude Code's
+// used_percentage, because the meaning of used_percentage changed under us:
+// before Claude Code 2.1.336 it was measured against context_window_size, and
+// from 2.1.336 on it is measured against the auto-compact window, like
+// /context. Re-basing it onto the pinned window was right for the first and
+// double-counts the pin for the second — 174k of a 1M model pinned to 400k
+// read 43% from Claude Code, ×2.5 = 109%, clamped to a full bar. The token
+// count means the same on every version, so dividing it by the window
+// compaction fires at needs no version sniffing.
+//
+// A nil token count or no window falls back to re-basing used_percentage.
+// The caller passes nil for Claude Code before 2.1.132, whose
+// total_input_tokens was a cumulative session total rather than the current
+// context; those versions predate 2.1.336, so their percentage is still
+// against the full window and the re-base is correct for them. A count above
+// the model's window cannot be current context either, so it is treated the
+// same way rather than pinning the bar at 100.
+func contextPercentage(tokensIn *int64, usedPct float64, rawWindow, effectiveWindow int64) int {
+	if tokensIn == nil || effectiveWindow <= 0 || (rawWindow > 0 && *tokensIn > rawWindow) {
+		return int(harness.RebaseContextPercentage(usedPct, rawWindow, effectiveWindow))
+	}
+	pct := float64(*tokensIn) * 100 / float64(effectiveWindow)
+	return int(max(min(pct, 100), 0))
 }
 
 // observedPinnedWindow parses the auto-compaction pin a pane exports in
@@ -343,4 +375,31 @@ func renderAgentLabel(owned string) grouplabel.Label {
 	}
 	label, _ := grouplabel.ForSession(owned)
 	return label
+}
+
+// tokensAreCurrentContext reports whether a Claude Code version's
+// total_input_tokens is the last API response's context (2.1.132 on) rather
+// than a cumulative session total. An absent or unparseable version is taken
+// as current: every release that matters now sends one.
+func tokensAreCurrentContext(version string) bool {
+	parts := strings.SplitN(strings.TrimSpace(version), ".", 3)
+	if len(parts) != 3 {
+		return true
+	}
+	want := [3]int{2, 1, 132}
+	for i, p := range parts {
+		// Tolerate a suffix such as "132-beta" or "132 (Claude Code)".
+		end := 0
+		for end < len(p) && p[end] >= '0' && p[end] <= '9' {
+			end++
+		}
+		n, err := strconv.Atoi(p[:end])
+		if err != nil {
+			return true
+		}
+		if n != want[i] {
+			return n > want[i]
+		}
+	}
+	return true
 }

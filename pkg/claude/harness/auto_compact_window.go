@@ -20,6 +20,10 @@ import (
 // threshold from the status line's used_percentage, which always uses the
 // model's full context window."
 //
+// That last sentence is stale since Claude Code 2.1.336, whose used_percentage
+// counts against the auto-compact window like /context; the status line now
+// derives its percentage from total_input_tokens for that reason.
+//
 // WHY TCLAUDE STEERS THIS. A long-lived tclaude agent on a 1M-context model
 // will happily run to eight or nine hundred thousand tokens before Claude Code
 // considers compacting, and answer quality degrades well before that. Pinning
@@ -225,6 +229,11 @@ func AutoCompactWindowTokens(window string) int64 {
 // with the number the harness itself reports. Changing only the denominator
 // keeps tclaude's meter a re-basing of Claude Code's answer, not a second
 // opinion about it.
+//
+// Only for a percentage that is KNOWN to be against modelWindow: Claude Code's
+// used_percentage is not since 2.1.336 (it is against the auto-compact window
+// already), so the Claude Code status line divides total_input_tokens by the
+// effective window instead and keeps this for payloads that carry no tokens.
 //
 // A zero/unknown window on either side leaves the percentage untouched, as does
 // a pin at or above the model's window (where Claude Code's cap makes the pin a
