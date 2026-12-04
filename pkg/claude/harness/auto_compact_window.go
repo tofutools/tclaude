@@ -20,6 +20,10 @@ import (
 // threshold from the status line's used_percentage, which always uses the
 // model's full context window."
 //
+// That last sentence is stale since Claude Code 2.1.336, whose used_percentage
+// counts against the auto-compact window like /context; the status line now
+// derives its percentage from total_input_tokens for that reason.
+//
 // WHY TCLAUDE STEERS THIS. A long-lived tclaude agent on a 1M-context model
 // will happily run to eight or nine hundred thousand tokens before Claude Code
 // considers compacting, and answer quality degrades well before that. Pinning

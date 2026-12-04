@@ -47,6 +47,7 @@ func TestDeriveRender_ContextPercentageAcrossClaudeCodeVersions(t *testing.T) {
 		{"no token count re-bases used_percentage", ptr(17.4), nil, ptr(oneM), pin, 43, pin},
 		{"no window keeps used_percentage", ptr(17.4), ptr(tokens), nil, 0, 17, 0},
 		{"empty context block", nil, nil, nil, pin, 0, pin},
+		{"tokens above the model window are not current context", ptr(17.4), ptr(int64(3_000_000)), ptr(oneM), pin, 43, pin},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -57,5 +58,24 @@ func TestDeriveRender_ContextPercentageAcrossClaudeCodeVersions(t *testing.T) {
 				assert.Equal(t, *c.window, d.RawWindow, "the stored window stays the model's real one")
 			}
 		})
+	}
+}
+
+// Before 2.1.132 total_input_tokens was a cumulative session total, so those
+// versions keep re-basing used_percentage (against the full window there).
+func TestDeriveRender_CumulativeTokensBefore2_1_132(t *testing.T) {
+	in := payload(ptr(10.0), ptr(int64(900_000)), ptr(int64(1_000_000)))
+	in.Version = "2.1.131"
+	assert.Equal(t, 25, deriveRender(in, 0, 400_000).CtxPct, "10% of 1M re-based onto 400k")
+	in.Version = "2.1.132"
+	assert.Equal(t, 100, deriveRender(in, 0, 400_000).CtxPct, "from 2.1.132 the count is the current context")
+}
+
+func TestTokensAreCurrentContext(t *testing.T) {
+	for v, want := range map[string]bool{
+		"": true, "garbage": true, "2.1.131": false, "2.0.999": false, "1.9.0": false,
+		"2.1.132": true, "2.1.336": true, "2.2.0": true, "3.0.0": true, "2.1.131-beta": false,
+	} {
+		assert.Equal(t, want, tokensAreCurrentContext(v), v)
 	}
 }
