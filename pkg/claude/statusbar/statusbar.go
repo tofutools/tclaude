@@ -312,13 +312,12 @@ func run() error {
 
 	// === Line 2: model+context bar | limit bars with reset timers | cost ===
 	//
-	// Re-base the percentage onto the window compaction ACTUALLY fires at.
-	// Claude Code's used_percentage is always measured against the model's full
-	// context window, even when CLAUDE_CODE_AUTO_COMPACT_WINDOW pins compaction
-	// lower — the harness documents that decoupling explicitly. Left alone, an
-	// agent pinned to 450K of a 1M window would read "21% used" while sitting
-	// nearly half-way to its next compaction, which is the opposite of what the
-	// bar is for.
+	// Measure the percentage against the window compaction ACTUALLY fires at:
+	// an agent pinned to 450K of a 1M window must not read "21% used" while
+	// sitting nearly half-way to its next compaction. deriveRender divides the
+	// context's token count by that window rather than trusting Claude Code's
+	// used_percentage, whose denominator changed in 2.1.336; see
+	// contextPercentage.
 	//
 	// The pin came back through the ownership guard: a foreign render must
 	// not re-base its own bar against the pin recorded for somebody else's

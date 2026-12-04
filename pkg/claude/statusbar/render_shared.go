@@ -97,8 +97,33 @@ func deriveRender(input StatusLineInput, observedWindow, resolvedWindow int64) r
 	}
 
 	d.EffectiveWindow = harness.EffectiveContextWindow(d.RawWindow, resolvedWindow)
-	d.CtxPct = int(harness.RebaseContextPercentage(rawCtxPct, d.RawWindow, d.EffectiveWindow))
+	d.CtxPct = contextPercentage(cw.TotalInputTokens, rawCtxPct, d.RawWindow, d.EffectiveWindow)
 	return d
+}
+
+// contextPercentage is the share of the effective window the context fills.
+//
+// It is computed from total_input_tokens (the context as of the last API
+// response, cache reads and writes included) rather than from Claude Code's
+// used_percentage, because the meaning of used_percentage changed under us:
+// before Claude Code 2.1.336 it was measured against context_window_size, and
+// from 2.1.336 on it is measured against the auto-compact window, like
+// /context. Re-basing it onto the pinned window was right for the first and
+// double-counts the pin for the second — 174k of a 1M model pinned to 400k
+// read 43% from Claude Code, ×2.5 = 109%, clamped to a full bar. The token
+// count means the same on every version, so dividing it by the window
+// compaction fires at needs no version sniffing.
+//
+// A payload without a token count or a window (Claude Code before 2.1.132
+// sent only the percentage) falls back to re-basing used_percentage. Those
+// versions predate 2.1.336, so the percentage there is still against the
+// full window and the re-base is correct for them.
+func contextPercentage(tokensIn *int64, usedPct float64, rawWindow, effectiveWindow int64) int {
+	if tokensIn == nil || effectiveWindow <= 0 {
+		return int(harness.RebaseContextPercentage(usedPct, rawWindow, effectiveWindow))
+	}
+	pct := float64(*tokensIn) * 100 / float64(effectiveWindow)
+	return int(max(min(pct, 100), 0))
 }
 
 // observedPinnedWindow parses the auto-compaction pin a pane exports in

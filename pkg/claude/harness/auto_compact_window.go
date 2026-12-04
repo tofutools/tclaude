@@ -226,6 +226,11 @@ func AutoCompactWindowTokens(window string) int64 {
 // keeps tclaude's meter a re-basing of Claude Code's answer, not a second
 // opinion about it.
 //
+// Only for a percentage that is KNOWN to be against modelWindow: Claude Code's
+// used_percentage is not since 2.1.336 (it is against the auto-compact window
+// already), so the Claude Code status line divides total_input_tokens by the
+// effective window instead and keeps this for payloads that carry no tokens.
+//
 // A zero/unknown window on either side leaves the percentage untouched, as does
 // a pin at or above the model's window (where Claude Code's cap makes the pin a
 // no-op). The clamp matters because an agent can sit briefly above a pinned
