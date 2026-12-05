@@ -168,8 +168,8 @@ function LinksManager({ state, actions, confirmDiscard }) {
       onClose=${actions.closeManager}
       confirmDiscard=${confirmDiscard} title=${html`<${Words} plain="Inter-group links" wizard="Arcane channels between parties" />`}>
       <p class="manage-intro"><${Words}
-        plain="Communication edges between groups: members of FROM may message members of TO. Direction matters — add a reverse edge for two-way reach."
-        wizard="Missive channels between parties: heroes of FROM may whisper to heroes of TO. Direction matters — weave a reverse channel for two-way reach."
+        plain="Communication edges between groups: members of FROM may message members of TO. Each direction is its own edge; a new link adds the reverse edge too unless you untick it."
+        wizard="Missive channels between parties: heroes of FROM may whisper to heroes of TO. Each direction is its own channel; a new channel weaves the reverse too unless you untick it."
       /></p>
       <div class="filter-bar" id="links-filter-root"><${LinksControls} state=${state} actions=${actions} /></div>
       <div id="links-list"><${LinksList} state=${state} actions=${actions} /></div>
@@ -254,11 +254,11 @@ function LinkEditor({ descriptor, groups, actions, confirmDiscard }) {
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
   const [mode, setMode] = useState(initial.mode);
-  const [bidir, setBidir] = useState(false);
+  const [bidir, setBidir] = useState(!edit);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const submitGuard = useRef(false);
-  const dirty = from !== initial.from || to !== initial.to || mode !== initial.mode || bidir || target !== 'local';
+  const dirty = from !== initial.from || to !== initial.to || mode !== initial.mode || (!edit && !bidir) || target !== 'local';
   const groupOptions = optionsFor(groups, from, to);
   const peerGroupChoices = peerGroups.map((group) => ({ value: group.id, label: group.name }));
 
@@ -355,7 +355,7 @@ function LinkEditor({ descriptor, groups, actions, confirmDiscard }) {
         <//>
       </label>
       ${!edit && html`
-        <label class="cron-create-enabled" id="link-modal-bidir-row" title="Also create the reverse link (TO → FROM) with the same mode in one call.">
+        <label class="cron-create-enabled" id="link-modal-bidir-row" title="Also create the reverse link (TO → FROM) with the same mode in one call. On by default; untick for a one-way link.">
           <input id="link-modal-bidir" type="checkbox" checked=${bidir} disabled=${busy}
             onChange=${(event) => setBidir(event.currentTarget.checked)} />
           ${remote

@@ -197,7 +197,7 @@ export function LinkAddSheet({ from, snapshot, close, fetchImpl, refresh, notify
   const [peerID, setPeerID] = useState('');
   const [peerGroupID, setPeerGroupID] = useState('');
   const [mode, setMode] = useState('members->members');
-  const [bidir, setBidir] = useState(false);
+  const [bidir, setBidir] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const lock = useRef(false);

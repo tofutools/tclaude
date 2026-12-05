@@ -400,6 +400,11 @@ unlimited.
 
 `groups link add <from> <to>` creates a directed edge that lets members of
 the *from* group message members of the *to* group without co-membership.
+It creates the reverse edge (*to* → *from*, same mode) too by default; pass
+`--one-way` (or `--bidir=false`) for a single direction. The dashboard's link
+dialogs, desktop and phone, likewise start with the reverse link ticked.
+The daemon API stays explicit: `POST /v1/groups/{name}/links` creates the
+reverse edge only when the body has `"bidir": true`.
 The owner of the *from* group can create the link without holding the
 link slug. `groups why-can-i-message <target>` explains which path — shared
 group, ownership, or link — authorizes a given send.

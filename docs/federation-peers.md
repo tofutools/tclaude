@@ -1014,7 +1014,8 @@ hours. Revoking an edge takes effect immediately on that node, including mail
 still waiting in its outbox. An offline peer's displayed state is last known.
 
 An operator can create a link with
-`tclaude agent groups link add SOURCE REMOTE_GROUP --peer NODE [--bidir]`.
+`tclaude agent groups link add SOURCE REMOTE_GROUP --peer NODE`, which also
+asks for the reverse link unless `--one-way` is passed.
 `tclaude agent groups links` lists the edge IDs; use
 `tclaude agent groups link rm LOCAL_GROUP xlink_…` to revoke one.
 `tclaude agent groups why-can-i-message group:REMOTE_GROUP@NODE` explains the
