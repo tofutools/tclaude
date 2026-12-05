@@ -469,6 +469,7 @@ test('a cross-node link picks a shared peer group and says auto vs request', asy
   await harness.act(() => harness.fireEvent(dialog.querySelector('#link-modal-peer-input'), 'blur'));
   assert.deepEqual(await comboLabels(harness, dialog.querySelector('#link-modal-peer-group')), ['builders', 'docs']);
   assert.match(dialog.querySelector('#link-modal-peer-note').textContent, /No prompt for bob's operator.*connecting/);
+  assert.match(dialog.querySelector('#link-modal-peer-note').textContent, /link back still needs bob's approval/, 'two-way by default: the reverse is a request');
   assert.equal(dialog.querySelector('#link-modal-submit .theme-copy-regular').textContent.trim(), 'Create link');
   await comboPick(harness, dialog.querySelector('#link-modal-peer-group'), 'grp_b2');
   assert.match(dialog.querySelector('#link-modal-peer-note').textContent, /Needs bob's approval.*24 hours/);

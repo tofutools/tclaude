@@ -403,6 +403,9 @@ the *from* group message members of the *to* group without co-membership.
 It creates the reverse edge (*to* → *from*, same mode) too by default; pass
 `--one-way` (or `--bidir=false`) for a single direction. The dashboard's link
 dialogs, desktop and phone, likewise start with the reverse link ticked.
+The reverse edge needs `groups.link.add` on *to* (owning *to* is enough): an
+owner of *from* alone gets the forward edge and a `reverse_error`. For a
+cross-node link the reverse is a request the peer's operator approves.
 The daemon API stays explicit: `POST /v1/groups/{name}/links` creates the
 reverse edge only when the body has `"bidir": true`.
 The owner of the *from* group can create the link without holding the

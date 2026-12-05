@@ -207,7 +207,7 @@ function useLinkTargets(actions, enabled) {
   return targets;
 }
 
-function PeerOutcome({ peer, group, connected, reason }) {
+function PeerOutcome({ peer, group, connected, reason, bidir = false }) {
   if (!connected) {
     return html`<div class="link-peer-note off" id="link-modal-peer-note">🌐 Cross-node links need a hub connection.${reason ? ` ${reason}` : ''} Existing cross-node links keep their state.</div>`;
   }
@@ -217,7 +217,7 @@ function PeerOutcome({ peer, group, connected, reason }) {
   }
   if (!group) return html`<div class="link-peer-note off" id="link-modal-peer-note">${peer.label} has not shared a group with you.</div>`;
   if (group.auto) {
-    return html`<div class="link-peer-note auto" id="link-modal-peer-note"><strong>No prompt for ${peer.label}'s operator.</strong> ${peer.label} lets you link to ${group.name}, so the link shows <strong>connecting</strong> until ${peer.label} acknowledges this exact edge; while ${peer.label} is offline it stays queued.</div>`;
+    return html`<div class="link-peer-note auto" id="link-modal-peer-note"><strong>No prompt for ${peer.label}'s operator.</strong> ${peer.label} lets you link to ${group.name}, so the link shows <strong>connecting</strong> until ${peer.label} acknowledges this exact edge; while ${peer.label} is offline it stays queued.${bidir ? html` The link back still needs <strong>${peer.label}'s approval</strong>: it stays pending until their operator decides, 24 hours at most.` : ''}</div>`;
   }
   return html`<div class="link-peer-note request" id="link-modal-peer-note"><strong>Needs ${peer.label}'s approval.</strong> This sends a link request to ${peer.label}'s operator. The link stays <strong>pending</strong> until they approve, and is declined automatically if nobody decides within 24 hours.</div>`;
 }
@@ -342,7 +342,7 @@ function LinkEditor({ descriptor, groups, actions, confirmDiscard }) {
           <${GroupCombobox} id="link-modal-to" groups=${groupOptions} value=${to} ariaLabel="To group"
             disabled=${busy || edit} onChange=${setTo} />
         </label>`}
-      ${!edit && targets && (target === 'peer' || !connected) && html`<${PeerOutcome} peer=${peer} group=${peerGroup} connected=${connected} reason=${targets.reason} />`}
+      ${!edit && targets && (target === 'peer' || !connected) && html`<${PeerOutcome} peer=${peer} group=${peerGroup} connected=${connected} reason=${targets.reason} bidir=${bidir} />`}
       ${remote && peer?.link_capable && typeof actions.openPropose === 'function' && html`<div class="proposal-hint ui-hint">Want to share groups or link several at once?
         <${Button} size="sm" variant="link" class="fa-link" id="link-modal-propose" disabled=${busy}
           onClick=${() => actions.openPropose({ peer: peer.peer, replace: true })}>Propose several items…<//></div>`}

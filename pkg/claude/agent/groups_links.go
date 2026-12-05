@@ -276,6 +276,9 @@ func runGroupsLinkAdd(p *groupsLinkAddParams, stdout, stderr io.Writer) int {
 	// can distinguish this from a clean success.
 	if revErr, ok := resp["reverse_error"]; ok {
 		fmt.Fprintf(stderr, "  (reverse link failed: %v)\n", revErr)
+		if !p.OneWay {
+			fmt.Fprintln(stderr, "  (pass --one-way to create only the forward link)")
+		}
 		return rcIOFailure
 	}
 	return rcOK
