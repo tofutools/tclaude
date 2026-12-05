@@ -270,12 +270,37 @@ func handleGroupLinksAdd(w http.ResponseWriter, r *http.Request, g *db.AgentGrou
 		writeError(w, http.StatusNotFound, "not_found", err.Error())
 		return
 	}
-	out, fail := addGroupLink(g, toGroup, body, auditedCaller(caller, PermGroupsLinkAdd))
+	out, fail := addGroupLink(g, toGroup, body, auditedCaller(caller, PermGroupsLinkAdd), socketReverseLinkAllowed(r, toGroup))
 	if fail != nil {
 		writeSpawnFailure(w, fail)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// socketReverseLinkAllowed checks groups.link.add against TO for the reverse
+// edge of a bidir add on the agent socket, without writing a response: a
+// refusal there only drops the reverse edge. The human operator may do
+// anything; an agent needs the slug (or ownership) for TO; a peer action is
+// asked the same question; anything else is refused.
+func socketReverseLinkAllowed(r *http.Request, to *db.AgentGroup) bool {
+	ctx := ActionContext{Group: to.Name, structuralGroup: to.Name}
+	if a := peerActionFromRequest(r); a != nil {
+		return a.allows(PermGroupsLinkAdd, "", ctx)
+	}
+	if peerGrantFromRequest(r) != nil {
+		return false
+	}
+	p := peerFromContext(r.Context())
+	switch classify(p) {
+	case classHuman:
+		return true
+	case classAgent:
+		allowed, _, err := permissionAllowsAction(r, p.ConvID, PermGroupsLinkAdd, ctx)
+		return err == nil && allowed
+	default:
+		return false
+	}
 }
 
 // groupLinkModeFailure refuses a mode db.ValidLinkMode does not know.
@@ -294,7 +319,13 @@ func groupLinkModeFailure(mode string) *spawnFailure {
 // reverse edge without rolling back the forward one when that fails. The
 // caller has already authorised the request and resolved the TO group, and
 // writes the failure in its own wire format.
-func addGroupLink(from, to *db.AgentGroup, body linkAddBody, grantedBy string) (map[string]any, *spawnFailure) {
+//
+// reverseAllowed says whether the caller may also create TO → FROM. The
+// request was authorised against FROM only, and the owner bypass is
+// outbound-only, so an owner of FROM without groups.link.add on TO gets the
+// forward edge and a reverse_error rather than an edge out of a group it
+// cannot link from.
+func addGroupLink(from, to *db.AgentGroup, body linkAddBody, grantedBy string, reverseAllowed bool) (map[string]any, *spawnFailure) {
 	if from.IsArchived() || to.IsArchived() {
 		return nil, &spawnFailure{http.StatusConflict, "archived", errGroupArchived.Error()}
 	}
@@ -313,7 +344,9 @@ func addGroupLink(from, to *db.AgentGroup, body linkAddBody, grantedBy string) (
 		return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg", err.Error()}
 	}
 	out := map[string]any{"id": id, "from": from.Name, "to": to.Name, "mode": mode}
-	if body.Bidir {
+	if body.Bidir && !reverseAllowed {
+		out["reverse_error"] = fmt.Sprintf("permission denied: the reverse link %s → %s needs %s for group %s", to.Name, from.Name, PermGroupsLinkAdd, to.Name)
+	} else if body.Bidir {
 		revID, err := db.InsertAgentGroupLink(to.ID, from.ID, mode, grantedBy)
 		switch {
 		case err == nil:

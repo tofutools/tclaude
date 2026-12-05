@@ -161,12 +161,15 @@ export function LinkSheet({ row, group, readOnly = false, close, fetchImpl, refr
 
 // peerNote says what a cross-node link to the picked peer group will do,
 // as the desktop's link dialog does (links-island.js PeerOutcome).
-export function peerNote({ connected, reason = '', peer, group }) {
+export function peerNote({ connected, reason = '', peer, group, bidir = false }) {
   if (!connected) return `Cross-node links need a hub connection.${reason ? ` ${reason}` : ''}`;
   if (!peer) return 'No peer shares a group with you yet.';
   if (!peer.link_capable) return `${peer.label} runs an older tclaude without group links.`;
   if (!group) return `${peer.label} has not shared a group with you.`;
-  if (group.auto) return `No prompt for ${peer.label}'s operator: the link shows connecting until ${peer.label} acknowledges it.`;
+  if (group.auto) {
+    const back = bidir ? ` The link back still needs ${peer.label}'s approval: it stays pending until their operator decides, 24 hours at most.` : '';
+    return `No prompt for ${peer.label}'s operator: the link shows connecting until ${peer.label} acknowledges it.${back}`;
+  }
   return `Needs ${peer.label}'s approval: a link request goes to its operator and stays pending until they decide, 24 hours at most.`;
 }
 
@@ -197,7 +200,7 @@ export function LinkAddSheet({ from, snapshot, close, fetchImpl, refresh, notify
   const [peerID, setPeerID] = useState('');
   const [peerGroupID, setPeerGroupID] = useState('');
   const [mode, setMode] = useState('members->members');
-  const [bidir, setBidir] = useState(false);
+  const [bidir, setBidir] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const lock = useRef(false);
@@ -252,7 +255,7 @@ export function LinkAddSheet({ from, snapshot, close, fetchImpl, refresh, notify
               ${groups.map((name) => html`<option key=${name} value=${name} selected=${name === to}>${name}</option>`)}
             </select></label>`
         : html`<${Empty}>No other group here to link to.<//>`}
-    ${targets && (target === 'peer' || !connected) && html`<p class="ui-hint phone-link-peer-note" data-peer-note>🌐 ${peerNote({ connected, reason: targets.reason, peer, group: peerGroup })}</p>`}
+    ${targets && (target === 'peer' || !connected) && html`<p class="ui-hint phone-link-peer-note" data-peer-note>🌐 ${peerNote({ connected, reason: targets.reason, peer, group: peerGroup, bidir })}</p>`}
     <${ModeField} mode=${mode} setMode=${setMode} disabled=${busy} />
     <label class="phone-agents-view-switch">
       <span class="phone-agents-view-text">${remote ? 'Also ask for the link back' : 'Also link back'}<small>${far} → ${from}, the same mode</small></span>

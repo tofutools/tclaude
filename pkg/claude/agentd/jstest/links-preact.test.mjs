@@ -194,8 +194,7 @@ test('Links create form validates, controls bidirectional payload and exposes bu
 
   await comboPick(harness, to, 'beta');
   await choose(harness, mode, 'owners->members');
-  bidir.checked = true;
-  await harness.act(() => harness.fireEvent(bidir, 'change'));
+  assert.equal(bidir.hasAttribute('checked'), true, 'a new link is two-way by default');
   await harness.act(() => harness.fireEvent(host.querySelector('#link-modal-submit'), 'click'));
   assert.deepEqual(payloads[0], { from: 'alpha', to: 'beta', mode: 'owners->members', bidir: true, node: '' });
   assert.equal(host.querySelector('#link-modal-submit').disabled, true);
@@ -470,12 +469,13 @@ test('a cross-node link picks a shared peer group and says auto vs request', asy
   await harness.act(() => harness.fireEvent(dialog.querySelector('#link-modal-peer-input'), 'blur'));
   assert.deepEqual(await comboLabels(harness, dialog.querySelector('#link-modal-peer-group')), ['builders', 'docs']);
   assert.match(dialog.querySelector('#link-modal-peer-note').textContent, /No prompt for bob's operator.*connecting/);
+  assert.match(dialog.querySelector('#link-modal-peer-note').textContent, /link back still needs bob's approval/, 'two-way by default: the reverse is a request');
   assert.equal(dialog.querySelector('#link-modal-submit .theme-copy-regular').textContent.trim(), 'Create link');
   await comboPick(harness, dialog.querySelector('#link-modal-peer-group'), 'grp_b2');
   assert.match(dialog.querySelector('#link-modal-peer-note').textContent, /Needs bob's approval.*24 hours/);
   assert.equal(dialog.querySelector('#link-modal-submit .theme-copy-regular').textContent.trim(), 'Send link request');
   await harness.act(() => dialog.querySelector('#link-modal-submit').click());
-  assert.deepEqual(calls.at(-1), ['create', { from: 'alpha', mode: 'members->members', bidir: false, node: '',
+  assert.deepEqual(calls.at(-1), ['create', { from: 'alpha', mode: 'members->members', bidir: true, node: '',
     peer: { id: 'inst_bob', label: 'bob', groupID: 'grp_b2', groupName: 'docs' } }]);
   await view.cleanup();
 });

@@ -163,7 +163,8 @@ type groupsLinkAddParams struct {
 	From     string `pos:"true" help:"Source group (members of this group can message into 'to')"`
 	To       string `pos:"true" help:"Destination group"`
 	Mode     string `long:"mode" optional:"true" help:"members->members (default) | owners->members"`
-	Bidir    bool   `long:"bidir" help:"Also create the reverse link (TO → FROM)"`
+	Bidir    bool   `long:"bidir" default:"true" help:"Also create the reverse link (TO → FROM), the default; --bidir=false or --one-way for one direction only"`
+	OneWay   bool   `long:"one-way" help:"Create only FROM → TO, without the reverse link (same as --bidir=false)"`
 	AskHuman string `long:"ask-human" optional:"true" help:"On permission denial, ask the human via popup with this timeout."`
 	JSON     bool   `long:"json" help:"Output JSON"`
 }
@@ -172,17 +173,27 @@ func groupsLinkAddCmd() *cobra.Command {
 	return boa.CmdT[groupsLinkAddParams]{
 		Use:         "add",
 		Short:       "Add an inter-group communication link",
-		Long:        "Members of FROM may message members of TO (subject to mode). Requires `groups.link.add` for agents not owning the FROM group.",
+		Long:        "Members of FROM may message members of TO (subject to mode). The reverse link (TO → FROM, same mode) is created too unless --one-way (or --bidir=false) is passed. Requires `groups.link.add` for agents not owning the FROM group.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		InitFuncCtx: func(ctx *boa.HookContext, p *groupsLinkAddParams, _ *cobra.Command) error {
 			boa.GetParamT(ctx, &p.AskHuman).SetAlternativesFunc(completeAskHumanDurations)
 			return nil
 		},
-		RunFunc: func(p *groupsLinkAddParams, _ *cobra.Command, _ []string) {
+		RunFunc: func(p *groupsLinkAddParams, cmd *cobra.Command, _ []string) {
+			if p.OneWay && p.Bidir && cmd.Flags().Changed("bidir") {
+				fmt.Fprintln(cliStderr, "Error: --one-way and --bidir contradict each other; pass one")
+				os.Exit(rcInvalidArg)
+			}
 			os.Exit(runGroupsLinkAdd(p, cliStdout, cliStderr))
 		},
 	}.ToCobra()
 }
+
+// wantsReverse says whether link add also creates TO → FROM. Two-way is the
+// default (the operator wants it nearly every time); --one-way or
+// --bidir=false opts out. The daemon API itself stays explicit: it only adds
+// the reverse edge when the request carries "bidir": true.
+func (p *groupsLinkAddParams) wantsReverse() bool { return p.Bidir && !p.OneWay }
 
 func runGroupsLinkAdd(p *groupsLinkAddParams, stdout, stderr io.Writer) int {
 	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
@@ -229,7 +240,7 @@ func runGroupsLinkAdd(p *groupsLinkAddParams, stdout, stderr io.Writer) int {
 	if mode := strings.TrimSpace(p.Mode); mode != "" {
 		body["mode"] = mode
 	}
-	if p.Bidir {
+	if p.wantsReverse() {
 		body["bidir"] = true
 	}
 	var resp map[string]any
@@ -265,6 +276,9 @@ func runGroupsLinkAdd(p *groupsLinkAddParams, stdout, stderr io.Writer) int {
 	// can distinguish this from a clean success.
 	if revErr, ok := resp["reverse_error"]; ok {
 		fmt.Fprintf(stderr, "  (reverse link failed: %v)\n", revErr)
+		if !p.OneWay {
+			fmt.Fprintln(stderr, "  (pass --one-way to create only the forward link)")
+		}
 		return rcIOFailure
 	}
 	return rcOK

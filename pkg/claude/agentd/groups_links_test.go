@@ -1,8 +1,11 @@
 package agentd
 
 import (
+	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -134,4 +137,44 @@ func TestRequireScopedLinkAuthority_DenyBeatsOwnerBypass(t *testing.T) {
 	require.False(t, ok, "denied owner should be refused link-rm on the FROM side")
 	assert.Equal(t, http.StatusForbidden, w.Code, "status")
 	assert.Contains(t, w.Body.String(), PermGroupsLinkRemove, "403 should name the slug")
+}
+
+// addLinkAs posts a link-add body to handleGroupLinksAdd as the given peer.
+func addLinkAs(t *testing.T, p *peer, from *db.AgentGroup, body string) map[string]any {
+	t.Helper()
+	r := requestWithPeer(p)
+	r.Body = io.NopCloser(strings.NewReader(body))
+	w := httptest.NewRecorder()
+	handleGroupLinksAdd(w, r, from)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var out map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &out))
+	return out
+}
+
+// The owner bypass is outbound-only, so an owner of FROM without the slug on
+// TO gets the forward edge but not TO → FROM, and is told why. Two-way is now
+// the clients' default, so this is the ordinary path for agent owners.
+func TestHandleGroupLinksAdd_ReverseNeedsAuthorityOnTo(t *testing.T) {
+	setupTestDB(t)
+	a, _ := db.CreateAgentGroup("a", "")
+	b, _ := db.CreateAgentGroup("b", "")
+	groupA, _ := db.GetAgentGroupByID(a)
+	require.NoError(t, db.AddAgentGroupOwner(a, "manager", "<test>"))
+
+	out := addLinkAs(t, &peer{PID: 999, HasClaudeAncestor: true, ConvID: "manager"}, groupA, `{"to":"b","bidir":true}`)
+	require.NotContains(t, out, "reverse_id")
+	require.Contains(t, out["reverse_error"], PermGroupsLinkAdd)
+	back, err := db.ListAgentGroupLinks(b, db.LinkOut)
+	require.NoError(t, err)
+	require.Empty(t, back, "no b → a edge")
+
+	// Owning both sides, or being the operator, creates both.
+	require.NoError(t, db.AddAgentGroupOwner(b, "manager", "<test>"))
+	c, _ := db.CreateAgentGroup("c", "")
+	require.NoError(t, db.AddAgentGroupOwner(c, "manager", "<test>"))
+	out = addLinkAs(t, &peer{PID: 999, HasClaudeAncestor: true, ConvID: "manager"}, groupA, `{"to":"c","bidir":true}`)
+	require.Contains(t, out, "reverse_id", out)
+	out = addLinkAs(t, &peer{PID: 999, HumanTokenValid: true}, groupA, `{"to":"b","mode":"owners->members","bidir":true}`)
+	require.Contains(t, out, "reverse_id", out)
 }

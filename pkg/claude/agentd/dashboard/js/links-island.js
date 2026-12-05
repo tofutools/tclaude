@@ -168,8 +168,8 @@ function LinksManager({ state, actions, confirmDiscard }) {
       onClose=${actions.closeManager}
       confirmDiscard=${confirmDiscard} title=${html`<${Words} plain="Inter-group links" wizard="Arcane channels between parties" />`}>
       <p class="manage-intro"><${Words}
-        plain="Communication edges between groups: members of FROM may message members of TO. Direction matters — add a reverse edge for two-way reach."
-        wizard="Missive channels between parties: heroes of FROM may whisper to heroes of TO. Direction matters — weave a reverse channel for two-way reach."
+        plain="Communication edges between groups: members of FROM may message members of TO. Each direction is its own edge; a new link adds the reverse edge too unless you untick it."
+        wizard="Missive channels between parties: heroes of FROM may whisper to heroes of TO. Each direction is its own channel; a new channel weaves the reverse too unless you untick it."
       /></p>
       <div class="filter-bar" id="links-filter-root"><${LinksControls} state=${state} actions=${actions} /></div>
       <div id="links-list"><${LinksList} state=${state} actions=${actions} /></div>
@@ -207,7 +207,7 @@ function useLinkTargets(actions, enabled) {
   return targets;
 }
 
-function PeerOutcome({ peer, group, connected, reason }) {
+function PeerOutcome({ peer, group, connected, reason, bidir = false }) {
   if (!connected) {
     return html`<div class="link-peer-note off" id="link-modal-peer-note">🌐 Cross-node links need a hub connection.${reason ? ` ${reason}` : ''} Existing cross-node links keep their state.</div>`;
   }
@@ -217,7 +217,7 @@ function PeerOutcome({ peer, group, connected, reason }) {
   }
   if (!group) return html`<div class="link-peer-note off" id="link-modal-peer-note">${peer.label} has not shared a group with you.</div>`;
   if (group.auto) {
-    return html`<div class="link-peer-note auto" id="link-modal-peer-note"><strong>No prompt for ${peer.label}'s operator.</strong> ${peer.label} lets you link to ${group.name}, so the link shows <strong>connecting</strong> until ${peer.label} acknowledges this exact edge; while ${peer.label} is offline it stays queued.</div>`;
+    return html`<div class="link-peer-note auto" id="link-modal-peer-note"><strong>No prompt for ${peer.label}'s operator.</strong> ${peer.label} lets you link to ${group.name}, so the link shows <strong>connecting</strong> until ${peer.label} acknowledges this exact edge; while ${peer.label} is offline it stays queued.${bidir ? html` The link back still needs <strong>${peer.label}'s approval</strong>: it stays pending until their operator decides, 24 hours at most.` : ''}</div>`;
   }
   return html`<div class="link-peer-note request" id="link-modal-peer-note"><strong>Needs ${peer.label}'s approval.</strong> This sends a link request to ${peer.label}'s operator. The link stays <strong>pending</strong> until they approve, and is declined automatically if nobody decides within 24 hours.</div>`;
 }
@@ -254,11 +254,11 @@ function LinkEditor({ descriptor, groups, actions, confirmDiscard }) {
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
   const [mode, setMode] = useState(initial.mode);
-  const [bidir, setBidir] = useState(false);
+  const [bidir, setBidir] = useState(!edit);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const submitGuard = useRef(false);
-  const dirty = from !== initial.from || to !== initial.to || mode !== initial.mode || bidir || target !== 'local';
+  const dirty = from !== initial.from || to !== initial.to || mode !== initial.mode || (!edit && !bidir) || target !== 'local';
   const groupOptions = optionsFor(groups, from, to);
   const peerGroupChoices = peerGroups.map((group) => ({ value: group.id, label: group.name }));
 
@@ -342,7 +342,7 @@ function LinkEditor({ descriptor, groups, actions, confirmDiscard }) {
           <${GroupCombobox} id="link-modal-to" groups=${groupOptions} value=${to} ariaLabel="To group"
             disabled=${busy || edit} onChange=${setTo} />
         </label>`}
-      ${!edit && targets && (target === 'peer' || !connected) && html`<${PeerOutcome} peer=${peer} group=${peerGroup} connected=${connected} reason=${targets.reason} />`}
+      ${!edit && targets && (target === 'peer' || !connected) && html`<${PeerOutcome} peer=${peer} group=${peerGroup} connected=${connected} reason=${targets.reason} bidir=${bidir} />`}
       ${remote && peer?.link_capable && typeof actions.openPropose === 'function' && html`<div class="proposal-hint ui-hint">Want to share groups or link several at once?
         <${Button} size="sm" variant="link" class="fa-link" id="link-modal-propose" disabled=${busy}
           onClick=${() => actions.openPropose({ peer: peer.peer, replace: true })}>Propose several items…<//></div>`}
@@ -355,7 +355,7 @@ function LinkEditor({ descriptor, groups, actions, confirmDiscard }) {
         <//>
       </label>
       ${!edit && html`
-        <label class="cron-create-enabled" id="link-modal-bidir-row" title="Also create the reverse link (TO → FROM) with the same mode in one call.">
+        <label class="cron-create-enabled" id="link-modal-bidir-row" title="Also create the reverse link (TO → FROM) with the same mode in one call. On by default; untick for a one-way link.">
           <input id="link-modal-bidir" type="checkbox" checked=${bidir} disabled=${busy}
             onChange=${(event) => setBidir(event.currentTarget.checked)} />
           ${remote

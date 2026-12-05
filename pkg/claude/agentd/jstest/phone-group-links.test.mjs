@@ -77,7 +77,7 @@ test('the rows: links leaving the group first, then coming in; across nodes name
   assert.deepEqual(mod.groupLinks({ links: [] }, 'webshop'), []);
 });
 
-test('＋ Link adds a link from the group to another here, with the reverse when asked', async (t) => {
+test('＋ Link adds a link from the group to another here, with the reverse by default', async (t) => {
   const { harness, q, dialog, button, net, notes } = await mount(t);
   assert.equal(q('.phone-links .phone-section-head').textContent.includes('Links · 4'), true);
   await harness.act(() => q('.phone-links-add').click());
@@ -89,7 +89,7 @@ test('＋ Link adds a link from the group to another here, with the reverse when
   const mode = dialog().querySelector('[name="link-mode"]');
   await pick(harness, mode, 'owners->members');
   const back = dialog().querySelector('[name="link-bidir"]');
-  await harness.act(() => { back.checked = true; harness.fireEvent(back, 'change'); });
+  assert.equal(back.hasAttribute('checked'), true, 'a new link is two-way by default');
   await harness.act(() => button('Link').click());
   await until(harness, () => !dialog(), 'the sheet closes');
   assert.deepEqual(net.writes(), [['POST', '/api/groups/webshop/links', { to: 'ops', mode: 'owners->members', bidir: true }]]);
@@ -115,7 +115,18 @@ test('across nodes: a peer\'s shared group, its approval said before sending', a
   assert.match(dialog().querySelector('[data-peer-note]').textContent, /Needs laptop's approval/);
   await harness.act(() => button('Send request').click());
   await until(harness, () => !dialog(), 'the sheet closes');
-  assert.deepEqual(net.writes(), [['POST', '/api/groups/webshop/links', { to_peer: 'peer-1', to_group_id: 'g9', mode: 'members->members', bidir: false }]]);
+  assert.deepEqual(net.writes(), [['POST', '/api/groups/webshop/links', { to_peer: 'peer-1', to_group_id: 'g9', mode: 'members->members', bidir: true }]]);
+});
+
+test('unticking the link back makes a one-way link', async (t) => {
+  const { harness, q, dialog, button, net } = await mount(t);
+  await harness.act(() => q('.phone-links-add').click());
+  await until(harness, () => dialog()?.querySelector('[name="link-bidir"]'), 'the add sheet');
+  const back = dialog().querySelector('[name="link-bidir"]');
+  await harness.act(() => { back.checked = false; harness.fireEvent(back, 'change'); });
+  await harness.act(() => button('Link').click());
+  await until(harness, () => !dialog(), 'the sheet closes');
+  assert.deepEqual(net.writes(), [['POST', '/api/groups/webshop/links', { to: 'docs', mode: 'members->members', bidir: false }]]);
 });
 
 test('a link\'s sheet changes its mode, and removes it after the desktop\'s question', async (t) => {

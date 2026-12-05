@@ -900,7 +900,9 @@ func dashboardAddLink(w http.ResponseWriter, r *http.Request, g *db.AgentGroup) 
 		http.Error(w, "no such target group "+body.To, http.StatusNotFound)
 		return
 	}
-	out, fail := addGroupLink(g, to, body, dashboardGranter)
+	// The operator may link either way; a peer-granted request is scoped to
+	// g, so it cannot also create an edge out of TO.
+	out, fail := addGroupLink(g, to, body, dashboardGranter, peerGrantFromRequest(r) == nil)
 	if fail != nil {
 		http.Error(w, fail.Msg, fail.Status)
 		return
