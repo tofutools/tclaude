@@ -20138,8 +20138,8 @@ body.wizard .gm-wait-field input { background: #1a1430; border-color: rgba(122, 
 }
 .decision-picture-zoom:hover, .decision-picture-zoom:focus-visible { background: rgba(0, 0, 0, 0.8); outline: 2px solid var(--ui-focus); }
 /* The compact card's labelled thumbnails: one per option with a picture. */
-.decision-thumbs.labelled { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
-.decision-option-thumbs { display: flex; gap: 6px; }
+.decision-thumbs.labelled { display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 4px; min-width: 0; max-width: 100%; }
+.decision-option-thumbs { display: flex; gap: 6px; min-width: 0; }
 .decision-option-thumb {
   flex: 1 1 0; min-width: 0; max-width: 160px; display: flex; flex-direction: column; padding: 0; overflow: hidden; cursor: pointer; text-align: left;
   border: 1px solid var(--ui-line); border-radius: 6px; background: var(--ui-card-inset-bg); color: var(--ui-text); font: inherit;
