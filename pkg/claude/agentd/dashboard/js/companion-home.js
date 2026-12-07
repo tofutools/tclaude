@@ -91,7 +91,7 @@ export function DismissAll({ queue, fetchImpl, notify }) {
 // DecideTab is every open decision, each as its whole form (decision-form.js)
 // since the window has the room: with several, a list beside (or above) the
 // selected one. Later moves on to the next.
-export function DecideTab({ instance, overlay, strip, close, minimize, snapshot, queue, askerName, fetchImpl, notify }) {
+export function DecideTab({ instance, overlay, strip, close, minimize, snapshot, queue, askerName, fetchImpl, notify, onAnswered = () => {} }) {
   const [picked, setPicked] = useState(0);
   const index = Math.max(0, queue.findIndex((decision) => decision.id === picked));
   const current = queue[index] || null;
@@ -115,7 +115,7 @@ export function DecideTab({ instance, overlay, strip, close, minimize, snapshot,
           <h3 class="decide-question">${current.subject || 'Decision'}</h3>
           <p class="decision-form-from">◆ Decision from <b>${askerName(current)}</b></p>
           <${DecisionForm} key=${current.id} decision=${current} fetchImpl=${fetchImpl} notify=${notify} from=${askerName(current)}
-            onLater=${next ? () => setPicked(next.id) : null} />
+            onDone=${() => onAnswered(current)} onLater=${next ? () => setPicked(next.id) : null} />
         </div>`}
       </div>
     </div>

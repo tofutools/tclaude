@@ -922,3 +922,62 @@ test('voice speaks a further decision from an agent already waiting on the opera
   const voice = await harness.importDashboardModule('js/companion-voice.js');
   assert.deepEqual(voice.decisionArrivals(new Map([[A, 7], [B, 0]]), new Map([[A, 9], [B, 0], ['new', 4]])), [A]);
 });
+
+// The "to decide" window stands on its own: with the Steward's window put
+// away, the queue opens in a window of its own, and answering the last
+// decision brings the Steward up only when the Steward asked it.
+async function answerTheLastDecision(t, from) {
+  const prefs = memoryPrefs({ 'tclaude.dash.companion.tabs': JSON.stringify([S]) });
+  const snapshot = { ...snapshotWith({ steward: true }), messages: [{ id: 20, from_agent: from, subject: 'Ship it?', options: ['Yes', 'No'] }] };
+  const ctx = await setup(t, { prefs, snapshot });
+  const { view, harness, snap, requests } = ctx;
+  assert.ok(!view.container.querySelector(SHOWN_WINDOW), 'the Steward\'s window starts put away');
+  await harness.act(() => harness.getByRole(view.container, 'button', { name: /1 decision to make/ }).click());
+  const shown = () => [...view.container.querySelectorAll(SHOWN_WINDOW)];
+  assert.equal(shown().length, 1, 'one window: the queue');
+  assert.ok(shown()[0].querySelector('.companion-decide-queue'), 'showing the queue');
+  assert.equal(shown()[0].querySelectorAll('[role="tab"]').length, 1, 'in a window of its own, not as a tab of the Steward\'s window');
+  const form = shown()[0].querySelector('.decision-form');
+  await harness.act(() => harness.fireEvent(form, 'keydown', { key: '1' }));
+  await harness.act(async () => { form.querySelector('.decision-send').click(); await new Promise((r) => setTimeout(r, 0)); });
+  assert.deepEqual(requests.find((r) => r.url === '/api/human-messages/reply').body, { id: 20, choice: 1, body: '' });
+  await harness.act(async () => { snap.value = { ...snap.value, messages: [{ ...snap.value.messages[0], decision: 'Yes' }] }; });
+  await harness.act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  return ctx;
+}
+
+test('answering the last decision from another agent closes the queue and opens no Steward window', async (t) => {
+  const { view } = await answerTheLastDecision(t, A);
+  assert.equal(view.container.querySelector('.companion-decide-queue'), null, 'the queue is gone');
+  assert.equal(view.container.querySelector(SHOWN_WINDOW), null, 'and the Steward\'s window stays put away');
+});
+
+test('answering the Steward\'s last decision shows the Steward\'s tab, without taking the keyboard', async (t) => {
+  const { view, harness } = await answerTheLastDecision(t, S);
+  assert.equal(view.container.querySelector('.companion-decide-queue'), null, 'the queue is gone');
+  const windows = [...view.container.querySelectorAll(SHOWN_WINDOW)];
+  assert.equal(windows.length, 1, 'the Steward is what shows');
+  assert.match(windows[0].querySelector('[role="tab"][aria-selected="true"]').textContent, /steward-k3x/);
+  const input = windows[0].querySelector('textarea, input');
+  assert.notEqual(harness.document.activeElement, input, 'the keyboard stays where it was');
+});
+
+test('a queue left in the Steward\'s window when it was put away opens without the Steward', async (t) => {
+  const prefs = memoryPrefs({ 'tclaude.dash.companion.tabs': JSON.stringify([S]) });
+  const ctx = await setup(t, { prefs, snapshot: snapshotWith({ steward: true }) });
+  const { view, harness, snap } = ctx;
+  await harness.act(() => harness.getByRole(view.container, 'button', { name: /steward-k3x: / }).click());
+  await harness.act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  assert.equal(view.container.querySelectorAll(SHOWN_WINDOW).length, 1, 'the Steward\'s window shows');
+  await harness.act(async () => { snap.value = { ...snap.value, messages: [{ id: 21, from_agent: A, subject: 'Ship it?', options: ['Yes', 'No'] }] }; });
+  await harness.act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  const steward = view.container.querySelector(SHOWN_WINDOW);
+  assert.equal(steward.querySelectorAll('[role="tab"]').length, 2, 'the queue joined the Steward\'s window');
+  await harness.act(() => harness.getByRole(steward, 'button', { name: 'Minimize (Ctrl .)' }).click());
+  assert.equal(view.container.querySelector(SHOWN_WINDOW), null, 'put away');
+  await harness.act(() => harness.getByRole(view.container, 'button', { name: /1 decision to make/ }).click());
+  const shown = [...view.container.querySelectorAll(SHOWN_WINDOW)];
+  assert.equal(shown.length, 1, 'one window shows');
+  assert.equal(shown[0].querySelectorAll('[role="tab"]').length, 1, 'the queue alone, out of the Steward\'s window');
+  assert.ok(shown[0].querySelector('.companion-decide-queue'));
+});
