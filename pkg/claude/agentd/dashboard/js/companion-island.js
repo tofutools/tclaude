@@ -51,6 +51,8 @@ import { viewportOf } from './overlay-window-model.js';
 import { CompanionViewChannel } from './companion-view-channel.js';
 import { GUIDE_FIND_STEP_MS, GUIDE_FIND_TIMEOUT_MS, GUIDE_MARK_PATIENCE_MS, GUIDE_SETTLE_MS, GUIDE_SHOW_MS, CUE_OPEN_UNFOCUSED_DELAY_MS, GuideOverlay, claimCueLock, claimCueOpen, cueOpenClaimed, cueOpenDue, cuePath, findGuideTarget, newCues } from './companion-guide.js';
 import { DecisionCard, openAccessPanel, requestStewardSummon, resumeAgent } from './companion-approval.js';
+import { DecisionDialog } from './decision-form.js';
+import { DecisionToast, clearDecideLink, decideLinkID, useDecisionArrivals, useDecisionTitle } from './decision-arrival.js';
 import { hasShownOverlay } from './overlay-stack.js';
 import { overlayExposeOpen } from './overlay-expose.js';
 import { isComposeMessageShortcut } from './terminal-interactions.js';
@@ -1105,6 +1107,19 @@ export function CompanionApp({
   const answered = [chipAgent, ...shownChats.map((tab) => agents.get(tab.agent))].filter(Boolean);
   const elsewhere = toApprove.filter((request) => !answered.some((agent) => approvalsFor({ access_requests: [request] }, agent).length));
   const askerName = (d) => agents.get(d.from_agent)?.name || d.from_title || 'an agent';
+  // A decision that arrives while the page is open is announced (a toast,
+  // then a ringing chip); one the address names (a push's link) opens.
+  const arrivals = useDecisionArrivals(queue);
+  const [answering, setAnswering] = useState(null);
+  useDecisionTitle(queue.length, win);
+  useEffect(() => {
+    const id = decideLinkID(win);
+    if (!id) return;
+    clearDecideLink(win);
+    const named = queue.find((decision) => decision.id === id);
+    if (named) setAnswering(named);
+    else notify('That decision is no longer waiting: it was answered or dismissed. Messages has it.', false);
+  }, []);
   const hidden = heldAgents.filter((agent) => !shownChats.some((tab) => tab.agent === agent.agentId));
   const needsCount = hidden.filter((agent) => statusOf(agent) === 'needs').length;
   const peekTarget = peek ? agents.get(peek.agentId) : null;
@@ -1137,6 +1152,20 @@ export function CompanionApp({
     class=${`companion-chip-slot companion-spot-${spot}${near ? ' near' : ''}`} data-chip-spot=${spot}
     style=${`width:${width}px;${left === undefined ? `height:${height}px` : `left:${left}px`}`} aria-hidden="true"></div>`);
 
+  const openQueue = () => {
+    arrivals.opened();
+    const tab = decideTab();
+    // A queue left in the Steward's window when it was put away comes out
+    // of it, so showing the queue never brings the Steward back up.
+    if (!queueUp && landing?.tabs.some((other) => other.id === tab.id)) closeOverlayTab(tab.id);
+    openTabInWindow(queueUp ? queueWindow : '', COMPANION_PLACEMENT_PREF, tab);
+  };
+  // Answer on the toast: one decision opens its form, several the queue.
+  const answerArrivals = () => {
+    const only = arrivals.fresh.length === 1 ? arrivals.fresh[0] : null;
+    if (only) { arrivals.opened(); setAnswering(only); } else openQueue();
+  };
+
   const chips = stewardsOn && !stewardShown && html`<div ref=${chipRow} class=${`companion-chips companion-spot-${shownSpot}${inFooter ? ' compact' : ''}${chipDrag.slots ? ' dragging' : ''}`}
     style=${inFooter ? `left:${footerSpotLeft(shownSpot, footerRest.room, footerRest.width)}px` : null}
     role="toolbar" aria-label="Companions" onPointerDown=${chipDrag.onPointerDown} onClickCapture=${chipDrag.onClickCapture}>
@@ -1165,17 +1194,10 @@ export function CompanionApp({
         ${status === 'needs' ? html`<span class="companion-chip-needs">${behind ? 'needs you' : approvals(chipAgent).length ? '🔑 approval' : decisions(chipAgent).length ? 'decide' : 'needs you'}</span>` : html`<${StatusDot} status=${status} />`}
       </button>`;
     })()}
-    ${queue.length > 0 && html`<button data-ui-exempt type="button" class="companion-chip companion-chip-decide"
+    ${queue.length > 0 && html`<button data-ui-exempt type="button" class=${`companion-chip companion-chip-decide${arrivals.ringing ? ' ringing' : ''}`}
       aria-label=${`${queue.length} ${queue.length === 1 ? 'decision' : 'decisions'} to make. Open them`}
       title="Agents are waiting for you to choose"
-      onClick=${() => {
-        stopPeek();
-        const tab = decideTab();
-        // A queue left in the Steward's window when it was put away comes out
-        // of it, so showing the queue never brings the Steward back up.
-        if (!queueUp && landing?.tabs.some((other) => other.id === tab.id)) closeOverlayTab(tab.id);
-        openTabInWindow(queueUp ? queueWindow : '', COMPANION_PLACEMENT_PREF, tab);
-      }}>
+      data-decide-chip=${''} onClick=${() => { stopPeek(); openQueue(); }}>
       <span class="companion-decide-mark" aria-hidden="true">◆</span><span class="companion-chip-name">${queue.length} to decide</span>
     </button>`}
     ${elsewhere.length > 0 && html`<button data-ui-exempt type="button" class="companion-chip companion-chip-decide"
@@ -1264,6 +1286,10 @@ export function CompanionApp({
     <${OverlayTabMenu} notify=${notify} />
     ${chipSlots}
     ${chips}
+    <${DecisionToast} fresh=${arrivals.fresh} askerName=${askerName} win=${win}
+      onAnswer=${answerArrivals} onGone=${arrivals.settle} />
+    ${answering && html`<${DecisionDialog} key=${answering.id} decision=${answering} fetchImpl=${fetchImpl} notify=${notify}
+      from=${askerName(answering)} onClose=${() => setAnswering(null)} />`}
     ${annotation.overlay}
     ${needsCount > 0 && html`<span class="companion-sr" role="status">${needsCount} companion${needsCount === 1 ? '' : 's'} need you</span>`}
     <${CompanionViewChannel} activeTab=${activeTab} notify=${notify} fetchImpl=${fetchImpl} win=${win} />

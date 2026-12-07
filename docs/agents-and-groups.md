@@ -542,6 +542,13 @@ attachments stay in the gallery above. FILE is attached if no `--attach`
 names it; the files are then published separately, so `--zip` does not
 combine with it.
 
+A decision that arrives while the dashboard is open is announced at the top
+of the page: who asks and what, with Answer (the decision's form) and Later.
+The toast never takes the keyboard. After a few seconds in view it flies into
+the "N to decide" chip, which keeps a pulsing ring until the queue is opened,
+and the page title reads "◆ N · tclaude" while decisions wait. A pushed
+decision opens its own form when tapped (`/?decide=<id>`).
+
 ## What a spawned agent receives
 
 A freshly spawned agent's first-turn welcome and inbox briefing are

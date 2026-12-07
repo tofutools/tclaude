@@ -41,7 +41,8 @@ import (
 var humanMsgNotify = notify.SendHumanMessage
 
 // humanQuestionNotify is humanMsgNotify for a message that waits on the
-// operator's answer (notify.SendHumanQuestion).
+// operator's answer (notify.SendHumanQuestion); link is the dashboard path
+// that answers it.
 var humanQuestionNotify = notify.SendHumanQuestion
 
 // notifyHumanRequest is the POST /v1/notify-human body.
@@ -267,7 +268,7 @@ func handleNotifyHuman(w http.ResponseWriter, r *http.Request) {
 			"failed to record message: "+err.Error())
 		return
 	}
-	dispatchHumanFor(m.Options)(callerConv, fromTitle, groupName, body.Subject, body.Body)
+	dispatchHumanFor(id, m.Options)(callerConv, fromTitle, groupName, body.Subject, body.Body)
 	mirrorHumanMessage(id)
 	writeJSON(w, http.StatusOK, map[string]any{"id": id, "delivered": true})
 }
@@ -419,7 +420,7 @@ func handleNotifyHumanAttachment(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "io", "record attachment: "+err.Error())
 		return
 	}
-	dispatchHumanFor(message.Options)(callerConv, fromTitle, groupName, meta.Subject, meta.Body)
+	dispatchHumanFor(id, message.Options)(callerConv, fromTitle, groupName, meta.Subject, meta.Body)
 	mirrorHumanMessage(id)
 	names := make([]string, 0, len(attachments))
 	for _, a := range attachments {
@@ -776,15 +777,21 @@ func dispatchHumanMessageNotification(fromConv, fromTitle, groupName, subject, b
 // dispatchHumanQuestionNotification is dispatchHumanMessageNotification for
 // a message that waits on the operator's answer: a decision card, or a
 // process step waiting on a person.
-func dispatchHumanQuestionNotification(fromConv, fromTitle, groupName, subject, body string) {
-	dispatchHumanNote(humanQuestionNotify, fromConv, fromTitle, groupName, subject, body)
+// Its push opens the question's form (notify.DecisionLink).
+func dispatchHumanQuestionNotification(id int64, fromConv, fromTitle, groupName, subject, body string) {
+	link := notify.DecisionLink(id)
+	dispatchHumanNote(func(sender, title, group, subject, body string) {
+		humanQuestionNotify(link, sender, title, group, subject, body)
+	}, fromConv, fromTitle, groupName, subject, body)
 }
 
 // dispatchHumanFor picks the dispatch for a message: a question when it
 // offers the operator options to choose from.
-func dispatchHumanFor(options []string) func(fromConv, fromTitle, groupName, subject, body string) {
+func dispatchHumanFor(id int64, options []string) func(fromConv, fromTitle, groupName, subject, body string) {
 	if len(options) > 0 {
-		return dispatchHumanQuestionNotification
+		return func(fromConv, fromTitle, groupName, subject, body string) {
+			dispatchHumanQuestionNotification(id, fromConv, fromTitle, groupName, subject, body)
+		}
 	}
 	return dispatchHumanMessageNotification
 }

@@ -336,10 +336,15 @@ func SendHumanMessage(senderSessionID, fromTitle, group, subject, body string) {
 // SendHumanQuestion is SendHumanMessage for a message that waits on the
 // operator's answer: a decision card, or a process step waiting on a
 // person. The desktop treats it as any message; a push files it under
-// operator_questions, which is on by default.
-func SendHumanQuestion(senderSessionID, fromTitle, group, subject, body string) {
-	sendHumanMessage(config.PushOperatorQuestions, senderSessionID, fromTitle, group, subject, body)
+// operator_questions, which is on by default, and opens link (the
+// dashboard path that answers it, "" for the Messages tab).
+func SendHumanQuestion(link, senderSessionID, fromTitle, group, subject, body string) {
+	sendHumanMessageAt(config.PushOperatorQuestions, link, senderSessionID, fromTitle, group, subject, body)
 }
+
+// DecisionLink is the dashboard path that opens decision id's form: the
+// link a question's push opens.
+func DecisionLink(id int64) string { return fmt.Sprintf("/?decide=%d", id) }
 
 // SendOperatorQuestion pushes a taskboard ask-operator question: who asks,
 // in which group, and the question's title. askerID names the asker for the
@@ -359,12 +364,19 @@ func SendOperatorQuestion(askerID, fromTitle, group, question string) {
 }
 
 func sendHumanMessage(category, senderSessionID, fromTitle, group, subject, body string) {
+	sendHumanMessageAt(category, "", senderSessionID, fromTitle, group, subject, body)
+}
+
+func sendHumanMessageAt(category, link, senderSessionID, fromTitle, group, subject, body string) {
 	cfg, err := config.Load()
 	if err != nil {
 		return
 	}
 	// A push carries who and the subject, never the message itself.
 	note := humanMessagePushNote(category, fromTitle, group, subject)
+	if link != "" {
+		note.url = link
+	}
 	note.asker = askerKey(senderSessionID, group)
 	if category == config.PushOperatorQuestions {
 		note.urgency = "high"

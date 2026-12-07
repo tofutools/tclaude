@@ -612,3 +612,44 @@ body.solo .voice-wake { left: 40%; top: 4px; max-width: 58vw; padding: 2px 8px; 
   position: fixed; z-index: var(--z-popover); pointer-events: none; padding: 4px 8px; border-radius: 6px; font-size: 12px; white-space: nowrap;
   background: var(--cmp-bg); color: var(--cmp-text); border: 1px solid var(--cmp-blue); box-shadow: 0 8px 20px rgba(0, 0, 0, .6);
 }
+
+/* A decision arriving (decision-arrival.js): a toast at the top centre that
+   later flies into the "to decide" chip, and the chip's ring until opened. */
+.decision-toast {
+  position: fixed; top: 56px; left: 50%; z-index: var(--z-popover); transform: translateX(-50%);
+  width: min(560px, calc(100vw - 24px)); box-sizing: border-box; display: flex; align-items: center; gap: 12px;
+  padding: 11px 14px 13px; border-radius: 12px; border: 1px solid var(--cmp-blue); background: #0f1b2d; color: var(--ui-text);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55), 0 0 0 4px color-mix(in srgb, var(--cmp-blue) 22%, transparent);
+  animation: decision-toast-in 320ms cubic-bezier(.2, .9, .3, 1.2) both;
+}
+.decision-toast-mark { font-size: 20px; color: var(--cmp-blue); }
+.decision-toast-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.decision-toast-text b { color: var(--ui-text-strong); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.decision-toast-text span { color: var(--ui-muted-text); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.decision-toast-clock {
+  position: absolute; left: 12px; right: 12px; bottom: 4px; height: 2px; border-radius: 2px; background: var(--cmp-blue);
+  transform-origin: left; animation-name: decision-toast-clock; animation-timing-function: linear; animation-fill-mode: forwards;
+}
+.decision-toast.leaving { animation: decision-toast-fly var(--decision-fly-ms, 650ms) cubic-bezier(.5, 0, .7, .4) forwards; pointer-events: none; }
+.decision-toast.fading { animation: decision-toast-fade 400ms ease forwards; pointer-events: none; }
+@keyframes decision-toast-in { from { transform: translate(-50%, -24px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
+@keyframes decision-toast-clock { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+/* An arc: out sideways first, then down into the chip, shrinking. */
+@keyframes decision-toast-fly {
+  0% { transform: translate(-50%, 0) scale(1); opacity: 1; }
+  45% { transform: translate(calc(-50% + var(--decision-fly-x) * 0.75), calc(var(--decision-fly-y) * 0.2)) scale(0.55); opacity: 0.9; }
+  100% { transform: translate(calc(-50% + var(--decision-fly-x)), var(--decision-fly-y)) scale(0.08); opacity: 0.2; }
+}
+@keyframes decision-toast-fade { to { opacity: 0; } }
+.companion-chip-decide.ringing { animation: decision-chip-ring 1.6s ease-out infinite; }
+@keyframes decision-chip-ring {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--cmp-blue) 70%, transparent); }
+  70% { box-shadow: 0 0 0 12px color-mix(in srgb, var(--cmp-blue) 0%, transparent); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .decision-toast { animation: decision-toast-fade 1ms reverse both; }
+  .decision-toast.leaving { animation: decision-toast-fade 300ms ease forwards; }
+  .decision-toast-clock { display: none; }
+  .companion-chip-decide.ringing { animation: none; box-shadow: 0 0 0 3px var(--cmp-blue), 0 0 0 7px color-mix(in srgb, var(--cmp-blue) 30%, transparent); }
+}

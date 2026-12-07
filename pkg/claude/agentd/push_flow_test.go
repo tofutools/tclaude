@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -487,9 +488,14 @@ func TestPush_QuestionsForTheOperatorArePushedMessagesAreNot(t *testing.T) {
 	got = drainPushes(t, p.svc, 1)
 	assert.Equal(t, "tclaude: Ship on Friday?", got[0].Payload.Title, "a new window: the question itself")
 
-	notifyHuman := func(body map[string]any) {
+	notifyHuman := func(body map[string]any) int64 {
 		rec := testharness.Serve(h.f.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/notify-human", body), h.worker))
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var created struct {
+			ID int64 `json:"id"`
+		}
+		testharness.DecodeJSON(t, rec, &created)
+		return created.ID
 	}
 	notifyHuman(map[string]any{"subject": "Status", "body": "CI is green."})
 	agentd.WaitForBackgroundForTest()
@@ -497,9 +503,10 @@ func TestPush_QuestionsForTheOperatorArePushedMessagesAreNot(t *testing.T) {
 	assert.Empty(t, p.svc.pushes(), "a plain message is off for push by default")
 
 	p.advance(2 * time.Minute)
-	notifyHuman(map[string]any{"subject": "Layout?", "body": "Pick one.", "options": []string{"Tabs", "Sidebar"}})
+	id := notifyHuman(map[string]any{"subject": "Layout?", "body": "Pick one.", "options": []string{"Tabs", "Sidebar"}})
 	got = drainPushes(t, p.svc, 1)
 	assert.Equal(t, "tclaude: Layout?", got[0].Payload.Title, "a decision card waits on the operator")
+	assert.Equal(t, fmt.Sprintf("/?decide=%d", id), got[0].Payload.URL, "a tap opens the decision's form")
 	assert.NotContains(t, got[0].Payload.Body, "Pick one.")
 }
 

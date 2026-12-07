@@ -120,7 +120,7 @@ mutes. Desktop banners and push therefore never force each other on.
 | Category | Default | Pushed when |
 |---|---|---|
 | `access_requests` | on | an agent's `--ask-human` / sudo request waits for approval |
-| `operator_questions` | on | a question waits for your answer: a taskboard `ask-operator` question, a `notify-human` decision card (with options), a process step waiting on a person |
+| `operator_questions` | on | a question waits for your answer: a taskboard `ask-operator` question, a `notify-human` decision card (with options, whose push opens its form), a process step waiting on a person |
 | `awaiting_permission` | on | an agent waits for a tool permission |
 | `awaiting_input` | on | an agent asked you something in its harness (Claude Code's question dialog, Codex's user-input request), not an ordinary end of turn |
 | `human_messages` | off | any other `notify-human` message (often a status update) |
