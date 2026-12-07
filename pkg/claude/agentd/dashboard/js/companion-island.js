@@ -1121,6 +1121,8 @@ export function CompanionApp({
   useEffect(() => {
     const tab = decideTab();
     const there = overlayTabs.peek().some((other) => other.id === tab.id);
+    // An answer counts only for the queue it was given in.
+    if (!there) lastAnswered.current = null;
     if (!queue.length && there) {
       const answered = lastAnswered.current;
       lastAnswered.current = null;
@@ -1166,7 +1168,14 @@ export function CompanionApp({
     ${queue.length > 0 && html`<button data-ui-exempt type="button" class="companion-chip companion-chip-decide"
       aria-label=${`${queue.length} ${queue.length === 1 ? 'decision' : 'decisions'} to make. Open them`}
       title="Agents are waiting for you to choose"
-      onClick=${() => { stopPeek(); openTabInWindow(queueUp ? queueWindow : '', COMPANION_PLACEMENT_PREF, decideTab()); }}>
+      onClick=${() => {
+        stopPeek();
+        const tab = decideTab();
+        // A queue left in the Steward's window when it was put away comes out
+        // of it, so showing the queue never brings the Steward back up.
+        if (!queueUp && landing?.tabs.some((other) => other.id === tab.id)) closeOverlayTab(tab.id);
+        openTabInWindow(queueUp ? queueWindow : '', COMPANION_PLACEMENT_PREF, tab);
+      }}>
       <span class="companion-decide-mark" aria-hidden="true">◆</span><span class="companion-chip-name">${queue.length} to decide</span>
     </button>`}
     ${elsewhere.length > 0 && html`<button data-ui-exempt type="button" class="companion-chip companion-chip-decide"

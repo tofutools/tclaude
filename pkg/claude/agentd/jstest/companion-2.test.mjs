@@ -961,3 +961,23 @@ test('answering the Steward\'s last decision shows the Steward\'s tab, without t
   const input = windows[0].querySelector('textarea, input');
   assert.notEqual(harness.document.activeElement, input, 'the keyboard stays where it was');
 });
+
+test('a queue left in the Steward\'s window when it was put away opens without the Steward', async (t) => {
+  const prefs = memoryPrefs({ 'tclaude.dash.companion.tabs': JSON.stringify([S]) });
+  const ctx = await setup(t, { prefs, snapshot: snapshotWith({ steward: true }) });
+  const { view, harness, snap } = ctx;
+  await harness.act(() => harness.getByRole(view.container, 'button', { name: /steward-k3x: / }).click());
+  await harness.act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  assert.equal(view.container.querySelectorAll(SHOWN_WINDOW).length, 1, 'the Steward\'s window shows');
+  await harness.act(async () => { snap.value = { ...snap.value, messages: [{ id: 21, from_agent: A, subject: 'Ship it?', options: ['Yes', 'No'] }] }; });
+  await harness.act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  const steward = view.container.querySelector(SHOWN_WINDOW);
+  assert.equal(steward.querySelectorAll('[role="tab"]').length, 2, 'the queue joined the Steward\'s window');
+  await harness.act(() => harness.getByRole(steward, 'button', { name: 'Minimize (Ctrl .)' }).click());
+  assert.equal(view.container.querySelector(SHOWN_WINDOW), null, 'put away');
+  await harness.act(() => harness.getByRole(view.container, 'button', { name: /1 decision to make/ }).click());
+  const shown = [...view.container.querySelectorAll(SHOWN_WINDOW)];
+  assert.equal(shown.length, 1, 'one window shows');
+  assert.equal(shown[0].querySelectorAll('[role="tab"]').length, 1, 'the queue alone, out of the Steward\'s window');
+  assert.ok(shown[0].querySelector('.companion-decide-queue'));
+});
