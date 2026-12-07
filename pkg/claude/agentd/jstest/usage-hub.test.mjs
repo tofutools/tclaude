@@ -354,7 +354,9 @@ test('quota sparkline geometry spans the whole window and runs dry from the pred
   assert.equal(noLength.to, at(reset));
 
   // A forecast that holds until the reset draws to the reset and never runs dry.
-  const calm = sparkGeometry(weekPoints, { ...weekly, status: 'after_reset', rate_pct_per_hour: 0.2 }, now, week / 1000);
+  const calm = sparkGeometry(weekPoints, {
+    ...weekly, status: 'after_reset', rate_pct_per_hour: 0.2, hits_limit_at: new Date(now + 190 * hour).toISOString(),
+  }, now, week / 1000);
   assert.equal(calm.hit, null);
   assert.equal(calm.dry, null);
   assert.equal(calm.forecastEnd, at(reset));
@@ -374,6 +376,15 @@ test('quota sparkline geometry spans the whole window and runs dry from the pred
     { status: 'projected', hits_limit_at: '2026-12-30T00:00:00Z', rate_pct_per_hour: 0.1 }, at('2026-12-07T12:05:00Z'));
   assert.equal(open.from, at('2026-12-07T11:00:00Z'));
   assert.equal(open.to, at('2026-12-07T12:05:00Z'), 'a limit more than a week out does not stretch the axis');
+
+  // No reset and a limit inside the week: the axis ends on the server's
+  // predicted limit and the marker sits exactly there, with nothing dry after.
+  const nearHit = '2026-12-08T00:00:00Z';
+  const soon = sparkGeometry(fivePoints.map(({ at: when, pct }) => ({ at: when, pct: pct / 2 })),
+    { status: 'projected', hits_limit_at: nearHit, rate_pct_per_hour: 4 }, at('2026-12-07T12:05:00Z'));
+  assert.equal(soon.to, at(nearHit));
+  assert.equal(soon.hit, at(nearHit));
+  assert.equal(soon.dry, null);
 });
 
 test('Overview spend chart: a click keeps reading the clicked day and leaving clears it', async (t) => {

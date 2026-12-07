@@ -318,8 +318,12 @@ export function sparkGeometry(points, forecast, now, durationSeconds = 0) {
   const projectedAt = (at) => Math.min(100, last.pct + rate * (at - lastAt) / 3_600_000);
   let hit = null;
   if (last.pct >= 100) hit = lastAt;
-  else if (rate > 0) hit = lastAt + (100 - last.pct) / rate * 3_600_000;
-  if (hit !== null && hit >= projectTo) hit = null;
+  else if (rate > 0) {
+    // The server's own prediction when it has one, so the marker agrees
+    // with the status line (and with a no-reset axis that ends on it).
+    hit = Number.isFinite(predictedHit) ? predictedHit : lastAt + (100 - last.pct) / rate * 3_600_000;
+  }
+  if (hit !== null && hit > projectTo) hit = null;
   const forecastEnd = hit ?? projectTo;
   return {
     points: shown, from, to, span: Math.max(1, to - from), last, lastAt, rate, reset, projectTo, hit,
