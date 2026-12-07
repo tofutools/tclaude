@@ -342,6 +342,16 @@ func saveStewardCarry(convID string, before map[string]db.PermissionOverride, ef
 		if !chosen {
 			keep = wasStored
 		}
+		// Taking a grant off this Steward while keeping it for future ones: the
+		// stored row stays as it is.
+		if effect == "default" && chosen && keep {
+			continue
+		}
+		// Revoking this Steward's grant never lifts a deny stored for future
+		// ones, whatever choice came with it: that is the Config editor's.
+		if effect == "default" && stored[slug].Effect == db.PermEffectDeny {
+			continue
+		}
 		// The editor posts every row, and this instance holding its level grant
 		// says nothing about a deny stored for later Stewards: only a row that
 		// changed, or one with a choice made, speaks for them.
@@ -734,6 +744,10 @@ type stewardElevation struct {
 	// Inherited ones come from a group, shared with other members, or from
 	// group ownership.
 	Inherited []string `json:"inherited,omitempty"`
+	// InheritedFrom names, per inherited slug, the groups whose grants give it,
+	// so the band can open that group's permissions. A slug held through
+	// ownership alone, or kept from a group the agent left, has no entry.
+	InheritedFrom map[string][]string `json:"inherited_from,omitempty"`
 }
 
 // stewardElevations reads each live Steward's effective access through the
@@ -771,7 +785,34 @@ func stewardElevationOf(cfg *config.Config, state permissionsState, conv string)
 			elevation.Inherited = append(elevation.Inherited, slug)
 		}
 	}
+	if len(elevation.Inherited) > 0 {
+		elevation.InheritedFrom = inheritedGroupNames(loadPermSources(conv), elevation.Inherited)
+	}
 	return elevation
+}
+
+// inheritedGroupNames maps each slug to the groups that grant it through
+// membership, sorted and without repeats; nil when none does.
+func inheritedGroupNames(src permSources, slugs []string) map[string][]string {
+	var out map[string][]string
+	for _, slug := range slugs {
+		var names []string
+		for _, row := range src.groupRows[slug] {
+			if row.Retained || row.GroupName == "" || slices.Contains(names, row.GroupName) {
+				continue
+			}
+			names = append(names, row.GroupName)
+		}
+		if len(names) == 0 {
+			continue
+		}
+		slices.Sort(names)
+		if out == nil {
+			out = map[string][]string{}
+		}
+		out[slug] = names
+	}
+	return out
 }
 
 func hasAnyPrefix(source string, prefixes ...permSource) bool {

@@ -119,54 +119,137 @@ test('the Steward goes by the name the operator gave it', async () => {
   assert.equal(agents.get(B).name, 'worker', 'only the Steward');
 });
 
-test('elevated access shows on the agent, and End ends only its sudo', async (t) => {
+// elevatedBand opens the Steward's window and gives it elevated access, with the
+// calls its controls make recorded.
+async function elevatedBand(t, elevated, { openPermissions = null, openGroupPermissions = null } = {}) {
   const snapshot = snapshotWith({ steward: true });
-  const prefs = memoryPrefs();
   const calls = [];
   const fetchImpl = async (url, options = {}) => {
-    calls.push({ url: String(url), method: options.method, body: options.body });
+    calls.push({ url: String(url), method: options.method, body: options.body ? JSON.parse(options.body) : undefined });
     return { ok: true, status: 200, json: async () => ({}), text: async () => '' };
   };
-  const { view, harness, snap, controller } = await setup(t, { snapshot, prefs, fetchImpl });
+  const { view, harness, snap, controller } = await setup(t, { snapshot, prefs: memoryPrefs(), fetchImpl, openPermissions, openGroupPermissions });
   const m = await harness.importDashboardModule('js/companion-model.js');
   const steward = [...m.companionAgents(snapshot).values()].find((agent) => agent.steward);
   assert.equal(m.elevatedAccess(snapshot, steward), null, 'nothing beyond the usual');
   await harness.act(() => controller().open(steward.agentId));
   await harness.act(async () => { await new Promise((r) => setTimeout(r, 0)); });
-  await harness.act(async () => {
-    snap.value = {
-      ...snap.value,
-      sudo: [{ id: 7, agent_id: steward.agentId, slug: 'agent.spawn', remaining_seconds: 700 }, { id: 8, agent_id: 'agt_other', slug: 'node.exec', remaining_seconds: 5 }],
-      steward_elevated: { [steward.agentId]: { standing: ['host.read'], inherited: ['groups.admin'] } },
-    };
-  });
-  const band = view.container.querySelector('.companion-elevated');
-  assert.match(band.textContent, /agent\.spawn 12 min left/);
-  assert.match(band.textContent, /host\.read standing/);
-  assert.match(band.textContent, /groups\.admin from a group/);
-  assert.doesNotMatch(band.textContent, /node\.exec/, 'another agent\'s grant');
-  await harness.act(async () => {
-    band.querySelector('button').click();
-    await new Promise((r) => setTimeout(r, 0));
-  });
-  assert.deepEqual(calls.map((call) => `${call.method} ${call.url}`).filter((line) => line.includes('/api/sudo') || line.includes('/api/permissions')),
-    [`DELETE /api/sudo?agent_id=${encodeURIComponent(steward.agentId)}`], 'End touches sudo and nothing permanent');
+  const set = (value) => harness.act(async () => { snap.value = { ...snap.value, ...value(steward) }; });
+  await set(elevated);
+  const band = () => view.container.querySelector('.companion-elevated');
+  const click = (node) => harness.act(async () => { node.click(); await new Promise((r) => setTimeout(r, 0)); });
+  const button = (pattern) => [...band().querySelectorAll('button')].find((node) => pattern.test(node.getAttribute('aria-label') || node.textContent));
+  const writes = () => calls.filter((call) => call.url.startsWith('/api/sudo') || call.url === '/api/permissions')
+    .map((call) => `${call.method} ${call.url}${call.body ? ` ${JSON.stringify(call.body)}` : ''}`);
+  return { steward, band, click, button, writes, set, harness };
+}
 
-  await harness.act(async () => { snap.value = { ...snap.value, sudo: [{ id: 7, agent_id: steward.agentId, slug: 'agent.spawn', remaining_seconds: 700, carried: true }, { id: 9, agent_id: steward.agentId, slug: 'agent.stop', remaining_seconds: 700 }] }; });
-  const stored = view.container.querySelector('.companion-elevated');
-  assert.match(stored.textContent, /agent\.spawn 12 min left, all future Stewards: ending it ends it for them too/);
-  assert.doesNotMatch(stored.textContent, /agent\.stop 12 min left, all/, 'an instance grant says nothing about Stewards');
-  assert.match(stored.querySelector('button').title, /stored for future Stewards/);
-  const deletes = () => calls.filter((call) => call.method === 'DELETE').length;
-  const before = deletes();
-  await harness.act(async () => { stored.querySelector('button').click(); await new Promise((r) => setTimeout(r, 0)); });
-  assert.equal(deletes(), before + 1);
-  assert.equal(calls.filter((call) => call.url === '/api/permissions').length, 0);
+test('one elevated grant is one line with its own actions and Manage…', async (t) => {
+  const opened = [];
+  const { steward, band, click, button } = await elevatedBand(t, (agent) => ({ steward_elevated: { [agent.agentId]: { standing: ['host.read'] } } }),
+    { openPermissions: (conv, label) => opened.push([conv, label]) });
+  assert.ok(band().classList.contains('elevated-one'));
+  assert.match(band().textContent, /host\.read standing/);
+  assert.equal(band().querySelector('.elevated-toggle'), null, 'one grant does not fold');
+  // The wizard skin's words are there for its stylesheet to show.
+  assert.match(band().querySelector('.theme-copy-wizard').textContent, /Empowered/);
+  await click(button(/Manage/));
+  assert.deepEqual(opened, [[steward.convId, steward.name]], 'Manage… opens this agent\'s permissions');
+});
 
-  await harness.act(async () => { snap.value = { ...snap.value, sudo: [] }; });
-  const left = view.container.querySelector('.companion-elevated');
-  assert.match(left.textContent, /host\.read standing/);
-  assert.equal(left.querySelector('button'), null, 'no temporary sudo, nothing to end');
+test('Revoke on a standing grant asks first, then sets it back to Default', async (t) => {
+  const { steward, band, click, button, writes } = await elevatedBand(t, (agent) => ({ steward_elevated: { [agent.agentId]: { standing: ['host.read'] } } }));
+  await click(button(/Revoke host\.read/));
+  assert.deepEqual(writes(), [], 'nothing is revoked before the confirm');
+  assert.match(band().querySelector('.elevated-confirm').textContent, /Revoke\?/);
+  assert.equal(band().querySelector('.elevated-revoke-scope'), null, 'nothing stored, nothing to choose');
+  await click(band().querySelector('.elevated-revoke-cancel'));
+  assert.equal(band().querySelector('.elevated-confirm'), null, 'Cancel backs out');
+  assert.deepEqual(writes(), []);
+  await click(button(/Revoke host\.read/));
+  await click(band().querySelector('.elevated-revoke-confirm'));
+  assert.deepEqual(writes(), [`POST /api/permissions ${JSON.stringify({ conv: steward.convId, overrides: { 'host.read': 'default' } })}`]);
+});
+
+test('a stored grant\'s Revoke asks whether future Stewards keep it', async (t) => {
+  const stored = (agent) => ({
+    steward_elevated: { [agent.agentId]: { standing: ['host.read'] } },
+    steward_access: { convs: [agent.convId], config: [], carried: { 'host.read': 'grant' } },
+  });
+  const { steward, band, click, button, writes, harness } = await elevatedBand(t, stored);
+  assert.match(band().textContent, /host\.read standing · also future Stewards/);
+  await click(button(/Revoke host\.read/));
+  const scope = band().querySelector('.elevated-revoke-scope');
+  assert.deepEqual([...scope.options].map((option) => option.textContent), ['Also future Stewards', 'This Steward only']);
+  [...scope.options].forEach((option) => option.removeAttribute('selected'));
+  scope.options[1].setAttribute('selected', '');
+  await harness.act(() => harness.fireEvent(scope, 'change'));
+  await click(band().querySelector('.elevated-revoke-confirm'));
+  assert.deepEqual(writes(), [`POST /api/permissions ${JSON.stringify({ conv: steward.convId, overrides: { 'host.read': 'default' }, carry: { 'host.read': true } })}`],
+    'this Steward only keeps what is stored');
+});
+
+test('a stored grant\'s Revoke ends it for future Stewards by default, as Default always has', async (t) => {
+  const { steward, band, click, button, writes } = await elevatedBand(t, (agent) => ({
+    steward_elevated: { [agent.agentId]: { standing: ['host.read'] } },
+    steward_access: { convs: [agent.convId], config: [], carried: { 'host.read': 'grant' } },
+  }));
+  await click(button(/Revoke host\.read/));
+  await click(band().querySelector('.elevated-revoke-confirm'));
+  assert.deepEqual(writes(), [`POST /api/permissions ${JSON.stringify({ conv: steward.convId, overrides: { 'host.read': 'default' }, carry: { 'host.read': false } })}`]);
+});
+
+test('a deny stored for future Stewards is not offered to revoke for them', async (t) => {
+  const { steward, band, click, button, writes } = await elevatedBand(t, (agent) => ({
+    steward_elevated: { [agent.agentId]: { standing: ['host.read'] } },
+    steward_access: { convs: [agent.convId], config: [], carried: { 'host.read': 'deny' } },
+  }));
+  assert.doesNotMatch(band().textContent, /also future Stewards/);
+  await click(button(/Revoke host\.read/));
+  assert.equal(band().querySelector('.elevated-revoke-scope'), null);
+  await click(band().querySelector('.elevated-revoke-confirm'));
+  assert.deepEqual(writes(), [`POST /api/permissions ${JSON.stringify({ conv: steward.convId, overrides: { 'host.read': 'default' } })}`]);
+});
+
+test('several grants fold into a count; each row extends, ends, revokes or links', async (t) => {
+  const groups = [];
+  const { steward, band, click, button, writes } = await elevatedBand(t, (agent) => ({
+    sudo: [{ id: 7, agent_id: agent.agentId, slug: 'agent.spawn', remaining_seconds: 700, carried: true }, { id: 8, agent_id: 'agt_other', slug: 'node.exec', remaining_seconds: 5 }],
+    steward_elevated: { [agent.agentId]: { standing: ['host.read'], inherited: ['groups.admin', 'human.notify'], inherited_from: { 'groups.admin': ['ops'] } } },
+  }), { openGroupPermissions: (group) => groups.push(group) });
+  assert.ok(band().classList.contains('elevated-many'));
+  assert.match(band().querySelector('.elevated-count').textContent, /4 grants/);
+  assert.match(band().textContent, /1 sudo, 12 min left/, 'folded, it says when sudo ends');
+  assert.equal(band().querySelector('.elevated-rows'), null);
+  assert.doesNotMatch(band().textContent, /node\.exec/, 'another agent\'s grant');
+
+  await click(band().querySelector('.elevated-toggle'));
+  assert.equal(band().querySelector('.elevated-toggle').getAttribute('aria-expanded'), 'true');
+  const rows = [...band().querySelectorAll('.elevated-row')];
+  assert.deepEqual(rows.map((row) => row.dataset.slug), ['agent.spawn', 'host.read', 'groups.admin', 'human.notify'], 'sudo, standing, then inherited');
+  assert.match(rows[0].textContent, /sudo · 12 min left/);
+  assert.match(rows[0].textContent, /· also future Stewards/);
+  assert.match(rows[2].textContent, /from group ops/);
+  assert.match(rows[3].textContent, /from a group/);
+  assert.equal(rows[3].querySelector('button'), null, 'no group named, nothing to open');
+
+  await click(button(/Add 30m to agent\.spawn/));
+  await click(button(/End agent\.spawn/));
+  assert.deepEqual(writes(), ['POST /api/sudo/7/extend {"duration":"30m"}', 'DELETE /api/sudo/7']);
+  await click(rows[2].querySelector('.elevated-group'));
+  assert.deepEqual(groups, ['ops'], 'an inherited grant opens its group\'s permissions');
+
+  // End sudo stays one click, for every temporary grant, and nothing else.
+  await click(band().querySelector('.elevated-end-all'));
+  assert.equal(writes().at(-1), `DELETE /api/sudo?agent_id=${encodeURIComponent(steward.agentId)}`);
+  assert.match(band().querySelector('.elevated-end-all').title, /stored for future Stewards/);
+});
+
+test('with no sudo, a folded band has no End sudo', async (t) => {
+  const { band } = await elevatedBand(t, (agent) => ({ steward_elevated: { [agent.agentId]: { standing: ['host.read', 'agent.stop'] } } }));
+  assert.match(band().textContent, /2 grants/);
+  assert.equal(band().querySelector('.elevated-end-all'), null);
+  assert.equal(band().querySelector('.elevated-manage'), null, 'Manage… needs an editor to open');
 });
 
 test('a click outside closes the add menu, and the + button still toggles it', async (t) => {

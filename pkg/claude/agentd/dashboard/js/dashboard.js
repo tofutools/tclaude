@@ -55,7 +55,7 @@ import { bindDockSaveDnd } from './dock-save-dnd.js';
 import { bindGroupsCleanupButtons } from './modal-message.js';
 import {
   activeMessageAccessDialogKind, openOperatorMessageDialog,
-  openPermEditModal, openSudoEditModal, openSpawnPermEditor, openContextFeaturesEditor, openRelaunchPolicyEditor, pickAgent,
+  openPermEditModal, openSudoEditModal, openGroupPermEditor, openSpawnPermEditor, openContextFeaturesEditor, openRelaunchPolicyEditor, pickAgent,
 } from './message-access-dialog-controller.js';
 import {
   bindTemplatesUI, bindGroupImportModal, openTemplatesManageModal,
@@ -198,6 +198,13 @@ async function settleInitialLayout() {
         onComposeMessage: (seed) => openOperatorMessageDialog(seed),
         openPermissions: (conv, label) => openPermEditModal(conv, label),
         openSudo: (agentID, label) => openSudoEditModal(agentID, label),
+        openGroupPermissions: (group) => {
+          const found = (lastSnapshot?.groups || []).find((candidate) => candidate.name === group);
+          // Opening with no grants would let a save wipe the group's list.
+          if (!found) { toast(`Group ${group} is not in the dashboard yet. Open it from Groups.`, true); return; }
+          openGroupPermEditor(group, found?.permissions || [], found?.permission_scopes || {},
+            found?.unreadable_permission_scopes || [], found?.owner_scopes || {});
+        },
       })),
     async () => (isPhone ? null : mountVoiceWakeFeature()),
     async () => (isPhone ? mountPhoneAgentsFeature({ onComposeMessage: phoneCompose }) : null),

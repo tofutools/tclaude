@@ -2316,8 +2316,9 @@ func handleDashboardPermissionsAPI(w http.ResponseWriter, r *http.Request) {
 		// scope; a slug absent from this map keeps whatever scope is stored.
 		Scopes map[string]json.RawMessage `json:"scopes"`
 		// Carry is the Steward editor's per-grant choice: true stores the slug
-		// for all future Stewards, false stops doing so. Only a live Steward
-		// may name it.
+		// for all future Stewards, false stops doing so. On a slug set back to
+		// default, true takes it off this Steward and keeps what is stored for
+		// future ones. Only a live Steward may name it.
 		Carry map[string]bool `json:"carry"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -2406,12 +2407,29 @@ func handleDashboardPermissionsAPI(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "only a live Steward's grants can be kept for future Stewards", http.StatusForbidden)
 		return
 	}
+	var storedForFuture map[string]db.PermissionOverride
 	for slug, carry := range body.Carry {
 		if !carry {
 			continue
 		}
 		effect, ok := body.Overrides[slug]
-		if !ok || effect == "default" {
+		if ok && effect == "default" {
+			// Default with carry true takes the grant off this Steward and keeps
+			// what is stored for future ones, which needs something stored.
+			if storedForFuture == nil {
+				var err error
+				if storedForFuture, err = db.ListStewardCarriedPermissions(); err != nil {
+					http.Error(w, "read stored permissions: "+err.Error(), http.StatusInternalServerError)
+					return
+				}
+			}
+			if _, held := storedForFuture[slug]; !held {
+				http.Error(w, "carry keeps slug "+slug+" for future Stewards, but nothing is stored for it", http.StatusBadRequest)
+				return
+			}
+			continue
+		}
+		if !ok {
 			http.Error(w, "carry names slug "+slug+" which the batch does not grant or deny", http.StatusBadRequest)
 			return
 		}

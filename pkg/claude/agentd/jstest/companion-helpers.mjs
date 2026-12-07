@@ -55,7 +55,7 @@ export function fakeDictation() {
 
 export const SHOWN_WINDOW = '.companion-window:not(.companion-window-warm)';
 
-export async function setup(t, { reloading = null, snapshot = snapshotWith(), prefs = memoryPrefs(), sessionPrefs = memoryPrefs(), onComposeMessage = null, openMorph = null, openPermissions = null, openSudo = null, detachWindow = null, openTerminalsPane = null, openStewardHandover = null, fetchImpl, speakerImpl = null, dictationImpl = null, notify = () => {}, locks = null } = {}) {
+export async function setup(t, { reloading = null, snapshot = snapshotWith(), prefs = memoryPrefs(), sessionPrefs = memoryPrefs(), onComposeMessage = null, openMorph = null, openPermissions = null, openSudo = null, openGroupPermissions = null, detachWindow = null, openTerminalsPane = null, openStewardHandover = null, fetchImpl, speakerImpl = null, dictationImpl = null, notify = () => {}, locks = null } = {}) {
   // A reload is the same harness, as two would tear down in the wrong order.
   if (reloading) await reloading.view.unmount();
   const harness = reloading?.harness || await createPreactHarness(t);
@@ -77,7 +77,7 @@ export async function setup(t, { reloading = null, snapshot = snapshotWith(), pr
   });
   const view = await harness.mount(harness.html`<${CompanionApp}
     snapshot=${snap} activeTab=${activeTab} prefs=${prefs} sessionPrefs=${sessionPrefs} fetchImpl=${fetchFn} notify=${notify}
-    locks=${locks} onComposeMessage=${onComposeMessage} openMorph=${openMorph} openPermissions=${openPermissions} openSudo=${openSudo} detachWindow=${detachWindow} openTerminalsPane=${openTerminalsPane} openStewardHandover=${openStewardHandover} widgetFactory=${fakeWidgetFactory(mounted)} speakerImpl=${speakerImpl} dictationImpl=${dictationImpl} closeTerminalPanes=${(selectors) => closed.push(selectors)}
+    locks=${locks} onComposeMessage=${onComposeMessage} openMorph=${openMorph} openPermissions=${openPermissions} openSudo=${openSudo} openGroupPermissions=${openGroupPermissions} detachWindow=${detachWindow} openTerminalsPane=${openTerminalsPane} openStewardHandover=${openStewardHandover} widgetFactory=${fakeWidgetFactory(mounted)} speakerImpl=${speakerImpl} dictationImpl=${dictationImpl} closeTerminalPanes=${(selectors) => closed.push(selectors)}
     registerController=${(c) => { controller = c; return () => { controller = null; }; }} />`);
   return { harness, view, snap, mounted, requests, closed, prefs, controller: () => controller };
 }

@@ -10,6 +10,7 @@ import { approvalSummary, stewardSummonBody, timeLeft } from './companion-model.
 import { postDismiss } from './decision-dismiss.js';
 import { useDismissablePopover } from './hover-popover.js';
 import { Button } from './ui-components.js';
+import { elevatedRows, endSudoGrant, extendSudoGrant, GrantActions, grantNote, revokeStandingGrant, SUDO_EXTEND, Words } from './elevated-grants.js';
 
 const html = htm.bind(h);
 
@@ -170,32 +171,71 @@ export function ClearContext({ agent, fetchImpl, notify, askRef = null, trigger 
     act=${async () => { await clearAgentContext(fetchImpl, agent); notify(`Cleared ${agent.name}'s context.`); }} />`;
 }
 
-// ElevatedBand says an agent holds more than its usual access. End ends its sudo
-// in one click, with no confirmation: it is temporary and the agent can ask again.
-// Everything else on the band is listed only, and stays.
-export function ElevatedBand({ agent, access, fetchImpl, notify }) {
+// ElevatedBand says an agent holds more than its usual access, and acts on each
+// grant where it is read (elevated-grants.js): sudo extends or ends, a standing
+// grant is revoked after a small confirm, and one from a group links to that
+// group's permissions. Manage… opens the agent's permissions editor, which shows
+// and does the same. One grant is one line; more fold into a count that opens
+// into a row each. End sudo stays one click, with no confirmation: it is
+// temporary and the agent can ask again.
+export function ElevatedBand({ agent, access, fetchImpl, notify, openPermissions = null, openGroup = null }) {
   const [busy, setBusy] = useState(false);
-  async function end() {
+  const [open, setOpen] = useState(false);
+  const rows = elevatedRows(access);
+  const run = async (work, done, failed) => {
     setBusy(true);
     try {
-      await endSudoAccess(fetchImpl, agent);
-      notify(access.sudoStored ? `Ended ${agent.name}'s sudo, and future Stewards no longer get the stored sudo.`
-        : `Ended ${agent.name}'s sudo.`);
+      await work();
+      if (done) notify(done);
+      return true;
     } catch (error) {
-      notify(`Could not end ${agent.name}'s sudo: ${error?.message || error}`, true);
+      notify(`${failed}: ${error?.message || error}`, true);
+      return false;
     } finally {
       setBusy(false);
     }
+  };
+  const act = {
+    extend: (row) => run(() => extendSudoGrant(fetchImpl, row.grant.id), `Extended ${agent.name}'s ${row.slug} by ${SUDO_EXTEND}.`,
+      `Could not extend ${row.slug}`),
+    end: (row) => run(() => endSudoGrant(fetchImpl, row.grant.id), `Ended ${agent.name}'s sudo for ${row.slug}${row.grant.carried ? ', for future Stewards too' : ''}.`,
+      `Could not end ${row.slug}`),
+    revoke: (row, keepStored) => run(() => revokeStandingGrant(fetchImpl, agent.convId, row.slug, { stored: row.stored, keepStored }),
+      `Revoked ${row.slug} from ${agent.name}${row.stored ? (keepStored ? '; future Stewards still get it' : ', and for future Stewards') : ''}.`,
+      `Could not revoke ${row.slug}`),
+  };
+  const endAll = () => run(() => endSudoAccess(fetchImpl, agent), access.sudoStored
+    ? `Ended ${agent.name}'s sudo, and future Stewards no longer get the stored sudo.` : `Ended ${agent.name}'s sudo.`,
+  `Could not end ${agent.name}'s sudo`);
+  const manage = openPermissions && agent.convId && html`<${Button} size="sm" class="elevated-manage" disabled=${busy}
+    title="Open this agent's permissions: every grant, with the same actions" onClick=${() => openPermissions(agent.convId, agent.name)}><${Words} plain="Manage…" wizard="Grimoire…" /><//>`;
+  const title = html`<b><${Words} plain="Elevated access" wizard="Empowered" /></b>`;
+  if (rows.length === 1) {
+    const [row] = rows;
+    return html`<div class="companion-elevated elevated-one" role="status">
+      <span aria-hidden="true">🔓</span>
+      <div class="companion-elevated-text">${title}<span class="elevated-grant"><code>${row.slug}</code> <span class="elevated-note">${grantNote(row)}</span></span></div>
+      <${GrantActions} row=${row} busy=${busy} act=${act} openGroup=${openGroup} />
+      ${manage}
+    </div>`;
   }
-  return html`<div class="companion-elevated" role="status">
-    <span aria-hidden="true">🔓</span>
-    <div class="companion-elevated-text">
-      <b>Elevated access</b>
-      ${access.sudo.map((grant) => html`<span key=${grant.id}><code>${grant.slug}</code> ${timeLeft(grant.remaining_seconds)} left${grant.carried ? ', all future Stewards: ending it ends it for them too' : ''}</span>`)}
-      ${access.standing.map((slug) => html`<span key=${slug}><code>${slug}</code> ${access.stored?.has(slug) ? 'standing, all future Stewards' : 'standing'}</span>`)}
-      ${access.inherited.map((slug) => html`<span key=${slug}><code>${slug}</code> from a group</span>`)}
+  const sudo = access.sudo.length;
+  return html`<div class=${`companion-elevated elevated-many${open ? ' open' : ''}`} role="status">
+    <div class="elevated-head">
+      <span aria-hidden="true">🔓</span>
+      <button data-ui-exempt type="button" class="elevated-toggle companion-elevated-text" aria-expanded=${open ? 'true' : 'false'}
+        onClick=${() => setOpen(!open)}>${title}<span class="elevated-count">· ${rows.length} <${Words} plain="grants" wizard="boons" /></span>
+        ${!open && sudo > 0 && html`<span class="elevated-note">· ${sudo} sudo, ${timeLeft(Math.min(...access.sudo.map((grant) => grant.remaining_seconds)))} left</span>`}
+        <span class="elevated-chev" aria-hidden="true">${open ? '▴' : '▾'}</span></button>
+      ${sudo > 0 && html`<${Button} size="sm" class="elevated-end-all" disabled=${busy}
+        title=${access.sudoStored ? 'Ends its temporary sudo, including what is stored for future Stewards. Permanent permissions stay.' : 'Ends its temporary sudo. Permanent permissions stay.'}
+        onClick=${endAll}><${Words} plain="End sudo" wizard="Dispel sudo" /><//>`}
+      ${manage}
     </div>
-    ${access.sudo.length > 0 && html`<${Button} size="sm" disabled=${busy} title=${access.sudoStored ? 'Ends its temporary sudo, including what is stored for future Stewards. Permanent permissions stay.' : 'Ends its temporary sudo. Permanent permissions stay.'} onClick=${end}>${busy ? 'Ending…' : 'End sudo'}<//>`}
+    ${open && html`<ul class="elevated-rows">${rows.map((row) => html`<li key=${row.key} class=${`elevated-row ${row.kind}`} data-slug=${row.slug}>
+      <span class="elevated-grant"><code>${row.slug}</code> <span class="elevated-note">${grantNote(row)}</span></span>
+      <${GrantActions} row=${row} busy=${busy} act=${act} openGroup=${openGroup} />
+    </li>`)}</ul>`}
   </div>`;
 }
 

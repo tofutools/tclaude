@@ -581,7 +581,7 @@ const companionDescriptor = createIslandDescriptor({
         snapshot: dashboardState.snapshot, activeTab: dashboardState.activeTab, prefs: dashPrefs,
         notify: dependencies.notify, widgetFactory: mountTerminalWidget, loadRuntime: loadXtermRuntime,
         closeTerminalPanes: closeTerminalsForConvs, onComposeMessage: dependencies.onComposeMessage,
-        openPermissions: dependencies.openPermissions, openSudo: dependencies.openSudo,
+        openPermissions: dependencies.openPermissions, openSudo: dependencies.openSudo, openGroupPermissions: dependencies.openGroupPermissions,
         detachWindow: (agent, label, options) => detachWebWindow(agent, label, options),
         openStewardHandover: async (agent, label) => {
           const { openStewardHandoverDialog } = await import('./action-dialog-controller.js');
