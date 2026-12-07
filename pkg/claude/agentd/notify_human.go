@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -79,10 +80,16 @@ func (d *notifyHumanDecision) checkOptionAttachments(attachments int) error {
 	if len(d.OptionAttachments) != len(d.Options) {
 		return fmt.Errorf("option_attachments needs one entry per option: %d options, %d entries", len(d.Options), len(d.OptionAttachments))
 	}
+	used := map[int]int{}
 	for i, at := range d.OptionAttachments {
 		if at < 0 || at > attachments {
 			return fmt.Errorf("option %d names attachment %d, but the message has %d", i+1, at, attachments)
 		}
+		// One picture per option: a shared one would say nothing about which.
+		if other, ok := used[at]; ok && at > 0 {
+			return fmt.Errorf("options %d and %d name the same attachment %d", other, i+1, at)
+		}
+		used[at] = i + 1
 	}
 	return nil
 }
@@ -1940,13 +1947,16 @@ func optionAttachmentIDs(m *db.HumanMessage) []int64 {
 		if i >= len(m.Options) {
 			break
 		}
-		if at < 1 || at > len(m.Attachments) {
+		// By the file's upload place, not its index: a file whose row was
+		// dropped leaves its option without a picture and moves no other.
+		k := slices.IndexFunc(m.Attachments, func(a *db.HumanMessageAttachment) bool { return a.Seq == at-1 })
+		if at < 1 || k < 0 {
 			continue
 		}
 		if out == nil {
 			out = make([]int64, len(m.Options))
 		}
-		out[i] = m.Attachments[at-1].ID
+		out[i] = m.Attachments[k].ID
 	}
 	return out
 }

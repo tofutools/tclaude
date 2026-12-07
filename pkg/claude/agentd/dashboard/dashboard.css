@@ -20130,6 +20130,8 @@ body.wizard .gm-wait-field input { background: #1a1430; border-color: rgba(122, 
 .decision-picture-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; color: var(--ui-text); }
 .decision-picture-row input { margin: 0; accent-color: var(--ui-focus); }
 .decision-picture-row .decision-choice-label { font-weight: 600; color: var(--ui-text-strong); }
+/* The recommendation rides on the picture, so a narrow card keeps its label. */
+.decision-picture .decision-rec { position: absolute; top: 6px; left: 6px; background: var(--ui-card-bg); }
 .decision-picture-zoom {
   position: absolute; top: 6px; right: 6px; padding: 1px 7px; border: 0; border-radius: 6px; cursor: zoom-in;
   background: rgba(0, 0, 0, 0.6); color: #fff; font: inherit; font-size: 13px;
@@ -20137,9 +20139,9 @@ body.wizard .gm-wait-field input { background: #1a1430; border-color: rgba(122, 
 .decision-picture-zoom:hover, .decision-picture-zoom:focus-visible { background: rgba(0, 0, 0, 0.8); outline: 2px solid var(--ui-focus); }
 /* The compact card's labelled thumbnails: one per option with a picture. */
 .decision-thumbs.labelled { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
-.decision-option-thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+.decision-option-thumbs { display: flex; gap: 6px; }
 .decision-option-thumb {
-  display: flex; flex-direction: column; padding: 0; overflow: hidden; cursor: pointer; text-align: left;
+  flex: 1 1 0; min-width: 0; max-width: 160px; display: flex; flex-direction: column; padding: 0; overflow: hidden; cursor: pointer; text-align: left;
   border: 1px solid var(--ui-line); border-radius: 6px; background: var(--ui-card-inset-bg); color: var(--ui-text); font: inherit;
 }
 .decision-option-thumb:hover, .decision-option-thumb:focus-visible { border-color: var(--ui-focus); outline: none; }

@@ -35,11 +35,16 @@ func TestHumanDecision_OptionImages(t *testing.T) {
 		}
 	}
 
+	// An earlier message's file, so ids are not the files' places.
+	require.Equal(t, http.StatusOK, postNotifyMultipartAttachments(t, f.Mux, sender, files[:1]).Code)
+
 	bad := postNotifyMultipartWith(t, f.Mux, sender, decision([]int{2, 4, 0}), files)
 	assert.Equal(t, http.StatusBadRequest, bad.Code, "a pair past the files is refused")
 	assert.Contains(t, bad.Body.String(), "option 2 names attachment 4")
 	short := postNotifyMultipartWith(t, f.Mux, sender, decision([]int{2}), files)
 	assert.Equal(t, http.StatusBadRequest, short.Code, "one entry per option")
+	shared := postNotifyMultipartWith(t, f.Mux, sender, decision([]int{2, 2, 0}), files)
+	assert.Equal(t, http.StatusBadRequest, shared.Code, "one picture per option")
 	noFiles := testharness.Serve(f.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/notify-human", decision([]int{1, 0, 0})), sender))
 	assert.Equal(t, http.StatusBadRequest, noFiles.Code, "a message without files has no pictures to pair")
 
@@ -58,20 +63,32 @@ func TestHumanDecision_OptionImages(t *testing.T) {
 	check := func(where string, got row) {
 		t.Helper()
 		require.Len(t, got.Attachments, 3, where)
+		require.Equal(t, "overview.png", got.Attachments[0].Filename, where)
 		byName := map[string]int64{}
 		for _, a := range got.Attachments {
 			byName[a.Filename] = a.ID
 		}
 		assert.Equal(t, []int64{byName["wheel.png"], byName["quota.png"], 0}, got.Pairs, where)
 	}
-	page := testharness.Serve(dashMessageMux(t), testharness.JSONRequest(t, http.MethodGet, "/api/mailbox?id=human", nil))
-	require.Equal(t, http.StatusOK, page.Code, page.Body.String())
-	var mailbox struct {
-		Messages []row `json:"messages"`
+	mailboxRow := func() row {
+		t.Helper()
+		page := testharness.Serve(dashMessageMux(t), testharness.JSONRequest(t, http.MethodGet, "/api/mailbox?id=human", nil))
+		require.Equal(t, http.StatusOK, page.Code, page.Body.String())
+		var mailbox struct {
+			Messages []row `json:"messages"`
+		}
+		require.NoError(t, json.Unmarshal(page.Body.Bytes(), &mailbox))
+		for _, m := range mailbox.Messages {
+			if m.Subject == "Polish which?" {
+				return m
+			}
+		}
+		t.Fatal("the decision is not in the mailbox")
+		return row{}
 	}
-	require.NoError(t, json.Unmarshal(page.Body.Bytes(), &mailbox))
-	require.Len(t, mailbox.Messages, 1)
-	check("mailbox", mailbox.Messages[0])
+	got := mailboxRow()
+	check("mailbox", got)
+	assert.NotEqual(t, []int64{2, 3, 0}, got.Pairs, "ids, not places")
 
 	snapPage := testharness.Serve(dashMessageMux(t), testharness.JSONRequest(t, http.MethodGet, "/api/snapshot", nil))
 	require.Equal(t, http.StatusOK, snapPage.Code)
@@ -79,6 +96,19 @@ func TestHumanDecision_OptionImages(t *testing.T) {
 		Messages []row `json:"messages"`
 	}
 	require.NoError(t, json.Unmarshal(snapPage.Body.Bytes(), &snap))
-	require.Len(t, snap.Messages, 1)
-	check("snapshot", snap.Messages[0])
+	found := false
+	for _, m := range snap.Messages {
+		if m.Subject == "Polish which?" {
+			check("snapshot", m)
+			found = true
+		}
+	}
+	require.True(t, found, "the decision is in the snapshot")
+
+	// A file whose row is dropped (the cleanup drops one whose file is lost)
+	// moves no other option's picture.
+	require.NoError(t, db.DeleteHumanMessageAttachment(got.Attachments[0].ID))
+	after := mailboxRow()
+	require.Len(t, after.Attachments, 2)
+	assert.Equal(t, got.Pairs, after.Pairs, "wheel and quota keep their options")
 }

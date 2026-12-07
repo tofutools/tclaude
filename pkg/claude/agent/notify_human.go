@@ -389,6 +389,10 @@ func resolveOptionImages(p *notifyHumanParams, stderr io.Writer) ([]int, int) {
 		fmt.Fprintln(stderr, "Error: --option-image pairs an image with an --option; give the options too")
 		return nil, rcInvalidArg
 	}
+	if strings.TrimSpace(p.Name) != "" || p.Zip {
+		fmt.Fprintln(stderr, "Error: --option-image publishes each file as itself, so it does not combine with --name or --zip")
+		return nil, rcInvalidArg
+	}
 	key := func(path string) string {
 		if abs, err := filepath.Abs(path); err == nil {
 			return abs
@@ -416,6 +420,10 @@ func resolveOptionImages(p *notifyHumanParams, stderr io.Writer) ([]int, int) {
 		if at < 0 {
 			p.Attach = append(p.Attach, file)
 			at = len(p.Attach) - 1
+		}
+		if slices.Contains(out, at+1) {
+			fmt.Fprintf(stderr, "Error: --option-image %q: that file is already another option's picture\n", pair)
+			return nil, rcInvalidArg
 		}
 		out[index-1] = at + 1
 	}

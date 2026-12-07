@@ -253,11 +253,14 @@ func TestResolveOptionImages(t *testing.T) {
 	assert.Equal(t, []int{2, 3, 0}, pairs, "wheel is the second attachment, quota the one added")
 	assert.Equal(t, []string{overview, wheel, filepath.Join(dir, "quota.png")}, p.Attach)
 
-	for _, bad := range [][]string{{"4=x.png"}, {"0=x.png"}, {"x.png"}, {"1="}, {"1=a.png", "1=b.png"}} {
+	for _, bad := range [][]string{{"4=x.png"}, {"0=x.png"}, {"x.png"}, {"1="}, {"1=a.png", "1=b.png"}, {"1=a.png", "2=a.png"}} {
 		stderr.Reset()
 		_, rc := resolveOptionImages(&notifyHumanParams{Option: []string{"A", "B", "C"}, OptionImage: bad}, &stderr)
 		assert.Equal(t, rcInvalidArg, rc, "%v: %s", bad, stderr.String())
 	}
+	stderr.Reset()
+	_, rc = resolveOptionImages(&notifyHumanParams{Option: []string{"A", "B"}, OptionImage: []string{"1=a.png"}, Name: "x.zip"}, &stderr)
+	assert.Equal(t, rcInvalidArg, rc, "--name would rename what the pair points at")
 	stderr.Reset()
 	_, rc = resolveOptionImages(&notifyHumanParams{OptionImage: []string{"1=a.png"}}, &stderr)
 	assert.Equal(t, rcInvalidArg, rc, "an image needs options to pair with")

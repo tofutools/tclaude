@@ -186,7 +186,12 @@ test('digits pressed in the attachment viewer leave the picked option alone', as
 // Options paired with their pictures (notify-human --option-image): picture
 // cards in the form, labelled thumbnails on the card, and a thumbnail opens
 // the form with its option picked.
-const pictured = () => decision({ option_attachments: [2, 3, 0] });
+// The ids are not the files' places, as on a daemon with earlier messages.
+const pictured = () => {
+  const d = decision({ option_attachments: [12, 13, 0] });
+  d.attachments = d.attachments.map((a) => ({ ...a, id: a.id + 10, url: `/api/human-messages/42/attachments/${a.id + 10}` }));
+  return d;
+};
 
 test('options paired with pictures are picture cards; the other files stay in the gallery above', async (t) => {
   const harness = await createPreactHarness(t);
@@ -198,11 +203,11 @@ test('options paired with pictures are picture cards; the other files stay in th
   const view = await harness.mount(harness.html`<${DecisionForm} decision=${pictured()} fetchImpl=${fetchImpl} notify=${notify} from="designer" />`);
   const form = view.container.querySelector('.decision-form');
   assert.match(form.querySelector('.decision-form-files .ui-eyebrow').textContent, /Other attachments · 1 image, 2 files/);
-  assert.deepEqual([...form.querySelectorAll('.decision-tile img')].map((img) => img.getAttribute('src')), ['/api/human-messages/42/attachments/1']);
+  assert.deepEqual([...form.querySelectorAll('.decision-tile img')].map((img) => img.getAttribute('src')), ['/api/human-messages/42/attachments/11']);
   const cards = [...form.querySelectorAll('.decision-picture')];
   assert.equal(cards.length, 2);
   assert.deepEqual(cards.map((card) => card.querySelector('img').getAttribute('src')),
-    ['/api/human-messages/42/attachments/2', '/api/human-messages/42/attachments/3'], 'each option on its own picture');
+    ['/api/human-messages/42/attachments/12', '/api/human-messages/42/attachments/13'], 'each option on its own picture');
   assert.match(cards[0].textContent, /A: cards/);
   assert.ok(cards[0].querySelector('.decision-rec'), 'the recommendation is marked on its card');
   const plain = [...form.querySelectorAll('.decision-choice')];
