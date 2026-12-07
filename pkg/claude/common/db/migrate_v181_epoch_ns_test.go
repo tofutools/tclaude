@@ -604,6 +604,7 @@ func TestMigrateV180toV181_RestoresAutoincrementHighWater(t *testing.T) {
 	assert.Equal(t, int64(100), restored, "migration restores the original sequence, not the copied max id")
 	require.NoError(t, migrateV285toV286(d), "today's insert writes the decision columns")
 	require.NoError(t, migrateV296toV297(d), "and the action column")
+	require.NoError(t, migrateV349toV350(d), "and the option pictures")
 	id, err := insertHumanMessage(d, &HumanMessage{FromConv: "next", Body: "next", CreatedAt: time.Unix(1704164647, 0)})
 	require.NoError(t, err)
 	assert.Equal(t, int64(101), id)

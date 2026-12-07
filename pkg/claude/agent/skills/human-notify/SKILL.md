@@ -141,6 +141,20 @@ question it answers and any note they added — even if you are offline by
 then. Only the first answer counts. Keep working on what does not depend on
 the answer instead of waiting idle; one decision per message.
 
+When the options are pictures (one mock per option), pair each with its
+image so the human sees the answer on the picture, not a filename to match:
+
+```bash
+tclaude agent notify-human -s "Which layout for the fleet brief?" "One mock per option." \
+  --option "Tabs" --option "Sidebar" --option "Neither" \
+  --option-image 1=tabs.png --option-image 2=sidebar.png
+```
+
+`--option-image N=FILE` (N counting from 1) shows that option as a picture
+card in the form and labels its thumbnail on the card. FILE is attached if
+no `--attach` names it; other attachments stay in the gallery. Not with
+`--zip`.
+
 When a decision you asked no longer matters (you settled it yourself, or the
 work moved on), withdraw it so it stops waiting on the human:
 

@@ -35,6 +35,11 @@ type notifyFile struct{ name, contentType, data string }
 
 func postNotifyMultipartAttachments(t *testing.T, mux http.Handler, conv string, files []notifyFile) *httptest.ResponseRecorder {
 	t.Helper()
+	return postNotifyMultipartWith(t, mux, conv, map[string]any{"body": "concept art ready", "subject": "art"}, files)
+}
+
+func postNotifyMultipartWith(t *testing.T, mux http.Handler, conv string, meta map[string]any, files []notifyFile) *httptest.ResponseRecorder {
+	t.Helper()
 	var buf bytes.Buffer
 	writer := multipart.NewWriter(&buf)
 	for _, file := range files {
@@ -47,7 +52,7 @@ func postNotifyMultipartAttachments(t *testing.T, mux http.Handler, conv string,
 		require.NoError(t, err)
 	}
 	require.NoError(t, writer.Close())
-	metadata, err := json.Marshal(map[string]string{"body": "concept art ready", "subject": "art"})
+	metadata, err := json.Marshal(meta)
 	require.NoError(t, err)
 	req, err := http.NewRequest(http.MethodPost, "/v1/notify-human/attachment", &buf)
 	require.NoError(t, err)

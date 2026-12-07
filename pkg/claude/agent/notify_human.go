@@ -12,6 +12,8 @@ import (
 	"net/textproto"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/GiGurra/boa/pkg/boa"
@@ -36,6 +38,9 @@ type notifyHumanParams struct {
 
 	Option    []string `long:"option" collection:"array" short:"o" optional:"true" help:"Put a decision to the human: one choice per flag, 2 to 6 of them. They answer with a button and the pick comes back to you as mail."`
 	Recommend int      `long:"recommend" optional:"true" help:"The --option you recommend, counting from 1."`
+	// OptionImage pairs an option with the picture it stands for, so the form
+	// shows each option on its own image.
+	OptionImage []string `long:"option-image" collection:"array" optional:"true" help:"Pair an --option with its image: N=FILE, N counting from 1 (repeat per option). FILE is attached if it is not already an --attach path; the form then shows that option as a picture card."`
 
 	Action string `long:"action" optional:"true" help:"Put a button on the message from a fixed list: terminal (your own directory), drawing_board:<id>, pr:<url> (a GitHub PR you presented), tab:<name>. Nothing happens until the human clicks it."`
 }
@@ -49,6 +54,7 @@ func notifyHumanCmd() *cobra.Command {
 			"Give the body inline or with --file (--file - reads stdin). Add --attach to publish a file or directory through agentd; the human gets a download button on the message. Repeat --attach for several files: up to 20 arrive as separate downloads (so an image stays viewable), while a directory or a larger set is packaged as one zip. --zip / --separate force either shape.\n\n" +
 			"The body may be omitted when the message is the attachment: --subject plus at least one --attach is a complete notification on its own. Either alone is not — a subject with nothing published, or a file with nothing naming it, is refused.\n\n" +
 			"Repeat --option to put a decision to the human instead of only informing them: the message shows the choices as buttons (in the companion window and in Messages), with --recommend marking the one you suggest. Their pick comes back to your inbox as a message starting \"Decision: <option>\", even if you are offline by then. Use it for taste and direction calls — which design, which trade-off — and attach a rendered mock with --attach when the choice is visual. Do not wait idle for the answer when there is other work.\n\n" +
+			"When each option stands for a picture (one design per option), pair them with --option-image N=FILE: the form shows those options as picture cards, each on its own image, and keeps other attachments in the gallery above. FILE is attached if no --attach names it; the attachments are then published as separate files, so --zip does not combine with it.\n\n" +
 			"Add --action to put one button on the message, chosen from a fixed list, never a free URL or command: terminal opens a shell in your own tracked directory, drawing_board:<id> opens a drawing board, pr:<url> opens a GitHub PR you presented with present-pr, and tab:<name> goes to a dashboard tab (groups, terminals, automations, processes, plugins, access, messages, usage, diagnostics, config). The daemon resolves the target and writes the button's text, including the directory and that the shell runs outside your sandbox. Nothing happens until the human clicks, and you get no output back. A message is a decision or an action, not both.\n\n" +
 			"When a decision you asked no longer matters, withdraw it with `notify-human dismiss <id>` (or --all for every open one of yours); the human can dismiss it from the dashboard too, and you then get an inbox message saying so. (A body that is only the word dismiss runs that subcommand; to send it as text, use --file, e.g. `echo dismiss | tclaude agent notify-human --file -`.)",
 		ParamEnrich: common.DefaultParamEnricher(),
@@ -91,6 +97,10 @@ func runNotifyHuman(p *notifyHumanParams, stdin io.Reader, stdout, stderr io.Wri
 		fmt.Fprintf(stderr, "Error: --recommend must name one of the %d --option choices (1-%d)\n", len(p.Option), len(p.Option))
 		return rcInvalidArg
 	}
+	optionImages, rc := resolveOptionImages(p, stderr)
+	if rc != rcOK {
+		return rc
+	}
 	payload := map[string]any{"body": body}
 	if s := strings.TrimSpace(p.Subject); s != "" {
 		payload["subject"] = s
@@ -102,6 +112,9 @@ func runNotifyHuman(p *notifyHumanParams, stdin io.Reader, stdout, stderr io.Wri
 		payload["options"] = p.Option
 		if p.Recommend > 0 {
 			payload["recommended"] = p.Recommend
+		}
+		if optionImages != nil {
+			payload["option_attachments"] = optionImages
 		}
 	}
 	var resp struct {
@@ -126,6 +139,15 @@ func runNotifyHuman(p *notifyHumanParams, stdin io.Reader, stdout, stderr io.Wri
 	mode, modeRC := resolveNotifyHumanAttachMode(p, stderr)
 	if modeRC != rcOK {
 		return modeRC
+	}
+	if optionImages != nil {
+		// A picture is paired by its place among the uploaded files, so each
+		// must arrive as its own attachment.
+		if mode == notifyAttachZip {
+			fmt.Fprintln(stderr, "Error: --option-image needs the attachments published separately, so it does not combine with --zip or a --name for several files")
+			return rcInvalidArg
+		}
+		mode = notifyAttachSeparate
 	}
 	data, name, contentType, summary, buildRC := buildNotifyHumanPayload(p, mode, stderr)
 	if buildRC != rcOK {
@@ -354,4 +376,48 @@ func copyAttachmentPart(part io.Writer, path string) error {
 	defer func() { _ = f.Close() }()
 	_, err = io.Copy(part, f)
 	return err
+}
+
+// resolveOptionImages reads --option-image N=FILE into one entry per option:
+// the 1-based place of its file among the attachments, 0 for an option with no
+// image. A FILE no --attach names is attached. It returns nil without pairs.
+func resolveOptionImages(p *notifyHumanParams, stderr io.Writer) ([]int, int) {
+	if len(p.OptionImage) == 0 {
+		return nil, rcOK
+	}
+	if len(p.Option) == 0 {
+		fmt.Fprintln(stderr, "Error: --option-image pairs an image with an --option; give the options too")
+		return nil, rcInvalidArg
+	}
+	key := func(path string) string {
+		if abs, err := filepath.Abs(path); err == nil {
+			return abs
+		}
+		return filepath.Clean(path)
+	}
+	out := make([]int, len(p.Option))
+	for _, pair := range p.OptionImage {
+		n, file, ok := strings.Cut(pair, "=")
+		index, err := strconv.Atoi(strings.TrimSpace(n))
+		file = strings.TrimSpace(file)
+		if !ok || err != nil || file == "" {
+			fmt.Fprintf(stderr, "Error: --option-image %q: want N=FILE, N the option counting from 1\n", pair)
+			return nil, rcInvalidArg
+		}
+		if index < 1 || index > len(p.Option) {
+			fmt.Fprintf(stderr, "Error: --option-image %q: there are %d options (1-%d)\n", pair, len(p.Option), len(p.Option))
+			return nil, rcInvalidArg
+		}
+		if out[index-1] != 0 {
+			fmt.Fprintf(stderr, "Error: option %d has two --option-image files\n", index)
+			return nil, rcInvalidArg
+		}
+		at := slices.IndexFunc(p.Attach, func(path string) bool { return key(path) == key(file) })
+		if at < 0 {
+			p.Attach = append(p.Attach, file)
+			at = len(p.Attach) - 1
+		}
+		out[index-1] = at + 1
+	}
+	return out, rcOK
 }

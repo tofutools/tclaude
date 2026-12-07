@@ -188,7 +188,8 @@ tclaude agent notify-human -s "Which layout for the brief?" \
 
 The pick comes back as mail starting `Decision: <option>`. Give 2 to 6
 short options, recommend one when you have a view, and attach a rendered
-mock for anything visual. One decision per message. Carry on with work that
+mock for anything visual; with one mock per option, pair them with
+`--option-image N=FILE` so each option shows on its own picture. One decision per message. Carry on with work that
 does not depend on the answer.
 
 ## Running a fleet well

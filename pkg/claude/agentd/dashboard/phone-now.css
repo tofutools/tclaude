@@ -121,3 +121,7 @@
 :root[data-layout="phone"] .phone-decision-sheet .decision-choice { min-height: 48px; }
 :root[data-layout="phone"] .phone-decision-choices .phone-btn { overflow: hidden; }
 :root[data-layout="phone"] .phone-decision-choices .phone-btn-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Picture options two to a row on the phone. */
+:root[data-layout="phone"] .phone-decision-sheet .decision-pictures { grid-template-columns: 1fr 1fr; gap: 8px; }
+:root[data-layout="phone"] .phone-decision-sheet .decision-picture-img { height: 110px; line-height: 110px; }
+:root[data-layout="phone"] .phone-decision-sheet .decision-picture-zoom { padding: 6px 10px; }

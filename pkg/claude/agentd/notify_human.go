@@ -65,6 +65,26 @@ type notifyHumanAttachmentMetadata struct {
 type notifyHumanDecision struct {
 	Options     []string `json:"options,omitempty"`
 	Recommended int      `json:"recommended,omitempty"` // 1-based, 0 none
+	// OptionAttachments pairs each option with the picture it stands for:
+	// one entry per option, the 1-based place of its file among the
+	// message's attachments, 0 for none.
+	OptionAttachments []int `json:"option_attachments,omitempty"`
+}
+
+// checkOptionAttachments holds the pairs to the attachments that arrived.
+func (d *notifyHumanDecision) checkOptionAttachments(attachments int) error {
+	if len(d.OptionAttachments) == 0 {
+		return nil
+	}
+	if len(d.OptionAttachments) != len(d.Options) {
+		return fmt.Errorf("option_attachments needs one entry per option: %d options, %d entries", len(d.Options), len(d.OptionAttachments))
+	}
+	for i, at := range d.OptionAttachments {
+		if at < 0 || at > attachments {
+			return fmt.Errorf("option %d names attachment %d, but the message has %d", i+1, at, attachments)
+		}
+	}
+	return nil
 }
 
 const (
@@ -217,6 +237,11 @@ func handleNotifyHuman(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := body.normalize(); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
+		return
+	}
+	// A message without files has no pictures to pair.
+	if err := body.checkOptionAttachments(0); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
 		return
 	}
@@ -374,7 +399,13 @@ func handleNotifyHumanAttachment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	message, fromTitle, groupName := newHumanMessageRow(callerConv, meta.Subject, meta.Body, "", "", "")
+	if err := meta.checkOptionAttachments(len(attachments)); err != nil {
+		removeStoredAttachmentFiles(attachments)
+		writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
+		return
+	}
 	message.Options, message.Recommended, message.Action = meta.Options, meta.Recommended, meta.Action
+	message.OptionAttachments = meta.OptionAttachments
 	id, err := db.InsertHumanMessageWithAttachments(message, attachments)
 	if err != nil {
 		removeStoredAttachmentFiles(attachments)
@@ -854,8 +885,11 @@ type dashboardHumanMessage struct {
 	// one (1-based, 0 none) and, once answered, the pick.
 	Options     []string `json:"options,omitempty"`
 	Recommended int      `json:"recommended,omitempty"`
-	Decision    string   `json:"decision,omitempty"`
-	DecidedAt   string   `json:"decided_at,omitempty"`
+	// OptionAttachments is the id of each option's picture among
+	// Attachments, 0 for an option without one; absent when none has one.
+	OptionAttachments []int64 `json:"option_attachments,omitempty"`
+	Decision          string  `json:"decision,omitempty"`
+	DecidedAt         string  `json:"decided_at,omitempty"`
 	// A decision dismissed without an answer: when, by whom ("operator" or
 	// "agent") and why.
 	DismissedAt   string `json:"dismissed_at,omitempty"`
@@ -1369,6 +1403,9 @@ func humanMessageViews(rows []*db.HumanMessage) ([]dashboardHumanMessage, int) {
 		}
 		if len(view.Attachments) > 0 {
 			view.Attachment = view.Attachments[0]
+		}
+		if len(view.Options) > 0 {
+			view.OptionAttachments = optionAttachmentIDs(m)
 		}
 		out = append(out, view)
 	}
@@ -1892,4 +1929,24 @@ func resolveProcessHumanMessage(_ context.Context, _ *db.HumanMessage, _ string)
 	// feed a reply into the removed filesystem runtime. Old obligation rows are
 	// inert until a new engine explicitly adopts a migration policy.
 	return fmt.Errorf("process runtime is temporarily unavailable: no engine is installed")
+}
+
+// optionAttachmentIDs turns a decision's option pairs, stored as places among
+// its attachments, into the attachments' ids, or nil when no option has a
+// picture (or its file is gone).
+func optionAttachmentIDs(m *db.HumanMessage) []int64 {
+	var out []int64
+	for i, at := range m.OptionAttachments {
+		if i >= len(m.Options) {
+			break
+		}
+		if at < 1 || at > len(m.Attachments) {
+			continue
+		}
+		if out == nil {
+			out = make([]int64, len(m.Options))
+		}
+		out[i] = m.Attachments[at-1].ID
+	}
+	return out
 }
