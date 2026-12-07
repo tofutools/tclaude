@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -44,6 +45,10 @@ type HumanMessage struct {
 	// none). Decision is the option the operator picked, DecidedAt when.
 	Options     []string
 	Recommended int
+	// OptionAttachments pairs each option with its picture: one entry per
+	// option, the 1-based place of its file among Attachments, 0 for none.
+	// Nil when no option has one.
+	OptionAttachments []int
 	Decision    string
 	DecidedAt   time.Time
 	// DismissedAt marks a decision withdrawn without an answer, by
@@ -116,11 +121,11 @@ func insertHumanMessage(exec humanMessageExecer, m *HumanMessage) (int64, error)
 	res, err := exec.Exec(`
 		INSERT INTO human_messages
 			(from_conv, from_agent, from_title, group_name, subject, body, created_at, read_at,
-			 process_run_id, process_node_id, process_command_id, options, recommended, action)
-		VALUES (?, `+agentForConvExpr+`, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			 process_run_id, process_node_id, process_command_id, options, recommended, action, option_attachments)
+		VALUES (?, `+agentForConvExpr+`, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		m.FromConv, m.FromConv, m.FromTitle, m.GroupName, m.Subject, m.Body,
 		dbTime(created), readAt, m.ProcessRunID, m.ProcessNodeID, m.ProcessCommandID,
-		encodeHumanMessageOptions(m.Options), m.Recommended, m.Action)
+		encodeHumanMessageOptions(m.Options), m.Recommended, m.Action, encodeOptionAttachments(m.OptionAttachments))
 	if err != nil {
 		return 0, fmt.Errorf("insert human message: %w", err)
 	}
@@ -438,16 +443,16 @@ func HumanMessageStats() (total, unread int, lastAt time.Time, err error) {
 // humanMessageCols is the column list scanHumanMessage reads, in order.
 const humanMessageCols = `id, from_conv, from_agent, from_title, group_name, subject, body, created_at, read_at,
 		       process_run_id, process_node_id, process_command_id, options, recommended, decision, decided_at, action,
-		       dismissed_at, dismissed_by, dismiss_reason`
+		       dismissed_at, dismissed_by, dismiss_reason, option_attachments`
 
 func scanHumanMessage(row interface{ Scan(...any) error }) (*HumanMessage, error) {
 	var m HumanMessage
 	var created, readAt, decidedAt, dismissedAt dbTimestamp
-	var options string
+	var options, optionAttachments string
 	if err := row.Scan(&m.ID, &m.FromConv, &m.FromAgent, &m.FromTitle, &m.GroupName,
 		&m.Subject, &m.Body, &created, &readAt, &m.ProcessRunID, &m.ProcessNodeID, &m.ProcessCommandID,
 		&options, &m.Recommended, &m.Decision, &decidedAt, &m.Action,
-		&dismissedAt, &m.DismissedBy, &m.DismissReason); err != nil {
+		&dismissedAt, &m.DismissedBy, &m.DismissReason, &optionAttachments); err != nil {
 		return nil, err
 	}
 	m.CreatedAt = created.Time()
@@ -457,7 +462,19 @@ func scanHumanMessage(row interface{ Scan(...any) error }) (*HumanMessage, error
 	if options != "" {
 		_ = json.Unmarshal([]byte(options), &m.Options)
 	}
+	if optionAttachments != "" {
+		_ = json.Unmarshal([]byte(optionAttachments), &m.OptionAttachments)
+	}
 	return &m, nil
+}
+
+// encodeOptionAttachments stores the pairs, or '' when no option has a picture.
+func encodeOptionAttachments(pairs []int) string {
+	if !slices.ContainsFunc(pairs, func(at int) bool { return at > 0 }) {
+		return ""
+	}
+	b, _ := json.Marshal(pairs)
+	return string(b)
 }
 
 func encodeHumanMessageOptions(options []string) string {

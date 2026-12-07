@@ -182,3 +182,71 @@ test('digits pressed in the attachment viewer leave the picked option alone', as
   assert.ok(form.querySelectorAll('.decision-choice')[0].classList.contains('selected'), 'still the first option');
   await view.unmount();
 });
+
+// Options paired with their pictures (notify-human --option-image): picture
+// cards in the form, labelled thumbnails on the card, and a thumbnail opens
+// the form with its option picked.
+// The ids are not the files' places, as on a daemon with earlier messages.
+const pictured = () => {
+  const d = decision({ option_attachments: [12, 13, 0] });
+  d.attachments = d.attachments.map((a) => ({ ...a, id: a.id + 10, url: `/api/human-messages/42/attachments/${a.id + 10}` }));
+  return d;
+};
+
+test('options paired with pictures are picture cards; the other files stay in the gallery above', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { DecisionForm, decisionFiles } = await harness.importDashboardModule('js/decision-form.js');
+  const { fetchImpl, notify, requests } = recorder();
+  const split = decisionFiles(pictured());
+  assert.deepEqual(split.pictures.map((a) => a?.filename ?? null), ['layout-b.png', 'layout-c.png', null]);
+  assert.deepEqual(split.media.map((a) => a.filename), ['layout-a.png'], 'a paired picture is not in the gallery');
+  const view = await harness.mount(harness.html`<${DecisionForm} decision=${pictured()} fetchImpl=${fetchImpl} notify=${notify} from="designer" />`);
+  const form = view.container.querySelector('.decision-form');
+  assert.match(form.querySelector('.decision-form-files .ui-eyebrow').textContent, /Other attachments · 1 image, 2 files/);
+  assert.deepEqual([...form.querySelectorAll('.decision-tile img')].map((img) => img.getAttribute('src')), ['/api/human-messages/42/attachments/11']);
+  const cards = [...form.querySelectorAll('.decision-picture')];
+  assert.equal(cards.length, 2);
+  assert.deepEqual(cards.map((card) => card.querySelector('img').getAttribute('src')),
+    ['/api/human-messages/42/attachments/12', '/api/human-messages/42/attachments/13'], 'each option on its own picture');
+  assert.match(cards[0].textContent, /A: cards/);
+  assert.ok(cards[0].querySelector('.decision-rec'), 'the recommendation is marked on its card');
+  const plain = [...form.querySelectorAll('.decision-choice')];
+  assert.deepEqual(plain.map((row) => row.querySelector('.decision-choice-label').textContent), ['C: costs first'], 'an option without a picture stays a row, after the cards');
+
+  await harness.act(() => harness.fireEvent(form, 'keydown', { key: '2' }));
+  assert.ok(cards[1].classList.contains('selected'), '2 picks the second card');
+  await harness.act(() => harness.fireEvent(cards[0].querySelector('input'), 'change'));
+  assert.ok(cards[0].classList.contains('selected'), 'a click on a card picks it');
+
+  // ⤢ opens the viewer, stepping across the options' pictures only.
+  await harness.act(() => harness.getByRole(cards[0], 'button', { name: /View the picture for A: cards/ }).click());
+  const viewer = () => harness.document.querySelector('.image-preview-dialog');
+  assert.match(viewer().querySelector('h2').textContent, /layout-b\.png/);
+  assert.match(viewer().querySelector('.attachment-preview-position').textContent, /1 of 2/);
+  await harness.act(() => harness.getByRole(viewer(), 'button', { name: 'Next attachment' }).click());
+  assert.match(viewer().querySelector('h2').textContent, /layout-c\.png/);
+  await harness.act(() => harness.getByRole(viewer(), 'button', { name: 'Close image preview' }).click());
+  assert.ok(cards[0].classList.contains('selected'), 'viewing does not change the pick');
+
+  await harness.act(async () => { form.querySelector('.decision-send').click(); await new Promise((r) => setTimeout(r, 0)); });
+  assert.deepEqual(requests.at(-1), { url: '/api/human-messages/reply', body: { id: 42, choice: 1, body: '' } });
+  await view.unmount();
+});
+
+test('the card labels each option\'s thumbnail, and one opens the form with that option picked', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { DecisionPreview } = await harness.importDashboardModule('js/decision-form.js');
+  const { fetchImpl, notify } = recorder();
+  const view = await harness.mount(harness.html`<${DecisionPreview} decision=${pictured()} fetchImpl=${fetchImpl} notify=${notify} from="designer" />`);
+  const card = view.container.querySelector('.decision-preview');
+  const thumbs = [...card.querySelectorAll('.decision-option-thumb')];
+  assert.deepEqual(thumbs.map((thumb) => thumb.querySelector('.decision-option-thumb-cap').textContent), ['1★A: cards', '2B: one meter']);
+  assert.match(card.querySelector('.decision-thumbs-rest').textContent, /\+1 image.*2 files/);
+  await harness.act(() => thumbs[1].click());
+  const dialog = harness.document.querySelector('#decision-form-modal');
+  assert.ok(dialog, 'the form opens');
+  assert.equal(harness.document.querySelector('.image-preview-dialog'), null, 'on the form, not the viewer');
+  assert.ok(dialog.querySelectorAll('.decision-picture')[1].classList.contains('selected'), 'with that option picked');
+  assert.match(dialog.querySelector('.decision-send').textContent, /Send “B: one meter”/);
+  await view.unmount();
+});

@@ -525,6 +525,23 @@ window or the Messages reader, and the agent gets the pick as an inbox
 message starting `Decision: <option>`, queued for it if it is offline. Only
 the first answer counts.
 
+When each option stands for a picture, one design per option, pair them
+with `--option-image N=FILE` (N counts from 1):
+
+```bash
+tclaude agent notify-human -s "Which layout?" "One mock per option." \
+  --option Tabs --option Sidebar --option "Neither" \
+  --option-image 1=tabs.png --option-image 2=sidebar.png
+```
+
+The form then shows those options as picture cards, each on its own image
+(⤢ opens it larger, with ‹ › across the options' pictures), and the compact
+card labels each thumbnail with its option; a tap on one opens the form with
+that option picked. An option without a picture stays a plain row, and other
+attachments stay in the gallery above. FILE is attached if no `--attach`
+names it; the files are then published separately, so `--zip` does not
+combine with it.
+
 ## What a spawned agent receives
 
 A freshly spawned agent's first-turn welcome and inbox briefing are

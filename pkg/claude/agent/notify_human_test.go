@@ -235,3 +235,36 @@ func TestBuildNotifyHumanPayload_ZipHonoursSingleFile(t *testing.T) {
 	require.Len(t, zr.File, 1)
 	assert.Equal(t, "report.md", zr.File[0].Name)
 }
+
+// --option-image pairs an option with a file by its place among the
+// attachments: a file --attach already names keeps its place, another is
+// attached after them, and a malformed pair is refused before anything is sent.
+func TestResolveOptionImages(t *testing.T) {
+	dir := t.TempDir()
+	overview, wheel := filepath.Join(dir, "overview.png"), filepath.Join(dir, "wheel.png")
+	p := &notifyHumanParams{
+		Option:      []string{"Wheel view", "Quota chart", "None"},
+		Attach:      []string{overview, wheel},
+		OptionImage: []string{"1=" + wheel, "2=" + filepath.Join(dir, "quota.png")},
+	}
+	var stderr bytes.Buffer
+	pairs, rc := resolveOptionImages(p, &stderr)
+	require.Equal(t, rcOK, rc, stderr.String())
+	assert.Equal(t, []int{2, 3, 0}, pairs, "wheel is the second attachment, quota the one added")
+	assert.Equal(t, []string{overview, wheel, filepath.Join(dir, "quota.png")}, p.Attach)
+
+	for _, bad := range [][]string{{"4=x.png"}, {"0=x.png"}, {"x.png"}, {"1="}, {"1=a.png", "1=b.png"}, {"1=a.png", "2=a.png"}} {
+		stderr.Reset()
+		_, rc := resolveOptionImages(&notifyHumanParams{Option: []string{"A", "B", "C"}, OptionImage: bad}, &stderr)
+		assert.Equal(t, rcInvalidArg, rc, "%v: %s", bad, stderr.String())
+	}
+	stderr.Reset()
+	_, rc = resolveOptionImages(&notifyHumanParams{Option: []string{"A", "B"}, OptionImage: []string{"1=a.png"}, Name: "x.zip"}, &stderr)
+	assert.Equal(t, rcInvalidArg, rc, "--name would rename what the pair points at")
+	stderr.Reset()
+	_, rc = resolveOptionImages(&notifyHumanParams{OptionImage: []string{"1=a.png"}}, &stderr)
+	assert.Equal(t, rcInvalidArg, rc, "an image needs options to pair with")
+	pairs, rc = resolveOptionImages(&notifyHumanParams{Option: []string{"A", "B"}}, &stderr)
+	assert.Equal(t, rcOK, rc)
+	assert.Nil(t, pairs, "no pairs, no field")
+}
