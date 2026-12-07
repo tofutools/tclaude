@@ -245,6 +245,8 @@ body:has(.open-prs.is-open) .companion-chips.compact:not(.dragging) { z-index: c
   display: flex; align-items: baseline; gap: 6px; flex: 1; min-width: 0; padding: 0; border: 0; background: none;
   color: inherit; font: inherit; text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; max-height: none;
 }
+/* Beats .companion-elevated button's flex: none, so the actions sit on the right. */
+.companion-elevated .elevated-toggle { flex: 1 1 auto; }
 .elevated-toggle:focus-visible { outline: 1px solid #f2cc60; outline-offset: 2px; }
 .elevated-count { color: #d4a72c; }
 .elevated-chev { color: #d4a72c; }
