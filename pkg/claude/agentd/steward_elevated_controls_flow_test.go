@@ -73,3 +73,22 @@ func TestSteward_ElevatedInheritedNamesItsGroup(t *testing.T) {
 	assert.Contains(t, snap.Elevated[agentID].Inherited, agentd.PermAgentSpawn)
 	assert.Equal(t, []string{"ops"}, snap.Elevated[agentID].InheritedFrom[agentd.PermAgentSpawn])
 }
+
+// A deny stored for future Stewards is not lifted by revoking a grant the
+// running Steward holds for the same slug, whatever carry choice comes with it.
+func TestSteward_RevokeNeverLiftsAStoredDeny(t *testing.T) {
+	c := newStewardCarryFlow(t)
+	first := c.summon()
+	rec := c.post("/api/permissions", map[string]any{
+		"conv": first, "overrides": map[string]string{agentd.PermAgentStop: "deny"}, "carry": map[string]bool{agentd.PermAgentStop: true},
+	})
+	require.Equalf(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
+	rec = c.post("/api/permissions", map[string]any{"conv": first, "overrides": map[string]string{agentd.PermAgentStop: "grant"}})
+	require.Equalf(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
+	rec = c.post("/api/permissions", map[string]any{
+		"conv": first, "overrides": map[string]string{agentd.PermAgentStop: "default"}, "carry": map[string]bool{agentd.PermAgentStop: false},
+	})
+	require.Equalf(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
+	c.shutDown(first)
+	assert.Equal(t, "deny", stewardOverride(t, c.summon(), agentd.PermAgentStop), "the stored deny holds")
+}

@@ -199,6 +199,18 @@ test('a stored grant\'s Revoke ends it for future Stewards by default, as Defaul
   assert.deepEqual(writes(), [`POST /api/permissions ${JSON.stringify({ conv: steward.convId, overrides: { 'host.read': 'default' }, carry: { 'host.read': false } })}`]);
 });
 
+test('a deny stored for future Stewards is not offered to revoke for them', async (t) => {
+  const { steward, band, click, button, writes } = await elevatedBand(t, (agent) => ({
+    steward_elevated: { [agent.agentId]: { standing: ['host.read'] } },
+    steward_access: { convs: [agent.convId], config: [], carried: { 'host.read': 'deny' } },
+  }));
+  assert.doesNotMatch(band().textContent, /also future Stewards/);
+  await click(button(/Revoke host\.read/));
+  assert.equal(band().querySelector('.elevated-revoke-scope'), null);
+  await click(band().querySelector('.elevated-revoke-confirm'));
+  assert.deepEqual(writes(), [`POST /api/permissions ${JSON.stringify({ conv: steward.convId, overrides: { 'host.read': 'default' } })}`]);
+});
+
 test('several grants fold into a count; each row extends, ends, revokes or links', async (t) => {
   const groups = [];
   const { steward, band, click, button, writes } = await elevatedBand(t, (agent) => ({

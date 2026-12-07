@@ -200,6 +200,8 @@ async function settleInitialLayout() {
         openSudo: (agentID, label) => openSudoEditModal(agentID, label),
         openGroupPermissions: (group) => {
           const found = (lastSnapshot?.groups || []).find((candidate) => candidate.name === group);
+          // Opening with no grants would let a save wipe the group's list.
+          if (!found) { toast(`Group ${group} is not in the dashboard yet. Open it from Groups.`, true); return; }
           openGroupPermEditor(group, found?.permissions || [], found?.permission_scopes || {},
             found?.unreadable_permission_scopes || [], found?.owner_scopes || {});
         },

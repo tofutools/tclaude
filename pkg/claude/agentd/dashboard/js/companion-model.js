@@ -495,7 +495,10 @@ export function elevatedAccess(snapshot, agent) {
   if (!agent) return null;
   const sudo = (snapshot?.sudo || []).filter((grant) => grant.agent_id === agent.agentId);
   const { standing = [], inherited = [], inherited_from: inheritedFrom = {} } = snapshot?.steward_elevated?.[agent.agentId] || {};
-  const stored = new Set(Object.keys(snapshot?.steward_access?.carried || {}));
+  // Only a stored grant: a stored deny is no grant of this one's to revoke, and
+  // revoking must never lift it for future Stewards.
+  const stored = new Set(Object.entries(snapshot?.steward_access?.carried || {})
+    .filter(([, effect]) => effect === 'grant').map(([slug]) => slug));
   // Ending a carried sudo also ends it for later Stewards, so the band says so.
   const sudoStored = sudo.some((grant) => grant.carried);
   return sudo.length || standing.length || inherited.length ? { sudo, standing, inherited, inheritedFrom, stored, sudoStored } : null;

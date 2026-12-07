@@ -347,6 +347,11 @@ func saveStewardCarry(convID string, before map[string]db.PermissionOverride, ef
 		if effect == "default" && chosen && keep {
 			continue
 		}
+		// Revoking this Steward's grant never lifts a deny stored for future
+		// ones, whatever choice came with it: that is the Config editor's.
+		if effect == "default" && stored[slug].Effect == db.PermEffectDeny {
+			continue
+		}
 		// The editor posts every row, and this instance holding its level grant
 		// says nothing about a deny stored for later Stewards: only a row that
 		// changed, or one with a choice made, speaks for them.
