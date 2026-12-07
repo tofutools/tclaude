@@ -203,8 +203,9 @@ export function PhoneDecisionCard({ decision, fetchImpl, notify, from = '', stew
     <${DecisionThumbs} decision=${decision} max=${4} onOpen=${(attachment) => more(attachment)} />
     <${ButtonRow} class="phone-decision-choices" buttons=${[
       ...cardOptions(decision).map((option) => ({
-        key: `o${option.choice}`, disabled: !!busy, title: option.recommended ? 'The agent recommends this one' : undefined,
-        label: busy === option.choice ? 'Sending…' : html`${option.recommended && html`<span class="phone-star" aria-label="recommended">★</span> `}${option.label}`,
+        key: `o${option.choice}`, disabled: !!busy, title: option.recommended ? `${option.label} (the agent recommends this one)` : option.label,
+        // A long label ends in an ellipsis inside its own button; the title has it whole.
+        label: busy === option.choice ? 'Sending…' : html`${option.recommended && html`<span class="phone-star" aria-label="recommended">★</span> `}<span class="phone-btn-text">${option.label}</span>`,
         ariaLabel: option.recommended ? `${option.label} (recommended)` : undefined,
         onClick: () => choose(option.choice),
       })),

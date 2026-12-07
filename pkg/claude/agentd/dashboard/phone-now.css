@@ -121,3 +121,5 @@
 :root[data-layout="phone"] .phone-now-card .decision-thumbs { margin: 10px 4px 0; }
 :root[data-layout="phone"] .phone-decision-sheet .decision-form { margin: 0 4px; }
 :root[data-layout="phone"] .phone-decision-sheet .decision-choice { min-height: 48px; }
+:root[data-layout="phone"] .phone-decision-choices .phone-btn { overflow: hidden; }
+:root[data-layout="phone"] .phone-decision-choices .phone-btn-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
