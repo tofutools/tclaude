@@ -118,3 +118,6 @@
 :root[data-layout="phone"] :is(.phone-row, .phone-who) > .ctx-meter { flex: none; align-self: center; margin-right: 0; }
 :root[data-layout="phone"] .phone-shell-menu .phone-shell-dir { margin: -4px 4px 8px; overflow-wrap: anywhere; font-family: var(--ui-mono, monospace); }
 :root[data-layout="phone"] .phone-approval-more { cursor: pointer; }
+:root[data-layout="phone"] .phone-now-card .decision-thumbs { margin: 10px 4px 0; }
+:root[data-layout="phone"] .phone-decision-sheet .decision-form { margin: 0 4px; }
+:root[data-layout="phone"] .phone-decision-sheet .decision-choice { min-height: 48px; }

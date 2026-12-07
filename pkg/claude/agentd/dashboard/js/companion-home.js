@@ -11,6 +11,7 @@ import { OverlayWindow } from './overlay-window.js';
 import { minimizeOverlayWindow } from './overlay-instances.js';
 import { Button } from './ui-components.js';
 import { postDismiss } from './decision-dismiss.js';
+import { decisionFiles, DecisionForm } from './decision-form.js';
 
 const html = htm.bind(h);
 
@@ -87,11 +88,36 @@ export function DismissAll({ queue, fetchImpl, notify }) {
   </div>`;
 }
 
-export function DecideTab({ instance, overlay, strip, close, minimize, snapshot, queue, askerName, fetchImpl, notify, DecisionCard }) {
+// DecideTab is every open decision, each as its whole form (decision-form.js)
+// since the window has the room: with several, a list beside (or above) the
+// selected one. Later moves on to the next.
+export function DecideTab({ instance, overlay, strip, close, minimize, snapshot, queue, askerName, fetchImpl, notify }) {
+  const [picked, setPicked] = useState(0);
+  const index = Math.max(0, queue.findIndex((decision) => decision.id === picked));
+  const current = queue[index] || null;
+  const next = queue.length > 1 ? queue[(index + 1) % queue.length] : null;
   return html`<${HomeWindow} instance=${instance} overlay=${overlay} strip=${strip} close=${close} minimize=${minimize} snapshot=${snapshot} label="To decide">
     <div class="companion-decide-queue" role="region" aria-label="To decide">
       <${DismissAll} queue=${queue} fetchImpl=${fetchImpl} notify=${notify} />
-      ${queue.map((decision) => html`<${DecisionCard} key=${decision.id} decision=${decision} fetchImpl=${fetchImpl} notify=${notify} from=${askerName(decision)} />`)}
+      <div class=${`decide-split${queue.length > 1 ? ' has-list' : ''}`}>
+        ${queue.length > 1 && html`<div class="decide-list" role="list" aria-label="Decisions">
+          ${queue.map((decision) => {
+            const files = decisionFiles(decision).all.length;
+            return html`<button data-ui-exempt type="button" role="listitem" key=${decision.id} data-decide=${decision.id}
+              class=${`decide-item${decision === current ? ' selected' : ''}`} aria-current=${decision === current ? 'true' : undefined}
+              onClick=${() => setPicked(decision.id)}>
+              <span class="decide-item-question">${decision.subject || 'Decision'}</span>
+              <span class="decide-item-meta">${askerName(decision)}${files ? ` · 📎 ${files}` : ''}</span>
+            </button>`;
+          })}
+        </div>`}
+        ${current && html`<section class="decide-current" aria-label=${`Decision: ${current.subject || 'Decision'}`}>
+          <h3 class="decide-question">${current.subject || 'Decision'}</h3>
+          <p class="decision-form-from">◆ Decision from <b>${askerName(current)}</b></p>
+          <${DecisionForm} key=${current.id} decision=${current} fetchImpl=${fetchImpl} notify=${notify} from=${askerName(current)}
+            onLater=${next ? () => setPicked(next.id) : null} />
+        </section>`}
+      </div>
     </div>
   <//>`;
 }

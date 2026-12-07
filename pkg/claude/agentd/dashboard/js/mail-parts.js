@@ -15,6 +15,7 @@ import { VideoAttachmentPreview } from './video-preview-overlay.js';
 import { MarkdownAttachment } from './markdown-attachment.js';
 import { ROSTER_MAX } from './fused-mail-model.js';
 import { dismissedNote, postDismiss } from './decision-dismiss.js';
+import { openDecisionForm } from './decision-form.js';
 import { MessageDownloadMenu } from './message-download-menu.js';
 import { openHumanReplyModal } from './message-access-dialog-controller.js';
 import { LockReason } from './lock-reason.js';
@@ -448,6 +449,9 @@ export function DecisionChoices({ message, toast, onDone, remote = false, fetchI
     })}
     ${!remote && !process && html`<${Button} size="sm" disabled=${!!busy} title="No longer relevant: dismiss without answering; the agent is told"
       onClick=${dismiss}>${busy === 'dismiss' ? 'Dismissing…' : 'Dismiss'}<//>`}
+    ${!remote && !process && !card && html`<${Button} size="sm" variant="link" class="mail-decision-open" disabled=${!!busy}
+      title="Answer in the decision form: every file, the options and a note"
+      onClick=${() => openDecisionForm({ decision: message, fetchImpl, notify: toast || (() => {}), from: message.from_title || '', onClosed: onDone })}>Open ⤢<//>`}
     ${runLink}
   </div>`;
 }

@@ -7,7 +7,7 @@ import { h } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { approvalSummary, stewardSummonBody, timeLeft } from './companion-model.js';
-import { postDismiss } from './decision-dismiss.js';
+import { DecisionPreview } from './decision-form.js';
 import { useDismissablePopover } from './hover-popover.js';
 import { Button } from './ui-components.js';
 import { elevatedRows, endSudoGrant, extendSudoGrant, GrantActions, grantNote, revokeStandingGrant, SUDO_EXTEND, Words } from './elevated-grants.js';
@@ -35,15 +35,8 @@ export async function decideAccessRequest(fetchImpl, id, decision) {
   if (!response.ok) throw new Error((await response.text?.()) || `${response.status}`);
 }
 
-// answerDecision sends the operator's pick (1-based) on a decision an agent
-// put to them, with an optional note. It throws when the server refuses it.
-export async function answerDecision(fetchImpl, id, choice, note = '') {
-  const response = await fetchImpl('/api/human-messages/reply', {
-    method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ id, choice, body: String(note || '').trim() }),
-  });
-  if (!response.ok) throw new Error((await response.text?.()) || `${response.status}`);
-}
+// answerDecision lives with the decision form; re-exported for its callers.
+export { answerDecision } from './decision-form.js';
 
 // secondsLeft is how long a request has before its deadline, or null when it
 // has none.
@@ -284,48 +277,8 @@ export function ApprovalCard({ request, fetchImpl, notify, from = '', onMore = n
 }
 
 // DecisionCard is a decision the agent put to the operator with
-// `notify-human --option ...`: its question, any attached image, and one
-// button per option. The pick (plus an optional note) goes back to the agent
-// as mail, even if it is offline. All of it is agent text, rendered as text.
-export function DecisionCard({ decision, fetchImpl, notify, from = '' }) {
-  const [busy, setBusy] = useState(0);
-  const [note, setNote] = useState('');
-  const image = (decision.attachments || []).find((a) => a.previewable);
-  async function choose(choice) {
-    setBusy(choice);
-    try {
-      await answerDecision(fetchImpl, decision.id, choice, note);
-    } catch (error) {
-      notify(`That decision could not be sent: ${error?.message || error}`, true);
-      setBusy(0);
-    }
-  }
-  async function dismiss() {
-    setBusy('dismiss');
-    try {
-      await postDismiss(fetchImpl, [decision.id]);
-    } catch (error) {
-      notify(`That decision could not be dismissed: ${error?.message || error}`, true);
-      setBusy(0);
-    }
-  }
-  const question = decision.subject || 'Decision';
-  return html`<div class="companion-decision" role="group" aria-label=${`Decision: ${question}`}>
-    <div class="companion-approval-head"><b>${question}</b>${from && html`<span class="companion-decision-from">${from}</span>`}</div>
-    ${decision.body && decision.body !== decision.subject && html`<p class="companion-decision-body">${decision.body}</p>`}
-    <div class="companion-decision-options">
-      ${decision.options.map((option, i) => {
-        const recommended = i + 1 === decision.recommended;
-        return html`<${Button} key=${option} size="sm" variant=${recommended ? 'primary' : ''} class=${recommended ? 'companion-primary' : ''} disabled=${!!busy}
-          title=${recommended ? 'The agent recommends this one' : ''} onClick=${() => choose(i + 1)}>
-          ${busy === i + 1 ? 'Sending…' : option}${recommended && busy !== i + 1 ? html` <span class="companion-decision-rec">★</span>` : ''}
-        <//>`;
-      })}
-      <${Button} size="sm" class="companion-decision-dismiss" disabled=${!!busy} title="No longer relevant: take it off the list without answering; the agent is told"
-        onClick=${dismiss}>${busy === 'dismiss' ? 'Dismissing…' : 'Dismiss'}<//>
-    </div>
-    <input name="note-to-send-with-your" class="companion-decision-note" type="text" placeholder="Add a note (optional)" value=${note} disabled=${!!busy}
-      aria-label="Note to send with your choice" onInput=${(event) => setNote(event.currentTarget.value)} />
-    ${image && html`<a class="companion-decision-image" href=${image.url} target="_blank" rel="noopener"><img src=${image.url} alt=${image.filename || 'attached image'} /></a>`}
-  </div>`;
+// `notify-human --option ...`, as its compact preview (decision-form.js): the
+// card opens the whole decision in a dialog.
+export function DecisionCard(props) {
+  return html`<${DecisionPreview} ...${props} />`;
 }

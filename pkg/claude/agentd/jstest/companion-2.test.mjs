@@ -87,7 +87,7 @@ test('a pending sudo plan from a pinned agent is decided in its companion tab', 
   assert.deepEqual(decision.body, { decision: 'approve' });
 });
 
-test('a decision from a pinned agent is answered with a button in its companion tab', async (t) => {
+test('a decision from a pinned agent is previewed in its companion tab and answered with a button', async (t) => {
   const prefs = memoryPrefs({ 'tclaude.dash.companion.tabs': JSON.stringify([A]) });
   const snapshot = snapshotWith();
   snapshot.messages = [
@@ -104,13 +104,14 @@ test('a decision from a pinned agent is answered with a button in its companion 
   assert.equal(cards.length, 1, 'only this agent\'s unanswered decisions');
   assert.match(cards[0].textContent, /Which layout\?/);
   assert.match(cards[0].textContent, /a sidebar shows more/);
-  assert.ok(cards[0].querySelector('img[src="/api/human-messages/7/attachments/1"]'), 'an attached mock is shown');
+  assert.ok(cards[0].querySelector('.decision-thumb img[src="/api/human-messages/7/attachments/1"]'), 'an attached mock is a thumbnail');
+  assert.equal(cards[0].querySelector('a[href*="/attachments/"]'), null, 'nothing on the card links (downloads) the file');
+  assert.ok(harness.getByRole(cards[0], 'button', { name: /Open/ }), 'the card opens the whole decision');
   const sidebar = harness.getByRole(cards[0], 'button', { name: /Sidebar/ });
   assert.ok(sidebar.classList.contains('companion-primary'), 'the recommended option stands out');
-  await harness.input(cards[0].querySelector('input.companion-decision-note'), 'keep it narrow');
   await harness.act(async () => { sidebar.click(); await new Promise((r) => setTimeout(r, 0)); });
   const reply = requests.find((r) => r.url === '/api/human-messages/reply');
-  assert.deepEqual(reply.body, { id: 7, choice: 2, body: 'keep it narrow' });
+  assert.deepEqual(reply.body, { id: 7, choice: 2, body: '' }, 'a one-click answer goes without a note');
 });
 
 test('a cue can open the agent that needs the operator in the companion window', async (t) => {
@@ -574,13 +575,23 @@ test('decisions from every agent wait in one "to decide" queue', async (t) => {
   await harness.act(() => pill.click());
   const queue = view.container.querySelector('.companion-decide-queue');
   assert.ok(queue, 'the queue opens');
-  const cards = queue.querySelectorAll('.companion-decision');
-  assert.equal(cards.length, 2, 'unanswered decisions only, from pinned and unpinned agents');
-  assert.match(cards[0].textContent, /Loop back\?.*alpha/s, 'oldest first, named by its agent');
-  assert.match(cards[1].textContent, /web-builder/);
+  const items = queue.querySelectorAll('.decide-item');
+  assert.equal(items.length, 2, 'unanswered decisions only, from pinned and unpinned agents');
+  assert.match(items[0].textContent, /Loop back\?.*alpha/s, 'oldest first, named by its agent');
+  assert.match(items[1].textContent, /web-builder/);
+  assert.equal(queue.querySelectorAll('.decision-form').length, 1, 'the selected one as its whole form');
+  assert.match(queue.querySelector('.decide-current').textContent, /Loop back\?/);
   assert.ok(!view.container.querySelector('form.companion-input'), 'no message row while deciding');
-  await harness.act(async () => { harness.getByRole(cards[1], 'button', { name: 'Sidebar' }).click(); await new Promise((r) => setTimeout(r, 0)); });
-  assert.deepEqual(requests.find((r) => r.url === '/api/human-messages/reply').body, { id: 11, choice: 2, body: '' });
+  await harness.act(() => items[1].click());
+  assert.match(queue.querySelector('.decide-current').textContent, /Which layout\?.*web-builder/s);
+  const form = queue.querySelector('.decision-form');
+  const send = form.querySelector('.decision-send');
+  assert.equal(send.disabled, true, 'nothing is sent before an option is picked');
+  await harness.act(() => harness.fireEvent(form, 'keydown', { key: '2' }));
+  assert.match(send.textContent, /Send “Sidebar”/, '2 picks the second option');
+  await harness.input(form.querySelector('textarea.decision-note'), 'keep it narrow');
+  await harness.act(async () => { send.click(); await new Promise((r) => setTimeout(r, 0)); });
+  assert.deepEqual(requests.find((r) => r.url === '/api/human-messages/reply').body, { id: 11, choice: 2, body: 'keep it narrow' });
   // Once everything is answered the queue ends, and a later decision only
   // brings the pill back instead of covering the window.
   await harness.act(async () => { snap.value = { ...snap.value, messages: [] }; });

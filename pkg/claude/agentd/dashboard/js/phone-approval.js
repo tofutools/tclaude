@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { answerDecision, decideAccessRequest } from './companion-approval.js';
 import { postDismiss } from './decision-dismiss.js';
+import { DecisionForm, DecisionThumbs } from './decision-form.js';
 import { ago, approvalAsk, approvalTiming, cardOptions, countdown, waitWords } from './phone-now-model.js';
 import { openPhoneSheet, requestClosePhoneSheet } from './phone-sheet.js';
 import { DiscardAsk, useDraftGuard } from './phone-draft-guard.js';
@@ -154,10 +155,10 @@ export function DecisionAnswer({ decision, fetchImpl, notify, onDone, onDraft = 
     </div>`;
 }
 
-// DecisionSheet is a decision in full, behind its card's ⋯: the question, the
-// agent's text and image, and its DecisionAnswer.
-export function DecisionSheet({ decision, from = '', fetchImpl, notify, close }) {
-  const image = (decision.attachments || []).find((a) => a.previewable);
+// DecisionSheet is a decision in full, behind its card's ⋯ (or a tap on the
+// card): the question and the whole DecisionForm, every file in its gallery.
+// view opens the viewer on the thumbnail that was tapped.
+export function DecisionSheet({ decision, from = '', fetchImpl, notify, close, view = null }) {
   const question = decision.subject || 'Decision';
   // A note written and not sent is asked about before Back or ✕ drops it.
   const draft = useRef({ note: '', busy: false });
@@ -172,10 +173,8 @@ export function DecisionSheet({ decision, from = '', fetchImpl, notify, close })
       <button data-ui-exempt type="button" class="phone-sheet-close" aria-label="Close" onClick=${requestClosePhoneSheet}>✕</button>
     </div>
     ${from && html`<p class="phone-sheet-sub">from ${from}</p>`}
-    ${decision.body && decision.body !== decision.subject && html`<p class="phone-decision-body">${decision.body}</p>`}
-    ${image && html`<a class="phone-decision-image" href=${image.url} target="_blank" rel="noopener"><img src=${image.url} alt=${image.filename || 'attached image'} /></a>`}
-    <${DecisionAnswer} decision=${decision} fetchImpl=${fetchImpl} notify=${notify} onDone=${() => close()}
-      onDraft=${(note, busy) => { draft.current = { note, busy }; }} />
+    <${DecisionForm} decision=${decision} fetchImpl=${fetchImpl} notify=${notify} from=${from} view=${view} keys=${false}
+      onDone=${() => close()} onDraft=${(note, busy) => { draft.current = { note, busy }; }} />
     ${guard.asking && html`<${DiscardAsk} what="your note" guard=${guard} close=${close} />`}
   </div>`;
 }
@@ -195,12 +194,13 @@ export function PhoneDecisionCard({ decision, fetchImpl, notify, from = '', stew
       setBusy(0);
     }
   }
-  const more = () => openPhoneSheet({ label: question, Body: DecisionSheet, props: { decision, from, fetchImpl, notify } });
+  const more = (view = null) => openPhoneSheet({ label: question, Body: DecisionSheet, props: { decision, from, fetchImpl, notify, view } });
   return html`<${Card} accent="ask" class="phone-now-card" role="group" aria-label=${`Decision: ${question}`}>
     <div class="phone-card-row">
       ${steward ? html`<${Avatar} bot glyph="✦" />` : html`<${Avatar} bot glyph="🤖" badge="❓" />`}
       <div class="phone-card-text"><${Who} name=${from || 'An agent'} sub="decide" /><div class="phone-card-line">${question}</div></div>
     </div>
+    <${DecisionThumbs} decision=${decision} max=${4} onOpen=${(attachment) => more(attachment)} />
     <${ButtonRow} class="phone-decision-choices" buttons=${[
       ...cardOptions(decision).map((option) => ({
         key: `o${option.choice}`, disabled: !!busy, title: option.recommended ? 'The agent recommends this one' : undefined,
@@ -208,7 +208,7 @@ export function PhoneDecisionCard({ decision, fetchImpl, notify, from = '', stew
         ariaLabel: option.recommended ? `${option.label} (recommended)` : undefined,
         onClick: () => choose(option.choice),
       })),
-      { key: 'more', label: '⋯', grow: false, ariaLabel: 'All options, a note, or dismiss', disabled: !!busy, onClick: more },
+      { key: 'more', label: '⋯', grow: false, ariaLabel: 'All options, a note, or dismiss', disabled: !!busy, onClick: () => more() },
     ]} />
   <//>`;
 }
