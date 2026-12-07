@@ -488,17 +488,17 @@ export function pendingApprovals(snapshot) {
 
 // elevatedAccess is what an agent holds beyond its usual access right now: its
 // time-bounded sudo grants and, for a Steward, what the daemon found beyond
-// Config. Only the sudo can be ended here. Standing grants stay until they are
-// changed in the permissions editor, and inherited ones come from a group, which
-// other members share. Null when there is nothing.
+// Config. Sudo can be extended or ended and a standing grant revoked
+// (elevated-grants.js); an inherited one comes from a group, which other members
+// share, and inheritedFrom names that group. Null when there is nothing.
 export function elevatedAccess(snapshot, agent) {
   if (!agent) return null;
   const sudo = (snapshot?.sudo || []).filter((grant) => grant.agent_id === agent.agentId);
-  const { standing = [], inherited = [] } = snapshot?.steward_elevated?.[agent.agentId] || {};
+  const { standing = [], inherited = [], inherited_from: inheritedFrom = {} } = snapshot?.steward_elevated?.[agent.agentId] || {};
   const stored = new Set(Object.keys(snapshot?.steward_access?.carried || {}));
   // Ending a carried sudo also ends it for later Stewards, so the band says so.
   const sudoStored = sudo.some((grant) => grant.carried);
-  return sudo.length || standing.length || inherited.length ? { sudo, standing, inherited, stored, sudoStored } : null;
+  return sudo.length || standing.length || inherited.length ? { sudo, standing, inherited, inheritedFrom, stored, sudoStored } : null;
 }
 
 // timeLeft reads a sudo grant's remaining seconds.

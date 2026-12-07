@@ -3,6 +3,7 @@ import { Fragment, h, render } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { Button, Select } from './ui-components.js';
+import { StoredRevokeChoice, SUDO_EXTEND } from './elevated-grants.js';
 import { FilterCombobox } from './filter-combobox.js';
 import { AgentPickerDialog, TargetPicker } from './agent-picker.js';
 import { TransferTray } from './transfer-card.js';
@@ -782,6 +783,13 @@ function PermissionsDialog({ descriptor: launched, state, actions, snapshot, con
   // Only what the operator changed; the rest stays as the daemon has it.
   const [carryChoices, setCarryChoices] = useState({});
   const carriedNow = (slug) => carryChoices[slug] ?? (!sudoMode && stewardAccess?.carried[slug] !== undefined);
+  // A stored grant set back to Default: slug → true keeps it for future
+  // Stewards, so only this one loses it (StoredRevokeChoice).
+  const [revokeKeep, setRevokeKeep] = useState({});
+  // The agent editor lists the agent's active sudo too, to extend or end where
+  // its standing grants are changed: what the Elevated access band shows.
+  const sudoAgentID = sudoMode ? descriptor.agentID
+    : descriptor.mode === 'agent' ? ((snapshot?.agents || []).find((agent) => agent.conv_id === descriptor.conv)?.agent_id || '') : '';
   const [policy, setPolicy] = useState(DEFAULT_SUDO_POLICY);
   const [duration, setDuration] = useState(() => sudoDurationText(DEFAULT_SUDO_POLICY.default_seconds));
   const durationTouched = useRef(false);
@@ -791,12 +799,12 @@ function PermissionsDialog({ descriptor: launched, state, actions, snapshot, con
   const [sudoUses, setSudoUses] = useState({});
   const [sudoBundleUses, setSudoBundleUses] = useState('');
   useEffect(() => {
-    if (!sudoMode) return undefined;
+    if (!sudoAgentID) return undefined;
     let live = true;
-    actions.sudoPolicy?.({ agentID: descriptor.agentID, node: descriptor.node }).then((value) => {
+    actions.sudoPolicy?.({ agentID: sudoAgentID, node: descriptor.node }).then((value) => {
       if (!live || !value?.max_seconds) return;
       setPolicy({ ...DEFAULT_SUDO_POLICY, ...value });
-      if (!durationTouched.current && value.default_seconds) setDuration(sudoDurationText(value.default_seconds));
+      if (sudoMode && !durationTouched.current && value.default_seconds) setDuration(sudoDurationText(value.default_seconds));
     }).catch(() => {});
     return () => { live = false; };
   }, []);
@@ -819,7 +827,10 @@ function PermissionsDialog({ descriptor: launched, state, actions, snapshot, con
   const rows = permissionRows(snapshot, descriptor, sudoMode
     ? ((snapshot?.permissions?.overrides || {})[descriptor.conv] || {}) : selection);
   const rowsBySlug = new Map(rows.map((row) => [row.slug, row]));
-  const activeSudo = sudoMode ? (sudoByAgent(snapshot).get(descriptor.agentID) || []) : [];
+  const activeSudo = sudoAgentID ? (sudoByAgent(snapshot).get(sudoAgentID) || []) : [];
+  // What +… adds to an active grant: the duration control in the sudo editor,
+  // the band's fixed step in the agent editor, which has no such control.
+  const extendBy = sudoMode ? duration.trim() : SUDO_EXTEND;
   const currentEffect = (slug) => selection[slug] || 'default';
   const baselineEffect = (slug) => baseline[slug] || 'default';
   const scopeOf = (slug) => scopes[slug] || {};
@@ -886,11 +897,15 @@ function PermissionsDialog({ descriptor: launched, state, actions, snapshot, con
     finally { busyRef.current = false; setBusy(false); }
   };
   const sudoActive = {
-    extend: (ids) => sudoAct(() => actions.extendSudo({ ids, duration: duration.trim(), node: descriptor.node })),
+    extend: (ids) => sudoAct(() => actions.extendSudo({ ids, duration: extendBy, node: descriptor.node })),
     revoke: (ids) => sudoAct(() => actions.revokeSudo({ ids, node: descriptor.node })),
-    revokeAll: () => sudoAct(() => actions.revokeSudo({ agentID: descriptor.agentID, node: descriptor.node })),
+    revokeAll: () => sudoAct(() => actions.revokeSudo({ agentID: sudoAgentID, node: descriptor.node })),
   };
   const setEffect = (slug, effect) => setSelection((current) => ({ ...current, [slug]: effect }));
+  // Whether a row asks who its revoke ends for: a grant this Steward holds and
+  // that is stored for future ones, set back to Default in this draft.
+  const keepChoiceShown = (slug) => !sudoMode && !!stewardAccess && stewardAccess.carried[slug] === 'grant'
+    && baselineEffect(slug) === 'grant' && currentEffect(slug) === 'default';
   const setScope = (slug, scope) => setScopes((current) => {
     const next = { ...current };
     if (Object.keys(scope).length) next[slug] = scope; else delete next[slug];
@@ -1029,7 +1044,10 @@ function PermissionsDialog({ descriptor: launched, state, actions, snapshot, con
     // absent field as "unchanged", and sending the box's current value would
     // clear a stored narrowing this build could not decode into it.
     const ownerScopePayload = groupMode && ownerScopesDirty ? ownerScopes : null;
-    const carry = Object.fromEntries(Object.entries(carryChoices).filter(([slug]) => currentEffect(slug) !== 'default'));
+    const carry = {
+      ...Object.fromEntries(Object.entries(carryChoices).filter(([slug]) => currentEffect(slug) !== 'default')),
+      ...Object.fromEntries(Object.entries(revokeKeep).filter(([slug, keep]) => keep && keepChoiceShown(slug)).map(([slug]) => [slug, true])),
+    };
     try {
       await (Object.keys(carry).length
         ? actions.savePermissions(descriptor, full, scoped, ownerScopePayload, carry)
@@ -1074,7 +1092,7 @@ function PermissionsDialog({ descriptor: launched, state, actions, snapshot, con
     <div class="perm-edit-toolbar"><${PermissionFilter} value=${filter} onChange=${setFilter} /></div>
     <${PermissionFacets} value=${facets} onChange=${setFacets} shown=${matching.length} total=${rows.length} />
     <div id="perm-edit-list" class="perm-edit-list">${activeSudo.length > 0 && html`<${SudoActive} grants=${activeSudo}
-      duration=${duration.trim()} maxSeconds=${policy.max_seconds} busy=${busy} act=${sudoActive} steward=${!!stewardAccess} />`}
+      duration=${extendBy} maxSeconds=${policy.max_seconds} busy=${busy} act=${sudoActive} steward=${!!stewardAccess} />`}
     ${visible.length ? visible.map((row, index) => {
     const refusedWhy = sudoMode ? policy.refused?.[row.slug] : '';
     const sudoHeld = sudoMode ? activeSudo.find((grant) => grant.slug === row.slug) : null;
@@ -1136,6 +1154,8 @@ function PermissionsDialog({ descriptor: launched, state, actions, snapshot, con
           onInput=${(event) => { const value = event.currentTarget.value; setSudoUses((current) => ({ ...current, [row.slug]: value })); }} /></label>`)}
       ${canCarry && html`<${CarryChoice} slug=${row.slug} carried=${carriedNow(row.slug)}
         onChange=${(carried) => setCarryChoices((current) => ({ ...current, [row.slug]: carried }))} />`}
+      ${keepChoiceShown(row.slug) && html`<${StoredRevokeChoice} slug=${row.slug} keep=${!!revokeKeep[row.slug]} className="perm-carry"
+        onChange=${(keep) => setRevokeKeep((current) => ({ ...current, [row.slug]: keep }))} />`}
       ${refusedWhy ? html`<span class="perm-refused" title=${refusedWhy}>refused</span>`
     : sudoHeld ? html`<span class="perm-sudo-held" title="Already elevated: extend it under Active now">🔓 active</span>`
     : html`<div class="ui-seg perm-tristate"><${Button} size="sm" data-effect="default" pressed=${currentEffect(row.slug) === 'default'} class=${currentEffect(row.slug) === 'default' ? 'active' : ''} onClick=${() => setEffect(row.slug, 'default')}>${sudoMode ? 'Off' : groupMode ? html`<${Words} plain="Not granted" wizard="Unbound"/>` : 'Default'}<//>

@@ -663,6 +663,54 @@ test('sudo on a Steward stays instance-only unless the operator stores it', asyn
   await mounted.unmount();
 });
 
+// The agent editor is what the Elevated access band's Manage… opens: it lists
+// the agent's active sudo with the band's +30m, and a stored grant set back to
+// Default asks who it ends for, as the band's Revoke does.
+test('the agent editor extends and ends active sudo by the band\'s step', async (t) => {
+  const harness = await createPreactHarness(t);
+  const calls = [];
+  const actions = sudoActions({
+    extendSudo: async (payload) => { calls.push(['extend', payload]); },
+    revokeSudo: async (payload) => { calls.push(['revoke', payload]); },
+  });
+  const expires = new Date(Date.now() + 5 * 60000).toISOString();
+  const { host, mounted } = await mountStewardPermissions(harness, actions, stewardSnapshot([{ id: 7, agent_id: 'agt_s', slug: 'host.read', expires_at: expires }]));
+  await harness.act(async () => { await Promise.resolve(); await Promise.resolve(); });
+  const row = host.querySelector('.sudo-active-row');
+  assert.ok(row, 'active sudo shows in the agent editor');
+  assert.equal(row.querySelector('.sudo-extend').textContent, '+30m');
+  await harness.act(async () => { row.querySelector('.sudo-extend').click(); await Promise.resolve(); });
+  await harness.act(async () => { row.querySelector('.sudo-revoke').click(); await Promise.resolve(); });
+  await harness.act(async () => { host.querySelector('#sudo-revoke-all').click(); await Promise.resolve(); });
+  assert.deepEqual(calls, [
+    ['extend', { ids: [7], duration: '30m', node: '' }],
+    ['revoke', { ids: [7], node: '' }],
+    ['revoke', { agentID: 'agt_s', node: '' }],
+  ]);
+  await mounted.unmount();
+});
+
+test('a stored grant set back to Default asks who it ends for', async (t) => {
+  const harness = await createPreactHarness(t);
+  const saved = [];
+  const actions = sudoActions({ savePermissions: async (...args) => { saved.push(args); } });
+  const { host, mounted } = await mountStewardPermissions(harness, actions);
+  assert.equal(!!sudoRow(host, 'agent.stop').querySelector('.elevated-revoke-scope'), false, 'held, nothing to ask');
+  await harness.act(async () => { sudoRow(host, 'agent.stop').querySelector('[data-effect="default"]').click(); });
+  const scope = sudoRow(host, 'agent.stop').querySelector('.elevated-revoke-scope');
+  assert.ok(scope, 'a stored grant set back to Default asks');
+  assert.equal(scope.querySelector('option[value="all"]').selected, true, 'ending it for future Stewards too stays the default');
+  await harness.act(async () => { sudoRow(host, 'node.exec').querySelector('[data-effect="default"]').click(); });
+  assert.equal(!!sudoRow(host, 'node.exec').querySelector('.elevated-revoke-scope'), false, 'an instance grant has nothing stored');
+  scope.querySelector('option[value="all"]').removeAttribute('selected');
+  scope.querySelector('option[value="this"]').setAttribute('selected', '');
+  await harness.act(() => { scope.dispatchEvent(new globalThis.Event('change', { bubbles: true })); });
+  await harness.act(async () => { host.querySelector('#perm-edit-submit').click(); await Promise.resolve(); });
+  assert.equal(saved[0][1]['agent.stop'], 'default');
+  assert.deepEqual(saved[0][4], { 'agent.stop': true }, 'this Steward only keeps what is stored');
+  await mounted.unmount();
+});
+
 test('a countable slug takes a use limit, sent with the grant and shown beside the time left', async (t) => {
   const harness = await createPreactHarness(t);
   const payloads = [];

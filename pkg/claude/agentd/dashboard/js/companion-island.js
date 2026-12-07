@@ -228,6 +228,7 @@ export function CompanionApp({
   openStewardHandover = null,
   openPermissions = null,
   openSudo = null,
+  openGroupPermissions = null,
   detachWindow = null,
   sessionPrefs: sessionPrefsImpl = null,
   registerController = registerCompanionController,
@@ -1223,7 +1224,7 @@ export function CompanionApp({
   };
   const stewardHome = { win, steward, shutDown, returning, busy, stewardLabel, customName, snapshot };
   const tabKinds = {
-    [CHAT_WINDOW_KIND]: { view: chatView, asksToClose: ({ agent }) => !!(agents.get(agent)?.steward && agents.get(agent).online), ...shownTerminal, fetchImpl, notify, closeTerminalPanes, onSeparateWindow: detachWindow ? detachToWindow : null, onFloat: floatTab, onStewardDown: stewardShutDown, stewardRoster, openPermissions, openSudo, openStewardHandover, showAgent, DecisionCard, StatusDot, ...chatTabTools },
+    [CHAT_WINDOW_KIND]: { view: chatView, asksToClose: ({ agent }) => !!(agents.get(agent)?.steward && agents.get(agent).online), ...shownTerminal, fetchImpl, notify, closeTerminalPanes, onSeparateWindow: detachWindow ? detachToWindow : null, onFloat: floatTab, onStewardDown: stewardShutDown, stewardRoster, openPermissions, openSudo, openGroupPermissions, openStewardHandover, showAgent, DecisionCard, StatusDot, ...chatTabTools },
     [TERMINAL_WINDOW_KIND]: { ...shownTerminal, notify },
     [DRAWING_BOARD_WINDOW_KIND]: { snapshot, fetchImpl, notify, win },
     [PROCESS_WINDOW_KIND]: { snapshot, fetchImpl, notify, win },

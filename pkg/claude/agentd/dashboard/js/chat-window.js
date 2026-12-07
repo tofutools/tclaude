@@ -34,7 +34,7 @@ const kept = { drafts: new Map(), dictated: new Set(), viewOff: new Set() };
 export const chatHasDraft = (tabId) => !!kept.drafts.get(tabId)?.trim();
 
 export function ChatWindow({
-  instance, overlay, focusRef, strip, close, snapshot, prefs, win, fetchImpl, notify, widgetFactory, loadRuntime, closeTerminalPanes, onSeparateWindow = null, onFloat = null, parked = () => false, onReclaim = null, onMic = null, minimize = null, tabCount = 1, onStewardDown, stewardRoster = [], openPermissions = null, openSudo = null, openStewardHandover = null, openMorph = null, showAgent = null, Terminal, DecisionCard,
+  instance, overlay, focusRef, strip, close, snapshot, prefs, win, fetchImpl, notify, widgetFactory, loadRuntime, closeTerminalPanes, onSeparateWindow = null, onFloat = null, parked = () => false, onReclaim = null, onMic = null, minimize = null, tabCount = 1, onStewardDown, stewardRoster = [], openPermissions = null, openSudo = null, openGroupPermissions = null, openStewardHandover = null, openMorph = null, showAgent = null, Terminal, DecisionCard,
   statusOf = companionStatus, starting = () => false, offlineActions = () => null, voice = null, onCompose = null, onTerminals = null, dictationImpl = null, annotate, viewTab,
 }) {
   const agentId = instance.agent;
@@ -103,7 +103,7 @@ export function ChatWindow({
   const title = html`${strip}
     <div class="companion-controls">
       ${elevated && html`<button data-ui-exempt type="button" class="companion-state-sudo" aria-label=${`${name} has elevated access`}
-        title="Elevated access. The band in the window can end it." disabled=${!(agent.steward && agent.online && openSudo)}
+        title="Elevated access. The band in the window can change or end it." disabled=${!(agent.steward && agent.online && openSudo)}
         onClick=${() => openSudo(agentId, name)}>🛡 sudo</button>`}
       ${standby > 0 && html`<button data-ui-exempt type="button" class="companion-state-roster" aria-label=${`${standby} on the Steward roster`}
         title="On the Steward roster" onClick=${() => rosterRef.current?.()}>✦ ${standby}</button>`}
@@ -138,7 +138,8 @@ export function ChatWindow({
       ${approvals.map((request) => html`<${ApprovalCard} key=${request.id} request=${request} fetchImpl=${fetchImpl} notify=${notify} />`)}
       ${decisions.map((decision) => html`<${DecisionCard} key=${decision.id} decision=${decision} fetchImpl=${fetchImpl} notify=${notify} />`)}
       <${ActionCards} messages=${actionMessages} fetchImpl=${fetchImpl} notify=${notify} />
-      ${elevated && html`<${ElevatedBand} agent=${agent} access=${elevated} fetchImpl=${fetchImpl} notify=${notify} />`}
+      ${elevated && html`<${ElevatedBand} agent=${agent} access=${elevated} fetchImpl=${fetchImpl} notify=${notify}
+        openPermissions=${openPermissions} openGroup=${openGroupPermissions} />`}
       ${!agent?.online && (starting(agentId)
         ? html`<div class="companion-empty" role="status"><p>Starting the agent… its terminal opens here as soon as it is up.</p></div>`
         : html`<div class="companion-empty"><p><b>${name}</b> is ${agent ? 'offline' : 'gone'}.</p>${agent && offlineActions(agent)}</div>`)}

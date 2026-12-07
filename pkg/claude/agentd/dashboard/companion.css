@@ -225,10 +225,39 @@ body:has(.open-prs.is-open) .companion-chips.compact:not(.dragging) { z-index: c
 .companion-elevated {
   display: flex; align-items: flex-start; gap: 8px; padding: 6px 10px; flex: none;
   background: #3b2a0a; border-bottom: 1px solid #9e6a03; color: #f2cc60; font-size: 12.5px;
+  container-type: inline-size;
 }
 .companion-elevated-text { display: flex; flex-wrap: wrap; gap: 2px 10px; flex: 1; min-width: 0; max-height: 72px; overflow-y: auto; }
 .companion-elevated code { font-size: 11.5px; }
 .companion-elevated button { flex: none; }
+/* One grant: a single line, its actions and Manage… on the right. */
+.companion-elevated.elevated-one { align-items: center; }
+.companion-elevated.elevated-one .companion-elevated-text { flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
+.elevated-grant { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.elevated-note { color: #d4a72c; }
+.elevated-actions { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.elevated-confirm-q { color: #f2cc60; }
+.elevated-revoke-scope { max-width: 180px; }
+/* Several grants: a count that opens into a row each. */
+.companion-elevated.elevated-many { flex-direction: column; align-items: stretch; gap: 0; padding: 0; }
+.elevated-head { display: flex; align-items: center; gap: 8px; padding: 5px 10px; }
+.elevated-toggle {
+  display: flex; align-items: baseline; gap: 6px; flex: 1; min-width: 0; padding: 0; border: 0; background: none;
+  color: inherit; font: inherit; text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; max-height: none;
+}
+.elevated-toggle:focus-visible { outline: 1px solid #f2cc60; outline-offset: 2px; }
+.elevated-count { color: #d4a72c; }
+.elevated-chev { color: #d4a72c; }
+.elevated-rows { list-style: none; margin: 0; padding: 2px 10px 5px 30px; border-top: 1px dashed rgba(158, 106, 3, 0.5); max-height: 160px; overflow-y: auto; }
+.elevated-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+.elevated-row + .elevated-row { border-top: 1px dashed rgba(158, 106, 3, 0.3); }
+.elevated-row .elevated-grant { flex: 1; }
+/* A narrow window keeps the actions and lets the grant's text give way. */
+@container (max-width: 520px) {
+  .elevated-one .elevated-note, .elevated-head .elevated-note { display: none; }
+}
+body.wizard .companion-elevated { background: linear-gradient(90deg, #2d1f45, #3b2a0a); border-bottom-color: var(--ui-wizard-gold, #d9b45a); }
+body.wizard .elevated-rows { border-top-color: rgba(217, 180, 90, 0.5); }
 .companion-needs-bar {
   flex: none; padding: 4px 10px; font-size: 12px; color: #1b1300; background: var(--cmp-amber);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
