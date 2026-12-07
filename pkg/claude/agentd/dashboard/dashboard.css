@@ -20067,7 +20067,7 @@ body.wizard .gm-wait-field input { background: #1a1430; border-color: rgba(122, 
 .decision-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
 .decision-tile { display: flex; flex-direction: column; padding: 0; overflow: hidden; cursor: zoom-in; text-align: left; color: var(--ui-muted-text); font: inherit; }
 .decision-tile:hover, .decision-tile:focus-visible { border-color: var(--ui-focus); outline: none; }
-.decision-tile-img { display: grid; place-items: center; height: 100px; background: var(--ui-bg); }
+.decision-tile-img { display: block; height: 100px; overflow: hidden; background: var(--ui-bg); text-align: center; line-height: 100px; }
 .decision-tile-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .decision-tile-cap { display: flex; justify-content: space-between; gap: 6px; padding: 4px 7px; font-size: 11.5px; }
 .decision-tile-cap span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

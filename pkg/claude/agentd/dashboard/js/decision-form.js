@@ -186,7 +186,7 @@ export function DecisionForm({ decision, fetchImpl, notify, from = '', onDone = 
   const group = `decision-${decision.id}`;
   return html`<div class="decision-form" data-decision=${decision.id} onKeyDown=${onKeyDown}>
     ${decision.body && decision.body !== decision.subject && html`<p class="decision-form-body">${decision.body}</p>`}
-    ${split.all.length > 0 && html`<section class="decision-form-files" aria-label="Attached files">
+    ${split.all.length > 0 && html`<div class="decision-form-files" role="group" aria-label="Attached files">
       <div class="ui-eyebrow">Attachments · ${filesLabel(split)}</div>
       ${split.media.length > 0 && html`<div class="decision-gallery">
         ${split.media.map((attachment) => html`<button data-ui-exempt type="button" class="decision-tile ui-card ui-inset" key=${attachment.id}
@@ -196,7 +196,7 @@ export function DecisionForm({ decision, fetchImpl, notify, from = '', onDone = 
         </button>`)}
       </div>`}
       ${split.files.map((attachment) => html`<${FileRow} key=${attachment.id} decision=${decision} attachment=${attachment} onView=${setViewing} />`)}
-    </section>`}
+    </div>`}
     <fieldset class="decision-choices" disabled=${!!busy}>
       <legend class="ui-eyebrow">Your answer</legend>
       ${options.map((option, i) => {

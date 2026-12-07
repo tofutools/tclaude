@@ -111,12 +111,12 @@ export function DecideTab({ instance, overlay, strip, close, minimize, snapshot,
             </button>`;
           })}
         </div>`}
-        ${current && html`<section class="decide-current" aria-label=${`Decision: ${current.subject || 'Decision'}`}>
+        ${current && html`<div class="decide-current" role="group" aria-label=${`Decision: ${current.subject || 'Decision'}`}>
           <h3 class="decide-question">${current.subject || 'Decision'}</h3>
           <p class="decision-form-from">◆ Decision from <b>${askerName(current)}</b></p>
           <${DecisionForm} key=${current.id} decision=${current} fetchImpl=${fetchImpl} notify=${notify} from=${askerName(current)}
             onLater=${next ? () => setPicked(next.id) : null} />
-        </section>`}
+        </div>`}
       </div>
     </div>
   <//>`;
