@@ -543,15 +543,10 @@ body.solo .voice-wake { left: 40%; top: 4px; max-width: 58vw; padding: 2px 8px; 
 .companion-action-dismiss { flex: none; background: none; border: 0; color: var(--cmp-muted, #8b949e); cursor: pointer; font-size: 15px; line-height: 1; padding: 0 2px; }
 .companion-action-dismiss:hover { color: var(--cmp-text); }
 .companion-decision-body { margin: 0; color: var(--cmp-text); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 6.5em; overflow: auto; }
-.companion-decision-image img { display: block; max-width: 100%; max-height: 120px; border-radius: 6px; border: 1px solid var(--cmp-line); }
 .companion-decision-options { display: flex; flex-wrap: wrap; gap: 6px; }
 .companion-decision-options button { margin: 0; text-align: left; }
 .companion-decision > * { flex: none; }
 .companion-decision-rec { opacity: 0.85; }
-.companion-decision-note {
-  padding: 5px 8px; border-radius: 6px; border: 1px solid var(--cmp-line); background: var(--cmp-bg);
-  color: var(--cmp-text); font: inherit; font-size: 12.5px;
-}
 
 /* The fleet-wide "to decide" queue: a pill when minimized, a tab when open,
    laid over the window body so the terminal underneath stays attached. */

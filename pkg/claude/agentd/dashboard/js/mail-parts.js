@@ -15,6 +15,7 @@ import { VideoAttachmentPreview } from './video-preview-overlay.js';
 import { MarkdownAttachment } from './markdown-attachment.js';
 import { ROSTER_MAX } from './fused-mail-model.js';
 import { dismissedNote, postDismiss } from './decision-dismiss.js';
+import { DecisionDialog } from './decision-form.js';
 import { MessageDownloadMenu } from './message-download-menu.js';
 import { openHumanReplyModal } from './message-access-dialog-controller.js';
 import { LockReason } from './lock-reason.js';
@@ -377,7 +378,9 @@ export function ProcessCardRun({ message }) {
 // the agent gets it as mail. A peer's decision is answered on that node.
 export function DecisionChoices({ message, toast, onDone, remote = false, fetchImpl = (...a) => globalThis.fetch(...a) }) {
   const [busy, setBusy] = useState(0);
-  useEffect(() => { setBusy(0); }, [message.id]);
+  // The decision form's dialog, open over the reader.
+  const [form, setForm] = useState(false);
+  useEffect(() => { setBusy(0); setForm(false); }, [message.id]);
   const options = Array.isArray(message.options) ? message.options : [];
   // A decision is answered back to the agent that asked; without one there
   // is nobody to send the pick to. A process run's decision (a concern that
@@ -448,6 +451,11 @@ export function DecisionChoices({ message, toast, onDone, remote = false, fetchI
     })}
     ${!remote && !process && html`<${Button} size="sm" disabled=${!!busy} title="No longer relevant: dismiss without answering; the agent is told"
       onClick=${dismiss}>${busy === 'dismiss' ? 'Dismissing…' : 'Dismiss'}<//>`}
+    ${!remote && !process && !card && html`<${Button} size="sm" variant="link" class="mail-decision-open" disabled=${!!busy}
+      title="Answer in the decision form: every file, the options and a note"
+      onClick=${() => setForm(true)}>Open ⤢<//>`}
+    ${form && html`<${DecisionDialog} decision=${message} fetchImpl=${fetchImpl} notify=${toast || (() => {})} from=${message.from_title || ''}
+      onClose=${() => { setForm(false); onDone?.(); }} />`}
     ${runLink}
   </div>`;
 }

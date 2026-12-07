@@ -116,8 +116,11 @@ test('a decision is a purple card with the recommended option and one more; ⋯ 
   assert.equal(sheet.getAttribute('aria-label'), 'Where should the health check live?');
   assert.equal(harness.document.activeElement, harness.getByRole(sheet, 'button', { name: 'Close' }), 'focus lands on Close, not on an answer');
   assert.match(sheet.textContent, /Admin server or a new one\./);
-  await harness.input(harness.getByRole(sheet, 'textbox', { name: 'Note to send with your choice' }), 'keep it small');
-  await tap([...sheet.querySelectorAll('.ui-btn')].find((b) => b.textContent.trim() === 'New server'));
+  // The sheet is the whole decision form: radio options, a note, Send.
+  await harness.input(sheet.querySelector('textarea.decision-note'), 'keep it small');
+  const choice = [...sheet.querySelectorAll('.decision-choice')].find((c) => c.textContent.includes('New server'));
+  await harness.act(() => harness.fireEvent(choice.querySelector('input'), 'change'));
+  await tap(sheet.querySelector('.decision-send'));
   assert.deepEqual(posts.at(-1), ['/api/human-messages/reply', { id: 9, choice: 3, body: 'keep it small' }]);
   await harness.act(async () => {});
   assert.equal(root.querySelector('[role="dialog"]'), null, 'a pick closes the sheet');
