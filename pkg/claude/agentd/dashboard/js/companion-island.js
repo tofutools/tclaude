@@ -1109,13 +1109,25 @@ export function CompanionApp({
   const needsCount = hidden.filter((agent) => statusOf(agent) === 'needs').length;
   const peekTarget = peek ? agents.get(peek.agentId) : null;
 
-  // The queue is a tab of the Steward's window while that shows, as the chips are not.
+  // The queue is a tab of the Steward's window while that shows, as the chips
+  // are not; otherwise it is a window of its own, so opening it never brings up
+  // a Steward window the operator had put away.
   const queueWindow = landing?.id || '';
   const queueUp = !!landing && !landing.minimized;
+  // The decision answered last from the queue: when it was the Steward's, the
+  // Steward is what the operator was talking to, so its tab shows once the
+  // queue ends (without taking the keyboard).
+  const lastAnswered = useRef(null);
   useEffect(() => {
     const tab = decideTab();
     const there = overlayTabs.peek().some((other) => other.id === tab.id);
-    if (!queue.length && there) closeOverlayTab(tab.id);
+    if (!queue.length && there) {
+      const answered = lastAnswered.current;
+      lastAnswered.current = null;
+      closeOverlayTab(tab.id);
+      const fromSteward = steward && answered && (answered.from_agent ? answered.from_agent === steward.agentId : answered.from_conv === steward.convId);
+      if (fromSteward) showAgent(steward.agentId, { focus: false });
+    }
     if (queue.length && !there && queueUp) openTabInWindow(queueWindow, COMPANION_PLACEMENT_PREF, tab, { activate: false });
   }, [queue.length, queueUp, queueWindow]);
 
@@ -1154,7 +1166,7 @@ export function CompanionApp({
     ${queue.length > 0 && html`<button data-ui-exempt type="button" class="companion-chip companion-chip-decide"
       aria-label=${`${queue.length} ${queue.length === 1 ? 'decision' : 'decisions'} to make. Open them`}
       title="Agents are waiting for you to choose"
-      onClick=${() => { stopPeek(); openTabInWindow(queueWindow, COMPANION_PLACEMENT_PREF, decideTab()); }}>
+      onClick=${() => { stopPeek(); openTabInWindow(queueUp ? queueWindow : '', COMPANION_PLACEMENT_PREF, decideTab()); }}>
       <span class="companion-decide-mark" aria-hidden="true">◆</span><span class="companion-chip-name">${queue.length} to decide</span>
     </button>`}
     ${elsewhere.length > 0 && html`<button data-ui-exempt type="button" class="companion-chip companion-chip-decide"
@@ -1230,7 +1242,7 @@ export function CompanionApp({
     [PROCESS_WINDOW_KIND]: { snapshot, fetchImpl, notify, win },
     [PAGE_WINDOW_KIND]: { snapshot, fetchImpl, notify, win },
     [START_WINDOW_KIND]: { Body: StartTab, view: () => ({ label: customName || 'Steward', lead: html`<span class="companion-avatar steward" aria-hidden="true">✦</span>`, title: customName || 'Steward' }), ...stewardHome, onResume: resumeSteward, onSummon: summonSteward },
-    [DECIDE_WINDOW_KIND]: { Body: DecideTab, view: () => ({ label: `${queue.length} to decide`, lead: html`<span class="companion-decide-mark" aria-hidden="true">◆</span>`, title: 'Decisions agents are waiting on' }), snapshot, queue, askerName, fetchImpl, notify, DecisionCard },
+    [DECIDE_WINDOW_KIND]: { Body: DecideTab, view: () => ({ label: `${queue.length} to decide`, lead: html`<span class="companion-decide-mark" aria-hidden="true">◆</span>`, title: 'Decisions agents are waiting on' }), snapshot, queue, askerName, fetchImpl, notify, DecisionCard, onAnswered: (decision) => { lastAnswered.current = decision; } },
   };
   const addTab = (window) => html`<${AddTab} window=${window} agents=${agents} tabs=${held} steward=${steward} stewardsOn=${stewardsOn} busy=${busy}
     stewardLabel=${stewardLabel} returning=${returning} onResumeSteward=${resumeSteward} onSummonSteward=${summonSteward} onPin=${(id) => showAgent(id, { into: window.id })} />`;
