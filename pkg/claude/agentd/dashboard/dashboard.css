@@ -20110,3 +20110,10 @@ body.wizard .gm-wait-field input { background: #1a1430; border-color: rgba(122, 
 .decide-item-meta { color: var(--ui-muted-text); font-size: 11.5px; }
 .decide-current { flex: 999 1 360px; min-width: 0; }
 .decide-question { margin: 0 0 2px; font-size: 15px; color: var(--ui-text-strong); }
+/* A narrow window keeps the selected form in view: the list becomes one
+   scrolling row of cards above it. */
+.companion-decide-queue { container-type: inline-size; }
+@container (max-width: 560px) {
+  .decide-list { flex: 1 1 100%; max-width: none; flex-direction: row; overflow-x: auto; padding-bottom: 2px; }
+  .decide-item { flex: 0 0 min(220px, 70%); }
+}

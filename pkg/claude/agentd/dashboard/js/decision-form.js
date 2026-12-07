@@ -27,6 +27,7 @@ import { messageFileSource } from './attachment-source.js';
 import { postDismiss } from './decision-dismiss.js';
 import { attachmentSize, messageAttachments } from './human-attachments.js';
 import { Dialog } from './ui-dialog.js';
+import { shellConfirm } from './shell-state.js';
 import { useGuardedOverlayClose } from './management-overlay.js';
 import { Button, Textarea } from './ui-components.js';
 
@@ -177,7 +178,8 @@ export function DecisionForm({ decision, fetchImpl, notify, from = '', onDone = 
   const dismiss = () => run('dismiss', () => postDismiss(fetchWith, [decision.id]), '', 'That decision could not be dismissed');
   // 1-9 picks an option, anywhere in the form but the note.
   const onKeyDown = (event) => {
-    if (!keys || busy || event.ctrlKey || event.metaKey || event.altKey || event.target.closest?.('textarea, input[type="text"]')) return;
+    // Not while the attachment viewer is up over the form: its keys are its own.
+    if (!keys || busy || viewing || event.ctrlKey || event.metaKey || event.altKey || event.target.closest?.('textarea, input[type="text"]')) return;
     const n = Number(event.key);
     if (Number.isInteger(n) && n >= 1 && n <= options.length) { event.preventDefault(); setChoice(n); }
   };
@@ -232,13 +234,13 @@ function clip(text, max = 28) {
 
 // DecisionDialog is the form in a dialog. A note written and not sent is
 // asked about before a close drops it.
-export function DecisionDialog({ decision, fetchImpl, notify, from = '', view = null, onClose }) {
+export function DecisionDialog({ decision, fetchImpl, notify, from = '', view = null, confirm = confirmDiscard, onClose }) {
   const note = useRef('');
   const [busy, setBusy] = useState(false);
   const guard = useGuardedOverlayClose();
   const asker = from || decision.from_title || '';
   return html`<${Dialog} id="decision-form-modal" dialogClass="cron-create-modal decision-dialog" onClose=${onClose} guard=${guard}
-    title=${decision.subject || 'Decision'} busy=${busy} dirty=${() => !!note.current.trim()}>
+    title=${decision.subject || 'Decision'} busy=${busy} dirty=${() => !!note.current.trim()} confirmDiscard=${confirm}>
     ${asker && html`<p class="decision-form-from">◆ Decision from <b>${asker}</b></p>`}
     <${DecisionForm} decision=${decision} fetchImpl=${fetchImpl} notify=${notify} from=${asker} view=${view}
       onDraft=${(text, sending) => { note.current = text; setBusy(sending); }}
@@ -246,17 +248,32 @@ export function DecisionDialog({ decision, fetchImpl, notify, from = '', view = 
   <//>`;
 }
 
+// confirmDiscard asks before a close drops a note written and not sent.
+function confirmDiscard() {
+  return shellConfirm({
+    title: 'Discard your note?', body: 'The decision stays to decide; the note you wrote is dropped.', okLabel: 'Discard',
+  });
+}
+
+// The open form's close, while one is up: one decision form at a time.
+let openClose = null;
+
 // openDecisionForm shows the form in a dialog over the page, mounted on the
-// page's body so no window or card it was opened from clips it.
-export function openDecisionForm({ decision, fetchImpl, notify, from = '', view = null, onClosed = null, doc = globalThis.document }) {
+// page's body so no window or card it was opened from clips it. A second
+// open while one is up (a double click) keeps the first.
+export function openDecisionForm({ decision, fetchImpl, notify, from = '', view = null, onClosed = null, confirm = confirmDiscard, doc = globalThis.document }) {
+  if (openClose) return openClose;
   const host = doc.createElement('div');
   host.className = 'decision-dialog-host';
   doc.body.appendChild(host);
   const close = () => {
+    if (openClose !== close) return;
+    openClose = null;
     render(null, host);
     host.remove();
     onClosed?.();
   };
-  render(html`<${DecisionDialog} decision=${decision} fetchImpl=${fetchImpl} notify=${notify} from=${from} view=${view} onClose=${close} />`, host);
+  openClose = close;
+  render(html`<${DecisionDialog} decision=${decision} fetchImpl=${fetchImpl} notify=${notify} from=${from} view=${view} confirm=${confirm} onClose=${close} />`, host);
   return close;
 }

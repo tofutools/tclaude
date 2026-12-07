@@ -135,3 +135,45 @@ test('the form opens in a dialog on the page, and Dismiss withdraws the decision
   assert.equal(harness.document.querySelector('#decision-form-modal'), null, 'it closes once dismissed');
   assert.equal(closed, 1);
 });
+
+test('a note typed in the dialog is asked about before a close drops it, and one form opens at a time', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { openDecisionForm } = await harness.importDashboardModule('js/decision-form.js');
+  const { fetchImpl, notify } = recorder();
+  const asked = [];
+  let answer = false;
+  const confirm = async () => { asked.push(1); return answer; };
+  await harness.act(() => { openDecisionForm({ decision: decision(), fetchImpl, notify, confirm }); });
+  await harness.act(() => { openDecisionForm({ decision: decision({ id: 43 }), fetchImpl, notify, confirm }); });
+  assert.equal(harness.document.querySelectorAll('#decision-form-modal').length, 1, 'a second open keeps the first');
+  const dialog = harness.document.querySelector('#decision-form-modal');
+  const form = dialog.querySelector('.decision-form');
+  assert.equal(form.dataset.decision, '42');
+  await harness.input(form.querySelector('textarea.decision-note'), 'half a thought');
+  await harness.act(async () => { harness.getByRole(form, 'button', { name: 'Later' }).click(); await new Promise((r) => setTimeout(r, 0)); });
+  assert.equal(asked.length, 1, 'Later asks about the note');
+  assert.ok(harness.document.querySelector('#decision-form-modal'), 'kept when the operator keeps it');
+  answer = true;
+  await harness.act(async () => { harness.getByRole(form, 'button', { name: 'Later' }).click(); await new Promise((r) => setTimeout(r, 0)); });
+  assert.equal(asked.length, 2);
+  assert.equal(harness.document.querySelector('#decision-form-modal'), null, 'closed once discarding is confirmed');
+  await harness.act(() => { openDecisionForm({ decision: decision({ id: 43 }), fetchImpl, notify, confirm }); });
+  assert.equal(harness.document.querySelector('#decision-form-modal .decision-form').dataset.decision, '43', 'a new one opens after it closed');
+  await harness.act(async () => { harness.getByRole(harness.document.querySelector('#decision-form-modal'), 'button', { name: 'Later' }).click(); await new Promise((r) => setTimeout(r, 0)); });
+  assert.equal(harness.document.querySelector('#decision-form-modal'), null, 'an untouched form closes without asking');
+  assert.equal(asked.length, 2);
+});
+
+test('digits pressed in the attachment viewer leave the picked option alone', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { DecisionForm } = await harness.importDashboardModule('js/decision-form.js');
+  const { fetchImpl, notify } = recorder();
+  const view = await harness.mount(harness.html`<${DecisionForm} decision=${decision()} fetchImpl=${fetchImpl} notify=${notify} />`);
+  const form = view.container.querySelector('.decision-form');
+  await harness.act(() => harness.fireEvent(form, 'keydown', { key: '1' }));
+  await harness.act(() => form.querySelector('.decision-tile').click());
+  const viewer = harness.document.querySelector('.image-preview-dialog');
+  await harness.act(() => harness.fireEvent(viewer, 'keydown', { key: '3' }));
+  assert.ok(form.querySelectorAll('.decision-choice')[0].classList.contains('selected'), 'still the first option');
+  await view.unmount();
+});

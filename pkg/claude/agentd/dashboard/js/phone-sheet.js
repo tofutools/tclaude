@@ -147,7 +147,9 @@ function Sheet({ label, overNav = false, onClose, children }) {
     for (const element of behind) element.inert = true;
     // Over the nav, the nav stays on top: a sheet dragged down slides under it.
     if (overNav) doc.documentElement.dataset.phoneSheet = 'over-nav';
-    const onKey = (event) => { if (event.key === 'Escape') onClose(); };
+    // An Escape a dialog inside the sheet already took (the attachment
+    // viewer over a decision) closes that dialog, not the sheet as well.
+    const onKey = (event) => { if (event.key === 'Escape' && !event.defaultPrevented) onClose(); };
     doc.addEventListener('keydown', onKey);
     // The first action, not a link in the sheet's details.
     const first = sheet.current.querySelector('[data-sheet-focus]')
