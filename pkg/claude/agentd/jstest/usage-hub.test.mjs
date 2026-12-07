@@ -312,6 +312,81 @@ test('Overview quota sparkline reads samples, the forecast and the reset', async
   await mounted.unmount();
 });
 
+test('quota sparkline geometry spans the whole window and runs dry from the predicted limit to the reset', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { sparkGeometry, sparkInspect } = await harness.importDashboardModule('js/usage-overview-charts.js');
+  const at = (iso) => new Date(iso).getTime();
+  const hour = 3_600_000;
+  const week = 7 * 24 * hour;
+  // The operator's weekly card: the tail of last week (to 55%), a reset, then
+  // this week climbing to 62% with 3.5 days left and a pace that hits 100% in
+  // 46h, so 1d 14h of the week runs without quota.
+  const reset = '2026-12-10T12:00:00Z';
+  const prev = '2026-12-03T12:00:00Z';
+  const now = at(reset) - 84 * hour;
+  const weekPoints = [
+    { at: '2026-12-01T00:00:00Z', pct: 40, resets_at: prev }, { at: '2026-12-03T11:00:00Z', pct: 55, resets_at: prev },
+    { at: '2026-12-03T13:00:00Z', pct: 1, resets_at: reset }, { at: '2026-12-05T00:00:00Z', pct: 20, resets_at: reset },
+    { at: new Date(now).toISOString(), pct: 62, resets_at: reset },
+  ];
+  const hitsAt = now + 46 * hour;
+  const weekly = {
+    status: 'before_reset', reset_at: reset, hits_limit_at: new Date(hitsAt).toISOString(), rate_pct_per_hour: 38 / 46,
+  };
+  const g = sparkGeometry(weekPoints, weekly, now, week / 1000);
+  assert.equal(g.from, at(reset) - week, 'the axis starts at the window start');
+  assert.equal(g.to, at(reset), 'and ends at the reset, not at the predicted limit');
+  assert.deepEqual(g.points.map((point) => point.pct), [1, 20, 62], 'last week\'s tail is not drawn');
+  assert.ok(Math.abs(g.hit - hitsAt) < 1000, 'the forecast hits the limit at the predicted time');
+  assert.equal(g.forecastEnd, g.hit);
+  assert.equal(g.projected, 100);
+  assert.deepEqual(g.dry, { from: g.hit, to: at(reset) }, 'then runs without quota until the reset');
+  const tolerance = 60_000;
+  const mid = sparkInspect(g.points, g, now + 23 * hour, tolerance);
+  assert.equal(mid.kind, 'forecast');
+  assert.equal(Math.round(mid.pct), 81, 'halfway to the limit the forecast is halfway up');
+  assert.equal(sparkInspect(g.points, g, now + 70 * hour, tolerance).pct, 100, 'the dry stretch reads as the limit');
+
+  // Without a window length the current window is the run of samples that
+  // declare this reset.
+  const noLength = sparkGeometry(weekPoints, weekly, now);
+  assert.equal(noLength.from, at('2026-12-03T13:00:00Z'));
+  assert.equal(noLength.to, at(reset));
+
+  // A forecast that holds until the reset draws to the reset and never runs dry.
+  const calm = sparkGeometry(weekPoints, {
+    ...weekly, status: 'after_reset', rate_pct_per_hour: 0.2, hits_limit_at: new Date(now + 190 * hour).toISOString(),
+  }, now, week / 1000);
+  assert.equal(calm.hit, null);
+  assert.equal(calm.dry, null);
+  assert.equal(calm.forecastEnd, at(reset));
+  assert.ok(Math.abs(calm.projected - (62 + 0.2 * 84)) < 1e-9);
+
+  // A 5h window at its limit runs dry from its last sample.
+  const fiveReset = '2026-12-07T15:00:00Z';
+  const fivePoints = [{ at: '2026-12-07T11:00:00Z', pct: 50, resets_at: fiveReset }, { at: '2026-12-07T12:00:00Z', pct: 100, resets_at: fiveReset }];
+  const full = sparkGeometry(fivePoints, { status: 'limit', reset_at: fiveReset }, at('2026-12-07T12:05:00Z'), 18000);
+  assert.equal(full.from, at('2026-12-07T10:00:00Z'));
+  assert.equal(full.projected, null);
+  assert.deepEqual(full.dry, { from: at('2026-12-07T12:00:00Z'), to: at(fiveReset) });
+  assert.equal(sparkInspect(full.points, full, at('2026-12-07T14:00:00Z'), tolerance).pct, 100);
+
+  // No reset declared: first sample to the predicted limit, capped a week out.
+  const open = sparkGeometry(fivePoints.map(({ at: when, pct }) => ({ at: when, pct: pct / 2 })),
+    { status: 'projected', hits_limit_at: '2026-12-30T00:00:00Z', rate_pct_per_hour: 0.1 }, at('2026-12-07T12:05:00Z'));
+  assert.equal(open.from, at('2026-12-07T11:00:00Z'));
+  assert.equal(open.to, at('2026-12-07T12:05:00Z'), 'a limit more than a week out does not stretch the axis');
+
+  // No reset and a limit inside the week: the axis ends on the server's
+  // predicted limit and the marker sits exactly there, with nothing dry after.
+  const nearHit = '2026-12-08T00:00:00Z';
+  const soon = sparkGeometry(fivePoints.map(({ at: when, pct }) => ({ at: when, pct: pct / 2 })),
+    { status: 'projected', hits_limit_at: nearHit, rate_pct_per_hour: 4 }, at('2026-12-07T12:05:00Z'));
+  assert.equal(soon.to, at(nearHit));
+  assert.equal(soon.hit, at(nearHit));
+  assert.equal(soon.dry, null);
+});
+
 test('Overview spend chart: a click keeps reading the clicked day and leaving clears it', async (t) => {
   const ctx = await setup(t, { usage_tab_visible: true, cost_tab_visible: true });
   const { harness, state, quotaState, costsState } = ctx;

@@ -153,7 +153,8 @@ function QuotaWindowCard({ item, wizard }) {
     <div class="phone-quota-bar" role="meter" aria-label=${`${name} used`} aria-valuemin="0" aria-valuemax="100"
       aria-valuenow=${latest ? Math.round(pct) : 0}><b class=${tone} style=${`width:${pct}%`}></b></div>
     <div class="phone-quota-meta">${quotaCardMeta(item, wizard)}</div>
-    <${Sparkline} points=${item.points} forecast=${item.forecast} now=${item.now} wizard=${wizard} />
+    <${Sparkline} points=${item.points} forecast=${item.forecast} now=${item.now}
+      duration=${item.series.duration_seconds} wizard=${wizard} />
     <div class=${`phone-quota-status ${item.atRisk ? 'danger' : item.view.tone}`}>${item.statusLine}</div>
   <//>`;
 }

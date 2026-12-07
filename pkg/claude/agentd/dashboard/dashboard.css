@@ -10166,6 +10166,14 @@ body.hide-usage-costs #costs-root { display: none; }
 .usage-ov-spark .reset { stroke: #a371f7; stroke-dasharray: 3 3; stroke-width: 1; vector-effect: non-scaling-stroke; }
 .usage-ov-spark .observed { fill: none; stroke: #58a6ff; stroke-width: 1.8; vector-effect: non-scaling-stroke; }
 .usage-ov-spark .forecast { stroke: #e3a341; stroke-dasharray: 4 3; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+/* Past the predicted limit the window runs without quota until it resets:
+   a tinted stretch along the limit, with a dot where the forecast hits it. */
+.usage-ov-spark .dry { fill: rgba(248, 81, 73, .14); }
+.usage-ov-spark .forecast.dry-line { stroke: #f85149; stroke-dasharray: none; stroke-width: 2; }
+.usage-ov-spark-hit {
+  position: absolute; top: 0; width: 7px; height: 7px; margin: -3px 0 0 -3.5px; border-radius: 50%;
+  background: #f85149; box-shadow: 0 0 0 2px var(--ui-card-bg, #161b22); pointer-events: none;
+}
 .usage-ov-status { font-size: 12px; font-weight: 600; color: #8b949e; }
 .usage-ov-status.danger { color: #f85149; }
 .usage-ov-status.warn { color: #d29922; }

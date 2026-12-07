@@ -21,7 +21,11 @@
 :root[data-layout="phone"] .phone-quota-bar b.warn { background: var(--phone-warn); }
 :root[data-layout="phone"] .phone-quota-bar b.bad { background: var(--phone-bad); }
 :root[data-layout="phone"] .phone-quota-meta { color: var(--ui-muted-text); font-size: 13px; }
-:root[data-layout="phone"] .phone-quota-card .usage-ov-spark { height: 44px; margin: 8px 0 4px; }
+:root[data-layout="phone"] .phone-quota-card .usage-ov-spark-wrap { margin: 8px 0 4px; }
+/* The spacing is the wrap's: the SVG must fill it exactly so the hover and
+   limit dots, placed in percent of the wrap, land on its lines. */
+:root[data-layout="phone"] .phone-quota-card .usage-ov-spark { height: 44px; margin: 0; }
+:root[data-layout="phone"] .phone-quota-card .usage-ov-spark.empty { margin: 8px 0 4px; }
 :root[data-layout="phone"] .phone-quota-status { font-size: 14px; font-weight: 600; color: var(--ui-muted-text); }
 :root[data-layout="phone"] .phone-quota-status.danger { color: var(--phone-bad); }
 :root[data-layout="phone"] .phone-quota-status.warn { color: var(--phone-warn); }
