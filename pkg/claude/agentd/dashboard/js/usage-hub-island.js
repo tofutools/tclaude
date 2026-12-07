@@ -137,7 +137,8 @@ function QuotaCard({ item, wizard, onOpen }) {
       <span class="usage-ov-pct">${latest ? `${latest.pct.toFixed(0)}%` : '—'}</span>
     </div>
     <span class="usage-ov-meta">${item.reset || (latest ? formatUsageTime(latest.at, item.now) : '')}</span>
-    <${Sparkline} points=${item.points} forecast=${item.forecast} now=${item.now} wizard=${wizard} />
+    <${Sparkline} points=${item.points} forecast=${item.forecast} now=${item.now}
+      duration=${item.series.duration_seconds} wizard=${wizard} />
     <span class=${`usage-ov-status ${tone}`} title=${item.view.headline}>${quotaStatusLine(item, wizard)}</span>
   </a>`;
 }

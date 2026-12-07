@@ -273,22 +273,58 @@ export function SpendChart({ costs, label }) {
 }
 
 // sparkGeometry lays a quota window's samples, its reset and its forecast on
-// one time axis capped a week past now, so a far-off reset cannot squash the
-// observed line flat.
-export function sparkGeometry(points, forecast, now) {
-  const from = new Date(points[0].at).getTime();
-  const hit = new Date(forecast?.hits_limit_at).getTime();
-  const reset = new Date(forecast?.reset_at).getTime();
-  const ends = [now, Number.isFinite(hit) ? hit : now, Number.isFinite(reset) ? reset : now];
-  const to = Math.max(...ends.filter((value) => value - now < 7 * 86_400_000));
+// one time axis. With a known reset the axis is the window itself: from its
+// start (the reset less the window's length, or the first sample of the
+// current window when the length is unknown) to the reset, so a weekly card
+// shows the whole week and not the tail of the last one. Without a reset it
+// runs from the first sample to the predicted limit, capped a week past now
+// so a far-off prediction cannot squash the observed line flat.
+//
+// The forecast climbs from the last sample at the recent pace until it hits
+// the limit (hit) and then runs flat along it to the reset: that stretch
+// (dry) is the time without quota.
+export function sparkGeometry(points, forecast, now, durationSeconds = 0) {
+  const timeOf = (point) => new Date(point.at).getTime();
   const last = points[points.length - 1];
-  const lastAt = new Date(last.at).getTime();
+  const lastAt = timeOf(last);
+  const reset = new Date(forecast?.reset_at).getTime();
+  const predictedHit = new Date(forecast?.hits_limit_at).getTime();
+  const duration = Number(durationSeconds) * 1000;
+  const hasReset = Number.isFinite(reset) && reset > lastAt;
+  let from;
+  if (hasReset && duration > 0) {
+    from = reset - duration;
+  } else if (hasReset && last.resets_at) {
+    // The current window's samples are the run that declares this reset.
+    const same = (point) => Math.abs(new Date(point.resets_at).getTime() - reset) < 60_000;
+    let first = points.length - 1;
+    while (first > 0 && same(points[first - 1])) first -= 1;
+    from = timeOf(points[first]);
+  } else {
+    from = timeOf(points[0]);
+  }
+  const shown = points.filter((point) => timeOf(point) >= from);
+  if (!shown.length) shown.push(last);
+  from = Math.min(from, timeOf(shown[0]));
+  let to;
+  if (hasReset) {
+    to = Math.max(now, reset);
+  } else {
+    const hitEnd = Number.isFinite(predictedHit) && predictedHit - now < 7 * 86_400_000 ? predictedHit : now;
+    to = Math.max(now, lastAt, hitEnd);
+  }
   const rate = Number(forecast?.rate_pct_per_hour || 0);
-  const projectTo = Number.isFinite(reset) && reset > lastAt ? reset : to;
+  const projectTo = hasReset ? reset : to;
   const projectedAt = (at) => Math.min(100, last.pct + rate * (at - lastAt) / 3_600_000);
+  let hit = null;
+  if (last.pct >= 100) hit = lastAt;
+  else if (rate > 0) hit = lastAt + (100 - last.pct) / rate * 3_600_000;
+  if (hit !== null && hit >= projectTo) hit = null;
+  const forecastEnd = hit ?? projectTo;
   return {
-    from, to, span: Math.max(1, to - from), last, lastAt, rate, reset, projectTo,
-    projected: rate > 0 ? projectedAt(projectTo) : null, projectedAt,
+    points: shown, from, to, span: Math.max(1, to - from), last, lastAt, rate, reset, projectTo, hit,
+    forecastEnd, dry: hit !== null && projectTo > hit ? { from: hit, to: projectTo } : null,
+    projected: rate > 0 && last.pct < 100 ? projectedAt(forecastEnd) : null, projectedAt,
   };
 }
 
@@ -303,7 +339,7 @@ export function sparkInspect(points, geometry, at, tolerance) {
       Math.abs(new Date(candidate.at).getTime() - at) < Math.abs(new Date(best.at).getTime() - at) ? candidate : best);
     return { kind: 'observed', at: new Date(point.at).getTime(), pct: point.pct, nearReset };
   }
-  if (rate > 0 && at <= projectTo + tolerance) {
+  if ((rate > 0 || geometry.dry) && at <= projectTo + tolerance) {
     const clamped = Math.min(at, projectTo);
     return { kind: 'forecast', at: clamped, pct: geometry.projectedAt(clamped), nearReset };
   }
@@ -336,14 +372,14 @@ function SparkTip({ hit, geometry, now, wizard, anchor }) {
 // Sparkline is a quota card's compact usage history. Hovering it reads the
 // sample (or the forecast) under the cursor; the card itself stays a link to
 // the full Quota forecast.
-export function Sparkline({ points, forecast, now, wizard = false }) {
+export function Sparkline({ points: allPoints, forecast, now, duration = 0, wizard = false }) {
   const wrap = useRef(null);
   const [hover, setHover] = useState(null);
-  if (points.length < 2) return html`<div class="usage-ov-spark empty" aria-hidden="true"></div>`;
+  if (allPoints.length < 2) return html`<div class="usage-ov-spark empty" aria-hidden="true"></div>`;
   const W = SPARK_W;
   const H = SPARK_H;
-  const geometry = sparkGeometry(points, forecast, now);
-  const { from, span, last, lastAt, reset, to, projectTo, projected } = geometry;
+  const geometry = sparkGeometry(allPoints, forecast, now, duration);
+  const { points, from, span, last, lastAt, reset, to, hit: hitAt, forecastEnd, dry, projected } = geometry;
   const x = (at) => ((at - from) / span) * W;
   const y = (pct) => H - Math.max(0, Math.min(100, pct)) / 100 * H;
   const line = points.map((point) => `${x(new Date(point.at).getTime()).toFixed(1)},${y(point.pct).toFixed(1)}`).join(' ');
@@ -357,14 +393,17 @@ export function Sparkline({ points, forecast, now, wizard = false }) {
   const hit = hover?.hit;
   return html`<div ref=${wrap} class="usage-ov-spark-wrap" onmousemove=${move} onmouseleave=${() => setHover(null)}>
     <svg class="usage-ov-spark" viewBox=${`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
+      ${dry && html`<rect class="dry" x=${x(dry.from)} y="0" width=${Math.max(0, x(dry.to) - x(dry.from))} height=${H} />`}
       <line class="limit" x1="0" y1="0.5" x2=${W} y2="0.5" />
       ${Number.isFinite(reset) && reset <= to && html`<line class=${`reset${hit?.kind === 'reset' || hit?.nearReset ? ' hovered' : ''}`}
         x1=${x(reset)} y1="0" x2=${x(reset)} y2=${H} />`}
       <polyline class="observed" points=${line} />
       ${projected !== null && html`<line class="forecast" x1=${x(lastAt)} y1=${y(last.pct)}
-        x2=${x(projectTo)} y2=${y(projected)} />`}
+        x2=${x(forecastEnd)} y2=${y(projected)} />`}
+      ${dry && html`<line class="forecast dry-line" x1=${x(dry.from)} y1="1" x2=${x(dry.to)} y2="1" />`}
       ${hit && html`<line class="guide" x1=${x(hit.at)} y1="0" x2=${x(hit.at)} y2=${H} />`}
     </svg>
+    ${hitAt !== null && html`<i class="usage-ov-spark-hit" aria-hidden="true" style=${`left:${x(hitAt) / W * 100}%`}></i>`}
     ${hit && hit.kind !== 'reset' && html`<i class=${`usage-ov-dot${hit.kind === 'forecast' ? ' forecast' : ' observed'}`} aria-hidden="true"
       style=${`left:${x(hit.at) / W * 100}%;top:${y(hit.pct) / H * 100}%`}></i>`}
     ${hit && html`<${SparkTip} hit=${hit} geometry=${geometry} now=${now} wizard=${wizard} anchor=${hover.anchor} />`}
