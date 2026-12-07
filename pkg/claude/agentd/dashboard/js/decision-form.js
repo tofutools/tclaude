@@ -13,13 +13,14 @@
 //                    with View when the viewer reads them, and Download), the
 //                    options as radio cards (★ the agent's recommendation,
 //                    1-9 pick one), a note, and Dismiss / Later / Send.
-//   openDecisionForm the form in a dialog over the page; the phone shows the
-//                    same form in its sheet, the To decide window inline.
+//   DecisionDialog   the form in a dialog over the page, rendered by the card
+//                    (or reader) that opens it; the phone shows the same form
+//                    in its sheet, the To decide window inline.
 //
 // Only Download downloads: a thumbnail, a tile and View open the viewer,
 // which shows the file from its route without navigating to it.
 
-import { h, render } from 'preact';
+import { h } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { AttachmentViewer, viewerKind } from './attachment-viewer.js';
@@ -99,8 +100,10 @@ export function DecisionThumbs({ decision, max = 3, onOpen }) {
 // without a note; the form (onOpen) has the note and every option.
 export function DecisionPreview({ decision, fetchImpl, notify, from = '', onOpen = null }) {
   const [busy, setBusy] = useState(0);
+  // The open dialog, { view } (the file to show at once, or null), or null.
+  const [form, setForm] = useState(null);
   const fetchWith = fetchImpl || ((...args) => globalThis.fetch(...args));
-  const open = (attachment = null) => (onOpen || ((view) => openDecisionForm({ decision, from, fetchImpl, notify, view })))(attachment);
+  const open = (attachment = null) => (onOpen ? onOpen(attachment) : setForm((current) => current || { view: attachment }));
   const question = decision.subject || 'Decision';
   const { picked, more } = previewOptions(decision);
   async function choose(choice) {
@@ -112,8 +115,9 @@ export function DecisionPreview({ decision, fetchImpl, notify, from = '', onOpen
       setBusy(0);
     }
   }
-  // The card opens the form, except where a control inside it was used.
-  const onCard = (event) => { if (!event.target.closest('button, a, input, textarea')) open(); };
+  // The card opens the form, except where a control inside it was used, or
+  // the click came from the open dialog (it renders inside the card).
+  const onCard = (event) => { if (!form && !event.target.closest('button, a, input, textarea, label, .modal-overlay')) open(); };
   return html`<div class="companion-decision decision-preview" role="group" aria-label=${`Decision: ${question}`} onClick=${onCard}>
     <div class="decision-preview-head">
       <span class="decision-preview-kind">◆ Decide</span>${from && html`<span class="companion-decision-from">${from}</span>`}
@@ -129,6 +133,8 @@ export function DecisionPreview({ decision, fetchImpl, notify, from = '', onOpen
         onClick=${() => choose(option.choice)}>${busy === option.choice ? 'Sending…' : html`${option.recommended && html`<span class="companion-decision-rec">★</span> `}${option.label}`}<//>`)}
       ${more > 0 && html`<${Button} size="sm" variant="ghost" class="decision-preview-more" disabled=${!!busy} onClick=${() => open()}>+${more} more…<//>`}
     </div>
+    ${form && html`<${DecisionDialog} decision=${decision} fetchImpl=${fetchImpl} notify=${notify} from=${from} view=${form.view}
+      onClose=${() => setForm(null)} />`}
   </div>`;
 }
 
@@ -253,27 +259,4 @@ function confirmDiscard() {
   return shellConfirm({
     title: 'Discard your note?', body: 'The decision stays to decide; the note you wrote is dropped.', okLabel: 'Discard',
   });
-}
-
-// The open form's close, while one is up: one decision form at a time.
-let openClose = null;
-
-// openDecisionForm shows the form in a dialog over the page, mounted on the
-// page's body so no window or card it was opened from clips it. A second
-// open while one is up (a double click) keeps the first.
-export function openDecisionForm({ decision, fetchImpl, notify, from = '', view = null, onClosed = null, confirm = confirmDiscard, doc = globalThis.document }) {
-  if (openClose) return openClose;
-  const host = doc.createElement('div');
-  host.className = 'decision-dialog-host';
-  doc.body.appendChild(host);
-  const close = () => {
-    if (openClose !== close) return;
-    openClose = null;
-    render(null, host);
-    host.remove();
-    onClosed?.();
-  };
-  openClose = close;
-  render(html`<${DecisionDialog} decision=${decision} fetchImpl=${fetchImpl} notify=${notify} from=${from} view=${view} confirm=${confirm} onClose=${close} />`, host);
-  return close;
 }

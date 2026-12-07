@@ -11,9 +11,9 @@
 import { h } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
-import { answerDecision, decideAccessRequest } from './companion-approval.js';
+import { decideAccessRequest } from './companion-approval.js';
 import { postDismiss } from './decision-dismiss.js';
-import { DecisionForm, DecisionThumbs } from './decision-form.js';
+import { answerDecision, DecisionForm, DecisionThumbs } from './decision-form.js';
 import { ago, approvalAsk, approvalTiming, cardOptions, countdown, waitWords } from './phone-now-model.js';
 import { openPhoneSheet, requestClosePhoneSheet } from './phone-sheet.js';
 import { DiscardAsk, useDraftGuard } from './phone-draft-guard.js';

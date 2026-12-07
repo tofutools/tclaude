@@ -117,51 +117,56 @@ test('the full form shows every file, opens the attachment viewer across the ima
   await view.unmount();
 });
 
-test('the form opens in a dialog on the page, and Dismiss withdraws the decision', async (t) => {
+test('the card opens the form in a dialog, a thumbnail opens the viewer on its image, and Dismiss withdraws it', async (t) => {
   const harness = await createPreactHarness(t);
-  const { openDecisionForm } = await harness.importDashboardModule('js/decision-form.js');
+  const { DecisionPreview } = await harness.importDashboardModule('js/decision-form.js');
   const { fetchImpl, notify, requests } = recorder();
-  let closed = 0;
-  const image = decision().attachments[2];
-  await harness.act(() => { openDecisionForm({ decision: decision(), fetchImpl, notify, from: 'designer', view: image, onClosed: () => { closed += 1; } }); });
+  const view = await harness.mount(harness.html`<${DecisionPreview} decision=${decision()} fetchImpl=${fetchImpl} notify=${notify} from="designer" />`);
+  const card = view.container.querySelector('.decision-preview');
+  await harness.act(() => card.querySelectorAll('.decision-thumb')[2].click());
   const dialog = harness.document.querySelector('#decision-form-modal');
-  assert.ok(dialog, 'the dialog is on the page');
+  assert.ok(dialog, 'the dialog opens');
   assert.match(dialog.textContent, /Which layout\?/);
   assert.match(dialog.textContent, /Decision from designer/);
-  assert.match(harness.document.querySelector('.image-preview-dialog h2').textContent, /layout-c\.png/, 'a clicked thumbnail opens the viewer on it');
+  assert.match(harness.document.querySelector('.image-preview-dialog h2').textContent, /layout-c\.png/, 'the clicked thumbnail opens the viewer on it');
   await harness.act(() => harness.getByRole(harness.document.querySelector('.image-preview-dialog'), 'button', { name: 'Close image preview' }).click());
+  await harness.act(() => harness.getByRole(card, 'button', { name: /Open/ }).click());
+  await harness.act(() => dialog.querySelector('.decision-form-body').click());
+  assert.equal(harness.document.querySelectorAll('#decision-form-modal').length, 1, 'clicks inside the open dialog do not open another');
   await harness.act(async () => { dialog.querySelector('.decision-dismiss').click(); await new Promise((r) => setTimeout(r, 0)); });
   assert.deepEqual(requests.at(-1), { url: '/api/human-messages/dismiss', body: { ids: [42], reason: '' } });
   assert.equal(harness.document.querySelector('#decision-form-modal'), null, 'it closes once dismissed');
-  assert.equal(closed, 1);
+  await view.unmount();
 });
 
-test('a note typed in the dialog is asked about before a close drops it, and one form opens at a time', async (t) => {
+test('a note typed in the dialog is asked about before a close drops it', async (t) => {
   const harness = await createPreactHarness(t);
-  const { openDecisionForm } = await harness.importDashboardModule('js/decision-form.js');
+  const { DecisionDialog } = await harness.importDashboardModule('js/decision-form.js');
   const { fetchImpl, notify } = recorder();
   const asked = [];
   let answer = false;
+  let closed = 0;
   const confirm = async () => { asked.push(1); return answer; };
-  await harness.act(() => { openDecisionForm({ decision: decision(), fetchImpl, notify, confirm }); });
-  await harness.act(() => { openDecisionForm({ decision: decision({ id: 43 }), fetchImpl, notify, confirm }); });
-  assert.equal(harness.document.querySelectorAll('#decision-form-modal').length, 1, 'a second open keeps the first');
-  const dialog = harness.document.querySelector('#decision-form-modal');
-  const form = dialog.querySelector('.decision-form');
-  assert.equal(form.dataset.decision, '42');
+  const view = await harness.mount(harness.html`<${DecisionDialog} decision=${decision()} fetchImpl=${fetchImpl} notify=${notify}
+    confirm=${confirm} onClose=${() => { closed += 1; }} />`);
+  const form = harness.document.querySelector('#decision-form-modal .decision-form');
+  const later = () => harness.act(async () => { harness.getByRole(form, 'button', { name: 'Later' }).click(); await new Promise((r) => setTimeout(r, 0)); });
   await harness.input(form.querySelector('textarea.decision-note'), 'half a thought');
-  await harness.act(async () => { harness.getByRole(form, 'button', { name: 'Later' }).click(); await new Promise((r) => setTimeout(r, 0)); });
+  await later();
   assert.equal(asked.length, 1, 'Later asks about the note');
-  assert.ok(harness.document.querySelector('#decision-form-modal'), 'kept when the operator keeps it');
+  assert.equal(closed, 0, 'kept when the operator keeps it');
   answer = true;
-  await harness.act(async () => { harness.getByRole(form, 'button', { name: 'Later' }).click(); await new Promise((r) => setTimeout(r, 0)); });
+  await later();
   assert.equal(asked.length, 2);
-  assert.equal(harness.document.querySelector('#decision-form-modal'), null, 'closed once discarding is confirmed');
-  await harness.act(() => { openDecisionForm({ decision: decision({ id: 43 }), fetchImpl, notify, confirm }); });
-  assert.equal(harness.document.querySelector('#decision-form-modal .decision-form').dataset.decision, '43', 'a new one opens after it closed');
+  assert.equal(closed, 1, 'closed once discarding is confirmed');
+  await view.unmount();
+  let plain = 0;
+  const untouched = await harness.mount(harness.html`<${DecisionDialog} decision=${decision({ id: 43 })} fetchImpl=${fetchImpl} notify=${notify}
+    confirm=${confirm} onClose=${() => { plain += 1; }} />`);
   await harness.act(async () => { harness.getByRole(harness.document.querySelector('#decision-form-modal'), 'button', { name: 'Later' }).click(); await new Promise((r) => setTimeout(r, 0)); });
-  assert.equal(harness.document.querySelector('#decision-form-modal'), null, 'an untouched form closes without asking');
+  assert.equal(plain, 1, 'an untouched form closes without asking');
   assert.equal(asked.length, 2);
+  await untouched.unmount();
 });
 
 test('digits pressed in the attachment viewer leave the picked option alone', async (t) => {

@@ -35,9 +35,6 @@ export async function decideAccessRequest(fetchImpl, id, decision) {
   if (!response.ok) throw new Error((await response.text?.()) || `${response.status}`);
 }
 
-// answerDecision lives with the decision form; re-exported for its callers.
-export { answerDecision } from './decision-form.js';
-
 // secondsLeft is how long a request has before its deadline, or null when it
 // has none.
 export function secondsLeft(deadline, now) {
