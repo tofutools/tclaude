@@ -88,7 +88,7 @@
 :root[data-layout="phone"] :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), textarea, select) {
   font-size: 16px;
 }
-:root[data-layout="phone"] :is(.ui-btn:not(.ui-btn-link), .ui-tab, .ui-input, .ui-select, .companion-decision-note) {
+:root[data-layout="phone"] :is(.ui-btn:not(.ui-btn-link), .ui-tab, .ui-input, .ui-select) {
   min-height: var(--phone-tap);
 }
 :root[data-layout="phone"] :is(.ui-btn-link, .phone-link) {
