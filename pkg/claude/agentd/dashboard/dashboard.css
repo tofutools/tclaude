@@ -3901,13 +3901,11 @@ body.slop .ga-slop .actbot-working { animation: actbot-disco 1.2s linear infinit
 .usage-chart-frame { position: relative; }
 .usage-chart-tooltip {
   position: absolute; z-index: 2; pointer-events: none; box-sizing: border-box;
-  max-width: min(320px, 100%); padding: 5px 9px;
+  width: max-content; max-width: min(320px, 100%); padding: 5px 9px;
   background: #161b22; border: 1px solid #d29922; border-radius: 4px; opacity: .97;
-  color: #c9d1d9; font-size: 11px; line-height: 1.45;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  color: #c9d1d9; font-size: 11px; line-height: 1.45; overflow-wrap: anywhere;
   box-shadow: 0 8px 20px rgba(0, 0, 0, .45);
 }
-.usage-chart-tooltip > div { overflow: hidden; text-overflow: ellipsis; }
 .usage-chart-tooltip.observed { border-color: #58a6ff; }
 .usage-chart-tooltip.excluded, .usage-chart-tooltip.now { border-color: #6e7681; }
 .usage-chart-tooltip.reset { border-color: #a371f7; }
