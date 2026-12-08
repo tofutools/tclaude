@@ -26,9 +26,9 @@
 /* The pace in a word (and an icon), so it never rests on colour alone. */
 :root[data-layout="phone"] .phone-usage-sub { display: inline-flex; gap: 6px; min-width: 0; font-size: 11px; }
 :root[data-layout="phone"] .phone-usage-pace { font-weight: 600; }
-:root[data-layout="phone"] .pace-ok .phone-usage-pace { color: #3fb950; }
-:root[data-layout="phone"] .pace-warn .phone-usage-pace { color: #d29922; }
-:root[data-layout="phone"] .pace-bad .phone-usage-pace { color: #f85149; }
+:root[data-layout="phone"] .pace-ok .phone-usage-pace { color: var(--phone-ok); }
+:root[data-layout="phone"] .pace-warn .phone-usage-pace { color: var(--phone-warn); }
+:root[data-layout="phone"] .pace-bad .phone-usage-pace { color: var(--phone-bad); }
 :root[data-layout="phone"] .phone-usage-left { color: var(--ui-muted-text); overflow: hidden; text-overflow: ellipsis; }
 :root[data-layout="phone"] .phone-usage-pct { color: var(--ui-text-strong); }
 :root[data-layout="phone"] .phone-usage-go { margin-left: auto; font-size: var(--phone-row-chev); }

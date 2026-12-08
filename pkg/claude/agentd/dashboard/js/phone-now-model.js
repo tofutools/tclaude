@@ -13,13 +13,14 @@ const DAY = 24 * HOUR;
 const WINDOW_NAMES = Object.freeze({ '5h': '5-hour', '7d': '7-day', month: 'monthly' });
 
 // windowSpan is a window's length in ms, from its label; a month is the one
-// that ends at its reset (from the same day a month earlier). 0 when unknown.
+// that ends at its reset (from the same day a month earlier, in UTC: Copilot
+// resets on the 1st at 00:00 UTC). 0 when unknown.
 export function windowSpan(label, resetAt) {
   if (label === '5h') return 5 * HOUR;
   if (label === '7d') return 7 * DAY;
   if (label === 'month' && Number.isFinite(resetAt)) {
     const start = new Date(resetAt);
-    start.setMonth(start.getMonth() - 1);
+    start.setUTCMonth(start.getUTCMonth() - 1);
     return resetAt - start.getTime();
   }
   return 0;
@@ -44,7 +45,7 @@ export const PACE = Object.freeze({
   on: { rank: 2, icon: '●', word: 'on pace', tone: 'ok', said: 'on pace' },
   plenty: { rank: 1, icon: '✓', word: 'plenty left', tone: 'ok', said: 'under pace, plenty left' },
 });
-const PACE_COLORS = Object.freeze({ ok: '#3fb950', warn: '#d29922', bad: '#f85149' });
+const PACE_COLORS = Object.freeze({ ok: 'var(--phone-ok)', warn: 'var(--phone-warn)', bad: 'var(--phone-bad)' });
 
 // windowPace is how far into a window we are and whether its usage keeps
 // pace with that: { elapsed (0..1, null when the window's span or reset is
@@ -101,7 +102,10 @@ export function usageStrip(usage, now = Date.now()) {
       return { token, window, ...windowPace(token.pct, window, token.resetsAt, now) };
     });
     if (!windows.length) continue;
-    const need = (w) => PACE[w.pace]?.rank || 0;
+    // A window whose pace is unknown (no reset time, which the daemon's
+    // Anthropic 7-day bucket often lacks) ranks by its share, so a nearly
+    // full one is not hidden behind one that is on pace.
+    const need = (w) => PACE[w.pace || (w.token.pct >= 90 ? 'conserve' : w.token.pct >= 60 ? 'ahead' : 'on')].rank;
     const top = windows.reduce((a, b) => (need(b) > need(a) || (need(b) === need(a) && b.token.pct > a.token.pct) ? b : a));
     const item = {
       key: line.key, name, pct: top.token.pct, window: top.window,

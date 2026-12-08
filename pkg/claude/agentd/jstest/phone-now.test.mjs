@@ -497,8 +497,14 @@ test('the usage strip tells whether usage keeps pace with how far into the windo
   const strip = model.usageStrip(usage, now);
   assert.deepEqual(strip.map((s) => [s.name, s.window, s.pct, s.pace]), [['Claude', '7d', 55, 'conserve'], ['Codex', '7d', 10, 'plenty']],
     'Claude\'s 7-day window is fuller of the two for its time, though its 5-hour one has the higher share');
-  assert.equal(strip[0].color, '#f85149');
-  assert.equal(strip[1].color, '#3fb950');
+  assert.equal(strip[0].color, 'var(--phone-bad)');
+  assert.equal(strip[1].color, 'var(--phone-ok)');
+  // A nearly full window with no reset known is not hidden behind one on pace.
+  assert.deepEqual(model.usageStrip({ available: true, five_hour: { pct: 10, resets_at: at(4 * H) }, seven_day: { pct: 92 } }, now)
+    .map((s) => [s.window, s.pct, s.pace]), [['7d', 92, '']]);
+  // A month is measured in UTC: Copilot's March reset ends a 28-day February
+  // whatever the local zone.
+  assert.equal(model.windowSpan('month', Date.parse('2026-03-01T00:00:00Z')), 28 * D);
   assert.equal(strip[0].sentence, 'Claude 7-day window: 55% used, 5d 6h until reset (25% of the window elapsed); well ahead of pace: at this rate it runs out before the reset');
 });
 
