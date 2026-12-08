@@ -1,18 +1,18 @@
 package agentd
 
 import (
-	"github.com/tofutools/tclaude/pkg/hostmetrics"
 	"context"
 	"crypto/tls"
 	"encoding/json"
 	"errors"
-	"io/fs"
 	clconfig "github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/federation/client"
+	"github.com/tofutools/tclaude/pkg/hostmetrics"
+	"io/fs"
 	"net"
-	"path/filepath"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -1031,7 +1031,8 @@ func SetFocusAgentWindowForTest(fn func(*db.SessionRow)) func() {
 // through the question seam beside it; fn takes both.
 func SetHumanMessageNotifierForTest(fn func(senderSessionID, fromTitle, group, subject, body string)) func() {
 	prev, prevQ := humanMsgNotify, humanQuestionNotify
-	humanMsgNotify, humanQuestionNotify = fn, fn
+	humanMsgNotify = fn
+	humanQuestionNotify = func(_, sender, title, group, subject, body string) { fn(sender, title, group, subject, body) }
 	return func() { humanMsgNotify, humanQuestionNotify = prev, prevQ }
 }
 

@@ -1,5 +1,6 @@
 import { pickDirectory, shortId } from './helpers.js';
 import { applySlopThemeIfRequested, bindSlopHotkey, bindWizardHotkey, wizWord } from './slop.js';
+import { captureDecideLink } from './decide-link.js';
 import { loadKeyboardLayout } from './keybindings.js';
 import {
   bindWizardCursorTrail, bindWizardCastFx, bindWizardStatusWatch,
@@ -483,6 +484,8 @@ async function settleInitialLayout() {
   // initNavHistory rewrites the address bar to the canonical path — the rewrite
   // drops these query params, so the Messages block below must read them first.
   const dlParams = new URLSearchParams(window.location.search);
+  // A decision's push link (/?decide=ID) too, for the companion or Now.
+  captureDecideLink(window);
 
   // The static shell deliberately starts paint-curtained: URL theme classes,
   // server-backed dock preferences, and snapshot-owned feature islands all

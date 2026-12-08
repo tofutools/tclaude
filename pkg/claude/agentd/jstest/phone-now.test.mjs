@@ -25,8 +25,18 @@ const SNAPSHOT = {
   authored_open_prs: { available: true, total: 1, items: [{ url: 'https://github.com/o/r/pull/1482', title: 'Checkout redesign', checks: { state: 'passing' } }] },
 };
 
-async function setup(t, snapshot = SNAPSHOT, { stored = null, looked = null, prefs = memPrefs() } = {}) {
+async function setup(t, snapshot = SNAPSHOT, { stored = null, looked = null, prefs = memPrefs(), address = '' } = {}) {
   const harness = await createPreactHarness(t);
+  if (address) {
+    // The test DOM has no browsing context: an address to read and replace.
+    let href = `http://dash.test${address}`;
+    const location = { get href() { return href; }, get search() { return new URL(href).search; } };
+    const history = { state: null, replaceState: (_state, _title, url) => { href = new URL(url, href).href; } };
+    for (const [name, value] of [['location', location], ['history', history]]) {
+      Object.defineProperty(harness.window, name, { configurable: true, value });
+      t.after(() => { delete harness.window[name]; });
+    }
+  }
   const store = new Map(stored ? [['tclaude.phone.now.chip', stored]] : []);
   if (looked) store.set('tclaude.phone.now.looked', JSON.stringify(looked));
   const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => { store.set(k, v); }, removeItem: (k) => { store.delete(k); } };
@@ -421,4 +431,22 @@ test('a remembered Group by group first comes back on the next visit', async (t)
   const names = [...harness.getByRole(root, 'group', { name: 'Online' }).querySelectorAll('.phone-who-name')].map((n) => n.textContent);
   assert.deepEqual(names, ['old', 'fresh']);
   assert.equal(page.phoneBar.value.actions.find((act) => act.key === 'view').dot, true);
+});
+
+test('a decision\'s push link (/?decide=ID) opens its sheet on Now, once', async (t) => {
+  const { harness, root, calls } = await setup(t, SNAPSHOT, { address: '/?decide=9' });
+  await harness.act(async () => {});
+  const sheet = root.querySelector('[role="dialog"]');
+  assert.ok(sheet, 'the sheet opens');
+  assert.equal(sheet.getAttribute('aria-label'), 'Where should the health check live?');
+  assert.ok(sheet.querySelector('.decision-send'), 'with the whole form');
+  assert.equal(harness.window.location.search, '', 'the link is used up');
+  assert.ok(!calls.some(([name]) => name === 'notify'));
+});
+
+test('a push link to a decision no longer waiting says so', async (t) => {
+  const { harness, root, calls } = await setup(t, SNAPSHOT, { address: '/?decide=77' });
+  await harness.act(async () => {});
+  assert.equal(root.querySelector('[role="dialog"]'), null);
+  assert.match(calls.find(([name]) => name === 'notify')?.[1] || '', /no longer waiting/);
 });

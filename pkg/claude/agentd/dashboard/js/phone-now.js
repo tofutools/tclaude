@@ -12,9 +12,9 @@
 // shell (phone-shell-island.js) shows it as its home view.
 
 import { h } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
-import { companionAgents } from './companion-model.js';
+import { companionAgents, pendingDecisions } from './companion-model.js';
 import { authoredOpenPRsView } from './shell-model.js';
 import { featureState } from './peer-view-limits.js';
 import {
@@ -22,7 +22,8 @@ import {
   saveNowSettings,
 } from './phone-shell-model.js';
 import { usageStrip } from './phone-now-model.js';
-import { AskCard, PhoneApprovalCard, PhoneDecisionCard } from './phone-approval.js';
+import { AskCard, DecisionSheet, PhoneApprovalCard, PhoneDecisionCard } from './phone-approval.js';
+import { takeDecideLink } from './decide-link.js';
 import { ContextMeter } from './context-meter.js';
 import { Button, Switch } from './ui-components.js';
 import { Card, ChipRow, Empty, RowMore, Section, SheetHead, SheetTitle, StatePill, ViewIcon } from './phone-ui.js';
@@ -194,6 +195,20 @@ export function NowView({ state, actions, fetchImpl = globalThis.fetch, processS
   const [showAll, setShowAll] = useState(false);
   const [settings, setSettings] = useState(() => nowSettings(prefs));
   const changed = settings.byGroup !== NOW_DEFAULTS.byGroup;
+  // A decision's push opens /?decide=ID: its sheet, once the snapshot is in.
+  const linked = useRef(null);
+  const loaded = !!state.snapshot.value;
+  useEffect(() => {
+    const snapshot = state.snapshot.value;
+    if (linked.current !== null || !snapshot) return;
+    const id = takeDecideLink(globalThis.window);
+    linked.current = id;
+    if (!id) return;
+    const decision = pendingDecisions(snapshot).find((candidate) => candidate.id === id);
+    if (!decision) { actions.notify('That decision is no longer waiting: it was answered or dismissed.', false); return; }
+    const from = askerName(snapshot)(decision);
+    openPhoneSheet({ label: decision.subject || 'Decision', Body: DecisionSheet, props: { decision, from, fetchImpl, notify: actions.notify } });
+  }, [loaded]);
   usePhoneBar({ tab: 'now', actions: [
     { key: 'view', icon: ViewIcon, label: changed ? 'View: changed from the defaults' : 'View', dot: changed,
       onClick: () => openPhoneSheet({ label: 'View', Body: NowViewSheet, props: { prefs, onChange: setSettings } }) },
