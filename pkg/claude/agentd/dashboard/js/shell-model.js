@@ -29,6 +29,8 @@ function usageWindow(key, label, win, hidden = false) {
     color: usageBarColor(pct),
     filled: Math.max(0, Math.min(USAGE_BAR_WIDTH, Math.round((pct / 100) * USAGE_BAR_WIDTH))),
     remaining: win?.remaining ? `(${win.remaining})` : '',
+    // When the window resets (RFC3339), for how far into it we are.
+    resetsAt: win?.resets_at || '',
     hidden,
   };
 }

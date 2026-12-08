@@ -79,9 +79,9 @@ function memPrefs(entries = []) {
   return { map, getItem: (k) => map.get(k) ?? null, setItem: (k, v) => { map.set(k, v); }, removeItem: (k) => { map.delete(k); } };
 }
 
-test('the usage strip shows each subscription\'s fullest window and opens Usage', async (t) => {
+test('the usage strip shows each subscription\'s window and opens Usage; without a reset it shows no pace', async (t) => {
   const { harness, root, calls, tap } = await setup(t);
-  const strip = harness.getByRole(root, 'button', { name: 'Usage: Claude 62% of 5h, Codex 12% of 5h. Open Usage' });
+  const strip = harness.getByRole(root, 'button', { name: 'Usage: Claude 5-hour window: 62% used. Codex 5-hour window: 12% used. Open Usage' });
   assert.match(strip.textContent, /Claude\s*62%\s*5h/);
   await tap(strip);
   assert.deepEqual(calls.at(-1), ['navigate', '/usage']);
@@ -449,4 +449,82 @@ test('a push link to a decision no longer waiting says so', async (t) => {
   await harness.act(async () => {});
   assert.equal(root.querySelector('[role="dialog"]'), null);
   assert.match(calls.find(([name]) => name === 'notify')?.[1] || '', /no longer waiting/);
+});
+
+// The pace: how far into its window we are (elapsed) against how much of it
+// is used. A fixed clock, so the windows' positions are exact.
+test('the usage strip tells whether usage keeps pace with how far into the window we are', async (t) => {
+  const harness = await createPreactHarness(t);
+  const model = await harness.importDashboardModule('js/phone-now-model.js');
+  const now = Date.parse('2026-12-08T12:00:00Z');
+  const at = (ms) => new Date(now + ms).toISOString();
+  const H = 3_600_000;
+  const D = 24 * H;
+
+  // 7d with 3.5 days left: half the window is gone.
+  const half = model.windowPace(50, '7d', at(3.5 * D), now);
+  assert.equal(half.elapsed, 0.5);
+  assert.equal(half.pace, 'on', 'half used at half time is on pace');
+  assert.equal(model.windowPace(20, '7d', at(3.5 * D), now).pace, 'plenty');
+  assert.equal(model.windowPace(60, '7d', at(3.5 * D), now).pace, 'ahead', 'ten points past the tick');
+  assert.equal(model.windowPace(75, '7d', at(3.5 * D), now).pace, 'conserve', 'well past it');
+  assert.equal(model.windowPace(100, '7d', at(3.5 * D), now).pace, 'out');
+  // 5h, 4h left: 20% in.
+  assert.ok(Math.abs(model.windowPace(20, '5h', at(4 * H), now).elapsed - 0.2) < 1e-9);
+  // Early on a few percent is noise: only a large share counts.
+  assert.equal(model.windowPace(30, '5h', at(4.8 * H), now).pace, 'on');
+  assert.equal(model.windowPace(65, '5h', at(4.8 * H), now).pace, 'conserve');
+  // A month runs to its reset from the same day a month before.
+  const month = model.windowPace(50, 'month', '2026-12-16T00:00:00Z', Date.parse('2026-12-01T00:00:00Z'));
+  assert.ok(Math.abs(month.elapsed - 15 / 30) < 1e-9, `elapsed ${month.elapsed}`);
+  // No reset known: no position, no pace.
+  assert.deepEqual(model.windowPace(50, '7d', '', now), { elapsed: null, leftMs: null, pace: '' });
+  // An unknown span: the time to the reset, but no pace.
+  assert.deepEqual(model.windowPace(50, '2w', at(2 * D), now), { elapsed: null, leftMs: 2 * D, pace: '' });
+
+  assert.equal(model.timeLeft(45 * 60_000), '45m');
+  assert.equal(model.timeLeft(2 * H + 10 * 60_000), '2h 10m');
+  assert.equal(model.timeLeft(3 * D + 12 * H), '3d 12h');
+  assert.equal(model.timeLeft(2 * D), '2d');
+
+  // The strip shows the window most in need, coloured by its pace.
+  const usage = {
+    available: true,
+    five_hour: { pct: 70, resets_at: at(1 * H) }, // 80% in, 70% used: on pace
+    seven_day: { pct: 55, resets_at: at(5.25 * D) }, // 25% in, 55% used: conserve
+    codex: { available: true, seven_day: { pct: 10, resets_at: at(3.5 * D) } }, // plenty
+  };
+  const strip = model.usageStrip(usage, now);
+  assert.deepEqual(strip.map((s) => [s.name, s.window, s.pct, s.pace]), [['Claude', '7d', 55, 'conserve'], ['Codex', '7d', 10, 'plenty']],
+    'Claude\'s 7-day window is fuller of the two for its time, though its 5-hour one has the higher share');
+  assert.equal(strip[0].color, 'var(--phone-bad)');
+  assert.equal(strip[1].color, 'var(--phone-ok)');
+  // A nearly full window with no reset known is not hidden behind one on pace.
+  assert.deepEqual(model.usageStrip({ available: true, five_hour: { pct: 10, resets_at: at(4 * H) }, seven_day: { pct: 92 } }, now)
+    .map((s) => [s.window, s.pct, s.pace]), [['7d', 92, '']]);
+  // A month is measured in UTC: Copilot's March reset ends a 28-day February
+  // whatever the local zone.
+  assert.equal(model.windowSpan('month', Date.parse('2026-03-01T00:00:00Z')), 28 * D);
+  assert.equal(strip[0].sentence, 'Claude 7-day window: 55% used, 5d 6h until reset (25% of the window elapsed); well ahead of pace: at this rate it runs out before the reset');
+});
+
+test('the strip draws the now tick on the bar and says the pace in words', async (t) => {
+  const now = Date.now();
+  const H = 3_600_000;
+  const usage = {
+    available: true,
+    five_hour: { pct: 62, resets_at: new Date(now + 2.5 * H).toISOString() }, // half in, 62% used: ahead
+    codex: { available: true, seven_day: { pct: 27 } }, // no reset known
+  };
+  const { root } = await setup(t, { ...SNAPSHOT, usage });
+  const items = [...root.querySelectorAll('.phone-usage-item')];
+  assert.equal(items.length, 2);
+  const tick = items[0].querySelector('.phone-usage-now');
+  assert.ok(tick, 'a tick at how far into the window we are');
+  assert.ok(Math.abs(parseFloat(tick.style.left) - 50) < 1, `at ${tick.style.left}`);
+  assert.equal(items[0].dataset.pace, 'ahead');
+  assert.match(items[0].querySelector('.phone-usage-pace').textContent, /▲\s*ahead/, 'a word, not only a colour');
+  assert.match(items[0].querySelector('.phone-usage-left').textContent, /^2h (29|30)m left$/);
+  assert.equal(items[1].querySelector('.phone-usage-now'), null, 'no reset known: no tick');
+  assert.equal(items[1].querySelector('.phone-usage-sub'), null, 'and no pace');
 });

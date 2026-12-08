@@ -8,21 +8,111 @@ import { approvalSummary } from './companion-model.js';
 
 const SOURCE_NAMES = Object.freeze({ claude: 'Claude', codex: 'Codex', copilot: 'Copilot' });
 
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+const WINDOW_NAMES = Object.freeze({ '5h': '5-hour', '7d': '7-day', month: 'monthly' });
+
+// windowSpan is a window's length in ms, from its label; a month is the one
+// that ends at its reset (from the same day a month earlier, in UTC: Copilot
+// resets on the 1st at 00:00 UTC). 0 when unknown.
+export function windowSpan(label, resetAt) {
+  if (label === '5h') return 5 * HOUR;
+  if (label === '7d') return 7 * DAY;
+  if (label === 'month' && Number.isFinite(resetAt)) {
+    const start = new Date(resetAt);
+    start.setUTCMonth(start.getUTCMonth() - 1);
+    return resetAt - start.getTime();
+  }
+  return 0;
+}
+
+// timeLeft is a compact duration: "45m", "2h 10m", "3d 12h".
+export function timeLeft(ms) {
+  const minutes = Math.max(0, Math.round(ms / 60_000));
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return minutes % 60 ? `${hours}h ${minutes % 60}m` : `${hours}h`;
+  const days = Math.floor(hours / 24);
+  return hours % 24 ? `${days}d ${hours % 24}h` : `${days}d`;
+}
+
+// PACE says, without colour, whether the usage so far is fine for how far
+// into its window we are: its order is how much it needs the operator.
+export const PACE = Object.freeze({
+  out: { rank: 5, icon: '⛔', word: 'at limit', tone: 'bad', said: 'the limit is reached' },
+  conserve: { rank: 4, icon: '⚠', word: 'conserve', tone: 'bad', said: 'well ahead of pace: at this rate it runs out before the reset' },
+  ahead: { rank: 3, icon: '▲', word: 'ahead', tone: 'warn', said: 'ahead of pace: at this rate it runs out before the reset' },
+  on: { rank: 2, icon: '●', word: 'on pace', tone: 'ok', said: 'on pace' },
+  plenty: { rank: 1, icon: '✓', word: 'plenty left', tone: 'ok', said: 'under pace, plenty left' },
+});
+const PACE_COLORS = Object.freeze({ ok: 'var(--phone-ok)', warn: 'var(--phone-warn)', bad: 'var(--phone-bad)' });
+
+// windowPace is how far into a window we are and whether its usage keeps
+// pace with that: { elapsed (0..1, null when the window's span or reset is
+// unknown), leftMs, pace (a PACE key, or '' when unknown) }. Usage at the
+// elapsed share runs out exactly at the reset; more than that is ahead (it
+// runs out before), and well ahead is "conserve". Early in a window a few
+// percent is noise, so then only the share itself counts.
+export function windowPace(pct, label, resetsAt, now = Date.now()) {
+  const reset = resetsAt ? new Date(resetsAt).getTime() : NaN;
+  const span = windowSpan(label, reset);
+  const used = Math.max(0, Number(pct) || 0) / 100;
+  const leftMs = Number.isFinite(reset) ? Math.max(0, reset - now) : null;
+  if (used >= 1) return { elapsed: span && leftMs !== null ? Math.min(1, Math.max(0, 1 - leftMs / span)) : null, leftMs, pace: 'out' };
+  if (!span || leftMs === null) return { elapsed: null, leftMs, pace: '' };
+  const elapsed = Math.min(1, Math.max(0, 1 - leftMs / span));
+  const over = used - elapsed;
+  let pace;
+  if (elapsed < 0.1) pace = used >= 0.6 ? 'conserve' : used >= 0.35 ? 'ahead' : 'on';
+  else if (over > 0.15 || (used >= 0.9 && over > 0)) pace = 'conserve';
+  else if (over > 0.05) pace = 'ahead';
+  else if (over < -0.2) pace = 'plenty';
+  else pace = 'on';
+  return { elapsed, leftMs, pace };
+}
+
+// paceSentence is the strip item in words, for its label and a screen reader:
+// "Claude 7-day window: 62% used, 3d 12h until reset (50% of the window
+// elapsed); ahead of pace: at this rate it runs out before the reset".
+export function paceSentence(item) {
+  const parts = [`${item.name} ${WINDOW_NAMES[item.window] || item.window} window: ${item.pct}% used`];
+  if (item.leftMs !== null) {
+    parts.push(`, ${timeLeft(item.leftMs)} until reset`);
+    if (item.elapsed !== null) parts.push(` (${Math.round(item.elapsed * 100)}% of the window elapsed)`);
+  }
+  if (item.pace) parts.push(`; ${PACE[item.pace].said}`);
+  return parts.join('');
+}
+
 // usageStrip is Now's usage line: for each subscription (Claude, Codex,
-// Copilot) the window closest to its limit, as { key, name, pct, window,
-// color }. Costs stay on the Usage page. Empty when no subscription reports
-// quota, so Now shows no strip.
-export function usageStrip(usage) {
+// Copilot) the window that most needs the operator (the furthest ahead of
+// its pace, then the fullest), as { key, name, pct, window, color, elapsed,
+// leftMs, pace, sentence }. The colour is the pace's when it is known.
+// Costs stay on the Usage page. Empty when no subscription reports quota,
+// so Now shows no strip.
+export function usageStrip(usage, now = Date.now()) {
   const view = usageView(usage);
   if (view.na) return [];
   const out = [];
   for (const line of view.lines) {
     const name = SOURCE_NAMES[line.key];
     if (!name) continue;
-    const windows = line.tokens.filter((token) => token.kind === 'window' && !token.hidden);
+    const windows = line.tokens.filter((token) => token.kind === 'window' && !token.hidden).map((token) => {
+      const window = token.label || 'month';
+      return { token, window, ...windowPace(token.pct, window, token.resetsAt, now) };
+    });
     if (!windows.length) continue;
-    const top = windows.reduce((a, b) => (b.pct > a.pct ? b : a));
-    out.push({ key: line.key, name, pct: top.pct, window: top.label || 'month', color: top.color });
+    // A window whose pace is unknown (no reset time, which the daemon's
+    // Anthropic 7-day bucket often lacks) ranks by its share, so a nearly
+    // full one is not hidden behind one that is on pace.
+    const need = (w) => PACE[w.pace || (w.token.pct >= 90 ? 'conserve' : w.token.pct >= 60 ? 'ahead' : 'on')].rank;
+    const top = windows.reduce((a, b) => (need(b) > need(a) || (need(b) === need(a) && b.token.pct > a.token.pct) ? b : a));
+    const item = {
+      key: line.key, name, pct: top.token.pct, window: top.window,
+      color: top.pace ? PACE_COLORS[PACE[top.pace].tone] : top.token.color,
+      elapsed: top.elapsed, leftMs: top.leftMs, pace: top.pace,
+    };
+    out.push({ ...item, sentence: paceSentence(item) });
   }
   return out;
 }

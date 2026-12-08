@@ -21,7 +21,7 @@ import {
   FEW_ONLINE, NOW_DEFAULTS, PROBLEMS, agentRows, askerName, hookAt, idleGroups, contextHigh, nowSettings, nowView, problemRows, recentRows,
   saveNowSettings,
 } from './phone-shell-model.js';
-import { usageStrip } from './phone-now-model.js';
+import { PACE, timeLeft, usageStrip } from './phone-now-model.js';
 import { AskCard, DecisionSheet, PhoneApprovalCard, PhoneDecisionCard } from './phone-approval.js';
 import { takeDecideLink } from './decide-link.js';
 import { ContextMeter } from './context-meter.js';
@@ -51,18 +51,30 @@ function usageShared(snapshot) {
   return !globalThis.__tclaudeRemoteNode?.id || featureState('costs', snapshot?.peer_view) === 'shared';
 }
 
-// UsageStrip is the usage line: each subscription's fullest window as a small
-// bar and a percentage. It opens Usage.
-function UsageStrip({ snapshot, onOpen }) {
-  const strip = usageShared(snapshot) ? usageStrip(snapshot?.usage) : [];
+// UsageStrip is the usage line: for each subscription the window that most
+// needs the operator, as a bar with a tick at how far into the window we
+// are (usage past the tick is ahead of pace), its percentage, and under it
+// the pace in a word and the time to the reset. It opens Usage.
+function UsageStrip({ snapshot, onOpen, now = Date.now() }) {
+  const strip = usageShared(snapshot) ? usageStrip(snapshot?.usage, now) : [];
   if (!strip.length) return null;
-  const said = strip.map((s) => `${s.name} ${s.pct}% of ${s.window}`).join(', ');
-  return html`<button data-ui-exempt type="button" class="phone-usage-strip" aria-label=${`Usage: ${said}. Open Usage`} onClick=${onOpen}>
-    ${strip.map((s) => html`<span key=${s.key} class="phone-usage-item">
-      <span class="phone-usage-name">${s.name}</span>
-      <span class="phone-usage-bar" aria-hidden="true"><b style=${`width:${Math.min(100, s.pct)}%;background:${s.color}`}></b></span>
-      <span class="phone-usage-pct">${s.pct}%</span><span class="phone-usage-win">${s.window}</span>
-    </span>`)}
+  const said = strip.map((s) => s.sentence).join('. ');
+  return html`<button data-ui-exempt type="button" class="phone-usage-strip" aria-label=${`Usage: ${said}. Open Usage`} title=${said} onClick=${onOpen}>
+    <span class="phone-usage-items">${strip.map((s) => {
+      const pace = PACE[s.pace];
+      return html`<span key=${s.key} class=${`phone-usage-item${pace ? ` pace-${pace.tone}` : ''}`} data-pace=${s.pace || null}>
+        <span class="phone-usage-top">
+          <span class="phone-usage-name">${s.name}</span>
+          <span class="phone-usage-bar" aria-hidden="true"><b style=${`width:${Math.min(100, s.pct)}%;background:${s.color}`}></b>
+            ${s.elapsed !== null && html`<i class="phone-usage-now" style=${`left:${(s.elapsed * 100).toFixed(1)}%`}></i>`}</span>
+          <span class="phone-usage-pct">${s.pct}%</span><span class="phone-usage-win">${s.window}</span>
+        </span>
+        ${(pace || s.leftMs !== null) && html`<span class="phone-usage-sub">
+          ${pace && html`<span class="phone-usage-pace"><span aria-hidden="true">${pace.icon}</span> ${pace.word}</span>`}
+          ${s.leftMs !== null && html`<span class="phone-usage-left">${!pace || s.pace === 'out' ? 'resets in ' : ''}${timeLeft(s.leftMs)}${pace && s.pace !== 'out' ? ' left' : ''}</span>`}
+        </span>`}
+      </span>`;
+    })}</span>
     <span class="phone-usage-go" aria-hidden="true">›</span>
   </button>`;
 }

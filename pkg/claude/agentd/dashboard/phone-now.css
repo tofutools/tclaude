@@ -3,17 +3,33 @@
    operator, the rows of agents at work, and the open PRs. Built on the
    primitives in phone.css (Card, Avatar, StatePill, ButtonRow). */
 
-/* The usage strip: one line, each subscription's fullest window. */
+/* The usage strip: each subscription's window that most needs the operator,
+   with how far into it we are and whether its usage keeps pace. */
 :root[data-layout="phone"] .phone-usage-strip {
-  /* Wraps rather than overflows: three subscriptions do not fit one line. */
-  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; width: 100%; min-height: var(--phone-tap); margin-bottom: 4px; padding: 6px 12px;
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--phone-tap); margin-bottom: 4px; padding: 6px 12px;
   background: var(--phone-panel); border: 1px solid var(--phone-line); border-radius: var(--phone-r);
   color: var(--ui-muted-text); font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; text-align: left; cursor: pointer;
 }
-:root[data-layout="phone"] .phone-usage-item { display: inline-flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
+/* Its items wrap rather than overflow (two rarely fit at 320px); the chevron
+   stays at the end. */
+:root[data-layout="phone"] .phone-usage-items { display: flex; flex: 1; flex-wrap: wrap; gap: 6px 14px; min-width: 0; }
+:root[data-layout="phone"] .phone-usage-item { display: inline-flex; flex-direction: column; gap: 2px; min-width: 0; white-space: nowrap; }
+:root[data-layout="phone"] .phone-usage-top { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 :root[data-layout="phone"] .phone-usage-name { color: var(--ui-text); }
-:root[data-layout="phone"] .phone-usage-bar { display: inline-block; width: 44px; height: 6px; border-radius: 3px; background: var(--phone-tile); overflow: hidden; }
-:root[data-layout="phone"] .phone-usage-bar b { display: block; height: 100%; }
+:root[data-layout="phone"] .phone-usage-bar { position: relative; display: inline-block; width: 52px; height: 8px; border-radius: 4px; background: var(--phone-tile); overflow: visible; }
+:root[data-layout="phone"] .phone-usage-bar b { display: block; height: 100%; border-radius: 4px; }
+/* Now in the window: usage past this tick is ahead of pace. */
+:root[data-layout="phone"] .phone-usage-now {
+  position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px;
+  background: var(--ui-text-strong); box-shadow: 0 0 0 1px var(--phone-panel);
+}
+/* The pace in a word (and an icon), so it never rests on colour alone. */
+:root[data-layout="phone"] .phone-usage-sub { display: inline-flex; gap: 6px; min-width: 0; font-size: 11px; }
+:root[data-layout="phone"] .phone-usage-pace { font-weight: 600; }
+:root[data-layout="phone"] .pace-ok .phone-usage-pace { color: var(--phone-ok); }
+:root[data-layout="phone"] .pace-warn .phone-usage-pace { color: var(--phone-warn); }
+:root[data-layout="phone"] .pace-bad .phone-usage-pace { color: var(--phone-bad); }
+:root[data-layout="phone"] .phone-usage-left { color: var(--ui-muted-text); overflow: hidden; text-overflow: ellipsis; }
 :root[data-layout="phone"] .phone-usage-pct { color: var(--ui-text-strong); }
 :root[data-layout="phone"] .phone-usage-go { margin-left: auto; font-size: var(--phone-row-chev); }
 
