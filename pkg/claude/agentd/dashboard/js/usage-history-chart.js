@@ -11,8 +11,21 @@ import {
 } from './usage-history-model.js';
 
 const html = htm.bind(h);
-const W = 720;
-const H = 210;
+// The chart is drawn at the width its frame measures, in CSS pixels, so its
+// text (axis ticks) and strokes keep one size however wide the card is; only
+// the plot stretches. Its height keeps the original 720x210 proportion (so a
+// card looks as it did when the SVG scaled), floored at the CSS min-height.
+// BASE_W is also the width until the first measurement, and in layout-less
+// tests.
+const BASE_W = 720;
+const BASE_H = 210;
+const MIN_W = 320;
+const MIN_H = 180;
+
+export function usageChartSize(measuredWidth) {
+  const width = Number(measuredWidth) > 0 ? Math.max(MIN_W, Math.round(measuredWidth)) : BASE_W;
+  return { W: width, H: Math.max(MIN_H, Math.round(width * BASE_H / BASE_W)) };
+}
 const PAD = { left: 42, right: 18, top: 14, bottom: 28 };
 // Gap, in CSS pixels, between the hovered mark and the tooltip's edge.
 const TOOLTIP_GAP = 10;
@@ -36,7 +49,7 @@ function sampledPoints(points, maxPoints) {
   return [...sampled.slice(0, budget), ...excluded].sort((a, b) => a.time - b.time);
 }
 
-function chartPointerPosition(svg, event) {
+function chartPointerPosition(svg, event, { W, H }) {
   const matrix = svg?.getScreenCTM?.();
   if (matrix?.inverse && svg?.createSVGPoint) {
     const point = svg.createSVGPoint();
@@ -55,14 +68,12 @@ function chartPointerPosition(svg, event) {
   };
 }
 
-// The tooltip is HTML laid over the chart rather than SVG inside it: the SVG
-// is a fixed viewBox scaled to the card's width, so anything drawn in it (a
-// 9px font included) grows and shrinks with the card — tiny on a 2-up row of
-// narrow cards, large on a wide single card. As HTML its font and padding are
-// plain CSS pixels, the same at every chart width. This maps the hovered
-// mark's chart coordinates to pixels within the frame, through the SVG's own
-// transform so a letterboxed chart (min-height) still lines up.
-function chartAnchorInFrame(svg, frame, point) {
+// The tooltip is HTML laid over the chart rather than SVG inside it, so its
+// font and padding are plain CSS pixels (it was SVG in a fixed viewBox once,
+// and shrank to 8px on a 2-up row of narrow cards), and it can extend past
+// the plot without clipping. This maps the hovered mark's chart coordinates
+// to pixels within the frame, through the SVG's own transform.
+function chartAnchorInFrame(svg, frame, point, { W, H }) {
   const matrix = svg?.getScreenCTM?.();
   const frameRect = frame?.getBoundingClientRect?.();
   if (!frameRect) return null;
@@ -94,19 +105,19 @@ export function placeChartTooltip(anchor, tip, frame) {
   };
 }
 
-function ChartTooltip({ tooltip, svgRef, frameRef }) {
+function ChartTooltip({ tooltip, svgRef, frameRef, size }) {
   const panel = useRef(null);
   const [position, setPosition] = useState(null);
   useLayoutEffect(() => {
     const node = panel.current;
     const frame = frameRef.current;
-    const anchor = chartAnchorInFrame(svgRef.current, frame, tooltip);
+    const anchor = chartAnchorInFrame(svgRef.current, frame, tooltip, size);
     if (!node || !frame || !anchor) return;
     const next = placeChartTooltip(anchor,
       { width: node.offsetWidth || 0, height: node.offsetHeight || 0 },
       { width: frame.clientWidth || 0, height: frame.clientHeight || 0 });
     setPosition((current) => current?.left === next.left && current?.top === next.top ? current : next);
-  }, [tooltip]);
+  }, [tooltip, size.W, size.H]);
   // Hidden until measured, so it never flashes at the frame's corner. The
   // marks' aria-labels already carry every line, so this stays aria-hidden.
   const style = position ? `left:${position.left}px;top:${position.top}px` : 'left:0;top:0;visibility:hidden';
@@ -188,6 +199,7 @@ export function UsageHistoryChart({
   const [tooltip, setTooltip] = useState(null);
   const svgRef = useRef(null);
   const frameRef = useRef(null);
+  const [frameWidth, setFrameWidth] = useState(0);
   const [keyboardPointAt, setKeyboardPointAt] = useState(null);
   const [keyboardResetAt, setKeyboardResetAt] = useState(null);
   // A tooltip's strings are baked when it is shown, so an OPEN one (a
@@ -197,7 +209,24 @@ export function UsageHistoryChart({
   // focus that produced it will produce it again in the new voice.
   useEffect(() => { setTooltip(null); }, [wizard]);
   const points = (series.points || []).map((point) => ({ ...point, time: finiteDate(point.at) })).filter((point) => point.time !== null);
-  if (!points.length) return html`<div class="usage-chart-empty ui-empty">${w('No samples in this range.', 'No readings in this span of the scrying.')}</div>`;
+  const plotted = points.length > 0;
+  // Keyed on plotted: the frame only exists once there are points to draw.
+  useEffect(() => {
+    const node = frameRef.current;
+    if (!node) return undefined;
+    const update = () => setFrameWidth(node.clientWidth || 0);
+    update();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener?.('resize', update);
+      return () => window.removeEventListener?.('resize', update);
+    }
+    const observer = new ResizeObserver(update);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [plotted]);
+  if (!plotted) return html`<div class="usage-chart-empty ui-empty">${w('No samples in this range.', 'No readings in this span of the scrying.')}</div>`;
+  const size = usageChartSize(frameWidth);
+  const { W, H } = size;
   const now = finiteDate(generatedAt) ?? points[points.length - 1].time;
   const start = usageAxisStart(finiteDate(from), points[0].time, now);
   // The selected algorithm's forecast, falling back to the server's default
@@ -302,7 +331,7 @@ export function UsageHistoryChart({
   ]);
   const updateChartHover = (event) => {
     const svg = event.currentTarget.ownerSVGElement || event.currentTarget.closest('svg');
-    const pointer = chartPointerPosition(svg, event);
+    const pointer = chartPointerPosition(svg, event, size);
     if (!pointer) return;
     let nearest = pointMarkers.reduce((best, point) => {
       const distance = (x(point.time) - pointer.x) ** 2 + (y(pointValue(point)) - pointer.y) ** 2;
@@ -351,7 +380,7 @@ export function UsageHistoryChart({
   const toggleNearestPoint = (event) => {
     if (typeof onTogglePoint !== 'function') return;
     const svg = event.currentTarget.ownerSVGElement || event.currentTarget.closest('svg');
-    const pointer = chartPointerPosition(svg, event);
+    const pointer = chartPointerPosition(svg, event, size);
     if (!pointer) return;
     const nearest = pointMarkers.reduce((best, point) => {
       const distance = (x(point.time) - pointer.x) ** 2 + (y(pointValue(point)) - pointer.y) ** 2;
@@ -459,6 +488,6 @@ export function UsageHistoryChart({
       aria-hidden="true" onmouseenter=${updateChartHover} onmousemove=${updateChartHover}
       onmouseleave=${hideTooltip} onclick=${toggleNearestPoint} />
   </svg>
-  ${tooltip && html`<${ChartTooltip} tooltip=${tooltip} svgRef=${svgRef} frameRef=${frameRef} />`}
+  ${tooltip && html`<${ChartTooltip} tooltip=${tooltip} svgRef=${svgRef} frameRef=${frameRef} size=${size} />`}
   </div>`;
 }

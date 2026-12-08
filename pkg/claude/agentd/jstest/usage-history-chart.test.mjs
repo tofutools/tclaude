@@ -316,3 +316,38 @@ test('usage chart tooltip is HTML over the chart, not scaled SVG inside it', asy
   assert.deepEqual(placeChartTooltip({ x: 100, y: 195 }, tipSize, { width: 250, height: 200 }), { left: 50, top: 125 },
     'clamped inside a frame narrower than mark + tooltip');
 });
+
+// Same scaling problem for the axis ticks: the chart is drawn at its frame's
+// measured width, so the viewBox is 1:1 with CSS pixels and the 10px tick
+// text renders at 10px on a 639px 2-up card as on an 1122px single card.
+test('usage chart draws at its measured width, so tick text is not scaled', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { UsageHistoryChart, usageChartSize } = await harness.importDashboardModule('js/usage-history-chart.js');
+  assert.deepEqual(usageChartSize(0), { W: 720, H: 210 }, 'unmeasured: the base size');
+  assert.deepEqual(usageChartSize(639), { W: 639, H: 186 }, 'keeps the 720:210 proportion');
+  assert.deepEqual(usageChartSize(1122), { W: 1122, H: 327 });
+  assert.deepEqual(usageChartSize(400), { W: 400, H: 180 }, 'height floored at the CSS min-height');
+  assert.deepEqual(usageChartSize(100), { W: 320, H: 180 }, 'width floored');
+
+  const now = Date.UTC(2026, 6, 18, 12);
+  const series = {
+    provider: 'anthropic', window_name: 'seven_day',
+    points: [
+      { at: new Date(now - 7200000).toISOString(), pct: 10 },
+      { at: new Date(now).toISOString(), pct: 30 },
+    ],
+    resets: [],
+    forecast: { status: 'flat', rate_pct_per_hour: 0 },
+  };
+  const view = await harness.mount(harness.preact.h(UsageHistoryChart, {
+    series, from: new Date(now - 86400000).toISOString(), generatedAt: new Date(now).toISOString(),
+  }));
+  const frame = view.container.querySelector('.usage-chart-frame');
+  Object.defineProperty(frame, 'clientWidth', { configurable: true, value: 639 });
+  await harness.act(() => window.dispatchEvent(new Event('resize')));
+  const svg = view.container.querySelector('svg.usage-line-chart');
+  assert.equal(svg.getAttribute('viewBox'), '0 0 639 186', 'one viewBox unit per CSS pixel');
+  const gridLine = view.container.querySelector('.usage-grid line');
+  assert.equal(Number(gridLine.getAttribute('x2')), 639 - 18, 'the plot stretches to the measured width');
+  await view.unmount();
+});
