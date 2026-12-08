@@ -25,7 +25,7 @@ func TestDashboardUsageHistoryPreactBoundary(t *testing.T) {
 	chart := read("js/usage-history-chart.js")
 	for _, needle := range []string{
 		"<polyline", "usage-observed-line", "usage-forecast-line", "usage-reset-mark",
-		"usageAxisTicks(start, horizon)", "usage-forecast-hit-target", "usage-scheduled-reset",
+		"usageAxisTicks(start, horizon,", "usage-forecast-hit-target", "usage-scheduled-reset",
 		"usage-marker-hit-target", "usage-chart-tooltip", "point.excluded", "includedPoints",
 		"aria-pressed=${Boolean(point.excluded)}", "togglePoint(nearest.point)",
 		"hideTooltip();", "togglePoint(point);",

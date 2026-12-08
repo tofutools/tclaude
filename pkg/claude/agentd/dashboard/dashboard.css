@@ -3762,10 +3762,10 @@ body.slop .ga-slop .actbot-working { animation: actbot-disco 1.2s linear infinit
 #usage.multiline .urem   { display: inline-block; min-width: 8ch; }            /* up to "(23h59m)" */
 
 /* -- Usage history tab -------------------------------------------------- */
-/* .usage-line-chart is a fixed 720x210 viewBox at width:100%, i.e. it scales
-   uniformly, so a card width cap is also a height cap (1100px wide => ~321px
-   tall) and everything inside (labels, stroke widths, tooltip) stops growing
-   with it. The cap is per card rather than on the island, because a provider
+/* .usage-line-chart is drawn at its frame's measured width with a 720:210
+   height (usage-history-chart.js usageChartSize), so a card width cap is also
+   a height cap (1100px wide => ~321px tall); its text and strokes are CSS
+   pixels at every width. The cap is per card rather than on the island, because a provider
    row holds one card per quota window and may be several cards wide.
    Everything is centred on the island instead of sharing a left edge — with
    rows of differing column counts there is no single edge to share. */
@@ -3824,11 +3824,11 @@ body.slop .ga-slop .actbot-working { animation: actbot-disco 1.2s linear infinit
 /* --usage-cols is the row's card count (set inline). The row is capped at what
    that many capped cards need, and centred; auto-fit then wraps the row onto
    more lines when the viewport can't hold that many at a readable width.
-   The 645px floor is the letterbox threshold, not a guess: .usage-line-chart
-   has min-height 180px over a 720x210 viewBox, so below 617px of chart (645px
-   of card, +14px padding each side) the SVG stops scaling and pads itself with
-   blank bands. Wrapping at exactly that point means a chart is always either
-   at its natural aspect or on a wider line. */
+   The 645px floor is where the chart's height reaches its 180px floor: below
+   617px of chart (645px of card, +14px padding each side) a 720:210 chart
+   would be shorter than that, so the plot would only get squatter. Wrapping
+   at exactly that point means a chart is always either at its natural aspect
+   or on a wider line. */
 .usage-provider-row {
   display: grid; gap: var(--usage-card-gap);
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 645px), 1fr));
@@ -3894,14 +3894,22 @@ body.slop .ga-slop .actbot-working { animation: actbot-disco 1.2s linear infinit
   stroke: rgb(163 113 247 / 18%); outline: none;
 }
 .usage-chart-hover-surface { fill: transparent; pointer-events: all; cursor: crosshair; }
-.usage-chart-tooltip { pointer-events: none; }
-.usage-chart-tooltip rect { fill: #161b22; stroke: #d29922; stroke-width: 1; opacity: .97; }
-.usage-chart-tooltip.observed rect { stroke: #58a6ff; }
-.usage-chart-tooltip.excluded rect { stroke: #6e7681; }
-.usage-chart-tooltip.reset rect { stroke: #a371f7; }
-.usage-chart-tooltip.now rect { stroke: #6e7681; }
-.usage-chart-tooltip text { fill: #c9d1d9; font-size: 9px; }
-.usage-chart-tooltip .usage-tooltip-title { fill: #f0f3f6; font-weight: 600; }
+/* The hover tooltip is HTML over the chart, not SVG in it, so its size is
+   CSS pixels at every chart width (see chartAnchorInFrame). Positioned by
+   ChartTooltip within the frame; pointer-events off so the SVG hover surface
+   underneath keeps tracking the cursor. */
+.usage-chart-frame { position: relative; }
+.usage-chart-tooltip {
+  position: absolute; z-index: 2; pointer-events: none; box-sizing: border-box;
+  width: max-content; max-width: min(320px, 100%); padding: 5px 9px;
+  background: #161b22; border: 1px solid #d29922; border-radius: 4px; opacity: .97;
+  color: #c9d1d9; font-size: 11px; line-height: 1.45; overflow-wrap: anywhere;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, .45);
+}
+.usage-chart-tooltip.observed { border-color: #58a6ff; }
+.usage-chart-tooltip.excluded, .usage-chart-tooltip.now { border-color: #6e7681; }
+.usage-chart-tooltip.reset { border-color: #a371f7; }
+.usage-tooltip-title { color: #f0f3f6; font-weight: 600; }
 .usage-reset-mark line { stroke: #a371f7; stroke-width: 1; stroke-dasharray: 3 4; opacity: .8; }
 .usage-reset-mark circle { fill: #a371f7; }
 .usage-chart-empty { height: 180px; display: grid; place-items: center; }
@@ -16787,14 +16795,13 @@ body.wizard .usage-reset-mark line.usage-marker-hit-target:focus,
 body.wizard .usage-now-mark line.usage-marker-hit-target:focus { stroke: rgb(217 180 90 / 22%); }
 body.wizard .usage-now-mark line:not(.usage-marker-hit-target) { stroke: #8f7bb5; }
 /* Hover tooltip → a small arcane slab, edged in the tone it describes. */
-body.wizard .usage-chart-tooltip rect {
-  fill: #241b3d; stroke: #a97bd6;
+body.wizard .usage-chart-tooltip {
+  background: #241b3d; border-color: #a97bd6; color: #e7d9f5;
 }
-body.wizard .usage-chart-tooltip.observed rect { stroke: #4dd0e1; }
-body.wizard .usage-chart-tooltip.reset rect { stroke: var(--ui-wizard-gold); }
-body.wizard .usage-chart-tooltip.now rect { stroke: #8f7bb5; }
-body.wizard .usage-chart-tooltip text { fill: #e7d9f5; }
-body.wizard .usage-chart-tooltip .usage-tooltip-title { fill: #f3e6c0; }
+body.wizard .usage-chart-tooltip.observed { border-color: #4dd0e1; }
+body.wizard .usage-chart-tooltip.reset { border-color: var(--ui-wizard-gold); }
+body.wizard .usage-chart-tooltip.now { border-color: #8f7bb5; }
+body.wizard .usage-chart-tooltip .usage-tooltip-title { color: #f3e6c0; }
 /* Legend swatches track the strokes they key. */
 body.wizard .usage-chart-legend { color: #b39ddb; }
 body.wizard .usage-legend-swatch.observed { border-color: #4dd0e1; }

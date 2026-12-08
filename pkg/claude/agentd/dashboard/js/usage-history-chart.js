@@ -1,7 +1,7 @@
 import { aicToUSD, fmtAicUSD } from './copilot-credits.js';
 import { fmtAxisUSD } from './costs-model.js';
 import { Fragment, h } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import {
   formatUsageAxisTick, usageAxisStart, usageAxisTicks, usageForecastPoint,
@@ -11,11 +11,27 @@ import {
 } from './usage-history-model.js';
 
 const html = htm.bind(h);
-const W = 720;
-const H = 210;
+// The chart is drawn at the width its frame measures, in CSS pixels, so its
+// text (axis ticks) and strokes keep one size however wide the card is; only
+// the plot stretches. Its height keeps the original 720x210 proportion (so a
+// card looks as it did when the SVG scaled), floored at the CSS min-height.
+// BASE_W is also the width until the first measurement, and in layout-less
+// tests.
+const BASE_W = 720;
+const BASE_H = 210;
+const MIN_W = 320;
+const MIN_H = 180;
+// Tick labels are real 10px text now, so a narrow plot gets fewer of them
+// rather than overlapping ones ("Jul 18, 02:00 PM" is ~85px).
+const MIN_TICK_SPACING = 110;
+
+export function usageChartSize(measuredWidth) {
+  const width = Number(measuredWidth) > 0 ? Math.max(MIN_W, Math.round(measuredWidth)) : BASE_W;
+  return { W: width, H: Math.max(MIN_H, Math.round(width * BASE_H / BASE_W)) };
+}
 const PAD = { left: 42, right: 18, top: 14, bottom: 28 };
-const TOOLTIP_WIDTH = 270;
-const TOOLTIP_LINE_HEIGHT = 13;
+// Gap, in CSS pixels, between the hovered mark and the tooltip's edge.
+const TOOLTIP_GAP = 10;
 const HOVER_DISTANCE = 8;
 const HOVER_TIE_EPSILON = 1e-6;
 const POINT_PRIORITY_DISTANCE = 3;
@@ -36,7 +52,7 @@ function sampledPoints(points, maxPoints) {
   return [...sampled.slice(0, budget), ...excluded].sort((a, b) => a.time - b.time);
 }
 
-function chartPointerPosition(svg, event) {
+function chartPointerPosition(svg, event, { W, H }) {
   const matrix = svg?.getScreenCTM?.();
   if (matrix?.inverse && svg?.createSVGPoint) {
     const point = svg.createSVGPoint();
@@ -53,6 +69,65 @@ function chartPointerPosition(svg, event) {
     x: (event.clientX - rect.left - offsetX) / scale,
     y: (event.clientY - rect.top - offsetY) / scale,
   };
+}
+
+// The tooltip is HTML laid over the chart rather than SVG inside it, so its
+// font and padding are plain CSS pixels (it was SVG in a fixed viewBox once,
+// and shrank to 8px on a 2-up row of narrow cards), and it can extend past
+// the plot without clipping. This maps the hovered mark's chart coordinates
+// to pixels within the frame, through the SVG's own transform.
+function chartAnchorInFrame(svg, frame, point, { W, H }) {
+  const matrix = svg?.getScreenCTM?.();
+  const frameRect = frame?.getBoundingClientRect?.();
+  if (!frameRect) return null;
+  if (matrix && svg.createSVGPoint) {
+    const screen = svg.createSVGPoint();
+    screen.x = point.x;
+    screen.y = point.y;
+    const at = screen.matrixTransform(matrix);
+    return { x: at.x - frameRect.left, y: at.y - frameRect.top };
+  }
+  const rect = svg?.getBoundingClientRect?.();
+  if (!rect?.width || !rect?.height) return null;
+  const scale = Math.min(rect.width / W, rect.height / H);
+  return {
+    x: rect.left - frameRect.left + (rect.width - W * scale) / 2 + point.x * scale,
+    y: rect.top - frameRect.top + (rect.height - H * scale) / 2 + point.y * scale,
+  };
+}
+
+// placeChartTooltip puts a tooltip of size tip beside anchor — right of it in
+// the chart's left half, left of it in the right half, above it unless that
+// would leave the frame — clamped so it stays inside the frame.
+export function placeChartTooltip(anchor, tip, frame) {
+  const left = anchor.x > frame.width / 2 ? anchor.x - TOOLTIP_GAP - tip.width : anchor.x + TOOLTIP_GAP;
+  const top = anchor.y - TOOLTIP_GAP - tip.height < 0 ? anchor.y + TOOLTIP_GAP : anchor.y - TOOLTIP_GAP - tip.height;
+  return {
+    left: Math.round(Math.max(0, Math.min(frame.width - tip.width, left))),
+    top: Math.round(Math.max(0, Math.min(frame.height - tip.height, top))),
+  };
+}
+
+function ChartTooltip({ tooltip, svgRef, frameRef, size }) {
+  const panel = useRef(null);
+  const [position, setPosition] = useState(null);
+  useLayoutEffect(() => {
+    const node = panel.current;
+    const frame = frameRef.current;
+    const anchor = chartAnchorInFrame(svgRef.current, frame, tooltip, size);
+    if (!node || !frame || !anchor) return;
+    const next = placeChartTooltip(anchor,
+      { width: node.offsetWidth || 0, height: node.offsetHeight || 0 },
+      { width: frame.clientWidth || 0, height: frame.clientHeight || 0 });
+    setPosition((current) => current?.left === next.left && current?.top === next.top ? current : next);
+  }, [tooltip, size.W, size.H]);
+  // Hidden until measured, so it never flashes at the frame's corner. The
+  // marks' aria-labels already carry every line, so this stays aria-hidden.
+  const style = position ? `left:${position.left}px;top:${position.top}px` : 'left:0;top:0;visibility:hidden';
+  return html`<div ref=${panel} class=${`usage-chart-tooltip ${tooltip.tone}`} style=${style} aria-hidden="true">
+    <div class="usage-tooltip-title">${tooltip.title}</div>
+    ${tooltip.lines.map((line, index) => html`<div key=${index}>${line}</div>`)}
+  </div>`;
 }
 
 function distanceToSegment(pointer, start, end) {
@@ -125,6 +200,9 @@ export function UsageHistoryChart({
 }) {
   const w = (plain, wizardly) => (wizard ? wizardly : plain);
   const [tooltip, setTooltip] = useState(null);
+  const svgRef = useRef(null);
+  const frameRef = useRef(null);
+  const [frameWidth, setFrameWidth] = useState(0);
   const [keyboardPointAt, setKeyboardPointAt] = useState(null);
   const [keyboardResetAt, setKeyboardResetAt] = useState(null);
   // A tooltip's strings are baked when it is shown, so an OPEN one (a
@@ -133,8 +211,28 @@ export function UsageHistoryChart({
   // does not reach. Dismiss it instead of trying to rebuild it: the hover or
   // focus that produced it will produce it again in the new voice.
   useEffect(() => { setTooltip(null); }, [wizard]);
+  // An open tooltip holds chart coordinates from the size it opened at; a
+  // resize redraws the chart at a new size, so drop it rather than misplace it.
+  useEffect(() => { setTooltip(null); }, [frameWidth]);
   const points = (series.points || []).map((point) => ({ ...point, time: finiteDate(point.at) })).filter((point) => point.time !== null);
-  if (!points.length) return html`<div class="usage-chart-empty ui-empty">${w('No samples in this range.', 'No readings in this span of the scrying.')}</div>`;
+  const plotted = points.length > 0;
+  // Keyed on plotted: the frame only exists once there are points to draw.
+  useEffect(() => {
+    const node = frameRef.current;
+    if (!node) return undefined;
+    const update = () => setFrameWidth(node.clientWidth || 0);
+    update();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener?.('resize', update);
+      return () => window.removeEventListener?.('resize', update);
+    }
+    const observer = new ResizeObserver(update);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [plotted]);
+  if (!plotted) return html`<div class="usage-chart-empty ui-empty">${w('No samples in this range.', 'No readings in this span of the scrying.')}</div>`;
+  const size = usageChartSize(frameWidth);
+  const { W, H } = size;
   const now = finiteDate(generatedAt) ?? points[points.length - 1].time;
   const start = usageAxisStart(finiteDate(from), points[0].time, now);
   // The selected algorithm's forecast, falling back to the server's default
@@ -188,7 +286,8 @@ export function UsageHistoryChart({
   const keyboardResetIndex = Number.isInteger(keyboardResetAt) && keyboardResetAt < resetMarkers.length
     ? keyboardResetAt
     : resetMarkers.length - 1;
-  const xTicks = usageAxisTicks(start, horizon);
+  const xTicks = usageAxisTicks(start, horizon,
+    Math.max(2, Math.min(5, Math.floor((W - PAD.left - PAD.right) / MIN_TICK_SPACING))));
   const scope = usageScopeLabel(series, wizard, ' · ');
   const showForecastTooltip = (ratio) => {
     const hoverPoint = usageForecastPoint(latest.time, latest.pct, rate, forecastAt, ratio);
@@ -239,7 +338,7 @@ export function UsageHistoryChart({
   ]);
   const updateChartHover = (event) => {
     const svg = event.currentTarget.ownerSVGElement || event.currentTarget.closest('svg');
-    const pointer = chartPointerPosition(svg, event);
+    const pointer = chartPointerPosition(svg, event, size);
     if (!pointer) return;
     let nearest = pointMarkers.reduce((best, point) => {
       const distance = (x(point.time) - pointer.x) ** 2 + (y(pointValue(point)) - pointer.y) ** 2;
@@ -288,7 +387,7 @@ export function UsageHistoryChart({
   const toggleNearestPoint = (event) => {
     if (typeof onTogglePoint !== 'function') return;
     const svg = event.currentTarget.ownerSVGElement || event.currentTarget.closest('svg');
-    const pointer = chartPointerPosition(svg, event);
+    const pointer = chartPointerPosition(svg, event, size);
     if (!pointer) return;
     const nearest = pointMarkers.reduce((best, point) => {
       const distance = (x(point.time) - pointer.x) ** 2 + (y(pointValue(point)) - pointer.y) ** 2;
@@ -307,12 +406,7 @@ export function UsageHistoryChart({
     const svg = event.currentTarget.ownerSVGElement || event.currentTarget.closest('svg');
     svg?.querySelectorAll(selector)[target]?.focus();
   };
-  const tooltipHeight = tooltip ? 8 + (tooltip.lines.length + 1) * TOOLTIP_LINE_HEIGHT : 0;
-  const tooltipX = tooltip?.x > W / 2 ? tooltip.x - TOOLTIP_WIDTH - 10 : (tooltip?.x || 0) + 10;
-  const tooltipY = tooltip
-    ? Math.max(4, Math.min(H - tooltipHeight - 4, tooltip.y < tooltipHeight + 8 ? tooltip.y + 10 : tooltip.y - tooltipHeight - 8))
-    : 0;
-  return html`<svg class="usage-line-chart" viewBox=${`0 0 ${W} ${H}`} role="group"
+  return html`<div ref=${frameRef} class="usage-chart-frame"><svg ref=${svgRef} class="usage-line-chart" viewBox=${`0 0 ${W} ${H}`} role="group"
     aria-label=${`${series.provider} ${series.window_name} ${usd ? 'dollars' : units ? 'AIC' : w('subscription usage history', 'mana reserve chronicle')}`}>
     ${[0, .5, 1].map((ratio) => {
       const tick = unitScale * ratio;
@@ -400,11 +494,7 @@ export function UsageHistoryChart({
       width=${W - PAD.left - PAD.right} height=${H - PAD.top - PAD.bottom}
       aria-hidden="true" onmouseenter=${updateChartHover} onmousemove=${updateChartHover}
       onmouseleave=${hideTooltip} onclick=${toggleNearestPoint} />
-    ${tooltip && html`<g class=${`usage-chart-tooltip ${tooltip.tone}`} transform=${`translate(${tooltipX} ${tooltipY})`}>
-      <rect width=${TOOLTIP_WIDTH} height=${tooltipHeight} rx="4" />
-      <text x="7" y="12"><tspan class="usage-tooltip-title" x="7">${tooltip.title}</tspan>
-        ${tooltip.lines.map((line) => html`<tspan x="7" dy=${TOOLTIP_LINE_HEIGHT}>${line}</tspan>`)}
-      </text>
-    </g>`}
-  </svg>`;
+  </svg>
+  ${tooltip && html`<${ChartTooltip} tooltip=${tooltip} svgRef=${svgRef} frameRef=${frameRef} size=${size} />`}
+  </div>`;
 }
