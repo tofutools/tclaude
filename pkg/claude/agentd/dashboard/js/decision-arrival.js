@@ -10,8 +10,8 @@
 // the operator opens the queue. Several arrivals share one toast. With
 // prefers-reduced-motion the toast only fades and the ring holds still.
 //
-// The page title carries "◆ N ·" while decisions wait, and /?decide=ID (the
-// link a decision's push opens) opens that decision's form once.
+// The page title carries "◆ N ·" while decisions wait. /?decide=ID, the link
+// a decision's push opens, is decide-link.js.
 
 import { h } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -27,40 +27,25 @@ export const ARRIVAL_LEAVE_MS = 650;
 const TITLE_MARK = /^◆ \d+ · /;
 const DECIDE_TAB_ID = decideTab().id;
 
-// decideLinkID is the decision /?decide=ID names, 0 for none.
-export function decideLinkID(win) {
-  try {
-    const n = Number(new URLSearchParams(win.location.search).get('decide'));
-    return Number.isInteger(n) && n > 0 ? n : 0;
-  } catch {
-    return 0;
-  }
-}
-
-// clearDecideLink takes ?decide off the address, so a reload does not open
-// the form again.
-export function clearDecideLink(win) {
-  try {
-    const url = new URL(win.location.href);
-    if (!url.searchParams.has('decide')) return;
-    url.searchParams.delete('decide');
-    win.history.replaceState(win.history.state, '', `${url.pathname}${url.search}${url.hash}`);
-  } catch { /* the address keeps it; the form opened all the same */ }
-}
-
 // titled is the page title with "◆ N · " in front while n decisions wait.
 export function titled(title, n) {
   const base = String(title || '').replace(TITLE_MARK, '');
   return n > 0 ? `◆ ${n} · ${base}` : base;
 }
 
-// useDecisionTitle keeps the "◆ N · " mark on the page title.
+// useDecisionTitle keeps the "◆ N · " mark on the page title, also when
+// something else sets the title (a theme switch puts its own back).
 export function useDecisionTitle(n, win) {
   useEffect(() => {
     const doc = win?.document;
-    if (!doc) return;
-    const next = titled(doc.title, n);
-    if (doc.title !== next) doc.title = next;
+    if (!doc) return undefined;
+    const mark = () => { const next = titled(doc.title, n); if (doc.title !== next) doc.title = next; };
+    mark();
+    const title = doc.querySelector('title');
+    if (!title || typeof win.MutationObserver !== 'function') return undefined;
+    const watch = new win.MutationObserver(mark);
+    watch.observe(title, { childList: true, characterData: true, subtree: true });
+    return () => watch.disconnect();
   }, [n, win]);
   useEffect(() => () => { const doc = win?.document; if (doc) doc.title = titled(doc.title, 0); }, [win]);
 }
@@ -122,6 +107,7 @@ export function DecisionToast({ fresh, askerName, onAnswer, onLater, onGone, win
   const [visible, setVisible] = useState(() => win?.document?.visibilityState !== 'hidden');
   const node = useRef(null);
   const count = fresh.length;
+  const ids = fresh.map((decision) => decision.id).join();
   useEffect(() => {
     const doc = win?.document;
     if (!doc) return undefined;
@@ -130,7 +116,7 @@ export function DecisionToast({ fresh, askerName, onAnswer, onLater, onGone, win
     return () => doc.removeEventListener('visibilitychange', sync);
   }, [win]);
   // A new arrival brings it back and starts the clock again.
-  useEffect(() => { setLeaving(null); }, [count]);
+  useEffect(() => { setLeaving(null); }, [ids]);
   const leave = () => {
     const from = node.current?.getBoundingClientRect?.();
     const to = flyTarget(win?.document)?.getBoundingClientRect?.();
@@ -143,7 +129,7 @@ export function DecisionToast({ fresh, askerName, onAnswer, onLater, onGone, win
     if (leaving || !visible || hovered || !count) return undefined;
     const timer = win.setTimeout(leave, showMs);
     return () => win.clearTimeout(timer);
-  }, [leaving, visible, hovered, count]);
+  }, [leaving, visible, hovered, ids]);
   useEffect(() => {
     if (!leaving) return undefined;
     const timer = win.setTimeout(onGone, leaveMs);

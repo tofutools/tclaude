@@ -52,7 +52,8 @@ import { CompanionViewChannel } from './companion-view-channel.js';
 import { GUIDE_FIND_STEP_MS, GUIDE_FIND_TIMEOUT_MS, GUIDE_MARK_PATIENCE_MS, GUIDE_SETTLE_MS, GUIDE_SHOW_MS, CUE_OPEN_UNFOCUSED_DELAY_MS, GuideOverlay, claimCueLock, claimCueOpen, cueOpenClaimed, cueOpenDue, cuePath, findGuideTarget, newCues } from './companion-guide.js';
 import { DecisionCard, openAccessPanel, requestStewardSummon, resumeAgent } from './companion-approval.js';
 import { DecisionDialog } from './decision-form.js';
-import { DecisionToast, clearDecideLink, decideLinkID, useDecisionArrivals, useDecisionTitle } from './decision-arrival.js';
+import { DecisionToast, useDecisionArrivals, useDecisionTitle } from './decision-arrival.js';
+import { takeDecideLink } from './decide-link.js';
 import { hasShownOverlay } from './overlay-stack.js';
 import { overlayExposeOpen } from './overlay-expose.js';
 import { isComposeMessageShortcut } from './terminal-interactions.js';
@@ -1113,9 +1114,8 @@ export function CompanionApp({
   const [answering, setAnswering] = useState(null);
   useDecisionTitle(queue.length, win);
   useEffect(() => {
-    const id = decideLinkID(win);
+    const id = takeDecideLink(win);
     if (!id) return;
-    clearDecideLink(win);
     const named = queue.find((decision) => decision.id === id);
     if (named) setAnswering(named);
     else notify('That decision is no longer waiting: it was answered or dismissed. Messages has it.', false);

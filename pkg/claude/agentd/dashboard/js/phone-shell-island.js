@@ -69,10 +69,11 @@ const LOOK_PARAMS = new Set(['wizard', 'slop', 'layout']);
 
 // landsOnNow reports whether a page load at this URL starts on Now: the bare
 // dashboard path with no deep-link query beyond the look params.
+// A decision's push link (/?decide=ID) lands on Now too: Now opens its sheet.
 export function landsOnNow(loc = globalThis.location) {
   const path = loc?.pathname || '/';
   if (path !== '/' && path !== '/dashboard') return false;
-  return [...new URLSearchParams(loc?.search || '').keys()].every((key) => LOOK_PARAMS.has(key));
+  return [...new URLSearchParams(loc?.search || '').keys()].every((key) => LOOK_PARAMS.has(key) || key === 'decide');
 }
 
 // NAV_ICONS are the bottom nav's drawn icons, by a slot's icon name: one

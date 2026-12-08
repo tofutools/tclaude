@@ -23,7 +23,8 @@ async function until(harness, check, what, ms = 3000) {
 
 test('the toast\'s words, the title mark and the address\'s decision', async (t) => {
   const harness = await createPreactHarness(t);
-  const { arrivalText, titled, decideLinkID } = await harness.importDashboardModule('js/decision-arrival.js');
+  const { arrivalText, titled } = await harness.importDashboardModule('js/decision-arrival.js');
+  const { decideLinkID } = await harness.importDashboardModule('js/decide-link.js');
   const asker = () => 'designer';
   assert.deepEqual(arrivalText([ask(1, { attachments: [{ id: 1, previewable: true }, { id: 2, filename: 'x.diff' }] })], asker),
     { title: 'Ship 1?', sub: 'designer asks · 2 options · 1 image · 1 file' });
@@ -109,4 +110,34 @@ test('/?decide=ID opens that decision\'s form once, and leaves the address', asy
   assert.ok(dialog, 'the form opens');
   assert.match(dialog.textContent, /Merge now\?/);
   assert.equal(harness.window.location.search, '?tab=groups', 'the link is used up');
+});
+
+test('the link captured at start-up survives the router\'s rewrite of the address', async (t) => {
+  const harness = await createPreactHarness(t);
+  const link = await harness.importDashboardModule('js/decide-link.js');
+  let href = 'http://dash.test/?decide=12';
+  const win = {
+    location: { get href() { return href; }, get search() { return new URL(href).search; } },
+    history: { state: null, replaceState: (_s, _t, url) => { href = new URL(url, href).href; } },
+  };
+  link.captureDecideLink(win);
+  href = 'http://dash.test/'; // initNavHistory's canonical rewrite drops ?decide
+  assert.equal(link.takeDecideLink(win), 12, 'the decision is still known');
+  assert.equal(link.takeDecideLink(win), 0, 'once');
+});
+
+test('a phone opened on a decision\'s link starts on Now, where its sheet opens', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { landsOnNow } = await harness.importDashboardModule('js/phone-shell-island.js');
+  assert.equal(landsOnNow({ pathname: '/', search: '?decide=12' }), true);
+  assert.equal(landsOnNow({ pathname: '/', search: '?decide=12&tab=groups' }), false, 'another deep link still wins');
+});
+
+test('the title mark comes back when something else sets the title', async (t) => {
+  const prefs = memoryPrefs({ 'tclaude.dash.companion.tabs': JSON.stringify([S]) });
+  const { harness } = await setup(t, { prefs, snapshot: { ...snapshotWith({ steward: true }), messages: [ask(5)] } });
+  const doc = harness.document;
+  if (typeof harness.window.MutationObserver !== 'function' || !doc.querySelector('title')) { t.skip('no MutationObserver or <title> in the test DOM'); return; }
+  doc.title = 'tclaude (wizard)';
+  await until(harness, () => doc.title === '◆ 1 · tclaude (wizard)', 'the mark to come back');
 });

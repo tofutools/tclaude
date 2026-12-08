@@ -23,7 +23,7 @@ import {
 } from './phone-shell-model.js';
 import { usageStrip } from './phone-now-model.js';
 import { AskCard, DecisionSheet, PhoneApprovalCard, PhoneDecisionCard } from './phone-approval.js';
-import { clearDecideLink, decideLinkID } from './decision-arrival.js';
+import { takeDecideLink } from './decide-link.js';
 import { ContextMeter } from './context-meter.js';
 import { Button, Switch } from './ui-components.js';
 import { Card, ChipRow, Empty, RowMore, Section, SheetHead, SheetTitle, StatePill, ViewIcon } from './phone-ui.js';
@@ -196,14 +196,14 @@ export function NowView({ state, actions, fetchImpl = globalThis.fetch, processS
   const [settings, setSettings] = useState(() => nowSettings(prefs));
   const changed = settings.byGroup !== NOW_DEFAULTS.byGroup;
   // A decision's push opens /?decide=ID: its sheet, once the snapshot is in.
-  const linked = useRef(decideLinkID(globalThis.window));
+  const linked = useRef(null);
   const loaded = !!state.snapshot.value;
   useEffect(() => {
-    const id = linked.current;
     const snapshot = state.snapshot.value;
-    if (!id || !snapshot) return;
-    linked.current = 0;
-    clearDecideLink(globalThis.window);
+    if (linked.current !== null || !snapshot) return;
+    const id = takeDecideLink(globalThis.window);
+    linked.current = id;
+    if (!id) return;
     const decision = pendingDecisions(snapshot).find((candidate) => candidate.id === id);
     if (!decision) { actions.notify('That decision is no longer waiting: it was answered or dismissed.', false); return; }
     const from = askerName(snapshot)(decision);
