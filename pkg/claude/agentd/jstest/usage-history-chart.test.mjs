@@ -349,5 +349,10 @@ test('usage chart draws at its measured width, so tick text is not scaled', asyn
   assert.equal(svg.getAttribute('viewBox'), '0 0 639 186', 'one viewBox unit per CSS pixel');
   const gridLine = view.container.querySelector('.usage-grid line');
   assert.equal(Number(gridLine.getAttribute('x2')), 639 - 18, 'the plot stretches to the measured width');
+  assert.equal(view.container.querySelectorAll('.usage-x-tick').length, 5, 'a 2-up desktop card keeps five ticks');
+  Object.defineProperty(frame, 'clientWidth', { configurable: true, value: 330 });
+  await harness.act(() => window.dispatchEvent(new Event('resize')));
+  assert.equal(view.container.querySelectorAll('.usage-x-tick').length, 2,
+    'a narrow chart gets fewer ticks instead of overlapping 10px labels');
   await view.unmount();
 });

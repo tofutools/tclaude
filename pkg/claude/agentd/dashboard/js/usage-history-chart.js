@@ -21,6 +21,9 @@ const BASE_W = 720;
 const BASE_H = 210;
 const MIN_W = 320;
 const MIN_H = 180;
+// Tick labels are real 10px text now, so a narrow plot gets fewer of them
+// rather than overlapping ones ("Jul 18, 02:00 PM" is ~85px).
+const MIN_TICK_SPACING = 110;
 
 export function usageChartSize(measuredWidth) {
   const width = Number(measuredWidth) > 0 ? Math.max(MIN_W, Math.round(measuredWidth)) : BASE_W;
@@ -208,6 +211,9 @@ export function UsageHistoryChart({
   // does not reach. Dismiss it instead of trying to rebuild it: the hover or
   // focus that produced it will produce it again in the new voice.
   useEffect(() => { setTooltip(null); }, [wizard]);
+  // An open tooltip holds chart coordinates from the size it opened at; a
+  // resize redraws the chart at a new size, so drop it rather than misplace it.
+  useEffect(() => { setTooltip(null); }, [frameWidth]);
   const points = (series.points || []).map((point) => ({ ...point, time: finiteDate(point.at) })).filter((point) => point.time !== null);
   const plotted = points.length > 0;
   // Keyed on plotted: the frame only exists once there are points to draw.
@@ -280,7 +286,8 @@ export function UsageHistoryChart({
   const keyboardResetIndex = Number.isInteger(keyboardResetAt) && keyboardResetAt < resetMarkers.length
     ? keyboardResetAt
     : resetMarkers.length - 1;
-  const xTicks = usageAxisTicks(start, horizon);
+  const xTicks = usageAxisTicks(start, horizon,
+    Math.max(2, Math.min(5, Math.floor((W - PAD.left - PAD.right) / MIN_TICK_SPACING))));
   const scope = usageScopeLabel(series, wizard, ' · ');
   const showForecastTooltip = (ratio) => {
     const hoverPoint = usageForecastPoint(latest.time, latest.pct, rate, forecastAt, ratio);
