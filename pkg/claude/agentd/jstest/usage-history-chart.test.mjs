@@ -145,17 +145,23 @@ test('usage chart renders even time ticks and unified immediate tooltips', async
   await harness.act(() => harness.fireEvent(resetKeyboardTargets[0], 'blur'));
 
   const nowTarget = view.container.querySelector('.usage-now-mark .usage-marker-hit-target');
+  // LinkeDOM has no layout: give the frame the chart's 720x210 box so the
+  // HTML tooltip has room to move.
+  const frame = view.container.querySelector('.usage-chart-frame');
+  frame.getBoundingClientRect = () => ({ left: 0, top: 0, width: 720, height: 210 });
+  Object.defineProperty(frame, 'clientWidth', { value: 720 });
+  Object.defineProperty(frame, 'clientHeight', { value: 210 });
   assertAbsent(view.container.querySelector('.usage-now-mark text'), 'now is labelled by its tooltip only');
   await harness.act(() => harness.fireEvent(hoverSurface, 'mousemove', {
     clientX: Number(nowTarget.getAttribute('x1')), clientY: 50,
   }));
   assert.match(view.container.querySelector('.usage-chart-tooltip.now').textContent,
     /Now.*Quota resets in 7d/s);
-  const firstNowPosition = view.container.querySelector('.usage-chart-tooltip.now').getAttribute('transform');
+  const firstNowPosition = view.container.querySelector('.usage-chart-tooltip.now').getAttribute('style');
   await harness.act(() => harness.fireEvent(hoverSurface, 'mousemove', {
     clientX: Number(nowTarget.getAttribute('x1')), clientY: 100,
   }));
-  const secondNowPosition = view.container.querySelector('.usage-chart-tooltip.now').getAttribute('transform');
+  const secondNowPosition = view.container.querySelector('.usage-chart-tooltip.now').getAttribute('style');
   assert.notEqual(secondNowPosition, firstNowPosition,
     'a vertical marker tooltip follows the cursor along the dashed line');
   await harness.act(() => harness.fireEvent(hoverSurface, 'mouseleave'));
@@ -212,7 +218,7 @@ test('resetless usage charts omit blank tooltip rows and aria separators', async
   const forecast = view.container.querySelector('.usage-forecast-hit-target');
   await harness.act(() => harness.fireEvent(forecast, 'focus'));
   const tooltip = view.container.querySelector('.usage-chart-tooltip.forecast');
-  assert.equal(tooltip.querySelectorAll('tspan').length, 3, 'title plus two real lines, with no blank reset row');
+  assert.equal(tooltip.children.length, 3, 'title plus two real lines, with no blank reset row');
   assert.doesNotMatch(tooltip.textContent, /reset|unknown/i);
   await view.unmount();
 });
@@ -265,4 +271,48 @@ test('Copilot usage chart in dollars plots the AIC series at one cent each', asy
   assert.deepEqual([...view.container.querySelectorAll('.usage-grid text')].map((node) => node.textContent), ['$0', '$2.50', '$5']);
   assert.match(view.container.querySelectorAll('.usage-point-hit-target')[1].getAttribute('aria-label'), /\$1\.90/);
   await view.unmount();
+});
+
+// The SVG is a fixed 720x210 viewBox scaled to the card, so anything drawn in
+// it scales with the card: the tooltip used to be 8px text on a 2-up row and
+// 14px on a wide single card. It is HTML beside the SVG now, sized in CSS px.
+test('usage chart tooltip is HTML over the chart, not scaled SVG inside it', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { UsageHistoryChart, placeChartTooltip } = await harness.importDashboardModule('js/usage-history-chart.js');
+  const now = Date.UTC(2026, 6, 18, 12);
+  const series = {
+    provider: 'anthropic', window_name: 'seven_day',
+    points: [
+      { at: new Date(now - 7200000).toISOString(), pct: 10 },
+      { at: new Date(now).toISOString(), pct: 30 },
+    ],
+    resets: [],
+    forecast: { status: 'flat', rate_pct_per_hour: 0 },
+  };
+  const view = await harness.mount(harness.preact.h(UsageHistoryChart, {
+    series, from: new Date(now - 86400000).toISOString(), generatedAt: new Date(now).toISOString(),
+  }));
+  const point = [...view.container.querySelectorAll('.usage-point-hit-target')].at(-1);
+  await harness.act(() => harness.fireEvent(point, 'focus'));
+  const tip = view.container.querySelector('.usage-chart-tooltip');
+  assert.ok(tip, 'focusing a sample opens its tooltip');
+  assert.equal(tip.tagName, 'DIV');
+  assert.equal(tip.closest('svg'), null, 'the tooltip is not drawn inside the scaled SVG');
+  assert.equal(tip.parentElement, view.container.querySelector('.usage-chart-frame'),
+    'it is positioned within the chart frame that also holds the SVG');
+  assert.equal(tip.getAttribute('aria-hidden'), 'true', 'the mark\'s aria-label already carries its text');
+  assert.match(tip.querySelector('.usage-tooltip-title').textContent, /Sample/);
+  assertAbsent(view.container.querySelector('svg text tspan'), 'no SVG tooltip text remains');
+  await view.unmount();
+
+  const frame = { width: 600, height: 200 };
+  const tipSize = { width: 200, height: 60 };
+  assert.deepEqual(placeChartTooltip({ x: 100, y: 120 }, tipSize, frame), { left: 110, top: 50 },
+    'left half: to the right of the mark, above it');
+  assert.deepEqual(placeChartTooltip({ x: 500, y: 120 }, tipSize, frame), { left: 290, top: 50 },
+    'right half: to the left of the mark');
+  assert.deepEqual(placeChartTooltip({ x: 100, y: 20 }, tipSize, frame), { left: 110, top: 30 },
+    'below the mark when above would leave the frame');
+  assert.deepEqual(placeChartTooltip({ x: 100, y: 195 }, tipSize, { width: 250, height: 200 }), { left: 50, top: 125 },
+    'clamped inside a frame narrower than mark + tooltip');
 });

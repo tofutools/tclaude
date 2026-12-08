@@ -2121,7 +2121,7 @@ func TestDashboardHTML_WizardUsageTab(t *testing.T) {
 	must("body.wizard .usage-observed-line {", "the channeled trace is re-skinned")
 	must("body.wizard .usage-forecast-line {", "the prophecy is re-skinned")
 	must("body.wizard .usage-reset-mark circle {", "replenishment marks are re-skinned")
-	must("body.wizard .usage-chart-tooltip rect {", "chart tooltips get the arcane slab")
+	must("body.wizard .usage-chart-tooltip {", "chart tooltips get the arcane slab")
 	must("body.wizard .usage-wizard-title {", "the tab carries its own nameplate, like the Config almanac")
 
 	// The island repaints on the theme edge — without this the SVG tooltips and

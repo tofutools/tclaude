@@ -1,7 +1,7 @@
 import { aicToUSD, fmtAicUSD } from './copilot-credits.js';
 import { fmtAxisUSD } from './costs-model.js';
 import { Fragment, h } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import {
   formatUsageAxisTick, usageAxisStart, usageAxisTicks, usageForecastPoint,
@@ -14,8 +14,8 @@ const html = htm.bind(h);
 const W = 720;
 const H = 210;
 const PAD = { left: 42, right: 18, top: 14, bottom: 28 };
-const TOOLTIP_WIDTH = 270;
-const TOOLTIP_LINE_HEIGHT = 13;
+// Gap, in CSS pixels, between the hovered mark and the tooltip's edge.
+const TOOLTIP_GAP = 10;
 const HOVER_DISTANCE = 8;
 const HOVER_TIE_EPSILON = 1e-6;
 const POINT_PRIORITY_DISTANCE = 3;
@@ -53,6 +53,67 @@ function chartPointerPosition(svg, event) {
     x: (event.clientX - rect.left - offsetX) / scale,
     y: (event.clientY - rect.top - offsetY) / scale,
   };
+}
+
+// The tooltip is HTML laid over the chart rather than SVG inside it: the SVG
+// is a fixed viewBox scaled to the card's width, so anything drawn in it (a
+// 9px font included) grows and shrinks with the card — tiny on a 2-up row of
+// narrow cards, large on a wide single card. As HTML its font and padding are
+// plain CSS pixels, the same at every chart width. This maps the hovered
+// mark's chart coordinates to pixels within the frame, through the SVG's own
+// transform so a letterboxed chart (min-height) still lines up.
+function chartAnchorInFrame(svg, frame, point) {
+  const matrix = svg?.getScreenCTM?.();
+  const frameRect = frame?.getBoundingClientRect?.();
+  if (!frameRect) return null;
+  if (matrix && svg.createSVGPoint) {
+    const screen = svg.createSVGPoint();
+    screen.x = point.x;
+    screen.y = point.y;
+    const at = screen.matrixTransform(matrix);
+    return { x: at.x - frameRect.left, y: at.y - frameRect.top };
+  }
+  const rect = svg?.getBoundingClientRect?.();
+  if (!rect?.width || !rect?.height) return null;
+  const scale = Math.min(rect.width / W, rect.height / H);
+  return {
+    x: rect.left - frameRect.left + (rect.width - W * scale) / 2 + point.x * scale,
+    y: rect.top - frameRect.top + (rect.height - H * scale) / 2 + point.y * scale,
+  };
+}
+
+// placeChartTooltip puts a tooltip of size tip beside anchor — right of it in
+// the chart's left half, left of it in the right half, above it unless that
+// would leave the frame — clamped so it stays inside the frame.
+export function placeChartTooltip(anchor, tip, frame) {
+  const left = anchor.x > frame.width / 2 ? anchor.x - TOOLTIP_GAP - tip.width : anchor.x + TOOLTIP_GAP;
+  const top = anchor.y - TOOLTIP_GAP - tip.height < 0 ? anchor.y + TOOLTIP_GAP : anchor.y - TOOLTIP_GAP - tip.height;
+  return {
+    left: Math.round(Math.max(0, Math.min(frame.width - tip.width, left))),
+    top: Math.round(Math.max(0, Math.min(frame.height - tip.height, top))),
+  };
+}
+
+function ChartTooltip({ tooltip, svgRef, frameRef }) {
+  const panel = useRef(null);
+  const [position, setPosition] = useState(null);
+  useLayoutEffect(() => {
+    const node = panel.current;
+    const frame = frameRef.current;
+    const anchor = chartAnchorInFrame(svgRef.current, frame, tooltip);
+    if (!node || !frame || !anchor) return;
+    const next = placeChartTooltip(anchor,
+      { width: node.offsetWidth || 0, height: node.offsetHeight || 0 },
+      { width: frame.clientWidth || 0, height: frame.clientHeight || 0 });
+    setPosition((current) => current?.left === next.left && current?.top === next.top ? current : next);
+  }, [tooltip]);
+  // Hidden until measured, so it never flashes at the frame's corner. The
+  // marks' aria-labels already carry every line, so this stays aria-hidden.
+  const style = position ? `left:${position.left}px;top:${position.top}px` : 'left:0;top:0;visibility:hidden';
+  return html`<div ref=${panel} class=${`usage-chart-tooltip ${tooltip.tone}`} style=${style} aria-hidden="true">
+    <div class="usage-tooltip-title">${tooltip.title}</div>
+    ${tooltip.lines.map((line, index) => html`<div key=${index}>${line}</div>`)}
+  </div>`;
 }
 
 function distanceToSegment(pointer, start, end) {
@@ -125,6 +186,8 @@ export function UsageHistoryChart({
 }) {
   const w = (plain, wizardly) => (wizard ? wizardly : plain);
   const [tooltip, setTooltip] = useState(null);
+  const svgRef = useRef(null);
+  const frameRef = useRef(null);
   const [keyboardPointAt, setKeyboardPointAt] = useState(null);
   const [keyboardResetAt, setKeyboardResetAt] = useState(null);
   // A tooltip's strings are baked when it is shown, so an OPEN one (a
@@ -307,12 +370,7 @@ export function UsageHistoryChart({
     const svg = event.currentTarget.ownerSVGElement || event.currentTarget.closest('svg');
     svg?.querySelectorAll(selector)[target]?.focus();
   };
-  const tooltipHeight = tooltip ? 8 + (tooltip.lines.length + 1) * TOOLTIP_LINE_HEIGHT : 0;
-  const tooltipX = tooltip?.x > W / 2 ? tooltip.x - TOOLTIP_WIDTH - 10 : (tooltip?.x || 0) + 10;
-  const tooltipY = tooltip
-    ? Math.max(4, Math.min(H - tooltipHeight - 4, tooltip.y < tooltipHeight + 8 ? tooltip.y + 10 : tooltip.y - tooltipHeight - 8))
-    : 0;
-  return html`<svg class="usage-line-chart" viewBox=${`0 0 ${W} ${H}`} role="group"
+  return html`<div ref=${frameRef} class="usage-chart-frame"><svg ref=${svgRef} class="usage-line-chart" viewBox=${`0 0 ${W} ${H}`} role="group"
     aria-label=${`${series.provider} ${series.window_name} ${usd ? 'dollars' : units ? 'AIC' : w('subscription usage history', 'mana reserve chronicle')}`}>
     ${[0, .5, 1].map((ratio) => {
       const tick = unitScale * ratio;
@@ -400,11 +458,7 @@ export function UsageHistoryChart({
       width=${W - PAD.left - PAD.right} height=${H - PAD.top - PAD.bottom}
       aria-hidden="true" onmouseenter=${updateChartHover} onmousemove=${updateChartHover}
       onmouseleave=${hideTooltip} onclick=${toggleNearestPoint} />
-    ${tooltip && html`<g class=${`usage-chart-tooltip ${tooltip.tone}`} transform=${`translate(${tooltipX} ${tooltipY})`}>
-      <rect width=${TOOLTIP_WIDTH} height=${tooltipHeight} rx="4" />
-      <text x="7" y="12"><tspan class="usage-tooltip-title" x="7">${tooltip.title}</tspan>
-        ${tooltip.lines.map((line) => html`<tspan x="7" dy=${TOOLTIP_LINE_HEIGHT}>${line}</tspan>`)}
-      </text>
-    </g>`}
-  </svg>`;
+  </svg>
+  ${tooltip && html`<${ChartTooltip} tooltip=${tooltip} svgRef=${svgRef} frameRef=${frameRef} />`}
+  </div>`;
 }
