@@ -251,10 +251,7 @@ func handleDashboardPageDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	pageSaveMu.Lock()
-	p, wasLive := livePages.closeByID(id)
-	removed, err := db.DeleteGroupPage(id)
-	pageSaveMu.Unlock()
+	p, wasLive, removed, err := deletePage(id, anyPageGroup)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
 		return
@@ -276,6 +273,47 @@ func handleDashboardPageDelete(w http.ResponseWriter, r *http.Request) {
 		setAuditTargetLabel(r, "saved page "+id)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": true})
+}
+
+// deletePage closes a page if it is open and removes its saved row: the one
+// deletion path behind the dashboard's 🗑, an agent's `page rm` and
+// `resources rm`. p is the live page it closed, when it was open.
+//
+// inGroup, unless anyPageGroup, is the group the caller checked the page is
+// in: checked again here, under pageSaveMu, so a page re-shown into another
+// group in between is not deleted from the wrong one (it reports neither
+// live nor removed, which callers answer as not found).
+func deletePage(id string, inGroup int64) (p *livePage, wasLive, removed bool, err error) {
+	pageSaveMu.Lock()
+	defer pageSaveMu.Unlock()
+	if inGroup != anyPageGroup && pageGroupNow(id) != inGroup {
+		return nil, false, false, nil
+	}
+	p, wasLive = livePages.closeByID(id)
+	removed, err = db.DeleteGroupPage(id)
+	return p, wasLive, removed, err
+}
+
+// anyPageGroup tells deletePage not to check the page's group.
+const anyPageGroup int64 = -1
+
+// pageGroupNow is the group a page is in now, live or saved; -2 when there
+// is no such page.
+func pageGroupNow(id string) int64 {
+	livePages.mu.Lock()
+	p := livePages.byID[id]
+	var g int64
+	if p != nil {
+		g = p.groupID
+	}
+	livePages.mu.Unlock()
+	if p != nil {
+		return g
+	}
+	if row, err := db.GetGroupPage(id); err == nil && row != nil {
+		return row.GroupID
+	}
+	return -2
 }
 
 // savedClosedPages are the closed saved pages of each group, for the group's
