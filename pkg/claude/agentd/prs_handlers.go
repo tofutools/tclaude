@@ -54,6 +54,13 @@ func handleAgentPRs(w http.ResponseWriter, r *http.Request, targetConv string) {
 	runPRUpdate(w, r, targetConv, caller)
 }
 
+// unrecognisedPRURLMessage is the refusal of a URL presented without a
+// summary that names no pull or merge request the daemon can read.
+const unrecognisedPRURLMessage = "PR URL is not a recognised pull or merge request link; " +
+	"expected https://github.com/<owner>/<repo>/pull/<number> " +
+	"or https://<gitlab host>/<group>/<project>/-/merge_requests/<number>. " +
+	"A PR on another forge can still be presented with --summary to give it a label"
+
 func runPRUpdate(w http.ResponseWriter, r *http.Request, target, caller string) {
 	var body struct {
 		URL     string `json:"url"`
@@ -84,6 +91,14 @@ func runPRUpdate(w http.ResponseWriter, r *http.Request, target, caller string) 
 	state, err := normalizeAgentPRState(body.State)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_pr_state", err.Error())
+		return
+	}
+	// A URL the daemon cannot read a PR number from would show as a bare
+	// "PR" chip with no number, CI or review, so presenting one needs a
+	// summary to label it. Marking one handled stays open, so an agent can
+	// clear a bad URL stored before this check.
+	if !body.Handled && state != "handled" && body.Summary == "" && deriveForgePRNumber(body.URL) == 0 {
+		writeError(w, http.StatusBadRequest, "invalid_pr_url", unrecognisedPRURLMessage)
 		return
 	}
 	if gitProxyEnabled && !body.Handled && state != "handled" {

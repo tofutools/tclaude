@@ -33,8 +33,8 @@ func presentPRCmd() *cobra.Command {
 }
 
 type presentPRParams struct {
-	URL      string `pos:"true" help:"HTTP(S) pull request URL to show in the dashboard; Git proxy mode requires a canonical GitHub PR URL"`
-	Summary  string `long:"summary" short:"s" optional:"true" help:"Optional short label/summary for the PR badge"`
+	URL      string `pos:"true" help:"Pull request URL to show in the dashboard: https://github.com/<owner>/<repo>/pull/<number> or https://<gitlab host>/<group>/<project>/-/merge_requests/<number> (canonical in Git proxy mode); another forge's PR needs --summary"`
+	Summary  string `long:"summary" short:"s" optional:"true" help:"Short label/summary for the PR badge; required for a URL that is not a GitHub PR or GitLab merge request"`
 	State    string `long:"state" optional:"true" help:"Optional PR state: open, draft, merged, or closed"`
 	Handled  bool   `long:"handled" optional:"true" help:"Mark this presented PR handled so it no longer appears in the dashboard"`
 	Target   string `long:"target" optional:"true" help:"Act on ANOTHER agent instead of self. Selector: title, full conv-id, or 8+-char prefix."`
