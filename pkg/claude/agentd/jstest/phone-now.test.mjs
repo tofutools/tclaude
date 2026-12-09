@@ -528,3 +528,20 @@ test('the strip draws the now tick on the bar and says the pace in words', async
   assert.equal(items[1].querySelector('.phone-usage-now'), null, 'no reset known: no tick');
   assert.equal(items[1].querySelector('.phone-usage-sub'), null, 'and no pace');
 });
+
+// An account exempt from the 5-hour limit: the daemon pairs the bars, so the
+// 5-hour window arrives as a 0% bar with no reset (or as null / missing).
+test('the strip shows the weekly window, with its pace, when the account has no 5-hour limit', async (t) => {
+  const harness = await createPreactHarness(t);
+  const model = await harness.importDashboardModule('js/phone-now-model.js');
+  const now = Date.parse('2026-12-09T12:00:00Z');
+  const weekly = { pct: 12, resets_at: new Date(now + 4 * 86_400_000).toISOString(), remaining: '4d' };
+  for (const [what, fiveHour] of [['zero-filled', { pct: 0, remaining: '' }], ['null', null], ['missing', undefined], ['null pct', { pct: null }]]) {
+    const usage = { available: true, seven_day: weekly, ...(fiveHour === undefined ? {} : { five_hour: fiveHour }) };
+    assert.deepEqual(model.usageStrip(usage, now).map((s) => [s.window, s.pct, s.pace, s.elapsed !== null]), [['7d', 12, 'plenty', true]], what);
+  }
+  // Both windows empty: still a strip (the fallback), with no pace.
+  assert.deepEqual(model.usageStrip({ available: true, five_hour: { pct: 0 }, seven_day: { pct: 0 } }, now).map((s) => [s.window, s.pct, s.pace]), [['5h', 0, '']]);
+  // A low share with no reset ranks no higher than plenty left.
+  assert.deepEqual(model.usageStrip({ available: true, five_hour: { pct: 3 }, seven_day: weekly }, now).map((s) => s.window), ['7d']);
+});

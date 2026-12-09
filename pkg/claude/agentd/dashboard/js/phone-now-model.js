@@ -97,15 +97,23 @@ export function usageStrip(usage, now = Date.now()) {
   for (const line of view.lines) {
     const name = SOURCE_NAMES[line.key];
     if (!name) continue;
-    const windows = line.tokens.filter((token) => token.kind === 'window' && !token.hidden).map((token) => {
+    const shown = line.tokens.filter((token) => token.kind === 'window' && !token.hidden).map((token) => {
       const window = token.label || 'month';
       return { token, window, ...windowPace(token.pct, window, token.resetsAt, now) };
     });
-    if (!windows.length) continue;
+    if (!shown.length) continue;
+    // A window with no reset time and no usage is one the account does not
+    // have (an account exempt from the 5-hour limit): the daemon sends it as
+    // a 0% bar so the desktop's bars pair up (pairUsageWindows), but it is
+    // nothing to show here while another window exists. This is the
+    // daemon's own test of a live window (liveUsageWindow).
+    const live = shown.filter((w) => w.token.resetsAt || w.token.pct > 0);
+    const windows = live.length ? live : shown;
     // A window whose pace is unknown (no reset time, which the daemon's
     // Anthropic 7-day bucket often lacks) ranks by its share, so a nearly
-    // full one is not hidden behind one that is on pace.
-    const need = (w) => PACE[w.pace || (w.token.pct >= 90 ? 'conserve' : w.token.pct >= 60 ? 'ahead' : 'on')].rank;
+    // full one is not hidden behind one that is on pace, and a low one
+    // ranks no higher than plenty left, so it never beats a known pace.
+    const need = (w) => PACE[w.pace || (w.token.pct >= 90 ? 'conserve' : w.token.pct >= 60 ? 'ahead' : 'plenty')].rank;
     const top = windows.reduce((a, b) => (need(b) > need(a) || (need(b) === need(a) && b.token.pct > a.token.pct) ? b : a));
     const item = {
       key: line.key, name, pct: top.token.pct, window: top.window,
