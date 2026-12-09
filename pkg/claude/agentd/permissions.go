@@ -282,7 +282,7 @@ var permissionRegistry = []PermSlug{
 	},
 	{
 		Slug: PermGroupsPagesManage, ScopeDims: []ScopeDim{ScopeDimGroup},
-		Description: "Run a script (page eval) in, add a set-attr or insert-html patch to, or close, a live page another member of the page's group showed. Eval runs code in the operator's view of the page and returns what it reads, so it is not default-granted and not owner-implied: by default only the page's shower does these. groups.admin covers it.",
+		Description: "Run a script (page eval) in, add a set-attr or insert-html patch to, or close (or delete with resources rm), a live page another member of the page's group showed. Eval runs code in the operator's view of the page and returns what it reads, so it is not default-granted and not owner-implied: by default only the page's shower does these. groups.admin covers it.",
 	},
 	{
 		Slug: PermAgentProcess, GroupSibling: PermGroupsMembersProcess,
@@ -809,7 +809,7 @@ var permissionRegistry = []PermSlug{
 	},
 	{
 		Slug: PermGroupsResourcesWrite, ScopeDims: []ScopeDim{ScopeDimGroup}, MemberImplied: true,
-		Description: "Change the resources linked to a group as a member of that group: draw on its drawing boards, open a drawing board session there, create a drawing board in it, and save a new version of a process template pinned to it (pinned to several groups, it needs this in each). Never a run mutation: those stay on process.runs.manage. Implies groups.resources.read. Conferred by active membership, live; an explicit deny stops it. An operator lock on a resource still refuses the change. The global drawing-boards.write still covers every drawing board.",
+		Description: "Change the resources linked to a group as a member of that group: draw on its drawing boards, open a drawing board session there, create a drawing board in it, save a new version of a process template pinned to it (pinned to several groups, it needs this in each), and delete its pages and drawing boards (resources rm; another agent's open page also needs groups.pages.manage). Never a run mutation: those stay on process.runs.manage. Implies groups.resources.read. Conferred by active membership, live; an explicit deny stops it. An operator lock on a resource still refuses the change. The global drawing-boards.write still covers every drawing board.",
 	},
 	{
 		Slug: PermGroupsResourcesLock, ScopeDims: []ScopeDim{ScopeDimGroup},

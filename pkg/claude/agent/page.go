@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -459,6 +460,10 @@ func runPageRm(p *pageRmParams, names []string, stdout, stderr io.Writer) int {
 			return drawingBoardErr(stderr, err)
 		}
 		for _, c := range resp.Closed {
+			// A closed page also named on the command line is deleted once.
+			if slices.ContainsFunc(targets, func(t pageRmTarget) bool { return t.name == c.Name && (t.group == "" || t.group == c.Group) }) {
+				continue
+			}
 			if p.Group == "" || c.Group == p.Group {
 				targets = append(targets, pageRmTarget{name: c.Name, group: c.Group})
 			}

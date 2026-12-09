@@ -77,7 +77,8 @@ rules.
   (every closed one) or `page close <name> --rm`, under `self.page`. A page the
   operator closed is still its shower's to delete. A member deletes any page or
   drawing board of its group with `tclaude agent resources rm <group> <id>`,
-  under `groups.resources.write`, and the page's shower is told. Both take
+  under `groups.resources.write` (another agent's open page also needs
+  `groups.pages.manage`, as closing it does), and the page's shower is told. Both take
   the same path as the dashboard's 🗑, and a locked page needs
   `groups.resources.lock`. Deleting is optional: an agent may clean up once a
   review is done, or keep a page the operator may want to revisit. A group keeps its 64

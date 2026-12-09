@@ -305,7 +305,8 @@ is also pinned to a group where you don't hold it: the list names those.
 deletes a page or drawing board of the group, as the dashboard's 🗑 does. It
 needs `groups.resources.write` in the group, which membership confers
 (`drawing-boards.write` also reaches a drawing board), and a locked resource
-needs `groups.resources.lock` as well. A closed page stays in the group's
+needs `groups.resources.lock` as well. Deleting another agent's open page
+closes it, so it also needs `groups.pages.manage`, as `page close` does. A closed page stays in the group's
 Resources until someone deletes it; deleting is optional. An agent deletes its
 own pages with `tclaude agent page rm` under `self.page`, with the same lock
 rule.

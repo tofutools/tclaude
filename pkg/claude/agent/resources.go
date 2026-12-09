@@ -205,7 +205,7 @@ func resourcesRmCmd() *cobra.Command {
 		Short: "Delete a group's page or drawing board (needs groups.resources.write)",
 		Long: "Deletes a page (closing it first when it is open) or a drawing board of the group, as the dashboard's trash icon does. " +
 			"It cannot be undone: a deleted page can no longer be reopened, and a drawing board's contents are gone. " +
-			"Needs groups.resources.write in the group, which membership confers; a locked resource also needs groups.resources.lock. " +
+			"Needs groups.resources.write in the group, which membership confers; a locked resource also needs groups.resources.lock, and another agent's open page also needs groups.pages.manage (deleting closes it). " +
 			"Another agent's page is deleted with its shower told; delete your own with `tclaude agent page rm`. " +
 			"Process templates are unpinned or deleted with `tclaude agent process-templates`.",
 		ParamEnrich: common.DefaultParamEnricher(),

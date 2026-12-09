@@ -75,8 +75,9 @@ first; a page the operator closed is still yours to delete), and keep a page
 the operator may want to revisit. A locked page needs `groups.resources.lock`
 to delete. Another member's page is not yours to `page rm`; a member deletes
 any page or drawing board of the group with
-`tclaude agent resources rm <group> <id>` (`groups.resources.write`), and its
-shower is told.
+`tclaude agent resources rm <group> <id>` (`groups.resources.write`; an
+open page of another agent also needs `groups.pages.manage`), and its shower
+is told.
 
 A bare name is one of your pages. A page is shared in your group when you are
 in exactly one, or in the group you name with `show --group <name>`; `--private`

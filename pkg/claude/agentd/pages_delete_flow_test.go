@@ -177,8 +177,9 @@ func TestPageRmHonoursTheLock(t *testing.T) {
 }
 
 // page rm acts only on the caller's own pages; another member deletes a
-// shared page through resources rm, under groups.resources.write, and its
-// shower is told. An outsider without the grant cannot.
+// shared page through resources rm, under groups.resources.write (plus
+// groups.pages.manage while it is open), and its shower is told. An outsider
+// without the grant cannot.
 func TestResourcesRmPagesAndDrawingBoards(t *testing.T) {
 	e := newPageEnv(t)
 	pageShareDefaults(t, agentd.PermSelfPage)
@@ -201,7 +202,16 @@ func TestResourcesRmPagesAndDrawingBoards(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
 	assert.Len(t, e.groupPages(t, "crew"), 1)
 
-	// A member deletes it; the shower is told.
+	// Deleting closes an open page, and closing another member's live page
+	// takes groups.pages.manage, as page close does; resources.write is not
+	// enough.
+	rec = e.call(t, member, http.MethodDelete, "/v1/groups/crew/resources/"+p.ID, nil)
+	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), agentd.PermGroupsPagesManage)
+	assert.Len(t, e.snapshotPages(t), 1, "still open")
+
+	// With it, a member deletes it; the shower is told.
+	require.NoError(t, db.GrantAgentPermission(member.conv, agentd.PermGroupsPagesManage, "test"))
 	rec = e.call(t, member, http.MethodDelete, "/v1/groups/crew/resources/"+p.ID, nil)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.JSONEq(t, `{"deleted":true,"kind":"page","id":"`+p.ID+`"}`, rec.Body.String())
@@ -220,6 +230,15 @@ func TestResourcesRmPagesAndDrawingBoards(t *testing.T) {
 	rec = e.call(t, member, http.MethodDelete, "/v1/groups/crew/resources/sketch", nil)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Equal(t, http.StatusNotFound, e.dashJSON(t, http.MethodGet, "/api/drawing-boards/sketch", nil).Code)
+
+	// A closed page of another member needs only resources.write.
+	other := e.agent(t, "rs-other", true)
+	e.f.HaveMember("crew", other.conv)
+	q, rec := e.show(t, shower, ":"+strconv.Itoa(devServer(t, "closed")), "old", "")
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	require.Equal(t, http.StatusNoContent, e.call(t, shower, http.MethodDelete, "/v1/pages/old", nil).Code)
+	rec = e.call(t, other, http.MethodDelete, "/v1/groups/crew/resources/"+q.ID, nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
 	// Something that is not the group's is not found there.
 	assert.Equal(t, http.StatusNotFound, e.call(t, member, http.MethodDelete, "/v1/groups/crew/resources/nope", nil).Code)

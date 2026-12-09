@@ -117,7 +117,8 @@ func handlePageDelete(w http.ResponseWriter, r *http.Request) {
 		found[0].group = pageGroupName(liveGroup)
 	}
 	for _, row := range ownSavedPages(agentID) {
-		if row.Name == name {
+		// A page that closed since the live lookup is listed once.
+		if row.Name == name && !slices.ContainsFunc(found, func(c candidate) bool { return c.id == row.ID }) {
 			found = append(found, candidate{id: row.ID, group: pageGroupName(row.GroupID), locked: row.AgentsLocked})
 		}
 	}
@@ -146,7 +147,7 @@ func handlePageDelete(w http.ResponseWriter, r *http.Request) {
 		writeResourceLocked(w, "page "+agentID+"/"+name)
 		return
 	}
-	_, wasLive, removed, err := deletePage(c.id)
+	_, wasLive, removed, err := deletePage(c.id, anyPageGroup)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
 		return
@@ -169,8 +170,9 @@ func dashIfNone(s string) string {
 // DELETE /v1/groups/{name}/resources/{id} — delete a group's page or drawing
 // board, as the dashboard's 🗑 does. It needs groups.resources.write in the
 // group (membership confers it; drawing-boards.write also reaches a drawing
-// board), and a locked resource needs groups.resources.lock as well. The
-// page's shower is told when another member deletes it.
+// board), and a locked resource needs groups.resources.lock as well. Another
+// agent's OPEN page also needs groups.pages.manage, since deleting closes it.
+// The page's shower is told when another member deletes it.
 func handleAgentGroupResourceDelete(w http.ResponseWriter, r *http.Request) {
 	g, err := db.GetAgentGroupByName(r.PathValue("name"))
 	if err != nil {
@@ -182,7 +184,7 @@ func handleAgentGroupResourceDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := strings.TrimSpace(r.PathValue("id"))
-	kind, owner, name, locked, ok := groupResourceToDelete(g, id)
+	kind, owner, name, locked, live, ok := groupResourceToDelete(g, id)
 	if !ok {
 		writeError(w, http.StatusNotFound, "not_found", "group "+g.Name+" has no page or drawing board "+guideText(id, 80)+
 			" (process templates are unpinned or deleted with `tclaude agent process-templates`)")
@@ -207,6 +209,14 @@ func handleAgentGroupResourceDelete(w http.ResponseWriter, r *http.Request) {
 	if conv != "" {
 		callerID, _ = db.AgentIDForConv(conv)
 	}
+	// Deleting a live page closes it, and closing another member's live page
+	// takes groups.pages.manage (page close <owner>/<name>): resources.write
+	// alone must not reach past that. A closed page is the group's to tidy.
+	if kind == resourceKindPage && live && conv != "" && owner != callerID {
+		if _, ok := requirePermission(w, r, PermGroupsPagesManage, ActionContext{Group: g.Name}); !ok {
+			return
+		}
+	}
 
 	if kind == resourceKindDrawingBoard {
 		if refuseLockedForAgent(w, r, kind, id, "drawing board "+id) {
@@ -221,13 +231,13 @@ func handleAgentGroupResourceDelete(w http.ResponseWriter, r *http.Request) {
 		writeResourceLocked(w, "page "+dashIfNone(owner)+"/"+name)
 		return
 	}
-	_, wasLive, removed, err := deletePage(id)
+	_, wasLive, removed, err := deletePage(id, g.ID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
 		return
 	}
 	if !wasLive && !removed {
-		writeError(w, http.StatusNotFound, "not_found", "no such page")
+		writeError(w, http.StatusNotFound, "not_found", "group "+g.Name+" has no page "+guideText(id, 80))
 		return
 	}
 	setAuditTargetLabel(r, "page "+id)
@@ -238,40 +248,42 @@ func handleAgentGroupResourceDelete(w http.ResponseWriter, r *http.Request) {
 }
 
 // groupResourceToDelete finds id among g's pages (live or saved) and drawing
-// boards. owner is "" for a page the group itself owns.
-func groupResourceToDelete(g *db.AgentGroup, id string) (kind, owner, name string, locked, ok bool) {
+// boards. owner is "" for a page the group itself owns; live says the page
+// is open.
+func groupResourceToDelete(g *db.AgentGroup, id string) (kind, owner, name string, locked, live, ok bool) {
 	if id == "" {
-		return "", "", "", false, false
+		return "", "", "", false, false, false
 	}
 	livePages.mu.Lock()
 	p := livePages.byID[id]
-	if p != nil && p.groupID == g.ID {
+	inGroup := p != nil && p.groupID == g.ID
+	if inGroup {
 		owner, name, locked = p.owner, p.name, p.agentsLocked
 	}
 	livePages.mu.Unlock()
 	if p != nil {
-		if p.groupID != g.ID {
-			return "", "", "", false, false
+		if !inGroup {
+			return "", "", "", false, false, false
 		}
 		if isGroupPageOwner(owner) {
 			owner = ""
 		}
-		return resourceKindPage, owner, name, locked, true
+		return resourceKindPage, owner, name, locked, true, true
 	}
 	if row, err := db.GetGroupPage(id); err == nil && row != nil {
 		if row.GroupID != g.ID {
-			return "", "", "", false, false
+			return "", "", "", false, false, false
 		}
 		owner = row.Owner
 		if isGroupPageOwner(owner) {
 			owner = ""
 		}
-		return resourceKindPage, owner, row.Name, row.AgentsLocked, true
+		return resourceKindPage, owner, row.Name, row.AgentsLocked, false, true
 	}
 	if b, err := db.GetCollabDrawingBoard(id); err == nil && b != nil && b.GroupID == g.ID {
-		return resourceKindDrawingBoard, "", "", false, true
+		return resourceKindDrawingBoard, "", "", false, false, true
 	}
-	return "", "", "", false, false
+	return "", "", "", false, false, false
 }
 
 // tellPageDeleted tells a page's shower that another member, or the
