@@ -59,7 +59,8 @@ func handleAgentPRs(w http.ResponseWriter, r *http.Request, targetConv string) {
 const unrecognisedPRURLMessage = "PR URL is not a recognised pull or merge request link; " +
 	"expected https://github.com/<owner>/<repo>/pull/<number> " +
 	"or https://<gitlab host>/<group>/<project>/-/merge_requests/<number>. " +
-	"A PR on another forge can still be presented with --summary to give it a label"
+	"A PR elsewhere (another forge, GitHub Enterprise, or GitLab over http) can still be presented " +
+	"with --summary to give it a label; pass the same --summary again when changing its --state"
 
 func runPRUpdate(w http.ResponseWriter, r *http.Request, target, caller string) {
 	var body struct {

@@ -571,7 +571,15 @@ func TestPresentPR_GitProxyDisabledRefusesUnrecognisedURLWithoutSummary(t *testi
 	}
 	assert.Empty(t, presented(), "nothing stored")
 
-	code, body := present(map[string]any{"url": badURL, "summary": "Gerrit change 7"})
+	// A merge request on a GitLab host the operator never configured is still
+	// a PR the dashboard can number.
+	const mrURL = "https://gitlab.example.com/acme/app/-/merge_requests/42"
+	code, body := present(map[string]any{"url": mrURL})
+	require.Equal(t, http.StatusOK, code, body)
+	code, body = present(map[string]any{"url": mrURL, "handled": true})
+	require.Equal(t, http.StatusOK, code, body)
+
+	code, body = present(map[string]any{"url": badURL, "summary": "Gerrit change 7"})
 	require.Equal(t, http.StatusOK, code, body)
 	assert.Equal(t, []string{badURL}, presented(), "a summary labels it")
 
