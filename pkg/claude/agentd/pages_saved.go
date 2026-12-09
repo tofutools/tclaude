@@ -251,10 +251,7 @@ func handleDashboardPageDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	pageSaveMu.Lock()
-	p, wasLive := livePages.closeByID(id)
-	removed, err := db.DeleteGroupPage(id)
-	pageSaveMu.Unlock()
+	p, wasLive, removed, err := deletePage(id)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
 		return
@@ -276,6 +273,17 @@ func handleDashboardPageDelete(w http.ResponseWriter, r *http.Request) {
 		setAuditTargetLabel(r, "saved page "+id)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": true})
+}
+
+// deletePage closes a page if it is open and removes its saved row: the one
+// deletion path behind the dashboard's 🗑, an agent's `page rm` and
+// `resources rm`. p is the live page it closed, when it was open.
+func deletePage(id string) (p *livePage, wasLive, removed bool, err error) {
+	pageSaveMu.Lock()
+	defer pageSaveMu.Unlock()
+	p, wasLive = livePages.closeByID(id)
+	removed, err = db.DeleteGroupPage(id)
+	return p, wasLive, removed, err
 }
 
 // savedClosedPages are the closed saved pages of each group, for the group's

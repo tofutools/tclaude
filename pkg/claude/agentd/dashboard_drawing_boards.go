@@ -886,44 +886,68 @@ func handleDashboardDrawingBoardDelete(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if deleteDrawingBoard(w, r, id, drawingBoardDeleter{}) {
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// drawingBoardDeleter is who deletes a drawing board, for the mail its
+// audience gets: the operator (zero), or an agent (`resources rm`).
+type drawingBoardDeleter struct {
+	agentID, conv, group string
+}
+
+// deleteDrawingBoard deletes a drawing board with everything kept beside it
+// and tells who was on it: the one deletion path behind the dashboard's 🗑
+// and an agent's `resources rm`. It answers the request itself on a failure
+// and reports whether it succeeded.
+func deleteDrawingBoard(w http.ResponseWriter, r *http.Request, id string, by drawingBoardDeleter) bool {
 	// Who was on it can only be read before it goes.
 	b, err := db.GetCollabDrawingBoard(id)
 	if err != nil {
 		writeDrawingBoardStoreError(w, err)
-		return
+		return false
 	}
 	audience := drawingBoardAudience(b)
 	if err := deleteDrawingBoardAndSnapshot(id); err != nil {
 		writeDrawingBoardStoreError(w, err)
-		return
+		return false
 	}
 	drawingBoardEvents.forget(id)
 	drawingBoardPresence.forget(id)
 	drawingBoardLive.publish(id, "")
-	tellDrawingBoardDeleted(id, audience)
+	tellDrawingBoardDeleted(id, audience, by)
 	setAuditTargetLabel(r, "drawing board "+id)
 	if err := removeDrawingBoardRegions(id); err != nil {
 		writeError(w, http.StatusInternalServerError, "io", "remove event images: "+err.Error())
-		return
+		return false
 	}
-	w.WriteHeader(http.StatusNoContent)
+	return true
 }
 
 // tellDrawingBoardDeleted mails everyone who was on a deleted drawing board. Unlike activity
 // mail this goes to stopped agents too: the news is still true when they
 // resume. A drawing board that is gone stays gone whoever could not be told, so a
-// failure is only logged. Operator-authored, this quotes the id, which is held
-// to [a-z0-9-], and not the title, which any agent with drawing-boards.write can set.
-func tellDrawingBoardDeleted(id string, audience []string) {
-	body := fmt.Sprintf("The operator deleted drawing board %s. Its contents are gone, and `tclaude agent drawing-board` commands for it now fail.", id)
+// failure is only logged. It quotes the id, which is held to [a-z0-9-], and
+// not the title, which any agent with drawing-boards.write can set. An agent
+// that deleted it is not told its own news.
+func tellDrawingBoardDeleted(id string, audience []string, by drawingBoardDeleter) {
+	who := "The operator"
+	if by.agentID != "" {
+		who = fmt.Sprintf("Agent %s, a member of group %s,", by.agentID, by.group)
+	}
+	body := fmt.Sprintf("%s deleted drawing board %s. Its contents are gone, and `tclaude agent drawing-board` commands for it now fail.", who, id)
 	for _, agentID := range audience {
+		if agentID == by.agentID {
+			continue
+		}
 		a, err := db.GetAgent(agentID)
 		if err != nil || !a.Active() || a.CurrentConvID == "" {
 			continue
 		}
 		if _, _, err := queueRegularAgentMessage(&db.AgentMessage{
-			FromConv: "", ToConv: a.CurrentConvID, Subject: "[drawing-board " + id + "]", Body: body,
-			ToRecipients: []string{a.CurrentConvID}, OperatorAuthored: true,
+			FromConv: by.conv, ToConv: a.CurrentConvID, Subject: "[drawing-board " + id + "]", Body: body,
+			ToRecipients: []string{a.CurrentConvID}, OperatorAuthored: by.agentID == "",
 		}); err != nil {
 			slog.Warn("drawing boards: tell agent of deleted drawing board", "drawing_board", id, "agent", agentID, "error", err)
 		}

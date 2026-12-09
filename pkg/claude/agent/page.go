@@ -58,9 +58,12 @@ func showCmd() *cobra.Command {
 func pageCmd() *cobra.Command {
 	cmd := boa.CmdT[struct{}]{
 		Use:   "page",
-		Short: "Show, list and close live pages",
+		Short: "Show, list, close and delete live pages",
 		Long: "Live pages show the operator a web page you serve, live in the dashboard's Collab tab. " +
-			"`page show` (or `agent show`) shows or updates one, `page ls` lists yours, `page close` closes one. " +
+			"`page show` (or `agent show`) shows or updates one, `page ls` lists yours, `page close` closes one, `page rm` deletes one. " +
+			"Closing does not delete: a page shared in a group stays in the group's Resources, closed, until it is deleted, " +
+			"and the operator can reopen it from there. Deleting is your choice, not a required step: once a review is done you may " +
+			"clean up with `page rm` (or `page close --rm`), or keep a page the operator may want to revisit. " +
 			"When the operator draws on a page and sends it to you, `page marks` reads the marks, `page snapshot` renders the page " +
 			"with them and `page dom` reads the page's DOM. " +
 			"You can act only on pages you showed. Needs the self.page permission.",
@@ -78,21 +81,35 @@ func pageCmd() *cobra.Command {
 			}.ToCobra(),
 			boa.CmdT[pageLsParams]{
 				Use:         "ls",
-				Short:       "List your live pages",
+				Short:       "List your live pages (--all: also your closed ones)",
 				Args:        cobra.NoArgs,
 				ParamEnrich: common.DefaultParamEnricher(),
 				RunFunc: func(p *pageLsParams, _ *cobra.Command, _ []string) {
 					os.Exit(runPageLs(p, cliStdout, cliStderr))
 				},
 			}.ToCobra(),
-			boa.CmdT[struct{}]{
-				Use:         "close <name>",
-				Short:       "Close one of your live pages",
-				Long:        "Closes the page: the operator's tab goes away and its origin stops answering for good.",
+			boa.CmdT[pageCloseParams]{
+				Use:   "close <name>",
+				Short: "Close one of your live pages",
+				Long: "Closes the page: the operator's tab goes away and its origin stops answering for good. " +
+					"Closing does not delete it: a page shared in a group stays in the group's Resources, closed, " +
+					"where the operator can reopen it. --rm also deletes it, as `page rm` does.",
 				Args:        cobra.ExactArgs(1),
 				ParamEnrich: common.DefaultParamEnricher(),
-				RunFunc: func(_ *struct{}, _ *cobra.Command, args []string) {
-					os.Exit(runPageClose(args[0], cliStdout, cliStderr))
+				RunFunc: func(p *pageCloseParams, _ *cobra.Command, args []string) {
+					os.Exit(runPageClose(p, args[0], cliStdout, cliStderr))
+				},
+			}.ToCobra(),
+			boa.CmdT[pageRmParams]{
+				Use:   "rm [name]...",
+				Short: "Delete your pages, open or closed (--closed: every closed one)",
+				Long: "Deletes pages you showed: an open page closes first, and the page leaves its group's Resources for good " +
+					"(it can no longer be reopened). A page the operator closed is still yours to delete. " +
+					"--closed deletes every closed page of yours. A locked page needs groups.resources.lock. " +
+					"Deleting is optional: keep a page the operator may want to revisit. Needs self.page.",
+				ParamEnrich: common.DefaultParamEnricher(),
+				RunFunc: func(p *pageRmParams, _ *cobra.Command, args []string) {
+					os.Exit(runPageRm(p, args, cliStdout, cliStderr))
 				},
 			}.ToCobra(),
 			boa.CmdT[pageMarksParams]{
@@ -196,7 +213,29 @@ type pageShowParams struct {
 }
 
 type pageLsParams struct {
+	All  bool `long:"all" help:"Also list your closed pages, which stay in their group's Resources until deleted"`
 	JSON bool `long:"json" help:"Output JSON"`
+}
+
+type pageCloseParams struct {
+	Rm bool `long:"rm" help:"Also delete the page, so it leaves its group's Resources (as page rm)"`
+}
+
+type pageRmParams struct {
+	Closed bool   `long:"closed" help:"Delete every closed page of yours"`
+	Group  string `long:"group" optional:"true" help:"The group of the page, when you have closed pages of that name in several"`
+}
+
+// closedPageWire is one of your closed pages, as page ls --all lists it.
+type closedPageWire struct {
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	Title        string `json:"title"`
+	Group        string `json:"group,omitempty"`
+	State        string `json:"state"`
+	ClosedReason string `json:"closed_reason,omitempty"`
+	ClosedAt     string `json:"closed_at,omitempty"`
+	AgentsLocked bool   `json:"agents_locked,omitempty"`
 }
 
 type pageWire struct {
@@ -324,17 +363,26 @@ func runPageShow(p *pageShowParams, target string, stdout, stderr io.Writer) int
 
 func runPageLs(p *pageLsParams, stdout, stderr io.Writer) int {
 	var resp struct {
-		Pages  []pageWire `json:"pages"`
-		Shared []pageWire `json:"shared"`
+		Pages  []pageWire       `json:"pages"`
+		Shared []pageWire       `json:"shared"`
+		Closed []closedPageWire `json:"closed,omitempty"`
 	}
-	if err := DaemonRequest(http.MethodGet, "/v1/pages", nil, &resp, DaemonOpts{}); err != nil {
+	path := "/v1/pages"
+	if p.All {
+		path += "?all=1"
+	}
+	if err := DaemonRequest(http.MethodGet, path, nil, &resp, DaemonOpts{}); err != nil {
 		return drawingBoardErr(stderr, err)
 	}
 	if p.JSON {
 		return writeDrawingBoardJSON(stdout, resp)
 	}
-	if len(resp.Pages) == 0 && len(resp.Shared) == 0 {
-		fmt.Fprintln(stdout, "No live pages.")
+	if len(resp.Pages) == 0 && len(resp.Shared) == 0 && len(resp.Closed) == 0 {
+		if p.All {
+			fmt.Fprintln(stdout, "No pages.")
+		} else {
+			fmt.Fprintln(stdout, "No live pages. (`page ls --all` also lists your closed ones.)")
+		}
 		return rcOK
 	}
 	tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
@@ -347,19 +395,105 @@ func runPageLs(p *pageLsParams, stdout, stderr io.Writer) int {
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", pageRef(pg), pg.Title, pg.Target, pg.State,
 			pg.UpdatedAt.Local().Format("2006-01-02 15:04"), pg.Group, pg.Origin)
 	}
+	for _, pg := range resp.Closed {
+		state := pg.State
+		if pg.ClosedReason != "" {
+			state += " (" + pg.ClosedReason + ")"
+		}
+		if pg.AgentsLocked {
+			state += ", locked"
+		}
+		closedAt := "-"
+		if at, err := time.Parse(time.RFC3339, pg.ClosedAt); err == nil {
+			closedAt = at.Local().Format("2006-01-02 15:04")
+		}
+		fmt.Fprintf(tw, "%s\t%s\t-\t%s\t%s\t%s\t-\n", pg.Name, pg.Title, state, closedAt, dashIfEmpty(pg.Group))
+	}
 	_ = tw.Flush()
 	if len(resp.Shared) > 0 {
 		fmt.Fprintln(stdout, "Pages named <owner>/<name> are shared with you by another member of their group; use that name.")
 	}
+	if len(resp.Closed) > 0 {
+		fmt.Fprintln(stdout, "Closed pages stay in their group's Resources until deleted; `page rm <name>` or `page rm --closed` deletes them if you no longer need them.")
+	}
 	return rcOK
 }
 
-func runPageClose(name string, stdout, stderr io.Writer) int {
+func runPageClose(p *pageCloseParams, name string, stdout, stderr io.Writer) int {
+	if p.Rm {
+		if strings.Contains(name, "/") {
+			fmt.Fprintln(stderr, "Error: --rm deletes only your own pages; a group member deletes another's with `tclaude agent resources rm <group> <id>`")
+			return rcInvalidArg
+		}
+		return runPageRm(&pageRmParams{}, []string{name}, stdout, stderr)
+	}
 	if err := DaemonRequest(http.MethodDelete, pageAPIPath(name, "", nil), nil, nil, DaemonOpts{}); err != nil {
 		return drawingBoardErr(stderr, err)
 	}
-	fmt.Fprintf(stdout, "Closed page %q.\n", name)
+	fmt.Fprintf(stdout, "Closed page %q. It stays in its group's Resources until deleted (`page rm %s`).\n", name, name)
 	return rcOK
+}
+
+// pageRmTarget is one page to delete: a name, and its group when several
+// closed pages share the name.
+type pageRmTarget struct{ name, group string }
+
+func runPageRm(p *pageRmParams, names []string, stdout, stderr io.Writer) int {
+	if len(names) == 0 && !p.Closed {
+		fmt.Fprintln(stderr, "Error: name a page to delete, or pass --closed to delete every closed page of yours")
+		return rcInvalidArg
+	}
+	var targets []pageRmTarget
+	for _, n := range names {
+		if strings.Contains(n, "/") {
+			fmt.Fprintf(stderr, "Error: %s: page rm deletes only your own pages; a group member deletes another's with `tclaude agent resources rm <group> <id>`\n", n)
+			return rcInvalidArg
+		}
+		targets = append(targets, pageRmTarget{name: n, group: strings.TrimSpace(p.Group)})
+	}
+	if p.Closed {
+		var resp struct {
+			Closed []closedPageWire `json:"closed"`
+		}
+		if err := DaemonRequest(http.MethodGet, "/v1/pages?all=1", nil, &resp, DaemonOpts{}); err != nil {
+			return drawingBoardErr(stderr, err)
+		}
+		for _, c := range resp.Closed {
+			if p.Group == "" || c.Group == p.Group {
+				targets = append(targets, pageRmTarget{name: c.Name, group: c.Group})
+			}
+		}
+		if len(resp.Closed) == 0 && len(names) == 0 {
+			fmt.Fprintln(stdout, "You have no closed pages.")
+			return rcOK
+		}
+	}
+	rc := rcOK
+	for _, t := range targets {
+		var q url.Values
+		if t.group != "" {
+			q = url.Values{"group": {t.group}}
+		}
+		var resp struct {
+			Group   string `json:"group"`
+			WasOpen bool   `json:"was_open"`
+		}
+		if err := DaemonRequest(http.MethodPost, pageAPIPath(t.name, "/delete", q), map[string]any{}, &resp, DaemonOpts{}); err != nil {
+			fmt.Fprintf(stderr, "%s: ", t.name)
+			rc = drawingBoardErr(stderr, err)
+			continue
+		}
+		how := "Deleted"
+		if resp.WasOpen {
+			how = "Closed and deleted"
+		}
+		if resp.Group != "" {
+			fmt.Fprintf(stdout, "%s page %q (group %s).\n", how, t.name, resp.Group)
+		} else {
+			fmt.Fprintf(stdout, "%s page %q.\n", how, t.name)
+		}
+	}
+	return rc
 }
 
 type pageMarksParams struct {

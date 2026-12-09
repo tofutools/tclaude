@@ -2,8 +2,8 @@
 name: agent-page
 description: >-
   Show the operator a live web page in the tclaude dashboard via
-  `tclaude agent show <target>` (short for `tclaude agent page show`), and list
-  or close your pages with `tclaude agent page ls|close`. When the operator draws
+  `tclaude agent show <target>` (short for `tclaude agent page show`), list,
+  close or delete your pages with `tclaude agent page ls|close|rm`. When the operator draws
   on a page and sends it (`[page <name>] marks` in your inbox), read the marks
   with `page marks`, render the page with them with `page snapshot`, and read
   its DOM with `page dom`. Try a change live, without a source change, with
@@ -56,12 +56,27 @@ as a tab in the operator's dashboard.
 - **Reloads:** a static source is watched, so saving a file reloads the page. A
   dev server reloads through its own HMR, which passes through.
 
-## List and close
+## List, close and delete
 
 ```bash
 tclaude agent page ls
 tclaude agent page close landing
+tclaude agent page ls --all          # your closed pages too
+tclaude agent page rm landing        # delete one, open or closed
+tclaude agent page rm --closed       # delete every closed one
+tclaude agent page close landing --rm
 ```
+
+**Closing does not delete.** A page shared in a group stays in the group's
+Resources, closed, until it is deleted, and the operator can reopen it from
+there. Deleting is your choice, not a required step: once a review is done you
+may clean up the pages you no longer need with `page rm` (an open page closes
+first; a page the operator closed is still yours to delete), and keep a page
+the operator may want to revisit. A locked page needs `groups.resources.lock`
+to delete. Another member's page is not yours to `page rm`; a member deletes
+any page or drawing board of the group with
+`tclaude agent resources rm <group> <id>` (`groups.resources.write`), and its
+shower is told.
 
 A bare name is one of your pages. A page is shared in your group when you are
 in exactly one, or in the group you name with `show --group <name>`; `--private`

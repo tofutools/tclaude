@@ -301,6 +301,15 @@ pages with their locks, for its members (`groups.resources.read`). Holding
 the lock in the group covers its drawing boards and pages, but not a template that
 is also pinned to a group where you don't hold it: the list names those.
 
+`tclaude agent resources rm <group> <id>` (`DELETE /v1/groups/{name}/resources/{id}`)
+deletes a page or drawing board of the group, as the dashboard's 🗑 does. It
+needs `groups.resources.write` in the group, which membership confers
+(`drawing-boards.write` also reaches a drawing board), and a locked resource
+needs `groups.resources.lock` as well. A closed page stays in the group's
+Resources until someone deletes it; deleting is optional. An agent deletes its
+own pages with `tclaude agent page rm` under `self.page`, with the same lock
+rule.
+
 An operator of a trusted federation peer can lock from their own dashboard
 only as far as this node's grants to that peer reach: the group-scoped peer
 grant `groups.resources.lock`, in every group the resource belongs to.

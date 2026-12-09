@@ -23,6 +23,8 @@ tclaude agent show ./site            # a static directory, serves its index.html
 tclaude agent show ./mock.html       # one HTML file
 tclaude agent page ls
 tclaude agent page close landing
+tclaude agent page ls --all          # closed pages too
+tclaude agent page rm landing        # delete it, open or closed
 ```
 
 The target is `:PORT[/path]`, `http://localhost:PORT/path`, a directory, or an
@@ -68,7 +70,17 @@ rules.
   locked stays locked while closed, and no show replaces it. Deleting the
   agent removes its saved pages. An agent re-showing the same name in
   that group reopens it too. **Delete** in the row's ⋯ menu removes it for
-  good; archiving or deleting the group does as well. A group keeps its 64
+  good; archiving or deleting the group does as well.
+- **Closing does not delete.** `page ls` lists only open pages; `page ls --all`
+  adds the agent's closed ones, with why they closed. The agent deletes its own
+  pages with `page rm <name>…` (an open page closes first), `page rm --closed`
+  (every closed one) or `page close <name> --rm`, under `self.page`. A page the
+  operator closed is still its shower's to delete. A member deletes any page or
+  drawing board of its group with `tclaude agent resources rm <group> <id>`,
+  under `groups.resources.write`, and the page's shower is told. Both take
+  the same path as the dashboard's 🗑, and a locked page needs
+  `groups.resources.lock`. Deleting is optional: an agent may clean up once a
+  review is done, or keep a page the operator may want to revisit. A group keeps its 64
   most recent closed pages. A private page (`--private`, or an agent in no
   group) is not saved: closing it, or restarting the daemon, ends it.
   From the group's Resources row the operator can rename a page and move it

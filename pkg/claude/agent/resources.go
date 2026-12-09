@@ -23,14 +23,17 @@ import (
 func resourcesCmd() *cobra.Command {
 	return boa.CmdT[struct{}]{
 		Use:   "resources",
-		Short: "List a group's resources and lock or unlock them",
+		Short: "List a group's resources, lock or unlock them, and delete them",
 		Long: "A group's resources are its drawing boards, the process templates pinned to it and its live pages. " +
 			"Its members read and change them by default (groups.resources.read / groups.resources.write, conferred by membership).\n\n" +
 			"A locked resource stays readable, but no agent may change it, except one holding groups.resources.lock for it. " +
 			"`lock` and `unlock` need groups.resources.lock in every group the resource belongs to; the operator grants it, " +
-			"and also locks and unlocks from the dashboard.",
+			"and also locks and unlocks from the dashboard.\n\n" +
+			"A closed page stays in its group's Resources until someone deletes it. `rm` deletes a page or drawing board " +
+			"as the dashboard's trash icon does (groups.resources.write; a locked one also needs groups.resources.lock). " +
+			"Deleting is optional: keep what the operator may want to revisit.",
 		ParamEnrich: common.DefaultParamEnricher(),
-		SubCmds:     []*cobra.Command{resourcesLsCmd(), resourcesLockCmd(true), resourcesLockCmd(false)},
+		SubCmds:     []*cobra.Command{resourcesLsCmd(), resourcesLockCmd(true), resourcesLockCmd(false), resourcesRmCmd()},
 	}.ToCobra()
 }
 
@@ -187,5 +190,49 @@ func runResourcesLock(p *resourcesLockParams, lock bool, stdout, stderr io.Write
 	} else {
 		fmt.Fprintf(stdout, "Unlocked %s %s.\n", strings.ReplaceAll(kind, "_", " "), p.ID)
 	}
+	return rcOK
+}
+
+type resourcesRmParams struct {
+	Group    string `pos:"true" help:"The group the resource belongs to"`
+	ID       string `pos:"true" help:"The page id or drawing board id, as resources ls lists it"`
+	AskHuman string `long:"ask-human" optional:"true" help:"On permission denial, ask the human via popup with this timeout (e.g. '30s'). Capped at 300s. Timeout = deny."`
+}
+
+func resourcesRmCmd() *cobra.Command {
+	return boa.CmdT[resourcesRmParams]{
+		Use:   "rm",
+		Short: "Delete a group's page or drawing board (needs groups.resources.write)",
+		Long: "Deletes a page (closing it first when it is open) or a drawing board of the group, as the dashboard's trash icon does. " +
+			"It cannot be undone: a deleted page can no longer be reopened, and a drawing board's contents are gone. " +
+			"Needs groups.resources.write in the group, which membership confers; a locked resource also needs groups.resources.lock. " +
+			"Another agent's page is deleted with its shower told; delete your own with `tclaude agent page rm`. " +
+			"Process templates are unpinned or deleted with `tclaude agent process-templates`.",
+		ParamEnrich: common.DefaultParamEnricher(),
+		InitFuncCtx: func(ctx *boa.HookContext, p *resourcesRmParams, _ *cobra.Command) error {
+			boa.GetParamT(ctx, &p.AskHuman).SetAlternativesFunc(completeAskHumanDurations)
+			return nil
+		},
+		RunFunc: func(p *resourcesRmParams, _ *cobra.Command, _ []string) {
+			os.Exit(runResourcesRm(p, cliStdout, cliStderr))
+		},
+	}.ToCobra()
+}
+
+func runResourcesRm(p *resourcesRmParams, stdout, stderr io.Writer) int {
+	ask, err := ParseAskHuman(p.AskHuman)
+	if err != nil {
+		fmt.Fprintf(stderr, "Error: %v\n", err)
+		return rcInvalidArg
+	}
+	group, id := strings.TrimSpace(p.Group), strings.TrimSpace(p.ID)
+	var resp struct {
+		Kind string `json:"kind"`
+	}
+	path := "/v1/groups/" + url.PathEscape(group) + "/resources/" + url.PathEscape(id)
+	if err := DaemonRequest(http.MethodDelete, path, nil, &resp, DaemonOpts{AskHuman: ask}); err != nil {
+		return drawingBoardErr(stderr, err)
+	}
+	fmt.Fprintf(stdout, "Deleted %s %s from group %s.\n", strings.ReplaceAll(resp.Kind, "_", " "), id, group)
 	return rcOK
 }

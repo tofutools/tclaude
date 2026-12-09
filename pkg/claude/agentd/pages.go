@@ -895,10 +895,16 @@ func handlePageList(w http.ResponseWriter, r *http.Request) {
 			return v
 		})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	out := map[string]any{
 		"pages":  pageViews(livePages.list(agentID), (*livePage).agentView),
 		"shared": shared,
-	})
+	}
+	// ?all=1: also the caller's closed pages, which stay in their group's
+	// Resources until deleted (`page ls --all`).
+	if r.URL.Query().Get("all") == "1" {
+		out["closed"] = closedPagesOf(agentID)
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func pageViews(pages []*livePage, view func(*livePage) pageView) []pageView {
