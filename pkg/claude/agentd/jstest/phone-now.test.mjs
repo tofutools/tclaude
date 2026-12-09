@@ -542,6 +542,8 @@ test('the strip shows the weekly window, with its pace, when the account has no 
   }
   // Both windows empty: still a strip (the fallback), with no pace.
   assert.deepEqual(model.usageStrip({ available: true, five_hour: { pct: 0 }, seven_day: { pct: 0 } }, now).map((s) => [s.window, s.pct, s.pace]), [['5h', 0, '']]);
-  // A low share with no reset ranks no higher than plenty left.
-  assert.deepEqual(model.usageStrip({ available: true, five_hour: { pct: 3 }, seven_day: weekly }, now).map((s) => s.window), ['7d']);
+  // A weekly share with no reset (the status line can leave it out) still
+  // beats a smaller 5-hour one that is on pace.
+  const fiveOnPace = { pct: 10, resets_at: new Date(now + 4 * 3_600_000).toISOString() };
+  assert.deepEqual(model.usageStrip({ available: true, five_hour: fiveOnPace, seven_day: { pct: 55 } }, now).map((s) => [s.window, s.pct]), [['7d', 55]]);
 });
