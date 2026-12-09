@@ -9,6 +9,7 @@ on:
       - '.github/workflows/docs.yml'
 
 permissions:
+  contents: read
   pages: write
   id-token: write
 
@@ -17,11 +18,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  deploy:
+  # Build and deploy are separate jobs, as GitHub's Pages starter workflows
+  # do. In one job, deploy-pages ran in the same second as the upload and
+  # sometimes found no "github-pages" artifact yet; a full-job rerun then
+  # uploaded a second one and failed on "multiple artifacts". With two jobs,
+  # deploy starts after the upload has finished, and rerunning a failed
+  # deploy reuses the one artifact.
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
 
@@ -39,5 +43,12 @@ jobs:
         with:
           path: site
 
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v5
