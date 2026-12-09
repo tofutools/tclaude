@@ -529,3 +529,61 @@ func agePresentedPR(t *testing.T, agentID, prURL string, age time.Duration) {
 		time.Now().Add(-age).UTC().UnixNano(), agentID, prURL)
 	require.NoError(t, err)
 }
+
+// With the Git proxy off, any http(s) URL used to be stored, and one with no
+// PR number showed on the dashboard as a bare "PR" chip with no number, CI
+// or review. Such a URL is refused unless a summary labels it; marking a
+// stored one handled still works, so an agent can clear it.
+func TestPresentPR_GitProxyDisabledRefusesUnrecognisedURLWithoutSummary(t *testing.T) {
+	f := newFlow(t)
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	const (
+		worker = "ppnu-aaaa-bbbb-cccc-dddd"
+		badURL = "https://example.com/tofutools/tclaude/issues/7"
+	)
+	f.HaveGroup("alpha")
+	f.HaveConvWithTitle(worker, "worker")
+	f.HaveAliveSession(worker, "lbl-ppnu", "tmux-ppnu", f.TestCwd("not-a-repo"))
+	f.HaveMember("alpha", worker)
+	require.NoError(t, db.SetAgentPermissionOverride(worker, agentd.PermSelfPR, db.PermEffectGrant, "test"))
+	present := func(body map[string]any) (int, string) {
+		rec := testharness.Serve(f.Mux, agentd.AsAgentPeer(
+			testharness.JSONRequest(t, http.MethodPost, "/v1/whoami/prs", body), worker))
+		return rec.Code, rec.Body.String()
+	}
+	presented := func() []string {
+		snap := fetchDashSnapshot(t, agentd.BuildDashboardHandlerForTest())
+		member := findDashMember(snap, "alpha", worker)
+		require.NotNil(t, member)
+		var urls []string
+		for _, pr := range member.PresentedPRs {
+			urls = append(urls, pr.URL)
+		}
+		return urls
+	}
+
+	for _, rawURL := range []string{badURL, "https://github.com/tofutools/tclaude", "https://github.com/tofutools/tclaude/issues/7"} {
+		code, body := present(map[string]any{"url": rawURL})
+		assert.Equal(t, http.StatusBadRequest, code, rawURL+": "+body)
+		assert.Contains(t, body, "invalid_pr_url", rawURL)
+		assert.Contains(t, body, "not a recognised pull or merge request link", rawURL)
+		assert.Contains(t, body, "--summary", rawURL)
+	}
+	assert.Empty(t, presented(), "nothing stored")
+
+	// A merge request on a GitLab host the operator never configured is still
+	// a PR the dashboard can number.
+	const mrURL = "https://gitlab.example.com/acme/app/-/merge_requests/42"
+	code, body := present(map[string]any{"url": mrURL})
+	require.Equal(t, http.StatusOK, code, body)
+	code, body = present(map[string]any{"url": mrURL, "handled": true})
+	require.Equal(t, http.StatusOK, code, body)
+
+	code, body = present(map[string]any{"url": badURL, "summary": "Gerrit change 7"})
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Equal(t, []string{badURL}, presented(), "a summary labels it")
+
+	code, body = present(map[string]any{"url": badURL, "handled": true})
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Empty(t, presented(), "a stored URL can still be marked handled")
+}
