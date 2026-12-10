@@ -46,6 +46,7 @@ import { shellToast } from './shell-state.js';
 import { agentFocus, doneAgentFocus } from './agent-route.js';
 import { groupShellOffer, openGroupShell } from './phone-open-shell.js';
 import { GroupLinks } from './phone-group-links.js';
+import { PROSE } from './phone-prose.js';
 
 // FOUND_MS is how long a found row glows (phone-agents.css
 // .phone-agent-found): long enough to spot it after the scroll.
@@ -170,7 +171,7 @@ export function SpawnSheet({ state, group: initial, fetchImpl = globalThis.fetch
       </select>
     </label>
     <label class="phone-agents-label">Prompt
-      <textarea name="what-should-it-do" class="ui-input phone-agents-field" rows="4" placeholder="What should it do?"
+      <textarea name="what-should-it-do" class="ui-input phone-agents-field" rows="4" placeholder="What should it do?" ...${PROSE}
         value=${prompt} onInput=${(event) => setPrompt(event.currentTarget.value)}></textarea>
     </label>
     <label class="phone-agents-label">Name

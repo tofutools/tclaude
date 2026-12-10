@@ -246,3 +246,18 @@ test('a reply titles its sheet, sends through its own route, and an offline send
   assert.equal(button('Send ➤').disabled, true);
   assert.match(dialog().querySelector('.phone-compose-note').textContent, /offline/);
 });
+
+// Android Chrome's own spell-check menu over Gboard's strip blocks typing
+// and can drop the keyboard; the keyboard's own corrections must stay. See
+// phone-prose.js for why spellcheck="false" leaves Gboard alone.
+test('the message field leaves spelling to the keyboard: no browser spell-check, autocorrect and capitals on', async (t) => {
+  const { open, field } = await setup(t);
+  await open();
+  const box = field();
+  // A boolean property (reflected as spellcheck="false" by a browser); never
+  // the string 'false', which the property would read as true.
+  assert.equal(box.spellcheck ?? box.getAttribute('spellcheck'), false);
+  assert.equal(box.getAttribute('autocorrect'), 'on');
+  assert.equal(box.getAttribute('autocapitalize'), 'sentences');
+  assert.equal(box.getAttribute('autocomplete'), null, 'autocomplete=off would blank the keyboard\'s suggestions');
+});

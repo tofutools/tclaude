@@ -21,6 +21,7 @@ import { openPhoneSheet, requestClosePhoneSheet, useSheetGuard } from './phone-s
 import { Button } from './ui-components.js';
 import { DiscardAsk } from './phone-draft-guard.js';
 import { ErrorNote, SheetTitle, errorText } from './phone-ui.js';
+import { PROSE } from './phone-prose.js';
 
 const html = htm.bind(h);
 
@@ -203,7 +204,7 @@ export function ComposeSheet({ agent = '', label = '', node = '', title = '', hi
       onQuery=${setQuery} onPick=${(next) => { setTo(next); setQuery(''); setError(''); setCaret(body.length); }}
       onClear=${() => setTo(null)} />`}
     <textarea name="write-a-message" ref=${field} data-sheet-focus=${picking ? undefined : ''} class="phone-compose-body" rows="5" maxlength=${MESSAGE_MAX_BYTES}
-      aria-label=${`Message to ${name}`} placeholder="Write a message…" enterkeyhint="enter" spellcheck=${true}
+      aria-label=${`Message to ${name}`} placeholder="Write a message…" enterkeyhint="enter" ...${PROSE}
       value=${body} readOnly=${busy} onInput=${(event) => setBody(event.currentTarget.value)} onKeyDown=${onKeyDown}></textarea>
     ${files.length > 0 && html`<ul class="phone-compose-attachments" aria-label="Attachments">
       ${files.map((file, index) => html`<li key=${`${index}:${fileName(file, index)}`} class="phone-compose-att">
