@@ -1454,6 +1454,15 @@ func StopOneConvWithIntentForTest(convID, action string, relatedEventID ...strin
 	return stopOneConvWithIntent(convID, false, action, eventID).Action
 }
 
+// SetUnknownIntentCleanupScheduledForTest installs a hook that fires each
+// time an observer-window intent cleanup is scheduled (and already tracked
+// by WaitForBackgroundForTest).
+func SetUnknownIntentCleanupScheduledForTest(fn func()) func() {
+	prev := unknownIntentCleanupScheduledForTest
+	unknownIntentCleanupScheduledForTest = fn
+	return func() { unknownIntentCleanupScheduledForTest = prev }
+}
+
 // SetAfterSoftExitTargetSendForTest installs a probe seam after exact-pane
 // delivery and before the post-send liveness probe.
 func SetAfterSoftExitTargetSendForTest(fn func()) func() {
