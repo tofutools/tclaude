@@ -326,7 +326,20 @@ smoke::apt_disable_azure_mirror() {
 # 180s so the whole step stays bounded at about five minutes.
 # Before attempt 1, any mirror host the runner cannot resolve is pinned from
 # DNS-over-HTTPS (smoke::apt_pin_unresolvable_mirror_hosts).
+#
+# smoke::apt_update [PACKAGE...] — the update above, then, when packages are
+# named, smoke::apt_require_candidates: an update that "succeeds" is not proof
+# the indexes hold anything. A runner image that booted with no active Ubuntu
+# source updates in milliseconds, fetches nothing and exits 0, and the install
+# that follows only says "Unable to locate package". The check turns that into
+# one error naming the missing packages and the apt sources actually in force.
 smoke::apt_update() {
+  smoke::apt_update_indexes || return 1
+  (( $# == 0 )) && return 0
+  smoke::apt_require_candidates "$@"
+}
+
+smoke::apt_update_indexes() {
   local source_file source_name backup_file awk_status grep_status
   local disabled_count=0 mixed_count=0
   local backup_dir="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/tclaude-disabled-apt-sources"
@@ -461,6 +474,67 @@ smoke::apt_update() {
     return 1
   fi
   smoke::log "apt-get update succeeded on attempt 2/2 (Azure mirror dropped)"
+}
+
+# smoke::apt_packages_without_candidate POLICY_FILE PACKAGE... — print, one per
+# line, each named package that `apt-cache policy` output (POLICY_FILE) gives no
+# install candidate: no block at all (apt knows no such package) or
+# "Candidate: (none)". Pure text, so the shared self-test proves it without apt.
+smoke::apt_packages_without_candidate() {
+  local policy_file="$1"
+  shift
+  awk -v wanted="$*" '
+    BEGIN { n = split(wanted, list, " "); for (i = 1; i <= n; i++) want[list[i]] = 1 }
+    /^[^[:space:]].*:$/ { name = $0; sub(/:$/, "", name); sub(/:[^:]*$/, "", name); next }
+    /^[[:space:]]+Candidate:[[:space:]]/ {
+      if (name in want && $2 != "(none)") ok[name] = 1
+    }
+    END { for (i = 1; i <= n; i++) if (!(list[i] in ok)) print list[i] }
+  ' "$policy_file"
+}
+
+# smoke::apt_require_candidates PACKAGE... — fail, loudly and without retrying,
+# unless apt has an install candidate for every named package; on failure print
+# what apt is actually configured with (smoke::apt_source_diagnostics).
+smoke::apt_require_candidates() {
+  local policy missing
+  policy="$(mktemp)" || { smoke::error "could not create a temporary file for apt-cache policy"; return 1; }
+  # C locale: apt translates the "Candidate:" label the parser reads.
+  LC_ALL=C apt-cache policy -- "$@" > "$policy" 2>/dev/null || true
+  missing="$(smoke::apt_packages_without_candidate "$policy" "$@")"
+  rm -f -- "$policy"
+  if [[ -z "$missing" ]]; then
+    smoke::log "apt indexes hold an install candidate for: $*"
+    return 0
+  fi
+  smoke::apt_source_diagnostics
+  smoke::error "apt-get update reported success, but apt has no install candidate for: ${missing//$'\n'/ }. The package indexes do not hold these packages; see the apt sources and index targets printed above (no index targets means this runner image booted with no active Ubuntu apt source)."
+  return 1
+}
+
+# smoke::apt_source_diagnostics — print the apt sources in force: each active
+# source file's non-comment lines, the runner mirror list, and the index
+# targets apt would fetch. Read-only.
+smoke::apt_source_diagnostics() {
+  local source_file targets
+  smoke::log "apt source diagnostics"
+  for source_file in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+    [[ -f "$source_file" ]] || continue
+    printf -- '--- %s\n' "$source_file"
+    grep -Ev '^[[:space:]]*(#|$)' "$source_file" || printf '(no active lines)\n'
+  done
+  if [[ -f /etc/apt/apt-mirrors.txt ]]; then
+    printf -- '--- /etc/apt/apt-mirrors.txt\n'
+    cat /etc/apt/apt-mirrors.txt
+  else
+    printf -- '--- /etc/apt/apt-mirrors.txt: absent\n'
+  fi
+  targets="$(apt-get indextargets --format '$(SITE) $(RELEASE) $(TARGET_OF)' 2>/dev/null | sort -u || true)"
+  if [[ -z "$targets" ]]; then
+    printf -- '--- apt index targets: NONE (apt has no active package source)\n'
+  else
+    printf -- '--- apt index targets (site release kind):\n%s\n' "$targets"
+  fi
 }
 
 # smoke::require_command fails early and by name. A smoke that dies because a

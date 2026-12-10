@@ -29,6 +29,6 @@ prereqs::install() {
     return 0
   fi
   smoke::log "Installing host prerequisites: ${PREREQ_PACKAGES[*]}"
-  smoke::apt_update
+  smoke::apt_update "${PREREQ_PACKAGES[@]}"
   sudo apt-get install --yes --no-install-recommends "${PREREQ_PACKAGES[@]}"
 }

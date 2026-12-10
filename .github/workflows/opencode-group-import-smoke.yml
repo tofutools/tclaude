@@ -64,7 +64,7 @@ jobs:
         run: |
           source "$GITHUB_WORKSPACE/scripts/lib/smoke/common.sh"
           source "$GITHUB_WORKSPACE/scripts/lib/smoke/sandbox.sh"
-          smoke::apt_update
+          smoke::apt_update tmux jq bubblewrap
           sudo apt-get install -y tmux jq bubblewrap
           smoke::unlock_userns
 

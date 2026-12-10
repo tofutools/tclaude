@@ -54,7 +54,7 @@ jobs:
         run: |
           source "$GITHUB_WORKSPACE/scripts/lib/smoke/common.sh"
           if declare -F smoke::apt_update >/dev/null 2>&1; then
-            smoke::apt_update
+            smoke::apt_update bubblewrap
           else
             echo "::warning title=Missing smoke helper::smoke::apt_update was not found after sourcing common.sh. This checkout may predate the helper; rebase onto main is the likely fix. Falling back to plain apt-get update without Microsoft-source isolation."
             if ! sudo apt-get update; then

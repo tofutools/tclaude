@@ -65,8 +65,8 @@ smoke::packet_floor_install() {
   if [[ ! -x "$bin_dir/pasta" ]]; then
     smoke::log "Installing packet-floor prerequisites (nftables, passt $SMOKE_PASST_TAG)"
     if [[ "${SMOKE_SKIP_APT:-0}" != "1" ]]; then
-      smoke::apt_update ||
-        { smoke::packet_floor_prereq_failed "apt-get update failed"; return 1; }
+      smoke::apt_update nftables ||
+        { smoke::packet_floor_prereq_failed "apt-get update failed, or its indexes hold no nftables"; return 1; }
       sudo apt-get install --yes --no-install-recommends nftables ||
         { smoke::packet_floor_prereq_failed "installing nftables failed"; return 1; }
     fi
