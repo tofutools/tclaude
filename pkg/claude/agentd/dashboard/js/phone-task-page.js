@@ -29,6 +29,7 @@ import { shellToast } from './shell-state.js';
 import { ChangeItem, QuestionItem, TaskIdLine, TaskMetaLine, historyEntries } from './phone-task-history.js';
 import { TaskAfter, TaskEpic, TaskRefs, TaskRun } from './phone-task-links.js';
 import { CommentBody, CommentHead, FilesSection, PeopleSection, PersonName, TaskBrief } from './phone-task-parts.js';
+import { PROSE } from './phone-prose.js';
 
 const html = htm.bind(h);
 
@@ -192,7 +193,7 @@ export function TaskPage({ id, group, source, state, api, actions = null, onClos
       setSending(false);
       if (ok) { setComment(''); commentKey.current = newCommentKey(); }
     }}>
-      <textarea name="comment" class="ui-input phone-board-field" rows="3" aria-label="Comment" placeholder="Write a comment"
+      <textarea name="comment" class="ui-input phone-board-field" rows="3" aria-label="Comment" placeholder="Write a comment" ...${PROSE}
         value=${comment} onInput=${(event) => setComment(event.currentTarget.value)}></textarea>
       <${Button} type="submit" class="phone-btn phone-btn-pri" disabled=${sending || !comment.trim()}>${sending ? 'Sending…' : 'Comment'}<//>
     </form>
