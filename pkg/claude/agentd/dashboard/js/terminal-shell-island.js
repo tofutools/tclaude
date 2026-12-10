@@ -2034,7 +2034,7 @@ function TerminalTabs({
       ` : null}
       ${hasPanes || !empty ? html`
         <div ref=${panesRef} class="mux-panes">
-          ${current.panes.map((pane) => (pane.seed.page ? html`
+          ${current.panes.map((pane) => (pane.seed.page ? (isPhone ? null : html`
             <${PagePane}
               key=${pane.key}
               pane=${pane}
@@ -2047,7 +2047,7 @@ function TerminalTabs({
               notify=${shellToast}
               scope=${scopeOf(pane)}
             />
-          ` : pane.seed.process ? html`
+          `) : pane.seed.process ? html`
             <${ProcessPane}
               key=${pane.key}
               pane=${pane}
@@ -2184,7 +2184,10 @@ export function mountTerminalShellIsland({
     activate: (id) => actions.activatePane(pagePaneKey(id)),
     remove: (ids) => state.removePanes(ids.map(pagePaneKey)),
   });
-  const stopPageWatch = snapshot ? watchLivePages({ snapshot, notify: shellToast }) : () => {};
+  // The phone layout (layout.js) hides this strip, so a page gets no tab in it
+  // there; the phone's own viewer opens it. A page tab that reaches the strip
+  // anyway (a restored tab) renders no PagePane there, so no frame loads it.
+  const stopPageWatch = snapshot ? watchLivePages({ snapshot, notify: shellToast, places: !isPhone }) : () => {};
   const stopStripKeys = effect(() => {
     const keys = state.panes.value.map((pane) => pane.key);
     const held = stripPaneKeys.peek();

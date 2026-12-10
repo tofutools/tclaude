@@ -138,6 +138,10 @@ const placed = (id) => !!overlayOf(id) || inSeparateWindow(id) || !!strip?.has(i
 // lost its place without being closed (a separate window shut, a close that failed, a dashboard load) opens quietly behind the tab
 // showing. A page the snapshot no longer lists leaves every place, a restored
 // overlay tab included. It answers its stop.
+// places false (the phone layout) keeps the toasts and the unseen marks but
+// gives no page a place: a phone has no Collab strip or overlay windows, and
+// a strip tab there would load every page in a frame nobody sees. A page
+// opens on a phone only in its viewer (phone-live-page.js).
 // expected holds pages this dashboard just created (groups-resources.js):
 // each opens focused once the snapshot lists it, unannounced. Opening it
 // before then would lose the race with an older snapshot, whose watcher
@@ -148,7 +152,7 @@ export function expectPage(id) {
   if (id) expected.add(id);
 }
 
-export function watchLivePages({ snapshot, notify = null }) {
+export function watchLivePages({ snapshot, notify = null, places = true }) {
   let known = null;
   const stop = snapshot.subscribe((value) => {
     if (!value) return;
@@ -161,7 +165,7 @@ export function watchLivePages({ snapshot, notify = null }) {
     for (const id of [...closing]) if (!live.has(id)) closing.delete(id);
     for (const page of pages) {
       const label = pageLabel(page);
-      if (!placed(page.id) && !closing.has(page.id)) void openPagePane(page.id, label, { activate: expected.has(page.id) });
+      if (places && !placed(page.id) && !closing.has(page.id)) void openPagePane(page.id, label, { activate: expected.has(page.id) });
       else setPageOverlayLabel(page.id, label);
     }
     for (const page of [...added, ...reshown]) {

@@ -69,8 +69,10 @@ function fakeSockets(t, harness) {
   return sockets;
 }
 
-async function mountShell(t, first = snap([]), requests = []) {
+async function mountShell(t, first = snap([]), requests = [], { phone = false } = {}) {
   const harness = await createPreactHarness(t);
+  // layout.js reads the layout once, at its first import: mark it first.
+  if (phone) harness.document.documentElement.dataset.layout = 'phone';
   const hosts = installHosts(harness);
   const sockets = fakeSockets(t, harness);
   const factory = (options) => {
@@ -100,6 +102,43 @@ async function mountShell(t, first = snap([]), requests = []) {
 }
 
 const pageTab = (host) => host.querySelector(`.mux-tab[data-pane-key="page:${PAGE.id}"]`);
+
+test('the phone shell mounts no page frame until a page is opened, and then only its viewer\'s', async (t) => {
+  fakeDaemon(t);
+  const env = await mountShell(t, snap([]), [], { phone: true });
+  const { harness, host, place, shellState } = env;
+  const [layout, live] = await Promise.all([
+    harness.importDashboardModule('js/layout.js'),
+    harness.importDashboardModule('js/phone-live-page.js'),
+  ]);
+  assert.equal(layout.isPhone, true, 'the shell runs in the phone layout');
+  const { signal } = harness.signals;
+  const snapshot = signal(snap([PAGE]));
+  const stopOpener = live.installPhonePageOpener();
+  t.after(() => { stopOpener(); live.closePhoneLivePage(); });
+  const { container: viewerHost } = await harness.mount(harness.html`<${live.PhoneLivePage} snapshot=${snapshot} notify=${() => {}}
+    fetchImpl=${async () => ({ ok: true, status: 204 })} openTerminal=${() => {}} win=${harness.window}
+    WebSocketCtor=${function WebSocketCtor() { this.close = () => {}; }} />`);
+  const frames = () => harness.document.querySelectorAll('iframe');
+
+  await env.setSnapshot(snap([PAGE]));
+  assert.equal(frames().length, 0, 'a shown page loads in no hidden frame');
+  assert.equal(pageTab(host), null, 'and gets no tab in the hidden strip');
+  assert.ok(place.unseenPages.peek().has(PAGE.id), 'it is still news: marked unseen');
+  const toast = shellState.toast.peek();
+  assert.equal(toast.message, `ui-worker showed ${PAGE.title}`, 'and announced');
+
+  // A page tab that reaches the strip anyway (a restored tab) mounts no frame.
+  await harness.act(async () => { await place.openPagePane(PAGE.id, 'mock'); await wait(); });
+  assert.ok(pageTab(host), 'the restored tab is in the strip');
+  assert.equal(frames().length, 0, 'yet loads nothing');
+
+  await harness.act(async () => { toast.action.run(); await wait(); });
+  assert.equal(live.phoneLivePage.value, PAGE.id, 'Open opens the phone viewer');
+  assert.equal(frames().length, 1, 'whose frame is the only one');
+  assert.ok(viewerHost.contains(frames()[0]));
+  env.stop();
+});
 
 test('the page model keeps the token in the frame src and nowhere else', async (t) => {
   const harness = await createPreactHarness(t);
