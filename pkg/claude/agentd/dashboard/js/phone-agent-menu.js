@@ -34,6 +34,7 @@ import { Empty, SheetHead, SheetTitle, StatePill } from './phone-ui.js';
 import { harnessCanCompact, harnessCanRemoteControl } from './helpers.js';
 import { claudeAppOffer, pageCanToggleRemote } from './claude-app.js';
 import { agentShellEntries, openAgentShell } from './phone-open-shell.js';
+import { PhonePagesSection } from './phone-live-page.js';
 
 const html = htm.bind(h);
 
@@ -169,6 +170,7 @@ export function AgentMenu({ state, order, actions, agentKey, groupKey = '', here
         disabled=${!!tile.disabled} aria-disabled=${tile.why ? 'true' : null} title=${tile.why || null} onClick=${run(tile.key)}>
         <span class="phone-agent-tile-icon" aria-hidden="true">${tile.icon}</span><span>${tile.label}</span></button>`)}
     </div>
+    <${PhonePagesSection} value=${snapshot} only=${{ agent: row.member?.agent_id || '' }} sheet />
     ${model.session && html`<${SheetHead}>Session<//>
       <ul class="phone-menu phone-agent-menu">${model.session.map((entry) => item(entry))}</ul>`}
     <${SheetHead}>Agent<//>

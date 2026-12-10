@@ -43,6 +43,12 @@ import { remoteNodeID } from './fleet-model.js';
 import { navBadge, navShown, terminalDock } from './phone-nav-toggle.js';
 import { Chevron } from './chevron-icon.js';
 import { STEWARD_FAB_SLOTS, StewardFab } from './phone-steward.js';
+import { PhoneLivePage, closePhoneLivePage, installPhonePageOpener } from './phone-live-page.js';
+
+// A page's ⋯ opens the terminal of the agent that showed it, as Mail opens a
+// sender's (a docked terminal, phone-terminal-island.js).
+const openSenderTerminal = (sender) => import('./terminals-tab.js')
+  .then(({ openWebWindowPane }) => openWebWindowPane(sender.agent, sender.name, { harness: sender.harness }));
 
 // The own views live in their own files; re-exported for this module's
 // callers.
@@ -171,6 +177,8 @@ export function PhoneShell({ shell, state, actions, boardSource, fetchImpl = glo
     return () => document.removeEventListener('tclaude:restore-location', onRestore);
   }, []);
   useEffect(() => installKeyboardInset(), []);
+  // An agent's page opens in the phone's viewer, the arrival toast's Open too.
+  useEffect(() => installPhonePageOpener(), []);
   useEffect(() => installInputModality(), []);
   // Installed as an app, a pull down on the header reloads (Chrome's own
   // pull-to-refresh is off in a standalone window).
@@ -328,6 +336,8 @@ export function PhoneShell({ shell, state, actions, boardSource, fetchImpl = glo
     </nav>`}
     ${STEWARD_FAB_SLOTS.includes(slot) && !page && !dock && !desktopOnly
       && html`<${StewardFab} snapshot=${snapshot} actions=${viewActions} fetchImpl=${fetchImpl} />`}
+    <${PhoneLivePage} snapshot=${state.snapshot} notify=${actions.notify} fetchImpl=${fetchImpl}
+      openTerminal=${openSenderTerminal} />
     <${PhoneSheetHost} />
   </div>`;
 }
@@ -338,6 +348,7 @@ export function mountPhoneShellIsland({ host, shell, state, actions, boardSource
     render(null, host);
     phonePage.value = null;
     phoneBar.value = null;
+    closePhoneLivePage();
     closePhoneSheet();
     delete document.documentElement.dataset.phoneView;
     delete document.documentElement.dataset.phonePage;

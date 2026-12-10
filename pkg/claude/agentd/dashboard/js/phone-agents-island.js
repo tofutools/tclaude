@@ -46,6 +46,7 @@ import { shellToast } from './shell-state.js';
 import { agentFocus, doneAgentFocus } from './agent-route.js';
 import { groupShellOffer, openGroupShell } from './phone-open-shell.js';
 import { GroupLinks } from './phone-group-links.js';
+import { PhonePagesSection } from './phone-live-page.js';
 
 // FOUND_MS is how long a found row glows (phone-agents.css
 // .phone-agent-found): long enough to spot it after the scroll.
@@ -376,6 +377,7 @@ export function GroupPage({ page, actions, list, onOpen, spawn, snapshot = null,
         : html`<p class="phone-agents-note">None. Nest one from the desktop.</p>`}
     <//>
     <${GroupLinks} group=${name} snapshot=${snapshot} readOnly=${page.archived} />
+    <${PhonePagesSection} value=${snapshot} only=${{ group: name }} />
     <${Section} title="Members" count=${page.total}>
       ${page.total
         ? html`<${AgentList} g=${page} isSteward=${list.isSteward} onTap=${list.tap(page)} onMore=${list.more(page)} />

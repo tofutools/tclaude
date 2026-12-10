@@ -180,9 +180,24 @@ export function watchLivePages({ snapshot, notify = null }) {
   };
 }
 
+// The phone's viewer (phone-live-page.js), while the phone shell is up: a
+// phone shows no Collab strip or overlay windows, so a page opens there.
+let phoneOpener = null;
+
+export function registerPhonePageOpener(open) {
+  phoneOpener = open;
+  return () => {
+    if (phoneOpener === open) phoneOpener = null;
+  };
+}
+
 // revealPage shows a page wherever it is in this dashboard, opening a strip tab
-// for it when it has no place.
+// for it when it has no place; on a phone, in the phone's viewer.
 export function revealPage(id, label) {
+  if (phoneOpener) {
+    phoneOpener(id);
+    return;
+  }
   markPageSeen(id);
   const floating = overlayOf(id);
   if (floating) {
