@@ -499,7 +499,8 @@ smoke::apt_packages_without_candidate() {
 smoke::apt_require_candidates() {
   local policy missing
   policy="$(mktemp)" || { smoke::error "could not create a temporary file for apt-cache policy"; return 1; }
-  apt-cache policy -- "$@" > "$policy" 2>/dev/null || true
+  # C locale: apt translates the "Candidate:" label the parser reads.
+  LC_ALL=C apt-cache policy -- "$@" > "$policy" 2>/dev/null || true
   missing="$(smoke::apt_packages_without_candidate "$policy" "$@")"
   rm -f -- "$policy"
   if [[ -z "$missing" ]]; then
@@ -528,7 +529,7 @@ smoke::apt_source_diagnostics() {
   else
     printf -- '--- /etc/apt/apt-mirrors.txt: absent\n'
   fi
-  targets="$(apt-get indextargets --format '$(SITE) $(RELEASE) $(TARGET_OF)' 2>/dev/null | sort -u)"
+  targets="$(apt-get indextargets --format '$(SITE) $(RELEASE) $(TARGET_OF)' 2>/dev/null | sort -u || true)"
   if [[ -z "$targets" ]]; then
     printf -- '--- apt index targets: NONE (apt has no active package source)\n'
   else
