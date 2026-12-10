@@ -24,8 +24,8 @@ import { findLivePage, pageFrameSrc, pageLabel, pageSandboxRules, pageSender } f
 import { closeLivePage, markPageSeen, registerPhonePageOpener, unseenPages } from './page-place.js';
 import { PageFrame, usePageLive } from './page-view.js';
 import { usePageProbe } from './page-draw.js';
-import { useBackLayer } from './back-layers.js';
-import { closePhoneSheet, openPhoneSheet } from './phone-sheet.js';
+import { backLayers, useBackLayer } from './back-layers.js';
+import { closePhoneSheet, openPhoneSheet, phoneSheet, requestClosePhoneSheet } from './phone-sheet.js';
 import { Card, Section, SheetHead, SheetTitle } from './phone-ui.js';
 import { Chevron } from './chevron-icon.js';
 import { phonePageRows, pageRowLine, viewerBox } from './phone-live-pages-model.js';
@@ -45,10 +45,24 @@ export function closePhoneLivePage() {
   phoneLivePage.value = null;
 }
 
+// revealOnPhone is the arrival toast's Open (page-place.js revealPage): the
+// toast floats over whatever is up, so it asks before taking the screen. A
+// dialog keeps it (the viewer would open under it, and Back would close the
+// hidden viewer first); a sheet is asked to close, and one holding a draft
+// asks first (useSheetGuard), so the page opens only once it has gone. The
+// page stays in Now's Pages either way.
+export function revealOnPhone(id) {
+  if (backLayers.peek().length) return false;
+  if (phoneSheet.peek()) requestClosePhoneSheet();
+  if (phoneSheet.peek()) return false;
+  openPhoneLivePage(id);
+  return true;
+}
+
 // installPhonePageOpener makes the desktop's ways to a page (the arrival
 // toast's Open, page-place.js revealPage) open the phone's viewer instead of
 // a Collab tab the phone does not show. Returns the uninstall function.
-export const installPhonePageOpener = () => registerPhonePageOpener(openPhoneLivePage);
+export const installPhonePageOpener = () => registerPhonePageOpener(revealOnPhone);
 
 // useViewerBox follows the visual viewport while the viewer is open.
 function useViewerBox(open, win = globalThis.window) {
@@ -110,13 +124,6 @@ export function PhoneLivePage({ snapshot, notify, openTerminal = null, fetchImpl
   useEffect(() => { if (probe.scroll) live.report(probe.scroll); }, [probe.scroll]);
   useBackLayer(open, () => { closePhoneLivePage(); return true; });
   const box = useViewerBox(open, win);
-  // While the viewer is up the shell's own bars sit under it.
-  useEffect(() => {
-    const root = win?.document?.documentElement;
-    if (!open || !root) return undefined;
-    root.dataset.phoneLivePage = '';
-    return () => { delete root.dataset.phoneLivePage; };
-  }, [open]);
   // The page seen while it shows: shown again meanwhile, it is not news.
   useEffect(() => { if (open) markPageSeen(id); }, [open, id, page?.rev]);
   if (!open) return null;

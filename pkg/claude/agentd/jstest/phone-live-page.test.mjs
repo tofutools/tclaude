@@ -39,6 +39,7 @@ test('rows: newest first, narrowed to an agent or a group, unseen marked, and a 
   assert.deepEqual(phonePageRows(SNAPSHOT, { only: { agent: WEB } }).map((r) => r.id), ['pg_0000000000000001']);
   assert.deepEqual(phonePageRows(SNAPSHOT, { only: { group: 'frontend' } }).map((r) => r.id), ['pg_0000000000000001']);
   assert.deepEqual(phonePageRows({ groups: [] }), []);
+  assert.deepEqual(phonePageRows(SNAPSHOT, { only: { agent: '' } }), [], 'a row with no agent id lists none, not all');
   const now = Date.parse('2026-12-10T12:00:00Z');
   assert.equal(pageRowLine(rows[2], now), 'webui · frontend · 4h');
   assert.equal(ago(now - 10_000, now), 'just now');
@@ -147,6 +148,32 @@ test('the arrival toast\'s Open (revealPage) opens the phone viewer, and marks t
   await harness.act(() => place.revealPage('pg_0000000000000001', 'Login form v2'));
   assert.equal(live.phoneLivePage.value, 'pg_0000000000000001');
   assert.equal(place.unseenPages.value.has('pg_0000000000000001'), false);
+});
+
+test('the toast\'s Open asks a sheet holding a draft before taking the screen, and leaves a dialog be', async (t) => {
+  const { harness, live, place } = await setup(t);
+  const [sheet, layers] = await Promise.all([harness.importDashboardModule('js/phone-sheet.js'), harness.importDashboardModule('js/back-layers.js')]);
+  let asked = 0;
+  let keep = true;
+  function Draft() {
+    sheet.useSheetGuard(() => { asked += 1; return keep; });
+    return harness.html`<textarea>half a message</textarea>`;
+  }
+  await harness.act(() => sheet.openPhoneSheet({ label: 'Message', Body: Draft }));
+  await harness.act(() => place.revealPage('pg_0000000000000001', 'Login form v2'));
+  assert.equal(asked, 1, 'the draft was asked about');
+  assert.equal(live.phoneLivePage.value, null, 'the page waits while the draft is kept');
+  assert.ok(sheet.phoneSheet.value, 'the draft sheet stays');
+  keep = false;
+  await harness.act(() => place.revealPage('pg_0000000000000001', 'Login form v2'));
+  assert.equal(sheet.phoneSheet.value, null);
+  assert.equal(live.phoneLivePage.value, 'pg_0000000000000001');
+  await harness.act(() => live.closePhoneLivePage());
+
+  const stop = layers.registerBackLayer({ close: () => true });
+  t.after(stop);
+  await harness.act(() => place.revealPage('pg_0000000000000001', 'Login form v2'));
+  assert.equal(live.phoneLivePage.value, null, 'a dialog keeps the screen');
 });
 
 test('⋯ opens the page\'s sheet: its sandbox rules, the agent\'s terminal, and Close page, which closes it on the daemon', async (t) => {

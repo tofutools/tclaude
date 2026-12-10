@@ -22,7 +22,8 @@ const shownAt = (page) => {
 // pages an agent showed, { group } to those shared in a group.
 export function phonePageRows(snapshotValue, { unseen = null, only = null } = {}) {
   let pages = livePagesOf(snapshotValue);
-  if (only?.agent) pages = pages.filter((page) => !page.group_owned && page.owner === only.agent);
+  // An agent named, even as '' (a row with no agent id), lists only its own.
+  if (only && 'agent' in only) pages = pages.filter((page) => !page.group_owned && !!only.agent && page.owner === only.agent);
   if (only?.group) pages = pages.filter((page) => page.group === only.group);
   return pages
     .map((page) => ({
