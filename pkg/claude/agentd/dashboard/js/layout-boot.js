@@ -52,6 +52,7 @@
     'phone-mail.css',
     'phone-more.css',
     'phone-now.css',
+    'phone-pages.css',
     'phone-plugins.css',
     'phone-terminal.css',
     'phone-usage.css',

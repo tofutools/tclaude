@@ -1,0 +1,46 @@
+/* phone-pages.css -- live pages on a phone (js/phone-live-page.js): the rows
+   that list them and the full-screen viewer. */
+
+/* A page's row: its glyph, title and who showed it, a dot while unseen. */
+:root[data-layout="phone"] .phone-page-glyph {
+  flex: none; display: grid; place-items: center; width: 30px; height: 30px;
+  border-radius: 8px; background: color-mix(in srgb, var(--phone-accent) 16%, transparent);
+  color: var(--phone-accent); font-size: 16px;
+}
+:root[data-layout="phone"] .phone-page-title {
+  min-width: 0; max-width: 100%; color: var(--ui-text-strong); font-weight: 600;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+:root[data-layout="phone"] .phone-page-new { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--phone-accent); }
+:root[data-layout="phone"] .phone-page-chev { flex: none; color: var(--ui-muted-text); font-size: 18px; }
+/* In an agent's sheet the rows sit on the sheet, as its menus do. */
+:root[data-layout="phone"] .phone-agent-sheet .phone-page-rows > li { border-bottom: var(--phone-row-sep-soft); }
+
+/* The viewer: the whole screen, over the shell and its bars, under a sheet
+   (its ⋯) and the toasts. Its inline top and height follow the visual
+   viewport, so the keyboard shrinks the frame instead of covering it. */
+:root[data-layout="phone"] .phone-live-page {
+  position: fixed; top: 0; left: 0; right: 0; height: 100dvh; z-index: calc(var(--z-panel) + 5);
+  display: flex; flex-direction: column; background: var(--phone-panel);
+}
+:root[data-layout="phone"] .phone-live-page .phone-live-page-bar { position: relative; flex: none; z-index: auto; }
+:root[data-layout="phone"] .phone-live-page-from {
+  flex: none; display: flex; align-items: center; gap: 6px; min-width: 0;
+  padding: 4px var(--phone-gutter); border-bottom: 1px solid var(--phone-line);
+  color: var(--ui-muted-text); font-size: 12px; white-space: nowrap;
+}
+:root[data-layout="phone"] .phone-live-page-from .phone-link { min-height: 0; padding: 0; font-size: 12px; font-weight: 600; }
+:root[data-layout="phone"] .phone-live-page-lock { margin-left: auto; font-size: 11px; }
+:root[data-layout="phone"] .phone-live-page-body {
+  position: relative; flex: 1; min-height: 0; display: flex; background: var(--ui-bg);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+:root[data-layout="phone"] .phone-live-page-body .page-frame { flex: 1; width: 100%; height: 100%; border: 0; background: #fff; }
+:root[data-layout="phone"] .phone-live-page-note { margin: 0; padding: 18px var(--phone-gutter); color: var(--ui-muted-text); }
+:root[data-layout="phone"] .phone-live-page-body .page-unreachable {
+  position: absolute; left: 12px; right: 12px; top: 12px; padding: 12px;
+  border-radius: 10px; background: var(--phone-panel); border: 1px solid var(--phone-line);
+}
+/* Its ⋯ sheet: the sandbox's rules, as plain lines. */
+:root[data-layout="phone"] .phone-page-rules { margin: 0 4px; padding-left: 18px; color: var(--ui-muted-text); font-size: 13px; }
+:root[data-layout="phone"] .phone-page-rules li + li { margin-top: 4px; }

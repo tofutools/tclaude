@@ -208,6 +208,22 @@ board's and the process editor's:
   and reopens from there; a private page ends. Moving a page between places
   does not close it.
 
+### On a phone
+
+The phone layout lists open pages where the agent is: a **Pages** section on
+Now (only while a page is open, with a dot on one you have not opened), the
+**Pages** list in an agent's ⋯ sheet, and a group's page for the pages shared
+in that group. The `<agent> showed <title> · Open` toast opens the page too.
+
+A page opens full screen, in the same sandboxed frame as on the desktop. On a
+phone that reaches the dashboard from another machine, the frame loads the
+page's remote path (see
+[Viewing pages from another machine](#viewing-pages-from-another-machine)).
+The viewer follows the visual viewport, so the on-screen keyboard shrinks
+the page rather than covering the field you are typing in. ‹ or the phone's
+Back leaves it, and ⟳ reloads it. ⋯ shows the sandbox's rules, opens the
+agent's terminal, or closes the page. Drawing on a page is desktop only.
+
 ### Drawing on top
 
 ![A live page in Draw mode: the drawing boards' pen, arrow, box and text tools, the colours, undo, Clear, a note and Send to agent above the page, with a box and an arrow drawn over its form](assets/live-page-draw.png)

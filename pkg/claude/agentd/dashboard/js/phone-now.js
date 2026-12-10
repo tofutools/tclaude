@@ -36,6 +36,7 @@ import { processContext } from './process-context.js';
 import { GateCard, gateItems, useProcessRuns } from './phone-process-runs.js';
 import { NowShells } from './phone-now-shells.js';
 import { checksIncomplete, incompleteChecksText } from './pr-checks-hover.js';
+import { PhonePagesSection } from './phone-live-page.js';
 
 // spawnable says whether the node has a group an agent can be spawned into
 // (one that is not archived), for Now's ＋ Agent.
@@ -288,6 +289,7 @@ export function NowView({ state, actions, fetchImpl = globalThis.fetch, processS
     body = html`
     <${UsageStrip} snapshot=${snapshot} onOpen=${() => actions.navigate('/usage')} />
     ${needsYou}
+    <${PhonePagesSection} value=${snapshot} />
     <${Section} title=${list.all ? 'Online' : 'Active'} count=${rows.length}
       more=${html`<span class="phone-section-links">
         ${actions.spawnAgent && spawnable(snapshot) && html`<button data-ui-exempt type="button" class="phone-link" data-agent-add
