@@ -116,6 +116,39 @@ if ! cmp -s "$work/apt-update.want" "$apt_update_argv"; then
   failures=1
 fi
 
+# An apt-get update that fetched nothing still exits 0 (a runner image booted
+# with no active Ubuntu source did exactly that), so smoke::apt_update checks
+# the indexes for every package it is asked to install. Prove the policy parser:
+# a candidate counts, "(none)" and an unknown package (no block) do not, and an
+# architecture-qualified block names its package.
+cat > "$work/apt-policy.input" <<'POLICY'
+socat:
+  Installed: (none)
+  Candidate: 1.8.0.3-1
+  Version table:
+     1.8.0.3-1 500
+        500 mirror+file:/etc/apt/apt-mirrors.txt resolute/main amd64 Packages
+bubblewrap:
+  Installed: (none)
+  Candidate: (none)
+  Version table:
+iproute2:amd64:
+  Installed: 6.14.0-1
+  Candidate: 6.14.0-1
+POLICY
+apt_missing_got="$(smoke::apt_packages_without_candidate "$work/apt-policy.input" socat bubblewrap iproute2 ripgrep)"
+apt_missing_want=$'bubblewrap\nripgrep'
+if [[ "$apt_missing_got" != "$apt_missing_want" ]]; then
+  echo 'selftest FAIL: apt candidate check (wanted bubblewrap and ripgrep missing)'
+  printf '%s\n' "$apt_missing_got"
+  failures=1
+fi
+: > "$work/apt-policy.empty"
+if [[ "$(smoke::apt_packages_without_candidate "$work/apt-policy.empty" socat)" != socat ]]; then
+  echo 'selftest FAIL: apt candidate check passed a package with indexes holding nothing'
+  failures=1
+fi
+
 # smoke::apt_update must try the runner's mirror list as configured first and
 # drop the Azure mirror only after that attempt fails. Stub the update, the
 # mirror rewrite, and the source scan (sudo fails closed, find lists nothing)
