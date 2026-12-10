@@ -129,14 +129,21 @@ test('the phone shell mounts no page frame until a page is opened, and then only
   assert.equal(toast.message, `ui-worker showed ${PAGE.title}`, 'and announced');
 
   // A page tab that reaches the strip anyway (a restored tab) mounts no frame.
-  await harness.act(async () => { await place.openPagePane(PAGE.id, 'mock'); await wait(); });
+  await harness.act(async () => { env.state.openPane({ page: PAGE.id, label: 'mock' }); await wait(); });
   assert.ok(pageTab(host), 'the restored tab is in the strip');
   assert.equal(frames().length, 0, 'yet loads nothing');
+  await harness.act(async () => { env.state.removePanes([`page:${PAGE.id}`]); await wait(); });
 
   await harness.act(async () => { toast.action.run(); await wait(); });
   assert.equal(live.phoneLivePage.value, PAGE.id, 'Open opens the phone viewer');
   assert.equal(frames().length, 1, 'whose frame is the only one');
   assert.ok(viewerHost.contains(frames()[0]));
+
+  // Open from elsewhere (a Groups page row) opens the viewer too, not a tab.
+  await harness.act(async () => { live.closePhoneLivePage(); await wait(); });
+  await harness.act(async () => { await place.openPagePane(PAGE.id, 'mock'); await wait(); });
+  assert.equal(live.phoneLivePage.value, PAGE.id, 'openPagePane opens the phone viewer');
+  assert.equal(pageTab(host), null, 'and adds no strip tab');
   env.stop();
 });
 
