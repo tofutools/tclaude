@@ -2,6 +2,7 @@ package agentd_test
 
 import (
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -207,6 +208,23 @@ func awaitLadderThenRelease(t *testing.T, release func(), reached func() bool, w
 	// exactly the environment this ordering exists for.
 	require.Eventually(t, reached, 10*time.Second, time.Millisecond, what)
 	release()
+}
+
+// watchIntentCleanupScheduled reports whether the ladder has scheduled its
+// bounded observer-window cleanup. A scenario that releases the parked
+// watchdog and then expects that cleanup must wait for THIS, not merely for
+// the send that precedes it: between the two, the ladder still probes the
+// session, and a watchdog kill landing there sends it down the "session gone,
+// the reaper owns attribution" branch, which schedules no cleanup at all.
+//
+// Register it BEFORE holdSoftExitEscalation (see holdSoftExitEscalationInto).
+func watchIntentCleanupScheduled(t *testing.T) func() bool {
+	t.Helper()
+	var scheduled atomic.Bool
+	cleanupAfterBackgroundDrain(t, agentd.SetUnknownIntentCleanupScheduledForTest(func() {
+		scheduled.Store(true)
+	}))
+	return scheduled.Load
 }
 
 // retryProbeFaults records which retry attempts the ladder actually reached
@@ -765,6 +783,7 @@ func TestSoftExit_DeliveredIntentObserverWindow(t *testing.T) {
 
 			// The full-ladder row measures the observer window across every
 			// attempt, so the watchdog's kill must not land inside it.
+			cleanupScheduled := watchIntentCleanupScheduled(t)
 			var releaseEscalation func()
 			if tc.wantSends > 1 {
 				releaseEscalation = holdSoftExitEscalation(t)
@@ -777,8 +796,8 @@ func TestSoftExit_DeliveredIntentObserverWindow(t *testing.T) {
 				// INSIDE the bounded observer window, which the drain would
 				// wait out.
 				awaitLadderThenRelease(t, releaseEscalation, func() bool {
-					return countSoftExitAttempts(f, tmuxSession+":0.0") == tc.wantSends
-				}, "the ladder never reached its full attempt count")
+					return countSoftExitAttempts(f, tmuxSession+":0.0") == tc.wantSends && cleanupScheduled()
+				}, "the ladder never reached its full attempt count and scheduled its observer-window cleanup")
 			} else {
 				assert.Equal(t, tc.wantSends, countSoftExitAttempts(f, tmuxSession+":0.0"))
 			}
@@ -964,6 +983,7 @@ func TestSoftExit_RetrySendFailurePreservesDeliveredIntentThroughWindow(t *testi
 			once.Do(func() { close(retryReached) })
 		}
 	}))
+	cleanupScheduled := watchIntentCleanupScheduled(t)
 
 	// A watchdog kill before attempt 2's probe leaves the ladder on its
 	// pane-is-gone branch, so the re-send never happens, the queued send-keys
@@ -981,10 +1001,14 @@ func TestSoftExit_RetrySendFailurePreservesDeliveredIntentThroughWindow(t *testi
 	// Reaching the hook is not enough: what this scenario measures is a
 	// FAILED re-send, which has not happened until the queued fault has been
 	// taken. With the watchdog parked, the ladder's own send is the only
-	// thing that can take it.
+	// thing that can take it. Nor is the taken fault enough: after it the
+	// ladder still probes the session, and a watchdog released before that
+	// probe can kill the pane first and send the ladder down its "session
+	// gone" branch, which (correctly) schedules no cleanup. So the release
+	// waits until the ladder has scheduled the bounded cleanup.
 	awaitLadderThenRelease(t, releaseEscalation, func() bool {
-		return f.World.Tmux.PendingCommandFaults("send-keys") == 0
-	}, "the re-send never consumed its queued fault, so no failed re-send was measured")
+		return f.World.Tmux.PendingCommandFaults("send-keys") == 0 && cleanupScheduled()
+	}, "the re-send never failed into the bounded observer-window cleanup")
 
 	d, err := db.Open()
 	require.NoError(t, err)

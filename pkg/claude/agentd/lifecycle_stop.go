@@ -960,6 +960,9 @@ func scheduleUnknownIntentCleanup(target *lifecycleTarget, intentRef *db.Session
 		time.Sleep(unknownIntentCleanupDelay)
 		clearFailedExitIntentTarget(intentRef, target.tmuxSession)
 	})
+	if unknownIntentCleanupScheduledForTest != nil {
+		unknownIntentCleanupScheduledForTest()
+	}
 }
 
 // scheduleUnknownIntentCleanupCurrent is the current-CAS twin of
@@ -970,7 +973,15 @@ func scheduleUnknownIntentCleanupCurrent(intentRef *db.SessionExitIntentRef) {
 		time.Sleep(unknownIntentCleanupDelay)
 		clearFailedExitIntent(intentRef)
 	})
+	if unknownIntentCleanupScheduledForTest != nil {
+		unknownIntentCleanupScheduledForTest()
+	}
 }
+
+// unknownIntentCleanupScheduledForTest fires once an observer-window cleanup
+// is tracked by the background group, so a test can tell "the ladder chose
+// the bounded-cleanup branch" apart from "the ladder has not decided yet".
+var unknownIntentCleanupScheduledForTest func()
 
 var beforeSoftExitTargetRevalidateForTest func()
 var beforeSoftExitTargetRetryProbeForTest func(int)
