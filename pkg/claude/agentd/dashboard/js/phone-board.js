@@ -32,6 +32,7 @@ import { TaskPage, boardWrite } from './phone-task-page.js';
 import { openPhoneRun } from './phone-task-links.js';
 import { processContext } from './process-context.js';
 import { TaskRunLine, WillFollowLine, taskRunOf } from './process-task-run.js';
+import { PROSE } from './phone-prose.js';
 
 const html = htm.bind(h);
 
@@ -150,9 +151,9 @@ export function TextSheet({ title, label, placeholder = '', send = 'Send', multi
   return html`<form class="phone-board-text" onSubmit=${submit}>
     <${SheetTitle}>${title}<//>
     ${multiline
-      ? html`<textarea name="ui-input" ref=${field} class="ui-input phone-board-field" rows="4" aria-label=${label} placeholder=${placeholder}
+      ? html`<textarea name="ui-input" ref=${field} class="ui-input phone-board-field" rows="4" aria-label=${label} placeholder=${placeholder} ...${PROSE}
           value=${text} onInput=${(event) => setText(event.currentTarget.value)}></textarea>`
-      : html`<input name="ui-input" ref=${field} class="ui-input phone-board-field" aria-label=${label} placeholder=${placeholder}
+      : html`<input name="ui-input" ref=${field} class="ui-input phone-board-field" aria-label=${label} placeholder=${placeholder} ...${PROSE}
           value=${text} onInput=${(event) => setText(event.currentTarget.value)} />`}
     ${guard.asking
       ? html`<${DiscardAsk} what=${what} guard=${guard} close=${close} />`

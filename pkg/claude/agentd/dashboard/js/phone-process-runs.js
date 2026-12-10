@@ -32,6 +32,7 @@ import { useNow } from './process-run-waits.js';
 import {
   PersonStepOutputs, PersonStepText, filledOutputs, isPersonStep, missingOutputs, personChoiceLabel, personChoicePasses,
 } from './process-person-step.js';
+import { PROSE } from './phone-prose.js';
 
 const html = htm.bind(h);
 
@@ -294,7 +295,7 @@ function GateNoteSheet({ label, title, onSend, close, decision = null }) {
     <${SheetTitle}>${title}<//>
     ${decision && html`<${PersonStepText} decision=${decision} class="pps-text phone-gate-prompt" />`}
     ${decision && html`<${PersonStepOutputs} decision=${decision} values=${outputs} onChange=${setOutputs} disabled=${busy} idPrefix="phone-output" />`}
-    <${Textarea} class="phone-gate-note" rows="3" maxlength="4096" placeholder="Note for the record (optional)"
+    <${Textarea} class="phone-gate-note" rows="3" maxlength="4096" placeholder="Note for the record (optional)" ...${PROSE}
       aria-label="Note for the record (optional)" value=${note} disabled=${busy} onInput=${(event) => setNote(event.currentTarget.value)} />
     ${error && html`<${ErrorNote}>${error}<//>`}
     ${guard.asking
