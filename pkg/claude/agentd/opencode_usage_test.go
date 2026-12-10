@@ -453,7 +453,13 @@ func TestOpenCodeVirtualCostWaitsForResumeSessionRow(t *testing.T) {
 	openCodeVirtualCostState.Lock()
 	openCodeVirtualCostState.hydratedSession = map[string]bool{sessionID: true}
 	openCodeVirtualCostState.Unlock()
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	// No deadline on the projection's own context: a deadline there is a
+	// cancellation the projection honours by returning without persisting,
+	// so on a loaded runner it turned "slow" into a wrong cost of 0 rather
+	// than a failure that says what happened. What bounds the wait for the
+	// row is the production openCodeHookRowWait; the test bounds only its
+	// own wait for the goroutine.
+	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	done := make(chan struct{})
 	go func() {
@@ -472,8 +478,8 @@ func TestOpenCodeVirtualCostWaitsForResumeSessionRow(t *testing.T) {
 	seedOpenCodeUsageSession(t, sessionID, convID)
 	select {
 	case <-done:
-	case <-ctx.Done():
-		t.Fatal("cost projection did not retry after the resume session row was inserted")
+	case <-time.After(10 * time.Second):
+		t.Fatal("cost projection did not finish after the resume session row was inserted")
 	}
 
 	snap, err := db.GetContextSnapshot(sessionID)
