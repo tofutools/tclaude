@@ -447,6 +447,28 @@ func CompleteAgentMessageNudgeState(id int64, token AgentMessageNudgeClaim, now 
 	return n == 1, nil
 }
 
+// ConfirmAgentMessageInlineLanding marks an inline message read once the
+// daemon has seen it reach the recipient's transcript. Inline deliveries to a
+// harness whose transcript the daemon follows are stamped delivered without
+// read_at at typing time (CompleteAgentMessageNudgeState with consumed=false),
+// so the processed sweeps, which take only read rows, cannot acknowledge a
+// message the TUI swallowed. A row already read or processed by another path
+// is left alone.
+func ConfirmAgentMessageInlineLanding(id int64, now time.Time) (bool, error) {
+	d, err := Open()
+	if err != nil {
+		return false, err
+	}
+	res, err := d.Exec(`UPDATE agent_messages SET read_at = ?
+		WHERE id = ? AND delivered_at IS NOT NULL AND read_at IS NULL AND processed_at IS NULL`,
+		dbTime(now), id)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n == 1, nil
+}
+
 const deleteSupersededCronMessagesSQL = `DELETE FROM agent_messages
 	WHERE id IN (
 		SELECT older.message_id

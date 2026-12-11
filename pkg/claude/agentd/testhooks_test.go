@@ -3013,3 +3013,73 @@ func SetPushClockForTest(now func() time.Time) func() {
 // DrainPushForTest runs one pass of the push sender and returns how many
 // queued pushes it handled.
 func DrainPushForTest() int { return thePushSender.drain(context.Background()) }
+
+// NudgeLandingClock is a manual clock for the inline-delivery landing checks
+// (nudge_landing.go): scheduled checks run only when the test advances it.
+type NudgeLandingClock struct {
+	mu      sync.Mutex
+	now     time.Duration
+	pending []nudgeLandingTimer
+}
+
+type nudgeLandingTimer struct {
+	due time.Duration
+	fn  func()
+}
+
+// UseManualNudgeLandingClockForTest replaces the landing-check scheduler with
+// a manual clock for the test's lifetime and clears any leftover watches.
+func UseManualNudgeLandingClockForTest(t interface{ Cleanup(func()) }) *NudgeLandingClock {
+	c := &NudgeLandingClock{}
+	prev := nudgeLandingAfter
+	nudgeLandingAfter = func(d time.Duration, fn func()) {
+		c.mu.Lock()
+		c.pending = append(c.pending, nudgeLandingTimer{due: c.now + d, fn: fn})
+		c.mu.Unlock()
+	}
+	resetWatches := func() {
+		nudgeLandingMu.Lock()
+		nudgeLandingWatches = map[int64]*nudgeLandingWatch{}
+		nudgeLandingMu.Unlock()
+	}
+	resetWatches()
+	t.Cleanup(func() {
+		nudgeLandingAfter = prev
+		resetWatches()
+	})
+	return c
+}
+
+// Advance moves the clock forward by d, running every check that falls due
+// (including checks those checks schedule) in due order, synchronously.
+func (c *NudgeLandingClock) Advance(d time.Duration) {
+	c.mu.Lock()
+	target := c.now + d
+	c.mu.Unlock()
+	for {
+		c.mu.Lock()
+		next := -1
+		for i, p := range c.pending {
+			if p.due <= target && (next < 0 || p.due < c.pending[next].due) {
+				next = i
+			}
+		}
+		if next < 0 {
+			c.now = target
+			c.mu.Unlock()
+			return
+		}
+		p := c.pending[next]
+		c.pending = append(c.pending[:next], c.pending[next+1:]...)
+		c.now = p.due
+		c.mu.Unlock()
+		p.fn()
+	}
+}
+
+// Pending reports how many landing checks are scheduled.
+func (c *NudgeLandingClock) Pending() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.pending)
+}

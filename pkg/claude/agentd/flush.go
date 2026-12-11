@@ -135,7 +135,7 @@ func flushAgent(agentID string) int {
 		}
 		return 0
 	}
-	return flushQueue("agent:"+agentID,
+	return flushQueue("agent:"+agentID, head,
 		func() ([]*db.AgentMessage, error) { return db.ListUndeliveredForAgent(agentID) },
 		func() bool { return deliverablePane(head) },
 		func(m *db.AgentMessage, nudge string) bool { return sendNudgeBracket(head, m, nudge) })
@@ -160,7 +160,7 @@ func flush(convID string, send flushSender) int {
 		}
 		return 0
 	}
-	return flushQueue("conv:"+convID,
+	return flushQueue("conv:"+convID, convID,
 		func() ([]*db.AgentMessage, error) { return db.ListUndeliveredForExactConv(convID) },
 		func() bool { return deliverablePane(convID) },
 		send)
@@ -176,7 +176,11 @@ func flush(convID string, send flushSender) int {
 // human-input dialog would still create useless retry history and risk the
 // dialog swallowing injected text. Offline regular-message nudges are removed
 // before this core; internal nudges and online holds remain queued.
-func flushQueue(label string, list func() ([]*db.AgentMessage, error), canDeliver func() bool, send flushSender) int {
+//
+// targetConv is the conv the queue types into. An inline message to a harness
+// whose transcript the daemon follows is not marked read on typing; it is
+// watched until it shows up in that transcript (nudge_landing.go).
+func flushQueue(label, targetConv string, list func() ([]*db.AgentMessage, error), canDeliver func() bool, send flushSender) int {
 	msgs, err := list()
 	if err != nil {
 		slog.Warn("flush: list undelivered failed", "error", err, "target", label)
@@ -228,6 +232,10 @@ func flushQueue(label string, list func() ([]*db.AgentMessage, error), canDelive
 		if commandInputConv(m.ToConv) {
 			consumed = false
 		}
+		landingPath := ""
+		if consumed {
+			landingPath = nudgeLandingTranscript(targetConv)
+		}
 		completed := func() bool {
 			defer unregisterActiveNudge(m.ID, token)
 			if !send(m, nudge) {
@@ -241,7 +249,7 @@ func flushQueue(label string, list func() ([]*db.AgentMessage, error), canDelive
 					"retry_in", nudgeRetryDelay(m.NudgeAttempts+1))
 				return false
 			}
-			stamped, err := db.CompleteAgentMessageNudgeState(m.ID, token, time.Now(), consumed)
+			stamped, err := db.CompleteAgentMessageNudgeState(m.ID, token, time.Now(), consumed && landingPath == "")
 			if err != nil || !stamped {
 				// The pane may have received the nudge, but without the durable
 				// completion stamp we must preserve at-least-once semantics. Release
@@ -251,6 +259,9 @@ func flushQueue(label string, list func() ([]*db.AgentMessage, error), canDelive
 				slog.Warn("flush: nudge landed but completion stamp failed; queued for retry",
 					"error", err, "completed", stamped, "msg_id", m.ID)
 				return false
+			}
+			if landingPath != "" {
+				watchNudgeLanding(targetConv, landingPath, m.ID, nudge)
 			}
 			return true
 		}()

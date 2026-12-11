@@ -105,7 +105,7 @@ func TestReleaseExpiredNudgeClaims_SkipsActiveDaemonOwner(t *testing.T) {
 // tests). It lists the exact-conv queue, the same source the production conv
 // drain uses.
 func drainExactConv(convID string, send flushSender) int {
-	return flushQueue("test:conv:"+convID,
+	return flushQueue("test:conv:"+convID, convID,
 		func() ([]*db.AgentMessage, error) { return db.ListUndeliveredForExactConv(convID) },
 		func() bool { return true },
 		send)
@@ -357,7 +357,7 @@ func TestFlush_RechecksSelectedPaneStatusAfterClaimGate(t *testing.T) {
 		return allowed
 	}
 
-	delivered := flushQueue("test:conv:me",
+	delivered := flushQueue("test:conv:me", "me",
 		func() ([]*db.AgentMessage, error) { return db.ListUndeliveredForExactConv("me") },
 		canDeliver,
 		realFlushSender)
