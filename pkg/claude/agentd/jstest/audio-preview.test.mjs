@@ -117,3 +117,13 @@ test('the viewer, navigation, mail row and file types know audio', async (t) => 
   assert.ok(row.querySelector('[data-type="audio"] svg'));
   await mounted.unmount();
 });
+
+test('decision summaries name audio as audio, not images', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { filesLabel } = await harness.importDashboardModule('js/decision-form.js');
+  const { arrivalText } = await harness.importDashboardModule('js/decision-arrival.js');
+  assert.equal(filesLabel({ media: [image, audio, { ...audio, id: 10 }], files: [{ filename: 'a.txt' }] }),
+    '1 image, 2 audio files, 1 file');
+  const decision = { id: 3, subject: 'Which take?', options: ['A', 'B'], attachments: [audio] };
+  assert.equal(arrivalText([decision], () => 'lead').sub, 'lead asks · 2 options · 1 audio file');
+});
