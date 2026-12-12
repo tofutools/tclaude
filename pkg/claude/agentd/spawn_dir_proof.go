@@ -76,6 +76,10 @@ const (
 var dirWriteProofTTL = 2 * time.Minute
 
 type dirWriteChallenge struct {
+	// token is the daemon-minted token this challenge is stored under. The
+	// proof filename is built from it rather than from the request's echo of
+	// it, so paths the daemon creates or removes never carry request data.
+	token        string
 	convID       string
 	dirs         []string // symlink-resolved, deduped, sorted
 	expires      time.Time
@@ -143,6 +147,7 @@ func mintDirWriteChallenge(convID string, dirs []string, continuation *writeProo
 		delete(dirWriteChallenges, oldest)
 	}
 	dirWriteChallenges[token] = dirWriteChallenge{
+		token:        token,
 		convID:       convID,
 		dirs:         dirs,
 		expires:      now.Add(dirWriteProofTTL),
@@ -429,7 +434,7 @@ func requireDirWriteProof(w http.ResponseWriter, r *http.Request, callerConvID, 
 		return nil, false
 	}
 
-	filename := dirWriteProofFilePrefix + token
+	filename := dirWriteProofFilePrefix + ch.token
 	planted, plantErr := plantVouchedDirWriteProofMarkers(filename, vouched)
 	if plantErr != nil {
 		writeError(w, http.StatusInternalServerError, "io", "dir write-proof: "+plantErr.Error())
