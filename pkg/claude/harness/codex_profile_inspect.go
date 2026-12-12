@@ -24,7 +24,7 @@ type CodexManagedFilesystemRule struct {
 // may be absent or stale, while every launch gets a freshly generated
 // tclaude-agent-<launch-id>.config.toml.
 func CodexManagedBaselineFilesystemRules() ([]CodexManagedFilesystemRule, error) {
-	socketPath, privateStateDir, _, err := codexAgentSandboxPaths()
+	socketPath, privateStateDir, err := codexAgentSandboxPaths()
 	if err != nil {
 		return nil, err
 	}

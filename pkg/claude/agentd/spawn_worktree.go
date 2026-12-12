@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -86,6 +87,7 @@ type preparedWorktree struct {
 	caller        string // conv-id, or "" for the human
 	group         string
 	path          string
+	resolvedPath  string // path, symlink-resolved at creation
 	branch        string
 	branchCreated bool
 	expires       time.Time
@@ -163,6 +165,31 @@ func peekPreparedWorktree(token string) (preparedWorktree, bool) {
 	purgeExpiredPreparedWorktreesLocked()
 	entry, ok := preparedWorktrees[token]
 	return entry, ok
+}
+
+// daemonPreparedWorktreeDirs returns the members of dirs (symlink-resolved)
+// that are worktrees this daemon created for caller and still has registered.
+// The dir write-proof treats them as proved: the caller proved the repository
+// to get them, and the daemon created the directory itself. Only a worktree
+// the daemon CREATED qualifies — a reused one, or one merely registered in a
+// repository the caller can write, could point anywhere.
+func daemonPreparedWorktreeDirs(caller string, dirs []string) []string {
+	if caller == "" || len(dirs) == 0 {
+		return nil
+	}
+	preparedWorktreesMu.Lock()
+	defer preparedWorktreesMu.Unlock()
+	purgeExpiredPreparedWorktreesLocked()
+	var out []string
+	for _, entry := range preparedWorktrees {
+		if entry.caller != caller || entry.resolvedPath == "" {
+			continue
+		}
+		if slices.Contains(dirs, entry.resolvedPath) && !slices.Contains(out, entry.resolvedPath) {
+			out = append(out, entry.resolvedPath)
+		}
+	}
+	return out
 }
 
 func requireSpawnWorktreePermission(w http.ResponseWriter, r *http.Request, group string) (string, bool) {
@@ -262,14 +289,18 @@ func handleWorktreePrepare(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// None yet, so this request creates one. An agent caller proves it
-	// could have created it itself: the repo (which `git worktree add`
-	// writes registration data into) and the parent directory the
-	// default `../<repo>-<branch>` path lands in.
+	// None yet, so this request creates one. An agent caller proves the
+	// repo (which `git worktree add` writes registration data into). It does
+	// NOT prove the parent directory the default `../<repo>-<branch>` path
+	// lands in: that is typically a folder of unrelated repositories (~/src)
+	// which a sandboxed agent is deliberately not granted. Creating the
+	// sibling is privileged setup the daemon does on the caller's behalf, and
+	// only at that fixed, repo-derived location. A later spawn into the new
+	// worktree is vouched for by the daemon (daemonPreparedWorktreeDirs).
 	var proofToken string
 	var proofDirs []string
 	if caller != "" {
-		dirs := appendUniqueDirs([]string{root}, filepath.Dir(root))
+		dirs := []string{root}
 		resolved, proofOK := requireDirWriteProof(w, r, caller, body.WriteProofToken, dirs)
 		if !proofOK {
 			return
@@ -281,18 +312,6 @@ func handleWorktreePrepare(w http.ResponseWriter, r *http.Request) {
 			}
 			for _, raw := range dirs {
 				proofDirs = appendUniqueDirs(proofDirs, resolved[raw])
-			}
-			// The proof was taken over the parent of the RAW root; the
-			// checkout lands in the parent of the RESOLVED one, and the two
-			// differ if the root's own last component is a symlink. Assert
-			// they are the same directory rather than assuming it — the same
-			// assertion the per-agent-worktree path makes before it writes
-			// into a directory it just created.
-			if parent := filepath.Dir(root); !dirListContains(proofDirs, parent) {
-				writeError(w, http.StatusForbidden, "write_proof_failed", fmt.Sprintf(
-					"the worktree would be created in %s, which is not the directory the "+
-						"write-proof was verified in; retry to be challenged for it", parent))
-				return
 			}
 		}
 	}
@@ -327,8 +346,10 @@ func handleWorktreePrepare(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "worktree", addErr.Error())
 		return
 	}
+	resolvedPath, _ := filepath.EvalSymlinks(path)
 	token := registerPreparedWorktree(preparedWorktree{
-		caller: caller, group: strings.TrimSpace(body.Group), path: path, branch: branch, branchCreated: !branchExisted,
+		caller: caller, group: strings.TrimSpace(body.Group), path: path, resolvedPath: resolvedPath,
+		branch: branch, branchCreated: !branchExisted,
 	})
 	writeJSON(w, http.StatusOK, agent.WorktreePrepareResponse{
 		Path: path, Branch: branch, Created: true, DiscardToken: token, LaunchDir: launchDir,

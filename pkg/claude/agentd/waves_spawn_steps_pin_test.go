@@ -155,12 +155,12 @@ func TestSpawnWaveAgents_CwdWriteProofFailureIsCountedWithoutPaths(t *testing.T)
 		cwd:               repo,
 		perAgentWorktrees: &db.WavePerAgentWorktrees{Repo: repo, BranchPrefix: "pin/", WorktreeAsCwd: true},
 		proofToken:        "tok",
-		proofDirs:         []string{repo}, // the worktree's parent is not write-proofed
+		proofDirs:         []string{filepath.Dir(repo)}, // the worktree's repository is not write-proofed
 	})
 
 	require.Len(t, wr.Results, 1)
 	res := wr.Results[0]
-	assert.Contains(t, res.Error, "prepare cwd write-proof: worktree parent ")
+	assert.Contains(t, res.Error, "prepare cwd write-proof: worktree repository ")
 	assert.Empty(t, res.ErrorKind)
 	assert.Empty(t, res.WorktreePath)
 	assert.Empty(t, res.WorktreeBranch)
@@ -186,7 +186,7 @@ func TestSpawnWaveAgents_PromptRefusalRemovesThePlantedCwdMarker(t *testing.T) {
 		cwd:               repo,
 		perAgentWorktrees: &db.WavePerAgentWorktrees{Repo: repo, BranchPrefix: "pin/", WorktreeAsCwd: true},
 		proofToken:        "tok",
-		proofDirs:         []string{filepath.Dir(repo)}, // the worktrees' parent is proofed
+		proofDirs:         []string{repo}, // the worktrees' repository is proofed
 	})
 
 	require.Len(t, wr.Results, 1)

@@ -20,6 +20,13 @@ func TestWriteProofChallengeFromError(t *testing.T) {
 	assert.Equal(t, "abc", ch.Token)
 	assert.Equal(t, []string{"/x"}, ch.Dirs)
 
+	// A challenge with no dirs is the daemon vouching for every directory
+	// itself (worktrees it created for this caller): the answer is the retry.
+	empty := writeProofChallengeFromError(challengeErr(
+		`{"code":"write_proof_required","write_proof":{"token":"abc","filename":".tclaude-write-proof-abc","dirs":[]}}`))
+	require.NotNil(t, empty)
+	assert.Empty(t, empty.Dirs)
+
 	// Not a challenge error at all.
 	assert.Nil(t, writeProofChallengeFromError(os.ErrPermission))
 	assert.Nil(t, writeProofChallengeFromError(&DaemonError{Status: 403, Code: "forbidden", Raw: []byte(`{}`)}))

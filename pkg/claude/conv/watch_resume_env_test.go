@@ -200,7 +200,7 @@ func TestResumeLaunchCmd_CodexManagedProfileIncludesGitWorktreeGrants(t *testing
 	require.NoError(t, err)
 	commonDir, err := harness.GitCommonDir(repo)
 	require.NoError(t, err)
-	for _, dir := range harness.GitWorktreeWriteDirs(repo, commonDir, home) {
+	for _, dir := range harness.GitWorktreeWriteDirs(repo, commonDir) {
 		assert.Contains(t, string(content), strconv.Quote(dir)+" = \"write\"")
 	}
 }
@@ -225,7 +225,7 @@ func TestResumeLaunchCmd_ClaudeSandboxIncludesGitWorktreeGrants(t *testing.T) {
 	require.NoError(t, err)
 	commonDir, err := harness.GitCommonDir(repo)
 	require.NoError(t, err)
-	for _, dir := range harness.GitWorktreeWriteDirs(repo, commonDir, home) {
+	for _, dir := range harness.GitWorktreeWriteDirs(repo, commonDir) {
 		assert.Contains(t, launch, dir)
 	}
 	assert.Contains(t, launch, "allowWrite")

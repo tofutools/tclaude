@@ -46,48 +46,40 @@ func gitRevParseDir(cwd, field string) (string, error) {
 	return filepath.Clean(dir), nil
 }
 
-// GitWorktreeWriteDirs returns the repository paths a sandboxed agent needs in
-// order to create and use tclaude's default sibling worktrees. When safe, the
-// broad root is the repository container where ../<repo>-<branch> is created;
-// the grant also covers the original/main worktree and shared Git metadata.
-// When cwd resolves to a checkout, its exact Git admin dir is added separately
-// because Codex's protected-.git mount overrides a writable ancestor.
+// GitWorktreeWriteDirs returns the repository paths a sandboxed agent needs
+// beyond its launch directory in order to use Git there: the original/main
+// worktree (which holds the shared Git metadata), and the checkout's exact Git
+// admin dir, added separately because Codex's protected-.git mount overrides a
+// writable ancestor. For a launch in the main worktree itself the first entry
+// is the launch directory, so the only extra grant is its .git.
 //
-// The container grant is deliberately omitted when it would cover home (or an
-// ancestor of home). Granting that path would make ~/.tclaude, ~/.codex, and
-// ~/.claude writable and undo the sandbox's protected-state posture. The main
-// worktree grant remains a narrow descendant and is retained.
-func GitWorktreeWriteDirs(cwd, gitCommonDir, home string) []string {
+// It deliberately does NOT grant the directory that contains the repository
+// (the parent where tclaude's default ../<repo>-<branch> sibling worktrees
+// land). That parent is usually a folder of unrelated repositories (~/src,
+// ~/git), and granting it gave every sandboxed agent write access to all of
+// them. Sibling worktrees are instead created by agentd on the agent's behalf
+// (POST /v1/worktrees/prepare, `tclaude agent spawn --worktree`), which needs
+// only a proof over the repository itself.
+func GitWorktreeWriteDirs(cwd, gitCommonDir string) []string {
 	gitDir, _ := GitDir(cwd)
-	return GitWorktreeWriteDirsForIdentity(gitCommonDir, gitDir, home)
+	return GitWorktreeWriteDirsForIdentity(gitCommonDir, gitDir)
 }
 
 // GitWorktreeWriteDirsForIdentity derives repository grants from already
 // verified metadata paths. Offline resume uses this form so it never follows a
 // mutable cwd/.git indirection after validating durable target provenance.
-func GitWorktreeWriteDirsForIdentity(gitCommonDir, gitDir, home string) []string {
+func GitWorktreeWriteDirsForIdentity(gitCommonDir, gitDir string) []string {
 	gitCommonDir = filepath.Clean(strings.TrimSpace(gitCommonDir))
 	if gitCommonDir == "." || !filepath.IsAbs(gitCommonDir) {
 		return nil
 	}
 
-	home = filepath.Clean(strings.TrimSpace(home))
-	if resolvedHome, err := filepath.EvalSymlinks(home); err == nil {
-		home = resolvedHome
-	}
 	var dirs []string
 	if filepath.Base(gitCommonDir) != ".git" {
 		dirs = []string{gitCommonDir}
 	} else {
-		mainWorktree := filepath.Dir(gitCommonDir)
-		container := filepath.Dir(mainWorktree)
-		if home != "." && filepath.IsAbs(home) && pathContains(container, home) {
-			// Granting home (or an ancestor) would expose private agent state. The
-			// main worktree is the narrowest root that still covers its .git data.
-			dirs = []string{mainWorktree}
-		} else {
-			dirs = []string{container}
-		}
+		// The main worktree is the narrowest root that covers its .git data.
+		dirs = []string{filepath.Dir(gitCommonDir)}
 	}
 
 	// Codex recursively protects the checkout's exact Git dir even beneath an
@@ -107,37 +99,6 @@ func GitWorktreeWriteDirsForIdentity(gitCommonDir, gitDir, home string) []string
 	return dirs
 }
 
-// SandboxWorktreeContainer returns the worktree-container directory that
-// GitWorktreeWriteDirs grants as a sandbox write root — the parent of the main
-// worktree, where tclaude's default ../<repo>-<branch> siblings are created —
-// or "" when there is no such container to protect.
-//
-// It returns "" when gitCommonDir is not an absolute ".git" path, or when the
-// home-guard in GitWorktreeWriteDirs collapsed the grant down to the main
-// worktree (a real repository, which already has its own ".git" and needs no
-// placeholder). The non-empty result is exactly the directory where an OS
-// sandbox that denies writes to ".git" inside a writable root would otherwise
-// materialize a bogus ".git" DIRECTORY (a set of /dev/null mount stubs) — which
-// breaks `go build` VCS stamping. Callers plant an empty ".git" FILE there so
-// the sandbox leaves the path alone and Go (which treats only a ".git"
-// DIRECTORY as a VCS root) ignores it.
-func SandboxWorktreeContainer(gitCommonDir, home string) string {
-	clean := filepath.Clean(strings.TrimSpace(gitCommonDir))
-	if clean == "." || !filepath.IsAbs(clean) || filepath.Base(clean) != ".git" {
-		return ""
-	}
-	container := filepath.Dir(filepath.Dir(clean))
-	// Reuse GitWorktreeWriteDirs so the home-guard lives in one place: it grants
-	// [container] only when the container is safe to expose; a home-guarded run
-	// grants [mainWorktree] instead, in which case there is no bare container to
-	// protect and we return "".
-	dirs := GitWorktreeWriteDirsForIdentity(gitCommonDir, "", home)
-	if len(dirs) == 1 && dirs[0] == container {
-		return container
-	}
-	return ""
-}
-
 // IsDefaultSiblingWorktree reports whether cwd is a linked worktree at the
 // exact location AddWorktreeIn chooses by default: a sibling named
 // <main-repo>-<branch>. gitCommonDir must have been resolved from cwd, which
@@ -154,9 +115,4 @@ func IsDefaultSiblingWorktree(cwd, gitCommonDir string) bool {
 		return false
 	}
 	return strings.HasPrefix(filepath.Base(cwd), filepath.Base(mainWorktree)+"-")
-}
-
-func pathContains(parent, child string) bool {
-	rel, err := filepath.Rel(parent, child)
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }

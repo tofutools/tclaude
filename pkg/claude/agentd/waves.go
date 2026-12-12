@@ -320,16 +320,17 @@ type waveCwdProof struct {
 
 // prepareWaveCwdProof proves the member's cwd. A member in the deployment's cwd
 // carries the deployment's token for it. A member whose cwd is its own
-// per-agent worktree gets a marker planted there, provided the worktree's
-// parent was proofed, and is re-placed at the worktree's resolved path. Any
-// other cwd goes unproofed.
+// per-agent worktree gets a marker planted there, provided the repository it
+// was cut from was proofed (the daemon created the worktree itself a moment
+// ago), and is re-placed at the worktree's resolved path. Any other cwd goes
+// unproofed.
 func prepareWaveCwdProof(d waveDeploy, place waveAgentPlacement) (waveCwdProof, waveAgentPlacement, error) {
 	proof := waveCwdProof{dirs: d.proofDirs, cleanup: func() {}}
 	switch {
 	case d.proofToken != "" && place.cwd == d.cwd:
 		proof.cwdToken = d.proofToken
 	case d.proofToken != "" && d.perAgentWorktrees != nil && d.perAgentWorktrees.WorktreeAsCwd && place.cwd == place.worktreePath:
-		resolved, dirs, cleanup, err := preparePerAgentCwdWriteProof(d.proofToken, d.proofDirs, place.cwd)
+		resolved, dirs, cleanup, err := preparePerAgentCwdWriteProof(d.proofToken, d.proofDirs, d.perAgentWorktrees.Repo, place.cwd)
 		if err != nil {
 			return waveCwdProof{}, place, err
 		}
@@ -548,14 +549,33 @@ func templateEchoFallback(notes, info, warnings []string) *agent.ResolvedLaunch 
 	return &agent.ResolvedLaunch{Notes: notes, Info: info, Warnings: warnings}
 }
 
-func preparePerAgentCwdWriteProof(token string, proofDirs []string, cwd string) (string, []string, func(), error) {
+// preparePerAgentCwdWriteProof marks a per-agent worktree the daemon has just
+// cut from repo as proved. The caller never proves the directory the worktree
+// lands in (it sits beside the repository, usually outside the caller's own
+// sandbox); it proves the repository, and the daemon vouches for the checkout
+// it created from it. The worktree must belong to that repository.
+func preparePerAgentCwdWriteProof(token string, proofDirs []string, repo, cwd string) (string, []string, func(), error) {
 	resolvedCwd, err := filepath.EvalSymlinks(cwd)
 	if err != nil {
 		return "", nil, nil, err
 	}
-	parent := filepath.Dir(resolvedCwd)
-	if !dirListContains(proofDirs, parent) {
-		return "", nil, nil, fmt.Errorf("worktree parent %s was not write-proofed", parent)
+	resolvedRepo, err := filepath.EvalSymlinks(repo)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	if !dirListContains(proofDirs, resolvedRepo) {
+		return "", nil, nil, fmt.Errorf("worktree repository %s was not write-proofed", resolvedRepo)
+	}
+	commonDir, err := harness.GitCommonDir(resolvedCwd)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	mainWorktree := ""
+	if commonDir != "" {
+		mainWorktree, _ = filepath.EvalSymlinks(filepath.Dir(commonDir))
+	}
+	if mainWorktree != resolvedRepo {
+		return "", nil, nil, fmt.Errorf("worktree %s does not belong to repository %s", resolvedCwd, resolvedRepo)
 	}
 	marker := filepath.Join(resolvedCwd, dirWriteProofFilePrefix+token)
 	if err := os.WriteFile(marker, nil, 0o600); err != nil {

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -1128,8 +1127,7 @@ func launchGitWriteDirs(cwd string) []string {
 	if err != nil {
 		return nil
 	}
-	home, _ := os.UserHomeDir()
-	return harness.GitWorktreeWriteDirsForIdentity(gitCommonDir, gitDir, home)
+	return harness.GitWorktreeWriteDirsForIdentity(gitCommonDir, gitDir)
 }
 
 // denyOverlayCoveringDir is the overlay path covering dir, compared on both

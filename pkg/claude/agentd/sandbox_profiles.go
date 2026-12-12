@@ -80,7 +80,7 @@ func handleSandboxCommonRuleCatalog(w http.ResponseWriter, r *http.Request) {
 		GlobalConfigWarnings: append(global.Warnings, globalAccess.Warnings...),
 		Informational: []map[string]any{
 			{"id": "system.runtime", "label": "System runtime roots", "removable": false, "description": "Execution, DNS, and TLS runtime roots remain available and are not affected by these rules."},
-			{"id": "workspace.mechanics", "label": "Workspace and Git mechanics", "removable": false, "description": "The active workspace and exact verified Git common/admin paths are reopened when a deny covers them. The broader repository container is not reopened, so direct creation of sibling worktrees is unavailable under a home-wide deny; create/broker the worktree before launch."},
+			{"id": "workspace.mechanics", "label": "Workspace and Git mechanics", "removable": false, "description": "The active workspace and exact verified Git common/admin paths are reopened when a deny covers them. The rest of the repository is not reopened."},
 			{"id": "agentd.control-plane", "label": "tclaude control plane", "removable": false, "description": "Only the agentd socket/control plane is reopened; private ~/.tclaude/data remains denied."},
 		},
 	})

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
 	"runtime"
 	"strings"
 
@@ -272,13 +271,11 @@ func hypotheticalSandboxProfilePlan(body sandboxProfilePlanRequest) (sandboxProf
 	if err != nil {
 		return sandboxProfilePlanResponse{}, err
 	}
-	home, _ := os.UserHomeDir()
 	spec, err := session.BuildTclaudeLayerLaunchSpec(session.TclaudeLayerLaunchInput{
-		HarnessName: target.harness.Name,
-		Cwd:         cwd,
-		GitWriteDirs: harness.GitWorktreeWriteDirsForIdentity(
-			gitCommonDir, gitDir, home),
-		Snapshot: &snapshot,
+		HarnessName:  target.harness.Name,
+		Cwd:          cwd,
+		GitWriteDirs: harness.GitWorktreeWriteDirsForIdentity(gitCommonDir, gitDir),
+		Snapshot:     &snapshot,
 	})
 	if err != nil {
 		return sandboxProfilePlanResponse{}, err

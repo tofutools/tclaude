@@ -8,73 +8,27 @@ import (
 	"testing"
 )
 
-func TestGitWorktreeWriteDirs(t *testing.T) {
-	home := filepath.FromSlash("/home/dev")
-	common := filepath.FromSlash("/home/dev/git/project/.git")
-	want := []string{filepath.FromSlash("/home/dev/git")}
-	if got := GitWorktreeWriteDirs("", common, home); !reflect.DeepEqual(got, want) {
-		t.Fatalf("GitWorktreeWriteDirs() = %v, want %v", got, want)
+// The grant is the main worktree (which holds the shared Git metadata), never
+// the directory that contains it: that parent is typically a folder of
+// unrelated repositories (~/src), so granting it would make every one of them
+// writable.
+func TestGitWorktreeWriteDirsGrantsMainWorktreeNotItsParent(t *testing.T) {
+	for _, common := range []string{
+		filepath.FromSlash("/home/dev/src/project/.git"),
+		filepath.FromSlash("/home/dev/project/.git"),
+	} {
+		want := []string{filepath.Dir(common)}
+		if got := GitWorktreeWriteDirs("", common); !reflect.DeepEqual(got, want) {
+			t.Fatalf("GitWorktreeWriteDirs(%q) = %v, want %v", common, got, want)
+		}
 	}
-}
-
-func TestSandboxWorktreeContainer(t *testing.T) {
-	home := filepath.FromSlash("/home/dev")
-
-	// Normal linked-worktree layout: the container (parent of the main
-	// worktree) is the grantable sandbox root, so it is returned.
-	common := filepath.FromSlash("/home/dev/git/project/.git")
-	want := filepath.FromSlash("/home/dev/git")
-	if got := SandboxWorktreeContainer(common, home); got != want {
-		t.Fatalf("SandboxWorktreeContainer() = %q, want %q", got, want)
+	// A non-".git" common dir (bare repo / unusual layout) is granted as is.
+	bare := filepath.FromSlash("/home/dev/src/bare.git")
+	if got := GitWorktreeWriteDirs("", bare); !reflect.DeepEqual(got, []string{bare}) {
+		t.Fatalf("GitWorktreeWriteDirs(bare) = %v, want [%s]", got, bare)
 	}
-
-	// Home-guarded: the container would be home itself, so GitWorktreeWriteDirs
-	// grants only the main worktree and there is no bare container to protect.
-	homeContainer := filepath.FromSlash("/home/dev/project/.git")
-	if got := SandboxWorktreeContainer(homeContainer, home); got != "" {
-		t.Fatalf("SandboxWorktreeContainer() home-guarded = %q, want \"\"", got)
-	}
-
-	// A non-".git" common dir (bare repo / unusual layout) has no sibling
-	// container to protect.
-	if got := SandboxWorktreeContainer(filepath.FromSlash("/home/dev/git/bare.git"), home); got != "" {
-		t.Fatalf("SandboxWorktreeContainer() non-.git = %q, want \"\"", got)
-	}
-
-	// Empty / relative input is a no-op.
-	if got := SandboxWorktreeContainer("", home); got != "" {
-		t.Fatalf("SandboxWorktreeContainer(\"\") = %q, want \"\"", got)
-	}
-}
-
-func TestGitWorktreeWriteDirsDoesNotGrantHomeContainer(t *testing.T) {
-	home := filepath.FromSlash("/home/dev")
-	common := filepath.FromSlash("/home/dev/project/.git")
-	want := []string{filepath.FromSlash("/home/dev/project")}
-	if got := GitWorktreeWriteDirs("", common, home); !reflect.DeepEqual(got, want) {
-		t.Fatalf("GitWorktreeWriteDirs() = %v, want %v", got, want)
-	}
-}
-
-func TestGitWorktreeWriteDirsCanonicalizesHomeAlias(t *testing.T) {
-	root := t.TempDir()
-	home := filepath.Join(root, "home")
-	repo := filepath.Join(home, "project")
-	common := filepath.Join(repo, ".git")
-	if err := os.MkdirAll(common, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	homeAlias := filepath.Join(root, "home-alias")
-	if err := os.Symlink(home, homeAlias); err != nil {
-		t.Fatal(err)
-	}
-	resolvedCommon, err := filepath.EvalSymlinks(common)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []string{filepath.Dir(resolvedCommon)}
-	if got := GitWorktreeWriteDirs("", resolvedCommon, homeAlias); !reflect.DeepEqual(got, want) {
-		t.Fatalf("GitWorktreeWriteDirs() = %v, want %v", got, want)
+	if got := GitWorktreeWriteDirs("", ""); got != nil {
+		t.Fatalf("GitWorktreeWriteDirs(\"\") = %v, want nil", got)
 	}
 }
 
@@ -111,11 +65,11 @@ func TestGitWorktreeWriteDirsIncludesExactLinkedAdminDir(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{root, filepath.Join(repo, ".git", "worktrees", filepath.Base(wt))}
+	want := []string{repo, filepath.Join(repo, ".git", "worktrees", filepath.Base(wt))}
 	if gitDir != want[1] {
 		t.Fatalf("GitDir() = %q, want %q", gitDir, want[1])
 	}
-	if got := GitWorktreeWriteDirs(wt, commonDir, filepath.FromSlash("/home/dev")); !reflect.DeepEqual(got, want) {
+	if got := GitWorktreeWriteDirs(wt, commonDir); !reflect.DeepEqual(got, want) {
 		t.Fatalf("GitWorktreeWriteDirs() = %v, want %v", got, want)
 	}
 }

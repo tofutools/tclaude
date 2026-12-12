@@ -146,7 +146,7 @@ func handleTemplateDeploy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cwd, worktreePath, resolvedRepo, codexGitCommonDir, proofDirs, ok = requireTemplateDirWriteProof(w, r, caller, body.WriteProofToken, cwd, worktreePath,
-		templateRepoAnchor(perAgentWorktrees), templatePerAgentWorktreeParent(perAgentWorktrees), codexGitCommonDir)
+		templateRepoAnchor(perAgentWorktrees), codexGitCommonDir)
 	if !ok {
 		return
 	}
@@ -314,7 +314,7 @@ func handleTemplateReinforce(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cwd, worktreePath, resolvedRepo, codexGitCommonDir, proofDirs, ok = requireTemplateDirWriteProof(w, r, caller, body.WriteProofToken, cwd, worktreePath,
-		templateRepoAnchor(perAgentWorktrees), templatePerAgentWorktreeParent(perAgentWorktrees), codexGitCommonDir)
+		templateRepoAnchor(perAgentWorktrees), codexGitCommonDir)
 	if !ok {
 		return
 	}

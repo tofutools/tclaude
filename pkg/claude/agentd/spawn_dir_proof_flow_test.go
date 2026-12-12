@@ -443,7 +443,7 @@ func TestSpawnDirProof_CodexManagedSpawnProvesAndPinsGitCommonDir(t *testing.T) 
 	body := map[string]any{"name": "codex-worker", "cwd": repo, "harness": harness.CodexName}
 	ch := decodeWriteProofChallenge(t,
 		agentReq(t, f, parent, http.MethodPost, "/v1/groups/alpha/spawn", body))
-	assert.ElementsMatch(t, []string{repoParent, repo, commonDir}, ch.WriteProof.Dirs)
+	assert.ElementsMatch(t, []string{repo, commonDir}, ch.WriteProof.Dirs)
 	answerChallenge(t, ch)
 	body["write_proof_token"] = ch.WriteProof.Token
 	rec := agentReq(t, f, parent, http.MethodPost, "/v1/groups/alpha/spawn", body)
@@ -480,7 +480,10 @@ func TestSpawnDirProof_ClaudeSpawnProvesAndPinsWorktreeWriteDirs(t *testing.T) {
 	}
 	ch := decodeWriteProofChallenge(t,
 		agentReq(t, f, parent, http.MethodPost, "/v1/groups/alpha/spawn", body))
-	assert.ElementsMatch(t, []string{repoParent, repo, commonDir}, ch.WriteProof.Dirs)
+	// Only the repository itself and its .git: never repoParent, the folder
+	// holding the repository (often ~/src, full of unrelated repositories).
+	assert.ElementsMatch(t, []string{repo, commonDir}, ch.WriteProof.Dirs)
+	assert.NotContains(t, ch.WriteProof.Dirs, repoParent)
 	answerChallenge(t, ch)
 	body["write_proof_token"] = ch.WriteProof.Token
 	rec := agentReq(t, f, parent, http.MethodPost, "/v1/groups/alpha/spawn", body)
@@ -653,8 +656,8 @@ func TestSpawnDirProof_TemplatePerAgentWorktreeRejectsUnprovedGitAdminDirs(t *te
 	}
 	ch := decodeWriteProofChallenge(t,
 		agentReq(t, f, parentConv, http.MethodPost, "/v1/templates/wt-team-proof/instantiate", body))
-	assert.ElementsMatch(t, []string{repo, parentDir, commonDir}, ch.WriteProof.Dirs,
-		"per-agent worktrees launch under sibling dirs, so the repo parent must be proofed too")
+	assert.ElementsMatch(t, []string{repo, commonDir}, ch.WriteProof.Dirs,
+		"per-agent worktrees are cut by the daemon beside the repo, so only the repo is proofed")
 	answerChallenge(t, ch)
 	body["write_proof_token"] = ch.WriteProof.Token
 	rec := agentReq(t, f, parentConv, http.MethodPost, "/v1/templates/wt-team-proof/instantiate", body)
@@ -710,7 +713,7 @@ func TestSpawnDirProof_CodexCloneCwdOverrideProvesAndPinsGitCommonDir(t *testing
 	body := map[string]any{"no_copy_conv": true, "cwd": repo}
 	ch := decodeWriteProofChallenge(t,
 		agentReq(t, f, caller, http.MethodPost, "/v1/whoami/clone", body))
-	assert.ElementsMatch(t, []string{repoParent, repo, commonDir}, ch.WriteProof.Dirs)
+	assert.ElementsMatch(t, []string{repo, commonDir}, ch.WriteProof.Dirs)
 	answerChallenge(t, ch)
 	body["write_proof_token"] = ch.WriteProof.Token
 	rec := agentReq(t, f, caller, http.MethodPost, "/v1/whoami/clone", body)
@@ -751,7 +754,7 @@ func TestSpawnDirProof_CodexCloneCopyForwardsPinnedGitCommonDirOnResume(t *testi
 	body := map[string]any{"cwd": repo}
 	ch := decodeWriteProofChallenge(t,
 		agentReq(t, f, caller, http.MethodPost, "/v1/whoami/clone", body))
-	assert.ElementsMatch(t, []string{repoParent, repo, commonDir}, ch.WriteProof.Dirs)
+	assert.ElementsMatch(t, []string{repo, commonDir}, ch.WriteProof.Dirs)
 	answerChallenge(t, ch)
 	body["write_proof_token"] = ch.WriteProof.Token
 	rec := agentReq(t, f, caller, http.MethodPost, "/v1/whoami/clone", body)
@@ -894,7 +897,7 @@ func TestSpawnDirProof_CodexTemplateProvesAndPinsGitCommonDir(t *testing.T) {
 	body := map[string]any{"group_name": "codex-cast", "cwd": repo}
 	ch := decodeWriteProofChallenge(t,
 		agentReq(t, f, parent, http.MethodPost, "/v1/templates/codex-template/instantiate", body))
-	assert.ElementsMatch(t, []string{repoParent, repo, commonDir}, ch.WriteProof.Dirs)
+	assert.ElementsMatch(t, []string{repo, commonDir}, ch.WriteProof.Dirs)
 	answerChallenge(t, ch)
 	body["write_proof_token"] = ch.WriteProof.Token
 	rec := agentReq(t, f, parent, http.MethodPost, "/v1/templates/codex-template/instantiate", body)

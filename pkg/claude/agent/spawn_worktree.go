@@ -20,10 +20,10 @@ import (
 // checkout mid-way and abort the spawn. Creating the worktree is
 // privileged host-level setup done on the new agent's behalf, exactly
 // like the session launch that follows it, so it belongs on the same
-// side of the socket. The daemon still refuses to create one where the
-// caller could not have created it itself: an agent caller must answer
-// the dir write-proof challenge for the repo and the directory the
-// worktree lands in (see pkg/claude/agentd/spawn_worktree.go).
+// side of the socket. The daemon still refuses to create one for a repo
+// the caller could not write itself: an agent caller must answer the dir
+// write-proof challenge for the repo (see
+// pkg/claude/agentd/spawn_worktree.go).
 //
 // The dashboard reaches the same resolution through its worktree picker
 // before POSTing a spawn; the CLI has no picker, so it calls the
@@ -125,9 +125,11 @@ func resolveSpawnWorktree(group, repoDir, callerCwd, branch, base string, ask ti
 	// DaemonRequestWithWriteProof answers the daemon's dir write-proof
 	// challenge from inside this process — i.e. inside the calling
 	// agent's own sandbox, which is the capability being proven. The
-	// proof files land in the repo root and the directory the worktree
-	// will be created in, both of which the caller must be able to write
-	// for the daemon to create a worktree there on its behalf.
+	// proof file lands in the repo root, which the caller must be able to
+	// write for the daemon to create a worktree of it on its behalf. The
+	// folder the sibling worktree lands in is not proved: a sandboxed agent
+	// is deliberately not granted it, and the daemon only creates the
+	// worktree at its fixed, repo-derived location.
 	if err := DaemonRequestWithWriteProof(http.MethodPost, "/v1/worktrees/prepare", mkBody, &resp,
 		DaemonOpts{Timeout: worktreeDaemonTimeout, AskHuman: ask}); err != nil {
 		return spawnWorktree{}, err

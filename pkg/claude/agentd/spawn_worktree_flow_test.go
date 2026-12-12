@@ -21,10 +21,12 @@ import (
 // the caller — which is the whole point: the caller's own filesystem
 // restrictions have nothing to do with a checkout it never touches. What
 // stands in their place is the dir write-proof: before creating
-// anything, the daemon challenges the caller over the repo and the
-// directory the worktree will land in, so no agent gets a checkout
-// somewhere it could not have put one itself.
-func TestSpawnWorktreePrepare_AgentProvesRepoAndParentThenDaemonCreates(t *testing.T) {
+// anything, the daemon challenges the caller over the repo. NOT over the
+// directory the worktree lands in: that is the folder holding the repo
+// (often ~/src, full of unrelated repositories) which a sandboxed agent is
+// deliberately not granted, and the daemon only ever creates the sibling
+// at its fixed, repo-derived location.
+func TestSpawnWorktreePrepare_AgentProvesRepoThenDaemonCreates(t *testing.T) {
 	f := newFlow(t)
 	f.HaveGroup("alpha")
 	const parentConv = "parent-wtpr-aaaa-bbbb-cccc-111111111111"
@@ -35,8 +37,8 @@ func TestSpawnWorktreePrepare_AgentProvesRepoAndParentThenDaemonCreates(t *testi
 
 	ch := decodeWriteProofChallenge(t,
 		agentReq(t, f, parentConv, http.MethodPost, "/v1/worktrees/prepare", body))
-	assert.ElementsMatch(t, []string{repo, repoParent}, ch.WriteProof.Dirs,
-		"creating a worktree must be proved against the repo and the dir it lands in")
+	assert.ElementsMatch(t, []string{repo}, ch.WriteProof.Dirs,
+		"creating a worktree is proved against the repo only, not the folder that holds it")
 
 	answerChallenge(t, ch)
 	body["write_proof_token"] = ch.WriteProof.Token
@@ -221,4 +223,84 @@ func TestSpawnCLI_WorktreeBranchRolledBackWhenCheckoutFails(t *testing.T) {
 		worktree.BranchesIn(repo))
 	_, statErr := os.Stat(filepath.Join(parent, "repo-feat-x"))
 	assert.Truef(t, os.IsNotExist(statErr), "no worktree dir should survive; stat err=%v", statErr)
+}
+
+// Scenario: the operator's case behind the narrowed repository grant. A
+// sandboxed agent working in a repository can write the repository, not the
+// folder holding it (~/src, full of unrelated repositories). It still gets a
+// sibling worktree and an agent launched into it: the daemon creates the
+// worktree after the agent proves the repository, and then vouches for that
+// worktree in the spawn's write-proof, so the agent is never asked to write
+// a directory beside the repository.
+func TestSpawnWorktreePrepare_AgentSpawnsIntoDaemonCreatedWorktree(t *testing.T) {
+	f := newFlow(t)
+	f.HaveGroup("alpha")
+	const parentConv = "parent-wtsp-aaaa-bbbb-cccc-111111111111"
+	haveSpawnCapableSandboxParent(t, f, "alpha", parentConv, harness.DefaultName, harness.ClaudeSandboxInherit)
+
+	repo, repoParent := initRepoOnMain(t)
+	prepare := map[string]any{"repo": repo, "branch": "feat-y", "base": "main", "group": "alpha"}
+	ch := decodeWriteProofChallenge(t,
+		agentReq(t, f, parentConv, http.MethodPost, "/v1/worktrees/prepare", prepare))
+	assert.Equal(t, []string{repo}, ch.WriteProof.Dirs)
+	answerChallenge(t, ch)
+	prepare["write_proof_token"] = ch.WriteProof.Token
+	rec := agentReq(t, f, parentConv, http.MethodPost, "/v1/worktrees/prepare", prepare)
+	require.Equalf(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
+	var wt agent.WorktreePrepareResponse
+	testharness.DecodeJSON(t, rec, &wt)
+	require.True(t, wt.Created)
+	gitDir, err := harness.GitDir(wt.Path)
+	require.NoError(t, err)
+
+	spawn := map[string]any{
+		"name": "wt-worker", "cwd": wt.Path,
+		"worktree_path": wt.Path, "worktree_branch": "feat-y",
+		"harness": harness.DefaultName, "sandbox": harness.ClaudeSandboxOn,
+	}
+	ch = decodeWriteProofChallenge(t,
+		agentReq(t, f, parentConv, http.MethodPost, "/v1/groups/alpha/spawn", spawn))
+	assert.ElementsMatch(t, []string{repo, gitDir}, ch.WriteProof.Dirs,
+		"the daemon-created worktree is vouched for, and the folder holding the repo is never asked for")
+	answerChallenge(t, ch)
+	spawn["write_proof_token"] = ch.WriteProof.Token
+	rec = agentReq(t, f, parentConv, http.MethodPost, "/v1/groups/alpha/spawn", spawn)
+	require.Equalf(t, http.StatusOK, rec.Code, "spawn into the prepared worktree; body=%s", rec.Body.String())
+	var resp struct {
+		ConvID string `json:"conv_id"`
+	}
+	testharness.DecodeJSON(t, rec, &resp)
+	writeDirs, ok := f.World.SpawnGitWorktreeWriteDirs(resp.ConvID)
+	require.True(t, ok)
+	assert.Equal(t, []string{repo, gitDir}, writeDirs,
+		"the child gets the main worktree and its own Git admin dir, not the folder holding the repo")
+	assert.NotContains(t, writeDirs, repoParent)
+	assertNoDirWriteProofMarkers(t, wt.Path)
+	assertNoDirWriteProofMarkers(t, repo)
+}
+
+// Scenario: a sibling worktree the daemon did NOT create for this caller —
+// one that already existed, or that the caller registered itself by writing
+// the repository's .git. The daemon cannot vouch for where it points, so the
+// caller must prove it like any other launch directory.
+func TestSpawnWorktree_ForeignSiblingWorktreeIsNotVouched(t *testing.T) {
+	f := newFlow(t)
+	f.HaveGroup("alpha")
+	const parentConv = "parent-wtfs-aaaa-bbbb-cccc-111111111111"
+	haveSpawnCapableSandboxParent(t, f, "alpha", parentConv, harness.DefaultName, harness.ClaudeSandboxInherit)
+
+	repo, _ := initRepoOnMain(t)
+	wtDir, err := worktree.AddWorktreeIn(repo, "feat-z", "main", "")
+	require.NoError(t, err)
+	wtDir, err = filepath.EvalSymlinks(wtDir)
+	require.NoError(t, err)
+
+	spawn := map[string]any{
+		"name": "wt-worker", "cwd": wtDir,
+		"harness": harness.DefaultName, "sandbox": harness.ClaudeSandboxOn,
+	}
+	ch := decodeWriteProofChallenge(t,
+		agentReq(t, f, parentConv, http.MethodPost, "/v1/groups/alpha/spawn", spawn))
+	assert.Contains(t, ch.WriteProof.Dirs, wtDir,
+		"a worktree the daemon did not create for this caller must be proved")
 }

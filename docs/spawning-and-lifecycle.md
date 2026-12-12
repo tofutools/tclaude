@@ -292,6 +292,16 @@ the spawn fails closed. The CLI answers the handshake automatically, so an
 authorized caller never sees it. Exempt: humans, unconfined parents, and
 Codex read-only children.
 
+The repository grant is the repository itself and its git metadata, never
+the folder that holds it: for a repo at `~/src/project`, a child gets
+`~/src/project` and `~/src/project/.git`, not `~/src`. So an agent cannot
+create a sibling `../project-<branch>` worktree with plain `git worktree add`.
+`--worktree <branch>` has the daemon create it instead, after the caller
+proves it can write the repository. A later spawn into a worktree the daemon
+created for that caller needs no proof for the worktree directory itself; the
+daemon vouches for it. A worktree the daemon did not create for the caller
+still needs a proof like any other directory.
+
 **7. Group size cap.** A group's `set-max-members` limit is enforced at
 spawn (`409 group_full`) — and unlike the six above, it binds the human
 too. See [max members](agents-and-groups.md#max-members).

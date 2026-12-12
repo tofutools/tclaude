@@ -1083,8 +1083,8 @@ func spawnCmd() *cobra.Command {
 			"whose code work belongs in a nested sub-repo, point --worktree-repo at the " +
 			"sub-repo: the agent then launches in --cwd and the worktree rides into its " +
 			"welcome message. The checkout itself runs in the daemon, outside your " +
-			"sandbox — a sandboxed caller proves it can write the repo and the " +
-			"worktree's parent instead. " +
+			"sandbox — a sandboxed caller proves it can write the repo instead, and " +
+			"need not be able to write the folder holding the repo. " +
 			"\n\n" +
 			"Default resolution. Each launch field (--harness, --model, --effort, " +
 			"--sandbox, --sandbox-impl, --ask-for-approval, --ask-user-question-timeout) is resolved " +
