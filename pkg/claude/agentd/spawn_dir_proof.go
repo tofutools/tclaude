@@ -406,18 +406,28 @@ func childSandboxGrantsDirWrite(
 // the client to act on), a 403 refusal when the proof file is missing, or a
 // 400/500 on resolution errors.
 func requireDirWriteProof(w http.ResponseWriter, r *http.Request, callerConvID, token string, rawDirs []string) (map[string]string, bool) {
+	mapping, _, ok := requireDirWriteProofToken(w, r, callerConvID, token, rawDirs)
+	return mapping, ok
+}
+
+// requireDirWriteProofToken is requireDirWriteProof that also returns the
+// verified token: the daemon-held value of the challenge the request matched,
+// not the request's echo of it ("" for an exempt caller). Callers that build
+// marker paths from the token after verification use this one, so those paths
+// visibly carry only daemon-minted data.
+func requireDirWriteProofToken(w http.ResponseWriter, r *http.Request, callerConvID, token string, rawDirs []string) (map[string]string, string, bool) {
 	exempt, err := dirWriteProofCallerExempt(callerConvID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "io", "dir write-proof: "+err.Error())
-		return nil, false
+		return nil, "", false
 	}
 	if exempt {
-		return nil, true
+		return nil, "", true
 	}
 	resolved, mapping, err := resolveDirWriteProofDirs(rawDirs)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_cwd", err.Error())
-		return nil, false
+		return nil, "", false
 	}
 	// A worktree this daemon created for this very caller (POST
 	// /v1/worktrees/prepare) is proved by construction: the caller proved the
@@ -428,7 +438,7 @@ func requireDirWriteProof(w http.ResponseWriter, r *http.Request, callerConvID, 
 	token = strings.TrimSpace(token)
 	if token == "" {
 		writeDirWriteProofChallenge(w, r, callerConvID, resolved, vouched)
-		return nil, false
+		return nil, "", false
 	}
 	ch, ok := takeDirWriteChallenge(token)
 	if !ok || ch.convID != callerConvID || time.Now().After(ch.expires) ||
@@ -436,14 +446,14 @@ func requireDirWriteProof(w http.ResponseWriter, r *http.Request, callerConvID, 
 		// Unknown, expired, foreign, or dir-set-mismatched token — issue a
 		// fresh challenge rather than leaking WHY the old one was refused.
 		writeDirWriteProofChallenge(w, r, callerConvID, resolved, vouched)
-		return nil, false
+		return nil, "", false
 	}
 
 	filename := dirWriteProofFilePrefix + ch.token
 	planted, plantErr := plantVouchedDirWriteProofMarkers(filename, vouched)
 	if plantErr != nil {
 		writeError(w, http.StatusInternalServerError, "io", "dir write-proof: "+plantErr.Error())
-		return nil, false
+		return nil, "", false
 	}
 	var missing []string
 	for _, dir := range ch.dirs {
@@ -466,11 +476,11 @@ func requireDirWriteProof(w http.ResponseWriter, r *http.Request, callerConvID, 
 				"its sandbox evidently does not allow writing there, so it may not launch an "+
 				"agent there either. Pick a directory you can write to, or have a human do the spawn.",
 			filename, strings.Join(missing, ", "), short8(callerConvID)))
-		return nil, false
+		return nil, "", false
 	}
 	slog.Info("spawn dir write-proof verified",
 		"caller", short8(callerConvID), "dirs", strings.Join(ch.dirs, ","))
-	return mapping, true
+	return mapping, ch.token, true
 }
 
 // reassertDirWriteProof re-verifies that each proof-verified dir is still the
@@ -646,7 +656,8 @@ func defaultSiblingWorktreeTrust(harnessName, cwd, gitCommonDir string) (bool, e
 // present. The directory the per-agent worktrees are created in is not: the
 // daemon creates them itself, beside a repository the caller proved (see
 // preparePerAgentCwdWriteProof). On a verified proof it returns the symlink-resolved cwd /
-// worktree the caller must pin the cast to. Humans and casts with no dir
+// worktree the caller must pin the cast to, and the verified (daemon-held)
+// proof token. Humans and casts with no dir
 // authority pass through unchanged (nil resolution). ok=false means it already
 // wrote the HTTP response (a challenge, a refusal, or an error).
 //
@@ -654,9 +665,9 @@ func defaultSiblingWorktreeTrust(harnessName, cwd, gitCommonDir string) (bool, e
 // template roster mixes harnesses, and proving the shared launch dirs once is
 // simpler and strictly safe. A caller that can write the dirs (the common
 // "deploy into my project" case) clears it transparently via the CLI.
-func requireTemplateDirWriteProof(w http.ResponseWriter, r *http.Request, caller, token, cwd, worktreePath, repo, codexGitCommonDir string) (resolvedCwd, resolvedWorktree, resolvedRepo, resolvedCodexGitCommonDir string, proofDirs []string, ok bool) {
+func requireTemplateDirWriteProof(w http.ResponseWriter, r *http.Request, caller, token, cwd, worktreePath, repo, codexGitCommonDir string) (resolvedCwd, resolvedWorktree, resolvedRepo, resolvedCodexGitCommonDir string, proofDirs []string, proofToken string, ok bool) {
 	if caller == "" {
-		return cwd, worktreePath, repo, codexGitCommonDir, nil, true
+		return cwd, worktreePath, repo, codexGitCommonDir, nil, "", true
 	}
 	// Order fixed so the raw→resolved mapping keys are unambiguous.
 	dirs := []string{cwd}
@@ -667,13 +678,14 @@ func requireTemplateDirWriteProof(w http.ResponseWriter, r *http.Request, caller
 		dirs = append(dirs, repo)
 	}
 	dirs = appendUniqueDirs(dirs, spawnRepositoryWriteDirs(cwd, codexGitCommonDir, worktreePath)...)
-	resolved, proofOK := requireDirWriteProof(w, r, caller, token, dirs)
+	resolved, verifiedToken, proofOK := requireDirWriteProofToken(w, r, caller, token, dirs)
 	if !proofOK {
-		return "", "", "", "", nil, false
+		return "", "", "", "", nil, "", false
 	}
 	if resolved == nil { // exempt caller (fully-open sandbox)
-		return cwd, worktreePath, repo, codexGitCommonDir, nil, true
+		return cwd, worktreePath, repo, codexGitCommonDir, nil, "", true
 	}
+	proofToken = verifiedToken
 	resolvedCwd = cwd
 	if v := resolved[cwd]; v != "" {
 		resolvedCwd = v
@@ -708,7 +720,7 @@ func requireTemplateDirWriteProof(w http.ResponseWriter, r *http.Request, caller
 		seen[v] = true
 		proofDirs = append(proofDirs, v)
 	}
-	return resolvedCwd, resolvedWorktree, resolvedRepo, resolvedCodexGitCommonDir, proofDirs, true
+	return resolvedCwd, resolvedWorktree, resolvedRepo, resolvedCodexGitCommonDir, proofDirs, proofToken, true
 }
 
 // writeDirWriteProofChallenge mints a challenge and writes the 403 response

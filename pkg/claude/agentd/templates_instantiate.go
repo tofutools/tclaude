@@ -467,7 +467,8 @@ func handleTemplateInstantiate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	cwd, worktreePath, resolvedRepo, codexGitCommonDir, proofDirs, ok = requireTemplateDirWriteProof(w, r, caller, body.WriteProofToken, cwd, worktreePath,
+	var verifiedProofToken string
+	cwd, worktreePath, resolvedRepo, codexGitCommonDir, proofDirs, verifiedProofToken, ok = requireTemplateDirWriteProof(w, r, caller, body.WriteProofToken, cwd, worktreePath,
 		templateRepoAnchor(perAgentWorktrees), codexGitCommonDir)
 	if !ok {
 		return
@@ -501,7 +502,7 @@ func handleTemplateInstantiate(w http.ResponseWriter, r *http.Request) {
 		worktreePath:      worktreePath,
 		worktreeBranch:    strings.TrimSpace(body.WorktreeBranch),
 		perAgentWorktrees: perAgentWorktrees,
-		proofToken:        strings.TrimSpace(body.WriteProofToken),
+		proofToken:        verifiedProofToken,
 		proofDirs:         proofDirs,
 		codexGitCommonDir: codexGitCommonDir,
 		descr:             descr,
