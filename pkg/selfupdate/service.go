@@ -42,11 +42,13 @@ type Hooks struct {
 	ToolEnv func(context.Context) ([]string, error)
 }
 type Service struct {
-	mu           sync.Mutex
-	dir          string
-	binaries     []Binary
-	status       Status
-	active       bool
+	mu       sync.Mutex
+	dir      string
+	binaries []Binary
+	status   Status
+	active   bool
+	// runs tracks the job goroutines StartWith starts (see Wait).
+	runs         sync.WaitGroup
 	hooks        Hooks
 	release      func(context.Context, string) (Release, error)
 	stageRelease func(context.Context, Release, string, string) (string, error)
@@ -233,9 +235,18 @@ func (s *Service) StartWith(req Request, actor string, authorize func() bool, op
 		return Job{}, err
 	}
 	s.active = true
-	go s.run(req, job, authorize, opts)
+	s.runs.Add(1)
+	go func() {
+		defer s.runs.Done()
+		s.run(req, job, authorize, opts)
+	}()
 	return job, nil
 }
+
+// Wait blocks until every job goroutine started so far has returned: its
+// last write to the updates tree (status.json lands after the job's own
+// file, which is what Job reads) and its Finished and Restart hooks.
+func (s *Service) Wait() { s.runs.Wait() }
 func (s *Service) saveJob(job Job) error {
 	if err := writeJSONFile(filepath.Join(s.dir, "jobs", job.ID+".json"), job); err != nil {
 		return err

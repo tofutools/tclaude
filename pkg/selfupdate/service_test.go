@@ -29,6 +29,9 @@ func fixture(t *testing.T) (*Service, []Binary) {
 	}
 	s, err := New(filepath.Join(dir, "updates"), binaries, Hooks{})
 	require.NoError(t, err)
+	// Join any job before dir's TempDir cleanup (registered earlier, so it
+	// runs later) removes the updates tree under it.
+	t.Cleanup(s.Wait)
 	s.release = func(context.Context, string) (Release, error) { return Release{Tag: "v1.1.0"}, nil }
 	s.stageRelease = func(_ context.Context, _ Release, name, dir string) (string, error) {
 		path := filepath.Join(dir, name)
