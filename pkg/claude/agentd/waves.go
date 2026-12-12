@@ -579,6 +579,12 @@ func templateEchoFallback(notes, info, warnings []string) *agent.ResolvedLaunch 
 // the strength of a proof over this one. An admin dir outside every proofed
 // dir stays unvouched, and the launch that would grant it is refused.
 func preparePerAgentWorktreeWriteProof(token string, proofDirs []string, repo, wt string) (string, []string, func(), error) {
+	// The token was verified against a daemon-minted challenge before the
+	// deployment started; re-check its shape here so the marker paths below
+	// visibly carry nothing but that minted value.
+	if !dirWriteProofTokenRE.MatchString(token) {
+		return "", nil, nil, fmt.Errorf("invalid write-proof token")
+	}
 	resolvedCwd, err := filepath.EvalSymlinks(wt)
 	if err != nil {
 		return "", nil, nil, err

@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -155,6 +156,10 @@ func mintDirWriteChallenge(convID string, dirs []string, continuation *writeProo
 	}
 	return token
 }
+
+// dirWriteProofTokenRE is the shape newDirWriteProofToken mints: 16 random
+// bytes, hex-encoded.
+var dirWriteProofTokenRE = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 func newDirWriteProofToken() string {
 	buf := make([]byte, 16)

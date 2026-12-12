@@ -156,7 +156,7 @@ func TestSpawnWaveAgents_CwdWriteProofFailureIsCountedWithoutPaths(t *testing.T)
 	wr := spawnWaveAgents(g, []db.GroupTemplateAgent{{Name: "worker"}}, nil, waveDeploy{
 		cwd:               repo,
 		perAgentWorktrees: &db.WavePerAgentWorktrees{Repo: repo, BranchPrefix: "pin/", WorktreeAsCwd: true},
-		proofToken:        "tok",
+		proofToken:        testProofToken,
 		proofDirs:         []string{filepath.Dir(repo)}, // the worktree's repository is not write-proofed
 	})
 
@@ -187,7 +187,7 @@ func TestSpawnWaveAgents_PromptRefusalRemovesThePlantedCwdMarker(t *testing.T) {
 	}, nil, waveDeploy{
 		cwd:               repo,
 		perAgentWorktrees: &db.WavePerAgentWorktrees{Repo: repo, BranchPrefix: "pin/", WorktreeAsCwd: true},
-		proofToken:        "tok",
+		proofToken:        testProofToken,
 		proofDirs:         []string{repo}, // the worktrees' repository is proofed
 	})
 
@@ -198,7 +198,7 @@ func TestSpawnWaveAgents_PromptRefusalRemovesThePlantedCwdMarker(t *testing.T) {
 	worktrees, err := filepath.Glob(filepath.Join(filepath.Dir(repo), "*"))
 	require.NoError(t, err)
 	require.Greater(t, len(worktrees), 1, "the member's worktree was cut beside the repo: %v", worktrees)
-	markers, err := filepath.Glob(filepath.Join(filepath.Dir(repo), "*", dirWriteProofFilePrefix+"tok"))
+	markers, err := filepath.Glob(filepath.Join(filepath.Dir(repo), "*", dirWriteProofFilePrefix+testProofToken))
 	require.NoError(t, err)
 	assert.Empty(t, markers, "the refused member's cwd marker is removed")
 }
@@ -226,7 +226,7 @@ func TestPreparePerAgentCwdWriteProof_RepositoryLayouts(t *testing.T) {
 		return repo
 	}
 	check := func(t *testing.T, proofDirs []string, source, cwd string) error {
-		resolved, dirs, cleanup, err := preparePerAgentWorktreeWriteProof("tok", proofDirs, source, cwd)
+		resolved, dirs, cleanup, err := preparePerAgentWorktreeWriteProof(testProofToken, proofDirs, source, cwd)
 		if err != nil {
 			return err
 		}
@@ -240,10 +240,10 @@ func TestPreparePerAgentCwdWriteProof_RepositoryLayouts(t *testing.T) {
 		// are vouched for and marked.
 		for _, dir := range []string{cwd, gitDir} {
 			assert.Contains(t, dirs, dir)
-			assert.FileExists(t, filepath.Join(dir, dirWriteProofFilePrefix+"tok"))
+			assert.FileExists(t, filepath.Join(dir, dirWriteProofFilePrefix+testProofToken))
 		}
 		cleanup()
-		assert.NoFileExists(t, filepath.Join(gitDir, dirWriteProofFilePrefix+"tok"))
+		assert.NoFileExists(t, filepath.Join(gitDir, dirWriteProofFilePrefix+testProofToken))
 		return nil
 	}
 
@@ -278,7 +278,7 @@ func TestPreparePerAgentCwdWriteProof_RepositoryLayouts(t *testing.T) {
 		require.NoError(t, err)
 		wt, err := worktree.AddWorktreeIn(source, "member", "main", "")
 		require.NoError(t, err)
-		_, dirs, cleanup, err := preparePerAgentWorktreeWriteProof("tok", []string{source}, source, wt)
+		_, dirs, cleanup, err := preparePerAgentWorktreeWriteProof(testProofToken, []string{source}, source, wt)
 		require.NoError(t, err)
 		t.Cleanup(cleanup)
 		gitDir, err := harness.GitDir(wt)
@@ -287,7 +287,7 @@ func TestPreparePerAgentCwdWriteProof_RepositoryLayouts(t *testing.T) {
 		require.NoError(t, err)
 		assert.Contains(t, dirs, wt)
 		assert.NotContains(t, dirs, gitDir)
-		assert.NoFileExists(t, filepath.Join(gitDir, dirWriteProofFilePrefix+"tok"))
+		assert.NoFileExists(t, filepath.Join(gitDir, dirWriteProofFilePrefix+testProofToken))
 	})
 	t.Run("unrelated repository is refused", func(t *testing.T) {
 		repo := newRepo(t)
@@ -296,4 +296,12 @@ func TestPreparePerAgentCwdWriteProof_RepositoryLayouts(t *testing.T) {
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "does not belong to repository")
 	})
+}
+
+// testProofToken has the shape of a daemon-minted write-proof token.
+const testProofToken = "0123456789abcdef0123456789abcdef"
+
+func TestPreparePerAgentWorktreeWriteProof_RejectsMalformedToken(t *testing.T) {
+	_, _, _, err := preparePerAgentWorktreeWriteProof("../x", nil, t.TempDir(), t.TempDir())
+	require.Error(t, err)
 }
