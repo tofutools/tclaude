@@ -65,6 +65,11 @@ func selfUpdateService(t *testing.T, dir string, bins []selfupdate.Binary) *self
 		},
 	})
 	t.Cleanup(agentd.SetNodeUpdateServiceForTest(svc))
+	// A job reads as finished once its own file is written, while its
+	// goroutine still writes status.json into dir/updates and runs the
+	// Finished hook. Join it before dir's TempDir cleanup (registered
+	// earlier, so it runs later) removes the tree under it.
+	t.Cleanup(svc.Wait)
 	return svc
 }
 
