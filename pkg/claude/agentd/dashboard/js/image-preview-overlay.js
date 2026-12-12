@@ -334,18 +334,17 @@ export function MediaViewer({ source, attachment: launcherAttachment, siblings =
     ? { width: `${natural.w * effective}px`, height: `${natural.h * effective}px` }
     : undefined;
   const ready = loadState === 'ready';
-  const mode = video ? ' video-preview' : audio ? ' audio-preview' : '';
   const duration = meta ? formatDuration(meta.duration) : '';
   const metaDetails = meta ? [meta.w ? `${meta.w}×${meta.h}` : '', duration].filter(Boolean).map((part) => ` · ${part}`).join('') : '';
 
-  return html`<div ref=${overlayRef} class=${`modal-overlay show image-preview-overlay${mode ? `${mode}-overlay` : ''}`}
+  return html`<div ref=${overlayRef} class=${`modal-overlay show image-preview-overlay${video ? ' video-preview-overlay' : audio ? ' audio-preview-overlay' : ''}`}
       onMouseDown=${(event) => {
         if (event.target === event.currentTarget && isTopmostOverlay(overlayRef.current)) {
           event.preventDefault();
           close();
         }
       }}>
-      <div ref=${dialogRef} class=${`image-preview-dialog${mode ? `${mode}-dialog` : ''}`} role="dialog" aria-modal="true"
+      <div ref=${dialogRef} class=${`image-preview-dialog${video ? ' video-preview-dialog' : audio ? ' audio-preview-dialog' : ''}`} role="dialog" aria-modal="true"
         aria-labelledby=${titleID} aria-describedby=${detailsID} style=${dialogStyle}
         data-display=${view.display}>
         <header class="image-preview-header">
@@ -370,11 +369,11 @@ export function MediaViewer({ source, attachment: launcherAttachment, siblings =
               onClick=${close} aria-label=${video ? 'Close video player' : audio ? 'Close audio player' : 'Close image preview'} title="Close (Esc)">×</button>
           </div>
         </header>
-        <div ref=${stageRef} class=${`image-preview-stage${mode ? `${mode}-stage` : ''}`} data-pannable=${!player && pannable} data-panning=${panning}
+        <div ref=${stageRef} class=${`image-preview-stage${video ? ' video-preview-stage' : audio ? ' audio-preview-stage' : ''}`} data-pannable=${!player && pannable} data-panning=${panning}
           tabIndex="0" role="region" onPointerDown=${player ? undefined : onStagePointerDown}
           aria-label=${video ? 'Video player' : audio ? 'Audio player' : 'Image canvas; pinch, Ctrl+scroll or + and − to zoom; drag or scroll to pan'}>
           ${player ? html`<${PlayerState} state=${loadState} kind=${audio ? 'audio' : 'video'} />` : html`<${PreviewState} state=${loadState} />`}
-          ${audio && ready && html`<div class="audio-preview-card">
+          ${audio && ready && html`<div class="audio-preview-card ui-card">
             <span class="audio-preview-icon" aria-hidden="true"><${AudioGlyph} /></span>
             <span class="audio-preview-name">${filename}</span>
             <span class="audio-preview-meta">${[attachmentSize(attachment.size_bytes), duration].filter(Boolean).join(' · ')}</span>

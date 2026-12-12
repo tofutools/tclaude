@@ -2175,14 +2175,13 @@ body.slop .attachment-preview-position { color: #c9a86b; }
   display: block; flex: 1 1 auto; min-width: 0; min-height: 0;
   width: 100%; height: 100%; object-fit: contain; background: #000;
 }
-/* The audio player: one centred card with the glyph, the file's name, its
+/* The audio player: one centred .ui-card with the glyph, the file's name, its
    size and length, and the browser's own controls at full card width, which
    on a phone makes them a comfortable touch target. */
 .audio-preview-stage { background: #0d1117; }
 .audio-preview-card {
   margin: auto; display: flex; flex-direction: column; align-items: center; gap: 8px;
   width: min(460px, 100%); padding: 22px 20px 20px;
-  border: 1px solid #30363d; border-radius: 8px; background: #161b22;
   box-shadow: 0 12px 35px rgba(0, 0, 0, .42); text-align: center;
 }
 .audio-preview-icon {
