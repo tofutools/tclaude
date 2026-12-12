@@ -32,12 +32,15 @@ import (
 // part of the operation.
 //
 // What replaces them is the dir write-proof (spawn_dir_proof.go): an
-// AGENT caller must prove it can itself write in the repo and in the
-// directory the worktree will be created in before the daemon creates
-// anything there. That keeps the guarantee the sandbox was providing —
-// no agent gets a checkout, or a child agent rooted in one, somewhere it
-// could not have put one itself — while dropping the incidental
-// dependency on which nested paths its sandbox happens to deny. The
+// AGENT caller must prove it can itself write in the repo before the
+// daemon creates a worktree of it. It does not prove the directory the
+// worktree is created in: that is the folder holding the repo (often
+// ~/src, full of unrelated repositories), which a sandboxed agent is
+// deliberately not granted, and the daemon only ever creates the worktree
+// at its fixed, repo-derived sibling path. A later spawn into that
+// worktree is vouched for by the daemon (daemonPreparedWorktreeDirs).
+// This drops the incidental dependency on which nested paths the
+// caller's sandbox happens to deny. The
 // human operator is the trust root here as everywhere else and passes
 // straight through.
 //

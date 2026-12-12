@@ -553,7 +553,10 @@ func templateEchoFallback(notes, info, warnings []string) *agent.ResolvedLaunch 
 // cut from repo as proved. The caller never proves the directory the worktree
 // lands in (it sits beside the repository, usually outside the caller's own
 // sandbox); it proves the repository, and the daemon vouches for the checkout
-// it created from it. The worktree must belong to that repository.
+// it created from it. The worktree must belong to that repository: both must
+// share one Git common dir (compared rather than assuming the repository is
+// the common dir's parent, which fails for a linked-worktree source or a
+// --separate-git-dir repository).
 func preparePerAgentCwdWriteProof(token string, proofDirs []string, repo, cwd string) (string, []string, func(), error) {
 	resolvedCwd, err := filepath.EvalSymlinks(cwd)
 	if err != nil {
@@ -566,15 +569,7 @@ func preparePerAgentCwdWriteProof(token string, proofDirs []string, repo, cwd st
 	if !dirListContains(proofDirs, resolvedRepo) {
 		return "", nil, nil, fmt.Errorf("worktree repository %s was not write-proofed", resolvedRepo)
 	}
-	commonDir, err := harness.GitCommonDir(resolvedCwd)
-	if err != nil {
-		return "", nil, nil, err
-	}
-	mainWorktree := ""
-	if commonDir != "" {
-		mainWorktree, _ = filepath.EvalSymlinks(filepath.Dir(commonDir))
-	}
-	if mainWorktree != resolvedRepo {
+	if !sameGitCommonDir(resolvedCwd, resolvedRepo) {
 		return "", nil, nil, fmt.Errorf("worktree %s does not belong to repository %s", resolvedCwd, resolvedRepo)
 	}
 	marker := filepath.Join(resolvedCwd, dirWriteProofFilePrefix+token)
@@ -1111,4 +1106,22 @@ func templateRolesExplicit(label string, roles []*db.Role, at time.Time) map[str
 		fields["RoleRefs"] = raw
 	}
 	return map[string]db.ExplicitLaunchValue{"roles": {Fields: fields, Provenance: db.ExplicitAtTemplate, SetAt: at}}
+}
+
+// sameGitCommonDir reports whether a and b are checkouts of one repository:
+// both resolve to the same, symlink-resolved Git common dir.
+func sameGitCommonDir(a, b string) bool {
+	resolve := func(dir string) string {
+		common, err := harness.GitCommonDir(dir)
+		if err != nil || common == "" {
+			return ""
+		}
+		real, err := filepath.EvalSymlinks(common)
+		if err != nil {
+			return ""
+		}
+		return real
+	}
+	ca := resolve(a)
+	return ca != "" && ca == resolve(b)
 }

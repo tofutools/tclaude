@@ -11,6 +11,7 @@ import (
 
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/worktree"
 	"github.com/tofutools/tclaude/pkg/testutil"
 )
 
@@ -199,4 +200,68 @@ func TestSpawnWaveAgents_PromptRefusalRemovesThePlantedCwdMarker(t *testing.T) {
 	markers, err := filepath.Glob(filepath.Join(filepath.Dir(repo), "*", dirWriteProofFilePrefix+"tok"))
 	require.NoError(t, err)
 	assert.Empty(t, markers, "the refused member's cwd marker is removed")
+}
+
+// A per-agent worktree is vouched for when it shares a Git common dir with the
+// proofed source checkout, whatever that checkout's layout: the main worktree,
+// a linked worktree, or a --separate-git-dir repository. An unrelated
+// repository is refused.
+func TestPreparePerAgentCwdWriteProof_RepositoryLayouts(t *testing.T) {
+	git := func(dir string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		out, err := cmd.CombinedOutput()
+		require.NoError(t, err, "git %v: %s", args, out)
+	}
+	newRepo := func(t *testing.T, initArgs ...string) (repo string) {
+		root := testutil.CanonicalTempDir(t)
+		repo = filepath.Join(root, "repo")
+		require.NoError(t, os.MkdirAll(repo, 0o755))
+		git(repo, append([]string{"init", "-q"}, initArgs...)...)
+		git(repo, "-c", "user.email=t@example.com", "-c", "user.name=t", "-c", "commit.gpgsign=false",
+			"commit", "-q", "--allow-empty", "-m", "init")
+		git(repo, "branch", "-M", "main")
+		return repo
+	}
+	check := func(t *testing.T, source, cwd string) error {
+		resolved, dirs, cleanup, err := preparePerAgentCwdWriteProof("tok", []string{source}, source, cwd)
+		if err != nil {
+			return err
+		}
+		t.Cleanup(cleanup)
+		assert.Equal(t, cwd, resolved)
+		assert.Contains(t, dirs, cwd)
+		assert.FileExists(t, filepath.Join(cwd, dirWriteProofFilePrefix+"tok"))
+		return nil
+	}
+
+	t.Run("main worktree source", func(t *testing.T) {
+		repo := newRepo(t)
+		wt, err := worktree.AddWorktreeIn(repo, "member", "main", "")
+		require.NoError(t, err)
+		require.NoError(t, check(t, repo, wt))
+	})
+	t.Run("linked worktree source", func(t *testing.T) {
+		repo := newRepo(t)
+		source, err := worktree.AddWorktreeIn(repo, "source", "main", "")
+		require.NoError(t, err)
+		wt, err := worktree.AddWorktreeIn(source, "member", "main", "")
+		require.NoError(t, err)
+		require.NoError(t, check(t, source, wt))
+	})
+	t.Run("separate git dir", func(t *testing.T) {
+		gitDir := filepath.Join(testutil.CanonicalTempDir(t), "meta.git")
+		repo := newRepo(t, "--separate-git-dir", gitDir)
+		wt, err := worktree.AddWorktreeIn(repo, "member", "main", "")
+		require.NoError(t, err)
+		require.NoError(t, check(t, repo, wt))
+	})
+	t.Run("unrelated repository is refused", func(t *testing.T) {
+		repo := newRepo(t)
+		other := newRepo(t)
+		err := check(t, repo, other)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "does not belong to repository")
+	})
 }
