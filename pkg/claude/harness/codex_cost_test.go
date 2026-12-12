@@ -47,6 +47,8 @@ func TestCodexVirtualCostFromRollout_PricesFlagshipModels(t *testing.T) {
 	}{
 		{name: "gpt-6-astra short", model: "gpt-6-astra", contextWindow: 1050000, input: 200000, cached: 100000, output: 100000, want: 6.10},
 		{name: "gpt-6-astra long", model: "gpt-6-astra", contextWindow: 1050000, input: 300000, cached: 100000, output: 100000, want: 11.70},
+		{name: "gpt-6.3-astra short", model: "gpt-6.3-astra", contextWindow: 1050000, input: 200000, cached: 100000, output: 100000, want: 4.84},
+		{name: "gpt-6.3-astra long", model: "gpt-6.3-astra", contextWindow: 1050000, input: 300000, cached: 100000, output: 100000, want: 9.28},
 		{name: "gpt-6.2-astra short", model: "gpt-6.2-astra", contextWindow: 1050000, input: 200000, cached: 100000, output: 100000, want: 4.84},
 		{name: "gpt-6.2-astra long", model: "gpt-6.2-astra", contextWindow: 1050000, input: 300000, cached: 100000, output: 100000, want: 9.28},
 		{name: "gpt-6.2-sol short", model: "gpt-6.2-sol", contextWindow: 1050000, input: 200000, cached: 100000, output: 100000, want: 1.21},
