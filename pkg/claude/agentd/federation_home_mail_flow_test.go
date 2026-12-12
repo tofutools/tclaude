@@ -513,10 +513,16 @@ func TestFederation_HomeMailReplyOnlyAuthoritySurvivesCustody(t *testing.T) {
 	f.HaveConvWithTitle("reply-traveler", "traveler")
 	id, _, e := db.EnsureAgentForConv("reply-traveler", "test")
 	require.NoError(t, e)
-	// An already delivered outbound message grants this peer reply-only authority.
-	require.NoError(t, db.InsertFederationOutbox(db.FederationOutboxRow{EnvelopeID: "live-original", Sealed: []byte("already acknowledged"), Kind: proto.KindMail, ToInstance: sender.id.ID(), FromConv: "reply-traveler", FromAgent: id, ExpiresAt: time.Now().Add(time.Hour)}))
-	_, e = db.SettleFederationOutbox("live-original", db.FedOutboxAccepted, "")
-	require.NoError(t, e)
+	// An already delivered outbound message grants this peer reply-only
+	// authority. Seeded and settled with the outbox held: the running loop
+	// would refuse the placeholder's junk sealed bytes as a corrupt row if it
+	// saw the row queued, and a refused original confers nothing.
+	agentd.HoldFederationOutboxForTest(func() {
+		require.NoError(t, db.InsertFederationOutbox(db.FederationOutboxRow{EnvelopeID: "live-original", Sealed: []byte("already acknowledged"), Kind: proto.KindMail, ToInstance: sender.id.ID(), FromConv: "reply-traveler", FromAgent: id, ExpiresAt: time.Now().Add(time.Hour)}))
+		settled, err := db.SettleFederationOutbox("live-original", db.FedOutboxAccepted, "")
+		require.NoError(t, err)
+		require.True(t, settled, "the original must settle as accepted before any outbox pass sees it")
+	})
 	identity := db.FederationIdentity{Agent: id, Home: sender.agentdID, Hops: 1, Mail: true, Proofs: map[string]string{sender.agentdID: "proof"}}
 	require.NoError(t, db.DepartFederationIdentity("reply-traveler", sender.agentdID, host.id.ID(), "left", identity))
 	reply := sender.envelope(proto.KindMail, proto.Endpoint{Agent: id}, proto.MailPayload{Body: "reply without an export grant"})
