@@ -41,8 +41,8 @@ func planResumeDirs(in resumeDirsInput) (resumeDirs, error) {
 	launchGrants, agentDirPaths, tmpfsDirs := in.launchGrants, in.agentDirPaths, in.tmpfsDirs
 	readDirs, writeDirs, denyDirs, resumeEnv := in.readDirs, in.writeDirs, in.denyDirs, in.resumeEnv
 	// A deny covering the workspace narrows the Git grants the same way the
-	// spawn path does: the historical repository container would reopen every
-	// sibling repo beneath the deny.
+	// spawn path does: the main-worktree grant would reopen the repository
+	// beneath the deny.
 	workspaceDenied := resumeDenyCoversPath(launchGrants, resumeCwd)
 	var tclaudeLayerContractWriteDirs []string
 	if outerLayer ||

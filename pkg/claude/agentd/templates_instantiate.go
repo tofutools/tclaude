@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -468,8 +467,9 @@ func handleTemplateInstantiate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	cwd, worktreePath, resolvedRepo, codexGitCommonDir, proofDirs, ok = requireTemplateDirWriteProof(w, r, caller, body.WriteProofToken, cwd, worktreePath,
-		templateRepoAnchor(perAgentWorktrees), templatePerAgentWorktreeParent(perAgentWorktrees), codexGitCommonDir)
+	var verifiedProofToken string
+	cwd, worktreePath, resolvedRepo, codexGitCommonDir, proofDirs, verifiedProofToken, ok = requireTemplateDirWriteProof(w, r, caller, body.WriteProofToken, cwd, worktreePath,
+		templateRepoAnchor(perAgentWorktrees), codexGitCommonDir)
 	if !ok {
 		return
 	}
@@ -502,7 +502,7 @@ func handleTemplateInstantiate(w http.ResponseWriter, r *http.Request) {
 		worktreePath:      worktreePath,
 		worktreeBranch:    strings.TrimSpace(body.WorktreeBranch),
 		perAgentWorktrees: perAgentWorktrees,
-		proofToken:        strings.TrimSpace(body.WriteProofToken),
+		proofToken:        verifiedProofToken,
 		proofDirs:         proofDirs,
 		codexGitCommonDir: codexGitCommonDir,
 		descr:             descr,
@@ -553,18 +553,6 @@ func templateRepoAnchor(perAgent *db.WavePerAgentWorktrees) string {
 		return ""
 	}
 	return strings.TrimSpace(perAgent.Repo)
-}
-
-// templatePerAgentWorktreeParent returns the directory that AddWorktreeIn's
-// default `../<repo>-<branch>` paths are created under. A caller that proves
-// only the repo can still be unable to write that sibling parent, so template
-// proofing challenges this parent too.
-func templatePerAgentWorktreeParent(perAgent *db.WavePerAgentWorktrees) string {
-	repo := templateRepoAnchor(perAgent)
-	if repo == "" {
-		return ""
-	}
-	return filepath.Dir(repo)
 }
 
 func templateCodexGitCommonDir(cwd string, perAgent *db.WavePerAgentWorktrees) (string, error) {

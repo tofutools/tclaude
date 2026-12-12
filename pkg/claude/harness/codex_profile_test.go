@@ -267,26 +267,21 @@ func TestCodexAgentProfileContentIncludesDenyRules(t *testing.T) {
 // that lets a sandboxed Codex worker commit from a linked worktree without
 // making the rest of $HOME writable.
 func TestCodexAgentProfileContent_WithGitCommonDir(t *testing.T) {
-	got, err := codexAgentProfileContent(
-		"/home/dev/.tclaude/api/agentd.sock",
-		"/home/dev/.tclaude/data",
-		"/home/dev",
-		"/home/dev/git/project/.git",
-	)
+	got, err := codexAgentProfileContent("/home/dev/.tclaude/api/agentd.sock", "/home/dev/.tclaude/data", "/home/dev/git/project/.git")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	for _, want := range []string{
 		`[permissions.tclaude-agent.filesystem]`,
-		`"/home/dev/git" = "write"`,
+		`"/home/dev/git/project" = "write"`,
 		`[permissions.tclaude-agent.network]`,
 	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("profile content missing %q\n--- got ---\n%s", want, got)
 		}
 	}
-	if strings.Contains(got, `"/home/dev/git/project" = "write"`) {
-		t.Fatalf("profile should use the minimal stable ancestor grant\n%s", got)
+	if strings.Contains(got, `"/home/dev/git" = "write"`) {
+		t.Fatalf("profile must not grant the folder that contains the repository\n%s", got)
 	}
 }
 
@@ -300,7 +295,7 @@ func TestCodexAgentProfileContent_RejectsUnsafePath(t *testing.T) {
 		"/home/dev/\t/agentd.sock",       // control char
 		`/home/dev\agentd.sock`,          // backslash
 	} {
-		if _, err := codexAgentProfileContent(bad, "/home/dev/.tclaude/data", "/home/dev", ""); err == nil {
+		if _, err := codexAgentProfileContent(bad, "/home/dev/.tclaude/data", ""); err == nil {
 			t.Fatalf("expected rejection of unsafe socket path %q", bad)
 		}
 	}
@@ -310,7 +305,7 @@ func TestCodexAgentProfileContent_RejectsUnsafePath(t *testing.T) {
 		"/home/dev/\t/.tclaude",
 		`/home/dev\.tclaude`,
 	} {
-		if _, err := codexAgentProfileContent("/home/dev/.tclaude/api/agentd.sock", bad, "/home/dev", ""); err == nil {
+		if _, err := codexAgentProfileContent("/home/dev/.tclaude/api/agentd.sock", bad, ""); err == nil {
 			t.Fatalf("expected rejection of unsafe private state dir %q", bad)
 		}
 	}
@@ -320,7 +315,7 @@ func TestCodexAgentProfileContent_RejectsUnsafePath(t *testing.T) {
 		"/home/dev/project/\t.git", // control char
 		`/home/dev/project\.git`,   // backslash
 	} {
-		if _, err := codexAgentProfileContent("/home/dev/.tclaude/api/agentd.sock", "/home/dev/.tclaude/data", "/home/dev", bad); err == nil {
+		if _, err := codexAgentProfileContent("/home/dev/.tclaude/api/agentd.sock", "/home/dev/.tclaude/data", bad); err == nil {
 			t.Fatalf("expected rejection of unsafe git common dir %q", bad)
 		}
 	}
@@ -353,7 +348,7 @@ func TestEnsureCodexAgentProfile(t *testing.T) {
 
 	sock := "/home/dev/.tclaude/api/agentd.sock"
 	stateDir := "/home/dev/.tclaude/data"
-	path, err := ensureCodexAgentProfile(sock, stateDir, "/home/dev", "")
+	path, err := ensureCodexAgentProfile(sock, stateDir, "")
 	if err != nil {
 		t.Fatalf("ensure: %v", err)
 	}
@@ -365,13 +360,13 @@ func TestEnsureCodexAgentProfile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read: %v", err)
 	}
-	content, _ := codexAgentProfileContent(sock, stateDir, "/home/dev", "")
+	content, _ := codexAgentProfileContent(sock, stateDir, "")
 	if string(first) != content {
 		t.Fatalf("written content mismatch\n--- got ---\n%s\n--- want ---\n%s", first, content)
 	}
 
 	// Idempotent: second call leaves identical bytes.
-	if _, err := ensureCodexAgentProfile(sock, stateDir, "/home/dev", ""); err != nil {
+	if _, err := ensureCodexAgentProfile(sock, stateDir, ""); err != nil {
 		t.Fatalf("ensure (2nd): %v", err)
 	}
 	again, _ := os.ReadFile(path)
@@ -383,7 +378,7 @@ func TestEnsureCodexAgentProfile(t *testing.T) {
 	if err := os.WriteFile(path, []byte("garbage\n"), 0o600); err != nil {
 		t.Fatalf("corrupt: %v", err)
 	}
-	if _, err := ensureCodexAgentProfile(sock, stateDir, "/home/dev", ""); err != nil {
+	if _, err := ensureCodexAgentProfile(sock, stateDir, ""); err != nil {
 		t.Fatalf("ensure (heal): %v", err)
 	}
 	healed, _ := os.ReadFile(path)

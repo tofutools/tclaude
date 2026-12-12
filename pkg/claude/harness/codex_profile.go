@@ -108,10 +108,9 @@ func codexAgentProfilePath(name string) (string, error) {
 // codexAgentProfileContent renders the managed profile's TOML for the given
 // absolute agent-facing socket and private-state paths. When gitCommonDir is
 // non-empty, the profile grants the minimal repository root
-// GitWorktreeWriteDirs derives from it. That root covers the sibling-worktree
-// container, original/main worktree, and shared Git metadata. It lets the agent
-// create a default ../<repo>-<branch> worktree and commit from it without making the
-// rest of $HOME writable. Paths are
+// GitWorktreeWriteDirs derives from it: the original/main worktree, which holds
+// the shared Git metadata. It lets the agent commit from a linked worktree
+// without making the rest of $HOME writable. Paths are
 // embedded as TOML basic-string keys, so a path carrying a double-quote,
 // backslash, or control char is rejected rather than allowed to corrupt the
 // file (absolute Unix paths never contain those — defence in depth against a
@@ -123,7 +122,7 @@ func codexAgentProfilePath(name string) (string, error) {
 //     subtree). The canonical agentd socket lives under ~/.tclaude/api, outside
 //     that denied tree, so it stays reachable;
 //   - optionally allows writes to the minimal stable root covering the current
-//     repository and safe sibling-worktree container;
+//     repository's main worktree and shared Git metadata;
 //   - always declares the agentd socket for control-plane access and denies
 //     tclaude's tmux server socket directory. Denying the socket is the actual
 //     host-control boundary: hiding the tmux binary alone would still permit a
@@ -135,16 +134,14 @@ func codexAgentProfilePath(name string) (string, error) {
 //     deny-by-default policy so Seatbelt can carry the socket exception;
 //   - sets `default_permissions` so `codex -p <name>` activates the profile —
 //     the TUI/exec have no `-P` flag, so selection is via default_permissions.
-func codexAgentProfileContent(socketPath, privateStateDir, homeDir, gitCommonDir string) (string, error) {
+func codexAgentProfileContent(socketPath, privateStateDir, gitCommonDir string) (string, error) {
 	if gitCommonDir != "" {
 		if err := validateCodexProfilePath("git common dir", gitCommonDir); err != nil {
 			return "", err
 		}
 	}
-	// No cwd at this content-render site, so no exact-git-dir grant; homeDir is
-	// the real $HOME (privateStateDir is ~/.tclaude/data now, so its parent is
-	// no longer home — see codexAgentSandboxPaths).
-	writeDirs := GitWorktreeWriteDirs("", gitCommonDir, homeDir)
+	// No cwd at this content-render site, so no exact-git-dir grant.
+	writeDirs := GitWorktreeWriteDirs("", gitCommonDir)
 	return codexAgentProfileContentForWriteDirs(socketPath, privateStateDir, writeDirs)
 }
 
@@ -428,11 +425,11 @@ func validateCodexProfilePath(label, path string) error {
 // missing. Written 0600 (it only references a socket path, but matches the
 // private posture of the rest of ~/.codex).
 func EnsureCodexAgentProfile() (string, error) {
-	sock, privateStateDir, home, err := codexAgentSandboxPaths()
+	sock, privateStateDir, err := codexAgentSandboxPaths()
 	if err != nil {
 		return "", err
 	}
-	return ensureCodexAgentProfile(sock, privateStateDir, home, "")
+	return ensureCodexAgentProfile(sock, privateStateDir, "")
 }
 
 // EnsureCodexAgentProfileForCwd is the spawn-time variant of
@@ -443,7 +440,7 @@ func EnsureCodexAgentProfile() (string, error) {
 // root. If cwd is not in a Git repo (or git cannot answer), the base profile is
 // written.
 func EnsureCodexAgentProfileForCwd(cwd string) (string, error) {
-	sock, privateStateDir, home, err := codexAgentSandboxPaths()
+	sock, privateStateDir, err := codexAgentSandboxPaths()
 	if err != nil {
 		return "", err
 	}
@@ -451,10 +448,8 @@ func EnsureCodexAgentProfileForCwd(cwd string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	// Pass the real cwd (for the exact-git-dir grant, #963) and the real $HOME
-	// (the home guard; privateStateDir's parent is no longer home after the
-	// data/ split).
-	writeDirs := GitWorktreeWriteDirs(cwd, gitCommonDir, home)
+	// Pass the real cwd for the exact-git-dir grant (#963).
+	writeDirs := GitWorktreeWriteDirs(cwd, gitCommonDir)
 	return ensureCodexAgentProfileForWriteDirs(sock, privateStateDir, writeDirs)
 }
 
@@ -462,7 +457,7 @@ func EnsureCodexAgentProfileForCwd(cwd string) (string, error) {
 // after agentd has already resolved, proved, and pinned a Git common dir. It
 // intentionally does not recompute from cwd in the forked session launcher.
 func EnsureCodexAgentProfileForGitCommonDir(gitCommonDir string) (string, error) {
-	sock, privateStateDir, home, err := codexAgentSandboxPaths()
+	sock, privateStateDir, err := codexAgentSandboxPaths()
 	if err != nil {
 		return "", err
 	}
@@ -470,14 +465,14 @@ func EnsureCodexAgentProfileForGitCommonDir(gitCommonDir string) (string, error)
 	if gitCommonDir != "" {
 		gitCommonDir = filepath.Clean(gitCommonDir)
 	}
-	return ensureCodexAgentProfile(sock, privateStateDir, home, gitCommonDir)
+	return ensureCodexAgentProfile(sock, privateStateDir, gitCommonDir)
 }
 
 // EnsureCodexAgentProfileForWriteDirs renders the managed profile from the
 // daemon-proofed permission roots verbatim. The child must not re-derive them
 // from a path the caller could mutate between verification and launch.
 func EnsureCodexAgentProfileForWriteDirs(writeDirs []string) (string, error) {
-	sock, privateStateDir, _, err := codexAgentSandboxPaths()
+	sock, privateStateDir, err := codexAgentSandboxPaths()
 	if err != nil {
 		return "", err
 	}
@@ -533,7 +528,7 @@ func EnsureCodexAgentLaunchProfileForRules(rules CodexSandboxRules, networkAcces
 	if err != nil {
 		return "", "", err
 	}
-	sock, privateStateDir, _, err := codexAgentSandboxPaths()
+	sock, privateStateDir, err := codexAgentSandboxPaths()
 	if err != nil {
 		return "", "", err
 	}
@@ -596,25 +591,22 @@ func CodexGitCommonDir(cwd string) (string, error) {
 
 // codexAgentSandboxPaths resolves the paths the managed Codex profile pins: the
 // agent-reachable agentd socket (allowlisted), the private-state dir
-// ~/.tclaude/data (denied), and the real $HOME. home is returned explicitly —
-// rather than derived from privateStateDir — because it is the home guard for
-// GitWorktreeWriteDirs, and privateStateDir is now two levels below home
-// (~/.tclaude/data), so filepath.Dir(privateStateDir) is ~/.tclaude, not home.
-func codexAgentSandboxPaths() (socketPath, privateStateDir, homeDir string, err error) {
+// ~/.tclaude/data (denied).
+func codexAgentSandboxPaths() (socketPath, privateStateDir string, err error) {
 	socketPath = agentipc.CanonicalSocketPath()
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return "", "", "", err
+		return "", "", err
 	}
-	return socketPath, filepath.Join(home, ".tclaude", "data"), home, nil
+	return socketPath, filepath.Join(home, ".tclaude", "data"), nil
 }
 
 // ensureCodexAgentProfile is the socket-path-injected core of
 // EnsureCodexAgentProfile, split out so tests can drive it without depending
 // on the caller's $HOME layout.
-func ensureCodexAgentProfile(socketPath, privateStateDir, homeDir, gitCommonDir string) (string, error) {
-	// Base (no-cwd) path: no exact-git-dir grant; homeDir is the real $HOME.
-	writeDirs := GitWorktreeWriteDirs("", gitCommonDir, homeDir)
+func ensureCodexAgentProfile(socketPath, privateStateDir, gitCommonDir string) (string, error) {
+	// Base (no-cwd) path: no exact-git-dir grant.
+	writeDirs := GitWorktreeWriteDirs("", gitCommonDir)
 	return ensureCodexAgentProfileForWriteDirs(socketPath, privateStateDir, writeDirs)
 }
 
@@ -675,11 +667,11 @@ func codexGitCommonDir(cwd string) (string, error) {
 // canonical content EnsureCodexAgentProfile would write (current). A present
 // but non-current file is a stale/corrupt profile the next spawn self-heals.
 func CodexAgentProfileStatus() (path string, present, current bool, err error) {
-	sock, privateStateDir, home, err := codexAgentSandboxPaths()
+	sock, privateStateDir, err := codexAgentSandboxPaths()
 	if err != nil {
 		return "", false, false, err
 	}
-	baseWant, err := codexAgentProfileContent(sock, privateStateDir, home, "")
+	baseWant, err := codexAgentProfileContent(sock, privateStateDir, "")
 	if err != nil {
 		return "", false, false, err
 	}
@@ -687,7 +679,7 @@ func CodexAgentProfileStatus() (path string, present, current bool, err error) {
 	acceptable = append(acceptable, baseWant)
 	if cwd, gerr := os.Getwd(); gerr == nil {
 		if gitCommonDir, gerr := codexGitCommonDir(cwd); gerr == nil && gitCommonDir != "" {
-			if want, gerr := codexAgentProfileContent(sock, privateStateDir, home, gitCommonDir); gerr == nil {
+			if want, gerr := codexAgentProfileContent(sock, privateStateDir, gitCommonDir); gerr == nil {
 				acceptable = append(acceptable, want)
 			}
 		}

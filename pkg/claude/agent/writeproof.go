@@ -46,7 +46,10 @@ func writeProofChallengeFromError(err error) *writeProofChallenge {
 		return nil
 	}
 	ch := body.WriteProof
-	if ch.Token == "" || len(ch.Dirs) == 0 ||
+	// An empty Dirs is valid: every directory the request needs was vouched
+	// for by the daemon itself (a worktree it created for this caller), so
+	// the answer is just the retry with the token.
+	if ch.Token == "" ||
 		!strings.HasPrefix(ch.Filename, ".tclaude-") ||
 		strings.ContainsAny(ch.Filename, "/\\") ||
 		filepath.Base(ch.Filename) != ch.Filename {

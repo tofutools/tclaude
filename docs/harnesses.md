@@ -445,8 +445,11 @@ to `xhigh` for models without a max tier.
   tclaude-managed **permission profile** (`codex -p tclaude-agent-<launch>`),
   giving `workspace-write` containment plus an allow-listed agentd socket so
   the sandboxed agent can still run `tclaude agent …`, while `~/.tclaude/data` is
-  denied. When launched inside a Git repo it also grants the minimal
-  repository root needed to create and commit in sibling worktrees.
+  denied. When launched inside a Git repo it also grants the repository's
+  main worktree (which holds the shared Git metadata) and the checkout's own
+  Git admin dir, so the agent can commit from a linked worktree. It does not
+  grant the folder holding the repository; sibling worktrees are created by
+  the daemon (`tclaude agent spawn --worktree`).
 - `workspace-write` / `read-only` — raw confined Codex modes, passed through.
   No agentd-socket grant, so agents under these cannot reach `tclaude agent`.
 - `danger-full-access` — Codex's sandbox off; also what

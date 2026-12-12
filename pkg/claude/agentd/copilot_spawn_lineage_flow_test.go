@@ -506,10 +506,9 @@ func TestCopilotLineage_TemplatePathCarriesTheImplementation(t *testing.T) {
 //
 // A tclaude-layer launch derives its repository grants from the Claude `on`
 // shape whatever the harness, so a Copilot child's outer wall really does get
-// the repository container and the checkout's exact Git dir writable. The
-// challenge must therefore name them: a proof that covered only cwd would let a
-// parent confined to one worktree write every sibling repository through the
-// child.
+// the main worktree and the checkout's exact Git dir writable. The challenge
+// must therefore name them: a proof that covered only cwd would let a parent
+// confined to one worktree write the main repository through the child.
 func TestCopilotLineage_ProofCoversRepositoryWritePaths(t *testing.T) {
 	f := newCopilotFlow(t)
 	f.HaveGroup("alpha")
@@ -531,9 +530,11 @@ func TestCopilotLineage_ProofCoversRepositoryWritePaths(t *testing.T) {
 
 	gitDir, err := harness.GitDir(worktreeDir)
 	require.NoError(t, err)
-	assert.Containsf(t, ch.WriteProof.Dirs, filepath.Dir(repo),
-		"the challenge must name the repository container the outer wall makes "+
+	assert.Containsf(t, ch.WriteProof.Dirs, repo,
+		"the challenge must name the main worktree the outer wall makes "+
 			"writable, not only cwd; dirs=%v", ch.WriteProof.Dirs)
+	assert.NotContainsf(t, ch.WriteProof.Dirs, filepath.Dir(repo),
+		"the folder holding the repository is never granted; dirs=%v", ch.WriteProof.Dirs)
 	assert.Containsf(t, ch.WriteProof.Dirs, gitDir,
 		"the challenge must name the checkout's exact Git dir; dirs=%v", ch.WriteProof.Dirs)
 

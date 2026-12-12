@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -443,7 +444,7 @@ func TestSpawnDirProof_CodexManagedSpawnProvesAndPinsGitCommonDir(t *testing.T) 
 	body := map[string]any{"name": "codex-worker", "cwd": repo, "harness": harness.CodexName}
 	ch := decodeWriteProofChallenge(t,
 		agentReq(t, f, parent, http.MethodPost, "/v1/groups/alpha/spawn", body))
-	assert.ElementsMatch(t, []string{repoParent, repo, commonDir}, ch.WriteProof.Dirs)
+	assert.ElementsMatch(t, []string{repo, commonDir}, ch.WriteProof.Dirs)
 	answerChallenge(t, ch)
 	body["write_proof_token"] = ch.WriteProof.Token
 	rec := agentReq(t, f, parent, http.MethodPost, "/v1/groups/alpha/spawn", body)
@@ -480,7 +481,10 @@ func TestSpawnDirProof_ClaudeSpawnProvesAndPinsWorktreeWriteDirs(t *testing.T) {
 	}
 	ch := decodeWriteProofChallenge(t,
 		agentReq(t, f, parent, http.MethodPost, "/v1/groups/alpha/spawn", body))
-	assert.ElementsMatch(t, []string{repoParent, repo, commonDir}, ch.WriteProof.Dirs)
+	// Only the repository itself and its .git: never repoParent, the folder
+	// holding the repository (often ~/src, full of unrelated repositories).
+	assert.ElementsMatch(t, []string{repo, commonDir}, ch.WriteProof.Dirs)
+	assert.NotContains(t, ch.WriteProof.Dirs, repoParent)
 	answerChallenge(t, ch)
 	body["write_proof_token"] = ch.WriteProof.Token
 	rec := agentReq(t, f, parent, http.MethodPost, "/v1/groups/alpha/spawn", body)
@@ -620,7 +624,11 @@ func TestSpawnDirProof_TemplateInstantiateChallenged(t *testing.T) {
 	assert.Equal(t, 1, memberCount(t, "team-cast"))
 }
 
-func TestSpawnDirProof_TemplatePerAgentWorktreeRejectsUnprovedGitAdminDirs(t *testing.T) {
+// Per-agent worktrees are cut by the daemon beside the repository, and each
+// member's launch is granted its worktree and that worktree's own Git admin dir
+// (<repo>/.git/worktrees/<name>). The caller proves only the repository; the
+// daemon vouches for what it created inside it, so the members launch.
+func TestSpawnDirProof_TemplatePerAgentWorktreeVouchesDaemonCreatedDirs(t *testing.T) {
 	f := newFlow(t)
 	f.HaveGroup("alpha")
 	const parentConv = "parent-wtpa-aaaa-bbbb-cccc-111111111111"
@@ -653,8 +661,8 @@ func TestSpawnDirProof_TemplatePerAgentWorktreeRejectsUnprovedGitAdminDirs(t *te
 	}
 	ch := decodeWriteProofChallenge(t,
 		agentReq(t, f, parentConv, http.MethodPost, "/v1/templates/wt-team-proof/instantiate", body))
-	assert.ElementsMatch(t, []string{repo, parentDir, commonDir}, ch.WriteProof.Dirs,
-		"per-agent worktrees launch under sibling dirs, so the repo parent must be proofed too")
+	assert.ElementsMatch(t, []string{repo, commonDir}, ch.WriteProof.Dirs,
+		"per-agent worktrees are cut by the daemon beside the repo, so only the repo is proofed")
 	answerChallenge(t, ch)
 	body["write_proof_token"] = ch.WriteProof.Token
 	rec := agentReq(t, f, parentConv, http.MethodPost, "/v1/templates/wt-team-proof/instantiate", body)
@@ -662,8 +670,8 @@ func TestSpawnDirProof_TemplatePerAgentWorktreeRejectsUnprovedGitAdminDirs(t *te
 
 	var res instantiateResult
 	testharness.DecodeJSON(t, rec, &res)
-	require.Equal(t, 0, res.Spawned)
-	require.Equal(t, 2, res.Failed)
+	require.Equalf(t, 2, res.Spawned, "agents=%+v", res.Agents)
+	require.Equal(t, 0, res.Failed)
 	want := map[string]string{
 		"lead": filepath.Join(parentDir, "repo-wtproof-lead"),
 		"dev":  filepath.Join(parentDir, "repo-wtproof-dev"),
@@ -671,10 +679,83 @@ func TestSpawnDirProof_TemplatePerAgentWorktreeRejectsUnprovedGitAdminDirs(t *te
 	for _, a := range res.Agents {
 		wantPath := want[a.Name]
 		require.NotEmpty(t, wantPath, "unexpected agent %s", a.Name)
-		assert.Empty(t, a.ConvID)
-		assert.Contains(t, a.Error, "unproved path",
-			"daemon-created Git admin dirs must not be relabelled as caller-proved")
+		require.NotEmpty(t, a.ConvID, "agent %s: %s", a.Name, a.Error)
+		writeDirs, ok := f.World.SpawnGitWorktreeWriteDirs(a.ConvID)
+		require.True(t, ok)
+		adminDir := filepath.Join(commonDir, "worktrees", filepath.Base(wantPath))
+		assert.ElementsMatch(t, []string{repo, adminDir}, writeDirs,
+			"agent %s gets the main worktree and its own admin dir, never the folder holding the repo", a.Name)
 		assertNoDirWriteProofMarkers(t, wantPath)
+		assertNoDirWriteProofMarkers(t, adminDir)
+	}
+	assertNoDirWriteProofMarkers(t, repo)
+	assertNoDirWriteProofMarkers(t, parentDir)
+	assertNoDirWriteProofMarkers(t, commonDir)
+}
+
+// With worktree_as_cwd=false a member launches in the deployment's cwd and is
+// only assigned its per-agent worktree. It must still be able to write that
+// worktree: the launch grants it, plus its admin dir, alongside the cwd's own
+// repository grant — never the folder that holds the repository.
+func TestSpawnDirProof_TemplatePerAgentWorktreeNotCwdIsGranted(t *testing.T) {
+	f := newFlow(t)
+	f.HaveGroup("alpha")
+	const parentConv = "parent-wtpa-aaaa-bbbb-cccc-111111111111"
+	haveSpawnCapableSandboxParent(t, f, "alpha", parentConv, harness.DefaultName, harness.ClaudeSandboxInherit)
+	require.NoError(t, db.GrantAgentPermission(parentConv, agentd.PermTemplatesUse, "test"))
+	repo, parentDir := initRepoOnMain(t)
+	commonDir, err := harness.CodexGitCommonDir(repo)
+	require.NoError(t, err)
+	require.NotEmpty(t, commonDir)
+
+	createBody := map[string]any{
+		"name": "wt-team-attached",
+		"agents": []map[string]any{
+			{"name": "lead"},
+			{"name": "dev"},
+		},
+	}
+	require.Equalf(t, http.StatusCreated,
+		humanReq(t, f, http.MethodPost, "/v1/templates", createBody).Code, "create template")
+
+	body := map[string]any{
+		"group_name": "wt-attached-cast",
+		"cwd":        repo,
+		"per_agent_worktrees": map[string]any{
+			"repo":            repo,
+			"branch_prefix":   "wtattach",
+			"from_branch":     "main",
+			"worktree_as_cwd": false,
+		},
+	}
+	ch := decodeWriteProofChallenge(t,
+		agentReq(t, f, parentConv, http.MethodPost, "/v1/templates/wt-team-attached/instantiate", body))
+	assert.ElementsMatch(t, []string{repo, commonDir}, ch.WriteProof.Dirs,
+		"per-agent worktrees are cut by the daemon beside the repo, so only the repo is proofed")
+	answerChallenge(t, ch)
+	body["write_proof_token"] = ch.WriteProof.Token
+	rec := agentReq(t, f, parentConv, http.MethodPost, "/v1/templates/wt-team-attached/instantiate", body)
+	require.Equalf(t, http.StatusCreated, rec.Code, "proved instantiate; body=%s", rec.Body.String())
+
+	var res instantiateResult
+	testharness.DecodeJSON(t, rec, &res)
+	require.Equalf(t, 2, res.Spawned, "agents=%+v", res.Agents)
+	require.Equal(t, 0, res.Failed)
+	want := map[string]string{
+		"lead": filepath.Join(parentDir, "repo-wtattach-lead"),
+		"dev":  filepath.Join(parentDir, "repo-wtattach-dev"),
+	}
+	for _, a := range res.Agents {
+		wantPath := want[a.Name]
+		require.NotEmpty(t, wantPath, "unexpected agent %s", a.Name)
+		require.NotEmpty(t, a.ConvID, "agent %s: %s", a.Name, a.Error)
+		writeDirs, ok := f.World.SpawnGitWorktreeWriteDirs(a.ConvID)
+		require.True(t, ok)
+		adminDir := filepath.Join(commonDir, "worktrees", filepath.Base(wantPath))
+		assert.ElementsMatch(t, []string{repo, commonDir, wantPath, adminDir}, writeDirs,
+			"agent %s gets its cwd's repository grant and its assigned worktree, never the folder holding the repo", a.Name)
+		assertNoDirWriteProofMarkers(t, wantPath)
+		assertNoDirWriteProofMarkers(t, adminDir)
 	}
 	assertNoDirWriteProofMarkers(t, repo)
 	assertNoDirWriteProofMarkers(t, parentDir)
@@ -710,7 +791,7 @@ func TestSpawnDirProof_CodexCloneCwdOverrideProvesAndPinsGitCommonDir(t *testing
 	body := map[string]any{"no_copy_conv": true, "cwd": repo}
 	ch := decodeWriteProofChallenge(t,
 		agentReq(t, f, caller, http.MethodPost, "/v1/whoami/clone", body))
-	assert.ElementsMatch(t, []string{repoParent, repo, commonDir}, ch.WriteProof.Dirs)
+	assert.ElementsMatch(t, []string{repo, commonDir}, ch.WriteProof.Dirs)
 	answerChallenge(t, ch)
 	body["write_proof_token"] = ch.WriteProof.Token
 	rec := agentReq(t, f, caller, http.MethodPost, "/v1/whoami/clone", body)
@@ -751,7 +832,7 @@ func TestSpawnDirProof_CodexCloneCopyForwardsPinnedGitCommonDirOnResume(t *testi
 	body := map[string]any{"cwd": repo}
 	ch := decodeWriteProofChallenge(t,
 		agentReq(t, f, caller, http.MethodPost, "/v1/whoami/clone", body))
-	assert.ElementsMatch(t, []string{repoParent, repo, commonDir}, ch.WriteProof.Dirs)
+	assert.ElementsMatch(t, []string{repo, commonDir}, ch.WriteProof.Dirs)
 	answerChallenge(t, ch)
 	body["write_proof_token"] = ch.WriteProof.Token
 	rec := agentReq(t, f, caller, http.MethodPost, "/v1/whoami/clone", body)
@@ -894,7 +975,7 @@ func TestSpawnDirProof_CodexTemplateProvesAndPinsGitCommonDir(t *testing.T) {
 	body := map[string]any{"group_name": "codex-cast", "cwd": repo}
 	ch := decodeWriteProofChallenge(t,
 		agentReq(t, f, parent, http.MethodPost, "/v1/templates/codex-template/instantiate", body))
-	assert.ElementsMatch(t, []string{repoParent, repo, commonDir}, ch.WriteProof.Dirs)
+	assert.ElementsMatch(t, []string{repo, commonDir}, ch.WriteProof.Dirs)
 	answerChallenge(t, ch)
 	body["write_proof_token"] = ch.WriteProof.Token
 	rec := agentReq(t, f, parent, http.MethodPost, "/v1/templates/codex-template/instantiate", body)
@@ -1096,4 +1177,60 @@ func TestSpawnDirProof_ReadOnlyCodexChildUnderTclaudeLayerStillChallenged(t *tes
 	body["write_proof_token"] = ch.WriteProof.Token
 	rec = agentReq(t, f, parent, http.MethodPost, "/v1/groups/alpha/spawn", body)
 	require.Equalf(t, http.StatusOK, rec.Code, "proved retry must spawn; body=%s", rec.Body.String())
+}
+
+// The per-agent repository differs from the deployment cwd and keeps its Git
+// metadata outside itself (--separate-git-dir). Members' worktrees are granted
+// that metadata at launch, so the template challenge must ask for it up front,
+// and the members launch once it is proved.
+func TestSpawnDirProof_TemplatePerAgentRepoSeparateGitDirIsProved(t *testing.T) {
+	f := newFlow(t)
+	f.HaveGroup("alpha")
+	const parentConv = "parent-wtsg-aaaa-bbbb-cccc-111111111111"
+	haveSpawnCapableSandboxParent(t, f, "alpha", parentConv, harness.DefaultName, harness.ClaudeSandboxInherit)
+	require.NoError(t, db.GrantAgentPermission(parentConv, agentd.PermTemplatesUse, "test"))
+	cwdRepo, _ := initRepoOnMain(t)
+
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	repo := filepath.Join(root, "repo")
+	meta := filepath.Join(root, "meta.git")
+	require.NoError(t, os.MkdirAll(repo, 0o755))
+	for _, args := range [][]string{
+		{"init", "-q", "--separate-git-dir", meta},
+		{"-c", "user.email=t@example.com", "-c", "user.name=t", "-c", "commit.gpgsign=false",
+			"commit", "-q", "--allow-empty", "-m", "init"},
+		{"branch", "-M", "main"},
+	} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = repo
+		out, gerr := cmd.CombinedOutput()
+		require.NoError(t, gerr, "git %v: %s", args, out)
+	}
+
+	require.Equalf(t, http.StatusCreated, humanReq(t, f, http.MethodPost, "/v1/templates", map[string]any{
+		"name": "wt-team-sepgit", "agents": []map[string]any{{"name": "dev"}},
+	}).Code, "create template")
+	body := map[string]any{
+		"group_name": "wt-sepgit-cast",
+		"cwd":        cwdRepo,
+		"per_agent_worktrees": map[string]any{
+			"repo":            repo,
+			"branch_prefix":   "sepgit",
+			"from_branch":     "main",
+			"worktree_as_cwd": false,
+		},
+	}
+	ch := decodeWriteProofChallenge(t,
+		agentReq(t, f, parentConv, http.MethodPost, "/v1/templates/wt-team-sepgit/instantiate", body))
+	assert.Contains(t, ch.WriteProof.Dirs, meta,
+		"the per-agent repository's separate Git dir is granted to members, so it is proved up front")
+	assert.NotContains(t, ch.WriteProof.Dirs, root, "the folder holding the repository is never asked for")
+	answerChallenge(t, ch)
+	body["write_proof_token"] = ch.WriteProof.Token
+	rec := agentReq(t, f, parentConv, http.MethodPost, "/v1/templates/wt-team-sepgit/instantiate", body)
+	require.Equalf(t, http.StatusCreated, rec.Code, "proved instantiate; body=%s", rec.Body.String())
+	var res instantiateResult
+	testharness.DecodeJSON(t, rec, &res)
+	require.Equalf(t, 1, res.Spawned, "agents=%+v", res.Agents)
 }

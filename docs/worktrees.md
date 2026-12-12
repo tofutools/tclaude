@@ -42,7 +42,9 @@ tclaude session new -C ../myrepo-feat--my-feature --harness codex
 
 Agent spawns can also create their worktree at spawn time with `tclaude
 agent spawn --worktree` and friends — see
-[Spawning](spawning-and-lifecycle.md).
+[Spawning](spawning-and-lifecycle.md). A sandboxed agent cannot write the
+folder that holds its repository, so this is how an agent gets a sibling
+worktree: the daemon creates it on the agent's behalf.
 
 ## Restoring a worktree
 

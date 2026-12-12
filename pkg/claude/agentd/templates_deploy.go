@@ -145,8 +145,9 @@ func handleTemplateDeploy(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
 		return
 	}
-	cwd, worktreePath, resolvedRepo, codexGitCommonDir, proofDirs, ok = requireTemplateDirWriteProof(w, r, caller, body.WriteProofToken, cwd, worktreePath,
-		templateRepoAnchor(perAgentWorktrees), templatePerAgentWorktreeParent(perAgentWorktrees), codexGitCommonDir)
+	var verifiedProofToken string
+	cwd, worktreePath, resolvedRepo, codexGitCommonDir, proofDirs, verifiedProofToken, ok = requireTemplateDirWriteProof(w, r, caller, body.WriteProofToken, cwd, worktreePath,
+		templateRepoAnchor(perAgentWorktrees), codexGitCommonDir)
 	if !ok {
 		return
 	}
@@ -177,7 +178,7 @@ func handleTemplateDeploy(w http.ResponseWriter, r *http.Request) {
 		worktreePath:      worktreePath,
 		worktreeBranch:    strings.TrimSpace(body.WorktreeBranch),
 		perAgentWorktrees: perAgentWorktrees,
-		proofToken:        strings.TrimSpace(body.WriteProofToken),
+		proofToken:        verifiedProofToken,
 		proofDirs:         proofDirs,
 		codexGitCommonDir: codexGitCommonDir,
 		descr:             descr,
@@ -313,8 +314,9 @@ func handleTemplateReinforce(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
 		return
 	}
-	cwd, worktreePath, resolvedRepo, codexGitCommonDir, proofDirs, ok = requireTemplateDirWriteProof(w, r, caller, body.WriteProofToken, cwd, worktreePath,
-		templateRepoAnchor(perAgentWorktrees), templatePerAgentWorktreeParent(perAgentWorktrees), codexGitCommonDir)
+	var verifiedProofToken string
+	cwd, worktreePath, resolvedRepo, codexGitCommonDir, proofDirs, verifiedProofToken, ok = requireTemplateDirWriteProof(w, r, caller, body.WriteProofToken, cwd, worktreePath,
+		templateRepoAnchor(perAgentWorktrees), codexGitCommonDir)
 	if !ok {
 		return
 	}
@@ -339,7 +341,7 @@ func handleTemplateReinforce(w http.ResponseWriter, r *http.Request) {
 		worktreePath:      worktreePath,
 		worktreeBranch:    strings.TrimSpace(body.WorktreeBranch),
 		perAgentWorktrees: perAgentWorktrees,
-		proofToken:        strings.TrimSpace(body.WriteProofToken),
+		proofToken:        verifiedProofToken,
 		proofDirs:         proofDirs,
 		codexGitCommonDir: codexGitCommonDir,
 		intoExisting:      g,

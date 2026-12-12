@@ -2,7 +2,6 @@ package agentd
 
 import (
 	"net/http"
-	"os"
 	"strings"
 	"time"
 
@@ -59,11 +58,7 @@ func normalizeSpawnLaunchPosture(g *db.AgentGroup, p *spawnParams, groupName str
 		p.CodexGitCommonDirPinned = true
 	}
 	if p.CodexGitCommonDirPinned && !p.GitWorktreeWriteDirsPinned {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
-		}
-		p.GitWorktreeWriteDirs = harness.GitWorktreeWriteDirs(p.Cwd, p.CodexGitCommonDir, home)
+		p.GitWorktreeWriteDirs = spawnRepositoryWriteDirs(p.Cwd, p.CodexGitCommonDir, p.WorktreePath)
 		p.GitWorktreeWriteDirsPinned = true
 	}
 	if p.GitWorktreeWriteDirsPinned {

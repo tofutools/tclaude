@@ -3120,17 +3120,12 @@ func resumeGitWorktreeWriteDirs(cwd string, strictHome bool) ([]string, error) {
 	if commonDir == "" {
 		return nil, nil
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return nil, err
-	}
-	dirs := harness.GitWorktreeWriteDirs(cwd, commonDir, home)
+	dirs := harness.GitWorktreeWriteDirs(cwd, commonDir)
 	if !strictHome {
 		return dirs, nil
 	}
-	// Strict Home cannot inherit the historical whole-container grant used for
-	// direct sibling-worktree creation. Retain the active workspace plus exact
-	// Git common/admin descendants only.
+	// Strict Home cannot inherit the main-worktree grant. Retain the active
+	// workspace plus exact Git common/admin descendants only.
 	var narrow []string
 	if workspace := canonicalResumeWorkspace(cwd); workspace != "" {
 		narrow = session.AppendUniqueDir(narrow, workspace)

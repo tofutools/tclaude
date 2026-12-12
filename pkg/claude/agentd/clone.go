@@ -9,7 +9,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"os"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -1301,9 +1300,7 @@ func cloneGitWriteGrant(p cloneSpawnParams, relaunch *durableRelaunchConfig, clo
 	codexGitCommonDirPinned := spawnUsesPinnedGitCommonDir(
 		relaunch.Harness, cloneSandbox, relaunch.SandboxImplementation)
 	if codexGitCommonDirPinned && gitWriteDirs == nil {
-		if home, err := os.UserHomeDir(); err == nil {
-			gitWriteDirs = harness.GitWorktreeWriteDirs(p.Cwd, codexGitCommonDir, home)
-		}
+		gitWriteDirs = harness.GitWorktreeWriteDirs(p.Cwd, codexGitCommonDir)
 	}
 	var grantFail *spawnFailure
 	gitWriteDirs, grantFail = canonicalizeRepositoryWriteDirs(gitWriteDirs, p.ProofDirs, p.ProofToken)
@@ -1971,9 +1968,7 @@ func (co *cloneOrchestration) resolveCwdAuthority(w http.ResponseWriter) bool {
 	}
 	if spawnUsesPinnedGitCommonDir(
 		co.srcHarness, cloneSandbox, co.relaunch.SandboxImplementation) {
-		if home, err := os.UserHomeDir(); err == nil {
-			co.gitWriteDirs = harness.GitWorktreeWriteDirs(co.cwd, co.codexGitCommonDir, home)
-		}
+		co.gitWriteDirs = harness.GitWorktreeWriteDirs(co.cwd, co.codexGitCommonDir)
 	}
 	// Cloning the target in place carries only authority the target already
 	// holds, so the lifecycle permission is sufficient. A caller-selected cwd

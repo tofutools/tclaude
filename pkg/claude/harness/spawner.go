@@ -147,8 +147,9 @@ type SpawnSpec struct {
 	HarnessBuiltinMode string
 	// SandboxWriteDirs are daemon-resolved, proof-pinned repository paths that
 	// Claude Code's per-session sandbox should add through
-	// sandbox.filesystem.allowWrite. They let a sandboxed agent create default
-	// sibling worktrees and update the original worktree/shared Git metadata.
+	// sandbox.filesystem.allowWrite. They let a sandboxed agent update the
+	// original worktree/shared Git metadata (the folder holding the repository
+	// is never included; agentd creates sibling worktrees itself).
 	// Empty leaves the operator's filesystem allow-list unchanged. Codex uses
 	// its managed permission-profile file for the same grants and ignores this
 	// field.

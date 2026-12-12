@@ -8,12 +8,14 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/worktree"
 )
 
@@ -31,12 +33,15 @@ import (
 // part of the operation.
 //
 // What replaces them is the dir write-proof (spawn_dir_proof.go): an
-// AGENT caller must prove it can itself write in the repo and in the
-// directory the worktree will be created in before the daemon creates
-// anything there. That keeps the guarantee the sandbox was providing —
-// no agent gets a checkout, or a child agent rooted in one, somewhere it
-// could not have put one itself — while dropping the incidental
-// dependency on which nested paths its sandbox happens to deny. The
+// AGENT caller must prove it can itself write in the repo before the
+// daemon creates a worktree of it. It does not prove the directory the
+// worktree is created in: that is the folder holding the repo (often
+// ~/src, full of unrelated repositories), which a sandboxed agent is
+// deliberately not granted, and the daemon only ever creates the worktree
+// at its fixed, repo-derived sibling path. A later spawn into that
+// worktree is vouched for by the daemon (daemonPreparedWorktreeDirs).
+// This drops the incidental dependency on which nested paths the
+// caller's sandbox happens to deny. The
 // human operator is the trust root here as everywhere else and passes
 // straight through.
 //
@@ -83,12 +88,18 @@ const (
 // that rare case for a durable record of paths to delete, which is the
 // worse thing to get wrong.
 type preparedWorktree struct {
-	caller        string // conv-id, or "" for the human
-	group         string
-	path          string
-	branch        string
-	branchCreated bool
-	expires       time.Time
+	caller       string // conv-id, or "" for the human
+	group        string
+	path         string
+	resolvedPath string // path, symlink-resolved at creation
+	// resolvedGitDir is the worktree's own Git admin dir
+	// (<common>/worktrees/<name>), symlink-resolved at creation. A launch in
+	// the worktree is granted it, and it did not exist before the daemon
+	// created it, so it is vouched for alongside the worktree.
+	resolvedGitDir string
+	branch         string
+	branchCreated  bool
+	expires        time.Time
 }
 
 var (
@@ -163,6 +174,34 @@ func peekPreparedWorktree(token string) (preparedWorktree, bool) {
 	purgeExpiredPreparedWorktreesLocked()
 	entry, ok := preparedWorktrees[token]
 	return entry, ok
+}
+
+// daemonPreparedWorktreeDirs returns the members of dirs (symlink-resolved)
+// that are worktrees this daemon created for caller and still has registered,
+// or those worktrees' own Git admin dirs.
+// The dir write-proof treats them as proved: the caller proved the repository
+// to get them, and the daemon created the directory itself. Only a worktree
+// the daemon CREATED qualifies — a reused one, or one merely registered in a
+// repository the caller can write, could point anywhere.
+func daemonPreparedWorktreeDirs(caller string, dirs []string) []string {
+	if caller == "" || len(dirs) == 0 {
+		return nil
+	}
+	preparedWorktreesMu.Lock()
+	defer preparedWorktreesMu.Unlock()
+	purgeExpiredPreparedWorktreesLocked()
+	var out []string
+	for _, entry := range preparedWorktrees {
+		if entry.caller != caller || entry.resolvedPath == "" {
+			continue
+		}
+		for _, dir := range []string{entry.resolvedPath, entry.resolvedGitDir} {
+			if dir != "" && slices.Contains(dirs, dir) && !slices.Contains(out, dir) {
+				out = append(out, dir)
+			}
+		}
+	}
+	return out
 }
 
 func requireSpawnWorktreePermission(w http.ResponseWriter, r *http.Request, group string) (string, bool) {
@@ -262,14 +301,18 @@ func handleWorktreePrepare(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// None yet, so this request creates one. An agent caller proves it
-	// could have created it itself: the repo (which `git worktree add`
-	// writes registration data into) and the parent directory the
-	// default `../<repo>-<branch>` path lands in.
+	// None yet, so this request creates one. An agent caller proves the
+	// repo (which `git worktree add` writes registration data into). It does
+	// NOT prove the parent directory the default `../<repo>-<branch>` path
+	// lands in: that is typically a folder of unrelated repositories (~/src)
+	// which a sandboxed agent is deliberately not granted. Creating the
+	// sibling is privileged setup the daemon does on the caller's behalf, and
+	// only at that fixed, repo-derived location. A later spawn into the new
+	// worktree is vouched for by the daemon (daemonPreparedWorktreeDirs).
 	var proofToken string
 	var proofDirs []string
 	if caller != "" {
-		dirs := appendUniqueDirs([]string{root}, filepath.Dir(root))
+		dirs := []string{root}
 		resolved, proofOK := requireDirWriteProof(w, r, caller, body.WriteProofToken, dirs)
 		if !proofOK {
 			return
@@ -281,18 +324,6 @@ func handleWorktreePrepare(w http.ResponseWriter, r *http.Request) {
 			}
 			for _, raw := range dirs {
 				proofDirs = appendUniqueDirs(proofDirs, resolved[raw])
-			}
-			// The proof was taken over the parent of the RAW root; the
-			// checkout lands in the parent of the RESOLVED one, and the two
-			// differ if the root's own last component is a symlink. Assert
-			// they are the same directory rather than assuming it — the same
-			// assertion the per-agent-worktree path makes before it writes
-			// into a directory it just created.
-			if parent := filepath.Dir(root); !dirListContains(proofDirs, parent) {
-				writeError(w, http.StatusForbidden, "write_proof_failed", fmt.Sprintf(
-					"the worktree would be created in %s, which is not the directory the "+
-						"write-proof was verified in; retry to be challenged for it", parent))
-				return
 			}
 		}
 	}
@@ -327,8 +358,19 @@ func handleWorktreePrepare(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "worktree", addErr.Error())
 		return
 	}
+	resolvedPath, _ := filepath.EvalSymlinks(path)
+	// The admin dir is vouched for only inside the proved repository: its .git
+	// may be a gitfile pointing into another repository, whose metadata the
+	// caller never proved.
+	var resolvedGitDir string
+	if gitDir, gerr := harness.GitDir(path); gerr == nil && gitDir != "" {
+		if real, rerr := filepath.EvalSymlinks(gitDir); rerr == nil && pathWithin(real, root) {
+			resolvedGitDir = real
+		}
+	}
 	token := registerPreparedWorktree(preparedWorktree{
-		caller: caller, group: strings.TrimSpace(body.Group), path: path, branch: branch, branchCreated: !branchExisted,
+		caller: caller, group: strings.TrimSpace(body.Group), path: path, resolvedPath: resolvedPath,
+		resolvedGitDir: resolvedGitDir, branch: branch, branchCreated: !branchExisted,
 	})
 	writeJSON(w, http.StatusOK, agent.WorktreePrepareResponse{
 		Path: path, Branch: branch, Created: true, DiscardToken: token, LaunchDir: launchDir,

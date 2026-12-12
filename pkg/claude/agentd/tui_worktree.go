@@ -31,7 +31,8 @@ import (
 // of the caller's choosing with no proof that the caller could have created it
 // itself, which is a human move. The agent-reachable equivalent is
 // POST /v1/worktrees/prepare (spawn_worktree.go), which gates creation behind
-// the dir write-proof over the repo and the worktree's parent.
+// the dir write-proof over the repo and only creates the worktree at its
+// default, repo-derived sibling location.
 
 // tuiWorktreePath is the console-only worktree route, shared by the model, the
 // in-process mux and the standalone client's mux so the three cannot drift.

@@ -11,6 +11,8 @@ import (
 
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/harness"
+	"github.com/tofutools/tclaude/pkg/claude/worktree"
 	"github.com/tofutools/tclaude/pkg/testutil"
 )
 
@@ -154,13 +156,13 @@ func TestSpawnWaveAgents_CwdWriteProofFailureIsCountedWithoutPaths(t *testing.T)
 	wr := spawnWaveAgents(g, []db.GroupTemplateAgent{{Name: "worker"}}, nil, waveDeploy{
 		cwd:               repo,
 		perAgentWorktrees: &db.WavePerAgentWorktrees{Repo: repo, BranchPrefix: "pin/", WorktreeAsCwd: true},
-		proofToken:        "tok",
-		proofDirs:         []string{repo}, // the worktree's parent is not write-proofed
+		proofToken:        testProofToken,
+		proofDirs:         []string{filepath.Dir(repo)}, // the worktree's repository is not write-proofed
 	})
 
 	require.Len(t, wr.Results, 1)
 	res := wr.Results[0]
-	assert.Contains(t, res.Error, "prepare cwd write-proof: worktree parent ")
+	assert.Contains(t, res.Error, "prepare cwd write-proof: worktree repository ")
 	assert.Empty(t, res.ErrorKind)
 	assert.Empty(t, res.WorktreePath)
 	assert.Empty(t, res.WorktreeBranch)
@@ -185,8 +187,8 @@ func TestSpawnWaveAgents_PromptRefusalRemovesThePlantedCwdMarker(t *testing.T) {
 	}, nil, waveDeploy{
 		cwd:               repo,
 		perAgentWorktrees: &db.WavePerAgentWorktrees{Repo: repo, BranchPrefix: "pin/", WorktreeAsCwd: true},
-		proofToken:        "tok",
-		proofDirs:         []string{filepath.Dir(repo)}, // the worktrees' parent is proofed
+		proofToken:        testProofToken,
+		proofDirs:         []string{repo}, // the worktrees' repository is proofed
 	})
 
 	require.Len(t, wr.Results, 1)
@@ -196,7 +198,142 @@ func TestSpawnWaveAgents_PromptRefusalRemovesThePlantedCwdMarker(t *testing.T) {
 	worktrees, err := filepath.Glob(filepath.Join(filepath.Dir(repo), "*"))
 	require.NoError(t, err)
 	require.Greater(t, len(worktrees), 1, "the member's worktree was cut beside the repo: %v", worktrees)
-	markers, err := filepath.Glob(filepath.Join(filepath.Dir(repo), "*", dirWriteProofFilePrefix+"tok"))
+	markers, err := filepath.Glob(filepath.Join(filepath.Dir(repo), "*", dirWriteProofFilePrefix+testProofToken))
 	require.NoError(t, err)
 	assert.Empty(t, markers, "the refused member's cwd marker is removed")
+}
+
+// A per-agent worktree is vouched for when it shares a Git common dir with the
+// proofed source checkout, whatever that checkout's layout: the main worktree,
+// a linked worktree, or a --separate-git-dir repository. An unrelated
+// repository is refused.
+func TestPreparePerAgentCwdWriteProof_RepositoryLayouts(t *testing.T) {
+	git := func(dir string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		out, err := cmd.CombinedOutput()
+		require.NoError(t, err, "git %v: %s", args, out)
+	}
+	newRepo := func(t *testing.T, initArgs ...string) (repo string) {
+		root := testutil.CanonicalTempDir(t)
+		repo = filepath.Join(root, "repo")
+		require.NoError(t, os.MkdirAll(repo, 0o755))
+		git(repo, append([]string{"init", "-q"}, initArgs...)...)
+		git(repo, "-c", "user.email=t@example.com", "-c", "user.name=t", "-c", "commit.gpgsign=false",
+			"commit", "-q", "--allow-empty", "-m", "init")
+		git(repo, "branch", "-M", "main")
+		return repo
+	}
+	check := func(t *testing.T, proofDirs []string, source, cwd string) error {
+		resolved, dirs, cleanup, err := preparePerAgentWorktreeWriteProof(testProofToken, proofDirs, source, cwd)
+		if err != nil {
+			return err
+		}
+		t.Cleanup(cleanup)
+		assert.Equal(t, cwd, resolved)
+		gitDir, err := harness.GitDir(cwd)
+		require.NoError(t, err)
+		gitDir, err = filepath.EvalSymlinks(gitDir)
+		require.NoError(t, err)
+		// The worktree and its admin dir are both granted at launch, so both
+		// are vouched for and marked.
+		for _, dir := range []string{cwd, gitDir} {
+			assert.Contains(t, dirs, dir)
+			assert.FileExists(t, filepath.Join(dir, dirWriteProofFilePrefix+testProofToken))
+		}
+		cleanup()
+		assert.NoFileExists(t, filepath.Join(gitDir, dirWriteProofFilePrefix+testProofToken))
+		return nil
+	}
+
+	t.Run("main worktree source", func(t *testing.T) {
+		repo := newRepo(t)
+		wt, err := worktree.AddWorktreeIn(repo, "member", "main", "")
+		require.NoError(t, err)
+		require.NoError(t, check(t, []string{repo}, repo, wt))
+	})
+	t.Run("linked worktree source", func(t *testing.T) {
+		repo := newRepo(t)
+		source, err := worktree.AddWorktreeIn(repo, "source", "main", "")
+		require.NoError(t, err)
+		wt, err := worktree.AddWorktreeIn(source, "member", "main", "")
+		require.NoError(t, err)
+		require.NoError(t, check(t, []string{source, repo}, source, wt))
+	})
+	t.Run("separate git dir", func(t *testing.T) {
+		gitDir := filepath.Join(testutil.CanonicalTempDir(t), "meta.git")
+		repo := newRepo(t, "--separate-git-dir", gitDir)
+		wt, err := worktree.AddWorktreeIn(repo, "member", "main", "")
+		require.NoError(t, err)
+		// The template challenge proves the separate common dir too (it is the
+		// repository grant for a non-".git" common dir).
+		require.NoError(t, check(t, []string{repo, gitDir}, repo, wt))
+	})
+	t.Run("admin dir outside every proofed dir is not vouched", func(t *testing.T) {
+		// The proofed source is a linked worktree; the new worktree's admin
+		// dir lives in the main repository's .git, which was not proofed.
+		repo := newRepo(t)
+		source, err := worktree.AddWorktreeIn(repo, "source", "main", "")
+		require.NoError(t, err)
+		wt, err := worktree.AddWorktreeIn(source, "member", "main", "")
+		require.NoError(t, err)
+		_, dirs, cleanup, err := preparePerAgentWorktreeWriteProof(testProofToken, []string{source}, source, wt)
+		require.NoError(t, err)
+		t.Cleanup(cleanup)
+		gitDir, err := harness.GitDir(wt)
+		require.NoError(t, err)
+		gitDir, err = filepath.EvalSymlinks(gitDir)
+		require.NoError(t, err)
+		assert.Contains(t, dirs, wt)
+		assert.NotContains(t, dirs, gitDir)
+		assert.NoFileExists(t, filepath.Join(gitDir, dirWriteProofFilePrefix+testProofToken))
+	})
+	t.Run("unrelated repository is refused", func(t *testing.T) {
+		repo := newRepo(t)
+		other := newRepo(t)
+		err := check(t, []string{repo}, repo, other)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "does not belong to repository")
+	})
+}
+
+// testProofToken has the shape of a daemon-minted write-proof token.
+const testProofToken = "0123456789abcdef0123456789abcdef"
+
+func TestPreparePerAgentWorktreeWriteProof_RejectsMalformedToken(t *testing.T) {
+	_, _, _, err := preparePerAgentWorktreeWriteProof("../x", nil, t.TempDir(), t.TempDir())
+	require.Error(t, err)
+}
+
+// A per-agent worktree is a checkout of a branch the caller may control, and
+// the caller knows the proof token. A symlink committed at the marker name must
+// fail the proof, not be followed: the daemon must never truncate its target.
+func TestPreparePerAgentWorktreeWriteProof_RefusesPlantedMarkerSymlink(t *testing.T) {
+	root := testutil.CanonicalTempDir(t)
+	repo := filepath.Join(root, "repo")
+	require.NoError(t, os.MkdirAll(repo, 0o755))
+	for _, args := range [][]string{
+		{"init", "-q"},
+		{"-c", "user.email=t@example.com", "-c", "user.name=t", "-c", "commit.gpgsign=false",
+			"commit", "-q", "--allow-empty", "-m", "init"},
+		{"branch", "-M", "main"},
+	} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = repo
+		out, err := cmd.CombinedOutput()
+		require.NoError(t, err, "git %v: %s", args, out)
+	}
+	wt, err := worktree.AddWorktreeIn(repo, "member", "main", "")
+	require.NoError(t, err)
+
+	victim := filepath.Join(root, "victim")
+	require.NoError(t, os.WriteFile(victim, []byte("keep me"), 0o600))
+	require.NoError(t, os.Symlink(victim, filepath.Join(wt, dirWriteProofFilePrefix+testProofToken)))
+
+	_, _, _, err = preparePerAgentWorktreeWriteProof(testProofToken, []string{repo}, repo, wt)
+	require.Error(t, err)
+	got, err := os.ReadFile(victim)
+	require.NoError(t, err)
+	assert.Equal(t, "keep me", string(got), "the symlink target must not be truncated")
 }

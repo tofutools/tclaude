@@ -1089,18 +1089,15 @@ func gitWorktreeWriteDirs(params *NewParams, harnessName, harnessBuiltinMode, cw
 	if params.GitWorktreeWriteDirsPinned {
 		return append([]string(nil), params.GitWorktreeWriteDirs...)
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return nil
-	}
 	commonDir := params.CodexGitCommonDir
 	if !params.CodexGitCommonDirPinned {
+		var err error
 		commonDir, err = harness.GitCommonDir(cwd)
 		if err != nil {
 			return nil
 		}
 	}
-	return harness.GitWorktreeWriteDirs(cwd, commonDir, home)
+	return harness.GitWorktreeWriteDirs(cwd, commonDir)
 }
 
 func spawnSandboxUsesGitWriteDirs(harnessName, harnessBuiltinMode string) bool {
@@ -1272,11 +1269,7 @@ func ensureCodexManagedProfileWithSnapshot(params *NewParams, cwd, launchID stri
 	if params.GitWorktreeWriteDirsPinned {
 		writeDirs = append([]string(nil), params.GitWorktreeWriteDirs...)
 	} else if params.CodexGitCommonDirPinned && params.CodexGitCommonDir != "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", "", nil, err
-		}
-		writeDirs = harness.GitWorktreeWriteDirs(cwd, params.CodexGitCommonDir, home)
+		writeDirs = harness.GitWorktreeWriteDirs(cwd, params.CodexGitCommonDir)
 	} else if params.CodexGitCommonDirPinned {
 		writeDirs = nil
 	} else {
@@ -1285,21 +1278,13 @@ func ensureCodexManagedProfileWithSnapshot(params *NewParams, cwd, launchID stri
 			return "", "", nil, err
 		}
 		gitCommonDir = commonDir
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", "", nil, err
-		}
-		writeDirs = harness.GitWorktreeWriteDirs(cwd, commonDir, home)
+		writeDirs = harness.GitWorktreeWriteDirs(cwd, commonDir)
 	}
 	if sandboxDenyCoversPath(effectiveSandbox, cwd) {
-		// The historical repository grant is the main repository's whole
-		// container so an agent can create sibling worktrees directly. That is
-		// incompatible with a deny covering the workspace: it would reopen every
-		// sibling repo and arbitrary sibling file beneath the deny. Keep only the
-		// active cwd and exact daemon-verified Git common/admin identities. Direct
-		// sibling-worktree creation is intentionally unavailable under this
-		// posture; tclaude must broker it before launch instead of granting the
-		// container.
+		// The repository grant is the main worktree, which is incompatible with
+		// a deny covering the workspace: it would reopen arbitrary repository
+		// files beneath the deny. Keep only the active cwd and exact
+		// daemon-verified Git common/admin identities.
 		writeDirs = denyNarrowedGitWriteDirs(cwd, gitCommonDir, writeDirs)
 	}
 	launchContractReadDirs := sandboxLaunchContractReadDirs(effectiveSandbox, append([]string{cwd}, writeDirs...)...)
