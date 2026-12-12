@@ -46,10 +46,10 @@ export async function answerDecision(fetchImpl, id, choice, note = '') {
   if (!response.ok) throw new Error((await response.text?.()) || `${response.status}`);
 }
 
-const shown = (attachment) => !!(attachment?.previewable || attachment?.video);
+const shown = (attachment) => !!(attachment?.previewable || attachment?.video || attachment?.audio);
 
 // optionPictures is each option's picture (an attached image or video the
-// agent paired it with), or null; [] when no option has one.
+// agent paired it with; an audio file shows as a note), or null; [] when no option has one.
 export function optionPictures(decision) {
   const ids = decision.option_attachments || [];
   const all = messageAttachments(decision);
@@ -97,6 +97,7 @@ export function previewOptions(decision, max = 2) {
 
 function MediaThumb({ source, attachment }) {
   if (attachment.video) return html`<span class="decision-thumb-video" aria-hidden="true">▶</span>`;
+  if (attachment.audio) return html`<span class="decision-thumb-video decision-thumb-audio" aria-hidden="true">♪</span>`;
   return html`<img src=${source.href(attachment)} alt="" loading="lazy" decoding="async" />`;
 }
 

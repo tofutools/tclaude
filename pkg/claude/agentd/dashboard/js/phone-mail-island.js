@@ -110,7 +110,12 @@ export function desktopReader(message, folder) {
   return !!peerOfMessage(message) || !!awayTicket(message) || String(message.group || '').startsWith('federation:');
 }
 
-const fileIcon = (file) => (String(file.content_type || '').startsWith('image/') || file.previewable ? '🖼' : '📄');
+const fileIcon = (file) => {
+  const type = String(file.content_type || '');
+  if (type.startsWith('image/') || file.previewable) return '🖼';
+  if (file.audio || (!file.video && type.startsWith('audio/'))) return '🎵';
+  return '📄';
+};
 const fileLabel = (file) => [file.filename || 'file', attachmentSize(file.size_bytes)].filter(Boolean).join(' · ');
 
 function AttachmentChips({ message }) {

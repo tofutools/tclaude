@@ -944,6 +944,7 @@ type dashboardHumanMessageAttachment struct {
 	Previewable bool   `json:"previewable,omitempty"`
 	Markdown    bool   `json:"markdown,omitempty"`
 	Video       bool   `json:"video,omitempty"`
+	Audio       bool   `json:"audio,omitempty"`
 }
 
 func dashboardHumanMessageAttachmentView(messageID int64, a *db.HumanMessageAttachment) *dashboardHumanMessageAttachment {
@@ -959,6 +960,7 @@ func dashboardHumanMessageAttachmentView(messageID int64, a *db.HumanMessageAtta
 		Previewable: humanMessageAttachmentPreviewable(a),
 		Markdown:    humanMessageAttachmentMarkdown(a),
 		Video:       humanMessageAttachmentVideoType(a) != "",
+		Audio:       humanMessageAttachmentAudioType(a) != "",
 	}
 }
 
@@ -1150,17 +1152,22 @@ func humanMessageAttachmentVideoType(a *db.HumanMessageAttachment) string {
 	if a == nil || !declaresVideo(a) {
 		return ""
 	}
-	cacheKey := humanMessageAttachmentVideoCacheKey(a.StoragePath)
+	return sniffHumanMessageAttachmentHeader(a.StoragePath, "#video", sniffVideoContainer)
+}
+
+// sniffHumanMessageAttachmentHeader runs sniff over the first bytes of the
+// stored file and caches the verdict under storagePath and kind, so one
+// completed sniff serves every later dashboard poll (the image probe's
+// caching contract).
+func sniffHumanMessageAttachmentHeader(storagePath, kind string, sniff func([]byte) string) string {
+	cacheKey := storagePath + "\x00" + kind
 	humanMessageAttachmentVideoCache.Lock()
-	videoType, ok := humanMessageAttachmentVideoCache.entries[cacheKey]
+	verdict, ok := humanMessageAttachmentVideoCache.entries[cacheKey]
 	humanMessageAttachmentVideoCache.Unlock()
 	if ok {
-		return videoType
+		return verdict
 	}
-
-	// Same caching contract as the image probe: one completed sniff serves
-	// every later dashboard poll.
-	f, err := os.Open(a.StoragePath)
+	f, err := os.Open(storagePath)
 	if err != nil {
 		return ""
 	}
@@ -1170,7 +1177,7 @@ func humanMessageAttachmentVideoType(a *db.HumanMessageAttachment) string {
 	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
 		return ""
 	}
-	videoType = sniffVideoContainer(header[:n])
+	verdict = sniff(header[:n])
 	humanMessageAttachmentVideoCache.Lock()
 	if len(humanMessageAttachmentVideoCache.entries) >= maxHumanMessageAttachmentPreviewCacheEntries {
 		for key := range humanMessageAttachmentVideoCache.entries {
@@ -1178,20 +1185,107 @@ func humanMessageAttachmentVideoType(a *db.HumanMessageAttachment) string {
 			break
 		}
 	}
-	humanMessageAttachmentVideoCache.entries[cacheKey] = videoType
+	humanMessageAttachmentVideoCache.entries[cacheKey] = verdict
 	humanMessageAttachmentVideoCache.Unlock()
-	return videoType
+	return verdict
 }
 
 // declaresVideo reports whether the attachment presents itself as a video, by
 // media type or by filename extension; either alone is enough, for the reason
 // given on humanMessageAttachmentVideoType.
 func declaresVideo(a *db.HumanMessageAttachment) bool {
-	if mediaType, _, err := mime.ParseMediaType(a.ContentType); err == nil && strings.HasPrefix(mediaType, "video/") {
-		return true
+	return declaredMediaKind(a) == "video"
+}
+
+// declaresAudio is declaresVideo for audio.
+func declaresAudio(a *db.HumanMessageAttachment) bool {
+	return declaredMediaKind(a) == "audio"
+}
+
+// declaredMediaKind is "video", "audio" or "": a video/ or audio/ media type
+// decides first, so an audio/webm file is audio although .webm is a video
+// extension, and a video/ogg one video although .ogg is an audio one; any
+// other type (often application/octet-stream) leaves it to the extension.
+func declaredMediaKind(a *db.HumanMessageAttachment) string {
+	if mediaType, _, err := mime.ParseMediaType(a.ContentType); err == nil {
+		switch {
+		case strings.HasPrefix(mediaType, "video/"):
+			return "video"
+		case strings.HasPrefix(mediaType, "audio/"):
+			return "audio"
+		}
 	}
-	_, ok := videoHumanAttachmentExtensions[strings.ToLower(filepath.Ext(a.Filename))]
-	return ok
+	ext := strings.ToLower(filepath.Ext(a.Filename))
+	if _, ok := videoHumanAttachmentExtensions[ext]; ok {
+		return "video"
+	}
+	if _, ok := audioHumanAttachmentExtensions[ext]; ok {
+		return "audio"
+	}
+	return ""
+}
+
+// humanMessageAttachmentAudioType is humanMessageAttachmentVideoType for the
+// dashboard's audio player: the media type of the audio format the file's
+// bytes start with, for a file that presents itself as audio ("" means no).
+// The allowlist is the formats browsers play natively; anything else stays a
+// download. As for video, only the container is checked.
+func humanMessageAttachmentAudioType(a *db.HumanMessageAttachment) string {
+	if a == nil || !declaresAudio(a) {
+		return ""
+	}
+	return sniffHumanMessageAttachmentHeader(a.StoragePath, "#audio", sniffAudioContainer)
+}
+
+// humanMessageAttachmentMediaType is the type a confirmed video or audio file
+// is served as, so its player gets a type it knows; "" for anything else.
+func humanMessageAttachmentMediaType(a *db.HumanMessageAttachment) string {
+	if videoType := humanMessageAttachmentVideoType(a); videoType != "" {
+		return videoType
+	}
+	return humanMessageAttachmentAudioType(a)
+}
+
+var audioHumanAttachmentExtensions = map[string]struct{}{
+	".aac":  {},
+	".flac": {},
+	".m4a":  {},
+	".mp3":  {},
+	".oga":  {},
+	".ogg":  {},
+	".opus": {},
+	".wav":  {},
+	".weba": {},
+}
+
+// sniffAudioContainer maps a file header to the media type of the audio
+// format it starts with, or "" when it is not one browsers play natively.
+func sniffAudioContainer(header []byte) string {
+	switch {
+	case len(header) >= 3 && bytes.Equal(header[:3], []byte("ID3")):
+		return "audio/mpeg" // an MP3 opening with its ID3 tag
+	case len(header) >= 2 && header[0] == 0xff && header[1]&0xe0 == 0xe0:
+		// An MPEG audio frame sync. Layer bits 00 mean ADTS, raw AAC.
+		if header[1]&0x06 == 0 {
+			return "audio/aac"
+		}
+		return "audio/mpeg"
+	case len(header) >= 12 && bytes.Equal(header[4:8], []byte("ftyp")):
+		switch string(header[8:12]) {
+		case "avif", "avis", "heic", "heix", "mif1", "msf1":
+			return ""
+		}
+		return "audio/mp4"
+	case len(header) >= 4 && bytes.Equal(header[:4], []byte("OggS")):
+		return "audio/ogg" // Vorbis or Opus
+	case len(header) >= 12 && bytes.Equal(header[:4], []byte("RIFF")) && bytes.Equal(header[8:12], []byte("WAVE")):
+		return "audio/wav"
+	case len(header) >= 4 && bytes.Equal(header[:4], []byte("fLaC")):
+		return "audio/flac"
+	case len(header) >= 4 && bytes.Equal(header[:4], []byte{0x1a, 0x45, 0xdf, 0xa3}):
+		return "audio/webm"
+	}
+	return ""
 }
 
 var videoHumanAttachmentExtensions = map[string]struct{}{
@@ -1231,10 +1325,6 @@ var humanMessageAttachmentVideoCache = struct {
 	sync.Mutex
 	entries map[string]string
 }{entries: make(map[string]string)}
-
-func humanMessageAttachmentVideoCacheKey(storagePath string) string {
-	return storagePath + "\x00#video"
-}
 
 // humanMessageAttachmentMarkdownCacheKey shares the preview cache with the
 // image probe. The discriminator cannot collide with an image key, whose second

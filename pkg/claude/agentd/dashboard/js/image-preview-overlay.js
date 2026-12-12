@@ -74,11 +74,26 @@ function useStageBox(stageRef, open) {
 // ImageAttachmentPreview is a notification file's thumbnail (or a video's
 // poster) in its attachment card, on both the quick notification drawer and
 // Messages; a click opens the media viewer on it.
-export function ImageAttachmentPreview({ messageID, attachment: launcherAttachment, siblings = [], surface = 'attachment', videoTrigger = false }) {
+export function ImageAttachmentPreview({ messageID, attachment: launcherAttachment, siblings = [], surface = 'attachment', videoTrigger = false, audioTrigger = false }) {
   const [open, setOpen] = useState(false);
-  if (videoTrigger ? !launcherAttachment?.video : !launcherAttachment?.previewable) return null;
+  const wanted = audioTrigger ? launcherAttachment?.audio && !launcherAttachment?.video
+    : videoTrigger ? launcherAttachment?.video : launcherAttachment?.previewable;
+  if (!wanted) return null;
   const source = messageFileSource(messageID);
   const thumb = source.href(launcherAttachment);
+  if (audioTrigger) {
+    // No thumbnail to fetch: a still card with the audio glyph, which opens
+    // the player (it never starts playing by itself).
+    return html`<${Fragment}>
+      <button data-ui-exempt type="button" class="human-attachment-preview-trigger audio-preview-trigger"
+        onClick=${() => setOpen(true)} aria-label=${`Listen to ${launcherAttachment.filename || 'attachment'}`}>
+        <span class="human-attachment-preview-thumb audio-preview-thumb" aria-hidden="true"><${AudioGlyph} /></span>
+        <span class="human-attachment-preview-label">Listen</span>
+      </button>
+      ${open && html`<${MediaViewer} source=${source} attachment=${launcherAttachment} siblings=${siblings}
+        surface=${surface} onClose=${() => setOpen(false)} />`}
+    </${Fragment}>`;
+  }
   return html`<${Fragment}>
     <button data-ui-exempt type="button" class=${`human-attachment-preview-trigger${videoTrigger ? ' video-preview-trigger' : ''}`}
       onClick=${() => setOpen(true)} aria-label=${`${videoTrigger ? 'Play' : 'Preview'} ${launcherAttachment.filename || 'attachment'}`}>
@@ -92,7 +107,14 @@ export function ImageAttachmentPreview({ messageID, attachment: launcherAttachme
   </${Fragment}>`;
 }
 
-// MediaViewer is the attachment viewer for images and videos: the dialog
+// AudioGlyph is the audio file's mark (a note), on the card and in the player.
+export function AudioGlyph() {
+  return html`<svg class="audio-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></svg>`;
+}
+
+// MediaViewer is the attachment viewer for images, videos and audio: the dialog
 // itself, open while it is mounted, on `attachment` among `siblings` (the
 // files it steps through with ‹ ›, those with a media viewer). `source`
 // (attachment-source.js) says where the files are read from: a message's
@@ -109,6 +131,11 @@ export function MediaViewer({ source, attachment: launcherAttachment, siblings =
   const attachment = items[selected] || launcherAttachment;
   const index = items.indexOf(attachment);
   const video = Boolean(attachment?.video);
+  // An audio file gets the player without a picture. It never autoplays.
+  const audio = !video && Boolean(attachment?.audio);
+  // player: a native media element owns the stage (no zoom, no pan, plain
+  // arrows seek).
+  const player = video || audio;
   const [meta, setMeta] = useState(null);
   const open = true;
   const [loadState, setLoadState] = useState('idle');
@@ -199,7 +226,7 @@ export function MediaViewer({ source, attachment: launcherAttachment, siblings =
 
   useZoomGestures({
     targetRef: dialogRef,
-    enabled: open && !video && loadState === 'ready',
+    enabled: open && !player && loadState === 'ready',
     shouldHandle: topmost,
     onZoom: (factor, point) => zoomTo((value) => value * factor, point),
     onKey: (action) => {
@@ -215,7 +242,7 @@ export function MediaViewer({ source, attachment: launcherAttachment, siblings =
   // the stage natively.
   useTouchZoom({
     targetRef: stageRef,
-    enabled: open && !video && loadState === 'ready',
+    enabled: open && !player && loadState === 'ready',
     shouldHandle: topmost,
     onZoom: (factor, point) => zoomTo((value) => value * factor, point),
     onDoubleTap: (point) => toggleZoomAt(point),
@@ -229,14 +256,14 @@ export function MediaViewer({ source, attachment: launcherAttachment, siblings =
     if (!open || items.length < 2) return undefined;
     const onKeyDown = (event) => {
       if (!topmost()) return;
-      const step = attachmentNavigationStep(event, video);
+      const step = attachmentNavigationStep(event, player);
       if (!step) return;
       event.preventDefault();
       navigate(step);
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [open, video, index, siblings]);
+  }, [open, player, index, siblings]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -251,11 +278,11 @@ export function MediaViewer({ source, attachment: launcherAttachment, siblings =
     // file into a blob: URL that href() then returns.
     source.check(attachment).then((state) => {
       if (!active) return;
-      if (state === 'ready') setLoadState(video ? 'ready' : 'loading');
+      if (state === 'ready') setLoadState(player ? 'ready' : 'loading');
       else setLoadState(state === 'gone' ? 'gone' : 'error');
     });
     return () => { active = false; };
-  }, [fileKey, open, video]);
+  }, [fileKey, open, player]);
 
   // Double-click toggles between fit and a closer look at the clicked point:
   // actual pixels for an image that fit had to shrink, double size otherwise.
@@ -307,50 +334,61 @@ export function MediaViewer({ source, attachment: launcherAttachment, siblings =
     ? { width: `${natural.w * effective}px`, height: `${natural.h * effective}px` }
     : undefined;
   const ready = loadState === 'ready';
+  const mode = video ? ' video-preview' : audio ? ' audio-preview' : '';
+  const duration = meta ? formatDuration(meta.duration) : '';
+  const metaDetails = meta ? [meta.w ? `${meta.w}×${meta.h}` : '', duration].filter(Boolean).map((part) => ` · ${part}`).join('') : '';
 
-  return html`<div ref=${overlayRef} class=${`modal-overlay show image-preview-overlay${video ? ' video-preview-overlay' : ''}`}
+  return html`<div ref=${overlayRef} class=${`modal-overlay show image-preview-overlay${mode ? `${mode}-overlay` : ''}`}
       onMouseDown=${(event) => {
         if (event.target === event.currentTarget && isTopmostOverlay(overlayRef.current)) {
           event.preventDefault();
           close();
         }
       }}>
-      <div ref=${dialogRef} class=${`image-preview-dialog${video ? ' video-preview-dialog' : ''}`} role="dialog" aria-modal="true"
+      <div ref=${dialogRef} class=${`image-preview-dialog${mode ? `${mode}-dialog` : ''}`} role="dialog" aria-modal="true"
         aria-labelledby=${titleID} aria-describedby=${detailsID} style=${dialogStyle}
         data-display=${view.display}>
         <header class="image-preview-header">
           <div class="image-preview-heading">
             <h2 id=${titleID}>${filename}</h2>
-            <span id=${detailsID}>${attachment.content_type || 'image'} · ${attachmentSize(attachment.size_bytes)}${natural ? ` · ${natural.w}×${natural.h}` : ''}${meta ? ` · ${meta.w}×${meta.h} · ${formatDuration(meta.duration)}` : ''}</span>
+            <span id=${detailsID}>${attachment.content_type || 'image'} · ${attachmentSize(attachment.size_bytes)}${natural ? ` · ${natural.w}×${natural.h}` : ''}${metaDetails}</span>
           </div>
           <div class="image-preview-header-actions">
             ${items.length > 1 && html`<div role="group" class="attachment-preview-nav" aria-label="Message attachments">
               <button data-ui-exempt type="button" class="viewer-display-button attachment-preview-step"
                 onClick=${() => navigate(-1)} aria-label="Previous attachment"
-                title=${video ? 'Previous attachment (Shift+Left)' : 'Previous attachment (Left or Shift+Left)'}><${Chevron} dir="left" /></button>
+                title=${player ? 'Previous attachment (Shift+Left)' : 'Previous attachment (Left or Shift+Left)'}><${Chevron} dir="left" /></button>
               <span class="attachment-preview-position" role="status" aria-live="polite" aria-atomic="true">${index + 1} of ${items.length}</span>
               <button data-ui-exempt type="button" class="viewer-display-button attachment-preview-step"
                 onClick=${() => navigate(1)} aria-label="Next attachment"
-                title=${video ? 'Next attachment (Shift+Right)' : 'Next attachment (Right or Shift+Right)'}><${Chevron} dir="right" /></button>
+                title=${player ? 'Next attachment (Shift+Right)' : 'Next attachment (Right or Shift+Right)'}><${Chevron} dir="right" /></button>
             </div>`}
             ${loadState !== 'gone' && href && html`<a class="image-preview-download" href=${href} download=${filename}
               title=${downloadTitle}>Download</a>`}
             <${ViewerDisplayButtons} ...${view} />
             <button data-ui-exempt ref=${closeRef} type="button" class="image-preview-close"
-              onClick=${close} aria-label=${video ? 'Close video player' : 'Close image preview'} title="Close (Esc)">×</button>
+              onClick=${close} aria-label=${video ? 'Close video player' : audio ? 'Close audio player' : 'Close image preview'} title="Close (Esc)">×</button>
           </div>
         </header>
-        <div ref=${stageRef} class=${`image-preview-stage${video ? ' video-preview-stage' : ''}`} data-pannable=${!video && pannable} data-panning=${panning}
-          tabIndex="0" role="region" onPointerDown=${video ? undefined : onStagePointerDown}
-          aria-label=${video ? 'Video player' : 'Image canvas; pinch, Ctrl+scroll or + and − to zoom; drag or scroll to pan'}>
-          ${video ? html`<${PlayerState} state=${loadState} />` : html`<${PreviewState} state=${loadState} />`}
+        <div ref=${stageRef} class=${`image-preview-stage${mode ? `${mode}-stage` : ''}`} data-pannable=${!player && pannable} data-panning=${panning}
+          tabIndex="0" role="region" onPointerDown=${player ? undefined : onStagePointerDown}
+          aria-label=${video ? 'Video player' : audio ? 'Audio player' : 'Image canvas; pinch, Ctrl+scroll or + and − to zoom; drag or scroll to pan'}>
+          ${player ? html`<${PlayerState} state=${loadState} kind=${audio ? 'audio' : 'video'} />` : html`<${PreviewState} state=${loadState} />`}
+          ${audio && ready && html`<div class="audio-preview-card">
+            <span class="audio-preview-icon" aria-hidden="true"><${AudioGlyph} /></span>
+            <span class="audio-preview-name">${filename}</span>
+            <span class="audio-preview-meta">${[attachmentSize(attachment.size_bytes), duration].filter(Boolean).join(' · ')}</span>
+            <audio key=${href} class="audio-preview-audio" src=${href} controls preload="metadata" aria-label=${filename}
+              onLoadedMetadata=${(event) => setMeta({ duration: event.currentTarget.duration })}
+              onError=${() => setLoadState('error')}></audio>
+          </div>`}
           ${video && ready && html`<video key=${href} class="video-preview-video" src=${href}
             controls autoplay playsInline preload="auto" aria-label=${filename}
             onLoadedMetadata=${(event) => {
               const { videoWidth: w, videoHeight: h, duration } = event.currentTarget;
               setMeta({ w, h, duration });
             }} onError=${() => setLoadState('error')}></video>`}
-          ${!video && (loadState === 'loading' || ready) && html`<img key=${href} ref=${imageRef}
+          ${!player && (loadState === 'loading' || ready) && html`<img key=${href} ref=${imageRef}
             class="image-preview-image" src=${href} alt=${filename} draggable="false"
             data-sized=${Boolean(natural)} style=${imageStyle}
             onDblClick=${onImageDoubleClick}
@@ -361,7 +399,7 @@ export function MediaViewer({ source, attachment: launcherAttachment, siblings =
             }}
             onError=${() => setLoadState('error')} />`}
         </div>
-        ${!video && html`<footer class="image-preview-footer">
+        ${!player && html`<footer class="image-preview-footer">
           <span class="image-preview-footer-file">${filename}</span>
           <span class="image-preview-footer-size">${attachmentSize(attachment.size_bytes)}</span>
           <span class="grow"></span>
@@ -379,7 +417,7 @@ export function MediaViewer({ source, attachment: launcherAttachment, siblings =
             aria-pressed=${scale !== null && Math.abs(scale - 1) < 1e-4}
             aria-label="Actual size" title="Actual size (100%)">1:1</button>
         </footer>`}
-        <${DialogResizer} ...${resizerProps} label=${video ? 'Resize the video player' : 'Resize the image viewer'} />
+        <${DialogResizer} ...${resizerProps} label=${video ? 'Resize the video player' : audio ? 'Resize the audio player' : 'Resize the image viewer'} />
       </div>
     </div>`;
 }
