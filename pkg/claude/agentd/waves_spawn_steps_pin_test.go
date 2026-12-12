@@ -305,3 +305,35 @@ func TestPreparePerAgentWorktreeWriteProof_RejectsMalformedToken(t *testing.T) {
 	_, _, _, err := preparePerAgentWorktreeWriteProof("../x", nil, t.TempDir(), t.TempDir())
 	require.Error(t, err)
 }
+
+// A per-agent worktree is a checkout of a branch the caller may control, and
+// the caller knows the proof token. A symlink committed at the marker name must
+// fail the proof, not be followed: the daemon must never truncate its target.
+func TestPreparePerAgentWorktreeWriteProof_RefusesPlantedMarkerSymlink(t *testing.T) {
+	root := testutil.CanonicalTempDir(t)
+	repo := filepath.Join(root, "repo")
+	require.NoError(t, os.MkdirAll(repo, 0o755))
+	for _, args := range [][]string{
+		{"init", "-q"},
+		{"-c", "user.email=t@example.com", "-c", "user.name=t", "-c", "commit.gpgsign=false",
+			"commit", "-q", "--allow-empty", "-m", "init"},
+		{"branch", "-M", "main"},
+	} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = repo
+		out, err := cmd.CombinedOutput()
+		require.NoError(t, err, "git %v: %s", args, out)
+	}
+	wt, err := worktree.AddWorktreeIn(repo, "member", "main", "")
+	require.NoError(t, err)
+
+	victim := filepath.Join(root, "victim")
+	require.NoError(t, os.WriteFile(victim, []byte("keep me"), 0o600))
+	require.NoError(t, os.Symlink(victim, filepath.Join(wt, dirWriteProofFilePrefix+testProofToken)))
+
+	_, _, _, err = preparePerAgentWorktreeWriteProof(testProofToken, []string{repo}, repo, wt)
+	require.Error(t, err)
+	got, err := os.ReadFile(victim)
+	require.NoError(t, err)
+	assert.Equal(t, "keep me", string(got), "the symlink target must not be truncated")
+}

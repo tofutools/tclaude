@@ -614,11 +614,17 @@ func preparePerAgentWorktreeWriteProof(token string, proofDirs []string, repo, w
 	}
 	dirs := append([]string{}, proofDirs...)
 	for _, dir := range vouched {
+		// O_EXCL: the worktree is a fresh checkout of a branch the caller may
+		// control, and the caller knows the token, so an entry already at the
+		// marker path (a committed symlink, say) must fail the call rather than
+		// be followed and truncated.
 		marker := filepath.Join(dir, dirWriteProofFilePrefix+token)
-		if err := os.WriteFile(marker, nil, 0o600); err != nil {
+		f, err := os.OpenFile(marker, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		if err != nil {
 			cleanup()
 			return "", nil, nil, err
 		}
+		_ = f.Close()
 		markers = append(markers, marker)
 		dirs = appendUniqueDirs(dirs, dir)
 	}
