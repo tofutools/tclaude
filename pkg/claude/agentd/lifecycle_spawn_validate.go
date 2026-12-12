@@ -58,7 +58,7 @@ func normalizeSpawnLaunchPosture(g *db.AgentGroup, p *spawnParams, groupName str
 		p.CodexGitCommonDirPinned = true
 	}
 	if p.CodexGitCommonDirPinned && !p.GitWorktreeWriteDirsPinned {
-		p.GitWorktreeWriteDirs = harness.GitWorktreeWriteDirs(p.Cwd, p.CodexGitCommonDir)
+		p.GitWorktreeWriteDirs = spawnRepositoryWriteDirs(p.Cwd, p.CodexGitCommonDir, p.WorktreePath)
 		p.GitWorktreeWriteDirsPinned = true
 	}
 	if p.GitWorktreeWriteDirsPinned {

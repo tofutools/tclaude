@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -318,24 +319,36 @@ type waveCwdProof struct {
 	cleanup  func()
 }
 
-// prepareWaveCwdProof proves the member's cwd. A member in the deployment's cwd
-// carries the deployment's token for it. A member whose cwd is its own
-// per-agent worktree gets a marker planted there, provided the repository it
-// was cut from was proofed (the daemon created the worktree itself a moment
-// ago), and is re-placed at the worktree's resolved path. Any other cwd goes
-// unproofed.
+// prepareWaveCwdProof proves the member's launch directories. A member in the
+// deployment's cwd carries the deployment's token for it. A member with its own
+// per-agent worktree has that worktree and its Git admin dir vouched for by the
+// daemon (markers planted there), provided the repository it was cut from was
+// proofed — the daemon created the worktree itself a moment ago — and is
+// re-placed at the worktree's resolved path. That holds whether the worktree is
+// the member's cwd or only attached to it: either way the launch grants the
+// member write access to it. Any other cwd goes unproofed.
 func prepareWaveCwdProof(d waveDeploy, place waveAgentPlacement) (waveCwdProof, waveAgentPlacement, error) {
 	proof := waveCwdProof{dirs: d.proofDirs, cleanup: func() {}}
-	switch {
-	case d.proofToken != "" && place.cwd == d.cwd:
-		proof.cwdToken = d.proofToken
-	case d.proofToken != "" && d.perAgentWorktrees != nil && d.perAgentWorktrees.WorktreeAsCwd && place.cwd == place.worktreePath:
-		resolved, dirs, cleanup, err := preparePerAgentCwdWriteProof(d.proofToken, d.proofDirs, d.perAgentWorktrees.Repo, place.cwd)
+	if d.proofToken == "" {
+		return proof, place, nil
+	}
+	if d.perAgentWorktrees != nil && place.worktreePath != "" {
+		asCwd := place.cwd == place.worktreePath
+		resolved, dirs, cleanup, err := preparePerAgentWorktreeWriteProof(
+			d.proofToken, d.proofDirs, d.perAgentWorktrees.Repo, place.worktreePath)
 		if err != nil {
 			return waveCwdProof{}, place, err
 		}
-		place.cwd, place.worktreePath = resolved, resolved
-		proof = waveCwdProof{cwdToken: d.proofToken, dirs: dirs, cleanup: cleanup}
+		place.worktreePath = resolved
+		proof = waveCwdProof{dirs: dirs, cleanup: cleanup}
+		if asCwd {
+			place.cwd = resolved
+			proof.cwdToken = d.proofToken
+			return proof, place, nil
+		}
+	}
+	if place.cwd == d.cwd {
+		proof.cwdToken = d.proofToken
 	}
 	return proof, place, nil
 }
@@ -549,16 +562,24 @@ func templateEchoFallback(notes, info, warnings []string) *agent.ResolvedLaunch 
 	return &agent.ResolvedLaunch{Notes: notes, Info: info, Warnings: warnings}
 }
 
-// preparePerAgentCwdWriteProof marks a per-agent worktree the daemon has just
-// cut from repo as proved. The caller never proves the directory the worktree
-// lands in (it sits beside the repository, usually outside the caller's own
-// sandbox); it proves the repository, and the daemon vouches for the checkout
-// it created from it. The worktree must belong to that repository: both must
-// share one Git common dir (compared rather than assuming the repository is
-// the common dir's parent, which fails for a linked-worktree source or a
-// --separate-git-dir repository).
-func preparePerAgentCwdWriteProof(token string, proofDirs []string, repo, cwd string) (string, []string, func(), error) {
-	resolvedCwd, err := filepath.EvalSymlinks(cwd)
+// preparePerAgentWorktreeWriteProof marks a per-agent worktree the daemon has
+// just cut from repo, and that worktree's Git admin dir
+// (<common>/worktrees/<name>, which the member's launch also grants), as
+// proved. The caller never proves these: the worktree sits beside the
+// repository, usually outside the caller's own sandbox, and the admin dir did
+// not exist until the daemon created it. The caller proves the repository, and
+// the daemon vouches for what it created from it. The worktree must belong to
+// that repository: both must share one Git common dir (compared rather than
+// assuming the repository is the common dir's parent, which fails for a
+// linked-worktree source or a --separate-git-dir repository).
+//
+// The admin dir is vouched for only when it lies inside a proofed directory. A
+// repository's .git can be a gitfile pointing into another repository, and
+// the daemon must not hand a member write access to that one's metadata on
+// the strength of a proof over this one. An admin dir outside every proofed
+// dir stays unvouched, and the launch that would grant it is refused.
+func preparePerAgentWorktreeWriteProof(token string, proofDirs []string, repo, wt string) (string, []string, func(), error) {
+	resolvedCwd, err := filepath.EvalSymlinks(wt)
 	if err != nil {
 		return "", nil, nil, err
 	}
@@ -572,15 +593,30 @@ func preparePerAgentCwdWriteProof(token string, proofDirs []string, repo, cwd st
 	if !sameGitCommonDir(resolvedCwd, resolvedRepo) {
 		return "", nil, nil, fmt.Errorf("worktree %s does not belong to repository %s", resolvedCwd, resolvedRepo)
 	}
-	marker := filepath.Join(resolvedCwd, dirWriteProofFilePrefix+token)
-	if err := os.WriteFile(marker, nil, 0o600); err != nil {
-		return "", nil, nil, err
+	vouched := []string{resolvedCwd}
+	if gitDir, gerr := harness.GitDir(resolvedCwd); gerr == nil && gitDir != "" {
+		if resolvedGitDir, rerr := filepath.EvalSymlinks(gitDir); rerr == nil &&
+			slices.ContainsFunc(proofDirs, func(dir string) bool { return pathWithin(resolvedGitDir, dir) }) {
+			vouched = appendUniqueDirs(vouched, resolvedGitDir)
+		}
+	}
+	var markers []string
+	cleanup := func() {
+		for _, m := range markers {
+			_ = os.Remove(m)
+		}
 	}
 	dirs := append([]string{}, proofDirs...)
-	if !dirListContains(dirs, resolvedCwd) {
-		dirs = append(dirs, resolvedCwd)
+	for _, dir := range vouched {
+		marker := filepath.Join(dir, dirWriteProofFilePrefix+token)
+		if err := os.WriteFile(marker, nil, 0o600); err != nil {
+			cleanup()
+			return "", nil, nil, err
+		}
+		markers = append(markers, marker)
+		dirs = appendUniqueDirs(dirs, dir)
 	}
-	return resolvedCwd, dirs, func() { _ = os.Remove(marker) }, nil
+	return resolvedCwd, dirs, cleanup, nil
 }
 
 func dirListContains(dirs []string, want string) bool {

@@ -11,6 +11,7 @@ import (
 
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/worktree"
 	"github.com/tofutools/tclaude/pkg/testutil"
 )
@@ -224,15 +225,25 @@ func TestPreparePerAgentCwdWriteProof_RepositoryLayouts(t *testing.T) {
 		git(repo, "branch", "-M", "main")
 		return repo
 	}
-	check := func(t *testing.T, source, cwd string) error {
-		resolved, dirs, cleanup, err := preparePerAgentCwdWriteProof("tok", []string{source}, source, cwd)
+	check := func(t *testing.T, proofDirs []string, source, cwd string) error {
+		resolved, dirs, cleanup, err := preparePerAgentWorktreeWriteProof("tok", proofDirs, source, cwd)
 		if err != nil {
 			return err
 		}
 		t.Cleanup(cleanup)
 		assert.Equal(t, cwd, resolved)
-		assert.Contains(t, dirs, cwd)
-		assert.FileExists(t, filepath.Join(cwd, dirWriteProofFilePrefix+"tok"))
+		gitDir, err := harness.GitDir(cwd)
+		require.NoError(t, err)
+		gitDir, err = filepath.EvalSymlinks(gitDir)
+		require.NoError(t, err)
+		// The worktree and its admin dir are both granted at launch, so both
+		// are vouched for and marked.
+		for _, dir := range []string{cwd, gitDir} {
+			assert.Contains(t, dirs, dir)
+			assert.FileExists(t, filepath.Join(dir, dirWriteProofFilePrefix+"tok"))
+		}
+		cleanup()
+		assert.NoFileExists(t, filepath.Join(gitDir, dirWriteProofFilePrefix+"tok"))
 		return nil
 	}
 
@@ -240,7 +251,7 @@ func TestPreparePerAgentCwdWriteProof_RepositoryLayouts(t *testing.T) {
 		repo := newRepo(t)
 		wt, err := worktree.AddWorktreeIn(repo, "member", "main", "")
 		require.NoError(t, err)
-		require.NoError(t, check(t, repo, wt))
+		require.NoError(t, check(t, []string{repo}, repo, wt))
 	})
 	t.Run("linked worktree source", func(t *testing.T) {
 		repo := newRepo(t)
@@ -248,19 +259,40 @@ func TestPreparePerAgentCwdWriteProof_RepositoryLayouts(t *testing.T) {
 		require.NoError(t, err)
 		wt, err := worktree.AddWorktreeIn(source, "member", "main", "")
 		require.NoError(t, err)
-		require.NoError(t, check(t, source, wt))
+		require.NoError(t, check(t, []string{source, repo}, source, wt))
 	})
 	t.Run("separate git dir", func(t *testing.T) {
 		gitDir := filepath.Join(testutil.CanonicalTempDir(t), "meta.git")
 		repo := newRepo(t, "--separate-git-dir", gitDir)
 		wt, err := worktree.AddWorktreeIn(repo, "member", "main", "")
 		require.NoError(t, err)
-		require.NoError(t, check(t, repo, wt))
+		// The template challenge proves the separate common dir too (it is the
+		// repository grant for a non-".git" common dir).
+		require.NoError(t, check(t, []string{repo, gitDir}, repo, wt))
+	})
+	t.Run("admin dir outside every proofed dir is not vouched", func(t *testing.T) {
+		// The proofed source is a linked worktree; the new worktree's admin
+		// dir lives in the main repository's .git, which was not proofed.
+		repo := newRepo(t)
+		source, err := worktree.AddWorktreeIn(repo, "source", "main", "")
+		require.NoError(t, err)
+		wt, err := worktree.AddWorktreeIn(source, "member", "main", "")
+		require.NoError(t, err)
+		_, dirs, cleanup, err := preparePerAgentWorktreeWriteProof("tok", []string{source}, source, wt)
+		require.NoError(t, err)
+		t.Cleanup(cleanup)
+		gitDir, err := harness.GitDir(wt)
+		require.NoError(t, err)
+		gitDir, err = filepath.EvalSymlinks(gitDir)
+		require.NoError(t, err)
+		assert.Contains(t, dirs, wt)
+		assert.NotContains(t, dirs, gitDir)
+		assert.NoFileExists(t, filepath.Join(gitDir, dirWriteProofFilePrefix+"tok"))
 	})
 	t.Run("unrelated repository is refused", func(t *testing.T) {
 		repo := newRepo(t)
 		other := newRepo(t)
-		err := check(t, repo, other)
+		err := check(t, []string{repo}, repo, other)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "does not belong to repository")
 	})

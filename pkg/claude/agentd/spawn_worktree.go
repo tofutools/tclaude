@@ -15,6 +15,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/worktree"
 )
 
@@ -87,13 +88,18 @@ const (
 // that rare case for a durable record of paths to delete, which is the
 // worse thing to get wrong.
 type preparedWorktree struct {
-	caller        string // conv-id, or "" for the human
-	group         string
-	path          string
-	resolvedPath  string // path, symlink-resolved at creation
-	branch        string
-	branchCreated bool
-	expires       time.Time
+	caller       string // conv-id, or "" for the human
+	group        string
+	path         string
+	resolvedPath string // path, symlink-resolved at creation
+	// resolvedGitDir is the worktree's own Git admin dir
+	// (<common>/worktrees/<name>), symlink-resolved at creation. A launch in
+	// the worktree is granted it, and it did not exist before the daemon
+	// created it, so it is vouched for alongside the worktree.
+	resolvedGitDir string
+	branch         string
+	branchCreated  bool
+	expires        time.Time
 }
 
 var (
@@ -171,7 +177,8 @@ func peekPreparedWorktree(token string) (preparedWorktree, bool) {
 }
 
 // daemonPreparedWorktreeDirs returns the members of dirs (symlink-resolved)
-// that are worktrees this daemon created for caller and still has registered.
+// that are worktrees this daemon created for caller and still has registered,
+// or those worktrees' own Git admin dirs.
 // The dir write-proof treats them as proved: the caller proved the repository
 // to get them, and the daemon created the directory itself. Only a worktree
 // the daemon CREATED qualifies — a reused one, or one merely registered in a
@@ -188,8 +195,10 @@ func daemonPreparedWorktreeDirs(caller string, dirs []string) []string {
 		if entry.caller != caller || entry.resolvedPath == "" {
 			continue
 		}
-		if slices.Contains(dirs, entry.resolvedPath) && !slices.Contains(out, entry.resolvedPath) {
-			out = append(out, entry.resolvedPath)
+		for _, dir := range []string{entry.resolvedPath, entry.resolvedGitDir} {
+			if dir != "" && slices.Contains(dirs, dir) && !slices.Contains(out, dir) {
+				out = append(out, dir)
+			}
 		}
 	}
 	return out
@@ -350,9 +359,18 @@ func handleWorktreePrepare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resolvedPath, _ := filepath.EvalSymlinks(path)
+	// The admin dir is vouched for only inside the proved repository: its .git
+	// may be a gitfile pointing into another repository, whose metadata the
+	// caller never proved.
+	var resolvedGitDir string
+	if gitDir, gerr := harness.GitDir(path); gerr == nil && gitDir != "" {
+		if real, rerr := filepath.EvalSymlinks(gitDir); rerr == nil && pathWithin(real, root) {
+			resolvedGitDir = real
+		}
+	}
 	token := registerPreparedWorktree(preparedWorktree{
 		caller: caller, group: strings.TrimSpace(body.Group), path: path, resolvedPath: resolvedPath,
-		branch: branch, branchCreated: !branchExisted,
+		resolvedGitDir: resolvedGitDir, branch: branch, branchCreated: !branchExisted,
 	})
 	writeJSON(w, http.StatusOK, agent.WorktreePrepareResponse{
 		Path: path, Branch: branch, Created: true, DiscardToken: token, LaunchDir: launchDir,

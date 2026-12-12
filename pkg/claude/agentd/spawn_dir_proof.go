@@ -661,7 +661,7 @@ func requireTemplateDirWriteProof(w http.ResponseWriter, r *http.Request, caller
 	if repo != "" && repo != cwd && repo != worktreePath {
 		dirs = append(dirs, repo)
 	}
-	dirs = appendUniqueDirs(dirs, harness.GitWorktreeWriteDirs(cwd, codexGitCommonDir)...)
+	dirs = appendUniqueDirs(dirs, spawnRepositoryWriteDirs(cwd, codexGitCommonDir, worktreePath)...)
 	resolved, proofOK := requireDirWriteProof(w, r, caller, token, dirs)
 	if !proofOK {
 		return "", "", "", "", nil, false
@@ -785,4 +785,24 @@ func plantVouchedDirWriteProofMarkers(filename string, dirs []string) ([]string,
 		planted = append(planted, path)
 	}
 	return planted, nil
+}
+
+// spawnRepositoryWriteDirs is the repository write grant a launch receives: the
+// Git grants for its cwd and, when the launch is attached to a separate
+// worktree (a template's per-agent or shared worktree that is not its cwd),
+// that worktree and its own Git grants. Without the latter, a member whose cwd
+// is elsewhere could not write the worktree it was assigned. Every entry is a
+// directory the write-proof covers (caller-proved or daemon-vouched).
+func spawnRepositoryWriteDirs(cwd, gitCommonDir, worktreePath string) []string {
+	dirs := harness.GitWorktreeWriteDirs(cwd, gitCommonDir)
+	wt := strings.TrimSpace(worktreePath)
+	if wt == "" || wt == cwd {
+		return dirs
+	}
+	wtCommon, err := harness.GitCommonDir(wt)
+	if err != nil || wtCommon == "" {
+		return dirs
+	}
+	dirs = appendUniqueDirs(dirs, wt)
+	return appendUniqueDirs(dirs, harness.GitWorktreeWriteDirs(wt, wtCommon)...)
 }

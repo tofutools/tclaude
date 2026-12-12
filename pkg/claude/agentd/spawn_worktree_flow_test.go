@@ -260,8 +260,8 @@ func TestSpawnWorktreePrepare_AgentSpawnsIntoDaemonCreatedWorktree(t *testing.T)
 	}
 	ch = decodeWriteProofChallenge(t,
 		agentReq(t, f, parentConv, http.MethodPost, "/v1/groups/alpha/spawn", spawn))
-	assert.ElementsMatch(t, []string{repo, gitDir}, ch.WriteProof.Dirs,
-		"the daemon-created worktree is vouched for, and the folder holding the repo is never asked for")
+	assert.ElementsMatch(t, []string{repo}, ch.WriteProof.Dirs,
+		"the daemon-created worktree and its admin dir are vouched for, and the folder holding the repo is never asked for")
 	answerChallenge(t, ch)
 	spawn["write_proof_token"] = ch.WriteProof.Token
 	rec = agentReq(t, f, parentConv, http.MethodPost, "/v1/groups/alpha/spawn", spawn)

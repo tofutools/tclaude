@@ -1401,7 +1401,7 @@ func (req *spawnRequest) proveLaunchDirs(w http.ResponseWriter, r *http.Request)
 		if gerr != nil {
 			return &spawnFailure{http.StatusInternalServerError, "io", gerr.Error()}
 		}
-		gitWorktreeWriteDirs = harness.GitWorktreeWriteDirs(cwd, codexGitCommonDir)
+		gitWorktreeWriteDirs = spawnRepositoryWriteDirs(cwd, codexGitCommonDir, worktreePath)
 	}
 	autoTrustSiblingWorktree, trustLayoutErr := defaultSiblingWorktreeTrust(h.Name, cwd, codexGitCommonDir)
 	if trustLayoutErr != nil {
