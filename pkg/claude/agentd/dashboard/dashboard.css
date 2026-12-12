@@ -2195,7 +2195,8 @@ body.slop .attachment-preview-position { color: #c9a86b; }
   overflow-wrap: anywhere;
 }
 .audio-preview-meta { color: #8b949e; font-size: 12px; }
-.audio-preview-audio { width: 100%; min-height: 48px; margin-top: 6px; }
+/* color-scheme asks the browser for its dark controls, to match the card. */
+.audio-preview-audio { width: 100%; min-height: 48px; margin-top: 6px; color-scheme: dark; }
 .image-preview-state {
   position: absolute; z-index: 1; left: 50%; top: 50%;
   display: flex; flex-direction: column; gap: 5px; max-width: min(420px, calc(100% - 40px));
