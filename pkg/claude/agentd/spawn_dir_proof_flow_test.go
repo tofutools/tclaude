@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -1176,4 +1177,60 @@ func TestSpawnDirProof_ReadOnlyCodexChildUnderTclaudeLayerStillChallenged(t *tes
 	body["write_proof_token"] = ch.WriteProof.Token
 	rec = agentReq(t, f, parent, http.MethodPost, "/v1/groups/alpha/spawn", body)
 	require.Equalf(t, http.StatusOK, rec.Code, "proved retry must spawn; body=%s", rec.Body.String())
+}
+
+// The per-agent repository differs from the deployment cwd and keeps its Git
+// metadata outside itself (--separate-git-dir). Members' worktrees are granted
+// that metadata at launch, so the template challenge must ask for it up front,
+// and the members launch once it is proved.
+func TestSpawnDirProof_TemplatePerAgentRepoSeparateGitDirIsProved(t *testing.T) {
+	f := newFlow(t)
+	f.HaveGroup("alpha")
+	const parentConv = "parent-wtsg-aaaa-bbbb-cccc-111111111111"
+	haveSpawnCapableSandboxParent(t, f, "alpha", parentConv, harness.DefaultName, harness.ClaudeSandboxInherit)
+	require.NoError(t, db.GrantAgentPermission(parentConv, agentd.PermTemplatesUse, "test"))
+	cwdRepo, _ := initRepoOnMain(t)
+
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	repo := filepath.Join(root, "repo")
+	meta := filepath.Join(root, "meta.git")
+	require.NoError(t, os.MkdirAll(repo, 0o755))
+	for _, args := range [][]string{
+		{"init", "-q", "--separate-git-dir", meta},
+		{"-c", "user.email=t@example.com", "-c", "user.name=t", "-c", "commit.gpgsign=false",
+			"commit", "-q", "--allow-empty", "-m", "init"},
+		{"branch", "-M", "main"},
+	} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = repo
+		out, gerr := cmd.CombinedOutput()
+		require.NoError(t, gerr, "git %v: %s", args, out)
+	}
+
+	require.Equalf(t, http.StatusCreated, humanReq(t, f, http.MethodPost, "/v1/templates", map[string]any{
+		"name": "wt-team-sepgit", "agents": []map[string]any{{"name": "dev"}},
+	}).Code, "create template")
+	body := map[string]any{
+		"group_name": "wt-sepgit-cast",
+		"cwd":        cwdRepo,
+		"per_agent_worktrees": map[string]any{
+			"repo":            repo,
+			"branch_prefix":   "sepgit",
+			"from_branch":     "main",
+			"worktree_as_cwd": false,
+		},
+	}
+	ch := decodeWriteProofChallenge(t,
+		agentReq(t, f, parentConv, http.MethodPost, "/v1/templates/wt-team-sepgit/instantiate", body))
+	assert.Contains(t, ch.WriteProof.Dirs, meta,
+		"the per-agent repository's separate Git dir is granted to members, so it is proved up front")
+	assert.NotContains(t, ch.WriteProof.Dirs, root, "the folder holding the repository is never asked for")
+	answerChallenge(t, ch)
+	body["write_proof_token"] = ch.WriteProof.Token
+	rec := agentReq(t, f, parentConv, http.MethodPost, "/v1/templates/wt-team-sepgit/instantiate", body)
+	require.Equalf(t, http.StatusCreated, rec.Code, "proved instantiate; body=%s", rec.Body.String())
+	var res instantiateResult
+	testharness.DecodeJSON(t, rec, &res)
+	require.Equalf(t, 1, res.Spawned, "agents=%+v", res.Agents)
 }

@@ -678,6 +678,15 @@ func requireTemplateDirWriteProof(w http.ResponseWriter, r *http.Request, caller
 		dirs = append(dirs, repo)
 	}
 	dirs = appendUniqueDirs(dirs, spawnRepositoryWriteDirs(cwd, codexGitCommonDir, worktreePath)...)
+	// The per-agent repository's own Git grants too: when it is not the cwd's
+	// repository, or keeps its metadata outside itself (--separate-git-dir, a
+	// linked-worktree source), the members' worktrees are granted that
+	// metadata at launch, so it must be proved before any worktree is cut.
+	if repo != "" {
+		if repoCommon, err := harness.GitCommonDir(repo); err == nil && repoCommon != "" {
+			dirs = appendUniqueDirs(dirs, harness.GitWorktreeWriteDirs(repo, repoCommon)...)
+		}
+	}
 	resolved, verifiedToken, proofOK := requireDirWriteProofToken(w, r, caller, token, dirs)
 	if !proofOK {
 		return "", "", "", "", nil, "", false
