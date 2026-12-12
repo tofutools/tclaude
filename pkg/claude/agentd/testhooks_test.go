@@ -2206,6 +2206,22 @@ func FederationInstanceIDForTest() string {
 	return id.ID()
 }
 
+// HoldFederationOutboxForTest runs fn while no outbox pass can run: it holds
+// the lock flushOutbox takes for its whole pass. A fixture that seeds an
+// outbox row and then settles it does both inside fn, so the loop never sees
+// the row in between (a placeholder's junk sealed bytes would otherwise get it
+// refused as corrupt first, and the settle would then match nothing).
+func HoldFederationOutboxForTest(fn func()) {
+	rt := currentFederation()
+	if rt == nil {
+		fn()
+		return
+	}
+	rt.outboxMu.Lock()
+	defer rt.outboxMu.Unlock()
+	fn()
+}
+
 // FlushFederationOutboxForTest runs one outbox pass now.
 func FlushFederationOutboxForTest() {
 	if rt := currentFederation(); rt != nil {
