@@ -1822,6 +1822,15 @@ body.wizard header .human-notification-hint.human-notification-hint-button {
 }
 .video-preview-trigger:hover .video-preview-play,
 .video-preview-trigger:focus-visible .video-preview-play { border-color: #58a6ff; color: #dbeafe; }
+/* Audio attachments have no picture: the card keeps the thumbnail's box with
+   a plain surface and the audio glyph centred in it, rather than a frame. */
+.audio-preview-thumb {
+  display: grid; place-items: center; height: 72px;
+  background: linear-gradient(135deg, #132033, #0f1722); color: #8b949e;
+}
+.audio-preview-thumb .audio-glyph { width: 30px; height: 30px; }
+.audio-preview-trigger:hover .audio-preview-thumb,
+.audio-preview-trigger:focus-visible .audio-preview-thumb { color: #dbeafe; border-color: #1f6feb; }
 
 /* The overlay window (js/overlay-window.js): all of them share one layer, and
    the one last clicked is a step above it. The dialogs a window opens still
@@ -2144,7 +2153,7 @@ body.slop .attachment-preview-position { color: #c9a86b; }
 /* Touch: the viewer pinch-zooms and double-tap-zooms itself (viewer-controls.js
    useTouchZoom), so the browser keeps only one-finger panning over the stage
    and never zooms the page under the viewer. No effect on mouse input. */
-.image-preview-stage:not(.video-preview-stage), .markdown-preview-stage { touch-action: pan-x pan-y; }
+.image-preview-stage:not(.video-preview-stage, .audio-preview-stage), .markdown-preview-stage { touch-action: pan-x pan-y; }
 .image-preview-stage[data-pannable="true"] { cursor: grab; }
 .image-preview-stage[data-panning="true"] { cursor: grabbing; user-select: none; }
 /* Auto margins centre the image while it fits and fall back to 0 once it
@@ -2166,6 +2175,27 @@ body.slop .attachment-preview-position { color: #c9a86b; }
   display: block; flex: 1 1 auto; min-width: 0; min-height: 0;
   width: 100%; height: 100%; object-fit: contain; background: #000;
 }
+/* The audio player: one centred .ui-card with the glyph, the file's name, its
+   size and length, and the browser's own controls at full card width, which
+   on a phone makes them a comfortable touch target. */
+.audio-preview-stage { background: #0d1117; }
+.audio-preview-card {
+  margin: auto; display: flex; flex-direction: column; align-items: center; gap: 8px;
+  width: min(460px, 100%); padding: 22px 20px 20px;
+  box-shadow: 0 12px 35px rgba(0, 0, 0, .42); text-align: center;
+}
+.audio-preview-icon {
+  display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%;
+  background: rgba(31, 111, 235, .14); color: #58a6ff;
+}
+.audio-preview-icon .audio-glyph { width: 28px; height: 28px; }
+.audio-preview-name {
+  max-width: 100%; color: #f0f6fc; font-size: 14px; font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.audio-preview-meta { color: #8b949e; font-size: 12px; }
+/* color-scheme asks the browser for its dark controls, to match the card. */
+.audio-preview-audio { width: 100%; min-height: 48px; margin-top: 6px; color-scheme: dark; }
 .image-preview-state {
   position: absolute; z-index: 1; left: 50%; top: 50%;
   display: flex; flex-direction: column; gap: 5px; max-width: min(420px, calc(100% - 40px));

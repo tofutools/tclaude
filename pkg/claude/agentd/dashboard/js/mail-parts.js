@@ -11,7 +11,7 @@ import { focusRow } from './mail-keynav.js';
 import { idTooltip, relTime, shortAgentId } from './helpers.js';
 import { attachmentHref, attachmentSize, bodilessNotice, messageAttachments } from './human-attachments.js';
 import { ImageAttachmentPreview } from './image-preview-overlay.js';
-import { VideoAttachmentPreview } from './video-preview-overlay.js';
+import { AudioAttachmentPreview, VideoAttachmentPreview } from './video-preview-overlay.js';
 import { MarkdownAttachment } from './markdown-attachment.js';
 import { ROSTER_MAX } from './fused-mail-model.js';
 import { dismissedNote, postDismiss } from './decision-dismiss.js';
@@ -48,20 +48,23 @@ const ATTACHMENT_ICONS = {
   image: html`<rect x="3" y="3" width="18" height="18" rx="2" />
     <circle cx="8" cy="8" r="1.5" /><path d="m3 17 5-5 4 4 4-6 5 7" />`,
   video: html`<rect x="3" y="5" width="13" height="14" rx="2" /><path d="m16 10 5-3v10l-5-3z" />`,
+  audio: html`<path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" />`,
 };
 
 export function MessageAttachmentIndicator({ attachments }) {
   if (!attachments.length) return null;
-  const counts = { file: 0, image: 0, video: 0 };
+  const counts = { file: 0, image: 0, video: 0, audio: 0 };
   for (const attachment of attachments) {
     const mime = String(attachment.content_type || '').toLowerCase();
     // Type counts include media the browser may not be able to preview.
     const kind = attachment.video || mime.startsWith('video/') ? 'video'
+      : attachment.audio || mime.startsWith('audio/') ? 'audio'
       : attachment.previewable || mime.startsWith('image/') ? 'image' : 'file';
     counts[kind] += 1;
   }
   const kinds = Object.keys(counts).filter((kind) => counts[kind]);
-  const label = kinds.map((kind) => `${counts[kind]} ${kind}${counts[kind] === 1 ? '' : 's'}`).join(', ');
+  const noun = (kind, n) => (kind === 'audio' ? `audio file${n === 1 ? '' : 's'}` : `${kind}${n === 1 ? '' : 's'}`);
+  const label = kinds.map((kind) => `${counts[kind]} ${noun(kind, counts[kind])}`).join(', ');
   return html`<span class="mail-row-attachments" role="img" title=${label} aria-label=${label}>
     ${kinds.map((kind) => html`<span key=${kind} class="mail-row-attachment-type" data-type=${kind} aria-hidden="true">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
@@ -100,7 +103,7 @@ export function LinkifiedBody({ text }) {
 
 // MessageAttachments lists a message's files under the reader body — a
 // notification's published files, or the files that came with agent mail —
-// each with its image or video preview, download link, size and Markdown
+// each with its image, video or audio preview, download link, size and Markdown
 // viewer. Every Messages reader (this node's, a peer's, the fused view) uses
 // it for every kind of message, so the file affordances stay one component.
 // label names where the files came from; the default is the notification's.
@@ -111,6 +114,7 @@ export function MessageAttachments({ message, label = 'Agent file', downloadTitl
     <div class="mail-attachment ui-card ui-inset" key=${attachment.url || attachment.id || index}>
       <${ImageAttachmentPreview} messageID=${message.id} attachment=${attachment} siblings=${attachments} surface="messages" />
       <${VideoAttachmentPreview} messageID=${message.id} attachment=${attachment} siblings=${attachments} surface="messages" />
+      <${AudioAttachmentPreview} messageID=${message.id} attachment=${attachment} siblings=${attachments} surface="messages" />
       <span class="ui-eyebrow mail-attachment-label">${label}</span>
       <a href=${attachmentHref(message, attachment)}
         download=${attachment.filename || ''} title=${downloadTitle}>⤓ ${attachment.filename || 'attachment'}</a>

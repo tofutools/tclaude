@@ -46,10 +46,10 @@ export async function answerDecision(fetchImpl, id, choice, note = '') {
   if (!response.ok) throw new Error((await response.text?.()) || `${response.status}`);
 }
 
-const shown = (attachment) => !!(attachment?.previewable || attachment?.video);
+const shown = (attachment) => !!(attachment?.previewable || attachment?.video || attachment?.audio);
 
 // optionPictures is each option's picture (an attached image or video the
-// agent paired it with), or null; [] when no option has one.
+// agent paired it with; an audio file shows as a note), or null; [] when no option has one.
 export function optionPictures(decision) {
   const ids = decision.option_attachments || [];
   const all = messageAttachments(decision);
@@ -78,10 +78,19 @@ export function pictureChoice(decision, attachment) {
   return attachment ? optionPictures(decision).indexOf(attachment) + 1 : 0;
 }
 
-// filesLabel names what is attached: "3 images, 1 file".
+// mediaCounts splits shown media into pictures (images and videos) and audio
+// files, for the labels that name them.
+export function mediaCounts(media) {
+  const audio = media.filter((attachment) => attachment?.audio).length;
+  return { images: media.length - audio, audio };
+}
+
+// filesLabel names what is attached: "3 images, 1 audio file, 1 file".
 export function filesLabel({ media, files }) {
   const parts = [];
-  if (media.length) parts.push(`${media.length} ${media.length === 1 ? 'image' : 'images'}`);
+  const { images, audio } = mediaCounts(media);
+  if (images) parts.push(`${images} ${images === 1 ? 'image' : 'images'}`);
+  if (audio) parts.push(`${audio} ${audio === 1 ? 'audio file' : 'audio files'}`);
   if (files.length) parts.push(`${files.length} ${files.length === 1 ? 'file' : 'files'}`);
   return parts.join(', ');
 }
@@ -97,6 +106,7 @@ export function previewOptions(decision, max = 2) {
 
 function MediaThumb({ source, attachment }) {
   if (attachment.video) return html`<span class="decision-thumb-video" aria-hidden="true">▶</span>`;
+  if (attachment.audio) return html`<span class="decision-thumb-video decision-thumb-audio" aria-hidden="true">♪</span>`;
   return html`<img src=${source.href(attachment)} alt="" loading="lazy" decoding="async" />`;
 }
 
@@ -266,7 +276,7 @@ export function DecisionForm({ decision, fetchImpl, notify, from = '', onDone = 
         <span class="decision-picture-row">${parts}</span>
       </label>
       <button data-ui-exempt type="button" class="decision-picture-zoom" title="View larger"
-        aria-label=${`View the picture for ${option}`} onClick=${() => setViewing(picture)}>⤢</button>
+        aria-label=${`${picture.audio ? 'Play the recording' : 'View the picture'} for ${option}`} onClick=${() => setViewing(picture)}>⤢</button>
     </div>`;
   };
   return html`<div class="decision-form" data-decision=${decision.id} onKeyDown=${onKeyDown}>

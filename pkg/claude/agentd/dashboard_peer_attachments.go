@@ -189,8 +189,8 @@ func serveAttachmentChunk(w http.ResponseWriter, r *http.Request, negativeIDs bo
 		return
 	}
 	contentType := a.ContentType
-	if videoType := humanMessageAttachmentVideoType(a); videoType != "" {
-		contentType = videoType
+	if mediaType := humanMessageAttachmentMediaType(a); mediaType != "" {
+		contentType = mediaType
 	}
 	writeJSON(w, http.StatusOK, humanAttachmentChunk{Filename: a.Filename, ContentType: contentType, Size: size, Offset: offset, Data: data})
 }

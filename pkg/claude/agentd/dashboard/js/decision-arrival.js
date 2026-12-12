@@ -17,7 +17,7 @@ import { h } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { Button } from './ui-components.js';
-import { decisionFiles } from './decision-form.js';
+import { decisionFiles, mediaCounts } from './decision-form.js';
 import { decideTab } from './chat-window-model.js';
 
 const html = htm.bind(h);
@@ -85,9 +85,10 @@ export function arrivalText(fresh, askerName) {
   const question = latest?.subject || String(latest?.body || '').split('\n')[0] || 'A decision';
   if (fresh.length > 1) return { title: `${fresh.length} decisions waiting`, sub: `Latest: ${askerName(latest)} asks “${question}”` };
   const { media, pictures, files } = decisionFiles(latest);
-  const images = media.length + (pictures || []).filter(Boolean).length;
+  const { images, audio } = mediaCounts([...media, ...(pictures || []).filter(Boolean)]);
   const parts = [`${askerName(latest)} asks`, `${(latest.options || []).length} options`];
   if (images) parts.push(`${images} ${images === 1 ? 'image' : 'images'}`);
+  if (audio) parts.push(`${audio} ${audio === 1 ? 'audio file' : 'audio files'}`);
   if (files.length) parts.push(`${files.length} ${files.length === 1 ? 'file' : 'files'}`);
   return { title: question, sub: parts.join(' · ') };
 }

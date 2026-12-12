@@ -1,6 +1,6 @@
 // attachment-viewer.js -- the attachment viewer, as one component for any
 // surface that shows files: the Messages tab's viewer (the media viewer of
-// image-preview-overlay.js for images and videos, the document viewer of
+// image-preview-overlay.js for images, videos and audio, the document viewer of
 // markdown-attachment.js for Markdown), opened on one file of a list.
 //
 // The Messages tab opens it from its attachment card's own controls (a
@@ -9,7 +9,7 @@
 // api (attachment-source.js taskFileSource).
 //
 // Only files the daemon gave a viewer verdict to open in it (`previewable`,
-// `video`, `markdown`, as on a notification's files). Anything else has no
+// `video`, `audio`, `markdown`, as on a notification's files). Anything else has no
 // viewer here, as in Messages: viewerKind says so, and the caller offers the
 // download (or its own fallback) instead.
 
@@ -23,7 +23,7 @@ const html = htm.bind(h);
 // viewerKind is which viewer opens a file: 'media', 'markdown', or '' for
 // none.
 export function viewerKind(attachment) {
-  if (attachment?.previewable || attachment?.video) return 'media';
+  if (attachment?.previewable || attachment?.video || attachment?.audio) return 'media';
   if (attachment?.markdown) return 'markdown';
   return '';
 }

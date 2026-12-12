@@ -9,7 +9,7 @@ import { openHumanReplyModal } from './message-access-dialog-controller.js';
 import { hasShownOverlay } from './overlay-stack.js';
 import { announceNodeChanged, isPageNode, nodeFetch, nodeSnapshot, selfNodeID } from './node-api.js';
 import { ImageAttachmentPreview } from './image-preview-overlay.js';
-import { VideoAttachmentPreview } from './video-preview-overlay.js';
+import { AudioAttachmentPreview, VideoAttachmentPreview } from './video-preview-overlay.js';
 import { MarkdownAttachment } from './markdown-attachment.js';
 import { remoteNodeID } from './fleet-model.js';
 import { featureState, humanReadShared } from './peer-view-limits.js';
@@ -192,6 +192,7 @@ function Attachment({ message }) {
     return html`<div class="human-notification-drawer-attachment" key=${attachment.id || index}>
       <${ImageAttachmentPreview} messageID=${message.id} attachment=${attachment} siblings=${attachments} surface="drawer" />
       <${VideoAttachmentPreview} messageID=${message.id} attachment=${attachment} siblings=${attachments} surface="drawer" />
+      <${AudioAttachmentPreview} messageID=${message.id} attachment=${attachment} siblings=${attachments} surface="drawer" />
       <a class="human-notification-drawer-file-link" href=${href}
         download=${attachment.filename || ''} title=${`Download ${filename}`}>
         <span class="human-notification-drawer-file-icon" aria-hidden="true">▣</span>

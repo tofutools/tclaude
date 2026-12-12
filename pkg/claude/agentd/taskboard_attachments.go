@@ -310,13 +310,14 @@ type taskboardAttachmentView struct {
 	ContentType string `json:"content_type"`
 	SHA256      string `json:"sha256"`
 	Image       bool   `json:"image,omitempty"`
-	// Previewable, Markdown and Video are the verdicts a notification's
+	// Previewable, Markdown, Video and Audio are the verdicts a notification's
 	// files carry (dashboardHumanMessageAttachment), decided the same way
 	// from the stored bytes, so the dashboard opens a task's file in the
 	// same viewer the Messages tab does.
 	Previewable bool   `json:"previewable,omitempty"`
 	Markdown    bool   `json:"markdown,omitempty"`
 	Video       bool   `json:"video,omitempty"`
+	Audio       bool   `json:"audio,omitempty"`
 	AddedBy     string `json:"added_by"`
 	AddedAt     string `json:"added_at"`
 	// Drawing is a drawing-board export's reference back to its board.
@@ -338,6 +339,7 @@ func taskboardAttachmentViews(atts []db.GroupTaskAttachment) []taskboardAttachme
 			v.Previewable = humanMessageAttachmentPreviewable(probe)
 			v.Markdown = humanMessageAttachmentMarkdown(probe)
 			v.Video = humanMessageAttachmentVideoType(probe) != ""
+			v.Audio = humanMessageAttachmentAudioType(probe) != ""
 		}
 		out = append(out, v)
 	}
