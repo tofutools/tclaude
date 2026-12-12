@@ -9,6 +9,7 @@ func TestCopilotContextWindowDefault(t *testing.T) {
 	}{
 		{"gpt-5.6-sol", 272_000},
 		{"gpt-5.6-custom", 272_000},
+		{"gpt-6.3-astra", 272_000},
 		{"gpt-6.2-astra", 272_000},
 		{"gpt-6.2-sol", 272_000},
 		{"gpt-6.1-sol", 272_000},

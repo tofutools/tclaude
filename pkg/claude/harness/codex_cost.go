@@ -47,6 +47,11 @@ var codexModelPrices = map[string]OpenAIModelPricing{
 		Short: OpenAIModelPrice{InputPerMTok: 10.00, CachedInputPerMTok: 1.00, CacheWritePerMTok: 12.50, OutputPerMTok: 50.00},
 		Long:  &OpenAIModelPrice{InputPerMTok: 20.00, CachedInputPerMTok: 2.00, CacheWritePerMTok: 25.00, OutputPerMTok: 75.00},
 	},
+	// https://developers.openai.com/api/docs/models/gpt-6.3-astra
+	"gpt-6.3-astra": {
+		Short: OpenAIModelPrice{InputPerMTok: 8.00, CachedInputPerMTok: 0.40, CacheWritePerMTok: 10.00, OutputPerMTok: 40.00},
+		Long:  &OpenAIModelPrice{InputPerMTok: 16.00, CachedInputPerMTok: 0.80, CacheWritePerMTok: 20.00, OutputPerMTok: 60.00},
+	},
 	// https://developers.openai.com/api/docs/models/gpt-6.2-astra
 	"gpt-6.2-astra": {
 		Short: OpenAIModelPrice{InputPerMTok: 8.00, CachedInputPerMTok: 0.40, CacheWritePerMTok: 10.00, OutputPerMTok: 40.00},
