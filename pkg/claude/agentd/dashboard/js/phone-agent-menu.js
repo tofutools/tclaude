@@ -2,6 +2,9 @@
 // hold on an agent opens (phone-hold.js), and the row's ⋯ too, wherever an
 // agent is listed (Agents, Now's rows and cards, a terminal's ⋯).
 //
+//   facts    up to three read-only lines under the head (agentFacts): the
+//            harness, model and effort; Remote Access; the sandbox, as the
+//            desktop Groups tab's harness line and padlock say them
 //   quick    four tiles: Terminal (Power on when it is offline; Select text
 //            from its own terminal's ⋯, phone-terminal-text.js), Message,
 //            Interrupt (only while it is in a turn, and only where the daemon
@@ -31,7 +34,8 @@ import { contextFigure } from './context-meter.js';
 import htm from 'htm';
 import { agentGroups, findRow } from './phone-agents-model.js';
 import { Empty, SheetHead, SheetTitle, StatePill } from './phone-ui.js';
-import { harnessCanCompact, harnessCanRemoteControl } from './helpers.js';
+import { displayModel, harnessCanCompact, harnessCanRemoteControl } from './helpers.js';
+import { harnessLabels, sandboxIndicator, sandboxNetwork, sandboxProfileLabel } from './groups-member-table.js';
 import { claudeAppOffer, pageCanToggleRemote } from './claude-app.js';
 import { agentShellEntries, openAgentShell } from './phone-open-shell.js';
 import { PhonePagesSection } from './phone-live-page.js';
@@ -58,6 +62,86 @@ export function interruptWhy(row) {
   if (globalThis.__tclaudeRemoteNode?.id) return 'Interrupt is not available from a peer\'s page yet.';
   return CLAUDE_BUSY.has(status) ? '' : 'Interrupt works only while it is working or asking.';
 }
+
+// SANDBOX_STATUS words the desktop padlock's status (sandboxIndicator) for a
+// line of text.
+const SANDBOX_STATUS = {
+  ON: 'on', OFF: 'off', UNKNOWN: 'unverified',
+  'PARTLY ENFORCED': 'partly enforced', 'NOT ENFORCED': 'not enforced',
+};
+
+// agentFacts is what the sheet's facts block says about a row, as plain
+// data: up to three lines, [{ key, parts: [{ text, tone? }] }], each read as
+// its parts joined with ' · '. tone is 'on' or 'warn'. It says only what the
+// snapshot recorded, the way the desktop Groups tab does:
+//   harness  the harness, the model and its effort ("last run" while it is
+//            offline); just the harness before the first status line
+//   remote   Remote Access on or off while it runs; "n/a" for a harness the
+//            catalog says has none; left out while it is offline, when
+//            nothing can reach it
+//   sandbox  the padlock's verdict, then who enforces it, the recorded
+//            network and the applied profiles (the unconfined mode instead,
+//            while it is off); "not recorded" when the launch recorded
+//            nothing
+// An external steward runs outside tclaude, which records none of this.
+export function agentFacts(row, snapshot) {
+  const member = row.member || {};
+  if (member.external_steward) return [];
+  const state = member.state || {};
+  const harness = state.harness || row.harness || '';
+  const labels = harnessLabels(harness);
+  const model = displayModel(state.model, harness);
+  const facts = [{
+    key: 'harness',
+    parts: [
+      { text: labels.long },
+      ...(model ? [{ text: model }] : []),
+      ...(model && state.effort_level ? [{ text: state.effort_level }] : []),
+      ...(model && !row.online ? [{ text: 'last run' }] : []),
+    ],
+  }];
+  if (!harnessCanRemoteControl(snapshot, harness)) {
+    facts.push({ key: 'remote', parts: [{ text: `Remote Access n/a for ${labels.long}` }] });
+  } else if (row.online) {
+    facts.push({ key: 'remote', parts: [state.remote_control
+      ? { text: 'Remote Access on', tone: 'on' } : { text: 'Remote Access off' }] });
+  }
+  facts.push({ key: 'sandbox', parts: sandboxParts(member, row.online) });
+  return facts;
+}
+
+function sandboxParts(member, online) {
+  const state = member.state || {};
+  const badge = sandboxIndicator(member);
+  if (!badge) return [{ text: 'Sandbox not recorded' }];
+  const off = badge.status === 'OFF';
+  const temporary = !!state.temporary_sandbox_mode && off;
+  const status = temporary ? 'temporarily off' : SANDBOX_STATUS[badge.status] || badge.status.toLowerCase();
+  // Green only for a running agent: an offline one's "on" is what it last
+  // ran under, as the desktop dims its padlock.
+  const parts = [{ text: `Sandbox ${status}`, tone: badge.danger ? 'warn' : online ? 'on' : undefined }];
+  if (off) {
+    // The mode is the posture when nothing confines it (Codex's
+    // danger-full-access); "off" would only repeat the status. No profile
+    // is named: none is in force.
+    if (state.sandbox_mode && !['off', 'on'].includes(state.sandbox_mode)) parts.push({ text: state.sandbox_mode });
+    return parts;
+  }
+  const implementation = state.sandbox_implementation || 'harness-builtin';
+  parts.push({ text: implementation === 'tclaude-layer' ? 'tclaude'
+    : implementation === 'harness-builtin' ? `${harnessLabels(state.harness).long}'s own` : implementation });
+  const network = sandboxNetwork(member);
+  if (network) parts.push({ text: `${network} network` });
+  // The profiles last: a long list is what the ellipsis cuts, never the
+  // short facts before it.
+  const profile = sandboxProfileLabel(member);
+  if (profile === 'None') parts.push({ text: 'no profile' });
+  else if (profile !== 'Not recorded') parts.push({ text: profile });
+  return parts;
+}
+
+// factText is a facts line as one string.
+export const factText = (fact) => fact.parts.map((part) => part.text).join(' · ');
 
 // menuModel is what the menu offers for a row in its group, as plain data:
 // { quick: [...], session: [...] | null, agent: [...], retire, note }. Each
@@ -103,6 +187,15 @@ export function menuModel(row, group, snapshot, { here = false, selectText = fal
     retire: { key: 'retire', label: 'Retire…', sub: 'Back to a plain conversation' },
     note: online ? '' : 'Compact, Restart and Reincarnate need it running.',
   };
+}
+
+// AgentFacts is the facts block: small read-only lines, one line each, cut
+// short with an ellipsis (the whole line is its title).
+function AgentFacts({ facts }) {
+  if (!facts.length) return null;
+  return html`<div class="phone-agent-facts" aria-label="Agent facts">${facts.map((fact) => html`<p key=${fact.key}
+    class="phone-agent-fact" data-fact=${fact.key} title=${factText(fact)}>${fact.parts.map((part, i) => html`${i ? ' · ' : ''}<span
+      class=${part.tone === 'on' ? 'phone-agent-fact-on' : part.tone === 'warn' ? 'phone-agent-fact-warn' : null}>${part.text}</span>`)}</p>`)}</div>`;
 }
 
 // AgentMenu is the sheet's body. actions are phone-agent-actions.js's.
@@ -165,6 +258,7 @@ export function AgentMenu({ state, order, actions, agentKey, groupKey = '', here
     ${row.detail && html`<p class="phone-agent-why">${row.detail}</p>`}
     ${row.branch && html`<p class="phone-agent-sheet-meta">⎇ ${row.branch}${row.pr?.ci ? ` · PR #${row.pr.number} checks ${row.pr.ci}` : ''}</p>`}
     ${row.cwd && html`<p class="phone-agent-sheet-meta phone-agent-cwd">${row.cwd}</p>`}
+    <${AgentFacts} facts=${agentFacts(row, snapshot)} />
     <div class="phone-agent-quick" role="group" aria-label="Quick actions">
       ${model.quick.map((tile) => html`<button data-ui-exempt type="button" key=${tile.key} class="ui-card ui-inset phone-agent-tile" data-act=${tile.key}
         disabled=${!!tile.disabled} aria-disabled=${tile.why ? 'true' : null} title=${tile.why || null} onClick=${run(tile.key)}>

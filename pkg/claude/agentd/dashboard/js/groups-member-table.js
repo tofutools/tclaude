@@ -122,7 +122,7 @@ const HARNESS_LABELS = {
   pi: { short: 'pi', long: 'pi' },
 };
 
-function harnessLabels(name) {
+export function harnessLabels(name) {
   if (!name) return HARNESS_LABELS.claude;
   return HARNESS_LABELS[name] || { short: name, long: name };
 }
@@ -335,7 +335,7 @@ function sandboxEnforcementGap(member) {
 // its harness line, or null when there is nothing to say. `confined` separates
 // a partly enforced sandbox, which shares the warning glyph but is still on,
 // from the warnings whose agent has no working boundary to take down.
-function sandboxIndicator(member) {
+export function sandboxIndicator(member) {
   const mode = member.state?.sandbox_mode || '';
   const offline = !member.online;
   const gap = sandboxEnforcementGap(member);
@@ -373,7 +373,7 @@ function sandboxImplementationLabel(member, badge) {
   return 'Unknown';
 }
 
-function sandboxProfileLabel(member) {
+export function sandboxProfileLabel(member) {
   const names = (member.state?.sandbox_profiles || [])
     .map((profile) => profile.name)
     .filter(Boolean);
@@ -478,6 +478,20 @@ const SANDBOX_FIDELITY = new Map([
   [`tclaude-layer\0tclaude-layer (Seatbelt/sandbox-exec; OpenCode tool-executing server confined; mutable XDG privacy covers data/cache/state only; config-base writes are not redirected); ${OPENCODE_LEGACY_NOTE}`,
     'Known partial boundary: the attach pane stayed outside; mutable XDG privacy covered data/cache/state only, and config-base writes were not redirected. Legacy shared XDG state was recorded.'],
 ]);
+
+// sandboxNetwork is the network a launch recorded, read from the same exact
+// recorded strings SANDBOX_FIDELITY decodes: 'isolated', 'host', or '' when
+// the record is not one of them (a harness's own sandbox, an older or unknown
+// spelling). It never guesses from a partial match.
+export function sandboxNetwork(member) {
+  const state = member?.state || {};
+  const implementation = state.sandbox_implementation || 'harness-builtin';
+  const source = state.os_sandbox_source || state.sandbox_mode_source || '';
+  const key = `${implementation}\0${source}`;
+  if (!SANDBOX_FIDELITY.has(key)) return '';
+  if (key.includes('; isolated network')) return 'isolated';
+  return key.includes('; host network') ? 'host' : '';
+}
 
 function sandboxRecordedDetails(member) {
   const state = member.state || {};
