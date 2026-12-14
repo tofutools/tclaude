@@ -820,7 +820,7 @@ func ResetBgShellReconcileCacheForTest() {
 // process tree of the harness running `go test`.
 func SetBgShellDescendantCommandLinesForTest(fn func(int) ([]string, bool)) func() {
 	previous := bgShellDescendantCommandLines
-	bgShellDescendantCommandLines = fn
+	bgShellDescendantCommandLines = func(pid int, _ time.Time) ([]string, bool) { return fn(pid) }
 	return func() { bgShellDescendantCommandLines = previous }
 }
 

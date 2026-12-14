@@ -1,5 +1,7 @@
 package session
 
+import "time"
+
 // Downward process-tree enumeration.
 //
 // The existing /proc helpers in process_unix.go all walk UPWARD (a hook
@@ -104,6 +106,47 @@ func DescendantCommandLines(rootPID int) ([]string, bool) {
 	if !ok {
 		return nil, false
 	}
+	return descendantsIn(table, rootPID), true
+}
+
+// DescendantCommandLinesSince is DescendantCommandLines for the
+// background-work reconcile, which runs for every agent with tracked
+// shells on every dashboard poll and reaper tick. Where the subtree has to
+// be read out of a host-wide snapshot (macOS's `ps`, or a Linux kernel
+// without a children list), that snapshot is SHARED across every agent: one
+// table read per window, however many agents and sub-agents are running,
+// rather than one `ps` fork per agent per second.
+//
+// notBefore is what keeps sharing safe. A snapshot taken before a shell
+// forked is not "slightly stale"; it is evidence that the shell is not
+// running, and the reconcile would retire the entry for good. So the caller
+// passes the newest launch or re-stamp time across the ledgers it is about
+// to judge, and only a snapshot whose read STARTED at or after it is used;
+// anything older is replaced by a fresh read. See sharedProcTable.
+//
+// The Linux children walk is per-subtree and cheap already, so it is not
+// shared and ignores notBefore.
+func DescendantCommandLinesSince(rootPID int, notBefore time.Time) ([]string, bool) {
+	if rootPID <= 0 || !IsProcessAlive(rootPID) {
+		return nil, false
+	}
+	if out, ok, supported := descendantCommandLinesViaChildren(rootPID); supported {
+		return out, ok
+	}
+	table, ok := hostProcTable.get(notBefore)
+	if !ok {
+		return nil, false
+	}
+	return descendantsIn(table, rootPID), true
+}
+
+// descendantsIn walks table from rootPID down, breadth first, and returns
+// the argv of every process below it (rootPID excluded). Only rootPID's own
+// subtree is visited, so two agents whose shells run identical commands
+// never see, and so never claim, each other's processes; a shell launched
+// for a sub-agent is a descendant of the same harness and is found at
+// whatever depth it sits.
+func descendantsIn(table procTable, rootPID int) []string {
 	children := make(map[int][]int, len(table.parent))
 	for pid, ppid := range table.parent {
 		if pid != ppid {
@@ -125,14 +168,5 @@ func DescendantCommandLines(rootPID int) ([]string, bool) {
 		}
 		queue = append(queue, children[pid]...)
 	}
-	return out, true
+	return out
 }
-
-// The snapshot is deliberately NOT memoized across calls, even though a roster
-// of N agents on the fallback path pays N of them per poll. The caller's own
-// read-through cache is keyed on the ledger JSON precisely so that a hook
-// launching new background work invalidates it immediately rather than making
-// that work wait out an interval — and a snapshot taken before the fork is not
-// "slightly stale", it is evidence that the shell is not running, which retires
-// the ledger entry permanently. Sharing a snapshot inside a poll would reopen
-// that window for every agent reconciled after the first.
