@@ -239,3 +239,13 @@
 :root[data-layout="phone"] .phone-links-row .phone-agents-chev { flex: none; }
 :root[data-layout="phone"] .phone-link-peer-note { margin: 0; }
 :root[data-layout="phone"] .phone-link-ask .phone-agents-note { margin: 0 0 8px; }
+/* The hold sheet's facts block (js/phone-agent-menu.js agentFacts): up to
+   three small read-only lines under the head, one line each, an ellipsis
+   where a long one is cut. */
+:root[data-layout="phone"] .phone-agent-facts { margin: 6px 0 0; }
+:root[data-layout="phone"] .phone-agent-fact {
+  margin: 0; color: var(--ui-muted-text); font-size: 12.5px; line-height: 1.45;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+:root[data-layout="phone"] .phone-agent-fact-on { color: var(--ui-success-line); }
+:root[data-layout="phone"] .phone-agent-fact-warn { color: var(--ui-warn-text); }
