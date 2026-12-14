@@ -165,13 +165,15 @@ func sortedKeys[V any](m map[string]V) []string {
 //   - NEWLINES. A multi-line command survives intact in a Linux
 //     /proc/<pid>/cmdline, but macOS's `ps` output is line-oriented and a
 //     multi-line argv cannot be read back whole.
-//   - ANYTHING BUT PRINTABLE ASCII. macOS's `ps` passes every argument
-//     through strvis(3): a TAB comes out as the two characters `\t`, other
-//     control characters as `\^X`, and every byte of a non-ASCII rune as
-//     `\M-X` / `\M^X`. A fragment holding any of them can never be found
-//     in that output, so one check would retire a shell that is still
-//     running. Printable ASCII (space through `~`) is the set strvis leaves
-//     alone, and a backslash it leaves alone too (VIS_NOSLASH).
+//   - ANYTHING BUT PRINTABLE ASCII, AND BACKSLASH. macOS's `ps` passes
+//     every argument through strvis(3): a TAB, newline or other control
+//     character comes out as a `\^X` escape (`\t`-style with VIS_CSTYLE),
+//     and every byte of a non-ASCII rune as `\M-X` / `\M^X`. A fragment
+//     holding any of them can never be found in that output, so one check
+//     would retire a shell that is still running. Whether a literal
+//     backslash is doubled depends on the VIS_NOSLASH flag that ps build
+//     passes, so a backslash is split on too: what remains appears verbatim
+//     either way.
 //
 // Splitting on all of them and taking the longest surviving run yields the
 // most specific fragment that appears verbatim on both platforms: Linux's
@@ -192,9 +194,10 @@ func bgShellNeedle(command string) string {
 }
 
 // bgShellNeedleSplit reports the runes a needle may not contain: a single
-// quote, and everything outside printable ASCII. An invalid UTF-8 byte
+// quote, a backslash, and everything outside printable ASCII. An invalid
+// UTF-8 byte
 // (a command truncated mid-rune when it was recorded) decodes as
 // utf8.RuneError, which is outside that range too.
 func bgShellNeedleSplit(r rune) bool {
-	return r == '\'' || r < ' ' || r > '~'
+	return r == '\'' || r == '\\' || r < ' ' || r > '~'
 }

@@ -12,20 +12,25 @@ import (
 
 // strvisPS renders an argv the way macOS `ps -o command=` prints it: BSD ps
 // escapes each argument with strvis(3) and VIS_TAB | VIS_NL | VIS_NOSLASH.
-// Printable ASCII (a backslash included, VIS_NOSLASH) passes through; TAB
-// and newline become `\t` and `\n`; any other control byte becomes `\^X`;
-// a byte with the high bit set, which is every byte of a non-ASCII UTF-8
-// rune, becomes `\M-X`, or `\M^X` when its low seven bits are a control.
-func strvisPS(s string) string {
+// Printable ASCII passes through, a backslash too (VIS_NOSLASH); TAB and
+// newline become `\^I` and `\^J` like any other control byte; a byte with
+// the high bit set, which is every byte of a non-ASCII UTF-8 rune, becomes
+// `\M-X`, or `\M^X` when its low seven bits are a control. cstyle renders
+// controls the VIS_CSTYLE way instead (`\t`, `\n`) and doubles a
+// backslash, the other flag set a BSD ps may pass: a needle must match
+// both.
+func strvisPS(s string, cstyle bool) string {
 	var b strings.Builder
 	for i := 0; i < len(s); i++ {
 		c := s[i]
 		switch {
+		case c == '\\' && cstyle:
+			b.WriteString(`\\`)
 		case c >= ' ' && c <= '~':
 			b.WriteByte(c)
-		case c == '\t':
+		case c == '\t' && cstyle:
 			b.WriteString(`\t`)
-		case c == '\n':
+		case c == '\n' && cstyle:
 			b.WriteString(`\n`)
 		default:
 			if c&0x80 != 0 {
@@ -49,7 +54,9 @@ func strvisPS(s string) string {
 // TestStrvisPS_MatchesBSDps pins the fixture encoder to hand-escaped
 // output, so the tests below are not checking the encoder against itself.
 func TestStrvisPS_MatchesBSDps(t *testing.T) {
-	assert.Equal(t, `printf 'x\ty' \M-C\M-% \M-b\M^@\M^T \^A\^? a\b`, strvisPS("printf 'x\ty' å — \x01\x7f a\\b"))
+	in := "printf 'x\ty' å — \x01\x7f a\\b"
+	assert.Equal(t, `printf 'x\^Iy' \M-C\M-% \M-b\M^@\M^T \^A\^? a\b`, strvisPS(in, false))
+	assert.Equal(t, `printf 'x\ty' \M-C\M-% \M-b\M^@\M^T \^A\^? a\\b`, strvisPS(in, true))
 }
 
 // wrapperArgv is the shape of the wrapper shell's argv that carries a
@@ -66,9 +73,10 @@ func wrapperArgv(command string) string {
 // it still ran.
 func TestBgShellNeedle_MatchesStrvisEscapedPS(t *testing.T) {
 	commands := map[string]string{
-		"tab":   "for i in $(seq 1 30); do printf 'x\ty\\n' | grep -q \"\ty\" ; sleep 10; done",
-		"utf8":  "./scripts/deploy.sh --note \"Åsa's — release 🚀 build\" --watch --interval 30",
-		"mixed": "tail -f /var/log/app.log | grep --line-buffered \"ERROR\t—\" > /tmp/errors-å.log",
+		"tab":       "for i in $(seq 1 30); do printf 'x\ty\\n' | grep -q \"\ty\" ; sleep 10; done",
+		"utf8":      "./scripts/deploy.sh --note \"Åsa's — release 🚀 build\" --watch --interval 30",
+		"mixed":     "tail -f /var/log/app.log | grep --line-buffered \"ERROR\t—\" > /tmp/errors-å.log",
+		"backslash": `grep -E "panic\|fatal" ./logs/*.log; printf "done\n"; sleep 600`,
 	}
 	for name, command := range commands {
 		t.Run(name, func(t *testing.T) {
@@ -77,14 +85,18 @@ func TestBgShellNeedle_MatchesStrvisEscapedPS(t *testing.T) {
 			for _, r := range needle {
 				assert.True(t, r >= ' ' && r <= '~', "needle %q holds %q, which ps escapes", needle, r)
 			}
-			escaped := strvisPS(wrapperArgv(command))
-			assert.NotContains(t, escaped, command, "the fixture really is escaped")
-			assert.Contains(t, escaped, needle)
 			assert.Contains(t, wrapperArgv(command), needle, "the raw Linux argv matches too")
+			for _, cstyle := range []bool{false, true} {
+				escaped := strvisPS(wrapperArgv(command), cstyle)
+				if name != "backslash" || cstyle { // VIS_NOSLASH leaves a backslash alone
+					assert.NotContains(t, escaped, command, "the fixture really is escaped")
+				}
+				assert.Contains(t, escaped, needle, "cstyle=%v", cstyle)
 
-			verdict := ReconcileBgShells(map[string]db.BgShellSeen{"bg1": {Command: command}}, []string{escaped})
-			assert.Equal(t, []string{"bg1"}, verdict.Alive)
-			assert.Empty(t, verdict.Dead)
+				verdict := ReconcileBgShells(map[string]db.BgShellSeen{"bg1": {Command: command}}, []string{escaped})
+				assert.Equal(t, []string{"bg1"}, verdict.Alive, "cstyle=%v", cstyle)
+				assert.Empty(t, verdict.Dead)
+			}
 		})
 	}
 }
@@ -115,7 +127,7 @@ func TestReconcile_AgentsOwnOnlyTheirSubtree(t *testing.T) {
 		111: "bwrap --die-with-parent",
 		112: wrapperArgv(subagent),
 		113: "go test ./pkg/...", // the command's own child
-		200: "claude", // agent B's harness, same command
+		200: "claude",            // agent B's harness, same command
 		201: wrapperArgv(dev),
 		1:   "launchd",
 	}

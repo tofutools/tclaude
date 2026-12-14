@@ -140,3 +140,23 @@ func TestSharedProcTable_InflightTooOldStartsAnother(t *testing.T) {
 	s.get(clock.now())
 	assert.Equal(t, int32(2), reads.Load())
 }
+
+// TestSharedProcTable_PanickingReadReleasesCallers: a read that panics is
+// cleared as the read in flight, so the next caller reads again instead of
+// waiting on it forever.
+func TestSharedProcTable_PanickingReadReleasesCallers(t *testing.T) {
+	clock := &fakeClock{t: time.Unix(1_000, 0)}
+	var reads atomic.Int32
+	s := newSharedProcTable(func() (procTable, bool) {
+		if reads.Add(1) == 1 {
+			panic("ps went away")
+		}
+		return tableOf(5), true
+	}, clock.now, time.Second)
+
+	assert.Panics(t, func() { s.get(time.Time{}) })
+	table, ok := s.get(time.Time{})
+	assert.True(t, ok)
+	assert.Contains(t, table.parent, 5)
+	assert.Equal(t, int32(2), reads.Load())
+}

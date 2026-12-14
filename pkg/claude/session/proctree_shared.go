@@ -80,8 +80,17 @@ func (s *sharedProcTable) get(notBefore time.Time) (procTable, bool) {
 	s.inflight = call
 	s.mu.Unlock()
 
+	// Waiters are released however the read ends: a read that panics
+	// reports ok=false to them rather than leaving them, and every later
+	// caller that would join it, blocked forever.
+	defer s.finish(call)
 	call.table, call.ok = s.read()
+	return call.table, call.ok
+}
 
+// finish publishes call's result: caches it when it succeeded and is the
+// newest read, clears it as the read in flight, and releases its waiters.
+func (s *sharedProcTable) finish(call *procTableRead) {
 	s.mu.Lock()
 	// Several reads can be in flight when callers needed newer ones; keep
 	// whichever started last.
@@ -93,5 +102,4 @@ func (s *sharedProcTable) get(notBefore time.Time) (procTable, bool) {
 	}
 	s.mu.Unlock()
 	close(call.done)
-	return call.table, call.ok
 }
