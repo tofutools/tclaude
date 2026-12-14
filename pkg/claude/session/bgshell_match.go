@@ -157,24 +157,32 @@ func sortedKeys[V any](m map[string]V) []string {
 // that can be looked for verbatim inside a process's argv, or "" when no
 // usable fragment exists.
 //
-// Two things stop the whole command from being usable as-is:
+// Three things stop the whole command from being usable as-is:
 //
 //   - SINGLE QUOTES. The harness wraps the command in a single-quoted
 //     `eval '<command>'`, so any single quote inside it is rewritten as
 //     '"'"' and the original text no longer appears verbatim.
 //   - NEWLINES. A multi-line command survives intact in a Linux
 //     /proc/<pid>/cmdline, but macOS's `ps` output is line-oriented and a
-//     multi-line argv cannot be read back whole. Splitting on newlines
-//     keeps one matcher correct on both platforms.
+//     multi-line argv cannot be read back whole.
+//   - ANYTHING BUT PRINTABLE ASCII, AND BACKSLASH. macOS's `ps` passes
+//     every argument through strvis(3): a TAB, newline or other control
+//     character comes out as a `\^X` escape (`\t`-style with VIS_CSTYLE),
+//     and every byte of a non-ASCII rune as `\M-X` / `\M^X`. A fragment
+//     holding any of them can never be found in that output, so one check
+//     would retire a shell that is still running. Whether a literal
+//     backslash is doubled depends on the VIS_NOSLASH flag that ps build
+//     passes, so a backslash is split on too: what remains appears verbatim
+//     either way.
 //
-// Splitting on both and taking the longest surviving run yields the most
-// specific fragment that is safe everywhere. A fragment shorter than
-// bgShellNeedleMin is rejected as too generic to distinguish processes.
+// Splitting on all of them and taking the longest surviving run yields the
+// most specific fragment that appears verbatim on both platforms: Linux's
+// raw argv contains it as well, so one matcher serves both. A fragment
+// shorter than bgShellNeedleMin is rejected as too generic to distinguish
+// processes, which leaves the entry Undecided rather than retired.
 func bgShellNeedle(command string) string {
 	best := ""
-	for _, seg := range strings.FieldsFunc(command, func(r rune) bool {
-		return r == '\'' || r == '\n' || r == '\r'
-	}) {
+	for _, seg := range strings.FieldsFunc(command, bgShellNeedleSplit) {
 		if seg = strings.TrimSpace(seg); len(seg) > len(best) {
 			best = seg
 		}
@@ -183,4 +191,13 @@ func bgShellNeedle(command string) string {
 		return ""
 	}
 	return best
+}
+
+// bgShellNeedleSplit reports the runes a needle may not contain: a single
+// quote, a backslash, and everything outside printable ASCII. An invalid
+// UTF-8 byte
+// (a command truncated mid-rune when it was recorded) decodes as
+// utf8.RuneError, which is outside that range too.
+func bgShellNeedleSplit(r rune) bool {
+	return r == '\'' || r == '\\' || r < ' ' || r > '~'
 }

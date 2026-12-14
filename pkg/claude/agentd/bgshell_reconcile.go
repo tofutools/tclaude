@@ -59,8 +59,13 @@ var bgShellReconcileMu struct {
 	last map[string]bgShellReadThrough
 }
 
+// bgShellDescendantCommandLines reads the processes below an agent for the
+// reconcile. notBefore is the newest launch or re-stamp in the ledgers
+// being judged: the host-wide snapshot it may come from is shared across
+// agents, and must not predate any process it is asked about (see
+// session.DescendantCommandLinesSince).
 // Test-only callers replace this through SetBgShellDescendantCommandLinesForTest.
-var bgShellDescendantCommandLines = session.DescendantCommandLines
+var bgShellDescendantCommandLines = session.DescendantCommandLinesSince
 
 // backgroundCounts is what one reconcile pass concluded about a session:
 // how much of each kind of turn-outliving work is still believed to be
@@ -137,7 +142,7 @@ func backgroundCountsOnReadAt(sess *db.SessionRow, alive bool, now time.Time) ba
 		return cached
 	}
 
-	cmdlines, ok := bgShellDescendantCommandLines(sess.PID)
+	cmdlines, ok := bgShellDescendantCommandLines(sess.PID, newestBackgroundStamp(liveShells, liveMonitors))
 	if !ok {
 		// No process-table evidence either way. Do NOT retire anything —
 		// see DescendantCommandLines on why ok=false and "nothing running"
@@ -158,6 +163,27 @@ func backgroundCountsOnReadAt(sess *db.SessionRow, alive bool, now time.Time) ba
 	persistReconciledMonitors(sess.ID, monitorJSON, verdict.Monitors, now)
 	storeBackgroundCounts(sess.ID, shellJSON, monitorJSON, out, now)
 	return out
+}
+
+// newestBackgroundStamp is the latest Seen across both ledgers: each entry
+// is stamped at launch by the PostToolUse hook, after its process forked,
+// or re-stamped by a reconcile that had just seen it running. A process
+// snapshot whose read started at or after this moment therefore holds every
+// process the ledgers describe that is still running.
+func newestBackgroundStamp(shells map[string]db.BgShellSeen, monitors map[string]db.MonitorSeen) time.Time {
+	var newest time.Time
+	for _, e := range shells {
+		if e.Seen.After(newest) {
+			newest = e.Seen
+		}
+	}
+	for _, e := range monitors {
+		// A websocket watch has no process to find, so it sets no bound.
+		if !e.WS && e.Seen.After(newest) {
+			newest = e.Seen
+		}
+	}
+	return newest
 }
 
 // persistReconciledShells writes back what the pass concluded about the
