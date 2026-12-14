@@ -13,6 +13,11 @@ var (
 	staleNudgeLogEvery  = 5 * time.Minute
 	staleNudgeLogMu     sync.Mutex
 	staleNudgeLoggedAt  = map[string]time.Time{}
+	// staleNudgeOfflineAt throttles the liveness probe of a stale queue whose
+	// recipient was last found offline: it is re-probed at most once per
+	// staleNudgeLogEvery, so many stopped agents with held mail do not cost a
+	// tmux fork each on every reaper tick.
+	staleNudgeOfflineAt = map[string]time.Time{}
 	nudgeClaimLease     = 2 * time.Minute
 )
 
@@ -115,7 +120,8 @@ func nudgeTargetGoneReason(m *db.AgentMessage, agents map[string]*db.Agent) (age
 // recipient is checked with the delivery path's own liveness probe
 // (probeNudgeSession on the conv the drain would target), so the watchdog and
 // the drain cannot disagree about "offline". The scan itself is DB-only and the
-// probe is timeout-bounded and runs only for queues already due to warn; an
+// probe is timeout-bounded and runs only for queues already due to warn (an
+// offline verdict is re-checked at most once per staleNudgeLogEvery); an
 // indeterminate probe still warns, so a wedged tmux cannot hide an incident.
 func warnStaleNudgeQueues(now time.Time) {
 	msgs, err := db.ListAllUndeliveredAgentMessages()
@@ -154,22 +160,30 @@ func warnStaleNudgeQueues(now time.Time) {
 
 	staleNudgeLogMu.Lock()
 	defer staleNudgeLogMu.Unlock()
-	for key := range staleNudgeLoggedAt {
-		if _, still := queues[key]; !still {
-			delete(staleNudgeLoggedAt, key)
+	for _, seen := range []map[string]time.Time{staleNudgeLoggedAt, staleNudgeOfflineAt} {
+		for key := range seen {
+			if _, still := queues[key]; !still {
+				delete(seen, key)
+			}
 		}
 	}
 	for key, q := range queues {
 		if last := staleNudgeLoggedAt[key]; !last.IsZero() && now.Sub(last) < staleNudgeLogEvery {
 			continue
 		}
+		if last := staleNudgeOfflineAt[key]; !last.IsZero() && now.Sub(last) < staleNudgeLogEvery {
+			continue
+		}
 		m := q.oldest
 		if staleNudgeTargetOffline(m) {
-			// Held for an offline recipient: intended, not stuck. Forget any
-			// earlier warning so a stall after the resume warns at once.
+			// Held for an offline recipient: intended, not stuck. Re-probe
+			// only after staleNudgeLogEvery, so a stall after the resume
+			// warns within one throttle window.
+			staleNudgeOfflineAt[key] = now
 			delete(staleNudgeLoggedAt, key)
 			continue
 		}
+		delete(staleNudgeOfflineAt, key)
 		// Durations as strings: the JSON handler would print raw nanoseconds.
 		attrs := []any{
 			"target", key,

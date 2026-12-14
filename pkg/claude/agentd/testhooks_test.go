@@ -491,6 +491,11 @@ func SetNudgeRetryTimingForTest(base, max time.Duration) func() {
 	return func() { nudgeRetryBase, nudgeRetryMax = prevBase, prevMax }
 }
 
+// RunStaleNudgeWatchdogForTest runs only the reaper tick's stale-queue
+// watchdog at now, so a test can count its own liveness probes without the
+// rest of the sweep's tmux traffic.
+func RunStaleNudgeWatchdogForTest(now time.Time) { warnStaleNudgeQueues(now) }
+
 // SetStaleNudgeTimingForTest shrinks the queue-health threshold/throttle and
 // resets its process-local cadence map for deterministic log assertions.
 func SetStaleNudgeTimingForTest(threshold, every time.Duration) func() {
@@ -498,11 +503,13 @@ func SetStaleNudgeTimingForTest(threshold, every time.Duration) func() {
 	staleNudgeThreshold, staleNudgeLogEvery = threshold, every
 	staleNudgeLogMu.Lock()
 	staleNudgeLoggedAt = map[string]time.Time{}
+	staleNudgeOfflineAt = map[string]time.Time{}
 	staleNudgeLogMu.Unlock()
 	return func() {
 		staleNudgeThreshold, staleNudgeLogEvery = prevThreshold, prevEvery
 		staleNudgeLogMu.Lock()
 		staleNudgeLoggedAt = map[string]time.Time{}
+		staleNudgeOfflineAt = map[string]time.Time{}
 		staleNudgeLogMu.Unlock()
 	}
 }

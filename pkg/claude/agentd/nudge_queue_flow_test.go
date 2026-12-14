@@ -270,13 +270,17 @@ func TestNudgeQueue_StaleUndeliveredWarnNamesTargetAndMessage(t *testing.T) {
 // handler (not raw nanoseconds).
 func TestNudgeQueue_StaleWarnSkipsOfflineTargetButNotStalledOnline(t *testing.T) {
 	f := newFlow(t)
-	t.Cleanup(agentd.SetStaleNudgeTimingForTest(0, time.Hour))
+	t.Cleanup(agentd.SetStaleNudgeTimingForTest(0, 5*time.Minute))
 	f.HaveGroup("team")
 	const recipient = "nq09-recv-bbbb-cccc-000000000002"
 	f.HaveConvWithTitle(recipient, "worker")
 	f.HaveEnrolledAgent(recipient)
 	f.HaveMember("team", recipient)
-	// recipient is OFFLINE — the internal message is held for its resume.
+	// recipient's session EXITED (not retired) — the internal message is held
+	// for its resume.
+	const tmux = "tclaude-nq09-r"
+	f.HaveAliveSession(recipient, "spwn-nq09-r", tmux, f.TestCwd("work"))
+	f.World.Tmux.KillBySignalForTest(tmux)
 	id := queueInternalNudge(t, recipient, "held for resume")
 	agentd.WaitForBackgroundForTest()
 
@@ -286,22 +290,42 @@ func TestNudgeQueue_StaleWarnSkipsOfflineTargetButNotStalledOnline(t *testing.T)
 	t.Cleanup(func() { slog.SetDefault(prev) })
 
 	now := time.Now()
-	agentd.RunReaperTickForTest(now)
-	agentd.WaitForBackgroundForTest()
-	agentd.RunReaperTickForTest(now.Add(10 * time.Minute))
-	agentd.WaitForBackgroundForTest()
+	tick := func(at time.Duration) {
+		t.Helper()
+		agentd.RunReaperTickForTest(now.Add(at))
+		agentd.WaitForBackgroundForTest()
+	}
+	probes := func() int { return f.World.Tmux.CommandCount("has-session") }
+
+	// The offline verdict is throttled like the warning itself: one liveness
+	// probe per staleNudgeLogEvery, not one per reaper tick, so many stopped
+	// agents with held mail do not cost a tmux fork each on every tick.
+	// Counted on the watchdog alone: the rest of the reaper sweep has its own
+	// tmux traffic.
+	watch := func(at time.Duration) { agentd.RunStaleNudgeWatchdogForTest(now.Add(at)) }
+	base := probes()
+	watch(0)
+	require.Equal(t, base+1, probes(), "first stale scan probes the recipient once")
+	watch(30 * time.Second)
+	watch(4 * time.Minute)
+	assert.Equal(t, base+1, probes(), "offline verdict is reused inside the throttle window")
+	watch(5 * time.Minute)
+	assert.Equal(t, base+2, probes(), "re-probed once the throttle window has passed")
+	tick(10 * time.Minute)
 	assert.NotContains(t, logs.String(), "nudge delivery queue stuck", "mail held for an offline agent is not stuck")
 	m, err := db.GetAgentMessage(id)
 	require.NoError(t, err)
 	require.True(t, m.DeliveredAt.IsZero() && m.NudgeCancelledAt.IsZero(), "the message is still held, not dropped")
 
 	// Back online but blocked on a human prompt: the queue cannot drain, which
-	// is the real fault the watchdog exists for.
-	f.HaveAliveSession(recipient, "spwn-nq09-r", "tclaude-nq09-r", f.TestCwd("work"))
+	// is the real fault the watchdog exists for. It warns once the offline
+	// verdict's window (from the 10-minute probe) has passed.
+	f.HaveAliveSession(recipient, "spwn-nq09-r2", "tclaude-nq09-r2", f.TestCwd("work"))
 	f.SetSessionStatus(recipient, "awaiting_permission")
 	logs.Reset()
-	agentd.RunReaperTickForTest(now.Add(11 * time.Minute))
-	agentd.WaitForBackgroundForTest()
+	tick(11 * time.Minute)
+	assert.NotContains(t, logs.String(), "nudge delivery queue stuck", "still inside the offline verdict's window")
+	tick(15 * time.Minute)
 
 	var warn map[string]any
 	for _, line := range strings.Split(strings.TrimSpace(logs.String()), "\n") {
@@ -316,7 +340,7 @@ func TestNudgeQueue_StaleWarnSkipsOfflineTargetButNotStalledOnline(t *testing.T)
 	require.True(t, ok, "elapsed is logged as a duration string, got %T %v", warn["elapsed"], warn["elapsed"])
 	d, err := time.ParseDuration(elapsed)
 	require.NoError(t, err)
-	assert.GreaterOrEqual(t, d, 11*time.Minute-time.Second)
+	assert.GreaterOrEqual(t, d, 15*time.Minute-time.Second)
 }
 
 // TestNudgeQueue_InternalSurvivesReincarnation protects lifecycle correctness:
