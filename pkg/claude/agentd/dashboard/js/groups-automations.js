@@ -134,15 +134,30 @@ function memberCounts(group, data = groupAutomations.value) {
   let byGroup = memberCountCache.get(data);
   if (!byGroup) { byGroup = new WeakMap(); memberCountCache.set(data, byGroup); }
   let counts = byGroup.get(group);
-  if (!counts) { counts = automationCounts(groupRowsFor(group, [], data)).byAgent; byGroup.set(group, counts); }
+  if (!counts) { counts = automationCounts(groupRowsFor(group, [], data)); byGroup.set(group, counts); }
   return counts;
 }
 
 // ClockIcon is the automations clock: a line icon in the text's colour, not
 // the ⏱ glyph, which sits high beside the count in most fonts. Its chip,
 // popover title and filter pill centre it on the text with inline-flex.
-function ClockIcon() {
+function ClockIcon({ paused = false } = {}) {
+  if (paused) return PausedClockIcon();
   return html`<svg class="ga-clock" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 4.6V8l2.3 1.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+}
+
+// PausedClockIcon is the chip's clock when some of its automations are
+// paused (operator pick): the clock's lower-right quarter opens for a yellow
+// pause mark, drawn in the same SVG so it stays crisp at the chip's 11px and
+// needs no knockout against whatever the row behind it is painted.
+function PausedClockIcon() {
+  return html`<svg class="ga-clock ga-clock-paused" viewBox="0 0 17.5 16" aria-hidden="true" focusable="false"><path d="M8 14.3A6.3 6.3 0 1 1 14.3 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M8 4.6V8l2.3 1.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><g class="ga-paused-mark"><rect x="10.6" y="8.6" width="2.6" height="7.4" rx=".6"/><rect x="14.6" y="8.6" width="2.6" height="7.4" rx=".6"/></g></svg>`;
+}
+
+// pausedText says how many of n automations are paused, for a chip's title.
+export function pausedText(n, paused) {
+  if (!paused) return '';
+  return paused >= n ? 'all paused' : `${n - paused} active, ${paused} paused`;
 }
 
 // groupEditable: whether this page can change group's automations here. Edits
@@ -211,7 +226,7 @@ function AutomationsPopover({ anchor, heading, rows, editable, onShow, onAdd, ad
 
 // A chip is a ui-tag that opens a popover, so it is a button that must not
 // look like one (data-ui-exempt).
-function Chip({ count, title, active, attrs = {}, popover }) {
+function Chip({ count, paused = 0, title, active, attrs = {}, popover }) {
   const [anchor, setAnchor] = useState(null);
   const chipRef = useRef(null);
   const panelRef = useRef(null);
@@ -227,7 +242,7 @@ function Chip({ count, title, active, attrs = {}, popover }) {
   }, [anchor]);
   return html`<span class="ga-chip-wrap"><button type="button" data-ui-exempt ref=${chipRef} aria-expanded=${anchor ? 'true' : 'false'} aria-haspopup="dialog"
     class=${`ui-tag ui-tag-accent ga-chip${active || anchor ? ' active' : ''}`} title=${title} aria-label=${title}
-    onClick=${(event) => { event.preventDefault(); event.stopPropagation(); setAnchor(anchor ? null : event.currentTarget); }} ...${attrs}><${ClockIcon} />${count}</button>
+    onClick=${(event) => { event.preventDefault(); event.stopPropagation(); setAnchor(anchor ? null : event.currentTarget); }} ...${attrs}><${ClockIcon} paused=${paused > 0} />${count}</button>
     ${anchor && popover({ anchor, close, panelRef })}</span>`;
 }
 
@@ -237,14 +252,17 @@ export function MemberAutomationChip({ group, member }) {
   if (!group || !member || !isLocalGroup(group)) return null;
   const key = memberAgentKey(member);
   if (!key) return null;
-  const n = memberCounts(group).get(key) || 0;
+  const counts = memberCounts(group);
+  const n = counts.byAgent.get(key) || 0;
   if (!n) return null;
+  const paused = counts.pausedByAgent.get(key) || 0;
   const label = member.title || 'this agent';
   const active = (automationFilter.value[group.name] || '') === key;
   const target = member.agent_id || member.conv_id;
-  return html`<${Chip} count=${n} active=${active}
-    title=${`${n} automation${n === 1 ? '' : 's'} for ${label} (cron jobs, standing orders)`}
-    attrs=${{ 'data-automation-chip': key }}
+  const state = pausedText(n, paused);
+  return html`<${Chip} count=${n} paused=${paused} active=${active}
+    title=${`${n} automation${n === 1 ? '' : 's'} for ${label}${state ? `: ${state}` : ''} (cron jobs, standing orders)`}
+    attrs=${{ 'data-automation-chip': key, 'data-paused': paused ? String(paused) : undefined }}
     popover=${(p) => html`<${AutomationsPopover} ...${p} heading=${`${label} · ${n} automation${n === 1 ? '' : 's'}`}
       rows=${groupRowsFor(group, []).filter((row) => row.agentKey === key && row.kind !== 'wheel')} editable=${groupEditable(group)}
       onShow=${() => showGroupAutomations(group.name, key)}

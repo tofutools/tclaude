@@ -19011,6 +19011,11 @@ body.wizard .dock-chip.dock-process-pin { color: #d2a8ff; border-color: #8957e56
 .ga-chip.active { background: #1f6feb; color: #fff; }
 .ga-clock { flex: none; display: block; width: 11px; height: 11px; }
 .ga-pop-head .ga-clock { width: 13px; height: 13px; }
+/* Some of the chip's automations paused (operator pick): the clock opens its
+   lower-right quarter for a yellow ‖, so it is a little wider than tall. */
+.ga-clock.ga-clock-paused { width: 12px; }
+.ga-paused-mark { fill: var(--ui-warn-text); }
+body.wizard .ga-paused-mark { fill: var(--ui-wizard-gold); }
 /* The chip's popover (groups-automations.js): that agent's or group's rows,
    each with its switch, ▶ and ✎, then "show in section" and "＋ add". Fixed
    to the chip's place so no table cell or header clips it. */
