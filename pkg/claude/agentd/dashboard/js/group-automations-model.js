@@ -161,17 +161,21 @@ export function groupAutomationRows(group, { crons = [], orders = [], triggers =
 }
 
 // automationCounts is what the ⏱ chips show: the group's own rows (not
-// global ones) and, per member key, the rows that address that member.
+// global ones) and, per member key, the rows that address that member;
+// pausedByAgent counts those of them that are disabled, which the chip marks.
 export function automationCounts(rows) {
   const byAgent = new Map();
+  const pausedByAgent = new Map();
   let group = 0;
   for (const row of rows) {
     // A wheel sends nothing by itself: the chips count what acts.
     if (row.global || row.kind === 'wheel') continue;
     group++;
-    if (row.agentKey) byAgent.set(row.agentKey, (byAgent.get(row.agentKey) || 0) + 1);
+    if (!row.agentKey) continue;
+    byAgent.set(row.agentKey, (byAgent.get(row.agentKey) || 0) + 1);
+    if (!row.enabled) pausedByAgent.set(row.agentKey, (pausedByAgent.get(row.agentKey) || 0) + 1);
   }
-  return { group, byAgent };
+  return { group, byAgent, pausedByAgent };
 }
 
 export function automationsSummary(rows) {

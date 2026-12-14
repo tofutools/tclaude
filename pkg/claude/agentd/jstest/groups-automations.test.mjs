@@ -65,6 +65,10 @@ test('a group\'s automations are its cron jobs, the orders that reach it or a me
   assert.equal(counts.group, 8, 'global rows are every group\'s, not counted');
   assert.equal(counts.byAgent.get('a:ag_lead'), 3, 'the crons (one of another group) and the order that address lead');
   assert.equal(counts.byAgent.get('a:ag_dev'), undefined);
+  assert.equal(counts.pausedByAgent.get('a:ag_lead'), undefined, 'every job that addresses lead is enabled');
+  const paused = model.automationCounts(model.groupAutomationRows(alpha, { crons: crons.map((c) => (c.id === 14 ? { ...c, enabled: false } : c)), orders }));
+  assert.equal(paused.byAgent.get('a:ag_lead'), 3, 'a paused job still counts in the total');
+  assert.equal(paused.pausedByAgent.get('a:ag_lead'), 1);
   assert.equal(model.automationsSummary(rows), '4 cron · 4 standing · 2 triggers');
   // Wheels: the one linked to the group and the one a member keeps as its
   // memory, never another group's; they count on no chip.
@@ -344,4 +348,42 @@ test('a press inside a popover on the group header does not start a group drag',
   const guard = source.match(/const ctl = e\.target\.closest\('([^']+)'\);/);
   assert.ok(guard, 'the header drag guard is where it was');
   assert.ok(guard[1].split(',').map((s) => s.trim()).includes('.ui-popover'));
+});
+
+test('a member\'s ⏱ chip marks paused automations with a yellow ‖ and says how many in its title', async (t) => {
+  const harness = await createPreactHarness(t);
+  const [{ createGroupsState }, { GroupsList }] = await Promise.all([
+    harness.importDashboardModule('js/groups-state.js'),
+    harness.importDashboardModule('js/groups-island.js'),
+  ]);
+  const leadJobs = (enabled) => [
+    { kind: 'cron', cron: { ...crons[0], enabled: enabled[0] } },
+    { kind: 'cron', cron: { ...crons[3], enabled: enabled[1] } },
+    { kind: 'standing-order', order: { ...orders[0], enabled: enabled[2] } },
+  ];
+  const mountWith = async (enabled) => {
+    const state = createGroupsState({ prefs: memoryPrefs(), resetOffsets: () => {}, ...stateDependencies() });
+    state.initialize();
+    state.publish(snapshot([alpha]));
+    const actions = {
+      sort: () => {}, page: () => {}, setPageSize: () => {},
+      loadTriggers: async () => [], loadAutomationJobs: async () => leadJobs(enabled), loadWheels: async () => [],
+      reportError: (error) => { throw error; },
+    };
+    const host = harness.document.body.appendChild(harness.document.createElement('div'));
+    const mounted = await harness.mount(harness.html`<${GroupsList} host=${host} state=${state} actions=${actions} />`, host);
+    await harness.act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    const chip = mounted.container.querySelector('[data-automation-chip="a:ag_lead"]');
+    const view = { text: chip.textContent, title: chip.getAttribute('title'), paused: chip.getAttribute('data-paused'), mark: !!chip.querySelector('svg.ga-clock-paused .ga-paused-mark') };
+    await harness.act(() => mounted.unmount());
+    host.remove();
+    return view;
+  };
+
+  const active = await mountWith([true, true, true]);
+  assert.deepEqual(active, { text: '3', title: '3 automations for lead (cron jobs, standing orders)', paused: null, mark: false }, 'all active: today\'s chip');
+  const mixed = await mountWith([true, false, true]);
+  assert.deepEqual(mixed, { text: '3', title: '3 automations for lead: 2 active, 1 paused (cron jobs, standing orders)', paused: '1', mark: true }, 'one paused: the mark, the total unchanged');
+  const all = await mountWith([false, false, false]);
+  assert.deepEqual(all, { text: '3', title: '3 automations for lead: all paused (cron jobs, standing orders)', paused: '3', mark: true });
 });
