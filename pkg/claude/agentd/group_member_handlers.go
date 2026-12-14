@@ -605,9 +605,22 @@ func notifyGroupMove(convID string, from, to *db.AgentGroup, sandboxSource, envi
 		"current sandbox until then. Your own per-agent permissions and overrides are unchanged. "+
 		"Run `tclaude agent whoami` to see your groups.",
 		from.Name, to.Name, permissions, sandboxSource, environmentSource)
-	if _, err := queueAgentMessage(&db.AgentMessage{
-		GroupID: to.ID, ToConv: convID, Subject: "Moved to group " + to.Name, Body: body,
-	}); err != nil {
+	id, err := queueAgentMessage(&db.AgentMessage{
+		GroupID: to.ID, ToConv: convID, Subject: groupMoveNoticeSubject + to.Name, Body: body,
+	})
+	if err != nil {
 		slog.Warn("group move: notify agent failed", "conv", short8(convID), "error", err)
+		return
+	}
+	// An agent moved again before reading the last notice (typically while
+	// offline) must not resume to a stale "moved to X" alongside the current
+	// one: cancel the earlier undelivered notices, keeping them auditable.
+	if n, err := db.CancelSupersededAgentNotices(id, groupMoveNoticeSubject, time.Now()); err != nil {
+		slog.Warn("group move: cancel superseded notices failed", "conv", short8(convID), "error", err)
+	} else if n > 0 {
+		slog.Info("group move: cancelled superseded notices", "conv", short8(convID), "count", n, "kept_msg_id", id)
 	}
 }
+
+// groupMoveNoticeSubject prefixes the internal notice notifyGroupMove queues.
+const groupMoveNoticeSubject = "Moved to group "

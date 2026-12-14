@@ -609,6 +609,46 @@ func CancelAgentMessageNudge(id int64, targetAgentID string, now time.Time, reas
 	return n == 1, nil
 }
 
+// NudgeCancelReasonSuperseded marks an internal notice whose nudge was
+// abandoned because a newer notice of the same kind replaced it before
+// delivery. Unlike a retirement cancel, reinstating the agent does not revive
+// it: the newer notice is the one that should land.
+const NudgeCancelReasonSuperseded = "superseded by a newer notice"
+
+// CancelSupersededAgentNotices abandons the nudge of every older,
+// still-undelivered internal notice (regular_send = 0, no sending conv) to the
+// same recipient as message keepID whose subject starts with subjectPrefix.
+// The recipient is matched as the drains partition it: by to_agent for
+// head-following mail, by to_conv for pinned / non-actor mail. Rows are
+// cancelled, not deleted, so they stay auditable and readable in the inbox; an
+// in-flight (claimed) row is left alone. Returns the number cancelled.
+func CancelSupersededAgentNotices(keepID int64, subjectPrefix string, now time.Time) (int64, error) {
+	if keepID <= 0 || subjectPrefix == "" {
+		return 0, nil
+	}
+	d, err := Open()
+	if err != nil {
+		return 0, err
+	}
+	res, err := d.Exec(`UPDATE agent_messages
+		SET nudge_cancelled_at = ?, nudge_cancel_reason = ?
+		WHERE id < ? AND regular_send = 0 AND from_conv = ''
+		  AND substr(subject, 1, length(?)) = ?
+		  AND delivered_at IS NULL AND read_at IS NULL
+		  AND nudge_claimed_at IS NULL AND nudge_cancelled_at IS NULL
+		  AND EXISTS (
+			SELECT 1 FROM agent_messages k WHERE k.id = ?
+			  AND k.pin_gen = agent_messages.pin_gen
+			  AND CASE WHEN k.to_agent != '' AND k.pin_gen = 0
+				THEN agent_messages.to_agent = k.to_agent
+				ELSE agent_messages.to_conv = k.to_conv AND agent_messages.to_agent = k.to_agent END)`,
+		dbTime(now), NudgeCancelReasonSuperseded, keepID, subjectPrefix, subjectPrefix, keepID)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
 // MarkAgentMessageRead records explicit inbox consumption. For bounded regular
 // messages this is also the processing acknowledgement that frees capacity;
 // notification delivery alone never does.

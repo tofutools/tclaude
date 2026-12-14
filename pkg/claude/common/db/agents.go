@@ -791,9 +791,10 @@ func ReinstateAgentByID(agentID string) (bool, error) {
 	if _, err := tx.Exec(`UPDATE agent_messages
 		SET nudge_cancelled_at = NULL, nudge_cancel_reason = ''
 		WHERE nudge_cancelled_at IS NOT NULL AND delivered_at IS NULL AND read_at IS NULL
+		  AND nudge_cancel_reason != ?
 		  AND (to_agent = ? OR to_conv IN (
 			SELECT conv_id FROM agent_conversations WHERE agent_id = ?))`,
-		agentID, agentID); err != nil {
+		NudgeCancelReasonSuperseded, agentID, agentID); err != nil {
 		return false, err
 	}
 	return true, tx.Commit()

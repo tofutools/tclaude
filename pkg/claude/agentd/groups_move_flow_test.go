@@ -1,8 +1,10 @@
 package agentd_test
 
 import (
+	"fmt"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -127,4 +129,49 @@ func TestGroupMove_KeepPermissionsIsOperatorOnlyAndDroppable(t *testing.T) {
 	again := testharness.Serve(f.Mux, agentd.AsHumanPeer(testharness.JSONRequest(t, http.MethodDelete,
 		"/v1/groups/alpha/kept-permissions/"+conv, nil)))
 	assert.Equal(t, http.StatusNotFound, again.Code)
+}
+
+// Scenario: an agent is moved twice while offline (session exited, not
+// retired). Each move queues a "Moved to group" notice, but on resume only the
+// latest is nudged: the earlier one is cancelled as superseded — still in the
+// inbox for the record, never typed into the pane — so the agent is not told
+// it sits in a group it already left.
+func TestGroupMove_DoubleMoveWhileOfflineDeliversOnlyLatestNotice(t *testing.T) {
+	f := newFlow(t)
+	f.HaveGroup("plain")
+	f.HaveGroup("first")
+	f.HaveGroup("second")
+	const conv = "move-twice-flow-conv"
+	const tmux = "tclaude-move-twice"
+	f.HaveMember("plain", conv)
+	// No live session: the agent is offline, so internal notices are held.
+
+	move := func(from, to string) {
+		t.Helper()
+		rec := testharness.Serve(f.Mux, agentd.AsHumanPeer(testharness.JSONRequest(t, http.MethodPost,
+			"/v1/groups/"+from+"/members/"+conv+"/move", map[string]any{"to": to})))
+		require.Equal(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
+		agentd.WaitForBackgroundForTest()
+	}
+	move("plain", "first")
+	move("first", "second")
+
+	inbox, err := db.ListAgentMessagesForConv(conv, 10)
+	require.NoError(t, err)
+	byGroup := map[string]*db.AgentMessage{}
+	for _, m := range inbox {
+		byGroup[m.Subject] = m
+	}
+	stale, latest := byGroup["Moved to group first"], byGroup["Moved to group second"]
+	require.NotNil(t, stale, "the superseded notice stays in the inbox")
+	require.NotNil(t, latest)
+	assert.Equal(t, db.NudgeCancelReasonSuperseded, stale.NudgeCancelReason)
+	assert.True(t, latest.NudgeCancelledAt.IsZero(), "the latest notice stays queued")
+
+	f.HaveAliveSession(conv, "spwn-move-twice", tmux, f.TestCwd("work"))
+	agentd.FlushUndeliveredForTest(conv)
+	agentd.WaitForBackgroundForTest()
+
+	f.AssertSentContains(tmux+":0.0", fmt.Sprintf("new agent message #%d", latest.ID), 10*time.Second)
+	assertNoSendKeys(t, f, tmux+":0.0", fmt.Sprintf("new agent message #%d", stale.ID))
 }
