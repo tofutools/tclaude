@@ -380,8 +380,10 @@ func enrollOnlineSession(st *session.SessionState) {
 // disagree with the terminal view — and CAS-writes "exited" on the ones
 // that died. Returns the number of sessions reaped this sweep.
 func (r *sessionReaper) tick(now time.Time) (reaped int) {
-	// Queue health runs first and is DB-only, so the target/msg/elapsed WARNs
-	// still emit even if the subsequent tmux sweep blocks or fails. Order
+	// Queue health runs first so the target/msg/elapsed WARNs still emit even
+	// if the subsequent tmux sweep blocks or fails. It is DB-only apart from
+	// the watchdog's timeout-bounded liveness probe of queues already due to
+	// warn (an indeterminate probe still warns). Order
 	// within the trio matters: lease recovery first, so a row whose orphaned
 	// claim just expired becomes cancellable THIS tick; then the cancel sweep,
 	// so a queue whose target is retired/deleted is cancelled (with its own

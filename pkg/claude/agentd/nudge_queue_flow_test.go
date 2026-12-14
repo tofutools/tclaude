@@ -262,6 +262,63 @@ func TestNudgeQueue_StaleUndeliveredWarnNamesTargetAndMessage(t *testing.T) {
 	assert.Equal(t, 1, strings.Count(got, "nudge delivery queue stuck"), "warning throttled per target")
 }
 
+// TestNudgeQueue_StaleWarnSkipsOfflineTargetButNotStalledOnline pins that the
+// watchdog only reports queues that should be draining. Internal mail held for
+// an offline agent (session exited, not retired) is intended and stays silent
+// however long it waits; once the agent is back but its pane cannot take input,
+// the same queue warns at once, with human-readable durations under the JSON
+// handler (not raw nanoseconds).
+func TestNudgeQueue_StaleWarnSkipsOfflineTargetButNotStalledOnline(t *testing.T) {
+	f := newFlow(t)
+	t.Cleanup(agentd.SetStaleNudgeTimingForTest(0, time.Hour))
+	f.HaveGroup("team")
+	const recipient = "nq09-recv-bbbb-cccc-000000000002"
+	f.HaveConvWithTitle(recipient, "worker")
+	f.HaveEnrolledAgent(recipient)
+	f.HaveMember("team", recipient)
+	// recipient is OFFLINE — the internal message is held for its resume.
+	id := queueInternalNudge(t, recipient, "held for resume")
+	agentd.WaitForBackgroundForTest()
+
+	prev := slog.Default()
+	var logs bytes.Buffer
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelInfo})))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	now := time.Now()
+	agentd.RunReaperTickForTest(now)
+	agentd.WaitForBackgroundForTest()
+	agentd.RunReaperTickForTest(now.Add(10 * time.Minute))
+	agentd.WaitForBackgroundForTest()
+	assert.NotContains(t, logs.String(), "nudge delivery queue stuck", "mail held for an offline agent is not stuck")
+	m, err := db.GetAgentMessage(id)
+	require.NoError(t, err)
+	require.True(t, m.DeliveredAt.IsZero() && m.NudgeCancelledAt.IsZero(), "the message is still held, not dropped")
+
+	// Back online but blocked on a human prompt: the queue cannot drain, which
+	// is the real fault the watchdog exists for.
+	f.HaveAliveSession(recipient, "spwn-nq09-r", "tclaude-nq09-r", f.TestCwd("work"))
+	f.SetSessionStatus(recipient, "awaiting_permission")
+	logs.Reset()
+	agentd.RunReaperTickForTest(now.Add(11 * time.Minute))
+	agentd.WaitForBackgroundForTest()
+
+	var warn map[string]any
+	for _, line := range strings.Split(strings.TrimSpace(logs.String()), "\n") {
+		var rec map[string]any
+		if json.Unmarshal([]byte(line), &rec) == nil && rec["msg"] == "nudge delivery queue stuck" {
+			warn = rec
+		}
+	}
+	require.NotNil(t, warn, "a stalled online queue still warns; logs:\n%s", logs.String())
+	assert.Equal(t, float64(id), warn["msg_id"])
+	elapsed, ok := warn["elapsed"].(string)
+	require.True(t, ok, "elapsed is logged as a duration string, got %T %v", warn["elapsed"], warn["elapsed"])
+	d, err := time.ParseDuration(elapsed)
+	require.NoError(t, err)
+	assert.GreaterOrEqual(t, d, 11*time.Minute-time.Second)
+}
+
 // TestNudgeQueue_InternalSurvivesReincarnation protects lifecycle correctness:
 // an internal message queued to an offline agent is delivered to the agent's
 // CURRENT head generation even after the conv-id rotated (reincarnate / /clear)

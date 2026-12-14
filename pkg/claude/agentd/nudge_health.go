@@ -104,11 +104,19 @@ func nudgeTargetGoneReason(m *db.AgentMessage, agents map[string]*db.Agent) (age
 	return agentID, ""
 }
 
-// warnStaleNudgeQueues is the WARN-level watchdog for durable delivery. It
-// runs before the reaper performs any tmux I/O, so even a wedged liveness probe
-// cannot suppress the incident line. One aggregate per target names the queue
-// key, oldest message id, elapsed time, attempt count, and claim age — enough
-// to locate both a held queue and an in-flight drain stuck after its claim.
+// warnStaleNudgeQueues is the WARN-level watchdog for durable delivery. One
+// aggregate per target names the queue key, oldest message id, elapsed time,
+// attempt count, and claim age — enough to locate both a held queue and an
+// in-flight drain stuck after its claim.
+//
+// Only a queue that SHOULD be draining warns. Internal mail held for an
+// offline recipient (no live session — exited, not retired) is the intended
+// behaviour: it waits for the resume. So before warning, a stale queue's
+// recipient is checked with the delivery path's own liveness probe
+// (probeNudgeSession on the conv the drain would target), so the watchdog and
+// the drain cannot disagree about "offline". The scan itself is DB-only and the
+// probe is timeout-bounded and runs only for queues already due to warn; an
+// indeterminate probe still warns, so a wedged tmux cannot hide an incident.
 func warnStaleNudgeQueues(now time.Time) {
 	msgs, err := db.ListAllUndeliveredAgentMessages()
 	if err != nil {
@@ -156,19 +164,45 @@ func warnStaleNudgeQueues(now time.Time) {
 			continue
 		}
 		m := q.oldest
+		if staleNudgeTargetOffline(m) {
+			// Held for an offline recipient: intended, not stuck. Forget any
+			// earlier warning so a stall after the resume warns at once.
+			delete(staleNudgeLoggedAt, key)
+			continue
+		}
+		// Durations as strings: the JSON handler would print raw nanoseconds.
 		attrs := []any{
 			"target", key,
 			"msg_id", m.ID,
-			"elapsed", now.Sub(m.CreatedAt).Round(time.Second),
+			"elapsed", now.Sub(m.CreatedAt).Round(time.Second).String(),
 			"queued", q.count,
 			"attempts", m.NudgeAttempts,
 		}
 		if !m.NudgeClaimedAt.IsZero() {
-			attrs = append(attrs, "claim_elapsed", now.Sub(m.NudgeClaimedAt).Round(time.Second))
+			attrs = append(attrs, "claim_elapsed", now.Sub(m.NudgeClaimedAt).Round(time.Second).String())
 		}
 		slog.Warn("nudge delivery queue stuck", attrs...)
 		staleNudgeLoggedAt[key] = now
 	}
+}
+
+// staleNudgeTargetOffline reports whether m's queue is held because its
+// recipient has no live session. It resolves the conv exactly as the drains do
+// — the agent's current head for head-following mail (flushAgent), the
+// recorded conv for pinned / non-actor mail (flush) — and asks the same probe.
+// Only a positive "offline" verdict suppresses the warning; a lookup error or
+// an indeterminate probe keeps it.
+func staleNudgeTargetOffline(m *db.AgentMessage) bool {
+	conv := m.ToConv
+	if m.ToAgent != "" && !m.PinGen {
+		head, err := db.CurrentConvForAgent(m.ToAgent)
+		if err != nil || head == "" {
+			return false
+		}
+		conv = head
+	}
+	_, probe := probeNudgeSession(conv)
+	return probe == nudgeSessionOffline
 }
 
 func releaseExpiredNudgeClaims(now time.Time) {
