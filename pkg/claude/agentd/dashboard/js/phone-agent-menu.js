@@ -79,9 +79,10 @@ const SANDBOX_STATUS = {
 //   remote   Remote Access on or off while it runs; "n/a" for a harness the
 //            catalog says has none; left out while it is offline, when
 //            nothing can reach it
-//   sandbox  the padlock's verdict, then the applied profiles, who enforces
-//            it and the recorded network; "not recorded" when the launch
-//            recorded nothing
+//   sandbox  the padlock's verdict, then who enforces it, the recorded
+//            network and the applied profiles (the unconfined mode instead,
+//            while it is off); "not recorded" when the launch recorded
+//            nothing
 // An external steward runs outside tclaude, which records none of this.
 export function agentFacts(row, snapshot) {
   const member = row.member || {};
@@ -105,32 +106,37 @@ export function agentFacts(row, snapshot) {
     facts.push({ key: 'remote', parts: [state.remote_control
       ? { text: 'Remote Access on', tone: 'on' } : { text: 'Remote Access off' }] });
   }
-  facts.push({ key: 'sandbox', parts: sandboxParts(member) });
+  facts.push({ key: 'sandbox', parts: sandboxParts(member, row.online) });
   return facts;
 }
 
-function sandboxParts(member) {
+function sandboxParts(member, online) {
   const state = member.state || {};
   const badge = sandboxIndicator(member);
   if (!badge) return [{ text: 'Sandbox not recorded' }];
-  const temporary = !!state.temporary_sandbox_mode && badge.status === 'OFF';
+  const off = badge.status === 'OFF';
+  const temporary = !!state.temporary_sandbox_mode && off;
   const status = temporary ? 'temporarily off' : SANDBOX_STATUS[badge.status] || badge.status.toLowerCase();
-  const parts = [{ text: `Sandbox ${status}`, tone: badge.danger ? 'warn' : 'on' }];
-  // The mode is the posture when nothing confines it (Codex's
-  // danger-full-access); "off" would only repeat the status.
-  if (badge.status === 'OFF' && state.sandbox_mode && !['off', 'on'].includes(state.sandbox_mode)) {
-    parts.push({ text: state.sandbox_mode });
+  // Green only for a running agent: an offline one's "on" is what it last
+  // ran under, as the desktop dims its padlock.
+  const parts = [{ text: `Sandbox ${status}`, tone: badge.danger ? 'warn' : online ? 'on' : undefined }];
+  if (off) {
+    // The mode is the posture when nothing confines it (Codex's
+    // danger-full-access); "off" would only repeat the status. No profile
+    // is named: none is in force.
+    if (state.sandbox_mode && !['off', 'on'].includes(state.sandbox_mode)) parts.push({ text: state.sandbox_mode });
+    return parts;
   }
+  const implementation = state.sandbox_implementation || 'harness-builtin';
+  parts.push({ text: implementation === 'tclaude-layer' ? 'tclaude'
+    : implementation === 'harness-builtin' ? `${harnessLabels(state.harness).long}'s own` : implementation });
+  const network = sandboxNetwork(member);
+  if (network) parts.push({ text: `${network} network` });
+  // The profiles last: a long list is what the ellipsis cuts, never the
+  // short facts before it.
   const profile = sandboxProfileLabel(member);
   if (profile === 'None') parts.push({ text: 'no profile' });
   else if (profile !== 'Not recorded') parts.push({ text: profile });
-  if (badge.status !== 'OFF') {
-    const implementation = state.sandbox_implementation || 'harness-builtin';
-    parts.push({ text: implementation === 'tclaude-layer' ? 'tclaude'
-      : implementation === 'harness-builtin' ? `${harnessLabels(state.harness).long}'s own` : implementation });
-  }
-  const network = sandboxNetwork(member);
-  if (network) parts.push({ text: `${network} network` });
   return parts;
 }
 

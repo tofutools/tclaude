@@ -31,7 +31,7 @@ test('a running Claude Code agent: model, effort, Remote Access and its sandbox 
   assert.deepEqual(facts.map(factText), [
     'Claude Code · Opus 5.5 · high',
     'Remote Access on',
-    'Sandbox on · tclaude-dev + gh-net · tclaude · isolated network',
+    'Sandbox on · tclaude · isolated network · tclaude-dev + gh-net',
   ]);
   assert.equal(facts[1].parts[0].tone, 'on');
   assert.equal(facts[2].parts[0].tone, 'on');
@@ -46,7 +46,7 @@ test('a Codex agent without a sandbox: no Remote Access, and the unconfined mode
   assert.deepEqual(facts.map(factText), [
     'Codex CLI · gpt-5.5-codex · medium',
     'Remote Access n/a for Codex CLI',
-    'Sandbox off · danger-full-access · no profile',
+    'Sandbox off · danger-full-access',
   ]);
   assert.equal(facts[2].parts[0].tone, 'warn');
 });
@@ -61,6 +61,7 @@ test('an offline agent: what it last ran, no Remote Access line', async (t) => {
     'Claude Code · Sonnet 5.5 · low · last run',
     'Sandbox on · Claude Code\'s own',
   ]);
+  assert.equal(facts[1].parts[0].tone, undefined, 'what it last ran under is not lit');
 });
 
 test('nothing recorded yet, a temporary unlock, a partial sandbox, a peer row and a steward', async (t) => {
@@ -73,7 +74,8 @@ test('nothing recorded yet, a temporary unlock, a partial sandbox, a peer row an
     ['newcli', 'Remote Access off', 'Sandbox not recorded']);
   assert.equal(factText(agentFacts(row({
     harness: 'claude', os_sandbox_state: 'off', sandbox_mode: 'off', temporary_sandbox_mode: 'off',
-  }), snapshot)[2]), 'Sandbox temporarily off');
+    sandbox_profiles: [{ scope: 'group', name: 'tclaude-dev' }], sandbox_profiles_recorded: true,
+  }), snapshot)[2]), 'Sandbox temporarily off', 'no profile is named while none is in force');
   const partial = agentFacts(row({
     harness: 'claude', os_sandbox_state: 'on', sandbox_implementation: 'tclaude-layer',
     sandbox_access_notices: [{ class: 'degradation', axis: 'network', effect: 'enforced_wider' }],
