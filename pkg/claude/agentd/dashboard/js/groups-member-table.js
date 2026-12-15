@@ -746,7 +746,7 @@ function ActivityBadges({ state }) {
   // conversation into, each its own process. Only working ones keep the
   // agent busy; an idle one waits in Claude Code's agent view.
   const forkTitle = forkBadgeTitle(forks);
-  return html`<span class="activity-badges">${subagents > 0 ? html`<span class="activity-badge badge-subagents" title=${subagentTitle} aria-label=${subagentTitle}>🤖+${subagents}</span>` : null}${shells > 0 ? html`<span class="activity-badge badge-bg-shells" title=${shellTitle} aria-label=${shellTitle}>⚙+${shells}</span>` : null}${monitors > 0 ? html`<span class="activity-badge badge-monitors" title=${monitorTitle} aria-label=${monitorTitle}>👁+${monitors}</span>` : null}${forks.length ? html`<span class="activity-badge badge-forks" title=${forkTitle} aria-label=${forkTitle}>⑂+${forks.length}</span>` : null}</span>`;
+  return html`<span class="activity-badges">${subagents > 0 ? html`<span class="activity-badge badge-subagents" title=${subagentTitle} aria-label=${subagentTitle}>🤖+${subagents}</span>` : null}${shells > 0 ? html`<span class="activity-badge badge-bg-shells" title=${shellTitle} aria-label=${shellTitle}>⚙+${shells}</span>` : null}${monitors > 0 ? html`<span class="activity-badge badge-monitors" title=${monitorTitle} aria-label=${monitorTitle}>👁+${monitors}</span>` : null}${forks.length ? html`<span class="activity-badge badge-forks" title=${forkTitle} aria-label=${forkTitle}><span class="fork-glyph" aria-hidden="true">⑂</span>+${forks.length}</span>` : null}</span>`;
 }
 
 function StateCell({ member }) {

@@ -1117,6 +1117,11 @@ table tr:hover { background: #161b22; }
    state pill. The badge carries a hover tooltip (title=) naming what it is. */
 .activity-badges { display: inline-flex; flex-direction: column; gap: 1px; vertical-align: middle; margin-left: 6px; }
 .activity-badge { color: #7d8590; font-size: 11px; line-height: 1.25; white-space: nowrap; cursor: default; }
+/* ⑂ (Claude Code's fork glyph) is a narrow text glyph that renders about half
+   the height of the emoji beside it (🤖 ⚙ 👁); scaled up, its ink matches
+   theirs. line-height 0 keeps the larger glyph from growing the line. Used by
+   the desktop ⑂+N badge, the phone row and the hold sheet. */
+.fork-glyph { font-size: 1.9em; line-height: 0; vertical-align: -0.12em; }
 /* The STATE column cell. The context meter leads the cell (fixed
    horizontal position, independent of how long the state string is),
    then the state pill, then the stacked activity badges. nowrap keeps the

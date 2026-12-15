@@ -205,11 +205,16 @@ export function menuModel(row, group, snapshot, { here = false, selectText = fal
 
 // AgentFacts is the facts block: small read-only lines, one line each, cut
 // short with an ellipsis (the whole line is its title).
+// forkGlyphText sets a leading ⑂ at the emoji badges' size (.fork-glyph).
+function forkGlyphText(text) {
+  return text.startsWith('⑂ ') ? html`<span class="fork-glyph" aria-hidden="true">⑂</span>${text.slice(1)}` : text;
+}
+
 function AgentFacts({ facts }) {
   if (!facts.length) return null;
   return html`<div class="phone-agent-facts" aria-label="Agent facts">${facts.map((fact) => html`<p key=${fact.key}
     class="phone-agent-fact" data-fact=${fact.key} title=${factText(fact)}>${fact.parts.map((part, i) => html`${i ? ' · ' : ''}<span
-      class=${part.tone === 'on' ? 'phone-agent-fact-on' : part.tone === 'warn' ? 'phone-agent-fact-warn' : null}>${part.text}</span>`)}</p>`)}</div>`;
+      class=${part.tone === 'on' ? 'phone-agent-fact-on' : part.tone === 'warn' ? 'phone-agent-fact-warn' : null}>${forkGlyphText(part.text)}</span>`)}</p>`)}</div>`;
 }
 
 // AgentMenu is the sheet's body. actions are phone-agent-actions.js's.

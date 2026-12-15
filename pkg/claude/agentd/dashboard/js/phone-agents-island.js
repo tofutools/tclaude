@@ -78,7 +78,7 @@ function MetaLine({ row, kids = 0 }) {
   const part = (p) => (typeof p === 'string' ? p
     : p.owner ? html`<span class="ui-tag ui-tag-own owner-badge" title=${`Owner of ${row.group}`}>owner</span>`
       : p.kids ? html`<span class="phone-agent-kids">${p.kids} ${p.kids === 1 ? 'worker' : 'workers'}</span>`
-        : p.forks ? html`<span class="phone-agent-forks" title=${`${p.forks.count} forked session${p.forks.count === 1 ? '' : 's'}${p.forks.working ? `, ${p.forks.working} working` : ''}`}>⑂ ${p.forks.count}</span>`
+        : p.forks ? html`<span class="phone-agent-forks" title=${`${p.forks.count} forked session${p.forks.count === 1 ? '' : 's'}${p.forks.working ? `, ${p.forks.working} working` : ''}`}><span class="fork-glyph" aria-hidden="true">⑂</span> ${p.forks.count}</span>`
         : html`<${PRLabel} pr=${p.pr} />`);
   return html`<span class="phone-agent-meta">${parts.map((p, i) => html`${i && !p.owner ? ' · ' : ''}${part(p)}`)}</span>`;
 }

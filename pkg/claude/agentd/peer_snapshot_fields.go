@@ -44,7 +44,9 @@ var peerSnapshotFields = map[reflect.Type]map[string]string{
 		// The Remote Access session link controls the session: a row drops it,
 		// and peer_snapshot.go sets it where the peer may attach to the agent.
 		"settings": "RemoteControlURL",
-		"denied": "StatusDetail StatusWarning TemporaryHarnessBuiltinMode PendingMorph FastMode LastHook Cwd ContextWindowMax ContextWindowSource CopilotAPI CopilotAPIConnected CodexAppServer CodexAppServerState CodexAppServerHealth CodexAppServerSource CodexAppServerVersion CodexAppServerDetail CodexObserverMode CodexObserverUpdated CopilotAPIChannelFailed AutoCompactWindow CostUSD VirtualCostUSD VirtualCostCredits BrokerRefusals BrokerRefusalDetail BrokerRefusalSince HarnessBuiltinMode HarnessBuiltinModeSource SandboxImplementation OSSandboxState OSSandboxSource OSSandboxUnverified SandboxProfiles SandboxProfilesRecorded SandboxAccessNotices SandboxProfilesOmitted ResourceCgroup ResourceMemoryLimit ResourceCPULimit ResourcePIDsLimit RemoteControl RecoveryDetail RecoveryReason RecoveryCount RecoveryBackoff RecoveryNextAttempt RecoveryLastExitCode",
+		// Forks name their prompts and the federation status carries none:
+		// local only, like the detail that says how many run.
+		"denied": "Forks ForkWorkingCount StatusDetail StatusWarning TemporaryHarnessBuiltinMode PendingMorph FastMode LastHook Cwd ContextWindowMax ContextWindowSource CopilotAPI CopilotAPIConnected CodexAppServer CodexAppServerState CodexAppServerHealth CodexAppServerSource CodexAppServerVersion CodexAppServerDetail CodexObserverMode CodexObserverUpdated CopilotAPIChannelFailed AutoCompactWindow CostUSD VirtualCostUSD VirtualCostCredits BrokerRefusals BrokerRefusalDetail BrokerRefusalSince HarnessBuiltinMode HarnessBuiltinModeSource SandboxImplementation OSSandboxState OSSandboxSource OSSandboxUnverified SandboxProfiles SandboxProfilesRecorded SandboxAccessNotices SandboxProfilesOmitted ResourceCgroup ResourceMemoryLimit ResourceCPULimit ResourcePIDsLimit RemoteControl RecoveryDetail RecoveryReason RecoveryCount RecoveryBackoff RecoveryNextAttempt RecoveryLastExitCode",
 	}),
 }
 
