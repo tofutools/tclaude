@@ -107,7 +107,7 @@ func loadHookSession(input HookCallbackInput, envSessionID string, amb HookAmbie
 // recorded as pending_conv exactly like an announced transition, so
 // the same conv-advance/identity-migration/retry machinery runs.
 //
-// PostCompact is exempt — it
+// PostCompact is exempt (once it is known not to be a fork child's) — it
 // only resets per-env-session compact state and returns before any
 // status or conv mutation, and it may legitimately arrive carrying
 // a rotated conv-id.
@@ -129,22 +129,38 @@ func loadHookSession(input HookCallbackInput, envSessionID string, amb HookAmbie
 func admitHookConv(state *SessionState, input HookCallbackInput, envSessionID string, amb HookAmbient) bool {
 	if amb.InTaskRunnerHook() ||
 		envSessionID == "" || state.ConvID == "" || input.ConvID == "" ||
-		input.ConvID == state.ConvID ||
-		input.HookEventName == "PostCompact" {
+		input.ConvID == state.ConvID {
 		return true
 	}
-	// A /fork child is checked first, before any transition is accepted: it
-	// compacts, clears and resumes like any session, and each of those
-	// SessionStarts would otherwise be taken for the agent's own.
+	// A /fork child is checked first, before any transition (or the
+	// PostCompact exemption) is accepted: it compacts, clears and resumes
+	// like any session, and each of those events would otherwise be taken
+	// for the agent's own.
+	//
+	// Residual: while the row's pid is not yet a recognised harness (still
+	// the pane shell, before the first hook corrects it), a fork's /clear onto
+	// a fresh conv has neither a pid nor a derived-from record to give it
+	// away, and is adopted as before this check existed.
 	if hookFromOtherHarness(state, amb) {
 		dropForkChildHook(state, input, "a different live harness process")
 		return false
 	}
+	if input.HookEventName == "PostCompact" {
+		if !hookFromSameHarness(state, amb) && readConvTranscriptHead(input, state).backgroundCopy {
+			dropForkChildHook(state, input, "a background copy (derived-from via background)")
+			return false
+		}
+		return true
+	}
 	if isConvTransitionStart(input) || (input.Source == "fork" && hookFromSameHarness(state, amb)) {
 		// The process is unknown (pid 0, or a harness tclaude cannot
 		// recognise), so the transcript decides: a background copy names
-		// itself at its head.
-		if !hookFromSameHarness(state, amb) && readConvTranscriptHead(input, state).backgroundCopy {
+		// itself at its head. Not for /resume: the agent's own /resume may
+		// open a conversation that began as a background copy (a fork it
+		// made earlier), and refusing that would freeze the row on the
+		// conv it left.
+		if input.Source != "resume" && !hookFromSameHarness(state, amb) &&
+			readConvTranscriptHead(input, state).backgroundCopy {
 			dropForkChildHook(state, input, "a background copy (derived-from via background)")
 			return false
 		}

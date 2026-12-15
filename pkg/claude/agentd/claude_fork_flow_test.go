@@ -201,3 +201,111 @@ func TestClaudeRemoteControlHandoff_StillFollows(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, next, succ, "the agent's identity moved with the handoff")
 }
+
+func dispatchHook(t *testing.T, cc *testharness.CCSim, in session.HookCallbackInput, amb session.HookAmbient) {
+	t.Helper()
+	if in.Cwd == "" {
+		in.Cwd = cc.Cwd
+	}
+	_ = session.DispatchHookEvent(context.Background(), in, cc.SessionID, amb, io.Discard)
+}
+
+// Scenario: the fork, its own process, /clears onto a fresh conversation.
+// The new transcript has no derived-from record and no lineage marker; only
+// its process gives it away.
+func TestClaudeFork_ChildClearCaughtByProcess(t *testing.T) {
+	f := newFlow(t)
+	g := setupClearedAgent(t, f)
+	cc := f.World.CCs.GetByLabel(clearAgentLabel)
+	require.NotNil(t, cc)
+	setRowPID(t, clearAgentLabel, liveClaudeProcess(t))
+	before := rowStatus(t, clearAgentLabel)
+
+	const forkClear = "f0c1ea00-1111-2222-3333-777777777777"
+	dispatchHook(t, cc, session.HookCallbackInput{ConvID: forkClear, HookEventName: "SessionStart", Source: "clear"},
+		session.HookAmbientWithHarnessPIDForTest(os.Getpid()))
+	dispatchHook(t, cc, session.HookCallbackInput{ConvID: forkClear, HookEventName: "UserPromptSubmit"},
+		session.HookAmbientWithHarnessPIDForTest(os.Getpid()))
+
+	assertAgentUntouchedByFork(t, f, g.Name, clearAgentLabel, clearAgentConv, before, forkClear)
+}
+
+// Scenario: the row's recorded pid is no live harness (the pane shell
+// before the first correction, or a harness that has since exited), and the
+// agent's /clear arrives from its harness. The process rule needs proof on
+// both sides, so the /clear is followed as always.
+func TestClaudeClear_FollowedWhenRowPIDIsNoLiveHarness(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		pid  func(t *testing.T) int
+	}{
+		{"not a harness", func(*testing.T) int { return os.Getpid() }},
+		{"exited", func(t *testing.T) int {
+			cmd := exec.Command("true")
+			require.NoError(t, cmd.Run())
+			return cmd.Process.Pid
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFlow(t)
+			setupClearedAgent(t, f)
+			cc := f.World.CCs.GetByLabel(clearAgentLabel)
+			require.NotNil(t, cc)
+			setRowPID(t, clearAgentLabel, tc.pid(t))
+
+			const next = "c1ea0001-1111-2222-3333-888888888888"
+			dispatchHook(t, cc, session.HookCallbackInput{ConvID: next, HookEventName: "SessionStart", Source: "clear"},
+				session.HookAmbientWithHarnessPIDForTest(liveClaudeProcess(t)))
+
+			state, err := session.LoadSessionState(clearAgentLabel)
+			require.NoError(t, err)
+			assert.Equal(t, next, state.ConvID, "the agent's /clear is followed")
+		})
+	}
+}
+
+// Scenario: the fork compacts. Its PostCompact carries the fork's conv and
+// must not reach the parent's row (the exemption PostCompact has for a
+// rotated conv is for the agent's own compaction).
+func TestClaudeFork_ChildPostCompactLeavesParentAlone(t *testing.T) {
+	f := newFlow(t)
+	setupClearedAgent(t, f)
+	cc := f.World.CCs.GetByLabel(clearAgentLabel)
+	require.NotNil(t, cc)
+	fork := cc.Fork(cc.SessionID, session.HookAmbient{})
+	require.NotEmpty(t, fork)
+	before, err := session.LoadSessionState(clearAgentLabel)
+	require.NoError(t, err)
+
+	dispatchHook(t, cc, session.HookCallbackInput{ConvID: fork, HookEventName: "PostCompact", Trigger: "auto",
+		TranscriptPath: filepath.Join(filepath.Dir(cc.JsonlPath), fork+".jsonl")}, session.HookAmbient{})
+
+	after, err := session.LoadSessionState(clearAgentLabel)
+	require.NoError(t, err)
+	assert.Equal(t, before.LastHook, after.LastHook, "the fork's PostCompact does not stamp the parent's last hook")
+	assert.Equal(t, before.Status, after.Status)
+	assert.Equal(t, clearAgentConv, after.ConvID)
+}
+
+// Scenario: the agent itself /resumes a conversation that began as a
+// background copy (a fork it made earlier). With no pid to compare, the
+// derived-from record must not refuse its own switch.
+func TestClaudeResume_OntoAnEarlierForkIsFollowed(t *testing.T) {
+	f := newFlow(t)
+	setupClearedAgent(t, f)
+	cc := f.World.CCs.GetByLabel(clearAgentLabel)
+	require.NotNil(t, cc)
+	fork := cc.Fork(cc.SessionID, session.HookAmbient{})
+	require.NotEmpty(t, fork)
+	transcript := filepath.Join(filepath.Dir(cc.JsonlPath), fork+".jsonl")
+
+	dispatchHook(t, cc, session.HookCallbackInput{ConvID: fork, HookEventName: "SessionStart", Source: "resume",
+		TranscriptPath: transcript}, session.HookAmbient{})
+	dispatchHook(t, cc, session.HookCallbackInput{ConvID: fork, HookEventName: "UserPromptSubmit",
+		TranscriptPath: transcript}, session.HookAmbient{})
+
+	state, err := session.LoadSessionState(clearAgentLabel)
+	require.NoError(t, err)
+	assert.Equal(t, fork, state.ConvID, "the agent's own /resume is followed")
+	assert.Equal(t, session.StatusWorking, state.Status, "and its later hooks are processed")
+}
