@@ -735,9 +735,9 @@ func SetProcTreeForTest(name map[int]string, parent map[int]int) func() {
 // renamed its main thread. Copilot's Node SEA does this (comm "MainThread",
 // exe "copilot"), which is what made its panes unidentifiable — TCL-1049.
 func SetProcTreeWithExeForTest(name, exe map[int]string, parent map[int]int) func() {
-	prevName, prevParent, prevExe, prevAlive := procName, procParent, procExeName, procAlive
+	prevName, prevParent, prevExe, prevAlive := procName, procParent, procExePath, procAlive
 	procName = func(pid int) string { return name[pid] }
-	procExeName = func(pid int) string { return exe[pid] }
+	procExePath = func(pid int) string { return exe[pid] }
 	procParent = func(pid int) int {
 		if p, ok := parent[pid]; ok {
 			return p
@@ -750,7 +750,7 @@ func SetProcTreeWithExeForTest(name, exe map[int]string, parent map[int]int) fun
 		_, hasParent := parent[pid]
 		return hasParent || name[pid] != "" || exe[pid] != ""
 	}
-	return func() { procName, procParent, procExeName, procAlive = prevName, prevParent, prevExe, prevAlive }
+	return func() { procName, procParent, procExePath, procAlive = prevName, prevParent, prevExe, prevAlive }
 }
 
 // InstallBrokerProcTableTestDefaults turns off the whole-table process

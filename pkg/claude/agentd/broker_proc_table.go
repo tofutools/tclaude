@@ -67,6 +67,10 @@ type procTableEntry struct {
 	// Linux comm, and the harness check consults /proc/<pid>/exe as usual.
 	name    string
 	exeName bool
+	// exePath is the executable path the name was reduced from, when
+	// exeName is true. It recognises a Claude Code native install, whose
+	// basename is only its version.
+	exePath string
 }
 
 // brokerProcSnapshotTTL is how long a whole-table snapshot is served before
@@ -179,11 +183,12 @@ func parseProcTable(out string) map[int]procTableEntry {
 		if err1 != nil || err2 != nil || pid <= 0 {
 			continue
 		}
-		name := ""
+		name, path := "", ""
 		if len(fields) > 2 {
-			name = filepath.Base(strings.Join(fields[2:], " "))
+			path = strings.Join(fields[2:], " ")
+			name = filepath.Base(path)
 		}
-		table[pid] = procTableEntry{ppid: ppid, name: name, exeName: true}
+		table[pid] = procTableEntry{ppid: ppid, name: name, exeName: true, exePath: path}
 	}
 	return table
 }
@@ -209,11 +214,12 @@ func readProcEntryDefault(pid int) procTableEntry {
 	if err != nil {
 		return procTableEntry{}
 	}
-	name := ""
+	name, path := "", ""
 	if len(fields) > 1 {
-		name = filepath.Base(strings.Join(fields[1:], " "))
+		path = strings.Join(fields[1:], " ")
+		name = filepath.Base(path)
 	}
-	return procTableEntry{ppid: ppid, name: name, exeName: true}
+	return procTableEntry{ppid: ppid, name: name, exeName: true, exePath: path}
 }
 
 // brokerProcTable is the view one brokered request walks: the shared
@@ -250,10 +256,7 @@ func (t *brokerProcTable) parent(pid int) int {
 func (t *brokerProcTable) harnessName(pid int) string {
 	e := t.entry(pid)
 	if e.exeName {
-		if session.IsHarnessProcessName(e.name) {
-			return e.name
-		}
-		return ""
+		return session.HarnessRuntimeName(e.name, e.exePath)
 	}
 	return harnessNameAt(pid, e.name)
 }

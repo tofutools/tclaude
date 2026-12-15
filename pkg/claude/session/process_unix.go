@@ -115,13 +115,20 @@ var procExeLink = func(pid int) (string, error) {
 // the contract above for anyone who relies on it. No evidence is the honest
 // answer; callers degrade to the name check they would have used anyway.
 func GetProcessExeName(pid int) string {
+	if path := GetProcessExePath(pid); path != "" {
+		return filepath.Base(path)
+	}
+	return ""
+}
+
+// GetProcessExePath is GetProcessExeName's full-path twin, with the same
+// evidence rules: the /proc/<pid>/exe link where readable, `ps -o comm=` (the
+// executable path) only off Linux, and "" otherwise. The path is what
+// recognises a Claude Code native install, whose basename is just a version.
+func GetProcessExePath(pid int) string {
 	if target, err := procExeLink(pid); err == nil {
 		// A replaced binary reads back as "/path/to/exe (deleted)".
-		target = strings.TrimSuffix(strings.TrimSpace(target), " (deleted)")
-		if target == "" {
-			return ""
-		}
-		return filepath.Base(target)
+		return strings.TrimSuffix(strings.TrimSpace(target), " (deleted)")
 	}
 	if runtime.GOOS == "linux" {
 		return ""
@@ -131,18 +138,15 @@ func GetProcessExeName(pid int) string {
 	if err != nil {
 		return ""
 	}
-	name := strings.TrimSpace(string(output))
-	if name == "" {
-		return ""
-	}
-	return filepath.Base(name)
+	return strings.TrimSpace(string(output))
 }
 
 // IsHarnessProcessAt reports whether the process at pid is a coding-harness
 // runtime, given the name a caller already read for it (pass "" to skip the
 // name check). It is the pid-aware companion to IsHarnessProcessName: the
 // name is tried first because callers already have it, and the executable is
-// consulted only when the name misses.
+// consulted only when the name misses — by basename, and by path for a Claude
+// Code native install (HarnessRuntimeName).
 //
 // Every process-tree walk that looks for a harness ancestor must use this
 // rather than the bare name predicate — a harness that renames its main
@@ -152,8 +156,7 @@ func IsHarnessProcessAt(pid int, name string) bool {
 	if IsHarnessProcessName(name) {
 		return true
 	}
-	exe := GetProcessExeName(pid)
-	return exe != "" && exe != name && IsHarnessProcessName(exe)
+	return HarnessRuntimeName(name, GetProcessExePath(pid)) != ""
 }
 
 // FindClaudePID walks up the process tree from the current process to find

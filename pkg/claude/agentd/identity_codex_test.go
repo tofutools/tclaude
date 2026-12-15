@@ -32,16 +32,16 @@ type fakeProcTree struct {
 
 func (f fakeProcTree) install(t *testing.T) {
 	t.Helper()
-	prevName, prevParent, prevExe := procName, procParent, procExeName
+	prevName, prevParent, prevExe := procName, procParent, procExePath
 	procName = func(pid int) string { return f.name[pid] }
-	procExeName = func(pid int) string { return f.exe[pid] }
+	procExePath = func(pid int) string { return f.exe[pid] }
 	procParent = func(pid int) int {
 		if p, ok := f.parent[pid]; ok {
 			return p
 		}
 		return 1 // reaching init ends the walk
 	}
-	t.Cleanup(func() { procName, procParent, procExeName = prevName, prevParent, prevExe })
+	t.Cleanup(func() { procName, procParent, procExePath = prevName, prevParent, prevExe })
 }
 
 // TestConvIDForPID_CodexAncestorResolvesViaPaneShPID is the JOH-206
