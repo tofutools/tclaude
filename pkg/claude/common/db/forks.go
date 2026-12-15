@@ -1,7 +1,9 @@
 package db
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -30,7 +32,7 @@ import (
 //   - PROCESS LIVENESS: an entry with a recorded pid is dropped at read
 //     time once that process is gone (a killed fork fires no SessionEnd);
 //   - ForkTTL, the backstop for an entry with no pid to check (a harness
-//     whose pid tclaude cannot read).
+//     whose pid tclaude cannot read); see Live.
 //
 // It is written only through SetSessionForksIfUnchanged, never by
 // SaveSession's upsert: the fork's hooks and the parent's own run in
@@ -58,11 +60,19 @@ type ForkSeen struct {
 	Seen time.Time `json:"seen"`
 }
 
-// ForkTTL is how long an entry survives with no event from the fork. A
-// BACKSTOP, as for the other ledgers: an idle fork sends no events at all
-// while it waits, so the TTL bounds how long a fork whose pid tclaude
+// ForkTTL is how long an entry WITHOUT a pid survives with no event from the
+// fork. A BACKSTOP, as for the other ledgers: an idle fork sends no events at
+// all while it waits, so the TTL bounds how long a fork whose pid tclaude
 // cannot check (and whose end it missed) stays listed.
 const ForkTTL = 2 * time.Hour
+
+// ForkPIDTTL bounds an entry whose process is still alive, against that pid
+// having been reused by something else.
+const ForkPIDTTL = 7 * 24 * time.Hour
+
+// ForkStaleWorking is how long a "working" entry without a pid may go
+// without an event before it reads as idle (see Live).
+const ForkStaleWorking = 15 * time.Minute
 
 // forkNameMax bounds the name kept per entry: the ledger is stored inline
 // on the sessions row.
@@ -132,17 +142,31 @@ func (set ForkSet) Remove(conv string) bool {
 	return true
 }
 
-// Live returns the entries still believed to be running at now: within
-// ForkTTL of their last event, and, when alive is given, whose recorded pid
-// it reports alive. An entry without a pid is judged on the TTL alone.
+// Live returns the entries still believed to be running at now.
+//
+// An entry with a recorded pid lives as long as that process does, when
+// alive is given: an idle fork can wait in Claude Code's agent view for
+// hours, and a working one can sit in one long tool call. ForkPIDTTL only
+// guards against the pid being reused. An entry without a pid is judged on
+// ForkTTL, and one that says it is working but has sent nothing for
+// ForkStaleWorking reads as idle: a working fork reports every tool call, so
+// one this quiet was most likely killed mid-turn, and it must not hold its
+// parent busy until the TTL.
 func (set ForkSet) Live(now time.Time, alive func(pid int) bool) ForkSet {
 	out := ForkSet{}
 	for conv, fork := range set {
-		if now.Sub(fork.Seen) > ForkTTL {
-			continue
-		}
-		if fork.PID > 0 && alive != nil && !alive(fork.PID) {
-			continue
+		age := now.Sub(fork.Seen)
+		if fork.PID > 0 && alive != nil {
+			if age > ForkPIDTTL || !alive(fork.PID) {
+				continue
+			}
+		} else {
+			if age > ForkTTL {
+				continue
+			}
+			if fork.Status == ForkWorking && age > ForkStaleWorking {
+				fork.Status = ForkIdle
+			}
 		}
 		out[conv] = fork
 	}
@@ -199,4 +223,28 @@ func SetSessionForksIfUnchanged(sessionID, prev, next string) (bool, error) {
 		return false, err
 	}
 	return n > 0, nil
+}
+
+// FindSessionListingFork returns the session whose fork ledger lists conv,
+// or nil. It finds a fork's parent once the parent's own conv has moved on
+// (its /clear), so the derived-from conv no longer names a row.
+func FindSessionListingFork(conv string) (*SessionRow, error) {
+	if conv == "" || strings.ContainsAny(conv, `"%_\\`) {
+		return nil, nil
+	}
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	var id string
+	err = d.QueryRow(
+		`SELECT id FROM sessions WHERE forks_json LIKE ? ORDER BY updated_at DESC LIMIT 1`,
+		`%"`+conv+`":%`).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("find session listing fork: %w", err)
+	}
+	return LoadSession(id)
 }

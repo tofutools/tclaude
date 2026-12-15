@@ -301,7 +301,8 @@ func (r *sessionReaper) reconcileBackgroundIdle(st *session.SessionState, now ti
 		latest.Status != session.StatusIdle ||
 		!latest.UpdatedAt.Equal(st.Updated) ||
 		db.ParseSubagentSet(latest.SubagentsJSON).LiveCount(now) > 0 ||
-		backgroundCountsOnReadAt(latest, true, now).any() {
+		backgroundCountsOnReadAt(latest, true, now).any() ||
+		db.ParseForkSet(latest.ForksJSON).Live(now, session.IsProcessAlive).Working() > 0 {
 		delete(r.pendingIdle, st.ID)
 		return
 	}

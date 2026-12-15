@@ -136,3 +136,59 @@ func TestClaudeFork_KilledForkLeavesTheLedger(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, row.ForksJSON, "the reconcile prunes storage too")
 }
+
+// Scenario: the fork /clears. Claude Code ends its old conv (SessionEnd,
+// reason clear) and starts a fresh one with no derived-from record; the
+// fork stays listed, under its new conv, known by its process.
+func TestClaudeFork_ForkClearKeepsItListed(t *testing.T) {
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	f := newFlow(t)
+	setupClearedAgent(t, f)
+	cc := f.World.CCs.GetByLabel(clearAgentLabel)
+	require.NotNil(t, cc)
+	amb := session.HookAmbientWithHarnessPIDForTest(liveClaudeProcess(t))
+	setRowPID(t, clearAgentLabel, liveClaudeProcess(t))
+
+	fork := cc.Fork(cc.SessionID, amb)
+	require.NotEmpty(t, fork)
+	require.Len(t, clearAgentMember(t, clearAgentConv).State.Forks, 1)
+
+	_ = session.DispatchHookEvent(context.Background(), session.HookCallbackInput{
+		ConvID: fork, HookEventName: "SessionEnd", Reason: "clear", Cwd: cc.Cwd,
+	}, cc.SessionID, amb, io.Discard)
+	const cleared = "f0c1ea00-1111-2222-3333-888888888888"
+	forkHook(t, cc, cc.SessionID, cleared, "SessionStart", amb)
+	forkHook(t, cc, cc.SessionID, cleared, "UserPromptSubmit", amb)
+
+	m := clearAgentMember(t, clearAgentConv)
+	require.Len(t, m.State.Forks, 1, "the fork is still listed after its /clear")
+	assert.Equal(t, db.ForkWorking, m.State.Forks[0].Status)
+	row, err := db.LoadSession(clearAgentLabel)
+	require.NoError(t, err)
+	assert.Contains(t, row.ForksJSON, cleared, "listed under its new conv")
+}
+
+// Scenario: the agent /clears after forking, so the fork's derived-from conv
+// no longer names its row. The fork's later events still reach it: a fork
+// that stopped working must not hold the agent busy.
+func TestClaudeFork_ParentClearKeepsFollowingTheFork(t *testing.T) {
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	f := newFlow(t)
+	setupClearedAgent(t, f)
+	cc := f.World.CCs.GetByLabel(clearAgentLabel)
+	require.NotNil(t, cc)
+	none := session.HookAmbient{}
+
+	fork := cc.Fork(cc.SessionID, none)
+	require.NotEmpty(t, fork)
+	forkHook(t, cc, cc.SessionID, fork, "UserPromptSubmit", none)
+	newConv := f.Clear(clearAgentLabel).NewConv
+	require.NotEqual(t, clearAgentConv, newConv)
+
+	forkHook(t, cc, cc.SessionID, fork, "Stop", none)
+	m := clearAgentMember(t, newConv)
+	require.Len(t, m.State.Forks, 1)
+	assert.Equal(t, db.ForkIdle, m.State.Forks[0].Status, "the fork's Stop reached the agent after its /clear")
+	forkHook(t, cc, cc.SessionID, fork, "SessionEnd", none)
+	assert.Empty(t, clearAgentMember(t, newConv).State.Forks)
+}

@@ -37,6 +37,30 @@ func TestForkSet_LiveDropsEndedForks(t *testing.T) {
 	assert.Equal(t, ForkWorking, live.Sorted()[0].Status, "working forks list first")
 }
 
+func TestForkSet_LiveTrustsALiveProcessPastTheTTL(t *testing.T) {
+	now := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
+	set := ForkSet{
+		"idle-for-hours": {Status: ForkIdle, PID: 10, Seen: now.Add(-5 * time.Hour)},
+		"long-tool-call": {Status: ForkWorking, PID: 10, Seen: now.Add(-3 * time.Hour)},
+		"pid-reused":     {Status: ForkIdle, PID: 10, Seen: now.Add(-ForkPIDTTL - time.Second)},
+	}
+	live := set.Live(now, func(int) bool { return true })
+	assert.ElementsMatch(t, []string{"idle-for-hours", "long-tool-call"}, keys(live))
+	assert.Equal(t, 1, live.Working())
+}
+
+func TestForkSet_LiveQuietPIDlessWorkerReadsIdle(t *testing.T) {
+	now := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
+	set := ForkSet{
+		"busy":  {Status: ForkWorking, Seen: now.Add(-time.Minute)},
+		"quiet": {Status: ForkWorking, Seen: now.Add(-ForkStaleWorking - time.Second)},
+	}
+	live := set.Live(now, func(int) bool { return true })
+	assert.Len(t, live, 2, "both are still listed")
+	assert.Equal(t, ForkIdle, live["quiet"].Status, "a killed pid-less fork must not hold its parent until the TTL")
+	assert.Equal(t, 1, live.Working())
+}
+
 func TestForkSet_EncodeRoundTrip(t *testing.T) {
 	assert.Empty(t, ForkSet{}.Encode())
 	assert.Nil(t, ParseForkSet(""))

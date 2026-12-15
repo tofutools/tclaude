@@ -18,29 +18,47 @@ import (
 // spawned its Claude Code daemon's spare, which can be another agent's. A
 // fork recognised by its process alone, with no derived-from record to read
 // (its /clear onto a fresh conv), updates the entry already listed under that
-// process on the session it arrived under, if there is one.
+// process on the session it arrived under, if there is one. Once the parent's
+// own conv has moved on (its /clear), the row whose ledger lists the fork
+// stands in for the derived-from lookup.
 //
 // Best effort: a lost write is repaired by the fork's next event, and a
 // missed end by the ledger's liveness and TTL checks.
 func noteForkHook(state *SessionState, input HookCallbackInput, amb HookAmbient, head *convTranscriptHead) {
+	pid := amb.HarnessPID()
+	conv := input.ConvID
+	parentID := ""
+	if _, listed := state.Forks[conv]; listed {
+		// Already on this row's ledger, the common case for every hook
+		// after the fork's first: no transcript to read.
+		parentID = state.ID
+		head = &convTranscriptHead{backgroundCopy: true, parentConv: state.ConvID}
+	}
 	if head == nil {
 		h := readConvTranscriptHead(input, state)
 		head = &h
 	}
-	pid := amb.HarnessPID()
-	parentID, conv := "", input.ConvID
-	switch {
-	case head.parentConv == state.ConvID:
-		parentID = state.ID
-	case head.parentConv != "":
-		parent, err := db.FindSessionByConvID(head.parentConv)
-		if err != nil || parent == nil {
-			return
+	if parentID == "" {
+		switch {
+		case head.parentConv == state.ConvID:
+			parentID = state.ID
+		case head.parentConv != "":
+			if parent, err := db.FindSessionByConvID(head.parentConv); err == nil && parent != nil {
+				parentID = parent.ID
+			}
 		}
-		parentID = parent.ID
-	case pid > 0:
+	}
+	if parentID == "" && head.parentConv != "" {
+		// The parent's conv has moved on since the fork (its /clear): the
+		// row that lists the fork is still its parent.
+		if row, err := db.FindSessionListingFork(conv); err == nil && row != nil {
+			parentID = row.ID
+		}
+	}
+	if parentID == "" && head.parentConv == "" && pid > 0 {
 		parentID = state.ID
-	default:
+	}
+	if parentID == "" {
 		return
 	}
 	status, ends := forkStatusFor(input)
@@ -50,7 +68,7 @@ func noteForkHook(state *SessionState, input HookCallbackInput, amb HookAmbient,
 			return
 		}
 		set := db.ParseForkSet(row.ForksJSON)
-		if head.parentConv == "" {
+		if _, listed := set[conv]; !listed && head.parentConv == "" {
 			// Known by its process only: the fork moved to a fresh conv,
 			// so its entry is the one listed under the same process.
 			old := ""
@@ -99,7 +117,9 @@ func noteForkHook(state *SessionState, input HookCallbackInput, amb HookAmbient,
 func forkStatusFor(input HookCallbackInput) (status string, ends bool) {
 	switch input.HookEventName {
 	case "SessionEnd":
-		return "", true
+		// A /clear or /resume ends the fork's conv, not the fork: its
+		// next SessionStart moves the entry to the new conv by pid.
+		return "", sessionEndIsExit(input.Reason)
 	case "Stop", "StopFailure":
 		return db.ForkIdle, false
 	case "PermissionRequest":

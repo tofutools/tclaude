@@ -331,8 +331,13 @@ func readConvTranscriptHead(input HookCallbackInput, state *SessionState) convTr
 						}
 					}
 				}
-				if probe.Type == "agent-name" && probe.AgentName != "" {
+				if probe.Type == "agent-name" && probe.AgentName != "" && head.name == "" {
 					head.name = probe.AgentName
+				}
+				if head.backgroundCopy && head.name != "" {
+					// All a background copy's callers need; its lineage
+					// entries are copies and say nothing more.
+					return head
 				}
 				if probe.SessionID == state.ConvID && probe.SessionIDAlt == input.ConvID {
 					head.continuation = true
