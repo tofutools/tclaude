@@ -68,7 +68,7 @@ func GetProcessName(pid int) string {
 	}
 
 	// Fallback: use ps command (works on macOS and Linux)
-	cmd := exec.Command("ps", "-o", "comm=", "-p", strconv.Itoa(pid))
+	cmd := exec.Command("ps", "-ww", "-o", "comm=", "-p", strconv.Itoa(pid))
 	output, err := cmd.Output()
 	if err != nil {
 		return ""
@@ -133,7 +133,9 @@ func GetProcessExePath(pid int) string {
 	if runtime.GOOS == "linux" {
 		return ""
 	}
-	cmd := exec.Command("ps", "-o", "comm=", "-p", strconv.Itoa(pid))
+	// -ww: BSD ps cuts its output at 79 columns when stdout is not a
+	// terminal, which turns a long executable path into a wrong basename.
+	cmd := exec.Command("ps", "-ww", "-o", "comm=", "-p", strconv.Itoa(pid))
 	output, err := cmd.Output()
 	if err != nil {
 		return ""

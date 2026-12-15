@@ -154,7 +154,7 @@ func cachedProcSnapshotOn(goos string) map[int]procTableEntry {
 }
 
 func snapshotProcTable() map[int]procTableEntry {
-	cmd := exec.Command("ps", "-axo", "pid=,ppid=,comm=")
+	cmd := exec.Command("ps", "-axww", "-o", "pid=,ppid=,comm=")
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	if err := runCommandWithTimeout(cmd, brokerProcCommandTimeout); err != nil {
@@ -200,7 +200,7 @@ func readProcEntryDefault(pid int) procTableEntry {
 	if runtime.GOOS != "darwin" {
 		return procTableEntry{ppid: procParent(pid), name: procName(pid)}
 	}
-	cmd := exec.Command("ps", "-o", "ppid=,comm=", "-p", strconv.Itoa(pid))
+	cmd := exec.Command("ps", "-ww", "-o", "ppid=,comm=", "-p", strconv.Itoa(pid))
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	if err := runCommandWithTimeout(cmd, brokerProcCommandTimeout); err != nil {

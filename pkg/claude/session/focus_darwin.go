@@ -217,7 +217,7 @@ func findTerminalFromPID(pid string) string {
 		visited[pid] = true
 
 		// Get process name
-		cmd := exec.Command("ps", "-p", pid, "-o", "comm=")
+		cmd := exec.Command("ps", "-ww", "-p", pid, "-o", "comm=")
 		output, err := cmd.Output()
 		if err != nil {
 			if debug {

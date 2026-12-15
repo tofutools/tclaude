@@ -92,9 +92,8 @@ func liveClaudeProcess(t *testing.T) int {
 	return cmd.Process.Pid
 }
 
-// Scenario: the agent runs /fork on a native Claude Code install, whose
-// harness pid tclaude cannot read (its executable is named after its
-// version), so the transcript decides.
+// Scenario: the agent runs /fork and the hook carries no harness pid (pid 0,
+// unknown), so the transcript decides.
 func TestClaudeFork_ChildDoesNotTakeOverAgent(t *testing.T) {
 	f := newFlow(t)
 	g := setupClearedAgent(t, f)
