@@ -39,3 +39,11 @@ func SetClearInjectTimingsForTest(aliveTimeout, readyDelay time.Duration) func()
 		clearInjectReadyDelay = prevDelay
 	}
 }
+
+// HookAmbientWithHarnessPIDForTest is an otherwise empty HookAmbient whose
+// hook fired under harness process pid, so flow tests can model where a
+// hook came from: the agent's own harness, or a second one (a Claude Code
+// /fork child) under the same env.
+func HookAmbientWithHarnessPIDForTest(pid int) HookAmbient {
+	return HookAmbient{harnessPID: func() int { return pid }}
+}
