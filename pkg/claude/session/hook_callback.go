@@ -231,8 +231,10 @@ type convLineageProbe struct {
 	SessionID    string `json:"session_id"`
 	SessionIDAlt string `json:"sessionId"`
 	Sessions     []struct {
+		ID  string `json:"id"`
 		Via string `json:"via"`
 	} `json:"sessions"`
+	AgentName string `json:"agentName"`
 }
 
 // convTranscriptHead is what one bounded head-scan of a hook's transcript
@@ -248,9 +250,15 @@ type convLineageProbe struct {
 //     the background. Such a copy carries the continuation marker too, since
 //     its history is the parent's, so this is what tells the two apart: a
 //     background copy is a fork child, never the agent's own conversation.
+//
+// For a background copy it also carries what the fork ledger records: the
+// conv it was copied from (the derived-from source) and its session name
+// (the `agent-name` record).
 type convTranscriptHead struct {
 	continuation   bool
 	backgroundCopy bool
+	parentConv     string
+	name           string
 }
 
 // A verified continuation (convTranscriptHead.continuation) means the
@@ -319,8 +327,17 @@ func readConvTranscriptHead(input HookCallbackInput, state *SessionState) convTr
 					for _, source := range probe.Sessions {
 						if source.Via == "background" {
 							head.backgroundCopy = true
+							head.parentConv = source.ID
 						}
 					}
+				}
+				if probe.Type == "agent-name" && probe.AgentName != "" && head.name == "" {
+					head.name = probe.AgentName
+				}
+				if head.backgroundCopy && head.name != "" {
+					// All a background copy's callers need; its lineage
+					// entries are copies and say nothing more.
+					return head
 				}
 				if probe.SessionID == state.ConvID && probe.SessionIDAlt == input.ConvID {
 					head.continuation = true

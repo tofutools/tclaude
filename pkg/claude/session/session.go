@@ -57,6 +57,10 @@ type SessionState struct {
 	// db.MonitorSet for why it is separate from BgShells despite sharing
 	// that id namespace.
 	Monitors db.MonitorSet `json:"monitors,omitempty"`
+	// Forks is the Claude Code fork ledger (db.ForkSet): background sessions
+	// this conversation was copied into. Read-only here: the fork's own hooks
+	// write it (noteForkHook), and SaveSessionState never does.
+	Forks db.ForkSet `json:"forks,omitempty"`
 	Created  time.Time     `json:"created"`
 	Updated  time.Time     `json:"updated"`
 	LastHook time.Time     `json:"lastHook"`
@@ -325,6 +329,7 @@ func fromRow(r *db.SessionRow) *SessionState {
 		Subagents:                db.ParseSubagentSet(r.SubagentsJSON),
 		BgShells:                 db.ParseBgShellSet(r.BgShellsJSON),
 		Monitors:                 db.ParseMonitorSet(r.MonitorsJSON),
+		Forks:                    db.ParseForkSet(r.ForksJSON),
 		Created:                  r.CreatedAt,
 		Updated:                  r.UpdatedAt,
 		LastHook:                 r.LastHook,

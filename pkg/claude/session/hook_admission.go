@@ -142,13 +142,15 @@ func admitHookConv(state *SessionState, input HookCallbackInput, envSessionID st
 	// a fresh conv has neither a pid nor a derived-from record to give it
 	// away, and is adopted as before this check existed.
 	if hookFromOtherHarness(state, amb) {
-		dropForkChildHook(state, input, "a different live harness process")
+		dropForkChildHook(state, input, amb, nil, "a different live harness process")
 		return false
 	}
 	if input.HookEventName == "PostCompact" {
-		if !hookFromSameHarness(state, amb) && readConvTranscriptHead(input, state).backgroundCopy {
-			dropForkChildHook(state, input, "a background copy (derived-from via background)")
-			return false
+		if !hookFromSameHarness(state, amb) {
+			if head := readConvTranscriptHead(input, state); head.backgroundCopy {
+				dropForkChildHook(state, input, amb, &head, "a background copy (derived-from via background)")
+				return false
+			}
 		}
 		return true
 	}
@@ -159,10 +161,11 @@ func admitHookConv(state *SessionState, input HookCallbackInput, envSessionID st
 		// open a conversation that began as a background copy (a fork it
 		// made earlier), and refusing that would freeze the row on the
 		// conv it left.
-		if input.Source != "resume" && !hookFromSameHarness(state, amb) &&
-			readConvTranscriptHead(input, state).backgroundCopy {
-			dropForkChildHook(state, input, "a background copy (derived-from via background)")
-			return false
+		if input.Source != "resume" && !hookFromSameHarness(state, amb) {
+			if head := readConvTranscriptHead(input, state); head.backgroundCopy {
+				dropForkChildHook(state, input, amb, &head, "a background copy (derived-from via background)")
+				return false
+			}
 		}
 		// Announce the rotation. Persisted immediately (not via the
 		// SaveSessionState at the end of this call) so a crash or
@@ -188,7 +191,7 @@ func admitHookConv(state *SessionState, input HookCallbackInput, envSessionID st
 	head := readConvTranscriptHead(input, state)
 	switch {
 	case head.backgroundCopy:
-		dropForkChildHook(state, input, "a background copy (derived-from via background)")
+		dropForkChildHook(state, input, amb, &head, "a background copy (derived-from via background)")
 		return false
 	case head.continuation:
 		// An unannounced in-process rotation (the /remote-control
@@ -219,12 +222,14 @@ func admitHookConv(state *SessionState, input HookCallbackInput, envSessionID st
 // its hooks arrive under the parent's session; adopting one would move the
 // agent onto the fork's conversation (conv advance, identity migration, a
 // /rename typed into the parent's pane) and freeze the parent. Like any
-// foreign hook it leaves the row untouched, last_hook included. Debug only:
-// a working fork sends one per tool call.
-func dropForkChildHook(state *SessionState, input HookCallbackInput, why string) {
+// foreign hook it leaves the row's own fields untouched, last_hook included;
+// what it says about the fork goes to the parent's fork ledger instead
+// (noteForkHook). Debug only: a working fork sends one per tool call.
+func dropForkChildHook(state *SessionState, input HookCallbackInput, amb HookAmbient, head *convTranscriptHead, why string) {
 	slog.Debug("ignoring hook from a forked session", "why", why,
 		"event", input.HookEventName, "source", input.Source, "fork_conv", input.ConvID,
 		"tracked_conv", state.ConvID, "session_id", state.ID, "module", "hooks")
+	noteForkHook(state, input, amb, head)
 }
 
 // hookFromSameHarness reports that the hook fired under the very harness

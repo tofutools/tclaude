@@ -47,9 +47,16 @@ type agentState struct {
 	// the agent still has running — the dashboard's "👁+N" badge. It is
 	// reconciled on the same read pass, and against the same process list,
 	// as BgShellCount. See backgroundCountsOnRead / db.MonitorSet.
-	MonitorCount int    `json:"monitor_count,omitempty"`
-	LastHook     string `json:"last_hook,omitempty"`
-	Cwd          string `json:"cwd,omitempty"`
+	MonitorCount int `json:"monitor_count,omitempty"`
+	// Forks are the agent's live Claude Code forks: background sessions
+	// /fork copied its conversation into, each in its own process. They are
+	// the dashboard's "⑂+N" badge, whose tooltip lists them. ForkWorkingCount
+	// counts the ones at work, the only ones that keep the agent at
+	// main_agent_idle. See db.ForkSet.
+	Forks            []dashboardFork `json:"forks,omitempty"`
+	ForkWorkingCount int             `json:"fork_working_count,omitempty"`
+	LastHook         string          `json:"last_hook,omitempty"`
+	Cwd              string          `json:"cwd,omitempty"`
 	// Context-window usage, read from the same sessions row the hook
 	// callbacks update — no new data source, one extra indexed read.
 	// ContextPct is Claude Code's authoritative "how full" figure from
@@ -492,6 +499,7 @@ func stateForConvInSessionsBatched(
 		out.Status, out.StatusDetail = live.Status, live.StatusDetail
 		out.SubagentCount = live.SubagentCount
 		out.BgShellCount, out.MonitorCount = live.BgShellCount, live.MonitorCount
+		out.Forks, out.ForkWorkingCount = dashboardForks(live.Forks), live.ForkWorking
 	}
 	if !pick.LastHook.IsZero() {
 		out.LastHook = pick.LastHook.Format(time.RFC3339)
@@ -746,4 +754,21 @@ func recoveryStateDetail(r db.AgentRecovery, now time.Time) string {
 		parts = append(parts, strings.ReplaceAll(r.ReasonCode, "_", " "))
 	}
 	return strings.Join(parts, " · ")
+}
+
+// dashboardFork is one Claude Code fork on an agent's row.
+type dashboardFork struct {
+	Name   string `json:"name,omitempty"`
+	Status string `json:"status"` // working | idle | input
+}
+
+func dashboardForks(forks []db.ForkSeen) []dashboardFork {
+	if len(forks) == 0 {
+		return nil
+	}
+	out := make([]dashboardFork, len(forks))
+	for i, fork := range forks {
+		out[i] = dashboardFork{Name: fork.Name, Status: fork.Status}
+	}
+	return out
 }

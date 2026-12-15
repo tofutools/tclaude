@@ -217,10 +217,23 @@ export function stateSummary(rows) {
 // Its context is the meter by its pill (context-meter.js). An offline agent's ends in "resume ›", what its tap does.
 export function metaParts(row) {
   const parts = [row.owner && row.role === 'owner' ? '' : row.role, row.owner && { owner: true }, row.harness];
+  // Claude Code forks of a running agent, right after its harness, where a
+  // narrow phone's ellipsis does not reach (forkSummary).
+  const forks = row.online ? forkSummary(row.member?.state) : null;
+  if (forks) parts.push({ forks });
   if (!row.online) parts.push(row.waking ? 'waking…' : 'resume ›');
   else if (row.pr) parts.push({ pr: row.pr });
   else if (row.branch) parts.push(row.branch);
   return parts.filter(Boolean);
+}
+
+// forkSummary is what a phone says about an agent's Claude Code forks
+// (background sessions /fork copied its conversation into): { count,
+// working }, or null when it has none.
+export function forkSummary(state) {
+  const forks = Array.isArray(state?.forks) ? state.forks : [];
+  if (!forks.length) return null;
+  return { count: forks.length, working: forks.filter((fork) => fork?.status === 'working').length };
 }
 
 // spawnChoices is what the phone's spawn sheet offers: the groups an agent

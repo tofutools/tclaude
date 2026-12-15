@@ -2,9 +2,10 @@
 // hold on an agent opens (phone-hold.js), and the row's ⋯ too, wherever an
 // agent is listed (Agents, Now's rows and cards, a terminal's ⋯).
 //
-//   facts    up to three read-only lines under the head (agentFacts): the
-//            harness, model and effort; Remote Access; the sandbox, as the
-//            desktop Groups tab's harness line and padlock say them
+//   facts    a few read-only lines under the head (agentFacts): the
+//            harness, model and effort; Remote Access; its Claude Code
+//            forks, if any; the sandbox, as the desktop Groups tab's
+//            harness line, ⑂ badge and padlock say them
 //   quick    four tiles: Terminal (Power on when it is offline; Select text
 //            from its own terminal's ⋯, phone-terminal-text.js), Message,
 //            Interrupt (only while it is in a turn, and only where the daemon
@@ -32,7 +33,7 @@ import { h } from 'preact';
 import { diagnosticsEnabled, setDiagnosticsEnabled } from './terminal-diagnostics.js';
 import { contextFigure } from './context-meter.js';
 import htm from 'htm';
-import { agentGroups, findRow } from './phone-agents-model.js';
+import { agentGroups, findRow, forkSummary } from './phone-agents-model.js';
 import { Empty, SheetHead, SheetTitle, StatePill } from './phone-ui.js';
 import { displayModel, harnessCanCompact, harnessCanRemoteControl } from './helpers.js';
 import { harnessLabels, sandboxIndicator, sandboxNetwork, sandboxProfileLabel } from './groups-member-table.js';
@@ -106,8 +107,21 @@ export function agentFacts(row, snapshot) {
     facts.push({ key: 'remote', parts: [state.remote_control
       ? { text: 'Remote Access on', tone: 'on' } : { text: 'Remote Access off' }] });
   }
+  // Claude Code forks of a running agent: background sessions /fork copied
+  // its conversation into. Only working ones keep it busy.
+  const forks = row.online ? forkSummary(state) : null;
+  if (forks) facts.push({ key: 'forks', parts: [forkFact(forks)] });
   facts.push({ key: 'sandbox', parts: sandboxParts(member, row.online) });
   return facts;
+}
+
+// forkFact words the fork line: "⑂ 1 fork working", "⑂ 2 forks idle",
+// "⑂ 3 forks · 1 working".
+function forkFact({ count, working }) {
+  const noun = count === 1 ? 'fork' : 'forks';
+  if (working === count) return { text: `⑂ ${count} ${noun} working`, tone: 'on' };
+  if (!working) return { text: `⑂ ${count} ${noun} idle` };
+  return { text: `⑂ ${count} ${noun} · ${working} working`, tone: 'on' };
 }
 
 function sandboxParts(member, online) {
@@ -191,11 +205,16 @@ export function menuModel(row, group, snapshot, { here = false, selectText = fal
 
 // AgentFacts is the facts block: small read-only lines, one line each, cut
 // short with an ellipsis (the whole line is its title).
+// forkGlyphText sets a leading ⑂ at the emoji badges' size (.fork-glyph).
+function forkGlyphText(text) {
+  return text.startsWith('⑂ ') ? html`<span class="fork-glyph" aria-hidden="true">⑂</span>${text.slice(1)}` : text;
+}
+
 function AgentFacts({ facts }) {
   if (!facts.length) return null;
   return html`<div class="phone-agent-facts" aria-label="Agent facts">${facts.map((fact) => html`<p key=${fact.key}
     class="phone-agent-fact" data-fact=${fact.key} title=${factText(fact)}>${fact.parts.map((part, i) => html`${i ? ' · ' : ''}<span
-      class=${part.tone === 'on' ? 'phone-agent-fact-on' : part.tone === 'warn' ? 'phone-agent-fact-warn' : null}>${part.text}</span>`)}</p>`)}</div>`;
+      class=${part.tone === 'on' ? 'phone-agent-fact-on' : part.tone === 'warn' ? 'phone-agent-fact-warn' : null}>${forkGlyphText(part.text)}</span>`)}</p>`)}</div>`;
 }
 
 // AgentMenu is the sheet's body. actions are phone-agent-actions.js's.

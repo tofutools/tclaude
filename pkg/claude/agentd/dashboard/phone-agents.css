@@ -249,3 +249,6 @@
 }
 :root[data-layout="phone"] .phone-agent-fact-on { color: var(--ui-success-line); }
 :root[data-layout="phone"] .phone-agent-fact-warn { color: var(--ui-warn-text); }
+/* A running agent's Claude Code forks on its row (js/phone-agents-model.js
+   forkSummary): "⑂ 2", after its harness. */
+:root[data-layout="phone"] .phone-agent-forks { color: var(--ui-muted-text); white-space: nowrap; }

@@ -117,7 +117,8 @@ function backgroundActivity(agent) {
   const state = agent?.state || {};
   return Number(state.subagent_count || 0) > 0
     || Number(state.bg_shell_count || 0) > 0
-    || Number(state.monitor_count || 0) > 0;
+    || Number(state.monitor_count || 0) > 0
+    || Number(state.fork_working_count || 0) > 0;
 }
 
 function statusKey(agent) {

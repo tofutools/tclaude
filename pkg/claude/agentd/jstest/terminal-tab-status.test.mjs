@@ -48,6 +48,16 @@ test('main-agent-idle and background counts remain visibly working', () => {
   assert.match(status.description, /background activity still running/);
 });
 
+test('a working Claude Code fork reads as background activity', () => {
+  // The daemon holds the agent at main_agent_idle while a fork works (its
+  // reconcile), and the tab says why.
+  const status = terminalTabStatus(pane(), {
+    agents: [member('working', { fork_working_count: 1, forks: [{ status: 'working' }] })],
+  });
+  assert.equal(status.key, 'working');
+  assert.match(status.description, /background activity still running/);
+});
+
 test('status annotations keep recovery vocabulary and avoid stale work details', () => {
   const working = terminalTabStatus(pane(), {
     agents: [member('working', { status_detail: 'old hook detail' })],

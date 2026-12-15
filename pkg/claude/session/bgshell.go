@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 )
@@ -68,14 +69,23 @@ func harnessTracksBackgroundShells(name string) bool {
 // sub-agent, a background shell, or a monitor. It is the predicate the
 // Stop / SubagentStop arms use to decide between plain idle and
 // main_agent_idle.
+//
+// A fork counts only while it is at work: an idle fork waits in Claude
+// Code's agent view for its operator, and holding the parent busy for that
+// would never settle.
 func (s *SessionState) hasBackgroundActivity() bool {
-	return len(s.Subagents) > 0 || len(s.BgShells) > 0 || len(s.Monitors) > 0
+	return len(s.Subagents) > 0 || len(s.BgShells) > 0 || len(s.Monitors) > 0 || s.workingForks() > 0
+}
+
+// workingForks counts this session's live forks that are at work.
+func (s *SessionState) workingForks() int {
+	return s.Forks.Live(time.Now(), IsProcessAlive).Working()
 }
 
 // backgroundActivityDetail renders this session's status_detail for
 // main_agent_idle.
 func (s *SessionState) backgroundActivityDetail() string {
-	return BackgroundActivityDetail(len(s.Subagents), len(s.BgShells), len(s.Monitors))
+	return BackgroundActivityDetail(len(s.Subagents), len(s.BgShells), len(s.Monitors), s.workingForks())
 }
 
 // BackgroundActivityDetail renders the status_detail that accompanies
@@ -93,7 +103,9 @@ func (s *SessionState) backgroundActivityDetail() string {
 // counts, which can differ from the stored row's (a ledger entry whose
 // process is gone is dropped at read time). Sharing one formatter keeps the
 // pill's text and the badges beside it from disagreeing.
-func BackgroundActivityDetail(subagents, shells, monitors int) string {
+//
+// forks counts only the forks at work (see hasBackgroundActivity).
+func BackgroundActivityDetail(subagents, shells, monitors, forks int) string {
 	var parts []string
 	if subagents > 0 {
 		parts = append(parts, fmt.Sprintf("%d subagents", subagents))
@@ -103,6 +115,9 @@ func BackgroundActivityDetail(subagents, shells, monitors int) string {
 	}
 	if monitors > 0 {
 		parts = append(parts, pluralize(monitors, "monitor"))
+	}
+	if forks > 0 {
+		parts = append(parts, pluralize(forks, "fork"))
 	}
 	if len(parts) == 0 {
 		// Preserved verbatim: callers reach this when every ledger is
