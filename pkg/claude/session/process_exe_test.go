@@ -74,3 +74,54 @@ func TestIsHarnessProcessAt(t *testing.T) {
 	assert.False(t, IsHarnessProcessAt(self, ""),
 		"an unreadable name falls through to the executable, which is this test binary")
 }
+
+// A Claude Code native install runs its executable straight from
+// .../claude/versions/<version>, so the process's comm is the version
+// ("2.1.332") and only the executable path says it is Claude Code. The npm
+// install keeps working on its name ("claude", or the "node" runtime), and a
+// process merely NAMED like a version is not admitted.
+func TestIsHarnessProcessAt_NativeClaudeInstall(t *testing.T) {
+	exe := map[int]string{
+		10: "/home/u/.local/share/claude/versions/2.1.332",  // native, Linux
+		11: "/Users/u/.local/share/claude/versions/2.1.332", // native, macOS layout
+		12: "/usr/lib/node_modules/.bin/node",               // npm install: node runtime
+		13: "/opt/other/2.1.332",                            // version-named, not Claude
+		14: "/home/u/.local/share/claude/versions/2.1.332 (deleted)",
+	}
+	prev := procExeLink
+	procExeLink = func(pid int) (string, error) {
+		if p, ok := exe[pid]; ok {
+			return p, nil
+		}
+		return "", errors.New("no such process")
+	}
+	t.Cleanup(func() { procExeLink = prev })
+
+	assert.True(t, IsHarnessProcessAt(10, "2.1.332"), "native install on Linux")
+	assert.True(t, IsHarnessProcessAt(11, "2.1.332"), "native install, macOS layout")
+	assert.True(t, IsHarnessProcessAt(14, "2.1.332"), "an updated-away native binary still runs")
+	assert.True(t, IsHarnessProcessAt(12, "node"), "npm install, node runtime")
+	assert.True(t, IsHarnessProcessAt(99, "claude"), "npm install, claude name needs no exe")
+	assert.False(t, IsHarnessProcessAt(13, "2.1.332"), "a version-named process outside claude/versions")
+	assert.False(t, IsHarnessProcessAt(99, "2.1.332"), "a version name with no readable exe")
+}
+
+func TestHarnessRuntimeName(t *testing.T) {
+	for _, tc := range []struct {
+		name, exePath, want string
+	}{
+		{"claude", "", "claude"},
+		{"node", "/usr/bin/node", "node"},
+		{"MainThread", "/usr/local/bin/copilot", "copilot"},
+		{"2.1.332", "/home/u/.local/share/claude/versions/2.1.332", "claude"},
+		{"", "/Users/u/.local/share/claude/versions/2.1.332", "claude"},
+		{"2.1.332-beta.1", "/home/u/.local/share/claude/versions/2.1.332-beta.1", "claude"},
+		{"2.1.332", "/opt/other/2.1.332", ""},
+		{"2.1.332", "/home/u/.local/share/other/versions/2.1.332", ""},
+		{"latest", "/home/u/.local/share/claude/versions/latest", ""},
+		{"2.1.332", "claude/versions/2.1.332", ""},
+		{"bash", "/bin/bash", ""},
+	} {
+		assert.Equal(t, tc.want, HarnessRuntimeName(tc.name, tc.exePath), "name=%q exe=%q", tc.name, tc.exePath)
+	}
+}

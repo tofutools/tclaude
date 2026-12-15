@@ -25,11 +25,11 @@ func TestParseProcTable(t *testing.T) {
 		"\n"
 	table := parseProcTable(out)
 	require.Len(t, table, 5)
-	assert.Equal(t, procTableEntry{ppid: 0, name: "launchd", exeName: true}, table[1])
-	assert.Equal(t, procTableEntry{ppid: 1, name: "OrbStack", exeName: true}, table[261],
+	assert.Equal(t, procTableEntry{ppid: 0, name: "launchd", exeName: true, exePath: "/sbin/launchd"}, table[1])
+	assert.Equal(t, procTableEntry{ppid: 1, name: "OrbStack", exeName: true, exePath: "/Applications/Orb Stack.app/Contents/MacOS/OrbStack"}, table[261],
 		"a path with spaces keeps its basename")
-	assert.Equal(t, procTableEntry{ppid: 4143, name: "bash", exeName: true}, table[75501])
-	assert.Equal(t, procTableEntry{ppid: 75554, name: harness.CodexName, exeName: true}, table[75555])
+	assert.Equal(t, procTableEntry{ppid: 4143, name: "bash", exeName: true, exePath: "/bin/bash"}, table[75501])
+	assert.Equal(t, procTableEntry{ppid: 75554, name: harness.CodexName, exeName: true, exePath: harness.CodexName}, table[75555])
 	_, negative := table[-5]
 	assert.False(t, negative)
 }
@@ -37,10 +37,10 @@ func TestParseProcTable(t *testing.T) {
 func swapProcReadersForTest(t *testing.T) {
 	t.Helper()
 	prevSnap, prevRead, prevAlive := brokerProcSnapshot, readProcEntry, procAlive
-	prevParent, prevName, prevExe := procParent, procName, procExeName
+	prevParent, prevName, prevExe := procParent, procName, procExePath
 	t.Cleanup(func() {
 		brokerProcSnapshot, readProcEntry, procAlive = prevSnap, prevRead, prevAlive
-		procParent, procName, procExeName = prevParent, prevName, prevExe
+		procParent, procName, procExePath = prevParent, prevName, prevExe
 	})
 }
 
@@ -107,9 +107,32 @@ func TestBrokerProcTable_CommNameFallsBackToExe(t *testing.T) {
 	swapProcReadersForTest(t)
 	brokerProcSnapshot = func() map[int]procTableEntry { return nil }
 	readProcEntry = func(pid int) procTableEntry { return procTableEntry{ppid: 1, name: "MainThread"} }
-	procExeName = func(pid int) string { return harness.CopilotName }
+	procExePath = func(pid int) string { return harness.CopilotName }
 	table := newBrokerProcTable()
 	assert.Equal(t, harness.CopilotName, table.harnessName(5))
+}
+
+// A Claude Code native install runs as its version ("2.1.332"). macOS `ps`
+// reports the executable path, so the table recognises it from the path; on
+// Linux the comm is the version and /proc/<pid>/exe gives the path.
+func TestBrokerProcTable_NativeClaudeInstall(t *testing.T) {
+	swapProcReadersForTest(t)
+	const native = "/Users/u/.local/share/claude/versions/2.1.332"
+	brokerProcSnapshot = func() map[int]procTableEntry {
+		return parseProcTable("  40     1 " + native + "\n  41     1 /opt/other/2.1.332\n")
+	}
+	readProcEntry = func(pid int) procTableEntry { return procTableEntry{ppid: 1, name: "2.1.332"} }
+	procExePath = func(pid int) string {
+		if pid == 50 {
+			return "/home/u/.local/share/claude/versions/2.1.332"
+		}
+		return "/opt/other/2.1.332"
+	}
+	table := newBrokerProcTable()
+	assert.Equal(t, harness.DefaultName, table.harnessName(40), "macOS snapshot: native path")
+	assert.Empty(t, table.harnessName(41), "macOS snapshot: version-named, not Claude")
+	assert.Equal(t, harness.DefaultName, table.harnessName(50), "Linux comm: native exe link")
+	assert.Empty(t, table.harnessName(51), "Linux comm: version-named, not Claude")
 }
 
 // The whole-table read is the one cost that must not scale with the agent

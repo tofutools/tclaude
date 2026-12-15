@@ -76,25 +76,41 @@ func setRowPID(t *testing.T, label string, pid int) {
 	require.NoError(t, session.SaveSessionState(state))
 }
 
-// liveClaudeProcess starts a process whose executable is named "claude", so
-// tclaude recognises it as a running Claude Code harness.
+// harnessStandInEnv makes the test binary, re-executed, a do-nothing process
+// that lives until its stdin closes (see TestMain).
+const harnessStandInEnv = "TCLAUDE_AGENTD_TEST_HARNESS_STANDIN"
+
+// liveClaudeProcess starts a live process whose executable is named
+// "claude", so it reads as a running Claude Code harness. It is this test
+// binary, hard-linked (or copied) under that name and re-executed as a
+// stand-in: a copy of a system binary such as /bin/sleep is killed at exec on
+// macOS and left as a <defunct> zombie, which still answers signal 0.
 func liveClaudeProcess(t *testing.T) int {
 	t.Helper()
-	sleep, err := exec.LookPath("sleep")
-	require.NoError(t, err)
-	data, err := os.ReadFile(sleep)
+	self, err := os.Executable()
 	require.NoError(t, err)
 	bin := filepath.Join(t.TempDir(), "claude")
-	require.NoError(t, os.WriteFile(bin, data, 0o755))
-	cmd := exec.Command(bin, "300")
+	if os.Link(self, bin) != nil {
+		data, err := os.ReadFile(self)
+		require.NoError(t, err)
+		require.NoError(t, os.WriteFile(bin, data, 0o755))
+	}
+	cmd := exec.Command(bin)
+	cmd.Env = append(os.Environ(), harnessStandInEnv+"=1")
+	stdin, err := cmd.StdinPipe()
+	require.NoError(t, err)
 	require.NoError(t, cmd.Start())
-	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
-	return cmd.Process.Pid
+	t.Cleanup(func() { _ = stdin.Close(); _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	pid := cmd.Process.Pid
+	name := session.GetProcessName(pid)
+	require.True(t, session.IsProcessAlive(pid) && session.IsHarnessProcessAt(pid, name),
+		"the fixture must read as a live harness: alive=%v name=%q exe=%q",
+		session.IsProcessAlive(pid), name, session.GetProcessExePath(pid))
+	return pid
 }
 
-// Scenario: the agent runs /fork on a native Claude Code install, whose
-// harness pid tclaude cannot read (its executable is named after its
-// version), so the transcript decides.
+// Scenario: the agent runs /fork and the hook carries no harness pid (pid 0,
+// unknown), so the transcript decides.
 func TestClaudeFork_ChildDoesNotTakeOverAgent(t *testing.T) {
 	f := newFlow(t)
 	g := setupClearedAgent(t, f)

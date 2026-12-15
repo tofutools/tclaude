@@ -1630,7 +1630,7 @@ func parseAskHumanHeader(r *http.Request) time.Duration {
 var (
 	procName    = session.GetProcessName
 	procParent  = session.GetParentPID
-	procExeName = session.GetProcessExeName
+	procExePath = session.GetProcessExePath
 )
 
 // harnessNameAt returns the harness runtime name of the process at pid — the
@@ -1654,15 +1654,16 @@ var (
 // kernel — /proc/<pid>/exe is the binary being executed, not a settable
 // string. argv[0] is deliberately NOT consulted: a process controls its own
 // argv, so admitting it would let any process present itself as a harness.
+//
+// The executable's full path also recognises a Claude Code native install,
+// whose executable (and so its comm) is named after its version — e.g.
+// ~/.local/share/claude/versions/2.1.332 runs as "2.1.332" — reported as
+// "claude" (session.HarnessRuntimeName).
 func harnessNameAt(pid int, name string) string {
 	if session.IsHarnessProcessName(name) {
 		return name
 	}
-	exe := procExeName(pid)
-	if exe != "" && exe != name && session.IsHarnessProcessName(exe) {
-		return exe
-	}
-	return ""
+	return session.HarnessRuntimeName(name, procExePath(pid))
 }
 
 // convIDForPID walks up from pid to the nearest coding-harness ancestor —

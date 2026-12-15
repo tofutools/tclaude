@@ -23,7 +23,7 @@ func readCodexAppServerProcessIdentity(pid int, socketPath string) (string, erro
 	}
 	// lstart supplies the OS process-incarnation identity, while command binds
 	// that incarnation to app-server and this generation's unique socket path.
-	out, err := exec.Command("ps", "-p", strconv.Itoa(pid), "-o", "lstart=", "-o", "command=").Output()
+	out, err := exec.Command("ps", "-ww", "-p", strconv.Itoa(pid), "-o", "lstart=", "-o", "command=").Output()
 	if err != nil {
 		return "", err
 	}
@@ -77,7 +77,7 @@ func processOwnsCodexAppServerEndpoint(pid int, endpoint string) bool {
 	if !opencodeapi.ProcessOwnsEndpoint(pid, endpoint) {
 		return false
 	}
-	out, err := exec.Command("ps", "-p", strconv.Itoa(pid), "-o", "command=").Output()
+	out, err := exec.Command("ps", "-ww", "-p", strconv.Itoa(pid), "-o", "command=").Output()
 	if err != nil {
 		return false
 	}

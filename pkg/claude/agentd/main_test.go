@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -39,6 +40,12 @@ var agentdTestTmuxBase string
 func TestMain(m *testing.M) {
 	if os.Getenv(agentd.SwipeTUIEnvForTest) != "" {
 		agentd.RunSwipeTUIForTest()
+		os.Exit(0)
+	}
+	if os.Getenv(harnessStandInEnv) != "" {
+		// A harness-named stand-in process (liveClaudeProcess): live until
+		// the test closes stdin, or dies with it.
+		_, _ = io.Copy(io.Discard, os.Stdin)
 		os.Exit(0)
 	}
 	hub.RunExecGuardian()

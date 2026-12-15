@@ -119,3 +119,7 @@ func GetCurrentTmuxSession() string {
 	// Users on Windows with WSL might use tmux, but that would be in the Linux environment
 	return ""
 }
+
+// GetProcessExePath is the Windows twin of the Unix reader; it carries only
+// the image name, which is all wmic's Name gives.
+func GetProcessExePath(pid int) string { return GetProcessExeName(pid) }

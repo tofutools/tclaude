@@ -5,6 +5,7 @@ package agentd
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -134,10 +135,15 @@ func findHostHarnessDescendant(rootPID int, harnessName string) int {
 		}
 		seen[pid] = true
 		name := session.GetProcessName(pid)
-		exe := session.GetProcessExeName(pid)
-		matchesExpected := name == harnessName || exe == harnessName ||
+		exePath := session.GetProcessExePath(pid)
+		exe := ""
+		if exePath != "" {
+			exe = filepath.Base(exePath)
+		}
+		runtimeName := session.HarnessRuntimeName(name, exePath)
+		matchesExpected := name == harnessName || exe == harnessName || runtimeName == harnessName ||
 			(harnessName == "claude" && (name == "node" || exe == "node"))
-		if (harnessName == "" || matchesExpected) && session.IsHarnessProcessAt(pid, name) {
+		if (harnessName == "" || matchesExpected) && runtimeName != "" {
 			return pid
 		}
 		queue = append(queue, children[pid]...)
