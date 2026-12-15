@@ -89,7 +89,12 @@ func liveClaudeProcess(t *testing.T) int {
 	cmd := exec.Command(bin, "300")
 	require.NoError(t, cmd.Start())
 	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
-	return cmd.Process.Pid
+	pid := cmd.Process.Pid
+	name := session.GetProcessName(pid)
+	require.True(t, session.IsProcessAlive(pid) && session.IsHarnessProcessAt(pid, name),
+		"the fixture must read as a live harness: alive=%v name=%q exe=%q",
+		session.IsProcessAlive(pid), name, session.GetProcessExePath(pid))
+	return pid
 }
 
 // Scenario: the agent runs /fork and the hook carries no harness pid (pid 0,
