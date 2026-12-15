@@ -238,7 +238,8 @@ func (r *sessionReaper) reconcileBackgroundIdle(st *session.SessionState, now ti
 
 	subagents := db.ParseSubagentSet(row.SubagentsJSON).LiveCount(now)
 	background := backgroundCountsOnReadAt(row, true, now)
-	active := subagents > 0 || background.any()
+	forks := db.ParseForkSet(row.ForksJSON).Live(now, session.IsProcessAlive).Working()
+	active := subagents > 0 || background.any() || forks > 0
 
 	if active {
 		delete(r.pendingIdle, st.ID)
@@ -248,7 +249,7 @@ func (r *sessionReaper) reconcileBackgroundIdle(st *session.SessionState, now ti
 		_, err := db.SetSessionStatusIfUnchanged(
 			st.ID, st.Status, st.Updated,
 			session.StatusMainAgentIdle,
-			session.BackgroundActivityDetail(subagents, background.Shells, background.Monitors),
+			session.BackgroundActivityDetail(subagents, background.Shells, background.Monitors, forks),
 			now,
 		)
 		if err != nil {

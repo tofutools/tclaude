@@ -45,6 +45,11 @@ type SessionRow struct {
 	// belongs to the harness process and cannot outlive it. See MonitorSet
 	// in monitors.go.
 	MonitorsJSON   string
+	// ForksJSON is the persisted fork ledger (ForkSet JSON, "" = empty): the
+	// Claude Code forks this session's conversation was copied into. It is
+	// read with the row but written only by SetSessionForksIfUnchanged,
+	// never by SaveSession (see ForkSet).
+	ForksJSON string
 	AutoRegistered bool
 	CreatedAt      time.Time
 	// RCSessionURL is the Claude Code Remote Access link this launch last
@@ -927,7 +932,7 @@ func scanSession(row *sql.Row) (*SessionRow, error) {
 }
 
 // sessionColumns is the sessions column list scanSessionRow reads, in order.
-const sessionColumns = `id, tmux_session, pid, cwd, conv_id, status, status_detail, subagent_count, subagents_json, bg_shells_json, monitors_json, auto_registered, created_at, updated_at, last_hook, harness, sandbox_mode, sandbox_implementation, sandbox_mode_source, os_sandbox_state, os_sandbox_source, os_sandbox_unverified, ask_user_question_timeout, effective_sandbox_config, remote_control, auto_memory, peer_messaging, context_features, auto_compact_window, approval_policy, approval_auto_review, resume_provenance, rc_session_url`
+const sessionColumns = `id, tmux_session, pid, cwd, conv_id, status, status_detail, subagent_count, subagents_json, bg_shells_json, monitors_json, auto_registered, created_at, updated_at, last_hook, harness, sandbox_mode, sandbox_implementation, sandbox_mode_source, os_sandbox_state, os_sandbox_source, os_sandbox_unverified, ask_user_question_timeout, effective_sandbox_config, remote_control, auto_memory, peer_messaging, context_features, auto_compact_window, approval_policy, approval_auto_review, resume_provenance, rc_session_url, forks_json`
 
 // scanSessionRow scans one session row off a *sql.Row or *sql.Rows. It is the
 // shared per-row body of scanSession / scanSessions, and lets best-effort
@@ -939,7 +944,7 @@ func scanSessionRow(s rowScanner) (*SessionRow, error) {
 	var createdAt, updatedAt, lastHook dbTimestamp
 	var effectiveSandbox, contextFeatures string
 	if err := s.Scan(&row.ID, &row.TmuxSession, &row.PID, &row.Cwd, &row.ConvID,
-		&row.Status, &row.StatusDetail, &row.SubagentCount, &row.SubagentsJSON, &row.BgShellsJSON, &row.MonitorsJSON, &autoReg, &createdAt, &updatedAt, &lastHook, &row.Harness, &row.HarnessBuiltinMode, &row.SandboxImplementation, &row.HarnessBuiltinModeSource, &row.OSSandboxState, &row.OSSandboxSource, &osSandboxUnverified, &row.AskUserQuestionTimeout, &effectiveSandbox, &remoteCtl, &autoMemory, &peerMessaging, &contextFeatures, &row.AutoCompactWindow, &row.ApprovalPolicy, &approvalAutoReview, &row.ResumeProvenance, &row.RCSessionURL); err != nil {
+		&row.Status, &row.StatusDetail, &row.SubagentCount, &row.SubagentsJSON, &row.BgShellsJSON, &row.MonitorsJSON, &autoReg, &createdAt, &updatedAt, &lastHook, &row.Harness, &row.HarnessBuiltinMode, &row.SandboxImplementation, &row.HarnessBuiltinModeSource, &row.OSSandboxState, &row.OSSandboxSource, &osSandboxUnverified, &row.AskUserQuestionTimeout, &effectiveSandbox, &remoteCtl, &autoMemory, &peerMessaging, &contextFeatures, &row.AutoCompactWindow, &row.ApprovalPolicy, &approvalAutoReview, &row.ResumeProvenance, &row.RCSessionURL, &row.ForksJSON); err != nil {
 		return nil, err
 	}
 	row.AutoRegistered = autoReg != 0

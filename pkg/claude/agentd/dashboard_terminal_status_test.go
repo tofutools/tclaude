@@ -38,7 +38,7 @@ func TestTerminalStatusMatchesDashboardRow(t *testing.T) {
 			name:   "idle with live sub-agents holds up to main_agent_idle",
 			status: session.StatusIdle, subagents: liveLedger,
 			wantStatus: session.StatusMainAgentIdle,
-			wantDetail: session.BackgroundActivityDetail(2, 0, 0), wantSubs: 2,
+			wantDetail: session.BackgroundActivityDetail(2, 0, 0, 0), wantSubs: 2,
 		},
 		{
 			name:   "main_agent_idle with an expired ledger settles down to idle",
@@ -49,13 +49,13 @@ func TestTerminalStatusMatchesDashboardRow(t *testing.T) {
 			name:   "main_agent_idle re-renders its detail from the reconciled counts",
 			status: session.StatusMainAgentIdle, detail: "5 subagents running", subagents: liveLedger,
 			wantStatus: session.StatusMainAgentIdle,
-			wantDetail: session.BackgroundActivityDetail(2, 0, 0), wantSubs: 2,
+			wantDetail: session.BackgroundActivityDetail(2, 0, 0, 0), wantSubs: 2,
 		},
 		{
 			name:   "pre-ledger row surfaces its raw count",
 			status: session.StatusIdle, count: 3,
 			wantStatus: session.StatusMainAgentIdle,
-			wantDetail: session.BackgroundActivityDetail(3, 0, 0), wantSubs: 3,
+			wantDetail: session.BackgroundActivityDetail(3, 0, 0, 0), wantSubs: 3,
 		},
 		{
 			name:   "a human prompt keeps its own detail",

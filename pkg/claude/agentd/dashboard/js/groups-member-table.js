@@ -716,11 +716,23 @@ function WizardPill({ state, online, conv }) {
     aria-hidden="true"><span class="wizard-pill-glyph">${glyph}</span> ${label}</span>`;
 }
 
+const FORK_STATUS = { working: 'working', idle: 'idle', input: 'needs input' };
+
+// forkBadgeTitle is the ⑂ badge's tooltip: how many forks, how many at
+// work, then one line per fork (its Claude Code session name and state).
+export function forkBadgeTitle(forks) {
+  const working = forks.filter((fork) => fork?.status === 'working').length;
+  const head = `${forks.length} forked session${forks.length === 1 ? '' : 's'} of this agent`
+    + (working ? `, ${working} working` : '');
+  return [head, ...forks.map((fork) => `• ${fork?.name || 'unnamed fork'}: ${FORK_STATUS[fork?.status] || fork?.status || 'unknown'}`)].join('\n');
+}
+
 function ActivityBadges({ state }) {
   const subagents = Number(state?.subagent_count || 0);
   const shells = Number(state?.bg_shell_count || 0);
   const monitors = Number(state?.monitor_count || 0);
-  if (subagents <= 0 && shells <= 0 && monitors <= 0) return null;
+  const forks = Array.isArray(state?.forks) ? state.forks : [];
+  if (subagents <= 0 && shells <= 0 && monitors <= 0 && !forks.length) return null;
   const subagentTitle = `${subagents} sub-agent${subagents === 1 ? '' : 's'} still running under this agent`;
   // Background shells are the other reason an "idle" agent isn't done:
   // a `Bash` launched with run_in_background outlives the turn, and the
@@ -730,7 +742,11 @@ function ActivityBadges({ state }) {
   // CI job, holding a websocket) keeps feeding the agent events after its
   // turn ends, so an agent with only monitors is waiting, not finished.
   const monitorTitle = `${monitors} monitor${monitors === 1 ? '' : 's'} still watching for this agent`;
-  return html`<span class="activity-badges">${subagents > 0 ? html`<span class="activity-badge badge-subagents" title=${subagentTitle} aria-label=${subagentTitle}>🤖+${subagents}</span>` : null}${shells > 0 ? html`<span class="activity-badge badge-bg-shells" title=${shellTitle} aria-label=${shellTitle}>⚙+${shells}</span>` : null}${monitors > 0 ? html`<span class="activity-badge badge-monitors" title=${monitorTitle} aria-label=${monitorTitle}>👁+${monitors}</span>` : null}</span>`;
+  // Forks are Claude Code background sessions /fork copied this agent's
+  // conversation into, each its own process. Only working ones keep the
+  // agent busy; an idle one waits in Claude Code's agent view.
+  const forkTitle = forkBadgeTitle(forks);
+  return html`<span class="activity-badges">${subagents > 0 ? html`<span class="activity-badge badge-subagents" title=${subagentTitle} aria-label=${subagentTitle}>🤖+${subagents}</span>` : null}${shells > 0 ? html`<span class="activity-badge badge-bg-shells" title=${shellTitle} aria-label=${shellTitle}>⚙+${shells}</span>` : null}${monitors > 0 ? html`<span class="activity-badge badge-monitors" title=${monitorTitle} aria-label=${monitorTitle}>👁+${monitors}</span>` : null}${forks.length ? html`<span class="activity-badge badge-forks" title=${forkTitle} aria-label=${forkTitle}>⑂+${forks.length}</span>` : null}</span>`;
 }
 
 function StateCell({ member }) {

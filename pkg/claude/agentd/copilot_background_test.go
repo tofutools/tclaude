@@ -32,7 +32,7 @@ func TestCopilotBackgroundAgentsDisplay(t *testing.T) {
 	require.True(t, online)
 	assert.Equal(t, session.StatusMainAgentIdle, state.Status)
 	assert.Equal(t, 2, state.SubagentCount)
-	assert.Equal(t, session.BackgroundActivityDetail(2, 0, 0), state.StatusDetail)
+	assert.Equal(t, session.BackgroundActivityDetail(2, 0, 0, 0), state.StatusDetail)
 
 	full := stateForConvInSessions([]*db.SessionRow{row}, alive)
 	assert.Equal(t, state.Status, full.Status)

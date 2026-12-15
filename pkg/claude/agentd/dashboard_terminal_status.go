@@ -15,15 +15,18 @@ import (
 // terminal-tab classifier. Keeping a separate wire type prevents standalone
 // terminal polls from growing when the full dashboard roster gains fields.
 type dashboardTerminalStatusState struct {
-	Harness        string `json:"harness,omitempty"`
-	Status         string `json:"status,omitempty"`
-	StatusDetail   string `json:"status_detail,omitempty"`
-	SubagentCount  int    `json:"subagent_count,omitempty"`
-	BgShellCount   int    `json:"bg_shell_count,omitempty"`
-	MonitorCount   int    `json:"monitor_count,omitempty"`
-	ExitReason     string `json:"exit_reason,omitempty"`
-	RecoveryStatus string `json:"recovery_status,omitempty"`
-	RecoveryDetail string `json:"recovery_detail,omitempty"`
+	Harness       string `json:"harness,omitempty"`
+	Status        string `json:"status,omitempty"`
+	StatusDetail  string `json:"status_detail,omitempty"`
+	SubagentCount int    `json:"subagent_count,omitempty"`
+	BgShellCount  int    `json:"bg_shell_count,omitempty"`
+	MonitorCount  int    `json:"monitor_count,omitempty"`
+	// ForkWorkingCount is how many of the agent's Claude Code forks are at
+	// work; only those keep it from reading as plainly idle.
+	ForkWorkingCount int    `json:"fork_working_count,omitempty"`
+	ExitReason       string `json:"exit_reason,omitempty"`
+	RecoveryStatus   string `json:"recovery_status,omitempty"`
+	RecoveryDetail   string `json:"recovery_detail,omitempty"`
 }
 
 type dashboardTerminalAgentStatus struct {
@@ -82,6 +85,7 @@ func terminalStatusForSessions(
 		out.Status, out.StatusDetail = live.Status, live.StatusDetail
 		out.SubagentCount = live.SubagentCount
 		out.BgShellCount, out.MonitorCount = live.BgShellCount, live.MonitorCount
+		out.ForkWorkingCount = live.ForkWorking
 	} else {
 		out.Status = session.StatusExited
 		out.StatusDetail = ""
@@ -146,6 +150,11 @@ type liveRowStatus struct {
 	SubagentCount int
 	BgShellCount  int
 	MonitorCount  int
+	// Forks are the row's live Claude Code forks (db.ForkSet), for the ⑂
+	// badge; ForkWorking counts the ones at work, the only ones that hold
+	// the row in main_agent_idle.
+	Forks       []db.ForkSeen
+	ForkWorking int
 }
 
 // reconcileLiveRowStatus derives a live row's background counts and the status
@@ -193,6 +202,8 @@ func reconcileLiveRowStatus(
 	counts := background()
 	out.BgShellCount = counts.Shells
 	out.MonitorCount = counts.Monitors
+	forks := liveForks(pick)
+	out.Forks, out.ForkWorking = forks.Sorted(), forks.Working()
 	// Keep the status consistent with the reconciled counts. The stored row's
 	// status_detail was written by whichever hook last fired, off the counts AS
 	// THEY WERE THEN, so any of the three cases below can leave it disagreeing
@@ -220,16 +231,34 @@ func reconcileLiveRowStatus(
 	// Only the DISPLAY is adjusted in every case; the stored row converges on
 	// the session's next hook.
 	switch {
-	case out.SubagentCount == 0 && out.BgShellCount == 0 && out.MonitorCount == 0:
+	case out.SubagentCount == 0 && out.BgShellCount == 0 && out.MonitorCount == 0 && out.ForkWorking == 0:
 		if out.Status == session.StatusMainAgentIdle {
 			out.Status = session.StatusIdle
 			out.StatusDetail = ""
 		}
 	case out.Status == session.StatusIdle:
 		out.Status = session.StatusMainAgentIdle
-		out.StatusDetail = session.BackgroundActivityDetail(out.SubagentCount, out.BgShellCount, out.MonitorCount)
+		out.StatusDetail = session.BackgroundActivityDetail(out.SubagentCount, out.BgShellCount, out.MonitorCount, out.ForkWorking)
 	case out.Status == session.StatusMainAgentIdle:
-		out.StatusDetail = session.BackgroundActivityDetail(out.SubagentCount, out.BgShellCount, out.MonitorCount)
+		out.StatusDetail = session.BackgroundActivityDetail(out.SubagentCount, out.BgShellCount, out.MonitorCount, out.ForkWorking)
 	}
 	return out
+}
+
+// liveForks is a row's fork ledger with the forks that ended dropped: past
+// db.ForkTTL, or whose recorded process is gone (a killed fork sends no
+// SessionEnd). A ledger that lost entries is written back, guarded on the
+// value read, so storage does not keep what the display no longer shows.
+func liveForks(row *db.SessionRow) db.ForkSet {
+	stored := db.ParseForkSet(row.ForksJSON)
+	if len(stored) == 0 {
+		return nil
+	}
+	live := stored.Live(time.Now(), session.IsProcessAlive)
+	if len(live) < len(stored) {
+		if _, err := db.SetSessionForksIfUnchanged(row.ID, row.ForksJSON, live.Encode()); err != nil {
+			slog.Debug("fork ledger: prune ended forks failed", "session", row.ID, "error", err)
+		}
+	}
+	return live
 }

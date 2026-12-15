@@ -30,7 +30,7 @@ import { useEffect, useReducer, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import {
   ALL, LAYOUTS, ORDERS, VIEW_DEFAULTS, TREE_FOLD, agentsFilter, agentsLayout, atDefaults, findAgent, groupPage, groupSummaryLine,
-  metaParts, saveViewSettings, shownTree, spawnBody, spawnChoices, toggleFilter, treeTabs, viewSettings,
+  metaParts, saveViewSettings, shownTree, spawnBody, spawnChoices, toggleFilter, treeTabs, viewSettings, forkSummary,
 } from './phone-agents-model.js';
 import { openPhoneSheet } from './phone-sheet.js';
 import { DiscardAsk, useDraftGuard } from './phone-draft-guard.js';
@@ -78,8 +78,15 @@ function MetaLine({ row, kids = 0 }) {
   const part = (p) => (typeof p === 'string' ? p
     : p.owner ? html`<span class="ui-tag ui-tag-own owner-badge" title=${`Owner of ${row.group}`}>owner</span>`
       : p.kids ? html`<span class="phone-agent-kids">${p.kids} ${p.kids === 1 ? 'worker' : 'workers'}</span>`
+        : p.forks ? html`<span class="phone-agent-forks" title=${`${p.forks.count} forked session${p.forks.count === 1 ? '' : 's'}${p.forks.working ? `, ${p.forks.working} working` : ''}`}>⑂ ${p.forks.count}</span>`
         : html`<${PRLabel} pr=${p.pr} />`);
   return html`<span class="phone-agent-meta">${parts.map((p, i) => html`${i && !p.owner ? ' · ' : ''}${part(p)}`)}</span>`;
+}
+
+// forkAria is the row label's clause for a running agent's forks.
+function forkAria(row) {
+  const forks = row.online ? forkSummary(row.member?.state) : null;
+  return forks ? `, ${forks.count} ${forks.count === 1 ? 'fork' : 'forks'}${forks.working ? `, ${forks.working} working` : ''}` : '';
 }
 
 // AgentRow is one agent: the row itself does its one thing; a hold or ⋯ the
@@ -91,7 +98,7 @@ function AgentRow({ row, steward, onTap, onMore, under = null, last = false, kid
   const cls = ['phone-agent', `v-${row.variant}`, !row.online && 'phone-agent-off', under && 'phone-agent-worker', last && 'phone-agent-last', holding && 'phone-holding', found && 'phone-agent-found'].filter(Boolean).join(' ');
   return html`<li class=${cls}>
     <button data-ui-exempt type="button" class="phone-agent-row phone-holdable" ...${handlers} onClick=${() => onTap(row)}
-      aria-label=${`${row.name}, ${row.pill.text}${row.detail ? ` (${row.detail})` : ''}${row.owner ? `, owner of ${row.group}` : ''}${under ? `, spawned by ${under.name}` : ''}${kids > 0 ? `, ${kids} ${kids === 1 ? 'worker' : 'workers'}` : ''}: ${row.online ? 'open its terminal' : row.waking ? 'waking' : 'resume it'}`}>
+      aria-label=${`${row.name}, ${row.pill.text}${row.detail ? ` (${row.detail})` : ''}${row.owner ? `, owner of ${row.group}` : ''}${under ? `, spawned by ${under.name}` : ''}${kids > 0 ? `, ${kids} ${kids === 1 ? 'worker' : 'workers'}` : ''}${forkAria(row)}: ${row.online ? 'open its terminal' : row.waking ? 'waking' : 'resume it'}`}>
       <${Avatar} bot glyph=${steward ? '✦' : '🤖'} badge=${row.pill.badge} dim=${!row.online} />
       <span class="phone-agent-text">
         <span class="phone-agent-line"><span class="phone-agent-title">${row.name}</span><${ContextMeter} state=${row.member?.state || {}} /><${Pill} row=${row} /></span>

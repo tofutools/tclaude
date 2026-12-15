@@ -285,6 +285,7 @@ Badges only show when they apply.
 | 🤖+N | N sub-agents still running |
 | ⚙+N | N background shell commands still running |
 | 👁+N | N monitors still watching (log tail, CI poll, websocket) |
+| ⑂+N | N Claude Code forks (`/fork`) of this agent are running in the background. Hover to list them, each working, idle or needing input. Only a working fork keeps the agent from showing as idle. |
 | 🚫 | agentd has refused N callbacks from this session; see below |
 | 🔒 | Sandbox confined |
 | ⚠ | Sandbox off, unknown, not enforced or partly enforced. Hover for the details. |

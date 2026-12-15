@@ -227,11 +227,16 @@ type dashHarness struct {
 
 // dashState mirrors the relevant fields of agentd.agentState.
 type dashState struct {
-	Status                   string  `json:"status,omitempty"`
-	StatusDetail             string  `json:"status_detail,omitempty"`
-	SubagentCount            int     `json:"subagent_count,omitempty"`
-	BgShellCount             int     `json:"bg_shell_count,omitempty"`
-	MonitorCount             int     `json:"monitor_count,omitempty"`
+	Status        string `json:"status,omitempty"`
+	StatusDetail  string `json:"status_detail,omitempty"`
+	SubagentCount int    `json:"subagent_count,omitempty"`
+	BgShellCount  int    `json:"bg_shell_count,omitempty"`
+	MonitorCount  int    `json:"monitor_count,omitempty"`
+	Forks         []struct {
+		Name   string `json:"name"`
+		Status string `json:"status"`
+	} `json:"forks,omitempty"`
+	ForkWorkingCount         int     `json:"fork_working_count,omitempty"`
 	LastHook                 string  `json:"last_hook,omitempty"`
 	ContextPct               float64 `json:"context_pct,omitempty"`
 	TokensInput              int64   `json:"tokens_input,omitempty"`
