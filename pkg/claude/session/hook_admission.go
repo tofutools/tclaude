@@ -103,7 +103,7 @@ func loadHookSession(input HookCallbackInput, envSessionID string, amb HookAmbie
 // alone a foreign one-shot. For that case a mismatched hook gets one
 // more chance before the drop: a bounded transcript head-scan that
 // proves the new conv is an in-process continuation of the tracked
-// one (isVerifiedConvContinuation). A verified continuation is
+// one (readConvTranscriptHead). A verified continuation is
 // recorded as pending_conv exactly like an announced transition, so
 // the same conv-advance/identity-migration/retry machinery runs.
 //
@@ -112,54 +112,136 @@ func loadHookSession(input HookCallbackInput, envSessionID string, amb HookAmbie
 // status or conv mutation, and it may legitimately arrive carrying
 // a rotated conv-id.
 //
+// A Claude Code /fork child is never admitted, whatever it carries: the
+// fork runs as a separate background process that inherits the parent pane's
+// TCLAUDE_SESSION_ID, and its transcript is a copy of the parent's, lineage
+// marker included. It is told apart by its process (hookFromOtherHarness)
+// or, when the pid is unknown, by the `derived-from` record at its head
+// (convTranscriptHead.backgroundCopy). The same holds for its own
+// compactions and /clears, so that check runs before any transition is
+// accepted. A SessionStart(source=fork) from the row's own process is
+// /branch, an in-process switch, and is accepted like /resume.
+//
 // `tclaude task run` is exempt too (HookAmbient.InTaskRunnerHook): it drives a
 // sequence of independent conversations under one env-session — one
 // fresh conv per task — so its conv-id rotations are legitimate, not
 // foreign. See HookAmbient.InTaskRunnerHook for the full rationale.
 func admitHookConv(state *SessionState, input HookCallbackInput, envSessionID string, amb HookAmbient) bool {
-	if !amb.InTaskRunnerHook() &&
-		envSessionID != "" && state.ConvID != "" && input.ConvID != "" &&
-		input.ConvID != state.ConvID &&
-		input.HookEventName != "PostCompact" {
-		if isConvTransitionStart(input) {
-			// Announce the rotation. Persisted immediately (not via the
-			// SaveSessionState at the end of this call) so a crash or
-			// migration failure mid-call still leaves the announcement
-			// for the retry on the next hook. If THIS write fails too,
-			// the retry hooks get dropped as foreign and the rotation
-			// only converges at the next transition SessionStart —
-			// accepted: it takes two correlated SQLite faults in one
-			// call to get there.
-			if err := db.SetSessionPendingConv(state.ID, input.ConvID); err != nil {
-				slog.Warn("failed to record pending conv", "error", err, "module", "hooks")
-			}
-		} else if pending, err := db.GetSessionPendingConv(state.ID); err != nil || pending != input.ConvID {
-			if err != nil {
-				slog.Warn("failed to read pending conv; dropping mismatched-conv hook", "error", err, "module", "hooks")
-				return false
-			}
-			if isVerifiedConvContinuation(input, state) {
-				// An unannounced in-process rotation (the /remote-control
-				// bridge handoff) proven by transcript lineage. Record it
-				// as pending_conv like an announced transition would —
-				// later hooks then pass via the pending match without
-				// re-reading the transcript, even if this call's
-				// conv-advance/migration fails and has to retry.
-				slog.Info("accepting unannounced conv rotation: transcript verified as in-process continuation",
-					"event", input.HookEventName, "new_conv", input.ConvID,
-					"tracked_conv", state.ConvID, "session_id", state.ID, "module", "hooks")
-				if err := db.SetSessionPendingConv(state.ID, input.ConvID); err != nil {
-					slog.Warn("failed to record pending conv", "error", err, "module", "hooks")
-				}
-			} else {
-				slog.Info("ignoring hook from foreign claude process",
-					"event", input.HookEventName, "foreign_conv", input.ConvID,
-					"tracked_conv", state.ConvID, "session_id", state.ID, "module", "hooks")
-				// Deliberately NOT stamping last_hook: a foreign process's
-				// event is no evidence the host session itself is alive.
-				return false
-			}
-		}
+	if amb.InTaskRunnerHook() ||
+		envSessionID == "" || state.ConvID == "" || input.ConvID == "" ||
+		input.ConvID == state.ConvID ||
+		input.HookEventName == "PostCompact" {
+		return true
 	}
-	return true
+	// A /fork child is checked first, before any transition is accepted: it
+	// compacts, clears and resumes like any session, and each of those
+	// SessionStarts would otherwise be taken for the agent's own.
+	if hookFromOtherHarness(state, amb) {
+		dropForkChildHook(state, input, "a different live harness process")
+		return false
+	}
+	if isConvTransitionStart(input) || (input.Source == "fork" && hookFromSameHarness(state, amb)) {
+		// The process is unknown (pid 0, or a harness tclaude cannot
+		// recognise), so the transcript decides: a background copy names
+		// itself at its head.
+		if !hookFromSameHarness(state, amb) && readConvTranscriptHead(input, state).backgroundCopy {
+			dropForkChildHook(state, input, "a background copy (derived-from via background)")
+			return false
+		}
+		// Announce the rotation. Persisted immediately (not via the
+		// SaveSessionState at the end of this call) so a crash or
+		// migration failure mid-call still leaves the announcement
+		// for the retry on the next hook. If THIS write fails too,
+		// the retry hooks get dropped as foreign and the rotation
+		// only converges at the next transition SessionStart —
+		// accepted: it takes two correlated SQLite faults in one
+		// call to get there.
+		if err := db.SetSessionPendingConv(state.ID, input.ConvID); err != nil {
+			slog.Warn("failed to record pending conv", "error", err, "module", "hooks")
+		}
+		return true
+	}
+	pending, err := db.GetSessionPendingConv(state.ID)
+	if err != nil {
+		slog.Warn("failed to read pending conv; dropping mismatched-conv hook", "error", err, "module", "hooks")
+		return false
+	}
+	if pending == input.ConvID {
+		return true
+	}
+	head := readConvTranscriptHead(input, state)
+	switch {
+	case head.backgroundCopy:
+		dropForkChildHook(state, input, "a background copy (derived-from via background)")
+		return false
+	case head.continuation:
+		// An unannounced in-process rotation (the /remote-control
+		// bridge handoff) proven by transcript lineage. Record it
+		// as pending_conv like an announced transition would —
+		// later hooks then pass via the pending match without
+		// re-reading the transcript, even if this call's
+		// conv-advance/migration fails and has to retry.
+		slog.Info("accepting unannounced conv rotation: transcript verified as in-process continuation",
+			"event", input.HookEventName, "new_conv", input.ConvID,
+			"tracked_conv", state.ConvID, "session_id", state.ID, "module", "hooks")
+		if err := db.SetSessionPendingConv(state.ID, input.ConvID); err != nil {
+			slog.Warn("failed to record pending conv", "error", err, "module", "hooks")
+		}
+		return true
+	default:
+		slog.Info("ignoring hook from foreign claude process",
+			"event", input.HookEventName, "foreign_conv", input.ConvID,
+			"tracked_conv", state.ConvID, "session_id", state.ID, "module", "hooks")
+		// Deliberately NOT stamping last_hook: a foreign process's
+		// event is no evidence the host session itself is alive.
+		return false
+	}
+}
+
+// dropForkChildHook logs a hook dropped because it came from a forked
+// Claude Code session. A fork reports with its parent pane's environment, so
+// its hooks arrive under the parent's session; adopting one would move the
+// agent onto the fork's conversation (conv advance, identity migration, a
+// /rename typed into the parent's pane) and freeze the parent. Like any
+// foreign hook it leaves the row untouched, last_hook included. Debug only:
+// a working fork sends one per tool call.
+func dropForkChildHook(state *SessionState, input HookCallbackInput, why string) {
+	slog.Debug("ignoring hook from a forked session", "why", why,
+		"event", input.HookEventName, "source", input.Source, "fork_conv", input.ConvID,
+		"tracked_conv", state.ConvID, "session_id", state.ID, "module", "hooks")
+}
+
+// hookFromSameHarness reports that the hook fired under the very harness
+// process the row records: an in-process conversation switch (/branch, the
+// /remote-control handoff). False when either pid is unknown.
+func hookFromSameHarness(state *SessionState, amb HookAmbient) bool {
+	pid := amb.HarnessPID()
+	return pid > 0 && pid == state.PID
+}
+
+// hookFromOtherHarness reports that the hook fired under a harness process
+// other than the row's while the row's own harness is still running: a
+// second session under the same env, which is what a Claude Code /fork child
+// is (it runs in a separate background process the CC daemon hosts, and
+// inherits the parent's TCLAUDE_SESSION_ID).
+//
+// It needs proof on both sides, so it never fires on a row whose pid is not
+// a live harness: a row still keyed by the pane shell before the first pid
+// correction, or a harness that exited and was replaced, keeps the earlier
+// rules. A harness tclaude cannot recognise reports pid 0 (unknown), and the
+// transcript decides instead (convTranscriptHead.backgroundCopy).
+//
+// Claude Code only: it is the harness with /fork, and one whose hooks all
+// fire from its single main process. Other harnesses may run hooks from more
+// than one process of their own (Codex's TUI and app-server), where a second
+// pid is not a second session.
+func hookFromOtherHarness(state *SessionState, amb HookAmbient) bool {
+	if state.Harness != "" && state.Harness != "claude" {
+		return false
+	}
+	pid := amb.HarnessPID()
+	if pid <= 0 || state.PID <= 0 || pid == state.PID {
+		return false
+	}
+	return IsProcessAlive(state.PID) && IsHarnessProcessAt(state.PID, GetProcessName(state.PID))
 }

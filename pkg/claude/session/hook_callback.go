@@ -183,7 +183,7 @@ func lateSessionStart(state *SessionState) bool {
 // `claude mcp …`, source=startup) are the case observed in production;
 // resumed one-shots inside an agent's pane are rare and deliberate.
 // The same residual has a second admission path since the
-// verified-continuation fallback (isVerifiedConvContinuation): a
+// verified-continuation fallback (readConvTranscriptHead): a
 // resumed one-shot's transcript legitimately contains the lineage
 // marker (its copied history was created under the tracked conv), so
 // ANY of its hooks — not just the SessionStart(source=resume) — can
@@ -199,7 +199,7 @@ func isConvTransitionStart(input HookCallbackInput) bool {
 	return false
 }
 
-// Caps for the transcript head-scan in isVerifiedConvContinuation. The
+// Caps for the transcript head-scan in readConvTranscriptHead. The
 // lineage marker (the first copied user/assistant entry) sits right after the
 // rotated file's preamble (custom-title / mode / file-history-snapshot
 // records), so a bounded read finds it; the byte cap keeps a pathological
@@ -210,7 +210,7 @@ var (
 	convContinuationScanMaxLines       = 500
 )
 
-// convLineageProbe is the per-line projection isVerifiedConvContinuation
+// convLineageProbe is the per-line projection readConvTranscriptHead
 // reads. Claude Code writes BOTH spellings on ordinary transcript entries:
 // `session_id` (the conv the entry was originally created under) and
 // `sessionId` (the conv whose file the entry lives in). In a file produced by
@@ -222,14 +222,40 @@ var (
 // under its own conv-id. Top-level fields only: conversation CONTENT that
 // merely quotes the old conv-id (pasted JSONL, a log excerpt) lives inside
 // nested message strings and cannot match.
+//
+// The same pass also reads Claude Code's `derived-from` record (see
+// convTranscriptHead.backgroundCopy), so it carries that record's type and
+// sources too.
 type convLineageProbe struct {
+	Type         string `json:"type"`
 	SessionID    string `json:"session_id"`
 	SessionIDAlt string `json:"sessionId"`
+	Sessions     []struct {
+		Via string `json:"via"`
+	} `json:"sessions"`
 }
 
-// isVerifiedConvContinuation reports whether the mismatched conv-id a hook
-// carries belongs to a transcript that is a verified in-process continuation
-// of the conv the session row tracks — i.e. the rotation is real but was
+// convTranscriptHead is what one bounded head-scan of a hook's transcript
+// proves (readConvTranscriptHead).
+//
+//   - continuation: an entry created under the tracked conv but stored in the
+//     hook's conv file. That is the in-process rotation marker
+//     the foreign-process guard accepts.
+//   - backgroundCopy: a `derived-from` record whose source arrived "via"
+//     "background". Claude Code (2.1.212+) writes it at the head of a session
+//     that /fork copied into a new BACKGROUND session, a separate process
+//     beside the original that keeps running, and of a conversation moved to
+//     the background. Such a copy carries the continuation marker too, since
+//     its history is the parent's, so this is what tells the two apart: a
+//     background copy is a fork child, never the agent's own conversation.
+type convTranscriptHead struct {
+	continuation   bool
+	backgroundCopy bool
+}
+
+// A verified continuation (convTranscriptHead.continuation) means the
+// mismatched conv-id a hook carries belongs to a transcript that is an
+// in-process continuation of the conv the session row tracks — i.e. the rotation is real but was
 // never announced by a transition SessionStart the foreign-process guard
 // accepts. Claude Code's /remote-control bridge activation is the observed
 // producer: it rotates the conversation to a fresh conv-id, copies the full
@@ -246,9 +272,18 @@ type convLineageProbe struct {
 // rotation's own SessionStart can fire before the copied file exists — the
 // next hook retries), a marker beyond the scan caps, or a genuinely foreign
 // transcript whose entries only ever name its own conv-id.
-func isVerifiedConvContinuation(input HookCallbackInput, state *SessionState) bool {
+//
+// A background copy (a /fork child) carries the same marker and is never a
+// continuation; see convTranscriptHead.
+//
+// readConvTranscriptHead scans a bounded head of the transcript the hook's
+// conv-id names: the hook's own transcript_path when it names
+// <conv-id>.jsonl, else the path derived from the hook/session cwd. A
+// missing or unreadable file proves nothing, so both facts come back false.
+func readConvTranscriptHead(input HookCallbackInput, state *SessionState) convTranscriptHead {
+	var head convTranscriptHead
 	if input.ConvID == "" || state == nil || state.ConvID == "" {
-		return false
+		return head
 	}
 	path := input.TranscriptPath
 	if filepath.Base(path) != input.ConvID+".jsonl" {
@@ -260,17 +295,17 @@ func isVerifiedConvContinuation(input HookCallbackInput, state *SessionState) bo
 			cwd = state.Cwd
 		}
 		if cwd == "" {
-			return false
+			return head
 		}
 		projectDir := convops.GetClaudeProjectPath(cwd)
 		if projectDir == "" {
-			return false
+			return head
 		}
 		path = filepath.Join(projectDir, input.ConvID+".jsonl")
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		return false
+		return head
 	}
 	defer func() { _ = f.Close() }()
 
@@ -279,16 +314,27 @@ func isVerifiedConvContinuation(input HookCallbackInput, state *SessionState) bo
 		line, err := reader.ReadBytes('\n')
 		if len(line) > 0 {
 			var probe convLineageProbe
-			if json.Unmarshal(line, &probe) == nil &&
-				probe.SessionID == state.ConvID && probe.SessionIDAlt == input.ConvID {
-				return true
+			if json.Unmarshal(line, &probe) == nil {
+				if probe.Type == "derived-from" {
+					for _, source := range probe.Sessions {
+						if source.Via == "background" {
+							head.backgroundCopy = true
+						}
+					}
+				}
+				if probe.SessionID == state.ConvID && probe.SessionIDAlt == input.ConvID {
+					head.continuation = true
+				}
 			}
 		}
-		if err != nil {
-			return false
+		// The derived-from record precedes the copied history, so once
+		// the continuation marker shows, everything the scan can prove is
+		// in.
+		if err != nil || head.continuation {
+			return head
 		}
 	}
-	return false
+	return head
 }
 
 // taskSignalPath returns the task-runner signal-file path and whether
