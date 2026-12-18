@@ -204,11 +204,11 @@ func TestFederation_GroupLinkExactAuthorityAndRevocation(t *testing.T) {
 	reply.InReplyTo = deliveredID
 	p.send(reply)
 	require.Equal(t, proto.AckRefused, fedAckOf(t, p, reply.ID).Status)
-	sendProposalControl(p, proto.KindPeerProposalDecision, decision)
-	fedEventually(t, "revocation retained", func() bool {
-		l, _ := db.GetFederationGroupLink(response.Edges[0].ID)
-		return l != nil && l.LocalState == "revoked"
-	})
+	// The deleted link is gone, and a replayed acceptance does not bring it back.
+	fedAckOf(t, p, sendProposalControl(p, proto.KindPeerProposalDecision, decision))
+	l, err := db.GetFederationGroupLink(response.Edges[0].ID)
+	require.NoError(t, err)
+	require.Nil(t, l, "deletion retained")
 	rec = postMessage(t, f, "link-source-00001", map[string]any{"to": "group:builders@bob", "body": "must be refused"})
 	require.NotEqual(t, http.StatusOK, rec.Code)
 }

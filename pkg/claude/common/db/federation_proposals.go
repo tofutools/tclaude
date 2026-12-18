@@ -310,11 +310,11 @@ func ApplyFederationProposal(id, peer string, revision int, decision, state stri
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return false, err
 			}
-			if existing == "revoked" {
+			if existing == "revoked" || existing == LinkStateDeleted {
 				return false, nil
 			}
 			_, err = tx.Exec(`INSERT INTO federation_group_links(id,local_group_id,peer,remote_group_id,remote_group_name,direction,mode,local_state,remote_state,proposal_id,item_id,created_at,updated_at)
- VALUES(?,?,?,?,?,?,?,'active','unknown',?,?,?,?) ON CONFLICT(proposal_id,item_id) DO UPDATE SET local_group_id=excluded.local_group_id,remote_group_id=excluded.remote_group_id,remote_group_name=excluded.remote_group_name,direction=excluded.direction,mode=excluded.mode,local_state='active',updated_at=excluded.updated_at WHERE federation_group_links.local_state!='revoked'`, l.ID, change.GroupID, peer, l.RemoteGroupID, l.RemoteGroupName, l.Direction, l.Mode, id, change.ItemID, dbTime(time.Now()), dbTime(time.Now()))
+ VALUES(?,?,?,?,?,?,?,'active','unknown',?,?,?,?) ON CONFLICT(proposal_id,item_id) DO UPDATE SET local_group_id=excluded.local_group_id,remote_group_id=excluded.remote_group_id,remote_group_name=excluded.remote_group_name,direction=excluded.direction,mode=excluded.mode,local_state='active',updated_at=excluded.updated_at WHERE federation_group_links.local_state NOT IN ('revoked','deleted')`, l.ID, change.GroupID, peer, l.RemoteGroupID, l.RemoteGroupName, l.Direction, l.Mode, id, change.ItemID, dbTime(time.Now()), dbTime(time.Now()))
 			if err != nil {
 				return false, err
 			}
@@ -378,7 +378,7 @@ func RecordFederationProposalReceipt(id, peer string, revision int, itemIDs []st
 		if err != nil {
 			return err
 		}
-		_, err = tx.Exec(`UPDATE federation_group_links SET remote_state='active',remote_state_at=?,updated_at=? WHERE proposal_id=? AND item_id=? AND peer=? AND local_state!='revoked'`, dbTime(now), dbTime(now), id, item, peer)
+		_, err = tx.Exec(`UPDATE federation_group_links SET remote_state='active',remote_state_at=?,updated_at=? WHERE proposal_id=? AND item_id=? AND peer=? AND local_state NOT IN ('revoked','deleted')`, dbTime(now), dbTime(now), id, item, peer)
 		if err != nil {
 			return err
 		}

@@ -92,8 +92,10 @@ func (rt *fedRuntime) flushProposalEvents(now time.Time) {
 		if row == nil {
 			_, err = queueFederatedEnvelope(fedOutgoing{envelopeID: event.ID, peer: peer, kind: event.Kind, toLabel: peerDisplay(peer), subject: "Peer proposal", preview: "Group sharing and communication proposal", ttl: time.Until(event.ExpiresAt), payload: json.RawMessage(event.Payload)})
 			if err != nil {
+				logLink("could not queue to the peer", "proposal", event.ProposalID, "peer", event.Peer, "kind", event.Kind, "envelope", event.ID, "reason", err.Error())
 				continue
 			}
+			logLink("queued to the peer", "proposal", event.ProposalID, "peer", event.Peer, "kind", event.Kind, "envelope", event.ID)
 		}
 		_ = db.MarkFederationProposalEventQueued(event.ID)
 	}
@@ -521,6 +523,12 @@ func proposalChanges(p proto.PeerProposalPayload, row db.FederationPeerProposal,
 		if !authorized && item.Kind == proto.ProposalGroupLink && item.Host == local {
 			authorized = fedPeerGroupGrant(row.Peer, g.ID, PermGroupsLinkAccept) != nil
 		}
+		// An unrestricted peer may already link and share this node's groups
+		// itself (groups.link.add across nodes takes unrestricted trust), so
+		// its proposal needs no second approval here, either direction.
+		if !authorized {
+			authorized = db.FederationPeerUnrestricted(row.Peer)
+		}
 		if !authorized {
 			return nil, errors.New("local approval required for changed proposal item")
 		}
@@ -644,6 +652,7 @@ func applyProposalDecision(row db.FederationPeerProposal, p proto.PeerProposalPa
 	if err != nil {
 		return err
 	}
+	before := proposalLinkStates(p)
 	ok, err := db.ApplyFederationProposal(p.ID, row.Peer, p.Revision, storedDecision, state, changes, event)
 	if err != nil {
 		return err
@@ -651,6 +660,8 @@ func applyProposalDecision(row db.FederationPeerProposal, p proto.PeerProposalPa
 	if !ok {
 		return errors.New("proposal expired, revoked, or no longer authorized")
 	}
+	logProposalLinkChanges(p, before, "decision "+d.Decision)
+	logLink("decision applied, sending it to the peer", "proposal", p.ID, "revision", p.Revision, "peer", row.Peer, "decision", d.Decision, "items", d.ItemIDs, "applied_here", d.AppliedIDs, "envelope", event.ID, "by_operator", human)
 	if rt := currentFederation(); rt != nil {
 		rt.kickOutbox()
 	}
@@ -710,6 +721,7 @@ func handlePeerProposalDecision(w http.ResponseWriter, r *http.Request) {
 			writeError(w, 500, "io", e.Error())
 			return
 		}
+		before := proposalLinkStates(p)
 		ok, e := db.WithdrawFederationProposal(p.ID, row.Peer, p.Revision, &event)
 		if e != nil {
 			writeError(w, 500, "io", e.Error())
@@ -719,6 +731,8 @@ func handlePeerProposalDecision(w http.ResponseWriter, r *http.Request) {
 			writeError(w, 409, "proposal_refused", "proposal is already decided or expired")
 			return
 		}
+		logProposalLinkChanges(p, before, "withdrawn by the operator")
+		logLink("operator withdrew the proposal, telling the peer", "proposal", p.ID, "peer", row.Peer, "envelope", event.ID)
 		if rt := currentFederation(); rt != nil {
 			rt.kickOutbox()
 		}
@@ -774,7 +788,9 @@ func handlePeerProposalDecision(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := proto.PeerProposalDecisionPayload{ID: p.ID, Revision: p.Revision, RevisionHash: proposalHash(p), Decision: in.Decision, ItemIDs: in.ItemIDs, WithoutMembers: in.WithoutMembers}
+	logLink("operator decided", "proposal", p.ID, "revision", p.Revision, "peer", row.Peer, "decision", in.Decision, "items", in.ItemIDs)
 	if err = applyProposalDecision(*row, p, d, true); err != nil {
+		logLink("operator decision refused", "proposal", p.ID, "peer", row.Peer, "decision", in.Decision, "reason", err.Error())
 		writeError(w, 409, "proposal_refused", err.Error())
 		return
 	}
@@ -788,6 +804,7 @@ func handlePeerProposalDecision(w http.ResponseWriter, r *http.Request) {
 
 func (rt *fedRuntime) acceptPeerProposal(peer *db.FederationPeer, env *proto.Envelope) {
 	refuse := func(reason string) {
+		logLink("refused a proposal from the peer", "peer", peer.InstanceID, "envelope", env.ID, "reason", reason)
 		rt.sendControl(peer.InstanceID, proto.KindAck, env.ID, proto.AckPayload{Status: proto.AckRefused, Code: fedCodeMalformed, Reason: reason})
 	}
 	if env.From.Agent != "" {
@@ -869,15 +886,26 @@ func (rt *fedRuntime) acceptPeerProposal(peer *db.FederationPeer, env *proto.Env
 		refuse("proposal no longer pending")
 		return
 	}
-	// Auto-accept each covered ingress independently; the other direction
-	// of a bidirectional proposal can still await a human decision.
+	logLink("received a proposal from the peer", append(proposalLogArgs(p, peer.InstanceID), "envelope", env.ID)...)
+	// An unrestricted peer could make every item itself, so its proposal is
+	// accepted whole. Otherwise each ingress covered by a standing
+	// groups.link.accept grant is accepted independently; the rest of the
+	// proposal awaits the operator.
 	auto := []string{}
-	for _, item := range p.Items {
-		if item.Kind != proto.ProposalGroupLink || item.Host != local {
-			continue
-		}
-		if g, e := db.FederationGroupByIdentity(item.GroupID); e == nil && g != nil && fedPeerGroupGrant(peer.InstanceID, g.ID, PermGroupsLinkAccept) != nil {
+	why := "groups.link.accept grant"
+	if peer.TrustLevel == db.FederationTrustUnrestricted || db.FederationPeerUnrestricted(peer.InstanceID) {
+		why = "unrestricted trust"
+		for _, item := range p.Items {
 			auto = append(auto, item.ID)
+		}
+	} else {
+		for _, item := range p.Items {
+			if item.Kind != proto.ProposalGroupLink || item.Host != local {
+				continue
+			}
+			if g, e := db.FederationGroupByIdentity(item.GroupID); e == nil && g != nil && fedPeerGroupGrant(peer.InstanceID, g.ID, PermGroupsLinkAccept) != nil {
+				auto = append(auto, item.ID)
+			}
 		}
 	}
 	if len(auto) > 0 {
@@ -885,8 +913,14 @@ func (rt *fedRuntime) acceptPeerProposal(peer *db.FederationPeer, env *proto.Env
 		if len(auto) == len(p.Items) {
 			decision = "accept"
 		}
+		logLink("auto-accepting", "proposal", p.ID, "peer", peer.InstanceID, "because", why, "decision", decision, "items", auto)
 		d := proto.PeerProposalDecisionPayload{ID: p.ID, Revision: p.Revision, RevisionHash: proposalHash(p), Decision: decision, ItemIDs: auto}
-		_ = applyProposalDecision(row, p, d, false)
+		if err := applyProposalDecision(row, p, d, false); err != nil {
+			logLink("auto-accept failed; the operator decides", "proposal", p.ID, "peer", peer.InstanceID, "reason", err.Error())
+		}
+	}
+	if len(auto) < len(p.Items) {
+		logLink("awaiting the operator's decision", "proposal", p.ID, "peer", peer.InstanceID, "auto_accepted", len(auto), "items", len(p.Items))
 	}
 	_, _ = db.MarkFederationEnvelopeSeen(peer.InstanceID, env.ID, env.ExpiresAt)
 	rt.sendControl(peer.InstanceID, proto.KindAck, env.ID, proto.AckPayload{Status: proto.AckAccepted})
@@ -894,6 +928,7 @@ func (rt *fedRuntime) acceptPeerProposal(peer *db.FederationPeer, env *proto.Env
 
 func (rt *fedRuntime) acceptPeerProposalDecision(peer *db.FederationPeer, env *proto.Envelope) {
 	refuse := func(reason string) {
+		logLink("refused the peer's decision", "peer", peer.InstanceID, "envelope", env.ID, "reason", reason)
 		rt.sendControl(peer.InstanceID, proto.KindAck, env.ID, proto.AckPayload{Status: proto.AckRefused, Code: fedCodeMalformed, Reason: reason})
 	}
 	if env.From.Agent != "" {
@@ -952,13 +987,16 @@ func (rt *fedRuntime) acceptPeerProposalDecision(peer *db.FederationPeer, env *p
 			return
 		}
 	}
+	logLink("received the peer's decision", "proposal", p.ID, "revision", p.Revision, "peer", peer.InstanceID, "decision", d.Decision, "items", d.ItemIDs, "applied_there", d.AppliedIDs, "envelope", env.ID)
 	if err = applyProposalDecision(*row, p, d, false); err != nil {
 		refuse(err.Error())
 		return
 	}
+	before := proposalLinkStates(p)
 	if err = db.RecordFederationProposalReceipt(p.ID, peer.InstanceID, p.Revision, d.AppliedIDs, time.Now()); err != nil {
 		return
 	}
+	logProposalLinkChanges(p, before, "peer applied its half")
 	local, _ := proposalLocalID()
 	proposalComplete(p, d, local)
 	_, _ = db.MarkFederationEnvelopeSeen(peer.InstanceID, env.ID, env.ExpiresAt)
@@ -1051,6 +1089,14 @@ func handleRemoteGroupLinkAdd(w http.ResponseWriter, r *http.Request, g *db.Agen
 	p := proto.PeerProposalPayload{ID: proto.NewEnvelopeID(), Origin: local, Author: local, Revision: 1, Deadline: time.Now().Add(peerProposalTTL).UTC().Format(time.RFC3339Nano), Items: []proto.ProposalItem{{Kind: proto.ProposalGroupLink, Host: peer.InstanceID, GroupID: in.ToGroupID, Source: local, SourceGroupID: gid, Mode: mode}}}
 	if in.Bidir {
 		p.Items = append(p.Items, proto.ProposalItem{Kind: proto.ProposalGroupLink, Host: local, GroupID: gid, Source: peer.InstanceID, SourceGroupID: in.ToGroupID, Mode: mode})
+		// The reverse edge delivers into this group, which the peer must be
+		// able to see: its sender resolves the group from our catalog, and we
+		// only accept ingress into a group shared with the peer. Asking for
+		// the edge consents to that much, so share the name and description
+		// (never the member list) in the same proposal when not shared yet.
+		if fedPeerGroupGrant(peer.InstanceID, g.ID, "") == nil {
+			p.Items = append(p.Items, proto.ProposalItem{Kind: proto.ProposalShareVisibility, Host: local, GroupID: gid})
+		}
 	}
 	if err = normalizeProposalAPI(&p, local, peer.InstanceID); err == nil {
 		err = validatePeerProposal(p, local, peer.InstanceID)
@@ -1073,6 +1119,10 @@ func handleRemoteGroupLinkAdd(w http.ResponseWriter, r *http.Request, g *db.Agen
 	if _, err = db.SaveFederationProposal(row, 0, &event, links...); err != nil {
 		writeError(w, 500, "io", err.Error())
 		return
+	}
+	for i := range links {
+		links[i].Peer, links[i].ProposalID = peer.InstanceID, p.ID
+		logLink("create requested", append(linkLogArgs(&links[i]), "group", g.Name, "envelope", event.ID)...)
 	}
 	cat, _, _ := fedCatalogFor(peer.InstanceID)
 	remoteGroup := proposalPeerGroup(cat, in.ToGroupID)
@@ -1103,13 +1153,24 @@ func handleRemoteGroupLinkRemove(w http.ResponseWriter, r *http.Request, g *db.A
 		writeError(w, 404, "not_found", "no link in this group")
 		return
 	}
+	// Deleting removes the edge on both nodes: the peer is told to drop its
+	// half, and the row here becomes a hidden tombstone so no old acceptance
+	// can bring it back. A revoked link was already settled with the peer
+	// and is simply removed.
 	payload := proto.GroupLinkRevokePayload{ProposalID: link.ProposalID, ItemID: link.ItemID}
 	raw, _ := json.Marshal(payload)
 	event := db.FederationProposalEvent{ID: proto.NewEnvelopeID(), ProposalID: link.ProposalID, Peer: link.Peer, Kind: proto.KindGroupLinkRevoke, Payload: string(raw), ExpiresAt: time.Now().Add(peerProposalTTL)}
-	if _, err = db.RevokeFederationGroupLink(id, &event); err != nil {
+	prev, err := db.DeleteFederationGroupLink(id, &event)
+	if err != nil {
 		writeError(w, 500, "io", err.Error())
 		return
 	}
+	if prev == "" {
+		writeError(w, 404, "not_found", "no link in this group")
+		return
+	}
+	told := prev != "revoked"
+	logLink("deleted by the operator", append(linkLogArgs(link), "from", prev, "to", db.LinkStateDeleted, "revoke_sent", told, "envelope", event.ID)...)
 	if rt := currentFederation(); rt != nil {
 		rt.kickOutbox()
 	}
@@ -1121,12 +1182,21 @@ func (rt *fedRuntime) acceptGroupLinkRevoke(peer *db.FederationPeer, env *proto.
 	if env.From.Agent != "" || env.DecodePayload(&p) != nil {
 		return
 	}
-	link, err := db.GetFederationGroupLink("xlink_" + p.ProposalID + "_" + p.ItemID)
-	if err != nil || link == nil || link.Peer != peer.InstanceID {
+	id := "xlink_" + p.ProposalID + "_" + p.ItemID
+	link, err := db.GetFederationGroupLink(id)
+	if err != nil {
 		return
 	}
-	if err = db.RecordFederationGroupLinkRevoked(link.ID, peer.InstanceID); err != nil {
+	prev, err := db.RecordFederationGroupLinkRevoked(id, peer.InstanceID)
+	if err != nil {
 		return
+	}
+	if link != nil && link.Peer == peer.InstanceID && prev != "" {
+		logLink("deleted by the peer", append(linkLogArgs(link), "from", prev, "to", db.LinkStateDeleted, "envelope", env.ID)...)
+	} else {
+		// Already gone here (or never existed): acknowledge, so the peer's
+		// revoke settles instead of retrying until it expires.
+		logLink("peer deleted a link not listed here", "link", id, "peer", peer.InstanceID, "envelope", env.ID)
 	}
 	rt.sendControl(peer.InstanceID, proto.KindAck, env.ID, proto.AckPayload{Status: proto.AckAccepted})
 }
@@ -1207,7 +1277,9 @@ func serveProposalAccessDecision(w http.ResponseWriter, r *http.Request, row db.
 		writeError(w, 400, "invalid_arg", "use approve, approve_future, or deny")
 		return
 	}
+	logLink("operator decided", "proposal", p.ID, "peer", row.Peer, "decision", in.Decision, "link", "xlink_"+p.ID+"_"+p.Items[0].ID)
 	if err := applyProposalDecision(row, p, d, true, in.Decision == "approve_future"); err != nil {
+		logLink("operator decision refused", "proposal", p.ID, "peer", row.Peer, "decision", in.Decision, "reason", err.Error())
 		writeError(w, 409, "proposal_refused", err.Error())
 		return
 	}
