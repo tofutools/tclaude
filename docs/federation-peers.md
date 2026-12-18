@@ -1007,17 +1007,23 @@ Cross-node group links are exact directed edges between two shared groups. They
 allow the source group's current members (or owners, with `owners->members`) to
 message the destination group without a broader `message.direct` grant. They
 are not transitive. A two-way link has two independent approvals and receipts;
-one direction can be active while the other is still pending. The receiving
-operator can pre-authorize ingress with `groups.link.accept` scoped to a local
-group. Otherwise the proposal appears in Messages > Access requests for 24
-hours. Revoking an edge takes effect immediately on that node, including mail
-still waiting in its outbox. An offline peer's displayed state is last known.
+one direction can be active while the other is still pending. Asking for a
+two-way link also shares your group's name and description (never its member
+list) with the peer when it is not shared yet, since the peer's edge delivers
+into it. That share is listed with your other peer grants and is removed again
+when the inbound edge is deleted. A peer with unrestricted trust could make the link itself, so its
+request is accepted at once, both directions. Otherwise the receiving operator
+can pre-authorize ingress with `groups.link.accept` scoped to a local group,
+and the rest of the proposal appears in Messages > Access requests for 24
+hours. Deleting an edge removes it on both nodes and takes effect immediately,
+including mail still waiting in its outbox; an edge that already shows as
+revoked is removed too. An offline peer's displayed state is last known.
 
 An operator can create a link with
 `tclaude agent groups link add SOURCE REMOTE_GROUP --peer NODE`, which also
 asks for the reverse link unless `--one-way` is passed.
 `tclaude agent groups links` lists the edge IDs; use
-`tclaude agent groups link rm LOCAL_GROUP xlink_…` to revoke one.
+`tclaude agent groups link rm LOCAL_GROUP xlink_…` to delete one.
 `tclaude agent groups why-can-i-message group:REMOTE_GROUP@NODE` explains the
 current path. Older daemons keep their existing local links and federation mail;
 new links and proposals require a peer advertising proposal support.

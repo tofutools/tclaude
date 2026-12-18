@@ -1145,6 +1145,10 @@ func (rt *fedRuntime) handleAck(env *proto.Envelope) {
 		recordFederationAudit("federation.away.answer.result", rt.id.ID(), "", "", "decider="+rt.id.ID()+" origin="+env.From.Instance+" request="+row.BodyPreview+" status="+ack.Status+" "+ack.Reason, 200)
 	}
 	rt.handleHomeMailAck(row, ack)
+	switch row.Kind {
+	case proto.KindPeerProposal, proto.KindPeerProposalDecision, proto.KindGroupLinkRevoke:
+		logLink("peer answered", "peer", row.ToInstance, "kind", row.Kind, "envelope", row.EnvelopeID, "status", ack.Status, "code", ack.Code, "reason", ack.Reason)
+	}
 	switch {
 	case ack.Status == fedAckCustody:
 		_ = db.UpdateFederationOutbox(row.EnvelopeID, db.FedOutboxSent, time.Now().Add(fedAckWait), "queued at agent home", 0)

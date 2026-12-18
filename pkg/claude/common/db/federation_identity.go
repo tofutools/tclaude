@@ -353,7 +353,7 @@ func rebindIdentityScopesTx(tx *sql.Tx, old, next string) error {
 
 func closeIdentityCapabilitiesTx(tx *sql.Tx, old string, now time.Time) error {
 	for _, q := range []string{
-		`UPDATE federation_group_links SET local_state='revoked',remote_state='revoked',updated_at=? WHERE peer=?`,
+		`UPDATE federation_group_links SET local_state='revoked',remote_state='revoked',updated_at=? WHERE peer=? AND local_state!='deleted'`,
 		`UPDATE federation_peer_proposals SET state='withdrawn',updated_at=? WHERE peer=? AND state IN ('sent','countered','applying')`,
 		`UPDATE federation_proposal_events SET queued=1 WHERE expires_at>=? AND peer=?`,
 	} {
