@@ -166,8 +166,7 @@ func TestFederation_TwoWayLinkFromHereOpensBothDirections(t *testing.T) {
 	require.False(t, sharedWithPeer(t, f, p.id.ID(), g.Name), "the share made only for the link goes with it")
 
 	// A replayed acceptance never brings a deleted link back.
-	sendProposalControl(p, proto.KindPeerProposalDecision, decision)
-	agentd.FlushFederationOutboxForTest()
+	fedAckOf(t, p, sendProposalControl(p, proto.KindPeerProposalDecision, decision))
 	require.Empty(t, groupXLinks(t, f, g.Name))
 }
 

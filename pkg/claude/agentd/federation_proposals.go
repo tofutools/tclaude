@@ -1183,7 +1183,8 @@ func handleRemoteGroupLinkRemove(w http.ResponseWriter, r *http.Request, g *db.A
 // for its inbound edge (handleRemoteGroupLinkAdd), once that edge is deleted
 // and no other inbound link from the peer into the group is left. A share
 // that predates the request was never part of it and is kept, and so is one
-// the operator has since widened to include the member list.
+// the operator has since widened to include the member list. A peer's
+// proposal never adds a share on our behalf, so its shares are left alone.
 func retireLinkShare(link *db.FederationGroupLink) {
 	if link.Direction != "in" {
 		return
@@ -1197,8 +1198,8 @@ func retireLinkShare(link *db.FederationGroupLink) {
 		return
 	}
 	local, err := proposalLocalID()
-	if err != nil {
-		return
+	if err != nil || p.Origin != local {
+		return // only our own two-way request adds a share for its edge
 	}
 	gid, err := db.FederationGroupIdentity(link.LocalGroupID)
 	if err != nil {
@@ -1232,7 +1233,9 @@ func retireLinkShare(link *db.FederationGroupLink) {
 		return
 	}
 	for _, g := range grants {
-		if g.Slug != PermGroupsVisibilityRead || g.Scope != scope || g.SpawnPolicy.IncludeMembers {
+		// A share applied over an existing grant keeps that grant's
+		// created_at, so an older grant was not made by this request.
+		if g.Slug != PermGroupsVisibilityRead || g.Scope != scope || g.SpawnPolicy.IncludeMembers || g.CreatedAt.Before(row.CreatedAt) {
 			continue
 		}
 		if removed, err := db.DeleteFederationPeerGrant(link.Peer, g.Slug, g.Scope); err == nil && removed {
