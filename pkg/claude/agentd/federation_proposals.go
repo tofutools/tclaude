@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -1171,10 +1172,74 @@ func handleRemoteGroupLinkRemove(w http.ResponseWriter, r *http.Request, g *db.A
 	}
 	told := prev != "revoked"
 	logLink("deleted by the operator", append(linkLogArgs(link), "from", prev, "to", db.LinkStateDeleted, "revoke_sent", told, "envelope", event.ID)...)
+	retireLinkShare(link)
 	if rt := currentFederation(); rt != nil {
 		rt.kickOutbox()
 	}
 	w.WriteHeader(204)
+}
+
+// retireLinkShare removes the visibility share a two-way link request made
+// for its inbound edge (handleRemoteGroupLinkAdd), once that edge is deleted
+// and no other inbound link from the peer into the group is left. A share
+// that predates the request was never part of it and is kept, and so is one
+// the operator has since widened to include the member list.
+func retireLinkShare(link *db.FederationGroupLink) {
+	if link.Direction != "in" {
+		return
+	}
+	row, err := db.GetFederationProposal(link.ProposalID)
+	if err != nil || row == nil {
+		return
+	}
+	var p proto.PeerProposalPayload
+	if json.Unmarshal([]byte(row.Body), &p) != nil {
+		return
+	}
+	local, err := proposalLocalID()
+	if err != nil {
+		return
+	}
+	gid, err := db.FederationGroupIdentity(link.LocalGroupID)
+	if err != nil {
+		return
+	}
+	share := ""
+	for _, item := range p.Items {
+		if item.Kind == proto.ProposalShareVisibility && item.Host == local && item.GroupID == gid {
+			share = item.ID
+		}
+	}
+	if share == "" {
+		return
+	}
+	here, _, err := db.FederationProposalApplied(p.ID, row.Revision)
+	if err != nil || !slices.Contains(here, share) {
+		return
+	}
+	links, err := db.ListFederationGroupLinks(link.LocalGroupID)
+	if err != nil {
+		return
+	}
+	for _, other := range links {
+		if other.ID != link.ID && other.Peer == link.Peer && other.Direction == "in" && (other.LocalState == "active" || other.LocalState == "pending") {
+			return
+		}
+	}
+	scope := db.FederationGroupScope(link.LocalGroupID)
+	grants, err := db.ListFederationPeerGrants(link.Peer)
+	if err != nil {
+		return
+	}
+	for _, g := range grants {
+		if g.Slug != PermGroupsVisibilityRead || g.Scope != scope || g.SpawnPolicy.IncludeMembers {
+			continue
+		}
+		if removed, err := db.DeleteFederationPeerGrant(link.Peer, g.Slug, g.Scope); err == nil && removed {
+			logLink("removed the share made for the link", append(linkLogArgs(link), "slug", g.Slug)...)
+			broadcastFederationCatalogs()
+		}
+	}
 }
 
 func (rt *fedRuntime) acceptGroupLinkRevoke(peer *db.FederationPeer, env *proto.Envelope) {
@@ -1193,6 +1258,7 @@ func (rt *fedRuntime) acceptGroupLinkRevoke(peer *db.FederationPeer, env *proto.
 	}
 	if link != nil && link.Peer == peer.InstanceID && prev != "" {
 		logLink("deleted by the peer", append(linkLogArgs(link), "from", prev, "to", db.LinkStateDeleted, "envelope", env.ID)...)
+		retireLinkShare(link)
 	} else {
 		// Already gone here (or never existed): acknowledge, so the peer's
 		// revoke settles instead of retrying until it expires.

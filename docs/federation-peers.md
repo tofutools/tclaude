@@ -1010,7 +1010,8 @@ are not transitive. A two-way link has two independent approvals and receipts;
 one direction can be active while the other is still pending. Asking for a
 two-way link also shares your group's name and description (never its member
 list) with the peer when it is not shared yet, since the peer's edge delivers
-into it. A peer with unrestricted trust could make the link itself, so its
+into it. That share is listed with your other peer grants and is removed again
+when the inbound edge is deleted. A peer with unrestricted trust could make the link itself, so its
 request is accepted at once, both directions. Otherwise the receiving operator
 can pre-authorize ingress with `groups.link.accept` scoped to a local group,
 and the rest of the proposal appears in Messages > Access requests for 24

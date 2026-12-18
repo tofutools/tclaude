@@ -42,6 +42,24 @@ func groupXLinks(t *testing.T, f *testharness.Flow, group string) map[string]xli
 	return out
 }
 
+// sharedWithPeer reports whether the operator's federation status lists a
+// visibility share of group with the peer (the Access / sharing list).
+func sharedWithPeer(t *testing.T, f *testharness.Flow, peer, group string) bool {
+	t.Helper()
+	rec := fedHuman(t, f, http.MethodGet, "/v1/federation/status", nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var v struct {
+		PeerGrants []db.FederationPeerGrant `json:"peer_grants"`
+	}
+	testharness.DecodeJSON(t, rec, &v)
+	for _, g := range v.PeerGrants {
+		if g.Peer == peer && g.Slug == agentd.PermGroupsVisibilityRead && g.Scope == "group="+group {
+			return true
+		}
+	}
+	return false
+}
+
 func lastProposalDecision(t *testing.T, p *fedPeer, id string) *proto.PeerProposalDecisionPayload {
 	t.Helper()
 	agentd.FlushFederationOutboxForTest()
@@ -108,6 +126,7 @@ func TestFederation_TwoWayLinkFromHereOpensBothDirections(t *testing.T) {
 		return d != nil && len(d.AppliedIDs) == len(proposal.Items)
 	})
 	require.Len(t, proposal.Items, 3, "a two-way request shares our group for the inbound edge")
+	require.True(t, sharedWithPeer(t, f, p.id.ID(), g.Name), "the share made for the inbound edge is listed")
 
 	// The peer can deliver over the inbound edge: it sees our group now.
 	in := groupXLinks(t, f, g.Name)["in"]
@@ -125,6 +144,7 @@ func TestFederation_TwoWayLinkFromHereOpensBothDirections(t *testing.T) {
 	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
 	_, listed := groupXLinks(t, f, g.Name)["out"]
 	require.False(t, listed, "a deleted link must not stay listed")
+	require.True(t, sharedWithPeer(t, f, p.id.ID(), g.Name), "the inbound edge still needs the share")
 	fedEventually(t, "revoke sent to the peer", func() bool {
 		agentd.FlushFederationOutboxForTest()
 		for _, env := range p.envelopes(proto.KindGroupLinkRevoke) {
@@ -143,6 +163,7 @@ func TestFederation_TwoWayLinkFromHereOpensBothDirections(t *testing.T) {
 	p.send(revoke)
 	require.Equal(t, proto.AckAccepted, fedAckOf(t, p, revoke.ID).Status)
 	require.Empty(t, groupXLinks(t, f, g.Name), "a link the peer deleted must not stay listed")
+	require.False(t, sharedWithPeer(t, f, p.id.ID(), g.Name), "the share made only for the link goes with it")
 
 	// A replayed acceptance never brings a deleted link back.
 	sendProposalControl(p, proto.KindPeerProposalDecision, decision)
@@ -269,4 +290,38 @@ func TestFederation_RevokedLinkCanBeDeleted(t *testing.T) {
 	require.Empty(t, groupXLinks(t, f, g.Name), "deleting a revoked link removes it")
 	rec = fedHuman(t, f, http.MethodDelete, "/v1/groups/"+g.Name+"/links/"+out.ID, nil)
 	require.Equal(t, http.StatusNotFound, rec.Code, "a deleted link is gone")
+}
+
+// TestFederation_TwoWayLinkKeepsEarlierShare: a group already shared with
+// the peer is not re-shared by a two-way request, and deleting the link
+// leaves that earlier share alone.
+func TestFederation_TwoWayLinkKeepsEarlierShare(t *testing.T) {
+	fh := newFedHarness(t)
+	f, p := fh.f, fh.peer
+	g := f.HaveGroup("already-shared")
+	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: p.id.ID(), Slug: agentd.PermGroupsVisibilityRead, Scope: db.FederationGroupScope(g.ID)}))
+	remote := "grp_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	sendProposalControl(p, proto.KindCatalog, proto.CatalogPayload{PeerProposals: true, Groups: []proto.CatalogGroup{{ID: remote, Name: "remote", Caps: []string{proto.CapGroupVisibility, proto.CapGroupLinkAccept}}}})
+	fedEventually(t, "link capable catalog", func() bool { raw, _, _ := db.GetFederationCatalog(p.id.ID()); return strings.Contains(raw, remote) })
+	rec := fedHuman(t, f, http.MethodPost, "/v1/groups/"+g.Name+"/links", map[string]any{"to_peer": "bob", "to_group_id": remote, "bidir": true})
+	require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
+	var proposal proto.PeerProposalPayload
+	fedEventually(t, "two-way proposal at peer", func() bool {
+		agentd.FlushFederationOutboxForTest()
+		envs := p.envelopes(proto.KindPeerProposal)
+		if len(envs) == 0 {
+			return false
+		}
+		require.NoError(t, envs[len(envs)-1].DecodePayload(&proposal))
+		return true
+	})
+	require.Len(t, proposal.Items, 2, "an already shared group is not shared again")
+	ids := []string{proposal.Items[0].ID, proposal.Items[1].ID}
+	decision := proto.PeerProposalDecisionPayload{ID: proposal.ID, Revision: 1, RevisionHash: proposalDigest(t, proposal), Decision: "accept", ItemIDs: ids, AppliedIDs: ids}
+	require.Equal(t, proto.AckAccepted, fedAckOf(t, p, sendProposalControl(p, proto.KindPeerProposalDecision, decision)).Status)
+	in := groupXLinks(t, f, g.Name)["in"]
+	require.Equal(t, "active", in.LocalState)
+	rec = fedHuman(t, f, http.MethodDelete, "/v1/groups/"+g.Name+"/links/"+in.ID, nil)
+	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
+	require.True(t, sharedWithPeer(t, f, p.id.ID(), g.Name), "a share that predates the link stays")
 }
