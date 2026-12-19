@@ -77,7 +77,11 @@ needs at least 3 samples over 30 minutes in its own window before it commits
 ("Prediction warming up"), and reports statuses such as "limit hit Xh before
 reset" with the predicted no-quota window. **Click any point to exclude it**
 from all the math (and click again to restore) — useful when a one-off spike
-would poison the forecast. There is no per-model quota breakdown; providers
+would poison the forecast. Providers sometimes report a reset that never
+happened; **click a reset marker's dashed line to ignore it as false** (and click
+again to restore it; the dot on it is the sample, which excludes as usual). An ignored reset stays on the chart, dimmed, but no longer splits
+the line, sets a post-reset baseline, or restarts the prediction, here or in
+the forecasts shown elsewhere. There is no per-model quota breakdown; providers
 do not expose reliable attribution. OpenCode activity raises a coverage-lag
 warning banner.
 

@@ -3841,6 +3841,7 @@ body.slop .ga-slop .actbot-working { animation: actbot-disco 1.2s linear infinit
 .usage-legend-swatch.reset { border-color: #a371f7; border-top-style: dashed; }
 .usage-legend-swatch.now { border-color: #6e7681; border-top-style: dotted; }
 .usage-legend-swatch.excluded { border-color: #6e7681; border-top-style: dotted; opacity: .55; }
+.usage-legend-swatch.ignored-reset { border-color: #6e7681; border-top-style: dashed; opacity: .55; }
 /* One row per provider, one card per quota window within it, so a provider's
    windows sit side by side and can be compared without scrolling. */
 .usage-series-grid {
@@ -3947,6 +3948,11 @@ body.slop .ga-slop .actbot-working { animation: actbot-disco 1.2s linear infinit
 .usage-tooltip-title { color: #f0f3f6; font-weight: 600; }
 .usage-reset-mark line { stroke: #a371f7; stroke-width: 1; stroke-dasharray: 3 4; opacity: .8; }
 .usage-reset-mark circle { fill: #a371f7; }
+/* An ignored (false) reset: dimmed grey like an excluded point, kept on the
+   chart so it can be restored. */
+.usage-reset-mark.ignored line:not(.usage-marker-hit-target) { stroke: #8b949e; stroke-dasharray: 3 4; opacity: .6; }
+.usage-reset-mark.ignored circle { fill: #484f58; stroke: #8b949e; stroke-width: 1; opacity: .7; }
+.usage-reset-mark.ignored line.usage-marker-hit-target:focus { stroke: rgb(110 118 129 / 22%); }
 .usage-chart-empty { height: 180px; display: grid; place-items: center; }
 .usage-card-footer.usage-forecast {
   padding: 9px 10px 0; margin-top: 2px;
@@ -16829,6 +16835,9 @@ body.wizard .usage-scheduled-reset line.usage-marker-hit-target:focus,
 body.wizard .usage-reset-mark line.usage-marker-hit-target:focus,
 body.wizard .usage-now-mark line.usage-marker-hit-target:focus { stroke: rgb(217 180 90 / 22%); }
 body.wizard .usage-now-mark line:not(.usage-marker-hit-target) { stroke: #8f7bb5; }
+/* A false (ignored) replenishment stays faded, without the gold or the glow. */
+body.wizard .usage-reset-mark.ignored line:not(.usage-marker-hit-target) { stroke: #6e7681; }
+body.wizard .usage-reset-mark.ignored circle { fill: #484f58; filter: none; }
 /* Hover tooltip → a small arcane slab, edged in the tone it describes. */
 body.wizard .usage-chart-tooltip {
   background: #241b3d; border-color: #a97bd6; color: #e7d9f5;

@@ -356,3 +356,56 @@ test('usage chart draws at its measured width, so tick text is not scaled', asyn
     'a narrow chart gets fewer ticks instead of overlapping 10px labels');
   await view.unmount();
 });
+
+test('an ignored reset is dimmed, splits nothing, and toggles from the chart', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { UsageHistoryChart } = await harness.importDashboardModule('js/usage-history-chart.js');
+  const now = Date.UTC(2026, 6, 18, 12);
+  const hour = 60 * 60_000;
+  const at = (offset) => new Date(now + offset).toISOString();
+  const series = {
+    provider: 'anthropic', window_name: 'seven_day', duration_seconds: 7 * 24 * 3600,
+    points: [
+      { at: at(-6 * hour), pct: 10 }, { at: at(-5 * hour), pct: 2 },
+      { at: at(-3 * hour), pct: 14 }, { at: at(-2 * hour), pct: 16 }, { at: at(0), pct: 18 },
+    ],
+    resets: [
+      { at: at(-5 * hour), pct: 2 },
+      { at: at(-3 * hour), pct: 14, ignored: true, ignored_at: at(-3 * hour) },
+    ],
+    forecast: { status: 'insufficient' },
+  };
+  const toggled = [];
+  const view = await harness.mount(harness.preact.h(UsageHistoryChart, {
+    series, from: at(-24 * hour), generatedAt: at(0), lookaheadHours: 5,
+    onToggleReset: (reset) => toggled.push(reset),
+  }));
+  assert.equal(view.container.querySelectorAll('.usage-observed-line').length, 2,
+    'only the real reset splits the observed line');
+  const marks = [...view.container.querySelectorAll('.usage-reset-mark')];
+  assert.deepEqual(marks.map((mark) => mark.getAttribute('class')), ['usage-reset-mark', 'usage-reset-mark ignored']);
+  const [realTarget, ignoredTarget] = marks.map((mark) => mark.querySelector('.usage-marker-hit-target'));
+  assert.equal(ignoredTarget.getAttribute('role'), 'button');
+  assert.equal(ignoredTarget.getAttribute('aria-pressed'), 'true');
+  assert.match(ignoredTarget.getAttribute('aria-label'), /^Ignored reset;.*ignored as false.*restore this reset/);
+  assert.match(realTarget.getAttribute('aria-label'), /^Last reset;.*ignore this reset as false/,
+    'the last reset that took effect is the last reset');
+
+  await harness.act(() => harness.fireEvent(ignoredTarget, 'focus'));
+  assert.match(view.container.querySelector('.usage-chart-tooltip.excluded').textContent,
+    /Ignored reset.*Click the line to restore this reset/s);
+  await harness.act(() => harness.fireEvent(ignoredTarget, 'keydown', { key: 'Enter' }));
+  assert.equal(toggled.length, 1);
+  assert.equal(toggled[0].ignored, true);
+
+  const hoverSurface = view.container.querySelector('.usage-chart-hover-surface');
+  const svg = view.container.querySelector('svg');
+  const [, , W, H] = svg.getAttribute('viewBox').split(' ').map(Number);
+  svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: W, height: H });
+  await harness.act(() => harness.fireEvent(hoverSurface, 'click', {
+    clientX: Number(realTarget.getAttribute('x1')), clientY: 20,
+  }));
+  assert.equal(toggled.length, 2, 'clicking on a reset line away from any point toggles that reset');
+  assert.equal(toggled[1].at, series.resets[0].at);
+  await view.unmount();
+});

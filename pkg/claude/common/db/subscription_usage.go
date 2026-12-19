@@ -83,6 +83,9 @@ func DeleteSubscriptionUsageProvider(provider string) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("delete subscription usage provider: %w", err)
 	}
+	if _, err := d.Exec(`DELETE FROM subscription_usage_ignored_resets WHERE provider = ?`, provider); err != nil {
+		return false, fmt.Errorf("delete subscription usage provider: ignored resets: %w", err)
+	}
 	changed, err := result.RowsAffected()
 	if err != nil {
 		return false, fmt.Errorf("delete subscription usage provider: affected rows: %w", err)
@@ -336,5 +339,94 @@ func PruneSubscriptionUsageHistory(cutoff time.Time) (int64, error) {
 	if err != nil {
 		return 0, fmt.Errorf("prune subscription usage history: %w", err)
 	}
+	// An ignored reset refers to the history around it; it goes with it.
+	if _, err := d.Exec(`DELETE FROM subscription_usage_ignored_resets WHERE reset_at < ?`,
+		dbTime(cutoff.UTC())); err != nil {
+		return 0, fmt.Errorf("prune ignored usage resets: %w", err)
+	}
 	return result.RowsAffected()
+}
+
+// IgnoredSubscriptionUsageReset is a detected reset the operator marked as
+// false. At is the observation the reset was detected at when it was marked.
+type IgnoredSubscriptionUsageReset struct {
+	Provider   string
+	WindowName string
+	At         time.Time
+}
+
+// IgnoredSubscriptionUsageResets lists every ignored reset. A reset is
+// detected between two consecutive observations, and it counts as ignored
+// when one of these timestamps falls in that interval (previous, next]: a
+// newer observation replacing the marked one in its sample bucket, or the
+// operator excluding a neighbouring point, moves the detection but keeps the
+// mark.
+func IgnoredSubscriptionUsageResets() ([]IgnoredSubscriptionUsageReset, error) {
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := d.Query(`SELECT provider, window_name, reset_at
+		FROM subscription_usage_ignored_resets ORDER BY provider, window_name, reset_at`)
+	if err != nil {
+		return nil, fmt.Errorf("read ignored usage resets: %w", err)
+	}
+	defer rows.Close()
+	out := []IgnoredSubscriptionUsageReset{}
+	for rows.Next() {
+		var row IgnoredSubscriptionUsageReset
+		var at dbTimestamp
+		if err := rows.Scan(&row.Provider, &row.WindowName, &at); err != nil {
+			return nil, fmt.Errorf("read ignored usage resets: scan: %w", err)
+		}
+		row.At = at.Time()
+		out = append(out, row)
+	}
+	return out, rows.Err()
+}
+
+// SetSubscriptionUsageResetIgnored marks or unmarks a detected reset as
+// false. Marking needs a retained observation at exactly at, the one the
+// dashboard showed the reset on, so a stale dashboard cannot mark an
+// arbitrary time. Unmarking removes the stored mark at; both return
+// ErrSubscriptionUsagePointNotFound when there is nothing to change.
+func SetSubscriptionUsageResetIgnored(provider, windowName string, at time.Time, ignored bool) error {
+	provider = strings.TrimSpace(provider)
+	windowName = strings.TrimSpace(windowName)
+	if provider == "" || windowName == "" || at.IsZero() {
+		return fmt.Errorf("set ignored usage reset: provider, window, and at are required")
+	}
+	d, err := Open()
+	if err != nil {
+		return err
+	}
+	if !ignored {
+		result, err := d.Exec(`DELETE FROM subscription_usage_ignored_resets
+			WHERE provider = ? AND window_name = ? AND reset_at = ?`, provider, windowName, dbTime(at.UTC()))
+		if err != nil {
+			return fmt.Errorf("unignore usage reset: %w", err)
+		}
+		if changed, err := result.RowsAffected(); err != nil {
+			return fmt.Errorf("unignore usage reset: affected rows: %w", err)
+		} else if changed == 0 {
+			return ErrSubscriptionUsagePointNotFound
+		}
+		return nil
+	}
+	var found int
+	if err := d.QueryRow(`SELECT COUNT(*) FROM subscription_usage_windows
+		WHERE window_name = ? AND observed_at = ? AND sample_id IN (
+			SELECT id FROM subscription_usage_samples WHERE provider = ?
+		)`, windowName, dbTime(at.UTC()), provider).Scan(&found); err != nil {
+		return fmt.Errorf("ignore usage reset: find observation: %w", err)
+	}
+	if found == 0 {
+		return ErrSubscriptionUsagePointNotFound
+	}
+	if _, err := d.Exec(`INSERT INTO subscription_usage_ignored_resets (provider, window_name, reset_at, created_at)
+		VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+		provider, windowName, dbTime(at.UTC()), dbTime(time.Now().UTC())); err != nil {
+		return fmt.Errorf("ignore usage reset: %w", err)
+	}
+	return nil
 }
