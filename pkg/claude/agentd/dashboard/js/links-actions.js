@@ -58,9 +58,9 @@ export function createLinksActions({
       return response.json();
     },
 
-    async createLink({ from, to, mode, bidir, peer, node = '' }) {
+    async createLink({ from, to, mode, bidir, peer, memberVisibility = true, messaging = true, node = '' }) {
       const body = peer
-        ? { to_peer: peer.id, to_group_id: peer.groupID, mode, bidir: !!bidir }
+        ? { to_peer: peer.id, to_group_id: peer.groupID, mode, bidir: !!bidir, member_visibility: !!memberVisibility, messaging: !!messaging }
         : { to, mode, bidir: !!bidir };
       const out = await request(on(node), `/api/groups/${encodeURIComponent(from)}/links`, {
         method: 'POST',
@@ -95,6 +95,30 @@ export function createLinksActions({
       });
       state.closeEditor();
       notify(`link #${id} mode → ${mode}`);
+      await changed(node);
+    },
+
+    // setMemberVisibility turns this node's half of a cross-node link's
+    // member visibility on or off (federation_link_visibility.go).
+    async setMemberVisibility({ id, scope, visible, node = '' }) {
+      await request(on(node), `/api/groups/${encodeURIComponent(scope)}/links/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ member_visibility: !!visible }),
+      });
+      notify(`link ${id}: members ${visible ? 'visible' : 'hidden'}`);
+      await changed(node);
+    },
+
+    // setMessaging turns this node's half of messaging across a cross-node
+    // link on or off; the mode still says who may send while it is on.
+    async setMessaging({ id, scope, enabled, node = '' }) {
+      await request(on(node), `/api/groups/${encodeURIComponent(scope)}/links/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messaging: !!enabled }),
+      });
+      notify(`link ${id}: messaging ${enabled ? 'on' : 'off'}`);
       await changed(node);
     },
 

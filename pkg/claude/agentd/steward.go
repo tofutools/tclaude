@@ -778,7 +778,7 @@ func stewardElevationOf(cfg *config.Config, state permissionsState, conv string)
 	var elevation stewardElevation
 	for _, slug := range effective {
 		switch source := provenance[slug]; {
-		case usual[slug], hasAnyPrefix(source, permSourceSudo, permSourceDefault, permSourceMember):
+		case usual[slug], hasAnyPrefix(source, permSourceSudo, permSourceDefault, permSourceMember, permSourceLink):
 		case hasAnyPrefix(source, permSourceOverride):
 			elevation.Standing = append(elevation.Standing, slug)
 		default:

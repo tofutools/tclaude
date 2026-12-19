@@ -372,6 +372,17 @@ func authorizeFederatedTarget(w http.ResponseWriter, r *http.Request, fromConv s
 			return group, true
 		}
 	}
+	// The link that would carry it has messaging turned off here: say so.
+	// An --ask-human send still goes on to ask for a one-shot grant.
+	for _, group := range t.remoteGroup {
+		if parseAskHumanHeader(r) > 0 {
+			break
+		}
+		if note := linkMessagingOffNote(fromConv, t.peer, group); note != "" {
+			writeFedErr(w, newFedErr(http.StatusForbidden, "link_messaging_off", "%s is not reachable%s", group, note))
+			return "", false
+		}
+	}
 	if _, ok := requirePermission(w, r, PermMessageDirect, ActionContext{RemotePeer: t.peer.InstanceID, RemoteGroup: t.remoteGroup[0]}); !ok {
 		return "", false
 	}
@@ -1187,6 +1198,11 @@ func handleFederationReachable(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 			}
+			// An active outbound link reaches the group's members as a mail
+			// grant would (federation_group_link_mail.go).
+			if !visible && outboundGroupLink(r, myID, peer.InstanceID, g.ID) != nil {
+				visible, mail = true, true
+			}
 			if !visible && !statusAllowed {
 				continue
 			}
@@ -1206,7 +1222,7 @@ func handleFederationReachable(w http.ResponseWriter, r *http.Request) {
 				for _, s := range g.AgentStatuses {
 					row := indices[s.Agent]
 					if row == nil {
-						row = &fedRemoteMember{Address: s.Agent + "@" + addrPeer, Agent: s.Agent, Name: s.Name, Role: s.Role, Harness: s.Harness, Peer: peerDisplay(&peer), Instance: peer.InstanceID, RemoteGroup: g.Name, PeerOnline: online, CatalogAt: at, Stale: !online || now.Sub(at) > fedStaleAfter}
+						row = &fedRemoteMember{Address: s.Agent + "@" + addrPeer, Agent: s.Agent, Name: s.Name, Role: s.Role, Harness: s.Harness, Peer: peerDisplay(&peer), Instance: peer.InstanceID, RemoteGroup: g.Name, Mail: visible && mail, PeerOnline: online, CatalogAt: at, Stale: !online || now.Sub(at) > fedStaleAfter}
 						out = append(out, row)
 					}
 					status := s

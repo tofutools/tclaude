@@ -1019,6 +1019,29 @@ hours. Deleting an edge removes it on both nodes and takes effect immediately,
 including mail still waiting in its outbox; an edge that already shows as
 revoked is removed too. An offline peer's displayed state is last known.
 
+A link also lets its members see each other's member lists, so an agent can
+find who to message: names, roles, agent IDs and runtime status, read-only,
+exactly what `agents.status.read` scoped to that group gives (no transcripts,
+terminals or control). It is derived from the link, with no stored
+grant. It covers agents added to the group later, follows the link's direction
+and mode, and ends when the link or one direction of it is deleted. An explicit
+deny of `agents.status.read` on an agent still wins. Each node holds its own
+half: on an outbound edge, its members hold `agents.status.read` scoped
+`peer=NODE/REMOTE_GROUP` (`permissions ls` shows it as "via link …"); on an
+inbound edge, it shares the group's member status with the linking peer. Both
+are on by default. Turn them off when creating the link (the dialog's
+checkbox, or `--member-visibility=false`), or later per edge with
+`tclaude agent groups link set LOCAL_GROUP xlink_… --member-visibility off`.
+
+Messaging over a link is likewise on by default and node-local: the dialog's
+"Members can message each other" checkbox, `--messaging=false` on
+`groups link add`, or `groups link set … --messaging off`. Turned off on an
+outbound edge, this node's members can no longer send over it; on an inbound
+edge, this node refuses the peer's mail over it. The mode still says who may
+send while it is on, and explicit grants such as `message.direct` keep working
+either way. A refused send, and `groups why-can-i-message`, name the link whose
+messaging is off.
+
 An operator can create a link with
 `tclaude agent groups link add SOURCE REMOTE_GROUP --peer NODE`, which also
 asks for the reverse link unless `--one-way` is passed.

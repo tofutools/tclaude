@@ -914,6 +914,10 @@ func dashboardAddLink(w http.ResponseWriter, r *http.Request, g *db.AgentGroup) 
 // The cookie-auth twin of handleGroupLinksUpdate; same core, plain-text
 // errors.
 func dashboardUpdateLink(w http.ResponseWriter, r *http.Request, g *db.AgentGroup, idStr string) {
+	if strings.HasPrefix(idStr, "xlink_") {
+		handleRemoteGroupLinkUpdate(w, asDashboardHumanPeer(r), g, idStr)
+		return
+	}
 	link, fail := loadScopedGroupLink(g, idStr)
 	if fail == nil {
 		var out map[string]any

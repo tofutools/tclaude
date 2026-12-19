@@ -1701,6 +1701,19 @@ func effectivePermsFor(state permissionsState, convID string, ownerImplied owner
 		case permDeny:
 			anyDeny = true
 		}
+		// A link's member visibility (federation_link_visibility.go) is
+		// structural, like ownership: it adds to a grant and yields to a deny.
+		if slug == PermAgentsStatusRead && v.Resolution != permDeny {
+			if links := linkDerivedStatusReads(convID); len(links) > 0 {
+				if _, held := provenance[slug]; held {
+					provenance[slug] += " OR " + linkProvenance(links)
+				} else {
+					effective = append(effective, slug)
+					provenance[slug] = linkProvenance(links)
+				}
+				matched[permSourceLink] = true
+			}
+		}
 	}
 	source = "defaults"
 	if matched[permSourceOverride] {
@@ -1717,6 +1730,9 @@ func effectivePermsFor(state permissionsState, convID string, ownerImplied owner
 	}
 	if matched[permSourceMember] {
 		source += "+member"
+	}
+	if matched[permSourceLink] {
+		source += "+link"
 	}
 	if anyDeny {
 		source += " −denies"

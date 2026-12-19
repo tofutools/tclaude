@@ -130,11 +130,16 @@ type linkJSON struct {
 	Direction   string `json:"direction,omitempty"`
 	LocalState  string `json:"local_state,omitempty"`
 	RemoteState string `json:"remote_state,omitempty"`
-	ID          any    `json:"id"`
-	From        string `json:"from"`
-	To          string `json:"to"`
-	Mode        string `json:"mode"`
-	CreatedAt   string `json:"created_at"`
+	// MemberVisibility is a cross-node link's half of member visibility on
+	// this node (absent for a local link).
+	MemberVisibility *bool `json:"member_visibility,omitempty"`
+	// Messaging is a cross-node link's half of messaging on this node.
+	Messaging *bool  `json:"messaging,omitempty"`
+	ID        any    `json:"id"`
+	From      string `json:"from"`
+	To        string `json:"to"`
+	Mode      string `json:"mode"`
+	CreatedAt string `json:"created_at"`
 	// ByAgent is the stable agent_id of the creator (the actor); ByConv is
 	// the conv-id snapshot kept for forensics. ByAgent is "" for a
 	// human/un-enrolled creator (then only ByConv is meaningful).
@@ -246,6 +251,14 @@ type linkAddBody struct {
 	To        string `json:"to"`
 	Mode      string `json:"mode,omitempty"`
 	Bidir     bool   `json:"bidir,omitempty"`
+	// MemberVisibility (cross-node links only; default true) lets the
+	// linked groups' members see each other's member lists, this node's half
+	// of it: see federation_link_visibility.go.
+	MemberVisibility *bool `json:"member_visibility,omitempty"`
+	// Messaging (cross-node links only; default true): this node's half of
+	// messaging across the link. Off, the link authorizes no message in its
+	// direction; explicit grants such as message.direct still apply.
+	Messaging *bool `json:"messaging,omitempty"`
 }
 
 func handleGroupLinksAdd(w http.ResponseWriter, r *http.Request, g *db.AgentGroup) {
@@ -436,6 +449,10 @@ func removeGroupLink(link *db.AgentGroupLink) *spawnFailure {
 // side — the owner-bypass is outbound-only). 409 on collision with
 // another existing row.
 func handleGroupLinksUpdate(w http.ResponseWriter, r *http.Request, g *db.AgentGroup, idStr string) {
+	if strings.HasPrefix(idStr, "xlink_") {
+		handleRemoteGroupLinkUpdate(w, r, g, idStr)
+		return
+	}
 	link, fail := loadScopedGroupLink(g, idStr)
 	if fail != nil {
 		writeSpawnFailure(w, fail)

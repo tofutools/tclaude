@@ -732,6 +732,9 @@ const (
 	// permSourceMember is a registry-declared capability conferred by active
 	// membership in the action's target group.
 	permSourceMember permSource = "member"
+	// permSourceLink is a cross-node group link's derived member visibility
+	// (federation_link_visibility.go); listed only, never a verdict source.
+	permSourceLink permSource = "link"
 )
 
 // permVerdict is a resolution plus the provenance behind it.
@@ -1283,11 +1286,19 @@ func permissionVerdictAllowsBulkGroupAction(v permVerdict, convID, perm string, 
 
 func permissionVerdictAllowsAction(v permVerdict, convID, perm string, actx ActionContext) (bool, string) {
 	if actx.RemotePeer != "" {
-		if v.Resolution != permAllow {
-			return false, ""
+		if v.Resolution == permAllow {
+			if eval := evalPermissionScope(v, convID, actx); eval.Satisfied {
+				return true, eval.Matched
+			}
 		}
-		eval := evalPermissionScope(v, convID, actx)
-		return eval.Satisfied, eval.Matched
+		// A link's member visibility is structural authority, like a local
+		// group's: an explicit deny still suppresses it.
+		if v.Resolution != permDeny {
+			if l := linkDerivedStatusRead(convID, perm, actx); l != nil {
+				return true, "link:" + l.ID
+			}
+		}
+		return false, ""
 	}
 	switch v.Resolution {
 	case permAllow:

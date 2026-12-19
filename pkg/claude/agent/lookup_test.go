@@ -907,6 +907,24 @@ func TestRenderRemotePeersStatusOnly(t *testing.T) {
 	assert.False(t, remotePeerOnline(row))
 }
 
+// Remote names collide across nodes, so name and role show at any width:
+// they are how an agent finds the one to message, by its address.
+func TestRenderRemotePeersShowsNameAndRole(t *testing.T) {
+	rows := []*remotePeerEntry{
+		{Address: "agt_5972de0f11aa@brain", Name: "lead", Role: "lead", RemoteGroup: "counterslop", State: &proto.AgentStatus{Online: true, Status: "idle"}},
+		{Address: "agt_81c0ffee22bb@brain", Name: "lead", RemoteGroup: "counterslop", State: &proto.AgentStatus{Online: true, Status: "working"}},
+	}
+	var out bytes.Buffer
+	renderRemotePeers(rows, &out, 80)
+	text := out.String()
+	for _, want := range []string{"NAME", "ROLE", "agt_5972de0f11aa@brain", "lead"} {
+		assert.Contains(t, text, want)
+	}
+	for _, line := range strings.Split(strings.TrimSuffix(text, "\n"), "\n") {
+		assert.LessOrEqual(t, commonTable.StringWidth(line), 80)
+	}
+}
+
 func TestResolveAgentForResume(t *testing.T) {
 	setupTestDB(t)
 	agentConv := "aaaaaaaa-1111-2222-3333-444444444444"

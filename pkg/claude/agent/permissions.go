@@ -390,6 +390,14 @@ func permSourceNote(source string, ownerImplied bool, ownedGroups []string) stri
 		}
 		return "(" + note + ")"
 	}
+	// A cross-node link's member visibility: "link:<link>[; <link>]".
+	if links, ok := strings.CutPrefix(base, "link:"); ok {
+		note = "via " + links
+		if scope != "" {
+			note += "; scope: " + scope
+		}
+		return "(" + note + ")"
+	}
 	if ownerScope, ok := strings.CutPrefix(base, "owner:"); ok {
 		return ownerScopeNote(ownerScope, ownedGroups)
 	}

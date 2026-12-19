@@ -133,6 +133,9 @@ export function LinksList({ state, actions }) {
         const remote = !!link.peer;
         const incoming = remote && link.direction === 'in';
         const pendingOut = remote && !incoming && link.remote_state === 'pending';
+        const membersVisible = link.member_visibility !== false;
+        const messagingOn = link.messaging !== false;
+        const scope = incoming ? link.to : link.from || link.to;
         return html`
           <tr key=${String(link.id)} data-key=${`link-${link.id}`} class=${remote ? 'link-cross' : ''}>
             <td class="id">${link.id}</td>
@@ -147,6 +150,20 @@ export function LinksList({ state, actions }) {
               ${!remote && html`<${Button} size="sm" type="button" disabled=${!!deleting}
                 onClick=${() => actions.openEdit({ id: link.id, from: link.from || '', to: link.to || '', mode: link.mode || '' })}
                 title="Change this link's mode"><${Words} plain="edit" wizard="rebind" /><//>`}
+              ${remote && typeof actions.setMemberVisibility === 'function' && html`<${Button} size="sm" type="button"
+                class=${`link-members${membersVisible ? '' : ' hidden'}`} disabled=${!!deleting} pressed=${membersVisible}
+                onClick=${() => actions.setMemberVisibility({ id: link.id, scope, visible: !membersVisible })}
+                title=${incoming
+    ? (membersVisible ? `${remoteName(link, link.from)}'s members can see ${link.to}'s member list. Click to stop sharing it.` : `${link.to}'s member list is not shared over this link. Click to share it.`)
+    : (membersVisible ? `${link.from}'s members can see the linked group's member list. Click to turn it off.` : `${link.from}'s members do not see the linked group's member list. Click to turn it on.`)}
+                >${membersVisible ? 'members visible' : 'members hidden'}<//>`}
+              ${remote && typeof actions.setMessaging === 'function' && html`<${Button} size="sm" type="button"
+                class=${`link-messaging${messagingOn ? '' : ' off'}`} disabled=${!!deleting} pressed=${messagingOn}
+                onClick=${() => actions.setMessaging({ id: link.id, scope, enabled: !messagingOn })}
+                title=${messagingOn
+    ? (incoming ? `${link.to} accepts messages over this link. Click to refuse them.` : `${link.from}'s members can message over this link. Click to turn it off.`)
+    : (incoming ? `${link.to} refuses messages over this link. Click to accept them.` : `${link.from}'s members cannot message over this link. Click to turn it on.`)}
+                >${messagingOn ? 'messaging on' : 'messaging off'}<//>`}
               <${Button} size="sm" type="button" variant="ghost danger" disabled=${!!deleting}
                 onClick=${() => remove(link)}
                 title=${pendingOut ? 'Withdraw this link request' : 'Remove this link'}>${pendingOut
@@ -255,10 +272,12 @@ function LinkEditor({ descriptor, groups, actions, confirmDiscard }) {
   const [to, setTo] = useState(initial.to);
   const [mode, setMode] = useState(initial.mode);
   const [bidir, setBidir] = useState(!edit);
+  const [memberVisibility, setMemberVisibility] = useState(true);
+  const [messaging, setMessaging] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const submitGuard = useRef(false);
-  const dirty = from !== initial.from || to !== initial.to || mode !== initial.mode || (!edit && !bidir) || target !== 'local';
+  const dirty = from !== initial.from || to !== initial.to || mode !== initial.mode || (!edit && !bidir) || !memberVisibility || !messaging || target !== 'local';
   const groupOptions = optionsFor(groups, from, to);
   const peerGroupChoices = peerGroups.map((group) => ({ value: group.id, label: group.name }));
 
@@ -274,7 +293,7 @@ function LinkEditor({ descriptor, groups, actions, confirmDiscard }) {
         }
         setBusy(true);
         await actions.createLink({
-          from, mode, bidir, node,
+          from, mode, bidir, memberVisibility, messaging, node,
           peer: { id: peer.peer, label: peer.label || peer.peer, groupID: peerGroup.id, groupName: peerGroup.name },
         });
         return;
@@ -361,6 +380,18 @@ function LinkEditor({ descriptor, groups, actions, confirmDiscard }) {
           ${remote
     ? html`Also ask for the reverse link (${peer?.label || 'peer'}:${peerGroup?.name || '…'} → ${from || 'FROM'})`
     : html`<${Words} plain="Also create reverse link (TO → FROM)" wizard="Also weave a reverse channel (TO → FROM)" />`}
+        </label>
+      `}
+      ${!edit && remote && html`
+        <label class="cron-create-enabled" id="link-modal-messaging-row" title="Members can message each other over the link; the mode above says who may send. Off, the link authorizes no message (explicit grants such as message.direct still apply). On by default.">
+          <input id="link-modal-messaging" type="checkbox" checked=${messaging} disabled=${busy}
+            onChange=${(event) => setMessaging(event.currentTarget.checked)} />
+          <${Words} plain="Members can message each other" wizard="Heroes may send missives to each other" />
+        </label>
+        <label class="cron-create-enabled" id="link-modal-members-row" title="Agents in the linked groups can list each other's members and their runtime status (names, roles, agent ids, state; read-only, no transcripts or control), so they can find who to message. The same as granting agents.status.read for the linked group. Derived from the link: it covers agents added later and ends when the link does. On by default.">
+          <input id="link-modal-member-visibility" type="checkbox" checked=${memberVisibility} disabled=${busy}
+            onChange=${(event) => setMemberVisibility(event.currentTarget.checked)} />
+          <${Words} plain="Members can see each other's member lists" wizard="Heroes may see each other's party rolls" />
         </label>
       `}
       <${ErrorBanner} error=${error} />
