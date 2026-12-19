@@ -342,8 +342,8 @@ export function UsageHistoryChart({
         : w(`New post-reset baseline: ${formatValue(resetValue(reset))} · ${relativeMarkerTime(reset.time, now)}`,
           `Reserves refilled to ${formatValue(resetValue(reset))} · ${relativeMarkerTime(reset.time, now, wizard)}`),
       clickable && (reset.ignored
-        ? w('Click to restore this reset', 'Click to believe this replenishment again')
-        : w('Click to ignore as a false reset', 'Click to unmask as a false replenishment')),
+        ? w('Click the line to restore this reset', 'Click the line to believe this replenishment again')
+        : w('Click the line to ignore as a false reset', 'Click the line to unmask as a false replenishment')),
     ]);
   };
   const toggleReset = (reset) => {

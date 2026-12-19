@@ -393,7 +393,7 @@ test('an ignored reset is dimmed, splits nothing, and toggles from the chart', a
 
   await harness.act(() => harness.fireEvent(ignoredTarget, 'focus'));
   assert.match(view.container.querySelector('.usage-chart-tooltip.excluded').textContent,
-    /Ignored reset.*Click to restore this reset/s);
+    /Ignored reset.*Click the line to restore this reset/s);
   await harness.act(() => harness.fireEvent(ignoredTarget, 'keydown', { key: 'Enter' }));
   assert.equal(toggled.length, 1);
   assert.equal(toggled[0].ignored, true);
