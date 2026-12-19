@@ -1105,12 +1105,14 @@ func (rt *fedRuntime) acceptOperatorMail(peer *db.FederationPeer, env *proto.Env
 func federationInboundAuthorized(peer string, env *proto.Envelope, conv string) (int64, bool) {
 	var mp proto.MailPayload
 	if env.DecodePayload(&mp) == nil && mp.Link != nil {
-		g := inboundGroupLink(peer, mp.Link)
-		if g == nil {
-			return 0, false
+		// A link that no longer carries mail here (gone, or messaging
+		// turned off on our half) falls through: an explicit export grant
+		// is its own authority.
+		if g := inboundGroupLink(peer, mp.Link); g != nil {
+			if member, err := db.FindMemberInGroup(g.ID, conv); err == nil && member != nil {
+				return g.ID, true
+			}
 		}
-		member, err := db.FindMemberInGroup(g.ID, conv)
-		return g.ID, err == nil && member != nil
 	}
 	if groups, err := db.ListGroupsForConv(conv); err == nil {
 		for _, g := range groups {

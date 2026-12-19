@@ -95,7 +95,7 @@ func handleFederatedGroupSend(w http.ResponseWriter, r *http.Request, fromConv s
 		return
 	}
 	via := ""
-	if fromConv != "" && link == nil {
+	if fromConv != "" && link == nil && parseAskHumanHeader(r) == 0 {
 		if allowed, _, err := permissionAllowsAction(r, fromConv, PermMessageDirect, ActionContext{RemotePeer: peer.InstanceID, RemoteGroup: remote}); err == nil && !allowed {
 			if note := linkMessagingOffNote(fromConv, peer, remote); note != "" {
 				writeFedErr(w, newFedErr(http.StatusForbidden, "link_messaging_off", "group:%s@%s is not reachable%s", remote, peerDisplay(peer), note))
@@ -176,10 +176,11 @@ func (rt *fedRuntime) acceptGroupMail(peer *db.FederationPeer, env *proto.Envelo
 		return
 	}
 	g, roster := fedPeerMailGroup(peer.InstanceID, gp.Group)
+	// A link that no longer carries mail here (gone, or messaging turned
+	// off on our half) leaves the export grant's answer standing.
 	if gp.Link != nil {
-		g = inboundGroupLink(peer.InstanceID, gp.Link)
-		if g != nil {
-			roster = fedPeerAllows(peer.InstanceID, g.ID, PermGroupsRosterRead)
+		if lg := inboundGroupLink(peer.InstanceID, gp.Link); lg != nil {
+			g, roster = lg, fedPeerAllows(peer.InstanceID, lg.ID, PermGroupsRosterRead)
 		}
 	}
 	if g == nil {

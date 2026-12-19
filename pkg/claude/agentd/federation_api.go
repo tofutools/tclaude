@@ -372,10 +372,12 @@ func authorizeFederatedTarget(w http.ResponseWriter, r *http.Request, fromConv s
 			return group, true
 		}
 	}
-	// The link that would carry it has messaging turned off here: say so,
-	// rather than offering an approval for a grant the operator did not
-	// mean to need.
+	// The link that would carry it has messaging turned off here: say so.
+	// An --ask-human send still goes on to ask for a one-shot grant.
 	for _, group := range t.remoteGroup {
+		if parseAskHumanHeader(r) > 0 {
+			break
+		}
 		if note := linkMessagingOffNote(fromConv, t.peer, group); note != "" {
 			writeFedErr(w, newFedErr(http.StatusForbidden, "link_messaging_off", "%s is not reachable%s", group, note))
 			return "", false

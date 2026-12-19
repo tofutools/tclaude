@@ -89,6 +89,11 @@ func TestFederation_LinkMessagingCanBeTurnedOff(t *testing.T) {
 	require.NotEqual(t, proto.AckAccepted, inbound("refused inbound"))
 	setLinkMessaging(t, f, g.Name, in.ID, true)
 	require.Equal(t, proto.AckAccepted, inbound("accepted inbound"))
+	// With our half off, an explicit export of the group with mail still
+	// admits the peer's mail, link authority attached or not.
+	setLinkMessaging(t, f, g.Name, in.ID, false)
+	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: p.id.ID(), Slug: agentd.PermMessageDirect, Scope: db.FederationGroupScope(g.ID)}))
+	require.Equal(t, proto.AckAccepted, inbound("accepted under the export grant"))
 }
 
 type xlinkFlags struct{ members, messaging string }
