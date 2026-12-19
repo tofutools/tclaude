@@ -298,6 +298,7 @@ var peerViewLocalRoutes = []string{
 	"/api/tui/",
 	"/api/usage-history",
 	"/api/usage-history/point",
+	"/api/usage-history/reset",
 	"/api/worktrees",
 	"/api/worktrees/cleanup",
 	"/api/worktrees/progress",

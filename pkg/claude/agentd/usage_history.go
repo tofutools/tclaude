@@ -52,6 +52,12 @@ type usageHistoryReset struct {
 	Pct        float64 `json:"pct"`
 	UsedUnits  float64 `json:"used_units,omitempty"`
 	LimitUnits float64 `json:"limit_units,omitempty"`
+	// Ignored marks a reset the operator called false: it stays on the chart
+	// so it can be restored, but splits nothing and anchors no baseline.
+	// IgnoredAt is the stored mark to send back to restore it, which can
+	// differ from At once a newer observation replaced the marked one.
+	Ignored   bool   `json:"ignored,omitempty"`
+	IgnoredAt string `json:"ignored_at,omitempty"`
 }
 
 // Forecast algorithms. Each derives a pace from a different slice of the
@@ -98,8 +104,10 @@ type usageHistorySeries struct {
 	DurationSeconds int64               `json:"duration_seconds,omitempty"`
 	From            string              `json:"from"`
 	Points          []usageHistoryPoint `json:"points"`
-	Resets          []usageHistoryReset `json:"resets"`
-	ResetCount      int                 `json:"reset_count"`
+	// Resets includes ignored ones (flagged) so the chart can offer to
+	// restore them; ResetCount counts only the resets that took effect.
+	Resets     []usageHistoryReset `json:"resets"`
+	ResetCount int                 `json:"reset_count"`
 	// Forecast is the default algorithm's prediction; Forecasts carries every
 	// algorithm keyed by name so the dashboard can switch without a refetch.
 	Forecast  usageHistoryForecast            `json:"forecast"`
@@ -151,6 +159,15 @@ func collectUsageHistory(since time.Time, seriesSince map[usageSeriesKey]time.Ti
 	rows, err := db.SubscriptionUsageHistorySince(now.Add(-db.DefaultSubscriptionUsageRetention))
 	if err != nil {
 		return usageHistoryResponse{}, err
+	}
+	ignoredRows, err := db.IgnoredSubscriptionUsageResets()
+	if err != nil {
+		return usageHistoryResponse{}, err
+	}
+	ignoredResets := make(map[usageSeriesKey][]time.Time)
+	for _, ignored := range ignoredRows {
+		key := usageSeriesKey{provider: ignored.Provider, window: ignored.WindowName}
+		ignoredResets[key] = append(ignoredResets[key], ignored.At)
 	}
 	bySeries := make(map[usageSeriesKey][]db.SubscriptionUsageHistoryRow)
 	for _, row := range rows {
@@ -207,10 +224,15 @@ func collectUsageHistory(since time.Time, seriesSince map[usageSeriesKey]time.Ti
 		}
 		// Excluded observations remain display data, but are absent from every
 		// derived value: reset detection, reset timing, pace, and prediction.
-		series.Forecasts, series.Resets = forecastUsage(includedRows, now, seriesFrom)
+		// An ignored reset is likewise display-only: it splits no segment.
+		series.Forecasts, series.Resets = forecastUsageIgnoring(includedRows, ignoredResets[key], now, seriesFrom)
 		series.Forecast = series.Forecasts[usageForecastDefaultAlgo]
 		series.Resets = resetMarkersSince(series.Resets, seriesFrom)
-		series.ResetCount = len(series.Resets)
+		for _, reset := range series.Resets {
+			if !reset.Ignored {
+				series.ResetCount++
+			}
+		}
 		series.Resets = downsampleUsageResets(series.Resets, maxUsageResetMarkers)
 		visibleRows = downsampleUsageRows(visibleRows, series.Resets, maxUsageChartPoints)
 		series.Points = make([]usageHistoryPoint, 0, len(visibleRows))
@@ -486,6 +508,14 @@ func resetMarkersSince(resets []usageHistoryReset, since time.Time) []usageHisto
 // A forecast is paused once its declared reset passes or its newest sample is
 // older than usageForecastStaleAfter; retained history must not read as live.
 func forecastUsage(points []db.SubscriptionUsageHistoryRow, now, viewFrom time.Time) (map[string]usageHistoryForecast, []usageHistoryReset) {
+	return forecastUsageIgnoring(points, nil, now, viewFrom)
+}
+
+// forecastUsageIgnoring is forecastUsage with the operator's false-reset
+// marks. A reset detected between two observations is ignored when a mark
+// falls in (previous, next]: it is still reported, flagged, but the segment
+// carries on through it, so the baseline and every pace ignore it too.
+func forecastUsageIgnoring(points []db.SubscriptionUsageHistoryRow, ignored []time.Time, now, viewFrom time.Time) (map[string]usageHistoryForecast, []usageHistoryReset) {
 	if len(points) == 0 {
 		out := make(map[string]usageHistoryForecast, len(usageForecastAlgos))
 		for _, algo := range usageForecastAlgos {
@@ -500,11 +530,20 @@ func forecastUsage(points []db.SubscriptionUsageHistoryRow, now, viewFrom time.T
 		crossedKnownReset := !prev.ResetsAt.IsZero() && prev.ObservedAt.Before(prev.ResetsAt) && !next.ObservedAt.Before(prev.ResetsAt)
 		unexpectedDrop := prev.UsedPercent-next.UsedPercent >= usageResetDropPercent
 		if crossedKnownReset || unexpectedDrop {
-			segmentStart = i
-			resets = append(resets, usageHistoryReset{
+			reset := usageHistoryReset{
 				At: next.ObservedAt.UTC().Format(time.RFC3339Nano), Pct: next.UsedPercent,
 				UsedUnits: next.UsedUnits, LimitUnits: next.LimitUnits,
-			})
+			}
+			for _, mark := range ignored {
+				if mark.After(prev.ObservedAt) && !mark.After(next.ObservedAt) {
+					reset.Ignored, reset.IgnoredAt = true, mark.UTC().Format(time.RFC3339Nano)
+					break
+				}
+			}
+			if !reset.Ignored {
+				segmentStart = i
+			}
+			resets = append(resets, reset)
 		}
 	}
 	segment := points[segmentStart:]
@@ -689,6 +728,52 @@ type usageHistoryExclusionBody struct {
 	WindowName string `json:"window_name"`
 	At         string `json:"at"`
 	Excluded   *bool  `json:"excluded"`
+}
+
+type usageHistoryResetBody struct {
+	Provider   string `json:"provider"`
+	WindowName string `json:"window_name"`
+	At         string `json:"at"`
+	Ignored    *bool  `json:"ignored"`
+}
+
+// handleDashboardUsageHistoryReset marks a detected reset as false (or
+// restores it). To ignore, At is the reset marker's own time; to restore,
+// it is the marker's ignored_at.
+func handleDashboardUsageHistoryReset(w http.ResponseWriter, r *http.Request) {
+	if !checkDashboardAuth(w, r) {
+		return
+	}
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST only", http.StatusMethodNotAllowed)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+	var body usageHistoryResetBody
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&body); err != nil {
+		http.Error(w, "bad reset body: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	if body.Ignored == nil {
+		http.Error(w, "ignored is required", http.StatusBadRequest)
+		return
+	}
+	at, err := time.Parse(time.RFC3339Nano, body.At)
+	if err != nil {
+		http.Error(w, "at must be an RFC3339 timestamp", http.StatusBadRequest)
+		return
+	}
+	if err := db.SetSubscriptionUsageResetIgnored(body.Provider, body.WindowName, at, *body.Ignored); err != nil {
+		if errors.Is(err, db.ErrSubscriptionUsagePointNotFound) {
+			http.Error(w, "usage reset changed or no longer exists; refresh and try again", http.StatusNotFound)
+			return
+		}
+		http.Error(w, "set ignored usage reset: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ignored": *body.Ignored})
 }
 
 func handleDashboardUsageHistoryPoint(w http.ResponseWriter, r *http.Request) {

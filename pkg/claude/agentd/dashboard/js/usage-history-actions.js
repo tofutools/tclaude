@@ -44,5 +44,27 @@ export function createUsageHistoryActions({ state, fetchImpl = globalThis.fetch 
       return false;
     }
   }
-  return Object.freeze({ load, setPointExcluded });
+  // A reset is ignored by its own time and restored by the stored mark
+  // (ignored_at), which outlives a newer observation replacing the marked one.
+  async function setResetIgnored(series, reset, ignored) {
+    try {
+      const response = await fetchImpl('/api/usage-history/reset', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          provider: series.provider,
+          window_name: series.window_name,
+          at: ignored ? reset.at : (reset.ignored_at || reset.at),
+          ignored: Boolean(ignored),
+        }),
+      });
+      if (!response.ok) throw new Error(await responseError(response));
+      return load();
+    } catch (error) {
+      state.failMutation(error);
+      return false;
+    }
+  }
+  return Object.freeze({ load, setPointExcluded, setResetIgnored });
 }

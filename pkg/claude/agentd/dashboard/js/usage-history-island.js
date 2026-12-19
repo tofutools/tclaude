@@ -90,18 +90,19 @@ function UsageEmptyRangeControls({ hours, onSetHours, wizard }) {
 // on a bare div maps to role=generic, where naming is prohibited and browsers
 // drop it. Repeating it per card makes both points sharper: N inert labels, or
 // N recitals of "Observed Forecast Reset Now" before each chart.
-function UsageChartLegend({ wizard, unit = 'percent' }) {
+function UsageChartLegend({ wizard, unit = 'percent', ignoredResets = false }) {
   return html`<div class="usage-chart-legend" aria-hidden="true">
     <span><i class="usage-legend-swatch observed"></i>${unit === 'units' ? 'Observed AIC' : unit === 'usd' ? 'Observed, in dollars' : wizard ? 'Channeled' : 'Observed'}</span>
     <span><i class="usage-legend-swatch forecast"></i>${wizard ? 'Prophecy' : 'Forecast'}</span>
     <span><i class="usage-legend-swatch reset"></i>${wizard ? 'Replenishment' : 'Reset'}</span>
     <span><i class="usage-legend-swatch now"></i>${wizard ? 'This moment' : 'Now'}</span>
     <span><i class="usage-legend-swatch excluded"></i>${wizard ? 'Veiled' : 'Excluded'}</span>
+    ${ignoredResets ? html`<span><i class="usage-legend-swatch ignored-reset"></i>${wizard ? 'False replenishment' : 'Ignored reset'}</span>` : null}
   </div>`;
 }
 
 function UsageSeriesCard({
-  series, payload, span, onSetHours, onSetLookahead, onSetForecastAlgo, onSetUnit, onTogglePoint, wizard,
+  series, payload, span, onSetHours, onSetLookahead, onSetForecastAlgo, onSetUnit, onTogglePoint, onToggleReset, wizard,
 }) {
   const w = (plain, wizardly) => (wizard ? wizardly : plain);
   const includedPoints = (series.points || []).filter((point) => !point.excluded);
@@ -137,8 +138,9 @@ function UsageSeriesCard({
       onSetForecastAlgo=${onSetForecastAlgo} wizard=${wizard} />
     <${UsageHistoryChart} series=${series} from=${series.from ?? payload.from} generatedAt=${payload.generated_at}
       forecast=${selectedForecast} lookaheadHours=${span.lookaheadHours} unit=${usd ? 'usd' : unitLimit > 0 ? 'units' : 'percent'}
-      wizard=${wizard} onTogglePoint=${onTogglePoint} />
-    <${UsageChartLegend} wizard=${wizard} unit=${usd ? 'usd' : unitLimit > 0 ? 'units' : 'percent'} />
+      wizard=${wizard} onTogglePoint=${onTogglePoint} onToggleReset=${onToggleReset} />
+    <${UsageChartLegend} wizard=${wizard} unit=${usd ? 'usd' : unitLimit > 0 ? 'units' : 'percent'}
+      ignoredResets=${(series.resets || []).some((r) => r.ignored)} />
     <div class=${`usage-card-footer usage-forecast ${forecast.tone}`}>
       <strong>${forecast.headline}</strong>
       ${(forecast.lines || []).map((line) => html`<span class="usage-forecast-line-copy" key=${line}>${line}</span>`)}
@@ -214,6 +216,7 @@ export function UsageHistoryApp({ state, actions }) {
   const setForecastAlgo = (key, algo) => state.setSeriesForecastAlgo(key, algo);
   const setUnit = (key, unit) => state.setSeriesUnit(key, unit);
   const togglePoint = (series, point) => actions.setPointExcluded(series, point, !point.excluded);
+  const toggleReset = (series, reset) => actions.setResetIgnored(series, reset, !reset.ignored);
   // Nothing but load state sits above the graphs: the legend now rides with
   // each chart and the explanatory note is a footnote below the grid, so the
   // tab opens on the data rather than on a paragraph about it.
@@ -238,7 +241,8 @@ export function UsageHistoryApp({ state, actions }) {
                   onSetLookahead=${(hours) => setLookahead(key, hours)}
                   onSetForecastAlgo=${(algo) => setForecastAlgo(key, algo)}
                   onSetUnit=${(unit) => setUnit(key, unit)}
-                  onTogglePoint=${(point) => togglePoint(series, point)} wizard=${wizard} />`;
+                  onTogglePoint=${(point) => togglePoint(series, point)}
+                  onToggleReset=${(reset) => toggleReset(series, reset)} wizard=${wizard} />`;
               })}
             </div>`)}</div>`
         : html`<div class="empty">${w('No subscription usage samples in this range yet.', 'No mana readings have been taken in this span yet.')}
@@ -246,8 +250,8 @@ export function UsageHistoryApp({ state, actions }) {
           </div>`}
     </${Fragment}>`}
     <p class="usage-history-note">${w(
-      'Account-wide provider limits, sampled every 15 minutes; click a point to exclude or restore it. Excluded points stay visible but do not affect lines, resets, current values, or predictions. History and look-ahead spans persist per graph. Forecasts are per provider × quota window. Providers do not expose reliable per-model quota attribution. A dashed line is the predicted pace, drawn with the algorithm each graph selects: Span extrapolates the straight line from the first to the last sample in view, Recent uses only the newest few samples, and Fit is a least-squares pace over the whole post-reset segment. Downward steps of at least 2 points are treated as out-of-cycle resets.',
-      'Account-wide provider wards, scried every 15 minutes; click a reading to veil or reveal it. Veiled readings remain visible but do not shape traces, replenishments, current reserves, or prophecies. Chronicle and scry-ahead spans persist per graph. Prophecies are cast per provider × mana cycle. The providers reveal no trustworthy per-model attribution. A dashed line is the foretold pace, cast by the divination each graph selects: Arc extends the line from the first reading in the span to the last, Pulse heeds only the last few readings, and Weave averages every reading since the last replenishment. Downward steps of at least 2 percentage points are read as an unforeseen replenishment.',
+      'Account-wide provider limits, sampled every 15 minutes; click a point to exclude or restore it. Excluded points stay visible but do not affect lines, resets, current values, or predictions. Click a reset marker to ignore it as a false reset, or to restore it: an ignored reset stays dimmed on the chart but no longer splits the line or restarts the prediction. History and look-ahead spans persist per graph. Forecasts are per provider × quota window. Providers do not expose reliable per-model quota attribution. A dashed line is the predicted pace, drawn with the algorithm each graph selects: Span extrapolates the straight line from the first to the last sample in view, Recent uses only the newest few samples, and Fit is a least-squares pace over the whole post-reset segment. Downward steps of at least 2 points are treated as out-of-cycle resets.',
+      'Account-wide provider wards, scried every 15 minutes; click a reading to veil or reveal it. Veiled readings remain visible but do not shape traces, replenishments, current reserves, or prophecies. Click a replenishment to unmask it as false, or to believe it again: a false replenishment lingers faintly but no longer breaks the trace or restarts the prophecy. Chronicle and scry-ahead spans persist per graph. Prophecies are cast per provider × mana cycle. The providers reveal no trustworthy per-model attribution. A dashed line is the foretold pace, cast by the divination each graph selects: Arc extends the line from the first reading in the span to the last, Pulse heeds only the last few readings, and Weave averages every reading since the last replenishment. Downward steps of at least 2 percentage points are read as an unforeseen replenishment.',
     )}</p>
   </div>`;
 }

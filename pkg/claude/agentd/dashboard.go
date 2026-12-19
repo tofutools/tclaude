@@ -124,6 +124,7 @@ func registerDashboardRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/costs/ignore", handleDashboardCostsIgnore)
 	mux.HandleFunc("/api/usage-history", withGzip(handleDashboardUsageHistory))
 	mux.HandleFunc("/api/usage-history/point", handleDashboardUsageHistoryPoint)
+	mux.HandleFunc("/api/usage-history/reset", handleDashboardUsageHistoryReset)
 	mux.HandleFunc("/api/audit", handleDashboardAudit)
 	mux.HandleFunc("/api/logs", handleDashboardLogs)
 	mux.HandleFunc("/api/logs/export", handleDashboardLogsExport)

@@ -2815,3 +2815,11 @@ CREATE INDEX idx_wheel_draws_wheel ON wheel_draws(wheel_id, id);
 CREATE INDEX idx_wheel_draws_message ON wheel_draws(message_id);
 
 CREATE INDEX idx_wheel_draws_source ON wheel_draws(source, source_id);
+
+CREATE TABLE subscription_usage_ignored_resets (
+		provider    TEXT NOT NULL,
+		window_name TEXT NOT NULL,
+		reset_at    INTEGER NOT NULL,
+		created_at  INTEGER NOT NULL,
+		PRIMARY KEY (provider, window_name, reset_at)
+	) STRICT;

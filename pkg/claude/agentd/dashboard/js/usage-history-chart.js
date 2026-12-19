@@ -197,6 +197,7 @@ function ariaClauses(parts) {
 
 export function UsageHistoryChart({
   series, from, generatedAt, forecast: selectedForecast, lookaheadHours = 168, unit = 'percent', wizard = false, onTogglePoint,
+  onToggleReset,
 }) {
   const w = (plain, wizardly) => (wizard ? wizardly : plain);
   const [tooltip, setTooltip] = useState(null);
@@ -262,7 +263,19 @@ export function UsageHistoryChart({
   const resetMarkers = (series.resets || [])
     .map((reset) => ({ ...reset, time: finiteDate(reset.at) }))
     .filter((reset) => reset.time !== null);
-  const resetTimes = new Set(resetMarkers.map((reset) => reset.time));
+  // An ignored (false) reset stays drawn, dimmed, so it can be restored, but
+  // the observed line runs straight through it.
+  const resetTimes = new Set(resetMarkers.filter((reset) => !reset.ignored).map((reset) => reset.time));
+  const lastActiveResetIndex = resetMarkers.reduce((last, reset, index) => (reset.ignored ? last : index), -1);
+  const resetTitle = (reset, index) => {
+    if (reset.ignored) return w('Ignored reset', 'False replenishment');
+    return index === lastActiveResetIndex
+      ? w('Last reset', 'Last replenishment')
+      : w('Previous reset', 'Earlier replenishment');
+  };
+  const resetActionLabel = (reset) => reset.ignored
+    ? w('restore this reset', 'believe this replenishment again')
+    : w('ignore this reset as false', 'unmask this replenishment as false');
   const segments = [];
   let current = [];
   for (const point of includedPoints) {
@@ -320,14 +333,22 @@ export function UsageHistoryChart({
     ], point.time);
   };
   const showResetTooltip = (reset, index, anchorY = y(resetValue(reset))) => {
-    const title = index === resetMarkers.length - 1
-      ? w('Last reset', 'Last replenishment')
-      : w('Previous reset', 'Earlier replenishment');
-    showTooltip(x(reset.time), anchorY, 'reset', title, [
+    const clickable = typeof onToggleReset === 'function';
+    showTooltip(x(reset.time), anchorY, reset.ignored ? 'excluded' : 'reset', resetTitle(reset, index), [
       scope, new Date(reset.time).toLocaleString(),
-      w(`New post-reset baseline: ${formatValue(resetValue(reset))} · ${relativeMarkerTime(reset.time, now)}`,
-        `Reserves refilled to ${formatValue(resetValue(reset))} · ${relativeMarkerTime(reset.time, now, wizard)}`),
+      reset.ignored
+        ? w(`Ignored as false · the line and prediction run through it · ${relativeMarkerTime(reset.time, now)}`,
+          `Unmasked as false · the trace and prophecy run through it · ${relativeMarkerTime(reset.time, now, wizard)}`)
+        : w(`New post-reset baseline: ${formatValue(resetValue(reset))} · ${relativeMarkerTime(reset.time, now)}`,
+          `Reserves refilled to ${formatValue(resetValue(reset))} · ${relativeMarkerTime(reset.time, now, wizard)}`),
+      clickable && (reset.ignored
+        ? w('Click to restore this reset', 'Click to believe this replenishment again')
+        : w('Click to ignore as a false reset', 'Click to unmask as a false replenishment')),
     ]);
+  };
+  const toggleReset = (reset) => {
+    hideTooltip();
+    onToggleReset?.(reset);
   };
   const showScheduledResetTooltip = (anchorY = PAD.top + 18) => showTooltip(
     x(resetAt), anchorY, 'reset', w('Next reset', 'Next replenishment'),
@@ -384,16 +405,22 @@ export function UsageHistoryChart({
       showNowTooltip(pointer.y);
     }
   };
+  // A click acts on what the hover is showing: the nearest point, or a reset
+  // marker when the pointer is on its line rather than on a point.
   const toggleNearestPoint = (event) => {
-    if (typeof onTogglePoint !== 'function') return;
     const svg = event.currentTarget.ownerSVGElement || event.currentTarget.closest('svg');
     const pointer = chartPointerPosition(svg, event, size);
     if (!pointer) return;
-    const nearest = pointMarkers.reduce((best, point) => {
+    let nearest = pointMarkers.reduce((best, point) => {
       const distance = (x(point.time) - pointer.x) ** 2 + (y(pointValue(point)) - pointer.y) ** 2;
-      return !best || distance < best.distance ? { point, distance } : best;
+      return nearestCandidate(best, { kind: 'point', point, distance, priority: 0 });
     }, null);
-    if (nearest && nearest.distance <= HOVER_DISTANCE ** 2) togglePoint(nearest.point);
+    resetMarkers.forEach((reset) => {
+      nearest = nearestCandidate(nearest, { kind: 'reset', reset, priority: 2, distance: (x(reset.time) - pointer.x) ** 2 });
+    });
+    if (!nearest || nearest.distance > HOVER_DISTANCE ** 2) return;
+    if (nearest.kind === 'point' && typeof onTogglePoint === 'function') togglePoint(nearest.point);
+    else if (nearest.kind === 'reset' && typeof onToggleReset === 'function') toggleReset(nearest.reset);
   };
   const focusChartItemByKey = (event, index, selector, length) => {
     let target = index;
@@ -425,20 +452,31 @@ export function UsageHistoryChart({
       points=${segment.map((point) => `${x(point.time)},${y(pointValue(point))}`).join(' ')} />`)}
     ${resetMarkers.map((reset, index) => {
       const at = reset.time;
-      const title = index === resetMarkers.length - 1
-        ? w('Last reset', 'Last replenishment')
-        : w('Previous reset', 'Earlier replenishment');
-      return html`<g class="usage-reset-mark" key=${reset.at}>
+      const title = resetTitle(reset, index);
+      const clickable = typeof onToggleReset === 'function';
+      const detail = reset.ignored
+        ? w('ignored as false', 'unmasked as false')
+        : w(`new post-reset baseline ${formatValue(resetValue(reset))}`, `reserves refilled to ${formatValue(resetValue(reset))}`);
+      return html`<g class=${`usage-reset-mark${reset.ignored ? ' ignored' : ''}`} key=${reset.at}>
         <line x1=${x(at)} x2=${x(at)} y1=${PAD.top} y2=${H - PAD.bottom} />
         <circle cx=${x(at)} cy=${y(resetValue(reset))} r="3" />
         <line class="usage-marker-hit-target" x1=${x(at)} x2=${x(at)} y1=${PAD.top} y2=${H - PAD.bottom}
-          tabIndex=${index === keyboardResetIndex ? '0' : '-1'} role="img"
-          aria-label=${`${title}; ${scope}; ${new Date(at).toLocaleString()}; ${w(`new post-reset baseline ${formatValue(resetValue(reset))}`, `reserves refilled to ${formatValue(resetValue(reset))}`)}; ${relativeMarkerTime(at, now, wizard)}${index === keyboardResetIndex ? w('; use left and right arrow keys to explore detected resets', '; use left and right arrow keys to explore witnessed replenishments') : ''}`}
+          tabIndex=${index === keyboardResetIndex ? '0' : '-1'} role=${clickable ? 'button' : 'img'}
+          aria-pressed=${clickable ? Boolean(reset.ignored) : undefined}
+          aria-label=${`${ariaClauses([title, scope, new Date(at).toLocaleString(), detail, relativeMarkerTime(at, now, wizard),
+            clickable && resetActionLabel(reset)])}${index === keyboardResetIndex ? w('; use left and right arrow keys to explore detected resets', '; use left and right arrow keys to explore witnessed replenishments') : ''}`}
           onfocus=${() => {
             setKeyboardResetAt(index);
             showResetTooltip(reset, index);
           }} onblur=${hideTooltip}
-          onkeydown=${(event) => focusChartItemByKey(event, index, '.usage-reset-mark .usage-marker-hit-target', resetMarkers.length)} />
+          onkeydown=${(event) => {
+            if (clickable && (event.key === 'Enter' || event.key === ' ')) {
+              event.preventDefault();
+              toggleReset(reset);
+              return;
+            }
+            focusChartItemByKey(event, index, '.usage-reset-mark .usage-marker-hit-target', resetMarkers.length);
+          }} />
       </g>`;
     })}
     ${scheduledResetVisible && html`<g class="usage-scheduled-reset">

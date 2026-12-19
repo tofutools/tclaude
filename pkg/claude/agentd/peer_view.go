@@ -280,7 +280,8 @@ func peerViewRules() map[string]peerViewRule {
 	rules["GET /api/costs"] = peerViewRule{feature: "costs", requires: PermCostsRead, serve: servePeerGlobalRead(handleDashboardCosts)}
 	// The Usage tab's Quota view reads the node's own subscription quota
 	// history; it sits under the same costs grant as the Costs view. Excluding
-	// a point (POST /api/usage-history/point) stays local-only.
+	// a point (POST /api/usage-history/point) or ignoring a reset
+	// (POST /api/usage-history/reset) stays local-only.
 	rules["GET /api/usage-history"] = peerViewRule{feature: "costs", requires: PermCostsRead, serve: servePeerGrantedRead(handleDashboardUsageHistory)}
 	rules["GET /api/audit"] = peerViewRule{feature: "audit", requires: PermFederationAuditRead, serve: servePeerGlobalRead(handleDashboardAudit)}
 	// Any visible group takes a spawn request (spawn.request): without a spawn
