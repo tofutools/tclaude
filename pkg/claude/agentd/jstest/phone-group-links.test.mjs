@@ -115,7 +115,7 @@ test('across nodes: a peer\'s shared group, its approval said before sending', a
   assert.match(dialog().querySelector('[data-peer-note]').textContent, /Needs laptop's approval/);
   await harness.act(() => button('Send request').click());
   await until(harness, () => !dialog(), 'the sheet closes');
-  assert.deepEqual(net.writes(), [['POST', '/api/groups/webshop/links', { to_peer: 'peer-1', to_group_id: 'g9', mode: 'members->members', bidir: true }]]);
+  assert.deepEqual(net.writes(), [['POST', '/api/groups/webshop/links', { to_peer: 'peer-1', to_group_id: 'g9', mode: 'members->members', bidir: true, member_visibility: true }]], 'a phone link gives member visibility by default, as the desktop dialog does');
 });
 
 test('unticking the link back makes a one-way link', async (t) => {
