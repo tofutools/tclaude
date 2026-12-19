@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1199,6 +1200,7 @@ func renderRemotePeers(remote []*remotePeerEntry, stdout io.Writer, terminalWidt
 	columns := []table.Column{
 		table.Column{Header: "", Width: 1},
 		table.Column{Header: "ADDRESS", MinWidth: 12, Weight: 2, Truncate: true},
+		table.Column{Header: "NAME", MinWidth: 6, Weight: 1, Truncate: true},
 		table.Column{Header: "HARNESS", MinWidth: 7, MaxWidth: 8, Truncate: true},
 		table.Column{Header: "PRESENCE", MinWidth: 8, Truncate: true},
 		table.Column{Header: "ROLE", MinWidth: 6, Truncate: true},
@@ -1211,17 +1213,35 @@ func renderRemotePeers(remote []*remotePeerEntry, stdout io.Writer, terminalWidt
 		table.Column{Header: "CONTEXT", MinWidth: 7, Truncate: true},
 	}
 	// Keep identity and activity usable at normal terminal widths; JSON retains
-	// every authorized field regardless of the display width.
-	chosen := []int{0, 1, 2, 5, 7, 8, 9}
+	// every authorized field regardless of the display width. Name and role
+	// are always shown: across nodes names collide, and they are how an agent
+	// picks the one to message (by its address).
+	const (
+		cMark = iota
+		cAddress
+		cName
+		cHarness
+		cPresence
+		cRole
+		cGroup
+		cMail
+		cState
+		cModel
+		cSub
+		cTask
+		cContext
+	)
+	chosen := []int{cMark, cAddress, cName, cRole, cGroup, cState, cModel}
 	if terminalWidth >= 90 {
-		chosen = append(chosen, 11)
+		chosen = append(chosen, cHarness, cSub)
 	}
 	if terminalWidth >= 105 {
-		chosen = append(chosen, 10)
+		chosen = append(chosen, cContext, cTask)
 	}
 	if terminalWidth >= 125 {
-		chosen = append(chosen, 3, 4, 6)
+		chosen = append(chosen, cPresence, cMail)
 	}
+	slices.Sort(chosen)
 	visible := make([]table.Column, 0, len(chosen))
 	for _, i := range chosen {
 		visible = append(visible, columns[i])
@@ -1268,7 +1288,7 @@ func renderRemotePeers(remote []*remotePeerEntry, stdout io.Writer, terminalWidt
 		}
 		cells := []string{
 			onlineMark(remotePeerOnline(re)),
-			re.Address, re.Harness, presence, re.Role, re.RemoteGroup, mail, state, model, sub, task, context,
+			re.Address, dashIfEmpty(re.Name), re.Harness, presence, dashIfEmpty(re.Role), re.RemoteGroup, mail, state, model, sub, task, context,
 		}
 		visibleCells := make([]string, 0, len(chosen))
 		for _, i := range chosen {
