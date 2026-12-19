@@ -882,16 +882,21 @@ func (rt *fedRuntime) acceptPeerProposal(peer *db.FederationPeer, env *proto.Env
 		refuse(err.Error())
 		return
 	}
-	// The peer asks for the inbound edge; sharing our group's member status
-	// with it is this node's call. It starts withheld: an operator who
-	// accepts shares it (applyProposalDecision), while a delegated
-	// auto-accept authorizes only the edge, and the operator can share
-	// later per link. Our own proposals keep our operator's choice.
-	if p.Origin != local {
-		for i := range links {
-			if links[i].Direction == "in" {
-				links[i].MembersHidden = true
-			}
+	// An inbound edge the peer sent asks to reach our group; sharing the
+	// group's member status with it is this node's call. Decided per item,
+	// not by who started the proposal (a counter keeps the origin): an
+	// edge exactly as our operator stored it keeps their choice, and any
+	// other starts withheld. An operator who accepts shares it
+	// (applyProposalDecision); a delegated auto-accept authorizes only the
+	// edge, and the operator can share later per link.
+	for i := range links {
+		if links[i].Direction != "in" {
+			continue
+		}
+		links[i].MembersHidden = true
+		if prior, e := db.GetFederationGroupLink(links[i].ID); e == nil && prior != nil && prior.LocalState == "pending" &&
+			prior.LocalGroupID == links[i].LocalGroupID && prior.RemoteGroupID == links[i].RemoteGroupID && prior.Mode == links[i].Mode {
+			links[i].MembersHidden = prior.MembersHidden
 		}
 	}
 	ok, err := db.SaveFederationProposal(row, expected, nil, links...)

@@ -128,12 +128,15 @@ func TestFederation_LinkLetsMembersSeeTheLinkedGroupsMembers(t *testing.T) {
 	}
 	require.False(t, sees(outsider), "an agent outside the linked group sees nothing")
 	// The address the listing gives is one the member can message.
+	messaged := false
 	for _, r := range list(member) {
 		if r.Agent == lead.Agent {
 			sent := postMessage(t, f, member, map[string]any{"to": r.Address, "body": "found you"})
 			require.Equal(t, http.StatusOK, sent.Code, "message %s: %s", r.Address, sent.Body.String())
+			messaged = true
 		}
 	}
+	require.True(t, messaged, "the listing names the remote lead")
 	overrides, err := db.ListAgentPermissionOverrideRowsForConv(member)
 	require.NoError(t, err)
 	require.Empty(t, overrides, "the visibility is derived, not a stored grant")
@@ -287,4 +290,44 @@ func TestFederation_PeerProposedLinkSharesMembersOnlyWithOperatorConsent(t *test
 	require.Equal(t, xlinkFlags{members: "on", messaging: "on"}, groupXLinkFlags(t, f, manual.Name, manualLink),
 		"the operator accepted the link, and member visibility is on by default")
 	require.Equal(t, "off", groupXLinkFlags(t, f, auto.Name, autoLink).members, "accepting another item does not share this one")
+}
+
+// TestFederation_PeerCounterAddingAnInboundLinkDoesNotShareMembers: a counter
+// keeps the proposal's origin, so consent is decided per item. An inbound
+// edge the peer adds to our operator's proposal, auto-accepted through a
+// groups.link.accept delegation, keeps our group's member status withheld.
+func TestFederation_PeerCounterAddingAnInboundLinkDoesNotShareMembers(t *testing.T) {
+	fh := newFedHarness(t)
+	f, p := fh.f, fh.peer
+	source, target := f.HaveGroup("our-source"), f.HaveGroup("delegated-target")
+	targetID, err := db.FederationGroupIdentity(target.ID)
+	require.NoError(t, err)
+	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: p.id.ID(), Slug: agentd.PermGroupsVisibilityRead, Scope: db.FederationGroupScope(target.ID)}))
+	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: p.id.ID(), Slug: agentd.PermGroupsLinkAccept, Scope: db.FederationGroupScope(target.ID)}))
+	sendProposalControl(p, proto.KindCatalog, proto.CatalogPayload{PeerProposals: true, Groups: []proto.CatalogGroup{{ID: linkRemoteGroup, Name: "counterslop", Caps: []string{proto.CapGroupVisibility, proto.CapGroupLinkAccept}}}})
+	fedEventually(t, "catalog", func() bool { raw, _, _ := db.GetFederationCatalog(p.id.ID()); return strings.Contains(raw, linkRemoteGroup) })
+	created := fedHuman(t, f, http.MethodPost, "/v1/groups/"+source.Name+"/links", map[string]any{"to_peer": "bob", "to_group_id": linkRemoteGroup, "mode": db.LinkModeMembersToMembers})
+	require.Equal(t, http.StatusAccepted, created.Code, created.Body.String())
+	var original proto.PeerProposalPayload
+	fedEventually(t, "our proposal at the peer", func() bool {
+		agentd.FlushFederationOutboxForTest()
+		envs := p.envelopes(proto.KindPeerProposal)
+		if len(envs) == 0 {
+			return false
+		}
+		require.NoError(t, envs[len(envs)-1].DecodePayload(&original))
+		return true
+	})
+	added := proto.ProposalItem{ID: proto.NewEnvelopeID(), Kind: proto.ProposalGroupLink, Host: p.agentdID, GroupID: targetID, GroupName: target.Name, Source: p.id.ID(), SourceGroupID: linkRemoteGroup, SourceGroupName: "counterslop", Mode: db.LinkModeMembersToMembers, Status: "pending"}
+	counter := original
+	counter.Items = append(append([]proto.ProposalItem(nil), original.Items...), added)
+	counter.Author, counter.Revision, counter.PreviousHash = p.id.ID(), 2, proposalDigest(t, original)
+	sendProposalControl(p, proto.KindPeerProposal, counter)
+	addedLink := "xlink_" + original.ID + "_" + added.ID
+	fedEventually(t, "the peer-added inbound edge auto-applies", func() bool {
+		l, _ := db.GetFederationGroupLink(addedLink)
+		return l != nil && l.LocalState == "active"
+	})
+	require.Equal(t, xlinkFlags{members: "off", messaging: "on"}, groupXLinkFlags(t, f, target.Name, addedLink),
+		"an edge the peer added under a delegation does not share our members")
 }
