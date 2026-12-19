@@ -3,6 +3,7 @@ package agentd
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -11,7 +12,9 @@ import (
 )
 
 func groupLinkSenderAllowed(r *http.Request, conv string, l db.FederationGroupLink) bool {
-	if l.LocalState != "active" || l.RemoteState != "active" || l.Direction != "out" {
+	// Messaging turned off on this node's half of the link (MessagingOff):
+	// the link authorizes no send. Explicit grants are checked elsewhere.
+	if l.MessagingOff || l.LocalState != "active" || l.RemoteState != "active" || l.Direction != "out" {
 		return false
 	}
 	g, err := db.GetAgentGroupByID(l.LocalGroupID)
@@ -56,7 +59,7 @@ func inboundGroupLink(peer string, a *proto.GroupLinkMailAuthority) *db.AgentGro
 		return nil
 	}
 	l, err := db.GetFederationGroupLink("xlink_" + a.ProposalID + "_" + a.ItemID)
-	if err != nil || l == nil || l.Peer != peer || l.Direction != "in" || l.LocalState != "active" || l.RemoteState != "active" || l.RemoteGroupID != a.SourceGroupID {
+	if err != nil || l == nil || l.Peer != peer || l.Direction != "in" || l.MessagingOff || l.LocalState != "active" || l.RemoteState != "active" || l.RemoteGroupID != a.SourceGroupID {
 		return nil
 	}
 	g, err := db.FederationGroupByIdentity(a.GroupID)
@@ -114,8 +117,8 @@ func remoteLinkJSON(groupID int64, dir string, names map[int64]string) []linkJSO
 		if l.Direction == "in" {
 			from, to = to, from
 		}
-		visible := !l.MembersHidden
-		out = append(out, linkJSON{ID: l.ID, From: from, To: to, Mode: l.Mode, CreatedAt: l.CreatedAt.UTC().Format("2006-01-02T15:04:05Z07:00"), Peer: l.Peer, Direction: l.Direction, LocalState: l.LocalState, RemoteState: l.RemoteState, MemberVisibility: &visible})
+		visible, messaging := !l.MembersHidden, !l.MessagingOff
+		out = append(out, linkJSON{Messaging: &messaging, ID: l.ID, From: from, To: to, Mode: l.Mode, CreatedAt: l.CreatedAt.UTC().Format("2006-01-02T15:04:05Z07:00"), Peer: l.Peer, Direction: l.Direction, LocalState: l.LocalState, RemoteState: l.RemoteState, MemberVisibility: &visible})
 	}
 	return out
 }
@@ -142,7 +145,7 @@ func handleCanMessageFederated(w http.ResponseWriter, r *http.Request, conv, to 
 				}
 			}
 		}
-		writeJSON(w, 200, canMessageResp{Allowed: false, Message: "No peer-scoped mail grant or active directed link reaches this peer group"})
+		writeJSON(w, 200, canMessageResp{Allowed: false, Message: "No peer-scoped mail grant or active directed link reaches this peer group" + linkMessagingOffNote(conv, peer, group)})
 		return true
 	}
 	if !isFederatedAddress(to) {
@@ -168,6 +171,59 @@ func handleCanMessageFederated(w http.ResponseWriter, r *http.Request, conv, to 
 			return true
 		}
 	}
-	writeJSON(w, 200, canMessageResp{Allowed: false, Message: "No peer-scoped mail grant or active directed link reaches this target"})
+	note := ""
+	for _, group := range target.remoteGroup {
+		if note = linkMessagingOffNote(conv, target.peer, group); note != "" {
+			break
+		}
+	}
+	writeJSON(w, 200, canMessageResp{Allowed: false, Message: "No peer-scoped mail grant or active directed link reaches this target" + note})
 	return true
+}
+
+// messagingOffLink returns the active outbound link that would carry conv's
+// mail to the peer's group but has messaging turned off on this node, or nil.
+func messagingOffLink(conv string, peer *db.FederationPeer, group string) *db.FederationGroupLink {
+	if peer == nil {
+		return nil
+	}
+	cat, _, err := fedCatalogFor(peer.InstanceID)
+	if err != nil || cat == nil {
+		return nil
+	}
+	links, err := db.ListFederationGroupLinks(0)
+	if err != nil {
+		return nil
+	}
+	for _, g := range cat.Groups {
+		if !strings.EqualFold(g.Name, group) {
+			continue
+		}
+		for i := range links {
+			l := links[i]
+			if l.Peer != peer.InstanceID || l.RemoteGroupID != g.ID || !l.MessagingOff {
+				continue
+			}
+			l.MessagingOff = false
+			if groupLinkSenderAllowed(nil, conv, l) {
+				return &links[i]
+			}
+		}
+	}
+	return nil
+}
+
+// linkMessagingOffNote is the refusal's pointer at a link that would carry
+// the message but has messaging turned off on this node, or "".
+func linkMessagingOffNote(conv string, peer *db.FederationPeer, group string) string {
+	l := messagingOffLink(conv, peer, group)
+	if l == nil {
+		return ""
+	}
+	local := ""
+	if g, _ := db.GetAgentGroupByID(l.LocalGroupID); g != nil {
+		local = g.Name
+	}
+	return fmt.Sprintf(". Link %s (%s -> %s@%s) has messaging turned off on this node; the operator can turn it on with: tclaude agent groups link set %s %s --messaging on",
+		l.ID, local, l.RemoteGroupName, peerDisplay(peer), local, l.ID)
 }

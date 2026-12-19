@@ -1115,6 +1115,7 @@ func handleRemoteGroupLinkAdd(w http.ResponseWriter, r *http.Request, g *db.Agen
 	}
 	for i := range links {
 		links[i].MembersHidden = in.MemberVisibility != nil && !*in.MemberVisibility
+		links[i].MessagingOff = in.Messaging != nil && !*in.Messaging
 	}
 	event, err := proposalEvent(p, peer.InstanceID, proto.KindPeerProposal, p)
 	if err != nil {
@@ -1128,7 +1129,7 @@ func handleRemoteGroupLinkAdd(w http.ResponseWriter, r *http.Request, g *db.Agen
 	}
 	for i := range links {
 		links[i].Peer, links[i].ProposalID = peer.InstanceID, p.ID
-		logLink("create requested", append(linkLogArgs(&links[i]), "group", g.Name, "envelope", event.ID, "member_visibility", !links[i].MembersHidden)...)
+		logLink("create requested", append(linkLogArgs(&links[i]), "group", g.Name, "envelope", event.ID, "member_visibility", !links[i].MembersHidden, "messaging", !links[i].MessagingOff)...)
 	}
 	cat, _, _ := fedCatalogFor(peer.InstanceID)
 	remoteGroup := proposalPeerGroup(cat, in.ToGroupID)
@@ -1147,8 +1148,8 @@ func handleRemoteGroupLinkAdd(w http.ResponseWriter, r *http.Request, g *db.Agen
 }
 
 // handleRemoteGroupLinkUpdate changes this node's half of a cross-node
-// link's member visibility. The mode stays as both nodes agreed it: remove
-// the link and link again to change that.
+// link's member visibility and messaging. The mode stays as both nodes
+// agreed it: remove the link and link again to change that.
 func handleRemoteGroupLinkUpdate(w http.ResponseWriter, r *http.Request, g *db.AgentGroup, id string) {
 	if !requireHuman(w, r, "change a cross-node group link") {
 		return
@@ -1156,6 +1157,7 @@ func handleRemoteGroupLinkUpdate(w http.ResponseWriter, r *http.Request, g *db.A
 	var in struct {
 		Mode             string `json:"mode,omitempty"`
 		MemberVisibility *bool  `json:"member_visibility"`
+		Messaging        *bool  `json:"messaging"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in); err != nil {
 		writeError(w, 400, "invalid_arg", "bad body: "+err.Error())
@@ -1165,8 +1167,8 @@ func handleRemoteGroupLinkUpdate(w http.ResponseWriter, r *http.Request, g *db.A
 		writeError(w, 400, "invalid_arg", "a cross-node link keeps the mode both nodes agreed; remove it and link again to change it")
 		return
 	}
-	if in.MemberVisibility == nil {
-		writeError(w, 400, "invalid_arg", "member_visibility is required")
+	if in.MemberVisibility == nil && in.Messaging == nil {
+		writeError(w, 400, "invalid_arg", "member_visibility or messaging is required")
 		return
 	}
 	link, err := db.GetFederationGroupLink(id)
@@ -1178,19 +1180,33 @@ func handleRemoteGroupLinkUpdate(w http.ResponseWriter, r *http.Request, g *db.A
 		writeError(w, 404, "not_found", "no link in this group")
 		return
 	}
-	if ok, err := db.SetFederationGroupLinkMembersHidden(id, !*in.MemberVisibility); err != nil {
+	var hidden, off *bool
+	if in.MemberVisibility != nil {
+		v := !*in.MemberVisibility
+		hidden = &v
+	}
+	if in.Messaging != nil {
+		v := !*in.Messaging
+		off = &v
+	}
+	if ok, err := db.SetFederationGroupLinkFlags(id, hidden, off); err != nil {
 		writeError(w, 500, "io", err.Error())
 		return
 	} else if !ok {
 		writeError(w, 404, "not_found", "no link in this group")
 		return
 	}
-	logLink("member visibility changed", append(linkLogArgs(link), "group", g.Name, "member_visibility", *in.MemberVisibility)...)
+	link, err = db.GetFederationGroupLink(id)
+	if err != nil || link == nil {
+		writeError(w, 500, "io", "link changed while updating it")
+		return
+	}
+	logLink("link settings changed", append(linkLogArgs(link), "group", g.Name, "member_visibility", !link.MembersHidden, "messaging", !link.MessagingOff)...)
 	// The peer's catalog of this node carries the shared member status.
-	if link.Direction == "in" {
+	if link.Direction == "in" && in.MemberVisibility != nil {
 		broadcastFederationCatalogs()
 	}
-	writeJSON(w, 200, map[string]any{"id": id, "member_visibility": *in.MemberVisibility})
+	writeJSON(w, 200, map[string]any{"id": id, "member_visibility": !link.MembersHidden, "messaging": !link.MessagingOff})
 }
 
 func handleRemoteGroupLinkRemove(w http.ResponseWriter, r *http.Request, g *db.AgentGroup, id string) {

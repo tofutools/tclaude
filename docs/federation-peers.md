@@ -1031,9 +1031,16 @@ half: on an outbound edge, its members hold `agents.status.read` scoped
 inbound edge, it shares the group's member status with the linking peer. Both
 are on by default. Turn them off when creating the link (the dialog's
 checkbox, or `--member-visibility=false`), or later per edge with
-`tclaude agent groups link set-visibility LOCAL_GROUP xlink_… off`. Messaging
-over the link needs no extra setting: it is what the link does, and its mode
-says who may send.
+`tclaude agent groups link set LOCAL_GROUP xlink_… --member-visibility off`.
+
+Messaging over a link is likewise on by default and node-local: the dialog's
+"Members can message each other" checkbox, `--messaging=false` on
+`groups link add`, or `groups link set … --messaging off`. Turned off on an
+outbound edge, this node's members can no longer send over it; on an inbound
+edge, this node refuses the peer's mail over it. The mode still says who may
+send while it is on, and explicit grants such as `message.direct` keep working
+either way. A refused send, and `groups why-can-i-message`, name the link whose
+messaging is off.
 
 An operator can create a link with
 `tclaude agent groups link add SOURCE REMOTE_GROUP --peer NODE`, which also

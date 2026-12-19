@@ -478,8 +478,12 @@ test('a cross-node link picks a shared peer group and says auto vs request', asy
   assert.equal(members.hasAttribute('checked'), true, 'member visibility is on by default for a cross-node link');
   members.checked = false;
   await harness.act(() => harness.fireEvent(members, 'change'));
+  const messaging = dialog.querySelector('#link-modal-messaging');
+  assert.equal(messaging.hasAttribute('checked'), true, 'messaging is on by default for a cross-node link');
+  messaging.checked = false;
+  await harness.act(() => harness.fireEvent(messaging, 'change'));
   await harness.act(() => dialog.querySelector('#link-modal-submit').click());
-  assert.deepEqual(calls.at(-1), ['create', { from: 'alpha', mode: 'members->members', bidir: true, memberVisibility: false, node: '',
+  assert.deepEqual(calls.at(-1), ['create', { from: 'alpha', mode: 'members->members', bidir: true, memberVisibility: false, messaging: false, node: '',
     peer: { id: 'inst_bob', label: 'bob', groupID: 'grp_b2', groupName: 'docs' } }]);
   await view.cleanup();
 });
@@ -488,16 +492,20 @@ test('a local link offers no member visibility choice', async (t) => {
   const view = await mountLinks(t, { actions: { loadLinkTargets: async () => crossTargets } });
   const dialog = await openCreateDialog(view);
   assert.equal(dialog.querySelector('#link-modal-member-visibility'), null);
+  assert.equal(dialog.querySelector('#link-modal-messaging'), null);
   await view.cleanup();
 });
 
 test('a cross-node row toggles its member visibility', async (t) => {
   const toggled = [];
-  const view = await mountLinks(t, { actions: { setMemberVisibility: async (value) => { toggled.push(value); } } });
+  const view = await mountLinks(t, { actions: {
+    setMemberVisibility: async (value) => { toggled.push(value); },
+    setMessaging: async (value) => { toggled.push({ messaging: value }); },
+  } });
   const { harness, host, state } = view;
   await harness.act(() => state.publish({ ...sample, links: [
     { id: 'xlink_1', from: 'alpha', to: 'builders', mode: 'members->members', peer: 'inst_bob', peer_label: 'bob', direction: 'out', local_state: 'active', remote_state: 'active', member_visibility: true },
-    { id: 'xlink_2', from: 'builders', to: 'alpha', mode: 'members->members', peer: 'inst_bob', peer_label: 'bob', direction: 'in', local_state: 'active', remote_state: 'active', member_visibility: false },
+    { id: 'xlink_2', from: 'builders', to: 'alpha', mode: 'members->members', peer: 'inst_bob', peer_label: 'bob', direction: 'in', local_state: 'active', remote_state: 'active', member_visibility: false, messaging: false },
   ] }));
   await harness.act(() => state.openManager());
   const button = (id) => host.querySelector(`[data-key="link-${id}"] .link-members`);
@@ -507,9 +515,15 @@ test('a cross-node row toggles its member visibility', async (t) => {
   assert.match(button('xlink_2').title, /alpha's member list is not shared over this link/);
   await harness.act(() => button('xlink_1').click());
   await harness.act(() => button('xlink_2').click());
+  const messagingButton = (id) => host.querySelector(`[data-key="link-${id}"] .link-messaging`);
+  assert.equal(messagingButton('xlink_1').textContent.trim(), 'messaging on');
+  assert.equal(messagingButton('xlink_2').textContent.trim(), 'messaging off');
+  assert.match(messagingButton('xlink_2').title, /alpha refuses messages over this link/);
+  await harness.act(() => messagingButton('xlink_1').click());
   assert.deepEqual(toggled, [
     { id: 'xlink_1', scope: 'alpha', visible: false },
     { id: 'xlink_2', scope: 'alpha', visible: true },
+    { messaging: { id: 'xlink_1', scope: 'alpha', enabled: false } },
   ]);
   await view.cleanup();
 });

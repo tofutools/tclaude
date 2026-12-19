@@ -29,6 +29,9 @@ type linkEntry struct {
 	// MemberVisibility is a cross-node link's half of member visibility on
 	// this node; absent for a local link.
 	MemberVisibility *bool `json:"member_visibility,omitempty"`
+	// Messaging is a cross-node link's half of messaging on this node;
+	// absent for a local link.
+	Messaging *bool `json:"messaging,omitempty"`
 	// ByAgent is the stable agent_id of the creator (the actor); ByConv is the
 	// conv-id snapshot. Surfaced on `--json`; "" for a human/un-enrolled creator.
 	ByAgent string `json:"by_agent,omitempty"`
@@ -52,7 +55,7 @@ func groupsLinkCmd() *cobra.Command {
 			groupsLinkLsCmd(),
 			groupsLinkAddCmd(),
 			groupsLinkSetModeCmd(),
-			groupsLinkSetVisibilityCmd(),
+			groupsLinkSetCmd(),
 			groupsLinkRmCmd(),
 		},
 	}.ToCobra()
@@ -155,14 +158,14 @@ func renderLinks(links []linkEntry, asJSON bool, stdout io.Writer) int {
 		{Header: "MODE", Width: 18},
 	}
 	if remote {
-		cols = append(cols, table.Column{Header: "MEMBERS", Width: 8})
+		cols = append(cols, table.Column{Header: "MEMBERS", Width: 8}, table.Column{Header: "MESSAGING", Width: 9})
 	}
 	tbl := table.New(append(cols, table.Column{Header: "CREATED", Width: 20})...)
 	tbl.SetTerminalWidth(table.GetTerminalWidth())
 	for _, l := range links {
 		cells := []string{fmt.Sprint(l.ID), l.From, l.To, l.Mode}
 		if remote {
-			cells = append(cells, linkMembersCell(l.MemberVisibility))
+			cells = append(cells, linkMembersCell(l.MemberVisibility), linkMessagingCell(l.Messaging))
 		}
 		tbl.AddRow(table.Row{Cells: append(cells, l.CreatedAt)})
 	}
@@ -180,6 +183,7 @@ type groupsLinkAddParams struct {
 	Bidir  bool   `long:"bidir" default:"true" help:"Also create the reverse link (TO → FROM), the default; --bidir=false or --one-way for one direction only"`
 	OneWay bool   `long:"one-way" help:"Create only FROM → TO, without the reverse link (same as --bidir=false)"`
 	// MemberVisibility applies to a cross-node link (--peer) only.
+	Messaging        bool   `long:"messaging" default:"true" help:"With --peer: members can message each other over the link (who may send is still the mode), the default. --messaging=false turns this node's half off; explicit grants such as message.direct still apply"`
 	MemberVisibility bool   `long:"member-visibility" default:"true" help:"With --peer: the linked groups' members can see each other's member lists and runtime status (names, roles, agent ids, state; read-only, as agents.status.read for the linked group), the default. --member-visibility=false turns this node's half off"`
 	AskHuman         string `long:"ask-human" optional:"true" help:"On permission denial, ask the human via popup with this timeout."`
 	JSON             bool   `long:"json" help:"Output JSON"`
@@ -261,6 +265,9 @@ func runGroupsLinkAdd(p *groupsLinkAddParams, stdout, stderr io.Writer) int {
 	}
 	if p.Peer != "" && !p.MemberVisibility {
 		body["member_visibility"] = false
+	}
+	if p.Peer != "" && !p.Messaging {
+		body["messaging"] = false
 	}
 	var resp map[string]any
 	dur, err := ParseAskHuman(p.AskHuman)
@@ -358,55 +365,95 @@ func runGroupsLinkSetMode(p *groupsLinkSetModeParams, stdout, stderr io.Writer) 
 	return rcOK
 }
 
-// --- groups link set-visibility ---
+// --- groups link set ---
 
-type groupsLinkSetVisibilityParams struct {
-	Group      string `pos:"true" help:"Group the cross-node link is in"`
-	ID         string `pos:"true" help:"Cross-node link id (xlink_…, from 'groups link ls')"`
-	Visibility string `pos:"true" help:"on: the linked groups' members can see each other's member lists; off: this node's half is turned off"`
+type groupsLinkSetParams struct {
+	Group            string `pos:"true" help:"Group the cross-node link is in"`
+	ID               string `pos:"true" help:"Cross-node link id (xlink_…, from 'groups link ls')"`
+	MemberVisibility string `long:"member-visibility" optional:"true" help:"on: the linked groups' members can see each other's member lists; off: this node's half is turned off"`
+	Messaging        string `long:"messaging" optional:"true" help:"on: members can message each other over the link (the mode says who may send); off: this node's half is turned off"`
 }
 
-func groupsLinkSetVisibilityCmd() *cobra.Command {
-	return boa.CmdT[groupsLinkSetVisibilityParams]{
-		Use:   "set-visibility",
-		Short: "Turn a cross-node link's member visibility on or off",
-		Long: "A cross-node link lets its members see the linked group's members " +
-			"(read-only: names, roles, agent ids and runtime status, as agents.status.read for that group). Each node holds its own " +
-			"half: on an outbound link, this node's members see the remote group; " +
-			"on an inbound one, this node shares its group's members with the " +
-			"linking peer. Operator only.",
+func groupsLinkSetCmd() *cobra.Command {
+	return boa.CmdT[groupsLinkSetParams]{
+		Use:   "set",
+		Short: "Turn a cross-node link's member visibility or messaging on or off",
+		Long: "A cross-node link lets its members message each other and see each " +
+			"other's member lists (read-only: names, roles, agent ids and runtime " +
+			"status, as agents.status.read for that group). Each node holds its own " +
+			"half of each: on an outbound link, this node's members send and see; " +
+			"on an inbound one, this node accepts their mail and shares its group's " +
+			"members. Operator only.",
 		ParamEnrich: common.DefaultParamEnricher(),
-		RunFunc: func(p *groupsLinkSetVisibilityParams, _ *cobra.Command, _ []string) {
-			os.Exit(runGroupsLinkSetVisibility(p, cliStdout, cliStderr))
+		RunFunc: func(p *groupsLinkSetParams, _ *cobra.Command, _ []string) {
+			os.Exit(runGroupsLinkSet(p, cliStdout, cliStderr))
 		},
 	}.ToCobra()
 }
 
-func runGroupsLinkSetVisibility(p *groupsLinkSetVisibilityParams, stdout, stderr io.Writer) int {
+func parseOnOff(name, v string) (*bool, error) {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "":
+		return nil, nil
+	case "on", "true", "yes":
+		t := true
+		return &t, nil
+	case "off", "false", "no":
+		f := false
+		return &f, nil
+	}
+	return nil, fmt.Errorf("--%s must be on or off, got %q", name, v)
+}
+
+func runGroupsLinkSet(p *groupsLinkSetParams, stdout, stderr io.Writer) int {
 	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
 		return rc
 	}
-	var visible bool
-	switch strings.ToLower(strings.TrimSpace(p.Visibility)) {
-	case "on", "true", "visible":
-		visible = true
-	case "off", "false", "hidden":
+	visible, err := parseOnOff("member-visibility", p.MemberVisibility)
+	if err == nil {
+		var messaging *bool
+		if messaging, err = parseOnOff("messaging", p.Messaging); err == nil {
+			id := strings.TrimSpace(p.ID)
+			switch {
+			case visible == nil && messaging == nil:
+				err = fmt.Errorf("pass --member-visibility and/or --messaging (on or off)")
+			case !strings.HasPrefix(id, "xlink_"):
+				err = fmt.Errorf("these settings belong to cross-node links (xlink_…); a local link has neither")
+			default:
+				body := map[string]any{}
+				if visible != nil {
+					body["member_visibility"] = *visible
+				}
+				if messaging != nil {
+					body["messaging"] = *messaging
+				}
+				var resp struct {
+					MemberVisibility *bool `json:"member_visibility"`
+					Messaging        *bool `json:"messaging"`
+				}
+				path := "/v1/groups/" + url.PathEscape(p.Group) + "/links/" + url.PathEscape(id)
+				if derr := DaemonRequest("PATCH", path, body, &resp, DaemonOpts{}); derr != nil {
+					fmt.Fprintf(stderr, "Error: %v\n", derr)
+					return MapDaemonErrorToRC(derr)
+				}
+				fmt.Fprintf(stdout, "link %s: members %s, messaging %s\n", id, linkMembersCell(resp.MemberVisibility), linkMessagingCell(resp.Messaging))
+				return rcOK
+			}
+		}
+	}
+	fmt.Fprintf(stderr, "Error: %v\n", err)
+	return rcInvalidArg
+}
+
+func linkMessagingCell(v *bool) string {
+	switch {
+	case v == nil:
+		return "-"
+	case *v:
+		return "on"
 	default:
-		fmt.Fprintf(stderr, "Error: visibility must be on or off, got %q\n", p.Visibility)
-		return rcInvalidArg
+		return "off"
 	}
-	id := strings.TrimSpace(p.ID)
-	if !strings.HasPrefix(id, "xlink_") {
-		fmt.Fprintln(stderr, "Error: member visibility belongs to cross-node links (xlink_…); local links need none")
-		return rcInvalidArg
-	}
-	path := "/v1/groups/" + url.PathEscape(p.Group) + "/links/" + url.PathEscape(id)
-	if err := DaemonRequest("PATCH", path, map[string]any{"member_visibility": visible}, nil, DaemonOpts{}); err != nil {
-		fmt.Fprintf(stderr, "Error: %v\n", err)
-		return MapDaemonErrorToRC(err)
-	}
-	fmt.Fprintf(stdout, "link %s member visibility %s\n", id, linkMembersCell(&visible))
-	return rcOK
 }
 
 func linkMembersCell(v *bool) string {

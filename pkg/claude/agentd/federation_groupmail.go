@@ -70,6 +70,10 @@ func handleFederatedGroupSend(w http.ResponseWriter, r *http.Request, fromConv s
 		}
 	}
 	if remote == "" {
+		if note := linkMessagingOffNote(fromConv, peer, group); note != "" {
+			writeFedErr(w, newFedErr(http.StatusForbidden, "link_messaging_off", "group:%s@%s is not reachable%s", group, peerDisplay(peer), note))
+			return
+		}
 		writeFedErr(w, newFedErr(http.StatusNotFound, "not_found", "%s exports no mail-capable group %q", peerDisplay(peer), group))
 		return
 	}
@@ -92,6 +96,12 @@ func handleFederatedGroupSend(w http.ResponseWriter, r *http.Request, fromConv s
 	}
 	via := ""
 	if fromConv != "" && link == nil {
+		if allowed, _, err := permissionAllowsAction(r, fromConv, PermMessageDirect, ActionContext{RemotePeer: peer.InstanceID, RemoteGroup: remote}); err == nil && !allowed {
+			if note := linkMessagingOffNote(fromConv, peer, remote); note != "" {
+				writeFedErr(w, newFedErr(http.StatusForbidden, "link_messaging_off", "group:%s@%s is not reachable%s", remote, peerDisplay(peer), note))
+				return
+			}
+		}
 		if _, ok := requirePermission(w, r, PermMessageDirect, ActionContext{RemotePeer: peer.InstanceID, RemoteGroup: remote}); !ok {
 			return
 		}
