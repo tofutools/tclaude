@@ -73,6 +73,21 @@ func freePort(t *testing.T) int {
 	return port
 }
 
+// hostListenerOtherThan opens a host loopback listener on any port but
+// avoid. A listener that drew avoid is kept open until the test ends, so the
+// next draw cannot be the same port.
+func hostListenerOtherThan(t *testing.T, avoid int) net.Listener {
+	t.Helper()
+	for {
+		ln, err := net.Listen("tcp4", "127.0.0.1:0")
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = ln.Close() })
+		if ln.Addr().(*net.TCPAddr).Port != avoid {
+			return ln
+		}
+	}
+}
+
 // startNamespace runs an echo server in a fresh user+network namespace and
 // returns its pid, skipping when this host cannot make one.
 func startNamespace(t *testing.T, servePort int) int {
@@ -128,9 +143,9 @@ func TestDialReachesThePortInsideTheNamespaceOnly(t *testing.T) {
 	_ = conn.Close()
 
 	// A host listener on another port is not what the namespace sees there.
-	host, err := net.Listen("tcp4", "127.0.0.1:0")
-	require.NoError(t, err)
-	defer func() { _ = host.Close() }()
+	// freePort released its port, so the host may hand that same port out
+	// again; the dial would then reach the namespace's server and succeed.
+	host := hostListenerOtherThan(t, port)
 	_, err = Dial(ctx, nsenter, pid, host.Addr().(*net.TCPAddr).Port)
 	assert.True(t, errors.Is(err, ErrRefused), "got %v", err)
 }
