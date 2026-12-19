@@ -1293,7 +1293,7 @@ func permissionVerdictAllowsAction(v permVerdict, convID, perm string, actx Acti
 		}
 		// A link's member visibility is structural authority, like a local
 		// group's: an explicit deny still suppresses it.
-		if v.Resolution != permDeny {
+		if v.Resolution != permDeny && !sudoMasksDeny(v, convID, perm) {
 			if l := linkDerivedStatusRead(convID, perm, actx); l != nil {
 				return true, "link:" + l.ID
 			}
@@ -1314,6 +1314,18 @@ func permissionVerdictAllowsAction(v permVerdict, convID, perm string, actx Acti
 	default:
 		return false, ""
 	}
+}
+
+// sudoMasksDeny reports a sudo verdict standing over an explicit deny: the
+// sudo grant decides the verdict, so a sudo that does not cover this action
+// must leave the deny in force rather than let structural authority (a
+// link) through.
+func sudoMasksDeny(v permVerdict, convID, perm string) bool {
+	if v.Source != permSourceSudo {
+		return false
+	}
+	o, ok := loadPermSources(convID).override[perm]
+	return ok && o.Effect == db.PermEffectDeny
 }
 
 // loadBearingSudoGrantID returns the durable grant responsible for an action,

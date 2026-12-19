@@ -923,6 +923,15 @@ func TestRenderRemotePeersShowsNameAndRole(t *testing.T) {
 	for _, line := range strings.Split(strings.TrimSuffix(text, "\n"), "\n") {
 		assert.LessOrEqual(t, commonTable.StringWidth(line), 80)
 	}
+	// Long values in a narrow terminal still fit, name and role kept.
+	rows = []*remotePeerEntry{{Address: "agt_01234567@bob", Name: "worker-one", Role: "reviewer", RemoteGroup: "builders", State: &proto.AgentStatus{Online: true, Status: "awaiting_input", Model: "gpt-5.6-sol", Effort: "high"}}}
+	out.Reset()
+	renderRemotePeers(rows, &out, 64)
+	assert.Contains(t, out.String(), "NAME")
+	assert.Contains(t, out.String(), "ROLE")
+	for _, line := range strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n") {
+		assert.LessOrEqual(t, commonTable.StringWidth(line), 64, line)
+	}
 }
 
 func TestResolveAgentForResume(t *testing.T) {

@@ -661,6 +661,9 @@ func applyProposalDecision(row db.FederationPeerProposal, p proto.PeerProposalPa
 	if !ok {
 		return errors.New("proposal expired, revoked, or no longer authorized")
 	}
+	if human {
+		shareMembersOnOperatorAccept(p, changes)
+	}
 	logProposalLinkChanges(p, before, "decision "+d.Decision)
 	logLink("decision applied, sending it to the peer", "proposal", p.ID, "revision", p.Revision, "peer", row.Peer, "decision", d.Decision, "items", d.ItemIDs, "applied_here", d.AppliedIDs, "envelope", event.ID, "by_operator", human)
 	if rt := currentFederation(); rt != nil {
@@ -879,6 +882,23 @@ func (rt *fedRuntime) acceptPeerProposal(peer *db.FederationPeer, env *proto.Env
 		refuse(err.Error())
 		return
 	}
+	// An inbound edge the peer sent asks to reach our group; sharing the
+	// group's member status with it is this node's call. Decided per item,
+	// not by who started the proposal (a counter keeps the origin): an
+	// edge exactly as our operator stored it keeps their choice, and any
+	// other starts withheld. An operator who accepts shares it
+	// (applyProposalDecision); a delegated auto-accept authorizes only the
+	// edge, and the operator can share later per link.
+	for i := range links {
+		if links[i].Direction != "in" {
+			continue
+		}
+		links[i].MembersHidden = true
+		if prior, e := db.GetFederationGroupLink(links[i].ID); e == nil && prior != nil && prior.LocalState == "pending" &&
+			prior.LocalGroupID == links[i].LocalGroupID && prior.RemoteGroupID == links[i].RemoteGroupID && prior.Mode == links[i].Mode {
+			links[i].MembersHidden = prior.MembersHidden
+		}
+	}
 	ok, err := db.SaveFederationProposal(row, expected, nil, links...)
 	if err != nil {
 		return
@@ -1042,6 +1062,24 @@ func proposalComplete(p proto.PeerProposalPayload, d proto.PeerProposalDecisionP
 		state = "partially_accepted"
 	}
 	_ = db.CompleteFederationProposal(p.ID, p.Revision, state)
+}
+
+// shareMembersOnOperatorAccept shares the member status of each inbound edge
+// an operator just accepted from a peer's proposal: the operator, not a
+// delegation, consented to the link, and member visibility is on by default.
+func shareMembersOnOperatorAccept(p proto.PeerProposalPayload, changes []db.ProposalLocalChange) {
+	local, err := proposalLocalID()
+	if err != nil || p.Origin == local {
+		return
+	}
+	visible := false
+	for _, c := range changes {
+		if c.Link != nil && c.Link.Direction == "in" {
+			if _, err := db.SetFederationGroupLinkFlags(c.Link.ID, &visible, nil); err != nil {
+				logLink("could not share member status on the accepted link", append(linkLogArgs(c.Link), "error", err)...)
+			}
+		}
+	}
 }
 
 func proposalLinks(p proto.PeerProposalPayload, local string) ([]db.FederationGroupLink, error) {

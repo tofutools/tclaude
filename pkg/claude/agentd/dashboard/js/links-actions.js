@@ -40,6 +40,23 @@ export function createLinksActions({
   // copy is re-read too.
   const on = (node) => nodeFetch(node || '', { fetchImpl });
   const changed = (node) => { if (node) announceNodeChanged(node); return refresh(); };
+  // patchLinkFlags changes a cross-node link's node-local flags from a row
+  // toggle. A failure is shown and leaves the toggle as it was, to retry.
+  const patchLinkFlags = async (node, scope, id, body, label) => {
+    try {
+      await request(on(node), `/api/groups/${encodeURIComponent(scope)}/links/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      notify(`link ${id}: ${label}`);
+      await changed(node);
+      return true;
+    } catch (error) {
+      notify(`Changing link ${id} failed: ${error?.message || String(error)}`, true);
+      return false;
+    }
+  };
   return Object.freeze({
     openManager: state.openManager,
     closeManager: state.closeManager,
@@ -101,25 +118,13 @@ export function createLinksActions({
     // setMemberVisibility turns this node's half of a cross-node link's
     // member visibility on or off (federation_link_visibility.go).
     async setMemberVisibility({ id, scope, visible, node = '' }) {
-      await request(on(node), `/api/groups/${encodeURIComponent(scope)}/links/${encodeURIComponent(id)}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ member_visibility: !!visible }),
-      });
-      notify(`link ${id}: members ${visible ? 'visible' : 'hidden'}`);
-      await changed(node);
+      return patchLinkFlags(node, scope, id, { member_visibility: !!visible }, `members ${visible ? 'visible' : 'hidden'}`);
     },
 
     // setMessaging turns this node's half of messaging across a cross-node
     // link on or off; the mode still says who may send while it is on.
     async setMessaging({ id, scope, enabled, node = '' }) {
-      await request(on(node), `/api/groups/${encodeURIComponent(scope)}/links/${encodeURIComponent(id)}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messaging: !!enabled }),
-      });
-      notify(`link ${id}: messaging ${enabled ? 'on' : 'off'}`);
-      await changed(node);
+      return patchLinkFlags(node, scope, id, { messaging: !!enabled }, `messaging ${enabled ? 'on' : 'off'}`);
     },
 
     async deleteLink({ id, from = '', to = '', scope = '', peerLabel = '', pending = false, node = '' }) {

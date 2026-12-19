@@ -1032,6 +1032,10 @@ inbound edge, it shares the group's member status with the linking peer. Both
 are on by default. Turn them off when creating the link (the dialog's
 checkbox, or `--member-visibility=false`), or later per edge with
 `tclaude agent groups link set LOCAL_GROUP xlink_… --member-visibility off`.
+On an inbound edge the peer proposed, sharing is this node's operator's call:
+accepting the link shares it, but a link auto-accepted through a peer's
+`groups.link.accept` delegation authorizes only the edge, so its member status
+stays withheld until the operator turns it on.
 
 Messaging over a link is likewise on by default and node-local: the dialog's
 "Members can message each other" checkbox, `--messaging=false` on

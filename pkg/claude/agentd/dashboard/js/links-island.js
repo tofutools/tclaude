@@ -67,6 +67,11 @@ const CROSS_COLS = [
   { label: 'Peer side', col: 'remote_state' },
 ];
 
+// remoteLabel is remoteName as plain text, for titles.
+function remoteLabel(link, name) {
+  return `${link.peer_label || String(link.peer).slice(0, 13)}:${name || link.remote_group || '?'}`;
+}
+
 function remoteName(link, name) {
   return html`<span class="rowname">🌐 <span class="link-peer">${link.peer_label || String(link.peer).slice(0, 13)}</span>:${name || link.remote_group || '?'}</span>`;
 }
@@ -154,7 +159,7 @@ export function LinksList({ state, actions }) {
                 class=${`link-members${membersVisible ? '' : ' hidden'}`} disabled=${!!deleting} pressed=${membersVisible}
                 onClick=${() => actions.setMemberVisibility({ id: link.id, scope, visible: !membersVisible })}
                 title=${incoming
-    ? (membersVisible ? `${remoteName(link, link.from)}'s members can see ${link.to}'s member list. Click to stop sharing it.` : `${link.to}'s member list is not shared over this link. Click to share it.`)
+    ? (membersVisible ? `${remoteLabel(link, link.from)}'s members can see ${link.to}'s member list. Click to stop sharing it.` : `${link.to}'s member list is not shared over this link. Click to share it.`)
     : (membersVisible ? `${link.from}'s members can see the linked group's member list. Click to turn it off.` : `${link.from}'s members do not see the linked group's member list. Click to turn it on.`)}
                 >${membersVisible ? 'members visible' : 'members hidden'}<//>`}
               ${remote && typeof actions.setMessaging === 'function' && html`<${Button} size="sm" type="button"

@@ -155,7 +155,7 @@ func resolveFederatedTarget(fromConv, addr string) (*fedTarget, error) {
 			if !allowed {
 				continue
 			}
-			for _, m := range g.Members {
+			for _, m := range fedAddressableMembers(g) {
 				if fedMemberMatches(m, member) {
 					grantedGroups[g.Name] = true
 				}
@@ -164,10 +164,11 @@ func resolveFederatedTarget(fromConv, addr string) (*fedTarget, error) {
 	}
 	t := &fedTarget{peer: peer}
 	for _, g := range cat.Groups {
-		if !g.HasCap(proto.CapMail) && outboundGroupLink(nil, fromConv, peer.InstanceID, g.ID) == nil || (len(grantedGroups) != 0 && !grantedGroups[g.Name]) {
+		link := outboundGroupLink(nil, fromConv, peer.InstanceID, g.ID)
+		if !g.HasCap(proto.CapMail) && link == nil || (len(grantedGroups) != 0 && !grantedGroups[g.Name]) {
 			continue
 		}
-		for _, m := range g.Members {
+		for _, m := range fedAddressableMembers(g) {
 			if fedMemberMatches(m, member) {
 				if t.agentID != "" && t.agentID != m.Agent {
 					return nil, newFedErr(http.StatusConflict, "ambiguous", "%q matches several members of %s; use the agent id", member, peerDisplay(peer))
@@ -182,6 +183,21 @@ func resolveFederatedTarget(fromConv, addr string) (*fedTarget, error) {
 		return nil, newFedErr(http.StatusNotFound, "not_found", "%s exports no mail-capable member matching %q", peerDisplay(peer), member)
 	}
 	return t, nil
+}
+
+// fedAddressableMembers is who in a catalog group mail can name: its roster,
+// or, where the peer shares member status but not the roster (as a link
+// does), the status rows `agent ls --remote` lists as reachable. Delivery is
+// still decided by the receiving node.
+func fedAddressableMembers(g proto.CatalogGroup) []proto.CatalogMember {
+	if len(g.Members) != 0 {
+		return g.Members
+	}
+	out := make([]proto.CatalogMember, 0, len(g.AgentStatuses))
+	for _, st := range g.AgentStatuses {
+		out = append(out, proto.CatalogMember{Agent: st.Agent, Name: st.Name, Role: st.Role, Harness: st.Harness})
+	}
+	return out
 }
 
 func fedMemberMatches(m proto.CatalogMember, member string) bool {
@@ -1200,7 +1216,7 @@ func handleFederationReachable(w http.ResponseWriter, r *http.Request) {
 			}
 			// An active outbound link reaches the group's members as a mail
 			// grant would (federation_group_link_mail.go).
-			if !visible && outboundGroupLink(r, myID, peer.InstanceID, g.ID) != nil {
+			if !mail && !isHuman && outboundGroupLink(r, myID, peer.InstanceID, g.ID) != nil {
 				visible, mail = true, true
 			}
 			if !visible && !statusAllowed {
