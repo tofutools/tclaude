@@ -106,8 +106,8 @@ func SaveFederationProposal(p FederationPeerProposal, expectedRevision int, even
 		}
 	}
 	for _, l := range links {
-		_, err = tx.Exec(`INSERT INTO federation_group_links(id,local_group_id,peer,remote_group_id,remote_group_name,direction,mode,local_state,remote_state,proposal_id,item_id,created_at,updated_at)
- VALUES(?,?,?,?,?,?,?,'pending','unknown',?,?,?,?) ON CONFLICT(proposal_id,item_id) DO UPDATE SET local_group_id=excluded.local_group_id,remote_group_id=excluded.remote_group_id,remote_group_name=excluded.remote_group_name,direction=excluded.direction,mode=excluded.mode,remote_state='unknown',remote_state_at=NULL,updated_at=excluded.updated_at WHERE federation_group_links.local_state='pending'`, l.ID, l.LocalGroupID, p.Peer, l.RemoteGroupID, l.RemoteGroupName, l.Direction, l.Mode, p.ID, l.ItemID, dbTime(p.CreatedAt), dbTime(p.UpdatedAt))
+		_, err = tx.Exec(`INSERT INTO federation_group_links(id,local_group_id,peer,remote_group_id,remote_group_name,direction,mode,local_state,remote_state,proposal_id,item_id,created_at,updated_at,members_hidden)
+ VALUES(?,?,?,?,?,?,?,'pending','unknown',?,?,?,?,?) ON CONFLICT(proposal_id,item_id) DO UPDATE SET local_group_id=excluded.local_group_id,remote_group_id=excluded.remote_group_id,remote_group_name=excluded.remote_group_name,direction=excluded.direction,mode=excluded.mode,members_hidden=excluded.members_hidden,remote_state='unknown',remote_state_at=NULL,updated_at=excluded.updated_at WHERE federation_group_links.local_state='pending'`, l.ID, l.LocalGroupID, p.Peer, l.RemoteGroupID, l.RemoteGroupName, l.Direction, l.Mode, p.ID, l.ItemID, dbTime(p.CreatedAt), dbTime(p.UpdatedAt), l.MembersHidden)
 		if err != nil {
 			return false, err
 		}

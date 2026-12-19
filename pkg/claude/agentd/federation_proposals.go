@@ -998,6 +998,8 @@ func (rt *fedRuntime) acceptPeerProposalDecision(peer *db.FederationPeer, env *p
 		return
 	}
 	logProposalLinkChanges(p, before, "peer applied its half")
+	// A link that opened may share member status with the peer now.
+	broadcastFederationCatalogs()
 	local, _ := proposalLocalID()
 	proposalComplete(p, d, local)
 	_, _ = db.MarkFederationEnvelopeSeen(peer.InstanceID, env.ID, env.ExpiresAt)
@@ -1111,6 +1113,9 @@ func handleRemoteGroupLinkAdd(w http.ResponseWriter, r *http.Request, g *db.Agen
 		writeError(w, 400, "invalid_arg", err.Error())
 		return
 	}
+	for i := range links {
+		links[i].MembersHidden = in.MemberVisibility != nil && !*in.MemberVisibility
+	}
 	event, err := proposalEvent(p, peer.InstanceID, proto.KindPeerProposal, p)
 	if err != nil {
 		writeError(w, 500, "io", err.Error())
@@ -1123,7 +1128,7 @@ func handleRemoteGroupLinkAdd(w http.ResponseWriter, r *http.Request, g *db.Agen
 	}
 	for i := range links {
 		links[i].Peer, links[i].ProposalID = peer.InstanceID, p.ID
-		logLink("create requested", append(linkLogArgs(&links[i]), "group", g.Name, "envelope", event.ID)...)
+		logLink("create requested", append(linkLogArgs(&links[i]), "group", g.Name, "envelope", event.ID, "member_visibility", !links[i].MembersHidden)...)
 	}
 	cat, _, _ := fedCatalogFor(peer.InstanceID)
 	remoteGroup := proposalPeerGroup(cat, in.ToGroupID)
@@ -1139,6 +1144,53 @@ func handleRemoteGroupLinkAdd(w http.ResponseWriter, r *http.Request, g *db.Agen
 		rt.kickOutbox()
 	}
 	writeJSON(w, 202, map[string]any{"edges": edges})
+}
+
+// handleRemoteGroupLinkUpdate changes this node's half of a cross-node
+// link's member visibility. The mode stays as both nodes agreed it: remove
+// the link and link again to change that.
+func handleRemoteGroupLinkUpdate(w http.ResponseWriter, r *http.Request, g *db.AgentGroup, id string) {
+	if !requireHuman(w, r, "change a cross-node group link") {
+		return
+	}
+	var in struct {
+		Mode             string `json:"mode,omitempty"`
+		MemberVisibility *bool  `json:"member_visibility"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in); err != nil {
+		writeError(w, 400, "invalid_arg", "bad body: "+err.Error())
+		return
+	}
+	if in.Mode != "" {
+		writeError(w, 400, "invalid_arg", "a cross-node link keeps the mode both nodes agreed; remove it and link again to change it")
+		return
+	}
+	if in.MemberVisibility == nil {
+		writeError(w, 400, "invalid_arg", "member_visibility is required")
+		return
+	}
+	link, err := db.GetFederationGroupLink(id)
+	if err != nil {
+		writeError(w, 500, "io", err.Error())
+		return
+	}
+	if link == nil || link.LocalGroupID != g.ID {
+		writeError(w, 404, "not_found", "no link in this group")
+		return
+	}
+	if ok, err := db.SetFederationGroupLinkMembersHidden(id, !*in.MemberVisibility); err != nil {
+		writeError(w, 500, "io", err.Error())
+		return
+	} else if !ok {
+		writeError(w, 404, "not_found", "no link in this group")
+		return
+	}
+	logLink("member visibility changed", append(linkLogArgs(link), "group", g.Name, "member_visibility", *in.MemberVisibility)...)
+	// The peer's catalog of this node carries the shared member status.
+	if link.Direction == "in" {
+		broadcastFederationCatalogs()
+	}
+	writeJSON(w, 200, map[string]any{"id": id, "member_visibility": *in.MemberVisibility})
 }
 
 func handleRemoteGroupLinkRemove(w http.ResponseWriter, r *http.Request, g *db.AgentGroup, id string) {
@@ -1189,6 +1241,9 @@ func retireLinkShare(link *db.FederationGroupLink) {
 	if link.Direction != "in" {
 		return
 	}
+	// Whatever happens to the share, the link's own member status share
+	// (federation_link_visibility.go) has ended: refresh the peer's catalog.
+	defer broadcastFederationCatalogs()
 	row, err := db.GetFederationProposal(link.ProposalID)
 	if err != nil || row == nil {
 		return
@@ -1240,7 +1295,6 @@ func retireLinkShare(link *db.FederationGroupLink) {
 		}
 		if removed, err := db.DeleteFederationPeerGrant(link.Peer, g.Slug, g.Scope); err == nil && removed {
 			logLink("removed the share made for the link", append(linkLogArgs(link), "slug", g.Slug)...)
-			broadcastFederationCatalogs()
 		}
 	}
 }

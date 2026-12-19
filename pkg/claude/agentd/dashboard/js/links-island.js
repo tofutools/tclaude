@@ -133,6 +133,8 @@ export function LinksList({ state, actions }) {
         const remote = !!link.peer;
         const incoming = remote && link.direction === 'in';
         const pendingOut = remote && !incoming && link.remote_state === 'pending';
+        const membersVisible = link.member_visibility !== false;
+        const scope = incoming ? link.to : link.from || link.to;
         return html`
           <tr key=${String(link.id)} data-key=${`link-${link.id}`} class=${remote ? 'link-cross' : ''}>
             <td class="id">${link.id}</td>
@@ -147,6 +149,13 @@ export function LinksList({ state, actions }) {
               ${!remote && html`<${Button} size="sm" type="button" disabled=${!!deleting}
                 onClick=${() => actions.openEdit({ id: link.id, from: link.from || '', to: link.to || '', mode: link.mode || '' })}
                 title="Change this link's mode"><${Words} plain="edit" wizard="rebind" /><//>`}
+              ${remote && typeof actions.setMemberVisibility === 'function' && html`<${Button} size="sm" type="button"
+                class=${`link-members${membersVisible ? '' : ' hidden'}`} disabled=${!!deleting} pressed=${membersVisible}
+                onClick=${() => actions.setMemberVisibility({ id: link.id, scope, visible: !membersVisible })}
+                title=${incoming
+    ? (membersVisible ? `${remoteName(link, link.from)}'s members can see ${link.to}'s member list. Click to stop sharing it.` : `${link.to}'s member list is not shared over this link. Click to share it.`)
+    : (membersVisible ? `${link.from}'s members can see the linked group's member list. Click to turn it off.` : `${link.from}'s members do not see the linked group's member list. Click to turn it on.`)}
+                >${membersVisible ? 'members visible' : 'members hidden'}<//>`}
               <${Button} size="sm" type="button" variant="ghost danger" disabled=${!!deleting}
                 onClick=${() => remove(link)}
                 title=${pendingOut ? 'Withdraw this link request' : 'Remove this link'}>${pendingOut
@@ -255,10 +264,11 @@ function LinkEditor({ descriptor, groups, actions, confirmDiscard }) {
   const [to, setTo] = useState(initial.to);
   const [mode, setMode] = useState(initial.mode);
   const [bidir, setBidir] = useState(!edit);
+  const [memberVisibility, setMemberVisibility] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const submitGuard = useRef(false);
-  const dirty = from !== initial.from || to !== initial.to || mode !== initial.mode || (!edit && !bidir) || target !== 'local';
+  const dirty = from !== initial.from || to !== initial.to || mode !== initial.mode || (!edit && !bidir) || !memberVisibility || target !== 'local';
   const groupOptions = optionsFor(groups, from, to);
   const peerGroupChoices = peerGroups.map((group) => ({ value: group.id, label: group.name }));
 
@@ -274,7 +284,7 @@ function LinkEditor({ descriptor, groups, actions, confirmDiscard }) {
         }
         setBusy(true);
         await actions.createLink({
-          from, mode, bidir, node,
+          from, mode, bidir, memberVisibility, node,
           peer: { id: peer.peer, label: peer.label || peer.peer, groupID: peerGroup.id, groupName: peerGroup.name },
         });
         return;
@@ -361,6 +371,13 @@ function LinkEditor({ descriptor, groups, actions, confirmDiscard }) {
           ${remote
     ? html`Also ask for the reverse link (${peer?.label || 'peer'}:${peerGroup?.name || '…'} → ${from || 'FROM'})`
     : html`<${Words} plain="Also create reverse link (TO → FROM)" wizard="Also weave a reverse channel (TO → FROM)" />`}
+        </label>
+      `}
+      ${!edit && remote && html`
+        <label class="cron-create-enabled" id="link-modal-members-row" title="Agents in the linked groups can list each other's members (names, roles, agent ids, state; read-only), so they can find who to message. Derived from the link: it covers agents added later and ends when the link does. On by default.">
+          <input id="link-modal-member-visibility" type="checkbox" checked=${memberVisibility} disabled=${busy}
+            onChange=${(event) => setMemberVisibility(event.currentTarget.checked)} />
+          <${Words} plain="Members can see each other's member lists" wizard="Heroes may see each other's party rolls" />
         </label>
       `}
       <${ErrorBanner} error=${error} />

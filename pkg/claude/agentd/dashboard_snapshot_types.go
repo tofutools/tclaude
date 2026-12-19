@@ -814,14 +814,17 @@ type dashboardLink struct {
 	LocalState    string `json:"local_state,omitempty"`
 	RemoteState   string `json:"remote_state,omitempty"`
 	RemoteStateAt string `json:"remote_state_at,omitempty"`
-	RemoteStale   bool   `json:"remote_stale,omitempty"`
-	RequestID     string `json:"request_id,omitempty"`
-	Deadline      string `json:"deadline,omitempty"`
-	Auto          bool   `json:"auto,omitempty"`
-	From          string `json:"from"`
-	To            string `json:"to"`
-	Mode          string `json:"mode"`
-	CreatedAt     string `json:"created_at,omitempty"`
+	// MemberVisibility is a cross-node link's half of member visibility on
+	// this node (federation_link_visibility.go); absent for a local link.
+	MemberVisibility *bool  `json:"member_visibility,omitempty"`
+	RemoteStale      bool   `json:"remote_stale,omitempty"`
+	RequestID        string `json:"request_id,omitempty"`
+	Deadline         string `json:"deadline,omitempty"`
+	Auto             bool   `json:"auto,omitempty"`
+	From             string `json:"from"`
+	To               string `json:"to"`
+	Mode             string `json:"mode"`
+	CreatedAt        string `json:"created_at,omitempty"`
 }
 
 // dashboardCronJob is the snapshot view of one agent_cron_jobs row.

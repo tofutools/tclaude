@@ -134,7 +134,15 @@ func (r *fedGrantResolver) grant(peer string, groupID int64, slug string) *db.Fe
 	if r.grantsErr[peer] {
 		return nil
 	}
-	return fedExplicitGroupGrant(grants, groupID, slug)
+	if grant := fedExplicitGroupGrant(grants, groupID, slug); grant != nil {
+		return grant
+	}
+	// An inbound link shares its group's member status with the linking
+	// peer (federation_link_visibility.go).
+	if slug == PermAgentsStatusRead && linkDerivedPeerStatusShare(peer, groupID) {
+		return &db.FederationPeerGrant{Peer: peer, Slug: slug, Scope: db.FederationGroupScope(groupID)}
+	}
+	return nil
 }
 
 // fedGrantRank orders grants matching one group: a group scope above an

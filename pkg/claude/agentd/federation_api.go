@@ -1187,6 +1187,11 @@ func handleFederationReachable(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 			}
+			// An active outbound link reaches the group's members as a mail
+			// grant would (federation_group_link_mail.go).
+			if !visible && outboundGroupLink(r, myID, peer.InstanceID, g.ID) != nil {
+				visible, mail = true, true
+			}
 			if !visible && !statusAllowed {
 				continue
 			}
@@ -1206,7 +1211,7 @@ func handleFederationReachable(w http.ResponseWriter, r *http.Request) {
 				for _, s := range g.AgentStatuses {
 					row := indices[s.Agent]
 					if row == nil {
-						row = &fedRemoteMember{Address: s.Agent + "@" + addrPeer, Agent: s.Agent, Name: s.Name, Role: s.Role, Harness: s.Harness, Peer: peerDisplay(&peer), Instance: peer.InstanceID, RemoteGroup: g.Name, PeerOnline: online, CatalogAt: at, Stale: !online || now.Sub(at) > fedStaleAfter}
+						row = &fedRemoteMember{Address: s.Agent + "@" + addrPeer, Agent: s.Agent, Name: s.Name, Role: s.Role, Harness: s.Harness, Peer: peerDisplay(&peer), Instance: peer.InstanceID, RemoteGroup: g.Name, Mail: visible && mail, PeerOnline: online, CatalogAt: at, Stale: !online || now.Sub(at) > fedStaleAfter}
 						out = append(out, row)
 					}
 					status := s

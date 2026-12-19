@@ -1866,7 +1866,7 @@ CREATE TABLE federation_group_links (
  direction TEXT NOT NULL CHECK(direction IN ('in','out')),
  mode TEXT NOT NULL CHECK(mode IN ('members->members','owners->members')),
  local_state TEXT NOT NULL, remote_state TEXT NOT NULL, proposal_id TEXT NOT NULL,
- item_id TEXT NOT NULL, remote_state_at INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+ item_id TEXT NOT NULL, remote_state_at INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, members_hidden INTEGER NOT NULL DEFAULT 0 CHECK(members_hidden IN (0, 1)),
  UNIQUE(proposal_id,item_id)
 ) STRICT;
 

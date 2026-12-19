@@ -21,6 +21,13 @@ type FederationGroupLink struct {
 	RemoteStateAt   time.Time
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	// MembersHidden turns off this node's half of the member visibility the
+	// link gives (see linkDerivedStatusRead and the peer grant resolver in
+	// agentd): on an outbound link, our members no longer see the linked
+	// group's members; on an inbound one, we no longer share our group's
+	// member status with the linking peer. Node-local: each node decides its
+	// own half, so the flag never rides the signed proposal.
+	MembersHidden bool
 }
 
 func ListFederationGroupLinks(groupID int64) ([]FederationGroupLink, error) {
@@ -28,7 +35,7 @@ func ListFederationGroupLinks(groupID int64) ([]FederationGroupLink, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := d.Query(`SELECT id,local_group_id,peer,remote_group_id,remote_group_name,direction,mode,local_state,remote_state,proposal_id,item_id,remote_state_at,created_at,updated_at FROM federation_group_links WHERE (?=0 OR local_group_id=?) AND local_state!='deleted' ORDER BY created_at,id`, groupID, groupID)
+	rows, err := d.Query(`SELECT id,local_group_id,peer,remote_group_id,remote_group_name,direction,mode,local_state,remote_state,proposal_id,item_id,remote_state_at,created_at,updated_at,members_hidden FROM federation_group_links WHERE (?=0 OR local_group_id=?) AND local_state!='deleted' ORDER BY created_at,id`, groupID, groupID)
 	if err != nil {
 		return nil, err
 	}
@@ -37,7 +44,7 @@ func ListFederationGroupLinks(groupID int64) ([]FederationGroupLink, error) {
 	for rows.Next() {
 		var l FederationGroupLink
 		var r, c, u dbTimestamp
-		if err = rows.Scan(&l.ID, &l.LocalGroupID, &l.Peer, &l.RemoteGroupID, &l.RemoteGroupName, &l.Direction, &l.Mode, &l.LocalState, &l.RemoteState, &l.ProposalID, &l.ItemID, &r, &c, &u); err != nil {
+		if err = rows.Scan(&l.ID, &l.LocalGroupID, &l.Peer, &l.RemoteGroupID, &l.RemoteGroupName, &l.Direction, &l.Mode, &l.LocalState, &l.RemoteState, &l.ProposalID, &l.ItemID, &r, &c, &u, &l.MembersHidden); err != nil {
 			return nil, err
 		}
 		l.RemoteStateAt, l.CreatedAt, l.UpdatedAt = r.Time(), c.Time(), u.Time()
@@ -126,4 +133,20 @@ func RecordFederationGroupLinkRevoked(id, peer string) (string, error) {
 	}
 	_, err = d.Exec(`UPDATE federation_group_links SET local_state='deleted',remote_state='revoked',remote_state_at=?,updated_at=? WHERE id=? AND peer=?`, dbTime(time.Now()), dbTime(time.Now()), id, peer)
 	return prev, err
+}
+
+// SetFederationGroupLinkMembersHidden changes this node's half of a link's
+// member visibility. It reports false when no visible link has this id.
+func SetFederationGroupLinkMembersHidden(id string, hidden bool) (bool, error) {
+	d, err := Open()
+	if err != nil {
+		return false, err
+	}
+	res, err := d.Exec(`UPDATE federation_group_links SET members_hidden=?,updated_at=? WHERE id=? AND local_state!='deleted'`,
+		hidden, dbTime(time.Now()), id)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
 }
