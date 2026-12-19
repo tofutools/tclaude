@@ -367,6 +367,31 @@ test('Links create dirty baseline survives live group membership changes', async
   await mounted.cleanup();
 });
 
+test('a failed link flag toggle is shown, not swallowed', async (t) => {
+  const harness = await createPreactHarness(t);
+  const [{ createLinksState }, { createLinksActions }] = await Promise.all([
+    harness.importDashboardModule('js/links-state.js'),
+    harness.importDashboardModule('js/links-actions.js'),
+  ]);
+  const notices = [];
+  let refreshes = 0;
+  const actions = createLinksActions({
+    state: createLinksState({ prefs: memoryPrefs(), readSort: () => null, writeSort: () => {} }),
+    fetchImpl: async () => new Response(JSON.stringify({ error: 'invalid_arg', message: 'no such link' }), { status: 404, headers: { 'Content-Type': 'application/json' } }),
+    refresh: async () => { refreshes += 1; },
+    notify: (...args) => notices.push(args),
+    confirm: async () => true,
+  });
+  assert.equal(await actions.setMemberVisibility({ id: 'xlink_1', scope: 'alpha', visible: false }), false);
+  assert.equal(await actions.setMessaging({ id: 'xlink_1', scope: 'alpha', enabled: false }), false);
+  assert.equal(notices.length, 2);
+  for (const [message, isError] of notices) {
+    assert.match(message, /Changing link xlink_1 failed/);
+    assert.equal(isError, true);
+  }
+  assert.equal(refreshes, 0, 'nothing changed, so nothing to refresh');
+});
+
 test('plain Links actions preserve mutation payloads, refresh and deletion feedback', async (t) => {
   const harness = await createPreactHarness(t);
   const [{ createLinksState }, { createLinksActions }] = await Promise.all([
@@ -513,6 +538,15 @@ test('a cross-node row toggles its member visibility', async (t) => {
   assert.match(button('xlink_1').title, /alpha's members can see the linked group's member list/);
   assert.equal(button('xlink_2').textContent.trim(), 'members hidden');
   assert.match(button('xlink_2').title, /alpha's member list is not shared over this link/);
+  await harness.act(() => state.publish({ ...sample, links: [
+    { id: 'xlink_1', from: 'alpha', to: 'builders', mode: 'members->members', peer: 'inst_bob', peer_label: 'bob', direction: 'out', local_state: 'active', remote_state: 'active', member_visibility: true },
+    { id: 'xlink_2', from: 'builders', to: 'alpha', mode: 'members->members', peer: 'inst_bob', peer_label: 'bob', direction: 'in', local_state: 'active', remote_state: 'active', member_visibility: true, messaging: false },
+  ] }));
+  assert.match(button('xlink_2').title, /^bob:builders's members can see alpha's member list/, 'the title names the peer group as text');
+  await harness.act(() => state.publish({ ...sample, links: [
+    { id: 'xlink_1', from: 'alpha', to: 'builders', mode: 'members->members', peer: 'inst_bob', peer_label: 'bob', direction: 'out', local_state: 'active', remote_state: 'active', member_visibility: true },
+    { id: 'xlink_2', from: 'builders', to: 'alpha', mode: 'members->members', peer: 'inst_bob', peer_label: 'bob', direction: 'in', local_state: 'active', remote_state: 'active', member_visibility: false, messaging: false },
+  ] }));
   await harness.act(() => button('xlink_1').click());
   await harness.act(() => button('xlink_2').click());
   const messagingButton = (id) => host.querySelector(`[data-key="link-${id}"] .link-messaging`);

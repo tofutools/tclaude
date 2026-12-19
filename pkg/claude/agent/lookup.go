@@ -1231,7 +1231,10 @@ func renderRemotePeers(remote []*remotePeerEntry, stdout io.Writer, terminalWidt
 		cTask
 		cContext
 	)
-	chosen := []int{cMark, cAddress, cName, cRole, cGroup, cState, cModel}
+	chosen := []int{cMark, cAddress, cName, cRole, cGroup, cState}
+	if terminalWidth >= 72 {
+		chosen = append(chosen, cModel)
+	}
 	if terminalWidth >= 90 {
 		chosen = append(chosen, cHarness, cSub)
 	}

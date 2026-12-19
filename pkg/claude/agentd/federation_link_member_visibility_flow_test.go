@@ -27,7 +27,10 @@ func openTwoWayLink(t *testing.T, fh *fedHarness, group string, body map[string]
 	t.Helper()
 	f, p := fh.f, fh.peer
 	sendProposalControl(p, proto.KindCatalog, proto.CatalogPayload{PeerProposals: true, Groups: []proto.CatalogGroup{{ID: linkRemoteGroup, Name: "counterslop", Caps: []string{proto.CapGroupVisibility, proto.CapGroupLinkAccept}}}})
-	fedEventually(t, "link capable catalog", func() bool { raw, _, _ := db.GetFederationCatalog(p.id.ID()); return strings.Contains(raw, linkRemoteGroup) })
+	fedEventually(t, "link capable catalog", func() bool {
+		raw, _, _ := db.GetFederationCatalog(p.id.ID())
+		return strings.Contains(raw, linkRemoteGroup)
+	})
 	req := map[string]any{"to_peer": "bob", "to_group_id": linkRemoteGroup, "mode": db.LinkModeMembersToMembers, "bidir": true}
 	for k, v := range body {
 		req[k] = v
@@ -97,6 +100,7 @@ func TestFederation_LinkLetsMembersSeeTheLinkedGroupsMembers(t *testing.T) {
 		Role        string             `json:"role"`
 		RemoteGroup string             `json:"remote_group"`
 		Mail        bool               `json:"mail"`
+		Address     string             `json:"address"`
 		State       *proto.AgentStatus `json:"state"`
 	}
 	list := func(conv string) []row {
@@ -123,6 +127,13 @@ func TestFederation_LinkLetsMembersSeeTheLinkedGroupsMembers(t *testing.T) {
 		}
 	}
 	require.False(t, sees(outsider), "an agent outside the linked group sees nothing")
+	// The address the listing gives is one the member can message.
+	for _, r := range list(member) {
+		if r.Agent == lead.Agent {
+			sent := postMessage(t, f, member, map[string]any{"to": r.Address, "body": "found you"})
+			require.Equal(t, http.StatusOK, sent.Code, "message %s: %s", r.Address, sent.Body.String())
+		}
+	}
 	overrides, err := db.ListAgentPermissionOverrideRowsForConv(member)
 	require.NoError(t, err)
 	require.Empty(t, overrides, "the visibility is derived, not a stored grant")
@@ -234,4 +245,46 @@ func TestFederation_LinkCreatedWithoutMemberVisibility(t *testing.T) {
 	rec := fedHuman(t, f, http.MethodGet, "/v1/groups/"+g.Name+"/links", nil)
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.Contains(t, rec.Body.String(), `"member_visibility":false`)
+}
+
+// TestFederation_PeerProposedLinkSharesMembersOnlyWithOperatorConsent: a link
+// the peer proposes into our group shares our members' status only if our
+// operator accepted it. A delegated auto-accept (groups.link.accept)
+// authorizes the edge alone; messaging over it still works.
+func TestFederation_PeerProposedLinkSharesMembersOnlyWithOperatorConsent(t *testing.T) {
+	fh := newFedHarness(t)
+	f, p := fh.f, fh.peer
+	auto, manual := f.HaveGroup("auto-ingress"), f.HaveGroup("manual-ingress")
+	autoID, err := db.FederationGroupIdentity(auto.ID)
+	require.NoError(t, err)
+	manualID, err := db.FederationGroupIdentity(manual.ID)
+	require.NoError(t, err)
+	for _, g := range []int64{auto.ID, manual.ID} {
+		require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: p.id.ID(), Slug: agentd.PermGroupsVisibilityRead, Scope: db.FederationGroupScope(g)}))
+	}
+	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: p.id.ID(), Slug: agentd.PermGroupsLinkAccept, Scope: db.FederationGroupScope(auto.ID)}))
+	item := func(gid, name string) proto.ProposalItem {
+		return proto.ProposalItem{ID: proto.NewEnvelopeID(), Kind: proto.ProposalGroupLink, Host: p.agentdID, GroupID: gid, GroupName: name, Source: p.id.ID(), SourceGroupID: linkRemoteGroup, SourceGroupName: "counterslop", Mode: db.LinkModeMembersToMembers, Status: "pending"}
+	}
+	autoItem, manualItem := item(autoID, auto.Name), item(manualID, manual.Name)
+	proposal := proto.PeerProposalPayload{ID: proto.NewEnvelopeID(), Origin: p.id.ID(), Author: p.id.ID(), Revision: 1, Deadline: time.Now().Add(time.Hour).UTC().Format(time.RFC3339Nano), Items: []proto.ProposalItem{autoItem, manualItem}}
+	sendProposalControl(p, proto.KindPeerProposal, proposal)
+	autoLink := "xlink_" + proposal.ID + "_" + autoItem.ID
+	fedEventually(t, "the delegated ingress auto-applies", func() bool {
+		l, _ := db.GetFederationGroupLink(autoLink)
+		return l != nil && l.LocalState == "active"
+	})
+	require.Equal(t, xlinkFlags{members: "off", messaging: "on"}, groupXLinkFlags(t, f, auto.Name, autoLink),
+		"a delegation authorizes the edge, not sharing who is in the group")
+
+	rec := fedHuman(t, f, http.MethodPost, "/v1/federation/proposals/"+proposal.ID+"/decision", map[string]any{"revision": 1, "decision": "accept_items", "item_ids": []string{manualItem.ID}})
+	require.Less(t, rec.Code, 300, rec.Body.String())
+	manualLink := "xlink_" + proposal.ID + "_" + manualItem.ID
+	fedEventually(t, "the operator's accept applies", func() bool {
+		l, _ := db.GetFederationGroupLink(manualLink)
+		return l != nil && l.LocalState == "active"
+	})
+	require.Equal(t, xlinkFlags{members: "on", messaging: "on"}, groupXLinkFlags(t, f, manual.Name, manualLink),
+		"the operator accepted the link, and member visibility is on by default")
+	require.Equal(t, "off", groupXLinkFlags(t, f, auto.Name, autoLink).members, "accepting another item does not share this one")
 }
