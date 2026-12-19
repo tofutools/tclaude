@@ -1,7 +1,9 @@
 version: "2"
 
 run:
-  timeout: 5m
+  # No time limit: a cold whole-module lint on a hosted runner can take more
+  # than 5 minutes, and a timeout there fails a good build (0 disables it).
+  timeout: "0s"
 
 linters:
   exclusions:
