@@ -22,8 +22,10 @@ import (
 //     agents.status.read for the group the link delivers into, as if the
 //     operator had shared it: linkDerivedPeerStatusShare.
 //
-// It is read-only member visibility (names, roles, agent ids, activity
-// state), nothing more: no context, transcripts or control.
+// It is exactly what a manual agents.status.read grant scoped to the group
+// gives: read-only member visibility (names, roles, agent ids, runtime status
+// with task links and numeric context, and the group's process view), and
+// nothing more: no transcripts, terminals or control.
 
 // linkDerivedStatusRead returns the active outbound link that gives conv
 // read-only visibility of the remote group the action names, or nil.
@@ -31,8 +33,24 @@ func linkDerivedStatusRead(convID, perm string, actx ActionContext) *db.Federati
 	if perm != PermAgentsStatusRead || actx.RemotePeer == "" || actx.RemoteGroup == "" {
 		return nil
 	}
+	// The action names the group as the peer's catalog does; the link holds
+	// its opaque ID, which survives a rename and is never reused, so match
+	// on that (as link mail does).
+	cat, _, err := fedCatalogFor(actx.RemotePeer)
+	if err != nil || cat == nil {
+		return nil
+	}
+	remoteID := ""
+	for _, g := range cat.Groups {
+		if g.Name == actx.RemoteGroup {
+			remoteID = g.ID
+		}
+	}
+	if remoteID == "" {
+		return nil
+	}
 	for _, l := range linkDerivedStatusReads(convID) {
-		if l.Peer == actx.RemotePeer && strings.EqualFold(l.RemoteGroupName, actx.RemoteGroup) {
+		if l.Peer == actx.RemotePeer && l.RemoteGroupID == remoteID {
 			return l
 		}
 	}

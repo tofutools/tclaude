@@ -1020,8 +1020,9 @@ including mail still waiting in its outbox; an edge that already shows as
 revoked is removed too. An offline peer's displayed state is last known.
 
 A link also lets its members see each other's member lists, so an agent can
-find who to message: names, roles, agent IDs and activity state, read-only (no
-context, transcripts or control). It is derived from the link, with no stored
+find who to message: names, roles, agent IDs and runtime status, read-only,
+exactly what `agents.status.read` scoped to that group gives (no transcripts,
+terminals or control). It is derived from the link, with no stored
 grant. It covers agents added to the group later, follows the link's direction
 and mode, and ends when the link or one direction of it is deleted. An explicit
 deny of `agents.status.read` on an agent still wins. Each node holds its own

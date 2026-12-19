@@ -180,7 +180,7 @@ type groupsLinkAddParams struct {
 	Bidir  bool   `long:"bidir" default:"true" help:"Also create the reverse link (TO → FROM), the default; --bidir=false or --one-way for one direction only"`
 	OneWay bool   `long:"one-way" help:"Create only FROM → TO, without the reverse link (same as --bidir=false)"`
 	// MemberVisibility applies to a cross-node link (--peer) only.
-	MemberVisibility bool   `long:"member-visibility" default:"true" help:"With --peer: the linked groups' members can see each other's member lists (names, roles, agent ids, state; read-only), the default. --member-visibility=false turns this node's half off"`
+	MemberVisibility bool   `long:"member-visibility" default:"true" help:"With --peer: the linked groups' members can see each other's member lists and runtime status (names, roles, agent ids, state; read-only, as agents.status.read for the linked group), the default. --member-visibility=false turns this node's half off"`
 	AskHuman         string `long:"ask-human" optional:"true" help:"On permission denial, ask the human via popup with this timeout."`
 	JSON             bool   `long:"json" help:"Output JSON"`
 }
@@ -371,7 +371,7 @@ func groupsLinkSetVisibilityCmd() *cobra.Command {
 		Use:   "set-visibility",
 		Short: "Turn a cross-node link's member visibility on or off",
 		Long: "A cross-node link lets its members see the linked group's members " +
-			"(read-only: names, roles, agent ids, state). Each node holds its own " +
+			"(read-only: names, roles, agent ids and runtime status, as agents.status.read for that group). Each node holds its own " +
 			"half: on an outbound link, this node's members see the remote group; " +
 			"on an inbound one, this node shares its group's members with the " +
 			"linking peer. Operator only.",

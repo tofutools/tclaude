@@ -374,7 +374,7 @@ function LinkEditor({ descriptor, groups, actions, confirmDiscard }) {
         </label>
       `}
       ${!edit && remote && html`
-        <label class="cron-create-enabled" id="link-modal-members-row" title="Agents in the linked groups can list each other's members (names, roles, agent ids, state; read-only), so they can find who to message. Derived from the link: it covers agents added later and ends when the link does. On by default.">
+        <label class="cron-create-enabled" id="link-modal-members-row" title="Agents in the linked groups can list each other's members and their runtime status (names, roles, agent ids, state; read-only, no transcripts or control), so they can find who to message. The same as granting agents.status.read for the linked group. Derived from the link: it covers agents added later and ends when the link does. On by default.">
           <input id="link-modal-member-visibility" type="checkbox" checked=${memberVisibility} disabled=${busy}
             onChange=${(event) => setMemberVisibility(event.currentTarget.checked)} />
           <${Words} plain="Members can see each other's member lists" wizard="Heroes may see each other's party rolls" />
