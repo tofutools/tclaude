@@ -628,18 +628,54 @@ func TestBrokerRefusals_OrphanedSessionEndIsTeardownNotARefusal(t *testing.T) {
 	require.Equal(t, http.StatusForbidden, code)
 	require.Len(t, refusalLogLines(t, logs), 1, "only SessionEnd is teardown")
 
-	// A live process in some other agent's pane (a harness above it) that
-	// labels its forged claim SessionEnd is not teardown: it stays a WARN.
-	const foreignHook, foreignHarness = 8320, 8319
+	// A live process in some other agent's pane (a harness and that pane's
+	// tmux server above it) that labels its forged claim SessionEnd is not
+	// teardown: it stays a WARN.
+	const foreignHook, foreignHarness, foreignPane, foreignTmux = 8320, 8319, 8318, 8317
 	t.Cleanup(agentd.SetProcTreeForTest(
-		map[int]string{foreignHook: "sh", foreignHarness: "claude"},
-		map[int]int{foreignHook: foreignHarness, foreignHarness: 1}))
+		map[int]string{foreignHook: "sh", foreignHarness: "claude", foreignPane: "bash", foreignTmux: "tmux: server"},
+		map[int]int{foreignHook: foreignHarness, foreignHarness: foreignPane, foreignPane: foreignTmux, foreignTmux: 1}))
 	code, _ = postBrokeredHook(t, f, foreignHook, session.BrokeredHookRequest{
 		Input:            session.HookCallbackInput{ConvID: brokerLayerConv, HookEventName: "SessionEnd"},
 		ClaimedSessionID: brokerLayerLabel,
 	})
 	require.Equal(t, http.StatusForbidden, code)
-	assert.Len(t, refusalLogLines(t, logs), 2, "a SessionEnd with a live harness above it is still a refusal")
+	assert.Len(t, refusalLogLines(t, logs), 2, "a SessionEnd from under a harness in a live pane is still a refusal")
+}
+
+// Scenario: an agent restarts and its old Claude Code, a native install that
+// #4606 recognises as a harness, outlives its pane: reparented to init, it
+// fires SessionEnd on its way out. A harness is above the hook, but no pane
+// is: that is the old harness's teardown, not lost telemetry.
+func TestBrokerRefusals_SessionEndFromAnOrphanedHarnessIsTeardown(t *testing.T) {
+	t.Cleanup(agentd.ResetBrokerRefusalsForTest())
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	logs := captureDaemonLog(t)
+
+	f := newFlow(t)
+	haveLayerSession(t, f, brokerLayerConv, brokerLayerLabel, "tmux-broker-layer", brokerPanePID)
+	const hook, hookShell, oldHarness = 8362, 8361, 8360
+	t.Cleanup(agentd.SetProcTreeForTest(
+		map[int]string{hook: "tclaude", hookShell: "sh", oldHarness: "claude"},
+		map[int]int{hook: hookShell, hookShell: oldHarness, oldHarness: 1}))
+
+	code, _ := postBrokeredHook(t, f, hook, session.BrokeredHookRequest{
+		Input:            session.HookCallbackInput{ConvID: brokerLayerConv, HookEventName: "SessionEnd"},
+		ClaimedSessionID: brokerLayerLabel,
+	})
+	require.Equal(t, http.StatusForbidden, code, "an orphan still proves nothing")
+	assert.Empty(t, refusalLogLines(t, logs), "no WARN for the old harness's teardown; got %s", logs.String())
+	assert.Contains(t, logs.String(), "ignored a SessionEnd hook that arrived after its harness exited")
+	snap := fetchDashSnapshot(t, agentd.BuildDashboardHandlerForTest())
+	assert.Zero(t, snap.BrokerRefusalsTotal, "not counted as lost telemetry")
+
+	// Any other event from there is still a refusal.
+	code, _ = postBrokeredHook(t, f, hook, session.BrokeredHookRequest{
+		Input:            session.HookCallbackInput{ConvID: brokerLayerConv, HookEventName: "Stop"},
+		ClaimedSessionID: brokerLayerLabel,
+	})
+	require.Equal(t, http.StatusForbidden, code)
+	assert.Len(t, refusalLogLines(t, logs), 1, "only SessionEnd is teardown")
 }
 
 // The other side of the same race: the hook lands after tmux already reports
@@ -655,10 +691,10 @@ func TestBrokerRefusals_SessionEndAfterThePaneIsGoneIsTeardown(t *testing.T) {
 	haveLayerSession(t, f, brokerLayerConv, brokerLayerLabel, "tmux-broker-layer", brokerPanePID)
 	f.World.Tmux.MarkPaneDead("tmux-broker-layer", nil, "SIGINT")
 
-	const orphanPID, foreignHook, foreignHarness = 8330, 8340, 8339
+	const orphanPID, foreignHook, foreignHarness, foreignTmux = 8330, 8340, 8339, 8338
 	t.Cleanup(agentd.SetProcTreeForTest(
-		map[int]string{orphanPID: "tclaude", foreignHook: "sh", foreignHarness: "claude"},
-		map[int]int{orphanPID: 1, foreignHook: foreignHarness, foreignHarness: 1}))
+		map[int]string{orphanPID: "tclaude", foreignHook: "sh", foreignHarness: "claude", foreignTmux: "tmux: server"},
+		map[int]int{orphanPID: 1, foreignHook: foreignHarness, foreignHarness: foreignTmux, foreignTmux: 1}))
 
 	code, _ := postBrokeredHook(t, f, orphanPID, session.BrokeredHookRequest{
 		Input:            session.HookCallbackInput{ConvID: brokerLayerConv, HookEventName: "SessionEnd"},
@@ -673,7 +709,7 @@ func TestBrokerRefusals_SessionEndAfterThePaneIsGoneIsTeardown(t *testing.T) {
 		ClaimedSessionID: brokerLayerLabel,
 	})
 	require.Equal(t, http.StatusForbidden, code)
-	assert.Len(t, refusalLogLines(t, logs), 1, "a live harness above the caller: still a refusal")
+	assert.Len(t, refusalLogLines(t, logs), 1, "a live harness in a pane above the caller: still a refusal")
 }
 
 // The daemon's own record decides when the proof cannot tell why it failed:

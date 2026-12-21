@@ -1973,7 +1973,7 @@ func proveLaunchPaneCallerIn(t *brokerProcTable, callerPID int, claimedID string
 	// Gone includes a tmux server that is no longer running: retiring the
 	// last agent takes the server down with its session (exit-empty).
 	if errors.Is(err, errTmuxSessionNotFound) || tmuxServerNotRunning(err) || (err == nil && pane.state == paneProbeDead) {
-		timing.orphanTeardown = t.exists(callerPID) && !callerHasHarnessAncestor(t, callerPID)
+		timing.orphanTeardown = t.exists(callerPID) && !callerHasPanedHarness(t, callerPID)
 	}
 	switch {
 	case err != nil:
@@ -2007,10 +2007,11 @@ func proveLaunchPaneCallerIn(t *brokerProcTable, callerPID int, claimedID string
 					"caller pid %d no longer exists; it exited before the proof finished", callerPID)
 				return timing
 			}
-			// Only a caller with no harness left above it: an orphan whose
-			// harness already exited. A live process in another agent's pane
-			// still has its own harness in the ancestry.
-			timing.orphanTeardown = harnessPID == 0
+			// Only a caller with no harness in a pane above it: an orphan
+			// whose harness exited, or is exiting outside its pane. A live
+			// process in another agent's pane still has its own harness and
+			// tmux server in the ancestry (callerHasPanedHarness).
+			timing.orphanTeardown = !callerHasPanedHarness(t, callerPID)
 			return fail(fmt.Sprintf(
 				"pane pid %d is not an ancestor of caller pid %d (walk ended at pid %d after %d hops)",
 				panePID, callerPID, cur, hops))
@@ -2031,22 +2032,42 @@ func proveLaunchPaneCallerIn(t *brokerProcTable, callerPID int, claimedID string
 		"pane pid %d not found within %d ancestors of caller pid %d", panePID, maxAncestorHops, callerPID))
 }
 
-// callerHasHarnessAncestor reports whether a harness process sits anywhere
-// in the caller's ancestry, the caller included. A live hook process with
-// none above it has outlived its harness.
-func callerHasHarnessAncestor(t *brokerProcTable, callerPID int) bool {
+// callerHasPanedHarness reports whether the caller still runs under a live
+// harness inside a tmux pane: a harness process somewhere in its ancestry,
+// the caller included, and a tmux server above that. A hook process for
+// which this is false has outlived its agent. Either its harness has exited
+// and it was reparented away, or the harness itself is the orphan: Claude
+// Code fires SessionEnd on its way out, after its pane is gone, while it is
+// still alive under init. Since #4606 a native install counts as a harness,
+// so that last case shows a harness above the caller, and only the missing
+// pane tells it apart from a live process in another agent's pane, which
+// always has that agent's tmux server above it.
+//
+// It classifies a refusal only: a caller it calls orphaned is still refused.
+func callerHasPanedHarness(t *brokerProcTable, callerPID int) bool {
 	cur := callerPID
+	harness := false
 	for range 256 {
 		if cur <= 1 {
 			return false
 		}
-		if t.harnessName(cur) != "" {
+		if !harness && t.harnessName(cur) != "" {
+			harness = true
+		}
+		if harness && isTmuxServerName(t.entry(cur).name) {
 			return true
 		}
 		cur = t.parent(cur)
 	}
 	// Deeper than any real tree: do not call it an orphan.
 	return true
+}
+
+// isTmuxServerName reports whether a process name read for the ancestry walk
+// is tmux's: "tmux: server" from Linux comm, or the executable path's
+// basename "tmux" from macOS ps.
+func isTmuxServerName(name string) bool {
+	return strings.HasPrefix(name, "tmux")
 }
 
 // Indirected so the startup-race regression can pin the kernel/tmux proof
