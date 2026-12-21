@@ -391,6 +391,11 @@ type snapshotPayload struct {
 	// to be found from the daemon log, and that is the honest limit of
 	// what this can say.
 	BrokerRefusalsUnplaceable int `json:"broker_refusals_unplaceable,omitempty"`
+	// BrokerRefusalsRecent details the refusals behind BrokerRefusalsTotal,
+	// newest first: who each is about, why, and what to do. An agent the
+	// daemon did not resolve is named only with AgentVerified false, shown
+	// as "(claimed, unverified)" (operator ruling, broker_refusals.go).
+	BrokerRefusalsRecent []dashboardBrokerRefusal `json:"broker_refusals_recent,omitempty"`
 	// UsageTabVisible is true while either subscription provider has retained
 	// quota samples or OpenCode has retained provider activity that needs a
 	// coverage warning in the 90-day history window.
@@ -1305,4 +1310,22 @@ func sandboxProfileRefs(snapshot *sandboxpolicy.Snapshot) []sandboxProfileRef {
 		out = append(out, sandboxProfileRef{Scope: string(applied.Scope), Name: name})
 	}
 	return out
+}
+
+// dashboardBrokerRefusal is one refused brokered callback, for the notice.
+type dashboardBrokerRefusal struct {
+	At        string `json:"at"`
+	Endpoint  string `json:"endpoint"`
+	Event     string `json:"event,omitempty"`
+	CallerPID int    `json:"caller_pid"`
+	// Agent is the display name of the agent the refusal is about, "" when
+	// none could be named; AgentVerified says whether the daemon resolved it
+	// or the caller only claimed it.
+	Agent         string `json:"agent,omitempty"`
+	AgentID       string `json:"agent_id,omitempty"`
+	AgentVerified bool   `json:"agent_verified,omitempty"`
+	Cause         string `json:"cause"`
+	Reason        string `json:"reason"`
+	Hint          string `json:"hint"`
+	Detail        string `json:"detail,omitempty"`
 }

@@ -510,3 +510,133 @@ func TestNoteCallerGone_InfoDoesNotSwallowAWarn(t *testing.T) {
 
 	assert.Contains(t, logs.String(), `"level":"WARN"`, "got %s", logs.String())
 }
+
+// A refusal ends with the launch that made it. Stopping an agent hid it
+// (session gone) and restarting under the same tmux session name used to
+// bring it back, so the notice appeared on every start of an agent that had
+// refused anything at its previous shutdown.
+func TestBrokerRefusals_ARestartedSessionDoesNotReviveItsRefusals(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0)
+	r := newTestRefusalRecorder(&now)
+	panes := map[string]brokerPaneEntry{"bd1ed35b": {panePID: 100, panes: 1, generation: "gen-1"}}
+	r.panes = func() map[string]brokerPaneEntry { return panes }
+
+	r.refuseUnplaceable("hook: failed live-pane proof", brokerRefusalContext{Endpoint: "/v1/whoami/hook", CallerPID: 11, claimedTmux: "bd1ed35b"})
+	total, _ := r.counts()
+	require.Equal(t, 1, total, "counted while its launch runs")
+
+	panes = map[string]brokerPaneEntry{}
+	total, _ = r.counts()
+	require.Equal(t, 0, total, "stopped: the session is gone")
+
+	panes = map[string]brokerPaneEntry{"bd1ed35b": {panePID: 200, panes: 1, generation: "gen-2"}}
+	total, _ = r.counts()
+	assert.Equal(t, 0, total, "restarted under the same name: the earlier launch's refusal stays gone")
+	assert.Empty(t, r.recentRefusals(), "and is not listed either")
+
+	// Recorded after the proof's own probe found its pane gone (a
+	// shutdown's last hook): it never counts, whatever runs under that name
+	// later.
+	panes = map[string]brokerPaneEntry{}
+	r.refuseUnplaceable("hook: failed live-pane proof", brokerRefusalContext{Endpoint: "/v1/whoami/hook", CallerPID: 12, claimedTmux: "bd1ed35b", claimedPaneGone: true})
+	panes = map[string]brokerPaneEntry{"bd1ed35b": {panePID: 300, panes: 1, generation: "gen-3"}}
+	total, _ = r.counts()
+	assert.Equal(t, 0, total)
+
+	// A refusal of the live launch still counts.
+	r.refuseUnplaceable("hook: failed live-pane proof", brokerRefusalContext{Endpoint: "/v1/whoami/hook", CallerPID: 13, claimedTmux: "bd1ed35b"})
+	total, _ = r.counts()
+	assert.Equal(t, 1, total)
+
+	panes = nil
+	total, _ = r.counts()
+	assert.Equal(t, 3, total, "an unreadable tmux must not hide anything")
+}
+
+// The shared pane cache can be a launch behind right after a restart. A
+// refusal in those first seconds is stamped from the proof's own probe, so it
+// is not lost; and a cache that has not seen the session yet stamps nothing
+// rather than "gone".
+func TestBrokerRefusals_AStaleCacheDoesNotLoseANewLaunchsRefusal(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0)
+	r := newTestRefusalRecorder(&now)
+	stale := map[string]brokerPaneEntry{"bd1ed35b": {panePID: 100, panes: 1, generation: "gen-1"}}
+	panes := stale
+	r.panes = func() map[string]brokerPaneEntry { return panes }
+
+	// The cache still shows the old launch; the proof probed the new one.
+	r.refuseUnplaceable("hook: failed live-pane proof", brokerRefusalContext{Endpoint: "/v1/whoami/hook", CallerPID: 11, claimedTmux: "bd1ed35b", claimedPaneGen: "gen-2"})
+	// The cache has not seen the new launch at all, and the proof saw no pane.
+	panes = map[string]brokerPaneEntry{}
+	r.refuseUnplaceable("hook: failed live-pane proof", brokerRefusalContext{Endpoint: "/v1/whoami/hook", CallerPID: 12, claimedTmux: "bd1ed35b"})
+
+	panes = map[string]brokerPaneEntry{"bd1ed35b": {panePID: 200, panes: 1, generation: "gen-2"}}
+	total, _ := r.counts()
+	assert.Equal(t, 2, total, "both belong to the launch now running")
+	assert.Len(t, r.recentRefusals(), 2)
+}
+
+// A flood shed before identity counts, but cannot push the refusals that
+// name an agent out of the notice's details.
+func TestBrokerRefusals_RateLimitedRefusalsStayOutOfTheDetails(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0)
+	r := newTestRefusalRecorder(&now)
+	r.panes = func() map[string]brokerPaneEntry { return nil }
+	r.refuseUnplaceable("hook: failed live-pane proof", brokerRefusalContext{
+		Endpoint: "/v1/whoami/hook", CallerPID: 21, Cause: refusalCauseOutsidePane,
+		Subject: brokerRefusalSubject{Conv: "conv-lead"},
+	})
+	for i := range brokerRefusalRecentMax * 2 {
+		r.refuseUnplaceable("hook: caller could not be placed", brokerRefusalContext{Endpoint: "/v1/whoami/hook", CallerPID: 100 + i, rateLimited: true})
+	}
+	total, _ := r.counts()
+	assert.Equal(t, 1+brokerRefusalRecentMax*2, total)
+	recent := r.recentRefusals()
+	require.Len(t, recent, 1)
+	assert.Equal(t, "conv-lead", recent[0].Subject.Conv)
+}
+
+// The notice names who and why: a daemon-resolved agent plainly, a claimed
+// one labelled unverified (operator ruling), each with the daemon's reason.
+func TestBrokerRefusals_RecentNamesTheAgentAndTheReason(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0)
+	r := newTestRefusalRecorder(&now)
+	r.panes = func() map[string]brokerPaneEntry { return nil }
+
+	r.refuseUnplaceable("hook: failed live-pane proof", brokerRefusalContext{
+		Endpoint: "/v1/whoami/hook", Event: "Stop", CallerPID: 21, Cause: refusalCauseOutsidePane,
+		Subject: brokerRefusalSubject{Conv: "conv-lead", Harness: "claude"},
+	})
+	now = now.Add(time.Second)
+	r.refuseAttributed("hook: claimed session id disagrees with the resolved row", brokerRefusalContext{
+		Endpoint: "/v1/whoami/hook", CallerPID: 22, Resolved: "row-w", Cause: refusalCauseClaimMismatch,
+		Subject: brokerRefusalSubject{Conv: "conv-worker", Harness: "codex", Verified: true},
+	})
+	now = now.Add(time.Second)
+	r.refuseUnplaceable("statusline: caller could not be placed", brokerRefusalContext{
+		Endpoint: "/v1/whoami/statusline", CallerPID: 23, Cause: refusalCauseUnplaced,
+		Subject: brokerRefusalSubject{Conv: "conv-not-listed"},
+	})
+
+	rows := dashboardBrokerRefusalsRecent(r.recentRefusals(), []dashboardAgent{
+		{ConvID: "conv-lead", AgentID: "agt_lead", Title: "lead"},
+		{ConvID: "conv-worker", AgentID: "agt_worker", Title: "worker-2"},
+	})
+	require.Len(t, rows, 3)
+	assert.Equal(t, "/v1/whoami/statusline", rows[0].Endpoint, "newest first")
+	assert.Empty(t, rows[0].Agent, "a conv the snapshot does not list stays unnamed")
+	assert.Equal(t, "worker-2", rows[1].Agent)
+	assert.True(t, rows[1].AgentVerified)
+	assert.Equal(t, "lead", rows[2].Agent)
+	assert.False(t, rows[2].AgentVerified, "a claim is never presented as verified")
+	assert.Equal(t, "its Claude Code is running outside its tclaude pane", rows[2].Reason)
+	assert.Contains(t, rows[2].Hint, "restart the agent from tclaude")
+	assert.Equal(t, "Stop", rows[2].Event)
+
+	// No badge from a claim: only the daemon-resolved row is attributed.
+	assert.Nil(t, r.forSession("conv-lead"))
+	require.NotNil(t, r.forSession("row-w"))
+
+	r.dismiss()
+	assert.Empty(t, r.recentRefusals(), "a dismissal clears the details with the notice")
+}

@@ -94,7 +94,7 @@ func brokerAuthenticate(w http.ResponseWriter, r *http.Request, kind brokerKind)
 	if checkBrokerRate(endpoint, preProofKey, brokerPreIdentityRatePerSecond).Reject {
 		if row == nil {
 			brokerRefusals.refuseUnplaceable(kind.noun+": caller could not be placed",
-				brokerRefusalContext{Endpoint: endpoint, CallerPID: p.PID})
+				brokerRefusalContext{Endpoint: endpoint, CallerPID: p.PID, rateLimited: true})
 		}
 		writeError(w, http.StatusTooManyRequests, "rate", "too many requests before identity verification")
 		return nil
@@ -153,6 +153,13 @@ func brokerAuthenticate(w http.ResponseWriter, r *http.Request, kind brokerKind)
 	proofDetail := proof.detail
 	refusal.Detail = proofDetail
 	refusal.claimedTmux = proof.claimedTmux
+	refusal.claimedPaneGen, refusal.claimedPaneGone = proof.claimedPaneGen, proof.cause == refusalCausePaneGone
+	refusal.Cause = proof.cause
+	// The claimed row, for naming only: labelled unverified, never badged.
+	refusal.Subject = brokerRefusalSubject{Conv: proof.claimedConv, Harness: proof.claimedHarness}
+	if row != nil && proof.claimedConv == "" {
+		refusal.Subject = brokerRefusalSubject{Conv: row.ConvID, Harness: row.Harness}
+	}
 	layerClaim := proof.layerClaim
 	switch {
 	case proof.callerGone:
@@ -179,8 +186,23 @@ func brokerAuthenticate(w http.ResponseWriter, r *http.Request, kind brokerKind)
 		brokerRefusals.noteOrphanedSessionEnd(refusal)
 		writeError(w, http.StatusForbidden, "auth", "claimed tclaude’s sandbox session does not own this caller")
 		return nil
+	case layerClaim && endpoint == "/v1/whoami/statusline" &&
+		(proof.cause == refusalCauseOutsidePane || proof.cause == refusalCausePaneGone) &&
+		!callerHasHarness(procs, p.PID):
+		// A status-line render its harness abandoned: no harness anywhere
+		// above the command, which lives on under init. The next render
+		// replaces it. Still refused (it proves nothing), not badged.
+		brokerRefusals.noteAbandonedStatusline(refusal)
+		writeError(w, http.StatusForbidden, "auth", "claimed tclaude’s sandbox session does not own this caller")
+		return nil
 	case layerClaim:
 		if row != nil {
+			refusal.Subject = brokerRefusalSubject{Conv: row.ConvID, Harness: row.Harness, Verified: true}
+			if claimed != row.ID {
+				// The proof's cause describes the CLAIMED session's pane,
+				// not the resolved agent's; say what is true of the latter.
+				refusal.Cause = refusalCauseClaimMismatch
+			}
 			brokerRefusals.refuseAttributed(
 				kind.noun+": claimed tclaude’s sandbox session failed live-pane proof", refusal)
 		} else {
@@ -189,12 +211,14 @@ func brokerAuthenticate(w http.ResponseWriter, r *http.Request, kind brokerKind)
 		writeError(w, http.StatusForbidden, "auth", "claimed tclaude’s sandbox session does not own this caller")
 		return nil
 	case row == nil:
+		refusal.Cause = refusalCauseUnplaced
 		brokerRefusals.refuseUnplaceable(
 			brokerClaimReason(kind.noun+": caller could not be placed", claimed, proofDetail), refusal)
 		writeError(w, http.StatusForbidden, "auth",
 			"could not resolve a session row for this caller; refusing to apply its "+kind.noun)
 		return nil
 	case isTclaudeLayerRow(row):
+		refusal.Cause = refusalCauseOmittedClaim
 		// The resolved row IS a layer row, so this is very likely the
 		// caller's own session; but a layer claim that did not PROVE is not
 		// trusted to attribute, so it stays unplaceable. The log line still
@@ -208,6 +232,8 @@ func brokerAuthenticate(w http.ResponseWriter, r *http.Request, kind brokerKind)
 		// Identity DID resolve here, so the refusal is attributed to the
 		// row the DAEMON concluded — never to the claimed one, which is
 		// the caller's own string. See broker_refusals.go.
+		refusal.Cause = refusalCauseClaimMismatch
+		refusal.Subject = brokerRefusalSubject{Conv: row.ConvID, Harness: row.Harness, Verified: true}
 		brokerRefusals.refuseAttributed(kind.noun+": claimed session id disagrees with the resolved row", refusal)
 		writeError(w, http.StatusForbidden, "auth",
 			"claimed session id does not match the session resolved for this caller")

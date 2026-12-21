@@ -1880,6 +1880,19 @@ type layerProof struct {
 	// claim loaded one. Caller-selected; used only to decide whether a
 	// refusal's owner is still alive (brokerCallerOwner), never to attribute.
 	claimedTmux string
+	// claimedConv and claimedHarness are the conversation and harness of
+	// the claimed row, when the claim loaded one. Caller-selected like
+	// claimedTmux: the dashboard may name them only labelled unverified
+	// (broker_refusals.go), never badge a row from them.
+	claimedConv, claimedHarness string
+	// claimedPaneGen is the launch generation of the claimed session's live
+	// pane as the proof's own probe saw it ("" when the probe did not see a
+	// live pane). With cause refusalCausePaneGone it is what a refusal's
+	// owner is stamped from (brokerOwnerKey), not the shared pane cache.
+	claimedPaneGen string
+	// cause classifies why a proof FAILED, for the dashboard's reason text;
+	// refusalCauseOther when no finer class applies.
+	cause brokerRefusalCause
 	// detail spells out why a proof FAILED, for the daemon log. Empty on
 	// success and when layerClaim is false, except for a row-load error,
 	// which the call site wants to distinguish from "no such row".
@@ -1937,7 +1950,7 @@ func proveLaunchPaneCallerIn(t *brokerProcTable, callerPID int, claimedID string
 	row, err := db.LoadSession(claimedID)
 	lap(&timing.dbDur)
 	if row != nil {
-		timing.claimedTmux = row.TmuxSession
+		timing.claimedTmux, timing.claimedConv, timing.claimedHarness = row.TmuxSession, row.ConvID, row.Harness
 	}
 	if err != nil || row == nil || (layerOnly && !isTclaudeLayerRow(row)) {
 		// Not a layer claim as far as the proof is concerned, but a LoadSession
@@ -1951,6 +1964,9 @@ func proveLaunchPaneCallerIn(t *brokerProcTable, callerPID int, claimedID string
 	}
 	fail := func(detail string) layerProof {
 		timing.layerClaim, timing.detail = true, detail
+		if timing.cause == "" {
+			timing.cause = refusalCauseOther
+		}
 		return timing
 	}
 	if row.TmuxSession == "" {
@@ -1973,7 +1989,11 @@ func proveLaunchPaneCallerIn(t *brokerProcTable, callerPID int, claimedID string
 	// Gone includes a tmux server that is no longer running: retiring the
 	// last agent takes the server down with its session (exit-empty).
 	if errors.Is(err, errTmuxSessionNotFound) || tmuxServerNotRunning(err) || (err == nil && pane.state == paneProbeDead) {
+		timing.cause = refusalCausePaneGone
 		timing.orphanTeardown = t.exists(callerPID) && !callerHasPanedHarness(t, callerPID)
+	}
+	if err == nil && pane.state == paneProbeLive {
+		timing.claimedPaneGen = pane.generation
 	}
 	switch {
 	case err != nil:
@@ -1985,6 +2005,7 @@ func proveLaunchPaneCallerIn(t *brokerProcTable, callerPID int, claimedID string
 	case pane.generation == "":
 		return fail(fmt.Sprintf("pane of tmux session %q carries no launch generation", row.TmuxSession))
 	case pane.generation != identity.Generation:
+		timing.cause = refusalCauseStaleLaunch
 		return fail(fmt.Sprintf("pane generation %q does not match the row's launch generation %q",
 			pane.generation, identity.Generation))
 	}
@@ -2012,6 +2033,7 @@ func proveLaunchPaneCallerIn(t *brokerProcTable, callerPID int, claimedID string
 			// process in another agent's pane still has its own harness and
 			// tmux server in the ancestry (callerHasPanedHarness).
 			timing.orphanTeardown = !callerHasPanedHarness(t, callerPID)
+			timing.cause = refusalCauseOutsidePane
 			return fail(fmt.Sprintf(
 				"pane pid %d is not an ancestor of caller pid %d (walk ended at pid %d after %d hops)",
 				panePID, callerPID, cur, hops))
@@ -2060,6 +2082,24 @@ func callerHasPanedHarness(t *brokerProcTable, callerPID int) bool {
 		cur = t.parent(cur)
 	}
 	// Deeper than any real tree: do not call it an orphan.
+	return true
+}
+
+// callerHasHarness reports whether any harness process is in the caller's
+// ancestry, the caller included. A status-line command with none above it
+// was abandoned by its harness: Claude Code drops an in-flight render when
+// a newer one is due, and the command lives on under init.
+func callerHasHarness(t *brokerProcTable, callerPID int) bool {
+	cur := callerPID
+	for range 256 {
+		if cur <= 1 {
+			return false
+		}
+		if t.harnessName(cur) != "" {
+			return true
+		}
+		cur = t.parent(cur)
+	}
 	return true
 }
 

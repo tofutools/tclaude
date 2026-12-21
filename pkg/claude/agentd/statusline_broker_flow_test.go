@@ -455,3 +455,53 @@ func TestHaiku55StatuslineCostsReachDashboardAndCLI(t *testing.T) {
 	assert.Contains(t, output.String(), "$0.0625")
 	assert.NotContains(t, output.String(), "Haiku 4.5")
 }
+
+// Claude Code drops a status-line render in flight when a newer one is due;
+// the command lives on under init with no harness above it. Its refusal is
+// teardown (logged at info, not counted). A render from a live harness
+// running outside its pane is the real loss: still a WARN, counted, and the
+// notice names the agent it claims, labelled unverified, with the reason.
+func TestStatuslineBroker_AnAbandonedRenderIsNotLostTelemetry(t *testing.T) {
+	t.Cleanup(agentd.ResetBrokerRefusalsForTest())
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	logs := captureDaemonLog(t)
+	f := newFlow(t)
+	haveLayerSession(t, f, slLayerConv, slLayerLabel, "tmux-sl-layer", brokerPanePID)
+	f.HaveEnrolledAgent(slLayerConv)
+	f.HaveGroup("slsquad")
+	f.HaveMember("slsquad", slLayerConv)
+
+	const abandoned, strayRender, strayHarness, strayShell = 9101, 9111, 9110, 9109
+	t.Cleanup(agentd.SetProcTreeForTest(
+		map[int]string{abandoned: "tclaude", strayRender: "tclaude", strayHarness: "claude", strayShell: "bash"},
+		map[int]int{abandoned: 1, strayRender: strayHarness, strayHarness: strayShell, strayShell: 1}))
+	render := func(pid int) int {
+		code, _ := postBrokeredRender(t, f, pid, statusbar.BrokeredRenderRequest{
+			RenderConvID: slLayerConv,
+			Payload:      statuslinePayload(slLayerConv, "Opus", "claude-opus-5-5", "high", 10, 1, 1, 200000, 0),
+			ApplyWrites:  true,
+		})
+		return code
+	}
+
+	require.Equal(t, http.StatusForbidden, render(abandoned), "an abandoned render still proves nothing")
+	assert.Empty(t, refusalLogLines(t, logs), "no WARN for an abandoned render; got %s", logs.String())
+	assert.Contains(t, logs.String(), "ignored a status-line render its harness had abandoned")
+	snap := fetchDashSnapshot(t, agentd.BuildDashboardHandlerForTest())
+	assert.Zero(t, snap.BrokerRefusalsTotal, "not counted as lost telemetry")
+
+	require.Equal(t, http.StatusForbidden, render(strayRender))
+	assert.Len(t, refusalLogLines(t, logs), 1, "a live harness outside its pane is a real loss")
+	snap = fetchDashSnapshot(t, agentd.BuildDashboardHandlerForTest())
+	require.Equal(t, 1, snap.BrokerRefusalsTotal)
+	require.Len(t, snap.BrokerRefusalsRecent, 1)
+	got := snap.BrokerRefusalsRecent[0]
+	assert.Equal(t, "outside_pane", got.Cause)
+	assert.Equal(t, "its Claude Code is running outside its tclaude pane", got.Reason)
+	assert.NotEmpty(t, got.Agent, "the claimed agent is named")
+	assert.False(t, got.AgentVerified, "but only as a claim")
+	row := findDashMember(snap, "slsquad", slLayerConv)
+	require.NotNil(t, row)
+	assert.Equal(t, row.Title, got.Agent)
+	assert.Zero(t, row.State.BrokerRefusals, "and its row is not badged from a claim")
+}

@@ -330,11 +330,12 @@ export function GroupsList({ host, state, actions, processSource = undefined }) 
 // operator hides offline agents or that conv was never in a group. The total
 // makes the condition visible even then.
 //
-// It stays a bare counter. The refused request names a session id, and
-// putting THAT on screen would print an unauthenticated string from a caller
-// the daemon just declined to identify — the same reason it is never allowed
-// to decide which row gets a badge. So the notice says only that it is
-// happening and where to go looking, which is all the daemon honestly knows.
+// It names the agent and the daemon's reason (broker_refusals_recent). An
+// agent the daemon resolved is named outright; one the refused caller only
+// CLAIMED is named labelled "(claimed, unverified)" — operator ruling, Dec
+// 2026 (broker_refusals.go). A claim never decides which row gets a badge,
+// so a forger can put a name here, labelled, but cannot mark a peer's row.
+// Text only: names and details render as text, never markup.
 //
 // The × dismisses the instance on screen. The daemon keeps the dismissal (not
 // localStorage, whose origin changes with the dashboard port) and brings the
@@ -345,6 +346,7 @@ export function BrokerRefusalNotice({ snapshot }) {
   // Hide at once on click rather than waiting for the next 2s poll; cleared
   // when the counts change, so a newer refusal shows without delay.
   const [dismissedAt, setDismissedAt] = useState(null);
+  const [open, setOpen] = useState(false);
   const key = `${total}/${unplaceable}`;
   if (dismissedAt !== null && dismissedAt !== key) setDismissedAt(null);
   if (dismissedAt === key) return null;
@@ -358,17 +360,12 @@ export function BrokerRefusalNotice({ snapshot }) {
   const attributed = Math.max(0, total - unplaceable);
   if (!(total > 0 && (attributed > 0 || unplaceable > 1))) return null;
   const plural = total === 1 ? '' : 's';
+  const recent = Array.isArray(snapshot?.broker_refusals_recent) ? snapshot.broker_refusals_recent : [];
   const title = 'These callbacks carry telemetry — status, cost, context, directory — for some agent, and it is being dropped;'
     + ' the affected agent keeps working, so nothing else on the dashboard will look wrong.'
     + ' agentd identifies a brokered caller by walking its process ancestry to a recorded session.'
-    + ' Where that resolved to a row, the row is marked 🚫 — but the resolved row can be a dead session, which you will not see if offline agents are hidden or it was never in a group.'
-    + ' Where it resolved to nothing there is no row to mark at all. Usual causes: a session row recorded against the same pid as a live agent’s pane, a sandboxed agent launched outside tclaude, or a row deleted while its pane kept running.'
+    + ' An agent it resolved that way is named and its row is marked 🚫. An agent the refused caller only claimed is named “(claimed, unverified)” and its row is not marked: the claim is the very thing agentd could not verify.'
     + ' The daemon log records each refusal with the caller pid.';
-  const detail = unplaceable === total
-    ? ` from ${total === 1 ? 'a caller' : 'callers'} it could not place at all`
-    : unplaceable > 0
-      ? ` (${unplaceable} from callers it could not place at all)`
-      : '';
   const dismiss = async () => {
     setDismissedAt(key);
     try {
@@ -379,11 +376,74 @@ export function BrokerRefusalNotice({ snapshot }) {
       setDismissedAt(null);
     }
   };
+  const close = html`<button data-ui-exempt type="button" class="broker-refusal-notice-dismiss" aria-label="Dismiss this warning"
+      title="Dismiss this warning. It comes back if agentd refuses another callback." onClick=${dismiss}>×</button>`;
+  if (!recent.length) {
+    // A daemon that sends no details: the count, as before.
+    const detail = unplaceable === total
+      ? ` from ${total === 1 ? 'a caller' : 'callers'} it could not place at all`
+      : unplaceable > 0
+        ? ` (${unplaceable} from callers it could not place at all)`
+        : '';
+    return html`<div class="broker-refusal-notice" role="status" title=${title}>
+      <span class="broker-refusal-notice-glyph" aria-hidden="true">🚫</span>
+      <span>agentd refused ${total} brokered callback${plural}${detail} in the last 15 minutes — telemetry for at least one agent is being lost. Look for a 🚫 on an agent row; if there is none, the affected row is hidden or unplaceable, and the daemon log has the caller pid.</span>
+      ${close}
+    </div>`;
+  }
+  const newest = recent[0];
+  const reasons = new Set(recent.map((r) => r.reason));
   return html`<div class="broker-refusal-notice" role="status" title=${title}>
     <span class="broker-refusal-notice-glyph" aria-hidden="true">🚫</span>
-    <span>agentd refused ${total} brokered callback${plural}${detail} in the last 15 minutes — telemetry for at least one agent is being lost. Look for a 🚫 on an agent row; if there is none, the affected row is hidden or unplaceable, and the daemon log has the caller pid.</span>
-    <button data-ui-exempt type="button" class="broker-refusal-notice-dismiss" aria-label="Dismiss this warning"
-      title="Dismiss this warning. It comes back if agentd refuses another callback." onClick=${dismiss}>×</button>
+    <span class="broker-refusal-notice-body">agentd refused ${total} brokered callback${plural} in the last 15 minutes — telemetry for <${BrokerRefusalSubjects} recent=${recent} /> is being lost.
+      ${' '}<span class="broker-refusal-reason">Reason: ${newest.reason}</span>${' '}<span class="ui-hint">(${newest.hint})</span>.${reasons.size > 1 ? ` ${reasons.size - 1} other reason${reasons.size === 2 ? '' : 's'} in the details.` : ''}
+      ${' '}<button data-ui-exempt type="button" class="broker-refusal-notice-toggle" aria-expanded=${open ? 'true' : 'false'}
+        onClick=${() => setOpen(!open)}>${open ? 'Hide details ▴' : 'Details ▾'}</button>
+      ${open && html`<${BrokerRefusalDetails} recent=${recent} />`}
+    </span>
+    ${close}
+  </div>`;
+}
+
+// brokerRefusalAgentKey groups refusals by the agent they name and whether
+// the daemon verified it.
+function brokerRefusalAgentKey(r) {
+  return `${r.agent_verified ? 'v' : 'c'}:${r.agent_id || r.agent || ''}`;
+}
+
+// BrokerRefusalSubjects names the agents behind the refusals, newest first:
+// verified ones plainly, claimed ones labelled unverified.
+function BrokerRefusalSubjects({ recent }) {
+  const seen = new Map();
+  let unnamed = false;
+  for (const r of recent) {
+    if (!r.agent) { unnamed = true; continue; }
+    const k = brokerRefusalAgentKey(r);
+    if (!seen.has(k)) seen.set(k, r);
+  }
+  const named = [...seen.values()];
+  if (!named.length) return 'at least one agent';
+  const shown = named.slice(0, 3);
+  const extra = named.length - shown.length + (unnamed ? 1 : 0);
+  return html`${shown.map((r, i) => html`${i > 0 ? (i === shown.length - 1 && !extra ? ' and ' : ', ') : ''}<span class="broker-refusal-agent">${r.agent}</span>${r.agent_verified ? '' : html` <span class="broker-refusal-unverified">(claimed, unverified)</span>`}`)}${extra > 0 ? ` and ${extra} more` : ''}`;
+}
+
+function brokerRefusalClock(at) {
+  const d = new Date(at);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString([], { hour12: false });
+}
+
+// BrokerRefusalDetails lists each refusal: when, which callback, the agent
+// (claimed or verified), the caller pid and the daemon's reason.
+function BrokerRefusalDetails({ recent }) {
+  return html`<div class="broker-refusal-details">
+    ${recent.map((r) => html`<div class="broker-refusal-detail">
+      <span>${brokerRefusalClock(r.at)}</span>
+      <span>${r.event ? `hook ${r.event}` : 'statusline'}</span>
+      <span>${r.agent ? (r.agent_verified ? r.agent : `claims ${r.agent}`) : 'unnamed caller'}</span>
+      <span>caller pid ${r.caller_pid}</span>
+      <span title=${r.detail || ''}>${r.reason}</span>
+    </div>`)}
   </div>`;
 }
 

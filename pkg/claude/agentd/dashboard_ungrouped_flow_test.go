@@ -42,6 +42,13 @@ type dashSnapshot struct {
 	RetiredTotal              int                `json:"retired_total"`
 	RemoteAccess              dashRemoteAccess   `json:"remote_access"`
 	BrokerRefusalsTotal       int                `json:"broker_refusals_total,omitempty"`
+	BrokerRefusalsRecent      []struct {
+		Endpoint      string `json:"endpoint"`
+		Agent         string `json:"agent"`
+		AgentVerified bool   `json:"agent_verified"`
+		Cause         string `json:"cause"`
+		Reason        string `json:"reason"`
+	} `json:"broker_refusals_recent"`
 	BrokerRefusalsUnplaceable int                `json:"broker_refusals_unplaceable,omitempty"`
 }
 

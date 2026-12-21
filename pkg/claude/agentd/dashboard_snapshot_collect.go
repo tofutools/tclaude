@@ -8,6 +8,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/harness"
 )
 
 // The snapshot's collector steps: the independent list and registry reads,
@@ -175,6 +176,9 @@ func attachSnapshotPRLists(out *snapshotPayload, prs snapshotPRIndex, cfg *confi
 // source, companion cues, access requests and the plugin catalog.
 func attachSnapshotLiveState(out *snapshotPayload, cfg *config.Config, aliveSessions map[string]struct{}) {
 	out.BrokerRefusalsTotal, out.BrokerRefusalsUnplaceable = brokerRefusals.counts()
+	if out.BrokerRefusalsTotal > 0 {
+		out.BrokerRefusalsRecent = dashboardBrokerRefusalsRecent(brokerRefusals.recentRefusals(), out.Agents)
+	}
 	stewardState := permissionsState{
 		Defaults:  out.Permissions.Defaults,
 		Grants:    out.Permissions.Grants,
@@ -225,4 +229,35 @@ func elideUnchangedStatics(out *snapshotPayload, r *http.Request) {
 			out.Permissions.ScopeDimOptions = nil
 		}
 	}
+}
+
+// dashboardBrokerRefusalsRecent turns the recorder's recent refusals into the
+// notice's rows, naming each agent from the snapshot's own agents (no extra
+// read on the poll). A conv the snapshot does not list stays unnamed.
+func dashboardBrokerRefusalsRecent(entries []brokerRefusalEntry, agents []dashboardAgent) []dashboardBrokerRefusal {
+	byConv := make(map[string]*dashboardAgent, len(agents))
+	for i := range agents {
+		byConv[agents[i].ConvID] = &agents[i]
+	}
+	out := make([]dashboardBrokerRefusal, 0, len(entries))
+	for _, e := range entries {
+		name := e.Subject.Harness
+		if name == "" {
+			name = harness.DefaultName
+		}
+		harnessName := "harness"
+		if h, ok := harness.Get(name); ok && h.DisplayName != "" {
+			harnessName = h.DisplayName
+		}
+		reason, hint := brokerRefusalWords(e.Cause, harnessName)
+		row := dashboardBrokerRefusal{
+			At: e.At.UTC().Format(time.RFC3339), Endpoint: e.Endpoint, Event: e.Event, CallerPID: e.CallerPID,
+			Cause: string(e.Cause), Reason: reason, Hint: hint, Detail: e.Detail,
+		}
+		if a := byConv[e.Subject.Conv]; a != nil && e.Subject.Conv != "" {
+			row.Agent, row.AgentID, row.AgentVerified = a.Title, a.AgentID, e.Subject.Verified
+		}
+		out = append(out, row)
+	}
+	return out
 }

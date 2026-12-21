@@ -267,6 +267,8 @@ func TestBrokerRefusals_BadgeTheResolvedRowNeverTheClaimedOne(t *testing.T) {
 		require.Equal(t, http.StatusForbidden, code)
 	}
 
+	f.HaveConvWithTitle(brokerLayerConv, "resolved-agent")
+	f.HaveConvWithTitle(pidReuseOtherConv, "named-peer")
 	f.HaveGroup("refusalsquad")
 	f.HaveMember("refusalsquad", brokerLayerConv)
 	f.HaveMember("refusalsquad", pidReuseOtherConv)
@@ -288,6 +290,16 @@ func TestBrokerRefusals_BadgeTheResolvedRowNeverTheClaimedOne(t *testing.T) {
 	assert.Equal(t, 3, snap.BrokerRefusalsTotal,
 		"but it does count towards the machine-level total, which is what the "+
 			"operator sees when the badged row is one the dashboard is not showing")
+
+	// The notice names the agent the daemon resolved, verified, with a
+	// reason true of THAT agent, and never the peer the request named.
+	require.NotEmpty(t, snap.BrokerRefusalsRecent)
+	for _, r := range snap.BrokerRefusalsRecent {
+		assert.Equal(t, "resolved-agent", r.Agent)
+		assert.True(t, r.AgentVerified)
+		assert.Equal(t, "claim_mismatch", r.Cause, "not the claimed session's pane state")
+		assert.NotEqual(t, "named-peer", r.Agent, "the named peer is not presented as affected")
+	}
 }
 
 // TestBrokerRefusals_UnplaceableIsCountedNotAttributed pins the asymmetry.
