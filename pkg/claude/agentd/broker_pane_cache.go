@@ -96,16 +96,25 @@ func parseBrokerPaneList(out string) map[string]brokerPaneEntry {
 	return table
 }
 
-// cachedBrokerPanes serves the shared table, refreshing it single-flight
-// when it is older than brokerPaneCacheTTL. A failed read leaves the
-// previous table in place (if any) and returns nil for this caller, which
-// is a miss.
+// cachedBrokerPanes serves the shared table. A request never waits on tmux
+// once a table exists: an expired table is served as-is while one
+// background refresh replaces it (stale-while-revalidate). Serving it stale
+// is safe for the reason above: it can only confirm facts fixed for a
+// pane's lifetime, and everything else is a miss the live probe decides.
+// Only the first request after the daemon starts, with no table at all,
+// loads inline (single-flight). A failed read keeps the previous table; on
+// a cold start it is a miss for that caller.
 func cachedBrokerPanes() map[string]brokerPaneEntry {
 	c := &brokerPaneCache
 	for {
 		c.mu.Lock()
-		if c.table != nil && time.Since(c.taken) < brokerPaneCacheTTL {
+		if c.table != nil {
 			t := c.table
+			if time.Since(c.taken) >= brokerPaneCacheTTL && !c.loading {
+				c.loading = true
+				c.done = make(chan struct{})
+				goBackground(func() { refreshBrokerPanes() })
+			}
 			c.mu.Unlock()
 			return t
 		}
@@ -117,23 +126,27 @@ func cachedBrokerPanes() map[string]brokerPaneEntry {
 		}
 		c.loading = true
 		c.done = make(chan struct{})
-		done := c.done
 		c.mu.Unlock()
-
-		table, err := brokerPaneListFn()
-
-		c.mu.Lock()
-		if err == nil && table != nil {
-			c.table, c.taken = table, time.Now()
-		}
-		c.loading = false
-		close(done)
-		c.mu.Unlock()
-		if err != nil {
-			return nil
-		}
-		return table
+		return refreshBrokerPanes()
 	}
+}
+
+// refreshBrokerPanes runs the one list-panes read the caller claimed
+// (c.loading) and publishes it.
+func refreshBrokerPanes() map[string]brokerPaneEntry {
+	c := &brokerPaneCache
+	table, err := brokerPaneListFn()
+	c.mu.Lock()
+	if err == nil && table != nil {
+		c.table, c.taken = table, time.Now()
+	}
+	c.loading = false
+	close(c.done)
+	c.mu.Unlock()
+	if err != nil {
+		return nil
+	}
+	return table
 }
 
 // cachedBrokerPane returns the cached facts for one session when they are

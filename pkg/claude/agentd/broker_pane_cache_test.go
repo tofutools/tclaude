@@ -137,14 +137,59 @@ func TestCachedBrokerPanes_SingleFlightAndFailureIsAMiss(t *testing.T) {
 	assert.True(t, ok)
 	assert.EqualValues(t, 1, reads.Load(), "inside the TTL nothing is re-read")
 
-	// Expire and make the read fail: this caller misses, the old table is kept.
+	// Expire and make the read fail: the caller is served the old table, and
+	// the failed background refresh keeps it.
 	brokerPaneCache.mu.Lock()
 	brokerPaneCache.taken = time.Time{}
 	brokerPaneCache.mu.Unlock()
 	brokerPaneListFn = func() (map[string]brokerPaneEntry, error) { return nil, errors.New("tmux wedged") }
 	_, ok = cachedBrokerPane("s", "g")
-	assert.False(t, ok, "a failed read is a miss, so the probe decides")
+	assert.True(t, ok, "an expired table is still served")
+	waitBackground()
 	brokerPaneCache.mu.Lock()
 	assert.NotNil(t, brokerPaneCache.table, "the previous table survives a failed refresh")
 	brokerPaneCache.mu.Unlock()
+}
+
+// Once a table exists a proof never waits on tmux: an expired table is
+// served at once while ONE background list-panes replaces it, however many
+// proofs arrive meanwhile.
+func TestCachedBrokerPanes_ExpiredTableIsServedWhileOneRefreshRuns(t *testing.T) {
+	prev := brokerPaneListFn
+	t.Cleanup(func() { brokerPaneListFn = prev; resetBrokerPaneCache() })
+	resetBrokerPaneCache()
+	brokerPaneListFn = func() (map[string]brokerPaneEntry, error) {
+		return map[string]brokerPaneEntry{"s": {paneID: "%1", panePID: 5, generation: "old", panes: 1}}, nil
+	}
+	_, ok := cachedBrokerPane("s", "old")
+	require.True(t, ok, "cold start loads inline")
+
+	var reads atomic.Int32
+	release := make(chan struct{})
+	brokerPaneListFn = func() (map[string]brokerPaneEntry, error) {
+		reads.Add(1)
+		<-release // a wedged tmux server
+		return map[string]brokerPaneEntry{"s": {paneID: "%1", panePID: 5, generation: "new", panes: 1}}, nil
+	}
+	brokerPaneCache.mu.Lock()
+	brokerPaneCache.taken = time.Time{}
+	brokerPaneCache.mu.Unlock()
+
+	served := make(chan bool, 20)
+	for range 20 {
+		go func() { _, ok := cachedBrokerPane("s", "old"); served <- ok }()
+	}
+	for range 20 {
+		select {
+		case ok := <-served:
+			assert.True(t, ok, "the stale table answers")
+		case <-time.After(5 * time.Second):
+			t.Fatal("a proof waited on the refresh")
+		}
+	}
+	close(release)
+	waitBackground()
+	assert.EqualValues(t, 1, reads.Load(), "twenty proofs on an expired table start one refresh")
+	_, ok = cachedBrokerPane("s", "new")
+	assert.True(t, ok, "the refreshed table is served afterwards")
 }

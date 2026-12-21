@@ -106,9 +106,12 @@ var procSnapshotCache struct {
 	done    chan struct{}
 }
 
-// cachedProcSnapshot serves the shared snapshot, refreshing it single-flight
-// when it is older than brokerProcSnapshotTTL. Callers arriving during a
-// refresh wait for it rather than forking their own.
+// cachedProcSnapshot serves the shared snapshot. As with the pane cache, a
+// request never waits on ps once a snapshot exists: an expired one is served
+// while one background refresh replaces it. A stale snapshot is safe for the
+// reason brokerProcSnapshotTTL gives (long-lived ancestors do not change,
+// and a pid it does not know falls through to a per-pid read). Only the
+// first request after the daemon starts loads inline (single-flight).
 func cachedProcSnapshot() map[int]procTableEntry {
 	return cachedProcSnapshotOn(runtime.GOOS)
 }
@@ -124,8 +127,13 @@ func cachedProcSnapshotOn(goos string) map[int]procTableEntry {
 	c := &procSnapshotCache
 	for {
 		c.mu.Lock()
-		if c.table != nil && time.Since(c.taken) < brokerProcSnapshotTTL {
+		if c.table != nil {
 			t := c.table
+			if time.Since(c.taken) >= brokerProcSnapshotTTL && !c.loading {
+				c.loading = true
+				c.done = make(chan struct{})
+				goBackground(func() { refreshProcSnapshot() })
+			}
 			c.mu.Unlock()
 			return t
 		}
@@ -137,20 +145,24 @@ func cachedProcSnapshotOn(goos string) map[int]procTableEntry {
 		}
 		c.loading = true
 		c.done = make(chan struct{})
-		done := c.done
 		c.mu.Unlock()
-
-		table := snapshotProcTableFn()
-
-		c.mu.Lock()
-		if table != nil {
-			c.table, c.taken = table, time.Now()
-		}
-		c.loading = false
-		close(done)
-		c.mu.Unlock()
-		return table
+		return refreshProcSnapshot()
 	}
+}
+
+// refreshProcSnapshot runs the one ps the caller claimed (c.loading) and
+// publishes it. A failed read keeps the previous snapshot.
+func refreshProcSnapshot() map[int]procTableEntry {
+	c := &procSnapshotCache
+	table := snapshotProcTableFn()
+	c.mu.Lock()
+	if table != nil {
+		c.table, c.taken = table, time.Now()
+	}
+	c.loading = false
+	close(c.done)
+	c.mu.Unlock()
+	return table
 }
 
 func snapshotProcTable() map[int]procTableEntry {

@@ -135,6 +135,51 @@ func TestBrokerProcTable_NativeClaudeInstall(t *testing.T) {
 	assert.Empty(t, table.harnessName(51), "Linux comm: version-named, not Claude")
 }
 
+// Once a snapshot exists a request never waits on ps: an expired snapshot is
+// served at once while one background ps replaces it.
+func TestCachedProcSnapshot_ExpiredSnapshotIsServedWhileOneRefreshRuns(t *testing.T) {
+	prevSnapshot := snapshotProcTableFn
+	reset := func() {
+		procSnapshotCache.mu.Lock()
+		procSnapshotCache.table, procSnapshotCache.taken = nil, time.Time{}
+		procSnapshotCache.mu.Unlock()
+	}
+	t.Cleanup(func() { snapshotProcTableFn = prevSnapshot; reset() })
+	reset()
+	snapshotProcTableFn = func() map[int]procTableEntry {
+		return map[int]procTableEntry{1: {name: "old", exeName: true}}
+	}
+	require.Equal(t, "old", cachedProcSnapshotOn("darwin")[1].name, "cold start loads inline")
+
+	var forks atomic.Int32
+	release := make(chan struct{})
+	snapshotProcTableFn = func() map[int]procTableEntry {
+		forks.Add(1)
+		<-release // a slow ps
+		return map[int]procTableEntry{1: {name: "new", exeName: true}}
+	}
+	procSnapshotCache.mu.Lock()
+	procSnapshotCache.taken = time.Time{}
+	procSnapshotCache.mu.Unlock()
+
+	served := make(chan string, 20)
+	for range 20 {
+		go func() { served <- cachedProcSnapshotOn("darwin")[1].name }()
+	}
+	for range 20 {
+		select {
+		case name := <-served:
+			assert.Equal(t, "old", name, "the stale snapshot answers")
+		case <-time.After(5 * time.Second):
+			t.Fatal("a request waited on ps")
+		}
+	}
+	close(release)
+	waitBackground()
+	assert.EqualValues(t, 1, forks.Load(), "twenty requests on an expired snapshot start one ps")
+	assert.Equal(t, "new", cachedProcSnapshotOn("darwin")[1].name)
+}
+
 // The whole-table read is the one cost that must not scale with the agent
 // count: N concurrent requests inside the TTL share ONE snapshot.
 func TestCachedProcSnapshot_IsSingleFlightWithinTTL(t *testing.T) {
