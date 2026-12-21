@@ -83,6 +83,7 @@ func tclaudeLayerWinchRelayCmd() *cobra.Command {
 			winch := make(chan os.Signal, 1)
 			signal.Notify(winch, syscall.SIGWINCH)
 			defer signal.Stop(winch)
+			defer survivePaneTerminalInterrupts()()
 
 			code, err := runTclaudeLayerWinchRelay(args, winch, binding)
 			if err != nil {
@@ -262,6 +263,15 @@ func runTclaudeLayerWinchRelay(
 	child.Stdin = os.Stdin
 	child.Stdout = os.Stdout
 	child.Stderr = os.Stderr
+	// Bubblewrap leaves the pane's foreground process group. A terminal ^C
+	// or ^\ is sent to that group, and bubblewrap handles neither: it would die,
+	// and --die-with-parent would SIGKILL the harness it runs (see
+	// survivePaneTerminalInterrupts). The harness never shares that group
+	// anyway (--new-session), so nothing it should receive is lost, and
+	// bubblewrap does not read the terminal. A hard stop still reaches it:
+	// anything that kills this relay kills bubblewrap through
+	// --die-with-parent.
+	child.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	// ExtraFiles are installed consecutively from fd 3. Bubblewrap owns fd 3
 	// for its status stream; the engine's sealed descriptors follow it.
 	// Every --file/--ro-bind-data operation names its descriptor explicitly,
