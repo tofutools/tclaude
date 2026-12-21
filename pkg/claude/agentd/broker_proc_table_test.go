@@ -145,11 +145,11 @@ func TestBrokerProcTable_ReusedSnapshotPidIsReadLive(t *testing.T) {
 	ids := map[int]string{10: "t1", 20: "t1"}
 	prevID := brokerProcessStartIdentity
 	t.Cleanup(func() { brokerProcessStartIdentity = prevID })
-	brokerProcessStartIdentity = func(pid int) (string, error) {
+	brokerProcessStartIdentity = func(pid int) (string, time.Time, error) {
 		if id, ok := ids[pid]; ok {
-			return id, nil
+			return id, time.Time{}, nil
 		}
-		return "", errors.New("no such process")
+		return "", time.Time{}, errors.New("no such process")
 	}
 	brokerProcSnapshot = func() map[int]procTableEntry {
 		return map[int]procTableEntry{

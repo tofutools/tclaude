@@ -169,9 +169,10 @@ func cachedProcSnapshotOn(goos string) map[int]procTableEntry {
 // publishes it, or drops the snapshot when the read failed.
 func refreshProcSnapshot() map[int]procTableEntry {
 	c := &procSnapshotCache
+	listedAt := time.Now()
 	table := snapshotProcTableFn()
 	for pid, e := range table {
-		e.startID = stampStartID(pid)
+		e.startID = stampStartID(pid, listedAt)
 		table[pid] = e
 	}
 	c.mu.Lock()

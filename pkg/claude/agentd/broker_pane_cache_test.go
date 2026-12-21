@@ -218,11 +218,11 @@ func swapStartIdentityForTest(t *testing.T, ids map[int]string) {
 	t.Helper()
 	prev := brokerProcessStartIdentity
 	t.Cleanup(func() { brokerProcessStartIdentity = prev })
-	brokerProcessStartIdentity = func(pid int) (string, error) {
+	brokerProcessStartIdentity = func(pid int) (string, time.Time, error) {
 		if id, ok := ids[pid]; ok {
-			return id, nil
+			return id, time.Time{}, nil
 		}
-		return "", errors.New("no such process")
+		return "", time.Time{}, errors.New("no such process")
 	}
 }
 
@@ -253,4 +253,26 @@ func TestCachedBrokerPane_UnreadableStartIdentityIsAMiss(t *testing.T) {
 	feedBrokerPaneCache(t, map[string]brokerPaneEntry{"s": {paneID: "%1", panePID: 5, generation: "g", panes: 1}})
 	_, ok := cachedBrokerPane("s", "g")
 	assert.False(t, ok)
+}
+
+// A pid reused after tmux listed it but before the refresh read its start
+// identity would pin the new process's identity to the old pane's facts.
+// Such a process started after the listing, so it is stamped unknown and the
+// pane misses until the next refresh.
+func TestCachedBrokerPane_PidReusedDuringTheListingIsAMiss(t *testing.T) {
+	prev := brokerProcessStartIdentity
+	t.Cleanup(func() { brokerProcessStartIdentity = prev })
+	brokerProcessStartIdentity = func(int) (string, time.Time, error) {
+		return "reused", time.Now(), nil // started just now: after the listing
+	}
+	feedBrokerPaneCache(t, map[string]brokerPaneEntry{"s": {paneID: "%1", panePID: 5, generation: "g", panes: 1}})
+	_, ok := cachedBrokerPane("s", "g")
+	assert.False(t, ok, "a process younger than the listing is not proof")
+
+	brokerProcessStartIdentity = func(int) (string, time.Time, error) {
+		return "old", time.Now().Add(-time.Hour), nil
+	}
+	resetBrokerPaneCache()
+	_, ok = cachedBrokerPane("s", "g")
+	assert.True(t, ok, "a process that held the pid through the listing is")
 }

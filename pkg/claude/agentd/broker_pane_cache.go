@@ -62,16 +62,25 @@ type brokerPaneEntry struct {
 // no live process, so the entry is never served.
 const startIDUnknown = "?"
 
-// brokerProcessStartIdentity reads a process's start identity without a
-// subprocess (/proc/<pid>/stat on Linux, sysctl on macOS): the same pid with
-// a different identity is a different process. Indirected for tests, whose
-// process trees are synthetic.
-var brokerProcessStartIdentity = readOneShotOwnerIdentity
+// brokerProcessStartIdentity reads a process's start identity and when it
+// started, without a subprocess (/proc/<pid>/stat on Linux, sysctl on
+// macOS): the same pid with a different identity is a different process.
+// Indirected for tests, whose process trees are synthetic.
+var brokerProcessStartIdentity = readBrokerProcessStart
 
-// stampStartID returns the start identity of pid for a freshly read table.
-func stampStartID(pid int) string {
-	id, err := brokerProcessStartIdentity(pid)
-	if err != nil || id == "" {
+// brokerListStartMargin absorbs clock granularity and small clock steps when
+// stampStartID compares a process's start with the time a table was listed.
+const brokerListStartMargin = time.Second
+
+// stampStartID returns the start identity of pid for a table listed at
+// listedAt. A process that started at or after the listing (less a margin)
+// may have taken the pid after tmux or ps reported its predecessor, so its
+// identity would be pinned to the predecessor's facts: such a pid is stamped
+// unknown and misses until the next refresh. A process that started before
+// the listing held the pid throughout it, so the listed line was its own.
+func stampStartID(pid int, listedAt time.Time) string {
+	id, started, err := brokerProcessStartIdentity(pid)
+	if err != nil || id == "" || !started.Before(listedAt.Add(-brokerListStartMargin)) {
 		return startIDUnknown
 	}
 	return id
@@ -84,7 +93,7 @@ func sameProcessStarted(pid int, startID string) bool {
 	if startID == "" {
 		return true
 	}
-	live, err := brokerProcessStartIdentity(pid)
+	live, _, err := brokerProcessStartIdentity(pid)
 	return err == nil && live != "" && live == startID
 }
 
@@ -181,9 +190,10 @@ func cachedBrokerPanes() map[string]brokerPaneEntry {
 // (c.loading) and publishes it, or drops the table when the read failed.
 func refreshBrokerPanes() map[string]brokerPaneEntry {
 	c := &brokerPaneCache
+	listedAt := time.Now()
 	table, err := brokerPaneListFn()
 	for session, e := range table {
-		e.startID = stampStartID(e.panePID)
+		e.startID = stampStartID(e.panePID, listedAt)
 		table[session] = e
 	}
 	c.mu.Lock()
