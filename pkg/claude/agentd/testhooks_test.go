@@ -2116,7 +2116,7 @@ func SetPowerOnOnlineGraceForTest(d time.Duration) func() {
 // DashboardAssetsVersionForTest exposes the embedded-frontend fingerprint so
 // flow tests can assert /api/snapshot surfaces the exact value the served
 // page was stamped with.
-func DashboardAssetsVersionForTest() string { return dashboardAssetsVersion }
+func DashboardAssetsVersionForTest() string { return dashboardAssetsVersion() }
 
 // SetProcAliveForTest replaces the caller-liveness probe the brokered
 // endpoints use to tell a vanished caller from an ancestry mismatch.

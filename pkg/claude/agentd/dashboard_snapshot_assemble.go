@@ -162,7 +162,7 @@ func assembleSnapshotPayload(r *http.Request, span *perfSpan, p snapshotPreload,
 	out := snapshotPayload{
 		GeneratedAt:          time.Now().Format(time.RFC3339),
 		Version:              buildversion.AppVersion(),
-		AssetsVersion:        dashboardAssetsVersion,
+		AssetsVersion:        dashboardAssetsVersion(),
 		AuthSession:          authSession,
 		PopupBase:            popupBaseURL,
 		UserDefaultModel:     userModel,

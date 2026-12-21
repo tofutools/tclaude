@@ -159,7 +159,7 @@ func TestDashboardTerminals_SoloServesPopout(t *testing.T) {
 // terminal surface, so it intentionally retains the eager script tag.
 func TestDashboardTerminals_XtermCoreIsLazy(t *testing.T) {
 	dashboard := unversionedStatic(string(dashboardIndexHTML()))
-	popout := unversionedStatic(string(terminalsPageHTML))
+	popout := unversionedStatic(string(terminalsPageHTML()))
 	const core = `<script src="/static/third_party/xterm/xterm.min.js"></script>`
 	if strings.Contains(dashboard, core) {
 		t.Error("dashboard must not fetch xterm core before a terminal is requested")

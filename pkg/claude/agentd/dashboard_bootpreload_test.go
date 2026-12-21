@@ -61,7 +61,7 @@ func TestInjectBootPreload_EmitsLinksAndTotal(t *testing.T) {
 	_, phone := bootPreloadSets(dashboardAssetsFS, "phone")
 
 	// The served page names the versioned prefix (dashboard_static.go).
-	linkRe := regexp.MustCompile(`<link rel="modulepreload" href="` + regexp.QuoteMeta(dashboardStaticBase) + `([^"]+)">`)
+	linkRe := regexp.MustCompile(`<link rel="modulepreload" href="` + regexp.QuoteMeta(dashboardStaticBase()) + `([^"]+)">`)
 	links := linkRe.FindAllStringSubmatch(out, -1)
 	if len(links) != len(mods) {
 		t.Fatalf("emitted %d modulepreload links, expected %d", len(links), len(mods))
@@ -88,8 +88,8 @@ func TestInjectBootPreload_EmitsLinksAndTotal(t *testing.T) {
 			t.Fatalf("layout list has %d modules, want %d (non-empty)", len(got), len(want))
 		}
 		for j, href := range got {
-			if href != dashboardStaticBase+want[j] {
-				t.Errorf("layout module %d = %s, want %s", j, href, dashboardStaticBase+want[j])
+			if href != dashboardStaticBase()+want[j] {
+				t.Errorf("layout module %d = %s, want %s", j, href, dashboardStaticBase()+want[j])
 			}
 		}
 	}

@@ -32,7 +32,8 @@ import (
 //     to every client that accepts gzip.
 
 // dashboardStaticBase is the versioned asset prefix the served pages use.
-var dashboardStaticBase = "/static/v-" + dashboardAssetsVersion + "/"
+// Lazy because it is derived from the lazy dashboardAssetsVersion.
+var dashboardStaticBase = sync.OnceValue(func() string { return "/static/v-" + dashboardAssetsVersion() + "/" })
 
 // dashboardStaticImmutable is the Cache-Control of a current versioned asset.
 // private, not public: the assets sit behind the dashboard's auth, so a shared
@@ -42,7 +43,7 @@ const dashboardStaticImmutable = "private, max-age=31536000, immutable"
 // versionStaticRefs rewrites a page's quoted absolute "/static/ references
 // (attributes and the import map) to the versioned prefix.
 func versionStaticRefs(html []byte) []byte {
-	return bytes.ReplaceAll(html, []byte(`"/static/`), []byte(`"`+dashboardStaticBase))
+	return bytes.ReplaceAll(html, []byte(`"/static/`), []byte(`"`+dashboardStaticBase()))
 }
 
 // splitStaticVersion splits a /static/ request path (prefix already stripped)
@@ -85,7 +86,7 @@ func handleDashboardStatic() http.Handler {
 			return
 		}
 		version, asset, versioned := splitStaticVersion(rest)
-		if versioned && version == dashboardAssetsVersion {
+		if versioned && version == dashboardAssetsVersion() {
 			w.Header().Set("Cache-Control", dashboardStaticImmutable)
 		} else {
 			w.Header().Set("Cache-Control", "no-store")

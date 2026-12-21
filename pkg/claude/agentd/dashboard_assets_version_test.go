@@ -14,17 +14,17 @@ import (
 // silently drop one and leave upgraded daemons serving to stale pages.
 
 func TestDashboardAssetsVersion_ShapeAndDeterminism(t *testing.T) {
-	if !regexp.MustCompile(`^[0-9a-f]{16}$`).MatchString(dashboardAssetsVersion) {
-		t.Fatalf("dashboardAssetsVersion = %q, want 16 lowercase hex chars", dashboardAssetsVersion)
+	if !regexp.MustCompile(`^[0-9a-f]{16}$`).MatchString(dashboardAssetsVersion()) {
+		t.Fatalf("dashboardAssetsVersion() = %q, want 16 lowercase hex chars", dashboardAssetsVersion())
 	}
-	if again := computeDashboardAssetsVersion(); again != dashboardAssetsVersion {
-		t.Errorf("fingerprint not deterministic: %q then %q", dashboardAssetsVersion, again)
+	if again := computeDashboardAssetsVersion(); again != dashboardAssetsVersion() {
+		t.Errorf("fingerprint not deterministic: %q then %q", dashboardAssetsVersion(), again)
 	}
 }
 
 func TestDashboardIndexHTML_StampedWithAssetsVersion(t *testing.T) {
 	html := string(dashboardIndexHTML())
-	meta := fmt.Sprintf(`<meta name="tclaude-assets-version" content="%s">`, dashboardAssetsVersion)
+	meta := fmt.Sprintf(`<meta name="tclaude-assets-version" content="%s">`, dashboardAssetsVersion())
 	if !strings.Contains(html, meta) {
 		t.Errorf("served dashboard HTML missing the assets-version meta stamp %q", meta)
 	}

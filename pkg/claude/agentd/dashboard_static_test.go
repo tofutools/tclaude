@@ -118,8 +118,8 @@ func TestDashboardStatic_ContainsTraversal(t *testing.T) {
 func TestDashboardStatic_VersionedIsImmutable(t *testing.T) {
 	cookie, origin := withDashboardAuthForTest(t)
 	for _, tc := range []struct{ path, cache string }{
-		{dashboardStaticBase + "js/dashboard.js", dashboardStaticImmutable},
-		{dashboardStaticBase + "tclaude-icon.svg", dashboardStaticImmutable},
+		{dashboardStaticBase() + "js/dashboard.js", dashboardStaticImmutable},
+		{dashboardStaticBase() + "tclaude-icon.svg", dashboardStaticImmutable},
 		{"/static/v-0000000000000000/js/dashboard.js", "no-store"},
 	} {
 		rec := httptest.NewRecorder()
@@ -131,7 +131,7 @@ func TestDashboardStatic_VersionedIsImmutable(t *testing.T) {
 			t.Errorf("GET %s: Cache-Control %q, want %q", tc.path, cc, tc.cache)
 		}
 	}
-	for _, p := range []string{dashboardStaticBase, dashboardStaticBase + "js/", "/static/v-" + dashboardAssetsVersion, dashboardStaticBase + "../dashboard.go"} {
+	for _, p := range []string{dashboardStaticBase(), dashboardStaticBase() + "js/", "/static/v-" + dashboardAssetsVersion(), dashboardStaticBase() + "../dashboard.go"} {
 		rec := httptest.NewRecorder()
 		handleDashboardStatic().ServeHTTP(rec, authedStaticRequest(p, cookie, origin))
 		if rec.Code != http.StatusNotFound {
@@ -147,7 +147,7 @@ func TestDashboardStatic_Gzip(t *testing.T) {
 	cookie, origin := withDashboardAuthForTest(t)
 	want := mustReadFS(dashboardAssetsFS, "js/dashboard.js")
 
-	req := authedStaticRequest(dashboardStaticBase+"js/dashboard.js", cookie, origin)
+	req := authedStaticRequest(dashboardStaticBase()+"js/dashboard.js", cookie, origin)
 	req.Header.Set("Accept-Encoding", "br, gzip, deflate")
 	rec := httptest.NewRecorder()
 	handleDashboardStatic().ServeHTTP(rec, req)
@@ -173,7 +173,7 @@ func TestDashboardStatic_Gzip(t *testing.T) {
 	}
 
 	for _, enc := range []string{"", "gzip;q=0"} {
-		req := authedStaticRequest(dashboardStaticBase+"js/dashboard.js", cookie, origin)
+		req := authedStaticRequest(dashboardStaticBase()+"js/dashboard.js", cookie, origin)
 		if enc != "" {
 			req.Header.Set("Accept-Encoding", enc)
 		}
@@ -192,12 +192,12 @@ func TestDashboardStatic_Gzip(t *testing.T) {
 // assets (links, scripts, the import map, the boot preloads) under the
 // versioned prefix only.
 func TestDashboardPages_NameTheVersionedPrefix(t *testing.T) {
-	for name, page := range map[string][]byte{"dashboard.html": dashboardIndexHTML(), "terminals.html": terminalsPageHTML} {
+	for name, page := range map[string][]byte{"dashboard.html": dashboardIndexHTML(), "terminals.html": terminalsPageHTML()} {
 		html := string(page)
-		if strings.Contains(strings.ReplaceAll(html, `"`+dashboardStaticBase, ""), `"/static/`) {
+		if strings.Contains(strings.ReplaceAll(html, `"`+dashboardStaticBase(), ""), `"/static/`) {
 			t.Errorf("%s still names a bare \"/static/ asset", name)
 		}
-		if !strings.Contains(html, `"`+dashboardStaticBase+`js/`) {
+		if !strings.Contains(html, `"`+dashboardStaticBase()+`js/`) {
 			t.Errorf("%s names no versioned module", name)
 		}
 	}
@@ -232,5 +232,5 @@ func TestDashboardJS_NoAbsoluteStaticPaths(t *testing.T) {
 // unversionedStatic maps a served page's versioned asset prefix back to the
 // bare /static/ its source names, for tests that assert on the source paths.
 func unversionedStatic(page string) string {
-	return strings.ReplaceAll(page, dashboardStaticBase, "/static/")
+	return strings.ReplaceAll(page, dashboardStaticBase(), "/static/")
 }

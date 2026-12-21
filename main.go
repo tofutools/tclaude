@@ -4,6 +4,8 @@
 package main
 
 import (
+	"os"
+
 	"github.com/spf13/cobra"
 	"github.com/tofutools/tclaude/pkg/claude"
 	"github.com/tofutools/tclaude/pkg/claude/cli"
@@ -11,7 +13,7 @@ import (
 
 func main() {
 	cli.Main(version, func() *cobra.Command {
-		cmd := claude.Cmd()
+		cmd := claude.CmdForArgs(os.Args[1:])
 		cmd.Use = "tclaude"
 		return cmd
 	})
