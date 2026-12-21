@@ -135,6 +135,24 @@ func GetConvTitleAndPrompt(convID, cwd string) string {
 	return GetConvTitleAndPromptWithFallback(convID, cwd, "")
 }
 
+// IndexedConvTitleAndPrompt is GetConvTitleAndPrompt from the index alone:
+// the exact conv_index row the transcript follower maintains, or "" when the
+// conversation is not indexed yet. It never touches the transcript and never
+// scans the table, so its cost does not grow with the conversation or the
+// history. Hook handling uses it: a hook must not read transcripts, and a
+// notification for a conversation the follower has not reached yet simply
+// goes out without its title.
+func IndexedConvTitleAndPrompt(convID string) string {
+	if convID == "" {
+		return ""
+	}
+	row, err := db.GetConvIndex(convID)
+	if err != nil || row == nil {
+		return ""
+	}
+	return FormatConvTitle(row.CustomTitle, row.Summary, row.FirstPrompt)
+}
+
 // GetConvTitleAndPromptWithFallback is GetConvTitleAndPrompt with a fallback
 // for the title part. The fallback is used only when the conversation has no
 // custom title, and it outranks a generated summary. Session listings use
