@@ -1,10 +1,15 @@
 package agentd
 
-import "net/http"
+import (
+	"net/http"
+	"sync"
+)
 
-// terminalsPageHTML is terminals.html, read once at init — the standalone
+// terminalsPageHTML is terminals.html, built once on first use — the standalone
 // /terminals page handleDashboardTerminals serves.
-var terminalsPageHTML = versionStaticRefs(mustReadFS(dashboardAssetsFS, "terminals.html"))
+var terminalsPageHTML = sync.OnceValue(func() []byte {
+	return versionStaticRefs(mustReadFS(dashboardAssetsFS, "terminals.html"))
+})
 
 // handleDashboardTerminals serves the /terminals route, behind the same auth
 // gate as the dashboard root. It has two jobs, discriminated by the ?solo query:
@@ -60,7 +65,7 @@ func handleDashboardTerminals(w http.ResponseWriter, r *http.Request) {
 func writeTerminalsPage(w http.ResponseWriter) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	_, _ = w.Write(terminalsPageHTML)
+	_, _ = w.Write(terminalsPageHTML())
 }
 
 // writeDashboardPage writes the dashboard SPA index with the standard headers.

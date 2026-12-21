@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"strings"
+	"sync"
 )
 
 // dashboardAssetsVersion fingerprints the embedded dashboard tree (HTML, CSS,
@@ -19,7 +20,12 @@ import (
 // A content hash rather than buildversion.AppVersion() on purpose: unstamped
 // dev builds all report "(devel)", which cannot distinguish an upgrade, and a
 // release whose frontend is unchanged should not force a pointless reload.
-var dashboardAssetsVersion = computeDashboardAssetsVersion()
+//
+// Lazy, not a package var, like dashboardIndexHTML: hashing the ~15 MB tree
+// costs ~12 ms, and every process linking this package (each tclaude CLI
+// call, and each hook and status-line callback) would pay it at init without
+// ever serving the dashboard.
+var dashboardAssetsVersion = sync.OnceValue(computeDashboardAssetsVersion)
 
 func computeDashboardAssetsVersion() string {
 	h := sha256.New()
@@ -62,6 +68,6 @@ func injectAssetsVersion(html []byte) []byte {
 	if !strings.Contains(string(html), assetsVersionMarker) {
 		panic("agentd: dashboard.html is missing the " + assetsVersionMarker + " assets-version marker")
 	}
-	meta := fmt.Sprintf(`<meta name="tclaude-assets-version" content="%s">`, dashboardAssetsVersion)
+	meta := fmt.Sprintf(`<meta name="tclaude-assets-version" content="%s">`, dashboardAssetsVersion())
 	return []byte(strings.Replace(string(html), assetsVersionMarker, meta, 1))
 }

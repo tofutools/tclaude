@@ -34,6 +34,37 @@ import (
 	"github.com/tofutools/tclaude/pkg/federation/hubcmd"
 )
 
+// CmdForArgs returns the root command to run args (os.Args without the
+// program name) under. For the callbacks a harness runs on every hook event
+// and status-line render it builds only the subtree the callback lives in,
+// under a root configured exactly like Cmd's (same --log-level flag and
+// pre-run). Building the full tree costs ~20 ms — hundreds of commands, each
+// with its reflected flag set — and those callbacks run several times a
+// second per agent, so the full tree would be most of their wall time.
+// Anything else, including a callback invoked with a root flag before the
+// subcommand, gets the full tree.
+func CmdForArgs(args []string) *cobra.Command {
+	if sub := hotCallbackSubtree(args); sub != nil {
+		root := &cobra.Command{Use: "claude", Short: "Coding-agent utilities", SilenceUsage: true}
+		root.AddCommand(sub)
+		cli.ConfigureRoot(root)
+		return root
+	}
+	return Cmd()
+}
+
+// hotCallbackSubtree returns the subtree containing the per-event callback
+// args names, or nil when args is not one.
+func hotCallbackSubtree(args []string) *cobra.Command {
+	switch {
+	case len(args) >= 2 && args[0] == "session" && (args[1] == "hook-callback" || args[1] == "status-callback"):
+		return session.Cmd()
+	case len(args) >= 1 && args[0] == "status-bar":
+		return statusbar.Cmd()
+	}
+	return nil
+}
+
 // Cmd returns the claude subcommand for use in other binaries.
 func Cmd() *cobra.Command {
 	agentCmd := agent.Cmd()
