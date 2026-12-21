@@ -163,15 +163,15 @@ func brokerAuthenticate(w http.ResponseWriter, r *http.Request, kind brokerKind)
 		row, harnessPID = proof.row, proof.harnessPID
 		timing.resolved = row.ID
 	case layerClaim && event == "SessionEnd" &&
-		(proof.orphanTeardown || (sessionRecentlyShutDown(claimed) && !callerHasHarnessAncestor(procs, p.PID))):
+		(proof.orphanTeardown || (sessionRecentlyShutDown(claimed) && !callerHasPanedHarness(procs, p.PID))):
 		// The harness's last hook, orphaned: the harness fired SessionEnd on
 		// its way out and exited without waiting, so the hook process was
 		// reparented away from the pane (or the pane is already gone) and
 		// cannot prove it. Recognised from the daemon's own record that the
 		// claimed session is shutting down (session_shutdown.go), or failing
 		// that from what the proof observed. Either way, only for a caller
-		// with no harness above it — a live process in another agent's pane
-		// has one. Still refused
+		// with no harness in a tmux pane above it (callerHasPanedHarness) —
+		// a live process in another agent's pane has one. Still refused
 		// (an orphan proves nothing), but this is ordinary teardown — the
 		// pane exit observer records the exit itself — not a starved agent,
 		// so it is neither badged nor warned about. Only a hook carries an
