@@ -723,7 +723,7 @@ func (p *preparedFilteredNetworkRelay) startPasta(
 		cmd.Env = filteredNetworkHelperEnv()
 		cmd.Stdout = os.Stderr
 		cmd.Stderr = os.Stderr
-		cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
+		cmd.SysProcAttr = filteredNetworkPastaProcAttr()
 		return startFilteredNetworkPasta(cmd, p.PastaPIDFile)
 	}
 	if p.NsenterPath == "" {
@@ -762,8 +762,18 @@ func (p *preparedFilteredNetworkRelay) startPasta(
 	// then execs pasta. pasta remains in the host network namespace until it
 	// joins the live sandbox process's netns in --netns-only mode.
 	cmd.ExtraFiles = []*os.File{ownerFile}
-	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
+	cmd.SysProcAttr = filteredNetworkPastaProcAttr()
 	return startFilteredNetworkPasta(cmd, p.PastaPIDFile)
+}
+
+// filteredNetworkPastaProcAttr ties pasta to the relay (it dies with it) and
+// keeps it out of the pane's foreground process group. pasta runs in the
+// foreground and handles no terminal ^C itself; in that group the soft
+// exit's extra ^C presses would kill it, and the relay, seeing its gateway
+// gone, would kill the sandbox fail-closed while the harness is still
+// shutting down (see survivePaneTerminalInterrupts).
+func filteredNetworkPastaProcAttr() *syscall.SysProcAttr {
+	return &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL, Setpgid: true}
 }
 
 func startFilteredNetworkPasta(

@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -78,9 +79,14 @@ func TestTclaudeLayerTerminalInterruptSmoke(t *testing.T) {
 	t.Cleanup(func() { _ = ptmx.Close() })
 	go func() { _, _ = io.Copy(io.Discard, ptmx) }()
 	exited := make(chan error, 1)
-	go func() { exited <- cmd.Wait() }()
+	var reaped atomic.Bool
+	go func() {
+		err := cmd.Wait()
+		reaped.Store(true)
+		exited <- err
+	}()
 	t.Cleanup(func() {
-		if cmd.ProcessState == nil {
+		if !reaped.Load() {
 			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 		}
 	})

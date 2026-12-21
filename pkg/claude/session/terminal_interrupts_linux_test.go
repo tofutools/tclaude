@@ -76,3 +76,12 @@ func TestTclaudeLayerWinchRelayStartsBwrapOutsideThePaneGroup(t *testing.T) {
 	assert.Equal(t, pid, pgid, "bubblewrap leads its own process group")
 	assert.NotEqual(t, syscall.Getpgrp(), pgid, "and is not in the relay's (the pane's) group")
 }
+
+// The filtered-network gateway runs in the foreground beside the relay. It
+// must die with the relay, and stay out of the pane's foreground group, where
+// the soft exit's extra ^C would kill it and take the sandbox down fail-closed.
+func TestFilteredNetworkPastaLeavesThePaneGroup(t *testing.T) {
+	attr := filteredNetworkPastaProcAttr()
+	assert.True(t, attr.Setpgid, "pasta must not share the pane's foreground process group")
+	assert.Equal(t, syscall.SIGKILL, attr.Pdeathsig, "and must still die with the relay")
+}
