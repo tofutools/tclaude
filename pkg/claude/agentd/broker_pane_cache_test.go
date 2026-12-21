@@ -137,18 +137,36 @@ func TestCachedBrokerPanes_SingleFlightAndFailureIsAMiss(t *testing.T) {
 	assert.True(t, ok)
 	assert.EqualValues(t, 1, reads.Load(), "inside the TTL nothing is re-read")
 
-	// Expire and make the read fail: the caller is served the old table, and
-	// the failed background refresh keeps it.
+	// Expire and make the read fail: the caller is still served the briefly
+	// stale table, but the failed refresh drops it, so a tmux server that
+	// went away is never answered from its last table.
 	brokerPaneCache.mu.Lock()
-	brokerPaneCache.taken = time.Time{}
+	brokerPaneCache.taken = time.Now().Add(-brokerPaneCacheTTL)
 	brokerPaneCache.mu.Unlock()
 	brokerPaneListFn = func() (map[string]brokerPaneEntry, error) { return nil, errors.New("tmux wedged") }
 	_, ok = cachedBrokerPane("s", "g")
-	assert.True(t, ok, "an expired table is still served")
+	assert.True(t, ok, "a briefly stale table is still served")
 	waitBackground()
+	_, ok = cachedBrokerPane("s", "g")
+	assert.False(t, ok, "after a failed refresh the table is gone, so the probe decides")
+}
+
+// A table older than brokerPaneCacheMaxStale is never served: a pane pid in
+// it may since have been reused. The request misses (the live probe decides)
+// and a refresh starts.
+func TestCachedBrokerPanes_TooOldATableIsAMiss(t *testing.T) {
+	reads := feedBrokerPaneCache(t, map[string]brokerPaneEntry{"s": {paneID: "%1", panePID: 5, generation: "g", panes: 1}})
+	_, ok := cachedBrokerPane("s", "g")
+	require.True(t, ok)
 	brokerPaneCache.mu.Lock()
-	assert.NotNil(t, brokerPaneCache.table, "the previous table survives a failed refresh")
+	brokerPaneCache.taken = time.Now().Add(-brokerPaneCacheMaxStale)
 	brokerPaneCache.mu.Unlock()
+	_, ok = cachedBrokerPane("s", "g")
+	assert.False(t, ok, "a table past the staleness bound is not served")
+	waitBackground()
+	assert.EqualValues(t, 2, reads.Load(), "the miss started a refresh")
+	_, ok = cachedBrokerPane("s", "g")
+	assert.True(t, ok, "the refreshed table is served again")
 }
 
 // Once a table exists a proof never waits on tmux: an expired table is
@@ -172,7 +190,7 @@ func TestCachedBrokerPanes_ExpiredTableIsServedWhileOneRefreshRuns(t *testing.T)
 		return map[string]brokerPaneEntry{"s": {paneID: "%1", panePID: 5, generation: "new", panes: 1}}, nil
 	}
 	brokerPaneCache.mu.Lock()
-	brokerPaneCache.taken = time.Time{}
+	brokerPaneCache.taken = time.Now().Add(-brokerPaneCacheTTL)
 	brokerPaneCache.mu.Unlock()
 
 	served := make(chan bool, 20)

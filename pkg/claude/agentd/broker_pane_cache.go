@@ -25,7 +25,8 @@ import (
 // direct probe, so a session spawned or relaunched inside the TTL is still
 // proved against live tmux.
 //
-// Why a stale table is safe here: pane pid and generation are fixed for a
+// Why a briefly stale table is safe here (see brokerPaneCacheMaxStale for
+// the bound): pane pid and generation are fixed for a
 // pane's lifetime. A stale "live" for a pane that just died cannot pass the
 // proof, because a dead pane shell's children are reparented and the pane
 // pid is then not an ancestor of the caller. A stale "absent" or "dead" for
@@ -96,26 +97,35 @@ func parseBrokerPaneList(out string) map[string]brokerPaneEntry {
 	return table
 }
 
-// cachedBrokerPanes serves the shared table. A request never waits on tmux
-// once a table exists: an expired table is served as-is while one
-// background refresh replaces it (stale-while-revalidate). Serving it stale
-// is safe for the reason above: it can only confirm facts fixed for a
-// pane's lifetime, and everything else is a miss the live probe decides.
-// Only the first request after the daemon starts, with no table at all,
-// loads inline (single-flight). A failed read keeps the previous table; on
-// a cold start it is a miss for that caller.
+// brokerPaneCacheMaxStale bounds how old a table may be when served while
+// its refresh runs. Within it, pane facts cannot have changed in a way the
+// proof would miss (a dead pane's pid is not yet anyone's ancestor). Past
+// it a pid may have been reused, so the table is not served at all.
+const brokerPaneCacheMaxStale = 10 * time.Second
+
+// cachedBrokerPanes serves the shared table. A request does not wait on
+// tmux once a table exists: a table older than brokerPaneCacheTTL is served
+// as-is while one background refresh replaces it (stale-while-revalidate),
+// up to brokerPaneCacheMaxStale; an older one is a miss (the live probe
+// decides) while the refresh runs. A failed refresh drops the table, so a
+// tmux server that went away is never answered from its last table. Only a
+// request with no table at all (daemon start, after a failure) loads inline,
+// single-flight; a failed inline read is a miss for that caller.
 func cachedBrokerPanes() map[string]brokerPaneEntry {
 	c := &brokerPaneCache
 	for {
 		c.mu.Lock()
 		if c.table != nil {
-			t := c.table
-			if time.Since(c.taken) >= brokerPaneCacheTTL && !c.loading {
+			t, age := c.table, time.Since(c.taken)
+			if age >= brokerPaneCacheTTL && !c.loading {
 				c.loading = true
 				c.done = make(chan struct{})
 				goBackground(func() { refreshBrokerPanes() })
 			}
 			c.mu.Unlock()
+			if age >= brokerPaneCacheMaxStale {
+				return nil
+			}
 			return t
 		}
 		if c.loading {
@@ -132,13 +142,15 @@ func cachedBrokerPanes() map[string]brokerPaneEntry {
 }
 
 // refreshBrokerPanes runs the one list-panes read the caller claimed
-// (c.loading) and publishes it.
+// (c.loading) and publishes it, or drops the table when the read failed.
 func refreshBrokerPanes() map[string]brokerPaneEntry {
 	c := &brokerPaneCache
 	table, err := brokerPaneListFn()
 	c.mu.Lock()
 	if err == nil && table != nil {
 		c.table, c.taken = table, time.Now()
+	} else {
+		c.table = nil
 	}
 	c.loading = false
 	close(c.done)

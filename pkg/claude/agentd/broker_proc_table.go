@@ -106,12 +106,19 @@ var procSnapshotCache struct {
 	done    chan struct{}
 }
 
+// brokerProcSnapshotMaxStale bounds how old a snapshot may be when served
+// while its refresh runs. Past it a pid in the snapshot may have exited and
+// been reused by a process with a different ancestry, so the snapshot is not
+// served at all and the per-pid reads answer.
+const brokerProcSnapshotMaxStale = 10 * time.Second
+
 // cachedProcSnapshot serves the shared snapshot. As with the pane cache, a
-// request never waits on ps once a snapshot exists: an expired one is served
-// while one background refresh replaces it. A stale snapshot is safe for the
-// reason brokerProcSnapshotTTL gives (long-lived ancestors do not change,
-// and a pid it does not know falls through to a per-pid read). Only the
-// first request after the daemon starts loads inline (single-flight).
+// request does not wait on ps once a snapshot exists: one older than
+// brokerProcSnapshotTTL is served while one background refresh replaces it,
+// up to brokerProcSnapshotMaxStale; an older one is not served (per-pid
+// reads answer) while the refresh runs. A failed refresh drops the
+// snapshot. Only a request with no snapshot at all loads inline,
+// single-flight.
 func cachedProcSnapshot() map[int]procTableEntry {
 	return cachedProcSnapshotOn(runtime.GOOS)
 }
@@ -128,13 +135,16 @@ func cachedProcSnapshotOn(goos string) map[int]procTableEntry {
 	for {
 		c.mu.Lock()
 		if c.table != nil {
-			t := c.table
-			if time.Since(c.taken) >= brokerProcSnapshotTTL && !c.loading {
+			t, age := c.table, time.Since(c.taken)
+			if age >= brokerProcSnapshotTTL && !c.loading {
 				c.loading = true
 				c.done = make(chan struct{})
 				goBackground(func() { refreshProcSnapshot() })
 			}
 			c.mu.Unlock()
+			if age >= brokerProcSnapshotMaxStale {
+				return nil
+			}
 			return t
 		}
 		if c.loading {
@@ -151,13 +161,14 @@ func cachedProcSnapshotOn(goos string) map[int]procTableEntry {
 }
 
 // refreshProcSnapshot runs the one ps the caller claimed (c.loading) and
-// publishes it. A failed read keeps the previous snapshot.
+// publishes it, or drops the snapshot when the read failed.
 func refreshProcSnapshot() map[int]procTableEntry {
 	c := &procSnapshotCache
 	table := snapshotProcTableFn()
 	c.mu.Lock()
+	c.table = table
 	if table != nil {
-		c.table, c.taken = table, time.Now()
+		c.taken = time.Now()
 	}
 	c.loading = false
 	close(c.done)

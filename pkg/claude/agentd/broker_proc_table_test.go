@@ -159,7 +159,7 @@ func TestCachedProcSnapshot_ExpiredSnapshotIsServedWhileOneRefreshRuns(t *testin
 		return map[int]procTableEntry{1: {name: "new", exeName: true}}
 	}
 	procSnapshotCache.mu.Lock()
-	procSnapshotCache.taken = time.Time{}
+	procSnapshotCache.taken = time.Now().Add(-brokerProcSnapshotTTL)
 	procSnapshotCache.mu.Unlock()
 
 	served := make(chan string, 20)
@@ -178,6 +178,26 @@ func TestCachedProcSnapshot_ExpiredSnapshotIsServedWhileOneRefreshRuns(t *testin
 	waitBackground()
 	assert.EqualValues(t, 1, forks.Load(), "twenty requests on an expired snapshot start one ps")
 	assert.Equal(t, "new", cachedProcSnapshotOn("darwin")[1].name)
+
+	// Past the staleness bound the snapshot is not served at all: a pid in
+	// it may since have been reused under another ancestry.
+	procSnapshotCache.mu.Lock()
+	procSnapshotCache.taken = time.Now().Add(-brokerProcSnapshotMaxStale)
+	procSnapshotCache.mu.Unlock()
+	assert.Nil(t, cachedProcSnapshotOn("darwin"), "a snapshot past the bound is not served")
+	waitBackground()
+	assert.EqualValues(t, 2, forks.Load(), "and a refresh started")
+
+	// A failed refresh drops the snapshot.
+	snapshotProcTableFn = func() map[int]procTableEntry { return nil }
+	procSnapshotCache.mu.Lock()
+	procSnapshotCache.taken = time.Now().Add(-brokerProcSnapshotTTL)
+	procSnapshotCache.mu.Unlock()
+	assert.NotNil(t, cachedProcSnapshotOn("darwin"), "a briefly stale snapshot is served")
+	waitBackground()
+	procSnapshotCache.mu.Lock()
+	assert.Nil(t, procSnapshotCache.table, "the failed refresh dropped it")
+	procSnapshotCache.mu.Unlock()
 }
 
 // The whole-table read is the one cost that must not scale with the agent

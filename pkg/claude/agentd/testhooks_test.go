@@ -2176,6 +2176,8 @@ func EnableBrokerPaneCacheForTest() func() {
 func ResetBrokerPaneCacheForTest() { resetBrokerPaneCache() }
 
 func resetBrokerPaneCache() {
+	// A refresh still in flight would publish a table read before the reset.
+	waitBackground()
 	brokerPaneCache.mu.Lock()
 	brokerPaneCache.table, brokerPaneCache.taken = nil, time.Time{}
 	brokerPaneCache.mu.Unlock()
