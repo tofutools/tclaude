@@ -27,6 +27,10 @@ func init() {
 		LaunchEnrollment:         true,
 		PresetSessionID:          PresetSessionIDUUID,
 		CommandInput:             true,
+		// An interactive shell reads ^C through its own nested pty (`script`),
+		// but a one-shot command (InitialPrompt) has nothing reading the
+		// terminal, so only a forwarded signal can interrupt it.
+		ForwardTerminalInterruptsInSandbox: true,
 	})
 }
 

@@ -32,6 +32,28 @@ var terminalInterruptSignals = []os.Signal{syscall.SIGINT, syscall.SIGQUIT}
 // SIGHUP, the soft-exit ladder's SIGTERM and SIGKILL to the pane's group) is
 // untouched.
 func survivePaneTerminalInterrupts() (undo func()) {
+	ch, stop := catchPaneTerminalInterrupts()
+	done := make(chan struct{})
+	go func() {
+		for {
+			select {
+			case <-ch:
+			case <-done:
+				return
+			}
+		}
+	}()
+	return func() {
+		stop()
+		close(done)
+	}
+}
+
+// catchPaneTerminalInterrupts is survivePaneTerminalInterrupts for a wrapper
+// that acts on what it catches (the relay may forward it into the sandbox).
+// Until the caller reads the channel, one signal is buffered and further
+// ones are dropped.
+func catchPaneTerminalInterrupts() (<-chan os.Signal, func()) {
 	// One already ignored stays ignored, and is inherited as before: catching
 	// it here would hand the child the default action instead.
 	var sigs []os.Signal
@@ -44,18 +66,5 @@ func survivePaneTerminalInterrupts() (undo func()) {
 	if len(sigs) > 0 {
 		signal.Notify(ch, sigs...)
 	}
-	done := make(chan struct{})
-	go func() {
-		for {
-			select {
-			case <-ch:
-			case <-done:
-				return
-			}
-		}
-	}()
-	return func() {
-		signal.Stop(ch)
-		close(done)
-	}
+	return ch, func() { signal.Stop(ch) }
 }

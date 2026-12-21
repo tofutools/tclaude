@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -12,6 +13,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/tofutools/tclaude/pkg/claude/harness"
 )
 
 const terminalInterruptsHelperEnv = "TCLAUDE_TEST_TERMINAL_INTERRUPTS_HELPER"
@@ -84,4 +87,30 @@ func TestFilteredNetworkPastaLeavesThePaneGroup(t *testing.T) {
 	attr := filteredNetworkPastaProcAttr()
 	assert.True(t, attr.Setpgid, "pasta must not share the pane's foreground process group")
 	assert.Equal(t, syscall.SIGKILL, attr.Pdeathsig, "and must still die with the relay")
+}
+
+// Only a harness whose descriptor asks for it gets terminal interrupts
+// forwarded into the sandbox. For a TUI harness that would bring back the bug
+// the wrappers' survival fixes: tclaude's soft exit killing it mid-shutdown.
+func TestTclaudeLayerForwardsTerminalInterruptsOnlyForTheShell(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	cwd := filepath.Join(home, "work")
+	require.NoError(t, os.MkdirAll(cwd, 0o700))
+	for _, name := range harness.Names() {
+		spec, err := BuildTclaudeLayerLaunchSpec(TclaudeLayerLaunchInput{HarnessName: name, Cwd: cwd})
+		if err != nil {
+			t.Logf("%s: no tclaude-layer launch spec here (%v)", name, err)
+			continue
+		}
+		got, err := WrapTclaudeLayerSpec("/usr/bin/bwrap", spec, "exec harness")
+		require.NoError(t, err, name)
+		h, _ := harness.Get(name)
+		if name == harness.ShellName {
+			assert.Contains(t, got, tclaudeLayerForwardInterruptsFlag, "the shell's one-shot command has nothing else reading ^C")
+			continue
+		}
+		assert.False(t, h.ForwardTerminalInterruptsInSandbox, name)
+		assert.NotContains(t, got, tclaudeLayerForwardInterruptsFlag, "%s reads ^C itself", name)
+	}
 }

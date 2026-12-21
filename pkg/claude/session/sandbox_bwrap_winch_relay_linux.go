@@ -19,6 +19,11 @@ import (
 
 const tclaudeLayerWinchRelayCommand = "tclaude-layer-winch-relay"
 
+// tclaudeLayerForwardInterruptsFlag opts a launch into forwarding the pane's
+// terminal ^C/^\ to the sandbox's process group (harness descriptor
+// ForwardTerminalInterruptsInSandbox).
+const tclaudeLayerForwardInterruptsFlag = "--forward-terminal-interrupts"
+
 type bwrapChildStatus struct {
 	ChildPID int `json:"child-pid"`
 }
@@ -43,6 +48,11 @@ type tclaudeLayerRelayOptions struct {
 	RouteConvID           string
 	RouteLaunchGeneration string
 	RouteGroupIDs         []int64
+
+	// ForwardTerminalInterrupts forwards each terminal ^C/^\ caught on
+	// interrupts to the sandbox's process group; otherwise they are dropped.
+	ForwardTerminalInterrupts bool
+	interrupts                <-chan os.Signal
 }
 
 func routeAuthorityMetadataPresent(binding tclaudeLayerRelayOptions) bool {
@@ -83,7 +93,9 @@ func tclaudeLayerWinchRelayCmd() *cobra.Command {
 			winch := make(chan os.Signal, 1)
 			signal.Notify(winch, syscall.SIGWINCH)
 			defer signal.Stop(winch)
-			defer survivePaneTerminalInterrupts()()
+			interrupts, stopInterrupts := catchPaneTerminalInterrupts()
+			defer stopInterrupts()
+			binding.interrupts = interrupts
 
 			code, err := runTclaudeLayerWinchRelay(args, winch, binding)
 			if err != nil {
@@ -116,6 +128,12 @@ func tclaudeLayerWinchRelayCmd() *cobra.Command {
 		"preserve-fds",
 		0,
 		"consecutive inherited descriptors starting at fd 3 (internal)",
+	)
+	cmd.Flags().BoolVar(
+		&binding.ForwardTerminalInterrupts,
+		strings.TrimPrefix(tclaudeLayerForwardInterruptsFlag, "--"),
+		false,
+		"forward terminal interrupts into the sandbox (internal)",
 	)
 	cmd.Flags().StringVar(&binding.RouteSocketPath, "route-helper-socket", "", "route authority Unix socket (internal)")
 	cmd.Flags().StringVar(&binding.RouteAgentID, "route-helper-agent-id", "", "route authority agent identity (internal)")
@@ -388,9 +406,16 @@ func runTclaudeLayerWinchRelay(
 				winch = nil
 				continue
 			}
-			if err := signalPinnedTclaudeLayerGroup(childPidfd, status.ChildPID); err != nil &&
+			if err := signalPinnedTclaudeLayerGroup(childPidfd, status.ChildPID, syscall.SIGWINCH); err != nil &&
 				!errors.Is(err, syscall.ESRCH) {
 				return 125, fmt.Errorf("forward SIGWINCH to sandbox process group: %w", err)
+			}
+		case sig := <-binding.interrupts:
+			// Dropped unless the harness asked for it (see
+			// survivePaneTerminalInterrupts). Best effort: a sandbox that is
+			// already exiting is not a relay failure.
+			if s, ok := sig.(syscall.Signal); ok && binding.ForwardTerminalInterrupts {
+				_ = signalPinnedTclaudeLayerGroup(childPidfd, status.ChildPID, s)
 			}
 		case waitErr := <-waitCh:
 			waited = true
@@ -464,7 +489,7 @@ func runTclaudeLayerWinchRelay(
 // the final group, so this resolution must happen when each signal arrives.
 // No user-selected PID or signal reaches this sink: the child identity came
 // from bubblewrap, the pgid comes from the kernel, and SIGWINCH is fixed.
-func signalPinnedTclaudeLayerGroup(childPidfd, childPID int) error {
+func signalPinnedTclaudeLayerGroup(childPidfd, childPID int, sig syscall.Signal) error {
 	if err := unix.PidfdSendSignal(childPidfd, 0, nil, 0); err != nil {
 		return err
 	}
@@ -490,7 +515,7 @@ func signalPinnedTclaudeLayerGroup(childPidfd, childPID int) error {
 	if currentPGID != pgid {
 		return fmt.Errorf("bubblewrap child moved from process group %d to %d", pgid, currentPGID)
 	}
-	return unix.Kill(-pgid, syscall.SIGWINCH)
+	return unix.Kill(-pgid, sig)
 }
 
 func tclaudeLayerRelayExitCode(err error) (int, error) {
