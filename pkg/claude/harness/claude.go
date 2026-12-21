@@ -39,11 +39,11 @@ func init() {
 			baseURLHost:  claudeAPIHost,
 			destinations: ClaudeAPIDestinations(),
 		},
-		Life:       claudeLifecycle{},
-		Convs:      claudeConvStore{},
-		History:    jsonlHistory{harness: DefaultName},
-		Transcript: claudeTranscript{},
-		Compaction: claudeCompactionProof{},
+		Life:                     claudeLifecycle{},
+		Convs:                    claudeConvStore{},
+		History:                  jsonlHistory{harness: DefaultName},
+		Transcript:               claudeTranscript{},
+		AmbiguousCompactionHooks: true,
 		// Claude Code's OS sandbox lives in settings.json, not a launch flag;
 		// claudeSandbox models a small inherit/on/off tri-state that the
 		// spawner translates to a per-session `--settings` override (the

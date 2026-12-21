@@ -536,6 +536,7 @@ func TestRunHookCallback_UnannouncedRotationVerifiedByTranscript(t *testing.T) {
 		`{"type":"custom-title","customTitle":"agent","sessionId":"conv-new"}`+"\n"+
 			`{"type":"user","message":{"role":"user","content":"hi"},"session_id":"conv-old","sessionId":"conv-new"}`+"\n"+
 			`{"type":"user","message":{"role":"user","content":"more"},"session_id":"conv-new","sessionId":"conv-new"}`+"\n"), 0o600))
+	recordFollowerFacts(t, "conv-new", transcript)
 
 	feedHook(t, "bridge-sess", payload)
 
@@ -574,6 +575,7 @@ func TestRunHookCallback_VerifiedRotationSessionStartDoesNotEnroll(t *testing.T)
 	transcript := filepath.Join(dir, "conv-new.jsonl")
 	require.NoError(t, os.WriteFile(transcript, []byte(
 		`{"type":"user","message":{"role":"user","content":"hi"},"session_id":"conv-old","sessionId":"conv-new"}`+"\n"), 0o600))
+	recordFollowerFacts(t, "conv-new", transcript)
 
 	feedHook(t, "bridge-sess", map[string]any{
 		"session_id":      "conv-new",
@@ -594,43 +596,41 @@ func TestRunHookCallback_VerifiedRotationSessionStartDoesNotEnroll(t *testing.T)
 		"a verified rotation's SessionStart must not instant-enroll the rotated conv as a fresh agent")
 }
 
-// The lineage marker must sit within the head-scan caps; one past the line
-// cap fails closed to the ordinary foreign drop.
-func TestRunHookCallback_ContinuationMarkerBeyondScanCapIgnored(t *testing.T) {
+// Hooks read lineage from what the transcript follower recorded, never from
+// the transcript. Before the follower has folded the rotated file the
+// marker is unknown, so the hook fails closed to the ordinary foreign drop;
+// once it is recorded, the next hook is admitted as the continuation.
+func TestRunHookCallback_ContinuationNeedsTheFollowersFacts(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
 	db.ResetForTest()
 	t.Cleanup(db.ResetForTest)
 
-	origLines := convContinuationScanMaxLines
-	convContinuationScanMaxLines = 2
-	t.Cleanup(func() { convContinuationScanMaxLines = origLines })
-
 	require.NoError(t, SaveSessionState(&SessionState{
-		ID:     "cap-sess",
+		ID:     "facts-sess",
 		ConvID: "conv-old",
 		Status: StatusIdle,
 	}))
-
 	transcript := filepath.Join(dir, "conv-new.jsonl")
 	require.NoError(t, os.WriteFile(transcript, []byte(
-		`{"type":"custom-title","customTitle":"agent","sessionId":"conv-new"}`+"\n"+
-			`{"type":"mode","mode":"normal","sessionId":"conv-new"}`+"\n"+
-			`{"type":"user","message":{"role":"user","content":"hi"},"session_id":"conv-old","sessionId":"conv-new"}`+"\n"), 0o600))
-
-	feedHook(t, "cap-sess", map[string]any{
+		`{"type":"user","message":{"role":"user","content":"hi"},"session_id":"conv-old","sessionId":"conv-new"}`+"\n"), 0o600))
+	hook := map[string]any{
 		"session_id":      "conv-new",
 		"hook_event_name": "UserPromptSubmit",
 		"transcript_path": transcript,
 		"cwd":             dir,
-	})
+	}
 
-	got, err := LoadSessionState("cap-sess")
+	feedHook(t, "facts-sess", hook)
+	got, err := LoadSessionState("facts-sess")
 	require.NoError(t, err)
-	assert.Equal(t, "conv-old", got.ConvID,
-		"a marker beyond the scan cap must fail closed to the foreign drop")
-	assert.Equal(t, StatusIdle, got.Status,
-		"the capped-out hook must not be processed")
+	assert.Equal(t, "conv-old", got.ConvID, "no recorded facts yet: the hook is dropped as foreign")
+
+	recordFollowerFacts(t, "conv-new", transcript)
+	feedHook(t, "facts-sess", hook)
+	got, err = LoadSessionState("facts-sess")
+	require.NoError(t, err)
+	assert.Equal(t, "conv-new", got.ConvID, "once the follower recorded the marker, the rotation is admitted")
 }
 
 // A genuinely foreign transcript — every entry created under the foreign

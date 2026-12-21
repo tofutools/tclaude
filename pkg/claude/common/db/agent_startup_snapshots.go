@@ -222,8 +222,14 @@ func InsertReinjectedContextMessage(m *AgentMessage, window time.Duration) (int6
 // HeldContextReinjection is a compaction re-injection waiting on proof that
 // the main thread is the one that compacted. See migrateV286toV287.
 type HeldContextReinjection struct {
-	ConvID           string
+	ConvID string
+	// TranscriptOffset is how far the follower had folded the main
+	// transcript when the compaction was held; a compact boundary starting
+	// at or past it is this compaction's.
 	TranscriptOffset int64
+	// TurnSeenAt is when the main thread reached a turn event while the
+	// follower could not yet say whose compaction it was; zero until then.
+	TurnSeenAt time.Time
 }
 
 // HoldContextReinjection records a held re-injection. An existing hold wins:
@@ -248,15 +254,59 @@ func PeekHeldContextReinjection(sessionID string) (*HeldContextReinjection, erro
 		return nil, err
 	}
 	var held HeldContextReinjection
-	err = d.QueryRow(`SELECT conv_id, transcript_offset FROM held_context_reinjections WHERE session_id = ?`,
-		sessionID).Scan(&held.ConvID, &held.TranscriptOffset)
+	var turnSeenAt int64
+	err = d.QueryRow(`SELECT conv_id, transcript_offset, turn_seen_at FROM held_context_reinjections WHERE session_id = ?`,
+		sessionID).Scan(&held.ConvID, &held.TranscriptOffset, &turnSeenAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
+	if turnSeenAt != 0 {
+		held.TurnSeenAt = time.Unix(0, turnSeenAt).UTC()
+	}
 	return &held, nil
+}
+
+// MarkHeldContextReinjectionTurnSeen records that the main thread reached a
+// turn event at at, keeping an earlier mark.
+func MarkHeldContextReinjectionTurnSeen(sessionID string, at time.Time) error {
+	d, err := Open()
+	if err != nil {
+		return err
+	}
+	_, err = d.Exec(`UPDATE held_context_reinjections SET turn_seen_at = ?
+		WHERE session_id = ? AND turn_seen_at = 0`, at.UnixNano(), sessionID)
+	return err
+}
+
+// TurnSeenHeldContextReinjections returns, by session id, the holds on
+// convID whose main thread has reached a turn event: the ones the follower
+// settles once it has folded far enough.
+func TurnSeenHeldContextReinjections(convID string) (map[string]HeldContextReinjection, error) {
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := d.Query(`SELECT session_id, transcript_offset, turn_seen_at FROM held_context_reinjections
+		WHERE conv_id = ? AND turn_seen_at <> 0`, convID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]HeldContextReinjection{}
+	for rows.Next() {
+		var id string
+		var turnSeenAt int64
+		held := HeldContextReinjection{ConvID: convID}
+		if err := rows.Scan(&id, &held.TranscriptOffset, &turnSeenAt); err != nil {
+			return nil, err
+		}
+		held.TurnSeenAt = time.Unix(0, turnSeenAt).UTC()
+		out[id] = held
+	}
+	return out, rows.Err()
 }
 
 // ReleaseHeldContextReinjection deletes the session's hold and reports whether

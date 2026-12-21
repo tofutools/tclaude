@@ -487,8 +487,18 @@ type JSONLMessage = jsonlMessage
 // jsonlMessage is the internal representation used by parseJSONLSession.
 // JSONLMessage is the exported alias for callers outside this package.
 type jsonlMessage struct {
-	Type        string `json:"type"`
-	SessionID   string `json:"sessionId"`
+	Type      string `json:"type"`
+	SessionID string `json:"sessionId"`
+	// CreatedUnder is session_id: the conv an entry was created under,
+	// which a copied history keeps next to the new file's sessionId.
+	CreatedUnder string `json:"session_id"`
+	// Sessions is a derived-from record's sources.
+	Sessions []struct {
+		ID  string `json:"id"`
+		Via string `json:"via"`
+	} `json:"sessions"`
+	// AgentName is an agent-name record's name.
+	AgentName   string `json:"agentName"`
 	Timestamp   string `json:"timestamp"`
 	Cwd         string `json:"cwd"`
 	GitBranch   string `json:"gitBranch"`

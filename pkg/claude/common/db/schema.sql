@@ -2171,12 +2171,6 @@ CREATE TABLE "collab_drawing_board_participants" (
 
 CREATE INDEX idx_collab_drawing_board_participants_agent ON collab_drawing_board_participants(agent_id);
 
-CREATE TABLE held_context_reinjections (
-		session_id        TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
-		conv_id           TEXT NOT NULL,
-		transcript_offset INTEGER NOT NULL
-	);
-
 CREATE TABLE "collab_drawing_board_history" (
  id INTEGER PRIMARY KEY AUTOINCREMENT,
  drawing_board_id TEXT NOT NULL REFERENCES "collab_drawing_boards"(id) ON DELETE CASCADE,
@@ -2822,4 +2816,23 @@ CREATE TABLE subscription_usage_ignored_resets (
 		reset_at    INTEGER NOT NULL,
 		created_at  INTEGER NOT NULL,
 		PRIMARY KEY (provider, window_name, reset_at)
+	) STRICT;
+
+CREATE TABLE conv_transcript_facts (
+		conv_id                 TEXT PRIMARY KEY,
+		continues_from          TEXT NOT NULL DEFAULT '',
+		derived_from            TEXT NOT NULL DEFAULT '',
+		derived_background      INTEGER NOT NULL DEFAULT 0 CHECK(derived_background IN (0, 1)),
+		agent_name              TEXT NOT NULL DEFAULT '',
+		compact_boundary_offset INTEGER NOT NULL DEFAULT -1,
+		folded_offset           INTEGER NOT NULL DEFAULT 0,
+		last_record_at          INTEGER NOT NULL DEFAULT 0,
+		updated_at              INTEGER NOT NULL DEFAULT 0
+	) STRICT;
+
+CREATE TABLE "held_context_reinjections" (
+		session_id        TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+		conv_id           TEXT NOT NULL,
+		transcript_offset INTEGER NOT NULL,
+		turn_seen_at      INTEGER NOT NULL DEFAULT 0
 	) STRICT;
