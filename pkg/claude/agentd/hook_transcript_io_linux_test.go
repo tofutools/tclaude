@@ -40,6 +40,9 @@ type transcriptOpenWatch struct {
 func watchTranscriptOpens(t *testing.T, dir string) *transcriptOpenWatch {
 	t.Helper()
 	fd, err := unix.InotifyInit1(unix.IN_NONBLOCK | unix.IN_CLOEXEC)
+	if errors.Is(err, unix.EMFILE) || errors.Is(err, unix.ENOSYS) {
+		t.Skipf("inotify unavailable on this host: %v", err)
+	}
 	require.NoError(t, err, "inotify_init1")
 	t.Cleanup(func() { _ = unix.Close(fd) })
 	_, err = unix.InotifyAddWatch(fd, dir, unix.IN_OPEN|unix.IN_ACCESS)

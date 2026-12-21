@@ -157,7 +157,7 @@ func LocalHookAmbient() HookAmbient {
 func BrokeredHookAmbient(src BrokeredHookContext) HookAmbient {
 	return HookAmbient{
 		harnessPID:        func() int { return src.HarnessPID },
-		afterReply:        func(f func()) { go f() },
+		afterReply:        src.AfterReply,
 		tmuxSession:       func() string { return src.RowTmuxSession },
 		fallbackCwd:       func() string { return src.RowCwd },
 		ExitGeneration:    src.ExitGeneration,
@@ -176,6 +176,9 @@ type BrokeredHookContext struct {
 	HarnessPID        int
 	ExitGeneration    string
 	AutoCompactWindow string
+	// AfterReply runs follow-up work after the reply, on the daemon's own
+	// tracked goroutines. nil runs it inline.
+	AfterReply func(func())
 }
 
 // runAfterReply runs f where amb leaves follow-up work: on the daemon's own

@@ -1364,10 +1364,12 @@ func persistHookWorkspaceSnapshot(state *SessionState, input HookCallbackInput) 
 	if projectDir == "" {
 		projectDir = cwd
 	}
-	// The transcript's location comes from the hook's own transcript_path;
-	// its size and mtime are left to the follower that reads it. A hook does
-	// not touch the transcript, not even to stat it (the upsert keeps any
-	// size and mtime already recorded).
+	// The transcript's location comes from the hook's own transcript_path,
+	// and its size is left to whatever reads the file. A hook does not touch
+	// the transcript, not even to stat it. The hook's own time stands in for
+	// the file's mtime on a first insert (the transcript was just written),
+	// so a conversation no other writer indexes still sorts by recency; the
+	// upsert keeps any size and mtime already recorded.
 	fullPath := input.TranscriptPath
 	if fullPath != "" {
 		projectDir = filepath.Dir(fullPath)
@@ -1376,6 +1378,7 @@ func persistHookWorkspaceSnapshot(state *SessionState, input HookCallbackInput) 
 		ConvID:           state.ConvID,
 		ProjectDir:       projectDir,
 		FullPath:         fullPath,
+		FileMtime:        now.Round(0).UTC(),
 		GitBranch:        branch,
 		GitBranchStartup: branch,
 		ProjectPath:      cwd,
