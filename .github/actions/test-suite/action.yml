@@ -54,8 +54,11 @@ runs:
       shell: bash
       run: python3 scripts/ci/test_build_cache.py
 
+    # Hosted runners only, and so is the save below, which needs this step's
+    # key: a self-hosted runner keeps its own GOCACHE, and preparing a
+    # snapshot deletes every entry this job did not use from it.
     - name: Restore shard build cache
-      if: inputs.shard == 'agentd' || inputs.shard == 'sandbox'
+      if: runner.environment != 'self-hosted' && (inputs.shard == 'agentd' || inputs.shard == 'sandbox')
       id: build-cache
       uses: ./.github/actions/test-build-cache
       with:

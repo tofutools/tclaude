@@ -173,13 +173,21 @@ jobs:
   # - The Seatbelt smoke runs even when the build failed, so one red check
   #   does not hide the other; any failure still fails the job.
   #
-  # Moving to self-hosted macOS runners: see "macOS CI" in CONTRIBUTING.md.
+  # The two test jobs run on the self-hosted macOS runner, one after the
+  # other (~5 min in all), because hosted macOS runners were often never
+  # assigned. The MACOS_RUNNER repository variable moves them back to GitHub's
+  # runners without a commit; see "macOS CI" in CONTRIBUTING.md. `vars` is
+  # read in runs-on itself, not through another job's output, which a rerun of
+  # failed jobs would reuse. A fork's own Release uses macos-latest.
   macos:
     name: macOS (build, Seatbelt smoke)
     needs: [version]
     permissions:
       contents: read
     if: ${{ inputs.homebrew_only != true }}
+    # Chosen apart from the two test jobs: this one makes the binaries that
+    # ship, and the self-hosted runner is a persistent machine that PR jobs
+    # also use. To build there too, copy macos-agentd's runs-on line here.
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
@@ -193,6 +201,8 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          # As in the composite actions: a self-hosted runner keeps its own.
+          cache: ${{ runner.environment != 'self-hosted' }}
 
       - name: Build with GoReleaser
         uses: goreleaser/goreleaser-action@v7
@@ -204,10 +214,17 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TCLAUDE_RELEASE_VERSION: ${{ needs.version.outputs.new_version }}
           TCLAUDE_INSTALL_METHOD: release
-          # No GOCACHE override: the build uses setup-go's restored cache, and
-          # the Seatbelt smoke after it compiles the same packages warm. (An
-          # empty cache was once needed to keep the agentd build snapshot,
-          # saved from this job, clean; agentd now has its own job.)
+          # The oldest macOS the binaries run on. Unset, clang targets the
+          # build machine's own version, so a newer runner would ship binaries
+          # that older Macs refuse. The verify step below checks it.
+          MACOSX_DEPLOYMENT_TARGET: "26.0"
+          # The self-hosted runner's own Go caches are writable by every PR job
+          # that ran there, so a release never builds from them. Empty (hosted)
+          # means Go's defaults. RUNNER_TEMP is emptied after each job;
+          # -modcacherw is what lets the runner delete the module cache.
+          GOCACHE: ${{ runner.environment == 'self-hosted' && format('{0}/release-gocache', runner.temp) || '' }}
+          GOMODCACHE: ${{ runner.environment == 'self-hosted' && format('{0}/release-gomodcache', runner.temp) || '' }}
+          GOFLAGS: ${{ runner.environment == 'self-hosted' && '-modcacherw' || '' }}
 
       # Same assertion as the Linux build job.
       - name: Verify every binary was built and version stamped
@@ -225,6 +242,23 @@ jobs:
             echo "$binary: $count binary(s)"
             while IFS= read -r path; do
               "$path" --tclaude-build-info | python3 -c 'import json,os,sys; info=json.load(sys.stdin); assert info["version"] == os.environ["EXPECTED_VERSION"]; assert info["install_method"] == "release"; assert info["protocol_version"] > 0'
+            done < <(find dist -type f -name "$binary" -perm -u+x)
+          done
+
+      # A binary that needs a newer macOS than the target would install and
+      # then fail to start on an older Mac.
+      - name: Verify the minimum macOS version
+        shell: bash
+        run: |
+          set -euo pipefail
+          for binary in tclaude tclaude-agentd tclaude-hub; do
+            while IFS= read -r path; do
+              minos=$(otool -l "$path" | awk '/LC_BUILD_VERSION/ {b=1} b && $1 == "minos" {print $2; exit}')
+              echo "$path: minimum macOS ${minos:-unknown}"
+              if [ -z "$minos" ] || [ "${minos%%.*}" -gt 26 ]; then
+                echo "::error::$binary needs macOS ${minos:-unknown}; releases must run on macOS 26"
+                exit 1
+              fi
             done < <(find dist -type f -name "$binary" -perm -u+x)
           done
 
@@ -247,7 +281,7 @@ jobs:
       contents: read
       actions: write # Prune only this job's bounded main build snapshots.
     if: ${{ inputs.homebrew_only != true }}
-    runs-on: macos-latest
+    runs-on: ${{ vars.MACOS_RUNNER || (github.repository == 'tofutools/tclaude' && fromJSON('["self-hosted", "macOS", "ARM64"]')) || 'macos-latest' }}
     timeout-minutes: 45
     steps:
       - name: Checkout code
@@ -265,7 +299,7 @@ jobs:
     permissions:
       contents: read
     if: ${{ inputs.homebrew_only != true }}
-    runs-on: macos-latest
+    runs-on: ${{ vars.MACOS_RUNNER || (github.repository == 'tofutools/tclaude' && fromJSON('["self-hosted", "macOS", "ARM64"]')) || 'macos-latest' }}
     timeout-minutes: 45
     steps:
       - name: Checkout code

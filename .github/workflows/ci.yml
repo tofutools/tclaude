@@ -68,6 +68,8 @@ jobs:
           # self-hosted macOS runner; a fork (or a deleted head repository,
           # which reads as empty) stays on hosted macos-latest.
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          # The switch back to GitHub's macOS runners; see CONTRIBUTING.md.
+          MACOS_RUNNER: ${{ vars.MACOS_RUNNER }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
@@ -82,8 +84,9 @@ jobs:
           fi
           runner_args=()
           # The runner exists only in tofutools/tclaude: in a fork's own CI
-          # the opted-in macOS jobs stay on hosted macOS as well.
-          if [ "$GITHUB_REPOSITORY" = "tofutools/tclaude" ] && [ "$HEAD_REPO" = "$GITHUB_REPOSITORY" ]; then
+          # the opted-in macOS jobs stay on hosted macOS as well. Setting the
+          # MACOS_RUNNER variable moves PRs to hosted macOS too.
+          if [ "$GITHUB_REPOSITORY" = "tofutools/tclaude" ] && [ "$HEAD_REPO" = "$GITHUB_REPOSITORY" ] && [ -z "$MACOS_RUNNER" ]; then
             runner_args=(--self-hosted-macos)
           fi
           python3 scripts/ci/classify-changes.py "$BASE_SHA" HEAD \
@@ -134,8 +137,7 @@ jobs:
 
   # macOS jobs run only when the PR opts in; see "macOS CI" in CONTRIBUTING.md.
   # A same-repository PR runs them on the self-hosted macOS runner, a fork PR
-  # on hosted macos-latest (the classifier's macos_runner); release.yml keeps
-  # hosted macOS for main.
+  # on hosted macos-latest (the classifier's macos_runner).
   sandbox-v2-seatbelt-smoke:
     needs: changes
     if: needs.changes.outputs.run_sandbox_v2_seatbelt_smoke == 'true'
