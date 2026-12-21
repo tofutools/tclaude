@@ -421,7 +421,7 @@ func runTclaudeLayerWinchRelay(
 			// leave that to --die-with-parent: bubblewrap 0.11 (Ubuntu
 			// 26.04) does not take the command down with it, which left it
 			// running under init after its pane was gone.
-			killTclaudeLayerSandbox(childPidfd, status.ChildPID)
+			killTclaudeLayerSandbox(childPidfd)
 			_ = child.Process.Kill()
 			code := 128 + int(syscall.SIGTERM)
 			if s, ok := sig.(syscall.Signal); ok {
@@ -509,14 +509,22 @@ func runTclaudeLayerWinchRelay(
 	}
 }
 
-// killTclaudeLayerSandbox SIGKILLs bubblewrap's child and, once it leads its
-// own group, that whole group. Under --unshare-pid the child is the
-// namespace's init, whose death takes every process in it.
-func killTclaudeLayerSandbox(childPidfd, childPID int) {
-	if pgid, err := unix.Getpgid(childPID); err == nil && pgid == childPID {
-		_ = signalPinnedTclaudeLayerGroup(childPidfd, childPID, syscall.SIGKILL)
+// killTclaudeLayerSandbox SIGKILLs bubblewrap's child and its process group.
+// Under --unshare-pid the child is the namespace's init, whose death takes
+// every process in it.
+//
+// Only ever through the pinned pidfd, never a pid or pgid number: the child is
+// bubblewrap's, not the relay's, so once it is reaped its pid could be reused,
+// and a SIGKILL to a stale number would hit an unrelated process. The kernel
+// resolves PIDFD_SIGNAL_PROCESS_GROUP from the pinned process itself (Linux
+// 6.9+). Before the child's setsid that group is bubblewrap's, which this
+// teardown kills anyway. An older kernel refuses the flag; the child alone is
+// then killed, and under --unshare-pid that is still the whole sandbox.
+func killTclaudeLayerSandbox(childPidfd int) {
+	err := unix.PidfdSendSignal(childPidfd, syscall.SIGKILL, nil, unix.PIDFD_SIGNAL_PROCESS_GROUP)
+	if errors.Is(err, syscall.EINVAL) {
+		_ = unix.PidfdSendSignal(childPidfd, syscall.SIGKILL, nil, 0)
 	}
-	_ = unix.PidfdSendSignal(childPidfd, syscall.SIGKILL, nil, 0)
 }
 
 // signalPinnedTclaudeLayerGroup resolves the child's current process group,
@@ -525,8 +533,8 @@ func killTclaudeLayerSandbox(childPidfd, childPID int) {
 // the final group, so this resolution must happen when each signal arrives.
 // No user-selected PID or signal reaches this sink: the child identity came
 // from bubblewrap, the pgid comes from the kernel, and the signal is one of a
-// fixed set (SIGWINCH, a forwarded terminal SIGINT/SIGQUIT, and SIGKILL on a
-// hard stop).
+// fixed set (SIGWINCH, and a forwarded terminal SIGINT/SIGQUIT). A hard
+// stop's SIGKILL does not come through here; see killTclaudeLayerSandbox.
 func signalPinnedTclaudeLayerGroup(childPidfd, childPID int, sig syscall.Signal) error {
 	if err := unix.PidfdSendSignal(childPidfd, 0, nil, 0); err != nil {
 		return err
