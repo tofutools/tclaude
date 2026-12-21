@@ -211,6 +211,58 @@ test('the machine-level notice reports refusals a badge may not show', async (t)
     }
   });
 
+  await t.test('it names the agent and the reason, a claim labelled unverified (operator ruling)', async () => {
+    const recent = [
+      { at: '2026-12-21T21:14:16Z', endpoint: '/v1/whoami/hook', event: 'UserPromptSubmit', caller_pid: 3280933,
+        agent: 'lead', agent_id: 'agt_lead', agent_verified: false, cause: 'outside_pane',
+        reason: 'its Claude Code is running outside its tclaude pane',
+        hint: 'restart the agent from tclaude, or close the stray terminal',
+        detail: 'pane pid 1 is not an ancestor of caller pid 3280933 (walk ended at pid 1 after 4 hops)' },
+      { at: '2026-12-21T21:14:05Z', endpoint: '/v1/whoami/statusline', caller_pid: 3280758,
+        agent: 'lead', agent_id: 'agt_lead', agent_verified: false, cause: 'outside_pane',
+        reason: 'its Claude Code is running outside its tclaude pane',
+        hint: 'restart the agent from tclaude, or close the stray terminal' },
+    ];
+    const mounted = await mount({ broker_refusals_total: 2, broker_refusals_unplaceable: 2, broker_refusals_recent: recent });
+    try {
+      const el = mounted.container.querySelector('.broker-refusal-notice');
+      assert.ok(el, 'expected the notice');
+      assert.match(el.textContent, /telemetry for lead \(claimed, unverified\) is being lost/);
+      assert.match(el.textContent, /Reason: its Claude Code is running outside its tclaude pane/);
+      assert.match(el.textContent, /restart the agent from tclaude/);
+      assert.equal(el.querySelectorAll('.broker-refusal-agent').length, 1, 'one agent, named once');
+      assertAbsent(el.querySelector('.broker-refusal-details'));
+      await harness.act(async () => { el.querySelector('.broker-refusal-notice-toggle').click(); });
+      const rows = [...el.querySelectorAll('.broker-refusal-detail')].map((r) => r.textContent);
+      assert.equal(rows.length, 2);
+      assert.match(rows[0], /hook UserPromptSubmit.*claims lead.*caller pid 3280933/);
+      assert.match(rows[1], /statusline.*caller pid 3280758/);
+    } finally {
+      await mounted.unmount();
+    }
+  });
+
+  await t.test('a daemon-resolved agent is named plainly, and names render as text', async () => {
+    const recent = [
+      { at: '2026-12-21T21:20:00Z', endpoint: '/v1/whoami/hook', event: 'Stop', caller_pid: 42,
+        agent: 'worker-2', agent_verified: true, cause: 'claim_mismatch',
+        reason: 'its callbacks claim a different session than the one it runs in', hint: 'restart the agent from tclaude' },
+      { at: '2026-12-21T21:19:00Z', endpoint: '/v1/whoami/hook', event: 'Stop', caller_pid: 43,
+        agent: '<img src=x onerror=alert(1)>', agent_verified: false, cause: 'outside_pane',
+        reason: 'its Claude Code is running outside its tclaude pane', hint: 'close the stray terminal' },
+    ];
+    const mounted = await mount({ broker_refusals_total: 2, broker_refusals_unplaceable: 1, broker_refusals_recent: recent });
+    try {
+      const el = mounted.container.querySelector('.broker-refusal-notice');
+      assert.match(el.textContent, /telemetry for worker-2 and <img src=x onerror=alert\(1\)> \(claimed, unverified\)/);
+      assertAbsent(el.querySelector('img'));
+      assert.equal(el.querySelectorAll('.broker-refusal-unverified').length, 1, 'only the claim is labelled');
+      assert.match(el.textContent, /1 other reason in the details/);
+    } finally {
+      await mounted.unmount();
+    }
+  });
+
   await t.test('one unplaceable callback during teardown stays quiet', async () => {
     const mounted = await mount({ broker_refusals_total: 1, broker_refusals_unplaceable: 1 });
     try {

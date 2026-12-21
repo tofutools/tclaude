@@ -21,22 +21,32 @@ import (
 // This records refusals so the dashboard can show the condition. Two
 // properties are load-bearing, both operator rulings:
 //
-//  1. NOTHING HERE IS CALLER-ASSERTED. A refused request carries a
-//     claimed_session_id, and it is tempting to attribute the refusal to
-//     the row it names — that IS the starved agent. It is also a string
-//     the caller chose, and the entire reason the request was refused is
-//     that we do not trust it. Attributing from it would let any wrapped
-//     agent paint a warning on a PEER's row. The dashboard is how the
-//     operator decides where to look, so a false signal there is not
+//  1. NO ROW IS BADGED FROM A CALLER'S ASSERTION. A refused request
+//     carries a claimed_session_id, and it is tempting to attribute the
+//     refusal to the row it names — that IS the starved agent. It is also
+//     a string the caller chose, and the entire reason the request was
+//     refused is that we do not trust it. Badging from it would let any
+//     wrapped agent paint a warning on a PEER's row. The dashboard is how
+//     the operator decides where to look, so a false signal there is not
 //     merely cosmetic.
 //
 //     The two refusal cases are therefore asymmetric:
 //     - CLAIM MISMATCH: identity DID resolve. The row is the daemon's own
-//     conclusion, so the refusal is attributed to it. This is also the
-//     common misconfiguration, so making it directly visible is the
-//     point.
+//     conclusion, so the refusal is attributed to it: the row is badged
+//     and the notice names the agent. This is also the common
+//     misconfiguration, so making it directly visible is the point.
 //     - UNPLACEABLE: no row resolved, so there is nothing trustworthy to
-//     attribute to. Counted only.
+//     attribute to. No row is badged.
+//
+//     Operator ruling, Dec 2026 (revising the original "counted only" for
+//     unplaceable refusals): the machine-level notice MAY name the agent a
+//     refusal CLAIMED, labelled "(claimed, unverified)", with the daemon's
+//     own reason. A count alone left the operator with only a pid to chase
+//     for the one case that is real lost telemetry — a harness running
+//     outside its tclaude pane, whose only link to an agent is its claim.
+//     A forger can therefore put a name in the notice text, but only
+//     labelled unverified, and still never badge a peer's row
+//     (brokerRefusalSubject).
 //
 //  2. A refusal stops counting once the agent that made it is gone. The
 //     recorder notes the tmux session that owns the refusal and counts it
@@ -93,6 +103,59 @@ type brokerRefusal struct {
 	owners map[string]int
 }
 
+// brokerRefusalCause classifies why a refused caller failed its proof, so
+// the dashboard can say it in words. It is the daemon's own observation.
+type brokerRefusalCause string
+
+const (
+	// refusalCauseOutsidePane: the caller lives, but its ancestry never
+	// meets the claimed agent's pane: the harness runs somewhere else, e.g.
+	// a conversation resumed in a plain terminal.
+	refusalCauseOutsidePane brokerRefusalCause = "outside_pane"
+	// refusalCausePaneGone: the claimed agent's pane is gone or dead.
+	refusalCausePaneGone brokerRefusalCause = "pane_gone"
+	// refusalCauseStaleLaunch: the pane belongs to a newer launch than the
+	// caller's session row.
+	refusalCauseStaleLaunch brokerRefusalCause = "stale_launch"
+	// refusalCauseClaimMismatch: identity resolved, to a different row than
+	// the one the caller claimed.
+	refusalCauseClaimMismatch brokerRefusalCause = "claim_mismatch"
+	// refusalCauseOmittedClaim: a layer caller sent no session claim.
+	refusalCauseOmittedClaim brokerRefusalCause = "omitted_claim"
+	// refusalCauseUnplaced: nothing placed the caller on any row.
+	refusalCauseUnplaced brokerRefusalCause = "unplaced"
+	// refusalCauseOther: a proof failure with no finer class; the detail
+	// says what.
+	refusalCauseOther brokerRefusalCause = "other"
+)
+
+// brokerRefusalSubject is the agent a refusal is about, as far as it can be
+// said. Verified means the DAEMON resolved it (its own ancestry walk);
+// otherwise it is the row the caller claimed, which the dashboard shows
+// only labelled unverified and never badges (operator ruling, see the
+// TCL-761 rationale above).
+type brokerRefusalSubject struct {
+	Conv     string
+	Harness  string
+	Verified bool
+}
+
+// brokerRefusalRecentMax bounds the recent-refusal list the dashboard
+// notice details. Refusals are rare; the list is a pointer, not a log.
+const brokerRefusalRecentMax = 20
+
+// brokerRefusalEntry is one counted refusal, for the notice's details.
+type brokerRefusalEntry struct {
+	At        time.Time
+	Endpoint  string
+	Event     string
+	CallerPID int
+	Cause     brokerRefusalCause
+	Detail    string
+	Subject   brokerRefusalSubject
+	owner     string
+}
+
 // noteOwnerLocked records one refusal against the session that owns it.
 func (e *brokerRefusal) noteOwnerLocked(owner string) {
 	if e.owners == nil {
@@ -122,10 +185,7 @@ func (e *brokerRefusal) liveCount(panes map[string]brokerPaneEntry) int {
 		return n
 	}
 	for owner, c := range e.owners {
-		if owner == "" {
-			continue
-		}
-		if p, ok := panes[owner]; !ok || p.dead {
+		if !brokerOwnerLive(owner, panes) {
 			n -= c
 		}
 	}
@@ -162,6 +222,9 @@ type brokerRefusalRecorder struct {
 	// unplaceable counts refusals with no row to attribute to. It is the
 	// daemon-wide figure the dashboard counter shows.
 	unplaceable brokerRefusal
+	// recent is the last brokerRefusalRecentMax counted refusals, oldest
+	// first, for the notice's agent name, reason and details.
+	recent []brokerRefusalEntry
 	// unplaceableByCaller drives the LOG throttle for unplaceable refusals,
 	// keyed by the socket peer's pid — a kernel fact, not a caller string.
 	// One shared bucket would let a chatty orphan's renders swallow the
@@ -252,11 +315,53 @@ func (r *brokerRefusalRecorder) loadPaneTable(done chan struct{}) (table map[str
 // claim to fall back on, the owner is unknown whatever tmux says. The
 // pre-identity rate-limit refusals take that path on purpose — they exist
 // to shed a flood cheaply and must not cost a tmux read.
+//
+// The owner carries the launch generation of the session's pane at record
+// time (brokerOwnerKey), so a refusal ends with the LAUNCH that made it: an
+// agent restarted under the same tmux session name does not bring back the
+// refusals of the launch before. Without it, a stop hid a refusal (session
+// gone) and the next start revived it, so the notice appeared on every
+// start of an agent that had refused anything at its previous shutdown.
 func (r *brokerRefusalRecorder) refusalOwner(ctx brokerRefusalContext) string {
 	if ctx.procs == nil && ctx.claimedTmux == "" {
 		return ""
 	}
-	return brokerCallerOwner(ctx.procs, r.paneTable(), ctx.CallerPID, ctx.claimedTmux)
+	panes := r.paneTable()
+	return brokerOwnerKey(brokerCallerOwner(ctx.procs, panes, ctx.CallerPID, ctx.claimedTmux), panes)
+}
+
+// brokerOwnerGoneGeneration marks an owner whose session had no live pane
+// when the refusal was recorded: that launch is already over, so the
+// refusal never counts again, whatever later runs under the same name.
+const brokerOwnerGoneGeneration = "\x00gone"
+
+// brokerOwnerKey is an owner tmux session plus the launch generation of its
+// pane at record time. An unreadable pane table leaves the generation empty,
+// which falls back to the session name alone.
+func brokerOwnerKey(owner string, panes map[string]brokerPaneEntry) string {
+	if owner == "" || panes == nil {
+		return owner
+	}
+	gen := brokerOwnerGoneGeneration
+	if p, ok := panes[owner]; ok && !p.dead {
+		gen = p.generation
+	}
+	return owner + "\x1f" + gen
+}
+
+// brokerOwnerLive reports whether the owner a refusal was recorded against is
+// still the live launch: an unknown owner, or an unreadable pane table, is
+// assumed live (a failed read must not hide a real condition).
+func brokerOwnerLive(key string, panes map[string]brokerPaneEntry) bool {
+	if key == "" || panes == nil {
+		return true
+	}
+	name, gen, hasGen := strings.Cut(key, "\x1f")
+	p, ok := panes[name]
+	if !ok || p.dead {
+		return false
+	}
+	return !hasGen || gen == p.generation
 }
 
 func (r *brokerRefusalRecorder) clock() time.Time {
@@ -444,6 +549,20 @@ func (r *brokerRefusalRecorder) noteCallerGone(ctx brokerRefusalContext) {
 		"a later callback replaces it, so nothing is badged", attrs...)
 }
 
+// noteAbandonedStatusline logs, at info and without recording a refusal, a
+// status-line command with no harness anywhere above it: the harness
+// abandoned the render (Claude Code drops one in flight when a newer one is
+// due) and the command lives on under init. The next render replaces it, so
+// nothing the agent needs is lost.
+func (r *brokerRefusalRecorder) noteAbandonedStatusline(ctx brokerRefusalContext) {
+	slog.Info("broker: ignored a status-line render its harness had abandoned",
+		"endpoint", ctx.Endpoint,
+		"caller_pid", ctx.CallerPID,
+		"claimed_session", auditClip(ctx.Claimed, brokerRefusalLogClip),
+		"detail", ctx.Detail,
+		"module", "hooks")
+}
+
 // noteOrphanedSessionEnd logs, at info and without recording a refusal, a
 // SessionEnd hook whose caller had been orphaned out of its pane: the
 // harness exited without waiting for its last hook. That happens on every
@@ -475,6 +594,10 @@ type brokerRefusalContext struct {
 	Detail string
 	// Event is the hook event name, or "" for the statusline endpoint.
 	Event string
+	// Cause classifies the refusal and Subject names the agent it is
+	// about, for the dashboard notice; see brokerRefusalSubject.
+	Cause   brokerRefusalCause
+	Subject brokerRefusalSubject
 	// procs is the request's process-table view, used to find the pane
 	// that owns the refusal. nil leaves the owner to the claim alone.
 	procs *brokerProcTable
@@ -551,6 +674,7 @@ func brokerCallerOwner(t *brokerProcTable, panes map[string]brokerPaneEntry, cal
 // so the badge said something was wrong and nothing said what.
 func (r *brokerRefusalRecorder) refuseAttributed(reason string, ctx brokerRefusalContext) {
 	owner := r.refusalOwner(ctx)
+	r.noteRecent(ctx, owner)
 	r.logRefusal(r.recordClaimMismatchOwned(ctx.Resolved, owner, reason), reason, owner, ctx)
 }
 
@@ -558,7 +682,86 @@ func (r *brokerRefusalRecorder) refuseAttributed(reason string, ctx brokerRefusa
 func (r *brokerRefusalRecorder) refuseUnplaceable(reason string, ctx brokerRefusalContext) {
 	ctx.Resolved = ""
 	owner := r.refusalOwner(ctx)
+	r.noteRecent(ctx, owner)
 	r.logRefusal(r.recordUnplaceableOwned(ctx.CallerPID, owner, reason), reason, owner, ctx)
+}
+
+// noteRecent appends one counted refusal to the recent list.
+func (r *brokerRefusalRecorder) noteRecent(ctx brokerRefusalContext, owner string) {
+	cause := ctx.Cause
+	if cause == "" {
+		cause = refusalCauseOther
+	}
+	e := brokerRefusalEntry{
+		At: r.clock(), Endpoint: ctx.Endpoint, Event: auditClip(ctx.Event, brokerRefusalLogClip),
+		CallerPID: ctx.CallerPID, Cause: cause, Detail: ctx.Detail, Subject: ctx.Subject, owner: owner,
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.recent = append(r.recent, e)
+	if over := len(r.recent) - brokerRefusalRecentMax; over > 0 {
+		r.recent = append(r.recent[:0:0], r.recent[over:]...)
+	}
+}
+
+// recentRefusals is the recent list as counts() would count it: inside the
+// window, owner still live, newer than a dismissal. Newest first.
+func (r *brokerRefusalRecorder) recentRefusals() []brokerRefusalEntry {
+	now := r.clock()
+	r.mu.Lock()
+	needPanes := false
+	for _, e := range r.recent {
+		if e.owner != "" && now.Sub(e.At) <= brokerRefusalWindow {
+			needPanes = true
+			break
+		}
+	}
+	r.mu.Unlock()
+	var panes map[string]brokerPaneEntry
+	if needPanes {
+		panes = r.paneTable()
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := []brokerRefusalEntry{}
+	for i := len(r.recent) - 1; i >= 0; i-- {
+		e := r.recent[i]
+		if now.Sub(e.At) > brokerRefusalWindow || (!r.dismissedAt.IsZero() && !e.At.After(r.dismissedAt)) {
+			continue
+		}
+		if !brokerOwnerLive(e.owner, panes) {
+			continue
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+// brokerRefusalWords says a cause in plain words for the dashboard notice:
+// the reason, with harness naming the agent's harness ("Claude Code"), and
+// a hint at the fix.
+func brokerRefusalWords(cause brokerRefusalCause, harness string) (reason, hint string) {
+	switch cause {
+	case refusalCauseOutsidePane:
+		return "its " + harness + " is running outside its tclaude pane",
+			"restart the agent from tclaude, or close the stray terminal"
+	case refusalCausePaneGone:
+		return "its tclaude pane is gone, but its " + harness + " is still sending",
+			"stop the leftover " + harness + " process, or restart the agent"
+	case refusalCauseStaleLaunch:
+		return "its " + harness + " belongs to an earlier launch than its pane",
+			"stop the leftover " + harness + " process"
+	case refusalCauseClaimMismatch:
+		return "its callbacks claim a different session than the one it runs in",
+			"restart the agent from tclaude"
+	case refusalCauseOmittedClaim:
+		return "its callbacks carry no session claim",
+			"restart the agent from tclaude"
+	case refusalCauseUnplaced:
+		return "agentd could not match its process to any agent",
+			"the daemon log has the caller pid"
+	}
+	return "its callbacks failed agentd's identity check", "the daemon log has the caller pid and the detail"
 }
 
 func (r *brokerRefusalRecorder) logRefusal(d brokerRefusalLogDecision, reason, owner string, ctx brokerRefusalContext) {
@@ -730,6 +933,7 @@ func (r *brokerRefusalRecorder) resetForTest() {
 	r.unplaceable = brokerRefusal{}
 	r.unplaceableByCaller = map[int]*brokerRefusal{}
 	r.writes = 0
+	r.recent = nil
 	r.dismissedAt = time.Time{}
 	r.panesMu.Lock()
 	r.panesFailedAt = time.Time{}

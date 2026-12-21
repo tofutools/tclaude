@@ -4544,6 +4544,21 @@ tr:hover .agent-harness { color: #c9d1d9; }
   color: #d7c3a8; font-size: 12px; line-height: 1.45;
 }
 .broker-refusal-notice-glyph { color: #f0883e; }
+.broker-refusal-notice-body { flex: 1; min-width: 0; }
+.broker-refusal-agent { color: #f0f6fc; font-weight: 600; }
+.broker-refusal-unverified { color: #f0883e; font-style: italic; }
+.broker-refusal-reason { color: #e6edf3; }
+.broker-refusal-hint { color: #8b949e; }
+.broker-refusal-notice-toggle {
+  padding: 0; border: none; background: none; color: #58a6ff;
+  font: inherit; cursor: pointer;
+}
+.broker-refusal-notice-toggle:hover, .broker-refusal-notice-toggle:focus-visible { text-decoration: underline; }
+.broker-refusal-details {
+  margin-top: 6px; padding-top: 5px; border-top: 1px dashed #6b4a1f;
+  font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; color: #b8a68e;
+}
+.broker-refusal-detail { display: flex; gap: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .broker-refusal-notice-dismiss {
   margin-left: auto; align-self: flex-start; flex: none;
   padding: 0 6px; border: 1px solid transparent; border-radius: 4px;
