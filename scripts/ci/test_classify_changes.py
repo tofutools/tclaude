@@ -634,6 +634,16 @@ class WorkflowConsistency(unittest.TestCase):
             triggers = text.split("\njobs:\n")[0]
             self.assertNotIn("pull_request", triggers, name)
             self.assertNotIn("workflow_run", triggers, name)
+            # Any job can upload an artifact or write a cache, so what ships
+            # is fetched by the build jobs' IDs and built from no cache.
+            ship = text.split("\n  release:\n")[1]
+            self.assertEqual(ship.count("uses: actions/download-artifact@"), 1, name)
+            self.assertIn("artifact-ids: ${{ needs.build.outputs.linux-amd64 }},${{ needs.build.outputs.linux-arm64 }},"
+                          "${{ needs.macos.outputs.darwin-arm64 }}\n", ship, name)
+            self.assertLess(ship.index("Require every build artifact"), ship.index("Push Tag"), name)
+            for job in ("build", "macos"):
+                body = re.split(r"\n  [a-z#]", text.split(f"\n  {job}:\n")[1])[0]
+                self.assertIn("          cache: false\n", body, f"{name} {job}")
             # The binaries' minimum macOS must not follow the build image.
             self.assertIn('MACOSX_DEPLOYMENT_TARGET: "26.0"', text, name)
 

@@ -210,7 +210,9 @@ gh variable delete MACOS_RUNNER --repo tofutools/tclaude   # back to mini
 It moves the release test jobs and opted-in PR jobs, for every run started
 afterwards. A job already
 queued for `mini` keeps waiting for it, and holds up later releases, so cancel
-that run and rerun it:
+that run. If a newer Release run is already queued, that is all: it contains
+the same commits, and rerunning the older one would fail on a version tag the
+newer one has taken. Otherwise rerun it:
 
 ```bash
 gh run cancel <run-id> --repo tofutools/tclaude
@@ -221,11 +223,17 @@ GitHub does not document whether a rerun reads the variable's new value. The
 job's labels show which it got
 (`gh run view <run-id> --json jobs`, or "Set up job" in its log). If it still
 asks for `mini`, cancel it and start a new run on main's head instead:
-`gh workflow run release.yml --ref main`. For a PR, push a commit.
+`gh workflow run release.yml --ref main`.
+
+For a PR, rerun the whole CI run (without `--failed`, which reuses the runner
+that the `Changes` job already picked), or push a commit. If the PR opted in
+with the `CI-macOS: true` trailer, the new commit needs it too.
 
 The release build (the `macos` job: the darwin binaries, then the Seatbelt
 smoke) always runs on `macos-latest` and ignores `MACOS_RUNNER`. Its output
-ships, and `mini` is persistent and shared with PR jobs. If GitHub never
+ships, and `mini` is persistent and shared with PR jobs. For the same reason
+the release job downloads only the build jobs' artifacts, by ID, and those
+builds use no Actions cache: any other job could have written either. If GitHub never
 assigns it a runner, rerun it with `gh run rerun <run-id> --failed`. The
 binaries target macOS 26 (`MACOSX_DEPLOYMENT_TARGET`), and a step fails the job
 if one needs a newer version; left unset, the target follows the build image.
@@ -263,7 +271,7 @@ if one needs a newer version; left unset, the target follows the build image.
   state from one job into the next.
 - **Concurrency.** The pool size is how many macOS jobs run at once. With
   macOS back on PRs, each code PR asks for up to three (the agentd and rest-all
-  shards plus the Seatbelt smoke), and each merge asks for three. Jobs queue
+  shards plus the Seatbelt smoke), and each merge asks for two. Jobs queue
   rather than fail on self-hosted runners, but a small pool still makes PRs
   wait, so size it for the PRs you expect at once.
 

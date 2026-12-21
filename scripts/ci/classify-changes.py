@@ -111,7 +111,8 @@ HARNESS_SMOKES = {
 LINUX = "ubuntu-latest"
 MACOS = "macos-latest"
 # The self-hosted runner's default label set. Only same-repository PRs get it
-# (--self-hosted-macos); forks and release.yml stay on the hosted MACOS.
+# (--self-hosted-macos); forks stay on the hosted MACOS. The release
+# workflows' two macOS test jobs name the same labels themselves.
 MACOS_SELF_HOSTED = ["self-hosted", "macOS", "ARM64"]
 LINUX_SHARDS = ("agentd", "jstest", "process", "sandbox", "rest")
 UI_SHARDS = ("agentd", "jstest", "rest")
