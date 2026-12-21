@@ -327,7 +327,18 @@ func (r *brokerRefusalRecorder) refusalOwner(ctx brokerRefusalContext) string {
 		return ""
 	}
 	panes := r.paneTable()
-	return brokerOwnerKey(brokerCallerOwner(ctx.procs, panes, ctx.CallerPID, ctx.claimedTmux), panes)
+	owner := brokerCallerOwner(ctx.procs, panes, ctx.CallerPID, ctx.claimedTmux)
+	if owner != "" && owner == ctx.claimedTmux {
+		// The proof probed this session directly: trust that over the
+		// shared cache, which can be a launch behind right after a restart.
+		switch {
+		case ctx.claimedPaneGone:
+			return owner + "\x1f" + brokerOwnerGoneGeneration
+		case ctx.claimedPaneGen != "":
+			return owner + "\x1f" + ctx.claimedPaneGen
+		}
+	}
+	return brokerOwnerKey(owner, panes)
 }
 
 // brokerOwnerGoneGeneration marks an owner whose session had no live pane
@@ -342,11 +353,14 @@ func brokerOwnerKey(owner string, panes map[string]brokerPaneEntry) string {
 	if owner == "" || panes == nil {
 		return owner
 	}
-	gen := brokerOwnerGoneGeneration
-	if p, ok := panes[owner]; ok && !p.dead {
-		gen = p.generation
+	// Only a pane the (possibly stale) cache shows live stamps a generation;
+	// absent or dead there may just be a launch the cache has not seen yet,
+	// so that falls back to the session name rather than "gone".
+	p, ok := panes[owner]
+	if !ok || p.dead || p.generation == "" {
+		return owner
 	}
-	return owner + "\x1f" + gen
+	return owner + "\x1f" + p.generation
 }
 
 // brokerOwnerLive reports whether the owner a refusal was recorded against is
@@ -610,6 +624,16 @@ type brokerRefusalContext struct {
 	// date a caller that vanished; see noteCallerGone.
 	connAcceptedAt   time.Time
 	requestStartedAt time.Time
+	// claimedPaneGen and claimedPaneGone are what the identity proof's own
+	// pane probe saw of the claimed session (fresh where the shared cache
+	// may be up to brokerPaneCacheTTL stale). The owner is stamped from
+	// them when the owner is that session; see refusalOwner.
+	claimedPaneGen  string
+	claimedPaneGone bool
+	// rateLimited marks a refusal shed before identity was checked. It
+	// counts, but has nothing to say about who or why, so it is kept out of
+	// the notice's details rather than let a flood push named ones out.
+	rateLimited bool
 }
 
 // brokerCallerOwnerMaxDepth bounds the ancestry walk in brokerCallerOwner.
@@ -688,6 +712,9 @@ func (r *brokerRefusalRecorder) refuseUnplaceable(reason string, ctx brokerRefus
 
 // noteRecent appends one counted refusal to the recent list.
 func (r *brokerRefusalRecorder) noteRecent(ctx brokerRefusalContext, owner string) {
+	if ctx.rateLimited {
+		return
+	}
 	cause := ctx.Cause
 	if cause == "" {
 		cause = refusalCauseOther

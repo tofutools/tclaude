@@ -94,7 +94,7 @@ func brokerAuthenticate(w http.ResponseWriter, r *http.Request, kind brokerKind)
 	if checkBrokerRate(endpoint, preProofKey, brokerPreIdentityRatePerSecond).Reject {
 		if row == nil {
 			brokerRefusals.refuseUnplaceable(kind.noun+": caller could not be placed",
-				brokerRefusalContext{Endpoint: endpoint, CallerPID: p.PID})
+				brokerRefusalContext{Endpoint: endpoint, CallerPID: p.PID, rateLimited: true})
 		}
 		writeError(w, http.StatusTooManyRequests, "rate", "too many requests before identity verification")
 		return nil
@@ -153,6 +153,7 @@ func brokerAuthenticate(w http.ResponseWriter, r *http.Request, kind brokerKind)
 	proofDetail := proof.detail
 	refusal.Detail = proofDetail
 	refusal.claimedTmux = proof.claimedTmux
+	refusal.claimedPaneGen, refusal.claimedPaneGone = proof.claimedPaneGen, proof.cause == refusalCausePaneGone
 	refusal.Cause = proof.cause
 	// The claimed row, for naming only: labelled unverified, never badged.
 	refusal.Subject = brokerRefusalSubject{Conv: proof.claimedConv, Harness: proof.claimedHarness}
@@ -197,6 +198,11 @@ func brokerAuthenticate(w http.ResponseWriter, r *http.Request, kind brokerKind)
 	case layerClaim:
 		if row != nil {
 			refusal.Subject = brokerRefusalSubject{Conv: row.ConvID, Harness: row.Harness, Verified: true}
+			if claimed != row.ID {
+				// The proof's cause describes the CLAIMED session's pane,
+				// not the resolved agent's; say what is true of the latter.
+				refusal.Cause = refusalCauseClaimMismatch
+			}
 			brokerRefusals.refuseAttributed(
 				kind.noun+": claimed tclaude’s sandbox session failed live-pane proof", refusal)
 		} else {

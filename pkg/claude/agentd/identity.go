@@ -1885,6 +1885,11 @@ type layerProof struct {
 	// claimedTmux: the dashboard may name them only labelled unverified
 	// (broker_refusals.go), never badge a row from them.
 	claimedConv, claimedHarness string
+	// claimedPaneGen is the launch generation of the claimed session's live
+	// pane as the proof's own probe saw it ("" when the probe did not see a
+	// live pane). With cause refusalCausePaneGone it is what a refusal's
+	// owner is stamped from (brokerOwnerKey), not the shared pane cache.
+	claimedPaneGen string
 	// cause classifies why a proof FAILED, for the dashboard's reason text;
 	// refusalCauseOther when no finer class applies.
 	cause brokerRefusalCause
@@ -1986,6 +1991,9 @@ func proveLaunchPaneCallerIn(t *brokerProcTable, callerPID int, claimedID string
 	if errors.Is(err, errTmuxSessionNotFound) || tmuxServerNotRunning(err) || (err == nil && pane.state == paneProbeDead) {
 		timing.cause = refusalCausePaneGone
 		timing.orphanTeardown = t.exists(callerPID) && !callerHasPanedHarness(t, callerPID)
+	}
+	if err == nil && pane.state == paneProbeLive {
+		timing.claimedPaneGen = pane.generation
 	}
 	switch {
 	case err != nil:
