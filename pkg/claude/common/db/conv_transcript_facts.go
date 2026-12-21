@@ -3,6 +3,7 @@ package db
 import (
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -12,10 +13,12 @@ import (
 // has not recorded yet is simply absent.
 type ConvTranscriptFacts struct {
 	ConvID string
-	// ContinuesFrom is the conv whose entries this transcript carries under
-	// its own conv-id (an entry with session_id=<other> and
-	// sessionId=<this>): an in-process conversation rotation, such as
-	// Claude Code's /remote-control handoff or /branch. First one wins.
+	// ContinuesFrom lists, space-separated in file order, the convs whose
+	// entries this transcript carries under its own conv-id (an entry with
+	// session_id=<other> and sessionId=<this>): in-process conversation
+	// rotations, such as Claude Code's /remote-control handoff or /branch.
+	// A chain A→B→C copies A's entries and B's into C, so C lists both, and
+	// a session tracking B admits C. Capped at MaxContinuesFrom.
 	ContinuesFrom string
 	// DerivedFrom and DerivedBackground come from Claude Code's
 	// `derived-from` record. DerivedBackground means the conversation was
@@ -37,6 +40,12 @@ type ConvTranscriptFacts struct {
 
 // UpsertConvTranscriptFacts records the follower's current facts for a
 // conversation, replacing what it recorded before.
+//
+// Several followers can fold the same file (agentd's monitor, shared
+// lookups, `tclaude conv watch` in another process), so an older fold can
+// land after a newer one and move the offsets back briefly. That is benign:
+// a hold may take a lower offset (at worst a spurious reminder) and a settle
+// waits for the next fold.
 func UpsertConvTranscriptFacts(f ConvTranscriptFacts) error {
 	if f.ConvID == "" {
 		return nil
@@ -114,4 +123,36 @@ func unixNanoOrZero(t time.Time) int64 {
 		return 0
 	}
 	return t.UnixNano()
+}
+
+// MaxContinuesFrom caps ConvTranscriptFacts.ContinuesFrom.
+const MaxContinuesFrom = 64
+
+// ContinuesFromConv reports whether this transcript carries entries copied
+// from conv (ConvTranscriptFacts.ContinuesFrom).
+func (f *ConvTranscriptFacts) ContinuesFromConv(conv string) bool {
+	if conv == "" {
+		return false
+	}
+	for _, c := range strings.Fields(f.ContinuesFrom) {
+		if c == conv {
+			return true
+		}
+	}
+	return false
+}
+
+// AddContinuesFrom records conv in ContinuesFrom, once, up to the cap.
+func (f *ConvTranscriptFacts) AddContinuesFrom(conv string) {
+	if conv == "" || strings.ContainsAny(conv, " \t\n") || f.ContinuesFromConv(conv) {
+		return
+	}
+	if strings.Count(f.ContinuesFrom, " ")+1 >= MaxContinuesFrom && f.ContinuesFrom != "" {
+		return
+	}
+	if f.ContinuesFrom == "" {
+		f.ContinuesFrom = conv
+	} else {
+		f.ContinuesFrom += " " + conv
+	}
 }

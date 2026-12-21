@@ -233,7 +233,7 @@ type convTranscriptHead struct {
 // and the session froze on its pre-rotation status.
 //
 // Verification uses what the transcript follower recorded for the new conv
-// (db.ConvTranscriptFacts.ContinuesFrom): a top-level entry created under
+// (db.ConvTranscriptFacts.ContinuesFromConv): a top-level entry created under
 // the tracked conv but stored in the new conv's file. A hook never reads the
 // transcript itself. Until the follower has folded the new file the fact is
 // absent and the hook is dropped as before (the rotation's own SessionStart
@@ -263,7 +263,7 @@ func readConvTranscriptHead(input HookCallbackInput, state *SessionState) convTr
 		head.backgroundCopy, head.parentConv, head.name = true, facts.DerivedFrom, facts.AgentName
 		return head
 	}
-	head.continuation = facts.ContinuesFrom == state.ConvID
+	head.continuation = facts.ContinuesFromConv(state.ConvID)
 	head.name = facts.AgentName
 	return head
 }

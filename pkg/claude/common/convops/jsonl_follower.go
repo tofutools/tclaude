@@ -291,9 +291,10 @@ func (s *jsonlScanState) foldTranscriptFacts(msg *jsonlMessage) {
 		f.LastRecordAt = ts
 	}
 	// A copied entry keeps the conv it was created under in session_id
-	// next to this file's conv in sessionId.
-	if f.ContinuesFrom == "" && msg.CreatedUnder != "" && msg.CreatedUnder != s.sessionID && msg.SessionID == s.sessionID {
-		f.ContinuesFrom = msg.CreatedUnder
+	// next to this file's conv in sessionId. Every such conv is kept: a
+	// chain of rotations copies each predecessor's entries.
+	if msg.CreatedUnder != "" && msg.CreatedUnder != s.sessionID && msg.SessionID == s.sessionID {
+		f.AddContinuesFrom(msg.CreatedUnder)
 	}
 	switch msg.Type {
 	case "derived-from":

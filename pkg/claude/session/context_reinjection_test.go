@@ -648,3 +648,49 @@ func TestHeldCompaction_FollowerReleasesASubagentsCompaction(t *testing.T) {
 	assert.Nil(t, held, "released")
 	assert.Empty(t, reinjectedMessages(t), "a subagent's compaction re-injects nothing")
 }
+
+// If the session has moved to another conversation by the time the
+// follower proves a held compaction, the hold is dropped: a reminder would
+// land on the wrong conversation.
+func TestHeldCompaction_FollowerDropsAHoldWhoseSessionMovedOn(t *testing.T) {
+	reinjectionFixture(t)
+	transcript := claudeTranscriptFixture(t)
+
+	fireHook(t, HookCallbackInput{HookEventName: "SubagentStart", AgentID: "sub-1"})
+	autoCompactionHooks(t)
+	appendTranscriptLine(t, transcript, `{"type":"system","subtype":"compact_boundary"}`)
+	fireHook(t, HookCallbackInput{HookEventName: "PreToolUse", ToolName: "Read"})
+
+	state, err := LoadSessionState("sess-1")
+	require.NoError(t, err)
+	state.ConvID = "conv-elsewhere"
+	require.NoError(t, SaveSessionState(state))
+
+	recordFollowerFacts(t, "conv-1", transcript)
+	SettleHeldReinjectionsFromFacts("conv-1")
+	held, err := db.PeekHeldContextReinjection("sess-1")
+	require.NoError(t, err)
+	assert.Nil(t, held, "dropped")
+	assert.Empty(t, reinjectedMessages(t), "nothing queued to either conversation")
+}
+
+// A decision taken on one hold never releases a newer hold that replaced it.
+func TestReleaseHeldContextReinjectionIf_LeavesANewerHold(t *testing.T) {
+	reinjectionFixture(t)
+	older := db.HeldContextReinjection{ConvID: "conv-1", TranscriptOffset: 10}
+	require.NoError(t, db.HoldContextReinjection("sess-1", older))
+	// A hook settles the older hold, and a new compaction holds again
+	// before a stale decision on the older one is applied.
+	released, err := db.ReleaseHeldContextReinjectionIf("sess-1", older)
+	require.NoError(t, err)
+	require.True(t, released)
+	require.NoError(t, db.HoldContextReinjection("sess-1", db.HeldContextReinjection{ConvID: "conv-1", TranscriptOffset: 50}))
+
+	released, err = db.ReleaseHeldContextReinjectionIf("sess-1", older)
+	require.NoError(t, err)
+	assert.False(t, released)
+	held, err := db.PeekHeldContextReinjection("sess-1")
+	require.NoError(t, err)
+	require.NotNil(t, held)
+	assert.EqualValues(t, 50, held.TranscriptOffset)
+}

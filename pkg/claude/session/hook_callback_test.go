@@ -1695,3 +1695,30 @@ func TestRunHookCallback_PickerResumeReinstatesRetiredConv(t *testing.T) {
 	})
 	assert.Equal(t, db.AgentStateRetired, stateOf(t, "conv-child"))
 }
+
+// A second in-process rotation (A→B→C) copies A's entries before B's into
+// C. With the session already on B, C must be admitted: every conv C
+// continues is recorded, not just the first.
+func TestRunHookCallback_SecondRotationInAChainIsAdmitted(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	db.ResetForTest()
+	t.Cleanup(db.ResetForTest)
+
+	require.NoError(t, SaveSessionState(&SessionState{ID: "chain-sess", ConvID: "conv-b", Status: StatusIdle}))
+	transcript := filepath.Join(dir, "conv-c.jsonl")
+	require.NoError(t, os.WriteFile(transcript, []byte(
+		`{"type":"user","message":{"role":"user","content":"a"},"session_id":"conv-a","sessionId":"conv-c"}`+"\n"+
+			`{"type":"user","message":{"role":"user","content":"b"},"session_id":"conv-b","sessionId":"conv-c"}`+"\n"), 0o600))
+	recordFollowerFacts(t, "conv-c", transcript)
+
+	feedHook(t, "chain-sess", map[string]any{
+		"session_id":      "conv-c",
+		"hook_event_name": "UserPromptSubmit",
+		"transcript_path": transcript,
+		"cwd":             dir,
+	})
+	got, err := LoadSessionState("chain-sess")
+	require.NoError(t, err)
+	assert.Equal(t, "conv-c", got.ConvID)
+}

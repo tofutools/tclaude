@@ -233,14 +233,19 @@ func settleHeldReinjection(input HookCallbackInput, envSessionID string) {
 		// facts at all means the transcript is gone (the follower forgets
 		// a deleted one), so nothing can prove it either way; assume the
 		// main thread's, as a lost briefing is the expensive mistake.
-		settleMainCompaction(state, convID, input.Cwd)
+		settleMainCompaction(state, *held, convID, input.Cwd)
 		return
 	}
 	if held.TurnSeenAt.IsZero() {
 		if err := db.MarkHeldContextReinjectionTurnSeen(state.ID, time.Now()); err != nil {
 			slog.Warn("context re-injection: could not mark the held compaction's turn",
 				"session_id", state.ID, "error", err, "module", "hooks")
+			return
 		}
+		// The follower may have recorded the boundary between the read
+		// above and the mark, and found no marked hold to settle then.
+		// Look again (a database read only), so that fold is not missed.
+		SettleHeldReinjectionsFromFacts(convID)
 	}
 }
 
@@ -266,13 +271,15 @@ func SettleHeldReinjectionsFromFacts(convID string) {
 		switch {
 		case facts.CompactBoundaryOffset >= held.TranscriptOffset:
 			state, err := LoadSessionState(sessionID)
-			if err != nil || state == nil {
-				_, _ = db.ReleaseHeldContextReinjection(sessionID)
+			if err != nil || state == nil || state.ConvID != convID {
+				// The session is gone or has moved to another conversation
+				// since: a reminder would land on the wrong one.
+				_, _ = db.ReleaseHeldContextReinjectionIf(sessionID, held)
 				continue
 			}
-			settleMainCompaction(state, convID, state.Cwd)
+			settleMainCompaction(state, held, convID, state.Cwd)
 		case facts.LastRecordAt.After(held.TurnSeenAt):
-			if released, err := db.ReleaseHeldContextReinjection(sessionID); err == nil && released {
+			if released, err := db.ReleaseHeldContextReinjectionIf(sessionID, held); err == nil && released {
 				slog.Info("context re-injection: skipped a subagent's compaction",
 					"conv_id", convID, "module", "hooks")
 			}
@@ -283,8 +290,8 @@ func SettleHeldReinjectionsFromFacts(convID string) {
 // settleMainCompaction releases a held compaction that was the main
 // thread's and delivers what it held back: the re-injection, the compact
 // reset, and the standing orders its compaction hooks owed.
-func settleMainCompaction(state *SessionState, convID, cwd string) {
-	released, err := db.ReleaseHeldContextReinjection(state.ID)
+func settleMainCompaction(state *SessionState, held db.HeldContextReinjection, convID, cwd string) {
+	released, err := db.ReleaseHeldContextReinjectionIf(state.ID, held)
 	if err != nil || !released {
 		return
 	}

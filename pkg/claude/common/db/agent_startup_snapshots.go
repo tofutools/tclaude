@@ -324,6 +324,26 @@ func ReleaseHeldContextReinjection(sessionID string) (bool, error) {
 	return n > 0, err
 }
 
+// ReleaseHeldContextReinjectionIf releases sessionID's hold only if it is
+// still the one the caller decided on (same conv and transcript offset), and
+// reports whether it did. A decision taken from a snapshot never deletes a
+// newer hold that replaced it: a newer hold on the same conv always records
+// a larger offset, since the follower has folded past the older one.
+func ReleaseHeldContextReinjectionIf(sessionID string, held HeldContextReinjection) (bool, error) {
+	d, err := Open()
+	if err != nil {
+		return false, err
+	}
+	res, err := d.Exec(`DELETE FROM held_context_reinjections
+		WHERE session_id = ? AND conv_id = ? AND transcript_offset = ?`,
+		sessionID, held.ConvID, held.TranscriptOffset)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
 // AgentSpawnGroupIDs maps each agent with a recorded startup snapshot to the
 // group it was spawned into (0 for none), for the dashboard to place the
 // agent under one group.
