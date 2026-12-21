@@ -26,6 +26,8 @@ func TestValidateModel(t *testing.T) {
 		{"full model id 1m", "claude-fable-5[1m]", "claude-fable-5[1m]", false},
 		{"full model id folded", "Claude-Fable-5", "claude-fable-5", false},
 		{"Haiku 5.5 full id", "claude-haiku-5-5", "claude-haiku-5-5", false},
+		{"Opus 5.6 full id", "claude-opus-5-6", "claude-opus-5-6", false},
+		{"Sonnet 5.6 full id, 1M tag", "claude-sonnet-5-6[1m]", "claude-sonnet-5-6[1m]", false},
 		{"dated full id", "claude-haiku-4-5-20251001", "claude-haiku-4-5-20251001", false},
 		{"unknown model", "gpt", "", true},
 		{"near miss", "opusx", "", true},

@@ -15,6 +15,9 @@ import (
 // `auto` leads because it is the choice that never goes stale.
 var copilotKnownModels = []string{
 	"auto",
+	// Claude 5.6 is prepared ahead of Copilot CLI's catalog (1.0.129 does not
+	// list it yet); the CLI remains the authority on availability.
+	"claude-sonnet-5.6",
 	"claude-sonnet-5.5",
 	"claude-sonnet-5",
 	"claude-sonnet-4.6",
@@ -23,6 +26,7 @@ var copilotKnownModels = []string{
 	"claude-haiku-4.5",
 	"claude-fable-5.2",
 	"claude-fable-5",
+	"claude-opus-5.6",
 	"claude-opus-5.5",
 	"claude-opus-5",
 	"claude-opus-4.8",

@@ -334,6 +334,8 @@ func TestOpenCodeModelCatalogFallsBackToAnthropicAPIRates(t *testing.T) {
 		_, _ = w.Write([]byte(`{"providers":[{"id":"anthropic","models":{` +
 			`"claude-fable-5-2":{"cost":{"input":0,"output":0,"cache":{"read":0,"write":0}},"limit":{"context":1000000}},` +
 			`"claude-haiku-5-5":{"limit":{"context":1000000}},` +
+			`"claude-opus-5-6":{"limit":{"context":1000000}},` +
+			`"claude-sonnet-5-6":{"cost":{"input":0,"output":0,"cache":{"read":0,"write":0}},"limit":{"context":1000000}},` +
 			`"claude-opus-5-5":{"cost":{"input":1,"output":2,"cache":{"read":0.1,"write":1.5}},"limit":{"context":1000000}},` +
 			`"claude-opus-9":{"cost":{"input":0,"output":0,"cache":{"read":0,"write":0}},"limit":{"context":1000000}}}}]}`))
 	}))
@@ -350,6 +352,10 @@ func TestOpenCodeModelCatalogFallsBackToAnthropicAPIRates(t *testing.T) {
 	assert.Equal(t, openCodeModelPrice{Input: 8, Output: 40, Cache: openCodeCachePrice{Read: 0.2, Write: 10}}, fable)
 	assert.Equal(t, openCodeModelPrice{Input: 1, Output: 2, Cache: openCodeCachePrice{Read: 0.1, Write: 1.5}},
 		prices["anthropic/claude-opus-5-5"], "nonzero native rates stay authoritative")
+	assert.Equal(t, openCodeModelPrice{Input: 4, Output: 20, Cache: openCodeCachePrice{Read: 0.2, Write: 5}},
+		prices["anthropic/claude-opus-5-6"], "a model newer than the catalog's rates prices from the API table")
+	assert.Equal(t, openCodeModelPrice{Input: 2, Output: 10, Cache: openCodeCachePrice{Read: 0.1, Write: 2.5}},
+		prices["anthropic/claude-sonnet-5-6"], "a zeroed sign-in rate prices from the API table")
 	assert.Equal(t, openCodeModelPrice{}, prices["anthropic/claude-opus-9"],
 		"a model tclaude cannot price keeps OpenCode's zero rates")
 

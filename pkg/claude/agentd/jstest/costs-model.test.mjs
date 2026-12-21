@@ -356,3 +356,23 @@ test('Haiku 5.5 cost labels retain version and provider identity', async (t) => 
   assert.equal(rollup.find((entry) => entry.model === 'Haiku 4.5').cost, 0.05);
   assert.equal(rollup.some((entry) => entry.model === '(unknown)'), false);
 });
+
+test('Opus and Sonnet 5.6 cost labels stay apart from 5.5', async (t) => {
+  const harness = await createPreactHarness(t);
+  const model = await harness.importDashboardModule('js/costs-model.js');
+  const rows = [
+    { conv_id: 'a', model: 'Opus 5.6', cost_usd: 0.01 },
+    { conv_id: 'b', model: 'Opus 5.6 (1M context)', cost_usd: 0.02 },
+    { conv_id: 'c', model: 'Opus 5.5', cost_usd: 0.04 },
+    { conv_id: 'd', model: 'Sonnet 5.6', cost_usd: 0.08 },
+    { conv_id: 'e', harness: 'opencode', model: 'anthropic/claude-sonnet-5-6', cost_usd: 0.16 },
+    { conv_id: 'f', model: 'Sonnet 5.5', cost_usd: 0.32 },
+  ];
+  assert.equal(model.costModelLabel(rows[4]), 'anthropic/claude-sonnet-5-6');
+  const rollup = model.modelRollup(rows);
+  const cost = (name) => rollup.find((entry) => entry.model === name)?.cost;
+  assert.equal(cost('Opus 5.6'), 0.03);
+  assert.equal(cost('Opus 5.5'), 0.04);
+  assert.equal(cost('Sonnet 5.6'), 0.08);
+  assert.equal(cost('Sonnet 5.5'), 0.32);
+});

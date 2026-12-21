@@ -308,6 +308,15 @@ model gateway, and OpenCode's fallback below), both use Anthropic's published
 5.2 rates. Copilot's `claude-fable-5.2` suggestion is prepared ahead of its
 pinned CLI catalog.
 
+Opus 5.6 (`claude-opus-5-6`) and Sonnet 5.6 (`claude-sonnet-5-6`) need
+nothing special in Claude Code either: the `opus` and `sonnet` aliases resolve
+to whatever Claude Code ships, the full IDs pass through unchanged, and both
+have a native 1M-token window priced at standard rates throughout (no
+long-context tier). Where tclaude prices tokens itself, both use Anthropic's
+published 5.6 rates; Opus 5.6's fast mode is not priced separately. Copilot's
+`claude-opus-5.6` and `claude-sonnet-5.6` suggestions are prepared ahead of
+its CLI catalog (Copilot CLI 1.0.129 does not list them yet).
+
 **Sandbox.** Claude Code's own OS sandbox is configured in `settings.json`,
 not a launch flag, so tclaude's `--sandbox` delivers a per-session settings
 override with three modes:
