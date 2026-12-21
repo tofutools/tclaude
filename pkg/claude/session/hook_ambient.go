@@ -42,6 +42,13 @@ type HookAmbient struct {
 	// carries no cwd of its own during auto-registration.
 	fallbackCwd func() string
 
+	// afterReply runs follow-up work that the hook's reply need not wait
+	// for: pane input that would otherwise sleep inside the hook. The
+	// daemon (BrokeredHookAmbient) runs it on its own goroutine, after the
+	// reply; a hook running in its own short-lived process has nowhere to
+	// leave it, so nil runs it inline (see runAfterReply).
+	afterReply func(func())
+
 	// ExitGeneration is TCLAUDE_EXIT_GENERATION — the per-launch token
 	// that lets a SessionEnd observation be rejected as stale when it
 	// belongs to a previous launch of the same session.
@@ -150,6 +157,7 @@ func LocalHookAmbient() HookAmbient {
 func BrokeredHookAmbient(src BrokeredHookContext) HookAmbient {
 	return HookAmbient{
 		harnessPID:        func() int { return src.HarnessPID },
+		afterReply:        src.AfterReply,
 		tmuxSession:       func() string { return src.RowTmuxSession },
 		fallbackCwd:       func() string { return src.RowCwd },
 		ExitGeneration:    src.ExitGeneration,
@@ -168,4 +176,17 @@ type BrokeredHookContext struct {
 	HarnessPID        int
 	ExitGeneration    string
 	AutoCompactWindow string
+	// AfterReply runs follow-up work after the reply, on the daemon's own
+	// tracked goroutines. nil runs it inline.
+	AfterReply func(func())
+}
+
+// runAfterReply runs f where amb leaves follow-up work: on the daemon's own
+// goroutine for a brokered hook, inline for one running in its own process.
+func (amb HookAmbient) runAfterReply(f func()) {
+	if amb.afterReply == nil {
+		f()
+		return
+	}
+	amb.afterReply(f)
 }

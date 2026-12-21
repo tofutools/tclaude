@@ -184,6 +184,7 @@ func handleWhoamiHook(w http.ResponseWriter, r *http.Request) {
 		HarnessPID:        harnessPID,
 		ExitGeneration:    req.ExitGeneration,
 		AutoCompactWindow: req.AutoCompactWindow,
+		AfterReply:        goBackground,
 	})
 
 	// Bound the work this request may hold the daemon for. The hook path

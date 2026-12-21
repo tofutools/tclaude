@@ -487,24 +487,12 @@ var notifyOnStateTransition = notify.OnStateTransition
 // leaves the session row on the old conv-id so the next hook retries (see
 // needsIdentityMigration). The rotation is atomic, so a failure strands nothing:
 // identity stays wholly on oldConv.
-func migrateClearedIdentity(state *SessionState, newConv string) bool {
-	// Hooks never rebuild transcripts. Give agentd's incremental fsnotify
-	// follower a short chance to commit a just-written direct /rename that is
-	// still inside its debounce window, using metadata only as the ordering
-	// signal. tclaude-delivered renames also stamp the cache synchronously; if
-	// no monitor exists, the fallback below reads only a bounded tail window.
-	if !waitForClearedIdentityIndex(state) {
-		path := clearedIdentityTranscriptPath(state)
-		if path != "" {
-			if refreshed, err := convops.RefreshCustomTitleFromTail(path); err != nil {
-				slog.Debug("clear-migrate: bounded title-tail recovery failed",
-					"conv_id", state.ConvID, "path", path, "error", err)
-			} else if refreshed {
-				slog.Debug("clear-migrate: recovered title from bounded transcript tail",
-					"conv_id", state.ConvID, "path", path)
-			}
-		}
-	}
+func migrateClearedIdentity(state *SessionState, newConv string, amb HookAmbient) bool {
+	// The carried title is whatever conv_index holds for the old conv; a hook
+	// never reads the transcript to refresh it, nor waits for the follower.
+	// The one case that costs: a direct in-pane /rename typed within the
+	// follower's debounce (~0.5 s) before /clear carries the previous title.
+	// tclaude-delivered renames stamp conv_index synchronously and are exact.
 	carriedName, err := rotateAgentConv(state.ConvID, newConv, "clear")
 	if err != nil {
 		slog.Error("clear-migrate: agent identity rotation failed (will retry on next hook)",
@@ -529,55 +517,13 @@ func migrateClearedIdentity(state *SessionState, newConv string) bool {
 			slog.Warn("clear-migrate: title cache restoration failed", "conv", newConv, "error", err)
 		}
 	} else {
-		restoreClearedTitle(state.TmuxSession, carriedName, clearedTitleRenameCommand(state.Harness))
+		// The restore waits for the pane to settle (about a second) before
+		// typing /rename; a brokered hook leaves that to the daemon rather
+		// than holding the hook, and the agent's per-session hook lock, on it.
+		tmuxSession, renameCommand := state.TmuxSession, clearedTitleRenameCommand(state.Harness)
+		amb.runAfterReply(func() { restoreClearedTitle(tmuxSession, carriedName, renameCommand) })
 	}
 	return true
-}
-
-var (
-	clearIndexCatchupTimeout = 1100 * time.Millisecond
-	clearIndexCatchupPoll    = 25 * time.Millisecond
-)
-
-// waitForClearedIdentityIndex closes the direct-/rename → /clear ordering gap
-// without reading transcript payload. A custom-title record grows the old
-// JSONL; once conv_index records that size/mtime, RotateAgentConv can safely
-// carry the corresponding cached title. A false result lets the caller use a
-// bounded title-tail recovery rather than replaying the whole transcript.
-func waitForClearedIdentityIndex(state *SessionState) bool {
-	path := clearedIdentityTranscriptPath(state)
-	if path == "" || clearIndexCatchupTimeout <= 0 {
-		return false
-	}
-	deadline := time.Now().Add(clearIndexCatchupTimeout)
-	for {
-		info, statErr := os.Stat(path)
-		if statErr != nil {
-			return false
-		}
-		row, rowErr := db.GetConvIndex(state.ConvID)
-		if rowErr == nil && row != nil && row.FileSize == info.Size() &&
-			!row.FileMtime.Before(info.ModTime().Round(0).UTC()) {
-			return true
-		}
-		if !time.Now().Before(deadline) {
-			slog.Debug("clear-migrate: conv_index did not catch up before rotation",
-				"conv_id", state.ConvID, "path", path)
-			return false
-		}
-		time.Sleep(clearIndexCatchupPoll)
-	}
-}
-
-func clearedIdentityTranscriptPath(state *SessionState) string {
-	if state == nil || state.ConvID == "" || state.Cwd == "" {
-		return ""
-	}
-	projectDir := convops.GetClaudeProjectPath(state.Cwd)
-	if projectDir == "" {
-		return ""
-	}
-	return filepath.Join(projectDir, state.ConvID+".jsonl")
 }
 
 // clearInjectAliveTimeout caps how long restoreClearedTitle polls for
@@ -1096,7 +1042,7 @@ func afterHookSaved(state *SessionState, input HookCallbackInput, prevStatus str
 	}
 
 	// Look up conversation title for notification
-	convTitle := getConvTitle(state.ConvID, state.Cwd)
+	convTitle := getConvTitle(state.ConvID)
 
 	// Notify on state transition (handles cooldown internally). The
 	// harness drives the banner attribution ("Codex: …" vs "Claude: …");
@@ -1351,10 +1297,13 @@ func handleTaskSignal(isDone bool, input HookCallbackInput, amb HookAmbient) boo
 	return false
 }
 
-// getConvTitle looks up the conversation title and prompt from Claude's session index.
-// Returns formatted string like "[title]: prompt" for richer notification content.
-func getConvTitle(convID, cwd string) string {
-	return convindex.GetConvTitleAndPrompt(convID, cwd)
+// getConvTitle looks up the conversation title and prompt for a
+// notification, formatted like "[title]: prompt". It reads only the index the
+// transcript follower maintains, never the transcript: hooks run several
+// times a second, and their cost must not grow with the conversation. An
+// unindexed conversation's notification goes out without a title.
+func getConvTitle(convID string) string {
+	return convindex.IndexedConvTitleAndPrompt(convID)
 }
 
 // harnessUsesSlashContextControls reports whether a session's harness
@@ -1415,22 +1364,21 @@ func persistHookWorkspaceSnapshot(state *SessionState, input HookCallbackInput) 
 	if projectDir == "" {
 		projectDir = cwd
 	}
+	// The transcript's location comes from the hook's own transcript_path,
+	// and its size is left to whatever reads the file. A hook does not touch
+	// the transcript, not even to stat it. The hook's own time stands in for
+	// the file's mtime on a first insert (the transcript was just written),
+	// so a conversation no other writer indexes still sorts by recency; the
+	// upsert keeps any size and mtime already recorded.
 	fullPath := input.TranscriptPath
-	var fileMtime time.Time
-	var fileSize int64
 	if fullPath != "" {
-		if info, err := os.Stat(fullPath); err == nil {
-			fileMtime = info.ModTime().Round(0).UTC()
-			fileSize = info.Size()
-			projectDir = filepath.Dir(fullPath)
-		}
+		projectDir = filepath.Dir(fullPath)
 	}
 	if err := db.UpsertConvIndexBranchSnapshot(&db.ConvIndexRow{
 		ConvID:           state.ConvID,
 		ProjectDir:       projectDir,
 		FullPath:         fullPath,
-		FileMtime:        fileMtime,
-		FileSize:         fileSize,
+		FileMtime:        now.Round(0).UTC(),
 		GitBranch:        branch,
 		GitBranchStartup: branch,
 		ProjectPath:      cwd,

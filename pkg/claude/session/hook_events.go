@@ -491,7 +491,7 @@ func applySessionEndHook(ev *hookEvent) hookOutcome {
 		return hookReturn
 	}
 	if !amb.InTaskRunnerHook() {
-		convTitle := getConvTitle(state.ConvID, state.Cwd)
+		convTitle := getConvTitle(state.ConvID)
 		notifyOnStateTransition(state.ID, state.ConvID, ev.prevStatus, state.Status,
 			state.Cwd, convTitle, state.Harness)
 	}

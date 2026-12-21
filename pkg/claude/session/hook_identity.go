@@ -53,7 +53,7 @@ func advanceHookConv(state *SessionState, input HookCallbackInput, envSessionID 
 				// the next hook and the (idempotent) migration is
 				// retried, rather than the conv-id silently advancing
 				// to a conv whose identity never arrived (issue #192).
-				if migrateClearedIdentity(state, input.ConvID) {
+				if migrateClearedIdentity(state, input.ConvID, amb) {
 					slog.Info("updating conversation ID after /clear",
 						"old_conv_id", state.ConvID, "new_conv_id", input.ConvID,
 						"session_id", state.ID, "module", "hooks")
