@@ -58,12 +58,12 @@ func TestCopilotModelCatalogMatchesPinnedHelpFixture(t *testing.T) {
 	if opusStart < 0 {
 		t.Fatal("pinned Copilot model fixture is missing the newest released Opus suggestion")
 	}
-	want = slices.Insert(want, opusStart, "claude-opus-5.5")
+	want = slices.Insert(want, opusStart, "claude-opus-5.6", "claude-opus-5.5")
 	sonnetStart := slices.Index(want, "claude-sonnet-5")
 	if sonnetStart < 0 {
 		t.Fatal("pinned Copilot model fixture is missing the newest released Sonnet suggestion")
 	}
-	want = slices.Insert(want, sonnetStart, "claude-sonnet-5.5")
+	want = slices.Insert(want, sonnetStart, "claude-sonnet-5.6", "claude-sonnet-5.5")
 	haikuStart := slices.Index(want, "claude-haiku-4.5")
 	if haikuStart < 0 {
 		t.Fatal("pinned Copilot model fixture is missing the released Haiku suggestion")
