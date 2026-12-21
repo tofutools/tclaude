@@ -193,7 +193,43 @@ func TestTclaudeLayerShellInterruptSmoke(t *testing.T) {
 		// tmux's kill-session hangs the pane up: SIGHUP to its process group.
 		require.NoError(t, syscall.Kill(-p.cmd.Process.Pid, syscall.SIGHUP))
 		p.waitExit(10 * time.Second)
-		require.Eventually(t, func() bool { return syscall.Kill(pid, 0) != nil }, 5*time.Second, 20*time.Millisecond,
-			"the sandboxed command must die with its pane (--die-with-parent)")
+		// Dead means gone or a zombie: once killed, it waits for whichever
+		// ancestor or init adopted it to reap it, and kill(pid, 0) still
+		// succeeds on a zombie.
+		require.Eventually(t, func() bool { return smokeProcessDead(pid) }, 5*time.Second, 20*time.Millisecond,
+			"the sandboxed command must die with its pane (--die-with-parent); still running:\n%s", smokeProcessReport(pid))
 	})
+}
+
+// smokeProcessDead reports whether pid is gone or a zombie.
+func smokeProcessDead(pid int) bool {
+	raw, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
+	if err != nil {
+		return true
+	}
+	// The state follows the parenthesised command name.
+	rest := string(raw[bytes.LastIndexByte(raw, ')')+1:])
+	fields := strings.Fields(rest)
+	return len(fields) > 0 && (fields[0] == "Z" || fields[0] == "X")
+}
+
+// smokeProcessReport describes a process that should have died, and its
+// parent, for the failure message.
+func smokeProcessReport(pid int) string {
+	status, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/status")
+	if err != nil {
+		return "(gone)"
+	}
+	var b strings.Builder
+	for _, line := range strings.Split(string(status), "\n") {
+		if strings.HasPrefix(line, "Name:") || strings.HasPrefix(line, "State:") ||
+			strings.HasPrefix(line, "PPid:") || strings.HasPrefix(line, "NSpid:") {
+			b.WriteString(line + "\n")
+			if ppid, ok := strings.CutPrefix(line, "PPid:"); ok {
+				comm, _ := os.ReadFile("/proc/" + strings.TrimSpace(ppid) + "/comm")
+				b.WriteString("  parent: " + strings.TrimSpace(string(comm)) + "\n")
+			}
+		}
+	}
+	return b.String()
 }
