@@ -32,7 +32,7 @@ type smokePane struct {
 	exited chan error
 }
 
-func startSmokePane(t *testing.T, root string, relayFlags []string, inner string) *smokePane {
+func startSmokePane(t *testing.T, root string, relayFlags, bwrapFlags []string, inner string) *smokePane {
 	t.Helper()
 	tclaudeBinary := strings.TrimSpace(os.Getenv(smokeTclaudeBinaryEnv))
 	require.NotEmpty(t, tclaudeBinary, "set TCLAUDE_SANDBOX_V2_TCLAUDE_BINARY to the current built tclaude binary")
@@ -43,8 +43,9 @@ func startSmokePane(t *testing.T, root string, relayFlags []string, inner string
 	q := clcommon.ShellQuoteArg
 	parts := []string{q(tclaudeBinary), "session", tclaudeLayerWinchRelayCommand}
 	parts = append(parts, relayFlags...)
-	parts = append(parts, "--",
-		q(bwrap), "--die-with-parent", "--new-session", "--ro-bind", "/", "/",
+	parts = append(parts, "--", q(bwrap), "--die-with-parent", "--new-session")
+	parts = append(parts, bwrapFlags...)
+	parts = append(parts, "--ro-bind", "/", "/",
 		"--dev", "/dev", "--proc", "/proc", "--bind", q(root), q(root), "--",
 		"/bin/sh", "-c", q(inner))
 	p := &smokePane{t: t, exited: make(chan error, 1)}
@@ -140,7 +141,7 @@ func TestTclaudeLayerShellInterruptSmoke(t *testing.T) {
 
 	t.Run("interactive", func(t *testing.T) {
 		inner := shell.Spawn.BuildCommand(harness.SpawnSpec{})
-		p := startSmokePane(t, root, flags, inner)
+		p := startSmokePane(t, root, flags, nil, inner)
 		p.write("echo READY-$((20+1))\r")
 		p.waitOutput("READY-21")
 		p.write("sleep 30; echo SLEEP-FINISHED\r")
@@ -160,20 +161,29 @@ func TestTclaudeLayerShellInterruptSmoke(t *testing.T) {
 		require.Contains(t, p.output(), "PANE-EXIT rc=0")
 	})
 
-	t.Run("one-shot command", func(t *testing.T) {
-		inner := shell.Spawn.BuildCommand(harness.SpawnSpec{InitialPrompt: "echo STARTED; sleep 30; echo ONESHOT-DONE"})
-		p := startSmokePane(t, root, flags, inner)
-		p.waitOutput("STARTED")
-		p.write("\x03")
-		p.waitExit(10 * time.Second)
-		require.NotContains(t, p.output(), "ONESHOT-DONE", "^C interrupted the one-shot command")
-		require.Contains(t, p.output(), "PANE-EXIT rc=")
-		require.NotContains(t, p.output(), "PANE-EXIT rc=0", "the interrupted command reports it")
-	})
+	// Production's network-off and filtered postures add --unshare-pid: the
+	// forwarded ^C then also reaches bubblewrap's PID-1 helper, which must
+	// survive it (a namespace init ignores unhandled signals from outside).
+	for _, posture := range []struct {
+		name  string
+		flags []string
+	}{{"one-shot command", nil}, {"one-shot command, own PID namespace", []string{"--unshare-pid"}}} {
+		t.Run(posture.name, func(t *testing.T) {
+			inner := shell.Spawn.BuildCommand(harness.SpawnSpec{InitialPrompt: "echo STARTED; sleep 30; echo ONESHOT-DONE"})
+			p := startSmokePane(t, root, flags, posture.flags, inner)
+			p.waitOutput("STARTED")
+			p.write("\x03")
+			p.waitExit(10 * time.Second)
+			require.NotContains(t, p.output(), "ONESHOT-DONE", "^C interrupted the one-shot command")
+			require.Contains(t, p.output(), "PANE-EXIT rc=")
+			require.NotContains(t, p.output(), "PANE-EXIT rc=0", "the interrupted command reports it")
+		})
+	}
 
 	t.Run("hard stop", func(t *testing.T) {
 		pidFile := filepath.Join(root, "sleep.pid")
-		p := startSmokePane(t, root, flags, "echo $$ > "+clcommon.ShellQuoteArg(pidFile)+"; exec sleep 30")
+		// No --unshare-pid here: $$ must be a host pid.
+		p := startSmokePane(t, root, flags, nil, "echo $$ > "+clcommon.ShellQuoteArg(pidFile)+"; exec sleep 30")
 		var pid int
 		require.Eventually(t, func() bool {
 			raw, err := os.ReadFile(pidFile)

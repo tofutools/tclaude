@@ -412,11 +412,19 @@ func runTclaudeLayerWinchRelay(
 			}
 		case sig := <-binding.interrupts:
 			// Dropped unless the harness asked for it (see
-			// survivePaneTerminalInterrupts). Best effort: a sandbox that is
-			// already exiting is not a relay failure.
-			if s, ok := sig.(syscall.Signal); ok && binding.ForwardTerminalInterrupts {
-				_ = signalPinnedTclaudeLayerGroup(childPidfd, status.ChildPID, s)
+			// survivePaneTerminalInterrupts), and until the child leads its
+			// own group: bubblewrap reports it before --new-session's setsid,
+			// and in that window its group is bubblewrap's, which would die
+			// of the SIGINT and take the sandbox with it. Best effort: a
+			// sandbox that is already exiting is not a relay failure.
+			s, ok := sig.(syscall.Signal)
+			if !ok || !binding.ForwardTerminalInterrupts {
+				continue
 			}
+			if pgid, err := unix.Getpgid(status.ChildPID); err != nil || pgid != status.ChildPID {
+				continue
+			}
+			_ = signalPinnedTclaudeLayerGroup(childPidfd, status.ChildPID, s)
 		case waitErr := <-waitCh:
 			waited = true
 			if pasta != nil && !pastaWaited {
@@ -488,7 +496,8 @@ func runTclaudeLayerWinchRelay(
 // Bubblewrap reports the child before --new-session finishes moving it into
 // the final group, so this resolution must happen when each signal arrives.
 // No user-selected PID or signal reaches this sink: the child identity came
-// from bubblewrap, the pgid comes from the kernel, and SIGWINCH is fixed.
+// from bubblewrap, the pgid comes from the kernel, and the signal is one of a
+// fixed set (SIGWINCH, and a forwarded terminal SIGINT/SIGQUIT).
 func signalPinnedTclaudeLayerGroup(childPidfd, childPID int, sig syscall.Signal) error {
 	if err := unix.PidfdSendSignal(childPidfd, 0, nil, 0); err != nil {
 		return err
