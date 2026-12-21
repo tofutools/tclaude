@@ -53,6 +53,9 @@ type tclaudeLayerRelayOptions struct {
 	// interrupts to the sandbox's process group; otherwise they are dropped.
 	ForwardTerminalInterrupts bool
 	interrupts                <-chan os.Signal
+	// teardown carries a pane hard stop (tmux's SIGHUP, the soft-exit
+	// ladder's SIGTERM); the relay then kills the sandbox itself.
+	teardown <-chan os.Signal
 }
 
 func routeAuthorityMetadataPresent(binding tclaudeLayerRelayOptions) bool {
@@ -96,6 +99,9 @@ func tclaudeLayerWinchRelayCmd() *cobra.Command {
 			interrupts, stopInterrupts := catchPaneTerminalInterrupts()
 			defer stopInterrupts()
 			binding.interrupts = interrupts
+			teardown, stopTeardown := catchPaneTeardown()
+			defer stopTeardown()
+			binding.teardown = teardown
 
 			code, err := runTclaudeLayerWinchRelay(args, winch, binding)
 			if err != nil {
@@ -410,6 +416,18 @@ func runTclaudeLayerWinchRelay(
 				!errors.Is(err, syscall.ESRCH) {
 				return 125, fmt.Errorf("forward SIGWINCH to sandbox process group: %w", err)
 			}
+		case sig := <-binding.teardown:
+			// A hard stop must end the sandbox, not only the relay. Do not
+			// leave that to --die-with-parent: bubblewrap 0.11 (Ubuntu
+			// 26.04) does not take the command down with it, which left it
+			// running under init after its pane was gone.
+			killTclaudeLayerSandbox(childPidfd, status.ChildPID)
+			_ = child.Process.Kill()
+			code := 128 + int(syscall.SIGTERM)
+			if s, ok := sig.(syscall.Signal); ok {
+				code = 128 + int(s)
+			}
+			return code, nil
 		case sig := <-binding.interrupts:
 			// Dropped unless the harness asked for it (see
 			// survivePaneTerminalInterrupts), and until the child leads its
@@ -491,13 +509,24 @@ func runTclaudeLayerWinchRelay(
 	}
 }
 
+// killTclaudeLayerSandbox SIGKILLs bubblewrap's child and, once it leads its
+// own group, that whole group. Under --unshare-pid the child is the
+// namespace's init, whose death takes every process in it.
+func killTclaudeLayerSandbox(childPidfd, childPID int) {
+	if pgid, err := unix.Getpgid(childPID); err == nil && pgid == childPID {
+		_ = signalPinnedTclaudeLayerGroup(childPidfd, childPID, syscall.SIGKILL)
+	}
+	_ = unix.PidfdSendSignal(childPidfd, syscall.SIGKILL, nil, 0)
+}
+
 // signalPinnedTclaudeLayerGroup resolves the child's current process group,
 // pins its leader, then verifies membership again before addressing the group.
 // Bubblewrap reports the child before --new-session finishes moving it into
 // the final group, so this resolution must happen when each signal arrives.
 // No user-selected PID or signal reaches this sink: the child identity came
 // from bubblewrap, the pgid comes from the kernel, and the signal is one of a
-// fixed set (SIGWINCH, and a forwarded terminal SIGINT/SIGQUIT).
+// fixed set (SIGWINCH, a forwarded terminal SIGINT/SIGQUIT, and SIGKILL on a
+// hard stop).
 func signalPinnedTclaudeLayerGroup(childPidfd, childPID int, sig syscall.Signal) error {
 	if err := unix.PidfdSendSignal(childPidfd, 0, nil, 0); err != nil {
 		return err

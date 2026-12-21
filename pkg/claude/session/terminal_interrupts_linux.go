@@ -49,15 +49,26 @@ func survivePaneTerminalInterrupts() (undo func()) {
 	}
 }
 
+// catchPaneTeardown catches a pane hard stop (SIGHUP, SIGTERM) for a wrapper
+// that must end what it runs itself rather than just die. One already ignored
+// stays ignored.
+func catchPaneTeardown() (<-chan os.Signal, func()) {
+	return catchUnlessIgnored(syscall.SIGHUP, syscall.SIGTERM)
+}
+
 // catchPaneTerminalInterrupts is survivePaneTerminalInterrupts for a wrapper
 // that acts on what it catches (the relay may forward it into the sandbox).
 // Until the caller reads the channel, one signal is buffered and further
 // ones are dropped.
 func catchPaneTerminalInterrupts() (<-chan os.Signal, func()) {
+	return catchUnlessIgnored(terminalInterruptSignals...)
+}
+
+func catchUnlessIgnored(signals ...os.Signal) (<-chan os.Signal, func()) {
 	// One already ignored stays ignored, and is inherited as before: catching
 	// it here would hand the child the default action instead.
 	var sigs []os.Signal
-	for _, sig := range terminalInterruptSignals {
+	for _, sig := range signals {
 		if !signal.Ignored(sig) {
 			sigs = append(sigs, sig)
 		}
