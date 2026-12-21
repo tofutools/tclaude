@@ -10,7 +10,7 @@ import sys
 LIMIT = 10 * 1024**3
 HEADROOM = 512 * 1024**2
 MAX_SNAPSHOT = 1024**3
-SAVERS = 3  # release.yml: Linux agentd + sandbox shards, macOS agentd
+SAVERS = 2  # release.yml: Linux agentd + sandbox shards
 
 # Caches other workflows save on main and never prune. Left alone they
 # filled the 10 GB limit, so no build snapshot could be saved and every

@@ -107,6 +107,10 @@ jobs:
           - os: ubuntu-24.04-arm
             goos: linux
             goarch: arm64
+    # The release job downloads by these IDs. One output per matrix leg.
+    outputs:
+      linux-amd64: ${{ matrix.goarch == 'amd64' && steps.upload.outputs.artifact-id || '' }}
+      linux-arm64: ${{ matrix.goarch == 'arm64' && steps.upload.outputs.artifact-id || '' }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -117,6 +121,9 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          # Shipped binaries build from no Actions cache: any job of a main
+          # run can write one, the ones on the shared self-hosted Mac too.
+          cache: false
 
       - name: Build with GoReleaser
         uses: goreleaser/goreleaser-action@v7
@@ -145,20 +152,27 @@ jobs:
           done
 
       - name: Upload artifacts
+        id: upload
         uses: actions/upload-artifact@v7
         with:
           name: dist-${{ matrix.goos }}-${{ matrix.goarch }}
           path: dist/*
 
-  # The macOS checks in three parallel jobs, as in release.yml (see its
+  # The macOS checks in three jobs, as in release.yml (see its
   # `macos` job for why): the darwin build then the Sandbox v2 Seatbelt smoke,
   # the agentd shard, and the rest-all shard.
   macos:
     name: macOS (build, Seatbelt smoke)
     permissions:
       contents: read
+    # Always GitHub's runner, whatever MACOS_RUNNER says: this job makes the
+    # binaries that ship, and the self-hosted runner is a persistent machine
+    # shared with PR jobs, which could leave something behind that a later
+    # build picks up.
     runs-on: macos-latest
     timeout-minutes: 60
+    outputs:
+      darwin-arm64: ${{ steps.upload.outputs.artifact-id }}
     steps:
       # Shallow: the version is computed by the version job, and goreleaser
       # --snapshot stamps it from TCLAUDE_RELEASE_VERSION, so this job needs
@@ -170,6 +184,9 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          # Shipped binaries build from no Actions cache: any job of a main
+          # run can write one, the ones on the shared self-hosted Mac too.
+          cache: false
 
       - name: Build with GoReleaser
         uses: goreleaser/goreleaser-action@v7
@@ -179,6 +196,11 @@ jobs:
           args: build --single-target --snapshot --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # The oldest macOS the binaries run on. Unset, clang targets the
+          # build machine's own version, so a newer macos-latest image would
+          # ship binaries built for a newer macOS than users run. The verify
+          # step below checks it.
+          MACOSX_DEPLOYMENT_TARGET: "26.0"
 
       # Same assertion as the Linux build job.
       - name: Verify both binaries were built
@@ -194,7 +216,25 @@ jobs:
             echo "$binary: $count binary(s)"
           done
 
+      # A binary that needs a newer macOS than the target would install and
+      # then fail to start on an older Mac.
+      - name: Verify the minimum macOS version
+        shell: bash
+        run: |
+          set -euo pipefail
+          for binary in tclaude tclaude-agentd tclaude-hub; do
+            while IFS= read -r path; do
+              minos=$(otool -l "$path" | awk '$1 == "minos" && v == "" {v = $2} END {print v}')
+              echo "$path: minimum macOS ${minos:-unknown}"
+              if [ -z "$minos" ] || [ "${minos%%.*}" -gt 26 ]; then
+                echo "::error::$binary needs macOS ${minos:-unknown}; releases must run on macOS 26"
+                exit 1
+              fi
+            done < <(find dist -type f -name "$binary" -perm -u+x)
+          done
+
       - name: Upload artifacts
+        id: upload
         uses: actions/upload-artifact@v7
         with:
           name: dist-darwin-arm64
@@ -204,14 +244,14 @@ jobs:
         if: ${{ !cancelled() }}
         uses: ./.github/actions/seatbelt-smoke
         with:
-          # The job's own setup-go above restored the Go cache already.
+          # The build above already filled the job's Go caches.
           go-cache: 'false'
 
   macos-agentd:
     name: macOS (test, agentd)
     permissions:
       contents: read
-    runs-on: macos-latest
+    runs-on: ${{ vars.MACOS_RUNNER || (github.repository == 'tofutools/tclaude' && fromJSON('["self-hosted", "macOS", "ARM64"]')) || 'macos-latest' }}
     timeout-minutes: 45
     steps:
       - name: Checkout code
@@ -226,7 +266,7 @@ jobs:
     name: macOS (test, rest-all)
     permissions:
       contents: read
-    runs-on: macos-latest
+    runs-on: ${{ vars.MACOS_RUNNER || (github.repository == 'tofutools/tclaude' && fromJSON('["self-hosted", "macOS", "ARM64"]')) || 'macos-latest' }}
     timeout-minutes: 45
     steps:
       - name: Checkout code
@@ -253,6 +293,23 @@ jobs:
         with:
           fetch-depth: 0
 
+      # By the build jobs' own artifact IDs, never by name or "all": every job
+      # of the run can upload artifacts, including the test jobs on the shared
+      # self-hosted Mac, and must not be able to add to or replace what ships.
+      # An empty ID could mean "download everything", so refuse it first.
+      - name: Require every build artifact
+        env:
+          LINUX_AMD64: ${{ needs.build.outputs.linux-amd64 }}
+          LINUX_ARM64: ${{ needs.build.outputs.linux-arm64 }}
+          DARWIN_ARM64: ${{ needs.macos.outputs.darwin-arm64 }}
+        run: |
+          for id in "$LINUX_AMD64" "$LINUX_ARM64" "$DARWIN_ARM64"; do
+            if ! [[ "$id" =~ ^[0-9]+$ ]]; then
+              echo "::error::a build job reported no artifact ID"
+              exit 1
+            fi
+          done
+
       - name: Push Tag
         run: |
           git config --global user.name "GitHub Actions"
@@ -260,9 +317,10 @@ jobs:
           git tag -a ${{ needs.version.outputs.new_version }} -m "Release ${{ needs.version.outputs.new_version }}"
           git push origin ${{ needs.version.outputs.new_version }}
 
-      - name: Download all artifacts
+      - name: Download the build artifacts
         uses: actions/download-artifact@v8
         with:
+          artifact-ids: ${{ needs.build.outputs.linux-amd64 }},${{ needs.build.outputs.linux-arm64 }},${{ needs.macos.outputs.darwin-arm64 }}
           path: dist
           merge-multiple: true
 

@@ -105,6 +105,10 @@ jobs:
           - os: ubuntu-24.04-arm
             goos: linux
             goarch: arm64
+    # The release job downloads by these IDs. One output per matrix leg.
+    outputs:
+      linux-amd64: ${{ matrix.goarch == 'amd64' && steps.upload.outputs.artifact-id || '' }}
+      linux-arm64: ${{ matrix.goarch == 'arm64' && steps.upload.outputs.artifact-id || '' }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -115,6 +119,9 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          # Shipped binaries build from no Actions cache: any job of a main
+          # run can write one, the ones on the shared self-hosted Mac too.
+          cache: false
 
       - name: Build with GoReleaser
         uses: goreleaser/goreleaser-action@v7
@@ -151,20 +158,17 @@ jobs:
           done
 
       - name: Upload artifacts
+        id: upload
         uses: actions/upload-artifact@v7
         with:
           name: dist-${{ matrix.goos }}-${{ matrix.goarch }}
           path: dist/*
 
-  # Every macOS check of a merge, in three parallel jobs: the darwin build
-  # followed by the Sandbox v2 Seatbelt smoke (`macos`), the agentd shard
+  # Every macOS check of a merge, in three jobs: the darwin build followed by
+  # the Sandbox v2 Seatbelt smoke (`macos`), the agentd shard
   # (`macos-agentd`) and the rest-all shard (`macos-rest`). PR CI runs no
   # macOS unless a PR opts in (see ci.yml), so these jobs are where darwin
-  # breaks surface. They used to be one job in sequence, to ask the
-  # concurrency-capped hosted macOS pool for one slot per merge; at ~23 min
-  # that job was the Release critical path, so the operator chose three
-  # slots per merge for a ~10 min macOS wall clock (build ~4 + Seatbelt ~3,
-  # agentd ~9, rest-all ~6).
+  # breaks surface.
   #
   # - No macOS jstest: it runs browser-targeted dashboard JS under Node + the
   #   vendored LinkeDOM runtime, so nothing in it varies by runner OS.
@@ -173,15 +177,26 @@ jobs:
   # - The Seatbelt smoke runs even when the build failed, so one red check
   #   does not hide the other; any failure still fails the job.
   #
-  # Moving to self-hosted macOS runners: see "macOS CI" in CONTRIBUTING.md.
+  # The two test jobs run on the self-hosted macOS runner, one after the
+  # other (~5 min in all), because hosted macOS runners were often never
+  # assigned. The MACOS_RUNNER repository variable moves them back to GitHub's
+  # runners without a commit; see "macOS CI" in CONTRIBUTING.md. `vars` is
+  # read in runs-on itself, not through another job's output, which a rerun of
+  # failed jobs would reuse. A fork's own Release uses macos-latest.
   macos:
     name: macOS (build, Seatbelt smoke)
     needs: [version]
     permissions:
       contents: read
     if: ${{ inputs.homebrew_only != true }}
+    # Always GitHub's runner, whatever MACOS_RUNNER says: this job makes the
+    # binaries that ship, and the self-hosted runner is a persistent machine
+    # shared with PR jobs, which could leave something behind that a later
+    # build picks up.
     runs-on: macos-latest
     timeout-minutes: 60
+    outputs:
+      darwin-arm64: ${{ steps.upload.outputs.artifact-id }}
     steps:
       # Shallow: the version is computed by the version job, and goreleaser
       # --snapshot stamps it from TCLAUDE_RELEASE_VERSION, so this job needs
@@ -193,6 +208,9 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          # Shipped binaries build from no Actions cache: any job of a main
+          # run can write one, the ones on the shared self-hosted Mac too.
+          cache: false
 
       - name: Build with GoReleaser
         uses: goreleaser/goreleaser-action@v7
@@ -204,10 +222,11 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TCLAUDE_RELEASE_VERSION: ${{ needs.version.outputs.new_version }}
           TCLAUDE_INSTALL_METHOD: release
-          # No GOCACHE override: the build uses setup-go's restored cache, and
-          # the Seatbelt smoke after it compiles the same packages warm. (An
-          # empty cache was once needed to keep the agentd build snapshot,
-          # saved from this job, clean; agentd now has its own job.)
+          # The oldest macOS the binaries run on. Unset, clang targets the
+          # build machine's own version, so a newer macos-latest image would
+          # ship binaries built for a newer macOS than users run. The verify
+          # step below checks it.
+          MACOSX_DEPLOYMENT_TARGET: "26.0"
 
       # Same assertion as the Linux build job.
       - name: Verify every binary was built and version stamped
@@ -228,7 +247,25 @@ jobs:
             done < <(find dist -type f -name "$binary" -perm -u+x)
           done
 
+      # A binary that needs a newer macOS than the target would install and
+      # then fail to start on an older Mac.
+      - name: Verify the minimum macOS version
+        shell: bash
+        run: |
+          set -euo pipefail
+          for binary in tclaude tclaude-agentd tclaude-hub; do
+            while IFS= read -r path; do
+              minos=$(otool -l "$path" | awk '$1 == "minos" && v == "" {v = $2} END {print v}')
+              echo "$path: minimum macOS ${minos:-unknown}"
+              if [ -z "$minos" ] || [ "${minos%%.*}" -gt 26 ]; then
+                echo "::error::$binary needs macOS ${minos:-unknown}; releases must run on macOS 26"
+                exit 1
+              fi
+            done < <(find dist -type f -name "$binary" -perm -u+x)
+          done
+
       - name: Upload artifacts
+        id: upload
         uses: actions/upload-artifact@v7
         with:
           name: dist-darwin-arm64
@@ -238,16 +275,15 @@ jobs:
         if: ${{ !cancelled() }}
         uses: ./.github/actions/seatbelt-smoke
         with:
-          # The job's own setup-go above restored the Go cache already.
+          # The build above already filled the job's Go caches.
           go-cache: 'false'
 
   macos-agentd:
     name: macOS (test, agentd)
     permissions:
       contents: read
-      actions: write # Prune only this job's bounded main build snapshots.
     if: ${{ inputs.homebrew_only != true }}
-    runs-on: macos-latest
+    runs-on: ${{ vars.MACOS_RUNNER || (github.repository == 'tofutools/tclaude' && fromJSON('["self-hosted", "macOS", "ARM64"]')) || 'macos-latest' }}
     timeout-minutes: 45
     steps:
       - name: Checkout code
@@ -258,14 +294,13 @@ jobs:
         with:
           shard: agentd
           race: ${{ vars.RUN_RACE }}
-          save-build-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
   macos-rest:
     name: macOS (test, rest-all)
     permissions:
       contents: read
     if: ${{ inputs.homebrew_only != true }}
-    runs-on: macos-latest
+    runs-on: ${{ vars.MACOS_RUNNER || (github.repository == 'tofutools/tclaude' && fromJSON('["self-hosted", "macOS", "ARM64"]')) || 'macos-latest' }}
     timeout-minutes: 45
     steps:
       - name: Checkout code
@@ -296,6 +331,23 @@ jobs:
         with:
           fetch-depth: 0
 
+      # By the build jobs' own artifact IDs, never by name or "all": every job
+      # of the run can upload artifacts, including the test jobs on the shared
+      # self-hosted Mac, and must not be able to add to or replace what ships.
+      # An empty ID could mean "download everything", so refuse it first.
+      - name: Require every build artifact
+        env:
+          LINUX_AMD64: ${{ needs.build.outputs.linux-amd64 }}
+          LINUX_ARM64: ${{ needs.build.outputs.linux-arm64 }}
+          DARWIN_ARM64: ${{ needs.macos.outputs.darwin-arm64 }}
+        run: |
+          for id in "$LINUX_AMD64" "$LINUX_ARM64" "$DARWIN_ARM64"; do
+            if ! [[ "$id" =~ ^[0-9]+$ ]]; then
+              echo "::error::a build job reported no artifact ID"
+              exit 1
+            fi
+          done
+
       - name: Push Tag
         run: |
           git config --global user.name "GitHub Actions"
@@ -303,9 +355,10 @@ jobs:
           git tag -a ${{ needs.version.outputs.new_version }} -m "Release ${{ needs.version.outputs.new_version }}"
           git push origin ${{ needs.version.outputs.new_version }}
 
-      - name: Download all artifacts
+      - name: Download the build artifacts
         uses: actions/download-artifact@v8
         with:
+          artifact-ids: ${{ needs.build.outputs.linux-amd64 }},${{ needs.build.outputs.linux-arm64 }},${{ needs.macos.outputs.darwin-arm64 }}
           path: dist
           merge-multiple: true
 

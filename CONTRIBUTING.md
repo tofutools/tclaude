@@ -82,10 +82,9 @@ one, on every merge to main.
 ### macOS CI
 
 macOS on PRs is opt-in by design, not a gap to close. GitHub's hosted macOS
-capacity is too small for this repository to run macOS on every PR. The
-self-hosted runner described below is an experiment whose reliability is not
-yet known. Until it has a track record, darwin coverage relies on the macOS
-jobs that run on every merge to main.
+capacity is too small for this repository, and there is one self-hosted
+runner. Darwin coverage relies on the macOS jobs that run on every merge to
+main.
 
 Hosted macOS runners are concurrency-capped, and PR CI and Release share them.
 When none is free, a job fails with "The job was not acquired by Runner of type
@@ -97,22 +96,26 @@ anything having been tested. So:
   `copilot-lab.yml`, `group-route-feasibility.yml` and `macos-pf-probe.yml`
   run on macOS only when started by hand (`workflow_dispatch`). Lint's
   `GOOS=darwin` vet still catches darwin compile breaks on every PR.
-- **Every merge to main runs three macOS jobs in parallel**, in `release.yml`
+- **Every merge to main runs three macOS jobs**, in `release.yml`
   (and `manual-release.yml`):
   - `macos` runs the darwin goreleaser build, then the Sandbox v2 Seatbelt
     smoke (`.github/actions/seatbelt-smoke`);
   - `macos-agentd` runs the `agentd` test shard;
   - `macos-rest` runs the `rest-all` shard.
 
-  They take about 10 minutes. macOS skips the `jstest` shard, which runs
-  browser JS under Node and LinkeDOM and does not vary by OS. A darwin-only
+  The two test jobs run on the self-hosted runner (below), one after the
+  other: agentd about 3.5 minutes, rest-all about 1.5. The build job runs on
+  hosted `macos-latest`, about 6 minutes. macOS skips the
+  `jstest` shard, which runs browser JS under Node and LinkeDOM and does not vary by OS. A darwin-only
   break therefore shows up as a red Release after the merge, and blocks
   publishing until it is fixed on main.
 
   These used to be one job run in sequence, so a merge asked the capped pool
   for a single slot. That job took about 23 minutes and was the critical path
   of every Release, so the operator chose three slots per merge for the
-  shorter wall clock. To go back to one job, move the two shards' test-suite
+  shorter wall clock. On the self-hosted runner, separate jobs cost only about
+  5 seconds of setup each, and a failed one can be rerun alone. To go back to
+  one job, move the two shards' test-suite
   steps into `macos` after the build, with `if: ${{ !cancelled() }}`, and
   drop `macos-agentd` and `macos-rest` from the `release` job's `needs` and
   the `homebrew` job's `needs` and `if`.
@@ -181,25 +184,64 @@ save a build cache (the `agentd` and `sandbox` shards on each OS).
 
 #### Self-hosted macOS runners
 
-PR CI's opted-in macOS jobs run on the repository's self-hosted macOS runner
-(`mini`, in the runner group `tclaude-mac`, which only this repository can
-use) when the PR's head branch is in this repository, and on hosted `macos-latest`
-when it comes from a fork. Main keeps hosted macOS: `release.yml` and
-`manual-release.yml` are unchanged.
+The self-hosted macOS runner is one Mac mini (`mini`, in the runner group
+`tclaude-mac`, which only this repository can use). It runs:
 
-The runner is an experiment. It is one Mac mini, and how it holds up under
-real PR load (uptime, job isolation, how persistent caches age, macOS updates)
-is still being measured. That is why main, which gates releases, stays on
-hosted macOS. A failure on `mini` that has nothing to do with the change (job
-setup, a cache or toolchain error, a timeout) may be the runner, so rerun the
-job. If it persists, report it, and if you need to unblock the PR, opt out by
-removing the label or pushing without the trailer. A failure in darwin-specific
-code is still most likely real: catching those is why a PR opts in.
+- PR CI's opted-in macOS jobs, when the PR's head branch is in this
+  repository. A fork's PR uses hosted `macos-latest`.
+- The two macOS test jobs of `release.yml` and `manual-release.yml`.
+
+It takes one job at a time, so a merge and an opted-in PR wait for each other.
+Neither cancels the other: CI and Release are in separate concurrency groups.
+Waiting does not count toward a job's `timeout-minutes`, but GitHub fails a job
+that has queued for 24 hours. A failure on `mini` that has nothing to do with
+the change (job setup, a cache or toolchain error, a timeout) may be the
+runner, so rerun the job. If it persists, report it, and switch back to
+GitHub's runners. A failure in darwin-specific code is still most likely real.
+
+**Switching back to GitHub's macOS runners**, for example when `mini` is
+offline, takes a repository variable and no commit:
+
+```bash
+gh variable set MACOS_RUNNER --repo tofutools/tclaude --body macos-latest
+gh variable delete MACOS_RUNNER --repo tofutools/tclaude   # back to mini
+```
+
+It moves the release test jobs and opted-in PR jobs, for every run started
+afterwards. A job already
+queued for `mini` keeps waiting for it, and holds up later releases, so cancel
+that run. If a newer Release run is already queued, that is all: it contains
+the same commits, and rerunning the older one would fail on a version tag the
+newer one has taken. Otherwise rerun it:
+
+```bash
+gh run cancel <run-id> --repo tofutools/tclaude
+gh run rerun <run-id> --failed --repo tofutools/tclaude
+```
+
+GitHub does not document whether a rerun reads the variable's new value. The
+job's labels show which it got
+(`gh run view <run-id> --json jobs`, or "Set up job" in its log). If it still
+asks for `mini`, cancel it and start a new run on main's head instead:
+`gh workflow run release.yml --ref main`.
+
+For a PR, rerun the whole CI run (without `--failed`, which reuses the runner
+that the `Changes` job already picked), or push a commit. If the PR opted in
+with the `CI-macOS: true` trailer, the new commit needs it too.
+
+The release build (the `macos` job: the darwin binaries, then the Seatbelt
+smoke) always runs on `macos-latest` and ignores `MACOS_RUNNER`. Its output
+ships, and `mini` is persistent and shared with PR jobs. For the same reason
+the release job downloads only the build jobs' artifacts, by ID, and those
+builds use no Actions cache: any other job could have written either. If GitHub never
+assigns it a runner, rerun it with `gh run rerun <run-id> --failed`. The
+binaries target macOS 26 (`MACOSX_DEPLOYMENT_TARGET`), and a step fails the job
+if one needs a newer version; left unset, the target follows the build image.
 
 - **Routing.** The `Changes` job passes `--self-hosted-macos` to the
   classifier only when `github.event.pull_request.head.repo.full_name` equals
-  `github.repository` and that is `tofutools/tclaude` (a fork's own CI has no
-  such runner). The classifier then gives the macOS test entries and the
+  `github.repository`, that is `tofutools/tclaude` (a fork's own CI has no
+  such runner), and `MACOS_RUNNER` is unset. The classifier then gives the macOS test entries and the
   Seatbelt smoke (through its `macos_runner` output) the runner's default
   labels, `[self-hosted, macOS, ARM64]`, instead of `macos-latest`.
   `test_classify_changes.py` pins this.
@@ -207,7 +249,10 @@ code is still most likely real: catching those is why a PR opts in.
   and those local caches replace setup-go's: both composite actions pass
   `cache: ${{ runner.environment != 'self-hosted' }}`, because restoring the
   module cache over Go's read-only module files fails with "Can't unlink
-  already-existing object". Hosted runners still use setup-go's cache.
+  already-existing object". Hosted runners still use setup-go's cache. Main's
+  build snapshots (`scripts/ci/build-cache.py`) are never used there, and no
+  macOS job saves one: saving deletes every `GOCACHE` entry the job did not
+  use, and needs an `actions: write` token that `mini` should not get.
 - **Security.** This repository is public. A fork's pull request can run
   arbitrary code on any runner it reaches, so never let fork PRs reach
   self-hosted runners. The `CI-macOS: true` trailer is fork-controlled, which
@@ -217,14 +262,16 @@ code is still most likely real: catching those is why a PR opts in.
   settings: require approval for all outside contributors' workflow runs
   (Settings › Actions › General), read a fork's changes to `.github/` and
   `scripts/ci/` before approving, and keep the runner in its group
-  restricted to this repository.
+  restricted to this repository. Approving a fork's run can let its code run
+  on `mini`, as the account the runner uses, with access to that account's
+  files.
 - **Ephemeral runners.** Prefer ephemeral runners (`config.sh --ephemeral`,
   one job per machine). The sandbox tests change their environment, and the
   Seatbelt smoke runs `npm install --global`, so a persistent runner carries
   state from one job into the next.
 - **Concurrency.** The pool size is how many macOS jobs run at once. With
   macOS back on PRs, each code PR asks for up to three (the agentd and rest-all
-  shards plus the Seatbelt smoke), and each merge asks for three. Jobs queue
+  shards plus the Seatbelt smoke), and each merge asks for two. Jobs queue
   rather than fail on self-hosted runners, but a small pool still makes PRs
   wait, so size it for the PRs you expect at once.
 

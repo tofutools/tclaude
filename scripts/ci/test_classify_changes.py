@@ -606,7 +606,7 @@ class WorkflowConsistency(unittest.TestCase):
         # anything the PR's commits say.
         block = self.job_block("changes")
         self.assertIn("HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}", block)
-        guard = ('if [ "$GITHUB_REPOSITORY" = "tofutools/tclaude" ] && [ "$HEAD_REPO" = "$GITHUB_REPOSITORY" ]; then\n'
+        guard = ('if [ "$GITHUB_REPOSITORY" = "tofutools/tclaude" ] && [ "$HEAD_REPO" = "$GITHUB_REPOSITORY" ] && [ -z "$MACOS_RUNNER" ]; then\n'
                  '            runner_args=(--self-hosted-macos)\n'
                  '          fi\n')
         self.assertIn(guard, block)
@@ -616,11 +616,36 @@ class WorkflowConsistency(unittest.TestCase):
         # names the self-hosted runner.
         self.assertEqual(cc.macos_runner(False), "macos-latest")
         self.assertEqual(cc.macos_runner(True), ["self-hosted", "macOS", "ARM64"])
-        # main keeps the hosted runner.
+        self.assertIn("MACOS_RUNNER: ${{ vars.MACOS_RUNNER }}", block)
+
+    def test_release_macos_test_jobs_share_one_switchable_runner(self):
+        want = ("    runs-on: ${{ vars.MACOS_RUNNER || (github.repository == 'tofutools/tclaude'"
+                " && fromJSON('" + json.dumps(cc.macos_runner(True)) + "')) || 'macos-latest' }}\n")
         for name in ("release.yml", "manual-release.yml"):
             text = (ROOT / ".github/workflows" / name).read_text()
-            self.assertEqual(re.findall(r"(?m)^\s*runs-on:.*self-hosted", text), [], name)
-            self.assertRegex(text, r"\n    runs-on: macos-latest\n", name)
+            jobs = {job: text.split(f"\n  {job}:\n")[1].split("\n    steps:\n")[0] + "\n"
+                    for job in ("macos", "macos-agentd", "macos-rest")}
+            self.assertIn(want, jobs["macos-agentd"], name)
+            self.assertIn(want, jobs["macos-rest"], name)
+            # The release build never runs on the persistent, shared machine.
+            self.assertIn("    runs-on: macos-latest\n", jobs["macos"], name)
+            # Only code already on main, or run by hand by someone with write
+            # access, reaches the self-hosted runner from these workflows.
+            triggers = text.split("\njobs:\n")[0]
+            self.assertNotIn("pull_request", triggers, name)
+            self.assertNotIn("workflow_run", triggers, name)
+            # Any job can upload an artifact or write a cache, so what ships
+            # is fetched by the build jobs' IDs and built from no cache.
+            ship = text.split("\n  release:\n")[1]
+            self.assertEqual(ship.count("uses: actions/download-artifact@"), 1, name)
+            self.assertIn("artifact-ids: ${{ needs.build.outputs.linux-amd64 }},${{ needs.build.outputs.linux-arm64 }},"
+                          "${{ needs.macos.outputs.darwin-arm64 }}\n", ship, name)
+            self.assertLess(ship.index("Require every build artifact"), ship.index("Push Tag"), name)
+            for job in ("build", "macos"):
+                body = re.split(r"\n  [a-z#]", text.split(f"\n  {job}:\n")[1])[0]
+                self.assertIn("          cache: false\n", body, f"{name} {job}")
+            # The binaries' minimum macOS must not follow the build image.
+            self.assertIn('MACOSX_DEPLOYMENT_TARGET: "26.0"', text, name)
 
     def test_gate_exempts_only_the_opt_in_jobs(self):
         m = re.search(r"opt_in = \{(.*)\}", self.job_block("ci-complete"))
