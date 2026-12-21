@@ -50,6 +50,42 @@ type brokerPaneEntry struct {
 	// direct probe targets the active pane of the current window; a
 	// session with several panes is ambiguous here and is probed instead.
 	panes int
+	// startID is the pane process's start identity when the table was
+	// read (brokerProcessStartIdentity). A cached entry is served only while
+	// the live process at panePID still has it, so a pane that died and
+	// whose pid was reused by another process is a miss, however briefly
+	// the table is stale. startIDUnknown when it could not be read.
+	startID string
+}
+
+// startIDUnknown marks a start identity that could not be read; it matches
+// no live process, so the entry is never served.
+const startIDUnknown = "?"
+
+// brokerProcessStartIdentity reads a process's start identity without a
+// subprocess (/proc/<pid>/stat on Linux, sysctl on macOS): the same pid with
+// a different identity is a different process. Indirected for tests, whose
+// process trees are synthetic.
+var brokerProcessStartIdentity = readOneShotOwnerIdentity
+
+// stampStartID returns the start identity of pid for a freshly read table.
+func stampStartID(pid int) string {
+	id, err := brokerProcessStartIdentity(pid)
+	if err != nil || id == "" {
+		return startIDUnknown
+	}
+	return id
+}
+
+// sameProcessStarted reports whether pid is still the process whose start
+// identity was recorded as startID. An entry recorded without one (only
+// tests build such tables) is taken as-is.
+func sameProcessStarted(pid int, startID string) bool {
+	if startID == "" {
+		return true
+	}
+	live, err := brokerProcessStartIdentity(pid)
+	return err == nil && live != "" && live == startID
 }
 
 // brokerPaneListFn is the whole-table read behind the cache, indirected so
@@ -146,6 +182,10 @@ func cachedBrokerPanes() map[string]brokerPaneEntry {
 func refreshBrokerPanes() map[string]brokerPaneEntry {
 	c := &brokerPaneCache
 	table, err := brokerPaneListFn()
+	for session, e := range table {
+		e.startID = stampStartID(e.panePID)
+		table[session] = e
+	}
 	c.mu.Lock()
 	if err == nil && table != nil {
 		c.table, c.taken = table, time.Now()
@@ -171,6 +211,11 @@ func cachedBrokerPane(tmuxSession, wantGeneration string) (lifecyclePaneProbe, b
 	}
 	e, ok := cachedBrokerPanes()[tmuxSession]
 	if !ok || e.panes != 1 || e.dead || e.panePID <= 1 || e.generation != wantGeneration || !validLifecyclePaneID(e.paneID) {
+		return lifecyclePaneProbe{}, false
+	}
+	if !sameProcessStarted(e.panePID, e.startID) {
+		// The pane process is gone, and its pid may belong to another
+		// process now; the live probe decides.
 		return lifecyclePaneProbe{}, false
 	}
 	return lifecyclePaneProbe{state: paneProbeLive, paneID: e.paneID, panePID: e.panePID, generation: e.generation}, true

@@ -760,6 +760,9 @@ func SetProcTreeWithExeForTest(name, exe map[int]string, parent map[int]int) fun
 // whatever host processes happen to hold the numbers. Called from TestMain.
 func InstallBrokerProcTableTestDefaults() {
 	brokerProcSnapshot = func() map[int]procTableEntry { return nil }
+	// Synthetic pids have no real process to read a start identity from;
+	// every one reads as the same, unchanging process.
+	brokerProcessStartIdentity = func(int) (string, error) { return "test-start", nil }
 	readProcEntry = func(pid int) procTableEntry {
 		return procTableEntry{ppid: procParent(pid), name: procName(pid)}
 	}

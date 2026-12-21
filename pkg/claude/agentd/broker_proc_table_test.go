@@ -1,6 +1,7 @@
 package agentd
 
 import (
+	"errors"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -133,6 +134,36 @@ func TestBrokerProcTable_NativeClaudeInstall(t *testing.T) {
 	assert.Empty(t, table.harnessName(41), "macOS snapshot: version-named, not Claude")
 	assert.Equal(t, harness.DefaultName, table.harnessName(50), "Linux comm: native exe link")
 	assert.Empty(t, table.harnessName(51), "Linux comm: version-named, not Claude")
+}
+
+// A snapshot entry is served only while the process at that pid is the one
+// the snapshot recorded. A pid that exited and was reused (pids wrap quickly
+// on macOS) falls through to a live per-pid read, so the stale entry's
+// ancestry can never prove the new process.
+func TestBrokerProcTable_ReusedSnapshotPidIsReadLive(t *testing.T) {
+	swapProcReadersForTest(t)
+	ids := map[int]string{10: "t1", 20: "t1"}
+	prevID := brokerProcessStartIdentity
+	t.Cleanup(func() { brokerProcessStartIdentity = prevID })
+	brokerProcessStartIdentity = func(pid int) (string, error) {
+		if id, ok := ids[pid]; ok {
+			return id, nil
+		}
+		return "", errors.New("no such process")
+	}
+	brokerProcSnapshot = func() map[int]procTableEntry {
+		return map[int]procTableEntry{
+			10: {ppid: 1, name: "sh", exeName: true, startID: "t1"},
+			20: {ppid: 10, name: "tool", exeName: true, startID: "t1"},
+		}
+	}
+	readProcEntry = func(pid int) procTableEntry { return procTableEntry{ppid: 99, name: "intruder"} }
+
+	assert.Equal(t, 10, newBrokerProcTable().parent(20), "the recorded process is served from the snapshot")
+	ids[20] = "t2" // pid 20 exited and another process took it
+	assert.Equal(t, 99, newBrokerProcTable().parent(20), "a reused pid is read live, not from the snapshot")
+	delete(ids, 20)
+	assert.Equal(t, 99, newBrokerProcTable().parent(20), "an unreadable identity is read live too")
 }
 
 // Once a snapshot exists a request never waits on ps: an expired snapshot is

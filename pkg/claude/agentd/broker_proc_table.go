@@ -71,6 +71,11 @@ type procTableEntry struct {
 	// exeName is true. It recognises a Claude Code native install, whose
 	// basename is only its version.
 	exePath string
+	// startID is the process's start identity when a snapshot was read
+	// (see brokerPaneEntry.startID); a snapshot entry is served only while
+	// the live process at that pid still has it, so a reused pid falls
+	// through to a per-pid read.
+	startID string
 }
 
 // brokerProcSnapshotTTL is how long a whole-table snapshot is served before
@@ -165,6 +170,10 @@ func cachedProcSnapshotOn(goos string) map[int]procTableEntry {
 func refreshProcSnapshot() map[int]procTableEntry {
 	c := &procSnapshotCache
 	table := snapshotProcTableFn()
+	for pid, e := range table {
+		e.startID = stampStartID(pid)
+		table[pid] = e
+	}
 	c.mu.Lock()
 	c.table = table
 	if table != nil {
@@ -260,7 +269,7 @@ func (t *brokerProcTable) entry(pid int) procTableEntry {
 	if e, ok := t.memo[pid]; ok {
 		return e
 	}
-	if e, ok := t.snap[pid]; ok {
+	if e, ok := t.snap[pid]; ok && sameProcessStarted(pid, e.startID) {
 		return e
 	}
 	e := readProcEntry(pid)

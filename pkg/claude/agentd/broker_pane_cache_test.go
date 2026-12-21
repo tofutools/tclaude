@@ -211,3 +211,46 @@ func TestCachedBrokerPanes_ExpiredTableIsServedWhileOneRefreshRuns(t *testing.T)
 	_, ok = cachedBrokerPane("s", "new")
 	assert.True(t, ok, "the refreshed table is served afterwards")
 }
+
+// swapStartIdentityForTest makes pid's start identity read as whatever ids
+// holds for it (an error when absent).
+func swapStartIdentityForTest(t *testing.T, ids map[int]string) {
+	t.Helper()
+	prev := brokerProcessStartIdentity
+	t.Cleanup(func() { brokerProcessStartIdentity = prev })
+	brokerProcessStartIdentity = func(pid int) (string, error) {
+		if id, ok := ids[pid]; ok {
+			return id, nil
+		}
+		return "", errors.New("no such process")
+	}
+}
+
+// A cached pane is served only while the process at its pid is the one the
+// table recorded. A pane that died and whose pid another process took is a
+// miss inside the TTL, so the stale table can never prove a caller under the
+// new process; the live probe decides.
+func TestCachedBrokerPane_ReusedPanePidIsAMiss(t *testing.T) {
+	ids := map[int]string{5: "boot-1"}
+	swapStartIdentityForTest(t, ids)
+	feedBrokerPaneCache(t, map[string]brokerPaneEntry{"s": {paneID: "%1", panePID: 5, generation: "g", panes: 1}})
+	_, ok := cachedBrokerPane("s", "g")
+	require.True(t, ok, "the recorded pane process is still there")
+
+	ids[5] = "boot-2" // the pane died and another process got pid 5
+	_, ok = cachedBrokerPane("s", "g")
+	assert.False(t, ok, "a reused pane pid is not proof")
+
+	delete(ids, 5) // and gone altogether
+	_, ok = cachedBrokerPane("s", "g")
+	assert.False(t, ok, "a pane pid with no process is not proof")
+}
+
+// A pane whose start identity could not be read when the table was taken
+// is never served from it.
+func TestCachedBrokerPane_UnreadableStartIdentityIsAMiss(t *testing.T) {
+	swapStartIdentityForTest(t, map[int]string{})
+	feedBrokerPaneCache(t, map[string]brokerPaneEntry{"s": {paneID: "%1", panePID: 5, generation: "g", panes: 1}})
+	_, ok := cachedBrokerPane("s", "g")
+	assert.False(t, ok)
+}
