@@ -396,7 +396,7 @@ export function BrokerRefusalNotice({ snapshot }) {
   return html`<div class="broker-refusal-notice" role="status" title=${title}>
     <span class="broker-refusal-notice-glyph" aria-hidden="true">🚫</span>
     <span class="broker-refusal-notice-body">agentd refused ${total} brokered callback${plural} in the last 15 minutes — telemetry for <${BrokerRefusalSubjects} recent=${recent} /> is being lost.
-      ${' '}<span class="broker-refusal-reason">Reason: ${newest.reason}</span>${' '}<span class="broker-refusal-hint">(${newest.hint})</span>.${reasons.size > 1 ? ` ${reasons.size - 1} other reason${reasons.size === 2 ? '' : 's'} in the details.` : ''}
+      ${' '}<span class="broker-refusal-reason">Reason: ${newest.reason}</span>${' '}<span class="ui-hint">(${newest.hint})</span>.${reasons.size > 1 ? ` ${reasons.size - 1} other reason${reasons.size === 2 ? '' : 's'} in the details.` : ''}
       ${' '}<button data-ui-exempt type="button" class="broker-refusal-notice-toggle" aria-expanded=${open ? 'true' : 'false'}
         onClick=${() => setOpen(!open)}>${open ? 'Hide details ▴' : 'Details ▾'}</button>
       ${open && html`<${BrokerRefusalDetails} recent=${recent} />`}
