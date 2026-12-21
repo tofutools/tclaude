@@ -145,6 +145,41 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
 
+      - name: TEMPORARY runner state (existence only)
+        shell: bash
+        run: |
+          echo "ephemeral workspace: $GITHUB_WORKSPACE"; uptime; sysctl -n hw.ncpu hw.memsize; df -h / | tail -1
+          for d in .tclaude .claude .codex .config/opencode .ssh .config/gh; do
+            if [ -e "$HOME/$d" ]; then echo "HOME/$d: present"; else echo "HOME/$d: absent"; fi
+          done
+          echo "tmux processes: $(pgrep -x tmux | wc -l)"; echo "tclaude processes: $(pgrep -f 'tclaude' | wc -l)"
+          echo "TMPDIR entries: $(ls "${TMPDIR:-/tmp}" | wc -l)"
+          command -v go goreleaser node npm tmux || true
+          du -sh "$HOME/go/pkg/mod" "$HOME/Library/Caches/go-build" 2>/dev/null || true
+      - name: TEMPORARY set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: TEMPORARY darwin release build, isolated caches (cold)
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          distribution: goreleaser
+          version: latest
+          args: build --single-target --snapshot --clean
+        env:
+          TCLAUDE_RELEASE_VERSION: v0.0.0-bench
+          TCLAUDE_INSTALL_METHOD: release
+          GOCACHE: ${{ runner.temp }}/bench-gocache
+          GOMODCACHE: ${{ runner.temp }}/bench-gomodcache
+          GOFLAGS: -modcacherw
+      - name: TEMPORARY describe the binaries
+        shell: bash
+        run: |
+          for f in $(find dist -type f -perm -u+x -name 'tclaude*'); do
+            file "$f"; go version -m "$f" | grep -E 'go1|CGO_ENABLED|GOARCH' ; codesign -dv "$f" 2>&1 | grep -E 'Signature|flags' ; otool -l "$f" | grep -A4 LC_BUILD_VERSION
+          done
+          rm -rf dist "$RUNNER_TEMP/bench-gocache" "$RUNNER_TEMP/bench-gomodcache"
       - name: Sandbox v2 Seatbelt smoke
         uses: ./.github/actions/seatbelt-smoke
 

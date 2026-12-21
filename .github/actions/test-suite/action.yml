@@ -1,3 +1,4 @@
+# TEMPORARY benchmark marker: forces the full shards.
 # Shared test-suite runner for PR CI and both release workflows, all using
 # the same shard split. The partition lives here and nowhere else, so the
 # flows cannot drift apart, and future re-splits (e.g. dividing agentd)
