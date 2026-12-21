@@ -34,7 +34,6 @@ import (
 	"github.com/tofutools/tclaude/pkg/federation/hubcmd"
 )
 
-// Cmd returns the claude subcommand for use in other binaries.
 // CmdForArgs returns the root command to run args (os.Args without the
 // program name) under. For the callbacks a harness runs on every hook event
 // and status-line render it builds only the subtree the callback lives in,
@@ -66,6 +65,7 @@ func hotCallbackSubtree(args []string) *cobra.Command {
 	return nil
 }
 
+// Cmd returns the claude subcommand for use in other binaries.
 func Cmd() *cobra.Command {
 	agentCmd := agent.Cmd()
 	// The terminal dashboard implementation lives with agentd's TUI model,
