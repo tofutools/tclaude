@@ -157,9 +157,10 @@ jobs:
     name: macOS (build, Seatbelt smoke)
     permissions:
       contents: read
-    # Chosen apart from the two test jobs: this one makes the binaries that
-    # ship, and the self-hosted runner is a persistent machine that PR jobs
-    # also use. To build there too, copy macos-agentd's runs-on line here.
+    # Always GitHub's runner, whatever MACOS_RUNNER says: this job makes the
+    # binaries that ship, and the self-hosted runner is a persistent machine
+    # shared with PR jobs, which could leave something behind that a later
+    # build picks up.
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
@@ -173,8 +174,6 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-          # As in the composite actions: a self-hosted runner keeps its own.
-          cache: ${{ runner.environment != 'self-hosted' }}
 
       - name: Build with GoReleaser
         uses: goreleaser/goreleaser-action@v7
@@ -185,16 +184,10 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # The oldest macOS the binaries run on. Unset, clang targets the
-          # build machine's own version, so a newer runner would ship binaries
-          # that older Macs refuse. The verify step below checks it.
+          # build machine's own version, so a newer macos-latest image would
+          # ship binaries built for a newer macOS than users run. The verify
+          # step below checks it.
           MACOSX_DEPLOYMENT_TARGET: "26.0"
-          # The self-hosted runner's own Go caches are writable by every PR job
-          # that ran there, so a release never builds from them. Empty (hosted)
-          # means Go's defaults. RUNNER_TEMP is emptied after each job;
-          # -modcacherw is what lets the runner delete the module cache.
-          GOCACHE: ${{ runner.environment == 'self-hosted' && format('{0}/release-gocache', runner.temp) || '' }}
-          GOMODCACHE: ${{ runner.environment == 'self-hosted' && format('{0}/release-gomodcache', runner.temp) || '' }}
-          GOFLAGS: ${{ runner.environment == 'self-hosted' && '-modcacherw' || '' }}
 
       # Same assertion as the Linux build job.
       - name: Verify both binaries were built
@@ -218,7 +211,7 @@ jobs:
           set -euo pipefail
           for binary in tclaude tclaude-agentd tclaude-hub; do
             while IFS= read -r path; do
-              minos=$(otool -l "$path" | awk '/LC_BUILD_VERSION/ {b=1} b && $1 == "minos" {print $2; exit}')
+              minos=$(otool -l "$path" | awk '$1 == "minos" && v == "" {v = $2} END {print v}')
               echo "$path: minimum macOS ${minos:-unknown}"
               if [ -z "$minos" ] || [ "${minos%%.*}" -gt 26 ]; then
                 echo "::error::$binary needs macOS ${minos:-unknown}; releases must run on macOS 26"

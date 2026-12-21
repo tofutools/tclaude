@@ -627,17 +627,15 @@ class WorkflowConsistency(unittest.TestCase):
                     for job in ("macos", "macos-agentd", "macos-rest")}
             self.assertIn(want, jobs["macos-agentd"], name)
             self.assertIn(want, jobs["macos-rest"], name)
-            # The release build's runner is a separate choice: either is fine.
-            self.assertTrue(want in jobs["macos"] or "    runs-on: macos-latest\n" in jobs["macos"], name)
+            # The release build never runs on the persistent, shared machine.
+            self.assertIn("    runs-on: macos-latest\n", jobs["macos"], name)
             # Only code already on main, or run by hand by someone with write
             # access, reaches the self-hosted runner from these workflows.
             triggers = text.split("\njobs:\n")[0]
             self.assertNotIn("pull_request", triggers, name)
             self.assertNotIn("workflow_run", triggers, name)
-            # The build must not depend on the machine it ran on.
+            # The binaries' minimum macOS must not follow the build image.
             self.assertIn('MACOSX_DEPLOYMENT_TARGET: "26.0"', text, name)
-            self.assertIn("format('{0}/release-gocache', runner.temp)", text, name)
-            self.assertIn("format('{0}/release-gomodcache', runner.temp)", text, name)
 
     def test_gate_exempts_only_the_opt_in_jobs(self):
         m = re.search(r"opt_in = \{(.*)\}", self.job_block("ci-complete"))

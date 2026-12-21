@@ -105,8 +105,8 @@ anything having been tested. So:
 
   The two test jobs run on the self-hosted runner (below), one after the
   other: agentd about 3.5 minutes, rest-all about 1.5. The build job runs on
-  hosted `macos-latest`, about 6 minutes. macOS skips the `jstest` shard, which runs
-  browser JS under Node and LinkeDOM and does not vary by OS. A darwin-only
+  hosted `macos-latest`, about 6 minutes. macOS skips the
+  `jstest` shard, which runs browser JS under Node and LinkeDOM and does not vary by OS. A darwin-only
   break therefore shows up as a red Release after the merge, and blocks
   publishing until it is fixed on main.
 
@@ -192,6 +192,7 @@ The self-hosted macOS runner is one Mac mini (`mini`, in the runner group
 - The two macOS test jobs of `release.yml` and `manual-release.yml`.
 
 It takes one job at a time, so a merge and an opted-in PR wait for each other.
+Neither cancels the other: CI and Release are in separate concurrency groups.
 Waiting does not count toward a job's `timeout-minutes`, but GitHub fails a job
 that has queued for 24 hours. A failure on `mini` that has nothing to do with
 the change (job setup, a cache or toolchain error, a timeout) may be the
@@ -199,15 +200,15 @@ runner, so rerun the job. If it persists, report it, and switch back to
 GitHub's runners. A failure in darwin-specific code is still most likely real.
 
 **Switching back to GitHub's macOS runners**, for example when `mini` is
-offline, takes a repository variable and no commit (it needs admin or write
-access):
+offline, takes a repository variable and no commit:
 
 ```bash
 gh variable set MACOS_RUNNER --repo tofutools/tclaude --body macos-latest
 gh variable delete MACOS_RUNNER --repo tofutools/tclaude   # back to mini
 ```
 
-It applies to every run started afterwards, on main and on PRs. A job already
+It moves the release test jobs and opted-in PR jobs, for every run started
+afterwards. A job already
 queued for `mini` keeps waiting for it, and holds up later releases, so cancel
 that run and rerun it:
 
@@ -222,12 +223,13 @@ job's labels show which it got
 asks for `mini`, cancel it and start a new run on main's head instead:
 `gh workflow run release.yml --ref main`. For a PR, push a commit.
 
-- **The release build** (the `macos` job) has its own `runs-on`, because its
-  output ships and `mini` keeps state between jobs. On a self-hosted runner it
-  uses throwaway Go caches, never the ones PR jobs write to. On any runner it
-  targets macOS 26 (`MACOSX_DEPLOYMENT_TARGET`), and a step fails the job if a
-  binary needs a newer version: otherwise a binary needs at least the macOS of
-  the machine that built it.
+The release build (the `macos` job: the darwin binaries, then the Seatbelt
+smoke) always runs on `macos-latest` and ignores `MACOS_RUNNER`. Its output
+ships, and `mini` is persistent and shared with PR jobs. If GitHub never
+assigns it a runner, rerun it with `gh run rerun <run-id> --failed`. The
+binaries target macOS 26 (`MACOSX_DEPLOYMENT_TARGET`), and a step fails the job
+if one needs a newer version; left unset, the target follows the build image.
+
 - **Routing.** The `Changes` job passes `--self-hosted-macos` to the
   classifier only when `github.event.pull_request.head.repo.full_name` equals
   `github.repository`, that is `tofutools/tclaude` (a fork's own CI has no
@@ -239,9 +241,10 @@ asks for `mini`, cancel it and start a new run on main's head instead:
   and those local caches replace setup-go's: both composite actions pass
   `cache: ${{ runner.environment != 'self-hosted' }}`, because restoring the
   module cache over Go's read-only module files fails with "Can't unlink
-  already-existing object". Hosted runners still use setup-go's cache. The
-  agentd build snapshot is neither restored nor saved there either: saving
-  one first deletes every `GOCACHE` entry the job did not use.
+  already-existing object". Hosted runners still use setup-go's cache. Main's
+  build snapshots (`scripts/ci/build-cache.py`) are never used there, and no
+  macOS job saves one: saving deletes every `GOCACHE` entry the job did not
+  use, and needs an `actions: write` token that `mini` should not get.
 - **Security.** This repository is public. A fork's pull request can run
   arbitrary code on any runner it reaches, so never let fork PRs reach
   self-hosted runners. The `CI-macOS: true` trailer is fork-controlled, which
