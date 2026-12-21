@@ -25,7 +25,8 @@ import (
 // direct probe, so a session spawned or relaunched inside the TTL is still
 // proved against live tmux.
 //
-// Why a stale table is safe here: pane pid and generation are fixed for a
+// Why a briefly stale table is safe here (see brokerPaneCacheMaxStale for
+// the bound): pane pid and generation are fixed for a
 // pane's lifetime. A stale "live" for a pane that just died cannot pass the
 // proof, because a dead pane shell's children are reparented and the pane
 // pid is then not an ancestor of the caller. A stale "absent" or "dead" for
@@ -49,6 +50,51 @@ type brokerPaneEntry struct {
 	// direct probe targets the active pane of the current window; a
 	// session with several panes is ambiguous here and is probed instead.
 	panes int
+	// startID is the pane process's start identity when the table was
+	// read (brokerProcessStartIdentity). A cached entry is served only while
+	// the live process at panePID still has it, so a pane that died and
+	// whose pid was reused by another process is a miss, however briefly
+	// the table is stale. startIDUnknown when it could not be read.
+	startID string
+}
+
+// startIDUnknown marks a start identity that could not be read; it matches
+// no live process, so the entry is never served.
+const startIDUnknown = "?"
+
+// brokerProcessStartIdentity reads a process's start identity and when it
+// started, without a subprocess (/proc/<pid>/stat on Linux, sysctl on
+// macOS): the same pid with a different identity is a different process.
+// Indirected for tests, whose process trees are synthetic.
+var brokerProcessStartIdentity = readBrokerProcessStart
+
+// brokerListStartMargin absorbs clock granularity and small clock steps when
+// stampStartID compares a process's start with the time a table was listed.
+const brokerListStartMargin = time.Second
+
+// stampStartID returns the start identity of pid for a table listed at
+// listedAt. A process that started at or after the listing (less a margin)
+// may have taken the pid after tmux or ps reported its predecessor, so its
+// identity would be pinned to the predecessor's facts: such a pid is stamped
+// unknown and misses until the next refresh. A process that started before
+// the listing held the pid throughout it, so the listed line was its own.
+func stampStartID(pid int, listedAt time.Time) string {
+	id, started, err := brokerProcessStartIdentity(pid)
+	if err != nil || id == "" || !started.Before(listedAt.Add(-brokerListStartMargin)) {
+		return startIDUnknown
+	}
+	return id
+}
+
+// sameProcessStarted reports whether pid is still the process whose start
+// identity was recorded as startID. An entry recorded without one (only
+// tests build such tables) is taken as-is.
+func sameProcessStarted(pid int, startID string) bool {
+	if startID == "" {
+		return true
+	}
+	live, _, err := brokerProcessStartIdentity(pid)
+	return err == nil && live != "" && live == startID
 }
 
 // brokerPaneListFn is the whole-table read behind the cache, indirected so
@@ -96,17 +142,35 @@ func parseBrokerPaneList(out string) map[string]brokerPaneEntry {
 	return table
 }
 
-// cachedBrokerPanes serves the shared table, refreshing it single-flight
-// when it is older than brokerPaneCacheTTL. A failed read leaves the
-// previous table in place (if any) and returns nil for this caller, which
-// is a miss.
+// brokerPaneCacheMaxStale bounds how old a table may be when served while
+// its refresh runs. Within it, pane facts cannot have changed in a way the
+// proof would miss (a dead pane's pid is not yet anyone's ancestor). Past
+// it a pid may have been reused, so the table is not served at all.
+const brokerPaneCacheMaxStale = 10 * time.Second
+
+// cachedBrokerPanes serves the shared table. A request does not wait on
+// tmux once a table exists: a table older than brokerPaneCacheTTL is served
+// as-is while one background refresh replaces it (stale-while-revalidate),
+// up to brokerPaneCacheMaxStale; an older one is a miss (the live probe
+// decides) while the refresh runs. A failed refresh drops the table, so a
+// tmux server that went away is never answered from its last table. Only a
+// request with no table at all (daemon start, after a failure) loads inline,
+// single-flight; a failed inline read is a miss for that caller.
 func cachedBrokerPanes() map[string]brokerPaneEntry {
 	c := &brokerPaneCache
 	for {
 		c.mu.Lock()
-		if c.table != nil && time.Since(c.taken) < brokerPaneCacheTTL {
-			t := c.table
+		if c.table != nil {
+			t, age := c.table, time.Since(c.taken)
+			if age >= brokerPaneCacheTTL && !c.loading {
+				c.loading = true
+				c.done = make(chan struct{})
+				goBackground(func() { refreshBrokerPanes() })
+			}
 			c.mu.Unlock()
+			if age >= brokerPaneCacheMaxStale {
+				return nil
+			}
 			return t
 		}
 		if c.loading {
@@ -117,23 +181,34 @@ func cachedBrokerPanes() map[string]brokerPaneEntry {
 		}
 		c.loading = true
 		c.done = make(chan struct{})
-		done := c.done
 		c.mu.Unlock()
-
-		table, err := brokerPaneListFn()
-
-		c.mu.Lock()
-		if err == nil && table != nil {
-			c.table, c.taken = table, time.Now()
-		}
-		c.loading = false
-		close(done)
-		c.mu.Unlock()
-		if err != nil {
-			return nil
-		}
-		return table
+		return refreshBrokerPanes()
 	}
+}
+
+// refreshBrokerPanes runs the one list-panes read the caller claimed
+// (c.loading) and publishes it, or drops the table when the read failed.
+func refreshBrokerPanes() map[string]brokerPaneEntry {
+	c := &brokerPaneCache
+	listedAt := time.Now()
+	table, err := brokerPaneListFn()
+	for session, e := range table {
+		e.startID = stampStartID(e.panePID, listedAt)
+		table[session] = e
+	}
+	c.mu.Lock()
+	if err == nil && table != nil {
+		c.table, c.taken = table, time.Now()
+	} else {
+		c.table = nil
+	}
+	c.loading = false
+	close(c.done)
+	c.mu.Unlock()
+	if err != nil {
+		return nil
+	}
+	return table
 }
 
 // cachedBrokerPane returns the cached facts for one session when they are
@@ -146,6 +221,11 @@ func cachedBrokerPane(tmuxSession, wantGeneration string) (lifecyclePaneProbe, b
 	}
 	e, ok := cachedBrokerPanes()[tmuxSession]
 	if !ok || e.panes != 1 || e.dead || e.panePID <= 1 || e.generation != wantGeneration || !validLifecyclePaneID(e.paneID) {
+		return lifecyclePaneProbe{}, false
+	}
+	if !sameProcessStarted(e.panePID, e.startID) {
+		// The pane process is gone, and its pid may belong to another
+		// process now; the live probe decides.
 		return lifecyclePaneProbe{}, false
 	}
 	return lifecyclePaneProbe{state: paneProbeLive, paneID: e.paneID, panePID: e.panePID, generation: e.generation}, true

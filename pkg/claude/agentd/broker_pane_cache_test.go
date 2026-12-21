@@ -137,14 +137,142 @@ func TestCachedBrokerPanes_SingleFlightAndFailureIsAMiss(t *testing.T) {
 	assert.True(t, ok)
 	assert.EqualValues(t, 1, reads.Load(), "inside the TTL nothing is re-read")
 
-	// Expire and make the read fail: this caller misses, the old table is kept.
+	// Expire and make the read fail: the caller is still served the briefly
+	// stale table, but the failed refresh drops it, so a tmux server that
+	// went away is never answered from its last table.
 	brokerPaneCache.mu.Lock()
-	brokerPaneCache.taken = time.Time{}
+	brokerPaneCache.taken = time.Now().Add(-brokerPaneCacheTTL)
 	brokerPaneCache.mu.Unlock()
 	brokerPaneListFn = func() (map[string]brokerPaneEntry, error) { return nil, errors.New("tmux wedged") }
 	_, ok = cachedBrokerPane("s", "g")
-	assert.False(t, ok, "a failed read is a miss, so the probe decides")
+	assert.True(t, ok, "a briefly stale table is still served")
+	waitBackground()
+	_, ok = cachedBrokerPane("s", "g")
+	assert.False(t, ok, "after a failed refresh the table is gone, so the probe decides")
+}
+
+// A table older than brokerPaneCacheMaxStale is never served: a pane pid in
+// it may since have been reused. The request misses (the live probe decides)
+// and a refresh starts.
+func TestCachedBrokerPanes_TooOldATableIsAMiss(t *testing.T) {
+	reads := feedBrokerPaneCache(t, map[string]brokerPaneEntry{"s": {paneID: "%1", panePID: 5, generation: "g", panes: 1}})
+	_, ok := cachedBrokerPane("s", "g")
+	require.True(t, ok)
 	brokerPaneCache.mu.Lock()
-	assert.NotNil(t, brokerPaneCache.table, "the previous table survives a failed refresh")
+	brokerPaneCache.taken = time.Now().Add(-brokerPaneCacheMaxStale)
 	brokerPaneCache.mu.Unlock()
+	_, ok = cachedBrokerPane("s", "g")
+	assert.False(t, ok, "a table past the staleness bound is not served")
+	waitBackground()
+	assert.EqualValues(t, 2, reads.Load(), "the miss started a refresh")
+	_, ok = cachedBrokerPane("s", "g")
+	assert.True(t, ok, "the refreshed table is served again")
+}
+
+// Once a table exists a proof never waits on tmux: an expired table is
+// served at once while ONE background list-panes replaces it, however many
+// proofs arrive meanwhile.
+func TestCachedBrokerPanes_ExpiredTableIsServedWhileOneRefreshRuns(t *testing.T) {
+	prev := brokerPaneListFn
+	t.Cleanup(func() { brokerPaneListFn = prev; resetBrokerPaneCache() })
+	resetBrokerPaneCache()
+	brokerPaneListFn = func() (map[string]brokerPaneEntry, error) {
+		return map[string]brokerPaneEntry{"s": {paneID: "%1", panePID: 5, generation: "old", panes: 1}}, nil
+	}
+	_, ok := cachedBrokerPane("s", "old")
+	require.True(t, ok, "cold start loads inline")
+
+	var reads atomic.Int32
+	release := make(chan struct{})
+	brokerPaneListFn = func() (map[string]brokerPaneEntry, error) {
+		reads.Add(1)
+		<-release // a wedged tmux server
+		return map[string]brokerPaneEntry{"s": {paneID: "%1", panePID: 5, generation: "new", panes: 1}}, nil
+	}
+	brokerPaneCache.mu.Lock()
+	brokerPaneCache.taken = time.Now().Add(-brokerPaneCacheTTL)
+	brokerPaneCache.mu.Unlock()
+
+	served := make(chan bool, 20)
+	for range 20 {
+		go func() { _, ok := cachedBrokerPane("s", "old"); served <- ok }()
+	}
+	for range 20 {
+		select {
+		case ok := <-served:
+			assert.True(t, ok, "the stale table answers")
+		case <-time.After(5 * time.Second):
+			t.Fatal("a proof waited on the refresh")
+		}
+	}
+	close(release)
+	waitBackground()
+	assert.EqualValues(t, 1, reads.Load(), "twenty proofs on an expired table start one refresh")
+	_, ok = cachedBrokerPane("s", "new")
+	assert.True(t, ok, "the refreshed table is served afterwards")
+}
+
+// swapStartIdentityForTest makes pid's start identity read as whatever ids
+// holds for it (an error when absent).
+func swapStartIdentityForTest(t *testing.T, ids map[int]string) {
+	t.Helper()
+	prev := brokerProcessStartIdentity
+	t.Cleanup(func() { brokerProcessStartIdentity = prev })
+	brokerProcessStartIdentity = func(pid int) (string, time.Time, error) {
+		if id, ok := ids[pid]; ok {
+			return id, time.Time{}, nil
+		}
+		return "", time.Time{}, errors.New("no such process")
+	}
+}
+
+// A cached pane is served only while the process at its pid is the one the
+// table recorded. A pane that died and whose pid another process took is a
+// miss inside the TTL, so the stale table can never prove a caller under the
+// new process; the live probe decides.
+func TestCachedBrokerPane_ReusedPanePidIsAMiss(t *testing.T) {
+	ids := map[int]string{5: "boot-1"}
+	swapStartIdentityForTest(t, ids)
+	feedBrokerPaneCache(t, map[string]brokerPaneEntry{"s": {paneID: "%1", panePID: 5, generation: "g", panes: 1}})
+	_, ok := cachedBrokerPane("s", "g")
+	require.True(t, ok, "the recorded pane process is still there")
+
+	ids[5] = "boot-2" // the pane died and another process got pid 5
+	_, ok = cachedBrokerPane("s", "g")
+	assert.False(t, ok, "a reused pane pid is not proof")
+
+	delete(ids, 5) // and gone altogether
+	_, ok = cachedBrokerPane("s", "g")
+	assert.False(t, ok, "a pane pid with no process is not proof")
+}
+
+// A pane whose start identity could not be read when the table was taken
+// is never served from it.
+func TestCachedBrokerPane_UnreadableStartIdentityIsAMiss(t *testing.T) {
+	swapStartIdentityForTest(t, map[int]string{})
+	feedBrokerPaneCache(t, map[string]brokerPaneEntry{"s": {paneID: "%1", panePID: 5, generation: "g", panes: 1}})
+	_, ok := cachedBrokerPane("s", "g")
+	assert.False(t, ok)
+}
+
+// A pid reused after tmux listed it but before the refresh read its start
+// identity would pin the new process's identity to the old pane's facts.
+// Such a process started after the listing, so it is stamped unknown and the
+// pane misses until the next refresh.
+func TestCachedBrokerPane_PidReusedDuringTheListingIsAMiss(t *testing.T) {
+	prev := brokerProcessStartIdentity
+	t.Cleanup(func() { brokerProcessStartIdentity = prev })
+	brokerProcessStartIdentity = func(int) (string, time.Time, error) {
+		return "reused", time.Now(), nil // started just now: after the listing
+	}
+	feedBrokerPaneCache(t, map[string]brokerPaneEntry{"s": {paneID: "%1", panePID: 5, generation: "g", panes: 1}})
+	_, ok := cachedBrokerPane("s", "g")
+	assert.False(t, ok, "a process younger than the listing is not proof")
+
+	brokerProcessStartIdentity = func(int) (string, time.Time, error) {
+		return "old", time.Now().Add(-time.Hour), nil
+	}
+	resetBrokerPaneCache()
+	_, ok = cachedBrokerPane("s", "g")
+	assert.True(t, ok, "a process that held the pid through the listing is")
 }

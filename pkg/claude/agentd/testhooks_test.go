@@ -760,6 +760,9 @@ func SetProcTreeWithExeForTest(name, exe map[int]string, parent map[int]int) fun
 // whatever host processes happen to hold the numbers. Called from TestMain.
 func InstallBrokerProcTableTestDefaults() {
 	brokerProcSnapshot = func() map[int]procTableEntry { return nil }
+	// Synthetic pids have no real process to read a start identity from;
+	// every one reads as the same, unchanging process.
+	brokerProcessStartIdentity = func(int) (string, time.Time, error) { return "test-start", time.Time{}, nil }
 	readProcEntry = func(pid int) procTableEntry {
 		return procTableEntry{ppid: procParent(pid), name: procName(pid)}
 	}
@@ -2176,6 +2179,8 @@ func EnableBrokerPaneCacheForTest() func() {
 func ResetBrokerPaneCacheForTest() { resetBrokerPaneCache() }
 
 func resetBrokerPaneCache() {
+	// A refresh still in flight would publish a table read before the reset.
+	waitBackground()
 	brokerPaneCache.mu.Lock()
 	brokerPaneCache.table, brokerPaneCache.taken = nil, time.Time{}
 	brokerPaneCache.mu.Unlock()

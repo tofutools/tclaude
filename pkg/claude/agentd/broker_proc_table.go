@@ -71,6 +71,11 @@ type procTableEntry struct {
 	// exeName is true. It recognises a Claude Code native install, whose
 	// basename is only its version.
 	exePath string
+	// startID is the process's start identity when a snapshot was read
+	// (see brokerPaneEntry.startID); a snapshot entry is served only while
+	// the live process at that pid still has it, so a reused pid falls
+	// through to a per-pid read.
+	startID string
 }
 
 // brokerProcSnapshotTTL is how long a whole-table snapshot is served before
@@ -106,9 +111,19 @@ var procSnapshotCache struct {
 	done    chan struct{}
 }
 
-// cachedProcSnapshot serves the shared snapshot, refreshing it single-flight
-// when it is older than brokerProcSnapshotTTL. Callers arriving during a
-// refresh wait for it rather than forking their own.
+// brokerProcSnapshotMaxStale bounds how old a snapshot may be when served
+// while its refresh runs. Past it a pid in the snapshot may have exited and
+// been reused by a process with a different ancestry, so the snapshot is not
+// served at all and the per-pid reads answer.
+const brokerProcSnapshotMaxStale = 10 * time.Second
+
+// cachedProcSnapshot serves the shared snapshot. As with the pane cache, a
+// request does not wait on ps once a snapshot exists: one older than
+// brokerProcSnapshotTTL is served while one background refresh replaces it,
+// up to brokerProcSnapshotMaxStale; an older one is not served (per-pid
+// reads answer) while the refresh runs. A failed refresh drops the
+// snapshot. Only a request with no snapshot at all loads inline,
+// single-flight.
 func cachedProcSnapshot() map[int]procTableEntry {
 	return cachedProcSnapshotOn(runtime.GOOS)
 }
@@ -124,9 +139,17 @@ func cachedProcSnapshotOn(goos string) map[int]procTableEntry {
 	c := &procSnapshotCache
 	for {
 		c.mu.Lock()
-		if c.table != nil && time.Since(c.taken) < brokerProcSnapshotTTL {
-			t := c.table
+		if c.table != nil {
+			t, age := c.table, time.Since(c.taken)
+			if age >= brokerProcSnapshotTTL && !c.loading {
+				c.loading = true
+				c.done = make(chan struct{})
+				goBackground(func() { refreshProcSnapshot() })
+			}
 			c.mu.Unlock()
+			if age >= brokerProcSnapshotMaxStale {
+				return nil
+			}
 			return t
 		}
 		if c.loading {
@@ -137,20 +160,30 @@ func cachedProcSnapshotOn(goos string) map[int]procTableEntry {
 		}
 		c.loading = true
 		c.done = make(chan struct{})
-		done := c.done
 		c.mu.Unlock()
-
-		table := snapshotProcTableFn()
-
-		c.mu.Lock()
-		if table != nil {
-			c.table, c.taken = table, time.Now()
-		}
-		c.loading = false
-		close(done)
-		c.mu.Unlock()
-		return table
+		return refreshProcSnapshot()
 	}
+}
+
+// refreshProcSnapshot runs the one ps the caller claimed (c.loading) and
+// publishes it, or drops the snapshot when the read failed.
+func refreshProcSnapshot() map[int]procTableEntry {
+	c := &procSnapshotCache
+	listedAt := time.Now()
+	table := snapshotProcTableFn()
+	for pid, e := range table {
+		e.startID = stampStartID(pid, listedAt)
+		table[pid] = e
+	}
+	c.mu.Lock()
+	c.table = table
+	if table != nil {
+		c.taken = time.Now()
+	}
+	c.loading = false
+	close(c.done)
+	c.mu.Unlock()
+	return table
 }
 
 func snapshotProcTable() map[int]procTableEntry {
@@ -237,7 +270,7 @@ func (t *brokerProcTable) entry(pid int) procTableEntry {
 	if e, ok := t.memo[pid]; ok {
 		return e
 	}
-	if e, ok := t.snap[pid]; ok {
+	if e, ok := t.snap[pid]; ok && sameProcessStarted(pid, e.startID) {
 		return e
 	}
 	e := readProcEntry(pid)
