@@ -274,8 +274,16 @@ func openCurrentDB() (*sql.DB, error) {
 		return nil, err
 	}
 	if !preSplitDaemon {
-		if stray, err := filepath.Glob(filepath.Join(common.TclaudeDir(), "db.sqlite*")); err != nil || len(stray) > 0 {
+		stray, err := filepath.Glob(filepath.Join(common.TclaudeDir(), "db.sqlite*"))
+		if err != nil {
 			return nil, nil
+		}
+		for _, path := range stray {
+			// Relocation leaves directories alone, so one of the operator's
+			// must not send every open to the lock.
+			if info, err := os.Lstat(path); err != nil || !info.IsDir() {
+				return nil, nil
+			}
 		}
 	}
 	if !isWALDatabase(dbPath) {

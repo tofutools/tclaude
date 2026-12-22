@@ -36,6 +36,9 @@ func TestSetupChildProcess(t *testing.T) {
 	}
 	say := func(format string, args ...any) { fmt.Printf("\n"+setupPrefix+format+"\n", args...) }
 
+	// Only a hang should end a wait here, not a slow machine or -race;
+	// TestSetup_WaitIsBounded covers the real limit.
+	setupLockWait = time.Hour
 	step, applied := 0, 0 // step 0 is the creation of the database
 	SetMigrationReporter(&MigrationReporter{
 		Applying: func(v int) { step = v },
@@ -109,8 +112,8 @@ func (c *setupChild) next() string {
 	select {
 	case line := <-c.lines:
 		return line
-	case <-time.After(60 * time.Second):
-		c.t.Fatal("the setup child said nothing for 60s")
+	case <-time.After(5 * time.Minute):
+		c.t.Fatal("the setup child said nothing for 5 minutes")
 		return ""
 	}
 }
@@ -414,6 +417,8 @@ func TestSetup_CurrentDatabaseNeedsNoLock(t *testing.T) {
 	_, err := Open()
 	require.NoError(t, err)
 	Close()
+	require.NoError(t, os.Mkdir(filepath.Join(home, ".tclaude", "db.sqlite-backup"), 0o700),
+		"a directory of the operator's is not a legacy database")
 
 	holdSetupLock(t, home)
 	setupLockContended = func() { t.Error("a current database asked for the setup lock") }
