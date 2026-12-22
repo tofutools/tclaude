@@ -59,13 +59,13 @@ var bgShellReconcileMu struct {
 	last map[string]bgShellReadThrough
 }
 
-// bgShellDescendantCommandLines reads the processes below an agent for the
+// bgShellDescendants reads the processes below an agent for the
 // reconcile. notBefore is the newest launch or re-stamp in the ledgers
 // being judged: the host-wide snapshot it may come from is shared across
 // agents, and must not predate any process it is asked about (see
-// session.DescendantCommandLinesSince).
+// session.DescendantProcessesSince).
 // Test-only callers replace this through SetBgShellDescendantCommandLinesForTest.
-var bgShellDescendantCommandLines = session.DescendantCommandLinesSince
+var bgShellDescendants = session.DescendantProcessesSince
 
 // backgroundCounts is what one reconcile pass concluded about a session:
 // how much of each kind of turn-outliving work is still believed to be
@@ -142,7 +142,7 @@ func backgroundCountsOnReadAt(sess *db.SessionRow, alive bool, now time.Time) ba
 		return cached
 	}
 
-	cmdlines, ok := bgShellDescendantCommandLines(sess.PID, newestBackgroundStamp(liveShells, liveMonitors))
+	procs, ok := bgShellDescendants(sess.PID, newestBackgroundStamp(liveShells, liveMonitors))
 	if !ok {
 		// No process-table evidence either way. Do NOT retire anything —
 		// see DescendantCommandLines on why ok=false and "nothing running"
@@ -151,7 +151,7 @@ func backgroundCountsOnReadAt(sess *db.SessionRow, alive bool, now time.Time) ba
 		return backgroundCounts{Shells: len(liveShells), Monitors: len(liveMonitors)}
 	}
 
-	verdict := session.ReconcileBackground(liveShells, liveMonitors, cmdlines)
+	verdict := session.ReconcileBackground(liveShells, liveMonitors, procs)
 	// Undecided entries (a command too short or too quoted to match on, or
 	// a websocket monitor with no process at all) keep counting: the
 	// reconcile has no opinion about them, so their deadline and the TTL

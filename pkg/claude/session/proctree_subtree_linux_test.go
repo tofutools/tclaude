@@ -44,7 +44,7 @@ func startTree(t *testing.T) int {
 func TestDescendantCommandLines_SubtreeMatchesFullScan(t *testing.T) {
 	root := startTree(t)
 
-	viaChildren, ok, supported := descendantCommandLinesViaChildren(root)
+	viaChildren, ok, supported := childrenWalk(root)
 	if !supported {
 		// CONFIG_PROC_CHILDREN absent, or a container hiding it — the very case
 		// the fallback exists for. Nothing to compare, and not a defect.
@@ -61,7 +61,7 @@ func TestDescendantCommandLines_SubtreeMatchesFullScan(t *testing.T) {
 	var viaTable []string
 	require.Eventually(t, func() bool {
 		var supported bool
-		viaChildren, ok, supported = descendantCommandLinesViaChildren(root)
+		viaChildren, ok, supported = childrenWalk(root)
 		if !supported || !ok {
 			return false
 		}
@@ -95,7 +95,7 @@ func TestDescendantCommandLines_DeadRootCannotTell(t *testing.T) {
 // retired. It must not be confused with the unreadable case above.
 func TestDescendantCommandLines_LeafReportsNothingRunning(t *testing.T) {
 	root := startTree(t)
-	leaves, ok, supported := descendantCommandLinesViaChildren(root)
+	leaves, ok, supported := childrenWalk(root)
 	if !supported {
 		t.Skip("this kernel does not expose /proc/<pid>/task/<tid>/children")
 	}
@@ -114,7 +114,7 @@ func TestDescendantCommandLines_LeafReportsNothingRunning(t *testing.T) {
 	}
 	require.NotZero(t, leafPID, "expected a direct child of the test root")
 
-	lines, ok, supported := descendantCommandLinesViaChildren(leafPID)
+	lines, ok, supported := childrenWalk(leafPID)
 	assert.True(t, supported)
 	assert.True(t, ok, "a readable-but-empty children list is an answer")
 	assert.Empty(t, lines, "a leaf has no descendants")
@@ -165,4 +165,10 @@ func descendantsFromTable(table procTable, rootPID int) []string {
 		queue = append(queue, children[pid]...)
 	}
 	return out
+}
+
+// childrenWalk is descendantsViaChildren reduced to the argvs.
+func childrenWalk(root int) (lines []string, ok, supported bool) {
+	procs, ok, supported := descendantsViaChildren(root)
+	return commandLines(procs), ok, supported
 }

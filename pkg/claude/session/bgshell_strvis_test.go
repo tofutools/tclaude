@@ -93,7 +93,7 @@ func TestBgShellNeedle_MatchesStrvisEscapedPS(t *testing.T) {
 				}
 				assert.Contains(t, escaped, needle, "cstyle=%v", cstyle)
 
-				verdict := ReconcileBgShells(map[string]db.BgShellSeen{"bg1": {Command: command}}, []string{escaped})
+				verdict := ReconcileBgShells(map[string]db.BgShellSeen{"bg1": {Command: command}}, procsOf(escaped))
 				assert.Equal(t, []string{"bg1"}, verdict.Alive, "cstyle=%v", cstyle)
 				assert.Empty(t, verdict.Dead)
 			}
@@ -135,9 +135,9 @@ func TestReconcile_AgentsOwnOnlyTheirSubtree(t *testing.T) {
 	table := procTable{parent: parent, cmdline: func(pid int) string { return argv[pid] }}
 
 	a := descendantsIn(table, 100)
-	assert.ElementsMatch(t, []string{argv[101], argv[110], argv[111], argv[112], argv[113]}, a)
+	assert.ElementsMatch(t, []string{argv[101], argv[110], argv[111], argv[112], argv[113]}, commandLines(a))
 	b := descendantsIn(table, 200)
-	assert.Equal(t, []string{argv[201]}, b)
+	assert.Equal(t, []string{argv[201]}, commandLines(b))
 
 	ledgerA := map[string]db.BgShellSeen{"dev": {Command: dev}, "sub": {Command: subagent}}
 	va := ReconcileBgShells(ledgerA, a)

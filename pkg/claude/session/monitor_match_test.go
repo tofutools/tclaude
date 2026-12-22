@@ -30,7 +30,7 @@ func TestReconcileBackground_RetiresDeadKeepsAliveAcrossBothLedgers(t *testing.T
 		"/bin/bash -c ... eval 'gh pr checks 123 --watch' < /dev/null",
 	}
 
-	got := ReconcileBackground(shells, monitors, cmdlines)
+	got := ReconcileBackground(shells, monitors, procsOf(cmdlines...))
 	assert.Equal(t, []string{"shell-alive"}, got.Shells.Alive)
 	assert.Equal(t, []string{"shell-dead"}, got.Shells.Dead)
 	assert.Equal(t, []string{"mon-alive"}, got.Monitors.Alive,
@@ -60,7 +60,7 @@ func TestReconcileBackground_OneProcessIsClaimedOnlyOnceAcrossLedgers(t *testing
 	}
 	cmdlines := []string{"/bin/bash -c eval 'npm run dev'"}
 
-	got := ReconcileBackground(shells, monitors, cmdlines)
+	got := ReconcileBackground(shells, monitors, procsOf(cmdlines...))
 	alive := len(got.Shells.Alive) + len(got.Monitors.Alive)
 	dead := len(got.Shells.Dead) + len(got.Monitors.Dead)
 	assert.Equal(t, 1, alive, "one live process supports exactly one entry")
@@ -68,7 +68,7 @@ func TestReconcileBackground_OneProcessIsClaimedOnlyOnceAcrossLedgers(t *testing
 
 	// Deterministic across runs despite Go's randomised map iteration.
 	for range 20 {
-		assert.Equal(t, got, ReconcileBackground(shells, monitors, cmdlines))
+		assert.Equal(t, got, ReconcileBackground(shells, monitors, procsOf(cmdlines...)))
 	}
 }
 
@@ -88,7 +88,7 @@ func TestReconcileBackground_WebsocketMonitorsAreNeverRetiredByProcessEvidence(t
 
 	// And it must not consume a process another entry could have claimed.
 	shells := map[string]db.BgShellSeen{"shell-1": {Command: "npm run dev", Seen: now}}
-	got = ReconcileBackground(shells, monitors, []string{"/bin/bash -c eval 'npm run dev'"})
+	got = ReconcileBackground(shells, monitors, procsOf("/bin/bash -c eval 'npm run dev'"))
 	assert.Equal(t, []string{"shell-1"}, got.Shells.Alive)
 	assert.Equal(t, []string{"ws-1"}, got.Monitors.Undecided)
 }
@@ -104,7 +104,7 @@ func TestReconcileBgShells_StillAnswersAboutShellsAlone(t *testing.T) {
 }
 
 func TestReconcileBackground_EmptyLedgersHaveNothingToSay(t *testing.T) {
-	got := ReconcileBackground(nil, nil, []string{"/bin/bash -c eval 'npm run dev'"})
+	got := ReconcileBackground(nil, nil, procsOf("/bin/bash -c eval 'npm run dev'"))
 	assert.Empty(t, got.Shells.Dead)
 	assert.Empty(t, got.Monitors.Dead)
 }

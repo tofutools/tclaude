@@ -181,13 +181,13 @@ func TestReconcileBgShells_RetiresDeadKeepsAliveAndAbstains(t *testing.T) {
 		"/bin/bash -c ... eval 'npm run dev --port 4321' < /dev/null",
 	}
 
-	got := ReconcileBgShells(ledger, cmdlines)
+	got := ReconcileBgShells(ledger, procsOf(cmdlines...))
 	assert.Equal(t, []string{"alive"}, got.Alive, "matched inside the wrapper shell's argv")
 	assert.Equal(t, []string{"dead"}, got.Dead, "no live process carries this command")
 	assert.Equal(t, []string{"undecided"}, got.Undecided,
 		"a command too generic to match on is neither confirmed nor retired")
 
-	assert.Empty(t, ReconcileBgShells(nil, cmdlines).Dead, "an empty ledger has nothing to retire")
+	assert.Empty(t, ReconcileBgShells(nil, procsOf(cmdlines...)).Dead, "an empty ledger has nothing to retire")
 	// Positive evidence that NOTHING is running retires everything
 	// matchable — this is the signal that replaces the exit hook Claude
 	// Code never fires.
@@ -212,14 +212,14 @@ func TestReconcileBgShells_DuplicateCommandsClaimOneProcessEach(t *testing.T) {
 		"/bin/bash -c eval 'npm run dev'",
 	}
 
-	got := ReconcileBgShells(ledger, cmdlines)
+	got := ReconcileBgShells(ledger, procsOf(cmdlines...))
 	assert.Len(t, got.Alive, 2, "two survivors claim two processes")
 	assert.Len(t, got.Dead, 1, "the third is retired")
 	assert.Empty(t, got.Undecided)
 
 	// Deterministic across runs despite Go's randomised map iteration.
 	for range 20 {
-		assert.Equal(t, got, ReconcileBgShells(ledger, cmdlines))
+		assert.Equal(t, got, ReconcileBgShells(ledger, procsOf(cmdlines...)))
 	}
 }
 
@@ -294,7 +294,7 @@ func TestDescendantCommandLines_FindsARealGrandchild(t *testing.T) {
 	// daemon does.
 	got := ReconcileBgShells(map[string]db.BgShellSeen{
 		"task-1": {Command: ": " + marker + "; sleep 30", Seen: time.Now()},
-	}, cmdlines)
+	}, procsOf(cmdlines...))
 	assert.Equal(t, []string{"task-1"}, got.Alive, "the recorded command matched a live process")
 }
 
