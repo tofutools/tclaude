@@ -84,10 +84,11 @@ type BackgroundLiveness struct {
 // interchangeable duplicates compete for the same process — which one of N
 // identical commands gets retired is arbitrary by construction.
 //
-// A shell of the environment form (see envWrapper) is claimed whole, with the
-// processes below it. Where its command cannot be read, it still proves that
-// something launched as a background task is running, so it accounts for one
-// entry nothing else matched: see claimUnreadableWrappers.
+// A shell of the environment form (see envWrapper) is judged by its script
+// alone. The processes below it prove nothing: `./ci.sh` may be running the
+// very command another entry recorded. Where the script cannot be read, the
+// shell still accounts for one entry nothing else matched: see
+// claimUnreadableWrappers.
 //
 // WEBSOCKET monitors are never offered a process to match. A `ws` watch
 // runs inside the harness process and has no descendant of its own, so
@@ -135,18 +136,14 @@ func reconcileBackground(
 		entries = append(entries, &bgEntry{id: id, needle: bgShellNeedle(e.Command), seen: e.Seen, out: &out.Monitors})
 	}
 
-	wrappers, wrapperOf := groupEnvWrappers(procs)
+	wrappers, inWrapper := groupEnvWrappers(procs)
 	claimed := make([]bool, len(procs))
 	claim := func(needle string) bool {
 		for i, p := range procs {
-			w := wrapperOf[i]
-			if claimed[i] || (w != nil && w.claimed) || !strings.Contains(p.Cmdline, needle) {
+			if claimed[i] || inWrapper[i] || !strings.Contains(p.Cmdline, needle) {
 				continue
 			}
 			claimed[i] = true
-			if w != nil {
-				w.claimed = true
-			}
 			return true
 		}
 		for _, w := range wrappers {
@@ -186,7 +183,9 @@ func reconcileBackground(
 // than the calls that overlapped it, however many follow.
 //
 // Entries go oldest stamp first, as those have the fewest shells to choose
-// from. The ones too generic to match on go last: they are not retired either
+// from. Which entry a shell stands for is a guess when their starts are close
+// together or an entry was re-stamped since, but the number kept is right.
+// The ones too generic to match on go last: they are not retired either
 // way.
 func claimUnreadableWrappers(entries []*bgEntry, wrappers []*envWrapper, probe envWrapperProbe) {
 	var open []*bgEntry

@@ -67,9 +67,9 @@ func (w *envWrapper) load(probe envWrapperProbe) {
 }
 
 // groupEnvWrappers finds the wrappers among procs (parents before children).
-// of[i] is the wrapper procs[i] belongs to, nil for none.
-func groupEnvWrappers(procs []DescendantProcess) (wrappers []*envWrapper, of []*envWrapper) {
-	of = make([]*envWrapper, len(procs))
+// inside[i] reports whether procs[i] is one, or runs below one.
+func groupEnvWrappers(procs []DescendantProcess) (wrappers []*envWrapper, inside []bool) {
+	inside = make([]bool, len(procs))
 	byPID := make(map[int]*envWrapper)
 	for i, p := range procs {
 		w := byPID[p.Parent]
@@ -81,9 +81,9 @@ func groupEnvWrappers(procs []DescendantProcess) (wrappers []*envWrapper, of []*
 			w.pids = append(w.pids, p.PID)
 		}
 		if w != nil {
-			of[i] = w
+			inside[i] = true
 			byPID[p.PID] = w
 		}
 	}
-	return wrappers, of
+	return wrappers, inside
 }

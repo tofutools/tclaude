@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -649,7 +650,9 @@ func TestDashboardSnapshot_BgShellCountsBothWrapperForms(t *testing.T) {
 
 	stopArgv()
 	_, row = settlesAt(1)
-	assert.Contains(t, db.ParseBgShellSet(row.BgShellsJSON), "task-env")
+	if runtime.GOOS == "linux" { // elsewhere the command is unreadable, and which entry stays is a guess
+		assert.Contains(t, db.ParseBgShellSet(row.BgShellsJSON), "task-env")
+	}
 	assert.Contains(t, agentd.AgentRestartIdleFailureForTest(row), "1 background shell command(s) still running")
 
 	stopEnv()

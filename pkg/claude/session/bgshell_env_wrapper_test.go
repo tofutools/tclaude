@@ -109,6 +109,40 @@ func TestReconcileEnvWrappers_IdenticalCommandsOneFinished(t *testing.T) {
 	}
 }
 
+// A script may run the command another entry recorded. That must not hand the
+// script's shell to the other entry, whether that one still runs or not.
+func TestReconcileEnvWrappers_ScriptRunningAnotherEntrysCommand(t *testing.T) {
+	launch := time.Now().Add(-10 * time.Minute)
+	shells := map[string]db.BgShellSeen{
+		"ci": {Command: "./ci.sh", Seen: launch},
+		"go": {Command: "go test ./...", Seen: launch.Add(time.Minute)},
+	}
+	onlyCI := []DescendantProcess{
+		{PID: 10, Parent: 1, Cmdline: envWrapperArgv},
+		{PID: 11, Parent: 10, Cmdline: "/bin/sh ./ci.sh"},
+		{PID: 12, Parent: 11, Cmdline: "go test ./..."},
+	}
+	both := append([]DescendantProcess{
+		{PID: 20, Parent: 1, Cmdline: envWrapperArgv},
+		{PID: 21, Parent: 20, Cmdline: "go test ./..."},
+	}, onlyCI...)
+	started := map[int]time.Time{10: launch, 20: launch.Add(time.Minute)}
+	for name, scripts := range map[string]map[int]string{
+		"readable":   {10: wrapperArgv("./ci.sh"), 20: wrapperArgv("go test ./...")},
+		"unreadable": nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			probe := fakeEnvWrappers(scripts, started)
+			got := reconcileBackground(shells, nil, both, probe)
+			assert.Equal(t, []string{"ci", "go"}, got.Shells.Alive)
+
+			got = reconcileBackground(shells, nil, onlyCI, probe)
+			assert.Equal(t, []string{"ci"}, got.Shells.Alive)
+			assert.Equal(t, []string{"go"}, got.Shells.Dead)
+		})
+	}
+}
+
 func TestReconcile_LongerCommandClaimsFirst(t *testing.T) {
 	shells := ledgerOf(time.Now(), map[string]string{"a": "make build", "b": "make build && ./run"})
 	got := ReconcileBgShells(shells, procsOf(wrapperArgv("make build && ./run")))
