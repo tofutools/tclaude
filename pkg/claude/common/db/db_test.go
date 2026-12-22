@@ -772,7 +772,7 @@ func TestOpenRefusesV1HealingWithSQLitePrefixLookalikeTable(t *testing.T) {
 	assert.Equal(t, "must-survive", value, "literal-prefix guard preserves the unexpected user table")
 }
 
-func TestFailedFreshImportRefusesToResetPopulatedV1Tables(t *testing.T) {
+func TestFailedFreshImportPreservesUnversionedData(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
 	ResetForTest()
@@ -799,6 +799,8 @@ func TestFailedFreshImportRefusesToResetPopulatedV1Tables(t *testing.T) {
 	t.Cleanup(func() { _ = check.Close() })
 	var count int
 	require.NoError(t, check.QueryRow(`SELECT COUNT(*) FROM sessions WHERE id = 'must-survive'`).Scan(&count))
-	assert.Equal(t, 1, count, "reset refusal preserves pre-existing user data")
-	require.ErrorContains(t, openErr, "refusing to reset failed fresh import: table sessions contains 1 row(s)")
+	assert.Equal(t, 1, count, "a failed import rolls back only its own work")
+	version, err := readSchemaVersion(check)
+	require.NoError(t, err)
+	assert.Zero(t, version, "the next open retries the preserved legacy source")
 }
