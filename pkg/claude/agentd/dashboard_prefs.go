@@ -38,9 +38,12 @@ const maxPrefKeyLen = 512
 // distinguish "store this string" (incl. "") from "delete this key":
 //   - {"key":"k","value":"v"} → upsert (mirrors localStorage.setItem)
 //   - {"key":"k","value":null} or {"key":"k"} → delete (removeItem)
+//   - {"key":"k","merge":{...}} → merge into the stored JSON object, so a page
+//     with an old copy changes only the fields it names (mergeItem)
 type prefsBody struct {
-	Key   string  `json:"key"`
-	Value *string `json:"value"`
+	Key   string          `json:"key"`
+	Value *string         `json:"value"`
+	Merge json.RawMessage `json:"merge"`
 }
 
 // handleDashboardPrefsAPI dispatches /api/dashboard/prefs by method.
@@ -51,6 +54,20 @@ func handleDashboardPrefsAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.Method {
 	case http.MethodGet:
+		// ?key= reads one preference, for a page re-reading a shared one.
+		if key := r.URL.Query().Get("key"); key != "" {
+			value, ok, err := db.GetDashboardPref(key)
+			if err != nil {
+				writeError(w, http.StatusInternalServerError, "db", err.Error())
+				return
+			}
+			out := map[string]string{}
+			if ok {
+				out[key] = value
+			}
+			writeJSON(w, http.StatusOK, out)
+			return
+		}
 		prefs, err := db.ListDashboardPrefs()
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "db", err.Error())
@@ -74,6 +91,23 @@ func handleDashboardPrefsAPI(w http.ResponseWriter, r *http.Request) {
 		}
 		if len(body.Key) > maxPrefKeyLen {
 			writeError(w, http.StatusBadRequest, "key_too_long", "key exceeds the size limit")
+			return
+		}
+		if len(body.Merge) > 0 {
+			var fields map[string]json.RawMessage
+			if err := json.Unmarshal(body.Merge, &fields); err != nil || fields == nil || body.Value != nil {
+				writeError(w, http.StatusBadRequest, "bad_merge", "merge must be a JSON object, without a value")
+				return
+			}
+			if len(body.Merge) > maxPrefValueLen {
+				writeError(w, http.StatusBadRequest, "value_too_long", "merge exceeds the size limit")
+				return
+			}
+			if _, err := db.MergeDashboardPref(body.Key, string(body.Merge)); err != nil {
+				writeError(w, http.StatusInternalServerError, "db", err.Error())
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 			return
 		}
 		if body.Value == nil {

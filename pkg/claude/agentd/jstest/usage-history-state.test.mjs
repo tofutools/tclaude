@@ -8,6 +8,12 @@ function fakePrefs(entries = []) {
     values,
     getItem: (key) => values.get(key) ?? null,
     setItem: (key, value) => values.set(key, value),
+    mergeItem: (key, patch) => {
+      const merged = JSON.parse(values.get(key) || '{}');
+      for (const [name, fields] of Object.entries(patch)) merged[name] = { ...merged[name], ...fields };
+      values.set(key, JSON.stringify(merged));
+    },
+    refreshItem: async () => true,
   };
 }
 
@@ -93,6 +99,28 @@ test('usage span store drops entries that would break the request grammar', asyn
   assert.equal(overrides['bad,comma:window'], undefined, 'comma key dropped on load');
   assert.equal(overrides['openai:five_hour'], 24, 'valid entry survives');
   assert.ok(Object.keys(overrides).length <= 100, 'entry count capped below the server override limit');
+});
+
+test('a choice saves its own field, and another device\'s choices are taken over on refresh', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { createUsageHistoryState } = await harness.importDashboardModule('js/usage-history-state.js');
+  const key = 'tclaude.dash.usage.seriesSpans';
+  const prefs = fakePrefs([[key, JSON.stringify({ 'anthropic:seven_day': { hours: 168, algo: 'span' } })]]);
+  const state = createUsageHistoryState({ subview: harness.signals.signal('quota'),
+    snapshot: harness.signals.signal({ usage_tab_visible: true }), activeTab: harness.signals.signal('usage'), prefs });
+  state.initialize();
+  // The desktop changes the range and another window; this page is stale.
+  prefs.values.set(key, JSON.stringify({ 'anthropic:seven_day': { hours: 24, algo: 'span', unit: 'usd' }, 'openai:five_hour': { algo: 'fit' } }));
+  assert.equal(state.setSeriesForecastAlgo('anthropic:seven_day', 'recent'), true);
+  assert.deepEqual(JSON.parse(prefs.values.get(key)), {
+    'anthropic:seven_day': { hours: 24, algo: 'recent', unit: 'usd' }, 'openai:five_hour': { algo: 'fit' },
+  }, 'the stale page changed only its own field');
+  assert.equal(await state.refreshSpans(), true, 'a new history range asks for a new payload');
+  assert.equal(state.view.value.spanFor('anthropic:seven_day').hours, 24);
+  assert.equal(state.view.value.spanFor('openai:five_hour').algo, 'fit');
+  prefs.values.set(key, JSON.stringify({ 'anthropic:seven_day': { hours: 24, algo: 'fit' } }));
+  assert.equal(await state.refreshSpans(), false, 'another prediction reads the payload at hand');
+  assert.equal(state.view.value.spanFor('anthropic:seven_day').algo, 'fit');
 });
 
 test('usage span store tolerates corrupt persisted JSON', async (t) => {

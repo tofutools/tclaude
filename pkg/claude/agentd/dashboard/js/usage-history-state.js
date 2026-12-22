@@ -112,10 +112,20 @@ export function createUsageHistoryState({
     });
     return true;
   }
+  // Every device shares the one pref, so a change saves its own field only: a
+  // page with an old copy must not put its other choices over newer ones.
   function persistSpan(key, patch) {
-    const next = { ...seriesSpans.value, [key]: { ...seriesSpans.value[key], ...patch } };
-    seriesSpans.value = next;
-    prefs.setItem(SERIES_SPANS_KEY, JSON.stringify(next));
+    seriesSpans.value = { ...seriesSpans.value, [key]: { ...seriesSpans.value[key], ...patch } };
+    prefs.mergeItem(SERIES_SPANS_KEY, { [key]: patch });
+  }
+  // refreshSpans takes over the choices another device saved. It resolves
+  // true when a history range changed, which needs a new payload; the other
+  // choices only re-read the one at hand.
+  async function refreshSpans() {
+    if (!initialized || !(await prefs.refreshItem(SERIES_SPANS_KEY))) return false;
+    const before = JSON.stringify(view.value.spanOverrides);
+    seriesSpans.value = parseStoredSpans(prefs.getItem(SERIES_SPANS_KEY));
+    return JSON.stringify(view.value.spanOverrides) !== before;
   }
   function setSeriesHours(key, value) {
     const parsed = Number(value);
@@ -171,7 +181,7 @@ export function createUsageHistoryState({
   }
   return Object.freeze({
     seriesSpans, defaultSpan, payload, request, view,
-    initialize, setDefaultHours, setSeriesHours, setSeriesLookaheadHours, setSeriesForecastAlgo, setSeriesUnit,
+    initialize, refreshSpans, setDefaultHours, setSeriesHours, setSeriesLookaheadHours, setSeriesForecastAlgo, setSeriesUnit,
     beginRequest, commitRequest, failRequest, failMutation,
   });
 }

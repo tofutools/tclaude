@@ -42,6 +42,27 @@ func SetDashboardPref(key, value string) error {
 	return err
 }
 
+// MergeDashboardPref merges patch, a JSON object, into the JSON object stored
+// under key (RFC 7396: nested objects merge, null removes) and returns the
+// result. One statement does it, so two dashboards changing different fields
+// of one value never undo each other. A missing or non-object value starts
+// from {}.
+func MergeDashboardPref(key, patch string) (string, error) {
+	db, err := Open()
+	if err != nil {
+		return "", err
+	}
+	var merged string
+	err = db.QueryRow(
+		`INSERT INTO dashboard_prefs (key, value, updated_at) VALUES (?1, json_patch('{}', ?2), ?3)
+		 ON CONFLICT(key) DO UPDATE SET
+		   value = json_patch(CASE WHEN json_valid(value) AND json_type(value) = 'object' THEN value ELSE '{}' END, ?2),
+		   updated_at = excluded.updated_at
+		 RETURNING value`,
+		key, patch, dbTime(time.Now())).Scan(&merged)
+	return merged, err
+}
+
 // DeleteDashboardPref removes a preference. Deleting a missing key is a
 // no-op (the dashboard's removeItem is likewise idempotent).
 func DeleteDashboardPref(key string) error {

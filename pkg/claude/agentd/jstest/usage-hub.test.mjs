@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPreactHarness } from './preact-harness.mjs';
 
-const prefs = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+const prefs = { getItem: () => null, setItem: () => {}, removeItem: () => {}, mergeItem: () => {}, refreshItem: async () => false };
 
 function quotaPayload() {
   const point = (at, pct) => ({ at, pct, resets_at: '2026-07-24T03:00:00Z' });

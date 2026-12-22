@@ -1,5 +1,5 @@
 // Usage on a phone (js/phone-usage.js) in a real browser on the sandbox's
-// data: the subnav is a chip row, Quota is one card per window, Costs is the
+// data: the subnav is a chip row, Quota is one card per window with its prediction choice, Costs is the
 // daily spend bars (tap a day), the totals per provider and model plus the top agents, a span chip reloads and
 // is a history step, and the desktop views under them stay hidden.
 //
@@ -49,6 +49,15 @@ test('Usage: chips, a card per quota window, and the Costs totals', async ({ pag
   await expect(page.locator('#usage-root')).toBeHidden();
   await expectNoSideScroll(page, 'Usage › Quota');
 
+  // Each card has the desktop's three predictions, finger-sized, and a tap picks one.
+  const choices = cards.first().getByRole('radiogroup', { name: /^Prediction/ });
+  await expect(choices.getByRole('radio')).toHaveText(['Span', 'Recent', 'Fit']);
+  await expect(choices.getByRole('radio', { name: 'Span' })).toBeChecked();
+  const note = await cards.first().locator('.phone-quota-note').textContent();
+  await choices.getByRole('radio', { name: 'Fit' }).tap();
+  await expect(choices.getByRole('radio', { name: 'Fit' })).toBeChecked();
+  await expect(cards.first().locator('.phone-quota-note')).not.toHaveText(note);
+
   await views(page).getByRole('tab', { name: /^Costs/ }).click();
   await expect(page).toHaveURL(/\/usage\/costs$/);
   const costs = page.locator('.phone-usage-costs');
@@ -81,4 +90,38 @@ test('Usage: chips, a card per quota window, and the Costs totals', async ({ pag
   await expect(page).toHaveURL(/\/usage\/costs$/);
   await expect(costs.locator('.phone-cost-big')).toHaveText(total);
   expect(errors).toEqual([]);
+});
+
+test('Usage › Quota: a prediction choice is shared, and an open page picks it up without undoing newer ones', async ({ page, browser, baseURL }) => {
+  const desktop = await (await browser.newContext({ ...devices['Desktop Chrome'], baseURL })).newPage();
+  for (const p of [page, desktop]) { await p.goto('/usage/quota'); await booted(p); }
+  const phoneCard = page.locator('.phone-quota-card[data-series="openai:seven_day"]');
+  const deskCard = desktop.locator('[data-series-key="openai:seven_day"]');
+  await expect(phoneCard).toBeVisible();
+  await expect(deskCard).toBeVisible();
+  // What a phone does when it comes back to the front.
+  const foreground = (p) => p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  const saved = (p) => p.waitForResponse((r) => r.url().includes('/api/dashboard/prefs') && r.request().method() === 'POST');
+
+  let write = saved(desktop);
+  await deskCard.getByRole('button', { name: /^Prediction Recent/ }).click();
+  await write;
+  write = saved(desktop);
+  await deskCard.getByRole('button', { name: /^History 24h/ }).click();
+  await write;
+  // The phone still holds the old copy: its own choice keeps the new range.
+  write = saved(page);
+  await phoneCard.getByRole('radio', { name: 'Fit' }).tap();
+  await write;
+  await foreground(desktop);
+  await expect(deskCard.getByRole('button', { name: /^Prediction Fit/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(deskCard.getByRole('button', { name: /^History 24h/ })).toHaveAttribute('aria-pressed', 'true');
+
+  write = saved(desktop);
+  await deskCard.getByRole('button', { name: /^Prediction Span/ }).click();
+  await write;
+  await foreground(page);
+  await expect(phoneCard.getByRole('radio', { name: 'Span' })).toBeChecked();
+  await expect(phoneCard.locator('.phone-quota-note')).toContainText('last 24h');
+  await desktop.context().close();
 });

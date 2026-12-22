@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPreactHarness } from './preact-harness.mjs';
 
-const prefs = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+const prefs = { getItem: () => null, setItem: () => {}, removeItem: () => {}, mergeItem: () => {}, refreshItem: async () => false };
 
 function quotaPayload() {
   const point = (at, pct) => ({ at, pct, resets_at: '2026-07-24T03:00:00Z' });
@@ -100,6 +100,42 @@ test('phone Usage Quota: one card per window, the one at risk first', async (t) 
   assert.ok(calm.querySelector('.phone-quota-bar b').classList.contains('ok'));
   assert.equal(calm.querySelector('.phone-quota-status').textContent, '✓ resets before the limit');
   assert.equal(mounted.container.querySelector('.usage-forecast-controls, .usage-series-card'), null, 'no desktop forecast controls');
+});
+
+test('phone Usage Quota: a prediction choice redraws its own card at once, in place, and says what it means', async (t) => {
+  const { harness, mounted, chip, quotaState } = await mountPhone(t);
+  const payload = quotaPayload();
+  payload.series[0].forecasts = {
+    span: payload.series[0].forecast,
+    recent: { status: 'before_reset', hits_limit_at: '2026-07-24T00:30:00Z', reset_at: '2026-07-24T03:00:00Z', rate_pct_per_hour: 60 },
+    fit: { status: 'after_reset', hits_limit_at: '2026-07-24T06:00:00Z', reset_at: '2026-07-24T03:00:00Z', rate_pct_per_hour: 5 },
+  };
+  await harness.act(() => { quotaState.beginRequest(2); quotaState.commitRequest(2, payload); });
+  await harness.act(() => harness.fireEvent(chip('Quota'), 'click', { button: 0 }));
+  const cards = () => [...mounted.container.querySelectorAll('.phone-quota-card')];
+  const read = () => ({
+    line: cards()[0].querySelector('line.forecast').getAttribute('x2') + ',' + cards()[0].querySelector('line.forecast').getAttribute('y2'),
+    status: cards()[0].querySelector('.phone-quota-status').textContent,
+    note: cards()[0].querySelector('.phone-quota-note').textContent,
+    picked: cards()[0].querySelector('[aria-checked="true"]').textContent,
+  });
+  const pick = (name) => harness.act(() => harness.fireEvent(
+    [...cards()[0].querySelectorAll('.phone-quota-algos .ui-tab')].find((tab) => tab.textContent === name), 'click', { button: 0 }));
+  assert.deepEqual([...cards()[0].querySelectorAll('.phone-quota-algos .ui-tab')].map((tab) => tab.textContent), ['Span', 'Recent', 'Fit']);
+  const span = read();
+  assert.equal(span.picked, 'Span');
+  await pick('Recent');
+  const recent = read();
+  assert.equal(recent.status, '⚠ limit in 30m · 2h 30m without quota');
+  await pick('Fit');
+  const fit = read();
+  assert.equal(fit.status, '✓ resets before the limit');
+  assert.equal(new Set([span.line, recent.line, fit.line]).size, 3, 'three different lines');
+  assert.equal(new Set([span.note, recent.note, fit.note]).size, 3, 'three different explanations');
+  assert.equal(cards()[0].dataset.series, 'anthropic:five_hour', 'no longer at risk, the card stays where it was tapped');
+  assert.equal(cards()[1].querySelector('[aria-checked="true"]').textContent, 'Span', 'the other window keeps its own choice');
+  await harness.act(() => quotaState.setSeriesHours('openai:seven_day', 24));
+  assert.equal(cards()[1].querySelector('.phone-quota-note').textContent, 'Straight line over the last 24h (history range)');
 });
 
 test('phone Usage Costs: the total, per provider, per model and the top agents; a span chip picks the span', async (t) => {
