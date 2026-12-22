@@ -213,8 +213,12 @@ export function UsageHistoryApp({ state, actions }) {
     };
     void refresh();
     const timer = setInterval(() => void refresh(), 60_000);
-    // A phone's timers stop in the background, so coming back refreshes too.
-    const shown = () => { if (document.visibilityState === 'visible') void refresh(); };
+    // A phone's timers stop in the background, so coming back re-reads the
+    // choices at once. Not the payload: a phone often wakes before its network
+    // does, and a failed load would take the graphs off the screen.
+    const shown = async () => {
+      if (document.visibilityState === 'visible' && await state.refreshSpans()) void actions.load();
+    };
     document.addEventListener('visibilitychange', shown);
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', shown); };
   }, [current.polling]);

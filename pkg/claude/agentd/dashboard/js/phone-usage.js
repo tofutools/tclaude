@@ -52,12 +52,12 @@ export function quotaCardMeta(item, wizard = false) {
 export function forecastChoiceNote(item, wizard = false) {
   const algo = usageForecastAlgoOf(item.span?.algo);
   if (algo === 'recent') return wizard ? 'The pace of the last few readings' : 'Pace of the newest few samples';
-  if (algo === 'fit') return wizard ? 'Woven from every reading since the last replenishment' : 'Average pace of all samples since the reset';
+  if (algo === 'fit') return wizard ? 'Woven from every reading since the last replenishment' : 'Smoothed pace of all samples since the reset';
   const hours = Number(item.span?.hours) || 0;
   const clipped = hours > 0 && hours * 3600 < Number(item.series?.duration_seconds || 0);
   const range = USAGE_HISTORY_SPANS.find((option) => option.hours === hours)?.label || `${hours}h`;
-  if (wizard) return clipped ? `An arc over the last ${range} (chronicle range)` : 'An arc from the first reading since the replenishment to the last';
-  return clipped ? `Straight line over the last ${range} (history range)` : 'Straight line from the first sample since the reset to the last';
+  if (wizard) return `An arc from first to last reading since the replenishment${clipped ? `, at most the last ${range}` : ''}`;
+  return `Straight line from first to last sample since the reset${clipped ? `, at most the last ${range}` : ''}`;
 }
 
 // costTotals are the Costs view's figures as the phone lists them: the
@@ -180,20 +180,23 @@ function QuotaWindowCard({ item, wizard, onSetForecastAlgo }) {
 }
 
 // PhoneQuota lists the windows, the ones predicted to run out first. The
-// order is the one the view opened with: a tap on another prediction can
-// change which are at risk, and the card must not move from under the finger.
+// order changes with new data only: a tap on another prediction can change
+// which are at risk, and the card must not move from under the finger.
 export function PhoneQuota({ quota, summaries, wizard, onSetForecastAlgo }) {
   const w = (plain, wizardly) => (wizard ? wizardly : plain);
-  const order = useRef([]);
+  const order = useRef({ payload: null, keys: [] });
   if (quota.request.phase === 'error' && !quota.request.hasLoaded) {
     return html`<${ErrorNote}>${w(errorText('the quota history', quota.request.error), `The reserves could not be read: ${quota.request.error}`)}<//>`;
   }
   if (!quota.request.hasLoaded) return html`<${Empty}>Loading…<//>`;
+  if (order.current.payload !== quota.payload) {
+    order.current = {
+      payload: quota.payload,
+      keys: [...summaries].sort((a, b) => Number(b.atRisk) - Number(a.atRisk)).map((item) => item.key),
+    };
+  }
   const byKey = new Map(summaries.map((item) => [item.key, item]));
-  const added = summaries.filter((item) => !order.current.includes(item.key))
-    .sort((a, b) => Number(b.atRisk) - Number(a.atRisk)).map((item) => item.key);
-  order.current = [...order.current, ...added];
-  const sorted = order.current.filter((key) => byKey.has(key)).map((key) => byKey.get(key));
+  const sorted = order.current.keys.map((key) => byKey.get(key));
   return html`<div class="phone-usage-quota">
     ${quota.payload?.coverage_warnings?.length > 0 && html`<p class="phone-usage-warn" role="status">⚠ ${w(
       'Some quota graphs may be incomplete or stale (OpenCode activity has no native quota history).',

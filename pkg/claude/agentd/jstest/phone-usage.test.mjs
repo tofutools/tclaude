@@ -135,7 +135,11 @@ test('phone Usage Quota: a prediction choice redraws its own card at once, in pl
   assert.equal(cards()[0].dataset.series, 'anthropic:five_hour', 'no longer at risk, the card stays where it was tapped');
   assert.equal(cards()[1].querySelector('[aria-checked="true"]').textContent, 'Span', 'the other window keeps its own choice');
   await harness.act(() => quotaState.setSeriesHours('openai:seven_day', 24));
-  assert.equal(cards()[1].querySelector('.phone-quota-note').textContent, 'Straight line over the last 24h (history range)');
+  assert.equal(cards()[1].querySelector('.phone-quota-note').textContent, 'Straight line from first to last sample since the reset, at most the last 24h');
+  await harness.act(() => quotaState.setSeriesForecastAlgo('openai:seven_day', 'recent'));
+  payload.series[1].forecasts = { ...payload.series[0].forecasts };
+  await harness.act(() => { quotaState.beginRequest(3); quotaState.commitRequest(3, { ...payload }); });
+  assert.equal(cards()[0].dataset.series, 'openai:seven_day', 'new data puts the window now at risk first');
 });
 
 test('phone Usage Costs: the total, per provider, per model and the top agents; a span chip picks the span', async (t) => {
