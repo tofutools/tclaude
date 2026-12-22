@@ -62,9 +62,10 @@ export function quotaSummaries(quota, wizard = false) {
     const key = usageSeriesKeyOf(series);
     const points = (series.points || []).filter((point) => !point.excluded);
     const latest = points[points.length - 1] || null;
-    const forecast = usageForecastOf(series, quota.spanFor?.(key)?.algo);
+    const span = quota.spanFor?.(key);
+    const forecast = usageForecastOf(series, span?.algo);
     return {
-      key, series, latest, points, forecast, now,
+      key, series, latest, points, forecast, now, span,
       status: forecast?.status || '',
       atRisk: AT_RISK.has(forecast?.status),
       view: usageForecastView(forecast, now, latest?.at, wizard),
@@ -324,6 +325,7 @@ export function UsageHubApp({ state, quotaState, costsState, fleet = fleetState,
       : html`<${Subnav} current=${current} wizard=${wizard} open=${open}
         quota=${quotaState.view.value} costs=${costsState.view.value} />`)}
     ${phone && current.subview === 'quota' && html`<${PhoneQuota} quota=${quotaState.view.value} wizard=${wizard}
+      onSetForecastAlgo=${quotaState.setSeriesForecastAlgo}
       summaries=${quotaSummaries(quotaState.view.value, wizard).map((item) => ({ ...item, statusLine: quotaStatusLine(item, wizard) }))} />`}
     ${phone && current.subview === 'costs' && html`<${PhoneCosts} costs=${costsState.view.value} wizard=${wizard}
       pickSpan=${pickSpan} spanLabel=${spanLabel(costsState.view.value)} />`}

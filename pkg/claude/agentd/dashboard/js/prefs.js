@@ -63,9 +63,32 @@ async function initDashPrefs() {
 // filter box firing on every keystroke — collapses into one POST per key.
 const WRITE_DEBOUNCE_MS = 400;
 
-// key → { value: string | null }  (null = delete). Holds the latest
-// desired state per key until the next flush.
+// key → { value: string | null } (null = delete) or { merge: object }. Holds
+// the latest desired state per key until the next flush.
 const pending = new Map();
+// Local changes per key, and writes still on their way: refreshItem must not
+// put an older stored value over either.
+const revisions = new Map();
+const inFlight = new Map();
+const touch = (key) => revisions.set(key, (revisions.get(key) || 0) + 1);
+const track = (key, by) => inFlight.set(key, (inFlight.get(key) || 0) + by);
+
+const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+function mergeObjects(base, patch) {
+  const out = { ...base };
+  for (const [key, value] of Object.entries(patch)) {
+    out[key] = isObject(value) ? mergeObjects(isObject(out[key]) ? out[key] : {}, value) : value;
+  }
+  return out;
+}
+function parseObject(raw) {
+  try {
+    const parsed = JSON.parse(raw);
+    return isObject(parsed) ? parsed : {};
+  } catch (_) {
+    return {};
+  }
+}
 let flushTimer = null;
 
 function scheduleFlush() {
@@ -85,23 +108,25 @@ function flush() {
   // await, so an `await fetch` loop would dispatch only the FIRST request
   // of a multi-key batch and silently drop the rest. Calling fetch() up
   // front commits each keepalive request before the page tears down.
-  for (const [key, { value }] of batch) {
+  for (const [key, write] of batch) {
+    track(key, 1);
     try {
       // value:null tells the daemon to delete (mirrors removeItem).
       fetch(API, {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ key, value }),
+        body: JSON.stringify({ key, ...write }),
         // keepalive lets the write survive a tab close / navigation that
         // races the debounce (also how flushNow's unload writes land).
         keepalive: true,
       }).catch(() => {
         // Best-effort persistence; the cache already reflects the value.
-      });
+      }).finally(() => track(key, -1));
     } catch (_) {
       // fetch() itself can throw synchronously (e.g. the keepalive total
       // body-size quota is exceeded). Best-effort — swallow and move on.
+      track(key, -1);
     }
   }
 }
@@ -141,8 +166,40 @@ const dashPrefs = {
     // Genuine user toggles still write because the cache sees a real diff.
     if (cache[key] === s) return;
     cache[key] = s;
+    touch(key);
     pending.set(key, { value: s });
     scheduleFlush();
+  },
+  // mergeItem changes only the named fields of a pref that holds a JSON
+  // object. The daemon merges them into what is stored, so a page with an old
+  // copy cannot undo what another device saved meanwhile. No null values: the
+  // daemon reads null as "remove".
+  mergeItem(key, patch) {
+    cache[key] = JSON.stringify(mergeObjects(parseObject(cache[key]), patch));
+    touch(key);
+    const queued = pending.get(key);
+    pending.set(key, queued && 'value' in queued
+      ? { value: cache[key] }
+      : { merge: mergeObjects(queued?.merge || {}, patch) });
+    scheduleFlush();
+  },
+  // refreshItem re-reads one pref another device may have changed. It
+  // resolves true when the cached value changed. A local change that is not
+  // stored yet wins, and a failed read keeps the cache.
+  async refreshItem(key) {
+    if (pending.has(key) || inFlight.get(key) > 0) return false;
+    const revision = revisions.get(key);
+    try {
+      const r = await fetch(`${API}?key=${encodeURIComponent(key)}`, { credentials: 'same-origin' });
+      if (!r.ok) return false;
+      const value = (await r.json())?.[key];
+      if (revisions.get(key) !== revision || cache[key] === value) return false;
+      if (value === undefined) delete cache[key];
+      else cache[key] = value;
+      return true;
+    } catch (_) {
+      return false;
+    }
   },
   // removeItem drops the cached value and queues a delete. Symmetric
   // no-op: an already-absent key has nothing to delete, so don't queue a
@@ -151,6 +208,7 @@ const dashPrefs = {
   removeItem(key) {
     if (cache[key] === undefined) return;
     delete cache[key];
+    touch(key);
     pending.set(key, { value: null });
     scheduleFlush();
   },
@@ -160,6 +218,7 @@ const dashPrefs = {
   // cannot race and overwrite the authoritative operation.
   syncItem(key, value) {
     pending.delete(key);
+    touch(key);
     if (value == null || value === '') delete cache[key];
     else cache[key] = String(value);
   },

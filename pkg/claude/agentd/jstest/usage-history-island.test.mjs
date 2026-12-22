@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPreactHarness } from './preact-harness.mjs';
 
-const prefs = { getItem: () => null, setItem: () => {} };
+const prefs = { getItem: () => null, setItem: () => {}, refreshItem: async () => false };
 
 test('Usage island keeps graphs available and renders provider-aware OpenCode coverage warnings', async (t) => {
   const harness = await createPreactHarness(t);

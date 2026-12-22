@@ -1,11 +1,10 @@
 // phone-usage.js -- the phone's Usage views. The Overview stays the hub's
 // own (usage-hub-island.js); on a phone the subnav is a ChipRow, and Quota and
 // Costs are summaries in place of the desktop islands, whose fine controls
-// (history and look-ahead ranges, prediction choice, calendar months,
-// multipliers, filters, charts, the agent table) are left to the desktop:
+// (history and look-ahead ranges, calendar months, multipliers, filters, charts, the agent table) are left to the desktop:
 //
 //   Quota: one card per window: % used with a bar, the reset countdown, a
-//          sparkline and the prediction line.
+//          sparkline, the prediction line and which prediction it is.
 //   Costs: the span chips, the total, the daily spend bars stacked by
 //          provider (the Overview's, tap a day for its breakdown), the
 //          totals per provider and per model, and the top agents.
@@ -14,11 +13,13 @@
 // costs-state.js), so the figures match the desktop's.
 
 import { h } from 'preact';
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { COST_SPANS, costModelLabel, costProviderLabel, fmtExactUSD, fmtUSD, providerSegmentClass } from './costs-model.js';
 import { shortAgentId } from './helpers.js';
-import { formatUsageTime, usageProviderLabel, usageWindowScopeLabel } from './usage-history-model.js';
+import {
+  USAGE_FORECAST_ALGOS, USAGE_HISTORY_SPANS, formatUsageTime, usageForecastAlgoOf, usageProviderLabel, usageWindowScopeLabel,
+} from './usage-history-model.js';
 import { Sparkline, spendDays, topCostAgents } from './usage-overview-charts.js';
 import { Card, ChipRow, Empty, ErrorNote, errorText, Section } from './phone-ui.js';
 
@@ -42,6 +43,21 @@ export function quotaCardMeta(item, wizard = false) {
     ? `${wizard ? 'scried' : 'sampled'} ${formatUsageTime(item.latest.at, item.now)}`
     : (wizard ? 'no reading' : 'no sample');
   return [item.reset, sampled].filter(Boolean).join(' · ');
+}
+
+// forecastChoiceNote says in one line what the chosen prediction looks at: a
+// phone has no hover for the desktop's descriptions. Span follows the history
+// range, which is the desktop's to set, so a range shorter than the window is
+// named.
+export function forecastChoiceNote(item, wizard = false) {
+  const algo = usageForecastAlgoOf(item.span?.algo);
+  if (algo === 'recent') return wizard ? 'The pace of the last few readings' : 'Pace of the newest few samples';
+  if (algo === 'fit') return wizard ? 'Woven from every reading since the last replenishment' : 'Smoothed pace of all samples since the reset';
+  const hours = Number(item.span?.hours) || 0;
+  const clipped = hours > 0 && hours * 3600 < Number(item.series?.duration_seconds || 0);
+  const range = USAGE_HISTORY_SPANS.find((option) => option.hours === hours)?.label || `${hours}h`;
+  if (wizard) return `An arc from first to last reading since the replenishment${clipped ? `, at most the last ${range}` : ''}`;
+  return `Straight line from first to last sample since the reset${clipped ? `, at most the last ${range}` : ''}`;
 }
 
 // costTotals are the Costs view's figures as the phone lists them: the
@@ -138,7 +154,7 @@ export function PhoneUsageChips({ current, wizard, open, meta }) {
     }))} />`;
 }
 
-function QuotaWindowCard({ item, wizard }) {
+function QuotaWindowCard({ item, wizard, onSetForecastAlgo }) {
   const { series, latest } = item;
   const pct = latest ? Math.max(0, Math.min(100, latest.pct)) : 0;
   const tone = quotaBarTone(item);
@@ -156,25 +172,40 @@ function QuotaWindowCard({ item, wizard }) {
     <${Sparkline} points=${item.points} forecast=${item.forecast} now=${item.now}
       duration=${item.series.duration_seconds} wizard=${wizard} />
     <div class=${`phone-quota-status ${item.atRisk ? 'danger' : item.view.tone}`}>${item.statusLine}</div>
+    <${ChipRow} kind="radio" class="phone-quota-algos" label=${`${wizard ? 'Divination' : 'Prediction'}, ${name}`}
+      value=${usageForecastAlgoOf(item.span?.algo)} onSelect=${(algo) => onSetForecastAlgo(item.key, algo)}
+      items=${USAGE_FORECAST_ALGOS.map((algo) => ({ key: algo.id, label: wizard ? algo.wizardLabel : algo.label }))} />
+    <div class="phone-quota-note">${forecastChoiceNote(item, wizard)}</div>
   <//>`;
 }
 
-// PhoneQuota lists the windows, the ones predicted to run out first.
-export function PhoneQuota({ quota, summaries, wizard }) {
+// PhoneQuota lists the windows, the ones predicted to run out first. The
+// order changes with new data only: a tap on another prediction can change
+// which are at risk, and the card must not move from under the finger.
+export function PhoneQuota({ quota, summaries, wizard, onSetForecastAlgo }) {
   const w = (plain, wizardly) => (wizard ? wizardly : plain);
+  const order = useRef({ payload: null, keys: [] });
   if (quota.request.phase === 'error' && !quota.request.hasLoaded) {
     return html`<${ErrorNote}>${w(errorText('the quota history', quota.request.error), `The reserves could not be read: ${quota.request.error}`)}<//>`;
   }
   if (!quota.request.hasLoaded) return html`<${Empty}>Loading…<//>`;
-  const sorted = [...summaries].sort((a, b) => Number(b.atRisk) - Number(a.atRisk));
+  if (order.current.payload !== quota.payload) {
+    order.current = {
+      payload: quota.payload,
+      keys: [...summaries].sort((a, b) => Number(b.atRisk) - Number(a.atRisk)).map((item) => item.key),
+    };
+  }
+  const byKey = new Map(summaries.map((item) => [item.key, item]));
+  const sorted = order.current.keys.map((key) => byKey.get(key));
   return html`<div class="phone-usage-quota">
     ${quota.payload?.coverage_warnings?.length > 0 && html`<p class="phone-usage-warn" role="status">⚠ ${w(
       'Some quota graphs may be incomplete or stale (OpenCode activity has no native quota history).',
       'Some reserves may be misread (OpenCode channels unseen).')}</p>`}
     ${sorted.length
-      ? sorted.map((item) => html`<${QuotaWindowCard} key=${item.key} item=${item} wizard=${wizard} />`)
+      ? sorted.map((item) => html`<${QuotaWindowCard} key=${item.key} item=${item} wizard=${wizard}
+        onSetForecastAlgo=${onSetForecastAlgo} />`)
       : html`<${Empty}>${w('No subscription usage samples yet.', 'No mana readings yet.')}<//>`}
-    <p class="phone-usage-foot">${w('History ranges and prediction choices are on the desktop.', 'The finer prophecies are read at the desktop.')}</p>
+    <p class="phone-usage-foot">${w('History and look-ahead ranges are on the desktop.', 'Chronicle and scry-ahead ranges are set at the desktop.')}</p>
   </div>`;
 }
 

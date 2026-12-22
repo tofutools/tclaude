@@ -206,9 +206,21 @@ export function UsageHistoryApp({ state, actions }) {
   // Tab and subtab visibility belong to the Usage hub (usage-hub-island.js).
   useEffect(() => {
     if (!current.polling) return undefined;
-    void actions.load();
-    const timer = setInterval(() => void actions.load(), 60_000);
-    return () => clearInterval(timer);
+    // Each refresh also takes over the choices another device saved.
+    const loadQuota = async () => {
+      void actions.load();
+      if (await state.refreshSpans()) void actions.load();
+    };
+    void loadQuota();
+    const timer = setInterval(() => void loadQuota(), 60_000);
+    // A phone's timers stop in the background, so coming back re-reads the
+    // choices at once. Not the payload: a phone often wakes before its network
+    // does, and a failed load would take the graphs off the screen.
+    const shown = async () => {
+      if (document.visibilityState === 'visible' && await state.refreshSpans()) void actions.load();
+    };
+    document.addEventListener('visibilitychange', shown);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', shown); };
   }, [current.polling]);
   const setSpan = (key, hours) => { if (state.setSeriesHours(key, hours)) void actions.load(); };
   const setDefaultSpan = (hours) => { if (state.setDefaultHours(hours)) void actions.load(); };

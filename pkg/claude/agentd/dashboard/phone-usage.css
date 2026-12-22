@@ -30,6 +30,9 @@
 :root[data-layout="phone"] .phone-quota-status.danger { color: var(--phone-bad); }
 :root[data-layout="phone"] .phone-quota-status.warn { color: var(--phone-warn); }
 :root[data-layout="phone"] .phone-quota-status.good { color: var(--phone-ok); }
+/* The prediction choice: a chip row inside the card, so not edge to edge. */
+:root[data-layout="phone"] .phone-quota-algos { margin: 4px 0 0; padding: 6px 0; }
+:root[data-layout="phone"] .phone-quota-note { color: var(--ui-muted-text); font-size: 12px; }
 
 /* Costs: the total, then provider, model and agent lists. */
 :root[data-layout="phone"] .phone-cost-total { display: flex; flex-direction: column; gap: 2px; }

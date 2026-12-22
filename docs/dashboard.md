@@ -400,12 +400,16 @@ chips: **Overview**, **Quota** and **Costs**.
 - **Overview**: the same summary cards as on the desktop.
 - **Quota**: one card per quota window, with the windows predicted to run out
   first. Each card shows the % used with a bar, when the window resets, a
-  sparkline and the prediction.
+  sparkline and the prediction. **Span**, **Recent** and **Fit** pick how that
+  window is predicted, as on the desktop
+  ([what they mean](dashboard-usage.md#quota)). The choice is shared: one made on
+  either device shows on the other at the next refresh, within a minute or
+  when the page comes back to the front.
 - **Costs**: chips for the span (**This month**, **Last 7d**, **Last 30d**,
   **Last 90d**), then the total, the totals per provider and per model, and
   the top five agents.
 
-Use the desktop for the rest: history ranges and prediction choices, past
+Use the desktop for the rest: history and look-ahead ranges, past
 months, charts, filters, multipliers and the per-agent table. Provider and
 model choices made on the desktop still apply on the phone.
 

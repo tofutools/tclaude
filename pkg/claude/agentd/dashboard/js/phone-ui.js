@@ -140,8 +140,9 @@ export function SheetHead({ class: extra, children, ...rest }) {
 // everywhere else. toggle makes the chips pressed buttons in a group
 // instead, for filters over one list rather than views (Mail's folders,
 // Agents' groups, several of which may be on): an item is pressed when its
-// own pressed is true, and onSelect(key) toggles it.
-export function ChipRow({ items, value, onSelect, label, toggle = false, class: extra }) {
+// own pressed is true, and onSelect(key) toggles it. kind="radio" is a row
+// that sets a choice rather than switching the view (ui-tabs.js).
+export function ChipRow({ items, value, onSelect, label, toggle = false, kind = 'tab', class: extra }) {
   const text = (item) => html`${item.label}${item.count !== undefined && item.count !== null && html` <span class="phone-chip-count">${item.count}</span>`}${item.badge > 0 && html` <span class=${`ui-badge ui-badge-${item.badgeTone || 'accent'}`}>${item.badge}</span>`}`;
   if (toggle) {
     return html`<div class=${join('phone-chips', extra)} role="group" aria-label=${label}>
@@ -150,7 +151,7 @@ export function ChipRow({ items, value, onSelect, label, toggle = false, class: 
         title=${item.title} disabled=${item.disabled} onClick=${() => onSelect?.(item.key)}>${text(item)}</button>`)}
     </div>`;
   }
-  return html`<${Tabs} class=${join('phone-chips', extra)} label=${label} value=${value} onSelect=${onSelect}
+  return html`<${Tabs} kind=${kind} class=${join('phone-chips', extra)} label=${label} value=${value} onSelect=${onSelect}
     items=${items.map((item) => ({ ...item, label: text(item) }))} />`;
 }
 
