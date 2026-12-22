@@ -379,8 +379,13 @@ func TestTclaudeLayerWinchRelaySignalsDescendantGroupAndPreservesExit(t *testing
 
 func runRelayFakeBwrap(t *testing.T) {
 	t.Helper()
-	_, err := unix.Setsid()
-	require.NoError(t, err)
+	// Real bubblewrap stays in the session it was started in; only its
+	// child calls setsid (--new-session). The relay gives bubblewrap a
+	// process group of its own, which also keeps the relay's SIGWINCH to the
+	// child's group away from this test process.
+	if got := syscall.Getpgrp(); got != os.Getpid() {
+		t.Fatalf("the relay must start bubblewrap leading its own process group; pgid %d, pid %d", got, os.Getpid())
+	}
 	status := os.NewFile(3, "bwrap-status")
 	require.NotNil(t, status)
 

@@ -260,13 +260,13 @@ func tclaudeLayerCommand(in tclaudeLayerRenderInput, opts tclaudeLayerLaunchOpts
 		return "", fmt.Errorf("darwin route slots are unsupported on Linux")
 	}
 	if opts.RouteHelper != nil {
-		return tclaudeLayerRouteHelperLaunchCommand(in, *opts.RouteHelper, harnessCommand)
+		return tclaudeLayerRouteHelperLaunchCommand(in, *opts.RouteHelper, opts.ForwardTerminalInterrupts, harnessCommand)
 	}
 	command, err := bwrapLayerCommand(in, harnessCommand)
 	if err != nil {
 		return "", err
 	}
-	relay := tclaudeLayerRelayPrefix()
+	relay := tclaudeLayerRelayPrefix() + tclaudeLayerRelayInterruptFlag(opts.ForwardTerminalInterrupts)
 	engine, err := tclaudeLayerEnginePrefix(in.Plan)
 	if err != nil {
 		return "", err
@@ -283,6 +283,7 @@ func bwrapLayerCommand(in tclaudeLayerRenderInput, command string) (string, erro
 func tclaudeLayerRouteHelperLaunchCommand(
 	in tclaudeLayerRenderInput,
 	helper TclaudeLayerRouteHelper,
+	forwardInterrupts bool,
 	harnessCommand string,
 ) (string, error) {
 	credentialFD := tclaudeLayerRouteHelperGuestFD(in.Plan)
@@ -303,7 +304,17 @@ func tclaudeLayerRouteHelperLaunchCommand(
 	}
 	routeFlags := tclaudeLayerRouteAuthorityRelayFlags(in.Plan, helper)
 	return tclaudeLayerRouteHelperBootstrapPrefix(helper) +
-		tclaudeLayerRelayPrefix() + " --preserve-fds 1" + engine + routeFlags + " -- " + command, nil
+		tclaudeLayerRelayPrefix() + tclaudeLayerRelayInterruptFlag(forwardInterrupts) +
+		" --preserve-fds 1" + engine + routeFlags + " -- " + command, nil
+}
+
+// tclaudeLayerRelayInterruptFlag renders the relay's opt-in to forward a
+// terminal ^C/^\ into the sandbox; see survivePaneTerminalInterrupts.
+func tclaudeLayerRelayInterruptFlag(forward bool) string {
+	if !forward {
+		return ""
+	}
+	return " " + tclaudeLayerForwardInterruptsFlag
 }
 
 // tclaudeLayerEnginePrefix contributes the supervisor flag for whichever

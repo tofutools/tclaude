@@ -131,6 +131,10 @@ type tclaudeLayerLaunchOpts struct {
 	RouteSlots       []int
 	RouteReservation *DarwinRouteSlotReservation
 	RouteHelper      *TclaudeLayerRouteHelper
+	// ForwardTerminalInterrupts asks the Linux relay to pass a pane's
+	// terminal ^C/^\ on to the sandbox (harness descriptor
+	// ForwardTerminalInterruptsInSandbox).
+	ForwardTerminalInterrupts bool
 }
 
 // TclaudeLayerLaunchSpec is the complete, versioned input to the outer-layer
@@ -1261,6 +1265,9 @@ func WrapTclaudeLayerSpecWithLoopbackBind(
 	}
 	in.Binary = binary
 	opts := tclaudeLayerLaunchOpts{LoopbackBindPort: loopbackBindPort, RouteHelper: spec.Contract.RouteHelper}
+	if h, ok := harness.Get(spec.Contract.HarnessName); ok {
+		opts.ForwardTerminalInterrupts = h.ForwardTerminalInterruptsInSandbox
+	}
 	if len(spec.Contract.DarwinRouteSlots) > 0 {
 		if runtime.GOOS != "darwin" {
 			return "", fmt.Errorf("darwin route slots are unsupported on %s", runtime.GOOS)

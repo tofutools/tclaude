@@ -238,6 +238,16 @@ type Harness struct {
 	// command text rather than a conversational turn. Callers must never send
 	// inbox nudges or lifecycle handoff prose into such a pane.
 	CommandInput bool
+	// ForwardTerminalInterruptsInSandbox marks a harness whose pane ^C and ^\
+	// must reach the command it runs when tclaude's Linux sandbox wraps it.
+	// That sandbox gives the harness its own session, so a terminal ^C in
+	// cooked mode signals only the wrappers, which drop it (a TUI harness owns
+	// the keystroke and would otherwise be killed mid-shutdown by tclaude's own
+	// soft exit). With this set, the relay forwards it to the sandbox's process
+	// group instead. Only the shell sets it: a one-shot command shell has no
+	// TUI of its own to read the keystroke. Never set it for a TUI harness;
+	// that brings back the killed-mid-SessionEnd bug.
+	ForwardTerminalInterruptsInSandbox bool
 
 	// SeedsFirstTurn marks a harness that needs a positional first-turn prompt
 	// at launch to materialise its conversation id / on-disk history: Codex

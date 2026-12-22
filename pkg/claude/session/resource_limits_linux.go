@@ -897,10 +897,14 @@ func runResourceLimitExec(cgroupDir, sessionID, command string, allowUnenforced,
 	// double-forked would outlive the pane inside the boundary — populating
 	// the cgroup forever and blocking the session's next wake. Reap the whole
 	// boundary instead: the kill takes the gated workload with it, so the
-	// ordinary wait-and-remove path below still finishes the cleanup. SIGINT
-	// stays untouched — an interactive harness owns that keystroke. A shared
+	// ordinary wait-and-remove path below still finishes the cleanup. A
+	// terminal ^C or ^\ is survived, not acted on: the keystroke belongs to
+	// the harness, and this wrapper dying under it would close the pane while
+	// the harness may still be shutting down (survivePaneTerminalInterrupts).
+	// The child gets the default dispositions back on exec. A shared
 	// boundary is exempt from all of this: the managed server that owns it
 	// lives there too, and its lifecycle belongs to agentd, not to this pane.
+	defer survivePaneTerminalInterrupts()()
 	if !sharedBoundary {
 		teardown := make(chan os.Signal, 1)
 		signal.Notify(teardown, syscall.SIGHUP, syscall.SIGTERM)

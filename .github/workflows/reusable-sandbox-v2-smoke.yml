@@ -304,7 +304,7 @@ jobs:
           TCLAUDE_SANDBOX_V2_TCLAUDE_BINARY: ${{ runner.temp }}/tclaude-sandbox-v2
         run: |
           smoke_log="$RUNNER_TEMP/tclaude-layer-bubblewrap-smoke.log"
-          go test ./pkg/claude/session -run '^TestTclaudeLayerHostSmoke$' -count=1 -v -timeout=180s |
+          go test ./pkg/claude/session -run '^(TestTclaudeLayerHostSmoke|TestTclaudeLayerTerminalInterruptSmoke|TestTclaudeLayerShellInterruptSmoke)$' -count=1 -v -timeout=180s |
             tee "$smoke_log"
           if ! grep -q '^--- PASS: TestTclaudeLayerHostSmoke ' "$smoke_log"; then
             {
@@ -324,6 +324,26 @@ jobs:
               echo "explicit pass. A skipped or renamed subtest is a hard failure."
             } >> "$GITHUB_STEP_SUMMARY"
             echo "::error::TestTclaudeLayerHostSmoke/host-network-constructed-root did not report an explicit pass"
+            exit 1
+          fi
+          if ! grep -q '^--- PASS: TestTclaudeLayerTerminalInterruptSmoke ' "$smoke_log"; then
+            {
+              echo "### Sandbox terminal-interrupt smoke did not pass"
+              echo
+              echo "A harness under real bubblewrap must survive tclaude's soft-exit ^C presses"
+              echo "until it exits by itself. A skipped or renamed test is a hard failure."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::TestTclaudeLayerTerminalInterruptSmoke did not report an explicit pass"
+            exit 1
+          fi
+          if ! grep -q '^--- PASS: TestTclaudeLayerShellInterruptSmoke ' "$smoke_log"; then
+            {
+              echo "### Sandbox shell-interrupt smoke did not pass"
+              echo
+              echo "^C in a sandboxed shell pane must interrupt the running command and leave"
+              echo "the shell alive. A skipped or renamed test is a hard failure."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::TestTclaudeLayerShellInterruptSmoke did not report an explicit pass"
             exit 1
           fi
 
