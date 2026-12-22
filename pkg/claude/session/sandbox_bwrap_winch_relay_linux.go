@@ -508,6 +508,10 @@ func runTclaudeLayerWinchRelay(
 	}
 }
 
+// sandboxTeardownArmedForTest, when set, runs once armSandboxTeardown has
+// caught the hard-stop signals, so a test can signal without guessing.
+var sandboxTeardownArmedForTest func()
+
 // armSandboxTeardown takes over the relay's response to a pane hard stop
 // (tmux's SIGHUP, the soft-exit ladder's SIGTERM) once bubblewrap's child is
 // pinned: kill the sandbox, then bubblewrap, then exit as the signal would
@@ -526,6 +530,9 @@ func runTclaudeLayerWinchRelay(
 // no hard stop touches the descriptor.
 func armSandboxTeardown(childPidfd int, bwrap *os.Process) (disarm func()) {
 	teardown, stop := catchPaneTeardown()
+	if sandboxTeardownArmedForTest != nil {
+		sandboxTeardownArmedForTest()
+	}
 	var mu sync.Mutex
 	disarmed := false
 	done := make(chan struct{})
@@ -560,22 +567,20 @@ func armSandboxTeardown(childPidfd int, bwrap *os.Process) (disarm func()) {
 	}
 }
 
-// killTclaudeLayerSandbox SIGKILLs bubblewrap's child and its process group.
-// Under --unshare-pid the child is the namespace's init, whose death takes
-// every process in it.
+// killTclaudeLayerSandbox SIGKILLs bubblewrap's child, and the process group
+// it leads once --new-session has made it a group leader. Under --unshare-pid
+// the child is the namespace's init, whose death takes every process in it.
 //
 // Only ever through the pinned pidfd, never a pid or pgid number: the child is
 // bubblewrap's, not the relay's, so once it is reaped its pid could be reused,
-// and a SIGKILL to a stale number would hit an unrelated process. The kernel
-// resolves PIDFD_SIGNAL_PROCESS_GROUP from the pinned process itself (Linux
-// 6.9+). Before the child's setsid that group is bubblewrap's, which this
-// teardown kills anyway. An older kernel refuses the flag; the child alone is
-// then killed, and under --unshare-pid that is still the whole sandbox.
+// and a SIGKILL to a stale number would hit an unrelated process.
+// PIDFD_SIGNAL_PROCESS_GROUP (Linux 6.9+) signals the group whose id is the
+// pinned process's pid, which only that process can have created. Before its
+// setsid there is no such group and the kernel answers ESRCH; an older kernel
+// refuses the flag. The child is therefore always killed on its own as well.
 func killTclaudeLayerSandbox(childPidfd int) {
-	err := unix.PidfdSendSignal(childPidfd, syscall.SIGKILL, nil, unix.PIDFD_SIGNAL_PROCESS_GROUP)
-	if errors.Is(err, syscall.EINVAL) {
-		_ = unix.PidfdSendSignal(childPidfd, syscall.SIGKILL, nil, 0)
-	}
+	_ = unix.PidfdSendSignal(childPidfd, syscall.SIGKILL, nil, unix.PIDFD_SIGNAL_PROCESS_GROUP)
+	_ = unix.PidfdSendSignal(childPidfd, syscall.SIGKILL, nil, 0)
 }
 
 // signalPinnedTclaudeLayerGroup resolves the child's current process group,
