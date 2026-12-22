@@ -207,12 +207,12 @@ export function UsageHistoryApp({ state, actions }) {
   useEffect(() => {
     if (!current.polling) return undefined;
     // Each refresh also takes over the choices another device saved.
-    const refresh = async () => {
+    const loadQuota = async () => {
       void actions.load();
       if (await state.refreshSpans()) void actions.load();
     };
-    void refresh();
-    const timer = setInterval(() => void refresh(), 60_000);
+    void loadQuota();
+    const timer = setInterval(() => void loadQuota(), 60_000);
     // A phone's timers stop in the background, so coming back re-reads the
     // choices at once. Not the payload: a phone often wakes before its network
     // does, and a failed load would take the graphs off the screen.
