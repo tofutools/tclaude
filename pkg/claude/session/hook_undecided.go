@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"sync"
 	"time"
+
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
 // A hook whose conversation differs from the row's is admitted only once the
@@ -28,6 +30,12 @@ import (
 // (its write debounce) plus ~2 ms per MB.
 const undecidedHookTTL = 30 * time.Second
 
+// undecidedReplayTimeout bounds one replay. A replay takes the session's
+// hook lock, which a wrapped agent can hold on purpose (the lock file is not
+// in a protected root), so it never waits unbounded; the broker bounds live
+// hooks the same way.
+const undecidedReplayTimeout = 15 * time.Second
+
 type undecidedHook struct {
 	input        HookCallbackInput
 	envSessionID string
@@ -35,59 +43,81 @@ type undecidedHook struct {
 	at           time.Time
 }
 
+type undecidedKey struct{ sessionID, convID string }
+
+// undecidedHooks holds the latest undecided hook per session and conv, so an
+// unrelated undecided hook (a one-shot run from the pane, say) never pushes
+// out a rotation's.
 var undecidedHooks = struct {
 	sync.Mutex
-	bySession map[string]undecidedHook
-}{bySession: map[string]undecidedHook{}}
+	held map[undecidedKey]undecidedHook
+}{held: map[undecidedKey]undecidedHook{}}
 
-// holdUndecidedHook keeps input as sessionID's latest undecided hook.
+// holdUndecidedHook keeps input as the latest undecided hook for its session
+// and conv.
 func holdUndecidedHook(sessionID string, input HookCallbackInput, envSessionID string, amb HookAmbient) {
 	if amb.afterReply == nil {
 		return // not in the daemon: nothing would ever replay it
 	}
 	now := time.Now()
 	undecidedHooks.Lock()
-	defer undecidedHooks.Unlock()
 	pruneUndecidedHooksLocked(now)
-	undecidedHooks.bySession[sessionID] = undecidedHook{input: input, envSessionID: envSessionID, amb: amb, at: now}
+	undecidedHooks.held[undecidedKey{sessionID, input.ConvID}] = undecidedHook{input: input, envSessionID: envSessionID, amb: amb, at: now}
+	undecidedHooks.Unlock()
+	// The follower may have recorded the facts, and replayed what was
+	// held, between this hook's facts read and the hold above. Look again
+	// (a database read), so this hook is not stranded until the next fold.
+	if facts, err := db.GetConvTranscriptFacts(input.ConvID); err == nil && facts != nil {
+		replayUndecidedHooks(input.ConvID)
+	}
 }
 
-// forgetUndecidedHook drops sessionID's held hook: a newer one was admitted.
-func forgetUndecidedHook(sessionID string) {
+// forgetUndecidedHook drops the hook held for sessionID on convID: a newer
+// hook on that conv was admitted.
+func forgetUndecidedHook(sessionID, convID string) {
 	undecidedHooks.Lock()
-	delete(undecidedHooks.bySession, sessionID)
+	delete(undecidedHooks.held, undecidedKey{sessionID, convID})
 	undecidedHooks.Unlock()
 }
 
 func pruneUndecidedHooksLocked(now time.Time) {
-	for id, h := range undecidedHooks.bySession {
+	for k, h := range undecidedHooks.held {
 		if now.Sub(h.at) > undecidedHookTTL {
-			delete(undecidedHooks.bySession, id)
+			delete(undecidedHooks.held, k)
 		}
 	}
 }
 
-// replayUndecidedHooks replays the held hooks on convID now that the
-// follower has recorded its facts.
+// replayUndecidedHooks replays the hooks held on convID now that the
+// follower has recorded its facts. Each replay runs where its ambient leaves
+// follow-up work (the daemon's tracked goroutines), never on the caller's:
+// the caller is the follower, and a replay waiting on a session's hook lock
+// must not stall it for every other conversation.
 func replayUndecidedHooks(convID string) {
 	var due []undecidedHook
 	undecidedHooks.Lock()
 	pruneUndecidedHooksLocked(time.Now())
-	for id, h := range undecidedHooks.bySession {
-		if h.input.ConvID == convID {
+	for k, h := range undecidedHooks.held {
+		if k.convID == convID {
 			due = append(due, h)
-			delete(undecidedHooks.bySession, id)
+			delete(undecidedHooks.held, k)
 		}
 	}
 	undecidedHooks.Unlock()
 	for _, h := range due {
-		slog.Info("replaying a hook held until its conversation's facts were recorded",
-			"event", h.input.HookEventName, "conv_id", convID, "held_for", time.Since(h.at), "module", "hooks")
-		resp, err := PrepareHookEvent(context.Background(), h.input, h.envSessionID, h.amb)
-		resp.Release()
-		if err != nil {
-			slog.Warn("replaying a held hook failed", "event", h.input.HookEventName, "conv_id", convID, "error", err, "module", "hooks")
-		}
+		h.amb.runAfterReply(func() { replayUndecidedHook(h) })
+	}
+}
+
+func replayUndecidedHook(h undecidedHook) {
+	slog.Info("replaying a hook held until its conversation's facts were recorded",
+		"event", h.input.HookEventName, "conv_id", h.input.ConvID, "held_for", time.Since(h.at), "module", "hooks")
+	ctx, cancel := context.WithTimeout(context.Background(), undecidedReplayTimeout)
+	defer cancel()
+	resp, err := PrepareHookEvent(ctx, h.input, h.envSessionID, h.amb)
+	resp.Release()
+	if err != nil {
+		slog.Warn("replaying a held hook failed", "event", h.input.HookEventName, "conv_id", h.input.ConvID, "error", err, "module", "hooks")
 	}
 }
 

@@ -23,7 +23,7 @@ func undecidedFixture(t *testing.T, transcriptLine string) (dir, transcript stri
 	db.ResetForTest()
 	t.Cleanup(db.ResetForTest)
 	undecidedHooks.Lock()
-	undecidedHooks.bySession = map[string]undecidedHook{}
+	undecidedHooks.held = map[undecidedKey]undecidedHook{}
 	undecidedHooks.Unlock()
 	require.NoError(t, SaveSessionState(&SessionState{ID: "und-sess", ConvID: "conv-old", Status: StatusIdle}))
 	transcript = filepath.Join(dir, "conv-new.jsonl")
@@ -63,9 +63,10 @@ func TestUndecidedHook_ExpiredHoldIsNotReplayed(t *testing.T) {
 	dir, transcript := undecidedFixture(t, `{"type":"user","message":{"role":"user","content":"x"},"session_id":"conv-old","sessionId":"conv-new"}`)
 	brokeredPrompt(t, dir, transcript)
 	undecidedHooks.Lock()
-	h := undecidedHooks.bySession["und-sess"]
+	key := undecidedKey{"und-sess", "conv-new"}
+	h := undecidedHooks.held[key]
 	h.at = time.Now().Add(-undecidedHookTTL - time.Second)
-	undecidedHooks.bySession["und-sess"] = h
+	undecidedHooks.held[key] = h
 	undecidedHooks.Unlock()
 
 	recordFollowerFacts(t, "conv-new", transcript)
@@ -83,6 +84,42 @@ func TestUndecidedHook_ContinuationIsAppliedOnceRecorded(t *testing.T) {
 
 	recordFollowerFacts(t, "conv-new", transcript)
 	TranscriptFactsRecorded("conv-new")
+	conv, status := undecidedState(t)
+	assert.Equal(t, "conv-new", conv)
+	assert.Equal(t, StatusWorking, status)
+}
+
+// The replay is handed to the daemon's background work, never run on the
+// caller: the caller is the transcript follower, which must not wait on a
+// session's hook lock (an agent can hold it on purpose).
+func TestUndecidedHook_ReplayNeverRunsOnTheFollower(t *testing.T) {
+	dir, transcript := undecidedFixture(t, `{"type":"user","message":{"role":"user","content":"x"},"session_id":"conv-old","sessionId":"conv-new"}`)
+	var queued []func()
+	amb := BrokeredHookAmbient(BrokeredHookContext{AfterReply: func(f func()) { queued = append(queued, f) }})
+	in := HookCallbackInput{HookEventName: "UserPromptSubmit", ConvID: "conv-new", Cwd: dir, TranscriptPath: transcript, Prompt: "hi"}
+	require.NoError(t, DispatchHookEvent(context.Background(), in, "und-sess", amb, io.Discard))
+	queued = nil
+
+	recordFollowerFacts(t, "conv-new", transcript)
+	TranscriptFactsRecorded("conv-new")
+	conv, _ := undecidedState(t)
+	assert.Equal(t, "conv-old", conv, "nothing applied on the follower's goroutine")
+	require.Len(t, queued, 1, "the replay was handed off")
+
+	queued[0]()
+	conv, status := undecidedState(t)
+	assert.Equal(t, "conv-new", conv)
+	assert.Equal(t, StatusWorking, status)
+}
+
+// A hook held just after the follower recorded the facts (and replayed
+// what was held then) is replayed at once, not stranded until the next fold.
+func TestUndecidedHook_HeldAfterTheFactsArrivedIsReplayed(t *testing.T) {
+	dir, transcript := undecidedFixture(t, `{"type":"user","message":{"role":"user","content":"x"},"session_id":"conv-old","sessionId":"conv-new"}`)
+	recordFollowerFacts(t, "conv-new", transcript)
+	amb := BrokeredHookAmbient(BrokeredHookContext{AfterReply: func(f func()) { f() }})
+	holdUndecidedHook("und-sess", HookCallbackInput{HookEventName: "UserPromptSubmit", ConvID: "conv-new", Cwd: dir, TranscriptPath: transcript, Prompt: "hi"}, "und-sess", amb)
+
 	conv, status := undecidedState(t)
 	assert.Equal(t, "conv-new", conv)
 	assert.Equal(t, StatusWorking, status)

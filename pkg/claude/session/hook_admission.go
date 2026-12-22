@@ -186,7 +186,7 @@ func admitHookConv(state *SessionState, input HookCallbackInput, envSessionID st
 		return false
 	}
 	if pending == input.ConvID {
-		forgetUndecidedHook(state.ID)
+		forgetUndecidedHook(state.ID, input.ConvID)
 		return true
 	}
 	head := readConvTranscriptHead(input, state)
@@ -207,7 +207,7 @@ func admitHookConv(state *SessionState, input HookCallbackInput, envSessionID st
 		if err := db.SetSessionPendingConv(state.ID, input.ConvID); err != nil {
 			slog.Warn("failed to record pending conv", "error", err, "module", "hooks")
 		}
-		forgetUndecidedHook(state.ID)
+		forgetUndecidedHook(state.ID, input.ConvID)
 		return true
 	case !head.recorded:
 		// The follower has not folded this transcript yet, so nothing is

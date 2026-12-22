@@ -605,8 +605,14 @@ func parseJSONLSessionFacts(filePath, sessionID string) (*SessionEntry, bool, *d
 			"conv_id", sessionID, "error", scanErr)
 	}
 
-	facts := state.transcriptFacts()
-	return state.finalize(info), scanComplete, &facts
+	// Facts from a scan that stopped early would be short of the file's
+	// end; leave them for the follower's next full fold.
+	var facts *db.ConvTranscriptFacts
+	if scanErr == nil {
+		f := state.transcriptFacts()
+		facts = &f
+	}
+	return state.finalize(info), scanComplete, facts
 }
 
 // IsSystemInjectedMessage returns true if the text is a system-injected
