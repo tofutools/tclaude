@@ -227,27 +227,86 @@ func Open() (*sql.DB, error) {
 	// on every call — same memoization the previous sync.Once gave.
 	dbReady = true
 
-	// Resolve the layout once. Re-checking daemon reachability between choosing
-	// a path and relocating creates a TOCTOU hole: if an old daemon exits in
-	// that gap, we could move the legacy DB to data/ and then open the now-empty
-	// legacy path. When a pre-split daemon is observed, keep using its layout for
-	// this whole Open; otherwise relocate first and use the canonical path.
-	preSplitDaemon := common.PreSplitAgentdReachable()
-	dbPath := DBPath()
-	if preSplitDaemon {
-		dbPath = filepath.Join(common.TclaudeDir(), "db.sqlite")
-		if _, err := os.Stat(dbPath); err != nil {
-			if os.IsNotExist(err) {
-				initErr = fmt.Errorf("pre-split agentd is live but its legacy database is missing at %s; refusing to create an empty replacement", dbPath)
-			} else {
-				initErr = fmt.Errorf("stat live legacy database %s: %w", dbPath, err)
-			}
-			return globalDB, initErr
+	// The common case, several times a second from hooks and status lines: the
+	// database exists and its schema is current. No setup, so no lock.
+	globalDB, initErr = openCurrentDB()
+	if globalDB != nil || initErr != nil {
+		return globalDB, initErr
+	}
+	unlock, err := lockSetup()
+	if err != nil {
+		initErr = err
+		return globalDB, initErr
+	}
+	defer unlock()
+	globalDB, initErr = setUpDB()
+	return globalDB, initErr
+}
+
+// databaseLayout picks the database path. Callers resolve the layout once:
+// re-checking daemon reachability between choosing a path and relocating
+// creates a TOCTOU hole. If an old daemon exits in that gap, we could move the
+// legacy DB to data/ and then open the now-empty legacy path. When a pre-split
+// daemon is observed, keep using its layout for this whole attempt.
+func databaseLayout() (dbPath string, preSplitDaemon bool, err error) {
+	if !common.PreSplitAgentdReachable() {
+		dbPath = DBPath()
+		if dbPath == "" {
+			return "", false, os.ErrNotExist
+		}
+		return filepath.Join(common.TclaudeDataDir(), "db.sqlite"), false, nil
+	}
+	dbPath = filepath.Join(common.TclaudeDir(), "db.sqlite")
+	if _, err := os.Stat(dbPath); os.IsNotExist(err) {
+		return "", true, fmt.Errorf("pre-split agentd is live but its legacy database is missing at %s; refusing to create an empty replacement", dbPath)
+	} else if err != nil {
+		return "", true, fmt.Errorf("stat live legacy database %s: %w", dbPath, err)
+	}
+	return dbPath, true, nil
+}
+
+// openCurrentDB opens a database that needs no setup. It returns nil, nil when
+// there may be work to do (no database yet, an older schema, legacy files to
+// move, or an unreadable one), which setUpDB then settles under the lock.
+func openCurrentDB() (*sql.DB, error) {
+	dbPath, preSplitDaemon, err := databaseLayout()
+	if err != nil {
+		return nil, err
+	}
+	if !preSplitDaemon {
+		if stray, err := filepath.Glob(filepath.Join(common.TclaudeDir(), "db.sqlite*")); err != nil || len(stray) > 0 {
+			return nil, nil
 		}
 	}
-	if dbPath == "" {
-		initErr = os.ErrNotExist
-		return globalDB, initErr
+	if !isWALDatabase(dbPath) {
+		return nil, nil
+	}
+	d, err := openSQLite(dbPath)
+	if err != nil {
+		return nil, err
+	}
+	ver, err := readSchemaVersion(d)
+	if err != nil || ver < currentVersion {
+		_ = d.Close()
+		return nil, nil
+	}
+	if ver > currentVersion {
+		_ = d.Close()
+		return nil, newerDatabaseVersionError(ver)
+	}
+	globalDBPath = dbPath
+	migrationReporter.reportAlreadyCurrent(ver, currentVersion)
+	healSeededRoles(d)
+	return d, nil
+}
+
+// setUpDB relocates, creates and migrates the database as needed, then opens
+// it. The caller holds the setup lock; another process may have done all of
+// it while we waited, so everything is looked at afresh.
+func setUpDB() (*sql.DB, error) {
+	dbPath, preSplitDaemon, err := databaseLayout()
+	if err != nil {
+		return nil, err
 	}
 	// Self-heal the api/data split in the load path: relocate a pre-split
 	// database (and its sidecars/backups) from ~/.tclaude into ~/.tclaude/data
@@ -258,18 +317,15 @@ func Open() (*sql.DB, error) {
 	// empty one beside it and stranding the old one.
 	if !preSplitDaemon {
 		if err := relocateLegacyDBFiles(); err != nil {
-			initErr = err
-			return globalDB, initErr
+			return nil, err
 		}
-		dbPath = filepath.Join(common.TclaudeDataDir(), "db.sqlite")
 	}
 	globalDBPath = dbPath
 	// filepath.Dir(dbPath) is ~/.tclaude/data — private daemon state, so create
 	// it 0700 (the daemon's startup migration does the same). Access is really
 	// gated by the sandbox config, but 0700 keeps the state private by default.
 	if err := os.MkdirAll(filepath.Dir(dbPath), 0700); err != nil {
-		initErr = err
-		return globalDB, initErr
+		return nil, err
 	}
 
 	// Test-only fast path: seed the db file from a cached, fully-migrated
@@ -278,6 +334,39 @@ func Open() (*sql.DB, error) {
 	// test). Inert in production. See migration_template.go.
 	seededFromTemplate := maybeSeedFromTemplate(dbPath)
 
+	d, err := openSQLite(dbPath)
+	if err != nil {
+		return nil, err
+	}
+	if err := migrate(d); err != nil {
+		_ = d.Close()
+		return nil, err
+	}
+	healSeededRoles(d)
+
+	// Test-only: capture the freshly-migrated empty schema so sibling
+	// tests in this process reuse it via the fast path above. No-op when
+	// we just seeded from the template or in production.
+	if !seededFromTemplate {
+		maybeCaptureTemplate(d)
+	}
+	return d, nil
+}
+
+// healSeededRoles is the self-healing role-library seed (JOH-240): re-add any missing
+// canonical seed role without overwriting a user's edits. Runs once per process
+// (Open memoizes), so a deleted seed reappears on the next open while edits stay
+// sacred. A seed failure must not brick the DB — the roles are a convenience, so
+// log-and-continue rather than fail Open.
+func healSeededRoles(d *sql.DB) {
+	if err := ensureSeededRoles(d); err != nil {
+		slog.Warn("db: seeding roles failed", "error", err)
+	}
+}
+
+// openSQLite returns a connection pool for the database file at dbPath. It
+// connects lazily, so a bad file only shows on first use.
+func openSQLite(dbPath string) (*sql.DB, error) {
 	// PRAGMAs in the DSN are applied on every new pooled connection.
 	// `foreign_keys` in particular is per-connection in SQLite, so a
 	// one-shot db.Exec wouldn't survive when the pool opens new
@@ -311,35 +400,12 @@ func Open() (*sql.DB, error) {
 		synchronous = "OFF"
 	}
 	dsn += "&_pragma=synchronous(" + synchronous + ")"
-	globalDB, initErr = sql.Open("sqlite", dsn)
-	if initErr != nil {
-		return globalDB, initErr
+	d, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, err
 	}
-	globalDB.SetMaxIdleConns(sqliteMaxIdleConnections)
-
-	initErr = migrate(globalDB)
-	if initErr != nil {
-		_ = globalDB.Close()
-		globalDB = nil
-		return globalDB, initErr
-	}
-
-	// Self-healing role-library seed (JOH-240): re-add any missing canonical
-	// seed role without overwriting a user's edits. Runs once per process (Open
-	// memoizes), so a deleted seed reappears on the next open while edits stay
-	// sacred. A seed failure must not brick the DB — the roles are a
-	// convenience, so log-and-continue rather than fail Open.
-	if err := ensureSeededRoles(globalDB); err != nil {
-		slog.Warn("db: seeding roles failed", "error", err)
-	}
-
-	// Test-only: capture the freshly-migrated empty schema so sibling
-	// tests in this process reuse it via the fast path above. No-op when
-	// we just seeded from the template or in production.
-	if !seededFromTemplate {
-		maybeCaptureTemplate(globalDB)
-	}
-	return globalDB, initErr
+	d.SetMaxIdleConns(sqliteMaxIdleConnections)
+	return d, nil
 }
 
 // Close closes the singleton database connection if it is open.

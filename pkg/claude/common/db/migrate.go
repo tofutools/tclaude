@@ -3,6 +3,7 @@ package db
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -23,7 +24,10 @@ const DefaultHarness = "claude"
 
 func migrate(db *sql.DB) error {
 	r := migrationReporter
-	ver := schemaVersion(db)
+	ver, err := readSchemaVersion(db)
+	if err != nil {
+		return fmt.Errorf("read schema version: %w", err)
+	}
 	if ver == 1 {
 		incomplete, err := incompleteV1Schema(db)
 		if err != nil {
@@ -51,31 +55,12 @@ func migrate(db *sql.DB) error {
 	// The DB's true starting version, reported to the caller before any work
 	// (0 for a brand-new DB, before createSchema bumps it to 1).
 	from := ver
-	// freshInstall marks a database this binary created from nothing, as opposed
-	// to one it upgraded or filled from legacy JSON. Recorded once, after the
-	// chain reaches head, as the durable "new install" signal: the sessions table
-	// cannot serve, because kill/prune/cleanup empty it on long-lived installs.
-	freshInstall := false
 
 	if ver == 0 {
-		if err := createSchema(db); err != nil {
+		if err := createDatabase(db); err != nil {
 			return err
 		}
-		if err := importLegacyData(db); err != nil {
-			// createSchema has already committed v1. Put the empty database
-			// back at v0 so a later Open retries the preserved legacy source
-			// instead of walking the partial database to head without it.
-			if cleanupErr := resetFailedFreshImport(db); cleanupErr != nil {
-				return fmt.Errorf("legacy import: %w (also failed to reset fresh schema: %v)", err, cleanupErr)
-			}
-			return err
-		}
-		var imported int
-		if err := db.QueryRow(`SELECT COUNT(*) FROM sessions`).Scan(&imported); err != nil {
-			return fmt.Errorf("count legacy-imported sessions: %w", err)
-		}
-		freshInstall = imported == 0
-		ver = 1 // createSchema sets version to 1
+		ver = 1
 	}
 
 	// Only walk the chain announcing progress when there is actually forward
@@ -92,26 +77,91 @@ func migrate(db *sql.DB) error {
 		return nil
 	}
 	r.reportBegin(from, currentVersion)
+	lastVersion := migrationSteps[len(migrationSteps)-1].version
 	for _, step := range migrationSteps {
 		if ver >= step.version {
 			continue
 		}
 		r.reportApplying(step.version)
-		if err := step.apply(db); err != nil {
+		if err := runAtomically(db, ver, func(db *sql.DB) error {
+			if err := step.apply(db); err != nil {
+				return err
+			}
+			if step.version != lastVersion {
+				return nil
+			}
+			// Same transaction as the final version, or a kill between the two
+			// would lose the record: the next open sees a finished database.
+			return recordFreshInstall(db)
+		}); err != nil {
 			r.reportFailed(step.version, err)
 			return err
 		}
 		r.reportApplied(step.version)
 		ver = step.version
 	}
-	if freshInstall {
-		if _, err := db.Exec(
-			`INSERT OR IGNORE INTO dashboard_prefs (key, value, updated_at) VALUES (?, '1', ?)`,
-			FreshInstallPrefKey, dbTime(time.Now())); err != nil {
-			return fmt.Errorf("record fresh install: %w", err)
-		}
-	}
 	r.reportDone(currentVersion)
+	return nil
+}
+
+// createDatabase takes an empty database to v1 with any legacy JSON state in
+// it, or leaves it empty so that a later open retries the preserved source.
+func createDatabase(db *sql.DB) error {
+	var legacy legacyImport
+	if err := runAtomically(db, 0, func(db *sql.DB) error {
+		if err := createSchema(db); err != nil {
+			return err
+		}
+		var err error
+		if legacy, err = importLegacyData(db); err != nil {
+			return err
+		}
+		var imported int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM sessions`).Scan(&imported); err != nil {
+			return fmt.Errorf("count legacy-imported sessions: %w", err)
+		}
+		if imported > 0 {
+			return nil
+		}
+		return markFreshInstall(db)
+	}); err != nil {
+		return err
+	}
+	// Only once the rows are committed: moved away first, a kill in between
+	// would leave the next open nothing to import.
+	legacy.retireSources()
+	return nil
+}
+
+// markFreshInstall marks a database this binary created from nothing, as
+// opposed to one it upgraded or filled from legacy JSON. recordFreshInstall
+// turns the mark into the durable "new install" signal at head: the sessions
+// table cannot serve, because kill/prune/cleanup empty it on long-lived
+// installs. The mark lives in the file (user_version, otherwise unused) because
+// a different process may finish the chain than the one that began it.
+func markFreshInstall(db *sql.DB) error {
+	if _, err := db.Exec(`PRAGMA user_version = 1`); err != nil {
+		return fmt.Errorf("mark fresh install: %w", err)
+	}
+	return nil
+}
+
+func recordFreshInstall(db *sql.DB) error {
+	var fresh int
+	if err := db.QueryRow(`PRAGMA user_version`).Scan(&fresh); err != nil {
+		return fmt.Errorf("read fresh install mark: %w", err)
+	}
+	if fresh == 0 {
+		return nil
+	}
+	if _, err := db.Exec(
+		`INSERT OR IGNORE INTO dashboard_prefs (key, value, updated_at) VALUES (?, '1', ?)`,
+		FreshInstallPrefKey, dbTime(time.Now())); err != nil {
+		return fmt.Errorf("record fresh install: %w", err)
+	}
+	if _, err := db.Exec(`PRAGMA user_version = 0`); err != nil {
+		return fmt.Errorf("clear fresh install mark: %w", err)
+	}
 	return nil
 }
 
@@ -2786,6 +2836,33 @@ func migrateV12toV13(db *sql.DB) error {
 	return nil
 }
 
+const (
+	schemaVersionTableQuery = `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'schema_version'`
+	schemaVersionQuery      = `SELECT version FROM schema_version LIMIT 1`
+)
+
+// readSchemaVersion returns 0 only for a database without a version. Unlike
+// schemaVersion it reports a failed read: taking "locked" for "empty" would
+// create the schema again on top of a real one.
+func readSchemaVersion(db *sql.DB) (int, error) {
+	var ver int
+	err := db.QueryRow(schemaVersionQuery).Scan(&ver)
+	if err == nil {
+		return ver, nil
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	var tables int
+	if tableErr := db.QueryRow(schemaVersionTableQuery).Scan(&tables); tableErr != nil {
+		return 0, tableErr
+	}
+	if tables == 0 {
+		return 0, nil
+	}
+	return 0, err
+}
+
 func schemaVersion(db *sql.DB) int {
 	var ver int
 	err := db.QueryRow("SELECT version FROM schema_version LIMIT 1").Scan(&ver)
@@ -3086,18 +3163,33 @@ func migrateV7toV8(db *sql.DB) error {
 	return nil
 }
 
-func importLegacyData(db *sql.DB) error {
+// legacyImport is what importLegacyData read, for retireSources.
+type legacyImport struct {
+	home             string
+	sessions, notify bool
+}
+
+// importLegacyData copies the file-based state from before SQLite into the
+// database. It leaves the files alone.
+func importLegacyData(db *sql.DB) (legacyImport, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return nil // no home dir, nothing to import
+		return legacyImport{}, nil // no home dir, nothing to import
 	}
-
-	importedSessions, err := importLegacySessions(db, home)
+	sessions, err := importLegacySessions(db, home)
 	if err != nil {
-		return err
+		return legacyImport{}, err
 	}
-	importedNotify := importLegacyNotifyState(db, home)
+	return legacyImport{home: home, sessions: sessions, notify: importLegacyNotifyState(db, home)}, nil
+}
 
+// retireSources moves the imported files out of the way. Best effort: a
+// database that exists is never imported into again.
+func (l legacyImport) retireSources() {
+	home := l.home
+	if home == "" {
+		return
+	}
 	// Move debug.log from the oldest location
 	// (~/.tclaude/claude-sessions/debug.log) into the private data dir
 	// (~/.tclaude/data/debug.log) before renaming the directory. This runs
@@ -3115,22 +3207,20 @@ func importLegacyData(db *sql.DB) error {
 		}
 	}
 
-	if importedSessions {
+	if l.sessions {
 		oldDir := filepath.Join(home, ".tclaude", "claude-sessions")
 		newDir := filepath.Join(home, ".tclaude", "data", "claude-sessions.migrated")
 		if err := os.Rename(oldDir, newDir); err != nil {
 			slog.Warn("failed to rename legacy sessions dir", "error", err)
 		}
 	}
-	if importedNotify {
+	if l.notify {
 		oldDir := filepath.Join(home, ".tclaude", "notify-state")
 		newDir := filepath.Join(home, ".tclaude", "data", "notify-state.migrated")
 		if err := os.Rename(oldDir, newDir); err != nil {
 			slog.Warn("failed to rename legacy notify-state dir", "error", err)
 		}
 	}
-
-	return nil
 }
 
 func resetFailedFreshImport(db *sql.DB) error {
