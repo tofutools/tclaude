@@ -16,6 +16,8 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/convindex"
+	"github.com/tofutools/tclaude/pkg/claude/common/convops"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
 
@@ -75,13 +77,17 @@ func (w *transcriptOpenWatch) drain(t *testing.T) []string {
 }
 
 // writeLargeTranscript writes size bytes of assistant lines with no user
-// prompt and no summary, so a scan for either has to read all of it.
-func writeLargeTranscript(t *testing.T, path, conv string, size int) {
+// prompt and no summary, so a scan for either has to read all of it. head
+// lines, if any, come first.
+func writeLargeTranscript(t *testing.T, path, conv string, size int, head ...string) {
 	t.Helper()
 	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
 	line := `{"type":"assistant","sessionId":"` + conv + `","message":{"role":"assistant","content":"` + strings.Repeat("y", 1000) + `"}}` + "\n"
 	var sb strings.Builder
 	sb.Grow(size + len(line))
+	for _, h := range head {
+		sb.WriteString(h + "\n")
+	}
 	for sb.Len() < size {
 		sb.WriteString(line)
 	}
@@ -93,16 +99,59 @@ func TestHookTranscriptIO_NoHookOpensATranscript(t *testing.T) {
 	callerPID := layerProcTree(t)
 	haveLayerSession(t, f, brokerLayerConv, brokerLayerLabel, "tmux-broker-layer", brokerPanePID)
 
+	// Both rotations carry the in-process continuation marker (history
+	// copied from the tracked conv). The follower has folded the first, so
+	// its hooks are admitted from the recorded facts; it has not reached the
+	// second yet, so its hooks are dropped. Neither may open the file.
 	const forkConv = "f0000000-1111-2222-3333-444444444444"
+	const unfoldedConv = "f1111111-1111-2222-3333-444444444444"
 	const clearedConv = "c0000000-1111-2222-3333-444444444444"
 	cwd := f.World.HomeDir
 	projectDir := convindex.GetClaudeProjectPath(cwd)
 	own := filepath.Join(projectDir, brokerLayerConv+".jsonl")
-	for _, conv := range []string{brokerLayerConv, forkConv, clearedConv} {
-		writeLargeTranscript(t, filepath.Join(projectDir, conv+".jsonl"), conv, 8<<20)
+	marker := func(conv string) string {
+		return `{"type":"user","message":{"role":"user","content":"earlier"},"session_id":"` + brokerLayerConv + `","sessionId":"` + conv + `"}`
+	}
+	writeLargeTranscript(t, own, brokerLayerConv, 8<<20)
+	writeLargeTranscript(t, filepath.Join(projectDir, forkConv+".jsonl"), forkConv, 8<<20, marker(forkConv))
+	writeLargeTranscript(t, filepath.Join(projectDir, unfoldedConv+".jsonl"), unfoldedConv, 8<<20, marker(unfoldedConv))
+	writeLargeTranscript(t, filepath.Join(projectDir, clearedConv+".jsonl"), clearedConv, 8<<20)
+	// The follower has folded the agent's own transcript and the first
+	// rotation; that is how a held compaction gets its offset and the
+	// rotation its lineage.
+	for _, conv := range []string{brokerLayerConv, forkConv} {
+		recordFollowerFactsForTest(t, filepath.Join(projectDir, conv+".jsonl"), conv)
 	}
 	watch := watchTranscriptOpens(t, projectDir)
 
+	tracked := func() string {
+		row, err := db.LoadSession(brokerLayerLabel)
+		require.NoError(t, err)
+		return row.ConvID
+	}
+	held := func() *db.HeldContextReinjection {
+		h, err := db.PeekHeldContextReinjection(brokerLayerLabel)
+		require.NoError(t, err)
+		return h
+	}
+	// after checks that a step reached the decision it is here to exercise,
+	// so a pass is not a hook that bailed out early.
+	after := map[string]func(){
+		"PostCompact": func() {
+			require.NotNil(t, held(), "a compaction beside a live subagent is held")
+		},
+		"PreToolUse after compaction": func() {
+			h := held()
+			require.NotNil(t, h, "no boundary recorded yet: the hold waits for the follower")
+			require.False(t, h.TurnSeenAt.IsZero(), "the main thread's turn is marked for the follower")
+		},
+		"UserPromptSubmit in an unfolded rotation": func() {
+			require.Equal(t, brokerLayerConv, tracked(), "a rotation the follower has not folded is not admitted yet")
+		},
+		"UserPromptSubmit in a fork": func() {
+			require.Equal(t, forkConv, tracked(), "the folded rotation is admitted from its recorded lineage")
+		},
+	}
 	steps := []struct {
 		name string
 		in   session.HookCallbackInput
@@ -126,22 +175,12 @@ func TestHookTranscriptIO_NoHookOpensATranscript(t *testing.T) {
 		{"Stop after compaction", session.HookCallbackInput{HookEventName: "Stop"}},
 		{"SubagentStop", session.HookCallbackInput{HookEventName: "SubagentStop", AgentID: "sub-1", AgentType: "general-purpose"}},
 		{"SessionStart resume", session.HookCallbackInput{HookEventName: "SessionStart", Source: "resume"}},
+		{"UserPromptSubmit in an unfolded rotation", session.HookCallbackInput{HookEventName: "UserPromptSubmit", ConvID: unfoldedConv, Prompt: "rotated"}},
 		{"UserPromptSubmit in a fork", session.HookCallbackInput{HookEventName: "UserPromptSubmit", ConvID: forkConv, Prompt: "forked"}},
 		{"PostToolUse in a fork", session.HookCallbackInput{HookEventName: "PostToolUse", ConvID: forkConv, ToolName: "Bash"}},
 		{"SessionStart clear", session.HookCallbackInput{HookEventName: "SessionStart", Source: "clear", ConvID: clearedConv}},
 		{"UserPromptSubmit after clear", session.HookCallbackInput{HookEventName: "UserPromptSubmit", ConvID: clearedConv, Prompt: "again"}},
 		{"SessionEnd", session.HookCallbackInput{HookEventName: "SessionEnd", ConvID: clearedConv, Reason: "prompt_input_exit"}},
-	}
-	// Two decisions still read the transcript, until the follower records
-	// the facts they need: the fork/rotation lineage head that admits a hook
-	// whose conv differs from the row's, and the compact-boundary proof that
-	// settles a held compaction. Both are bounded reads, at most once per
-	// fork or held compaction; a follow-up moves them onto follower facts
-	// and removes this list.
-	pendingFollowerFacts := map[string]bool{
-		"PreToolUse after compaction": true,
-		"UserPromptSubmit in a fork":  true,
-		"PostToolUse in a fork":       true,
 	}
 	var failures []string
 	for _, step := range steps {
@@ -161,9 +200,24 @@ func TestHookTranscriptIO_NoHookOpensATranscript(t *testing.T) {
 		if took > time.Second {
 			failures = append(failures, fmt.Sprintf("%s took %v", step.name, took))
 		}
-		if touched := watch.drain(t); len(touched) > 0 && !pendingFollowerFacts[step.name] {
+		if touched := watch.drain(t); len(touched) > 0 {
 			failures = append(failures, fmt.Sprintf("%s opened %v", step.name, touched))
+		}
+		if check := after[step.name]; check != nil {
+			check()
 		}
 	}
 	require.Empty(t, failures, "hooks must not open transcripts (own transcript: %s)", own)
+}
+
+// recordFollowerFactsForTest models agentd's transcript follower having
+// folded path: it records the facts hooks read instead of the transcript.
+func recordFollowerFactsForTest(t *testing.T, path, conv string) {
+	t.Helper()
+	file, err := os.Open(path)
+	require.NoError(t, err)
+	defer func() { _ = file.Close() }()
+	facts, err := convops.ScanTranscriptFacts(file, conv)
+	require.NoError(t, err)
+	require.NoError(t, db.UpsertConvTranscriptFacts(facts))
 }

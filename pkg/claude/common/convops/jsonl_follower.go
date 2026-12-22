@@ -128,6 +128,15 @@ type jsonlScanState struct {
 	// the reason follower/full-reparse equivalence is stated per-tick for
 	// NEW records rather than as a global re-canonicalization.
 	canonCwd map[string]string
+
+	// offset is the byte offset of the next record: the bytes folded so far.
+	// lineStart is where the record being consumed starts.
+	offset    int64
+	lineStart int64
+	// facts is what hook handling needs from this transcript; see
+	// db.ConvTranscriptFacts. The follower records it so hooks never read
+	// the file.
+	facts db.ConvTranscriptFacts
 }
 
 type branchAccum struct {
@@ -147,6 +156,7 @@ func newJSONLScanState(sessionID, fullPath string) jsonlScanState {
 		},
 		branches: map[string]*branchAccum{},
 		canonCwd: map[string]string{},
+		facts:    db.ConvTranscriptFacts{ConvID: sessionID, CompactBoundaryOffset: -1},
 	}
 }
 
@@ -183,6 +193,8 @@ func (s *jsonlScanState) consumeLine(line []byte) bool {
 	if err := json.Unmarshal(line, &msg); err != nil {
 		return false
 	}
+
+	s.foldTranscriptFacts(&msg)
 
 	// First timestamp (first-wins).
 	if s.firstTimestamp == "" && msg.Timestamp != "" {
@@ -270,6 +282,45 @@ func (s *jsonlScanState) consumeLine(line []byte) bool {
 	return true
 }
 
+// foldTranscriptFacts folds one record into the facts hooks read in place
+// of the transcript (db.ConvTranscriptFacts). Top-level fields only, so
+// conversation content that merely quotes a conv-id cannot match.
+func (s *jsonlScanState) foldTranscriptFacts(msg *jsonlMessage) {
+	f := &s.facts
+	if ts := parseJSONLTimestamp(msg.Timestamp); ts.After(f.LastRecordAt) {
+		f.LastRecordAt = ts
+	}
+	// A copied entry keeps the conv it was created under in session_id
+	// next to this file's conv in sessionId. Every such conv is kept: a
+	// chain of rotations copies each predecessor's entries.
+	if msg.CreatedUnder != "" && msg.CreatedUnder != s.sessionID && msg.SessionID == s.sessionID {
+		f.AddContinuesFrom(msg.CreatedUnder)
+	}
+	switch msg.Type {
+	case "derived-from":
+		for _, source := range msg.Sessions {
+			if source.Via == "background" && !f.DerivedBackground {
+				f.DerivedBackground, f.DerivedFrom = true, source.ID
+			}
+		}
+	case "agent-name":
+		if f.AgentName == "" && msg.AgentName != "" {
+			f.AgentName = msg.AgentName
+		}
+	case "system":
+		if msg.Subtype == "compact_boundary" {
+			f.CompactBoundaryOffset = s.lineStart
+		}
+	}
+}
+
+// transcriptFacts returns the facts folded so far, with how far they reach.
+func (s *jsonlScanState) transcriptFacts() db.ConvTranscriptFacts {
+	f := s.facts
+	f.FoldedOffset = s.offset
+	return f
+}
+
 // finalize folds the accumulated state into a SessionEntry, applying the
 // same post-loop logic parseJSONLSession used: interrupt flag, branch-set
 // fold, and the firstTimestamp / stub / Created fallback. Returns nil for a
@@ -319,6 +370,8 @@ func (s *jsonlScanState) finalize(info os.FileInfo) *SessionEntry {
 // append. strict controls the decode-doubt contract — see consumeLine.
 func scanJSONLLines(r io.Reader, path string, state *jsonlScanState, strict bool) (consumed int64, doubt bool, err error) {
 	return filefollow.ScanLines(r, filefollow.LineConfig{MaxRecordBytes: maxJSONLLineBytes}, func(line filefollow.Line) bool {
+		state.lineStart = state.offset
+		state.offset += line.Bytes
 		if line.Oversized {
 			// An oversized record must not make every later append rebuild.
 			// Its bounded prefix is deliberately ignored and the complete
@@ -342,6 +395,10 @@ type convFollower struct {
 
 	entry    *SessionEntry
 	complete bool
+	// facts is the latest fold's db.ConvTranscriptFacts; factsChanged says
+	// the last refresh folded new bytes into it.
+	facts        db.ConvTranscriptFacts
+	factsChanged bool
 }
 
 func newConvFollower(convID string) *convFollower {
@@ -366,8 +423,10 @@ func (f *convFollower) refresh(path string, info os.FileInfo) (*SessionEntry, bo
 		return nil, false, err
 	}
 	if update.Unchanged {
+		f.factsChanged = false
 		return f.entry, f.complete, nil
 	}
+	f.facts, f.factsChanged = update.State.transcriptFacts(), true
 	f.complete = !update.State.oversizedSeen
 	f.entry = update.State.finalize(update.Info)
 	return f.entry, f.complete, nil
@@ -412,6 +471,7 @@ func (c *ConvFollower) ReindexFile(filePath string) *SessionEntry {
 		if os.IsNotExist(err) {
 			_ = db.DeleteConvIndex(c.convID)
 			_ = db.DeleteConvBranchHistory(c.convID)
+			_ = db.DeleteConvTranscriptFacts(c.convID)
 		}
 		return nil
 	}
@@ -424,7 +484,41 @@ func (c *ConvFollower) ReindexFile(filePath string) *SessionEntry {
 			"path", filePath, "conv_id", c.convID, "error", err)
 		return c.f.entry
 	}
-	return upsertScanResult(filePath, c.convID, c.projectDir, info, scanned, scanComplete)
+	entry := upsertScanResult(filePath, c.convID, c.projectDir, info, scanned, scanComplete)
+	if c.f.factsChanged {
+		c.recordTranscriptFacts()
+	}
+	return entry
+}
+
+// OnTranscriptFactsRecorded, when set, runs after the follower records a
+// conversation's transcript facts. agentd settles held compactions from it:
+// the decisions a hook could not make because the follower had not folded
+// far enough yet.
+var OnTranscriptFactsRecorded func(convID string)
+
+// recordTranscriptFacts writes the follower's facts for this conversation:
+// the only path by which hook handling learns anything from a transcript.
+func (c *ConvFollower) recordTranscriptFacts() {
+	recordTranscriptFacts(&c.f.facts)
+}
+
+// recordTranscriptFacts writes a scan's transcript facts and tells
+// OnTranscriptFactsRecorded. Every path that folds a whole transcript
+// records them (the follower, and the one-shot and bulk index scans the
+// daemon's startup uses), so a file changed while the daemon was down has
+// facts too. nil (the file could not be read) records nothing.
+func recordTranscriptFacts(facts *db.ConvTranscriptFacts) {
+	if facts == nil || facts.ConvID == "" {
+		return
+	}
+	if err := db.UpsertConvTranscriptFacts(*facts); err != nil {
+		slog.Warn("conv_index: failed to record transcript facts", "conv_id", facts.ConvID, "error", err)
+		return
+	}
+	if hook := OnTranscriptFactsRecorded; hook != nil {
+		hook(facts.ConvID)
+	}
 }
 
 const maxSharedConvFollowers = 512
@@ -557,4 +651,15 @@ func pruneSharedConvFollowers() {
 		}
 		delete(sharedConvFollowers.entries, oldestPath)
 	}
+}
+
+// ScanTranscriptFacts folds a whole transcript into the facts the follower
+// records for it (db.ConvTranscriptFacts), without writing anything. Tests
+// use it to model the follower having caught up with a transcript they wrote.
+func ScanTranscriptFacts(r io.Reader, convID string) (db.ConvTranscriptFacts, error) {
+	state := newJSONLScanState(convID, "")
+	if _, _, err := scanJSONLLines(r, "", &state, false); err != nil {
+		return db.ConvTranscriptFacts{}, err
+	}
+	return state.transcriptFacts(), nil
 }

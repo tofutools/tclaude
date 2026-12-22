@@ -186,6 +186,7 @@ func admitHookConv(state *SessionState, input HookCallbackInput, envSessionID st
 		return false
 	}
 	if pending == input.ConvID {
+		forgetUndecidedHook(state.ID, input.ConvID)
 		return true
 	}
 	head := readConvTranscriptHead(input, state)
@@ -206,7 +207,17 @@ func admitHookConv(state *SessionState, input HookCallbackInput, envSessionID st
 		if err := db.SetSessionPendingConv(state.ID, input.ConvID); err != nil {
 			slog.Warn("failed to record pending conv", "error", err, "module", "hooks")
 		}
+		forgetUndecidedHook(state.ID, input.ConvID)
 		return true
+	case !head.recorded:
+		// The follower has not folded this transcript yet, so nothing is
+		// proven either way. Drop it for now, but keep it to replay once
+		// the facts are in (holdUndecidedHook).
+		slog.Info("holding a hook until its conversation's lineage is recorded",
+			"event", input.HookEventName, "conv", input.ConvID,
+			"tracked_conv", state.ConvID, "session_id", state.ID, "module", "hooks")
+		holdUndecidedHook(state.ID, input, envSessionID, amb)
+		return false
 	default:
 		slog.Info("ignoring hook from foreign claude process",
 			"event", input.HookEventName, "foreign_conv", input.ConvID,

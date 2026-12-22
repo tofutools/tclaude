@@ -119,10 +119,17 @@ type Harness struct {
 	// Transcript converts History's wire format to and from the neutral
 	// transcript for cross-harness morph. nil = no translation support.
 	Transcript TranscriptCodec
-	// Compaction proves whose compaction a hook announced, for a harness whose
-	// in-harness subagents fire compaction hooks indistinguishable from the
-	// main thread's. nil = the hooks attribute themselves.
-	Compaction CompactionProof
+	// AmbiguousCompactionHooks marks a harness whose in-harness subagents
+	// fire compaction hooks indistinguishable from the main thread's. Claude
+	// Code's subagent compaction fires PreCompact, SessionStart(compact) and
+	// PostCompact with the main session_id and no agent_id (observed on
+	// 2.1.314), but writes its compact_boundary to its own
+	// subagents/agent-<id>.jsonl; only a main-thread compaction appends one to
+	// the main transcript, just after those hooks return. Which it was is
+	// proved afterwards from the boundary the transcript follower records
+	// (db.ConvTranscriptFacts), never by a hook reading the transcript.
+	// false = the hooks attribute themselves.
+	AmbiguousCompactionHooks bool
 	// Hooks installs/checks/repairs the tclaude callback in the harness's
 	// config target (+ any trust step). nil = this build can't install
 	// hooks for the harness; `tclaude setup` skips it with a message.

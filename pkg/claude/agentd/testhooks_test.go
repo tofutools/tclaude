@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	clconfig "github.com/tofutools/tclaude/pkg/claude/common/config"
+	"github.com/tofutools/tclaude/pkg/claude/common/convops"
 	"github.com/tofutools/tclaude/pkg/federation/client"
 	"github.com/tofutools/tclaude/pkg/hostmetrics"
 	"io/fs"
@@ -1785,6 +1786,7 @@ func SetRetireWorktreeGraceForTest(grace time.Duration) func() {
 func StartConvMonitorForTest(t *testing.T, debounce time.Duration) *convMonitor {
 	t.Helper()
 	prevDebounce := convMonitorDebounce
+	prevFacts := convops.OnTranscriptFactsRecorded
 	convMonitorDebounce = debounce
 	stop := make(chan struct{})
 	m := startConvMonitor(stop)
@@ -1792,6 +1794,7 @@ func StartConvMonitorForTest(t *testing.T, debounce time.Duration) *convMonitor 
 		close(stop)
 		m.wait()
 		convMonitorDebounce = prevDebounce
+		convops.OnTranscriptFactsRecorded = prevFacts
 	})
 	return m
 }

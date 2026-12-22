@@ -3,6 +3,7 @@ package testharness
 import (
 	"context"
 	_ "embed"
+	"github.com/tofutools/tclaude/pkg/claude/common/convops"
 	"io"
 	"os"
 	"path/filepath"
@@ -45,6 +46,9 @@ func (c *CCSim) Fork(envSessionID string, amb session.HookAmbient) string {
 	if err := os.WriteFile(transcript, []byte(head), 0o600); err != nil {
 		return ""
 	}
+	// agentd's transcript follower folds the new file before its next hook
+	// can rely on it; model it having caught up.
+	_ = convops.FollowAndUpsertFile(transcript)
 	for _, ev := range []session.HookCallbackInput{
 		{HookEventName: "SessionStart", Source: "fork"},
 		{HookEventName: "UserPromptSubmit"},
@@ -86,6 +90,8 @@ func (c *CCSim) rotateInProcess(source string, amb session.HookAmbient) string {
 		"type": "user", "message": map[string]any{"role": "user", "content": "earlier turn"},
 		"session_id": oldConv, "sessionId": newConv, "timestamp": now(),
 	})
+	// The follower catches up with the copied history (see Fork).
+	_ = convops.FollowAndUpsertFile(c.JsonlPath)
 	for _, ev := range []session.HookCallbackInput{
 		{HookEventName: "SessionStart", Source: source},
 		{HookEventName: "UserPromptSubmit"},

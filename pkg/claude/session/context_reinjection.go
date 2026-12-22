@@ -2,7 +2,6 @@ package session
 
 import (
 	"log/slog"
-	"os"
 	"strings"
 	"time"
 
@@ -65,8 +64,9 @@ func reinjectionTarget(input HookCallbackInput, envSessionID string) (*SessionSt
 // swallowed: no reminder is worth disrupting a turn over.
 //
 // A compaction announced while a subagent runs may be the subagent's own, and
-// the hook cannot say (see harness.CompactionProof), so it is held and settled
-// by the next main-thread hook instead. See holdCompaction.
+// the hook cannot say (see harness.Harness.AmbiguousCompactionHooks), so it
+// is held and settled later from the transcript follower's facts, by the
+// next main-thread hook or by the follower itself. See holdCompaction.
 func QueueContextReinjection(input HookCallbackInput, envSessionID string) {
 	boundary, ok := reinjectionBoundary(input)
 	if !ok {
@@ -119,7 +119,7 @@ func QueueClearReinjection(convID string) {
 // subagent's compaction through the main thread's hooks.
 func subagentsShareCompactionHooks(harnessName string) bool {
 	h, err := harness.Resolve(harnessName)
-	return err == nil && h.Compaction != nil
+	return err == nil && h.AmbiguousCompactionHooks
 }
 
 // holdCompaction holds a compaction hook's compaction if it may be a
@@ -162,21 +162,27 @@ func compactionHeld(input HookCallbackInput, envSessionID string) bool {
 
 // holdReinjection defers an unattributed compaction and reports whether it
 // did. With no subagent running the compaction can only be the main thread's.
-// Anything stopping the proof from working declines the hold: a spurious
-// reminder costs far less than an agent losing its briefing.
+// The hold records how far the transcript follower had folded the main
+// transcript (db.ConvTranscriptFacts); a compact boundary starting at or past
+// that is this compaction's. The hook never reads or stats the transcript.
+// A follower slightly behind only lowers the offset, which can at worst take
+// an earlier boundary for this one: a spurious reminder, the cheap mistake.
 func holdReinjection(state *SessionState, convID string) bool {
 	h, err := harness.Resolve(state.Harness)
-	if err != nil || h.Compaction == nil || state.Subagents.LiveCount(time.Now()) == 0 {
+	if err != nil || !h.AmbiguousCompactionHooks || state.Subagents.LiveCount(time.Now()) == 0 {
 		return false
 	}
-	info, err := os.Stat(h.Compaction.MainTranscriptPath(convID, state.Cwd))
-	if err != nil {
-		slog.Warn("context re-injection: main transcript unavailable, not holding",
-			"session_id", state.ID, "error", err, "module", "hooks")
+	facts, err := db.GetConvTranscriptFacts(convID)
+	if err != nil || facts == nil {
+		// The follower has not recorded this transcript, so nothing could
+		// prove the compaction later either: decline, as a spurious
+		// reminder costs far less than an agent losing its briefing.
+		slog.Warn("context re-injection: no transcript facts recorded yet, not holding",
+			"session_id", state.ID, "conv_id", convID, "error", err, "module", "hooks")
 		return false
 	}
 	err = db.HoldContextReinjection(state.ID, db.HeldContextReinjection{
-		ConvID: convID, TranscriptOffset: info.Size(),
+		ConvID: convID, TranscriptOffset: facts.FoldedOffset,
 	})
 	if err != nil {
 		slog.Warn("context re-injection: hold failed",
@@ -188,9 +194,14 @@ func holdReinjection(state *SessionState, convID string) bool {
 
 // settleHeldReinjection decides a held compaction once the main thread is
 // demonstrably past it. The main thread is blocked while it compacts and its
-// boundary lands as soon as the compaction hooks return, so at its next turn
-// event a missing boundary means the compaction was a subagent's. A subagent's
-// remaining compaction hooks may still follow; compactionHeld absorbs those.
+// boundary lands as soon as the compaction hooks return, so by its next turn
+// event a boundary is in the transcript if the compaction was the main
+// thread's. The hook reads that from the transcript follower's facts, never
+// from the file: a recorded boundary past the hold settles it now. If none
+// is recorded yet the follower may simply not have caught up, so the hook
+// only marks the turn and leaves the decision to the follower
+// (SettleHeldReinjectionsFromFacts). A subagent's remaining compaction hooks
+// may still follow; compactionHeld absorbs those.
 func settleHeldReinjection(input HookCallbackInput, envSessionID string) {
 	switch input.HookEventName {
 	case "PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop", "StopFailure":
@@ -210,23 +221,78 @@ func settleHeldReinjection(input HookCallbackInput, envSessionID string) {
 	if state == nil {
 		return
 	}
-	released, err := db.ReleaseHeldContextReinjection(state.ID)
-	if err != nil || !released || convID != held.ConvID {
+	if convID != held.ConvID {
+		// The conversation rotated away; its transcript can no longer show
+		// the boundary.
+		_, _ = db.ReleaseHeldContextReinjection(state.ID)
 		return
 	}
-	h, err := harness.Resolve(state.Harness)
-	if err != nil || h.Compaction == nil {
+	facts, err := db.GetConvTranscriptFacts(convID)
+	if err == nil && (facts == nil || facts.CompactBoundaryOffset >= held.TranscriptOffset) {
+		// A recorded boundary past the hold: the main thread compacted. No
+		// facts at all means the transcript is gone (the follower forgets
+		// a deleted one), so nothing can prove it either way; assume the
+		// main thread's, as a lost briefing is the expensive mistake.
+		settleMainCompaction(state, *held, convID, input.Cwd)
 		return
 	}
-	compacted, err := h.Compaction.CompactedAfter(h.Compaction.MainTranscriptPath(convID, state.Cwd), held.TranscriptOffset)
-	if err != nil {
-		slog.Warn("context re-injection: main transcript unreadable, assuming main compaction",
-			"session_id", state.ID, "error", err, "module", "hooks")
-		compacted = true
+	if held.TurnSeenAt.IsZero() {
+		if err := db.MarkHeldContextReinjectionTurnSeen(state.ID, time.Now()); err != nil {
+			slog.Warn("context re-injection: could not mark the held compaction's turn",
+				"session_id", state.ID, "error", err, "module", "hooks")
+			return
+		}
+		// The follower may have recorded the boundary between the read
+		// above and the mark, and found no marked hold to settle then.
+		// Look again (a database read only), so that fold is not missed.
+		SettleHeldReinjectionsFromFacts(convID)
 	}
-	if !compacted {
-		slog.Info("context re-injection: skipped a subagent's compaction",
-			"conv_id", convID, "module", "hooks")
+}
+
+// SettleHeldReinjectionsFromFacts settles the held compactions on convID
+// whose main thread has reached a turn event, now that the transcript
+// follower has recorded new facts for it. A boundary past the hold was the
+// main thread's compaction. A record folded from after the turn event with no
+// such boundary means the boundary never came, so the compaction was a
+// subagent's. Anything else waits for the follower to fold further.
+func SettleHeldReinjectionsFromFacts(convID string) {
+	holds, err := db.TurnSeenHeldContextReinjections(convID)
+	if err != nil || len(holds) == 0 {
+		return
+	}
+	facts, err := db.GetConvTranscriptFacts(convID)
+	if err != nil || facts == nil {
+		return
+	}
+	for sessionID, held := range holds {
+		if !facts.LastRecordAt.After(held.TurnSeenAt) && facts.CompactBoundaryOffset < held.TranscriptOffset {
+			continue // the follower has not folded past the turn yet
+		}
+		switch {
+		case facts.CompactBoundaryOffset >= held.TranscriptOffset:
+			state, err := LoadSessionState(sessionID)
+			if err != nil || state == nil || state.ConvID != convID {
+				// The session is gone or has moved to another conversation
+				// since: a reminder would land on the wrong one.
+				_, _ = db.ReleaseHeldContextReinjectionIf(sessionID, held)
+				continue
+			}
+			settleMainCompaction(state, held, convID, state.Cwd)
+		case facts.LastRecordAt.After(held.TurnSeenAt):
+			if released, err := db.ReleaseHeldContextReinjectionIf(sessionID, held); err == nil && released {
+				slog.Info("context re-injection: skipped a subagent's compaction",
+					"conv_id", convID, "module", "hooks")
+			}
+		}
+	}
+}
+
+// settleMainCompaction releases a held compaction that was the main
+// thread's and delivers what it held back: the re-injection, the compact
+// reset, and the standing orders its compaction hooks owed.
+func settleMainCompaction(state *SessionState, held db.HeldContextReinjection, convID, cwd string) {
+	released, err := db.ReleaseHeldContextReinjectionIf(state.ID, held)
+	if err != nil || !released {
 		return
 	}
 	queueReinjection(convID, startupctx.BoundaryCompact)
@@ -234,7 +300,8 @@ func settleHeldReinjection(input HookCallbackInput, envSessionID string) {
 		slog.Warn("context re-injection: post-compact reset failed",
 			"session_id", state.ID, "error", err, "module", "hooks")
 	}
-	replayStandingOrders(input, envSessionID, compactPreCompact, compactSessionStart, compactPostCompact)
+	settled := HookCallbackInput{ConvID: convID, Cwd: cwd}
+	replayStandingOrders(settled, state.ID, compactPreCompact, compactSessionStart, compactPostCompact)
 }
 
 // queueReinjection composes and queues the message for one boundary.

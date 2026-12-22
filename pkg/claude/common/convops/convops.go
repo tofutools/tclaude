@@ -307,7 +307,8 @@ func LoadSessionsIndexWithOptions(projectPath string, opts LoadSessionsIndexOpti
 			"project", filepath.Base(projectPath),
 			"reason", scanReason(dbByID[convID], opts.ForceRescan))
 
-		scanned, scanComplete := parseJSONLSession(filePath, convID)
+		scanned, scanComplete, facts := parseJSONLSessionFacts(filePath, convID)
+		recordTranscriptFacts(facts)
 		if scanned == nil {
 			// File has no useful data (e.g., only file-history-snapshot lines).
 			// Store a stub so we don't rescan on every startup.
@@ -487,8 +488,18 @@ type JSONLMessage = jsonlMessage
 // jsonlMessage is the internal representation used by parseJSONLSession.
 // JSONLMessage is the exported alias for callers outside this package.
 type jsonlMessage struct {
-	Type        string `json:"type"`
-	SessionID   string `json:"sessionId"`
+	Type      string `json:"type"`
+	SessionID string `json:"sessionId"`
+	// CreatedUnder is session_id: the conv an entry was created under,
+	// which a copied history keeps next to the new file's sessionId.
+	CreatedUnder string `json:"session_id"`
+	// Sessions is a derived-from record's sources.
+	Sessions []struct {
+		ID  string `json:"id"`
+		Via string `json:"via"`
+	} `json:"sessions"`
+	// AgentName is an agent-name record's name.
+	AgentName   string `json:"agentName"`
 	Timestamp   string `json:"timestamp"`
 	Cwd         string `json:"cwd"`
 	GitBranch   string `json:"gitBranch"`
@@ -554,15 +565,22 @@ var interruptMarkers = map[string]bool{
 // unobserved rows, so rebuilding from a truncated set would drop real
 // branches.
 func parseJSONLSession(filePath, sessionID string) (*SessionEntry, bool) {
+	entry, complete, _ := parseJSONLSessionFacts(filePath, sessionID)
+	return entry, complete
+}
+
+// parseJSONLSessionFacts is parseJSONLSession that also returns the
+// transcript facts the scan folded (nil when the file could not be read).
+func parseJSONLSessionFacts(filePath, sessionID string) (*SessionEntry, bool, *db.ConvTranscriptFacts) {
 	file, err := os.Open(filePath)
 	if err != nil {
-		return nil, false
+		return nil, false, nil
 	}
 	defer func() { _ = file.Close() }()
 
 	info, err := file.Stat()
 	if err != nil {
-		return nil, false
+		return nil, false, nil
 	}
 
 	// Drive the same forward accumulator the incremental follower uses, so
@@ -587,7 +605,14 @@ func parseJSONLSession(filePath, sessionID string) (*SessionEntry, bool) {
 			"conv_id", sessionID, "error", scanErr)
 	}
 
-	return state.finalize(info), scanComplete
+	// Facts from a scan that stopped early would be short of the file's
+	// end; leave them for the follower's next full fold.
+	var facts *db.ConvTranscriptFacts
+	if scanErr == nil {
+		f := state.transcriptFacts()
+		facts = &f
+	}
+	return state.finalize(info), scanComplete, facts
 }
 
 // IsSystemInjectedMessage returns true if the text is a system-injected
@@ -783,12 +808,15 @@ func ScanAndUpsertFile(filePath string) *SessionEntry {
 		if os.IsNotExist(err) {
 			_ = db.DeleteConvIndex(convID)
 			_ = db.DeleteConvBranchHistory(convID)
+			_ = db.DeleteConvTranscriptFacts(convID)
 		}
 		return nil
 	}
 
-	scanned, scanComplete := parseJSONLSession(filePath, convID)
-	return upsertScanResult(filePath, convID, projectDir, info, scanned, scanComplete)
+	scanned, scanComplete, facts := parseJSONLSessionFacts(filePath, convID)
+	entry := upsertScanResult(filePath, convID, projectDir, info, scanned, scanComplete)
+	recordTranscriptFacts(facts)
+	return entry
 }
 
 // upsertScanResult writes a completed scan (from either the full

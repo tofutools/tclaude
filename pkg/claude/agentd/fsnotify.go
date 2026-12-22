@@ -9,6 +9,7 @@ import (
 
 	"github.com/fsnotify/fsnotify"
 	"github.com/tofutools/tclaude/pkg/claude/common/convops"
+	"github.com/tofutools/tclaude/pkg/claude/session"
 )
 
 // convMonitorDebounce is how long a .jsonl must be quiet after a Write
@@ -64,6 +65,10 @@ type convMonitor struct {
 // The event loop stops when `stop` is closed; wait() blocks until the
 // goroutine has fully exited.
 func startConvMonitor(stop <-chan struct{}) *convMonitor {
+	// The follower also records the transcript facts hooks read instead of
+	// transcripts; a held compaction or hook that could not be decided yet
+	// is settled once it has folded far enough.
+	convops.OnTranscriptFactsRecorded = session.TranscriptFactsRecorded
 	projectsDir := convops.ClaudeProjectsDir()
 	if projectsDir == "" {
 		slog.Warn("conv-monitor: cannot resolve ~/.claude/projects; conv_index will not auto-refresh")

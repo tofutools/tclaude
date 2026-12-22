@@ -1,7 +1,6 @@
 package session
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -18,7 +17,6 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/convindex"
-	"github.com/tofutools/tclaude/pkg/claude/common/convops"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/notify"
 	"github.com/tofutools/tclaude/pkg/claude/common/paneinput"
@@ -199,46 +197,8 @@ func isConvTransitionStart(input HookCallbackInput) bool {
 	return false
 }
 
-// Caps for the transcript head-scan in readConvTranscriptHead. The
-// lineage marker (the first copied user/assistant entry) sits right after the
-// rotated file's preamble (custom-title / mode / file-history-snapshot
-// records), so a bounded read finds it; the byte cap keeps a pathological
-// preamble (huge file-history snapshots) from turning every foreign-hook drop
-// into an unbounded file read. `var` so tests can shrink them.
-var (
-	convContinuationScanMaxBytes int64 = 8 << 20
-	convContinuationScanMaxLines       = 500
-)
-
-// convLineageProbe is the per-line projection readConvTranscriptHead
-// reads. Claude Code writes BOTH spellings on ordinary transcript entries:
-// `session_id` (the conv the entry was originally created under) and
-// `sessionId` (the conv whose file the entry lives in). In a file produced by
-// an in-process conversation rotation (observed with the /remote-control
-// bridge handoff, which copies the full history into a fresh conv file) the
-// copied entries therefore carry session_id=<old conv> next to
-// sessionId=<new conv> — a marker no independent one-shot (`claude -p`, a
-// plugin probe) ever produces, because a one-shot's entries were all created
-// under its own conv-id. Top-level fields only: conversation CONTENT that
-// merely quotes the old conv-id (pasted JSONL, a log excerpt) lives inside
-// nested message strings and cannot match.
-//
-// The same pass also reads Claude Code's `derived-from` record (see
-// convTranscriptHead.backgroundCopy), so it carries that record's type and
-// sources too.
-type convLineageProbe struct {
-	Type         string `json:"type"`
-	SessionID    string `json:"session_id"`
-	SessionIDAlt string `json:"sessionId"`
-	Sessions     []struct {
-		ID  string `json:"id"`
-		Via string `json:"via"`
-	} `json:"sessions"`
-	AgentName string `json:"agentName"`
-}
-
-// convTranscriptHead is what one bounded head-scan of a hook's transcript
-// proves (readConvTranscriptHead).
+// convTranscriptHead is what the transcript follower recorded about a hook's
+// conversation (readConvTranscriptHead, db.ConvTranscriptFacts).
 //
 //   - continuation: an entry created under the tracked conv but stored in the
 //     hook's conv file. That is the in-process rotation marker
@@ -255,6 +215,9 @@ type convLineageProbe struct {
 // conv it was copied from (the derived-from source) and its session name
 // (the `agent-name` record).
 type convTranscriptHead struct {
+	// recorded: the follower has recorded facts for the conv at all. When
+	// it has not, nothing below is known yet (see holdUndecidedHook).
+	recorded       bool
 	continuation   bool
 	backgroundCopy bool
 	parentConv     string
@@ -272,85 +235,40 @@ type convTranscriptHead struct {
 // one-shot booting in the pane's env, so the guard dropped every later hook
 // and the session froze on its pre-rotation status.
 //
-// Verification reads a bounded head of the new conv's transcript (the hook's
-// own transcript_path when it names <conv-id>.jsonl, else the path derived
-// from the hook/session cwd) and looks for a top-level entry created under
-// the tracked conv but stored in the new conv's file — see convLineageProbe.
-// Failure modes all fail closed to the existing drop: a missing file (the
-// rotation's own SessionStart can fire before the copied file exists — the
-// next hook retries), a marker beyond the scan caps, or a genuinely foreign
-// transcript whose entries only ever name its own conv-id.
+// Verification uses what the transcript follower recorded for the new conv
+// (db.ConvTranscriptFacts.ContinuesFromConv): a top-level entry created under
+// the tracked conv but stored in the new conv's file. A hook never reads the
+// transcript itself. Until the follower has folded the new file the fact is
+// absent and the hook is dropped as before (the rotation's own SessionStart
+// usually fires before the copied file exists); a later hook, once it is
+// recorded, is admitted. A genuinely foreign transcript, whose entries only
+// ever name its own conv-id, never records the marker.
 //
 // A background copy (a /fork child) carries the same marker and is never a
 // continuation; see convTranscriptHead.
 //
-// readConvTranscriptHead scans a bounded head of the transcript the hook's
-// conv-id names: the hook's own transcript_path when it names
-// <conv-id>.jsonl, else the path derived from the hook/session cwd. A
-// missing or unreadable file proves nothing, so both facts come back false.
+// readConvTranscriptHead returns what the transcript follower recorded for
+// the hook's conv. It reads the database, never the transcript: hooks must
+// not touch transcripts. Nothing recorded yet proves nothing, so every fact
+// comes back false.
 func readConvTranscriptHead(input HookCallbackInput, state *SessionState) convTranscriptHead {
 	var head convTranscriptHead
 	if input.ConvID == "" || state == nil || state.ConvID == "" {
 		return head
 	}
-	path := input.TranscriptPath
-	if filepath.Base(path) != input.ConvID+".jsonl" {
-		path = ""
-	}
-	if path == "" {
-		cwd := input.Cwd
-		if cwd == "" {
-			cwd = state.Cwd
-		}
-		if cwd == "" {
-			return head
-		}
-		projectDir := convops.GetClaudeProjectPath(cwd)
-		if projectDir == "" {
-			return head
-		}
-		path = filepath.Join(projectDir, input.ConvID+".jsonl")
-	}
-	f, err := os.Open(path)
-	if err != nil {
+	facts, err := db.GetConvTranscriptFacts(input.ConvID)
+	if err != nil || facts == nil {
 		return head
 	}
-	defer func() { _ = f.Close() }()
-
-	reader := bufio.NewReader(io.LimitReader(f, convContinuationScanMaxBytes))
-	for range convContinuationScanMaxLines {
-		line, err := reader.ReadBytes('\n')
-		if len(line) > 0 {
-			var probe convLineageProbe
-			if json.Unmarshal(line, &probe) == nil {
-				if probe.Type == "derived-from" {
-					for _, source := range probe.Sessions {
-						if source.Via == "background" {
-							head.backgroundCopy = true
-							head.parentConv = source.ID
-						}
-					}
-				}
-				if probe.Type == "agent-name" && probe.AgentName != "" && head.name == "" {
-					head.name = probe.AgentName
-				}
-				if head.backgroundCopy && head.name != "" {
-					// All a background copy's callers need; its lineage
-					// entries are copies and say nothing more.
-					return head
-				}
-				if probe.SessionID == state.ConvID && probe.SessionIDAlt == input.ConvID {
-					head.continuation = true
-				}
-			}
-		}
-		// The derived-from record precedes the copied history, so once
-		// the continuation marker shows, everything the scan can prove is
-		// in.
-		if err != nil || head.continuation {
-			return head
-		}
+	head.recorded = true
+	if facts.DerivedBackground {
+		// A background copy also carries the continuation marker, since its
+		// history is the parent's; it is a fork child, never a continuation.
+		head.backgroundCopy, head.parentConv, head.name = true, facts.DerivedFrom, facts.AgentName
+		return head
 	}
+	head.continuation = facts.ContinuesFromConv(state.ConvID)
+	head.name = facts.AgentName
 	return head
 }
 

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -214,15 +215,25 @@ func claudeTranscriptFixture(t *testing.T) string {
 	path := filepath.Join(convops.GetClaudeProjectPath(state.Cwd), "conv-1.jsonl")
 	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
 	require.NoError(t, os.WriteFile(path, []byte(`{"type":"user"}`+"\n"), 0o644))
+	recordFollowerFacts(t, "conv-1", path)
 	return path
 }
 
+// appendCompactBoundary appends the main thread's compact boundary and lets
+// the follower catch up with it.
 func appendCompactBoundary(t *testing.T, path string) {
+	t.Helper()
+	appendTranscriptLine(t, path, `{"type":"system","subtype":"compact_boundary"}`)
+	recordFollowerFacts(t, strings.TrimSuffix(filepath.Base(path), ".jsonl"), path)
+}
+
+// appendTranscriptLine appends a record the follower has not seen yet.
+func appendTranscriptLine(t *testing.T, path, line string) {
 	t.Helper()
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o644)
 	require.NoError(t, err)
 	defer func() { _ = f.Close() }()
-	_, err = f.WriteString(`{"type":"system","subtype":"compact_boundary"}` + "\n")
+	_, err = f.WriteString(line + "\n")
 	require.NoError(t, err)
 }
 
@@ -308,6 +319,7 @@ func TestContextReinjection_UnreadableTranscriptStillQueues(t *testing.T) {
 	reinjectionFixture(t)
 	transcript := claudeTranscriptFixture(t)
 	require.NoError(t, os.Remove(transcript))
+	require.NoError(t, db.DeleteConvTranscriptFacts("conv-1")) // the follower forgets a deleted transcript
 
 	fireHook(t, HookCallbackInput{HookEventName: "SubagentStart", AgentID: "sub-1"})
 	autoCompactionHooks(t)
@@ -322,6 +334,7 @@ func TestContextReinjection_TranscriptLostWhileHeldStillQueues(t *testing.T) {
 	fireHook(t, HookCallbackInput{HookEventName: "SubagentStart", AgentID: "sub-1"})
 	autoCompactionHooks(t)
 	require.NoError(t, os.Remove(transcript))
+	require.NoError(t, db.DeleteConvTranscriptFacts("conv-1")) // the follower forgets a deleted transcript
 	fireHook(t, HookCallbackInput{HookEventName: "Stop"})
 
 	assert.Len(t, reinjectedMessages(t), 1)
@@ -551,6 +564,7 @@ func TestMainCompactionThatRotatesTheConv_StillQueues(t *testing.T) {
 
 	rotated := filepath.Join(filepath.Dir(transcript), "conv-2.jsonl")
 	require.NoError(t, os.WriteFile(rotated, []byte(`{"type":"user"}`+"\n"), 0o644))
+	recordFollowerFacts(t, "conv-2", rotated)
 	dispatchAs := func(input HookCallbackInput) {
 		t.Helper()
 		input.ConvID = "conv-2"
@@ -585,4 +599,98 @@ func TestTaskRunnerCompaction_NeverHolds(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, held)
 	assertMainContext(t, 0, 0)
+}
+
+// A held compaction whose main thread reached a turn before the follower
+// had folded the boundary is settled by the follower once it does: the
+// boundary proves the main thread compacted.
+func TestHeldCompaction_FollowerSettlesAMainCompactionLate(t *testing.T) {
+	reinjectionFixture(t)
+	transcript := claudeTranscriptFixture(t)
+
+	fireHook(t, HookCallbackInput{HookEventName: "SubagentStart", AgentID: "sub-1"})
+	autoCompactionHooks(t)
+	appendTranscriptLine(t, transcript, `{"type":"system","subtype":"compact_boundary"}`)
+	fireHook(t, HookCallbackInput{HookEventName: "PreToolUse", ToolName: "Read"})
+	assert.Empty(t, reinjectedMessages(t), "the follower has not folded the boundary yet")
+
+	recordFollowerFacts(t, "conv-1", transcript)
+	SettleHeldReinjectionsFromFacts("conv-1")
+	assert.Len(t, reinjectedMessages(t), 1)
+	held, err := db.PeekHeldContextReinjection("sess-1")
+	require.NoError(t, err)
+	assert.Nil(t, held)
+}
+
+// Once the follower has folded records written after the main thread's turn
+// and no boundary came, the compaction was a subagent's: the hold is
+// released with nothing queued.
+func TestHeldCompaction_FollowerReleasesASubagentsCompaction(t *testing.T) {
+	reinjectionFixture(t)
+	transcript := claudeTranscriptFixture(t)
+
+	fireHook(t, HookCallbackInput{HookEventName: "SubagentStart", AgentID: "sub-1"})
+	autoCompactionHooks(t)
+	fireHook(t, HookCallbackInput{HookEventName: "PreToolUse", ToolName: "Read"})
+
+	SettleHeldReinjectionsFromFacts("conv-1")
+	held, err := db.PeekHeldContextReinjection("sess-1")
+	require.NoError(t, err)
+	require.NotNil(t, held, "nothing folded past the turn yet: still waiting")
+
+	later := time.Now().Add(time.Second).UTC().Format(time.RFC3339Nano)
+	appendTranscriptLine(t, transcript, `{"type":"assistant","message":{"role":"assistant","content":"ok"},"timestamp":"`+later+`"}`)
+	recordFollowerFacts(t, "conv-1", transcript)
+	SettleHeldReinjectionsFromFacts("conv-1")
+
+	held, err = db.PeekHeldContextReinjection("sess-1")
+	require.NoError(t, err)
+	assert.Nil(t, held, "released")
+	assert.Empty(t, reinjectedMessages(t), "a subagent's compaction re-injects nothing")
+}
+
+// If the session has moved to another conversation by the time the
+// follower proves a held compaction, the hold is dropped: a reminder would
+// land on the wrong conversation.
+func TestHeldCompaction_FollowerDropsAHoldWhoseSessionMovedOn(t *testing.T) {
+	reinjectionFixture(t)
+	transcript := claudeTranscriptFixture(t)
+
+	fireHook(t, HookCallbackInput{HookEventName: "SubagentStart", AgentID: "sub-1"})
+	autoCompactionHooks(t)
+	appendTranscriptLine(t, transcript, `{"type":"system","subtype":"compact_boundary"}`)
+	fireHook(t, HookCallbackInput{HookEventName: "PreToolUse", ToolName: "Read"})
+
+	state, err := LoadSessionState("sess-1")
+	require.NoError(t, err)
+	state.ConvID = "conv-elsewhere"
+	require.NoError(t, SaveSessionState(state))
+
+	recordFollowerFacts(t, "conv-1", transcript)
+	SettleHeldReinjectionsFromFacts("conv-1")
+	held, err := db.PeekHeldContextReinjection("sess-1")
+	require.NoError(t, err)
+	assert.Nil(t, held, "dropped")
+	assert.Empty(t, reinjectedMessages(t), "nothing queued to either conversation")
+}
+
+// A decision taken on one hold never releases a newer hold that replaced it.
+func TestReleaseHeldContextReinjectionIf_LeavesANewerHold(t *testing.T) {
+	reinjectionFixture(t)
+	older := db.HeldContextReinjection{ConvID: "conv-1", TranscriptOffset: 10}
+	require.NoError(t, db.HoldContextReinjection("sess-1", older))
+	// A hook settles the older hold, and a new compaction holds again
+	// before a stale decision on the older one is applied.
+	released, err := db.ReleaseHeldContextReinjectionIf("sess-1", older)
+	require.NoError(t, err)
+	require.True(t, released)
+	require.NoError(t, db.HoldContextReinjection("sess-1", db.HeldContextReinjection{ConvID: "conv-1", TranscriptOffset: 50}))
+
+	released, err = db.ReleaseHeldContextReinjectionIf("sess-1", older)
+	require.NoError(t, err)
+	assert.False(t, released)
+	held, err := db.PeekHeldContextReinjection("sess-1")
+	require.NoError(t, err)
+	require.NotNil(t, held)
+	assert.EqualValues(t, 50, held.TranscriptOffset)
 }
