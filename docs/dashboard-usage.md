@@ -55,7 +55,7 @@ choice is remembered per series.
 *Per-provider quota windows with least-squares forecasts — here predicting the Claude five-hour window goes dark 34m before reset*
 
 The forecast detects resets (a declared boundary, or a downward step of at
-least 2 points), then estimates a pace on the post-reset segment, yielding
+least 5 points or to 0%), then estimates a pace on the post-reset segment, yielding
 %/hour and an ETA to 100%. Each card picks which estimator draws its dashed
 line with its own **Prediction** control, next to the span controls, and the
 choice persists per series:

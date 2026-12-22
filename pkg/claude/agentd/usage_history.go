@@ -20,7 +20,7 @@ const (
 	// dashboard's 30d span), when the request names none for it.
 	usageMonthlyDefaultSpan  = 30 * 24 * time.Hour
 	maxUsageHistoryHours     = 90 * 24
-	usageResetDropPercent    = 2.0
+	usageResetDropPercent    = 5.0
 	usageForecastMinSamples  = 3
 	usageForecastMinElapsed  = 30 * time.Minute
 	usageForecastStaleAfter  = 2 * time.Hour
@@ -493,11 +493,22 @@ func resetMarkersSince(resets []usageHistoryReset, since time.Time) []usageHisto
 	return out
 }
 
+// usageDropIsReset reports whether a fall between two readings, with no
+// declared boundary between them, is an out-of-cycle reset: a fall of at least
+// usageResetDropPercent points, or any fall to 0. Providers' percentages wobble
+// downwards by a few points without a reset.
+func usageDropIsReset(prev, next float64) bool {
+	// Readings can be computed fractions, so a drop of exactly the threshold
+	// may come out a hair under it.
+	const epsilon = 1e-9
+	return prev-next >= usageResetDropPercent-epsilon || (next <= 0 && prev > 0)
+}
+
 // forecastUsage treats provider-declared reset boundaries and meaningful
-// downward steps as change points. The latter catches out-of-cycle resets; the
-// new segment starts at the observed post-reset minimum rather than inventing
-// a 0% sample — that minimum is the segment's baseline, reported on the reset
-// marker. Every algorithm then estimates a pace from some slice of the current
+// downward steps (usageDropIsReset) as change points. The latter catches
+// out-of-cycle resets; the new segment starts at the observed post-reset
+// minimum rather than inventing a 0% sample — that minimum is the segment's
+// baseline, reported on the reset marker. Every algorithm then estimates a pace from some slice of the current
 // segment; see usageForecastAlgos for what each one looks at, and
 // usageHistoryForecast for why its own window is reported instead.
 //
@@ -528,8 +539,7 @@ func forecastUsageIgnoring(points []db.SubscriptionUsageHistoryRow, ignored []ti
 	for i := 1; i < len(points); i++ {
 		prev, next := points[i-1], points[i]
 		crossedKnownReset := !prev.ResetsAt.IsZero() && prev.ObservedAt.Before(prev.ResetsAt) && !next.ObservedAt.Before(prev.ResetsAt)
-		unexpectedDrop := prev.UsedPercent-next.UsedPercent >= usageResetDropPercent
-		if crossedKnownReset || unexpectedDrop {
+		if crossedKnownReset || usageDropIsReset(prev.UsedPercent, next.UsedPercent) {
 			reset := usageHistoryReset{
 				At: next.ObservedAt.UTC().Format(time.RFC3339Nano), Pct: next.UsedPercent,
 				UsedUnits: next.UsedUnits, LimitUnits: next.LimitUnits,

@@ -207,6 +207,53 @@ func TestForecastUsageKnownBoundaryStartsNewSegmentWithoutDrop(t *testing.T) {
 	assert.Equal(t, "before_reset", forecast.Status)
 }
 
+func TestForecastUsageResetDropThreshold(t *testing.T) {
+	base := time.Date(2026, 7, 21, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name       string
+		prev, next float64
+		declared   bool
+		want       bool
+	}{
+		{name: "just under 5 points", prev: 40, next: 35.01},
+		{name: "exactly 5 points", prev: 40, next: 35, want: true},
+		{name: "exactly 5 points, short in floating point", prev: 8.2, next: 3.2, want: true},
+		{name: "small drop to 0", prev: 1, next: 0, want: true},
+		{name: "small drop to nearly 0", prev: 1, next: 0.1},
+		{name: "0 to 0", prev: 0, next: 0},
+		{name: "declared boundary with a small drop", prev: 3, next: 1, declared: true, want: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rows := usageHistoryRows(base, tc.prev, tc.next)
+			if tc.declared {
+				rows[0].ResetsAt = rows[1].ObservedAt
+			}
+			_, resets := forecastUsage(rows, rows[1].ObservedAt, base)
+			if !tc.want {
+				assert.Empty(t, resets)
+				return
+			}
+			require.Len(t, resets, 1)
+			assert.Equal(t, tc.next, resets[0].Pct)
+		})
+	}
+}
+
+// Marks made while smaller drops still counted stay in the database; one on a
+// drop that no longer counts must neither resurrect it nor hide another reset.
+func TestForecastUsageIgnoredMarkOnUncountedDrop(t *testing.T) {
+	base := time.Date(2026, 7, 21, 12, 0, 0, 0, time.UTC)
+	rows := usageHistoryRows(base, 40, 37, 45, 20, 50, 10)
+	marks := []time.Time{rows[1].ObservedAt, rows[3].ObservedAt}
+
+	_, resets := forecastUsageIgnoring(rows, marks, rows[len(rows)-1].ObservedAt, base)
+	require.Len(t, resets, 2)
+	assert.Equal(t, 20.0, resets[0].Pct)
+	assert.True(t, resets[0].Ignored)
+	assert.Equal(t, 10.0, resets[1].Pct)
+	assert.False(t, resets[1].Ignored)
+}
+
 func TestForecastUsageRequiresEnoughPostResetHistory(t *testing.T) {
 	base := time.Date(2026, 7, 18, 10, 0, 0, 0, time.UTC)
 	rows := usageHistoryRows(base, 12, 13)
