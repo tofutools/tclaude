@@ -1,8 +1,11 @@
 package session
 
 import (
+	"cmp"
+	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
@@ -22,8 +25,8 @@ type BgShellLiveness struct {
 	// caller removes these — this is the signal that replaces the exit
 	// hook Claude Code never fires.
 	Dead []string
-	// Alive lists ledger ids positively matched to a live process. The
-	// caller re-stamps these so a genuinely long-running background shell
+	// Alive lists ledger ids matched to a live process, or accounted for by
+	// a running shell whose command cannot be read. The caller re-stamps these so a genuinely long-running background shell
 	// never ages out through the TTL.
 	Alive []string
 	// Undecided lists ids whose command was too short or too heavily
@@ -33,15 +36,14 @@ type BgShellLiveness struct {
 }
 
 // ReconcileBgShells decides, for each entry of a background-shell ledger,
-// whether the command it recorded is still running among cmdlines — the
-// full argv of every process below the agent's harness, as returned by
-// DescendantCommandLines.
+// whether the command it recorded is still running among procs — every
+// process below the agent's harness, as returned by DescendantProcessesSince.
 //
 // Matching is by command-fragment containment, because Claude Code exposes
 // no PID for a background task: the wrapper shell it launches carries the
-// command inside its own argv (verified empirically, see proctree.go), so
-// "some descendant's argv contains this command" is the available proxy
-// for "this task is still running".
+// command inside its own argv, or in one environment variable (verified
+// empirically, see proctree.go), so "some descendant carries this command"
+// is the available proxy for "this task is still running".
 //
 // Each live process may be claimed by at most one ledger entry. That is
 // what makes N concurrent copies of the SAME command resolve correctly: if
@@ -52,8 +54,8 @@ type BgShellLiveness struct {
 // interchangeable duplicates is arbitrary — they are indistinguishable by
 // construction — so entries are walked in a stable sorted order to keep
 // the outcome deterministic rather than map-iteration random.
-func ReconcileBgShells(ledger map[string]db.BgShellSeen, cmdlines []string) BgShellLiveness {
-	return ReconcileBackground(ledger, nil, cmdlines).Shells
+func ReconcileBgShells(ledger map[string]db.BgShellSeen, procs []DescendantProcess) BgShellLiveness {
+	return ReconcileBackground(ledger, nil, procs).Shells
 }
 
 // BackgroundLiveness is the result of ONE reconcile pass over both
@@ -65,7 +67,7 @@ type BackgroundLiveness struct {
 
 // ReconcileBackground decides, for every entry of a session's
 // background-shell and monitor ledgers at once, whether the command it
-// recorded is still running among cmdlines.
+// recorded is still running among procs.
 //
 // The two ledgers MUST be reconciled together rather than in two passes,
 // because each live process may be claimed by at most one entry and the
@@ -76,10 +78,17 @@ type BackgroundLiveness struct {
 // similar commands both claim the same process, so neither would ever be
 // retired.
 //
-// Entries are walked shells-first, each group sorted by id, purely so the
-// outcome is deterministic when interchangeable duplicates compete for the
-// same process — which one of N identical commands gets retired is
-// arbitrary by construction.
+// Entries claim a process in order of how specific their fragment is, longest
+// first, so `make` cannot take the shell running `make && make install`. Ties
+// go shells-first and then by id, purely so the outcome is deterministic when
+// interchangeable duplicates compete for the same process — which one of N
+// identical commands gets retired is arbitrary by construction.
+//
+// A shell of the environment form (see envWrapper) is judged by its script
+// alone. The processes below it prove nothing: `./ci.sh` may be running the
+// very command another entry recorded. Where the script cannot be read, the
+// shell still accounts for one entry nothing else matched: see
+// claimUnreadableWrappers.
 //
 // WEBSOCKET monitors are never offered a process to match. A `ws` watch
 // runs inside the harness process and has no descendant of its own, so
@@ -88,33 +97,35 @@ type BackgroundLiveness struct {
 func ReconcileBackground(
 	shells map[string]db.BgShellSeen,
 	monitors map[string]db.MonitorSeen,
-	cmdlines []string,
+	procs []DescendantProcess,
+) BackgroundLiveness {
+	return reconcileBackground(shells, monitors, procs, hostEnvWrapperProbe)
+}
+
+// bgEntry is one ledger entry being judged.
+type bgEntry struct {
+	id      string
+	needle  string // "" means "too generic to look for"
+	seen    time.Time
+	matched bool
+	out     *BgShellLiveness
+}
+
+func reconcileBackground(
+	shells map[string]db.BgShellSeen,
+	monitors map[string]db.MonitorSeen,
+	procs []DescendantProcess,
+	probe envWrapperProbe,
 ) BackgroundLiveness {
 	var out BackgroundLiveness
 	if len(shells) == 0 && len(monitors) == 0 {
 		return out
 	}
 
-	claimed := make([]bool, len(cmdlines))
-	// claim finds an unclaimed process whose argv contains needle, marking
-	// it taken. An empty needle means "too generic to look for".
-	claim := func(needle string) (matched, decided bool) {
-		if needle == "" {
-			return false, false
-		}
-		for i, cmd := range cmdlines {
-			if claimed[i] || !strings.Contains(cmd, needle) {
-				continue
-			}
-			claimed[i] = true
-			return true, true
-		}
-		return false, true
-	}
-
+	var entries []*bgEntry
 	for _, id := range sortedKeys(shells) {
-		matched, decided := claim(bgShellNeedle(shells[id].Command))
-		out.Shells.record(id, matched, decided)
+		e := shells[id]
+		entries = append(entries, &bgEntry{id: id, needle: bgShellNeedle(e.Command), seen: e.Seen, out: &out.Shells})
 	}
 	for _, id := range sortedKeys(monitors) {
 		e := monitors[id]
@@ -122,19 +133,115 @@ func ReconcileBackground(
 			out.Monitors.Undecided = append(out.Monitors.Undecided, id)
 			continue
 		}
-		matched, decided := claim(bgShellNeedle(e.Command))
-		out.Monitors.record(id, matched, decided)
+		entries = append(entries, &bgEntry{id: id, needle: bgShellNeedle(e.Command), seen: e.Seen, out: &out.Monitors})
+	}
+
+	wrappers, inWrapper := groupEnvWrappers(procs)
+	claimed := make([]bool, len(procs))
+	claim := func(needle string) bool {
+		for i, p := range procs {
+			if claimed[i] || inWrapper[i] || !strings.Contains(p.Cmdline, needle) {
+				continue
+			}
+			claimed[i] = true
+			return true
+		}
+		for _, w := range wrappers {
+			if w.claimed {
+				continue
+			}
+			if w.load(probe); w.readable && strings.Contains(w.script, needle) {
+				w.claimed = true
+				return true
+			}
+		}
+		return false
+	}
+
+	bySpecificity := slices.Clone(entries)
+	slices.SortStableFunc(bySpecificity, func(a, b *bgEntry) int { return cmp.Compare(len(b.needle), len(a.needle)) })
+	for _, e := range bySpecificity {
+		e.matched = e.needle != "" && claim(e.needle)
+	}
+	claimUnreadableWrappers(entries, wrappers, probe)
+
+	for _, e := range entries {
+		e.out.record(e.id, e.matched, e.needle != "")
 	}
 	return out
+}
+
+// claimUnreadableWrappers lets each running shell whose command cannot be
+// read account for one entry that matched nothing, so that a running task is
+// not retired for good, nor aged out by the TTL, on missing evidence. A shell
+// whose command WAS read and matched nothing is some other command, and
+// accounts for none.
+//
+// The shell may just as well be a foreground call, so an entry is only held
+// by one that was already running when the entry was last stamped: the
+// launch hook fires after the fork. A finished entry then lingers no longer
+// than the calls that overlapped it, however many follow.
+//
+// Entries go oldest stamp first, as those have the fewest shells to choose
+// from. Which entry a shell stands for is a guess when their starts are close
+// together or an entry was re-stamped since, but the number kept is right.
+// The ones too generic to match on go last: they are not retired either
+// way.
+func claimUnreadableWrappers(entries []*bgEntry, wrappers []*envWrapper, probe envWrapperProbe) {
+	var open []*bgEntry
+	for _, e := range entries {
+		if !e.matched {
+			open = append(open, e)
+		}
+	}
+	if len(open) == 0 {
+		return
+	}
+	type candidate struct {
+		w       *envWrapper
+		started time.Time // zero when unknown
+	}
+	var free []candidate
+	for _, w := range wrappers {
+		if w.claimed {
+			continue
+		}
+		if w.load(probe); w.readable {
+			continue
+		}
+		started, _ := probe.startedAt(w.pids[0])
+		free = append(free, candidate{w, started})
+	}
+	// Latest start first: an entry's own shell is the last to have started
+	// before its launch stamp.
+	slices.SortStableFunc(free, func(a, b candidate) int { return b.started.Compare(a.started) })
+	slices.SortStableFunc(open, func(a, b *bgEntry) int {
+		if (a.needle == "") != (b.needle == "") {
+			if a.needle == "" {
+				return 1
+			}
+			return -1
+		}
+		return a.seen.Compare(b.seen)
+	})
+	for _, e := range open {
+		for _, c := range free {
+			if c.w.claimed || c.started.After(e.seen.Add(envWrapperStartSlack)) {
+				continue
+			}
+			c.w.claimed, e.matched = true, true
+			break
+		}
+	}
 }
 
 // record files one entry's verdict into the right bucket.
 func (v *BgShellLiveness) record(id string, matched, decided bool) {
 	switch {
-	case !decided:
-		v.Undecided = append(v.Undecided, id)
 	case matched:
 		v.Alive = append(v.Alive, id)
+	case !decided:
+		v.Undecided = append(v.Undecided, id)
 	default:
 		v.Dead = append(v.Dead, id)
 	}
@@ -159,7 +266,7 @@ func sortedKeys[V any](m map[string]V) []string {
 //
 // Three things stop the whole command from being usable as-is:
 //
-//   - SINGLE QUOTES. The harness wraps the command in a single-quoted
+//   - SINGLE QUOTES. In either form the harness wraps the command in a single-quoted
 //     `eval '<command>'`, so any single quote inside it is rewritten as
 //     '"'"' and the original text no longer appears verbatim.
 //   - NEWLINES. A multi-line command survives intact in a Linux

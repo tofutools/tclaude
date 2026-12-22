@@ -77,7 +77,7 @@ func readProcCmdline(pid int) string {
 	return strings.Join(strings.FieldsFunc(string(data), func(r rune) bool { return r == 0 }), " ")
 }
 
-// descendantCommandLinesViaChildren walks DOWN from rootPID using the kernel's
+// descendantsViaChildren walks DOWN from rootPID using the kernel's
 // own child list — /proc/<pid>/task/<tid>/children — reading only the agent's
 // subtree instead of reconstructing it from every process on the host.
 //
@@ -97,7 +97,7 @@ func readProcCmdline(pid int) string {
 // process may fork or exit mid-walk, so this is a best-effort snapshot either
 // way. It matters little here — the thing being matched is a background shell
 // that outlives the turn, not something appearing and vanishing between reads.
-func descendantCommandLinesViaChildren(rootPID int) (out []string, ok bool, supported bool) {
+func descendantsViaChildren(rootPID int) (out []DescendantProcess, ok bool, supported bool) {
 	rootChildren, err := readProcChildren(rootPID)
 	if err != nil {
 		// The root's own children file is the support probe. A root that has
@@ -106,6 +106,10 @@ func descendantCommandLinesViaChildren(rootPID int) (out []string, ok bool, supp
 		return nil, false, false
 	}
 	visited := map[int]struct{}{rootPID: {}}
+	parent := make(map[int]int, len(rootChildren))
+	for _, kid := range rootChildren {
+		parent[kid] = rootPID
+	}
 	queue := rootChildren
 	for len(queue) > 0 && len(visited) < maxProcTreeNodes {
 		pid := queue[0]
@@ -115,11 +119,16 @@ func descendantCommandLinesViaChildren(rootPID int) (out []string, ok bool, supp
 		}
 		visited[pid] = struct{}{}
 		if cmd := readProcCmdline(pid); cmd != "" {
-			out = append(out, cmd)
+			out = append(out, DescendantProcess{PID: pid, Parent: parent[pid], Cmdline: cmd})
 		}
 		kids, err := readProcChildren(pid)
 		switch {
 		case err == nil:
+			for _, kid := range kids {
+				if _, known := parent[kid]; !known {
+					parent[kid] = pid
+				}
+			}
 			queue = append(queue, kids...)
 		case errors.Is(err, fs.ErrNotExist):
 			// The descendant exited between being named and being read. That

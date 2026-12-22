@@ -830,9 +830,16 @@ func ResetBgShellReconcileCacheForTest() {
 // so flow tests that exercise hook and lifecycle behavior do not depend on the
 // process tree of the harness running `go test`.
 func SetBgShellDescendantCommandLinesForTest(fn func(int) ([]string, bool)) func() {
-	previous := bgShellDescendantCommandLines
-	bgShellDescendantCommandLines = func(pid int, _ time.Time) ([]string, bool) { return fn(pid) }
-	return func() { bgShellDescendantCommandLines = previous }
+	previous := bgShellDescendants
+	bgShellDescendants = func(pid int, _ time.Time) ([]session.DescendantProcess, bool) {
+		cmdlines, ok := fn(pid)
+		var procs []session.DescendantProcess
+		for _, c := range cmdlines {
+			procs = append(procs, session.DescendantProcess{Cmdline: c})
+		}
+		return procs, ok
+	}
+	return func() { bgShellDescendants = previous }
 }
 
 // SetAccessRequestNotifyForTest captures the production access-request
@@ -3044,3 +3051,8 @@ func SetPushClockForTest(now func() time.Time) func() {
 // DrainPushForTest runs one pass of the push sender and returns how many
 // queued pushes it handled.
 func DrainPushForTest() int { return thePushSender.drain(context.Background()) }
+
+// AgentRestartIdleFailureForTest is the restart preflight's verdict on a row.
+func AgentRestartIdleFailureForTest(row *db.SessionRow) string {
+	return agentRestartIdleFailure(row, time.Now())
+}

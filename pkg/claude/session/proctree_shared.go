@@ -13,7 +13,7 @@ import (
 const procTableMaxAge = time.Second
 
 // hostProcTable is the process-wide shared snapshot behind
-// DescendantCommandLinesSince.
+// DescendantProcessesSince.
 var hostProcTable = newSharedProcTable(readProcTable, time.Now, procTableMaxAge)
 
 // sharedProcTable hands one process-table snapshot to every caller inside a

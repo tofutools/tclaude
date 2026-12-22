@@ -26,10 +26,16 @@ import "time"
 //	            └── <the command's own children, e.g. sleep 300>
 //
 // Unsandboxed, the bwrap hops are absent and the wrapper shell is a direct
-// child. Two properties hold either way and are what the matcher relies on:
-// the wrapper shell's own argv CONTAINS the command string the hook
-// recorded, and it lives for as long as the background task does. Nothing
-// here assumes a fixed depth — the walk is fully recursive — because the
+// child. The wrapper shell lives for as long as the background task does.
+//
+// Its argv does NOT always contain the command. Since about 2.1.354 Claude
+// Code starts some shells with the wrapper script in an environment variable,
+// and then the whole argv is
+//
+//	/bin/bash -c \eval "\builtin unset -v __CLAUDE_CC_COMMAND_TEXT; ${__CLAUDE_CC_COMMAND_TEXT?}"
+//
+// Both forms run side by side on one machine. See bgshell_env_wrapper.go for
+// how the second is matched. Nothing here assumes a fixed depth — the walk is fully recursive — because the
 // wrapper's distance below the harness varies with the sandbox posture, and
 // the recorded pid may be either the harness itself or the pane shell one
 // hop above it.
@@ -49,6 +55,22 @@ type procTable struct {
 	// unreadable (the process exited between the snapshot and the read, or
 	// belongs to another user).
 	cmdline func(pid int) string
+}
+
+// DescendantProcess is one process found below an agent.
+type DescendantProcess struct {
+	PID     int
+	Parent  int
+	Cmdline string // the full argv joined by spaces
+}
+
+// commandLines returns just the argv of each process.
+func commandLines(procs []DescendantProcess) []string {
+	var out []string
+	for _, p := range procs {
+		out = append(out, p.Cmdline)
+	}
+	return out
 }
 
 // ProcessTreeCommandLines returns the root process argv followed by every
@@ -99,17 +121,17 @@ func DescendantCommandLines(rootPID int) ([]string, bool) {
 	// 2-second poll. An agent's actual subtree is a handful of processes; the
 	// kernel can name its children directly, so ask for those instead. Falls
 	// back below on a kernel that cannot answer.
-	if out, ok, supported := descendantCommandLinesViaChildren(rootPID); supported {
-		return out, ok
+	if out, ok, supported := descendantsViaChildren(rootPID); supported {
+		return commandLines(out), ok
 	}
 	table, ok := readProcTable()
 	if !ok {
 		return nil, false
 	}
-	return descendantsIn(table, rootPID), true
+	return commandLines(descendantsIn(table, rootPID)), true
 }
 
-// DescendantCommandLinesSince is DescendantCommandLines for the
+// DescendantProcessesSince is DescendantCommandLines, with pids, for the
 // background-work reconcile, which runs for every agent with tracked
 // shells on every dashboard poll and reaper tick. Where the subtree has to
 // be read out of a host-wide snapshot (macOS's `ps`, or a Linux kernel
@@ -126,11 +148,11 @@ func DescendantCommandLines(rootPID int) ([]string, bool) {
 //
 // The Linux children walk is per-subtree and cheap already, so it is not
 // shared and ignores notBefore.
-func DescendantCommandLinesSince(rootPID int, notBefore time.Time) ([]string, bool) {
+func DescendantProcessesSince(rootPID int, notBefore time.Time) ([]DescendantProcess, bool) {
 	if rootPID <= 0 || !IsProcessAlive(rootPID) {
 		return nil, false
 	}
-	if out, ok, supported := descendantCommandLinesViaChildren(rootPID); supported {
+	if out, ok, supported := descendantsViaChildren(rootPID); supported {
 		return out, ok
 	}
 	table, ok := hostProcTable.get(notBefore)
@@ -141,19 +163,19 @@ func DescendantCommandLinesSince(rootPID int, notBefore time.Time) ([]string, bo
 }
 
 // descendantsIn walks table from rootPID down, breadth first, and returns
-// the argv of every process below it (rootPID excluded). Only rootPID's own
+// every process below it (rootPID excluded), parents before children. Only rootPID's own
 // subtree is visited, so two agents whose shells run identical commands
 // never see, and so never claim, each other's processes; a shell launched
 // for a sub-agent is a descendant of the same harness and is found at
 // whatever depth it sits.
-func descendantsIn(table procTable, rootPID int) []string {
+func descendantsIn(table procTable, rootPID int) []DescendantProcess {
 	children := make(map[int][]int, len(table.parent))
 	for pid, ppid := range table.parent {
 		if pid != ppid {
 			children[ppid] = append(children[ppid], pid)
 		}
 	}
-	var out []string
+	var out []DescendantProcess
 	visited := map[int]struct{}{rootPID: {}}
 	queue := append([]int(nil), children[rootPID]...)
 	for len(queue) > 0 && len(visited) < maxProcTreeNodes {
@@ -164,7 +186,7 @@ func descendantsIn(table procTable, rootPID int) []string {
 		}
 		visited[pid] = struct{}{}
 		if cmd := table.cmdline(pid); cmd != "" {
-			out = append(out, cmd)
+			out = append(out, DescendantProcess{PID: pid, Parent: table.parent[pid], Cmdline: cmd})
 		}
 		queue = append(queue, children[pid]...)
 	}

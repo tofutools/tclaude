@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -57,7 +58,22 @@ func bgTestCommand(marker string) string {
 // "the command finished" a half-truth.
 func startWrapperShell(t *testing.T, command string) (stop func()) {
 	t.Helper()
-	cmd := exec.Command("sh", "-c", command)
+	return startShellGroup(t, exec.Command("sh", "-c", command))
+}
+
+// startEnvWrapperShell launches command the way Claude Code 2.1.354 starts
+// some shells: a fixed argv, with the script in an environment variable.
+func startEnvWrapperShell(t *testing.T, command string) (stop func()) {
+	t.Helper()
+	cmd := exec.Command("/bin/bash", "-c",
+		`\eval "\builtin unset -v __CLAUDE_CC_COMMAND_TEXT; ${__CLAUDE_CC_COMMAND_TEXT?}"`)
+	cmd.Env = append(os.Environ(),
+		"__CLAUDE_CC_COMMAND_TEXT=true && eval '"+command+"' < /dev/null && pwd -P >| /dev/null")
+	return startShellGroup(t, cmd)
+}
+
+func startShellGroup(t *testing.T, cmd *exec.Cmd) (stop func()) {
+	t.Helper()
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	require.NoError(t, cmd.Start())
 	var once sync.Once
@@ -572,4 +588,106 @@ func TestDashboardSnapshot_BgShellCountNotShownForCodex(t *testing.T) {
 	member := findDashMember(fetchDashSnapshot(t, agentd.BuildDashboardHandlerForTest()), "squad", conv)
 	require.NotNil(t, member)
 	assert.Zero(t, member.State.BgShellCount, "Codex is unaffected by the background-shell badge")
+}
+
+// One session with a shell of each form Claude Code uses: the command in the
+// argv, and the command in an environment variable. Both stay badged and
+// block a restart for as long as they run, and each goes once it ends.
+func TestDashboardSnapshot_BgShellCountsBothWrapperForms(t *testing.T) {
+	const conv = "bgev-1111-2222-3333-4444"
+	const label = "spwn-bgev"
+
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	t.Cleanup(agentd.ResetBgShellReconcileCacheForTest)
+
+	f := newFlow(t)
+	f.HaveGroup("squad")
+	f.HaveAliveSession(conv, label, "tmux-bgev", f.TestCwd("bgev"))
+	f.HaveMember("squad", conv)
+	cwd := f.TestCwd("bgev")
+
+	marker := fmt.Sprintf("bgev-flow-%d", os.Getpid())
+	inArgv, inEnv := bgTestCommand(marker+"-argv"), bgTestCommand(marker+"-env")
+	stopArgv := startWrapperShell(t, inArgv)
+	stopEnv := startEnvWrapperShell(t, inEnv)
+
+	// The launch hook carries nothing about the form, so both are recorded.
+	require.NoError(t, session.ApplyHook(bgLaunchHook(conv, cwd, inArgv, "task-argv"), label))
+	require.NoError(t, session.ApplyHook(bgLaunchHook(conv, cwd, inEnv, "task-env"), label))
+	require.NoError(t, session.ApplyHook(session.HookCallbackInput{HookEventName: "Stop", ConvID: conv, Cwd: cwd}, label))
+	row, err := db.LoadSession(label)
+	require.NoError(t, err)
+	require.Len(t, db.ParseBgShellSet(row.BgShellsJSON), 2)
+
+	read := func() (*dashMember, *db.SessionRow) {
+		t.Helper()
+		row, err := db.LoadSession(label)
+		require.NoError(t, err)
+		row.PID = os.Getpid()
+		require.NoError(t, db.SaveSession(row))
+		agentd.ResetBgShellReconcileCacheForTest()
+		m := findDashMember(fetchDashSnapshot(t, agentd.BuildDashboardHandlerForTest()), "squad", conv)
+		require.NotNil(t, m)
+		row, err = db.LoadSession(label)
+		require.NoError(t, err)
+		return m, row
+	}
+	settlesAt := func(want int) (m *dashMember, row *db.SessionRow) {
+		t.Helper()
+		require.Eventually(t, func() bool {
+			m, row = read()
+			return m.State.BgShellCount == want
+		}, 10*time.Second, 50*time.Millisecond, "never settled at %d\n%s", want, descendantDump())
+		return m, row
+	}
+
+	for i := range 3 {
+		m, row := read()
+		require.Equal(t, 2, m.State.BgShellCount, "poll %d\n%s", i, descendantDump())
+		assert.Equal(t, session.StatusMainAgentIdle, m.State.Status)
+		assert.Contains(t, agentd.AgentRestartIdleFailureForTest(row), "2 background shell command(s) still running")
+	}
+
+	stopArgv()
+	_, row = settlesAt(1)
+	if runtime.GOOS == "linux" { // elsewhere the command is unreadable, and which entry stays is a guess
+		assert.Contains(t, db.ParseBgShellSet(row.BgShellsJSON), "task-env")
+	}
+	assert.Contains(t, agentd.AgentRestartIdleFailureForTest(row), "1 background shell command(s) still running")
+
+	stopEnv()
+	m, row := settlesAt(0)
+	assert.Equal(t, session.StatusIdle, m.State.Status)
+	assert.Empty(t, db.ParseBgShellSet(row.BgShellsJSON))
+}
+
+// A shell whose command cannot be read is re-stamped like any other running
+// one, so it does not age out through the TTL.
+func TestDashboardSnapshot_BgShellUnreadableCommandDoesNotAgeOut(t *testing.T) {
+	const conv = "bgtt-1111-2222-3333-4444"
+	const label = "spwn-bgtt"
+
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	t.Cleanup(agentd.ResetBgShellReconcileCacheForTest)
+	stubLiveBgShellCommands(t,
+		`/bin/bash -c \eval "\builtin unset -v __CLAUDE_CC_COMMAND_TEXT; ${__CLAUDE_CC_COMMAND_TEXT?}"`)
+
+	f := newFlow(t)
+	f.HaveGroup("squad")
+	f.HaveAliveSession(conv, label, "tmux-bgtt", f.TestCwd("bgtt"))
+	f.HaveMember("squad", conv)
+
+	stale := time.Now().Add(-db.BgShellTTL + time.Minute)
+	row, err := db.LoadSession(label)
+	require.NoError(t, err)
+	row.BgShellsJSON = db.BgShellSet{}.Add("task-1", "npm run dev", stale).Encode()
+	require.NoError(t, db.SaveSession(row))
+
+	m := findDashMember(fetchDashSnapshot(t, agentd.BuildDashboardHandlerForTest()), "squad", conv)
+	require.NotNil(t, m)
+	assert.Equal(t, 1, m.State.BgShellCount)
+	row, err = db.LoadSession(label)
+	require.NoError(t, err)
+	seen := db.ParseBgShellSet(row.BgShellsJSON)["task-1"].Seen
+	assert.WithinDuration(t, time.Now(), seen, time.Minute, "re-stamped, not left to expire")
 }
