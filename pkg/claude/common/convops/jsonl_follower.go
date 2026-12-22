@@ -500,12 +500,24 @@ var OnTranscriptFactsRecorded func(convID string)
 // recordTranscriptFacts writes the follower's facts for this conversation:
 // the only path by which hook handling learns anything from a transcript.
 func (c *ConvFollower) recordTranscriptFacts() {
-	if err := db.UpsertConvTranscriptFacts(c.f.facts); err != nil {
-		slog.Warn("conv_index: failed to record transcript facts", "conv_id", c.convID, "error", err)
+	recordTranscriptFacts(&c.f.facts)
+}
+
+// recordTranscriptFacts writes a scan's transcript facts and tells
+// OnTranscriptFactsRecorded. Every path that folds a whole transcript
+// records them (the follower, and the one-shot and bulk index scans the
+// daemon's startup uses), so a file changed while the daemon was down has
+// facts too. nil (the file could not be read) records nothing.
+func recordTranscriptFacts(facts *db.ConvTranscriptFacts) {
+	if facts == nil || facts.ConvID == "" {
+		return
+	}
+	if err := db.UpsertConvTranscriptFacts(*facts); err != nil {
+		slog.Warn("conv_index: failed to record transcript facts", "conv_id", facts.ConvID, "error", err)
 		return
 	}
 	if hook := OnTranscriptFactsRecorded; hook != nil {
-		hook(c.convID)
+		hook(facts.ConvID)
 	}
 }
 

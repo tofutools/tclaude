@@ -26,7 +26,6 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/tofutools/tclaude/pkg/claude/common/agentipc"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
-	"github.com/tofutools/tclaude/pkg/claude/common/convops"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/terminal"
 	"github.com/tofutools/tclaude/pkg/claude/session"
@@ -905,11 +904,6 @@ func runServe(p *serveParams) error {
 	// conversation .jsonl files change, so the dashboard (and any other
 	// reader) can trust cached rows instead of re-stat+reparsing each
 	// .jsonl on every access. Shares the daemon-wide stop channel.
-	//
-	// The same follower records the transcript facts hooks read instead of
-	// transcripts; a held compaction a hook could not decide yet is settled
-	// here once the follower has folded far enough.
-	convops.OnTranscriptFactsRecorded = session.SettleHeldReinjectionsFromFacts
 	startConvMonitor(cronStop)
 
 	// Web Push: send the pushes notifications queue for the operator's

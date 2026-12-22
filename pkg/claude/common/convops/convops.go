@@ -307,7 +307,8 @@ func LoadSessionsIndexWithOptions(projectPath string, opts LoadSessionsIndexOpti
 			"project", filepath.Base(projectPath),
 			"reason", scanReason(dbByID[convID], opts.ForceRescan))
 
-		scanned, scanComplete := parseJSONLSession(filePath, convID)
+		scanned, scanComplete, facts := parseJSONLSessionFacts(filePath, convID)
+		recordTranscriptFacts(facts)
 		if scanned == nil {
 			// File has no useful data (e.g., only file-history-snapshot lines).
 			// Store a stub so we don't rescan on every startup.
@@ -564,15 +565,22 @@ var interruptMarkers = map[string]bool{
 // unobserved rows, so rebuilding from a truncated set would drop real
 // branches.
 func parseJSONLSession(filePath, sessionID string) (*SessionEntry, bool) {
+	entry, complete, _ := parseJSONLSessionFacts(filePath, sessionID)
+	return entry, complete
+}
+
+// parseJSONLSessionFacts is parseJSONLSession that also returns the
+// transcript facts the scan folded (nil when the file could not be read).
+func parseJSONLSessionFacts(filePath, sessionID string) (*SessionEntry, bool, *db.ConvTranscriptFacts) {
 	file, err := os.Open(filePath)
 	if err != nil {
-		return nil, false
+		return nil, false, nil
 	}
 	defer func() { _ = file.Close() }()
 
 	info, err := file.Stat()
 	if err != nil {
-		return nil, false
+		return nil, false, nil
 	}
 
 	// Drive the same forward accumulator the incremental follower uses, so
@@ -597,7 +605,8 @@ func parseJSONLSession(filePath, sessionID string) (*SessionEntry, bool) {
 			"conv_id", sessionID, "error", scanErr)
 	}
 
-	return state.finalize(info), scanComplete
+	facts := state.transcriptFacts()
+	return state.finalize(info), scanComplete, &facts
 }
 
 // IsSystemInjectedMessage returns true if the text is a system-injected
@@ -793,12 +802,15 @@ func ScanAndUpsertFile(filePath string) *SessionEntry {
 		if os.IsNotExist(err) {
 			_ = db.DeleteConvIndex(convID)
 			_ = db.DeleteConvBranchHistory(convID)
+			_ = db.DeleteConvTranscriptFacts(convID)
 		}
 		return nil
 	}
 
-	scanned, scanComplete := parseJSONLSession(filePath, convID)
-	return upsertScanResult(filePath, convID, projectDir, info, scanned, scanComplete)
+	scanned, scanComplete, facts := parseJSONLSessionFacts(filePath, convID)
+	entry := upsertScanResult(filePath, convID, projectDir, info, scanned, scanComplete)
+	recordTranscriptFacts(facts)
+	return entry
 }
 
 // upsertScanResult writes a completed scan (from either the full

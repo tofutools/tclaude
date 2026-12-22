@@ -215,6 +215,9 @@ func isConvTransitionStart(input HookCallbackInput) bool {
 // conv it was copied from (the derived-from source) and its session name
 // (the `agent-name` record).
 type convTranscriptHead struct {
+	// recorded: the follower has recorded facts for the conv at all. When
+	// it has not, nothing below is known yet (see holdUndecidedHook).
+	recorded       bool
 	continuation   bool
 	backgroundCopy bool
 	parentConv     string
@@ -257,6 +260,7 @@ func readConvTranscriptHead(input HookCallbackInput, state *SessionState) convTr
 	if err != nil || facts == nil {
 		return head
 	}
+	head.recorded = true
 	if facts.DerivedBackground {
 		// A background copy also carries the continuation marker, since its
 		// history is the parent's; it is a fork child, never a continuation.
