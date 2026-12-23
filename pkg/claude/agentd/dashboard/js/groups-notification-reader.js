@@ -16,6 +16,7 @@ import { featureState, humanReadShared } from './peer-view-limits.js';
 import { LockReason } from './lock-reason.js';
 import { refreshPageNotifications } from './peer-notifications.js';
 import { senderOnline } from './message-access-dialog-model.js';
+import { LinkifiedBody } from './message-text.js';
 import { MessageDownloadMenu } from './message-download-menu.js';
 import { shellConfirm, shellToast } from './shell-state.js';
 import { Button } from './ui-components.js';
@@ -57,41 +58,6 @@ function remoteNodeName(remote) {
 
 async function postPeerJSON(url, body, fetchFn = fetch) {
   await requestJSON(url, { method: 'POST', body, fetchImpl: fetchFn });
-}
-
-function LinkifiedBody({ text }) {
-  const source = String(text ?? '');
-  const urlRe = /https?:\/\/[^\s<>"']+/g;
-  const parts = [];
-  let last = 0;
-  let match;
-  while ((match = urlRe.exec(source)) !== null) {
-    if (match.index > last) parts.push(source.slice(last, match.index));
-    let url = match[0];
-    let trail = '';
-    for (;;) {
-      const ch = url[url.length - 1];
-      if (".,;:!?'\"".includes(ch)) {
-        trail = ch + trail;
-        url = url.slice(0, -1);
-        continue;
-      }
-      if (ch === ')' || ch === ']') {
-        const open = ch === ')' ? '(' : '[';
-        if (url.split(ch).length > url.split(open).length) {
-          trail = ch + trail;
-          url = url.slice(0, -1);
-          continue;
-        }
-      }
-      break;
-    }
-    if (url) parts.push(html`<a href=${url} target="_blank" rel="noopener noreferrer">${url}</a>`);
-    if (trail) parts.push(trail);
-    last = match.index + match[0].length;
-  }
-  if (last < source.length) parts.push(source.slice(last));
-  return html`<${Fragment}>${parts}</${Fragment}>`;
 }
 
 function senderMessages(sender, snapshot) {
@@ -387,7 +353,7 @@ export function GroupsNotificationReader({
         <div class="human-notification-drawer-date">${created}${created ? ` · ${relTime(message.created_at)}` : ''}</div>
         <div class="human-notification-drawer-body">${bodilessNotice(message)
           ? html`<span class="notification-bodiless">${bodilessNotice(message)}</span>`
-          : html`<${LinkifiedBody} text=${message.body || ''} />`}</div>
+          : html`<${LinkifiedBody} text=${message.body || ''} fileLinks=${message.file_links} />`}</div>
         <${Attachment} message=${message} />
       </div>
     </div>

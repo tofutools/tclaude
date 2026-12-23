@@ -930,6 +930,19 @@ button.tool:where(:hover) { background: var(--ui-bg-hover); }
    (`notify-human --subject … --attach …`, where the file IS the message).
    Muted and italic so it reads as the reader speaking, not as agent text. */
 .notification-bodiless { color: #7d8590; font-style: italic; }
+/* A file on tclaude's machine that a notification's text names (message-text.js). */
+.file-link a { font-weight: 600; overflow-wrap: anywhere; }
+.file-link a[aria-busy="true"] { opacity: .6; }
+.file-link-path { color: var(--ui-muted-text); font-family: ui-monospace, monospace; font-size: .85em; overflow-wrap: anywhere; }
+.file-link-size { color: var(--ui-muted-text); font-size: .85em; white-space: nowrap; }
+.file-link-play {
+  padding: 1px 8px; border: 1px solid var(--ui-line); border-radius: 6px; cursor: pointer;
+  background: var(--ui-card-inset-bg); color: var(--ui-text); font: inherit; font-size: .85em; white-space: nowrap;
+}
+.file-link-play:hover, .file-link-play:focus-visible { border-color: var(--ui-focus); }
+.file-link-problem { color: #d29922; font-size: .9em; }
+:is(.decision-form-body, .companion-decision-body) a { color: var(--ui-focus); text-decoration: none; overflow-wrap: anywhere; }
+:is(.decision-form-body, .companion-decision-body) a:hover { text-decoration: underline; }
 .mail-attachment { margin-top: 14px; padding: 10px 12px; display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
 .mail-attachment a { color: #58a6ff; font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
 .mail-attachment a:hover { text-decoration: underline; }

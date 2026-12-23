@@ -28,6 +28,8 @@ export function attachmentHrefByID(messageID, attachment) {
 // URLs the peer sends name its own routes, which on this origin would read
 // this node's files.
 export function withPeerAttachments(nodeID, message, agentMail = false) {
+  // A peer sends no file links; one that did would name this node's files.
+  if (nodeID && message?.file_links) message = { ...message, file_links: undefined };
   const list = messageAttachments(message);
   if (!nodeID || !list.length) return message;
   const route = agentMail ? 'peer-agent-attachments' : 'peer-attachments';

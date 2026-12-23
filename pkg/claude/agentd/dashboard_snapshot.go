@@ -223,6 +223,12 @@ func handleDashboardSnapshot(w http.ResponseWriter, r *http.Request) {
 	attachSnapshotCollected(&out, c, p)
 	attachSnapshotPRLists(&out, prs, p.cfg)
 	attachSnapshotLiveState(&out, p.cfg, aliveSessions)
+	if isPeerSnapshot(r) {
+		// Paths on this machine, and links only this node's dashboard serves.
+		for i := range out.Messages {
+			out.Messages[i].FileLinks = nil
+		}
+	}
 	// The origins are the pages' keys: the local dashboard only, never a
 	// peer's snapshot, restricted or not.
 	if !isPeerSnapshot(r) {

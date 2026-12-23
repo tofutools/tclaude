@@ -111,6 +111,7 @@
 /* Off, but a tap says why (phone-mail-island.js whyNotLive). */
 :root[data-layout="phone"] .phone-mail-terminal[aria-disabled="true"] { opacity: .45; cursor: default; }
 :root[data-layout="phone"] .phone-mail-read .mail-reader-body { font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; }
+:root[data-layout="phone"] .file-link-play { min-height: 40px; padding: 0 14px; border-radius: 10px; }
 :root[data-layout="phone"] .phone-mail-read .mail-decision { margin-top: 14px; }
 :root[data-layout="phone"] .phone-mail-attachments { display: flex; flex-direction: column; gap: 14px; margin-top: 16px; }
 :root[data-layout="phone"] .phone-mail-attachment { margin: 0; }

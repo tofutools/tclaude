@@ -29,6 +29,7 @@ import { AttachmentViewer, viewerKind } from './attachment-viewer.js';
 import { messageFileSource } from './attachment-source.js';
 import { postDismiss } from './decision-dismiss.js';
 import { attachmentSize, messageAttachments } from './human-attachments.js';
+import { LinkifiedBody } from './message-text.js';
 import { Dialog } from './ui-dialog.js';
 import { shellConfirm } from './shell-state.js';
 import { useGuardedOverlayClose } from './management-overlay.js';
@@ -280,7 +281,7 @@ export function DecisionForm({ decision, fetchImpl, notify, from = '', onDone = 
     </div>`;
   };
   return html`<div class="decision-form" data-decision=${decision.id} onKeyDown=${onKeyDown}>
-    ${decision.body && decision.body !== decision.subject && html`<p class="decision-form-body">${decision.body}</p>`}
+    ${decision.body && decision.body !== decision.subject && html`<p class="decision-form-body"><${LinkifiedBody} text=${decision.body} fileLinks=${decision.file_links} /></p>`}
     ${others > 0 && html`<div class="decision-form-files" role="group" aria-label="Attached files">
       <div class="ui-eyebrow">${pictured.length ? 'Other attachments' : 'Attachments'} · ${filesLabel(split)}</div>
       ${split.media.length > 0 && html`<div class="decision-gallery">

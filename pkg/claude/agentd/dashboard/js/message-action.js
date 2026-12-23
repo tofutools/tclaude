@@ -7,6 +7,7 @@
 import { h } from 'preact';
 import { useState } from 'preact/hooks';
 import htm from 'htm';
+import { LinkifiedBody } from './message-text.js';
 import { openDrawingBoardPane } from './drawing-board-overlay-state.js';
 import { shellToast } from './shell-state.js';
 import { openWebTermPane } from './terminals-tab.js';
@@ -102,7 +103,7 @@ export function ActionCard({ message, notify, fetchImpl = (...args) => globalThi
   return html`<div class="companion-decision companion-action" role="group" aria-label=${`Action: ${heading}`}>
     <div class="companion-approval-head"><b>${heading}</b>
       <button data-ui-exempt type="button" class="companion-action-dismiss" aria-label=${`Dismiss ${heading}`} title="Mark this message read. It stays in Messages." onClick=${dismiss}>×</button></div>
-    ${message.body && message.body !== message.subject && html`<p class="companion-decision-body">${message.body}</p>`}
+    ${message.body && message.body !== message.subject && html`<p class="companion-decision-body"><${LinkifiedBody} text=${message.body} fileLinks=${message.file_links} /></p>`}
     <${MessageAction} message=${message} buttonClass="companion-primary" toast=${notify} openers=${openers} fetchImpl=${fetchImpl} onDone=${() => setGone(true)} />
   </div>`;
 }

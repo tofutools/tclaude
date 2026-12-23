@@ -260,7 +260,7 @@ func handleNotifyHuman(w http.ResponseWriter, r *http.Request) {
 	}
 	dispatchHumanFor(notify.DecisionLink(id), m.Options)(callerConv, fromTitle, groupName, body.Subject, body.Body)
 	mirrorHumanMessage(id)
-	writeJSON(w, http.StatusOK, map[string]any{"id": id, "delivered": true})
+	notifyHumanSent(w, id, callerConv, body.Body, nil)
 }
 
 // handleNotifyHumanAttachment receives the published artifact(s) plus base64url
@@ -416,9 +416,7 @@ func handleNotifyHumanAttachment(w http.ResponseWriter, r *http.Request) {
 	for _, a := range attachments {
 		names = append(names, a.Filename)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"id": id, "delivered": true, "attachment": names[0], "attachments": names,
-	})
+	notifyHumanSent(w, id, callerConv, meta.Body, map[string]any{"attachment": names[0], "attachments": names})
 }
 
 // errBadNotifyHumanUpload marks a malformed upload — the sender's fault, so it
@@ -905,6 +903,9 @@ type dashboardHumanMessage struct {
 	// Action is the message's one action link, a Collab surface like a
 	// decision. Not offered on a peer's view of this node.
 	Action *dashboardHumanMessageAction `json:"action,omitempty"`
+	// FileLinks are the files on this machine the body links
+	// (human_file_links.go). Never in a peer's view of this node.
+	FileLinks []dashboardFileLink `json:"file_links,omitempty"`
 	// ProcessRun is the run a process decision is about: a run concern's
 	// card has no agent sender, the daemon answers it (process_oversight_card.go).
 	ProcessRun string `json:"process_run,omitempty"`
@@ -1485,6 +1486,7 @@ func humanMessageViews(rows []*db.HumanMessage) ([]dashboardHumanMessage, int) {
 			view.Options, view.Recommended = m.Options, m.Recommended
 		}
 		view.Action = humanActionView(m, actionDirs)
+		view.FileLinks = humanFileLinkViews(m)
 		if card, ok := processCards[m.ID]; ok {
 			view.ProcessCard = &dashboardProcessCard{Outputs: card.Outputs, Passing: card.Passing}
 		}
@@ -1517,6 +1519,7 @@ func humanMessageViews(rows []*db.HumanMessage) ([]dashboardHumanMessage, int) {
 //	/api/human-messages/{id}/attachments/{attachmentID}  one specific file
 //	/api/human-messages/{id}/attachment                  the first file (legacy)
 //	/api/human-messages/{id}/export                      the whole message (human_message_export.go)
+//	/api/human-messages/{id}/file-links/{n}              a file its text links (human_file_links.go)
 func handleDashboardHumanMessageAttachment(w http.ResponseWriter, r *http.Request) {
 	if !checkDashboardAuth(w, r) {
 		return
@@ -1529,6 +1532,10 @@ func handleDashboardHumanMessageAttachment(w http.ResponseWriter, r *http.Reques
 	}
 	if messageID, ok := parseHumanMessageExportPath(r.URL.Path); ok {
 		serveHumanMessageExport(w, r, messageID)
+		return
+	}
+	if messageID, index, ok := parseHumanFileLinkPath(r.URL.Path); ok {
+		handleHumanFileLink(w, r, messageID, index)
 		return
 	}
 	messageID, attachmentID, ok := parseHumanMessageAttachmentPath(r.URL.Path)
