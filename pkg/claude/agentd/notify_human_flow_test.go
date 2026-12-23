@@ -199,6 +199,54 @@ func TestNotifyHuman_ZeroByteAttachmentsConsumeCountQuota(t *testing.T) {
 	require.Equal(t, http.StatusRequestEntityTooLarge, second.Code, second.Body.String())
 }
 
+// Each limit names itself, its value, the use and what raises it. A total
+// limit says how much all agents store, and nothing else about them.
+func TestNotifyHuman_AttachmentQuotaNamesTheLimit(t *testing.T) {
+	for _, tc := range []struct {
+		name                   string
+		agentBytes, totalBytes int64
+		agentFiles, totalFiles int
+		want, flag, variable   string
+	}{
+		{"bytes per agent", 6, 100, 10, 10, "this agent has 4 bytes stored and the upload adds 5 bytes, but the per-agent limit is 6 bytes",
+			"--attachment-max-bytes-per-agent", "TCLAUDE_ATTACHMENT_MAX_BYTES_PER_AGENT"},
+		{"bytes total", 100, 10, 10, 10, "all agents together have 7 bytes stored and the upload adds 5 bytes, but the total limit is 10 bytes",
+			"--attachment-max-bytes-total", "TCLAUDE_ATTACHMENT_MAX_BYTES_TOTAL"},
+		{"files per agent", 100, 100, 1, 10, "this agent has 1 file stored and the upload adds 1 file, but the per-agent limit is 1 file",
+			"--attachment-max-files-per-agent", "TCLAUDE_ATTACHMENT_MAX_FILES_PER_AGENT"},
+		{"files total", 100, 100, 10, 2, "all agents together have 2 files stored and the upload adds 1 file, but the total limit is 2 files",
+			"--attachment-max-files-total", "TCLAUDE_ATTACHMENT_MAX_FILES_TOTAL"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFlow(t)
+			const conv, other = "qnam-1111-2222-3333-4444", "qoth-1111-2222-3333-4444"
+			f.HaveConvWithTitle(conv, "quota-namer")
+			f.HaveConvWithTitle(other, "secret-neighbour")
+			for _, c := range []string{conv, other} {
+				require.NoError(t, db.GrantAgentPermission(c, agentd.PermHumanNotify, "test"))
+			}
+			require.Equal(t, http.StatusOK, postNotifyAttachment(t, f.Mux, conv, "mine.txt", "1234").Code)
+			require.Equal(t, http.StatusOK, postNotifyAttachment(t, f.Mux, other, "theirs.txt", "123").Code)
+			t.Cleanup(agentd.SetHumanMessageAttachmentQuotasForTest(tc.agentBytes, tc.totalBytes, tc.agentFiles, tc.totalFiles))
+
+			rec := postNotifyAttachment(t, f.Mux, conv, "more.txt", "12345")
+			require.Equal(t, http.StatusRequestEntityTooLarge, rec.Code, rec.Body.String())
+			var refusal struct {
+				Code  string `json:"code"`
+				Error string `json:"error"`
+			}
+			testharness.DecodeJSON(t, rec, &refusal)
+			assert.Equal(t, "quota", refusal.Code)
+			assert.Contains(t, refusal.Error, tc.want)
+			assert.Contains(t, refusal.Error, tc.flag)
+			assert.Contains(t, refusal.Error, tc.variable)
+			assert.Equal(t, 1, strings.Count(refusal.Error, "--attachment-max-"), "only the limit that was hit: %s", refusal.Error)
+			assert.NotContains(t, rec.Body.String(), "secret-neighbour")
+			assert.NotContains(t, rec.Body.String(), "theirs.txt")
+		})
+	}
+}
+
 func TestNotifyHuman_AttachmentContentTypeBounded(t *testing.T) {
 	f := newFlow(t)
 	const conv = "ctyp-1111-2222-3333-4444"

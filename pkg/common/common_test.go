@@ -132,6 +132,18 @@ func TestParseSize_WithWhitespace(t *testing.T) {
 	}
 }
 
+// A size past int64 is an error on every architecture, never a wrapped or
+// clamped number.
+func TestParseSize_TooLarge(t *testing.T) {
+	for _, in := range []string{"9223372036854775808", "8388608TiB", "99999999999999999999GiB"} {
+		_, err := ParseSize(in)
+		assert.ErrorContains(t, err, "too large", in)
+	}
+	got, err := ParseSize("8388607TiB")
+	assert.NoError(t, err)
+	assert.Equal(t, 8388607*TB, got)
+}
+
 // The IEC "i" infix ("KiB", "MiB", "GiB", "TiB") is accepted and parses
 // identically to the plain form — tclaude's units are binary throughout.
 func TestParseSize_IECInfix(t *testing.T) {

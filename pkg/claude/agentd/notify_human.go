@@ -178,19 +178,9 @@ const maxNotifyHumanAttachmentsPerMessage = 20
 
 var (
 	humanMessageAttachmentsMu             sync.Mutex
-	humanMessageAttachmentCleanupInterval       = 10 * time.Minute
-	humanMessageAttachmentUploadTimeout         = 5 * time.Minute
-	humanMessageAttachmentUploadSlot            = make(chan struct{}, 1)
-	errHumanMessageAttachmentQuota              = errors.New("human message attachment storage quota exceeded")
-	maxHumanMessageAttachmentSenderBytes  int64 = 512 << 20 // 512 MiB per stable agent
-	maxHumanMessageAttachmentTotalBytes   int64 = 2 << 30   // 2 GiB daemon-wide
-	// Count quotas guard database rows and filesystem inodes, not bytes. They
-	// are per-FILE, and one notification may now publish up to
-	// maxNotifyHumanAttachmentsPerMessage of them, so they are sized so that a
-	// sender still gets roughly the same number of NOTIFICATIONS as when an
-	// attachment was always a single artifact.
-	maxHumanMessageAttachmentSenderCount = 1000
-	maxHumanMessageAttachmentTotalCount  = 10000
+	humanMessageAttachmentCleanupInterval = 10 * time.Minute
+	humanMessageAttachmentUploadTimeout   = 5 * time.Minute
+	humanMessageAttachmentUploadSlot      = make(chan struct{}, 1)
 )
 
 // humanMessageAttachmentStartUploadTimer is a test seam around the upload's
@@ -596,19 +586,21 @@ func checkHumanMessageAttachmentQuota(agentID, convID string, incoming int64, in
 	if incomingFiles < 1 {
 		incomingFiles = 1
 	}
-	if totalCount+incomingFiles > maxHumanMessageAttachmentTotalCount ||
-		senderCount+incomingFiles > maxHumanMessageAttachmentSenderCount ||
-		quotaWouldExceed(totalBytes, incoming, maxHumanMessageAttachmentTotalBytes) ||
-		quotaWouldExceed(senderBytes, incoming, maxHumanMessageAttachmentSenderBytes) {
-		return errHumanMessageAttachmentQuota
-	}
-	return nil
+	return humanMessageAttachmentLimits.check(
+		attachmentLimits{
+			attachmentBytesPerAgent: senderBytes, attachmentBytesTotal: totalBytes,
+			attachmentFilesPerAgent: int64(senderCount), attachmentFilesTotal: int64(totalCount),
+		},
+		attachmentLimits{
+			attachmentBytesPerAgent: incoming, attachmentBytesTotal: incoming,
+			attachmentFilesPerAgent: int64(incomingFiles), attachmentFilesTotal: int64(incomingFiles),
+		})
 }
 
 func writeHumanMessageAttachmentQuotaError(w http.ResponseWriter, err error) {
-	if errors.Is(err, errHumanMessageAttachmentQuota) {
-		writeError(w, http.StatusRequestEntityTooLarge, "quota",
-			"attachment storage quota is full; delete older message attachments first")
+	var quota *attachmentQuotaError
+	if errors.As(err, &quota) {
+		writeError(w, http.StatusRequestEntityTooLarge, "quota", quota.Error())
 		return
 	}
 	writeError(w, http.StatusInternalServerError, "io", err.Error())

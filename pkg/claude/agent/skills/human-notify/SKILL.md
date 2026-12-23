@@ -116,10 +116,12 @@ shows as a placeholder naming the host that the human must click to load, so
 prefer attaching the picture. The cap is
 256 MiB per published artifact. Deleting the message deletes the stored bytes.
 Top-level symlinks are rejected; pass the resolved path explicitly. Stored
-attachments are also capped at 512 MiB per stable agent and 2 GiB total, so
-delete older attachment messages before publishing when a quota is full. Count
-caps (1,000 published files per stable agent, 10,000 total) also apply,
-including to empty files.
+attachments are also capped, by default at 512 MiB and 1,000 files per stable
+agent and 2 GiB and 10,000 files in total; empty files count too. The operator
+can change these limits, so don't hold back an upload because of the defaults:
+a refused one names the limit it hit, its value, how much is stored, and the
+setting that raises it. Then delete older attachment messages, or ask the
+operator to raise the limit.
 
 ### Putting a decision to the human
 

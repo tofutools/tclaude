@@ -511,6 +511,41 @@ downloads; more than 20, or a directory, become a single zip (`--zip`,
 `--separate`, and `--name` control the shape). The body may be omitted
 when `--subject` and `--attach` are both present.
 
+#### Attachment storage limits
+
+agentd keeps the files until the message is deleted, up to four limits. Each
+is a flag of `tclaude agentd serve` (and `tclaude-agentd serve`) and an
+environment variable of the daemon:
+
+| Limit | Flag | Variable | Default |
+|---|---|---|---|
+| Bytes per agent | `--attachment-max-bytes-per-agent` | `TCLAUDE_ATTACHMENT_MAX_BYTES_PER_AGENT` | 512MiB |
+| Bytes in total | `--attachment-max-bytes-total` | `TCLAUDE_ATTACHMENT_MAX_BYTES_TOTAL` | 2GiB |
+| Files per agent | `--attachment-max-files-per-agent` | `TCLAUDE_ATTACHMENT_MAX_FILES_PER_AGENT` | 1000 |
+| Files in total | `--attachment-max-files-total` | `TCLAUDE_ATTACHMENT_MAX_FILES_TOTAL` | 10000 |
+
+- **Precedence:** the flag, then the variable, then the default. An empty
+  variable counts as unset.
+- **Values** must be above zero. A size is a plain number of bytes or has a
+  unit: `KiB`, `MiB`, `GiB`, `TiB` (`2GB` and `2g` mean `2GiB`). A file count
+  is a whole number.
+- **An invalid flag** stops the daemon at startup. **An invalid variable** does
+  not: that limit uses its default, and agentd logs an error that names the
+  variable. It is ignored when a valid flag sets the limit.
+- **A per-agent limit above the total** is accepted with a warning; the total
+  still applies.
+
+At startup agentd logs the limits in effect and where each came from, in the
+`attachment limits` line of `~/.tclaude/data/output.log`. The limits are read
+only at startup. When agentd runs as a service, set them in its unit or
+[launch profile](server/systemd.md#launch-profile). When you started it from a
+terminal, a restart from the dashboard or after a self-update keeps the flags
+and `TCLAUDE_` variables it already has, so to change a value in your shell
+profile, stop agentd and start it from a new terminal.
+
+A refused upload says which limit it hit, how much is stored, and what raises
+it.
+
 Repeat `--option` to put a decision to the human instead of only telling
 them something:
 

@@ -2,6 +2,7 @@ package common
 
 import (
 	"fmt"
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
@@ -83,10 +84,11 @@ func ParseSize(s string) (int64, error) {
 		return 0, fmt.Errorf("unknown unit: %q", unit)
 	}
 
-	result := int64(num * float64(multiplier))
-	if result < 0 {
-		return 0, fmt.Errorf("size cannot be negative")
+	// Converting a float above the int64 range gives a different wrong number
+	// on each CPU architecture, so check before the conversion.
+	size := num * float64(multiplier)
+	if size >= math.MaxInt64 {
+		return 0, fmt.Errorf("size too large: %q", s)
 	}
-
-	return result, nil
+	return int64(size), nil
 }

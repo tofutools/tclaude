@@ -263,6 +263,10 @@ Installation** (**Use what's running now** fills it from the running daemon),
 or with `tclaude service launch`. See
 [Launch profile](server/systemd.md#launch-profile).
 
+The limits on stored `notify-human` attachments have flags and environment
+variables of their own; see
+[Attachment storage limits](agents-and-groups.md#attachment-storage-limits).
+
 ### 4. The operator token
 
 The operator token (`tclo_…`) is how agentd knows that a command comes from
