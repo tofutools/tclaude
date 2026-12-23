@@ -29,6 +29,7 @@ import { AttachmentViewer, viewerKind } from './attachment-viewer.js';
 import { messageFileSource } from './attachment-source.js';
 import { postDismiss } from './decision-dismiss.js';
 import { attachmentSize, messageAttachments } from './human-attachments.js';
+import { LinkifiedBody } from './message-text.js';
 import { Dialog } from './ui-dialog.js';
 import { shellConfirm } from './shell-state.js';
 import { useGuardedOverlayClose } from './management-overlay.js';
@@ -251,6 +252,9 @@ export function DecisionForm({ decision, fetchImpl, notify, from = '', onDone = 
   const onKeyDown = (event) => {
     // Not while the attachment viewer is up over the form: its keys are its own.
     if (!keys || busy || viewing || event.ctrlKey || event.metaKey || event.altKey || event.target.closest?.('textarea, input[type="text"]')) return;
+    // A linked file's player opens inside the form too.
+    const overlay = event.target.closest?.('.modal-overlay');
+    if (overlay && event.currentTarget.contains(overlay)) return;
     const n = Number(event.key);
     if (Number.isInteger(n) && n >= 1 && n <= options.length) { event.preventDefault(); setChoice(n); }
   };
@@ -280,7 +284,7 @@ export function DecisionForm({ decision, fetchImpl, notify, from = '', onDone = 
     </div>`;
   };
   return html`<div class="decision-form" data-decision=${decision.id} onKeyDown=${onKeyDown}>
-    ${decision.body && decision.body !== decision.subject && html`<p class="decision-form-body">${decision.body}</p>`}
+    ${decision.body && decision.body !== decision.subject && html`<p class="decision-form-body"><${LinkifiedBody} text=${decision.body} fileLinks=${decision.file_links} /></p>`}
     ${others > 0 && html`<div class="decision-form-files" role="group" aria-label="Attached files">
       <div class="ui-eyebrow">${pictured.length ? 'Other attachments' : 'Attachments'} · ${filesLabel(split)}</div>
       ${split.media.length > 0 && html`<div class="decision-gallery">

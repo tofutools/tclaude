@@ -16,6 +16,7 @@ import { MarkdownAttachment } from './markdown-attachment.js';
 import { ROSTER_MAX } from './fused-mail-model.js';
 import { dismissedNote, postDismiss } from './decision-dismiss.js';
 import { DecisionDialog } from './decision-form.js';
+import { LinkifiedBody } from './message-text.js';
 import { MessageDownloadMenu } from './message-download-menu.js';
 import { openHumanReplyModal } from './message-access-dialog-controller.js';
 import { LockReason } from './lock-reason.js';
@@ -72,33 +73,6 @@ export function MessageAttachmentIndicator({ attachments }) {
       <span class="mail-row-attachment-count">${counts[kind]}</span>
     </span>`)}
   </span>`;
-}
-
-export function LinkifiedBody({ text }) {
-  const source = String(text ?? '');
-  const urlRe = /https?:\/\/[^\s<>"']+/g;
-  const parts = [];
-  let last = 0;
-  let match;
-  while ((match = urlRe.exec(source)) !== null) {
-    if (match.index > last) parts.push(source.slice(last, match.index));
-    let url = match[0];
-    let trail = '';
-    for (;;) {
-      const ch = url[url.length - 1];
-      if (".,;:!?'\"".includes(ch)) { trail = ch + trail; url = url.slice(0, -1); continue; }
-      if (ch === ')' || ch === ']') {
-        const open = ch === ')' ? '(' : '[';
-        if (url.split(ch).length > url.split(open).length) { trail = ch + trail; url = url.slice(0, -1); continue; }
-      }
-      break;
-    }
-    if (url) parts.push(html`<a href=${url} target="_blank" rel="noopener noreferrer">${url}</a>`);
-    if (trail) parts.push(trail);
-    last = match.index + match[0].length;
-  }
-  if (last < source.length) parts.push(source.slice(last));
-  return html`<${Fragment}>${parts}</${Fragment}>`;
 }
 
 // MessageAttachments lists a message's files under the reader body — a
@@ -349,14 +323,15 @@ export function MessageHeaders({ message, extra = null }) {
   </div>`;
 }
 
-// MessageBody is the reader's body: links clickable, everything else text.
+// MessageBody is the reader's body: links clickable (URLs, and the files a
+// notification names: message-text.js), everything else text.
 // agentMail swaps the notification's bodiless notice for agent mail's: a
 // message sent with only a file attached.
 export function MessageBody({ message, agentMail = false }) {
   const notice = bodilessNotice(message) && (agentMail ? 'No message text — see the attached file.' : bodilessNotice(message));
   return html`<div class="mail-reader-body">${notice
     ? html`<span class="notification-bodiless">${notice}</span>`
-    : html`<${LinkifiedBody} text=${message.body || ''} />`}</div>`;
+    : html`<${LinkifiedBody} text=${message.body || ''} fileLinks=${agentMail ? [] : message.file_links} />`}</div>`;
 }
 
 // SAFE_AGENT admits only a plain agent ID into a terminal request.

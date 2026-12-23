@@ -52,6 +52,7 @@ func notifyHumanCmd() *cobra.Command {
 		Long: "Sends a message to the human — it lands in the agentd dashboard's Messages tab, letting a coordinating agent reach the human off the busy terminal.\n\n" +
 			"Sending is gated: it passes for the human, for holders of the `human.notify` permission (which the human grants to a trusted coordinating agent such as the PO), and for any group owner (owning a group is a trusted coordinating role, so an owner may send slug or not). Agents with none of these are refused.\n\n" +
 			"Give the body inline or with --file (--file - reads stdin). Add --attach to publish a file or directory through agentd; the human gets a download button on the message. Repeat --attach for several files: up to 20 arrive as separate downloads (so an image stays viewable), while a directory or a larger set is packaged as one zip. --zip / --separate force either shape.\n\n" +
+			"For a file too big to attach, name it in the body by its absolute path, or as [label](file:///absolute/path). If you can read the file, and tclaude finds the same file at that path, the human gets a download link; the file is served from where it lies, so leave it there and do not change it afterwards. Otherwise the path stays plain text.\n\n" +
 			"The body may be omitted when the message is the attachment: --subject plus at least one --attach is a complete notification on its own. Either alone is not — a subject with nothing published, or a file with nothing naming it, is refused.\n\n" +
 			"Repeat --option to put a decision to the human instead of only informing them: the message shows the choices as buttons (in the companion window and in Messages), with --recommend marking the one you suggest. Their pick comes back to your inbox as a message starting \"Decision: <option>\", even if you are offline by then. Use it for taste and direction calls — which design, which trade-off — and attach a rendered mock with --attach when the choice is visual. Do not wait idle for the answer when there is other work.\n\n" +
 			"When each option stands for a picture (one design per option), pair them with --option-image N=FILE: the form shows those options as picture cards, each on its own image, and keeps other attachments in the gallery above. FILE is attached if no --attach names it; the attachments are then published as separate files, so --zip does not combine with it.\n\n" +
@@ -118,7 +119,8 @@ func runNotifyHuman(p *notifyHumanParams, stdin io.Reader, stdout, stderr io.Wri
 		}
 	}
 	var resp struct {
-		ID int64 `json:"id"`
+		ID        int64                 `json:"id"`
+		FileLinks *notifyHumanFileOffer `json:"file_links"`
 	}
 	if len(p.Attach) == 0 {
 		if strings.TrimSpace(p.Name) != "" {
@@ -131,9 +133,11 @@ func runNotifyHuman(p *notifyHumanParams, stdin io.Reader, stdout, stderr io.Wri
 		}
 		if len(p.Option) > 0 {
 			fmt.Fprintf(stdout, "Put the decision to the human (message #%d); their pick will arrive in your inbox.\n", resp.ID)
+			offerNotifyHumanFiles(resp.ID, resp.FileLinks, stdout, stderr)
 			return rcOK
 		}
 		fmt.Fprintf(stdout, "Notified the human (message #%d) — it will show in the dashboard Messages tab.\n", resp.ID)
+		offerNotifyHumanFiles(resp.ID, resp.FileLinks, stdout, stderr)
 		return rcOK
 	}
 	mode, modeRC := resolveNotifyHumanAttachMode(p, stderr)
@@ -171,6 +175,7 @@ func runNotifyHuman(p *notifyHumanParams, stdin io.Reader, stdout, stderr io.Wri
 		return MapDaemonErrorToRC(err)
 	}
 	fmt.Fprintf(stdout, "Notified the human (message #%d) with %s ready to download.\n", resp.ID, summary)
+	offerNotifyHumanFiles(resp.ID, resp.FileLinks, stdout, stderr)
 	return rcOK
 }
 

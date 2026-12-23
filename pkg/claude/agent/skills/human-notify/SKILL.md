@@ -123,6 +123,30 @@ a refused one names the limit it hit, its value, how much is stored, and the
 setting that raises it. Then delete older attachment messages, or ask the
 operator to raise the limit.
 
+### Linking a file too big to attach
+
+Name the file in the body by its absolute path. The human gets a download link,
+and a video or audio file plays in the dashboard. Nothing is copied:
+
+```bash
+tclaude agent notify-human "The recording is done: /home/me/out/demo.mp4"
+tclaude agent notify-human "[The recording](file:///home/me/out/demo.mp4) is done."
+```
+
+- Finish writing the file before you send, then leave it alone. A file that is
+  changed, replaced or deleted afterwards is no longer served.
+- Put it where tclaude sees it at the same path, such as your working directory.
+  A file in your sandbox's private `/tmp` stays plain text.
+- You must be able to read the file yourself, and it must not be empty. A
+  message links at most 10 files.
+- For a path with spaces, write `[label](</path/with a space.mp4>)`.
+- The output says which paths were *offered*. That does not mean the human has a
+  link: tclaude checks the file afterwards and never tells you the result. So
+  still say in words what the file is and where it lies.
+
+Attach small files instead (`--attach`): the human keeps those even if you
+delete yours.
+
 ### Putting a decision to the human
 
 When you need the human to choose — a design direction, a trade-off, which

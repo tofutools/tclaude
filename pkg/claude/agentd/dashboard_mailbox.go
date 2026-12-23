@@ -552,6 +552,9 @@ type mailboxMessage struct {
 	// Action is a notification's action link. A peer reading this mailbox never
 	// gets it: see peerMailboxReadKey.
 	Action *dashboardHumanMessageAction `json:"action,omitempty"`
+	// FileLinks are the files a notification's body links; like Action, never
+	// for a peer.
+	FileLinks []dashboardFileLink `json:"file_links,omitempty"`
 	// A notification's decision, as dashboardHumanMessage carries it, for the
 	// reader's buttons. A peer's reader shows them and answers on that node.
 	Options     []string `json:"options,omitempty"`
@@ -666,6 +669,7 @@ func handleDashboardMailbox(w http.ResponseWriter, r *http.Request) {
 		if r.Context().Value(peerMailboxReadKey{}) != nil {
 			for i := range p.Messages {
 				p.Messages[i].Action = nil
+				p.Messages[i].FileLinks = nil
 			}
 		}
 		writeMailboxPage(w, map[string]any{
@@ -783,6 +787,7 @@ func humanMailboxMessages(page []*db.HumanMessage) []mailboxMessage {
 			Attachment:        m.Attachment,
 			Attachments:       m.Attachments,
 			Action:            m.Action,
+			FileLinks:         m.FileLinks,
 			Options:           m.Options,
 			Recommended:       m.Recommended,
 			OptionAttachments: m.OptionAttachments,

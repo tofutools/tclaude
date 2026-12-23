@@ -49,8 +49,8 @@ type HumanMessage struct {
 	// option, the 1-based place of its file among Attachments, 0 for none.
 	// Nil when no option has one.
 	OptionAttachments []int
-	Decision    string
-	DecidedAt   time.Time
+	Decision          string
+	DecidedAt         time.Time
 	// DismissedAt marks a decision withdrawn without an answer, by
 	// DismissedBy (HumanDismissedByOperator or HumanDismissedByAgent), with an
 	// optional DismissReason. A decision is answered or dismissed, not both.
@@ -61,6 +61,39 @@ type HumanMessage struct {
 	// list ("terminal", "drawing_board:<id>", "pr:<url>", "tab:<name>"), which the
 	// daemon resolves when the operator clicks. "" for none.
 	Action string
+	// FileLinks are the files on this machine the body names by path and whose
+	// sender proved it can read them. The operator can download them.
+	FileLinks []HumanFileLink
+}
+
+// HumanFileLink is one file link in a message's body: Body[Start:End] covers
+// it, Label is its text when that is not the path itself. The rest pins the
+// file that was checked; a download serves only a file that still matches.
+type HumanFileLink struct {
+	Start     int    `json:"start"`
+	End       int    `json:"end"`
+	Label     string `json:"label,omitempty"`
+	Path      string `json:"path"` // symlinks resolved
+	Device    uint64 `json:"dev"`
+	Inode     uint64 `json:"ino"`
+	Size      int64  `json:"size"`
+	MtimeNs   int64  `json:"mtime_ns"`
+	MediaType string `json:"media_type,omitempty"` // the video or audio type to play it as, "" for neither
+}
+
+// SetHumanMessageFileLinks stores the checked file links of a message. A
+// message deleted meanwhile stays deleted.
+func SetHumanMessageFileLinks(id int64, links []HumanFileLink) error {
+	d, err := Open()
+	if err != nil {
+		return err
+	}
+	encoded, err := json.Marshal(links)
+	if err != nil {
+		return err
+	}
+	_, err = d.Exec(`UPDATE human_messages SET file_links = ? WHERE id = ?`, string(encoded), id)
+	return err
 }
 
 // HumanMessageAttachment is one daemon-owned downloadable artifact published
@@ -443,16 +476,16 @@ func HumanMessageStats() (total, unread int, lastAt time.Time, err error) {
 // humanMessageCols is the column list scanHumanMessage reads, in order.
 const humanMessageCols = `id, from_conv, from_agent, from_title, group_name, subject, body, created_at, read_at,
 		       process_run_id, process_node_id, process_command_id, options, recommended, decision, decided_at, action,
-		       dismissed_at, dismissed_by, dismiss_reason, option_attachments`
+		       dismissed_at, dismissed_by, dismiss_reason, option_attachments, file_links`
 
 func scanHumanMessage(row interface{ Scan(...any) error }) (*HumanMessage, error) {
 	var m HumanMessage
 	var created, readAt, decidedAt, dismissedAt dbTimestamp
-	var options, optionAttachments string
+	var options, optionAttachments, fileLinks string
 	if err := row.Scan(&m.ID, &m.FromConv, &m.FromAgent, &m.FromTitle, &m.GroupName,
 		&m.Subject, &m.Body, &created, &readAt, &m.ProcessRunID, &m.ProcessNodeID, &m.ProcessCommandID,
 		&options, &m.Recommended, &m.Decision, &decidedAt, &m.Action,
-		&dismissedAt, &m.DismissedBy, &m.DismissReason, &optionAttachments); err != nil {
+		&dismissedAt, &m.DismissedBy, &m.DismissReason, &optionAttachments, &fileLinks); err != nil {
 		return nil, err
 	}
 	m.CreatedAt = created.Time()
@@ -465,10 +498,13 @@ func scanHumanMessage(row interface{ Scan(...any) error }) (*HumanMessage, error
 	if optionAttachments != "" {
 		_ = json.Unmarshal([]byte(optionAttachments), &m.OptionAttachments)
 	}
+	if fileLinks != "" {
+		_ = json.Unmarshal([]byte(fileLinks), &m.FileLinks)
+	}
 	return &m, nil
 }
 
-// encodeOptionAttachments stores the pairs, or '' when no option has a picture.
+// encodeOptionAttachments stores the pairs, or an empty string when no option has a picture.
 func encodeOptionAttachments(pairs []int) string {
 	if !slices.ContainsFunc(pairs, func(at int) bool { return at > 0 }) {
 		return ""

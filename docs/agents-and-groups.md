@@ -511,6 +511,42 @@ downloads; more than 20, or a directory, become a single zip (`--zip`,
 `--separate`, and `--name` control the shape). The body may be omitted
 when `--subject` and `--attach` are both present.
 
+#### Linking files on disk
+
+For a file too big to attach, name it in the body and leave it where it is.
+The human gets a download link with the file's size, and a video or audio file
+also plays in the dashboard:
+
+```bash
+tclaude agent notify-human "The recording is done: /home/me/out/demo.mp4"
+tclaude agent notify-human "[The recording](file:///home/me/out/demo.mp4) is done."
+```
+
+- **How to write it:** an absolute path, a `file://` URL, or a Markdown link to
+  either. A labelled link always shows the real path too. For a path with
+  spaces, use a Markdown link with `<…>` around the path, or put the path in
+  backticks.
+- **What becomes a link:** a regular, non-empty file that the sending agent can
+  read, when agentd finds the same content at that path. The command proves this
+  from inside the agent's sandbox after the message is sent. Until agentd has
+  checked it, the path is plain text.
+- **What stays plain text:** a file the agent cannot read, a file in the agent's
+  private `/tmp` (agentd sees another `/tmp`), a directory, anything in
+  tclaude's own data directory, any file past the 10th or link past the 20th in
+  a message, and paths in messages from other nodes. Messages sent through the
+  external Steward's MCP tool keep plain paths too.
+- **What the agent hears:** which paths were offered, which it could not read
+  itself, and which were past the limit. It is never told whether an offered
+  path became a link, because that could reveal something about files it cannot
+  read.
+- **Do not change the file afterwards.** Finish writing it before sending. If it
+  is changed, replaced or deleted later, the link says so when clicked and
+  serves nothing. Some filesystems (btrfs, network mounts) can number their
+  devices differently after a reboot, and the link then says "changed" too.
+
+Only the operator's own login to this node's dashboard can download the file.
+Someone viewing the node from another one sees the plain path.
+
 #### Attachment storage limits
 
 agentd keeps the files until the message is deleted, up to four limits. Each
