@@ -23,6 +23,12 @@
 #     evidence from our side. PRs run the Linux arm only; the macOS arm runs
 #     on demand (PRs run no macOS jobs, see "macOS CI" in CONTRIBUTING.md).
 #
+# Don't start this on the self-hosted Mac without the operator's OK, each
+# time: starting it by hand runs the macOS arm there, and that installs
+# the Copilot CLI globally and runs it on a persistent, shared machine. The
+# MACOS_RUNNER variable moves it to GitHub's runners; see "Self-hosted macOS
+# runners" in CONTRIBUTING.md.
+#
 # Credential-free, like the smoke job: COPILOT_PROVIDER_BASE_URL activates
 # BYOK mode, which the CLI documents as not requiring GitHub authentication,
 # and the runner scrubs every token variable from the child environment so a
@@ -71,12 +77,14 @@ jobs:
   #     argument for the arm existing.
   lab:
     name: Copilot CLI lab (${{ matrix.platform }})
-    runs-on: ${{ matrix.platform == 'macos' && 'macos-latest' || 'ubuntu-latest' }}
+    # The macOS arm uses the runner of the release's macOS jobs. PRs never reach
+    # it: they have no macOS arm (see `platform` below).
+    runs-on: ${{ matrix.platform == 'macos' && (vars.MACOS_RUNNER || (github.repository == 'tofutools/tclaude' && fromJSON('["self-hosted", "macOS", "ARM64"]')) || 'macos-latest') || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
       matrix:
-        # PRs run no macOS jobs: hosted macOS runners are concurrency-capped
-        # (see "macOS CI" in CONTRIBUTING.md), so the macOS arm runs only when
+        # PRs run no macOS jobs (see "macOS CI" in CONTRIBUTING.md), and a fork's
+        # PR must never reach the self-hosted Mac, so the macOS arm runs only when
         # this workflow is run by hand. A plain list rather than `include`
         # entries, because an `include` entry always adds its job and so
         # cannot be dropped per event.
@@ -118,6 +126,8 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          # Restoring this cache over a self-hosted runner's own fails.
+          cache: ${{ runner.environment != 'self-hosted' }}
 
       - name: Set up Node for the Copilot CLI
         uses: actions/setup-node@v7

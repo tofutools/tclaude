@@ -166,7 +166,9 @@ verdict, and its full-run check exempts only `OPT_IN_JOBS`; empty that tuple
 Seatbelt smoke becomes unconditional. In the other workflows, remove
 `if: github.event_name != 'pull_request'` from `group-route-feasibility.yml`'s
 `darwin` job, restore the `pull_request` paths in `macos-pf-probe.yml`, and
-make `copilot-lab.yml`'s `platform` list include `macos` for every event.
+make `copilot-lab.yml`'s `platform` list include `macos` for every event. Those
+three use the self-hosted Mac, so first give them a `runs-on` that keeps fork
+PRs on `macos-latest`, and don't let PRs change that machine.
 
 #### Restoring the full macOS test matrix on main
 
@@ -189,6 +191,8 @@ The self-hosted macOS runner is one Mac mini (`mini`, in the runner group
 
 - PR CI's opted-in macOS jobs, when the PR's head branch is in this
   repository. A fork's PR uses hosted `macos-latest`.
+- The macOS jobs of three workflows started by hand, which need the operator's
+  OK first; see below.
 - The three macOS jobs of `release.yml` and `manual-release.yml`: the two test
   jobs, and the release build with its Seatbelt smoke.
 
@@ -257,9 +261,15 @@ The binaries target macOS 26 (`MACOSX_DEPLOYMENT_TARGET`), and a step fails the
 job if one needs a newer version; left unset, the target follows the build
 machine.
 
-Started by hand and always on GitHub's runners: `copilot-lab.yml`,
-`group-route-feasibility.yml` and `macos-pf-probe.yml`, which probe or change
-the machine.
+**Don't start these on `mini` without the operator's OK, each time.** They run
+only by hand and use the same runner, but they change the machine:
+
+- `copilot-lab.yml` installs the Copilot CLI globally and runs it.
+- `group-route-feasibility.yml` installs tmux with Homebrew.
+- `macos-pf-probe.yml` turns on the firewall, adds rules and creates a group,
+  with sudo.
+
+`MACOS_RUNNER=macos-latest` moves them to GitHub's runners as well.
 
 - **Routing.** The `Changes` job passes `--self-hosted-macos` to the
   classifier only when `github.event.pull_request.head.repo.full_name` equals

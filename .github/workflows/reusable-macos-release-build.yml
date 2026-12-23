@@ -35,11 +35,17 @@ jobs:
       darwin-arm64: ${{ steps.upload.outputs.artifact-id }}
     steps:
       # A self-hosted runner keeps the checkout, .git (its config and hooks)
-      # included, and actions/checkout would reuse it.
+      # included, and actions/checkout would reuse it. The build's own files
+      # are still there if an earlier build was killed before its last step.
       - name: Empty the workspace
         shell: bash
         run: |
           set -euo pipefail
+          work="${RUNNER_TEMP:?}/release-build"
+          if [ -e "$work" ]; then
+            chmod -R u+w "$work"
+            rm -rf "$work"
+          fi
           cd "${GITHUB_WORKSPACE:?}"
           chmod -R u+w .
           find . -mindepth 1 -maxdepth 1 -exec rm -rf {} +
