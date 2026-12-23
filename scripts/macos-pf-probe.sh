@@ -1,8 +1,10 @@
 #!/bin/bash
 
-# This is an evidence probe, not a product smoke. It must only run on an
-# disposable GitHub-hosted macOS runner because it briefly enables PF and
-# installs rules in a child of macOS's existing com.apple/* anchor.
+# This is an evidence probe, not a product smoke. It changes the
+# machine: it briefly enables PF, installs rules in a child of macOS's existing
+# com.apple/* anchor and creates a group, all undone on exit. Prefer a
+# disposable GitHub-hosted runner; on the self-hosted Mac, each run needs the
+# operator's OK.
 set -euo pipefail
 
 if [[ "$(uname -s)" != Darwin || -z "${GITHUB_ACTIONS:-}" ]]; then

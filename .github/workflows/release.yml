@@ -165,7 +165,8 @@ jobs:
           path: dist/*
 
   # Every macOS check of a merge, in three jobs: the darwin build followed by
-  # the Sandbox v2 Seatbelt smoke (`macos`), the agentd shard
+  # the Sandbox v2 Seatbelt smoke (`macos`, shared with manual-release.yml in
+  # reusable-macos-release-build.yml), the agentd shard
   # (`macos-agentd`) and the rest-all shard (`macos-rest`). PR CI runs no
   # macOS unless a PR opts in (see ci.yml), so these jobs are where darwin
   # breaks surface.
@@ -177,106 +178,20 @@ jobs:
   # - The Seatbelt smoke runs even when the build failed, so one red check
   #   does not hide the other; any failure still fails the job.
   #
-  # The two test jobs run on the self-hosted macOS runner, one after the
-  # other (~5 min in all), because hosted macOS runners were often never
-  # assigned. The MACOS_RUNNER repository variable moves them back to GitHub's
+  # All three run on the self-hosted macOS runner, one after the other,
+  # because hosted macOS runners were often never assigned. The MACOS_RUNNER repository variable moves them back to GitHub's
   # runners without a commit; see "macOS CI" in CONTRIBUTING.md. `vars` is
   # read in runs-on itself, not through another job's output, which a rerun of
   # failed jobs would reuse. A fork's own Release uses macos-latest.
   macos:
-    name: macOS (build, Seatbelt smoke)
+    name: macOS release build
     needs: [version]
     permissions:
       contents: read
     if: ${{ inputs.homebrew_only != true }}
-    # Always GitHub's runner, whatever MACOS_RUNNER says: this job makes the
-    # binaries that ship, and the self-hosted runner is a persistent machine
-    # shared with PR jobs, which could leave something behind that a later
-    # build picks up.
-    runs-on: macos-latest
-    timeout-minutes: 60
-    outputs:
-      darwin-arm64: ${{ steps.upload.outputs.artifact-id }}
-    steps:
-      # Shallow: the version is computed by the version job, and goreleaser
-      # --snapshot stamps it from TCLAUDE_RELEASE_VERSION, so this job needs
-      # no history. A full fetch of every branch cost ~15s.
-      - name: Checkout code
-        uses: actions/checkout@v7
-
-      - name: Set up Go
-        uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-          # Shipped binaries build from no Actions cache: any job of a main
-          # run can write one, the ones on the shared self-hosted Mac too.
-          cache: false
-
-      - name: Build with GoReleaser
-        uses: goreleaser/goreleaser-action@v7
-        with:
-          distribution: goreleaser
-          version: latest
-          args: build --single-target --snapshot --clean
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TCLAUDE_RELEASE_VERSION: ${{ needs.version.outputs.new_version }}
-          TCLAUDE_INSTALL_METHOD: release
-          # The oldest macOS the binaries run on. Unset, clang targets the
-          # build machine's own version, so a newer macos-latest image would
-          # ship binaries built for a newer macOS than users run. The verify
-          # step below checks it.
-          MACOSX_DEPLOYMENT_TARGET: "26.0"
-
-      # Same assertion as the Linux build job.
-      - name: Verify every binary was built and version stamped
-        env:
-          EXPECTED_VERSION: ${{ needs.version.outputs.new_version }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          for binary in tclaude tclaude-agentd tclaude-hub; do
-            count=$(find dist -type f -name "$binary" -perm -u+x | wc -l)
-            if [ "$count" -eq 0 ]; then
-              echo "::error::goreleaser produced no $binary binary in dist/"
-              exit 1
-            fi
-            echo "$binary: $count binary(s)"
-            while IFS= read -r path; do
-              "$path" --tclaude-build-info | python3 -c 'import json,os,sys; info=json.load(sys.stdin); assert info["version"] == os.environ["EXPECTED_VERSION"]; assert info["install_method"] == "release"; assert info["protocol_version"] > 0'
-            done < <(find dist -type f -name "$binary" -perm -u+x)
-          done
-
-      # A binary that needs a newer macOS than the target would install and
-      # then fail to start on an older Mac.
-      - name: Verify the minimum macOS version
-        shell: bash
-        run: |
-          set -euo pipefail
-          for binary in tclaude tclaude-agentd tclaude-hub; do
-            while IFS= read -r path; do
-              minos=$(otool -l "$path" | awk '$1 == "minos" && v == "" {v = $2} END {print v}')
-              echo "$path: minimum macOS ${minos:-unknown}"
-              if [ -z "$minos" ] || [ "${minos%%.*}" -gt 26 ]; then
-                echo "::error::$binary needs macOS ${minos:-unknown}; releases must run on macOS 26"
-                exit 1
-              fi
-            done < <(find dist -type f -name "$binary" -perm -u+x)
-          done
-
-      - name: Upload artifacts
-        id: upload
-        uses: actions/upload-artifact@v7
-        with:
-          name: dist-darwin-arm64
-          path: dist/*
-
-      - name: Sandbox v2 Seatbelt smoke
-        if: ${{ !cancelled() }}
-        uses: ./.github/actions/seatbelt-smoke
-        with:
-          # The build above already filled the job's Go caches.
-          go-cache: 'false'
+    uses: ./.github/workflows/reusable-macos-release-build.yml
+    with:
+      version: ${{ needs.version.outputs.new_version }}
 
   macos-agentd:
     name: macOS (test, agentd)

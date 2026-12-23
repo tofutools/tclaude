@@ -618,7 +618,7 @@ class WorkflowConsistency(unittest.TestCase):
         self.assertEqual(cc.macos_runner(True), ["self-hosted", "macOS", "ARM64"])
         self.assertIn("MACOS_RUNNER: ${{ vars.MACOS_RUNNER }}", block)
 
-    def test_release_macos_test_jobs_share_one_switchable_runner(self):
+    def test_release_macos_jobs_share_one_switchable_runner(self):
         want = ("    runs-on: ${{ vars.MACOS_RUNNER || (github.repository == 'tofutools/tclaude'"
                 " && fromJSON('" + json.dumps(cc.macos_runner(True)) + "')) || 'macos-latest' }}\n")
         for name in ("release.yml", "manual-release.yml"):
@@ -627,8 +627,8 @@ class WorkflowConsistency(unittest.TestCase):
                     for job in ("macos", "macos-agentd", "macos-rest")}
             self.assertIn(want, jobs["macos-agentd"], name)
             self.assertIn(want, jobs["macos-rest"], name)
-            # The release build never runs on the persistent, shared machine.
-            self.assertIn("    runs-on: macos-latest\n", jobs["macos"], name)
+            self.assertIn("    uses: ./.github/workflows/reusable-macos-release-build.yml\n",
+                          jobs["macos"], name)
             # Only code already on main, or run by hand by someone with write
             # access, reaches the self-hosted runner from these workflows.
             triggers = text.split("\njobs:\n")[0]
@@ -641,11 +641,41 @@ class WorkflowConsistency(unittest.TestCase):
             self.assertIn("artifact-ids: ${{ needs.build.outputs.linux-amd64 }},${{ needs.build.outputs.linux-arm64 }},"
                           "${{ needs.macos.outputs.darwin-arm64 }}\n", ship, name)
             self.assertLess(ship.index("Require every build artifact"), ship.index("Push Tag"), name)
-            for job in ("build", "macos"):
-                body = re.split(r"\n  [a-z#]", text.split(f"\n  {job}:\n")[1])[0]
-                self.assertIn("          cache: false\n", body, f"{name} {job}")
-            # The binaries' minimum macOS must not follow the build image.
-            self.assertIn('MACOSX_DEPLOYMENT_TARGET: "26.0"', text, name)
+            body = re.split(r"\n  [a-z#]", text.split("\n  build:\n")[1])[0]
+            self.assertIn("          cache: false\n", body, name)
+        # What the shared macOS build job must keep: the machine is persistent
+        # and shared with PR jobs.
+        build = (ROOT / ".github/workflows/reusable-macos-release-build.yml").read_text()
+        self.assertIn(want, build)
+        self.assertNotIn("setup-go", build)
+        self.assertNotIn("actions/cache", build)
+        steps = [build.index(step) for step in (
+            "Empty the workspace", "uses: actions/checkout@", "run: scripts/ci/build-darwin-release.sh",
+            "Verify the minimum macOS version", "uses: actions/upload-artifact@",
+            "uses: ./.github/actions/seatbelt-smoke", "Remove the build's files")]
+        self.assertEqual(steps, sorted(steps))
+        # The binaries' minimum macOS must not follow the build machine.
+        script = (ROOT / "scripts/ci/build-darwin-release.sh").read_text()
+        self.assertIn("MACOSX_DEPLOYMENT_TARGET=26.0 ", script)
+        self.assertIn("/usr/bin/env -i ", script)
+
+    def test_pull_requests_reach_the_self_hosted_runner_only_through_the_classifier(self):
+        # Every other workflow that can use the self-hosted runner either has
+        # no pull_request trigger or keeps its macOS job out of PR runs.
+        guards = {"copilot-lab.yml": """fromJSON(github.event_name == 'pull_request' && '["linux"]' ||""",
+                  "group-route-feasibility.yml": "    if: github.event_name != 'pull_request'\n    runs-on: ${{ vars.MACOS_RUNNER"}
+        used = set()
+        for path in (ROOT / ".github/workflows").glob("*.yml"):
+            text = path.read_text()
+            if path.name == "ci.yml" or not re.search(r"(?m)^\s*runs-on:.*self-hosted|uses: \./\.github/workflows/reusable-macos-", text):
+                continue
+            used.add(path.name)
+            triggers = text.split("\njobs:\n")[0]
+            if re.search(r"(?m)^  pull_request", triggers):
+                self.assertIn(path.name, guards)
+                self.assertIn(guards[path.name], text, path.name)
+        self.assertEqual(used, {"release.yml", "manual-release.yml", "reusable-macos-release-build.yml",
+                                "copilot-lab.yml", "group-route-feasibility.yml", "macos-pf-probe.yml"})
 
     def test_gate_exempts_only_the_opt_in_jobs(self):
         m = re.search(r"opt_in = \{(.*)\}", self.job_block("ci-complete"))

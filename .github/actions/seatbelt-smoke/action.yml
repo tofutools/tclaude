@@ -35,6 +35,16 @@ runs:
       with:
         node-version: 26
 
+    # RUNNER_TEMP is emptied between jobs. Installed next to a self-hosted
+    # runner's cached Node instead, the harnesses would stay for later jobs.
+    - name: Keep npm's global installs in this job
+      shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/npm-global/bin" "$RUNNER_TEMP/npm-global/lib"
+        echo "NPM_CONFIG_PREFIX=$RUNNER_TEMP/npm-global" >> "$GITHUB_ENV"
+        echo "NPM_CONFIG_CACHE=$RUNNER_TEMP/npm-cache" >> "$GITHUB_ENV"
+        echo "$RUNNER_TEMP/npm-global/bin" >> "$GITHUB_PATH"
+
     # Keep this deliberately aligned with the Linux executor smoke. A pin
     # bump changes the exercised upstream tool/server contract and must be a
     # reviewed source change, never runner-image drift.
