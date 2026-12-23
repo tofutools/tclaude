@@ -66,6 +66,12 @@ node chip that narrows the view (`scope=<node>`); its All folder is the bare
 Attachments have image and video preview. They include a notification's files, files
 sent with agent mail, and the uploads listed in a startup briefing.
 
+A notification can also link files that stay on disk: a path in its text becomes
+a download link with the file's size, and ▶ Play opens a video or audio file.
+Such links also show in a decision's form. If the file is gone or has changed
+since the message was sent, a click says so. See
+[Linking files on disk](agents-and-groups.md#linking-files-on-disk).
+
 The image and Markdown attachment viewers zoom with the usual inputs: a
 trackpad pinch, Ctrl+scroll, or Ctrl/Cmd and `+` / `-` / `0` (bare `+`, `-`
 and `0` work too). Images zoom around the pointer and pan by dragging; the
