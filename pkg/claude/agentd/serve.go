@@ -53,6 +53,12 @@ type serveParams struct {
 	Pprof                        bool   `long:"pprof" help:"Serve Go pprof profiling endpoints plus tclaude counters on a private 0600 Unix socket (~/.tclaude/data/agentd-pprof.sock) for 'tclaude agentd profile'. Off by default. The dashboard's Diagnostics › Performance captures work without it."`
 	PprofAddr                    string `long:"pprof-addr" optional:"true" help:"Also serve the profiling endpoints on this loopback TCP address (e.g. 127.0.0.1:6060) so 'go tool pprof http://127.0.0.1:6060/debug/pprof/profile' can attach directly. Must name a loopback host."`
 	OwnTmuxServer                bool   `long:"own-tmux-server" help:"With --tui, own the tclaude tmux server for this daemon's lifetime WHEN IT STARTS ONE: with no server running it starts an empty one (with exit-empty off, so it stays up with no agents on it) and kills it on exit IF IT IS STILL EMPTY, reporting on exit whether it was shut down or left running with sessions on it. A server that was already running — from an earlier daemon, a session started outside it, or an external resource-delegation unit — is left alone in both directions. Default: off, leaving the tmux server to come and go as tmux itself decides, and leaving agent panes running for the next daemon to pick up. Has no effect without --tui."`
+
+	// See attachment_limits.go. Pointers tell an empty value from an unset flag.
+	AttachmentMaxBytesPerAgent *string `long:"attachment-max-bytes-per-agent" short:"-" optional:"true" help:"Most bytes of notify-human attachments stored for one agent, e.g. 512MiB, 2GiB or a plain number of bytes. Overrides TCLAUDE_ATTACHMENT_MAX_BYTES_PER_AGENT. Default 512MiB."`
+	AttachmentMaxBytesTotal    *string `long:"attachment-max-bytes-total" short:"-" optional:"true" help:"Most bytes of notify-human attachments stored for all agents together, e.g. 2GiB or a plain number of bytes. Overrides TCLAUDE_ATTACHMENT_MAX_BYTES_TOTAL. Default 2GiB."`
+	AttachmentMaxFilesPerAgent *string `long:"attachment-max-files-per-agent" short:"-" optional:"true" help:"Most notify-human attachment files stored for one agent. Overrides TCLAUDE_ATTACHMENT_MAX_FILES_PER_AGENT. Default 1000."`
+	AttachmentMaxFilesTotal    *string `long:"attachment-max-files-total" short:"-" optional:"true" help:"Most notify-human attachment files stored for all agents together. Overrides TCLAUDE_ATTACHMENT_MAX_FILES_TOTAL. Default 10000."`
 }
 
 func serveCmd() *cobra.Command {
@@ -353,6 +359,10 @@ func runServe(p *serveParams) error {
 	if _, err := humanTokenOutputMode(p); err != nil {
 		return err
 	}
+	limits, err := resolveAttachmentLimits(p, os.Getenv)
+	if err != nil {
+		return err
+	}
 	// Startup narration target. Under --tui this is io.Discard: the console
 	// owns the terminal, so every fmt.Fprintf below goes nowhere while slog
 	// still records the same events in output.log.
@@ -371,6 +381,7 @@ func runServe(p *serveParams) error {
 		return err
 	}
 	defer releaseSingleton()
+	limits.apply(out)
 	warnTmuxMissing(out, exec.LookPath)
 	// Log each dropped alias as it happens, but hold the operator-facing line
 	// until the listening banner: these fire before the SQLite migration

@@ -1062,14 +1062,12 @@ func RunHumanMessageAttachmentCleanupForTest() {
 
 // SetHumanMessageAttachmentQuotasForTest shrinks storage limits for flow tests.
 func SetHumanMessageAttachmentQuotasForTest(perSenderBytes, totalBytes int64, perSenderCount, totalCount int) func() {
-	oldSender, oldTotal := maxHumanMessageAttachmentSenderBytes, maxHumanMessageAttachmentTotalBytes
-	oldSenderCount, oldTotalCount := maxHumanMessageAttachmentSenderCount, maxHumanMessageAttachmentTotalCount
-	maxHumanMessageAttachmentSenderBytes, maxHumanMessageAttachmentTotalBytes = perSenderBytes, totalBytes
-	maxHumanMessageAttachmentSenderCount, maxHumanMessageAttachmentTotalCount = perSenderCount, totalCount
-	return func() {
-		maxHumanMessageAttachmentSenderBytes, maxHumanMessageAttachmentTotalBytes = oldSender, oldTotal
-		maxHumanMessageAttachmentSenderCount, maxHumanMessageAttachmentTotalCount = oldSenderCount, oldTotalCount
+	old := humanMessageAttachmentLimits
+	humanMessageAttachmentLimits = attachmentLimits{
+		attachmentBytesPerAgent: perSenderBytes, attachmentBytesTotal: totalBytes,
+		attachmentFilesPerAgent: int64(perSenderCount), attachmentFilesTotal: int64(totalCount),
 	}
+	return func() { humanMessageAttachmentLimits = old }
 }
 
 // SetHumanMessageAttachmentUploadTimerForTest controls when a stalled upload
