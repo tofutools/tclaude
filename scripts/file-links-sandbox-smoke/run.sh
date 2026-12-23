@@ -50,7 +50,7 @@ cleanup() {
 	local status=$? s
 	if ((status != 0)); then
 		log "daemon log (tail)"
-		tail -n 60 "$ROOT/agentd.log" 2>/dev/null || true
+		grep -v 'applying migration' "$ROOT/agentd.log" | tail -n 60 2>/dev/null || true
 		for s in $(node tmux -L tclaude list-sessions -F '#{session_name}' 2>/dev/null); do
 			log "pane $s"
 			node tmux -L tclaude capture-pane -p -t "$s" 2>/dev/null | grep -v '^$' || true
@@ -108,7 +108,9 @@ node tclaude agent groups create smoke
 # The operator's browser.
 URL=$(node tclaude agent dashboard --print | grep -o 'http[^ ]*' | head -1)
 curl -sSL -c "$JAR" -b "$JAR" -o /dev/null "$URL"
-messages() { curl -sSf -b "$JAR" "http://127.0.0.1:$PORT/api/mailbox?id=human&page_size=100"; }
+BASE=http://127.0.0.1:$PORT
+get() { curl -sSf -H "Origin: $BASE" -b "$JAR" "$@"; }
+messages() { get "$BASE/api/mailbox?id=human&page_size=100"; }
 messages >/dev/null || die "the dashboard login failed"
 
 log "layer: a shell agent in tclaude's sandbox"
@@ -133,9 +135,9 @@ expect_link() { # expect_link <case> <file>
 	wait_for 30 "a link in $1" link "$1"
 	local row
 	row=$(link "$1")
-	curl -sSf -b "$JAR" -o "$ROOT/download" "http://127.0.0.1:$PORT$(jq -r .url <<<"$row")"
+	get -o "$ROOT/download" "$BASE$(jq -r .url <<<"$row")"
 	cmp "$ROOT/download" "$2" || die "$1: the download differs from the file"
-	[[ $(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT$(jq -r .url <<<"$row")") != 200 ]] ||
+	[[ $(curl -sS -H "Origin: $BASE" -o /dev/null -w '%{http_code}' "$BASE$(jq -r .url <<<"$row")") != 200 ]] ||
 		die "$1: downloaded without the operator's login"
 	echo "ok   $1: a link, and the download is the file"
 }

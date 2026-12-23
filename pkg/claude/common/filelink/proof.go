@@ -73,6 +73,9 @@ func Answer(nonce []byte, path string) (Proof, error) {
 	if err != nil {
 		return Proof{}, err
 	}
+	if !Clean(resolved) {
+		return Proof{}, ErrNotLinkable
+	}
 	f, info, err := Open(resolved)
 	if err != nil {
 		return Proof{}, err
