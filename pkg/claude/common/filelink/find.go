@@ -26,7 +26,7 @@ const maxPathBytes = 1024
 
 var (
 	webURL       = regexp.MustCompile(`(?i)https?://[^\s<>"']+`)
-	markdownLink = regexp.MustCompile("(?i)\\[([^\\[\\]\\n]+)\\]\\((?:<([^<>\\n]+)>|([^\\s<>]+?))\\)")
+	markdownLink = regexp.MustCompile(`(?i)\[([^\[\]\n]+)\]\((?:<([^<>\n]+)>|([^\s<>]+?))\)`)
 	codeSpan     = regexp.MustCompile("`([^`\\n]+)`")
 	fileURL      = regexp.MustCompile("(?i)file://(?:localhost)?/[^\\s\"'<>`“”]+")
 	rawPath      = regexp.MustCompile("/[^\\s\"'<>`“”]+")
