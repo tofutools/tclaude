@@ -124,7 +124,11 @@ func directHostState(req renderRequest) renderFacts {
 	// is not answered from a cache one write staler than itself. The main write
 	// set also precedes the read, while only the cost write has to follow it
 	// because only cost needs the read's subscription verdict.
-	updateUsageCacheFromRender(req.Input)
+	if owned != "" {
+		writes.UsageOwed = !publishOwnedUsage(req.Input, owned)
+	} else {
+		publishUnownedUsage(req.Input, req.EnvSessionID)
+	}
 	applyRenderWrites(writes)
 
 	hasLimits := hasSubscriptionLimits(req.Input)

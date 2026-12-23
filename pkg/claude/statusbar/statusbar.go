@@ -65,6 +65,10 @@ type StatusLineInput struct {
 	} `json:"context_window"`
 	Cost struct {
 		TotalCostUSD float64 `json:"total_cost_usd"`
+		// TotalAPIDurationMs grows with every API response, so it tells a
+		// new rate_limits reading from a resend (see usage_reading.go). Nil
+		// when the payload omits it.
+		TotalAPIDurationMs *float64 `json:"total_api_duration_ms"`
 	} `json:"cost"`
 	RateLimits *RateLimits `json:"rate_limits"`
 	// Effort is Claude Code's live reasoning-effort level. The block is
