@@ -150,18 +150,18 @@ func loadCacheWithTTL(ttl time.Duration) *CachedUsage {
 // saveCache persists usage data to SQLite and, for a fresh successful reading,
 // records a bounded history sample for the future Usage graph. An empty source
 // means cache-only (used when stamping a failed fetch attempt, whose retained
-// windows are not a new observation).
-func saveCache(usage *CachedUsage, source string, windows []db.SubscriptionUsageWindow) {
+// windows are not a new observation). It reports whether everything was saved.
+func saveCache(usage *CachedUsage, source string, windows []db.SubscriptionUsageWindow) (ok bool) {
 	data, err := json.Marshal(usage)
 	if err != nil {
-		return
+		return false
 	}
 	if err := db.SaveUsageCache(data, usage.FetchedAt, usage.LastAttemptAt); err != nil {
 		slog.Warn("failed to save usage cache", "error", err)
-		return
+		return false
 	}
 	if source == "" || usage.FetchedAt.IsZero() || len(windows) == 0 {
-		return
+		return true
 	}
 	// Only supplied windows enter history. Preserve their effective reset after
 	// carryForwardWindows has repaired an omitted/elapsed reset, so cache and
@@ -181,7 +181,9 @@ func saveCache(usage *CachedUsage, source string, windows []db.SubscriptionUsage
 		Source: source, Windows: windows,
 	}); err != nil {
 		slog.Warn("failed to save subscription usage history", "provider", db.SubscriptionProviderAnthropic, "error", err)
+		return false
 	}
+	return true
 }
 
 func subscriptionHistoryWindows(fiveHour, sevenDay, sevenDaySonnet *CachedBucket) []db.SubscriptionUsageWindow {
@@ -817,7 +819,10 @@ func carryForwardWindow(fresh, prev *CachedBucket, now time.Time) *CachedBucket 
 // from Claude Code's statusline input. This keeps the cache fresh without
 // needing an API call, so other consumers (e.g. new sessions before their
 // first API response) see up-to-date data.
-func UpdateFromStatusLine(fiveHour, sevenDay, sevenDaySonnet *CachedBucket) {
+//
+// Every call is recorded as observed now, so the caller must pass only limits
+// that are new. It reports whether both the cache and the history were saved.
+func UpdateFromStatusLine(fiveHour, sevenDay, sevenDaySonnet *CachedBucket) (ok bool) {
 	now := time.Now()
 	historyWindows := subscriptionHistoryWindows(fiveHour, sevenDay, sevenDaySonnet)
 	cached := &CachedUsage{
@@ -836,7 +841,7 @@ func UpdateFromStatusLine(fiveHour, sevenDay, sevenDaySonnet *CachedBucket) {
 	if existing != nil {
 		cached.ExtraUsage = existing.ExtraUsage
 	}
-	saveCache(cached, "statusline", historyWindows)
+	return saveCache(cached, "statusline", historyWindows)
 }
 
 // CacheTTL is how long cached usage data is considered fresh. Exported so

@@ -1820,8 +1820,9 @@ func UpdateContextSnapshotIfWindowUnchangedTimed(
 //
 // A plain UPDATE — a no-op when the session row is absent, mirroring the other
 // statusbar writers (UpdateSessionModel/Cost/…). An empty payload is skipped so
-// a stray render with nothing to store can't blank a good snapshot. The column
-// is write-only by design: it is read by hand off the DB, so there is no getter.
+// a stray render with nothing to store can't blank a good snapshot. Besides
+// inspection by hand, the statusbar reads it back as the last usage reading
+// it took from the session (GetStatuslineSnapshot).
 func UpdateStatuslineSnapshot(sessionID, rawJSON string) error {
 	if rawJSON == "" {
 		return nil
@@ -1832,6 +1833,21 @@ func UpdateStatuslineSnapshot(sessionID, rawJSON string) error {
 	}
 	_, err = db.Exec(`UPDATE sessions SET last_statusline_json = ? WHERE id = ?`, rawJSON, sessionID)
 	return err
+}
+
+// GetStatuslineSnapshot returns what UpdateStatuslineSnapshot last stored for a
+// session, or "" when there is nothing stored or no such row.
+func GetStatuslineSnapshot(sessionID string) (string, error) {
+	d, err := Open()
+	if err != nil {
+		return "", err
+	}
+	var raw string
+	err = d.QueryRow(`SELECT last_statusline_json FROM sessions WHERE id = ?`, sessionID).Scan(&raw)
+	if err == sql.ErrNoRows {
+		return "", nil
+	}
+	return raw, err
 }
 
 // SetSessionBgShellsIfUnchanged writes the background-shell ledger for a

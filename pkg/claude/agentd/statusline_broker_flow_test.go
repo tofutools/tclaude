@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -12,6 +13,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/usageapi"
 	"github.com/tofutools/tclaude/pkg/claude/statusbar"
 	"github.com/tofutools/tclaude/pkg/claude/usage"
 	"github.com/tofutools/tclaude/pkg/testharness"
@@ -504,4 +506,44 @@ func TestStatuslineBroker_AnAbandonedRenderIsNotLostTelemetry(t *testing.T) {
 	require.NotNil(t, row)
 	assert.Equal(t, row.Title, got.Agent)
 	assert.Zero(t, row.State.BrokerRefusals, "and its row is not badged from a claim")
+}
+
+// Scenario: a wrapped agent goes idle at 18% of the week while the account
+// moves on to 23%. Claude Code resends the idle session's 18 whenever its
+// status line re-runs; the dashboard must keep showing 23.
+func TestStatuslineBroker_IdleResendLeavesDashboardUsage(t *testing.T) {
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+
+	f := newFlow(t)
+	callerPID := layerProcTree(t)
+	haveLayerSession(t, f, slLayerConv, slLayerLabel, "tmux-sl-layer", brokerPanePID)
+	reset := time.Now().Add(72 * time.Hour)
+	render := func(apiMs, pct float64) {
+		t.Helper()
+		var doc map[string]any
+		require.NoError(t, json.Unmarshal(statuslinePayload(slLayerConv, "Opus 5", "claude-opus-5", "high", 42, 84000, 3000, 200000, 1.25), &doc))
+		doc["cost"] = map[string]any{"total_cost_usd": 1.25, "total_api_duration_ms": apiMs}
+		doc["rate_limits"] = map[string]any{"seven_day": map[string]any{"used_percentage": pct, "resets_at": reset.Unix()}}
+		raw, err := json.Marshal(doc)
+		require.NoError(t, err)
+		code, resp := postBrokeredRender(t, f, callerPID, statusbar.BrokeredRenderRequest{
+			RenderConvID: slLayerConv, Payload: raw, ApplyWrites: true,
+		})
+		require.Equal(t, http.StatusOK, code)
+		require.True(t, resp.Applied)
+	}
+	week := func() float64 {
+		t.Helper()
+		snap := fetchDashSnapshot(t, agentd.BuildDashboardHandlerForTest())
+		require.NotNil(t, snap.Usage.SevenDay)
+		return snap.Usage.SevenDay.Pct
+	}
+
+	render(1000, 18)
+	assert.Equal(t, 18.0, week())
+	usageapi.UpdateFromStatusLine(nil, &usageapi.CachedBucket{Pct: 23, ResetsAt: reset}, nil)
+	render(1000, 18)
+	assert.Equal(t, 23.0, week(), "a resend must not undo a newer reading")
+	render(1400, 24)
+	assert.Equal(t, 24.0, week(), "the agent's next response counts")
 }

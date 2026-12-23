@@ -45,7 +45,9 @@ Subscription quota and forecasting: one card per provider × quota window
 window" and "7 day window"; GitHub Copilot "Monthly premium requests"). Each card shows the current percentage, sample age, and
 reset countdown over an SVG chart with the observed line, a dashed forecast
 line, reset markers, a now marker, and excluded points. Sampling runs every
-15 minutes with 90-day retention; history spans 24h to 90d and look-ahead 5h
+15 minutes with 90-day retention (Claude readings come from the status line of
+sessions that have just heard from Anthropic; an idle session resending its last
+known percentage is not a reading); history spans 24h to 90d and look-ahead 5h
 to 30d, persisted per series. Copilot cards can switch the headline, chart,
 tooltips, and forecast pace between percentage and native AIC credits; the
 choice is remembered per series.

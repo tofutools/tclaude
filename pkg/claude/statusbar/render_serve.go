@@ -88,8 +88,13 @@ func ApplyBrokeredRender(req BrokeredRenderRequest, sessionID, rowConvID string)
 	// directHostState. The read here is the non-refreshing peek.
 	applied := true
 	if req.ApplyWrites {
-		updateUsageCacheFromRender(input)
-		applied = applyRenderWrites(writes)
+		// An unowned render publishes no usage: its last reading would have
+		// to be keyed by a conversation the caller merely named, and without
+		// one an idle nested session's old numbers could not be told apart.
+		if owned != "" {
+			writes.UsageOwed = !publishOwnedUsage(input, owned)
+		}
+		applied = applyRenderWrites(writes) && !writes.UsageOwed
 	}
 
 	hasLimits := hasSubscriptionLimits(input)

@@ -191,6 +191,11 @@ type renderWrites struct {
 	// WorkspaceConv is the conversation id the workspace snapshot is
 	// keyed by. Empty means no workspace write.
 	WorkspaceConv string
+
+	// UsageOwed reports that this render's rate limits could not be
+	// published. Its payload is then not stored, because the stored payload
+	// marks the limits in it as taken (see usage_reading.go).
+	UsageOwed bool
 }
 
 // applyRenderWrites performs every host-touching write one statusline
@@ -285,8 +290,9 @@ func applyRenderWrites(w renderWrites) (ok bool) {
 	// does not name yet (Go drops unknown JSON keys). Gated on rate_limits
 	// being present: those renders carry the data we're after, and
 	// skipping the empty start-of-turn renders keeps a hollow payload from
-	// clobbering a good snapshot.
-	if w.Input.RateLimits != nil && w.Owned != "" {
+	// clobbering a good snapshot. It doubles as the last usage reading taken
+	// from this session, hence UsageOwed.
+	if w.Input.RateLimits != nil && w.Owned != "" && !w.UsageOwed {
 		if err := db.UpdateStatuslineSnapshot(w.Owned, string(w.Payload)); err != nil {
 			slog.Warn("status-bar: failed to update statusline snapshot", "error", err, "module", "hooks")
 			ok = false
@@ -335,22 +341,27 @@ func applyCostWrite(w renderWrites, hasLimits bool) (ok bool) {
 // fallback read it. Folding it in with the other writes would invert
 // that, and a render with a present-but-empty block would then render
 // against a cache one write staler than it used to.
-func updateUsageCacheFromRender(input StatusLineInput) {
+//
+// Callers decide first whether the limits are news; see usage_reading.go. It
+// reports whether both the cache and the history were saved.
+func updateUsageCacheFromRender(input StatusLineInput) (ok bool) {
 	rl := input.RateLimits
 	if rl == nil {
-		return
+		return true
 	}
-	var fh, sd, sds *usageapi.CachedBucket
-	if rl.FiveHour != nil {
-		fh = &usageapi.CachedBucket{Pct: rl.FiveHour.UsedPercentage, ResetsAt: time.Unix(rl.FiveHour.ResetsAt, 0)}
+	bucket := func(b *RateLimitBucket) *usageapi.CachedBucket {
+		if b == nil {
+			return nil
+		}
+		cached := &usageapi.CachedBucket{Pct: b.UsedPercentage}
+		// No reset time is the zero Time, not 1970: the history refuses the
+		// epoch, and the reading would then be owed forever.
+		if b.ResetsAt > 0 {
+			cached.ResetsAt = time.Unix(b.ResetsAt, 0)
+		}
+		return cached
 	}
-	if rl.SevenDay != nil {
-		sd = &usageapi.CachedBucket{Pct: rl.SevenDay.UsedPercentage, ResetsAt: time.Unix(rl.SevenDay.ResetsAt, 0)}
-	}
-	if rl.SevenDaySonnet != nil {
-		sds = &usageapi.CachedBucket{Pct: rl.SevenDaySonnet.UsedPercentage, ResetsAt: time.Unix(rl.SevenDaySonnet.ResetsAt, 0)}
-	}
-	usageapi.UpdateFromStatusLine(fh, sd, sds)
+	return usageapi.UpdateFromStatusLine(bucket(rl.FiveHour), bucket(rl.SevenDay), bucket(rl.SevenDaySonnet))
 }
 
 // temporarySandboxOff reports the reversible sandbox override for the
