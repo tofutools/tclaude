@@ -349,17 +349,19 @@ func updateUsageCacheFromRender(input StatusLineInput) (ok bool) {
 	if rl == nil {
 		return true
 	}
-	var fh, sd, sds *usageapi.CachedBucket
-	if rl.FiveHour != nil {
-		fh = &usageapi.CachedBucket{Pct: rl.FiveHour.UsedPercentage, ResetsAt: time.Unix(rl.FiveHour.ResetsAt, 0)}
+	bucket := func(b *RateLimitBucket) *usageapi.CachedBucket {
+		if b == nil {
+			return nil
+		}
+		cached := &usageapi.CachedBucket{Pct: b.UsedPercentage}
+		// No reset time is the zero Time, not 1970: the history refuses the
+		// epoch, and the reading would then be owed forever.
+		if b.ResetsAt > 0 {
+			cached.ResetsAt = time.Unix(b.ResetsAt, 0)
+		}
+		return cached
 	}
-	if rl.SevenDay != nil {
-		sd = &usageapi.CachedBucket{Pct: rl.SevenDay.UsedPercentage, ResetsAt: time.Unix(rl.SevenDay.ResetsAt, 0)}
-	}
-	if rl.SevenDaySonnet != nil {
-		sds = &usageapi.CachedBucket{Pct: rl.SevenDaySonnet.UsedPercentage, ResetsAt: time.Unix(rl.SevenDaySonnet.ResetsAt, 0)}
-	}
-	return usageapi.UpdateFromStatusLine(fh, sd, sds)
+	return usageapi.UpdateFromStatusLine(bucket(rl.FiveHour), bucket(rl.SevenDay), bucket(rl.SevenDaySonnet))
 }
 
 // temporarySandboxOff reports the reversible sandbox override for the

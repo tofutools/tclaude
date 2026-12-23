@@ -289,3 +289,16 @@ func TestUsageReading_BrokeredForeignRenderPublishesNothing(t *testing.T) {
 	renderBrokered(t, usageRender{"sess-a", "conv-x", 400, week(18)})
 	assertWeek(t, 23, "a nested session behind the broker has no reading to compare with")
 }
+
+// A window without a reset time is still a reading that can be taken.
+func TestUsageReading_WindowWithoutResetTime(t *testing.T) {
+	eachTransport(t, func(t *testing.T, render func(*testing.T, usageRender)) {
+		idle := usageRender{"sess-a", "conv-a", 1000, map[string]any{
+			"five_hour": map[string]any{"used_percentage": 0}, "seven_day": window(18, weekEnd)}}
+		render(t, idle)
+		assertWeek(t, 18, "first reading")
+		render(t, usageRender{"sess-b", "conv-b", 700, week(23)})
+		render(t, idle)
+		assertWeek(t, 23, "a resend")
+	})
+}
