@@ -78,6 +78,15 @@ func (s attachmentLimitSpec) parse(raw string) (int64, error) {
 	return n, nil
 }
 
+// parseFlag is parse for a flag's value, with an error that names the flag.
+func (s attachmentLimitSpec) parseFlag(raw string) (int64, error) {
+	n, err := s.parse(raw)
+	if err != nil {
+		return 0, fmt.Errorf("invalid --%s %q: %w; want %s", s.flag, raw, err, s.format())
+	}
+	return n, nil
+}
+
 func (s attachmentLimitSpec) format() string {
 	if s.bytes {
 		return "a positive size: a number of bytes, or a number with KiB, MiB, GiB or TiB, such as 512MiB or 2GiB"
@@ -145,9 +154,9 @@ func resolveAttachmentLimits(p *serveParams, getenv func(string) string) (resolv
 	for i, spec := range attachmentLimitSpecs {
 		r.sources[i] = "default"
 		if flags[i] != nil {
-			n, err := spec.parse(*flags[i])
+			n, err := spec.parseFlag(*flags[i])
 			if err != nil {
-				errs = append(errs, fmt.Errorf("invalid --%s %q: %w; want %s", spec.flag, *flags[i], err, spec.format()))
+				errs = append(errs, err)
 				continue
 			}
 			r.values[i], r.sources[i] = n, "flag"

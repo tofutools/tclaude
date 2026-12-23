@@ -537,10 +537,14 @@ environment variable of the daemon:
 
 At startup agentd logs the limits in effect and where each came from, in the
 `attachment limits` line of `~/.tclaude/data/output.log`. The limits are read
-only at startup. A restart from the dashboard, or after a self-update, keeps the
-flags and `TCLAUDE_` variables the daemon already has, so to change a value in
-your shell profile, stop agentd and start it from a new terminal. A refused
-upload says which limit it hit, how much is stored, and what raises it.
+only at startup. When agentd runs as a service, set them in its unit or
+[launch profile](server/systemd.md#launch-profile). When you started it from a
+terminal, a restart from the dashboard or after a self-update keeps the flags
+and `TCLAUDE_` variables it already has, so to change a value in your shell
+profile, stop agentd and start it from a new terminal.
+
+A refused upload says which limit it hit, how much is stored, and what raises
+it.
 
 Repeat `--option` to put a decision to the human instead of only telling
 them something:

@@ -4,26 +4,44 @@ import (
 	"bytes"
 	"context"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/GiGurra/boa/pkg/boa"
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/common/agentipc"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
+	"github.com/tofutools/tclaude/pkg/common"
 	"github.com/tofutools/tclaude/pkg/launcher"
+	"github.com/tofutools/tclaude/pkg/testutil"
 )
 
 // resolveLimitsForTest parses args as `agentd serve` does and resolves the
 // limits with env as the whole environment.
 func resolveLimitsForTest(t *testing.T, env map[string]string, flags map[attachmentLimitKind]string) (resolvedAttachmentLimits, error) {
 	t.Helper()
-	p := &serveParams{}
+	var args []string
 	for kind, value := range flags {
-		*[attachmentLimitCount]**string{
-			&p.AttachmentMaxBytesPerAgent, &p.AttachmentMaxBytesTotal, &p.AttachmentMaxFilesPerAgent, &p.AttachmentMaxFilesTotal,
-		}[kind] = &value
+		args = append(args, "--"+attachmentLimitSpecs[kind].flag+"="+value)
 	}
+	p := parseServeArgsForTest(t, args...)
 	return resolveAttachmentLimits(p, func(k string) string { return env[k] })
+}
+
+func parseServeArgsForTest(t *testing.T, args ...string) *serveParams {
+	t.Helper()
+	var got *serveParams
+	cmd := boa.CmdT[serveParams]{
+		Use: "serve", ParamEnrich: common.DefaultParamEnricher(),
+		RunFunc: func(p *serveParams, _ *cobra.Command, _ []string) { got = p },
+	}.ToCobra()
+	cmd.SetArgs(args)
+	require.NoError(t, cmd.Execute())
+	require.NotNil(t, got)
+	return got
 }
 
 func applyLimitsForTest(t *testing.T, r resolvedAttachmentLimits) (log, out string) {
@@ -129,6 +147,7 @@ func TestAttachmentLimitInvalidValues(t *testing.T) {
 // The four flags parse, take no shorthand, and an invalid one stops the
 // daemon before it takes the lock or opens anything.
 func TestAttachmentLimitFlagStopsServe(t *testing.T) {
+	t.Setenv("HOME", testutil.CanonicalTempDir(t))
 	cmd := serveCmd()
 	for _, spec := range attachmentLimitSpecs {
 		f := cmd.Flags().Lookup(spec.flag)
@@ -140,6 +159,32 @@ func TestAttachmentLimitFlagStopsServe(t *testing.T) {
 	require.ErrorContains(t, runServe(&serveParams{AttachmentMaxFilesTotal: &bad}), "--attachment-max-files-total")
 	_, err := os.Stat(config.DataDir() + "/agentd.lock")
 	assert.ErrorIs(t, err, os.ErrNotExist)
+}
+
+// runServe puts the limits into effect. A regular file at the socket path
+// stops it right after that, before the database or any listener.
+func TestServeAppliesAttachmentLimits(t *testing.T) {
+	home := testutil.CanonicalTempDir(t)
+	t.Setenv("HOME", home)
+	t.Setenv(agentipc.SocketEnv, "")
+	t.Setenv("TCLAUDE_ATTACHMENT_MAX_BYTES_TOTAL", "5GiB")
+	old := humanMessageAttachmentLimits
+	t.Cleanup(func() { humanMessageAttachmentLimits = old })
+	sock := filepath.Join(home, "not-a-socket")
+	require.NoError(t, os.WriteFile(sock, nil, 0o600))
+
+	err := runServe(parseServeArgsForTest(t, "--socket", sock, "--attachment-max-files-total", "77"))
+	require.ErrorContains(t, err, "refusing to remove non-socket path")
+	assert.Equal(t, attachmentLimits{512 << 20, 5 << 30, 1000, 77}, humanMessageAttachmentLimits)
+}
+
+// The launch profile and the autostart unit refuse a limit that would stop
+// the daemon they start.
+func TestServiceFlagsRefuseInvalidAttachmentLimit(t *testing.T) {
+	for _, spec := range attachmentLimitSpecs {
+		require.NoError(t, validateServeFlags([]string{"--" + spec.flag + "=7"}))
+		require.ErrorContains(t, validateServeFlags([]string{"--" + spec.flag + "=5GiBs"}), "--"+spec.flag)
+	}
 }
 
 func TestAttachmentLimitPerAgentAboveTotalWarns(t *testing.T) {

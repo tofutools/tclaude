@@ -197,6 +197,15 @@ func validateServeFlags(flags []string) error {
 	if f := fs.Lookup("print-human-token"); f != nil && f.Changed && f.Value.String() == "always" {
 		return fmt.Errorf("--print-human-token=always would write the operator token to the service log; use --persist-operator-token")
 	}
+	// An invalid limit stops the daemon at startup, and with it the dashboard
+	// the operator would correct it in.
+	for _, spec := range attachmentLimitSpecs {
+		if f := fs.Lookup(spec.flag); f != nil && f.Changed {
+			if _, err := spec.parseFlag(f.Value.String()); err != nil {
+				return err
+			}
+		}
+	}
 	return nil
 }
 
