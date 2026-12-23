@@ -189,7 +189,8 @@ The self-hosted macOS runner is one Mac mini (`mini`, in the runner group
 
 - PR CI's opted-in macOS jobs, when the PR's head branch is in this
   repository. A fork's PR uses hosted `macos-latest`.
-- The two macOS test jobs of `release.yml` and `manual-release.yml`.
+- The three macOS jobs of `release.yml` and `manual-release.yml`: the two test
+  jobs, and the release build with its Seatbelt smoke.
 
 It takes one job at a time, so a merge and an opted-in PR wait for each other.
 Neither cancels the other: CI and Release are in separate concurrency groups.
@@ -207,7 +208,7 @@ gh variable set MACOS_RUNNER --repo tofutools/tclaude --body macos-latest
 gh variable delete MACOS_RUNNER --repo tofutools/tclaude   # back to mini
 ```
 
-It moves the release test jobs and opted-in PR jobs, for every run started
+It moves the release jobs and opted-in PR jobs, for every run started
 afterwards. A job already
 queued for `mini` keeps waiting for it, and holds up later releases, so cancel
 that run. If a newer Release run is already queued, that is all: it contains
@@ -229,14 +230,36 @@ For a PR, rerun the whole CI run (without `--failed`, which reuses the runner
 that the `Changes` job already picked), or push a commit. If the PR opted in
 with the `CI-macOS: true` trailer, the new commit needs it too.
 
-The release build (the `macos` job: the darwin binaries, then the Seatbelt
-smoke) always runs on `macos-latest` and ignores `MACOS_RUNNER`. Its output
-ships, and `mini` is persistent and shared with PR jobs. For the same reason
-the release job downloads only the build jobs' artifacts, by ID, and those
-builds use no Actions cache: any other job could have written either. If GitHub never
-assigns it a runner, rerun it with `gh run rerun <run-id> --failed`. The
-binaries target macOS 26 (`MACOSX_DEPLOYMENT_TARGET`), and a step fails the job
-if one needs a newer version; left unset, the target follows the build image.
+**The release build** (`reusable-macos-release-build.yml`: the darwin
+binaries, then the Seatbelt smoke) makes what ships, on a machine that is
+persistent and shared with PR jobs. It therefore uses nothing earlier jobs left
+where that can be avoided:
+
+- It empties the workspace, `.git` included, before checking out.
+- `scripts/ci/build-darwin-release.sh` builds in an empty environment with a new
+  `HOME`, so no `go env -w`, git config, `GOFLAGS` or `GOPROXY` of the machine
+  applies. The module and build caches start empty, and Go and goreleaser are
+  downloaded and checked against their published checksums, not taken from the
+  tool cache.
+- It uploads the binaries before the smoke runs, and removes its caches and
+  `dist` at the end. The release job downloads only the build jobs' artifacts,
+  by ID, because any other job can upload one too.
+
+Still shared: macOS, Xcode and its SDK, the runner with its bundled Node and its
+cached actions, the tools the workflow steps find on `PATH` (bash, git,
+python3), and the account itself, so a process an earlier job left running, or a
+change it made to the runner, could still reach a build. The smoke also uses the
+tool cache's Go and Node, after the upload. Code from this repository's own
+branches is trusted that far; that is one more reason a fork's code must never
+run on `mini`.
+
+The binaries target macOS 26 (`MACOSX_DEPLOYMENT_TARGET`), and a step fails the
+job if one needs a newer version; left unset, the target follows the build
+machine.
+
+Started by hand and always on GitHub's runners: `copilot-lab.yml`,
+`group-route-feasibility.yml` and `macos-pf-probe.yml`, which probe or change
+the machine.
 
 - **Routing.** The `Changes` job passes `--self-hosted-macos` to the
   classifier only when `github.event.pull_request.head.repo.full_name` equals
@@ -267,11 +290,11 @@ if one needs a newer version; left unset, the target follows the build image.
   files.
 - **Ephemeral runners.** Prefer ephemeral runners (`config.sh --ephemeral`,
   one job per machine). The sandbox tests change their environment, and the
-  Seatbelt smoke runs `npm install --global`, so a persistent runner carries
-  state from one job into the next.
+  Seatbelt smoke starts real servers, so a persistent runner can carry state
+  from one job into the next.
 - **Concurrency.** The pool size is how many macOS jobs run at once. With
   macOS back on PRs, each code PR asks for up to three (the agentd and rest-all
-  shards plus the Seatbelt smoke), and each merge asks for two. Jobs queue
+  shards plus the Seatbelt smoke), and so does each merge. Jobs queue
   rather than fail on self-hosted runners, but a small pool still makes PRs
   wait, so size it for the PRs you expect at once.
 
