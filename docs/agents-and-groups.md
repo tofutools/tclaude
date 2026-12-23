@@ -531,9 +531,10 @@ tclaude agent notify-human "[The recording](file:///home/me/out/demo.mp4) is don
   from inside the agent's sandbox after the message is sent. Until agentd has
   checked it, the path is plain text.
 - **What stays plain text:** a file the agent cannot read, a file in the agent's
-  private `/tmp` (agentd sees another `/tmp`), a directory, any file past the
-  10th or link past the 20th in a message, and paths in messages from other nodes. Messages sent
-  through the external Steward's MCP tool keep plain paths too.
+  private `/tmp` (agentd sees another `/tmp`), a directory, anything in
+  tclaude's own data directory, any file past the 10th or link past the 20th in
+  a message, and paths in messages from other nodes. Messages sent through the
+  external Steward's MCP tool keep plain paths too.
 - **What the agent hears:** which paths were offered, which it could not read
   itself, and which were past the limit. It is never told whether an offered
   path became a link, because that could reveal something about files it cannot
