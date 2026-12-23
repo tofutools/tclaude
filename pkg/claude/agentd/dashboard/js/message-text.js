@@ -5,6 +5,7 @@
 import { Fragment, h } from 'preact';
 import { useState } from 'preact/hooks';
 import htm from 'htm';
+import { downloadURL } from './download.js';
 import { remoteNodeID } from './fleet-model.js';
 import { attachmentSize } from './human-attachments.js';
 import { MediaViewer } from './image-preview-overlay.js';
@@ -31,20 +32,11 @@ export async function fileLinkState(url, fetchImpl = fetch) {
   }
 }
 
-function startDownload(url, filename) {
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename;
-  document.body.append(anchor);
-  anchor.click();
-  anchor.remove();
-}
-
 // FileLink downloads one file from where it lies, and plays a video or audio
 // file in the page. The file may be gone or changed by the time of the click,
 // so a click asks first and says so here instead of opening an error page. The
 // real path always shows: a label can claim anything.
-export function FileLink({ link, written, fetchImpl, download = startDownload }) {
+export function FileLink({ link, written, fetchImpl, download = downloadURL }) {
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -61,7 +53,7 @@ export function FileLink({ link, written, fetchImpl, download = startDownload })
   const onClick = (event) => {
     if (event.type === 'auxclick' && event.button !== 1) return;
     event.preventDefault();
-    run(() => download(link.url, link.filename));
+    run(() => download(link.url, { filename: link.filename }));
   };
   const media = link.video || link.audio;
   const source = { key: link.url, href: () => link.url, check: () => fileLinkState(link.url, fetchImpl).then((s) => (s === 'ready' || s === 'error' ? s : 'gone')) };

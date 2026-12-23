@@ -68,7 +68,7 @@ test('a click asks first: a file that is gone or changed says so in place', asyn
   assert.match(await click(500), /could not be read/);
   assert.deepEqual(downloads, []);
   assert.equal(await click(200), '');
-  assert.deepEqual(downloads, [['/api/human-messages/7/file-links/0', 'film.mp4']]);
+  assert.deepEqual(downloads, [['/api/human-messages/7/file-links/0', { filename: 'film.mp4' }]]);
 });
 
 test('Play opens the shared viewer for a video that is still there, and only then', async (t) => {
