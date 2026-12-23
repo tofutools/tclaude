@@ -504,7 +504,7 @@ func scanHumanMessage(row interface{ Scan(...any) error }) (*HumanMessage, error
 	return &m, nil
 }
 
-// encodeOptionAttachments stores the pairs, or ” when no option has a picture.
+// encodeOptionAttachments stores the pairs, or an empty string when no option has a picture.
 func encodeOptionAttachments(pairs []int) string {
 	if !slices.ContainsFunc(pairs, func(at int) bool { return at > 0 }) {
 		return ""

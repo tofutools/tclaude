@@ -6,6 +6,7 @@ package filelink
 
 import (
 	"net/url"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"unicode"
@@ -20,7 +21,8 @@ type Link struct {
 	Path       string
 }
 
-const maxPathBytes = 4096
+// maxPathBytes also bounds what a message stores and every dashboard poll sends.
+const maxPathBytes = 1024
 
 var (
 	webURL       = regexp.MustCompile(`(?i)https?://[^\s<>"']+`)
@@ -160,18 +162,28 @@ func target(raw string) (string, bool) {
 			return "", false
 		}
 	}
+	return path, showable(path)
+}
+
+// Clean reports whether path is one a proof may name: absolute, with no "." or
+// ".." part, and safe to show.
+func Clean(path string) bool {
+	return filepath.IsAbs(path) && filepath.Clean(path) == path && showable(path)
+}
+
+func showable(path string) bool {
 	if len(path) < 2 || path[0] != '/' || path[1] == '/' || strings.HasSuffix(path, "/") ||
 		len(path) > maxPathBytes || !utf8.ValidString(path) {
-		return "", false
+		return false
 	}
 	for _, r := range path {
 		// Control and format characters (bidi overrides, zero-width ones)
 		// could make the shown path read as another.
 		if r == utf8.RuneError || unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp) {
-			return "", false
+			return false
 		}
 	}
-	return path, true
+	return true
 }
 
 // deep reports whether path has at least two parts: "/compact" in prose is a
@@ -200,11 +212,11 @@ func trimPunctuation(raw string) string {
 			raw = raw[:len(raw)-1]
 			continue
 		}
-		if strings.HasSuffix(raw, "’") {
-			raw = strings.TrimSuffix(raw, "’")
-			continue
+		short := strings.TrimSuffix(strings.TrimSuffix(raw, "’"), "…")
+		if short == raw {
+			break
 		}
-		break
+		raw = short
 	}
 	return raw
 }

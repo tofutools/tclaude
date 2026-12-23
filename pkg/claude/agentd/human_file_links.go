@@ -13,7 +13,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 	"unicode/utf16"
 
@@ -47,7 +46,7 @@ const (
 	maxFileLinkChecks          = 16
 	maxFileLinkChecksPerSender = 4
 
-	maxFileLinkProofRequestBytes = filelink.MaxPaths*6*(4096+256) + 4096
+	maxFileLinkProofRequestBytes = filelink.MaxPaths*2*6*(1024+256) + 4096
 )
 
 // fileLinkOffer is the challenge in a send's answer. It depends on the text
@@ -78,7 +77,7 @@ var fileLinks = struct {
 var fileLinkNow = time.Now
 
 // openFileLink opens a file for a check or a download, a seam for tests.
-var openFileLink = filelink.Open
+var openFileLink = openPinnedPath
 
 // offerFileLinks starts the check of the files body names, or returns nil when
 // it names none.
@@ -137,9 +136,9 @@ func handleNotifyHumanFileProofs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		ID     int64             `json:"id"`
-		Nonce  string            `json:"nonce"`
-		Proofs map[string]string `json:"proofs"` // by path
+		ID     int64                     `json:"id"`
+		Nonce  string                    `json:"nonce"`
+		Proofs map[string]filelink.Proof `json:"proofs"` // by path as written
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxFileLinkProofRequestBytes)).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "invalid proof request")
@@ -165,7 +164,7 @@ func takeFileLinks(id int64, sender string, nonce []byte) (pendingFileLinks, boo
 	return p, !fileLinkNow().After(p.expires)
 }
 
-func startFileLinkCheck(id int64, p pendingFileLinks, proofs map[string]string) {
+func startFileLinkCheck(id int64, p pendingFileLinks, proofs map[string]filelink.Proof) {
 	fileLinks.Lock()
 	defer fileLinks.Unlock()
 	if fileLinks.running >= maxFileLinkChecks || fileLinks.checks[p.sender] >= maxFileLinkChecksPerSender {
@@ -189,18 +188,16 @@ func startFileLinkCheck(id int64, p pendingFileLinks, proofs map[string]string) 
 
 // checkFileLinks pins the files whose proof holds and stores them on the
 // message, where the dashboard's next poll finds them.
-func checkFileLinks(id int64, p pendingFileLinks, proofs map[string]string) {
+func checkFileLinks(id int64, p pendingFileLinks, proofs map[string]filelink.Proof) {
 	pins := map[string]db.HumanFileLink{}
 	for _, path := range p.paths {
-		if proof := proofs[path]; proof != "" {
-			if pin, ok := pinFileLink(p.nonce, path, proof); ok {
-				pins[path] = pin
-			}
+		if pin, ok := pinFileLink(p.nonce, proofs[path]); ok {
+			pins[path] = pin
 		}
 	}
 	var out []db.HumanFileLink
 	for _, l := range p.links {
-		if pin, ok := pins[l.Path]; ok {
+		if pin, ok := pins[l.Path]; ok && len(out) < filelink.MaxLinks {
 			pin.Start, pin.End, pin.Label = l.Start, l.End, l.Label
 			out = append(out, pin)
 		}
@@ -213,22 +210,22 @@ func checkFileLinks(id int64, p pendingFileLinks, proofs map[string]string) {
 	}
 }
 
-// pinFileLink checks one proof against the file the daemon finds at path.
-func pinFileLink(nonce []byte, path, proof string) (db.HumanFileLink, bool) {
-	resolved, err := filepath.EvalSymlinks(path)
-	if err != nil {
+// pinFileLink checks one proof against the file the daemon finds at the place
+// the sender resolved its path to, which is also the path the operator sees.
+func pinFileLink(nonce []byte, proof filelink.Proof) (db.HumanFileLink, bool) {
+	if !filelink.Clean(proof.Path) {
 		return db.HumanFileLink{}, false
 	}
-	f, before, err := openFileLink(resolved, syscall.O_NOFOLLOW)
+	f, before, err := openFileLink(proof.Path)
 	if err != nil {
 		return db.HumanFileLink{}, false
 	}
 	defer func() { _ = f.Close() }()
-	want, err := filelink.Prove(nonce, path, f, before.Size())
-	if err != nil || !hmac.Equal([]byte(want), []byte(proof)) {
+	want, err := filelink.Prove(nonce, proof.Path, f, before.Size())
+	if err != nil || !hmac.Equal([]byte(want), []byte(proof.MAC)) {
 		return db.HumanFileLink{}, false
 	}
-	pin := db.HumanFileLink{Path: resolved, MediaType: fileLinkMediaType(resolved, f)}
+	pin := db.HumanFileLink{Path: proof.Path, MediaType: fileLinkMediaType(proof.Path, f)}
 	after, err := f.Stat()
 	if err != nil || !pinFileInfo(&pin, before) || !fileLinkMatches(pin, after) {
 		return db.HumanFileLink{}, false
@@ -271,7 +268,7 @@ func handleHumanFileLink(w http.ResponseWriter, r *http.Request, messageID int64
 		return
 	}
 	link := m.FileLinks[index]
-	f, info, err := openFileLink(link.Path, syscall.O_NOFOLLOW)
+	f, info, err := openFileLink(link.Path)
 	if err != nil {
 		if isGoneError(err) {
 			writeError(w, http.StatusGone, "gone", "this file is gone")

@@ -101,6 +101,37 @@ test('links that arrive while the message is open appear; odd ones are ignored',
   }
 });
 
+test('on a peer\'s page nothing the peer sends links this node\'s files', async (t) => {
+  const { harness } = await load(t);
+  const { DecisionForm } = await harness.importDashboardModule('js/decision-form.js');
+  const decision = { id: 7, subject: 'Which?', body: PATH, options: ['A', 'B'], file_links: [link({ start: 0, end: PATH.length, video: true })] };
+  const form = () => harness.html`<${DecisionForm} decision=${decision} fetchImpl=${answering(200).fetchImpl} notify=${() => {}} keys=${true} />`;
+  const here = await harness.mount(form());
+  assert.ok(here.container.querySelector('.file-link'));
+
+  // Its player's keys do not reach the choices underneath.
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = answering(200).fetchImpl;
+  t.after(() => { globalThis.fetch = realFetch; delete globalThis.__tclaudeRemoteNode; });
+  await harness.act(() => here.container.querySelector('.file-link-play').click());
+  await settle(harness);
+  const press = (target) => {
+    const event = new harness.window.Event('keydown', { bubbles: true, cancelable: true });
+    event.key = '2';
+    return harness.act(() => target.dispatchEvent(event));
+  };
+  await press(here.container.querySelector('video'));
+  const before = here.container.querySelectorAll('.decision-choice')[1].className;
+  assert.doesNotMatch(before, /selected/);
+  await press(here.container.querySelector('.decision-choice'));
+  assert.match(here.container.querySelectorAll('.decision-choice')[1].className, /selected/, 'the key works in the form itself');
+
+  globalThis.__tclaudeRemoteNode = { id: 'peer1' };
+  const there = await harness.mount(form());
+  assert.equal(there.container.querySelector('.file-link'), null);
+  assert.match(there.container.textContent, /film\.mp4/);
+});
+
 test('a peer\'s message never carries file links here', async (t) => {
   const { harness } = await load(t);
   const { withPeerAttachments } = await harness.importDashboardModule('js/human-attachments.js');

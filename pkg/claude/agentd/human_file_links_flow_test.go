@@ -74,7 +74,7 @@ func (l *fileLinkFlow) send(body string) sentFileLinks {
 	return out
 }
 
-func (l *fileLinkFlow) post(conv string, id int64, nonce string, proofs map[string]string) *httptest.ResponseRecorder {
+func (l *fileLinkFlow) post(conv string, id int64, nonce string, proofs map[string]filelink.Proof) *httptest.ResponseRecorder {
 	l.t.Helper()
 	rec := testharness.Serve(l.f.Mux, agentd.AsAgentPeer(
 		testharness.JSONRequest(l.t, http.MethodPost, "/v1/notify-human/file-proofs",
@@ -84,13 +84,16 @@ func (l *fileLinkFlow) post(conv string, id int64, nonce string, proofs map[stri
 }
 
 // proofOf is the proof of a sender that sees content at path.
-func (l *fileLinkFlow) proofOf(nonce, path, content string) string {
+func (l *fileLinkFlow) proofOf(nonce, path, content string) filelink.Proof {
 	l.t.Helper()
 	raw, err := base64.StdEncoding.DecodeString(nonce)
 	require.NoError(l.t, err)
-	proof, err := filelink.Prove(raw, path, strings.NewReader(content), int64(len(content)))
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		path = resolved
+	}
+	mac, err := filelink.Prove(raw, path, strings.NewReader(content), int64(len(content)))
 	require.NoError(l.t, err)
-	return proof
+	return filelink.Proof{Path: path, MAC: mac}
 }
 
 // link sends a message naming path by a sender that can read content there.
@@ -98,7 +101,7 @@ func (l *fileLinkFlow) link(path, content string) int64 {
 	l.t.Helper()
 	sent := l.send("See " + path)
 	require.NotNil(l.t, sent.FileLinks)
-	l.post(fileLinkConv, sent.ID, sent.FileLinks.Nonce, map[string]string{path: l.proofOf(sent.FileLinks.Nonce, path, content)})
+	l.post(fileLinkConv, sent.ID, sent.FileLinks.Nonce, map[string]filelink.Proof{path: l.proofOf(sent.FileLinks.Nonce, path, content)})
 	return sent.ID
 }
 
@@ -147,7 +150,7 @@ func TestFileLinks_ReadableFilesBecomeDownloads(t *testing.T) {
 	assert.Equal(t, []string{film, notes}, sent.FileLinks.Paths)
 	assert.Empty(t, l.shown(sent.ID), "nothing is a link before the proof")
 
-	l.post(fileLinkConv, sent.ID, sent.FileLinks.Nonce, map[string]string{
+	l.post(fileLinkConv, sent.ID, sent.FileLinks.Nonce, map[string]filelink.Proof{
 		film:  l.proofOf(sent.FileLinks.Nonce, film, mp4Header),
 		notes: l.proofOf(sent.FileLinks.Nonce, notes, "<script>alert(1)</script>"),
 	})
@@ -199,7 +202,7 @@ func TestFileLinks_SenderLearnsNothing(t *testing.T) {
 		"content it cannot read":         {secret, "a guess at", false},
 		"symlink to what it cannot read": {symlink, "a guess at", false},
 		"missing":                        {filepath.Join(l.dir, "none.txt"), "x", false},
-		"unreadable for the daemon":      {unreadable, "y", false},
+		"unreadable for the daemon":      {unreadable, "x", false},
 		"empty, as /proc files look":     {empty, "x", false},
 		"directory":                      {l.dir, "x", false},
 	} {
@@ -211,7 +214,7 @@ func TestFileLinks_SenderLearnsNothing(t *testing.T) {
 		offers = append(offers, strings.NewReplacer(sent.FileLinks.Nonce, "NONCE", tc.path, "PATH",
 			`"id":`+strconv.FormatInt(sent.ID, 10), `"id":ID`).Replace(rec.Body.String()))
 		got := l.post(fileLinkConv, sent.ID, sent.FileLinks.Nonce,
-			map[string]string{tc.path: l.proofOf(sent.FileLinks.Nonce, tc.path, tc.seen)})
+			map[string]filelink.Proof{tc.path: l.proofOf(sent.FileLinks.Nonce, tc.path, tc.seen)})
 		answers = append(answers, strconv.Itoa(got.Code)+got.Body.String())
 		assert.Equal(t, tc.linked, len(l.shown(sent.ID)) == 1, name)
 	}
@@ -230,8 +233,8 @@ func TestFileLinks_NonceIsSpentOnce(t *testing.T) {
 	path := l.file("a.txt", "content")
 	now := time.Now()
 	t.Cleanup(agentd.SetFileLinkNowForTest(func() time.Time { return now }))
-	good := func(sent sentFileLinks) map[string]string {
-		return map[string]string{path: l.proofOf(sent.FileLinks.Nonce, path, "content")}
+	good := func(sent sentFileLinks) map[string]filelink.Proof {
+		return map[string]filelink.Proof{path: l.proofOf(sent.FileLinks.Nonce, path, "content")}
 	}
 
 	sent := l.send(path)
@@ -241,7 +244,7 @@ func TestFileLinks_NonceIsSpentOnce(t *testing.T) {
 	assert.Equal(t, want, l.post(fileLinkConv, sent.ID, again.FileLinks.Nonce, good(again)).Body.String())
 	assert.Empty(t, l.shown(sent.ID), "another message's nonce")
 
-	assert.Equal(t, want, l.post(fileLinkConv, sent.ID, sent.FileLinks.Nonce, map[string]string{path: "wrong"}).Body.String())
+	assert.Equal(t, want, l.post(fileLinkConv, sent.ID, sent.FileLinks.Nonce, map[string]filelink.Proof{path: {Path: path, MAC: "wrong"}}).Body.String())
 	assert.Equal(t, want, l.post(fileLinkConv, sent.ID, sent.FileLinks.Nonce, good(sent)).Body.String())
 	assert.Empty(t, l.shown(sent.ID), "the first proof spent the nonce")
 
@@ -316,6 +319,40 @@ func TestFileLinks_OnlyThePinnedFileIsServed(t *testing.T) {
 	})
 }
 
+// Scenario: an agent names its own file by a way through a directory it cannot
+// see. The daemon must not reach the file that way: the agent could watch the
+// file for it and learn whether the directory is there.
+func TestFileLinks_NoProbingThroughOtherDirectories(t *testing.T) {
+	l := newFileLinkFlow(t)
+	probe := l.file("probe.txt", "content")
+	require.NoError(t, os.Mkdir(filepath.Join(l.dir, "hidden"), 0o700))
+	require.NoError(t, os.Symlink("hidden/../probe.txt", filepath.Join(l.dir, "through")))
+	require.NoError(t, os.Symlink(l.dir, filepath.Join(l.dir, "hidden", "back")))
+	for _, path := range []string{
+		l.dir + "/hidden/../probe.txt", l.dir + "/none/../probe.txt", l.dir + "/through", l.dir + "/hidden/back/probe.txt",
+	} {
+		sent := l.send("See " + path)
+		require.NotNil(t, sent.FileLinks)
+		proof := l.proofOf(sent.FileLinks.Nonce, probe, "content")
+		raw, err := base64.StdEncoding.DecodeString(sent.FileLinks.Nonce)
+		require.NoError(t, err)
+		mac, err := filelink.Prove(raw, path, strings.NewReader("content"), 7)
+		require.NoError(t, err)
+		proof.Path, proof.MAC = path, mac // a right answer for the way there, not the file's place
+		l.post(fileLinkConv, sent.ID, sent.FileLinks.Nonce, map[string]filelink.Proof{path: proof})
+		assert.Empty(t, l.shown(sent.ID), path)
+	}
+}
+
+// Scenario: one path repeated all through a message costs a bounded amount.
+func TestFileLinks_RepeatedPathIsBounded(t *testing.T) {
+	l := newFileLinkFlow(t)
+	path := l.file("a.txt", "content")
+	sent := l.send(strings.Repeat(path+" ", 50))
+	l.post(fileLinkConv, sent.ID, sent.FileLinks.Nonce, map[string]filelink.Proof{path: l.proofOf(sent.FileLinks.Nonce, path, "content")})
+	assert.Len(t, l.shown(sent.ID), filelink.MaxLinks)
+}
+
 // Scenario: a link sent through a symlink pins and shows the file behind it, so
 // pointing the symlink elsewhere later changes nothing.
 func TestFileLinks_SymlinkIsResolvedWhenChecked(t *testing.T) {
@@ -347,6 +384,10 @@ func TestFileLinks_OnlyTheOperatorDownloads(t *testing.T) {
 	agentd.ServeHumanFileLinkForwardedForTest(peer, testharness.JSONRequest(t, http.MethodGet, fileLinkURL(id), nil))
 	assert.Equal(t, http.StatusForbidden, peer.Code)
 
+	phone := httptest.NewRecorder()
+	agentd.ServeHumanFileLinkRemoteLoginForTest(phone, testharness.JSONRequest(t, http.MethodGet, fileLinkURL(id), nil))
+	assert.Equal(t, http.StatusOK, phone.Code, "the operator's own remote login may")
+
 	snapshot := httptest.NewRecorder()
 	agentd.ServePeerDashboardSnapshotForTest(snapshot, testharness.JSONRequest(t, http.MethodGet, "/api/snapshot", nil))
 	for _, view := range []*httptest.ResponseRecorder{snapshot,
@@ -363,17 +404,17 @@ func TestFileLinks_DeadDiskHoldsUpNothing(t *testing.T) {
 	l := newFileLinkFlow(t)
 	path := l.file("a.txt", "content")
 	release, opened := make(chan struct{}), make(chan struct{}, 100)
-	restore := agentd.SetOpenFileLinkForTest(func(p string, flags int) (*os.File, os.FileInfo, error) {
+	restore := agentd.SetOpenFileLinkForTest(func(p string) (*os.File, os.FileInfo, error) {
 		opened <- struct{}{}
 		<-release
-		return filelink.Open(p, flags)
+		return filelink.Open(p)
 	})
 	var ids []int64
 	for range 6 {
 		sent := l.send(path)
 		ids = append(ids, sent.ID)
 		rec := testharness.Serve(l.f.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/notify-human/file-proofs",
-			map[string]any{"id": sent.ID, "nonce": sent.FileLinks.Nonce, "proofs": map[string]string{path: l.proofOf(sent.FileLinks.Nonce, path, "content")}}), fileLinkConv))
+			map[string]any{"id": sent.ID, "nonce": sent.FileLinks.Nonce, "proofs": map[string]filelink.Proof{path: l.proofOf(sent.FileLinks.Nonce, path, "content")}}), fileLinkConv))
 		require.Equal(t, http.StatusOK, rec.Code)
 	}
 	close(release)
@@ -397,7 +438,7 @@ func TestFileLinks_AtMostTenFiles(t *testing.T) {
 	sent := l.send(strings.Join(paths, "\n"))
 	assert.Equal(t, paths[:10], sent.FileLinks.Paths)
 	assert.Equal(t, paths[10:], sent.FileLinks.Over)
-	proofs := map[string]string{}
+	proofs := map[string]filelink.Proof{}
 	for _, p := range paths {
 		proofs[p] = l.proofOf(sent.FileLinks.Nonce, p, "x")
 	}
@@ -416,6 +457,6 @@ func TestFileLinks_WithAttachment(t *testing.T) {
 	var sent sentFileLinks
 	testharness.DecodeJSON(t, rec, &sent)
 	require.NotNil(t, sent.FileLinks)
-	l.post(fileLinkConv, sent.ID, sent.FileLinks.Nonce, map[string]string{path: l.proofOf(sent.FileLinks.Nonce, path, "content")})
+	l.post(fileLinkConv, sent.ID, sent.FileLinks.Nonce, map[string]filelink.Proof{path: l.proofOf(sent.FileLinks.Nonce, path, "content")})
 	assert.Len(t, l.shown(sent.ID), 1)
 }

@@ -12,10 +12,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/common/filelink"
+	"github.com/tofutools/tclaude/pkg/testutil"
 )
 
 func TestRunNotifyHuman_OffersTheFilesItCanRead(t *testing.T) {
-	dir := t.TempDir()
+	dir := testutil.CanonicalTempDir(t)
 	film, missing := filepath.Join(dir, "film.mp4"), filepath.Join(dir, "none.mp4")
 	require.NoError(t, os.WriteFile(film, []byte("frames"), 0o600))
 	nonce := bytes.Repeat([]byte{3}, filelink.NonceBytes)
@@ -40,7 +41,7 @@ func TestRunNotifyHuman_OffersTheFilesItCanRead(t *testing.T) {
 	want, err := filelink.Prove(nonce, film, strings.NewReader("frames"), 6)
 	require.NoError(t, err)
 	assert.Equal(t, int64(7), posted["id"])
-	assert.Equal(t, map[string]string{film: want}, posted["proofs"], "a path it cannot read is not sent")
+	assert.Equal(t, map[string]filelink.Proof{film: {Path: film, MAC: want}}, posted["proofs"], "a path it cannot read is not sent")
 	out := stdout.String()
 	assert.Contains(t, out, "offered as a download link: "+film)
 	assert.Contains(t, out, "you cannot read it as a file with content: "+missing)

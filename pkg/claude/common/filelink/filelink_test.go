@@ -21,6 +21,7 @@ func TestFind(t *testing.T) {
 		"path in prose":           {"See /home/a/film.mp4, it is new.", []want{{"/home/a/film.mp4", "", "/home/a/film.mp4"}}},
 		"in parentheses":          {"The film (/home/a/film.mp4).", []want{{"/home/a/film.mp4", "", "/home/a/film.mp4"}}},
 		"balanced parentheses":    {"/home/a/film(1).mp4", []want{{"/home/a/film(1).mp4", "", "/home/a/film(1).mp4"}}},
+		"ellipsis":                {"/home/a/film.mp4…", []want{{"/home/a/film.mp4", "", "/home/a/film.mp4"}}},
 		"bold":                    {"**/home/a/film.mp4**", []want{{"/home/a/film.mp4", "", "/home/a/film.mp4"}}},
 		"bold with full stop":     {"**/home/a/film.mp4.**", []want{{"/home/a/film.mp4", "", "/home/a/film.mp4"}}},
 		"curly quotes":            {"“/home/a/film.mp4”", []want{{"/home/a/film.mp4", "", "/home/a/film.mp4"}}},
@@ -62,6 +63,15 @@ func TestFind(t *testing.T) {
 func TestFind_LabelWithBidiControlLosesTheLabel(t *testing.T) {
 	for _, l := range Find("[ok\u202e](file:///a/b.mp4)") {
 		assert.Empty(t, l.Label)
+	}
+}
+
+func TestClean(t *testing.T) {
+	for path, want := range map[string]bool{
+		"/a/b": true, "/a/../b": false, "/a/./b": false, "/a//b": false, "/a/": false, "a/b": false, "": false,
+		"/a/\u202eb": false, "/" + strings.Repeat("a", maxPathBytes): false,
+	} {
+		assert.Equal(t, want, Clean(path), path)
 	}
 }
 
@@ -127,7 +137,7 @@ func TestOpenTakesOnlyRegularFilesWithContent(t *testing.T) {
 	require.NoError(t, os.WriteFile(empty, nil, 0o600))
 	require.NoError(t, syscall.Mkfifo(fifo, 0o600))
 	for _, path := range []string{dir, empty, fifo} {
-		_, _, err := Open(path, 0)
+		_, _, err := Open(path)
 		assert.ErrorIs(t, err, ErrNotLinkable, strings.TrimPrefix(path, dir))
 	}
 }

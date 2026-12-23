@@ -17,7 +17,7 @@ func SetFileLinkNowForTest(now func() time.Time) (restore func()) {
 }
 
 // SetOpenFileLinkForTest replaces how the daemon opens a linked file.
-func SetOpenFileLinkForTest(open func(string, int) (*os.File, os.FileInfo, error)) (restore func()) {
+func SetOpenFileLinkForTest(open func(string) (*os.File, os.FileInfo, error)) (restore func()) {
 	prev := openFileLink
 	openFileLink = open
 	return func() { openFileLink = prev }
@@ -27,6 +27,12 @@ func SetOpenFileLinkForTest(open func(string, int) (*os.File, os.FileInfo, error
 // operator had forwarded to this node's dashboard.
 func ServeHumanFileLinkForwardedForTest(w http.ResponseWriter, r *http.Request) {
 	handleDashboardHumanMessageAttachment(w, r.Clone(context.WithValue(r.Context(), remoteAuthedCtxKey{}, true)))
+}
+
+// ServeHumanFileLinkRemoteLoginForTest serves one from the operator's own login
+// on the remote listener, such as their phone.
+func ServeHumanFileLinkRemoteLoginForTest(w http.ResponseWriter, r *http.Request) {
+	handleDashboardHumanMessageAttachment(w, r.Clone(context.WithValue(r.Context(), remoteAuthedCtxKey{}, remoteAuthSession{})))
 }
 
 // FileLinkPinsForTest is what a message stored about its files.

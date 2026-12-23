@@ -252,6 +252,9 @@ export function DecisionForm({ decision, fetchImpl, notify, from = '', onDone = 
   const onKeyDown = (event) => {
     // Not while the attachment viewer is up over the form: its keys are its own.
     if (!keys || busy || viewing || event.ctrlKey || event.metaKey || event.altKey || event.target.closest?.('textarea, input[type="text"]')) return;
+    // A linked file's player opens inside the form too.
+    const overlay = event.target.closest?.('.modal-overlay');
+    if (overlay && event.currentTarget.contains(overlay)) return;
     const n = Number(event.key);
     if (Number.isInteger(n) && n >= 1 && n <= options.length) { event.preventDefault(); setChoice(n); }
   };

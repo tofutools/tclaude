@@ -9,12 +9,15 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"syscall"
 )
 
 const (
 	// MaxPaths is how many distinct files one message may link.
 	MaxPaths = 10
+	// MaxLinks is how many times in all one message may link them.
+	MaxLinks = 20
 	// NonceBytes is the size of the daemon's one-time challenge.
 	NonceBytes = 32
 
@@ -30,12 +33,29 @@ const (
 // size 0 whatever they hold.
 var ErrNotLinkable = errors.New("not a regular file with content")
 
-// Open opens path for a proof or a download. It never blocks on a pipe.
-func Open(path string, flags int) (*os.File, os.FileInfo, error) {
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK|flags, 0)
+// Proof is a sender's answer for one path of its message.
+type Proof struct {
+	// Path is where the sender found the file, its symlinks resolved. The
+	// daemon follows none itself: it can see directories the sender cannot, and
+	// a path that leads through one to a file the sender watches would tell the
+	// sender whether that directory is there.
+	Path string `json:"path"`
+	MAC  string `json:"mac"`
+}
+
+// Open opens path as the sender, for its proof.
+func Open(path string) (*os.File, os.FileInfo, error) {
+	// Never blocks on a pipe.
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, nil, err
 	}
+	return Check(f)
+}
+
+// Check returns an opened file and its state when it can be linked, and closes
+// it otherwise.
+func Check(f *os.File) (*os.File, os.FileInfo, error) {
 	info, err := f.Stat()
 	if err == nil && (!info.Mode().IsRegular() || info.Size() <= 0) {
 		err = ErrNotLinkable
@@ -45,6 +65,21 @@ func Open(path string, flags int) (*os.File, os.FileInfo, error) {
 		return nil, nil, err
 	}
 	return f, info, nil
+}
+
+// Answer proves the file at path, as a sender names it, by the nonce.
+func Answer(nonce []byte, path string) (Proof, error) {
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return Proof{}, err
+	}
+	f, info, err := Open(resolved)
+	if err != nil {
+		return Proof{}, err
+	}
+	defer func() { _ = f.Close() }()
+	mac, err := Prove(nonce, resolved, f, info.Size())
+	return Proof{Path: resolved, MAC: mac}, err
 }
 
 // Prove is the answer to the challenge nonce for the file at path, whose

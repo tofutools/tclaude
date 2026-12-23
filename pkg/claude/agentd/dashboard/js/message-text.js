@@ -5,6 +5,7 @@
 import { Fragment, h } from 'preact';
 import { useState } from 'preact/hooks';
 import htm from 'htm';
+import { remoteNodeID } from './fleet-model.js';
 import { attachmentSize } from './human-attachments.js';
 import { MediaViewer } from './image-preview-overlay.js';
 
@@ -22,7 +23,7 @@ const PROBLEMS = {
 // is no download.
 export async function fileLinkState(url, fetchImpl = fetch) {
   try {
-    const response = await fetchImpl(url, { method: 'HEAD', credentials: 'same-origin' });
+    const response = await fetchImpl(url, { method: 'HEAD', credentials: 'same-origin', signal: AbortSignal.timeout(15000) });
     if (response.ok) return 'ready';
     return { 404: 'gone', 409: 'changed', 410: 'gone' }[response.status] || 'error';
   } catch {
@@ -106,7 +107,9 @@ export function LinkifiedBody({ text, fileLinks = [], fetchImpl }) {
   const source = String(text ?? '');
   const parts = [];
   let last = 0;
-  for (const link of fileLinks || []) {
+  // On a peer's page the messages are the peer's, but these URLs are this
+  // node's files.
+  for (const link of (!remoteNodeID() && fileLinks) || []) {
     if (!(link.start >= last && link.end > link.start && link.end <= source.length) || !FILE_LINK_URL.test(link.url)) continue;
     parts.push(...linkURLs(source.slice(last, link.start)));
     parts.push(html`<${FileLink} key=${link.url} link=${link} written=${source.slice(link.start, link.end)} fetchImpl=${fetchImpl} />`);

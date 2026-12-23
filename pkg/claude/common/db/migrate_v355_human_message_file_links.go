@@ -4,7 +4,7 @@ import "database/sql"
 
 // migrateV354toV355 adds human_messages.file_links: a JSON array of the files a
 // notification's text names by path and whose sender proved it can read them
-// (HumanFileLink), ” for none. Messages from before it keep plain paths.
+// (HumanFileLink), empty for none. Messages from before it keep plain paths.
 func migrateV354toV355(d *sql.DB) error {
 	tx, err := d.Begin()
 	if err != nil {

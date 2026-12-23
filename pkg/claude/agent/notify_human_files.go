@@ -38,21 +38,29 @@ func offerNotifyHumanFiles(id int64, offer *notifyHumanFileOffer, stdout, stderr
 	if err != nil {
 		return
 	}
-	type result struct{ path, proof string }
+	type result struct {
+		path  string
+		proof filelink.Proof
+		err   error
+	}
 	results := make(chan result, len(offer.Paths))
 	go func() {
 		for _, path := range offer.Paths {
-			results <- result{path, proveNotifyHumanFile(nonce, path)}
+			proof, err := filelink.Answer(nonce, path)
+			results <- result{path, proof, err}
 		}
 	}()
-	proofs := map[string]string{}
+	proofs := map[string]filelink.Proof{}
+	unread := map[string]bool{}
 	deadline := time.After(notifyHumanFileBudget)
 wait:
 	for range offer.Paths {
 		select {
 		case r := <-results:
-			if r.proof != "" {
+			if r.err == nil {
 				proofs[r.path] = r.proof
+			} else {
+				unread[r.path] = true
 			}
 		case <-deadline:
 			break wait
@@ -67,10 +75,13 @@ wait:
 		}
 	}
 	for _, path := range offer.Paths {
-		if proofs[path] != "" {
-			fmt.Fprintf(stdout, "  offered as a download link: %s\n", path)
-		} else {
+		switch {
+		case unread[path]:
 			fmt.Fprintf(stdout, "  stays plain text, you cannot read it as a file with content: %s\n", path)
+		case proofs[path].MAC == "":
+			fmt.Fprintf(stdout, "  stays plain text, reading it took too long: %s\n", path)
+		default:
+			fmt.Fprintf(stdout, "  offered as a download link: %s\n", path)
 		}
 	}
 	for _, path := range offer.Over {
@@ -79,17 +90,4 @@ wait:
 	if len(proofs) > 0 {
 		fmt.Fprintln(stdout, "An offered path becomes a link in the dashboard only if tclaude finds the same file there. You are not told whether it did.")
 	}
-}
-
-func proveNotifyHumanFile(nonce []byte, path string) string {
-	f, info, err := filelink.Open(path, 0)
-	if err != nil {
-		return ""
-	}
-	defer func() { _ = f.Close() }()
-	proof, err := filelink.Prove(nonce, path, f, info.Size())
-	if err != nil {
-		return ""
-	}
-	return proof
 }
