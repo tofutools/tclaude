@@ -52,6 +52,9 @@ rm -rf "$stage"
 trap 'rm -rf "$HOME/$stage"' EXIT
 opencode_agents=.local/share/tclaude/opencode-agents
 live=(.tclaude/data/db.sqlite)
+for f in .codex/state_*.sqlite .codex/goals_*.sqlite .codex/memories_*.sqlite; do
+  [ -f "$f" ] && live+=("$f")
+done
 for root in .copilot .local/share/opencode "$opencode_agents" .tclaude/pi-agent .tclaude/api; do
   [ -d "$root" ] || continue
   while IFS= read -r -d '' f; do
@@ -74,7 +77,10 @@ for p in .tclaude .claude/projects .claude/file-history .claude/skills .claude/a
   .codex/sessions .codex/session_index.jsonl .codex/history.jsonl .codex/config.toml \
   .codex/AGENTS.md .codex/hooks.json .codex/rules .codex/skills .codex/prompts \
   .copilot .gemini .pi .local/share/opencode "$opencode_agents"; do
-  [ -e "$p" ] && paths+=("$p")
+  [ -e "$p" ] || continue
+  # restic would store a link, not what it points to.
+  [ ! -L "$p" ] || echo "warning: $p is a link to $(readlink "$p"); only the link is backed up" >&2
+  paths+=("$p")
 done
 
 # Harness logins, by name, wherever they are: tclaude keeps copies for some
@@ -85,6 +91,11 @@ for root in .tclaude/pi-agent .tclaude/api .tclaude/data/pi-walled-agents "$open
     mcp-oauth-tokens.json mcp-oauth-tokens-v2.json gemini-credentials.json google_accounts.json; do
     logins+=(--exclude="$HOME/$root/**/$name")
   done
+done
+# Copilot writes its token to config.json where there is no keychain.
+for f in .copilot/config.json .gemini/.env .tclaude/data/claude-subscription.token \
+  .tclaude/data/harness-operations/credential-backups; do
+  logins+=(--exclude="$HOME/$f")
 done
 
 restic backup --tag tclaude-fleet \
