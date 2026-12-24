@@ -110,6 +110,7 @@ test('the Steward goes by the name the operator gave it', async () => {
   const { companionAgents } = await import('../dashboard/js/companion-model.js');
   const agents = companionAgents({
     steward_name: 'Jeeves',
+    steward_roster: [{ agent_id: A, seat: 'alongside', online: true }],
     groups: [
       { name: 'steward', scribe: true, members: [{ agent_id: A, title: 'jeeves-1234', online: true }] },
       { name: 'team', members: [{ agent_id: B, title: 'worker', online: true }] },

@@ -59,15 +59,18 @@ export function companionAgents(snapshot) {
   const out = new Map();
   const customName = String(snapshot?.steward_name || '');
   const activeId = String(snapshot?.steward_active || '');
-  const add = (member, steward, scribe, group = '') => {
+  // The daemon says who is a Steward: sitting in the group named steward makes
+  // nobody one, and a standby on the roster is a normal agent.
+  const stewards = new Set((snapshot?.steward_roster || [])
+    .filter((entry) => entry.seat === 'active' || entry.seat === 'alongside').map((entry) => entry.agent_id));
+  const add = (member, scribe, group = '') => {
     const agentId = member?.agent_id;
     if (!isAgentId(agentId)) return;
+    const steward = stewards.has(agentId);
     const prev = out.get(agentId);
     if (prev && (prev.online || member.online !== true)) {
-      // A Steward can sit in other groups too; keep what this listing knows.
-      if ((steward && !prev.steward) || (scribe && !prev.scribe)) {
-        out.set(agentId, Object.freeze({ ...prev, steward: steward || prev.steward, scribe: scribe || prev.scribe }));
-      }
+      // A scribe can sit in other groups too; keep what this listing knows.
+      if (scribe && !prev.scribe) out.set(agentId, Object.freeze({ ...prev, scribe }));
       return;
     }
     out.set(agentId, Object.freeze({
@@ -87,18 +90,17 @@ export function companionAgents(snapshot) {
       // table's owner tag says.
       owner: group ? member.owner === true : prev?.owner === true,
       presence: member.federation_presence || prev?.presence || null,
-      steward: steward || prev?.steward === true,
+      steward,
       active: agentId === activeId,
       scribe: scribe || prev?.scribe === true,
     }));
   };
   for (const group of snapshot?.groups || []) {
     const scribe = group?.scribe === true;
-    const steward = scribe && group?.name === STEWARD_NAME;
-    for (const member of group?.members || []) add(member, steward, scribe, group?.name);
+    for (const member of group?.members || []) add(member, scribe, group?.name);
   }
   // Agents outside every group are still agents the operator can pin.
-  for (const agent of [...(snapshot?.agents || []), ...(snapshot?.ungrouped || [])]) add(agent, false, false);
+  for (const agent of [...(snapshot?.agents || []), ...(snapshot?.ungrouped || [])]) add(agent, false);
   return out;
 }
 
@@ -124,14 +126,9 @@ export function companionLaunchData(agent, fleet, now = Date.now()) {
 // stewardAgent picks the Steward in the seat, running or not. With nobody seated
 // it is the live Steward, else the most recently listed one.
 export function stewardAgent(agents) {
-  let fallback = null;
-  for (const agent of agents.values()) {
-    if (agent.active) return agent;
-    if (!agent.steward) continue;
-    if (agent.online) return agent;
-    fallback = fallback || agent;
-  }
-  return fallback;
+  const all = [...agents.values()];
+  const stewards = all.filter((agent) => agent.steward);
+  return all.find((agent) => agent.active) || stewards.find((agent) => agent.online) || stewards[0] || null;
 }
 
 // stewardToResume is the roster's Steward that can be brought back: the one in

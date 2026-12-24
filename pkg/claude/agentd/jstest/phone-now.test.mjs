@@ -10,6 +10,8 @@ const BROKEN = 'agt_00000000000000000000000000000003';
 const STEWARD = 'agt_00000000000000000000000000000004';
 
 const SNAPSHOT = {
+  steward_active: STEWARD,
+  steward_roster: [{ agent_id: STEWARD, seat: 'active', online: true }],
   groups: [
     { name: 'webshop', members: [
       { agent_id: ASKER, conv_id: 'c1', title: 'payments-fix', online: true, state: { status: 'awaiting_permission' } },

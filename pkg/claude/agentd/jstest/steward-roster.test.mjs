@@ -11,6 +11,7 @@ function snapshot(active) {
   return {
     steward_name: 'Ada',
     steward_active: active,
+    steward_roster: [{ agent_id: A, seat: 'alongside' }, ...(active === B ? [{ agent_id: B, seat: 'active' }] : [])],
     groups: [
       { name: 'team', members: [{ agent_id: B, title: 'worker', online: true }, { agent_id: C, title: 'other', online: true }] },
       { name: 'steward', scribe: true, members: [{ agent_id: A, title: 'steward-1', online: true }, { agent_id: B, title: 'worker', online: true }] },
@@ -38,6 +39,26 @@ test('with nobody seated the newest behaviour stands', () => {
   const agents = companionAgents(snap);
   assert.equal(stewardAgent(agents).agentId, A);
   assert.equal(agents.get(A).name, 'Ada');
+});
+
+test('a member of the group named steward whom the daemon does not call a Steward is none', () => {
+  const snap = snapshot('');
+  const members = snap.groups[1].members;
+  members.reverse(); // the ordinary member is listed first
+  const agents = companionAgents(snap);
+  assert.deepEqual([agents.get(B).steward, agents.get(B).name], [false, 'worker']);
+  assert.equal(stewardAgent(agents).agentId, A);
+  members.pop();
+  assert.equal(stewardAgent(companionAgents(snap)), null, 'nor when it is alone there');
+});
+
+test('the seat wins over a running Steward listed before it, and a standby is no Steward', () => {
+  const snap = snapshot(C);
+  snap.steward_roster = [{ agent_id: C, seat: 'active' }, { agent_id: A, seat: 'alongside' }, { agent_id: B, seat: 'standby' }];
+  snap.groups.reverse();
+  const agents = companionAgents(snap);
+  assert.equal(stewardAgent(agents).agentId, C);
+  assert.equal(agents.get(B).steward, false);
 });
 
 async function roster(t) {
