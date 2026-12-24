@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  MARK_INDEX, attachTerminalImages, createGraphicsFilter, createImageStore, placeholderRuns, setTerminalImages,
+  MARK_INDEX, attachTerminalImages, createGraphicsFilter, createImageStore, measureMarks, placeholderRuns, setTerminalImages,
 } from '../dashboard/js/terminal-images.js';
 
 const enc = (s) => new TextEncoder().encode(s);
@@ -118,6 +118,17 @@ test('placeholder cells are grouped into runs, with left-out marks continuing th
   ]);
 });
 
+test('every mark is measured like the first, and other characters as before', () => {
+  let provider = null;
+  const base = { wcwidth: (cp) => (cp === 0x305 ? 0 : 1), charProperties: (cp, before) => [cp, before] };
+  const term = { _core: { unicodeService: { _activeProvider: base } }, unicode: { register: (p) => { provider = p; } } };
+  assert.equal(measureMarks(term), true);
+  assert.equal(term.unicode.activeVersion, provider.version);
+  assert.deepEqual([0x305, 0x487, 0x1d244, 0x61].map((cp) => provider.wcwidth(cp)), [0, 0, 0, 1]);
+  assert.deepEqual([provider.charProperties(0x487, 5), provider.charProperties(0x61, 5)], [[0x305, 5], [0x61, 5]]);
+  assert.equal(measureMarks({}), false, 'an xterm without the table is left alone');
+});
+
 function fakeTerm(rows) {
   const drawn = [];
   const ctx = new Proxy({}, { get: (_, name) => (...args) => drawn.push([name, ...args]), set: () => true });
@@ -127,13 +138,17 @@ function fakeTerm(rows) {
     defaultView: { devicePixelRatio: 1 },
     createElement: () => { const node = { style: {}, setAttribute() {}, getContext: () => ctx, remove() { nodes.splice(nodes.indexOf(node), 1); } }; return node; },
   };
+  const span = (textContent) => ({ textContent, style: { letterSpacing: '-1px' }, children: [] });
+  const spans = [span('text'), span(`${HOLD}${mark(0)}${HOLD}${mark(0)}${mark(1)}|`)];
+  const row = { children: spans, get textContent() { return spans.map((s) => s.textContent).join(''); } };
+  const lines = { children: [row], get textContent() { return row.textContent; } };
   const screen = { clientWidth: 60, clientHeight: 40, append: (node) => nodes.push(node) };
   const on = (fn) => { listeners.push(fn); return { dispose: () => listeners.splice(listeners.indexOf(fn), 1) }; };
   const term = {
     rows: rows.length, cols: rows[0].length, options: {}, buffer: { active: bufferOf(rows) },
-    element: { querySelector: () => screen }, onRender: on, onResize: on,
+    element: { querySelector: (css) => (css === '.xterm-rows' ? lines : screen) }, onRender: on, onResize: on,
   };
-  return { term, documentRef, drawn, listeners, nodes };
+  return { term, documentRef, drawn, listeners, nodes, spans, span };
 }
 
 test('off, output is untouched; on, a picture is drawn over its cells and all is released on dispose', async (t) => {
@@ -141,20 +156,30 @@ test('off, output is untouched; on, a picture is drawn over its cells and all is
   const cell = (r, c) => ({ chars: HOLD + mark(r) + mark(c), fg: 3 });
   const fake = fakeTerm([[...text(' '), cell(0, 0), cell(0, 1), ...text('   ')], [...text(' '), cell(1, 0), cell(1, 1), ...text('   ')]]);
   const frames = [];
+  let mutated = null;
   const images = attachTerminalImages(fake.term, {
     documentRef: fake.documentRef, requestFrame: (fn) => frames.push(fn), cancelFrame: () => {},
+    MutationObserverCtor: class { constructor(fn) { mutated = fn; } observe() {} disconnect() { mutated = null; } },
     decode: async () => ({ width: 20, height: 40, close() {} }),
   });
   const sequence = enc(`x\x1b_Ga=T,U=1,q=2,f=100,i=3,c=2,r=2,p=1;${png(20, 40)}\x1b\\y`);
   setTerminalImages(false);
   assert.equal(images.feed(sequence), sequence);
-  for (const fn of fake.listeners) fn();
+  const render = () => { for (const fn of fake.listeners) fn({ start: 0, end: 1 }); };
+  render();
   assert.equal(frames.length, 0, 'no picture, no work per render');
+  assert.ok(fake.spans[1].textContent.includes(HOLD));
 
   setTerminalImages(true);
   assert.equal(dec(images.feed(sequence)), 'xy');
+  const blanked = (s) => [s.textContent, s.style.letterSpacing];
+  assert.deepEqual(fake.spans.map(blanked), [['text', '-1px'], ['\u00a0\u00a0|', '']], 'one blank per placeholder cell');
+  const rebuilt = fake.span(`${HOLD}${mark(1)}`);
+  mutated([{ addedNodes: [rebuilt] }]);
+  assert.deepEqual(blanked(rebuilt), ['\u00a0', ''], 'also when xterm rebuilds a row later');
+  render();
   await settle();
-  frames.shift()();
+  while (frames.length) frames.shift()();
   assert.equal(fake.nodes.length, 1);
   const draws = fake.drawn.filter(([name]) => name === 'drawImage').map((d) => d.slice(2));
   assert.deepEqual(draws, [[10, 0, 20, 40], [10, 0, 20, 40]], 'both rows clip the same placed picture');
@@ -162,4 +187,5 @@ test('off, output is untouched; on, a picture is drawn over its cells and all is
   images.dispose();
   assert.equal(fake.nodes.length, 0);
   assert.equal(fake.listeners.length, 0);
+  assert.equal(mutated, null);
 });

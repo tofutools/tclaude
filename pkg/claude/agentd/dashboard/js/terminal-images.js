@@ -14,6 +14,8 @@
 // dashboard-imperative-boundary: platform-layout
 
 const PLACEHOLDER = 0x10eeee;
+const PLACEHOLDER_CHAR = '\u{10eeee}';
+const PLACEHOLDER_CELL = /\u{10eeee}\p{M}*/gu;
 const ESC = 0x1b;
 // One escape sequence, one picture's data, and everything kept, in bytes (the
 // first two base64). Over a limit the picture is dropped, never the text.
@@ -245,24 +247,45 @@ export function placeholderRuns(buffer, rows) {
   return runs;
 }
 
+// measureMarks makes xterm count every row/column mark as zero cells wide, as
+// tmux does. Its own table is Unicode 6 and gives 134 of the 297 a cell of
+// their own, which would push the rest of the row aside. Every other character
+// is still measured by that table, which has no public accessor.
+export function measureMarks(term) {
+  const base = term._core?.unicodeService?._activeProvider;
+  if (!base?.charProperties || !term.unicode?.register) return false;
+  const known = MARK_INDEX.keys().next().value;
+  const as = (cp) => (MARK_INDEX.has(cp) ? known : cp);
+  term.unicode.register({
+    version: 'tclaude-images',
+    wcwidth: (cp) => base.wcwidth(as(cp)),
+    charProperties: (cp, preceding) => base.charProperties(as(cp), preceding),
+  });
+  term.unicode.activeVersion = 'tclaude-images';
+  return true;
+}
+
 // attachTerminalImages connects one xterm to the feature. feed() takes the
 // socket's bytes and returns what xterm should parse.
 export function attachTerminalImages(term, {
   documentRef = globalThis.document,
   requestFrame = globalThis.requestAnimationFrame,
   cancelFrame = globalThis.cancelAnimationFrame,
+  MutationObserverCtor = globalThis.MutationObserver,
   decode,
 } = {}) {
   let canvas = null;
   let frame = null;
-  let seen = false; // no picture yet: nothing to look for on the screen
+  let seen = false; // no picture sent yet: nothing to look for on the screen
   let disposed = false;
+  let measured = false;
   const schedule = () => {
     if (disposed || !seen || frame !== null) return;
     frame = requestFrame(() => { frame = null; paint(); });
   };
-  const store = createImageStore({ onChange: () => { seen = true; schedule(); }, ...(decode ? { decode } : {}) });
-  let filter = createGraphicsFilter(store.command);
+  const store = createImageStore({ onChange: schedule, ...(decode ? { decode } : {}) });
+  const command = (keys, payload) => { seen = true; followRows(); store.command(keys, payload); };
+  let filter = createGraphicsFilter(command);
 
   function paint() {
     const screen = term.element?.querySelector('.xterm-screen');
@@ -296,10 +319,6 @@ export function attachTerminalImages(term, {
       const y = py(run.y);
       const w = px(run.x + run.length) - x;
       const h = py(run.y + 1) - y;
-      // The cell's own glyph is an empty box in most fonts: cover it, also
-      // while its picture has not arrived.
-      ctx.fillStyle = term.options.theme?.background || '#000';
-      ctx.fillRect(x, y, w, h);
       const image = store.get(run.id);
       if (!image?.cols || !image.rows) continue;
       // The picture fits its box of cells, centred, keeping its proportions.
@@ -319,17 +338,48 @@ export function attachTerminalImages(term, {
     }
   }
 
-  const subscriptions = [term.onRender?.(schedule), term.onResize?.(schedule)];
+  // xterm's drawn rows still hold the placeholder characters, which most fonts
+  // show as boxes of uneven width that push the rest of the row aside. Blank
+  // them in the row, not in the buffer. xterm rebuilds rows on selection and
+  // focus without a render event, so follow the rows themselves; the observer
+  // runs before the browser paints.
+  function blankGlyphs(root) {
+    if (!root.textContent?.includes(PLACEHOLDER_CHAR)) return;
+    const spans = root.children?.length ? [...root.children].flatMap((el) => (el.children.length ? [...el.children] : [el])) : [root];
+    for (const span of spans) {
+      if (!span.textContent.includes(PLACEHOLDER_CHAR)) continue;
+      span.textContent = span.textContent.replace(PLACEHOLDER_CELL, '\u00a0');
+      if (span.style) span.style.letterSpacing = '';
+    }
+  }
+  let observer = null;
+  function followRows() {
+    const lines = term.element?.querySelector('.xterm-rows');
+    if (observer || !lines || !MutationObserverCtor) return;
+    observer = new MutationObserverCtor((records) => {
+      for (const record of records) for (const node of record.addedNodes) blankGlyphs(node);
+    });
+    observer.observe(lines, { childList: true, subtree: true });
+    blankGlyphs(lines);
+  }
+
+  // xterm renders after a resize too.
+  const subscription = term.onRender?.(schedule);
   return {
     // Off, output passes untouched; pictures already on screen stay drawn.
-    feed: (bytes) => (enabled || seen ? filter(bytes) : bytes),
+    feed(bytes) {
+      if (!enabled && !seen) return bytes;
+      if (!measured) { measured = true; measureMarks(term); }
+      return filter(bytes);
+    },
     // A new connection starts between sequences.
-    reset() { filter = createGraphicsFilter(store.command); },
+    reset() { filter = createGraphicsFilter(command); },
     dispose() {
       if (disposed) return;
       disposed = true;
       if (frame !== null) cancelFrame(frame);
-      for (const subscription of subscriptions) subscription?.dispose();
+      subscription?.dispose();
+      observer?.disconnect();
       store.dispose();
       canvas?.remove();
     },
