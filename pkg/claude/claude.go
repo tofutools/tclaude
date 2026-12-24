@@ -9,6 +9,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/ask"
+	"github.com/tofutools/tclaude/pkg/claude/backupcmd"
 	"github.com/tofutools/tclaude/pkg/claude/cli"
 	"github.com/tofutools/tclaude/pkg/claude/conv"
 	"github.com/tofutools/tclaude/pkg/claude/dbcmd"
@@ -109,6 +110,7 @@ func Cmd() *cobra.Command {
 		memoryfiles.Cmd(),
 		processcmd.Cmd(),
 		dbcmd.Cmd(),
+		backupcmd.Cmd(),
 		pafcmd.Cmd(),
 		ask.Cmd(),
 		remoteaccess.Cmd(),

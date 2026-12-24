@@ -282,3 +282,14 @@ func Overdue(cfg config.BackupConfig, s State, now time.Time) string {
 	}
 	return ""
 }
+
+// Unavailable is a store that could not be opened: a backup to it fails with
+// err and is recorded like any other failure.
+func Unavailable(err error) Store { return unavailable{err: err} }
+
+type unavailable struct {
+	Store
+	err error
+}
+
+func (u unavailable) Init(context.Context) error { return u.err }

@@ -772,6 +772,9 @@ func runServe(p *serveParams) error {
 	// window are removed. See usage_history_cleanup.go.
 	startSubscriptionUsageCleanup(cronStop)
 
+	// Opt-in backup of every agent and group on this machine (fleet_backup.go).
+	startFleetBackup(cronStop)
+
 	// Unread-message reminder sweep. Re-nudges an online, idle, non-retired
 	// agent every ~10 minutes about a delivered message it hasn't read yet;
 	// a pane blocked on a permission/elicitation dialog is left alone until

@@ -13,11 +13,25 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"testing"
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/fleetbackup"
 )
+
+// IsolateHarnessDirs clears every variable that points a harness away from
+// the home folder. A test that sets only HOME would otherwise back up the real
+// conversations of whoever runs it.
+func IsolateHarnessDirs(t testing.TB) {
+	t.Helper()
+	for _, name := range []string{
+		"CLAUDE_CONFIG_DIR", "CODEX_HOME", "COPILOT_HOME", "GEMINI_CLI_HOME", "XDG_DATA_HOME",
+		"XDG_CONFIG_HOME", "PI_CODING_AGENT_DIR", "PI_CODING_AGENT_SESSION_DIR",
+	} {
+		t.Setenv(name, "")
+	}
+}
 
 type file struct {
 	mode fs.FileMode
@@ -34,6 +48,8 @@ type snapshot struct {
 type Store struct {
 	mu        sync.Mutex
 	snapshots []snapshot
+	// AllowOutside lets a backup read folders outside its home folder.
+	AllowOutside bool
 	// Err, when set, fails every call.
 	Err error
 	// Forgets counts applied retentions; Prunes those that freed space.
@@ -58,6 +74,8 @@ func (s *Store) Backup(_ context.Context, req fleetbackup.BackupRequest) (fleetb
 		source := p
 		if !filepath.IsAbs(p) {
 			source = filepath.Join(req.Dir, p)
+		} else if !s.AllowOutside {
+			return fleetbackup.BackupResult{}, fmt.Errorf("the test would back up %s, outside its home folder %s", p, req.Dir)
 		}
 		err := filepath.WalkDir(source, func(name string, d fs.DirEntry, err error) error {
 			if err != nil {

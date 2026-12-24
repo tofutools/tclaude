@@ -104,9 +104,7 @@ func openLive(t *testing.T, home, rel string) {
 // something in a pattern.
 func newHome(t *testing.T) string {
 	t.Helper()
-	for _, h := range []string{"CLAUDE_CONFIG_DIR", "CODEX_HOME", "COPILOT_HOME", "GEMINI_CLI_HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "PI_CODING_AGENT_DIR", "PI_CODING_AGENT_SESSION_DIR"} {
-		t.Setenv(h, "")
-	}
+	fleetbackuptest.IsolateHarnessDirs(t)
 	home := filepath.Join(testutil.CanonicalTempDir(t), "ho[m]e $x")
 	require.NoError(t, os.MkdirAll(home, 0o700))
 	t.Setenv("HOME", home)
@@ -144,7 +142,9 @@ func settings(b config.BackupConfig) config.BackupConfig {
 
 // eachStore runs a test on the fake and, where it is installed, on restic.
 func eachStore(t *testing.T, run func(t *testing.T, cfg config.BackupConfig, store fleetbackup.Store)) {
-	t.Run("fake", func(t *testing.T) { run(t, settings(config.BackupConfig{}), &fleetbackuptest.Store{}) })
+	t.Run("fake", func(t *testing.T) {
+		run(t, settings(config.BackupConfig{}), &fleetbackuptest.Store{AllowOutside: true})
+	})
 	t.Run("restic", func(t *testing.T) {
 		if _, err := exec.LookPath("restic"); err != nil {
 			t.Skip("restic is not installed")

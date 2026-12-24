@@ -102,6 +102,7 @@ nav:
       - Task runner: tasks.md
   - Reference:
       - Architecture: architecture.md
+      - Backup: backup.md
       - Utilities: utilities.md
       - Usage and costs: usage-and-costs.md
       - Host status: host.md
