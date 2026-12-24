@@ -37,6 +37,7 @@ type file struct {
 	mode fs.FileMode
 	data []byte
 	link string
+	time time.Time
 }
 
 type snapshot struct {
@@ -91,7 +92,7 @@ func (s *Store) Backup(_ context.Context, req fleetbackup.BackupRequest) (fleetb
 			if err != nil {
 				return err
 			}
-			entry := file{mode: info.Mode()}
+			entry := file{mode: info.Mode(), time: info.ModTime()}
 			switch {
 			case info.Mode().IsRegular():
 				if entry.data, err = os.ReadFile(name); err != nil {
@@ -164,6 +165,17 @@ func (s *Store) find(id string) (snapshot, error) {
 	return snapshot{}, errors.New("no such snapshot: " + id)
 }
 
+func (s *Store) List(_ context.Context, id string, fn func(string)) error {
+	snap, err := s.find(id)
+	if err != nil {
+		return err
+	}
+	for name := range snap.files {
+		fn(name)
+	}
+	return nil
+}
+
 func (s *Store) Dump(_ context.Context, id, name string) ([]byte, error) {
 	snap, err := s.find(id)
 	if err != nil {
@@ -211,7 +223,9 @@ func (s *Store) Restore(_ context.Context, id, folder string, include []string, 
 		case f.link != "":
 			err = os.Symlink(f.link, out)
 		default:
-			err = os.WriteFile(out, f.data, f.mode.Perm())
+			if err = os.WriteFile(out, f.data, f.mode.Perm()); err == nil {
+				err = os.Chtimes(out, f.time, f.time)
+			}
 		}
 		if err != nil {
 			return err

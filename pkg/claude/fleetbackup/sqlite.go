@@ -22,6 +22,16 @@ func openReadOnly(file string) (*sql.DB, error) {
 	return d, nil
 }
 
+func openReadWrite(file string) (*sql.DB, error) {
+	dsn := url.URL{Scheme: "file", Path: file, RawQuery: "mode=rw&_pragma=busy_timeout(10000)"}
+	d, err := sql.Open("sqlite", dsn.String())
+	if err != nil {
+		return nil, err
+	}
+	d.SetMaxOpenConns(1)
+	return d, nil
+}
+
 // copyDatabase writes one consistent copy of a live SQLite file and checks
 // it. VACUUM INTO orders the pages the same way each time, so an unchanged
 // table costs the repository next to nothing.

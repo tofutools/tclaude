@@ -91,7 +91,7 @@ func TestRestoreBringsTheFleetBackHeld(t *testing.T) {
 		assert.True(t, restorehold.Held())
 		assert.Equal(t, 1, report.Agents)
 		assert.Equal(t, 1, report.Groups)
-		assert.Equal(t, []string{"/gone/for/good"}, report.MissingFolders)
+		assert.Equal(t, []fleetbackup.MissingFolder{{Path: "/gone/for/good"}}, report.MissingFolders)
 		assert.Equal(t, []string{filepath.Join(home, ".claude/projects/dangling")}, report.BrokenLinks)
 		assert.DirExists(t, report.SetAside)
 		for _, rel := range kept {

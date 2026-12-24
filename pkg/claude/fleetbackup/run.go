@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/user"
 	"path/filepath"
+	"runtime"
 	"time"
 
 	"github.com/gofrs/flock"
@@ -32,6 +34,26 @@ type Manifest struct {
 	Tclaude   string    `json:"tclaude"`
 	Roots     []Root    `json:"roots"`
 	Databases []string  `json:"databases"`
+	// The rest is for a restore on another machine. A backup made by
+	// scripts/backup, or before these fields existed, lacks them.
+
+	// HomeLink is the home folder's name when that is a link to Home.
+	HomeLink string `json:"home_link,omitempty"`
+	User     string `json:"user,omitempty"`
+	OS       string `json:"os,omitempty"`
+	// Stores are the harnesses' directories.
+	Stores []ManifestStore `json:"stores,omitempty"`
+	// Folders are where agents and groups work.
+	Folders []WorkFolder `json:"folders,omitempty"`
+}
+
+// ManifestStore is one harness directory in a backup.
+type ManifestStore struct {
+	Harness string `json:"harness"`
+	// Dest is where it is in the backup, relative to the home folder, and
+	// Default the place that names it among the harness's stores.
+	Dest    string `json:"dest"`
+	Default string `json:"default"`
 }
 
 const manifestVersion = 1
@@ -195,7 +217,13 @@ func backupOnce(ctx context.Context, cfg config.BackupConfig, store Store) (Back
 	}
 	manifest := Manifest{
 		Version: manifestVersion, Time: time.Now(), Host: host, Home: plan.Home,
-		Tclaude: buildversion.AppVersion(), Roots: plan.Roots,
+		Tclaude: buildversion.AppVersion(), Roots: plan.Roots, Stores: plan.Stores, OS: runtime.GOOS,
+	}
+	if u, err := user.Current(); err == nil {
+		manifest.User = u.Username
+	}
+	if link, err := os.UserHomeDir(); err == nil && filepath.Clean(link) != plan.Home {
+		manifest.HomeLink = filepath.Clean(link)
 	}
 	for _, db := range plan.Databases {
 		target := filepath.Join(stage, filepath.FromSlash(db.Dest))
@@ -213,6 +241,9 @@ func backupOnce(ctx context.Context, cfg config.BackupConfig, store Store) (Back
 		for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
 			plan.exclude(db.Source+suffix, false)
 		}
+	}
+	if manifest.Folders, err = foldersIn(ctx, filepath.Join(stage, filepath.FromSlash(mainDatabase))); err != nil {
+		plan.warnf("the agents' working folders are not described in the backup: %v", err)
 	}
 	raw, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {
@@ -237,6 +268,19 @@ func backupOnce(ctx context.Context, cfg config.BackupConfig, store Store) (Back
 		plan.warnf("%d files could not be read, such as: %s", len(res.Problems), firstOf(res.Problems))
 	}
 	return res, plan.Warnings, nil
+}
+
+func foldersIn(ctx context.Context, database string) ([]WorkFolder, error) {
+	d, err := openReadOnly(database)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = d.Close() }()
+	folders, err := workFolders(ctx, d)
+	if err != nil {
+		return nil, err
+	}
+	return describeFolders(ctx, folders), nil
 }
 
 func readManifest(ctx context.Context, store Store, snapshot string) (Manifest, error) {

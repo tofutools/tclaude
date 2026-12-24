@@ -19,17 +19,22 @@ import (
 )
 
 type restoreParams struct {
-	Snapshot   string `positional:"true" optional:"true" help:"Backup to restore, from 'tclaude backup ls'. Default: the newest"`
-	Repository string `long:"repository" optional:"true" help:"The restic repository. Give its password with RESTIC_PASSWORD_FILE or type it when asked"`
-	Host       string `long:"host" optional:"true" help:"Take the newest backup of this machine, when the repository holds several"`
-	Home       string `long:"home" optional:"true" help:"Restore into this home folder instead of yours"`
+	Snapshot   string   `positional:"true" optional:"true" help:"Backup to restore, from 'tclaude backup ls'. Default: the newest"`
+	Repository string   `long:"repository" optional:"true" help:"The restic repository. Give its password with RESTIC_PASSWORD_FILE or type it when asked"`
+	Host       string   `long:"host" optional:"true" help:"Take the newest backup of this machine, when the repository holds several"`
+	Home       string   `long:"home" optional:"true" help:"Restore into this home folder instead of yours"`
+	Map        []string `long:"map" optional:"true" help:"Where a folder of the old machine is on this one, as OLD=NEW. Repeatable. The home folder needs no entry"`
+	Preview    bool     `long:"preview" optional:"true" help:"Say what would change, and write nothing"`
 }
 
 func restoreCmd() *cobra.Command {
 	return boa.CmdT[restoreParams]{
 		Use:   "restore",
 		Short: "Restore every agent and group into an empty home folder",
-		Long: "Restore a backup on a new machine. The home folder must not have agents, groups\n" +
+		Long: "Restore a backup on a new machine. It may have another user name, home folder or\n" +
+			"system: the old folders are replaced where tclaude or a harness looks something\n" +
+			"up, and left alone in messages and conversations.\n\n" +
+			"The home folder must not have agents, groups\n" +
 			"or harness conversations yet: restore before you run `tclaude setup` or log in\n" +
 			"to a harness.\n\n" +
 			"The machine then starts held: it launches no agents, runs no schedules and does\n" +
@@ -57,14 +62,22 @@ func restore(ctx context.Context, out io.Writer, p *restoreParams) error {
 	if err != nil {
 		return err
 	}
+	folders := map[string]string{}
+	for _, m := range p.Map {
+		from, to, ok := strings.Cut(m, "=")
+		if !ok {
+			return fmt.Errorf("--map %s: write it as OLD=NEW", m)
+		}
+		folders[from] = to
+	}
 	report, err := fleetbackup.Restore(ctx, store, fleetbackup.RestoreOptions{
-		Snapshot: p.Snapshot, Host: p.Host, Home: p.Home,
+		Snapshot: p.Snapshot, Host: p.Host, Home: p.Home, Map: folders, Preview: p.Preview,
 		Progress: func(s string) { fmt.Fprintln(out, s+"…") },
 	})
 	if err != nil {
 		return err
 	}
-	printReport(out, report)
+	printReport(out, report, p.Preview)
 	return nil
 }
 
@@ -87,15 +100,37 @@ func askPassword() error {
 	return os.Setenv("RESTIC_PASSWORD", string(raw))
 }
 
-func printReport(out io.Writer, r *fleetbackup.RestoreReport) {
-	fmt.Fprintf(out, "\nRestored %d agents and %d groups into %s.\n", r.Agents, r.Groups, r.Home)
+func printReport(out io.Writer, r *fleetbackup.RestoreReport, preview bool) {
+	did := "Restored"
+	if preview {
+		did = "Would restore"
+	}
+	fmt.Fprintf(out, "\n%s %d agents and %d groups into %s.\n", did, r.Agents, r.Groups, r.Home)
 	if r.SetAside != "" {
 		fmt.Fprintf(out, "The unused ~/.tclaude that was there is now %s.\n", r.SetAside)
 	}
-	if r.Home != r.Manifest.Home {
-		fmt.Fprintf(out, "\nThe old home folder was %s. Agents that worked below it look for their files\nthere, so they need that path here too: a user with the same home folder, or a link.\n", r.Manifest.Home)
+	var changes []string
+	for _, c := range r.Changes {
+		changes = append(changes, fmt.Sprintf("%-50s %d", c.Where, c.Count))
 	}
-	printList(out, "These working folders are not on this machine. Clone or copy them before you resume\ntheir agents:", r.MissingFolders)
+	title := "The old machine's folders were replaced here:"
+	if preview {
+		title = "The old machine's folders would be replaced in the database, and in the harnesses'\nsettings and conversation files, which a preview does not unpack:"
+	}
+	printList(out, title, changes)
+	printList(out, "Note:", r.Notes)
+	var missing []string
+	for _, f := range r.MissingFolders {
+		if f.Command != "" {
+			missing = append(missing, f.Command)
+		} else {
+			missing = append(missing, "copy or create "+f.Path)
+		}
+	}
+	printList(out, "These working folders are not on this machine. Bring them back before you resume\ntheir agents; work that was not committed and pushed is not in a backup:", missing)
+	if preview {
+		return
+	}
 	printList(out, "These links lead to something that was not backed up:", r.BrokenLinks)
 	var moved []string
 	for _, root := range r.RestoredAsFolders {

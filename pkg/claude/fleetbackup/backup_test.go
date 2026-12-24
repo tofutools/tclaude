@@ -98,6 +98,10 @@ func openLive(t *testing.T, home, rel string) {
 	t.Cleanup(func() { _ = d.Close() })
 	_, err = d.Exec("CREATE TABLE t(name TEXT); INSERT INTO t VALUES('" + rel + "')")
 	require.NoError(t, err)
+	if rel == ".tclaude/data/db.sqlite" {
+		_, err = d.Exec("CREATE TABLE sessions(conv_id, cwd); CREATE TABLE agents(current_conv_id, retired_at); CREATE TABLE agent_groups(default_cwd, archived_at)")
+		require.NoError(t, err)
+	}
 }
 
 // newHome is a made-up machine. The folder name holds characters that mean

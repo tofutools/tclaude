@@ -68,6 +68,8 @@ type Store interface {
 	// Check verifies the repository; readData also reads a share of the
 	// stored data, such as "5%".
 	Check(ctx context.Context, readData string) (string, error)
+	// List passes the name of everything in a snapshot, with a leading slash.
+	List(ctx context.Context, snapshot string, fn func(name string)) error
 	// Dump returns one file of a snapshot.
 	Dump(ctx context.Context, snapshot, file string) ([]byte, error)
 	// Restore unpacks into target the files of a snapshot that lie in folder
@@ -270,6 +272,26 @@ func (r *Restic) Check(ctx context.Context, readData string) (string, error) {
 	}
 	out, _, err := r.run(ctx, "", args...)
 	return string(out), err
+}
+
+func (r *Restic) List(ctx context.Context, snapshot string, fn func(name string)) error {
+	out, _, err := r.run(ctx, "", "ls", "--json", snapshot)
+	if err != nil {
+		return err
+	}
+	for line := range bytes.Lines(out) {
+		var node struct {
+			Path string `json:"path"`
+			Type string `json:"struct_type"`
+		}
+		if err := json.Unmarshal(line, &node); err != nil {
+			return fmt.Errorf("read the list of files: %w", err)
+		}
+		if node.Type == "node" {
+			fn(node.Path)
+		}
+	}
+	return nil
 }
 
 func (r *Restic) Dump(ctx context.Context, snapshot, file string) ([]byte, error) {

@@ -44,6 +44,8 @@ type Plan struct {
 	Home string
 	// Roots are what restic is given, the stage included (through .tclaude).
 	Roots []Root
+	// Stores are the harnesses' directories, whole or in part among Roots.
+	Stores []ManifestStore
 	// Databases are live SQLite files. Each is copied into the stage and its
 	// live files are excluded.
 	Databases []Root
@@ -101,6 +103,7 @@ func BuildPlan(cfg config.BackupConfig) (*Plan, error) {
 			}
 			loginDirs = append(loginDirs, dir, store.Dir)
 			dest := p.destFor(store.Dir, store.Default)
+			p.Stores = append(p.Stores, ManifestStore{Harness: name, Dest: dest, Default: store.Default})
 			if len(store.Include) == 0 {
 				p.addRoot(dest, store.Dir)
 			}

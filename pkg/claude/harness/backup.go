@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/tofutools/tclaude/pkg/claude/common/convops"
 )
 
 // BackupStore is one directory a harness keeps conversations and settings in,
@@ -25,6 +27,33 @@ type BackupStore struct {
 	// Include does not name. SQLite files under an included directory are
 	// found without being listed.
 	Databases []string
+	// Paths says where the harness writes down the folder it ran in.
+	Paths BackupPaths
+}
+
+// BackupPaths are the places in a store that hold paths of the machine it was
+// written on. A restore on a machine with other folders changes them; it never
+// edits conversation text. Paths in the store's databases are found without
+// being listed.
+type BackupPaths struct {
+	// Folders is a directory with one directory for each working folder, and
+	// FolderName the name the harness gives it.
+	Folders    string
+	FolderName func(cwd string) string
+	// Records maps a directory with JSON-lines files, or one such file, to
+	// the fields that hold a folder, as dotted object keys.
+	Records map[string][]string
+	// Settings are glob patterns of JSON, JSONC and TOML files whose quoted
+	// strings may hold paths, and of YAML files with a path for a value.
+	Settings []string
+	// Values are glob patterns of files that hold one path and nothing else.
+	Values []string
+	// JSONColumns are database columns ("table.column") that hold JSON with
+	// paths in it.
+	JSONColumns []string
+	// FolderID, when set, is an identifier derived from the working folder
+	// that Records may hold instead of its path.
+	FolderID func(cwd string) string
 }
 
 // BackupContract is what a harness contributes to a fleet backup.
@@ -64,6 +93,10 @@ var claudeBackup = &BackupContract{
 			"projects", "file-history", "todos", "tasks", "plans", "history.jsonl",
 			"settings.json", "settings.local.json", "keybindings.json", "CLAUDE.md",
 			"skills", "agents", "commands", "hooks", "rules", "output-styles", "workflows",
+		}, Paths: BackupPaths{
+			Folders: "projects", FolderName: convops.PathToProjectDir,
+			Records:  map[string][]string{"projects": {"cwd"}, "history.jsonl": {"project"}},
+			Settings: []string{"settings.json", "settings.local.json", "projects/*/sessions-index.json"},
 		}}
 		home := backupHome()
 		if home == "" {
@@ -89,7 +122,13 @@ var codexBackup = &BackupContract{
 		store := BackupStore{Default: ".codex", Include: []string{
 			"sessions", "archived_sessions", "session_index.jsonl", "history.jsonl",
 			"config.toml", "AGENTS.md", "hooks.json", "hooks", "rules", "skills", "prompts",
-		}, Databases: []string{"state_*.sqlite", "goals_*.sqlite", "memories_*.sqlite"}}
+		}, Databases: []string{"state_*.sqlite", "goals_*.sqlite", "memories_*.sqlite"}, Paths: BackupPaths{
+			Records: map[string][]string{
+				"sessions": {"payload.cwd", "payload.workspace_roots"}, "archived_sessions": {"payload.cwd", "payload.workspace_roots"},
+			},
+			Settings:    []string{"config.toml", "hooks.json"},
+			JSONColumns: []string{"threads.sandbox_policy"},
+		}}
 		home := backupHome()
 		if home == "" {
 			return nil
@@ -109,7 +148,11 @@ var copilotBackup = &BackupContract{
 	LoginFiles: []string{"mcp-oauth-tokens.json"},
 	Stores: func() []BackupStore {
 		return backupStoreAt(copilotHome(), BackupStore{Default: ".copilot",
-			Exclude: []string{"config.json", "logs", "pkg", "ide", "servers", "installed-plugins"}})
+			Exclude: []string{"config.json", "logs", "pkg", "ide", "servers", "installed-plugins"},
+			Paths: BackupPaths{
+				Records:  map[string][]string{"session-state": {"data.context.cwd", "data.context.gitRoot"}},
+				Settings: []string{"settings.json", "session-state/*/workspace.yaml"},
+			}})
 	},
 }
 
@@ -120,11 +163,19 @@ var geminiBackup = &BackupContract{
 	},
 	Stores: func() []BackupStore {
 		// .env holds the API key.
-		stores := backupStoreAt(geminiDir(), BackupStore{Default: ".gemini", Exclude: []string{".env"}})
+		paths := BackupPaths{
+			Records:  map[string][]string{"tmp": {"projectHash"}},
+			Settings: []string{"projects.json", "trustedFolders.json", "settings.json"},
+			Values:   []string{"tmp/*/" + geminiProjectRootFile, "history/*/" + geminiProjectRootFile},
+			FolderID: geminiProjectHash,
+		}
+		stores := backupStoreAt(geminiDir(), BackupStore{Default: ".gemini", Exclude: []string{".env"}, Paths: paths})
 		return append(stores, backupStoreAt(geminiSeatbeltRuntimeDir(),
-			BackupStore{Default: ".cache/.gemini", Include: []string{"tmp", "projects.json"}})...)
+			BackupStore{Default: ".cache/.gemini", Include: []string{"tmp", "projects.json"}, Paths: paths})...)
 	},
 }
+
+var openCodePaths = BackupPaths{JSONColumns: []string{"project.sandboxes", "session.permission"}}
 
 var openCodeBackup = &BackupContract{
 	LoginFiles: []string{"auth.json", "mcp-auth.json"},
@@ -141,13 +192,14 @@ var openCodeBackup = &BackupContract{
 		}
 		data := xdg("XDG_DATA_HOME", ".local/share")
 		stores := backupStoreAt(filepath.Join(data, "opencode"),
-			BackupStore{Default: ".local/share/opencode", Exclude: []string{"log", "bin"}})
+			BackupStore{Default: ".local/share/opencode", Exclude: []string{"log", "bin"}, Paths: openCodePaths})
 		// The private state tclaude gives each sandboxed OpenCode agent,
 		// conversations included.
 		stores = append(stores, backupStoreAt(filepath.Join(data, "tclaude", "opencode-agents"),
-			BackupStore{Default: ".local/share/tclaude/opencode-agents"})...)
+			BackupStore{Default: ".local/share/tclaude/opencode-agents", Paths: openCodePaths})...)
 		return append(stores, backupStoreAt(filepath.Join(xdg("XDG_CONFIG_HOME", ".config"), "opencode"),
-			BackupStore{Default: ".config/opencode", Exclude: []string{"node_modules"}})...)
+			BackupStore{Default: ".config/opencode", Exclude: []string{"node_modules"},
+				Paths: BackupPaths{Settings: []string{"*.json", "*.jsonc"}}})...)
 	},
 }
 
@@ -155,10 +207,16 @@ var piBackup = &BackupContract{
 	LoginFiles: []string{"auth.json", "mcp-auth.json", "oauth.json"},
 	Stores: func() []BackupStore {
 		stores := backupStoreAt(PiAgentDir(), BackupStore{Default: ".pi/agent",
-			Exclude: []string{"bin", "node_modules", "npm", "tmp"}})
+			Exclude: []string{"bin", "node_modules", "npm", "tmp"},
+			Paths: BackupPaths{
+				Folders: "sessions", FolderName: PiSessionDirName,
+				Records:  map[string][]string{"sessions": {"cwd"}},
+				Settings: []string{"*.json"},
+			}})
 		dir, configured, err := piConfiguredSessionsDir(nil, "")
 		if err == nil && configured {
-			stores = append(stores, backupStoreAt(dir, BackupStore{Default: ".pi/agent/sessions"})...)
+			stores = append(stores, backupStoreAt(dir, BackupStore{Default: ".pi/agent/sessions",
+				Paths: BackupPaths{Records: map[string][]string{".": {"cwd"}}}})...)
 		}
 		return stores
 	},

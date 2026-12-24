@@ -2,11 +2,9 @@ package fleetbackup
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"io/fs"
-	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -15,6 +13,8 @@ import (
 	"time"
 
 	"github.com/gofrs/flock"
+	"golang.org/x/text/cases"
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/restorehold"
@@ -29,6 +29,11 @@ type RestoreOptions struct {
 	Host string
 	// Home is the home folder to restore into; empty means this user's.
 	Home string
+	// Map says where folders of the old machine outside its home folder, or
+	// moved within it, are on this one. The home folder needs no entry.
+	Map map[string]string
+	// Preview works out what would change and writes nothing to Home.
+	Preview bool
 	// Progress is told what is happening.
 	Progress func(string)
 }
@@ -40,9 +45,13 @@ type RestoreReport struct {
 	Home     string
 	Agents   int
 	Groups   int
+	// Changes are the places where folders of the old machine were replaced.
+	Changes []Change
+	// Notes are things to know about single files.
+	Notes []string
 	// MissingFolders are folders agents and groups work in that are not on
 	// this machine.
-	MissingFolders []string
+	MissingFolders []MissingFolder
 	// BrokenLinks point to something that was not in the backup.
 	BrokenLinks []string
 	// SetAside is where an unused ~/.tclaude was moved, if there was one.
@@ -125,25 +134,62 @@ func Restore(ctx context.Context, store Store, opts RestoreOptions) (*RestoreRep
 		return nil, err
 	}
 
-	work, err := os.MkdirTemp(home, ".tclaude-restore-")
+	parent := home
+	if opts.Preview {
+		parent = "" // The system's place for temporary files.
+	}
+	work, err := os.MkdirTemp(parent, ".tclaude-restore-")
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = os.RemoveAll(work) }()
 	tree := filepath.Join(work, "home")
 	report := &RestoreReport{Snapshot: snap, Manifest: m, Home: home}
+	change, err := newRemapper(m, tree, home, opts.Map)
+	if err != nil {
+		return nil, err
+	}
+	if blind, err := ignoresCase(home); err != nil {
+		return nil, err
+	} else if blind {
+		if err := refuseClashes(ctx, store, snap.ID); err != nil {
+			return nil, err
+		}
+	}
 
 	say(fmt.Sprintf("Unpacking backup %.8s of %s from %s", snap.ID, m.Host, m.Time.Local().Format("2006-01-02 15:04")))
-	if err := unpack(ctx, store, snap.ID, m, work, tree, report); err != nil {
+	if opts.Preview {
+		// The database is enough to say what would change.
+		m.Databases = []string{mainDatabase}
+		err = store.Restore(ctx, snap.ID, "", []string{stageDir}, tree)
+	} else {
+		err = unpack(ctx, store, snap.ID, m, work, tree, report)
+	}
+	if err != nil {
 		return nil, err
 	}
 	say("Checking the databases")
 	if err := placeDatabases(ctx, m, tree); err != nil {
 		return nil, err
 	}
-	folders, err := settleDatabase(ctx, filepath.Join(tree, filepath.FromSlash(mainDatabase)), report)
+	if !change.paths.Same() {
+		say("Changing the old machine's folders to this one's")
+	}
+	folders, err := settle(ctx, change, report)
 	if err != nil {
 		return nil, err
+	}
+	for _, name := range m.Databases {
+		if name != mainDatabase {
+			if err := change.harnessDatabase(ctx, name); err != nil {
+				return nil, fmt.Errorf("change the folders in ~/%s: %w", name, err)
+			}
+		}
+	}
+	report.Changes, report.Notes = change.report(), change.notes
+	if opts.Preview {
+		report.MissingFolders = missingFolders(folders, change.paths)
+		return report, nil
 	}
 	hold := restorehold.Info{RestoredAt: time.Now(), BackupTime: m.Time, Host: m.Host, Snapshot: snap.ID}
 	if err := restorehold.Write(filepath.Join(tree, tclaudeDir, "data"), hold); err != nil {
@@ -156,13 +202,55 @@ func Restore(ctx context.Context, store Store, opts RestoreOptions) (*RestoreRep
 	if err := moveIntoPlace(home, tree, m, report); err != nil {
 		return nil, err
 	}
-	for _, folder := range folders {
-		if _, err := os.Stat(folder); err != nil {
-			report.MissingFolders = append(report.MissingFolders, folder)
-		}
-	}
+	report.MissingFolders = missingFolders(folders, change.paths)
 	report.BrokenLinks = brokenLinks(home, m)
 	return report, nil
+}
+
+// ignoresCase reports whether dir is on a disk where names that differ only
+// in case are the same file, as on most Macs. A variable for tests.
+var ignoresCase = func(dir string) (bool, error) {
+	probe, err := os.CreateTemp(dir, ".tclaude-case-*-a")
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = os.Remove(probe.Name()) }()
+	_ = probe.Close()
+	_, err = os.Lstat(filepath.Join(dir, strings.ToUpper(filepath.Base(probe.Name()))))
+	return err == nil, nil
+}
+
+// refuseClashes fails when the backup holds names that such a disk cannot
+// keep apart: one of the two files would silently replace the other.
+func refuseClashes(ctx context.Context, store Store, snapshot string) error {
+	seen := map[string]string{}
+	var clashes []string
+	fold := cases.Fold()
+	err := store.List(ctx, snapshot, func(name string) {
+		key := fold.String(norm.NFC.String(name))
+		if other, ok := seen[key]; ok && other != name {
+			// Below two such folders everything clashes; the folders say it.
+			if path.Dir(other) == path.Dir(name) {
+				clashes = append(clashes, other+" and "+name)
+			}
+			return
+		}
+		seen[key] = name
+	})
+	if err != nil {
+		return err
+	}
+	if len(clashes) == 0 {
+		return nil
+	}
+	slices.Sort(clashes)
+	more := ""
+	if len(clashes) > 10 {
+		more = fmt.Sprintf(" and %d more", len(clashes)-10)
+		clashes = clashes[:10]
+	}
+	return fmt.Errorf("this disk does not tell upper from lower case, and the backup has names that differ only in that: %s%s. Restore onto a case-sensitive volume with --home",
+		strings.Join(clashes, "; "), more)
 }
 
 // destinations are the places a restore fills, outermost only, with
@@ -303,16 +391,15 @@ func placeDatabases(ctx context.Context, m Manifest, tree string) error {
 	return os.RemoveAll(stage)
 }
 
-// settleDatabase marks every session as ended: their panes and process ids
-// belong to the old machine, and here an id may be anybody's. It returns the
-// folders that agents and groups work in.
-func settleDatabase(ctx context.Context, file string, report *RestoreReport) ([]string, error) {
-	dsn := url.URL{Scheme: "file", Path: file, RawQuery: "mode=rw"}
-	d, err := sql.Open("sqlite", dsn.String())
+// settle makes the unpacked files this machine's: the old one's folders are
+// replaced, and every session is marked as ended, because its pane and process
+// id belong to the old machine, and here an id may be anybody's. It returns
+// the folders that agents and groups work in, as the old machine had them.
+func settle(ctx context.Context, change *remapper, report *RestoreReport) ([]WorkFolder, error) {
+	d, err := openReadWrite(change.in(mainDatabase))
 	if err != nil {
 		return nil, err
 	}
-	d.SetMaxOpenConns(1)
 	defer func() { _ = d.Close() }()
 	var version int
 	if err := d.QueryRowContext(ctx, "SELECT version FROM schema_version").Scan(&version); err != nil {
@@ -322,31 +409,48 @@ func settleDatabase(ctx context.Context, file string, report *RestoreReport) ([]
 		return nil, fmt.Errorf("the backup was made by a newer tclaude (%s, database version %d; this one reads up to %d). Update tclaude first",
 			report.Manifest.Tclaude, version, db.SchemaVersion())
 	}
-	if _, err := d.ExecContext(ctx, "UPDATE sessions SET status = 'exited', pid = 0 WHERE status <> 'exited' OR pid <> 0"); err != nil {
-		return nil, fmt.Errorf("mark the old machine's sessions as ended: %w", err)
+	folders := report.Manifest.Folders
+	if len(folders) == 0 {
+		names, err := workFolders(ctx, d)
+		if err != nil {
+			return nil, err
+		}
+		for _, name := range names {
+			folders = append(folders, WorkFolder{Path: name})
+		}
 	}
-	if err := d.QueryRowContext(ctx, "SELECT (SELECT count(*) FROM agents WHERE retired_at IS NULL), (SELECT count(*) FROM agent_groups)").
-		Scan(&report.Agents, &report.Groups); err != nil {
-		return nil, err
-	}
-	rows, err := d.QueryContext(ctx, `
-		SELECT s.cwd FROM sessions s JOIN agents a ON a.current_conv_id = s.conv_id
-			WHERE a.retired_at IS NULL AND s.cwd <> ''
-		UNION SELECT default_cwd FROM agent_groups WHERE default_cwd <> '' AND archived_at IS NULL
-		ORDER BY 1`)
+	tx, err := d.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = rows.Close() }()
-	var folders []string
-	for rows.Next() {
-		var folder string
-		if err := rows.Scan(&folder); err != nil {
+	defer func() { _ = tx.Rollback() }()
+	var known []string
+	for _, c := range [][2]string{
+		{"sessions", "cwd"}, {"conv_index", "project_path"}, {"agent_workspace", "cwd"},
+		{"agent_workdir", "dir"}, {"agent_groups", "default_cwd"}, {"ask_threads", "cwd"},
+	} {
+		_, err := rewriteColumn(ctx, tx, c[0], c[1], func(s string) (string, bool) {
+			known = append(known, s)
+			return s, false
+		})
+		if err != nil {
 			return nil, err
 		}
-		folders = append(folders, folder)
 	}
-	return folders, rows.Err()
+	if err := change.files(ctx, uniq(known)); err != nil {
+		return nil, err
+	}
+	if err := change.mainDatabase(ctx, tx); err != nil {
+		return nil, err
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE sessions SET status = 'exited', pid = 0 WHERE status <> 'exited' OR pid <> 0"); err != nil {
+		return nil, fmt.Errorf("mark the old machine's sessions as ended: %w", err)
+	}
+	if err := tx.QueryRowContext(ctx, "SELECT (SELECT count(*) FROM agents WHERE retired_at IS NULL), (SELECT count(*) FROM agent_groups)").
+		Scan(&report.Agents, &report.Groups); err != nil {
+		return nil, err
+	}
+	return folders, tx.Commit()
 }
 
 // moveIntoPlace moves the finished tree into the home folder, ~/.tclaude
