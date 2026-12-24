@@ -602,6 +602,7 @@ function populateConfigForm(cfg) {
     !!(cfg.features && cfg.features.terminal_command_palette_shortcut);
   $('#cfg-feature-recorded-sandbox-details').checked =
     !!(cfg.features && cfg.features.recorded_sandbox_details);
+  $('#cfg-feature-terminal-images').checked = !!(cfg.features && cfg.features.terminal_images);
   $('#cfg-feature-agent-dirs-mount-parent').checked = cfg.features?.agent_dirs_mount_parent !== false;
 
   // Activity bots — per-mode style of the deduped robot indicator.
@@ -1207,6 +1208,7 @@ function assembleConfig() {
   } else {
     delete feats.recorded_sandbox_details;
   }
+  if ($('#cfg-feature-terminal-images').checked) feats.terminal_images = true; else delete feats.terminal_images;
   if ($('#cfg-feature-agent-dirs-mount-parent').checked) delete feats.agent_dirs_mount_parent; else feats.agent_dirs_mount_parent = false;
   if (Object.keys(feats).length) cfg.features = feats; else delete cfg.features;
   // Stored only when on, and the block goes with it, like the Go omitempty.

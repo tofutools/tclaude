@@ -1020,6 +1020,7 @@ func TestDashboardAssets_FeatureFlagsWired(t *testing.T) {
 			`features.terminal_command_palette_shortcut`,
 			`id="cfg-feature-recorded-sandbox-details"`,
 			`features.recorded_sandbox_details`,
+			`id="cfg-feature-terminal-images"`, `features.terminal_images`,
 		},
 		"js/config-form-adapter.js": {
 			"#cfg-processes-refuse-unsigned", "processes.refuse_unsigned_imports = true",
@@ -1031,6 +1032,7 @@ func TestDashboardAssets_FeatureFlagsWired(t *testing.T) {
 			"feats.terminal_command_palette_shortcut = true",
 			"#cfg-feature-recorded-sandbox-details",
 			"feats.recorded_sandbox_details = true",
+			"#cfg-feature-terminal-images", "feats.terminal_images = true",
 		},
 	}
 	for name, needles := range owners {

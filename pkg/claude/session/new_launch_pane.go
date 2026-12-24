@@ -115,6 +115,9 @@ func settleLaunchedPane(in launchSettleInput) error {
 		return err
 	}
 	configureLaunchedPane(in.tmuxSession, in.sessionID, in.h)
+	// Before the exit guard releases the harness: it asks about the terminal
+	// once, at startup.
+	enableTerminalImages(in.tmuxSession, in.h, in.params.Detached)
 
 	// Get the PID of claude in the tmux session
 	pid := ParsePIDFromTmux(in.tmuxSession)

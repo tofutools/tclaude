@@ -552,6 +552,7 @@ Auto-cleanup is irreversible.
 | Group attachments | `features.group_attachments` | off | A group's link or attachment panel |
 | Command palette in terminals | `features.terminal_command_palette_shortcut` | off | Ctrl K (⌘ K on a Mac) inside a terminal |
 | Recorded sandbox details | `features.recorded_sandbox_details` | off | A `›` details link on the sandbox badge |
+| Images in terminals | `features.terminal_images` | off | Claude Code draws attached images in [web terminals](dashboard-terminals.md#images) |
 | Agent dirs: mount parent | `features.agent_dirs_mount_parent` | **on** | See [Sandboxing](sandboxing.md) |
 
 ## Advanced

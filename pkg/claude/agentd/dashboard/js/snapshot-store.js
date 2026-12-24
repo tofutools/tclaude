@@ -1,5 +1,6 @@
 import { batch, computed, effect, signal } from '@preact/signals';
 import { setShortcutOverrides } from './keybindings.js';
+import { setTerminalImages } from './terminal-images.js';
 
 function messageOf(error) {
   if (!error) return null;
@@ -205,6 +206,14 @@ export function onFleetOverviewChange(cb, tab = dashboardState.activeTab) {
   return effect(() => {
     const shown = OVERVIEW_TABS.has(tab.value);
     if (shown !== prev) { prev = shown; queueMicrotask(cb); }
+  });
+}
+
+// bindTerminalImages follows features.terminal_images in each snapshot.
+export function bindTerminalImages(state = dashboardState) {
+  return effect(() => {
+    const value = state.snapshot.value;
+    if (value) setTerminalImages(value.terminal_images_enabled);
   });
 }
 

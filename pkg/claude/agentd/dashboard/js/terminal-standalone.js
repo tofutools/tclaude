@@ -16,7 +16,7 @@ import {
 import { normalizeSeed } from './terminals-core.js';
 import { settleDrawingBoardEdits } from './drawing-board-island.js';
 import { SNAPSHOT_HIDDEN_POLL_MS, SNAPSHOT_POLL_MS } from './snapshot-poll.js';
-import { bindShortcutOverrides } from './snapshot-store.js';
+import { bindShortcutOverrides, bindTerminalImages } from './snapshot-store.js';
 
 export { decodeTerminalOpenHash };
 
@@ -37,6 +37,7 @@ export function startStandaloneStatusPoll({
   path = `/api/agents/${encodeURIComponent(selector)}/status`,
   adopt = (value) => ({
     agents: [value], voice: value.voice, keybindings: value.keybindings,
+    terminal_images_enabled: value.terminal_images_enabled,
   }),
   pollMs = null,
   fetchImpl = globalThis.fetch,
@@ -153,6 +154,7 @@ export function createStandaloneTerminalsPage({
   let authExpired = false;
   const snapshot = signal(null);
   const stopShortcutOverrides = bindShortcutOverrides({ snapshot });
+  const stopTerminalImages = bindTerminalImages({ snapshot });
   let stopStatusPoll = null;
   let statusPollSelector = null;
 
@@ -261,6 +263,7 @@ export function createStandaloneTerminalsPage({
     windowRef.removeEventListener('unload', dispose);
     stopStatusPolling();
     stopShortcutOverrides();
+    stopTerminalImages();
     if (mountCleanup) mountCleanup();
     else actions.dispose();
     if (messageDialogsCleanup) messageDialogsCleanup();

@@ -244,6 +244,27 @@ after a supported copy gesture, although not every harness command works that wa
 Windows created before passthrough support need `tmux -L tclaude set-option -w
 -t SESSION:WINDOW allow-passthrough on`, or a new session.
 
+## Images
+
+*Experimental, off by default.* Turn on **Images in terminals** under
+[Config › Experimental](dashboard-config.md#experimental) and restart the agent.
+Claude Code then draws a small picture under a message with an attached image, in
+fullscreen mode; click it to enlarge. Clicking a link to an image file still shows only the
+file's name and size, because Claude Code sends no picture for that.
+
+At launch tclaude briefly attaches a hidden tmux client that says it is the kitty
+terminal, because Claude Code checks for image support only when it starts. Web
+terminals of Claude Code agents say the same to tmux while the setting is on. It also
+turns on tmux's `focus-events` for tclaude's tmux server, which stays on until that
+server restarts. Limits:
+
+- Agents in tclaude's own sandbox (tclaude-layer) get no images: Claude Code
+  cannot ask tmux from there.
+- A terminal without the kitty graphics protocol, such as a native terminal or a
+  linked node's view of the same agent, may show odd characters where a picture is.
+- Only agents started in the background, as from the dashboard, are set up this
+  way. `tclaude session new` in your own terminal leaves it to that terminal.
+
 ## When a terminal drops
 
 An agent you open right after spawning, resuming or relaunching it may not have
