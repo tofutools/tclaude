@@ -4,6 +4,7 @@ package fleetbackuptest
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -51,6 +52,9 @@ type Store struct {
 	snapshots []snapshot
 	// AllowOutside lets a backup read folders outside its home folder.
 	AllowOutside bool
+	// EditManifest, when set, changes the manifest in a new backup, to make
+	// it another machine's.
+	EditManifest func(*fleetbackup.Manifest)
 	// Err, when set, fails every call.
 	Err error
 	// Forgets counts applied retentions; Prunes those that freed space.
@@ -115,6 +119,19 @@ func (s *Store) Backup(_ context.Context, req fleetbackup.BackupRequest) (fleetb
 		if err != nil {
 			return fleetbackup.BackupResult{}, err
 		}
+	}
+	const manifest = "/.tclaude/data/backup-stage/manifest.json"
+	if f, ok := files[manifest]; ok && s.EditManifest != nil {
+		var m fleetbackup.Manifest
+		if err := json.Unmarshal(f.data, &m); err != nil {
+			return fleetbackup.BackupResult{}, err
+		}
+		s.EditManifest(&m)
+		var err error
+		if f.data, err = json.Marshal(m); err != nil {
+			return fleetbackup.BackupResult{}, err
+		}
+		files[manifest] = f
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

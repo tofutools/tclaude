@@ -128,6 +128,7 @@ func printReport(out io.Writer, r *fleetbackup.RestoreReport, preview bool) {
 		}
 	}
 	printList(out, "These working folders are not on this machine. Bring them back before you resume\ntheir agents; work that was not committed and pushed is not in a backup:", missing)
+	printList(out, "These process runs were under way and go on after the release. A run keeps the\nfolders it was started with, so check any that names an old one:", r.OpenRuns)
 	if preview {
 		return
 	}

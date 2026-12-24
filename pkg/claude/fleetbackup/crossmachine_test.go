@@ -90,6 +90,8 @@ func TestRestoreForAnotherUserOnAnotherMachine(t *testing.T) {
 			"INSERT INTO conv_index(conv_id, project_dir, full_path, project_path, file_mtime, file_size, indexed_at) VALUES('conv-1', 'OLD/.claude/projects/ENC', 'OLD/.claude/projects/ENC/conv-1.jsonl', 'OLD/git/x.y', 1, 1, 1)",
 			"INSERT INTO sandbox_profiles(name, filesystem_json, environment_json, created_at, updated_at) VALUES('p', '[{\"path\":\"OLD/go\",\"access\":\"write\"},{\"path\":\"OLD-ice\",\"access\":\"deny\"}]', '[{\"name\":\"PATH\",\"value\":\"/bin:OLD/bin\"}]', 1, 1)",
 			"INSERT INTO session_execution_boundaries(session_id, boundary_json) VALUES('s1', '{}')",
+			"INSERT INTO process_runs(id, template_ref, template_snapshot_json, params_json, status, state_version, checkpoint_json, created_at, updated_at) VALUES('run_1', 'release@sha256:ab', '{}', '{\"dir\":\"OLD/x\"}', 'running', 1, '{}', 1, 1)",
+			"INSERT INTO process_runs(id, template_ref, template_snapshot_json, params_json, status, state_version, checkpoint_json, created_at, updated_at) VALUES('run_2', 'release@sha256:ab', '{}', '{}', 'completed', 1, '{}', 1, 1)",
 			"INSERT INTO audit_log(at, verb, detail) VALUES(1, 'x', 'OLD/git/x.y')",
 		} {
 			_, err := d.Exec(text(q))
@@ -110,6 +112,8 @@ func TestRestoreForAnotherUserOnAnotherMachine(t *testing.T) {
 		report, err := fleetbackup.Restore(context.Background(), store, options)
 		require.NoError(t, err)
 		assert.Equal(t, preview.MissingFolders, report.MissingFolders)
+		assert.Equal(t, []string{"run_1 (release)"}, report.OpenRuns)
+		assert.Equal(t, report.OpenRuns, preview.OpenRuns)
 
 		here := func(s string) string {
 			return strings.NewReplacer("OLD", home, "ENC", convops.PathToProjectDir(home+"/git/x.y")).Replace(s)
@@ -180,4 +184,35 @@ func TestRestoreRefusesNamesADiskCannotTellApart(t *testing.T) {
 	require.ErrorContains(t, err, "differ only in that")
 	require.ErrorContains(t, err, ".claude/projects/-W")
 	assert.Empty(t, filesUnder(t, home))
+}
+
+// A Mac keeps home folders in /Users and /var behind a link, so the home
+// folder can have two names, and both can be in the backup.
+func TestRestoreOfAMacsBackup(t *testing.T) {
+	home := newFleet(t, "/Users/al/git/x")
+	d, err := db.Open()
+	require.NoError(t, err)
+	_, err = d.Exec("UPDATE agent_groups SET default_cwd = '/System/Volumes/Data/Users/al/git/y'")
+	require.NoError(t, err)
+	store := &fleetbackuptest.Store{EditManifest: func(m *fleetbackup.Manifest) {
+		for i, r := range m.Roots {
+			m.Roots[i].Source = "/System/Volumes/Data/Users/al/" + r.Dest
+		}
+		m.OS, m.User, m.Home, m.HomeLink = "darwin", "al", "/System/Volumes/Data/Users/al", "/Users/al"
+		m.Folders = []fleetbackup.WorkFolder{{Path: "/Users/al/git/x", Remote: "git@example.com:x.git", Branch: "main"}}
+	}}
+	write(t, home, ".claude/projects/-Users-al-git-x/c.jsonl", `{"cwd":"/Users/al/git/x"}`)
+	_, err = fleetbackup.Run(context.Background(), settings(config.BackupConfig{}), store)
+	require.NoError(t, err)
+
+	home = newMachine(t)
+	report, err := fleetbackup.Restore(context.Background(), store, fleetbackup.RestoreOptions{})
+	require.NoError(t, err)
+	assert.Equal(t, home+"/git/x", query[string](t, home, "SELECT cwd FROM sessions"))
+	assert.Equal(t, home+"/git/y", query[string](t, home, "SELECT default_cwd FROM agent_groups"))
+	raw, err := os.ReadFile(filepath.Join(home, ".claude/projects", convops.PathToProjectDir(home+"/git/x"), "c.jsonl"))
+	require.NoError(t, err)
+	assert.Equal(t, `{"cwd":"`+home+`/git/x"}`, string(raw))
+	assert.Empty(t, report.RestoredAsFolders)
+	assert.Equal(t, []fleetbackup.MissingFolder{{Path: home + "/git/x", Command: "git clone git@example.com:x.git " + home + "/git/x"}}, report.MissingFolders)
 }

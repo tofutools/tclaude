@@ -2,6 +2,7 @@ package fleetbackup
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -52,6 +53,8 @@ type RestoreReport struct {
 	// MissingFolders are folders agents and groups work in that are not on
 	// this machine.
 	MissingFolders []MissingFolder
+	// OpenRuns are process runs that were under way, as "id (template)".
+	OpenRuns []string
 	// BrokenLinks point to something that was not in the backup.
 	BrokenLinks []string
 	// SetAside is where an unused ~/.tclaude was moved, if there was one.
@@ -450,7 +453,34 @@ func settle(ctx context.Context, change *remapper, report *RestoreReport) ([]Wor
 		Scan(&report.Agents, &report.Groups); err != nil {
 		return nil, err
 	}
+	if report.OpenRuns, err = openRuns(ctx, tx); err != nil {
+		return nil, err
+	}
 	return folders, tx.Commit()
+}
+
+// openRuns lists the process runs that go on after the hold is released. A
+// restore does not change the folders in them.
+func openRuns(ctx context.Context, tx *sql.Tx) ([]string, error) {
+	if ok, err := hasColumn(ctx, tx, "process_runs", "template_ref"); err != nil || !ok {
+		return nil, err
+	}
+	rows, err := tx.QueryContext(ctx, "SELECT id, template_ref FROM process_runs WHERE status NOT IN (?, ?, ?) ORDER BY id",
+		db.ProcessRunStatusCompleted, db.ProcessRunStatusFailed, db.ProcessRunStatusCanceled)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var runs []string
+	for rows.Next() {
+		var id, ref string
+		if err := rows.Scan(&id, &ref); err != nil {
+			return nil, err
+		}
+		name, _, _ := strings.Cut(ref, "@")
+		runs = append(runs, id+" ("+name+")")
+	}
+	return runs, rows.Err()
 }
 
 // moveIntoPlace moves the finished tree into the home folder, ~/.tclaude
