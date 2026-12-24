@@ -11,11 +11,15 @@ mkdir -p "$out"
 [ -z "$(ls -A "$out")" ] || { echo "$out is not empty" >&2; exit 1; }
 
 restic -r "$repo" restore latest --tag tclaude-fleet --target "$out"
-db=$(find "$out" -path '*/.tclaude/data/backup-stage/db.sqlite' -print -quit)
-[ -n "$db" ] || { echo "no database in the backup" >&2; exit 1; }
-mv "$db" "$(dirname "$(dirname "$db")")/db.sqlite"
-rmdir "$(dirname "$db")"
-db=$(dirname "$(dirname "$db")")/db.sqlite
+stage=$out/.tclaude/data/backup-stage
+[ -f "$stage/.tclaude/data/db.sqlite" ] || { echo "no tclaude database in the backup" >&2; exit 1; }
+while IFS= read -r -d '' f; do
+  rel=${f#"$stage"/}
+  mkdir -p "$out/$(dirname "$rel")"
+  mv "$f" "$out/$rel"
+done < <(find "$stage" -type f -print0)
+rm -rf "$stage"
+db=$out/.tclaude/data/db.sqlite
 
 [ "$(sqlite3 -readonly "$db" 'pragma integrity_check')" = ok ] ||
   { echo "the database is damaged" >&2; exit 1; }

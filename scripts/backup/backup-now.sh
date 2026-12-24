@@ -2,7 +2,10 @@
 # One backup of this machine's agents and groups, by hand, into an encrypted
 # restic repository. Reads only; the daemon and the agents may keep running.
 #
-#   scripts/backup/backup-now.sh /path/to/repository
+#   scripts/backup/backup-now.sh /path/to/repository [extra folder...]
+#
+# Extra folders, inside the home folder, go in too: anything that exists
+# nowhere else, such as work in no Git repository.
 #
 # restic asks for the repository's password (or set RESTIC_PASSWORD_FILE).
 # Without that password the backup cannot be read: keep it off this machine.
@@ -11,7 +14,17 @@
 set -euo pipefail
 umask 077
 
-repo=${1:?usage: backup-now.sh <restic repository>}
+repo=${1:?usage: backup-now.sh <restic repository> [extra folder...]}
+shift
+HOME=$(realpath "$HOME")
+extras=()
+for e in "$@"; do
+  [ -d "$e" ] || { echo "no such folder: $e" >&2; exit 1; }
+  e=$(realpath "$e")
+  [[ $e == "$HOME"/* ]] || { echo "extra folders must be inside $HOME: $e" >&2; exit 1; }
+  extras+=("${e#"$HOME"/}")
+done
+[[ $repo == *:* ]] || repo=$(realpath -m "$repo")
 for tool in restic sqlite3; do
   command -v "$tool" >/dev/null || { echo "$tool is not installed" >&2; exit 1; }
 done
@@ -32,14 +45,27 @@ if [[ $repo != *:* && ! -e $repo/config ]]; then
 fi
 
 # A live SQLite file must not be copied as it is. VACUUM INTO writes one
-# consistent copy, which travels at a fixed path beside the live one.
+# consistent copy, which travels in the stage under its own path;
+# restore-check.sh puts it back.
 stage=.tclaude/data/backup-stage
 rm -rf "$stage"
-mkdir -p "$stage"
 trap 'rm -rf "$HOME/$stage"' EXIT
-sqlite3 -readonly .tclaude/data/db.sqlite "VACUUM INTO '$stage/db.sqlite'"
-[ "$(sqlite3 -readonly "$stage/db.sqlite" 'pragma quick_check')" = ok ] ||
-  { echo "the database copy failed its check" >&2; exit 1; }
+opencode_agents=.local/share/tclaude/opencode-agents
+live=(.tclaude/data/db.sqlite)
+for root in .copilot .local/share/opencode "$opencode_agents" .tclaude/pi-agent .tclaude/api; do
+  [ -d "$root" ] || continue
+  while IFS= read -r -d '' f; do
+    [ "$(head -c 15 "$f" | tr -d '\0')" = "SQLite format 3" ] && live+=("$f")
+  done < <(find "$root" -type f \( -name '*.db' -o -name '*.sqlite' \) -print0)
+done
+skip=()
+for db in "${live[@]}"; do
+  mkdir -p "$stage/$(dirname "$db")"
+  sqlite3 -readonly -cmd '.timeout 10000' "$db" "VACUUM INTO '$stage/$db'"
+  [ "$(sqlite3 -readonly "$stage/$db" 'pragma quick_check')" = ok ] ||
+    { echo "the copy of $db failed its check" >&2; exit 1; }
+  skip+=(--exclude="$HOME/$db" --exclude="$HOME/$db-wal" --exclude="$HOME/$db-shm")
+done
 
 paths=()
 for p in .tclaude .claude/projects .claude/file-history .claude/skills .claude/agents \
@@ -47,8 +73,18 @@ for p in .tclaude .claude/projects .claude/file-history .claude/skills .claude/a
   .claude/settings.json .claude/CLAUDE.md .claude/history.jsonl \
   .codex/sessions .codex/session_index.jsonl .codex/history.jsonl .codex/config.toml \
   .codex/AGENTS.md .codex/hooks.json .codex/rules .codex/skills .codex/prompts \
-  .copilot .gemini .pi .local/share/opencode; do
+  .copilot .gemini .pi .local/share/opencode "$opencode_agents"; do
   [ -e "$p" ] && paths+=("$p")
+done
+
+# Harness logins, by name, wherever they are: tclaude keeps copies for some
+# sandboxed agents. remote-access/auth.json is tclaude's own and stays in.
+logins=()
+for root in .tclaude/pi-agent .tclaude/api .tclaude/data/pi-walled-agents "$opencode_agents" .copilot .gemini .pi .local/share/opencode .claude .codex; do
+  for name in auth.json mcp-auth.json oauth.json oauth_creds.json .credentials.json \
+    mcp-oauth-tokens.json mcp-oauth-tokens-v2.json gemini-credentials.json google_accounts.json; do
+    logins+=(--exclude="$HOME/$root/**/$name")
+  done
 done
 
 restic backup --tag tclaude-fleet \
@@ -60,7 +96,5 @@ restic backup --tag tclaude-fleet \
   --exclude="$HOME/.tclaude/data/output.log*" \
   --exclude="$HOME/.tclaude/data/pane-input-locks" \
   --exclude='*.sock' \
-  --exclude="$HOME/.local/share/opencode/auth.json" \
-  --exclude="$HOME/.gemini/oauth_creds.json" \
-  --exclude="$HOME/.pi/**/auth.json" \
-  "${paths[@]}"
+  "${skip[@]}" "${logins[@]}" \
+  -- "${paths[@]}" "${extras[@]}"
