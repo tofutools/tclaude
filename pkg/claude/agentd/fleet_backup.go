@@ -8,6 +8,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/restorehold"
 	"github.com/tofutools/tclaude/pkg/claude/fleetbackup"
 )
 
@@ -54,6 +55,9 @@ func SetFleetBackupStoreForTest(store fleetbackup.Store) (restore func()) {
 }
 
 func runFleetBackupTick(ctx context.Context, now time.Time) {
+	if restorehold.Held() {
+		return
+	}
 	cfg, err := config.Load()
 	if err != nil {
 		return // Not a guess about where the operator's data goes.

@@ -14,6 +14,7 @@ import (
 
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/restorehold"
 	"github.com/tofutools/tclaude/pkg/claude/opencodeapi"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	tclcommon "github.com/tofutools/tclaude/pkg/common"
@@ -217,6 +218,9 @@ func openCodeTmuxLaunchArgs(runtime db.OpenCodeRuntime, command string, args,
 
 func startOpenCodeProcessThroughTmux(runtime *db.OpenCodeRuntime, command string,
 	args, serverEnvironment []string, needsUnixHandshake bool) (*openCodeProcess, error) {
+	if err := restorehold.Check(); err != nil {
+		return nil, err
+	}
 	var handshake *openCodeTmuxHandshake
 	var err error
 	handshake, err = prepareOpenCodeTmuxLaunchFiles(needsUnixHandshake)

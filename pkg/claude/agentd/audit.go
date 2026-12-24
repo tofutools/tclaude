@@ -591,6 +591,7 @@ func nameAWBProxyVerb(c *auditCtx, verb string) {
 // resulting status — after the response is flushed, so it adds no
 // user-visible latency and cannot affect the response.
 func auditRequests(h http.Handler) http.Handler {
+	h = refuseWhileHeld(h)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		route, vars, source, ok := matchAuditRoute(r.Method, r.URL.Path)
 		var result *auditResult

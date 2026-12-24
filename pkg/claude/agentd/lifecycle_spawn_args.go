@@ -10,6 +10,7 @@ import (
 
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/restorehold"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	tclcommon "github.com/tofutools/tclaude/pkg/common"
@@ -56,6 +57,9 @@ func bundleLaunchPreparationFailed(args clcommon.SpawnArgs, launchErr error) err
 // setup; production keeps the LiveSpawner default. See clcommon.SpawnArgs
 // for the per-field semantics.
 func SpawnDetachedTclaudeNew(args clcommon.SpawnArgs) error {
+	if err := restorehold.Check(); err != nil {
+		return err
+	}
 	if err := applyClaudeSubscription(&args); err != nil {
 		return err
 	}
@@ -115,6 +119,9 @@ func SpawnDetachedTclaudeResume(args clcommon.SpawnArgs) error {
 // caller knows and the callee cannot recover, and a caller passing the wrong one
 // by inheritance is the same bug one level up.
 func spawnDetachedTclaudeResumeAs(args clcommon.SpawnArgs, kind copilotAPILaunchKind) error {
+	if err := restorehold.Check(); err != nil {
+		return err
+	}
 	// A COPY clone has resume-shaped argv but names a newly forked conversation;
 	// only an ordinary durable resume may bind a known thread without waiting
 	// for a TUI hook that Codex does not emit on every resume.

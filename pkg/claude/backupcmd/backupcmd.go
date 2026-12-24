@@ -19,6 +19,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/agentipc"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
+	"github.com/tofutools/tclaude/pkg/claude/common/restorehold"
 	"github.com/tofutools/tclaude/pkg/claude/fleetbackup"
 	"github.com/tofutools/tclaude/pkg/common"
 )
@@ -29,13 +30,13 @@ type Params struct{}
 func Cmd() *cobra.Command {
 	return boa.CmdT[Params]{
 		Use:   "backup",
-		Short: "Back up every agent and group on this machine",
+		Short: "Back up every agent and group on this machine, and restore them",
 		Long: "Back up every agent and group on this machine, with their conversations, to an\n" +
 			"encrypted restic repository. Scheduled backups are off until backup.enabled is\n" +
 			"set in config.json. For the operator only: agents cannot use it.\n\n" +
 			"Harness logins are never backed up. See docs/backup.md.",
 		ParamEnrich: common.DefaultParamEnricher(),
-		SubCmds:     []*cobra.Command{runCmd(), statusCmd(), lsCmd(), checkCmd()},
+		SubCmds:     []*cobra.Command{runCmd(), statusCmd(), lsCmd(), checkCmd(), restoreCmd(), releaseHoldCmd()},
 		RunFunc:     func(_ *Params, cmd *cobra.Command, _ []string) { _ = cmd.Help() },
 	}.ToCobra()
 }
@@ -127,6 +128,7 @@ type statusJSON struct {
 	Repository string `json:"repository"`
 	Every      string `json:"every"`
 	Problem    string `json:"problem,omitempty"`
+	Held       bool   `json:"held,omitempty"`
 	fleetbackup.State
 }
 
@@ -151,8 +153,8 @@ func showStatus(out io.Writer, p *statusParams, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	s := statusJSON{Enabled: b.Enabled, Repository: b.Repository, Every: b.EveryDuration().String(), State: state}
-	if b.Enabled {
+	s := statusJSON{Enabled: b.Enabled, Repository: b.Repository, Every: b.EveryDuration().String(), Held: restorehold.Held(), State: state}
+	if b.Enabled && !s.Held {
 		s.Problem = fleetbackup.Overdue(b, state, now)
 	}
 	if p.JSON {
@@ -169,6 +171,9 @@ func showStatus(out io.Writer, p *statusParams, now time.Time) error {
 }
 
 func printStatus(out io.Writer, s statusJSON, now time.Time) {
+	if s.Held {
+		fmt.Fprintf(out, "This machine is held after a restore%s. No backups are taken until\n`tclaude backup release-hold`.\n", heldFrom())
+	}
 	if s.Enabled {
 		fmt.Fprintf(out, "Scheduled backups: on, every %s, to %s\n", s.Every, s.Repository)
 	} else {

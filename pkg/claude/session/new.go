@@ -21,6 +21,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/grouplabel"
 	"github.com/tofutools/tclaude/pkg/claude/common/launchundo"
 	"github.com/tofutools/tclaude/pkg/claude/common/managedinstructions"
+	"github.com/tofutools/tclaude/pkg/claude/common/restorehold"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/common"
@@ -516,6 +517,9 @@ var JoinGroupHandler func(*NewParams) error
 var ErrNoAutomaticGroupMatch = errors.New("no automatic group match")
 
 func runNew(params *NewParams) error {
+	if err := restorehold.Check(); err != nil {
+		return err
+	}
 	timing := config.StartupTiming("session_new", "label", params.Label, "harness", params.Harness)
 	defer timing("return")
 	if params.HelpContextFeatures {
@@ -1912,6 +1916,9 @@ func launchDetachedTmuxSession(tmuxSession, cwd, cmd string, markerArgs ...strin
 // launchDetachedTmuxSessionOutput is launchDetachedTmuxSession with the tmux
 // client's output returned; printID asks new-session to print the session id.
 func launchDetachedTmuxSessionOutput(tmuxSession, cwd, cmd string, printID bool, markerArgs ...string) (string, error) {
+	if err := restorehold.Check(); err != nil {
+		return "", err
+	}
 	// Never launch tmux from a dead working directory. If this process's cwd
 	// has been deleted (e.g. the daemon that forked us was started from a
 	// since-removed dir — Ansible's task tmpdir being the observed case), a

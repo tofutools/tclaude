@@ -23,6 +23,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/notify"
 	"github.com/tofutools/tclaude/pkg/claude/common/paneinput"
 	"github.com/tofutools/tclaude/pkg/claude/common/ratelimit"
+	"github.com/tofutools/tclaude/pkg/claude/common/restorehold"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/common"
@@ -101,6 +102,9 @@ func runRun(params *RunParams) error {
 // runInTmux starts the task runner inside a tmux session.
 // cwd is the working directory where Claude runs; taskDir is where task files live.
 func runInTmux(cwd, taskDir string, detached, watch, excludeTaskFiles bool) error {
+	if err := restorehold.Check(); err != nil {
+		return err
+	}
 	if err := session.CheckTmuxInstalled(); err != nil {
 		return err
 	}
@@ -195,6 +199,9 @@ func runInTmux(cwd, taskDir string, detached, watch, excludeTaskFiles bool) erro
 // cwd is the working directory for Claude and git; taskDir is where task files live.
 // When watch is true, it waits for new tasks instead of exiting when TODO.md is empty.
 func runTaskLoop(out io.Writer, cwd, taskDir string, extraClaudeArgs []string, watch, excludeTaskFiles bool) error {
+	if err := restorehold.Check(); err != nil {
+		return err
+	}
 	todoPath := TodoPath(taskDir)
 	doingPath := DoingPath(taskDir)
 	donePath := DonePath(taskDir)

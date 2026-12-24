@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/restorehold"
 )
 
 // cronTickInterval is how often the scheduler checks for due jobs.
@@ -69,6 +70,9 @@ func startCronScheduler(stop <-chan struct{}) {
 // the result. Errors are logged per-job and never abort the sweep —
 // one bad job shouldn't stop the others from firing.
 func runCronTick(now time.Time) {
+	if restorehold.Held() {
+		return
+	}
 	if _, err := db.InterruptOrphanedCronSpawns(now.UTC(), now.UTC().Add(-cronInterruptedRunGrace)); err != nil {
 		slog.Warn("cron: close stale spawn runs", "error", err)
 		return

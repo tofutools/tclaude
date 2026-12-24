@@ -39,6 +39,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/convops"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/restorehold"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/common"
 )
@@ -817,6 +818,9 @@ func scrubEnv(environ, names []string) ([]string, bool) {
 var runner = liveRunner
 
 func liveRunner(p runPlan) (started bool, err error) {
+	if err := restorehold.Check(); err != nil {
+		return false, err
+	}
 	if len(p.Argv) == 0 {
 		return false, errors.New("empty command")
 	}

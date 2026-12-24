@@ -43,6 +43,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/restorehold"
 	"github.com/tofutools/tclaude/pkg/common/buildversion"
 	"github.com/tofutools/tclaude/pkg/federation/client"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
@@ -237,6 +238,9 @@ func currentFederation() *fedRuntime {
 // startFederation starts the hub client when config enables it. Errors are
 // logged, never fatal: federation is an optional add-on to a local daemon.
 func startFederation() {
+	if restorehold.Held() {
+		return
+	}
 	if _, err := completeLocalIdentityRecovery(false); err != nil {
 		slog.Error("federation: local identity recovery failed", "error", err)
 		return
@@ -303,6 +307,9 @@ func stopFederationLocked() {
 var newFederationClient = client.New
 
 func startFederationWith(fc *config.FederationConfig) error {
+	if err := restorehold.Check(); err != nil {
+		return err
+	}
 	id, err := federationIdentity()
 	if err != nil {
 		return fmt.Errorf("identity: %w", err)

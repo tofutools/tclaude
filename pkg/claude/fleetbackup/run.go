@@ -12,6 +12,7 @@ import (
 	"github.com/gofrs/flock"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
+	"github.com/tofutools/tclaude/pkg/claude/common/restorehold"
 	"github.com/tofutools/tclaude/pkg/common/buildversion"
 )
 
@@ -115,6 +116,11 @@ func MarkNotified() error {
 
 // Run takes one full backup and records how it went.
 func Run(ctx context.Context, cfg config.BackupConfig, store Store) (State, error) {
+	// A held machine may share its repository with the old one, and has
+	// nothing in it that the backup it came from has not.
+	if err := restorehold.Check(); err != nil {
+		return State{}, err
+	}
 	home, err := operatorHome()
 	if err != nil {
 		return State{}, err
