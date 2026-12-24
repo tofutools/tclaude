@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -256,7 +255,7 @@ func TestProcessRuntimeCancelDrainsInFlightSiblingToCanceled(t *testing.T) {
 	parked := make(chan struct{})
 	release := make(chan struct{})
 	var once sync.Once
-	var siblingStopped atomic.Bool
+	sibling := make(chan context.Context, 1)
 	log := &processAttemptLog{}
 	t.Cleanup(agentd.SetProcessProgramPerformForTest(func(ctx context.Context, dispatch *executor.Dispatch) (executor.Result, error) {
 		command := dispatch.Command()
@@ -267,11 +266,10 @@ func TestProcessRuntimeCancelDrainsInFlightSiblingToCanceled(t *testing.T) {
 		}
 		// The live sibling stays in flight until the test releases it, so the
 		// cancel below really does land on a running program. It deliberately
-		// ignores its context until then, so the drain assertions below are not
-		// racing the best-effort stop; whether that stop reached it is recorded
-		// rather than acted on.
+		// ignores its context, so the drain assertions below are not racing the
+		// best-effort stop; the test watches that context instead.
+		sibling <- ctx
 		<-release
-		siblingStopped.Store(ctx.Err() != nil)
 		return processObservation(command, engine.ProgramSucceeded, 0), nil
 	}))
 
@@ -305,10 +303,15 @@ func TestProcessRuntimeCancelDrainsInFlightSiblingToCanceled(t *testing.T) {
 	assert.Empty(t, draining.Blocked, "cancel must leave no resolution on offer")
 	require.Len(t, draining.Commands, 1, "the sibling's durable command survives the cancel")
 
+	// The owner answers the cancel before it stops the siblings, so the stop is
+	// waited for rather than expected to have happened by now.
+	select {
+	case <-(<-sibling).Done():
+	case <-time.After(10 * time.Second):
+		assert.Fail(t, "cancel must stop sibling programs best-effort, as a failure does")
+	}
 	close(release)
 	agentd.WaitForProcessRunRuntimeForTest()
-	assert.True(t, siblingStopped.Load(),
-		"cancel must stop sibling programs best-effort, as a failure does")
 	final := showProcessRun(t, f, run.ID)
 	assert.Equal(t, engine.RunCanceled, final.Status)
 	assert.Empty(t, final.Checkpoint.Commands, "the canceled run drained its outbox")
