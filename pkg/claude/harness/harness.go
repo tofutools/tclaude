@@ -397,6 +397,10 @@ type Harness struct {
 	//
 	// OpenCode leaves it false: no trust dialog, hence no record to seed.
 	DirTrust bool
+
+	// Backup names the directories and login files a fleet backup needs to
+	// know about. nil = the harness keeps nothing of its own (the shell).
+	Backup *BackupContract
 }
 
 // SupportsDirTrust reports whether tclaude can pre-trust a launch directory

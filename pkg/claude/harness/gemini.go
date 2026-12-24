@@ -29,6 +29,7 @@ const GeminiPinnedVersion = "0.62.0"
 func init() {
 	Register(&Harness{
 		Name:                      GeminiName,
+		Backup:                    geminiBackup,
 		DisplayName:               "Gemini CLI",
 		AvailabilityCredentialEnv: []string{"GEMINI_API_KEY", "GOOGLE_API_KEY"},
 		Spawn:                     geminiSpawner{},
