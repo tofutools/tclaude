@@ -1,0 +1,284 @@
+package fleetbackup
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/gofrs/flock"
+
+	"github.com/tofutools/tclaude/pkg/claude/common/config"
+	"github.com/tofutools/tclaude/pkg/common/buildversion"
+)
+
+// Tag marks this program's full backups in a repository.
+const Tag = "tclaude-fleet"
+
+// pruneEvery is the time between freeing the space of forgotten backups,
+// which rewrites parts of the repository.
+const pruneEvery = 24 * time.Hour
+
+// Manifest travels in each backup and says how to put it back.
+type Manifest struct {
+	Version   int       `json:"version"`
+	Time      time.Time `json:"time"`
+	Host      string    `json:"host"`
+	Home      string    `json:"home"`
+	Tclaude   string    `json:"tclaude"`
+	Roots     []Root    `json:"roots"`
+	Databases []string  `json:"databases"`
+}
+
+const manifestVersion = 1
+
+// State is this machine's record of its own backups.
+type State struct {
+	LastAttempt  time.Time `json:"last_attempt,omitzero"`
+	LastSuccess  time.Time `json:"last_success,omitzero"`
+	LastPrune    time.Time `json:"last_prune,omitzero"`
+	FirstFailure time.Time `json:"first_failure,omitzero"`
+	Failures     int       `json:"failures,omitempty"`
+	LastError    string    `json:"last_error,omitempty"`
+	Notified     bool      `json:"notified,omitempty"`
+	Snapshot     string    `json:"snapshot,omitempty"`
+	Files        int64     `json:"files,omitempty"`
+	Bytes        int64     `json:"bytes,omitempty"`
+	Added        int64     `json:"added,omitempty"`
+	Seconds      float64   `json:"seconds,omitempty"`
+	Warnings     []string  `json:"warnings,omitempty"`
+}
+
+// ErrRunning is returned when another backup of this machine is running.
+var ErrRunning = errors.New("another backup is running")
+
+func statePath(home string) string {
+	return filepath.Join(home, filepath.FromSlash(stateDir), "state.json")
+}
+
+// LoadState reads this machine's record; a missing one is empty.
+func LoadState() (State, error) {
+	home, err := operatorHome()
+	if err != nil {
+		return State{}, err
+	}
+	var s State
+	raw, err := os.ReadFile(statePath(home))
+	if errors.Is(err, os.ErrNotExist) {
+		return s, nil
+	} else if err != nil {
+		return s, err
+	}
+	return s, json.Unmarshal(raw, &s)
+}
+
+func saveState(home string, s State) error {
+	raw, err := json.MarshalIndent(s, "", "  ")
+	if err != nil {
+		return err
+	}
+	return writeFileAtomic(statePath(home), raw)
+}
+
+func writeFileAtomic(file string, raw []byte) error {
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(file), ".tmp-")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(tmp.Name()) }()
+	_, err = tmp.Write(raw)
+	if err = errors.Join(err, tmp.Sync(), tmp.Close()); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), file)
+}
+
+// MarkNotified records that the operator was told about the failures.
+func MarkNotified() error {
+	home, err := operatorHome()
+	if err != nil {
+		return err
+	}
+	s, err := LoadState()
+	if err != nil {
+		return err
+	}
+	s.Notified = true
+	return saveState(home, s)
+}
+
+// Run takes one full backup and records how it went.
+func Run(ctx context.Context, cfg config.BackupConfig, store Store) (State, error) {
+	home, err := operatorHome()
+	if err != nil {
+		return State{}, err
+	}
+	if err := os.MkdirAll(filepath.Join(home, filepath.FromSlash(stateDir)), 0o700); err != nil {
+		return State{}, err
+	}
+	lock := flock.New(filepath.Join(home, filepath.FromSlash(stateDir), "run.lock"))
+	if ok, err := lock.TryLock(); err != nil {
+		return State{}, err
+	} else if !ok {
+		return State{}, ErrRunning
+	}
+	defer func() { _ = lock.Unlock() }()
+
+	state, err := LoadState()
+	if err != nil {
+		state = State{} // An unreadable record must not stop backups.
+	}
+	start := time.Now()
+	state.LastAttempt = start
+	res, warnings, err := backupOnce(ctx, cfg, store)
+	if err != nil {
+		if ctx.Err() == nil {
+			state.Failures++
+			state.LastError = err.Error()
+			if state.FirstFailure.IsZero() {
+				state.FirstFailure = start
+			}
+		}
+		return state, errors.Join(err, saveState(home, state))
+	}
+	state = State{
+		LastAttempt: start, LastSuccess: start, LastPrune: state.LastPrune,
+		Snapshot: res.SnapshotID, Files: res.Files, Bytes: res.Bytes, Added: res.Added,
+	}
+	// The backup itself is good; a failed cleanup only costs space.
+	prune := start.Sub(state.LastPrune) >= pruneEvery
+	host, _ := os.Hostname()
+	if err := store.Forget(ctx, Tag, host, *cfg.Keep, prune); err != nil {
+		warnings = append(warnings, "old backups were not removed: "+err.Error())
+	} else if prune {
+		state.LastPrune = start
+	}
+	state.Warnings = warnings
+	state.Seconds = time.Since(start).Seconds()
+	return state, saveState(home, state)
+}
+
+func backupOnce(ctx context.Context, cfg config.BackupConfig, store Store) (BackupResult, []string, error) {
+	if err := store.Init(ctx); err != nil {
+		return BackupResult{}, nil, err
+	}
+	plan, err := BuildPlan(cfg)
+	if err != nil {
+		return BackupResult{}, nil, err
+	}
+	stage := filepath.Join(plan.Home, filepath.FromSlash(stageDir))
+	if err := os.RemoveAll(stage); err != nil {
+		return BackupResult{}, nil, err
+	}
+	defer func() { _ = os.RemoveAll(stage) }()
+	if err := os.MkdirAll(stage, 0o700); err != nil {
+		return BackupResult{}, nil, err
+	}
+	if err := roomFor(stage, plan.Databases); err != nil {
+		return BackupResult{}, nil, err
+	}
+	host, err := os.Hostname()
+	if err != nil {
+		return BackupResult{}, nil, err
+	}
+	manifest := Manifest{
+		Version: manifestVersion, Time: time.Now(), Host: host, Home: plan.Home,
+		Tclaude: buildversion.AppVersion(), Roots: plan.Roots,
+	}
+	for _, db := range plan.Databases {
+		target := filepath.Join(stage, filepath.FromSlash(db.Dest))
+		if err := copyDatabase(ctx, db.Source, target); err != nil {
+			if db.Dest == mainDatabase || ctx.Err() != nil {
+				return BackupResult{}, nil, err
+			}
+			// A harness's own database: the file as it is beats nothing, and
+			// must not cost the operator the rest.
+			_ = os.Remove(target)
+			plan.warnf("%v; its file is backed up as it is", err)
+			continue
+		}
+		manifest.Databases = append(manifest.Databases, db.Dest)
+		for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
+			plan.exclude(db.Source+suffix, false)
+		}
+	}
+	raw, err := json.MarshalIndent(manifest, "", "  ")
+	if err != nil {
+		return BackupResult{}, nil, err
+	}
+	if err := os.WriteFile(filepath.Join(stage, manifestName), raw, 0o600); err != nil {
+		return BackupResult{}, nil, err
+	}
+	req := BackupRequest{Dir: plan.Home, Excludes: plan.Excludes, Tag: Tag, Host: host}
+	for _, r := range plan.Roots {
+		req.Paths = append(req.Paths, plan.argument(r))
+	}
+	res, err := store.Backup(ctx, req)
+	if err != nil {
+		return BackupResult{}, nil, err
+	}
+	// Read the manifest back: a snapshot without it cannot be restored.
+	if _, err := readManifest(ctx, store, res.SnapshotID); err != nil {
+		return BackupResult{}, nil, fmt.Errorf("the new backup %s cannot be read back: %w", res.SnapshotID, err)
+	}
+	if res.Incomplete {
+		plan.warnf("%d files could not be read, such as: %s", len(res.Problems), firstOf(res.Problems))
+	}
+	return res, plan.Warnings, nil
+}
+
+func readManifest(ctx context.Context, store Store, snapshot string) (Manifest, error) {
+	var m Manifest
+	raw, err := store.Dump(ctx, snapshot, stageDir+"/"+manifestName)
+	if err != nil {
+		return m, err
+	}
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return m, fmt.Errorf("read its manifest: %w", err)
+	}
+	if m.Version != manifestVersion {
+		return m, fmt.Errorf("it has format %d and this tclaude reads format %d", m.Version, manifestVersion)
+	}
+	return m, nil
+}
+
+// argument is how a root is named to restic: relative to the home folder when
+// it lies where it is restored to, so that a backup does not carry the name
+// of this machine's home folder.
+func (p *Plan) argument(r Root) string {
+	if r.Source == filepath.Join(p.Home, filepath.FromSlash(r.Dest)) {
+		return filepath.FromSlash(r.Dest)
+	}
+	return r.Source
+}
+
+func firstOf(list []string) string {
+	if len(list) == 0 {
+		return "unknown"
+	}
+	return list[0]
+}
+
+// Overdue says why the operator should hear about the backups, or "".
+func Overdue(cfg config.BackupConfig, s State, now time.Time) string {
+	limit := max(24*time.Hour, 2*cfg.EveryDuration())
+	switch {
+	case s.Failures >= 3:
+		return fmt.Sprintf("The last %d backups failed: %s", s.Failures, s.LastError)
+	case s.Failures > 0 && s.LastSuccess.IsZero() && now.Sub(s.FirstFailure) > limit:
+		return "No backup has worked yet: " + s.LastError
+	case !s.LastSuccess.IsZero() && now.Sub(s.LastSuccess) > limit:
+		msg := fmt.Sprintf("The last good backup is from %s.", s.LastSuccess.Format("2006-01-02 15:04"))
+		if s.LastError != "" {
+			msg += " The last error: " + s.LastError
+		}
+		return msg
+	}
+	return ""
+}
