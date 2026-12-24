@@ -475,7 +475,7 @@ func IsTmuxSessionAttached(sessionName string) bool {
 // session had no window open: a clean no-op.
 func DetachSessionClients(sessionName string) (int, error) {
 	// Get list of clients attached to this session
-	cmd := clcommon.TmuxCommand("list-clients", "-t", clcommon.ExactTarget(sessionName), "-F", "#{client_tty}")
+	cmd := clcommon.TmuxCommand("list-clients", "-t", clcommon.ExactTarget(sessionName), "-F", clcommon.TmuxViewerTTYFormat)
 	output, err := cmd.Output()
 	if err != nil {
 		return 0, err

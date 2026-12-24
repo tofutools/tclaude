@@ -24,9 +24,9 @@ import (
 // decides once, at startup, by asking tmux what terminal is attached. A
 // tclaude agent starts before any terminal attaches, so with
 // features.terminal_images on the launch attaches a short-lived tmux client
-// that answers as kitty. It is gone before anyone uses the pane; web terminals
-// then draw what Claude Code sends (dashboard/js/terminal-images.js) without
-// claiming to be another terminal themselves.
+// that answers as kitty. tmux reports its most recent client, so a web terminal
+// that attaches while the agent starts (an open tab after a restart) answers
+// the same: it draws what Claude Code sends (dashboard/js/terminal-images.js).
 
 const (
 	// Claude Code accepts only a real terminal's name with a version, so the
@@ -37,7 +37,7 @@ const (
 	// The probe leaves this long after the harness has drawn its screen, or
 	// after imageProbeMax if it never does.
 	imageProbeSettle = 3 * time.Second
-	imageProbeMax    = 60 * time.Second
+	imageProbeMax    = 30 * time.Second
 	imageProbePoll   = 100 * time.Millisecond
 )
 
@@ -66,7 +66,7 @@ func enableTerminalImages(tmuxSession string, h *harness.Harness, detached bool)
 		return
 	}
 	// Claude Code requires focus events to draw in tmux: it resends its images
-	// when a terminal attaches. This is a tmux server option.
+	// when a terminal attaches. This is a tmux server option, and stays on.
 	if err := clcommon.TmuxRun("set-option", "-s", "focus-events", "on"); err != nil {
 		slog.Warn("terminal images: tmux focus events unavailable", "tmux_session", tmuxSession, "error", err)
 		return
@@ -84,20 +84,11 @@ func enableTerminalImages(tmuxSession string, h *harness.Harness, detached bool)
 	slog.Warn("terminal images: probe not attached in time; the agent may start without images", "tmux_session", tmuxSession)
 }
 
-// onlyImageProbeAttached reports whether every client of tmuxSession is an
-// image probe, which must not make the session look taken.
+// onlyImageProbeAttached reports whether tmuxSession has clients and every one
+// is an image probe, which must not make the session look taken.
 func onlyImageProbeAttached(tmuxSession string) bool {
-	out, err := clcommon.TmuxOutput("list-clients", "-t", clcommon.ExactTarget(tmuxSession), "-F", "#{client_flags}")
-	if err != nil {
-		return false
-	}
-	clients := strings.Fields(string(out))
-	for _, flags := range clients {
-		if !strings.Contains(flags, "read-only") || !strings.Contains(flags, "ignore-size") {
-			return false
-		}
-	}
-	return len(clients) > 0
+	out, err := clcommon.TmuxOutput("list-clients", "-t", clcommon.ExactTarget(tmuxSession), "-F", clcommon.TmuxViewerTTYFormat)
+	return err == nil && len(out) > 0 && strings.TrimSpace(string(out)) == ""
 }
 
 func imageProbeCmd() *cobra.Command {
@@ -132,8 +123,27 @@ func runImageProbe(tmuxSession string) error {
 		}
 	}
 	cmd.Env = append(cmd.Env, "TERM=xterm-256color")
-	f, err := pty.StartWithSize(cmd, size)
+	f, tty, err := pty.Open()
 	if err != nil {
+		return err
+	}
+	defer func() { _ = tty.Close() }()
+	if err := pty.Setsize(f, size); err != nil {
+		_ = f.Close()
+		return err
+	}
+	// Named before it attaches, so no one ever takes it for a viewer. Cleared
+	// at the end, since a later terminal can get the same tty.
+	target := clcommon.ExactTarget(tmuxSession) + ":"
+	if err := clcommon.TmuxRun("set-option", "-t", target, clcommon.TmuxImageProbeOption, tty.Name()); err != nil {
+		_ = f.Close()
+		return err
+	}
+	defer func() { _ = clcommon.TmuxRun("set-option", "-u", "-t", target, clcommon.TmuxImageProbeOption) }()
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = tty, tty, tty
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
+	if err := cmd.Start(); err != nil {
+		_ = f.Close()
 		return err
 	}
 	exited := make(chan struct{})
@@ -171,25 +181,41 @@ func waitForImageProbe(exited <-chan struct{}, drawn func() bool, limit <-chan t
 	}
 }
 
-// answerTerminalName discards the client's output until it ends, answering
-// tmux's XTVERSION query (CSI > q, or CSI > 0 q) as kitty.
+// TerminalNameAnswer watches a tmux client's output for its one XTVERSION query
+// (CSI > q, or CSI > 0 q) and gives the reply that names a kitty terminal.
+type TerminalNameAnswer struct {
+	tail []byte
+	done bool
+}
+
+// Feed returns the reply to write to the client when output completes the
+// query, nil otherwise.
+func (a *TerminalNameAnswer) Feed(output []byte) []byte {
+	if a.done {
+		return nil
+	}
+	seen := append(a.tail, output...)
+	if bytes.Contains(seen, []byte("\x1b[>q")) || bytes.Contains(seen, []byte("\x1b[>0q")) {
+		a.done, a.tail = true, nil
+		return []byte("\x1bP>|" + imageProbeTerminal + "\x1b\\")
+	}
+	// A query split across reads: keep one byte less than the longest.
+	a.tail = append([]byte(nil), seen[max(0, len(seen)-4):]...)
+	return nil
+}
+
+// answerTerminalName discards the client's output until it ends, answering its
+// terminal name query.
 func answerTerminalName(rw interface {
 	Read([]byte) (int, error)
 	Write([]byte) (int, error)
 }) {
 	buf := make([]byte, 32*1024)
-	var tail []byte
-	answered := false
+	var name TerminalNameAnswer
 	for {
 		n, err := rw.Read(buf)
-		if n > 0 && !answered {
-			seen := append(tail, buf[:n]...)
-			if bytes.Contains(seen, []byte("\x1b[>q")) || bytes.Contains(seen, []byte("\x1b[>0q")) {
-				answered = true
-				_, _ = rw.Write([]byte("\x1bP>|" + imageProbeTerminal + "\x1b\\"))
-			}
-			// A query split across reads: keep one byte less than the longest.
-			tail = append([]byte(nil), seen[max(0, len(seen)-4):]...)
+		if reply := name.Feed(buf[:max(n, 0)]); reply != nil {
+			_, _ = rw.Write(reply)
 		}
 		if err != nil {
 			return

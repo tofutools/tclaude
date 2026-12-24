@@ -54,7 +54,7 @@ func runGoto(params *GotoParams) error {
 	}
 
 	// Single tmux call to get all attached clients with their session and TTY
-	cmd := clcommon.TmuxCommand("list-clients", "-F", "#{session_name} #{client_tty}")
+	cmd := clcommon.TmuxCommand("list-clients", "-F", "#{session_name} "+clcommon.TmuxViewerTTYFormat)
 	output, err := cmd.Output()
 	if err != nil {
 		return fmt.Errorf("failed to list tmux clients: %w", err)
@@ -63,7 +63,7 @@ func runGoto(params *GotoParams) error {
 	var clients []tmuxClient
 	for _, line := range strings.Split(strings.TrimSpace(string(output)), "\n") {
 		parts := strings.SplitN(line, " ", 2)
-		if len(parts) == 2 {
+		if len(parts) == 2 && parts[1] != "" {
 			clients = append(clients, tmuxClient{session: parts[0], tty: parts[1]})
 		}
 	}

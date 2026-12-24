@@ -46,3 +46,10 @@ func TestControlRoute(t *testing.T) {
 		}
 	}
 }
+
+// The viewer format reaches the server like the plain tty it replaced.
+func TestViewerTTYFormatIsRouted(t *testing.T) {
+	if !safeReplyFormat(TmuxViewerTTYFormat, true) {
+		t.Fatal("TmuxViewerTTYFormat must stay routable over control mode")
+	}
+}

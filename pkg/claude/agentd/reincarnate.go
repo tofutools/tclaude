@@ -1437,7 +1437,7 @@ func switchTmuxClients(oldTmux, newTmux string) int {
 }
 
 func tmuxClientTTYs(tmuxSession string) []string {
-	out, err := clcommon.TmuxOutput("list-clients", "-t", clcommon.ExactTarget(tmuxSession), "-F", "#{client_tty}")
+	out, err := clcommon.TmuxOutput("list-clients", "-t", clcommon.ExactTarget(tmuxSession), "-F", clcommon.TmuxViewerTTYFormat)
 	if err != nil {
 		slog.Warn("tmux client handoff: list-clients failed; skipping client switch", "tmux", tmuxSession, "error", err)
 		return nil

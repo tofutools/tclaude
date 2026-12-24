@@ -24,6 +24,9 @@ const MAX_PICTURE = 24 * 1024 * 1024;
 const MAX_PIXELS = 40e6;
 const MAX_KEPT_PIXELS = 80e6;
 const MAX_KEPT = 200;
+// Pictures waiting to be decoded, one at a time.
+const MAX_WAITING = 200;
+const MAX_CHUNKS = 20000;
 
 // Kitty's row/column marks in order: code point (hex), "+n" for a run of n.
 // https://sw.kovidgoyal.net/kitty/graphics-protocol/#unicode-placeholders
@@ -132,8 +135,9 @@ export function createImageStore({
 } = {}) {
   const images = new Map(); // id → {bitmap, cols, rows, pixels}, oldest first
   let pending = null; // a picture arriving in chunks (m=1)
-  let turn = 0;
-  const latest = new Map(); // id → the last turn that wrote or deleted it
+  const waiting = new Map(); // id → {keys, payload} to decode, the latest only
+  let decoding = null; // the id being decoded; null once something overtook it
+  let busy = false;
   let disposed = false;
 
   const drop = (id) => {
@@ -152,64 +156,90 @@ export function createImageStore({
       drop(id);
     }
   };
-  const store = async (keys, payload) => {
+  const box = (keys) => ({ cols: Number(keys.c) || 0, rows: Number(keys.r) || 0 });
+  // One at a time, so what a program sends cannot decode into more memory than
+  // the kept pictures plus one.
+  const decodeWaiting = async () => {
+    if (busy) return;
+    busy = true;
+    while (!disposed && waiting.size) {
+      const [id, { keys, payload }] = waiting.entries().next().value;
+      waiting.delete(id);
+      decoding = id;
+      let bitmap = null;
+      let size = null;
+      try {
+        const bytes = decodeBase64(payload);
+        size = pngSize(bytes);
+        if (size && size.width * size.height > 0 && size.width * size.height <= MAX_PIXELS) bitmap = await decode(bytes);
+      } catch (_) { /* not a picture */ }
+      if (!bitmap) continue;
+      // A newer picture or a delete for this id overtook the decoding.
+      if (disposed || decoding !== id) { bitmap.close?.(); continue; }
+      drop(id);
+      images.set(id, { bitmap, pixels: size.width * size.height, ...box(keys) });
+      trim();
+      onChange();
+    }
+    decoding = null;
+    busy = false;
+  };
+  const forget = (id) => {
+    waiting.delete(id);
+    if (decoding === id) decoding = null;
+  };
+  const store = (keys, payload) => {
     const id = Number(keys.i);
     if (!(id > 0) || keys.f !== '100' || (keys.t && keys.t !== 'd') || payload.length > MAX_PICTURE) return;
-    const mine = ++turn;
-    latest.set(id, mine);
-    let bitmap = null;
-    let size = null;
-    try {
-      const bytes = decodeBase64(payload);
-      size = pngSize(bytes);
-      if (!size || !(size.width * size.height > 0) || size.width * size.height > MAX_PIXELS) return;
-      bitmap = await decode(bytes);
-    } catch (_) { return; }
-    // A newer picture or a delete for this id overtook the decoding.
-    if (disposed || latest.get(id) !== mine) { bitmap?.close?.(); return; }
-    drop(id);
-    images.set(id, { bitmap, pixels: size.width * size.height, cols: Number(keys.c) || 0, rows: Number(keys.r) || 0 });
-    trim();
-    onChange();
+    forget(id);
+    if (waiting.size >= MAX_WAITING) waiting.delete(waiting.keys().next().value);
+    waiting.set(id, { keys, payload });
+    void decodeWaiting();
   };
 
   return {
     get: (id) => images.get(id),
     get size() { return images.size; },
+    // A new connection never finishes the last one's picture.
+    reset() { pending = null; },
     command(keys, payload) {
-      if (pending) {
-        // Later chunks carry only m (and q).
-        if (keys.a === undefined || keys.a === pending.keys.a) {
-          pending.size += payload.length;
-          if (pending.size <= MAX_PICTURE) pending.chunks.push(payload);
-          if (keys.m === '1') return;
-          const { keys: first, chunks, size } = pending;
-          pending = null;
-          if (size <= MAX_PICTURE) void store(first, chunks.join(''));
-          return;
-        }
+      // Later chunks carry only m (and q); anything else starts afresh.
+      if (pending && keys.a === undefined && keys.i === undefined && keys.m !== undefined) {
+        pending.size += payload.length;
+        if (pending.size <= MAX_PICTURE && pending.chunks.length < MAX_CHUNKS) pending.chunks.push(payload);
+        else pending.size = Infinity;
+        if (keys.m === '1') return;
+        const { keys: first, chunks, size } = pending;
         pending = null;
+        if (size <= MAX_PICTURE) store(first, chunks.join(''));
+        return;
       }
+      pending = null;
       const action = keys.a || 't';
+      const id = Number(keys.i);
       if (action === 'T' || action === 't') {
         if (keys.m === '1') pending = { keys, chunks: [payload], size: payload.length };
-        else void store(keys, payload);
+        else store(keys, payload);
       } else if (action === 'p') {
-        const image = images.get(Number(keys.i));
-        if (!image || !keys.c || !keys.r) return;
-        image.cols = Number(keys.c);
-        image.rows = Number(keys.r);
+        if (!keys.c || !keys.r) return;
+        const next = waiting.get(id);
+        if (next) next.keys = { ...next.keys, c: keys.c, r: keys.r };
+        const image = images.get(id);
+        if (!image) return;
+        Object.assign(image, box(keys));
         onChange();
-      } else if (action === 'd') {
-        const what = (keys.d || 'a').toLowerCase();
-        const ids = what === 'i' ? [Number(keys.i)] : what === 'a' ? [...latest.keys()] : [];
-        for (const id of ids) latest.delete(id);
-        if (ids.filter(drop).length) onChange();
+      } else if (action === 'd' && (keys.d === 'i' || keys.d === 'I')) {
+        // "i" takes the picture off the screen but keeps it for a later a=p;
+        // "I" also frees it. "a" and "A" spare pictures placed by placeholders.
+        const image = images.get(id);
+        if (keys.d === 'I') { forget(id); drop(id); } else if (image) Object.assign(image, box({}));
+        if (image) onChange();
       }
     },
     dispose() {
       disposed = true;
       pending = null;
+      waiting.clear();
       for (const id of [...images.keys()]) drop(id);
     },
   };
@@ -373,7 +403,7 @@ export function attachTerminalImages(term, {
       return filter(bytes);
     },
     // A new connection starts between sequences.
-    reset() { filter = createGraphicsFilter(command); },
+    reset() { filter = createGraphicsFilter(command); store.reset(); },
     dispose() {
       if (disposed) return;
       disposed = true;

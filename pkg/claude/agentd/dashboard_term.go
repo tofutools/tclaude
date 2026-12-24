@@ -1090,11 +1090,26 @@ initialSize:
 	var wg sync.WaitGroup
 	wg.Add(2)
 
+	// With terminal images on, a Claude Code pane's browser terminal draws
+	// kitty graphics, and its tmux client says so. Answered here, not in the
+	// browser: an agent that is starting asks tmux within moments.
+	var terminalName *session.TerminalNameAnswer
+	if cleanupHarness != nil && cleanupHarness.Name == harness.DefaultName {
+		if cfg, _ := config.LoadShared(); cfg.TerminalImagesEnabled() {
+			terminalName = &session.TerminalNameAnswer{}
+		}
+	}
+
 	// PTY -> WebSocket
 	go func() {
 		defer wg.Done()
 		defer closeBoth()
 		readErr := pumpPTYFrames(ptmx, func(frame []byte) error {
+			if terminalName != nil {
+				if reply := terminalName.Feed(frame); reply != nil {
+					_, _ = ptmx.Write(reply)
+				}
+			}
 			return diag.send(frame, func(frame []byte) error { return conn.WriteMessage(websocket.BinaryMessage, frame) })
 		})
 		if readErr == nil {

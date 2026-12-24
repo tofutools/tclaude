@@ -253,8 +253,10 @@ fullscreen mode; click it to enlarge. Clicking a link to an image file still sho
 file's name and size, because Claude Code sends no picture for that.
 
 At launch tclaude briefly attaches a hidden tmux client that says it is the kitty
-terminal, because Claude Code checks for image support only when it starts, and
-turns on tmux's `focus-events` for tclaude's tmux server. Limits:
+terminal, because Claude Code checks for image support only when it starts. Web
+terminals of Claude Code agents say the same to tmux while the setting is on. It also
+turns on tmux's `focus-events` for tclaude's tmux server, which stays on until that
+server restarts. Limits:
 
 - Agents in tclaude's own sandbox (tclaude-layer) get no images: Claude Code
   cannot ask tmux from there.

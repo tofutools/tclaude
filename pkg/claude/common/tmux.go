@@ -124,6 +124,16 @@ const TmuxHyperlinksFeature = "hyperlinks"
 // know the mode ignore it.
 const TmuxSyncFeature = "sync"
 
+// TmuxImageProbeOption names, on a session, the tty of the short-lived client
+// that shows Claude Code a terminal with images while it starts
+// (session.runImageProbe).
+const TmuxImageProbeOption = "@tclaude_image_probe"
+
+// TmuxViewerTTYFormat is the list-clients format for the ttys of a session's
+// viewers: the image probe, which nobody looks at, is an empty line. Use it
+// wherever a client means an open terminal window.
+const TmuxViewerTTYFormat = "#{?#{==:#{client_tty},#{" + TmuxImageProbeOption + "}},,#{client_tty}}"
+
 // TmuxClientFeaturesEnv asks a `tclaude session attach` child process to pass
 // tmux `-T <features>` for the client it forks, overriding the TERM-based choice
 // NativeTmuxClientFeatureArgs makes. The dashboard's web terminals reach tmux

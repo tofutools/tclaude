@@ -91,10 +91,54 @@ test('pictures are stored whole or in chunks, replaced, resized and deleted by i
   assert.deepEqual(closed, [1, 3, 2]);
 });
 
+test('taking a picture off the screen keeps it for a later placement; only an uppercase delete frees it', async () => {
+  const store = createImageStore({ onChange: () => {}, decode: async () => ({ close() {} }) });
+  store.command({ a: 'T', f: '100', i: '5', c: '4', r: '2' }, png(4, 4));
+  await settle();
+  store.command({ a: 'd', d: 'i', i: '5' }, '');
+  assert.equal(store.get(5).cols, 0);
+  store.command({ a: 'p', U: '1', i: '5', c: '8', r: '4' }, '');
+  assert.deepEqual([store.get(5).cols, store.get(5).rows], [8, 4]);
+  store.command({ a: 'd', d: 'a' }, '');
+  store.command({ a: 'd' }, '');
+  assert.equal(store.get(5).cols, 8, 'delete-all spares placeholder pictures');
+  store.command({ a: 'd', d: 'I', i: '5' }, '');
+  assert.equal(store.size, 0);
+});
+
+test('a picture cut off halfway does not spoil the next one', async () => {
+  const data = png(8, 8);
+  for (const cut of [(s) => s.reset(), () => {}]) {
+    const store = createImageStore({ onChange: () => {}, decode: async () => ({ close() {} }) });
+    store.command({ a: 'T', f: '100', i: '6', m: '1' }, data.slice(0, 8));
+    cut(store);
+    store.command({ a: 'T', f: '100', i: '6' }, data);
+    await settle();
+    assert.equal(store.size, 1);
+  }
+});
+
+test('pictures are decoded one at a time, the latest per id, and the backlog is bounded', async () => {
+  let running = 0;
+  let most = 0;
+  let decoded = 0;
+  const store = createImageStore({
+    onChange: () => {},
+    decode: async () => { running++; decoded++; most = Math.max(most, running); await settle(); running--; return { close() {} }; },
+  });
+  for (let i = 1; i <= 1000; i++) store.command({ a: 'T', f: '100', i: String(i) }, png(6000, 6000));
+  for (let i = 0; i < 50; i++) store.command({ a: 'T', f: '100', i: '1000' }, png(6000, 6000));
+  while (decoded < 201 || running) await settle();
+  await settle();
+  assert.equal(most, 1);
+  assert.equal(decoded, 201, 'the one under way and 200 waiting');
+  assert.ok(store.size <= 2, 'and only so many pixels are kept');
+});
+
 test('a delete that overtakes the decoding wins, and unusable pictures are ignored', async () => {
   const store = createImageStore({ onChange: () => {}, decode: async () => ({ close() {} }) });
   store.command({ a: 'T', f: '100', i: '5' }, png(4, 4));
-  store.command({ a: 'd', d: 'i', i: '5' }, '');
+  store.command({ a: 'd', d: 'I', i: '5' }, '');
   store.command({ a: 'T', f: '100', i: '6' }, png(100000, 100000));
   store.command({ a: 'T', f: '100', i: '7' }, btoa('not a picture, but long enough to look at'));
   store.command({ a: 'T', f: '100', i: '8', t: 'f' }, btoa('/etc/passwd'));
