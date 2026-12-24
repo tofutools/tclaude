@@ -217,6 +217,9 @@ type snapshotPayload struct {
 	// elsewhere remains the normal dashboard shortcut. Re-read on every
 	// snapshot so a Config-tab change takes effect without restarting agentd.
 	TerminalPaletteShortcut bool `json:"terminal_command_palette_shortcut_enabled"`
+	// TerminalImages mirrors the opt-in features.terminal_images: web terminals
+	// draw the images Claude Code sends.
+	TerminalImages bool `json:"terminal_images_enabled"`
 	// Keybindings carries dashboard.keybindings, the operator's shortcut
 	// overrides by registry id. Re-read on every snapshot so a Config-tab
 	// change takes effect without restarting agentd.

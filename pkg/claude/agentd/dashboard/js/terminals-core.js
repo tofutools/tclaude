@@ -14,6 +14,7 @@
 import { attachTerminalInteractions } from './terminal-interactions.js';
 import { cellAt, screenRows } from './terminal-interactions.js';
 import { restartWatcher as sharedRestartWatcher } from './instance-watch.js';
+import { attachTerminalImages } from './terminal-images.js';
 import { terminalThemeFor } from './terminal-theme.js';
 import { drawingBoardPaneKey, isDrawingBoardId } from './drawing-board-model.js';
 import { isProcessTemplateId, processPaneKey } from './process-pane-model.js';
@@ -487,6 +488,7 @@ export function mountTerminalWidget({
   term.loadAddon(fitAddon);
   term.open(host);
   quietTextarea(term.textarea);
+  const images = attachTerminalImages(term, { documentRef });
   if (remote) host.classList?.add('term-remote');
   reportFont();
 
@@ -1274,6 +1276,7 @@ export function mountTerminalWidget({
     const socket = new WebSocketCtor(proto + '//' + locationRef.host + wsPath + query);
     if (remote) { setRemote(REMOTE_RESET); desired = null; lastDesired = ''; cancelLimitedHold(); }
     socket.binaryType = 'arraybuffer';
+    images.reset();
     ws = socket;
     let openedAt = null;
     // A redial inside a wait keeps saying what it is waiting for.
@@ -1311,13 +1314,14 @@ export function mountTerminalWidget({
         return;
       }
       if (!firstOutputSeen) { attached(); setStatus('connected'); }
+      const output = event.data instanceof ArrayBuffer ? images.feed(new Uint8Array(event.data)) : event.data;
       if (diag) {
         // Diagnostics: the same write, timed (terminal-diagnostics.js).
         diag.message(event.data instanceof ArrayBuffer ? event.data.byteLength : new TextEncoder().encode(String(event.data)).byteLength);
         const parsed = diag.wrote();
-        term.write(event.data instanceof ArrayBuffer ? new Uint8Array(event.data) : event.data, () => { parsed(); markOutputParsed(); });
+        term.write(output, () => { parsed(); markOutputParsed(); });
       } else {
-        term.write(event.data instanceof ArrayBuffer ? new Uint8Array(event.data) : event.data, markOutputParsed);
+        term.write(output, markOutputParsed);
       }
       // WebSocket open precedes PTY creation on the server. The first output is
       // the browser's earliest proof that the command/tmux attach is actually
@@ -1620,6 +1624,7 @@ export function mountTerminalWidget({
       for (const disposable of disposables) {
         try { disposable?.dispose(); } catch (_) { /* xterm may own it too */ }
       }
+      images.dispose();
       try { term.dispose(); } catch (_) { /* already disposed */ }
     },
   });

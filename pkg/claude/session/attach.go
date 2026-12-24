@@ -79,7 +79,7 @@ func runAttach(params *AttachParams) error {
 	}
 
 	// By default, don't attach if session already has clients (use --force to override)
-	if !params.Force && IsTmuxSessionAttached(state.TmuxSession) {
+	if !params.Force && IsTmuxSessionAttached(state.TmuxSession) && !onlyImageProbeAttached(state.TmuxSession) {
 		fmt.Fprintf(cliStdout, "Session %s is already attached in another terminal\n", sessionHandle(state))
 		// Try to focus the terminal window — not for a browser terminal, where
 		// raising a window on the daemon's desktop would help nobody.

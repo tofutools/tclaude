@@ -202,6 +202,12 @@ type FeaturesConfig struct {
 	// the common status and action; the chevron is an opt-in diagnostic surface.
 	RecordedSandboxDetails bool `json:"recorded_sandbox_details,omitempty"`
 
+	// TerminalImages lets Claude Code draw images (kitty graphics protocol) in
+	// the dashboard's web terminals. It defaults off: with it on, a detached
+	// Claude Code launch is told it runs in kitty, so an attached terminal
+	// without that protocol shows placeholder characters where an image is.
+	TerminalImages bool `json:"terminal_images,omitempty"`
+
 	// AgentDirsMountParent switches how agent-owned directories are granted to
 	// the sandbox. On (the default): the shared parent root
 	// (agent-dirs/<launch-key>) is granted rw once, so the agent can create,
@@ -367,6 +373,12 @@ func (c *Config) TerminalCommandPaletteShortcutEnabled() bool {
 // is nil-safe so the extra row chrome appears only after an explicit opt-in.
 func (c *Config) RecordedSandboxDetailsEnabled() bool {
 	return c != nil && c.Features != nil && c.Features.RecordedSandboxDetails
+}
+
+// TerminalImagesEnabled reports whether Claude Code may draw images in web
+// terminals. It defaults off and is nil-safe.
+func (c *Config) TerminalImagesEnabled() bool {
+	return c != nil && c.Features != nil && c.Features.TerminalImages
 }
 
 // AgentDirsMountParentEnabled reports whether agent-owned directories should be

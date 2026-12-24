@@ -261,6 +261,7 @@ func Cmd() *cobra.Command {
 			resourceLimitExecCmd(),
 			httpProxyExecCmd(),
 			exitCallbackCmd(),
+			imageProbeCmd(),
 			tclaudeLayerWinchRelayCmd(),
 			tclaudeLayerProbeCmd(),
 			tclaudeLayerRouteHelperCmd(),

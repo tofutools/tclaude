@@ -43,6 +43,8 @@ type dashboardTerminalAgentStatus struct {
 	// Keybindings carries dashboard.keybindings, so a detached window's
 	// shortcuts follow the operator's rebindings too.
 	Keybindings map[string]string `json:"keybindings,omitempty"`
+	// TerminalImages mirrors features.terminal_images for a detached window.
+	TerminalImages bool `json:"terminal_images_enabled,omitempty"`
 }
 
 // terminalStatusForSessions is the status-only counterpart of
@@ -137,8 +139,9 @@ func writeDashboardTerminalAgentStatus(w http.ResponseWriter, selector string) {
 		Steward: isLiveSteward(resolved.ConvID),
 		State:   state,
 
-		Voice:       cfg.Voice(),
-		Keybindings: cfg.DashboardKeybindings(),
+		Voice:          cfg.Voice(),
+		Keybindings:    cfg.DashboardKeybindings(),
+		TerminalImages: cfg.TerminalImagesEnabled(),
 	})
 }
 

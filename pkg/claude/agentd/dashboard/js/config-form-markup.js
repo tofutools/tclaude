@@ -1539,6 +1539,11 @@ export function ConfigFormMarkup({ lists = {}, onListChange = () => {}, onFormEv
           more=${html`Off by default to keep the harness line compact. The lock or warning and its summary tooltip remain visible; enabling this adds the adjacent <strong>›</strong> action for the full recorded launch details.`}>
           <${Toggle} id="cfg-feature-recorded-sandbox-details" />
         </${Setting}>
+        <${Setting} title="Images in terminals" forId="cfg-feature-terminal-images" k="features.terminal_images" badges=${['refresh', 'launch']}
+          summary="let Claude Code draw the images you attach inside web terminals"
+          more="Off by default. Agents launched or restarted while this is on show a small picture under a message with an attached image; click it to enlarge. A terminal without image support, such as a native one attached to the same agent, shows odd characters in its place. Not available to agents in tclaude's own sandbox.">
+          <${Toggle} id="cfg-feature-terminal-images" />
+        </${Setting}>
         <${Setting} title="Agent dirs: mount parent" forId="cfg-feature-agent-dirs-mount-parent" k="features.agent_dirs_mount_parent" badges=${['launch']}
           summary=${html`mount the shared parent root of <strong>agent-owned directories</strong> read-write`}
           more="On by default: the shared parent root is granted once, so the agent can create, rewrite, and delete its own env-var'd directories. Uncheck to opt out and restore per-directory grants — the agent can write inside each directory but cannot delete it.">

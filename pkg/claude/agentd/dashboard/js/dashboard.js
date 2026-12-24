@@ -86,7 +86,7 @@ import {
 import { configureDashboardActions, dashboardActions } from './dashboard-actions.js';
 import { triggerExportDownload } from './export-progress.js';
 import { startSnapshotPoll, waitForInitialSnapshot } from './snapshot-poll.js';
-import { bindShortcutOverrides, dashboardState, onFleetOverviewChange, fleetOverviewShown } from './snapshot-store.js';
+import { bindShortcutOverrides, bindTerminalImages, dashboardState, onFleetOverviewChange, fleetOverviewShown } from './snapshot-store.js';
 import { agentLabel } from './terminal-nav-route.js';
 import { startBrowserNotifyPoll } from './browser-notify.js';
 import { pushToastText, startPushClient } from './push-client.js';
@@ -441,6 +441,7 @@ async function settleInitialLayout() {
   // Shortcut labels show what each key position types on this layout.
   void loadKeyboardLayout();
   bindShortcutOverrides();
+  bindTerminalImages();
   bindSlopHotkey();
   bindSlopClickFx();
   bindSlopMachineClicks();

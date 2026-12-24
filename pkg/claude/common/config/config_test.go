@@ -1350,6 +1350,13 @@ func TestRecordedSandboxDetailsEnabled(t *testing.T) {
 		RecordedSandboxDetailsEnabled(), "explicit true → true")
 }
 
+func TestTerminalImagesEnabled(t *testing.T) {
+	var nilCfg *Config
+	assert.False(t, nilCfg.TerminalImagesEnabled(), "nil config → false")
+	assert.False(t, (&Config{Features: &FeaturesConfig{}}).TerminalImagesEnabled(), "flag unset → false")
+	assert.True(t, (&Config{Features: &FeaturesConfig{TerminalImages: true}}).TerminalImagesEnabled())
+}
+
 // The default-off feature flags round-trip through the config file, and an
 // absent block stays absent (omitempty) so it never shows as a spurious diff.
 func TestFeaturesConfig_RoundTrips(t *testing.T) {
@@ -1358,11 +1365,12 @@ func TestFeaturesConfig_RoundTrips(t *testing.T) {
 		GroupAttachments:               GroupAttachmentsFixed,
 		TerminalCommandPaletteShortcut: true,
 		RecordedSandboxDetails:         true,
+		TerminalImages:                 true,
 	}}
 	data, err := json.Marshal(in)
 	require.NoError(t, err)
 	assert.Contains(t, string(data),
-		`"features":{"groups_route_map":true,"group_attachments":"fixed","terminal_command_palette_shortcut":true,"recorded_sandbox_details":true}`)
+		`"features":{"groups_route_map":true,"group_attachments":"fixed","terminal_command_palette_shortcut":true,"recorded_sandbox_details":true,"terminal_images":true}`)
 
 	var out Config
 	require.NoError(t, json.Unmarshal(data, &out))
@@ -1370,6 +1378,7 @@ func TestFeaturesConfig_RoundTrips(t *testing.T) {
 	assert.Equal(t, GroupAttachmentsFixed, out.GroupAttachmentsMode())
 	assert.True(t, out.TerminalCommandPaletteShortcutEnabled())
 	assert.True(t, out.RecordedSandboxDetailsEnabled())
+	assert.True(t, out.TerminalImagesEnabled())
 
 	// A default config marshals without a features key at all.
 	none, err := json.Marshal(&Config{})
