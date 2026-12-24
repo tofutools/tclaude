@@ -24,7 +24,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
@@ -3057,4 +3056,4 @@ func AgentRestartIdleFailureForTest(row *db.SessionRow) string {
 }
 
 // StartFederationForTest starts the hub client as a reload would.
-func StartFederationForTest(fc *config.FederationConfig) error { return startFederationWith(fc) }
+func StartFederationForTest(fc *clconfig.FederationConfig) error { return startFederationWith(fc) }

@@ -70,4 +70,62 @@ you get one message in **Messages**. `tclaude backup status` then exits with 1.
 - Anything in the macOS keychain.
 - Uncommitted or unpushed work in your repositories and worktrees, unless they
   are in an extra folder.
-- Codex's `thread_history_*.sqlite` and logs. Its conversations are in.
+- Codex's logs and `thread_history_*.sqlite`. The conversations themselves are
+  in, and Codex builds that file again from them when it opens one.
+
+## Restore on a new machine
+
+The new machine may have another user name, another home folder or another
+system: a Linux backup restores on macOS.
+
+1. Install tclaude, restic and your harnesses. **Do not log in to a harness or
+   run `tclaude setup` yet**: a restore needs a home folder without agents,
+   groups or conversations, and changes nothing otherwise.
+2. See what would happen, then do it:
+
+    ```bash
+    tclaude backup restore --repository /mnt/backup-disk/tclaude --preview
+    tclaude backup restore --repository /mnt/backup-disk/tclaude
+    ```
+
+    It asks for the password. `tclaude backup restore <id>` takes an older
+    backup, and `--host` chooses the machine when the repository holds several.
+3. Bring back the working folders it lists. Where one came from Git, it prints
+   the command.
+4. Log in to your harnesses, run `tclaude setup`, and start tclaude. It is
+   **held**: you can look at everything, but it launches no agents, runs no
+   schedules, does not connect to federation and refuses changes. A restart or
+   an update does not end that.
+5. When the old machine is gone for good:
+
+    ```bash
+    tclaude backup release-hold --old-machine-is-gone
+    ```
+
+Release only then. Both machines have the same identity: with two of them
+running, each schedule fires twice and federation peers see one node in two
+places.
+
+### Folders
+
+Paths below the old home folder become paths below the new one, wherever
+tclaude or a harness looks something up: working folders, sandbox profiles,
+environment values, attachments, harness settings and trust lists, and the
+folders Claude Code and pi name after a working folder. For folders elsewhere,
+say where they are now; repeat the option as needed:
+
+```bash
+tclaude backup restore --map /data/repos=/Volumes/repos
+```
+
+Messages, conversations, task comments, running processes and the audit log
+keep the paths they were written with, and so do your own scripts and skills.
+
+- What was a link to a place outside the backed-up folders is an ordinary
+  folder afterwards.
+- Most Macs do not tell `Notes` from `notes`. If the backup has names that
+  differ only in that, the restore names them and stops before it writes
+  anything; use `--home` with a folder on a case-sensitive volume.
+- An agent's sandbox is worked out again when it is resumed. If this machine
+  cannot provide it, the agent does not start.
+- An older tclaude does not know the hold. Do not install one on a held machine.

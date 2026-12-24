@@ -114,8 +114,9 @@ var claudeBackup = &BackupContract{
 }
 
 // codexBackup leaves logs_*.sqlite and thread_history_*.sqlite out. The
-// rollouts under sessions/ are the conversations tclaude reads and resumes;
-// the thread history grows to gigabytes.
+// thread history grows to gigabytes, and is only a projection of the rollouts
+// under sessions/: with it deleted, Codex 0.179.0 resumes and lists a
+// paginated thread in full, and writes it again.
 var codexBackup = &BackupContract{
 	LoginFiles: []string{"auth.json"},
 	Stores: func() []BackupStore {
