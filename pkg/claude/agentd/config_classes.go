@@ -164,6 +164,8 @@ var configKeyClasses = []struct {
 	{"updates.self.install_dir", configClassLocal},
 	{"updates.self.package_manager_ack", configClassLocal},
 	{"service", configClassInstallation},
+	// Where everything this node knows is copied to, and a password command.
+	{"backup", configClassLocal},
 
 	// Retention deletes snapshots past it.
 	{"snapshots", configClassAgents},
@@ -201,6 +203,9 @@ var configSecretPaths = []string{
 	"updates.scripts[name].update",
 	"updates.harnesses.*.update",
 	"updates.self.custom.command",
+	"backup.password_command",
+	// A repository address may carry a password (rest:https://user:pass@…).
+	"backup.repository",
 	// Serve flags may carry a token (--token=…); the service endpoints show
 	// them with only the secret ones withheld.
 	"service.launch.flags",

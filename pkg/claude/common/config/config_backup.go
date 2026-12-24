@@ -1,0 +1,104 @@
+package config
+
+import (
+	"fmt"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+// BackupConfig is the opt-in backup of the whole fleet on this machine: every
+// agent and group with its conversations, written to a restic repository. See
+// docs/backup.md. Off by default.
+type BackupConfig struct {
+	// Enabled runs the scheduled backups in agentd. `tclaude backup run`
+	// works without it.
+	Enabled bool `json:"enabled,omitempty"`
+	// Repository is a restic repository: a folder, or any address restic
+	// takes (sftp:…, s3:…).
+	Repository string `json:"repository,omitempty"`
+	// PasswordFile or PasswordCommand gives the repository's password. One
+	// of them is required for scheduled backups.
+	PasswordFile    string `json:"password_file,omitempty"`
+	PasswordCommand string `json:"password_command,omitempty"`
+	// Every is the time between full backups, a Go duration. Default 1h.
+	Every string `json:"every,omitempty"`
+	// ExtraFolders are folders inside the home folder to back up as well:
+	// work that exists nowhere else.
+	ExtraFolders []string `json:"extra_folders,omitempty"`
+	// Keep is how many backups to keep; nil means the defaults.
+	Keep *BackupKeepConfig `json:"keep,omitempty"`
+}
+
+// BackupKeepConfig is the retention: the newest backup of each of the last N
+// hours, days, weeks and months.
+type BackupKeepConfig struct {
+	Hourly  int `json:"hourly,omitempty"`
+	Daily   int `json:"daily,omitempty"`
+	Weekly  int `json:"weekly,omitempty"`
+	Monthly int `json:"monthly,omitempty"`
+}
+
+const (
+	DefaultBackupEvery = time.Hour
+	MinBackupEvery     = 5 * time.Minute
+)
+
+// DefaultBackupKeep is the retention when the config names none.
+var DefaultBackupKeep = BackupKeepConfig{Hourly: 24, Daily: 7, Weekly: 5, Monthly: 12}
+
+// BackupSettings returns the backup block with defaults filled in. Nil-safe.
+func (c *Config) BackupSettings() BackupConfig {
+	var b BackupConfig
+	if c != nil && c.Backup != nil {
+		b = *c.Backup
+	}
+	keep := DefaultBackupKeep
+	if b.Keep != nil && *b.Keep != (BackupKeepConfig{}) {
+		keep = *b.Keep
+	}
+	b.Keep = &keep
+	return b
+}
+
+// EveryDuration is the resolved time between full backups.
+func (b BackupConfig) EveryDuration() time.Duration {
+	d, err := time.ParseDuration(b.Every)
+	if err != nil {
+		return DefaultBackupEvery
+	}
+	return max(d, MinBackupEvery)
+}
+
+func validateBackup(b *BackupConfig) []string {
+	if b == nil {
+		return nil
+	}
+	var errs []string
+	if b.Enabled && strings.TrimSpace(b.Repository) == "" {
+		errs = append(errs, "backup.repository is required when backup.enabled is true")
+	}
+	if b.Enabled && b.PasswordFile == "" && b.PasswordCommand == "" {
+		errs = append(errs, "backup.password_file or backup.password_command is required when backup.enabled is true")
+	}
+	if b.PasswordFile != "" && b.PasswordCommand != "" {
+		errs = append(errs, "set backup.password_file or backup.password_command, not both")
+	}
+	if b.PasswordFile != "" && !filepath.IsAbs(b.PasswordFile) && !strings.HasPrefix(b.PasswordFile, "~/") {
+		errs = append(errs, "backup.password_file must be an absolute path or start with ~/")
+	}
+	if b.Every != "" {
+		if d, err := time.ParseDuration(b.Every); err != nil || d < MinBackupEvery {
+			errs = append(errs, fmt.Sprintf("backup.every must be a duration of at least %s, such as 1h", MinBackupEvery))
+		}
+	}
+	for _, folder := range b.ExtraFolders {
+		if !filepath.IsAbs(folder) && !strings.HasPrefix(folder, "~/") {
+			errs = append(errs, fmt.Sprintf("backup.extra_folders: %q must be an absolute path or start with ~/", folder))
+		}
+	}
+	if k := b.Keep; k != nil && (k.Hourly < 0 || k.Daily < 0 || k.Weekly < 0 || k.Monthly < 0) {
+		errs = append(errs, "backup.keep values must be 0 or more")
+	}
+	return errs
+}

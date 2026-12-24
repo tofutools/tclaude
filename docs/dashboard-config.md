@@ -564,7 +564,7 @@ Auto-cleanup is irreversible.
 These keys only exist in `config.json`. The form keeps them when it saves.
 
 - Top level: `status_snapshot`, `host`, `experimental_harnesses`, `conv_watch`,
-  `session_watch`, `audit`, `federation`, `updates`, `snapshots`, `routes`,
+  `session_watch`, `audit`, `federation`, `updates`, `backup`, `snapshots`, `routes`,
   `taskboard` ([Task boards](taskboard.md) retention, and the idle check's
   global defaults `idle_check` and `idle_grace`).
 - `features`: `taskboard` (on; `false` turns it off, see [Task boards](taskboard.md)).

@@ -57,6 +57,7 @@ func Validate(c *Config) []string {
 	errs = append(errs, validateSteward(c)...)
 	errs = append(errs, validateTUI(c.TUI)...)
 	errs = append(errs, validateFeatures(c.Features)...)
+	errs = append(errs, validateBackup(c.Backup)...)
 	return errs
 }
 

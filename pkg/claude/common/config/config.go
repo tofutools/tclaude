@@ -112,6 +112,11 @@ type Config struct {
 	// travel in config bundles or peer requests.
 	Updates *UpdatesConfig `json:"updates,omitempty"`
 
+	// Backup is the opt-in backup of every agent and group on this machine.
+	// It names a shell command and where the operator's data goes, so only
+	// the local operator sets it.
+	Backup *BackupConfig `json:"backup,omitempty"`
+
 	// Service is how agentd runs as a service: its launch profile for the
 	// autostart unit. Local to this node; secret values are never stored.
 	Service *ServiceConfig `json:"service,omitempty"`
