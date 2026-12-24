@@ -26,6 +26,7 @@ const MAX_KEPT_PIXELS = 80e6;
 const MAX_KEPT = 200;
 // Pictures waiting to be decoded, one at a time.
 const MAX_WAITING = 200;
+const MAX_WAITING_SIZE = 64 * 1024 * 1024;
 const MAX_CHUNKS = 20000;
 
 // Kitty's row/column marks in order: code point (hex), "+n" for a run of n.
@@ -135,8 +136,8 @@ export function createImageStore({
 } = {}) {
   const images = new Map(); // id → {bitmap, cols, rows, pixels}, oldest first
   let pending = null; // a picture arriving in chunks (m=1)
-  const waiting = new Map(); // id → {keys, payload} to decode, the latest only
-  let decoding = null; // the id being decoded; null once something overtook it
+  const waiting = new Map(); // id → {id, keys, payload} to decode, the latest only
+  let decoding = null; // the entry being decoded; null once something overtook it
   let busy = false;
   let disposed = false;
 
@@ -163,21 +164,22 @@ export function createImageStore({
     if (busy) return;
     busy = true;
     while (!disposed && waiting.size) {
-      const [id, { keys, payload }] = waiting.entries().next().value;
+      const entry = waiting.values().next().value;
+      const { id } = entry;
       waiting.delete(id);
-      decoding = id;
+      decoding = entry;
       let bitmap = null;
       let size = null;
       try {
-        const bytes = decodeBase64(payload);
+        const bytes = decodeBase64(entry.payload);
         size = pngSize(bytes);
         if (size && size.width * size.height > 0 && size.width * size.height <= MAX_PIXELS) bitmap = await decode(bytes);
       } catch (_) { /* not a picture */ }
       if (!bitmap) continue;
       // A newer picture or a delete for this id overtook the decoding.
-      if (disposed || decoding !== id) { bitmap.close?.(); continue; }
+      if (disposed || decoding !== entry) { bitmap.close?.(); continue; }
       drop(id);
-      images.set(id, { bitmap, pixels: size.width * size.height, ...box(keys) });
+      images.set(id, { bitmap, pixels: size.width * size.height, ...box(entry.keys) });
       trim();
       onChange();
     }
@@ -186,14 +188,28 @@ export function createImageStore({
   };
   const forget = (id) => {
     waiting.delete(id);
-    if (decoding === id) decoding = null;
+    if (decoding?.id === id) decoding = null;
+  };
+  // place sets the box of a picture, also of one not decoded yet.
+  const place = (id, { c, r }) => {
+    for (const entry of [waiting.get(id), decoding]) if (entry?.id === id) entry.keys = { ...entry.keys, c, r };
+    const image = images.get(id);
+    if (!image) return;
+    Object.assign(image, box({ c, r }));
+    onChange();
   };
   const store = (keys, payload) => {
     const id = Number(keys.i);
     if (!(id > 0) || keys.f !== '100' || (keys.t && keys.t !== 'd') || payload.length > MAX_PICTURE) return;
     forget(id);
-    if (waiting.size >= MAX_WAITING) waiting.delete(waiting.keys().next().value);
-    waiting.set(id, { keys, payload });
+    let size = payload.length;
+    for (const entry of waiting.values()) size += entry.payload.length;
+    for (const [oldest, entry] of waiting) {
+      if (waiting.size < MAX_WAITING && size <= MAX_WAITING_SIZE) break;
+      size -= entry.payload.length;
+      waiting.delete(oldest);
+    }
+    waiting.set(id, { id, keys, payload });
     void decodeWaiting();
   };
 
@@ -221,19 +237,13 @@ export function createImageStore({
         if (keys.m === '1') pending = { keys, chunks: [payload], size: payload.length };
         else store(keys, payload);
       } else if (action === 'p') {
-        if (!keys.c || !keys.r) return;
-        const next = waiting.get(id);
-        if (next) next.keys = { ...next.keys, c: keys.c, r: keys.r };
-        const image = images.get(id);
-        if (!image) return;
-        Object.assign(image, box(keys));
-        onChange();
+        if (keys.c && keys.r) place(id, keys);
       } else if (action === 'd' && (keys.d === 'i' || keys.d === 'I')) {
         // "i" takes the picture off the screen but keeps it for a later a=p;
         // "I" also frees it. "a" and "A" spare pictures placed by placeholders.
-        const image = images.get(id);
-        if (keys.d === 'I') { forget(id); drop(id); } else if (image) Object.assign(image, box({}));
-        if (image) onChange();
+        if (keys.d === 'i') { place(id, {}); return; }
+        forget(id);
+        if (drop(id)) onChange();
       }
     },
     dispose() {

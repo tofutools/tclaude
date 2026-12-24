@@ -139,16 +139,24 @@ func runImageProbe(tmuxSession string) error {
 		_ = f.Close()
 		return err
 	}
-	defer func() { _ = clcommon.TmuxRun("set-option", "-u", "-t", target, clcommon.TmuxImageProbeOption) }()
+	defer func() {
+		// A restarted agent's own probe may have named itself here since.
+		out, err := clcommon.TmuxOutput("display-message", "-p", "-t", target, "#{"+clcommon.TmuxImageProbeOption+"}")
+		if err == nil && strings.TrimSpace(string(out)) == tty.Name() {
+			_ = clcommon.TmuxRun("set-option", "-u", "-t", target, clcommon.TmuxImageProbeOption)
+		}
+	}()
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = tty, tty, tty
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
 	if err := cmd.Start(); err != nil {
 		_ = f.Close()
 		return err
 	}
+	go answerTerminalName(f)
+	// Not the end of the output: the tty stays open here past the client.
 	exited := make(chan struct{})
 	go func() {
-		answerTerminalName(f)
+		_ = cmd.Wait()
 		close(exited)
 	}()
 	waitForImageProbe(exited, func() bool {
@@ -158,7 +166,7 @@ func runImageProbe(tmuxSession string) error {
 	// Hanging up detaches just this client.
 	_ = cmd.Process.Signal(syscall.SIGHUP)
 	_ = f.Close()
-	_ = cmd.Wait()
+	<-exited
 	return nil
 }
 

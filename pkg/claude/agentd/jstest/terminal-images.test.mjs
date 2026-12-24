@@ -118,6 +118,18 @@ test('a picture cut off halfway does not spoil the next one', async () => {
   }
 });
 
+test('a placement or delete that arrives while its picture is decoded applies to it', async () => {
+  const store = createImageStore({ onChange: () => {}, decode: async () => ({ close() {} }) });
+  for (const i of ['5', '6']) { // 5 is being decoded, 6 waits
+    store.command({ a: 't', f: '100', i }, png(4, 4));
+    store.command({ a: 'p', U: '1', i, c: '8', r: '4' }, '');
+  }
+  store.command({ a: 'T', f: '100', i: '7', c: '2', r: '1' }, png(4, 4));
+  store.command({ a: 'd', d: 'i', i: '7' }, '');
+  await settle();
+  assert.deepEqual([5, 6, 7].map((id) => [store.get(id).cols, store.get(id).rows]), [[8, 4], [8, 4], [0, 0]]);
+});
+
 test('pictures are decoded one at a time, the latest per id, and the backlog is bounded', async () => {
   let running = 0;
   let most = 0;
