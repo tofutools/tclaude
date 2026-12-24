@@ -228,6 +228,13 @@ test('off, output is untouched; on, a picture is drawn over its cells and all is
   const draws = fake.drawn.filter(([name]) => name === 'drawImage').map((d) => d.slice(2));
   assert.deepEqual(draws, [[10, 0, 20, 40], [10, 0, 20, 40]], 'both rows clip the same placed picture');
 
+  render();
+  while (frames.length) frames.shift()();
+  assert.equal(fake.drawn.filter(([name]) => name === 'drawImage').length, 2, 'an unchanged screen is not painted again');
+  images.feed(enc('\x1b_Ga=p,U=1,q=2,i=3,c=4,r=2\x1b\\'));
+  while (frames.length) frames.shift()();
+  assert.equal(fake.drawn.filter(([name]) => name === 'drawImage').length, 4, 'a changed picture is');
+
   images.dispose();
   assert.equal(fake.nodes.length, 0);
   assert.equal(fake.listeners.length, 0);

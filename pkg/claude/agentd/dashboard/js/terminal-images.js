@@ -308,12 +308,14 @@ export function attachTerminalImages(term, {
   let frame = null;
   let seen = false; // no picture sent yet: nothing to look for on the screen
   let disposed = false;
+  let changes = 0; // of the stored pictures
+  let painted = ''; // what the canvas shows
   let measured = false;
   const schedule = () => {
     if (disposed || !seen || frame !== null) return;
     frame = requestFrame(() => { frame = null; paint(); });
   };
-  const store = createImageStore({ onChange: schedule, ...(decode ? { decode } : {}) });
+  const store = createImageStore({ onChange: () => { changes++; schedule(); }, ...(decode ? { decode } : {}) });
   const command = (keys, payload) => { seen = true; followRows(); store.command(keys, payload); };
   let filter = createGraphicsFilter(command);
 
@@ -326,14 +328,18 @@ export function attachTerminalImages(term, {
       canvas = documentRef.createElement('canvas');
       canvas.className = 'term-images';
       canvas.setAttribute('aria-hidden', 'true');
-      canvas.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;z-index:3';
+      canvas.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none';
       screen.append(canvas);
     }
     canvas.hidden = !runs.length;
-    if (!runs.length) return;
     const width = screen.clientWidth;
     const height = screen.clientHeight;
     const scale = documentRef.defaultView?.devicePixelRatio || 1;
+    // xterm renders for every blink of the cursor; the pictures seldom change.
+    const next = JSON.stringify([changes, width, height, scale, term.cols, term.rows, runs]);
+    if (next === painted) return;
+    painted = next;
+    if (!runs.length) return;
     canvas.style.width = `${width}px`;
     canvas.style.height = `${height}px`;
     canvas.width = Math.round(width * scale);
