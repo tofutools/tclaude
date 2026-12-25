@@ -565,7 +565,7 @@ func chatChangedTx(tx *sql.Tx, c *ChatChannel) (int64, error) {
 // EditChatPost changes a post's text and whom it names; names says what those
 // are called now.
 func EditChatPost(id, body string, mentions []string, names map[string]string) (*ChatPost, error) {
-	if err := CheckChatBody(body); err != nil {
+	if err := CheckChatBody(body, false); err != nil {
 		return nil, err
 	}
 	var out *ChatPost
@@ -621,6 +621,9 @@ func DeleteChatPost(id, by string) (*ChatPost, error) {
 			return err
 		}
 		if err := setChatMentionsTx(tx, p, nil, nil); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`DELETE FROM chat_post_files WHERE post_id = ?`, id); err != nil {
 			return err
 		}
 		if p.Asks != "" {
@@ -796,6 +799,11 @@ type NewChatPost struct {
 	AskedAs string
 	// Done marks the thread done with this reply.
 	Done bool
+	// Files are stored already. The caller removes them if no post is created.
+	Files []ChatFile
+	// SentFiles tells the files that the sender sent, "" for none. A retry has
+	// it without Files.
+	SentFiles string
 }
 
 // sent is a hash of what the sender sent, in the thread that starts at root.
@@ -803,7 +811,11 @@ func (in *NewChatPost) sent(root string) string {
 	if in.Key == "" {
 		return ""
 	}
-	sum := sha256.Sum256(fmt.Appendf(nil, "%q %q %q %t", in.Body, root, in.AskedAs, in.Done))
+	what := fmt.Appendf(nil, "%q %q %q %t", in.Body, root, in.AskedAs, in.Done)
+	if in.SentFiles != "" {
+		what = fmt.Appendf(what, " %q", in.SentFiles)
+	}
+	sum := sha256.Sum256(what)
 	return hex.EncodeToString(sum[:])
 }
 
@@ -820,13 +832,14 @@ func (in *NewChatPost) check() error {
 	case in.Done && in.ReplyTo == "":
 		return chatInvalid("only a reply can mark its thread done")
 	}
-	return CheckChatBody(in.Body)
+	return CheckChatBody(in.Body, in.SentFiles != "")
 }
 
-// CheckChatBody refuses what cannot be the text of a post.
-func CheckChatBody(body string) error {
+// CheckChatBody refuses what cannot be the text of a post. Only one with files
+// can do without any.
+func CheckChatBody(body string, files bool) error {
 	switch {
-	case strings.TrimSpace(body) == "":
+	case strings.TrimSpace(body) == "" && !files:
 		return chatInvalid("the post is empty")
 	case len(body) > ChatPostMaxBytes:
 		return chatInvalid("the post is %d bytes; the most is %d", len(body), ChatPostMaxBytes)
@@ -898,6 +911,9 @@ func AddChatPost(in NewChatPost) (post *ChatPost, created bool, err error) {
 		}
 		created = true
 		if post, err = getChatPost(tx, id); err != nil {
+			return err
+		}
+		if err := addChatFilesTx(tx, id, in.Files); err != nil {
 			return err
 		}
 		named := in.Mentions

@@ -33,6 +33,8 @@ var chatRoutes = []struct {
 	{"POST /v1/chat/posts", handleChatPost},
 	{"PATCH /v1/chat/posts", handleChatPostEdit},
 	{"DELETE /v1/chat/posts", handleChatPostDelete},
+	{"GET /v1/chat/posts/{post}/files", handleChatFiles},
+	{"GET /v1/chat/posts/{post}/files/{file}", handleChatFile},
 	{"GET /v1/chat/threads", handleChatThread},
 	{"PATCH /v1/chat/threads", handleChatThreadState},
 	{"GET /v1/chat/waiting", handleChatWaiting},
@@ -104,7 +106,8 @@ type chatPostJSON struct {
 	Version   int64  `json:"version"`
 	// Mentions are the participants it names, as they were called then, with
 	// the id "channel" for everybody.
-	Mentions []chatParticipant `json:"mentions,omitempty"`
+	Mentions []chatParticipant                  `json:"mentions,omitempty"`
+	Files    []*dashboardHumanMessageAttachment `json:"files,omitempty"`
 	// State is the thread's that starts at this post, when it has one.
 	State *chatThreadJSON `json:"state,omitempty"`
 }
@@ -129,11 +132,16 @@ func chatPostViews(posts []*db.ChatPost) ([]chatPostJSON, error) {
 	if err != nil {
 		return nil, err
 	}
+	files, err := db.ChatFilesOf(posts)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]chatPostJSON, 0, len(posts))
 	for _, p := range posts {
 		view := chatPostJSON{ID: p.ID, ChannelID: p.ChannelID, Seq: p.Seq, Thread: p.RootID, Author: p.Author, AuthorName: p.AuthorName,
 			Body: p.Body, Source: p.Source, CreatedAt: rfc3339(p.CreatedAt), EditedAt: rfc3339(p.EditedAt),
-			DeletedAt: rfc3339(p.DeletedAt), Version: p.Version, Mentions: chatMentionViews(mentions[p.ID])}
+			DeletedAt: rfc3339(p.DeletedAt), Version: p.Version, Mentions: chatMentionViews(mentions[p.ID]),
+			Files: chatFileViews(files[p.ID])}
 		if t, ok := threads[p.ID]; ok {
 			view.State = new(chatThreadView(t))
 		}
@@ -168,7 +176,7 @@ func writeChatError(w http.ResponseWriter, err error) {
 }
 
 func readChatBody(w http.ResponseWriter, r *http.Request, into any) bool {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2<<20))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(into); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())

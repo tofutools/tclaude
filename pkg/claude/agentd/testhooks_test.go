@@ -2653,6 +2653,8 @@ func SetLegacyMessageAttachmentsBaseForTest(dir string) func() {
 
 func MigrateLegacyMessageAttachmentsForTest() { migrateLegacyMessageAttachments() }
 
+func ReconcileMessageAttachmentsForTest() { reconcileAgentMessageAttachments() }
+
 func MessageAttachmentsBaseForTest() string { return operatorMessageAttachmentsBase }
 
 // CapturedApproval is what a stubbed popup showed the human.

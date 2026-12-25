@@ -60,6 +60,7 @@ type chatPosted struct {
 	Created    bool        `json:"created"`
 	Mentioned  []chatNamed `json:"mentioned"`
 	Unresolved []string    `json:"unresolved,omitempty"`
+	Files      []chatFile  `json:"files,omitempty"`
 }
 
 // where is the channel for the eye.
@@ -281,7 +282,7 @@ type chatPostDeleteParams struct {
 func chatPostDeleteCmd() *cobra.Command {
 	return boa.CmdT[chatPostDeleteParams]{
 		Use: "delete", Short: "Delete a post of yours",
-		Long:        "Removes the text for good. The post stays as an empty marker, and answers to it stay.",
+		Long:        "Removes the text and the files for good. The post stays as an empty marker, and answers to it stay.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		RunFunc: func(p *chatPostDeleteParams, _ *cobra.Command, _ []string) {
 			chatExit(runChatPostDelete(p, cliStdout, cliStderr))

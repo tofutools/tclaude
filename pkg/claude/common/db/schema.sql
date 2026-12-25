@@ -2972,3 +2972,14 @@ CREATE TABLE 'chat_posts_fts_idx'(segid, term, pgno, PRIMARY KEY(segid, term)) W
 CREATE TABLE 'chat_posts_fts_docsize'(id INTEGER PRIMARY KEY, sz BLOB);
 
 CREATE TABLE 'chat_posts_fts_config'(k PRIMARY KEY, v) WITHOUT ROWID;
+
+CREATE TABLE chat_post_files (
+	id           INTEGER PRIMARY KEY AUTOINCREMENT,
+	post_id      TEXT NOT NULL REFERENCES chat_posts(id) ON DELETE CASCADE,
+	ordinal      INTEGER NOT NULL,
+	filename     TEXT NOT NULL,
+	content_type TEXT NOT NULL,
+	size_bytes   INTEGER NOT NULL,
+	storage_path TEXT NOT NULL,
+	UNIQUE(post_id, ordinal)
+) STRICT;

@@ -119,11 +119,16 @@ func runMessage(p *messageParams, stdout, stderr io.Writer, stdin io.Reader) int
 			}
 		}
 	}
-	body, status := readBody(p, stdin, stderr)
+	body, status := "", rcOK
+	// A post in the chat can be files alone.
+	filesOnly := isChatTarget(p.Target) && len(p.Attach) > 0 && p.Text == "" && p.Body == "" && !p.Stdin && p.File == ""
+	if !filesOnly {
+		body, status = readBody(p, stdin, stderr)
+	}
 	if status != rcOK {
 		return status
 	}
-	if strings.TrimSpace(body) == "" {
+	if strings.TrimSpace(body) == "" && !filesOnly {
 		fmt.Fprintf(stderr, "Error: message body is empty\n")
 		return rcInvalidArg
 	}
@@ -134,6 +139,10 @@ func runMessage(p *messageParams, stdout, stderr io.Writer, stdin io.Reader) int
 	if isChatTarget(p.Target) {
 		if rc, handled := runMessageChat(p, body, stdout, stderr); handled {
 			return rc
+		}
+		if filesOnly {
+			fmt.Fprintf(stderr, "Error: message body is empty\n")
+			return rcInvalidArg
 		}
 	}
 	return runMessageDaemon(p, body, stdout, stderr)
