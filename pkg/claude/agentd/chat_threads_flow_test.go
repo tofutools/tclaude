@@ -259,10 +259,27 @@ func TestChatChangesSinceAVersion(t *testing.T) {
 	assert.Equal(t, 1, got.Posts[0].State.Replies)
 	require.Len(t, got.Posts[0].Mentions, 1)
 	assert.Equal(t, "bob", got.Posts[0].Mentions[0].Name, "as the text has it")
+	named := func(text string) string {
+		t.Helper()
+		rec := h.call(chatAnn, http.MethodPatch, "/v1/chat/posts", map[string]any{"post": p.ID, "body": text})
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var out chatSent
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+		assert.Empty(t, out.Unresolved)
+		require.Len(t, out.Mentioned, 1)
+		assert.Equal(t, chatAgentID(t, chatBob), out.Mentioned[0].ID)
+		return out.Mentioned[0].Name
+	}
+	// An edit keeps whom the text named, also when somebody else has the
+	// name by now.
+	h.f.HaveConvWithTitle("chat-new-bob-aaaa-bbbb-cccc-000000000009", "bob")
+	h.f.HaveMember("alpha", "chat-new-bob-aaaa-bbbb-cccc-000000000009")
+	assert.Equal(t, "bob", named("typo fixed, @bob"))
+	assert.Equal(t, "robert", named("now @robert"))
 	thread := get(fmt.Sprintf("/v1/chat/threads?post=%s&changed_after=%d", p.ID, last))
 	require.Len(t, thread.Replies, 1)
 	assert.Equal(t, "answer", thread.Replies[0].Body)
-	assert.Empty(t, since(got.Next).Posts)
+	assert.Len(t, since(got.Next).Posts, 1, "the edits")
 	for _, bad := range []string{"changed_after=x", "changed_after=-1", "changed_after=1&after=1"} {
 		assert.Equal(t, http.StatusBadRequest, h.call(chatBob, http.MethodGet, "/v1/chat/history?channel=ch:alpha&"+bad, nil).Code, bad)
 	}

@@ -984,7 +984,8 @@ func ListChatReplies(rootID string, page ChatPostPage) ([]*ChatPost, error) {
 	return page.list(d, `p.root_id = ?`, rootID)
 }
 
-// ListChatChanges lists what changed after a version, the oldest change first:
+// ListChatChanges lists what changed after a version, up to the one that c was
+// read at, the oldest change first:
 // in a channel its own posts, also when only their thread changed, or with
 // rootID the replies of that thread. next is the version to go on from, and
 // more says that there is another page.
@@ -998,12 +999,12 @@ func ListChatChanges(c *ChatChannel, rootID string, after int64, limit int) (pos
 	}
 	// Each version belongs to one change, so to one post here: a page can end
 	// after any of them.
-	changed := `SELECT id, version FROM chat_posts WHERE channel_id = ? AND version > ? AND root_id IS NULL
-		UNION ALL SELECT root_id, version FROM chat_threads WHERE channel_id = ? AND version > ?`
-	args := []any{c.ID, after, c.ID, after}
+	changed := `SELECT id, version FROM chat_posts WHERE channel_id = ? AND version > ? AND version <= ? AND root_id IS NULL
+		UNION ALL SELECT root_id, version FROM chat_threads WHERE channel_id = ? AND version > ? AND version <= ?`
+	args := []any{c.ID, after, c.Version, c.ID, after, c.Version}
 	if rootID != "" {
-		changed = `SELECT id, version FROM chat_posts WHERE root_id = ? AND version > ?`
-		args = []any{rootID, after}
+		changed = `SELECT id, version FROM chat_posts WHERE root_id = ? AND version > ? AND version <= ?`
+		args = []any{rootID, after, c.Version}
 	}
 	type change struct {
 		id      string
@@ -1019,8 +1020,6 @@ func ListChatChanges(c *ChatChannel, rootID string, after int64, limit int) (pos
 	if more = len(list) > limit; more {
 		list = list[:limit]
 	}
-	// The channel was read before the list, so nothing up to its version is
-	// missing from a last page.
 	if next = after; !more {
 		next = max(after, c.Version)
 	}
