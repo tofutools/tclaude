@@ -154,3 +154,23 @@ func TestDoctorRefreshPanicKeepsPreviousChecks(t *testing.T) {
 	require.Eventually(t, func() bool { return builds.Load() >= 3 }, 5*time.Second, 5*time.Millisecond,
 		"no rebuild retried after a panicked one")
 }
+
+// The checks open the database, so a rebuild that outlived its test would
+// create the database folder again in a HOME that is being removed.
+func TestDoctorBackgroundRebuildIsDrained(t *testing.T) {
+	var builds atomic.Int32
+	useDoctorBuildForTest(t, func() []doctor.Check {
+		n := builds.Add(1)
+		if n > 1 {
+			// Only makes a rebuild the drain does not know about reliably
+			// visible below; the drain itself waits for as long as it takes.
+			time.Sleep(50 * time.Millisecond)
+		}
+		return numberedChecks(n)
+	})
+	require.Equal(t, "1", firstDoctorID(doctorChecks(false)))
+	ageDoctorCacheForTest()
+	require.Equal(t, "1", firstDoctorID(doctorChecks(false)), "starts the background rebuild")
+	WaitForBackgroundForTest()
+	require.Equal(t, "2", firstDoctorID(doctorChecks(false)), "the drain returned before the rebuild finished")
+}
