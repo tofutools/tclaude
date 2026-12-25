@@ -392,7 +392,7 @@ test('the Steward chip stands for its window, and other windows keep their pills
   assert.match(view.container.querySelector('.chat-window').getAttribute('aria-label'), /steward-k3x/);
   assert.ok(!view.container.querySelector('.companion-chip[aria-label^="steward-k3x"]'), 'the chip steps aside while it shows');
   await harness.act(() => controller().float(B));
-  await harness.act(() => view.container.querySelector('section[aria-label="Chat with bravo"] [aria-label^="Minimize bravo"]').click());
+  await harness.act(() => view.container.querySelector('section[aria-label="Terminal of bravo"] [aria-label^="Minimize bravo"]').click());
   assert.match(dock.container.querySelector('.overlay-dock-pill').textContent, /bravo/);
 });
 

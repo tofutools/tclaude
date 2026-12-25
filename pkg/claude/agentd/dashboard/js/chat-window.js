@@ -132,7 +132,7 @@ export function ChatWindow({
   });
   return html`<${OverlayWindow} id=${instance.windowId} window=${overlay} open=${open} mounted=${open || (warm && !!agent?.online)}
     className=${`companion-window chat-window${open ? '' : ' companion-window-warm'}`} frameClass="companion-resize-frame"
-    titlebarClass=${`drawing-board-overlay-titlebar overlay-look-${look}`} label=${`Chat with ${name}`} title=${title}
+    titlebarClass=${`drawing-board-overlay-titlebar overlay-look-${look}`} label=${`Terminal of ${name}`} title=${title}
     controls=${{ look, closeLabel: `Close ${name}`, closeTitle: close.title, onClose: close.onClose, onMinimize, onCollab: toCollab }}>
     <div class=${`companion-body${approvals.length + decisions.length + actionMessages.length ? ' has-cards' : ''}`} id=${instance.id} data-chat-agent=${agentId}>
       ${approvals.map((request) => html`<${ApprovalCard} key=${request.id} request=${request} fetchImpl=${fetchImpl} notify=${notify} />`)}

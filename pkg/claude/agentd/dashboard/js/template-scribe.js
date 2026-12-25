@@ -12,7 +12,7 @@ const SCRIBE_SLUGS = ['templates.manage'];
 
 function scribeLibraryBrief() {
   return [
-    'You are a scribe: your job is editing this daemon’s tclaude group templates (a.k.a. summoning circles) by chat, on the human’s behalf.',
+    'You are a scribe: your job is editing this daemon’s tclaude group templates (a.k.a. summoning circles) in conversation, on the human’s behalf.',
     'Read the `agent-circles` skill for the full workflow and the template JSON wire shape.',
     'Discover templates with `tclaude agent templates ls`, inspect one with `tclaude agent templates show <name> --json`, then edit with the safe show-json → edit --file loop — `edit` is a FULL REPLACE, so always post the whole desired state.',
     'Verify with `tclaude agent templates show <name>` after each edit. You already hold the templates.manage grant.',
@@ -22,7 +22,7 @@ function scribeLibraryBrief() {
 
 function scribeTemplateBrief(name) {
   return [
-    `You are a scribe: your job is editing the tclaude group template (summoning circle) named "${name}" by chat, on the human’s behalf.`,
+    `You are a scribe: your job is editing the tclaude group template (summoning circle) named "${name}" in conversation, on the human’s behalf.`,
     'Read the `agent-circles` skill for the workflow and the template JSON wire shape.',
     `Start by loading its current state: \`tclaude agent templates show "${name}" --json\`. Then edit with the safe show-json → edit --file loop — \`edit\` is a FULL REPLACE, so always post the whole desired state.`,
     `Verify with \`tclaude agent templates show "${name}"\` after each edit. You already hold the templates.manage grant.`,
@@ -32,7 +32,7 @@ function scribeTemplateBrief(name) {
 
 function scribeNewTemplateBrief() {
   return [
-    'You are a scribe: your job is creating a new tclaude group template (summoning circle) by chat, on the human’s behalf.',
+    'You are a scribe: your job is creating a new tclaude group template (summoning circle) in conversation, on the human’s behalf.',
     'Read the `agent-circles` skill for the workflow and the template JSON wire shape — a minimal template is just a name plus an agents roster (each with a name and an initial_message).',
     'Gather the roster and any choreography from the human, write the JSON, and create it with `tclaude agent templates create --file <path>`.',
     'Verify with `tclaude agent templates show <name>` after creating. You already hold the templates.manage grant.',
@@ -49,7 +49,7 @@ async function summonScribe(brief, what, { toast, ...helperOptions }) {
       name: SCRIBE_NAME, slugs: SCRIBE_SLUGS, brief,
       confirmation: {
         title: 'Grant circle-scribe access?',
-        body: `This starts a scribe agent to ${what} by chat. It is granted templates.manage, which can create, edit and delete any group template; revoke it in Access when it is done.`,
+        body: `This starts a scribe agent to ${what} with you in its terminal. It is granted templates.manage, which can create, edit and delete any group template; revoke it in Access when it is done.`,
         meta: SCRIBE_SLUGS.join(', '),
         okLabel: 'Grant & summon',
       },

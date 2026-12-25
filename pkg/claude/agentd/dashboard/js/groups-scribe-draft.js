@@ -250,7 +250,7 @@ export function ScribeDraft({ group, draft, api, scribes = [], wizard = false, n
     }
   };
   const chat = () => Promise.resolve(openChat(draft.scribe.agentId, draft.scribe.name))
-    .catch((cause) => setFailure(`Could not open the chat window: ${cause?.message || cause}`));
+    .catch((cause) => setFailure(`Could not open the terminal: ${cause?.message || cause}`));
   // Stopping keeps the draft: it stays one of the group's processes, and
   // what the scribe saved so far opens for review.
   const stop = async () => {
@@ -275,15 +275,15 @@ export function ScribeDraft({ group, draft, api, scribes = [], wizard = false, n
     </div>
     ${draft.request && html`<p class="gq-draft-ask" data-scribe-request>${draft.request}</p>`}
     ${!finished && html`<p class="gq-draft-working" role="status" data-scribe-status=${waiting ? 'waiting' : 'working'}>${waiting
-    ? 'The scribe is waiting for you in its chat window.'
-    : html`<span class="psd-dot" aria-hidden="true"></span>scribe is working… follow it in its chat window`}</p>`}
+    ? 'The scribe is waiting for you in its terminal.'
+    : html`<span class="psd-dot" aria-hidden="true"></span>scribe is working… follow it in its terminal`}</p>`}
     ${ready && html`<p class="gq-draft-ready" data-scribe-ready>${finished
-    ? `Draft saved: ${draftSteps(ready)} ${draftSteps(ready) === 1 ? 'step' : 'steps'}. Its last word is in its chat window. Nothing runs until you press Start.`
+    ? `Draft saved: ${draftSteps(ready)} ${draftSteps(ready) === 1 ? 'step' : 'steps'}. Its last word is in its terminal. Nothing runs until you press Start.`
     : `${draftSteps(ready)} ${draftSteps(ready) === 1 ? 'step' : 'steps'} saved so far. Stop the scribe to review them now.`}</p>`}
     <div class="gq-foot">
       <${Button} size="sm" variant="primary" data-scribe-review disabled=${!finished || !!busy} title=${finished ? 'Open the saved draft in the step list' : 'The scribe has not finished a draft yet'}
         onClick=${openReview}>Review steps<//>
-      <${Button} size="sm" data-scribe-chat onClick=${chat} title="Answer the scribe, or ask for a change, in its chat window">💬 chat window<//>
+      <${Button} size="sm" data-scribe-chat onClick=${chat} title="Answer the scribe, or ask for a change, in its terminal">⌨ terminal<//>
       <${Button} size="sm" data-scribe-graph onClick=${graph} title="Open the draft in the graph editor">⤢ open in graph editor<//>
       <${Button} size="sm" variant="link" class="gq-link" data-scribe-stop disabled=${!!busy} onClick=${stop} title="Stop the scribe; the draft stays in the group, and what it saved opens for review">${busy === 'stop' ? 'stopping…' : 'stop scribe'}<//>
       <${Button} size="sm" variant="link" class="gq-link" data-scribe-hide disabled=${!!busy} onClick=${onClose} title="Hide this panel and leave the scribe working; ▶ on the process brings it back">hide<//>

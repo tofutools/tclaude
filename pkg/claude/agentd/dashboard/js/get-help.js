@@ -109,7 +109,7 @@ export function missingSlugs(helper, slugs) {
 export function helperConfirmation(name, slugs = []) {
   return {
     title: 'Start a helper?',
-    body: `This starts a new ${name} agent granted ${slugs.join(', ') || 'no extra permissions'}, and opens its chat window.`,
+    body: `This starts a new ${name} agent granted ${slugs.join(', ') || 'no extra permissions'}, and opens its terminal.`,
     meta: slugs.join(', '),
     okLabel: 'Grant & start',
   };

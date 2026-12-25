@@ -367,7 +367,7 @@ export function createProcessesActions({
   async function openAgent(agentId, label) {
     if (!agentId) return false;
     const opened = await openHelperWindow(agentId, label);
-    state.setNotice(opened === 'chat' ? `Opened ${label} in its chat window.` : `Opened ${label}.`);
+    state.setNotice(opened === 'chat' ? `Opened ${label} in its terminal.` : `Opened ${label}.`);
     return !!opened;
   }
   async function openActor(actor) {

@@ -192,7 +192,7 @@ pending permission request, a **🔑** opens the
   **Open in the Collab tab** returns it. Closing the window leaves the shell running. A peer's
   terminal stays a tab.
 - **Float** a running local agent with **Open in overlay**. It moves to the
-  same chat window a tab dragged off the companion gets, and leaves the Collab tab: a
+  same terminal window a tab dragged off the companion gets, and leaves the Collab tab: a
   terminal is in one place at a time. **⚙ > Open in the Collab tab**, or the same item on
   its tab's menu, returns it to the Collab tab.
 - **`$`** after the last tab shows or hides costs next to agent names. It works

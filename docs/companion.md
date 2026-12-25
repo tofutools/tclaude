@@ -18,7 +18,7 @@ To opt out of stewards, uncheck **Stewards** at the top of
   404 `stewards_disabled`.
 - The companion shows no Steward: no chips, no summon or resume in its ＋ menu,
   and Ctrl+. and the Steward's spoken phrase do nothing. Its windows stay, so
-  drawing boards, pages, terminals and agents' chats still float over the dashboard.
+  drawing boards, pages, shells and agents' terminals still float over the dashboard.
 - [External stewards](external-steward.md) are refused, whatever
   `steward.external_enabled` says.
 
@@ -46,7 +46,7 @@ the default is kept. A pill can show:
 - **🔑 approval**: the agent asked for permission.
 - **decide**: the agent asked you to [choose](#decisions).
 
-Hover the Steward's pill, or a chat's pill in the dock, to peek at the agent's last
+Hover the Steward's pill, or another agent's pill in the dock, to peek at the agent's last
 lines. It's read-only, and your keyboard stays with the page.
 
 The Steward lives in an ordinary overlay window, with any other agents you keep at
@@ -54,11 +54,11 @@ hand as its [tabs](#overlay-tabs). Click its pill to open that window, or press
 **Ctrl .** anywhere to open or minimize it. With no Steward running, the pill opens
 the page that summons or resumes one. No window is special: an agent you open
 without picking a window joins the Steward's window, or the one holding that page, or
-else the chats you used last. With none of those, it gets a window of its own. The window stays above the page without
+else the agent terminals you used last. With none of those, it gets a window of its own. The window stays above the page without
 blocking it, and comes back when you reload the tab.
 
 - **Move it** by its title bar. Resize it from any edge or corner.
-- **Split the room** with any windows, drawing boards and chats alike: snap one to the left and one to the right, and they
+- **Split the room** with any windows, drawing boards and terminals alike: snap one to the left and one to the right, and they
   fill the room and share a line. A corner stays a corner beside a half or another
   corner, and the cell nobody took stays empty. Drag a line to redistribute,
   and it is remembered.
@@ -96,7 +96,7 @@ blocking it, and comes back when you reload the tab.
   the arrow keys and press Enter, to put it there, and the next empty space asks until
   none is left. A click anywhere else, Escape, or any drag stops it. It never shows
   after a reload. **Config > Overlays > Snap Assist** turns it off.
-- **Give a chat its own window** by dragging its tab off the title bar, or with **⚙ > Open in overlay**.
+- **Give an agent's terminal its own window** by dragging its tab off the title bar, or with **⚙ > Open in overlay**.
   It is the same terminal, and it moves, snaps, splits, minimizes and closes on its
   own. Drag its tab onto another window to join them again. Open windows come back
   after a reload. The agent keeps running when its window closes.
@@ -164,9 +164,9 @@ Dragging a maximized window by its title bar also restores it.
 
 ### Overlay tabs
 
-Every overlay window is a row of tabs, and a window can hold any mix of chats, shells,
-drawing boards and process editors ([Processes](processes.md#in-the-dashboard)). The title bar tools belong to the tab showing. A chat's draft stays while
-another tab shows, and a minimized chat keeps its terminal for a few minutes.
+Every overlay window is a row of tabs, and a window can hold any mix of agents' terminals, shells,
+drawing boards and process editors ([Processes](processes.md#in-the-dashboard)). The title bar tools belong to the tab showing. A terminal's draft stays while
+another tab shows, and a minimized agent terminal stays connected for a few minutes.
 
 - **Reorder:** drag a tab along its strip.
 - **Join:** drag a tab onto another window's title bar. A marker shows where it lands.
@@ -184,7 +184,7 @@ another tab shows, and a minimized chat keeps its terminal for a few minutes.
   `Move to a new window`. Drop a tab inside a group to join it, or outside to leave it.
 - **Leave the overlay:** the same menu has `Open in the Collab tab` and `Open in separate
   window`, for every kind of tab that can go there. They are the same moves, in the same
-  words, as a shell's or drawing board's title bar buttons and a chat's ⚙.
+  words, as a shell's or drawing board's title bar buttons and an agent terminal's ⚙.
 - **Work with a group:** click its pill to collapse or expand it, double-click or press F2 to
   rename it, and drag it to move the whole group along the strip, onto another window, or
   off into a window of its own. A pill that is all its window has drags the window.
@@ -214,7 +214,7 @@ once, each only when there is something for it to do:
   the spread is only how they are drawn. With reduced motion they move without gliding.
   It is offered only with two or more windows.
 
-  ![Show all windows: three chat windows spread side by side over the dimmed page, live, and a minimized one as a card along the bottom](assets/companion-show-all-windows.png)
+  ![Show all windows: three agent terminals spread side by side over the dimmed page, live, and a minimized one as a card along the bottom](assets/companion-show-all-windows.png)
 - **Untile all windows** floats every tiled window where it is, so nothing moves on
   screen, and takes it out of the split. A minimized window keeps its cell, and a
   maximized window stays maximized.
@@ -253,7 +253,7 @@ On a phone the footer drops the version text and keeps the refresh time and ☰,
 the Steward's pill beside them when it fits. The dock's menus open upwards, above any
 overlay window.
 
-![The footer at 1000 pixels wide: the version text on the left; on the right a +3 button whose list is open above it, one minimized chat, ☰, the Steward's pill and Open PRs](assets/companion-footer-dock.png)
+![The footer at 1000 pixels wide: the version text on the left; on the right a +3 button whose list is open above it, one minimized agent terminal, ☰, the Steward's pill and Open PRs](assets/companion-footer-dock.png)
 
 A tab's – minimizes that tab to the dock and stops nothing, and so does `Minimize tab` on its
 menu, beside `Minimize other tabs` and `Minimize all tabs`. These never ask, even for a Steward,
@@ -331,8 +331,8 @@ Decisions from a peer node are answered and dismissed on that node.
 ## Action links
 
 An agent can put one button on a message (`tclaude agent notify-human --action`),
-in Messages and, while the message is unread, in its chat. **×** dismisses it from
-chat by marking the message read.
+in Messages and, while the message is unread, in its terminal window. **×** dismisses it from
+that window by marking the message read.
 
 | Action | What the button does |
 |---|---|
@@ -407,7 +407,7 @@ dictation, that dictation falls back to Google's service and tells you.
   there. It never starts a Steward: with none running you get a short notice.
   One listener hears both. A phrase needs two settings on: its own checkbox and the
   wake phrase listener. Neither changes the other, and Config says so when only one
-  is on. A phrase of common words may fire by mistake. Dictation goes to the terminal or chat window with
+  is on. A phrase of common words may fire by mistake. Dictation goes to the terminal with
   focus, or the only one showing. Otherwise nothing happens and the indicator says so.
   Plain shells get a draft as usual. This keeps a microphone open while a tab is
   showing, so without on-device speech **everything said in the room goes to Google's

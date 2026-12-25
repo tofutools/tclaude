@@ -100,7 +100,7 @@ async function summonSandboxScribe(seed, targetName = '', onCreate = null, edito
       name: SANDBOX_SCRIBE_NAME, slugs: SANDBOX_SCRIBE_SLUGS, brief: sandboxScribeBrief(token, targetName, seed),
       confirmation: {
         title: 'Grant sandbox-scribe access?',
-        body: `This starts a scribe agent to design ${targetName ? `a replacement for the sandbox profile "${targetName}"` : 'a sandbox profile'} with you by chat. It is granted ${SANDBOX_SCRIBE_SLUGS.join(', ')}: it can hand a draft back here for you to review and save, and cannot save, apply or assign a profile.`,
+        body: `This starts a scribe agent to design ${targetName ? `a replacement for the sandbox profile "${targetName}"` : 'a sandbox profile'} with you in its terminal. It is granted ${SANDBOX_SCRIBE_SLUGS.join(', ')}: it can hand a draft back here for you to review and save, and cannot save, apply or assign a profile.`,
         meta: SANDBOX_SCRIBE_SLUGS.join(', '),
         okLabel: 'Grant & summon',
       },
