@@ -90,6 +90,8 @@ func TestJobLiveOutputIsCompleteAfterATimeout(t *testing.T) {
 	defer stop()
 	file := useLiveOutputFile(t, func([]byte) error {
 		<-deadline.Done() // everything is still queued when the run is stopped
+		// Only makes a run that does not wait for the file reliably visible.
+		time.Sleep(100 * time.Millisecond)
 		return nil
 	})
 	out, fail := executeNonInteractiveCommand(deadline, nonInteractiveCommand{
