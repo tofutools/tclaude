@@ -24,7 +24,7 @@ export function ChatTab({ state, snapshot, actions }) {
   const onWaiting = state.page.value === CHAT_WAITING;
   const feed = state.channelFeed.value;
   const threadFeed = state.threadFeed.value;
-  const { opened, online, writing } = useChatWriting({ state, snapshot, actions });
+  const { opened, online, boxes, writing } = useChatWriting({ state, snapshot, actions });
   const [making, setMaking] = useState('');
   const closeThread = () => state.show({ channel });
   const onKeyDown = (event) => {
@@ -45,7 +45,7 @@ export function ChatTab({ state, snapshot, actions }) {
     };
   }, [thread]);
   return html`<div class="chat-tab" data-view=${thread ? 'thread' : channel ? 'channel' : onWaiting ? 'waiting' : 'list'} onKeyDown=${onKeyDown}>
-    <${ChannelList} list=${state.list.value} current=${channel || state.page.value} waiting=${snapshot.value?.chat?.waiting || 0} online=${online} hrefOf=${(id) => toPath(chatLocation(id))}
+    <${ChannelList} list=${state.list.value} current=${channel || state.page.value} waiting=${snapshot.value?.chat?.waiting || 0} online=${online} boxes=${boxes} hrefOf=${(id) => toPath(chatLocation(id))}
       onOpen=${(id) => state.show({ channel: id })} onWaiting=${() => state.show({ page: CHAT_WAITING })} onNewDirect=${() => setMaking('direct')} onNewChannel=${() => setMaking('channel')} onRetry=${state.retry}
       along=${state.along.value} onAlong=${state.setAlong} onJoin=${actions.join} />
     ${feed ? html`<${ChannelPane} key=${ownKey(opened) || channel} channel=${opened} online=${online} feed=${feed} fresh=${state.fresh.value} snapshot=${snapshot.value} openThread=${thread}

@@ -451,3 +451,63 @@ test('an agent is offered once in a channel, until it was online', async (t) => 
   assert.equal(offlineText([], false), '');
   assert.match(offlineText([], true), /Nobody is notified/);
 });
+
+test('how much waits for an agent is beside it, and in full with a click', async (t) => {
+  const box = { id: 'agt_b', waiting: 6, undelivered: 2, unprocessed: 5, full: false, oldest_at: new Date(Date.now() - 5 * 60000).toISOString() };
+  let boxes = [box];
+  const actions = { ...noActions, notify() {},
+    mailboxes: async (agent) => ({ limit: 10, mailboxes: agent ? [{ ...boxes[0], received: 20, read: 14, last: { post: 'po_1', state: 'delivered' } }] : boxes }) };
+  const { harness, listed, state, root, settle, mounted } = await setup(t, { actions });
+  listed.rows = [...listed.rows, { id: 'dm_1', address: 'dm:agt_b', kind: 'direct', private: true, name: 'bob', version: 1 }];
+  await harness.act(() => state.refresh());
+  await settle();
+  const row = () => root.querySelector('.chat-direct .chat-channel');
+  assert.match(row().textContent, /bob\s*6 waiting/);
+  await harness.act(() => row().click());
+  await settle();
+  const head = root.querySelector('.chat-channel-pane .chat-head');
+  await harness.act(() => getByRole(head, 'button', { name: '6 waiting' }).click());
+  assert.match(head.textContent, /20 received · 14 read · 6 waiting: 2 not delivered yet, 4 delivered and not worked on · the oldest for 5 min/);
+  boxes = [{ ...box, away: true }];
+  await harness.act(() => state.show({ channel: 'ch_1' }));
+  await harness.act(() => state.show({ channel: 'dm_1' }));
+  await settle();
+  assert.doesNotMatch(root.querySelector('.chat-channel-pane .chat-head').textContent, /waiting|received/, 'on another machine');
+  boxes = [{ ...box, unprocessed: 10, full: true }];
+  await harness.act(() => state.show({ channel: 'ch_1' }));
+  await settle();
+  assert.match(row().textContent, /bob\s*full$/);
+  assert.match(row().getAttribute('aria-label'), /full, takes no more just now/);
+  await mounted.unmount();
+});
+
+test('a mailbox in words, and only the newest answer counts', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { createMailboxes, mailboxText, ageText } = await harness.importDashboardModule('js/chat-tab-mailboxes.js');
+  assert.equal(mailboxText(undefined, 10), '');
+  assert.equal(mailboxText({ waiting: 0, unprocessed: 0 }, 10), '');
+  assert.equal(mailboxText({ waiting: 30, unprocessed: 7 }, 10), '30 waiting', 'notices of posts have no limit');
+  assert.equal(mailboxText({ waiting: 8, unprocessed: 8 }, 10), 'nearly full, 8 of 10');
+  const start = new Date(0).toISOString();
+  assert.deepEqual([30000, 59 * 60000, 5 * 3600000, 72 * 3600000].map((ms) => ageText(start, ms)), ['less than a minute', '59 min', '5 h', '3 days']);
+  const answers = [];
+  const store = createMailboxes({ mailboxes: () => new Promise((resolve) => { answers.push(resolve); }) });
+  void store.ask('');
+  void store.ask('');
+  answers[1]({ limit: 10, mailboxes: [{ id: 'a', waiting: 2 }] });
+  answers[0]({ limit: 10, mailboxes: [{ id: 'a', waiting: 1 }] });
+  await new Promise((resolve) => { setTimeout(resolve); });
+  assert.equal(store.all.value.by.a.waiting, 2);
+  // The list's answer is there; the one of the agent is slow, and a newer list comes.
+  answers.length = 0;
+  void store.ask('a');
+  answers[0]({ limit: 10, mailboxes: [{ id: 'a', waiting: 6 }] });
+  await new Promise((resolve) => { setTimeout(resolve); });
+  assert.equal(store.all.value.by.a.waiting, 6, 'the list does not wait for the detail');
+  void store.ask('a');
+  answers[2]({ limit: 10, mailboxes: [] });
+  answers[3]({ limit: 10, mailboxes: [{ id: 'a', waiting: 0 }] });
+  answers[1]({ limit: 10, mailboxes: [{ id: 'a', waiting: 6 }] });
+  await new Promise((resolve) => { setTimeout(resolve); });
+  assert.deepEqual([store.all.value.by, store.one.value.waiting], [{}, 0], 'an old answer does not come over a newer one');
+});

@@ -178,6 +178,14 @@ body.has-chat #tab-chat.active,
 .chat-textarea .ui-textarea:focus { outline: none; box-shadow: none; }
 .chat-offline { color: var(--ui-muted); font-size: 12.5px; }
 .chat-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; padding: 5px 5px 5px 10px; border-left: 3px solid var(--chat-line); color: var(--ui-muted); font-size: 12.5px; }
+.chat-mailbox, .chat-last, .chat-mailbox-facts { color: var(--ui-muted); font-size: 11.5px; font-weight: normal; }
+.chat-head:has(.chat-mailbox-facts) { flex-wrap: wrap; }
+.chat-mailbox-facts { flex: 1 0 100%; order: 1; }
+.chat-ask .agent-combobox:has([role="option"] small) { flex-basis: 380px; }
+.chat-mailbox { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-tab .chat-mailbox-full { color: var(--ui-text-strong); font-weight: 600; }
+.chat-last { display: block; }
+.chat-names .chat-names-note { margin-left: auto; padding-left: 12px; }
 .chat-composer-tools { display: flex; align-items: center; gap: 7px; }
 .chat-composer .chat-send { margin-left: auto; }
 .chat-names {

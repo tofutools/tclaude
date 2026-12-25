@@ -24,6 +24,7 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
     takesFiles,
     notify,
     wakes: (post) => api.wakes(post),
+    mailboxes: (agent) => api.mailboxes(agent),
     async send({ files = [], ...draft }) {
       // A pasted file has its name in the list only.
       const token = files.length ? await upload(files.map(({ file, name }) => (file.name === name ? file : new File([file], name, { type: file.type })))) : '';

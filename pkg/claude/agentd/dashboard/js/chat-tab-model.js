@@ -239,7 +239,7 @@ export const canDelete = (post) => !post.deleted_at;
 
 // peopleOf is whom a post in a channel can name: the agents of its group.
 export const peopleOf = (members = []) => members.filter((member) => member.agent_id && member.title)
-  .map((member) => ({ id: member.agent_id, name: member.title, online: !!member.online }));
+  .map((member) => ({ id: member.agent_id, name: member.title, online: !!member.online, ...(member.note ? { note: member.note } : {}) }));
 
 // mentionQuery is the name that is being typed at the caret, or null.
 export function mentionQuery(text, caret) {
