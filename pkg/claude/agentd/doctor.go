@@ -67,7 +67,8 @@ func doctorChecks(refresh bool) []doctor.Check {
 		c.at = time.Now()
 	case !c.refreshing && time.Since(c.at) >= doctorCacheTTL:
 		c.refreshing = true
-		go refreshDoctorChecks(c.gen)
+		gen := c.gen
+		goBackground(func() { refreshDoctorChecks(gen) })
 	}
 	// The tmux path check is in-memory state, so it is always live.
 	return append(slices.Clip(c.checks), tmuxControlModeCheck())

@@ -16,6 +16,7 @@ import (
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
+	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/federation/hub"
 )
@@ -92,6 +93,9 @@ func TestMain(m *testing.M) {
 	// as it was before that test's opt-ins; harness_catalog_cache_test.go
 	// covers the cache itself.
 	agentd.DisableHarnessCatalogCacheForTest()
+	// Where OpenCode is installed, the first snapshot of the process would run
+	// it in the background, writing into that test's HOME during its removal.
+	restoreOpenCodeRefresh := harness.DisableOpenCodeDisclosureRefreshForTest()
 	// group_resources_shell_times_test.go covers the background refresh.
 	agentd.ProbeShellTimesInlineForTest()
 	// The test process is every socket peer here, and is not an agent the daemon runs.
@@ -171,6 +175,7 @@ func TestMain(m *testing.M) {
 		})
 	restoreCodexNativeRegistry := agentd.SetCodexNativeRegistryReadinessForTest(func() error { return nil })
 	code := m.Run()
+	restoreOpenCodeRefresh()
 	restoreCodexNativeRegistry()
 	restoreCodexProbe()
 	restoreCodexRequirements()

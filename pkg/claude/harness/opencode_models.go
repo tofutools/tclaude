@@ -66,6 +66,28 @@ var openCodeModelCache struct {
 	// context deadline and a WaitDelay. Safety (one subprocess) comes from the
 	// flight group; the floor bounds the rate.
 	lastRefreshStart time.Time
+	// disclosureRefreshOff is set only by tests, see
+	// DisableOpenCodeDisclosureRefreshForTest.
+	disclosureRefreshOff bool
+}
+
+// DisableOpenCodeDisclosureRefreshForTest stops model-list reads from starting
+// the background `opencode models` run, until the returned restore func runs.
+// A test binary that serves dashboard snapshots calls it once for the whole
+// process: on a machine with OpenCode installed, that run writes its data and
+// cache folders into whichever test's HOME was set when it started, and can
+// still be writing while that test removes the folder. Effort validation still
+// runs OpenCode, because its caller waits for the answer.
+func DisableOpenCodeDisclosureRefreshForTest() (restore func()) {
+	openCodeModelCache.Lock()
+	defer openCodeModelCache.Unlock()
+	prev := openCodeModelCache.disclosureRefreshOff
+	openCodeModelCache.disclosureRefreshOff = true
+	return func() {
+		openCodeModelCache.Lock()
+		defer openCodeModelCache.Unlock()
+		openCodeModelCache.disclosureRefreshOff = prev
+	}
 }
 
 // openCodeRefreshesInFlight counts background refreshes that have started and
@@ -178,7 +200,7 @@ func openCodeCatalogForDisclosure() openCodeCatalog {
 		time.Since(value.at) >= ttl
 	rateAllows := openCodeModelCache.lastRefreshStart.IsZero() ||
 		time.Since(openCodeModelCache.lastRefreshStart) >= openCodeModelRefreshMinInterval
-	if stale && rateAllows {
+	if stale && rateAllows && !openCodeModelCache.disclosureRefreshOff {
 		openCodeModelCache.lastRefreshStart = time.Now()
 		openCodeRefreshesInFlight.Add(1)
 		go func() {

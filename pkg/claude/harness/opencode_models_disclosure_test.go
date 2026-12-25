@@ -352,3 +352,30 @@ func TestOpenCodeModels_DisclosureRefreshesHourlyLaunchesStayFresh(t *testing.T)
 	assert.Equal(t, int64(2), calls.Load(), "a launch past the short TTL refreshes")
 	assert.Equal(t, []string{"openai/gpt-6"}, openCodeModels{}.Models(), "and the dashboard sees it")
 }
+
+// agentd's test binary relies on this: its snapshots must not start a real
+// OpenCode that writes into a test's HOME after the test has ended.
+func TestOpenCodeModels_DisclosureRefreshCanBeDisabled(t *testing.T) {
+	calls := stubOpenCodeModels(t, func(string) ([]byte, error) {
+		return []byte(fakeOpenCodeModels), nil
+	})
+	restore := DisableOpenCodeDisclosureRefreshForTest()
+	t.Cleanup(restore)
+
+	assert.Empty(t, openCodeModels{}.Models())
+	assert.Empty(t, openCodeModels{}.EffortLevels())
+	// The refresh counter moves on the reader's own goroutine, so this cannot
+	// miss one that is about to start.
+	assert.Zero(t, openCodeRefreshesInFlight.Load())
+	assert.Zero(t, calls.Load())
+
+	effort, err := openCodeModels{}.ValidateEffort("high")
+	require.NoError(t, err, "launch validation still reads the catalog")
+	assert.Equal(t, "high", effort)
+
+	restore()
+	resetOpenCodeModelCacheForTest()
+	openCodeModels{}.Models()
+	require.Eventually(t, func() bool { return calls.Load() == 2 }, 5*time.Second, 5*time.Millisecond,
+		"restoring must bring the background refresh back")
+}
