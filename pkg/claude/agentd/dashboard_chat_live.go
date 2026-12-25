@@ -1,6 +1,7 @@
 package agentd
 
 import (
+	"log/slog"
 	"net/http"
 	"sync"
 	"time"
@@ -82,7 +83,8 @@ func (h *chatLiveHub) publish() {
 }
 
 // GET /api/chat/live. The first message has every channel, so that whatever
-// happened before the socket opened is seen too.
+// happened before the socket opened is seen too. While there is no channel at
+// all, nothing is sent.
 func handleDashboardChatLive(w http.ResponseWriter, r *http.Request) {
 	if !checkDashboardAuth(w, r) {
 		return
@@ -153,6 +155,9 @@ func collectChatSnapshot(cfg *config.Config) *dashboardChat {
 		return nil
 	}
 	// A count that cannot be read shows no badge.
-	waiting, _ := db.CountChatWaiting(db.ChatOperator)
+	waiting, err := db.CountChatWaiting(db.ChatOperator)
+	if err != nil {
+		slog.Debug("snapshot: counting the chat threads that wait for the operator failed", "error", err)
+	}
 	return &dashboardChat{Waiting: waiting}
 }
