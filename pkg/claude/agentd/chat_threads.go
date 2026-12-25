@@ -137,10 +137,10 @@ func handleChatPost(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	}
 	name := db.ChatOperator
 	if !by.operator() {
-		name = convDisplayTitle(by.Conv)
+		name = chatAgentName(by.Conv)
 	}
 	p, created, err := db.AddChatPost(db.NewChatPost{ChannelID: c.ID, ReplyTo: body.Thread, Author: by.ID, AuthorName: name,
-		Body: body.Body, Key: body.Key, Mentions: named, WaitsFor: ask, Done: body.Done})
+		Body: body.Body, Key: body.Key, Mentions: named, WaitsFor: ask, AskedAs: body.Ask, Done: body.Done})
 	if err != nil {
 		writeChatError(w, err)
 		return

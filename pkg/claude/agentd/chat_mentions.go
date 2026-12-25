@@ -9,6 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -24,6 +25,15 @@ type chatParticipant struct {
 	Name string `json:"name"`
 }
 
+// chatAgentName is the name that an agent has everywhere in tclaude, "" for
+// none.
+func chatAgentName(conv string) string {
+	if name := agent.CachedTitle(conv); name != agent.UnknownTitle {
+		return name
+	}
+	return ""
+}
+
 // chatParticipantName is what a participant is called now, its id when it has
 // no name.
 func chatParticipantName(id string) string {
@@ -31,7 +41,7 @@ func chatParticipantName(id string) string {
 		return id
 	}
 	if conv, err := db.CurrentConvForAgent(id); err == nil && conv != "" {
-		if name := convDisplayTitle(conv); name != "" {
+		if name := chatAgentName(conv); name != "" {
 			return name
 		}
 	}
@@ -95,7 +105,7 @@ func chatRoster(c *db.ChatChannel) ([]chatParticipant, error) {
 		if err != nil {
 			return nil, err
 		}
-		if name := convDisplayTitle(conv); id != "" && name != "" {
+		if name := chatAgentName(conv); id != "" && name != "" {
 			out = append(out, chatParticipant{ID: id, Name: name})
 		}
 	}
@@ -187,6 +197,15 @@ func chatPlainText(body string) string {
 	}
 	text := out.String()
 	out.Reset()
+	// A code span ends with its paragraph.
+	for paragraph := range strings.SplitSeq(text, "\n\n") {
+		writeWithoutCodeSpans(&out, paragraph)
+		out.WriteString("\n\n")
+	}
+	return out.String()
+}
+
+func writeWithoutCodeSpans(out *strings.Builder, text string) {
 	for {
 		start := strings.IndexByte(text, '`')
 		if start < 0 {
@@ -216,7 +235,7 @@ func chatPlainText(body string) string {
 		out.WriteString(text[:start] + "`")
 		text = text[end:]
 	}
-	return out.String() + text
+	out.WriteString(text)
 }
 
 // resolveChatMentions finds whom a post names. unresolved are the words after

@@ -2882,7 +2882,7 @@ CREATE TABLE chat_posts (
 	version     INTEGER NOT NULL,
 	created_at  INTEGER NOT NULL,
 	edited_at   INTEGER,
-	deleted_at  INTEGER, source TEXT NOT NULL DEFAULT '',
+	deleted_at  INTEGER, source TEXT NOT NULL DEFAULT '', asks TEXT NOT NULL DEFAULT '', sent TEXT NOT NULL DEFAULT '',
 	UNIQUE(channel_id, seq)
 ) STRICT;
 
@@ -2921,7 +2921,7 @@ CREATE TABLE chat_threads (
 	updated_by TEXT NOT NULL DEFAULT '',
 	updated_at INTEGER NOT NULL,
 	version    INTEGER NOT NULL
-, asked_in TEXT NOT NULL DEFAULT '') STRICT;
+) STRICT;
 
 CREATE INDEX idx_chat_threads_channel ON chat_threads(channel_id, version);
 

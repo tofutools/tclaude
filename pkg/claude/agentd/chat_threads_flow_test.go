@@ -155,6 +155,7 @@ func TestChatMentions(t *testing.T) {
 		"@eve @" + eveID:                   {unresolved: []string{"@eve", "@" + eveID}},
 		"mail bob@operator.com or x@bob":   {},
 		"see `@bob` and\n```\n@bob\n```\n": {},
+		"a ` tick\n\n@bob and ` one":       {named: []string{"bob"}},
 		"a ` tick, @bob":                   {named: []string{"bob"}},
 		"@ann talks to herself":            {},
 		"@channel stop":                    {unresolved: []string{"@channel"}},
@@ -181,6 +182,13 @@ func TestChatMentions(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, db.AddAgentGroupOwner(g.ID, chatAnn, "test"))
 	assert.Equal(t, []string{"channel"}, h.say(chatAnn, "@channel").names())
+	// A new agent has the name it was started with.
+	const fresh = "chat-fresh-aaaa-bbbb-cccc-000000000008"
+	h.f.HaveMember("alpha", fresh)
+	require.NoError(t, db.SetAgentPendingName(chatAgentID(t, fresh), "zed"))
+	assert.Equal(t, []string{"zed"}, h.say(chatAnn, "@zed").names())
+	h.send(chatAnn, map[string]any{"channel": "ch:alpha", "body": "x", "ask": "zed"})
+	assert.Contains(t, h.call(chatAnn, http.MethodGet, "/v1/chat/waiting", nil).Body.String(), `"name":"zed"`)
 	// An agent of that name does not take it over.
 	const mimic = "chat-mimic-aaaa-bbbb-cccc-000000000007"
 	h.f.HaveConvWithTitle(mimic, "channel")
@@ -208,7 +216,9 @@ func TestChatRetryOfAQuestionOutlivesTheOneAsked(t *testing.T) {
 	require.NoError(t, db.SetAgentPermissionOverride(chatBob, agentd.PermChatRead, db.PermEffectDeny, "test"))
 	again := h.send(chatAnn, body)
 	assert.Equal(t, first.ID, again.ID)
-	body["key"] = "k2"
+	body["ask"] = "operator"
+	assert.Equal(t, http.StatusConflict, h.call(chatAnn, http.MethodPost, "/v1/chat/posts", body).Code, "another question is no retry")
+	body["ask"], body["key"] = "bob", "k2"
 	assert.NotEqual(t, http.StatusOK, h.call(chatAnn, http.MethodPost, "/v1/chat/posts", body).Code)
 }
 
