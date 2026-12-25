@@ -51,7 +51,7 @@ func TestConsumeOperatorAttachmentBatchKeepsTheOrder(t *testing.T) {
 	var form bytes.Buffer
 	mw := multipart.NewWriter(&form)
 	for _, name := range want {
-		part, err := mw.CreateFormFile("files", name)
+		part, err := mw.CreateFormFile("file", name)
 		require.NoError(t, err)
 		_, _ = part.Write([]byte(name))
 	}
