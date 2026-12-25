@@ -1,0 +1,296 @@
+package agentd
+
+import (
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+
+	"github.com/tofutools/tclaude/pkg/claude/common/config"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
+)
+
+// Whom a post wakes (docs/chat.md), and what they get. Nobody is started: the
+// message waits in the mailbox of an agent that is offline.
+
+// chatWakeJSON is an agent that a post wakes, or would.
+type chatWakeJSON struct {
+	chatParticipant
+	Why    string `json:"why"`
+	Online bool   `json:"online"`
+	// CanStart: it is offline, and the operator can resume it.
+	CanStart bool `json:"can_start"`
+}
+
+// chatOnline: the operator counts as online.
+func chatOnline(participant string) bool {
+	if participant == db.ChatOperator {
+		return true
+	}
+	conv, err := db.CurrentConvForAgent(participant)
+	return err == nil && conv != "" && isConvOnline(conv)
+}
+
+func chatWakeViews(wakes []db.ChatWake) []chatWakeJSON {
+	out := []chatWakeJSON{}
+	for _, w := range wakes {
+		view := chatWakeJSON{chatParticipant: chatParticipant{ID: w.AgentID, Name: chatParticipantName(w.AgentID)}, Why: w.Why, Online: isConvOnline(w.Conv)}
+		if !view.Online {
+			a, err := db.GetAgent(w.AgentID)
+			away, awayErr := db.GetAgentFederationPresence(w.AgentID)
+			view.CanStart = err == nil && a.Active() && awayErr == nil && (away == nil || away.State != "away")
+		}
+		out = append(out, view)
+	}
+	return out
+}
+
+// chatWakes decides whom a post wakes: in the channel, or in the thread that
+// starts at root, by whom it names and asks.
+func chatWakes(by chatCaller, c *db.ChatChannel, root string, named []chatParticipant, ask string) ([]db.ChatWake, error) {
+	var out []db.ChatWake
+	seen := map[string]bool{by.ID: true, db.ChatOperator: true, "": true}
+	add := func(id, why string) error {
+		if seen[id] {
+			return nil
+		}
+		seen[id] = true
+		conv, err := db.CurrentConvForAgent(id)
+		// Whoever was removed since is not told what they cannot read.
+		if err == nil && conv != "" && chatCanRead(id, c) {
+			out = append(out, db.ChatWake{AgentID: id, Conv: conv, Why: why})
+		}
+		return err
+	}
+	if c.Kind == db.ChatDirect {
+		to, err := chatDirectTo(by, c)
+		if err != nil || seen[to] {
+			return nil, err
+		}
+		conv, err := db.CurrentConvForAgent(to)
+		if err != nil || conv == "" {
+			return nil, err
+		}
+		return []db.ChatWake{{AgentID: to, Conv: conv, Why: db.ChatWakeDirect}}, nil
+	}
+	if err := add(ask, db.ChatWakeAsked); err != nil {
+		return nil, err
+	}
+	everyone := false
+	for _, p := range named {
+		if p.ID == db.ChatEveryone {
+			everyone = true
+		} else if err := add(p.ID, db.ChatWakeNamed); err != nil {
+			return nil, err
+		}
+	}
+	if root != "" {
+		in, err := db.ChatThreadParticipants(root)
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range in {
+			if id == db.ChatEveryone {
+				continue
+			}
+			if err := add(id, db.ChatWakeThread); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if everyone {
+		roster, err := chatRoster(c)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range roster {
+			if err := add(p.ID, db.ChatWakeEveryone); err != nil {
+				return nil, err
+			}
+		}
+	}
+	// Somebody hears what the operator says.
+	if by.operator() && len(out) == 0 && len(named) == 0 && ask == "" && c.GroupID != 0 {
+		owners, err := db.ListAgentGroupOwners(c.GroupID)
+		if err != nil {
+			return nil, err
+		}
+		for _, o := range owners {
+			id, err := db.AgentIDForConv(o.ConvID)
+			if err == nil {
+				err = add(id, db.ChatWakeOwner)
+			}
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
+	return out, nil
+}
+
+// handleChatWakes answers whom a post would wake, and stores nothing.
+func handleChatWakes(w http.ResponseWriter, r *http.Request, by chatCaller) {
+	var body chatPostBody
+	if !readChatBody(w, r, &body) {
+		return
+	}
+	c, root, err := chatPostChannel(r, by, body)
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	var named []chatParticipant
+	if strings.TrimSpace(body.Body) != "" && c.ID != "" {
+		if named, _, err = chatMentions(r, by, body.Body, true, c, nil); err != nil {
+			writeChatError(w, err)
+			return
+		}
+	}
+	var ask chatParticipant
+	if body.Ask != "" && c.ID != "" {
+		if ask, err = resolveChatParticipant(body.Ask, c); err != nil {
+			writeChatError(w, err)
+			return
+		}
+	}
+	wakes, err := chatWakes(by, c, root, named, ask.ID)
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"wakes": chatWakeViews(wakes)})
+}
+
+// chatWakeMessage is what a message says that tells of posts.
+type chatWakeMessage struct {
+	address, thread, why string
+	posts                []db.ChatWokenBy
+	// closed: the agent cannot read the channel any more.
+	closed bool
+}
+
+// chatWakeOf returns what the message tells of, nil when it is another message.
+func chatWakeOf(msg *db.AgentMessage) (*chatWakeMessage, error) {
+	posts, err := db.ChatWakesOf(msg.ID)
+	if err != nil || len(posts) == 0 {
+		return nil, err
+	}
+	c, err := db.GetChatChannel(posts[0].Post.ChannelID)
+	if err != nil {
+		return nil, err
+	}
+	m := &chatWakeMessage{address: chatAddress(c), thread: posts[0].Post.Thread(), posts: posts, closed: !chatCanRead(msg.ToAgent, c)}
+	for _, why := range []string{db.ChatWakeAsked, db.ChatWakeNamed} {
+		if m.why == "" && slices.ContainsFunc(posts, func(p db.ChatWokenBy) bool { return p.Why == why }) {
+			m.why = why
+		}
+	}
+	return m, nil
+}
+
+func chatAuthorLabel(p *db.ChatPost) string {
+	if p.Author == db.ChatOperator {
+		return "the human operator"
+	}
+	if p.AuthorName == "" {
+		return p.Author
+	}
+	return p.AuthorName + " (" + p.Author + ")"
+}
+
+// text is the posts, which have one author.
+func (m *chatWakeMessage) text() (string, error) {
+	if m.closed {
+		return "(you cannot read this channel any more)", nil
+	}
+	var all []*db.ChatPost
+	for _, p := range m.posts {
+		all = append(all, p.Post)
+	}
+	files, err := db.ChatFilesOf(all)
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	for i, p := range all {
+		if i > 0 {
+			b.WriteString("\n\n")
+		}
+		if !p.DeletedAt.IsZero() {
+			b.WriteString("(deleted)")
+			continue
+		}
+		b.WriteString(p.Body)
+		if len(files[p.ID]) > 0 {
+			var names []string
+			for _, f := range files[p.ID] {
+				names = append(names, f.Filename)
+			}
+			fmt.Fprintf(&b, "\nFiles (save with `tclaude agent chat files %s`): %s", p.ID, strings.Join(names, ", "))
+		}
+	}
+	return strings.TrimSpace(b.String()), nil
+}
+
+// nudge is what the agent gets, whole or, when that is too long or could not be
+// pasted safely, with how to read it.
+func (m *chatWakeMessage) nudge(messageID int64) (text string, whole bool) {
+	one := m.posts[0].Post
+	head := fmt.Sprintf("[system: new chat post #%d", messageID)
+	if len(m.posts) > 1 {
+		head = fmt.Sprintf("[system: %d new chat posts #%d", len(m.posts), messageID)
+	}
+	from := chatAuthorLabel(one)
+	if !pasteSafeLine(from) || strings.ContainsAny(from, "];") {
+		from = one.Author
+	}
+	head += " from " + from
+	if pasteSafeLine(m.address) && !strings.Contains(m.address, "]") {
+		head += " in " + m.address
+	} else {
+		head += " in " + one.ChannelID
+	}
+	head += "; thread: " + m.thread
+	switch m.why {
+	case db.ChatWakeAsked:
+		head += "; asks you"
+	case db.ChatWakeNamed:
+		head += "; names you"
+	}
+	answer := fmt.Sprintf("; answer with: tclaude agent reply %d \"…\"]", messageID)
+	if body, err := m.text(); err == nil && pasteSafe(body) {
+		if text = head + answer + " " + body; len([]rune(text)) <= messageInlineMaxChars() {
+			return text, true
+		}
+	}
+	return fmt.Sprintf("%s; read with: tclaude agent inbox read %d%s", head, messageID, answer), false
+}
+
+// fillChatWake gives a message that tells of posts a subject and a text, for
+// whoever reads the mailbox.
+func fillChatWake(m *db.AgentMessage) {
+	if m.Body != "" {
+		return
+	}
+	wake, err := chatWakeOf(m)
+	if err != nil || wake == nil {
+		return
+	}
+	m.Subject = "Chat: " + wake.address
+	if text, err := wake.text(); err == nil {
+		m.Body = text
+	}
+}
+
+// chatIsOffFor: the message only tells of posts, and the chat was switched off
+// since. It waits.
+func chatIsOffFor(m *db.AgentMessage) bool {
+	if m.Body != "" {
+		return false
+	}
+	if cfg, _ := config.Load(); cfg.ChatEnabled() {
+		return false
+	}
+	posts, err := db.ChatWakesOf(m.ID)
+	return err == nil && len(posts) > 0
+}

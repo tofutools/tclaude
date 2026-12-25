@@ -221,6 +221,7 @@ func chatStoredIsIn(m db.ChatMember, c *db.ChatChannel) (bool, error) {
 
 type chatMemberJSON struct {
 	chatParticipant
+	Online bool `json:"online"`
 	// Invited: a stored member, and not only by being in the group.
 	Invited bool `json:"invited"`
 	// Guest: from outside the group.
@@ -250,7 +251,7 @@ func handleChatMembers(w http.ResponseWriter, r *http.Request, by chatCaller) {
 			continue
 		}
 		seen[m.Participant] = true
-		out = append(out, chatMemberJSON{chatParticipant{ID: m.Participant, Name: chatParticipantName(m.Participant)}, true, m.Guest, m.AddedBy})
+		out = append(out, chatMemberJSON{chatParticipant{ID: m.Participant, Name: chatParticipantName(m.Participant)}, chatOnline(m.Participant), true, m.Guest, m.AddedBy})
 	}
 	if !c.Private {
 		roster, err := chatRoster(c)
@@ -260,7 +261,7 @@ func handleChatMembers(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		}
 		for _, p := range roster {
 			if !seen[p.ID] && p.ID != db.ChatOperator && chatCanRead(p.ID, c) {
-				out = append(out, chatMemberJSON{chatParticipant: p})
+				out = append(out, chatMemberJSON{chatParticipant: p, Online: chatOnline(p.ID)})
 			}
 		}
 	}

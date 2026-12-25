@@ -9,8 +9,35 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
-// What is new in the chat for the operator (db.ChatUnread). Agents have no marks
-// yet.
+// What is new in the chat for the reader (db.ChatUnread). The operator's page says
+// what it showed (handleChatRead); an agent has read what its command printed.
+
+// markChatPageRead marks what an agent got: the newest page is the channel as it
+// is when opened, one that goes on from a post is read to its end, and one that
+// goes back marks nothing. What it was not shown is still sent to it.
+func markChatPageRead(by chatCaller, c *db.ChatChannel, rootID string, page db.ChatPostPage, changes bool, posts []chatPostJSON) error {
+	if by.operator() {
+		return nil
+	}
+	shown := []string{}
+	if rootID != "" {
+		shown = append(shown, rootID)
+	}
+	for _, p := range posts {
+		shown = append(shown, p.ID)
+	}
+	if err := db.SeenChatPosts(by.ID, shown); err != nil || changes || page.Before > 0 {
+		return err
+	}
+	in := db.ChatReading{ChannelID: c.ID, Thread: rootID}
+	if len(posts) > 0 {
+		in.Seq = posts[len(posts)-1].Seq
+	}
+	if rootID == "" && !page.Forward {
+		in.Seq = c.LastSeq
+	}
+	return db.SetChatRead(by.ID, in)
+}
 
 // chatUnreadThreadsMax is how many threads a channel's row lists, the newest
 // first. Named counts all.
@@ -33,9 +60,6 @@ type chatUnreadThreadJSON struct {
 // addChatUnread adds what is new to the channels' rows: to one, or with
 // channelID "" to those of a list.
 func addChatUnread(by chatCaller, channelID string, rows []chatChannelJSON) error {
-	if !by.operator() {
-		return nil
-	}
 	unread, err := db.ChatUnreadOf(by.ID, channelID)
 	if err != nil {
 		return err
@@ -83,7 +107,7 @@ func handleChatRead(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		return
 	}
 	if !by.operator() {
-		writeError(w, http.StatusForbidden, "auth", "only the operator has read marks, for now")
+		writeError(w, http.StatusForbidden, "auth", "an agent's posts count as read when it reads them")
 		return
 	}
 	if (body.Post != "") == (body.Channel != "") || body.Post != "" && (body.All || body.Seq != nil) || body.Channel != "" && body.Unread {

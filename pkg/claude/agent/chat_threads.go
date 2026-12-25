@@ -3,8 +3,10 @@ package agent
 import (
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/GiGurra/boa/pkg/boa"
@@ -61,6 +63,36 @@ type chatPosted struct {
 	Mentioned  []chatNamed `json:"mentioned"`
 	Unresolved []string    `json:"unresolved,omitempty"`
 	Files      []chatFile  `json:"files,omitempty"`
+	// Wakes are the agents that are told of the post.
+	Wakes []chatWoken `json:"wakes,omitempty"`
+}
+
+type chatWoken struct {
+	chatNamed
+	Why      string `json:"why"`
+	Online   bool   `json:"online"`
+	CanStart bool   `json:"can_start"`
+}
+
+const chatOfflineMax = 5
+
+// printOffline says who is told only when they start.
+func (p chatPosted) printOffline(stdout io.Writer) {
+	names := []string{}
+	for _, w := range p.Wakes {
+		if !w.Online {
+			names = append(names, chatLine(w.Name))
+		}
+	}
+	switch n := len(names); {
+	case n == 0:
+	case n == 1:
+		fmt.Fprintf(stdout, "%s is offline and gets this when it starts.\n", names[0])
+	case n > chatOfflineMax:
+		fmt.Fprintf(stdout, "%s and %d more are offline and get this when they start.\n", strings.Join(names[:chatOfflineMax], ", "), n-chatOfflineMax)
+	default:
+		fmt.Fprintf(stdout, "%s are offline and get this when they start.\n", strings.Join(names, ", "))
+	}
 }
 
 // where is the channel for the eye.
@@ -148,6 +180,66 @@ type chatWaitingParams struct {
 	On      string `long:"on" optional:"true" help:"Only threads that wait for this one: 'me', 'operator', an agent's name or id"`
 	Channel string `long:"in" optional:"true" help:"Only threads in this channel"`
 	JSON    bool   `long:"json" help:"Print as JSON"`
+}
+
+type chatUnreadParams struct {
+	JSON bool `long:"json" help:"Print as JSON"`
+}
+
+func chatUnreadCmd() *cobra.Command {
+	return boa.CmdT[chatUnreadParams]{
+		Use: "unread", Short: "List the channels and threads with posts that you have not read",
+		Long: "Lists what is new for you since you last read it. Reading a channel or thread (chat history, chat thread) marks it as read. " +
+			"You are told of what is meant for you without asking; this is for the rest.",
+		ParamEnrich: common.DefaultParamEnricher(),
+		RunFunc: func(p *chatUnreadParams, _ *cobra.Command, _ []string) {
+			chatExit(runChatUnread(p, cliStdout, cliStderr))
+		},
+	}.ToCobra()
+}
+
+func runChatUnread(p *chatUnreadParams, stdout, stderr io.Writer) int {
+	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
+		return rc
+	}
+	var out struct {
+		Channels []struct {
+			chatChannel
+			ReadSeq int64 `json:"read_seq"`
+			Unread  struct {
+				Posts   int `json:"posts"`
+				Named   int `json:"named"`
+				Threads map[string]struct {
+					Named   int   `json:"named"`
+					ReadSeq int64 `json:"read_seq"`
+				} `json:"threads,omitempty"`
+			} `json:"unread"`
+		} `json:"channels"`
+	}
+	if err := DaemonGet("/v1/chat/channels?unread=1", &out); err != nil {
+		return chatFail(stderr, err)
+	}
+	if p.JSON {
+		return printJSON(stdout, out)
+	}
+	if len(out.Channels) == 0 {
+		fmt.Fprintln(stdout, "Nothing new.")
+		return rcOK
+	}
+	for _, c := range out.Channels {
+		line := fmt.Sprintf("%s  %d new", chatArg(c.Address), c.Unread.Posts)
+		if c.Unread.Named > 0 {
+			line += fmt.Sprintf(", %d for you", c.Unread.Named)
+		}
+		fmt.Fprintln(stdout, line)
+		if c.Unread.Posts > 0 {
+			fmt.Fprintf(stdout, "  tclaude agent chat history %s --after %d\n", chatArg(c.Address), c.ReadSeq)
+		}
+		for _, id := range slices.Sorted(maps.Keys(c.Unread.Threads)) {
+			fmt.Fprintf(stdout, "  tclaude agent chat thread %s --after %d\n", id, c.Unread.Threads[id].ReadSeq)
+		}
+	}
+	return rcOK
 }
 
 func chatWaitingCmd() *cobra.Command {

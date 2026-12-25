@@ -630,6 +630,9 @@ func DeleteChatPost(id, by string) (*ChatPost, error) {
 		if _, err := tx.Exec(`UPDATE chat_posts SET body = '', title = '', deleted_at = ?, version = ? WHERE id = ?`, dbTime(now), version, id); err != nil {
 			return err
 		}
+		if err := forgetChatWakesTx(tx, id); err != nil {
+			return err
+		}
 		if err := setChatMentionsTx(tx, p, nil, nil); err != nil {
 			return err
 		}
@@ -817,6 +820,8 @@ type NewChatPost struct {
 	Done bool
 	// Files are stored already. The caller removes them if no post is created.
 	Files []ChatFile
+	// Wakes are the agents that the post wakes.
+	Wakes []ChatWake
 	// Title and Mail are for a message between agents.
 	Title string
 	Mail  ChatMail
@@ -957,6 +962,9 @@ func addChatPostTx(tx *sql.Tx, now time.Time, in NewChatPost) (post *ChatPost, c
 		named = append([]string{in.WaitsFor}, named...)
 	}
 	if err := setChatMentionsTx(tx, post, named, in.Names); err != nil {
+		return post, created, err
+	}
+	if err := addChatWakesTx(tx, post, c.GroupID, in.Wakes, now); err != nil {
 		return post, created, err
 	}
 	if in.WaitsFor != "" || in.Done {

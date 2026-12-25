@@ -291,7 +291,7 @@ func collectMessages(d *sql.DB, groupID int64) ([]groupexport.Message, error) {
 	rows, err := d.Query(`
 		SELECT id, from_conv, to_conv, subject, body, created_at, delivered_at,
 		       read_at, parent_id, to_recipients, cc_recipients, original_to_conv
-		FROM agent_messages WHERE group_id = ? ORDER BY id`, groupID)
+		FROM agent_messages WHERE group_id = ? AND `+notChatWake+` ORDER BY id`, groupID)
 	if err != nil {
 		return nil, fmt.Errorf("collect messages: %w", err)
 	}

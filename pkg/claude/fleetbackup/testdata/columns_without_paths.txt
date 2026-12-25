@@ -304,6 +304,8 @@ chat_threads.task_id
 chat_threads.title
 chat_threads.updated_by
 chat_threads.waits_for
+chat_wakes.post_id
+chat_wakes.why
 codex_app_server_capabilities.capability
 codex_app_server_capabilities.generation
 codex_native_permission_profiles.generation

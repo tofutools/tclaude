@@ -192,6 +192,9 @@ func flushQueue(label string, list func() ([]*db.AgentMessage, error), canDelive
 	}
 	delivered := 0
 	for _, m := range msgs {
+		if chatIsOffFor(m) {
+			continue
+		}
 		now := time.Now()
 		if !nudgeRetryDue(m, now) {
 			continue

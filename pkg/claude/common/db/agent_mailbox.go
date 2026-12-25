@@ -51,7 +51,7 @@ func MailboxCounts() (map[string]MailboxCount, error) {
 		COUNT(*),
 		SUM(CASE WHEN read_at IS NULL THEN 1 ELSE 0 END),
 		MAX(created_at)
-		FROM agent_messages WHERE to_conv != '' GROUP BY to_conv`)
+		FROM agent_messages WHERE to_conv != '' AND `+notChatWake+` GROUP BY to_conv`)
 	if err != nil {
 		return nil, err
 	}
@@ -75,7 +75,7 @@ func MailboxCounts() (map[string]MailboxCount, error) {
 
 	// Sent side: total out + newest, grouped by sender.
 	outRows, err := db.Query(`SELECT from_conv, COUNT(*), MAX(created_at)
-		FROM agent_messages WHERE from_conv != '' GROUP BY from_conv`)
+		FROM agent_messages WHERE from_conv != '' AND `+notChatWake+` GROUP BY from_conv`)
 	if err != nil {
 		return nil, err
 	}
@@ -106,11 +106,15 @@ func CountAgentMessages() (int, error) {
 		return 0, err
 	}
 	var n int
-	if err := d.QueryRow(`SELECT COUNT(*) FROM agent_messages`).Scan(&n); err != nil {
+	if err := d.QueryRow(`SELECT COUNT(*) FROM agent_messages WHERE ` + notChatWake).Scan(&n); err != nil {
 		return 0, err
 	}
 	return n, nil
 }
+
+// notChatWake leaves out the messages that only tell of posts in the chat
+// (chat_wakes): the Messages tab shows mail.
+const notChatWake = `chat_wake = 0`
 
 // MailboxFilter selects which agent_messages rows a dashboard mailbox
 // read returns — the backing query for the Messages tab's paginated,
@@ -237,7 +241,7 @@ const mailboxTitleConvsSQL = `SELECT ci.conv_id FROM conv_index ci
 // args. Returns ("", nil) for the unscoped, unfiltered "all" firehose so
 // the caller can omit the clause entirely.
 func (f MailboxFilter) where() (string, []any) {
-	var clauses []string
+	clauses := []string{notChatWake}
 	var args []any
 	if f.ForConv != "" {
 		clauses = append(clauses, "(to_conv = ? OR from_conv = ?)")

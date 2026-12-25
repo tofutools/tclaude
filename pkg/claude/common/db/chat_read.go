@@ -147,7 +147,7 @@ type ChatReading struct {
 
 var chatReadChanges atomic.Int64
 
-// ChatReadChanges rises with every mark that is set, and starts anew with the
+// ChatReadChanges rises with every mark that the operator sets, and starts anew with the
 // daemon.
 func ChatReadChanges() int64 { return chatReadChanges.Load() }
 
@@ -160,8 +160,11 @@ func SetChatRead(participant string, in ChatReading) error {
 			return err
 		}
 		in.Seq = max(0, min(in.Seq, c.LastSeq))
-		if changed, err = setChatReadTx(tx, participant, in, now); err != nil || !in.Threads {
+		if changed, err = setChatReadTx(tx, participant, in, now); err != nil {
 			return err
+		}
+		if !in.Threads {
+			return nil
 		}
 		res, err := tx.Exec(`INSERT INTO chat_read (participant, channel_id, root_id, seq, read_at)
 			SELECT ?1, t.channel_id, t.root_id, MIN(t.last_seq, ?3), ?4 FROM chat_threads t WHERE t.channel_id = ?2 AND t.last_seq > 0
@@ -174,7 +177,7 @@ func SetChatRead(participant string, in ChatReading) error {
 		changed = changed || n > 0
 		return err
 	})
-	if err == nil && changed {
+	if err == nil && changed && participant == ChatOperator {
 		chatReadChanges.Add(1)
 		chatChanged()
 	}

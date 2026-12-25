@@ -378,7 +378,7 @@ CREATE TABLE "agent_messages" (
 			to_recipients    TEXT NOT NULL DEFAULT '',
 			cc_recipients    TEXT NOT NULL DEFAULT '',
 			original_to_conv TEXT NOT NULL DEFAULT ''
-		, from_agent TEXT NOT NULL DEFAULT '', to_agent TEXT NOT NULL DEFAULT '', to_recipient_agents TEXT NOT NULL DEFAULT '', cc_recipient_agents TEXT NOT NULL DEFAULT '', pin_gen INTEGER NOT NULL DEFAULT 0, nudge_claimed_at INTEGER, nudge_attempted_at INTEGER, nudge_attempts INTEGER NOT NULL DEFAULT 0, nudge_cancelled_at INTEGER, nudge_cancel_reason TEXT NOT NULL DEFAULT '', regular_send INTEGER NOT NULL DEFAULT 0, started_at INTEGER, processed_at INTEGER, nudge_discarded_at INTEGER, chat_post_id TEXT NOT NULL DEFAULT '') STRICT;
+		, from_agent TEXT NOT NULL DEFAULT '', to_agent TEXT NOT NULL DEFAULT '', to_recipient_agents TEXT NOT NULL DEFAULT '', cc_recipient_agents TEXT NOT NULL DEFAULT '', pin_gen INTEGER NOT NULL DEFAULT 0, nudge_claimed_at INTEGER, nudge_attempted_at INTEGER, nudge_attempts INTEGER NOT NULL DEFAULT 0, nudge_cancelled_at INTEGER, nudge_cancel_reason TEXT NOT NULL DEFAULT '', regular_send INTEGER NOT NULL DEFAULT 0, started_at INTEGER, processed_at INTEGER, nudge_discarded_at INTEGER, chat_post_id TEXT NOT NULL DEFAULT '', chat_wake INTEGER NOT NULL DEFAULT 0) STRICT;
 
 CREATE INDEX idx_agent_messages_parent
 			ON agent_messages(parent_id);
@@ -392,10 +392,6 @@ CREATE INDEX idx_agent_messages_regular_conv_backlog
 			ON agent_messages(to_conv, regular_send, processed_at);
 
 CREATE INDEX idx_agent_messages_group ON agent_messages(group_id);
-
-CREATE INDEX idx_agent_messages_to_conv_read ON agent_messages(to_conv, created_at, read_at);
-
-CREATE INDEX idx_agent_messages_parties ON agent_messages(from_conv, to_conv, group_id, created_at);
 
 CREATE INDEX idx_agent_messages_handoff ON agent_messages(id) WHERE subject = 'reincarnation handoff';
 
@@ -415,6 +411,10 @@ CREATE TRIGGER agent_messages_fts_au AFTER UPDATE OF subject, body ON agent_mess
 END;
 
 CREATE INDEX idx_agent_messages_chat_post ON agent_messages(chat_post_id) WHERE chat_post_id <> '';
+
+CREATE INDEX idx_agent_messages_to_conv_read ON agent_messages(to_conv, created_at, read_at, chat_wake);
+
+CREATE INDEX idx_agent_messages_parties ON agent_messages(from_conv, to_conv, group_id, created_at, chat_wake);
 
 CREATE TABLE "agent_transfer_log" (
 			id             INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2985,3 +2985,12 @@ CREATE TABLE chat_post_files (
 	storage_path TEXT NOT NULL,
 	UNIQUE(post_id, ordinal)
 ) STRICT;
+
+CREATE TABLE chat_wakes (
+	message_id INTEGER NOT NULL REFERENCES agent_messages(id) ON DELETE CASCADE,
+	post_id    TEXT NOT NULL REFERENCES chat_posts(id) ON DELETE CASCADE,
+	why        TEXT NOT NULL,
+	PRIMARY KEY (message_id, post_id)
+) STRICT, WITHOUT ROWID;
+
+CREATE INDEX idx_chat_wakes_post ON chat_wakes(post_id);

@@ -102,7 +102,6 @@ func TestChatRead_ChannelAndThreads(t *testing.T) {
 		assert.Equal(t, http.StatusBadRequest, h.call("", http.MethodPost, "/v1/chat/read", bad).Code, bad)
 	}
 	assert.Equal(t, http.StatusForbidden, h.call(chatAnn, http.MethodPost, "/v1/chat/read", map[string]any{"channel": main}).Code)
-	assert.NotContains(t, h.call(chatAnn, http.MethodGet, "/v1/chat/channels", nil).Body.String(), "read_seq")
 }
 
 // Scenario: what never counts, and direct messages, where everything is meant
