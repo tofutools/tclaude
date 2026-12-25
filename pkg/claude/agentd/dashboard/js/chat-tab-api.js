@@ -23,6 +23,9 @@ export function createChatAPI({ fetchImpl } = {}) {
       const [mine, all] = await Promise.all([get('waiting', { on: 'me' }), get('waiting')]);
       return { rows: [...(mine.waiting || []), ...(all.waiting || []).filter((row) => row.waits_for?.id !== OPERATOR)], more: !!(mine.more || all.more) };
     },
+    // read tells what was read: a channel up to a number, { channel, seq }, or a
+    // thread up to an answer, { post }. It answers the channel as it is then.
+    read: async (what) => (await send('POST', 'read', what)).channel,
     channels: async () => (await get('channels')).channels || [],
     history: async (channel, at) => {
       const answer = await get('history', { channel, ...page(at) });

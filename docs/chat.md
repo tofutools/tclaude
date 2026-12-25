@@ -208,6 +208,10 @@ themselves. The tab's badge counts the threads that wait for you.
   its thread. Esc closes it.
 - Older posts load as you scroll up. While you read further up, new posts do not
   move the page; **↓ New posts** goes to them.
+- A channel with something new since you last had it open is bold, also when it is
+  an answer in a thread. An amber number counts the new posts that name or ask
+  you; for an answer it stays until you open its thread. The same in every
+  browser. Automatic notices count only when they name you.
 - **Waiting for you**, above the channels, lists the open questions to you, the
   longest waiting first, and under them those that wait for somebody else.
 - Automatic notices are folded into one line. One that names somebody is not.

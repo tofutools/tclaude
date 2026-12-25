@@ -27,17 +27,18 @@ body.has-chat #tab-chat.active,
 .chat-group { margin-bottom: 6px; }
 .chat-channel {
   display: flex; align-items: baseline; gap: 8px; padding: 5px 8px; border-radius: 5px;
-  color: var(--ui-text-strong); font-weight: 600; text-decoration: none;
+  color: var(--ui-muted); text-decoration: none;
 }
-.chat-channel-topic { padding-left: 27px; color: var(--ui-text); font-weight: 400; }
+.chat-channel-topic { padding-left: 27px; }
 .chat-channel:hover { background: var(--ui-bg); }
+.chat-channel-new, .chat-channel-waiting { color: var(--ui-text-strong); font-weight: 600; }
+.chat-channel .ui-badge { flex: none; align-self: center; margin-left: auto; }
 .chat-channel[aria-current="page"] { background: var(--ui-menu-hover); color: var(--ui-text-strong); }
 .chat-channel:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
 .chat-channel-mark { flex: none; color: var(--ui-muted); font-weight: 400; }
 .chat-channel-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .chat-channel-waiting { align-items: center; margin-bottom: 14px; }
-.chat-channel-waiting .ui-badge { margin-left: auto; }
 
 /* The threads that wait */
 .chat-waiting { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 16px; }

@@ -17,11 +17,17 @@ const opens = (open) => (event) => {
   open();
 };
 
+const namedText = (count) => `${count} new ${count === 1 ? 'post names' : 'posts name'} you`;
+
 function ChannelRow({ channel, current, hrefOf, onOpen, topic = false }) {
-  return html`<a class=${`chat-channel${topic ? ' chat-channel-topic' : ''}`} href=${hrefOf(channel.id)} onClick=${opens(() => onOpen(channel.id))}
-    aria-current=${current ? 'page' : null} title=${channel.description || null}>
+  const { posts = 0, named = 0 } = channel.unread || {};
+  const news = posts > 0 && !current;
+  const label = [channel.name, news && 'new posts', named > 0 && namedText(named)].filter(Boolean).join(', ');
+  return html`<a class=${`chat-channel${topic ? ' chat-channel-topic' : ''}${news ? ' chat-channel-new' : ''}`} href=${hrefOf(channel.id)} onClick=${opens(() => onOpen(channel.id))}
+    aria-current=${current ? 'page' : null} aria-label=${label} title=${channel.description || null}>
     <span class="chat-channel-mark" aria-hidden="true">${channelMark(channel)}</span>
     <span class="chat-channel-name">${channel.name}</span>
+    ${named > 0 && html`<span class="ui-badge ui-badge-warn" title=${namedText(named)}>${named > 99 ? '99+' : named}</span>`}
   </a>`;
 }
 

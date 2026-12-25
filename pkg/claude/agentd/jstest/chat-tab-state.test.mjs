@@ -315,3 +315,40 @@ test('the page of what waits is read again with no version raised, and tells its
   assert.deepEqual(state.waiting.value.rows, rows);
   assert.equal(state.open.value.channel, '', 'no channel opens in its place');
 });
+
+test('what is open and in view is told as read, once, and a hidden tab reads nothing', async (t) => {
+  const { chat, state } = await setup(t);
+  const row = { id: 'a', kind: 'main', group: 'a', name: 'a', version: 1, last_seq: 4, read_seq: 1, unread: { posts: 3, named: 1 } };
+  const first = { id: 'po_a1', seq: 1, version: 1, body: 'x', created_at: '2026-06-16T10:00:00Z' };
+  const told = [];
+  let down = true;
+  Object.assign(chat.api, {
+    channels: async () => [{ ...row }],
+    history: async () => ({ channel: { ...row }, posts: [first], more: false }),
+    thread: async () => ({ channel: { ...row }, first, posts: [{ ...first, id: 'po_a4', seq: 4, thread: 'po_a1' }], more: false }),
+    read: async (what) => {
+      if (down) throw new Error('down');
+      told.push(what);
+      if (what.seq) Object.assign(row, { read_seq: what.seq, unread: { posts: 0, named: 1 } });
+      else delete row.unread;
+      return { ...row };
+    },
+  });
+  await state.refresh();
+  state.show({ channel: 'a' });
+  await settled();
+  assert.deepEqual(told, [], 'the tab is not in view');
+  state.setShown(true);
+  await settled();
+  down = false;
+  await state.refresh();
+  await settled();
+  assert.deepEqual(told, [{ channel: 'a', seq: 4 }], 'told again after a failure');
+  assert.deepEqual(state.list.value.channels[0].unread, { posts: 0, named: 1 });
+  state.show({ channel: 'a', thread: 'po_a1' });
+  await settled();
+  await state.refresh();
+  await settled();
+  assert.deepEqual(told.slice(1), [{ post: 'po_a4' }]);
+  assert.equal(state.list.value.channels[0].unread, undefined);
+});
