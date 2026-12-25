@@ -54,12 +54,14 @@ func TestCopilotStartupDialsOnlyContractedHosts(t *testing.T) {
 	// No BaseURL: this is the one scenario that must NOT activate BYOK, since
 	// the first-party route is its entire subject. A non-zero exit is expected
 	// and is not a failure — an unauthenticated CLI whose every connection is
-	// refused cannot complete a turn, and the evidence is what it dialed.
+	// refused cannot complete a turn, and the evidence is what it dialed. Now
+	// and then it reports the refusal and then does not exit.
 	_ = copilotfixture.Run(t, copilotfixture.RunOptions{
 		Root: dirs.Root, Home: dirs.Home, Cache: dirs.Cache, XDGCache: dirs.XDGCache,
 		WorkDir:       dirs.WorkDir,
 		ProxyEndpoint: capture.Endpoint(),
 		Prompt:        "Observed-host question.",
+		MayNotExit:    true,
 	})
 
 	observed := capture.Hosts()

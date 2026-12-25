@@ -40,6 +40,7 @@ import { tickedNodes } from './fleet-scope.js';
 import { fusedDock } from './dock-nodes.js';
 import { useDismissablePopover, useExclusivePopover, useLeaveGrace } from './hover-popover.js';
 import { layoutDecision, layoutOverrideURL } from './layout.js';
+import { BackupChip } from './backup-status.js';
 
 const html = htm.bind(h);
 const OPEN_PRS_INCLUDE_DRAFTS_PREF = 'tclaude.dash.open-prs.include-drafts-attention';
@@ -322,6 +323,7 @@ function FooterMeta({ state }) {
       <span class="meta-version">tclaude version ${view.version}</span>
       <span class="meta-sep"> · </span>refreshed <span class="meta-time">${new Date(view.generatedAt).toLocaleTimeString()}</span><${PhoneViewLink} />
     </span>
+    <${BackupChip} snapshot=${state.snapshot.value} />
   `;
 }
 

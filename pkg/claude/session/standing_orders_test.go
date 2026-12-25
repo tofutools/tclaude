@@ -11,7 +11,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/restorehold"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/hookevents"
 )
@@ -146,6 +148,25 @@ func TestStandingOrderDeliveredOnCompactBoundary(t *testing.T) {
 	assert.Equal(t, db.StandingTransportHookContext, latest.Transport)
 	assert.Equal(t, harness.DefaultName, latest.Harness)
 	assert.NotEmpty(t, latest.TargetAgent, "the ledger must carry the stable recipient")
+}
+
+// A harness started by hand on a machine restored from a backup must not
+// receive the old machine's orders before the operator releases it.
+func TestStandingOrdersWaitForARestoreToBeReleased(t *testing.T) {
+	for _, h := range []string{harness.DefaultName, harness.CodexName} {
+		t.Run(h, func(t *testing.T) {
+			groupID := standingOrderFixture(t, h)
+			id := insertOrder(t, groupID)
+			require.NoError(t, restorehold.Write(config.DataDir(), restorehold.Info{Host: "old"}))
+			assert.Empty(t, dispatch(t, sessionStart(db.StandingSourceCompact)))
+			assert.Empty(t, observe(sessionStart(db.StandingSourceCompact)))
+			latest, err := db.LatestStandingDelivery(id)
+			require.NoError(t, err)
+			assert.Nil(t, latest)
+			require.NoError(t, restorehold.Release())
+			assert.NotEmpty(t, dispatch(t, sessionStart(db.StandingSourceCompact)))
+		})
+	}
 }
 
 func TestStandingOrderPromptRegexDeliversOnlyOnMatch(t *testing.T) {

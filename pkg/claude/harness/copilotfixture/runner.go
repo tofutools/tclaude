@@ -205,6 +205,9 @@ type RunOptions struct {
 	// seconds did not, and multiplied across the matrix it is the difference
 	// between a job that runs and a job nobody runs.
 	Timeout time.Duration
+	// MayNotExit ends a run that reaches the time limit instead of failing the
+	// test, for a scenario whose evidence is what the CLI did before that.
+	MayNotExit bool
 
 	// ExtraEnv are KEY=VALUE pairs appended last to the child environment.
 	//
@@ -434,11 +437,15 @@ func Run(t *testing.T, opts RunOptions) RunResult {
 	cmd.Stderr = &stderr
 
 	runErr := cmd.Run()
-	if ctx.Err() != nil {
+	if ctx.Err() != nil && opts.MayNotExit {
+		t.Logf("copilotfixture: ended after %s (stderr: %s)", timeout, stderr.String())
+	} else if ctx.Err() != nil {
 		t.Fatalf("copilotfixture: run exceeded %s (stderr: %s)", timeout, stderr.String())
 	}
 	exitCode := 0
-	if runErr != nil {
+	if ctx.Err() != nil {
+		exitCode = -1
+	} else if runErr != nil {
 		var exitErr *exec.ExitError
 		if !errors.As(runErr, &exitErr) {
 			t.Fatalf("copilotfixture: launching copilot failed: %v (stderr: %s)",

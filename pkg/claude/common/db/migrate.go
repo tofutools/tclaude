@@ -165,6 +165,9 @@ func recordFreshInstall(db *sql.DB) error {
 	return nil
 }
 
+// SchemaVersion is the newest database version this binary reads.
+func SchemaVersion() int { return currentVersion }
+
 func newerDatabaseVersionError(databaseVersion int) error {
 	return fmt.Errorf("database was created by a newer tclaude; refusing to open: database schema version %d, this binary supports %d",
 		databaseVersion, currentVersion)

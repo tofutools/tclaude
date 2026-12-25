@@ -10,7 +10,8 @@ import { KEYBINDINGS_LIST, validOverride } from './keybindings.js';
 import { loadProfiles, findProfileByHandle, profileChoices } from './profiles.js';
 import { loadSandboxProfiles } from './sandbox-profiles-data.js';
 import { shellConfirm } from './shell-state.js';
-import { clearedSecrets, configNodeLabel, configPeerTarget, setConfigAccess, withholdUnreplaced } from './config-access.js';
+import { assembleBackup, populateBackup, setResticInstalled, syncBackup } from './backup-settings.js';
+import { clearedSecrets, configAccess, configNodeLabel, configPeerTarget, remoteAccess, setConfigAccess, withholdUnreplaced } from './config-access.js';
 import { nodeFetch } from './node-api.js';
 import { CUSTOM_TIMEOUT_DEFAULT, SCHEDULE_DEFAULTS, invalidateSelfUpdateMeta, loadSelfUpdateMeta, managerName, methodInfo, needsPackageManagerAck, selfUpdateDeps, selfUpdateDraft, selfUpdateLoads, selfUpdateMeta } from './config-self-update.js';
 
@@ -850,6 +851,7 @@ function populateConfigForm(cfg) {
   syncCfgRemoteStatus();
 
   populateSelfUpdate(cfg.updates?.self || {});
+  populateBackup(backupForm, cfg.backup, configHasRestic);
 
   syncCfgEnables();
 }
@@ -949,6 +951,10 @@ function setOrDefault(obj, key, value, fallback) {
   if (value === '' || value === undefined || (value === fallback && !Object.hasOwn(obj, key))) delete obj[key];
   else obj[key] = value;
 }
+// What backup-settings.js needs of the form.
+const backupForm = { value: controlValue, setSelect: setSelectValue, setOrDefault, remote: () => remoteAccess(configAccess.value) };
+let configHasRestic; // As the node said on the last load or save.
+
 function childBlock(parent, key) {
   return (parent[key] && typeof parent[key] === 'object') ? parent[key] : {};
 }
@@ -1660,6 +1666,8 @@ function assembleConfig() {
   if (Object.keys(raCfg).length) cfg.remote_access = raCfg; else delete cfg.remote_access;
 
   assembleSelfUpdate(cfg);
+  // A peer's view withholds parts of the block, and no peer changes it.
+  if (!remoteAccess(configAccess.value)) assembleBackup(backupForm, cfg);
 
   return cfg;
 }
@@ -1793,6 +1801,24 @@ function applyConfigFilter() {
   }
 }
 
+// checkRestic asks this node again whether restic is installed. Only the notice
+// changes: a Reload would drop unsaved edits.
+async function checkRestic() {
+  const bindingEpoch = configBindingEpoch;
+  const target = configTargetID();
+  try {
+    const r = await configFetch()('/api/config', { credentials: 'same-origin' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const { restic_installed: installed } = await r.json();
+    if (bindingEpoch !== configBindingEpoch || target !== configTargetID()) return;
+    configHasRestic = installed;
+    setResticInstalled(backupForm, installed);
+    configDependencies.toast(installed ? 'restic is installed' : 'restic is still not installed', !installed);
+  } catch (e) {
+    configDependencies.toast('Could not check: ' + (e.message || e), true);
+  }
+}
+
 // followSourceChoice takes up a source choice made on the dashboard's card or
 // row: the one control and the new base, so other unsaved edits stay and the next
 // Save isn't refused as drift.
@@ -1838,6 +1864,7 @@ async function loadConfigTab() {
     // What the viewer may change, before the form renders it (a peer's page:
     // read-only rows and withheld secrets, config-access.js).
     setConfigAccess(data);
+    configHasRestic = data.restic_installed;
     populateConfigForm(configObj);
     configLoaded = true;
     configLoadedFor = target;
@@ -1980,6 +2007,7 @@ async function saveConfig() {
     configObj = JSON.parse(configBaseRaw);
     configFileMalformed = false; // the file is canonical after a save
     setConfigAccess(data);
+    configHasRestic = data.restic_installed;
     populateConfigForm(configObj);
     invalidateSelfUpdateMeta();
     // The saved file is canonical now — any load-time notice (a
@@ -2033,7 +2061,10 @@ function resetCfgSidePanel() {
 function handleConfigEvent(event) {
   const target = event.target;
   const id = target.id;
-  if (event.type === 'input' || event.type === 'change') handleSelfUpdateEvent(event);
+  if (event.type === 'input' || event.type === 'change') {
+    handleSelfUpdateEvent(event);
+    if (id?.startsWith('cfg-backup-')) syncBackup(backupForm);
+  }
   if (event.type === 'input') {
     if (id === 'cfg-filter') applyConfigFilter();
     if (target.closest?.('#cfg-notif-transitions')) syncCfgNotifyTypes();
@@ -2072,6 +2103,7 @@ function handleConfigEvent(event) {
   }
   if (id === 'cfg-reload') { void loadConfigTab(); return; }
   if (id === 'cfg-save') { void saveConfig(); return; }
+  if (id === 'cfg-backup-check-restic') { void checkRestic(); return; }
   if (id === 'cfg-side-panel-reset') { resetCfgSidePanel(); return; }
   if (id === 'cfg-filter-clear') {
     const filterInput = $('#cfg-filter');

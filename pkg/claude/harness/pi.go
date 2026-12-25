@@ -13,6 +13,7 @@ const PiMinimumVersion = "1.1.0"
 func init() {
 	Register(&Harness{
 		Name:        PiName,
+		Backup:      piBackup,
 		DisplayName: "pi",
 
 		Spawn:  piSpawner{},

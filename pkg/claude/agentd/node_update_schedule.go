@@ -13,6 +13,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/restorehold"
 	"github.com/tofutools/tclaude/pkg/common"
 	"github.com/tofutools/tclaude/pkg/selfupdate"
 )
@@ -118,6 +119,10 @@ func triggerOf(actor string) string {
 // is configured: it finishes a just-restarted update (post-update setup,
 // notification), runs update_on_start, and starts the schedule loop.
 func startSelfUpdateScheduler() {
+	// An update could bring a version that does not know the hold.
+	if restorehold.Held() {
+		return
+	}
 	selfUpdateSchedule.Lock()
 	defer selfUpdateSchedule.Unlock()
 	if selfUpdateSchedule.cancel != nil {

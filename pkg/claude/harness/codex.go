@@ -24,6 +24,7 @@ const CodexName = "codex"
 func init() {
 	Register(&Harness{
 		Name:                      CodexName,
+		Backup:                    codexBackup,
 		ModelProxyProtocol:        "openai-responses-v1",
 		DisplayName:               "Codex CLI",
 		MailMidTurn:               true,

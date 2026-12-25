@@ -303,8 +303,8 @@ Certificate management is below the Remote access group. See
 
 `/config/installation`: how tclaude is installed, started and updated on this
 machine. Its parts are stacked on one page: **Start automatically**, **App
-launcher**, then **Updates**. Each opens with a status line, tagged On, Off or Needs
-attention, and its main action. A part that is set up and healthy folds its
+launcher**, then **Updates**. Each opens with a status line, tagged
+On, Off or Needs attention, and its main action. A part that is set up and healthy folds its
 detail away; **Show details** opens it, and a settings search shows it
 anyway. `/config/service` and `/config/updates`, the sections these parts
 used to be, open Installation at that part.
@@ -518,6 +518,13 @@ checkout, custom) needs you to acknowledge that the package manager still
 owns tclaude. That method installs to **Install to**, and the part warns
 when that directory comes after the package manager's copy on PATH. Methods
 that cannot run here are greyed out with the reason.
+
+## Backups
+
+`/config/backups`: how this machine's [backups](backup.md) are doing, and below that
+their settings: the encrypted backup, and the readable Git copy, which is not
+encrypted. They can only be changed on this machine itself. A held machine is
+released with a command, not here.
 
 ## Logs & housekeeping
 

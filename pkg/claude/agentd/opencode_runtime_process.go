@@ -17,6 +17,7 @@ import (
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/restorehold"
 	"github.com/tofutools/tclaude/pkg/claude/opencodeapi"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
@@ -122,6 +123,9 @@ func startDirectOpenCodeServer(
 	runtime *db.OpenCodeRuntime, command string, args, serverEnvironment []string,
 	extraFiles []*os.File,
 ) (*openCodeProcess, *spawnStderrCapture, func(), error) {
+	if err := restorehold.Check(); err != nil {
+		return nil, nil, nil, err
+	}
 	cmd := exec.Command(command, args...)
 	configureOpenCodeProcessGroup(cmd)
 	cmd.Dir = runtime.Cwd

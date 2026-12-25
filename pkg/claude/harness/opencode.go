@@ -6,6 +6,7 @@ const OpenCodeName = "opencode"
 func init() {
 	Register(&Harness{
 		Name:                     OpenCodeName,
+		Backup:                   openCodeBackup,
 		DisplayName:              "OpenCode",
 		MailMidTurn:              true,
 		Spawn:                    openCodeSpawner{},

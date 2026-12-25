@@ -3054,3 +3054,19 @@ func DrainPushForTest() int { return thePushSender.drain(context.Background()) }
 func AgentRestartIdleFailureForTest(row *db.SessionRow) string {
 	return agentRestartIdleFailure(row, time.Now())
 }
+
+// StartFederationForTest starts the hub client as a reload would.
+func StartFederationForTest(fc *clconfig.FederationConfig) error { return startFederationWith(fc) }
+
+// SelfUpdateSchedulerRunsForTest starts the schedule as the daemon does, says
+// whether it runs, and stops it.
+func SelfUpdateSchedulerRunsForTest() bool {
+	startSelfUpdateScheduler()
+	defer stopSelfUpdateScheduler()
+	selfUpdateSchedule.Lock()
+	defer selfUpdateSchedule.Unlock()
+	return selfUpdateSchedule.cancel != nil
+}
+
+// FleetBackupLoopForTest runs the backup schedule on the test's own clock.
+func FleetBackupLoopForTest(ctx context.Context, ticks <-chan time.Time) { fleetBackupLoop(ctx, ticks) }

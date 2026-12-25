@@ -27,6 +27,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/agentipc"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/restorehold"
 	"github.com/tofutools/tclaude/pkg/claude/common/terminal"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/common"
@@ -722,184 +723,224 @@ func runServe(p *serveParams) error {
 	// and stops when the daemon-wide quit channel closes.
 	cronStop := make(chan struct{})
 	defer close(cronStop)
-	startFederation()
-	startBoardUpdateChecker(cronStop)
-	startResilienceScheduler(cronStop)
-	startMorphWatcher(cronStop)
-	startCronScheduler(cronStop)
-	startStandingOrderDebounceScheduler(cronStop)
-	startTriggerScheduler(cronStop)
-	startTriggerSourcePollers(cronStop)
-	if err := startAWBReadyPollers(cronStop, cfg); err != nil {
+	// Everything that acts on its own starts here, and only here: on a machine
+	// restored from a backup none of it may run before the operator releases
+	// the hold (restore_hold.go).
+	startWork := func() error {
+		startFederation()
+		startBoardUpdateChecker(cronStop)
+		startResilienceScheduler(cronStop)
+		startMorphWatcher(cronStop)
+		startCronScheduler(cronStop)
+		startStandingOrderDebounceScheduler(cronStop)
+		startTriggerScheduler(cronStop)
+		startTriggerSourcePollers(cronStop)
+		if err := startAWBReadyPollers(cronStop, cfg); err != nil {
+			return err
+		}
+		// Processes runtime: one bounded startup page plus a coarse fallback sweep.
+		// Each actively advancing run is claimed by exactly one daemon-owned drive;
+		// SQLite remains the only authoritative checkpoint writer.
+		startProcessRunRuntime(cronStop)
+
+		// Staged-spawn wave runner (JOH-244). Advances any in-flight deploy
+		// choreography: spawns each deferred wave once the prior wave's agents are
+		// up and idle (or a per-template max-wait cap fires). Restart-safe — the
+		// durable group_wave_choreography table is the whole state, re-armed on the
+		// first sweep. Shares the daemon-wide stop channel. See waves.go.
+		startWaveChoreographyRunner(cronStop)
+
+		// agent_sudo_grants housekeeping. Hard-deletes expired rows
+		// older than sudoGrantsRetention so the table stays bounded.
+		// Shares the same stop channel — both sweeps shut down together
+		// when the daemon quits.
+		startSudoGrantsCleanup(cronStop)
+		// The last run's --ask-human prompts died with it: their board questions
+		// close (taskboard_mirror.go).
+		sweepMirroredApprovals()
+		migrateStewardDefaultPermissions(cfg)
+		reconcileStewardAccess(cfg)
+		startOneShotDirectoryCleanup(cronStop)
+
+		// audit_log retention sweep (JOH-268). Hard-deletes audit rows older
+		// than the configured retention window (default 30 days) so the command
+		// trail stays bounded. Shares the daemon-wide stop channel. See
+		// audit_cleanup.go.
+		startAuditLogCleanup(cronStop)
+
+		// Pages saved with a group that the last run left open have no stage
+		// now: they show as closed and reopen on request (pages_saved.go).
+		closeSavedPagesAtStart()
+
+		// Subscription usage history retention. The current-value caches stay
+		// untouched; only 15-minute graph samples older than the default 90-day
+		// window are removed. See usage_history_cleanup.go.
+		startSubscriptionUsageCleanup(cronStop)
+
+		// Opt-in backup of every agent and group on this machine (fleet_backup.go).
+		startFleetBackup(cronStop)
+
+		// Unread-message reminder sweep. Re-nudges an online, idle, non-retired
+		// agent every ~10 minutes about a delivered message it hasn't read yet;
+		// a pane blocked on a permission/elicitation dialog is left alone until
+		// it clears. Shares the daemon-wide stop channel. See unread_reminder.go.
+		startUnreadReminderSweep(cronStop)
+
+		// Long-horizon retired-agent cleanup (JOH-269). OPT-IN: when the human
+		// enables agent.retired_cleanup, permanently deletes agents/convs that
+		// have been retired longer than the configured window (~1 year by
+		// default). Off by default — retire stays the non-destructive half of
+		// cleanup. Shares the daemon-wide stop channel. See retired_cleanup.go.
+		startRetiredAgentCleanup(cronStop)
+
+		// Session reaper. Sweeps for sessions whose tmux session + process
+		// are gone and stamps status=exited — a crashed or kill -9'd agent
+		// fires no SessionEnd hook, so without this its row would stay
+		// frozen at its last hook status. Shares the daemon-wide stop
+		// channel.
+		startSessionReaper(cronStop)
+		startAgentRecovery(cronStop)
+
+		// Export-job housekeeping (JOH-265). Times out requested/running export
+		// jobs whose agent never delivered, and TTL-prunes terminal jobs + their
+		// on-disk artifacts under ~/.tclaude/exports. Shares the stop channel.
+		startExportJobsCleanup(cronStop)
+		startHumanMessageAttachmentCleanup(cronStop)
+		startAgentMessageAttachmentCleanup(cronStop)
+		startPiWalledAuthSync(cronStop)
+
+		// Pending-spawn sweeper. Finishes enrollment for non-blocking spawns
+		// whose conv-id materialised only after the spawn returned PENDING —
+		// the JOH-205 inc2 back-fill: a Codex held behind a startup gate
+		// (untrusted dir / new-hooks-config / OpenAI auth modal) takes no first
+		// turn, so its conv-id never appears synchronously; once the operator
+		// clears the gate and the first turn lands, this sweep enrolls the agent
+		// and drops the pending_spawns row. Restart-safe. Shares the daemon-wide
+		// stop channel.
+		startPendingSpawnSweeper(cronStop)
+
+		// Group task board housekeeping: archives and purges done and dropped
+		// tasks, hourly. Does nothing while features.taskboard is off.
+		startTaskboardSweep(cronStop)
+		startTaskboardIdleSweep(cronStop)
+
+		// Size-based rotation of ~/.tclaude/output.log. agentd holds the
+		// log fd for its whole life, so rotation renames the file and
+		// reopens a fresh one in-process. Shares the daemon-wide stop
+		// channel. See logrotate.go.
+		startLogRotation(cronStop, common.ActiveLogRotator(), cfg)
+
+		// Plugin status checker. Re-probes every plugins.json step-check
+		// each minute and caches the results, so the dashboard's Plugins
+		// tab + warning badge stay fresh without the 2s snapshot poll ever
+		// spawning a subprocess. Shares the daemon-wide stop channel.
+		startPluginChecker(cronStop)
+
+		// Tells the operator when an external steward's credential runs out with its
+		// workers still running. Shares the daemon-wide stop channel.
+		startExternalStewardExpiryWatch(cronStop)
+
+		// Says in Messages when agentd started without the login shell's
+		// environment (serve_login_env.go).
+		reportLoginEnvFailure()
+
+		// One cross-repository PR poll feeds the footer and every Groups PR badge.
+		// The GraphQL response carries open/recent state plus CI rollups into the
+		// canonical per-PR caches; the 2s snapshot only reads those shared caches.
+		startAuthoredOpenPRPoller(cronStop)
+		startTrackedPRAuthorsPoller(cronStop)
+		// The GitLab counterpart for the footer's Open MRs indicator: one GraphQL
+		// query per configured instance, every 30 seconds (openmrs.go).
+		startAuthoredOpenMRPoller(cronStop)
+
+		// Subscription-usage poller. Disabled by default; when
+		// usage.poll_anthropic_api is enabled it keeps the SQLite usage_cache
+		// row fresh via the Anthropic usage API even when no Claude Code
+		// statusbar is running to populate it. Shares the daemon-wide stop
+		// channel.
+		startUsagePoller(cronStop)
+		startCostOpeningRefresher(cronStop)
+		startUsageFleetPoller(cronStop)
+		startHostMetricsPoller(cronStop)
+		// Launches capacity-queued spawns, in order, as capacity frees.
+		startSpawnQueue(cronStop)
+
+		// Codex subscription-usage poller. Codex has no usage API wired into
+		// tclaude, so this lifts the 5h/weekly rate limits off Codex's local
+		// rollout files into an in-memory snapshot the dashboard reads beside
+		// the Claude figures. Cheap (only recently-touched rollouts are read)
+		// and a no-op when Codex isn't installed. Shares the daemon-wide stop
+		// channel.
+		startCodexUsagePoller(cronStop)
+
+		// Copilot live-usage sweep. Copilot's durable event log cannot carry a
+		// per-call token meter (the events that would are `ephemeral` and never
+		// written), but the CLI keeps the same accounting in its own SQLite store,
+		// which this reads STRICTLY read-only on a 2s tick — one batched query per
+		// COPILOT_HOME covering every live pane under it, never a connection per
+		// conversation. A host that doesn't run Copilot opens nothing at all, and
+		// every failure degrades to the durable-log follower rather than the
+		// daemon. Shares the daemon-wide stop channel.
+		startCopilotUsagePoller(cronStop)
+
+		// Codex app-server processes belong to their panes, not to agentd. Re-adopt
+		// surviving generations by proving their pid/socket/version/exact thread;
+		// the durable CAS in that sweep prevents concurrent daemon starts from both
+		// registering one generation. Until proof completes the selected drive
+		// remains fail-closed and holds mail.
+		if session.ValidateCodexNativeRegistrySetup() == nil {
+			if err := adoptLiveCodexProfilesIntoInstalledRegistry(); err != nil {
+				slog.Warn("adopt live generated Codex profiles into installed registry", "error", err)
+			}
+		}
+		if err := session.ReconcileCodexNativePermissionRegistry(); err != nil {
+			slog.Warn("reconcile native Codex permission registry", "error", err)
+		}
+		startCodexAppServerRecovery(cronStop)
+
+		// Copilot model-catalog mirror. The send-keys drive cannot ask its pane for
+		// model capabilities, so this refreshes Copilot's authenticated remote
+		// catalog once at startup and hourly, keeping a 24-hour last-known-good
+		// snapshot in tclaude's SQLite database. Missing optional CLIs are an info-
+		// only no-op; installed but unauthenticated/broken tooling logs as an error.
+		startCopilotModelCatalogMirror(cronStop)
+		// Copilot exposes its finite monthly premium-request allowance through the
+		// authenticated account.getQuota RPC. Retain a 15-minute account-wide
+		// history for the Usage tab and the Groups top-bar glance.
+		startCopilotQuotaPoller(cronStop)
+
+		// Live conv_index monitor. One fsnotify watcher over
+		// ~/.claude/projects/ keeps the conv_index SQLite cache fresh as
+		// conversation .jsonl files change, so the dashboard (and any other
+		// reader) can trust cached rows instead of re-stat+reparsing each
+		// .jsonl on every access. Shares the daemon-wide stop channel.
+		startConvMonitor(cronStop)
+
+		// Web Push: send the pushes notifications queue for the operator's
+		// subscribed devices (push.go).
+		startPushSender(cronStop)
+
+		// Codex writes app-tool "Always allow" choices into the active -p config
+		// profile. For tclaude's launch-unique managed profiles that file is
+		// temporary, so watch verified profile additions and promote only those
+		// explicit choices into the persistent Codex config. The pane cleanup path
+		// performs the same reconciliation once more before deleting the profile.
+		startCodexApprovalMonitor(cronStop)
+
+		// Launch bootstrap scripts self-delete as their pane's first action; a
+		// pane killed before that leaves a stale script carrying the exported
+		// environment. Each launch sweeps too, but a startup sweep bounds a
+		// stranded script's lifetime by daemon restarts rather than by whenever
+		// the next launch happens to run.
+		session.SweepStaleLaunchScripts()
+		return nil
+	}
+	if restorehold.Held() {
+		announceRestoreHold(out)
+		restartOnRelease(cronStop)
+	} else if err := startWork(); err != nil {
 		return err
 	}
-	// Processes runtime: one bounded startup page plus a coarse fallback sweep.
-	// Each actively advancing run is claimed by exactly one daemon-owned drive;
-	// SQLite remains the only authoritative checkpoint writer.
-	startProcessRunRuntime(cronStop)
-
-	// Staged-spawn wave runner (JOH-244). Advances any in-flight deploy
-	// choreography: spawns each deferred wave once the prior wave's agents are
-	// up and idle (or a per-template max-wait cap fires). Restart-safe — the
-	// durable group_wave_choreography table is the whole state, re-armed on the
-	// first sweep. Shares the daemon-wide stop channel. See waves.go.
-	startWaveChoreographyRunner(cronStop)
-
-	// agent_sudo_grants housekeeping. Hard-deletes expired rows
-	// older than sudoGrantsRetention so the table stays bounded.
-	// Shares the same stop channel — both sweeps shut down together
-	// when the daemon quits.
-	startSudoGrantsCleanup(cronStop)
-	// The last run's --ask-human prompts died with it: their board questions
-	// close (taskboard_mirror.go).
-	sweepMirroredApprovals()
-	migrateStewardDefaultPermissions(cfg)
-	reconcileStewardAccess(cfg)
-	startOneShotDirectoryCleanup(cronStop)
-
-	// audit_log retention sweep (JOH-268). Hard-deletes audit rows older
-	// than the configured retention window (default 30 days) so the command
-	// trail stays bounded. Shares the daemon-wide stop channel. See
-	// audit_cleanup.go.
-	startAuditLogCleanup(cronStop)
-
-	// Pages saved with a group that the last run left open have no stage
-	// now: they show as closed and reopen on request (pages_saved.go).
-	closeSavedPagesAtStart()
-
-	// Subscription usage history retention. The current-value caches stay
-	// untouched; only 15-minute graph samples older than the default 90-day
-	// window are removed. See usage_history_cleanup.go.
-	startSubscriptionUsageCleanup(cronStop)
-
-	// Unread-message reminder sweep. Re-nudges an online, idle, non-retired
-	// agent every ~10 minutes about a delivered message it hasn't read yet;
-	// a pane blocked on a permission/elicitation dialog is left alone until
-	// it clears. Shares the daemon-wide stop channel. See unread_reminder.go.
-	startUnreadReminderSweep(cronStop)
-
-	// Long-horizon retired-agent cleanup (JOH-269). OPT-IN: when the human
-	// enables agent.retired_cleanup, permanently deletes agents/convs that
-	// have been retired longer than the configured window (~1 year by
-	// default). Off by default — retire stays the non-destructive half of
-	// cleanup. Shares the daemon-wide stop channel. See retired_cleanup.go.
-	startRetiredAgentCleanup(cronStop)
-
-	// Session reaper. Sweeps for sessions whose tmux session + process
-	// are gone and stamps status=exited — a crashed or kill -9'd agent
-	// fires no SessionEnd hook, so without this its row would stay
-	// frozen at its last hook status. Shares the daemon-wide stop
-	// channel.
-	startSessionReaper(cronStop)
-	startAgentRecovery(cronStop)
-
-	// Export-job housekeeping (JOH-265). Times out requested/running export
-	// jobs whose agent never delivered, and TTL-prunes terminal jobs + their
-	// on-disk artifacts under ~/.tclaude/exports. Shares the stop channel.
-	startExportJobsCleanup(cronStop)
-	startHumanMessageAttachmentCleanup(cronStop)
-	startAgentMessageAttachmentCleanup(cronStop)
-	startPiWalledAuthSync(cronStop)
-
-	// Pending-spawn sweeper. Finishes enrollment for non-blocking spawns
-	// whose conv-id materialised only after the spawn returned PENDING —
-	// the JOH-205 inc2 back-fill: a Codex held behind a startup gate
-	// (untrusted dir / new-hooks-config / OpenAI auth modal) takes no first
-	// turn, so its conv-id never appears synchronously; once the operator
-	// clears the gate and the first turn lands, this sweep enrolls the agent
-	// and drops the pending_spawns row. Restart-safe. Shares the daemon-wide
-	// stop channel.
-	startPendingSpawnSweeper(cronStop)
-
-	// Group task board housekeeping: archives and purges done and dropped
-	// tasks, hourly. Does nothing while features.taskboard is off.
-	startTaskboardSweep(cronStop)
-	startTaskboardIdleSweep(cronStop)
-
-	// Size-based rotation of ~/.tclaude/output.log. agentd holds the
-	// log fd for its whole life, so rotation renames the file and
-	// reopens a fresh one in-process. Shares the daemon-wide stop
-	// channel. See logrotate.go.
-	startLogRotation(cronStop, common.ActiveLogRotator(), cfg)
-
-	// Plugin status checker. Re-probes every plugins.json step-check
-	// each minute and caches the results, so the dashboard's Plugins
-	// tab + warning badge stay fresh without the 2s snapshot poll ever
-	// spawning a subprocess. Shares the daemon-wide stop channel.
-	startPluginChecker(cronStop)
-
-	// Tells the operator when an external steward's credential runs out with its
-	// workers still running. Shares the daemon-wide stop channel.
-	startExternalStewardExpiryWatch(cronStop)
-
-	// Says in Messages when agentd started without the login shell's
-	// environment (serve_login_env.go).
-	reportLoginEnvFailure()
-
-	// One cross-repository PR poll feeds the footer and every Groups PR badge.
-	// The GraphQL response carries open/recent state plus CI rollups into the
-	// canonical per-PR caches; the 2s snapshot only reads those shared caches.
-	startAuthoredOpenPRPoller(cronStop)
-	startTrackedPRAuthorsPoller(cronStop)
-	// The GitLab counterpart for the footer's Open MRs indicator: one GraphQL
-	// query per configured instance, every 30 seconds (openmrs.go).
-	startAuthoredOpenMRPoller(cronStop)
-
-	// Subscription-usage poller. Disabled by default; when
-	// usage.poll_anthropic_api is enabled it keeps the SQLite usage_cache
-	// row fresh via the Anthropic usage API even when no Claude Code
-	// statusbar is running to populate it. Shares the daemon-wide stop
-	// channel.
-	startUsagePoller(cronStop)
-	startCostOpeningRefresher(cronStop)
-	startUsageFleetPoller(cronStop)
-	startHostMetricsPoller(cronStop)
-	// Launches capacity-queued spawns, in order, as capacity frees.
-	startSpawnQueue(cronStop)
-
-	// Codex subscription-usage poller. Codex has no usage API wired into
-	// tclaude, so this lifts the 5h/weekly rate limits off Codex's local
-	// rollout files into an in-memory snapshot the dashboard reads beside
-	// the Claude figures. Cheap (only recently-touched rollouts are read)
-	// and a no-op when Codex isn't installed. Shares the daemon-wide stop
-	// channel.
-	startCodexUsagePoller(cronStop)
-
-	// Copilot live-usage sweep. Copilot's durable event log cannot carry a
-	// per-call token meter (the events that would are `ephemeral` and never
-	// written), but the CLI keeps the same accounting in its own SQLite store,
-	// which this reads STRICTLY read-only on a 2s tick — one batched query per
-	// COPILOT_HOME covering every live pane under it, never a connection per
-	// conversation. A host that doesn't run Copilot opens nothing at all, and
-	// every failure degrades to the durable-log follower rather than the
-	// daemon. Shares the daemon-wide stop channel.
-	startCopilotUsagePoller(cronStop)
-
-	// Codex app-server processes belong to their panes, not to agentd. Re-adopt
-	// surviving generations by proving their pid/socket/version/exact thread;
-	// the durable CAS in that sweep prevents concurrent daemon starts from both
-	// registering one generation. Until proof completes the selected drive
-	// remains fail-closed and holds mail.
-	if session.ValidateCodexNativeRegistrySetup() == nil {
-		if err := adoptLiveCodexProfilesIntoInstalledRegistry(); err != nil {
-			slog.Warn("adopt live generated Codex profiles into installed registry", "error", err)
-		}
-	}
-	if err := session.ReconcileCodexNativePermissionRegistry(); err != nil {
-		slog.Warn("reconcile native Codex permission registry", "error", err)
-	}
-	startCodexAppServerRecovery(cronStop)
-
-	// Copilot model-catalog mirror. The send-keys drive cannot ask its pane for
-	// model capabilities, so this refreshes Copilot's authenticated remote
-	// catalog once at startup and hourly, keeping a 24-hour last-known-good
-	// snapshot in tclaude's SQLite database. Missing optional CLIs are an info-
-	// only no-op; installed but unauthenticated/broken tooling logs as an error.
-	startCopilotModelCatalogMirror(cronStop)
-	// Copilot exposes its finite monthly premium-request allowance through the
-	// authenticated account.getQuota RPC. Retain a 15-minute account-wide
-	// history for the Usage tab and the Groups top-bar glance.
-	startCopilotQuotaPoller(cronStop)
 
 	// Copilot API reconnect. Handles live in process memory, so this daemon
 	// starts with none while every `copilot --ui-server` pane from before the
@@ -907,33 +948,9 @@ func runServe(p *serveParams) error {
 	// TCL-1058 those conversations HOLD their messages rather than falling back
 	// to keystrokes, so without this they stay mute until somebody relaunches
 	// them. One-shot rather than a sweep: there is no drop to observe, only
-	// state that does not exist yet. See copilot_api_reconnect.go.
+	// state that does not exist yet. A restored database has no such
+	// conversations, held or not. See copilot_api_reconnect.go.
 	startCopilotAPIReconnect(cronStop)
-
-	// Live conv_index monitor. One fsnotify watcher over
-	// ~/.claude/projects/ keeps the conv_index SQLite cache fresh as
-	// conversation .jsonl files change, so the dashboard (and any other
-	// reader) can trust cached rows instead of re-stat+reparsing each
-	// .jsonl on every access. Shares the daemon-wide stop channel.
-	startConvMonitor(cronStop)
-
-	// Web Push: send the pushes notifications queue for the operator's
-	// subscribed devices (push.go).
-	startPushSender(cronStop)
-
-	// Codex writes app-tool "Always allow" choices into the active -p config
-	// profile. For tclaude's launch-unique managed profiles that file is
-	// temporary, so watch verified profile additions and promote only those
-	// explicit choices into the persistent Codex config. The pane cleanup path
-	// performs the same reconciliation once more before deleting the profile.
-	startCodexApprovalMonitor(cronStop)
-
-	// Launch bootstrap scripts self-delete as their pane's first action; a
-	// pane killed before that leaves a stale script carrying the exported
-	// environment. Each launch sweeps too, but a startup sweep bounds a
-	// stranded script's lifetime by daemon restarts rather than by whenever
-	// the next launch happens to run.
-	session.SweepStaleLaunchScripts()
 
 	// Online conversations are enrolled as agents by the session reaper's
 	// continuous liveness sweep (its first tick fires immediately at

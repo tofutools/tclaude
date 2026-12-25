@@ -33,6 +33,7 @@ const CopilotName = "copilot"
 func init() {
 	Register(&Harness{
 		Name:                      CopilotName,
+		Backup:                    copilotBackup,
 		DisplayName:               "GitHub Copilot CLI",
 		MailMidTurn:               true,
 		AvailabilityCredentialEnv: []string{"COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"},
