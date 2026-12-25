@@ -10,4 +10,6 @@ runs:
     - name: Check free space and the Go build cache
       if: runner.environment == 'self-hosted'
       shell: bash
+      env:
+        TCLAUDE_CI_CLEAR_TEMP: 'yes'
       run: scripts/ci/self-hosted-runner.sh

@@ -10,6 +10,8 @@
 #   filled the disk.
 # - In both, entries not used for a day are removed. If CI's own is still over
 #   CACHE_LIMIT_GB, those not used for 3 hours go too.
+# - What stopped builds and tests left in the account's temp folder is removed
+#   after 3 days; see clear_temp_folder.py. It runs only when the action asks.
 # - With less than MIN_FREE_GB free the job stops here with one clear line,
 #   not somewhere in the middle with a strange failure.
 #
@@ -69,6 +71,10 @@ echo "Free space: $(free_gb) GB"
 print_sizes "$work" "$work/_tool" "$HOME/go/pkg/mod" "$cache" "$shared_cache"
 echo "The account's temp folder:"
 python3 "$(dirname "$0")/temp_folder_summary.py" "${TMPDIR:-/tmp}" "$sizes_seconds" || true
+if [ -n "${TMPDIR:-}" ]; then
+  echo "Of these, what stopped builds and tests left there more than 3 days ago:"
+  python3 "$(dirname "$0")/clear_temp_folder.py" "$TMPDIR" 20 || true
+fi
 
 for dir in "$cache" "$shared_cache"; do
   if [ -d "$dir" ]; then remove_unused "$dir" 24; fi
