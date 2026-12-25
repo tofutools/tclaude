@@ -17,21 +17,40 @@ async function drafting(t) {
   return createDrafts({ uuid: () => `key-${++n}` });
 }
 
-test('a post sent again after a failure keeps its key; written anew it gets another', async (t) => {
+test('the same post after a failure keeps its key, however the field came to say it', async (t) => {
   const drafts = await drafting(t);
   const sent = [];
-  let failing = true;
-  const send = () => drafts.send('c', { channel: 'c', thread: '' }, async ({ key, body }) => { sent.push([key, body]); if (failing) throw new Error('down'); });
+  const send = () => drafts.send('c', { channel: 'c', thread: '' }, async ({ key, body }) => { sent.push([key, body]); throw new Error('down'); });
   drafts.change('c', { text: '\n    code\n' });
-  await send();
+  assert.equal(await send(), false);
   assert.equal(drafts.of('c').value.error, 'down');
   await send();
-  drafts.change('c', { text: '' });
-  drafts.change('c', { text: '    code' });
-  failing = false;
+  drafts.change('c', { asking: true, ask: 'agt_a' });
+  drafts.change('c', { asking: false, ask: '' });
+  drafts.change('c', { text: '    code\n\n' });
   await send();
-  assert.deepEqual(sent, [['key-1', '    code'], ['key-1', '    code'], ['key-2', '    code']]);
+  drafts.change('c', { text: 'other' });
+  await send();
+  drafts.change('c', { text: '    code' });
+  await send();
+  assert.deepEqual(sent, [['key-1', '    code'], ['key-1', '    code'], ['key-1', '    code'], ['key-2', 'other'], ['key-1', '    code']]);
+});
+
+test('a field that was emptied, or whose post is in, starts a new post', async (t) => {
+  const drafts = await drafting(t);
+  const keys = [];
+  let failing = true;
+  const send = () => drafts.send('c', {}, async ({ key }) => { keys.push(key); if (failing) throw new Error('down'); });
+  drafts.change('c', { text: 'ok' });
+  await send();
+  drafts.change('c', { text: '' });
+  drafts.change('c', { text: 'ok' });
+  failing = false;
+  assert.equal(await send(), true);
   assert.equal(drafts.of('c').value.text, '');
+  drafts.change('c', { text: 'ok' });
+  await send();
+  assert.deepEqual(keys, ['key-1', 'key-2', 'key-3']);
 });
 
 test('a post on its way is not sent twice, and a question needs somebody', async (t) => {
@@ -46,6 +65,9 @@ test('a post on its way is not sent twice, and a question needs somebody', async
   const first = drafts.send('c', {}, post);
   await drafts.send('c', {}, post);
   assert.equal(drafts.of('c').value.busy, true);
+  drafts.change('c', { text: 'changed' });
+  drafts.addFiles('c', () => [{ id: 1 }]);
+  assert.deepEqual([drafts.of('c').value.text, drafts.of('c').value.files], ['x', []], 'a post on its way takes no change');
   release();
   await first;
   assert.equal(count, 1);
@@ -67,4 +89,12 @@ test('a name that reached nobody is told, and a failed change without a form too
   await actions.setDone('po_1', true);
   assert.match(told[0], /@nobody/);
   assert.equal(told[1], 'archived');
+});
+
+test('without an answer the post may be in; without a token its files are not', async (t) => {
+  const { actions } = await setup(t, { post: async () => { throw new TypeError('Failed to fetch'); } }, { upload: async () => '' });
+  await assert.rejects(actions.send({ channel: 'c', body: 'x' }), (error) => error.unsure === true);
+  await assert.rejects(actions.send({ channel: 'c', body: 'x', files: [{ id: 1, name: 'a', file: new File(['x'], 'a') }] }), /could not be uploaded/);
+  const refused = await setup(t, { post: async () => { throw Object.assign(new Error('no'), { status: 409 }); } });
+  await assert.rejects(refused.actions.send({ channel: 'c', body: 'x' }), (error) => error.unsure === false);
 });

@@ -142,6 +142,7 @@ body.has-chat #tab-chat.active,
 .chat-ask { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 12.5px; }
 .chat-ask .agent-combobox { flex: 0 1 240px; }
 .chat-ask .filter-combobox-list { top: auto; bottom: 100%; }
+.chat-unsent span { color: var(--ui-text); white-space: pre-wrap; user-select: text; }
 .chat-read-only { flex: none; margin: 0; padding: 12px 16px; border-top: 1px solid var(--chat-line); color: var(--ui-muted); font-size: 12.5px; }
 
 /* One pane at a time where they do not fit beside each other */

@@ -38,7 +38,11 @@ export function channelFacts(channel, snapshot) {
 // Bottom is where a pane is written in, or why it is not.
 function Bottom({ channel, thread = '', placeholder, writing, endRef }) {
   if (!channel) return null;
-  if (!canWrite(channel)) return html`<p class="chat-read-only">This channel is archived. It can be read, not written in.</p>`;
+  if (!canWrite(channel)) {
+    const { text } = writing.drafts.of(thread || channel.id).value;
+    return html`<div class="chat-read-only">This channel is archived. It can be read, not written in.
+      ${text.trim() && html`<div class="chat-unsent">Not sent: <span>${text}</span></div>`}</div>`;
+  }
   return html`<${Composer} channel=${channel.id} thread=${thread} placeholder=${placeholder} ...${writing} onSend=${() => endRef.current?.()} />`;
 }
 

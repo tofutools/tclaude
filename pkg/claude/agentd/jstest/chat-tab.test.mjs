@@ -177,3 +177,21 @@ test('the field is still busy when its channel is opened again, and empties when
   assert.equal(box().value, '');
   await mounted.unmount();
 });
+
+test('no name is taken while a post is on its way, and a failure is told after leaving', async (t) => {
+  let fail;
+  const told = [];
+  const { harness, root, settle, mounted } = await setup(t, { actions: { takesFiles: false, notify: (text) => told.push(text), send: () => new Promise((_, reject) => { fail = reject; }) } });
+  const box = root.querySelector('.chat-channel-pane .chat-composer textarea');
+  await type(harness, box, 'ask @bo');
+  assert.equal(root.querySelectorAll('.chat-names li').length, 1);
+  await harness.act(() => getByRole(root.querySelector('.chat-channel-pane'), 'button', { name: 'Send' }).click());
+  assert.equal(root.querySelectorAll('.chat-names li').length, 0);
+  await harness.act(() => box.dispatchEvent(new harness.window.Event('click', { bubbles: true })));
+  assert.equal(root.querySelectorAll('.chat-names li').length, 0);
+  await harness.act(() => root.querySelectorAll('.chat-channel')[1].click());
+  await harness.act(() => fail(new Error('down')));
+  await settle();
+  assert.match(told[0], /# web\) was not confirmed/);
+  await mounted.unmount();
+});

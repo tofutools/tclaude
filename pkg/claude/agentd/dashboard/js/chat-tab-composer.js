@@ -44,10 +44,15 @@ export function Composer({ channel, thread = '', placeholder, people, members, a
   const send = async () => {
     if (busy || empty) return;
     onSend();
-    await drafts.send(at, { channel, thread }, actions.send);
+    const settled = await drafts.send(at, { channel, thread }, actions.send);
+    if (!root.current) {
+      // The field went meanwhile, and its error is seen by nobody.
+      if (!settled) actions.notify(`Your post (${placeholder}) was not confirmed. It is still in its field.`, true);
+      return;
+    }
     // The Send button had the focus and was switched off.
     const { activeElement, body } = globalThis.document;
-    if (!activeElement || activeElement === body || root.current?.contains(activeElement)) box.current?.focus();
+    if (!activeElement || activeElement === body || root.current.contains(activeElement)) box.current?.focus();
   };
 
   const id = `chat-write-${at}`;

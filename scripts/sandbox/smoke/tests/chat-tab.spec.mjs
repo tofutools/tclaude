@@ -166,3 +166,22 @@ test('asking somebody, answering in the thread, and marking it done', async ({ p
   await page.getByRole('button', { name: 'Reopen' }).click();
   await expect(page.locator('.chat-thread-pane .chat-status-done')).toHaveCount(0);
 });
+
+test('a post whose answer was lost is there once after sending it again', async ({ page }) => {
+  await open(page, 'releases');
+  let lost = 0;
+  await page.route('**/v1/chat/posts', async (route) => {
+    if (lost) { await route.continue(); return; }
+    lost += 1;
+    await route.fetch(); // the daemon stores it
+    await route.abort();
+  });
+  await field(page).fill('Only one of me');
+  await field(page).press('Enter');
+  await expect(page.locator('.chat-composer [role="alert"]')).toContainText('may be there already');
+  await expect(field(page)).toHaveValue('Only one of me');
+  await field(page).press('Enter');
+  await expect(field(page)).toHaveValue('');
+  await page.reload();
+  await expect(page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'Only one of me' })).toHaveCount(1);
+});

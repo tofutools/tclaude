@@ -18,10 +18,11 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
   const caret = useRef(null); // where to put it after a name was written
   const [query, setQuery] = useState(null);
   const [active, setActive] = useState(0);
-  const choices = query ? mentionChoices(people, query.query) : [];
+  const choices = query && !readOnly ? mentionChoices(people, query.query) : [];
   const listId = `${id}-names`;
 
   const look = () => {
+    if (readOnly) return;
     const box = input.current;
     const next = box.selectionStart === box.selectionEnd ? mentionQuery(box.value, box.selectionStart) : null;
     if (next?.from !== query?.from || next?.query !== query?.query) setActive(0);
