@@ -480,3 +480,27 @@ func TestAnUnreadableRecordIsNone(t *testing.T) {
 	require.Error(t, err)
 	assert.True(t, state.LastSuccess.IsZero())
 }
+
+// pi's own session folder named outright, with a link at either level.
+func TestRestoreOfALinkedFolderInsideAnother(t *testing.T) {
+	for _, linked := range []string{".pi/agent", ".pi/agent/sessions"} {
+		t.Run(linked, func(t *testing.T) {
+			home := newFleet(t, "/w")
+			write(t, home, ".pi/agent/sessions/p/a.jsonl", "{}")
+			write(t, home, ".pi/agent/settings.json", "{}")
+			other := filepath.Join(testutil.CanonicalTempDir(t), "elsewhere")
+			require.NoError(t, os.Rename(filepath.Join(home, linked), other))
+			require.NoError(t, os.Symlink(other, filepath.Join(home, linked)))
+			t.Setenv("PI_CODING_AGENT_SESSION_DIR", filepath.Join(home, ".pi/agent/sessions"))
+			store := &fleetbackuptest.Store{AllowOutside: true}
+			_, err := fleetbackup.Run(t.Context(), settings(config.BackupConfig{}), store)
+			require.NoError(t, err)
+			target := testutil.CanonicalTempDir(t)
+			_, err = fleetbackup.Restore(t.Context(), store, fleetbackup.RestoreOptions{Home: target})
+			require.NoError(t, err)
+			restored := filesUnder(t, target)
+			assert.Contains(t, restored, ".pi/agent/sessions/p/a.jsonl")
+			assert.Contains(t, restored, ".pi/agent/settings.json")
+		})
+	}
+}

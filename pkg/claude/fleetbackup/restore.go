@@ -488,6 +488,13 @@ func unpack(ctx context.Context, store Store, snapshot string, m Manifest, work 
 	// The outer folders first, so that one inside another finds its place.
 	slices.SortFunc(moved, func(a, b Root) int { return strings.Compare(a.Dest, b.Dest) })
 	for i, r := range moved {
+		// pi's session folder may be named although it is inside pi's folder.
+		if slices.ContainsFunc(moved, func(outer Root) bool {
+			rel, ok := inside(filepath.FromSlash(outer.Dest), filepath.FromSlash(r.Dest))
+			return ok && filepath.Join(outer.Source, filepath.FromSlash(rel)) == r.Source
+		}) {
+			continue
+		}
 		out := filepath.Join(work, fmt.Sprintf("moved-%d", i))
 		base := filepath.Base(r.Source)
 		if err := store.Restore(ctx, snapshot, filepath.Dir(r.Source), []string{base}, out); err != nil {
@@ -499,6 +506,12 @@ func unpack(ctx context.Context, store Store, snapshot string, m Manifest, work 
 		}
 		if !change.own(target) {
 			return fmt.Errorf("restore %s: a link leads out of the backup", r.Dest)
+		}
+		// An outer folder may have the link that led to this one.
+		if info, err := os.Lstat(target); err == nil && info.Mode()&os.ModeSymlink != 0 {
+			if err := os.Remove(target); err != nil {
+				return err
+			}
 		}
 		if err := os.Rename(filepath.Join(out, base), target); err != nil {
 			return fmt.Errorf("restore %s: %w", r.Dest, err)
