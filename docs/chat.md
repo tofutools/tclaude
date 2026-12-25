@@ -212,6 +212,8 @@ themselves. The tab's badge counts the threads that wait for you.
   an answer in a thread. An amber number counts the new posts that name or ask
   you; for an answer it stays until you open its thread. The same in every
   browser. Automatic notices count only when they name you.
+- In the channel, a line **New** is above the first post you had not seen.
+  **↑ To the first new post** goes there when it is further up.
 - **Waiting for you**, above the channels, lists the open questions to you, the
   longest waiting first, and under them those that wait for somebody else.
 - Automatic notices are folded into one line. One that names somebody is not.

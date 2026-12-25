@@ -47,7 +47,7 @@ export function ChatTab({ state, snapshot, actions }) {
   return html`<div class="chat-tab" data-view=${thread ? 'thread' : channel ? 'channel' : onWaiting ? 'waiting' : 'list'} onKeyDown=${onKeyDown}>
     <${ChannelList} list=${state.list.value} current=${channel || state.page.value} waiting=${snapshot.value?.chat?.waiting || 0} hrefOf=${(id) => toPath(chatLocation(id))}
       onOpen=${(id) => state.show({ channel: id })} onWaiting=${() => state.show({ page: CHAT_WAITING })} onRetry=${state.retry} />
-    ${feed ? html`<${ChannelPane} key=${channel} channel=${state.channel.value} feed=${feed} snapshot=${snapshot.value} openThread=${thread}
+    ${feed ? html`<${ChannelPane} key=${channel} channel=${state.channel.value} feed=${feed} fresh=${state.fresh.value} snapshot=${snapshot.value} openThread=${thread}
       onThread=${(post) => state.show({ channel, thread: post === thread ? '' : post })} onBack=${state.leave} onRetry=${state.retry} writing=${writing} />`
       : onWaiting ? html`<${WaitingPane} waiting=${state.waiting.value} onOpen=${(id, post) => state.show({ channel: id, thread: post })} onBack=${state.leave} onRetry=${state.retry} />`
       : html`<div class="chat-pane chat-channel-pane">${state.list.value.channels.length > 0 && html`<p class="ui-empty chat-none">Pick a channel in the list.</p>`}</div>`}

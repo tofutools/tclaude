@@ -46,7 +46,7 @@ function Bottom({ channel, thread = '', placeholder, writing, endRef }) {
   return html`<${Composer} channel=${channel.id} thread=${thread} placeholder=${placeholder} ...${writing} onSend=${() => endRef.current?.()} />`;
 }
 
-export function ChannelPane({ channel, feed, snapshot, openThread, onThread, onBack, onRetry, writing }) {
+export function ChannelPane({ channel, feed, fresh, snapshot, openThread, onThread, onBack, onRetry, writing }) {
   const end = useRef(null);
   return html`<section class="chat-pane chat-channel-pane" aria-label=${channel ? `Channel ${channel.name}` : 'Channel'}>
     <div class="chat-head">
@@ -56,7 +56,7 @@ export function ChannelPane({ channel, feed, snapshot, openThread, onThread, onB
     </div>
     ${channel?.description && html`<p class="chat-description">${channel.description}</p>`}
     <${FeedState} feed=${feed} label="Posts" onRetry=${onRetry} />
-    ${feed.view.value.phase === 'ready' && html`<${PostList} feed=${feed} label=${`Posts in ${channel?.name || 'the channel'}`} openThread=${openThread} onThread=${onThread}
+    ${feed.view.value.phase === 'ready' && html`<${PostList} feed=${feed} fresh=${fresh} label=${`Posts in ${channel?.name || 'the channel'}`} openThread=${openThread} onThread=${onThread}
       writing=${canWrite(channel) ? writing : null} endRef=${end}
       empty=${html`<p class="ui-empty chat-none">Nothing here yet.</p>`} />
       <${Bottom} channel=${channel} placeholder=${`Message # ${channel?.name || ''}`} writing=${writing} endRef=${end} />`}
