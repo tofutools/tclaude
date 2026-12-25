@@ -150,7 +150,7 @@ func TestHostRouteHTTPPreview(t *testing.T) {
 	defer stream.Body.Close()
 	event := make([]byte, len("data: ready\n\n"))
 	_, err = io.ReadFull(stream.Body, event)
-	require.NoError(t, err)
+	require.NoError(t, err, "open leases: %d, publisher attached: %t", len(hostRoutesForRoute(route.ID)), GroupRouteBroker().PublisherAttached(route.ID))
 	require.Equal(t, "data: ready\n\n", string(event))
 	conn, err := net.DialTimeout("tcp4", lease.Endpoint, time.Second)
 	require.NoError(t, err)
