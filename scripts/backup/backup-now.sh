@@ -65,6 +65,17 @@ skip=()
 for db in "${live[@]}"; do
   mkdir -p "$stage/$(dirname "$db")"
   sqlite3 -readonly -cmd '.timeout 10000' "$db" "VACUUM INTO '$stage/$db'"
+  # OpenCode keeps logins in its database. Empty them in the copy, and repack
+  # it so that nothing of them stays in unused pages.
+  if [[ $db == *opencode*.db ]]; then
+    for c in account.access_token account.refresh_token control_account.access_token \
+      control_account.refresh_token credential.value session_share.secret; do
+      t=${c%.*} n=${c#*.}
+      [ "$(sqlite3 "$stage/$db" "select count(*) from pragma_table_info('$t') where name='$n'")" = 0 ] ||
+        sqlite3 "$stage/$db" "PRAGMA secure_delete=ON; UPDATE \"$t\" SET \"$n\"=''" >/dev/null
+    done
+    sqlite3 "$stage/$db" 'PRAGMA journal_mode=DELETE; VACUUM' >/dev/null
+  fi
   [ "$(sqlite3 -readonly "$stage/$db" 'pragma quick_check')" = ok ] ||
     { echo "the copy of $db failed its check" >&2; exit 1; }
   skip+=(--exclude="$HOME/$db" --exclude="$HOME/$db-wal" --exclude="$HOME/$db-shm")
@@ -76,7 +87,13 @@ for p in .tclaude .claude/projects .claude/file-history .claude/skills .claude/a
   .claude/settings.json .claude/CLAUDE.md .claude/history.jsonl \
   .codex/sessions .codex/session_index.jsonl .codex/history.jsonl .codex/config.toml \
   .codex/AGENTS.md .codex/hooks.json .codex/rules .codex/skills .codex/prompts \
-  .copilot .gemini .pi .local/share/opencode "$opencode_agents"; do
+  .copilot/session-state .copilot/settings.json .copilot/mcp-config.json .copilot/skills \
+  .copilot/hooks .copilot/agents .copilot/instructions .copilot/copilot-instructions.md \
+  .copilot/command-history-state.json \
+  .gemini/tmp .gemini/history .gemini/projects.json .gemini/settings.json .gemini/trustedFolders.json \
+  .gemini/GEMINI.md .gemini/memory.md .gemini/commands .gemini/extensions .gemini/skills \
+  .gemini/agents .gemini/policies .gemini/hooks \
+  .pi .local/share/opencode "$opencode_agents"; do
   [ -e "$p" ] || continue
   # restic would store a link, not what it points to.
   [ ! -L "$p" ] || echo "warning: $p is a link to $(readlink "$p"); only the link is backed up" >&2
@@ -88,14 +105,14 @@ done
 logins=()
 for root in .tclaude/pi-agent .tclaude/api .tclaude/data/pi-walled-agents "$opencode_agents" .copilot .gemini .pi .local/share/opencode .claude .codex; do
   for name in auth.json mcp-auth.json oauth.json oauth_creds.json .credentials.json \
-    mcp-oauth-tokens.json mcp-oauth-tokens-v2.json gemini-credentials.json google_accounts.json; do
+    mcp-oauth-tokens.json mcp-oauth-tokens-v2.json a2a-oauth-tokens.json gemini-credentials.json google_accounts.json; do
     logins+=(--exclude="$HOME/$root/**/$name")
   done
 done
-# Copilot writes its token to config.json where there is no keychain.
-for f in .copilot/config.json .gemini/.env .tclaude/data/claude-subscription.token \
-  .tclaude/data/harness-operations/credential-backups; do
-  logins+=(--exclude="$HOME/$f")
+# A launch script may hold the daemon's environment, API keys included.
+for f in claude-subscription.token '.claude-subscription-*' harness-operations/credential-backups \
+  launch-scripts exit-launch spawn-readiness opencode-launch-handshakes one-shot; do
+  logins+=(--exclude="$HOME/.tclaude/data/$f")
 done
 
 restic backup --tag tclaude-fleet \
