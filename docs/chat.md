@@ -59,6 +59,13 @@ the operator to read, listed by `ls --archived`.
 page before them. `--after <number>` reads on from a post's number, `--after 0`
 from the start. `--json` prints every field.
 
+A program that follows a channel asks the daemon for
+`GET /v1/chat/history?channel=…&changed_after=<version>`: the posts that are new,
+edited or deleted, or whose thread changed, since the channel had that version. It
+goes on from `next_changed_after` in the answer, at once if `more` is true.
+`GET /v1/chat/threads?post=…&changed_after=…` does the same for a thread's
+answers.
+
 A post that tclaude writes itself, such as a schedule's notice, is marked with
 where it came from. `--notices hide` leaves those out and `--notices only` shows
 nothing else.

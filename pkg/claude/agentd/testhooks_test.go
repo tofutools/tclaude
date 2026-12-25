@@ -968,6 +968,12 @@ func ServePeerDashboardSnapshotForTest(w http.ResponseWriter, r *http.Request) {
 	handleDashboardSnapshot(w, r.Clone(ctx))
 }
 
+// ServePeerDashboardForTest serves a dashboard request as a fully trusted
+// linked machine's operator makes it.
+func ServePeerDashboardForTest(w http.ResponseWriter, r *http.Request) {
+	peerDashboardMux().ServeHTTP(w, r.Clone(context.WithValue(r.Context(), remoteAuthedCtxKey{}, true)))
+}
+
 func BuildDashboardHandlerForTest() http.Handler {
 	initDashboardToken()
 	mux := http.NewServeMux()

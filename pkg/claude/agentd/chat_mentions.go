@@ -52,20 +52,41 @@ func chatParticipantName(id string) string {
 // channel is asked once for each.
 type chatNames struct {
 	channel *db.ChatChannel
-	// roster has the names folded.
-	roster []chatParticipant
-	reads  map[string]bool
+	roster  []chatRosterName
+	reads   map[string]bool
 }
 
-func newChatNames(c *db.ChatChannel) (*chatNames, error) {
+type chatRosterName struct {
+	chatParticipant
+	folded string
+}
+
+// newChatNames resolves names in the channel. before are those that an edited
+// post named: a name in it still means them, whatever they are called by now
+// and wherever they went.
+func newChatNames(c *db.ChatChannel, before []db.ChatMention) (*chatNames, error) {
 	roster, err := chatRoster(c)
 	if err != nil {
 		return nil, err
 	}
-	for i := range roster {
-		roster[i].Name = chatFold(roster[i].Name)
+	n := &chatNames{channel: c, reads: map[string]bool{}}
+	for _, m := range before {
+		if m.Participant == db.ChatEveryone {
+			continue
+		}
+		n.reads[m.Participant] = true
+		if m.Name != "" {
+			n.roster = append(n.roster, chatRosterName{chatParticipant{ID: m.Participant, Name: m.Name}, chatFold(m.Name)})
+		}
 	}
-	return &chatNames{channel: c, roster: roster, reads: map[string]bool{}}, nil
+	kept := n.roster
+	for _, p := range roster {
+		folded := chatFold(p.Name)
+		if p.ID == db.ChatOperator || !slices.ContainsFunc(kept, func(k chatRosterName) bool { return k.folded == folded }) {
+			n.roster = append(n.roster, chatRosterName{p, folded})
+		}
+	}
+	return n, nil
 }
 
 func (n *chatNames) canRead(id string) bool {
@@ -144,29 +165,29 @@ func chatNameEnds(rest string) bool {
 
 // find finds the participant at the start of text, which is folded and follows
 // an "@". The longest name wins; with several of the same name it is nobody.
-func (n *chatNames) find(text string) (id string, length int) {
+func (n *chatNames) find(text string) (who chatParticipant, length int) {
 	if m := chatAgentIDPattern.FindString(text); m != "" && chatNameEnds(text[len(m):]) {
 		if n.canRead(m) {
-			return m, len(m)
+			return chatParticipant{ID: m, Name: chatParticipantName(m)}, len(m)
 		}
-		return "", len(m)
+		return who, len(m)
 	}
 	for _, p := range n.roster {
-		name := p.Name
+		name := p.folded
 		if len(name) < length || !strings.HasPrefix(text, name) || !chatNameEnds(text[len(name):]) {
 			continue
 		}
 		switch {
 		case len(name) > length || p.ID == db.ChatOperator:
-			id, length = p.ID, len(name)
-		case id != db.ChatOperator && id != p.ID:
-			id = ""
+			who, length = p.chatParticipant, len(name)
+		case who.ID != db.ChatOperator && who.ID != p.ID:
+			who = chatParticipant{}
 		}
 	}
-	if id != "" && !n.canRead(id) {
-		return "", length
+	if who.ID != "" && !n.canRead(who.ID) {
+		who = chatParticipant{}
 	}
-	return id, length
+	return who, length
 }
 
 var (
@@ -239,12 +260,12 @@ func writeWithoutCodeSpans(out *strings.Builder, text string) {
 }
 
 // resolveChatMentions finds whom a post names. unresolved are the words after
-// an "@" that name nobody here, or more than one.
-func resolveChatMentions(body string, c *db.ChatChannel, everyone func() bool) (named, unresolved []string, err error) {
+// an "@" that name nobody here, or more than one. before is newChatNames's.
+func resolveChatMentions(body string, c *db.ChatChannel, before []db.ChatMention, everyone func() bool) (named []chatParticipant, unresolved []string, err error) {
 	if !strings.Contains(body, "@") {
 		return nil, nil, nil
 	}
-	names, err := newChatNames(c)
+	names, err := newChatNames(c, before)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -259,7 +280,8 @@ func resolveChatMentions(body string, c *db.ChatChannel, everyone func() bool) (
 		if r != '@' || before == '_' || before == '/' || before == '.' || before == '@' || before == '`' || unicode.IsLetter(before) || unicode.IsDigit(before) {
 			continue
 		}
-		id, length := "", 0
+		var who chatParticipant
+		length := 0
 		word := chatWordPattern.FindString(text)
 		if !chatNameEnds(text[len(word):]) {
 			word = ""
@@ -267,20 +289,20 @@ func resolveChatMentions(body string, c *db.ChatChannel, everyone func() bool) (
 		if word == db.ChatEveryone {
 			// Reserved, whatever an agent is called.
 			if length = len(word); everyone() {
-				id = word
+				who = chatParticipant{ID: word, Name: word}
 			}
-		} else if id, length = names.find(text); length == 0 {
+		} else if who, length = names.find(text); length == 0 {
 			length = len(word)
 		}
 		if length == 0 {
 			continue
 		}
-		if id == "" {
+		if who.ID == "" {
 			if word := "@" + text[:length]; !slices.Contains(unresolved, word) && len(unresolved) < chatMaxUnresolved {
 				unresolved = append(unresolved, word)
 			}
-		} else if !slices.Contains(named, id) {
-			named = append(named, id)
+		} else if !slices.ContainsFunc(named, func(p chatParticipant) bool { return p.ID == who.ID }) {
+			named = append(named, who)
 		}
 		text = text[length:]
 		prev = 'a'
@@ -290,20 +312,20 @@ func resolveChatMentions(body string, c *db.ChatChannel, everyone func() bool) (
 
 // resolveChatParticipant finds the one participant that ref means: a name, an
 // agent id or operator, with or without the "@".
-func resolveChatParticipant(ref string, c *db.ChatChannel) (string, error) {
+func resolveChatParticipant(ref string, c *db.ChatChannel) (chatParticipant, error) {
 	name := chatFold(strings.TrimPrefix(strings.TrimSpace(ref), "@"))
-	names, err := newChatNames(c)
+	names, err := newChatNames(c, nil)
 	if err != nil {
-		return "", err
+		return chatParticipant{}, err
 	}
-	id, length := names.find(name)
-	if id != "" && length == len(name) {
-		return id, nil
+	who, length := names.find(name)
+	if who.ID != "" && length == len(name) {
+		return who, nil
 	}
 	if length == len(name) && length > 0 && !strings.HasPrefix(name, "agt_") {
-		return "", &chatRefError{status: http.StatusConflict, code: "ambiguous",
+		return chatParticipant{}, &chatRefError{status: http.StatusConflict, code: "ambiguous",
 			message: "several agents here are called " + ref + ", or it cannot read the channel; use its agent id"}
 	}
-	return "", &chatRefError{status: http.StatusNotFound, code: "not_found",
+	return chatParticipant{}, &chatRefError{status: http.StatusNotFound, code: "not_found",
 		message: "nobody in this channel is called " + ref}
 }

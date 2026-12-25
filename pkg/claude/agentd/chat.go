@@ -17,17 +17,34 @@ const (
 	chatPageMax     = 200
 )
 
+// chatRoutes are served to agents and the CLI on the daemon's socket, and to
+// the operator's dashboard.
+var chatRoutes = []struct {
+	pattern string
+	handler func(http.ResponseWriter, *http.Request, chatCaller)
+}{
+	{"GET /v1/chat/channels", handleChatChannels},
+	{"POST /v1/chat/channels", handleChatChannelCreate},
+	{"PATCH /v1/chat/channels", handleChatChannelEdit},
+	{"GET /v1/chat/history", handleChatHistory},
+	{"POST /v1/chat/posts", handleChatPost},
+	{"PATCH /v1/chat/posts", handleChatPostEdit},
+	{"DELETE /v1/chat/posts", handleChatPostDelete},
+	{"GET /v1/chat/threads", handleChatThread},
+	{"PATCH /v1/chat/threads", handleChatThreadState},
+	{"GET /v1/chat/waiting", handleChatWaiting},
+}
+
 func registerChatRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /v1/chat/channels", chatRoute(handleChatChannels))
-	mux.HandleFunc("POST /v1/chat/channels", chatRoute(handleChatChannelCreate))
-	mux.HandleFunc("PATCH /v1/chat/channels", chatRoute(handleChatChannelEdit))
-	mux.HandleFunc("GET /v1/chat/history", chatRoute(handleChatHistory))
-	mux.HandleFunc("POST /v1/chat/posts", chatRoute(handleChatPost))
-	mux.HandleFunc("PATCH /v1/chat/posts", chatRoute(handleChatPostEdit))
-	mux.HandleFunc("DELETE /v1/chat/posts", chatRoute(handleChatPostDelete))
-	mux.HandleFunc("GET /v1/chat/threads", chatRoute(handleChatThread))
-	mux.HandleFunc("PATCH /v1/chat/threads", chatRoute(handleChatThreadState))
-	mux.HandleFunc("GET /v1/chat/waiting", chatRoute(handleChatWaiting))
+	for _, route := range chatRoutes {
+		mux.HandleFunc(route.pattern, chatRoute(route.handler))
+	}
+}
+
+func registerDashboardChatRoutes(mux *http.ServeMux) {
+	for _, route := range chatRoutes {
+		mux.HandleFunc(route.pattern, dashboardProcessRoute(chatRoute(route.handler)))
+	}
 }
 
 type chatChannelJSON struct {
@@ -71,10 +88,22 @@ type chatPostJSON struct {
 	EditedAt  string `json:"edited_at,omitempty"`
 	DeletedAt string `json:"deleted_at,omitempty"`
 	Version   int64  `json:"version"`
-	// Mentions are the participants it names, "channel" for everybody.
-	Mentions []string `json:"mentions,omitempty"`
+	// Mentions are the participants it names, as they were called then, with
+	// the id "channel" for everybody.
+	Mentions []chatParticipant `json:"mentions,omitempty"`
 	// State is the thread's that starts at this post, when it has one.
 	State *chatThreadJSON `json:"state,omitempty"`
+}
+
+func chatMentionViews(mentions []db.ChatMention) []chatParticipant {
+	out := []chatParticipant{}
+	for _, m := range mentions {
+		if m.Name == "" {
+			m.Name = chatParticipantName(m.Participant)
+		}
+		out = append(out, chatParticipant{ID: m.Participant, Name: m.Name})
+	}
+	return out
 }
 
 func chatPostViews(posts []*db.ChatPost) ([]chatPostJSON, error) {
@@ -90,7 +119,7 @@ func chatPostViews(posts []*db.ChatPost) ([]chatPostJSON, error) {
 	for _, p := range posts {
 		view := chatPostJSON{ID: p.ID, ChannelID: p.ChannelID, Seq: p.Seq, Thread: p.RootID, Author: p.Author, AuthorName: p.AuthorName,
 			Body: p.Body, Source: p.Source, CreatedAt: rfc3339(p.CreatedAt), EditedAt: rfc3339(p.EditedAt),
-			DeletedAt: rfc3339(p.DeletedAt), Version: p.Version, Mentions: mentions[p.ID]}
+			DeletedAt: rfc3339(p.DeletedAt), Version: p.Version, Mentions: chatMentionViews(mentions[p.ID])}
 		if t, ok := threads[p.ID]; ok {
 			view.State = new(chatThreadView(t))
 		}
@@ -333,21 +362,52 @@ func chatPage(page db.ChatPostPage, list func(db.ChatPostPage) ([]*db.ChatPost, 
 	return posts, more, err
 }
 
-// handleChatHistory serves a page of a channel's posts, the oldest first.
-func handleChatHistory(w http.ResponseWriter, r *http.Request, by chatCaller) {
+// chatPageAnswer answers with a page of the channel's own posts, or with
+// rootID of that thread's replies, under name. With changed_after= the page is
+// what changed after that version.
+func chatPageAnswer(w http.ResponseWriter, r *http.Request, c *db.ChatChannel, rootID, name string, out map[string]any) {
 	page, ok := chatPageOf(w, r)
 	if !ok {
 		return
 	}
+	q := r.URL.Query()
+	var posts []chatPostJSON
+	var more bool
+	var err error
+	if q.Has("changed_after") {
+		after, badErr := strconv.ParseInt(q.Get("changed_after"), 10, 64)
+		if badErr != nil || after < 0 || q.Has("before") || q.Has("after") || q.Has("notices") {
+			writeError(w, http.StatusBadRequest, "invalid_arg", "changed_after is a channel's version, without before, after or notices")
+			return
+		}
+		var found []*db.ChatPost
+		var next int64
+		if found, next, more, err = db.ListChatChanges(c, rootID, after, page.Limit); err == nil {
+			out["next_changed_after"] = next
+			posts, err = chatPostViews(found)
+		}
+	} else {
+		posts, more, err = chatPage(page, func(p db.ChatPostPage) ([]*db.ChatPost, error) {
+			if rootID != "" {
+				return db.ListChatReplies(rootID, p)
+			}
+			return db.ListChatPosts(c.ID, p)
+		})
+	}
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	out["channel"], out[name], out["more"] = chatChannelView(c), posts, more
+	writeJSON(w, http.StatusOK, out)
+}
+
+// handleChatHistory serves a page of a channel's posts, the oldest first.
+func handleChatHistory(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	c, err := resolveChatChannel(r, by, r.URL.Query().Get("channel"), false)
 	if err != nil {
 		writeChatError(w, err)
 		return
 	}
-	posts, more, err := chatPage(page, func(p db.ChatPostPage) ([]*db.ChatPost, error) { return db.ListChatPosts(c.ID, p) })
-	if err != nil {
-		writeChatError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"channel": chatChannelView(c), "posts": posts, "more": more})
+	chatPageAnswer(w, r, c, "", "posts", map[string]any{})
 }

@@ -276,6 +276,7 @@ chat_members.added_by
 chat_members.channel_id
 chat_members.participant
 chat_mentions.channel_id
+chat_mentions.name
 chat_mentions.participant
 chat_mentions.post_id
 chat_posts.asks

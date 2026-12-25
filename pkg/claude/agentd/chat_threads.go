@@ -2,6 +2,7 @@ package agentd
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
@@ -59,13 +60,26 @@ func resolveChatPost(r *http.Request, by chatCaller, id string) (*db.ChatPost, *
 }
 
 // chatMentions resolves whom the caller's post names, if it can be a post.
-func chatMentions(r *http.Request, by chatCaller, body string, c *db.ChatChannel) (named, unresolved []string, err error) {
+// before are those it named before an edit.
+func chatMentions(r *http.Request, by chatCaller, body string, c *db.ChatChannel, before []db.ChatMention) (named []chatParticipant, unresolved []string, err error) {
 	if err := db.CheckChatBody(body); err != nil {
 		return nil, nil, err
 	}
-	return resolveChatMentions(body, c, func() bool {
+	return resolveChatMentions(body, c, before, func() bool {
 		return by.operator() || silentAgentAllows(r, by.Conv, PermChatMentionAll, chatContext(c))
 	})
+}
+
+// chatNamesOf splits participants into their ids and their names by id.
+func chatNamesOf(who []chatParticipant) (ids []string, names map[string]string) {
+	names = map[string]string{}
+	for _, p := range who {
+		ids = append(ids, p.ID)
+		if p.Name != p.ID || !strings.HasPrefix(p.ID, "agt_") {
+			names[p.ID] = p.Name
+		}
+	}
+	return ids, names
 }
 
 func auditChat(r *http.Request, c *db.ChatChannel) {
@@ -121,14 +135,15 @@ func handleChatPost(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		writeChatError(w, err)
 		return
 	}
-	var named, unresolved []string
+	var named []chatParticipant
+	var unresolved []string
 	if !retry {
-		if named, unresolved, err = chatMentions(r, by, body.Body, c); err != nil {
+		if named, unresolved, err = chatMentions(r, by, body.Body, c, nil); err != nil {
 			writeChatError(w, err)
 			return
 		}
 	}
-	ask := ""
+	var ask chatParticipant
 	if body.Ask != "" && !retry {
 		if ask, err = resolveChatParticipant(body.Ask, c); err != nil {
 			writeChatError(w, err)
@@ -139,8 +154,12 @@ func handleChatPost(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	if !by.operator() {
 		name = chatAgentName(by.Conv)
 	}
+	ids, names := chatNamesOf(named)
+	if ask.ID != "" && names[ask.ID] == "" {
+		names[ask.ID] = ask.Name
+	}
 	p, created, err := db.AddChatPost(db.NewChatPost{ChannelID: c.ID, ReplyTo: body.Thread, Author: by.ID, AuthorName: name,
-		Body: body.Body, Key: body.Key, Mentions: named, WaitsFor: ask, AskedAs: body.Ask, Done: body.Done})
+		Body: body.Body, Key: body.Key, Mentions: ids, Names: names, WaitsFor: ask.ID, AskedAs: body.Ask, Done: body.Done})
 	if err != nil {
 		writeChatError(w, err)
 		return
@@ -156,12 +175,8 @@ func writeChatPosted(w http.ResponseWriter, c *db.ChatChannel, p *db.ChatPost, u
 		writeChatError(w, err)
 		return
 	}
-	named := []chatParticipant{}
-	for _, id := range mentions[p.ID] {
-		named = append(named, chatParticipant{ID: id, Name: chatParticipantName(id)})
-	}
 	out["id"], out["seq"], out["thread"], out["channel_id"], out["address"] = p.ID, p.Seq, p.Thread(), c.ID, chatAddress(c)
-	out["mentioned"] = named
+	out["mentioned"] = chatMentionViews(mentions[p.ID])
 	if len(unresolved) > 0 {
 		out["unresolved"] = unresolved
 	}
@@ -190,12 +205,18 @@ func handleChatPostEdit(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	if !requireChatPost(w, r, by, c) {
 		return
 	}
-	named, unresolved, err := chatMentions(r, by, body.Body, c)
+	before, err := db.ChatMentionsOf([]*db.ChatPost{p})
 	if err != nil {
 		writeChatError(w, err)
 		return
 	}
-	if p, err = db.EditChatPost(p.ID, body.Body, named); err != nil {
+	named, unresolved, err := chatMentions(r, by, body.Body, c, before[p.ID])
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	ids, names := chatNamesOf(named)
+	if p, err = db.EditChatPost(p.ID, body.Body, ids, names); err != nil {
 		writeChatError(w, err)
 		return
 	}
@@ -229,10 +250,6 @@ func handleChatPostDelete(w http.ResponseWriter, r *http.Request, by chatCaller)
 
 // handleChatThread serves a thread's first post and a page of its replies.
 func handleChatThread(w http.ResponseWriter, r *http.Request, by chatCaller) {
-	page, ok := chatPageOf(w, r)
-	if !ok {
-		return
-	}
 	p, c, err := resolveChatPost(r, by, r.URL.Query().Get("post"))
 	if err == nil && p.RootID != "" {
 		p, err = db.GetChatPost(p.RootID)
@@ -241,17 +258,18 @@ func handleChatThread(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		writeChatError(w, err)
 		return
 	}
+	// Read again: this must not be older than the channel, whose version a
+	// reader goes on from.
+	if p, err = db.GetChatPost(p.ID); err != nil {
+		writeChatError(w, err)
+		return
+	}
 	first, err := chatPostViews([]*db.ChatPost{p})
 	if err != nil {
 		writeChatError(w, err)
 		return
 	}
-	replies, more, err := chatPage(page, func(pg db.ChatPostPage) ([]*db.ChatPost, error) { return db.ListChatReplies(p.ID, pg) })
-	if err != nil {
-		writeChatError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"channel": chatChannelView(c), "first": first[0], "replies": replies, "more": more})
+	chatPageAnswer(w, r, c, p.ID, "replies", map[string]any{"first": first[0]})
 }
 
 // handleChatThreadState marks a thread done or opens it again. Whoever can
