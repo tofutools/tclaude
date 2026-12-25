@@ -3,8 +3,10 @@ package routebroker_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -798,5 +800,101 @@ func TestBrokerAuthorityCheckThatRunsOutOfTimeIsRetriedNotRevoked(t *testing.T) 
 	case <-pair.conDone:
 	case <-time.After(5 * time.Second):
 		t.Fatal("a consumer whose authority never answers in time stayed attached")
+	}
+}
+
+// closingAuthorizer holds one lease's authority check until release is closed.
+// A session is not detached before its running check returns, so this keeps a
+// closing consumer's streams routed for as long as the test needs.
+type closingAuthorizer struct {
+	*testAuthorizer
+	lease     string
+	armed     atomic.Bool
+	entered   chan struct{}
+	cancelled chan struct{}
+	release   chan struct{}
+}
+
+func (a *closingAuthorizer) AuthorizeConsumer(ctx context.Context, auth routebroker.ConsumerAuth) error {
+	if auth.LeaseID != a.lease || !a.armed.CompareAndSwap(true, false) {
+		return nil
+	}
+	close(a.entered)
+	<-ctx.Done()
+	close(a.cancelled)
+	<-a.release
+	return ctx.Err()
+}
+
+// A publisher cannot know that a consumer is closing until it is told, so a
+// frame it sends in that moment must not end the channel it shares with every
+// other consumer of the route.
+func TestBrokerPublisherFrameForAClosingConsumerStaysStreamLocal(t *testing.T) {
+	for _, kind := range []routebroker.Kind{routebroker.KindData, routebroker.KindHalfClose, routebroker.KindClose} {
+		t.Run(fmt.Sprint(kind), func(t *testing.T) {
+			publisher, consumerA := auths()
+			consumerB := consumerA
+			consumerB.LeaseID = "lease-b"
+			auth := &closingAuthorizer{
+				testAuthorizer: newTestAuthorizer(), lease: consumerA.LeaseID,
+				entered: make(chan struct{}), cancelled: make(chan struct{}), release: make(chan struct{}),
+			}
+			ticks := make(chan time.Time)
+			b, err := routebroker.New(routebroker.Config{
+				Authorizer:             auth,
+				AuthorityCheckInterval: time.Minute, // only the held check's deadline
+				WriteTimeout:           5 * time.Second,
+				AuthorityTicker:        func() (<-chan time.Time, func()) { return ticks, func() {} },
+			})
+			require.NoError(t, err)
+			t.Cleanup(func() { require.NoError(t, b.Close()) })
+			release := sync.OnceFunc(func() { close(auth.release) })
+			t.Cleanup(release)
+			wait := func(c <-chan struct{}, what string) {
+				t.Helper()
+				select {
+				case <-c:
+				case <-time.After(5 * time.Second):
+					t.Fatal(what)
+				}
+			}
+
+			pair := attachPair(t, b, publisher, consumerA)
+			streamA := openStream(t, pair, 1)
+			brokerB, peerB := net.Pipe()
+			t.Cleanup(func() { _ = peerB.Close() })
+			go func() { _ = b.AttachConsumer(context.Background(), consumerB, brokerB) }()
+			pairB := attached{pubPeer: pair.pubPeer, conPeer: peerB}
+			streamB := openStream(t, pairB, 1)
+
+			// Tick whichever watcher listens until A's check is the held one.
+			auth.armed.Store(true)
+			deadline := time.After(5 * time.Second)
+			for held := false; !held; {
+				select {
+				case ticks <- time.Now():
+				case <-auth.entered:
+					held = true
+				case <-deadline:
+					t.Fatal("the closing consumer's authority was not checked")
+				}
+			}
+			require.NoError(t, pair.conPeer.Close())
+			wait(auth.cancelled, "the consumer did not start closing")
+
+			frame := routebroker.Frame{Kind: kind, Stream: streamA}
+			if kind == routebroker.KindData {
+				frame.Payload = []byte("late")
+			}
+			writeFrame(t, pair.pubPeer, frame)
+			writeFrame(t, pair.pubPeer, routebroker.Frame{Kind: routebroker.KindData, Stream: streamB, Payload: []byte("other")})
+			require.Equal(t, []byte("other"), readFrame(t, peerB).Payload, "the other consumer's stream goes on")
+
+			release()
+			closed := readFrame(t, pair.pubPeer)
+			require.Equal(t, routebroker.KindClose, closed.Kind, "the publisher is told that the stream ended")
+			require.Equal(t, streamA, closed.Stream)
+			require.Eventually(t, func() bool { return b.Metrics().Streams == 1 }, 5*time.Second, time.Millisecond, "the closed consumer's stream is released")
+		})
 	}
 }
