@@ -64,7 +64,8 @@ export function clipboardFiles(transfer) {
 // dialog) and handlers ({ onPaste, onDragEnter, onDragOver, onDragLeave,
 // onDrop }) for the dialog's root.
 export function useAttachmentIntake({ setAttachments, attachments = [], busy = () => false, onChange = () => {}, limits = null, onReject = () => {}, revoke = true, ignore = () => false, onAdded = () => {}, nameFile = pastedName }) {
-  const sequence = useRef(0);
+  // Past the ids of a list that was kept from before.
+  const sequence = useRef(attachments.reduce((most, { id }) => (Number.isInteger(id) ? Math.max(most, id) : most), 0));
   const pasteState = useRef({ at: 0, keys: new Set() });
   const dragDepth = useRef(0);
   const [dragOver, setDragOver] = useState(false);

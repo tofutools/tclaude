@@ -8,7 +8,9 @@ const main = { id: 'ch_1', kind: 'main', group: 'web', name: 'web', version: 3 }
 const topic = { id: 'ch_2', kind: 'topic', group: 'web', name: 'bugs', version: 1, created_by: 'agt_a', description: 'What is broken' };
 const waits = { thread: 'po_2', replies: 1, version: 3, waits_for: { id: 'operator', name: 'operator' } };
 
-async function setup(t) {
+const noActions = { takesFiles: false };
+
+async function setup(t, { actions = noActions, channel = {} } = {}) {
   const harness = await createPreactHarness(t);
   const [{ ChatTab, ChatBadge }, { createChatState }, { markdownToTree, loadMarkdownParser }] = await Promise.all([
     harness.importDashboardModule('js/chat-tab-island.js'),
@@ -21,16 +23,16 @@ async function setup(t) {
   const posts = [post(1), post(2, { state: waits, mentions: [{ id: 'agt_b', name: 'bob' }], body: 'ask @bob, not `@bob`' }), post(3, { deleted_at: at(40), body: '' })];
   const state = createChatState({
     api: {
-      channels: async () => [topic, main],
-      history: async (id) => ({ channel: id === 'ch_1' ? main : topic, posts: id === 'ch_1' ? posts : [], more: false }),
+      channels: async () => [topic, { ...main, ...channel }],
+      history: async (id) => ({ channel: { ...(id === 'ch_1' ? main : topic), ...channel }, posts: id === 'ch_1' ? posts : [], more: false }),
       thread: async () => ({ channel: main, first: posts[1], posts: [post(4, { body: 'a reply', thread: 'po_2' })], more: false }),
     },
     live: { isOpen: () => true, start() {}, stop() {} },
     timers: { setTimeout: () => 1, clearTimeout() {} },
     announce: (location, correction) => said.push([location, correction]),
   });
-  const snapshot = harness.signals.signal({ chat: { waiting: 1 }, groups: [{ name: 'web', members: [{}, {}] }], agents: [{ agent_id: 'agt_a', title: 'ann' }] });
-  const mounted = await harness.mount(harness.html`<${ChatTab} state=${state} snapshot=${snapshot} />`);
+  const snapshot = harness.signals.signal({ chat: { waiting: 1 }, groups: [{ name: 'web', members: [{ agent_id: 'agt_a', title: 'ann', online: true }, { agent_id: 'agt_b', title: 'bob' }] }], agents: [{ agent_id: 'agt_a', title: 'ann' }] });
+  const mounted = await harness.mount(harness.html`<${ChatTab} state=${state} snapshot=${snapshot} actions=${actions} />`);
   const settle = () => harness.act(async () => { for (let i = 0; i < 60; i += 1) await Promise.resolve(); });
   await harness.act(() => state.setShown(true));
   await settle();
@@ -83,5 +85,113 @@ test('the badge counts what waits for the operator', async (t) => {
   await harness.act(() => { snapshot.value = { chat: { waiting: 0 } }; });
   assert.equal(badge.container.textContent, '');
   await badge.unmount();
+  await mounted.unmount();
+});
+
+const type = async (harness, box, text) => {
+  await harness.act(() => {
+    box.value = text;
+    // The test DOM has no selection.
+    box.setSelectionRange = (from, to) => { box.selectionStart = from; box.selectionEnd = to; };
+    box.setSelectionRange(text.length, text.length);
+    box.dispatchEvent(new harness.window.Event('input', { bubbles: true }));
+  });
+};
+const press = (harness, box, key, extra = {}) => harness.act(() => {
+  const event = new harness.window.Event('keydown', { bubbles: true, cancelable: true });
+  Object.assign(event, { key, ...extra });
+  box.dispatchEvent(event);
+});
+
+test('Enter sends, Shift+Enter does not, and @ offers names', async (t) => {
+  const sent = [];
+  const { harness, root, settle, mounted } = await setup(t, { actions: { takesFiles: false, send: async (draft) => { sent.push(draft); } } });
+  const box = root.querySelector('.chat-channel-pane .chat-composer textarea');
+  assert.equal(getByRole(root.querySelector('.chat-channel-pane'), 'button', { name: 'Send' }).disabled, true, 'nothing to send yet');
+  await type(harness, box, 'hello @bo');
+  assert.deepEqual([...root.querySelectorAll('.chat-names li')].map((li) => li.textContent.trim()), ['○bob']);
+  await press(harness, box, 'Enter');
+  assert.equal(box.value, 'hello @bob ', 'Enter takes the name and sends nothing');
+  assert.equal(sent.length, 0);
+  await press(harness, box, 'Enter', { shiftKey: true });
+  assert.equal(sent.length, 0);
+  await press(harness, box, 'Enter');
+  await settle();
+  assert.deepEqual(sent.map(({ channel, thread, body }) => [channel, thread, body]), [['ch_1', '', 'hello @bob']]);
+  assert.equal(box.value, '');
+  await mounted.unmount();
+});
+
+test('a post that was refused stays in the field, and a draft waits in its channel', async (t) => {
+  const { harness, root, settle, mounted } = await setup(t, { actions: { takesFiles: false, send: async () => { throw new Error('no such name'); } } });
+  const box = () => root.querySelector('.chat-channel-pane .chat-composer textarea');
+  await type(harness, box(), 'keep me');
+  await press(harness, box(), 'Enter');
+  await settle();
+  assert.equal(box().value, 'keep me');
+  assert.match(root.querySelector('.chat-composer [role="alert"]').textContent, /no such name/);
+  await harness.act(() => root.querySelectorAll('.chat-channel')[1].click());
+  await settle();
+  assert.equal(box().value, '');
+  await harness.act(() => root.querySelectorAll('.chat-channel')[0].click());
+  await settle();
+  assert.equal(box().value, 'keep me');
+  await mounted.unmount();
+});
+
+test('files are pasted into the field and sent with or without text', async (t) => {
+  const sent = [];
+  const { harness, root, settle, mounted } = await setup(t, { actions: { takesFiles: true, send: async (draft) => { sent.push(draft); } } });
+  const composer = root.querySelector('.chat-channel-pane .chat-composer');
+  const paste = new harness.window.Event('onpaste' in composer ? 'paste' : 'Paste', { bubbles: true, cancelable: true });
+  paste.clipboardData = { files: [new File(['x'], 'log.txt', { type: 'text/plain' })], items: [] };
+  await harness.act(() => composer.querySelector('textarea').dispatchEvent(paste));
+  assert.equal(composer.querySelector('.att-name').textContent, 'log.txt');
+  await harness.act(() => getByRole(composer, 'button', { name: 'Send' }).click());
+  await settle();
+  assert.deepEqual([sent[0].body, sent[0].files.map((file) => file.name)], ['', ['log.txt']]);
+  assert.equal(composer.querySelector('.att-name'), null);
+  await mounted.unmount();
+});
+
+test('an archived channel has no field', async (t) => {
+  const { root, mounted } = await setup(t, { channel: { read_only: true } });
+  assert.equal(root.querySelector('.chat-composer'), null);
+  assert.match(root.querySelector('.chat-read-only').textContent, /archived/);
+  await mounted.unmount();
+});
+
+test('the field is still busy when its channel is opened again, and empties when the post is in', async (t) => {
+  let release;
+  const { harness, root, settle, mounted } = await setup(t, { actions: { takesFiles: false, send: () => new Promise((resolve) => { release = resolve; }) } });
+  const box = () => root.querySelector('.chat-channel-pane .chat-composer textarea');
+  await type(harness, box(), 'on its way');
+  await press(harness, box(), 'Enter');
+  for (const row of [1, 0]) {
+    await harness.act(() => root.querySelectorAll('.chat-channel')[row].click());
+    await settle();
+  }
+  assert.equal(getByRole(root.querySelector('.chat-channel-pane'), 'button', { name: 'Sending…' }).disabled, true);
+  await harness.act(() => release());
+  await settle();
+  assert.equal(box().value, '');
+  await mounted.unmount();
+});
+
+test('no name is taken while a post is on its way, and a failure is told after leaving', async (t) => {
+  let fail;
+  const told = [];
+  const { harness, root, settle, mounted } = await setup(t, { actions: { takesFiles: false, notify: (text) => told.push(text), send: () => new Promise((_, reject) => { fail = reject; }) } });
+  const box = root.querySelector('.chat-channel-pane .chat-composer textarea');
+  await type(harness, box, 'ask @bo');
+  assert.equal(root.querySelectorAll('.chat-names li').length, 1);
+  await harness.act(() => getByRole(root.querySelector('.chat-channel-pane'), 'button', { name: 'Send' }).click());
+  assert.equal(root.querySelectorAll('.chat-names li').length, 0);
+  await harness.act(() => box.dispatchEvent(new harness.window.Event('click', { bubbles: true })));
+  assert.equal(root.querySelectorAll('.chat-names li').length, 0);
+  await harness.act(() => root.querySelectorAll('.chat-channel')[1].click());
+  await harness.act(() => fail(new Error('down')));
+  await settle();
+  assert.match(told[0], /# web\) was not confirmed/);
   await mounted.unmount();
 });

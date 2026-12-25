@@ -1,0 +1,125 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createPreactHarness } from './preact-harness.mjs';
+
+async function setup(t, api, extra = {}) {
+  const harness = await createPreactHarness(t);
+  const { createChatActions } = await harness.importDashboardModule('js/chat-tab-actions.js');
+  const told = [];
+  const actions = createChatActions({ api, state: { refresh: async () => {} }, notify: (text) => told.push(text), confirm: async () => true, ...extra });
+  return { actions, told };
+}
+
+async function drafting(t) {
+  const harness = await createPreactHarness(t);
+  const { createDrafts } = await harness.importDashboardModule('js/chat-tab-drafts.js');
+  let n = 0;
+  return createDrafts({ uuid: () => `key-${++n}` });
+}
+
+test('the same post after a failure keeps its key, however the field came to say it', async (t) => {
+  const drafts = await drafting(t);
+  const sent = [];
+  const send = () => drafts.send('c', { channel: 'c', thread: '' }, async ({ key, body }) => { sent.push([key, body]); throw new Error('down'); });
+  drafts.change('c', { text: '\n    code\n' });
+  assert.equal(await send(), false);
+  assert.equal(drafts.of('c').value.error, 'down');
+  await send();
+  drafts.change('c', { asking: true, ask: 'agt_a' });
+  drafts.change('c', { asking: false, ask: '' });
+  drafts.change('c', { text: '    code\n\n' });
+  await send();
+  drafts.change('c', { text: 'other' });
+  await send();
+  drafts.change('c', { text: '    code' });
+  await send();
+  assert.deepEqual(sent, [['key-1', '    code'], ['key-1', '    code'], ['key-1', '    code'], ['key-2', 'other'], ['key-1', '    code']]);
+});
+
+test('a field that was emptied, or whose post is in, starts a new post', async (t) => {
+  const drafts = await drafting(t);
+  const keys = [];
+  let failing = true;
+  const send = () => drafts.send('c', {}, async ({ key }) => { keys.push(key); if (failing) throw new Error('down'); });
+  drafts.change('c', { text: 'ok' });
+  await send();
+  drafts.change('c', { text: '' });
+  drafts.change('c', { text: 'ok' });
+  failing = false;
+  assert.equal(await send(), true);
+  assert.equal(drafts.of('c').value.text, '');
+  drafts.change('c', { text: 'ok' });
+  await send();
+  assert.deepEqual(keys, ['key-1', 'key-2', 'key-3']);
+});
+
+test('a post on its way is not sent twice, and a question needs somebody', async (t) => {
+  const drafts = await drafting(t);
+  let release;
+  let count = 0;
+  const post = () => { count += 1; return new Promise((resolve) => { release = resolve; }); };
+  drafts.change('c', { text: 'x', asking: true });
+  await drafts.send('c', {}, post);
+  assert.match(drafts.of('c').value.error, /who should answer/);
+  drafts.change('c', { ask: 'agt_a' });
+  const first = drafts.send('c', {}, post);
+  await drafts.send('c', {}, post);
+  assert.equal(drafts.of('c').value.busy, true);
+  drafts.change('c', { text: 'changed' });
+  drafts.addFiles('c', () => [{ id: 1 }]);
+  assert.deepEqual([drafts.of('c').value.text, drafts.of('c').value.files], ['x', []], 'a post on its way takes no change');
+  release();
+  await first;
+  assert.equal(count, 1);
+  assert.equal(drafts.of('c').value.busy, false);
+});
+
+test('files go ahead, under the names in the list, and the post takes their token', async (t) => {
+  const up = [];
+  const sent = [];
+  const { actions } = await setup(t, { post: async (post) => { sent.push(post); return {}; } }, { upload: async (files) => { up.push(files.map((f) => f.name)); return 'tok'; } });
+  await actions.send({ channel: 'c', body: '', files: [{ id: 1, name: 'pasted-1.png', file: new File(['x'], '', { type: 'image/png' }) }] });
+  assert.deepEqual(up, [['pasted-1.png']]);
+  assert.equal(sent[0].token, 'tok');
+});
+
+test('a name that reached nobody is told, and a failed change without a form too', async (t) => {
+  const { actions, told } = await setup(t, { post: async () => ({ unresolved: ['@nobody'] }), setDone: async () => { throw new Error('archived'); } });
+  await actions.send({ channel: 'c', body: '@nobody' });
+  await actions.setDone('po_1', true);
+  assert.match(told[0], /@nobody/);
+  assert.equal(told[1], 'archived');
+});
+
+test('without an answer the post may be in; without a token its files are not', async (t) => {
+  const { actions } = await setup(t, { post: async () => { throw new TypeError('Failed to fetch'); } }, { upload: async () => '' });
+  await assert.rejects(actions.send({ channel: 'c', body: 'x' }), (error) => error.unsure === true);
+  await assert.rejects(actions.send({ channel: 'c', body: 'x', files: [{ id: 1, name: 'a', file: new File(['x'], 'a') }] }), /could not be uploaded/);
+  const refused = await setup(t, { post: async () => { throw Object.assign(new Error('no'), { status: 409 }); } });
+  await assert.rejects(refused.actions.send({ channel: 'c', body: 'x' }), (error) => error.unsure === false);
+});
+
+test('a post that was stored and deleted before it is sent again is sent anew', async (t) => {
+  const drafts = await drafting(t);
+  const keys = [];
+  drafts.change('c', { text: 'x' });
+  await drafts.send('c', {}, async ({ key }) => { keys.push(key); throw new Error('down'); });
+  assert.equal(await drafts.send('c', {}, async ({ key }) => { keys.push(key); return key === 'key-1' ? { deleted_at: 'then' } : {}; }), true);
+  assert.deepEqual(keys, ['key-1', 'key-1', 'key-2']);
+  assert.equal(drafts.of('c').value.text, '');
+});
+
+test('another file is another post, whatever its id in the list', async (t) => {
+  const drafts = await drafting(t);
+  const keys = [];
+  const send = () => drafts.send('c', {}, async ({ key }) => { keys.push(key); throw new Error('down'); });
+  const a = { id: 1, size: 1, file: new File(['a'], 'a') };
+  drafts.change('c', { text: 'see' });
+  drafts.addFiles('c', () => [a]);
+  await send();
+  drafts.addFiles('c', () => [{ id: 1, size: 1, file: new File(['b'], 'b') }]);
+  await send();
+  drafts.addFiles('c', () => [a]);
+  await send();
+  assert.deepEqual(keys, ['key-1', 'key-2', 'key-1']);
+});

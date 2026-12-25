@@ -4,23 +4,30 @@
 // the chat (features.chat).
 
 import { h, render } from 'preact';
-import { useEffect } from 'preact/hooks';
+import { useEffect, useMemo } from 'preact/hooks';
 import htm from 'htm';
 import { effect } from '@preact/signals';
 import { ChannelList } from './chat-tab-list.js';
-import { chatLocation } from './chat-tab-model.js';
+import { createDrafts } from './chat-tab-drafts.js';
+import { chatLocation, peopleOf } from './chat-tab-model.js';
 import { ChannelPane, ThreadPane } from './chat-tab-panes.js';
+import { groupMembers } from './message-access-dialog-model.js';
 import { toPath } from './nav-history-core.js';
 
 const html = htm.bind(h);
 
-export function ChatTab({ state, snapshot }) {
+export function ChatTab({ state, snapshot, actions }) {
   const { channel, thread } = state.open.value;
   const feed = state.channelFeed.value;
   const threadFeed = state.threadFeed.value;
+  const drafts = useMemo(() => createDrafts(), []);
+  const members = groupMembers(snapshot.value, state.channel.value?.group);
+  const writing = { actions, drafts, members, people: peopleOf(members) };
   const closeThread = () => state.show({ channel });
   const onKeyDown = (event) => {
-    if (event.key !== 'Escape' || !thread || event.defaultPrevented) return;
+    // One that ends a composition, or closes a viewer over the page, is not for
+    // the thread.
+    if (event.key !== 'Escape' || !thread || event.defaultPrevented || event.isComposing || event.target.closest('[role="dialog"]')) return;
     event.preventDefault();
     closeThread();
   };
@@ -38,9 +45,9 @@ export function ChatTab({ state, snapshot }) {
     <${ChannelList} list=${state.list.value} current=${channel} hrefOf=${(id) => toPath(chatLocation(id))}
       onOpen=${(id) => state.show({ channel: id })} onRetry=${state.retry} />
     ${feed ? html`<${ChannelPane} key=${channel} channel=${state.channel.value} feed=${feed} snapshot=${snapshot.value} openThread=${thread}
-      onThread=${(post) => state.show({ channel, thread: post === thread ? '' : post })} onBack=${state.leave} onRetry=${state.retry} />`
+      onThread=${(post) => state.show({ channel, thread: post === thread ? '' : post })} onBack=${state.leave} onRetry=${state.retry} writing=${writing} />`
       : html`<div class="chat-pane chat-channel-pane">${state.list.value.channels.length > 0 && html`<p class="ui-empty chat-none">Pick a channel in the list.</p>`}</div>`}
-    ${threadFeed && html`<${ThreadPane} key=${thread} feed=${threadFeed} onClose=${closeThread} onRetry=${state.retry} />`}
+    ${threadFeed && html`<${ThreadPane} key=${thread} feed=${threadFeed} onClose=${closeThread} onRetry=${state.retry} writing=${writing} />`}
   </div>`;
 }
 
@@ -51,7 +58,7 @@ export function ChatBadge({ snapshot }) {
   return html`<span class="tab-badge ui-badge ui-badge-warn" title=${text} aria-label=${text}>${waiting > 99 ? '99+' : waiting}</span>`;
 }
 
-export function mountChatTab({ host, badgeHost, state, dashboard, doc = document, registerCleanup }) {
+export function mountChatTab({ host, badgeHost, state, actions, dashboard, doc = document, registerCleanup }) {
   const onRestore = (event) => { if (event.detail?.location?.tab === 'chat') state.restore(event.detail.location); };
   doc.addEventListener('tclaude:restore-location', onRestore);
   const show = () => state.setShown(!!dashboard.snapshot.value?.chat && dashboard.activeTab.value === 'chat' && doc.visibilityState !== 'hidden');
@@ -63,7 +70,7 @@ export function mountChatTab({ host, badgeHost, state, dashboard, doc = document
     }
   });
   doc.addEventListener('visibilitychange', show);
-  render(html`<${ChatTab} state=${state} snapshot=${dashboard.snapshot} />`, host);
+  render(html`<${ChatTab} state=${state} snapshot=${dashboard.snapshot} actions=${actions} />`, host);
   render(html`<${ChatBadge} snapshot=${dashboard.snapshot} />`, badgeHost);
   registerCleanup(() => {
     stop();

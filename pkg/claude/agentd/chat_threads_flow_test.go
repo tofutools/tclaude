@@ -223,6 +223,25 @@ func TestChatRetryOfAQuestionOutlivesTheOneAsked(t *testing.T) {
 	assert.NotEqual(t, http.StatusOK, h.call(chatAnn, http.MethodPost, "/v1/chat/posts", body).Code)
 }
 
+// Scenario: the answer to a post was lost, and the post is deleted before it is
+// sent again. The retry says so, or its sender would take it for posted.
+func TestChatRetryOfADeletedPostSaysSo(t *testing.T) {
+	h := newChatFlow(t)
+	body := map[string]any{"channel": "ch:alpha", "body": "once", "key": "k1"}
+	deleted := func() any {
+		t.Helper()
+		rec := h.call(chatAnn, http.MethodPost, "/v1/chat/posts", body)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var out map[string]any
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+		return out["deleted_at"]
+	}
+	assert.Nil(t, deleted())
+	assert.Nil(t, deleted(), "a plain retry")
+	require.Equal(t, http.StatusOK, h.call(chatAnn, http.MethodDelete, "/v1/chat/posts?post="+h.send(chatAnn, body).ID, nil).Code)
+	assert.NotEmpty(t, deleted())
+}
+
 // Scenario: a reader that keeps up sees an edit of an older post and a new
 // answer under it, and a name in a text can be found after a rename.
 func TestChatChangesSinceAVersion(t *testing.T) {

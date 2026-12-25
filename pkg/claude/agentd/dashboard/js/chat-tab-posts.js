@@ -6,7 +6,10 @@
 import { h } from 'preact';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
-import { authorLook, authorName, clockTime, mentionParts, noticeSources, OPERATOR, threadStatus, timeline } from './chat-tab-model.js';
+import { authorLook, authorName, canDelete, canEdit, clockTime, mentionParts, noticeSources, OPERATOR, threadStatus, timeline } from './chat-tab-model.js';
+import { postText } from './chat-tab-drafts.js';
+import { PostFiles } from './chat-tab-files.js';
+import { ChatTextarea } from './chat-tab-textarea.js';
 import { MarkdownDocument } from './markdown-document.js';
 import { Button } from './ui-components.js';
 
@@ -33,7 +36,49 @@ function Avatar({ post }) {
   return html`<span class=${`chat-avatar chat-avatar-${look}`} aria-hidden="true">${initials}</span>`;
 }
 
-export function PostRow({ post, follows = false, onThread = null, threadOpen = false }) {
+// EditPost is a post's text while its author changes it.
+function EditPost({ post, writing, onClose }) {
+  const [text, setText] = useState(post.body);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const root = useRef(null);
+  const box = useRef(null);
+  useLayoutEffect(() => { box.current.focus(); }, []);
+  // The focus stays in the pane when the field goes.
+  const close = () => {
+    root.current?.closest('.chat-scroll')?.focus({ preventScroll: true });
+    onClose();
+  };
+  const save = async () => {
+    if (busy || (!text.trim() && !post.files?.length)) return;
+    if (postText(text) === post.body) { close(); return; }
+    setBusy(true);
+    setError('');
+    try {
+      await writing.actions.edit(post, postText(text));
+      close();
+    } catch (cause) {
+      setError(cause.message);
+      setBusy(false);
+    }
+  };
+  const onKeyDown = (event) => {
+    if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+    event.preventDefault();
+    close();
+  };
+  return html`<div ref=${root} class="chat-composer chat-edit" onKeyDown=${onKeyDown}>
+    <${ChatTextarea} id=${`chat-edit-${post.id}`} boxRef=${box} value=${text} onInput=${setText} readOnly=${busy} people=${writing.people} label="The post's text" onSubmit=${save} />
+    ${error && html`<div class="ui-error" role="alert">${error}</div>`}
+    <div class="chat-composer-tools"><${Button} size="sm" class="chat-send" disabled=${busy} onClick=${close}>Cancel<//>
+      <${Button} size="sm" variant="primary" disabled=${busy} busy=${busy} onClick=${save}>${busy ? 'Saving…' : 'Save'}<//></div>
+  </div>`;
+}
+
+// PostRow is one post. writing ({ people, actions }) is there where the
+// operator can write.
+export function PostRow({ post, follows = false, onThread = null, threadOpen = false, writing = null }) {
+  const [editing, setEditing] = useState(false);
   const time = html`<time class="chat-time" datetime=${post.created_at} title=${new Date(post.created_at).toLocaleString()}>${clockTime(post.created_at)}</time>`;
   const replies = post.state?.replies || 0;
   return html`<article class=${`chat-post${follows ? ' chat-post-follows' : ''}${threadOpen ? ' chat-post-open' : ''}`} data-post=${post.id}
@@ -41,24 +86,29 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
     ${follows ? time : html`<${Avatar} post=${post} />`}
     <div class="chat-post-main">
       ${!follows && html`<div class="chat-post-head"><strong class="chat-author">${authorName(post)}</strong> ${time}</div>`}
-      ${post.deleted_at ? html`<p class="chat-deleted">This post was deleted.</p>` : html`<${PostText} post=${post} />`}
+      ${post.deleted_at ? html`<p class="chat-deleted">This post was deleted.</p>` : editing && writing ? html`<${EditPost} post=${post} writing=${writing} onClose=${() => setEditing(false)} />`
+        : html`${post.body && html`<${PostText} post=${post} />`}<${PostFiles} post=${post} />`}
       ${post.edited_at && !post.deleted_at && html`<span class="chat-edited" title=${new Date(post.edited_at).toLocaleString()}>edited</span>`}
       ${onThread && post.state && html`<button data-ui-exempt type="button" class="chat-thread-chip" aria-expanded=${threadOpen}
         data-waits=${threadStatus(post.state).kind === 'you' ? 'you' : null} onClick=${() => onThread(post.id)}>
         <span class="chat-thread-count">${replies} ${replies === 1 ? 'reply' : 'replies'}</span> <${ThreadStatus} thread=${post.state} />
       </button>`}
     </div>
-    ${onThread && !post.state && !post.deleted_at && html`<${Button} size="sm" class="chat-post-reply" onClick=${() => onThread(post.id)}
-      title="Open the thread of this post">Thread<//>`}
+    ${!post.deleted_at && !editing && html`<div class="chat-post-tools">
+      ${writing && canEdit(post) && html`<${Button} size="sm" onClick=${() => setEditing(true)}>Edit<//>`}
+      ${writing && canDelete(post) && html`<${Button} size="sm" onClick=${() => writing.actions.remove(post)}>Delete<//>`}
+      ${onThread && !post.state && html`<${Button} size="sm" class="chat-post-reply" onClick=${() => onThread(post.id)}
+        title="Open the thread of this post">Thread<//>`}
+    </div>`}
   </article>`;
 }
 
-function Notices({ posts, onThread }) {
+function Notices({ posts, onThread, writing }) {
   const [open, setOpen] = useState(false);
   return html`<div class="chat-notices" data-post=${posts[0].id}>
     <button data-ui-exempt type="button" class="chat-notices-toggle" aria-expanded=${open} onClick=${() => setOpen(!open)}>
       ⏱ ${posts.length} automatic ${posts.length === 1 ? 'notice' : 'notices'} · ${noticeSources(posts)}</button>
-    ${open && posts.map((post) => html`<${PostRow} key=${post.id} post=${post} onThread=${onThread} />`)}
+    ${open && posts.map((post) => html`<${PostRow} key=${post.id} post=${post} onThread=${onThread} writing=${writing} />`)}
   </div>`;
 }
 
@@ -73,8 +123,9 @@ const FILL_PAGES = 5;
 // PostList scrolls, and keeps its place: reading along, it follows new posts;
 // anywhere else the post at the top of the view stays where it is, whatever is
 // added above or below it or changes height. `since` is the day that is said
-// already, by the first post above the replies.
-export function PostList({ feed, label, since = '', before = null, empty = null, onThread = null, openThread = '' }) {
+// already, by the first post above the replies. endRef receives what goes to the
+// end, for the field below.
+export function PostList({ feed, label, since = '', before = null, empty = null, onThread = null, openThread = '', writing = null, endRef = null }) {
   const { posts, older, loadingOlder, phase } = feed.view.value;
   const boxRef = useRef(null);
   const place = useRef({ atEnd: true, id: '', top: 0 });
@@ -105,6 +156,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     setNewer(false);
     keep();
   };
+  if (endRef) endRef.current = toEnd;
   const onScroll = () => {
     note();
     if (boxRef.current.scrollTop < NEAR_TOP) void feed.loadOlder();
@@ -141,8 +193,8 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
         ${phase === 'ready' && !posts.length && empty}
         ${timeline(posts, { since }).map((item) => {
           if (item.kind === 'day') return html`<div class="chat-day" key=${item.key} role="separator"><span>${item.label}</span></div>`;
-          if (item.kind === 'notices') return html`<${Notices} key=${item.key} posts=${item.posts} onThread=${onThread} />`;
-          return html`<${PostRow} key=${item.key} post=${item.post} follows=${item.follows} onThread=${onThread} threadOpen=${item.post.id === openThread} />`;
+          if (item.kind === 'notices') return html`<${Notices} key=${item.key} posts=${item.posts} onThread=${onThread} writing=${writing} />`;
+          return html`<${PostRow} key=${item.key} post=${item.post} follows=${item.follows} onThread=${onThread} threadOpen=${item.post.id === openThread} writing=${writing} />`;
         })}
       </div>
     </div>

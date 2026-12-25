@@ -91,6 +91,9 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   return {
     list,
     open,
+    // refresh fetches what the operator just changed, without waiting for the
+    // live connection to tell.
+    refresh: () => loadList(),
     channelFeed,
     threadFeed,
     location: computed(() => chatLocation(open.value.channel || (left.value ? CHAT_LIST : ''), open.value.thread)),

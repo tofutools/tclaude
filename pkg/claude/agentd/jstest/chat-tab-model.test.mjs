@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  authorLook, channelTree, chatLocation, firstChannel, mentionParts, takePosts, threadStatus, timeline, waitsForYou,
+  authorLook, canDelete, canEdit, mentionChoices, mentionQuery, putMention, channelTree, chatLocation, firstChannel, mentionParts, takePosts, threadStatus, timeline, waitsForYou,
 } from '../dashboard/js/chat-tab-model.js';
 
 const post = (seq, extra = {}) => ({
@@ -85,4 +85,21 @@ test('addresses go by id', () => {
   assert.deepEqual(mentionParts('@boss and @bo\u017fs', [{ id: 'agt_b', name: 'boss' }]).map((p) => p.text || p), ['@boss', ' and ', '@bo\u017fs']);
   assert.deepEqual(chatLocation(), { tab: 'chat' });
   assert.deepEqual(chatLocation('ch_1', 'po_2'), { tab: 'chat', selection: 'ch_1', item: 'po_2' });
+});
+
+test('a name is written where it is typed, by id when two have it', () => {
+  assert.deepEqual(mentionQuery('ask @bo', 7), { from: 4, query: 'bo' });
+  assert.equal(mentionQuery('me@home', 7), null);
+  assert.equal(mentionQuery('a/@x', 4), null);
+  const people = [{ id: 'agt_1', name: 'bob', online: false }, { id: 'agt_2', name: 'Bob', online: true }, { id: 'agt_3', name: 'abo', online: true }];
+  assert.deepEqual(mentionChoices(people, 'bo').map((c) => c.text), ['@agt_2', '@agt_1', '@abo']);
+  assert.deepEqual(mentionChoices([{ id: 'agt_4', name: 'operator' }, { id: 'agt_5', name: '(unknown)' }], 'o').map((c) => c.text).sort(), ['@agt_4', '@agt_5']);
+  assert.deepEqual(mentionChoices([], 'ch').map((c) => c.text), ['@channel']);
+  assert.deepEqual(putMention('ask @bo now', 7, { from: 4 }, { text: '@bob' }), { text: 'ask @bob now', caret: 8 });
+});
+
+test('the operator changes their own posts and deletes any, but no notice is changed', () => {
+  const mine = { author: 'operator' };
+  assert.deepEqual([canEdit(mine), canEdit({ author: 'agt_1' }), canEdit({ ...mine, source: 'cron' }), canEdit({ ...mine, deleted_at: 'x' })], [true, false, false, false]);
+  assert.deepEqual([canDelete({ author: 'agt_1' }), canDelete({ ...mine, deleted_at: 'x' })], [true, false]);
 });

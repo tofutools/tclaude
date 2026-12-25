@@ -212,6 +212,10 @@ func writeChatPosted(w http.ResponseWriter, by chatCaller, c *db.ChatChannel, p 
 	if len(unresolved) > 0 {
 		out["unresolved"] = unresolved
 	}
+	// A retry can give back a post that was deleted since: it is not there.
+	if !p.DeletedAt.IsZero() {
+		out["deleted_at"] = rfc3339(p.DeletedAt)
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 

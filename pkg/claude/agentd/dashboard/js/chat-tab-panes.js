@@ -5,8 +5,9 @@ import { useEffect, useRef } from 'preact/hooks';
 import htm from 'htm';
 import { AsyncLoadState } from './async-load-state.js';
 import { channelMark } from './chat-tab-list.js';
+import { Composer } from './chat-tab-composer.js';
 import { PostList, PostRow, ThreadStatus } from './chat-tab-posts.js';
-import { OPERATOR } from './chat-tab-model.js';
+import { canWrite, OPERATOR } from './chat-tab-model.js';
 import { Button } from './ui-components.js';
 
 const html = htm.bind(h);
@@ -34,7 +35,19 @@ export function channelFacts(channel, snapshot) {
   ].filter(Boolean).join(' · ');
 }
 
-export function ChannelPane({ channel, feed, snapshot, openThread, onThread, onBack, onRetry }) {
+// Bottom is where a pane is written in, or why it is not.
+function Bottom({ channel, thread = '', placeholder, writing, endRef }) {
+  if (!channel) return null;
+  if (!canWrite(channel)) {
+    const { text } = writing.drafts.of(thread || channel.id).value;
+    return html`<div class="chat-read-only">This channel is archived. It can be read, not written in.
+      ${text.trim() && html`<div class="chat-unsent">Not confirmed: <span>${text}</span></div>`}</div>`;
+  }
+  return html`<${Composer} channel=${channel.id} thread=${thread} placeholder=${placeholder} ...${writing} onSend=${() => endRef.current?.()} />`;
+}
+
+export function ChannelPane({ channel, feed, snapshot, openThread, onThread, onBack, onRetry, writing }) {
+  const end = useRef(null);
   return html`<section class="chat-pane chat-channel-pane" aria-label=${channel ? `Channel ${channel.name}` : 'Channel'}>
     <div class="chat-head">
       <${Button} size="sm" class="chat-back" onClick=${onBack} aria-label="Back to the channels">‹<//>
@@ -44,26 +57,33 @@ export function ChannelPane({ channel, feed, snapshot, openThread, onThread, onB
     ${channel?.description && html`<p class="chat-description">${channel.description}</p>`}
     <${FeedState} feed=${feed} label="Posts" onRetry=${onRetry} />
     ${feed.view.value.phase === 'ready' && html`<${PostList} feed=${feed} label=${`Posts in ${channel?.name || 'the channel'}`} openThread=${openThread} onThread=${onThread}
-      empty=${html`<p class="ui-empty chat-none">Nothing here yet.</p>`} />`}
+      writing=${canWrite(channel) ? writing : null} endRef=${end}
+      empty=${html`<p class="ui-empty chat-none">Nothing here yet.</p>`} />
+      <${Bottom} channel=${channel} placeholder=${`Message # ${channel?.name || ''}`} writing=${writing} endRef=${end} />`}
   </section>`;
 }
 
-export function ThreadPane({ feed, onClose, onRetry }) {
-  const { first, phase, posts } = feed.view.value;
+export function ThreadPane({ feed, onClose, onRetry, writing }) {
+  const { first, phase, posts, channel } = feed.view.value;
+  const mine = canWrite(channel) ? writing : null;
+  const done = !!first?.state?.done;
   const count = first?.state?.replies ?? posts.length;
   // The focus goes along: in a narrow window the button that opened the thread
   // is out of sight, and Esc is for whoever has the focus.
   const pane = useRef(null);
+  const end = useRef(null);
   useEffect(() => { pane.current?.focus({ preventScroll: true }); }, []);
   return html`<section class="chat-pane chat-thread-pane" aria-label="Thread" tabindex="-1" ref=${pane}>
     <div class="chat-head">
       <h2 class="chat-title">Thread</h2>
       ${first?.state && html`<${ThreadStatus} thread=${first.state} />`}
+      ${mine && first?.state && html`<${Button} size="sm" variant=${done ? '' : 'success'} class="chat-done" onClick=${() => mine.actions.setDone(first.id, !done)}>${done ? 'Reopen' : '✓ Mark done'}<//>`}
       <${Button} size="sm" class="chat-close" onClick=${onClose} aria-label="Close the thread" title="Close the thread (Esc)">✕<//>
     </div>
     <${FeedState} feed=${feed} label="Thread" onRetry=${onRetry} />
-    ${phase === 'ready' && html`<${PostList} feed=${feed} label="Replies" since=${first?.created_at}
-      before=${first && html`<div class="chat-first"><${PostRow} post=${first} />
-        <div class="chat-day" role="separator"><span>${count ? `${count} ${count === 1 ? 'reply' : 'replies'}` : 'No replies yet'}</span></div></div>`} />`}
+    ${phase === 'ready' && html`<${PostList} feed=${feed} label="Replies" since=${first?.created_at} writing=${mine} endRef=${end}
+      before=${first && html`<div class="chat-first"><${PostRow} post=${first} writing=${mine} />
+        <div class="chat-day" role="separator"><span>${count ? `${count} ${count === 1 ? 'reply' : 'replies'}` : 'No replies yet'}</span></div></div>`} />
+      <${Bottom} channel=${channel} thread=${first?.id} placeholder="Reply in thread" writing=${writing} endRef=${end} />`}
   </section>`;
 }
