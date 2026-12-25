@@ -82,7 +82,7 @@ func newChatNames(c *db.ChatChannel, before []db.ChatMention) (*chatNames, error
 	kept := n.roster
 	for _, p := range roster {
 		folded := chatFold(p.Name)
-		if !slices.ContainsFunc(kept, func(k chatRosterName) bool { return k.folded == folded }) {
+		if p.ID == db.ChatOperator || !slices.ContainsFunc(kept, func(k chatRosterName) bool { return k.folded == folded }) {
 			n.roster = append(n.roster, chatRosterName{p, folded})
 		}
 	}

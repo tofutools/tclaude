@@ -276,6 +276,11 @@ func TestChatChangesSinceAVersion(t *testing.T) {
 	h.f.HaveMember("alpha", "chat-new-bob-aaaa-bbbb-cccc-000000000009")
 	assert.Equal(t, "bob", named("typo fixed, @bob"))
 	assert.Equal(t, "robert", named("now @robert"))
+	// An agent called operator is named by its id only, also after that.
+	h.f.HaveConvWithTitle(chatBob, "operator")
+	assert.Equal(t, "operator", named("@"+chatAgentID(t, chatBob)))
+	rec := h.call(chatAnn, http.MethodPatch, "/v1/chat/posts", map[string]any{"post": p.ID, "body": "@operator"})
+	assert.Contains(t, rec.Body.String(), `"mentioned":[{"id":"operator"`)
 	thread := get(fmt.Sprintf("/v1/chat/threads?post=%s&changed_after=%d", p.ID, last))
 	require.Len(t, thread.Replies, 1)
 	assert.Equal(t, "answer", thread.Replies[0].Body)
