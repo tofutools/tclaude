@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
@@ -192,10 +193,11 @@ func chatAuthorLabel(p *db.ChatPost) string {
 	if p.Author == db.ChatOperator {
 		return "the human operator"
 	}
-	if p.AuthorName == "" {
+	name := agent.NoticeSenderName(p.AuthorName)
+	if name == "" {
 		return p.Author
 	}
-	return p.AuthorName + " (" + p.Author + ")"
+	return name + " (" + p.Author + ")"
 }
 
 // text is the posts, which have one author.

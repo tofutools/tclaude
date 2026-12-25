@@ -26,9 +26,9 @@ type chatParticipant struct {
 }
 
 // chatAgentName is the name that an agent has everywhere in tclaude, "" for
-// none.
+// none and for one that would pass for the operator.
 func chatAgentName(conv string) string {
-	if name := agent.CachedTitle(conv); name != agent.UnknownTitle {
+	if name := agent.CachedTitle(conv); name != agent.UnknownTitle && !agent.PassesForOperator(name) {
 		return name
 	}
 	return ""

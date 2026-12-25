@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/common"
+	"golang.org/x/text/unicode/norm"
 )
 
 // queuedState renders durable inbox acceptance. pending is the recipient's
@@ -486,14 +487,56 @@ const nudgeSenderNameMax = 32
 // since it does not become stale on the sender's next reincarnate/clear.
 // The title is a friendly decoration, truncated so it can't dominate the
 // line. Falls back to the bare short id when the sender has no indexed
-// title, so the label is never empty.
+// title, or one that passes for the operator, so the label is never empty.
 func MessageSenderLabel(fromConv, fromAgent string) string {
 	id := shortAgentID(fromAgent, fromConv)
-	name := truncate(sanitizeNudgeTitle(TitleFor(fromConv)), nudgeSenderNameMax)
+	name := NoticeSenderName(TitleFor(fromConv))
 	if name == "" {
 		return id
 	}
 	return name + " (" + id + ")"
+}
+
+// NoticeSenderName is an agent's title as a notice names it: cleaned, cut, without
+// what ends a field of the notice's header, and "" when it would pass for the
+// operator.
+func NoticeSenderName(title string) string {
+	name := strings.Map(func(r rune) rune {
+		if strings.ContainsRune("[];", r) {
+			return ' '
+		}
+		return r
+	}, title)
+	name = truncate(sanitizeNudgeTitle(name), nudgeSenderNameMax)
+	if PassesForOperator(name) {
+		return ""
+	}
+	return name
+}
+
+// PassesForOperator reports whether a reader could take an agent of this name for
+// the human operator. Only its letters and digits count.
+func PassesForOperator(name string) bool {
+	letters := strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return unicode.ToLower(r)
+		}
+		return -1
+	}, norm.NFKC.String(name))
+	switch strings.TrimPrefix(letters, "the") {
+	case "operator", "humanoperator":
+		return true
+	}
+	return false
+}
+
+// SenderTitle is TitleFor for a sender, "" when it would pass for the operator.
+func SenderTitle(convID string) string {
+	title := TitleFor(convID)
+	if PassesForOperator(title) {
+		return ""
+	}
+	return title
 }
 
 // sanitizeNudgeTitle strips control characters from a title before it is
