@@ -58,6 +58,7 @@ runs:
       run: |
         python3 scripts/ci/test_build_cache.py
         python3 scripts/ci/test_self_hosted_runner.py
+        python3 scripts/ci/test_clear_temp_folder.py
 
     # Hosted runners only, and so is the save below, which needs this step's
     # key: a self-hosted runner keeps its own build cache, and preparing a

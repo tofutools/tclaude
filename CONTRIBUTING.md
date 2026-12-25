@@ -284,7 +284,8 @@ only by hand and use the same runner, but they change the machine:
   than 10 GB is free. CI's Go build cache is `_work/_tclaude-go-build-cache`,
   not the account's own, which other projects share. In both, entries not used
   for 24 hours are removed; over 15 GB, CI's own also loses those not used for
-  3 hours.
+  3 hours. In the account's temp folder, `tclaude-*`, `Test*` and `go-build*`
+  are removed when nothing in them is younger than 3 days.
 - **Caches.** The runner keeps `~/go/pkg/mod` and that build cache between jobs,
   and those local caches replace setup-go's: both composite actions pass
   `cache: ${{ runner.environment != 'self-hosted' }}`, because restoring the
