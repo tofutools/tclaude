@@ -73,7 +73,7 @@ type Plan struct {
 var tclaudeExcludes = []string{
 	"data/updates", "data/profiles", "data/knowledge", "data/pane-input-locks",
 	"data/human-message-files/.incoming", "data/output.log*", "data/debug.log*",
-	"data/agentd.lock", "data/db.sqlite*", "data/backup", "data/one-shot",
+	"data/agentd.lock", "data/db.sqlite*", "data/backup", "data/backup-by-hand", "data/one-shot",
 	// A launch script may hold the daemon's environment, API keys included.
 	"data/launch-scripts", "data/exit-launch", "data/spawn-readiness", "data/opencode-launch-handshakes",
 	"data/claude-subscription.token", "data/.claude-subscription-*",
@@ -120,11 +120,24 @@ func BuildPlan(cfg config.BackupConfig) (*Plan, error) {
 			loginDirs = append(loginDirs, dir, store.Dir)
 			dest := p.destFor(store.Dir, store.Default)
 			p.Stores = append(p.Stores, ManifestStore{Harness: name, Dest: dest, Default: store.Default})
+			// What another store of the harness has the place of goes next to it.
+			second := dest + "-configured"
+			place := func(rel, file string) string {
+				if !p.taken(path.Join(dest, rel), file) {
+					return path.Join(dest, rel)
+				}
+				if s := (ManifestStore{Harness: name, Dest: second, Default: store.Default}); !slices.Contains(p.Stores, s) {
+					p.Stores = append(p.Stores, s)
+					p.warnf("%s: a restore puts some of it in ~/%s, as ~/%s has it too", store.Dir, second, dest)
+				}
+				return path.Join(second, rel)
+			}
 			if len(store.Include) == 0 {
-				p.addRoot(dest, store.Dir)
+				p.addRoot(place("", store.Dir), store.Dir)
 			}
 			for _, rel := range store.Include {
-				p.addRoot(path.Join(dest, rel), filepath.Join(store.Dir, rel))
+				file := filepath.Join(store.Dir, rel)
+				p.addRoot(place(rel, file), file)
 			}
 			for _, rel := range store.Exclude {
 				p.exclude(filepath.Join(dir, rel), false)
@@ -133,7 +146,7 @@ func BuildPlan(cfg config.BackupConfig) (*Plan, error) {
 				matches, _ := filepath.Glob(filepath.Join(escapeGlob(dir), pattern))
 				for _, m := range matches {
 					databases = append(databases, m)
-					p.Databases = append(p.Databases, Root{Dest: path.Join(dest, filepath.Base(m)), Source: m})
+					p.Databases = append(p.Databases, Root{Dest: place(filepath.Base(m), m), Source: m})
 				}
 			}
 		}
@@ -143,7 +156,11 @@ func BuildPlan(cfg config.BackupConfig) (*Plan, error) {
 		return nil, err
 	}
 
-	// Logins, by name, wherever a harness or tclaude keeps them.
+	// Logins, by name, wherever a harness or tclaude keeps them, and where a
+	// link in a harness's folder leads.
+	for _, root := range scanned {
+		loginDirs = append(loginDirs, root.Source)
+	}
 	loginNames = uniq(loginNames)
 	for _, dir := range uniq(loginDirs) {
 		for _, name := range loginNames {
@@ -213,6 +230,16 @@ func inside(dir, file string) (string, bool) {
 		return "", false
 	}
 	return filepath.ToSlash(rel), true
+}
+
+// taken reports whether a restore would put something else than file at dest.
+func (p *Plan) taken(dest, file string) bool {
+	real, err := filepath.EvalSymlinks(file)
+	if err != nil || slices.ContainsFunc(p.Roots, func(r Root) bool { return r.Source == real }) {
+		return false
+	}
+	other := func(r Root) bool { return r.Dest == dest && r.Source != real }
+	return slices.ContainsFunc(p.Roots, other) || slices.ContainsFunc(p.Databases, other)
 }
 
 // addRoot adds what is at file, following links, or nothing when it is

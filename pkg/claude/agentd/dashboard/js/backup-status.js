@@ -101,7 +101,7 @@ function FormFacts({ name, form, note = '' }) {
 // a phone.
 function BackupFacts({ view, setUp = html`Set it up in <strong>Config › Backups</strong> on a computer.` }) {
   const { backup } = view;
-  if (backup.state === 'broken') return html`<p class="backup-hint">Correct <code>~/.tclaude/data/config.json</code>. Backups go on within a minute.</p>`;
+  if (backup.state === 'broken') return html`<p class="backup-hint">Correct <code>~/.tclaude/data/config.json</code>. Backups then go on.</p>`;
   if (backup.state === 'off') return html`<p class="backup-hint">${setUp}</p>`;
   return html`<dl class="backup-facts">
     ${backup.held && html`${backup.held.host && html`<dt>Restored from</dt><dd>a backup of ${backup.held.host}${backup.held.backup_time ? `, ${at(backup.held.backup_time)}` : ''}</dd>`}

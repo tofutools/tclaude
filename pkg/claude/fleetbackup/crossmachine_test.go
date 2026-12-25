@@ -106,7 +106,7 @@ func TestRestoreForAnotherUserOnAnotherMachine(t *testing.T) {
 		options.Preview = true
 		preview, err := fleetbackup.Restore(context.Background(), store, options)
 		require.NoError(t, err)
-		assert.Empty(t, filesUnder(t, home), "a preview writes nothing")
+		assert.NoDirExists(t, home, "a preview writes nothing")
 		assert.Contains(t, preview.Changes, fleetbackup.Change{Where: "sessions.cwd", Count: 2})
 		options.Preview = false
 		report, err := fleetbackup.Restore(context.Background(), store, options)

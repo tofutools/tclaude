@@ -146,7 +146,15 @@ func noteFleetBackup(kind fleetbackup.Kind, on bool, address string, now time.Ti
 }
 
 func runDueFleetBackup(ctx context.Context, now time.Time) {
-	for _, job := range fleetBackupJobs() {
+	for _, kind := range []fleetbackup.Kind{fleetbackup.Encrypted, fleetbackup.GitForm} {
+		// Read again for each: the first can take hours, and the operator may
+		// have changed the other meanwhile.
+		jobs := fleetBackupJobs()
+		i := slices.IndexFunc(jobs, func(j fleetBackupJob) bool { return j.kind == kind })
+		if i < 0 {
+			continue
+		}
+		job := jobs[i]
 		state, err := fleetbackup.LoadStateFor(job.kind, job.address)
 		if err != nil {
 			slog.Warn("backup: cannot read the last result", "error", err)

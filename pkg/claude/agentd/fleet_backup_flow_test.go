@@ -146,3 +146,26 @@ func TestFleetBackup_AHangingBackupIsReported(t *testing.T) {
 	cancel()
 	<-done
 }
+
+// Scenario: the operator switches the readable copy off while the full backup
+// before it runs. It is not made with the old settings.
+func TestFleetBackup_SettingsAreReadForEachForm(t *testing.T) {
+	store := &fleetbackuptest.Store{}
+	newBackupFlow(t, store).HaveGroup("each")
+	enableBackup(t, true)
+	set := func(on bool) {
+		cfg, err := config.Load()
+		require.NoError(t, err)
+		cfg.Backup.Git = &config.BackupGitConfig{Enabled: on, Repository: "/made-up/git"}
+		require.NoError(t, config.Save(cfg))
+	}
+	set(true)
+	store.EditManifest = func(*fleetbackup.Manifest) { set(false) }
+	agentd.RunFleetBackupTickForTest(time.Now())
+	full, err := fleetbackup.LoadState(fleetbackup.Encrypted)
+	require.NoError(t, err)
+	assert.False(t, full.LastSuccess.IsZero())
+	git, err := fleetbackup.LoadState(fleetbackup.GitForm)
+	require.NoError(t, err)
+	assert.True(t, git.LastAttempt.IsZero())
+}

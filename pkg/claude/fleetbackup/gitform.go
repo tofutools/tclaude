@@ -72,14 +72,22 @@ func openGitRepository(ctx context.Context, dir string) (*gitRepository, error) 
 	// A new repository is made on the side, so that it is never seen without
 	// its mark.
 	fresh := &gitRepository{dir: filepath.Join(dir, ".tclaude-new")}
-	if err := os.RemoveAll(fresh.dir); err != nil {
-		return nil, err
-	}
 	entries, err := os.ReadDir(dir)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
 	refused := fmt.Errorf("%s has something in it that is not a tclaude backup; choose an empty or a new folder", dir)
+	if len(entries) == 1 && entries[0].Name() == filepath.Base(fresh.dir) {
+		// Left by a pass that was killed here: it holds a new .git at most.
+		left, err := os.ReadDir(fresh.dir)
+		if err != nil || len(left) > 1 || len(left) == 1 && left[0].Name() != ".git" {
+			return nil, refused
+		}
+		if err := os.RemoveAll(fresh.dir); err != nil {
+			return nil, err
+		}
+		entries = nil
+	}
 	if len(entries) == 0 {
 		if err := os.MkdirAll(fresh.dir, 0o700); err != nil {
 			return nil, err
@@ -105,6 +113,7 @@ func openGitRepository(ctx context.Context, dir string) (*gitRepository, error) 
 	} else if mark, err := r.git(ctx, "config", "--local", "--default", "", "--get", gitMark); err != nil {
 		return nil, fmt.Errorf("%w (%w)", refused, err)
 	} else if mark == "true" {
+		_ = os.Remove(fresh.dir) // Empty, or not ours.
 		return r, r.removeStaleLocks()
 	} else if refs, err := r.git(ctx, "for-each-ref"); err != nil || refs != "" || len(entries) > 1 {
 		return nil, refused
@@ -172,12 +181,7 @@ func (r *gitRepository) git(ctx context.Context, args ...string) (string, error)
 		"-c", "user.name=tclaude", "-c", "user.email=tclaude@localhost",
 	}
 	cmd := exec.CommandContext(ctx, "git", append(base, args...)...)
-	for _, kv := range os.Environ() {
-		if !strings.HasPrefix(kv, "GIT_") || strings.HasPrefix(kv, "GIT_SSH") {
-			cmd.Env = append(cmd.Env, kv)
-		}
-	}
-	cmd.Env = append(cmd.Env, "GIT_TERMINAL_PROMPT=0")
+	cmd.Env = gitEnviron()
 	holdPassLock(ctx, cmd)
 	// Killed outright, it would leave its lock files.
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
@@ -191,6 +195,15 @@ func (r *gitRepository) git(ctx context.Context, args ...string) (string, error)
 		return "", fmt.Errorf("git %s: %w: %s", args[0], err, HideLogins(firstLine(problem.String())))
 	}
 	return strings.TrimSpace(out.String()), nil
+}
+
+// gitEnviron is this process's environment without what would point Git at
+// another repository.
+func gitEnviron() []string {
+	env := slices.DeleteFunc(os.Environ(), func(kv string) bool {
+		return strings.HasPrefix(kv, "GIT_") && !strings.HasPrefix(kv, "GIT_SSH")
+	})
+	return append(env, "GIT_TERMINAL_PROMPT=0")
 }
 
 func firstLine(s string) string {

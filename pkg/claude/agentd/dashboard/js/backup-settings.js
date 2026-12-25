@@ -34,7 +34,7 @@ export function BackupSettings({ ui }) {
     <${Group} title="Encrypted backup" lede="Everything needed to bring this machine back: tclaude’s own data and each harness’s conversations and settings, without logins. Only changed on this machine.">
       <div class="cfg-errors" id="cfg-backup-no-restic" hidden><strong>restic is not installed</strong>, so no backup can be made. Install it (<code>apt install restic</code>, <code>brew install restic</code>). You can save before that: backups then start within 10 minutes after it is installed.
         <${ConfigButton} type="button" class="ui-btn ui-sm" id="cfg-backup-check-restic">Check again</${ConfigButton}></div>
-      <${Setting} title="Back up on schedule" forId="cfg-backup-enabled" k="backup.enabled" summary="Starts within a minute of saving. The first one can take a while.">
+      <${Setting} title="Back up on schedule" forId="cfg-backup-enabled" k="backup.enabled" summary="The first one starts within a minute of saving, and can take a while.">
         <${Toggle} id="cfg-backup-enabled" />
       <//>
       <${Setting} title="Where it goes" forId="cfg-backup-repository" wide k="backup.repository"

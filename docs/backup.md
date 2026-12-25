@@ -96,6 +96,9 @@ sees how the backups are doing, but not where they go; other peers see nothing.
 - Folders that a link inside a harness's folder leads to. `tclaude backup status`
   names one when there are any. A linked skills folder or `CLAUDE.md` itself is
   in.
+- Conversations that Copilot keeps in a `COPILOT_HOME` that only a sandbox
+  profile sets, or pi in a relative `sessionDir`. Name those folders in
+  `extra_folders`.
 - Uncommitted or unpushed work in your repositories and worktrees, unless they
   are in an extra folder.
 - Codex's logs and `thread_history_*.sqlite`. The conversations themselves are

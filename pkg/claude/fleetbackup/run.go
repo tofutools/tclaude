@@ -11,6 +11,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"runtime"
+	"sync"
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
@@ -116,7 +117,10 @@ func LoadState(kind Kind) (State, error) {
 	} else if err != nil {
 		return s, err
 	}
-	return s, json.Unmarshal(raw, &s)
+	if err := json.Unmarshal(raw, &s); err != nil {
+		return State{}, err // Not the part that was read before the error.
+	}
+	return s, nil
 }
 
 // LoadStateFor is LoadState for the repository at address: empty when the
@@ -173,8 +177,14 @@ func writeFileAtomic(file string, raw []byte) error {
 	return os.Rename(tmp.Name(), file)
 }
 
+// recordLock is held while a record is read and written again: the operator is
+// told of failures while a pass may be running.
+var recordLock sync.Mutex
+
 // MarkNotified records that the operator was told about the failures.
 func MarkNotified(kind Kind) error {
+	recordLock.Lock()
+	defer recordLock.Unlock()
 	home, err := operatorHome()
 	if err != nil {
 		return err
@@ -244,7 +254,12 @@ func record(ctx context.Context, kind Kind, address string, pass func(ctx contex
 	_ = save(last) // Only tells that it runs; the pass matters more.
 	last.Started = time.Time{}
 	state, err := pass(ctx, start, &last)
+	recordLock.Lock()
+	defer recordLock.Unlock()
 	if err != nil {
+		if now, err := LoadStateFor(kind, address); err == nil && now.Notified {
+			last.Notified = true
+		}
 		last.LastAttempt = start
 		if !errors.Is(ctx.Err(), context.Canceled) { // Reaching a time limit is a failure.
 			last.Failures++

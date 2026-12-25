@@ -375,3 +375,81 @@ func TestResticSaysWhatIsWrong(t *testing.T) {
 	require.Error(t, err)
 	assert.True(t, strings.Contains(err.Error(), "wrong password"), err.Error())
 }
+
+// A login must not come in through a link out of a harness's folder.
+func TestPlanLeavesLoginsOutOfLinkedFolders(t *testing.T) {
+	home := newHome(t)
+	write(t, home, "dotfiles/commands/ok.md", "x")
+	write(t, home, "dotfiles/commands/deep/.credentials.json", planted)
+	require.NoError(t, os.RemoveAll(filepath.Join(home, ".claude/commands")))
+	require.NoError(t, os.Symlink(filepath.Join(home, "dotfiles/commands"), filepath.Join(home, ".claude/commands")))
+	plan, err := fleetbackup.BuildPlan(settings(config.BackupConfig{}))
+	require.NoError(t, err)
+	filter := fleetbackup.NewFilter(plan.Excludes)
+	assert.True(t, filter.Excluded(filepath.Join(home, "dotfiles/commands/deep/.credentials.json")))
+	assert.False(t, filter.Excluded(filepath.Join(home, "dotfiles/commands/ok.md")))
+}
+
+// Two folders of one harness, the second outside the home folder: both are in,
+// and a restore has a place for each, databases included.
+func TestPlanKeepsBothFoldersOfAHarness(t *testing.T) {
+	home := newFleet(t, "/w")
+	other := testutil.CanonicalTempDir(t)
+	write(t, home, ".codex/sessions/a.jsonl", "a")
+	write(t, other, "sessions/b.jsonl", "b")
+	openLive(t, home, ".codex/state_9.sqlite")
+	openLive(t, other, "state_9.sqlite")
+	t.Setenv("CODEX_HOME", other)
+	store := &fleetbackuptest.Store{AllowOutside: true}
+	state, err := fleetbackup.Run(t.Context(), settings(config.BackupConfig{}), store)
+	require.NoError(t, err)
+	assert.Contains(t, strings.Join(state.Warnings, "\n"), ".codex-configured")
+
+	target := testutil.CanonicalTempDir(t)
+	_, err = fleetbackup.Restore(t.Context(), store, fleetbackup.RestoreOptions{Home: target})
+	require.NoError(t, err)
+	restored := filesUnder(t, target)
+	for _, file := range []string{".codex/sessions/a.jsonl", ".codex/state_9.sqlite", ".codex-configured/sessions/b.jsonl", ".codex-configured/state_9.sqlite"} {
+		assert.Contains(t, restored, file)
+	}
+}
+
+func TestPreviewDoesNotMakeTheHomeFolder(t *testing.T) {
+	newFleet(t, "/w")
+	store := &fleetbackuptest.Store{AllowOutside: true}
+	_, err := fleetbackup.Run(t.Context(), settings(config.BackupConfig{}), store)
+	require.NoError(t, err)
+	target := filepath.Join(testutil.CanonicalTempDir(t), "new")
+	_, err = fleetbackup.Restore(t.Context(), store, fleetbackup.RestoreOptions{Home: target, Preview: true})
+	require.NoError(t, err)
+	assert.NoDirExists(t, target)
+}
+
+// The operator is told while a pass still runs; its result must not undo that.
+func TestAFailureKeepsThatTheOperatorWasTold(t *testing.T) {
+	newHome(t)
+	store := &fleetbackuptest.Store{AllowOutside: true, EditManifest: func(*fleetbackup.Manifest) {
+		require.NoError(t, fleetbackup.MarkNotified(fleetbackup.Encrypted))
+	}}
+	_, err := fleetbackup.Run(t.Context(), settings(config.BackupConfig{}), failAfterBackup{store})
+	require.Error(t, err)
+	state, err := fleetbackup.LoadState(fleetbackup.Encrypted)
+	require.NoError(t, err)
+	assert.Equal(t, 1, state.Failures)
+	assert.True(t, state.Notified)
+}
+
+type failAfterBackup struct{ *fleetbackuptest.Store }
+
+func (s failAfterBackup) Backup(ctx context.Context, req fleetbackup.BackupRequest) (fleetbackup.BackupResult, error) {
+	_, err := s.Store.Backup(ctx, req)
+	return fleetbackup.BackupResult{}, errors.Join(err, errors.New("lost the disk"))
+}
+
+func TestAnUnreadableRecordIsNone(t *testing.T) {
+	home := newHome(t)
+	write(t, home, ".tclaude/data/backup/state.json", `{"last_success":"2026-12-25T07:00:00Z","files":"bad"}`)
+	state, err := fleetbackup.LoadState(fleetbackup.Encrypted)
+	require.Error(t, err)
+	assert.True(t, state.LastSuccess.IsZero())
+}

@@ -10,6 +10,9 @@
 # restic asks for the repository's password (or set RESTIC_PASSWORD_FILE).
 # Without that password the backup cannot be read: keep it off this machine.
 #
+# `tclaude backup run --repository ...` does more: it also finds harness folders
+# that a variable moved, and `tclaude backup restore` reads only its backups.
+#
 # Login files of the harnesses are left out: log in again on a new machine.
 set -euo pipefail
 umask 077
@@ -29,6 +32,9 @@ for tool in restic sqlite3; do
   command -v "$tool" >/dev/null || { echo "$tool is not installed" >&2; exit 1; }
 done
 cd "$HOME"
+for v in CLAUDE_CONFIG_DIR CODEX_HOME COPILOT_HOME GEMINI_CLI_HOME PI_CODING_AGENT_DIR XDG_DATA_HOME; do
+  [ -z "${!v:-}" ] || echo "warning: $v is set; this script only looks in the default places" >&2
+done
 [ -f .tclaude/data/db.sqlite ] || { echo "no tclaude database in $HOME" >&2; exit 1; }
 
 if [ -z "${RESTIC_PASSWORD:-}${RESTIC_PASSWORD_FILE:-}${RESTIC_PASSWORD_COMMAND:-}" ]; then
@@ -47,7 +53,9 @@ fi
 # A live SQLite file must not be copied as it is. VACUUM INTO writes one
 # consistent copy, which travels in the stage under its own path;
 # restore-check.sh puts it back.
-stage=.tclaude/data/backup-stage
+# Neither the folder nor the tag is the built-in backup's: it may be running,
+# and its restore needs a list that only it writes.
+stage=.tclaude/data/backup-by-hand
 rm -rf "$stage"
 trap 'rm -rf "$HOME/$stage"' EXIT
 opencode_agents=.local/share/tclaude/opencode-agents
@@ -121,8 +129,10 @@ done
 # Clear locks that a killed restic left; one still running here keeps its own.
 restic unlock
 
-restic backup --tag tclaude-fleet \
+restic backup --tag tclaude-by-hand \
   --exclude="$HOME/.tclaude/data/db.sqlite*" \
+  --exclude="$HOME/.tclaude/data/backup" \
+  --exclude="$HOME/.tclaude/data/backup-stage" \
   --exclude="$HOME/.tclaude/data/updates" \
   --exclude="$HOME/.tclaude/data/profiles" \
   --exclude="$HOME/.tclaude/data/knowledge" \

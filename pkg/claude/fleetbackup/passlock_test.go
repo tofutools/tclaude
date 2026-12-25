@@ -112,6 +112,7 @@ func TestResticLocksOfAKilledResticAreRemoved(t *testing.T) {
 	newHome(t)
 	t.Setenv("RESTIC_CACHE_DIR", t.TempDir())
 	t.Setenv("RESTIC_PASSWORD", "made-up")
+	t.Setenv("RESTIC_REPOSITORY_FILE", "")
 	repo := filepath.Join(t.TempDir(), "repo")
 	cfg := settings(config.BackupConfig{Repository: repo})
 	open := func() fleetbackup.Store {
@@ -159,4 +160,18 @@ func TestResticLocksOfAKilledResticAreRemoved(t *testing.T) {
 	require.NoError(t, err)
 	exclusive()
 	require.NoError(t, open().Restore(t.Context(), first.Snapshot, "", nil, t.TempDir()))
+}
+
+// A folder of somebody else's is refused and left as it is.
+func TestGitCopyLeavesAnotherFolderAlone(t *testing.T) {
+	newFleet(t, "/w")
+	for _, files := range [][]string{{".tclaude-new/mine", "other"}, {".tclaude-new/mine"}} {
+		repo := testutil.CanonicalTempDir(t)
+		for _, file := range files {
+			write(t, repo, file, "mine")
+		}
+		_, err := fleetbackup.RunGit(t.Context(), config.BackupGitConfig{Repository: repo})
+		require.ErrorContains(t, err, "not a tclaude backup")
+		assert.Len(t, filesUnder(t, repo), len(files))
+	}
 }

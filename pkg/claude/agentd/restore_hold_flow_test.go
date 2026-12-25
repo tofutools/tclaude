@@ -18,6 +18,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/restorehold"
 	"github.com/tofutools/tclaude/pkg/claude/fleetbackup"
 	"github.com/tofutools/tclaude/pkg/claude/fleetbackup/fleetbackuptest"
+	"github.com/tofutools/tclaude/pkg/testharness"
 )
 
 // Scenario: the daemon runs on a machine restored from a backup. It answers
@@ -66,6 +67,13 @@ func TestRestoreHold_NothingActsBeforeRelease(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), "release-hold")
 	assert.Equal(t, http.StatusLocked, ask(http.MethodPost, "/v1/groups").Code)
 	assert.Equal(t, http.StatusOK, ask(http.MethodGet, "/v1/groups").Code)
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	for _, path := range []string{"/api/group-term-ws/any", "/api/term-ws/" + conv, "/api/open-window-ws/x"} {
+		r := testharness.JSONRequest(t, http.MethodGet, path, nil)
+		r.Header.Set("Connection", "Upgrade")
+		r.Header.Set("Upgrade", "websocket")
+		assert.Equal(t, http.StatusLocked, testharness.Serve(agentd.BuildDashboardHandlerForTest(), r).Code, "no terminal: "+path)
+	}
 
 	require.NoError(t, restorehold.Release())
 	assert.True(t, agentd.SelfUpdateSchedulerRunsForTest())

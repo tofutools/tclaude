@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Unpack the newest backup into a new, empty folder and check it. Nothing is
+# Unpack the newest backup made by backup-now.sh into a new, empty folder and check it. Nothing is
 # started and the real home folder is not touched.
 #
 #   scripts/backup/restore-check.sh /path/to/repository /path/to/empty-folder
@@ -10,8 +10,8 @@ out=${2:?usage: restore-check.sh <restic repository> <empty folder>}
 mkdir -p "$out"
 [ -z "$(ls -A "$out")" ] || { echo "$out is not empty" >&2; exit 1; }
 
-restic -r "$repo" restore latest --tag tclaude-fleet --target "$out"
-stage=$out/.tclaude/data/backup-stage
+restic -r "$repo" restore latest --tag tclaude-by-hand --target "$out"
+stage=$out/.tclaude/data/backup-by-hand
 [ -f "$stage/.tclaude/data/db.sqlite" ] || { echo "no tclaude database in the backup" >&2; exit 1; }
 while IFS= read -r -d '' f; do
   rel=${f#"$stage"/}

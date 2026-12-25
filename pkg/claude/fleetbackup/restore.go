@@ -114,11 +114,14 @@ func Restore(ctx context.Context, store Store, opts RestoreOptions) (_ *RestoreR
 		}
 		home = h
 	}
-	if err := os.MkdirAll(home, 0o700); err != nil {
-		return nil, err
+	if !opts.Preview { // A preview writes nothing there.
+		if err := os.MkdirAll(home, 0o700); err != nil {
+			return nil, err
+		}
 	}
-	home, err = filepath.EvalSymlinks(home)
-	if err != nil {
+	if real, err := filepath.EvalSymlinks(home); err == nil {
+		home = real
+	} else if !opts.Preview || !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
 	if home, err = filepath.Abs(home); err != nil {
@@ -174,7 +177,11 @@ func Restore(ctx context.Context, store Store, opts RestoreOptions) (_ *RestoreR
 	if err != nil {
 		return nil, err
 	}
-	if blind, err := ignoresCase(home); err != nil {
+	look := ignoresCase
+	if opts.Preview {
+		look = seemsToIgnoreCase
+	}
+	if blind, err := look(home); err != nil {
 		return nil, err
 	} else if blind {
 		if err := refuseClashes(ctx, store, snap.ID); err != nil {
@@ -255,6 +262,22 @@ var ignoresCase = func(dir string) (bool, error) {
 	_ = probe.Close()
 	_, err = os.Lstat(filepath.Join(dir, strings.ToUpper(filepath.Base(probe.Name()))))
 	return err == nil, nil
+}
+
+// seemsToIgnoreCase answers the same without writing, from how the folder's
+// own name reads. It can miss such a disk; the restore itself does not.
+func seemsToIgnoreCase(dir string) (bool, error) {
+	here, err := os.Stat(dir)
+	if err != nil {
+		return false, nil
+	}
+	base := filepath.Base(dir)
+	other := strings.ToUpper(base)
+	if other == base {
+		other = strings.ToLower(base)
+	}
+	there, err := os.Stat(filepath.Join(filepath.Dir(dir), other))
+	return err == nil && other != base && os.SameFile(here, there), nil
 }
 
 // refuseClashes fails when the backup holds names that such a disk cannot
