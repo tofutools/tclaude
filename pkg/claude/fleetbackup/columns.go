@@ -95,6 +95,8 @@ var pathColumns = map[string]columnRule{
 	"agents.retire_reason":                       keep,
 	"ask_threads.term_key":                       keep,
 	"audit_log.detail":                           keep,
+	"chat_channels.descr":                        keep,
+	"chat_posts.body":                            keep,
 	"conv_index.first_prompt":                    keep,
 	"conv_index.summary":                         keep,
 	"federation_agent_moves.payload":             keep,

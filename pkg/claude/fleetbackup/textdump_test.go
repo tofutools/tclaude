@@ -135,6 +135,8 @@ func TestReadableDatabaseLeavesSecretsOut(t *testing.T) {
 	require.NoError(t, err)
 	// Names that look like a secret's and are not one.
 	harmless := []string{
+		// Whether a channel is for its members only.
+		"chat_channels.private",
 		"collab_drawing_board_elements.nonce", "federation_peers.pubkey", "spawn_queue.proof_dirs",
 	}
 	// Columns with a whole record in them, which were read for secrets.

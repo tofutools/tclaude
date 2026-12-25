@@ -1366,11 +1366,12 @@ func TestFeaturesConfig_RoundTrips(t *testing.T) {
 		TerminalCommandPaletteShortcut: true,
 		RecordedSandboxDetails:         true,
 		TerminalImages:                 true,
+		Chat:                           true,
 	}}
 	data, err := json.Marshal(in)
 	require.NoError(t, err)
 	assert.Contains(t, string(data),
-		`"features":{"groups_route_map":true,"group_attachments":"fixed","terminal_command_palette_shortcut":true,"recorded_sandbox_details":true,"terminal_images":true}`)
+		`"features":{"groups_route_map":true,"group_attachments":"fixed","terminal_command_palette_shortcut":true,"recorded_sandbox_details":true,"terminal_images":true,"chat":true}`)
 
 	var out Config
 	require.NoError(t, json.Unmarshal(data, &out))
@@ -1379,6 +1380,8 @@ func TestFeaturesConfig_RoundTrips(t *testing.T) {
 	assert.True(t, out.TerminalCommandPaletteShortcutEnabled())
 	assert.True(t, out.RecordedSandboxDetailsEnabled())
 	assert.True(t, out.TerminalImagesEnabled())
+	assert.True(t, out.ChatEnabled())
+	assert.False(t, (&Config{}).ChatEnabled(), "off unless asked for")
 
 	// A default config marshals without a features key at all.
 	none, err := json.Marshal(&Config{})

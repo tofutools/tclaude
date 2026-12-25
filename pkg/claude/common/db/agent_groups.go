@@ -556,6 +556,9 @@ func DeleteAgentGroup(name string) error {
 	if _, err := tx.Exec(`UPDATE agent_messages SET group_id = 0 WHERE group_id = ?`, gID); err != nil {
 		return err
 	}
+	if err := chatGroupDeletedTx(tx, gID, name); err != nil {
+		return err
+	}
 	// Advisory process state (JOH-242) is keyed to the group by group_id in
 	// sibling tables (unlike deploy meta, which lives on the agent_groups row
 	// and dies with it), so sweep it explicitly in the same transaction.
