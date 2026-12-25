@@ -2841,7 +2841,9 @@ CREATE TABLE chat_channels (
 	id          TEXT PRIMARY KEY,
 	kind        TEXT NOT NULL CHECK(kind IN ('main','topic','direct')),
 	group_id    INTEGER REFERENCES agent_groups(id) ON DELETE SET NULL,
+	-- A deleted group's name and id, to tell two of the same name apart.
 	group_name  TEXT NOT NULL DEFAULT '',
+	former_group_id INTEGER,
 	name        TEXT NOT NULL DEFAULT '',
 	descr       TEXT NOT NULL DEFAULT '',
 	private     INTEGER NOT NULL DEFAULT 0,
@@ -2908,6 +2910,8 @@ CREATE TABLE chat_threads (
 	waits_for  TEXT NOT NULL DEFAULT '',
 	title      TEXT NOT NULL DEFAULT '',
 	task_id    TEXT NOT NULL DEFAULT '',
+	replies    INTEGER NOT NULL DEFAULT 0,
+	last_seq   INTEGER NOT NULL DEFAULT 0,
 	updated_by TEXT NOT NULL DEFAULT '',
 	updated_at INTEGER NOT NULL,
 	version    INTEGER NOT NULL
@@ -2945,6 +2949,7 @@ CREATE TABLE chat_read (
 	root_id     TEXT NOT NULL DEFAULT '',
 	seq         INTEGER NOT NULL,
 	read_at     INTEGER NOT NULL,
+	follows     INTEGER NOT NULL DEFAULT 0,
 	PRIMARY KEY(participant, channel_id, root_id)
 ) STRICT, WITHOUT ROWID;
 

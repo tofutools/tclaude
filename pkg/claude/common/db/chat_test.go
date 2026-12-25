@@ -126,6 +126,10 @@ func TestChatChannelNamesAndLimit(t *testing.T) {
 	_, err = SetChatChannelArchived(ui.ID, false, 2)
 	require.NoError(t, err)
 
+	hindi, err := NormalizeChatChannelName("हिंदी")
+	require.NoError(t, err)
+	assert.Equal(t, "हिंदी", hindi)
+
 	names := func(all bool) (out []string) {
 		list, err := ListChatGroupChannels(id, all)
 		require.NoError(t, err)
@@ -157,10 +161,16 @@ func TestChatPostsAndThreads(t *testing.T) {
 	}
 	assert.Equal(t, []string{"two 👩‍💻\u200b", "three"}, list(ChatPostPage{Limit: 2}), "the newest, in order, without replies")
 	assert.Equal(t, []string{"one"}, list(ChatPostPage{Limit: 2, Before: second.Seq}))
-	assert.Equal(t, []string{"two 👩‍💻\u200b"}, list(ChatPostPage{Limit: 1, After: first.Seq}))
+	assert.Equal(t, []string{"two 👩‍💻\u200b"}, list(ChatPostPage{Limit: 1, Forward: true, After: first.Seq}))
+	assert.Equal(t, []string{"one"}, list(ChatPostPage{Limit: 1, Forward: true}), "from the start")
 	replies, err := ListChatReplies(first.ID, ChatPostPage{Limit: 10})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"answer", "thanks"}, bodies(replies))
+	d, err := Open()
+	require.NoError(t, err)
+	var threads, count, last int64
+	require.NoError(t, d.QueryRow(`SELECT count(*), sum(replies), max(last_seq) FROM chat_threads`).Scan(&threads, &count, &last))
+	assert.Equal(t, []int64{1, 2, 4}, []int64{threads, count, last})
 
 	_, _, err = AddChatPost(NewChatPost{ChannelID: other.ID, ReplyTo: first.ID, Author: "agt_1", Body: "x"})
 	require.ErrorIs(t, err, ErrChatPostNotFound, "a thread stays in its channel")
@@ -258,6 +268,7 @@ func TestChatOfADeletedGroup(t *testing.T) {
 		assert.True(t, c.GroupDeleted())
 		assert.True(t, c.ReadOnly())
 		assert.Equal(t, "team", c.GroupName)
+		assert.Equal(t, id, c.FormerGroupID)
 		_, _, err = AddChatPost(NewChatPost{ChannelID: c.ID, Author: "agt_1", Body: "x"})
 		require.ErrorIs(t, err, ErrChatReadOnly)
 	}
@@ -274,4 +285,18 @@ func TestChatOfADeletedGroup(t *testing.T) {
 	_, err = d.Exec(`DELETE FROM chat_channels WHERE id = ?`, main.ID)
 	require.NoError(t, err)
 	assert.Zero(t, chatHits(t, "heliotrope"), "posts removed with their channel leave the index too")
+}
+
+// A topic cannot come back under the name that its group has by now.
+func TestChatChannelIsNotUnarchivedOverTheMainOne(t *testing.T) {
+	setupTestDB(t)
+	id, _ := chatGroup(t, "team")
+	ui, err := CreateChatChannel(NewChatChannel{GroupID: id, Name: "ui", CreatedBy: "agt_1"})
+	require.NoError(t, err)
+	_, err = SetChatChannelArchived(ui.ID, true, 0)
+	require.NoError(t, err)
+	_, err = RenameAgentGroup("team", "UI", "")
+	require.NoError(t, err)
+	_, err = SetChatChannelArchived(ui.ID, false, 0)
+	require.ErrorIs(t, err, ErrChatNameTaken)
 }

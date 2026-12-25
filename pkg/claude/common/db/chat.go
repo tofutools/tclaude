@@ -76,6 +76,8 @@ type ChatChannel struct {
 	// GroupName is the group's name, the last one if the group is deleted.
 	GroupName     string
 	GroupArchived bool
+	// FormerGroupID is the deleted group's id, which no other group gets.
+	FormerGroupID int64
 	// Name is the group's name for a main channel, "" for a direct one.
 	Name       string
 	Descr      string
@@ -126,7 +128,7 @@ func newChatID(prefix string) string {
 	return prefix + hex.EncodeToString(b[:])
 }
 
-const chatChannelSelect = `SELECT c.id, c.kind, COALESCE(c.group_id, 0), COALESCE(g.name, c.group_name),
+const chatChannelSelect = `SELECT c.id, c.kind, COALESCE(c.group_id, 0), COALESCE(g.name, c.group_name), COALESCE(c.former_group_id, 0),
 	g.archived_at IS NOT NULL, CASE c.kind WHEN 'main' THEN COALESCE(g.name, c.group_name) ELSE c.name END,
 	c.descr, c.private, c.created_by, c.created_at, c.archived_at, c.last_seq, c.version
 	FROM chat_channels c LEFT JOIN agent_groups g ON g.id = c.group_id`
@@ -134,7 +136,7 @@ const chatChannelSelect = `SELECT c.id, c.kind, COALESCE(c.group_id, 0), COALESC
 func scanChatChannel(s rowScanner) (*ChatChannel, error) {
 	var c ChatChannel
 	var created, archived dbTimestamp
-	if err := s.Scan(&c.ID, &c.Kind, &c.GroupID, &c.GroupName, &c.GroupArchived, &c.Name,
+	if err := s.Scan(&c.ID, &c.Kind, &c.GroupID, &c.GroupName, &c.FormerGroupID, &c.GroupArchived, &c.Name,
 		&c.Descr, &c.Private, &c.CreatedBy, &created, &archived, &c.LastSeq, &c.Version); err != nil {
 		return nil, err
 	}
@@ -201,7 +203,7 @@ func NormalizeChatChannelName(name string) (string, error) {
 		return "", chatInvalid("a channel name has at most %d characters", ChatChannelNameMaxRunes)
 	}
 	for i, r := range name {
-		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && (i == 0 || r != '-' && r != '_') {
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && (i == 0 || !unicode.IsMark(r) && r != '-' && r != '_') {
 			return "", chatInvalid("a channel name has letters, digits, '-' and '_', and starts with a letter or a digit: %q does not", name)
 		}
 	}
@@ -249,11 +251,7 @@ func CreateChatChannel(in NewChatChannel) (*ChatChannel, error) {
 		if archived {
 			return ErrChatReadOnly
 		}
-		// The main channel answers to the group's name.
-		if norm.NFC.String(strings.ToLower(groupName)) == name {
-			return ErrChatNameTaken
-		}
-		if err := chatNameFreeTx(tx, in.GroupID, name, in.Limit); err != nil {
+		if err := chatNameFreeTx(tx, in.GroupID, groupName, name, in.Limit); err != nil {
 			return err
 		}
 		id := newChatID("ch_")
@@ -275,7 +273,11 @@ func CreateChatChannel(in NewChatChannel) (*ChatChannel, error) {
 
 // chatNameFreeTx checks that the group can have one more active channel, with
 // this name.
-func chatNameFreeTx(tx *sql.Tx, groupID int64, name string, limit int) error {
+func chatNameFreeTx(tx *sql.Tx, groupID int64, groupName, name string, limit int) error {
+	// The main channel answers to the group's name.
+	if norm.NFC.String(strings.ToLower(groupName)) == name {
+		return ErrChatNameTaken
+	}
 	var active, same int
 	if err := tx.QueryRow(`SELECT count(*), COALESCE(sum(name = ?), 0) FROM chat_channels
 		WHERE group_id = ? AND kind = 'topic' AND archived_at IS NULL`, name, groupID).Scan(&active, &same); err != nil {
@@ -311,7 +313,7 @@ func SetChatChannelArchived(id string, archived bool, limit int) (*ChatChannel, 
 		var at any
 		if archived {
 			at = dbTime(now)
-		} else if err := chatNameFreeTx(tx, c.GroupID, c.Name, limit); err != nil {
+		} else if err := chatNameFreeTx(tx, c.GroupID, c.GroupName, c.Name, limit); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(`UPDATE chat_channels SET archived_at = ?, version = version + 1 WHERE id = ?`, at, id); err != nil {
@@ -329,7 +331,7 @@ func chatGroupDeletedTx(tx *sql.Tx, groupID int64, name string) error {
 	if _, err := tx.Exec(`DELETE FROM chat_channels WHERE group_id = ? AND last_seq = 0`, groupID); err != nil {
 		return err
 	}
-	_, err := tx.Exec(`UPDATE chat_channels SET group_name = ?, archived_at = COALESCE(archived_at, ?), version = version + 1
+	_, err := tx.Exec(`UPDATE chat_channels SET group_name = ?, former_group_id = group_id, archived_at = COALESCE(archived_at, ?), version = version + 1
 		WHERE group_id = ?`, name, dbTime(time.Now()), groupID)
 	return err
 }
@@ -446,6 +448,14 @@ func AddChatPost(in NewChatPost) (post *ChatPost, created bool, err error) {
 			in.Body, in.Key, c.Version+1, dbTime(now)); err != nil {
 			return err
 		}
+		if root != "" {
+			if _, err := tx.Exec(`INSERT INTO chat_threads (root_id, channel_id, replies, last_seq, updated_by, updated_at, version)
+				VALUES (?, ?, 1, ?, ?, ?, ?)
+				ON CONFLICT(root_id) DO UPDATE SET replies = replies + 1, last_seq = excluded.last_seq, version = excluded.version`,
+				root, c.ID, c.LastSeq+1, in.Author, dbTime(now), c.Version+1); err != nil {
+				return err
+			}
+		}
 		created = true
 		post, err = getChatPost(tx, id)
 		return err
@@ -458,10 +468,13 @@ func AddChatPost(in NewChatPost) (post *ChatPost, created bool, err error) {
 
 // ChatPostPage selects a page of posts.
 type ChatPostPage struct {
-	// Before and After, when set, are the numbers the page ends or starts at,
-	// not included. Without After the page is the newest posts.
-	Before, After int64
-	Limit         int
+	// Forward reads on from After, 0 for the start. Without it the page is
+	// the newest posts, of those before Before when that is set. Neither
+	// number is itself in the page.
+	Forward bool
+	After   int64
+	Before  int64
+	Limit   int
 }
 
 func (p ChatPostPage) list(d *sql.DB, where string, arg string) ([]*ChatPost, error) {
@@ -469,12 +482,11 @@ func (p ChatPostPage) list(d *sql.DB, where string, arg string) ([]*ChatPost, er
 		return nil, chatInvalid("a page needs a limit")
 	}
 	args := []any{arg}
-	if p.Before > 0 {
-		where, args = where+` AND p.seq < ?`, append(args, p.Before)
-	}
 	order := `DESC`
-	if p.After > 0 {
+	if p.Forward {
 		where, args, order = where+` AND p.seq > ?`, append(args, p.After), `ASC`
+	} else if p.Before > 0 {
+		where, args = where+` AND p.seq < ?`, append(args, p.Before)
 	}
 	return queryRows(d, scanChatPost, `SELECT * FROM (`+chatPostSelect+` WHERE `+where+` ORDER BY p.seq `+order+` LIMIT ?)
 		ORDER BY seq`, append(args, p.Limit)...)
