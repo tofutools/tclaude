@@ -238,7 +238,16 @@ func executeNonInteractiveCommand(ctx context.Context, command nonInteractiveCom
 		})
 		defer stopCgroupKill()
 	}
-	err := cmd.Run()
+	zzStart := time.Now()
+	err := cmd.Start()
+	if err == nil {
+		zzStop := zzWatchPipes(cmd.Process.Pid)
+		err = cmd.Wait()
+		zzStop()
+	}
+	if command.JobLiveOutput != "" && err != nil {
+		zzNote(fmt.Sprintf("run took %s err=%v (%T) ctx=%v", time.Since(zzStart), err, err, ctx.Err()))
+	}
 	// The leader may have exited while children in its process group still hold
 	// stdout or stderr open. WaitDelay bounds pipe draining; reap that group
 	// before returning. A resource cgroup additionally catches descendants that
