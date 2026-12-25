@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -42,6 +43,10 @@ func TestReadableGitCopy(t *testing.T) {
 	}
 	repo := filepath.Join(top, "copy")
 	cfg := config.BackupGitConfig{Repository: repo, Push: true}
+	d, err := db.Open()
+	require.NoError(t, err)
+	_, err = d.Exec("INSERT INTO agent_messages(from_conv, to_conv, body, created_at) VALUES('a', 'b', 'use ghp_" + strings.Repeat("c3D4", 9) + "', 1)")
+	require.NoError(t, err)
 
 	// The operator's own Git settings and hooks play no part.
 	write(t, top, "gitconfig", "[commit]\n\tgpgSign = true\n[core]\n\thooksPath = /nowhere\n\tautocrlf = true\n")
@@ -52,12 +57,15 @@ func TestReadableGitCopy(t *testing.T) {
 	state, err := fleetbackup.LoadState(fleetbackup.GitForm)
 	require.NoError(t, err)
 	assert.Equal(t, 1, state.Failures)
+	assert.Len(t, state.Warnings, 1, "what is in the copy is told even when it was not pushed")
 	remote := filepath.Join(top, "remote.git")
 	gitOut(t, top, "init", "-q", "--bare", "-b", "main", remote)
 	gitOut(t, repo, "remote", "add", "origin", remote)
 	state, err = fleetbackup.RunGit(context.Background(), cfg)
 	require.NoError(t, err)
 	assert.Zero(t, state.Failures)
+	require.Len(t, state.Warnings, 1)
+	assert.Equal(t, gitOut(t, repo, "rev-parse", "HEAD"), state.Snapshot)
 	assert.Equal(t, gitOut(t, repo, "rev-parse", "HEAD"), gitOut(t, remote, "rev-parse", "main"))
 	assert.Equal(t, "1", gitOut(t, repo, "rev-list", "--count", "HEAD"), "nothing changed, so there is no second commit")
 
@@ -71,8 +79,9 @@ func TestReadableGitCopy(t *testing.T) {
 	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 
 	// What looks like a credential is counted, and what is gone goes.
-	d, err := db.Open()
-	require.NoError(t, err)
+	// A pass that Git was killed in leaves a lock and files that nobody counted.
+	write(t, repo, ".git/index.lock", "")
+	require.NoError(t, os.Chtimes(filepath.Join(repo, ".git/index.lock"), time.Now().Add(-time.Hour), time.Now().Add(-time.Hour)))
 	_, err = d.Exec("INSERT INTO agent_messages(from_conv, to_conv, body, created_at) VALUES('a', 'b', 'use ghp_" + strings.Repeat("a1B2", 9) + "', 1)")
 	require.NoError(t, err)
 	_, err = d.Exec("DELETE FROM agent_group_members")
@@ -80,7 +89,7 @@ func TestReadableGitCopy(t *testing.T) {
 	state, err = fleetbackup.RunGit(context.Background(), cfg)
 	require.NoError(t, err)
 	require.Len(t, state.Warnings, 1)
-	assert.Contains(t, state.Warnings[0], "1 places")
+	assert.Contains(t, state.Warnings[0], "2 places")
 	assert.NotContains(t, state.Warnings[0], "ghp_")
 	assert.NoFileExists(t, filepath.Join(repo, "database/tables/agent_group_members/00001.jsonl"))
 	state, err = fleetbackup.RunGit(context.Background(), cfg)
@@ -129,12 +138,23 @@ func TestReadableCopyMapsConversationsItDoesNotHave(t *testing.T) {
 func TestReadableCopyDoesNotTakeOverAFolder(t *testing.T) {
 	home := newFleet(t, "/w")
 	mine := testutil.CanonicalTempDir(t)
-	write(t, mine, "notes.md", "mine")
 	gitOut(t, mine, "init", "-q")
-	for _, dir := range []string{mine, filepath.Join(home, ".tclaude/data/copy")} {
+	write(t, mine, "manifest.json", `{"version":1,"name":"my app"}`)
+	write(t, mine, "database/migrations/1.sql", "mine")
+	// Git would find the repository above these.
+	write(t, mine, "broken/.git/x", "")
+	write(t, mine, "file/.git", "gitdir: ../.git")
+	before := filesUnder(t, mine)
+	for _, dir := range []string{mine, filepath.Join(mine, "broken"), filepath.Join(mine, "file"), filepath.Join(home, ".tclaude/data/copy")} {
 		_, err := fleetbackup.RunGit(context.Background(), config.BackupGitConfig{Repository: dir})
-		require.Error(t, err)
+		require.Error(t, err, dir)
 	}
-	assert.Equal(t, "mine", filesUnder(t, mine)["notes.md"])
-	assert.NoFileExists(t, filepath.Join(mine, "manifest.json"))
+	assert.Equal(t, before, filesUnder(t, mine))
+
+	// An empty one, with the operator's remote in it, is fine.
+	empty := testutil.CanonicalTempDir(t)
+	gitOut(t, empty, "init", "-q")
+	gitOut(t, empty, "remote", "add", "origin", "/nowhere")
+	_, err := fleetbackup.RunGit(context.Background(), config.BackupGitConfig{Repository: empty})
+	require.NoError(t, err)
 }

@@ -77,6 +77,8 @@ type State struct {
 	Warnings     []string  `json:"warnings,omitempty"`
 	// Credentials counts, for the Git form, what looks like one: file, kind.
 	Credentials map[string]map[string]int `json:"credentials,omitempty"`
+	// Counted is the commit that Credentials is about.
+	Counted string `json:"counted,omitempty"`
 }
 
 // Kind is one of the two forms of backup. Each has its own switch, schedule
@@ -151,7 +153,7 @@ func MarkNotified(kind Kind) error {
 
 // Run takes one full encrypted backup and records how it went.
 func Run(ctx context.Context, cfg config.BackupConfig, store Store) (State, error) {
-	return record(ctx, Encrypted, func(start time.Time, last State) (State, error) {
+	return record(ctx, Encrypted, func(start time.Time, last *State) (State, error) {
 		res, warnings, err := backupOnce(ctx, cfg, store)
 		if err != nil {
 			return State{}, err
@@ -171,8 +173,9 @@ func Run(ctx context.Context, cfg config.BackupConfig, store Store) (State, erro
 }
 
 // record runs one pass, unless the machine is held or another pass is
-// running, and keeps its result.
-func record(ctx context.Context, kind Kind, pass func(start time.Time, last State) (State, error)) (State, error) {
+// running, and keeps its result. What a pass that fails leaves in last is kept
+// too.
+func record(ctx context.Context, kind Kind, pass func(start time.Time, last *State) (State, error)) (State, error) {
 	// A held machine may share its repository with the old one, and has
 	// nothing in it that the backup it came from has not.
 	if err := restorehold.Check(); err != nil {
@@ -198,7 +201,7 @@ func record(ctx context.Context, kind Kind, pass func(start time.Time, last Stat
 		last = State{} // An unreadable record must not stop backups.
 	}
 	start := time.Now()
-	state, err := pass(start, last)
+	state, err := pass(start, &last)
 	if err != nil {
 		last.LastAttempt = start
 		if !errors.Is(ctx.Err(), context.Canceled) { // Reaching a time limit is a failure.

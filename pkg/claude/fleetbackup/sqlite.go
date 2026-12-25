@@ -69,13 +69,17 @@ func emptyColumns(ctx context.Context, file string, columns []string) error {
 	for _, c := range columns {
 		table, column, _ := strings.Cut(c, ".")
 		var n int
-		if err := d.QueryRowContext(ctx, "SELECT count(*) FROM pragma_table_info(?) WHERE name = ?", table, column).Scan(&n); err != nil {
+		if err := d.QueryRowContext(ctx, "SELECT count(*) FROM pragma_table_info(?) WHERE ? IN (name, '*')", table, column).Scan(&n); err != nil {
 			return err
 		}
 		if n == 0 {
 			continue
 		}
-		if _, err := d.ExecContext(ctx, fmt.Sprintf("UPDATE %s SET %s = ''", quoteName(table), quoteName(column))); err != nil {
+		change := fmt.Sprintf("UPDATE %s SET %s = ''", quoteName(table), quoteName(column))
+		if column == "*" {
+			change = "DELETE FROM " + quoteName(table)
+		}
+		if _, err := d.ExecContext(ctx, change); err != nil {
 			return fmt.Errorf("take the logins out of %s: %w", c, err)
 		}
 	}

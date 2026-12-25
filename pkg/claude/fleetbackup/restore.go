@@ -101,7 +101,7 @@ func FindSnapshot(ctx context.Context, store Store, id, host string) (Snapshot, 
 // and checked in a folder of its own first, and ~/.tclaude is moved into place
 // last, with the hold already in it: at no moment is there a restored node
 // that is not held.
-func Restore(ctx context.Context, store Store, opts RestoreOptions) (*RestoreReport, error) {
+func Restore(ctx context.Context, store Store, opts RestoreOptions) (_ *RestoreReport, err error) {
 	say := opts.Progress
 	if say == nil {
 		say = func(string) {}
@@ -117,7 +117,7 @@ func Restore(ctx context.Context, store Store, opts RestoreOptions) (*RestoreRep
 	if err := os.MkdirAll(home, 0o700); err != nil {
 		return nil, err
 	}
-	home, err := filepath.EvalSymlinks(home)
+	home, err = filepath.EvalSymlinks(home)
 	if err != nil {
 		return nil, err
 	}
@@ -137,7 +137,16 @@ func Restore(ctx context.Context, store Store, opts RestoreOptions) (*RestoreRep
 			return nil, fmt.Errorf("backup %s names %q, which is not inside a home folder", snap.ID, dest)
 		}
 	}
+	// Before anything is moved: this home may be in use by now.
+	if err := unusedTclaude(ctx, home); err != nil {
+		return nil, err
+	}
 	aside, err := earlierRestores(home, opts.Preview)
+	defer func() {
+		if err != nil && len(aside) > 0 {
+			err = fmt.Errorf("%w\nWhat an earlier, interrupted restore had put in place is now in %s", err, strings.Join(aside, ", "))
+		}
+	}()
 	if err != nil {
 		return nil, err
 	}
@@ -326,34 +335,34 @@ func earlierRestores(home string, preview bool) ([]string, error) {
 		}
 		lock := flock.New(filepath.Join(dir, restoreLock))
 		if free, err := lock.TryLock(); err != nil {
-			return nil, err
+			return kept, err
 		} else if !free {
-			return nil, errors.New("another restore is running")
+			return kept, errors.New("another restore is running")
 		}
 		_ = lock.Unlock()
 		raw, err := os.ReadFile(filepath.Join(dir, restoreMoves))
 		if errors.Is(err, os.ErrNotExist) {
 			if err := os.RemoveAll(dir); err != nil {
-				return nil, err
+				return kept, err
 			}
 			continue
 		} else if err != nil {
-			return nil, err
+			return kept, err
 		}
 		// ~/.tclaude goes last: with it in place, that restore was complete.
 		if _, err := os.Lstat(filepath.Join(dir, "home", tclaudeDir)); errors.Is(err, os.ErrNotExist) {
 			if err := os.RemoveAll(dir); err != nil {
-				return nil, err
+				return kept, err
 			}
 			continue
 		}
 		var dests []string
 		if err := json.Unmarshal(raw, &dests); err != nil {
-			return nil, fmt.Errorf("an earlier restore was interrupted, and its record %s cannot be read: %w", filepath.Join(dir, restoreMoves), err)
+			return kept, fmt.Errorf("an earlier restore was interrupted, and its record %s cannot be read: %w", filepath.Join(dir, restoreMoves), err)
 		}
 		for _, dest := range dests {
 			if !filepath.IsLocal(filepath.FromSlash(dest)) {
-				return nil, fmt.Errorf("%s names %q", filepath.Join(dir, restoreMoves), dest)
+				return kept, fmt.Errorf("%s names %q", filepath.Join(dir, restoreMoves), dest)
 			}
 			from, to := filepath.Join(home, filepath.FromSlash(dest)), filepath.Join(dir, "home", filepath.FromSlash(dest))
 			if _, err := os.Lstat(to); err == nil {
@@ -363,15 +372,15 @@ func earlierRestores(home string, preview bool) ([]string, error) {
 				continue
 			}
 			if err := os.MkdirAll(filepath.Dir(to), 0o700); err != nil {
-				return nil, err
+				return kept, err
 			}
 			if err := os.Rename(from, to); err != nil {
-				return nil, fmt.Errorf("take back an interrupted restore: %w", err)
+				return kept, fmt.Errorf("take back an interrupted restore: %w", err)
 			}
 		}
 		aside := filepath.Join(home, setAside+time.Now().Format("20060102-150405"))
 		if err := os.Rename(dir, aside); err != nil {
-			return nil, err
+			return kept, err
 		}
 		kept = append(kept, aside)
 	}

@@ -123,6 +123,6 @@ var pathColumns = map[string]columnRule{
 // their sockets and ports, sandboxes in force, and a cache keyed by folder.
 // tclaude fills them again as agents start.
 var machineTables = []string{
-	"codex_app_server_runtimes", "copilot_api_runtimes", "git_cache",
+	"codex_app_server_capabilities", "codex_app_server_runtimes", "copilot_api_runtimes", "git_cache",
 	"opencode_runtimes", "session_execution_boundaries",
 }

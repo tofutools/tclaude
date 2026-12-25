@@ -35,7 +35,7 @@ machine.
 | `repository` | | A folder, or any [restic address](https://restic.readthedocs.io/en/stable/030_preparing_a_new_repo.html) |
 | `password_file` | | File holding the repository's password |
 | `password_command` | | Program that prints the password, instead of a file. It runs without a shell |
-| `every` | `1h` | Time between backups, at least `5m` |
+| `every` | `1h` | Time between backups, at least `5m`. With 20 GB of conversations, a backup that finds little new uses about 10 seconds of processor time, so `10m` is a reasonable choice if you want to lose less |
 | `extra_folders` | | Folders inside your home folder to include, such as `["~/notes"]`: work that is in no Git repository |
 | `keep` | 24 hourly, 7 daily, 5 weekly, 12 monthly | How many backups to keep, as `{"hourly": 24, "daily": 7, "weekly": 5, "monthly": 12}` |
 
@@ -94,16 +94,17 @@ when.
 
 **It is not encrypted.** Messages between agents and with you, task boards and
 settings can be read by anyone who can read the folder, and stay in its history.
-Columns that hold secrets are left out, but a password that somebody wrote in a
+Columns that hold secrets are left out, and so are transfers between nodes that
+were under way, but a password that somebody wrote in a
 message is not: `tclaude backup status` says how many places look like a
 credential.
 
 | Key | Default | Meaning |
 |---|---|---|
 | `git.enabled` | `false` | Update the copy on schedule |
-| `git.repository` | | A new or empty local folder, outside `~/.tclaude`. Only tclaude writes to it |
+| `git.repository` | | A new or empty local folder outside `~/.tclaude`, or a Git repository with nothing in it yet. Only tclaude writes to it |
 | `git.every` | `1h` | Time between updates, at least `5m` |
-| `git.push` | `false` | Also push each time to the repository's remote `origin`, which you add yourself. Whoever hosts it can read everything in it |
+| `git.push` | `false` | Also push each time to the repository's remote `origin`. Add it first: `git init` the folder and `git remote add origin …`. Whoever hosts it can read everything in it |
 
 `tclaude backup run --git` updates it now. The copy has agents, groups,
 messages and boards, but **no conversations, files, harness settings or

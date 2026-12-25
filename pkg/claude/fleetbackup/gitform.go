@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
@@ -50,8 +51,7 @@ Restore it with: tclaude backup restore --git FOLDER
 
 // GitResult says what a pass over the Git form did.
 type GitResult struct {
-	// Commit is empty when nothing had changed.
-	Commit string
+	Commit string // The one it is at, whether or not anything had changed.
 	Files  int
 	Bytes  int64
 	// Credentials counts text that looks like a credential, by kind.
@@ -61,36 +61,56 @@ type GitResult struct {
 // gitRepository is a folder that only backups write to.
 type gitRepository struct{ dir string }
 
-// openGitRepository creates the repository, or accepts one that tclaude made
-// or that has nothing in it.
+// gitMark is a setting in the repository's own .git/config that says that
+// tclaude made it, or found it empty: nothing in it is anybody else's.
+const gitMark = "tclaude.backup"
+
+// openGitRepository creates the repository, or accepts one with gitMark, or
+// one that has nothing in it.
 func openGitRepository(ctx context.Context, dir string) (*gitRepository, error) {
 	r := &gitRepository{dir: dir}
 	entries, err := os.ReadDir(dir)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
-	hasGit, others := false, false
-	for _, e := range entries {
-		if e.Name() == ".git" {
-			hasGit = true
-		} else {
-			others = true
+	refused := fmt.Errorf("%s has something in it that is not a tclaude backup; choose an empty or a new folder", dir)
+	if len(entries) == 0 {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return nil, err
 		}
-	}
-	if others {
-		if _, err := readGitManifest(dir); err != nil || !hasGit {
-			return nil, fmt.Errorf("%s has files in it that are not a tclaude backup; choose an empty or a new folder", dir)
+		if _, err := r.git(ctx, "init", "-q", "-b", "main"); err != nil {
+			return nil, err
 		}
+	} else if info, err := os.Lstat(filepath.Join(dir, ".git")); err != nil || !info.IsDir() {
+		return nil, refused
+	} else if mark, err := r.git(ctx, "config", "--local", "--default", "", "--get", gitMark); err != nil {
+		return nil, fmt.Errorf("%w (%w)", refused, err)
+	} else if mark == "true" {
+		return r, r.removeStaleLocks()
+	} else if refs, err := r.git(ctx, "for-each-ref"); err != nil || refs != "" || len(entries) > 1 {
+		return nil, refused
 	}
-	if hasGit {
-		return r, nil
-	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, err
-	}
-	_, err = r.git(ctx, "init", "-q", "-b", "main")
+	_, err = r.git(ctx, "config", "--local", gitMark, "true")
 	return r, err
 }
+
+// removeStaleLocks removes what a Git that was killed left behind, which
+// would make every later pass fail. A younger one may be the operator's.
+func (r *gitRepository) removeStaleLocks() error {
+	for _, name := range []string{"index.lock", "HEAD.lock", "refs/heads/main.lock"} {
+		file := filepath.Join(r.dir, ".git", filepath.FromSlash(name))
+		info, err := os.Lstat(file)
+		if err != nil || time.Since(info.ModTime()) < gitLockAge {
+			continue
+		}
+		if err := os.Remove(file); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+const gitLockAge = 10 * time.Minute
 
 func readGitManifest(dir string) (Manifest, error) {
 	var m Manifest
@@ -111,7 +131,9 @@ func readGitManifest(dir string) (Manifest, error) {
 // filters, signing and identity.
 func (r *gitRepository) git(ctx context.Context, args ...string) (string, error) {
 	base := []string{
-		"-C", r.dir, "-c", "core.hooksPath=/dev/null", "-c", "core.attributesFile=/dev/null", "-c", "core.excludesFile=/dev/null",
+		// Named outright, or Git would look for a repository further up.
+		"-C", r.dir, "--git-dir=" + filepath.Join(r.dir, ".git"), "--work-tree=" + r.dir,
+		"-c", "core.hooksPath=/dev/null", "-c", "core.attributesFile=/dev/null", "-c", "core.excludesFile=/dev/null",
 		"-c", "core.autocrlf=false", "-c", "commit.gpgSign=false", "-c", "gc.auto=0", "-c", "maintenance.auto=false",
 		"-c", "user.name=tclaude", "-c", "user.email=tclaude@localhost",
 	}
@@ -122,6 +144,9 @@ func (r *gitRepository) git(ctx context.Context, args ...string) (string, error)
 		}
 	}
 	cmd.Env = append(cmd.Env, "GIT_TERMINAL_PROMPT=0")
+	// Killed outright, it would leave its lock files.
+	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
+	cmd.WaitDelay = 10 * time.Second
 	var out, problem bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &problem
 	if err := cmd.Run(); err != nil {
@@ -140,7 +165,7 @@ func firstLine(s string) string {
 
 // RunGit brings the readable copy up to date and records how it went.
 func RunGit(ctx context.Context, cfg config.BackupGitConfig) (State, error) {
-	return record(ctx, GitForm, func(start time.Time, last State) (State, error) {
+	return record(ctx, GitForm, func(start time.Time, last *State) (State, error) {
 		home, err := operatorHome()
 		if err != nil {
 			return State{}, err
@@ -184,33 +209,46 @@ func RunGit(ctx context.Context, cfg config.BackupGitConfig) (State, error) {
 		if m.Folders, err = foldersIn(ctx, database); err != nil {
 			return State{}, err
 		}
-		state := State{Credentials: last.Credentials, LastPrune: last.LastPrune, Snapshot: last.Snapshot}
-		if state.Credentials == nil || last.Snapshot == "" {
-			state.Credentials = map[string]map[string]int{}
+		// The counts hold for the files of one commit. After a pass that did
+		// not get to the end, all files are read again.
+		head, err := repo.git(ctx, "rev-parse", "-q", "--verify", "HEAD")
+		if err != nil {
+			head = "" // No commit yet.
 		}
-		res, err := repo.writeGitForm(ctx, database, m, state.Credentials)
+		changed, err := repo.git(ctx, "status", "--porcelain")
 		if err != nil {
 			return State{}, err
 		}
-		state.Files, state.Bytes = int64(res.Files), res.Bytes
-		if res.Commit != "" {
-			state.Snapshot = res.Commit
+		if head == "" || head != last.Counted || changed != "" || last.Credentials == nil {
+			last.Credentials, last.Counted = map[string]map[string]int{}, ""
 		}
+		res, err := repo.writeGitForm(ctx, database, m, last.Credentials, last.Counted == "")
+		if err != nil {
+			last.Counted = ""
+			return State{}, err
+		}
+		last.Counted = res.Commit
 		if n := total(res.Credentials); n > 0 {
-			state.Warnings = append(state.Warnings, fmt.Sprintf("%d places in the readable copy look like a credential (%s)", n, kindList(res.Credentials)))
+			last.Warnings = []string{fmt.Sprintf("%d places in the readable copy look like a credential (%s)", n, kindList(res.Credentials))}
+		} else {
+			last.Warnings = nil
 		}
 		// Each commit holds whole changed files until Git packs them.
 		if start.Sub(last.LastPrune) >= pruneEvery {
 			if _, err := repo.git(ctx, "gc", "-q"); err != nil {
-				state.Warnings = append(state.Warnings, err.Error())
+				last.Warnings = append(last.Warnings, err.Error())
 			} else {
-				state.LastPrune = start
+				last.LastPrune = start
 			}
 		}
 		if cfg.Push {
 			if _, err := repo.git(ctx, "push", "-q", "origin", "HEAD"); err != nil {
 				return State{}, fmt.Errorf("the copy in %s is up to date, but was not pushed: %w", dir, err)
 			}
+		}
+		state := State{
+			Snapshot: res.Commit, Files: int64(res.Files), Bytes: res.Bytes, Warnings: last.Warnings,
+			LastPrune: last.LastPrune, Credentials: last.Credentials, Counted: last.Counted,
 		}
 		return state, nil
 	})
@@ -360,6 +398,7 @@ type syncer struct {
 	// credentials counts what looks like one in each file, kept between
 	// passes so that only changed files are read for it.
 	credentials map[string]map[string]int
+	countAll    bool
 }
 
 // put writes one file, unless it is the same already.
@@ -368,12 +407,16 @@ func (s *syncer) put(name string, content []byte) error {
 	s.written[name] = true
 	s.result.Files++
 	s.result.Bytes += int64(len(content))
-	if old, err := os.ReadFile(file); err == nil && bytes.Equal(old, content) {
-		return nil
+	old, err := os.ReadFile(file)
+	same := err == nil && bytes.Equal(old, content)
+	if !same || s.countAll {
+		delete(s.credentials, name)
+		if kinds := configbundle.CredentialKinds(string(content)); len(kinds) > 0 {
+			s.credentials[name] = kinds
+		}
 	}
-	delete(s.credentials, name)
-	if kinds := configbundle.CredentialKinds(string(content)); len(kinds) > 0 {
-		s.credentials[name] = kinds
+	if same {
+		return nil
 	}
 	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
 		return err
@@ -396,14 +439,18 @@ func (s *syncer) removeOthers(below string) error {
 	})
 }
 
-// commit records the pass, and returns "" when nothing had changed.
+// commit records the pass, if anything had changed, and returns the commit
+// that the files are now at.
 func (r *gitRepository) commit(ctx context.Context, m Manifest, when time.Time) (string, error) {
 	if _, err := r.git(ctx, "add", "-A", "--", gitReadme, gitManifest, gitDatabase); err != nil {
 		return "", err
 	}
 	changed, err := r.git(ctx, "status", "--porcelain", "--untracked-files=no")
-	if err != nil || changed == "" {
+	if err != nil {
 		return "", err
+	}
+	if changed == "" {
+		return r.git(ctx, "rev-parse", "HEAD")
 	}
 	if _, err := r.git(ctx, "commit", "-q", "-m", "Backup of "+m.Host+", "+when.Format("2006-01-02 15:04")); err != nil {
 		return "", err
@@ -413,21 +460,20 @@ func (r *gitRepository) commit(ctx context.Context, m Manifest, when time.Time) 
 
 // writeGitForm brings the repository up to date with a database that nobody
 // writes to, and commits.
-func (r *gitRepository) writeGitForm(ctx context.Context, database string, m Manifest, credentials map[string]map[string]int) (GitResult, error) {
+func (r *gitRepository) writeGitForm(ctx context.Context, database string, m Manifest, credentials map[string]map[string]int, countAll bool) (GitResult, error) {
 	var res GitResult
 	d, err := openReadOnly(database)
 	if err != nil {
 		return res, err
 	}
 	defer func() { _ = d.Close() }()
-	s := &syncer{dir: r.dir, written: map[string]bool{}, result: &res, credentials: credentials}
+	s := &syncer{dir: r.dir, written: map[string]bool{}, result: &res, credentials: credentials, countAll: countAll}
 	when := m.Time
 	m.Time = time.Time{} // The commit has it; here it would change every time.
 	raw, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
 		return res, err
 	}
-	// The manifest first: it marks the folder as a backup.
 	if err := s.put(gitManifest, append(raw, '\n')); err != nil {
 		return res, err
 	}

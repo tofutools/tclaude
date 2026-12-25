@@ -64,7 +64,8 @@ type BackupContract struct {
 	// from the per-agent copies tclaude makes of them.
 	LoginFiles []string
 	// SecretColumns are columns ("table.column") of the harness's databases
-	// that hold logins. They are emptied in the copy that is backed up.
+	// that hold logins. They are emptied in the copy that is backed up;
+	// "table.*" takes the table's rows out.
 	SecretColumns []string
 	// Paths says, for a store by its Default, where the harness writes down
 	// the folder it ran in.
@@ -196,7 +197,7 @@ var openCodeBackup = &BackupContract{
 	LoginFiles: []string{"auth.json", "mcp-auth.json"},
 	SecretColumns: []string{
 		"account.access_token", "account.refresh_token", "control_account.access_token",
-		"control_account.refresh_token", "credential.value", "session_share.secret",
+		"control_account.refresh_token", "credential.*", "session_share.secret",
 	},
 	Paths: map[string]BackupPaths{
 		".local/share/opencode":                openCodePaths,

@@ -178,8 +178,12 @@ func TestAnInterruptedRestoreCanBeRunAgain(t *testing.T) {
 	// Killed after the last move: that restore is complete, and stays.
 	write(t, home, ".tclaude-restore-3/moves.json", `[".claude/projects",".tclaude"]`)
 	_, err = fleetbackup.Restore(context.Background(), store, fleetbackup.RestoreOptions{})
-	require.ErrorContains(t, err, "needs an empty home folder")
+	require.ErrorContains(t, err, "already has agents or groups")
 	assert.FileExists(t, filepath.Join(home, ".claude/projects/-work/conv.jsonl"))
-	assert.NoDirExists(t, filepath.Join(home, ".tclaude-restore-3"))
+	// Killed before it, and the home is in use since: a refusal moves nothing.
+	write(t, home, ".tclaude-restore-3/home/.tclaude/data/restore-hold.json", "{}")
+	_, err = fleetbackup.Restore(context.Background(), store, fleetbackup.RestoreOptions{})
+	require.ErrorContains(t, err, "already has agents or groups")
+	assert.FileExists(t, filepath.Join(home, ".claude/projects/-work/conv.jsonl"))
 	db.ResetForTest()
 }

@@ -24,20 +24,29 @@ import (
 // dumping it again gives the same bytes.
 
 // textLeftOut are tables that a readable copy does without: caches and what
-// can be worked out again, and tables that exist to hold secrets. The tables
-// of machineTables are left out as well.
+// can be worked out again, tables that exist to hold secrets, and transfers
+// between nodes that were under way: they carry proofs, and nothing without
+// this node's federation identity, which the copy does not have, can finish
+// them. The tables of machineTables are left out as well.
 var textLeftOut = []string{
 	"agentd_idempotency", "codex_usage_cache", "conv_embeddings", "copilot_model_catalog", "usage_cache",
 	"dashboard_session_grace", "external_steward_credentials", "federation_enroll_tokens",
-	"model_proxy_launches", "push_subscriptions", "push_vapid",
+	"model_proxy_launches", "model_proxy_leases", "model_proxy_worker_leases",
+	"push_outbox", "push_subscriptions", "push_vapid",
+	"federation_agent_moves", "federation_enrollments", "federation_mail_custody", "federation_outbox",
+	"federation_proposal_events",
 }
 
-// textSecrets are columns with secrets in tables that are otherwise kept. A
-// loaded copy has nothing there.
-var textSecrets = []string{
-	"agent_federation_presence.continuation_nonce_hash", "agent_recovery.lease_token",
-	"federation_agent_mail_fences.token", "federation_enrollments.local_key", "federation_enrollments.public_token",
-	"federation_outbox.sealed", "federation_spawn_requests.credentials", "sessions.exit_callback_token_hash",
+// textSecrets are columns with secrets in tables that are otherwise kept, with
+// what a loaded copy has there if the column takes no NULL and has no default.
+var textSecrets = map[string]any{
+	"agent_federation_presence.arrival_rollback_json":   "",
+	"agent_federation_presence.continuation_nonce_hash": "",
+	"agent_federation_presence.transfer_json":           "{}",
+	"agent_recovery.lease_token":                        "",
+	"federation_agent_mail_fences.token":                "",
+	"federation_spawn_requests.credentials":             "",
+	"sessions.exit_callback_token_hash":                 "",
 }
 
 // A table's file ends at a row whose key says so once it is this large, so
@@ -47,15 +56,16 @@ const (
 	textFileMax = 8 << 20
 )
 
-// rowidField numbers the rows of a table that has no key.
+// rowidField is the row number, for each table where it is not a column of its
+// own: tclaude reads some of those in the order the rows were made.
 const rowidField = "_rowid_"
 
 type textTable struct {
 	name    string
 	columns []string
 	key     []string // empty: the row number
-	notNull map[string]bool
-	blank   []string // secret columns
+	number  bool     // written with its row numbers
+	blank   []string // secret columns that need a value
 }
 
 // dumpText writes the readable form of a database that nobody writes to.
@@ -115,7 +125,7 @@ type querier interface {
 
 func textTables(ctx context.Context, d querier) ([]textTable, error) {
 	rows, err := d.QueryContext(ctx, `
-		SELECT m.name, c.name, c."notnull", c.pk FROM pragma_table_list m JOIN pragma_table_info(m.name) c
+		SELECT m.name, c.name, c."notnull" AND c.dflt_value IS NULL, c.pk, upper(c.type) = 'INTEGER', m.wr FROM pragma_table_list m JOIN pragma_table_info(m.name) c
 		WHERE m.schema = 'main' AND m.type = 'table' AND (m.name NOT LIKE 'sqlite!_%' ESCAPE '!' OR m.name = 'sqlite_sequence')
 		ORDER BY m.name, c.cid`)
 	if err != nil {
@@ -124,35 +134,41 @@ func textTables(ctx context.Context, d querier) ([]textTable, error) {
 	defer func() { _ = rows.Close() }()
 	var tables []textTable
 	keys := map[string]map[int]string{}
+	integer := map[string]bool{}
 	for rows.Next() {
 		var table, column string
-		var notNull bool
+		var needed, isInteger, noNumbers bool
 		var pk int
-		if err := rows.Scan(&table, &column, &notNull, &pk); err != nil {
+		if err := rows.Scan(&table, &column, &needed, &pk, &isInteger, &noNumbers); err != nil {
 			return nil, err
 		}
 		if slices.Contains(textLeftOut, table) || slices.Contains(machineTables, table) {
 			continue
 		}
 		if len(tables) == 0 || tables[len(tables)-1].name != table {
-			tables = append(tables, textTable{name: table, notNull: map[string]bool{}})
+			tables = append(tables, textTable{name: table, number: !noNumbers})
 			keys[table] = map[int]string{}
 		}
 		t := &tables[len(tables)-1]
-		if slices.Contains(textSecrets, table+"."+column) {
-			t.blank = append(t.blank, column)
-			t.notNull[column] = notNull
+		if _, secret := textSecrets[table+"."+column]; secret {
+			if needed {
+				t.blank = append(t.blank, column)
+			}
 			continue
 		}
 		t.columns = append(t.columns, column)
 		if pk > 0 {
 			keys[table][pk] = column
+			integer[table] = isInteger
 		}
 	}
 	for i := range tables {
 		k := keys[tables[i].name]
 		for n := 1; n <= len(k); n++ {
 			tables[i].key = append(tables[i].key, k[n])
+		}
+		if len(k) == 1 && integer[tables[i].name] {
+			tables[i].number = false // The key is the row number.
 		}
 	}
 	return tables, rows.Err()
@@ -163,7 +179,7 @@ func dumpTable(ctx context.Context, d *sql.DB, t textTable, write func(string, [
 	// would otherwise convert some values by.
 	var fields, order []string
 	names := t.columns
-	if len(t.key) == 0 {
+	if t.number {
 		names = append([]string{rowidField}, names...)
 		fields = append(fields, "rowid")
 	}
@@ -363,7 +379,7 @@ func loadText(ctx context.Context, dir, file string) (err error) {
 
 func loadTable(ctx context.Context, tx *sql.Tx, t textTable, file string) error {
 	names := slices.Concat(t.columns, t.blank)
-	if len(t.key) == 0 {
+	if t.number {
 		names = append([]string{rowidField}, names...)
 	}
 	quoted, marks := make([]string, len(names)), make([]string, len(names))
@@ -395,9 +411,7 @@ func loadTable(ctx context.Context, tx *sql.Tx, t textTable, file string) error 
 		for i, n := range names {
 			v, ok := row[n]
 			if !ok {
-				if t.notNull[n] {
-					values[i] = ""
-				}
+				values[i] = textSecrets[t.name+"."+n]
 				continue
 			}
 			if values[i], err = sqlValue(v); err != nil {
