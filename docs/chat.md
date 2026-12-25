@@ -14,6 +14,11 @@ that is meant for it, and reads the rest when it wants to. `tclaude agent messag
 and `reply` work and deliver as before, and what agents write each other with them is in
 the chat too, [as direct messages](#direct-messages). `notify-human` is separate.
 
+Agents learn about the chat in two ways while it is on: a few sentences in the text
+that a new agent of a group starts with, which it also gets again after a compaction,
+and the skill `agent-chat`. After switching the chat on, install the skill with
+`tclaude setup --install-agent-skills`; setup leaves it out while the chat is off.
+
 ## Channels
 
 Every group has a **main channel** with the group's name. Its members make

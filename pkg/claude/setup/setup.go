@@ -737,7 +737,30 @@ func installAgentSkills() error {
 	for _, s := range codexInstalled {
 		fmt.Printf("✓ Installed %s skill at %s\n", s.Name, s.Path)
 	}
+	if err := installChatSkills(); err != nil {
+		return err
+	}
 	fmt.Println("  Run `tclaude agentd serve` (in a non-sandboxed shell) for live delivery.")
+	return nil
+}
+
+// installChatSkills writes the chat's skill, only while the chat is on.
+func installChatSkills() error {
+	// Without a readable config the chat is off for the daemon too.
+	if cfg, err := config.Load(); err != nil || !cfg.ChatEnabled() {
+		return nil
+	}
+	installed, err := agent.InstallChatSkills(true)
+	if err != nil {
+		return fmt.Errorf("install Claude Code chat skill: %w", err)
+	}
+	codexInstalled, err := agent.InstallCodexChatSkills(true)
+	if err != nil {
+		return fmt.Errorf("install Codex CLI chat skill: %w", err)
+	}
+	for _, s := range append(installed, codexInstalled...) {
+		fmt.Printf("✓ Installed %s skill at %s\n", s.Name, s.Path)
+	}
 	return nil
 }
 

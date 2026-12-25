@@ -78,7 +78,7 @@ func TestBundledSkillFrontmatterIsValidYAML(t *testing.T) {
 		Description string `yaml:"description"`
 	}
 
-	for _, name := range append(append([]string{}, bundledSkills...), bundledProxySkills...) {
+	for _, name := range append(append(append([]string{}, bundledSkills...), chatSkills...), bundledProxySkills...) {
 		t.Run(name, func(t *testing.T) {
 			data, err := skillsFS.ReadFile("skills/" + name + "/SKILL.md")
 			require.NoError(t, err)
@@ -233,10 +233,10 @@ func TestEverySkillDirectoryIsRegistered(t *testing.T) {
 	dirs, err := filepath.Glob(filepath.Join("skills", "*", "SKILL.md"))
 	require.NoError(t, err)
 	require.NotEmpty(t, dirs)
-	registered := append(append([]string{}, bundledSkills...), bundledProxySkills...)
+	registered := append(append(append([]string{}, bundledSkills...), chatSkills...), bundledProxySkills...)
 	for _, file := range dirs {
 		name := filepath.Base(filepath.Dir(file))
-		assert.Contains(t, registered, name, "skills/%s is not in bundledSkills or bundledProxySkillSpecs", name)
+		assert.Contains(t, registered, name, "skills/%s is not in bundledSkills, chatSkills or bundledProxySkillSpecs", name)
 		_, err := skillsFS.ReadFile("skills/" + name + "/SKILL.md")
 		assert.NoError(t, err, "skills/%s/SKILL.md is not in the //go:embed list", name)
 	}

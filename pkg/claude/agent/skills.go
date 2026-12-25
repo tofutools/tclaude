@@ -21,6 +21,7 @@ import (
 //go:embed skills/agent-coord/SKILL.md skills/agent-rename/SKILL.md skills/agent-task/SKILL.md skills/agent-page/SKILL.md skills/present-pr-to-operator/SKILL.md skills/agent-lifecycle/SKILL.md skills/reincarnate/SKILL.md skills/agent-schedule/SKILL.md skills/agent-remote-control/SKILL.md skills/agent-dir/SKILL.md skills/agent-circles/SKILL.md skills/human-notify/SKILL.md skills/human-clipboard/SKILL.md skills/proxy-git/SKILL.md skills/proxy-linear/SKILL.md skills/proxy-awb/SKILL.md skills/proxy-http/SKILL.md skills/process-templates skills/tclaude-setup/SKILL.md skills/tclaude-fleet/SKILL.md
 //go:embed skills/process-runs/SKILL.md
 //go:embed skills/taskboard/SKILL.md
+//go:embed skills/agent-chat/SKILL.md
 var skillsFS embed.FS
 
 // bundledSkills is the registry of generally useful skills shipped with
@@ -46,6 +47,10 @@ var bundledSkills = []string{
 	"tclaude-setup",
 	"tclaude-fleet",
 }
+
+// chatSkills are useful only while the chat is on (features.chat), so setup
+// installs them only then.
+var chatSkills = []string{"agent-chat"}
 
 // bundledProxySkills are useful only when the operator has configured the
 // corresponding credential proxy. Keep them out of the default agent-skill
@@ -95,6 +100,21 @@ func InstallSkills(force bool) ([]InstalledSkill, error) {
 // sees the bundle across layouts.
 func InstallCodexSkills(force bool) ([]InstalledSkill, error) {
 	return installCodexSkills(force, bundledSkills)
+}
+
+// InstallChatSkills writes the chat's skill into ~/.claude/skills/<name>/.
+func InstallChatSkills(force bool) ([]InstalledSkill, error) {
+	root, err := skillroots.Claude()
+	if err != nil {
+		return nil, err
+	}
+	return installSkillsInRoot(root, force, chatSkills)
+}
+
+// InstallCodexChatSkills writes the chat's skill into Codex's user-scope skill
+// directories.
+func InstallCodexChatSkills(force bool) ([]InstalledSkill, error) {
+	return installCodexSkills(force, chatSkills)
 }
 
 // InstallProxySkills writes the selected optional proxy skills into
