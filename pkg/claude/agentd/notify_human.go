@@ -191,6 +191,18 @@ var humanMessageAttachmentStartUploadTimer = func(timeout time.Duration, onTimeo
 	return func() { _ = timer.Stop() }
 }
 
+// limitUploadTime ends the reading of an upload that takes too long. Closing the
+// body is not enough: that waits for a read that waits for a silent sender.
+func limitUploadTime(w http.ResponseWriter, body io.Closer) (stop func(), timedOut *atomic.Bool) {
+	timedOut = &atomic.Bool{}
+	return humanMessageAttachmentStartUploadTimer(humanMessageAttachmentUploadTimeout, func() {
+		timedOut.Store(true)
+		if http.NewResponseController(w).SetReadDeadline(time.Now()) != nil {
+			_ = body.Close()
+		}
+	}), timedOut
+}
+
 // handleNotifyHuman serves POST /v1/notify-human — the daemon side of
 // `tclaude agent notify-human`. It gates via requireNotifyHumanPermission,
 // then persists the message to the human_messages table, where the
@@ -362,17 +374,13 @@ func handleNotifyHumanAttachment(w http.ResponseWriter, r *http.Request) {
 	}
 	// One deadline and one byte budget for the whole upload, however many parts
 	// it carries: a multipart body must not buy a sender extra time or bytes.
-	var timedOut atomic.Bool
-	stopUploadTimer := humanMessageAttachmentStartUploadTimer(humanMessageAttachmentUploadTimeout, func() {
-		timedOut.Store(true)
-		_ = r.Body.Close()
-	})
+	stopUploadTimer, timedOut := limitUploadTime(w, r.Body)
 	capped := http.MaxBytesReader(w, r.Body, maxNotifyHumanAttachmentBytes)
 	var attachments []*db.HumanMessageAttachment
 	if multipartBoundary == "" {
 		attachments, err = receiveSingleNotifyHumanAttachment(capped, incoming, meta.Name, singleContentType)
 	} else {
-		attachments, err = receiveMultipartNotifyHumanAttachments(capped, multipartBoundary, incoming)
+		attachments, err = receiveMultipartNotifyHumanAttachments(multipart.NewReader(capped, multipartBoundary), incoming)
 	}
 	stopUploadTimer()
 	if err != nil {
@@ -425,7 +433,7 @@ var errBadNotifyHumanUpload = errors.New("malformed attachment upload")
 
 // errTooManyNotifyHumanAttachments is the per-message file-count refusal. The
 // CLI zips large sets itself, so hitting this means a sender bypassed that.
-var errTooManyNotifyHumanAttachments = fmt.Errorf("%w: a notification carries at most %d files"+
+var errTooManyNotifyHumanAttachments = fmt.Errorf("%w: a message carries at most %d files"+
 	" — package a larger set as one archive",
 	errBadNotifyHumanUpload, maxNotifyHumanAttachmentsPerMessage)
 
@@ -455,8 +463,7 @@ func receiveSingleNotifyHumanAttachment(body io.Reader, incoming, name, contentT
 	return []*db.HumanMessageAttachment{a}, err
 }
 
-func receiveMultipartNotifyHumanAttachments(body io.Reader, boundary, incoming string) ([]*db.HumanMessageAttachment, error) {
-	reader := multipart.NewReader(body, boundary)
+func receiveMultipartNotifyHumanAttachments(reader *multipart.Reader, incoming string) ([]*db.HumanMessageAttachment, error) {
 	var out []*db.HumanMessageAttachment
 	for {
 		part, err := reader.NextPart()

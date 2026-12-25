@@ -169,7 +169,7 @@ func idempotencyFingerprint(r *http.Request, requestDigest string) string {
 }
 
 func executeIdempotentRequest(w http.ResponseWriter, r *http.Request, h http.Handler, key, ownerID string) {
-	rec := newBufferedResponse()
+	rec := newBufferedResponse(w)
 	h.ServeHTTP(rec, r)
 	headersJSON, err := json.Marshal(rec.header)
 	if err != nil {
@@ -228,14 +228,22 @@ func replayIdempotentResponse(w http.ResponseWriter, record db.AgentdIdempotency
 }
 
 type bufferedResponse struct {
+	// conn is the response that this one is written to in the end.
+	conn        http.ResponseWriter
 	header      http.Header
 	status      int
 	wroteHeader bool
 	body        bytes.Buffer
 }
 
-func newBufferedResponse() *bufferedResponse {
-	return &bufferedResponse{header: make(http.Header), status: http.StatusOK}
+func newBufferedResponse(conn http.ResponseWriter) *bufferedResponse {
+	return &bufferedResponse{conn: conn, header: make(http.Header), status: http.StatusOK}
+}
+
+// SetReadDeadline lets a handler end a request that is still being sent. There
+// is no Unwrap, as a flush must not reach the connection before the answer.
+func (r *bufferedResponse) SetReadDeadline(at time.Time) error {
+	return http.NewResponseController(r.conn).SetReadDeadline(at)
 }
 
 func (r *bufferedResponse) Header() http.Header { return r.header }

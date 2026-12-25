@@ -111,6 +111,13 @@ func chatRoster(c *db.ChatChannel) ([]chatParticipant, error) {
 		return nil, err
 	}
 	for _, m := range stored {
+		if m.Participant != db.ChatOperator && c.Kind != db.ChatDirect {
+			if in, err := chatStoredIsIn(m, c); err != nil {
+				return nil, err
+			} else if !in {
+				continue
+			}
+		}
 		if m.Participant != db.ChatOperator || c.Kind == db.ChatDirect {
 			out = append(out, chatParticipant{ID: m.Participant, Name: chatParticipantName(m.Participant)})
 		}

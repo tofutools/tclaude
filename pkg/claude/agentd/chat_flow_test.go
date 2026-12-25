@@ -120,8 +120,10 @@ func (h *chatFlow) cli(conv string, args ...string) (stdout, stderr string, rc i
 	h.t.Helper()
 	if conv == "" {
 		bridgeAgentClientToMux(h.t, h.f.Mux)
+		bridgeRawPostToMux(h.t, h.f.Mux)
 	} else {
 		bridgeAgentClientToMuxAsAgent(h.t, h.f.Mux, conv)
+		bridgeRawPostToMuxWithPeer(h.t, h.f.Mux, func(r *http.Request) *http.Request { return agentd.AsAgentPeer(r, conv) })
 	}
 	var out, errs bytes.Buffer
 	rc = agent.RunChatCLI(args, &out, &errs)

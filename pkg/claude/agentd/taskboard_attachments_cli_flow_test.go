@@ -20,11 +20,16 @@ import (
 // bridgeRawPostToMux serves the CLI's raw uploads from h as the operator.
 func bridgeRawPostToMux(t *testing.T, h http.Handler) {
 	t.Helper()
+	bridgeRawPostToMuxWithPeer(t, h, agentd.AsHumanPeer)
+}
+
+func bridgeRawPostToMuxWithPeer(t *testing.T, h http.Handler, wrap func(*http.Request) *http.Request) {
+	t.Helper()
 	prev := agent.DaemonPostRawWithOptionsImpl
 	agent.DaemonPostRawWithOptionsImpl = func(path, contentType string, body []byte, _ http.Header, out any, _ agent.DaemonOpts) error {
 		req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(body))
 		req.Header.Set("Content-Type", contentType)
-		rec := testharness.Serve(h, agentd.AsHumanPeer(req))
+		rec := testharness.Serve(h, wrap(req))
 		if rec.Code >= 400 {
 			var e struct {
 				Error string `json:"error"`

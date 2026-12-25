@@ -97,6 +97,17 @@ func TestRestoreForAnotherUserOnAnotherMachine(t *testing.T) {
 			_, err := d.Exec(text(q))
 			require.NoError(t, err, q)
 		}
+		// A file on a post in the chat.
+		shot := ".tclaude/data/message-files/m1/artifact-1"
+		write(t, old, shot, "a picture")
+		team, err := db.GetAgentGroupByName("team")
+		require.NoError(t, err)
+		channel, err := db.ChatMainChannel(team.ID)
+		require.NoError(t, err)
+		post, _, err := db.AddChatPost(db.NewChatPost{ChannelID: channel.ID, Author: "agt_1", HasFiles: true,
+			Files: []db.ChatFile{{Filename: "shot.png", ContentType: "image/png", SizeBytes: 9, StoragePath: filepath.Join(old, shot)}}})
+		require.NoError(t, err)
+
 		_, err = fleetbackup.Run(context.Background(), cfg, store)
 		require.NoError(t, err)
 
@@ -123,6 +134,8 @@ func TestRestoreForAnotherUserOnAnotherMachine(t *testing.T) {
 			require.NoError(t, err)
 			return string(raw)
 		}
+		assert.Equal(t, filepath.Join(home, shot), query[string](t, home, "SELECT storage_path FROM chat_post_files WHERE post_id = '"+post.ID+"'"))
+		assert.Equal(t, "a picture", read(shot))
 		// The conversation is where Claude Code looks for it, with only its
 		// working folder changed.
 		newConv := here(".claude/projects/ENC/conv-1.jsonl")

@@ -1,0 +1,121 @@
+package agent
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net/url"
+	"os"
+	"path/filepath"
+
+	"github.com/GiGurra/boa/pkg/boa"
+	"github.com/spf13/cobra"
+
+	"github.com/tofutools/tclaude/pkg/common"
+)
+
+// chatFile is a file on a post.
+type chatFile struct {
+	ID          int64  `json:"id"`
+	Filename    string `json:"filename"`
+	ContentType string `json:"content_type"`
+	SizeBytes   int64  `json:"size_bytes"`
+	URL         string `json:"url"`
+}
+
+func (f chatFile) String() string {
+	return fmt.Sprintf("  [file] %s  %s  %s", chatLine(f.Filename), chatLine(f.ContentType), humanSize(f.SizeBytes))
+}
+
+// chatPostWithFiles is the request body of a post with files.
+func chatPostWithFiles(payload map[string]any, paths []string, stderr io.Writer) (data []byte, contentType string, rc int) {
+	files, _, hasDir, rc := expandAttachPaths(paths, stderr)
+	switch {
+	case rc != rcOK:
+		return nil, "", rc
+	case hasDir:
+		fmt.Fprintln(stderr, "Error: attach files, not a folder; pack a folder as one archive first")
+		return nil, "", rcInvalidArg
+	case len(files) > notifyHumanAutoZipFileCount:
+		fmt.Fprintf(stderr, "Error: a post takes at most %d files; pack more as one archive first\n", notifyHumanAutoZipFileCount)
+		return nil, "", rcInvalidArg
+	}
+	post, err := json.Marshal(payload)
+	if err != nil {
+		return nil, "", chatFail(stderr, err)
+	}
+	data, contentType, tooLarge, rc := buildMultipartAttachments(post, files, stderr)
+	if tooLarge {
+		fmt.Fprintf(stderr, "Error: a post's files are at most %d MiB together\n", maxExportArtifactBytes>>20)
+		return nil, "", rcInvalidArg
+	}
+	return data, contentType, rc
+}
+
+type chatFilesParams struct {
+	Post string `pos:"true" help:"The post (po_…)"`
+	Name string `pos:"true" optional:"true" help:"Only the file of this name"`
+	Dir  string `long:"dir" optional:"true" help:"Folder to save them in (default: a new one under the temp dir). A file that is there already is not overwritten"`
+}
+
+func chatFilesCmd() *cobra.Command {
+	return boa.CmdT[chatFilesParams]{
+		Use: "files", Short: "Save a post's files and print where they are",
+		Long: "Whoever can read a post can get its files. They are stored where agents can't reach them, so this is how you get to " +
+			"them. History shows which posts have some. Send them with `tclaude agent message ch:… --attach <file>`.",
+		ParamEnrich: common.DefaultParamEnricher(),
+		RunFunc: func(p *chatFilesParams, _ *cobra.Command, _ []string) {
+			chatExit(runChatFiles(p, cliStdout, cliStderr))
+		},
+	}.ToCobra()
+}
+
+func runChatFiles(p *chatFilesParams, stdout, stderr io.Writer) int {
+	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
+		return rc
+	}
+	base := "/v1/chat/posts/" + url.PathEscape(p.Post) + "/files"
+	var out struct {
+		Files []chatFile `json:"files"`
+	}
+	if err := DaemonGet(base, &out); err != nil {
+		return chatFail(stderr, err)
+	}
+	wanted := []chatFile{}
+	for _, f := range out.Files {
+		if p.Name == "" || f.Filename == p.Name {
+			wanted = append(wanted, f)
+		}
+	}
+	if len(wanted) == 0 && p.Name != "" {
+		fmt.Fprintf(stderr, "Error: the post has no file %q\n", p.Name)
+		return rcInvalidArg
+	} else if len(wanted) == 0 {
+		fmt.Fprintln(stdout, "The post has no files.")
+		return rcOK
+	}
+	dir, err := p.Dir, error(nil)
+	if dir == "" {
+		dir, err = os.MkdirTemp("", "tclaude-chat-*")
+	} else {
+		err = os.MkdirAll(dir, 0o755)
+	}
+	if err != nil {
+		fmt.Fprintf(stderr, "Error: %v\n", err)
+		return rcIOFailure
+	}
+	for _, f := range wanted {
+		dest := filepath.Join(dir, filepath.Base(f.Filename))
+		if _, err := os.Lstat(dest); !errors.Is(err, fs.ErrNotExist) {
+			fmt.Fprintf(stderr, "Error: %s is there already\n", dest)
+			return rcIOFailure
+		}
+		if err := saveDaemonFile(fmt.Sprintf("%s/%d", base, f.ID), dest); err != nil {
+			return chatFail(stderr, fmt.Errorf("%s: %w", chatLine(f.Filename), err))
+		}
+		fmt.Fprintln(stdout, dest)
+	}
+	return rcOK
+}

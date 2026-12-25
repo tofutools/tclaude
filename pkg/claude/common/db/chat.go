@@ -257,6 +257,8 @@ type NewChatChannel struct {
 	Descr     string
 	Private   bool
 	CreatedBy string
+	// Guest: whoever makes it is not in the group (ChatMember.Guest).
+	Guest bool
 	// Limit is how many active channels the group may have, this one
 	// included and its main channel not; 0 for no limit.
 	Limit int
@@ -297,8 +299,8 @@ func CreateChatChannel(in NewChatChannel) (*ChatChannel, error) {
 			return err
 		}
 		if in.Private {
-			if _, err := tx.Exec(`INSERT INTO chat_members (channel_id, participant, added_by, added_at) VALUES (?, ?, ?, ?)`,
-				id, in.CreatedBy, in.CreatedBy, dbTime(now)); err != nil {
+			if _, err := tx.Exec(`INSERT INTO chat_members (channel_id, participant, added_by, added_at, guest) VALUES (?, ?, ?, ?, ?)`,
+				id, in.CreatedBy, in.CreatedBy, dbTime(now), in.Guest); err != nil {
 				return err
 			}
 		}
@@ -565,9 +567,6 @@ func chatChangedTx(tx *sql.Tx, c *ChatChannel) (int64, error) {
 // EditChatPost changes a post's text and whom it names; names says what those
 // are called now.
 func EditChatPost(id, body string, mentions []string, names map[string]string) (*ChatPost, error) {
-	if err := CheckChatBody(body); err != nil {
-		return nil, err
-	}
 	var out *ChatPost
 	err := withChatTx(func(tx *sql.Tx, now time.Time) error {
 		p, c, err := chatPostToChangeTx(tx, id)
@@ -576,6 +575,13 @@ func EditChatPost(id, body string, mentions []string, names map[string]string) (
 		}
 		if !p.DeletedAt.IsZero() {
 			return chatInvalid("the post is deleted")
+		}
+		var files bool
+		if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM chat_post_files WHERE post_id = ?)`, id).Scan(&files); err != nil {
+			return err
+		}
+		if err := CheckChatBody(body, files); err != nil {
+			return err
 		}
 		if out = p; p.Body == body {
 			return nil
@@ -621,6 +627,9 @@ func DeleteChatPost(id, by string) (*ChatPost, error) {
 			return err
 		}
 		if err := setChatMentionsTx(tx, p, nil, nil); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`DELETE FROM chat_post_files WHERE post_id = ?`, id); err != nil {
 			return err
 		}
 		if p.Asks != "" {
@@ -796,6 +805,11 @@ type NewChatPost struct {
 	AskedAs string
 	// Done marks the thread done with this reply.
 	Done bool
+	// Files are stored already. The caller removes them if no post is created.
+	Files []ChatFile
+	// HasFiles: the sender sent files. A retry has it without Files, and is not
+	// told from one with other files.
+	HasFiles bool
 }
 
 // sent is a hash of what the sender sent, in the thread that starts at root.
@@ -803,7 +817,11 @@ func (in *NewChatPost) sent(root string) string {
 	if in.Key == "" {
 		return ""
 	}
-	sum := sha256.Sum256(fmt.Appendf(nil, "%q %q %q %t", in.Body, root, in.AskedAs, in.Done))
+	what := fmt.Appendf(nil, "%q %q %q %t", in.Body, root, in.AskedAs, in.Done)
+	if in.HasFiles {
+		what = fmt.Append(what, " files")
+	}
+	sum := sha256.Sum256(what)
 	return hex.EncodeToString(sum[:])
 }
 
@@ -820,13 +838,14 @@ func (in *NewChatPost) check() error {
 	case in.Done && in.ReplyTo == "":
 		return chatInvalid("only a reply can mark its thread done")
 	}
-	return CheckChatBody(in.Body)
+	return CheckChatBody(in.Body, in.HasFiles)
 }
 
-// CheckChatBody refuses what cannot be the text of a post.
-func CheckChatBody(body string) error {
+// CheckChatBody refuses what cannot be the text of a post. Only one with files
+// can do without any.
+func CheckChatBody(body string, files bool) error {
 	switch {
-	case strings.TrimSpace(body) == "":
+	case strings.TrimSpace(body) == "" && !files:
 		return chatInvalid("the post is empty")
 	case len(body) > ChatPostMaxBytes:
 		return chatInvalid("the post is %d bytes; the most is %d", len(body), ChatPostMaxBytes)
@@ -898,6 +917,9 @@ func AddChatPost(in NewChatPost) (post *ChatPost, created bool, err error) {
 		}
 		created = true
 		if post, err = getChatPost(tx, id); err != nil {
+			return err
+		}
+		if err := addChatFilesTx(tx, id, in.Files); err != nil {
 			return err
 		}
 		named := in.Mentions

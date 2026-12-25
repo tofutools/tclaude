@@ -38,7 +38,7 @@ type messageParams struct {
 	To        string   `long:"to" optional:"true" help:"Target recipient as a flag instead of the first positional argument"`
 	Recipient string   `long:"recipient" optional:"true" help:"Target recipient as a flag instead of the first positional argument (alias of --to)"`
 	Key       string   `long:"key" optional:"true" help:"With a chat channel: your own key for this post. A second send with it posts nothing and gives the first post back."`
-	Attach    []string `long:"attach" collection:"array" short:"a" optional:"true" help:"Attach a file you can read (repeatable, 4 files and 512 KiB at most; images, text, data and PDF). Not on group messages. A remote member@peer must be in a group that accepts attachments."`
+	Attach    []string `long:"attach" collection:"array" short:"a" optional:"true" help:"Attach a file you can read (repeatable, 4 files and 512 KiB at most; images, text, data and PDF). In the chat: 20 files of any type and 256 MiB at most. Not on group messages. A remote member@peer must be in a group that accepts attachments."`
 	// Last, so that they take no short flag from those above.
 	Thread string `long:"thread" optional:"true" help:"With a chat channel: answer in the thread that this post (po_…) is in or starts"`
 	Ask    string `long:"ask" optional:"true" help:"With a chat channel: ask an agent of the group, or 'operator'. The thread waits for them until they answer in it."`
@@ -119,11 +119,16 @@ func runMessage(p *messageParams, stdout, stderr io.Writer, stdin io.Reader) int
 			}
 		}
 	}
-	body, status := readBody(p, stdin, stderr)
+	body, status := "", rcOK
+	// A post in the chat can be files alone.
+	filesOnly := isChatTarget(p.Target) && len(p.Attach) > 0 && p.Text == "" && p.Body == "" && !p.Stdin && p.File == ""
+	if !filesOnly {
+		body, status = readBody(p, stdin, stderr)
+	}
 	if status != rcOK {
 		return status
 	}
-	if strings.TrimSpace(body) == "" {
+	if strings.TrimSpace(body) == "" && !filesOnly {
 		fmt.Fprintf(stderr, "Error: message body is empty\n")
 		return rcInvalidArg
 	}
@@ -134,6 +139,10 @@ func runMessage(p *messageParams, stdout, stderr io.Writer, stdin io.Reader) int
 	if isChatTarget(p.Target) {
 		if rc, handled := runMessageChat(p, body, stdout, stderr); handled {
 			return rc
+		}
+		if filesOnly {
+			fmt.Fprintf(stderr, "Error: message body is empty\n")
+			return rcInvalidArg
 		}
 	}
 	return runMessageDaemon(p, body, stdout, stderr)

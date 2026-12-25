@@ -36,6 +36,8 @@ func chatCmd() *cobra.Command {
 			"them until they answer in it.\n\n" +
 			"  tclaude agent message dm:operator \"text\"         a direct message, or dm:<agent>\n" +
 			"  tclaude agent chat history dm:operator         read them\n\n" +
+			"  tclaude agent message ch:mobile-ui \"text\" --attach shot.png   post a file with it, or without a text\n" +
+			"  tclaude agent chat files po_…                  save a post's files and print where they are\n\n" +
 			"A channel is ch:<name> in a group of yours, ch:<group>/<name> in any, or its id (ch_…). ch:<group>/main is a " +
 			"group's main channel. A name that fits several channels is refused, with the full addresses to choose from. " +
 			"'#name' works too, but only in quotes: a shell drops an unquoted # and the rest of the line.\n\n" +
@@ -48,7 +50,7 @@ func chatCmd() *cobra.Command {
 		ParamEnrich: common.DefaultParamEnricher(),
 		SubCmds: []*cobra.Command{chatChannelsCmd(), chatHistoryCmd(), chatThreadCmd(), chatWaitingCmd(),
 			chatDoneCmd("done", "Mark a thread done", true), chatDoneCmd("reopen", "Open a thread again", false),
-			chatPostEditCmd(), chatPostDeleteCmd()},
+			chatPostEditCmd(), chatPostDeleteCmd(), chatFilesCmd()},
 	}.ToCobra()
 }
 
@@ -121,6 +123,7 @@ type chatPost struct {
 	Version    int64  `json:"version"`
 	// Mentions are as they were called then, with the id "channel" for everybody.
 	Mentions []chatNamed `json:"mentions,omitempty"`
+	Files    []chatFile  `json:"files,omitempty"`
 	State    *chatThread `json:"state,omitempty"`
 }
 
@@ -192,8 +195,6 @@ func runMessageChat(p *messageParams, body string, stdout, stderr io.Writer) (rc
 		unfit = "--role"
 	case p.Gen != "":
 		unfit = "--gen"
-	case len(p.Attach) > 0:
-		unfit = "--attach"
 	}
 	if unfit != "" {
 		// Asked first: with the chat off this is an ordinary message.
@@ -203,8 +204,17 @@ func runMessageChat(p *messageParams, body string, stdout, stderr io.Writer) (rc
 		fmt.Fprintf(stderr, "Error: a post in the chat takes no %s\n", unfit)
 		return rcInvalidArg, true
 	}
-	err := DaemonRequest(http.MethodPost, "/v1/chat/posts",
-		map[string]any{"channel": p.Target, "body": body, "key": key, "thread": p.Thread, "ask": p.Ask, "done": p.Done}, &post, DaemonOpts{})
+	payload := map[string]any{"channel": p.Target, "body": body, "key": key, "thread": p.Thread, "ask": p.Ask, "done": p.Done}
+	var err error
+	if len(p.Attach) == 0 {
+		err = DaemonRequest(http.MethodPost, "/v1/chat/posts", payload, &post, DaemonOpts{})
+	} else {
+		data, contentType, rc := chatPostWithFiles(payload, p.Attach, stderr)
+		if rc != rcOK {
+			return rc, true
+		}
+		err = DaemonPostRawWithOptions("/v1/chat/posts", contentType, data, nil, &post, DaemonOpts{})
+	}
 	if chatIsOff(err) {
 		return rcOK, false
 	}
@@ -216,6 +226,9 @@ func runMessageChat(p *messageParams, body string, stdout, stderr io.Writer) (rc
 		return rcOK, true
 	}
 	fmt.Fprintf(stdout, "Posted in %s: #%d (%s).\n", post.where(), post.Seq, post.ID)
+	for _, f := range post.Files {
+		fmt.Fprintln(stdout, f)
+	}
 	post.printNames(stdout)
 	return rcOK, true
 }
@@ -546,7 +559,12 @@ func printChatPost(stdout io.Writer, p chatPost) {
 	if p.DeletedAt != "" {
 		body = "(deleted)"
 	}
-	for text := range strings.SplitSeq(strings.TrimRight(body, "\n"), "\n") {
-		fmt.Fprintln(stdout, strings.TrimRight("  "+text, " "))
+	if body != "" {
+		for text := range strings.SplitSeq(strings.TrimRight(body, "\n"), "\n") {
+			fmt.Fprintln(stdout, strings.TrimRight("  "+text, " "))
+		}
+	}
+	for _, f := range p.Files {
+		fmt.Fprintln(stdout, f)
 	}
 }

@@ -152,10 +152,24 @@ func chatDirectName(members []db.ChatMember, by chatCaller) string {
 	return strings.Join(names, ", ")
 }
 
+// chatStoredIsIn is chatIsIn for a stored member.
+func chatStoredIsIn(m db.ChatMember, c *db.ChatChannel) (bool, error) {
+	if m.Guest || c.Kind == db.ChatDirect || m.Participant == db.ChatOperator {
+		return true, nil
+	}
+	conv, err := db.CurrentConvForAgent(m.Participant)
+	if err != nil || conv == "" {
+		return false, err
+	}
+	return chatInGroup(chatCaller{Conv: conv, ID: m.Participant}, c.GroupID)
+}
+
 type chatMemberJSON struct {
 	chatParticipant
 	// Invited: a stored member, and not only by being in the group.
-	Invited bool   `json:"invited"`
+	Invited bool `json:"invited"`
+	// Guest: from outside the group.
+	Guest   bool   `json:"guest,omitempty"`
 	AddedBy string `json:"added_by,omitempty"`
 }
 
@@ -174,8 +188,14 @@ func handleChatMembers(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	}
 	out, seen := []chatMemberJSON{}, map[string]bool{}
 	for _, m := range stored {
+		if in, err := chatStoredIsIn(m, c); err != nil {
+			writeChatError(w, err)
+			return
+		} else if !in {
+			continue
+		}
 		seen[m.Participant] = true
-		out = append(out, chatMemberJSON{chatParticipant{ID: m.Participant, Name: chatParticipantName(m.Participant)}, true, m.AddedBy})
+		out = append(out, chatMemberJSON{chatParticipant{ID: m.Participant, Name: chatParticipantName(m.Participant)}, true, m.Guest, m.AddedBy})
 	}
 	if !c.Private {
 		roster, err := chatRoster(c)
@@ -212,17 +232,22 @@ func handleChatInvite(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "you can read this channel already")
 		return
 	}
-	if is, err := db.IsChatMember(c.ID, id); err != nil {
-		writeChatError(w, err)
-		return
-	} else if is {
-		// Before the gates, which can use up a permission.
-		chatSetMember(w, by, c, id, true)
-		return
-	}
 	conv, ok := chatAgentConv(w, id)
 	if !ok {
 		return
+	}
+	if m, err := db.GetChatMember(c.ID, id); err != nil {
+		writeChatError(w, err)
+		return
+	} else if m != nil {
+		if is, err := chatStoredIsIn(*m, c); err != nil {
+			writeChatError(w, err)
+			return
+		} else if is {
+			// Before the gates, which can use up a permission.
+			chatSetMember(w, by, c, id, true, m.Guest)
+			return
+		}
 	}
 	inGroup, err := chatInGroup(chatCaller{Conv: conv, ID: id}, c.GroupID)
 	if err != nil {
@@ -245,7 +270,7 @@ func handleChatInvite(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	case !by.operator() && !together && !chatMayMessage(w, r, by, id):
 		return
 	}
-	chatSetMember(w, by, c, id, true)
+	chatSetMember(w, by, c, id, true, !inGroup)
 }
 
 // handleChatRemoveMember takes a stored member out of a channel. Anybody can
@@ -255,7 +280,7 @@ func handleChatRemoveMember(w http.ResponseWriter, r *http.Request, by chatCalle
 	if !ok || id != by.ID && !requireChatManage(w, r, by, c) {
 		return
 	}
-	chatSetMember(w, by, c, id, false)
+	chatSetMember(w, by, c, id, false, false)
 }
 
 // chatMemberTarget resolves the channel and the agent of a change of members.
@@ -293,8 +318,8 @@ func chatMemberTarget(w http.ResponseWriter, r *http.Request, by chatCaller, cha
 	return c, id, true
 }
 
-func chatSetMember(w http.ResponseWriter, by chatCaller, c *db.ChatChannel, id string, member bool) {
-	changed, err := db.SetChatMember(c.ID, id, by.ID, member)
+func chatSetMember(w http.ResponseWriter, by chatCaller, c *db.ChatChannel, id string, member, guest bool) {
+	changed, err := db.SetChatMember(c.ID, id, by.ID, member, guest)
 	if err != nil {
 		writeChatError(w, err)
 		return

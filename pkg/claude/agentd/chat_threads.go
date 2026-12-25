@@ -62,8 +62,8 @@ func resolveChatPost(r *http.Request, by chatCaller, id string) (*db.ChatPost, *
 
 // chatMentions resolves whom the caller's post names, if it can be a post.
 // before are those it named before an edit.
-func chatMentions(r *http.Request, by chatCaller, body string, c *db.ChatChannel, before []db.ChatMention) (named []chatParticipant, unresolved []string, err error) {
-	if err := db.CheckChatBody(body); err != nil {
+func chatMentions(r *http.Request, by chatCaller, body string, files bool, c *db.ChatChannel, before []db.ChatMention) (named []chatParticipant, unresolved []string, err error) {
+	if err := db.CheckChatBody(body, files); err != nil {
 		return nil, nil, err
 	}
 	return resolveChatMentions(body, c, before, func() bool {
@@ -100,12 +100,19 @@ func handleChatPost(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		// Ask names the participant that the thread waits for from now on.
 		Ask  string `json:"ask"`
 		Done bool   `json:"done"`
+		// AttachmentToken names the files that the dashboard has uploaded.
+		AttachmentToken string `json:"attachment_token"`
 	}
-	if !readChatBody(w, r, &body) {
+	files, ok := readChatPost(w, r, &body)
+	if !ok {
 		return
 	}
-	var c *db.ChatChannel
+	defer files.finish()
+	if files.token = body.AttachmentToken; !files.check(w, by) {
+		return
+	}
 	var err error
+	var c *db.ChatChannel
 	if strings.HasPrefix(body.Channel, "dm:") && body.Thread == "" {
 		if c, err = resolveChatDirect(by, body.Channel); err != nil {
 			writeChatError(w, err)
@@ -150,7 +157,7 @@ func handleChatPost(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		return
 	}
 	if !retry && c.Kind == db.ChatDirect && !c.ReadOnly() {
-		if err := db.CheckChatBody(body.Body); err != nil {
+		if err := db.CheckChatBody(body.Body, files.any()); err != nil {
 			writeChatError(w, err)
 			return
 		}
@@ -168,7 +175,7 @@ func handleChatPost(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	var named []chatParticipant
 	var unresolved []string
 	if !retry {
-		if named, unresolved, err = chatMentions(r, by, body.Body, c, nil); err != nil {
+		if named, unresolved, err = chatMentions(r, by, body.Body, files.any(), c, nil); err != nil {
 			writeChatError(w, err)
 			return
 		}
@@ -188,8 +195,14 @@ func handleChatPost(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	if ask.ID != "" && names[ask.ID] == "" {
 		names[ask.ID] = ask.Name
 	}
+	// Last, so that a refused post stores nothing and leaves an upload as it was.
+	if !retry && !files.store(w, by) {
+		return
+	}
 	p, created, err := db.AddChatPost(db.NewChatPost{ChannelID: c.ID, ReplyTo: body.Thread, Author: by.ID, AuthorName: name,
-		Body: body.Body, Key: body.Key, Mentions: ids, Names: names, WaitsFor: ask.ID, AskedAs: body.Ask, Done: body.Done})
+		Body: body.Body, Key: body.Key, Mentions: ids, Names: names, WaitsFor: ask.ID, AskedAs: body.Ask, Done: body.Done,
+		Files: files.stored, HasFiles: files.any()})
+	files.kept = err == nil && created
 	if err != nil {
 		writeChatError(w, err)
 		return
@@ -204,6 +217,14 @@ func writeChatPosted(w http.ResponseWriter, by chatCaller, c *db.ChatChannel, p 
 	if err != nil {
 		writeChatError(w, err)
 		return
+	}
+	files, err := db.ChatFilesOf([]*db.ChatPost{p})
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	if len(files) > 0 {
+		out["files"] = chatFileViews(files[p.ID])
 	}
 	view := chatChannelView(c, by)
 	out["id"], out["seq"], out["thread"], out["channel_id"], out["address"] = p.ID, p.Seq, p.Thread(), c.ID, view.Address
@@ -249,7 +270,12 @@ func handleChatPostEdit(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		writeChatError(w, err)
 		return
 	}
-	named, unresolved, err := chatMentions(r, by, body.Body, c, before[p.ID])
+	files, err := db.ChatFilesOf([]*db.ChatPost{p})
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	named, unresolved, err := chatMentions(r, by, body.Body, len(files) > 0, c, before[p.ID])
 	if err != nil {
 		writeChatError(w, err)
 		return
@@ -280,10 +306,15 @@ func handleChatPostDelete(w http.ResponseWriter, r *http.Request, by chatCaller)
 			return
 		}
 	}
-	if p, err = db.DeleteChatPost(p.ID, by.ID); err != nil {
+	files, err := db.ChatFilesOf([]*db.ChatPost{p})
+	if err == nil {
+		p, err = db.DeleteChatPost(p.ID, by.ID)
+	}
+	if err != nil {
 		writeChatError(w, err)
 		return
 	}
+	removeChatFiles(files[p.ID])
 	writeJSON(w, http.StatusOK, map[string]any{"id": p.ID, "seq": p.Seq, "deleted_at": rfc3339(p.DeletedAt)})
 }
 

@@ -14,6 +14,9 @@ type ChatMember struct {
 	Participant string
 	AddedBy     string
 	AddedAt     time.Time
+	// Guest was invited from outside the channel's group. Anybody else is in
+	// the channel only while they are in the group.
+	Guest bool
 }
 
 // ListChatMembers lists a channel's stored members, the first one first.
@@ -24,15 +27,27 @@ func ListChatMembers(channelID string) ([]ChatMember, error) {
 	}
 	return queryRows(d, func(s rowScanner) (m ChatMember, err error) {
 		var at dbTimestamp
-		err = s.Scan(&m.Participant, &m.AddedBy, &at)
+		err = s.Scan(&m.Participant, &m.AddedBy, &at, &m.Guest)
 		m.AddedAt = at.Time()
 		return m, err
-	}, `SELECT participant, added_by, added_at FROM chat_members WHERE channel_id = ? ORDER BY added_at, participant`, channelID)
+	}, `SELECT participant, added_by, added_at, guest FROM chat_members WHERE channel_id = ? ORDER BY added_at, participant`, channelID)
+}
+
+// GetChatMember returns a stored member of the channel, or nil if participant is
+// none.
+func GetChatMember(channelID, participant string) (*ChatMember, error) {
+	members, err := ListChatMembers(channelID)
+	for _, m := range members {
+		if m.Participant == participant {
+			return &m, err
+		}
+	}
+	return nil, err
 }
 
 // SetChatMember adds a stored member to a channel or removes one, and reports
-// whether that changed anything.
-func SetChatMember(channelID, participant, by string, member bool) (changed bool, err error) {
+// whether that changed anything. guest is ChatMember.Guest.
+func SetChatMember(channelID, participant, by string, member, guest bool) (changed bool, err error) {
 	if participant == "" || by == "" {
 		return false, chatInvalid("whom?")
 	}
@@ -49,8 +64,10 @@ func SetChatMember(channelID, participant, by string, member bool) (changed bool
 		}
 		query, args := `DELETE FROM chat_members WHERE channel_id = ? AND participant = ?`, []any{channelID, participant}
 		if member {
-			query = `INSERT OR IGNORE INTO chat_members (channel_id, participant, added_by, added_at) VALUES (?, ?, ?, ?)`
-			args = append(args, by, dbTime(now))
+			query = `INSERT INTO chat_members (channel_id, participant, added_by, added_at, guest) VALUES (?, ?, ?, ?, ?)
+				ON CONFLICT DO UPDATE SET added_by = excluded.added_by, added_at = excluded.added_at, guest = excluded.guest
+				WHERE guest <> excluded.guest`
+			args = append(args, by, dbTime(now), guest)
 		}
 		res, err := tx.Exec(query, args...)
 		if err != nil {
@@ -112,14 +129,14 @@ func ChatDirectChannel(from, to string, create bool) (*ChatChannel, error) {
 	return c, err
 }
 
-// ListChatChannelsOf lists the channels that have the participant as a stored
-// member: direct ones with a post in them, or with direct false the others.
+// ListChatChannelsOf lists the direct channels of the participant that have a
+// post in them, or with direct false the channels that it is a guest in.
 func ListChatChannelsOf(participant string, direct bool) ([]*ChatChannel, error) {
 	d, err := Open()
 	if err != nil {
 		return nil, err
 	}
-	return queryRows(d, scanChatChannel, chatChannelSelect+` WHERE c.id IN (SELECT channel_id FROM chat_members WHERE participant = ?)
+	return queryRows(d, scanChatChannel, chatChannelSelect+` WHERE c.id IN (SELECT channel_id FROM chat_members WHERE participant = ? AND (c.kind = 'direct' OR guest = 1))
 		AND (c.kind = 'direct') = ? AND (c.kind <> 'direct' OR c.last_seq > 0) ORDER BY c.created_at, c.id`, participant, direct)
 }
 

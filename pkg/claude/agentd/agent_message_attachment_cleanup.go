@@ -43,7 +43,17 @@ func reconcileAgentMessageAttachments() {
 		slog.Warn("agent message attachment cleanup: list failed", "error", err)
 		return // fail closed: never delete bytes without an authoritative list
 	}
-	referenced := make(map[string]bool, len(attachments))
+	// The files of the chat's posts lie in the same folder.
+	chatFiles, err := db.ListAllChatFiles()
+	if err != nil {
+		slog.Warn("agent message attachment cleanup: list chat files failed", "error", err)
+		return
+	}
+	referenced := make(map[string]bool, len(attachments)+len(chatFiles))
+	for _, f := range chatFiles {
+		// Kept in its post also when it is missing, which then says so.
+		referenced[filepath.Clean(f.StoragePath)] = true
+	}
 	for _, a := range attachments {
 		clean := filepath.Clean(a.StoragePath)
 		if info, err := os.Stat(clean); err != nil || !info.Mode().IsRegular() || info.Size() != a.SizeBytes {

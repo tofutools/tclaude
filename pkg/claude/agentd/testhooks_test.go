@@ -2653,6 +2653,17 @@ func SetLegacyMessageAttachmentsBaseForTest(dir string) func() {
 
 func MigrateLegacyMessageAttachmentsForTest() { migrateLegacyMessageAttachments() }
 
+// SetAttachmentLimitsForTest limits the bytes of stored files, and returns the
+// restore.
+func SetAttachmentLimitsForTest(perAgent, total int64) func() {
+	previous := humanMessageAttachmentLimits
+	humanMessageAttachmentLimits[attachmentBytesPerAgent] = perAgent
+	humanMessageAttachmentLimits[attachmentBytesTotal] = total
+	return func() { humanMessageAttachmentLimits = previous }
+}
+
+func ReconcileMessageAttachmentsForTest() { reconcileAgentMessageAttachments() }
+
 func MessageAttachmentsBaseForTest() string { return operatorMessageAttachmentsBase }
 
 // CapturedApproval is what a stubbed popup showed the human.

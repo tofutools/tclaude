@@ -167,6 +167,9 @@ func TestServeAppliesAttachmentLimits(t *testing.T) {
 	home := testutil.CanonicalTempDir(t)
 	t.Setenv("HOME", home)
 	t.Setenv(agentipc.SocketEnv, "")
+	for _, spec := range attachmentLimitSpecs {
+		t.Setenv(spec.env, "") // the machine's own
+	}
 	t.Setenv("TCLAUDE_ATTACHMENT_MAX_BYTES_TOTAL", "5GiB")
 	old := humanMessageAttachmentLimits
 	t.Cleanup(func() { humanMessageAttachmentLimits = old })

@@ -26,6 +26,7 @@ var pathColumns = map[string]columnRule{
 	"agent_groups.environment_json":                   rewriteJSON,
 	"agent_host_routes.target":                        rewritePath,
 	"agent_message_attachments.storage_path":          rewritePath,
+	"chat_post_files.storage_path":                    rewritePath,
 	"agent_prs.validated_repo_root":                   rewritePath,
 	"agent_routes.target":                             rewritePath,
 	"agent_startup_snapshots.worktree_path":           rewritePath,

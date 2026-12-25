@@ -80,7 +80,7 @@ func runInboxAttachment(p *inboxAttachmentParams, stdout, stderr io.Writer) int 
 		if dest == "" {
 			dest = filepath.Join(dir, filepath.Base(a.Name))
 		}
-		if err := saveMessageAttachment(id, a.ID, dest); err != nil {
+		if err := saveDaemonFile(fmt.Sprintf("/v1/messages/%d/attachments/%d", id, a.ID), dest); err != nil {
 			fmt.Fprintf(stderr, "Error: %s: %v\n", a.Name, err)
 			return MapDaemonErrorToRC(err)
 		}
@@ -92,8 +92,9 @@ func runInboxAttachment(p *inboxAttachmentParams, stdout, stderr io.Writer) int 
 // daemonAttachmentStream is swapped by tests.
 var daemonAttachmentStream = DaemonStreamGet
 
-func saveMessageAttachment(messageID, attachmentID int64, dest string) error {
-	body, err := daemonAttachmentStream(context.Background(), fmt.Sprintf("/v1/messages/%d/attachments/%d", messageID, attachmentID))
+// saveDaemonFile saves what the daemon serves at path as dest.
+func saveDaemonFile(path, dest string) error {
+	body, err := daemonAttachmentStream(context.Background(), path)
 	if err != nil {
 		return err
 	}

@@ -3,6 +3,7 @@ package agentd
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 
@@ -15,6 +16,8 @@ import (
 const (
 	chatPageDefault = 30
 	chatPageMax     = 200
+	// chatBodyMaxBytes is well over a post of the greatest length in JSON.
+	chatBodyMaxBytes = 1 << 20
 )
 
 // chatRoutes are served to agents and the CLI on the daemon's socket, and to
@@ -33,6 +36,8 @@ var chatRoutes = []struct {
 	{"POST /v1/chat/posts", handleChatPost},
 	{"PATCH /v1/chat/posts", handleChatPostEdit},
 	{"DELETE /v1/chat/posts", handleChatPostDelete},
+	{"GET /v1/chat/posts/{post}/files", handleChatFiles},
+	{"GET /v1/chat/posts/{post}/files/{file}", handleChatFile},
 	{"GET /v1/chat/threads", handleChatThread},
 	{"PATCH /v1/chat/threads", handleChatThreadState},
 	{"GET /v1/chat/waiting", handleChatWaiting},
@@ -104,7 +109,8 @@ type chatPostJSON struct {
 	Version   int64  `json:"version"`
 	// Mentions are the participants it names, as they were called then, with
 	// the id "channel" for everybody.
-	Mentions []chatParticipant `json:"mentions,omitempty"`
+	Mentions []chatParticipant                  `json:"mentions,omitempty"`
+	Files    []*dashboardHumanMessageAttachment `json:"files,omitempty"`
 	// State is the thread's that starts at this post, when it has one.
 	State *chatThreadJSON `json:"state,omitempty"`
 }
@@ -129,11 +135,16 @@ func chatPostViews(posts []*db.ChatPost) ([]chatPostJSON, error) {
 	if err != nil {
 		return nil, err
 	}
+	files, err := db.ChatFilesOf(posts)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]chatPostJSON, 0, len(posts))
 	for _, p := range posts {
 		view := chatPostJSON{ID: p.ID, ChannelID: p.ChannelID, Seq: p.Seq, Thread: p.RootID, Author: p.Author, AuthorName: p.AuthorName,
 			Body: p.Body, Source: p.Source, CreatedAt: rfc3339(p.CreatedAt), EditedAt: rfc3339(p.EditedAt),
-			DeletedAt: rfc3339(p.DeletedAt), Version: p.Version, Mentions: chatMentionViews(mentions[p.ID])}
+			DeletedAt: rfc3339(p.DeletedAt), Version: p.Version, Mentions: chatMentionViews(mentions[p.ID]),
+			Files: chatFileViews(files[p.ID])}
 		if t, ok := threads[p.ID]; ok {
 			view.State = new(chatThreadView(t))
 		}
@@ -168,7 +179,11 @@ func writeChatError(w http.ResponseWriter, err error) {
 }
 
 func readChatBody(w http.ResponseWriter, r *http.Request, into any) bool {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	return decodeChatBody(w, http.MaxBytesReader(w, r.Body, chatBodyMaxBytes), into)
+}
+
+func decodeChatBody(w http.ResponseWriter, body io.Reader, into any) bool {
+	dec := json.NewDecoder(body)
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(into); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
@@ -302,8 +317,16 @@ func handleChatChannelCreate(w http.ResponseWriter, r *http.Request, by chatCall
 	if !requireGroupActive(w, g) {
 		return
 	}
+	in := by.operator()
+	if !in {
+		var err error
+		if in, err = chatInGroup(by, g.ID); err != nil {
+			writeChatError(w, err)
+			return
+		}
+	}
 	cfg, _ := config.Load()
-	c, err := db.CreateChatChannel(db.NewChatChannel{GroupID: g.ID, Name: body.Name, Descr: body.Descr, Private: body.Private, CreatedBy: by.ID,
+	c, err := db.CreateChatChannel(db.NewChatChannel{GroupID: g.ID, Name: body.Name, Descr: body.Descr, Private: body.Private, CreatedBy: by.ID, Guest: !in,
 		Limit: cfg.ChatMaxChannels()})
 	if err != nil {
 		writeChatError(w, err)
