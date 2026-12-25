@@ -8,3 +8,6 @@ func PretendCaseBlindDisk(t *testing.T) {
 	ignoresCase = func(string) (bool, error) { return true, nil }
 	t.Cleanup(func() { ignoresCase = real })
 }
+
+// IgnoresCase and SeemsToIgnoreCase are the real answers.
+var IgnoresCase, SeemsToIgnoreCase = ignoresCase, seemsToIgnoreCase

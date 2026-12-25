@@ -172,18 +172,42 @@ func TestRestoreForAnotherUserOnAnotherMachine(t *testing.T) {
 }
 
 func TestRestoreRefusesNamesADiskCannotTellApart(t *testing.T) {
-	home := newFleet(t, t.TempDir())
-	write(t, home, ".claude/projects/-w/A.jsonl", "1")
-	write(t, home, ".claude/projects/-W/a.jsonl", "2")
+	newFleet(t, t.TempDir())
 	store := &fleetbackuptest.Store{}
 	_, err := fleetbackup.Run(context.Background(), settings(config.BackupConfig{}), store)
 	require.NoError(t, err)
-	home = newMachine(t)
+	// Not written to this disk: a Mac's would keep only one of them.
+	store.AddFile(".claude/projects/-w/A.jsonl", "1")
+	store.AddFile(".claude/projects/-W/a.jsonl", "2")
+	home := newMachine(t)
 	fleetbackup.PretendCaseBlindDisk(t)
 	_, err = fleetbackup.Restore(context.Background(), store, fleetbackup.RestoreOptions{})
 	require.ErrorContains(t, err, "differ only in that")
 	require.ErrorContains(t, err, ".claude/projects/-W")
 	assert.Empty(t, filesUnder(t, home))
+}
+
+// The answer for the disk this runs on, whichever it is.
+func TestWhetherTheDiskIgnoresCase(t *testing.T) {
+	dir := filepath.Join(testutil.CanonicalTempDir(t), "folder")
+	write(t, dir, "one", "")
+	// A second file, unless the disk takes it for the first.
+	f, err := os.OpenFile(filepath.Join(dir, "ONE"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err == nil {
+		require.NoError(t, f.Close())
+	} else {
+		require.ErrorIs(t, err, os.ErrExist)
+	}
+	want := err != nil
+	before := filesUnder(t, dir)
+
+	got, err := fleetbackup.IgnoresCase(dir)
+	require.NoError(t, err)
+	assert.Equal(t, want, got)
+	assert.Equal(t, before, filesUnder(t, dir), "it leaves nothing behind")
+	got, err = fleetbackup.SeemsToIgnoreCase(dir)
+	require.NoError(t, err)
+	assert.Equal(t, want, got, "a preview sees it too")
 }
 
 // A Mac keeps home folders in /Users and /var behind a link, so the home
