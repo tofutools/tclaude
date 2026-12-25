@@ -952,7 +952,7 @@ function setOrDefault(obj, key, value, fallback) {
   else obj[key] = value;
 }
 // What backup-settings.js needs of the form.
-const backupForm = { value: controlValue, setSelect: setSelectValue, setOrDefault };
+const backupForm = { value: controlValue, setSelect: setSelectValue, setOrDefault, remote: () => remoteAccess(configAccess.value) };
 let configHasRestic; // As the node said on the last load or save.
 
 function childBlock(parent, key) {

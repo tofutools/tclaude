@@ -32,9 +32,9 @@ export function BackupSettings({ ui }) {
   const { Group, Setting, Toggle, ConfigInput, ConfigSelect, ConfigTextarea } = ui;
   return html`
     <${Group} title="Encrypted backup" lede="Everything needed to bring this machine back: tclaude’s own data and each harness’s conversations and settings, without logins. Only changed on this machine.">
+      <div class="cfg-errors" id="cfg-backup-no-restic" hidden><strong>restic is not installed</strong>, so no backup can be made. Install it (<code>apt install restic</code>, <code>brew install restic</code>), then press Reload.</div>
       <${Setting} title="Back up on schedule" forId="cfg-backup-enabled" k="backup.enabled" summary="Starts within a minute of saving. The first one can take a while.">
         <${Toggle} id="cfg-backup-enabled" />
-        <div class="backup-field-note backup-bad" id="cfg-backup-no-restic" hidden>restic is not installed, so no backup can be made. Install it (<code>apt install restic</code>, <code>brew install restic</code>).</div>
       <//>
       <${Setting} title="Where it goes" forId="cfg-backup-repository" wide k="backup.repository"
         summary=${html`A folder, or a restic address such as <code>sftp:nas:/backups/tclaude</code>. Another disk or machine, or you can lose both at once. No password in the address.`}>
@@ -124,7 +124,9 @@ export function populateBackup(form, backup = {}, hasRestic) {
 
 // syncBackup shows what is missing, and the control the choice needs.
 export function syncBackup(form) {
-  const on = el('enabled').checked;
+  // A peer's view withholds the address and the command: they are not missing.
+  const local = !form.remote();
+  const on = local && el('enabled').checked;
   const kind = form.value(el('password-kind'));
   el('password-file').hidden = kind !== 'file';
   el('password-command').hidden = kind !== 'command';
@@ -133,7 +135,7 @@ export function syncBackup(form) {
   el('repository-missing').hidden = !on || !!el('repository').value.trim();
   el('repository-password').hidden = !addressHasPassword(el('repository').value);
   el('password-missing').hidden = !on || !!el(`password-${kind}`).value.trim();
-  el('git-repository-missing').hidden = !el('git-enabled').checked || !!el('git-repository').value.trim();
+  el('git-repository-missing').hidden = !local || !el('git-enabled').checked || !!el('git-repository').value.trim();
 }
 
 const set = (obj, key, value) => { if (value) obj[key] = value; else delete obj[key]; };
@@ -168,6 +170,7 @@ export function assembleBackup(form, cfg) {
   set(git, 'repository', el('git-repository').value.trim());
   form.setOrDefault(git, 'every', readEvery(form, 'git-every'), DEFAULT_EVERY);
   set(git, 'push', el('git-push').checked);
-  if (Object.keys(git).length) b.git = git; else delete b.git;
-  if (Object.keys(b).length) cfg.backup = b; else delete cfg.backup;
+  // An empty block stays: the file may have more in it than the node sent.
+  if (b.git || Object.keys(git).length) b.git = git;
+  if (cfg.backup || Object.keys(b).length) cfg.backup = b;
 }

@@ -9773,6 +9773,7 @@ fieldset.cfg-peer-local-only { border: 0; margin: 0; padding: 0; min-width: 0; }
 .backup-facts dd { margin: 0; overflow-wrap: anywhere; }
 .backup-hint { margin: 4px 0 0; }
 .backup-field-note { flex-basis: 100%; margin-top: 4px; font-size: 12px; }
+#cfg-backup-repository, #cfg-backup-git-repository, #cfg-backup-extra-folders { width: 100%; }
 .backup-password { display: flex; gap: 8px; width: 100%; }
 .backup-password input { flex: 1; min-width: 0; }
 .backup-keep { display: flex; flex-wrap: wrap; gap: 16px; }

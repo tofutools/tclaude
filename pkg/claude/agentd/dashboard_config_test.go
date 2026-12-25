@@ -622,6 +622,7 @@ func TestDashboardConfig_BackupSettings(t *testing.T) {
 		`{"enabled":true,"repository":"/b"}`:                                    "backup.password_file",
 		`{"enabled":true,"repository":"/b","password_file":" "}`:                "backup.password_file",
 		`{"enabled":true,"repository":"/b","password_file":"/pw","every":"1s"}`: "backup.every",
+		`{"enabled":true,"repository":"backups/b","password_file":"/pw"}`:       "backup.repository",
 		`{"extra_folders":["notes"]}`:                                           "backup.extra_folders",
 		`{"git":{"enabled":true}}`:                                              "backup.git.repository",
 	} {

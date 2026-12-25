@@ -46,6 +46,12 @@ test('an untouched form saves the block as it was, with what it does not show', 
   assert.deepEqual((await mountConfig(t, { backup: FULL })).saved(), FULL);
 });
 
+for (const backup of [{ repository: '/b', git: {} }, {}]) {
+  test(`an empty block stays, as the file may have more in it than the node sent: ${JSON.stringify(backup)}`, async (t) => {
+    assert.deepEqual((await mountConfig(t, { backup })).saved(), backup);
+  });
+}
+
 test('an untouched form adds no block', async (t) => {
   assert.equal((await mountConfig(t, {})).saved(), undefined);
 });
@@ -98,4 +104,5 @@ test('a peer’s page leaves the block alone', async (t) => {
     access: { level: 'unrestricted', classes: { local: 'read' } }, redacted: [{ path: 'backup.repository', set: true }],
   });
   assert.deepEqual(page.saved(), { enabled: true, keep: { hourly: 2 } });
+  assert.deepEqual(['repository-missing', 'password-missing', 'no-restic'].map(page.shown), [false, false, false], 'withheld is not missing');
 });
