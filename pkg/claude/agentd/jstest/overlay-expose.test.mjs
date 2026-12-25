@@ -56,7 +56,7 @@ test('Ctrl+, shows every window, the front first and minimized ones after, with 
   assert.ok(s.view(), 'the view shows');
   assert.deepEqual(s.cards(), ['Charlie', 'Drawing board two', 'Alpha'], 'front first, the minimized window last');
   const [front, tabbed, away] = s.mounted.container.querySelectorAll('.overlay-expose-card');
-  assert.match(front.querySelector('.overlay-expose-kind').textContent, /^Chat$/);
+  assert.match(front.querySelector('.overlay-expose-kind').textContent, /^Terminal$/);
   assert.equal(tabbed.querySelector('.overlay-expose-count').textContent, '2', 'a window says how many tabs it holds');
   assert.match(tabbed.querySelector('.overlay-expose-tabs').textContent, /Bravo/, 'and names the others');
   assert.match(away.querySelector('.overlay-expose-kind').textContent, /minimized/);
@@ -207,7 +207,7 @@ test('the open windows themselves spread out, live, and the minimized ones are c
   const before = JSON.stringify(s.instances.overlayWindows.value);
   await s.key({ key: ',', ctrlKey: true });
   const targets = () => [...s.mounted.container.querySelectorAll('.overlay-expose-live')].map((target) => target.querySelector('.overlay-expose-live-label').textContent.trim());
-  assert.deepEqual(targets(), ['✎ Drawing board two 2', '💬 Charlie'], 'a target over each spread window, in reading order, with its tab count');
+  assert.deepEqual(targets(), ['✎ Drawing board two 2', '⌨ Charlie'], 'a target over each spread window, in reading order, with its tab count');
   assert.deepEqual(s.cards(), ['Alpha'], 'the minimized window is a card');
   assert.ok(s.mounted.container.querySelector('.overlay-expose-grid.row'), 'in a row along the bottom');
   assert.match(sheet(s), new RegExp(`\\[data-overlay-window="${ids.b2}"\\] \\{[^}]*transform: translate\\(`), 'each window moves by a transform');
@@ -218,7 +218,7 @@ test('the open windows themselves spread out, live, and the minimized ones are c
   const filter = s.mounted.container.querySelector('.overlay-expose-filter');
   await s.harness.input(filter, 'charl');
   assert.match(sheet(s), new RegExp(`\\[data-overlay-window="${ids.b2}"\\][^}]*opacity: \\.25`), 'a window that does not match dims');
-  assert.deepEqual(targets(), ['💬 Charlie'], 'and cannot be picked');
+  assert.deepEqual(targets(), ['⌨ Charlie'], 'and cannot be picked');
   await s.harness.input(filter, '');
 
   await s.key({ key: 'Escape' }, filter);

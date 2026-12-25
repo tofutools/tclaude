@@ -1169,14 +1169,14 @@ export function MiniGraphEditor({
       await stopAgent(agentId);
       setStopped(agentId);
       setEditing(null);
-      notify(`Stopped ${who}. Ask it in its chat window to carry on.`);
+      notify(`Stopped ${who}. Ask it in its terminal to carry on.`);
     } catch (cause) {
       notify(`Could not stop ${who}: ${cause.message}`, true);
     }
   };
   const agentChip = agent && html`<${Button} size="sm" variant="link" class="gq-link gm-agent" data-mini-agent=${agent.id}
-    title=${`Open ${agent.label}'s chat window: ask it for changes there; what it saves shows here`}
-    onClick=${() => void openHelperWindow(agent.id, agent.label)}>💬 ${agent.label}${agent.status === 'working' ? ' · working…' : ''}<//>`;
+    title=${`Open ${agent.label}'s terminal: ask it for changes there; what it saves shows here`}
+    onClick=${() => void openHelperWindow(agent.id, agent.label)}>⌨ ${agent.label}${agent.status === 'working' ? ' · working…' : ''}<//>`;
   const startId = Object.keys(draft.template.nodes || {}).find((id) => draft.template.nodes[id]?.type === 'start') || '';
   const projection = withFirstStep(draftProjection(draft, { whoOf: (id, node) => whoLine(node, fallbackInfo), noteOf: (id, node) => fallbackNote({ node }, fallbackInfo), name }), empty ? startId : '');
   // The placeholder opens the kind picker for a step after start.
@@ -1219,7 +1219,7 @@ export function MiniGraphEditor({
       <span class="gq-spacer"></span>
       ${agentChip}
       <${GetHelpMenu} class="gm-get-help" help=${help} label="With an agent" labelNode=${'✨ With an agent'}
-        title="Build this with an agent: a process scribe, or one already running (the steward, a chat). It sees this draft, and what it saves shows here."
+        title="Build this with an agent: a process scribe, or one already running (the steward, a worker). It sees this draft, and what it saves shows here."
         before=${async () => !model.current.dirty || saveFirst()}
         onHelper=${(found) => setHelper({ id: found.agentId, label: found.name })} />
       <${Button} size="sm" data-mini-undo disabled=${!model.current.canUndo} title=${withShortcut('Undo', 'mini-undo')} onClick=${undo}>↶ undo<//>
@@ -1244,7 +1244,7 @@ export function MiniGraphEditor({
     ${shownEditing && html`<div class="gm-live gm-editing" role="status" data-mini-editing=${shownEditing.agentId}>
       <span class="gm-editing-dot" aria-hidden="true"></span>
       <span>✨ ${shownEditing.who} is editing this process. New and changed steps light up as they land.</span>
-      <${Button} size="sm" variant="link" class="gq-link" data-mini-editing-chat title="Open its chat window" onClick=${() => void openHelperWindow(shownEditing.agentId, shownEditing.who)}>💬 chat<//>
+      <${Button} size="sm" variant="link" class="gq-link" data-mini-editing-chat title="Open its terminal" onClick=${() => void openHelperWindow(shownEditing.agentId, shownEditing.who)}>⌨ terminal<//>
       <${Button} size="sm" data-mini-stop title="Stop its current turn; your draft keeps what it saved so far" onClick=${() => void stop()}>■ Stop<//>
     </div>`}
     ${incoming && html`<div class="gm-live gm-live-conflict" role="alert" data-mini-incoming>

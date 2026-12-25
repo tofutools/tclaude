@@ -24,7 +24,7 @@ export function AgentPicker({ helpers, slugs = [], onPick, onClose }) {
   const wanted = query.trim().toLowerCase();
   const shown = helpers.filter((helper) => !wanted || `${helper.label} ${helper.id} ${helper.groups.join(' ')}`.toLowerCase().includes(wanted));
   return html`<${Dialog} id="get-help-pick-modal" title="Ask an existing agent" onClose=${onClose} cancel="Cancel" dialogClass="modal get-help-pick">
-    <p class="muted">The agent gets this page's brief as a message and opens in its chat window. One that lacks the permissions the help needs is granted them after you confirm.</p>
+    <p class="muted">The agent gets this page's brief as a message and opens in its terminal. One that lacks the permissions the help needs is granted them after you confirm.</p>
     <${Input} size="sm" placeholder="Filter agents" aria-label="Filter agents" value=${query} data-get-help-filter
       onInput=${(event) => setQuery(event.currentTarget.value)} />
     ${helpers.length === 0 && html`<p class="muted">No agent is running. Start a new helper instead.</p>`}
@@ -156,10 +156,10 @@ export function GetHelpMenu({
     <${Button} class="get-help-toggle" aria-haspopup="menu" aria-expanded=${open ? 'true' : 'false'} title=${title} aria-label=${label} disabled=${busy || disabled}
       onClick=${() => setOpen((value) => !value)}>${busy ? 'Starting…' : html`${labelNode || label} ▾`}<//>
     ${open && html`<${Menu} domRef=${menuRef} class=${`get-help-menu get-help-menu-${side}`} aria-label=${label}>
-      ${steward && html`<${MenuItem} data-get-help="steward" title=${steward.online ? `Brief ${steward.label}, your Steward, and open its chat window` : `Brief ${steward.label}, your Steward, and bring it back`}
+      ${steward && html`<${MenuItem} data-get-help="steward" title=${steward.online ? `Brief ${steward.label}, your Steward, and open its terminal` : `Brief ${steward.label}, your Steward, and bring it back`}
         onClick=${askSteward}>Ask the steward${steward.online ? '' : ' (resumes it)'}<//>`}
-      <${MenuItem} data-get-help="new" title="Start an agent scoped to this page's work, and open its chat window" onClick=${newHelper}>New helper<//>
-      <${MenuItem} data-get-help="ask" title="Brief an agent that is already running, and open its chat window" onClick=${() => { setOpen(false); setPicking(true); }}>Ask an existing agent…<//>
+      <${MenuItem} data-get-help="new" title="Start an agent scoped to this page's work, and open its terminal" onClick=${newHelper}>New helper<//>
+      <${MenuItem} data-get-help="ask" title="Brief an agent that is already running, and open its terminal" onClick=${() => { setOpen(false); setPicking(true); }}>Ask an existing agent…<//>
       ${actions.length > 0 && html`<${MenuSep} />`}
       ${actions.map((action) => html`<${MenuItem} key=${action.key} data-get-help=${action.key} title=${action.title || ''} disabled=${action.disabled}
         onClick=${() => { setOpen(false); void action.run(); }}>${action.label}<//>`)}

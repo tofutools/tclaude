@@ -247,7 +247,7 @@ export function TemplateManager({ current, state, actions, confirmDiscard }) {
         ><span class="spacer"></span>
         <${Button}
           id="scribe-templates-open"
-          title="Summon a chat agent (a scribe) that edits your templates for you — pre-briefed and already holding the templates.manage permission. Tell it what to change in plain words; its edits appear here live."
+          title="Summon an agent (a scribe) that edits your templates for you — pre-briefed and already holding the templates.manage permission. Tell it what to change in plain words; its edits appear here live."
           onClick=${actions.editTemplatesWithAgent}
         >
           <${Words}

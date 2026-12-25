@@ -316,6 +316,14 @@ func seedDocFleet(t *testing.T, f *testharness.Flow) {
 func seedDocSteward(t *testing.T, f *testharness.Flow) {
 	t.Helper()
 	stubScribeTerminal(t)
+	// An opened agent terminal shows invented output. The real attach command
+	// runs this process's own binary, which here is the test binary: it would
+	// run the test suite in the window and show this machine's paths.
+	t.Cleanup(agentd.SetTermWSHookForTest(&agentd.TermWSHook{
+		RewriteCommand: func(string, string) (string, string) {
+			return `printf '$ go test ./...\nok  webshop/cart      0.412s\nok  webshop/checkout  1.204s\nok  webshop/payments  0.873s\n$ '; exec cat`, ""
+		},
+	}))
 	rec := testharness.Serve(f.Mux, agentd.AsHumanPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/scribe", map[string]any{
 		"name": "steward", "scope": map[string]any{"kind": "steward"}, "brief": "Help the operator.",
 	})))

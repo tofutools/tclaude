@@ -384,7 +384,7 @@ way.
 ## Why separate commands instead of just calling /compact
 
 Slash commands inside the TUI aren't part of your tool surface. Even
-if you wrote `/compact` in chat, a harness that supports it would treat
+if you wrote `/compact` in your reply, a harness that supports it would treat
 it as plain text. The daemon owns the tmux side and is outside your
 sandbox, so it can do the keystroke injection (and the cross-pane
 orchestration that reincarnate needs) that you can't. Same architecture

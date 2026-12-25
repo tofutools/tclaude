@@ -152,7 +152,7 @@ doesn't apply to Codex agents.
 ## Why a separate command instead of just calling /remote-control
 
 You're a tool-using agent — slash commands inside the TUI aren't part of
-your tool surface. Even if you wrote `/remote-control` in chat, the
+your tool surface. Even if you wrote `/remote-control` in your reply, the
 harness would treat it as plain text, not a command. The daemon owns the
 tmux side (and drives the disable-confirm menu), so it can do the toggle
 you can't. Same architecture as `agent-rename` and the lifecycle verbs.

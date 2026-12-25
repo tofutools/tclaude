@@ -306,7 +306,7 @@ test('an idle scribe with nothing saved is waiting for the operator', async (t) 
   await describe(view);
   const status = view.root.querySelector('[data-scribe-status]');
   assert.equal(status.dataset.scribeStatus, 'waiting');
-  assert.match(status.textContent, /waiting for you in its chat window/);
+  assert.match(status.textContent, /waiting for you in its terminal/);
 });
 
 test('a failed start stops the scribe and leaves the draft open', async (t) => {

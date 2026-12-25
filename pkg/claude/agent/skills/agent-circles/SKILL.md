@@ -43,7 +43,7 @@ grant, so discovery always works. Mutations are gated:
 | Also create/edit roles the template references | `roles create/edit/rm` | `roles.manage` |
 | Also create/edit spawn profiles the template references | `profiles create/edit/rm` | `profiles.manage` |
 
-A **scribe** — an agent whose job is authoring circles by chat — needs
+A **scribe** — an agent whose job is authoring circles in conversation — needs
 `templates.manage`. Grant `roles.manage` / `profiles.manage` **only** when the
 edit must also touch those shared registries (a template merely *referencing* an
 existing role/profile by name needs neither — just `templates.manage`). Grant

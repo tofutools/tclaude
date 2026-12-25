@@ -684,9 +684,9 @@ and brings it back first if it is not running (it reads the brief as it
 starts); *New helper* starts the
 template's process scribe (the same one the full editor's *Get help*
 reaches), and *Ask an existing agent…* briefs one already running, such as
-an agent you chat with, after you confirm any grant it lacks. The full
+an agent you work with, after you confirm any grant it lacks. The full
 editor's *Get help* has *Ask the steward* too.
-Either opens in its chat window, and a *💬* chip in the header brings that
+Either opens in its terminal, and a *⌨* chip in the header brings that
 window back. The agent edits through `tclaude agent process-templates`, and
 the open editor follows: each version it saves is merged onto your canvas as
 one change, with a line saying who changed what and *undo* to take it back
@@ -702,10 +702,10 @@ approve the scribe's access: the same grant as any process scribe
 permission denied; see *Co-design with a scribe* below). The grant is not
 limited to this draft: the scribe is asked to work on it, and it can save any
 process template. The draft is saved to the group (pinned, not listed in the library),
-and the scribe opens in its regular overlay chat window (a terminal tab
+and the scribe opens in its regular overlay terminal (a Collab tab
 without the companion), with your words as the first message: answer it or
 ask for changes there. The group body says whether it is working or waiting
-for you, and *💬 chat window* brings the window back. When it has saved a
+for you, and *⌨ terminal* brings it back. When it has saved a
 draft and is idle, *Review steps* opens the draft in the step list. *Stop
 scribe* stops it, keeps the draft and opens what it saved so far, and *open in
 graph editor* opens the draft in the graph editor, where *Get help* reaches
@@ -760,7 +760,7 @@ compact inspector with the step list's fields, right-click it for structure
 delete), or drag *+* into empty space to add a step. *⤢ full editor* opens the
 same draft (saved first) in the full graph editor, which also edits parallel,
 wait and subprocess nodes. It opens in an overlay window over
-Groups, so it can sit beside a *Get help* chat; its *Open in the Processes
+Groups, so it can sit beside a *Get help* terminal; its *Open in the Processes
 tab* and *Open in the Collab tab* still move it there. *Save new version* writes it against the
 version it was opened at. A process the step list cannot
 show (parallel, wait or subprocess nodes) opens in the graph editor instead.
@@ -804,7 +804,7 @@ things there are specific to processes:
   already scoped to it) after you confirm its grant, and *Ask an existing
   agent…* briefs one already running, granting only the process-template
   permissions it lacks, again after you confirm. Either opens in its regular
-  overlay chat window (a terminal tab without the companion). The menu's
+  overlay terminal (a Collab tab without the companion). The menu's
   context actions send that agent the selection, a node to explain, the
   focused validation issue, or a description to draft from, as a message you
   preview first; with no helper running yet, they start one with that ask. When the scribe saves a version, *Review on
@@ -822,7 +822,7 @@ things there are specific to processes:
 - **In an overlay window or a window of its own.** **View** › *Open in
   overlay* and *Open in separate window* move
   the editor over the dashboard or into a browser window of its own, so you
-  can edit beside a chat or a drawing board. It moves as it is: unsaved edits, undo
+  can edit beside a terminal or a drawing board. It moves as it is: unsaved edits, undo
   and redo, and the version a save is checked against go with it, and
   nothing is saved on the way. An overlay tab reorders, groups and joins
   other windows like any overlay tab, and its title bar and right-click menu
