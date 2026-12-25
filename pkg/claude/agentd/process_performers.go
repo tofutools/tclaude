@@ -1165,6 +1165,10 @@ func withdrawDrainingAgentCommands(runID string, run *executor.Run) {
 	withdrawProcessWaits(runID, run)
 }
 
+// processReportRecorded runs between storing a report and applying it. Tests
+// put another pass there.
+var processReportRecorded = func() {}
+
 // applyRecordedProcessReport applies a report that is durable on its dispatch
 // row but not yet on the run.
 func applyRecordedProcessReport(row db.ProcessAgentDispatch) error {
@@ -1179,6 +1183,18 @@ func applyRecordedProcessReport(row db.ProcessAgentDispatch) error {
 		actor = executor.EngineActor
 	}
 	_, err := processRuns.submit(row.RunID, actor, processRunInput{agentReport: &report})
+	if errors.Is(err, engine.ErrStaleObservation) {
+		// The reporting request and a dispatch pass can both apply a recorded
+		// report. The second one finds the command gone because this very
+		// report settled it, which is not a refusal.
+		applied, lookupErr := db.ProcessAgentReportApplied(row.RunID, row.CommandID)
+		if lookupErr != nil {
+			return lookupErr // still recorded: a later pass closes the dispatch
+		}
+		if applied {
+			err = nil
+		}
+	}
 	if err == nil || errors.Is(err, engine.ErrStaleObservation) {
 		// Applied now, or already settled some other way: either way the
 		// dispatch has nothing left to do.
@@ -1306,6 +1322,7 @@ func handleProcessReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	processReportRecorded()
 	err := applyRecordedProcessReport(*row)
 	switch {
 	case err == nil:

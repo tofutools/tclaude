@@ -119,3 +119,14 @@ func MarkProcessRunCanceledForTest(t testing.TB, runID string) {
 		t.Fatal(err)
 	}
 }
+
+// SetProcessReportRecordedForTest runs hook once, after a report is stored and
+// before the reporting request applies it.
+func SetProcessReportRecordedForTest(t interface{ Cleanup(func()) }, hook func()) {
+	previous := processReportRecorded
+	t.Cleanup(func() { processReportRecorded = previous })
+	processReportRecorded = func() {
+		processReportRecorded = previous
+		hook()
+	}
+}
