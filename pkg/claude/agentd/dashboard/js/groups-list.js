@@ -24,6 +24,8 @@ import {
   buildGroupTree, groupMembersView, realGroupOpen, virtualGroupOpen,
 } from './groups-view-model.js';
 import { ActionMenu, InlineEditor, useGroupsInteractions } from './groups-interactions.js';
+import { GroupChatMark } from './chat-marks.js';
+import { fleetOwnName } from './fleet-merged-model.js';
 import { MemberTable, openMemberNotification } from './groups-member-table.js';
 import { GroupFederationMarker } from './group-federation-marker.js';
 import { GroupProcessGraphs } from './groups-process-indicators.js';
@@ -426,12 +428,6 @@ function GroupUsageProfileChip({ group }) {
   return html`<${UsageProfileChip} scope="group" group=${group} target=${fleetOwnName(group)} editor=${editor} className="group-usage-profile" />`;
 }
 
-// fleetOwnName is a merged-view group's name as its own node names it.
-function fleetOwnName(group) {
-  const at = `@${group.fleet_node?.name}`;
-  return group.fleet_node && group.name.endsWith(at) ? group.name.slice(0, -at.length) : group.name;
-}
-
 // FleetNodeSuffix is a merged-view (fleet-merged-island.js) group's @node in
 // the node's own colour, which opens that node's view. It is a button of its
 // own beside the fold button, so the keyboard reaches it and it stays out of
@@ -524,6 +520,7 @@ function RealGroupBox({ node, group, activity, membersView, snapshot, actions, c
     <${GroupProfileChip} group=${group} actions=${actions} kind="sandbox" />
     ${!group.fleet_node || group.fleet_node.local ? html`<${GroupUsageProfileChip} group=${group} />` : null}
     <${GroupFederationMarker} group=${group} />
+    <${GroupChatMark} group=${group} snapshot=${snapshot} />
     ${snapshot?.group_attachments_mode === 'fixed'
       ? html`<${GroupAttachment} group=${group} actions=${actions} placement="fixed" />`
       : null}`}>${children}<//>`;

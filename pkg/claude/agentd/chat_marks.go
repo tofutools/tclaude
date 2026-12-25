@@ -1,6 +1,7 @@
 package agentd
 
 import (
+	"errors"
 	"log/slog"
 	"maps"
 	"net/http"
@@ -111,7 +112,8 @@ type chatReadToJSON struct {
 
 // handleChatUnread lists what is new in a group's channels, for the small window
 // on the group's mark: ?limit= conversations, and in `channels` every channel
-// with something new and the number to mark it read up to.
+// with something new and the number to mark it read up to; `main` is the
+// group's main channel.
 func handleChatUnread(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	if !by.operator() {
 		writeError(w, http.StatusForbidden, "auth", "only the operator has read marks, for now")
@@ -151,6 +153,13 @@ func handleChatUnread(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		writeChatError(w, err)
 		return
 	}
+	mainID := "" // an archived group may never have got one
+	if main, err := db.ChatMainChannel(g.ID); err == nil {
+		mainID = main.ID
+	} else if !errors.Is(err, db.ErrChatChannelNotFound) {
+		writeChatError(w, err)
+		return
+	}
 	rows := []chatUnreadRowJSON{}
 	for _, t := range threads {
 		p, err := db.GetChatPost(t.PostID)
@@ -174,5 +183,5 @@ func handleChatUnread(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		rows = append(rows, chatUnreadRowJSON{Channel: c.ID, ChannelName: c.Name, Private: c.Private, Thread: p.RootID,
 			Post: views[0], New: t.New, Named: t.Named, Waits: t.Waits})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"rows": rows, "channels": channels})
+	writeJSON(w, http.StatusOK, map[string]any{"rows": rows, "channels": channels, "main": mainID})
 }

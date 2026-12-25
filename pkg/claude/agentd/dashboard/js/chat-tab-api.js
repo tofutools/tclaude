@@ -28,6 +28,9 @@ export function createChatAPI({ fetchImpl } = {}) {
     read: async (what) => (await send('POST', 'read', what)).channel,
     createChannel: (channel) => send('POST', 'channels', channel),
     invite: (channel, agent) => send('POST', 'members', { channel, agent }),
+    // unread is what is new in a group: its newest conversations, and the channels
+    // with the number to mark each read up to.
+    unread: (group) => get('unread', { group }),
     channels: async () => (await get('channels')).channels || [],
     history: async (channel, at) => {
       const answer = await get('history', { channel, ...page(at) }).catch((error) => {

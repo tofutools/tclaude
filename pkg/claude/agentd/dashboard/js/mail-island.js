@@ -17,6 +17,7 @@ import {
   MailPager, MailRow, MessageBody, MessageHeaders, Progress, SectionToggle, SelectAll,
 } from './mail-parts.js';
 import { MessageAction } from './message-action.js';
+import { ChatLine } from './chat-marks.js';
 import { featureState, humanReadShared } from './peer-view-limits.js';
 import { pageHumanRoute } from './mail-state.js';
 import { refreshPageNotifications } from './peer-notifications.js';
@@ -115,7 +116,7 @@ function MailSidebar({ current, controller }) {
   const wizard = document.body.classList.contains('wizard');
   if (model.empty) {
     return html`<aside class="mail-sidebar ui-card" id="mail-sidebar"><div class="empty">${model.hasRoster
-      ? 'No mailboxes match the filter.' : 'No mailboxes.'}</div></aside>`;
+      ? 'No mailboxes match the filter.' : 'No mailboxes.'}</div><${ChatLine} snapshot=${dashboardState.snapshot.value} /></aside>`;
   }
   // The flat agent list is server-paged, so its count and folded unread
   // badge come from the roster's totals, not the loaded page.
@@ -157,6 +158,7 @@ function MailSidebar({ current, controller }) {
       ${model.moreAgents > 0 && html`<${LoadMore} shown=${model.agents.length} total=${model.agentsTotal}
         busy=${current.busy} what="agent mailboxes" onMore=${controller.loadMoreAgents} />`}
     </${Fragment}>`}
+    <${ChatLine} snapshot=${dashboardState.snapshot.value} />
   </aside>`;
 }
 

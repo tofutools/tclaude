@@ -58,6 +58,7 @@ type chatUnreadWindow struct {
 		Named, Waits bool
 	}
 	Channels []map[string]any
+	Main     string
 }
 
 func (h *chatFlow) window(query string) (out chatUnreadWindow) {
@@ -155,6 +156,7 @@ func TestChatMarks_GroupWindow(t *testing.T) {
 	assert.Empty(t, w.Rows[0].Thread)
 	assert.Len(t, h.window("group=alpha").Rows, 3)
 	require.Len(t, w.Channels, 2, "every channel with something new")
+	assert.Equal(t, w.Rows[0].Channel, w.Main)
 
 	h.say(chatBob, "meanwhile")
 	for _, c := range w.Channels {
