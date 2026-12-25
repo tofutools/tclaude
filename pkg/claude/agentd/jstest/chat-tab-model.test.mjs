@@ -1,0 +1,86 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  authorLook, channelTree, chatLocation, firstChannel, mentionParts, takePosts, threadStatus, timeline, waitsForYou,
+} from '../dashboard/js/chat-tab-model.js';
+
+const post = (seq, extra = {}) => ({
+  id: `po_${seq}`, seq, version: seq, author: 'agt_a', author_name: 'ann', body: `post ${seq}`,
+  created_at: new Date(2026, 5, 16, 10, seq).toISOString(), ...extra,
+});
+
+test('a thread waits for the operator only while it is open and names them', () => {
+  const you = { waits_for: { id: 'operator', name: 'operator' } };
+  assert.equal(waitsForYou(you), true);
+  assert.equal(waitsForYou({ ...you, done: true }), false);
+  assert.equal(waitsForYou({ waits_for: { id: 'agt_operator', name: 'operator' } }), false, 'an agent may be called operator');
+  assert.equal(waitsForYou(undefined), false);
+  assert.deepEqual([you, { done: true }, { waits_for: { id: 'agt_b', name: 'bob' } }, {}].map((t) => threadStatus(t).kind), ['you', 'done', 'other', 'open']);
+});
+
+test('channels are listed by group, the main one first and the rest by name', () => {
+  const channels = [
+    { id: 'z', kind: 'topic', group: 'web', name: 'z-last' }, { id: 'w', kind: 'main', group: 'web', name: 'web' },
+    { id: 'a', kind: 'topic', group: 'web', name: 'a-first' }, { id: 'o', kind: 'topic', group: 'Alpha', name: 'only' },
+  ];
+  assert.deepEqual(channelTree(channels).map((g) => [g.group, g.main?.id, g.topics.map((c) => c.id)]),
+    [['Alpha', undefined, ['o']], ['web', 'w', ['a', 'z']]]);
+  assert.equal(firstChannel(channels), 'o');
+  assert.equal(firstChannel(channels, 'z'), 'z');
+  assert.equal(firstChannel(channels, 'gone'), 'o');
+  assert.equal(firstChannel([]), '');
+  assert.equal(firstChannel([...channels, { id: 'p', kind: 'topic', group: 'web', name: 'posts', last_seq: 4 }]), 'p', 'one with posts comes before an empty one');
+});
+
+test('posts are taken in by id, newest reading first, whatever order they come in', () => {
+  const shown = [post(5), post(6)];
+  const edited = post(5, { version: 9, body: 'edited' });
+  assert.deepEqual(takePosts(shown, [post(7), edited]).map((p) => p.body), ['edited', 'post 6', 'post 7']);
+  assert.equal(takePosts([edited], [post(5)])[0].body, 'edited', 'a slow answer does not undo a newer one');
+  assert.equal(takePosts(shown, [post(5)]), shown, 'nothing new changes nothing');
+  assert.equal(takePosts(shown, [post(6, { state: { version: 12, replies: 1 } })])[1].state.replies, 1, 'a reply changes the first post through its thread');
+  assert.deepEqual(takePosts(shown, [post(2, { version: 20 })], 5).map((p) => p.seq), [5, 6], 'a changed post from before what is loaded waits for its page');
+  assert.deepEqual(takePosts(shown, [post(2)]).map((p) => p.seq), [2, 5, 6], 'an older page goes on top');
+});
+
+test('a channel reads by day, with following posts joined and notices folded', () => {
+  const now = new Date(2026, 5, 16, 12).getTime();
+  const items = timeline([
+    post(1, { created_at: new Date(2026, 5, 15, 9).toISOString() }),
+    post(2), post(3),
+    post(4, { source: 'cron', author_name: 'nightly check' }), post(5, { source: 'cron', author_name: 'CI digest' }),
+    post(6),
+    post(7, { source: 'cron', mentions: [{ id: 'operator', name: 'operator' }] }),
+  ], { now });
+  assert.deepEqual(items.map((i) => (i.kind === 'post' ? `${i.post.seq}${i.follows ? '+' : ''}` : i.kind === 'day' ? i.label : i.posts.length)),
+    ['Yesterday', '1', 'Today', '2', '3+', 2, '6', '7'], 'a notice that names somebody is not folded');
+  assert.equal(new Set(items.map((i) => i.key)).size, items.length);
+  assert.deepEqual(timeline([post(3)], { now, since: post(1).created_at }).map((i) => i.kind), ['post'], 'the day of the first post is said already');
+});
+
+test('a post with a thread under it is not joined with the next', () => {
+  const items = timeline([post(1, { state: { replies: 2, version: 3 } }), post(2)]);
+  assert.equal(items.at(-1).follows, false);
+});
+
+test('only the names that the daemon says are marked', () => {
+  const mentions = [{ id: 'agt_1', name: 'ann' }, { id: 'agt_2', name: 'ann-marie' }];
+  const marked = (text, who = mentions) => mentionParts(text, who).filter((p) => p.mention).map((p) => `${p.text}:${p.mention.id}`);
+  assert.deepEqual(marked('@Ann and @ann-marie, see @bob'), ['@Ann:agt_1', '@ann-marie:agt_2']);
+  assert.deepEqual(marked('mail ann@ann or @annika'), []);
+  assert.deepEqual(marked('hey @agt_1'), ['@agt_1:agt_1']);
+  assert.equal(mentionParts('x @ann y', mentions).map((p) => p.text ?? p).join(''), 'x @ann y', 'no text is lost');
+  assert.deepEqual(mentionParts('@ann', []), ['@ann']);
+});
+
+test('an author looks the same everywhere, and the operator is You', () => {
+  assert.deepEqual(authorLook('operator'), { initials: 'You', look: 'you' });
+  assert.equal(authorLook('agt_1', 'checkout-ui').initials, 'CU');
+  assert.equal(authorLook('agt_1', 'lead').initials, 'LE');
+  assert.equal(authorLook('agt_1', 'x').look, authorLook('agt_1', 'renamed').look);
+});
+
+test('addresses go by id', () => {
+  assert.deepEqual(chatLocation(), { tab: 'chat' });
+  assert.deepEqual(chatLocation('ch_1', 'po_2'), { tab: 'chat', selection: 'ch_1', item: 'po_2' });
+});

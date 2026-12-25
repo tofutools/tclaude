@@ -252,7 +252,7 @@ func dashboardProcessRoute(next http.HandlerFunc) http.HandlerFunc {
 var dashboardAppTabs = map[string]bool{
 	"groups": true, "automations": true, "jobs": true, "processes": true, "plugins": true, "access": true,
 	"messages": true, "usage": true, "costs": true, "diagnostics": true, "config": true,
-	"map": true, "fleet": true, "fleet-admin": true, "drawing-boards": true,
+	"map": true, "fleet": true, "fleet-admin": true, "drawing-boards": true, "chat": true,
 	// A process template's Collab tab, /collab/processes/<template-id>.
 	"collab": true,
 	// Retired tabs the client heals to their Diagnostics subtab (/audit →

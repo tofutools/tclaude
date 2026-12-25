@@ -258,6 +258,9 @@ export async function refresh(options) {
     // deep-link/history restoration never observes a route subview while the
     // flag is off. The island also clears a stale route selection defensively.
     document.body.classList.toggle('hide-groups-route-map', data.groups_route_map_enabled !== true);
+    // The Chat tab is there only while features.chat is on. Before the router
+    // too, for the same reason.
+    document.body.classList.toggle('has-chat', !!data.chat);
     syncDashDefaultProfile(data.spawn_profile_default);
     renderGroupsTab();
     renderTemplatesTab();

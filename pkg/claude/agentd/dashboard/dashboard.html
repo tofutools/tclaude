@@ -36,6 +36,7 @@
 <!-- The floating companion window (js/companion-island.js). -->
 <link rel="stylesheet" href="/static/companion.css">
 <link rel="stylesheet" href="/static/drawing-board.css">
+<link rel="stylesheet" href="/static/chat-tab.css">
 <!-- Standard controls (ui-* classes). Last, so a ui-* class wins its ties. -->
 <link rel="stylesheet" href="/static/ui.css">
 <!-- Phone or desktop layout, decided once per load before the first paint
@@ -400,6 +401,8 @@
        label pair so they render in both themes; the palette reads the visible
        label span (js/palette.js) so "Scry the {name}" gets the arcane name. -->
   <a class="active" data-tab="groups" href="/"><span class="tab-label-regular">Groups</span><span class="tab-label-wizard"><span class="tab-icon" aria-hidden="true">⚔</span> <span class="tab-title">Parties</span></span></a>
+  <!-- Chat — channels and threads. Hidden unless body.has-chat (features.chat). -->
+  <a data-tab="chat" href="/chat" title="Chat — channels and threads for you and the agents"><span class="tab-label-regular">Chat</span><span class="tab-label-wizard"><span class="tab-icon" aria-hidden="true">🗣</span> <span class="tab-title">Parley</span></span><span id="chat-badge-root"></span></a>
   <!-- Terminals — the in-SPA multiplexer (js/terminals-tab.js). Always shown,
        even with nothing open; the badge counts the live terminals plus
        background tmux sessions. -->
@@ -603,6 +606,10 @@
        mail.js from /api/mailboxes + /api/mailbox. The two bulk buttons
        act on the human folder only (mutating human_messages) and are
        shown/hidden by mail.js. -->
+  <section id="tab-chat">
+    <div id="chat-root"></div>
+  </section>
+
   <section id="tab-messages">
     <!-- The mail client is a 5-track × 2-row grid: sidebar | gutter | list
          | gutter | reader. Row 1 holds the two column filters: the
