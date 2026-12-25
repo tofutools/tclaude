@@ -83,6 +83,20 @@ class SelfHostedRunnerTests(unittest.TestCase):
             trim_go_cache.trim(str(self.shared), 24)
         self.assertEqual(sum(p.exists() for p in entries), 3, "only the one removed before the build started")
 
+    def test_the_temp_folder_is_counted_without_names_that_are_not_ours(self):
+        temp = self.root / "tmp"
+        for name in ("tclaude-agentd-1", "tclaude-agentd-2", "TestSomethingSecret12", "somebodys-private-project"):
+            (temp / name).mkdir()
+        (temp / "tclaude-agentd-1" / "file").write_bytes(os.urandom(3 * 1024 * 1024))
+        os.utime(temp / "tclaude-agentd-2", (time.time() - 50 * 3600 - 60,) * 2)
+        result, _ = self.run_script()
+        self.assertIn("4 entries at the top level", result.stdout)
+        self.assertRegex(result.stdout, r"tclaude-\*: 2, 3 MB, the oldest 50 hours old")
+        self.assertIn("Test*: 1,", result.stdout)
+        self.assertIn("other: 1\n", result.stdout)
+        self.assertNotIn("ecret", result.stdout + result.stderr)
+        self.assertNotIn("somebody", result.stdout + result.stderr)
+
     def test_over_the_limit_only_cis_own_cache_loses_more(self):
         old, new = self.entry(self.cache, "1-d", 5, mb=3), self.entry(self.cache, "2-d", 2)
         shared = self.entry(self.shared, "1-d", 5, mb=3)

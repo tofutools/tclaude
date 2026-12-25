@@ -22,7 +22,7 @@ set -euo pipefail
 
 cache_limit_gb=${CACHE_LIMIT_GB:-15}
 min_free_gb=${MIN_FREE_GB:-10}
-sizes_seconds=${SIZES_SECONDS:-20}
+sizes_seconds=${SIZES_SECONDS:-5}
 
 work=$(cd "${RUNNER_TEMP:?}/.." && pwd -P)
 cache="$work/_tclaude-go-build-cache"
@@ -66,7 +66,9 @@ print_sizes() {
 # The load too: another project's runner works beside this one.
 uptime
 echo "Free space: $(free_gb) GB"
-print_sizes "$work" "$work/_tool" "${TMPDIR:-/tmp}" "$HOME/go/pkg/mod" "$cache" "$shared_cache"
+print_sizes "$work" "$work/_tool" "$HOME/go/pkg/mod" "$cache" "$shared_cache"
+echo "The account's temp folder:"
+python3 "$(dirname "$0")/temp_folder_summary.py" "${TMPDIR:-/tmp}" "$sizes_seconds" || true
 
 for dir in "$cache" "$shared_cache"; do
   if [ -d "$dir" ]; then remove_unused "$dir" 24; fi
