@@ -53,7 +53,7 @@ registerTabMoves(TERMINAL_WINDOW_KIND, (tab) => ({
 }));
 
 export function TerminalWindow({ instance, overlay, focusRef, strip, more = null, close, snapshot, prefs, win, notify, widgetFactory, loadRuntime, Terminal }) {
-  const name = instance.label || 'Terminal';
+  const name = instance.label || 'window';
   const open = !instance.minimized;
   const [focusToken, setFocusToken] = useState(1);
   focusRef.current = () => setFocusToken((n) => n + 1);
@@ -76,7 +76,7 @@ export function TerminalWindow({ instance, overlay, focusRef, strip, more = null
   const toSeparateWindow = () => toWindow({ rect: overlay.windowRef.current?.getBoundingClientRect?.(), win, notify });
   const title = html`${strip}
     ${look !== 'classic' ? more : html`
-    <${Button} size="sm" class="drawing-board-overlay-action" title="Move this terminal to a tab of the Collab view" onClick=${toCollab}>${TO_COLLAB_LABEL}<//>
+    <${Button} size="sm" class="drawing-board-overlay-action" title="Move this shell to a tab of the Collab view" onClick=${toCollab}>${TO_COLLAB_LABEL}<//>
     <${Button} size="sm" class="drawing-board-overlay-action" title="Move this shell to a browser window of its own" onClick=${toSeparateWindow}>${TO_WINDOW_LABEL}<//>`}
     ${look === 'classic' && html`<button data-ui-exempt type="button" class="drawing-board-overlay-close" title="Minimize" aria-label=${`Minimize ${name}`} onClick=${() => minimizeOverlayWindow(instance.id)}>–</button>`}
     ${look === 'classic' && html`<button data-ui-exempt type="button" class="drawing-board-overlay-close" title=${close.title} aria-label=${`Close ${name}`} onClick=${close.onClose}>×</button>`}`;

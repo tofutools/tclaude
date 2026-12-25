@@ -105,8 +105,8 @@ that is still running gets TERM like the server. The peer's log is kept as
 ## What it cannot show
 
 - **Terminals.** A live terminal needs a real tmux and pty, so the Collab view
-  lists the simulated sessions but cannot attach to them. To see one open,
-  start the sandbox with `TCLAUDE_SANDBOX_LIVE_SHELL=1`: every terminal then
+  lists the simulated sessions but cannot attach to them: one that you open
+  shows invented output. For a terminal that works, start the sandbox with `TCLAUDE_SANDBOX_LIVE_SHELL=1`: every terminal then
   attaches to one real interactive shell, in a tmux server of the sandbox's
   own (never the real one).
 - **What agents write to their transcripts.** The daemon's transcript monitor
