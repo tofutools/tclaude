@@ -37,7 +37,7 @@ func TestPermissionRegistry_OwnerImpliedSet(t *testing.T) {
 		PermGroupsTriggersRead, PermGroupsTriggersManage,
 		PermProcessAdvance, PermTemplatesUse,
 		PermProcessRunsStart, PermGroupsMembersProcess,
-		PermChatRead, PermChatPost, PermChatChannelsCreate, PermChatChannelsManage,
+		PermChatRead, PermChatPost, PermChatChannelsCreate, PermChatChannelsManage, PermChatMentionAll,
 		PermTaskboardRead, PermTaskboardWrite, PermTaskboardManage, PermTaskboardAssign, PermTaskboardTransfer, PermTaskboardColumns,
 		PermTaskboardOptionsRead, PermTaskboardOptionsWrite,
 	}

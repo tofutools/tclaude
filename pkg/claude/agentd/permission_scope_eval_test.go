@@ -452,6 +452,7 @@ var scopedSlugEnforcementPaths = map[string]string{
 	PermChatRead:                          "chatReads (chat_access.go) — ActionContext{Group, Channel}; a private channel needs a stored member or a channel= that names it",
 	PermChatPost:                          "chatPosts (chat_access.go) — ActionContext{Group, Channel}, as chat.read",
 	PermChatChannelsCreate:                "handleChatChannelCreate (chat.go) — requireGroupPermission with ActionContext{Group}",
+	PermChatMentionAll:                    "chatMentions (chat_threads.go) — ActionContext{Group, Channel}",
 	PermChatChannelsManage:                "requireChatManage (chat_access.go) — ActionContext{Group, Channel}",
 	PermTaskboardOptionsOwnRead:           "requireTaskboardOptionsRead / agentReadsTaskboardOptions (taskboard_options_access.go) — permissionAllowsAction with groupResourceContext(the board's group), and only on a group the agent is an active member of",
 	PermTaskboardOptionsOwnWrite:          "requireTaskboardOptionsChange (taskboard_options_access.go) — permissionAllowsAction with groupResourceContext(the board's group), and only on a group the agent is an active member of",

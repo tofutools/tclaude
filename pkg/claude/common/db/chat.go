@@ -34,6 +34,10 @@ const (
 	// called, so no other channel can have the name.
 	ChatMainName = "main"
 
+	// ChatEveryone is stored as named when a post names everybody in the
+	// channel, whoever that is when it is read.
+	ChatEveryone = "channel"
+
 	ChatPostMaxBytes        = 64 << 10
 	ChatChannelNameMaxRunes = 40
 	ChatDescrMaxBytes       = 1000
@@ -123,6 +127,14 @@ type ChatPost struct {
 	DeletedAt time.Time
 }
 
+// Thread returns the id of the thread that the post is in or could start.
+func (p *ChatPost) Thread() string {
+	if p.RootID != "" {
+		return p.RootID
+	}
+	return p.ID
+}
+
 func newChatID(prefix string) string {
 	var b [6]byte
 	if _, err := rand.Read(b[:]); err != nil {
@@ -142,6 +154,9 @@ func isChatID(s, prefix string) bool {
 	_, err := hex.DecodeString(rest)
 	return err == nil
 }
+
+// IsChatPostID reports whether s has the shape of a post's id.
+func IsChatPostID(s string) bool { return isChatID(s, "po_") }
 
 const chatChannelSelect = `SELECT c.id, c.kind, COALESCE(c.group_id, 0), COALESCE(g.name, c.group_name), COALESCE(c.former_group_id, 0),
 	g.archived_at IS NOT NULL, CASE c.kind WHEN 'main' THEN COALESCE(g.name, c.group_name) ELSE c.name END,
@@ -405,16 +420,36 @@ func IsChatMember(channelID, participant string) (bool, error) {
 	return is, err
 }
 
-// ChatThread is a thread's summary.
+// ChatThread is a thread's summary. A post has one once somebody answered it,
+// asked with it, or marked it done.
 type ChatThread struct {
-	RootID  string
-	Replies int
-	// LastSeq is the number of the newest reply.
+	// RootID is the id of the first post, which is the thread's id.
+	RootID    string
+	ChannelID string
+	Replies   int
+	// LastSeq is the number of the newest reply, 0 for none.
 	LastSeq int64
+	Done    bool
+	// WaitsFor is the participant that was asked and has not answered.
+	WaitsFor string
+	// UpdatedBy last asked, answered an ask, marked it done or reopened it.
+	UpdatedBy string
+	UpdatedAt time.Time
+	Version   int64
 }
 
-// ChatThreadsOf returns the threads that start at the given posts, by id. A
-// post that nobody answered has none.
+const chatThreadSelect = `SELECT t.root_id, t.channel_id, t.replies, t.last_seq, t.state = 'done', t.waits_for,
+	t.updated_by, t.updated_at, t.version FROM chat_threads t`
+
+func scanChatThread(s rowScanner) (ChatThread, error) {
+	var t ChatThread
+	var updated dbTimestamp
+	err := s.Scan(&t.RootID, &t.ChannelID, &t.Replies, &t.LastSeq, &t.Done, &t.WaitsFor, &t.UpdatedBy, &updated, &t.Version)
+	t.UpdatedAt = updated.Time()
+	return t, err
+}
+
+// ChatThreadsOf returns the threads that start at the given posts, by id.
 func ChatThreadsOf(posts []*ChatPost) (map[string]ChatThread, error) {
 	out := map[string]ChatThread{}
 	if len(posts) == 0 {
@@ -428,12 +463,205 @@ func ChatThreadsOf(posts []*ChatPost) (map[string]ChatThread, error) {
 	for i, p := range posts {
 		args[i] = p.ID
 	}
-	list, err := queryRows(d, func(s rowScanner) (t ChatThread, err error) {
-		err = s.Scan(&t.RootID, &t.Replies, &t.LastSeq)
-		return t, err
-	}, `SELECT root_id, replies, last_seq FROM chat_threads WHERE root_id IN (?`+strings.Repeat(`, ?`, len(args)-1)+`)`, args...)
+	list, err := queryRows(d, scanChatThread, chatThreadSelect+` WHERE t.root_id IN (?`+strings.Repeat(`, ?`, len(args)-1)+`)`, args...)
 	for _, t := range list {
 		out[t.RootID] = t
+	}
+	return out, err
+}
+
+// ListChatWaiting lists the threads that wait for somebody, the longest
+// waiting first: for one participant, or "" for anybody.
+func ListChatWaiting(participant string) ([]ChatThread, error) {
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	return queryRows(d, scanChatThread, chatThreadSelect+` WHERE t.waits_for <> '' AND t.state = 'open' AND (? = '' OR t.waits_for = ?)
+		ORDER BY t.updated_at, t.root_id`, participant, participant)
+}
+
+// chatThreadChange is what a post or a command does to a thread's state.
+type chatThreadChange struct {
+	done     bool
+	waitsFor string
+}
+
+func setChatThreadTx(tx *sql.Tx, rootID, channelID, by string, to chatThreadChange, version int64, now time.Time) error {
+	state := "open"
+	if to.done {
+		state = "done"
+	}
+	_, err := tx.Exec(`INSERT INTO chat_threads (root_id, channel_id, state, waits_for, updated_by, updated_at, version)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(root_id) DO UPDATE SET state = excluded.state, waits_for = excluded.waits_for,
+			updated_by = excluded.updated_by, updated_at = excluded.updated_at, version = excluded.version`,
+		rootID, channelID, state, to.waitsFor, by, dbTime(now), version)
+	return err
+}
+
+// SetChatThreadDone marks the thread that a post is in as done, or opens it
+// again. Either way it waits for nobody afterwards.
+func SetChatThreadDone(postID, by string, done bool) (ChatThread, error) {
+	var out ChatThread
+	err := withChatTx(func(tx *sql.Tx, now time.Time) error {
+		p, c, err := chatPostToChangeTx(tx, postID)
+		if err != nil {
+			return err
+		}
+		root := p.Thread()
+		read := func() error {
+			out, err = scanChatThread(tx.QueryRow(chatThreadSelect+` WHERE t.root_id = ?`, root))
+			return err
+		}
+		if err := read(); err == nil && out.Done == done || errors.Is(err, sql.ErrNoRows) && !done {
+			out.RootID, out.ChannelID = root, c.ID
+			return nil
+		} else if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		version, err := chatChangedTx(tx, c)
+		if err != nil {
+			return err
+		}
+		if err := setChatThreadTx(tx, root, c.ID, by, chatThreadChange{done: done}, version, now); err != nil {
+			return err
+		}
+		return read()
+	})
+	return out, err
+}
+
+// chatPostToChangeTx reads a post and its channel, which must not be
+// read-only.
+func chatPostToChangeTx(tx *sql.Tx, postID string) (*ChatPost, *ChatChannel, error) {
+	p, err := getChatPost(tx, postID)
+	if err != nil {
+		return nil, nil, err
+	}
+	c, err := getChatChannel(tx, `c.id = ?`, p.ChannelID)
+	if err == nil && c.ReadOnly() {
+		err = ErrChatReadOnly
+	}
+	return p, c, err
+}
+
+// chatChangedTx raises the channel's version and returns the new one.
+func chatChangedTx(tx *sql.Tx, c *ChatChannel) (int64, error) {
+	_, err := tx.Exec(`UPDATE chat_channels SET version = version + 1 WHERE id = ?`, c.ID)
+	return c.Version + 1, err
+}
+
+// EditChatPost changes a post's text and whom it names.
+func EditChatPost(id, body string, mentions []string) (*ChatPost, error) {
+	if err := checkChatBody(body); err != nil {
+		return nil, err
+	}
+	var out *ChatPost
+	err := withChatTx(func(tx *sql.Tx, now time.Time) error {
+		p, c, err := chatPostToChangeTx(tx, id)
+		if err != nil {
+			return err
+		}
+		if !p.DeletedAt.IsZero() {
+			return chatInvalid("the post is deleted")
+		}
+		if out = p; p.Body == body {
+			return nil
+		}
+		version, err := chatChangedTx(tx, c)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`UPDATE chat_posts SET body = ?, edited_at = ?, version = ? WHERE id = ?`, body, dbTime(now), version, id); err != nil {
+			return err
+		}
+		// Whom the thread waits for was named by the asking, not by the text.
+		var asked string
+		err = tx.QueryRow(`SELECT m.participant FROM chat_mentions m JOIN chat_threads t ON t.root_id = ? AND t.waits_for = m.participant
+			WHERE m.post_id = ?`, p.Thread(), id).Scan(&asked)
+		if err == nil {
+			mentions = append([]string{asked}, mentions...)
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if err := setChatMentionsTx(tx, p, mentions); err != nil {
+			return err
+		}
+		out, err = getChatPost(tx, id)
+		return err
+	})
+	return out, err
+}
+
+// DeleteChatPost empties a post and leaves it as a marker, so that numbers and
+// threads stay as they are. A question that nobody answered stops waiting.
+func DeleteChatPost(id, by string) (*ChatPost, error) {
+	var out *ChatPost
+	err := withChatTx(func(tx *sql.Tx, now time.Time) error {
+		p, c, err := chatPostToChangeTx(tx, id)
+		if err != nil {
+			return err
+		}
+		if out = p; !p.DeletedAt.IsZero() {
+			return nil
+		}
+		version, err := chatChangedTx(tx, c)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`UPDATE chat_posts SET body = '', deleted_at = ?, version = ? WHERE id = ?`, dbTime(now), version, id); err != nil {
+			return err
+		}
+		if err := setChatMentionsTx(tx, p, nil); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`UPDATE chat_threads SET waits_for = '', updated_by = ?, updated_at = ?, version = ?
+			WHERE root_id = ? AND replies = 0 AND waits_for <> ''`, by, dbTime(now), version, id); err != nil {
+			return err
+		}
+		out, err = getChatPost(tx, id)
+		return err
+	})
+	return out, err
+}
+
+func setChatMentionsTx(tx *sql.Tx, p *ChatPost, mentions []string) error {
+	if _, err := tx.Exec(`DELETE FROM chat_mentions WHERE post_id = ?`, p.ID); err != nil {
+		return err
+	}
+	for _, who := range mentions {
+		if who == p.Author {
+			continue
+		}
+		if _, err := tx.Exec(`INSERT OR IGNORE INTO chat_mentions (participant, channel_id, seq, post_id) VALUES (?, ?, ?, ?)`,
+			who, p.ChannelID, p.Seq, p.ID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ChatMentionsOf returns whom each of the posts names, by post id.
+func ChatMentionsOf(posts []*ChatPost) (map[string][]string, error) {
+	out := map[string][]string{}
+	if len(posts) == 0 {
+		return out, nil
+	}
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	args := make([]any, len(posts))
+	for i, p := range posts {
+		args[i] = p.ID
+	}
+	list, err := queryRows(d, func(s rowScanner) (m [2]string, err error) {
+		err = s.Scan(&m[0], &m[1])
+		return m, err
+	}, `SELECT post_id, participant FROM chat_mentions WHERE post_id IN (?`+strings.Repeat(`, ?`, len(args)-1)+`) ORDER BY participant`, args...)
+	for _, m := range list {
+		out[m[0]] = append(out[m[0]], m[1])
 	}
 	return out, err
 }
@@ -495,20 +723,39 @@ type NewChatPost struct {
 	// Key is the sender's own key for this post: a second send with it gives
 	// the first post back. "" for none.
 	Key string
+	// Mentions are the participants that the post names.
+	Mentions []string
+	// WaitsFor asks a participant: the thread then waits for them until they
+	// post in it.
+	WaitsFor string
+	// Done marks the thread done with this reply.
+	Done bool
 }
 
 func (in *NewChatPost) check() error {
 	switch {
 	case in.Author == "":
 		return chatInvalid("a post needs an author")
-	case strings.TrimSpace(in.Body) == "":
-		return chatInvalid("the post is empty")
-	case len(in.Body) > ChatPostMaxBytes:
-		return chatInvalid("the post is %d bytes; the most is %d", len(in.Body), ChatPostMaxBytes)
-	case !utf8.ValidString(in.Body) || strings.ContainsRune(in.Body, 0):
-		return chatInvalid("the post is not text")
 	case len(in.Key) > chatClientKeyMaxBytes:
 		return chatInvalid("a key has at most %d bytes", chatClientKeyMaxBytes)
+	case in.WaitsFor != "" && in.WaitsFor == in.Author:
+		return chatInvalid("a post cannot ask its own author")
+	case in.Done && in.WaitsFor != "":
+		return chatInvalid("a thread that is done waits for nobody")
+	case in.Done && in.ReplyTo == "":
+		return chatInvalid("only a reply can mark its thread done")
+	}
+	return checkChatBody(in.Body)
+}
+
+func checkChatBody(body string) error {
+	switch {
+	case strings.TrimSpace(body) == "":
+		return chatInvalid("the post is empty")
+	case len(body) > ChatPostMaxBytes:
+		return chatInvalid("the post is %d bytes; the most is %d", len(body), ChatPostMaxBytes)
+	case !utf8.ValidString(body) || strings.ContainsRune(body, 0):
+		return chatInvalid("the post is not text")
 	}
 	return nil
 }
@@ -529,9 +776,7 @@ func AddChatPost(in NewChatPost) (post *ChatPost, created bool, err error) {
 			if to.ChannelID != in.ChannelID {
 				return ErrChatPostNotFound
 			}
-			if root = to.RootID; root == "" {
-				root = to.ID
-			}
+			root = to.Thread()
 		}
 		// First: a retry is answered even if the channel is archived by now.
 		if in.Key != "" {
@@ -573,7 +818,24 @@ func AddChatPost(in NewChatPost) (post *ChatPost, created bool, err error) {
 			}
 		}
 		created = true
-		post, err = getChatPost(tx, id)
+		if post, err = getChatPost(tx, id); err != nil {
+			return err
+		}
+		named := in.Mentions
+		if in.WaitsFor != "" {
+			named = append([]string{in.WaitsFor}, named...)
+		}
+		if err := setChatMentionsTx(tx, post, named); err != nil {
+			return err
+		}
+		if in.WaitsFor != "" || in.Done {
+			return setChatThreadTx(tx, post.Thread(), c.ID, in.Author, chatThreadChange{done: in.Done, waitsFor: in.WaitsFor}, c.Version+1, now)
+		}
+		if in.Source == "" {
+			// An answer from whom it waits for.
+			_, err = tx.Exec(`UPDATE chat_threads SET waits_for = '', updated_by = ?, updated_at = ? WHERE root_id = ? AND waits_for = ?`,
+				in.Author, dbTime(now), root, in.Author)
+		}
 		return err
 	})
 	if err != nil {

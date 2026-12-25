@@ -832,6 +832,10 @@ var permissionRegistry = []PermSlug{
 		Description: "Rename, describe, archive and unarchive a group's channels (tclaude agent chat channels edit/archive/unarchive). Whoever made a channel can do so with that one while they can post in it. Scoped like chat.read. Conferred by ownership of the group, not by membership; never default-granted. Needs features.chat.",
 	},
 	{
+		Slug: PermChatMentionAll, ScopeDims: []ScopeDim{ScopeDimGroup, ScopeDimChannel}, OwnerImplied: true,
+		Description: "Name everybody in a chat channel at once with @channel. Without it such a post is stored, and names nobody. Scoped like chat.read. Conferred by ownership of the group, not by membership; never default-granted. Needs features.chat.",
+	},
+	{
 		Slug: PermTaskboardRead, ScopeDims: []ScopeDim{ScopeDimGroup}, OwnerImplied: true, MemberImplied: true,
 		Description: "Read a group's task board: list its tasks, show one and its history (tclaude agent taskboard ls/show/history). Scope with group=<name> for named groups; unscoped reaches every group, future ones included. Conferred by active membership and by ownership of the group; never default-granted. A task in a group the caller cannot read answers 404.",
 	},

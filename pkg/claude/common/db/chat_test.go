@@ -342,3 +342,122 @@ func TestChatEditChannel(t *testing.T) {
 	_, err = EditChatChannel(main.ID, &name, nil)
 	assert.Error(t, err)
 }
+
+// A thread waits for whom it asks until they post in it, and a done one waits
+// for nobody.
+func TestChatThreadState(t *testing.T) {
+	setupTestDB(t)
+	_, main := chatGroup(t, "team")
+	add := func(in NewChatPost) *ChatPost {
+		t.Helper()
+		in.ChannelID, in.Body = main.ID, "text"
+		p, _, err := AddChatPost(in)
+		require.NoError(t, err)
+		return p
+	}
+	version := func() int64 {
+		c, err := GetChatChannel(main.ID)
+		require.NoError(t, err)
+		return c.Version
+	}
+	state := func(p *ChatPost) ChatThread {
+		t.Helper()
+		of, err := ChatThreadsOf([]*ChatPost{p})
+		require.NoError(t, err)
+		return of[p.ID]
+	}
+	q := add(NewChatPost{Author: "agt_1", WaitsFor: ChatOperator})
+	assert.Equal(t, ChatOperator, state(q).WaitsFor)
+	assert.Zero(t, state(q).Replies)
+	mentions, err := ChatMentionsOf([]*ChatPost{q})
+	require.NoError(t, err)
+	assert.Equal(t, []string{ChatOperator}, mentions[q.ID], "asking names")
+
+	add(NewChatPost{Author: "agt_2", ReplyTo: q.ID})
+	add(NewChatPost{Author: ChatOperator, ReplyTo: q.ID, Source: "cron"})
+	assert.Equal(t, ChatOperator, state(q).WaitsFor, "neither somebody else's post nor a notice answers")
+	add(NewChatPost{Author: ChatOperator, ReplyTo: q.ID})
+	assert.Empty(t, state(q).WaitsFor)
+	assert.Equal(t, 3, state(q).Replies)
+	assert.Equal(t, version(), state(q).Version, "a reader who asks for changes sees it")
+
+	add(NewChatPost{Author: "agt_1", ReplyTo: q.ID, WaitsFor: "agt_2"})
+	waiting, err := ListChatWaiting("agt_2")
+	require.NoError(t, err)
+	require.Len(t, waiting, 1)
+	add(NewChatPost{Author: "agt_1", ReplyTo: q.ID, Done: true})
+	assert.True(t, state(q).Done)
+	waiting, err = ListChatWaiting("")
+	require.NoError(t, err)
+	assert.Empty(t, waiting)
+	add(NewChatPost{Author: "agt_2", ReplyTo: q.ID})
+	assert.True(t, state(q).Done, "a remark does not open it")
+	before := version()
+	_, err = SetChatThreadDone(q.ID, "agt_2", true)
+	require.NoError(t, err)
+	assert.Equal(t, before, version(), "nothing changed")
+	open, err := SetChatThreadDone(q.ID, "agt_2", false)
+	require.NoError(t, err)
+	assert.False(t, open.Done)
+	assert.Equal(t, before+1, version())
+	add(NewChatPost{Author: "agt_1", ReplyTo: q.ID, Done: true})
+	add(NewChatPost{Author: "agt_1", ReplyTo: q.ID, WaitsFor: "agt_2"})
+	assert.False(t, state(q).Done, "a new question opens it")
+
+	for _, bad := range []NewChatPost{{Author: "a", WaitsFor: "a"}, {Author: "a", Done: true}, {Author: "a", ReplyTo: q.ID, Done: true, WaitsFor: "b"}} {
+		bad.ChannelID, bad.Body = main.ID, "x"
+		_, _, err := AddChatPost(bad)
+		var invalid *ChatInvalidError
+		require.ErrorAs(t, err, &invalid)
+	}
+}
+
+func TestChatEditAndDelete(t *testing.T) {
+	setupTestDB(t)
+	_, main := chatGroup(t, "team")
+	p, _, err := AddChatPost(NewChatPost{ChannelID: main.ID, Author: "agt_1", Body: "secret apple", Mentions: []string{"agt_1", "agt_2"}, WaitsFor: "agt_2", Key: "k"})
+	require.NoError(t, err)
+	named := func() []string {
+		m, err := ChatMentionsOf([]*ChatPost{p})
+		require.NoError(t, err)
+		return m[p.ID]
+	}
+	assert.Equal(t, []string{"agt_2"}, named(), "nobody names themselves")
+	edited, err := EditChatPost(p.ID, "pear", []string{"agt_3"})
+	require.NoError(t, err)
+	assert.Equal(t, "pear", edited.Body)
+	assert.False(t, edited.EditedAt.IsZero())
+	assert.Equal(t, p.Seq, edited.Seq)
+	assert.Greater(t, edited.Version, p.Version)
+	assert.Equal(t, []string{"agt_2", "agt_3"}, named(), "whom it asks stays named")
+	assert.Zero(t, chatHits(t, "apple"))
+	assert.Equal(t, 1, chatHits(t, "pear"))
+	same, err := EditChatPost(p.ID, "pear", nil)
+	require.NoError(t, err)
+	assert.Equal(t, edited, same)
+
+	gone, err := DeleteChatPost(p.ID, "agt_1")
+	require.NoError(t, err)
+	assert.Empty(t, gone.Body)
+	assert.False(t, gone.DeletedAt.IsZero())
+	assert.Empty(t, named())
+	assert.Zero(t, chatHits(t, "pear"))
+	waiting, err := ListChatWaiting("")
+	require.NoError(t, err)
+	assert.Empty(t, waiting, "a question that is gone waits for nobody")
+	again, err := DeleteChatPost(p.ID, "agt_1")
+	require.NoError(t, err)
+	assert.Equal(t, gone, again)
+	var invalid *ChatInvalidError
+	_, err = EditChatPost(p.ID, "back", nil)
+	require.ErrorAs(t, err, &invalid)
+
+	live := post(t, main.ID, "", "agt_1", "x")
+	require.NoError(t, ArchiveAgentGroup("team"))
+	_, err = EditChatPost(live.ID, "y", nil)
+	require.ErrorIs(t, err, ErrChatReadOnly)
+	_, err = DeleteChatPost(live.ID, "agt_1")
+	require.ErrorIs(t, err, ErrChatReadOnly)
+	_, err = SetChatThreadDone(live.ID, "agt_1", true)
+	require.ErrorIs(t, err, ErrChatReadOnly)
+}

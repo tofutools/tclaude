@@ -23,6 +23,11 @@ func registerChatRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PATCH /v1/chat/channels", chatRoute(handleChatChannelEdit))
 	mux.HandleFunc("GET /v1/chat/history", chatRoute(handleChatHistory))
 	mux.HandleFunc("POST /v1/chat/posts", chatRoute(handleChatPost))
+	mux.HandleFunc("PATCH /v1/chat/posts", chatRoute(handleChatPostEdit))
+	mux.HandleFunc("DELETE /v1/chat/posts", chatRoute(handleChatPostDelete))
+	mux.HandleFunc("GET /v1/chat/threads", chatRoute(handleChatThread))
+	mux.HandleFunc("PATCH /v1/chat/threads", chatRoute(handleChatThreadState))
+	mux.HandleFunc("GET /v1/chat/waiting", chatRoute(handleChatWaiting))
 }
 
 type chatChannelJSON struct {
@@ -66,13 +71,32 @@ type chatPostJSON struct {
 	EditedAt  string `json:"edited_at,omitempty"`
 	DeletedAt string `json:"deleted_at,omitempty"`
 	Version   int64  `json:"version"`
-	Replies   int    `json:"replies,omitempty"`
+	// Mentions are the participants it names, "channel" for everybody.
+	Mentions []string `json:"mentions,omitempty"`
+	// State is the thread's that starts at this post, when it has one.
+	State *chatThreadJSON `json:"state,omitempty"`
 }
 
-func chatPostView(p *db.ChatPost, thread db.ChatThread) chatPostJSON {
-	return chatPostJSON{ID: p.ID, ChannelID: p.ChannelID, Seq: p.Seq, Thread: p.RootID, Author: p.Author, AuthorName: p.AuthorName,
-		Body: p.Body, Source: p.Source, CreatedAt: rfc3339(p.CreatedAt), EditedAt: rfc3339(p.EditedAt),
-		DeletedAt: rfc3339(p.DeletedAt), Version: p.Version, Replies: thread.Replies}
+func chatPostViews(posts []*db.ChatPost) ([]chatPostJSON, error) {
+	threads, err := db.ChatThreadsOf(posts)
+	if err != nil {
+		return nil, err
+	}
+	mentions, err := db.ChatMentionsOf(posts)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]chatPostJSON, 0, len(posts))
+	for _, p := range posts {
+		view := chatPostJSON{ID: p.ID, ChannelID: p.ChannelID, Seq: p.Seq, Thread: p.RootID, Author: p.Author, AuthorName: p.AuthorName,
+			Body: p.Body, Source: p.Source, CreatedAt: rfc3339(p.CreatedAt), EditedAt: rfc3339(p.EditedAt),
+			DeletedAt: rfc3339(p.DeletedAt), Version: p.Version, Mentions: mentions[p.ID]}
+		if t, ok := threads[p.ID]; ok {
+			view.State = new(chatThreadView(t))
+		}
+		out = append(out, view)
+	}
+	return out, nil
 }
 
 // writeChatError answers a failed store call or lookup.
@@ -263,8 +287,8 @@ func handleChatChannelEdit(w http.ResponseWriter, r *http.Request, by chatCaller
 	writeJSON(w, http.StatusOK, chatChannelView(c))
 }
 
-// handleChatHistory serves a page of a channel's posts, the oldest first.
-func handleChatHistory(w http.ResponseWriter, r *http.Request, by chatCaller) {
+// chatPageOf reads a page's query: limit, before, after and notices.
+func chatPageOf(w http.ResponseWriter, r *http.Request) (db.ChatPostPage, bool) {
 	q := r.URL.Query()
 	page := db.ChatPostPage{Limit: chatPageDefault, Notices: db.ChatNotices(q.Get("notices"))}
 	number := func(name string, into *int64) bool {
@@ -281,75 +305,49 @@ func handleChatHistory(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	}
 	limit := int64(page.Limit)
 	if !number("limit", &limit) || !number("before", &page.Before) || !number("after", &page.After) {
-		return
+		return page, false
 	}
 	if page.Forward = q.Has("after"); page.Forward && q.Has("before") {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "give before or after, not both")
-		return
+		return page, false
 	}
 	page.Limit = int(min(max(limit, 1), chatPageMax))
-	c, err := resolveChatChannel(r, by, q.Get("channel"), false)
-	if err != nil {
-		writeChatError(w, err)
-		return
-	}
-	// One more than asked for tells whether there is another page.
-	size := page.Limit
-	page.Limit++
-	posts, err := db.ListChatPosts(c.ID, page)
-	if err != nil {
-		writeChatError(w, err)
-		return
-	}
-	more := len(posts) > size
-	if more && page.Forward {
-		posts = posts[:size]
-	} else if more {
-		posts = posts[1:]
-	}
-	threads, err := db.ChatThreadsOf(posts)
-	if err != nil {
-		writeChatError(w, err)
-		return
-	}
-	out := make([]chatPostJSON, 0, len(posts))
-	for _, p := range posts {
-		out = append(out, chatPostView(p, threads[p.ID]))
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"channel": chatChannelView(c), "posts": out, "more": more})
+	return page, true
 }
 
-// handleChatPost adds a post. The author is the caller, whatever the body says.
-func handleChatPost(w http.ResponseWriter, r *http.Request, by chatCaller) {
-	var body struct {
-		Channel string `json:"channel"`
-		Body    string `json:"body"`
-		Key     string `json:"key"`
+// chatPage lists one page with list, and whether there is another.
+func chatPage(page db.ChatPostPage, list func(db.ChatPostPage) ([]*db.ChatPost, error)) (posts []chatPostJSON, more bool, err error) {
+	// One more than asked for tells.
+	size := page.Limit
+	page.Limit++
+	found, err := list(page)
+	if err != nil {
+		return nil, false, err
 	}
-	if !readChatBody(w, r, &body) {
+	if more = len(found) > size; more && page.Forward {
+		found = found[:size]
+	} else if more {
+		found = found[1:]
+	}
+	posts, err = chatPostViews(found)
+	return posts, more, err
+}
+
+// handleChatHistory serves a page of a channel's posts, the oldest first.
+func handleChatHistory(w http.ResponseWriter, r *http.Request, by chatCaller) {
+	page, ok := chatPageOf(w, r)
+	if !ok {
 		return
 	}
-	c, err := resolveChatChannel(r, by, body.Channel, false)
+	c, err := resolveChatChannel(r, by, r.URL.Query().Get("channel"), false)
 	if err != nil {
 		writeChatError(w, err)
 		return
 	}
-	setAuditGroup(r, c.GroupName)
-	setAuditTargetLabel(r, chatAddress(c))
-	// The store refuses a new post in a read-only channel, but still answers
-	// the retry of one from before.
-	if !c.ReadOnly() && !requireChatPost(w, r, by, c) {
-		return
-	}
-	name := db.ChatOperator
-	if !by.operator() {
-		name = convDisplayTitle(by.Conv)
-	}
-	p, created, err := db.AddChatPost(db.NewChatPost{ChannelID: c.ID, Author: by.ID, AuthorName: name, Body: body.Body, Key: body.Key})
+	posts, more, err := chatPage(page, func(p db.ChatPostPage) ([]*db.ChatPost, error) { return db.ListChatPosts(c.ID, p) })
 	if err != nil {
 		writeChatError(w, err)
 		return
 	}
-	// Not the text, which the sender has: answers are kept for retries.
-	writeJSON(w, http.StatusOK, map[string]any{"id": p.ID, "seq": p.Seq, "channel_id": c.ID, "address": chatAddress(c), "created": created})
+	writeJSON(w, http.StatusOK, map[string]any{"channel": chatChannelView(c), "posts": posts, "more": more})
 }

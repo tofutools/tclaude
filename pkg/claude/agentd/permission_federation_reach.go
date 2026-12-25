@@ -145,6 +145,7 @@ var slugFederationReach = map[string]FedReach{
 	PermChatPost:                          {Kind: FedLocal, Why: peerChatWhy},
 	PermChatChannelsCreate:                {Kind: FedLocal, Why: peerChatWhy},
 	PermChatChannelsManage:                {Kind: FedLocal, Why: peerChatWhy},
+	PermChatMentionAll:                    {Kind: FedLocal, Why: peerChatWhy},
 	PermSelfTaskboard:                     {Kind: FedLocal, Why: "acts on the calling agent itself"},
 	PermTaskboardOwn:                      {Kind: FedLocal, Why: "an agent's own work on its own group's board, on its own node"},
 	PermTaskboardRead:                     {Kind: FedPeerGroup, Cap: "taskboard_read", SelfGate: true},

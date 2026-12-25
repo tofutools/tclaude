@@ -278,6 +278,9 @@ var auditRoutes = []auditRoute{
 	{method: http.MethodPost, segs: []string{"groups", "{name}", "attachment"}, verb: "group.attachment"},
 	// The chat (docs/chat.md): the channel, never a post's text.
 	{method: http.MethodPost, segs: []string{"chat", "posts"}, verb: "chat.post"},
+	{method: http.MethodPatch, segs: []string{"chat", "posts"}, verb: "chat.post.edit"},
+	{method: http.MethodDelete, segs: []string{"chat", "posts"}, verb: "chat.post.delete"},
+	{method: http.MethodPatch, segs: []string{"chat", "threads"}, verb: "chat.thread.state"},
 	{method: http.MethodPost, segs: []string{"chat", "channels"}, verb: "chat.channel.create"},
 	{method: http.MethodPatch, segs: []string{"chat", "channels"}, verb: "chat.channel.edit"},
 
