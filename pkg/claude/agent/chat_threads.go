@@ -23,6 +23,7 @@ type chatThread struct {
 	Thread    string     `json:"thread"`
 	Replies   int        `json:"replies"`
 	LastSeq   int64      `json:"last_seq,omitempty"`
+	LastAt    string     `json:"last_at,omitempty"`
 	Done      bool       `json:"done"`
 	WaitsFor  *chatNamed `json:"waits_for,omitempty"`
 	UpdatedBy string     `json:"updated_by,omitempty"`
@@ -53,10 +54,20 @@ type chatPosted struct {
 	Seq        int64       `json:"seq"`
 	Thread     string      `json:"thread"`
 	ChannelID  string      `json:"channel_id"`
+	Kind       string      `json:"kind"`
+	Channel    string      `json:"channel_name"`
 	Address    string      `json:"address"`
 	Created    bool        `json:"created"`
 	Mentioned  []chatNamed `json:"mentioned"`
 	Unresolved []string    `json:"unresolved,omitempty"`
+}
+
+// where is the channel for the eye.
+func (p chatPosted) where() string {
+	if p.Kind == "direct" {
+		return "the direct messages with " + chatLine(p.Channel)
+	}
+	return chatLine(p.Address)
 }
 
 // printNames says whom the post names, and which @words name nobody.
@@ -115,7 +126,7 @@ func runChatThread(p *chatThreadParams, stdout, stderr io.Writer) int {
 	if p.JSON {
 		return printJSON(stdout, out)
 	}
-	fmt.Fprintf(stdout, "Thread %s in ch:%s\n", out.First.ID, out.Channel.fullName())
+	fmt.Fprintf(stdout, "Thread %s in %s\n", out.First.ID, out.Channel.title())
 	printChatPost(stdout, out.First)
 	if out.More && p.After == nil {
 		fmt.Fprintln(stdout, "\n(older answers left out)")
@@ -258,7 +269,7 @@ func runChatPostEdit(p *chatPostEditParams, stdout, stderr io.Writer) int {
 	if p.JSON {
 		return printJSON(stdout, out)
 	}
-	fmt.Fprintf(stdout, "Changed #%d (%s) in %s.\n", out.Seq, out.ID, chatLine(out.Address))
+	fmt.Fprintf(stdout, "Changed #%d (%s) in %s.\n", out.Seq, out.ID, out.where())
 	out.printNames(stdout)
 	return rcOK
 }

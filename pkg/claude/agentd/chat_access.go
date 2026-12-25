@@ -19,6 +19,9 @@ import (
 //     chat.channels.create in it, asked at every request.
 //   - A grant without a scope or with group= reaches open channels only. A
 //     private one takes a stored member, or a grant whose channel= names it.
+//   - A stored member of an open channel is a guest: it reads and posts there.
+//   - A direct message is for its two participants, whatever the grants. Who
+//     may write to whom is the rule of `tclaude agent message`.
 //   - An explicit deny of chat.read or chat.post wins over all of these.
 //   - An archived group's channels can still be read by its members and
 //     owners, though the group confers nothing else then.
@@ -117,14 +120,18 @@ func chatInGroup(by chatCaller, groupID int64) (bool, error) {
 // chatHolds reports whether the caller holds slug in the channel, a deny of
 // it aside.
 func chatHolds(r *http.Request, by chatCaller, slug string, c *db.ChatChannel) (bool, error) {
-	if c.Private {
-		if is, err := db.IsChatMember(c.ID, by.ID); err != nil || is {
-			return is, err
-		}
-		return chatGrantNames(r, by, slug, c), nil
-	}
 	if c.GroupDeleted() {
 		return false, nil
+	}
+	if c.ID == "" {
+		// A direct channel that is made with this post.
+		return true, nil
+	}
+	if is, err := db.IsChatMember(c.ID, by.ID); err != nil || is || c.Kind == db.ChatDirect {
+		return is, err
+	}
+	if c.Private {
+		return chatGrantNames(r, by, slug, c), nil
 	}
 	return silentAgentAllows(r, by.Conv, slug, chatContext(c)), nil
 }
@@ -156,7 +163,16 @@ func chatReads(r *http.Request, by chatCaller, c *db.ChatChannel) (bool, error) 
 // requireChatPost gates a post in a channel that the caller can read.
 func requireChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, c *db.ChatChannel) bool {
 	if by.operator() {
-		return true
+		if c.Kind != db.ChatDirect || c.ID == "" {
+			return true
+		}
+		is, err := db.IsChatMember(c.ID, by.ID)
+		if err != nil {
+			writeChatError(w, err)
+		} else if !is {
+			writeError(w, http.StatusForbidden, "auth", "a direct message between two agents can be read here, not written in")
+		}
+		return is
 	}
 	clearAuthorizedPermission(r)
 	if !chatDenied(r, by, PermChatPost, chatContext(c)) {
@@ -166,6 +182,10 @@ func requireChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, c *d
 		} else if ok {
 			return true
 		}
+	}
+	if c.Kind == db.ChatDirect {
+		writeError(w, http.StatusForbidden, "auth", "a deny of "+PermChatPost+" also covers direct messages")
+		return false
 	}
 	if c.Private {
 		// The shared gate would let a grant for the whole group in.
@@ -220,7 +240,7 @@ func chatFold(name string) string { return norm.NFC.String(strings.ToLower(name)
 // chatAddress is the address that means this channel and no other: its id once
 // it is archived or its group deleted, as another can have the name by now.
 func chatAddress(c *db.ChatChannel) string {
-	if !c.ArchivedAt.IsZero() || c.GroupDeleted() {
+	if !c.ArchivedAt.IsZero() || c.GroupDeleted() || c.Kind == db.ChatDirect {
 		return c.ID
 	}
 	if c.Kind == db.ChatMain {
@@ -255,6 +275,32 @@ func chatOwnGroups(by chatCaller) ([]*db.AgentGroup, error) {
 	return slices.DeleteFunc(all, func(g *db.AgentGroup) bool { return !in[g.ID] }), nil
 }
 
+// chatReachGroups adds the groups that have a channel which the agent was
+// invited to.
+func chatReachGroups(by chatCaller) ([]*db.AgentGroup, error) {
+	own, err := chatOwnGroups(by)
+	if err != nil || by.operator() {
+		return own, err
+	}
+	invited, err := db.ListChatChannelsOf(by.ID, false)
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range invited {
+		if c.GroupID == 0 || slices.ContainsFunc(own, func(g *db.AgentGroup) bool { return g.ID == c.GroupID }) {
+			continue
+		}
+		g, err := db.GetAgentGroupByID(c.GroupID)
+		if err != nil {
+			return nil, err
+		}
+		if g != nil {
+			own = append(own, g)
+		}
+	}
+	return own, nil
+}
+
 // chatListedGroups lists the groups in which the agent may be able to read
 // something: its own, or all when it holds a grant that can reach further.
 func chatListedGroups(r *http.Request, by chatCaller) ([]*db.AgentGroup, error) {
@@ -265,7 +311,7 @@ func chatListedGroups(r *http.Request, by chatCaller) ([]*db.AgentGroup, error) 
 			}
 		}
 	}
-	return chatOwnGroups(by)
+	return chatReachGroups(by)
 }
 
 // chatGroupChannels lists a group's channels. The main one is made if the
@@ -289,7 +335,20 @@ func resolveChatChannel(r *http.Request, by chatCaller, ref string, archivedFirs
 		return nil, &chatRefError{status: http.StatusBadRequest, code: "invalid_arg", message: "which channel? For example ch:name or ch:group/name"}
 	}
 	if strings.HasPrefix(ref, "dm:") {
-		return nil, &chatRefError{status: http.StatusBadRequest, code: "invalid_arg", message: "direct messages are not in the chat yet"}
+		c, err := resolveChatDirect(by, ref)
+		if err != nil {
+			return nil, err
+		}
+		if c.ID == "" {
+			return nil, &chatRefError{status: http.StatusNotFound, code: "not_found",
+				message: "no direct messages between you and " + chatParticipantName(c.Name) + " yet"}
+		}
+		if ok, err := chatReads(r, by, c); err != nil {
+			return nil, err
+		} else if !ok {
+			return nil, chatNoChannel(ref)
+		}
+		return c, nil
 	}
 	if db.IsChatChannelID(name) {
 		c, err := db.GetChatChannel(name)
@@ -317,7 +376,7 @@ func resolveChatChannel(r *http.Request, by chatCaller, ref string, archivedFirs
 			return nil, chatNoChannel(ref)
 		}
 		groups, name = []*db.AgentGroup{g}, inGroup
-	} else if groups, err = chatOwnGroups(by); err != nil {
+	} else if groups, err = chatReachGroups(by); err != nil {
 		return nil, err
 	}
 	want := chatFold(name)

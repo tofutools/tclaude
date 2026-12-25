@@ -1,0 +1,266 @@
+package agentd
+
+import (
+	"errors"
+	"net/http"
+	"strings"
+
+	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
+)
+
+// Private channels, guests and direct messages (docs/chat.md).
+
+// chatOther is the other participant of a direct channel that id is in, "" if
+// it is not in it.
+func chatOther(members []db.ChatMember, id string) string {
+	other, in := "", false
+	for _, m := range members {
+		if m.Participant == id {
+			in = true
+		} else {
+			other = m.Participant
+		}
+	}
+	if !in {
+		return ""
+	}
+	return other
+}
+
+// resolveChatDirect finds the caller's direct channel with whom ref names. One
+// that nobody has written in yet is returned without an id.
+func resolveChatDirect(by chatCaller, ref string) (*db.ChatChannel, error) {
+	name := strings.TrimSpace(strings.TrimPrefix(ref, "dm:"))
+	if name == "" {
+		return nil, &chatRefError{status: http.StatusBadRequest, code: "invalid_arg", message: "a direct message to whom? For example dm:operator or dm:<agent>"}
+	}
+	to := db.ChatOperator
+	if chatFold(name) != db.ChatOperator {
+		found, matches, err := agent.ResolveSelectorCached(name)
+		if err != nil {
+			e := &chatRefError{status: http.StatusNotFound, code: "not_found", message: err.Error()}
+			if len(matches) > 0 {
+				e.status, e.code = http.StatusConflict, "ambiguous"
+			}
+			return nil, e
+		}
+		if to, err = db.AgentIDForConv(found.ConvID); err != nil {
+			return nil, err
+		}
+		if to == "" {
+			return nil, &chatRefError{status: http.StatusNotFound, code: "not_found", message: name + " is not an agent"}
+		}
+	}
+	if to == by.ID {
+		return nil, &chatRefError{status: http.StatusBadRequest, code: "invalid_arg", message: "a direct message to yourself has no reader"}
+	}
+	c, err := db.ChatDirectChannel(by.ID, to, false)
+	if errors.Is(err, db.ErrChatChannelNotFound) {
+		return &db.ChatChannel{Kind: db.ChatDirect, Private: true, Name: to}, nil
+	}
+	return c, err
+}
+
+// requireChatDirect gates a new post in a direct channel: whoever may message
+// the other agent may, and whoever was written to may answer.
+func requireChatDirect(w http.ResponseWriter, r *http.Request, by chatCaller, c *db.ChatChannel) bool {
+	if by.operator() {
+		return true
+	}
+	other := c.Name
+	if c.ID != "" {
+		members, err := db.ListChatMembers(c.ID)
+		if err != nil {
+			writeChatError(w, err)
+			return false
+		}
+		other = chatOther(members, by.ID)
+		if answered, err := db.ChatHasPostBy(c.ID, other); err != nil {
+			writeChatError(w, err)
+			return false
+		} else if answered {
+			return true
+		}
+	}
+	if other == db.ChatOperator {
+		groups, err := chatOwnGroups(by)
+		if err != nil {
+			writeChatError(w, err)
+			return false
+		}
+		for _, g := range groups {
+			if !g.IsArchived() {
+				return true
+			}
+		}
+		_, ok := requirePermission(w, r, PermHumanNotify)
+		return ok
+	}
+	return chatMayMessage(w, r, by, other)
+}
+
+// chatMayMessage answers with a refusal unless today's rule for messages lets
+// the caller write to the agent.
+func chatMayMessage(w http.ResponseWriter, r *http.Request, by chatCaller, agentID string) bool {
+	conv, err := db.CurrentConvForAgent(agentID)
+	if err != nil {
+		writeChatError(w, err)
+		return false
+	}
+	if conv == "" {
+		writeError(w, http.StatusNotFound, "not_found", "the agent "+agentID+" is gone")
+		return false
+	}
+	_, _, ok := resolveMessageRouting(w, r, by.Conv, conv)
+	return ok
+}
+
+// chatDirectName is what a direct channel is called for the caller: the other
+// participant, or both for the operator looking on.
+func chatDirectName(members []db.ChatMember, by chatCaller) string {
+	if other := chatOther(members, by.ID); other != "" {
+		return chatParticipantName(other)
+	}
+	names := []string{}
+	for _, m := range members {
+		names = append(names, chatParticipantName(m.Participant))
+	}
+	return strings.Join(names, ", ")
+}
+
+type chatMemberJSON struct {
+	chatParticipant
+	// Invited: a stored member, and not only by being in the group.
+	Invited bool   `json:"invited"`
+	AddedBy string `json:"added_by,omitempty"`
+}
+
+// handleChatMembers lists who can read a channel, the operator of the machine
+// aside unless it is in a direct one.
+func handleChatMembers(w http.ResponseWriter, r *http.Request, by chatCaller) {
+	c, err := resolveChatChannel(r, by, r.URL.Query().Get("channel"), false)
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	stored, err := db.ListChatMembers(c.ID)
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	out, seen := []chatMemberJSON{}, map[string]bool{}
+	for _, m := range stored {
+		seen[m.Participant] = true
+		out = append(out, chatMemberJSON{chatParticipant{ID: m.Participant, Name: chatParticipantName(m.Participant)}, true, m.AddedBy})
+	}
+	if !c.Private {
+		roster, err := chatRoster(c)
+		if err != nil {
+			writeChatError(w, err)
+			return
+		}
+		for _, p := range roster {
+			if !seen[p.ID] && p.ID != db.ChatOperator && chatCanRead(p.ID, c) {
+				out = append(out, chatMemberJSON{chatParticipant: p})
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"channel": chatChannelView(c, by), "members": out})
+}
+
+// handleChatInvite makes an agent a member of a private channel, or a guest of
+// an open one. An agent of the group can be invited by any member; one from
+// outside it takes the right to manage the channel, and to message the agent.
+func handleChatInvite(w http.ResponseWriter, r *http.Request, by chatCaller) {
+	var body struct {
+		Channel string `json:"channel"`
+		Agent   string `json:"agent"`
+	}
+	if !readChatBody(w, r, &body) {
+		return
+	}
+	c, id, ok := chatMemberTarget(w, r, by, body.Channel, body.Agent)
+	if !ok {
+		return
+	}
+	if id == by.ID {
+		writeError(w, http.StatusBadRequest, "invalid_arg", "you can read this channel already")
+		return
+	}
+	conv, err := db.CurrentConvForAgent(id)
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	inGroup, err := chatInGroup(chatCaller{Conv: conv, ID: id}, c.GroupID)
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	switch {
+	case inGroup && !c.Private:
+		writeError(w, http.StatusBadRequest, "invalid_arg", "every agent of the group is in an open channel already")
+		return
+	case inGroup:
+		if !requireChatPost(w, r, by, c) {
+			return
+		}
+	default:
+		if !requireChatManage(w, r, by, c) || !by.operator() && !chatMayMessage(w, r, by, id) {
+			return
+		}
+	}
+	chatSetMember(w, by, c, id, true)
+}
+
+// handleChatRemoveMember takes a stored member out of a channel. Anybody can
+// take out themselves.
+func handleChatRemoveMember(w http.ResponseWriter, r *http.Request, by chatCaller) {
+	c, id, ok := chatMemberTarget(w, r, by, r.URL.Query().Get("channel"), r.URL.Query().Get("agent"))
+	if !ok || id != by.ID && !requireChatManage(w, r, by, c) {
+		return
+	}
+	chatSetMember(w, by, c, id, false)
+}
+
+// chatMemberTarget resolves the channel and the agent of a change of members.
+func chatMemberTarget(w http.ResponseWriter, r *http.Request, by chatCaller, channel, who string) (*db.ChatChannel, string, bool) {
+	c, err := resolveChatChannel(r, by, channel, false)
+	if err != nil {
+		writeChatError(w, err)
+		return nil, "", false
+	}
+	auditChat(r, c)
+	who = strings.TrimPrefix(strings.TrimSpace(who), "@")
+	switch {
+	case c.Kind == db.ChatDirect:
+		writeError(w, http.StatusBadRequest, "invalid_arg", "a direct message stays between those it was started with; make a private channel for more")
+		return nil, "", false
+	case chatFold(who) == db.ChatOperator && !by.operator():
+		writeError(w, http.StatusBadRequest, "invalid_arg", "the operator can read and post in every channel already")
+		return nil, "", false
+	case chatFold(who) == "me" || by.operator() && chatFold(who) == db.ChatOperator:
+		return c, by.ID, true
+	}
+	found, _, err := agent.ResolveSelectorCached(who)
+	id := ""
+	if err == nil {
+		id, err = db.AgentIDForConv(found.ConvID)
+	}
+	if err != nil || id == "" {
+		writeError(w, http.StatusNotFound, "not_found", "no one agent is called "+who+"; its agent id works too")
+		return nil, "", false
+	}
+	return c, id, true
+}
+
+func chatSetMember(w http.ResponseWriter, by chatCaller, c *db.ChatChannel, id string, member bool) {
+	changed, err := db.SetChatMember(c.ID, id, by.ID, member)
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"channel_id": c.ID, "address": chatAddress(c),
+		"member": chatParticipant{ID: id, Name: chatParticipantName(id)}, "changed": changed})
+}

@@ -26,6 +26,9 @@ var chatRoutes = []struct {
 	{"GET /v1/chat/channels", handleChatChannels},
 	{"POST /v1/chat/channels", handleChatChannelCreate},
 	{"PATCH /v1/chat/channels", handleChatChannelEdit},
+	{"GET /v1/chat/members", handleChatMembers},
+	{"POST /v1/chat/members", handleChatInvite},
+	{"DELETE /v1/chat/members", handleChatRemoveMember},
 	{"GET /v1/chat/history", handleChatHistory},
 	{"POST /v1/chat/posts", handleChatPost},
 	{"PATCH /v1/chat/posts", handleChatPostEdit},
@@ -50,7 +53,8 @@ func registerDashboardChatRoutes(mux *http.ServeMux) {
 type chatChannelJSON struct {
 	ID string `json:"id"`
 	// Address is what a command takes for the channel: ch:group/name, or its
-	// id when it is archived.
+	// id when it is archived. A direct message is dm:<who>, or its id for the
+	// operator when it is between two agents.
 	Address string `json:"address"`
 	Kind    string `json:"kind"`
 	Group   string `json:"group,omitempty"`
@@ -67,10 +71,20 @@ type chatChannelJSON struct {
 	Version      int64  `json:"version"`
 }
 
-func chatChannelView(c *db.ChatChannel) chatChannelJSON {
-	return chatChannelJSON{ID: c.ID, Address: chatAddress(c), Kind: c.Kind, Group: c.GroupName, Name: c.Name, Descr: c.Descr,
+func chatChannelView(c *db.ChatChannel, by chatCaller) chatChannelJSON {
+	out := chatChannelJSON{ID: c.ID, Address: chatAddress(c), Kind: c.Kind, Group: c.GroupName, Name: c.Name, Descr: c.Descr,
 		Private: c.Private, ReadOnly: c.ReadOnly(), ArchivedAt: rfc3339(c.ArchivedAt), GroupDeleted: c.GroupDeleted(),
 		CreatedBy: c.CreatedBy, CreatedAt: rfc3339(c.CreatedAt), LastSeq: c.LastSeq, Version: c.Version}
+	if c.Kind != db.ChatDirect {
+		return out
+	}
+	// A failed read leaves the id, which is an address too.
+	members, _ := db.ListChatMembers(c.ID)
+	out.Name = chatDirectName(members, by)
+	if other := chatOther(members, by.ID); other != "" {
+		out.Address = "dm:" + other
+	}
+	return out
 }
 
 type chatPostJSON struct {
@@ -199,13 +213,33 @@ func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 				writeChatError(w, err)
 				return
 			} else if ok {
-				out = append(out, chatChannelView(c))
+				out = append(out, chatChannelView(c, by))
 			}
 		}
 	}
 	if name != "" && len(out) == 0 && (!by.operator() || len(groups) == 0) {
 		writeError(w, http.StatusNotFound, "not_found", "no group "+name+" with a channel that you can read")
 		return
+	}
+	if name == "" {
+		// Direct messages: the caller's own, and with agents=1 for the operator
+		// also those between agents.
+		direct, err := db.ListChatChannelsOf(by.ID, true)
+		if by.operator() && r.URL.Query().Get("agents") == "1" {
+			direct, err = db.ListChatDirectChannels()
+		}
+		if err != nil {
+			writeChatError(w, err)
+			return
+		}
+		for _, c := range direct {
+			if ok, err := chatReads(r, by, c); err != nil {
+				writeChatError(w, err)
+				return
+			} else if ok {
+				out = append(out, chatChannelView(c, by))
+			}
+		}
 	}
 	if archived && by.operator() && name == "" {
 		kept, err := db.ListChatDeletedGroupChannels()
@@ -214,7 +248,7 @@ func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 			return
 		}
 		for _, c := range kept {
-			out = append(out, chatChannelView(c))
+			out = append(out, chatChannelView(c, by))
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"channels": out})
@@ -225,6 +259,8 @@ func handleChatChannelCreate(w http.ResponseWriter, r *http.Request, by chatCall
 		Group string `json:"group"`
 		Name  string `json:"name"`
 		Descr string `json:"description"`
+		// Private: only those who are invited can read it.
+		Private bool `json:"private"`
 	}
 	if !readChatBody(w, r, &body) {
 		return
@@ -267,14 +303,14 @@ func handleChatChannelCreate(w http.ResponseWriter, r *http.Request, by chatCall
 		return
 	}
 	cfg, _ := config.Load()
-	c, err := db.CreateChatChannel(db.NewChatChannel{GroupID: g.ID, Name: body.Name, Descr: body.Descr, CreatedBy: by.ID,
+	c, err := db.CreateChatChannel(db.NewChatChannel{GroupID: g.ID, Name: body.Name, Descr: body.Descr, Private: body.Private, CreatedBy: by.ID,
 		Limit: cfg.ChatMaxChannels()})
 	if err != nil {
 		writeChatError(w, err)
 		return
 	}
 	setAuditTargetLabel(r, chatAddress(c))
-	writeJSON(w, http.StatusOK, chatChannelView(c))
+	writeJSON(w, http.StatusOK, chatChannelView(c, by))
 }
 
 // handleChatChannelEdit renames, describes, archives or unarchives a channel.
@@ -298,6 +334,10 @@ func handleChatChannelEdit(w http.ResponseWriter, r *http.Request, by chatCaller
 		writeChatError(w, err)
 		return
 	}
+	if c.Kind == db.ChatDirect {
+		writeError(w, http.StatusBadRequest, "invalid_arg", "a direct message has no name and is not archived")
+		return
+	}
 	setAuditGroup(r, c.GroupName)
 	setAuditTargetLabel(r, chatAddress(c))
 	if !requireChatManage(w, r, by, c) {
@@ -313,7 +353,7 @@ func handleChatChannelEdit(w http.ResponseWriter, r *http.Request, by chatCaller
 		writeChatError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, chatChannelView(c))
+	writeJSON(w, http.StatusOK, chatChannelView(c, by))
 }
 
 // chatPageOf reads a page's query: limit, before, after and notices.
@@ -365,7 +405,7 @@ func chatPage(page db.ChatPostPage, list func(db.ChatPostPage) ([]*db.ChatPost, 
 // chatPageAnswer answers with a page of the channel's own posts, or with
 // rootID of that thread's replies, under name. With changed_after= the page is
 // what changed after that version.
-func chatPageAnswer(w http.ResponseWriter, r *http.Request, c *db.ChatChannel, rootID, name string, out map[string]any) {
+func chatPageAnswer(w http.ResponseWriter, r *http.Request, by chatCaller, c *db.ChatChannel, rootID, name string, out map[string]any) {
 	page, ok := chatPageOf(w, r)
 	if !ok {
 		return
@@ -398,7 +438,7 @@ func chatPageAnswer(w http.ResponseWriter, r *http.Request, c *db.ChatChannel, r
 		writeChatError(w, err)
 		return
 	}
-	out["channel"], out[name], out["more"] = chatChannelView(c), posts, more
+	out["channel"], out[name], out["more"] = chatChannelView(c, by), posts, more
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -409,5 +449,5 @@ func handleChatHistory(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		writeChatError(w, err)
 		return
 	}
-	chatPageAnswer(w, r, c, "", "posts", map[string]any{})
+	chatPageAnswer(w, r, by, c, "", "posts", map[string]any{})
 }

@@ -98,11 +98,20 @@ func (n *chatNames) canRead(id string) bool {
 	return can
 }
 
-// chatRoster lists who can be named in the channel by name: the members and
-// owners of its group, and the operator.
+// chatRoster lists who can be named in the channel by name: the operator, its
+// stored members, and in an open one the members and owners of its group.
 func chatRoster(c *db.ChatChannel) ([]chatParticipant, error) {
 	out := []chatParticipant{{ID: db.ChatOperator, Name: db.ChatOperator}}
-	if c.GroupID == 0 {
+	stored, err := db.ListChatMembers(c.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, m := range stored {
+		if m.Participant != db.ChatOperator {
+			out = append(out, chatParticipant{ID: m.Participant, Name: chatParticipantName(m.Participant)})
+		}
+	}
+	if c.Private || c.GroupID == 0 {
 		return out, nil
 	}
 	members, err := db.ListAgentGroupMembers(c.GroupID)
@@ -125,6 +134,9 @@ func chatRoster(c *db.ChatChannel) ([]chatParticipant, error) {
 		id, err := db.AgentIDForConv(conv)
 		if err != nil {
 			return nil, err
+		}
+		if slices.ContainsFunc(stored, func(m db.ChatMember) bool { return m.Participant == id }) {
+			continue
 		}
 		if name := chatAgentName(conv); id != "" && name != "" {
 			out = append(out, chatParticipant{ID: id, Name: name})

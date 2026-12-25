@@ -821,7 +821,7 @@ var permissionRegistry = []PermSlug{
 	},
 	{
 		Slug: PermChatPost, ScopeDims: []ScopeDim{ScopeDimGroup, ScopeDimChannel}, OwnerImplied: true, MemberImplied: true,
-		Description: "Post in the open channels of a group in the chat (tclaude agent message ch:<channel>). Implies chat.read, but not past a deny of it. Scoped like chat.read. Conferred by active membership and by ownership of the group; never default-granted. Needs features.chat.",
+		Description: "Post in the open channels of a group in the chat (tclaude agent message ch:<channel>). Implies chat.read, but not past a deny of it. Scoped like chat.read. Conferred by active membership and by ownership of the group; never default-granted. A direct message (dm:<agent>) needs no grant of this, but follows the rule of agent message (a shared group, a link or message.direct); an explicit deny covers those too. Needs features.chat.",
 	},
 	{
 		Slug: PermChatChannelsCreate, ScopeDims: []ScopeDim{ScopeDimGroup}, OwnerImplied: true, MemberImplied: true,
@@ -829,7 +829,7 @@ var permissionRegistry = []PermSlug{
 	},
 	{
 		Slug: PermChatChannelsManage, ScopeDims: []ScopeDim{ScopeDimGroup, ScopeDimChannel}, OwnerImplied: true,
-		Description: "Rename, describe, archive and unarchive a group's channels (tclaude agent chat channels edit/archive/unarchive). Whoever made a channel can do so with that one while they can post in it. Scoped like chat.read. Conferred by ownership of the group, not by membership; never default-granted. Needs features.chat.",
+		Description: "Rename, describe, archive and unarchive a group's channels (tclaude agent chat channels edit/archive/unarchive). Also takes members out, and invites an agent from outside the group. Whoever made a channel can do so with that one while they can post in it. A private channel also takes being a member of it. Scoped like chat.read. Conferred by ownership of the group, not by membership; never default-granted. Needs features.chat.",
 	},
 	{
 		Slug: PermChatMentionAll, ScopeDims: []ScopeDim{ScopeDimGroup, ScopeDimChannel}, OwnerImplied: true,

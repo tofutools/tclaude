@@ -216,7 +216,7 @@ func TestChat_AddressesAreNeverGuessed(t *testing.T) {
 	h.mustPost(chatEve, "ch:ui/main", "main")
 	h.mustPost(chatEve, "ch:ui/ui", "topic")
 
-	for _, bad := range []string{"", "ch:", "dm:bob"} {
+	for _, bad := range []string{"", "ch:", "dm:"} {
 		assert.Equal(t, http.StatusBadRequest, h.post(chatAnn, bad, "x").Code, "%q", bad)
 	}
 	assert.Equal(t, http.StatusNotFound, h.post(chatAnn, "ch_0123456789ab", "x").Code)
