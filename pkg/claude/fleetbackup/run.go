@@ -11,8 +11,6 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/gofrs/flock"
-
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/restorehold"
 	"github.com/tofutools/tclaude/pkg/common/buildversion"
@@ -153,7 +151,7 @@ func MarkNotified(kind Kind) error {
 
 // Run takes one full encrypted backup and records how it went.
 func Run(ctx context.Context, cfg config.BackupConfig, store Store) (State, error) {
-	return record(ctx, Encrypted, func(start time.Time, last *State) (State, error) {
+	return record(ctx, Encrypted, func(ctx context.Context, start time.Time, last *State) (State, error) {
 		res, warnings, err := backupOnce(ctx, cfg, store)
 		if err != nil {
 			return State{}, err
@@ -175,7 +173,7 @@ func Run(ctx context.Context, cfg config.BackupConfig, store Store) (State, erro
 // record runs one pass, unless the machine is held or another pass is
 // running, and keeps its result. What a pass that fails leaves in last is kept
 // too.
-func record(ctx context.Context, kind Kind, pass func(start time.Time, last *State) (State, error)) (State, error) {
+func record(ctx context.Context, kind Kind, pass func(ctx context.Context, start time.Time, last *State) (State, error)) (State, error) {
 	// A held machine may share its repository with the old one, and has
 	// nothing in it that the backup it came from has not.
 	if err := restorehold.Check(); err != nil {
@@ -188,20 +186,18 @@ func record(ctx context.Context, kind Kind, pass func(start time.Time, last *Sta
 	if err := os.MkdirAll(filepath.Join(home, filepath.FromSlash(stateDir)), 0o700); err != nil {
 		return State{}, err
 	}
-	lock := flock.New(filepath.Join(home, filepath.FromSlash(stateDir), "run.lock"))
-	if ok, err := lock.TryLock(); err != nil {
+	ctx, unlock, err := lockPass(ctx, home)
+	if err != nil {
 		return State{}, err
-	} else if !ok {
-		return State{}, ErrRunning
 	}
-	defer func() { _ = lock.Unlock() }()
+	defer unlock()
 
 	last, err := LoadState(kind)
 	if err != nil {
 		last = State{} // An unreadable record must not stop backups.
 	}
 	start := time.Now()
-	state, err := pass(start, &last)
+	state, err := pass(ctx, start, &last)
 	if err != nil {
 		last.LastAttempt = start
 		if !errors.Is(ctx.Err(), context.Canceled) { // Reaching a time limit is a failure.

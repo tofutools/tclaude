@@ -88,6 +88,7 @@ var ErrNoRepository = errors.New("the backup repository does not exist")
 type Restic struct {
 	repository string
 	env        []string
+	unlocked   bool
 }
 
 // OpenRestic prepares restic for the configured repository. Without a
@@ -139,6 +140,7 @@ func (r *Restic) run(ctx context.Context, dir string, args ...string) ([]byte, [
 		cmd.Dir = dir
 		cmd.Env = append(slices.Clone(r.env), "PWD="+dir)
 	}
+	holdPassLock(ctx, cmd)
 	// An interrupt lets restic remove its lock on the repository.
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGINT) }
 	cmd.WaitDelay = 20 * time.Second
@@ -187,8 +189,21 @@ func resticMessages(raw []byte) []string {
 	return out
 }
 
+// unlock removes the locks of a restic that was killed, which restic never
+// does by itself: one killed while pruning would stop every later backup. It
+// leaves those of a restic that may still be running: a live process on this
+// machine, or less than half an hour old on another.
+func (r *Restic) unlock(ctx context.Context) error {
+	if r.unlocked {
+		return nil
+	}
+	_, _, err := r.run(ctx, "", "unlock", "--json")
+	r.unlocked = err == nil
+	return err
+}
+
 func (r *Restic) Init(ctx context.Context) error {
-	_, _, err := r.run(ctx, "", "cat", "config", "--json")
+	err := r.unlock(ctx)
 	if !errors.Is(err, ErrNoRepository) {
 		return err
 	}
@@ -266,6 +281,9 @@ func (r *Restic) Forget(ctx context.Context, tag, host string, keep config.Backu
 }
 
 func (r *Restic) Check(ctx context.Context, readData string) (string, error) {
+	if err := r.unlock(ctx); err != nil {
+		return "", err
+	}
 	args := []string{"check", "--retry-lock", "2m"}
 	if readData != "" {
 		args = append(args, "--read-data-subset", readData)
@@ -275,7 +293,7 @@ func (r *Restic) Check(ctx context.Context, readData string) (string, error) {
 }
 
 func (r *Restic) List(ctx context.Context, snapshot string, fn func(name string)) error {
-	out, _, err := r.run(ctx, "", "ls", "--json", snapshot)
+	out, _, err := r.run(ctx, "", "ls", "--json", "--no-lock", snapshot)
 	if err != nil {
 		return err
 	}
@@ -300,6 +318,9 @@ func (r *Restic) Dump(ctx context.Context, snapshot, file string) ([]byte, error
 }
 
 func (r *Restic) Restore(ctx context.Context, snapshot, folder string, include []string, target string) error {
+	if err := r.unlock(ctx); err != nil {
+		return err
+	}
 	from := snapshot
 	if folder != "" {
 		from += ":" + filepath.ToSlash(folder)

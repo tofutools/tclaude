@@ -69,18 +69,31 @@ const gitMark = "tclaude.backup"
 // one that has nothing in it.
 func openGitRepository(ctx context.Context, dir string) (*gitRepository, error) {
 	r := &gitRepository{dir: dir}
+	// A new repository is made on the side, so that it is never seen without
+	// its mark.
+	fresh := &gitRepository{dir: filepath.Join(dir, ".tclaude-new")}
+	if err := os.RemoveAll(fresh.dir); err != nil {
+		return nil, err
+	}
 	entries, err := os.ReadDir(dir)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
 	refused := fmt.Errorf("%s has something in it that is not a tclaude backup; choose an empty or a new folder", dir)
 	if len(entries) == 0 {
-		if err := os.MkdirAll(dir, 0o700); err != nil {
+		if err := os.MkdirAll(fresh.dir, 0o700); err != nil {
 			return nil, err
 		}
-		if _, err := r.git(ctx, "init", "-q", "-b", "main"); err != nil {
+		if _, err := fresh.git(ctx, "init", "-q", "-b", "main"); err != nil {
 			return nil, err
 		}
+		if _, err := fresh.git(ctx, "config", "--local", gitMark, "true"); err != nil {
+			return nil, err
+		}
+		if err := os.Rename(filepath.Join(fresh.dir, ".git"), filepath.Join(dir, ".git")); err != nil {
+			return nil, err
+		}
+		return r, os.Remove(fresh.dir)
 	} else if info, err := os.Lstat(filepath.Join(dir, ".git")); err != nil || !info.IsDir() {
 		return nil, refused
 	} else if mark, err := r.git(ctx, "config", "--local", "--default", "", "--get", gitMark); err != nil {
@@ -94,23 +107,24 @@ func openGitRepository(ctx context.Context, dir string) (*gitRepository, error) 
 	return r, err
 }
 
-// removeStaleLocks removes what a Git that was killed left behind, which
-// would make every later pass fail. A younger one may be the operator's.
+// removeStaleLocks removes the lock files of a Git that was killed, which
+// would make every later pass fail. The pass has the lock (passlock.go) and
+// the repository is tclaude's own, so none of them is in use.
 func (r *gitRepository) removeStaleLocks() error {
-	for _, name := range []string{"index.lock", "HEAD.lock", "refs/heads/main.lock"} {
-		file := filepath.Join(r.dir, ".git", filepath.FromSlash(name))
-		info, err := os.Lstat(file)
-		if err != nil || time.Since(info.ModTime()) < gitLockAge {
-			continue
-		}
-		if err := os.Remove(file); err != nil {
+	return filepath.WalkDir(filepath.Join(r.dir, ".git"), func(file string, d fs.DirEntry, err error) error {
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			return nil
+		case err != nil:
 			return err
+		case d.IsDir() && filepath.Base(filepath.Dir(file)) == "objects" && len(d.Name()) == 2:
+			return filepath.SkipDir // Thousands of objects, and never a lock.
+		case d.Type().IsRegular() && strings.HasSuffix(d.Name(), ".lock"):
+			return os.Remove(file)
 		}
-	}
-	return nil
+		return nil
+	})
 }
-
-const gitLockAge = 10 * time.Minute
 
 func readGitManifest(dir string) (Manifest, error) {
 	var m Manifest
@@ -144,6 +158,7 @@ func (r *gitRepository) git(ctx context.Context, args ...string) (string, error)
 		}
 	}
 	cmd.Env = append(cmd.Env, "GIT_TERMINAL_PROMPT=0")
+	holdPassLock(ctx, cmd)
 	// Killed outright, it would leave its lock files.
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
 	cmd.WaitDelay = 10 * time.Second
@@ -165,7 +180,7 @@ func firstLine(s string) string {
 
 // RunGit brings the readable copy up to date and records how it went.
 func RunGit(ctx context.Context, cfg config.BackupGitConfig) (State, error) {
-	return record(ctx, GitForm, func(start time.Time, last *State) (State, error) {
+	return record(ctx, GitForm, func(ctx context.Context, start time.Time, last *State) (State, error) {
 		home, err := operatorHome()
 		if err != nil {
 			return State{}, err
