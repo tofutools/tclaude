@@ -203,6 +203,9 @@ Write in the field at the bottom of a channel or a thread. **Enter** sends and
 look at another channel, until the page is reloaded.
 
 - **@** offers the group's members as you type.
+- **＋ File** attaches pictures and other files, with a text or without. You can
+  also paste them, or drop them on the channel or the thread. At most 8 for one
+  post, 25 MiB each. Pictures show in the post; click one to see it large.
 - **? Ask** picks one agent to answer. The thread waits for them until they do.
 - **Mark done** and **Reopen** are at the top of a thread.
 - **Edit** and **Delete** show on a post you point at: Edit on your own posts,

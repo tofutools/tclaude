@@ -40,7 +40,7 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
       void state.refresh();
     },
     async remove(post) {
-      const ok = await confirm({ title: 'Delete this post?', body: 'Its text is removed for good. Answers to it stay.', okLabel: 'Delete' });
+      const ok = await confirm({ title: 'Delete this post?', body: 'Its text and files are removed for good. Answers to it stay.', okLabel: 'Delete' });
       if (ok) await orToast(() => api.remove(post.id));
     },
     setDone: (thread, done) => orToast(() => api.setDone(thread, done)),

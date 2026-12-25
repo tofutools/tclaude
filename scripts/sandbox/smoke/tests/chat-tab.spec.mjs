@@ -226,3 +226,77 @@ test('a post whose answer was lost, deleted and sent again, is there', async ({ 
   await expect(mine).toHaveCount(1);
   await expect(field(page)).toHaveValue('');
 });
+
+// transfer makes what a paste or a drop carries, in the page.
+const transfer = (page, files) => page.evaluateHandle((list) => {
+  const data = new DataTransfer();
+  for (const { name, type, base64 } of list) data.items.add(new File([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], name, { type }));
+  return data;
+}, files.map(({ name, type, bytes }) => ({ name, type, base64: Buffer.from(bytes).toString('base64') })));
+
+test('files: pasted, dropped and picked, sent, seen large, and gone with the post', async ({ page }) => {
+  await open(page, 'design');
+  const picture = await page.locator('.chat-list').screenshot();
+  const composer = page.locator('.chat-channel-pane .chat-composer');
+  await field(page).focus();
+  const pasted = await transfer(page, [{ name: 'list.png', type: 'image/png', bytes: picture }]);
+  await field(page).evaluate((box, data) => box.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data })), pasted);
+  await expect(composer.locator('.att-thumb')).toHaveCount(1);
+  // Anywhere on the pane, not only on the field.
+  const dropped = await transfer(page, [{ name: 'notes.md', type: 'text/markdown', bytes: '# Notes\n\nThe list, on a small screen.' }]);
+  for (const type of ['dragenter', 'dragover', 'drop']) await scroll(page).dispatchEvent(type, { dataTransfer: dropped });
+  await composer.locator('input[type="file"]').setInputFiles({ name: 'data.bin', mimeType: 'application/octet-stream', buffer: Buffer.from([1, 2, 3]) });
+  await expect(composer.locator('.att-name')).toHaveText(['list.png', 'notes.md', 'data.bin']);
+  await composer.getByRole('button', { name: 'Remove data.bin' }).click();
+  await field(page).fill('How the list looks');
+  await field(page).press('Enter');
+
+  const mine = page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'How the list looks' });
+  await expect(mine.locator('.chat-file')).toHaveCount(1);
+  await expect.poll(() => mine.locator('.chat-picture img').evaluate((img) => img.naturalWidth)).toBeGreaterThan(100);
+  await expect(composer.locator('.att-name')).toHaveCount(0);
+  const [frame, img, file] = await Promise.all(['.chat-picture', '.chat-picture img', '.chat-file'].map((part) => mine.locator(part).boundingBox()));
+  expect(frame.width - img.width, 'the frame fits the picture').toBeLessThan(4);
+  expect(file.y, 'the other files are under the pictures').toBeGreaterThan(frame.y + frame.height);
+  await expect.poll(() => gapToEnd(page)).toBe(0);
+  const [download] = await Promise.all([page.waitForEvent('download'), mine.getByRole('link', { name: 'Download' }).click()]);
+  expect(download.suggestedFilename()).toBe('notes.md');
+
+  // In a thread, Esc closes what is seen large and leaves the thread open.
+  await mine.hover();
+  await mine.getByRole('button', { name: 'Thread' }).click();
+  const thread = page.locator('.chat-thread-pane');
+  await thread.getByRole('button', { name: 'View list.png' }).click();
+  const viewer = page.getByRole('dialog').filter({ hasText: 'list.png' });
+  await expect(viewer).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(viewer).toHaveCount(0);
+  await expect(thread).toBeVisible();
+  await thread.locator('.chat-post').getByRole('button', { name: 'View', exact: true }).click();
+  await expect(page.getByRole('dialog').getByText('The list, on a small screen.')).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // A picture alone is a post as well.
+  await field(page, 'thread').focus();
+  await field(page, 'thread').evaluate((box, data) => box.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data })), pasted);
+  await field(page, 'thread').press('Enter');
+  await expect(thread.locator('.chat-picture')).toHaveCount(2);
+
+  // Its text can go and leave the files.
+  const own = page.locator(`.chat-channel-pane .chat-post[data-post="${await mine.getAttribute('data-post')}"]`);
+  await own.hover();
+  await own.getByRole('button', { name: 'Edit' }).click();
+  await own.locator('textarea').fill('');
+  await own.getByRole('button', { name: 'Save' }).click();
+  await expect(own.locator('textarea')).toHaveCount(0);
+  await expect(own).not.toContainText('How the list looks');
+  await expect(own.locator('.chat-picture')).toHaveCount(1);
+
+  await own.hover();
+  const url = await own.locator('.chat-picture img').getAttribute('src');
+  await own.getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('button', { name: 'Delete', exact: true }).last().click();
+  await expect(own).toContainText('This post was deleted.');
+  await expect(own.locator('.chat-files')).toHaveCount(0);
+  expect((await page.request.head(url)).status()).toBe(410);
+});
