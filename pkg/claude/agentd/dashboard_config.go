@@ -9,6 +9,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/stewardtools"
+	"github.com/tofutools/tclaude/pkg/claude/fleetbackup"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
 
@@ -106,6 +107,7 @@ func handleDashboardConfigGet(w http.ResponseWriter, _ *http.Request) {
 		resp["unknown_keys"] = unknown
 	}
 	addExternalStewardInfo(resp, cfg)
+	resp["restic_installed"] = fleetbackup.ResticInstalled()
 	writeJSON(w, http.StatusOK, resp)
 }
 
@@ -213,6 +215,7 @@ func handleDashboardConfigPost(w http.ResponseWriter, r *http.Request) {
 		"path": config.ConfigPath(),
 	}
 	addExternalStewardInfo(resp, cfg)
+	resp["restic_installed"] = fleetbackup.ResticInstalled()
 	writeJSON(w, http.StatusOK, resp)
 }
 

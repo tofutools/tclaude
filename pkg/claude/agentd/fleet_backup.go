@@ -152,7 +152,7 @@ func runDueFleetBackup(ctx context.Context, now time.Time) {
 			slog.Warn("backup: cannot read the last result", "error", err)
 		}
 		wait := job.every
-		if state.Failures > 0 {
+		if state.Failures > 0 || state.LastSuccess.IsZero() { // Or the first one was interrupted.
 			wait = min(wait, fleetBackupRetry)
 		}
 		if now.Sub(state.LastAttempt) >= wait {

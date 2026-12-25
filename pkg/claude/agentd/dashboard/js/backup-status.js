@@ -1,8 +1,8 @@
 // backup-status.js -- how this machine's backups are doing (docs/backup.md),
 // from the snapshot's `backup` (dashboard_backup.go): the footer chip, the
 // status on Config › Backups, and on a phone the sheet behind
-// More › Backups and the card on top of Now. Status only: backups are set up
-// in config.json, and a held machine is released with a command.
+// More › Backups and the card on top of Now. Status only: backup-settings.js
+// sets backups up, and a held machine is released with a command.
 //
 // The daemon judges (state: off, ok, warn, broken, running, waiting, never or held);
 // this only words it.
@@ -99,10 +99,10 @@ function FormFacts({ name, form, note = '' }) {
 
 // BackupFacts is the detail under the status line, the same on a desktop and
 // a phone.
-function BackupFacts({ view }) {
+function BackupFacts({ view, setUp = html`Set it up in <strong>Config › Backups</strong> on a computer.` }) {
   const { backup } = view;
   if (backup.state === 'broken') return html`<p class="backup-hint">Correct <code>~/.tclaude/data/config.json</code>. Backups go on within a minute.</p>`;
-  if (backup.state === 'off') return html`<p class="backup-hint">How to switch it on: <code>docs/backup.md</code></p>`;
+  if (backup.state === 'off') return html`<p class="backup-hint">${setUp}</p>`;
   return html`<dl class="backup-facts">
     ${backup.held && html`${backup.held.host && html`<dt>Restored from</dt><dd>a backup of ${backup.held.host}${backup.held.backup_time ? `, ${at(backup.held.backup_time)}` : ''}</dd>`}
       <dt>To release it</dt><dd>When the old machine is gone for good, run <code>tclaude backup release-hold</code></dd>`}
@@ -123,7 +123,7 @@ export function BackupPart({ snapshot }) {
       status=${snapshot.value ? 'This node does not share how its backups are doing.' : 'Loading…'} />`;
   }
   return html`<${InstallPart} id="backups" title="Status" state=${PART_STATES[view.state]}
-    status=${html`<div>${view.line}</div><${BackupFacts} view=${view} />`} />`;
+    status=${html`<div>${view.line}</div><${BackupFacts} view=${view} setUp="Set it up below." />`} />`;
 }
 
 function BackupSheet({ snapshot }) {

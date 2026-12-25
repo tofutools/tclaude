@@ -9772,6 +9772,10 @@ fieldset.cfg-peer-local-only { border: 0; margin: 0; padding: 0; min-width: 0; }
 .backup-facts dt { color: var(--ui-muted-text); }
 .backup-facts dd { margin: 0; overflow-wrap: anywhere; }
 .backup-hint { margin: 4px 0 0; }
+.backup-field-note { flex-basis: 100%; margin-top: 4px; font-size: 12px; }
+.backup-password { display: flex; gap: 8px; width: 100%; }
+.backup-password input { flex: 1; min-width: 0; }
+.backup-keep { display: flex; flex-wrap: wrap; gap: 16px; }
 .backup-warn, .backup-line[data-tone=warn] { color: var(--ui-warn-text); }
 .backup-bad, .backup-line[data-tone=danger] { color: var(--ui-danger-text); }
 .cfg-svc { display: flex; flex-direction: column; gap: 14px; }

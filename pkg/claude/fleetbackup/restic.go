@@ -91,13 +91,19 @@ type Restic struct {
 	unlocked   bool
 }
 
+// ResticInstalled tells whether this process finds restic.
+func ResticInstalled() bool {
+	_, err := exec.LookPath("restic")
+	return err == nil
+}
+
 // OpenRestic prepares restic for the configured repository. Without a
 // configured password it leaves restic's own RESTIC_PASSWORD variables alone.
 func OpenRestic(cfg config.BackupConfig) (*Restic, error) {
 	if strings.TrimSpace(cfg.Repository) == "" {
 		return nil, errors.New("no repository: set backup.repository in config.json or give --repository")
 	}
-	if _, err := exec.LookPath("restic"); err != nil {
+	if !ResticInstalled() {
 		return nil, ErrNoRestic
 	}
 	home, err := os.UserHomeDir()

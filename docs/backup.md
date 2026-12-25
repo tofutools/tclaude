@@ -14,7 +14,11 @@ server over SSH, or S3-compatible storage.
 1. Install restic (`apt install restic`, `brew install restic`).
 2. Choose a password and store it in a file only you can read. **Keep a copy of
    it off this machine**: without it, nobody can read the backup.
-3. Add this to `~/.tclaude/data/config.json`:
+3. Open **Config › Backups** in the dashboard. Say where the backups go and
+   where the password is, switch **Back up on schedule** on and save. The page
+   says what is missing, and whether restic is installed.
+
+   Or add this to `~/.tclaude/data/config.json`, which holds the same settings:
 
     ```json
     "backup": {
@@ -24,7 +28,11 @@ server over SSH, or S3-compatible storage.
     }
     ```
 
-4. Take the first backup: `tclaude backup run`.
+4. The first backup starts within a minute. `tclaude backup run` takes one at
+   once.
+
+These settings can only be changed on the machine itself: no agent and no peer
+can.
 
 A repository on the same disk protects against mistakes, not against losing the
 machine.
@@ -43,7 +51,7 @@ Changes take effect within a minute, without a restart.
 
 Use `password_file` or `password_command`. Do not write a password into the
 repository's address: the settings are a plain file, and the dashboard's Config
-page loads all of it.
+page shows it. That page warns about one too.
 
 ## Use it
 
@@ -58,7 +66,7 @@ tclaude backup check --read-data 10% # also read back a tenth of the data
 When three backups in a row fail, or the last good one is more than a day old,
 you get one message in **Messages**. `tclaude backup status` then exits with 1.
 
-The dashboard shows the same, read-only. While backups are on, the footer says
+The dashboard shows the same. While backups are on, the footer says
 how old the last good one is, and a click opens **Config ›
 Backups** with the details. On a phone they are under **More › Backups**, and a
 card on top of **Now** appears when something is wrong. A machine that is held

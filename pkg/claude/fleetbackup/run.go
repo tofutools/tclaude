@@ -120,10 +120,10 @@ func LoadState(kind Kind) (State, error) {
 }
 
 // LoadStateFor is LoadState for the repository at address: empty when the
-// record is about another one.
+// record is about another one. Without an address any record counts.
 func LoadStateFor(kind Kind, address string) (State, error) {
 	s, err := LoadState(kind)
-	if s.For != "" && s.For != addressDigest(address) {
+	if address != "" && s.For != "" && s.For != addressDigest(address) {
 		return State{}, err
 	}
 	return s, err

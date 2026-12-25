@@ -131,7 +131,7 @@ func dashboardBackupFormStatus(kind fleetbackup.Kind, on bool, address string, e
 // fleetBackupsWereTaken tells whether this machine has a record of any.
 func fleetBackupsWereTaken() bool {
 	for _, kind := range []fleetbackup.Kind{fleetbackup.Encrypted, fleetbackup.GitForm} {
-		if s, err := fleetbackup.LoadState(kind); err != nil || !s.LastAttempt.IsZero() {
+		if s, err := fleetbackup.LoadState(kind); err != nil || !s.LastAttempt.IsZero() || !s.Started.IsZero() {
 			return true
 		}
 	}

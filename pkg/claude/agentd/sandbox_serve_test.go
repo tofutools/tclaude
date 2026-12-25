@@ -12,6 +12,7 @@ package agentd_test
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -35,6 +36,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/fleetbackup/fleetbackuptest"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/claude/process/store"
 	"github.com/tofutools/tclaude/pkg/claude/remoteaccess"
@@ -70,7 +72,17 @@ func TestSandboxServe(t *testing.T) {
 			t.Fatalf("listen on port %s: %v", port, err)
 		}
 	}
+	// TCLAUDE_SANDBOX_BACKUPS=1 runs the backup schedule with real restic, so
+	// what is set on Config › Backups happens. Opt-in, and it first drops the
+	// caller's variables that name real harness folders.
+	backups := os.Getenv("TCLAUDE_SANDBOX_BACKUPS") != ""
+	if backups {
+		fleetbackuptest.IsolateHarnessDirs(t)
+	}
 	mux, page := seedDocFixture(t, fixture)
+	if backups {
+		sandboxBackups(t)
+	}
 	// TCLAUDE_SANDBOX_CONV_MONITOR=1 runs the daemon's transcript monitor, as
 	// a real daemon does, so what a simulated agent writes to its transcript
 	// (a Remote Access link) reaches the dashboard. Opt-in: the fixtures seed
@@ -95,6 +107,17 @@ func TestSandboxServe(t *testing.T) {
 		sandboxAgentSocket(t, dir, sandboxAgentConv(t, sandboxStageReferer(mux), who))
 	}
 	serveDocFixture(t, dir, sandboxLogFailures(t, sandboxStageReferer(mux)), page, ln)
+}
+
+// sandboxBackups runs the backup schedule, with a tick each second.
+func sandboxBackups(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	tick, done := time.NewTicker(time.Second), make(chan struct{})
+	go func() {
+		defer close(done)
+		agentd.FleetBackupLoopForTest(ctx, tick.C)
+	}()
+	t.Cleanup(func() { tick.Stop(); cancel(); <-done })
 }
 
 // sandboxAgentConv is the conversation of the seeded agent titled who (the

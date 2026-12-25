@@ -338,6 +338,9 @@ func TestARecordIsAboutOneRepository(t *testing.T) {
 	run("/new", errors.New("disk gone"))
 	assert.Equal(t, 1, load("/new").Failures)
 	assert.True(t, load("/new").LastSuccess.IsZero())
+	any, err := fleetbackup.LoadStateFor(fleetbackup.Encrypted, "")
+	require.NoError(t, err)
+	assert.Equal(t, 1, any.Failures, "with no address set, a backup by hand still shows")
 	run("/by-hand", nil)
 	assert.Equal(t, 1, load("/new").Failures, "a backup by hand to another place changes nothing")
 }

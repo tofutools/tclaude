@@ -18,6 +18,7 @@ import { RemoteAdminPanel } from './remote-admin.js';
 import { ServicePanel } from './config-service.js';
 import { LauncherPanel } from './config-launcher.js';
 import { UpdatesPart, afterRender } from './config-installation.js';
+import { BackupSettings } from './backup-settings.js';
 import { BackupPart } from './backup-status.js';
 import { UpdateNowPanel, createNodeUpdateActions } from './node-update.js';
 import { shellConfirm, shellToast } from './shell-state.js';
@@ -239,7 +240,7 @@ export const CONFIG_PANELS = Object.freeze([
   { id: 'git', icon: '🔀', title: 'Git & forges', lede: 'What agents may fetch, push and open pull or merge requests against through the credential proxy, and the keys and tokens it uses. Changes apply to the next proxy call; no restart.' },
   { id: 'daemon', icon: '🌐', title: 'Daemon & network', lede: 'How agentd starts, where the dashboard listens, operator tokens and remote access.' },
   { id: 'installation', icon: '📦', title: 'Installation', lede: 'How tclaude is installed, started and updated on this machine. Each part says whether it is set up, with its main action next to it. Nothing here runs on its own until you turn it on.' },
-  { id: 'backups', icon: '💾', title: 'Backups', lede: 'How the backups of this machine are doing. They are set up in config.json; docs/backup.md says how.' },
+  { id: 'backups', icon: '💾', title: 'Backups', lede: 'How the backups of this machine are doing. And how they are set up.' },
   { id: 'logs', icon: '🧾', title: 'Logs & housekeeping', lede: 'Log verbosity and rotation, and long-horizon cleanup of retired agents.' },
   { id: 'processes', icon: '🔁', title: 'Processes', lede: 'Policy for process workflows shared as .pwf files.' },
   { id: 'experimental', icon: '🧪', title: 'Experimental', lede: 'Opt-in flags for features under active development.' },
@@ -1388,6 +1389,7 @@ export function ConfigFormMarkup({ lists = {}, onListChange = () => {}, onFormEv
 
     <${Panel} id="backups" active=${shown}>
       <${BackupPart} snapshot=${dashboardState.snapshot} />
+      <${BackupSettings} ui=${{ Group, Setting, Toggle, ConfigInput, ConfigSelect, ConfigTextarea }} />
     </${Panel}>
 
     <${Panel} id="logs" active=${shown}>

@@ -104,10 +104,10 @@ func validateBackup(b *BackupConfig) []string {
 	}
 	var errs []string
 	if b.Enabled && strings.TrimSpace(b.Repository) == "" {
-		errs = append(errs, "backup.repository is required when backup.enabled is true")
+		errs = append(errs, "backups are on, but backup.repository does not say where they go")
 	}
-	if b.Enabled && b.PasswordFile == "" && b.PasswordCommand == "" {
-		errs = append(errs, "backup.password_file or backup.password_command is required when backup.enabled is true")
+	if b.Enabled && strings.TrimSpace(b.PasswordFile) == "" && strings.TrimSpace(b.PasswordCommand) == "" {
+		errs = append(errs, "backups are on, but there is no backup.password_file or backup.password_command")
 	}
 	if b.PasswordFile != "" && b.PasswordCommand != "" {
 		errs = append(errs, "set backup.password_file or backup.password_command, not both")
@@ -126,8 +126,8 @@ func validateBackup(b *BackupConfig) []string {
 		}
 	}
 	if g := b.Git; g != nil {
-		if g.Enabled && g.Repository == "" {
-			errs = append(errs, "backup.git.repository is required when backup.git.enabled is true")
+		if g.Enabled && strings.TrimSpace(g.Repository) == "" {
+			errs = append(errs, "the readable Git copy is on, but backup.git.repository does not say where it goes")
 		}
 		if g.Repository != "" && !filepath.IsAbs(g.Repository) && !strings.HasPrefix(g.Repository, "~/") {
 			errs = append(errs, "backup.git.repository must be a local folder: an absolute path, or one that starts with ~/")

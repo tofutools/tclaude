@@ -521,8 +521,10 @@ that cannot run here are greyed out with the reason.
 
 ## Backups
 
-`/config/backups`: how this machine's [backups](backup.md) are doing. It only
-shows them; they are set up in `config.json`.
+`/config/backups`: how this machine's [backups](backup.md) are doing, and below that
+their settings: the encrypted backup, and the readable Git copy, which is not
+encrypted. They can only be changed on this machine itself. A held machine is
+released with a command, not here.
 
 ## Logs & housekeeping
 

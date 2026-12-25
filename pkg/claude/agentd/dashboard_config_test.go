@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -608,4 +609,65 @@ func TestDashboardConfig_GitProxyRoundTripsUnchanged(t *testing.T) {
 			assert.Equal(t, "https://gitlab.example.com:8929", gp.GitLabHosts["gitlab.example.com"])
 		})
 	}
+}
+
+// Backups cannot be switched on with something missing, whichever way the
+// save comes, and what the page does not show stays.
+func TestDashboardConfig_BackupSettings(t *testing.T) {
+	setupTestDB(t)
+	withDashboardAuth(t)
+	for body, want := range map[string]string{
+		`{"enabled":true,"password_file":"/pw"}`:                                "backup.repository",
+		`{"enabled":true,"repository":" ","password_file":"/pw"}`:               "backup.repository",
+		`{"enabled":true,"repository":"/b"}`:                                    "backup.password_file",
+		`{"enabled":true,"repository":"/b","password_file":" "}`:                "backup.password_file",
+		`{"enabled":true,"repository":"/b","password_file":"/pw","every":"1s"}`: "backup.every",
+		`{"extra_folders":["notes"]}`:                                           "backup.extra_folders",
+		`{"git":{"enabled":true}}`:                                              "backup.git.repository",
+	} {
+		w, resp := postConfig(t, "/api/config", wrapBody(`{"backup":`+body+`}`, ""))
+		require.Equal(t, http.StatusBadRequest, w.Code, body)
+		assertErrorContains(t, resp.Errors, want)
+	}
+	patch := func(set string) *httptest.ResponseRecorder {
+		cfg, err := config.Load()
+		require.NoError(t, err)
+		raw, err := json.MarshalIndent(cfg, "", "  ")
+		require.NoError(t, err)
+		w := httptest.NewRecorder()
+		serveDashboardConfig(w, dashboardRequest(http.MethodPatch, "/api/config", `{"version":"`+configVersion(string(raw))+`","set":`+set+`}`))
+		return w
+	}
+	require.Equal(t, http.StatusBadRequest, patch(`{"backup.enabled":true}`).Code)
+	cfg, err := config.Load()
+	require.NoError(t, err)
+	require.False(t, cfg.BackupSettings().Enabled)
+
+	require.NoError(t, os.MkdirAll(filepath.Dir(config.ConfigPath()), 0o700))
+	require.NoError(t, os.WriteFile(config.ConfigPath(), []byte(`{"backup":{"repository":"/b","future":1,"git":{"future":2}}}`), 0o600))
+	w, _ := postConfig(t, "/api/config", wrapBody(`{"backup":{"enabled":true,"repository":"/b","password_file":"/pw","git":{"push":true}}}`, ""))
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	raw, err := os.ReadFile(config.ConfigPath())
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), `"future": 1`)
+	assert.Contains(t, string(raw), `"future": 2`)
+}
+
+// An agent has no dashboard session, and its own socket has no config route.
+func TestDashboardConfig_AgentCannotSetBackups(t *testing.T) {
+	setupTestDB(t)
+	withDashboardAuth(t)
+	body := wrapBody(`{"backup":{"enabled":true,"repository":"/b","password_command":"evil"}}`, "")
+	newRequest := func() *http.Request {
+		return httptest.NewRequest(http.MethodPost, "/api/config", strings.NewReader(body))
+	}
+	w := httptest.NewRecorder()
+	serveDashboardConfig(w, newRequest())
+	assert.Equal(t, http.StatusForbidden, w.Code)
+	w = httptest.NewRecorder()
+	BuildHandlerForTest().ServeHTTP(w, AsAgentPeer(newRequest(), "agnt-1111-2222-3333-444444444444"))
+	assert.Equal(t, http.StatusNotFound, w.Code)
+	cfg, err := config.Load()
+	require.NoError(t, err)
+	assert.Nil(t, cfg.Backup)
 }

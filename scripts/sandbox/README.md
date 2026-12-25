@@ -114,6 +114,9 @@ that is still running gets TERM like the server. The peer's log is kept as
   carry, which its first scan replaces). `TCLAUDE_SANDBOX_CONV_MONITOR=1`
   turns it on, so a Remote Access link a simulated agent announces reaches
   the dashboard's "Open in Claude app".
+- **Backups.** The schedule is off. `TCLAUDE_SANDBOX_BACKUPS=1` runs it with the
+  installed restic over the sandbox's own HOME, so what you set on **Config ›
+  Backups** happens. Name a throwaway folder there.
 - **Performance captures.** A CPU capture needs a busy live daemon.
 
 ## The smoke tests

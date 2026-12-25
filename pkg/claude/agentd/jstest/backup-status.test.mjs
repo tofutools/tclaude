@@ -67,7 +67,7 @@ test('the Backups page says how each form is doing', async (t) => {
   assert.match(text, /Encrypted backupRunning since .* · every hour/);
   [tag, text] = await read(OFF);
   assert.equal(tag, 'Off');
-  assert.match(text, /Nothing is backed up\..*docs\/backup\.md/);
+  assert.match(text, /Nothing is backed up\..*Set it up below\./);
   [tag, text] = await read(HELD);
   assert.equal(tag, 'Held');
   assert.match(text, /a backup of old-box/);

