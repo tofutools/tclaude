@@ -237,7 +237,11 @@ themselves. The tab's badge counts the threads that wait for you.
 - Automatic notices are folded into one line. One that names somebody is not.
 - A channel and a thread have addresses of their own, by id, so a link still
   works after a rename.
-- Direct messages are not in the tab yet.
+- The top of a channel says how many of its members are online, and a direct message
+  whether the agent is. One that is offline gets a message when it runs again.
+- **＋** beside **Direct messages** starts one with an agent you pick, and **＋**
+  beside **Groups** makes a channel. Agents are invited to a private one there;
+  later with `tclaude agent chat channels invite`.
 
 Write in the field at the bottom of a channel or a thread. **Enter** sends and
 **Shift+Enter** starts a new line. What you have not sent stays there while you

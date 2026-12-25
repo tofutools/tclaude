@@ -21,10 +21,12 @@ async function setup(t, { actions = noActions, channel = {} } = {}) {
   await loadMarkdownParser();
   const said = [];
   const posts = [post(1), post(2, { state: waits, mentions: [{ id: 'agt_b', name: 'bob' }], body: 'ask @bob, not `@bob`' }), post(3, { deleted_at: at(40), body: '' })];
+  const listed = { rows: [topic, { ...main, ...channel }] };
+  const unwritten = (id) => ({ id, address: id, kind: 'direct', private: true, name: '', version: 0, last_seq: 0 });
   const state = createChatState({
     api: {
-      channels: async () => [topic, { ...main, ...channel }],
-      history: async (id) => ({ channel: { ...(id === 'ch_1' ? main : topic), ...channel }, posts: id === 'ch_1' ? posts : [], more: false }),
+      channels: async () => listed.rows,
+      history: async (id) => ({ channel: id.startsWith('dm:') ? listed.rows.find((row) => row.address === id) || unwritten(id) : { ...(id === 'ch_1' ? main : topic), ...channel }, posts: id === 'ch_1' ? posts : [], more: false }),
       waiting: async () => ({ more: false, rows: [
         { ...waits, updated_at: at(20), channel: main, first: posts[1] },
         { ...waits, thread: 'po_9', waits_for: { id: 'agt_b', name: 'bob' }, updated_at: at(30), channel: { id: 'dm_1', kind: 'direct', address: 'dm:agt_b', name: 'bob' }, first: post(9), question: post(12, { body: 'And now?' }) },
@@ -36,12 +38,12 @@ async function setup(t, { actions = noActions, channel = {} } = {}) {
     timers: { setTimeout: () => 1, clearTimeout() {} },
     announce: (location, correction) => said.push([location, correction]),
   });
-  const snapshot = harness.signals.signal({ chat: { waiting: 1 }, groups: [{ name: 'web', members: [{ agent_id: 'agt_a', title: 'ann', online: true }, { agent_id: 'agt_b', title: 'bob' }] }], agents: [{ agent_id: 'agt_a', title: 'ann' }] });
+  const snapshot = harness.signals.signal({ chat: { waiting: 1 }, groups: [{ name: 'web', members: [{ agent_id: 'agt_a', title: 'ann', online: true }, { agent_id: 'agt_b', title: 'bob' }] }], agents: [{ agent_id: 'agt_a', title: 'ann', online: true }] });
   const mounted = await harness.mount(harness.html`<${ChatTab} state=${state} snapshot=${snapshot} actions=${actions} />`);
   const settle = () => harness.act(async () => { for (let i = 0; i < 60; i += 1) await Promise.resolve(); });
   await harness.act(() => state.setShown(true));
   await settle();
-  return { harness, state, said, snapshot, ChatBadge, settle, root: mounted.container, mounted };
+  return { harness, listed, state, said, snapshot, ChatBadge, settle, root: mounted.container, mounted };
 }
 
 test('the list, the channel and a thread beside it', async (t) => {
@@ -49,7 +51,7 @@ test('the list, the channel and a thread beside it', async (t) => {
   const links = [...root.querySelectorAll('.chat-group .chat-channel')];
   assert.deepEqual(links.map((a) => [a.textContent.replace(/\s/g, ''), a.getAttribute('href'), a.getAttribute('aria-current')]),
     [['#web', '/chat/ch_1', 'page'], ['#bugs', '/chat/ch_2', null]]);
-  assert.match(root.querySelector('.chat-facts').textContent, /^open · 2 members$/);
+  assert.match(root.querySelector('.chat-facts').textContent, /^open · 2 members, 1 online$/);
   const rows = [...root.querySelectorAll('.chat-post')];
   assert.equal(rows.length, 3);
   assert.deepEqual([...rows[1].querySelectorAll('.chat-mention')].map((m) => m.textContent), ['@bob'], 'a name in code is not marked');
@@ -68,7 +70,7 @@ test('the list, the channel and a thread beside it', async (t) => {
 
   await harness.act(() => links[1].click());
   await settle();
-  assert.match(root.querySelector('.chat-channel-pane').textContent, /under web · open · 2 members · made by ann.*What is broken.*Nothing here yet/s);
+  assert.match(root.querySelector('.chat-channel-pane').textContent, /under web · open · 2 members, 1 online · made by ann.*What is broken.*Nothing here yet/s);
   await mounted.unmount();
 });
 
@@ -234,5 +236,77 @@ test('the list marks what is new, and counts only what names the operator', asyn
   assert.ok(!second.classList.contains('chat-channel-new'));
   assert.equal(second.getAttribute('aria-label'), 'bugs, 1 new post names you');
   assert.equal(second.querySelector('.ui-badge').textContent, '1');
+  await mounted.unmount();
+});
+
+test('direct messages are a list of their own, and the first post gives one its address', async (t) => {
+  const { harness, state, said, settle, root, mounted } = await setup(t);
+  const direct = { id: 'ch_9', kind: 'direct', address: 'dm:agt_a', private: true, name: 'ann', version: 1, unread: { posts: 1, named: 1 } };
+  const between = { id: 'ch_8', kind: 'direct', address: 'ch_8', private: true, name: 'ann, bob', version: 1 };
+  await harness.act(() => { state.list.value = { ...state.list.value, channels: [main, direct, between] }; });
+  const rows = [...root.querySelectorAll('.chat-direct .chat-channel')];
+  assert.deepEqual(rows.map((row) => row.getAttribute('aria-label')), ['ann, new posts, 1 new post names you'], 'not what two agents write each other');
+  assert.equal(rows[0].querySelector('.chat-channel-mark').title, 'online');
+  await harness.act(() => state.show({ channel: 'dm:agt_a' }));
+  await settle();
+  assert.equal(state.open.value.channel, 'ch_9', 'one that exists opens under its own id');
+  await harness.act(() => state.show({ channel: 'dm:agt_b' }));
+  await settle();
+  assert.deepEqual(said.at(-1)[0], { tab: 'chat', selection: 'dm:agt_b' });
+  await mounted.unmount();
+});
+
+test('a new channel is asked for by group, name and whom to invite', async (t) => {
+  const asked = [];
+  const { harness, root, settle, mounted } = await setup(t, { actions: { ...noActions, createChannel: async (what) => { asked.push(what); if (asked.length === 1) throw new Error('that name is taken'); } } });
+  await harness.act(() => getByRole(root, 'button', { name: 'New channel' }).click());
+  const dialog = harness.document.querySelector('#chat-new-channel');
+  const name = dialog.querySelector('[name="chat-channel-name"]');
+  await harness.act(() => { name.value = ' plans '; name.dispatchEvent(new harness.window.Event('input', { bubbles: true })); });
+  const tick = (box) => harness.act(() => { box.checked = true; box.dispatchEvent(new harness.window.Event('change', { bubbles: true })); });
+  await tick(dialog.querySelector('[name="chat-channel-private"]'));
+  await tick(dialog.querySelectorAll('[name="chat-channel-invite"]')[1]);
+  await harness.act(() => getByRole(dialog, 'button', { name: 'Create' }).click());
+  await settle();
+  assert.match(dialog.textContent, /that name is taken/);
+  await harness.act(() => getByRole(dialog, 'button', { name: 'Create' }).click());
+  await settle();
+  assert.deepEqual(asked[1], { group: 'web', name: 'plans', description: '', private: true, agents: [{ id: 'agt_b', title: 'bob' }] });
+  assert.equal(harness.document.querySelector('#chat-new-channel'), null);
+  await mounted.unmount();
+});
+
+test('a direct message keeps its field, text and focus when it gets its id', async (t) => {
+  const { harness, listed, state, said, settle, root, mounted } = await setup(t);
+  await harness.act(() => state.show({ channel: 'dm:agt_b' }));
+  await settle();
+  const field = () => root.querySelector('.chat-channel-pane textarea');
+  const before = field();
+  assert.equal(harness.document.activeElement, before, 'ready to be written in');
+  await harness.act(() => { before.value = 'half a thou'; before.dispatchEvent(new harness.window.Event('input', { bubbles: true })); });
+  // The other one wrote first.
+  const direct = { id: 'ch_9', kind: 'direct', address: 'dm:agt_b', private: true, name: 'bob', version: 1 };
+  listed.rows = [main, direct];
+  await harness.act(() => state.refresh());
+  await settle();
+  assert.deepEqual(said.at(-1), [{ tab: 'chat', selection: 'ch_9' }, true]);
+  assert.equal(field(), before);
+  assert.equal(field().value, 'half a thou');
+  await mounted.unmount();
+});
+
+test('a new channel that was begun can be put away', async (t) => {
+  const { harness, root, settle, mounted } = await setup(t);
+  await harness.act(() => getByRole(root, 'button', { name: 'New channel' }).click());
+  const dialog = () => harness.document.querySelector('#chat-new-channel');
+  const name = dialog().querySelector('[name="chat-channel-name"]');
+  await harness.act(() => { name.value = 'x'; name.dispatchEvent(new harness.window.Event('input', { bubbles: true })); });
+  await harness.act(() => getByRole(dialog(), 'button', { name: 'Cancel' }).click());
+  await settle();
+  const { shellState } = await harness.importDashboardModule('js/shell-state.js');
+  assert.equal(shellState.confirmation.value?.okLabel, 'Discard');
+  await harness.act(() => shellState.resolveConfirmation(true));
+  await settle();
+  assert.equal(dialog(), null);
   await mounted.unmount();
 });

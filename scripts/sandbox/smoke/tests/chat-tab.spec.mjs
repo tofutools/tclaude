@@ -404,3 +404,58 @@ test('files: pasted, dropped and picked, sent, seen large, and gone with the pos
   await expect(own.locator('.chat-files')).toHaveCount(0);
   expect((await page.request.head(url)).status()).toBe(410);
 });
+
+test('a direct message is started from the list, and has its own address after the first post', async ({ page }) => {
+  await open(page, 'webshop');
+  await page.getByRole('button', { name: 'New direct message' }).click();
+  await page.getByRole('dialog').getByRole('combobox').fill('checkout-ui');
+  await page.getByRole('option', { name: /checkout-ui/ }).first().click();
+  await expect(page).toHaveURL(/\/chat\/dm:agt_/);
+  await expect(page.locator('.chat-channel-pane .chat-title')).toContainText('checkout-ui');
+  await expect(page.getByText('Nothing here yet.')).toBeVisible();
+  // It has the focus, and keeps it, with what is typed next, when the address changes.
+  await expect(field(page)).toBeFocused();
+  let slow = true;
+  await page.route('**/v1/chat/channels*', async (route) => { if (slow) await new Promise((resolve) => { setTimeout(resolve, 600); }); await route.continue(); });
+  await page.keyboard.type('Do you have a minute?');
+  await page.keyboard.press('Enter');
+  await expect(field(page)).toHaveValue('');
+  await expect(field(page)).toBeEditable();
+  await page.keyboard.type('It is about');
+  await expect(page).toHaveURL(/\/chat\/ch_/);
+  slow = false;
+  await page.keyboard.type(' the form');
+  await expect(field(page)).toHaveValue('It is about the form');
+  await field(page).fill('');
+  await expect(page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'Do you have a minute?' })).toHaveCount(1);
+  const row = page.locator('.chat-direct .chat-channel').filter({ hasText: 'checkout-ui' });
+  await expect(row).toHaveAttribute('aria-current', 'page');
+  // Picked again, it is the same one.
+  await channel(page, 'webshop').click();
+  await page.getByRole('button', { name: 'New direct message' }).click();
+  await page.getByRole('dialog').getByRole('combobox').fill('checkout-ui');
+  await page.getByRole('option', { name: /checkout-ui/ }).first().click();
+  await expect(page.getByText('Do you have a minute?')).toBeVisible();
+  await expect(page).toHaveURL(/\/chat\/ch_/);
+});
+
+test('a private channel is made with those who are invited', async ({ page }) => {
+  await open(page, 'webshop');
+  await page.getByRole('button', { name: 'New channel' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Name', { exact: true }).fill('budget');
+  await dialog.getByLabel('What for').fill('What it may cost');
+  await dialog.getByLabel(/^Private/).check();
+  await dialog.getByLabel('lead', { exact: true }).check();
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(channel(page, 'budget')).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('.chat-channel-pane')).toContainText('What it may cost');
+  const members = await page.evaluate(async () => (await fetch(`/v1/chat/members?channel=${location.pathname.split('/')[2]}`)).json());
+  expect(JSON.stringify(members)).toContain('"lead"');
+  // A name that is taken is refused, and the form stays.
+  await page.getByRole('button', { name: 'New channel' }).click();
+  await dialog.getByLabel('Name', { exact: true }).fill('budget');
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  await expect(dialog.getByRole('alert')).toBeVisible();
+});

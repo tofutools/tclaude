@@ -50,6 +50,21 @@ export function channelTree(channels = []) {
   return out;
 }
 
+// A direct message goes by whom it is with, dm:<agent id>, until it has a first
+// post and with it a channel's id.
+const DIRECT = 'dm:';
+export const isDirect = (channel) => channel?.kind === 'direct';
+export const directAddress = (agent) => DIRECT + agent;
+export const directWith = (address = '') => (address.startsWith(DIRECT) ? address.slice(DIRECT.length) : '');
+
+// ownKey is what a channel goes by in the page, for its pane and its drafts: a
+// direct message has the same one before and after its first post.
+export const ownKey = (channel) => (directWith(channel?.address) ? channel.address : channel?.id || '');
+
+// directChannels are the operator's own direct messages, by name.
+export const directChannels = (channels = []) => channels.filter((channel) => isDirect(channel) && directWith(channel.address))
+  .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }));
+
 // firstChannel is what the bare tab opens: the one open last, or the first in
 // the list that has posts.
 export function firstChannel(channels, last = '') {

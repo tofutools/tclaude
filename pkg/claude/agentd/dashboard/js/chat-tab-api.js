@@ -1,6 +1,6 @@
 // chat-tab-api.js -- the chat's requests, as the operator (docs/chat.md).
 
-import { OPERATOR } from './chat-tab-model.js';
+import { directWith, OPERATOR } from './chat-tab-model.js';
 import { requestJSON } from './request-json.js';
 
 export const PAGE = 50;
@@ -26,9 +26,15 @@ export function createChatAPI({ fetchImpl } = {}) {
     // read tells what was read: a channel up to a number, { channel, seq }, or a
     // thread up to an answer, { post }. It answers the channel as it is then.
     read: async (what) => (await send('POST', 'read', what)).channel,
+    createChannel: (channel) => send('POST', 'channels', channel),
+    invite: (channel, agent) => send('POST', 'members', { channel, agent }),
     channels: async () => (await get('channels')).channels || [],
     history: async (channel, at) => {
-      const answer = await get('history', { channel, ...page(at) });
+      const answer = await get('history', { channel, ...page(at) }).catch((error) => {
+        // A direct message with an agent that nobody has written in yet.
+        if (error.status !== 404 || !directWith(channel).startsWith('agt_')) throw error;
+        return { channel: { id: channel, address: channel, kind: 'direct', private: true, name: '', version: 0, last_seq: 0 } };
+      });
       return { ...answer, posts: answer.posts || [] };
     },
     thread: async (post, at) => {

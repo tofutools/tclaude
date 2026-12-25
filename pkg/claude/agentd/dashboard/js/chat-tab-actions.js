@@ -1,6 +1,6 @@
 // chat-tab-actions.js -- what the operator does in the chat: writing, changing
-// and deleting posts, marking a thread done. Each fetches
-// what it changed right after. One that fails throws for the form that asked,
+// and deleting posts, marking a thread done, making a channel. Each fetches what
+// it changed right after. One that fails throws for the form that asked,
 // or says so in a toast where there is no form.
 
 import { uploadAttachments } from './message-access-dialog-actions.js';
@@ -42,6 +42,15 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
     async remove(post) {
       const ok = await confirm({ title: 'Delete this post?', body: 'Its text and files are removed for good. Answers to it stay.', okLabel: 'Delete' });
       if (ok) await orToast(() => api.remove(post.id));
+    },
+    // createChannel makes a channel, invites agents to a private one, and opens it.
+    async createChannel({ agents = [], ...channel }) {
+      const made = await api.createChannel(channel);
+      const missed = [];
+      for (const { id, title } of agents) await api.invite(made.id, id).catch((error) => missed.push(`${title} (${error.message})`));
+      if (missed.length) notify(`The channel is there, but these were not invited: ${missed.join(', ')}.`, true);
+      await state.refresh();
+      state.show({ channel: made.id });
     },
     setDone: (thread, done) => orToast(() => api.setDone(thread, done)),
   };

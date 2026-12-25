@@ -16,8 +16,7 @@ const html = htm.bind(h);
 // Composer writes to a channel, or with thread to that thread. members are the
 // channel's agents: people to name (peopleOf), and whom to ask. onSend runs as a
 // post is sent: it is shown, wherever the operator was reading.
-export function Composer({ channel, thread = '', placeholder, people, members, actions, drafts, onSend = () => {} }) {
-  const at = thread || channel;
+export function Composer({ at, focusNow = false, channel, thread = '', placeholder, people, members, actions, drafts, onSend = () => {} }) {
   const draft = drafts.of(at).value;
   const { busy, error, asking } = draft;
   const root = useRef(null);
@@ -28,6 +27,8 @@ export function Composer({ channel, thread = '', placeholder, people, members, a
     attachments: draft.files, limits: FILE_LIMITS, revoke: false, busy: () => drafts.of(at).peek().busy, onReject: (why) => drafts.refuse(at, why),
     setAttachments: (update) => drafts.addFiles(at, update),
   });
+  // One that was just started is there to be written in.
+  useEffect(() => { if (focusNow) box.current?.focus(); }, []);
   // A file can be dropped anywhere on the pane.
   const handlers = useRef(null);
   handlers.current = intake.handlers;
