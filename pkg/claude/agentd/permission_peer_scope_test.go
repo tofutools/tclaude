@@ -34,7 +34,7 @@ func TestPeerScopeSeparatesLocalAndFederatedActions(t *testing.T) {
 func TestRemotePermissionIgnoresLocalSourcesAndStructuralAuthority(t *testing.T) {
 	const slug = PermGroupsMembersSpawn
 	src := permSources{resolvable: true,
-		sudo:     map[string]sudoPermSource{slug: {ID: 1}},
+		sudo:     map[string][]sudoPermSource{slug: {{ID: 1}}},
 		override: map[string]overridePermSource{slug: {Effect: db.PermEffectGrant}},
 		group:    map[string][]string{slug: {"", `{"group":["builders"]}`, `{"peer":["inst_peer/builders"]}`}},
 	}
@@ -68,7 +68,7 @@ func TestPeerScopeAttenuation(t *testing.T) {
 func TestPeerScopePreservesIndependentLocalAuthorityAndBlanketDeny(t *testing.T) {
 	const slug = PermRoutesConsume
 	src := permSources{resolvable: true,
-		sudo:     map[string]sudoPermSource{slug: {ID: 1, ScopeJSON: `{"peer":["inst_peer/builders"]}`}},
+		sudo:     map[string][]sudoPermSource{slug: {{ID: 1, ScopeJSON: `{"peer":["inst_peer/builders"]}`}}},
 		override: map[string]overridePermSource{slug: {Effect: db.PermEffectGrant, ScopeJSON: `{"peer":["inst_peer/builders"]}`}},
 		group:    map[string][]string{slug: {`{"group":["team"]}`}},
 	}

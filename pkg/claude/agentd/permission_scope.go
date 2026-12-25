@@ -528,3 +528,19 @@ func permissionProvenance(source permSource, rawScopes []string) string {
 	}
 	return base + " " + strings.Join(parts, " OR ")
 }
+
+// sudoProvenance adds the verdict's sudo grants, each with its scope and its
+// end, to the provenance of what the agent holds without them ("" for
+// nothing): "group + sudo [group=dev] until 2026-01-31T10:00:00Z".
+func sudoProvenance(held string, v permVerdict) string {
+	var parts []string
+	if held != "" {
+		parts = append(parts, held)
+	}
+	for _, tier := range v.tiers() {
+		if tier.Source == permSourceSudo {
+			parts = append(parts, permissionProvenance(tier.Source, tier.ScopeJSON)+" until "+rfc3339(tier.SudoUntil))
+		}
+	}
+	return strings.Join(parts, " + ")
+}

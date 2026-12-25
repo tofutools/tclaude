@@ -21,7 +21,7 @@ func TestResourceUmbrellasAreExplicitOnly(t *testing.T) {
 	assert.Equal(t, PermResourcesWrite, permissionUmbrellaFor(PermResourcesRead), "write implies read")
 	assert.Empty(t, permissionUmbrellaFor(PermResourcesWrite))
 	kindWrite := permSources{resolvable: true, override: map[string]overridePermSource{PermDrawingBoardsWrite: {Effect: "grant"}},
-		group: map[string][]string{}, sudo: map[string]sudoPermSource{}}
+		group: map[string][]string{}, sudo: map[string][]sudoPermSource{}}
 	assert.Equal(t, permUndecided, resolveEffectivePermissionVerdictFrom(kindWrite, PermDrawingBoardsRead, false, false).Resolution,
 		"the per-kind write slugs do not imply their read slugs")
 }
@@ -48,7 +48,7 @@ func TestResourceUmbrellaImplications(t *testing.T) {
 		resolvable: true,
 		override:   map[string]overridePermSource{PermResourcesWrite: {Effect: "grant"}, PermResourcesRead: {Effect: "grant"}},
 		group:      map[string][]string{},
-		sudo:       map[string]sudoPermSource{},
+		sudo:       map[string][]sudoPermSource{},
 	}
 	for _, slug := range []string{PermProcessRunsManage, PermProcessRunsStart, PermGroupsResourcesLock} {
 		assert.Equal(t, permUndecided, resolveEffectivePermissionVerdictFrom(src, slug, false, false).Resolution, slug)
@@ -56,7 +56,7 @@ func TestResourceUmbrellaImplications(t *testing.T) {
 	assert.Equal(t, permAllow, resolveEffectivePermissionVerdictFrom(src, PermDrawingBoardsWrite, false, false).Resolution)
 
 	writeOnly := permSources{resolvable: true, override: map[string]overridePermSource{PermResourcesWrite: {Effect: "grant"}},
-		group: map[string][]string{}, sudo: map[string]sudoPermSource{}}
+		group: map[string][]string{}, sudo: map[string][]sudoPermSource{}}
 	for _, slug := range []string{PermResourcesRead, PermDrawingBoardsRead, PermProcessTemplatesRead, PermProcessRunsRead} {
 		assert.Equal(t, permAllow, resolveEffectivePermissionVerdictFrom(writeOnly, slug, false, false).Resolution, "write implies %s", slug)
 	}

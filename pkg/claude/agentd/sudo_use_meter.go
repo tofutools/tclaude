@@ -214,27 +214,29 @@ func sudoSourcesForRequest(r *http.Request, src permSources) permSources {
 	}
 	meter.mu.Lock()
 	defer meter.mu.Unlock()
-	for slug, grant := range src.sudo {
-		if grant.Limited {
-			meter.seen[slug] = grant
+	// The grant a request holds a use of stays the one it reads: when that
+	// use was the last, the next grant of the slug is for the next request.
+	src.sudo = sudoWhere(src.sudo, func(grant sudoPermSource) bool {
+		held, holds := meter.held[grant.Slug]
+		return !grant.Limited || !holds || held.ID == grant.ID
+	})
+	for slug, held := range meter.held {
+		if !slices.ContainsFunc(src.sudo[slug], func(s sudoPermSource) bool { return s.ID == held.ID }) {
+			src.sudo[slug] = append(src.sudo[slug], held)
 		}
 	}
-	for slug, grant := range meter.held {
-		if _, ok := src.sudo[slug]; !ok {
-			src.sudo[slug] = grant
+	for slug, grants := range src.sudo {
+		for _, grant := range grants {
+			if grant.Limited {
+				meter.seen[slug] = grant
+			}
 		}
 	}
 	return src
 }
 
 func withoutLimitedSudo(src permSources) permSources {
-	kept := make(map[string]sudoPermSource, len(src.sudo))
-	for slug, grant := range src.sudo {
-		if !grant.Limited {
-			kept[slug] = grant
-		}
-	}
-	src.sudo = kept
+	src.sudo = sudoWhere(src.sudo, func(grant sudoPermSource) bool { return !grant.Limited })
 	return src
 }
 
@@ -253,14 +255,11 @@ func limitedSudoSource(r *http.Request, convID, perm string, actx ActionContext)
 		if !ok {
 			continue
 		}
-		sources := loadPermSources(convID)
-		verdict := sudoVerdict(sources, slug, grant)
-		if !actx.bulkGroupMemberCoverage {
-			if allowed, _ := permissionVerdictAllowsAction(verdict, convID, slug, actx); !allowed {
-				continue
-			}
+		verdict := permVerdict{Resolution: permAllow, Source: permSourceSudo, SudoGrantID: grant.ID, ScopeJSON: []string{grant.ScopeJSON}}
+		if !actx.bulkGroupMemberCoverage && !evalPermissionScope(verdict, convID, actx).Satisfied {
+			continue
 		}
-		src := withoutLimitedSudo(sources)
+		src := withoutLimitedSudo(loadPermSources(convID))
 		if !permissionAllowedFrom(src, convID, slug, actx) {
 			return grant, true
 		}

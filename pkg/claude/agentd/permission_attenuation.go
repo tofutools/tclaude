@@ -184,11 +184,19 @@ func granterScopesForSlug(src permSources, cfg *config.Config, ownerTier ownerIm
 		}
 		return entry.Scopes, true
 	}
-	if v.Resolution != permAllow || len(v.ScopeJSON) == 0 {
-		return nil, false
+	// A sudo grant gives its own scope, and what is below it the rest.
+	var raws []string
+	for _, tier := range v.tiers() {
+		if tier.Resolution != permAllow {
+			continue
+		}
+		if len(tier.ScopeJSON) == 0 {
+			return nil, false
+		}
+		raws = append(raws, tier.ScopeJSON...)
 	}
-	scopes := make([]PermissionScope, 0, len(v.ScopeJSON))
-	for _, raw := range v.ScopeJSON {
+	scopes := make([]PermissionScope, 0, len(raws))
+	for _, raw := range raws {
 		scope, err := permissionScopeForEval(raw)
 		if err != nil {
 			// A row the gate refuses to decode authorizes nothing, so it
@@ -206,7 +214,7 @@ func granterScopesForSlug(src permSources, cfg *config.Config, ownerTier ownerIm
 		// on nothing through this slug, so it may confer nothing through it.
 		return []PermissionScope{}, true
 	}
-	if entry, conferred := ownerTier[slug]; conferred && !v.MasksDeny {
+	if entry, conferred := ownerTier[slug]; conferred && v.standing().Resolution != permDeny {
 		if entry.Unrestricted {
 			return nil, false
 		}

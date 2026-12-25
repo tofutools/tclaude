@@ -65,8 +65,9 @@ set**, the union of:
   [Drawing boards › Group drawing boards are their members'](drawing-boards.md#group-drawing-boards-are-their-members)).
 
 An explicit per-agent **deny** beats everything except sudo. A sudo grant with a
-scope lifts the deny only for what the scope covers; elsewhere the deny holds,
-also over ownership and membership. If no source
+scope speaks only for what the scope covers. For anything else, everything is as
+if the grant were not there: what the agent holds still counts, and so does a
+deny. `permissions ls` shows both, the sudo grant with its scope and end. If no source
 supplies the slug, the request is refused.
 
 ### Managing grants

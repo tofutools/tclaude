@@ -148,7 +148,7 @@ func scopedResourceUmbrella(r *http.Request, conv, global string) (permVerdict, 
 		return permVerdict{}, false
 	}
 	exact := resolvePermissionVerdictForRequest(r, conv, global)
-	if exact.Resolution == permDeny || exact.MasksDeny || contextFreeResolution(exact) == permAllow {
+	if exact.standing().Resolution == permDeny || contextFreeResolution(exact) == permAllow {
 		return permVerdict{}, false
 	}
 	v := resolvePermissionVerdictForRequest(r, conv, umbrella)
@@ -195,6 +195,18 @@ func agentReachesThroughScopedUmbrella(r *http.Request, conv, global string, gro
 	}
 	umbrella := resourceUmbrellaFor(global)
 	recordAuditPermissionScope(r, umbrella, matched)
-	recordAuthorizedPermission(r, umbrella, v.SudoGrantID)
+	var sudoGrantID int64
+	for _, ctx := range resourceUmbrellaContexts(groups, resource) {
+		eval := evalPermissionScope(v, conv, ctx)
+		if !write && eval.Satisfied && eval.SudoGrantID == 0 {
+			// A read passes through any one group, and this one needs no sudo.
+			sudoGrantID = 0
+			break
+		}
+		if eval.SudoGrantID != 0 {
+			sudoGrantID = eval.SudoGrantID
+		}
+	}
+	recordAuthorizedPermission(r, umbrella, sudoGrantID)
 	return true
 }

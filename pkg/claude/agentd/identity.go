@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -609,7 +610,8 @@ const (
 //
 //  1. Active sudo grant — a fresh, time-bounded, explicit human
 //     elevation (`tclaude agent sudo`). Wins over everything,
-//     including a permanent deny.
+//     including a permanent deny, but only within its scope: anything
+//     else is answered as if the grant were not there.
 //  2. Per-conv override (agent_permissions.effect, written by the
 //     dashboard permanent-permission editor / `permissions` CLI) —
 //     grant => allow, deny => authoritative deny.
@@ -630,7 +632,7 @@ func resolvePermissionWithSudoGrantID(convID, slug string) (permResolution, int6
 	cfg, _ := config.LoadShared()
 	v := resolveEffectivePermissionVerdict(convID, slug,
 		cfg.HasDefaultPermission(slug), cfg.HasDefaultPermission(permissionUmbrellaFor(slug)))
-	return contextFreeResolution(v), v.SudoGrantID
+	return contextFreeResolution(v), evalPermissionScope(v, convID, ActionContext{}).SudoGrantID
 }
 
 // resolvePermissionVerdictForRequest is the request-scoped resolver the two
@@ -664,6 +666,16 @@ func resolveEffectivePermissionVerdictFrom(src permSources, slug string, default
 		return permVerdict{Resolution: permUndecided, Source: permSourceNone}
 	}
 	exact := resolvePermissionVerdictFrom(src, slug, defaultAllowed)
+	// What is below a sudo grant is this whole question again without it, the
+	// umbrella included.
+	overSudo := func(v permVerdict) permVerdict {
+		below := resolveEffectivePermissionVerdictFrom(src.withoutSudo(v.SudoGrantID), slug, defaultAllowed, umbrellaDefaultAllowed)
+		v.Below = &below
+		return v
+	}
+	if exact.Source == permSourceSudo {
+		return overSudo(exact)
+	}
 	umbrella := permissionUmbrellaFor(slug)
 	if exact.Resolution == permDeny || umbrella == "" {
 		return exact
@@ -673,16 +685,16 @@ func resolveEffectivePermissionVerdictFrom(src permSources, slug string, default
 	// second step reads no defaults list: neither resource umbrella is meant
 	// to be a default.
 	admin := resolveEffectivePermissionVerdictFrom(src, umbrella, umbrellaDefaultAllowed, false)
-	admin.MasksDeny = false // a deny of the umbrella is not a deny of slug
+	if admin.Source == permSourceSudo && contextFreeResolution(exact) != permAllow {
+		return overSudo(admin)
+	}
 	if exact.Resolution == permUndecided && admin.Resolution == permAllow {
 		return admin
 	}
 	// A scoped dedicated allow may not cover this particular action. An
 	// unscoped umbrella still does, so prefer it here; otherwise the gate would
 	// stop at the unsatisfied dedicated scope and never reach the umbrella.
-	// Not past a deny of the dedicated slug, which a scoped sudo grant lifts
-	// only within its scope.
-	if exact.Resolution == permAllow && !exact.MasksDeny && contextFreeResolution(exact) == permUndecided &&
+	if exact.Resolution == permAllow && contextFreeResolution(exact) == permUndecided &&
 		admin.Resolution == permAllow && contextFreeResolution(admin) == permAllow {
 		return admin
 	}
@@ -751,22 +763,43 @@ type permVerdict struct {
 	// what permissionProvenance renders for the listing, so enforcement and
 	// display read the same value.
 	ScopeJSON []string
-	// MasksDeny marks a sudo allow standing over an explicit deny. Sudo lifts
-	// the deny only as far as its own scope reaches; elsewhere the deny holds,
-	// see denies.
-	MasksDeny bool
+	// Below is what holds without this sudo grant: set on every sudo verdict,
+	// nil on all others. A sudo grant speaks only for its own scope; for
+	// anything else the answer is Below's.
+	Below *permVerdict
+	// SudoUntil is when the sudo grant ends.
+	SudoUntil time.Time
+}
+
+// tiers lists the verdict and what is below it, sudo grants first; the last
+// one is what the agent holds, or is denied, without any sudo.
+func (v permVerdict) tiers() []permVerdict {
+	out := []permVerdict{v}
+	for v.Below != nil {
+		v = *v.Below
+		out = append(out, v)
+	}
+	return out
+}
+
+// standing is the last of tiers.
+func (v permVerdict) standing() permVerdict {
+	all := v.tiers()
+	return all[len(all)-1]
 }
 
 // denies reports whether an explicit deny is in force for the action, so that
-// nothing the agent's groups or links confer may answer it.
+// nothing the agent's groups or links confer may answer it. A sudo grant lifts
+// a deny only for what its scope covers.
 func (v permVerdict) denies(convID string, actx ActionContext) bool {
-	return v.Resolution == permDeny || v.MasksDeny && !evalPermissionScope(v, convID, actx).Satisfied
+	return v.standing().Resolution == permDeny && !evalPermissionScope(v, convID, actx).Satisfied
 }
 
 type sudoPermSource struct {
 	ID        int64
 	Slug      string
 	ScopeJSON string
+	Until     time.Time
 	// Limited marks a grant with a use limit: see sudoSourcesForRequest.
 	Limited bool
 }
@@ -789,9 +822,10 @@ type overridePermSource struct {
 // retired agent, or an unreadable DB.
 type permSources struct {
 	resolvable bool
-	// sudo maps slug → active grant id (soonest-expiring wins, matching
-	// db.LookupActiveSudoGrantID's ORDER BY).
-	sudo map[string]sudoPermSource
+	// sudo maps slug → its active grants, the soonest to end first. At most
+	// one of a slug's grants with a use limit is in it: a use is counted per
+	// request and slug, so the next one waits until the first is used up.
+	sudo map[string][]sudoPermSource
 	// override maps slug → "grant" | "deny" (the per-conv override rows).
 	override map[string]overridePermSource
 	// group holds the slugs granted by the agent's active groups.
@@ -839,23 +873,25 @@ func loadPermSourcesForState(convID string, failOnTierReadError, allowAway bool)
 	}
 	out := permSources{
 		resolvable: true,
-		sudo:       map[string]sudoPermSource{},
+		sudo:       map[string][]sudoPermSource{},
 		override:   map[string]overridePermSource{},
 		group:      map[string][]string{},
 		groupRows:  map[string][]db.AgentGroupPermission{},
 
 		externalSteward: db.IsExternalStewardConv(convID),
 	}
-	// ListActiveSudoGrants orders by expires_at ascending, so the first
-	// row for a slug is the one LookupActiveSudoGrantID would have picked.
+	// ListActiveSudoGrants orders by expires_at ascending.
 	if grants, err := db.ListActiveSudoGrants(convID); err == nil && !out.externalSteward {
 		for _, g := range grants {
 			if g == nil {
 				continue
 			}
-			if _, seen := out.sudo[g.Slug]; !seen {
-				out.sudo[g.Slug] = sudoPermSource{ID: g.ID, Slug: g.Slug, ScopeJSON: g.ScopeJSON, Limited: g.UsesLimit > 0}
+			limited := g.UsesLimit > 0
+			if limited && slices.ContainsFunc(out.sudo[g.Slug], func(s sudoPermSource) bool { return s.Limited }) {
+				continue
 			}
+			out.sudo[g.Slug] = append(out.sudo[g.Slug], sudoPermSource{ID: g.ID, Slug: g.Slug, ScopeJSON: g.ScopeJSON,
+				Until: g.ExpiresAt, Limited: limited})
 		}
 	}
 	if overrides, err := db.ListAgentPermissionOverrideRowsForConv(convID); err == nil {
@@ -929,8 +965,13 @@ func resolvePermissionVerdictFrom(src permSources, slug string, defaultAllowed b
 		}
 		defaultAllowed = false
 	}
-	if grant, ok := src.sudo[slug]; ok && grant.ID != 0 {
-		return sudoVerdict(src, slug, grant)
+	if grants := src.sudo[slug]; len(grants) > 0 {
+		// What is below is asked first, so a grant with a use limit goes on
+		// top: a use is spent only where nothing else covers the action.
+		grant := grants[max(0, slices.IndexFunc(grants, func(g sudoPermSource) bool { return g.Limited }))]
+		below := resolvePermissionVerdictFrom(src.withoutSudo(grant.ID), slug, defaultAllowed)
+		return permVerdict{Resolution: permAllow, Source: permSourceSudo, SudoGrantID: grant.ID,
+			ScopeJSON: []string{grant.ScopeJSON}, SudoUntil: grant.Until, Below: &below}
 	}
 	if override, ok := src.override[slug]; ok {
 		if override.Effect == db.PermEffectDeny {
@@ -947,10 +988,23 @@ func resolvePermissionVerdictFrom(src permSources, slug string, defaultAllowed b
 	return permVerdict{Resolution: permUndecided, Source: permSourceNone}
 }
 
-// sudoVerdict is the verdict of a sudo grant over the standing sources in src.
-func sudoVerdict(src permSources, slug string, grant sudoPermSource) permVerdict {
-	return permVerdict{Resolution: permAllow, Source: permSourceSudo, SudoGrantID: grant.ID,
-		ScopeJSON: []string{grant.ScopeJSON}, MasksDeny: src.override[slug].Effect == db.PermEffectDeny}
+// sudoWhere returns the grants that keep accepts, in a map of its own.
+func sudoWhere(grants map[string][]sudoPermSource, keep func(sudoPermSource) bool) map[string][]sudoPermSource {
+	out := make(map[string][]sudoPermSource, len(grants))
+	for slug, list := range grants {
+		for _, grant := range list {
+			if keep(grant) {
+				out[slug] = append(out[slug], grant)
+			}
+		}
+	}
+	return out
+}
+
+// withoutSudo is src with one sudo grant taken out.
+func (src permSources) withoutSudo(id int64) permSources {
+	src.sudo = sudoWhere(src.sudo, func(grant sudoPermSource) bool { return grant.ID != id })
+	return src
 }
 
 // requirePermission gates an endpoint behind a named agent permission.
@@ -1070,11 +1124,19 @@ func scopePinsDimension(r *http.Request, convID, slug string, actx ActionContext
 	if convID == "" || slug == "" {
 		return false
 	}
-	eval := evalPermissionScope(resolvePermissionVerdictForRequest(r, convID, slug), convID, actx)
-	if eval.Unscoped || !eval.Satisfied {
-		return false
+	pinned := false
+	for _, tier := range resolvePermissionVerdictForRequest(r, convID, slug).tiers() {
+		eval := evalPermissionTier(tier, convID, actx)
+		if !eval.Satisfied {
+			continue
+		}
+		// One source that covers the action without the pin is enough.
+		if eval.Unscoped || !eval.MatchedDims[dim] {
+			return false
+		}
+		pinned = true
 	}
-	return eval.MatchedDims[dim]
+	return pinned
 }
 
 func isBulkGroupMemberPermission(slug string) bool {
@@ -1104,12 +1166,10 @@ func resolveRemotePermissionVerdictForActionFrom(r *http.Request, src permSource
 	// Unrestricted peers also admit truly unscoped standing grants. Bind those
 	// grants to this peer before the ordinary scope evaluator sees them.
 	remote := src
-	remote.sudo = map[string]sudoPermSource{}
-	for key, grant := range src.sudo {
-		if scope, err := permissionScopeForEval(grant.ScopeJSON); err == nil && len(scope[ScopeDimPeer]) != 0 {
-			remote.sudo[key] = grant
-		}
-	}
+	remote.sudo = sudoWhere(src.sudo, func(grant sudoPermSource) bool {
+		scope, err := permissionScopeForEval(grant.ScopeJSON)
+		return err == nil && len(scope[ScopeDimPeer]) != 0
+	})
 	remote.override = map[string]overridePermSource{}
 	remote.group = map[string][]string{}
 	bound, _ := json.Marshal(PermissionScope{ScopeDimPeer: []string{actx.RemotePeer}})
@@ -1146,8 +1206,10 @@ func resolveRemotePermissionVerdictForActionFrom(r *http.Request, src permSource
 		}
 	}
 	v := resolvePermissionVerdictFrom(remote, slug, defaultAllowed)
-	if v.Source == permSourceDefault {
-		v.ScopeJSON = []string{string(bound)}
+	for tier := &v; tier != nil; tier = tier.Below {
+		if tier.Source == permSourceDefault {
+			tier.ScopeJSON = []string{string(bound)}
+		}
 	}
 	return v
 }
@@ -1157,18 +1219,13 @@ func resolveRemotePermissionVerdictForActionFrom(r *http.Request, src permSource
 // still need the complete source snapshot to display remote grants.
 func localPermissionSources(src permSources) permSources {
 	local := src
-	local.sudo = map[string]sudoPermSource{}
 	local.override = map[string]overridePermSource{}
 	local.group = map[string][]string{}
 	localScope := func(raw string) bool {
 		scope, err := permissionScopeForEval(raw)
 		return err != nil || len(scope[ScopeDimPeer]) == 0
 	}
-	for slug, sudo := range src.sudo {
-		if localScope(sudo.ScopeJSON) {
-			local.sudo[slug] = sudo
-		}
-	}
+	local.sudo = sudoWhere(src.sudo, func(grant sudoPermSource) bool { return localScope(grant.ScopeJSON) })
 	for slug, override := range src.override {
 		if override.Effect == db.PermEffectDeny || localScope(override.ScopeJSON) {
 			local.override[slug] = override
@@ -1201,10 +1258,8 @@ func resolveRemotePermissionVerdictFrom(src permSources, slug string) permVerdic
 	// Copy only the requested slug. Do not mutate shared source maps: discovery
 	// and audit readers may evaluate local and remote actions from one snapshot.
 	remote := permSources{resolvable: src.resolvable, externalSteward: src.externalSteward,
-		sudo: map[string]sudoPermSource{}, override: map[string]overridePermSource{}, group: map[string][]string{}}
-	if sudo, ok := src.sudo[slug]; ok && hasPeer(sudo.ScopeJSON) {
-		remote.sudo[slug] = sudo
-	}
+		override: map[string]overridePermSource{}, group: map[string][]string{}}
+	remote.sudo = sudoWhere(src.sudo, func(grant sudoPermSource) bool { return grant.Slug == slug && hasPeer(grant.ScopeJSON) })
 	if override, ok := src.override[slug]; ok && (override.Effect == db.PermEffectDeny || hasPeer(override.ScopeJSON)) {
 		remote.override[slug] = override
 	}
@@ -1244,18 +1299,25 @@ func permissionAllowsAction(r *http.Request, convID, perm string, actx ActionCon
 }
 
 func permissionVerdictAllowsBulkGroupAction(v permVerdict, convID, perm string, actx ActionContext) (bool, string, error) {
+	allowed, matched, _, err := evalBulkGroupAction(v, convID, perm, actx)
+	return allowed, matched, err
+}
+
+// evalBulkGroupAction also returns the first sudo grant that some part of an
+// allowed action needs, 0 for none.
+func evalBulkGroupAction(v permVerdict, convID, perm string, actx ActionContext) (bool, string, int64, error) {
 	targets := actx.affectedConvs
 	if targets == nil {
 		g, err := db.GetAgentGroupByName(actx.structuralGroup)
 		if err != nil {
-			return false, "", fmt.Errorf("resolve target group: %w", err)
+			return false, "", 0, fmt.Errorf("resolve target group: %w", err)
 		}
 		if g == nil {
-			return false, "", fmt.Errorf("resolve target group: group %q not found", actx.structuralGroup)
+			return false, "", 0, fmt.Errorf("resolve target group: group %q not found", actx.structuralGroup)
 		}
 		members, err := db.ListAgentGroupMembers(g.ID)
 		if err != nil {
-			return false, "", fmt.Errorf("resolve affected members: %w", err)
+			return false, "", 0, fmt.Errorf("resolve affected members: %w", err)
 		}
 		for _, member := range members {
 			if perm == PermGroupsMembersRetire && sameActor(convID, member.ConvID) {
@@ -1268,20 +1330,21 @@ func permissionVerdictAllowsBulkGroupAction(v permVerdict, convID, perm string, 
 		base := actx
 		base.bulkGroupMemberCoverage = false
 		allowed, matched := permissionVerdictAllowsAction(v, convID, perm, base)
-		return allowed, matched, nil
+		return allowed, matched, evalPermissionScope(v, convID, base).SudoGrantID, nil
 	}
+	var sudoGrantID int64
 	seenGroups := map[string]bool{}
 	for _, target := range targets {
 		groups, err := activeGroupNamesForConvs(target)
 		if err != nil {
-			return false, "", fmt.Errorf("resolve affected groups: %w", err)
+			return false, "", 0, fmt.Errorf("resolve affected groups: %w", err)
 		}
 		if len(groups) == 0 {
-			return false, "", nil
+			return false, "", 0, nil
 		}
 		targetAgent, err := db.AgentIDForConv(target)
 		if err != nil {
-			return false, "", fmt.Errorf("resolve affected agent: %w", err)
+			return false, "", 0, fmt.Errorf("resolve affected agent: %w", err)
 		}
 		for _, group := range groups {
 			candidate := actx
@@ -1291,7 +1354,18 @@ func permissionVerdictAllowsBulkGroupAction(v permVerdict, convID, perm string, 
 			candidate.TargetAgent = targetAgent
 			candidate.targetConv = target
 			if allowed, _ := permissionVerdictAllowsAction(v, convID, perm, candidate); !allowed {
-				return false, "", nil
+				return false, "", 0, nil
+			}
+			if sudoGrantID == 0 {
+				if id := evalPermissionScope(v, convID, candidate).SudoGrantID; id != 0 {
+					confers := false
+					if v.standing().Resolution != permDeny {
+						confers, _ = structuralPermissionMatch(convID, perm, candidate)
+					}
+					if !confers {
+						sudoGrantID = id
+					}
+				}
 			}
 			seenGroups[group] = true
 		}
@@ -1301,7 +1375,7 @@ func permissionVerdictAllowsBulkGroupAction(v permVerdict, convID, perm string, 
 		groups = append(groups, group)
 	}
 	sort.Strings(groups)
-	return true, "group=" + strings.Join(groups, ","), nil
+	return true, "group=" + strings.Join(groups, ","), sudoGrantID, nil
 }
 
 func permissionVerdictAllowsAction(v permVerdict, convID, perm string, actx ActionContext) (bool, string) {
@@ -1313,7 +1387,7 @@ func permissionVerdictAllowsAction(v permVerdict, convID, perm string, actx Acti
 		}
 		// A link's member visibility is structural authority, like a local
 		// group's: an explicit deny still suppresses it.
-		if v.Resolution != permDeny && !v.MasksDeny {
+		if !v.denies(convID, actx) {
 			if l := linkDerivedStatusRead(convID, perm, actx); l != nil {
 				return true, "link:" + l.ID
 			}
@@ -1326,7 +1400,7 @@ func permissionVerdictAllowsAction(v permVerdict, convID, perm string, actx Acti
 		if eval.Satisfied {
 			return true, eval.Matched
 		}
-		if v.MasksDeny {
+		if v.denies(convID, actx) {
 			return false, ""
 		}
 		return structuralPermissionMatch(convID, perm, actx)
@@ -1351,17 +1425,18 @@ func loadBearingSudoGrantID(r *http.Request, convID, perm string, actx ActionCon
 		return 0
 	}
 	effective := resolvePermissionVerdictForRequest(r, convID, perm)
-	if allowed, _ := permissionVerdictAllowsAction(effective, convID, perm, actx); allowed && effective.SudoGrantID > 0 {
-		return effective.SudoGrantID
+	if actx.bulkGroupMemberCoverage && actx.alternatePermission == "" {
+		_, _, id, _ := evalBulkGroupAction(effective, convID, perm, actx)
+		return id
 	}
-	return 0
+	return evalPermissionScope(effective, convID, actx).SudoGrantID
 }
 
 // standingPermissionAllows reports whether the action is allowed with every
 // sudo grant left out.
 func standingPermissionAllows(convID, perm string, actx ActionContext) bool {
 	withoutSudo := loadPermSources(convID)
-	withoutSudo.sudo = map[string]sudoPermSource{}
+	withoutSudo.sudo = nil
 	return permissionAllowedFrom(withoutSudo, convID, perm, actx)
 }
 

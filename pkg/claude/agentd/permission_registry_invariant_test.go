@@ -72,7 +72,7 @@ func TestRequirePermissionRefusesUnregisteredSlugBeforeHumanBypass(t *testing.T)
 func TestGroupsAdminCoversRegisteredGroupAdministrationAndDedicatedDenyWins(t *testing.T) {
 	src := permSources{
 		resolvable: true,
-		sudo:       map[string]sudoPermSource{},
+		sudo:       map[string][]sudoPermSource{},
 		override: map[string]overridePermSource{
 			PermGroupsAdmin: {Effect: db.PermEffectGrant},
 		},

@@ -140,17 +140,18 @@ func taskboardOptionsLockPasses(r *http.Request, g *db.AgentGroup, conv string) 
 	}
 	ctx := ActionContext{Group: g.Name}
 	for _, slug := range []string{PermTaskboardOptionsWrite, PermTaskboardOptionsOwnWrite} {
-		v := resolvePermissionVerdictForRequest(r, conv, slug)
-		if v.Resolution != permAllow {
-			continue
-		}
-		switch v.Source {
-		case permSourceOverride, permSourceGroup, permSourceSudo:
-		default:
-			continue
-		}
-		if eval := evalPermissionScope(v, conv, ctx); eval.Satisfied && !eval.Unscoped {
-			return true, nil
+		for _, tier := range resolvePermissionVerdictForRequest(r, conv, slug).tiers() {
+			if tier.Resolution != permAllow {
+				continue
+			}
+			switch tier.Source {
+			case permSourceOverride, permSourceGroup, permSourceSudo:
+			default:
+				continue
+			}
+			if eval := evalPermissionTier(tier, conv, ctx); eval.Satisfied && !eval.Unscoped {
+				return true, nil
+			}
 		}
 	}
 	return false, nil

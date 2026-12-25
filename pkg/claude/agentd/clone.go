@@ -2360,7 +2360,7 @@ func (co *cloneOrchestration) landIdentity(w http.ResponseWriter) bool {
 	if co.caller != co.target {
 		granter = "system:clone:by=" + auditedCallerWithSudoGrant(co.caller, co.perm,
 			authorizedSudoGrantIDForRequest(co.r))
-	} else if grantID, _ := db.LookupActiveSudoGrantID(co.caller, co.perm); grantID > 0 {
+	} else if grantID := loadBearingSudoGrantID(co.r, co.caller, co.perm, ActionContext{}); grantID > 0 {
 		// Self-clone via sudo: no :by= (it's just the target itself)
 		// but still surface the via-sudo annotation so forensics can
 		// tie the new conv's grants back to the elevation window.
