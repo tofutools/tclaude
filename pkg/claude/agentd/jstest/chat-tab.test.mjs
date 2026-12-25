@@ -70,7 +70,7 @@ test('the list, the channel and a thread beside it', async (t) => {
 
   await harness.act(() => links[1].click());
   await settle();
-  assert.match(root.querySelector('.chat-channel-pane').textContent, /under web · open · 2 members · made by ann.*What is broken.*Nothing here yet/s);
+  assert.match(root.querySelector('.chat-channel-pane').textContent, /under web · open · 2 members, 1 online · made by ann.*What is broken.*Nothing here yet/s);
   await mounted.unmount();
 });
 
