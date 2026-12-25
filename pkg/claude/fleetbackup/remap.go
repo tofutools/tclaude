@@ -40,18 +40,50 @@ func newRemapper(m Manifest, tree, home string, extra map[string]string) (*remap
 	if m.HomeLink != "" {
 		folders[m.HomeLink] = home
 	}
-	// What was a link, or lay elsewhere, is now an ordinary folder at home.
-	for _, r := range m.Roots {
-		if r.Source != filepath.Join(m.Home, filepath.FromSlash(r.Dest)) {
-			folders[r.Source] = filepath.Join(home, filepath.FromSlash(r.Dest))
-		}
-	}
 	maps.Copy(folders, extra)
 	paths, err := NewPathMap(folders)
 	if err != nil {
 		return nil, err
 	}
 	return &remapper{paths: paths, m: m, tree: tree, home: home, changes: map[string]int{}}, nil
+}
+
+// addRoots maps what was a link, or lay outside the home folder, to the
+// ordinary folder it is now. A folder that somebody works in is not mapped:
+// it is a repository of its own, which a harness's folder linked to.
+func (r *remapper) addRoots(known []string) error {
+	folders := map[string]string{}
+	for _, p := range r.paths.pairs {
+		folders[p[0]] = p[1]
+	}
+	for _, root := range r.m.Roots {
+		if root.Source == filepath.Join(r.m.Home, filepath.FromSlash(root.Dest)) || folders[root.Source] != "" ||
+			slices.ContainsFunc(known, func(cwd string) bool { return cwd == root.Source || strings.HasPrefix(cwd, root.Source+"/") }) {
+			continue
+		}
+		folders[root.Source] = filepath.Join(r.home, filepath.FromSlash(root.Dest))
+	}
+	paths, err := NewPathMap(folders)
+	if err != nil {
+		return err
+	}
+	r.paths = paths
+	return nil
+}
+
+// own reports whether a file lies in the unpacked tree itself. The backup may
+// hold links, and what they lead to is not the restore's to change.
+func (r *remapper) own(file string) bool {
+	tree, err := filepath.EvalSymlinks(r.tree)
+	if err != nil {
+		return false
+	}
+	dir, err := filepath.EvalSymlinks(filepath.Dir(file))
+	if err != nil {
+		return false
+	}
+	_, in := inside(tree, dir)
+	return in || dir == tree
 }
 
 func (r *remapper) report() []Change {
@@ -84,14 +116,14 @@ func (r *remapper) stores() []remapStore {
 		if h == nil || h.Backup == nil {
 			continue
 		}
-		for _, store := range h.Backup.Stores() {
+		for def, paths := range h.Backup.Paths {
 			for _, s := range r.m.Stores {
-				if s.Harness == name && s.Default == store.Default {
-					add(s.Dest, store.Paths)
+				if s.Harness == name && s.Default == def {
+					add(s.Dest, paths)
 				}
 			}
 			if len(r.m.Stores) == 0 {
-				add(store.Default, store.Paths)
+				add(def, paths)
 			}
 		}
 	}
@@ -137,10 +169,11 @@ func (r *remapper) files(ctx context.Context, known []string) error {
 func (r *remapper) renameFolders(s remapStore, known []string) error {
 	rel := path.Join(s.dest, s.paths.Folders)
 	dir := r.in(rel)
+	if info, err := os.Lstat(dir); err != nil || !info.IsDir() || !r.own(dir) {
+		return nil //nolint:nilerr // Not in this backup, or a link out of it.
+	}
 	entries, err := os.ReadDir(dir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	} else if err != nil {
+	if err != nil {
 		return err
 	}
 	names := map[string]string{}
@@ -241,6 +274,9 @@ func folderOf(dir string, name func(string) string) string {
 // links points absolute links to the new places.
 func (r *remapper) links() error {
 	for _, dest := range r.m.destinations() {
+		if _, err := os.Lstat(r.in(dest)); err != nil || !r.own(r.in(dest)) {
+			continue
+		}
 		err := filepath.WalkDir(r.in(dest), func(file string, d fs.DirEntry, err error) error {
 			if errors.Is(err, fs.ErrNotExist) {
 				return nil
@@ -298,7 +334,11 @@ func (r *remapper) storeFiles(ctx context.Context, s remapStore) error {
 	}
 	for _, rel := range slices.Sorted(maps.Keys(s.paths.Records)) {
 		fields := s.paths.Records[rel]
-		err := filepath.WalkDir(filepath.Join(base, filepath.FromSlash(rel)), func(file string, d fs.DirEntry, err error) error {
+		top := filepath.Join(base, filepath.FromSlash(rel))
+		if _, err := os.Lstat(top); err != nil || !r.own(top) {
+			continue
+		}
+		err := filepath.WalkDir(top, func(file string, d fs.DirEntry, err error) error {
 			if errors.Is(err, fs.ErrNotExist) {
 				return nil
 			} else if err != nil {
@@ -352,7 +392,7 @@ func (r *remapper) yaml(raw string) (string, bool) {
 
 func (r *remapper) edit(file string, change func(string) (string, bool)) error {
 	info, err := os.Lstat(file)
-	if errors.Is(err, fs.ErrNotExist) || err == nil && !info.Mode().IsRegular() {
+	if errors.Is(err, fs.ErrNotExist) || err == nil && (!info.Mode().IsRegular() || !r.own(file)) {
 		return nil
 	} else if err != nil {
 		return err
@@ -526,6 +566,9 @@ func (r *remapper) harnessDatabase(ctx context.Context, dest string) error {
 		if strings.HasPrefix(dest, s.dest+"/") {
 			jsonColumns = append(jsonColumns, s.paths.JSONColumns...)
 		}
+	}
+	if !r.own(r.in(dest)) {
+		return errors.New("a link leads out of the backup")
 	}
 	d, err := openReadWrite(r.in(dest))
 	if err != nil {

@@ -997,8 +997,11 @@ func runServe(p *serveParams) error {
 
 	quit := newQuitter()
 	configureSelfUpdateRestart(quit.signal)
-	// After the restart hook: update_on_start may apply and restart.
-	startSelfUpdateScheduler()
+	// After the restart hook: update_on_start may apply and restart. Not on a
+	// held machine: an update may start what the hold keeps still.
+	if !restorehold.Held() {
+		startSelfUpdateScheduler()
+	}
 	defer stopSelfUpdateScheduler()
 	// A self-update or a moved binary leaves a managed app launcher naming
 	// the old one; rewrite it now that this binary runs.

@@ -109,6 +109,7 @@ func printReport(out io.Writer, r *fleetbackup.RestoreReport, preview bool) {
 	if r.SetAside != "" {
 		fmt.Fprintf(out, "The unused ~/.tclaude that was there is now %s.\n", r.SetAside)
 	}
+	printList(out, "An earlier restore was interrupted. What it had put in place is now here, and you can\ndelete it if you have not worked in it:", r.Interrupted)
 	var changes []string
 	for _, c := range r.Changes {
 		changes = append(changes, fmt.Sprintf("%-50s %d", c.Where, c.Count))

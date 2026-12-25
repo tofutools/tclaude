@@ -16,6 +16,8 @@ const (
 	fleetBackupTick = time.Minute
 	// fleetBackupRetry bounds the wait after a failed backup.
 	fleetBackupRetry = 10 * time.Minute
+	// fleetBackupLimit ends a backup that hangs, on a dead network share say.
+	fleetBackupLimit = 6 * time.Hour
 )
 
 // openFleetBackupStore is replaced in tests.
@@ -33,19 +35,32 @@ func startFleetBackup(stop <-chan struct{}) {
 	go func() {
 		t := time.NewTicker(fleetBackupTick)
 		defer t.Stop()
+		// A backup that hangs must not keep the operator from hearing of it.
+		running := make(chan struct{}, 1)
 		for {
 			select {
 			case <-stop:
 				return
 			case now := <-t.C:
-				runFleetBackupTick(ctx, now)
+				tellAboutFleetBackup(now)
+				select {
+				case running <- struct{}{}:
+					go func() {
+						defer func() { <-running }()
+						runDueFleetBackup(ctx, now)
+					}()
+				default:
+				}
 			}
 		}
 	}()
 }
 
 // RunFleetBackupTickForTest runs one tick of the schedule.
-func RunFleetBackupTickForTest(now time.Time) { runFleetBackupTick(context.Background(), now) }
+func RunFleetBackupTickForTest(now time.Time) {
+	runDueFleetBackup(context.Background(), now)
+	tellAboutFleetBackup(now)
+}
 
 // SetFleetBackupStoreForTest replaces the repository.
 func SetFleetBackupStoreForTest(store fleetbackup.Store) (restore func()) {
@@ -54,16 +69,22 @@ func SetFleetBackupStoreForTest(store fleetbackup.Store) (restore func()) {
 	return func() { openFleetBackupStore = old }
 }
 
-func runFleetBackupTick(ctx context.Context, now time.Time) {
+// fleetBackupSettings are the settings of a schedule that is on.
+func fleetBackupSettings() (config.BackupConfig, bool) {
 	if restorehold.Held() {
-		return
+		return config.BackupConfig{}, false
 	}
 	cfg, err := config.Load()
 	if err != nil {
-		return // Not a guess about where the operator's data goes.
+		return config.BackupConfig{}, false // Not a guess about where the operator's data goes.
 	}
 	b := cfg.BackupSettings()
-	if !b.Enabled {
+	return b, b.Enabled
+}
+
+func runDueFleetBackup(ctx context.Context, now time.Time) {
+	b, on := fleetBackupSettings()
+	if !on {
 		return
 	}
 	state, err := fleetbackup.LoadState()
@@ -75,9 +96,20 @@ func runFleetBackupTick(ctx context.Context, now time.Time) {
 		wait = min(wait, fleetBackupRetry)
 	}
 	if now.Sub(state.LastAttempt) >= wait {
-		state = runFleetBackup(ctx, b)
+		ctx, cancel := context.WithTimeout(ctx, fleetBackupLimit)
+		defer cancel()
+		runFleetBackup(ctx, b)
 	}
-	if ctx.Err() != nil || state.Notified {
+}
+
+// tellAboutFleetBackup tells the operator once when backups fail or stay out.
+func tellAboutFleetBackup(now time.Time) {
+	b, on := fleetBackupSettings()
+	if !on {
+		return
+	}
+	state, err := fleetbackup.LoadState()
+	if err != nil || state.Notified {
 		return
 	}
 	problem := fleetbackup.Overdue(b, state, now)
@@ -96,7 +128,7 @@ func runFleetBackupTick(ctx context.Context, now time.Time) {
 	}
 }
 
-func runFleetBackup(ctx context.Context, b config.BackupConfig) fleetbackup.State {
+func runFleetBackup(ctx context.Context, b config.BackupConfig) {
 	store, err := openFleetBackupStore(b)
 	if err != nil {
 		store = fleetbackup.Unavailable(err)
@@ -105,12 +137,10 @@ func runFleetBackup(ctx context.Context, b config.BackupConfig) fleetbackup.Stat
 	switch {
 	case errors.Is(err, fleetbackup.ErrRunning):
 		// By hand, or by another process: its result is recorded as usual.
-		state, _ = fleetbackup.LoadState()
 	case err != nil:
 		slog.Warn("backup failed", "failures", state.Failures, "error", err)
 	default:
 		slog.Info("backup done", "snapshot", state.Snapshot, "files", state.Files,
 			"added_bytes", state.Added, "seconds", state.Seconds, "warnings", len(state.Warnings))
 	}
-	return state
 }

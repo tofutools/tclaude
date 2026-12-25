@@ -68,6 +68,9 @@ you get one message in **Messages**. `tclaude backup status` then exits with 1.
 - Harness logins, including the copies tclaude makes for sandboxed agents.
   Log in again on a new machine.
 - Anything in the macOS keychain.
+- Folders that a link inside a harness's folder leads to. `tclaude backup status`
+  names one when there are any. A linked skills folder or `CLAUDE.md` itself is
+  in.
 - Uncommitted or unpushed work in your repositories and worktrees, unless they
   are in an extra folder.
 - Codex's logs and `thread_history_*.sqlite`. The conversations themselves are
@@ -128,4 +131,9 @@ keep the paths they were written with, and so do your own scripts and skills.
   anything; use `--home` with a folder on a case-sensitive volume.
 - An agent's sandbox is worked out again when it is resumed. If this machine
   cannot provide it, the agent does not start.
+- An interrupted restore can be run again. What it had already put in place is
+  moved to a folder that the next run names.
+- A `tclaude-hub` on the old machine is a program of its own, and the hold does
+  not cover it. Its data is in the backup; start it only when the old one is
+  gone.
 - An older tclaude does not know the hold. Do not install one on a held machine.

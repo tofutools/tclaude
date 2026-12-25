@@ -35,12 +35,14 @@ var plantedLogins = []string{
 	".codex/auth.json",
 	".copilot/config.json",
 	".copilot/mcp-oauth-tokens.json",
+	".copilot/mcp-oauth-config/server.json",
 	".gemini/oauth_creds.json",
 	".gemini/google_accounts.json",
 	".gemini/gemini-credentials.json",
 	".gemini/mcp-oauth-tokens.json",
 	".gemini/mcp-oauth-tokens-v2.json",
 	".gemini/.env",
+	".gemini/a2a-oauth-tokens.json",
 	".pi/agent/auth.json",
 	".pi/agent/mcp-auth.json",
 	".pi/agent/oauth.json",
@@ -52,6 +54,7 @@ var plantedLogins = []string{
 	".tclaude/data/pi-walled-agents/host/conv/auth.json",
 	".tclaude/api/codex/agt_1/auth.json",
 	".tclaude/data/claude-subscription.token",
+	".tclaude/data/launch-scripts/1.sh",
 	".tclaude/data/harness-operations/credential-backups/b1.json",
 }
 

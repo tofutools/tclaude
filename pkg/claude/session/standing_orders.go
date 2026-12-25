@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/restorehold"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/standingorders"
 )
@@ -52,7 +53,7 @@ func standingOrderTriggerFor(input HookCallbackInput) string {
 // the message path instead; this function reports that case honestly through
 // the ledger rather than pretending the hook covered it.
 func standingOrderResponse(ctx context.Context, input HookCallbackInput, envSessionID string) HookResponse {
-	if input.StandingOrderOrigin {
+	if input.StandingOrderOrigin || restorehold.Held() {
 		return HookResponse{}
 	}
 	trigger := standingOrderTriggerFor(input)

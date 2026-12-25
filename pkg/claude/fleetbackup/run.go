@@ -43,6 +43,8 @@ type Manifest struct {
 	OS       string `json:"os,omitempty"`
 	// Stores are the harnesses' directories.
 	Stores []ManifestStore `json:"stores,omitempty"`
+	// Links are more places in the home folder for the same roots.
+	Links []Link `json:"links,omitempty"`
 	// Folders are where agents and groups work.
 	Folders []WorkFolder `json:"folders,omitempty"`
 }
@@ -166,7 +168,7 @@ func Run(ctx context.Context, cfg config.BackupConfig, store Store) (State, erro
 	state.LastAttempt = start
 	res, warnings, err := backupOnce(ctx, cfg, store)
 	if err != nil {
-		if ctx.Err() == nil {
+		if !errors.Is(ctx.Err(), context.Canceled) { // Reaching a time limit is a failure.
 			state.Failures++
 			state.LastError = err.Error()
 			if state.FirstFailure.IsZero() {
@@ -217,7 +219,7 @@ func backupOnce(ctx context.Context, cfg config.BackupConfig, store Store) (Back
 	}
 	manifest := Manifest{
 		Version: manifestVersion, Time: time.Now(), Host: host, Home: plan.Home,
-		Tclaude: buildversion.AppVersion(), Roots: plan.Roots, Stores: plan.Stores, OS: runtime.GOOS,
+		Tclaude: buildversion.AppVersion(), Roots: plan.Roots, Stores: plan.Stores, Links: plan.Links, OS: runtime.GOOS,
 	}
 	if u, err := user.Current(); err == nil {
 		manifest.User = u.Username
@@ -227,20 +229,23 @@ func backupOnce(ctx context.Context, cfg config.BackupConfig, store Store) (Back
 	}
 	for _, db := range plan.Databases {
 		target := filepath.Join(stage, filepath.FromSlash(db.Dest))
-		if err := copyDatabase(ctx, db.Source, target); err != nil {
+		err := copyDatabase(ctx, db.Source, target)
+		if err == nil && db.Dest != mainDatabase {
+			err = emptyColumns(ctx, target, plan.Secrets)
+		}
+		if err != nil {
 			if db.Dest == mainDatabase || ctx.Err() != nil {
 				return BackupResult{}, nil, err
 			}
-			// A harness's own database: the file as it is beats nothing, and
-			// must not cost the operator the rest.
+			// A harness's own database must not cost the operator the rest. It
+			// is left out rather than taken as it is, logins included.
 			_ = os.Remove(target)
-			plan.warnf("%v; its file is backed up as it is", err)
+			plan.warnf("%v; it is not in this backup", err)
+			excludeDatabase(plan, db.Source)
 			continue
 		}
 		manifest.Databases = append(manifest.Databases, db.Dest)
-		for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
-			plan.exclude(db.Source+suffix, false)
-		}
+		excludeDatabase(plan, db.Source)
 	}
 	if manifest.Folders, err = foldersIn(ctx, filepath.Join(stage, filepath.FromSlash(mainDatabase))); err != nil {
 		plan.warnf("the agents' working folders are not described in the backup: %v", err)
@@ -268,6 +273,12 @@ func backupOnce(ctx context.Context, cfg config.BackupConfig, store Store) (Back
 		plan.warnf("%d files could not be read, such as: %s", len(res.Problems), firstOf(res.Problems))
 	}
 	return res, plan.Warnings, nil
+}
+
+func excludeDatabase(plan *Plan, file string) {
+	for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
+		plan.exclude(file+suffix, false)
+	}
 }
 
 func foldersIn(ctx context.Context, database string) ([]WorkFolder, error) {

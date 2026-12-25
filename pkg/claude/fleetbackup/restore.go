@@ -3,6 +3,7 @@ package fleetbackup
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -53,6 +54,9 @@ type RestoreReport struct {
 	// MissingFolders are folders agents and groups work in that are not on
 	// this machine.
 	MissingFolders []MissingFolder
+	// Interrupted are folders with what an earlier restore, which was
+	// stopped half-way, had put in place.
+	Interrupted []string
 	// OpenRuns are process runs that were under way, as "id (template)".
 	OpenRuns []string
 	// BrokenLinks point to something that was not in the backup.
@@ -133,6 +137,10 @@ func Restore(ctx context.Context, store Store, opts RestoreOptions) (*RestoreRep
 			return nil, fmt.Errorf("backup %s names %q, which is not inside a home folder", snap.ID, dest)
 		}
 	}
+	aside, err := earlierRestores(home, opts.Preview)
+	if err != nil {
+		return nil, err
+	}
 	if err := refuseUsedHome(ctx, home, m); err != nil {
 		return nil, err
 	}
@@ -141,13 +149,18 @@ func Restore(ctx context.Context, store Store, opts RestoreOptions) (*RestoreRep
 	if opts.Preview {
 		parent = "" // The system's place for temporary files.
 	}
-	work, err := os.MkdirTemp(parent, ".tclaude-restore-")
+	work, err := os.MkdirTemp(parent, restorePrefix)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = os.RemoveAll(work) }()
+	lock := flock.New(filepath.Join(work, restoreLock))
+	if err := lock.Lock(); err != nil {
+		return nil, err
+	}
+	defer func() { _ = lock.Unlock() }()
 	tree := filepath.Join(work, "home")
-	report := &RestoreReport{Snapshot: snap, Manifest: m, Home: home}
+	report := &RestoreReport{Snapshot: snap, Manifest: m, Home: home, Interrupted: aside}
 	change, err := newRemapper(m, tree, home, opts.Map)
 	if err != nil {
 		return nil, err
@@ -166,13 +179,13 @@ func Restore(ctx context.Context, store Store, opts RestoreOptions) (*RestoreRep
 		m.Databases = []string{mainDatabase}
 		err = store.Restore(ctx, snap.ID, "", []string{stageDir}, tree)
 	} else {
-		err = unpack(ctx, store, snap.ID, m, work, tree, report)
+		err = unpack(ctx, store, snap.ID, m, work, change, report)
 	}
 	if err != nil {
 		return nil, err
 	}
 	say("Checking the databases")
-	if err := placeDatabases(ctx, m, tree); err != nil {
+	if err := placeDatabases(ctx, m, change); err != nil {
 		return nil, err
 	}
 	if !change.paths.Same() {
@@ -193,6 +206,18 @@ func Restore(ctx context.Context, store Store, opts RestoreOptions) (*RestoreRep
 	if opts.Preview {
 		report.MissingFolders = missingFolders(folders, change.paths)
 		return report, nil
+	}
+	for _, l := range m.Links {
+		at := change.in(l.Dest)
+		if err := os.MkdirAll(filepath.Dir(at), 0o700); err != nil {
+			return nil, err
+		}
+		if !change.own(at) {
+			return nil, fmt.Errorf("restore %s: a link leads out of the backup", l.Dest)
+		}
+		if err := os.Symlink(filepath.Join(home, filepath.FromSlash(l.To)), at); err != nil {
+			return nil, err
+		}
 	}
 	hold := restorehold.Info{RestoredAt: time.Now(), BackupTime: m.Time, Host: m.Host, Snapshot: snap.ID}
 	if err := restorehold.Write(filepath.Join(tree, tclaudeDir, "data"), hold); err != nil {
@@ -266,11 +291,91 @@ func (m Manifest) destinations() []string {
 	for _, d := range m.Databases {
 		all = append(all, path.Clean(d))
 	}
+	for _, l := range m.Links {
+		all = append(all, path.Clean(l.Dest))
+	}
 	all = uniq(all)
 	outer := slices.DeleteFunc(slices.Clone(all), func(d string) bool {
 		return slices.ContainsFunc(all, func(o string) bool { return strings.HasPrefix(d, o+"/") })
 	})
 	return append(slices.DeleteFunc(outer, func(d string) bool { return d == tclaudeDir }), tclaudeDir)
+}
+
+const (
+	restorePrefix = ".tclaude-restore-"
+	// restoreLock is held while a restore works in its folder, and
+	// restoreMoves lists, from just before the first move, what goes where.
+	restoreLock  = "lock"
+	restoreMoves = "moves.json"
+	setAside     = "interrupted-restore-"
+)
+
+// earlierRestores clears up after restores that were killed. One that was
+// still unpacking leaves only its own copy, which is removed. One that was
+// moving things into place is taken back, and what it had put there is kept,
+// because somebody may have used it since.
+func earlierRestores(home string, preview bool) ([]string, error) {
+	dirs, err := filepath.Glob(filepath.Join(escapeGlob(home), restorePrefix+"*"))
+	if err != nil || preview {
+		return nil, err
+	}
+	var kept []string
+	for _, dir := range dirs {
+		if info, err := os.Lstat(dir); err != nil || !info.IsDir() {
+			continue
+		}
+		lock := flock.New(filepath.Join(dir, restoreLock))
+		if free, err := lock.TryLock(); err != nil {
+			return nil, err
+		} else if !free {
+			return nil, errors.New("another restore is running")
+		}
+		_ = lock.Unlock()
+		raw, err := os.ReadFile(filepath.Join(dir, restoreMoves))
+		if errors.Is(err, os.ErrNotExist) {
+			if err := os.RemoveAll(dir); err != nil {
+				return nil, err
+			}
+			continue
+		} else if err != nil {
+			return nil, err
+		}
+		// ~/.tclaude goes last: with it in place, that restore was complete.
+		if _, err := os.Lstat(filepath.Join(dir, "home", tclaudeDir)); errors.Is(err, os.ErrNotExist) {
+			if err := os.RemoveAll(dir); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		var dests []string
+		if err := json.Unmarshal(raw, &dests); err != nil {
+			return nil, fmt.Errorf("an earlier restore was interrupted, and its record %s cannot be read: %w", filepath.Join(dir, restoreMoves), err)
+		}
+		for _, dest := range dests {
+			if !filepath.IsLocal(filepath.FromSlash(dest)) {
+				return nil, fmt.Errorf("%s names %q", filepath.Join(dir, restoreMoves), dest)
+			}
+			from, to := filepath.Join(home, filepath.FromSlash(dest)), filepath.Join(dir, "home", filepath.FromSlash(dest))
+			if _, err := os.Lstat(to); err == nil {
+				continue // It had not been moved yet.
+			}
+			if _, err := os.Lstat(from); err != nil {
+				continue
+			}
+			if err := os.MkdirAll(filepath.Dir(to), 0o700); err != nil {
+				return nil, err
+			}
+			if err := os.Rename(from, to); err != nil {
+				return nil, fmt.Errorf("take back an interrupted restore: %w", err)
+			}
+		}
+		aside := filepath.Join(home, setAside+time.Now().Format("20060102-150405"))
+		if err := os.Rename(dir, aside); err != nil {
+			return nil, err
+		}
+		kept = append(kept, aside)
+	}
+	return kept, nil
 }
 
 // refuseUsedHome fails when the home folder already holds something the
@@ -334,7 +439,8 @@ func unusedTclaude(ctx context.Context, home string) error {
 	return nil
 }
 
-func unpack(ctx context.Context, store Store, snapshot string, m Manifest, work, tree string, report *RestoreReport) error {
+func unpack(ctx context.Context, store Store, snapshot string, m Manifest, work string, change *remapper, report *RestoreReport) error {
+	tree := change.tree
 	var inPlace []string
 	var moved []Root
 	for _, r := range m.Roots {
@@ -359,6 +465,9 @@ func unpack(ctx context.Context, store Store, snapshot string, m Manifest, work,
 		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 			return err
 		}
+		if !change.own(target) {
+			return fmt.Errorf("restore %s: a link leads out of the backup", r.Dest)
+		}
 		if err := os.Rename(filepath.Join(out, base), target); err != nil {
 			return fmt.Errorf("restore %s: %w", r.Dest, err)
 		}
@@ -369,7 +478,8 @@ func unpack(ctx context.Context, store Store, snapshot string, m Manifest, work,
 
 // placeDatabases moves the consistent copies from the stage to where they
 // belong, and checks them.
-func placeDatabases(ctx context.Context, m Manifest, tree string) error {
+func placeDatabases(ctx context.Context, m Manifest, change *remapper) error {
+	tree := change.tree
 	if !slices.Contains(m.Databases, mainDatabase) {
 		return errors.New("the backup has no tclaude database")
 	}
@@ -386,6 +496,9 @@ func placeDatabases(ctx context.Context, m Manifest, tree string) error {
 		to := filepath.Join(tree, filepath.FromSlash(dest))
 		if err := os.MkdirAll(filepath.Dir(to), 0o700); err != nil {
 			return err
+		}
+		if !change.own(to) {
+			return fmt.Errorf("%s in the backup: a link leads out of it", dest)
 		}
 		if err := os.Rename(from, to); err != nil {
 			return err
@@ -439,6 +552,9 @@ func settle(ctx context.Context, change *remapper, report *RestoreReport) ([]Wor
 		if err != nil {
 			return nil, err
 		}
+	}
+	if err := change.addRoots(known); err != nil {
+		return nil, err
 	}
 	if err := change.files(ctx, uniq(known)); err != nil {
 		return nil, err
@@ -503,6 +619,13 @@ func moveIntoPlace(home, tree string, m Manifest, report *RestoreReport) (err er
 			err = errors.Join(err, os.Rename(mv.to, mv.from))
 		}
 	}()
+	raw, err := json.Marshal(m.destinations())
+	if err != nil {
+		return err
+	}
+	if err := writeFileAtomic(filepath.Join(filepath.Dir(tree), restoreMoves), raw); err != nil {
+		return err
+	}
 	for _, dest := range m.destinations() {
 		from, to := filepath.Join(tree, filepath.FromSlash(dest)), filepath.Join(home, filepath.FromSlash(dest))
 		if _, err := os.Lstat(from); errors.Is(err, os.ErrNotExist) {

@@ -39,11 +39,22 @@ type Root struct {
 	Source string `json:"source"`
 }
 
+// Link is a second place for what a root already holds: two harnesses may
+// share a folder through links. A restore makes it a link to that root.
+type Link struct {
+	Dest string `json:"dest"`
+	To   string `json:"to"`
+}
+
 // Plan is what one backup copies.
 type Plan struct {
 	Home string
 	// Roots are what restic is given, the stage included (through .tclaude).
 	Roots []Root
+	// Links are more places for the same roots.
+	Links []Link
+	// Secrets are columns to empty in the copies of harness databases.
+	Secrets []string
 	// Stores are the harnesses' directories, whole or in part among Roots.
 	Stores []ManifestStore
 	// Databases are live SQLite files. Each is copied into the stage and its
@@ -53,6 +64,8 @@ type Plan struct {
 	Excludes []string
 	// Warnings say what could not be planned.
 	Warnings []string
+
+	outside []string // links to folders that are not backed up
 }
 
 // tclaudeExcludes are the parts of ~/.tclaude that are rebuilt, only mean
@@ -61,6 +74,8 @@ var tclaudeExcludes = []string{
 	"data/updates", "data/profiles", "data/knowledge", "data/pane-input-locks",
 	"data/human-message-files/.incoming", "data/output.log*", "data/debug.log*",
 	"data/agentd.lock", "data/db.sqlite*", "data/backup", "data/one-shot",
+	// A launch script may hold the daemon's environment, API keys included.
+	"data/launch-scripts", "data/exit-launch", "data/spawn-readiness", "data/opencode-launch-handshakes",
 	"data/claude-subscription.token", "data/.claude-subscription-*",
 	"data/harness-operations/credential-backups", "db.sqlite*",
 }
@@ -93,6 +108,7 @@ func BuildPlan(cfg config.BackupConfig) (*Plan, error) {
 			continue
 		}
 		loginNames = append(loginNames, h.Backup.LoginFiles...)
+		p.Secrets = append(p.Secrets, h.Backup.SecretColumns...)
 		for _, store := range h.Backup.Stores() {
 			dir, err := filepath.EvalSymlinks(store.Dir)
 			if errors.Is(err, os.ErrNotExist) {
@@ -144,6 +160,9 @@ func BuildPlan(cfg config.BackupConfig) (*Plan, error) {
 				p.Databases = append(p.Databases, db)
 			}
 		}
+	}
+	if n := len(p.outside); n > 0 {
+		p.warnf("%d links lead to folders that are not backed up, such as %s", n, p.outside[0])
 	}
 	// A repository inside a backed-up folder must not back up itself.
 	if repo := localRepository(cfg.Repository); repo != "" {
@@ -210,6 +229,9 @@ func (p *Plan) addRoot(dest, file string) {
 	}
 	for _, r := range p.Roots {
 		if r.Source == real {
+			if r.Dest != dest {
+				p.Links = append(p.Links, Link{Dest: dest, To: r.Dest})
+			}
 			return
 		}
 		if r.Dest == dest {
@@ -281,6 +303,9 @@ func (p *Plan) findDatabases(root Root) []Root {
 			}
 			return nil
 		}
+		if d.Type()&os.ModeSymlink != 0 && root.Dest != tclaudeDir && !filter.Excluded(file) {
+			p.noteLink(file)
+		}
 		ext := filepath.Ext(file)
 		if !d.Type().IsRegular() || (ext != ".db" && ext != ".sqlite") || filter.Excluded(file) || !isSQLite(file) {
 			return nil
@@ -296,6 +321,23 @@ func (p *Plan) findDatabases(root Root) []Root {
 		p.warnf("%s: %v", root.Source, err)
 	}
 	return found
+}
+
+// noteLink remembers a link to a folder that no root holds.
+func (p *Plan) noteLink(file string) {
+	real, err := filepath.EvalSymlinks(file)
+	if err != nil {
+		return // Broken here too.
+	}
+	if info, err := os.Stat(real); err != nil || !info.IsDir() {
+		return
+	}
+	for _, r := range p.Roots {
+		if _, in := inside(r.Source, real); in || r.Source == real {
+			return
+		}
+	}
+	p.outside = append(p.outside, file)
 }
 
 func isSQLite(file string) bool {

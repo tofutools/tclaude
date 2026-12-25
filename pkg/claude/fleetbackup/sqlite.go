@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"golang.org/x/sys/unix"
 	_ "modernc.org/sqlite"
@@ -52,6 +53,33 @@ func copyDatabase(ctx context.Context, source, target string) error {
 		return fmt.Errorf("the copy of %s: %w", source, err)
 	}
 	return os.Chmod(target, 0o600)
+}
+
+// emptyColumns removes the values of "table.column"s from a copy, also from
+// its free space. Tables the database does not have are fine.
+func emptyColumns(ctx context.Context, file string, columns []string) error {
+	d, err := openReadWrite(file)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = d.Close() }()
+	if _, err := d.ExecContext(ctx, "PRAGMA secure_delete = ON"); err != nil {
+		return err
+	}
+	for _, c := range columns {
+		table, column, _ := strings.Cut(c, ".")
+		var n int
+		if err := d.QueryRowContext(ctx, "SELECT count(*) FROM pragma_table_info(?) WHERE name = ?", table, column).Scan(&n); err != nil {
+			return err
+		}
+		if n == 0 {
+			continue
+		}
+		if _, err := d.ExecContext(ctx, fmt.Sprintf("UPDATE %s SET %s = ''", quoteName(table), quoteName(column))); err != nil {
+			return fmt.Errorf("take the logins out of %s: %w", c, err)
+		}
+	}
+	return nil
 }
 
 func checkDatabase(ctx context.Context, file, pragma string) error {

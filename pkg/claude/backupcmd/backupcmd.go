@@ -47,7 +47,7 @@ var errOperatorOnly = errors.New("tclaude backup is for the operator; run it in 
 
 // command runs one subcommand's body with an interruptible context.
 func command(cmd *cobra.Command, body func(ctx context.Context, out io.Writer) error) {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
 	err := errOperatorOnly
 	if !agentipc.ManagedAgentProcess() {
