@@ -27,11 +27,14 @@ export function createChatAPI({ fetchImpl } = {}) {
     // thread up to an answer, { post }. It answers the channel as it is then.
     read: async (what) => (await send('POST', 'read', what)).channel,
     createChannel: (channel) => send('POST', 'channels', channel),
+    // The operator joins and leaves as 'me'.
     invite: (channel, agent) => send('POST', 'members', { channel, agent }),
     // unread is what is new in a group: its newest conversations, and the channels
     // with the number to mark each read up to.
     unread: (group) => get('unread', { group }),
-    channels: async () => (await get('channels')).channels || [],
+    leave: (channel) => requestJSON(url('members', { channel, agent: 'me' }), { method: 'DELETE', fetchImpl }),
+    // With along, also the channels that the operator is not in.
+    channels: async (along = false) => (await get('channels', along ? { along: 1 } : {})).channels || [],
     history: async (channel, at) => {
       const answer = await get('history', { channel, ...page(at) }).catch((error) => {
         // A direct message with an agent that nobody has written in yet.

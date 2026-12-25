@@ -8,7 +8,7 @@
 
 import { batch, computed, effect, signal, untracked } from '@preact/signals';
 import { createFeed } from './chat-tab-feed.js';
-import { CHAT_LIST, CHAT_PAGES, CHAT_WAITING, chatLocation, directWith, firstChannel, firstNew } from './chat-tab-model.js';
+import { CHAT_LIST, CHAT_PAGES, CHAT_WAITING, chatLocation, directWith, firstChannel, firstNew, ownChannels } from './chat-tab-model.js';
 
 export const POLL_MS = 2000;
 export const NARROW = '(max-width: 1050px)';
@@ -19,6 +19,9 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   const channelFeed = signal(null);
   const threadFeed = signal(null);
   const waiting = signal({ phase: 'loading', error: null, rows: [], more: false });
+  // along is whether the list has what the operator is not in too. It starts off
+  // with every load of the page.
+  const along = signal(false);
   const page = signal(''); // CHAT_LIST or CHAT_WAITING, when no channel is open
   const versions = new Map();
   const shown = signal(false);
@@ -100,13 +103,23 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     }
   };
 
+  // noteLeft reads the open channel again when it went from the list: it was left
+  // in another window.
+  const noteLeft = () => {
+    const { channel } = open.peek();
+    const feed = channelFeed.peek();
+    const has = feed?.view.peek().channel;
+    if (has?.id === channel && has.version && !has.along && !has.read_only && !list.peek().channels.some((entry) => entry.id === channel)) void feed.reread();
+  };
   const readList = async () => {
     try {
-      const channels = await api.channels();
-      list.value = { phase: 'ready', error: null, channels };
+      const read = await api.channels(along.peek());
+      const channels = along.peek() ? read : ownChannels(read);
+      list.value = { phase: 'ready', error: null, channels, along: along.peek() };
       stale = false;
       takeVersions(channels.map((channel) => [channel.id, channel.version]));
       if (shown.peek()) settle();
+      noteLeft();
       void tellRead();
     } catch (error) {
       list.value = { ...list.peek(), error, phase: list.peek().phase === 'ready' ? 'ready' : 'error' };
@@ -144,7 +157,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   const settle = () => {
     rename();
     if (open.peek().channel || page.peek()) return;
-    const first = firstChannel(list.peek().channels, remember.get());
+    const first = firstChannel(ownChannels(list.peek().channels), remember.get());
     if (first) show({ channel: first }, { correction: true });
   };
 
@@ -188,6 +201,18 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     list,
     open,
     page,
+    along,
+    // setAlong shows or hides what the operator is not in, at once, and closes it
+    // when it is hidden.
+    setAlong(on) {
+      along.value = on;
+      if (!on) {
+        const { channel } = open.peek();
+        if (list.peek().channels.some((entry) => entry.id === channel && entry.along)) show({ page: CHAT_LIST });
+        list.value = { ...list.peek(), along: false, channels: ownChannels(list.peek().channels) };
+      }
+      return loadList();
+    },
     waiting,
     narrow,
     fresh,

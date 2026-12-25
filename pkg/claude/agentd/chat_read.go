@@ -57,14 +57,27 @@ type chatUnreadThreadJSON struct {
 	ReadSeq int64 `json:"read_seq"`
 }
 
-// addChatUnread adds what is new to the channels' rows: to one, or with
-// channelID "" to those of a list.
+// addChatUnread adds to the channels' rows what is new, or that the operator is
+// not in them: to one, or with channelID "" to those of a list.
 func addChatUnread(by chatCaller, channelID string, rows []chatChannelJSON) error {
 	unread, err := db.ChatUnreadOf(by.ID, channelID)
 	if err != nil {
 		return err
 	}
+	var in db.ChatPlaces
+	if by.operator() {
+		if in, err = db.ChatPlacesOf(by.ID); err != nil {
+			return err
+		}
+	}
 	for i := range rows {
+		// An agent's list has only what it can read.
+		if by.operator() {
+			rows[i].Along = chatAlongRow(rows[i], in)
+		}
+		if rows[i].Along != "" {
+			continue
+		}
 		u := unread[rows[i].ID]
 		if u == nil {
 			u = &db.ChatUnread{}
@@ -82,6 +95,24 @@ func addChatUnread(by chatCaller, channelID string, rows []chatChannelJSON) erro
 		rows[i].Unread = out
 	}
 	return nil
+}
+
+// chatAlong is chatChannelJSON.Along: how the operator, who is in those places,
+// reads the channel along, or "" when they are in it.
+func chatAlong(c *db.ChatChannel, in db.ChatPlaces) string {
+	return chatAlongRow(chatChannelJSON{ID: c.ID, Kind: c.Kind, Private: c.Private}, in)
+}
+
+func chatAlongRow(c chatChannelJSON, in db.ChatPlaces) string {
+	switch {
+	case in.Left[c.ID]:
+		return "left"
+	case in.Stored[c.ID] || !c.Private:
+		return ""
+	case c.Kind == db.ChatDirect:
+		return "direct"
+	}
+	return "private"
 }
 
 func chatChannelWithUnread(c *db.ChatChannel, by chatCaller) (chatChannelJSON, error) {

@@ -6,7 +6,7 @@
 import { h } from 'preact';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
-import { authorLook, authorName, canDelete, canEdit, clockTime, mentionParts, noticeSources, OPERATOR, threadStatus, timeline } from './chat-tab-model.js';
+import { authorLook, authorName, canDelete, canEdit, clockTime, mentionParts, noticeSources, OPERATOR, postNotes, threadStatus, timeline } from './chat-tab-model.js';
 import { postText } from './chat-tab-drafts.js';
 import { PostFiles } from './chat-tab-files.js';
 import { ChatTextarea } from './chat-tab-textarea.js';
@@ -87,7 +87,8 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
     <div class="chat-post-main">
       ${!follows && html`<div class="chat-post-head"><strong class="chat-author">${authorName(post)}</strong> ${time}</div>`}
       ${post.deleted_at ? html`<p class="chat-deleted">This post was deleted.</p>` : editing && writing ? html`<${EditPost} post=${post} writing=${writing} onClose=${() => setEditing(false)} />`
-        : html`${post.body && html`<${PostText} post=${post} />`}<${PostFiles} post=${post} />`}
+        : html`${post.title && html`<div class="chat-post-title">${post.title}</div>`}${post.body && html`<${PostText} post=${post} />`}<${PostFiles} post=${post} />`}
+      ${!post.deleted_at && postNotes(post) && html`<div class="chat-post-notes">${postNotes(post)}</div>`}
       ${post.edited_at && !post.deleted_at && html`<span class="chat-edited" title=${new Date(post.edited_at).toLocaleString()}>edited</span>`}
       ${onThread && post.state && html`<button data-ui-exempt type="button" class="chat-thread-chip" aria-expanded=${threadOpen}
         data-waits=${threadStatus(post.state).kind === 'you' ? 'you' : null} onClick=${() => onThread(post.id)}>

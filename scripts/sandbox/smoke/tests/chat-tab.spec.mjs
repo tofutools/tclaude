@@ -41,8 +41,8 @@ test('a long channel follows new posts at its end, and keeps its place above', a
   await channel(page, 'design').click();
   await expect(page.getByText('Note 119.')).toBeVisible();
   await expect.poll(() => gapToEnd(page)).toBe(0);
-  await send(page, 'design', ['reading along']);
-  await expect(page.getByText('reading along')).toBeVisible();
+  await send(page, 'design', ['still at the end']);
+  await expect(page.getByText('still at the end')).toBeVisible();
   await expect.poll(() => gapToEnd(page)).toBe(0);
 
   await scroll(page).evaluate((box) => { box.scrollTop = 700; });
@@ -458,4 +458,39 @@ test('a private channel is made with those who are invited', async ({ page }) =>
   await dialog.getByLabel('Name', { exact: true }).fill('budget');
   await dialog.getByRole('button', { name: 'Create' }).click();
   await expect(dialog.getByRole('alert')).toBeVisible();
+});
+
+test('reading along: off at first, then what the operator is not in, to read only', async ({ page }) => {
+  await open(page, 'webshop');
+  const along = page.getByRole('switch', { name: /Reading along/ });
+  const block = page.getByRole('group', { name: 'Reading along' });
+  await expect(along).not.toBeChecked();
+  await expect(channel(page, 'design')).toBeVisible();
+  await expect(page.locator('.chat-list')).not.toContainText('release-keys');
+  await along.check();
+  await expect(block).toContainText('Between agents');
+  await expect(block.locator('.chat-channel-new, .ui-badge')).toHaveCount(0);
+  await block.locator('.chat-channel').filter({ hasText: /lead.*checkout-ui|checkout-ui.*lead/ }).first().click();
+  await expect(page.locator('.chat-channel-pane')).toContainText('I rebase on main in ten minutes');
+  await expect(page.locator('.chat-reads-along')).toContainText('they do not see that you read it');
+  await expect(field(page)).toHaveCount(0);
+  await expect(page.locator('.chat-channel-pane').getByRole('button', { name: 'Join' })).toHaveCount(0);
+  // Off: it goes, and so does what was open.
+  await along.uncheck();
+  await expect(block).toHaveCount(0);
+  await expect(page.locator('.chat-reads-along')).toHaveCount(0);
+
+  // A private channel is joined, and is then as any other, until it is left.
+  await along.check();
+  await block.getByRole('button', { name: 'Join release-keys' }).click();
+  await expect(page.locator('.chat-group .chat-channel').filter({ hasText: 'release-keys' })).toBeVisible();
+  await channel(page, 'release-keys').click();
+  await expect(field(page)).toBeEditable();
+  await page.getByRole('button', { name: 'Leave' }).click();
+  await expect(block).toContainText('You left');
+  await expect(block.getByRole('button', { name: 'Join release-keys' })).toBeVisible();
+  await page.reload();
+  await expect(channel(page, 'design')).toBeVisible();
+  await expect(along).not.toBeChecked();
+  await expect(page.locator('.chat-list')).not.toContainText('release-keys');
 });

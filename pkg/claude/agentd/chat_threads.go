@@ -3,6 +3,7 @@ package agentd
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
@@ -205,6 +206,10 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 			return sent, false
 		}
 	}
+	if ask.ID == db.ChatOperator {
+		// The question reaches them.
+		sent.unresolved = slices.DeleteFunc(sent.unresolved, func(word string) bool { return chatFold(word) == "@"+db.ChatOperator })
+	}
 	name := db.ChatOperator
 	if !by.operator() {
 		name = chatAgentName(by.Conv)
@@ -248,6 +253,13 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 	} else if err != nil {
 		writeChatError(w, err)
 		return sent, false
+	}
+	// Writing in a channel puts the operator in it, so that they see what follows.
+	if sent.created && by.operator() && c.Kind != db.ChatDirect {
+		if _, err := db.SetChatOperatorIn(c.ID, by.ID, true); err != nil {
+			writeChatError(w, err)
+			return sent, false
+		}
 	}
 	return sent, true
 }
@@ -525,6 +537,13 @@ func handleChatWaiting(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		return
 	}
 	on := chatFold(q.Get("on"))
+	var in db.ChatPlaces
+	if by.operator() {
+		if in, err = db.ChatPlacesOf(by.ID); err != nil {
+			writeChatError(w, err)
+			return
+		}
+	}
 	channels, names := map[string]*db.ChatChannel{}, map[string]string{}
 	type waiting struct {
 		chatThreadJSON
@@ -572,7 +591,11 @@ func handleChatWaiting(w http.ResponseWriter, r *http.Request, by chatCaller) {
 			writeChatError(w, err)
 			return
 		}
-		out = append(out, waiting{chatThreadView(t), chatChannelView(c, by), first[0]})
+		view := chatChannelView(c, by)
+		if by.operator() {
+			view.Along = chatAlong(c, in)
+		}
+		out = append(out, waiting{chatThreadView(t), view, first[0]})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"waiting": out, "more": more})
 }
