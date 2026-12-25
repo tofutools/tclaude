@@ -13,6 +13,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/convops"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
 // Files on a post (docs/chat.md). They are taken and limited as notify-human's
@@ -32,6 +33,8 @@ type chatPostFiles struct {
 	// stop ends the time limit on reading body.
 	stop     func()
 	timedOut *atomic.Bool
+	// payload are the files of a reply that was sent as a message.
+	payload []proto.AttachmentPayload
 	// token names an upload of the dashboard.
 	token string
 
@@ -77,7 +80,7 @@ func readChatPost(w http.ResponseWriter, r *http.Request, into any) (*chatPostFi
 	return files, false
 }
 
-func (f *chatPostFiles) any() bool { return f.parts != nil || f.token != "" }
+func (f *chatPostFiles) any() bool { return f.parts != nil || f.token != "" || len(f.payload) > 0 }
 
 func (f *chatPostFiles) check(w http.ResponseWriter, by chatCaller) bool {
 	refuse := ""
@@ -100,6 +103,18 @@ func (f *chatPostFiles) store(w http.ResponseWriter, by chatCaller) bool {
 		stored, dir, err := consumeOperatorAttachmentBatch(f.token)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, "attachments", err.Error())
+			return false
+		}
+		f.dir = dir
+		for _, a := range stored {
+			f.stored = append(f.stored, db.ChatFile{Filename: a.Filename, ContentType: a.ContentType, SizeBytes: a.SizeBytes, StoragePath: a.StoragePath})
+		}
+		return true
+	}
+	if len(f.payload) > 0 {
+		stored, dir, err := storeMessageAttachments(filepath.Join(operatorMessageAttachmentsBase, convops.GenerateUUID()), f.payload)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "io", err.Error())
 			return false
 		}
 		f.dir = dir

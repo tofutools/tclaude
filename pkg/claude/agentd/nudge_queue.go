@@ -145,7 +145,7 @@ func messageInChat(fromConv, subject string) *db.AgentMessageChat {
 	if cfg, _ := config.Load(); !cfg.ChatEnabled() {
 		return nil
 	}
-	return &db.AgentMessageChat{AuthorName: chatAgentName(fromConv), Title: strings.TrimSpace(subject)}
+	return &db.AgentMessageChat{Post: db.NewChatPost{AuthorName: chatAgentName(fromConv), Title: strings.TrimSpace(subject)}}
 }
 
 func agentMessageQueueFull(err error) (*db.AgentMessageQueueFullError, bool) {

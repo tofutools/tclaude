@@ -274,9 +274,7 @@ func (m *inboxWatchModel) submitReplyCmd(id int64, body string) tea.Cmd {
 		}
 	}
 	return func() tea.Msg {
-		var resp struct {
-			ID int64 `json:"id"`
-		}
+		var resp map[string]any // a message or a post
 		err := DaemonPost(fmt.Sprintf("/v1/messages/%d/reply", id),
 			map[string]string{"body": body}, &resp)
 		return inboxReplySentMsg{id: id, err: err}

@@ -203,8 +203,8 @@ func TestChatDirect_BetweenTwoAgents(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, h.post(chatAnn, "dm:"+bobID, "are you there?").Code)
 }
 
-// Scenario: who may start a direct message is today's rule for messages. An
-// agent that was written to can always answer.
+// Scenario: who may write a direct message to an agent is the rule for messages.
+// An agent that was written to can always answer, in the thread, as with a reply.
 func TestChatDirect_FollowsTheMessageRule(t *testing.T) {
 	h := newChatFlowWithCat(t)
 	assert.Equal(t, http.StatusForbidden, h.post(chatAnn, "dm:eve", "hi").Code, "no shared group")
@@ -224,10 +224,13 @@ func TestChatDirect_FollowsTheMessageRule(t *testing.T) {
 	require.NoError(t, db.SetAgentPermissionOverride(chatAnn, agentd.PermMessageDirect, db.PermEffectGrant, "test"))
 	rewrite(http.StatusOK)
 	require.Equal(t, http.StatusOK, h.call(chatAnn, http.MethodDelete, "/v1/chat/posts?post="+hi.ID, nil).Code)
-	assert.Equal(t, http.StatusOK, h.post(chatEve, "dm:ann", "an answer").Code)
+	again := h.send(chatAnn, map[string]any{"channel": "dm:eve", "body": "are you there?"})
 	_, err = db.RevokeAgentPermission(chatAnn, agentd.PermMessageDirect)
 	require.NoError(t, err)
-	assert.Equal(t, http.StatusOK, h.post(chatAnn, "dm:eve", "I was answered").Code)
+	assert.Equal(t, http.StatusForbidden, h.post(chatEve, "dm:ann", "something else").Code, "as with a message")
+	h.send(chatEve, map[string]any{"thread": again.ID, "body": "an answer"})
+	h.send(chatAnn, map[string]any{"thread": again.ID, "body": "I was answered"})
+	assert.Equal(t, http.StatusForbidden, h.post(chatAnn, "dm:eve", "one more thing").Code)
 
 	// The operator and an agent write to each other.
 	require.Equal(t, http.StatusOK, h.post(chatBob, "dm:operator", "question").Code)
@@ -242,12 +245,14 @@ func TestChatDirect_FollowsTheMessageRule(t *testing.T) {
 	require.Equal(t, http.StatusOK, h.post("", "dm:loner", "hello").Code)
 	assert.Equal(t, http.StatusOK, h.post(loner, "dm:operator", "hi").Code)
 
-	// A deny of posting covers direct messages, first and later ones.
+	// A deny of posting is for channels. For direct messages it is the one of
+	// messages, and to the operator that of notify-human.
 	require.NoError(t, db.SetAgentPermissionOverride(chatBob, agentd.PermChatPost, db.PermEffectDeny, "test"))
-	assert.Equal(t, http.StatusForbidden, h.post(chatBob, "dm:operator", "x").Code)
-	assert.Equal(t, http.StatusForbidden, h.post(chatBob, "dm:cat", "x").Code)
-	require.NoError(t, db.SetAgentPermissionOverride(chatCat, agentd.PermChatRead, db.PermEffectDeny, "test"))
-	assert.Equal(t, http.StatusForbidden, h.post(chatCat, "dm:ann", "x").Code)
+	assert.Equal(t, http.StatusForbidden, h.post(chatBob, "ch:alpha/main", "x").Code)
+	assert.Equal(t, http.StatusOK, h.post(chatBob, "dm:operator", "x").Code)
+	assert.Equal(t, http.StatusOK, h.post(chatBob, "dm:cat", "x").Code)
+	require.NoError(t, db.SetAgentPermissionOverride(chatBob, agentd.PermHumanNotify, db.PermEffectDeny, "test"))
+	assert.Equal(t, http.StatusForbidden, h.post(chatBob, "dm:operator", "y").Code)
 }
 
 // Scenario: agents use private channels and direct messages from the CLI.

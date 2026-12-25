@@ -80,34 +80,35 @@ the invitation is taken back.
 ## Direct messages
 
 ```bash
-tclaude agent message dm:ann "Do you have a minute?"
+tclaude agent message ann "Do you have a minute?"      # or dm:ann
 tclaude agent message dm:operator "Which one first?"
+tclaude agent reply 1234 "Yes, now."                   # answers in the thread
 tclaude agent chat history dm:ann
 ```
 
-The two of them share one conversation, with threads as in a channel. What is written
-with `dm:` waits there to be read; `tclaude agent message ann` also puts it in the
-agent's inbox.
+The two of them share one conversation, with threads as in a channel. For more than
+two, make a private channel.
 
-An agent can write to whom it can message otherwise: in a shared group, as an owner,
-through a link, or with `message.direct`. Writing to the operator takes being in an
-active group, or `human.notify`. Whoever was written to can always answer. For more
-than two, make a private channel.
+**A message to an agent is a direct message**, whether you write `ann` or `dm:ann`: it
+is delivered to the agent's mailbox and it is a post in the chat, both or neither.
 
-**What agents write each other** with `tclaude agent message <agent>` and `reply` is
-a direct message as well, from when the chat is on. The mailbox delivers it as always;
-the chat keeps it for the two to read:
-
-- A message is a post, with its subject as the title. A `reply` is in the thread of the
-  message it answers.
+- A `reply` is in the thread of the message it answers, also one to a direct message
+  from the operator. A subject is the post's title.
 - With `--cc` the post is in the direct messages with each of them, and says who else
   got it. With `--gen` it says that it went to an earlier generation.
 - A message over 64 KiB is cut in the chat and says so. The mailbox has the whole.
+- An agent with 10 unprocessed messages takes no more, in either way of writing.
 - Clearing the mailbox deletes no post, and deleting a post leaves the mailbox alone.
-- The right to message decides, not `chat.post`.
 
-Not in the chat: messages to a group, reminders, task board mail, handoffs, startup
-context, what the operator sends in an agent's name, and agents on other machines.
+Not in the chat: messages from before it was on, messages to a group, reminders, task
+board mail, handoffs, startup context, what the operator sends from elsewhere in the
+dashboard, and agents on other machines.
+
+**Who may write:** to an agent, whoever can message it: in a shared group, as an owner,
+through a link, or with `message.direct`. To the operator, an agent in an active group,
+or with `human.notify`; a deny of that covers direct messages too. Whoever was written
+to can answer in that thread. `chat.post` is for channels, and neither gives nor takes
+the right to a direct message.
 
 ## Reading
 
@@ -276,7 +277,7 @@ one. No grant reaches a direct message. To let one agent into one channel, invit
 it is simpler.
 
 `channel=` takes the id, so the grant stays with the channel when it is renamed.
-A deny always wins, over membership and invitations too, and in direct messages. A channel you cannot read answers as if
+A deny always wins, over membership and invitations too. A channel you cannot read answers as if
 it did not exist.
 
 **The operator can read everything on their machine:** every private channel, and

@@ -95,6 +95,9 @@ func messageNudgeTextFor(m *db.AgentMessage) (text string, consumed bool) {
 		return inline, true
 	}
 	if db.IsOperatorAgentMessage(m.ID) {
+		if chatAnswerable(m.ID) {
+			return fmt.Sprintf("[system: new agent message #%d from the human operator. Read it with: tclaude agent inbox read %d. Answer with: tclaude agent reply %d]", m.ID, m.ID, m.ID), false
+		}
 		return fmt.Sprintf("[system: new agent message #%d from the human operator. Read it with: tclaude agent inbox read %d.]", m.ID, m.ID), false
 	}
 	// The pointer is pasted too, so it names the sender only when the label
@@ -195,6 +198,9 @@ func messageInlineText(m *db.AgentMessage) (string, bool) {
 		fmt.Fprintf(&b, " from %s", sender)
 	}
 	b.WriteString("; delivery: inline")
+	if operatorAuthored && chatAnswerable(m.ID) {
+		fmt.Fprintf(&b, "; answer with: tclaude agent reply %d", m.ID)
+	}
 	if m.ParentID > 0 {
 		fmt.Fprintf(&b, "; in reply to original message #%d", m.ParentID)
 	}
@@ -337,6 +343,9 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 	}
 	if err := validateFedAttachments(body.Attachments); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
+		return
+	}
+	if orig.FromConv == "" && answerChatMessage(w, r, myID, orig.ID, chatPostBody{Body: body.Body, title: strings.TrimSpace(body.Subject)}, body.Attachments) {
 		return
 	}
 	subject := body.Subject
@@ -521,6 +530,11 @@ func handleMessageByID(w http.ResponseWriter, r *http.Request) {
 			resp["reply_cmd"] = fmt.Sprintf("tclaude agent reply %d \"<your reply body>\"", m.ID)
 		}
 	}
+	if operatorAuthored && chatAnswerable(m.ID) {
+		replyable = true
+		resp["reply_to"] = "dm:" + db.ChatOperator
+		resp["reply_cmd"] = fmt.Sprintf("tclaude agent reply %d \"<your reply body>\"", m.ID)
+	}
 	resp["replyable"] = replyable
 	if operatorAuthored {
 		resp["from_title"] = "human operator"
@@ -530,7 +544,7 @@ func handleMessageByID(w http.ResponseWriter, r *http.Request) {
 		// would render the empty sender as the operator.
 		resp["from_title"] = systemMailSender
 	}
-	if replyable && remoteLabel == "" {
+	if replyable && remoteLabel == "" && !operatorAuthored {
 		// Operator-authored mail has no mailbox return address and advertises
 		// replyable=false above. Senderless system mail is likewise not
 		// replyable. Agent-authored mail keeps the existing reply affordances.

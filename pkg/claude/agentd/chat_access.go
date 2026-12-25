@@ -176,8 +176,9 @@ func chatReads(r *http.Request, by chatCaller, c *db.ChatChannel) (bool, error) 
 
 // requireChatPost gates a post in a channel that the caller can read.
 func requireChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, c *db.ChatChannel) bool {
-	if by.operator() {
-		if c.Kind != db.ChatDirect || c.ID == "" {
+	if c.Kind == db.ChatDirect {
+		// Between those two, by the rule for messages (requireChatDirect).
+		if c.ID == "" {
 			return true
 		}
 		is, err := db.IsChatMember(c.ID, by.ID)
@@ -188,6 +189,9 @@ func requireChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, c *d
 		}
 		return is
 	}
+	if by.operator() {
+		return true
+	}
 	clearAuthorizedPermission(r)
 	if !chatDenied(r, by, PermChatPost, chatContext(c)) {
 		if ok, err := chatHolds(r, by, PermChatPost, c); err != nil {
@@ -196,10 +200,6 @@ func requireChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, c *d
 		} else if ok {
 			return true
 		}
-	}
-	if c.Kind == db.ChatDirect {
-		writeError(w, http.StatusForbidden, "auth", "a deny of "+PermChatPost+" also covers direct messages")
-		return false
 	}
 	if c.Private {
 		// The shared gate would let a grant for the whole group in.

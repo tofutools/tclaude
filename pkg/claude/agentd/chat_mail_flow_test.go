@@ -227,3 +227,64 @@ func TestChatMail_AgentIsAway(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, channels)
 }
+
+// Scenario: a direct message that is written in the chat reaches the agent as a
+// message does, and a reply to it is an answer in its thread.
+func TestChatMail_DirectMessagesAreDelivered(t *testing.T) {
+	h := newChatFlow(t)
+	first := h.send(chatAnn, map[string]any{"channel": "dm:bob", "body": "is it green?", "key": "k"})
+	again := h.send(chatAnn, map[string]any{"channel": "dm:bob", "body": "is it green?", "key": "k"})
+	assert.Equal(t, first.ID, again.ID)
+	mail := inboxOf(t, chatBob)
+	require.Len(t, mail, 1, "a retry is delivered once")
+	assert.Equal(t, "is it green?", mail[0].Body)
+	assert.Equal(t, chatAnn, mail[0].FromConv)
+	h.sentMail(h.call(chatBob, http.MethodPost, "/v1/messages/"+strconv.FormatInt(mail[0].ID, 10)+"/reply", map[string]any{"body": "yes"}))
+	h.send(chatAnn, map[string]any{"thread": first.ID, "body": "good"})
+	replies := h.direct(chatAnn, "bob", first.ID)
+	require.Len(t, replies, 2)
+	assert.Equal(t, "yes", replies[0].Body)
+	assert.Equal(t, inboxOf(t, chatAnn)[0].ID, inboxOf(t, chatBob)[0].ParentID, "the mailbox knows what it answers")
+
+	for i := 0; ; i++ {
+		require.Less(t, i, 100)
+		if rec := h.post(chatAnn, "dm:bob", "more"); rec.Code != http.StatusOK {
+			assert.Equal(t, http.StatusTooManyRequests, rec.Code)
+			break
+		}
+	}
+	assert.Equal(t, len(inboxOf(t, chatBob)), len(h.direct(chatAnn, "bob", ""))+1, "what the mailbox refuses is not in the chat")
+}
+
+// Scenario: the operator writes to an agent in the chat, with a file, and the
+// agent answers with reply.
+func TestChatMail_OperatorAndAgent(t *testing.T) {
+	files := newChatFileFlow(t)
+	h := files.chatFlow
+	sent, _ := files.sentFiles(files.postFiles("", map[string]any{"channel": "dm:bob", "body": "look at this"}, chatTestFile{"a.txt", "a"}))
+	mail := inboxOf(t, chatBob)
+	require.Len(t, mail, 1)
+	id := strconv.FormatInt(mail[0].ID, 10)
+	assert.True(t, db.IsOperatorAgentMessage(mail[0].ID))
+	atts, err := db.ListAgentMessageAttachments(mail[0].ID)
+	require.NoError(t, err)
+	assert.Len(t, atts, 1)
+	assert.Contains(t, agentd.MessageNudgeTextForTest(mail[0].ID), "from the human operator; delivery: inline; answer with: tclaude agent reply "+id)
+	rec := h.call(chatBob, http.MethodGet, "/v1/messages/"+id, nil)
+	assert.Contains(t, rec.Body.String(), `"replyable":true`)
+	assert.Contains(t, rec.Body.String(), `"reply_to":"dm:operator"`)
+
+	rec = h.call(chatBob, http.MethodPost, "/v1/messages/"+id+"/reply", map[string]any{"body": "I see",
+		"attachments": []map[string]any{{"name": "b.txt", "data": []byte("b")}}})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	replies := h.direct("", "bob", sent)
+	require.Len(t, replies, 1)
+	assert.Equal(t, "I see", replies[0].Body)
+	assert.Len(t, replies[0].Files, 1)
+	assert.Equal(t, http.StatusForbidden, h.call(chatAnn, http.MethodPost, "/v1/messages/"+id+"/reply", map[string]any{"body": "x"}).Code)
+
+	// Mail that the operator sent otherwise is still answered nowhere.
+	old, err := db.InsertAgentMessage(&db.AgentMessage{ToConv: chatBob, Body: "x", OperatorAuthored: true})
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusBadRequest, h.call(chatBob, http.MethodPost, "/v1/messages/"+strconv.FormatInt(old, 10)+"/reply", map[string]any{"body": "x"}).Code)
+}
