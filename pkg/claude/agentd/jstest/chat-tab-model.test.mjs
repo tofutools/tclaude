@@ -106,6 +106,7 @@ test('the operator changes their own posts and deletes any, but no notice is cha
 
 test('a waiting thread is told in one line, without markup, and for how long', () => {
   assert.equal(postTitle('\n## **Which** [layout](http://x)?\nmore'), 'Which layout?');
+  assert.deepEqual(['#123 is broken', '- one', '```go\nx := 1', '> > quoted'].map(postTitle), ['#123 is broken', 'one', 'x := 1', 'quoted']);
   const now = Date.parse('2026-06-16T10:00:00Z');
   const ago = (minutes) => waitedFor(new Date(now - minutes * 60000).toISOString(), now);
   assert.deepEqual([0, 12, 90, 47 * 60, 49 * 60].map(ago), ['just now', '12 min', '1 h', '47 h', '2 days']);

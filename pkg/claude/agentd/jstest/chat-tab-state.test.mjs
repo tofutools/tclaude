@@ -295,3 +295,23 @@ test('the live connection comes back by itself, and stays away once stopped', as
   sockets[1].onclose();
   assert.equal(timers.waiting(), 0);
 });
+
+test('the page of what waits is read again with no version raised, and tells its own failure', async (t) => {
+  const { chat, state } = await setup(t);
+  let rows = [];
+  let down = true;
+  chat.api.waiting = async () => { if (down) throw new Error('down'); return { rows, more: false }; };
+  chat.failing = true;
+  state.show({ page: 'waiting' });
+  state.setShown(true);
+  await settled();
+  assert.equal(state.waiting.value.phase, 'error', 'also when the channels cannot be read');
+  chat.failing = down = false;
+  await state.refresh();
+  assert.deepEqual([state.waiting.value.phase, state.waiting.value.rows], ['ready', []]);
+  // A group was unarchived: its question is back, and no channel has news.
+  rows = [{ thread: 'po_a1' }];
+  await state.refresh();
+  assert.deepEqual(state.waiting.value.rows, rows);
+  assert.equal(state.open.value.channel, '', 'no channel opens in its place');
+});

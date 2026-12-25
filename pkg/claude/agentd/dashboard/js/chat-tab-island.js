@@ -66,6 +66,14 @@ export function mountChatTab({ host, badgeHost, state, actions, dashboard, doc =
   doc.addEventListener('tclaude:restore-location', onRestore);
   const show = () => state.setShown(!!dashboard.snapshot.value?.chat && dashboard.activeTab.value === 'chat' && doc.visibilityState !== 'hidden');
   const stop = effect(show);
+  // A count that changed by something the chat has no news of, such as a group
+  // that was archived.
+  let counted;
+  const stopCounting = effect(() => {
+    const count = dashboard.snapshot.value?.chat?.waiting;
+    if (counted !== undefined && count !== counted && state.page.peek() === CHAT_WAITING) void state.refresh();
+    counted = count;
+  });
   // Switched off while it is open: the tab goes, so leave it.
   const stopLeaving = effect(() => {
     if (dashboard.snapshot.value && !dashboard.snapshot.value.chat && dashboard.activeTab.value === 'chat') {
@@ -78,6 +86,7 @@ export function mountChatTab({ host, badgeHost, state, actions, dashboard, doc =
   registerCleanup(() => {
     stop();
     stopLeaving();
+    stopCounting();
     state.setShown(false);
     doc.removeEventListener('visibilitychange', show);
     doc.removeEventListener('tclaude:restore-location', onRestore);

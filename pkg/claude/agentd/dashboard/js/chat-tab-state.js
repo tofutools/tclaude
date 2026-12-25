@@ -20,7 +20,6 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   const waiting = signal({ phase: 'loading', error: null, rows: [], more: false });
   const page = signal(''); // CHAT_LIST or CHAT_WAITING, when no channel is open
   const versions = new Map();
-  let waitingOld = true; // something changed since it was read
   let shown = false;
   let timer = null;
   let reading = null;
@@ -30,23 +29,17 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   const versionNow = () => versions.get(open.peek().channel) || 0;
 
   const takeVersions = (entries) => {
-    for (const [id, version] of entries) {
-      if (version <= (versions.get(id) || 0)) continue;
-      versions.set(id, version);
-      waitingOld = true;
-    }
+    for (const [id, version] of entries) if (version > (versions.get(id) || 0)) versions.set(id, version);
     for (const feed of feeds()) if (feed.needsSync(versionNow())) void feed.sync(versionNow());
   };
 
-  // readWaiting reads the threads that wait, while they are shown and something
-  // changed.
+  // readWaiting reads the threads that wait, while they are shown. Always, with
+  // the list: archiving a group changes them and raises no version.
   const readWaiting = async () => {
-    if (page.peek() !== CHAT_WAITING || !waitingOld) return;
-    waitingOld = false;
+    if (page.peek() !== CHAT_WAITING) return;
     try {
       waiting.value = { phase: 'ready', error: null, ...await api.waiting() };
     } catch (error) {
-      waitingOld = true;
       waiting.value = { ...waiting.peek(), error, phase: waiting.peek().phase === 'ready' ? 'ready' : 'error' };
     }
   };
@@ -57,7 +50,6 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
       list.value = { phase: 'ready', error: null, channels };
       takeVersions(channels.map((channel) => [channel.id, channel.version]));
       if (shown) settle();
-      await readWaiting();
     } catch (error) {
       list.value = { ...list.peek(), error, phase: list.peek().phase === 'ready' ? 'ready' : 'error' };
     }
@@ -67,7 +59,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   const loadList = () => {
     if (reading) { readAgain = true; return reading; }
     reading = (async () => {
-      do { readAgain = false; await readList(); } while (readAgain);
+      do { readAgain = false; await Promise.all([readList(), readWaiting()]); } while (readAgain);
     })().finally(() => { reading = null; });
     return reading;
   };
@@ -134,7 +126,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
       else if (shown) settle();
     },
     changed({ versions: next, gone }) {
-      for (const id of gone) if (versions.delete(id)) waitingOld = true;
+      for (const id of gone) versions.delete(id);
       takeVersions(Object.entries(next));
       void loadList();
     },

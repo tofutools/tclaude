@@ -123,3 +123,11 @@ test('another file is another post, whatever its id in the list', async (t) => {
   await send();
   assert.deepEqual(keys, ['key-1', 'key-2', 'key-1']);
 });
+
+test('what waits for the operator is not crowded out by what waits for others', async () => {
+  const { createChatAPI } = await import('../dashboard/js/chat-tab-api.js');
+  const mine = { thread: 'po_9', waits_for: { id: 'operator' } };
+  const theirs = { thread: 'po_1', waits_for: { id: 'agt_a' } };
+  const api = createChatAPI({ fetchImpl: async (path) => new Response(JSON.stringify(String(path).includes('on=me') ? { waiting: [mine], more: false } : { waiting: [theirs, { ...mine, thread: 'po_2' }], more: true }), { status: 200, headers: { 'Content-Type': 'application/json' } }) });
+  assert.deepEqual(await api.waiting(), { rows: [mine, theirs], more: true });
+});

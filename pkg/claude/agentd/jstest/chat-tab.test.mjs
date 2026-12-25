@@ -27,7 +27,8 @@ async function setup(t, { actions = noActions, channel = {} } = {}) {
       history: async (id) => ({ channel: { ...(id === 'ch_1' ? main : topic), ...channel }, posts: id === 'ch_1' ? posts : [], more: false }),
       waiting: async () => ({ more: false, rows: [
         { ...waits, updated_at: at(20), channel: main, first: posts[1] },
-        { ...waits, thread: 'po_9', waits_for: { id: 'agt_b', name: 'bob' }, updated_at: at(30), channel: { id: 'dm_1', kind: 'direct', name: 'bob' }, first: post(9), question: post(12, { body: 'And now?' }) },
+        { ...waits, thread: 'po_9', waits_for: { id: 'agt_b', name: 'bob' }, updated_at: at(30), channel: { id: 'dm_1', kind: 'direct', address: 'dm:agt_b', name: 'bob' }, first: post(9), question: post(12, { body: 'And now?' }) },
+        { ...waits, thread: 'po_8', waits_for: { id: 'agt_b', name: 'bob' }, updated_at: at(30), channel: { id: 'dm_2', kind: 'direct', address: 'dm_2', name: 'ann, bob' }, first: post(8) },
       ] }),
       thread: async () => ({ channel: main, first: posts[1], posts: [post(4, { body: 'a reply', thread: 'po_2' })], more: false }),
     },
@@ -208,7 +209,9 @@ test('what waits for the operator is listed first, and opens its thread', async 
   await settle();
   assert.deepEqual(said.at(-1), [{ tab: 'chat', selection: 'waiting' }, false]);
   assert.equal(entry.getAttribute('aria-current'), 'page');
-  const [yours, others] = [...root.querySelectorAll('.chat-waiting-row')];
+  const rows = [...root.querySelectorAll('.chat-waiting-row')];
+  assert.equal(rows.length, 2, 'what agents ask each other directly is left out');
+  const [yours, others] = rows;
   assert.match(yours.textContent, /ask @bob.*# web · ann/s);
   assert.match(others.textContent, /And now\?.*Direct message · ann.*bob/s);
   await harness.act(() => yours.querySelector('button').click());

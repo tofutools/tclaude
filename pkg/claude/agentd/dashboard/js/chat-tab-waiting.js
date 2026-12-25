@@ -10,6 +10,7 @@ import { Button } from './ui-components.js';
 
 const html = htm.bind(h);
 
+const canAnswer = (channel) => channel.kind !== 'direct' || (channel.address || '').startsWith('dm:');
 const placeOf = (channel) => (channel.kind === 'direct' ? 'Direct message' : `${channel.private ? '🔒' : '#'} ${channel.name}`);
 
 function WaitingRow({ row, onOpen }) {
@@ -30,7 +31,8 @@ export function WaitingPane({ waiting, onOpen, onBack, onRetry }) {
   const { phase, error, rows, more } = waiting;
   const list = (some) => html`<ul class="chat-waiting-list">${some.map((row) => html`<${WaitingRow} key=${row.thread} row=${row} onOpen=${onOpen} />`)}</ul>`;
   const yours = rows.filter(waitsForYou);
-  const others = rows.filter((row) => !waitsForYou(row));
+  // Not what agents ask each other directly: it is not for the operator to answer.
+  const others = rows.filter((row) => !waitsForYou(row) && canAnswer(row.channel));
   return html`<section class="chat-pane chat-channel-pane" aria-label="Waiting for you">
     <div class="chat-head">
       <${Button} size="sm" class="chat-back" onClick=${onBack} aria-label="Back to the channels">‹<//>

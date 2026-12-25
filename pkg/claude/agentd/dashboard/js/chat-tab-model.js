@@ -218,7 +218,7 @@ export function putMention(text, caret, { from }, choice) {
 
 // postTitle is a post in one line, for a list of threads.
 export function postTitle(body = '') {
-  const line = body.split('\n').map((one) => one.replace(/^[\s#>*+-]+/, '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*`~]+/g, '').trim()).find(Boolean) || '';
+  const line = body.split('\n').map((one) => one.replace(/^(\s*(#+|[>*+-])\s+)+/, '').replace(/^\s*```.*/, '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*`~]+/g, '').trim()).find(Boolean) || '';
   return line.length > 160 ? `${line.slice(0, 159).trimEnd()}…` : line;
 }
 
