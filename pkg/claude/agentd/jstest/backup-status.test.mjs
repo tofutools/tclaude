@@ -10,6 +10,7 @@ const good = (minutes) => ({ on: true, every_seconds: 3600, last_success: back(m
 const OFF = { state: 'off', encrypted: { on: false }, git: { on: false } };
 const OK = { state: 'ok', about: 'encrypted', encrypted: good(22), git: { ...good(21), address: undefined, credentials: 14 } };
 const WARN = { state: 'warn', about: 'encrypted', encrypted: { ...good(26 * 60), last_attempt: back(5), failures: 9, error: 'the backup repository does not exist' }, git: { on: false } };
+const RUNNING = { state: 'running', about: 'encrypted', encrypted: { on: true, every_seconds: 3600, started: back(4) }, git: { on: false } };
 const NEVER = { state: 'never', about: 'encrypted', encrypted: { on: true, every_seconds: 3600 }, git: { on: false } };
 const HELD = { ...OFF, state: 'held', held: { host: 'old-box', backup_time: back(60) } };
 
@@ -35,12 +36,15 @@ test('the footer chip shows while backups are on or the machine is held, and ope
   assert.deepEqual(await chip(OK), ['Backup 22 min ago', null]);
   assert.deepEqual(await chip(WARN), ['⚠ Backup 26 h ago', 'warn']);
   assert.deepEqual(await chip(NEVER), ['⚠ No backup yet', 'danger']);
+  assert.deepEqual(await chip(RUNNING), ['First backup running', null]);
+  assert.deepEqual(await chip({ ...RUNNING, state: 'waiting' }), ['First backup due', null]);
+  assert.deepEqual(await chip({ state: 'broken', encrypted: { on: false }, git: { on: false } }), ['⚠ Backups stopped', 'warn']);
   assert.deepEqual(await chip(HELD), ['Held after a restore', 'warn']);
   assert.deepEqual(await chip({ ...OK, state: 'warn', about: 'git', git: good(50 * 60) }), ['⚠ Git copy 2 d ago', 'warn'], 'it names the one that is late');
   assert.deepEqual([...new Set(went)], ['/config/backups']);
 });
 
-test('the Installation part says how each form is doing', async (t) => {
+test('the Backups page says how each form is doing', async (t) => {
   const { harness, mod, signal } = await setup(t);
   const snapshot = signal({ backup: OK });
   const m = await harness.mount(harness.html`<${mod.BackupPart} snapshot=${snapshot} />`);
@@ -58,6 +62,9 @@ test('the Installation part says how each form is doing', async (t) => {
   assert.equal(tag, 'Needs attention');
   assert.match(text, /9 failures since then\. The last, .*: the backup repository does not exist/);
   assert.match(text, /Readable Git copyOff/);
+  [tag, text] = await read(RUNNING);
+  assert.equal(tag, 'Running');
+  assert.match(text, /Encrypted backupRunning since .* · every hour/);
   [tag, text] = await read(OFF);
   assert.equal(tag, 'Off');
   assert.match(text, /Nothing is backed up\..*docs\/backup\.md/);
@@ -79,6 +86,7 @@ test('the phone\'s card shows only when the operator should look', async (t) => 
   const shown = async (backup) => { await harness.act(() => { snapshot.value = { backup }; }); return m.container.textContent; };
   assert.equal(await shown(OK), '');
   assert.equal(await shown(OFF), '');
+  assert.equal(await shown(RUNNING), '', 'a first backup that runs is no trouble');
   assert.match(await shown(NEVER), /Switched on, but no backup has worked yet/);
   assert.match(await shown(HELD), /release-hold/);
   assert.match(await shown(WARN), /Last good backup 26 hours ago.*does not exist/);

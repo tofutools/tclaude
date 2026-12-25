@@ -9750,7 +9750,7 @@ fieldset.cfg-peer-local-only { border: 0; margin: 0; padding: 0; min-width: 0; }
 .cfg-inst-title { margin: 0; display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; color: #e6edf3; }
 .ui-tag.cfg-inst-state { font-size: 11px; font-weight: 500; }
 .ui-tag.cfg-inst-state:is([data-state=on], [data-state=ok]) { border-color: #2e7d32; color: #7ee787; }
-.ui-tag.cfg-inst-state[data-state=off] { color: var(--ui-muted-text); }
+.ui-tag.cfg-inst-state:is([data-state=off], [data-state=running], [data-state=waiting]) { color: var(--ui-muted-text); }
 .ui-tag.cfg-inst-state:is([data-state=warn], [data-state=held]) { border-color: #9e6a03; color: var(--ui-warn-text); }
 .cfg-inst-status { font-size: 13px; line-height: 1.5; }
 .cfg-inst-status .muted { font-size: 12px; }
@@ -9760,7 +9760,7 @@ fieldset.cfg-peer-local-only { border: 0; margin: 0; padding: 0; min-width: 0; }
 .cfg-layout[data-cfg-searching] .cfg-inst-body[data-collapsed] { display: flex; }
 .cfg-layout[data-cfg-searching] .cfg-inst-toggle { display: none; }
 /* How the backups are doing (js/backup-status.js): the footer chip, and the
-   facts in the Installation part and the phone's sheet. */
+   facts on Config's Backups page and the phone's sheet. */
 .backup-chip {
   flex: none; padding: 1px 9px; border: 1px solid #2a3340; border-radius: 10px; background: transparent;
   color: var(--ui-muted-text); font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer;

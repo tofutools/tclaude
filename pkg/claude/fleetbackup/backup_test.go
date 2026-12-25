@@ -308,6 +308,40 @@ func TestRunRecordsFailuresAndRecovers(t *testing.T) {
 	assert.Contains(t, fleetbackup.Overdue(cfg.EveryDuration(), state, time.Now().Add(25*time.Hour)), "last good backup")
 }
 
+func TestRunHidesAPasswordThatCutsTheAddress(t *testing.T) {
+	newHome(t)
+	cfg := settings(config.BackupConfig{Repository: "rest:https://me:hun/ter2@h/x"})
+	_, err := fleetbackup.Run(t.Context(), cfg, &fleetbackuptest.Store{Err: errors.New(`invalid port ":hun" after host`)})
+	require.Error(t, err)
+	state, err := fleetbackup.LoadState(fleetbackup.Encrypted)
+	require.NoError(t, err)
+	assert.Equal(t, `invalid port ":…" after host`, state.LastError)
+}
+
+func TestARecordIsAboutOneRepository(t *testing.T) {
+	newHome(t)
+	run := func(repository string, fail error) {
+		_, err := fleetbackup.Run(t.Context(), settings(config.BackupConfig{Repository: repository}), &fleetbackuptest.Store{Err: fail})
+		require.Equal(t, fail != nil, err != nil)
+	}
+	load := func(repository string) fleetbackup.State {
+		s, err := fleetbackup.LoadStateFor(fleetbackup.Encrypted, repository)
+		require.NoError(t, err)
+		return s
+	}
+	require.NoError(t, config.Save(&config.Config{Backup: &config.BackupConfig{Repository: "/old"}}))
+	run("/old", nil)
+	assert.False(t, load("/old").LastSuccess.IsZero())
+	assert.True(t, load("/new").LastSuccess.IsZero(), "nothing has gone to the new address")
+
+	require.NoError(t, config.Save(&config.Config{Backup: &config.BackupConfig{Repository: "/new"}}))
+	run("/new", errors.New("disk gone"))
+	assert.Equal(t, 1, load("/new").Failures)
+	assert.True(t, load("/new").LastSuccess.IsZero())
+	run("/by-hand", nil)
+	assert.Equal(t, 1, load("/new").Failures, "a backup by hand to another place changes nothing")
+}
+
 func TestResticSaysWhatIsWrong(t *testing.T) {
 	if _, err := exec.LookPath("restic"); err != nil {
 		t.Skip("restic is not installed")

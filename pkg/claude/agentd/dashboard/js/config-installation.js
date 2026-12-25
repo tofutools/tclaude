@@ -13,7 +13,7 @@ import { methodInfo, selfUpdateDraft, selfUpdateLoads, selfUpdateMeta } from './
 
 const html = htm.bind(h);
 
-const STATE_LABELS = { on: 'On', ok: 'OK', off: 'Off', warn: 'Needs attention', held: 'Held', unknown: 'Unknown' };
+const STATE_LABELS = { on: 'On', ok: 'OK', off: 'Off', warn: 'Needs attention', held: 'Held', running: 'Running', waiting: 'Waiting', unknown: 'Unknown' };
 
 // InstallPart is one part of the Installation section: a status card (title,
 // state, one-line status, main actions, a details toggle) over its detail.

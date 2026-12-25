@@ -26,6 +26,7 @@ type snapshotPreload struct {
 	allOverrides         map[string]map[string]string
 	allOverrideScopes    map[string]map[string]string
 	cfg                  *config.Config
+	cfgErr               error
 	notifyPrefs          map[string]string
 	// Every active ACTOR — the canonical roster (JOH-26 PR3b reads the
 	// agent-level roster, one row per live actor at its current conv). Unlike
@@ -57,7 +58,7 @@ func loadSnapshotPreload(span *perfSpan) snapshotPreload {
 		snapshotNamedLoad{"global_sandbox", func() { p.globalSandboxProfile, _ = db.GetGlobalSandboxProfile() }},
 		snapshotNamedLoad{"permission_overrides", func() { p.allOverrides, _ = db.ListAllAgentPermissionOverrides() }},
 		snapshotNamedLoad{"permission_scopes", func() { p.allOverrideScopes, _ = db.ListAllAgentPermissionScopes() }},
-		snapshotNamedLoad{"config", func() { p.cfg, _ = config.Load() }},
+		snapshotNamedLoad{"config", func() { p.cfg, p.cfgErr = config.Load() }},
 		snapshotNamedLoad{"notify_prefs", func() { p.notifyPrefs, _ = db.ListConvNotifyPrefs() }},
 		snapshotNamedLoad{"agent_roster", func() {
 			p.activeConvIDs, p.retiredTotal, p.agentRosterErr = db.ListAgentRosterState()

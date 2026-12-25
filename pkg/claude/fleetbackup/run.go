@@ -2,6 +2,8 @@ package fleetbackup
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -60,6 +62,12 @@ const manifestVersion = 1
 
 // State is this machine's record of its own backups.
 type State struct {
+	// For is a digest of the repository's address. A new address starts a new
+	// record: nothing has gone there yet.
+	For string `json:"for,omitempty"`
+	// Started is set while a pass runs. One that was killed leaves it, until
+	// the next pass.
+	Started      time.Time `json:"started,omitzero"`
 	LastAttempt  time.Time `json:"last_attempt,omitzero"`
 	LastSuccess  time.Time `json:"last_success,omitzero"`
 	LastPrune    time.Time `json:"last_prune,omitzero"`
@@ -111,6 +119,36 @@ func LoadState(kind Kind) (State, error) {
 	return s, json.Unmarshal(raw, &s)
 }
 
+// LoadStateFor is LoadState for the repository at address: empty when the
+// record is about another one.
+func LoadStateFor(kind Kind, address string) (State, error) {
+	s, err := LoadState(kind)
+	if s.For != "" && s.For != addressDigest(address) {
+		return State{}, err
+	}
+	return s, err
+}
+
+func addressDigest(address string) string {
+	sum := sha256.Sum256([]byte(address))
+	return hex.EncodeToString(sum[:8])
+}
+
+// isConfigured is false for a pass by hand to another repository than the
+// configured one, which must not pass for a scheduled one.
+func isConfigured(kind Kind, address string) bool {
+	cfg, err := config.Load()
+	if err != nil {
+		return true
+	}
+	b := cfg.BackupSettings()
+	configured := b.Repository
+	if kind == GitForm {
+		configured = b.GitSettings().Repository
+	}
+	return configured == "" || configured == address
+}
+
 func saveState(home string, kind Kind, s State) error {
 	raw, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
@@ -151,7 +189,7 @@ func MarkNotified(kind Kind) error {
 
 // Run takes one full encrypted backup and records how it went.
 func Run(ctx context.Context, cfg config.BackupConfig, store Store) (State, error) {
-	return record(ctx, Encrypted, func(ctx context.Context, start time.Time, last *State) (State, error) {
+	return record(ctx, Encrypted, cfg.Repository, func(ctx context.Context, start time.Time, last *State) (State, error) {
 		res, warnings, err := backupOnce(ctx, cfg, store)
 		if err != nil {
 			return State{}, err
@@ -173,7 +211,7 @@ func Run(ctx context.Context, cfg config.BackupConfig, store Store) (State, erro
 // record runs one pass, unless the machine is held or another pass is
 // running, and keeps its result. What a pass that fails leaves in last is kept
 // too.
-func record(ctx context.Context, kind Kind, pass func(ctx context.Context, start time.Time, last *State) (State, error)) (State, error) {
+func record(ctx context.Context, kind Kind, address string, pass func(ctx context.Context, start time.Time, last *State) (State, error)) (State, error) {
 	// A held machine may share its repository with the old one, and has
 	// nothing in it that the backup it came from has not.
 	if err := restorehold.Check(); err != nil {
@@ -192,26 +230,35 @@ func record(ctx context.Context, kind Kind, pass func(ctx context.Context, start
 	}
 	defer unlock()
 
-	last, err := LoadState(kind)
+	last, err := LoadStateFor(kind, address)
 	if err != nil {
 		last = State{} // An unreadable record must not stop backups.
 	}
+	save := func(s State) error { return saveState(home, kind, s) }
+	if !isConfigured(kind, address) {
+		last, save = State{}, func(State) error { return nil }
+	}
+	last.For = addressDigest(address)
 	start := time.Now()
+	last.Started = start
+	_ = save(last) // Only tells that it runs; the pass matters more.
+	last.Started = time.Time{}
 	state, err := pass(ctx, start, &last)
 	if err != nil {
 		last.LastAttempt = start
 		if !errors.Is(ctx.Err(), context.Canceled) { // Reaching a time limit is a failure.
 			last.Failures++
-			last.LastError = HideLogins(err.Error())
+			last.LastError = hideLoginOf(address, HideLogins(err.Error()))
 			if last.FirstFailure.IsZero() {
 				last.FirstFailure = start
 			}
 		}
-		return last, errors.Join(err, saveState(home, kind, last))
+		return last, errors.Join(err, save(last))
 	}
+	state.For = last.For
 	state.LastAttempt, state.LastSuccess = start, start
 	state.Seconds = time.Since(start).Seconds()
-	return state, saveState(home, kind, state)
+	return state, save(state)
 }
 
 func backupOnce(ctx context.Context, cfg config.BackupConfig, store Store) (BackupResult, []string, error) {

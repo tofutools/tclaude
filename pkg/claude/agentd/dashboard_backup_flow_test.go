@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"testing"
 	"time"
 
@@ -15,7 +16,9 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/restorehold"
+	"github.com/tofutools/tclaude/pkg/claude/fleetbackup"
 	"github.com/tofutools/tclaude/pkg/claude/fleetbackup/fleetbackuptest"
+	"github.com/tofutools/tclaude/pkg/common"
 	"github.com/tofutools/tclaude/pkg/testharness"
 )
 
@@ -44,8 +47,8 @@ func readBackupStatus(t *testing.T) (backupStatus, string) {
 	return out.Backup, rec.Body.String()
 }
 
-// Scenario: the dashboard follows the backups from off, over a first failure
-// and a good one, to three failures in a row, and never shows the login in the
+// Scenario: the dashboard follows the backups from off, over the first
+// one, to three failures in a row, and never shows the login in the
 // repository's address.
 func TestDashboardBackup_FollowsTheRecord(t *testing.T) {
 	store := &fleetbackuptest.Store{}
@@ -59,12 +62,15 @@ func TestDashboardBackup_FollowsTheRecord(t *testing.T) {
 	cfg.Backup = &config.BackupConfig{Enabled: true, Repository: "rest:https://me:hunter2@backup.example/x", PasswordFile: "/made-up/pw"}
 	require.NoError(t, config.Save(cfg))
 	s, body := readBackupStatus(t)
-	assert.Equal(t, "never", s.State)
+	assert.Equal(t, "waiting", s.State)
 	assert.Equal(t, "rest:https://backup.example/x", s.Encrypted.Address)
 	assert.NotContains(t, body, "hunter2")
 
 	now := time.Now()
+	var during backupStatus
+	store.EditManifest = func(*fleetbackup.Manifest) { during, _ = readBackupStatus(t) }
 	agentd.RunFleetBackupTickForTest(now)
+	assert.Equal(t, "running", during.State)
 	s, _ = readBackupStatus(t)
 	assert.Equal(t, "ok", s.State)
 	assert.Equal(t, "encrypted", s.About)
@@ -79,7 +85,7 @@ func TestDashboardBackup_FollowsTheRecord(t *testing.T) {
 	assert.Equal(t, 3, s.Encrypted.Failures)
 	assert.Contains(t, s.Encrypted.Error, `https://backup.example/x`)
 	assert.False(t, s.Git.On)
-	assert.NotContains(t, s.Encrypted.Error, "hunter2")
+	assert.NotContains(t, body, "hunter2", "nor in the message about it")
 
 	// A peer with full trust sees how they are doing, not where they go.
 	rec := httptest.NewRecorder()
@@ -87,6 +93,34 @@ func TestDashboardBackup_FollowsTheRecord(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), `"backup":{"state":"warn"`)
 	assert.NotContains(t, rec.Body.String(), "backup.example")
+}
+
+// Scenario: a mistake in config.json stops the backups, and that shows.
+func TestDashboardBackup_BrokenSettings(t *testing.T) {
+	newBackupFlow(t, &fleetbackuptest.Store{}).HaveGroup("broken")
+	enableBackup(t, true)
+	agentd.RunFleetBackupTickForTest(time.Now())
+	require.NoError(t, os.WriteFile(common.TclaudeStatePath("config.json"), []byte("{"), 0o600))
+	s, _ := readBackupStatus(t)
+	assert.Equal(t, "broken", s.State)
+}
+
+// Scenario: a first backup that does not start, or that fails, is trouble.
+func TestDashboardBackup_NoFirstBackup(t *testing.T) {
+	store := &fleetbackuptest.Store{Err: errors.New("disk gone")}
+	newBackupFlow(t, store).HaveGroup("first")
+	enableBackup(t, true)
+	now := time.Now()
+	state := func(later time.Duration) string {
+		cfg, err := config.Load()
+		require.NoError(t, err)
+		return agentd.DashboardBackupStateForTest(cfg, now.Add(later))
+	}
+	assert.Equal(t, "waiting", state(0))
+	assert.Equal(t, "waiting", state(time.Hour))
+	assert.Equal(t, "never", state(time.Hour+5*time.Minute))
+	agentd.RunFleetBackupTickForTest(now)
+	assert.Equal(t, "never", state(0))
 }
 
 // Scenario: a restored machine says that it is held, with backups off as well.

@@ -41,6 +41,10 @@ machine.
 
 Changes take effect within a minute, without a restart.
 
+Use `password_file` or `password_command`. Do not write a password into the
+repository's address: the settings are a plain file, and the dashboard's Config
+page loads all of it.
+
 ## Use it
 
 ```bash
@@ -55,10 +59,14 @@ When three backups in a row fail, or the last good one is more than a day old,
 you get one message in **Messages**. `tclaude backup status` then exits with 1.
 
 The dashboard shows the same, read-only. While backups are on, the footer says
-how old the last good one is, and a click opens **Config › Installation ›
+how old the last good one is, and a click opens **Config ›
 Backups** with the details. On a phone they are under **More › Backups**, and a
 card on top of **Now** appears when something is wrong. A machine that is held
 after a restore says so in all these places, also with backups off.
+
+While the first backup runs they say so. They warn when it fails or does not start
+in time, and also when `config.json` cannot be read, since no backups run then.
+After you change `repository`, the next backup counts as the first again.
 
 A login in the repository's address is left out. A peer with unrestricted trust
 sees how the backups are doing, but not where they go; other peers see nothing.

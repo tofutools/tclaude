@@ -64,7 +64,7 @@ export const KNOWN_TABS = new Set([
 //     tabs, then the Activity tab).
 //   - Config: the settings rail's sections. Keep in step with CONFIG_PANELS
 //     in config-form-markup.js. 'service' and 'updates' were sections of
-//     their own and are now parts of Installation, as 'backups' is: they open
+//     their own and are now parts of Installation: they open
 //     Installation at that part (CONFIG_PANEL_ALIASES in config-panel.js).
 //   - Fleet config (fleet-admin): its sections; the bare tab is the landing
 //     (the setup guide until setup is done, else Peers). Keep in step with

@@ -223,7 +223,7 @@ func handleDashboardSnapshot(w http.ResponseWriter, r *http.Request) {
 	attachSnapshotCollected(&out, c, p)
 	attachSnapshotPRLists(&out, prs, p.cfg)
 	attachSnapshotLiveState(&out, p.cfg, aliveSessions)
-	out.Backup = dashboardBackupStatus(p.cfg, time.Now())
+	out.Backup = dashboardBackupStatus(p.cfg, p.cfgErr, time.Now())
 	if isPeerSnapshot(r) {
 		out.Backup.hideForPeer()
 		// Paths on this machine, and links only this node's dashboard serves.

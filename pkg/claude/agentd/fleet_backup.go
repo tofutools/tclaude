@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
+	"sync"
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
@@ -68,8 +70,15 @@ func RunFleetBackupTickForTest(now time.Time) {
 	tellAboutFleetBackup(now)
 }
 
+// DashboardBackupStateForTest is the state the dashboard shows at a time.
+func DashboardBackupStateForTest(cfg *config.Config, now time.Time) string {
+	return dashboardBackupStatus(cfg, nil, now).State
+}
+
 // SetFleetBackupStoreForTest replaces the repository.
 func SetFleetBackupStoreForTest(store fleetbackup.Store) (restore func()) {
+	noteFleetBackup(fleetbackup.Encrypted, false, "", time.Time{})
+	noteFleetBackup(fleetbackup.GitForm, false, "", time.Time{})
 	old := openFleetBackupStore
 	openFleetBackupStore = func(config.BackupConfig) (fleetbackup.Store, error) { return store, nil }
 	return func() { openFleetBackupStore = old }
@@ -77,10 +86,11 @@ func SetFleetBackupStoreForTest(store fleetbackup.Store) (restore func()) {
 
 // fleetBackupJob is one form of backup, as configured.
 type fleetBackupJob struct {
-	kind  fleetbackup.Kind
-	name  string
-	every time.Duration
-	run   func(context.Context)
+	address string
+	kind    fleetbackup.Kind
+	name    string
+	every   time.Duration
+	run     func(context.Context)
 }
 
 // fleetBackupJobs are the backups that are switched on.
@@ -95,11 +105,11 @@ func fleetBackupJobs() []fleetBackupJob {
 	var jobs []fleetBackupJob
 	b := cfg.BackupSettings()
 	if b.Enabled {
-		jobs = append(jobs, fleetBackupJob{kind: fleetbackup.Encrypted, name: "backup", every: b.EveryDuration(),
+		jobs = append(jobs, fleetBackupJob{kind: fleetbackup.Encrypted, address: b.Repository, name: "backup", every: b.EveryDuration(),
 			run: func(ctx context.Context) { runFleetBackup(ctx, b) }})
 	}
 	if g := b.GitSettings(); g.Enabled {
-		jobs = append(jobs, fleetBackupJob{kind: fleetbackup.GitForm, name: "readable Git copy", every: g.EveryDuration(),
+		jobs = append(jobs, fleetBackupJob{kind: fleetbackup.GitForm, address: g.Repository, name: "readable Git copy", every: g.EveryDuration(),
 			run: func(ctx context.Context) {
 				state, err := fleetbackup.RunGit(ctx, g)
 				logFleetBackup("git", state, err)
@@ -108,9 +118,36 @@ func fleetBackupJobs() []fleetBackupJob {
 	return jobs
 }
 
+// fleetBackupSince is when this daemon first saw each form switched on, for the
+// address it has now.
+var fleetBackupSince = struct {
+	sync.Mutex
+	at map[fleetbackup.Kind]fleetBackupOn
+}{at: map[fleetbackup.Kind]fleetBackupOn{}}
+
+type fleetBackupOn struct {
+	address string
+	since   time.Time
+}
+
+// noteFleetBackup records that a form is on or off, and returns since when it
+// has been on.
+func noteFleetBackup(kind fleetbackup.Kind, on bool, address string, now time.Time) time.Time {
+	fleetBackupSince.Lock()
+	defer fleetBackupSince.Unlock()
+	if !on {
+		delete(fleetBackupSince.at, kind)
+		return time.Time{}
+	}
+	if was, ok := fleetBackupSince.at[kind]; !ok || was.address != address {
+		fleetBackupSince.at[kind] = fleetBackupOn{address: address, since: now}
+	}
+	return fleetBackupSince.at[kind].since
+}
+
 func runDueFleetBackup(ctx context.Context, now time.Time) {
 	for _, job := range fleetBackupJobs() {
-		state, err := fleetbackup.LoadState(job.kind)
+		state, err := fleetbackup.LoadStateFor(job.kind, job.address)
 		if err != nil {
 			slog.Warn("backup: cannot read the last result", "error", err)
 		}
@@ -128,8 +165,17 @@ func runDueFleetBackup(ctx context.Context, now time.Time) {
 
 // tellAboutFleetBackup tells the operator once when backups fail or stay out.
 func tellAboutFleetBackup(now time.Time) {
-	for _, job := range fleetBackupJobs() {
-		state, err := fleetbackup.LoadState(job.kind)
+	jobs := fleetBackupJobs()
+	for _, kind := range []fleetbackup.Kind{fleetbackup.Encrypted, fleetbackup.GitForm} {
+		i := slices.IndexFunc(jobs, func(j fleetBackupJob) bool { return j.kind == kind })
+		if i < 0 {
+			noteFleetBackup(kind, false, "", now)
+		} else {
+			noteFleetBackup(kind, true, jobs[i].address, now)
+		}
+	}
+	for _, job := range jobs {
+		state, err := fleetbackup.LoadStateFor(job.kind, job.address)
 		if err != nil || state.Notified {
 			continue
 		}
@@ -139,7 +185,7 @@ func tellAboutFleetBackup(now time.Time) {
 		}
 		if _, err := db.InsertHumanMessage(&db.HumanMessage{
 			FromTitle: "Backup", Subject: "The " + job.name + " needs attention",
-			Body: problem + "\n\nConfig › Installation › Backups and `tclaude backup status` say why. You are told once; the next good one clears this.",
+			Body: problem + "\n\nConfig › Backups and `tclaude backup status` say why. You are told once; the next good one clears this.",
 		}); err != nil {
 			slog.Warn("backup: could not tell the operator", "error", err)
 			continue
@@ -164,7 +210,9 @@ func logFleetBackup(kind string, state fleetbackup.State, err error) {
 	case errors.Is(err, fleetbackup.ErrRunning):
 		// By hand, or by another process: its result is recorded as usual.
 	case err != nil:
-		slog.Warn("backup failed", "kind", kind, "failures", state.Failures, "error", err)
+		// Without the error: it can name the repository, and a peer may read
+		// this log.
+		slog.Warn("backup failed; `tclaude backup status` says why", "kind", kind, "failures", state.Failures)
 	default:
 		slog.Info("backup done", "kind", kind, "snapshot", state.Snapshot, "files", state.Files,
 			"added_bytes", state.Added, "seconds", state.Seconds, "warnings", len(state.Warnings))

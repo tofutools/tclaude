@@ -90,8 +90,11 @@ func openGitRepository(ctx context.Context, dir string) (*gitRepository, error) 
 		if _, err := fresh.git(ctx, "config", "--local", gitMark, "true"); err != nil {
 			return nil, err
 		}
-		if err := syncFile(filepath.Join(fresh.dir, ".git", "config")); err != nil {
-			return nil, err
+		// Git does not do it here, and never writes HEAD again.
+		for _, name := range []string{"config", "HEAD"} {
+			if err := syncFile(filepath.Join(fresh.dir, ".git", name)); err != nil {
+				return nil, err
+			}
 		}
 		if err := os.Rename(filepath.Join(fresh.dir, ".git"), filepath.Join(dir, ".git")); err != nil {
 			return nil, err
@@ -106,8 +109,10 @@ func openGitRepository(ctx context.Context, dir string) (*gitRepository, error) 
 	} else if refs, err := r.git(ctx, "for-each-ref"); err != nil || refs != "" || len(entries) > 1 {
 		return nil, refused
 	}
-	_, err = r.git(ctx, "config", "--local", gitMark, "true")
-	return r, err
+	if _, err := r.git(ctx, "config", "--local", gitMark, "true"); err != nil {
+		return nil, err
+	}
+	return r, errors.Join(syncFile(filepath.Join(dir, ".git", "config")), syncFile(filepath.Join(dir, ".git", "HEAD")))
 }
 
 // syncFile makes sure that a file is on the disk.
@@ -195,7 +200,7 @@ func firstLine(s string) string {
 
 // RunGit brings the readable copy up to date and records how it went.
 func RunGit(ctx context.Context, cfg config.BackupGitConfig) (State, error) {
-	return record(ctx, GitForm, func(ctx context.Context, start time.Time, last *State) (State, error) {
+	return record(ctx, GitForm, cfg.Repository, func(ctx context.Context, start time.Time, last *State) (State, error) {
 		home, err := operatorHome()
 		if err != nil {
 			return State{}, err

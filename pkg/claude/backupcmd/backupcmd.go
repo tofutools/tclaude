@@ -176,11 +176,11 @@ func showStatus(out io.Writer, p *statusParams, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	state, err := fleetbackup.LoadState(fleetbackup.Encrypted)
+	state, err := fleetbackup.LoadStateFor(fleetbackup.Encrypted, b.Repository)
 	if err != nil {
 		return err
 	}
-	gitState, err := fleetbackup.LoadState(fleetbackup.GitForm)
+	gitState, err := fleetbackup.LoadStateFor(fleetbackup.GitForm, b.GitSettings().Repository)
 	if err != nil {
 		return err
 	}

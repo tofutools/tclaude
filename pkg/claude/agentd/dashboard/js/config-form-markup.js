@@ -239,6 +239,7 @@ export const CONFIG_PANELS = Object.freeze([
   { id: 'git', icon: '🔀', title: 'Git & forges', lede: 'What agents may fetch, push and open pull or merge requests against through the credential proxy, and the keys and tokens it uses. Changes apply to the next proxy call; no restart.' },
   { id: 'daemon', icon: '🌐', title: 'Daemon & network', lede: 'How agentd starts, where the dashboard listens, operator tokens and remote access.' },
   { id: 'installation', icon: '📦', title: 'Installation', lede: 'How tclaude is installed, started and updated on this machine. Each part says whether it is set up, with its main action next to it. Nothing here runs on its own until you turn it on.' },
+  { id: 'backups', icon: '💾', title: 'Backups', lede: 'How the backups of this machine are doing. They are set up in config.json; docs/backup.md says how.' },
   { id: 'logs', icon: '🧾', title: 'Logs & housekeeping', lede: 'Log verbosity and rotation, and long-horizon cleanup of retired agents.' },
   { id: 'processes', icon: '🔁', title: 'Processes', lede: 'Policy for process workflows shared as .pwf files.' },
   { id: 'experimental', icon: '🧪', title: 'Experimental', lede: 'Opt-in flags for features under active development.' },
@@ -582,6 +583,9 @@ function Group({ title, lede, children }) {
   </div>`;
 }
 
+// NODE_PANELS show this node itself, whichever node's config is edited.
+const NODE_PANELS = ['installation', 'backups'];
+
 function Panel({ id, active, children }) {
   const panel = CONFIG_PANELS.find(item => item.id === id);
   // A <div>, not a <section>: the dashboard's tab CSS hides inactive sections.
@@ -591,7 +595,7 @@ function Panel({ id, active, children }) {
       <h2 id=${`cfg-panel-title-${id}`}><span class="cfg-panel-icon" aria-hidden="true">${panel.icon}</span> ${panel.title}</h2>
       <p>${panel.lede}</p>
     </div>
-    <${PanelContext.Provider} value=${id}>${id === 'installation' && configPeerTarget() ? html`<${OnPeerPage} peer=${configPeerTarget()} panel=${id} /><div hidden>${children}</div>` : children}<//>
+    <${PanelContext.Provider} value=${id}>${NODE_PANELS.includes(id) && configPeerTarget() ? html`<${OnPeerPage} peer=${configPeerTarget()} panel=${id} /><div hidden>${children}</div>` : children}<//>
   </div>`;
 }
 
@@ -1377,10 +1381,13 @@ export function ConfigFormMarkup({ lists = {}, onListChange = () => {}, onFormEv
     <${Panel} id="installation" active=${shown}>
       <${ServicePanel} open=${shown === 'installation'} onRead=${() => afterRender(scrollToPart)} />
       <${LauncherPanel} open=${shown === 'installation'} />
-      <${BackupPart} snapshot=${dashboardState.snapshot} />
       <${UpdatesPart}>
         <${UpdatesPanel} open=${shown === 'installation'} />
       <//>
+    </${Panel}>
+
+    <${Panel} id="backups" active=${shown}>
+      <${BackupPart} snapshot=${dashboardState.snapshot} />
     </${Panel}>
 
     <${Panel} id="logs" active=${shown}>

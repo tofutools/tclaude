@@ -1,10 +1,11 @@
 // backup-status.js -- how this machine's backups are doing (docs/backup.md),
 // from the snapshot's `backup` (dashboard_backup.go): the footer chip, the
-// Backups part of Config › Installation, and on a phone the sheet behind
+// status on Config › Backups, and on a phone the sheet behind
 // More › Backups and the card on top of Now. Status only: backups are set up
 // in config.json, and a held machine is released with a command.
 //
-// The daemon judges (state: off, ok, warn, never or held); this only words it.
+// The daemon judges (state: off, ok, warn, broken, running, waiting, never or held);
+// this only words it.
 // Without a `backup` (a peer that does not share it) nothing shows.
 
 import { h } from 'preact';
@@ -59,7 +60,10 @@ export function backupView(snapshot, now = Date.now()) {
   const view = (tone, chip, line) => ({ backup, state: backup.state, tone, chip, line, attention: tone !== '' });
   switch (backup.state) {
     case 'held': return view('warn', 'Held after a restore', 'Held after a restore: no agents, schedules, federation or backups until you release it.');
+    case 'broken': return view('warn', 'Backups stopped', 'config.json cannot be read, so no backups are taken');
     case 'never': return view('danger', git ? 'No Git copy yet' : 'No backup yet', git ? 'Switched on, but no Git copy has worked yet' : 'Switched on, but no backup has worked yet');
+    case 'running': return view('', git ? 'First Git copy running' : 'First backup running', `The first ${git ? 'Git copy' : 'backup'} is running`);
+    case 'waiting': return view('', git ? 'First Git copy due' : 'First backup due', `The first ${git ? 'Git copy' : 'backup'} is about to start`);
     case 'warn':
     case 'ok': return view(backup.state === 'warn' ? 'warn' : '', `${git ? 'Git copy' : 'Backup'} ${agoShort(last, now)}`,
       `Last good ${git ? 'Git copy' : 'backup'} ${agoLong(last, now)}`);
@@ -73,14 +77,15 @@ export function BackupChip({ snapshot, navigate = async (path) => (await import(
   const view = backupView(snapshot);
   if (!view?.chip) return null;
   return html`<button data-ui-exempt type="button" class="backup-chip" id="backup-chip" data-tone=${view.tone || undefined}
-    title=${`${view.line}${/[.]$/.test(view.line) ? '' : '.'} Open Config › Installation › Backups`} onClick=${() => navigate(BACKUP_PATH)}>${
+    title=${`${view.line}${/[.]$/.test(view.line) ? '' : '.'} Open Config › Backups`} onClick=${() => navigate(BACKUP_PATH)}>${
     view.attention && view.state !== 'held' ? '⚠ ' : ''}${view.chip}</button>`;
 }
 
 function FormFacts({ name, form, note = '' }) {
   if (!form?.on) return html`<dt>${name}</dt><dd>Off</dd>`;
   const good = !!form.last_success;
-  const facts = [good ? at(form.last_success) : 'None yet', every(form.every_seconds)];
+  const none = form.started && !form.failures ? `Running since ${at(form.started)}` : 'None yet';
+  const facts = [good ? at(form.last_success) : none, every(form.every_seconds)];
   if (note) facts.push(note);
   else if (good && !form.failures) {
     facts.push(`${plural(form.files || 0, 'file')}, ${size(form.bytes || 0)}`, took(form.seconds || 0));
@@ -96,6 +101,7 @@ function FormFacts({ name, form, note = '' }) {
 // a phone.
 function BackupFacts({ view }) {
   const { backup } = view;
+  if (backup.state === 'broken') return html`<p class="backup-hint">Correct <code>~/.tclaude/data/config.json</code>. Backups go on within a minute.</p>`;
   if (backup.state === 'off') return html`<p class="backup-hint">How to switch it on: <code>docs/backup.md</code></p>`;
   return html`<dl class="backup-facts">
     ${backup.held && html`${backup.held.host && html`<dt>Restored from</dt><dd>a backup of ${backup.held.host}${backup.held.backup_time ? `, ${at(backup.held.backup_time)}` : ''}</dd>`}
@@ -106,17 +112,17 @@ function BackupFacts({ view }) {
   </dl>`;
 }
 
-const PART_STATES = { ok: 'ok', warn: 'warn', never: 'warn', held: 'held', off: 'off' };
+const PART_STATES = { ok: 'ok', warn: 'warn', never: 'warn', broken: 'warn', held: 'held', off: 'off', running: 'running', waiting: 'waiting' };
 
-// BackupPart is Config › Installation › Backups. snapshot is the Signal, read
+// BackupPart is the status on Config › Backups. snapshot is the Signal, read
 // here, so that a poll does not render the whole settings form again.
 export function BackupPart({ snapshot }) {
   const view = backupView(snapshot.value);
   if (!view) {
-    return html`<${InstallPart} id="backups" title="Backups" state="unknown"
+    return html`<${InstallPart} id="backups" title="Status" state="unknown"
       status=${snapshot.value ? 'This node does not share how its backups are doing.' : 'Loading…'} />`;
   }
-  return html`<${InstallPart} id="backups" title="Backups" state=${PART_STATES[view.state]}
+  return html`<${InstallPart} id="backups" title="Status" state=${PART_STATES[view.state]}
     status=${html`<div>${view.line}</div><${BackupFacts} view=${view} />`} />`;
 }
 
@@ -135,7 +141,7 @@ export function openBackupSheet(snapshot, open = openPhoneSheet) {
 
 // backupNote is the note at the end of More's Backups row.
 export function backupNote(view) {
-  return { off: 'off', held: 'held', never: 'none yet' }[view.state] || view.chip.replace(/^Backup /, '');
+  return { off: 'off', held: 'held', never: 'none yet', broken: 'stopped', running: 'first one running', waiting: 'first one due' }[view.state] || view.chip.replace(/^Backup /, '');
 }
 
 // BackupCard is on top of the phone's Now, only while the operator should look.
