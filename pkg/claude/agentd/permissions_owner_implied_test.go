@@ -37,6 +37,7 @@ func TestPermissionRegistry_OwnerImpliedSet(t *testing.T) {
 		PermGroupsTriggersRead, PermGroupsTriggersManage,
 		PermProcessAdvance, PermTemplatesUse,
 		PermProcessRunsStart, PermGroupsMembersProcess,
+		PermChatRead, PermChatPost, PermChatChannelsCreate, PermChatChannelsManage,
 		PermTaskboardRead, PermTaskboardWrite, PermTaskboardManage, PermTaskboardAssign, PermTaskboardTransfer, PermTaskboardColumns,
 		PermTaskboardOptionsRead, PermTaskboardOptionsWrite,
 	}
@@ -129,6 +130,7 @@ func TestPermissionRegistry_MemberImpliedSet(t *testing.T) {
 		}
 	}
 	if want := []string{PermGroupsContextRead, PermGroupsMessagesSchedule, PermGroupsResourcesRead, PermGroupsResourcesWrite,
+		PermChatRead, PermChatPost, PermChatChannelsCreate,
 		PermTaskboardRead, PermTaskboardOwn, PermTaskboardOptionsOwnRead}; !slices.Equal(got, want) {
 		t.Fatalf("member-implied slugs = %v, want %v", got, want)
 	}

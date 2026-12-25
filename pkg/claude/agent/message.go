@@ -37,6 +37,7 @@ type messageParams struct {
 	Gen       string   `long:"gen" optional:"true" help:"Deliver to a SPECIFIC previous generation of the target agent: a conv-id that must belong to the agent the target resolves to. Normally a message follows the agent to its current generation; --gen pins it to that exact past conv. Direct (non-group, non-cc) sends only."`
 	To        string   `long:"to" optional:"true" help:"Target recipient as a flag instead of the first positional argument"`
 	Recipient string   `long:"recipient" optional:"true" help:"Target recipient as a flag instead of the first positional argument (alias of --to)"`
+	Key       string   `long:"key" optional:"true" help:"With a chat channel: your own key for this post. A second send with it posts nothing and gives the first post back."`
 	Attach    []string `long:"attach" collection:"array" short:"a" optional:"true" help:"Attach a file you can read (repeatable, 4 files and 512 KiB at most; images, text, data and PDF). Not on group messages. A remote member@peer must be in a group that accepts attachments."`
 
 	// Cobra's Changed state distinguishes an omitted recipient flag from an
@@ -54,7 +55,8 @@ func messageCmd() *cobra.Command {
 		Long: "Persists the message in SQLite and asks the daemon to nudge a ready pane. Offline notification attempts are skipped while the durable unread inbox row remains available. " +
 			"A target with 10 unprocessed regular messages applies backpressure: direct sends are rejected without writing a row, while group sends warn per full recipient and continue for available members. " +
 			"A target prefixed with 'group:' fans out: one row per non-sender member, queueing each for delivery. The group can be named ('group:reviewers'), given by numeric id ('group:7'), or left empty ('group:') to mean your own group — the latter is an error unless you are a member of exactly one group. " +
-			"The sender must be a member or owner of the group to broadcast. Add --role to broadcast only to members holding a given role.",
+			"The sender must be a member or owner of the group to broadcast. Add --role to broadcast only to members holding a given role. " +
+			"With the chat on (features.chat), 'ch:<channel>' posts in a channel instead, for everybody in it to read; see `tclaude agent chat --help`.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		InitFuncCtx: func(ctx *boa.HookContext, p *messageParams, _ *cobra.Command) error {
 			boa.GetParamT(ctx, &p.Target).SetAlternativesFunc(completePositionalMessageTarget)
@@ -105,6 +107,10 @@ func runMessage(p *messageParams, stdout, stderr io.Writer, stdin io.Reader) int
 		fmt.Fprintf(stderr, "Error: --gen is only valid on a direct (non-group, non-cc) send\n")
 		return rcInvalidArg
 	}
+	if p.Key != "" && !isChatTarget(p.Target) {
+		fmt.Fprintf(stderr, "Error: --key is only valid with a chat channel (ch:name)\n")
+		return rcInvalidArg
+	}
 	body, status := readBody(p, stdin, stderr)
 	if status != rcOK {
 		return status
@@ -116,6 +122,11 @@ func runMessage(p *messageParams, stdout, stderr io.Writer, stdin io.Reader) int
 
 	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
 		return rc
+	}
+	if isChatTarget(p.Target) {
+		if rc, handled := runMessageChat(p, body, stdout, stderr); handled {
+			return rc
+		}
 	}
 	return runMessageDaemon(p, body, stdout, stderr)
 }
@@ -150,7 +161,7 @@ func normalizeMessageTarget(p *messageParams) error {
 
 	if flagTarget == "" {
 		if strings.TrimSpace(p.Target) == "" {
-			return fmt.Errorf("provide a recipient as the first positional argument, --to, or --recipient")
+			return fmt.Errorf("provide a recipient as the first positional argument, --to, or --recipient (for a chat channel write ch:name: a shell drops an unquoted #name and all that follows)")
 		}
 		return nil
 	}

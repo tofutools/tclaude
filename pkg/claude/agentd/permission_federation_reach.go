@@ -98,6 +98,9 @@ const peerInboxWatchWhy = "delivers another member's mail into the calling agent
 // and the slug only revalidates an agent owner no path creates.
 const peerTriggersManageWhy = "trigger rules are authored only by this node's operator"
 
+// peerChatWhy: linked machines are a later step of the chat.
+const peerChatWhy = "the chat stays on its own machine for now"
+
 var slugFederationReach = map[string]FedReach{
 	PermJobsRun:                           {Kind: FedPeerGroup, Cap: proto.CapJobs, Sensitive: true},
 	PermDashboardViewRead:                 {Kind: FedLocal, Why: "points at the local operator's own open dashboard"},
@@ -138,6 +141,10 @@ var slugFederationReach = map[string]FedReach{
 	PermSelfRemoteControl:                 {Kind: FedLocal, Why: "acts on the calling agent itself"},
 	PermSelfTask:                          {Kind: FedLocal, Why: "acts on the calling agent itself"},
 	PermSelfIntrospect:                    {Kind: FedLocal, Why: "reads the calling agent itself"},
+	PermChatRead:                          {Kind: FedLocal, Why: peerChatWhy},
+	PermChatPost:                          {Kind: FedLocal, Why: peerChatWhy},
+	PermChatChannelsCreate:                {Kind: FedLocal, Why: peerChatWhy},
+	PermChatChannelsManage:                {Kind: FedLocal, Why: peerChatWhy},
 	PermSelfTaskboard:                     {Kind: FedLocal, Why: "acts on the calling agent itself"},
 	PermTaskboardOwn:                      {Kind: FedLocal, Why: "an agent's own work on its own group's board, on its own node"},
 	PermTaskboardRead:                     {Kind: FedPeerGroup, Cap: "taskboard_read", SelfGate: true},

@@ -80,6 +80,7 @@ func Cmd() *cobra.Command {
 			drawingBoardCmd(),
 			wheelsCmd(),
 			taskboardCmd(),
+			chatCmd(),
 			resourcesCmd(),
 			showCmd(),
 			pageCmd(),

@@ -284,6 +284,7 @@ chat_posts.channel_id
 chat_posts.client_key
 chat_posts.id
 chat_posts.root_id
+chat_posts.source
 chat_read.channel_id
 chat_read.participant
 chat_read.root_id

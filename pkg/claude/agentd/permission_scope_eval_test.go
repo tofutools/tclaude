@@ -27,6 +27,7 @@ func TestActionContextCoversEveryScopeDimension(t *testing.T) {
 		AWBWorkspace:    "awb",
 		Resource:        "drawing_board:b",
 		RemotePeer:      "inst_x",
+		Channel:         "ch_0123456789ab",
 	}
 	for dim := range permissionScopeDimensions {
 		if full.value(dim) == "" {
@@ -449,6 +450,10 @@ var scopedSlugEnforcementPaths = map[string]string{
 	PermGroupsPagesRead:                   "pageFor (pages_share.go) — requirePermission with ActionContext{Group: the page's group}",
 	PermGroupsResourcesRead:               "requireGroupResourceAccess / agentHoldsGroupResource (group_resource_access.go) — ActionContext{Group: the resource's group}",
 	PermGroupsResourcesWrite:              "requireGroupResourceAccess / agentHoldsGroupResource (group_resource_access.go) — ActionContext{Group: the resource's group}",
+	PermChatRead:                          "chatReads (chat_access.go) — ActionContext{Group, Channel}; a private channel needs a stored member or a channel= that names it",
+	PermChatPost:                          "chatPosts (chat_access.go) — ActionContext{Group, Channel}, as chat.read",
+	PermChatChannelsCreate:                "handleChatChannelCreate (chat.go) — requireGroupPermission with ActionContext{Group}",
+	PermChatChannelsManage:                "requireChatManage (chat_access.go) — ActionContext{Group, Channel}",
 	PermTaskboardOptionsOwnRead:           "requireTaskboardOptionsRead / agentReadsTaskboardOptions (taskboard_options_access.go) — permissionAllowsAction with groupResourceContext(the board's group), and only on a group the agent is an active member of",
 	PermTaskboardOptionsOwnWrite:          "requireTaskboardOptionsChange (taskboard_options_access.go) — permissionAllowsAction with groupResourceContext(the board's group), and only on a group the agent is an active member of",
 	PermTaskboardRead:                     "requireTaskboard / agentReadsTaskboard (taskboard.go) — requireGroupPermission with ActionContext{Group: the drawing board's group}",

@@ -156,6 +156,9 @@ type Config struct {
 	// TaskboardConfig. The board itself is behind features.taskboard.
 	Taskboard *TaskboardConfig `json:"taskboard,omitempty"`
 
+	// Chat holds the chat's limits. The chat itself is behind features.chat.
+	Chat *ChatConfig `json:"chat,omitempty"`
+
 	// Dashboard holds display toggles for the agentd web dashboard that
 	// don't belong to the slop / cost / notification blocks — see
 	// DashboardConfig. Absent → all defaults.
@@ -253,6 +256,24 @@ type ProcessesConfig struct {
 	// valid signature. A review still shows such a file, and why it is
 	// refused. Off by default: an unsigned file is valid but unverified.
 	RefuseUnsignedImports bool `json:"refuse_unsigned_imports,omitempty"`
+}
+
+// ChatConfig is the chat's limits.
+type ChatConfig struct {
+	// MaxChannels is how many active channels a group may have besides its
+	// main one; 0 or unset means DefaultChatMaxChannels.
+	MaxChannels int `json:"max_channels,omitempty"`
+}
+
+// DefaultChatMaxChannels is chat.max_channels's default.
+const DefaultChatMaxChannels = 20
+
+// ChatMaxChannels is the resolved chat.max_channels.
+func (c *Config) ChatMaxChannels() int {
+	if c == nil || c.Chat == nil || c.Chat.MaxChannels <= 0 {
+		return DefaultChatMaxChannels
+	}
+	return c.Chat.MaxChannels
 }
 
 // TaskboardConfig is the group task board's retention policy. A done or

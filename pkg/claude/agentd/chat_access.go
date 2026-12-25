@@ -1,0 +1,395 @@
+package agentd
+
+import (
+	"errors"
+	"net/http"
+	"slices"
+	"strings"
+
+	"golang.org/x/text/unicode/norm"
+
+	"github.com/tofutools/tclaude/pkg/claude/common/config"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
+)
+
+// Who may do what in the chat (docs/chat.md). The operator may read and post
+// everywhere on this machine. For an agent:
+//
+//   - Membership or ownership of a group confers chat.read, chat.post and
+//     chat.channels.create in it, asked at every request.
+//   - A grant without a scope or with group= reaches open channels only. A
+//     private one takes a stored member, or a grant whose channel= names it.
+//   - An explicit deny of chat.read or chat.post wins over all of these.
+//   - An archived group's channels can still be read by its members and
+//     owners, though the group confers nothing else then.
+//
+// Other machines have no access yet, not even a fully trusted one.
+
+const (
+	PermChatRead           = "chat.read"
+	PermChatPost           = "chat.post"
+	PermChatChannelsCreate = "chat.channels.create"
+	PermChatChannelsManage = "chat.channels.manage"
+)
+
+// chatCaller is who a chat request comes from.
+type chatCaller struct {
+	// Conv is the agent's conversation, "" for the operator.
+	Conv string
+	// ID is the participant.
+	ID string
+}
+
+func (c chatCaller) operator() bool { return c.Conv == "" }
+
+// chatRoute gates a chat route: the feature is on, and the caller is this
+// machine's operator or one of its live agents.
+func chatRoute(fn func(http.ResponseWriter, *http.Request, chatCaller)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if cfg, _ := config.Load(); !cfg.ChatEnabled() {
+			writeError(w, http.StatusNotFound, "feature_disabled",
+				"the chat is off; features.chat turns it on in ~/.tclaude/data/config.json")
+			return
+		}
+		if requestFromPeerNode(r) {
+			writeError(w, http.StatusForbidden, "chat_local", "the chat cannot be reached from another machine")
+			return
+		}
+		if callerIsHuman(r) {
+			fn(w, r, chatCaller{ID: db.ChatOperator})
+			return
+		}
+		conv := confirmedAgentConv(r)
+		if conv == "" {
+			// The shared gate has the right refusal for everybody else.
+			if _, ok := requirePermission(w, r, PermChatRead); ok {
+				writeError(w, http.StatusForbidden, "auth", "could not tell who is calling")
+			}
+			return
+		}
+		id, err := db.AgentIDForConv(conv)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "io", err.Error())
+			return
+		}
+		if id == "" {
+			writeError(w, http.StatusForbidden, "auth", "the chat needs an enrolled agent")
+			return
+		}
+		fn(w, r, chatCaller{Conv: conv, ID: id})
+	}
+}
+
+func chatContext(c *db.ChatChannel) ActionContext {
+	return ActionContext{Group: c.GroupName, structuralGroup: c.GroupName, Channel: c.ID}
+}
+
+// chatDenied reports whether an explicit deny of slug is in force for the
+// action.
+func chatDenied(r *http.Request, by chatCaller, slug string, actx ActionContext) bool {
+	return resolvePermissionVerdictForRequest(r, by.Conv, slug).Resolution == permDeny || chatSudoElsewhere(r, by, slug, actx)
+}
+
+// chatSudoElsewhere reports a deny that a sudo grant lifts, but not for this
+// action. The shared check would go on to what membership gives.
+func chatSudoElsewhere(r *http.Request, by chatCaller, slug string, actx ActionContext) bool {
+	v := resolvePermissionVerdictForRequest(r, by.Conv, slug)
+	return sudoMasksDeny(v, by.Conv, slug) && !evalPermissionScope(v, by.Conv, actx).Satisfied
+}
+
+// refuseChatSudoElsewhere answers for chatSudoElsewhere ahead of the shared
+// gate.
+func refuseChatSudoElsewhere(w http.ResponseWriter, r *http.Request, by chatCaller, slug string, actx ActionContext) bool {
+	if !chatSudoElsewhere(r, by, slug, actx) {
+		return false
+	}
+	writeError(w, http.StatusForbidden, "auth", slug+" is denied to you here")
+	return true
+}
+
+// chatGrantNames reports whether the agent holds slug through a grant whose
+// channel= names the channel.
+func chatGrantNames(r *http.Request, by chatCaller, slug string, c *db.ChatChannel) bool {
+	v := resolvePermissionVerdictForRequest(r, by.Conv, slug)
+	if v.Resolution != permAllow {
+		return false
+	}
+	return slices.ContainsFunc(v.ScopeJSON, func(raw string) bool {
+		scope, err := permissionScopeForEval(raw)
+		return err == nil && len(scope[ScopeDimChannel]) > 0 && permissionScopeSatisfied(by.Conv, scope, chatContext(c))
+	})
+}
+
+// chatInGroup reports whether the agent is a member or an owner of the
+// group, archived or not.
+func chatInGroup(by chatCaller, groupID int64) (bool, error) {
+	if groupID == 0 {
+		return false, nil
+	}
+	if m, err := db.FindMemberInGroup(groupID, by.Conv); err != nil || m != nil {
+		return m != nil, err
+	}
+	return db.IsAgentGroupOwner(groupID, by.Conv)
+}
+
+// chatHolds reports whether the caller holds slug in the channel, a deny of
+// it aside.
+func chatHolds(r *http.Request, by chatCaller, slug string, c *db.ChatChannel) (bool, error) {
+	if c.Private {
+		if is, err := db.IsChatMember(c.ID, by.ID); err != nil || is {
+			return is, err
+		}
+		return chatGrantNames(r, by, slug, c), nil
+	}
+	if c.GroupDeleted() {
+		return false, nil
+	}
+	return silentAgentAllows(r, by.Conv, slug, chatContext(c)), nil
+}
+
+// chatReads reports whether the caller may read the channel.
+func chatReads(r *http.Request, by chatCaller, c *db.ChatChannel) (bool, error) {
+	if by.operator() {
+		return true, nil
+	}
+	if chatDenied(r, by, PermChatRead, chatContext(c)) {
+		return false, nil
+	}
+	if c.GroupArchived && !c.Private {
+		if in, err := chatInGroup(by, c.GroupID); err != nil || in {
+			return in, err
+		}
+	}
+	for _, slug := range []string{PermChatRead, PermChatPost} {
+		if chatDenied(r, by, slug, chatContext(c)) {
+			continue
+		}
+		if ok, err := chatHolds(r, by, slug, c); err != nil || ok {
+			return ok, err
+		}
+	}
+	return false, nil
+}
+
+// requireChatPost gates a post in a channel that the caller can read.
+func requireChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, c *db.ChatChannel) bool {
+	if by.operator() {
+		return true
+	}
+	clearAuthorizedPermission(r)
+	if !chatDenied(r, by, PermChatPost, chatContext(c)) {
+		if ok, err := chatHolds(r, by, PermChatPost, c); err != nil {
+			writeError(w, http.StatusInternalServerError, "io", err.Error())
+			return false
+		} else if ok {
+			return true
+		}
+	}
+	if c.Private {
+		// The shared gate would let a grant for the whole group in.
+		writeError(w, http.StatusForbidden, "auth", "posting in a private channel takes membership of it, or a "+PermChatPost+" grant with channel="+c.ID)
+		return false
+	}
+	if refuseChatSudoElsewhere(w, r, by, PermChatPost, chatContext(c)) {
+		return false
+	}
+	_, ok := requirePermission(w, r, PermChatPost, chatContext(c))
+	return ok
+}
+
+// requireChatManage gates a change of a channel that the caller can read.
+// Whoever made it may change it, for as long as they can post in it.
+func requireChatManage(w http.ResponseWriter, r *http.Request, by chatCaller, c *db.ChatChannel) bool {
+	if by.operator() {
+		return true
+	}
+	clearAuthorizedPermission(r)
+	if c.CreatedBy == by.ID && !chatDenied(r, by, PermChatChannelsManage, chatContext(c)) && !chatDenied(r, by, PermChatPost, chatContext(c)) {
+		if ok, err := chatHolds(r, by, PermChatPost, c); err == nil && ok {
+			return true
+		}
+	}
+	if c.Private && !chatGrantNames(r, by, PermChatChannelsManage, c) {
+		if is, err := db.IsChatMember(c.ID, by.ID); err != nil || !is {
+			writeError(w, http.StatusForbidden, "auth", "only its members can change a private channel")
+			return false
+		}
+	}
+	if refuseChatSudoElsewhere(w, r, by, PermChatChannelsManage, chatContext(c)) {
+		return false
+	}
+	_, ok := requirePermission(w, r, PermChatChannelsManage, chatContext(c))
+	return ok
+}
+
+// chatRefError is a channel address that names no one channel.
+type chatRefError struct {
+	status  int
+	code    string
+	message string
+	// Matches are the full addresses an ambiguous one could mean.
+	Matches []string
+}
+
+func (e *chatRefError) Error() string { return e.message }
+
+func chatNoChannel(ref string) error {
+	return &chatRefError{status: http.StatusNotFound, code: "not_found",
+		message: "no channel " + ref + " that you can read; `tclaude agent chat channels` lists them"}
+}
+
+// chatFold is the form in which channel and group names are compared.
+func chatFold(name string) string { return norm.NFC.String(strings.ToLower(name)) }
+
+// chatAddress is the address that means this channel and no other: its id once
+// it is archived or its group deleted, as another can have the name by now.
+func chatAddress(c *db.ChatChannel) string {
+	if !c.ArchivedAt.IsZero() || c.GroupDeleted() {
+		return c.ID
+	}
+	if c.Kind == db.ChatMain {
+		return "ch:" + c.GroupName + "/" + db.ChatMainName
+	}
+	return "ch:" + c.GroupName + "/" + c.Name
+}
+
+// chatOwnGroups lists the groups that a short address looks in: the agent's
+// own, or every group for the operator.
+func chatOwnGroups(by chatCaller) ([]*db.AgentGroup, error) {
+	all, err := db.ListAgentGroups()
+	if err != nil || by.operator() {
+		return all, err
+	}
+	// Archived groups count too: their channels can still be read.
+	in := map[int64]bool{}
+	members, err := db.ListGroupsForConv(by.Conv)
+	if err != nil {
+		return nil, err
+	}
+	for _, g := range members {
+		in[g.ID] = true
+	}
+	owned, err := db.ListGroupsOwnedBy(by.Conv)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range owned {
+		in[id] = true
+	}
+	return slices.DeleteFunc(all, func(g *db.AgentGroup) bool { return !in[g.ID] }), nil
+}
+
+// chatListedGroups lists the groups in which the agent may be able to read
+// something: its own, or all when it holds a grant that can reach further.
+func chatListedGroups(r *http.Request, by chatCaller) ([]*db.AgentGroup, error) {
+	if !by.operator() {
+		for _, slug := range []string{PermChatRead, PermChatPost} {
+			if resolvePermissionVerdictForRequest(r, by.Conv, slug).Resolution == permAllow {
+				return db.ListAgentGroups()
+			}
+		}
+	}
+	return chatOwnGroups(by)
+}
+
+// chatGroupChannels lists a group's channels. The main one is made if the
+// group has none yet, and is missing only in an archived group.
+func chatGroupChannels(groupID int64, archived bool) ([]*db.ChatChannel, error) {
+	if _, err := db.ChatMainChannel(groupID); err != nil && !errors.Is(err, db.ErrChatChannelNotFound) {
+		return nil, err
+	}
+	return db.ListChatGroupChannels(groupID, archived)
+}
+
+// resolveChatChannel finds the one channel an address means, among those the
+// caller can read: an id, ch:name (or #name) in a group of theirs, or
+// ch:group/name. A name that fits several is refused, never guessed. An
+// active channel goes before archived ones of its name, or with
+// archivedFirst, to open one again, the other way around.
+func resolveChatChannel(r *http.Request, by chatCaller, ref string, archivedFirst bool) (*db.ChatChannel, error) {
+	ref = strings.TrimSpace(ref)
+	name := strings.TrimPrefix(strings.TrimPrefix(ref, "ch:"), "#")
+	if name == "" {
+		return nil, &chatRefError{status: http.StatusBadRequest, code: "invalid_arg", message: "which channel? For example ch:name or ch:group/name"}
+	}
+	if strings.HasPrefix(ref, "dm:") {
+		return nil, &chatRefError{status: http.StatusBadRequest, code: "invalid_arg", message: "direct messages are not in the chat yet"}
+	}
+	if db.IsChatChannelID(name) {
+		c, err := db.GetChatChannel(name)
+		if errors.Is(err, db.ErrChatChannelNotFound) {
+			return nil, chatNoChannel(ref)
+		} else if err != nil {
+			return nil, err
+		}
+		if ok, err := chatReads(r, by, c); err != nil {
+			return nil, err
+		} else if !ok {
+			return nil, chatNoChannel(ref)
+		}
+		return c, nil
+	}
+	var groups []*db.AgentGroup
+	var err error
+	groupName, inGroup, full := strings.Cut(name, "/")
+	if full {
+		g, err := db.GetAgentGroupByName(groupName)
+		if err != nil {
+			return nil, err
+		}
+		if g == nil {
+			return nil, chatNoChannel(ref)
+		}
+		groups, name = []*db.AgentGroup{g}, inGroup
+	} else if groups, err = chatOwnGroups(by); err != nil {
+		return nil, err
+	}
+	want := chatFold(name)
+	var first, second []*db.ChatChannel
+	for _, g := range groups {
+		channels, err := chatGroupChannels(g.ID, true)
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range channels {
+			fits := chatFold(c.Name) == want
+			if c.Kind == db.ChatMain {
+				// With its group in front, a main channel is only ever "main".
+				fits = want == db.ChatMainName || fits && !full
+			}
+			if !fits {
+				continue
+			}
+			if ok, err := chatReads(r, by, c); err != nil {
+				return nil, err
+			} else if !ok {
+				continue
+			}
+			later := c.ReadOnly()
+			if archivedFirst {
+				later = c.ArchivedAt.IsZero()
+			}
+			if later {
+				second = append(second, c)
+			} else {
+				first = append(first, c)
+			}
+		}
+	}
+	found := first
+	if len(found) == 0 {
+		found = second
+	}
+	switch len(found) {
+	case 0:
+		return nil, chatNoChannel(ref)
+	case 1:
+		return found[0], nil
+	}
+	e := &chatRefError{status: http.StatusConflict, code: "ambiguous"}
+	for _, c := range found {
+		e.Matches = append(e.Matches, chatAddress(c))
+	}
+	e.message = ref + " fits several channels; use one of: " + strings.Join(e.Matches, ", ")
+	return nil, e
+}

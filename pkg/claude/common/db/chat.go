@@ -112,6 +112,9 @@ type ChatPost struct {
 	// AuthorName is what the author was called at the time.
 	AuthorName string
 	Body       string
+	// Source names the part of tclaude that wrote an automatic notice, "" for
+	// a post that the author wrote.
+	Source string
 	// Version is the channel's version at the post's last change.
 	Version   int64
 	CreatedAt time.Time
@@ -126,6 +129,18 @@ func newChatID(prefix string) string {
 		panic("db: crypto/rand failed generating chat id: " + err.Error())
 	}
 	return prefix + hex.EncodeToString(b[:])
+}
+
+// IsChatChannelID reports whether s has the shape of a channel's id.
+func IsChatChannelID(s string) bool { return isChatID(s, "ch_") }
+
+func isChatID(s, prefix string) bool {
+	rest, ok := strings.CutPrefix(s, prefix)
+	if !ok || len(rest) != 12 || strings.ToLower(rest) != rest {
+		return false
+	}
+	_, err := hex.DecodeString(rest)
+	return err == nil
 }
 
 const chatChannelSelect = `SELECT c.id, c.kind, COALESCE(c.group_id, 0), COALESCE(g.name, c.group_name), COALESCE(c.former_group_id, 0),
@@ -325,6 +340,104 @@ func SetChatChannelArchived(id string, archived bool, limit int) (*ChatChannel, 
 	return out, err
 }
 
+// EditChatChannel changes the name, the description or both of a channel made
+// under a group's main channel; nil leaves one as it is.
+func EditChatChannel(id string, name, descr *string) (*ChatChannel, error) {
+	var out *ChatChannel
+	err := withChatTx(func(tx *sql.Tx, _ time.Time) error {
+		c, err := getChatChannel(tx, `c.id = ?`, id)
+		if err != nil {
+			return err
+		}
+		if c.ReadOnly() {
+			return ErrChatReadOnly
+		}
+		newName, newDescr := c.Name, c.Descr
+		if name != nil {
+			if c.Kind != ChatTopic {
+				return chatInvalid("a main channel has its group's name")
+			}
+			if newName, err = NormalizeChatChannelName(*name); err != nil {
+				return err
+			}
+			if newName != c.Name {
+				if err := chatNameFreeTx(tx, c.GroupID, c.GroupName, newName, 0); err != nil {
+					return err
+				}
+			}
+		}
+		if descr != nil {
+			if newDescr = *descr; len(newDescr) > ChatDescrMaxBytes {
+				return chatInvalid("a channel description has at most %d bytes", ChatDescrMaxBytes)
+			}
+		}
+		if c.Kind != ChatTopic {
+			newName = ""
+		}
+		if _, err := tx.Exec(`UPDATE chat_channels SET name = ?, descr = ?, version = version + 1 WHERE id = ?`, newName, newDescr, id); err != nil {
+			return err
+		}
+		out, err = getChatChannel(tx, `c.id = ?`, id)
+		return err
+	})
+	return out, err
+}
+
+// ListChatDeletedGroupChannels lists the channels kept of deleted groups.
+func ListChatDeletedGroupChannels() ([]*ChatChannel, error) {
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	return queryRows(d, scanChatChannel, chatChannelSelect+` WHERE c.kind <> 'direct' AND c.group_id IS NULL
+		ORDER BY c.group_name, c.former_group_id, c.kind <> 'main', c.name`)
+}
+
+// IsChatMember reports whether participant is a stored member of the channel
+// (a private or a direct one).
+func IsChatMember(channelID, participant string) (bool, error) {
+	d, err := Open()
+	if err != nil {
+		return false, err
+	}
+	var is bool
+	err = d.QueryRow(`SELECT EXISTS(SELECT 1 FROM chat_members WHERE channel_id = ? AND participant = ?)`, channelID, participant).Scan(&is)
+	return is, err
+}
+
+// ChatThread is a thread's summary.
+type ChatThread struct {
+	RootID  string
+	Replies int
+	// LastSeq is the number of the newest reply.
+	LastSeq int64
+}
+
+// ChatThreadsOf returns the threads that start at the given posts, by id. A
+// post that nobody answered has none.
+func ChatThreadsOf(posts []*ChatPost) (map[string]ChatThread, error) {
+	out := map[string]ChatThread{}
+	if len(posts) == 0 {
+		return out, nil
+	}
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	args := make([]any, len(posts))
+	for i, p := range posts {
+		args[i] = p.ID
+	}
+	list, err := queryRows(d, func(s rowScanner) (t ChatThread, err error) {
+		err = s.Scan(&t.RootID, &t.Replies, &t.LastSeq)
+		return t, err
+	}, `SELECT root_id, replies, last_seq FROM chat_threads WHERE root_id IN (?`+strings.Repeat(`, ?`, len(args)-1)+`)`, args...)
+	for _, t := range list {
+		out[t.RootID] = t
+	}
+	return out, err
+}
+
 // chatGroupDeletedTx keeps a deleted group's channels to be read, under the
 // name that the group had. Channels without a post are removed.
 func chatGroupDeletedTx(tx *sql.Tx, groupID int64, name string) error {
@@ -336,13 +449,13 @@ func chatGroupDeletedTx(tx *sql.Tx, groupID int64, name string) error {
 	return err
 }
 
-const chatPostSelect = `SELECT p.id, p.channel_id, p.seq, COALESCE(p.root_id, ''), p.author, p.author_name, p.body,
+const chatPostSelect = `SELECT p.id, p.channel_id, p.seq, COALESCE(p.root_id, ''), p.author, p.author_name, p.body, p.source,
 	p.version, p.created_at, p.edited_at, p.deleted_at FROM chat_posts p`
 
 func scanChatPost(s rowScanner) (*ChatPost, error) {
 	var p ChatPost
 	var created, edited, deleted dbTimestamp
-	if err := s.Scan(&p.ID, &p.ChannelID, &p.Seq, &p.RootID, &p.Author, &p.AuthorName, &p.Body,
+	if err := s.Scan(&p.ID, &p.ChannelID, &p.Seq, &p.RootID, &p.Author, &p.AuthorName, &p.Body, &p.Source,
 		&p.Version, &created, &edited, &deleted); err != nil {
 		return nil, err
 	}
@@ -376,6 +489,9 @@ type NewChatPost struct {
 	Author     string
 	AuthorName string
 	Body       string
+	// Source marks an automatic notice (ChatPost.Source). It is never taken
+	// from a sender's request.
+	Source string
 	// Key is the sender's own key for this post: a second send with it gives
 	// the first post back. "" for none.
 	Key string
@@ -443,9 +559,9 @@ func AddChatPost(in NewChatPost) (post *ChatPost, created bool, err error) {
 			return err
 		}
 		id := newChatID("po_")
-		if _, err := tx.Exec(`INSERT INTO chat_posts (id, channel_id, seq, root_id, author, author_name, body, client_key, version, created_at)
-			VALUES (?, ?, ?, NULLIF(?, ''), ?, ?, ?, NULLIF(?, ''), ?, ?)`, id, c.ID, c.LastSeq+1, root, in.Author, in.AuthorName,
-			in.Body, in.Key, c.Version+1, dbTime(now)); err != nil {
+		if _, err := tx.Exec(`INSERT INTO chat_posts (id, channel_id, seq, root_id, author, author_name, body, source, client_key, version, created_at)
+			VALUES (?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, NULLIF(?, ''), ?, ?)`, id, c.ID, c.LastSeq+1, root, in.Author, in.AuthorName,
+			in.Body, in.Source, in.Key, c.Version+1, dbTime(now)); err != nil {
 			return err
 		}
 		if root != "" {
@@ -475,13 +591,32 @@ type ChatPostPage struct {
 	After   int64
 	Before  int64
 	Limit   int
+	Notices ChatNotices
 }
+
+// ChatNotices says what a page does with automatic notices.
+type ChatNotices string
+
+const (
+	ChatNoticesShown ChatNotices = ""
+	ChatNoticesHide  ChatNotices = "hide"
+	ChatNoticesOnly  ChatNotices = "only"
+)
 
 func (p ChatPostPage) list(d *sql.DB, where string, arg string) ([]*ChatPost, error) {
 	if p.Limit <= 0 {
 		return nil, chatInvalid("a page needs a limit")
 	}
 	args := []any{arg}
+	switch p.Notices {
+	case ChatNoticesShown:
+	case ChatNoticesHide:
+		where += ` AND p.source = ''`
+	case ChatNoticesOnly:
+		where += ` AND p.source <> ''`
+	default:
+		return nil, chatInvalid("notices is hide or only, not %q", p.Notices)
+	}
 	order := `DESC`
 	if p.Forward {
 		where, args, order = where+` AND p.seq > ?`, append(args, p.After), `ASC`
