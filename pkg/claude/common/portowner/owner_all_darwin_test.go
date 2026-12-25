@@ -14,7 +14,8 @@ import (
 // A process that starts another shares its listeners with the child, at least
 // until the child execs. lsof can then name a child that is gone when ps is
 // asked, and the listener is still the root's. The children here keep the
-// listener for all of their short life, so that this happens all the time.
+// listener for the few milliseconds they live: most checks then meet one that
+// is gone a moment later.
 func TestProcessOwnsAllLoopbackListeners_WhileChildrenComeAndGo(t *testing.T) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
@@ -34,7 +35,7 @@ func TestProcessOwnsAllLoopbackListeners_WhileChildrenComeAndGo(t *testing.T) {
 				case <-stop:
 					return
 				default:
-					child := exec.Command("/usr/bin/true")
+					child := exec.Command("/bin/sleep", "0.005")
 					child.ExtraFiles = []*os.File{shared}
 					_ = child.Run()
 				}
