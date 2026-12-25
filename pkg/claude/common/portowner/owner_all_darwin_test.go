@@ -1,6 +1,7 @@
 package portowner_test
 
 import (
+	"net"
 	"os"
 	"os/exec"
 	"testing"
@@ -10,11 +11,18 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/portowner"
 )
 
-// A process that starts another shares its listeners with the child until the
-// child execs. lsof then names a child that is gone when ps is asked, and the
-// listener is still the root's.
+// A process that starts another shares its listeners with the child, at least
+// until the child execs. lsof can then name a child that is gone when ps is
+// asked, and the listener is still the root's. The children here keep the
+// listener for all of their short life, so that this happens all the time.
 func TestProcessOwnsAllLoopbackListeners_WhileChildrenComeAndGo(t *testing.T) {
-	port := listenLoopback(t)
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer func() { _ = listener.Close() }()
+	port := listener.Addr().(*net.TCPAddr).Port
+	shared, err := listener.(*net.TCPListener).File()
+	require.NoError(t, err)
+	defer func() { _ = shared.Close() }()
 	stop := make(chan struct{})
 	done := make(chan struct{})
 	const starters = 4
@@ -26,7 +34,9 @@ func TestProcessOwnsAllLoopbackListeners_WhileChildrenComeAndGo(t *testing.T) {
 				case <-stop:
 					return
 				default:
-					_ = exec.Command("/usr/bin/true").Run()
+					child := exec.Command("/usr/bin/true")
+					child.ExtraFiles = []*os.File{shared}
+					_ = child.Run()
 				}
 			}
 		}()
@@ -37,7 +47,7 @@ func TestProcessOwnsAllLoopbackListeners_WhileChildrenComeAndGo(t *testing.T) {
 			<-done
 		}
 	}()
-	for i := range 100 {
+	for i := range 50 {
 		require.True(t, portowner.ProcessOwnsAllLoopbackListeners(os.Getpid(), port), "check %d", i)
 	}
 }
