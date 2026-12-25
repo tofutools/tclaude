@@ -196,7 +196,11 @@ func TestChatWake_NobodyPassesForTheOperator(t *testing.T) {
 		rec := h.call(chatAnn, http.MethodGet, "/v1/messages/"+strconv.FormatInt(m.ID, 10), nil)
 		assert.Contains(t, rec.Body.String(), `"from_title":""`)
 	}
-	out, _, _ := h.cli(chatAnn, "history", "ch:alpha")
+	// It is still in the channel, and told with everybody.
+	_, why := h.wakes("", "/v1/chat/posts", map[string]any{"channel": "ch:alpha", "body": "@channel stop"})
+	assert.Equal(t, map[string]string{"ann": "everyone", id: "everyone"}, why)
+	assert.Contains(t, h.call("", http.MethodGet, "/v1/chat/members?channel=ch:alpha", nil).Body.String(), id)
+	out, _, _ := h.cli(chatAnn, "history", "ch:alpha", "--before", "2")
 	assert.Contains(t, out, id)
 	assert.NotContains(t, out, "human operator")
 }
