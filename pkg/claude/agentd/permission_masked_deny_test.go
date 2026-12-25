@@ -152,3 +152,44 @@ func TestScopedSudoOverADenyHidesUmbrellaAndOwnership(t *testing.T) {
 	assert.True(t, constrained)
 	assert.Equal(t, []PermissionScope{{ScopeDimGroup: {"beta"}}}, scopes)
 }
+
+// A deny of an umbrella permission denies nothing that the agent holds in
+// another way, also when a scoped sudo grant of the umbrella stands over it.
+func TestScopedSudoOverADenyOfTheUmbrella(t *testing.T) {
+	maskedDenyWorld(t)
+	req, _ := http.NewRequest(http.MethodPost, "http://test.invalid", nil)
+	alpha, err := db.GetAgentGroupByName("alpha")
+	require.NoError(t, err)
+
+	mayRename := func(group string) bool {
+		got, _, err := permissionAllowsAction(req, "owner", PermGroupsRename, ActionContext{Group: group, structuralGroup: group})
+		require.NoError(t, err)
+		return got
+	}
+	require.NoError(t, db.SetAgentPermissionOverride("owner", PermGroupsAdmin, db.PermEffectDeny, "test"))
+	assert.True(t, mayRename("alpha"), "ownership")
+	assert.False(t, mayRename("beta"))
+	giveSudo(t, "owner", PermGroupsAdmin, `{"group":["beta"]}`)
+	assert.True(t, mayRename("alpha"), "ownership is not taken away")
+	assert.True(t, mayRename("beta"), "sudo")
+	state, err := snapshotPermissions()
+	require.NoError(t, err)
+	tier := ownerImpliedSlugsFor("owner")
+	_, _, provenance, _ := effectivePermsFor(state, "owner", tier)
+	assert.Contains(t, provenance[PermGroupsRename], "owner")
+	assert.Contains(t, provenance[PermGroupsRename], "sudo [group=beta]")
+
+	reads := func(group string) bool {
+		return agentReachesThroughScopedUmbrella(req, "stranger", PermDrawingBoardsRead, []string{group}, "drawing_board:b", false)
+	}
+	require.NoError(t, db.SetAgentPermissionOverride("stranger", PermResourcesRead, db.PermEffectDeny, "test"))
+	giveSudo(t, "stranger", PermResourcesRead, `{"group":["beta"]}`)
+	assert.True(t, reads("beta"), "sudo lifts the deny in its own scope")
+	assert.False(t, reads("alpha"))
+
+	require.NoError(t, db.SetAgentPermissionOverride("member", PermTaskboardOptionsOwnRead, db.PermEffectGrant, "test"))
+	require.NoError(t, db.SetAgentPermissionOverride("member", PermTaskboardOptionsWrite, db.PermEffectDeny, "test"))
+	assert.True(t, agentReadsTaskboardOptions(req, "member", alpha))
+	giveSudo(t, "member", PermTaskboardOptionsWrite, `{"group":["beta"]}`)
+	assert.True(t, agentReadsTaskboardOptions(req, "member", alpha), "own options stay readable")
+}
