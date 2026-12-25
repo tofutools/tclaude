@@ -726,7 +726,11 @@ func DeleteAgentGroup(name string) error {
 			return err
 		}
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	chatChanged()
+	return nil
 }
 
 // AgentsWithSettingsFromGroup lists the agents whose sandbox profile or
@@ -911,6 +915,7 @@ func RenameAgentGroup(oldName, newName, byConv string) (*AgentGroup, error) {
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
+	chatChanged()
 	g.Name = newName
 	return g, nil
 }
@@ -972,6 +977,7 @@ func ArchiveAgentGroup(name string) error {
 	if n == 0 {
 		return sql.ErrNoRows
 	}
+	chatChanged()
 	return nil
 }
 
@@ -990,6 +996,7 @@ func UnarchiveAgentGroup(name string) error {
 	if n == 0 {
 		return sql.ErrNoRows
 	}
+	chatChanged()
 	return nil
 }
 

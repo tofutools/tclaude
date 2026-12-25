@@ -212,6 +212,8 @@ type snapshotPayload struct {
 	// destroyed. Re-read on every snapshot so a Config-tab change takes effect
 	// without restarting agentd.
 	GroupAttachmentsMode config.GroupAttachmentsMode `json:"group_attachments_mode"`
+	// Chat is absent while features.chat is off (dashboard_chat_live.go).
+	Chat *dashboardChat `json:"chat,omitempty"`
 	// TerminalPaletteShortcut mirrors the opt-in feature switch. The palette
 	// island uses it only for requests originating inside xterm; Ctrl/Cmd+K
 	// elsewhere remains the normal dashboard shortcut. Re-read on every

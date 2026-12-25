@@ -1,0 +1,158 @@
+package agentd
+
+import (
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/gorilla/websocket"
+
+	"github.com/tofutools/tclaude/pkg/claude/common/config"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
+)
+
+// The Chat tab's live updates: a socket per open tab that says which channels
+// have a new version, so that the tab reads them right away. It never carries
+// a post, a name or an address. A tab without a socket compares the versions
+// in the channel list instead.
+
+const chatLiveMaxSubscribers = 256
+
+// chatLiveChanges is one message: the changed channels' versions by id, and
+// the channels that are gone.
+type chatLiveChanges struct {
+	Type     string           `json:"type"` // "changed"
+	Channels map[string]int64 `json:"channels,omitempty"`
+	Gone     []string         `json:"gone,omitempty"`
+}
+
+// chatLiveDiff says what changed between two readings of the versions.
+func chatLiveDiff(before, now map[string]int64) (out chatLiveChanges, changed bool) {
+	out = chatLiveChanges{Type: "changed", Channels: map[string]int64{}}
+	for id, version := range now {
+		if old, known := before[id]; !known || old != version {
+			out.Channels[id] = version
+		}
+	}
+	for id := range before {
+		if _, still := now[id]; !still {
+			out.Gone = append(out.Gone, id)
+		}
+	}
+	return out, len(out.Channels)+len(out.Gone) > 0
+}
+
+// chatLiveHub wakes the open sockets. A socket that is still busy gets one
+// wake for everything that happened meanwhile.
+type chatLiveHub struct {
+	sync.Mutex
+	subs map[chan struct{}]struct{}
+}
+
+var chatLive = &chatLiveHub{subs: map[chan struct{}]struct{}{}}
+
+func init() { db.OnChatChange(chatLive.publish) }
+
+func (h *chatLiveHub) subscribe() (wake chan struct{}, ok bool) {
+	h.Lock()
+	defer h.Unlock()
+	if len(h.subs) >= chatLiveMaxSubscribers {
+		return nil, false
+	}
+	wake = make(chan struct{}, 1)
+	h.subs[wake] = struct{}{}
+	return wake, true
+}
+
+func (h *chatLiveHub) unsubscribe(wake chan struct{}) {
+	h.Lock()
+	defer h.Unlock()
+	delete(h.subs, wake)
+}
+
+func (h *chatLiveHub) publish() {
+	h.Lock()
+	defer h.Unlock()
+	for wake := range h.subs {
+		select {
+		case wake <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// GET /api/chat/live. The first message has every channel, so that whatever
+// happened before the socket opened is seen too.
+func handleDashboardChatLive(w http.ResponseWriter, r *http.Request) {
+	if !checkDashboardAuth(w, r) {
+		return
+	}
+	chatRoute(serveChatLive)(w, asDashboardHumanPeer(r))
+}
+
+func serveChatLive(w http.ResponseWriter, r *http.Request, _ chatCaller) {
+	wake, ok := chatLive.subscribe()
+	if !ok {
+		writeError(w, http.StatusServiceUnavailable, "busy", "too many live chat connections")
+		return
+	}
+	defer chatLive.unsubscribe(wake)
+	ws, err := upgradeTerminalWebSocket(w, r)
+	if err != nil {
+		return
+	}
+	defer func() { _ = ws.Close() }()
+	ws.SetReadLimit(512)
+	gone := liveSocketGone(ws)
+	ping := time.NewTicker(drawingBoardLivePingEvery)
+	defer ping.Stop()
+
+	sent := map[string]int64{}
+	// send reports whether the socket is still of use. When the versions
+	// cannot be read, the next wake or ping compares again.
+	send := func() bool {
+		if cfg, _ := config.Load(); !cfg.ChatEnabled() {
+			return false
+		}
+		now, err := db.ChatVersions()
+		if err != nil {
+			return true
+		}
+		changes, changed := chatLiveDiff(sent, now)
+		if !changed {
+			return true
+		}
+		_ = ws.SetWriteDeadline(time.Now().Add(drawingBoardLiveWriteWait))
+		if err := ws.WriteJSON(changes); err != nil {
+			return false
+		}
+		sent = now
+		return true
+	}
+	for ok := send(); ok; {
+		select {
+		case <-gone:
+			return
+		case <-wake:
+			ok = send()
+		case <-ping.C:
+			// Not every change wakes the sockets (OnChatChange).
+			ok = send() && ws.WriteControl(websocket.PingMessage, nil, time.Now().Add(drawingBoardLiveWriteWait)) == nil
+		}
+	}
+}
+
+// dashboardChat is the snapshot's part of the chat, absent while it is off.
+type dashboardChat struct {
+	// Waiting is how many open threads wait for the operator.
+	Waiting int `json:"waiting"`
+}
+
+func collectChatSnapshot(cfg *config.Config) *dashboardChat {
+	if !cfg.ChatEnabled() {
+		return nil
+	}
+	// A count that cannot be read shows no badge.
+	waiting, _ := db.CountChatWaiting(db.ChatOperator)
+	return &dashboardChat{Waiting: waiting}
+}

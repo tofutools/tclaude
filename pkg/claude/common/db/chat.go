@@ -213,6 +213,7 @@ func ChatMainChannel(groupID int64) (*ChatChannel, error) {
 		newChatID("ch_"), dbTime(time.Now()), groupID); err != nil {
 		return nil, err
 	}
+	chatChanged()
 	return getChatChannel(d, main, groupID)
 }
 
@@ -969,5 +970,9 @@ func withChatTx(fn func(tx *sql.Tx, now time.Time) error) error {
 	if err := fn(tx, time.Now().UTC()); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	chatChanged()
+	return nil
 }

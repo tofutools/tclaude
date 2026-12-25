@@ -1,0 +1,58 @@
+package db
+
+import "sync/atomic"
+
+// What tells the dashboard that the chat changed. The hook says only that
+// something did: a reader compares versions to see what, so a change that is
+// made without the hook is found by the next comparison.
+
+var chatChangeHook atomic.Pointer[func()]
+
+// OnChatChange sets what runs after a change of the chat is stored. It must
+// not block.
+func OnChatChange(fn func()) { chatChangeHook.Store(&fn) }
+
+func chatChanged() {
+	if fn := chatChangeHook.Load(); fn != nil {
+		(*fn)()
+	}
+}
+
+// ChatVersions returns the version of every channel, by id. Any change in a
+// channel raises its version.
+func ChatVersions() (map[string]int64, error) {
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := d.Query(`SELECT id, version FROM chat_channels`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]int64{}
+	for rows.Next() {
+		var id string
+		var version int64
+		if err := rows.Scan(&id, &version); err != nil {
+			return nil, err
+		}
+		out[id] = version
+	}
+	return out, rows.Err()
+}
+
+// CountChatWaiting counts the open threads that wait for the participant,
+// without those in read-only channels, where nobody can answer.
+func CountChatWaiting(participant string) (int, error) {
+	d, err := Open()
+	if err != nil {
+		return 0, err
+	}
+	var n int
+	err = d.QueryRow(`SELECT count(*) FROM chat_threads t JOIN chat_channels c ON c.id = t.channel_id
+		LEFT JOIN agent_groups g ON g.id = c.group_id
+		WHERE t.waits_for = ? AND t.waits_for <> '' AND t.state = 'open'
+		AND c.archived_at IS NULL AND g.archived_at IS NULL AND (c.kind = 'direct' OR g.id IS NOT NULL)`, participant).Scan(&n)
+	return n, err
+}

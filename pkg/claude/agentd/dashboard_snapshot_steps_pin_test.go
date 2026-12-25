@@ -70,7 +70,7 @@ func TestDashboardSnapshot_PreloadAndCollectorPhasesKeepTheirOrder(t *testing.T)
 	assert.Equal(t, []string{
 		"pending", "cron", "export_jobs", "links", "usage", "opencode_usage_activity",
 		"templates", "profiles", "default_profile", "roles", "saved_prompts",
-		"queued_spawns", "capacity_queue", "messages", "plugins",
+		"queued_spawns", "capacity_queue", "messages", "plugins", "chat",
 	}, childNames("collectors"))
 }
 
