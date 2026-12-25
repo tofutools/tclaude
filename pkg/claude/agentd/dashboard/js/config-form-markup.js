@@ -1389,7 +1389,7 @@ export function ConfigFormMarkup({ lists = {}, onListChange = () => {}, onFormEv
 
     <${Panel} id="backups" active=${shown}>
       <${BackupPart} snapshot=${dashboardState.snapshot} />
-      <${BackupSettings} ui=${{ Group, Setting, Toggle, ConfigInput, ConfigSelect, ConfigTextarea }} />
+      <${BackupSettings} ui=${{ Group, Setting, Toggle, ConfigInput, ConfigSelect, ConfigTextarea, ConfigButton }} />
     </${Panel}>
 
     <${Panel} id="logs" active=${shown}>

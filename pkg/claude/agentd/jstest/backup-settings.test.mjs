@@ -15,6 +15,7 @@ async function mountConfig(t, config, extra = { restic_installed: true }) {
   const state = createConfigState({ activeTab: harness.signals.signal('config') });
   const mounted = await harness.mount(harness.html`<${ConfigApp} state=${state} dependencies=${{
     fetchImpl: async () => ({ ok: true, json: async () => ({ raw: JSON.stringify(config), ...extra }) }),
+    toast: () => {},
   }} />`);
   t.after(() => mounted.unmount());
   await adapter.loadConfigTab();
@@ -22,6 +23,7 @@ async function mountConfig(t, config, extra = { restic_installed: true }) {
   const el = (id) => mounted.container.querySelector(`#cfg-backup-${id}`);
   return {
     el,
+    click: async (id) => { await harness.act(() => harness.fireEvent(el(id), 'click')); await harness.act(() => new Promise((r) => setTimeout(r, 0))); },
     saved: () => adapter.assembleConfig().backup,
     shown: (id) => !el(id).hidden,
     type: (id, value) => harness.act(() => { el(id).value = value; harness.fireEvent(el(id), 'input'); }),
@@ -97,6 +99,17 @@ test('a password in the address, and a missing restic, show a warning', async (t
   assert.equal(page.shown('no-restic'), false, 'not while backups are off');
   await page.tick('enabled', true);
   assert.equal(page.shown('no-restic'), true);
+});
+
+test('Check again updates the notice and keeps what was typed', async (t) => {
+  const node = { restic_installed: false };
+  const page = await mountConfig(t, {}, node);
+  await page.tick('enabled', true);
+  await page.type('repository', '/mnt/b');
+  node.restic_installed = true;
+  await page.click('check-restic');
+  assert.equal(page.shown('no-restic'), false);
+  assert.deepEqual(page.saved(), { enabled: true, repository: '/mnt/b' });
 });
 
 test('a peer’s page leaves the block alone', async (t) => {

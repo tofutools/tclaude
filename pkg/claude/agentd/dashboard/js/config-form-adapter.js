@@ -10,7 +10,7 @@ import { KEYBINDINGS_LIST, validOverride } from './keybindings.js';
 import { loadProfiles, findProfileByHandle, profileChoices } from './profiles.js';
 import { loadSandboxProfiles } from './sandbox-profiles-data.js';
 import { shellConfirm } from './shell-state.js';
-import { populateBackup, assembleBackup, syncBackup } from './backup-settings.js';
+import { assembleBackup, populateBackup, setResticInstalled, syncBackup } from './backup-settings.js';
 import { clearedSecrets, configAccess, configNodeLabel, configPeerTarget, remoteAccess, setConfigAccess, withholdUnreplaced } from './config-access.js';
 import { nodeFetch } from './node-api.js';
 import { CUSTOM_TIMEOUT_DEFAULT, SCHEDULE_DEFAULTS, invalidateSelfUpdateMeta, loadSelfUpdateMeta, managerName, methodInfo, needsPackageManagerAck, selfUpdateDeps, selfUpdateDraft, selfUpdateLoads, selfUpdateMeta } from './config-self-update.js';
@@ -1801,6 +1801,24 @@ function applyConfigFilter() {
   }
 }
 
+// checkRestic asks this node again whether restic is installed. Only the notice
+// changes: a Reload would drop unsaved edits.
+async function checkRestic() {
+  const bindingEpoch = configBindingEpoch;
+  const target = configTargetID();
+  try {
+    const r = await configFetch()('/api/config', { credentials: 'same-origin' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const { restic_installed: installed } = await r.json();
+    if (bindingEpoch !== configBindingEpoch || target !== configTargetID()) return;
+    configHasRestic = installed;
+    setResticInstalled(backupForm, installed);
+    configDependencies.toast(installed ? 'restic is installed' : 'restic is still not installed', !installed);
+  } catch (e) {
+    configDependencies.toast('Could not check: ' + (e.message || e), true);
+  }
+}
+
 // followSourceChoice takes up a source choice made on the dashboard's card or
 // row: the one control and the new base, so other unsaved edits stay and the next
 // Save isn't refused as drift.
@@ -2085,6 +2103,7 @@ function handleConfigEvent(event) {
   }
   if (id === 'cfg-reload') { void loadConfigTab(); return; }
   if (id === 'cfg-save') { void saveConfig(); return; }
+  if (id === 'cfg-backup-check-restic') { void checkRestic(); return; }
   if (id === 'cfg-side-panel-reset') { resetCfgSidePanel(); return; }
   if (id === 'cfg-filter-clear') {
     const filterInput = $('#cfg-filter');
