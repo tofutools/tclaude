@@ -18,7 +18,7 @@ const html = htm.bind(h);
 // channel's agents: people to name (peopleOf), and whom to ask. onSend runs as a
 // post is sent: it is shown, wherever the operator was reading. phone is the field
 // on a phone: Enter starts a line there, and there is a button for the camera.
-export function Composer({ at, place = '', focusNow = false, channel, thread = '', placeholder, people, members, actions, drafts, offline = null, online = null, phone = false, onSend = () => {} }) {
+export function Composer({ at, place = '', focusNow = false, channel, thread = '', placeholder, people, members, actions, drafts, offline = null, online = null, version = 0, shown = true, phone = false, onSend = () => {} }) {
   const draft = drafts.of(at).value;
   const { busy, error, asking } = draft;
   const root = useRef(null);
@@ -71,7 +71,7 @@ export function Composer({ at, place = '', focusNow = false, channel, thread = '
         placeholder="Who should answer?" emptyHint="No agents in this channel." onChange=${(ask) => change({ ask })} />
       <small>The thread waits for them until they answer.</small></div>`}
     ${error && html`<div class="ui-error" role="alert">${error}</div>`}
-    ${offline && html`<${OfflineLine} at=${at} channel=${channel} thread=${thread} draft=${draft} offline=${offline} online=${online} />`}
+    ${offline && html`<${OfflineLine} at=${at} channel=${channel} thread=${thread} draft=${draft} offline=${offline} online=${online} version=${version} shown=${shown} />`}
     <div class="chat-composer-tools">
       ${actions.takesFiles && html`<${Button} size="sm" disabled=${busy} title="Attach files. You can also paste or drop them here." onClick=${() => picker.current.click()}>＋ File<//>
         <input ref=${picker} name="chat-files" type="file" multiple hidden aria-label="Files to attach"

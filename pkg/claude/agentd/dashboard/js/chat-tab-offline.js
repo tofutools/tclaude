@@ -32,7 +32,7 @@ export function createOffline({ wakes, start, now = Date.now }) {
   const offers = signal([]); // { post, place, agents }
   const starting = signal({}); // agent id → { since } or { error }
   const asked = new Set(); // place and agent that were offered, until the agent is online
-  let last = 0;
+  const asks = new Map(); // by field, how often it was asked about
   const key = (place, id) => `${place} ${id}`;
   // setStarting with null ends it.
   const setStarting = (id, value) => {
@@ -44,15 +44,23 @@ export function createOffline({ wakes, start, now = Date.now }) {
     offers,
     starting,
     async ask(at, what) {
-      const mine = ++last;
+      const mine = (asks.get(at) || 0) + 1;
+      asks.set(at, mine);
       const answer = await wakes(what).catch(() => null);
-      if (mine === last || !known.peek()[at]) known.value = { ...known.peek(), [at]: answer?.wakes || null };
+      // What fails leaves the line as it is, until something changes.
+      if (answer?.wakes && mine === asks.get(at)) known.value = { ...known.peek(), [at]: answer.wakes };
     },
+    wasAsked: (at) => asks.has(at),
     // sent takes the answer to a post: who does not get it now, and can be started.
     sent(place, answer) {
-      const agents = (answer?.wakes || []).filter((agent) => !agent.online && agent.can_start && !asked.has(key(place, agent.id)));
-      if (!agents.length) return;
-      for (const agent of agents) asked.add(key(place, agent.id));
+      const away = (answer?.wakes || []).filter((agent) => !agent.online && agent.can_start && !asked.has(key(place, agent.id)));
+      if (!away.length) return;
+      const twice = (name) => away.filter((agent) => agent.name === name).length > 1;
+      const agents = away.map((agent) => (twice(agent.name) ? { ...agent, name: `${agent.name} (${agent.id.slice(0, 12)})` } : agent));
+      for (const { id } of agents) {
+        asked.add(key(place, id));
+        if (starting.peek()[id]?.error) setStarting(id, null);
+      }
       offers.value = [...offers.peek(), { post: answer.id, agents }];
     },
     dismiss: (post) => { offers.value = offers.peek().filter((offer) => offer.post !== post); },
@@ -69,9 +77,9 @@ export function createOffline({ wakes, start, now = Date.now }) {
     },
     async start(agent) {
       if (starting.peek()[agent.id]?.since !== undefined) return;
-      setStarting(agent.id, { since: now() });
+      setStarting(agent.id, { since: Infinity }); // a dialog can be open for long
       try {
-        if (await start(agent) === false) setStarting(agent.id, null); // called off, or said elsewhere
+        setStarting(agent.id, await start(agent) === false ? null : { since: now() }); // false: called off, or said elsewhere
       } catch (error) {
         setStarting(agent.id, { error: error.message });
       }
@@ -81,8 +89,15 @@ export function createOffline({ wakes, start, now = Date.now }) {
 
 function StartButton({ agent, offline, named = false }) {
   const busy = offline.starting.value[agent.id]?.since !== undefined;
-  return html`<${Button} size="sm" disabled=${busy} busy=${busy} aria-label=${`Start ${agent.name}`} onClick=${() => offline.start(agent)}>${busy ? 'Starting…' : named ? `Start ${agent.name}` : 'Start'}<//>`;
+  // Not disabled while it starts: the focus would go.
+  return html`<${Button} size="sm" aria-disabled=${busy ? 'true' : null} aria-label=${`${busy ? 'Starting' : 'Start'} ${agent.name}`} onClick=${() => offline.start(agent)}>${busy ? 'Starting…' : named ? `Start ${agent.name}` : 'Start'}<//>`;
 }
+
+// The button that is pressed goes, and the focus stays in the pane.
+const keepFocus = (run) => (event) => {
+  event.currentTarget.closest('.chat-scroll')?.focus({ preventScroll: true });
+  run();
+};
 
 // StartOffer stands under a post whose agents are not running.
 export function StartOffer({ post, offline }) {
@@ -95,11 +110,11 @@ export function StartOffer({ post, offline }) {
   const failed = agents.filter((agent) => state(agent)?.error).map((agent) => `${agent.name}: ${state(agent).error}`);
   const text = !one ? `${agents.length} agents are offline. Do you want to start them?`
     : state(one)?.since !== undefined ? `Starting ${one.name}…` : `${one.name} is offline. Do you want to start it?`;
-  return html`<div class="chat-offer" role="status"><span>${text}</span>
+  return html`<div class="chat-offer"><span role="status">${text}</span>
     ${(all ? agents : agents.slice(0, SHOWN)).map((agent) => html`<${StartButton} key=${agent.id} agent=${agent} offline=${offline} named=${!one} />`)}
-    ${!all && agents.length > SHOWN && html`<${Button} size="sm" onClick=${() => setAll(true)}>and ${agents.length - SHOWN} more<//>`}
-    <${Button} size="sm" class="chat-offer-close" aria-label="Hide this" title="Hide this" onClick=${() => offline.dismiss(post.id)}>✕<//>
-    ${failed.length > 0 && html`<span class="ui-error">Not started. ${failed.join('; ')}</span>`}
+    ${!all && agents.length > SHOWN && html`<${Button} size="sm" onClick=${keepFocus(() => setAll(true))}>and ${agents.length - SHOWN} more<//>`}
+    <${Button} size="sm" class="chat-offer-close" aria-label="Hide this" title="Hide this" onClick=${keepFocus(() => offline.dismiss(post.id))}>✕<//>
+    ${failed.length > 0 && html`<span class="ui-error" role="alert">Not started. ${failed.join('; ')}</span>`}
   </div>`;
 }
 
@@ -108,20 +123,22 @@ export function StartDirect({ at, offline }) {
   const agent = offline.known.value[at]?.[0];
   if (!agent || agent.online || !agent.can_start) return null;
   const error = offline.starting.value[agent.id]?.error;
-  return html`<${StartButton} agent=${agent} offline=${offline} />${error && html`<span class="ui-error">Not started: ${error}</span>`}`;
+  return html`<${StartButton} agent=${agent} offline=${offline} />${error && html`<span class="ui-error" role="alert">Not started: ${error}</span>`}`;
 }
 
-// OfflineLine says at a field that nobody would be there. It follows the names in
-// the text, whom it asks, and who is online.
-export function OfflineLine({ at, channel, thread, draft, offline, online }) {
-  const names = (draft.text.match(/@[\p{L}\p{N}_.-]+/gu) || []).join(' ');
+// OfflineLine says at a field that nobody would be there. It follows a text with an
+// @ in it, whom it asks, who is online, and with the channel's version who wrote in
+// the thread. A tab that is not shown asks for nothing.
+export function OfflineLine({ at, channel, thread, draft, offline, online, version, shown }) {
+  const text = draft.text.includes('@') ? draft.text : '';
   const who = [...online].sort().join(' ');
   useEffect(() => {
-    const ask = () => void offline.ask(at, { ...(thread ? { thread } : { channel }), body: draft.text, ...(draft.ask ? { ask: draft.ask } : {}) });
-    if (!offline.known.peek()[at]) { ask(); return undefined; }
+    if (!shown) return undefined;
+    const ask = () => void offline.ask(at, { ...(thread ? { thread } : { channel }), body: text, ...(draft.ask ? { ask: draft.ask } : {}) });
+    if (!offline.wasAsked(at)) { ask(); return undefined; }
     const timer = setTimeout(ask, ASK_MS);
     return () => clearTimeout(timer);
-  }, [at, channel, thread, names, draft.ask, who]);
-  const text = offlineText(offline.known.value[at], !!draft.text.trim());
-  return text ? html`<div class="chat-offline" role="status">○ ${text}</div>` : null;
+  }, [at, channel, thread, text, draft.ask, who, version, shown]);
+  const line = offlineText(offline.known.value[at], !!draft.text.trim());
+  return line ? html`<div class="chat-offline" role="status">○ ${line}</div>` : null;
 }

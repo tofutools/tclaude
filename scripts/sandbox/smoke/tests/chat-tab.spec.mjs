@@ -500,11 +500,11 @@ test('an agent that is offline: said before sending, and offered to start after'
   const line = page.locator('.chat-offline');
   const offer = page.locator('.chat-offer');
   await expect(line).toHaveCount(0); // the group's owner is online
-  await field(page).fill('Is the budget met? @perf-audit');
+  await field(page).fill('@perf-audit is the budget met?');
   await expect(line).toContainText('perf-audit is offline and gets this when it starts');
   await field(page).fill('Is the budget met?');
   await expect(line).toHaveCount(0);
-  await field(page).fill('Is the budget met? @perf-audit');
+  await field(page).fill('@perf-audit is the budget met?');
   await field(page).press('Enter');
   await expect(offer).toContainText('perf-audit is offline. Do you want to start it?');
   // Its folder is not there in the sandbox: the dashboard's own dialog asks.
@@ -513,9 +513,9 @@ test('an agent that is offline: said before sending, and offered to start after'
   await expect(offer.getByRole('button', { name: 'Start perf-audit' })).toBeEnabled();
   await offer.getByRole('button', { name: 'Hide this' }).click();
   await expect(offer).toHaveCount(0);
-  await field(page).fill('And today? @perf-audit');
+  await field(page).fill('@perf-audit and today?');
   await field(page).press('Enter');
   await expect(field(page)).toHaveValue('');
-  await expect(page.locator('.chat-post').filter({ hasText: 'And today?' })).toHaveCount(1);
+  await expect(page.locator('.chat-post').filter({ hasText: 'and today?' })).toHaveCount(1);
   await expect(offer).toHaveCount(0); // asked once
 });

@@ -36,7 +36,7 @@ export function ChatTab({ state, snapshot, actions }) {
   const opened = state.channel.value && isDirect(state.channel.value) ? { ...state.channel.value, name: state.channel.value.name || other?.title || 'an agent' } : state.channel.value;
   const members = isDirect(opened) ? [other].filter(Boolean) : groupMembers(snapshot.value, opened?.group);
   useEffect(() => { offline?.seen(online); });
-  const writing = { actions, drafts, offline, online, members, people: peopleOf(members) };
+  const writing = { actions, drafts, offline, online, shown: state.shown.value, members, people: peopleOf(members) };
   const closeThread = () => state.show({ channel });
   const onKeyDown = (event) => {
     // One that ends a composition, or closes a viewer over the page, is not for

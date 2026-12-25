@@ -95,7 +95,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
         data-waits=${threadStatus(post.state).kind === 'you' ? 'you' : null} onClick=${() => onThread(post.id)}>
         <span class="chat-thread-count">${!replies && waitsForYou(post.state) ? 'Answer' : `${replies} ${replies === 1 ? 'reply' : 'replies'}`}</span> <${ThreadStatus} thread=${post.state} />
       </button>`}
-      ${writing?.offline && html`<${StartOffer} post=${post} offline=${writing.offline} />`}
+      ${writing?.offline && !post.deleted_at && html`<${StartOffer} post=${post} offline=${writing.offline} />`}
     </div>
     ${!post.deleted_at && !editing && html`<div class="chat-post-tools">
       ${writing && canEdit(post) && html`<${Button} size="sm" onClick=${() => setEditing(true)}>Edit<//>`}
