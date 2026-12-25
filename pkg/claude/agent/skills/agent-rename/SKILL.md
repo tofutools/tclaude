@@ -139,7 +139,7 @@ characters.
 ## Why a separate command instead of just calling /rename
 
 You're a tool-using agent — slash commands inside the TUI aren't part
-of your tool surface. Even if you wrote `/rename foo` in chat, a
+of your tool surface. Even if you wrote `/rename foo` in your reply, a
 harness that supports slash commands would treat it as plain text, not
 a command. The daemon owns the tmux side and the harness-specific title
 store updates, so it can do the operation that you can't.
@@ -173,11 +173,11 @@ explicit grants.
 - One rename per session is usually enough. Picking a name and
   sticking with it makes the human's `tclaude agent ls` output
   stable.
-- If the user asked you to rename, do it once and confirm in chat;
+- If the user asked you to rename, do it once and confirm in your reply;
   don't rename repeatedly to "tune" the title.
 - The human can always rename you back via plain `/rename` at any
   time — defer to their choice if there's a conflict.
 - For the cross-agent path: don't rename peers without a clear
   reason. The target's identity (especially if it's already
-  speaking to the human in chat) shouldn't shift under their
+  speaking to the human) shouldn't shift under their
   feet.

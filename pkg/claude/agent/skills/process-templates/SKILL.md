@@ -431,7 +431,7 @@ highlighted and your name shown as editing. Work so that is worth watching:
   the newest step to an end, and re-point that route when the next piece
   goes in. Do not build the whole process locally and save it once at the
   end. An unfinished graph is fine to save (see *Save work in progress*).
-  Say in your terminal what each save added.
+  Say in your reply what each save added.
 - **Edit from the fresh `show`.** `show` re-encodes the YAML (key order,
   quoting), so make each edit on its output rather than on your earlier
   file. The `sourceHash` `validate` prints is of your file, not the CAS
@@ -453,10 +453,10 @@ attached file in full before modelling. Then:
    back" parts become bounded loops. Where the document sets no bound but
    the engine needs one, pick a small one (3 rounds) and say so as an
    assumption.
-2. Ask short questions in your terminal where the document is ambiguous — who decides,
+2. Ask short questions in your reply where the document is ambiguous — who decides,
    what happens on a rejection, how many rounds before escalating — rather
    than guessing. Keep building the parts that are clear while you wait.
-3. When done, list in your terminal what you could not model, each with the engine
+3. When done, list in your reply what you could not model, each with the engine
    gap that blocks it, for example: "within 4 hours" as a limit on someone's
    work (agent `timeout` does not execute; a wait step can hold the run
    until a time or a criterion, not bound another step), waiting for an external signal (`wait.signal`), "notify the on-call" (no notification step; use an agent

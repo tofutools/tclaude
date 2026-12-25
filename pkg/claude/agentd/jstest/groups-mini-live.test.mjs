@@ -63,7 +63,7 @@ test('the agent brief says the operator watches and that a moved hash is their e
   assert.match(note, /Never revert what they changed/);
   assert.match(note, /add one step or one decision, validate, CAS-save, then the next/, 'it builds a piece at a time');
   assert.match(note, /attached file .* Read an attached file in full/, 'it reads an attached spec');
-  assert.match(note, /list there what you could not model/, 'it lists the gaps');
+  assert.match(note, /list in your reply what you could not model/, 'it lists the gaps');
 });
 
 test('the steps a merged version added or changed are the ones lit up; a removed one is not', () => {
