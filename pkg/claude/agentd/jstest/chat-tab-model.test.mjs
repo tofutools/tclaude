@@ -82,6 +82,7 @@ test('an author looks the same everywhere, and the operator is You', () => {
 });
 
 test('addresses go by id', () => {
+  assert.deepEqual(mentionParts('@boss and @bo\u017fs', [{ id: 'agt_b', name: 'boss' }]).map((p) => p.text || p), ['@boss', ' and ', '@bo\u017fs']);
   assert.deepEqual(chatLocation(), { tab: 'chat' });
   assert.deepEqual(chatLocation('ch_1', 'po_2'), { tab: 'chat', selection: 'ch_1', item: 'po_2' });
 });

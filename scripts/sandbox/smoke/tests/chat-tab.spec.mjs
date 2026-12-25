@@ -106,4 +106,13 @@ test('a narrow window shows one pane at a time', async ({ page }) => {
   await chip(page).click();
   await expect(page.locator('.chat-thread-pane')).toBeVisible();
   await expect(page.locator('.chat-channel-pane')).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.chat-channel-pane')).toBeVisible();
+  // Back: the thread, the channel, and then the list it was picked in.
+  await page.goBack();
+  await expect(page.locator('.chat-thread-pane')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('.chat-channel-pane')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('.chat-list')).toBeVisible();
 });

@@ -1,6 +1,7 @@
 // chat-tab-panes.js -- the open channel, and the thread beside it.
 
 import { h } from 'preact';
+import { useEffect, useRef } from 'preact/hooks';
 import htm from 'htm';
 import { AsyncLoadState } from './async-load-state.js';
 import { channelMark } from './chat-tab-list.js';
@@ -50,7 +51,11 @@ export function ChannelPane({ channel, feed, snapshot, openThread, onThread, onB
 export function ThreadPane({ feed, onClose, onRetry }) {
   const { first, phase, posts } = feed.view.value;
   const count = first?.state?.replies ?? posts.length;
-  return html`<section class="chat-pane chat-thread-pane" aria-label="Thread">
+  // The focus goes along: in a narrow window the button that opened the thread
+  // is out of sight, and Esc is for whoever has the focus.
+  const pane = useRef(null);
+  useEffect(() => { pane.current?.focus({ preventScroll: true }); }, []);
+  return html`<section class="chat-pane chat-thread-pane" aria-label="Thread" tabindex="-1" ref=${pane}>
     <div class="chat-head">
       <h2 class="chat-title">Thread</h2>
       ${first?.state && html`<${ThreadStatus} thread=${first.state} />`}

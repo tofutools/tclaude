@@ -39,7 +39,7 @@ export function ChatTab({ state, snapshot }) {
       onOpen=${(id) => state.show({ channel: id })} onRetry=${state.retry} />
     ${feed ? html`<${ChannelPane} key=${channel} channel=${state.channel.value} feed=${feed} snapshot=${snapshot.value} openThread=${thread}
       onThread=${(post) => state.show({ channel, thread: post === thread ? '' : post })} onBack=${state.leave} onRetry=${state.retry} />`
-      : html`<div class="chat-pane chat-channel-pane"></div>`}
+      : html`<div class="chat-pane chat-channel-pane">${state.list.value.channels.length > 0 && html`<p class="ui-empty chat-none">Pick a channel in the list.</p>`}</div>`}
     ${threadFeed && html`<${ThreadPane} key=${thread} feed=${threadFeed} onClose=${closeThread} onRetry=${state.retry} />`}
   </div>`;
 }

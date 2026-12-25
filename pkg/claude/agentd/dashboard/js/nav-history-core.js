@@ -129,7 +129,8 @@ export const SELECTABLE_SUBTABS = {
 //   - drawing-boards/<drawing-board-id> — that drawing board's tab is active in the Terminals section.
 //   - collab-processes/<template-id> — that process template's editor is the
 //     active tab of the Collab strip; its path is /collab/processes/<id>.
-//   - chat/<channel-id> — the Chat tab has that channel open.
+//   - chat/<channel-id> — the Chat tab has that channel open; chat/list, the list
+//     alone.
 // These tabs must not also appear in KNOWN_SUBTABS: a tab cannot have both a
 // subtab and a tab-level selection, because both would claim segment two.
 export const SELECTABLE_TABS = new Set(['terminals', 'drawing-boards', 'collab-processes', 'messages', 'chat']);

@@ -150,6 +150,59 @@ test('older posts load on top, and a change in an older post still to load is le
   assert.equal(state.channelFeed.value.view.value.older, false);
 });
 
+test('a failed older page is no lasting error', async (t) => {
+  const { chat, state, timers, bodies } = await setup(t);
+  for (let i = 1; i <= 5; i += 1) chat.post('a', `p${i}`);
+  state.setShown(true);
+  await settled();
+  chat.failing = true;
+  await state.channelFeed.value.loadOlder();
+  assert.equal(state.channelFeed.value.view.value.error.message, 'down');
+  chat.failing = false;
+  timers.fire();
+  await settled();
+  assert.equal(state.channelFeed.value.view.value.error, null);
+  await state.channelFeed.value.loadOlder();
+  assert.equal(bodies().length, 5);
+});
+
+test('a change that overtakes an older page is not lost under it', async (t) => {
+  const { chat, state, bodies } = await setup(t);
+  for (let i = 1; i <= 5; i += 1) chat.post('a', `p${i}`);
+  const history = chat.api.history;
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  chat.api.history = async (id, at) => { const answer = await history(id, at); if (at.before) await held; return answer; };
+  state.setShown(true);
+  await settled();
+  const older = state.channelFeed.value.loadOlder();
+  await settled();
+  chat.edit('a', 1, 'p1 edited');
+  state.changed({ versions: { a: chat.version('a') }, gone: [] });
+  await settled();
+  release();
+  await older;
+  assert.deepEqual(bodies(), ['p1 edited', 'p2', 'p3', 'p4', 'p5']);
+});
+
+test('the list alone has an address, so Back returns to it', async (t) => {
+  const { chat, state, said } = await setup(t);
+  chat.post('a', 'in a');
+  state.setShown(true);
+  await settled();
+  state.leave();
+  assert.deepEqual(said.at(-1), ['list', '', false]);
+  assert.deepEqual(state.location.value, { tab: 'chat', selection: 'list' });
+  state.show({ channel: 'a' });
+  const steps = said.length;
+  state.restore({ tab: 'chat', selection: 'list' });
+  await settled();
+  assert.equal(state.open.value.channel, '');
+  assert.equal(said.length, steps, 'and corrects nothing');
+  state.restore({ tab: 'chat' });
+  assert.equal(state.open.value.channel, '', 'nor does the bare tab leave the list by itself');
+});
+
 test('a thread opens beside its channel and follows it', async (t) => {
   const { chat, state, said, bodies } = await setup(t);
   const root = chat.post('a', 'question');

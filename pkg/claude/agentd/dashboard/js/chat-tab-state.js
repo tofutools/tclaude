@@ -8,7 +8,7 @@
 
 import { batch, computed, signal } from '@preact/signals';
 import { createFeed } from './chat-tab-feed.js';
-import { chatLocation, firstChannel } from './chat-tab-model.js';
+import { CHAT_LIST, chatLocation, firstChannel } from './chat-tab-model.js';
 
 export const POLL_MS = 2000;
 
@@ -52,9 +52,9 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   };
 
   // settle opens a channel when none is, which corrects the address.
-  let left = false;
+  const left = signal(false); // the list alone was asked for
   const settle = () => {
-    if (open.peek().channel || left) return;
+    if (open.peek().channel || left.peek()) return;
     const first = firstChannel(list.peek().channels, remember.get());
     if (first) show({ channel: first }, { correction: true });
   };
@@ -62,8 +62,9 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   // show opens a channel, and a thread beside it.
   function show({ channel, thread = '' }, { correction = false, silent = false } = {}) {
     const before = open.peek();
-    if (before.channel === channel && before.thread === thread) return;
+    if (before.channel === channel && before.thread === thread && left.peek() === !channel) return;
     batch(() => {
+      left.value = !channel;
       open.value = { channel, thread };
       if (before.channel !== channel) {
         channelFeed.peek()?.close();
@@ -74,10 +75,9 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
         threadFeed.value = thread ? createFeed((at) => api.thread(thread, at)) : null;
       }
     });
-    left = !channel;
     if (channel) remember.set(channel);
     for (const feed of feeds()) if (feed.needsSync()) void feed.sync(versionNow());
-    if (!silent) announce(chatLocation(channel, thread), correction);
+    if (!silent) announce(chatLocation(channel || CHAT_LIST, thread), correction);
   }
 
   // tick asks for the list while nothing else brings news, and tries again
@@ -93,7 +93,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     open,
     channelFeed,
     threadFeed,
-    location: computed(() => chatLocation(open.value.channel, open.value.thread)),
+    location: computed(() => chatLocation(open.value.channel || (left.value ? CHAT_LIST : ''), open.value.thread)),
     channel: computed(() => list.value.channels.find((entry) => entry.id === open.value.channel) || channelFeed.value?.view.value.channel || null),
     show,
     // leave goes back to the list, where that is a page of its own (a narrow
@@ -102,7 +102,8 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     // restore shows an address: Back and Forward, or a link. The bare tab
     // keeps what is open.
     restore(location) {
-      if (location?.selection) show({ channel: location.selection, thread: location.item || '' }, { silent: true });
+      if (location?.selection === CHAT_LIST) show({ channel: '' }, { silent: true });
+      else if (location?.selection) show({ channel: location.selection, thread: location.item || '' }, { silent: true });
       else if (open.peek().channel) announce(chatLocation(open.peek().channel, open.peek().thread), true);
       else if (shown) settle();
     },
@@ -125,8 +126,9 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
         return;
       }
       live.start();
+      // This opens a channel too when none is open. Not at once: the router has
+      // still to take in the click on the tab that a correction would be of.
       void loadList();
-      settle();
       timer = timers.setTimeout(tick, POLL_MS);
     },
   };

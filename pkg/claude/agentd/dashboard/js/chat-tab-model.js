@@ -134,7 +134,9 @@ export function mentionParts(text, mentions = []) {
   let at = 0;
   for (const match of text.matchAll(new RegExp(`(?<![\\p{L}\\p{N}_@])@(${names})(?![\\p{L}\\p{N}_-])`, 'giu'))) {
     if (match.index > at) parts.push(text.slice(at, match.index));
-    parts.push({ mention: byName.get(match[1].toLowerCase()), text: match[0] });
+    // The pattern folds more letters together than toLowerCase does (ſ is an s).
+    const mention = byName.get(match[1].toLowerCase());
+    parts.push(mention ? { mention, text: match[0] } : match[0]);
     at = match.index + match[0].length;
   }
   if (at < text.length) parts.push(text.slice(at));
@@ -155,6 +157,10 @@ export function authorLook(id, name = '') {
 }
 
 export const authorName = (post) => (post.author === OPERATOR ? 'You' : post.author_name || post.author);
+
+// CHAT_LIST stands where a channel's id would: the list alone, which is a page
+// of its own in a narrow window. The bare tab opens a channel instead.
+export const CHAT_LIST = 'list';
 
 // chatLocation is the address of a channel, and of a thread beside it, by
 // their ids: a rename breaks no link.

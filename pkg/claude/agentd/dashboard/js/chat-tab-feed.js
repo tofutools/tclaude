@@ -1,7 +1,7 @@
 // chat-tab-feed.js -- the posts of one channel, or the replies of one thread,
 // as far as they are loaded: the newest page, older pages as asked for, and
-// then what changed, by the channel's version. Every reading goes through
-// takePosts, so it does not matter in which order they arrive.
+// then what changed, by the channel's version. Of two readings of a post the
+// newer stays (takePosts), whichever arrives first.
 
 import { signal } from '@preact/signals';
 import { takePosts } from './chat-tab-model.js';
@@ -14,6 +14,9 @@ export function createFeed(read) {
   let wanted = 0;
   let running = null;
   let closed = false;
+  // Changes that arrive while an older page is on its way: that page may have
+  // been read before them.
+  let meanwhile = [];
 
   const set = (patch) => { if (!closed) view.value = { ...view.peek(), ...patch }; };
   const oldest = (posts) => posts[0]?.seq || 0;
@@ -30,7 +33,8 @@ export function createFeed(read) {
   const loadChanges = async () => {
     for (let more = true; more && !closed;) {
       const answer = await read({ changedAfter: version });
-      const { posts, older } = view.peek();
+      const { posts, older, loadingOlder } = view.peek();
+      if (loadingOlder) meanwhile.push(...answer.posts);
       set({
         error: null, channel: answer.channel, first: answer.first || null,
         posts: takePosts(posts, answer.posts, older ? oldest(posts) : 0),
@@ -46,6 +50,7 @@ export function createFeed(read) {
   const run = async () => {
     try {
       if (version < 0) await loadNewest();
+      else if (view.peek().error) await loadChanges(); // one reading that succeeds ends the error
       // A change that comes in meanwhile is wanted again. One pass that gets
       // nowhere ends it.
       for (let before = -1; version < wanted && version > before && !closed;) {
@@ -73,9 +78,11 @@ export function createFeed(read) {
       const { phase, posts, older, loadingOlder } = view.peek();
       if (phase !== 'ready' || !older || loadingOlder || !posts.length) return;
       set({ loadingOlder: true });
+      meanwhile = [];
       try {
         const answer = await read({ before: oldest(posts) });
-        set({ posts: takePosts(view.peek().posts, answer.posts), older: !!answer.more, loadingOlder: false });
+        const all = takePosts(view.peek().posts, answer.posts);
+        set({ posts: takePosts(all, meanwhile, answer.more ? oldest(all) : 0), older: !!answer.more, loadingOlder: false });
       } catch (error) {
         set({ loadingOlder: false, error });
       }

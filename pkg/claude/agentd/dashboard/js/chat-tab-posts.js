@@ -4,7 +4,7 @@
 //   PostList   a scrolling run of them, which keeps its place
 
 import { h } from 'preact';
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { authorLook, authorName, clockTime, mentionParts, noticeSources, OPERATOR, threadStatus, timeline } from './chat-tab-model.js';
 import { MarkdownDocument } from './markdown-document.js';
@@ -20,9 +20,12 @@ export function ThreadStatus({ thread }) {
 }
 
 function PostText({ post }) {
-  const mark = (text) => mentionParts(text, post.mentions).map((part, index) => (typeof part === 'string' ? part
-    : html`<span key=${index} class=${`chat-mention${part.mention.id === OPERATOR ? ' chat-mention-you' : ''}`}>${part.text}</span>`));
-  return html`<${MarkdownDocument} source=${post.body} className="markdown-document chat-text" decorate=${mark} />`;
+  // The same post is the same text: a new snapshot redraws none of them.
+  return useMemo(() => {
+    const mark = (text) => mentionParts(text, post.mentions).map((part, index) => (typeof part === 'string' ? part
+      : html`<span key=${index} class=${`chat-mention${part.mention.id === OPERATOR ? ' chat-mention-you' : ''}`}>${part.text}</span>`));
+    return html`<${MarkdownDocument} source=${post.body} className="markdown-document chat-text" decorate=${mark} />`;
+  }, [post]);
 }
 
 function Avatar({ post }) {
@@ -63,6 +66,9 @@ function Notices({ posts, onThread }) {
 const AT_END = 40;
 // How near the top older posts are fetched.
 const NEAR_TOP = 300;
+// How many pages are fetched to fill the view. Folded notices take little room,
+// and there can be many: the button gets the rest.
+const FILL_PAGES = 5;
 
 // PostList scrolls, and keeps its place: reading along, it follows new posts;
 // anywhere else the post at the top of the view stays where it is, whatever is
@@ -75,6 +81,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   const [newer, setNewer] = useState(false);
   const lastSeq = posts.at(-1)?.seq || 0;
   const seen = useRef(0);
+  const filled = useRef(0);
 
   const note = () => {
     const box = boxRef.current;
@@ -120,7 +127,9 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   // A page that does not fill the view cannot be scrolled for more.
   useLayoutEffect(() => {
     const box = boxRef.current;
-    if (box?.clientHeight && box.scrollHeight <= box.clientHeight) void feed.loadOlder();
+    if (!older || loadingOlder || filled.current >= FILL_PAGES || !box?.clientHeight || box.scrollHeight > box.clientHeight) return;
+    filled.current += 1;
+    void feed.loadOlder();
   }, [posts, phase]);
 
   return html`<div class="chat-scroll-wrap">

@@ -121,3 +121,4 @@ body.has-chat #tab-chat.active,
 }
 
 body.slop .chat-tab { --chat-you: #ffd700; }
+.chat-thread-pane:focus-visible { outline-offset: -2px; }
