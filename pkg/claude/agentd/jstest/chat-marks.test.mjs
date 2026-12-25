@@ -56,6 +56,7 @@ test("a group's mark opens its newest conversations, and marks what they were re
   assert.equal(button.textContent, '💬 @you · 4 new');
   await harness.act(() => button.click());
   await settle();
+  assert.match(container.querySelector('.chat-news').getAttribute('style'), /^(top:-?[\d.]+px;left:-?[\d.]+px;max-height:[\d.]+px;|visibility:hidden$)/);
   const rows = [...container.querySelectorAll('.chat-news-row')];
   assert.deepEqual(rows.map((row) => row.getAttribute('href')), ['/chat/ch_1/po_2', '/chat/ch_2']);
   assert.match(rows[0].textContent, /# web · just now · 2 new\s+◆ waiting for you\s*bob One or two\?/);
@@ -65,6 +66,29 @@ test("a group's mark opens its newest conversations, and marks what they were re
   await settle();
   assert.deepEqual(read, [{ channel: 'ch_1', seq: 9, all: true }, { channel: 'ch_2', seq: 3, all: true }]);
   assert.equal(container.querySelector('.chat-news'), null);
+});
+
+test('a post for the operator opens as a thread, but not where that covers the channel', async (t) => {
+  const { marks: { newsLocation } } = await setup(t);
+  const news = { channel: 'ch_1', post: 'po_5', named: 1 };
+  assert.equal(newsLocation(news, false).item, 'po_5');
+  assert.equal(newsLocation(news, true).item, undefined);
+  assert.equal(newsLocation({ ...news, thread: 'po_2' }, true).item, 'po_2');
+});
+
+test('with several nodes together, this node\'s group keeps its mark, and Escape gives the focus back', async (t) => {
+  const { harness, html, marks: { GroupChatMark } } = await setup(t);
+  const asked = [];
+  const source = { unread: async (group) => { asked.push(group); return { main: 'ch_1', channels: [], rows: [] }; } };
+  const { container } = await harness.mount(html`<div><${GroupChatMark} group=${{ name: 'web@home', fleet_node: { name: 'home', local: true } }} snapshot=${{ chat }} source=${source} /></div>`);
+  const button = container.querySelector('button.chat-mark');
+  await harness.act(async () => { button.click(); for (let i = 0; i < 20; i += 1) await Promise.resolve(); });
+  assert.deepEqual(asked, ['web']);
+  const { document } = globalThis;
+  container.querySelector('.chat-news-foot a').focus();
+  await harness.act(() => harness.fireEvent(harness.document, 'keydown', { key: 'Escape' }));
+  assert.equal(container.querySelector('.chat-news'), null);
+  assert.ok(document.activeElement === button);
 });
 
 test('no mark: nothing new, the chat off, or the group of another node', async (t) => {

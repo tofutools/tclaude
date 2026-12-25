@@ -10,6 +10,8 @@ import htm from 'htm';
 import { AsyncLoadState } from './async-load-state.js';
 import { createChatAPI } from './chat-tab-api.js';
 import { chatLocation, postTitle, unreadOf, waitedFor } from './chat-tab-model.js';
+import { NARROW } from './chat-tab-state.js';
+import { fleetOwnName } from './fleet-merged-model.js';
 import { useDismissablePopover } from './hover-popover.js';
 import { toPath } from './nav-history-core.js';
 import { usePanelPlacement } from './pr-checks-hover.js';
@@ -33,12 +35,15 @@ export function chatMark(unread) {
 }
 
 // What is new in a group of this node, and from one agent.
-export const groupNews = (snapshot, group) => (group.fleet_node && !group.fleet_node.local ? null : snapshot?.chat?.groups?.[group.name]);
+export const groupNews = (snapshot, group) => (group.fleet_node && !group.fleet_node.local ? null : snapshot?.chat?.groups?.[fleetOwnName(group)]);
 export const agentNews = (snapshot, member) => snapshot?.chat?.agents?.[member.agent_id];
 
 // newsLocation is where a post is: its thread, or its channel. One that names the
-// operator opens as a thread also when nobody answered yet, as it can be far up.
-export const newsLocation = ({ channel, thread, post, named }) => chatLocation(channel, thread || (named ? post : ''));
+// operator opens as a thread also when nobody answered yet, as it can be far up;
+// not in a narrow window, where a thread covers the channel and the post would
+// stay unread.
+const isNarrow = () => !!globalThis.matchMedia?.(NARROW)?.matches;
+export const newsLocation = ({ channel, thread, post, named }, narrow = isNarrow()) => chatLocation(channel, thread || (named && !narrow ? post : ''));
 
 async function navigate(path) {
   const { navigateToPath } = await import('./nav-history.js');
@@ -86,7 +91,7 @@ function NewsWindow({ group, unread, close, panelRef, placement, source }) {
   useEffect(() => () => { live.current = false; }, []);
   const load = async () => {
     try {
-      const next = await source.unread(group.name);
+      const next = await source.unread(fleetOwnName(group));
       if (live.current) setNews({ phase: 'ready', error: null, ...next });
     } catch (error) {
       if (live.current) setNews((now) => ({ ...now, phase: now.phase === 'ready' ? 'ready' : 'error', error }));
@@ -98,7 +103,7 @@ function NewsWindow({ group, unread, close, panelRef, placement, source }) {
     setMarking(true);
     try {
       for (const { channel, seq } of news.channels) await source.read({ channel, seq, all: true });
-      if (live.current) close();
+      if (live.current) close('read');
     } catch (error) {
       if (live.current) { setMarking(false); setNews((now) => ({ ...now, error })); }
     }
@@ -106,13 +111,13 @@ function NewsWindow({ group, unread, close, panelRef, placement, source }) {
   const style = placement && !placement.hidden
     ? `top:${placement.top}px;left:${placement.left}px;max-height:${placement.maxHeight}px;${placement.placement === 'above' ? 'transform:translateY(-100%)' : ''}`
     : 'visibility:hidden';
-  return html`<div ref=${panelRef} class="chat-news ui-popover" role="dialog" aria-label=${`New in the chat of ${group.name}`} style=${style}>
+  return html`<div ref=${panelRef} class="chat-news ui-popover" role="dialog" aria-label=${`New in the chat of ${fleetOwnName(group)}`} style=${style}>
     ${news.phase !== 'ready' && html`<${AsyncLoadState} label="New posts" retry=${load} request=${{ phase: news.phase, hasLoaded: false, error: news.error?.message || null }} />`}
     ${news.phase === 'ready' && html`<ul class="chat-news-list">${news.rows.map((row) => html`<${NewsRow} key=${row.post.id} row=${row} onOpen=${close} />`)}</ul>`}
     ${news.phase === 'ready' && !news.rows.length && html`<p class="ui-empty chat-news-none">Everything is read.</p>`}
     ${news.phase === 'ready' && news.error && html`<p class="chat-news-error" role="alert">${news.error.message}</p>`}
     <div class="chat-news-foot">
-      <${ChatLink} class=${uiButtonClass({ variant: 'primary', size: 'sm' })} to=${chatLocation(news.main || '')} onOpen=${close}>Open # ${group.name}<//>
+      <${ChatLink} class=${uiButtonClass({ variant: 'primary', size: 'sm' })} to=${chatLocation(news.main || '')} onOpen=${close}>Open # ${fleetOwnName(group)}<//>
       <${Button} size="sm" disabled=${marking || !news.channels.length} onClick=${markAll}>Mark all read<//>
     </div>
   </div>`;
@@ -122,14 +127,24 @@ export function GroupChatMark({ group, snapshot, source = api }) {
   const [open, setOpen] = useState(false);
   const root = useRef(null);
   const panel = useRef(null);
-  const placement = usePanelPlacement(root, panel, open);
-  const close = () => setOpen(false);
+  const { placement } = usePanelPlacement(root, panel, open);
+  // The focus goes back to the mark, or to the group when all is read and the
+  // mark goes with it.
+  const close = (why) => {
+    // The pressed button is disabled while it works, which drops its focus.
+    const { activeElement, body } = globalThis.document;
+    if (root.current?.contains(activeElement) || (why === 'read' && activeElement === body)) {
+      const box = root.current.closest('.group-summary');
+      (why === 'read' && box ? box.querySelector('.group-toggle') : root.current.querySelector('button'))?.focus();
+    }
+    setOpen(false);
+  };
   useDismissablePopover(root, open, close);
   const unread = groupNews(snapshot, group);
   const mark = chatMark(unread);
   // An open window stays while its last post is read somewhere else.
   if (!mark && !(open && snapshot?.chat)) return null;
-  const label = `Chat of ${group.name}: ${mark?.label || 'everything is read'}`;
+  const label = `Chat of ${fleetOwnName(group)}: ${mark?.label || 'everything is read'}`;
   return html`<span ref=${root} class="chat-mark-root" onClick=${(event) => event.stopPropagation()}>
     <button data-ui-exempt type="button" class=${chipClass(mark || {})} title=${label} aria-label=${label} aria-haspopup="dialog" aria-expanded=${open}
       onClick=${() => setOpen(!open)}>💬 ${mark?.text || 'read'}</button>

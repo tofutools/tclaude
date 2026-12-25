@@ -25,6 +25,7 @@ import {
 } from './groups-view-model.js';
 import { ActionMenu, InlineEditor, useGroupsInteractions } from './groups-interactions.js';
 import { GroupChatMark } from './chat-marks.js';
+import { fleetOwnName } from './fleet-merged-model.js';
 import { MemberTable, openMemberNotification } from './groups-member-table.js';
 import { GroupFederationMarker } from './group-federation-marker.js';
 import { GroupProcessGraphs } from './groups-process-indicators.js';
@@ -425,12 +426,6 @@ function GroupUsageProfileChip({ group }) {
     end: (restore) => interactions.endEditor(editorKey, restore),
   };
   return html`<${UsageProfileChip} scope="group" group=${group} target=${fleetOwnName(group)} editor=${editor} className="group-usage-profile" />`;
-}
-
-// fleetOwnName is a merged-view group's name as its own node names it.
-function fleetOwnName(group) {
-  const at = `@${group.fleet_node?.name}`;
-  return group.fleet_node && group.name.endsWith(at) ? group.name.slice(0, -at.length) : group.name;
 }
 
 // FleetNodeSuffix is a merged-view (fleet-merged-island.js) group's @node in

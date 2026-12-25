@@ -19,6 +19,12 @@ function suffix(name, node) {
   return name ? `${name}@${node.name}` : name;
 }
 
+// fleetOwnName is a merged-view group's name as its own node names it.
+export function fleetOwnName(group) {
+  const at = `@${group.fleet_node?.name}`;
+  return group.fleet_node && group.name.endsWith(at) ? group.name.slice(0, -at.length) : group.name;
+}
+
 // nodeState describes one node's data for the merged view.
 export function nodeState(node, entry, now = Date.now()) {
   const receivedAt = entry?.receivedAt ?? null;
