@@ -51,7 +51,7 @@ test('the list, the channel and a thread beside it', async (t) => {
   const links = [...root.querySelectorAll('.chat-group .chat-channel')];
   assert.deepEqual(links.map((a) => [a.textContent.replace(/\s/g, ''), a.getAttribute('href'), a.getAttribute('aria-current')]),
     [['#web', '/chat/ch_1', 'page'], ['#bugs', '/chat/ch_2', null]]);
-  assert.match(root.querySelector('.chat-facts').textContent, /^open · 2 members$/);
+  assert.match(root.querySelector('.chat-facts').textContent, /^open · 2 members, 1 online$/);
   const rows = [...root.querySelectorAll('.chat-post')];
   assert.equal(rows.length, 3);
   assert.deepEqual([...rows[1].querySelectorAll('.chat-mention')].map((m) => m.textContent), ['@bob'], 'a name in code is not marked');

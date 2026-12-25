@@ -219,6 +219,8 @@ themselves. The tab's badge counts the threads that wait for you.
 - Automatic notices are folded into one line. One that names somebody is not.
 - A channel and a thread have addresses of their own, by id, so a link still
   works after a rename.
+- The top of a channel says how many of its members are online, and a direct message
+  whether the agent is. One that is offline gets a message when it runs again.
 - **＋** beside **Direct messages** starts one with an agent you pick, and **＋**
   beside **Groups** makes a channel. Agents are invited to a private one there;
   later with `tclaude agent chat channels invite`.

@@ -22,15 +22,19 @@ function FeedState({ feed, label, onRetry }) {
 
 // channelFacts is the line beside a channel's name.
 export function channelFacts(channel, snapshot) {
-  if (isDirect(channel)) return directWith(channel.address) ? 'direct message' : 'direct message between two agents';
+  if (isDirect(channel)) {
+    const other = (snapshot?.agents || []).find((agent) => agent.agent_id === directWith(channel.address));
+    return !directWith(channel.address) ? 'direct message between two agents' : `direct message${other?.online ? '' : ' · offline'}`;
+  }
   const group = (snapshot?.groups || []).find((entry) => entry.name === channel.group);
   const members = group?.members?.length;
+  const online = group?.members?.filter((member) => member.online).length;
   const maker = channel.created_by === OPERATOR ? 'you'
     : (snapshot?.agents || []).find((agent) => agent.agent_id === channel.created_by)?.title;
   return [
     channel.kind === 'topic' && channel.group && `under ${channel.group}`,
     channel.private ? 'private' : 'open',
-    !channel.private && members !== undefined && `${members} ${members === 1 ? 'member' : 'members'}`,
+    !channel.private && members !== undefined && `${members} ${members === 1 ? 'member' : 'members'}, ${online} online`,
     channel.kind === 'topic' && maker && `made by ${maker}`,
     channel.read_only && 'archived, read only',
   ].filter(Boolean).join(' · ');
