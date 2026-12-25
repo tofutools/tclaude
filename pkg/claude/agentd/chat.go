@@ -41,6 +41,7 @@ var chatRoutes = []struct {
 	{"GET /v1/chat/threads", handleChatThread},
 	{"PATCH /v1/chat/threads", handleChatThreadState},
 	{"GET /v1/chat/waiting", handleChatWaiting},
+	{"POST /v1/chat/read", handleChatRead},
 }
 
 func registerChatRoutes(mux *http.ServeMux) {
@@ -74,6 +75,9 @@ type chatChannelJSON struct {
 	CreatedAt    string `json:"created_at"`
 	LastSeq      int64  `json:"last_seq"`
 	Version      int64  `json:"version"`
+	// ReadSeq and Unread are in the operator's lists and pages.
+	ReadSeq *int64          `json:"read_seq,omitempty"`
+	Unread  *chatUnreadJSON `json:"unread,omitempty"`
 }
 
 func chatChannelView(c *db.ChatChannel, by chatCaller) chatChannelJSON {
@@ -265,6 +269,10 @@ func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		for _, c := range kept {
 			out = append(out, chatChannelView(c, by))
 		}
+	}
+	if err := addChatUnread(by, "", out); err != nil {
+		writeChatError(w, err)
+		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"channels": out})
 }
@@ -461,7 +469,12 @@ func chatPageAnswer(w http.ResponseWriter, r *http.Request, by chatCaller, c *db
 		writeChatError(w, err)
 		return
 	}
-	out["channel"], out[name], out["more"] = chatChannelView(c, by), posts, more
+	view, err := chatChannelWithUnread(c, by)
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	out["channel"], out[name], out["more"] = view, posts, more
 	writeJSON(w, http.StatusOK, out)
 }
 

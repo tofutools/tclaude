@@ -233,6 +233,7 @@ func consumeOperatorAttachmentBatch(token string) ([]db.AgentMessageAttachment, 
 	if len(entries) == 0 || len(entries) > spawnAttachmentMaxFiles {
 		return nil, "", fmt.Errorf("attachment batch has an invalid file count")
 	}
+	sortStagedAttachments(sourceDir, entries)
 	destDir := filepath.Join(operatorMessageAttachmentsBase, convops.GenerateUUID())
 	if err := os.MkdirAll(destDir, 0o700); err != nil {
 		return nil, "", fmt.Errorf("create durable attachment directory: %w", err)

@@ -922,6 +922,12 @@ func AddChatPost(in NewChatPost) (post *ChatPost, created bool, err error) {
 		if err := addChatFilesTx(tx, id, in.Files); err != nil {
 			return err
 		}
+		if in.Author == ChatOperator && in.Source == "" {
+			// Whoever writes has read what is above.
+			if _, err := setChatReadTx(tx, in.Author, ChatReading{ChannelID: c.ID, Thread: root, Seq: c.LastSeq + 1}, now); err != nil {
+				return err
+			}
+		}
 		named := in.Mentions
 		if in.WaitsFor != "" {
 			named = append([]string{in.WaitsFor}, named...)
@@ -1060,19 +1066,7 @@ func ListChatChanges(c *ChatChannel, rootID string, after int64, limit int) (pos
 }
 
 func withChatTx(fn func(tx *sql.Tx, now time.Time) error) error {
-	d, err := Open()
-	if err != nil {
-		return err
-	}
-	tx, err := d.Begin()
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	if err := fn(tx, time.Now().UTC()); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
+	if err := withChatReadTx(fn); err != nil {
 		return err
 	}
 	chatChanged()

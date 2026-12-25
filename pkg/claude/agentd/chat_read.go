@@ -1,0 +1,124 @@
+package agentd
+
+import (
+	"cmp"
+	"maps"
+	"net/http"
+	"slices"
+
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
+)
+
+// What is new in the chat for the operator (db.ChatUnread). Agents have no marks
+// yet.
+
+// chatUnreadThreadsMax is how many threads a channel's row lists, the newest
+// first. Named counts all.
+const chatUnreadThreadsMax = 50
+
+type chatUnreadJSON struct {
+	// Posts is what is new since the channel was last open.
+	Posts int `json:"posts"`
+	// Named name or ask the reader and were not seen yet.
+	Named int `json:"named"`
+	// Threads are where those are that came as an answer.
+	Threads map[string]chatUnreadThreadJSON `json:"threads,omitempty"`
+}
+
+type chatUnreadThreadJSON struct {
+	Named   int   `json:"named"`
+	ReadSeq int64 `json:"read_seq"`
+}
+
+// addChatUnread adds what is new to the channels' rows: to one, or with
+// channelID "" to those of a list.
+func addChatUnread(by chatCaller, channelID string, rows []chatChannelJSON) error {
+	if !by.operator() {
+		return nil
+	}
+	unread, err := db.ChatUnreadOf(by.ID, channelID)
+	if err != nil {
+		return err
+	}
+	for i := range rows {
+		u := unread[rows[i].ID]
+		if u == nil {
+			u = &db.ChatUnread{}
+		}
+		rows[i].ReadSeq = &u.ReadSeq
+		if u.Posts == 0 && u.Named == 0 {
+			continue
+		}
+		out := &chatUnreadJSON{Posts: u.Posts, Named: u.Named, Threads: map[string]chatUnreadThreadJSON{}}
+		newest := slices.SortedFunc(maps.Keys(u.Threads), func(a, b string) int { return cmp.Compare(u.Threads[b].LastSeq, u.Threads[a].LastSeq) })
+		for _, id := range newest[:min(len(newest), chatUnreadThreadsMax)] {
+			t := u.Threads[id]
+			out.Threads[id] = chatUnreadThreadJSON{Named: t.Named, ReadSeq: t.ReadSeq}
+		}
+		rows[i].Unread = out
+	}
+	return nil
+}
+
+func chatChannelWithUnread(c *db.ChatChannel, by chatCaller) (chatChannelJSON, error) {
+	rows := []chatChannelJSON{chatChannelView(c, by)}
+	err := addChatUnread(by, c.ID, rows)
+	return rows[0], err
+}
+
+// handleChatRead marks how far the operator has read.
+func handleChatRead(w http.ResponseWriter, r *http.Request, by chatCaller) {
+	var body struct {
+		// Channel was open, and showed the posts up to Seq, or all there are.
+		Channel string `json:"channel"`
+		Seq     *int64 `json:"seq"`
+		// All: every thread of the channel is read too.
+		All bool `json:"all"`
+		// Post was seen: in its thread for an answer, else in the channel. With
+		// Unread, it and what follows it was not.
+		Post   string `json:"post"`
+		Unread bool   `json:"unread"`
+	}
+	if !readChatBody(w, r, &body) {
+		return
+	}
+	if !by.operator() {
+		writeError(w, http.StatusForbidden, "auth", "only the operator has read marks, for now")
+		return
+	}
+	if (body.Post != "") == (body.Channel != "") || body.Post != "" && (body.All || body.Seq != nil) || body.Channel != "" && body.Unread {
+		writeError(w, http.StatusBadRequest, "invalid_arg", "send a post, with unread or without, or a channel, with seq and all or without")
+		return
+	}
+	var c *db.ChatChannel
+	var err error
+	var in db.ChatReading
+	if body.Post != "" {
+		var p *db.ChatPost
+		if p, c, err = resolveChatPost(r, by, body.Post); err == nil {
+			in = db.ChatReading{Thread: p.RootID, Seq: p.Seq, Back: body.Unread}
+			if body.Unread {
+				in.Seq--
+			}
+		}
+	} else if c, err = resolveChatChannel(r, by, body.Channel, false); err == nil {
+		in = db.ChatReading{Seq: c.LastSeq, Threads: body.All}
+		if body.Seq != nil {
+			in.Seq = *body.Seq
+		}
+	}
+	if err == nil {
+		in.ChannelID = c.ID
+		err = db.SetChatRead(by.ID, in)
+	}
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	view, err := chatChannelWithUnread(c, by)
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"channel": view})
+}

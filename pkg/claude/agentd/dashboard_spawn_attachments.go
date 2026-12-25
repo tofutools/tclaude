@@ -2,6 +2,7 @@ package agentd
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"io"
 	"log/slog"
@@ -10,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -68,7 +70,11 @@ func spawnAttachmentsBaseDir() string { return spawnAttachmentsBase }
 var daemonStagedAttachments = struct {
 	sync.RWMutex
 	paths map[string]os.FileInfo
-}{paths: make(map[string]os.FileInfo)}
+	// order has a rising number per path, as a batch's folder does not keep
+	// the order in which its files were attached.
+	order map[string]int
+	last  int
+}{paths: make(map[string]os.FileInfo), order: make(map[string]int)}
 
 func registerDaemonStagedAttachment(path string) {
 	info, err := os.Stat(path)
@@ -77,7 +83,19 @@ func registerDaemonStagedAttachment(path string) {
 	}
 	daemonStagedAttachments.Lock()
 	daemonStagedAttachments.paths[path] = info
+	daemonStagedAttachments.last++
+	daemonStagedAttachments.order[path] = daemonStagedAttachments.last
 	daemonStagedAttachments.Unlock()
+}
+
+// sortStagedAttachments puts a batch's files in the order they were attached.
+// Those from before the daemon started stay in the order they are in.
+func sortStagedAttachments(dir string, entries []os.DirEntry) {
+	daemonStagedAttachments.RLock()
+	defer daemonStagedAttachments.RUnlock()
+	slices.SortStableFunc(entries, func(a, b os.DirEntry) int {
+		return cmp.Compare(daemonStagedAttachments.order[filepath.Join(dir, a.Name())], daemonStagedAttachments.order[filepath.Join(dir, b.Name())])
+	})
 }
 
 func daemonStagedAttachmentIdentity(path string) (os.FileInfo, bool) {
@@ -93,6 +111,7 @@ func forgetDaemonStagedBatch(dir string) {
 	for path := range daemonStagedAttachments.paths {
 		if strings.HasPrefix(path, prefix) {
 			delete(daemonStagedAttachments.paths, path)
+			delete(daemonStagedAttachments.order, path)
 		}
 	}
 	daemonStagedAttachments.Unlock()
