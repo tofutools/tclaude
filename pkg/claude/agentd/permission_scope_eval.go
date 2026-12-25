@@ -170,22 +170,38 @@ type permScopeEval struct {
 	// dimension" apart from "the value happened to resolve to something". Nil
 	// when Unscoped (nothing was pinned) or unsatisfied.
 	MatchedDims map[ScopeDim]bool
+	// SudoGrantID is the sudo grant that authorized the action, 0 when
+	// something the agent holds without it did.
+	SudoGrantID int64
 }
 
-// evalPermissionScope evaluates the winning tier's scopes (§5) against actx.
+// evalPermissionScope evaluates a verdict against actx: a sudo grant for what
+// its scope covers, and what is below it for the rest. What the agent holds
+// without sudo goes first, so that a grant which was not needed is neither
+// spent nor named in the audit log.
+func evalPermissionScope(v permVerdict, callerConvID string, actx ActionContext) permScopeEval {
+	if v.Below != nil && v.Below.Resolution == permAllow {
+		if eval := evalPermissionScope(*v.Below, callerConvID, actx); eval.Satisfied {
+			return eval
+		}
+	}
+	return evalPermissionTier(v, callerConvID, actx)
+}
+
+// evalPermissionTier evaluates one tier's scopes (§5) against actx.
 //
 // Union within the tier: an agent whose two groups grant the same slug with
 // different scopes may act within either. A single UNSCOPED row absorbs the
 // tier — union with unscoped is unscoped — which is why an unscoped row wins
 // wherever it appears in the list rather than only when it sorts first.
 //
-// Only the winning tier is consulted. A per-agent override that allows with
+// Only this tier is consulted. A per-agent override that allows with
 // scope S applies S even when a group grant below is broader: that is what
 // lets an operator narrow one agent without touching its group.
 //
 // callerConvID is the acting agent, needed by relational @selectors.
-func evalPermissionScope(v permVerdict, callerConvID string, actx ActionContext) permScopeEval {
-	if actx.RemotePeer != "" && len(v.ScopeJSON) == 0 {
+func evalPermissionTier(v permVerdict, callerConvID string, actx ActionContext) permScopeEval {
+	if v.Resolution != permAllow || actx.RemotePeer != "" && len(v.ScopeJSON) == 0 {
 		return permScopeEval{}
 	}
 	if len(v.ScopeJSON) == 0 {
@@ -211,10 +227,11 @@ func evalPermissionScope(v permVerdict, callerConvID string, actx ActionContext)
 			continue
 		}
 		if len(scope) == 0 {
-			return permScopeEval{Unscoped: true, Satisfied: true}
+			return permScopeEval{Unscoped: true, Satisfied: true, SudoGrantID: v.SudoGrantID}
 		}
 		if !out.Satisfied && permissionScopeSatisfied(callerConvID, scope, actx) {
 			out.Satisfied = true
+			out.SudoGrantID = v.SudoGrantID
 			out.Matched = permissionScopeDisplay(scope)
 			out.MatchedDims = make(map[ScopeDim]bool, len(scope))
 			for dim := range scope {
@@ -295,8 +312,8 @@ func permissionScopeLiteralMatches(dim ScopeDim, matcher, value string) bool {
 	}
 }
 
-// permissionScopeEnumerate reads the concrete values a verdict's winning tier
-// admits for ONE enumerable dimension, for a gate whose action spans several at
+// permissionScopeEnumerate reads the concrete values a verdict, with what is
+// below a sudo grant, admits for ONE enumerable dimension, for a gate whose action spans several at
 // once — the Linear proxy's cross-team listings, which need a team universe to
 // build a filter from and have no single team to test.
 //
@@ -313,11 +330,24 @@ func permissionScopeLiteralMatches(dim ScopeDim, matcher, value string) bool {
 // evalPermissionScope(...).Unscoped first; this reports (nil, false) for that
 // case rather than an empty list, which would read as "admits nothing".
 func permissionScopeEnumerate(v permVerdict, dim ScopeDim) (values []string, enumerated bool) {
-	if !permissionScopeDimensions[dim].enumerable || len(v.ScopeJSON) == 0 {
+	if !permissionScopeDimensions[dim].enumerable {
+		return nil, false
+	}
+	var raws []string
+	for _, tier := range v.tiers() {
+		if tier.Resolution != permAllow {
+			continue
+		}
+		if len(tier.ScopeJSON) == 0 {
+			return nil, false
+		}
+		raws = append(raws, tier.ScopeJSON...)
+	}
+	if len(raws) == 0 {
 		return nil, false
 	}
 	seen := map[string]bool{}
-	for _, raw := range v.ScopeJSON {
+	for _, raw := range raws {
 		scope, err := permissionScopeForEval(raw)
 		if err != nil {
 			slog.Warn("permissions: undecodable grant scope skipped while enumerating (fails closed)",

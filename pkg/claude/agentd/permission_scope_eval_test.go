@@ -124,9 +124,8 @@ func TestEvalPermissionScope(t *testing.T) {
 			verdict: allow(`{"linear_team":["TCL"]}`), actx: ActionContext{LinearTeam: "TCLX"}},
 		{name: "linear_team matcher fails closed without LinearTeam context",
 			verdict: allow(`{"linear_team":["TCL"]}`)},
-		{name: "deny carries no scope and is never evaluated as one",
-			verdict:      permVerdict{Resolution: permDeny, Source: permSourceOverride},
-			wantUnscoped: true, wantSatisfied: true},
+		{name: "deny satisfies nothing",
+			verdict: permVerdict{Resolution: permDeny, Source: permSourceOverride}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := evalPermissionScope(tc.verdict, "caller-conv", tc.actx)
@@ -263,7 +262,7 @@ func TestResolvePermissionVerdictFromCarriesWinningTierScope(t *testing.T) {
 		{
 			name: "sudo scope wins over a narrower override",
 			src: permSources{resolvable: true,
-				sudo:     map[string]sudoPermSource{slug: {ID: 7, ScopeJSON: `{"group":["dev"]}`}},
+				sudo:     map[string][]sudoPermSource{slug: {{ID: 7, ScopeJSON: `{"group":["dev"]}`}}},
 				override: map[string]overridePermSource{slug: {Effect: db.PermEffectGrant, ScopeJSON: `{"group":["qa"]}`}},
 				group:    map[string][]string{slug: {""}}},
 			wantResolution: permAllow, wantSource: permSourceSudo, wantScopes: []string{`{"group":["dev"]}`},

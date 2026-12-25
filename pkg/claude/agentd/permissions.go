@@ -1679,17 +1679,33 @@ func effectivePermsFor(state permissionsState, convID string, ownerImplied owner
 		switch v.Resolution {
 		case permAllow:
 			effective = append(effective, slug)
-			provenance[slug] = permissionProvenance(v.Source, v.ScopeJSON)
-			matched[v.Source] = true
-			// A scoped higher-tier grant and owner-derived group scopes are
-			// additive at the action gate. Preserve both in the effective view;
-			// otherwise an owner with explicit B + owned A would be shown only B.
-			if permissionVerdictIsNarrowed(v) && !v.MasksDeny {
-				if entry, ok := ownerImplied[slug]; ok && entry.confers() {
-					provenance[slug] += " OR " + ownerProvenance(slug, entry)
+			for _, tier := range v.tiers() {
+				matched[tier.Source] = tier.Resolution == permAllow || matched[tier.Source]
+			}
+			// A sudo grant adds to what the agent holds without it, so both show.
+			standing, held := v.standing(), ""
+			entry, owns := ownerImplied[slug]
+			owns = owns && entry.confers()
+			switch {
+			case standing.Resolution == permDeny:
+				anyDeny = true
+			case standing.Resolution == permAllow:
+				held = permissionProvenance(standing.Source, standing.ScopeJSON)
+				// A scoped higher-tier grant and owner-derived group scopes are
+				// additive at the action gate. Preserve both in the effective view;
+				// otherwise an owner with explicit B + owned A would be shown only B.
+				if owns && permissionVerdictIsNarrowed(standing) {
+					held += " OR " + ownerProvenance(slug, entry)
 					matched[permSourceOwner] = true
 				}
+			case owns:
+				held = ownerProvenance(slug, entry)
+				matched[permSourceOwner] = true
+			case memberImpliedForAgent(convID, slug):
+				held = "member:group"
+				matched[permSourceMember] = true
 			}
+			provenance[slug] = sudoProvenance(held, v)
 		case permUndecided:
 			// The owner-derived grant fills exactly this gap — see
 			// requirePermissionEx, where it is consulted only for
@@ -1719,7 +1735,7 @@ func effectivePermsFor(state permissionsState, convID string, ownerImplied owner
 		}
 		// A link's member visibility (federation_link_visibility.go) is
 		// structural, like ownership: it adds to a grant and yields to a deny.
-		if slug == PermAgentsStatusRead && v.Resolution != permDeny && !v.MasksDeny {
+		if slug == PermAgentsStatusRead && v.standing().Resolution != permDeny {
 			if links := linkDerivedStatusReads(convID); len(links) > 0 {
 				if _, held := provenance[slug]; held {
 					provenance[slug] += " OR " + linkProvenance(links)
@@ -1941,7 +1957,7 @@ func auditedCallerWithSudoGrant(callerConvID, perm string, decisionGrantID int64
 	// group grant or the groups.admin umbrella) suffices, sudo was not
 	// load-bearing and must not be stamped onto the operation.
 	withoutSudo := src
-	withoutSudo.sudo = map[string]sudoPermSource{}
+	withoutSudo.sudo = nil
 	standing := resolveEffectivePermissionVerdictFrom(withoutSudo, perm,
 		cfg.HasDefaultPermission(perm), cfg.HasDefaultPermission(permissionUmbrellaFor(perm)))
 	if contextFreeResolution(standing) == permAllow {
@@ -1952,10 +1968,11 @@ func auditedCallerWithSudoGrant(callerConvID, perm string, decisionGrantID int64
 	// verdict preserves the umbrella elevation's forensic provenance.
 	effective := resolveEffectivePermissionVerdictFrom(src, perm,
 		cfg.HasDefaultPermission(perm), cfg.HasDefaultPermission(permissionUmbrellaFor(perm)))
-	if contextFreeResolution(effective) != permAllow || effective.SudoGrantID == 0 {
+	eval := evalPermissionScope(effective, callerConvID, ActionContext{})
+	if contextFreeResolution(effective) != permAllow || eval.SudoGrantID == 0 {
 		return callerConvID
 	}
-	return fmt.Sprintf("%s:via-sudo:grant-id=%d", callerConvID, effective.SudoGrantID)
+	return fmt.Sprintf("%s:via-sudo:grant-id=%d", callerConvID, eval.SudoGrantID)
 }
 
 // handlePermissionsGrant adds slug to either the DefaultPermissions list

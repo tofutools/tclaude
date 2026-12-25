@@ -93,13 +93,11 @@ func chatDenied(r *http.Request, by chatCaller, slug string, actx ActionContext)
 // chatGrantNames reports whether the agent holds slug through a grant whose
 // channel= names the channel.
 func chatGrantNames(r *http.Request, by chatCaller, slug string, c *db.ChatChannel) bool {
-	v := resolvePermissionVerdictForRequest(r, by.Conv, slug)
-	if v.Resolution != permAllow {
-		return false
-	}
-	return slices.ContainsFunc(v.ScopeJSON, func(raw string) bool {
-		scope, err := permissionScopeForEval(raw)
-		return err == nil && len(scope[ScopeDimChannel]) > 0 && permissionScopeSatisfied(by.Conv, scope, chatContext(c))
+	return slices.ContainsFunc(resolvePermissionVerdictForRequest(r, by.Conv, slug).tiers(), func(tier permVerdict) bool {
+		return tier.Resolution == permAllow && slices.ContainsFunc(tier.ScopeJSON, func(raw string) bool {
+			scope, err := permissionScopeForEval(raw)
+			return err == nil && len(scope[ScopeDimChannel]) > 0 && permissionScopeSatisfied(by.Conv, scope, chatContext(c))
+		})
 	})
 }
 

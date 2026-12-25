@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
@@ -369,6 +370,24 @@ func renderEffectivePerms(p *permissionsLsParams, stdout, stderr io.Writer) int 
 // else. ownerImplied keeps the historical unscoped wording working
 // against a daemon that predates the provenance map.
 func permSourceNote(source string, ownerImplied bool, ownedGroups []string) string {
+	// Each sudo grant follows what is held without it: "group + sudo [group=dev] until <time>".
+	if held, sudo, ok := cutSudoProvenance(source); ok {
+		note := "sudo elevation"
+		grant, until, _ := strings.Cut(sudo, " until ")
+		if _, scope := splitPermissionProvenance(grant); scope != "" {
+			note += "; scope: " + scope
+		}
+		if at, err := time.Parse(time.RFC3339, until); err == nil {
+			note += "; until " + at.Local().Format("2006-01-02 15:04")
+		}
+		if held == "" {
+			return "(via " + note + ")"
+		}
+		if own := permSourceNote(held, ownerImplied, ownedGroups); own != "" {
+			return own + " (and via " + note + ")"
+		}
+		return "(also via " + note + ")"
+	}
 	base, scope := splitPermissionProvenance(source)
 	var note string
 	switch base {
@@ -408,6 +427,17 @@ func permSourceNote(source string, ownerImplied bool, ownedGroups []string) stri
 		return "(via ownership)"
 	}
 	return ""
+}
+
+// cutSudoProvenance takes the last sudo grant off a provenance.
+func cutSudoProvenance(source string) (held, sudo string, ok bool) {
+	if i := strings.LastIndex(source, " + sudo"); i >= 0 {
+		return source[:i], source[i+len(" + "):], true
+	}
+	if strings.HasPrefix(source, "sudo") && strings.Contains(source, " until ") {
+		return "", source, true
+	}
+	return source, "", false
 }
 
 func splitPermissionProvenance(source string) (base, scope string) {

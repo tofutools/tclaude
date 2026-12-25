@@ -324,7 +324,7 @@ func TestExternalSteward_NeverListRefusedAtTheGate(t *testing.T) {
 		}
 	}
 	src := permSources{resolvable: true, externalSteward: true,
-		override: map[string]overridePermSource{}, sudo: map[string]sudoPermSource{}, group: map[string][]string{}}
+		override: map[string]overridePermSource{}, sudo: map[string][]sudoPermSource{}, group: map[string][]string{}}
 	for _, slug := range externalStewardNever {
 		src.override[slug] = overridePermSource{Effect: "grant"}
 		src.group[slug] = []string{""}

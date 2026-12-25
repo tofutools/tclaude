@@ -132,7 +132,7 @@ func TestEffectivePerms_SudoElevationIsListedAndGated(t *testing.T) {
 	view := effectiveViewFor(t, f, elevated)
 	assert.Contains(t, view.Effective, agentd.PermGroupsCreate,
 		"a slug the gate allows via sudo must appear in the effective listing")
-	assert.Equal(t, "sudo", view.Provenance[agentd.PermGroupsCreate],
+	assert.Regexp(t, `^sudo until \d{4}-`, view.Provenance[agentd.PermGroupsCreate],
 		"provenance must attribute the slug to the elevation, not a standing grant")
 	assert.Contains(t, view.Source, "+sudo", "source label must note the elevation")
 }

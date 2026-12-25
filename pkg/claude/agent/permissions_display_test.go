@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
@@ -187,5 +188,27 @@ func TestPermissionScopeModelProxyDocumentedFlags(t *testing.T) {
 	}
 	if got := renderPermissionScope(scope); got != "http_proxy=model peer=bob" {
 		t.Fatalf("scope = %q", got)
+	}
+}
+
+// A sudo grant shows with its scope and end, beside what is held without it.
+func TestPermSourceNote_Sudo(t *testing.T) {
+	const end = "2026-01-31T10:00:00Z"
+	at, err := time.Parse(time.RFC3339, end)
+	if err != nil {
+		t.Fatal(err)
+	}
+	until := "until " + at.Local().Format("2006-01-02 15:04")
+	for source, want := range map[string]string{
+		"sudo until " + end:                          "(via sudo elevation; " + until + ")",
+		"sudo [group=dev] until " + end:              "(via sudo elevation; scope: [group=dev]; " + until + ")",
+		"group + sudo [group=dev] until " + end:      "(via group) (and via sudo elevation; scope: [group=dev]; " + until + ")",
+		"default + sudo until " + end:                "(also via sudo elevation; " + until + ")",
+		"sudo until " + end + " + sudo until " + end: "(via sudo elevation; " + until + ") (and via sudo elevation; " + until + ")",
+		"sudo [group=dev]":                           "(via sudo elevation; scope: [group=dev])",
+	} {
+		if got := permSourceNote(source, false, nil); got != want {
+			t.Errorf("%s:\n got %s\nwant %s", source, got, want)
+		}
 	}
 }

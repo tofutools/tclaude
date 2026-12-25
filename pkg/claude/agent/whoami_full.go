@@ -197,8 +197,8 @@ func printWhoamiFull(w io.Writer, me WhoamiFull) {
 		from := me.Permissions.Provenance[slug]
 		if groups := me.Permissions.MemberGroups[slug]; len(groups) > 0 {
 			member := "member:" + strings.Join(groups, ",")
-			if from == "" || from == "member:group" {
-				from = member
+			if rest, ok := strings.CutPrefix(from, "member:group"); ok || from == "" {
+				from = member + rest
 			} else {
 				from += " + " + member
 			}
