@@ -4,19 +4,21 @@
 // or dropped that first turn.
 //
 // Both renderings live here so they cannot drift apart. The package depends
-// only on the database layer, which lets the hook-callback process (package
+// only on the database layer and the config, which lets the hook-callback process (package
 // session, which cannot import agentd) compose a re-injection itself.
 package startupctx
 
 import (
 	"fmt"
 	"strings"
+
+	"github.com/tofutools/tclaude/pkg/claude/common/config"
 )
 
 // IdentityPrefix builds the identity/orientation sentence shared by the spawn
 // welcome and the post-compaction re-injection: attribution, name, role,
-// group, description, sub-repo worktree note, and the `tclaude agent`
-// pointer. It has no [system: ...] wrapper and no trailing newline; callers
+// group, description, sub-repo worktree note, the `tclaude agent` pointer and,
+// while it is on, the chat. It has no [system: ...] wrapper and no trailing newline; callers
 // append their own closing instruction.
 //
 // attribution opens the sentence ("spawned by the human", "spawned by po").
@@ -46,7 +48,24 @@ func IdentityPrefix(attribution, name, role, descr, groupName, worktreePath, wor
 		body += " — make code edits there, not elsewhere under your start directory."
 	}
 	body += " Use `tclaude agent` commands (whoami / --help / inbox ls) to introspect and coordinate."
+	if groupName != "" {
+		body += chatNote()
+	}
 	return body
+}
+
+// chatNote tells an agent of a group about the chat, "" while it is off. It is
+// part of the identity line, so that it comes back after a compaction or /clear
+// also in a group without a startup context.
+func chatNote() string {
+	if cfg, err := config.Load(); err != nil || !cfg.ChatEnabled() {
+		return ""
+	}
+	return " Your group has a chat that the operator reads too: `tclaude agent chat channels` lists its channels," +
+		" `tclaude agent message ch:<group>/main \"text\"` posts in one." +
+		" A new post there wakes only those it names (@name, or --ask <name> for a question)." +
+		" Answer a post that reaches you with the command in it: what you write in your terminal is not in the chat." +
+		" More in the agent-chat skill, or `tclaude agent chat --help`."
 }
 
 // ContextBody is the startup briefing body for a freshly-spawned agent's
