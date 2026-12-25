@@ -15,12 +15,9 @@
 #
 # A caller that set GOCACHE already (the release build's smoke) keeps it.
 #
-# Why this is safe while another build runs: it is what Go's own trimming does
-# (cmd/go/internal/cache, DiskCache.Trim), only sooner. Go sets an entry's file
-# time when a build uses it, unless that was done within the last hour. So what
-# a build is using is at most as old as that build plus an hour, and CI's jobs
-# here take an hour at most. An entry that is gone is simply built again.
-# For the same reason nothing here ever empties a whole cache.
+# Removing by age is safe while another build runs; see trim_go_cache.py. What a
+# build is using is at most as old as that build plus an hour, and CI's jobs here
+# take minutes. For the same reason nothing here ever empties a whole cache.
 set -euo pipefail
 
 cache_limit_gb=${CACHE_LIMIT_GB:-15}
@@ -34,20 +31,10 @@ shared_cache="$HOME/Library/Caches/go-build"
 
 free_gb() { df -Pk "$work" | awk 'NR == 2 {print int($4 / 1048576)}'; }
 
-size_mb() { du -sk "$1" 2>/dev/null | awk 'END {print int($1 / 1024)}'; }
+size_mb() { { du -sk "$1" 2>/dev/null || true; } | awk 'END {print int($1 / 1024)}'; }
 
-# remove_unused <cache> <hours>: remove the entries that no build has used for
-# that long. Only Go's entries: <two hex digits>/<hash>-a or -d. A -d entry is
-# a folder when it holds a program. The extra hour is how late Go may be in
-# setting a file's time.
-remove_unused() {
-  local dir age=$((($2 + 1) * 60))
-  for dir in "$1"/[0-9a-f][0-9a-f]; do
-    [ -d "$dir" ] || continue
-    find "$dir" -mindepth 1 -maxdepth 1 -type f \( -name '*-a' -o -name '*-d' \) -mmin "+$age" -delete || true
-    find "$dir" -mindepth 1 -maxdepth 1 -type d -name '*-d' -mmin "+$age" -exec rm -rf {} \; || true
-  done
-}
+# remove_unused <cache> <hours>: remove the entries no build has used for that long.
+remove_unused() { python3 "$(dirname "$0")/trim_go_cache.py" "$1" "$2"; }
 
 # print_sizes <folder>...: counted at the same time, and for a limited time. A
 # folder too big to count by then ("?") is worth a look by itself.

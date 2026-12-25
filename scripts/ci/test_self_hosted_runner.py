@@ -5,6 +5,9 @@ import subprocess
 import tempfile
 import time
 import unittest
+from unittest import mock
+
+import trim_go_cache
 
 SCRIPT = Path(__file__).with_name("self-hosted-runner.sh")
 
@@ -65,6 +68,20 @@ class SelfHostedRunnerTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual([p for p in old if p.exists()], [])
                 self.assertEqual([p for p in kept if not p.exists()], [])
+
+    def test_an_entry_a_build_takes_during_the_removal_stays(self):
+        entries = [self.entry(self.shared, f"{n}-d", 26) for n in range(4)]
+        remove = os.unlink
+
+        def remove_while_a_build_starts(path):
+            remove(path)
+            for other in entries:
+                if other.exists():
+                    os.utime(other)
+
+        with mock.patch.object(trim_go_cache.os, "unlink", remove_while_a_build_starts):
+            trim_go_cache.trim(str(self.shared), 24)
+        self.assertEqual(sum(p.exists() for p in entries), 3, "only the one removed before the build started")
 
     def test_over_the_limit_only_cis_own_cache_loses_more(self):
         old, new = self.entry(self.cache, "1-d", 5, mb=3), self.entry(self.cache, "2-d", 2)
