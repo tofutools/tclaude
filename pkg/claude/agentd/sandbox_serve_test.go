@@ -65,12 +65,22 @@ func TestSandboxServe(t *testing.T) {
 		fixture = sandboxFullFixture
 	}
 	var ln net.Listener
-	if port := os.Getenv("TCLAUDE_SANDBOX_PORT"); port != "" {
+	listen := func() {
+		port := os.Getenv("TCLAUDE_SANDBOX_PORT")
+		if port == "" {
+			return
+		}
 		// Loopback only: the sandbox has the operator's powers and no login.
 		var err error
 		if ln, err = net.Listen("tcp", net.JoinHostPort("127.0.0.1", port)); err != nil {
 			t.Fatalf("listen on port %s: %v", port, err)
 		}
+	}
+	kept := filepath.Join(dir, "db.sqlite")
+	_, err := os.Stat(kept)
+	restarted := err == nil
+	if !restarted {
+		listen()
 	}
 	// TCLAUDE_SANDBOX_BACKUPS=1 runs the backup schedule with real restic, so
 	// what is set on Config › Backups happens. Opt-in, and it first drops the
@@ -80,6 +90,12 @@ func TestSandboxServe(t *testing.T) {
 		fleetbackuptest.IsolateHarnessDirs(t)
 	}
 	mux, page := seedDocFixture(t, fixture)
+	if restarted {
+		// ui.sh restart: the database of the server before this one takes the place
+		// of the one just seeded. Until now the port refused, as a stopped daemon's.
+		sandboxCopyDB(t, kept, db.DBPath())
+		listen()
+	}
 	if backups {
 		sandboxBackups(t)
 	}
@@ -107,6 +123,31 @@ func TestSandboxServe(t *testing.T) {
 		sandboxAgentSocket(t, dir, sandboxAgentConv(t, sandboxStageReferer(mux), who))
 	}
 	serveDocFixture(t, dir, sandboxLogFailures(t, sandboxStageReferer(mux)), page, ln)
+	if _, err := os.Stat(filepath.Join(dir, "keep-data")); err == nil {
+		sandboxCopyDB(t, db.DBPath(), kept)
+	}
+}
+
+// sandboxCopyDB puts a copy of one database file in the place of another, with
+// what is still in its write-ahead log.
+func sandboxCopyDB(t *testing.T, from, to string) {
+	t.Helper()
+	db.Close()
+	if err := os.Remove(to + "-shm"); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	for _, part := range []string{"-wal", ""} {
+		data, err := os.ReadFile(from + part)
+		if part != "" && os.IsNotExist(err) {
+			data, err = nil, nil
+		}
+		if err == nil {
+			err = os.WriteFile(to+part, data, 0o600)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 // sandboxBackups runs the backup schedule, with a tick each second.
