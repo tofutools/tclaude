@@ -127,7 +127,7 @@ func handleChatPost(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		return
 	}
 	if sent, ok := sendChatPost(w, r, by, body, files); ok {
-		writeChatPosted(w, by, sent.channel, sent.post, sent.unresolved, map[string]any{"created": sent.created})
+		writeChatPosted(w, by, sent.channel, sent.post, sent.unresolved, sent.answer())
 	}
 }
 
@@ -136,6 +136,12 @@ type chatSent struct {
 	post       *db.ChatPost
 	created    bool
 	unresolved []string
+	wakes      []db.ChatWake
+}
+
+// answer is what the sender learns beside the post.
+func (s chatSent) answer() map[string]any {
+	return map[string]any{"created": s.created, "wakes": chatWakeViews(s.wakes)}
 }
 
 // sendChatPost checks and stores a post, or answers with a refusal.
@@ -207,6 +213,12 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 	if ask.ID != "" && names[ask.ID] == "" {
 		names[ask.ID] = ask.Name
 	}
+	if !retry {
+		if sent.wakes, err = chatWakes(by, c, root, named, ask.ID); err != nil {
+			writeChatError(w, err)
+			return sent, false
+		}
+	}
 	// Last, so that a refused post stores nothing and leaves an upload as it was.
 	if !retry && !files.store(w, by) {
 		return sent, false
@@ -218,7 +230,16 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 	if mail != nil {
 		sent.post, sent.created, err = mail.send(by, in)
 	} else {
+		// A direct message to an agent is the message that wakes it.
+		in.Wakes = sent.wakes
 		sent.post, sent.created, err = db.AddChatPost(in)
+	}
+	if err != nil || !sent.created {
+		sent.wakes = nil
+	} else if mail == nil {
+		for _, wake := range sent.wakes {
+			enqueueDeliveryForConv(wake.Conv)
+		}
 	}
 	files.kept = err == nil && sent.created
 	if full, is := agentMessageQueueFull(err); is {
@@ -315,7 +336,9 @@ func answerChatMessage(w http.ResponseWriter, r *http.Request, conv string, mess
 	files := &chatPostFiles{payload: atts}
 	defer files.finish()
 	if sent, ok := sendChatPost(w, r, by, body, files); ok {
-		writeChatPosted(w, by, sent.channel, sent.post, sent.unresolved, map[string]any{"created": sent.created, "chat": true})
+		answer := sent.answer()
+		answer["chat"] = true
+		writeChatPosted(w, by, sent.channel, sent.post, sent.unresolved, answer)
 	}
 	return true
 }

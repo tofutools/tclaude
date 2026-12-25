@@ -91,6 +91,11 @@ func messageNudgeText(msgID int64) string {
 // attempt after the text lands; recomputing it later could disagree if config
 // changes while tmux is settling.
 func messageNudgeTextFor(m *db.AgentMessage) (text string, consumed bool) {
+	if m.Body == "" {
+		if wake, err := chatWakeOf(m); err == nil && wake != nil {
+			return wake.nudge(m.ID)
+		}
+	}
 	if inline, ok := messageInlineText(m); ok {
 		return inline, true
 	}
@@ -345,7 +350,7 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 		writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
 		return
 	}
-	if orig.FromConv == "" && answerChatMessage(w, r, myID, orig.ID, chatPostBody{Body: body.Body, title: strings.TrimSpace(body.Subject)}, body.Attachments) {
+	if wake, err := chatWakeOf(orig); (orig.FromConv == "" || err == nil && wake != nil) && answerChatMessage(w, r, myID, orig.ID, chatPostBody{Body: body.Body, title: strings.TrimSpace(body.Subject)}, body.Attachments) {
 		return
 	}
 	subject := body.Subject
@@ -501,6 +506,7 @@ func handleMessageByID(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	fillChatWake(m)
 	groupName := ""
 	if g, _ := groupByID(m.GroupID); g != nil {
 		groupName = g.Name
@@ -657,6 +663,7 @@ func handleInbox(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]inboxItem, 0, len(msgs))
 	for _, m := range msgs {
+		fillChatWake(m)
 		if unreadOnly && !m.ReadAt.IsZero() {
 			continue
 		}

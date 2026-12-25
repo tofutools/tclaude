@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
@@ -43,6 +44,7 @@ var chatRoutes = []struct {
 	{"GET /v1/chat/waiting", handleChatWaiting},
 	{"POST /v1/chat/read", handleChatRead},
 	{"GET /v1/chat/unread", handleChatUnread},
+	{"POST /v1/chat/wakes", handleChatWakes},
 }
 
 func registerChatRoutes(mux *http.ServeMux) {
@@ -288,6 +290,9 @@ func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		writeChatError(w, err)
 		return
 	}
+	if r.URL.Query().Get("unread") == "1" {
+		out = slices.DeleteFunc(out, func(c chatChannelJSON) bool { return c.Unread == nil })
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"channels": out})
 }
 
@@ -480,6 +485,10 @@ func chatPageAnswer(w http.ResponseWriter, r *http.Request, by chatCaller, c *db
 		})
 	}
 	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	if err := markChatPageRead(by, c, rootID, page, q.Has("changed_after"), posts); err != nil {
 		writeChatError(w, err)
 		return
 	}

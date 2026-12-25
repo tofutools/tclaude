@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 
@@ -400,6 +401,9 @@ func (m *inboxWatchModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// chatPostNudge is the start of what an agent gets about posts in the chat.
+var chatPostNudge = regexp.MustCompile(`^\[system: (new chat post|[0-9]+ new chat posts) #[0-9]+ `)
+
 // isInlineAgentMessageNudge recognises the server-authored envelope used by
 // messageInlineText. Check only the bracket header: a regular user paste whose
 // body happens to mention "delivery: inline" must keep flowing into the active
@@ -410,6 +414,9 @@ func isInlineAgentMessageNudge(text string) bool {
 		return false
 	}
 	header := text[:end]
+	if chatPostNudge.MatchString(header) {
+		return true
+	}
 	return strings.HasPrefix(header, "[system: new agent message #") &&
 		strings.Contains(header, "; delivery: inline")
 }

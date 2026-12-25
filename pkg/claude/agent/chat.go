@@ -31,7 +31,10 @@ func chatCmd() *cobra.Command {
 			"  tclaude agent chat history ch:mobile-ui        read it\n" +
 			"  tclaude agent message ch:mobile-ui --thread po_… \"text\"   answer in the thread of a post\n" +
 			"  tclaude agent chat thread po_…                 read that thread\n" +
-			"  tclaude agent chat waiting --on me             the threads that wait for you\n\n" +
+			"  tclaude agent chat waiting --on me             the threads that wait for you\n" +
+			"  tclaude agent chat unread                      what is new for you\n\n" +
+			"A post tells an agent when it is a direct message to it, names it, asks it, or answers in a thread it is part of. An agent " +
+			"that is offline is not started; it gets the post when it starts. Answer with tclaude agent reply <number>.\n\n" +
 			"@name in a post names an agent of the group, @operator the operator. --ask <name> asks one: the thread waits for " +
 			"them until they answer in it.\n\n" +
 			"  tclaude agent message dm:operator \"text\"         a direct message, or dm:<agent>\n" +
@@ -48,7 +51,7 @@ func chatCmd() *cobra.Command {
 			"What you write in your own terminal is not in the chat.\n\n" +
 			"Off by default; features.chat turns it on.",
 		ParamEnrich: common.DefaultParamEnricher(),
-		SubCmds: []*cobra.Command{chatChannelsCmd(), chatHistoryCmd(), chatThreadCmd(), chatWaitingCmd(),
+		SubCmds: []*cobra.Command{chatChannelsCmd(), chatHistoryCmd(), chatThreadCmd(), chatUnreadCmd(), chatWaitingCmd(),
 			chatDoneCmd("done", "Mark a thread done", true), chatDoneCmd("reopen", "Open a thread again", false),
 			chatPostEditCmd(), chatPostDeleteCmd(), chatFilesCmd()},
 	}.ToCobra()
@@ -235,6 +238,7 @@ func runMessageChat(p *messageParams, body string, stdout, stderr io.Writer) (rc
 		fmt.Fprintln(stdout, f)
 	}
 	post.printNames(stdout)
+	post.printOffline(stdout)
 	return rcOK, true
 }
 
