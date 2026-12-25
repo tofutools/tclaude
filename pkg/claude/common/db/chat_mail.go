@@ -15,6 +15,9 @@ import (
 
 // ChatMail is what is to be known of a post that is a message between agents.
 type ChatMail struct {
+	// Message: it was sent with `agent message` or `reply`, whose files have
+	// limits of their own and do not count for the chat's.
+	Message bool `json:"message,omitempty"`
 	// AlsoTo are the other agents that the message went to.
 	AlsoTo []string `json:"also_to,omitempty"`
 	// Earlier: it went to an earlier generation of the agent.
@@ -24,7 +27,7 @@ type ChatMail struct {
 }
 
 func (m ChatMail) stored() string {
-	if len(m.AlsoTo) == 0 && !m.Earlier && !m.Cut {
+	if !m.Message && len(m.AlsoTo) == 0 && !m.Earlier && !m.Cut {
 		return ""
 	}
 	raw, _ := json.Marshal(m)
@@ -57,9 +60,13 @@ func addMailPostTx(tx *sql.Tx, messageID int64, m *AgentMessage, files []AgentMe
 	}
 	in := NewChatPost{ChannelID: c.ID, Author: from, AuthorName: m.Chat.AuthorName, Title: m.Chat.Title, HasFiles: len(files) > 0,
 		// A message may hold what a post must not.
-		Body: strings.ToValidUTF8(strings.ReplaceAll(m.Body, "\x00", ""), "\uFFFD"), Mail: ChatMail{Earlier: m.PinGen}}
+		Body: strings.ToValidUTF8(strings.ReplaceAll(m.Body, "\x00", ""), "\uFFFD"), Mail: ChatMail{Message: true, Earlier: m.PinGen}}
 	if len(in.Body) > ChatPostMaxBytes {
 		in.Body, in.Mail.Cut = strings.ToValidUTF8(in.Body[:ChatPostMaxBytes], ""), true
+	}
+	if strings.TrimSpace(in.Body) == "" && !in.HasFiles {
+		// No rule of the chat stops a message.
+		in.Body = "(blank)"
 	}
 	for _, conv := range slices.Concat(m.ToRecipients, m.CcRecipients) {
 		id, err := agentIDForConvTx(tx, conv)

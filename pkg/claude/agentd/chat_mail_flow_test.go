@@ -100,7 +100,8 @@ func TestChatMail_MessagesAndReplies(t *testing.T) {
 // Scenario: messages to several, with files, and one that is longer than a
 // post can be.
 func TestChatMail_CopiesFilesAndLength(t *testing.T) {
-	h := newChatFileFlow(t).chatFlow
+	files := newChatFileFlow(t)
+	h := files.chatFlow
 	h.f.HaveMember("alpha", chatEve)
 	rec := h.mail(chatAnn, map[string]any{"to": chatBob, "cc": []string{chatEve}, "body": "for both",
 		"attachments": []map[string]any{{"name": "a.txt", "data": []byte("the file")}}})
@@ -121,10 +122,20 @@ func TestChatMail_CopiesFilesAndLength(t *testing.T) {
 	require.Equal(t, http.StatusOK, h.call(chatAnn, http.MethodDelete, "/v1/chat/posts?post="+toBob[0].ID, nil).Code)
 	assert.FileExists(t, atts[0].StoragePath)
 
+	// Nor does it count for the chat's limits, as a message has its own.
+	t.Cleanup(agentd.SetAttachmentLimitsForTest(10, 15))
+	h.sentMail(h.mail(chatAnn, map[string]any{"to": chatBob, "body": "again",
+		"attachments": []map[string]any{{"name": "b.txt", "data": []byte("more than ten")}}}))
+	files.sentFiles(files.postFiles(chatBob, map[string]any{"channel": "ch:alpha/main"}, chatTestFile{"c.txt", "c"}))
+
+	h.sentMail(h.mail(chatBob, map[string]any{"to": chatAnn, "body": "\x00"}))
+	posts := h.direct(chatBob, "ann", "")
+	assert.Equal(t, "(blank)", posts[len(posts)-1].Body, "what a message can be, no rule of the chat stops")
+
 	long := strings.Repeat("å", db.ChatPostMaxBytes)
 	h.sentMail(h.mail(chatBob, map[string]any{"to": chatAnn, "body": long}))
 	assert.Equal(t, long, inboxOf(t, chatAnn)[0].Body)
-	posts := h.direct(chatBob, "ann", "")
+	posts = h.direct(chatBob, "ann", "")
 	last := posts[len(posts)-1]
 	assert.True(t, last.Cut)
 	assert.Len(t, last.Body, db.ChatPostMaxBytes)
@@ -196,4 +207,23 @@ func TestChatMail_EarlierGeneration(t *testing.T) {
 	channels, err := db.ListChatDirectChannels()
 	require.NoError(t, err)
 	assert.Len(t, channels, 1)
+}
+
+// Scenario: the other agent is away on another machine. The message goes there,
+// and is not in the chat, where its answers would be missing.
+func TestChatMail_AgentIsAway(t *testing.T) {
+	h := newChatFlow(t)
+	bob := chatAgentID(t, chatBob)
+	const home = "this node" // without federation
+	require.NoError(t, db.DepartFederationIdentity(chatBob, home, "elsewhere", "away",
+		db.FederationIdentity{Agent: bob, Home: home, Hops: 1, Mail: true, Proofs: map[string]string{home: "nonce"}}))
+	id := h.sentMail(h.mail(chatAnn, map[string]any{"to": bob, "body": "good trip"}))
+	n, err := strconv.ParseInt(id, 10, 64)
+	require.NoError(t, err)
+	custody, err := db.LocalHomeMailCustody(n)
+	require.NoError(t, err)
+	require.NotNil(t, custody, "it is on its way there")
+	channels, err := db.ListChatDirectChannels()
+	require.NoError(t, err)
+	assert.Empty(t, channels)
 }
