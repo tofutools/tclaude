@@ -20,51 +20,20 @@ func ProcessOwnsLoopbackPort(rootPID, port int) bool {
 	if rootPID <= 1 || port <= 0 || port > 65535 {
 		return false
 	}
-	out, err := exec.Command("lsof", "-nP",
-		"-iTCP@127.0.0.1:"+strconv.Itoa(port), "-sTCP:LISTEN", "-Fp").Output()
-	if err != nil {
+	owners, ok := loopbackListenerPIDs(port)
+	if !ok {
 		return false
-	}
-	owners := map[int]struct{}{}
-	for line := range strings.SplitSeq(string(out), "\n") {
-		if !strings.HasPrefix(line, "p") {
-			continue
-		}
-		pid, err := strconv.Atoi(strings.TrimPrefix(line, "p"))
-		if err == nil {
-			owners[pid] = struct{}{}
-		}
 	}
 	if _, found := owners[rootPID]; found {
 		return true
 	}
-
-	processes, err := exec.Command("ps", "-ax", "-o", "pid=,ppid=").Output()
-	if err != nil {
+	parents, ok := processParents()
+	if !ok {
 		return false
 	}
-	parents := map[int]int{}
-	for line := range strings.SplitSeq(string(processes), "\n") {
-		fields := strings.Fields(line)
-		if len(fields) != 2 {
-			continue
-		}
-		pid, pidErr := strconv.Atoi(fields[0])
-		ppid, ppidErr := strconv.Atoi(fields[1])
-		if pidErr == nil && ppidErr == nil {
-			parents[pid] = ppid
-		}
-	}
-	for owner := range owners {
-		for depth := 0; owner > 1 && depth < 256; depth++ {
-			if owner == rootPID {
-				return true
-			}
-			parent, found := parents[owner]
-			if !found || parent == owner {
-				break
-			}
-			owner = parent
+	for owner, parent := range owners {
+		if ownerDescendsFrom(owner, parent, rootPID, parents) {
+			return true
 		}
 	}
 	return false
@@ -84,30 +53,51 @@ func ProcessOwnsAllLoopbackListeners(rootPID, port int) bool {
 	if !ok {
 		return false
 	}
-	for owner := range owners {
-		if !descendsFrom(owner, rootPID, parents) {
+	for owner, parent := range owners {
+		if !ownerDescendsFrom(owner, parent, rootPID, parents) {
 			return false
 		}
 	}
 	return true
 }
 
-func loopbackListenerPIDs(port int) (map[int]struct{}, bool) {
+// loopbackListenerPIDs asks lsof for the pids listening on 127.0.0.1:port, each
+// with its parent. The parent comes in the same answer because a pid can be
+// gone a moment later: a process that starts another shares its listeners with
+// the child until the child execs.
+func loopbackListenerPIDs(port int) (map[int]int, bool) {
 	out, err := exec.Command("lsof", "-nP",
-		"-iTCP@127.0.0.1:"+strconv.Itoa(port), "-sTCP:LISTEN", "-Fp").Output()
+		"-iTCP@127.0.0.1:"+strconv.Itoa(port), "-sTCP:LISTEN", "-FpR").Output()
 	if err != nil {
 		return nil, false
 	}
-	owners := map[int]struct{}{}
-	for line := range strings.SplitSeq(string(out), "\n") {
-		if !strings.HasPrefix(line, "p") {
+	return parseListenerPIDs(string(out)), true
+}
+
+// parseListenerPIDs reads lsof's field output: a "p<pid>" line starts each
+// process, and "R<ppid>" gives its parent (0 when lsof does not say).
+func parseListenerPIDs(out string) map[int]int {
+	owners := map[int]int{}
+	current := 0
+	for line := range strings.SplitSeq(out, "\n") {
+		if line == "" {
 			continue
 		}
-		if pid, err := strconv.Atoi(strings.TrimPrefix(line, "p")); err == nil {
-			owners[pid] = struct{}{}
+		n, err := strconv.Atoi(line[1:])
+		switch line[0] {
+		case 'p':
+			current = 0
+			if err == nil {
+				current = n
+				owners[n] = 0
+			}
+		case 'R':
+			if err == nil && current != 0 {
+				owners[current] = n
+			}
 		}
 	}
-	return owners, true
+	return owners
 }
 
 func processParents() (map[int]int, bool) {
@@ -128,6 +118,13 @@ func processParents() (map[int]int, bool) {
 		}
 	}
 	return parents, true
+}
+
+// ownerDescendsFrom places a listener's owner by the parent lsof named with it,
+// and the rest of the way up by ps, where the owner itself may be missing.
+func ownerDescendsFrom(owner, parent, rootPID int, parents map[int]int) bool {
+	return owner == rootPID || parent > 1 && descendsFrom(parent, rootPID, parents) ||
+		parent == 0 && descendsFrom(owner, rootPID, parents)
 }
 
 func descendsFrom(pid, rootPID int, parents map[int]int) bool {
@@ -151,17 +148,8 @@ func HasLoopbackListener(port int) bool {
 	if port <= 0 || port > 65535 {
 		return false
 	}
-	out, err := exec.Command("lsof", "-nP",
-		"-iTCP@127.0.0.1:"+strconv.Itoa(port), "-sTCP:LISTEN", "-Fp").Output()
-	if err != nil {
-		return false
-	}
-	for line := range strings.SplitSeq(string(out), "\n") {
-		if strings.HasPrefix(line, "p") {
-			return true
-		}
-	}
-	return false
+	owners, ok := loopbackListenerPIDs(port)
+	return ok && len(owners) > 0
 }
 
 // ProcessInSubtree has no Darwin implementation and therefore fails closed.
