@@ -17,6 +17,8 @@ def size(path, deadline):
     """Bytes below path, or None when the deadline passes first."""
     total, folders = 0, [path]
     while folders:
+        if time.monotonic() > deadline:
+            return None
         try:
             with os.scandir(folders.pop()) as entries:
                 for entry in entries:
@@ -30,7 +32,10 @@ def size(path, deadline):
                     except OSError:
                         pass
         except NotADirectoryError:
-            total += os.lstat(path).st_blocks * 512
+            try:
+                total += os.lstat(path).st_blocks * 512
+            except OSError:
+                pass
         except OSError:
             pass  # gone meanwhile, or not ours to read
     return total
@@ -66,5 +71,9 @@ def summary(folder, seconds):
 
 
 if __name__ == "__main__":
-    for line in summary(sys.argv[1], float(sys.argv[2])):
-        print("  " + line)
+    try:
+        for line in summary(sys.argv[1], float(sys.argv[2])):
+            print("  " + line)
+    except Exception:
+        # Not the error itself: it could hold a name from the folder.
+        print("  could not be counted")

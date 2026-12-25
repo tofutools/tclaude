@@ -7,6 +7,7 @@ import time
 import unittest
 from unittest import mock
 
+import temp_folder_summary
 import trim_go_cache
 
 SCRIPT = Path(__file__).with_name("self-hosted-runner.sh")
@@ -96,6 +97,20 @@ class SelfHostedRunnerTests(unittest.TestCase):
         self.assertIn("other: 1\n", result.stdout)
         self.assertNotIn("ecret", result.stdout + result.stderr)
         self.assertNotIn("somebody", result.stdout + result.stderr)
+
+    def test_no_error_about_the_temp_folder_reaches_the_log(self):
+        result = subprocess.run(
+            ["python3", str(SCRIPT.with_name("temp_folder_summary.py")), str(self.root / "somebodys-folder"), "5"],
+            capture_output=True, text=True)
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "  could not be counted\n", ""))
+        gone = self.root / "Test-a-file"
+        gone.write_text("x")
+        with mock.patch.object(temp_folder_summary.os, "lstat", side_effect=FileNotFoundError(str(gone))):
+            self.assertEqual(temp_folder_summary.size(str(gone), time.monotonic() + 60), 0)
+
+    def test_counting_the_temp_folder_stops_at_the_deadline(self):
+        # An empty folder has nothing in it to stop at.
+        self.assertIsNone(temp_folder_summary.size(str(self.root / "tmp"), time.monotonic() - 1))
 
     def test_over_the_limit_only_cis_own_cache_loses_more(self):
         old, new = self.entry(self.cache, "1-d", 5, mb=3), self.entry(self.cache, "2-d", 2)
