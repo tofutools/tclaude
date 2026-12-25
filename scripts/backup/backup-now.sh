@@ -69,11 +69,14 @@ for db in "${live[@]}"; do
   # it so that nothing of them stays in unused pages.
   if [[ $db == *opencode*.db ]]; then
     for c in account.access_token account.refresh_token control_account.access_token \
-      control_account.refresh_token credential.value session_share.secret; do
+      control_account.refresh_token session_share.secret; do
       t=${c%.*} n=${c#*.}
       [ "$(sqlite3 "$stage/$db" "select count(*) from pragma_table_info('$t') where name='$n'")" = 0 ] ||
         sqlite3 "$stage/$db" "PRAGMA secure_delete=ON; UPDATE \"$t\" SET \"$n\"=''" >/dev/null
     done
+    # An emptied credential could keep OpenCode from starting: drop the rows.
+    [ "$(sqlite3 "$stage/$db" "select count(*) from sqlite_master where type='table' and name='credential'")" = 0 ] ||
+      sqlite3 "$stage/$db" 'PRAGMA secure_delete=ON; DELETE FROM credential' >/dev/null
     sqlite3 "$stage/$db" 'PRAGMA journal_mode=DELETE; VACUUM' >/dev/null
   fi
   [ "$(sqlite3 -readonly "$stage/$db" 'pragma quick_check')" = ok ] ||
