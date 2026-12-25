@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -557,8 +558,9 @@ func chatChangedTx(tx *sql.Tx, c *ChatChannel) (int64, error) {
 	return c.Version + 1, err
 }
 
-// EditChatPost changes a post's text and whom it names.
-func EditChatPost(id, body string, mentions []string) (*ChatPost, error) {
+// EditChatPost changes a post's text and whom it names; names says what those
+// are called now.
+func EditChatPost(id, body string, mentions []string, names map[string]string) (*ChatPost, error) {
 	if err := CheckChatBody(body); err != nil {
 		return nil, err
 	}
@@ -585,7 +587,7 @@ func EditChatPost(id, body string, mentions []string) (*ChatPost, error) {
 			// Named by the asking, not by the text.
 			mentions = append([]string{p.Asks}, mentions...)
 		}
-		if err := setChatMentionsTx(tx, p, mentions); err != nil {
+		if err := setChatMentionsTx(tx, p, mentions, names); err != nil {
 			return err
 		}
 		out, err = getChatPost(tx, id)
@@ -614,7 +616,7 @@ func DeleteChatPost(id, by string) (*ChatPost, error) {
 		if _, err := tx.Exec(`UPDATE chat_posts SET body = '', deleted_at = ?, version = ? WHERE id = ?`, dbTime(now), version, id); err != nil {
 			return err
 		}
-		if err := setChatMentionsTx(tx, p, nil); err != nil {
+		if err := setChatMentionsTx(tx, p, nil, nil); err != nil {
 			return err
 		}
 		if p.Asks != "" {
@@ -632,7 +634,11 @@ func DeleteChatPost(id, by string) (*ChatPost, error) {
 	return out, err
 }
 
-func setChatMentionsTx(tx *sql.Tx, p *ChatPost, mentions []string) error {
+func setChatMentionsTx(tx *sql.Tx, p *ChatPost, mentions []string, names map[string]string) error {
+	before, err := chatMentionsOf(tx, []*ChatPost{p})
+	if err != nil {
+		return err
+	}
 	if _, err := tx.Exec(`DELETE FROM chat_mentions WHERE post_id = ?`, p.ID); err != nil {
 		return err
 	}
@@ -640,34 +646,54 @@ func setChatMentionsTx(tx *sql.Tx, p *ChatPost, mentions []string) error {
 		if who == p.Author {
 			continue
 		}
-		if _, err := tx.Exec(`INSERT OR IGNORE INTO chat_mentions (participant, channel_id, seq, post_id) VALUES (?, ?, ?, ?)`,
-			who, p.ChannelID, p.Seq, p.ID); err != nil {
+		name := names[who]
+		if i := slices.IndexFunc(before[p.ID], func(m ChatMention) bool { return m.Participant == who }); name == "" && i >= 0 {
+			name = before[p.ID][i].Name
+		}
+		if _, err := tx.Exec(`INSERT OR IGNORE INTO chat_mentions (participant, channel_id, seq, post_id, name) VALUES (?, ?, ?, ?, ?)`,
+			who, p.ChannelID, p.Seq, p.ID, name); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
+// ChatMention is somebody that a post names.
+type ChatMention struct {
+	Participant string
+	// Name is what they were called when the post was written, "" if that is
+	// not known.
+	Name string
+}
+
 // ChatMentionsOf returns whom each of the posts names, by post id.
-func ChatMentionsOf(posts []*ChatPost) (map[string][]string, error) {
-	out := map[string][]string{}
-	if len(posts) == 0 {
-		return out, nil
-	}
+func ChatMentionsOf(posts []*ChatPost) (map[string][]ChatMention, error) {
 	d, err := Open()
 	if err != nil {
 		return nil, err
+	}
+	return chatMentionsOf(d, posts)
+}
+
+func chatMentionsOf(q rowQuerier, posts []*ChatPost) (map[string][]ChatMention, error) {
+	out := map[string][]ChatMention{}
+	if len(posts) == 0 {
+		return out, nil
 	}
 	args := make([]any, len(posts))
 	for i, p := range posts {
 		args[i] = p.ID
 	}
-	list, err := queryRows(d, func(s rowScanner) (m [2]string, err error) {
-		err = s.Scan(&m[0], &m[1])
+	type row struct {
+		post string
+		ChatMention
+	}
+	list, err := queryRows(q, func(s rowScanner) (m row, err error) {
+		err = s.Scan(&m.post, &m.Participant, &m.Name)
 		return m, err
-	}, `SELECT post_id, participant FROM chat_mentions WHERE post_id IN (?`+strings.Repeat(`, ?`, len(args)-1)+`) ORDER BY participant`, args...)
+	}, `SELECT post_id, participant, name FROM chat_mentions WHERE post_id IN (?`+strings.Repeat(`, ?`, len(args)-1)+`) ORDER BY participant`, args...)
 	for _, m := range list {
-		out[m[0]] = append(out[m[0]], m[1])
+		out[m.post] = append(out[m.post], m.ChatMention)
 	}
 	return out, err
 }
@@ -756,6 +782,8 @@ type NewChatPost struct {
 	Key string
 	// Mentions are the participants that the post names.
 	Mentions []string
+	// Names says what those it names and asks are called now, by participant.
+	Names map[string]string
 	// WaitsFor asks a participant: the thread then waits for them until they
 	// post in it.
 	WaitsFor string
@@ -872,7 +900,7 @@ func AddChatPost(in NewChatPost) (post *ChatPost, created bool, err error) {
 		if in.WaitsFor != "" {
 			named = append([]string{in.WaitsFor}, named...)
 		}
-		if err := setChatMentionsTx(tx, post, named); err != nil {
+		if err := setChatMentionsTx(tx, post, named, in.Names); err != nil {
 			return err
 		}
 		if in.WaitsFor != "" || in.Done {
@@ -954,6 +982,56 @@ func ListChatReplies(rootID string, page ChatPostPage) ([]*ChatPost, error) {
 		return nil, err
 	}
 	return page.list(d, `p.root_id = ?`, rootID)
+}
+
+// ListChatChanges lists what changed after a version, the oldest change first:
+// in a channel its own posts, also when only their thread changed, or with
+// rootID the replies of that thread. next is the version to go on from, and
+// more says that there is another page.
+func ListChatChanges(c *ChatChannel, rootID string, after int64, limit int) (posts []*ChatPost, next int64, more bool, err error) {
+	if limit <= 0 {
+		return nil, 0, false, chatInvalid("a page needs a limit")
+	}
+	d, err := Open()
+	if err != nil {
+		return nil, 0, false, err
+	}
+	// Each version belongs to one change, so to one post here: a page can end
+	// after any of them.
+	changed := `SELECT id, version FROM chat_posts WHERE channel_id = ? AND version > ? AND root_id IS NULL
+		UNION ALL SELECT root_id, version FROM chat_threads WHERE channel_id = ? AND version > ?`
+	args := []any{c.ID, after, c.ID, after}
+	if rootID != "" {
+		changed = `SELECT id, version FROM chat_posts WHERE root_id = ? AND version > ?`
+		args = []any{rootID, after}
+	}
+	type change struct {
+		id      string
+		version int64
+	}
+	list, err := queryRows(d, func(s rowScanner) (x change, err error) {
+		err = s.Scan(&x.id, &x.version)
+		return x, err
+	}, `SELECT id, MAX(version) AS v FROM (`+changed+`) GROUP BY id ORDER BY v LIMIT ?`, append(args, limit+1)...)
+	if err != nil {
+		return nil, 0, false, err
+	}
+	if more = len(list) > limit; more {
+		list = list[:limit]
+	}
+	// The channel was read before the list, so nothing up to its version is
+	// missing from a last page.
+	if next = after; !more {
+		next = max(after, c.Version)
+	}
+	for _, x := range list {
+		p, err := getChatPost(d, x.id)
+		if err != nil {
+			return nil, 0, false, err
+		}
+		posts, next = append(posts, p), max(next, x.version)
+	}
+	return posts, next, more, nil
 }
 
 func withChatTx(fn func(tx *sql.Tx, now time.Time) error) error {

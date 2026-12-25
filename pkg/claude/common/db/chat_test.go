@@ -371,7 +371,7 @@ func TestChatThreadState(t *testing.T) {
 	assert.Zero(t, state(q).Replies)
 	mentions, err := ChatMentionsOf([]*ChatPost{q})
 	require.NoError(t, err)
-	assert.Equal(t, []string{ChatOperator}, mentions[q.ID], "asking names")
+	assert.Equal(t, []ChatMention{{Participant: ChatOperator}}, mentions[q.ID], "asking names")
 
 	add(NewChatPost{Author: "agt_2", ReplyTo: q.ID})
 	add(NewChatPost{Author: ChatOperator, ReplyTo: q.ID, Source: "cron"})
@@ -420,10 +420,14 @@ func TestChatEditAndDelete(t *testing.T) {
 	named := func() []string {
 		m, err := ChatMentionsOf([]*ChatPost{p})
 		require.NoError(t, err)
-		return m[p.ID]
+		var out []string
+		for _, who := range m[p.ID] {
+			out = append(out, who.Participant)
+		}
+		return out
 	}
 	assert.Equal(t, []string{"agt_2"}, named(), "nobody names themselves")
-	edited, err := EditChatPost(p.ID, "pear", []string{"agt_3"})
+	edited, err := EditChatPost(p.ID, "pear", []string{"agt_3"}, nil)
 	require.NoError(t, err)
 	assert.Equal(t, "pear", edited.Body)
 	assert.False(t, edited.EditedAt.IsZero())
@@ -435,14 +439,14 @@ func TestChatEditAndDelete(t *testing.T) {
 	_, _, err = AddChatPost(NewChatPost{ChannelID: main.ID, Author: "agt_1", Body: "other", Key: "k"})
 	require.ErrorIs(t, err, ErrChatKeyConflict, "also after an edit")
 	reply := post(t, main.ID, p.ID, "agt_2", "yes")
-	_, err = EditChatPost(p.ID, "pears", nil)
+	_, err = EditChatPost(p.ID, "pears", nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"agt_2"}, named(), "also once they answered")
-	edited, err = EditChatPost(p.ID, "pear", []string{"agt_3"})
+	edited, err = EditChatPost(p.ID, "pear", []string{"agt_3"}, nil)
 	require.NoError(t, err)
 	_, err = DeleteChatPost(reply.ID, "agt_2")
 	require.NoError(t, err)
-	same, err := EditChatPost(p.ID, "pear", nil)
+	same, err := EditChatPost(p.ID, "pear", nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, edited, same)
 
@@ -480,15 +484,73 @@ func TestChatEditAndDelete(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, waiting)
 	var invalid *ChatInvalidError
-	_, err = EditChatPost(p.ID, "back", nil)
+	_, err = EditChatPost(p.ID, "back", nil, nil)
 	require.ErrorAs(t, err, &invalid)
 
 	live := post(t, main.ID, "", "agt_1", "x")
 	require.NoError(t, ArchiveAgentGroup("team"))
-	_, err = EditChatPost(live.ID, "y", nil)
+	_, err = EditChatPost(live.ID, "y", nil, nil)
 	require.ErrorIs(t, err, ErrChatReadOnly)
 	_, err = DeleteChatPost(live.ID, "agt_1")
 	require.ErrorIs(t, err, ErrChatReadOnly)
 	_, err = SetChatThreadDone(live.ID, "agt_1", true)
 	require.ErrorIs(t, err, ErrChatReadOnly)
+}
+
+// A reader who keeps asking from where it was sees every change once it is
+// made, page by page, and none before.
+func TestChatChanges(t *testing.T) {
+	setupTestDB(t)
+	_, main := chatGroup(t, "team")
+	at := int64(0)
+	changes := func(root string, after int64, limit int) ([]string, int64, bool) {
+		t.Helper()
+		c, err := GetChatChannel(main.ID)
+		require.NoError(t, err)
+		posts, next, more, err := ListChatChanges(c, root, after, limit)
+		require.NoError(t, err)
+		return bodies(posts), next, more
+	}
+	news := func(root string) []string {
+		t.Helper()
+		got, next, more := changes(root, at, 50)
+		assert.False(t, more)
+		at = next
+		return got
+	}
+	a, b, c := post(t, main.ID, "", "agt_1", "a"), post(t, main.ID, "", "agt_1", "b"), post(t, main.ID, "", "agt_1", "c")
+	assert.Equal(t, []string{"a", "b", "c"}, news(""))
+	assert.Empty(t, news(""))
+
+	since := at
+	reply := post(t, main.ID, b.ID, "agt_2", "r")
+	assert.Equal(t, []string{"b"}, news(""), "a new answer changes the post it is under")
+	at = since
+	assert.Equal(t, []string{"r"}, news(b.ID))
+	_, err := EditChatPost(a.ID, "a2", nil, nil)
+	require.NoError(t, err)
+	_, err = SetChatThreadDone(c.ID, "agt_1", true)
+	require.NoError(t, err)
+	since = at
+	assert.Equal(t, []string{"a2", "c"}, news(""))
+	_, err = DeleteChatPost(b.ID, "agt_1")
+	require.NoError(t, err)
+	assert.Equal(t, []string{""}, news(""))
+	_, err = DeleteChatPost(reply.ID, "agt_2")
+	require.NoError(t, err)
+	assert.Empty(t, news(""), "the channel does not show the text of an answer")
+
+	var all []string
+	for more := true; more; {
+		var got []string
+		got, since, more = changes("", since, 1)
+		all = append(all, got...)
+	}
+	assert.Equal(t, []string{"a2", "c", ""}, all)
+	assert.Equal(t, at, since)
+	_, err = RenameAgentGroup("team", "crew", "")
+	require.NoError(t, err)
+	got, next, _ := changes("", at, 50)
+	assert.Empty(t, got)
+	assert.Greater(t, next, at, "the channel itself changed")
 }

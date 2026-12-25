@@ -102,8 +102,8 @@ type chatPost struct {
 	EditedAt   string `json:"edited_at,omitempty"`
 	DeletedAt  string `json:"deleted_at,omitempty"`
 	Version    int64  `json:"version"`
-	// Mentions are ids, "channel" for everybody.
-	Mentions []string    `json:"mentions,omitempty"`
+	// Mentions are as they were called then, with the id "channel" for everybody.
+	Mentions []chatNamed `json:"mentions,omitempty"`
 	State    *chatThread `json:"state,omitempty"`
 }
 

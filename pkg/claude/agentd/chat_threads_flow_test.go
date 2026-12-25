@@ -2,6 +2,7 @@ package agentd_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"regexp"
 	"strings"
@@ -220,6 +221,52 @@ func TestChatRetryOfAQuestionOutlivesTheOneAsked(t *testing.T) {
 	assert.Equal(t, http.StatusConflict, h.call(chatAnn, http.MethodPost, "/v1/chat/posts", body).Code, "another question is no retry")
 	body["ask"], body["key"] = "bob", "k2"
 	assert.NotEqual(t, http.StatusOK, h.call(chatAnn, http.MethodPost, "/v1/chat/posts", body).Code)
+}
+
+// Scenario: a reader that keeps up sees an edit of an older post and a new
+// answer under it, and a name in a text can be found after a rename.
+func TestChatChangesSinceAVersion(t *testing.T) {
+	h := newChatFlow(t)
+	type answer struct {
+		Channel struct{ Version int64 }
+		Posts   []struct {
+			Body     string
+			Mentions []struct{ ID, Name string }
+			State    struct{ Replies int }
+		}
+		Replies []struct{ Body string }
+		More    bool
+		Next    int64 `json:"next_changed_after"`
+	}
+	get := func(path string) (out answer) {
+		t.Helper()
+		rec := h.call(chatBob, http.MethodGet, path, nil)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+		return out
+	}
+	since := func(v int64) answer { return get(fmt.Sprintf("/v1/chat/history?channel=ch:alpha&changed_after=%d", v)) }
+	p := h.say(chatAnn, "old @bob")
+	h.say(chatAnn, "other")
+	got := since(0)
+	assert.Len(t, got.Posts, 2)
+	assert.Equal(t, got.Channel.Version, got.Next)
+	last := got.Next
+	h.f.HaveConvWithTitle(chatBob, "robert")
+	h.send(chatBob, map[string]any{"thread": p.ID, "body": "answer"})
+	got = since(last)
+	require.Len(t, got.Posts, 1)
+	assert.Equal(t, 1, got.Posts[0].State.Replies)
+	require.Len(t, got.Posts[0].Mentions, 1)
+	assert.Equal(t, "bob", got.Posts[0].Mentions[0].Name, "as the text has it")
+	thread := get(fmt.Sprintf("/v1/chat/threads?post=%s&changed_after=%d", p.ID, last))
+	require.Len(t, thread.Replies, 1)
+	assert.Equal(t, "answer", thread.Replies[0].Body)
+	assert.Empty(t, since(got.Next).Posts)
+	for _, bad := range []string{"changed_after=x", "changed_after=-1", "changed_after=1&after=1"} {
+		assert.Equal(t, http.StatusBadRequest, h.call(chatBob, http.MethodGet, "/v1/chat/history?channel=ch:alpha&"+bad, nil).Code, bad)
+	}
+	assert.Equal(t, http.StatusNotFound, h.call(chatEve, http.MethodGet, "/v1/chat/history?channel=ch:alpha&changed_after=0", nil).Code)
 }
 
 // Scenario: an author corrects a post and later removes it. Others cannot,

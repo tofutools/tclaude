@@ -427,3 +427,31 @@ func TestChat_CLI(t *testing.T) {
 	assert.Equal(t, 1, rc)
 	assert.Contains(t, errs, "no channel ch:alpha/ui")
 }
+
+// Scenario: the operator uses the chat from the dashboard, with the routes of
+// the CLI. A linked machine's operator cannot, however far it is trusted.
+func TestChat_FromTheDashboard(t *testing.T) {
+	h := newChatFlow(t)
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	dash := agentd.BuildDashboardHandlerForTest()
+	send := func(method, path string, body any) *httptest.ResponseRecorder {
+		return testharness.Serve(dash, testharness.JSONRequest(t, method, path, body))
+	}
+	rec := send(http.MethodPost, "/v1/chat/posts", map[string]any{"channel": "ch:alpha/main", "body": "hello @ann"})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"name":"ann"`)
+	assert.Contains(t, h.call(chatAnn, http.MethodGet, "/v1/chat/history?channel=ch:alpha", nil).Body.String(), `"author":"operator"`)
+	assert.Equal(t, http.StatusOK, send(http.MethodGet, "/v1/chat/waiting", nil).Code)
+
+	peer := httptest.NewRecorder()
+	agentd.ServePeerDashboardForTest(peer, testharness.JSONRequest(t, http.MethodGet, "/v1/chat/history?channel=ch:alpha/main", nil))
+	assert.Equal(t, http.StatusForbidden, peer.Code)
+	assert.NotContains(t, peer.Body.String(), "hello")
+
+	open := http.NewServeMux()
+	agentd.RegisterDashboardRoutesForTest(open)
+	assert.NotEqual(t, http.StatusOK, testharness.Serve(open, testharness.JSONRequest(t, http.MethodGet, "/v1/chat/channels", nil)).Code, "no session")
+
+	require.NoError(t, config.Save(&config.Config{}))
+	assert.Equal(t, http.StatusNotFound, send(http.MethodGet, "/v1/chat/channels", nil).Code)
+}

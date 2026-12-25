@@ -2931,7 +2931,7 @@ CREATE TABLE chat_mentions (
 	participant TEXT NOT NULL,
 	channel_id  TEXT NOT NULL REFERENCES chat_channels(id) ON DELETE CASCADE,
 	seq         INTEGER NOT NULL,
-	post_id     TEXT NOT NULL REFERENCES chat_posts(id) ON DELETE CASCADE,
+	post_id     TEXT NOT NULL REFERENCES chat_posts(id) ON DELETE CASCADE, name TEXT NOT NULL DEFAULT '',
 	PRIMARY KEY(participant, channel_id, seq)
 ) STRICT, WITHOUT ROWID;
 
