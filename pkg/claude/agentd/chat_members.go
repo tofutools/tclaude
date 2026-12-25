@@ -68,9 +68,60 @@ func resolveChatDirect(by chatCaller, ref string) (*db.ChatChannel, error) {
 	return c, err
 }
 
-// requireChatDirect gates a new post in a direct channel: whoever may message
-// the other agent may, and whoever was written to may answer. A deleted agent
-// is written to by nobody.
+// chatDirectTo is whom the caller writes to in a direct channel, "" if they are
+// not in it.
+func chatDirectTo(by chatCaller, c *db.ChatChannel) (string, error) {
+	if c.ID == "" {
+		return c.Name, nil
+	}
+	members, err := db.ListChatMembers(c.ID)
+	return chatOther(members, by.ID), err
+}
+
+// chatMail is how a direct message reaches an agent: as a message in its
+// mailbox, whose post it is.
+type chatMail struct {
+	agent, conv       string
+	groupID, parentID int64
+}
+
+// requireChatMail gates a direct message to an agent by the rule for messages:
+// whoever may message them may, and in a thread that they wrote in, anybody may
+// answer, as with a reply. A deleted agent is written to by nobody.
+func requireChatMail(w http.ResponseWriter, r *http.Request, by chatCaller, to, thread string) (mail chatMail, ok bool) {
+	mail.agent = to
+	if mail.conv, ok = chatAgentConv(w, to); !ok {
+		return mail, false
+	}
+	if p, err := db.GetAgentFederationPresence(to); err != nil {
+		writeChatError(w, err)
+		return mail, false
+	} else if p != nil && p.State == "away" {
+		writeChatError(w, db.ErrChatAgentAway)
+		return mail, false
+	}
+	if thread != "" {
+		answer, err := db.ChatThreadHasPostBy(thread, to)
+		if err == nil {
+			mail.parentID, mail.groupID, err = db.ChatMessageToAnswer(thread, by.ID)
+		}
+		if err != nil {
+			writeChatError(w, err)
+			return mail, false
+		}
+		if answer {
+			return mail, true
+		}
+	}
+	if !by.operator() {
+		mail.groupID, _, ok = resolveMessageRouting(w, r, by.Conv, mail.conv)
+	}
+	return mail, ok
+}
+
+// requireChatDirect gates a direct message to the operator, and an edit of one
+// to anybody: whoever may message the other may, and whoever was written to may
+// answer. A deleted agent is written to by nobody.
 func requireChatDirect(w http.ResponseWriter, r *http.Request, by chatCaller, c *db.ChatChannel) bool {
 	other := c.Name
 	if c.ID != "" {
@@ -88,6 +139,10 @@ func requireChatDirect(w http.ResponseWriter, r *http.Request, by chatCaller, c 
 	}
 	if by.operator() {
 		return true
+	}
+	if other == db.ChatOperator && chatDenied(r, by, PermHumanNotify, ActionContext{}) {
+		writeError(w, http.StatusForbidden, "auth", "a deny of "+PermHumanNotify+" also covers direct messages to the operator")
+		return false
 	}
 	if c.ID != "" {
 		if answered, err := db.ChatHasPostBy(c.ID, other); err != nil {

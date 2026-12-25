@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -75,6 +76,7 @@ func runReply(p *replyParams, stdout, stderr io.Writer, stdin io.Reader) int {
 }
 
 func runReplyDaemon(id int64, subject, body string, atts []proto.AttachmentPayload, stdout, stderr io.Writer) int {
+	var raw json.RawMessage
 	var resp struct {
 		ID       int64  `json:"id"`
 		Queued   bool   `json:"queued"`
@@ -88,10 +90,23 @@ func runReplyDaemon(id int64, subject, body string, atts []proto.AttachmentPaylo
 	if len(atts) > 0 {
 		payload["attachments"] = atts
 	}
-	err := DaemonRequest(http.MethodPost, fmt.Sprintf("/v1/messages/%d/reply", id), payload, &resp, DaemonOpts{})
+	err := DaemonRequest(http.MethodPost, fmt.Sprintf("/v1/messages/%d/reply", id), payload, &raw, DaemonOpts{})
 	if err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
+	}
+	// An answer to a post, with the post's id as the id.
+	var post struct {
+		Chat bool `json:"chat"`
+		chatPosted
+	}
+	if json.Unmarshal(raw, &post) == nil && post.Chat {
+		fmt.Fprintf(stdout, "Answered in %s: #%d (%s).\n", post.where(), post.Seq, post.ID)
+		return rcOK
+	}
+	if err := json.Unmarshal(raw, &resp); len(raw) > 0 && err != nil {
+		fmt.Fprintf(stderr, "Error: %v\n", err)
+		return rcIOFailure
 	}
 	// The inbox row is durable before the asynchronous nudge runs. Pending is
 	// the target's unprocessed regular-message backlog, not a delivery verdict.

@@ -3103,3 +3103,6 @@ func IsolateFileFoldersForTest(dir string) {
 	legacyMessageAttachmentsBase = filepath.Join(dir, "legacy-message-files")
 	queuedSpawnAttachmentsBase = filepath.Join(dir, "queued-uploads")
 }
+
+// MessageNudgeTextForTest is what is pasted for a message.
+func MessageNudgeTextForTest(id int64) string { return messageNudgeText(id) }

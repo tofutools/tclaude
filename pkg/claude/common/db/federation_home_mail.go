@@ -351,6 +351,9 @@ func ProjectedAgentFederationPresence(id string) (*AgentFederationPresence, erro
 // InsertLocalHomeMail atomically preserves the sender's outbox copy and durable
 // custody. The payload builder only encodes that newly allocated message ID.
 func InsertLocalHomeMail(m *AgentMessage, attachments []AgentMessageAttachment, limit int, makeCustody func(int64) (FederationMailCustody, error), cron ...int64) (int64, int, error) {
+	if m.Chat != nil && m.Chat.InChat {
+		return 0, 0, ErrChatAgentAway
+	}
 	m.RegularSend = limit > 0
 	m.Chat = nil // The answers would be missing: the chat does not reach other machines yet.
 	hook := func(tx *sql.Tx, id int64) error {

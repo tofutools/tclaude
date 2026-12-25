@@ -1,10 +1,13 @@
 package agentd
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 
+	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
 // Posting, threads, and changes to a post (docs/chat.md). A thread is
@@ -39,6 +42,20 @@ func chatNoPost(id string) error {
 // resolveChatPost finds a post by its id, in a channel that the caller can
 // read.
 func resolveChatPost(r *http.Request, by chatCaller, id string) (*db.ChatPost, *db.ChatChannel, error) {
+	p, c, err := findChatPost(id)
+	if err != nil {
+		return nil, nil, err
+	}
+	if ok, err := chatReads(r, by, c); err != nil {
+		return nil, nil, err
+	} else if !ok {
+		return nil, nil, chatNoPost(id)
+	}
+	return p, c, nil
+}
+
+// findChatPost finds a post by its id, whoever can read it.
+func findChatPost(id string) (*db.ChatPost, *db.ChatChannel, error) {
 	if !db.IsChatPostID(id) {
 		return nil, nil, &chatRefError{status: http.StatusBadRequest, code: "invalid_arg", message: "which post? Give its id (po_…), as chat history shows it"}
 	}
@@ -49,15 +66,7 @@ func resolveChatPost(r *http.Request, by chatCaller, id string) (*db.ChatPost, *
 		return nil, nil, err
 	}
 	c, err := db.GetChatChannel(p.ChannelID)
-	if err != nil {
-		return nil, nil, err
-	}
-	if ok, err := chatReads(r, by, c); err != nil {
-		return nil, nil, err
-	} else if !ok {
-		return nil, nil, chatNoPost(id)
-	}
-	return p, c, nil
+	return p, c, err
 }
 
 // chatMentions resolves whom the caller's post names, if it can be a post.
@@ -88,21 +97,27 @@ func auditChat(r *http.Request, c *db.ChatChannel) {
 	setAuditTargetLabel(r, chatAddress(c))
 }
 
+// chatPostBody is what a sender sends as a post.
+type chatPostBody struct {
+	// Channel may be left out with Thread.
+	Channel string `json:"channel"`
+	Thread  string `json:"thread"`
+	Body    string `json:"body"`
+	Key     string `json:"key"`
+	// Ask names the participant that the thread waits for from now on.
+	Ask  string `json:"ask"`
+	Done bool   `json:"done"`
+	// AttachmentToken names the files that the dashboard has uploaded.
+	AttachmentToken string `json:"attachment_token"`
+
+	// title is the subject of a reply that was sent as a message.
+	title string
+}
+
 // handleChatPost adds a post or a reply. The author is the caller, whatever
 // the body says.
 func handleChatPost(w http.ResponseWriter, r *http.Request, by chatCaller) {
-	var body struct {
-		// Channel may be left out with Thread.
-		Channel string `json:"channel"`
-		Thread  string `json:"thread"`
-		Body    string `json:"body"`
-		Key     string `json:"key"`
-		// Ask names the participant that the thread waits for from now on.
-		Ask  string `json:"ask"`
-		Done bool   `json:"done"`
-		// AttachmentToken names the files that the dashboard has uploaded.
-		AttachmentToken string `json:"attachment_token"`
-	}
+	var body chatPostBody
 	files, ok := readChatPost(w, r, &body)
 	if !ok {
 		return
@@ -111,80 +126,77 @@ func handleChatPost(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	if files.token = body.AttachmentToken; !files.check(w, by) {
 		return
 	}
-	var err error
-	var c *db.ChatChannel
-	if strings.HasPrefix(body.Channel, "dm:") && body.Thread == "" {
-		if c, err = resolveChatDirect(by, body.Channel); err != nil {
-			writeChatError(w, err)
-			return
-		}
-		if c.ID == "" && !by.operator() && chatDenied(r, by, PermChatRead, chatContext(c)) {
-			writeError(w, http.StatusForbidden, "auth", "a deny of "+PermChatRead+" also covers direct messages")
-			return
-		}
+	if sent, ok := sendChatPost(w, r, by, body, files); ok {
+		writeChatPosted(w, by, sent.channel, sent.post, sent.unresolved, map[string]any{"created": sent.created})
 	}
-	if c == nil || c.ID != "" {
-		// Not a first direct message.
-		if body.Channel != "" || body.Thread == "" {
-			if c, err = resolveChatChannel(r, by, body.Channel, false); err != nil {
-				writeChatError(w, err)
-				return
-			}
-		}
-	}
-	if body.Thread != "" {
-		_, in, err := resolveChatPost(r, by, body.Thread)
-		if err != nil {
-			writeChatError(w, err)
-			return
-		}
-		if c != nil && c.ID != in.ID {
-			writeError(w, http.StatusBadRequest, "invalid_arg", "the thread "+body.Thread+" is not in "+body.Channel)
-			return
-		}
-		c = in
+}
+
+type chatSent struct {
+	channel    *db.ChatChannel
+	post       *db.ChatPost
+	created    bool
+	unresolved []string
+}
+
+// sendChatPost checks and stores a post, or answers with a refusal.
+func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body chatPostBody, files *chatPostFiles) (sent chatSent, ok bool) {
+	c, root, err := chatPostChannel(r, by, body)
+	if err != nil {
+		writeChatError(w, err)
+		return sent, false
 	}
 	auditChat(r, c)
 	// The store refuses a new post in a read-only channel, but still answers
 	// the retry of one from before.
 	if !c.ReadOnly() && !requireChatPost(w, r, by, c) {
-		return
+		return sent, false
 	}
 	// A retry only asks for the post from before, whoever has left since.
 	retry, err := db.ChatKeyUsed(c.ID, by.ID, body.Key)
 	if err != nil {
 		writeChatError(w, err)
-		return
+		return sent, false
 	}
+	var mail *chatMail
 	if !retry && c.Kind == db.ChatDirect && !c.ReadOnly() {
 		if err := db.CheckChatBody(body.Body, files.any()); err != nil {
 			writeChatError(w, err)
-			return
+			return sent, false
 		}
-		if !requireChatDirect(w, r, by, c) {
-			return
+		to, err := chatDirectTo(by, c)
+		if err != nil {
+			writeChatError(w, err)
+			return sent, false
+		}
+		if to == db.ChatOperator {
+			if !requireChatDirect(w, r, by, c) {
+				return sent, false
+			}
+		} else if m, ok := requireChatMail(w, r, by, to, root); ok {
+			mail = &m
+		} else {
+			return sent, false
 		}
 		if c.ID == "" {
 			if c, err = db.ChatDirectChannel(by.ID, c.Name, true); err != nil {
 				writeChatError(w, err)
-				return
+				return sent, false
 			}
 			auditChat(r, c)
 		}
 	}
 	var named []chatParticipant
-	var unresolved []string
 	if !retry {
-		if named, unresolved, err = chatMentions(r, by, body.Body, files.any(), c, nil); err != nil {
+		if named, sent.unresolved, err = chatMentions(r, by, body.Body, files.any(), c, nil); err != nil {
 			writeChatError(w, err)
-			return
+			return sent, false
 		}
 	}
 	var ask chatParticipant
 	if body.Ask != "" && !retry {
 		if ask, err = resolveChatParticipant(body.Ask, c); err != nil {
 			writeChatError(w, err)
-			return
+			return sent, false
 		}
 	}
 	name := db.ChatOperator
@@ -197,17 +209,115 @@ func handleChatPost(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	}
 	// Last, so that a refused post stores nothing and leaves an upload as it was.
 	if !retry && !files.store(w, by) {
-		return
+		return sent, false
 	}
-	p, created, err := db.AddChatPost(db.NewChatPost{ChannelID: c.ID, ReplyTo: body.Thread, Author: by.ID, AuthorName: name,
+	in := db.NewChatPost{ChannelID: c.ID, ReplyTo: body.Thread, Author: by.ID, AuthorName: name, Title: body.title,
 		Body: body.Body, Key: body.Key, Mentions: ids, Names: names, WaitsFor: ask.ID, AskedAs: body.Ask, Done: body.Done,
-		Files: files.stored, HasFiles: files.any()})
-	files.kept = err == nil && created
-	if err != nil {
-		writeChatError(w, err)
-		return
+		Files: files.stored, HasFiles: files.any()}
+	sent.channel = c
+	if mail != nil {
+		sent.post, sent.created, err = mail.send(by, in)
+	} else {
+		sent.post, sent.created, err = db.AddChatPost(in)
 	}
-	writeChatPosted(w, by, c, p, unresolved, map[string]any{"created": created})
+	files.kept = err == nil && sent.created
+	if full, is := agentMessageQueueFull(err); is {
+		writeQueueFull(w, mail.conv, full)
+		return sent, false
+	} else if err != nil {
+		writeChatError(w, err)
+		return sent, false
+	}
+	return sent, true
+}
+
+// chatPostChannel finds the channel that a post is for, and the thread, "" for
+// none. A direct one that nobody has written in yet has no id.
+func chatPostChannel(r *http.Request, by chatCaller, body chatPostBody) (c *db.ChatChannel, root string, err error) {
+	switch {
+	case strings.HasPrefix(body.Channel, "dm:"):
+		// Whom one can message, one need not be able to read.
+		c, err = resolveChatDirect(by, body.Channel)
+	case body.Channel != "" || body.Thread == "":
+		c, err = resolveChatChannel(r, by, body.Channel, false)
+	}
+	if err != nil || body.Thread == "" {
+		return c, "", err
+	}
+	p, in, err := findChatPost(body.Thread)
+	if err != nil {
+		return nil, "", err
+	}
+	reads := false
+	if in.Kind == db.ChatDirect {
+		// Whoever is written to can answer, also without the right to read.
+		reads, err = db.IsChatMember(in.ID, by.ID)
+	}
+	if err == nil && !reads {
+		reads, err = chatReads(r, by, in)
+	}
+	if err != nil {
+		return nil, "", err
+	} else if !reads {
+		return nil, "", chatNoPost(body.Thread)
+	}
+	if c != nil && c.ID != in.ID {
+		return nil, "", &chatRefError{status: http.StatusBadRequest, code: "invalid_arg", message: "the thread " + body.Thread + " is not in " + body.Channel}
+	}
+	return in, p.Thread(), nil
+}
+
+// send puts the post in the agent's mailbox and in the chat, or in neither.
+func (m *chatMail) send(by chatCaller, in db.NewChatPost) (*db.ChatPost, bool, error) {
+	var files []db.AgentMessageAttachment
+	for _, f := range in.Files {
+		files = append(files, db.AgentMessageAttachment{Filename: f.Filename, ContentType: f.ContentType, SizeBytes: f.SizeBytes, StoragePath: f.StoragePath})
+	}
+	msg := &db.AgentMessage{GroupID: m.groupID, FromConv: by.Conv, ToConv: m.conv, Subject: in.Title, Body: in.Body, ParentID: m.parentID,
+		ToRecipients: []string{m.conv}, OperatorAuthored: by.operator(), Chat: &db.AgentMessageChat{Post: in, InChat: true}}
+	_, _, err := queueRegularAgentMessageWithAttachments(msg, files)
+	if errors.Is(err, db.ErrChatPostExists) {
+		// The same request twice at once: this one only gets the post.
+		return db.AddChatPost(in)
+	} else if err != nil {
+		return nil, false, err
+	}
+	return msg.Chat.Posted, true, nil
+}
+
+// chatAnswerable: the message is a post in the chat, so that a reply to it is an
+// answer in the thread, also to the operator.
+func chatAnswerable(messageID int64) bool {
+	if cfg, _ := config.Load(); !cfg.ChatEnabled() {
+		return false
+	}
+	p, err := db.ChatPostOfMessage(messageID)
+	return err == nil && p != nil
+}
+
+// answerChatMessage is a reply to a message that is a post in the chat and has
+// no agent to answer in the mailbox: it goes into the post's thread. It reports
+// whether the message is one.
+func answerChatMessage(w http.ResponseWriter, r *http.Request, conv string, messageID int64, body chatPostBody, atts []proto.AttachmentPayload) bool {
+	if cfg, _ := config.Load(); !cfg.ChatEnabled() {
+		return false
+	}
+	p, err := db.ChatPostOfMessage(messageID)
+	if err != nil || p == nil {
+		return false
+	}
+	agentID, err := db.AgentIDForConv(conv)
+	if err != nil || agentID == "" {
+		return false
+	}
+	by := chatCaller{Conv: conv, ID: agentID}
+	body.Thread = p.Thread()
+	files := &chatPostFiles{payload: atts}
+	defer files.finish()
+	if sent, ok := sendChatPost(w, r, by, body, files); ok {
+		writeChatPosted(w, by, sent.channel, sent.post, sent.unresolved, map[string]any{"created": sent.created, "chat": true})
+	}
+	return true
 }
 
 // writeChatPosted answers a post or an edit, with whom it names. It leaves out
