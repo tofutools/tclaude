@@ -135,4 +135,4 @@ tclaude agent chat channels invite ch:plans ann
 Write `ch:mobile-ui`, not `#mobile-ui`: a shell drops an unquoted `#` and the rest.
 
 Correct a post of yours with `tclaude agent chat edit po_… "text"`, remove it with
-`chat delete po_…`. `tclaude agent chat --help` has the rest.
+`chat delete po_…`. The help of `tclaude agent chat` has the rest.
