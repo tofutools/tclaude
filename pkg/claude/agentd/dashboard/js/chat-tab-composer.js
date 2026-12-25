@@ -45,11 +45,9 @@ export function Composer({ channel, thread = '', placeholder, people, members, a
     if (busy || empty) return;
     onSend();
     const settled = await drafts.send(at, { channel, thread }, actions.send);
-    if (!root.current) {
-      // The field went meanwhile, and its error is seen by nobody.
-      if (!settled) actions.notify(`Your post (${placeholder}) was not confirmed. It is still in its field.`, true);
-      return;
-    }
+    // The field went meanwhile, or is out of sight, and its error with it.
+    if (!settled && (!root.current || root.current.offsetParent === null)) actions.notify(`Your post (${placeholder}) was not confirmed. It is still in its field.`, true);
+    if (!root.current) return;
     // The Send button had the focus and was switched off.
     const { activeElement, body } = globalThis.document;
     if (!activeElement || activeElement === body || root.current.contains(activeElement)) box.current?.focus();

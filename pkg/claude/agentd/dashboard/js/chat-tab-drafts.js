@@ -25,6 +25,15 @@ const isEmpty = (draft) => !draft.text.trim() && !draft.files.length;
 
 export function createDrafts({ uuid = randomUUID } = {}) {
   const drafts = new Map();
+  // A number for every file that was ever attached. The ids in a list start
+  // again when it was emptied.
+  const numbers = new WeakMap();
+  let files = 0;
+  const numberOf = (entry) => {
+    const file = entry.file || entry;
+    if (!numbers.has(file)) numbers.set(file, ++files);
+    return numbers.get(file);
+  };
   const of = (at) => {
     if (!drafts.has(at)) drafts.set(at, signal(EMPTY));
     return drafts.get(at);
@@ -44,7 +53,8 @@ export function createDrafts({ uuid = randomUUID } = {}) {
     change: (at, patch) => edit(at, { error: '', ...patch }),
     refuse: (at, error) => set(at, { error }),
     addFiles: (at, update) => edit(at, { files: update(of(at).peek().files) }),
-    // send sends it with post({ channel, thread, body, ask, files, key }).
+    // send sends it with post({ channel, thread, body, ask, files, key }), which
+    // answers the post.
     // The same post sent again after a failure has the same key, so that it is
     // not there twice when only the answer was lost. It answers whether the post
     // is in, or was not sent at all.
@@ -58,11 +68,18 @@ export function createDrafts({ uuid = randomUUID } = {}) {
         return true;
       }
       const body = postText(draft.text);
-      const what = JSON.stringify([body, draft.ask, draft.files.map((file) => file.id)]);
+      const what = JSON.stringify([body, draft.ask, draft.files.map(numberOf)]);
       const key = draft.tried[what] || uuid();
       set(at, { busy: true, error: '', tried: { ...draft.tried, [what]: key } });
       try {
-        await post({ channel, thread, body, ask: draft.ask, files: draft.files, key });
+        const send = (its) => post({ channel, thread, body, ask: draft.ask, files: draft.files, key: its });
+        const answer = await send(key);
+        // The first try was stored, and deleted since: this is a new post.
+        if (answer?.deleted_at) {
+          const again = uuid();
+          set(at, { tried: { ...draft.tried, [what]: again } });
+          await send(again);
+        }
         of(at).value = EMPTY;
         for (const file of draft.files) if (file.url) URL.revokeObjectURL(file.url);
         return true;

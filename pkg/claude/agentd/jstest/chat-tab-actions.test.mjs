@@ -98,3 +98,28 @@ test('without an answer the post may be in; without a token its files are not', 
   const refused = await setup(t, { post: async () => { throw Object.assign(new Error('no'), { status: 409 }); } });
   await assert.rejects(refused.actions.send({ channel: 'c', body: 'x' }), (error) => error.unsure === false);
 });
+
+test('a post that was stored and deleted before it is sent again is sent anew', async (t) => {
+  const drafts = await drafting(t);
+  const keys = [];
+  drafts.change('c', { text: 'x' });
+  await drafts.send('c', {}, async ({ key }) => { keys.push(key); throw new Error('down'); });
+  assert.equal(await drafts.send('c', {}, async ({ key }) => { keys.push(key); return key === 'key-1' ? { deleted_at: 'then' } : {}; }), true);
+  assert.deepEqual(keys, ['key-1', 'key-1', 'key-2']);
+  assert.equal(drafts.of('c').value.text, '');
+});
+
+test('another file is another post, whatever its id in the list', async (t) => {
+  const drafts = await drafting(t);
+  const keys = [];
+  const send = () => drafts.send('c', {}, async ({ key }) => { keys.push(key); throw new Error('down'); });
+  const a = { id: 1, size: 1, file: new File(['a'], 'a') };
+  drafts.change('c', { text: 'see' });
+  drafts.addFiles('c', () => [a]);
+  await send();
+  drafts.addFiles('c', () => [{ id: 1, size: 1, file: new File(['b'], 'b') }]);
+  await send();
+  drafts.addFiles('c', () => [a]);
+  await send();
+  assert.deepEqual(keys, ['key-1', 'key-2', 'key-1']);
+});

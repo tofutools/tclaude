@@ -41,7 +41,7 @@ function Bottom({ channel, thread = '', placeholder, writing, endRef }) {
   if (!canWrite(channel)) {
     const { text } = writing.drafts.of(thread || channel.id).value;
     return html`<div class="chat-read-only">This channel is archived. It can be read, not written in.
-      ${text.trim() && html`<div class="chat-unsent">Not sent: <span>${text}</span></div>`}</div>`;
+      ${text.trim() && html`<div class="chat-unsent">Not confirmed: <span>${text}</span></div>`}</div>`;
   }
   return html`<${Composer} channel=${channel.id} thread=${thread} placeholder=${placeholder} ...${writing} onSend=${() => endRef.current?.()} />`;
 }

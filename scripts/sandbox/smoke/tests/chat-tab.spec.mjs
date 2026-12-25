@@ -185,3 +185,24 @@ test('a post whose answer was lost is there once after sending it again', async 
   await page.reload();
   await expect(page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'Only one of me' })).toHaveCount(1);
 });
+
+test('a post whose answer was lost, deleted and sent again, is there', async ({ page }) => {
+  await open(page, 'releases');
+  let lost = 0;
+  await page.route('**/v1/chat/posts', async (route) => {
+    if (lost || route.request().method() !== 'POST') { await route.continue(); return; }
+    lost += 1;
+    await route.fetch();
+    await route.abort();
+  });
+  await field(page).fill('Deleted and wanted again');
+  await field(page).press('Enter');
+  const mine = page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'Deleted and wanted again' });
+  await mine.hover();
+  await mine.getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('button', { name: 'Delete', exact: true }).last().click();
+  await expect(mine).toHaveCount(0);
+  await field(page).press('Enter');
+  await expect(mine).toHaveCount(1);
+  await expect(field(page)).toHaveValue('');
+});

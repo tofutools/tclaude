@@ -28,8 +28,8 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
       const token = files.length ? await upload(files.map(({ file, name }) => (file.name === name ? file : new File([file], name, { type: file.type })))) : '';
       if (files.length && !token) throw new Error('The files could not be uploaded.');
       const answer = await api.post({ ...draft, token }).catch((error) => {
-        // Without a status nobody knows whether the daemon has it.
-        throw Object.assign(error, { unsure: !error.status });
+        // Without an answer of the daemon's own nobody knows whether it has it.
+        throw Object.assign(error, { unsure: !error.status || error.status >= 500 });
       });
       said(answer);
       void state.refresh();
