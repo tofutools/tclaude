@@ -130,8 +130,8 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     const loaded = channelFeed.peek()?.view.peek().channel?.id;
     const id = list.peek().channels.some((entry) => entry.id === loaded) ? loaded : idOf(channel);
     if (id === channel) return;
-    // Whatever is there came while it was open.
-    fresh.value ??= { after: 0, upTo: 0 };
+    // In one that was empty, whatever is there came while it was open.
+    if (shown.peek() && !channelFeed.peek()?.view.peek().channel?.version) fresh.value ??= { after: 0, upTo: 0 };
     open.value = { channel: id, thread };
     remember.set(id);
     announce(chatLocation(id, thread), true);

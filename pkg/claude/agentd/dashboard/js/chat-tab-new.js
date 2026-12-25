@@ -15,7 +15,7 @@ const html = htm.bind(h);
 export function NewChannelDialog({ snapshot, group: suggested = '', onCreate, onClose }) {
   const archived = new Set((snapshot?.groups || []).filter((entry) => entry.archived).map((entry) => entry.name));
   const groups = groupsForPicker(snapshot).filter((name) => !archived.has(name));
-  const [form, setForm] = useState({ group: suggested || (groups.length === 1 ? groups[0] : ''), name: '', description: '', private: false });
+  const [form, setForm] = useState({ group: groups.includes(suggested) ? suggested : (groups.length === 1 ? groups[0] : ''), name: '', description: '', private: false });
   const [invited, setInvited] = useState([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
