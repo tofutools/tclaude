@@ -78,7 +78,7 @@ func TestScopedSudoAddsOnlyItsScope(t *testing.T) {
 					want := before[g]
 					if g == "gamma" {
 						// The umbrella never answers past a deny of the permission itself.
-						want = !(denied && sudoSlug == PermGroupsAdmin)
+						want = !denied || sudoSlug != PermGroupsAdmin
 					}
 					assert.Equal(t, want, strangerMay(t, slug, g), g)
 				}
