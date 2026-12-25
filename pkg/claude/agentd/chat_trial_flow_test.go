@@ -1,9 +1,9 @@
 package agentd_test
 
 import (
-	"encoding/json"
-	"fmt"
+	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -13,13 +13,35 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/common/agentipc"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
+
+// serveSocketAs serves the daemon to conv on a real socket, by which the CLI
+// downloads files.
+func (h *chatFileFlow) serveSocketAs(conv string) {
+	h.t.Helper()
+	// Not under t.TempDir(): a socket's path must be short.
+	dir, err := os.MkdirTemp("/tmp", "tclaude-chat-")
+	require.NoError(h.t, err)
+	h.t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	path := filepath.Join(dir, "s")
+	listener, err := net.Listen("unix", path)
+	require.NoError(h.t, err)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.f.Mux.ServeHTTP(w, agentd.AsAgentPeer(r, conv))
+	}))
+	_ = server.Listener.Close()
+	server.Listener = listener
+	server.Start()
+	h.t.Cleanup(server.Close)
+	h.t.Setenv(agentipc.SocketEnv, path)
+}
 
 // Scenario: the operator's first day with the chat, by the commands that the
 // agents' skill teaches. ann asks the operator, who answers in the thread; they
 // write to each other directly, ann posts a file, the daemon restarts in
-// between, and bob, who was offline, finds what he missed.
+// between, and bob, who was offline, finds what he missed and saves the file.
 func TestChatTrial_TheWholeByTheSkillsCommands(t *testing.T) {
 	h := newChatFileFlow(t)
 	h.f.HaveAliveSession(chatAnn, "spwn-ann", "tmux-ann", h.f.TestCwd("ann"))
@@ -58,12 +80,12 @@ func TestChatTrial_TheWholeByTheSkillsCommands(t *testing.T) {
 	require.NoError(t, os.WriteFile(shot, []byte("\x89PNG\r\n\x1a\npicture"), 0o600))
 	post := id.FindString(run(chatAnn, "message", "ch:alpha/main", "The new tab", "--attach", shot))
 	restart()
-	var files struct{ Files []chatSentFile }
-	rec := h.call("", http.MethodGet, "/v1/chat/posts/"+post+"/files", nil)
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &files))
-	require.Len(t, files.Files, 1)
-	got := h.call("", http.MethodGet, fmt.Sprintf("/v1/chat/posts/%s/files/%d", post, files.Files[0].ID), nil).Body.String()
-	assert.Contains(t, got, "picture")
+	h.serveSocketAs(chatBob)
+	saved := filepath.Join(t.TempDir(), "saved")
+	run(chatBob, "files", post, "--dir", saved)
+	got, err := os.ReadFile(filepath.Join(saved, "shot.png"))
+	require.NoError(t, err)
+	assert.Contains(t, string(got), "picture")
 
 	run(chatAnn, "channels", "create", "plans", "--private")
 	run(chatAnn, "channels", "invite", "ch:plans", "bob")
