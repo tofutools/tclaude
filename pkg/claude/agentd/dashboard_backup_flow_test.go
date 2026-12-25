@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -131,4 +132,49 @@ func TestDashboardBackup_HeldShowsWithBackupsOff(t *testing.T) {
 	assert.Equal(t, "held", s.State)
 	require.NotNil(t, s.Held)
 	assert.Equal(t, "old-box", s.Held.Host)
+}
+
+// Scenario: nobody has asked for backups. Neither a fresh machine nor one
+// whose settings have no backup block starts restic or git for them, shows
+// anything or gets a folder, also after a save of the Config page.
+func TestFleetBackup_OffUntilAsked(t *testing.T) {
+	for name, settings := range map[string]string{"fresh": "", "no backup block": `{"log_level":"debug"}`} {
+		t.Run(name, func(t *testing.T) {
+			newFlow(t).HaveGroup("off")
+			fleetbackuptest.IsolateHarnessDirs(t)
+			file := common.TclaudeStatePath("config.json")
+			_ = os.Remove(file)
+			if settings != "" {
+				require.NoError(t, os.WriteFile(file, []byte(settings), 0o600))
+			}
+			bin, started := t.TempDir(), filepath.Join(t.TempDir(), "started")
+			for _, program := range []string{"restic", "git"} {
+				require.NoError(t, os.WriteFile(filepath.Join(bin, program), []byte("#!/bin/sh\necho "+program+" >> '"+started+"'\n"), 0o755))
+			}
+			path := os.Getenv("PATH")
+			tick := func() {
+				t.Setenv("PATH", bin+string(os.PathListSeparator)+path)
+				agentd.RunFleetBackupTickForTest(time.Now())
+				agentd.RunFleetBackupTickForTest(time.Now().Add(48 * time.Hour))
+				t.Setenv("PATH", path)
+				assert.NoFileExists(t, started)
+				assert.NoDirExists(t, filepath.Join(filepath.Dir(file), "backup"))
+				assert.NoDirExists(t, filepath.Join(filepath.Dir(file), "backup-stage"))
+				s, _ := readBackupStatus(t)
+				assert.Equal(t, "off", s.State)
+				assert.False(t, s.Encrypted.On || s.Git.On)
+				assert.Zero(t, backupNotices(t))
+			}
+			tick()
+			cfg, err := config.Load()
+			require.NoError(t, err)
+			assert.Nil(t, cfg.Backup)
+			rec := testharness.Serve(agentd.BuildDashboardHandlerForTest(), testharness.JSONRequest(t, http.MethodPost, "/api/config", map[string]any{"config": cfg}))
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			raw, err := os.ReadFile(file)
+			require.NoError(t, err)
+			assert.NotContains(t, string(raw), `"backup"`)
+			tick()
+		})
+	}
 }

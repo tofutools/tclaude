@@ -107,7 +107,8 @@ func validateBackup(b *BackupConfig) []string {
 		errs = append(errs, "backups are on, but backup.repository does not say where they go")
 	}
 	// restic would look for it in whatever folder the daemon runs in.
-	if r := strings.TrimSpace(b.Repository); r != "" && !strings.Contains(r, ":") && !filepath.IsAbs(r) && !strings.HasPrefix(r, "~/") {
+	folder := strings.TrimPrefix(b.Repository, "local:")
+	if folder != "" && !strings.Contains(folder, ":") && !filepath.IsAbs(folder) && !strings.HasPrefix(b.Repository, "~/") {
 		errs = append(errs, "backup.repository must be a restic address, an absolute path, or start with ~/")
 	}
 	if b.Enabled && strings.TrimSpace(b.PasswordFile) == "" && strings.TrimSpace(b.PasswordCommand) == "" {

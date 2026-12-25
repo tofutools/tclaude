@@ -622,6 +622,8 @@ func TestDashboardConfig_BackupSettings(t *testing.T) {
 		`{"enabled":true,"repository":"/b"}`:                                    "backup.password_file",
 		`{"enabled":true,"repository":"/b","password_file":" "}`:                "backup.password_file",
 		`{"enabled":true,"repository":"/b","password_file":"/pw","every":"1s"}`: "backup.every",
+		`{"repository":"local:b"}`:                                              "backup.repository",
+		`{"repository":" /b"}`:                                                  "backup.repository",
 		`{"enabled":true,"repository":"backups/b","password_file":"/pw"}`:       "backup.repository",
 		`{"extra_folders":["notes"]}`:                                           "backup.extra_folders",
 		`{"git":{"enabled":true}}`:                                              "backup.git.repository",
@@ -629,6 +631,10 @@ func TestDashboardConfig_BackupSettings(t *testing.T) {
 		w, resp := postConfig(t, "/api/config", wrapBody(`{"backup":`+body+`}`, ""))
 		require.Equal(t, http.StatusBadRequest, w.Code, body)
 		assertErrorContains(t, resp.Errors, want)
+	}
+	for _, address := range []string{"/b", "~/b", "local:/b", "sftp:me@nas:/b", "sftp://me@nas:22//b", "rest:https://nas:8000/", "s3:https://s3.example.com/b", "b2:bucket:b", "rclone:remote:b"} {
+		w, _ := postConfig(t, "/api/config?dry_run=1", wrapBody(`{"backup":{"enabled":true,"repository":"`+address+`","password_file":"/pw"}}`, ""))
+		require.Equal(t, http.StatusOK, w.Code, address)
 	}
 	patch := func(set string) *httptest.ResponseRecorder {
 		cfg, err := config.Load()
