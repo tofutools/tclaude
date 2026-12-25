@@ -60,6 +60,11 @@ jobs:
           GIT_CONFIG_GLOBAL: ${{ runner.temp }}/release-gitconfig
           GIT_CONFIG_NOSYSTEM: "1"
 
+      # Checks the free space before the build. The build itself never uses the
+      # cache this step prepares: it runs in an empty environment.
+      - name: Prepare a self-hosted runner
+        uses: ./.github/actions/self-hosted-runner
+
       - name: Build with GoReleaser
         shell: bash
         env:

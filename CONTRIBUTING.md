@@ -278,7 +278,14 @@ only by hand and use the same runner, but they change the machine:
   Seatbelt smoke (through its `macos_runner` output) the runner's default
   labels, `[self-hosted, macOS, ARM64]`, instead of `macos-latest`.
   `test_classify_changes.py` pins this.
-- **Caches.** The runner keeps `~/go/pkg/mod` and `GOCACHE` between jobs,
+- **Disk.** Every job that builds Go on it starts with
+  `.github/actions/self-hosted-runner`, which prints the free space and the
+  size of each folder CI fills, and stops the job with one clear line when less
+  than 10 GB is free. CI's Go build cache is `_work/_tclaude-go-build-cache`,
+  not the account's own, which other projects share. In both, entries not used
+  for 24 hours are removed; over 15 GB, CI's own also loses those not used for
+  3 hours.
+- **Caches.** The runner keeps `~/go/pkg/mod` and that build cache between jobs,
   and those local caches replace setup-go's: both composite actions pass
   `cache: ${{ runner.environment != 'self-hosted' }}`, because restoring the
   module cache over Go's read-only module files fails with "Can't unlink

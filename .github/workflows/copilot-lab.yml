@@ -122,6 +122,9 @@ jobs:
           # job only needs the source tree.
           persist-credentials: false
 
+      - name: Prepare a self-hosted runner
+        uses: ./.github/actions/self-hosted-runner
+
       - name: Set up Go
         uses: actions/setup-go@v7
         with:

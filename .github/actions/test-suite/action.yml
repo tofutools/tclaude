@@ -40,22 +40,27 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Prepare a self-hosted runner
+      uses: ./.github/actions/self-hosted-runner
+
     - name: Set up Go
       uses: actions/setup-go@v7
       with:
         go-version-file: go.mod
-        # A self-hosted runner keeps ~/go/pkg/mod and GOCACHE between jobs,
-        # and restoring setup-go's cache over the read-only module files
+        # A self-hosted runner keeps ~/go/pkg/mod and its Go build cache (the
+        # step above) between jobs, and restoring setup-go's cache over the read-only module files
         # fails there; the local caches do that job. Hosted runners cache.
         cache: ${{ runner.environment != 'self-hosted' }}
 
     - name: Check build cache policy
       if: inputs.shard == 'agentd' || inputs.shard == 'sandbox'
       shell: bash
-      run: python3 scripts/ci/test_build_cache.py
+      run: |
+        python3 scripts/ci/test_build_cache.py
+        python3 scripts/ci/test_self_hosted_runner.py
 
     # Hosted runners only, and so is the save below, which needs this step's
-    # key: a self-hosted runner keeps its own GOCACHE, and preparing a
+    # key: a self-hosted runner keeps its own build cache, and preparing a
     # snapshot would delete every entry the job did not use from it.
     - name: Restore shard build cache
       if: runner.environment != 'self-hosted' && (inputs.shard == 'agentd' || inputs.shard == 'sandbox')

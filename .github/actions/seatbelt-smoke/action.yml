@@ -21,12 +21,15 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Prepare a self-hosted runner
+      uses: ./.github/actions/self-hosted-runner
+
     - name: Set up Go
       uses: actions/setup-go@v7
       with:
         go-version-file: go.mod
-        # A self-hosted runner keeps ~/go/pkg/mod and GOCACHE between jobs,
-        # and restoring setup-go's cache over the read-only module files
+        # A self-hosted runner keeps ~/go/pkg/mod and its Go build cache (the
+        # step above) between jobs, and restoring setup-go's cache over the read-only module files
         # fails there; the local caches do that job. Hosted runners cache.
         cache: ${{ runner.environment != 'self-hosted' && inputs.go-cache == 'true' }}
 
