@@ -24,6 +24,20 @@ export async function readJSON(response) {
   return body || {};
 }
 
+// uploadAttachments sends files ahead of the message or the chat post they
+// belong to, which then names them by the token this answers ('' for none).
+export async function uploadAttachments(files, uploadTransport = trackedUpload) {
+  if (!files?.length) return '';
+  const form = new FormData();
+  const names = files.map((file, index) => file.name || `pasted-image-${index + 1}.png`);
+  files.forEach((file, index) => form.append('file', file, names[index]));
+  const uploaded = await readJSON(await uploadTransport(routedURL('/api/spawn-attachments'), {
+    body: form, files: files.map((file, index) => ({ name: names[index], size: file.size })),
+    title: 'Uploading attachments',
+  }));
+  return uploaded.token || '';
+}
+
 export function createMessageAccessDialogActions({
   fetchImpl = fetch,
   // uploadTransport posts attachments with progress (transfers.js).
@@ -32,17 +46,7 @@ export function createMessageAccessDialogActions({
   notify = () => {},
   words = (plain) => plain,
 } = {}) {
-  async function uploadOperatorAttachments(files) {
-    if (!files?.length) return '';
-    const form = new FormData();
-    const names = files.map((file, index) => file.name || `pasted-image-${index + 1}.png`);
-    files.forEach((file, index) => form.append('file', file, names[index]));
-    const uploaded = await readJSON(await uploadTransport(routedURL('/api/spawn-attachments'), {
-      body: form, files: files.map((file, index) => ({ name: names[index], size: file.size })),
-      title: 'Uploading attachments',
-    }));
-    return uploaded.token || '';
-  }
+  const uploadOperatorAttachments = (files) => uploadAttachments(files, uploadTransport);
 
   async function sendOperatorMessage(draft) {
     // Another node's agent: that node's operator-message route, text only.

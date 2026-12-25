@@ -1,0 +1,34 @@
+// chat-tab-files.js -- the files of a post: pictures as pictures, the rest by
+// name, opened in the Messages tab's viewer (attachment-viewer.js).
+
+import { h } from 'preact';
+import { useState } from 'preact/hooks';
+import htm from 'htm';
+import { formatAttachmentSize } from './attachment-files.js';
+import { messageFileSource } from './attachment-source.js';
+import { AttachmentViewer, viewerKind } from './attachment-viewer.js';
+import { Button } from './ui-components.js';
+
+const html = htm.bind(h);
+
+const isPicture = (file) => file.previewable && !file.video && !file.audio;
+
+export function PostFiles({ post }) {
+  const [viewing, setViewing] = useState(null);
+  const files = post.files || [];
+  if (!files.length) return null;
+  const pictures = files.filter(isPicture);
+  const others = files.filter((file) => !isPicture(file));
+  return html`<div class="chat-files">
+    ${pictures.map((file) => html`<button data-ui-exempt type="button" class="chat-picture" key=${file.id} title=${file.filename}
+      aria-label=${`View ${file.filename}`} onClick=${() => setViewing(file)}><img src=${file.url} alt="" loading="lazy" /></button>`)}
+    ${others.map((file) => html`<div class="chat-file ui-card ui-inset" key=${file.id}>
+      <span class="chat-file-name" title=${file.filename}>📄 ${file.filename}</span>
+      <small>${formatAttachmentSize(file.size_bytes)}</small>
+      ${viewerKind(file) && html`<${Button} size="sm" onClick=${() => setViewing(file)}>View<//>`}
+      <a class="ui-btn ui-sm" href=${file.url} download=${file.filename}>Download</a>
+    </div>`)}
+    ${viewing && html`<${AttachmentViewer} source=${messageFileSource(`chat-${post.id}`)} attachment=${viewing} attachments=${files}
+      surface="chat" onClose=${() => setViewing(null)} />`}
+  </div>`;
+}

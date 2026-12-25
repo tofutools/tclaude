@@ -830,22 +830,24 @@ const chatDescriptor = createIslandDescriptor({
     const islandModule = import('./chat-tab-island.js');
     const stateModule = import('./chat-tab-state.js');
     const apiModule = import('./chat-tab-api.js');
+    const actionsModule = import('./chat-tab-actions.js');
     const liveModule = import('./chat-tab-live.js');
     const dashboardStateModule = import('./snapshot-store.js');
     const prefsModule = import('./prefs.js');
-    const [{ mountChatTab }, { createChatState }, { createChatAPI }, { createChatLive }, { dashboardState }, { dashPrefs }] = await Promise.all([
-      islandModule, stateModule, apiModule, liveModule, dashboardStateModule, prefsModule,
+    const [{ mountChatTab }, { createChatState }, { createChatAPI }, { createChatActions }, { createChatLive }, { dashboardState }, { dashPrefs }] = await Promise.all([
+      islandModule, stateModule, apiModule, actionsModule, liveModule, dashboardStateModule, prefsModule,
     ]);
     const LAST = 'tclaude.dash.chat.channel';
     const live = createChatLive({ onChange: (news) => state.changed(news) });
+    const api = createChatAPI();
     const state = createChatState({
-      api: createChatAPI(), live,
+      api, live,
       remember: { get: () => dashPrefs.getItem(LAST) || '', set: (id) => dashPrefs.setItem(LAST, id) },
       announce: (location, correction) => document.dispatchEvent(new CustomEvent('tclaude:navigated', { detail: { location, correction } })),
     });
     return {
       state,
-      mount: (registerCleanup) => mountChatTab({ host, badgeHost, state, dashboard: dashboardState, registerCleanup }),
+      mount: (registerCleanup) => mountChatTab({ host, badgeHost, state, actions: createChatActions({ api, state }), dashboard: dashboardState, registerCleanup }),
     };
   },
 });

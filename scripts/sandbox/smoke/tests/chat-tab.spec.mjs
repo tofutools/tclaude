@@ -116,3 +116,53 @@ test('a narrow window shows one pane at a time', async ({ page }) => {
   await page.goBack();
   await expect(page.locator('.chat-list')).toBeVisible();
 });
+
+const field = (page, pane = 'channel') => page.locator(`.chat-${pane}-pane .chat-composer:not(.chat-edit) textarea`);
+
+test('writing: a name from the list, a post, a change and a deletion', async ({ page }) => {
+  await open(page, 'releases');
+  await field(page).fill('Ready for the shelves, ');
+  await field(page).press('End');
+  await field(page).pressSequentially('@pay');
+  await expect(page.locator('.chat-names li')).toHaveCount(1);
+  await field(page).press('Enter');
+  await expect(field(page)).toHaveValue('Ready for the shelves, @payments-fix ');
+  await field(page).press('Shift+Enter');
+  await field(page).pressSequentially('and two lines');
+  await field(page).press('Enter');
+  const mine = page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'Ready for the shelves' });
+  await expect(mine).toBeInViewport();
+  await expect(mine.locator('.chat-mention')).toHaveText('@payments-fix');
+  await expect(field(page)).toHaveValue('');
+  await expect(field(page)).toBeFocused();
+
+  await mine.hover();
+  await mine.getByRole('button', { name: 'Edit' }).click();
+  await page.locator('.chat-edit textarea').fill('Ready for the shelves, changed');
+  await page.keyboard.press('Enter');
+  await expect(mine.locator('.chat-edited')).toBeVisible();
+  await mine.hover();
+  await mine.getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('button', { name: 'Delete', exact: true }).last().click();
+  await expect(mine).toHaveCount(0);
+  await expect(page.getByText('This post was deleted.')).toBeVisible();
+});
+
+test('asking somebody, answering in the thread, and marking it done', async ({ page }) => {
+  await open(page, 'design');
+  await field(page).fill('Which blue for the button?');
+  await page.locator('.chat-channel-pane').getByRole('button', { name: '? Ask' }).click();
+  await page.getByLabel('Whom to ask').fill('checkout');
+  await page.keyboard.press('Enter');
+  await page.locator('.chat-channel-pane').getByRole('button', { name: 'Send' }).click();
+  const chip = page.locator('.chat-thread-chip').filter({ hasText: 'waiting for checkout-ui' });
+  await expect(chip).toBeVisible();
+  await chip.click();
+  await field(page, 'thread').fill('The darker one is easier to read.');
+  await field(page, 'thread').press('Enter');
+  await expect(page.locator('.chat-thread-pane .chat-post').filter({ hasText: 'The darker one' })).toBeVisible();
+  await page.getByRole('button', { name: 'Mark done' }).click();
+  await expect(page.locator('.chat-thread-pane .chat-status-done')).toBeVisible();
+  await page.getByRole('button', { name: 'Reopen' }).click();
+  await expect(page.locator('.chat-thread-pane .chat-status-done')).toHaveCount(0);
+});

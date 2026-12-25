@@ -1,0 +1,73 @@
+// chat-tab-composer.js -- the field at the bottom of a channel and of a thread:
+// text, files (picked, dropped or pasted, attachment-intake.js), names, and
+// asking somebody. What is written is kept by chat-tab-drafts.js.
+
+import { h } from 'preact';
+import { useEffect, useRef } from 'preact/hooks';
+import htm from 'htm';
+import { AgentCombobox } from './agent-picker.js';
+import { AttachmentList, useAttachmentIntake } from './attachment-intake.js';
+import { FILE_LIMITS } from './chat-tab-drafts.js';
+import { ChatTextarea } from './chat-tab-textarea.js';
+import { Button } from './ui-components.js';
+
+const html = htm.bind(h);
+
+// Composer writes to a channel, or with thread to that thread. members are the
+// channel's agents: people to name (peopleOf), and whom to ask. onSend runs as a
+// post is sent: it is shown, wherever the operator was reading.
+export function Composer({ channel, thread = '', placeholder, people, members, actions, drafts, onSend = () => {} }) {
+  const at = thread || channel;
+  const draft = drafts.of(at).value;
+  const { busy, error, asking } = draft;
+  const root = useRef(null);
+  const box = useRef(null);
+  const picker = useRef(null);
+  const change = (patch) => drafts.change(at, patch);
+  const intake = useAttachmentIntake({
+    attachments: draft.files, limits: FILE_LIMITS, revoke: false, busy: () => drafts.of(at).peek().busy, onReject: (why) => drafts.refuse(at, why),
+    setAttachments: (update) => drafts.addFiles(at, update),
+  });
+  // A file can be dropped anywhere on the pane.
+  const handlers = useRef(null);
+  handlers.current = intake.handlers;
+  useEffect(() => {
+    const pane = root.current?.closest('.chat-pane');
+    if (!pane || !actions.takesFiles) return undefined;
+    const on = Object.entries({ dragenter: 'onDragEnter', dragover: 'onDragOver', dragleave: 'onDragLeave', drop: 'onDrop' })
+      .map(([type, name]) => [type, (event) => handlers.current[name](event)]);
+    for (const [type, listener] of on) pane.addEventListener(type, listener);
+    return () => { for (const [type, listener] of on) pane.removeEventListener(type, listener); };
+  }, []);
+
+  const empty = drafts.isEmpty(draft);
+  const send = async () => {
+    if (busy || empty) return;
+    onSend();
+    await drafts.send(at, { channel, thread }, actions.send);
+    // The Send button had the focus and was switched off.
+    const { activeElement, body } = globalThis.document;
+    if (!activeElement || activeElement === body || root.current?.contains(activeElement)) box.current?.focus();
+  };
+
+  const id = `chat-write-${at}`;
+  return html`<div ref=${root} class=${`chat-composer${intake.dragOver ? ' files-drag-over' : ''}`} onPaste=${actions.takesFiles ? intake.handlers.onPaste : null}>
+    <${ChatTextarea} id=${id} boxRef=${box} value=${draft.text} readOnly=${busy} people=${people} onSubmit=${send}
+      label=${placeholder} placeholder=${placeholder} onInput=${(text) => change({ text })} />
+    ${draft.files.length > 0 && html`<${AttachmentList} attachments=${draft.files} remove=${intake.remove} busy=${busy} />`}
+    ${asking && html`<div class="chat-ask"><span>Ask</span>
+      <${AgentCombobox} id=${`${id}-ask`} value=${draft.ask} agents=${members} disabled=${busy} ariaLabel="Whom to ask"
+        placeholder="Who should answer?" emptyHint="No agents in this channel." onChange=${(ask) => change({ ask })} />
+      <small>The thread waits for them until they answer.</small></div>`}
+    ${error && html`<div class="ui-error" role="alert">${error}</div>`}
+    <div class="chat-composer-tools">
+      ${actions.takesFiles && html`<${Button} size="sm" disabled=${busy} title="Attach files. You can also paste or drop them here." onClick=${() => picker.current.click()}>＋ File<//>
+        <input ref=${picker} name="chat-files" type="file" multiple hidden aria-label="Files to attach"
+          onChange=${(event) => { intake.add([...event.currentTarget.files]); event.currentTarget.value = ''; }} />`}
+      <${Button} size="sm" disabled=${busy} title="Name somebody" aria-label="Name somebody" onClick=${() => box.current.mention()}>@<//>
+      <${Button} size="sm" disabled=${busy} pressed=${asking} title="Ask one agent: the thread waits for their answer"
+        onClick=${() => change({ asking: !asking, ask: '' })}>? Ask<//>
+      <${Button} variant="primary" size="sm" class="chat-send" disabled=${busy || empty} busy=${busy} title="Send (Enter). Shift+Enter starts a new line." onClick=${send}>${busy ? 'Sending…' : 'Send'}<//>
+    </div>
+  </div>`;
+}

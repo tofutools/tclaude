@@ -167,3 +167,48 @@ export const CHAT_LIST = 'list';
 export function chatLocation(channel = '', thread = '') {
   return { tab: 'chat', ...(channel ? { selection: channel, ...(thread ? { item: thread } : {}) } : {}) };
 }
+
+// What the operator can do: write where nothing is archived, change the posts
+// of their own, and delete any. An automatic notice is nobody's to change.
+export const canWrite = (channel) => !!channel && !channel.read_only;
+export const canEdit = (post) => post.author === OPERATOR && !post.source && !post.deleted_at;
+export const canDelete = (post) => !post.deleted_at;
+
+// peopleOf is whom a post in a channel can name: the agents of its group.
+export const peopleOf = (members = []) => members.filter((member) => member.agent_id && member.title)
+  .map((member) => ({ id: member.agent_id, name: member.title, online: !!member.online }));
+
+// mentionQuery is the name that is being typed at the caret, or null.
+export function mentionQuery(text, caret) {
+  const match = /(?:^|[^\p{L}\p{N}_@/])@([\p{L}\p{N}_-]*)$/u.exec(text.slice(0, caret));
+  return match ? { from: caret - match[1].length - 1, query: match[1] } : null;
+}
+
+const EVERYBODY = { id: 'channel', name: 'channel', hint: 'everybody in the channel' };
+const MENTION_ROWS = 8;
+// Names that mean somebody else in a post, or that it cannot be written with.
+const notWritten = (name) => /^(operator|channel)$/i.test(name) || !/^\p{L}/u.test(name);
+
+// mentionChoices are the names that fit what was typed, those that begin with
+// it first. An agent goes by its id when another one has its name too, or the
+// name cannot be used.
+export function mentionChoices(people, query = '') {
+  const typed = query.toLowerCase();
+  const count = new Map();
+  for (const { name } of people) count.set(name.toLowerCase(), (count.get(name.toLowerCase()) || 0) + 1);
+  const at = (person) => person.name.toLowerCase().indexOf(typed);
+  return [...people, EVERYBODY].filter((person) => at(person) >= 0)
+    .sort((a, b) => (at(a) > 0) - (at(b) > 0) || (a === EVERYBODY) - (b === EVERYBODY) || (b.online === true) - (a.online === true) || a.name.localeCompare(b.name))
+    .slice(0, MENTION_ROWS)
+    .map((person) => {
+      const shared = person !== EVERYBODY && (count.get(person.name.toLowerCase()) > 1 || notWritten(person.name));
+      return { ...person, text: `@${shared ? person.id : person.name}`, hint: person.hint || (shared ? person.id : '') };
+    });
+}
+
+// putMention writes the chosen name where it was being typed.
+export function putMention(text, caret, { from }, choice) {
+  const rest = text.slice(caret);
+  const written = `${choice.text}${/^\s/.test(rest) ? '' : ' '}`;
+  return { text: text.slice(0, from) + written + rest, caret: from + written.length };
+}
