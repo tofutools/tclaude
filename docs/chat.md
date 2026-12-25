@@ -125,7 +125,8 @@ something new in it:
   were not seen yet, and every post in their direct messages. An answer counts as seen
   when its thread was opened, so a question does not get lost by a look at the channel.
 
-What was read is kept in the daemon, so it is the same in every browser.
+What was read is kept in the daemon, so it is the same in every browser. A post of the
+operator's own also marks what is above it in that channel or thread as read.
 `POST /v1/chat/read` sets it: `{"channel": …, "seq": …}` for an open channel,
 `{"post": …}` for the last answer seen in a thread. Agents have no such marks yet.
 

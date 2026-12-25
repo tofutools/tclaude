@@ -124,7 +124,8 @@ type ChatReading struct {
 	Thread string
 	// Seq is the last post that was seen.
 	Seq int64
-	// Back allows a mark to go backwards.
+	// Back moves the mark back to Seq, and never forward. Otherwise it only
+	// goes forward.
 	Back bool
 	// Threads marks every thread of the channel too, up to Seq.
 	Threads bool
@@ -167,9 +168,12 @@ func SetChatRead(participant string, in ChatReading) error {
 }
 
 func setChatReadTx(tx *sql.Tx, participant string, in ChatReading, now time.Time) (changed bool, err error) {
-	res, err := tx.Exec(`INSERT INTO chat_read (participant, channel_id, root_id, seq, read_at) VALUES (?1, ?2, ?3, ?4, ?5)
-		ON CONFLICT DO UPDATE SET seq = excluded.seq, read_at = excluded.read_at
-		WHERE excluded.seq > seq OR ?6 AND excluded.seq < seq`, participant, in.ChannelID, in.Thread, in.Seq, dbTime(now), in.Back)
+	query := `INSERT INTO chat_read (participant, channel_id, root_id, seq, read_at) VALUES (?1, ?2, ?3, ?4, ?5)
+		ON CONFLICT DO UPDATE SET seq = excluded.seq, read_at = excluded.read_at WHERE excluded.seq > seq`
+	if in.Back {
+		query = `UPDATE chat_read SET seq = ?4, read_at = ?5 WHERE participant = ?1 AND channel_id = ?2 AND root_id = ?3 AND seq > ?4`
+	}
+	res, err := tx.Exec(query, participant, in.ChannelID, in.Thread, in.Seq, dbTime(now))
 	if err != nil {
 		return false, err
 	}
