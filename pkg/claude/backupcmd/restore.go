@@ -21,6 +21,7 @@ import (
 type restoreParams struct {
 	Snapshot   string   `positional:"true" optional:"true" help:"Backup to restore, from 'tclaude backup ls'. Default: the newest"`
 	Repository string   `long:"repository" optional:"true" help:"The restic repository. Give its password with RESTIC_PASSWORD_FILE or type it when asked"`
+	Git        string   `long:"git" optional:"true" help:"Restore from the readable Git copy in this folder, or a clone of it, instead of a restic repository"`
 	Host       string   `long:"host" optional:"true" help:"Take the newest backup of this machine, when the repository holds several"`
 	Home       string   `long:"home" optional:"true" help:"Restore into this home folder instead of yours"`
 	Map        []string `long:"map" optional:"true" help:"Where a folder of the old machine is on this one, as OLD=NEW. Repeatable. The home folder needs no entry"`
@@ -49,16 +50,7 @@ func restoreCmd() *cobra.Command {
 }
 
 func restore(ctx context.Context, out io.Writer, p *restoreParams) error {
-	b, err := settings(p.Repository)
-	if err != nil {
-		return err
-	}
-	if b.PasswordFile == "" && b.PasswordCommand == "" {
-		if err := askPassword(); err != nil {
-			return err
-		}
-	}
-	store, err := openStore(b)
+	store, err := restoreStore(p)
 	if err != nil {
 		return err
 	}
@@ -79,6 +71,25 @@ func restore(ctx context.Context, out io.Writer, p *restoreParams) error {
 	}
 	printReport(out, report, p.Preview)
 	return nil
+}
+
+func restoreStore(p *restoreParams) (fleetbackup.Store, error) {
+	if p.Git != "" {
+		if p.Repository != "" {
+			return nil, errors.New("give --git or --repository, not both")
+		}
+		return fleetbackup.OpenGitForm(p.Git)
+	}
+	b, err := settings(p.Repository)
+	if err != nil {
+		return nil, err
+	}
+	if b.PasswordFile == "" && b.PasswordCommand == "" {
+		if err := askPassword(); err != nil {
+			return nil, err
+		}
+	}
+	return openStore(b)
 }
 
 // askPassword asks for the repository's password when nothing else gives it.

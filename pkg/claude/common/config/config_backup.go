@@ -28,6 +28,34 @@ type BackupConfig struct {
 	ExtraFolders []string `json:"extra_folders,omitempty"`
 	// Keep is how many backups to keep; nil means the defaults.
 	Keep *BackupKeepConfig `json:"keep,omitempty"`
+	// Git is a second, readable copy with a switch of its own.
+	Git *BackupGitConfig `json:"git,omitempty"`
+}
+
+// BackupGitConfig is the readable copy of tclaude's database in a local Git
+// repository. It is not encrypted.
+type BackupGitConfig struct {
+	Enabled bool `json:"enabled,omitempty"`
+	// Repository is a folder that only these backups write to.
+	Repository string `json:"repository,omitempty"`
+	// Every is the time between passes, a Go duration. Default 1h.
+	Every string `json:"every,omitempty"`
+	// Push sends each commit to the repository's remote "origin", which the
+	// operator adds.
+	Push bool `json:"push,omitempty"`
+}
+
+// EveryDuration is the resolved time between passes.
+func (g BackupGitConfig) EveryDuration() time.Duration {
+	return BackupConfig{Every: g.Every}.EveryDuration()
+}
+
+// GitSettings returns the readable copy's block; its zero value is off.
+func (b BackupConfig) GitSettings() BackupGitConfig {
+	if b.Git == nil {
+		return BackupGitConfig{}
+	}
+	return *b.Git
 }
 
 // BackupKeepConfig is the retention: the newest backup of each of the last N
@@ -95,6 +123,19 @@ func validateBackup(b *BackupConfig) []string {
 	for _, folder := range b.ExtraFolders {
 		if !filepath.IsAbs(folder) && !strings.HasPrefix(folder, "~/") {
 			errs = append(errs, fmt.Sprintf("backup.extra_folders: %q must be an absolute path or start with ~/", folder))
+		}
+	}
+	if g := b.Git; g != nil {
+		if g.Enabled && g.Repository == "" {
+			errs = append(errs, "backup.git.repository is required when backup.git.enabled is true")
+		}
+		if g.Repository != "" && !filepath.IsAbs(g.Repository) && !strings.HasPrefix(g.Repository, "~/") {
+			errs = append(errs, "backup.git.repository must be a local folder: an absolute path, or one that starts with ~/")
+		}
+		if g.Every != "" {
+			if d, err := time.ParseDuration(g.Every); err != nil || d < MinBackupEvery {
+				errs = append(errs, fmt.Sprintf("backup.git.every must be a duration of at least %s, such as 1h", MinBackupEvery))
+			}
 		}
 	}
 	if k := b.Keep; k != nil && (k.Hourly < 0 || k.Daily < 0 || k.Weekly < 0 || k.Monthly < 0) {

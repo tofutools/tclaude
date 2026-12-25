@@ -169,12 +169,13 @@ func (r *remapper) files(ctx context.Context, known []string) error {
 func (r *remapper) renameFolders(s remapStore, known []string) error {
 	rel := path.Join(s.dest, s.paths.Folders)
 	dir := r.in(rel)
-	if info, err := os.Lstat(dir); err != nil || !info.IsDir() || !r.own(dir) {
-		return nil //nolint:nilerr // Not in this backup, or a link out of it.
-	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return err
+	// Without the folder, or with a link in its place, nothing is renamed, but
+	// the database still names what is in it.
+	var entries []os.DirEntry
+	if info, err := os.Lstat(dir); err == nil && info.IsDir() && r.own(dir) {
+		if entries, err = os.ReadDir(dir); err != nil {
+			return err
+		}
 	}
 	names := map[string]string{}
 	learn := func(cwd string) {

@@ -49,6 +49,7 @@ func TestRestoreHold_NothingActsBeforeRelease(t *testing.T) {
 
 	agentd.RunCronTickForTest(later)
 	assert.False(t, lastRun(), "no schedule fires")
+	assert.False(t, agentd.SelfUpdateSchedulerRunsForTest(), "a held machine does not update itself")
 	require.ErrorIs(t, agentd.SpawnDetachedTclaudeNew(clcommon.SpawnArgs{}), restorehold.ErrHeld)
 	require.ErrorIs(t, agentd.SpawnDetachedTclaudeResume(clcommon.SpawnArgs{ConvID: conv}), restorehold.ErrHeld)
 	require.ErrorIs(t, agentd.StartFederationForTest(&config.FederationConfig{Enabled: true, HubURL: "ws://127.0.0.1:1"}), restorehold.ErrHeld)
@@ -67,6 +68,7 @@ func TestRestoreHold_NothingActsBeforeRelease(t *testing.T) {
 	assert.Equal(t, http.StatusOK, ask(http.MethodGet, "/v1/groups").Code)
 
 	require.NoError(t, restorehold.Release())
+	assert.True(t, agentd.SelfUpdateSchedulerRunsForTest())
 	agentd.RunCronTickForTest(later)
 	assert.True(t, lastRun(), "schedules run after the release")
 	assert.NotEqual(t, http.StatusLocked, ask(http.MethodPost, "/v1/agent/"+conv+"/resume").Code)

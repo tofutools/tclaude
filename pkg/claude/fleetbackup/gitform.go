@@ -1,0 +1,456 @@
+package fleetbackup
+
+import (
+	"archive/tar"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/tofutools/tclaude/pkg/claude/common/config"
+	"github.com/tofutools/tclaude/pkg/claude/common/configbundle"
+)
+
+// The Git form is a second, readable kind of backup: an ordinary local Git
+// repository with one commit for each pass that found a change. Nothing in it
+// is encrypted.
+
+const (
+	gitReadme   = "README.md"
+	gitManifest = "manifest.json"
+	gitDatabase = "database"
+)
+
+const gitReadmeText = `# tclaude backup
+
+Written by tclaude, one commit for each pass that found a change. Do not edit
+it: the next pass puts it back.
+
+**This is not encrypted.** Messages between agents and with you, task boards
+and settings are readable by anyone who can read this repository, and they stay
+in its history.
+
+- database/schema.sql and database/tables: tclaude's database, one JSON object
+  a line. Caches and columns that hold secrets are left out.
+- manifest.json: which machine it came from, and where its working folders are
+  from.
+
+Restore it with: tclaude backup restore --git FOLDER
+`
+
+// GitResult says what a pass over the Git form did.
+type GitResult struct {
+	// Commit is empty when nothing had changed.
+	Commit string
+	Files  int
+	Bytes  int64
+	// Credentials counts text that looks like a credential, by kind.
+	Credentials map[string]int
+}
+
+// gitRepository is a folder that only backups write to.
+type gitRepository struct{ dir string }
+
+// openGitRepository creates the repository, or accepts one that tclaude made
+// or that has nothing in it.
+func openGitRepository(ctx context.Context, dir string) (*gitRepository, error) {
+	r := &gitRepository{dir: dir}
+	entries, err := os.ReadDir(dir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	hasGit, others := false, false
+	for _, e := range entries {
+		if e.Name() == ".git" {
+			hasGit = true
+		} else {
+			others = true
+		}
+	}
+	if others {
+		if _, err := readGitManifest(dir); err != nil || !hasGit {
+			return nil, fmt.Errorf("%s has files in it that are not a tclaude backup; choose an empty or a new folder", dir)
+		}
+	}
+	if hasGit {
+		return r, nil
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	_, err = r.git(ctx, "init", "-q", "-b", "main")
+	return r, err
+}
+
+func readGitManifest(dir string) (Manifest, error) {
+	var m Manifest
+	raw, err := os.ReadFile(filepath.Join(dir, gitManifest))
+	if err != nil {
+		return m, err
+	}
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return m, fmt.Errorf("read %s: %w", gitManifest, err)
+	}
+	if m.Version != manifestVersion {
+		return m, fmt.Errorf("the backup has format %d and this tclaude reads format %d", m.Version, manifestVersion)
+	}
+	return m, nil
+}
+
+// git runs one command in the repository, without the operator's hooks,
+// filters, signing and identity.
+func (r *gitRepository) git(ctx context.Context, args ...string) (string, error) {
+	base := []string{
+		"-C", r.dir, "-c", "core.hooksPath=/dev/null", "-c", "core.attributesFile=/dev/null", "-c", "core.excludesFile=/dev/null",
+		"-c", "core.autocrlf=false", "-c", "commit.gpgSign=false", "-c", "gc.auto=0", "-c", "maintenance.auto=false",
+		"-c", "user.name=tclaude", "-c", "user.email=tclaude@localhost",
+	}
+	cmd := exec.CommandContext(ctx, "git", append(base, args...)...)
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, "GIT_") || strings.HasPrefix(kv, "GIT_SSH") {
+			cmd.Env = append(cmd.Env, kv)
+		}
+	}
+	cmd.Env = append(cmd.Env, "GIT_TERMINAL_PROMPT=0")
+	var out, problem bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &problem
+	if err := cmd.Run(); err != nil {
+		if errors.Is(err, exec.ErrNotFound) {
+			return "", errors.New("git is not installed")
+		}
+		return "", fmt.Errorf("git %s: %w: %s", args[0], err, firstLine(problem.String()))
+	}
+	return strings.TrimSpace(out.String()), nil
+}
+
+func firstLine(s string) string {
+	s, _, _ = strings.Cut(strings.TrimSpace(s), "\n")
+	return s
+}
+
+// RunGit brings the readable copy up to date and records how it went.
+func RunGit(ctx context.Context, cfg config.BackupGitConfig) (State, error) {
+	return record(ctx, GitForm, func(start time.Time, last State) (State, error) {
+		home, err := operatorHome()
+		if err != nil {
+			return State{}, err
+		}
+		if cfg.Repository == "" {
+			return State{}, errors.New("no Git repository is set (backup.git.repository)")
+		}
+		live := Root{Dest: mainDatabase, Source: filepath.Join(home, filepath.FromSlash(mainDatabase))}
+		if _, err := os.Stat(live.Source); err != nil {
+			return State{}, fmt.Errorf("no tclaude database in %s: %w", home, err)
+		}
+		dir := config.ExpandHome(cfg.Repository, home)
+		if real, err := filepath.EvalSymlinks(dir); err == nil {
+			dir = real
+		}
+		if _, in := inside(filepath.Join(home, tclaudeDir), dir); in || !filepath.IsAbs(dir) {
+			return State{}, fmt.Errorf("the Git repository %s must be a local folder outside ~/.tclaude", cfg.Repository)
+		}
+		repo, err := openGitRepository(ctx, dir)
+		if err != nil {
+			return State{}, err
+		}
+		stage := filepath.Join(home, filepath.FromSlash(stateDir), "git-stage")
+		if err := os.RemoveAll(stage); err != nil {
+			return State{}, err
+		}
+		defer func() { _ = os.RemoveAll(stage) }()
+		if err := roomFor(filepath.Dir(stage), []Root{live}); err != nil {
+			return State{}, err
+		}
+		database := filepath.Join(stage, "db.sqlite")
+		if err := copyDatabase(ctx, live.Source, database); err != nil {
+			return State{}, err
+		}
+		m, err := newManifest(home)
+		if err != nil {
+			return State{}, err
+		}
+		m.Roots = []Root{{Dest: tclaudeDir, Source: filepath.Join(home, tclaudeDir)}}
+		m.Databases = []string{mainDatabase}
+		if m.Folders, err = foldersIn(ctx, database); err != nil {
+			return State{}, err
+		}
+		state := State{Credentials: last.Credentials, LastPrune: last.LastPrune, Snapshot: last.Snapshot}
+		if state.Credentials == nil || last.Snapshot == "" {
+			state.Credentials = map[string]map[string]int{}
+		}
+		res, err := repo.writeGitForm(ctx, database, m, state.Credentials)
+		if err != nil {
+			return State{}, err
+		}
+		state.Files, state.Bytes = int64(res.Files), res.Bytes
+		if res.Commit != "" {
+			state.Snapshot = res.Commit
+		}
+		if n := total(res.Credentials); n > 0 {
+			state.Warnings = append(state.Warnings, fmt.Sprintf("%d places in the readable copy look like a credential (%s)", n, kindList(res.Credentials)))
+		}
+		// Each commit holds whole changed files until Git packs them.
+		if start.Sub(last.LastPrune) >= pruneEvery {
+			if _, err := repo.git(ctx, "gc", "-q"); err != nil {
+				state.Warnings = append(state.Warnings, err.Error())
+			} else {
+				state.LastPrune = start
+			}
+		}
+		if cfg.Push {
+			if _, err := repo.git(ctx, "push", "-q", "origin", "HEAD"); err != nil {
+				return State{}, fmt.Errorf("the copy in %s is up to date, but was not pushed: %w", dir, err)
+			}
+		}
+		return state, nil
+	})
+}
+
+func total(kinds map[string]int) int {
+	n := 0
+	for _, k := range kinds {
+		n += k
+	}
+	return n
+}
+
+func kindList(kinds map[string]int) string {
+	var out []string
+	for _, k := range slices.Sorted(maps.Keys(kinds)) {
+		out = append(out, fmt.Sprintf("%s: %d", k, kinds[k]))
+	}
+	return strings.Join(out, ", ")
+}
+
+// OpenGitForm is a readable copy to restore from: the folder itself, or a
+// clone of it. It only answers what a restore asks.
+func OpenGitForm(dir string) (Store, error) {
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := readGitManifest(dir); err != nil {
+		return nil, fmt.Errorf("%s is not a readable tclaude backup: %w", dir, err)
+	}
+	return gitStore{Store: Unavailable(errors.New("a readable copy can only be restored")), repo: &gitRepository{dir: dir}}, nil
+}
+
+type gitStore struct {
+	Store
+	repo *gitRepository
+}
+
+func (g gitStore) Snapshots(ctx context.Context, _ string) ([]Snapshot, error) {
+	m, err := readGitManifest(g.repo.dir)
+	if err != nil {
+		return nil, err
+	}
+	out, err := g.repo.git(ctx, "log", "--reverse", "--format=%H %cI")
+	if err != nil {
+		return nil, err
+	}
+	var snaps []Snapshot
+	for line := range strings.Lines(out) {
+		id, when, _ := strings.Cut(strings.TrimSpace(line), " ")
+		t, err := time.Parse(time.RFC3339, when)
+		if err != nil {
+			return nil, err
+		}
+		snaps = append(snaps, Snapshot{ID: id, Time: t, Hostname: m.Host, Tags: []string{Tag}})
+	}
+	return snaps, nil
+}
+
+func (g gitStore) Dump(ctx context.Context, id, name string) ([]byte, error) {
+	if name != stageDir+"/"+manifestName {
+		return nil, errors.New("no such file: " + name)
+	}
+	out, err := g.repo.git(ctx, "show", id+":"+gitManifest)
+	if err != nil {
+		return nil, err
+	}
+	var m Manifest
+	if err := json.Unmarshal([]byte(out), &m); err != nil {
+		return nil, err
+	}
+	when, err := g.repo.git(ctx, "show", "-s", "--format=%cI", id)
+	if err != nil {
+		return nil, err
+	}
+	if m.Time, err = time.Parse(time.RFC3339, when); err != nil {
+		return nil, err
+	}
+	return json.Marshal(m)
+}
+
+// List has nothing to say: a restore makes one file, the database.
+func (g gitStore) List(context.Context, string, func(string)) error { return nil }
+
+// Restore builds the database where an encrypted backup would have it.
+func (g gitStore) Restore(ctx context.Context, id, _ string, _ []string, target string) error {
+	if err := os.MkdirAll(target, 0o700); err != nil {
+		return err
+	}
+	files, err := os.MkdirTemp(filepath.Dir(target), "git-")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(files) }()
+	packed := filepath.Join(files, "files.tar")
+	if _, err := g.repo.git(ctx, "archive", "--format=tar", "-o", packed, id, gitDatabase); err != nil {
+		return err
+	}
+	if err := untar(packed, files); err != nil {
+		return err
+	}
+	return loadText(ctx, filepath.Join(files, gitDatabase), filepath.Join(target, filepath.FromSlash(stageDir), filepath.FromSlash(mainDatabase)))
+}
+
+func untar(packed, dir string) error {
+	f, err := os.Open(packed)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = f.Close() }()
+	in := tar.NewReader(f)
+	for {
+		h, err := in.Next()
+		if errors.Is(err, io.EOF) {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		if h.Typeflag != tar.TypeReg {
+			continue
+		}
+		if !filepath.IsLocal(h.Name) {
+			return fmt.Errorf("the backup names %q", h.Name)
+		}
+		file := filepath.Join(dir, h.Name)
+		if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+			return err
+		}
+		out, err := os.OpenFile(file, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		if err != nil {
+			return err
+		}
+		_, err = io.Copy(out, in)
+		if err = errors.Join(err, out.Close()); err != nil {
+			return err
+		}
+	}
+}
+
+// syncer writes files into the repository and removes those of the last pass
+// that are gone.
+type syncer struct {
+	dir     string
+	written map[string]bool
+	result  *GitResult
+	// credentials counts what looks like one in each file, kept between
+	// passes so that only changed files are read for it.
+	credentials map[string]map[string]int
+}
+
+// put writes one file, unless it is the same already.
+func (s *syncer) put(name string, content []byte) error {
+	file := filepath.Join(s.dir, filepath.FromSlash(name))
+	s.written[name] = true
+	s.result.Files++
+	s.result.Bytes += int64(len(content))
+	if old, err := os.ReadFile(file); err == nil && bytes.Equal(old, content) {
+		return nil
+	}
+	delete(s.credentials, name)
+	if kinds := configbundle.CredentialKinds(string(content)); len(kinds) > 0 {
+		s.credentials[name] = kinds
+	}
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(file, content, 0o600)
+}
+
+func (s *syncer) removeOthers(below string) error {
+	top := filepath.Join(s.dir, below)
+	return filepath.WalkDir(top, func(file string, d fs.DirEntry, err error) error {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		} else if err != nil || d.IsDir() {
+			return err
+		}
+		if name, ok := inside(s.dir, file); ok && !s.written[name] {
+			return os.Remove(file)
+		}
+		return nil
+	})
+}
+
+// commit records the pass, and returns "" when nothing had changed.
+func (r *gitRepository) commit(ctx context.Context, m Manifest, when time.Time) (string, error) {
+	if _, err := r.git(ctx, "add", "-A", "--", gitReadme, gitManifest, gitDatabase); err != nil {
+		return "", err
+	}
+	changed, err := r.git(ctx, "status", "--porcelain", "--untracked-files=no")
+	if err != nil || changed == "" {
+		return "", err
+	}
+	if _, err := r.git(ctx, "commit", "-q", "-m", "Backup of "+m.Host+", "+when.Format("2006-01-02 15:04")); err != nil {
+		return "", err
+	}
+	return r.git(ctx, "rev-parse", "HEAD")
+}
+
+// writeGitForm brings the repository up to date with a database that nobody
+// writes to, and commits.
+func (r *gitRepository) writeGitForm(ctx context.Context, database string, m Manifest, credentials map[string]map[string]int) (GitResult, error) {
+	var res GitResult
+	d, err := openReadOnly(database)
+	if err != nil {
+		return res, err
+	}
+	defer func() { _ = d.Close() }()
+	s := &syncer{dir: r.dir, written: map[string]bool{}, result: &res, credentials: credentials}
+	when := m.Time
+	m.Time = time.Time{} // The commit has it; here it would change every time.
+	raw, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return res, err
+	}
+	// The manifest first: it marks the folder as a backup.
+	if err := s.put(gitManifest, append(raw, '\n')); err != nil {
+		return res, err
+	}
+	if err := s.put(gitReadme, []byte(gitReadmeText)); err != nil {
+		return res, err
+	}
+	err = dumpText(ctx, d, func(name string, content []byte) error { return s.put(gitDatabase+"/"+name, content) })
+	if err != nil {
+		return res, err
+	}
+	if err := s.removeOthers(gitDatabase); err != nil {
+		return res, err
+	}
+	res.Credentials = map[string]int{}
+	for name, kinds := range credentials {
+		if !s.written[name] {
+			delete(credentials, name)
+			continue
+		}
+		for kind, n := range kinds {
+			res.Credentials[kind] += n
+		}
+	}
+	res.Commit, err = r.commit(ctx, m, when)
+	return res, err
+}

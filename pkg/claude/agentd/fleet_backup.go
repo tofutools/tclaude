@@ -35,25 +35,30 @@ func startFleetBackup(stop <-chan struct{}) {
 	go func() {
 		t := time.NewTicker(fleetBackupTick)
 		defer t.Stop()
-		// A backup that hangs must not keep the operator from hearing of it.
-		running := make(chan struct{}, 1)
-		for {
+		fleetBackupLoop(ctx, t.C)
+	}()
+}
+
+// fleetBackupLoop runs what is due at each tick. A backup that hangs must not
+// keep the operator from hearing of it, so it runs on the side, one at a time.
+func fleetBackupLoop(ctx context.Context, ticks <-chan time.Time) {
+	running := make(chan struct{}, 1)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-ticks:
+			tellAboutFleetBackup(now)
 			select {
-			case <-stop:
-				return
-			case now := <-t.C:
-				tellAboutFleetBackup(now)
-				select {
-				case running <- struct{}{}:
-					go func() {
-						defer func() { <-running }()
-						runDueFleetBackup(ctx, now)
-					}()
-				default:
-				}
+			case running <- struct{}{}:
+				go func() {
+					defer func() { <-running }()
+					runDueFleetBackup(ctx, now)
+				}()
+			default:
 			}
 		}
-	}()
+	}
 }
 
 // RunFleetBackupTickForTest runs one tick of the schedule.
@@ -69,62 +74,78 @@ func SetFleetBackupStoreForTest(store fleetbackup.Store) (restore func()) {
 	return func() { openFleetBackupStore = old }
 }
 
-// fleetBackupSettings are the settings of a schedule that is on.
-func fleetBackupSettings() (config.BackupConfig, bool) {
+// fleetBackupJob is one form of backup, as configured.
+type fleetBackupJob struct {
+	kind  fleetbackup.Kind
+	name  string
+	every time.Duration
+	run   func(context.Context)
+}
+
+// fleetBackupJobs are the backups that are switched on.
+func fleetBackupJobs() []fleetBackupJob {
 	if restorehold.Held() {
-		return config.BackupConfig{}, false
+		return nil
 	}
 	cfg, err := config.Load()
 	if err != nil {
-		return config.BackupConfig{}, false // Not a guess about where the operator's data goes.
+		return nil // Not a guess about where the operator's data goes.
 	}
+	var jobs []fleetBackupJob
 	b := cfg.BackupSettings()
-	return b, b.Enabled
+	if b.Enabled {
+		jobs = append(jobs, fleetBackupJob{kind: fleetbackup.Encrypted, name: "backup", every: b.EveryDuration(),
+			run: func(ctx context.Context) { runFleetBackup(ctx, b) }})
+	}
+	if g := b.GitSettings(); g.Enabled {
+		jobs = append(jobs, fleetBackupJob{kind: fleetbackup.GitForm, name: "readable Git copy", every: g.EveryDuration(),
+			run: func(ctx context.Context) {
+				state, err := fleetbackup.RunGit(ctx, g)
+				logFleetBackup("git", state, err)
+			}})
+	}
+	return jobs
 }
 
 func runDueFleetBackup(ctx context.Context, now time.Time) {
-	b, on := fleetBackupSettings()
-	if !on {
-		return
-	}
-	state, err := fleetbackup.LoadState()
-	if err != nil {
-		slog.Warn("backup: cannot read the last result", "error", err)
-	}
-	wait := b.EveryDuration()
-	if state.Failures > 0 {
-		wait = min(wait, fleetBackupRetry)
-	}
-	if now.Sub(state.LastAttempt) >= wait {
-		ctx, cancel := context.WithTimeout(ctx, fleetBackupLimit)
-		defer cancel()
-		runFleetBackup(ctx, b)
+	for _, job := range fleetBackupJobs() {
+		state, err := fleetbackup.LoadState(job.kind)
+		if err != nil {
+			slog.Warn("backup: cannot read the last result", "error", err)
+		}
+		wait := job.every
+		if state.Failures > 0 {
+			wait = min(wait, fleetBackupRetry)
+		}
+		if now.Sub(state.LastAttempt) >= wait {
+			limited, cancel := context.WithTimeout(ctx, fleetBackupLimit)
+			job.run(limited)
+			cancel()
+		}
 	}
 }
 
 // tellAboutFleetBackup tells the operator once when backups fail or stay out.
 func tellAboutFleetBackup(now time.Time) {
-	b, on := fleetBackupSettings()
-	if !on {
-		return
-	}
-	state, err := fleetbackup.LoadState()
-	if err != nil || state.Notified {
-		return
-	}
-	problem := fleetbackup.Overdue(b, state, now)
-	if problem == "" {
-		return
-	}
-	if _, err := db.InsertHumanMessage(&db.HumanMessage{
-		FromTitle: "Backup", Subject: "Backups need attention",
-		Body: problem + "\n\nRun `tclaude backup status` for details. You are told once; the next good backup clears this.",
-	}); err != nil {
-		slog.Warn("backup: could not tell the operator", "error", err)
-		return
-	}
-	if err := fleetbackup.MarkNotified(); err != nil {
-		slog.Warn("backup: could not record that the operator was told", "error", err)
+	for _, job := range fleetBackupJobs() {
+		state, err := fleetbackup.LoadState(job.kind)
+		if err != nil || state.Notified {
+			continue
+		}
+		problem := fleetbackup.Overdue(job.every, state, now)
+		if problem == "" {
+			continue
+		}
+		if _, err := db.InsertHumanMessage(&db.HumanMessage{
+			FromTitle: "Backup", Subject: "The " + job.name + " needs attention",
+			Body: problem + "\n\nRun `tclaude backup status` for details. You are told once; the next good one clears this.",
+		}); err != nil {
+			slog.Warn("backup: could not tell the operator", "error", err)
+			continue
+		}
+		if err := fleetbackup.MarkNotified(job.kind); err != nil {
+			slog.Warn("backup: could not record that the operator was told", "error", err)
+		}
 	}
 }
 
@@ -134,13 +155,17 @@ func runFleetBackup(ctx context.Context, b config.BackupConfig) {
 		store = fleetbackup.Unavailable(err)
 	}
 	state, err := fleetbackup.Run(ctx, b, store)
+	logFleetBackup("restic", state, err)
+}
+
+func logFleetBackup(kind string, state fleetbackup.State, err error) {
 	switch {
 	case errors.Is(err, fleetbackup.ErrRunning):
 		// By hand, or by another process: its result is recorded as usual.
 	case err != nil:
-		slog.Warn("backup failed", "failures", state.Failures, "error", err)
+		slog.Warn("backup failed", "kind", kind, "failures", state.Failures, "error", err)
 	default:
-		slog.Info("backup done", "snapshot", state.Snapshot, "files", state.Files,
+		slog.Info("backup done", "kind", kind, "snapshot", state.Snapshot, "files", state.Files,
 			"added_bytes", state.Added, "seconds", state.Seconds, "warnings", len(state.Warnings))
 	}
 }

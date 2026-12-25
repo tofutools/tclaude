@@ -75,23 +75,34 @@ type State struct {
 	Added        int64     `json:"added,omitempty"`
 	Seconds      float64   `json:"seconds,omitempty"`
 	Warnings     []string  `json:"warnings,omitempty"`
+	// Credentials counts, for the Git form, what looks like one: file, kind.
+	Credentials map[string]map[string]int `json:"credentials,omitempty"`
 }
+
+// Kind is one of the two forms of backup. Each has its own switch, schedule
+// and record.
+type Kind string
+
+const (
+	Encrypted Kind = "state"
+	GitForm   Kind = "git-state"
+)
 
 // ErrRunning is returned when another backup of this machine is running.
 var ErrRunning = errors.New("another backup is running")
 
-func statePath(home string) string {
-	return filepath.Join(home, filepath.FromSlash(stateDir), "state.json")
+func statePath(home string, kind Kind) string {
+	return filepath.Join(home, filepath.FromSlash(stateDir), string(kind)+".json")
 }
 
-// LoadState reads this machine's record; a missing one is empty.
-func LoadState() (State, error) {
+// LoadState reads this machine's record of one kind; a missing one is empty.
+func LoadState(kind Kind) (State, error) {
 	home, err := operatorHome()
 	if err != nil {
 		return State{}, err
 	}
 	var s State
-	raw, err := os.ReadFile(statePath(home))
+	raw, err := os.ReadFile(statePath(home, kind))
 	if errors.Is(err, os.ErrNotExist) {
 		return s, nil
 	} else if err != nil {
@@ -100,12 +111,12 @@ func LoadState() (State, error) {
 	return s, json.Unmarshal(raw, &s)
 }
 
-func saveState(home string, s State) error {
+func saveState(home string, kind Kind, s State) error {
 	raw, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(statePath(home), raw)
+	return writeFileAtomic(statePath(home, kind), raw)
 }
 
 func writeFileAtomic(file string, raw []byte) error {
@@ -125,21 +136,43 @@ func writeFileAtomic(file string, raw []byte) error {
 }
 
 // MarkNotified records that the operator was told about the failures.
-func MarkNotified() error {
+func MarkNotified(kind Kind) error {
 	home, err := operatorHome()
 	if err != nil {
 		return err
 	}
-	s, err := LoadState()
+	s, err := LoadState(kind)
 	if err != nil {
 		return err
 	}
 	s.Notified = true
-	return saveState(home, s)
+	return saveState(home, kind, s)
 }
 
-// Run takes one full backup and records how it went.
+// Run takes one full encrypted backup and records how it went.
 func Run(ctx context.Context, cfg config.BackupConfig, store Store) (State, error) {
+	return record(ctx, Encrypted, func(start time.Time, last State) (State, error) {
+		res, warnings, err := backupOnce(ctx, cfg, store)
+		if err != nil {
+			return State{}, err
+		}
+		state := State{Snapshot: res.SnapshotID, Files: res.Files, Bytes: res.Bytes, Added: res.Added, LastPrune: last.LastPrune}
+		// The backup itself is good; a failed cleanup only costs space.
+		prune := start.Sub(last.LastPrune) >= pruneEvery
+		host, _ := os.Hostname()
+		if err := store.Forget(ctx, Tag, host, *cfg.Keep, prune); err != nil {
+			warnings = append(warnings, "old backups were not removed: "+err.Error())
+		} else if prune {
+			state.LastPrune = start
+		}
+		state.Warnings = warnings
+		return state, nil
+	})
+}
+
+// record runs one pass, unless the machine is held or another pass is
+// running, and keeps its result.
+func record(ctx context.Context, kind Kind, pass func(start time.Time, last State) (State, error)) (State, error) {
 	// A held machine may share its repository with the old one, and has
 	// nothing in it that the backup it came from has not.
 	if err := restorehold.Check(); err != nil {
@@ -160,38 +193,26 @@ func Run(ctx context.Context, cfg config.BackupConfig, store Store) (State, erro
 	}
 	defer func() { _ = lock.Unlock() }()
 
-	state, err := LoadState()
+	last, err := LoadState(kind)
 	if err != nil {
-		state = State{} // An unreadable record must not stop backups.
+		last = State{} // An unreadable record must not stop backups.
 	}
 	start := time.Now()
-	state.LastAttempt = start
-	res, warnings, err := backupOnce(ctx, cfg, store)
+	state, err := pass(start, last)
 	if err != nil {
+		last.LastAttempt = start
 		if !errors.Is(ctx.Err(), context.Canceled) { // Reaching a time limit is a failure.
-			state.Failures++
-			state.LastError = err.Error()
-			if state.FirstFailure.IsZero() {
-				state.FirstFailure = start
+			last.Failures++
+			last.LastError = err.Error()
+			if last.FirstFailure.IsZero() {
+				last.FirstFailure = start
 			}
 		}
-		return state, errors.Join(err, saveState(home, state))
+		return last, errors.Join(err, saveState(home, kind, last))
 	}
-	state = State{
-		LastAttempt: start, LastSuccess: start, LastPrune: state.LastPrune,
-		Snapshot: res.SnapshotID, Files: res.Files, Bytes: res.Bytes, Added: res.Added,
-	}
-	// The backup itself is good; a failed cleanup only costs space.
-	prune := start.Sub(state.LastPrune) >= pruneEvery
-	host, _ := os.Hostname()
-	if err := store.Forget(ctx, Tag, host, *cfg.Keep, prune); err != nil {
-		warnings = append(warnings, "old backups were not removed: "+err.Error())
-	} else if prune {
-		state.LastPrune = start
-	}
-	state.Warnings = warnings
+	state.LastAttempt, state.LastSuccess = start, start
 	state.Seconds = time.Since(start).Seconds()
-	return state, saveState(home, state)
+	return state, saveState(home, kind, state)
 }
 
 func backupOnce(ctx context.Context, cfg config.BackupConfig, store Store) (BackupResult, []string, error) {
@@ -213,20 +234,11 @@ func backupOnce(ctx context.Context, cfg config.BackupConfig, store Store) (Back
 	if err := roomFor(stage, plan.Databases); err != nil {
 		return BackupResult{}, nil, err
 	}
-	host, err := os.Hostname()
+	manifest, err := newManifest(plan.Home)
 	if err != nil {
 		return BackupResult{}, nil, err
 	}
-	manifest := Manifest{
-		Version: manifestVersion, Time: time.Now(), Host: host, Home: plan.Home,
-		Tclaude: buildversion.AppVersion(), Roots: plan.Roots, Stores: plan.Stores, Links: plan.Links, OS: runtime.GOOS,
-	}
-	if u, err := user.Current(); err == nil {
-		manifest.User = u.Username
-	}
-	if link, err := os.UserHomeDir(); err == nil && filepath.Clean(link) != plan.Home {
-		manifest.HomeLink = filepath.Clean(link)
-	}
+	manifest.Roots, manifest.Stores, manifest.Links = plan.Roots, plan.Stores, plan.Links
 	for _, db := range plan.Databases {
 		target := filepath.Join(stage, filepath.FromSlash(db.Dest))
 		err := copyDatabase(ctx, db.Source, target)
@@ -257,7 +269,7 @@ func backupOnce(ctx context.Context, cfg config.BackupConfig, store Store) (Back
 	if err := os.WriteFile(filepath.Join(stage, manifestName), raw, 0o600); err != nil {
 		return BackupResult{}, nil, err
 	}
-	req := BackupRequest{Dir: plan.Home, Excludes: plan.Excludes, Tag: Tag, Host: host}
+	req := BackupRequest{Dir: plan.Home, Excludes: plan.Excludes, Tag: Tag, Host: manifest.Host}
 	for _, r := range plan.Roots {
 		req.Paths = append(req.Paths, plan.argument(r))
 	}
@@ -273,6 +285,25 @@ func backupOnce(ctx context.Context, cfg config.BackupConfig, store Store) (Back
 		plan.warnf("%d files could not be read, such as: %s", len(res.Problems), firstOf(res.Problems))
 	}
 	return res, plan.Warnings, nil
+}
+
+// newManifest describes this machine.
+func newManifest(home string) (Manifest, error) {
+	host, err := os.Hostname()
+	if err != nil {
+		return Manifest{}, err
+	}
+	m := Manifest{
+		Version: manifestVersion, Time: time.Now(), Host: host, Home: home,
+		Tclaude: buildversion.AppVersion(), OS: runtime.GOOS,
+	}
+	if u, err := user.Current(); err == nil {
+		m.User = u.Username
+	}
+	if link, err := os.UserHomeDir(); err == nil && filepath.Clean(link) != home {
+		m.HomeLink = filepath.Clean(link)
+	}
+	return m, nil
 }
 
 func excludeDatabase(plan *Plan, file string) {
@@ -327,8 +358,8 @@ func firstOf(list []string) string {
 }
 
 // Overdue says why the operator should hear about the backups, or "".
-func Overdue(cfg config.BackupConfig, s State, now time.Time) string {
-	limit := max(24*time.Hour, 2*cfg.EveryDuration())
+func Overdue(every time.Duration, s State, now time.Time) string {
+	limit := max(24*time.Hour, 2*every)
 	switch {
 	case s.Failures >= 3:
 		return fmt.Sprintf("The last %d backups failed: %s", s.Failures, s.LastError)

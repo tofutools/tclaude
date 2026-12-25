@@ -76,6 +76,44 @@ you get one message in **Messages**. `tclaude backup status` then exits with 1.
 - Codex's logs and `thread_history_*.sqlite`. The conversations themselves are
   in, and Codex builds that file again from them when it opens one.
 
+## A readable copy in Git
+
+Beside the encrypted backup, tclaude can keep its database as text in a local
+Git repository: one JSON object a line, one folder for each table, and a commit
+whenever something changed. You can read it, search it, and see what changed
+when.
+
+```json
+"backup": {
+  "git": {
+    "enabled": true,
+    "repository": "/mnt/backup-disk/tclaude-readable"
+  }
+}
+```
+
+**It is not encrypted.** Messages between agents and with you, task boards and
+settings can be read by anyone who can read the folder, and stay in its history.
+Columns that hold secrets are left out, but a password that somebody wrote in a
+message is not: `tclaude backup status` says how many places look like a
+credential.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `git.enabled` | `false` | Update the copy on schedule |
+| `git.repository` | | A new or empty local folder, outside `~/.tclaude`. Only tclaude writes to it |
+| `git.every` | `1h` | Time between updates, at least `5m` |
+| `git.push` | `false` | Also push each time to the repository's remote `origin`, which you add yourself. Whoever hosts it can read everything in it |
+
+`tclaude backup run --git` updates it now. The copy has agents, groups,
+messages and boards, but **no conversations, files, harness settings or
+federation identity**: it does not replace the encrypted backup. To restore
+from it, or from a clone:
+
+```bash
+tclaude backup restore --git /mnt/backup-disk/tclaude-readable
+```
+
 ## Restore on a new machine
 
 The new machine may have another user name, another home folder or another

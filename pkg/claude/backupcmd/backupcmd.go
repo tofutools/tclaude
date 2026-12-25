@@ -88,6 +88,7 @@ func open(repository string) (config.BackupConfig, fleetbackup.Store, error) {
 
 type runParams struct {
 	Repository string `long:"repository" optional:"true" help:"Use this restic repository instead of the configured one"`
+	Git        bool   `long:"git" optional:"true" help:"Bring the readable Git copy up to date instead"`
 }
 
 func runCmd() *cobra.Command {
@@ -102,7 +103,31 @@ func runCmd() *cobra.Command {
 	}.ToCobra()
 }
 
+func runGit(ctx context.Context, out io.Writer) error {
+	b, err := settings("")
+	if err != nil {
+		return err
+	}
+	g := b.GitSettings()
+	state, err := fleetbackup.RunGit(ctx, g)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "Readable copy in %s: commit %s, %d files, %s, in %.1f s\nIt is not encrypted: messages in it are readable by anyone who can read the folder.\n",
+		g.Repository, short(state.Snapshot), state.Files, size(state.Bytes), state.Seconds)
+	for _, w := range state.Warnings {
+		fmt.Fprintf(out, "  warning: %s\n", w)
+	}
+	return nil
+}
+
 func runBackup(ctx context.Context, out io.Writer, p *runParams) error {
+	if p.Git {
+		if p.Repository != "" {
+			return errors.New("--repository is for the encrypted backup; the Git copy goes to backup.git.repository")
+		}
+		return runGit(ctx, out)
+	}
 	b, store, err := open(p.Repository)
 	if err != nil {
 		return err
@@ -130,6 +155,8 @@ type statusJSON struct {
 	Problem    string `json:"problem,omitempty"`
 	Held       bool   `json:"held,omitempty"`
 	fleetbackup.State
+	// Git is the readable copy; nil when it was never used.
+	Git *statusJSON `json:"git,omitempty"`
 }
 
 func statusCmd() *cobra.Command {
@@ -149,13 +176,24 @@ func showStatus(out io.Writer, p *statusParams, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	state, err := fleetbackup.LoadState()
+	state, err := fleetbackup.LoadState(fleetbackup.Encrypted)
+	if err != nil {
+		return err
+	}
+	gitState, err := fleetbackup.LoadState(fleetbackup.GitForm)
 	if err != nil {
 		return err
 	}
 	s := statusJSON{Enabled: b.Enabled, Repository: b.Repository, Every: b.EveryDuration().String(), Held: restorehold.Held(), State: state}
 	if b.Enabled && !s.Held {
-		s.Problem = fleetbackup.Overdue(b, state, now)
+		s.Problem = fleetbackup.Overdue(b.EveryDuration(), state, now)
+	}
+	if g := b.GitSettings(); g.Enabled || !gitState.LastAttempt.IsZero() {
+		gitState.Credentials = nil // The warning has the count.
+		s.Git = &statusJSON{Enabled: g.Enabled, Repository: g.Repository, Every: g.EveryDuration().String(), State: gitState}
+		if g.Enabled && !s.Held {
+			s.Git.Problem = fleetbackup.Overdue(g.EveryDuration(), gitState, now)
+		}
 	}
 	if p.JSON {
 		enc := json.NewEncoder(out)
@@ -164,7 +202,7 @@ func showStatus(out io.Writer, p *statusParams, now time.Time) error {
 	} else {
 		printStatus(out, s, now)
 	}
-	if err == nil && s.Problem != "" {
+	if err == nil && (s.Problem != "" || s.Git != nil && s.Git.Problem != "") {
 		return errors.New("the backups need attention")
 	}
 	return err
@@ -174,10 +212,18 @@ func printStatus(out io.Writer, s statusJSON, now time.Time) {
 	if s.Held {
 		fmt.Fprintf(out, "This machine is held after a restore%s. No backups are taken until\n`tclaude backup release-hold`.\n", heldFrom())
 	}
+	printForm(out, "Scheduled backups:", s, now)
+	if s.Git != nil {
+		fmt.Fprintln(out)
+		printForm(out, "Readable Git copy:", *s.Git, now)
+	}
+}
+
+func printForm(out io.Writer, name string, s statusJSON, now time.Time) {
 	if s.Enabled {
-		fmt.Fprintf(out, "Scheduled backups: on, every %s, to %s\n", s.Every, s.Repository)
+		fmt.Fprintf(out, "%s on, every %s, to %s\n", name, s.Every, s.Repository)
 	} else {
-		fmt.Fprintln(out, "Scheduled backups: off")
+		fmt.Fprintln(out, name, "off")
 	}
 	if s.LastSuccess.IsZero() {
 		fmt.Fprintln(out, "Last good backup:  none")

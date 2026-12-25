@@ -1,6 +1,7 @@
 package agentd_test
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -94,11 +95,54 @@ func TestFleetBackup_TellsTheOperatorOnce(t *testing.T) {
 
 	store.Err = nil
 	fail(1)
-	state, err := fleetbackup.LoadState()
+	state, err := fleetbackup.LoadState(fleetbackup.Encrypted)
 	require.NoError(t, err)
 	assert.Zero(t, state.Failures)
 	store.Err = errors.New("disk gone")
 	agentd.RunFleetBackupTickForTest(time.Now().Add(2 * time.Hour))
 	fail(3)
 	assert.Equal(t, 2, backupNotices(t))
+}
+
+// hangingStore is a repository on a network share that no longer answers.
+type hangingStore struct {
+	*fleetbackuptest.Store
+	started chan struct{}
+}
+
+func (s hangingStore) Init(ctx context.Context) error {
+	s.started <- struct{}{}
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+// Scenario: a backup hangs. The operator still hears that the last good one
+// is old, and no second backup piles up behind it.
+func TestFleetBackup_AHangingBackupIsReported(t *testing.T) {
+	store := &fleetbackuptest.Store{}
+	newBackupFlow(t, store)
+	enableBackup(t, true)
+	agentd.RunFleetBackupTickForTest(time.Now())
+	hanging := hangingStore{Store: store, started: make(chan struct{}, 10)}
+	t.Cleanup(agentd.SetFleetBackupStoreForTest(hanging))
+
+	ctx, cancel := context.WithCancel(t.Context())
+	ticks, done := make(chan time.Time), make(chan struct{})
+	go func() {
+		defer close(done)
+		agentd.FleetBackupLoopForTest(ctx, ticks)
+	}()
+	ticks <- time.Now().Add(2 * time.Hour)
+	select {
+	case <-hanging.started:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the backup did not start")
+	}
+	assert.Zero(t, backupNotices(t))
+	ticks <- time.Now().Add(25 * time.Hour)
+	ticks <- time.Now().Add(26 * time.Hour) // Taken only after the tick before it was handled.
+	assert.Equal(t, 1, backupNotices(t))
+	assert.Empty(t, hanging.started)
+	cancel()
+	<-done
 }

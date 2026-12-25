@@ -292,20 +292,20 @@ func TestRunRecordsFailuresAndRecovers(t *testing.T) {
 	for i := 1; i <= 3; i++ {
 		_, err := fleetbackup.Run(context.Background(), cfg, store)
 		require.Error(t, err)
-		state, err := fleetbackup.LoadState()
+		state, err := fleetbackup.LoadState(fleetbackup.Encrypted)
 		require.NoError(t, err)
 		assert.Equal(t, i, state.Failures)
-		assert.Equal(t, i == 3, fleetbackup.Overdue(cfg, state, time.Now()) != "")
+		assert.Equal(t, i == 3, fleetbackup.Overdue(cfg.EveryDuration(), state, time.Now()) != "")
 	}
 	store.Err = nil
 	_, err := fleetbackup.Run(context.Background(), cfg, store)
 	require.NoError(t, err)
-	state, err := fleetbackup.LoadState()
+	state, err := fleetbackup.LoadState(fleetbackup.Encrypted)
 	require.NoError(t, err)
 	assert.Zero(t, state.Failures)
 	assert.Equal(t, 1, store.Prunes)
-	assert.Empty(t, fleetbackup.Overdue(cfg, state, time.Now()))
-	assert.Contains(t, fleetbackup.Overdue(cfg, state, time.Now().Add(25*time.Hour)), "last good backup")
+	assert.Empty(t, fleetbackup.Overdue(cfg.EveryDuration(), state, time.Now()))
+	assert.Contains(t, fleetbackup.Overdue(cfg.EveryDuration(), state, time.Now().Add(25*time.Hour)), "last good backup")
 }
 
 func TestResticSaysWhatIsWrong(t *testing.T) {

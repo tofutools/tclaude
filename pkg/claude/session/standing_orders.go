@@ -192,7 +192,7 @@ func ObserveStandingOrders(input HookCallbackInput, envSessionID string) ([]Pend
 // hook has already returned.
 func observeStandingOrders(input HookCallbackInput, envSessionID string, messagesOnly bool) ([]PendingStandingMessage, func()) {
 	noop := func() {}
-	if input.StandingOrderOrigin {
+	if input.StandingOrderOrigin || restorehold.Held() {
 		return nil, noop
 	}
 	trigger := standingOrderTriggerFor(input)
