@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"sync/atomic"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/convops"
@@ -28,6 +29,9 @@ type chatPostFiles struct {
 	// parts are files that come with the request, behind the post itself.
 	parts *multipart.Reader
 	body  io.ReadCloser
+	// stop ends the time limit on reading body.
+	stop     func()
+	timedOut *atomic.Bool
 	// token names an upload of the dashboard.
 	token string
 
@@ -35,7 +39,12 @@ type chatPostFiles struct {
 	stored []db.ChatFile
 	// kept: they are on a post now.
 	kept bool
+	// locked: chatFilesMu is held.
+	locked bool
 }
+
+// chatFilesMu is held from the last check of the limits until the files count.
+var chatFilesMu sync.Mutex
 
 // readChatPost reads a request to post: JSON, or for one with files multipart,
 // with the JSON as its first part.
@@ -46,13 +55,23 @@ func readChatPost(w http.ResponseWriter, r *http.Request, into any) (*chatPostFi
 	}
 	files.body = http.MaxBytesReader(w, r.Body, chatFilesMaxBytes)
 	r.Body = files.body
+	files.stop, files.timedOut = limitUploadTime(w, files.body)
 	parts, err := r.MultipartReader()
 	if err == nil {
 		files.parts = parts
 		var first *multipart.Part
 		if first, err = parts.NextPart(); err == nil && first.FormName() == "post" {
-			return files, decodeChatBody(w, io.LimitReader(first, chatBodyMaxBytes), into)
+			if !decodeChatBody(w, io.LimitReader(first, chatBodyMaxBytes), into) {
+				files.finish()
+				return files, false
+			}
+			return files, true
 		}
+	}
+	files.finish()
+	if files.timedOut.Load() {
+		writeNotifyHumanAttachmentUploadError(w, err, true)
+		return files, false
 	}
 	writeError(w, http.StatusBadRequest, "invalid_arg", "the first part of a post with files is the post, as JSON")
 	return files, false
@@ -102,23 +121,21 @@ func (f *chatPostFiles) store(w http.ResponseWriter, by chatCaller) bool {
 		writeError(w, http.StatusInternalServerError, "io", "create attachment directory: "+err.Error())
 		return false
 	}
-	var timedOut atomic.Bool
-	stop := humanMessageAttachmentStartUploadTimer(humanMessageAttachmentUploadTimeout, func() {
-		timedOut.Store(true)
-		_ = f.body.Close()
-	})
 	received, err := receiveMultipartNotifyHumanAttachments(f.parts, f.dir)
-	stop()
 	if err != nil {
-		writeNotifyHumanAttachmentUploadError(w, err, timedOut.Load())
+		writeNotifyHumanAttachmentUploadError(w, err, f.timedOut.Load())
 		return false
 	}
 	_ = syncDirectory(f.dir)
-	size := int64(0)
+	size, used := int64(0), map[string]bool{}
 	for _, a := range received {
 		size += a.SizeBytes
-		f.stored = append(f.stored, db.ChatFile{Filename: a.Filename, ContentType: a.ContentType, SizeBytes: a.SizeBytes, StoragePath: a.StoragePath})
+		name := uniqueAttachmentName(a.Filename, used)
+		used[name] = true
+		f.stored = append(f.stored, db.ChatFile{Filename: name, ContentType: a.ContentType, SizeBytes: a.SizeBytes, StoragePath: a.StoragePath})
 	}
+	chatFilesMu.Lock()
+	f.locked = true
 	if err := checkChatFileQuota(by, size, len(received)); err != nil {
 		writeHumanMessageAttachmentQuotaError(w, err)
 		return false
@@ -151,6 +168,10 @@ func checkChatFileQuota(by chatCaller, size int64, files int) error {
 // finish removes what is not needed any more: the upload once it is on a post,
 // or the stored files when there is no new post.
 func (f *chatPostFiles) finish() {
+	if f.locked {
+		f.locked = false
+		chatFilesMu.Unlock()
+	}
 	if !f.kept && f.dir != "" {
 		_ = os.RemoveAll(f.dir)
 	} else if f.kept && f.token != "" {
@@ -158,9 +179,8 @@ func (f *chatPostFiles) finish() {
 	}
 	if f.body != nil {
 		// A sender that is still sending reads the answer only then.
-		stop := humanMessageAttachmentStartUploadTimer(humanMessageAttachmentUploadTimeout, func() { _ = f.body.Close() })
 		_, _ = io.Copy(io.Discard, f.body)
-		stop()
+		f.stop()
 	}
 }
 

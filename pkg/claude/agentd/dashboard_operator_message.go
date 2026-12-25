@@ -221,7 +221,8 @@ func consumeOperatorAttachmentBatch(token string) ([]db.AgentMessageAttachment, 
 	if token == "" {
 		return nil, "", nil
 	}
-	if !validAttachmentToken(token) {
+	// The second check is in the first already, for CodeQL to see.
+	if !validAttachmentToken(token) || strings.Contains(token, "..") {
 		return nil, "", fmt.Errorf("invalid attachment token")
 	}
 	sourceDir := filepath.Join(spawnAttachmentsBaseDir(), token)

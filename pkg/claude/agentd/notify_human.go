@@ -191,6 +191,18 @@ var humanMessageAttachmentStartUploadTimer = func(timeout time.Duration, onTimeo
 	return func() { _ = timer.Stop() }
 }
 
+// limitUploadTime ends the reading of an upload that takes too long. Closing the
+// body is not enough: that waits for a read that waits for a silent sender.
+func limitUploadTime(w http.ResponseWriter, body io.Closer) (stop func(), timedOut *atomic.Bool) {
+	timedOut = &atomic.Bool{}
+	return humanMessageAttachmentStartUploadTimer(humanMessageAttachmentUploadTimeout, func() {
+		timedOut.Store(true)
+		if http.NewResponseController(w).SetReadDeadline(time.Now()) != nil {
+			_ = body.Close()
+		}
+	}), timedOut
+}
+
 // handleNotifyHuman serves POST /v1/notify-human — the daemon side of
 // `tclaude agent notify-human`. It gates via requireNotifyHumanPermission,
 // then persists the message to the human_messages table, where the
@@ -362,11 +374,7 @@ func handleNotifyHumanAttachment(w http.ResponseWriter, r *http.Request) {
 	}
 	// One deadline and one byte budget for the whole upload, however many parts
 	// it carries: a multipart body must not buy a sender extra time or bytes.
-	var timedOut atomic.Bool
-	stopUploadTimer := humanMessageAttachmentStartUploadTimer(humanMessageAttachmentUploadTimeout, func() {
-		timedOut.Store(true)
-		_ = r.Body.Close()
-	})
+	stopUploadTimer, timedOut := limitUploadTime(w, r.Body)
 	capped := http.MaxBytesReader(w, r.Body, maxNotifyHumanAttachmentBytes)
 	var attachments []*db.HumanMessageAttachment
 	if multipartBoundary == "" {
