@@ -1,0 +1,277 @@
+package db
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func chatGroup(t *testing.T, name string) (int64, *ChatChannel) {
+	t.Helper()
+	id, err := CreateAgentGroup(name, "")
+	require.NoError(t, err)
+	c, err := ChatMainChannel(id)
+	require.NoError(t, err)
+	return id, c
+}
+
+func post(t *testing.T, channel, replyTo, author, body string) *ChatPost {
+	t.Helper()
+	p, created, err := AddChatPost(NewChatPost{ChannelID: channel, ReplyTo: replyTo, Author: author, Body: body})
+	require.NoError(t, err)
+	require.True(t, created)
+	return p
+}
+
+func bodies(posts []*ChatPost) []string {
+	var out []string
+	for _, p := range posts {
+		out = append(out, p.Body)
+	}
+	return out
+}
+
+func chatHits(t *testing.T, words string) int {
+	t.Helper()
+	d, err := Open()
+	require.NoError(t, err)
+	var n int
+	require.NoError(t, d.QueryRow(`SELECT count(*) FROM chat_posts_fts WHERE chat_posts_fts MATCH ?`, words).Scan(&n))
+	// The index and the posts agree, or this fails.
+	_, err = d.Exec(`INSERT INTO chat_posts_fts(chat_posts_fts, rank) VALUES ('integrity-check', 1)`)
+	require.NoError(t, err)
+	return n
+}
+
+func TestChatMainChannelFollowsItsGroup(t *testing.T) {
+	setupTestDB(t)
+	id, main := chatGroup(t, "Mobile App")
+	assert.Equal(t, "Mobile App", main.Name)
+	again, err := ChatMainChannel(id)
+	require.NoError(t, err)
+	assert.Equal(t, main.ID, again.ID, "one per group")
+
+	_, err = RenameAgentGroup("Mobile App", "phone", "")
+	require.NoError(t, err)
+	main, err = GetChatChannel(main.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "phone", main.Name)
+
+	_, err = SetChatChannelArchived(main.ID, true, 0)
+	require.Error(t, err)
+	require.NoError(t, ArchiveAgentGroup("phone"))
+	_, _, err = AddChatPost(NewChatPost{ChannelID: main.ID, Author: "agt_1", Body: "late"})
+	require.ErrorIs(t, err, ErrChatReadOnly)
+	_, err = CreateChatChannel(NewChatChannel{GroupID: id, Name: "late", CreatedBy: "agt_1"})
+	require.ErrorIs(t, err, ErrChatReadOnly)
+	require.NoError(t, UnarchiveAgentGroup("phone"))
+	post(t, main.ID, "", "agt_1", "back")
+
+	quiet, err := CreateAgentGroup("quiet", "")
+	require.NoError(t, err)
+	require.NoError(t, ArchiveAgentGroup("quiet"))
+	_, err = ChatMainChannel(quiet)
+	require.ErrorIs(t, err, ErrChatChannelNotFound, "nothing is made in an archived group")
+	_, err = ChatMainChannel(9999)
+	require.ErrorIs(t, err, ErrChatChannelNotFound)
+}
+
+func TestChatChannelNamesAndLimit(t *testing.T) {
+	setupTestDB(t)
+	id, main := chatGroup(t, "team")
+	create := func(name string, private bool) (*ChatChannel, error) {
+		return CreateChatChannel(NewChatChannel{GroupID: id, Name: name, Private: private, CreatedBy: "agt_1", Limit: 2})
+	}
+	ui, err := create(" #Mobile-UI ", false)
+	require.NoError(t, err)
+	assert.Equal(t, "mobile-ui", ui.Name)
+	assert.Equal(t, "team", ui.GroupName)
+	for _, taken := range []string{"mobile-ui", "Team"} {
+		_, err = create(taken, false)
+		require.ErrorIs(t, err, ErrChatNameTaken, taken)
+	}
+	for _, bad := range []string{"", "#", "main", "a b", "a/b", "-x", "a:b", "a@b", strings.Repeat("x", 41)} {
+		_, err = create(bad, false)
+		var invalid *ChatInvalidError
+		require.ErrorAs(t, err, &invalid, "%q", bad)
+	}
+	secret, err := create("förslag", true)
+	require.NoError(t, err)
+	assert.True(t, secret.Private)
+	d, err := Open()
+	require.NoError(t, err)
+	var member string
+	require.NoError(t, d.QueryRow(`SELECT participant FROM chat_members WHERE channel_id = ?`, secret.ID).Scan(&member))
+	assert.Equal(t, "agt_1", member)
+
+	_, err = create("third", false)
+	var limit *ChatLimitError
+	require.ErrorAs(t, err, &limit)
+	archived, err := SetChatChannelArchived(ui.ID, true, 2)
+	require.NoError(t, err)
+	assert.True(t, archived.ReadOnly())
+	_, _, err = AddChatPost(NewChatPost{ChannelID: ui.ID, Author: "agt_1", Body: "x"})
+	require.ErrorIs(t, err, ErrChatReadOnly)
+	third, err := create("mobile-ui", false)
+	require.NoError(t, err, "an archived channel leaves its name and its place")
+	_, err = SetChatChannelArchived(ui.ID, false, 0)
+	require.ErrorIs(t, err, ErrChatNameTaken)
+	_, err = SetChatChannelArchived(third.ID, true, 2)
+	require.NoError(t, err)
+	_, err = SetChatChannelArchived(ui.ID, false, 2)
+	require.NoError(t, err)
+
+	names := func(all bool) (out []string) {
+		list, err := ListChatGroupChannels(id, all)
+		require.NoError(t, err)
+		for _, c := range list {
+			out = append(out, c.Name)
+		}
+		return out
+	}
+	assert.Equal(t, []string{main.Name, "förslag", "mobile-ui"}, names(false))
+	assert.Equal(t, []string{main.Name, "förslag", "mobile-ui", "mobile-ui"}, names(true))
+}
+
+func TestChatPostsAndThreads(t *testing.T) {
+	setupTestDB(t)
+	_, main := chatGroup(t, "team")
+	_, other := chatGroup(t, "other")
+	first := post(t, main.ID, "", "agt_1", "one")
+	second := post(t, main.ID, "", ChatOperator, "two 👩‍💻\u200b")
+	reply := post(t, main.ID, first.ID, "agt_2", "answer")
+	assert.Equal(t, first.ID, reply.RootID)
+	assert.Equal(t, first.ID, post(t, main.ID, reply.ID, "agt_1", "thanks").RootID, "any post of a thread names it")
+	assert.Equal(t, []int64{1, 2, 3}, []int64{first.Seq, second.Seq, reply.Seq})
+	post(t, main.ID, "", "agt_1", "three")
+
+	list := func(p ChatPostPage) []string {
+		posts, err := ListChatPosts(main.ID, p)
+		require.NoError(t, err)
+		return bodies(posts)
+	}
+	assert.Equal(t, []string{"two 👩‍💻\u200b", "three"}, list(ChatPostPage{Limit: 2}), "the newest, in order, without replies")
+	assert.Equal(t, []string{"one"}, list(ChatPostPage{Limit: 2, Before: second.Seq}))
+	assert.Equal(t, []string{"two 👩‍💻\u200b"}, list(ChatPostPage{Limit: 1, After: first.Seq}))
+	replies, err := ListChatReplies(first.ID, ChatPostPage{Limit: 10})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"answer", "thanks"}, bodies(replies))
+
+	_, _, err = AddChatPost(NewChatPost{ChannelID: other.ID, ReplyTo: first.ID, Author: "agt_1", Body: "x"})
+	require.ErrorIs(t, err, ErrChatPostNotFound, "a thread stays in its channel")
+	for _, bad := range []string{"", " \n", "a\x00b", "\xff", strings.Repeat("x", ChatPostMaxBytes+1)} {
+		_, _, err = AddChatPost(NewChatPost{ChannelID: main.ID, Author: "agt_1", Body: bad})
+		var invalid *ChatInvalidError
+		require.ErrorAs(t, err, &invalid)
+	}
+	got, err := GetChatChannel(main.ID)
+	require.NoError(t, err)
+	assert.EqualValues(t, 5, got.LastSeq, "a refused post takes no number")
+	assert.EqualValues(t, 5, got.Version)
+	assert.Equal(t, 1, chatHits(t, "answer"))
+}
+
+func TestChatRetryPostsOnce(t *testing.T) {
+	setupTestDB(t)
+	_, main := chatGroup(t, "team")
+	in := NewChatPost{ChannelID: main.ID, Author: "agt_1", Body: "once", Key: "k"}
+	first, created, err := AddChatPost(in)
+	require.NoError(t, err)
+	assert.True(t, created)
+	again, created, err := AddChatPost(in)
+	require.NoError(t, err)
+	assert.False(t, created)
+	assert.Equal(t, first, again)
+
+	changed := in
+	changed.Body = "twice"
+	_, _, err = AddChatPost(changed)
+	require.ErrorIs(t, err, ErrChatKeyConflict)
+	elsewhere := in
+	elsewhere.ReplyTo = first.ID
+	_, _, err = AddChatPost(elsewhere)
+	require.ErrorIs(t, err, ErrChatKeyConflict)
+	someoneElse := in
+	someoneElse.Author = "agt_2"
+	_, created, err = AddChatPost(someoneElse)
+	require.NoError(t, err)
+	assert.True(t, created, "a key is its author's own")
+
+	require.NoError(t, ArchiveAgentGroup("team"))
+	again, _, err = AddChatPost(in)
+	require.NoError(t, err, "a retry is answered after the channel was closed")
+	assert.Equal(t, first.ID, again.ID)
+}
+
+func TestChatNumbersAreInOrderUnderLoad(t *testing.T) {
+	setupTestDB(t)
+	_, main := chatGroup(t, "team")
+	var wg sync.WaitGroup
+	errs := make(chan error, 40)
+	for i := range 40 {
+		wg.Go(func() {
+			// Each is sent twice, as a client that lost the answer would.
+			in := NewChatPost{ChannelID: main.ID, Author: "agt_1", Body: fmt.Sprint("p", i), Key: fmt.Sprint(i)}
+			a, _, err1 := AddChatPost(in)
+			b, _, err2 := AddChatPost(in)
+			if err := errors.Join(err1, err2); err != nil {
+				errs <- err
+			} else if a.ID != b.ID {
+				errs <- fmt.Errorf("%s posted twice", in.Body)
+			}
+		})
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		require.NoError(t, err)
+	}
+	posts, err := ListChatPosts(main.ID, ChatPostPage{Limit: 100})
+	require.NoError(t, err)
+	require.Len(t, posts, 40)
+	for i, p := range posts {
+		assert.EqualValues(t, i+1, p.Seq)
+		assert.Equal(t, p.Seq, p.Version)
+	}
+}
+
+// Deleting a group keeps what was said, to be read, as its mail is kept.
+func TestChatOfADeletedGroup(t *testing.T) {
+	setupTestDB(t)
+	id, main := chatGroup(t, "team")
+	topic, err := CreateChatChannel(NewChatChannel{GroupID: id, Name: "ui", CreatedBy: "agt_1"})
+	require.NoError(t, err)
+	empty, err := CreateChatChannel(NewChatChannel{GroupID: id, Name: "empty", CreatedBy: "agt_1"})
+	require.NoError(t, err)
+	post(t, main.ID, "", "agt_1", "heliotrope")
+	post(t, topic.ID, "", "agt_1", "kept")
+	require.NoError(t, DeleteAgentGroup("team"))
+
+	for _, c := range []*ChatChannel{main, topic} {
+		c, err = GetChatChannel(c.ID)
+		require.NoError(t, err)
+		assert.True(t, c.GroupDeleted())
+		assert.True(t, c.ReadOnly())
+		assert.Equal(t, "team", c.GroupName)
+		_, _, err = AddChatPost(NewChatPost{ChannelID: c.ID, Author: "agt_1", Body: "x"})
+		require.ErrorIs(t, err, ErrChatReadOnly)
+	}
+	_, err = SetChatChannelArchived(topic.ID, false, 0)
+	require.ErrorIs(t, err, ErrChatReadOnly)
+	_, err = GetChatChannel(empty.ID)
+	require.ErrorIs(t, err, ErrChatChannelNotFound)
+	assert.Equal(t, 1, chatHits(t, "heliotrope"))
+
+	_, again := chatGroup(t, "team")
+	assert.NotEqual(t, main.ID, again.ID, "a new group of the same name starts empty")
+	d, err := Open()
+	require.NoError(t, err)
+	_, err = d.Exec(`DELETE FROM chat_channels WHERE id = ?`, main.ID)
+	require.NoError(t, err)
+	assert.Zero(t, chatHits(t, "heliotrope"), "posts removed with their channel leave the index too")
+}

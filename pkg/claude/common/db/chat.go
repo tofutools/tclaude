@@ -1,0 +1,516 @@
+package db
+
+import (
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"golang.org/x/text/unicode/norm"
+)
+
+// The chat's store: channels of a group and the posts in them. A post is
+// stored once and everybody reads that same post. Who may read or write is
+// the daemon's question; the store refuses only what can be nobody's to do
+// (a post in an archived channel, a reply to a post in another one).
+//
+// A participant is an agent id or ChatOperator, never a conversation id, so a
+// new conversation of an agent is the same participant.
+
+const (
+	ChatMain   = "main"   // a group's own channel; every member is in it
+	ChatTopic  = "topic"  // made under a group's main channel
+	ChatDirect = "direct" // between its members only
+
+	// ChatOperator is the operator as a participant.
+	ChatOperator = OperatorAssignee
+
+	// ChatMainName reaches a group's main channel whatever the group is
+	// called, so no other channel can have the name.
+	ChatMainName = "main"
+
+	ChatPostMaxBytes        = 64 << 10
+	ChatChannelNameMaxRunes = 40
+	ChatDescrMaxBytes       = 1000
+	chatClientKeyMaxBytes   = 200
+)
+
+var (
+	ErrChatChannelNotFound = errors.New("no such channel")
+	ErrChatPostNotFound    = errors.New("no such post")
+	ErrChatNameTaken       = errors.New("the group already has a channel with this name")
+	// ErrChatReadOnly: the channel or its group is archived, or its group is
+	// deleted.
+	ErrChatReadOnly = errors.New("the channel is archived and can only be read")
+	// ErrChatKeyConflict: the key was used for a different post.
+	ErrChatKeyConflict = errors.New("this key was already used for a different post")
+)
+
+// ChatInvalidError is a value the store refuses.
+type ChatInvalidError struct{ Reason string }
+
+func (e *ChatInvalidError) Error() string { return e.Reason }
+
+func chatInvalid(format string, args ...any) error {
+	return &ChatInvalidError{Reason: fmt.Sprintf(format, args...)}
+}
+
+// ChatLimitError: the group has as many active channels as it may.
+type ChatLimitError struct{ Limit int }
+
+func (e *ChatLimitError) Error() string {
+	return fmt.Sprintf("the group already has %d active channels, which is the limit; archive one first", e.Limit)
+}
+
+// ChatChannel is a channel.
+type ChatChannel struct {
+	ID   string
+	Kind string
+	// GroupID is 0 for a direct channel, and once the group is deleted.
+	GroupID int64
+	// GroupName is the group's name, the last one if the group is deleted.
+	GroupName     string
+	GroupArchived bool
+	// Name is the group's name for a main channel, "" for a direct one.
+	Name       string
+	Descr      string
+	Private    bool
+	CreatedBy  string
+	CreatedAt  time.Time
+	ArchivedAt time.Time
+	// LastSeq is the number of the newest post, replies included.
+	LastSeq int64
+	// Version goes up with every change in the channel.
+	Version int64
+}
+
+// GroupDeleted reports whether the channel is what is left of a deleted group.
+func (c *ChatChannel) GroupDeleted() bool { return c.Kind != ChatDirect && c.GroupID == 0 }
+
+// ReadOnly reports whether nobody can post in the channel.
+func (c *ChatChannel) ReadOnly() bool {
+	return !c.ArchivedAt.IsZero() || c.GroupArchived || c.GroupDeleted()
+}
+
+// ChatPost is one post.
+type ChatPost struct {
+	ID        string
+	ChannelID string
+	// Seq numbers the channel's posts from 1, replies included.
+	Seq int64
+	// RootID is the first post of the thread that a reply is in, "" for a
+	// post in the channel itself. It is also the thread's id.
+	RootID string
+	Author string
+	// AuthorName is what the author was called at the time.
+	AuthorName string
+	Body       string
+	// Version is the channel's version at the post's last change.
+	Version   int64
+	CreatedAt time.Time
+	EditedAt  time.Time
+	// DeletedAt marks a deleted post, whose body is gone.
+	DeletedAt time.Time
+}
+
+func newChatID(prefix string) string {
+	var b [6]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		panic("db: crypto/rand failed generating chat id: " + err.Error())
+	}
+	return prefix + hex.EncodeToString(b[:])
+}
+
+const chatChannelSelect = `SELECT c.id, c.kind, COALESCE(c.group_id, 0), COALESCE(g.name, c.group_name),
+	g.archived_at IS NOT NULL, CASE c.kind WHEN 'main' THEN COALESCE(g.name, c.group_name) ELSE c.name END,
+	c.descr, c.private, c.created_by, c.created_at, c.archived_at, c.last_seq, c.version
+	FROM chat_channels c LEFT JOIN agent_groups g ON g.id = c.group_id`
+
+func scanChatChannel(s rowScanner) (*ChatChannel, error) {
+	var c ChatChannel
+	var created, archived dbTimestamp
+	if err := s.Scan(&c.ID, &c.Kind, &c.GroupID, &c.GroupName, &c.GroupArchived, &c.Name,
+		&c.Descr, &c.Private, &c.CreatedBy, &created, &archived, &c.LastSeq, &c.Version); err != nil {
+		return nil, err
+	}
+	c.CreatedAt, c.ArchivedAt = created.Time(), archived.Time()
+	return &c, nil
+}
+
+func getChatChannel(q taskTx, where string, args ...any) (*ChatChannel, error) {
+	c, err := scanChatChannel(q.QueryRow(chatChannelSelect+` WHERE `+where, args...))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrChatChannelNotFound
+	}
+	return c, err
+}
+
+// GetChatChannel returns a channel by its id.
+func GetChatChannel(id string) (*ChatChannel, error) {
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	return getChatChannel(d, `c.id = ?`, id)
+}
+
+// ChatMainChannel returns the group's main channel and makes it the first
+// time. An archived group gets none made.
+func ChatMainChannel(groupID int64) (*ChatChannel, error) {
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	const main = `c.group_id = ? AND c.kind = 'main'`
+	c, err := getChatChannel(d, main, groupID)
+	if !errors.Is(err, ErrChatChannelNotFound) {
+		return c, err
+	}
+	if _, err := d.Exec(`INSERT OR IGNORE INTO chat_channels (id, kind, group_id, created_at)
+		SELECT ?, 'main', id, ? FROM agent_groups WHERE id = ? AND archived_at IS NULL`,
+		newChatID("ch_"), dbTime(time.Now()), groupID); err != nil {
+		return nil, err
+	}
+	return getChatChannel(d, main, groupID)
+}
+
+// ListChatGroupChannels lists the group's channels, the main one first and
+// the others by name.
+func ListChatGroupChannels(groupID int64, withArchived bool) ([]*ChatChannel, error) {
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	return queryRows(d, scanChatChannel, chatChannelSelect+` WHERE c.group_id = ? AND (? OR c.archived_at IS NULL)
+		ORDER BY c.kind <> 'main', c.name, c.created_at`, groupID, withArchived)
+}
+
+// NormalizeChatChannelName returns the name in the form it is stored:
+// lower-case letters, digits, '-' and '_', without a leading '#'.
+func NormalizeChatChannelName(name string) (string, error) {
+	name = norm.NFC.String(strings.ToLower(strings.TrimPrefix(strings.TrimSpace(name), "#")))
+	if name == "" {
+		return "", chatInvalid("a channel needs a name")
+	}
+	if utf8.RuneCountInString(name) > ChatChannelNameMaxRunes {
+		return "", chatInvalid("a channel name has at most %d characters", ChatChannelNameMaxRunes)
+	}
+	for i, r := range name {
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && (i == 0 || r != '-' && r != '_') {
+			return "", chatInvalid("a channel name has letters, digits, '-' and '_', and starts with a letter or a digit: %q does not", name)
+		}
+	}
+	if name == ChatMainName {
+		return "", chatInvalid("%q is the name of every group's main channel", ChatMainName)
+	}
+	return name, nil
+}
+
+// NewChatChannel is a channel to make under a group's main channel.
+type NewChatChannel struct {
+	GroupID   int64
+	Name      string
+	Descr     string
+	Private   bool
+	CreatedBy string
+	// Limit is how many active channels the group may have, this one
+	// included and its main channel not; 0 for no limit.
+	Limit int
+}
+
+// CreateChatChannel makes a channel. The creator of a private one is its
+// first member.
+func CreateChatChannel(in NewChatChannel) (*ChatChannel, error) {
+	name, err := NormalizeChatChannelName(in.Name)
+	if err != nil {
+		return nil, err
+	}
+	if len(in.Descr) > ChatDescrMaxBytes {
+		return nil, chatInvalid("a channel description has at most %d bytes", ChatDescrMaxBytes)
+	}
+	if in.CreatedBy == "" {
+		return nil, chatInvalid("a channel needs a creator")
+	}
+	var out *ChatChannel
+	err = withChatTx(func(tx *sql.Tx, now time.Time) error {
+		var groupName string
+		var archived bool
+		err := tx.QueryRow(`SELECT name, archived_at IS NOT NULL FROM agent_groups WHERE id = ?`, in.GroupID).Scan(&groupName, &archived)
+		if errors.Is(err, sql.ErrNoRows) {
+			return chatInvalid("no such group")
+		} else if err != nil {
+			return err
+		}
+		if archived {
+			return ErrChatReadOnly
+		}
+		// The main channel answers to the group's name.
+		if norm.NFC.String(strings.ToLower(groupName)) == name {
+			return ErrChatNameTaken
+		}
+		if err := chatNameFreeTx(tx, in.GroupID, name, in.Limit); err != nil {
+			return err
+		}
+		id := newChatID("ch_")
+		if _, err := tx.Exec(`INSERT INTO chat_channels (id, kind, group_id, name, descr, private, created_by, created_at)
+			VALUES (?, 'topic', ?, ?, ?, ?, ?, ?)`, id, in.GroupID, name, in.Descr, in.Private, in.CreatedBy, dbTime(now)); err != nil {
+			return err
+		}
+		if in.Private {
+			if _, err := tx.Exec(`INSERT INTO chat_members (channel_id, participant, added_by, added_at) VALUES (?, ?, ?, ?)`,
+				id, in.CreatedBy, in.CreatedBy, dbTime(now)); err != nil {
+				return err
+			}
+		}
+		out, err = getChatChannel(tx, `c.id = ?`, id)
+		return err
+	})
+	return out, err
+}
+
+// chatNameFreeTx checks that the group can have one more active channel, with
+// this name.
+func chatNameFreeTx(tx *sql.Tx, groupID int64, name string, limit int) error {
+	var active, same int
+	if err := tx.QueryRow(`SELECT count(*), COALESCE(sum(name = ?), 0) FROM chat_channels
+		WHERE group_id = ? AND kind = 'topic' AND archived_at IS NULL`, name, groupID).Scan(&active, &same); err != nil {
+		return err
+	}
+	if same > 0 {
+		return ErrChatNameTaken
+	}
+	if limit > 0 && active >= limit {
+		return &ChatLimitError{Limit: limit}
+	}
+	return nil
+}
+
+// SetChatChannelArchived archives a channel, or brings it back, which counts
+// against limit as a new one does. A main channel follows its group instead.
+func SetChatChannelArchived(id string, archived bool, limit int) (*ChatChannel, error) {
+	var out *ChatChannel
+	err := withChatTx(func(tx *sql.Tx, now time.Time) error {
+		c, err := getChatChannel(tx, `c.id = ?`, id)
+		if err != nil {
+			return err
+		}
+		if c.Kind != ChatTopic {
+			return chatInvalid("only a channel made under a group's main channel can be archived")
+		}
+		if c.GroupArchived || c.GroupDeleted() {
+			return ErrChatReadOnly
+		}
+		if out = c; archived != c.ArchivedAt.IsZero() {
+			return nil
+		}
+		var at any
+		if archived {
+			at = dbTime(now)
+		} else if err := chatNameFreeTx(tx, c.GroupID, c.Name, limit); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`UPDATE chat_channels SET archived_at = ?, version = version + 1 WHERE id = ?`, at, id); err != nil {
+			return err
+		}
+		out, err = getChatChannel(tx, `c.id = ?`, id)
+		return err
+	})
+	return out, err
+}
+
+// chatGroupDeletedTx keeps a deleted group's channels to be read, under the
+// name that the group had. Channels without a post are removed.
+func chatGroupDeletedTx(tx *sql.Tx, groupID int64, name string) error {
+	if _, err := tx.Exec(`DELETE FROM chat_channels WHERE group_id = ? AND last_seq = 0`, groupID); err != nil {
+		return err
+	}
+	_, err := tx.Exec(`UPDATE chat_channels SET group_name = ?, archived_at = COALESCE(archived_at, ?), version = version + 1
+		WHERE group_id = ?`, name, dbTime(time.Now()), groupID)
+	return err
+}
+
+const chatPostSelect = `SELECT p.id, p.channel_id, p.seq, COALESCE(p.root_id, ''), p.author, p.author_name, p.body,
+	p.version, p.created_at, p.edited_at, p.deleted_at FROM chat_posts p`
+
+func scanChatPost(s rowScanner) (*ChatPost, error) {
+	var p ChatPost
+	var created, edited, deleted dbTimestamp
+	if err := s.Scan(&p.ID, &p.ChannelID, &p.Seq, &p.RootID, &p.Author, &p.AuthorName, &p.Body,
+		&p.Version, &created, &edited, &deleted); err != nil {
+		return nil, err
+	}
+	p.CreatedAt, p.EditedAt, p.DeletedAt = created.Time(), edited.Time(), deleted.Time()
+	return &p, nil
+}
+
+func getChatPost(q taskTx, id string) (*ChatPost, error) {
+	p, err := scanChatPost(q.QueryRow(chatPostSelect+` WHERE p.id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrChatPostNotFound
+	}
+	return p, err
+}
+
+// GetChatPost returns a post by its id.
+func GetChatPost(id string) (*ChatPost, error) {
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	return getChatPost(d, id)
+}
+
+// NewChatPost is a post to add.
+type NewChatPost struct {
+	ChannelID string
+	// ReplyTo is any post of the thread to answer in, "" for a post in the
+	// channel itself.
+	ReplyTo    string
+	Author     string
+	AuthorName string
+	Body       string
+	// Key is the sender's own key for this post: a second send with it gives
+	// the first post back. "" for none.
+	Key string
+}
+
+func (in *NewChatPost) check() error {
+	switch {
+	case in.Author == "":
+		return chatInvalid("a post needs an author")
+	case strings.TrimSpace(in.Body) == "":
+		return chatInvalid("the post is empty")
+	case len(in.Body) > ChatPostMaxBytes:
+		return chatInvalid("the post is %d bytes; the most is %d", len(in.Body), ChatPostMaxBytes)
+	case !utf8.ValidString(in.Body) || strings.ContainsRune(in.Body, 0):
+		return chatInvalid("the post is not text")
+	case len(in.Key) > chatClientKeyMaxBytes:
+		return chatInvalid("a key has at most %d bytes", chatClientKeyMaxBytes)
+	}
+	return nil
+}
+
+// AddChatPost adds a post and gives it the channel's next number. A key that
+// this author already used in the channel returns that post, created false.
+func AddChatPost(in NewChatPost) (post *ChatPost, created bool, err error) {
+	if err := in.check(); err != nil {
+		return nil, false, err
+	}
+	err = withChatTx(func(tx *sql.Tx, now time.Time) error {
+		root := ""
+		if in.ReplyTo != "" {
+			to, err := getChatPost(tx, in.ReplyTo)
+			if err != nil {
+				return err
+			}
+			if to.ChannelID != in.ChannelID {
+				return ErrChatPostNotFound
+			}
+			if root = to.RootID; root == "" {
+				root = to.ID
+			}
+		}
+		// First: a retry is answered even if the channel is archived by now.
+		if in.Key != "" {
+			old, err := scanChatPost(tx.QueryRow(chatPostSelect+` WHERE p.channel_id = ? AND p.author = ? AND p.client_key = ?`,
+				in.ChannelID, in.Author, in.Key))
+			if err == nil {
+				changed := !old.EditedAt.IsZero() || !old.DeletedAt.IsZero()
+				if old.RootID != root || old.Body != in.Body && !changed {
+					return ErrChatKeyConflict
+				}
+				post = old
+				return nil
+			} else if !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+		}
+		c, err := getChatChannel(tx, `c.id = ?`, in.ChannelID)
+		if err != nil {
+			return err
+		}
+		if c.ReadOnly() {
+			return ErrChatReadOnly
+		}
+		if _, err := tx.Exec(`UPDATE chat_channels SET last_seq = last_seq + 1, version = version + 1 WHERE id = ?`, c.ID); err != nil {
+			return err
+		}
+		id := newChatID("po_")
+		if _, err := tx.Exec(`INSERT INTO chat_posts (id, channel_id, seq, root_id, author, author_name, body, client_key, version, created_at)
+			VALUES (?, ?, ?, NULLIF(?, ''), ?, ?, ?, NULLIF(?, ''), ?, ?)`, id, c.ID, c.LastSeq+1, root, in.Author, in.AuthorName,
+			in.Body, in.Key, c.Version+1, dbTime(now)); err != nil {
+			return err
+		}
+		created = true
+		post, err = getChatPost(tx, id)
+		return err
+	})
+	if err != nil {
+		return nil, false, err
+	}
+	return post, created, nil
+}
+
+// ChatPostPage selects a page of posts.
+type ChatPostPage struct {
+	// Before and After, when set, are the numbers the page ends or starts at,
+	// not included. Without After the page is the newest posts.
+	Before, After int64
+	Limit         int
+}
+
+func (p ChatPostPage) list(d *sql.DB, where string, arg string) ([]*ChatPost, error) {
+	if p.Limit <= 0 {
+		return nil, chatInvalid("a page needs a limit")
+	}
+	args := []any{arg}
+	if p.Before > 0 {
+		where, args = where+` AND p.seq < ?`, append(args, p.Before)
+	}
+	order := `DESC`
+	if p.After > 0 {
+		where, args, order = where+` AND p.seq > ?`, append(args, p.After), `ASC`
+	}
+	return queryRows(d, scanChatPost, `SELECT * FROM (`+chatPostSelect+` WHERE `+where+` ORDER BY p.seq `+order+` LIMIT ?)
+		ORDER BY seq`, append(args, p.Limit)...)
+}
+
+// ListChatPosts lists the posts in the channel itself, without replies, the
+// oldest of the page first.
+func ListChatPosts(channelID string, page ChatPostPage) ([]*ChatPost, error) {
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	return page.list(d, `p.channel_id = ? AND p.root_id IS NULL`, channelID)
+}
+
+// ListChatReplies lists a thread's replies, without its first post.
+func ListChatReplies(rootID string, page ChatPostPage) ([]*ChatPost, error) {
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	return page.list(d, `p.root_id = ?`, rootID)
+}
+
+func withChatTx(fn func(tx *sql.Tx, now time.Time) error) error {
+	d, err := Open()
+	if err != nil {
+		return err
+	}
+	tx, err := d.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := fn(tx, time.Now().UTC()); err != nil {
+		return err
+	}
+	return tx.Commit()
+}

@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-const currentVersion = 355
+const currentVersion = 356
 
 // DefaultHarness is the value of the `harness` column for a row that
 // predates multi-harness support or was produced by the Claude Code scan

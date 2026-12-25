@@ -226,6 +226,11 @@ type FeaturesConfig struct {
 	// by default; set false to turn it off, which makes its routes answer 404
 	// and stops its sweeps. Stored tasks are kept either way.
 	Taskboard *bool `json:"taskboard,omitempty"`
+
+	// Chat enables the chat: channels, threads and direct messages for the
+	// operator and the agents. Off by default, and then nothing of it can be
+	// reached. Stored posts are kept either way.
+	Chat bool `json:"chat,omitempty"`
 }
 
 // GroupAttachmentsMode values — config features.group_attachments.
@@ -378,6 +383,11 @@ func (c *Config) TerminalCommandPaletteShortcutEnabled() bool {
 // is nil-safe so the extra row chrome appears only after an explicit opt-in.
 func (c *Config) RecordedSandboxDetailsEnabled() bool {
 	return c != nil && c.Features != nil && c.Features.RecordedSandboxDetails
+}
+
+// ChatEnabled reports whether features.chat is on.
+func (c *Config) ChatEnabled() bool {
+	return c != nil && c.Features != nil && c.Features.Chat
 }
 
 // TerminalImagesEnabled reports whether Claude Code may draw images in web
