@@ -350,6 +350,7 @@ func seedSandboxFull(t *testing.T, f *testharness.Flow) {
 	}
 	cfg.Features.Taskboard = new(true)
 	cfg.Features.GroupsRouteMap = true
+	cfg.Features.Chat = true
 	if cfg.Agent == nil {
 		cfg.Agent = &config.AgentConfig{}
 	}
@@ -360,6 +361,7 @@ func seedSandboxFull(t *testing.T, f *testharness.Flow) {
 	s := &sandboxSeeder{t: t, f: f, dash: agentd.BuildDashboardHandlerForTest()}
 	seedSandboxDrawingBoards(s)
 	seedSandboxTaskboard(s)
+	seedSandboxChat(s)
 	seedSandboxFleetState(s)
 	seedSandboxLineage(s)
 	seedSandboxAutomations(s)

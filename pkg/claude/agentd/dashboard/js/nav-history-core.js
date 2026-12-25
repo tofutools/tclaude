@@ -46,6 +46,7 @@ export const KNOWN_TABS = new Set([
   'access', 'messages', 'usage', 'diagnostics', 'config', 'vegas',
   'map',
   'fleet-admin',
+  'chat',
 ]);
 
 // KNOWN_SUBTABS enumerates the valid second-segment values per tab that has a
@@ -128,15 +129,18 @@ export const SELECTABLE_SUBTABS = {
 //   - drawing-boards/<drawing-board-id> — that drawing board's tab is active in the Terminals section.
 //   - collab-processes/<template-id> — that process template's editor is the
 //     active tab of the Collab strip; its path is /collab/processes/<id>.
+//   - chat/<channel-id> — the Chat tab has that channel open; chat/list, the list
+//     alone.
 // These tabs must not also appear in KNOWN_SUBTABS: a tab cannot have both a
 // subtab and a tab-level selection, because both would claim segment two.
-export const SELECTABLE_TABS = new Set(['terminals', 'drawing-boards', 'collab-processes', 'messages']);
+export const SELECTABLE_TABS = new Set(['terminals', 'drawing-boards', 'collab-processes', 'messages', 'chat']);
 
 // ITEM_TABS enumerates tab-level-selection tabs whose selection can itself
 // have one entry open, carried as `item` in the THIRD path segment:
 //   - messages/<folder>/<message-id> — that message is open in the reader.
+//   - chat/<channel-id>/<post-id> — the thread of that post is open beside it.
 // An item without a selection, or under any other tab, is dropped.
-export const ITEM_TABS = new Set(['messages']);
+export const ITEM_TABS = new Set(['messages', 'chat']);
 
 // ITEM_SUBTABS is ITEM_TABS for selections under a subtab, the item riding
 // in the FOURTH path segment:

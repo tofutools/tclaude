@@ -18,9 +18,14 @@
 // bare specifier to the vendored module. One parser is shared by every viewer.
 let parserPromise = null;
 
+// markdownParser is the parser once it has loaded, or null: a document that
+// comes after the first one renders at once.
+let parserReady = null;
+export const markdownParser = () => parserReady;
+
 export function loadMarkdownParser() {
   if (!parserPromise) {
-    parserPromise = import('markdown-it').then(({ default: MarkdownIt }) => new MarkdownIt({
+    parserPromise = import('markdown-it').then(({ default: MarkdownIt }) => (parserReady = new MarkdownIt({
       // html:false is load-bearing, not a preference: it makes markdown-it emit
       // raw HTML in the source as text tokens instead of markup tokens, so an
       // agent cannot smuggle an element past the allowlists below.
@@ -30,7 +35,7 @@ export function loadMarkdownParser() {
       linkify: true,
       typographer: false,
       breaks: false,
-    })).catch((error) => {
+    }))).catch((error) => {
       // A failed load must not poison every later open: the next viewer retries.
       parserPromise = null;
       throw error;

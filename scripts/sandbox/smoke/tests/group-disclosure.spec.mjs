@@ -88,13 +88,19 @@ test('a member row dragged onto another group header moves there', async ({ page
   await setOpen(page, 'webshop', true);
   await setOpen(page, 'infra', true);
   const row = body(page, 'webshop').locator('tr.dnd-draggable[data-dnd-agent]').first();
-  const key = await row.getAttribute('data-key');
-  await row.locator('td').first().dragTo(head(page, 'infra'), { sourcePosition: { x: 3, y: 3 } });
-  // A move may ask first.
-  const confirm = page.getByRole('dialog').getByRole('button', { name: /^(move|ok|confirm)/i });
-  if (await confirm.count()) await confirm.first().click();
-  await expect(body(page, 'infra').locator(`tr[data-key="${key}"]`)).toHaveCount(1);
-  await expect(body(page, 'webshop').locator(`tr[data-key="${key}"]`)).toHaveCount(0);
+  const agent = await row.getAttribute('data-dnd-agent');
+  const move = async (from, to) => {
+    const inGroup = (name) => body(page, name).locator(`tr[data-dnd-agent="${agent}"]`);
+    await inGroup(from).locator('td').first().dragTo(head(page, to), { sourcePosition: { x: 3, y: 3 } });
+    // A move may ask first.
+    const confirm = page.getByRole('dialog').getByRole('button', { name: /^(move|ok|confirm)/i });
+    if (await confirm.count()) await confirm.first().click();
+    await expect(inGroup(to)).toHaveCount(1);
+    await expect(inGroup(from)).toHaveCount(0);
+  };
+  await move('webshop', 'infra');
+  // Back again: the tests share one sandbox, and others count webshop's members.
+  await move('infra', 'webshop');
 });
 
 test('a group header dragged above another reorders the groups, and the order is kept', async ({ page }) => {

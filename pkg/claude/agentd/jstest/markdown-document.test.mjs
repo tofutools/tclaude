@@ -13,6 +13,7 @@ import { createPreactHarness } from './preact-harness.mjs';
 // undefined. The parts these tests do not exercise live here once.
 const MODEL_REST = `
   export const REMOTE_IMAGE = 'remote-image';
+  export const markdownParser = () => null;
   export function remoteImageSources() { return []; }
 `;
 

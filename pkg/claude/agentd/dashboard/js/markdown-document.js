@@ -6,7 +6,7 @@
 import { Fragment, h } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import htm from 'htm';
-import { loadMarkdownParser, markdownToTree, remoteImageSources, REMOTE_IMAGE } from './markdown-model.js';
+import { loadMarkdownParser, markdownParser, markdownToTree, remoteImageSources, REMOTE_IMAGE } from './markdown-model.js';
 import { RemoteImage, RemoteImageNotice } from './markdown-remote-image.js';
 
 const html = htm.bind(h);
@@ -15,14 +15,19 @@ const html = htm.bind(h);
 // resolving a document nobody has acted on is identity-stable.
 const NOTHING = new Set();
 
+const PLAIN = new Set(['a', 'code', 'pre']);
+
 // nodesToVNodes is the whole render step. Every tag and attribute here already
 // passed markdown-model.js's allowlists, and text arrives as a string child,
 // which Preact escapes — so no HTML string is ever built or injected. The one
 // node that is not an element is the remote image, which the model marks for a
 // component rather than for the DOM.
-function nodesToVNodes(nodes, remote) {
+//
+// `decorate` may turn a piece of plain text into vnodes. It is not asked about
+// code or the text of a link.
+function nodesToVNodes(nodes, remote, decorate = null) {
   return nodes.map((node, index) => {
-    if (typeof node === 'string') return node;
+    if (typeof node === 'string') return decorate ? decorate(node) : node;
     if (node.tag === REMOTE_IMAGE) {
       return h(RemoteImage, {
         ...node.attrs,
@@ -34,7 +39,7 @@ function nodesToVNodes(nodes, remote) {
       });
     }
     const props = { ...node.attrs, key: index };
-    const children = nodesToVNodes(node.children || [], remote);
+    const children = nodesToVNodes(node.children || [], remote, PLAIN.has(node.tag) ? null : decorate);
     return children.length ? h(node.tag, props, children) : h(node.tag, props);
   });
 }
@@ -48,8 +53,8 @@ function nodesToVNodes(nodes, remote) {
 // document can illustrate itself with an image attached beside it. Without them
 // such a reference degrades to its alt text, which is what a surface that has
 // no attachment list to give still gets.
-export function MarkdownDocument({ source, attachments, className = 'markdown-document' }) {
-  const [parser, setParser] = useState(null);
+export function MarkdownDocument({ source, attachments, className = 'markdown-document', decorate = null }) {
+  const [parser, setParser] = useState(markdownParser);
   const [parserFailed, setParserFailed] = useState(false);
   // The remote images the operator has asked for, the ones whose fetch then
   // failed, and the document all of it was decided about. One piece of state
@@ -134,6 +139,6 @@ export function MarkdownDocument({ source, attachments, className = 'markdown-do
 
   return html`<div class=${className}>
     <${RemoteImageNotice} count=${held.length} onLoadAll=${() => choose(held)} />
-    <${Fragment}>${nodesToVNodes(nodes, remote)}</${Fragment}>
+    <${Fragment}>${nodesToVNodes(nodes, remote, decorate)}</${Fragment}>
   </div>`;
 }

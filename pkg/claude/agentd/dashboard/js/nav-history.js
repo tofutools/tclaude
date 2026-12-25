@@ -46,7 +46,7 @@ import {
 // set ordering.
 const ROUTABLE_TABS = new Set([
   'groups', 'terminals', 'drawing-boards', 'collab-processes', 'jobs', 'processes', 'plugins', 'access',
-  'messages', 'usage', 'diagnostics', 'config', 'map', 'fleet-admin',
+  'messages', 'usage', 'diagnostics', 'config', 'map', 'fleet-admin', 'chat',
 ]);
 
 // The virtual stack (see nav-history-core.js). Replaced wholesale on every
@@ -177,6 +177,9 @@ function activeLocationFromDOM() {
     // out. Before the island loads this is the bare tab; the island corrects
     // the entry once it knows its folder.
     return normalizeLocation(mailLocation() || loc);
+  } else if (tab === 'chat') {
+    const island = featureState('chat');
+    if (island) return normalizeLocation(island.location.value);
   } else if (tab === 'fleet-admin') {
     // The section is a signal set before the tab is shown (a page asked for
     // from the map or a viewer badge), so the tab click records it.
@@ -235,6 +238,12 @@ function requestDrawingBoardsLocation(loc) {
 }
 
 function requestJobsLocation(loc) {
+  document.dispatchEvent(new CustomEvent('tclaude:restore-location', {
+    detail: { location: normalizeLocation(loc) },
+  }));
+}
+
+function requestChatLocation(loc) {
   document.dispatchEvent(new CustomEvent('tclaude:restore-location', {
     detail: { location: normalizeLocation(loc) },
   }));
@@ -317,6 +326,8 @@ function activate(loc, { traversal = false } = {}) {
       // could not land where asked (a folder or message that is gone) or the
       // URL did not name a folder.
       restoreMailLocation(loc);
+    } else if (loc.tab === 'chat') {
+      requestChatLocation(loc);
     } else if (loc.tab === 'jobs') {
       requestJobsLocation(loc);
     } else if (loc.tab === 'usage') {

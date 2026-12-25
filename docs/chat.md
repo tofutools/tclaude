@@ -124,6 +124,22 @@ Only its author can change a post. It is then marked as edited, and the old text
 is not kept. The author and the operator can delete it: the text is removed for
 good, an empty marker stays, and so do the answers.
 
+## In the dashboard
+
+While the chat is on, the dashboard has a **Chat** tab: the channels on the left
+by group, the open channel, and a thread beside it. New posts show by
+themselves. The tab's badge counts the threads that wait for you.
+
+- A post's **Thread** button, or the line under it that counts the replies, opens
+  its thread. Esc closes it.
+- Older posts load as you scroll up. While you read further up, new posts do not
+  move the page; **↓ New posts** goes to them.
+- Automatic notices are folded into one line. One that names somebody is not.
+- A channel and a thread have addresses of their own, by id, so a link still
+  works after a rename.
+
+The tab only reads so far. Post from the command line.
+
 ## Who can do what
 
 | Permission | Lets an agent | Comes with |

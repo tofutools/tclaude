@@ -822,6 +822,38 @@ export async function mountPluginsFeature(actionDependencies) {
   return mountIslandDescriptor(pluginsDescriptor, actionDependencies);
 }
 
+// The Chat tab (features.chat). It is mounted either way and stays idle, and
+// its tab hidden, until the snapshot has the chat.
+const chatDescriptor = createIslandDescriptor({
+  name: 'chat', label: 'Chat', hosts: { host: '#chat-root', badgeHost: '#chat-badge-root' }, failureClass: 'chat-error ui-error-box',
+  load: async ({ hosts: { host, badgeHost } }) => {
+    const islandModule = import('./chat-tab-island.js');
+    const stateModule = import('./chat-tab-state.js');
+    const apiModule = import('./chat-tab-api.js');
+    const liveModule = import('./chat-tab-live.js');
+    const dashboardStateModule = import('./snapshot-store.js');
+    const prefsModule = import('./prefs.js');
+    const [{ mountChatTab }, { createChatState }, { createChatAPI }, { createChatLive }, { dashboardState }, { dashPrefs }] = await Promise.all([
+      islandModule, stateModule, apiModule, liveModule, dashboardStateModule, prefsModule,
+    ]);
+    const LAST = 'tclaude.dash.chat.channel';
+    const live = createChatLive({ onChange: (news) => state.changed(news) });
+    const state = createChatState({
+      api: createChatAPI(), live,
+      remember: { get: () => dashPrefs.getItem(LAST) || '', set: (id) => dashPrefs.setItem(LAST, id) },
+      announce: (location, correction) => document.dispatchEvent(new CustomEvent('tclaude:navigated', { detail: { location, correction } })),
+    });
+    return {
+      state,
+      mount: (registerCleanup) => mountChatTab({ host, badgeHost, state, dashboard: dashboardState, registerCleanup }),
+    };
+  },
+});
+
+export function mountChatFeature(dependencies = {}) {
+  return mountIslandDescriptor(chatDescriptor, dependencies);
+}
+
 export async function mountCostsFeature(actionDependencies = {}) {
   const host = document.querySelector('#costs-root');
   if (!host) return null;
