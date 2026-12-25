@@ -1,5 +1,6 @@
 // chat-tab-api.js -- the chat's requests, as the operator (docs/chat.md).
 
+import { OPERATOR } from './chat-tab-model.js';
 import { requestJSON } from './request-json.js';
 
 export const PAGE = 50;
@@ -17,6 +18,11 @@ export function createChatAPI({ fetchImpl } = {}) {
     ...(changedAfter !== undefined ? { changed_after: changedAfter } : {}),
   });
   return {
+    // The operator's own are asked for by themselves: a page holds only so many.
+    waiting: async () => {
+      const [mine, all] = await Promise.all([get('waiting', { on: 'me' }), get('waiting')]);
+      return { rows: [...(mine.waiting || []), ...(all.waiting || []).filter((row) => row.waits_for?.id !== OPERATOR)], more: !!(mine.more || all.more) };
+    },
     channels: async () => (await get('channels')).channels || [],
     history: async (channel, at) => {
       const answer = await get('history', { channel, ...page(at) });

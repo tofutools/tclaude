@@ -34,7 +34,9 @@ const place = (page) => scroll(page).evaluate((box) => {
 });
 
 test('a long channel follows new posts at its end, and keeps its place above', async ({ page }) => {
-  await page.goto('/chat');
+  // Not in the channel itself, where the posts would all come in one by one and
+  // leave no older ones to load.
+  await open(page, 'webshop');
   await send(page, 'design', Array.from({ length: 120 }, (_, i) => (i % 9 ? `Note ${i}.` : `Note ${i}.\n\n- one\n- two`)));
   await channel(page, 'design').click();
   await expect(page.getByText('Note 119.')).toBeVisible();
@@ -165,6 +167,24 @@ test('asking somebody, answering in the thread, and marking it done', async ({ p
   await expect(page.locator('.chat-thread-pane .chat-status-done')).toBeVisible();
   await page.getByRole('button', { name: 'Reopen' }).click();
   await expect(page.locator('.chat-thread-pane .chat-status-done')).toHaveCount(0);
+});
+
+test('waiting for you: a question opens from the list, and leaves it when answered', async ({ page }) => {
+  await open(page, 'webshop');
+  await page.getByRole('link', { name: /Waiting for you/ }).click();
+  await expect(page).toHaveURL(/\/chat\/waiting$/);
+  const yours = page.locator('.chat-waiting-yours');
+  await expect(yours.first()).toBeVisible();
+  const before = await yours.count();
+  await yours.first().getByRole('button', { name: /^Open/ }).click();
+  await field(page, 'thread').fill('Yes, do it');
+  await field(page, 'thread').press('Enter');
+  await expect(page.locator('.chat-thread-pane .chat-post').filter({ hasText: 'Yes, do it' })).toHaveCount(1);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/chat\/waiting$/);
+  await expect(yours).toHaveCount(before - 1);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Waiting for you' })).toBeVisible();
 });
 
 test('a post whose answer was lost is there once after sending it again', async ({ page }) => {

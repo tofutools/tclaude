@@ -9,8 +9,9 @@ import htm from 'htm';
 import { effect } from '@preact/signals';
 import { ChannelList } from './chat-tab-list.js';
 import { createDrafts } from './chat-tab-drafts.js';
-import { chatLocation, peopleOf } from './chat-tab-model.js';
+import { CHAT_WAITING, chatLocation, peopleOf } from './chat-tab-model.js';
 import { ChannelPane, ThreadPane } from './chat-tab-panes.js';
+import { WaitingPane } from './chat-tab-waiting.js';
 import { groupMembers } from './message-access-dialog-model.js';
 import { toPath } from './nav-history-core.js';
 
@@ -18,6 +19,7 @@ const html = htm.bind(h);
 
 export function ChatTab({ state, snapshot, actions }) {
   const { channel, thread } = state.open.value;
+  const onWaiting = state.page.value === CHAT_WAITING;
   const feed = state.channelFeed.value;
   const threadFeed = state.threadFeed.value;
   const drafts = useMemo(() => createDrafts(), []);
@@ -41,11 +43,12 @@ export function ChatTab({ state, snapshot, actions }) {
         ?.querySelector('.chat-thread-chip, .chat-post-reply')?.focus();
     };
   }, [thread]);
-  return html`<div class="chat-tab" data-view=${thread ? 'thread' : channel ? 'channel' : 'list'} onKeyDown=${onKeyDown}>
-    <${ChannelList} list=${state.list.value} current=${channel} hrefOf=${(id) => toPath(chatLocation(id))}
-      onOpen=${(id) => state.show({ channel: id })} onRetry=${state.retry} />
+  return html`<div class="chat-tab" data-view=${thread ? 'thread' : channel ? 'channel' : onWaiting ? 'waiting' : 'list'} onKeyDown=${onKeyDown}>
+    <${ChannelList} list=${state.list.value} current=${channel || state.page.value} waiting=${snapshot.value?.chat?.waiting || 0} hrefOf=${(id) => toPath(chatLocation(id))}
+      onOpen=${(id) => state.show({ channel: id })} onWaiting=${() => state.show({ page: CHAT_WAITING })} onRetry=${state.retry} />
     ${feed ? html`<${ChannelPane} key=${channel} channel=${state.channel.value} feed=${feed} snapshot=${snapshot.value} openThread=${thread}
       onThread=${(post) => state.show({ channel, thread: post === thread ? '' : post })} onBack=${state.leave} onRetry=${state.retry} writing=${writing} />`
+      : onWaiting ? html`<${WaitingPane} waiting=${state.waiting.value} onOpen=${(id, post) => state.show({ channel: id, thread: post })} onBack=${state.leave} onRetry=${state.retry} />`
       : html`<div class="chat-pane chat-channel-pane">${state.list.value.channels.length > 0 && html`<p class="ui-empty chat-none">Pick a channel in the list.</p>`}</div>`}
     ${threadFeed && html`<${ThreadPane} key=${thread} feed=${threadFeed} onClose=${closeThread} onRetry=${state.retry} writing=${writing} />`}
   </div>`;
@@ -63,6 +66,14 @@ export function mountChatTab({ host, badgeHost, state, actions, dashboard, doc =
   doc.addEventListener('tclaude:restore-location', onRestore);
   const show = () => state.setShown(!!dashboard.snapshot.value?.chat && dashboard.activeTab.value === 'chat' && doc.visibilityState !== 'hidden');
   const stop = effect(show);
+  // A count that changed by something the chat has no news of, such as a group
+  // that was archived.
+  let counted;
+  const stopCounting = effect(() => {
+    const count = dashboard.snapshot.value?.chat?.waiting;
+    if (counted !== undefined && count !== counted && state.page.peek() === CHAT_WAITING) void state.refresh();
+    counted = count;
+  });
   // Switched off while it is open: the tab goes, so leave it.
   const stopLeaving = effect(() => {
     if (dashboard.snapshot.value && !dashboard.snapshot.value.chat && dashboard.activeTab.value === 'chat') {
@@ -75,6 +86,7 @@ export function mountChatTab({ host, badgeHost, state, actions, dashboard, doc =
   registerCleanup(() => {
     stop();
     stopLeaving();
+    stopCounting();
     state.setShown(false);
     doc.removeEventListener('visibilitychange', show);
     doc.removeEventListener('tclaude:restore-location', onRestore);

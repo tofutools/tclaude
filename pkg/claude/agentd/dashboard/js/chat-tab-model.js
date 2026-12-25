@@ -158,9 +158,12 @@ export function authorLook(id, name = '') {
 
 export const authorName = (post) => (post.author === OPERATOR ? 'You' : post.author_name || post.author);
 
-// CHAT_LIST stands where a channel's id would: the list alone, which is a page
-// of its own in a narrow window. The bare tab opens a channel instead.
+// These stand where a channel's id would. CHAT_LIST is the list alone, which is
+// a page of its own in a narrow window; the bare tab opens a channel instead.
+// CHAT_WAITING is every thread that waits for somebody.
 export const CHAT_LIST = 'list';
+export const CHAT_WAITING = 'waiting';
+export const CHAT_PAGES = [CHAT_LIST, CHAT_WAITING];
 
 // chatLocation is the address of a channel, and of a thread beside it, by
 // their ids: a rename breaks no link.
@@ -211,4 +214,19 @@ export function putMention(text, caret, { from }, choice) {
   const rest = text.slice(caret);
   const written = `${choice.text}${/^\s/.test(rest) ? '' : ' '}`;
   return { text: text.slice(0, from) + written + rest, caret: from + written.length };
+}
+
+// postTitle is a post in one line, for a list of threads.
+export function postTitle(body = '') {
+  const line = body.split('\n').map((one) => one.replace(/^(\s*(#+|[>*+-])\s+)+/, '').replace(/^\s*```.*/, '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*`~]+/g, '').trim()).find(Boolean) || '';
+  return line.length > 160 ? `${line.slice(0, 159).trimEnd()}…` : line;
+}
+
+// waitedFor is how long ago something was, in one unit.
+export function waitedFor(iso, now = Date.now()) {
+  const minutes = Math.max(0, Math.floor((now - new Date(iso)) / 60000));
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} min`;
+  if (minutes < 48 * 60) return `${Math.floor(minutes / 60)} h`;
+  return `${Math.floor(minutes / 1440)} days`;
 }
