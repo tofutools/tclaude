@@ -4,10 +4,10 @@ import { h } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import htm from 'htm';
 import { AsyncLoadState } from './async-load-state.js';
-import { channelMark } from './chat-tab-list.js';
+import { ChannelMark } from './chat-tab-list.js';
 import { Composer } from './chat-tab-composer.js';
 import { PostList, PostRow, ThreadStatus } from './chat-tab-posts.js';
-import { canWrite, OPERATOR } from './chat-tab-model.js';
+import { canWrite, directWith, isDirect, OPERATOR } from './chat-tab-model.js';
 import { Button } from './ui-components.js';
 
 const html = htm.bind(h);
@@ -22,6 +22,7 @@ function FeedState({ feed, label, onRetry }) {
 
 // channelFacts is the line beside a channel's name.
 export function channelFacts(channel, snapshot) {
+  if (isDirect(channel)) return directWith(channel.address) ? 'direct message' : 'direct message between two agents';
   const group = (snapshot?.groups || []).find((entry) => entry.name === channel.group);
   const members = group?.members?.length;
   const maker = channel.created_by === OPERATOR ? 'you'
@@ -46,12 +47,12 @@ function Bottom({ channel, thread = '', placeholder, writing, endRef }) {
   return html`<${Composer} channel=${channel.id} thread=${thread} placeholder=${placeholder} ...${writing} onSend=${() => endRef.current?.()} />`;
 }
 
-export function ChannelPane({ channel, feed, fresh, snapshot, openThread, onThread, onBack, onRetry, writing }) {
+export function ChannelPane({ channel, feed, fresh, snapshot, openThread, onThread, onBack, onRetry, writing, online }) {
   const end = useRef(null);
   return html`<section class="chat-pane chat-channel-pane" aria-label=${channel ? `Channel ${channel.name}` : 'Channel'}>
     <div class="chat-head">
       <${Button} size="sm" class="chat-back" onClick=${onBack} aria-label="Back to the channels">‹<//>
-      ${channel && html`<h2 class="chat-title"><span aria-hidden="true">${channelMark(channel)} </span>${channel.name}</h2>
+      ${channel && html`<h2 class="chat-title"><${ChannelMark} channel=${channel} online=${online} /> ${channel.name}</h2>
         <span class="chat-facts">${channelFacts(channel, snapshot)}</span>`}
     </div>
     ${channel?.description && html`<p class="chat-description">${channel.description}</p>`}
@@ -59,7 +60,7 @@ export function ChannelPane({ channel, feed, fresh, snapshot, openThread, onThre
     ${feed.view.value.phase === 'ready' && html`<${PostList} feed=${feed} fresh=${fresh} label=${`Posts in ${channel?.name || 'the channel'}`} openThread=${openThread} onThread=${onThread}
       writing=${canWrite(channel) ? writing : null} endRef=${end}
       empty=${html`<p class="ui-empty chat-none">Nothing here yet.</p>`} />
-      <${Bottom} channel=${channel} placeholder=${`Message # ${channel?.name || ''}`} writing=${writing} endRef=${end} />`}
+      <${Bottom} channel=${channel} placeholder=${`Message ${isDirect(channel) ? '' : '# '}${channel?.name || ''}`} writing=${writing} endRef=${end} />`}
   </section>`;
 }
 

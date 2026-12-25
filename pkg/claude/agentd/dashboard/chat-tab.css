@@ -23,7 +23,10 @@ body.has-chat #tab-chat.active,
 
 /* The list */
 .chat-list { overflow-y: auto; border-bottom: 0; padding: 10px 8px; background: var(--ui-field-bg); border-right: 1px solid var(--chat-line); }
-.chat-list-heading { margin: 4px 8px 8px; }
+.chat-list-heading { display: flex; align-items: center; justify-content: space-between; margin: 4px 2px 6px 8px; }
+.chat-list-heading h2 { margin: 0; }
+.chat-direct { margin-bottom: 14px; }
+.chat-new-people { max-height: 180px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
 .chat-group { margin-bottom: 6px; }
 .chat-channel {
   display: flex; align-items: baseline; gap: 8px; padding: 5px 8px; border-radius: 5px;
@@ -36,6 +39,7 @@ body.has-chat #tab-chat.active,
 .chat-channel[aria-current="page"] { background: var(--ui-menu-hover); color: var(--ui-text-strong); }
 .chat-channel:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
 .chat-channel-mark { flex: none; color: var(--ui-muted); font-weight: 400; }
+.chat-channel-mark.online { color: #3fb950; }
 .chat-channel-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .chat-channel-waiting { align-items: center; margin-bottom: 14px; }

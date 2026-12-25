@@ -4,14 +4,16 @@
 // the chat (features.chat).
 
 import { h, render } from 'preact';
-import { useEffect, useMemo } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import htm from 'htm';
 import { effect } from '@preact/signals';
 import { ChannelList, ForYouCount } from './chat-tab-list.js';
+import { NewChannelDialog } from './chat-tab-new.js';
 import { createDrafts } from './chat-tab-drafts.js';
-import { CHAT_WAITING, chatLocation, peopleOf, waitingText } from './chat-tab-model.js';
+import { CHAT_WAITING, chatLocation, directAddress, directWith, isDirect, peopleOf, waitingText } from './chat-tab-model.js';
 import { ChannelPane, ThreadPane } from './chat-tab-panes.js';
 import { WaitingPane } from './chat-tab-waiting.js';
+import { AgentPickerDialog } from './agent-picker.js';
 import { groupMembers } from './message-access-dialog-model.js';
 import { NARROW } from './chat-tab-state.js';
 import { toPath } from './nav-history-core.js';
@@ -24,7 +26,13 @@ export function ChatTab({ state, snapshot, actions }) {
   const feed = state.channelFeed.value;
   const threadFeed = state.threadFeed.value;
   const drafts = useMemo(() => createDrafts(), []);
-  const members = groupMembers(snapshot.value, state.channel.value?.group);
+  const [making, setMaking] = useState('');
+  const agents = snapshot.value?.agents || [];
+  const online = new Set(agents.filter((agent) => agent.online).map((agent) => agent.agent_id));
+  const other = agents.find((agent) => agent.agent_id === directWith(state.channel.value?.address));
+  // One that has no post yet has no name of its own.
+  const opened = state.channel.value && isDirect(state.channel.value) ? { ...state.channel.value, name: state.channel.value.name || other?.title || 'an agent' } : state.channel.value;
+  const members = isDirect(opened) ? [other].filter(Boolean) : groupMembers(snapshot.value, opened?.group);
   const writing = { actions, drafts, members, people: peopleOf(members) };
   const closeThread = () => state.show({ channel });
   const onKeyDown = (event) => {
@@ -45,13 +53,16 @@ export function ChatTab({ state, snapshot, actions }) {
     };
   }, [thread]);
   return html`<div class="chat-tab" data-view=${thread ? 'thread' : channel ? 'channel' : onWaiting ? 'waiting' : 'list'} onKeyDown=${onKeyDown}>
-    <${ChannelList} list=${state.list.value} current=${channel || state.page.value} waiting=${snapshot.value?.chat?.waiting || 0} hrefOf=${(id) => toPath(chatLocation(id))}
-      onOpen=${(id) => state.show({ channel: id })} onWaiting=${() => state.show({ page: CHAT_WAITING })} onRetry=${state.retry} />
-    ${feed ? html`<${ChannelPane} key=${channel} channel=${state.channel.value} feed=${feed} fresh=${state.fresh.value} snapshot=${snapshot.value} openThread=${thread}
+    <${ChannelList} list=${state.list.value} current=${channel || state.page.value} waiting=${snapshot.value?.chat?.waiting || 0} online=${online} hrefOf=${(id) => toPath(chatLocation(id))}
+      onOpen=${(id) => state.show({ channel: id })} onWaiting=${() => state.show({ page: CHAT_WAITING })} onNewDirect=${() => setMaking('direct')} onNewChannel=${() => setMaking('channel')} onRetry=${state.retry} />
+    ${feed ? html`<${ChannelPane} key=${channel} channel=${opened} online=${online} feed=${feed} fresh=${state.fresh.value} snapshot=${snapshot.value} openThread=${thread}
       onThread=${(post) => state.show({ channel, thread: post === thread ? '' : post })} onBack=${state.leave} onRetry=${state.retry} writing=${writing} />`
       : onWaiting ? html`<${WaitingPane} waiting=${state.waiting.value} onOpen=${(id, post) => state.show({ channel: id, thread: post })} onBack=${state.leave} onRetry=${state.retry} />`
       : html`<div class="chat-pane chat-channel-pane">${state.list.value.channels.length > 0 && html`<p class="ui-empty chat-none">Pick a channel in the list.</p>`}</div>`}
     ${threadFeed && html`<${ThreadPane} key=${thread} feed=${threadFeed} onClose=${closeThread} onRetry=${state.retry} writing=${writing} />`}
+    ${making === 'direct' && html`<${AgentPickerDialog} descriptor=${{ title: 'New direct message' }} snapshot=${snapshot.value} onClose=${() => setMaking('')}
+      onChoose=${(agent) => { setMaking(''); state.show({ channel: directAddress(agent) }); }} />`}
+    ${making === 'channel' && html`<${NewChannelDialog} snapshot=${snapshot.value} group=${opened?.group} onCreate=${actions.createChannel} onClose=${() => setMaking('')} />`}
   </div>`;
 }
 

@@ -8,7 +8,7 @@
 
 import { batch, computed, effect, signal, untracked } from '@preact/signals';
 import { createFeed } from './chat-tab-feed.js';
-import { CHAT_LIST, CHAT_PAGES, CHAT_WAITING, chatLocation, firstChannel, firstNew } from './chat-tab-model.js';
+import { CHAT_LIST, CHAT_PAGES, CHAT_WAITING, chatLocation, directWith, firstChannel, firstNew } from './chat-tab-model.js';
 
 export const POLL_MS = 2000;
 export const NARROW = '(max-width: 1050px)';
@@ -120,14 +120,20 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   };
 
   // settle opens a channel when none is, which corrects the address.
+  // idOf is a channel's id, also for a direct message that is named by whom it is
+  // with. One without a first post has no other name.
+  const idOf = (channel) => (directWith(channel) && list.peek().channels.find((entry) => entry.address === channel)?.id) || channel;
   const settle = () => {
+    const { channel, thread } = open.peek();
+    if (idOf(channel) !== channel) show({ channel, thread }, { correction: true });
     if (open.peek().channel || page.peek()) return;
     const first = firstChannel(list.peek().channels, remember.get());
     if (first) show({ channel: first }, { correction: true });
   };
 
   // show opens a channel, and a thread beside it; or a page in their place.
-  function show({ channel = '', thread = '', page: at = '' }, { correction = false, silent = false } = {}) {
+  function show({ channel: named = '', thread = '', page: at = '' }, { correction = false, silent = false } = {}) {
+    const channel = idOf(named);
     const before = open.peek();
     if (before.channel === channel && before.thread === thread && page.peek() === at) return;
     batch(() => {

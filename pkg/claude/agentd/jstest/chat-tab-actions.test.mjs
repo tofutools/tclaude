@@ -131,3 +131,11 @@ test('what waits for the operator is not crowded out by what waits for others', 
   const api = createChatAPI({ fetchImpl: async (path) => new Response(JSON.stringify(String(path).includes('on=me') ? { waiting: [mine], more: false } : { waiting: [theirs, { ...mine, thread: 'po_2' }], more: true }), { status: 200, headers: { 'Content-Type': 'application/json' } }) });
   assert.deepEqual(await api.waiting(), { rows: [mine, theirs], more: true });
 });
+
+test('a direct message nobody has written in is empty, and another missing channel an error', async () => {
+  const { createChatAPI } = await import('../dashboard/js/chat-tab-api.js');
+  const api = createChatAPI({ fetchImpl: async () => new Response(JSON.stringify({ error: 'no such channel' }), { status: 404, headers: { 'Content-Type': 'application/json' } }) });
+  const { channel, posts } = await api.history('dm:agt_a', {});
+  assert.deepEqual([channel.id, channel.kind, posts], ['dm:agt_a', 'direct', []]);
+  await assert.rejects(api.history('ch_1', {}));
+});
