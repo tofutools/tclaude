@@ -237,7 +237,7 @@ func handleChatPostEdit(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	if !requireChatPost(w, r, by, c) {
 		return
 	}
-	if c.Kind == db.ChatDirect && !requireChatDirect(w, r, by, c) {
+	if c.Kind == db.ChatDirect && p.Body != body.Body && !requireChatDirect(w, r, by, c) {
 		return
 	}
 	before, err := db.ChatMentionsOf([]*db.ChatPost{p})

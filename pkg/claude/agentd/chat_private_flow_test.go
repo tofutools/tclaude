@@ -100,6 +100,16 @@ func TestChatPrivate_Guests(t *testing.T) {
 	h.private(chatAnn, "plans")
 	require.Equal(t, http.StatusOK, h.invite("", "ch:alpha/plans", "eve"))
 	assert.Equal(t, http.StatusForbidden, h.invite(chatEve, "ch:plans", "cat"))
+	require.Equal(t, http.StatusOK, h.invite(chatAnn, "ch:plans", "cat"))
+	assert.Equal(t, http.StatusOK, h.invite(chatEve, "ch:plans", "cat"), "in it already")
+	// An owner who is no member is of the group too.
+	const owner = "chat-owner-aaaa-bbbb-cccc-000000000006"
+	h.f.HaveConvWithTitle(owner, "owner")
+	h.f.HaveEnrolledAgent(owner)
+	g, err := db.GetAgentGroupByName("alpha")
+	require.NoError(t, err)
+	require.NoError(t, db.AddAgentGroupOwner(g.ID, owner, "test"))
+	assert.Equal(t, http.StatusOK, h.invite(chatAnn, "ch:plans", "owner"))
 	require.Equal(t, http.StatusOK, h.uninvite(chatEve, "ch:plans", "me"))
 	assert.Equal(t, []string{"ch:beta/main"}, h.channels(chatEve, ""))
 }
@@ -149,6 +159,7 @@ func TestChatDirect_BetweenTwoAgents(t *testing.T) {
 	code, texts = h.history(chatAnn, "channel=dm:"+bobID)
 	assert.Equal(t, http.StatusOK, code)
 	assert.Len(t, texts, 3)
+	assert.Equal(t, http.StatusNotFound, h.post(chatAnn, "dm:"+bobID, "are you there?").Code)
 }
 
 // Scenario: who may start a direct message is today's rule for messages. An
@@ -168,6 +179,7 @@ func TestChatDirect_FollowsTheMessageRule(t *testing.T) {
 	_, err = db.RevokeAgentPermission(chatAnn, agentd.PermMessageDirect)
 	require.NoError(t, err)
 	rewrite(http.StatusForbidden)
+	assert.Equal(t, http.StatusOK, h.call(chatAnn, http.MethodPatch, "/v1/chat/posts", map[string]any{"post": hi.ID, "body": "hi"}).Code, "nothing changes")
 	require.NoError(t, db.SetAgentPermissionOverride(chatAnn, agentd.PermMessageDirect, db.PermEffectGrant, "test"))
 	rewrite(http.StatusOK)
 	require.Equal(t, http.StatusOK, h.call(chatAnn, http.MethodDelete, "/v1/chat/posts?post="+hi.ID, nil).Code)

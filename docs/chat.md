@@ -65,8 +65,8 @@ tclaude agent chat channels remove ch:plans ann      # or `me`, to leave
 
 A private channel is for those who are invited, whoever owns the group. For
 everybody else it does not exist, except that its name is taken. Any member can
-invite an agent of the group that they can message, who can then read all that was
-written before.
+invite an agent of the group, who can then read all that was written before; a guest
+only one that they can message.
 
 An agent from **outside** the group can be invited as well, to a private channel or
 as a guest to an open one. It then reads and posts in that channel and nowhere else

@@ -69,11 +69,9 @@ func resolveChatDirect(by chatCaller, ref string) (*db.ChatChannel, error) {
 }
 
 // requireChatDirect gates a new post in a direct channel: whoever may message
-// the other agent may, and whoever was written to may answer.
+// the other agent may, and whoever was written to may answer. A deleted agent
+// is written to by nobody.
 func requireChatDirect(w http.ResponseWriter, r *http.Request, by chatCaller, c *db.ChatChannel) bool {
-	if by.operator() {
-		return true
-	}
 	other := c.Name
 	if c.ID != "" {
 		members, err := db.ListChatMembers(c.ID)
@@ -82,6 +80,16 @@ func requireChatDirect(w http.ResponseWriter, r *http.Request, by chatCaller, c 
 			return false
 		}
 		other = chatOther(members, by.ID)
+	}
+	if other != db.ChatOperator {
+		if _, ok := chatAgentConv(w, other); !ok {
+			return false
+		}
+	}
+	if by.operator() {
+		return true
+	}
+	if c.ID != "" {
 		if answered, err := db.ChatHasPostBy(c.ID, other); err != nil {
 			writeChatError(w, err)
 			return false
@@ -109,17 +117,26 @@ func requireChatDirect(w http.ResponseWriter, r *http.Request, by chatCaller, c 
 // chatMayMessage answers with a refusal unless today's rule for messages lets
 // the caller write to the agent.
 func chatMayMessage(w http.ResponseWriter, r *http.Request, by chatCaller, agentID string) bool {
+	conv, ok := chatAgentConv(w, agentID)
+	if ok {
+		_, _, ok = resolveMessageRouting(w, r, by.Conv, conv)
+	}
+	return ok
+}
+
+// chatAgentConv is the agent's conversation now. It answers with a refusal if
+// the agent is deleted.
+func chatAgentConv(w http.ResponseWriter, agentID string) (string, bool) {
 	conv, err := db.CurrentConvForAgent(agentID)
 	if err != nil {
 		writeChatError(w, err)
-		return false
+		return "", false
 	}
 	if conv == "" {
 		writeError(w, http.StatusNotFound, "not_found", "the agent "+agentID+" is gone")
-		return false
+		return "", false
 	}
-	_, _, ok := resolveMessageRouting(w, r, by.Conv, conv)
-	return ok
+	return conv, true
 }
 
 // chatDirectName is what a direct channel is called for the caller: the other
@@ -177,8 +194,8 @@ func handleChatMembers(w http.ResponseWriter, r *http.Request, by chatCaller) {
 
 // handleChatInvite makes an agent a member of a private channel, or a guest of
 // an open one. An agent of the group can be invited by any member; one from
-// outside it takes the right to manage the channel. Either way whoever invites
-// must be allowed to message the agent.
+// outside it takes the right to manage the channel. Unless both are of the
+// group, whoever invites must be allowed to message the agent.
 func handleChatInvite(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	var body struct {
 		Channel string `json:"channel"`
@@ -195,9 +212,16 @@ func handleChatInvite(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "you can read this channel already")
 		return
 	}
-	conv, err := db.CurrentConvForAgent(id)
-	if err != nil {
+	if is, err := db.IsChatMember(c.ID, id); err != nil {
 		writeChatError(w, err)
+		return
+	} else if is {
+		// Before the gates, which can use up a permission.
+		chatSetMember(w, by, c, id, true)
+		return
+	}
+	conv, ok := chatAgentConv(w, id)
+	if !ok {
 		return
 	}
 	inGroup, err := chatInGroup(chatCaller{Conv: conv, ID: id}, c.GroupID)
@@ -205,14 +229,20 @@ func handleChatInvite(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		writeChatError(w, err)
 		return
 	}
+	together := false
+	if inGroup && !by.operator() {
+		if together, err = chatInGroup(by, c.GroupID); err != nil {
+			writeChatError(w, err)
+			return
+		}
+	}
 	switch {
 	case inGroup && !c.Private:
 		writeError(w, http.StatusBadRequest, "invalid_arg", "every agent of the group is in an open channel already")
 		return
 	case inGroup && !requireChatPost(w, r, by, c), !inGroup && !requireChatManage(w, r, by, c):
 		return
-	case !by.operator() && !chatMayMessage(w, r, by, id):
-		// Also within the group: whoever invites may be a guest in it.
+	case !by.operator() && !together && !chatMayMessage(w, r, by, id):
 		return
 	}
 	chatSetMember(w, by, c, id, true)
