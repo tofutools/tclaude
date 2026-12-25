@@ -1,0 +1,20 @@
+name: Mac disk probe (temporary)
+on:
+  pull_request:
+permissions: {}
+jobs:
+  probe:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 4
+    steps:
+      - name: Sizes of the CI's own folders (reads only)
+        run: |
+          df -h / "$HOME" | cat
+          work=$(dirname "$RUNNER_TEMP")
+          echo "== $work"; du -sh "$work"/* 2>/dev/null | sort -rh | head -15
+          echo "== temp"; du -sh "$RUNNER_TEMP"/* 2>/dev/null | sort -rh | head -15
+          echo "== tool"; du -sh "$work"/_tool/*/* 2>/dev/null | sort -rh | head -10
+          echo "== go caches"; du -sh "$HOME/Library/Caches/go-build" "$HOME/Library/Caches/golangci-lint" "$HOME/go/pkg/mod" 2>/dev/null
+          echo "== TMPDIR"; du -sh "$TMPDIR" 2>/dev/null
+          cd "$TMPDIR" && ls | sed -E 's/[0-9]{3,}.*//' | sort | uniq -c | sort -rn | head -15
