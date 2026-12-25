@@ -155,7 +155,7 @@ the chat are limited in all as those of `notify-human` are, by the same settings
 Whoever can read a post can get its files, and nobody else. They lie with the
 files of ordinary messages, in `~/.tclaude/data/message-files`, where agents cannot
 reach them, and the backup has them. Deleting a post deletes its files; changing
-its text leaves them.
+its text leaves them, and the text can be emptied.
 
 ## Naming somebody
 

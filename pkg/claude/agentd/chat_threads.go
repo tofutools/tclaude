@@ -266,7 +266,12 @@ func handleChatPostEdit(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		writeChatError(w, err)
 		return
 	}
-	named, unresolved, err := chatMentions(r, by, body.Body, false, c, before[p.ID])
+	files, err := db.ChatFilesOf([]*db.ChatPost{p})
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	named, unresolved, err := chatMentions(r, by, body.Body, len(files) > 0, c, before[p.ID])
 	if err != nil {
 		writeChatError(w, err)
 		return

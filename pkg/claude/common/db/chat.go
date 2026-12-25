@@ -567,9 +567,6 @@ func chatChangedTx(tx *sql.Tx, c *ChatChannel) (int64, error) {
 // EditChatPost changes a post's text and whom it names; names says what those
 // are called now.
 func EditChatPost(id, body string, mentions []string, names map[string]string) (*ChatPost, error) {
-	if err := CheckChatBody(body, false); err != nil {
-		return nil, err
-	}
 	var out *ChatPost
 	err := withChatTx(func(tx *sql.Tx, now time.Time) error {
 		p, c, err := chatPostToChangeTx(tx, id)
@@ -578,6 +575,13 @@ func EditChatPost(id, body string, mentions []string, names map[string]string) (
 		}
 		if !p.DeletedAt.IsZero() {
 			return chatInvalid("the post is deleted")
+		}
+		var files bool
+		if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM chat_post_files WHERE post_id = ?)`, id).Scan(&files); err != nil {
+			return err
+		}
+		if err := CheckChatBody(body, files); err != nil {
+			return err
 		}
 		if out = p; p.Body == body {
 			return nil

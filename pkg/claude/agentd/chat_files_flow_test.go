@@ -144,6 +144,11 @@ func TestChatFiles_FollowTheirPost(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, h.call(chatAnn, http.MethodPatch, "/v1/chat/posts", map[string]any{"post": post, "body": "a text"}).Code)
 	assert.Equal(t, http.StatusOK, h.call(chatBob, http.MethodGet, url, nil).Code, "an edit leaves it")
+	empty := func(post string) int {
+		return h.call(chatAnn, http.MethodPatch, "/v1/chat/posts", map[string]any{"post": post, "body": ""}).Code
+	}
+	assert.Equal(t, http.StatusOK, empty(post), "the files are enough")
+	assert.Equal(t, http.StatusBadRequest, empty(other.ID), "this one has none")
 	require.Equal(t, http.StatusOK, h.call(chatAnn, http.MethodDelete, "/v1/chat/posts?post="+post, nil).Code)
 	assert.Equal(t, http.StatusGone, h.call(chatBob, http.MethodGet, url, nil).Code)
 	assert.Zero(t, h.inStore())
