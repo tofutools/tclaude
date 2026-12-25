@@ -69,14 +69,18 @@ body.has-chat #tab-chat.active,
 .chat-none { margin: 16px; }
 
 /* The posts. PostList keeps the place itself. */
-.chat-scroll-wrap { position: relative; flex: 1 1 auto; min-height: 0; display: flex; }
-.chat-scroll { flex: 1 1 auto; min-width: 0; overflow-y: auto; overflow-anchor: none; }
+.chat-scroll-wrap { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.chat-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-anchor: none; }
 .chat-scroll:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
 .chat-scroll-content { padding: 8px 0 14px; }
 .chat-newer { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); }
+.chat-to-new { flex: none; padding: 8px 16px; text-align: center; border-bottom: 1px solid var(--chat-line); }
 .chat-older { padding: 6px 16px; text-align: center; color: var(--ui-muted); font-size: 12.5px; }
 .chat-day { display: flex; align-items: center; gap: 12px; margin: 12px 16px; color: var(--ui-muted); font-size: 12px; }
 .chat-day::before, .chat-day::after { content: ""; flex: 1; border-top: 1px solid var(--chat-line); }
+.chat-new-line { color: var(--ui-focus); font-weight: 600; }
+.chat-new-line::before, .chat-new-line::after { border-top-color: var(--ui-focus); }
+.chat-new-line::after { flex: 0 0 12px; }
 
 .chat-post { position: relative; display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 0 12px; padding: 7px 16px; }
 .chat-post-follows { padding-top: 1px; padding-bottom: 1px; }

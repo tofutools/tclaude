@@ -244,6 +244,53 @@ test('the list marks what is new, the same in every window, until it was open', 
   await other.close();
 });
 
+test('the line "New" is above the first new post, and a button goes there', async ({ page }) => {
+  await page.goto('/chat/waiting');
+  await expect(channel(page, 'releases')).toBeVisible();
+  // More of the operator's own than a page holds, after the post that is new.
+  await send(page, 'releases', Array.from({ length: 120 }, (_, i) => `Item ${i}`));
+  const unread = () => page.evaluate(async () => {
+    let before = '';
+    for (;;) {
+      const { posts, more } = await (await fetch(`/v1/chat/history?channel=ch:webshop/releases&limit=50${before}`)).json();
+      const found = posts.find((post) => post.body.startsWith('2.4 goes out'));
+      if (found) {
+        const response = await fetch('/v1/chat/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ post: found.id, unread: true }) });
+        if (!response.ok) throw new Error(await response.text());
+        return;
+      }
+      if (!more) throw new Error('no such post');
+      before = `&before=${posts[0].seq}`;
+    }
+  });
+  await unread();
+  await expect(channel(page, 'releases')).toHaveClass(/chat-channel-new/);
+  await channel(page, 'releases').click();
+  await expect(page.getByText('Item 119')).toBeInViewport();
+  const button = page.getByRole('button', { name: 'To the first new post' });
+  await button.click();
+  const line = page.locator('.chat-new-line');
+  await expect(line).toBeInViewport();
+  await expect(button).toHaveCount(0);
+  await expect(page.locator('.chat-new-line + .chat-post')).toContainText('2.4 goes out');
+  await expect(channel(page, 'releases')).not.toHaveClass(/chat-channel-new/);
+  // Gone once the channel was left.
+  await channel(page, 'design').click();
+  await channel(page, 'releases').click();
+  await expect(page.getByText('Item 119')).toBeInViewport();
+  await expect(line).toHaveCount(0);
+  await expect(button).toHaveCount(0);
+  // Back from another tab the button takes some room, and the end stays in view.
+  await page.locator('nav [data-tab="groups"]').click();
+  await send(page, 'releases', Array.from({ length: 10 }, (_, i) => `Later ${i}`));
+  await unread();
+  await page.locator('nav [data-tab="chat"]').click();
+  await expect(button).toBeVisible();
+  await expect.poll(() => gapToEnd(page)).toBe(0);
+  await send(page, 'releases', ['One more']);
+  await expect(page.getByText('One more')).toBeInViewport();
+});
+
 test('a post whose answer was lost is there once after sending it again', async ({ page }) => {
   await open(page, 'releases');
   let lost = 0;

@@ -116,6 +116,8 @@ function Notices({ posts, onThread, writing }) {
 const AT_END = 40;
 // How near the top older posts are fetched.
 const NEAR_TOP = 300;
+// How far under the top the line "New" is put: the post before it still shows.
+const LINE_BELOW_TOP = 60;
 // How many pages are fetched to fill the view. Folded notices take little room,
 // and there can be many: the button gets the rest.
 const FILL_PAGES = 5;
@@ -124,8 +126,9 @@ const FILL_PAGES = 5;
 // anywhere else the post at the top of the view stays where it is, whatever is
 // added above or below it or changes height. `since` is the day that is said
 // already, by the first post above the replies. endRef receives what goes to the
-// end, for the field below.
-export function PostList({ feed, label, since = '', before = null, empty = null, onThread = null, openThread = '', writing = null, endRef = null }) {
+// end, for the field below. A line marks what is new (fresh, see
+// firstNew), and a button goes to it while it is further up.
+export function PostList({ feed, label, since = '', before = null, empty = null, onThread = null, openThread = '', writing = null, endRef = null, fresh = null }) {
   const { posts, older, loadingOlder, phase } = feed.view.value;
   const boxRef = useRef(null);
   const place = useRef({ atEnd: true, id: '', top: 0 });
@@ -133,7 +136,29 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   const lastSeq = posts.at(-1)?.seq || 0;
   const seen = useRef(0);
   const filled = useRef(0);
+  // The first new post can be on a page that is not loaded yet.
+  const hidden = !!fresh && fresh.upTo > fresh.after && older && posts[0]?.seq > fresh.after;
+  const [lineAbove, setLineAbove] = useState(false);
+  const lineSeen = useRef(false);
+  const goingToLine = useRef(false);
 
+  const lineOf = () => boxRef.current?.querySelector('.chat-new-line');
+  const noteLine = () => {
+    const line = lineOf();
+    if (!line || !boxRef.current.clientHeight) return;
+    if (line.getBoundingClientRect().top >= boxRef.current.getBoundingClientRect().top) lineSeen.current = true;
+    setLineAbove(!lineSeen.current);
+  };
+  // toLine goes to the line, fetching the pages up to it.
+  const toLine = () => {
+    const line = lineOf();
+    goingToLine.current = !line && hidden && !feed.view.peek().error;
+    if (goingToLine.current) void feed.loadOlder();
+    if (!line) return;
+    const box = boxRef.current;
+    box.scrollTop += line.getBoundingClientRect().top - box.getBoundingClientRect().top - LINE_BELOW_TOP;
+    note();
+  };
   const note = () => {
     const box = boxRef.current;
     if (!box) return;
@@ -142,6 +167,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     const first = [...box.querySelectorAll('[data-post]')].find((row) => row.getBoundingClientRect().bottom > edge);
     place.current = { atEnd, id: first?.dataset.post || '', top: first ? first.getBoundingClientRect().top - edge : 0 };
     if (atEnd) setNewer(false);
+    noteLine();
   };
   const keep = () => {
     const box = boxRef.current;
@@ -151,7 +177,9 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     const row = id && [...box.querySelectorAll('[data-post]')].find((entry) => entry.dataset.post === id);
     if (row) box.scrollTop += row.getBoundingClientRect().top - box.getBoundingClientRect().top - top;
   };
+  const stopGoing = () => { goingToLine.current = false; };
   const toEnd = () => {
+    stopGoing();
     place.current = { atEnd: true, id: '', top: 0 };
     setNewer(false);
     keep();
@@ -167,6 +195,14 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     if (lastSeq > seen.current && seen.current && !place.current.atEnd) setNewer(true);
     seen.current = lastSeq;
   }, [posts]);
+  useLayoutEffect(() => { lineSeen.current = false; goingToLine.current = false; setLineAbove(false); }, [fresh]);
+  useLayoutEffect(() => {
+    if (goingToLine.current) toLine();
+    else noteLine();
+  }, [posts, fresh]);
+  // The button takes its room from the posts.
+  const toLineShows = hidden || lineAbove;
+  useLayoutEffect(keep, [toLineShows]);
   // Text is laid out and pictures arrive after the row is there.
   useLayoutEffect(() => {
     const box = boxRef.current;
@@ -185,14 +221,16 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   }, [posts, phase]);
 
   return html`<div class="chat-scroll-wrap">
-    <div class="chat-scroll" ref=${boxRef} onScroll=${onScroll} tabindex="0" role="log" aria-label=${label}>
+    ${toLineShows && html`<div class="chat-to-new"><${Button} variant="primary" onClick=${toLine}>↑ To the first new post<//></div>`}
+    <div class="chat-scroll" ref=${boxRef} onScroll=${onScroll} onWheel=${stopGoing} onTouchMove=${stopGoing} tabindex="0" role="log" aria-label=${label}>
       <div class="chat-scroll-content">
         ${before}
         ${older && html`<div class="chat-older">${loadingOlder ? 'Loading older posts…'
           : html`<${Button} size="sm" onClick=${() => feed.loadOlder()}>Older posts<//>`}</div>`}
         ${phase === 'ready' && !posts.length && empty}
-        ${timeline(posts, { since }).map((item) => {
+        ${timeline(posts, { since, fresh: hidden ? null : fresh }).map((item) => {
           if (item.kind === 'day') return html`<div class="chat-day" key=${item.key} role="separator"><span>${item.label}</span></div>`;
+          if (item.kind === 'new') return html`<div class="chat-day chat-new-line" key="new" role="separator"><span>New</span></div>`;
           if (item.kind === 'notices') return html`<${Notices} key=${item.key} posts=${item.posts} onThread=${onThread} writing=${writing} />`;
           return html`<${PostRow} key=${item.key} post=${item.post} follows=${item.follows} onThread=${onThread} threadOpen=${item.post.id === openThread} writing=${writing} />`;
         })}

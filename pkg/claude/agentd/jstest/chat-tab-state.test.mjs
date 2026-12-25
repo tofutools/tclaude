@@ -360,7 +360,7 @@ async function marks(t) {
   const read = { a: 0, b: 0 };
   const told = [];
   const control = { down: false };
-  const row = (c) => ({ ...c, last_seq: c.version, read_seq: read[c.id] });
+  const row = (c) => ({ ...c, last_seq: c.version, read_seq: read[c.id], ...(c.version > read[c.id] ? { unread: { posts: c.version - read[c.id], named: 0 } } : {}) });
   const { channels, history, thread } = chat.api;
   const its = (get) => async (id, at) => { const answer = await get(id, at); return { ...answer, channel: row(answer.channel) }; };
   Object.assign(chat.api, {
@@ -421,4 +421,32 @@ test('more changes than a page holds are read only when all are there', async (t
   state.changed({ versions: { a: 9 }, gone: [] });
   await settled();
   assert.deepEqual(told, ['a 1']);
+});
+
+test('what was new when the channel was opened stays marked until it is left, and what comes in view is not', async (t) => {
+  const { state, chat, told, news } = await marks(t);
+  const root = await news('a');
+  await news('a');
+  state.setShown(true);
+  await settled();
+  assert.deepEqual([state.fresh.value, told.at(-1)], [{ after: 0, upTo: 2 }, 'a 2']);
+  await news('a');
+  assert.deepEqual([state.fresh.value, told.at(-1)], [{ after: 0, upTo: 2 }, 'a 3'], 'read as it comes in, and the line stays');
+  // On a phone a thread covers the channel; back from it, the place is kept.
+  state.narrow.value = true;
+  state.show({ channel: 'a', thread: root.id });
+  await settled();
+  state.show({ channel: 'a' });
+  await settled();
+  assert.deepEqual(state.fresh.value, { after: 0, upTo: 2 });
+  state.show({ channel: 'a', thread: root.id });
+  await news('a');
+  state.show({ channel: 'a' });
+  await settled();
+  assert.deepEqual(state.fresh.value, { after: 3, upTo: 4 }, 'more came meanwhile');
+  state.setShown(false);
+  chat.post('a', 'x');
+  state.setShown(true);
+  await settled();
+  assert.deepEqual([state.fresh.value, told.at(-1)], [{ after: 4, upTo: 5 }, 'a 5'], 'what came while the tab was out of view');
 });

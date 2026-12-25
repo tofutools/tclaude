@@ -8,7 +8,7 @@
 
 import { batch, computed, effect, signal, untracked } from '@preact/signals';
 import { createFeed } from './chat-tab-feed.js';
-import { CHAT_LIST, CHAT_PAGES, CHAT_WAITING, chatLocation, firstChannel } from './chat-tab-model.js';
+import { CHAT_LIST, CHAT_PAGES, CHAT_WAITING, chatLocation, firstChannel, firstNew } from './chat-tab-model.js';
 
 export const POLL_MS = 2000;
 export const NARROW = '(max-width: 1050px)';
@@ -24,6 +24,11 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   const shown = signal(false);
   const told = new Map(); // what the daemon was told is read: a channel's number, a thread's newest answer
   let telling = false;
+  let stale = false; // the tab was out of view, and the list was not read since
+  // fresh is what was new when the channel was opened, or when the tab came back
+  // into view: the posts after one number and up to another. null: not known yet.
+  const fresh = signal(null);
+  let wasCovered = false;
   let stopReading = null;
   let timer = null;
   let reading = null;
@@ -53,8 +58,21 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     const post = thread && threadFeed.peek()?.view.peek().posts.at(-1)?.id;
     return post && told.get(thread) !== post ? { of: thread, upTo: post, what: { post } } : null;
   };
+  // noteNew keeps what is new, before that is told as read. A channel that a
+  // thread covered keeps its line after that, unless more has come.
+  const noteNew = () => {
+    const row = list.peek().channels.find((entry) => entry.id === open.peek().channel);
+    const view = channelFeed.peek()?.view.peek();
+    if (!shown.peek() || row?.read_seq === undefined || view?.phase !== 'ready') return;
+    if (untracked(covered)) { wasCovered = true; return; }
+    const now = { after: Math.max(row.read_seq, told.get(row.id) || 0), upTo: Math.max(row.last_seq, view.channel.last_seq) };
+    if (fresh.peek() === null || (wasCovered && firstNew(view.posts, now))) fresh.value = now;
+    wasCovered = false;
+  };
   // What fails is told again with the next tick.
   const tellRead = async () => {
+    if (stale) return;
+    noteNew();
     if (telling) return;
     telling = true;
     try {
@@ -83,6 +101,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     try {
       const channels = await api.channels();
       list.value = { phase: 'ready', error: null, channels };
+      stale = false;
       takeVersions(channels.map((channel) => [channel.id, channel.version]));
       if (shown.peek()) settle();
       void tellRead();
@@ -116,6 +135,8 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
       open.value = { channel, thread };
       if (before.channel !== channel) {
         told.delete(before.channel);
+        fresh.value = null;
+        wasCovered = false;
         channelFeed.peek()?.close();
         channelFeed.value = channel ? createFeed((at) => api.history(channel, at)) : null;
       }
@@ -146,6 +167,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     page,
     waiting,
     narrow,
+    fresh,
     // refresh fetches what the operator just changed, without waiting for the
     // live connection to tell.
     refresh: () => loadList(),
@@ -177,6 +199,8 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     // setShown says whether the tab can be seen: a hidden one asks for nothing.
     setShown(now) {
       if (now === shown.peek()) return;
+      if (now) fresh.value = null;
+      stale = now;
       shown.value = now;
       if (!now) {
         stopReading?.();

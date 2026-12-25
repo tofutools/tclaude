@@ -111,3 +111,13 @@ test('a waiting thread is told in one line, without markup, and for how long', (
   const ago = (minutes) => waitedFor(new Date(now - minutes * 60000).toISOString(), now);
   assert.deepEqual([0, 12, 90, 47 * 60, 49 * 60].map(ago), ['just now', '12 min', '1 h', '47 h', '2 days']);
 });
+
+test('the line "New" is above the first post of somebody else, not above a notice', () => {
+  const same = { created_at: post(1).created_at };
+  const posts = [post(1, same), post(2, { ...same, author: 'operator' }), post(3, { ...same, source: 'cron' }), post(4, { ...same, deleted_at: 'then' }), post(5, same), post(6, same)];
+  const kinds = (after, upTo = 6) => timeline(posts, { now: Date.parse(same.created_at), fresh: { after, upTo } }).map((item) => item.key).filter((key) => !key.startsWith('day'));
+  assert.deepEqual(kinds(1), ['po_1', 'po_2', 'notices-po_3', 'po_4', 'new', 'po_5', 'po_6']);
+  assert.ok(!kinds(6).includes('new'));
+  assert.ok(!kinds(1, 4).includes('new'), 'what came after that is not new');
+  assert.equal(timeline(posts, { fresh: { after: 5, upTo: 6 } }).at(-1).follows, false, 'the first new post says who wrote it');
+});

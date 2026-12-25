@@ -101,7 +101,8 @@ const isNotice = (post) => !!post.source && !post.mentions?.length && !post.stat
 // posts, and runs of automatic notices folded into one line. A notice that
 // names somebody or has a thread is not folded away. The day of `since` gets no
 // line at the top.
-export function timeline(posts, { now = Date.now(), since = '' } = {}) {
+export function timeline(posts, { now = Date.now(), since = '', fresh = null } = {}) {
+  const first = firstNew(posts, fresh);
   const items = [];
   let day = since ? dayOf(since) : null;
   let above = null;
@@ -110,6 +111,10 @@ export function timeline(posts, { now = Date.now(), since = '' } = {}) {
     if (its !== day) {
       items.push({ kind: 'day', key: `day-${its}`, label: dayLabel(post.created_at, now) });
       day = its;
+      above = null;
+    }
+    if (post === first) {
+      items.push({ kind: 'new', key: 'new' });
       above = null;
     }
     const last = items[items.length - 1];
@@ -128,6 +133,11 @@ export function timeline(posts, { now = Date.now(), since = '' } = {}) {
 }
 
 // noticeSources names what folded notices came from, each once.
+// firstNew is the post that the line "New" stands above, of those after one
+// number of the channel and up to another: somebody else's, and not a notice
+// that is folded away.
+export const firstNew = (posts, fresh) => (fresh ? posts.find((post) => post.seq > fresh.after && post.seq <= fresh.upTo
+  && post.author !== OPERATOR && !post.deleted_at && !isNotice(post)) : undefined);
 export const noticeSources = (posts) => [...new Set(posts.map((post) => post.author_name || post.source))].join(', ');
 
 const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
