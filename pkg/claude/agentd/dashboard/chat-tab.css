@@ -36,6 +36,23 @@ body.has-chat #tab-chat.active,
 .chat-channel-mark { flex: none; color: var(--ui-muted); font-weight: 400; }
 .chat-channel-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+.chat-channel-waiting { align-items: center; margin-bottom: 14px; }
+.chat-channel-waiting .ui-badge { margin-left: auto; }
+
+/* The threads that wait */
+.chat-waiting { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 16px; }
+.chat-waiting-list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.chat-waiting-row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--chat-line); border-left: 3px solid var(--ui-focus); border-radius: 6px; background: var(--ui-bg); }
+.chat-waiting-yours { border-left-color: var(--chat-you); }
+.chat-waiting-row .chat-avatar { flex: none; }
+.chat-waiting-text { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; }
+.chat-waiting-title, .chat-waiting-facts { grid-column: 1; }
+.chat-waiting-on { grid-column: 2; grid-row: 1 / 3; }
+.chat-waiting-title { overflow: hidden; color: var(--ui-text-strong); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.chat-waiting-facts { color: var(--ui-muted); font-size: 12.5px; }
+.chat-waiting-heading { margin: 24px 0 10px; }
+.chat-waiting-more { color: var(--ui-muted); font-size: 12.5px; }
+
 /* A pane: the channel, and the thread beside it */
 .chat-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .chat-thread-pane { border-left: 1px solid var(--chat-line); }
@@ -154,6 +171,9 @@ body.has-chat #tab-chat.active,
   .chat-tab, .chat-tab[data-view="thread"] { grid-template-columns: minmax(0, 1fr); }
   .chat-tab:not([data-view="list"]) .chat-list, .chat-tab[data-view="list"] .chat-channel-pane { display: none; }
   .chat-tab .chat-back { display: inline-flex; }
+  .chat-tab[data-view="waiting"] .chat-facts { display: none; }
+  .chat-waiting-title { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+  .chat-waiting-on { grid-column: 1; grid-row: auto; margin-top: 4px; }
   .chat-post-tools { opacity: 1; }
 }
 

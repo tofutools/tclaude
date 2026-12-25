@@ -171,6 +171,8 @@ themselves. The tab's badge counts the threads that wait for you.
   its thread. Esc closes it.
 - Older posts load as you scroll up. While you read further up, new posts do not
   move the page; **↓ New posts** goes to them.
+- **Waiting for you**, above the channels, lists the open questions to you, the
+  longest waiting first, and under them those that wait for somebody else.
 - Automatic notices are folded into one line. One that names somebody is not.
 - A channel and a thread have addresses of their own, by id, so a link still
   works after a rename.

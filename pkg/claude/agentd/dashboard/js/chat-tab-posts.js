@@ -31,7 +31,7 @@ function PostText({ post }) {
   }, [post]);
 }
 
-function Avatar({ post }) {
+export function Avatar({ post }) {
   const { initials, look } = authorLook(post.author, post.author_name);
   return html`<span class=${`chat-avatar chat-avatar-${look}`} aria-hidden="true">${initials}</span>`;
 }

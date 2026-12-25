@@ -17,6 +17,7 @@ export function createChatAPI({ fetchImpl } = {}) {
     ...(changedAfter !== undefined ? { changed_after: changedAfter } : {}),
   });
   return {
+    waiting: async () => { const { waiting, more } = await get('waiting'); return { rows: waiting || [], more: !!more }; },
     channels: async () => (await get('channels')).channels || [],
     history: async (channel, at) => {
       const answer = await get('history', { channel, ...page(at) });

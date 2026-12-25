@@ -25,6 +25,10 @@ async function setup(t, { actions = noActions, channel = {} } = {}) {
     api: {
       channels: async () => [topic, { ...main, ...channel }],
       history: async (id) => ({ channel: { ...(id === 'ch_1' ? main : topic), ...channel }, posts: id === 'ch_1' ? posts : [], more: false }),
+      waiting: async () => ({ more: false, rows: [
+        { ...waits, updated_at: at(20), channel: main, first: posts[1] },
+        { ...waits, thread: 'po_9', waits_for: { id: 'agt_b', name: 'bob' }, updated_at: at(30), channel: { id: 'dm_1', kind: 'direct', name: 'bob' }, first: post(9), question: post(12, { body: 'And now?' }) },
+      ] }),
       thread: async () => ({ channel: main, first: posts[1], posts: [post(4, { body: 'a reply', thread: 'po_2' })], more: false }),
     },
     live: { isOpen: () => true, start() {}, stop() {} },
@@ -41,7 +45,7 @@ async function setup(t, { actions = noActions, channel = {} } = {}) {
 
 test('the list, the channel and a thread beside it', async (t) => {
   const { harness, said, settle, root, mounted } = await setup(t);
-  const links = [...root.querySelectorAll('.chat-channel')];
+  const links = [...root.querySelectorAll('.chat-group .chat-channel')];
   assert.deepEqual(links.map((a) => [a.textContent.replace(/\s/g, ''), a.getAttribute('href'), a.getAttribute('aria-current')]),
     [['#web', '/chat/ch_1', 'page'], ['#bugs', '/chat/ch_2', null]]);
   assert.match(root.querySelector('.chat-facts').textContent, /^open · 2 members$/);
@@ -71,7 +75,7 @@ test('a click that the browser should open elsewhere is left to it', async (t) =
   const { harness, state, root, mounted } = await setup(t);
   const event = new harness.window.Event('click', { bubbles: true, cancelable: true });
   event.ctrlKey = true;
-  await harness.act(() => root.querySelectorAll('.chat-channel')[1].dispatchEvent(event));
+  await harness.act(() => root.querySelectorAll('.chat-group .chat-channel')[1].dispatchEvent(event));
   assert.equal(event.defaultPrevented, false);
   assert.equal(state.open.value.channel, 'ch_1');
   await mounted.unmount();
@@ -130,10 +134,10 @@ test('a post that was refused stays in the field, and a draft waits in its chann
   await settle();
   assert.equal(box().value, 'keep me');
   assert.match(root.querySelector('.chat-composer [role="alert"]').textContent, /no such name/);
-  await harness.act(() => root.querySelectorAll('.chat-channel')[1].click());
+  await harness.act(() => root.querySelectorAll('.chat-group .chat-channel')[1].click());
   await settle();
   assert.equal(box().value, '');
-  await harness.act(() => root.querySelectorAll('.chat-channel')[0].click());
+  await harness.act(() => root.querySelectorAll('.chat-group .chat-channel')[0].click());
   await settle();
   assert.equal(box().value, 'keep me');
   await mounted.unmount();
@@ -168,7 +172,7 @@ test('the field is still busy when its channel is opened again, and empties when
   await type(harness, box(), 'on its way');
   await press(harness, box(), 'Enter');
   for (const row of [1, 0]) {
-    await harness.act(() => root.querySelectorAll('.chat-channel')[row].click());
+    await harness.act(() => root.querySelectorAll('.chat-group .chat-channel')[row].click());
     await settle();
   }
   assert.equal(getByRole(root.querySelector('.chat-channel-pane'), 'button', { name: 'Sending…' }).disabled, true);
@@ -189,9 +193,27 @@ test('no name is taken while a post is on its way, and a failure is told after l
   assert.equal(root.querySelectorAll('.chat-names li').length, 0);
   await harness.act(() => box.dispatchEvent(new harness.window.Event('click', { bubbles: true })));
   assert.equal(root.querySelectorAll('.chat-names li').length, 0);
-  await harness.act(() => root.querySelectorAll('.chat-channel')[1].click());
+  await harness.act(() => root.querySelectorAll('.chat-group .chat-channel')[1].click());
   await harness.act(() => fail(new Error('down')));
   await settle();
   assert.match(told[0], /# web\) was not confirmed/);
+  await mounted.unmount();
+});
+
+test('what waits for the operator is listed first, and opens its thread', async (t) => {
+  const { harness, said, settle, root, mounted } = await setup(t);
+  const entry = root.querySelector('.chat-channel-waiting');
+  assert.match(entry.textContent, /Waiting for you\s*1/);
+  await harness.act(() => entry.click());
+  await settle();
+  assert.deepEqual(said.at(-1), [{ tab: 'chat', selection: 'waiting' }, false]);
+  assert.equal(entry.getAttribute('aria-current'), 'page');
+  const [yours, others] = [...root.querySelectorAll('.chat-waiting-row')];
+  assert.match(yours.textContent, /ask @bob.*# web · ann/s);
+  assert.match(others.textContent, /And now\?.*Direct message · ann.*bob/s);
+  await harness.act(() => yours.querySelector('button').click());
+  await settle();
+  assert.deepEqual(said.at(-1), [{ tab: 'chat', selection: 'ch_1', item: 'po_2' }, false]);
+  assert.match(root.querySelector('.chat-thread-pane').textContent, /a reply/);
   await mounted.unmount();
 });

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  authorLook, canDelete, canEdit, mentionChoices, mentionQuery, putMention, channelTree, chatLocation, firstChannel, mentionParts, takePosts, threadStatus, timeline, waitsForYou,
+  authorLook, canDelete, canEdit, mentionChoices, mentionQuery, putMention, channelTree, chatLocation, firstChannel, mentionParts, takePosts, postTitle, threadStatus, timeline, waitedFor, waitsForYou,
 } from '../dashboard/js/chat-tab-model.js';
 
 const post = (seq, extra = {}) => ({
@@ -102,4 +102,11 @@ test('the operator changes their own posts and deletes any, but no notice is cha
   const mine = { author: 'operator' };
   assert.deepEqual([canEdit(mine), canEdit({ author: 'agt_1' }), canEdit({ ...mine, source: 'cron' }), canEdit({ ...mine, deleted_at: 'x' })], [true, false, false, false]);
   assert.deepEqual([canDelete({ author: 'agt_1' }), canDelete({ ...mine, deleted_at: 'x' })], [true, false]);
+});
+
+test('a waiting thread is told in one line, without markup, and for how long', () => {
+  assert.equal(postTitle('\n## **Which** [layout](http://x)?\nmore'), 'Which layout?');
+  const now = Date.parse('2026-06-16T10:00:00Z');
+  const ago = (minutes) => waitedFor(new Date(now - minutes * 60000).toISOString(), now);
+  assert.deepEqual([0, 12, 90, 47 * 60, 49 * 60].map(ago), ['just now', '12 min', '1 h', '47 h', '2 days']);
 });
