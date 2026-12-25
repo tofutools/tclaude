@@ -351,6 +351,21 @@ func ClearProcessAgentDispatchOutputs(runID, commandID string) error {
 	return err
 }
 
+// ProcessAgentReportApplied says whether the run took the report recorded for
+// a command. A dispatch records at most one report, and the run writes this
+// evidence in the same commit that applies it.
+func ProcessAgentReportApplied(runID, commandID string) (bool, error) {
+	d, err := Open()
+	if err != nil {
+		return false, err
+	}
+	var applied bool
+	err = d.QueryRow(`SELECT EXISTS (SELECT 1 FROM process_run_events
+		WHERE run_id = ? AND kind = 'agent_reported'
+			AND json_extract(payload_json, '$.observation.commandId') = ?)`, runID, commandID).Scan(&applied)
+	return applied, err
+}
+
 // ListProcessRunIDsWithAgentCommands returns one page of live runs whose
 // checkpoint holds at least one outstanding agent command. It is the
 // rediscovery source for a dispatch row lost between a planning commit and its

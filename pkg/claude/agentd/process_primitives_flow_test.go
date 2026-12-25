@@ -291,6 +291,69 @@ func TestProcessStepOutputs_PassOnToLaterPrompts(t *testing.T) {
 	}, outputs, "the run view shows what each step reported")
 }
 
+// Scenario: between storing a report and applying it, something else settles
+// the attempt. When that was a dispatch pass applying this same report, the
+// performer is told it was accepted and later steps keep its outputs. When a
+// person settled the attempt, the report is refused and its outputs are gone.
+func TestProcessReport_SettledBetweenStoringAndApplying(t *testing.T) {
+	const devConv = "rdev-1111-2222-3333-4444"
+	start := func(t *testing.T, runID string) (*testharness.Flow, int) {
+		f, root := processRuntimeFlow(t)
+		g := f.HaveGroup("crew")
+		havePerformerAgent(t, f, "crew", devConv, "alice", "dev", "idle")
+		dev := func(prompt string) *model.Performer {
+			return agentStep(prompt, func(p *model.Performer) { p.Role = "dev" })
+		}
+		view := startPerformerRun(t, f, root, runID, chainTemplate("race", []string{"plan", "build"}, map[string]model.Node{
+			"plan":  {Performer: dev("Plan the change."), Captures: []string{"plan"}},
+			"build": {Performer: dev("Build this plan:\n{{ outputs.plan }}")},
+		}), groupScope(g))
+		_, attempt, _ := commandFor(t, view, "plan")
+		return f, attempt
+	}
+	report := func(runID string, attempt int) map[string]any {
+		return map[string]any{"runId": runID, "nodeId": "plan", "attempt": attempt, "outcome": "succeeded", "note": "add a filter"}
+	}
+	planOutputs := func(t *testing.T, f *testharness.Flow, runID string) map[string]string {
+		for _, performer := range showPerformerRun(t, f, runID).Performers {
+			if performer.NodeID == "plan" {
+				return performer.Outputs
+			}
+		}
+		t.Fatal("no performer for plan")
+		return nil
+	}
+
+	t.Run("by a pass that applied this report", func(t *testing.T) {
+		const runID = "run_report_pass"
+		f, attempt := start(t, runID)
+		agentd.SetProcessReportRecordedForTest(t, agentd.SweepProcessAgentDispatchesForTest)
+		rec := reportAs(t, f, devConv, report(runID, attempt))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		assert.Contains(t, rec.Body.String(), `"status":"accepted"`)
+		agentd.WaitForProcessDispatchForTest()
+
+		assert.Equal(t, map[string]string{"plan": "add a filter"}, planOutputs(t, f, runID))
+		kinds, _ := performerEventKinds(t, f, runID)
+		assert.Equal(t, 1, countKind(kinds, "agent_reported"), "applied once: %v", kinds)
+	})
+
+	t.Run("by a person", func(t *testing.T) {
+		const runID = "run_report_person"
+		f, attempt := start(t, runID)
+		agentd.SetProcessReportRecordedForTest(t, func() {
+			settled := processRuntimeRequest(t, f, http.MethodPost, "/v1/process/runs/"+runID+"/record-outcome", map[string]any{
+				"nodeId": "plan", "outcome": "succeeded", "note": "done by hand",
+			})
+			require.Less(t, settled.Code, 300, settled.Body.String())
+		})
+		rec := reportAs(t, f, devConv, report(runID, attempt))
+		assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+		assert.Contains(t, rec.Body.String(), "process_report_stale")
+		assert.Empty(t, planOutputs(t, f, runID), "outputs of a report the run did not take")
+	})
+}
+
 // Scenario: the new fields validate: lead is a selector like the others,
 // sameAs and differentFrom name other agent steps and do not contradict,
 // an assignee leaves no room for a constraint, outputs are declared once and
