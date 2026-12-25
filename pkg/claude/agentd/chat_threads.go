@@ -58,8 +58,11 @@ func resolveChatPost(r *http.Request, by chatCaller, id string) (*db.ChatPost, *
 	return p, c, nil
 }
 
-// chatMentions resolves whom the caller's post names.
+// chatMentions resolves whom the caller's post names, if it can be a post.
 func chatMentions(r *http.Request, by chatCaller, body string, c *db.ChatChannel) (named, unresolved []string, err error) {
+	if err := db.CheckChatBody(body); err != nil {
+		return nil, nil, err
+	}
 	return resolveChatMentions(body, c, func() bool {
 		return by.operator() || silentAgentAllows(r, by.Conv, PermChatMentionAll, chatContext(c))
 	})
@@ -112,13 +115,21 @@ func handleChatPost(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	if !c.ReadOnly() && !requireChatPost(w, r, by, c) {
 		return
 	}
-	named, unresolved, err := chatMentions(r, by, body.Body, c)
+	// A retry only asks for the post from before, whoever has left since.
+	retry, err := db.ChatKeyUsed(c.ID, by.ID, body.Key)
 	if err != nil {
 		writeChatError(w, err)
 		return
 	}
+	var named, unresolved []string
+	if !retry {
+		if named, unresolved, err = chatMentions(r, by, body.Body, c); err != nil {
+			writeChatError(w, err)
+			return
+		}
+	}
 	ask := ""
-	if body.Ask != "" {
+	if body.Ask != "" && !retry {
 		if ask, err = resolveChatParticipant(body.Ask, c); err != nil {
 			writeChatError(w, err)
 			return

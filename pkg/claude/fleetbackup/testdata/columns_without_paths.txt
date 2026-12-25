@@ -288,6 +288,7 @@ chat_posts.source
 chat_read.channel_id
 chat_read.participant
 chat_read.root_id
+chat_threads.asked_in
 chat_threads.channel_id
 chat_threads.root_id
 chat_threads.state

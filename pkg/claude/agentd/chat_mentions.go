@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"unicode"
 	"unicode/utf8"
 
@@ -35,6 +36,35 @@ func chatParticipantName(id string) string {
 		}
 	}
 	return id
+}
+
+// chatNames resolves names in one channel, for one post: who can read the
+// channel is asked once for each.
+type chatNames struct {
+	channel *db.ChatChannel
+	// roster has the names folded.
+	roster []chatParticipant
+	reads  map[string]bool
+}
+
+func newChatNames(c *db.ChatChannel) (*chatNames, error) {
+	roster, err := chatRoster(c)
+	if err != nil {
+		return nil, err
+	}
+	for i := range roster {
+		roster[i].Name = chatFold(roster[i].Name)
+	}
+	return &chatNames{channel: c, roster: roster, reads: map[string]bool{}}, nil
+}
+
+func (n *chatNames) canRead(id string) bool {
+	can, asked := n.reads[id]
+	if !asked {
+		can = chatCanRead(id, n.channel)
+		n.reads[id] = can
+	}
+	return can
 }
 
 // chatRoster lists who can be named in the channel by name: the members and
@@ -102,17 +132,17 @@ func chatNameEnds(rest string) bool {
 	return !word(r)
 }
 
-// chatNamed finds the participant at the start of text, which follows an "@".
-// The longest name wins; with several of the same name it is nobody.
-func chatNamed(text string, roster []chatParticipant, c *db.ChatChannel) (id string, length int) {
+// find finds the participant at the start of text, which is folded and follows
+// an "@". The longest name wins; with several of the same name it is nobody.
+func (n *chatNames) find(text string) (id string, length int) {
 	if m := chatAgentIDPattern.FindString(text); m != "" && chatNameEnds(text[len(m):]) {
-		if chatCanRead(m, c) {
+		if n.canRead(m) {
 			return m, len(m)
 		}
 		return "", len(m)
 	}
-	for _, p := range roster {
-		name := chatFold(p.Name)
+	for _, p := range n.roster {
+		name := p.Name
 		if len(name) < length || !strings.HasPrefix(text, name) || !chatNameEnds(text[len(name):]) {
 			continue
 		}
@@ -123,14 +153,14 @@ func chatNamed(text string, roster []chatParticipant, c *db.ChatChannel) (id str
 			id = ""
 		}
 	}
-	if id != "" && !chatCanRead(id, c) {
+	if id != "" && !n.canRead(id) {
 		return "", length
 	}
 	return id, length
 }
 
 var (
-	chatFencePattern = regexp.MustCompile("^ {0,3}(```+|~~~+)")
+	chatFencePattern = regexp.MustCompile("^ {0,3}(?:(```+)[^`]*|(~~~+).*)$")
 	chatWordPattern  = regexp.MustCompile(`^[\p{L}][\p{L}\p{N}_-]*`)
 )
 
@@ -140,17 +170,19 @@ func chatPlainText(body string) string {
 	var out strings.Builder
 	fence := ""
 	for line := range strings.Lines(body) {
+		line = strings.TrimRight(line, "\r\n")
 		if m := chatFencePattern.FindStringSubmatch(line); m != nil {
+			mark := m[1] + m[2]
 			if fence == "" {
-				fence = m[1]
-			} else if strings.HasPrefix(m[1], fence) {
+				fence = mark
+			} else if strings.HasPrefix(mark, fence) && strings.HasSuffix(strings.TrimRight(line, " \t"), mark) {
 				fence = ""
 			}
 			out.WriteByte('\n')
 			continue
 		}
 		if fence == "" {
-			out.WriteString(line)
+			out.WriteString(line + "\n")
 		}
 	}
 	text := out.String()
@@ -193,10 +225,11 @@ func resolveChatMentions(body string, c *db.ChatChannel, everyone func() bool) (
 	if !strings.Contains(body, "@") {
 		return nil, nil, nil
 	}
-	roster, err := chatRoster(c)
+	names, err := newChatNames(c)
 	if err != nil {
 		return nil, nil, err
 	}
+	everyone = sync.OnceValue(everyone)
 	text := chatFold(chatPlainText(body))
 	prev := ' '
 	for len(text) > 0 {
@@ -207,14 +240,18 @@ func resolveChatMentions(body string, c *db.ChatChannel, everyone func() bool) (
 		if r != '@' || before == '_' || before == '/' || before == '.' || before == '@' || before == '`' || unicode.IsLetter(before) || unicode.IsDigit(before) {
 			continue
 		}
-		id, length := chatNamed(text, roster, c)
-		if length == 0 {
-			if m := chatWordPattern.FindString(text); m != "" && chatNameEnds(text[len(m):]) {
-				length = len(m)
-				if m == db.ChatEveryone && everyone() {
-					id = m
-				}
+		id, length := "", 0
+		word := chatWordPattern.FindString(text)
+		if !chatNameEnds(text[len(word):]) {
+			word = ""
+		}
+		if word == db.ChatEveryone {
+			// Reserved, whatever an agent is called.
+			if length = len(word); everyone() {
+				id = word
 			}
+		} else if id, length = names.find(text); length == 0 {
+			length = len(word)
 		}
 		if length == 0 {
 			continue
@@ -236,11 +273,11 @@ func resolveChatMentions(body string, c *db.ChatChannel, everyone func() bool) (
 // agent id or operator, with or without the "@".
 func resolveChatParticipant(ref string, c *db.ChatChannel) (string, error) {
 	name := chatFold(strings.TrimPrefix(strings.TrimSpace(ref), "@"))
-	roster, err := chatRoster(c)
+	names, err := newChatNames(c)
 	if err != nil {
 		return "", err
 	}
-	id, length := chatNamed(name, roster, c)
+	id, length := names.find(name)
 	if id != "" && length == len(name) {
 		return id, nil
 	}

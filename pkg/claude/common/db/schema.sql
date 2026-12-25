@@ -2921,7 +2921,7 @@ CREATE TABLE chat_threads (
 	updated_by TEXT NOT NULL DEFAULT '',
 	updated_at INTEGER NOT NULL,
 	version    INTEGER NOT NULL
-) STRICT;
+, asked_in TEXT NOT NULL DEFAULT '') STRICT;
 
 CREATE INDEX idx_chat_threads_channel ON chat_threads(channel_id, version);
 

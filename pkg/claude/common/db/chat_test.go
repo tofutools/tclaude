@@ -448,6 +448,27 @@ func TestChatEditAndDelete(t *testing.T) {
 	again, err := DeleteChatPost(p.ID, "agt_1")
 	require.NoError(t, err)
 	assert.Equal(t, gone, again)
+	// Also a question asked in an answer, or one that others remarked on.
+	root := post(t, main.ID, "", "agt_1", "root")
+	ask := func(replyTo string) *ChatPost {
+		q, _, err := AddChatPost(NewChatPost{ChannelID: main.ID, ReplyTo: replyTo, Author: "agt_1", Body: "?", WaitsFor: "agt_2"})
+		require.NoError(t, err)
+		return q
+	}
+	inThread, top := ask(root.ID), ask("")
+	remark := post(t, main.ID, top.ID, "agt_3", "hm")
+	_, err = DeleteChatPost(remark.ID, "agt_3")
+	require.NoError(t, err)
+	waiting, err = ListChatWaiting("agt_2")
+	require.NoError(t, err)
+	assert.Len(t, waiting, 2, "a remark did not ask")
+	for _, q := range []*ChatPost{inThread, top} {
+		_, err = DeleteChatPost(q.ID, "agt_1")
+		require.NoError(t, err)
+	}
+	waiting, err = ListChatWaiting("")
+	require.NoError(t, err)
+	assert.Empty(t, waiting)
 	var invalid *ChatInvalidError
 	_, err = EditChatPost(p.ID, "back", nil)
 	require.ErrorAs(t, err, &invalid)

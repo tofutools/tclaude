@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -157,6 +158,9 @@ func TestChatMentions(t *testing.T) {
 		"a ` tick, @bob":                   {named: []string{"bob"}},
 		"@ann talks to herself":            {},
 		"@channel stop":                    {unresolved: []string{"@channel"}},
+		"```x := 1``` @bob please":         {named: []string{"bob"}},
+		"```go\n@bob\n``` x\n@bob\n```":    {},
+		"~~~\n@bob\n~~~\n@operator":        {named: []string{"operator"}},
 		"@media rule":                      {unresolved: []string{"@media"}},
 	} {
 		got := h.say(chatAnn, text)
@@ -177,9 +181,35 @@ func TestChatMentions(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, db.AddAgentGroupOwner(g.ID, chatAnn, "test"))
 	assert.Equal(t, []string{"channel"}, h.say(chatAnn, "@channel").names())
+	// An agent of that name does not take it over.
+	const mimic = "chat-mimic-aaaa-bbbb-cccc-000000000007"
+	h.f.HaveConvWithTitle(mimic, "channel")
+	h.f.HaveMember("alpha", mimic)
+	all := h.say("", "@channel")
+	require.Len(t, all.Mentioned, 1)
+	assert.Equal(t, "channel", all.Mentioned[0].ID)
+	// The same name many times is one question, and a text that is too long
+	// is refused before its names are looked at.
+	started := time.Now()
+	assert.Equal(t, []string{"bob"}, h.say(chatAnn, strings.Repeat("@bob ", 13000)).names())
+	assert.Equal(t, http.StatusBadRequest, h.post(chatAnn, "ch:alpha", strings.Repeat("@bob ", 14000)).Code)
+	assert.Less(t, time.Since(started), 10*time.Second)
 	// Whoever cannot read the channel is not named in it.
 	require.NoError(t, db.SetAgentPermissionOverride(chatBob, agentd.PermChatRead, db.PermEffectDeny, "test"))
 	assert.Equal(t, []string{"@bob"}, h.say(chatAnn, "@bob").Unresolved)
+}
+
+// Scenario: a script repeats a question after the one it asks has left. It
+// gets its first post back.
+func TestChatRetryOfAQuestionOutlivesTheOneAsked(t *testing.T) {
+	h := newChatFlow(t)
+	body := map[string]any{"channel": "ch:alpha", "body": "Ready @bob?", "ask": "bob", "key": "k1"}
+	first := h.send(chatAnn, body)
+	require.NoError(t, db.SetAgentPermissionOverride(chatBob, agentd.PermChatRead, db.PermEffectDeny, "test"))
+	again := h.send(chatAnn, body)
+	assert.Equal(t, first.ID, again.ID)
+	body["key"] = "k2"
+	assert.NotEqual(t, http.StatusOK, h.call(chatAnn, http.MethodPost, "/v1/chat/posts", body).Code)
 }
 
 // Scenario: an author corrects a post and later removes it. Others cannot,

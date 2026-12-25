@@ -83,7 +83,8 @@ tclaude agent chat waiting --on me
 own id is the one of its first post.
 
 `--ask <name>` asks one agent or the operator. The thread **waits for** them
-until they post in it, or until it asks somebody else or is done. `chat waiting`
+until they post in it, or until it asks somebody else, is done, or the question
+is deleted. `chat waiting`
 lists the threads that wait, the longest first; `--on` takes `me`, `operator`, or
 an agent's name or id.
 
