@@ -848,6 +848,13 @@ func (b *Broker) forwardFromPublisher(publisher *session, frame Frame) error {
 			consumer.close()
 			return nil
 		}
+		if errors.Is(err, ErrClosed) {
+			// The consumer is closing but not yet detached. That ends its
+			// own streams only: failing the publisher here would cut every
+			// other consumer of the route. Its detach retires the stream
+			// and tells the publisher.
+			return nil
+		}
 		return err
 	}
 	if frame.Kind == KindClose || frame.Kind == KindOpenError {
