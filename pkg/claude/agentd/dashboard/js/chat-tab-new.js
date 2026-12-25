@@ -6,13 +6,15 @@ import htm from 'htm';
 import { peopleOf } from './chat-tab-model.js';
 import { groupMembers, groupsForPicker } from './message-access-dialog-model.js';
 import { GroupCombobox } from './group-picker.js';
+import { shellConfirmDiscard } from './shell-state.js';
 import { Dialog } from './ui-dialog.js';
 import { Button, Check, Input } from './ui-components.js';
 
 const html = htm.bind(h);
 
 export function NewChannelDialog({ snapshot, group: suggested = '', onCreate, onClose }) {
-  const groups = groupsForPicker(snapshot);
+  const archived = new Set((snapshot?.groups || []).filter((entry) => entry.archived).map((entry) => entry.name));
+  const groups = groupsForPicker(snapshot).filter((name) => !archived.has(name));
   const [form, setForm] = useState({ group: suggested || (groups.length === 1 ? groups[0] : ''), name: '', description: '', private: false });
   const [invited, setInvited] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -40,7 +42,7 @@ export function NewChannelDialog({ snapshot, group: suggested = '', onCreate, on
     void submit();
   };
   return html`<${Dialog} id="chat-new-channel" dialogClass="cron-create-modal" title="New channel" onClose=${onClose} onSubmitHotkey=${submit}
-    busy=${busy} dirty=${!!(form.name || form.description)} initialFocusRef=${nameRef} error=${error} cancel="Cancel"
+    busy=${busy} dirty=${!!(form.name || form.description || invited.length)} confirmDiscard=${shellConfirmDiscard} initialFocusRef=${nameRef} error=${error} cancel="Cancel"
     footer=${html`<${Button} variant="primary" disabled=${busy || !ready} busy=${busy} onClick=${submit}>${busy ? 'Creating…' : 'Create'}<//>`}>
     <div class="cron-create-row"><span class="cron-create-label">Group</span>
       <${GroupCombobox} groups=${groups} value=${form.group} onChange=${(group) => { set({ group }); setInvited([]); }} disabled=${busy} ariaLabel="Group of the new channel" /></div>

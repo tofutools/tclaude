@@ -7,7 +7,7 @@ import { AsyncLoadState } from './async-load-state.js';
 import { ChannelMark } from './chat-tab-list.js';
 import { Composer } from './chat-tab-composer.js';
 import { PostList, PostRow, ThreadStatus } from './chat-tab-posts.js';
-import { canWrite, directWith, isDirect, OPERATOR } from './chat-tab-model.js';
+import { canWrite, directWith, isDirect, OPERATOR, ownKey } from './chat-tab-model.js';
 import { Button } from './ui-components.js';
 
 const html = htm.bind(h);
@@ -40,11 +40,11 @@ export function channelFacts(channel, snapshot) {
 function Bottom({ channel, thread = '', placeholder, writing, endRef }) {
   if (!channel) return null;
   if (!canWrite(channel)) {
-    const { text } = writing.drafts.of(thread || channel.id).value;
+    const { text } = writing.drafts.of(thread || ownKey(channel)).value;
     return html`<div class="chat-read-only">This channel is archived. It can be read, not written in.
       ${text.trim() && html`<div class="chat-unsent">Not confirmed: <span>${text}</span></div>`}</div>`;
   }
-  return html`<${Composer} channel=${channel.id} thread=${thread} placeholder=${placeholder} ...${writing} onSend=${() => endRef.current?.()} />`;
+  return html`<${Composer} at=${thread || ownKey(channel)} focusNow=${!thread && isDirect(channel) && !channel.version} channel=${channel.id} thread=${thread} placeholder=${placeholder} ...${writing} onSend=${() => endRef.current?.()} />`;
 }
 
 export function ChannelPane({ channel, feed, fresh, snapshot, openThread, onThread, onBack, onRetry, writing, online }) {

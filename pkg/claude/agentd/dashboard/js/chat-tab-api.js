@@ -31,8 +31,8 @@ export function createChatAPI({ fetchImpl } = {}) {
     channels: async () => (await get('channels')).channels || [],
     history: async (channel, at) => {
       const answer = await get('history', { channel, ...page(at) }).catch((error) => {
-        // A direct message that nobody has written in yet.
-        if (error.status !== 404 || !directWith(channel)) throw error;
+        // A direct message with an agent that nobody has written in yet.
+        if (error.status !== 404 || !directWith(channel).startsWith('agt_')) throw error;
         return { channel: { id: channel, address: channel, kind: 'direct', private: true, name: '', version: 0, last_seq: 0 } };
       });
       return { ...answer, posts: answer.posts || [] };

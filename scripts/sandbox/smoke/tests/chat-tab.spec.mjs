@@ -413,11 +413,21 @@ test('a direct message is started from the list, and has its own address after t
   await expect(page).toHaveURL(/\/chat\/dm:agt_/);
   await expect(page.locator('.chat-channel-pane .chat-title')).toContainText('checkout-ui');
   await expect(page.getByText('Nothing here yet.')).toBeVisible();
-  await field(page).fill('Do you have a minute?');
-  await field(page).press('Enter');
-  await expect(page).toHaveURL(/\/chat\/ch_/);
-  await expect(page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'Do you have a minute?' })).toHaveCount(1);
+  // It has the focus, and keeps it, with what is typed next, when the address changes.
+  await expect(field(page)).toBeFocused();
+  let slow = true;
+  await page.route('**/v1/chat/channels*', async (route) => { if (slow) await new Promise((resolve) => { setTimeout(resolve, 600); }); await route.continue(); });
+  await page.keyboard.type('Do you have a minute?');
+  await page.keyboard.press('Enter');
   await expect(field(page)).toHaveValue('');
+  await expect(field(page)).toBeEditable();
+  await page.keyboard.type('It is about');
+  await expect(page).toHaveURL(/\/chat\/ch_/);
+  slow = false;
+  await page.keyboard.type(' the form');
+  await expect(field(page)).toHaveValue('It is about the form');
+  await field(page).fill('');
+  await expect(page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'Do you have a minute?' })).toHaveCount(1);
   const row = page.locator('.chat-direct .chat-channel').filter({ hasText: 'checkout-ui' });
   await expect(row).toHaveAttribute('aria-current', 'page');
   // Picked again, it is the same one.

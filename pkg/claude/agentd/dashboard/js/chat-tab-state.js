@@ -119,13 +119,27 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     return reading;
   };
 
-  // settle opens a channel when none is, which corrects the address.
   // idOf is a channel's id, also for a direct message that is named by whom it is
   // with. One without a first post has no other name.
   const idOf = (channel) => (directWith(channel) && list.peek().channels.find((entry) => entry.address === channel)?.id) || channel;
-  const settle = () => {
+  // rename gives the open direct message its channel's id, once it has one. The
+  // same posts stay open: only the name of what is open changes.
+  const rename = () => {
     const { channel, thread } = open.peek();
-    if (idOf(channel) !== channel) show({ channel, thread }, { correction: true });
+    if (!directWith(channel)) return;
+    const loaded = channelFeed.peek()?.view.peek().channel?.id;
+    const id = list.peek().channels.some((entry) => entry.id === loaded) ? loaded : idOf(channel);
+    if (id === channel) return;
+    // Whatever is there came while it was open.
+    fresh.value ??= { after: 0, upTo: 0 };
+    open.value = { channel: id, thread };
+    remember.set(id);
+    announce(chatLocation(id, thread), true);
+    for (const feed of feeds()) if (feed.needsSync(versionNow())) void feed.sync(versionNow());
+  };
+  // settle opens a channel when none is, which corrects the address.
+  const settle = () => {
+    rename();
     if (open.peek().channel || page.peek()) return;
     const first = firstChannel(list.peek().channels, remember.get());
     if (first) show({ channel: first }, { correction: true });
