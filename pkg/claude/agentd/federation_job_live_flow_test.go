@@ -140,7 +140,7 @@ func TestFederation_JobsLiveFollowEncryptedReconnectDoesNotRerun(t *testing.T) {
 	require.Equal(t, "late", stderr.String())
 	finished := fedWaitJob(t, fh, q.ID)
 	require.Equal(t, j.WorkerID, finished.WorkerID)
-	require.Equal(t, "completed", finished.State)
+	require.Equal(t, "completed", finished.State, "result: %s", finished.Result)
 }
 
 func TestFederation_JobsFollowAPIRequiresFramesAndLeavesExitPending(t *testing.T) {
