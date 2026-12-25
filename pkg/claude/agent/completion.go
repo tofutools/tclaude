@@ -315,6 +315,7 @@ func completePermissionSlugs(_ *cobra.Command, _ []string, toComplete string) []
 			{"chat.read", "Read a group's open chat channels"},
 			{"chat.post", "Post in a group's open chat channels"},
 			{"chat.channels.create", "Make a chat channel in a group"},
+			{"chat.mention.all", "Name everybody in a chat channel with @channel"},
 			{"chat.channels.manage", "Rename, describe and archive a group's chat channels"},
 			{"taskboard.read", "Read a group's task board"},
 			{"taskboard.write", "Change a group's task board"},

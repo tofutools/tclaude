@@ -1,0 +1,291 @@
+package agent
+
+import (
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+
+	"github.com/GiGurra/boa/pkg/boa"
+	"github.com/spf13/cobra"
+
+	"github.com/tofutools/tclaude/pkg/common"
+)
+
+type chatNamed struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// chatThread is a thread's state.
+type chatThread struct {
+	Thread    string     `json:"thread"`
+	Replies   int        `json:"replies"`
+	LastSeq   int64      `json:"last_seq,omitempty"`
+	Done      bool       `json:"done"`
+	WaitsFor  *chatNamed `json:"waits_for,omitempty"`
+	UpdatedBy string     `json:"updated_by,omitempty"`
+	UpdatedAt string     `json:"updated_at,omitempty"`
+	Version   int64      `json:"version,omitempty"`
+}
+
+func (t chatThread) String() string {
+	out := ""
+	switch {
+	case t.Replies == 1:
+		out = "  1 reply"
+	case t.Replies > 1:
+		out = fmt.Sprintf("  %d replies", t.Replies)
+	}
+	if t.Done {
+		out += "  done"
+	}
+	if t.WaitsFor != nil {
+		out += "  waits for " + chatLine(t.WaitsFor.Name)
+	}
+	return out
+}
+
+// chatPosted is the daemon's answer to a post or an edit.
+type chatPosted struct {
+	ID         string      `json:"id"`
+	Seq        int64       `json:"seq"`
+	Thread     string      `json:"thread"`
+	ChannelID  string      `json:"channel_id"`
+	Address    string      `json:"address"`
+	Created    bool        `json:"created"`
+	Mentioned  []chatNamed `json:"mentioned"`
+	Unresolved []string    `json:"unresolved,omitempty"`
+}
+
+// printNames says whom the post names, and which @words name nobody.
+func (p chatPosted) printNames(stdout io.Writer) {
+	names := []string{}
+	for _, m := range p.Mentioned {
+		if m.ID == "channel" {
+			m.Name = "everybody in the channel"
+		}
+		names = append(names, chatLine(m.Name))
+	}
+	if len(names) > 0 {
+		fmt.Fprintf(stdout, "It names %s.\n", strings.Join(names, ", "))
+	}
+	for _, word := range p.Unresolved {
+		if word == "@channel" {
+			fmt.Fprintln(stdout, "@channel names nobody: it takes the permission chat.mention.all.")
+			continue
+		}
+		fmt.Fprintf(stdout, "%s names nobody: no agent here has that name, or more than one has. An agent's id works too (@agt_…).\n", chatLine(word))
+	}
+}
+
+type chatThreadParams struct {
+	Post string `pos:"true" help:"Any post in the thread (po_…)"`
+	ChatPageParams
+}
+
+func chatThreadCmd() *cobra.Command {
+	return boa.CmdT[chatThreadParams]{
+		Use: "thread", Short: "Read a thread: its first post and the newest page of answers",
+		Long: "Prints the thread's first post and a page of its answers, oldest at the top, with the command for the next page " +
+			"and the one to answer.",
+		ParamEnrich: common.DefaultParamEnricher(),
+		RunFunc: func(p *chatThreadParams, _ *cobra.Command, _ []string) {
+			chatExit(runChatThread(p, cliStdout, cliStderr))
+		},
+	}.ToCobra()
+}
+
+func runChatThread(p *chatThreadParams, stdout, stderr io.Writer) int {
+	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
+		return rc
+	}
+	q := p.query()
+	q.Set("post", p.Post)
+	var out struct {
+		Channel chatChannel `json:"channel"`
+		First   chatPost    `json:"first"`
+		Replies []chatPost  `json:"replies"`
+		More    bool        `json:"more"`
+	}
+	if err := DaemonGet("/v1/chat/threads?"+q.Encode(), &out); err != nil {
+		return chatFail(stderr, err)
+	}
+	if p.JSON {
+		return printJSON(stdout, out)
+	}
+	fmt.Fprintf(stdout, "Thread %s in ch:%s\n", out.First.ID, out.Channel.fullName())
+	printChatPost(stdout, out.First)
+	if out.More && p.After == nil {
+		fmt.Fprintln(stdout, "\n(older answers left out)")
+	}
+	for _, post := range out.Replies {
+		printChatPost(stdout, post)
+	}
+	if out.More {
+		p.printNext(stdout, "thread "+out.First.ID, out.Replies)
+	}
+	if !out.Channel.ReadOnly {
+		fmt.Fprintf(stdout, "\nAnswer: tclaude agent message %s --thread %s \"text\"\n", chatArg(out.Channel.Address), out.First.ID)
+	}
+	return rcOK
+}
+
+type chatWaitingParams struct {
+	On      string `long:"on" optional:"true" help:"Only threads that wait for this one: 'me', 'operator', an agent's name or id"`
+	Channel string `long:"in" optional:"true" help:"Only threads in this channel"`
+	JSON    bool   `long:"json" help:"Print as JSON"`
+}
+
+func chatWaitingCmd() *cobra.Command {
+	return boa.CmdT[chatWaitingParams]{
+		Use: "waiting", Short: "List the threads that wait for somebody's answer, the longest waiting first",
+		ParamEnrich: common.DefaultParamEnricher(),
+		RunFunc: func(p *chatWaitingParams, _ *cobra.Command, _ []string) {
+			chatExit(runChatWaiting(p, cliStdout, cliStderr))
+		},
+	}.ToCobra()
+}
+
+func runChatWaiting(p *chatWaitingParams, stdout, stderr io.Writer) int {
+	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
+		return rc
+	}
+	q := url.Values{}
+	if p.On != "" {
+		q.Set("on", strings.TrimPrefix(p.On, "@"))
+	}
+	if p.Channel != "" {
+		q.Set("channel", p.Channel)
+	}
+	var out struct {
+		Waiting []struct {
+			chatThread
+			Channel chatChannel `json:"channel"`
+			First   chatPost    `json:"first"`
+		} `json:"waiting"`
+		More bool `json:"more"`
+	}
+	if err := DaemonGet("/v1/chat/waiting?"+q.Encode(), &out); err != nil {
+		return chatFail(stderr, err)
+	}
+	if p.JSON {
+		return printJSON(stdout, out)
+	}
+	if len(out.Waiting) == 0 {
+		fmt.Fprintln(stdout, "No thread waits for an answer.")
+		return rcOK
+	}
+	for _, t := range out.Waiting {
+		text := []rune(chatLine(t.First.Body))
+		if len(text) > 100 {
+			text = append(text[:99], '…')
+		}
+		waits := ""
+		if t.WaitsFor != nil {
+			waits = chatLine(t.WaitsFor.Name)
+		}
+		fmt.Fprintf(stdout, "%s  %s  waits for %s since %s\n  %s\n", t.Thread, chatArg(t.Channel.Address), waits, chatTime(t.UpdatedAt), string(text))
+	}
+	if out.More {
+		fmt.Fprintln(stdout, "\nThere are more; narrow it with --on or --in.")
+	}
+	fmt.Fprintln(stdout, "\nRead one: tclaude agent chat thread <po_…>")
+	return rcOK
+}
+
+type chatDoneParams struct {
+	Thread string `pos:"true" help:"Any post in the thread (po_…)"`
+	JSON   bool   `long:"json" help:"Print as JSON"`
+}
+
+func chatDoneCmd(use, short string, done bool) *cobra.Command {
+	return boa.CmdT[chatDoneParams]{
+		Use: use, Short: short,
+		Long:        short + ". Whoever can post in the channel can. It waits for nobody afterwards.",
+		ParamEnrich: common.DefaultParamEnricher(),
+		RunFunc: func(p *chatDoneParams, _ *cobra.Command, _ []string) {
+			chatExit(runChatDone(p, done, cliStdout, cliStderr))
+		},
+	}.ToCobra()
+}
+
+func runChatDone(p *chatDoneParams, done bool, stdout, stderr io.Writer) int {
+	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
+		return rc
+	}
+	var t chatThread
+	if err := DaemonRequest(http.MethodPatch, "/v1/chat/threads", map[string]any{"thread": p.Thread, "done": done}, &t, DaemonOpts{}); err != nil {
+		return chatFail(stderr, err)
+	}
+	if p.JSON {
+		return printJSON(stdout, t)
+	}
+	state := "open"
+	if t.Done {
+		state = "done"
+	}
+	fmt.Fprintf(stdout, "The thread %s is %s.\n", t.Thread, state)
+	return rcOK
+}
+
+type chatPostEditParams struct {
+	Post string `pos:"true" help:"Your post (po_…)"`
+	Text string `pos:"true" help:"The new text, in place of all of the old"`
+	JSON bool   `long:"json" help:"Print as JSON"`
+}
+
+func chatPostEditCmd() *cobra.Command {
+	return boa.CmdT[chatPostEditParams]{
+		Use: "edit", Short: "Change the text of a post of yours",
+		Long:        "Replaces the text, and whom it names. The post is marked as edited; the old text is not kept.",
+		ParamEnrich: common.DefaultParamEnricher(),
+		RunFunc: func(p *chatPostEditParams, _ *cobra.Command, _ []string) {
+			chatExit(runChatPostEdit(p, cliStdout, cliStderr))
+		},
+	}.ToCobra()
+}
+
+func runChatPostEdit(p *chatPostEditParams, stdout, stderr io.Writer) int {
+	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
+		return rc
+	}
+	var out chatPosted
+	if err := DaemonRequest(http.MethodPatch, "/v1/chat/posts", map[string]any{"post": p.Post, "body": p.Text}, &out, DaemonOpts{}); err != nil {
+		return chatFail(stderr, err)
+	}
+	if p.JSON {
+		return printJSON(stdout, out)
+	}
+	fmt.Fprintf(stdout, "Changed #%d (%s) in %s.\n", out.Seq, out.ID, chatLine(out.Address))
+	out.printNames(stdout)
+	return rcOK
+}
+
+type chatPostDeleteParams struct {
+	Post string `pos:"true" help:"Your post (po_…)"`
+}
+
+func chatPostDeleteCmd() *cobra.Command {
+	return boa.CmdT[chatPostDeleteParams]{
+		Use: "delete", Short: "Delete a post of yours",
+		Long:        "Removes the text for good. The post stays as an empty marker, and answers to it stay.",
+		ParamEnrich: common.DefaultParamEnricher(),
+		RunFunc: func(p *chatPostDeleteParams, _ *cobra.Command, _ []string) {
+			chatExit(runChatPostDelete(p, cliStdout, cliStderr))
+		},
+	}.ToCobra()
+}
+
+func runChatPostDelete(p *chatPostDeleteParams, stdout, stderr io.Writer) int {
+	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
+		return rc
+	}
+	var out chatPosted
+	if err := DaemonRequest(http.MethodDelete, "/v1/chat/posts?"+url.Values{"post": {p.Post}}.Encode(), nil, &out, DaemonOpts{}); err != nil {
+		return chatFail(stderr, err)
+	}
+	fmt.Fprintf(stdout, "Deleted #%d (%s).\n", out.Seq, out.ID)
+	return rcOK
+}

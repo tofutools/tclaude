@@ -175,7 +175,9 @@ func TestChat_OffIsNoChat(t *testing.T) {
 	require.NoError(t, config.Save(&config.Config{}))
 	for _, who := range []string{"", chatAnn} {
 		for _, r := range [][2]string{{http.MethodGet, "/v1/chat/channels"}, {http.MethodPost, "/v1/chat/channels"},
-			{http.MethodPatch, "/v1/chat/channels"}, {http.MethodGet, "/v1/chat/history"}, {http.MethodPost, "/v1/chat/posts"}} {
+			{http.MethodPatch, "/v1/chat/channels"}, {http.MethodGet, "/v1/chat/history"}, {http.MethodPost, "/v1/chat/posts"},
+			{http.MethodPatch, "/v1/chat/posts"}, {http.MethodDelete, "/v1/chat/posts"}, {http.MethodGet, "/v1/chat/threads"},
+			{http.MethodPatch, "/v1/chat/threads"}, {http.MethodGet, "/v1/chat/waiting"}} {
 			rec := h.call(who, r[0], r[1], nil)
 			assert.Equal(t, http.StatusNotFound, rec.Code, r)
 			assert.Contains(t, rec.Body.String(), "feature_disabled")
@@ -375,11 +377,11 @@ func TestChat_CLI(t *testing.T) {
 	require.Zero(t, rc, errs)
 	assert.Contains(t, out, "Made ch:alpha/ui (ch_")
 	for i := range 5 {
-		out, errs, rc = h.cli(chatAnn, "message", "ch:ui", fmt.Sprintf("post %d\n\x1b[31mred", i+1), fmt.Sprint("key", i))
+		out, errs, rc = h.cli(chatAnn, "message", "ch:ui", fmt.Sprintf("post %d\n\x1b[31mred", i+1), "--key", fmt.Sprint("key", i))
 		require.Zero(t, rc, errs)
 	}
 	assert.Regexp(t, `^Posted in ch:alpha/ui: #5 \(po_[0-9a-f]{12}\)\.\n$`, out)
-	out, _, rc = h.cli(chatAnn, "message", "ch:ui", "post 5\n\x1b[31mred", "key4")
+	out, _, rc = h.cli(chatAnn, "message", "ch:ui", "post 5\n\x1b[31mred", "--key", "key4")
 	require.Zero(t, rc)
 	assert.Contains(t, out, "Already posted in ch:alpha/ui: #5")
 

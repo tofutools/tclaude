@@ -30,6 +30,7 @@ const (
 	PermChatPost           = "chat.post"
 	PermChatChannelsCreate = "chat.channels.create"
 	PermChatChannelsManage = "chat.channels.manage"
+	PermChatMentionAll     = "chat.mention.all"
 )
 
 // chatCaller is who a chat request comes from.

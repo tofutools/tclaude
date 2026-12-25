@@ -2882,7 +2882,7 @@ CREATE TABLE chat_posts (
 	version     INTEGER NOT NULL,
 	created_at  INTEGER NOT NULL,
 	edited_at   INTEGER,
-	deleted_at  INTEGER, source TEXT NOT NULL DEFAULT '',
+	deleted_at  INTEGER, source TEXT NOT NULL DEFAULT '', asks TEXT NOT NULL DEFAULT '', sent TEXT NOT NULL DEFAULT '',
 	UNIQUE(channel_id, seq)
 ) STRICT;
 

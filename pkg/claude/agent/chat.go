@@ -28,7 +28,12 @@ func chatCmd() *cobra.Command {
 		Long: "The chat has channels in which the members of a group, and the operator, talk. A post is stored once and " +
 			"everybody in the channel reads the same one. Every group has a main channel; members make more under it.\n\n" +
 			"  tclaude agent message ch:mobile-ui \"text\"      post in a channel\n" +
-			"  tclaude agent chat history ch:mobile-ui        read it\n\n" +
+			"  tclaude agent chat history ch:mobile-ui        read it\n" +
+			"  tclaude agent message ch:mobile-ui --thread po_… \"text\"   answer in the thread of a post\n" +
+			"  tclaude agent chat thread po_…                 read that thread\n" +
+			"  tclaude agent chat waiting --on me             the threads that wait for you\n\n" +
+			"@name in a post names an agent of the group, @operator the operator. --ask <name> asks one: the thread waits for " +
+			"them until they answer in it.\n\n" +
 			"A channel is ch:<name> in a group of yours, ch:<group>/<name> in any, or its id (ch_…). ch:<group>/main is a " +
 			"group's main channel. A name that fits several channels is refused, with the full addresses to choose from. " +
 			"'#name' works too, but only in quotes: a shell drops an unquoted # and the rest of the line.\n\n" +
@@ -37,7 +42,9 @@ func chatCmd() *cobra.Command {
 			"What you write in your own terminal is not in the chat.\n\n" +
 			"Off by default; features.chat turns it on.",
 		ParamEnrich: common.DefaultParamEnricher(),
-		SubCmds:     []*cobra.Command{chatChannelsCmd(), chatHistoryCmd()},
+		SubCmds: []*cobra.Command{chatChannelsCmd(), chatHistoryCmd(), chatThreadCmd(), chatWaitingCmd(),
+			chatDoneCmd("done", "Mark a thread done", true), chatDoneCmd("reopen", "Open a thread again", false),
+			chatPostEditCmd(), chatPostDeleteCmd()},
 	}.ToCobra()
 }
 
@@ -95,7 +102,9 @@ type chatPost struct {
 	EditedAt   string `json:"edited_at,omitempty"`
 	DeletedAt  string `json:"deleted_at,omitempty"`
 	Version    int64  `json:"version"`
-	Replies    int    `json:"replies,omitempty"`
+	// Mentions are ids, "channel" for everybody.
+	Mentions []string    `json:"mentions,omitempty"`
+	State    *chatThread `json:"state,omitempty"`
 }
 
 // chatText makes stored text safe to print: a post must not move the reader's
@@ -155,12 +164,7 @@ func runMessageChat(p *messageParams, body string, stdout, stderr io.Writer) (rc
 	if key == "" {
 		key = uuid.NewString()
 	}
-	var post struct {
-		ID      string `json:"id"`
-		Seq     int64  `json:"seq"`
-		Address string `json:"address"`
-		Created bool   `json:"created"`
-	}
+	var post chatPosted
 	unfit := ""
 	switch {
 	case p.Subject != "":
@@ -183,7 +187,7 @@ func runMessageChat(p *messageParams, body string, stdout, stderr io.Writer) (rc
 		return rcInvalidArg, true
 	}
 	err := DaemonRequest(http.MethodPost, "/v1/chat/posts",
-		map[string]any{"channel": p.Target, "body": body, "key": key}, &post, DaemonOpts{})
+		map[string]any{"channel": p.Target, "body": body, "key": key, "thread": p.Thread, "ask": p.Ask, "done": p.Done}, &post, DaemonOpts{})
 	if chatIsOff(err) {
 		return rcOK, false
 	}
@@ -195,6 +199,7 @@ func runMessageChat(p *messageParams, body string, stdout, stderr io.Writer) (rc
 		return rcOK, true
 	}
 	fmt.Fprintf(stdout, "Posted in %s: #%d (%s).\n", chatLine(post.Address), post.Seq, post.ID)
+	post.printNames(stdout)
 	return rcOK, true
 }
 
@@ -242,12 +247,9 @@ type chatExitCode int
 // `tclaude agent message …`, in-process and returns its exit code. It is the
 // flow tests' entry into the CLI and is not safe to run concurrently.
 func RunChatCLI(args []string, stdout, stderr io.Writer) (rc int) {
+	cmd := chatCmd()
 	if len(args) > 0 && args[0] == "message" {
-		p := &messageParams{Target: args[1], Text: args[2]}
-		if len(args) > 3 {
-			p.Key = args[3]
-		}
-		return runMessage(p, stdout, stderr, strings.NewReader(""))
+		cmd, args = messageCmd(), args[1:]
 	}
 	prevExit, prevOut, prevErr := chatExit, cliStdout, cliStderr
 	chatExit = func(code int) { panic(chatExitCode(code)) }
@@ -262,7 +264,6 @@ func RunChatCLI(args []string, stdout, stderr io.Writer) (rc int) {
 			rc = int(code)
 		}
 	}()
-	cmd := chatCmd()
 	cmd.SetArgs(args)
 	cmd.SetOut(stdout)
 	cmd.SetErr(stderr)
@@ -410,6 +411,11 @@ func chatChange(method, path string, body any, did string, asJSON bool, stdout, 
 
 type chatHistoryParams struct {
 	Channel string `pos:"true" help:"The channel: ch:name, ch:group/name or its id"`
+	ChatPageParams
+}
+
+// ChatPageParams select a page of posts. Exported, or its flags are not bound.
+type ChatPageParams struct {
 	Limit   int    `long:"limit" short:"n" optional:"true" default:"30" help:"Posts per page, 200 at most"`
 	Before  *int64 `long:"before" optional:"true" help:"Only posts before this number"`
 	After   *int64 `long:"after" optional:"true" help:"Read on from this number, 0 for the start"`
@@ -417,11 +423,40 @@ type chatHistoryParams struct {
 	JSON    bool   `long:"json" help:"Print as JSON"`
 }
 
+func (p *ChatPageParams) query() url.Values {
+	q := url.Values{"limit": {strconv.Itoa(p.Limit)}}
+	if p.Before != nil {
+		q.Set("before", strconv.FormatInt(*p.Before, 10))
+	}
+	if p.After != nil {
+		q.Set("after", strconv.FormatInt(*p.After, 10))
+	}
+	if p.Notices != "" {
+		q.Set("notices", p.Notices)
+	}
+	return q
+}
+
+// printNext prints the command for the page after this one.
+func (p *ChatPageParams) printNext(stdout io.Writer, verb string, posts []chatPost) {
+	word, next := "Older", fmt.Sprintf("--before %d", posts[0].Seq)
+	if p.After != nil {
+		word, next = "Newer", fmt.Sprintf("--after %d", posts[len(posts)-1].Seq)
+	}
+	if p.Limit != 30 {
+		next += fmt.Sprintf(" --limit %d", p.Limit)
+	}
+	if p.Notices != "" {
+		next += " --notices " + p.Notices
+	}
+	fmt.Fprintf(stdout, "\n%s: tclaude agent chat %s %s\n", word, verb, next)
+}
+
 func chatHistoryCmd() *cobra.Command {
 	return boa.CmdT[chatHistoryParams]{
 		Use: "history", Short: "Read a channel, the newest page first",
 		Long: "Prints a page of the channel's posts, oldest at the top, and the command for the next page. Replies in threads " +
-			"are counted, not shown.",
+			"are counted, not shown; `tclaude agent chat thread` reads them.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		RunFunc: func(p *chatHistoryParams, _ *cobra.Command, _ []string) {
 			chatExit(runChatHistory(p, cliStdout, cliStderr))
@@ -433,16 +468,8 @@ func runChatHistory(p *chatHistoryParams, stdout, stderr io.Writer) int {
 	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
 		return rc
 	}
-	q := url.Values{"channel": {p.Channel}, "limit": {strconv.Itoa(p.Limit)}}
-	if p.Before != nil {
-		q.Set("before", strconv.FormatInt(*p.Before, 10))
-	}
-	if p.After != nil {
-		q.Set("after", strconv.FormatInt(*p.After, 10))
-	}
-	if p.Notices != "" {
-		q.Set("notices", p.Notices)
-	}
+	q := p.query()
+	q.Set("channel", p.Channel)
 	var out struct {
 		Channel chatChannel `json:"channel"`
 		Posts   []chatPost  `json:"posts"`
@@ -467,18 +494,7 @@ func runChatHistory(p *chatHistoryParams, stdout, stderr io.Writer) int {
 		printChatPost(stdout, post)
 	}
 	if out.More {
-		next := fmt.Sprintf("--before %d", out.Posts[0].Seq)
-		word := "Older"
-		if p.After != nil {
-			word, next = "Newer", fmt.Sprintf("--after %d", out.Posts[len(out.Posts)-1].Seq)
-		}
-		if p.Limit != 30 {
-			next += fmt.Sprintf(" --limit %d", p.Limit)
-		}
-		if p.Notices != "" {
-			next += " --notices " + p.Notices
-		}
-		fmt.Fprintf(stdout, "\n%s: tclaude agent chat history %s %s\n", word, chatArg(out.Channel.Address), next)
+		p.printNext(stdout, "history "+chatArg(out.Channel.Address), out.Posts)
 	}
 	return rcOK
 }
@@ -497,11 +513,8 @@ func printChatPost(stdout io.Writer, p chatPost) {
 	if p.EditedAt != "" {
 		line += "  edited"
 	}
-	switch {
-	case p.Replies == 1:
-		line += "  1 reply"
-	case p.Replies > 1:
-		line += fmt.Sprintf("  %d replies", p.Replies)
+	if p.State != nil {
+		line += p.State.String()
 	}
 	fmt.Fprintln(stdout, line)
 	body := chatText(p.Body)
