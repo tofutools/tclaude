@@ -22,9 +22,11 @@ export function threadStatus(thread) {
 
 // channelTree lists the channels by group: its main channel, and the others
 // under it by name. A channel whose group's main one is missing still shows.
+// Direct messages belong to no group and are not in this list.
 export function channelTree(channels = []) {
   const groups = new Map();
   for (const channel of channels) {
+    if (channel.kind === 'direct') continue;
     const key = channel.group || '';
     if (!groups.has(key)) groups.set(key, { group: key, main: null, topics: [] });
     const entry = groups.get(key);

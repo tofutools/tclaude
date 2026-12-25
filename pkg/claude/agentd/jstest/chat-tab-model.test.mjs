@@ -28,6 +28,7 @@ test('channels are listed by group, the main one first and the rest by name', ()
   assert.equal(firstChannel(channels), 'o');
   assert.equal(firstChannel(channels, 'z'), 'z');
   assert.equal(firstChannel(channels, 'gone'), 'o');
+  assert.deepEqual(channelTree([{ id: 'd', kind: 'direct', name: 'bob' }]), [], 'a direct message is in no group');
   assert.equal(firstChannel([]), '');
   assert.equal(firstChannel([...channels, { id: 'p', kind: 'topic', group: 'web', name: 'posts', last_seq: 4 }]), 'p', 'one with posts comes before an empty one');
 });
