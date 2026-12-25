@@ -97,36 +97,42 @@ func ChatDirectChannel(from, to string, create bool) (*ChatChannel, error) {
 	if err != nil {
 		return nil, err
 	}
-	find := func(q taskTx) (*ChatChannel, error) {
-		c, err := scanChatChannel(q.QueryRow(chatChannelSelect+chatDirectOf, from, to))
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, ErrChatChannelNotFound
-		}
-		return c, err
-	}
-	c, err := find(d)
+	c, err := findChatDirect(d, from, to)
 	if !create || !errors.Is(err, ErrChatChannelNotFound) {
 		return c, err
 	}
 	err = withChatTx(func(tx *sql.Tx, now time.Time) error {
-		if c, err = find(tx); !errors.Is(err, ErrChatChannelNotFound) {
-			return err
-		}
-		id := newChatID("ch_")
-		if _, err := tx.Exec(`INSERT INTO chat_channels (id, kind, private, created_by, created_at) VALUES (?, 'direct', 1, ?, ?)`,
-			id, from, dbTime(now)); err != nil {
-			return err
-		}
-		for _, who := range []string{from, to} {
-			if _, err := tx.Exec(`INSERT INTO chat_members (channel_id, participant, added_by, added_at) VALUES (?, ?, ?, ?)`,
-				id, who, from, dbTime(now)); err != nil {
-				return err
-			}
-		}
-		c, err = getChatChannel(tx, `c.id = ?`, id)
+		c, err = chatDirectChannelTx(tx, now, from, to)
 		return err
 	})
 	return c, err
+}
+
+func findChatDirect(q taskTx, from, to string) (*ChatChannel, error) {
+	c, err := scanChatChannel(q.QueryRow(chatChannelSelect+chatDirectOf, from, to))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrChatChannelNotFound
+	}
+	return c, err
+}
+
+// chatDirectChannelTx returns the channel between two, made if there is none.
+func chatDirectChannelTx(tx *sql.Tx, now time.Time, from, to string) (*ChatChannel, error) {
+	if c, err := findChatDirect(tx, from, to); !errors.Is(err, ErrChatChannelNotFound) {
+		return c, err
+	}
+	id := newChatID("ch_")
+	if _, err := tx.Exec(`INSERT INTO chat_channels (id, kind, private, created_by, created_at) VALUES (?, 'direct', 1, ?, ?)`,
+		id, from, dbTime(now)); err != nil {
+		return nil, err
+	}
+	for _, who := range []string{from, to} {
+		if _, err := tx.Exec(`INSERT INTO chat_members (channel_id, participant, added_by, added_at) VALUES (?, ?, ?, ?)`,
+			id, who, from, dbTime(now)); err != nil {
+			return nil, err
+		}
+	}
+	return getChatChannel(tx, `c.id = ?`, id)
 }
 
 // ListChatChannelsOf lists the direct channels of the participant that have a

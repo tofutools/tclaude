@@ -378,7 +378,7 @@ CREATE TABLE "agent_messages" (
 			to_recipients    TEXT NOT NULL DEFAULT '',
 			cc_recipients    TEXT NOT NULL DEFAULT '',
 			original_to_conv TEXT NOT NULL DEFAULT ''
-		, from_agent TEXT NOT NULL DEFAULT '', to_agent TEXT NOT NULL DEFAULT '', to_recipient_agents TEXT NOT NULL DEFAULT '', cc_recipient_agents TEXT NOT NULL DEFAULT '', pin_gen INTEGER NOT NULL DEFAULT 0, nudge_claimed_at INTEGER, nudge_attempted_at INTEGER, nudge_attempts INTEGER NOT NULL DEFAULT 0, nudge_cancelled_at INTEGER, nudge_cancel_reason TEXT NOT NULL DEFAULT '', regular_send INTEGER NOT NULL DEFAULT 0, started_at INTEGER, processed_at INTEGER, nudge_discarded_at INTEGER) STRICT;
+		, from_agent TEXT NOT NULL DEFAULT '', to_agent TEXT NOT NULL DEFAULT '', to_recipient_agents TEXT NOT NULL DEFAULT '', cc_recipient_agents TEXT NOT NULL DEFAULT '', pin_gen INTEGER NOT NULL DEFAULT 0, nudge_claimed_at INTEGER, nudge_attempted_at INTEGER, nudge_attempts INTEGER NOT NULL DEFAULT 0, nudge_cancelled_at INTEGER, nudge_cancel_reason TEXT NOT NULL DEFAULT '', regular_send INTEGER NOT NULL DEFAULT 0, started_at INTEGER, processed_at INTEGER, nudge_discarded_at INTEGER, chat_post_id TEXT NOT NULL DEFAULT '') STRICT;
 
 CREATE INDEX idx_agent_messages_parent
 			ON agent_messages(parent_id);
@@ -413,6 +413,8 @@ CREATE TRIGGER agent_messages_fts_au AFTER UPDATE OF subject, body ON agent_mess
 		VALUES ('delete', old.id, old.subject, old.body);
 	INSERT INTO agent_messages_fts(rowid, subject, body) VALUES (new.id, new.subject, new.body);
 END;
+
+CREATE INDEX idx_agent_messages_chat_post ON agent_messages(chat_post_id) WHERE chat_post_id <> '';
 
 CREATE TABLE "agent_transfer_log" (
 			id             INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2882,7 +2884,7 @@ CREATE TABLE chat_posts (
 	version     INTEGER NOT NULL,
 	created_at  INTEGER NOT NULL,
 	edited_at   INTEGER,
-	deleted_at  INTEGER, source TEXT NOT NULL DEFAULT '', asks TEXT NOT NULL DEFAULT '', sent TEXT NOT NULL DEFAULT '',
+	deleted_at  INTEGER, source TEXT NOT NULL DEFAULT '', asks TEXT NOT NULL DEFAULT '', sent TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '', mail TEXT NOT NULL DEFAULT '',
 	UNIQUE(channel_id, seq)
 ) STRICT;
 

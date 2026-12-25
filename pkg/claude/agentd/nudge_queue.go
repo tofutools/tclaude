@@ -6,8 +6,10 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
+	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/convops"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
@@ -135,6 +137,15 @@ func queueAgentMail(m *db.AgentMessage, files []proto.AttachmentPayload) (id int
 		_ = os.RemoveAll(dir)
 	}
 	return id, pending, err
+}
+
+// messageInChat says how an agent's message goes into the chat as well, nil
+// while the chat is off. The subject is only what the sender wrote.
+func messageInChat(fromConv, subject string) *db.AgentMessageChat {
+	if cfg, _ := config.Load(); !cfg.ChatEnabled() {
+		return nil
+	}
+	return &db.AgentMessageChat{AuthorName: chatAgentName(fromConv), Title: strings.TrimSpace(subject)}
 }
 
 func agentMessageQueueFull(err error) (*db.AgentMessageQueueFullError, bool) {

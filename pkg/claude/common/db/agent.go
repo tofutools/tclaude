@@ -190,6 +190,8 @@ type AgentMessage struct {
 	CcRecipients      []string
 	ToRecipientAgents []string
 	CcRecipientAgents []string
+	// Chat writes the message in the chat as well, when it is stored.
+	Chat *AgentMessageChat
 	// PinGen marks a message deliberately addressed to a SPECIFIC previous
 	// generation of the recipient agent (JOH-310 prev-gen targeting): set
 	// when the sender passed an explicit `gen` conv-id. Normal messages

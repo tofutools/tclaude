@@ -116,11 +116,16 @@ type chatPost struct {
 	Author     string `json:"author"`
 	AuthorName string `json:"author_name,omitempty"`
 	Body       string `json:"body"`
-	Source     string `json:"source,omitempty"`
-	CreatedAt  string `json:"created_at"`
-	EditedAt   string `json:"edited_at,omitempty"`
-	DeletedAt  string `json:"deleted_at,omitempty"`
-	Version    int64  `json:"version"`
+	// Of a message between agents.
+	Title     string      `json:"title,omitempty"`
+	AlsoTo    []chatNamed `json:"also_to,omitempty"`
+	Earlier   bool        `json:"earlier_generation,omitempty"`
+	Cut       bool        `json:"cut,omitempty"`
+	Source    string      `json:"source,omitempty"`
+	CreatedAt string      `json:"created_at"`
+	EditedAt  string      `json:"edited_at,omitempty"`
+	DeletedAt string      `json:"deleted_at,omitempty"`
+	Version   int64       `json:"version"`
 	// Mentions are as they were called then, with the id "channel" for everybody.
 	Mentions []chatNamed `json:"mentions,omitempty"`
 	Files    []chatFile  `json:"files,omitempty"`
@@ -551,10 +556,23 @@ func printChatPost(stdout io.Writer, p chatPost) {
 	if p.EditedAt != "" {
 		line += "  edited"
 	}
+	if p.Earlier {
+		line += "  to an earlier generation"
+	}
+	if len(p.AlsoTo) > 0 {
+		var names []string
+		for _, n := range p.AlsoTo {
+			names = append(names, chatLine(n.Name))
+		}
+		line += "  also to " + strings.Join(names, ", ")
+	}
 	if p.State != nil {
 		line += p.State.String()
 	}
 	fmt.Fprintln(stdout, line)
+	if p.Title != "" {
+		fmt.Fprintln(stdout, "  "+chatLine(p.Title))
+	}
 	body := chatText(p.Body)
 	if p.DeletedAt != "" {
 		body = "(deleted)"
@@ -563,6 +581,9 @@ func printChatPost(stdout io.Writer, p chatPost) {
 		for text := range strings.SplitSeq(strings.TrimRight(body, "\n"), "\n") {
 			fmt.Fprintln(stdout, strings.TrimRight("  "+text, " "))
 		}
+	}
+	if p.Cut {
+		fmt.Fprintln(stdout, "  (cut: the whole message is in the mailbox)")
 	}
 	for _, f := range p.Files {
 		fmt.Fprintln(stdout, f)

@@ -106,6 +106,13 @@ type chatPostJSON struct {
 	Author     string `json:"author"`
 	AuthorName string `json:"author_name,omitempty"`
 	Body       string `json:"body"`
+	// Title is the subject of a message between agents, AlsoTo who else got
+	// it. Earlier: it went to an earlier generation of the agent. Cut: it is
+	// longer than a post can be, and whole only in the mailbox.
+	Title   string            `json:"title,omitempty"`
+	AlsoTo  []chatParticipant `json:"also_to,omitempty"`
+	Earlier bool              `json:"earlier_generation,omitempty"`
+	Cut     bool              `json:"cut,omitempty"`
 	// Source is set for an automatic notice: the part of tclaude it is from.
 	Source    string `json:"source,omitempty"`
 	CreatedAt string `json:"created_at"`
@@ -150,6 +157,10 @@ func chatPostViews(posts []*db.ChatPost) ([]chatPostJSON, error) {
 			Body: p.Body, Source: p.Source, CreatedAt: rfc3339(p.CreatedAt), EditedAt: rfc3339(p.EditedAt),
 			DeletedAt: rfc3339(p.DeletedAt), Version: p.Version, Mentions: chatMentionViews(mentions[p.ID]),
 			Files: chatFileViews(files[p.ID])}
+		view.Title, view.Earlier, view.Cut = p.Title, p.Mail.Earlier, p.Mail.Cut
+		for _, id := range p.Mail.AlsoTo {
+			view.AlsoTo = append(view.AlsoTo, chatParticipant{ID: id, Name: chatParticipantName(id)})
+		}
 		if t, ok := threads[p.ID]; ok {
 			view.State = new(chatThreadView(t))
 		}

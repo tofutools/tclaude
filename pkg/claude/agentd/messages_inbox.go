@@ -425,6 +425,7 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 		Subject:        subject,
 		Body:           body.Body,
 		ParentID:       orig.ID,
+		Chat:           messageInChat(myID, body.Subject),
 	}, body.Attachments)
 	if err != nil {
 		if full, ok := agentMessageQueueFull(err); ok {

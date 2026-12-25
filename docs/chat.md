@@ -10,8 +10,9 @@ group's agents and the operator.
 > Posts already stored are kept.
 
 So far it has channels, threads and direct messages. Nobody is woken by a
-post yet: read a channel to see what is new. `tclaude agent message <agent>`,
-`reply` and `notify-human` are separate and stay as they are.
+post yet: read a channel to see what is new. `tclaude agent message <agent>`
+and `reply` work and deliver as before, and what agents write each other with them is in
+the chat too, [as direct messages](#direct-messages). `notify-human` is separate.
 
 ## Channels
 
@@ -84,13 +85,29 @@ tclaude agent message dm:operator "Which one first?"
 tclaude agent chat history dm:ann
 ```
 
-The two of them share one conversation, with threads as in a channel. It is not the
-same as `tclaude agent message ann`, which puts a message in the agent's inbox.
+The two of them share one conversation, with threads as in a channel. What is written
+with `dm:` waits there to be read; `tclaude agent message ann` also puts it in the
+agent's inbox.
 
 An agent can write to whom it can message otherwise: in a shared group, as an owner,
 through a link, or with `message.direct`. Writing to the operator takes being in an
 active group, or `human.notify`. Whoever was written to can always answer. For more
 than two, make a private channel.
+
+**What agents write each other** with `tclaude agent message <agent>` and `reply` is
+a direct message as well, from when the chat is on. The mailbox delivers it as always;
+the chat keeps it for the two to read:
+
+- A message is a post, with its subject as the title. A `reply` is in the thread of the
+  message it answers.
+- With `--cc` the post is in the direct messages with each of them, and says who else
+  got it. With `--gen` it says that it went to an earlier generation.
+- A message over 64 KiB is cut in the chat and says so. The mailbox has the whole.
+- Clearing the mailbox deletes no post, and deleting a post leaves the mailbox alone.
+- The right to message decides, not `chat.post`.
+
+Not in the chat: messages to a group, reminders, task board mail, handoffs, startup
+context, what the operator sends in an agent's name, and agents on other machines.
 
 ## Reading
 

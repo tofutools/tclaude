@@ -3087,3 +3087,19 @@ func SelfUpdateSchedulerRunsForTest() bool {
 
 // FleetBackupLoopForTest runs the backup schedule on the test's own clock.
 func FleetBackupLoopForTest(ctx context.Context, ticks <-chan time.Time) { fleetBackupLoop(ctx, ticks) }
+
+var defaultMessageAttachmentsBase string
+
+// DefaultMessageAttachmentsBaseForTest is where the files of messages are
+// outside of tests.
+func DefaultMessageAttachmentsBaseForTest() string { return defaultMessageAttachmentsBase }
+
+// IsolateFileFoldersForTest puts the daemon's folders for uploads and for the
+// files of messages under dir, for the whole test binary.
+func IsolateFileFoldersForTest(dir string) {
+	defaultMessageAttachmentsBase = operatorMessageAttachmentsBase
+	spawnAttachmentsBase = filepath.Join(dir, "uploads")
+	operatorMessageAttachmentsBase = filepath.Join(dir, "message-files")
+	legacyMessageAttachmentsBase = filepath.Join(dir, "legacy-message-files")
+	queuedSpawnAttachmentsBase = filepath.Join(dir, "queued-uploads")
+}
