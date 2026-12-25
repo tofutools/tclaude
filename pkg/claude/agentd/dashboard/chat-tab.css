@@ -191,3 +191,34 @@ body.has-chat #tab-chat.active,
 
 body.slop .chat-tab { --chat-you: #ffd700; }
 .chat-thread-pane:focus-visible { outline-offset: -2px; }
+
+/* The chat's marks in Groups and Messages (js/chat-marks.js): blue is new, amber
+   is for the operator. */
+.chat-mark-root { display: inline-block; margin-left: 8px; }
+.chat-mark {
+  display: inline-block; padding: 1px 8px; border: 1px solid var(--ui-badge-accent); border-radius: 999px;
+  background: color-mix(in srgb, var(--ui-badge-accent) 12%, transparent); color: var(--ui-text);
+  font-size: 11px; font-weight: 500; line-height: 1.5; font-family: inherit; white-space: nowrap; text-decoration: none; cursor: inherit;
+}
+:is(a, button).chat-mark { cursor: pointer; }
+.chat-mark-you { border-color: var(--ui-badge-warn); background: color-mix(in srgb, var(--ui-badge-warn) 18%, transparent); color: var(--ui-warn-text); }
+:is(a, button).chat-mark:hover { background: color-mix(in srgb, var(--ui-badge-accent) 28%, transparent); }
+:is(a, button).chat-mark-you:hover { background: color-mix(in srgb, var(--ui-badge-warn) 34%, transparent); }
+.rowname .chat-mark { margin-left: 6px; }
+.chat-news { position: fixed; z-index: 60; width: min(430px, calc(100vw - 24px)); overflow-y: auto; font-size: 13px; line-height: 1.45; font-weight: 400; cursor: default; }
+.chat-news-list { list-style: none; margin: 0; padding: 0; }
+.chat-news-row { display: block; padding: 10px 14px; border-bottom: 1px solid var(--ui-dialog-line); color: inherit; text-decoration: none; }
+.chat-news-row:hover, .chat-news-row:focus-visible { background: var(--ui-bg-hover); }
+.chat-news-facts { display: block; font-size: 12px; color: var(--ui-muted); }
+.chat-news-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.chat-news-none, .chat-news-error { margin: 0; padding: 12px 14px; }
+.chat-news-error { color: var(--ui-danger-text); }
+.chat-news-foot { display: flex; justify-content: space-between; gap: 8px; padding: 10px 14px; }
+.mail-sidebar:has(.mail-chat-line) { display: flex; flex-direction: column; padding-bottom: 0; }
+.mail-sidebar:has(.mail-chat-line) > * { flex: none; }
+.mail-chat-line {
+  position: sticky; bottom: 0; margin: auto -6px 0; padding: 12px; display: flex; align-items: center; gap: 8px;
+  border-top: 1px solid var(--ui-dialog-line); background: var(--ui-card-bg); color: var(--ui-text); text-decoration: none;
+}
+.mail-chat-line:hover .mail-chat-name { text-decoration: underline; }
+.mail-chat-name { flex: 1; }

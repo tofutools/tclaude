@@ -24,6 +24,7 @@ import {
   buildGroupTree, groupMembersView, realGroupOpen, virtualGroupOpen,
 } from './groups-view-model.js';
 import { ActionMenu, InlineEditor, useGroupsInteractions } from './groups-interactions.js';
+import { GroupChatMark } from './chat-marks.js';
 import { MemberTable, openMemberNotification } from './groups-member-table.js';
 import { GroupFederationMarker } from './group-federation-marker.js';
 import { GroupProcessGraphs } from './groups-process-indicators.js';
@@ -524,6 +525,7 @@ function RealGroupBox({ node, group, activity, membersView, snapshot, actions, c
     <${GroupProfileChip} group=${group} actions=${actions} kind="sandbox" />
     ${!group.fleet_node || group.fleet_node.local ? html`<${GroupUsageProfileChip} group=${group} />` : null}
     <${GroupFederationMarker} group=${group} />
+    <${GroupChatMark} group=${group} snapshot=${snapshot} />
     ${snapshot?.group_attachments_mode === 'fixed'
       ? html`<${GroupAttachment} group=${group} actions=${actions} placement="fixed" />`
       : null}`}>${children}<//>`;

@@ -42,6 +42,7 @@ import { AgentTaskIndicator } from './taskboard-agent-indicator.js';
 import { onActivateKey } from './table-kit.js';
 import { Chevron } from './chevron-icon.js';
 import { MemberAutomationChip } from './groups-automations.js';
+import { AgentChatMark } from './chat-marks.js';
 const html = htm.bind(h);
 
 function ThemeText({ regular, wizard = regular }) {
@@ -1117,7 +1118,7 @@ function MemberName({ member, snapshot, actions, grants, editorKey, after = null
   const state = member.state || {};
   const canRename = harnessCanRename(snapshot, state.harness);
   const idPrefix = memberColHidden('id') ? `${idTooltip(member.agent_id, member.conv_id)} — ` : '';
-  if (!canRename) return html`<div class="rowname"><${HumanNotificationAttention} member=${member} snapshot=${snapshot} /><span class="rowname-text rowname-fixed" title=${`${idPrefix}This agent's harness does not support renaming`}>${member.title || '(unnamed)'}</span><${PresenceBadge} member=${member} /><${SubscriptionBadge} member=${member} /><${SudoBadge} grants=${grants} conv=${member.conv_id} />${after}</div>`;
+  if (!canRename) return html`<div class="rowname"><${HumanNotificationAttention} member=${member} snapshot=${snapshot} /><span class="rowname-text rowname-fixed" title=${`${idPrefix}This agent's harness does not support renaming`}>${member.title || '(unnamed)'}</span><${PresenceBadge} member=${member} /><${SubscriptionBadge} member=${member} /><${SudoBadge} grants=${grants} conv=${member.conv_id} /><${AgentChatMark} member=${member} snapshot=${snapshot} />${after}</div>`;
   return html`<div class="rowname"><${HumanNotificationAttention} member=${member} snapshot=${snapshot} /><${InlineEditor}
     editorKey=${editorKey} value=${member.title || ''} className="rowname-input"
     placeholder="1-64 chars: A-Za-z0-9 _ - [ ] { } ( ) — Enter saves, Esc cancels"
@@ -1128,7 +1129,7 @@ function MemberName({ member, snapshot, actions, grants, editorKey, after = null
       ...memberAttrs(member), 'data-current': member.title || '', 'data-editor-key': editorKey,
       title: `${idPrefix}Click to rename this agent — Enter saves, Esc cancels`,
     }}
-  >${member.title || '(unnamed)'}<//><${PresenceBadge} member=${member} /><${SubscriptionBadge} member=${member} /><${SudoBadge} grants=${grants} conv=${member.conv_id} />${after}</div>`;
+  >${member.title || '(unnamed)'}<//><${PresenceBadge} member=${member} /><${SubscriptionBadge} member=${member} /><${SudoBadge} grants=${grants} conv=${member.conv_id} /><${AgentChatMark} member=${member} snapshot=${snapshot} />${after}</div>`;
 }
 
 // SubscriptionMenuItems: the owner of a lost subscription token sends it
