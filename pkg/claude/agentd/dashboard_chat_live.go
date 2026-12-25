@@ -150,6 +150,8 @@ func serveChatLive(w http.ResponseWriter, r *http.Request, _ chatCaller) {
 type dashboardChat struct {
 	// Waiting is how many open threads wait for the operator.
 	Waiting int `json:"waiting"`
+	// Unread, Groups and Agents are what is new for the operator (chat_marks.go).
+	chatNewsJSON
 }
 
 func collectChatSnapshot(cfg *config.Config) *dashboardChat {
@@ -161,5 +163,5 @@ func collectChatSnapshot(cfg *config.Config) *dashboardChat {
 	if err != nil {
 		slog.Debug("snapshot: counting the chat threads that wait for the operator failed", "error", err)
 	}
-	return &dashboardChat{Waiting: waiting}
+	return &dashboardChat{Waiting: waiting, chatNewsJSON: chatNews.read()}
 }
