@@ -118,6 +118,9 @@ for f in claude-subscription.token '.claude-subscription-*' harness-operations/c
   logins+=(--exclude="$HOME/.tclaude/data/$f")
 done
 
+# Clear locks that a killed restic left; one still running here keeps its own.
+restic unlock
+
 restic backup --tag tclaude-fleet \
   --exclude="$HOME/.tclaude/data/db.sqlite*" \
   --exclude="$HOME/.tclaude/data/updates" \
