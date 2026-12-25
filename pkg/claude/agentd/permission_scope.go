@@ -33,6 +33,8 @@ const (
 	// ScopeDimResource names specific resources as kind:id (drawing_board:plan,
 	// process_template:release), for the resources.read/write umbrellas.
 	ScopeDimResource ScopeDim = "resource"
+	// ScopeDimChannel names chat channels by id (ch_…), which a rename keeps.
+	ScopeDimChannel ScopeDim = "channel"
 	// ScopeDimPeer identifies a trusted federation peer, optionally followed by /group.
 	ScopeDimPeer ScopeDim = "peer"
 	// legacyScopeDimAWBProject is accepted only while parsing persisted grants
@@ -78,6 +80,10 @@ const (
 	// kind nothing describes is refused instead of stored as a grant that can
 	// never match.
 	permissionScopeMatchResourceRef
+	// permissionScopeMatchChannelID is an exact comparison whose shape is a
+	// chat channel id, so a name, which can move to another channel, is
+	// refused.
+	permissionScopeMatchChannelID
 )
 
 type permissionScopeDimension struct {
@@ -119,6 +125,7 @@ var permissionScopeDimensions = map[ScopeDim]permissionScopeDimension{
 	ScopeDimAWBWorkspace:    {matcher: permissionScopeMatchWorkspaceKey, enumerable: true},
 	ScopeDimPeer:            {matcher: permissionScopeMatchInstanceID},
 	ScopeDimResource:        {matcher: permissionScopeMatchResourceRef},
+	ScopeDimChannel:         {matcher: permissionScopeMatchChannelID},
 	ScopeDimTargetAgent: {selectors: map[string]struct{}{
 		"@descendants":  {},
 		"@self-spawned": {},
@@ -231,6 +238,10 @@ func permissionScopeMatcherShape(dim ScopeDim, spec permissionScopeDimension, ma
 		if !ok || !isResourceScopeKind(kind) || strings.TrimSpace(id) == "" || id != strings.TrimSpace(id) {
 			return fmt.Errorf("permission scope dimension %q: %q is not kind:id with kind %s, %s or %s "+
 				"(for example drawing_board:plan)", dim, matcher, resourceScopeKindDrawingBoard, resourceScopeKindProcessTemplate, resourceScopeKindWheel)
+		}
+	case permissionScopeMatchChannelID:
+		if !db.IsChatChannelID(matcher) {
+			return fmt.Errorf("permission scope dimension %q: %q is not a channel id (ch_…); `tclaude agent chat channels` shows them", dim, matcher)
 		}
 	case permissionScopeMatchWorkspaceKey:
 		// Same reasoning one vocabulary over: an AWB workspace key is what the AWB

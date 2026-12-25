@@ -180,7 +180,7 @@ evaluation rules:
   sources, and if none passes, the request gets a 403.
 
 The registry advertises which dimensions each slug supports (`group`,
-`spawn_profile`, `sandbox_profile`, `process_template`, `resource`, `target_agent`, and proxy-specific
+`spawn_profile`, `sandbox_profile`, `process_template`, `resource`, `target_agent`, `channel`, and proxy-specific
 dimensions). Two relational matchers exist on `agent.retire`,
 `groups.members.retire` and `agent.standdown`: `target_agent=@self-spawned` (agents the grantee spawned)
 and `@descendants` (its spawn lineage, up to 64 generations). Lineage is

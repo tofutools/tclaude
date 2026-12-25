@@ -816,6 +816,22 @@ var permissionRegistry = []PermSlug{
 		Description: "Lock and unlock the resources linked to a group (its drawing boards, the process templates pinned to it, its live pages) against agent changes, and still change them while they are locked (tclaude agent resources lock/unlock). A resource in several groups needs it in each; one in no group needs an unscoped grant. Never default-granted, never conferred by group ownership or membership, and not covered by groups.admin: the operator grants it. Also a federation peer grant (group-scoped): lock and unlock them from the peer's dashboard, as this node's operator does. Unrestricted trust holds it.",
 	},
 	{
+		Slug: PermChatRead, ScopeDims: []ScopeDim{ScopeDimGroup, ScopeDimChannel}, OwnerImplied: true, MemberImplied: true,
+		Description: "Read the open channels of a group in the chat (tclaude agent chat channels/history). Scope with group=<name>, or channel=<ch_…> for single channels, a private one included; no scope and group= reach open channels only. Conferred by active membership and by ownership of the group; never default-granted. An explicit deny also covers channels the agent is a member of. A channel the caller cannot read answers 404. The operator of the machine can read every channel on it. Needs features.chat.",
+	},
+	{
+		Slug: PermChatPost, ScopeDims: []ScopeDim{ScopeDimGroup, ScopeDimChannel}, OwnerImplied: true, MemberImplied: true,
+		Description: "Post in the open channels of a group in the chat (tclaude agent message ch:<channel>). Implies chat.read, but not past a deny of it. Scoped like chat.read. Conferred by active membership and by ownership of the group; never default-granted. Needs features.chat.",
+	},
+	{
+		Slug: PermChatChannelsCreate, ScopeDims: []ScopeDim{ScopeDimGroup}, OwnerImplied: true, MemberImplied: true,
+		Description: "Make a channel under a group's main channel (tclaude agent chat channels create), up to chat.max_channels active ones per group. Scope with group=<name>. Conferred by active membership and by ownership of the group; never default-granted. Needs features.chat.",
+	},
+	{
+		Slug: PermChatChannelsManage, ScopeDims: []ScopeDim{ScopeDimGroup, ScopeDimChannel}, OwnerImplied: true,
+		Description: "Rename, describe, archive and unarchive a group's channels (tclaude agent chat channels edit/archive/unarchive). Whoever made a channel can do so with that one while they can post in it. Scoped like chat.read. Conferred by ownership of the group, not by membership; never default-granted. Needs features.chat.",
+	},
+	{
 		Slug: PermTaskboardRead, ScopeDims: []ScopeDim{ScopeDimGroup}, OwnerImplied: true, MemberImplied: true,
 		Description: "Read a group's task board: list its tasks, show one and its history (tclaude agent taskboard ls/show/history). Scope with group=<name> for named groups; unscoped reaches every group, future ones included. Conferred by active membership and by ownership of the group; never default-granted. A task in a group the caller cannot read answers 404.",
 	},

@@ -255,6 +255,12 @@ CREATE TRIGGER usage_profile_assignments_group_gone
 				WHERE scope = 'group' AND scope_id = CAST(OLD.id AS TEXT);
 			END;
 
+CREATE TRIGGER chat_channels_group_changed AFTER UPDATE OF name, archived_at ON agent_groups
+WHEN OLD.name <> NEW.name OR (OLD.archived_at IS NULL) <> (NEW.archived_at IS NULL)
+BEGIN
+	UPDATE chat_channels SET version = version + 1 WHERE group_id = NEW.id;
+END;
+
 CREATE TABLE "agent_cron_jobs" (
 			id               INTEGER PRIMARY KEY AUTOINCREMENT,
 			name             TEXT NOT NULL DEFAULT '',
@@ -2876,7 +2882,7 @@ CREATE TABLE chat_posts (
 	version     INTEGER NOT NULL,
 	created_at  INTEGER NOT NULL,
 	edited_at   INTEGER,
-	deleted_at  INTEGER,
+	deleted_at  INTEGER, source TEXT NOT NULL DEFAULT '',
 	UNIQUE(channel_id, seq)
 ) STRICT;
 

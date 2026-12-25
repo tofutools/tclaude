@@ -300,3 +300,45 @@ func TestChatChannelIsNotUnarchivedOverTheMainOne(t *testing.T) {
 	_, err = SetChatChannelArchived(ui.ID, false, 0)
 	require.ErrorIs(t, err, ErrChatNameTaken)
 }
+
+// What shows in a channel of its group (the name, archived or not) raises the
+// channel's version, and an update that changes neither does not.
+func TestChatVersionFollowsTheGroup(t *testing.T) {
+	setupTestDB(t)
+	_, c := chatGroup(t, "team")
+	version := func() int64 {
+		got, err := GetChatChannel(c.ID)
+		require.NoError(t, err)
+		return got.Version
+	}
+	before := version()
+	_, err := RenameAgentGroup("team", "crew", "")
+	require.NoError(t, err)
+	assert.Equal(t, before+1, version())
+	require.NoError(t, ArchiveAgentGroup("crew"))
+	require.NoError(t, ArchiveAgentGroup("crew"))
+	assert.Equal(t, before+2, version())
+	require.NoError(t, UnarchiveAgentGroup("crew"))
+	assert.Equal(t, before+3, version())
+}
+
+func TestChatEditChannel(t *testing.T) {
+	setupTestDB(t)
+	id, main := chatGroup(t, "team")
+	c, err := CreateChatChannel(NewChatChannel{GroupID: id, Name: "ui", CreatedBy: ChatOperator})
+	require.NoError(t, err)
+	_, err = CreateChatChannel(NewChatChannel{GroupID: id, Name: "api", CreatedBy: ChatOperator})
+	require.NoError(t, err)
+	name, taken, descr := "UI", "api", "how it looks"
+	got, err := EditChatChannel(c.ID, &name, &descr)
+	require.NoError(t, err)
+	assert.Equal(t, "how it looks", got.Descr)
+	assert.Equal(t, c.Version+1, got.Version)
+	_, err = EditChatChannel(c.ID, &taken, nil)
+	assert.ErrorIs(t, err, ErrChatNameTaken)
+	got, err = EditChatChannel(main.ID, nil, &descr)
+	require.NoError(t, err)
+	assert.Equal(t, "team", got.Name)
+	_, err = EditChatChannel(main.ID, &name, nil)
+	assert.Error(t, err)
+}

@@ -66,6 +66,8 @@ type ActionContext struct {
 	// Resource is the resource acted on as kind:id (drawing_board:plan,
 	// process_template:release), "" when the action targets no one resource.
 	Resource string
+	// Channel is the id of the chat channel acted in.
+	Channel string
 	// RemotePeer is the trusted instance ID targeted by a federation action.
 	RemotePeer string
 	// RemoteGroup is the target group name from that peer's catalog.
@@ -128,6 +130,8 @@ func (a ActionContext) value(dim ScopeDim) string {
 		return a.AWBWorkspace
 	case ScopeDimResource:
 		return a.Resource
+	case ScopeDimChannel:
+		return a.Channel
 	case ScopeDimPeer:
 		if a.RemotePeer != "" && a.RemoteGroup != "" {
 			return a.RemotePeer + "/" + a.RemoteGroup
@@ -278,7 +282,7 @@ func permissionScopeLiteralMatches(dim ScopeDim, matcher, value string) bool {
 			return err == nil && ok
 		}
 		return matcher == value || (!grouped && strings.HasPrefix(value, peer+"/"))
-	case permissionScopeMatchExact, permissionScopeMatchResourceRef:
+	case permissionScopeMatchExact, permissionScopeMatchResourceRef, permissionScopeMatchChannelID:
 		return matcher == value
 	case permissionScopeMatchRemotePattern:
 		pattern := strings.Split(strings.ToLower(strings.Trim(matcher, "/")), "/")

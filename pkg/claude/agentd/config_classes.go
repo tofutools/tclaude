@@ -178,6 +178,7 @@ var configKeyClasses = []struct {
 	// Retention deletes done tasks and their history.
 	{"taskboard.archive_after_days", configClassAgents},
 	{"taskboard.retention_days", configClassAgents},
+	{"chat", configClassGeneral},
 	{"dashboard", configClassGeneral},
 	{"session", configClassGeneral},
 	// Joining a group hands an agent the group's grants.

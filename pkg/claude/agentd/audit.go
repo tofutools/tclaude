@@ -276,6 +276,11 @@ var auditRoutes = []auditRoute{
 	// write. Keeping this route describer-free avoids buffering or recording
 	// arbitrary denied/invalid request bodies.
 	{method: http.MethodPost, segs: []string{"groups", "{name}", "attachment"}, verb: "group.attachment"},
+	// The chat (docs/chat.md): the channel, never a post's text.
+	{method: http.MethodPost, segs: []string{"chat", "posts"}, verb: "chat.post"},
+	{method: http.MethodPost, segs: []string{"chat", "channels"}, verb: "chat.channel.create"},
+	{method: http.MethodPatch, segs: []string{"chat", "channels"}, verb: "chat.channel.edit"},
+
 	// Group task board (docs/taskboard.md): every change, with the task id
 	// and the group in the row.
 	{method: http.MethodPost, segs: []string{"groups", "{name}", "taskboard", "tasks"}, verb: "taskboard.add"},
