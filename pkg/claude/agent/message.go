@@ -60,7 +60,7 @@ func messageCmd() *cobra.Command {
 			"A target with 10 unprocessed regular messages applies backpressure: direct sends are rejected without writing a row, while group sends warn per full recipient and continue for available members. " +
 			"A target prefixed with 'group:' fans out: one row per non-sender member, queueing each for delivery. The group can be named ('group:reviewers'), given by numeric id ('group:7'), or left empty ('group:') to mean your own group — the latter is an error unless you are a member of exactly one group. " +
 			"The sender must be a member or owner of the group to broadcast. Add --role to broadcast only to members holding a given role. " +
-			"With the chat on (features.chat), 'ch:<channel>' posts in a channel instead, for everybody in it to read; see `tclaude agent chat --help`.",
+			"With the chat on (features.chat), 'ch:<channel>' posts in a channel instead, for everybody in it to read, and 'dm:<agent>' or 'dm:operator' writes a direct message in the chat; see `tclaude agent chat --help`.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		InitFuncCtx: func(ctx *boa.HookContext, p *messageParams, _ *cobra.Command) error {
 			boa.GetParamT(ctx, &p.Target).SetAlternativesFunc(completePositionalMessageTarget)

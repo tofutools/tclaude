@@ -1,0 +1,145 @@
+package db
+
+import (
+	"database/sql"
+	"errors"
+	"time"
+)
+
+// Stored members: of private and direct channels, and the guests that somebody
+// invited to an open one. A group's own members are never stored here.
+
+// ChatMember is a stored member of a channel.
+type ChatMember struct {
+	Participant string
+	AddedBy     string
+	AddedAt     time.Time
+}
+
+// ListChatMembers lists a channel's stored members, the first one first.
+func ListChatMembers(channelID string) ([]ChatMember, error) {
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	return queryRows(d, func(s rowScanner) (m ChatMember, err error) {
+		var at dbTimestamp
+		err = s.Scan(&m.Participant, &m.AddedBy, &at)
+		m.AddedAt = at.Time()
+		return m, err
+	}, `SELECT participant, added_by, added_at FROM chat_members WHERE channel_id = ? ORDER BY added_at, participant`, channelID)
+}
+
+// SetChatMember adds a stored member to a channel or removes one, and reports
+// whether that changed anything.
+func SetChatMember(channelID, participant, by string, member bool) (changed bool, err error) {
+	if participant == "" || by == "" {
+		return false, chatInvalid("whom?")
+	}
+	err = withChatTx(func(tx *sql.Tx, now time.Time) error {
+		c, err := getChatChannel(tx, `c.id = ?`, channelID)
+		if err != nil {
+			return err
+		}
+		if c.Kind == ChatDirect {
+			return chatInvalid("a direct message stays between those it was started with")
+		}
+		if c.ReadOnly() {
+			return ErrChatReadOnly
+		}
+		query, args := `DELETE FROM chat_members WHERE channel_id = ? AND participant = ?`, []any{channelID, participant}
+		if member {
+			query = `INSERT OR IGNORE INTO chat_members (channel_id, participant, added_by, added_at) VALUES (?, ?, ?, ?)`
+			args = append(args, by, dbTime(now))
+		}
+		res, err := tx.Exec(query, args...)
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		if err != nil || n == 0 {
+			return err
+		}
+		changed = true
+		_, err = chatChangedTx(tx, c)
+		return err
+	})
+	return changed, err
+}
+
+const chatDirectOf = ` WHERE c.kind = 'direct' AND EXISTS (SELECT 1 FROM chat_members m WHERE m.channel_id = c.id AND m.participant = ?)
+	AND EXISTS (SELECT 1 FROM chat_members m WHERE m.channel_id = c.id AND m.participant = ?)`
+
+// ChatDirectChannel returns the channel between two participants. With create
+// it is made when there is none; else that is ErrChatChannelNotFound.
+func ChatDirectChannel(from, to string, create bool) (*ChatChannel, error) {
+	if from == "" || to == "" || from == to {
+		return nil, chatInvalid("a direct message is between two")
+	}
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	find := func(q taskTx) (*ChatChannel, error) {
+		c, err := scanChatChannel(q.QueryRow(chatChannelSelect+chatDirectOf, from, to))
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrChatChannelNotFound
+		}
+		return c, err
+	}
+	c, err := find(d)
+	if !create || !errors.Is(err, ErrChatChannelNotFound) {
+		return c, err
+	}
+	err = withChatTx(func(tx *sql.Tx, now time.Time) error {
+		if c, err = find(tx); !errors.Is(err, ErrChatChannelNotFound) {
+			return err
+		}
+		id := newChatID("ch_")
+		if _, err := tx.Exec(`INSERT INTO chat_channels (id, kind, private, created_by, created_at) VALUES (?, 'direct', 1, ?, ?)`,
+			id, from, dbTime(now)); err != nil {
+			return err
+		}
+		for _, who := range []string{from, to} {
+			if _, err := tx.Exec(`INSERT INTO chat_members (channel_id, participant, added_by, added_at) VALUES (?, ?, ?, ?)`,
+				id, who, from, dbTime(now)); err != nil {
+				return err
+			}
+		}
+		c, err = getChatChannel(tx, `c.id = ?`, id)
+		return err
+	})
+	return c, err
+}
+
+// ListChatChannelsOf lists the channels that have the participant as a stored
+// member: direct ones with a post in them, or with direct false the others.
+func ListChatChannelsOf(participant string, direct bool) ([]*ChatChannel, error) {
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	return queryRows(d, scanChatChannel, chatChannelSelect+` WHERE c.id IN (SELECT channel_id FROM chat_members WHERE participant = ?)
+		AND (c.kind = 'direct') = ? AND (c.kind <> 'direct' OR c.last_seq > 0) ORDER BY c.created_at, c.id`, participant, direct)
+}
+
+// ListChatDirectChannels lists every direct channel with a post in it.
+func ListChatDirectChannels() ([]*ChatChannel, error) {
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	return queryRows(d, scanChatChannel, chatChannelSelect+` WHERE c.kind = 'direct' AND c.last_seq > 0 ORDER BY c.created_at, c.id`)
+}
+
+// ChatHasPostBy reports whether the author has posted in the channel, also
+// when the post is deleted by now.
+func ChatHasPostBy(channelID, author string) (bool, error) {
+	d, err := Open()
+	if err != nil {
+		return false, err
+	}
+	var has bool
+	err = d.QueryRow(`SELECT EXISTS(SELECT 1 FROM chat_posts WHERE channel_id = ? AND author = ?)`, channelID, author).Scan(&has)
+	return has, err
+}

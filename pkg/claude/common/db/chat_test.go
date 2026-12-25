@@ -369,6 +369,7 @@ func TestChatThreadState(t *testing.T) {
 	q := add(NewChatPost{Author: "agt_1", WaitsFor: ChatOperator})
 	assert.Equal(t, ChatOperator, state(q).WaitsFor)
 	assert.Zero(t, state(q).Replies)
+	assert.True(t, state(q).LastAt.IsZero())
 	mentions, err := ChatMentionsOf([]*ChatPost{q})
 	require.NoError(t, err)
 	assert.Equal(t, []ChatMention{{Participant: ChatOperator}}, mentions[q.ID], "asking names")
@@ -376,7 +377,9 @@ func TestChatThreadState(t *testing.T) {
 	add(NewChatPost{Author: "agt_2", ReplyTo: q.ID})
 	add(NewChatPost{Author: ChatOperator, ReplyTo: q.ID, Source: "cron"})
 	assert.Equal(t, ChatOperator, state(q).WaitsFor, "neither somebody else's post nor a notice answers")
-	add(NewChatPost{Author: ChatOperator, ReplyTo: q.ID})
+	assert.False(t, state(q).LastAt.IsZero())
+	answer := add(NewChatPost{Author: ChatOperator, ReplyTo: q.ID})
+	assert.Equal(t, answer.CreatedAt, state(q).LastAt)
 	assert.Empty(t, state(q).WaitsFor)
 	assert.Equal(t, 3, state(q).Replies)
 	assert.Equal(t, version(), state(q).Version, "a reader who asks for changes sees it")
@@ -563,4 +566,66 @@ func TestChatChanges(t *testing.T) {
 	got, next, _ = changes("", next, 50)
 	assert.Empty(t, got)
 	assert.Greater(t, next, at, "the channel itself changed")
+}
+
+func TestChatMembersAndDirectChannels(t *testing.T) {
+	setupTestDB(t)
+	id, main := chatGroup(t, "team")
+	private, err := CreateChatChannel(NewChatChannel{GroupID: id, Name: "plans", Private: true, CreatedBy: "agt_1"})
+	require.NoError(t, err)
+	set := func(channel, who string, member bool) bool {
+		t.Helper()
+		before, err := GetChatChannel(channel)
+		require.NoError(t, err)
+		changed, err := SetChatMember(channel, who, "agt_1", member)
+		require.NoError(t, err)
+		after, err := GetChatChannel(channel)
+		require.NoError(t, err)
+		assert.Equal(t, changed, after.Version > before.Version)
+		return changed
+	}
+	assert.True(t, set(private.ID, "agt_2", true))
+	assert.False(t, set(private.ID, "agt_2", true))
+	assert.True(t, set(main.ID, "agt_9", true), "a guest")
+	of, err := ListChatChannelsOf("agt_2", false)
+	require.NoError(t, err)
+	require.Len(t, of, 1)
+	assert.Equal(t, private.ID, of[0].ID)
+	assert.True(t, set(private.ID, "agt_2", false))
+	assert.False(t, set(private.ID, "agt_2", false))
+
+	_, err = ChatDirectChannel("agt_1", "agt_2", false)
+	require.ErrorIs(t, err, ErrChatChannelNotFound)
+	var wg sync.WaitGroup
+	made := make([]string, 8)
+	for i := range made {
+		wg.Go(func() {
+			from, to := "agt_1", "agt_2"
+			if i%2 == 1 {
+				from, to = to, from
+			}
+			if c, err := ChatDirectChannel(from, to, true); assert.NoError(t, err) {
+				made[i] = c.ID
+			}
+		})
+	}
+	wg.Wait()
+	for _, id := range made {
+		assert.Equal(t, made[0], id, "one channel for the two, whoever starts")
+	}
+	listed, err := ListChatDirectChannels()
+	require.NoError(t, err)
+	assert.Empty(t, listed, "nothing was written yet")
+	post(t, made[0], "", "agt_1", "hi")
+	listed, err = ListChatDirectChannels()
+	require.NoError(t, err)
+	assert.Len(t, listed, 1)
+	var invalid *ChatInvalidError
+	_, err = SetChatMember(made[0], "agt_3", "agt_1", true)
+	require.ErrorAs(t, err, &invalid)
+	_, err = ChatDirectChannel("agt_1", "agt_1", true)
+	require.ErrorAs(t, err, &invalid)
+	require.NoError(t, ArchiveAgentGroup("team"))
+	_, err = SetChatMember(private.ID, "agt_3", "agt_1", true)
+	require.ErrorIs(t, err, ErrChatReadOnly)
 }

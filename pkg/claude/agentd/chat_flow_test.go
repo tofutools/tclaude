@@ -177,7 +177,8 @@ func TestChat_OffIsNoChat(t *testing.T) {
 		for _, r := range [][2]string{{http.MethodGet, "/v1/chat/channels"}, {http.MethodPost, "/v1/chat/channels"},
 			{http.MethodPatch, "/v1/chat/channels"}, {http.MethodGet, "/v1/chat/history"}, {http.MethodPost, "/v1/chat/posts"},
 			{http.MethodPatch, "/v1/chat/posts"}, {http.MethodDelete, "/v1/chat/posts"}, {http.MethodGet, "/v1/chat/threads"},
-			{http.MethodPatch, "/v1/chat/threads"}, {http.MethodGet, "/v1/chat/waiting"}} {
+			{http.MethodPatch, "/v1/chat/threads"}, {http.MethodGet, "/v1/chat/waiting"},
+			{http.MethodGet, "/v1/chat/members"}, {http.MethodPost, "/v1/chat/members"}, {http.MethodDelete, "/v1/chat/members"}} {
 			rec := h.call(who, r[0], r[1], nil)
 			assert.Equal(t, http.StatusNotFound, rec.Code, r)
 			assert.Contains(t, rec.Body.String(), "feature_disabled")
@@ -216,7 +217,7 @@ func TestChat_AddressesAreNeverGuessed(t *testing.T) {
 	h.mustPost(chatEve, "ch:ui/main", "main")
 	h.mustPost(chatEve, "ch:ui/ui", "topic")
 
-	for _, bad := range []string{"", "ch:", "dm:bob"} {
+	for _, bad := range []string{"", "ch:", "dm:"} {
 		assert.Equal(t, http.StatusBadRequest, h.post(chatAnn, bad, "x").Code, "%q", bad)
 	}
 	assert.Equal(t, http.StatusNotFound, h.post(chatAnn, "ch_0123456789ab", "x").Code)

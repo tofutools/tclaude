@@ -14,6 +14,7 @@ type chatThreadJSON struct {
 	Thread  string `json:"thread"`
 	Replies int    `json:"replies"`
 	LastSeq int64  `json:"last_seq,omitempty"`
+	LastAt  string `json:"last_at,omitempty"`
 	Done    bool   `json:"done"`
 	// WaitsFor was asked and has not answered.
 	WaitsFor  *chatParticipant `json:"waits_for,omitempty"`
@@ -23,7 +24,7 @@ type chatThreadJSON struct {
 }
 
 func chatThreadView(t db.ChatThread) chatThreadJSON {
-	out := chatThreadJSON{Thread: t.RootID, Replies: t.Replies, LastSeq: t.LastSeq, Done: t.Done, UpdatedBy: t.UpdatedBy,
+	out := chatThreadJSON{Thread: t.RootID, Replies: t.Replies, LastSeq: t.LastSeq, LastAt: rfc3339(t.LastAt), Done: t.Done, UpdatedBy: t.UpdatedBy,
 		UpdatedAt: rfc3339(t.UpdatedAt), Version: t.Version}
 	if t.WaitsFor != "" {
 		out.WaitsFor = &chatParticipant{ID: t.WaitsFor, Name: chatParticipantName(t.WaitsFor)}
@@ -105,10 +106,23 @@ func handleChatPost(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	}
 	var c *db.ChatChannel
 	var err error
-	if body.Channel != "" || body.Thread == "" {
-		if c, err = resolveChatChannel(r, by, body.Channel, false); err != nil {
+	if strings.HasPrefix(body.Channel, "dm:") && body.Thread == "" {
+		if c, err = resolveChatDirect(by, body.Channel); err != nil {
 			writeChatError(w, err)
 			return
+		}
+		if c.ID == "" && !by.operator() && chatDenied(r, by, PermChatRead, chatContext(c)) {
+			writeError(w, http.StatusForbidden, "auth", "a deny of "+PermChatRead+" also covers direct messages")
+			return
+		}
+	}
+	if c == nil || c.ID != "" {
+		// Not a first direct message.
+		if body.Channel != "" || body.Thread == "" {
+			if c, err = resolveChatChannel(r, by, body.Channel, false); err != nil {
+				writeChatError(w, err)
+				return
+			}
 		}
 	}
 	if body.Thread != "" {
@@ -134,6 +148,22 @@ func handleChatPost(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	if err != nil {
 		writeChatError(w, err)
 		return
+	}
+	if !retry && c.Kind == db.ChatDirect && !c.ReadOnly() {
+		if err := db.CheckChatBody(body.Body); err != nil {
+			writeChatError(w, err)
+			return
+		}
+		if !requireChatDirect(w, r, by, c) {
+			return
+		}
+		if c.ID == "" {
+			if c, err = db.ChatDirectChannel(by.ID, c.Name, true); err != nil {
+				writeChatError(w, err)
+				return
+			}
+			auditChat(r, c)
+		}
 	}
 	var named []chatParticipant
 	var unresolved []string
@@ -164,18 +194,20 @@ func handleChatPost(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		writeChatError(w, err)
 		return
 	}
-	writeChatPosted(w, c, p, unresolved, map[string]any{"created": created})
+	writeChatPosted(w, by, c, p, unresolved, map[string]any{"created": created})
 }
 
 // writeChatPosted answers a post or an edit, with whom it names. It leaves out
 // the text, which the sender has: answers are kept for retries.
-func writeChatPosted(w http.ResponseWriter, c *db.ChatChannel, p *db.ChatPost, unresolved []string, out map[string]any) {
+func writeChatPosted(w http.ResponseWriter, by chatCaller, c *db.ChatChannel, p *db.ChatPost, unresolved []string, out map[string]any) {
 	mentions, err := db.ChatMentionsOf([]*db.ChatPost{p})
 	if err != nil {
 		writeChatError(w, err)
 		return
 	}
-	out["id"], out["seq"], out["thread"], out["channel_id"], out["address"] = p.ID, p.Seq, p.Thread(), c.ID, chatAddress(c)
+	view := chatChannelView(c, by)
+	out["id"], out["seq"], out["thread"], out["channel_id"], out["address"] = p.ID, p.Seq, p.Thread(), c.ID, view.Address
+	out["channel_name"], out["kind"] = view.Name, view.Kind
 	out["mentioned"] = chatMentionViews(mentions[p.ID])
 	if len(unresolved) > 0 {
 		out["unresolved"] = unresolved
@@ -205,6 +237,9 @@ func handleChatPostEdit(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	if !requireChatPost(w, r, by, c) {
 		return
 	}
+	if c.Kind == db.ChatDirect && p.Body != body.Body && !requireChatDirect(w, r, by, c) {
+		return
+	}
 	before, err := db.ChatMentionsOf([]*db.ChatPost{p})
 	if err != nil {
 		writeChatError(w, err)
@@ -220,7 +255,7 @@ func handleChatPostEdit(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		writeChatError(w, err)
 		return
 	}
-	writeChatPosted(w, c, p, unresolved, map[string]any{})
+	writeChatPosted(w, by, c, p, unresolved, map[string]any{})
 }
 
 // handleChatPostDelete empties a post: the caller's own, or for the operator
@@ -269,7 +304,7 @@ func handleChatThread(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		writeChatError(w, err)
 		return
 	}
-	chatPageAnswer(w, r, c, p.ID, "replies", map[string]any{"first": first[0]})
+	chatPageAnswer(w, r, by, c, p.ID, "replies", map[string]any{"first": first[0]})
 }
 
 // handleChatThreadState marks a thread done or opens it again. Whoever can
@@ -369,7 +404,7 @@ func handleChatWaiting(w http.ResponseWriter, r *http.Request, by chatCaller) {
 			writeChatError(w, err)
 			return
 		}
-		out = append(out, waiting{chatThreadView(t), chatChannelView(c), first[0]})
+		out = append(out, waiting{chatThreadView(t), chatChannelView(c, by), first[0]})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"waiting": out, "more": more})
 }

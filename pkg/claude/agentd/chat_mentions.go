@@ -98,11 +98,24 @@ func (n *chatNames) canRead(id string) bool {
 	return can
 }
 
-// chatRoster lists who can be named in the channel by name: the members and
-// owners of its group, and the operator.
+// chatRoster lists who can be named in the channel by name: the operator, its
+// stored members, and in an open one the members and owners of its group. In a
+// direct one it is the two alone.
 func chatRoster(c *db.ChatChannel) ([]chatParticipant, error) {
-	out := []chatParticipant{{ID: db.ChatOperator, Name: db.ChatOperator}}
-	if c.GroupID == 0 {
+	out := []chatParticipant{}
+	if c.Kind != db.ChatDirect {
+		out = append(out, chatParticipant{ID: db.ChatOperator, Name: db.ChatOperator})
+	}
+	stored, err := db.ListChatMembers(c.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, m := range stored {
+		if m.Participant != db.ChatOperator || c.Kind == db.ChatDirect {
+			out = append(out, chatParticipant{ID: m.Participant, Name: chatParticipantName(m.Participant)})
+		}
+	}
+	if c.Private || c.GroupID == 0 {
 		return out, nil
 	}
 	members, err := db.ListAgentGroupMembers(c.GroupID)
@@ -126,6 +139,9 @@ func chatRoster(c *db.ChatChannel) ([]chatParticipant, error) {
 		if err != nil {
 			return nil, err
 		}
+		if slices.ContainsFunc(stored, func(m db.ChatMember) bool { return m.Participant == id }) {
+			continue
+		}
 		if name := chatAgentName(conv); id != "" && name != "" {
 			out = append(out, chatParticipant{ID: id, Name: name})
 		}
@@ -133,8 +149,15 @@ func chatRoster(c *db.ChatChannel) ([]chatParticipant, error) {
 	return out, nil
 }
 
-// chatCanRead reports whether a participant can read the channel.
+// chatCanRead reports whether a participant can read the channel. The operator
+// is no participant of a direct message between two agents, where they could
+// not answer.
 func chatCanRead(id string, c *db.ChatChannel) bool {
+	if c.Kind == db.ChatDirect {
+		if is, err := db.IsChatMember(c.ID, id); err != nil || !is {
+			return false
+		}
+	}
 	if id == db.ChatOperator {
 		return true
 	}

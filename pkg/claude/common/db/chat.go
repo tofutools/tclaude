@@ -434,8 +434,10 @@ type ChatThread struct {
 	RootID    string
 	ChannelID string
 	Replies   int
-	// LastSeq is the number of the newest reply, 0 for none.
+	// LastSeq is the number of the newest reply, 0 for none, and LastAt when
+	// it was written.
 	LastSeq int64
+	LastAt  time.Time
 	Done    bool
 	// WaitsFor is the participant that was asked and has not answered.
 	WaitsFor string
@@ -446,13 +448,14 @@ type ChatThread struct {
 }
 
 const chatThreadSelect = `SELECT t.root_id, t.channel_id, t.replies, t.last_seq, t.state = 'done', t.waits_for,
-	t.updated_by, t.updated_at, t.version FROM chat_threads t`
+	t.updated_by, t.updated_at, t.version,
+	(SELECT l.created_at FROM chat_posts l WHERE l.channel_id = t.channel_id AND l.seq = t.last_seq) FROM chat_threads t`
 
 func scanChatThread(s rowScanner) (ChatThread, error) {
 	var t ChatThread
-	var updated dbTimestamp
-	err := s.Scan(&t.RootID, &t.ChannelID, &t.Replies, &t.LastSeq, &t.Done, &t.WaitsFor, &t.UpdatedBy, &updated, &t.Version)
-	t.UpdatedAt = updated.Time()
+	var updated, last dbTimestamp
+	err := s.Scan(&t.RootID, &t.ChannelID, &t.Replies, &t.LastSeq, &t.Done, &t.WaitsFor, &t.UpdatedBy, &updated, &t.Version, &last)
+	t.UpdatedAt, t.LastAt = updated.Time(), last.Time()
 	return t, err
 }
 
