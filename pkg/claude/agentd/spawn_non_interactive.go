@@ -199,15 +199,16 @@ func executeNonInteractiveCommand(ctx context.Context, command nonInteractiveCom
 		cmd.Stdout = io.MultiWriter(stdout, bestEffortPaneWriter{os.Stdout})
 		cmd.Stderr = io.MultiWriter(stderr, bestEffortPaneWriter{os.Stderr})
 	}
+	var live *jobLiveOutput
 	if command.JobLiveOutput != "" {
-		file, e := openFederationJobLiveWriter(command.JobLiveOutput)
+		file, e := openJobLiveOutput(command.JobLiveOutput)
 		if e != nil {
 			return hostFailure("live_output", e.Error())
 		}
-		defer func() { _ = file.Close() }()
-		frames := jobstream.NewEncoder(file)
-		cmd.Stdout = io.MultiWriter(cmd.Stdout, frames.Channel(jobstream.Stdout))
-		cmd.Stderr = io.MultiWriter(cmd.Stderr, frames.Channel(jobstream.Stderr))
+		live = startJobLiveOutput(file)
+		defer func() { _ = live.finish() }()
+		cmd.Stdout = io.MultiWriter(cmd.Stdout, live.channel(jobstream.Stdout))
+		cmd.Stderr = io.MultiWriter(cmd.Stderr, live.channel(jobstream.Stderr))
 	}
 	cmd.Env = command.Env
 	if command.ResourceLimits.Enabled() || command.ResourceCgroupDir != "" {
@@ -245,6 +246,13 @@ func executeNonInteractiveCommand(ctx context.Context, command nonInteractiveCom
 	// created a different process group or session.
 	if cmd.Process != nil {
 		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	}
+	if live != nil {
+		// Followers stop at the job's terminal state, so the file must be
+		// complete before this returns.
+		if liveErr := live.finish(); err == nil {
+			err = liveErr
+		}
 	}
 	if stdout.truncated || stderr.truncated {
 		return nonInteractiveSpawnResult{Stdout: stdout.String(), Stderr: stderr.String() + "\nnon-interactive output exceeded 4 MiB\n", ExitCode: 125}, nil
