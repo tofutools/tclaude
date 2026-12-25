@@ -1,6 +1,7 @@
 package agentd_test
 
 import (
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -8,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -39,7 +41,7 @@ func (h *chatFileFlow) serveSocketAs(conv string) {
 }
 
 // Scenario: the operator's first day with the chat, by the commands that the
-// agents' skill teaches. ann asks the operator, who answers in the thread; they
+// agents' skill teaches. ann asks the operator, whose answer in the thread wakes her; they
 // write to each other directly, ann posts a file, the daemon restarts in
 // between, and bob, who was offline, finds what he missed and saves the file.
 func TestChatTrial_TheWholeByTheSkillsCommands(t *testing.T) {
@@ -68,6 +70,12 @@ func TestChatTrial_TheWholeByTheSkillsCommands(t *testing.T) {
 	assert.Contains(t, run("", "waiting", "--on", "me"), question, "still asked after a restart")
 	assert.Equal(t, 1, h.marks().Groups["alpha"].Named)
 	run("", "message", "ch:alpha/main", "--thread", question, "Green.")
+	// The answer wakes ann, who answers by the number in the line.
+	agentd.WaitForBackgroundForTest()
+	h.f.AssertSentContains("tmux-ann", "thread: "+question+"; answer with: tclaude agent reply ", 2*time.Second)
+	number := inboxOf(t, chatAnn)[0].ID
+	require.Equal(t, http.StatusOK, h.call(chatAnn, http.MethodPost, fmt.Sprintf("/v1/messages/%d/reply", number), map[string]any{"body": "Green it is."}).Code)
+	assert.Contains(t, run("", "thread", question), "Green it is.")
 	assert.NotContains(t, run("", "waiting", "--on", "me"), question)
 	assert.Contains(t, run(chatAnn, "thread", question), "Green.")
 	run(chatAnn, "done", question)
@@ -89,9 +97,15 @@ func TestChatTrial_TheWholeByTheSkillsCommands(t *testing.T) {
 
 	run(chatAnn, "channels", "create", "plans", "--private")
 	run(chatAnn, "channels", "invite", "ch:plans", "bob")
-	asked := id.FindString(run(chatAnn, "message", "ch:plans", "Can you take the import?", "--ask", "bob"))
+	told := run(chatAnn, "message", "ch:plans", "Can you take the import?", "--ask", "bob")
+	assert.Contains(t, told, "bob is offline")
+	asked := id.FindString(told)
 
-	// bob is back.
+	// bob is back, and finds it in the mail, among what waits and among what is new.
+	mail := inboxOf(t, chatBob)
+	require.Len(t, mail, 1)
+	assert.Contains(t, agentd.MessageNudgeTextForTest(mail[0].ID), "asks you; answer with: tclaude agent reply ")
+	assert.Contains(t, run(chatBob, "unread"), "ch:alpha/plans")
 	assert.Contains(t, run(chatBob, "waiting", "--on", "me"), asked)
 	assert.Contains(t, run(chatBob, "history", "ch:alpha/main"), "The new tab")
 	run(chatBob, "message", "ch:plans", "--thread", asked, "Yes, today.")

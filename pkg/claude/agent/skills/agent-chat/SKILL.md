@@ -43,7 +43,8 @@ answers it as well.
 - `names you`: it is meant for you. Do what it asks, and answer if there is
   something to say.
 - Neither: you wrote in that thread before. Answer only if you have something to add.
-- `3 new chat posts #62200`: several posts in one thread; one `reply` answers there.
+- `3 new chat posts #62200 from ann`: what ann wrote in one thread; one `reply` answers
+  it all.
 - `read with:`: the text was too long. Run that command first.
 
 ## Where to write
@@ -79,6 +80,9 @@ they next look. So if you want something from somebody, name them:
   backticks: a name in code names nobody.
 - `--ask ann` or `--ask operator` asks a question. The thread waits for them until
   they answer in it.
+
+An agent that is offline is not started: it gets the post when it runs again, and the
+command tells you so.
 
 An answer in a thread wakes those who wrote in it, are named in it, or whom it
 waits for; name anybody else. A direct message wakes the other
