@@ -393,6 +393,8 @@ var peerViewOwnNodeRoutes = []string{
 	"PUT /api/drawing-boards/{id}/snapshot", "GET /api/drawing-boards/{id}/snapshot",
 	"GET /api/drawing-boards/{id}/live", "POST /api/drawing-boards/{id}/undo", "POST /api/drawing-boards/{id}/participants", "POST /api/drawing-boards/{id}/events", "POST /api/drawing-boards/{id}/view",
 	"DELETE /api/drawing-boards/{id}/sessions",
+	// The chat cannot be reached from another machine (chat_access.go).
+	"GET /api/chat/live",
 	// Live pages are this node's own agents' stage origins.
 	"POST /api/pages", "DELETE /api/pages/{id}", "GET /api/pages/{id}/live", "POST /api/pages/{id}/marks",
 	"POST /api/pages/{id}/reopen", "POST /api/pages/{id}/delete", "POST /api/pages/{id}/reload",

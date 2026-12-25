@@ -38,6 +38,7 @@ type snapshotCollected struct {
 	plugins          []dashboardPlugin
 	pluginsWarn      int
 	pluginsErr       error
+	chat             *dashboardChat
 	usagePhases      []perfPhase
 	openCodeActivity bool
 }
@@ -75,6 +76,7 @@ func runSnapshotCollectors(span *perfSpan, cfg *config.Config, aliveSessions map
 		snapshotNamedLoad{"capacity_queue", func() { c.capacityQueue = collectCapacityQueueSnapshot() }},
 		snapshotNamedLoad{"messages", func() { c.messages, c.messagesUnread = buildHumanMessagesSnapshot() }},
 		snapshotNamedLoad{"plugins", func() { c.plugins, c.pluginsWarn, c.pluginsErr = collectPluginsSnapshot() }},
+		snapshotNamedLoad{"chat", func() { c.chat = collectChatSnapshot(cfg) }},
 	)
 	for i := range collectorPhases {
 		if collectorPhases[i].Name == "usage" {
@@ -136,6 +138,7 @@ func attachSnapshotCollected(out *snapshotPayload, c snapshotCollected, p snapsh
 	out.QueuedSpawns = c.queuedSpawns
 	out.CapacityQueue = c.capacityQueue
 	out.Messages, out.MessagesUnread = c.messages, c.messagesUnread
+	out.Chat = c.chat
 	out.Plugins, out.PluginsWarn = c.plugins, c.pluginsWarn
 	if c.pluginsErr != nil {
 		out.PluginsError = c.pluginsErr.Error()

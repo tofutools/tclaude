@@ -758,6 +758,7 @@ func serveDrawingBoardSnapshot(w http.ResponseWriter, r *http.Request, id string
 
 func registerDashboardDrawingBoardRoutes(mux *http.ServeMux) {
 	registerDashboardWheelRoutes(mux)
+	mux.HandleFunc("GET /api/chat/live", handleDashboardChatLive)
 	mux.HandleFunc("GET /api/drawing-boards", handleDashboardDrawingBoardList)
 	mux.HandleFunc("POST /api/pages", handleDashboardPageCreate)
 	mux.HandleFunc("DELETE /api/pages/{id}", handleDashboardPageClose)

@@ -129,20 +129,7 @@ func handleDashboardDrawingBoardLive(w http.ResponseWriter, r *http.Request) {
 	defer func() { _ = ws.Close() }()
 	ws.SetReadLimit(512)
 
-	// Nothing is expected from the browser but pongs, and reading is what
-	// notices it has gone.
-	gone := make(chan struct{})
-	go func() {
-		defer close(gone)
-		_ = ws.SetReadDeadline(time.Now().Add(drawingBoardLiveReadWait))
-		ws.SetPongHandler(func(string) error { return ws.SetReadDeadline(time.Now().Add(drawingBoardLiveReadWait)) })
-		for {
-			if _, _, err := ws.ReadMessage(); err != nil {
-				return
-			}
-		}
-	}()
-
+	gone := liveSocketGone(ws)
 	ping := time.NewTicker(drawingBoardLivePingEvery)
 	defer ping.Stop()
 	for {
@@ -171,4 +158,21 @@ func handleDashboardDrawingBoardLive(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+}
+
+// liveSocketGone reads a socket that expects nothing from the browser but
+// pongs, which is what notices that it has gone.
+func liveSocketGone(ws *websocket.Conn) <-chan struct{} {
+	gone := make(chan struct{})
+	go func() {
+		defer close(gone)
+		_ = ws.SetReadDeadline(time.Now().Add(drawingBoardLiveReadWait))
+		ws.SetPongHandler(func(string) error { return ws.SetReadDeadline(time.Now().Add(drawingBoardLiveReadWait)) })
+		for {
+			if _, _, err := ws.ReadMessage(); err != nil {
+				return
+			}
+		}
+	}()
+	return gone
 }
