@@ -158,3 +158,52 @@ func TestReadableCopyDoesNotTakeOverAFolder(t *testing.T) {
 	_, err := fleetbackup.RunGit(context.Background(), config.BackupGitConfig{Repository: empty})
 	require.NoError(t, err)
 }
+
+// agentd is stopped, or the time limit reached, while Git is writing. A lock
+// left behind would make every later pass fail.
+func TestReadableCopyGoesOnAfterAStoppedPass(t *testing.T) {
+	newFleet(t, "/w")
+	d, err := db.Open()
+	require.NoError(t, err)
+	// Enough that Git is busy for a while.
+	_, err = d.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 60)
+		INSERT INTO agent_messages(from_conv, to_conv, body, created_at) SELECT 'a', 'b', hex(randomblob(50000)), 1 FROM n`)
+	require.NoError(t, err)
+	repo := filepath.Join(testutil.CanonicalTempDir(t), "copy")
+	cfg := config.BackupGitConfig{Repository: repo}
+	lock := filepath.Join(repo, ".git/index.lock")
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := fleetbackup.RunGit(ctx, cfg)
+		done <- err
+	}()
+	busy := func() bool { // Adding the files, with the lock held.
+		_, tables := os.Stat(filepath.Join(repo, "database/tables"))
+		_, locked := os.Stat(lock)
+		return tables == nil && locked == nil
+	}
+	for deadline := time.Now().Add(30 * time.Second); !busy(); time.Sleep(time.Millisecond) {
+		select {
+		case err := <-done:
+			t.Fatalf("the pass ended before it could be stopped: %v", err)
+		default:
+		}
+		require.True(t, time.Now().Before(deadline), "Git never took its lock")
+	}
+	cancel()
+	select {
+	case err := <-done:
+		require.Error(t, err)
+	case <-time.After(30 * time.Second):
+		t.Fatal("the pass did not stop")
+	}
+	assert.NoFileExists(t, lock)
+
+	state, err := fleetbackup.RunGit(t.Context(), cfg)
+	require.NoError(t, err)
+	assert.Equal(t, gitOut(t, repo, "rev-parse", "HEAD"), state.Snapshot)
+	assert.Empty(t, gitOut(t, repo, "status", "--porcelain"))
+}
