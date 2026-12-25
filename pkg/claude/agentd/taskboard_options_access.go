@@ -70,7 +70,7 @@ func agentReadsTaskboardOptions(r *http.Request, conv string, g *db.AgentGroup) 
 		return true
 	}
 	// An explicit deny of the general slug denies the own-board one too.
-	if taskboardSlugDenied(r, conv, PermTaskboardOptionsRead) {
+	if taskboardSlugDenied(r, conv, PermTaskboardOptionsRead, g) {
 		return false
 	}
 	return agentIsActiveMember(conv, g) && agentAllowsOn(r, conv, PermTaskboardOptionsOwnRead, g)
@@ -95,7 +95,7 @@ func requireTaskboardOptionsChange(w http.ResponseWriter, r *http.Request, g *db
 	clearAuthorizedPermission(r)
 	conv := confirmedAgentConv(r)
 	if conv != "" && agentIsActiveMember(conv, g) && !agentAllowsOn(r, conv, PermTaskboardOptionsWrite, g) &&
-		!taskboardSlugDenied(r, conv, PermTaskboardOptionsWrite) && agentAllowsOn(r, conv, PermTaskboardOptionsOwnWrite, g) {
+		!taskboardSlugDenied(r, conv, PermTaskboardOptionsWrite, g) && agentAllowsOn(r, conv, PermTaskboardOptionsOwnWrite, g) {
 		recordAuthorizedPermission(r, PermTaskboardOptionsOwnWrite, 0)
 	} else if _, ok := requireGroupPermission(w, r, PermTaskboardOptionsWrite, g); !ok {
 		return false

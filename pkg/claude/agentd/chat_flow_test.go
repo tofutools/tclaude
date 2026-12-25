@@ -330,7 +330,7 @@ func TestChat_GrantsAndDenies(t *testing.T) {
 	require.NoError(t, db.ArchiveAgentGroup("beta"))
 	assert.False(t, reads(chatEve, "ch:beta/main"), "in an archived group too")
 
-	// A sudo grant lifts a deny only where its scope reaches.
+	// A scoped sudo grant lifts a deny only where its scope reaches.
 	for _, slug := range []string{agentd.PermChatRead, agentd.PermChatPost, agentd.PermChatChannelsCreate} {
 		require.NoError(t, db.SetAgentPermissionOverride(chatBob, slug, db.PermEffectDeny, "test"))
 	}

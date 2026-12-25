@@ -222,8 +222,10 @@ func whoamiFullFor(convID string) (whoamiFullResp, error) {
 	// Name the groups whose membership confers each effective slug, also
 	// where another source (ownership, a grant) is the one permissions ls
 	// names.
+	overrides := loadPermSources(convID).override
 	for _, slug := range effective {
-		if !IsMemberImpliedSlug(slug) {
+		// Under a deny, only the sudo grant that lifts it counts.
+		if !IsMemberImpliedSlug(slug) || overrides[slug].Effect == db.PermEffectDeny {
 			continue
 		}
 		for _, g := range groups {

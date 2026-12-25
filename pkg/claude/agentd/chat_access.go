@@ -87,24 +87,7 @@ func chatContext(c *db.ChatChannel) ActionContext {
 // chatDenied reports whether an explicit deny of slug is in force for the
 // action.
 func chatDenied(r *http.Request, by chatCaller, slug string, actx ActionContext) bool {
-	return resolvePermissionVerdictForRequest(r, by.Conv, slug).Resolution == permDeny || chatSudoElsewhere(r, by, slug, actx)
-}
-
-// chatSudoElsewhere reports a deny that a sudo grant lifts, but not for this
-// action. The shared check would go on to what membership gives.
-func chatSudoElsewhere(r *http.Request, by chatCaller, slug string, actx ActionContext) bool {
-	v := resolvePermissionVerdictForRequest(r, by.Conv, slug)
-	return sudoMasksDeny(v, by.Conv, slug) && !evalPermissionScope(v, by.Conv, actx).Satisfied
-}
-
-// refuseChatSudoElsewhere answers for chatSudoElsewhere ahead of the shared
-// gate.
-func refuseChatSudoElsewhere(w http.ResponseWriter, r *http.Request, by chatCaller, slug string, actx ActionContext) bool {
-	if !chatSudoElsewhere(r, by, slug, actx) {
-		return false
-	}
-	writeError(w, http.StatusForbidden, "auth", slug+" is denied to you here")
-	return true
+	return resolvePermissionVerdictForRequest(r, by.Conv, slug).denies(by.Conv, actx)
 }
 
 // chatGrantNames reports whether the agent holds slug through a grant whose
@@ -190,9 +173,6 @@ func requireChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, c *d
 		writeError(w, http.StatusForbidden, "auth", "posting in a private channel takes membership of it, or a "+PermChatPost+" grant with channel="+c.ID)
 		return false
 	}
-	if refuseChatSudoElsewhere(w, r, by, PermChatPost, chatContext(c)) {
-		return false
-	}
 	_, ok := requirePermission(w, r, PermChatPost, chatContext(c))
 	return ok
 }
@@ -214,9 +194,6 @@ func requireChatManage(w http.ResponseWriter, r *http.Request, by chatCaller, c 
 			writeError(w, http.StatusForbidden, "auth", "only its members can change a private channel")
 			return false
 		}
-	}
-	if refuseChatSudoElsewhere(w, r, by, PermChatChannelsManage, chatContext(c)) {
-		return false
 	}
 	_, ok := requirePermission(w, r, PermChatChannelsManage, chatContext(c))
 	return ok

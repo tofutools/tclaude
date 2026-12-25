@@ -25,7 +25,8 @@ func groupLinkSenderAllowed(r *http.Request, conv string, l db.FederationGroupLi
 		return true
 	}
 	// A direct deny suppresses structural link authority as for local links.
-	if resolvePermissionVerdictForAction(r, conv, PermMessageDirect, ActionContext{RemotePeer: l.Peer, RemoteGroup: l.RemoteGroupName}).Resolution == permDeny {
+	actx := ActionContext{RemotePeer: l.Peer, RemoteGroup: l.RemoteGroupName}
+	if resolvePermissionVerdictForAction(r, conv, PermMessageDirect, actx).denies(conv, actx) {
 		return false
 	}
 	if l.Mode == db.LinkModeOwnersToMembers {

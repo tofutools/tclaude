@@ -87,7 +87,7 @@ func agentHoldsGroupResource(r *http.Request, convID, group string, write bool) 
 	}
 	// write implies read, but not past an explicit deny of read: the write
 	// slug's membership source would otherwise bring read straight back.
-	if !write && resolvePermissionVerdictForRequest(r, convID, PermGroupsResourcesRead).Resolution == permDeny {
+	if !write && resolvePermissionVerdictForRequest(r, convID, PermGroupsResourcesRead).denies(convID, groupResourceContext(group)) {
 		return false
 	}
 	for _, slug := range groupResourceSlugs(write) {

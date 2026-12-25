@@ -253,13 +253,14 @@ func limitedSudoSource(r *http.Request, convID, perm string, actx ActionContext)
 		if !ok {
 			continue
 		}
-		verdict := permVerdict{Resolution: permAllow, Source: permSourceSudo, SudoGrantID: grant.ID, ScopeJSON: []string{grant.ScopeJSON}}
+		sources := loadPermSources(convID)
+		verdict := sudoVerdict(sources, slug, grant)
 		if !actx.bulkGroupMemberCoverage {
 			if allowed, _ := permissionVerdictAllowsAction(verdict, convID, slug, actx); !allowed {
 				continue
 			}
 		}
-		src := withoutLimitedSudo(loadPermSources(convID))
+		src := withoutLimitedSudo(sources)
 		if !permissionAllowedFrom(src, convID, slug, actx) {
 			return grant, true
 		}

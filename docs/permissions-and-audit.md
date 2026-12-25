@@ -64,7 +64,9 @@ set**, the union of:
   `groups.resources.write` (read and change the group's drawing boards; see
   [Drawing boards › Group drawing boards are their members'](drawing-boards.md#group-drawing-boards-are-their-members)).
 
-An explicit per-agent **deny** beats everything except sudo. If no source
+An explicit per-agent **deny** beats everything except sudo. A sudo grant with a
+scope lifts the deny only for what the scope covers; elsewhere the deny holds,
+also over ownership and membership. If no source
 supplies the slug, the request is refused.
 
 ### Managing grants
