@@ -27,7 +27,8 @@ func registerChatRoutes(mux *http.ServeMux) {
 
 type chatChannelJSON struct {
 	ID string `json:"id"`
-	// Address is what a command takes for the channel: ch:group/name.
+	// Address is what a command takes for the channel: ch:group/name, or its
+	// id when it is archived.
 	Address string `json:"address"`
 	Kind    string `json:"kind"`
 	Group   string `json:"group,omitempty"`
@@ -45,13 +46,9 @@ type chatChannelJSON struct {
 }
 
 func chatChannelView(c *db.ChatChannel) chatChannelJSON {
-	out := chatChannelJSON{ID: c.ID, Address: chatAddress(c), Kind: c.Kind, Group: c.GroupName, Name: c.Name, Descr: c.Descr,
+	return chatChannelJSON{ID: c.ID, Address: chatAddress(c), Kind: c.Kind, Group: c.GroupName, Name: c.Name, Descr: c.Descr,
 		Private: c.Private, ReadOnly: c.ReadOnly(), ArchivedAt: rfc3339(c.ArchivedAt), GroupDeleted: c.GroupDeleted(),
 		CreatedBy: c.CreatedBy, CreatedAt: rfc3339(c.CreatedAt), LastSeq: c.LastSeq, Version: c.Version}
-	if c.GroupDeleted() {
-		out.Address = c.ID
-	}
-	return out
 }
 
 type chatPostJSON struct {
@@ -113,8 +110,8 @@ func readChatBody(w http.ResponseWriter, r *http.Request, into any) bool {
 	return true
 }
 
-// handleChatChannels lists the channels that the caller can read: in their
-// own groups, or in ?group=. ?archived=1 adds archived ones, and for the
+// handleChatChannels lists the channels that the caller can read, all of them
+// or those in ?group=. ?archived=1 adds archived ones, and for the
 // operator what is kept of deleted groups.
 func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	archived := r.URL.Query().Get("archived") == "1"
@@ -130,7 +127,7 @@ func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		if g != nil {
 			groups = append(groups, g)
 		}
-	} else if groups, err = chatOwnGroups(by); err != nil {
+	} else if groups, err = chatListedGroups(r, by); err != nil {
 		writeChatError(w, err)
 		return
 	}
@@ -153,7 +150,7 @@ func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 			}
 		}
 	}
-	if name != "" && len(out) == 0 && !by.operator() {
+	if name != "" && len(out) == 0 && (!by.operator() || len(groups) == 0) {
 		writeError(w, http.StatusNotFound, "not_found", "no group "+name+" with a channel that you can read")
 		return
 	}
@@ -209,6 +206,9 @@ func handleChatChannelCreate(w http.ResponseWriter, r *http.Request, by chatCall
 	}
 	setAuditGroup(r, g.Name)
 	if !by.operator() {
+		if refuseChatSudoElsewhere(w, r, by, PermChatChannelsCreate, ActionContext{Group: g.Name, structuralGroup: g.Name}) {
+			return
+		}
 		if _, ok := requireGroupPermission(w, r, PermChatChannelsCreate, g); !ok {
 			return
 		}
@@ -243,7 +243,7 @@ func handleChatChannelEdit(w http.ResponseWriter, r *http.Request, by chatCaller
 		writeError(w, http.StatusBadRequest, "invalid_arg", "send a name or a description, or archived")
 		return
 	}
-	c, err := resolveChatChannel(r, by, body.Channel)
+	c, err := resolveChatChannel(r, by, body.Channel, body.Archived != nil && !*body.Archived)
 	if err != nil {
 		writeChatError(w, err)
 		return
@@ -291,7 +291,7 @@ func handleChatHistory(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		return
 	}
 	page.Limit = int(min(max(limit, 1), chatPageMax))
-	c, err := resolveChatChannel(r, by, q.Get("channel"))
+	c, err := resolveChatChannel(r, by, q.Get("channel"), false)
 	if err != nil {
 		writeChatError(w, err)
 		return
@@ -332,7 +332,7 @@ func handleChatPost(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	if !readChatBody(w, r, &body) {
 		return
 	}
-	c, err := resolveChatChannel(r, by, body.Channel)
+	c, err := resolveChatChannel(r, by, body.Channel, false)
 	if err != nil {
 		writeChatError(w, err)
 		return

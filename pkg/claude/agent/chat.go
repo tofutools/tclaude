@@ -58,6 +58,16 @@ type chatChannel struct {
 	Version      int64  `json:"version"`
 }
 
+// fullName is the channel's group and name, for the eye: an archived one's
+// address is its id.
+func (c chatChannel) fullName() string {
+	name := c.Name
+	if c.Kind == "main" {
+		name = "main"
+	}
+	return chatLine(c.Group + "/" + name)
+}
+
 func (c chatChannel) state() string {
 	switch {
 	case c.GroupDeleted:
@@ -283,7 +293,7 @@ func runChatChannelsLs(p *chatChannelsLsParams, stdout, stderr io.Writer) int {
 		return printJSON(stdout, out)
 	}
 	if len(out.Channels) == 0 {
-		fmt.Fprintln(stdout, "No channels: you are in no group.")
+		fmt.Fprintln(stdout, "No channels that you can read.")
 		return rcOK
 	}
 	width := 0
@@ -292,8 +302,8 @@ func runChatChannelsLs(p *chatChannelsLsParams, stdout, stderr io.Writer) int {
 	}
 	for _, c := range out.Channels {
 		line := fmt.Sprintf("%-*s  %4d posts  %s  %s", width, chatArg(c.Address), c.LastSeq, c.ID, c.state())
-		if c.GroupDeleted {
-			line += ": " + chatLine(c.Group+"/"+c.Name)
+		if c.Address == c.ID {
+			line += ": " + c.fullName()
 		}
 		if c.Descr != "" {
 			line += "  " + chatLine(c.Descr)
@@ -394,14 +404,14 @@ func chatChange(method, path string, body any, did string, asJSON bool, stdout, 
 	if asJSON {
 		return printJSON(stdout, c)
 	}
-	fmt.Fprintf(stdout, "%s %s (%s).\n", did, chatArg(c.Address), c.ID)
+	fmt.Fprintf(stdout, "%s %s (%s).\n", did, chatArg("ch:"+c.fullName()), c.ID)
 	return rcOK
 }
 
 type chatHistoryParams struct {
 	Channel string `pos:"true" help:"The channel: ch:name, ch:group/name or its id"`
 	Limit   int    `long:"limit" short:"n" optional:"true" default:"30" help:"Posts per page, 200 at most"`
-	Before  int64  `long:"before" optional:"true" help:"Only posts before this number"`
+	Before  *int64 `long:"before" optional:"true" help:"Only posts before this number"`
 	After   *int64 `long:"after" optional:"true" help:"Read on from this number, 0 for the start"`
 	Notices string `long:"notices" optional:"true" help:"Automatic notices: 'hide' leaves them out, 'only' shows nothing else"`
 	JSON    bool   `long:"json" help:"Print as JSON"`
@@ -424,8 +434,8 @@ func runChatHistory(p *chatHistoryParams, stdout, stderr io.Writer) int {
 		return rc
 	}
 	q := url.Values{"channel": {p.Channel}, "limit": {strconv.Itoa(p.Limit)}}
-	if p.Before > 0 {
-		q.Set("before", strconv.FormatInt(p.Before, 10))
+	if p.Before != nil {
+		q.Set("before", strconv.FormatInt(*p.Before, 10))
 	}
 	if p.After != nil {
 		q.Set("after", strconv.FormatInt(*p.After, 10))
@@ -444,7 +454,7 @@ func runChatHistory(p *chatHistoryParams, stdout, stderr io.Writer) int {
 	if p.JSON {
 		return printJSON(stdout, out)
 	}
-	head := chatLine(out.Channel.Address)
+	head := "ch:" + out.Channel.fullName()
 	if state := out.Channel.state(); state != "open" {
 		head += " (" + state + ")"
 	}

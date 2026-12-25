@@ -12,13 +12,24 @@ func migrateV356toV357(d *sql.DB) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.Exec(`ALTER TABLE chat_posts ADD COLUMN source TEXT NOT NULL DEFAULT '';
-CREATE TRIGGER chat_channels_group_changed AFTER UPDATE OF name, archived_at ON agent_groups
+	if _, err := tx.Exec(`ALTER TABLE chat_posts ADD COLUMN source TEXT NOT NULL DEFAULT ''`); err != nil {
+		return err
+	}
+	// Only partial test fixtures get here without the columns.
+	var columns int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('agent_groups') WHERE name IN ('name', 'archived_at')`).Scan(&columns); err != nil {
+		return err
+	}
+	if columns == 2 {
+		if _, err := tx.Exec(`CREATE TRIGGER chat_channels_group_changed AFTER UPDATE OF name, archived_at ON agent_groups
 WHEN OLD.name <> NEW.name OR (OLD.archived_at IS NULL) <> (NEW.archived_at IS NULL)
 BEGIN
 	UPDATE chat_channels SET version = version + 1 WHERE group_id = NEW.id;
-END;
-UPDATE schema_version SET version = 357;`); err != nil {
+END`); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(`UPDATE schema_version SET version = 357`); err != nil {
 		return err
 	}
 	return tx.Commit()

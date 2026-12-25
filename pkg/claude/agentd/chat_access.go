@@ -84,8 +84,27 @@ func chatContext(c *db.ChatChannel) ActionContext {
 	return ActionContext{Group: c.GroupName, structuralGroup: c.GroupName, Channel: c.ID}
 }
 
-func chatDenied(r *http.Request, by chatCaller, slug string) bool {
-	return resolvePermissionVerdictForRequest(r, by.Conv, slug).Resolution == permDeny
+// chatDenied reports whether an explicit deny of slug is in force for the
+// action.
+func chatDenied(r *http.Request, by chatCaller, slug string, actx ActionContext) bool {
+	return resolvePermissionVerdictForRequest(r, by.Conv, slug).Resolution == permDeny || chatSudoElsewhere(r, by, slug, actx)
+}
+
+// chatSudoElsewhere reports a deny that a sudo grant lifts, but not for this
+// action. The shared check would go on to what membership gives.
+func chatSudoElsewhere(r *http.Request, by chatCaller, slug string, actx ActionContext) bool {
+	v := resolvePermissionVerdictForRequest(r, by.Conv, slug)
+	return sudoMasksDeny(v, by.Conv, slug) && !evalPermissionScope(v, by.Conv, actx).Satisfied
+}
+
+// refuseChatSudoElsewhere answers for chatSudoElsewhere ahead of the shared
+// gate.
+func refuseChatSudoElsewhere(w http.ResponseWriter, r *http.Request, by chatCaller, slug string, actx ActionContext) bool {
+	if !chatSudoElsewhere(r, by, slug, actx) {
+		return false
+	}
+	writeError(w, http.StatusForbidden, "auth", slug+" is denied to you here")
+	return true
 }
 
 // chatGrantNames reports whether the agent holds slug through a grant whose
@@ -133,7 +152,7 @@ func chatReads(r *http.Request, by chatCaller, c *db.ChatChannel) (bool, error) 
 	if by.operator() {
 		return true, nil
 	}
-	if chatDenied(r, by, PermChatRead) {
+	if chatDenied(r, by, PermChatRead, chatContext(c)) {
 		return false, nil
 	}
 	if c.GroupArchived && !c.Private {
@@ -142,7 +161,7 @@ func chatReads(r *http.Request, by chatCaller, c *db.ChatChannel) (bool, error) 
 		}
 	}
 	for _, slug := range []string{PermChatRead, PermChatPost} {
-		if chatDenied(r, by, slug) {
+		if chatDenied(r, by, slug, chatContext(c)) {
 			continue
 		}
 		if ok, err := chatHolds(r, by, slug, c); err != nil || ok {
@@ -158,7 +177,7 @@ func requireChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, c *d
 		return true
 	}
 	clearAuthorizedPermission(r)
-	if !chatDenied(r, by, PermChatPost) {
+	if !chatDenied(r, by, PermChatPost, chatContext(c)) {
 		if ok, err := chatHolds(r, by, PermChatPost, c); err != nil {
 			writeError(w, http.StatusInternalServerError, "io", err.Error())
 			return false
@@ -169,6 +188,9 @@ func requireChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, c *d
 	if c.Private {
 		// The shared gate would let a grant for the whole group in.
 		writeError(w, http.StatusForbidden, "auth", "posting in a private channel takes membership of it, or a "+PermChatPost+" grant with channel="+c.ID)
+		return false
+	}
+	if refuseChatSudoElsewhere(w, r, by, PermChatPost, chatContext(c)) {
 		return false
 	}
 	_, ok := requirePermission(w, r, PermChatPost, chatContext(c))
@@ -182,7 +204,7 @@ func requireChatManage(w http.ResponseWriter, r *http.Request, by chatCaller, c 
 		return true
 	}
 	clearAuthorizedPermission(r)
-	if c.CreatedBy == by.ID && !chatDenied(r, by, PermChatChannelsManage) && !chatDenied(r, by, PermChatPost) {
+	if c.CreatedBy == by.ID && !chatDenied(r, by, PermChatChannelsManage, chatContext(c)) && !chatDenied(r, by, PermChatPost, chatContext(c)) {
 		if ok, err := chatHolds(r, by, PermChatPost, c); err == nil && ok {
 			return true
 		}
@@ -192,6 +214,9 @@ func requireChatManage(w http.ResponseWriter, r *http.Request, by chatCaller, c 
 			writeError(w, http.StatusForbidden, "auth", "only its members can change a private channel")
 			return false
 		}
+	}
+	if refuseChatSudoElsewhere(w, r, by, PermChatChannelsManage, chatContext(c)) {
+		return false
 	}
 	_, ok := requirePermission(w, r, PermChatChannelsManage, chatContext(c))
 	return ok
@@ -216,9 +241,12 @@ func chatNoChannel(ref string) error {
 // chatFold is the form in which channel and group names are compared.
 func chatFold(name string) string { return norm.NFC.String(strings.ToLower(name)) }
 
-// chatAddress is a channel's full address, which stays right when the group's
-// main channel is meant and the group is renamed later.
+// chatAddress is the address that means this channel and no other: its id once
+// it is archived or its group deleted, as another can have the name by now.
 func chatAddress(c *db.ChatChannel) string {
+	if !c.ArchivedAt.IsZero() || c.GroupDeleted() {
+		return c.ID
+	}
 	if c.Kind == db.ChatMain {
 		return "ch:" + c.GroupName + "/" + db.ChatMainName
 	}
@@ -251,6 +279,19 @@ func chatOwnGroups(by chatCaller) ([]*db.AgentGroup, error) {
 	return slices.DeleteFunc(all, func(g *db.AgentGroup) bool { return !in[g.ID] }), nil
 }
 
+// chatListedGroups lists the groups in which the agent may be able to read
+// something: its own, or all when it holds a grant that can reach further.
+func chatListedGroups(r *http.Request, by chatCaller) ([]*db.AgentGroup, error) {
+	if !by.operator() {
+		for _, slug := range []string{PermChatRead, PermChatPost} {
+			if resolvePermissionVerdictForRequest(r, by.Conv, slug).Resolution == permAllow {
+				return db.ListAgentGroups()
+			}
+		}
+	}
+	return chatOwnGroups(by)
+}
+
 // chatGroupChannels lists a group's channels. The main one is made if the
 // group has none yet, and is missing only in an archived group.
 func chatGroupChannels(groupID int64, archived bool) ([]*db.ChatChannel, error) {
@@ -262,8 +303,10 @@ func chatGroupChannels(groupID int64, archived bool) ([]*db.ChatChannel, error) 
 
 // resolveChatChannel finds the one channel an address means, among those the
 // caller can read: an id, ch:name (or #name) in a group of theirs, or
-// ch:group/name. A name that fits several is refused, never guessed.
-func resolveChatChannel(r *http.Request, by chatCaller, ref string) (*db.ChatChannel, error) {
+// ch:group/name. A name that fits several is refused, never guessed. An
+// active channel goes before archived ones of its name, or with
+// archivedFirst, to open one again, the other way around.
+func resolveChatChannel(r *http.Request, by chatCaller, ref string, archivedFirst bool) (*db.ChatChannel, error) {
 	ref = strings.TrimSpace(ref)
 	name := strings.TrimPrefix(strings.TrimPrefix(ref, "ch:"), "#")
 	if name == "" {
@@ -302,7 +345,7 @@ func resolveChatChannel(r *http.Request, by chatCaller, ref string) (*db.ChatCha
 		return nil, err
 	}
 	want := chatFold(name)
-	var active, archived []*db.ChatChannel
+	var first, second []*db.ChatChannel
 	for _, g := range groups {
 		channels, err := chatGroupChannels(g.ID, true)
 		if err != nil {
@@ -322,16 +365,20 @@ func resolveChatChannel(r *http.Request, by chatCaller, ref string) (*db.ChatCha
 			} else if !ok {
 				continue
 			}
-			if c.ReadOnly() {
-				archived = append(archived, c)
+			later := c.ReadOnly()
+			if archivedFirst {
+				later = c.ArchivedAt.IsZero()
+			}
+			if later {
+				second = append(second, c)
 			} else {
-				active = append(active, c)
+				first = append(first, c)
 			}
 		}
 	}
-	found := active
+	found := first
 	if len(found) == 0 {
-		found = archived
+		found = second
 	}
 	switch len(found) {
 	case 0:
@@ -341,11 +388,7 @@ func resolveChatChannel(r *http.Request, by chatCaller, ref string) (*db.ChatCha
 	}
 	e := &chatRefError{status: http.StatusConflict, code: "ambiguous"}
 	for _, c := range found {
-		address := chatAddress(c)
-		if slices.Contains(e.Matches, address) || len(active) == 0 {
-			address = c.ID
-		}
-		e.Matches = append(e.Matches, address)
+		e.Matches = append(e.Matches, chatAddress(c))
 	}
 	e.message = ref + " fits several channels; use one of: " + strings.Join(e.Matches, ", ")
 	return nil, e

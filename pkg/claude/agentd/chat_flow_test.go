@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -235,7 +237,12 @@ func TestChat_MakingAndArchivingChannels(t *testing.T) {
 	_, texts := h.history(chatAnn, "channel=ch:ux")
 	assert.Equal(t, []string{"by its id", "after the rename"}, texts, "and it can still be read")
 	assert.Equal(t, []string{"ch:alpha/main"}, h.channels(chatAnn, ""))
-	assert.Equal(t, []string{"ch:alpha/main", "ch:alpha/ux"}, h.channels(chatAnn, "?archived=1"))
+	assert.Equal(t, []string{"ch:alpha/main", id}, h.channels(chatAnn, "?archived=1"), "an archived one goes by its id")
+	// The name is free for a new channel, and never opens the wrong one.
+	id2 := h.create(chatAnn, "alpha", "ux")
+	assert.Equal(t, http.StatusConflict, h.edit("", "ch:alpha/ux", map[string]any{"archived": false}), "the name is in use")
+	assert.Equal(t, http.StatusOK, h.edit(chatAnn, "ch:ux", map[string]any{"name": "ux2"}))
+	h.mustPost(chatAnn, id2, "in the new one")
 	assert.Equal(t, http.StatusOK, h.edit("", "ch:alpha/ux", map[string]any{"archived": false}))
 
 	require.NoError(t, config.Save(&config.Config{Features: &config.FeaturesConfig{Chat: true}, Chat: &config.ChatConfig{MaxChannels: 1}}))
@@ -288,6 +295,7 @@ func TestChat_GrantsAndDenies(t *testing.T) {
 	assert.True(t, reads(chatEve, "ch:alpha/ui"))
 	assert.False(t, reads(chatEve, "ch:alpha/main"), "the scope names one channel")
 	assert.True(t, reads(chatEve, "ch:beta/main"), "her own group is not lost to the scoped grant")
+	assert.Equal(t, []string{"ch:alpha/ui", "ch:beta/main"}, h.channels(chatEve, ""), "a channel she was granted is listed")
 	assert.Equal(t, http.StatusForbidden, h.post(chatEve, ui, "x").Code, "reading is not posting")
 	assert.Equal(t, http.StatusOK, h.edit(chatAnn, ui, map[string]any{"name": "ux"}))
 	assert.True(t, reads(chatEve, "ch:alpha/ux"), "a rename keeps the grant")
@@ -321,6 +329,22 @@ func TestChat_GrantsAndDenies(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, h.post(chatEve, "ch:beta/main", "x").Code)
 	require.NoError(t, db.ArchiveAgentGroup("beta"))
 	assert.False(t, reads(chatEve, "ch:beta/main"), "in an archived group too")
+
+	// A sudo grant lifts a deny only where its scope reaches.
+	for _, slug := range []string{agentd.PermChatRead, agentd.PermChatPost, agentd.PermChatChannelsCreate} {
+		require.NoError(t, db.SetAgentPermissionOverride(chatBob, slug, db.PermEffectDeny, "test"))
+	}
+	for slug, scope := range map[string]string{agentd.PermChatRead: `{"channel":["` + ui + `"]}`,
+		agentd.PermChatPost: `{"channel":["` + ui + `"]}`, agentd.PermChatChannelsCreate: `{"group":["beta"]}`} {
+		_, err := db.InsertSudoGrant(&db.SudoGrant{ConvID: chatBob, Slug: slug, ScopeJSON: scope, GrantedBy: "test",
+			GrantedAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour)})
+		require.NoError(t, err)
+	}
+	assert.True(t, reads(chatBob, ui))
+	assert.False(t, reads(chatBob, "ch:alpha/main"))
+	assert.Equal(t, http.StatusNotFound, h.post(chatBob, "ch:alpha/main", "x").Code)
+	assert.Equal(t, http.StatusForbidden,
+		h.call(chatBob, http.MethodPost, "/v1/chat/channels", map[string]any{"group": "alpha", "name": "x"}).Code)
 }
 
 // Scenario: automatic notices are told apart from what people write, and a
@@ -381,7 +405,20 @@ func TestChat_CLI(t *testing.T) {
 	out, _, rc = h.cli(chatAnn, "channels", "archive", "ch:ui")
 	require.Zero(t, rc)
 	assert.Contains(t, out, "Archived ch:alpha/ui")
-	_, errs, rc = h.cli(chatAnn, "message", "ch:ui", "late")
+	_, _, rc = h.cli(chatAnn, "channels", "create", "ui")
+	require.Zero(t, rc)
+	out, _, _ = h.cli(chatAnn, "channels", "ls", "--archived")
+	old := regexp.MustCompile(`(ch_\w+)  archived: alpha/ui`).FindStringSubmatch(out)
+	require.NotEmpty(t, old, out)
+	out, _, _ = h.cli(chatBob, "history", old[1], "--limit", "2")
+	assert.Contains(t, out, "history "+old[1]+" --before 4", "the next page is of the same channel")
+	_, _, rc = h.cli(chatBob, "history", old[1], "--before", "-3")
+	assert.Equal(t, 3, rc)
+	_, _, rc = h.cli("", "channels", "ls", "nosuch")
+	assert.Equal(t, 1, rc)
+	_, _, rc = h.cli(chatAnn, "channels", "archive", "ch:ui")
+	require.Zero(t, rc)
+	_, errs, rc = h.cli(chatAnn, "message", old[1], "late")
 	assert.NotZero(t, rc)
 	assert.Contains(t, errs, "can only be read")
 	_, errs, rc = h.cli(chatEve, "history", "ch:alpha/ui")

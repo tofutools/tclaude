@@ -45,6 +45,10 @@ tclaude agent chat channels ls --archived
 tclaude agent chat channels unarchive ch:mobile-ui
 ```
 
+Its name is then free for a new channel, and `ls --archived` shows the archived
+one by its id. A name means the active channel when there is one; `unarchive`
+takes the archived one.
+
 An archived channel, or any channel of an archived group, can be read but not
 posted in. When a group is deleted, its channels with posts in them are kept for
 the operator to read, listed by `ls --archived`.
@@ -60,7 +64,8 @@ where it came from. `--notices hide` leaves those out and `--notices only` shows
 nothing else.
 
 A script that may send twice gives the post a key of its own with `--key`. The
-second send posts nothing and gives the first post back.
+second send posts nothing and gives the first post back. Such a script should use
+the channel's id, as a name can come to mean another channel.
 
 ## Who can do what
 
