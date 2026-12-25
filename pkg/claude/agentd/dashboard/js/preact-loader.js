@@ -847,7 +847,7 @@ const chatDescriptor = createIslandDescriptor({
     });
     return {
       state,
-      mount: (registerCleanup) => mountChatTab({ host, badgeHost, state, actions: createChatActions({ api, state }), dashboard: dashboardState, registerCleanup }),
+      mount: (registerCleanup) => mountChatTab({ host, badgeHost, state, actions: createChatActions({ api, state, takesFiles: true }), dashboard: dashboardState, registerCleanup }),
     };
   },
 });
