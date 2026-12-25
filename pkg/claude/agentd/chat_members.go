@@ -36,6 +36,12 @@ func resolveChatDirect(by chatCaller, ref string) (*db.ChatChannel, error) {
 		return nil, &chatRefError{status: http.StatusBadRequest, code: "invalid_arg", message: "a direct message to whom? For example dm:operator or dm:<agent>"}
 	}
 	to := db.ChatOperator
+	if strings.HasPrefix(name, "agt_") {
+		// A conversation from before stays, also when the agent is deleted.
+		if c, err := db.ChatDirectChannel(by.ID, name, false); !errors.Is(err, db.ErrChatChannelNotFound) && name != by.ID {
+			return c, err
+		}
+	}
 	if chatFold(name) != db.ChatOperator {
 		found, matches, err := agent.ResolveSelectorCached(name)
 		if err != nil {
@@ -171,7 +177,8 @@ func handleChatMembers(w http.ResponseWriter, r *http.Request, by chatCaller) {
 
 // handleChatInvite makes an agent a member of a private channel, or a guest of
 // an open one. An agent of the group can be invited by any member; one from
-// outside it takes the right to manage the channel, and to message the agent.
+// outside it takes the right to manage the channel. Either way whoever invites
+// must be allowed to message the agent.
 func handleChatInvite(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	var body struct {
 		Channel string `json:"channel"`
@@ -202,14 +209,11 @@ func handleChatInvite(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	case inGroup && !c.Private:
 		writeError(w, http.StatusBadRequest, "invalid_arg", "every agent of the group is in an open channel already")
 		return
-	case inGroup:
-		if !requireChatPost(w, r, by, c) {
-			return
-		}
-	default:
-		if !requireChatManage(w, r, by, c) || !by.operator() && !chatMayMessage(w, r, by, id) {
-			return
-		}
+	case inGroup && !requireChatPost(w, r, by, c), !inGroup && !requireChatManage(w, r, by, c):
+		return
+	case !by.operator() && !chatMayMessage(w, r, by, id):
+		// Also within the group: whoever invites may be a guest in it.
+		return
 	}
 	chatSetMember(w, by, c, id, true)
 }
@@ -249,6 +253,10 @@ func chatMemberTarget(w http.ResponseWriter, r *http.Request, by chatCaller, cha
 		id, err = db.AgentIDForConv(found.ConvID)
 	}
 	if err != nil || id == "" {
+		// A deleted agent can still be taken out.
+		if is, memberErr := db.IsChatMember(c.ID, who); memberErr == nil && is {
+			return c, who, true
+		}
 		writeError(w, http.StatusNotFound, "not_found", "no one agent is called "+who+"; its agent id works too")
 		return nil, "", false
 	}

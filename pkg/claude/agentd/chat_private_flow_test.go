@@ -96,6 +96,11 @@ func TestChatPrivate_Guests(t *testing.T) {
 		h.call(chatEve, http.MethodPost, "/v1/chat/channels", map[string]any{"group": "alpha", "name": "x"}).Code)
 	assert.Equal(t, []string{"eve"}, h.send(chatAnn, map[string]any{"channel": "ch:ui", "body": "welcome @eve"}).names())
 	require.Equal(t, http.StatusOK, h.uninvite(chatAnn, "ch:ui", "eve"))
+	// A guest brings in nobody it may not write to.
+	h.private(chatAnn, "plans")
+	require.Equal(t, http.StatusOK, h.invite("", "ch:alpha/plans", "eve"))
+	assert.Equal(t, http.StatusForbidden, h.invite(chatEve, "ch:plans", "cat"))
+	require.Equal(t, http.StatusOK, h.uninvite(chatEve, "ch:plans", "me"))
 	assert.Equal(t, []string{"ch:beta/main"}, h.channels(chatEve, ""))
 }
 
@@ -132,6 +137,18 @@ func TestChatDirect_BetweenTwoAgents(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, h.post("", p.ChannelID, "x").Code)
 	assert.Equal(t, http.StatusForbidden, h.call("", http.MethodPatch, "/v1/chat/threads", map[string]any{"thread": first.ID, "done": true}).Code)
 	assert.Equal(t, http.StatusBadRequest, h.post(chatAnn, "dm:ann", "x").Code)
+	assert.Equal(t, http.StatusNotFound,
+		h.call(chatAnn, http.MethodPost, "/v1/chat/posts", map[string]any{"channel": "dm:bob", "body": "x", "ask": "operator"}).Code,
+		"the operator could not answer here")
+	assert.Equal(t, []string{"@operator"}, h.send(chatAnn, map[string]any{"channel": "dm:bob", "body": "@operator @bob"}).Unresolved)
+
+	// What the two wrote stays readable when one of them is deleted.
+	bobID := chatAgentID(t, chatBob)
+	_, err = db.DeleteAgentByConvID(chatBob)
+	require.NoError(t, err)
+	code, texts = h.history(chatAnn, "channel=dm:"+bobID)
+	assert.Equal(t, http.StatusOK, code)
+	assert.Len(t, texts, 3)
 }
 
 // Scenario: who may start a direct message is today's rule for messages. An
@@ -143,7 +160,17 @@ func TestChatDirect_FollowsTheMessageRule(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, kept)
 	require.NoError(t, db.SetAgentPermissionOverride(chatAnn, agentd.PermMessageDirect, db.PermEffectGrant, "test"))
-	require.Equal(t, http.StatusOK, h.post(chatAnn, "dm:eve", "hi").Code)
+	hi := h.send(chatAnn, map[string]any{"channel": "dm:eve", "body": "hi"})
+	rewrite := func(want int) {
+		t.Helper()
+		assert.Equal(t, want, h.call(chatAnn, http.MethodPatch, "/v1/chat/posts", map[string]any{"post": hi.ID, "body": "new text"}).Code)
+	}
+	_, err = db.RevokeAgentPermission(chatAnn, agentd.PermMessageDirect)
+	require.NoError(t, err)
+	rewrite(http.StatusForbidden)
+	require.NoError(t, db.SetAgentPermissionOverride(chatAnn, agentd.PermMessageDirect, db.PermEffectGrant, "test"))
+	rewrite(http.StatusOK)
+	require.Equal(t, http.StatusOK, h.call(chatAnn, http.MethodDelete, "/v1/chat/posts?post="+hi.ID, nil).Code)
 	assert.Equal(t, http.StatusOK, h.post(chatEve, "dm:ann", "an answer").Code)
 	_, err = db.RevokeAgentPermission(chatAnn, agentd.PermMessageDirect)
 	require.NoError(t, err)
@@ -166,6 +193,8 @@ func TestChatDirect_FollowsTheMessageRule(t *testing.T) {
 	require.NoError(t, db.SetAgentPermissionOverride(chatBob, agentd.PermChatPost, db.PermEffectDeny, "test"))
 	assert.Equal(t, http.StatusForbidden, h.post(chatBob, "dm:operator", "x").Code)
 	assert.Equal(t, http.StatusForbidden, h.post(chatBob, "dm:cat", "x").Code)
+	require.NoError(t, db.SetAgentPermissionOverride(chatCat, agentd.PermChatRead, db.PermEffectDeny, "test"))
+	assert.Equal(t, http.StatusForbidden, h.post(chatCat, "dm:ann", "x").Code)
 }
 
 // Scenario: agents use private channels and direct messages from the CLI.

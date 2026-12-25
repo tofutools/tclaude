@@ -74,7 +74,7 @@ func chatInviteCmd() *cobra.Command {
 	return boa.CmdT[chatMemberParams]{
 		Use: "invite", Short: "Let an agent into a private channel, or a guest into an open one",
 		Long: "Any member of a private channel can invite an agent of the group. An agent from outside the group, to a private or an " +
-			"open channel, takes the right to manage the channel and to message that agent. Whoever is invited can read all that " +
+			"open channel, takes the right to manage the channel. You must be allowed to message whom you invite. Whoever is invited can read all that " +
 			"was written before.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		RunFunc: func(p *chatMemberParams, _ *cobra.Command, _ []string) {

@@ -132,13 +132,14 @@ func ListChatDirectChannels() ([]*ChatChannel, error) {
 	return queryRows(d, scanChatChannel, chatChannelSelect+` WHERE c.kind = 'direct' AND c.last_seq > 0 ORDER BY c.created_at, c.id`)
 }
 
-// ChatHasPostBy reports whether the author has posted in the channel.
+// ChatHasPostBy reports whether the author has posted in the channel, also
+// when the post is deleted by now.
 func ChatHasPostBy(channelID, author string) (bool, error) {
 	d, err := Open()
 	if err != nil {
 		return false, err
 	}
 	var has bool
-	err = d.QueryRow(`SELECT EXISTS(SELECT 1 FROM chat_posts WHERE channel_id = ? AND author = ? AND deleted_at IS NULL)`, channelID, author).Scan(&has)
+	err = d.QueryRow(`SELECT EXISTS(SELECT 1 FROM chat_posts WHERE channel_id = ? AND author = ?)`, channelID, author).Scan(&has)
 	return has, err
 }

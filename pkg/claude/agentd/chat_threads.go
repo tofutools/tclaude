@@ -111,6 +111,10 @@ func handleChatPost(w http.ResponseWriter, r *http.Request, by chatCaller) {
 			writeChatError(w, err)
 			return
 		}
+		if c.ID == "" && !by.operator() && chatDenied(r, by, PermChatRead, chatContext(c)) {
+			writeError(w, http.StatusForbidden, "auth", "a deny of "+PermChatRead+" also covers direct messages")
+			return
+		}
 	}
 	if c == nil || c.ID != "" {
 		// Not a first direct message.
@@ -231,6 +235,9 @@ func handleChatPostEdit(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		return
 	}
 	if !requireChatPost(w, r, by, c) {
+		return
+	}
+	if c.Kind == db.ChatDirect && !requireChatDirect(w, r, by, c) {
 		return
 	}
 	before, err := db.ChatMentionsOf([]*db.ChatPost{p})
