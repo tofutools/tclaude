@@ -102,6 +102,9 @@ func TestMain(m *testing.M) {
 			panic(fmt.Sprintf("set %s: %v", agentdTestMainBaseEnv, err))
 		}
 	}
+	// The folders for files are settled when the package loads, before a test
+	// has a HOME of its own: without this they are the operator's.
+	agentd.IsolateFileFoldersForTest(filepath.Join(tmuxBase, "files"))
 	tmuxSocketPath := filepath.Join(tmuxBase, fmt.Sprintf("tmux-%d", os.Getuid()), clcommon.TmuxSocketName)
 
 	agentd.InstallBrokerProcTableTestDefaults()

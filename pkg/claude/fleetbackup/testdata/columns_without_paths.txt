@@ -98,6 +98,7 @@ agent_message_attachments.content_type
 agent_message_attachments.filename
 agent_messages.cc_recipient_agents
 agent_messages.cc_recipients
+agent_messages.chat_post_id
 agent_messages.from_agent
 agent_messages.from_conv
 agent_messages.nudge_cancel_reason
@@ -288,9 +289,11 @@ chat_posts.author_name
 chat_posts.channel_id
 chat_posts.client_key
 chat_posts.id
+chat_posts.mail
 chat_posts.root_id
 chat_posts.sent
 chat_posts.source
+chat_posts.title
 chat_read.channel_id
 chat_read.participant
 chat_read.root_id

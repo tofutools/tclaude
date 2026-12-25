@@ -54,6 +54,16 @@ type sendReq struct {
 	// Attachments are files the CLI read on the sender's behalf, so a
 	// sender can attach only what it can read. Group mail takes none.
 	Attachments []proto.AttachmentPayload `json:"attachments,omitempty"`
+	// byHuman: the operator writes in the name of the sender, from the
+	// dashboard. The chat has only what an agent wrote itself.
+	byHuman bool
+}
+
+func (req *sendReq) inChat(fromConv string) *db.AgentMessageChat {
+	if req.byHuman {
+		return nil
+	}
+	return messageInChat(fromConv, req.Subject)
 }
 
 // sendResp carries the result of either a direct send or a group
@@ -362,6 +372,7 @@ func dispatchSend(w http.ResponseWriter, r *http.Request, fromID string, req *se
 		return
 	}
 
+	inChat := req.inChat(fromID)
 	id, pending, err := queueAgentMail(&db.AgentMessage{
 		GroupID:        groupID,
 		FromConv:       fromID,
@@ -373,6 +384,7 @@ func dispatchSend(w http.ResponseWriter, r *http.Request, fromID string, req *se
 		// so the recipient's `inbox read` can render a consistent
 		// "To: ..." header. CC stays empty.
 		ToRecipients: []string{finalConv},
+		Chat:         inChat,
 		PinGen:       pinGen,
 	}, req.Attachments)
 	if err != nil {
@@ -483,6 +495,7 @@ func handleMultiRecipient(w http.ResponseWriter, r *http.Request, fromID, primar
 		resolved = append(resolved, resolvedCC{ConvID: ccConv, OriginalToConv: ccOriginal, Title: title, GroupID: ccGroupID})
 	}
 
+	inChat := req.inChat(fromID)
 	toRecipients := []string{primaryConv}
 	ccRecipients := make([]string, 0, len(resolved))
 	for _, r := range resolved {
@@ -502,6 +515,7 @@ func handleMultiRecipient(w http.ResponseWriter, r *http.Request, fromID, primar
 		Subject:        req.Subject,
 		Body:           req.Body,
 		ToRecipients:   toRecipients,
+		Chat:           inChat,
 		CcRecipients:   ccRecipients,
 	}, req.Attachments)
 	if err != nil {
@@ -539,6 +553,7 @@ func handleMultiRecipient(w http.ResponseWriter, r *http.Request, fromID, primar
 			Subject:        req.Subject,
 			Body:           req.Body,
 			ToRecipients:   toRecipients,
+			Chat:           inChat,
 			CcRecipients:   ccRecipients,
 		}, req.Attachments)
 		if err != nil {

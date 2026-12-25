@@ -108,6 +108,7 @@ func handleDashboardMessageCreate(w http.ResponseWriter, r *http.Request) {
 		Body:    body.Body,
 		Role:    body.Role,
 		Members: body.Members,
+		byHuman: true,
 	}
 	if !resolveStewardAddresses(w, req, res.ConvID) {
 		return

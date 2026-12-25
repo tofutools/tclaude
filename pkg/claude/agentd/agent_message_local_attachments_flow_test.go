@@ -195,7 +195,7 @@ func TestStoredAttachmentsSitInASandboxProtectedRoot(t *testing.T) {
 	protected, err := sandboxpolicy.LexicalProtectedPaths()
 	require.NoError(t, err)
 	assert.Contains(t, protected, config.DataDir(), "the attachment store's root must stay out of every sandbox")
-	assert.Equal(t, "data", filepath.Base(filepath.Dir(agentd.MessageAttachmentsBaseForTest())))
+	assert.Equal(t, "data", filepath.Base(filepath.Dir(agentd.DefaultMessageAttachmentsBaseForTest())))
 }
 
 func TestLegacyAttachmentsMoveOutOfTheAgentVisibleTree(t *testing.T) {

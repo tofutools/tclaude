@@ -66,6 +66,11 @@ func insertAgentMessageWithAttachmentsBounded(m *AgentMessage, attachments []Age
 	if err := insertAgentMessageAttachments(tx, id, attachments); err != nil {
 		return 0, 0, err
 	}
+	if m.Chat != nil {
+		if err := addMailPostTx(tx, id, m, attachments); err != nil {
+			return 0, 0, err
+		}
+	}
 	for _, hook := range after {
 		if err := hook(tx, id); err != nil {
 			return 0, 0, err
@@ -73,6 +78,9 @@ func insertAgentMessageWithAttachmentsBounded(m *AgentMessage, attachments []Age
 	}
 	if err := tx.Commit(); err != nil {
 		return 0, 0, err
+	}
+	if m.Chat != nil {
+		chatChanged()
 	}
 	if limit > 0 {
 		pending++

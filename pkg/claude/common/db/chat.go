@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -118,6 +119,9 @@ type ChatPost struct {
 	// AuthorName is what the author was called at the time.
 	AuthorName string
 	Body       string
+	// Title is the subject of a message between agents.
+	Title string
+	Mail  ChatMail
 	// Source names the part of tclaude that wrote an automatic notice, "" for
 	// a post that the author wrote.
 	Source string
@@ -623,7 +627,7 @@ func DeleteChatPost(id, by string) (*ChatPost, error) {
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(`UPDATE chat_posts SET body = '', deleted_at = ?, version = ? WHERE id = ?`, dbTime(now), version, id); err != nil {
+		if _, err := tx.Exec(`UPDATE chat_posts SET body = '', title = '', deleted_at = ?, version = ? WHERE id = ?`, dbTime(now), version, id); err != nil {
 			return err
 		}
 		if err := setChatMentionsTx(tx, p, nil, nil); err != nil {
@@ -722,17 +726,23 @@ func chatGroupDeletedTx(tx *sql.Tx, groupID int64, name string) error {
 	return err
 }
 
-const chatPostSelect = `SELECT p.id, p.channel_id, p.seq, COALESCE(p.root_id, ''), p.author, p.author_name, p.body, p.source, p.asks, p.sent,
+const chatPostSelect = `SELECT p.id, p.channel_id, p.seq, COALESCE(p.root_id, ''), p.author, p.author_name, p.body, p.title, p.mail, p.source, p.asks, p.sent,
 	p.version, p.created_at, p.edited_at, p.deleted_at FROM chat_posts p`
 
 func scanChatPost(s rowScanner) (*ChatPost, error) {
 	var p ChatPost
+	var mail string
 	var created, edited, deleted dbTimestamp
-	if err := s.Scan(&p.ID, &p.ChannelID, &p.Seq, &p.RootID, &p.Author, &p.AuthorName, &p.Body, &p.Source, &p.Asks, &p.sent,
+	if err := s.Scan(&p.ID, &p.ChannelID, &p.Seq, &p.RootID, &p.Author, &p.AuthorName, &p.Body, &p.Title, &mail, &p.Source, &p.Asks, &p.sent,
 		&p.Version, &created, &edited, &deleted); err != nil {
 		return nil, err
 	}
 	p.CreatedAt, p.EditedAt, p.DeletedAt = created.Time(), edited.Time(), deleted.Time()
+	if mail != "" {
+		if err := json.Unmarshal([]byte(mail), &p.Mail); err != nil {
+			return nil, err
+		}
+	}
 	return &p, nil
 }
 
@@ -807,6 +817,9 @@ type NewChatPost struct {
 	Done bool
 	// Files are stored already. The caller removes them if no post is created.
 	Files []ChatFile
+	// Title and Mail are for a message between agents.
+	Title string
+	Mail  ChatMail
 	// HasFiles: the sender sent files. A retry has it without Files, and is not
 	// told from one with other files.
 	HasFiles bool
@@ -861,95 +874,101 @@ func AddChatPost(in NewChatPost) (post *ChatPost, created bool, err error) {
 	if err := in.check(); err != nil {
 		return nil, false, err
 	}
-	err = withChatTx(func(tx *sql.Tx, now time.Time) error {
-		root := ""
-		if in.ReplyTo != "" {
-			to, err := getChatPost(tx, in.ReplyTo)
-			if err != nil {
-				return err
-			}
-			if to.ChannelID != in.ChannelID {
-				return ErrChatPostNotFound
-			}
-			root = to.Thread()
-		}
-		// First: a retry is answered even if the channel is archived by now.
-		if in.Key != "" {
-			old, err := chatPostByKey(tx, in.ChannelID, in.Author, in.Key)
-			if err == nil {
-				changed := !old.EditedAt.IsZero() || !old.DeletedAt.IsZero()
-				if old.sent != "" && old.sent != in.sent(root) {
-					return ErrChatKeyConflict
-				}
-				// Posts from before the hash was kept.
-				if old.RootID != root || old.Body != in.Body && !changed {
-					return ErrChatKeyConflict
-				}
-				post = old
-				return nil
-			} else if !errors.Is(err, ErrChatPostNotFound) {
-				return err
-			}
-		}
-		c, err := getChatChannel(tx, `c.id = ?`, in.ChannelID)
-		if err != nil {
-			return err
-		}
-		if c.ReadOnly() {
-			return ErrChatReadOnly
-		}
-		if _, err := tx.Exec(`UPDATE chat_channels SET last_seq = last_seq + 1, version = version + 1 WHERE id = ?`, c.ID); err != nil {
-			return err
-		}
-		id := newChatID("po_")
-		if _, err := tx.Exec(`INSERT INTO chat_posts (id, channel_id, seq, root_id, author, author_name, body, source, asks, sent, client_key, version, created_at)
-			VALUES (?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?)`, id, c.ID, c.LastSeq+1, root, in.Author, in.AuthorName,
-			in.Body, in.Source, in.WaitsFor, in.sent(root), in.Key, c.Version+1, dbTime(now)); err != nil {
-			return err
-		}
-		if root != "" {
-			if _, err := tx.Exec(`INSERT INTO chat_threads (root_id, channel_id, replies, last_seq, updated_by, updated_at, version)
-				VALUES (?, ?, 1, ?, ?, ?, ?)
-				ON CONFLICT(root_id) DO UPDATE SET replies = replies + 1, last_seq = excluded.last_seq, version = excluded.version`,
-				root, c.ID, c.LastSeq+1, in.Author, dbTime(now), c.Version+1); err != nil {
-				return err
-			}
-		}
-		created = true
-		if post, err = getChatPost(tx, id); err != nil {
-			return err
-		}
-		if err := addChatFilesTx(tx, id, in.Files); err != nil {
-			return err
-		}
-		if in.Author == ChatOperator && in.Source == "" {
-			// Whoever writes has read what is above.
-			if _, err := setChatReadTx(tx, in.Author, ChatReading{ChannelID: c.ID, Thread: root, Seq: c.LastSeq + 1}, now); err != nil {
-				return err
-			}
-		}
-		named := in.Mentions
-		if in.WaitsFor != "" {
-			named = append([]string{in.WaitsFor}, named...)
-		}
-		if err := setChatMentionsTx(tx, post, named, in.Names); err != nil {
-			return err
-		}
-		if in.WaitsFor != "" || in.Done {
-			return setChatThreadTx(tx, post.Thread(), c.ID, in.Author, chatThreadChange{done: in.Done, waitsFor: in.WaitsFor}, c.Version+1, now)
-		}
-		if in.Source == "" {
-			// An answer from whom it waits for.
-			_, err = tx.Exec(`UPDATE chat_threads SET waits_for = '', updated_by = ?, updated_at = ?
-				WHERE root_id = ? AND waits_for = ?`,
-				in.Author, dbTime(now), root, in.Author)
-		}
+	err = withChatTx(func(tx *sql.Tx, now time.Time) (err error) {
+		post, created, err = addChatPostTx(tx, now, in)
 		return err
 	})
 	if err != nil {
 		return nil, false, err
 	}
 	return post, created, nil
+}
+
+// addChatPostTx is AddChatPost for a post that is checked.
+func addChatPostTx(tx *sql.Tx, now time.Time, in NewChatPost) (post *ChatPost, created bool, err error) {
+	root := ""
+	if in.ReplyTo != "" {
+		to, err := getChatPost(tx, in.ReplyTo)
+		if err != nil {
+			return post, created, err
+		}
+		if to.ChannelID != in.ChannelID {
+			return post, created, ErrChatPostNotFound
+		}
+		root = to.Thread()
+	}
+	// First: a retry is answered even if the channel is archived by now.
+	if in.Key != "" {
+		old, err := chatPostByKey(tx, in.ChannelID, in.Author, in.Key)
+		if err == nil {
+			changed := !old.EditedAt.IsZero() || !old.DeletedAt.IsZero()
+			if old.sent != "" && old.sent != in.sent(root) {
+				return post, created, ErrChatKeyConflict
+			}
+			// Posts from before the hash was kept.
+			if old.RootID != root || old.Body != in.Body && !changed {
+				return post, created, ErrChatKeyConflict
+			}
+			post = old
+			return post, created, nil
+		} else if !errors.Is(err, ErrChatPostNotFound) {
+			return post, created, err
+		}
+	}
+	c, err := getChatChannel(tx, `c.id = ?`, in.ChannelID)
+	if err != nil {
+		return post, created, err
+	}
+	if c.ReadOnly() {
+		return post, created, ErrChatReadOnly
+	}
+	if _, err := tx.Exec(`UPDATE chat_channels SET last_seq = last_seq + 1, version = version + 1 WHERE id = ?`, c.ID); err != nil {
+		return post, created, err
+	}
+	id := newChatID("po_")
+	if _, err := tx.Exec(`INSERT INTO chat_posts (id, channel_id, seq, root_id, author, author_name, body, title, mail, source, asks, sent, client_key, version, created_at)
+		VALUES (?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?)`, id, c.ID, c.LastSeq+1, root, in.Author, in.AuthorName,
+		in.Body, in.Title, in.Mail.stored(), in.Source, in.WaitsFor, in.sent(root), in.Key, c.Version+1, dbTime(now)); err != nil {
+		return post, created, err
+	}
+	if root != "" {
+		if _, err := tx.Exec(`INSERT INTO chat_threads (root_id, channel_id, replies, last_seq, updated_by, updated_at, version)
+			VALUES (?, ?, 1, ?, ?, ?, ?)
+			ON CONFLICT(root_id) DO UPDATE SET replies = replies + 1, last_seq = excluded.last_seq, version = excluded.version`,
+			root, c.ID, c.LastSeq+1, in.Author, dbTime(now), c.Version+1); err != nil {
+			return post, created, err
+		}
+	}
+	created = true
+	if post, err = getChatPost(tx, id); err != nil {
+		return post, created, err
+	}
+	if err := addChatFilesTx(tx, id, in.Files); err != nil {
+		return post, created, err
+	}
+	if in.Author == ChatOperator && in.Source == "" {
+		// Whoever writes has read what is above.
+		if _, err := setChatReadTx(tx, in.Author, ChatReading{ChannelID: c.ID, Thread: root, Seq: c.LastSeq + 1}, now); err != nil {
+			return post, created, err
+		}
+	}
+	named := in.Mentions
+	if in.WaitsFor != "" {
+		named = append([]string{in.WaitsFor}, named...)
+	}
+	if err := setChatMentionsTx(tx, post, named, in.Names); err != nil {
+		return post, created, err
+	}
+	if in.WaitsFor != "" || in.Done {
+		return post, created, setChatThreadTx(tx, post.Thread(), c.ID, in.Author, chatThreadChange{done: in.Done, waitsFor: in.WaitsFor}, c.Version+1, now)
+	}
+	if in.Source == "" {
+		// An answer from whom it waits for.
+		_, err = tx.Exec(`UPDATE chat_threads SET waits_for = '', updated_by = ?, updated_at = ?
+			WHERE root_id = ? AND waits_for = ?`,
+			in.Author, dbTime(now), root, in.Author)
+	}
+	return post, created, err
 }
 
 // ChatPostPage selects a page of posts.

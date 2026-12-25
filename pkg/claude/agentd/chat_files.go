@@ -188,6 +188,10 @@ func (f *chatPostFiles) finish() {
 // next cleanup.
 func removeChatFiles(files []db.ChatFile) {
 	for _, f := range files {
+		// A message in a mailbox can have the same file.
+		if used, err := db.IsMessageFile(f.StoragePath); used || err != nil {
+			continue
+		}
 		if os.Remove(f.StoragePath) == nil {
 			_ = os.Remove(filepath.Dir(f.StoragePath)) // only when empty
 		}
