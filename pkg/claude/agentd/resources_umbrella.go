@@ -148,7 +148,7 @@ func scopedResourceUmbrella(r *http.Request, conv, global string) (permVerdict, 
 		return permVerdict{}, false
 	}
 	exact := resolvePermissionVerdictForRequest(r, conv, global)
-	if exact.Resolution == permDeny || contextFreeResolution(exact) == permAllow {
+	if exact.Resolution == permDeny || exact.MasksDeny || contextFreeResolution(exact) == permAllow {
 		return permVerdict{}, false
 	}
 	v := resolvePermissionVerdictForRequest(r, conv, umbrella)

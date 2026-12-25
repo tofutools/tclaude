@@ -28,9 +28,10 @@ import (
 
 const PermTaskboardOwn = "taskboard.own"
 
-// taskboardSlugDenied reports whether conv holds an explicit deny of slug.
-func taskboardSlugDenied(r *http.Request, conv, slug string) bool {
-	return resolvePermissionVerdictForRequest(r, conv, slug).Resolution == permDeny
+// taskboardSlugDenied reports whether an explicit deny of slug is in force for
+// conv on g's board.
+func taskboardSlugDenied(r *http.Request, conv, slug string, g *db.AgentGroup) bool {
+	return resolvePermissionVerdictForRequest(r, conv, slug).denies(conv, groupResourceContext(g.Name))
 }
 
 // agentOwnsTaskboard reports, silently, whether the agent behind conv holds
@@ -43,7 +44,7 @@ func agentOwnsTaskboard(r *http.Request, conv string, g *db.AgentGroup) bool {
 	if id, err := db.AgentIDForConv(conv); err != nil || id == "" || activeGroupMember(g, id) == "" {
 		return false
 	}
-	if taskboardSlugDenied(r, conv, PermSelfTaskboard) {
+	if taskboardSlugDenied(r, conv, PermSelfTaskboard, g) {
 		return false
 	}
 	allowed, _, err := permissionAllowsAction(r, conv, PermTaskboardOwn, groupResourceContext(g.Name))
@@ -79,7 +80,7 @@ func requireTaskboardOwn(w http.ResponseWriter, r *http.Request, g *db.AgentGrou
 				PermTaskboardOwn+" covers only the board of a group you are an active member of; "+g.Name+" is not one")
 			return false
 		}
-		if taskboardSlugDenied(r, conv, PermSelfTaskboard) {
+		if taskboardSlugDenied(r, conv, PermSelfTaskboard, g) {
 			writeError(w, http.StatusForbidden, "permission",
 				PermSelfTaskboard+" (the deprecated alias of "+PermTaskboardOwn+") is denied to you")
 			return false

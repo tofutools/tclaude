@@ -101,7 +101,7 @@ func agentReadsTaskboard(r *http.Request, conv string, g *db.AgentGroup) bool {
 	if silentAgentAllows(r, conv, PermTaskboardRead, ctx) {
 		return true
 	}
-	if resolvePermissionVerdictForRequest(r, conv, PermTaskboardRead).Resolution == permDeny {
+	if resolvePermissionVerdictForRequest(r, conv, PermTaskboardRead).denies(conv, ctx) {
 		return false
 	}
 	return silentAgentAllows(r, conv, PermTaskboardWrite, ctx)

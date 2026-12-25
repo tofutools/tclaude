@@ -206,7 +206,7 @@ func granterScopesForSlug(src permSources, cfg *config.Config, ownerTier ownerIm
 		// on nothing through this slug, so it may confer nothing through it.
 		return []PermissionScope{}, true
 	}
-	if entry, conferred := ownerTier[slug]; conferred {
+	if entry, conferred := ownerTier[slug]; conferred && !v.MasksDeny {
 		if entry.Unrestricted {
 			return nil, false
 		}

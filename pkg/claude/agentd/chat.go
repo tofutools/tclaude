@@ -206,9 +206,6 @@ func handleChatChannelCreate(w http.ResponseWriter, r *http.Request, by chatCall
 	}
 	setAuditGroup(r, g.Name)
 	if !by.operator() {
-		if refuseChatSudoElsewhere(w, r, by, PermChatChannelsCreate, ActionContext{Group: g.Name, structuralGroup: g.Name}) {
-			return
-		}
 		if _, ok := requireGroupPermission(w, r, PermChatChannelsCreate, g); !ok {
 			return
 		}

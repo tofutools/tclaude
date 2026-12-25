@@ -673,13 +673,16 @@ func resolveEffectivePermissionVerdictFrom(src permSources, slug string, default
 	// second step reads no defaults list: neither resource umbrella is meant
 	// to be a default.
 	admin := resolveEffectivePermissionVerdictFrom(src, umbrella, umbrellaDefaultAllowed, false)
+	admin.MasksDeny = false // a deny of the umbrella is not a deny of slug
 	if exact.Resolution == permUndecided && admin.Resolution == permAllow {
 		return admin
 	}
 	// A scoped dedicated allow may not cover this particular action. An
 	// unscoped umbrella still does, so prefer it here; otherwise the gate would
 	// stop at the unsatisfied dedicated scope and never reach the umbrella.
-	if exact.Resolution == permAllow && contextFreeResolution(exact) == permUndecided &&
+	// Not past a deny of the dedicated slug, which a scoped sudo grant lifts
+	// only within its scope.
+	if exact.Resolution == permAllow && !exact.MasksDeny && contextFreeResolution(exact) == permUndecided &&
 		admin.Resolution == permAllow && contextFreeResolution(admin) == permAllow {
 		return admin
 	}
@@ -748,6 +751,16 @@ type permVerdict struct {
 	// what permissionProvenance renders for the listing, so enforcement and
 	// display read the same value.
 	ScopeJSON []string
+	// MasksDeny marks a sudo allow standing over an explicit deny. Sudo lifts
+	// the deny only as far as its own scope reaches; elsewhere the deny holds,
+	// see denies.
+	MasksDeny bool
+}
+
+// denies reports whether an explicit deny is in force for the action, so that
+// nothing the agent's groups or links confer may answer it.
+func (v permVerdict) denies(convID string, actx ActionContext) bool {
+	return v.Resolution == permDeny || v.MasksDeny && !evalPermissionScope(v, convID, actx).Satisfied
 }
 
 type sudoPermSource struct {
@@ -917,7 +930,7 @@ func resolvePermissionVerdictFrom(src permSources, slug string, defaultAllowed b
 		defaultAllowed = false
 	}
 	if grant, ok := src.sudo[slug]; ok && grant.ID != 0 {
-		return permVerdict{Resolution: permAllow, Source: permSourceSudo, SudoGrantID: grant.ID, ScopeJSON: []string{grant.ScopeJSON}}
+		return sudoVerdict(src, slug, grant)
 	}
 	if override, ok := src.override[slug]; ok {
 		if override.Effect == db.PermEffectDeny {
@@ -932,6 +945,12 @@ func resolvePermissionVerdictFrom(src permSources, slug string, defaultAllowed b
 		return permVerdict{Resolution: permAllow, Source: permSourceDefault}
 	}
 	return permVerdict{Resolution: permUndecided, Source: permSourceNone}
+}
+
+// sudoVerdict is the verdict of a sudo grant over the standing sources in src.
+func sudoVerdict(src permSources, slug string, grant sudoPermSource) permVerdict {
+	return permVerdict{Resolution: permAllow, Source: permSourceSudo, SudoGrantID: grant.ID,
+		ScopeJSON: []string{grant.ScopeJSON}, MasksDeny: src.override[slug].Effect == db.PermEffectDeny}
 }
 
 // requirePermission gates an endpoint behind a named agent permission.
@@ -1200,7 +1219,8 @@ func resolveRemotePermissionVerdictFrom(src permSources, slug string) permVerdic
 // permissionAllowsAction evaluates all standing sources for one slug and one
 // concrete action. A scoped positive source that misses the action does not
 // revoke lower positive authority: the owner/member tier may still cover it.
-// An explicit deny remains authoritative and suppresses structural grants.
+// An explicit deny remains authoritative and suppresses structural grants, also
+// where a scoped sudo grant that lifts it does not reach.
 func permissionAllowsAction(r *http.Request, convID, perm string, actx ActionContext) (bool, string, error) {
 	if a := peerActionFromRequest(r); a != nil {
 		return a.allows(perm, actx.targetConv, actx), "peer", nil
@@ -1293,7 +1313,7 @@ func permissionVerdictAllowsAction(v permVerdict, convID, perm string, actx Acti
 		}
 		// A link's member visibility is structural authority, like a local
 		// group's: an explicit deny still suppresses it.
-		if v.Resolution != permDeny && !sudoMasksDeny(v, convID, perm) {
+		if v.Resolution != permDeny && !v.MasksDeny {
 			if l := linkDerivedStatusRead(convID, perm, actx); l != nil {
 				return true, "link:" + l.ID
 			}
@@ -1306,6 +1326,9 @@ func permissionVerdictAllowsAction(v permVerdict, convID, perm string, actx Acti
 		if eval.Satisfied {
 			return true, eval.Matched
 		}
+		if v.MasksDeny {
+			return false, ""
+		}
 		return structuralPermissionMatch(convID, perm, actx)
 	case permUndecided:
 		return structuralPermissionMatch(convID, perm, actx)
@@ -1314,18 +1337,6 @@ func permissionVerdictAllowsAction(v permVerdict, convID, perm string, actx Acti
 	default:
 		return false, ""
 	}
-}
-
-// sudoMasksDeny reports a sudo verdict standing over an explicit deny: the
-// sudo grant decides the verdict, so a sudo that does not cover this action
-// must leave the deny in force rather than let structural authority (a
-// link) through.
-func sudoMasksDeny(v permVerdict, convID, perm string) bool {
-	if v.Source != permSourceSudo {
-		return false
-	}
-	o, ok := loadPermSources(convID).override[perm]
-	return ok && o.Effect == db.PermEffectDeny
 }
 
 // loadBearingSudoGrantID returns the durable grant responsible for an action,

@@ -262,7 +262,7 @@ func triggerRuleReadable(r *http.Request, caller string, rule *db.TriggerRule) b
 		return true
 	}
 	// An explicit deny suppresses the otherwise owner-implied group grant.
-	if resolvePermissionVerdictForRequest(r, caller, PermGroupsTriggersRead).Resolution == permDeny {
+	if resolvePermissionVerdictForRequest(r, caller, PermGroupsTriggersRead).denies(caller, ctx) {
 		return false
 	}
 	allowed, _ := structuralPermissionMatch(caller, PermGroupsTriggersRead, ctx)

@@ -1684,7 +1684,7 @@ func effectivePermsFor(state permissionsState, convID string, ownerImplied owner
 			// A scoped higher-tier grant and owner-derived group scopes are
 			// additive at the action gate. Preserve both in the effective view;
 			// otherwise an owner with explicit B + owned A would be shown only B.
-			if permissionVerdictIsNarrowed(v) {
+			if permissionVerdictIsNarrowed(v) && !v.MasksDeny {
 				if entry, ok := ownerImplied[slug]; ok && entry.confers() {
 					provenance[slug] += " OR " + ownerProvenance(slug, entry)
 					matched[permSourceOwner] = true
@@ -1719,7 +1719,7 @@ func effectivePermsFor(state permissionsState, convID string, ownerImplied owner
 		}
 		// A link's member visibility (federation_link_visibility.go) is
 		// structural, like ownership: it adds to a grant and yields to a deny.
-		if slug == PermAgentsStatusRead && v.Resolution != permDeny {
+		if slug == PermAgentsStatusRead && v.Resolution != permDeny && !v.MasksDeny {
 			if links := linkDerivedStatusReads(convID); len(links) > 0 {
 				if _, held := provenance[slug]; held {
 					provenance[slug] += " OR " + linkProvenance(links)
