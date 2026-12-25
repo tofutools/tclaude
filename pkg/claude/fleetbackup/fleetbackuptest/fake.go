@@ -142,6 +142,21 @@ func (s *Store) Backup(_ context.Context, req fleetbackup.BackupRequest) (fleetb
 	return fleetbackup.BackupResult{SnapshotID: snap.ID, Files: int64(len(files))}, nil
 }
 
+// AddFile puts a file, and the folders it is in, into the newest backup:
+// names that the disk the test runs on may not be able to hold.
+func (s *Store) AddFile(name, data string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	files := s.snapshots[len(s.snapshots)-1].files
+	name = path.Join("/", name)
+	files[name] = file{mode: 0o600, data: []byte(data), time: time.Now()}
+	for dir := path.Dir(name); dir != "/"; dir = path.Dir(dir) {
+		if _, ok := files[dir]; !ok {
+			files[dir] = file{mode: fs.ModeDir | 0o700, time: time.Now()}
+		}
+	}
+}
+
 func (s *Store) Snapshots(_ context.Context, tag string) ([]fleetbackup.Snapshot, error) {
 	if err := s.err(); err != nil {
 		return nil, err
