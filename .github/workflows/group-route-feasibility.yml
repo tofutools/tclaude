@@ -130,6 +130,9 @@ jobs:
           printf 'requested head: %s\nchecked-out HEAD: %s\n' "$EXPECTED_HEAD" "$actual_head"
           test "$actual_head" = "$EXPECTED_HEAD"
 
+      - name: Prepare a self-hosted runner
+        uses: ./.github/actions/self-hosted-runner
+
       - name: Set up Go
         uses: actions/setup-go@v7
         with:

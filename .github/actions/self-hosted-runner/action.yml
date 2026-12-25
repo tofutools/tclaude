@@ -1,0 +1,13 @@
+# The first step after checkout of every job that builds Go on the self-hosted
+# Mac. That machine keeps its files between jobs, so what CI writes there needs
+# a place of its own and a limit. Does nothing on GitHub's own runners.
+name: Prepare a self-hosted runner
+description: Stop when the disk is nearly full, and give CI a Go build cache of its own with a limit.
+
+runs:
+  using: composite
+  steps:
+    - name: Check free space and the Go build cache
+      if: runner.environment == 'self-hosted'
+      shell: bash
+      run: scripts/ci/self-hosted-runner.sh
