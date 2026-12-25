@@ -62,7 +62,7 @@ function ChatLink({ to, onOpen, children, ...props }) {
   }}>${children}</a>`;
 }
 
-const chipClass = (mark) => `chat-mark${mark.you ? ' chat-mark-you' : ''}`;
+const chipClass = (mark) => `chat-mark ui-tag ui-tag-${mark?.you ? 'warn' : 'accent'}`;
 
 export function AgentChatMark({ member, snapshot }) {
   const news = agentNews(snapshot, member);
@@ -77,7 +77,7 @@ function NewsRow({ row, onOpen }) {
   const text = postTitle(post.body) || post.files?.map((file) => file.filename).join(', ') || 'A post';
   return html`<li><${ChatLink} class="chat-news-row" onOpen=${onOpen} to=${newsLocation({ ...row, post: post.id })}>
     <span class="chat-news-facts">${row.private ? '🔒' : '#'} ${row.channel_name} · ${waitedFor(post.created_at)}${row.new > 1 ? ` · ${row.new} new` : ''}
-      ${row.waits ? html` <span class="chat-mark chat-mark-you">◆ waiting for you</span>` : row.named ? html` <span class="chat-mark chat-mark-you">@you</span>` : null}</span>
+      ${row.waits ? html` <span class=${chipClass({ you: true })}>◆ waiting for you</span>` : row.named ? html` <span class=${chipClass({ you: true })}>@you</span>` : null}</span>
     <span class="chat-news-text"><strong>${post.author_name || post.author}</strong> ${text}</span>
   <//></li>`;
 }
@@ -115,7 +115,7 @@ function NewsWindow({ group, unread, close, panelRef, placement, source }) {
     ${news.phase !== 'ready' && html`<${AsyncLoadState} label="New posts" retry=${load} request=${{ phase: news.phase, hasLoaded: false, error: news.error?.message || null }} />`}
     ${news.phase === 'ready' && html`<ul class="chat-news-list">${news.rows.map((row) => html`<${NewsRow} key=${row.post.id} row=${row} onOpen=${close} />`)}</ul>`}
     ${news.phase === 'ready' && !news.rows.length && html`<p class="ui-empty chat-news-none">Everything is read.</p>`}
-    ${news.phase === 'ready' && news.error && html`<p class="chat-news-error" role="alert">${news.error.message}</p>`}
+    ${news.phase === 'ready' && news.error && html`<p class="ui-error" role="alert">${news.error.message}</p>`}
     <div class="chat-news-foot">
       <${ChatLink} class=${uiButtonClass({ variant: 'primary', size: 'sm' })} to=${chatLocation(news.main || '')} onOpen=${close}>Open # ${fleetOwnName(group)}<//>
       <${Button} size="sm" disabled=${marking || !news.channels.length} onClick=${markAll}>Mark all read<//>
@@ -146,7 +146,7 @@ export function GroupChatMark({ group, snapshot, source = api }) {
   if (!mark && !(open && snapshot?.chat)) return null;
   const label = `Chat of ${fleetOwnName(group)}: ${mark?.label || 'everything is read'}`;
   return html`<span ref=${root} class="chat-mark-root" onClick=${(event) => event.stopPropagation()}>
-    <button data-ui-exempt type="button" class=${chipClass(mark || {})} title=${label} aria-label=${label} aria-haspopup="dialog" aria-expanded=${open}
+    <button data-ui-exempt type="button" class=${chipClass(mark)} title=${label} aria-label=${label} aria-haspopup="dialog" aria-expanded=${open}
       onClick=${() => setOpen(!open)}>💬 ${mark?.text || 'read'}</button>
     ${open && html`<${NewsWindow} group=${group} unread=${unread || NOTHING} close=${close} panelRef=${panel} placement=${placement} source=${source} />`}
   </span>`;
@@ -160,7 +160,7 @@ export function ChatLine({ snapshot }) {
   const label = ['Chat', mark?.label].filter(Boolean).join(', ');
   return html`<${ChatLink} class="mail-chat-line" to=${chatLocation()} title=${label} aria-label=${label}>
     <span class="mail-chat-name">💬 Chat ↗</span>
-    ${named > 0 && html`<span class="chat-mark chat-mark-you">@you ${named}</span>`}
-    ${isNew && html`<span class="chat-mark">${snapshot.chat.unread.posts}</span>`}
+    ${named > 0 && html`<span class=${chipClass({ you: true })}>@you ${named}</span>`}
+    ${isNew && html`<span class=${chipClass()}>${snapshot.chat.unread.posts}</span>`}
   <//>`;
 }

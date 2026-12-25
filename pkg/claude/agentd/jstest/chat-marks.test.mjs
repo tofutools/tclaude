@@ -32,7 +32,7 @@ test('a mark: amber for the operator, blue for the rest, none when nothing is ne
 test("an agent's mark leads to its newest post", async (t) => {
   const { harness, html, marks: { AgentChatMark } } = await setup(t);
   const { container } = await harness.mount(html`<div>${['agt_a', 'agt_b', 'agt_c', 'agt_d'].map((id) => html`<${AgentChatMark} key=${id} member=${{ agent_id: id, title: id }} snapshot=${{ chat }} />`)}</div>`);
-  assert.deepEqual([...container.querySelectorAll('a')].map((a) => [a.textContent, a.className.includes('chat-mark-you'), a.getAttribute('href')]), [
+  assert.deepEqual([...container.querySelectorAll('a')].map((a) => [a.textContent, a.className.includes('ui-tag-warn'), a.getAttribute('href')]), [
     ['💬 @you · 3 new', true, '/chat/ch_1/po_5'],
     ['💬 @you', true, '/chat/ch_1/po_2'],
     ['💬 2 new', false, '/chat/ch_2'],
