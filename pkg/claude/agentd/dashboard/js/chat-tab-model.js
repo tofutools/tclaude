@@ -11,6 +11,17 @@ export function waitsForYou(thread) {
   return !!thread && !thread.done && thread.waits_for?.id === OPERATOR;
 }
 
+// waitingText says how many threads wait for the operator.
+export const waitingText = (count) => `${count} ${count === 1 ? 'thread waits' : 'threads wait'} for you`;
+
+// unreadOf is what is new for the operator, in a channel or in several together:
+// isNew makes it bold, `named` counts what names or asks them, and `text` says
+// that. The one place that says so.
+export function unreadOf(unread) {
+  const { posts = 0, named = 0 } = unread || {};
+  return { isNew: posts > 0, named, text: named > 0 ? `${named} new ${named === 1 ? 'post names' : 'posts name'} you` : '' };
+}
+
 // threadStatus is what a thread's chip says: 'you', 'done', 'other' (it waits
 // for `name`) or 'open'.
 export function threadStatus(thread) {

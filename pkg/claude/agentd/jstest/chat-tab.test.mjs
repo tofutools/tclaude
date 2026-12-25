@@ -220,3 +220,19 @@ test('what waits for the operator is listed first, and opens its thread', async 
   assert.match(root.querySelector('.chat-thread-pane').textContent, /a reply/);
   await mounted.unmount();
 });
+
+test('the list marks what is new, and counts only what names the operator', async (t) => {
+  const { harness, state, root, mounted } = await setup(t);
+  const [first, second] = [...root.querySelectorAll('.chat-group .chat-channel')];
+  const set = (one, two) => harness.act(() => { state.list.value = { ...state.list.value, channels: [{ ...main, unread: one }, { ...topic, unread: two }] }; });
+  await set({ posts: 2, named: 0 }, { posts: 3, named: 0 });
+  assert.ok(!first.classList.contains('chat-channel-new'), 'the open channel is being read');
+  assert.ok(second.classList.contains('chat-channel-new'));
+  assert.equal(second.getAttribute('aria-label'), 'bugs, new posts');
+  assert.equal(second.querySelector('.ui-badge'), null);
+  await set(undefined, { posts: 0, named: 1 });
+  assert.ok(!second.classList.contains('chat-channel-new'));
+  assert.equal(second.getAttribute('aria-label'), 'bugs, 1 new post names you');
+  assert.equal(second.querySelector('.ui-badge').textContent, '1');
+  await mounted.unmount();
+});

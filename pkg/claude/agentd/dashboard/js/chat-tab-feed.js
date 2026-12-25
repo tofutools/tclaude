@@ -35,15 +35,15 @@ export function createFeed(read) {
       const answer = await read({ changedAfter: version });
       const { posts, older, loadingOlder } = view.peek();
       if (loadingOlder) meanwhile.push(...answer.posts);
-      set({
-        error: null, channel: answer.channel, first: answer.first || null,
-        posts: takePosts(posts, answer.posts, older ? oldest(posts) : 0),
-      });
       const next = answer.next_changed_after;
       more = !!answer.more && next > version;
       // The channel was read before its posts, so a page that is the last one
       // has everything up to its version.
       version = more ? next : Math.max(next || 0, answer.channel.version);
+      set({
+        error: null, channel: answer.channel, first: answer.first || null,
+        posts: takePosts(posts, answer.posts, older ? oldest(posts) : 0),
+      });
     }
   };
 

@@ -4,9 +4,12 @@
 import { h } from 'preact';
 import htm from 'htm';
 import { AsyncLoadState } from './async-load-state.js';
-import { CHAT_WAITING, channelTree } from './chat-tab-model.js';
+import { CHAT_WAITING, channelTree, unreadOf, waitingText } from './chat-tab-model.js';
 
 const html = htm.bind(h);
+
+// ForYouCount is the amber number: what waits for the operator, or names them.
+export const ForYouCount = ({ count, text, inTab = false }) => (count > 0 ? html`<span class=${`${inTab ? 'tab-badge ' : ''}ui-badge ui-badge-warn`} title=${text} aria-label=${text}>${count > 99 ? '99+' : count}</span>` : null);
 
 export const channelMark = (channel) => (channel.private ? '🔒' : '#');
 
@@ -18,10 +21,14 @@ const opens = (open) => (event) => {
 };
 
 function ChannelRow({ channel, current, hrefOf, onOpen, topic = false }) {
-  return html`<a class=${`chat-channel${topic ? ' chat-channel-topic' : ''}`} href=${hrefOf(channel.id)} onClick=${opens(() => onOpen(channel.id))}
-    aria-current=${current ? 'page' : null} title=${channel.description || null}>
+  const { isNew, named, text } = unreadOf(channel.unread);
+  const news = isNew && !current;
+  const label = [channel.name, news && 'new posts', text].filter(Boolean).join(', ');
+  return html`<a class=${`chat-channel${topic ? ' chat-channel-topic' : ''}${news ? ' chat-channel-new' : ''}`} href=${hrefOf(channel.id)} onClick=${opens(() => onOpen(channel.id))}
+    aria-current=${current ? 'page' : null} aria-label=${label} title=${channel.description || null}>
     <span class="chat-channel-mark" aria-hidden="true">${channelMark(channel)}</span>
     <span class="chat-channel-name">${channel.name}</span>
+    <${ForYouCount} count=${named} text=${text} />
   </a>`;
 }
 
@@ -42,7 +49,7 @@ export function ChannelList({ list, current, waiting, hrefOf, onOpen, onWaiting,
     <a class="chat-channel chat-channel-waiting" href=${hrefOf(CHAT_WAITING)} onClick=${opens(onWaiting)} aria-current=${current === CHAT_WAITING ? 'page' : null}>
       <span class="chat-channel-mark" aria-hidden="true">◆</span>
       <span class="chat-channel-name">Waiting for you</span>
-      ${waiting > 0 && html`<span class="ui-badge ui-badge-warn">${waiting > 99 ? '99+' : waiting}</span>`}
+      <${ForYouCount} count=${waiting} text=${waitingText(waiting)} />
     </a>
     <h2 class="chat-list-heading ui-eyebrow">Groups</h2>
     ${list.phase !== 'ready' && html`<${AsyncLoadState} label="Channels" retry=${onRetry}

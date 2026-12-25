@@ -187,6 +187,63 @@ test('waiting for you: a question opens from the list, and leaves it when answer
   await expect(page.getByRole('heading', { name: 'Waiting for you' })).toBeVisible();
 });
 
+test('the list marks what is new, the same in every window, until it was open', async ({ page, context }) => {
+  const other = await context.newPage();
+  for (const one of [page, other]) await one.goto('/chat/waiting');
+  await expect(channel(page, 'webshop')).toBeVisible();
+  // As if the question to the operator, and the answer under it that names
+  // them, had just come: other tests may have read them.
+  await page.evaluate(async () => {
+    const ask = async (path, body) => {
+      const response = await fetch(`/v1/chat/${path}`, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+      if (!response.ok) throw new Error(await response.text());
+      return response.json();
+    };
+    const { posts } = await ask('history?channel=ch:webshop/main&limit=50');
+    const question = posts.find((post) => post.body.startsWith('One address form'));
+    const { replies } = await ask(`threads?post=${question.id}`);
+    for (const post of [question, replies.find((reply) => reply.body.startsWith('@operator'))]) await ask('read', { post: post.id, unread: true });
+  });
+  const count = (one) => channel(one, 'webshop').locator('.ui-badge');
+  for (const one of [page, other]) {
+    await expect(channel(one, 'webshop')).toHaveClass(/chat-channel-new/);
+    await expect(count(one)).toHaveText('2');
+  }
+  await channel(page, 'webshop').click();
+  // The answer was not seen: it is in the thread.
+  for (const one of [page, other]) {
+    await expect(channel(one, 'webshop')).not.toHaveClass(/chat-channel-new/);
+    await expect(count(one)).toHaveText('1');
+  }
+  await page.locator('.chat-post').filter({ hasText: 'One address form' }).locator('.chat-thread-chip').click();
+  for (const one of [page, other]) await expect(count(one)).toHaveCount(0);
+  // On a phone the thread covers the channel, which is then not read with it.
+  await page.setViewportSize({ width: 400, height: 800 });
+  await page.goto('/chat/waiting');
+  const address = await page.evaluate(async () => {
+    const { channel: main, posts } = await (await fetch('/v1/chat/history?channel=ch:webshop/main&limit=50')).json();
+    const starts = (text) => posts.find((entry) => entry.body.startsWith(text)).id;
+    await fetch('/v1/chat/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ post: starts('I can take the category pages'), unread: true }) });
+    return `/chat/${main.id}/${starts('One address form')}`;
+  });
+  await expect(channel(other, 'webshop')).toHaveClass(/chat-channel-new/);
+  const read = [];
+  page.on('request', (request) => { if (request.url().endsWith('/v1/chat/read')) read.push(request.postDataJSON()); });
+  await page.goto(address);
+  await expect.poll(() => read.length).toBeGreaterThan(0);
+  expect(read.filter((what) => what.channel), 'the thread is read, the channel is not').toEqual([]);
+  await expect(channel(other, 'webshop')).toHaveClass(/chat-channel-new/);
+  await page.getByRole('button', { name: 'Close the thread' }).click();
+  await expect(channel(other, 'webshop')).not.toHaveClass(/chat-channel-new/);
+  await page.setViewportSize({ width: 1440, height: 860 });
+  // What the operator writes is not new to them.
+  await send(page, 'design', ['mine']);
+  await page.reload();
+  await expect(channel(page, 'design')).toBeVisible();
+  await expect(channel(page, 'design')).not.toHaveClass(/chat-channel-new/);
+  await other.close();
+});
+
 test('a post whose answer was lost is there once after sending it again', async ({ page }) => {
   await open(page, 'releases');
   let lost = 0;
