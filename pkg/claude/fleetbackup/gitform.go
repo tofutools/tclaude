@@ -90,6 +90,9 @@ func openGitRepository(ctx context.Context, dir string) (*gitRepository, error) 
 		if _, err := fresh.git(ctx, "config", "--local", gitMark, "true"); err != nil {
 			return nil, err
 		}
+		if err := syncFile(filepath.Join(fresh.dir, ".git", "config")); err != nil {
+			return nil, err
+		}
 		if err := os.Rename(filepath.Join(fresh.dir, ".git"), filepath.Join(dir, ".git")); err != nil {
 			return nil, err
 		}
@@ -105,6 +108,15 @@ func openGitRepository(ctx context.Context, dir string) (*gitRepository, error) 
 	}
 	_, err = r.git(ctx, "config", "--local", gitMark, "true")
 	return r, err
+}
+
+// syncFile makes sure that a file is on the disk.
+func syncFile(file string) error {
+	f, err := os.Open(file)
+	if err != nil {
+		return err
+	}
+	return errors.Join(f.Sync(), f.Close())
 }
 
 // removeStaleLocks removes the lock files of a Git that was killed, which
@@ -149,6 +161,9 @@ func (r *gitRepository) git(ctx context.Context, args ...string) (string, error)
 		"-C", r.dir, "--git-dir=" + filepath.Join(r.dir, ".git"), "--work-tree=" + r.dir,
 		"-c", "core.hooksPath=/dev/null", "-c", "core.attributesFile=/dev/null", "-c", "core.excludesFile=/dev/null",
 		"-c", "core.autocrlf=false", "-c", "commit.gpgSign=false", "-c", "gc.auto=0", "-c", "maintenance.auto=false",
+		// Or a power cut soon after a commit could leave it empty, and every
+		// later pass would fail on it.
+		"-c", "core.fsync=all",
 		"-c", "user.name=tclaude", "-c", "user.email=tclaude@localhost",
 	}
 	cmd := exec.CommandContext(ctx, "git", append(base, args...)...)
@@ -234,8 +249,11 @@ func RunGit(ctx context.Context, cfg config.BackupGitConfig) (State, error) {
 		if err != nil {
 			return State{}, err
 		}
-		if head == "" || head != last.Counted || changed != "" || last.Credentials == nil {
-			last.Credentials, last.Counted = map[string]map[string]int{}, ""
+		if head == "" || head != last.Counted || changed != "" {
+			last.Credentials, last.Counted = nil, ""
+		}
+		if last.Credentials == nil { // Also what a count of nothing is saved as.
+			last.Credentials = map[string]map[string]int{}
 		}
 		res, err := repo.writeGitForm(ctx, database, m, last.Credentials, last.Counted == "")
 		if err != nil {
