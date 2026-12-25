@@ -26,6 +26,9 @@ import (
 )
 
 var safeSessionIDRe = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
+
+// chatPostPromptRe is the start of what an agent gets about posts in the chat.
+var chatPostPromptRe = regexp.MustCompile(`\[system: (?:new chat post|[0-9]+ new chat posts) #[0-9]+ `)
 var agentMessagePromptRe = regexp.MustCompile(`\[system: new agent message #([0-9]+)\b[^\]\r\n]*\]`)
 
 // HookCallbackInput represents the JSON input from any Claude Code hook
@@ -1017,6 +1020,11 @@ func boundedSessionEndReason(reason string) string {
 // prompt without requiring byte-for-byte equality. Harnesses may wrap submitted
 // input, while the stable message id and inline marker remain intact.
 func agentMessagePrompt(prompt string) (messageID int64, inline bool, ok bool) {
+	at := agentMessagePromptRe.FindStringIndex(prompt)
+	if chat := chatPostPromptRe.FindStringIndex(prompt); at != nil && chat != nil && chat[0] < at[0] {
+		// A post that quotes a message.
+		return 0, false, false
+	}
 	match := agentMessagePromptRe.FindStringSubmatch(prompt)
 	if len(match) != 2 {
 		return 0, false, false

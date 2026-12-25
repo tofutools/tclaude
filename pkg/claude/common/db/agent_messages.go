@@ -537,7 +537,8 @@ func ReleaseAllAgentMessageNudgeClaims() (int64, error) {
 // SuppressOfflineRegularNudgesForAgent discards only the tmux notification
 // attempts for an offline agent's head-following regular messages. The durable
 // inbox rows remain unread and unprocessed, so they still count toward bounded
-// sender backpressure and can be fetched after the agent resumes.
+// sender backpressure and can be fetched after the agent resumes. Those that are
+// posts in the chat are not discarded: they come when the agent starts.
 func SuppressOfflineRegularNudgesForAgent(agentID string, now time.Time) (int64, error) {
 	if agentID == "" {
 		return 0, nil
@@ -567,7 +568,7 @@ func suppressOfflineRegularNudges(targetWhere string, targetArgs []any, now time
 	res, err := d.Exec(`UPDATE agent_messages
 		SET delivered_at = ?, nudge_discarded_at = ?, nudge_claimed_at = NULL
 		WHERE regular_send = 1 AND delivered_at IS NULL AND nudge_claimed_at IS NULL
-		  AND nudge_cancelled_at IS NULL AND `+targetWhere, args...)
+		  AND nudge_cancelled_at IS NULL AND chat_post_id = '' AND `+targetWhere, args...)
 	if err != nil {
 		return 0, err
 	}

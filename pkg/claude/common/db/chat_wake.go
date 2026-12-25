@@ -2,14 +2,15 @@ package db
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"time"
 )
 
 // A post wakes an agent through its mailbox: a message that points to the post
 // (chat_wakes) and has no text of its own. It goes to the agent when it runs,
-// and waits when it does not. Posts in one thread that the agent did not get yet
-// share a message.
+// and waits when it does not. What one author wrote in a thread
+// and the agent did not get yet shares a message.
 
 // Why a post wakes an agent, the strongest first.
 const (
@@ -36,9 +37,18 @@ const chatWakeWaiting = `m.delivered_at IS NULL AND m.read_at IS NULL AND m.nudg
 func addChatWakesTx(tx *sql.Tx, p *ChatPost, groupID int64, wakes []ChatWake, now time.Time) error {
 	for _, w := range wakes {
 		var id int64
-		err := tx.QueryRow(`SELECT m.id FROM chat_wakes w JOIN agent_messages m ON m.id = w.message_id JOIN chat_posts p ON p.id = w.post_id
-			WHERE (p.id = ?1 OR p.root_id = ?1) AND m.to_agent = ?2 AND `+chatWakeWaiting+` ORDER BY m.id DESC LIMIT 1`, p.Thread(), w.AgentID).Scan(&id)
-		if errors.Is(err, sql.ErrNoRows) {
+		var author string
+		// Only the newest, so that posts come in order, and only of one author: a
+		// message belongs to who sent it.
+		err := tx.QueryRow(`SELECT m.id, p.author FROM chat_wakes w JOIN agent_messages m ON m.id = w.message_id JOIN chat_posts p ON p.id = w.post_id
+			WHERE (p.id = ?1 OR p.root_id = ?1) AND m.to_agent = ?2 AND `+chatWakeWaiting+` ORDER BY m.id DESC LIMIT 1`, p.Thread(), w.AgentID).Scan(&id, &author)
+		if errors.Is(err, sql.ErrNoRows) || err == nil && author != p.Author {
+			id, err = 0, nil
+		}
+		if err != nil {
+			return err
+		}
+		if id == 0 {
 			var from string
 			if p.Author != ChatOperator {
 				if from, err = currentConvForAgentTx(tx, p.Author); err != nil {
@@ -54,7 +64,7 @@ func addChatWakesTx(tx *sql.Tx, p *ChatPost, groupID int64, wakes []ChatWake, no
 					return err
 				}
 			}
-			_, err = tx.Exec(`UPDATE agent_messages SET chat_post_id = ? WHERE id = ?`, p.ID, id)
+			_, err = tx.Exec(`UPDATE agent_messages SET chat_post_id = ?, chat_wake = 1 WHERE id = ?`, p.ID, id)
 		}
 		if err != nil {
 			return err
@@ -79,15 +89,22 @@ func forgetChatWakesTx(tx *sql.Tx, postID string) error {
 	return err
 }
 
-// seenChatWakesTx: the agent has read the posts by itself, so that a message
-// about them alone need not be sent any more. root is a thread, or "" for the
-// channel's own posts.
-func seenChatWakesTx(tx *sql.Tx, agentID, channelID, root string, seq int64, now time.Time) error {
-	_, err := tx.Exec(`UPDATE agent_messages AS m SET read_at = ?5 WHERE m.to_agent = ?1 AND `+chatWakeWaiting+`
-		AND EXISTS (SELECT 1 FROM chat_wakes w WHERE w.message_id = m.id)
-		AND NOT EXISTS (SELECT 1 FROM chat_wakes w JOIN chat_posts p ON p.id = w.post_id
-			WHERE w.message_id = m.id AND NOT (p.channel_id = ?2 AND p.seq <= ?4 AND (p.id = ?3 OR COALESCE(p.root_id, '') = ?3)))`,
-		agentID, channelID, root, seq, dbTime(now))
+// SeenChatPosts: the agent was shown the posts by a command of its own, so that
+// messages about nothing else need not be sent or read any more.
+func SeenChatPosts(agentID string, posts []string) error {
+	d, err := Open()
+	if err != nil {
+		return err
+	}
+	ids, err := json.Marshal(posts)
+	if err != nil {
+		return err
+	}
+	_, err = d.Exec(`UPDATE agent_messages AS m SET read_at = ?3
+		WHERE m.id IN (SELECT message_id FROM chat_wakes WHERE post_id IN (SELECT value FROM json_each(?2)))
+		AND m.to_agent = ?1 AND m.read_at IS NULL AND m.nudge_claimed_at IS NULL
+		AND NOT EXISTS (SELECT 1 FROM chat_wakes w WHERE w.message_id = m.id AND w.post_id NOT IN (SELECT value FROM json_each(?2)))`,
+		agentID, string(ids), dbTime(time.Now()))
 	return err
 }
 

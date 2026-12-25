@@ -198,7 +198,7 @@ func chatAuthorLabel(p *db.ChatPost) string {
 	return p.AuthorName + " (" + p.Author + ")"
 }
 
-// text is the posts, each with its author when there are several.
+// text is the posts, which have one author.
 func (m *chatWakeMessage) text() (string, error) {
 	if m.closed {
 		return "(you cannot read this channel any more)", nil
@@ -215,9 +215,6 @@ func (m *chatWakeMessage) text() (string, error) {
 	for i, p := range all {
 		if i > 0 {
 			b.WriteString("\n\n")
-		}
-		if len(all) > 1 {
-			b.WriteString(chatAuthorLabel(p) + ": ")
 		}
 		if !p.DeletedAt.IsZero() {
 			b.WriteString("(deleted)")
@@ -242,9 +239,12 @@ func (m *chatWakeMessage) nudge(messageID int64) (text string, whole bool) {
 	head := fmt.Sprintf("[system: new chat post #%d", messageID)
 	if len(m.posts) > 1 {
 		head = fmt.Sprintf("[system: %d new chat posts #%d", len(m.posts), messageID)
-	} else if from := chatAuthorLabel(one); pasteSafeLine(from) && !strings.Contains(from, "]") {
-		head += " from " + from
 	}
+	from := chatAuthorLabel(one)
+	if !pasteSafeLine(from) || strings.ContainsAny(from, "];") {
+		from = one.Author
+	}
+	head += " from " + from
 	if pasteSafeLine(m.address) && !strings.Contains(m.address, "]") {
 		head += " in " + m.address
 	} else {

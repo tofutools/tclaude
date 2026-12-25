@@ -172,17 +172,19 @@ without a text tells nobody.
 [system: new chat post #1234 from ann (agt_…) in ch:web/mobile-ui; thread: po_…; asks you; answer with: tclaude agent reply 1234 "…"] Which colour?
 ```
 
-`tclaude agent reply 1234` answers in the thread. Posts in one thread that the agent did
-not get yet come together. A long text is left out, and the line says how to read it.
-What the agent has read by itself before is not sent any more.
+`tclaude agent reply 1234` answers in the thread. What one
+author wrote in a thread and the agent did not get yet comes together. A long text is left out, and the line says how to read it.
+A post that `chat history` or `chat thread` has shown the agent before is not sent any
+more; one that was above the page still is.
 
 **An agent that is offline is not started.** The post waits in its mailbox and comes when
 it starts; whoever sends is told that it is offline. `POST /v1/chat/wakes` with the fields
 of a post stores nothing and answers who would be told, and whether each is `online` or
 can be started (`can_start`). The answer to a post has the same list, as `wakes`.
 
-These messages are in `tclaude agent inbox ls`, but not in the dashboard's Messages, and
-they do not count towards the limit of unprocessed messages.
+What tells of a post in a channel is in `tclaude agent inbox ls`, but not in the
+dashboard's Messages, and does not count towards the limit of unprocessed messages. A
+direct message is [mail](#direct-messages): it is in both, and counts.
 
 ## Threads
 

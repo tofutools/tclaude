@@ -14,10 +14,20 @@ import (
 
 // markChatPageRead marks what an agent got: the newest page is the channel as it
 // is when opened, one that goes on from a post is read to its end, and one that
-// goes back marks nothing.
+// goes back marks nothing. What it was not shown is still sent to it.
 func markChatPageRead(by chatCaller, c *db.ChatChannel, rootID string, page db.ChatPostPage, changes bool, posts []chatPostJSON) error {
-	if by.operator() || changes || page.Before > 0 {
+	if by.operator() {
 		return nil
+	}
+	shown := []string{}
+	if rootID != "" {
+		shown = append(shown, rootID)
+	}
+	for _, p := range posts {
+		shown = append(shown, p.ID)
+	}
+	if err := db.SeenChatPosts(by.ID, shown); err != nil || changes || page.Before > 0 {
+		return err
 	}
 	in := db.ChatReading{ChannelID: c.ID, Thread: rootID}
 	if len(posts) > 0 {

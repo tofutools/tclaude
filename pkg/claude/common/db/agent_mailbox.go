@@ -114,7 +114,7 @@ func CountAgentMessages() (int, error) {
 
 // notChatWake leaves out the messages that only tell of posts in the chat
 // (chat_wakes): the Messages tab shows mail.
-const notChatWake = `NOT EXISTS (SELECT 1 FROM chat_wakes WHERE message_id = agent_messages.id)`
+const notChatWake = `chat_wake = 0`
 
 // MailboxFilter selects which agent_messages rows a dashboard mailbox
 // read returns — the backing query for the Messages tab's paginated,

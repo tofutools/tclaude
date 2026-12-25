@@ -163,11 +163,6 @@ func SetChatRead(participant string, in ChatReading) error {
 		if changed, err = setChatReadTx(tx, participant, in, now); err != nil {
 			return err
 		}
-		if participant != ChatOperator && !in.Back {
-			if err := seenChatWakesTx(tx, participant, c.ID, in.Thread, in.Seq, now); err != nil {
-				return err
-			}
-		}
 		if !in.Threads {
 			return nil
 		}

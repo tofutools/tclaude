@@ -12,6 +12,7 @@ package transcript
 
 import (
 	"encoding/json"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -53,8 +54,11 @@ func (o Origin) Known() bool {
 	return false
 }
 
+// chatPostHeader is the start of what an agent gets about posts in the chat.
+var chatPostHeader = regexp.MustCompile(`^\[system: (?:new chat post|[0-9]+ new chat posts) #`)
+
 // ClassifyUserText sorts user-side text a harness recorded as the user's:
-// a tclaude agent message is a peer's, or the operator's when the operator
+// a tclaude agent message or a post in the chat is a peer's, or the operator's when the operator
 // sent it, or the system's when it names no sender; other tclaude notices
 // are the system's, and the rest is the operator's.
 func ClassifyUserText(text string) (Origin, string) {
@@ -63,14 +67,17 @@ func ClassifyUserText(text string) (Origin, string) {
 		return OriginHuman, ""
 	}
 	header, _, _ := strings.Cut(text, "]")
-	if strings.HasPrefix(header, "[system: new agent message") {
+	if strings.HasPrefix(header, "[system: new agent message") || chatPostHeader.MatchString(header) {
 		if _, from, ok := strings.Cut(header, " from "); ok {
 			// The operator's own messages come through the same inbox.
 			if strings.HasPrefix(from, "the human operator") {
 				return OriginHuman, ""
 			}
 			name, _, _ := strings.Cut(from, ";")
-			name, _, _ = strings.Cut(name, " (")
+			name, _, named := strings.Cut(name, " (")
+			if !named {
+				name, _, _ = strings.Cut(name, " in ch:")
+			}
 			name, _, _ = strings.Cut(name, " for you")
 			return OriginPeer, strings.TrimSpace(name)
 		}

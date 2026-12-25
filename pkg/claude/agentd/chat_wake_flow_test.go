@@ -84,8 +84,8 @@ func TestChatWake_WhoIsTold(t *testing.T) {
 	assert.NotContains(t, why, "ann")
 }
 
-// Scenario: what an agent did not get yet comes as one message for a thread. It
-// answers with reply, by the message's number.
+// Scenario: what one author wrote in a thread and the agent did not get yet comes as
+// one message, which is the author's alone. It answers with reply, by the message's number.
 func TestChatWake_OneMessageForAThread(t *testing.T) {
 	h := newChatFlowWithCat(t)
 	root, _ := h.wakes(chatAnn, "/v1/chat/posts", map[string]any{"channel": "ch:alpha", "body": "plan"})
@@ -98,16 +98,20 @@ func TestChatWake_OneMessageForAThread(t *testing.T) {
 	require.Len(t, mail, 1)
 	id := strconv.FormatInt(mail[0].ID, 10)
 	text := agentd.MessageNudgeTextForTest(mail[0].ID)
-	assert.True(t, strings.HasPrefix(text, "[system: 2 new chat posts #"+id+" in ch:alpha/main; thread: "+root.ID+"; answer with: tclaude agent reply "+id), text)
-	assert.Contains(t, text, "bob ("+chatAgentID(t, chatBob)+"): one\n\nbob (")
+	assert.True(t, strings.HasPrefix(text, "[system: 2 new chat posts #"+id+" from bob ("+chatAgentID(t, chatBob)+") in ch:alpha/main; thread: "+root.ID+"; answer with: tclaude agent reply "+id), text)
+	assert.True(t, strings.HasSuffix(text, "] one\n\ntwo"), text)
+	h.wakes("", "/v1/chat/posts", map[string]any{"thread": root.ID, "body": "from me"})
+	mails := inboxOf(t, chatAnn)
+	require.Len(t, mails, 2)
+	assert.Contains(t, agentd.MessageNudgeTextForTest(mails[0].ID), " from the human operator in ch:")
 	rec := h.call(chatAnn, http.MethodGet, "/v1/messages/"+id, nil)
 	assert.Contains(t, rec.Body.String(), "Chat: ch:alpha/main")
-	assert.Contains(t, rec.Body.String(), "): two")
+	assert.Contains(t, rec.Body.String(), "two")
 
 	rec = h.call(chatAnn, http.MethodPost, "/v1/messages/"+id+"/reply", map[string]any{"body": "fine"})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	mail = inboxOf(t, chatBob)
-	require.Len(t, mail, 1)
+	require.Len(t, mail, 2, "the operator's answer and this one")
 	text = agentd.MessageNudgeTextForTest(mail[0].ID)
 	assert.True(t, strings.HasPrefix(text, "[system: new chat post #"), text)
 	assert.Contains(t, text, " from ann ("+chatAgentID(t, chatAnn)+") in ch:alpha/main; thread: ")
@@ -140,12 +144,26 @@ func TestChatWake_OfflineWaits(t *testing.T) {
 
 	out, _, _ = h.cli(chatAnn, "unread")
 	assert.Contains(t, out, "2 new, 2 for you")
+	h.history(chatAnn, "channel=ch:alpha&limit=1")
+	assert.True(t, inboxOf(t, chatAnn)[1].ReadAt.IsZero(), "above the page: it was not shown")
 	h.history(chatAnn, "channel=ch:alpha")
 	for _, m := range inboxOf(t, chatAnn) {
 		assert.False(t, m.ReadAt.IsZero(), "what it has read needs no message")
 	}
 	out, _, _ = h.cli(chatAnn, "unread")
 	assert.Contains(t, out, "Nothing new.")
+
+	// A thread without answers shows its first post.
+	asked, _ := h.wakes(chatBob, "/v1/chat/posts", map[string]any{"channel": "ch:alpha", "body": "well?", "ask": "ann"})
+	require.Equal(t, http.StatusOK, h.call(chatAnn, http.MethodGet, "/v1/chat/threads?post="+asked.ID, nil).Code)
+	assert.False(t, inboxOf(t, chatAnn)[0].ReadAt.IsZero())
+
+	// A direct message waits as well.
+	h.mustPost(chatBob, "dm:ann", "just us")
+	agentd.WaitForBackgroundForTest()
+	h.f.HaveAliveSession(chatAnn, "ann", "tclaude-spwn-ann", "/tmp")
+	agentd.FlushUndeliveredForTest(chatAnn)
+	h.f.AssertSentContains("tclaude-spwn-ann", "just us", 2*time.Second)
 }
 
 // Scenario: with the chat switched off, a message about posts waits.
