@@ -46,6 +46,7 @@ func fleetBackupLoop(ctx context.Context, ticks <-chan time.Time) {
 	for {
 		select {
 		case <-ctx.Done():
+			running <- struct{}{} // The pass that is running stops, and records it.
 			return
 		case now := <-ticks:
 			tellAboutFleetBackup(now)
