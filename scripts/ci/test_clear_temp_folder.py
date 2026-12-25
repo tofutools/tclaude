@@ -21,6 +21,12 @@ class ClearTempFolderTests(unittest.TestCase):
         self.root = Path(root.name).resolve()
         self.temp = self.root / "T"
         self.temp.mkdir()
+        # A test cannot set back when a file was put there, only when it was
+        # written.
+        self.real_changed_at = clear_temp_folder.changed_at
+        patch = mock.patch.object(clear_temp_folder, "changed_at", lambda info: info.st_mtime)
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def make(self, path, days):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -56,9 +62,20 @@ class ClearTempFolderTests(unittest.TestCase):
         self.clear()
         self.assertEqual([p for p in kept if not (p / "a/b/file").exists()], [])
 
+    def test_old_files_that_were_put_there_just_now_stay(self):
+        """As an unpacked archive, or a copy that keeps the dates."""
+        top = self.entry("tclaude-1.2.3", 99)
+        with mock.patch.object(clear_temp_folder, "changed_at", self.real_changed_at):
+            self.clear()
+            self.assertTrue((top / "a/b/file").exists())
+            later = time.time() + 4 * DAY
+            with mock.patch.object(clear_temp_folder.time, "time", return_value=later):
+                self.clear()
+        self.assertFalse(top.exists())
+
     def test_other_names_stay(self):
         kept = [self.entry(name, 99) for name in
-                ("somebodys", "test-lower", "my-tclaude-1", "go-tool", "tclaude", "tclaude-managed-1", "tclaude-spawn-attachments")]
+                ("somebodys", "test-lower", "my-tclaude-1", "go-tool", "tclaude", "tclaude-managed-1", "tclaude-spawn-attachments", "tclaude-sandbox.x1")]
         kept.append(self.entry("somebodys2/tclaude-1", 99))
         self.clear()
         self.assertEqual([p for p in kept if not (p / "a/b/file").exists()], [])
@@ -126,11 +143,19 @@ class ClearTempFolderTests(unittest.TestCase):
             self.assertEqual((result.returncode, result.stderr), (0, ""))
             return result.stdout
 
+        def run_here(folder):
+            out = io.StringIO()
+            with mock.patch.object(clear_temp_folder.sys, "argv", ["", str(folder), "5"]), \
+                    mock.patch.dict(os.environ, TCLAUDE_CI_CLEAR_TEMP="yes"), contextlib.redirect_stdout(out):
+                clear_temp_folder.main()
+            return out.getvalue()
+
         old = self.entry("TestSecretName1", 9)
         self.assertIn("not cleared", run(self.temp))
         self.assertTrue(old.exists(), "only CI's own runner clears")
         self.assertEqual(run(self.root / "SecretFolder", TCLAUDE_CI_CLEAR_TEMP="yes"), "  could not be cleared\n")
-        out = run(self.temp, TCLAUDE_CI_CLEAR_TEMP="yes")
+        self.assertIn("Test*: removed 0,", run(self.temp, TCLAUDE_CI_CLEAR_TEMP="yes"))
+        out = run_here(self.temp)
         self.assertIn("Test*: removed 1,", out)
         self.assertNotIn("Secret", out)
         self.assertFalse(old.exists())

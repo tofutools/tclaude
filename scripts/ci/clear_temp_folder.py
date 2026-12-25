@@ -7,8 +7,10 @@ days, and for nothing else: other projects and people use the folder too.
 
 - Only entries at the top level of the folder, of this account, on its disk.
 - An entry's age is that of the newest thing in it: a folder's own time does not
-  change when something deeper is written. All of it is looked at right before
-  it is removed; what cannot be looked at stays.
+  change when something deeper is written. Counted from when a file was written
+  or was put there, whichever is later: unpacked and copied files keep old
+  dates. All of it is looked at right before it is removed; what cannot be
+  looked at stays.
 - A symlink is never followed. A link in an entry is removed, not its target.
 - After the given time no further entry is begun, so that a first clearing is
   spread over some jobs. One that was begun is finished.
@@ -18,6 +20,7 @@ It runs only where TCLAUDE_CI_CLEAR_TEMP is 'yes', which the action for the
 self-hosted runner sets, so not in anybody's own shell by accident.
 """
 import os
+import random
 import shutil
 import stat
 import sys
@@ -26,13 +29,20 @@ import time
 PREFIXES = ("tclaude-", "Test", "go-build")
 # tclaude's own, and not leftovers: the instructions and skills a running agent
 # was started with, for as long as it lives; and uploads, which the daemon
-# clears itself.
-KEEP = ("tclaude-managed-", "tclaude-spawn-attachments")
+# clears itself; and the home of a sandbox dashboard, which may be idle for days
+# (scripts/sandbox/ui.sh).
+KEEP = ("tclaude-managed-", "tclaude-spawn-attachments", "tclaude-sandbox.")
 MAX_AGE = 3 * 24 * 3600
 
 
 class Stays(Exception):
     """The entry is not to be removed."""
+
+
+def changed_at(info):
+    """When a file was written, or put there, renamed or changed in its rights:
+    nothing can set that second time back."""
+    return max(info.st_mtime, info.st_ctime)
 
 
 def look(entry, device, cutoff, deadline):
@@ -44,7 +54,7 @@ def look(entry, device, cutoff, deadline):
             raise Stays
         path = paths.pop()
         info = os.lstat(path)
-        if info.st_mtime >= cutoff or info.st_dev != device or info.st_uid != os.getuid():
+        if changed_at(info) >= cutoff or info.st_dev != device or info.st_uid != os.getuid():
             raise Stays
         total += info.st_blocks * 512
         if stat.S_ISDIR(info.st_mode):
@@ -72,7 +82,11 @@ def clear(folder, seconds):
     folder = os.path.realpath(folder)
     device = os.lstat(folder).st_dev
     removed, failed = {prefix: [0, 0] for prefix in PREFIXES}, 0
-    for name in os.listdir(folder):
+    names = os.listdir(folder)
+    # So that one too big to look at in time is not in the way of the same others
+    # in every job.
+    random.shuffle(names)
+    for name in names:
         if time.monotonic() > deadline:
             break
         prefix = next((p for p in PREFIXES if name.startswith(p)), None)
@@ -97,6 +111,7 @@ def main():
     if os.environ.get("TCLAUDE_CI_CLEAR_TEMP") != "yes":
         print("  not cleared: this is not CI's own runner")
         return
+    begun = time.monotonic()
     try:
         removed, failed = clear(sys.argv[1], float(sys.argv[2]))
     except Exception:
@@ -105,6 +120,7 @@ def main():
         return
     for prefix, (count, size) in removed.items():
         print(f"  {prefix}*: removed {count}, {size // 1048576} MB")
+    print(f"  took {time.monotonic() - begun:.1f} s")
     if failed:
         print(f"  could not be removed: {failed}")
 
