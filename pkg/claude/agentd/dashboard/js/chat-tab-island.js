@@ -9,6 +9,7 @@ import htm from 'htm';
 import { effect } from '@preact/signals';
 import { ChannelList, ForYouCount } from './chat-tab-list.js';
 import { NewChannelDialog } from './chat-tab-new.js';
+import { createOffline } from './chat-tab-offline.js';
 import { createDrafts } from './chat-tab-drafts.js';
 import { CHAT_WAITING, chatLocation, directAddress, directWith, isDirect, ownKey, peopleOf, waitingText } from './chat-tab-model.js';
 import { ChannelPane, ThreadPane } from './chat-tab-panes.js';
@@ -26,6 +27,7 @@ export function ChatTab({ state, snapshot, actions }) {
   const feed = state.channelFeed.value;
   const threadFeed = state.threadFeed.value;
   const drafts = useMemo(() => createDrafts(), []);
+  const offline = useMemo(() => (actions.wakes ? createOffline({ wakes: actions.wakes, start: actions.start }) : null), []);
   const [making, setMaking] = useState('');
   const agents = snapshot.value?.agents || [];
   const online = new Set(agents.filter((agent) => agent.online).map((agent) => agent.agent_id));
@@ -33,7 +35,8 @@ export function ChatTab({ state, snapshot, actions }) {
   // One that has no post yet has no name of its own.
   const opened = state.channel.value && isDirect(state.channel.value) ? { ...state.channel.value, name: state.channel.value.name || other?.title || 'an agent' } : state.channel.value;
   const members = isDirect(opened) ? [other].filter(Boolean) : groupMembers(snapshot.value, opened?.group);
-  const writing = { actions, drafts, members, people: peopleOf(members) };
+  useEffect(() => { offline?.seen(online); });
+  const writing = { actions, drafts, offline, online, members, people: peopleOf(members) };
   const closeThread = () => state.show({ channel });
   const onKeyDown = (event) => {
     // One that ends a composition, or closes a viewer over the page, is not for

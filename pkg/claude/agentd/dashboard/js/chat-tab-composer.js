@@ -9,6 +9,7 @@ import { AgentCombobox } from './agent-picker.js';
 import { AttachmentList, useAttachmentIntake } from './attachment-intake.js';
 import { FILE_LIMITS } from './chat-tab-drafts.js';
 import { ChatTextarea } from './chat-tab-textarea.js';
+import { OfflineLine } from './chat-tab-offline.js';
 import { Button } from './ui-components.js';
 
 const html = htm.bind(h);
@@ -17,7 +18,7 @@ const html = htm.bind(h);
 // channel's agents: people to name (peopleOf), and whom to ask. onSend runs as a
 // post is sent: it is shown, wherever the operator was reading. phone is the field
 // on a phone: Enter starts a line there, and there is a button for the camera.
-export function Composer({ at, focusNow = false, channel, thread = '', placeholder, people, members, actions, drafts, phone = false, onSend = () => {} }) {
+export function Composer({ at, place = '', focusNow = false, channel, thread = '', placeholder, people, members, actions, drafts, offline = null, online = null, phone = false, onSend = () => {} }) {
   const draft = drafts.of(at).value;
   const { busy, error, asking } = draft;
   const root = useRef(null);
@@ -47,7 +48,11 @@ export function Composer({ at, focusNow = false, channel, thread = '', placehold
   const send = async () => {
     if (busy || empty) return;
     onSend();
-    const settled = await drafts.send(at, { channel, thread }, actions.send);
+    const settled = await drafts.send(at, { channel, thread }, async (post) => {
+      const answer = await actions.send(post);
+      offline?.sent(place, answer);
+      return answer;
+    });
     // The field went meanwhile, or is out of sight, and its error with it.
     if (!settled && (!root.current || root.current.offsetParent === null)) actions.notify(`Your post (${placeholder}) was not confirmed. It is still in its field.`, true);
     if (!root.current) return;
@@ -66,6 +71,7 @@ export function Composer({ at, focusNow = false, channel, thread = '', placehold
         placeholder="Who should answer?" emptyHint="No agents in this channel." onChange=${(ask) => change({ ask })} />
       <small>The thread waits for them until they answer.</small></div>`}
     ${error && html`<div class="ui-error" role="alert">${error}</div>`}
+    ${offline && html`<${OfflineLine} at=${at} channel=${channel} thread=${thread} draft=${draft} offline=${offline} online=${online} />`}
     <div class="chat-composer-tools">
       ${actions.takesFiles && html`<${Button} size="sm" disabled=${busy} title="Attach files. You can also paste or drop them here." onClick=${() => picker.current.click()}>＋ File<//>
         <input ref=${picker} name="chat-files" type="file" multiple hidden aria-label="Files to attach"

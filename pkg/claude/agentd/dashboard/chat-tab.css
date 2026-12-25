@@ -176,6 +176,8 @@ body.has-chat #tab-chat.active,
   font: inherit; font-size: 14px; line-height: 1.45; field-sizing: content;
 }
 .chat-textarea .ui-textarea:focus { outline: none; box-shadow: none; }
+.chat-offline { color: var(--ui-muted); font-size: 12.5px; }
+.chat-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; padding: 5px 5px 5px 10px; border-left: 3px solid var(--chat-line); color: var(--ui-muted); font-size: 12.5px; }
 .chat-composer-tools { display: flex; align-items: center; gap: 7px; }
 .chat-composer .chat-send { margin-left: auto; }
 .chat-names {

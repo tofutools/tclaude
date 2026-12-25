@@ -8,6 +8,7 @@ import { ChannelMark } from './chat-tab-list.js';
 import { Composer } from './chat-tab-composer.js';
 import { PostList, PostRow, ThreadStatus } from './chat-tab-posts.js';
 import { alongText, canWrite, directWith, isDirect, OPERATOR, ownKey, waitsForYou } from './chat-tab-model.js';
+import { StartDirect } from './chat-tab-offline.js';
 import { Button } from './ui-components.js';
 
 const html = htm.bind(h);
@@ -56,7 +57,7 @@ function Bottom({ channel, thread = '', placeholder, writing, endRef }) {
     return html`<div class="chat-read-only">This channel is archived. It can be read, not written in.
       ${unsent()}</div>`;
   }
-  return html`<${Composer} at=${thread || ownKey(channel)} focusNow=${!thread && isDirect(channel) && !channel.version} channel=${channel.id} thread=${thread} placeholder=${placeholder} ...${writing} onSend=${() => endRef.current?.()} />`;
+  return html`<${Composer} at=${thread || ownKey(channel)} place=${ownKey(channel)} focusNow=${!thread && isDirect(channel) && !channel.version} channel=${channel.id} thread=${thread} placeholder=${placeholder} ...${writing} onSend=${() => endRef.current?.()} />`;
 }
 
 export function ChannelPane({ channel, feed, fresh, snapshot, openThread, onThread, onBack, onRetry, writing, online }) {
@@ -66,6 +67,7 @@ export function ChannelPane({ channel, feed, fresh, snapshot, openThread, onThre
       <${Button} size="sm" class="chat-back" onClick=${onBack} aria-label="Back to the channels">‹<//>
       ${channel && html`<h2 class="chat-title"><${ChannelMark} channel=${channel} online=${online} /> ${channel.name}</h2>
         <span class="chat-facts">${channelFacts(channel, snapshot)}</span>
+        ${canWrite(channel) && isDirect(channel) && writing.offline && html`<${StartDirect} at=${ownKey(channel)} offline=${writing.offline} />`}
         ${canWrite(channel) && !isDirect(channel) && html`<${Button} size="sm" class="chat-leave" onClick=${() => writing.actions.leave(channel)}>Leave<//>`}`}
     </div>
     ${channel?.description && html`<p class="chat-description">${channel.description}</p>`}

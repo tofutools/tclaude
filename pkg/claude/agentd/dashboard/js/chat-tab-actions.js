@@ -8,7 +8,7 @@ import { shellConfirm, shellToast } from './shell-state.js';
 
 const quoted = (names) => names.map((name) => (name.startsWith('@') ? name : `@${name}`)).join(', ');
 
-export function createChatActions({ api, state, notify = shellToast, confirm = shellConfirm, upload = uploadAttachments, takesFiles = false }) {
+export function createChatActions({ api, state, notify = shellToast, confirm = shellConfirm, upload = uploadAttachments, takesFiles = false, fetchImpl = (...args) => globalThis.fetch(...args) }) {
   const said = (answer) => {
     if (answer?.unresolved?.length) notify(`Sent, but nobody was reached as ${quoted(answer.unresolved)}: no such name here, or several have it.`, true);
   };
@@ -23,6 +23,7 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
   return {
     takesFiles,
     notify,
+    wakes: (post) => api.wakes(post),
     async send({ files = [], ...draft }) {
       // A pasted file has its name in the list only.
       const token = files.length ? await upload(files.map(({ file, name }) => (file.name === name ? file : new File([file], name, { type: file.type })))) : '';
@@ -60,6 +61,19 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
       notify(`You left ${channel.name}. “Reading along” still shows it, and you can join again there.`);
     }),
     markUnread: (post) => orToast(() => state.unread(post)),
+    // start starts an agent as the rest of the dashboard does. It answers false when
+    // a dialog said why not.
+    async start(agent) {
+      const { resumeAgent } = await import('./companion-approval.js');
+      try {
+        await resumeAgent(fetchImpl, agent.id);
+        return true;
+      } catch (error) {
+        if (!error.recoverable) throw error;
+        const { resumeAgentReq } = await import('./dashboard-operations.js');
+        return resumeAgentReq(agent.id, agent.name);
+      }
+    },
     setDone: (thread, done) => orToast(() => api.setDone(thread, done)),
   };
 }

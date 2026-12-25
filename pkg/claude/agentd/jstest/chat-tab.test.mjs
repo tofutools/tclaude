@@ -367,3 +367,74 @@ test('two agents of the same name are told apart in the list', async () => {
   const with_ = (id, name) => ({ id: `ch_${id}`, kind: 'direct', address: `dm:agt_${id}`, name });
   assert.deepEqual(directChannels([with_('22222222ff', 'ann'), with_('3', 'bob'), with_('11111111ff', 'Ann')]).map(({ name }) => name), ['Ann · agt_11111111', 'ann · agt_22222222', 'bob']);
 });
+
+test('who is offline is said at the field, and starting them is offered under the post', async (t) => {
+  const asked = [];
+  const started = [];
+  let refuse = '';
+  const bob = { id: 'agt_b', name: 'bob', online: false, can_start: true, why: 'named' };
+  const actions = { ...noActions, notify() {},
+    wakes: async (what) => { asked.push(what); return { wakes: what.body.includes('@bob') ? [bob] : [{ id: 'agt_a', name: 'ann', online: true }] }; },
+    send: async () => ({ id: 'po_1', wakes: [bob, { id: 'agt_c', name: 'gone', online: false, can_start: false }] }),
+    start: async (agent) => { started.push(agent.id); if (refuse) throw new Error(refuse); return true; } };
+  const { harness, root, settle, snapshot, mounted } = await setup(t, { actions });
+  const line = () => root.querySelector('.chat-channel-pane .chat-offline')?.textContent || '';
+  assert.equal(line(), '', 'the owner is online');
+  const type = async (text) => {
+    const field = root.querySelector('.chat-channel-pane textarea');
+    await harness.act(() => { field.value = text; field.dispatchEvent(new harness.window.Event('input', { bubbles: true })); });
+    await harness.act(() => new Promise((resolve) => { setTimeout(resolve, 450); }));
+    await settle();
+  };
+  await type('look here @bob');
+  assert.match(line(), /bob is offline and gets this when it starts/);
+  const before = asked.length;
+  await type('look here please @bob');
+  assert.equal(asked.length, before, 'the same names are not asked for again');
+  await harness.act(() => getByRole(root, 'button', { name: 'Send' }).click());
+  await settle();
+  const offer = () => root.querySelector('[data-post="po_1"] .chat-offer');
+  assert.match(offer().textContent, /bob is offline. Do you want to start it\?/);
+  refuse = 'no directory';
+  await harness.act(() => getByRole(offer(), 'button', { name: 'Start bob' }).click());
+  await settle();
+  assert.match(offer().textContent, /Not started. bob: no directory/);
+  refuse = '';
+  await harness.act(() => getByRole(offer(), 'button', { name: 'Start bob' }).click());
+  await settle();
+  assert.match(offer().textContent, /Starting bob…/);
+  assert.deepEqual(started, ['agt_b', 'agt_b']);
+  await harness.act(() => { snapshot.value = { ...snapshot.value, agents: [...snapshot.value.agents, { agent_id: 'agt_b', title: 'bob', online: true }] }; });
+  await settle();
+  assert.equal(offer(), null, 'it is online');
+  await mounted.unmount();
+});
+
+test('an agent is offered once in a channel, until it was online', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { createOffline, offlineText } = await harness.importDashboardModule('js/chat-tab-offline.js');
+  let time = 0;
+  const offline = createOffline({ wakes: async () => ({}), start: async () => true, now: () => time });
+  const wakes = ['a', 'b'].map((id) => ({ id, name: id, online: false, can_start: true }));
+  const posts = () => offline.offers.value.map((offer) => `${offer.post}:${offer.agents.map(({ id }) => id)}`);
+  offline.sent('ch_1', { id: 'p1', wakes });
+  offline.sent('ch_1', { id: 'p2', wakes });
+  offline.sent('ch_2', { id: 'p3', wakes });
+  assert.deepEqual(posts(), ['p1:a,b', 'p3:a,b']);
+  offline.dismiss('p1');
+  offline.sent('ch_1', { id: 'p4', wakes });
+  assert.deepEqual(posts(), ['p3:a,b'], 'put away is not asked again');
+  offline.seen(new Set(['a']));
+  offline.sent('ch_1', { id: 'p5', wakes });
+  assert.deepEqual(posts(), ['p3:b', 'p5:a']);
+  await offline.start(wakes[1]);
+  time = 61000;
+  offline.seen(new Set());
+  assert.equal(offline.starting.value.b.error, 'it is not online yet');
+  offline.seen(new Set(['b']));
+  offline.seen(new Set(['b']));
+  assert.deepEqual(offline.starting.value, {}, 'online: nothing is left of it');
+  assert.equal(offlineText(wakes, true), 'Nobody who would be notified is online.');
+  assert.equal(offlineText([], false), '');
+  assert.match(offlineText([], true), /Nobody is notified/);
+});

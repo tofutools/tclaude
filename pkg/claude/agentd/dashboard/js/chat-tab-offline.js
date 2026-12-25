@@ -1,0 +1,127 @@
+// chat-tab-offline.js -- what the operator is told about agents that are not
+// running: a line at the field when nobody whom a post would reach is online, and
+// under a post that was sent the offer to start them. Whom a post reaches is the
+// daemon's to say (POST /v1/chat/wakes, and the answer to a post). None of this is
+// in the chat: it is only on this page.
+
+import { h } from 'preact';
+import { useEffect, useState } from 'preact/hooks';
+import htm from 'htm';
+import { signal } from '@preact/signals';
+import { Button } from './ui-components.js';
+
+const html = htm.bind(h);
+
+const ASK_MS = 400;
+// An agent that is not online after this time can be started again.
+const START_MS = 60000;
+const SHOWN = 3;
+
+// offlineText is the line at the field, "" for none.
+export function offlineText(wakes, written) {
+  if (!wakes) return '';
+  if (!wakes.length) return written ? 'Nobody is notified of this. Name somebody with @.' : '';
+  if (wakes.some((agent) => agent.online)) return '';
+  return wakes.length === 1 ? `${wakes[0].name} is offline and gets this when it starts.` : 'Nobody who would be notified is online.';
+}
+
+// createOffline keeps the answers by field (chat-tab-drafts.js's `at`), and the
+// offers by post. start(agent) starts one and throws when that fails.
+export function createOffline({ wakes, start, now = Date.now }) {
+  const known = signal({});
+  const offers = signal([]); // { post, place, agents }
+  const starting = signal({}); // agent id → { since } or { error }
+  const asked = new Set(); // place and agent that were offered, until the agent is online
+  let last = 0;
+  const key = (place, id) => `${place} ${id}`;
+  // setStarting with null ends it.
+  const setStarting = (id, value) => {
+    const { [id]: before, ...rest } = starting.peek();
+    starting.value = value ? { ...rest, [id]: value } : rest;
+  };
+  return {
+    known,
+    offers,
+    starting,
+    async ask(at, what) {
+      const mine = ++last;
+      const answer = await wakes(what).catch(() => null);
+      if (mine === last || !known.peek()[at]) known.value = { ...known.peek(), [at]: answer?.wakes || null };
+    },
+    // sent takes the answer to a post: who does not get it now, and can be started.
+    sent(place, answer) {
+      const agents = (answer?.wakes || []).filter((agent) => !agent.online && agent.can_start && !asked.has(key(place, agent.id)));
+      if (!agents.length) return;
+      for (const agent of agents) asked.add(key(place, agent.id));
+      offers.value = [...offers.peek(), { post: answer.id, agents }];
+    },
+    dismiss: (post) => { offers.value = offers.peek().filter((offer) => offer.post !== post); },
+    // seen takes who is online now: what was offered about them is done.
+    seen(online) {
+      for (const one of asked) if (online.has(one.slice(one.lastIndexOf(' ') + 1))) asked.delete(one);
+      if (offers.peek().some((offer) => offer.agents.some(({ id }) => online.has(id)))) {
+        offers.value = offers.peek().map((offer) => ({ ...offer, agents: offer.agents.filter(({ id }) => !online.has(id)) })).filter((offer) => offer.agents.length);
+      }
+      for (const [id, { since }] of Object.entries(starting.peek())) {
+        if (online.has(id)) setStarting(id, null);
+        else if (now() - since > START_MS) setStarting(id, { error: 'it is not online yet' });
+      }
+    },
+    async start(agent) {
+      if (starting.peek()[agent.id]?.since !== undefined) return;
+      setStarting(agent.id, { since: now() });
+      try {
+        if (await start(agent) === false) setStarting(agent.id, null); // called off, or said elsewhere
+      } catch (error) {
+        setStarting(agent.id, { error: error.message });
+      }
+    },
+  };
+}
+
+function StartButton({ agent, offline, named = false }) {
+  const busy = offline.starting.value[agent.id]?.since !== undefined;
+  return html`<${Button} size="sm" disabled=${busy} busy=${busy} aria-label=${`Start ${agent.name}`} onClick=${() => offline.start(agent)}>${busy ? 'Starting…' : named ? `Start ${agent.name}` : 'Start'}<//>`;
+}
+
+// StartOffer stands under a post whose agents are not running.
+export function StartOffer({ post, offline }) {
+  const [all, setAll] = useState(false);
+  const offer = offline.offers.value.find((one) => one.post === post.id);
+  if (!offer) return null;
+  const { agents } = offer;
+  const one = agents.length === 1 ? agents[0] : null;
+  const state = (agent) => offline.starting.value[agent.id];
+  const failed = agents.filter((agent) => state(agent)?.error).map((agent) => `${agent.name}: ${state(agent).error}`);
+  const text = !one ? `${agents.length} agents are offline. Do you want to start them?`
+    : state(one)?.since !== undefined ? `Starting ${one.name}…` : `${one.name} is offline. Do you want to start it?`;
+  return html`<div class="chat-offer" role="status"><span>${text}</span>
+    ${(all ? agents : agents.slice(0, SHOWN)).map((agent) => html`<${StartButton} key=${agent.id} agent=${agent} offline=${offline} named=${!one} />`)}
+    ${!all && agents.length > SHOWN && html`<${Button} size="sm" onClick=${() => setAll(true)}>and ${agents.length - SHOWN} more<//>`}
+    <${Button} size="sm" class="chat-offer-close" aria-label="Hide this" title="Hide this" onClick=${() => offline.dismiss(post.id)}>✕<//>
+    ${failed.length > 0 && html`<span class="ui-error">Not started. ${failed.join('; ')}</span>`}
+  </div>`;
+}
+
+// StartDirect is at the top of a direct message with an agent that is offline.
+export function StartDirect({ at, offline }) {
+  const agent = offline.known.value[at]?.[0];
+  if (!agent || agent.online || !agent.can_start) return null;
+  const error = offline.starting.value[agent.id]?.error;
+  return html`<${StartButton} agent=${agent} offline=${offline} />${error && html`<span class="ui-error">Not started: ${error}</span>`}`;
+}
+
+// OfflineLine says at a field that nobody would be there. It follows the names in
+// the text, whom it asks, and who is online.
+export function OfflineLine({ at, channel, thread, draft, offline, online }) {
+  const names = (draft.text.match(/@[\p{L}\p{N}_.-]+/gu) || []).join(' ');
+  const who = [...online].sort().join(' ');
+  useEffect(() => {
+    const ask = () => void offline.ask(at, { ...(thread ? { thread } : { channel }), body: draft.text, ...(draft.ask ? { ask: draft.ask } : {}) });
+    if (!offline.known.peek()[at]) { ask(); return undefined; }
+    const timer = setTimeout(ask, ASK_MS);
+    return () => clearTimeout(timer);
+  }, [at, channel, thread, names, draft.ask, who]);
+  const text = offlineText(offline.known.value[at], !!draft.text.trim());
+  return text ? html`<div class="chat-offline" role="status">○ ${text}</div>` : null;
+}

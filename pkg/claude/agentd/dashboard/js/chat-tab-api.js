@@ -52,6 +52,8 @@ export function createChatAPI({ fetchImpl } = {}) {
     post: ({ channel, thread, body, ask, done, token, key }) => send('POST', 'posts', {
       body, key, ...(thread ? { thread } : { channel }), ...(ask ? { ask } : {}), ...(done ? { done } : {}), ...(token ? { attachment_token: token } : {}),
     }),
+    // wakes tells whom such a post would reach, and stores nothing.
+    wakes: (post) => send('POST', 'wakes', post),
     edit: (post, body) => send('PATCH', 'posts', { post, body }),
     remove: (post) => requestJSON(url('posts', { post }), { method: 'DELETE', fetchImpl }),
     setDone: (thread, done) => send('PATCH', 'threads', { thread, done }),
