@@ -276,7 +276,8 @@ var auditRoutes = []auditRoute{
 	// write. Keeping this route describer-free avoids buffering or recording
 	// arbitrary denied/invalid request bodies.
 	{method: http.MethodPost, segs: []string{"groups", "{name}", "attachment"}, verb: "group.attachment"},
-	// The chat (docs/chat.md): the channel, never a post's text.
+	// The chat (docs/chat.md): the channel, never a post's text. What was read
+	// (chat/read) is left out, like all reading.
 	{method: http.MethodPost, segs: []string{"chat", "posts"}, verb: "chat.post"},
 	{method: http.MethodPatch, segs: []string{"chat", "posts"}, verb: "chat.post.edit"},
 	{method: http.MethodDelete, segs: []string{"chat", "posts"}, verb: "chat.post.delete"},

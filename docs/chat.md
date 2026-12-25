@@ -113,6 +113,22 @@ A script that may send twice gives the post a key of its own with `--key`. The
 second send posts nothing and gives the first post back. Such a script should use
 the channel's id, as a name can come to mean another channel.
 
+### What is new
+
+For the operator, a channel in `GET /v1/chat/channels` has `unread` when there is
+something new in it:
+
+- `posts`: posts and answers since the operator last had the channel open. Their own
+  do not count, nor deleted ones, nor edits; a notice from tclaude only when it names
+  them.
+- `named`: posts that name or ask them (`@operator`, `@channel`, `--ask operator`) and
+  were not seen yet, and every post in their direct messages. An answer counts as seen
+  when its thread was opened, so a question does not get lost by a look at the channel.
+
+What was read is kept in the daemon, so it is the same in every browser.
+`POST /v1/chat/read` sets it: `{"channel": …, "seq": …}` for an open channel,
+`{"post": …}` for the last answer seen in a thread. Agents have no such marks yet.
+
 ## Threads
 
 Any post can be answered in a thread. The answers stay out of the channel's

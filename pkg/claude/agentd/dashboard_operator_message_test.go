@@ -1,6 +1,11 @@
 package agentd
 
 import (
+	"bytes"
+	"encoding/json"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -34,6 +39,38 @@ func TestConsumeOperatorAttachmentBatchCopiesOnlyDaemonStaging(t *testing.T) {
 	got, err := os.ReadFile(attachments[0].StoragePath)
 	require.NoError(t, err)
 	assert.Equal(t, "hello", string(got))
+}
+
+// An upload's files keep the order in which they were attached.
+func TestConsumeOperatorAttachmentBatchKeepsTheOrder(t *testing.T) {
+	staging, durable := spawnAttachmentsBase, operatorMessageAttachmentsBase
+	spawnAttachmentsBase, operatorMessageAttachmentsBase = t.TempDir(), t.TempDir()
+	t.Cleanup(func() { spawnAttachmentsBase, operatorMessageAttachmentsBase = staging, durable })
+
+	want := []string{"second.txt", "a.txt", "z.txt", "b.txt"}
+	var form bytes.Buffer
+	mw := multipart.NewWriter(&form)
+	for _, name := range want {
+		part, err := mw.CreateFormFile("files", name)
+		require.NoError(t, err)
+		_, _ = part.Write([]byte(name))
+	}
+	require.NoError(t, mw.Close())
+	r := httptest.NewRequest(http.MethodPost, "/api/spawn-attachments", &form)
+	r.Header.Set("Content-Type", mw.FormDataContentType())
+	w := httptest.NewRecorder()
+	storeDashboardAttachments(w, r, spawnAttachmentsBaseDir(), true)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var upload spawnAttachmentsResponse
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &upload))
+
+	attachments, _, err := consumeOperatorAttachmentBatch(upload.Token)
+	require.NoError(t, err)
+	var got []string
+	for _, a := range attachments {
+		got = append(got, a.Filename)
+	}
+	assert.Equal(t, want, got)
 }
 
 func TestConsumeOperatorAttachmentBatchRejectsForgedPathToken(t *testing.T) {

@@ -89,6 +89,8 @@ func TestDashboardChatLive_SaysWhichChannelsChanged(t *testing.T) {
 	}
 	decodeJSONInto(t, eve.Body.Bytes(), &made)
 	next("a new channel", func(m chatLiveMessage) bool { _, ok := m.Channels[made.ID]; return ok })
+	require.NoError(t, db.SetChatRead(db.ChatOperator, db.ChatReading{ChannelID: main.ID, Seq: 1}))
+	next("a read mark, which changes no version", func(m chatLiveMessage) bool { return len(m.Channels)+len(m.Gone) == 0 })
 	require.NoError(t, db.DeleteAgentGroup("beta"))
 	next("a channel that went with its group", func(m chatLiveMessage) bool {
 		for _, id := range m.Gone {

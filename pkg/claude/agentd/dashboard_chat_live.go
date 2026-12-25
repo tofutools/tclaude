@@ -20,7 +20,7 @@ import (
 const chatLiveMaxSubscribers = 256
 
 // chatLiveChanges is one message: the changed channels' versions by id, and
-// the channels that are gone.
+// the channels that are gone. It has neither when only a read mark changed.
 type chatLiveChanges struct {
 	Type     string           `json:"type"` // "changed"
 	Channels map[string]int64 `json:"channels,omitempty"`
@@ -109,26 +109,28 @@ func serveChatLive(w http.ResponseWriter, r *http.Request, _ chatCaller) {
 	ping := time.NewTicker(drawingBoardLivePingEvery)
 	defer ping.Stop()
 
-	sent := map[string]int64{}
+	sent, marks := map[string]int64{}, db.ChatReadChanges()
 	// send reports whether the socket is still of use. When the versions
 	// cannot be read, the next wake or ping compares again.
 	send := func() bool {
 		if cfg, _ := config.Load(); !cfg.ChatEnabled() {
 			return false
 		}
+		// Before the versions: what comes between is found the next time.
+		marksNow := db.ChatReadChanges()
 		now, err := db.ChatVersions()
 		if err != nil {
 			return true
 		}
 		changes, changed := chatLiveDiff(sent, now)
-		if !changed {
+		if !changed && marks == marksNow {
 			return true
 		}
 		_ = ws.SetWriteDeadline(time.Now().Add(drawingBoardLiveWriteWait))
 		if err := ws.WriteJSON(changes); err != nil {
 			return false
 		}
-		sent = now
+		sent, marks = now, marksNow
 		return true
 	}
 	for ok := send(); ok; {
