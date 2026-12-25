@@ -24,6 +24,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/gofrs/flock"
 	"github.com/spf13/cobra"
+	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/common/agentipc"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -629,6 +630,10 @@ func runServe(p *serveParams) error {
 				"bind", dashBind, "bind_source", dashBindSrc, "port", dashPort, "port_source", dashPortSrc, "url", popupBaseURL)
 			fmt.Fprintf(out, "  ⚠ dashboard bound to %s (non-loopback) — network-exposed; front it with your own auth\n", dashBind)
 		}
+	}
+
+	if hint := agent.ChatSkillHint(); hint != "" {
+		fmt.Fprintf(out, "  ⚠ %s\n", hint)
 	}
 
 	// Operator token — positively authenticates the human operator on the

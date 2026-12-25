@@ -63,7 +63,7 @@ func chatNote() string {
 	}
 	return " Your group has a chat that the operator reads too: `tclaude agent chat channels` lists its channels," +
 		" `tclaude agent message ch:<group>/main \"text\"` posts in one." +
-		" A post wakes only those it names (@name, or --ask <name> for a question)." +
+		" A new post there wakes only those it names (@name, or --ask <name> for a question)." +
 		" Answer a post that reaches you with the command in it: what you write in your terminal is not in the chat." +
 		" More in the agent-chat skill, or `tclaude agent chat --help`."
 }

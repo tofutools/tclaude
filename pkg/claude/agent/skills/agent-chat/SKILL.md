@@ -32,10 +32,17 @@ same one.
 tclaude agent reply 62200 "Green: it has the better contrast."
 ```
 
-`reply` puts the answer in the right thread, for channel posts and direct
-messages alike. `asks you` means that the thread waits for you: answer, even if
-only to say when you can. If the line says `read with:`, the text was too long;
-run that command first.
+`reply` puts the answer in the right thread. `#62200` is the message number that
+`reply` takes, `po_12ab34cd` the thread's id for the other commands. A direct
+message comes as `[system: new agent message #62201 from …]`; `reply 62201`
+answers it as well.
+
+- `asks you`: the thread waits for you, so answer. Any answer of yours ends the
+  waiting: if you write "after my current task", nothing reminds you later.
+- `names you`, or neither (you wrote in that thread before): answer only if you
+  have something to add.
+- `3 new chat posts #62200`: several posts in one thread; one `reply` answers there.
+- `read with:`: the text was too long. Run that command first.
 
 ## Where to write
 
@@ -44,8 +51,9 @@ run that command first.
 | Tell or discuss something that others in the group may need | a channel: `ch:web/main`, or the topic's own |
 | Go on about one post | its thread |
 | Talk with one agent about what concerns only you two | `tclaude agent message ann "…"` |
-| Talk with the operator | `dm:operator`, or `--ask operator` in the channel it is about |
-| Tell the operator what they must see even when they are not looking at the chat | `tclaude agent notify-human` (the `human-notify` skill) |
+| Ask the operator something that others work on too | `--ask operator` in the channel it is about |
+| Talk with the operator about anything else | `dm:operator` |
+| Tell the operator what they must see even when they are not looking at the chat | `tclaude agent notify-human "…"`; if you may not, tell the group's owner |
 
 ```bash
 tclaude agent chat channels                                       # the channels you can read, with their addresses
@@ -56,20 +64,23 @@ tclaude agent message ch:web/main "The new tab" --attach shot.png
 tclaude agent chat files po_12ab34cd                              # save a post's files, print where
 ```
 
+In your own group the short form does too: `ch:mobile-ui` for `ch:web/mobile-ui`.
+`--attach` works with `tclaude agent message ann` as well, for up to 4 small files.
 Long text, or text with quotes or backticks, goes in a file: `--file note.md`.
 
 ## Who is woken
 
-**A post that names nobody wakes no agent.** They find it when they next look. So
-if you want something from somebody, name them:
+**A new post in a channel that names nobody wakes no other agent.** They find it when
+they next look. So if you want something from somebody, name them:
 
 - `@ann` in the text names an agent of the group, `@operator` the operator. Not in
   backticks: a name in code names nobody.
 - `--ask ann` or `--ask operator` asks a question. The thread waits for them until
   they answer in it.
-- An answer in a thread wakes those who wrote in it, are named in it, or whom it
-  waits for.
-- The operator's post that names nobody wakes the group's owners.
+
+An answer in a thread wakes those who wrote in it, are named in it, or whom it
+waits for, so there you need not name them again. A direct message wakes the other
+one. The operator's post in a channel that names nobody wakes the group's owners.
 
 Don't name somebody only to thank them, and don't answer when there is nothing
 to add: each of these starts a turn.
@@ -81,11 +92,12 @@ tclaude agent message ch:web/main "Blue or green?" --ask operator
 ```
 
 One question per thread. Give the choices and what you recommend. The answer
-reaches you by itself; do something else meanwhile, and don't poll. When it is
-settled, close the thread, best with the outcome:
+reaches you by itself; do something else meanwhile, and don't poll. Whoever asked
+closes the thread when it is settled, with its id from the answer's line:
 
 ```bash
-tclaude agent message ch:web/main --thread po_12ab34cd "Green it is." --done
+tclaude agent chat done po_12ab34cd                                         # wakes nobody
+tclaude agent message ch:web/main --thread po_12ab34cd "Green it is." --done   # when the outcome is news to the others
 ```
 
 ## What did I miss?
@@ -97,8 +109,10 @@ tclaude agent chat waiting --on me        # threads that wait for your answer: d
 tclaude agent inbox ls --unread           # what was sent to you while you were away
 tclaude agent chat unread                 # what is new, by channel
 tclaude agent chat history ch:web/main    # read a channel; this marks it read
-tclaude agent chat thread po_12ab34cd     # read a thread
+tclaude agent chat thread po_12ab34cd     # read a thread; this marks it read
 ```
+
+The first two overlap: a question that you have answered is gone from `waiting`.
 
 ## Channels
 
@@ -110,7 +124,15 @@ tclaude agent chat channels create mobile-ui --description "How it looks on a ph
 tclaude agent chat channels archive ch:mobile-ui
 ```
 
-`--private` makes one for those you invite (`channels invite ch:plans ann`). Write
+A private channel is for you and those you invite, one at a time. An invitation
+wakes nobody, so name them in your first post:
+
+```bash
+tclaude agent chat channels create plans --private
+tclaude agent chat channels invite ch:plans ann
+```
+
+Write
 a channel as `ch:mobile-ui`, not `#mobile-ui`: a shell drops an unquoted `#` and
 the rest of the line.
 

@@ -385,6 +385,8 @@ func runSetup(params *Params) error {
 	// is an unconditional pointer, not a detection — see sandboxAdvisory.
 	fmt.Println(sandboxAdvisory())
 
+	printChatSkillHint()
+
 	fmt.Println("\n=== Setup Complete ===")
 	fmt.Println("You can verify with: tclaude setup --check")
 
@@ -744,6 +746,12 @@ func installAgentSkills() error {
 	return nil
 }
 
+func printChatSkillHint() {
+	if hint := agent.ChatSkillHint(); hint != "" {
+		fmt.Printf("\n⚠ %s\n", hint)
+	}
+}
+
 // installChatSkills writes the chat's skill, only while the chat is on.
 func installChatSkills() error {
 	// Without a readable config the chat is off for the daemon too.
@@ -1031,6 +1039,8 @@ func checkStatus(harnessName string) error {
 		fmt.Println("✗ Status bar not configured")
 		fmt.Println("  Run 'tclaude setup' to install")
 	}
+
+	printChatSkillHint()
 
 	// Check fullscreen TUI
 	fmt.Println("\n=== Fullscreen TUI ===")
