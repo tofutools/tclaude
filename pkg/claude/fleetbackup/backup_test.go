@@ -397,6 +397,12 @@ func TestPlanKeepsBothFoldersOfAHarness(t *testing.T) {
 	other := testutil.CanonicalTempDir(t)
 	write(t, home, ".codex/sessions/a.jsonl", "a")
 	write(t, other, "sessions/b.jsonl", "b")
+	write(t, other, "AGENTS.md", "b")
+	// Links to one folder of another harness, on both sides.
+	write(t, home, ".claude/skills/s/SKILL.md", "s")
+	require.NoError(t, os.RemoveAll(filepath.Join(home, ".codex/skills")))
+	require.NoError(t, os.Symlink(filepath.Join(home, ".claude/skills"), filepath.Join(home, ".codex/skills")))
+	require.NoError(t, os.Symlink(filepath.Join(home, ".claude/skills"), filepath.Join(other, "skills")))
 	openLive(t, home, ".codex/state_9.sqlite")
 	openLive(t, other, "state_9.sqlite")
 	t.Setenv("CODEX_HOME", other)
@@ -409,9 +415,30 @@ func TestPlanKeepsBothFoldersOfAHarness(t *testing.T) {
 	_, err = fleetbackup.Restore(t.Context(), store, fleetbackup.RestoreOptions{Home: target})
 	require.NoError(t, err)
 	restored := filesUnder(t, target)
-	for _, file := range []string{".codex/sessions/a.jsonl", ".codex/state_9.sqlite", ".codex-configured/sessions/b.jsonl", ".codex-configured/state_9.sqlite"} {
+	for _, file := range []string{".codex/sessions/a.jsonl", ".codex/state_9.sqlite", ".codex-configured/sessions/b.jsonl", ".codex-configured/state_9.sqlite", ".codex-configured/AGENTS.md"} {
 		assert.Contains(t, restored, file)
 	}
+	for _, dir := range []string{".codex", ".codex-configured"} {
+		assert.FileExists(t, filepath.Join(target, dir, "skills/s/SKILL.md"))
+	}
+}
+
+// One folder by two names is one folder.
+func TestPlanTakesALinkedHarnessFolderOnce(t *testing.T) {
+	home := newFleet(t, "/w")
+	other := filepath.Join(testutil.CanonicalTempDir(t), "codex")
+	openLive(t, other, "state_9.sqlite")
+	require.NoError(t, os.RemoveAll(filepath.Join(home, ".codex")))
+	require.NoError(t, os.Symlink(other, filepath.Join(home, ".codex")))
+	t.Setenv("CODEX_HOME", other)
+	store := &fleetbackuptest.Store{AllowOutside: true}
+	state, err := fleetbackup.Run(t.Context(), settings(config.BackupConfig{}), store)
+	require.NoError(t, err)
+	assert.NotContains(t, strings.Join(state.Warnings, "\n"), "codex")
+	target := testutil.CanonicalTempDir(t)
+	_, err = fleetbackup.Restore(t.Context(), store, fleetbackup.RestoreOptions{Home: target})
+	require.NoError(t, err)
+	assert.FileExists(t, filepath.Join(target, ".codex/state_9.sqlite"))
 }
 
 func TestPreviewDoesNotMakeTheHomeFolder(t *testing.T) {

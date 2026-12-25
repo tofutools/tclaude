@@ -102,6 +102,7 @@ func BuildPlan(cfg config.BackupConfig) (*Plan, error) {
 	loginDirs := []string{tclaudeReal}
 	var loginNames []string
 	var databases []string
+	dirs := map[string]string{} // by where a restore puts them
 	for _, name := range harness.Names() {
 		h, _ := harness.Get(name)
 		if h == nil || h.Backup == nil {
@@ -119,25 +120,20 @@ func BuildPlan(cfg config.BackupConfig) (*Plan, error) {
 			}
 			loginDirs = append(loginDirs, dir, store.Dir)
 			dest := p.destFor(store.Dir, store.Default)
-			p.Stores = append(p.Stores, ManifestStore{Harness: name, Dest: dest, Default: store.Default})
-			// What another store of the harness has the place of goes next to it.
-			second := dest + "-configured"
-			place := func(rel, file string) string {
-				if !p.taken(path.Join(dest, rel), file) {
-					return path.Join(dest, rel)
-				}
-				if s := (ManifestStore{Harness: name, Dest: second, Default: store.Default}); !slices.Contains(p.Stores, s) {
-					p.Stores = append(p.Stores, s)
-					p.warnf("%s: a restore puts some of it in ~/%s, as ~/%s has it too", store.Dir, second, dest)
-				}
-				return path.Join(second, rel)
+			if other, ok := dirs[dest]; ok && other == dir {
+				continue // The same folder by another name.
+			} else if ok {
+				// Whole, so that it can be used as it was.
+				p.warnf("%s: a restore puts it in ~/%s-configured, as ~/%s is backed up too", store.Dir, dest, dest)
+				dest += "-configured"
 			}
+			dirs[dest] = dir
+			p.Stores = append(p.Stores, ManifestStore{Harness: name, Dest: dest, Default: store.Default})
 			if len(store.Include) == 0 {
-				p.addRoot(place("", store.Dir), store.Dir)
+				p.addRoot(dest, store.Dir)
 			}
 			for _, rel := range store.Include {
-				file := filepath.Join(store.Dir, rel)
-				p.addRoot(place(rel, file), file)
+				p.addRoot(path.Join(dest, rel), filepath.Join(store.Dir, rel))
 			}
 			for _, rel := range store.Exclude {
 				p.exclude(filepath.Join(dir, rel), false)
@@ -146,7 +142,7 @@ func BuildPlan(cfg config.BackupConfig) (*Plan, error) {
 				matches, _ := filepath.Glob(filepath.Join(escapeGlob(dir), pattern))
 				for _, m := range matches {
 					databases = append(databases, m)
-					p.Databases = append(p.Databases, Root{Dest: place(filepath.Base(m), m), Source: m})
+					p.Databases = append(p.Databases, Root{Dest: path.Join(dest, filepath.Base(m)), Source: m})
 				}
 			}
 		}
@@ -180,6 +176,9 @@ func BuildPlan(cfg config.BackupConfig) (*Plan, error) {
 	}
 	if n := len(p.outside); n > 0 {
 		p.warnf("%d links lead to folders that are not backed up, such as %s", n, p.outside[0])
+	}
+	if dest := p.ambiguous(); dest != "" {
+		return nil, fmt.Errorf("two different things would be restored to ~/%s", dest)
 	}
 	// A repository inside a backed-up folder must not back up itself.
 	if repo := localRepository(cfg.Repository); repo != "" {
@@ -232,14 +231,24 @@ func inside(dir, file string) (string, bool) {
 	return filepath.ToSlash(rel), true
 }
 
-// taken reports whether a restore would put something else than file at dest.
-func (p *Plan) taken(dest, file string) bool {
-	real, err := filepath.EvalSymlinks(file)
-	if err != nil || slices.ContainsFunc(p.Roots, func(r Root) bool { return r.Source == real }) {
-		return false
+// ambiguous returns a destination that two different things would be restored
+// to, which no restore could do.
+func (p *Plan) ambiguous() string {
+	seen := map[string]bool{}
+	var dests []string
+	for _, r := range slices.Concat(p.Roots, p.Databases) {
+		dests = append(dests, r.Dest)
 	}
-	other := func(r Root) bool { return r.Dest == dest && r.Source != real }
-	return slices.ContainsFunc(p.Roots, other) || slices.ContainsFunc(p.Databases, other)
+	for _, l := range p.Links {
+		dests = append(dests, l.Dest)
+	}
+	for _, dest := range dests {
+		if seen[dest] {
+			return dest
+		}
+		seen[dest] = true
+	}
+	return ""
 }
 
 // addRoot adds what is at file, following links, or nothing when it is

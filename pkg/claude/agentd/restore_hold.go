@@ -65,8 +65,8 @@ var heldAllowed = map[string]bool{
 }
 
 // refuseWhileHeld answers every request that could change something with 423
-// while the machine is held. A WebSocket counts too: the ones agentd serves
-// are terminals, which are opened with a GET and can start a shell.
+// while the machine is held. A WebSocket counts too: a terminal
+// is opened with a GET and can start a shell.
 func refuseWhileHeld(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if (isMutatingMethod(r.Method) || websocket.IsWebSocketUpgrade(r)) && !heldAllowed[r.URL.Path] {
