@@ -183,7 +183,7 @@ func (r *gitRepository) git(ctx context.Context, args ...string) (string, error)
 		if errors.Is(err, exec.ErrNotFound) {
 			return "", errors.New("git is not installed")
 		}
-		return "", fmt.Errorf("git %s: %w: %s", args[0], err, firstLine(problem.String()))
+		return "", fmt.Errorf("git %s: %w: %s", args[0], err, HideLogins(firstLine(problem.String())))
 	}
 	return strings.TrimSpace(out.String()), nil
 }

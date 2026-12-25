@@ -202,7 +202,7 @@ func record(ctx context.Context, kind Kind, pass func(ctx context.Context, start
 		last.LastAttempt = start
 		if !errors.Is(ctx.Err(), context.Canceled) { // Reaching a time limit is a failure.
 			last.Failures++
-			last.LastError = err.Error()
+			last.LastError = HideLogins(err.Error())
 			if last.FirstFailure.IsZero() {
 				last.FirstFailure = start
 			}
@@ -356,20 +356,18 @@ func firstOf(list []string) string {
 	return list[0]
 }
 
-// Overdue says why the operator should hear about the backups, or "".
+// Overdue says why the operator should hear about the backups, or "". It leaves
+// the last error out: that can name the repository, and what this says also goes
+// where a peer may read it.
 func Overdue(every time.Duration, s State, now time.Time) string {
 	limit := max(24*time.Hour, 2*every)
 	switch {
 	case s.Failures >= 3:
-		return fmt.Sprintf("The last %d backups failed: %s", s.Failures, s.LastError)
+		return fmt.Sprintf("The last %d backups failed.", s.Failures)
 	case s.Failures > 0 && s.LastSuccess.IsZero() && now.Sub(s.FirstFailure) > limit:
-		return "No backup has worked yet: " + s.LastError
+		return "No backup has worked yet."
 	case !s.LastSuccess.IsZero() && now.Sub(s.LastSuccess) > limit:
-		msg := fmt.Sprintf("The last good backup is from %s.", s.LastSuccess.Format("2006-01-02 15:04"))
-		if s.LastError != "" {
-			msg += " The last error: " + s.LastError
-		}
-		return msg
+		return fmt.Sprintf("The last good backup is from %s.", s.LastSuccess.Format("2006-01-02 15:04"))
 	}
 	return ""
 }

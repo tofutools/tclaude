@@ -1176,7 +1176,7 @@ test('picking a Config section is a navigation; a history location shows it', as
   assert.equal(mounted.container.querySelector('[data-cfg-panel="logs"]').getAttribute('data-cfg-current'), 'true');
   assert.equal(navigated.length, 1);
   // The retired Service and Updates routes open Installation.
-  for (const alias of ['service', 'updates']) {
+  for (const alias of ['service', 'updates', 'backups']) {
     await harness.act(() => { panel.setConfigPanel(alias); });
     assert.equal(link('installation').getAttribute('aria-current'), 'page', `/config/${alias} shows Installation`);
     assert.equal(mounted.container.querySelector('[data-cfg-panel="installation"]').getAttribute('data-cfg-current'), 'true');

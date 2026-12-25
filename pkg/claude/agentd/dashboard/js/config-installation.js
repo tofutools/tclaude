@@ -1,6 +1,6 @@
 // config-installation.js — Config › Installation: how tclaude is installed,
 // started and updated on this machine. The section stacks its parts (Start
-// automatically, App launcher, Updates) on one page. Each part opens with a status line —
+// automatically, App launcher, Backups, Updates) on one page. Each part opens with a status line —
 // on, off, or needs attention — and its main action right there, so what is
 // set up and what is not reads at a glance; the detail sits below and folds
 // away when the part is already set up and healthy.
@@ -13,7 +13,7 @@ import { methodInfo, selfUpdateDraft, selfUpdateLoads, selfUpdateMeta } from './
 
 const html = htm.bind(h);
 
-const STATE_LABELS = { on: 'On', off: 'Off', warn: 'Needs attention', unknown: 'Unknown' };
+const STATE_LABELS = { on: 'On', ok: 'OK', off: 'Off', warn: 'Needs attention', held: 'Held', unknown: 'Unknown' };
 
 // InstallPart is one part of the Installation section: a status card (title,
 // state, one-line status, main actions, a details toggle) over its detail.

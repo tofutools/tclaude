@@ -253,6 +253,9 @@ type snapshotPayload struct {
 	// master OS-notification switch above the per-group / per-agent
 	// filters. Drives the top-bar bell toggle.
 	NotificationsEnabled bool `json:"notifications_enabled"`
+	// Backup is the last recorded result of this machine's backups
+	// (dashboard_backup.go).
+	Backup *dashboardBackup `json:"backup,omitempty"`
 	// SpawnNameNormalize mirrors config.SpawnNameNormalizeEnabled (config
 	// agent.spawn_name_normalize, default on). The spawn modal reads it to
 	// decide whether to auto-normalize an invalid agent name to the safe

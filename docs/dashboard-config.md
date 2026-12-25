@@ -303,11 +303,14 @@ Certificate management is below the Remote access group. See
 
 `/config/installation`: how tclaude is installed, started and updated on this
 machine. Its parts are stacked on one page: **Start automatically**, **App
-launcher**, then **Updates**. Each opens with a status line, tagged On, Off or Needs
-attention, and its main action. A part that is set up and healthy folds its
+launcher**, **Backups**, then **Updates**. Each opens with a status line, tagged
+On, Off or Needs attention, and its main action. A part that is set up and healthy folds its
 detail away; **Show details** opens it, and a settings search shows it
 anyway. `/config/service` and `/config/updates`, the sections these parts
-used to be, open Installation at that part.
+used to be, and `/config/backups` open Installation at that part.
+
+**Backups** only shows how the [backups](backup.md) are doing. They are set up in
+`config.json`.
 
 ### Start automatically
 

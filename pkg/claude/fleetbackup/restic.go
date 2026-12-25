@@ -183,7 +183,7 @@ func resticMessages(raw []byte) []string {
 			}
 		}
 		if line != "" {
-			out = append(out, line)
+			out = append(out, HideLogins(line))
 		}
 	}
 	return out

@@ -36,6 +36,7 @@ import { processContext } from './process-context.js';
 import { GateCard, gateItems, useProcessRuns } from './phone-process-runs.js';
 import { NowShells } from './phone-now-shells.js';
 import { checksIncomplete, incompleteChecksText } from './pr-checks-hover.js';
+import { BackupCard } from './backup-status.js';
 import { PhonePagesSection } from './phone-live-page.js';
 
 // spawnable says whether the node has a group an agent can be spawned into
@@ -307,6 +308,7 @@ export function NowView({ state, actions, fetchImpl = globalThis.fetch, processS
   }
   return html`<div class="phone-now">
     <${ChipRow} label="Show on Now" class="phone-now-chips" items=${chips} value=${chip} onSelect=${pick} />
+    <${BackupCard} snapshot=${state.snapshot} />
     ${body}
   </div>`;
 }

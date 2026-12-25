@@ -1,0 +1,90 @@
+// js/backup-status.js: how the backups are doing, in the footer, on the
+// Installation page and on a phone.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createPreactHarness } from './preact-harness.mjs';
+
+const NOW = Date.now();
+const back = (minutes) => new Date(NOW - minutes * 60_000 - 5_000).toISOString();
+const good = (minutes) => ({ on: true, every_seconds: 3600, last_success: back(minutes), last_attempt: back(minutes), files: 41210, bytes: 20.4 * 2 ** 30, seconds: 38, address: '/mnt/disk/tclaude' });
+const OFF = { state: 'off', encrypted: { on: false }, git: { on: false } };
+const OK = { state: 'ok', about: 'encrypted', encrypted: good(22), git: { ...good(21), address: undefined, credentials: 14 } };
+const WARN = { state: 'warn', about: 'encrypted', encrypted: { ...good(26 * 60), last_attempt: back(5), failures: 9, error: 'the backup repository does not exist' }, git: { on: false } };
+const NEVER = { state: 'never', about: 'encrypted', encrypted: { on: true, every_seconds: 3600 }, git: { on: false } };
+const HELD = { ...OFF, state: 'held', held: { host: 'old-box', backup_time: back(60) } };
+
+async function setup(t) {
+  const harness = await createPreactHarness(t);
+  const mod = await harness.importDashboardModule('js/backup-status.js');
+  return { harness, mod, signal: harness.signals.signal };
+}
+
+test('the footer chip shows while backups are on or the machine is held, and opens the part', async (t) => {
+  const { harness, mod } = await setup(t);
+  const went = [];
+  const chip = async (backup) => {
+    const m = await harness.mount(harness.html`<${mod.BackupChip} snapshot=${{ backup }} navigate=${(path) => went.push(path)} />`);
+    const el = m.container.querySelector('#backup-chip');
+    const out = el && [el.textContent, el.getAttribute('data-tone')];
+    if (el) await harness.act(() => el.click());
+    await m.unmount();
+    return out;
+  };
+  assert.equal(await chip(undefined), null, 'a peer that does not share it');
+  assert.equal(await chip(OFF), null);
+  assert.deepEqual(await chip(OK), ['Backup 22 min ago', null]);
+  assert.deepEqual(await chip(WARN), ['⚠ Backup 26 h ago', 'warn']);
+  assert.deepEqual(await chip(NEVER), ['⚠ No backup yet', 'danger']);
+  assert.deepEqual(await chip(HELD), ['Held after a restore', 'warn']);
+  assert.deepEqual(await chip({ ...OK, state: 'warn', about: 'git', git: good(50 * 60) }), ['⚠ Git copy 2 d ago', 'warn'], 'it names the one that is late');
+  assert.deepEqual([...new Set(went)], ['/config/backups']);
+});
+
+test('the Installation part says how each form is doing', async (t) => {
+  const { harness, mod, signal } = await setup(t);
+  const snapshot = signal({ backup: OK });
+  const m = await harness.mount(harness.html`<${mod.BackupPart} snapshot=${snapshot} />`);
+  const read = async (backup) => {
+    await harness.act(() => { snapshot.value = { backup }; });
+    return [m.container.querySelector('#cfg-install-backups-state').textContent, m.container.textContent.replace(/\s+/g, ' ')];
+  };
+  let [tag, text] = await read(OK);
+  assert.equal(tag, 'OK');
+  assert.match(text, /Last good backup 22 minutes ago/);
+  assert.match(text, /every hour · 41,210 files, 20\.4 GB · took 38 s/);
+  assert.match(text, /Goes to\/mnt\/disk\/tclaude/);
+  assert.match(text, /database only, not encrypted\s*14 places look like a credential/);
+  [tag, text] = await read(WARN);
+  assert.equal(tag, 'Needs attention');
+  assert.match(text, /9 failures since then\. The last, .*: the backup repository does not exist/);
+  assert.match(text, /Readable Git copyOff/);
+  [tag, text] = await read(OFF);
+  assert.equal(tag, 'Off');
+  assert.match(text, /Nothing is backed up\..*docs\/backup\.md/);
+  [tag, text] = await read(HELD);
+  assert.equal(tag, 'Held');
+  assert.match(text, /a backup of old-box/);
+  assert.match(text, /tclaude backup release-hold/);
+  [tag, text] = await read(undefined);
+  assert.equal(tag, 'Unknown');
+  assert.equal(m.container.querySelectorAll('button').length, 0, 'status only');
+  await m.unmount();
+});
+
+test('the phone\'s card shows only when the operator should look', async (t) => {
+  const { harness, mod, signal } = await setup(t);
+  const snapshot = signal({ backup: OK });
+  let opened = 0;
+  const m = await harness.mount(harness.html`<${mod.BackupCard} snapshot=${snapshot} open=${() => { opened++; }} />`);
+  const shown = async (backup) => { await harness.act(() => { snapshot.value = { backup }; }); return m.container.textContent; };
+  assert.equal(await shown(OK), '');
+  assert.equal(await shown(OFF), '');
+  assert.match(await shown(NEVER), /Switched on, but no backup has worked yet/);
+  assert.match(await shown(HELD), /release-hold/);
+  assert.match(await shown(WARN), /Last good backup 26 hours ago.*does not exist/);
+  await harness.act(() => m.container.querySelector('button').click());
+  assert.equal(opened, 1);
+  assert.equal(mod.backupNote(mod.backupView({ backup: OK })), '22 min ago');
+  assert.equal(mod.backupNote(mod.backupView({ backup: OFF })), 'off');
+  await m.unmount();
+});

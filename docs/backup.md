@@ -54,6 +54,15 @@ tclaude backup check --read-data 10% # also read back a tenth of the data
 When three backups in a row fail, or the last good one is more than a day old,
 you get one message in **Messages**. `tclaude backup status` then exits with 1.
 
+The dashboard shows the same, read-only. While backups are on, the footer says
+how old the last good one is, and a click opens **Config › Installation ›
+Backups** with the details. On a phone they are under **More › Backups**, and a
+card on top of **Now** appears when something is wrong. A machine that is held
+after a restore says so in all these places, also with backups off.
+
+A login in the repository's address is left out. A peer with unrestricted trust
+sees how the backups are doing, but not where they go; other peers see nothing.
+
 ## What is in it
 
 - `~/.tclaude`, without caches, logs and sockets. This includes the machine's

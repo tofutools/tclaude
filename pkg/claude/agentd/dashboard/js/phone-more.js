@@ -1,7 +1,8 @@
 // phone-more.js -- the phone shell's More sheet: the node on screen (and the
 // node picker), every tab the bottom nav has no slot for with its scope
-// badge, the power actions, whether notifications are on, Phone push, and the
-// switch to the desktop site, and Update tclaude (phone-update.js).
+// badge, the power actions, whether notifications are on, Phone push, Update
+// tclaude (phone-update.js), Backups (backup-status.js) and the switch to the
+// desktop site.
 
 import { h } from 'preact';
 import htm from 'htm';
@@ -14,6 +15,7 @@ import { openSettingsSection } from './phone-config-island.js';
 import { openPhoneSheet } from './phone-sheet.js';
 import { UpdateSheet, canUpdateHere } from './phone-update.js';
 import { remoteNodeID } from './fleet-model.js';
+import { backupNote, backupView, openBackupSheet } from './backup-status.js';
 import { PushSettings } from './push-settings.js';
 import { shellToast } from './shell-state.js';
 
@@ -66,6 +68,7 @@ export function MoreMenu({ state, actions, close, fleet = null, doctor = feature
   const meta = footerMetaView(snap);
   const notifying = !!snap?.notifications_enabled;
   const updatable = canUpdateHere(snap);
+  const backup = backupView(snap);
   return html`${fleet && html`<div class="phone-more-node"><${NodeChip} fleet=${fleet} /></div>`}
     <ul class="phone-menu">
       ${MORE_TABS.filter((entry) => entry.byAnchor || actions.tabAvailable(entry.tab)).map((entry) => html`<${Entry} key=${entry.tab}
@@ -83,6 +86,8 @@ export function MoreMenu({ state, actions, close, fleet = null, doctor = feature
       <${Entry} icon="⬆" label="Update tclaude" disabled=${!updatable} title=${updatable ? undefined : 'This node does not let you update it (needs node.update)'}
         onClick=${() => openPhoneSheet({ label: 'Update tclaude', Body: UpdateSheet, props: { navigate: actions.navigate } })}
         end=${!updatable && html`<span class="phone-menu-end phone-menu-note">needs node.update</span>`} />
+      ${backup && html`<${Entry} icon="💾" label="Backups" onClick=${() => openBackupSheet(state.snapshot)}
+        end=${html`<span class="phone-menu-end phone-menu-note backup-note" data-tone=${backup.tone || undefined}>${backup.attention && backup.state !== 'held' ? '⚠ ' : ''}${backupNote(backup)}</span>`} />`}
       <${Entry} icon="🖥" label="Desktop site" onClick=${() => run(actions.desktopSite)}
         end=${html`<span class="phone-menu-end phone-menu-note">this device</span>`} />
     </ul>

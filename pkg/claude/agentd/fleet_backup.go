@@ -139,7 +139,7 @@ func tellAboutFleetBackup(now time.Time) {
 		}
 		if _, err := db.InsertHumanMessage(&db.HumanMessage{
 			FromTitle: "Backup", Subject: "The " + job.name + " needs attention",
-			Body: problem + "\n\nRun `tclaude backup status` for details. You are told once; the next good one clears this.",
+			Body: problem + "\n\nConfig › Installation › Backups and `tclaude backup status` say why. You are told once; the next good one clears this.",
 		}); err != nil {
 			slog.Warn("backup: could not tell the operator", "error", err)
 			continue

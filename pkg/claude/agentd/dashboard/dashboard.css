@@ -9749,9 +9749,9 @@ fieldset.cfg-peer-local-only { border: 0; margin: 0; padding: 0; min-width: 0; }
 .cfg-inst-head { display: flex; flex-direction: column; gap: 8px; }
 .cfg-inst-title { margin: 0; display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; color: #e6edf3; }
 .ui-tag.cfg-inst-state { font-size: 11px; font-weight: 500; }
-.ui-tag.cfg-inst-state[data-state=on] { border-color: #2e7d32; color: #7ee787; }
+.ui-tag.cfg-inst-state:is([data-state=on], [data-state=ok]) { border-color: #2e7d32; color: #7ee787; }
 .ui-tag.cfg-inst-state[data-state=off] { color: var(--ui-muted-text); }
-.ui-tag.cfg-inst-state[data-state=warn] { border-color: #9e6a03; color: var(--ui-warn-text); }
+.ui-tag.cfg-inst-state:is([data-state=warn], [data-state=held]) { border-color: #9e6a03; color: var(--ui-warn-text); }
 .cfg-inst-status { font-size: 13px; line-height: 1.5; }
 .cfg-inst-status .muted { font-size: 12px; }
 .cfg-inst-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -9759,6 +9759,21 @@ fieldset.cfg-peer-local-only { border: 0; margin: 0; padding: 0; min-width: 0; }
 .cfg-inst-body[data-collapsed] { display: none; }
 .cfg-layout[data-cfg-searching] .cfg-inst-body[data-collapsed] { display: flex; }
 .cfg-layout[data-cfg-searching] .cfg-inst-toggle { display: none; }
+/* How the backups are doing (js/backup-status.js): the footer chip, and the
+   facts in the Installation part and the phone's sheet. */
+.backup-chip {
+  flex: none; padding: 1px 9px; border: 1px solid #2a3340; border-radius: 10px; background: transparent;
+  color: var(--ui-muted-text); font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer;
+}
+.backup-chip:hover { background: var(--ui-bg-hover); }
+.backup-chip[data-tone=warn] { border-color: #9e6a03; color: var(--ui-warn-text); }
+.backup-chip[data-tone=danger] { border-color: #f85149; color: var(--ui-danger-text); }
+.backup-facts { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 5px 10px; margin: 10px 0 0; font-size: 13px; }
+.backup-facts dt { color: var(--ui-muted-text); }
+.backup-facts dd { margin: 0; overflow-wrap: anywhere; }
+.backup-hint { margin: 4px 0 0; }
+.backup-warn, .backup-line[data-tone=warn] { color: var(--ui-warn-text); }
+.backup-bad, .backup-line[data-tone=danger] { color: var(--ui-danger-text); }
 .cfg-svc { display: flex; flex-direction: column; gap: 14px; }
 .cfg-launcher-flags { display: flex; flex-direction: column; gap: 8px; padding: 4px 0 10px; font-size: 12.5px; }
 .cfg-launcher-flag { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
