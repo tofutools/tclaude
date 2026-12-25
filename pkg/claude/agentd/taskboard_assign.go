@@ -148,7 +148,7 @@ func taskboardCallerName(r *http.Request) string {
 		return author
 	}
 	if id, conv := callerAgentID(r); id != "" {
-		if t := agent.CachedTitle(conv); t != "" && t != agent.UnknownTitle {
+		if t := agent.CachedTitle(conv); t != "" && t != agent.UnknownTitle && !agent.PassesForOperator(t) {
 			return t
 		}
 		return id

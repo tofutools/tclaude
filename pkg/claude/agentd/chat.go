@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
@@ -159,6 +160,10 @@ func chatPostViews(posts []*db.ChatPost) ([]chatPostJSON, error) {
 			Body: p.Body, Source: p.Source, CreatedAt: rfc3339(p.CreatedAt), EditedAt: rfc3339(p.EditedAt),
 			DeletedAt: rfc3339(p.DeletedAt), Version: p.Version, Mentions: chatMentionViews(mentions[p.ID]),
 			Files: chatFileViews(files[p.ID])}
+		// A post from before it was left out.
+		if p.Author != db.ChatOperator && agent.PassesForOperator(p.AuthorName) {
+			view.AuthorName = ""
+		}
 		view.Title, view.Earlier, view.Cut = p.Title, p.Mail.Earlier, p.Mail.Cut
 		for _, id := range p.Mail.AlsoTo {
 			view.AlsoTo = append(view.AlsoTo, chatParticipant{ID: id, Name: chatParticipantName(id)})

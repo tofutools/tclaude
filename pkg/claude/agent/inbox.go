@@ -458,7 +458,7 @@ func runInboxReadDirect(p *inboxReadParams, id int64, stdout, stderr io.Writer) 
 	if g, _ := groupByID(m.GroupID); g != nil {
 		groupName = g.Name
 	}
-	fromTitle := titleFor(m.FromConv)
+	fromTitle := SenderTitle(m.FromConv)
 	if m.FromConv == "" {
 		// Senderless mail is a remote sender's when it came from a peer, the
 		// operator's when marked so, otherwise tclaude's own, as the daemon

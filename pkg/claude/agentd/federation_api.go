@@ -1280,7 +1280,11 @@ func remoteSenderLabel(messageID int64) (label, addr string) {
 	}
 	// Stored values were gated on receipt; gate again on render (these
 	// labels go into pane nudges).
-	name := proto.SafeName(fedFirst(in.FromName, in.FromAgent), false)
+	name := fedFirst(in.FromName, in.FromAgent)
+	if in.FromAgent != "" && agent.PassesForOperator(name) {
+		name = in.FromAgent
+	}
+	name = proto.SafeName(name, false)
 	peer = proto.SafeName(peer, true)
 	addr = in.FromInstance
 	if in.FromAgent != "" {

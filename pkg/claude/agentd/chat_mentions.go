@@ -1,6 +1,7 @@
 package agentd
 
 import (
+	"cmp"
 	"net/http"
 	"regexp"
 	"slices"
@@ -26,9 +27,9 @@ type chatParticipant struct {
 }
 
 // chatAgentName is the name that an agent has everywhere in tclaude, "" for
-// none.
+// none and for one that would pass for the operator.
 func chatAgentName(conv string) string {
-	if name := agent.CachedTitle(conv); name != agent.UnknownTitle {
+	if name := agent.CachedTitle(conv); name != agent.UnknownTitle && !agent.PassesForOperator(name) {
 		return name
 	}
 	return ""
@@ -149,8 +150,8 @@ func chatRoster(c *db.ChatChannel) ([]chatParticipant, error) {
 		if slices.ContainsFunc(stored, func(m db.ChatMember) bool { return m.Participant == id }) {
 			continue
 		}
-		if name := chatAgentName(conv); id != "" && name != "" {
-			out = append(out, chatParticipant{ID: id, Name: name})
+		if id != "" {
+			out = append(out, chatParticipant{ID: id, Name: cmp.Or(chatAgentName(conv), id)})
 		}
 	}
 	return out, nil

@@ -515,7 +515,7 @@ func handleMessageByID(w http.ResponseWriter, r *http.Request) {
 		"id":         m.ID,
 		"from":       m.FromConv,
 		"from_agent": m.FromAgent,
-		"from_title": agent.TitleFor(m.FromConv),
+		"from_title": agent.SenderTitle(m.FromConv),
 		"to":         m.ToConv,
 		"to_agent":   m.ToAgent,
 		"group":      groupName,

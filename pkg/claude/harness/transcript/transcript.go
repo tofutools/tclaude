@@ -69,9 +69,14 @@ func ClassifyUserText(text string) (Origin, string) {
 	header, _, _ := strings.Cut(text, "]")
 	if strings.HasPrefix(header, "[system: new agent message") || chatPostHeader.MatchString(header) {
 		if _, from, ok := strings.Cut(header, " from "); ok {
-			// The operator's own messages come through the same inbox.
-			if strings.HasPrefix(from, "the human operator") {
-				return OriginHuman, ""
+			// The operator's own messages come through the same inbox. An agent's
+			// name is followed by its id in parentheses, whatever it is called.
+			sender, _, _ := strings.Cut(from, ";")
+			if rest, ok := strings.CutPrefix(sender, "the human operator"); ok && !strings.Contains(sender, " (agt_") {
+				chat := chatPostHeader.MatchString(header) && (strings.HasPrefix(rest, " in ch:") || strings.HasPrefix(rest, " in ch_"))
+				if chat || rest == "" || strings.HasPrefix(rest, ". Read it with") {
+					return OriginHuman, ""
+				}
 			}
 			name, _, _ := strings.Cut(from, ";")
 			name, _, named := strings.Cut(name, " (")
