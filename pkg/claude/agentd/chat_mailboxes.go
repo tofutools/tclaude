@@ -20,6 +20,9 @@ type chatMailboxJSON struct {
 	Unprocessed int    `json:"unprocessed"`
 	Full        bool   `json:"full"`
 	OldestAt    string `json:"oldest_at,omitempty"`
+	// Away: the agent is on another machine, and its mail with it. The numbers
+	// say nothing then.
+	Away bool `json:"away,omitempty"`
 	// Received, Read and Last are there when one agent is asked for.
 	Received *int          `json:"received,omitempty"`
 	Read     *int          `json:"read,omitempty"`
@@ -67,6 +70,13 @@ func handleChatMailboxes(w http.ResponseWriter, r *http.Request, by chatCaller) 
 	if id != "" {
 		if len(out) == 0 {
 			out = append(out, chatMailboxJSON{ID: id})
+		}
+		if p, err := db.GetAgentFederationPresence(id); err != nil {
+			writeChatError(w, err)
+			return
+		} else if p != nil && p.State == "away" {
+			writeJSON(w, http.StatusOK, map[string]any{"limit": regularAgentMessageQueueLimit, "mailboxes": []chatMailboxJSON{{ID: id, Away: true}}})
+			return
 		}
 		received, read, err := db.MailboxTotals(id)
 		if err != nil {

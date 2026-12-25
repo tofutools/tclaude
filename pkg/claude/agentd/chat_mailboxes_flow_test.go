@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
 type chatMailbox struct {
@@ -81,4 +82,19 @@ func TestChatMailboxes(t *testing.T) {
 
 	assert.Equal(t, http.StatusForbidden, h.call(chatAnn, http.MethodGet, "/v1/chat/mailboxes", nil).Code)
 	assert.Equal(t, http.StatusNotFound, h.call("", http.MethodGet, "/v1/chat/mailboxes?agent=agt_nope", nil).Code)
+}
+
+// Scenario: a message to one generation of an agent waits until it is worked on,
+// also once it is delivered. It has a limit of its own.
+func TestChatMailboxes_PinnedToAGeneration(t *testing.T) {
+	h := newChatFlow(t)
+	bob := chatAgentID(t, chatBob)
+	_, _, err := db.InsertAgentMessageBounded(&db.AgentMessage{FromConv: chatAnn, ToConv: chatBob, Body: "for you alone", PinGen: true}, 10)
+	require.NoError(t, err)
+	got := h.mailboxes("?agent=" + bob)[0]
+	assert.Equal(t, []int{1, 1, 0}, []int{got.Waiting, got.Undelivered, got.Unprocessed})
+	h.f.HaveAliveSession(chatBob, "bob", "tclaude-spwn-bob", "/tmp")
+	agentd.FlushUndeliveredForTest(chatBob)
+	got = h.mailboxes("?agent=" + bob)[0]
+	assert.Equal(t, []int{1, 0, 0}, []int{got.Waiting, got.Undelivered, got.Unprocessed})
 }

@@ -187,6 +187,8 @@ with something waiting, whatever kind of mail it is: `waiting`, of which `undeli
 `unprocessed` (those that count towards the limit), `full` when a message would be refused
 now, and `oldest_at`. With `?agent=<id>` it is that agent alone, also with `received` and
 `read`, and how far the operator's last direct message came (`last`).
+Retired agents are not in the list, nor are those on another machine: asked for by its id,
+such an agent has `away` and no numbers.
 
 What tells of a post in a channel is in `tclaude agent inbox ls`, but not in the
 dashboard's Messages, and does not count towards the limit of unprocessed messages. A

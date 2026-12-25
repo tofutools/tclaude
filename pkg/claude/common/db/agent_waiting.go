@@ -15,7 +15,8 @@ type WaitingMailbox struct {
 	// Undelivered are all that the agent did not get yet: those of the
 	// unprocessed ones, and notices, which have no limit.
 	Undelivered int
-	// Waiting is both together, each once.
+	// Waiting is both together, each once, and regular messages to one generation
+	// of the agent, which have a limit of their own.
 	Waiting int
 	// Oldest is when the longest waiting one was sent.
 	Oldest time.Time
@@ -39,7 +40,7 @@ func WaitingMailboxes(agentID string) ([]WaitingMailbox, error) {
 			SELECT l.agent_id, m.id FROM live l CROSS JOIN agent_messages m ON m.to_agent = l.agent_id
 				WHERE m.pin_gen = 0 AND m.regular_send = 1 AND m.processed_at IS NULL
 			UNION SELECT l.agent_id, m.id FROM live l CROSS JOIN agent_conversations c ON c.agent_id = l.agent_id CROSS JOIN agent_messages m ON m.to_conv = c.conv_id
-				WHERE m.to_agent = '' AND m.regular_send = 1 AND m.processed_at IS NULL
+				WHERE (m.to_agent = '' OR (m.pin_gen = 1 AND m.to_agent = l.agent_id)) AND m.regular_send = 1 AND m.processed_at IS NULL
 			UNION SELECT l.agent_id, m.id FROM live l CROSS JOIN agent_messages m ON m.to_agent = l.agent_id
 				WHERE m.delivered_at IS NULL AND m.read_at IS NULL AND m.nudge_cancelled_at IS NULL)
 		SELECT w.agent_id, COUNT(*),
@@ -54,7 +55,8 @@ func MailboxTotals(agentID string) (received, read int, err error) {
 	if err != nil {
 		return 0, 0, err
 	}
-	err = d.QueryRow(`SELECT COUNT(*), COUNT(read_at) FROM agent_messages WHERE to_agent = ?`, agentID).Scan(&received, &read)
+	err = d.QueryRow(`SELECT COUNT(*), COUNT(read_at) FROM agent_messages
+		WHERE to_agent = ?1 OR (to_agent = '' AND to_conv IN (SELECT conv_id FROM agent_conversations WHERE agent_id = ?1))`, agentID).Scan(&received, &read)
 	return received, read, err
 }
 
