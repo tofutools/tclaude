@@ -33,7 +33,7 @@ import { withShortcut } from './keybindings.js';
 
 const html = htm.bind(h);
 
-export const WINDOW_GLYPHS = { [DRAWING_BOARD_WINDOW_KIND]: '✎', [TERMINAL_WINDOW_KIND]: '⌨', [PROCESS_WINDOW_KIND]: '⬡', [PAGE_WINDOW_KIND]: '◧' };
+export const WINDOW_GLYPHS = { [DRAWING_BOARD_WINDOW_KIND]: '✎', [TERMINAL_WINDOW_KIND]: '›_', [PROCESS_WINDOW_KIND]: '⬡', [PAGE_WINDOW_KIND]: '◧' };
 
 // What taking a pill off for good does, by kind. A Steward has none: only its ⚙
 // shuts it down.

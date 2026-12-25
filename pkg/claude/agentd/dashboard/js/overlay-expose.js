@@ -22,8 +22,8 @@ const html = htm.bind(h);
 
 export const OVERLAY_EXPOSE_LABEL = 'Show all windows';
 
-const KIND_NAMES = { chat: 'Terminal', drawing_board: 'Drawing board', terminal: 'Terminal', start: 'Steward', decide: 'Decision' };
-const KIND_GLYPHS = { chat: '⌨', drawing_board: '✎', terminal: '⌨', start: '✦', decide: '⚖' };
+const KIND_NAMES = { chat: 'Terminal', drawing_board: 'Drawing board', terminal: 'Shell', start: 'Steward', decide: 'Decision' };
+const KIND_GLYPHS = { chat: '⌨', drawing_board: '✎', terminal: '›_', start: '✦', decide: '⚖' };
 
 export const overlayExposeOpen = signal(false);
 
