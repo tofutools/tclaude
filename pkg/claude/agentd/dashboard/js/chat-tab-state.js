@@ -65,7 +65,10 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     const view = channelFeed.peek()?.view.peek();
     if (!shown.peek() || row?.read_seq === undefined || view?.phase !== 'ready') return;
     if (untracked(covered)) { wasCovered = true; return; }
-    const now = { after: Math.max(row.read_seq, told.get(row.id) || 0), upTo: Math.max(row.last_seq, view.channel.last_seq) };
+    const after = Math.max(row.read_seq, told.get(row.id) || 0);
+    // Notices that name nobody raise the numbers, and are not new.
+    const nothing = !row.unread?.posts && view.channel.last_seq <= row.last_seq;
+    const now = { after, upTo: nothing ? after : Math.max(row.last_seq, view.channel.last_seq) };
     if (fresh.peek() === null || (wasCovered && firstNew(view.posts, now))) fresh.value = now;
     wasCovered = false;
   };

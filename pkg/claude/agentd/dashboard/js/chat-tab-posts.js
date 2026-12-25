@@ -153,7 +153,8 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   const toLine = () => {
     const line = lineOf();
     goingToLine.current = !line && hidden && !feed.view.peek().error;
-    if (goingToLine.current) void feed.loadOlder();
+    // A page that fails ends it: the line is not jumped to at some later time.
+    if (goingToLine.current) void feed.loadOlder().then(() => { if (feed.view.peek().error) goingToLine.current = false; });
     if (!line) return;
     const box = boxRef.current;
     box.scrollTop += line.getBoundingClientRect().top - box.getBoundingClientRect().top - LINE_BELOW_TOP;
