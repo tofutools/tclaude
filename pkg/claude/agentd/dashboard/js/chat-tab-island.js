@@ -13,6 +13,7 @@ import { CHAT_WAITING, chatLocation, peopleOf } from './chat-tab-model.js';
 import { ChannelPane, ThreadPane } from './chat-tab-panes.js';
 import { WaitingPane } from './chat-tab-waiting.js';
 import { groupMembers } from './message-access-dialog-model.js';
+import { NARROW } from './chat-tab-state.js';
 import { toPath } from './nav-history-core.js';
 
 const html = htm.bind(h);
@@ -66,6 +67,10 @@ export function mountChatTab({ host, badgeHost, state, actions, dashboard, doc =
   doc.addEventListener('tclaude:restore-location', onRestore);
   const show = () => state.setShown(!!dashboard.snapshot.value?.chat && dashboard.activeTab.value === 'chat' && doc.visibilityState !== 'hidden');
   const stop = effect(show);
+  const width = globalThis.matchMedia?.(NARROW);
+  const measure = () => { state.narrow.value = !!width?.matches; };
+  measure();
+  width?.addEventListener('change', measure);
   // A count that changed by something the chat has no news of, such as a group
   // that was archived.
   let counted;
@@ -87,6 +92,7 @@ export function mountChatTab({ host, badgeHost, state, actions, dashboard, doc =
     stop();
     stopLeaving();
     stopCounting();
+    width?.removeEventListener('change', measure);
     state.setShown(false);
     doc.removeEventListener('visibilitychange', show);
     doc.removeEventListener('tclaude:restore-location', onRestore);

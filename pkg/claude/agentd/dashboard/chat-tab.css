@@ -166,6 +166,7 @@ body.has-chat #tab-chat.active,
 .chat-read-only { flex: none; margin: 0; padding: 12px 16px; border-top: 1px solid var(--chat-line); color: var(--ui-muted); font-size: 12.5px; }
 
 /* One pane at a time where they do not fit beside each other */
+/* The width is NARROW in chat-tab-state.js too. */
 @media (max-width: 1050px) {
   .chat-tab[data-view="thread"] { grid-template-columns: 200px minmax(0, 1fr); }
   .chat-tab[data-view="thread"] .chat-channel-pane { display: none; }

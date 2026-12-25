@@ -352,3 +352,73 @@ test('what is open and in view is told as read, once, and a hidden tab reads not
   assert.deepEqual(told.slice(1), [{ post: 'po_a4' }]);
   assert.equal(state.list.value.channels[0].unread, undefined);
 });
+
+// marks is a chat whose daemon keeps what was read, for channels a and b.
+async function marks(t) {
+  const all = await setup(t);
+  const { chat } = all;
+  const read = { a: 0, b: 0 };
+  const told = [];
+  const control = { down: false };
+  const row = (c) => ({ ...c, last_seq: c.version, read_seq: read[c.id] });
+  const { channels, history, thread } = chat.api;
+  const its = (get) => async (id, at) => { const answer = await get(id, at); return { ...answer, channel: row(answer.channel) }; };
+  Object.assign(chat.api, {
+    channels: async () => (await channels()).map(row),
+    history: its(history), thread: its(thread),
+    read: async (what) => {
+      told.push(what.post || `${what.channel} ${what.seq}`);
+      if (control.down) throw new Error('down');
+      if (what.seq) read[what.channel] = what.seq;
+      return row((await channels()).find((c) => c.id === (what.channel || 'a')));
+    },
+  });
+  const news = async (id, thread) => { const post = chat.post(id, 'x', thread); all.state.changed({ versions: { [id]: chat.version(id) }, gone: [] }); await settled(); return post; };
+  return { ...all, told, control, news };
+}
+
+test('a channel that a thread covers is not read, until it shows again', async (t) => {
+  const { state, told, news } = await marks(t);
+  const root = await news('a');
+  await news('a', root.id);
+  state.narrow.value = true;
+  state.show({ channel: 'a', thread: root.id });
+  state.setShown(true);
+  await settled();
+  await news('a');
+  assert.deepEqual(told, ['po_a2'], 'the thread only');
+  state.show({ channel: 'a' });
+  await settled();
+  assert.deepEqual(told, ['po_a2', 'a 3']);
+});
+
+test('a failed mark is sent again, also after a quick change of channel', async (t) => {
+  const { state, told, control, news, timers } = await marks(t);
+  await news('a');
+  await news('b');
+  state.setShown(true);
+  await settled();
+  await news('a');
+  told.length = 0;
+  control.down = true;
+  state.show({ channel: 'b' });
+  await settled();
+  control.down = false;
+  timers.fire();
+  await settled();
+  assert.deepEqual(told, ['b 1', 'b 1']);
+});
+
+test('more changes than a page holds are read only when all are there', async (t) => {
+  const { state, chat, told, news } = await marks(t);
+  await news('a');
+  state.setShown(true);
+  await settled();
+  for (let i = 0; i < 8; i += 1) chat.post('a', 'x');
+  const history = chat.api.history;
+  let pages = 0;
+  chat.api.history = async (...args) => { pages += 1; if (pages > 1) throw new Error('down'); return history(...args); };
+  state.changed({ versions: { a: 9 }, gone: [] });
+  await settled();
+  assert.deepEqual(told, ['a 1']);
+});

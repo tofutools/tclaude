@@ -6,11 +6,12 @@
 // read. The live connection brings the versions at once; without it they come
 // with the channel list, which is then asked for every POLL_MS.
 
-import { batch, computed, effect, signal } from '@preact/signals';
+import { batch, computed, effect, signal, untracked } from '@preact/signals';
 import { createFeed } from './chat-tab-feed.js';
 import { CHAT_LIST, CHAT_PAGES, CHAT_WAITING, chatLocation, firstChannel } from './chat-tab-model.js';
 
 export const POLL_MS = 2000;
+export const NARROW = '(max-width: 1050px)';
 
 export function createChatState({ api, live, timers = globalThis, remember = { get: () => '', set: () => {} }, announce = () => {} }) {
   const list = signal({ phase: 'loading', error: null, channels: [] });
@@ -36,6 +37,9 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     for (const feed of feeds()) if (feed.needsSync(versionNow())) void feed.sync(versionNow());
   };
 
+  // In a narrow window a thread covers the channel (chat-tab.css, NARROW).
+  const narrow = signal(false);
+  const covered = () => !!open.value.thread && narrow.value;
   // toTell is the next thing that is open, in view, and not told as read yet: the
   // channel, up to its newest post, and the thread beside it. A daemon that
   // keeps no such marks gives a channel no read_seq.
@@ -43,12 +47,13 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     const { channel, thread } = open.peek();
     const row = list.peek().channels.find((entry) => entry.id === channel);
     if (!shown.peek() || row?.read_seq === undefined) return null;
-    const seq = channelFeed.peek()?.view.peek().channel?.last_seq || 0;
+    const feed = channelFeed.peek();
+    const seq = untracked(covered) || !feed || feed.needsSync(versionNow()) ? 0 : feed.view.peek().channel?.last_seq || 0;
     if (seq > Math.max(row.read_seq, told.get(channel) || 0)) return { of: channel, upTo: seq, what: { channel, seq } };
     const post = thread && threadFeed.peek()?.view.peek().posts.at(-1)?.id;
     return post && told.get(thread) !== post ? { of: thread, upTo: post, what: { post } } : null;
   };
-  // What fails is told again after the list is read the next time.
+  // What fails is told again with the next tick.
   const tellRead = async () => {
     if (telling) return;
     telling = true;
@@ -56,7 +61,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
       for (let next = toTell(); next; next = toTell()) {
         const channel = await api.read(next.what);
         told.set(next.of, next.upTo);
-        list.value = { ...list.peek(), channels: list.peek().channels.map((entry) => (entry.id === channel.id ? channel : entry)) };
+        list.value = { ...list.peek(), channels: list.peek().channels.map((entry) => (entry.id === channel.id && channel.last_seq >= entry.last_seq ? channel : entry)) };
       }
     } catch { /* told again later */ } finally {
       telling = false;
@@ -110,10 +115,12 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
       page.value = at;
       open.value = { channel, thread };
       if (before.channel !== channel) {
+        told.delete(before.channel);
         channelFeed.peek()?.close();
         channelFeed.value = channel ? createFeed((at) => api.history(channel, at)) : null;
       }
       if (before.channel !== channel || before.thread !== thread) {
+        told.delete(before.thread);
         threadFeed.peek()?.close();
         threadFeed.value = thread ? createFeed((at) => api.thread(thread, at)) : null;
       }
@@ -130,6 +137,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     timer = timers.setTimeout(tick, POLL_MS);
     if (!live.isOpen() || list.peek().error || (page.peek() === CHAT_WAITING && waiting.peek().error)) void loadList();
     for (const feed of feeds()) if (feed.needsSync(versionNow())) void feed.sync(versionNow());
+    void tellRead();
   };
 
   return {
@@ -137,6 +145,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     open,
     page,
     waiting,
+    narrow,
     // refresh fetches what the operator just changed, without waiting for the
     // live connection to tell.
     refresh: () => loadList(),
@@ -180,6 +189,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
       // What is open and in view is read, as soon as it is there.
       stopReading = effect(() => {
         const ready = [channelFeed.value, threadFeed.value].map((feed) => feed?.view.value.phase === 'ready');
+        covered();
         if (ready.some(Boolean)) void tellRead();
       });
       // This opens a channel too when none is open. Not at once: the router has
