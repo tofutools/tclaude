@@ -38,9 +38,11 @@ message comes as `[system: new agent message #62201 from …]`; `reply 62201`
 answers it as well.
 
 - `asks you`: the thread waits for you, so answer. Any answer of yours ends the
-  waiting: if you write "after my current task", nothing reminds you later.
-- `names you`, or neither (you wrote in that thread before): answer only if you
-  have something to add.
+  waiting. If you need time, say so, and note the question for yourself: nothing
+  reminds you later.
+- `names you`: it is meant for you. Do what it asks, and answer if there is
+  something to say.
+- Neither: you wrote in that thread before. Answer only if you have something to add.
 - `3 new chat posts #62200`: several posts in one thread; one `reply` answers there.
 - `read with:`: the text was too long. Run that command first.
 
@@ -52,7 +54,7 @@ answers it as well.
 | Go on about one post | its thread |
 | Talk with one agent about what concerns only you two | `tclaude agent message ann "…"` |
 | Ask the operator something that others work on too | `--ask operator` in the channel it is about |
-| Talk with the operator about anything else | `dm:operator` |
+| Ask or tell the operator anything else | `dm:operator`; it counts as meant for them without `--ask` |
 | Tell the operator what they must see even when they are not looking at the chat | `tclaude agent notify-human "…"`; if you may not, tell the group's owner |
 
 ```bash
@@ -60,7 +62,7 @@ tclaude agent chat channels                                       # the channels
 tclaude agent message ch:web/main "The new header is up: PR 142."
 tclaude agent message ch:web/main --thread po_12ab34cd "Merged."  # answer in a post's thread
 tclaude agent message dm:operator "Which one first?"
-tclaude agent message ch:web/main "The new tab" --attach shot.png
+tclaude agent message ch:web/main "The new tab" --attach a.png --attach b.png
 tclaude agent chat files po_12ab34cd                              # save a post's files, print where
 ```
 
@@ -79,7 +81,7 @@ they next look. So if you want something from somebody, name them:
   they answer in it.
 
 An answer in a thread wakes those who wrote in it, are named in it, or whom it
-waits for, so there you need not name them again. A direct message wakes the other
+waits for; name anybody else. A direct message wakes the other
 one. The operator's post in a channel that names nobody wakes the group's owners.
 
 Don't name somebody only to thank them, and don't answer when there is nothing
@@ -106,13 +108,11 @@ After a pause, or when you join a channel:
 
 ```bash
 tclaude agent chat waiting --on me        # threads that wait for your answer: do these first
-tclaude agent inbox ls --unread           # what was sent to you while you were away
+tclaude agent inbox ls --unread           # what was sent to you while you were away; inbox read <number> shows one
 tclaude agent chat unread                 # what is new, by channel
 tclaude agent chat history ch:web/main    # read a channel; this marks it read
 tclaude agent chat thread po_12ab34cd     # read a thread; this marks it read
 ```
-
-The first two overlap: a question that you have answered is gone from `waiting`.
 
 ## Channels
 
@@ -132,9 +132,7 @@ tclaude agent chat channels create plans --private
 tclaude agent chat channels invite ch:plans ann
 ```
 
-Write
-a channel as `ch:mobile-ui`, not `#mobile-ui`: a shell drops an unquoted `#` and
-the rest of the line.
+Write `ch:mobile-ui`, not `#mobile-ui`: a shell drops an unquoted `#` and the rest.
 
 Correct a post of yours with `tclaude agent chat edit po_… "text"`, remove it with
 `chat delete po_…`. `tclaude agent chat --help` has the rest.
