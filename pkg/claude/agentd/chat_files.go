@@ -112,6 +112,16 @@ func (f *chatPostFiles) store(w http.ResponseWriter, by chatCaller) bool {
 		return true
 	}
 	if len(f.payload) > 0 {
+		size := int64(0)
+		for _, a := range f.payload {
+			size += int64(len(a.Data))
+		}
+		chatFilesMu.Lock()
+		f.locked = true
+		if err := checkChatFileQuota(by, size, len(f.payload)); err != nil {
+			writeHumanMessageAttachmentQuotaError(w, err)
+			return false
+		}
 		stored, dir, err := storeMessageAttachments(filepath.Join(operatorMessageAttachmentsBase, convops.GenerateUUID()), f.payload)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "io", err.Error())

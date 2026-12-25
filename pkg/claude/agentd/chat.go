@@ -181,6 +181,8 @@ func writeChatError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
 	case errors.As(err, &limit):
 		writeError(w, http.StatusConflict, "channel_limit", err.Error())
+	case errors.Is(err, db.ErrChatAgentAway):
+		writeError(w, http.StatusConflict, "away", err.Error())
 	case errors.Is(err, db.ErrChatReadOnly):
 		writeError(w, http.StatusConflict, "read_only", err.Error())
 	case errors.Is(err, db.ErrChatNameTaken):

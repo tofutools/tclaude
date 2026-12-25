@@ -104,7 +104,7 @@ func runReplyDaemon(id int64, subject, body string, atts []proto.AttachmentPaylo
 		fmt.Fprintf(stdout, "Answered in %s: #%d (%s).\n", post.where(), post.Seq, post.ID)
 		return rcOK
 	}
-	if err := json.Unmarshal(raw, &resp); err != nil {
+	if err := json.Unmarshal(raw, &resp); len(raw) > 0 && err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return rcIOFailure
 	}

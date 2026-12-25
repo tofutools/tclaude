@@ -97,7 +97,7 @@ func requireChatMail(w http.ResponseWriter, r *http.Request, by chatCaller, to, 
 		writeChatError(w, err)
 		return mail, false
 	} else if p != nil && p.State == "away" {
-		writeError(w, http.StatusConflict, "away", "the agent is away on another machine, which the chat does not reach yet; `tclaude agent message` does")
+		writeChatError(w, db.ErrChatAgentAway)
 		return mail, false
 	}
 	if thread != "" {

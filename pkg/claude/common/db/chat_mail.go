@@ -46,6 +46,10 @@ type AgentMessageChat struct {
 	Posted *ChatPost
 }
 
+// ErrChatAgentAway is returned for a direct message to an agent that has left for
+// another machine.
+var ErrChatAgentAway = errors.New("the agent is away on another machine, which the chat does not reach yet; `tclaude agent message` does")
+
 // ErrChatPostExists is returned for a message whose post has a key that the
 // author used before: it was sent already.
 var ErrChatPostExists = errors.New("this post exists already")

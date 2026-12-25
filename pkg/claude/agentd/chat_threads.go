@@ -42,6 +42,20 @@ func chatNoPost(id string) error {
 // resolveChatPost finds a post by its id, in a channel that the caller can
 // read.
 func resolveChatPost(r *http.Request, by chatCaller, id string) (*db.ChatPost, *db.ChatChannel, error) {
+	p, c, err := findChatPost(id)
+	if err != nil {
+		return nil, nil, err
+	}
+	if ok, err := chatReads(r, by, c); err != nil {
+		return nil, nil, err
+	} else if !ok {
+		return nil, nil, chatNoPost(id)
+	}
+	return p, c, nil
+}
+
+// findChatPost finds a post by its id, whoever can read it.
+func findChatPost(id string) (*db.ChatPost, *db.ChatChannel, error) {
 	if !db.IsChatPostID(id) {
 		return nil, nil, &chatRefError{status: http.StatusBadRequest, code: "invalid_arg", message: "which post? Give its id (po_…), as chat history shows it"}
 	}
@@ -52,15 +66,7 @@ func resolveChatPost(r *http.Request, by chatCaller, id string) (*db.ChatPost, *
 		return nil, nil, err
 	}
 	c, err := db.GetChatChannel(p.ChannelID)
-	if err != nil {
-		return nil, nil, err
-	}
-	if ok, err := chatReads(r, by, c); err != nil {
-		return nil, nil, err
-	} else if !ok {
-		return nil, nil, chatNoPost(id)
-	}
-	return p, c, nil
+	return p, c, err
 }
 
 // chatMentions resolves whom the caller's post names, if it can be a post.
@@ -134,7 +140,7 @@ type chatSent struct {
 
 // sendChatPost checks and stores a post, or answers with a refusal.
 func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body chatPostBody, files *chatPostFiles) (sent chatSent, ok bool) {
-	c, err := chatPostChannel(r, by, body)
+	c, root, err := chatPostChannel(r, by, body)
 	if err != nil {
 		writeChatError(w, err)
 		return sent, false
@@ -166,7 +172,7 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 			if !requireChatDirect(w, r, by, c) {
 				return sent, false
 			}
-		} else if m, ok := requireChatMail(w, r, by, to, body.Thread); ok {
+		} else if m, ok := requireChatMail(w, r, by, to, root); ok {
 			mail = &m
 		} else {
 			return sent, false
@@ -225,11 +231,9 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 	return sent, true
 }
 
-// chatPostChannel finds the channel that a post is for. A direct one that nobody
-// has written in yet has no id.
-func chatPostChannel(r *http.Request, by chatCaller, body chatPostBody) (*db.ChatChannel, error) {
-	var c *db.ChatChannel
-	var err error
+// chatPostChannel finds the channel that a post is for, and the thread, "" for
+// none. A direct one that nobody has written in yet has no id.
+func chatPostChannel(r *http.Request, by chatCaller, body chatPostBody) (c *db.ChatChannel, root string, err error) {
 	switch {
 	case strings.HasPrefix(body.Channel, "dm:"):
 		// Whom one can message, one need not be able to read.
@@ -238,16 +242,29 @@ func chatPostChannel(r *http.Request, by chatCaller, body chatPostBody) (*db.Cha
 		c, err = resolveChatChannel(r, by, body.Channel, false)
 	}
 	if err != nil || body.Thread == "" {
-		return c, err
+		return c, "", err
 	}
-	_, in, err := resolveChatPost(r, by, body.Thread)
+	p, in, err := findChatPost(body.Thread)
 	if err != nil {
-		return nil, err
+		return nil, "", err
+	}
+	reads := false
+	if in.Kind == db.ChatDirect {
+		// Whoever is written to can answer, also without the right to read.
+		reads, err = db.IsChatMember(in.ID, by.ID)
+	}
+	if err == nil && !reads {
+		reads, err = chatReads(r, by, in)
+	}
+	if err != nil {
+		return nil, "", err
+	} else if !reads {
+		return nil, "", chatNoPost(body.Thread)
 	}
 	if c != nil && c.ID != in.ID {
-		return nil, &chatRefError{status: http.StatusBadRequest, code: "invalid_arg", message: "the thread " + body.Thread + " is not in " + body.Channel}
+		return nil, "", &chatRefError{status: http.StatusBadRequest, code: "invalid_arg", message: "the thread " + body.Thread + " is not in " + body.Channel}
 	}
-	return in, nil
+	return in, p.Thread(), nil
 }
 
 // send puts the post in the agent's mailbox and in the chat, or in neither.

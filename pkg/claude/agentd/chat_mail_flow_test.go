@@ -288,3 +288,36 @@ func TestChatMail_OperatorAndAgent(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusBadRequest, h.call(chatBob, http.MethodPost, "/v1/messages/"+strconv.FormatInt(old, 10)+"/reply", map[string]any{"body": "x"}).Code)
 }
+
+// Scenario: whoever was written to answers in the thread, whichever of its posts
+// they name and although they cannot read the chat.
+func TestChatMail_AnswerInTheThread(t *testing.T) {
+	h := newChatFlowWithCat(t)
+	require.NoError(t, db.SetAgentPermissionOverride(chatAnn, agentd.PermMessageDirect, db.PermEffectGrant, "test"))
+	root := h.send(chatAnn, map[string]any{"channel": "dm:eve", "body": "q"})
+	answer := h.send(chatEve, map[string]any{"thread": root.ID, "body": "a1"})
+	h.send(chatEve, map[string]any{"thread": answer.ID, "body": "a2"})
+	assert.NotZero(t, inboxOf(t, chatAnn)[0].ParentID, "the mailbox knows what it answers")
+
+	require.NoError(t, db.SetAgentPermissionOverride(chatBob, agentd.PermChatRead, db.PermEffectDeny, "test"))
+	h.mustPost("", "dm:bob", "hello")
+	id := strconv.FormatInt(inboxOf(t, chatBob)[0].ID, 10)
+	rec := h.call(chatBob, http.MethodPost, "/v1/messages/"+id+"/reply", map[string]any{"body": "x"})
+	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+}
+
+// Scenario: files on a reply to the operator count, and are refused, like all
+// files in the chat.
+func TestChatMail_ReplyFilesHaveTheChatsLimits(t *testing.T) {
+	files := newChatFileFlow(t)
+	h := files.chatFlow
+	t.Cleanup(agentd.SetAttachmentLimitsForTest(10, 15))
+	h.mustPost("", "dm:bob", "hello")
+	id := strconv.FormatInt(inboxOf(t, chatBob)[0].ID, 10)
+	reply := func() int {
+		return h.call(chatBob, http.MethodPost, "/v1/messages/"+id+"/reply", map[string]any{"body": "x",
+			"attachments": []map[string]any{{"name": "b.txt", "data": []byte("123456789")}}}).Code
+	}
+	assert.Equal(t, http.StatusOK, reply())
+	assert.Equal(t, http.StatusRequestEntityTooLarge, reply())
+}
