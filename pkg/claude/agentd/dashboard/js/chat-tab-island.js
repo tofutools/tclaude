@@ -7,9 +7,9 @@ import { h, render } from 'preact';
 import { useEffect, useMemo } from 'preact/hooks';
 import htm from 'htm';
 import { effect } from '@preact/signals';
-import { ChannelList } from './chat-tab-list.js';
+import { ChannelList, ForYouCount } from './chat-tab-list.js';
 import { createDrafts } from './chat-tab-drafts.js';
-import { CHAT_WAITING, chatLocation, peopleOf } from './chat-tab-model.js';
+import { CHAT_WAITING, chatLocation, peopleOf, waitingText } from './chat-tab-model.js';
 import { ChannelPane, ThreadPane } from './chat-tab-panes.js';
 import { WaitingPane } from './chat-tab-waiting.js';
 import { groupMembers } from './message-access-dialog-model.js';
@@ -57,9 +57,7 @@ export function ChatTab({ state, snapshot, actions }) {
 
 export function ChatBadge({ snapshot }) {
   const waiting = snapshot.value?.chat?.waiting || 0;
-  if (!waiting) return null;
-  const text = `${waiting} ${waiting === 1 ? 'thread waits' : 'threads wait'} for you`;
-  return html`<span class="tab-badge ui-badge ui-badge-warn" title=${text} aria-label=${text}>${waiting > 99 ? '99+' : waiting}</span>`;
+  return html`<${ForYouCount} inTab count=${waiting} text=${waitingText(waiting)} />`;
 }
 
 export function mountChatTab({ host, badgeHost, state, actions, dashboard, doc = document, registerCleanup }) {
