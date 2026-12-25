@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"syscall"
 	"testing"
 
@@ -22,6 +23,13 @@ import (
 )
 
 var agentdTestTmuxBase string
+
+// agentdTestMainBaseEnv tells a helper process (this binary, started again by a
+// test) the name of the main process's tmux base. A helper that is killed or
+// exec'd over never removes its own base, so it names it after the main one,
+// which removes it at the end. It is only a name: every process still makes and
+// uses a new base of its own, whatever this holds.
+const agentdTestMainBaseEnv = "TCLAUDE_AGENTD_TEST_MAIN_BASE"
 
 // TestMain installs a binary-wide default for the terminal-spawning
 // seam, so any test that reaches an openTerminal call site without
@@ -67,10 +75,16 @@ func TestMain(m *testing.M) {
 	// exceed the platform's Unix-socket path limit before a server can start.
 	// Sandboxed helper copies of this test binary may correctly be denied direct
 	// /tmp writes; give those processes their own ambient-temp base instead.
-	tmuxBase, shortRootErr := os.MkdirTemp("/tmp", "tclaude-agentd-")
+	basePrefix := "tclaude-agentd-"
+	mainBase := os.Getenv(agentdTestMainBaseEnv)
+	isHelper := regexp.MustCompile(`^tclaude-agentd-[0-9]+$`).MatchString(mainBase)
+	if isHelper {
+		basePrefix = mainBase + "-helper-"
+	}
+	tmuxBase, shortRootErr := os.MkdirTemp("/tmp", basePrefix)
 	if shortRootErr != nil {
 		var ambientErr error
-		tmuxBase, ambientErr = os.MkdirTemp("", "tclaude-agentd-")
+		tmuxBase, ambientErr = os.MkdirTemp("", basePrefix)
 		if ambientErr != nil {
 			panic(fmt.Sprintf("create isolated agentd test tmux base: short root: %v; ambient root: %v", shortRootErr, ambientErr))
 		}
@@ -83,6 +97,11 @@ func TestMain(m *testing.M) {
 		panic(fmt.Sprintf("set isolated agentd test TMUX_TMPDIR: %v", err))
 	}
 	agentdTestTmuxBase = tmuxBase
+	if !isHelper {
+		if err := os.Setenv(agentdTestMainBaseEnv, filepath.Base(tmuxBase)); err != nil {
+			panic(fmt.Sprintf("set %s: %v", agentdTestMainBaseEnv, err))
+		}
+	}
 	tmuxSocketPath := filepath.Join(tmuxBase, fmt.Sprintf("tmux-%d", os.Getuid()), clcommon.TmuxSocketName)
 
 	agentd.InstallBrokerProcTableTestDefaults()
@@ -188,6 +207,12 @@ func TestMain(m *testing.M) {
 	// than trusting teardown-time environment; no server is the normal case.
 	_ = exec.Command("tmux", "-S", tmuxSocketPath, "kill-server").Run()
 	_ = os.RemoveAll(tmuxBase)
+	if !isHelper {
+		helperBases, _ := filepath.Glob(tmuxBase + "-helper-*")
+		for _, base := range helperBases {
+			_ = os.RemoveAll(base)
+		}
+	}
 	cleanupTemplate()
 	os.Exit(code)
 }

@@ -7,6 +7,7 @@ import time
 import unittest
 from unittest import mock
 
+import temp_folder_summary
 import trim_go_cache
 
 SCRIPT = Path(__file__).with_name("self-hosted-runner.sh")
@@ -82,6 +83,34 @@ class SelfHostedRunnerTests(unittest.TestCase):
         with mock.patch.object(trim_go_cache.os, "unlink", remove_while_a_build_starts):
             trim_go_cache.trim(str(self.shared), 24)
         self.assertEqual(sum(p.exists() for p in entries), 3, "only the one removed before the build started")
+
+    def test_the_temp_folder_is_counted_without_names_that_are_not_ours(self):
+        temp = self.root / "tmp"
+        for name in ("tclaude-agentd-1", "tclaude-agentd-2", "TestSomethingSecret12", "somebodys-private-project"):
+            (temp / name).mkdir()
+        (temp / "tclaude-agentd-1" / "file").write_bytes(os.urandom(3 * 1024 * 1024))
+        os.utime(temp / "tclaude-agentd-2", (time.time() - 50 * 3600 - 60,) * 2)
+        result, _ = self.run_script()
+        self.assertIn("4 entries at the top level", result.stdout)
+        self.assertRegex(result.stdout, r"tclaude-\*: 2, 3 MB, the oldest 50 hours old")
+        self.assertIn("Test*: 1,", result.stdout)
+        self.assertIn("other: 1\n", result.stdout)
+        self.assertNotIn("ecret", result.stdout + result.stderr)
+        self.assertNotIn("somebody", result.stdout + result.stderr)
+
+    def test_no_error_about_the_temp_folder_reaches_the_log(self):
+        result = subprocess.run(
+            ["python3", str(SCRIPT.with_name("temp_folder_summary.py")), str(self.root / "somebodys-folder"), "5"],
+            capture_output=True, text=True)
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "  could not be counted\n", ""))
+        gone = self.root / "Test-a-file"
+        gone.write_text("x")
+        with mock.patch.object(temp_folder_summary.os, "lstat", side_effect=FileNotFoundError(str(gone))):
+            self.assertEqual(temp_folder_summary.size(str(gone), time.monotonic() + 60), 0)
+
+    def test_counting_the_temp_folder_stops_at_the_deadline(self):
+        # An empty folder has nothing in it to stop at.
+        self.assertIsNone(temp_folder_summary.size(str(self.root / "tmp"), time.monotonic() - 1))
 
     def test_over_the_limit_only_cis_own_cache_loses_more(self):
         old, new = self.entry(self.cache, "1-d", 5, mb=3), self.entry(self.cache, "2-d", 2)
