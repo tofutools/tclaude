@@ -1,11 +1,13 @@
 // chat-tab-list.js -- the Chat tab's list on the left: every group's main
-// channel, and the group's other channels under it.
+// channel, and the group's other channels under it, and on
+// request what the operator is not in.
 
 import { h } from 'preact';
+import { useState } from 'preact/hooks';
 import htm from 'htm';
 import { AsyncLoadState } from './async-load-state.js';
-import { Button } from './ui-components.js';
-import { CHAT_WAITING, channelTree, directChannels, directWith, isDirect, unreadOf, waitingText } from './chat-tab-model.js';
+import { Button, Switch } from './ui-components.js';
+import { alongChannels, CHAT_WAITING, channelTree, directChannels, directWith, isDirect, ownChannels, unreadOf, waitingText } from './chat-tab-model.js';
 
 const html = htm.bind(h);
 
@@ -18,6 +20,7 @@ export const channelMark = (channel) => (channel.private ? '🔒' : '#');
 // whether the other one is online.
 export function ChannelMark({ channel, online }) {
   if (!isDirect(channel)) return html`<span class="chat-channel-mark" aria-hidden="true">${channelMark(channel)}</span>`;
+  if (channel.along) return html`<span class="chat-channel-mark" aria-hidden="true">⇄</span>`;
   const on = online.has(directWith(channel.address));
   return html`<span class=${`chat-channel-mark ${on ? 'online' : 'offline'}`} title=${on ? 'online' : 'offline'} aria-hidden="true">${on ? '●' : '○'}</span>`;
 }
@@ -51,11 +54,33 @@ function moveInList(event) {
   rows[Math.max(0, Math.min(rows.length - 1, to))].focus();
 }
 
-export function ChannelList({ list, current, waiting, online, hrefOf, onOpen, onWaiting, onRetry, onNewDirect, onNewChannel }) {
+const ALONG_FIRST = 10;
+
+// AlongBlock is what the operator is not in, by itself at the end. Nothing in it is
+// bold or has a number.
+function AlongBlock({ channels, row, onJoin }) {
+  const [all, setAll] = useState(false);
+  const { direct, private: closed, left } = alongChannels(channels);
+  // Two groups can have a channel of the same name.
+  const named = (channel) => ([...closed, ...left].filter((one) => one.name === channel.name).length > 1 ? { ...channel, name: `${channel.group}/${channel.name}` } : channel);
+  const joinable = (channel) => html`<div class="chat-along-row" key=${channel.id}>${row(named(channel), false)}
+    ${!channel.read_only && html`<${Button} size="sm" aria-label=${`Join ${named(channel).name}`} onClick=${() => onJoin(channel)}>Join<//>`}</div>`;
+  const part = (text, rows) => rows.length > 0 && html`<h2 class="ui-eyebrow">${text}</h2>${rows}`;
+  return html`<div class="chat-along" role="group" aria-label="Reading along">
+    ${part('Between agents', direct.slice(0, all ? undefined : ALONG_FIRST).map((channel) => row(channel, false)))}
+    ${!all && direct.length > ALONG_FIRST && html`<${Button} size="sm" class="chat-along-all" onClick=${() => setAll(true)}>Show all ${direct.length}<//>`}
+    ${part('Private channels', closed.map(joinable))}
+    ${part('You left', left.map(joinable))}
+    ${!direct.length && !closed.length && !left.length && html`<p class="ui-empty">There is nothing here that you are not in.</p>`}
+  </div>`;
+}
+
+export function ChannelList({ list, current, waiting, online, hrefOf, onOpen, onWaiting, onRetry, onNewDirect, onNewChannel, along, onAlong, onJoin }) {
   const row = (channel, topic) => html`<${ChannelRow} key=${channel.id} channel=${channel} topic=${topic}
     current=${channel.id === current} online=${online} hrefOf=${hrefOf} onOpen=${onOpen} />`;
   const heading = (text, what, onNew) => html`<div class="chat-list-heading"><h2 class="ui-eyebrow">${text}</h2>
     <${Button} size="sm" aria-label=${what} title=${what} onClick=${onNew}>＋<//></div>`;
+  const own = ownChannels(list.channels);
   return html`<nav class="chat-list" aria-label="Channels" onKeyDown=${moveInList}>
     <a class="chat-channel chat-channel-waiting" href=${hrefOf(CHAT_WAITING)} onClick=${opens(onWaiting)} aria-current=${current === CHAT_WAITING ? 'page' : null}>
       <span class="chat-channel-mark" aria-hidden="true">◆</span>
@@ -63,14 +88,17 @@ export function ChannelList({ list, current, waiting, online, hrefOf, onOpen, on
       <${ForYouCount} count=${waiting} text=${waitingText(waiting)} />
     </a>
     ${heading('Direct messages', 'New direct message', onNewDirect)}
-    <div class="chat-direct">${directChannels(list.channels).map((channel) => row(channel, false))}</div>
+    <div class="chat-direct">${directChannels(own).map((channel) => row(channel, false))}</div>
     ${heading('Groups', 'New channel', onNewChannel)}
     ${list.phase !== 'ready' && html`<${AsyncLoadState} label="Channels" retry=${onRetry}
       request=${{ phase: list.phase, hasLoaded: false, error: list.error?.message || null }} />`}
-    ${list.phase === 'ready' && !list.channels.length && html`<p class="ui-empty chat-none">No group yet. Every group gets a channel here.</p>`}
-    ${channelTree(list.channels).map((entry) => html`<div class="chat-group" key=${entry.group}>
-      ${entry.main && row(entry.main, false)}
+    ${list.phase === 'ready' && !own.length && html`<p class="ui-empty chat-none">No channel here. Every group gets one, and “Reading along” shows those you left.</p>`}
+    ${channelTree(own).map((entry) => html`<div class="chat-group" key=${entry.group}>
+      ${entry.main ? row(entry.main, false) : html`<div class="chat-group-name">${entry.group || 'Deleted groups'}</div>`}
       ${entry.topics.map((channel) => row(channel, true))}
     </div>`)}
+    ${along && list.along && html`<${AlongBlock} channels=${list.channels} row=${row} onJoin=${onJoin} />`}
+    <label class="chat-along-switch" title="Show what you are not in: direct messages between agents, private channels, and channels you left">
+      <span>👁 Reading along</span><${Switch} name="chat-along" checked=${along} onChange=${(event) => onAlong(event.target.checked)} /></label>
   </nav>`;
 }

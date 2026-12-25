@@ -1,5 +1,5 @@
 // chat-tab-actions.js -- what the operator does in the chat: writing, changing
-// and deleting posts, marking a thread done, making a channel. Each fetches what
+// and deleting posts, marking a thread done, making, joining and leaving a channel. Each fetches what
 // it changed right after. One that fails throws for the form that asked,
 // or says so in a toast where there is no form.
 
@@ -52,6 +52,13 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
       await state.refresh();
       state.show({ channel: made.id });
     },
+    join: (channel) => orToast(() => api.invite(channel.id, 'me')),
+    // leave closes the channel too, unless something else is open by then.
+    leave: (channel) => orToast(async () => {
+      await api.leave(channel.id);
+      if (state.open.peek().channel === channel.id) state.leave();
+      notify(`You left ${channel.name}. “Reading along” still shows it, and you can join again there.`);
+    }),
     setDone: (thread, done) => orToast(() => api.setDone(thread, done)),
   };
 }

@@ -300,6 +300,15 @@ func resolveChatMentions(body string, c *db.ChatChannel, before []db.ChatMention
 	if err != nil {
 		return nil, nil, err
 	}
+	// The operator has no mark for a channel that they are not in, so a name there
+	// does not reach them. A question does.
+	if _, named := names.reads[db.ChatOperator]; !named && c.Kind != db.ChatDirect {
+		in, err := db.ChatPlacesOf(db.ChatOperator)
+		if err != nil {
+			return nil, nil, err
+		}
+		names.reads[db.ChatOperator] = chatAlong(c, in) == ""
+	}
 	everyone = sync.OnceValue(everyone)
 	text := chatFold(chatPlainText(body))
 	prev := ' '

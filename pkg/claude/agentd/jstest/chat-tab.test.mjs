@@ -30,7 +30,7 @@ async function setup(t, { actions = noActions, channel = {} } = {}) {
       waiting: async () => ({ more: false, rows: [
         { ...waits, updated_at: at(20), channel: main, first: posts[1] },
         { ...waits, thread: 'po_9', waits_for: { id: 'agt_b', name: 'bob' }, updated_at: at(30), channel: { id: 'dm_1', kind: 'direct', address: 'dm:agt_b', name: 'bob' }, first: post(9), question: post(12, { body: 'And now?' }) },
-        { ...waits, thread: 'po_8', waits_for: { id: 'agt_b', name: 'bob' }, updated_at: at(30), channel: { id: 'dm_2', kind: 'direct', address: 'dm_2', name: 'ann, bob' }, first: post(8) },
+        { ...waits, thread: 'po_8', waits_for: { id: 'agt_b', name: 'bob' }, updated_at: at(30), channel: { id: 'dm_2', kind: 'direct', address: 'dm_2', along: 'direct', name: 'ann, bob' }, first: post(8) },
       ] }),
       thread: async () => ({ channel: main, first: posts[1], posts: [post(4, { body: 'a reply', thread: 'po_2' })], more: false }),
     },
@@ -309,4 +309,61 @@ test('a new channel that was begun can be put away', async (t) => {
   await settle();
   assert.equal(dialog(), null);
   await mounted.unmount();
+});
+
+test('reading along shows what the operator is not in by itself, to read only', async (t) => {
+  const joined = [];
+  const { harness, listed, state, settle, root, mounted } = await setup(t, { actions: { ...noActions, join: (channel) => joined.push(channel.id) } });
+  const pairs = Array.from({ length: 12 }, (_, i) => ({ id: `ch_d${i}`, address: `ch_d${i}`, kind: 'direct', private: true, along: 'direct', name: `a${i}, b`, version: 1, unread: { posts: 3, named: 1 } }));
+  const keys = { id: 'ch_k', address: 'ch:web/keys', kind: 'topic', group: 'web', private: true, along: 'private', name: 'keys', version: 1 };
+  const old = { ...topic, id: 'ch_o', name: 'old', along: 'left' };
+  listed.rows = [main, topic, ...pairs, keys, { ...keys, id: 'ch_k2', group: 'app' }, old];
+  await harness.act(() => state.refresh());
+  await settle();
+  assert.equal(root.querySelector('.chat-along'), null);
+  assert.doesNotMatch(root.querySelector('.chat-list').textContent, /keys|a0/);
+  await harness.act(() => state.setAlong(true));
+  await settle();
+  const block = () => root.querySelector('.chat-along');
+  assert.equal(block().querySelectorAll('.chat-channel').length, 13, 'ten pairs, and three channels');
+  assert.deepEqual([...root.querySelectorAll('.chat-group .chat-channel-name')].map((name) => name.textContent), ['web', 'bugs']);
+  await harness.act(() => getByRole(block(), 'button', { name: 'Show all 12' }).click());
+  assert.equal(block().querySelectorAll('.chat-channel').length, 15);
+  await harness.act(() => getByRole(block(), 'button', { name: 'Join web/keys' }).click());
+  assert.deepEqual(joined, ['ch_k']);
+  await harness.act(() => state.show({ channel: 'ch_d0' }));
+  await settle();
+  assert.match(root.querySelector('.chat-reads-along').textContent, /Only a0 and b can write here/);
+  assert.equal(root.querySelector('textarea'), null);
+  await harness.act(() => state.setAlong(false));
+  await settle();
+  assert.equal(block(), null);
+  assert.equal(state.open.value.channel, '', 'and what was open is closed');
+  await mounted.unmount();
+});
+
+test('a message between agents shows its subject and who else got it', async () => {
+  const { postNotes } = await import('../dashboard/js/chat-tab-model.js');
+  assert.equal(postNotes({ also_to: [{ id: 'a', name: 'ann' }, { id: 'b', name: 'bob' }], cut: true }), 'also to ann, bob · cut here: the mailbox has the whole message');
+  assert.equal(postNotes({}), '');
+});
+
+test('a channel that was left in another window is no longer written in', async (t) => {
+  const channel = {};
+  const { harness, listed, state, settle, root, mounted } = await setup(t, { channel });
+  assert.ok(root.querySelector('.chat-channel-pane textarea'));
+  channel.along = 'left';
+  listed.rows = [topic];
+  await harness.act(() => state.refresh());
+  await settle();
+  assert.equal(root.querySelector('.chat-channel-pane textarea'), null);
+  assert.match(root.querySelector('.chat-reads-along').textContent, /You left this channel/);
+  assert.equal(root.querySelector('.chat-group-name').textContent, 'web', 'its other channels still say of which group they are');
+  await mounted.unmount();
+});
+
+test('two agents of the same name are told apart in the list', async () => {
+  const { directChannels } = await import('../dashboard/js/chat-tab-model.js');
+  const with_ = (id, name) => ({ id: `ch_${id}`, kind: 'direct', address: `dm:agt_${id}`, name });
+  assert.deepEqual(directChannels([with_('22222222ff', 'ann'), with_('3', 'bob'), with_('11111111ff', 'Ann')]).map(({ name }) => name), ['Ann · agt_11111111', 'ann · agt_22222222', 'bob']);
 });

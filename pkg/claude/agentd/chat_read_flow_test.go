@@ -133,7 +133,7 @@ func TestChatRead_WhatCounts(t *testing.T) {
 	h.mustPost(chatAnn, "dm:operator", "psst")
 	assert.Equal(t, "1 1", h.unread("dm:"+chatAgentID(t, chatAnn)))
 	h.mustPost(chatAnn, "dm:bob", "between us")
-	rec := h.call("", http.MethodGet, "/v1/chat/channels?agents=1", nil)
+	rec := h.call("", http.MethodGet, "/v1/chat/channels?along=1", nil)
 	var out struct{ Channels []chatUnreadRow }
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
 	withNews := 0

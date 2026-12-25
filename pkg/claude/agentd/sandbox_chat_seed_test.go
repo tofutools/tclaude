@@ -109,5 +109,11 @@ func seedSandboxChat(s *sandboxSeeder) {
 	post("lead", "", "One form is faster for returning customers. Two steps make fewer mistakes on a phone. I would take one form.", in(form))
 	post("checkout-ui", "", "@operator your pick, please: **one form** or **two steps**?", map[string]any{"thread": form, "ask": "operator"})
 	post("payments-fix", main, "I can take the category pages after lunch if nobody has them.", nil)
+	// What the operator is not in.
+	call("payments-fix", http.MethodPost, "/v1/chat/channels", map[string]any{"group": "webshop", "name": "release-keys", "private": true})
+	post("payments-fix", "ch:webshop/release-keys", "The new key is in place. The old one stops on Friday.", nil)
+	slowForm := post("lead", "dm:checkout-ui", "The address step is slow on small phones. Can you take it before the release?", nil)
+	post("checkout-ui", "", "Yes. It draws the whole form on each key; I split it.", in(slowForm))
+	post("checkout-ui", "dm:lead", "Heads up: I rebase on main in ten minutes.", nil)
 	post("lead", "ch:webshop/releases", "2.4 goes out on Thursday with the retry fix and the new search.", nil)
 }

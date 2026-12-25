@@ -57,7 +57,8 @@ func TestChatPrivate_OnlyForTheInvited(t *testing.T) {
 	}
 	hidden(chatCat)
 	hidden(chatBob)
-	assert.Contains(t, h.channels("", ""), "ch:alpha/plans")
+	assert.NotContains(t, h.channels("", ""), "ch:alpha/plans", "the operator is not in it")
+	assert.Contains(t, h.channels("", "?along=1"), "ch:alpha/plans")
 	_, texts := h.history("", "channel=ch:alpha/plans")
 	assert.Equal(t, []string{"secret, @cat @bob"}, texts)
 
@@ -181,8 +182,8 @@ func TestChatDirect_BetweenTwoAgents(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, h.invite(chatAnn, "dm:bob", "cat"))
 
 	assert.NotContains(t, h.channels("", ""), p.ChannelID)
-	assert.Contains(t, h.channels("", "?agents=1"), p.ChannelID)
-	assert.NotContains(t, h.channels(chatCat, "?agents=1"), p.ChannelID)
+	assert.Contains(t, h.channels("", "?along=1"), p.ChannelID)
+	assert.NotContains(t, h.channels(chatCat, "?along=1"), p.ChannelID)
 	_, texts = h.history("", "channel="+p.ChannelID)
 	assert.Equal(t, []string{"psst", "yes?"}, texts)
 	assert.Equal(t, http.StatusForbidden, h.post("", p.ChannelID, "x").Code)
@@ -277,6 +278,6 @@ func TestChatPrivate_CLI(t *testing.T) {
 	assert.Contains(t, out, "Direct messages with ann\n")
 	out, _, _ = h.cli(chatBob, "channels", "ls")
 	assert.Regexp(t, `dm:agt_\w+ +1 posts  ch_\w+  direct: ann`, out)
-	out, _, _ = h.cli("", "channels", "ls", "--agents")
+	out, _, _ = h.cli("", "channels", "ls", "--along")
 	assert.Regexp(t, `direct: (ann, bob|bob, ann)`, out)
 }

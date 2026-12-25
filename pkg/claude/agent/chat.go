@@ -250,7 +250,7 @@ func chatIsOff(err error) bool {
 
 type chatChannelsLsParams struct {
 	Group    string `pos:"true" optional:"true" help:"Group whose channels to list. Without it: every group of yours"`
-	Agents   bool   `long:"agents" help:"For the operator: also the direct messages between agents"`
+	Along    bool   `long:"along" help:"For the operator: also what you are not in: direct messages between agents, private channels, channels you left"`
 	Archived bool   `long:"archived" help:"Archived channels too, and for the operator what is kept of deleted groups"`
 	JSON     bool   `long:"json" help:"Print as JSON"`
 }
@@ -325,8 +325,8 @@ func runChatChannelsLs(p *chatChannelsLsParams, stdout, stderr io.Writer) int {
 	if p.Archived {
 		q.Set("archived", "1")
 	}
-	if p.Agents {
-		q.Set("agents", "1")
+	if p.Along {
+		q.Set("along", "1")
 	}
 	var out struct {
 		Channels []chatChannel `json:"channels"`
