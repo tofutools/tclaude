@@ -966,7 +966,9 @@ func resolvePermissionVerdictFrom(src permSources, slug string, defaultAllowed b
 		defaultAllowed = false
 	}
 	if grants := src.sudo[slug]; len(grants) > 0 {
-		grant := grants[0]
+		// What is below is asked first, so a grant with a use limit goes on
+		// top: a use is spent only where nothing else covers the action.
+		grant := grants[max(0, slices.IndexFunc(grants, func(g sudoPermSource) bool { return g.Limited }))]
 		below := resolvePermissionVerdictFrom(src.withoutSudo(grant.ID), slug, defaultAllowed)
 		return permVerdict{Resolution: permAllow, Source: permSourceSudo, SudoGrantID: grant.ID,
 			ScopeJSON: []string{grant.ScopeJSON}, SudoUntil: grant.Until, Below: &below}
@@ -1297,18 +1299,25 @@ func permissionAllowsAction(r *http.Request, convID, perm string, actx ActionCon
 }
 
 func permissionVerdictAllowsBulkGroupAction(v permVerdict, convID, perm string, actx ActionContext) (bool, string, error) {
+	allowed, matched, _, err := evalBulkGroupAction(v, convID, perm, actx)
+	return allowed, matched, err
+}
+
+// evalBulkGroupAction also returns the first sudo grant that some part of an
+// allowed action needs, 0 for none.
+func evalBulkGroupAction(v permVerdict, convID, perm string, actx ActionContext) (bool, string, int64, error) {
 	targets := actx.affectedConvs
 	if targets == nil {
 		g, err := db.GetAgentGroupByName(actx.structuralGroup)
 		if err != nil {
-			return false, "", fmt.Errorf("resolve target group: %w", err)
+			return false, "", 0, fmt.Errorf("resolve target group: %w", err)
 		}
 		if g == nil {
-			return false, "", fmt.Errorf("resolve target group: group %q not found", actx.structuralGroup)
+			return false, "", 0, fmt.Errorf("resolve target group: group %q not found", actx.structuralGroup)
 		}
 		members, err := db.ListAgentGroupMembers(g.ID)
 		if err != nil {
-			return false, "", fmt.Errorf("resolve affected members: %w", err)
+			return false, "", 0, fmt.Errorf("resolve affected members: %w", err)
 		}
 		for _, member := range members {
 			if perm == PermGroupsMembersRetire && sameActor(convID, member.ConvID) {
@@ -1321,20 +1330,21 @@ func permissionVerdictAllowsBulkGroupAction(v permVerdict, convID, perm string, 
 		base := actx
 		base.bulkGroupMemberCoverage = false
 		allowed, matched := permissionVerdictAllowsAction(v, convID, perm, base)
-		return allowed, matched, nil
+		return allowed, matched, evalPermissionScope(v, convID, base).SudoGrantID, nil
 	}
+	var sudoGrantID int64
 	seenGroups := map[string]bool{}
 	for _, target := range targets {
 		groups, err := activeGroupNamesForConvs(target)
 		if err != nil {
-			return false, "", fmt.Errorf("resolve affected groups: %w", err)
+			return false, "", 0, fmt.Errorf("resolve affected groups: %w", err)
 		}
 		if len(groups) == 0 {
-			return false, "", nil
+			return false, "", 0, nil
 		}
 		targetAgent, err := db.AgentIDForConv(target)
 		if err != nil {
-			return false, "", fmt.Errorf("resolve affected agent: %w", err)
+			return false, "", 0, fmt.Errorf("resolve affected agent: %w", err)
 		}
 		for _, group := range groups {
 			candidate := actx
@@ -1344,7 +1354,18 @@ func permissionVerdictAllowsBulkGroupAction(v permVerdict, convID, perm string, 
 			candidate.TargetAgent = targetAgent
 			candidate.targetConv = target
 			if allowed, _ := permissionVerdictAllowsAction(v, convID, perm, candidate); !allowed {
-				return false, "", nil
+				return false, "", 0, nil
+			}
+			if sudoGrantID == 0 {
+				if id := evalPermissionScope(v, convID, candidate).SudoGrantID; id != 0 {
+					confers := false
+					if v.standing().Resolution != permDeny {
+						confers, _ = structuralPermissionMatch(convID, perm, candidate)
+					}
+					if !confers {
+						sudoGrantID = id
+					}
+				}
 			}
 			seenGroups[group] = true
 		}
@@ -1354,7 +1375,7 @@ func permissionVerdictAllowsBulkGroupAction(v permVerdict, convID, perm string, 
 		groups = append(groups, group)
 	}
 	sort.Strings(groups)
-	return true, "group=" + strings.Join(groups, ","), nil
+	return true, "group=" + strings.Join(groups, ","), sudoGrantID, nil
 }
 
 func permissionVerdictAllowsAction(v permVerdict, convID, perm string, actx ActionContext) (bool, string) {
@@ -1404,14 +1425,11 @@ func loadBearingSudoGrantID(r *http.Request, convID, perm string, actx ActionCon
 		return 0
 	}
 	effective := resolvePermissionVerdictForRequest(r, convID, perm)
-	if id := evalPermissionScope(effective, convID, actx).SudoGrantID; id != 0 || !actx.bulkGroupMemberCoverage {
+	if actx.bulkGroupMemberCoverage && actx.alternatePermission == "" {
+		_, _, id, _ := evalBulkGroupAction(effective, convID, perm, actx)
 		return id
 	}
-	// A bulk action can rest on sudo for some of its groups only.
-	if allowed, _, err := permissionVerdictAllowsBulkGroupAction(effective, convID, perm, actx); err == nil && allowed {
-		return effective.SudoGrantID
-	}
-	return 0
+	return evalPermissionScope(effective, convID, actx).SudoGrantID
 }
 
 // standingPermissionAllows reports whether the action is allowed with every

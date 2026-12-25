@@ -258,3 +258,75 @@ func TestScopedSudoWithUsesOverADeny(t *testing.T) {
 		assert.Equal(t, want, spends, group)
 	}
 }
+
+// Of two sudo grants that cover an action, the one without a use limit is
+// used, whichever ends first.
+func TestUnlimitedSudoSparesTheLimitedOne(t *testing.T) {
+	const slug = PermGroupsMembersSpawn
+	for _, limitedEnds := range []time.Duration{time.Minute, 2 * time.Hour} {
+		maskedDenyWorld(t)
+		giveSudo(t, "stranger", slug, "")
+		grants, err := db.ListActiveSudoGrants("stranger")
+		require.NoError(t, err)
+		_, err = db.InsertSudoGrant(&db.SudoGrant{ConvID: "stranger", Slug: slug, GrantedBy: "test",
+			GrantedAt: time.Now(), ExpiresAt: time.Now().Add(limitedEnds), UsesLimit: 1, UsesLeft: 1})
+		require.NoError(t, err)
+		req, _ := http.NewRequest(http.MethodPost, "http://test.invalid", nil)
+		req, _ = withSudoUseMeter(req)
+		actx := ActionContext{Group: "alpha", structuralGroup: "alpha"}
+		assert.Equal(t, grants[0].ID, loadBearingSudoGrantID(req, "stranger", slug, actx))
+		assert.False(t, spawnAuthorityIsCounted(req, "stranger", slug, actx))
+	}
+}
+
+// A bulk action names the sudo grant that one of its members needed, not
+// another active one.
+func TestBulkActionNamesTheSudoItNeeded(t *testing.T) {
+	const slug = PermGroupsMembersStop
+	maskedDenyWorld(t)
+	beta, err := db.GetAgentGroupByName("beta")
+	require.NoError(t, err)
+	require.NoError(t, db.AddAgentGroupMember(&db.AgentGroupMember{GroupID: beta.ID, ConvID: "member"}))
+	req, _ := http.NewRequest(http.MethodPost, "http://test.invalid", nil)
+	actx := ActionContext{Group: "alpha", structuralGroup: "alpha", bulkGroupMemberCoverage: true}
+	may := func() bool {
+		ok, _, err := permissionAllowsAction(req, "owner", slug, actx)
+		require.NoError(t, err)
+		return ok
+	}
+	giveSudo(t, "owner", slug, `{"group":["gamma"]}`)
+	assert.False(t, may(), "the member is in beta too")
+	giveSudo(t, "owner", slug, `{"group":["alpha","beta"]}`)
+	assert.True(t, may())
+	grants, err := db.ListActiveSudoGrants("owner")
+	require.NoError(t, err)
+	require.Len(t, grants, 2)
+	assert.Equal(t, grants[1].ID, loadBearingSudoGrantID(req, "owner", slug, actx))
+}
+
+// A read of a resource in two groups names no sudo grant when what the agent
+// holds covers one of them. A write needs both.
+func TestUmbrellaReadNamesSudoOnlyWhenNeeded(t *testing.T) {
+	maskedDenyWorld(t)
+	for _, slug := range []string{PermResourcesRead, PermResourcesWrite} {
+		require.NoError(t, db.SetAgentPermissionOverrideWithScope("stranger", slug, db.PermEffectGrant, `{"group":["alpha"]}`, "test"))
+		giveSudo(t, "stranger", slug, `{"group":["beta"]}`)
+	}
+	for global, write := range map[string]bool{PermDrawingBoardsRead: false, PermDrawingBoardsWrite: true} {
+		for _, groups := range [][]string{{"alpha", "beta"}, {"beta", "alpha"}} {
+			req, _ := http.NewRequest(http.MethodPost, "http://test.invalid", nil)
+			require.True(t, agentReachesThroughScopedUmbrella(req, "stranger", global, groups, "drawing_board:b", write))
+			assert.Equal(t, write, authorizedSudoGrantIDForRequest(req) != 0, "%s %v", global, groups)
+		}
+	}
+}
+
+// A link's visibility shows beside what is held, before the sudo grant.
+func TestListingShowsLinkBeforeSudo(t *testing.T) {
+	maskedDenyWorld(t)
+	giveSudo(t, "member", PermAgentsStatusRead, "")
+	state, err := snapshotPermissions()
+	require.NoError(t, err)
+	_, _, provenance, _ := effectivePermsFor(state, "member", ownerImpliedSlugsFor("member"))
+	assert.Regexp(t, `^link:.* \+ sudo until \S+$`, provenance[PermAgentsStatusRead])
+}

@@ -197,8 +197,14 @@ func agentReachesThroughScopedUmbrella(r *http.Request, conv, global string, gro
 	recordAuditPermissionScope(r, umbrella, matched)
 	var sudoGrantID int64
 	for _, ctx := range resourceUmbrellaContexts(groups, resource) {
-		if id := evalPermissionScope(v, conv, ctx).SudoGrantID; id != 0 {
-			sudoGrantID = id
+		eval := evalPermissionScope(v, conv, ctx)
+		if !write && eval.Satisfied && eval.SudoGrantID == 0 {
+			// A read passes through any one group, and this one needs no sudo.
+			sudoGrantID = 0
+			break
+		}
+		if eval.SudoGrantID != 0 {
+			sudoGrantID = eval.SudoGrantID
 		}
 	}
 	recordAuthorizedPermission(r, umbrella, sudoGrantID)

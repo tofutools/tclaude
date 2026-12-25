@@ -1676,6 +1676,12 @@ func effectivePermsFor(state permissionsState, convID string, ownerImplied owner
 	for _, slug := range candidatePermissionSlugs(state, convID, ownerImplied, src) {
 		v := resolveEffectivePermissionVerdictFrom(src, slug,
 			defaults[slug], defaults[permissionUmbrellaFor(slug)])
+		// A link's member visibility (federation_link_visibility.go) is
+		// structural, like ownership: it adds to a grant and yields to a deny.
+		var links []*db.FederationGroupLink
+		if slug == PermAgentsStatusRead {
+			links = linkDerivedStatusReads(convID)
+		}
 		switch v.Resolution {
 		case permAllow:
 			effective = append(effective, slug)
@@ -1705,6 +1711,13 @@ func effectivePermsFor(state permissionsState, convID string, ownerImplied owner
 				held = "member:group"
 				matched[permSourceMember] = true
 			}
+			if len(links) > 0 && standing.Resolution != permDeny {
+				if held != "" {
+					held += " OR "
+				}
+				held += linkProvenance(links)
+				matched[permSourceLink] = true
+			}
 			provenance[slug] = sudoProvenance(held, v)
 		case permUndecided:
 			// The owner-derived grant fills exactly this gap — see
@@ -1733,10 +1746,8 @@ func effectivePermsFor(state permissionsState, convID string, ownerImplied owner
 		case permDeny:
 			anyDeny = true
 		}
-		// A link's member visibility (federation_link_visibility.go) is
-		// structural, like ownership: it adds to a grant and yields to a deny.
-		if slug == PermAgentsStatusRead && v.standing().Resolution != permDeny {
-			if links := linkDerivedStatusReads(convID); len(links) > 0 {
+		if v.Resolution == permUndecided {
+			if len(links) > 0 {
 				if _, held := provenance[slug]; held {
 					provenance[slug] += " OR " + linkProvenance(links)
 				} else {
