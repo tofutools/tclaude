@@ -529,7 +529,13 @@ func runStep(p *rod.Page, st Step) error {
 		_, err := p.Eval(`(s) => document.querySelectorAll(s).forEach(d => { d.open = true; })`, st.Open)
 		return err
 	case st.Eval != "":
-		_, err := p.Eval(`async () => { ` + st.Eval + ` }`)
+		// The page loads its modules from /static/v-<hash>/. The plain
+		// address answers too, but as a second copy with state of its own.
+		base, err := p.Eval(`() => document.documentElement.outerHTML.match(/\/static\/v-[^/"']+\//)[0]`)
+		if err != nil {
+			return err
+		}
+		_, err = p.Eval(`async () => { ` + strings.ReplaceAll(st.Eval, "/static/js/", base.Value.Str()+"js/") + ` }`)
 		return err
 	}
 	return fmt.Errorf("step has no verb: %+v", st)
