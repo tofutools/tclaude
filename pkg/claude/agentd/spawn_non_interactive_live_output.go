@@ -2,7 +2,6 @@ package agentd
 
 import (
 	"bytes"
-	"context"
 	"io"
 	"sync"
 
@@ -67,17 +66,15 @@ func (l *jobLiveOutput) run(file io.WriteCloser) {
 	}
 }
 
-// finish waits until everything accepted so far is in the file, or ctx ends,
-// and returns the first write error. The command must have ended.
-func (l *jobLiveOutput) finish(ctx context.Context) error {
+// finish waits until everything accepted is in the file, and returns the first
+// write error. The command must have ended. It waits after a timeout or cancel
+// too: a follower takes the end of the file as the end of the output.
+func (l *jobLiveOutput) finish() error {
 	l.mu.Lock()
 	l.closed = true
 	l.wake.Signal()
 	l.mu.Unlock()
-	select {
-	case <-l.done:
-	case <-ctx.Done():
-	}
+	<-l.done
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.err

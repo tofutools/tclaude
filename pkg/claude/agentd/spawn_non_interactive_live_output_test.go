@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"strings"
 	"testing"
 	"time"
 
@@ -34,6 +35,20 @@ func useLiveOutputFile(t *testing.T, onWrite func([]byte) error) *liveOutputFile
 	return file
 }
 
+func readLiveOutput(t *testing.T, file io.Reader) (string, string) {
+	t.Helper()
+	var cursor jobstream.Cursor
+	var stdout, stderr bytes.Buffer
+	for {
+		frame, err := jobstream.Read(file)
+		if err == io.EOF {
+			return stdout.String(), stderr.String()
+		}
+		require.NoError(t, err)
+		require.NoError(t, cursor.Apply(frame, &stdout, &stderr))
+	}
+}
+
 // A disk that stalls while the last output is written used to run out the time
 // allowed for leftover processes to let go of the pipes, so a command that had
 // succeeded was reported as exit 125.
@@ -54,18 +69,9 @@ func TestJobLiveOutputStallDoesNotFailTheCommand(t *testing.T) {
 	require.Equal(t, "early", out.Stdout)
 	require.Equal(t, "late", out.Stderr)
 
-	var cursor jobstream.Cursor
-	var stdout, stderr bytes.Buffer
-	for {
-		frame, err := jobstream.Read(file)
-		if err == io.EOF {
-			break
-		}
-		require.NoError(t, err)
-		require.NoError(t, cursor.Apply(frame, &stdout, &stderr))
-	}
-	require.Equal(t, "early", stdout.String(), "the live file is complete when the run returns")
-	require.Equal(t, "late", stderr.String())
+	stdout, stderr := readLiveOutput(t, file)
+	require.Equal(t, "early", stdout, "the live file is complete when the run returns")
+	require.Equal(t, "late", stderr)
 }
 
 func TestJobLiveOutputWriteErrorFailsTheRun(t *testing.T) {
@@ -76,4 +82,22 @@ func TestJobLiveOutputWriteErrorFailsTheRun(t *testing.T) {
 	require.NotNil(t, fail)
 	require.Equal(t, "run_failed", fail.Kind)
 	require.Contains(t, fail.Msg, "disk full")
+}
+
+// The deadline ends the command, not the writing of what it already printed.
+func TestJobLiveOutputIsCompleteAfterATimeout(t *testing.T) {
+	deadline, stop := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer stop()
+	file := useLiveOutputFile(t, func([]byte) error {
+		<-deadline.Done() // everything is still queued when the run is stopped
+		return nil
+	})
+	out, fail := executeNonInteractiveCommand(deadline, nonInteractiveCommand{
+		Argv: []string{"/bin/sh", "-c", "printf early; printf late >&2; sleep 60"}, Cwd: t.TempDir(), JobLiveOutput: "live",
+	})
+	require.Nil(t, fail)
+	require.Equal(t, 124, out.ExitCode)
+	stdout, stderr := readLiveOutput(t, file)
+	require.Equal(t, out.Stdout, stdout)
+	require.True(t, strings.HasPrefix(out.Stderr, stderr+"run timed out"), "live %q, captured %q", stderr, out.Stderr)
 }

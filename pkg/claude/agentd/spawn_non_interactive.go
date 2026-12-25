@@ -206,7 +206,7 @@ func executeNonInteractiveCommand(ctx context.Context, command nonInteractiveCom
 			return hostFailure("live_output", e.Error())
 		}
 		live = startJobLiveOutput(file)
-		defer func() { _ = live.finish(ctx) }()
+		defer func() { _ = live.finish() }()
 		cmd.Stdout = io.MultiWriter(cmd.Stdout, live.channel(jobstream.Stdout))
 		cmd.Stderr = io.MultiWriter(cmd.Stderr, live.channel(jobstream.Stderr))
 	}
@@ -250,7 +250,7 @@ func executeNonInteractiveCommand(ctx context.Context, command nonInteractiveCom
 	if live != nil {
 		// Followers stop at the job's terminal state, so the file must be
 		// complete before this returns.
-		if liveErr := live.finish(ctx); err == nil {
+		if liveErr := live.finish(); err == nil {
 			err = liveErr
 		}
 	}
