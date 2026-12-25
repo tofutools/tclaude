@@ -37,15 +37,19 @@ type ChatUnreadThread struct {
 	LastSeq int64
 }
 
-// chatUnreadQuery gives, per channel, a row with what is new in it, and one per
-// thread with what names the participant, the channel's own posts as thread ”.
-// It never goes through the threads that nobody opened, whose answers pile up.
-// ?1 is the participant, ?2 a channel or ”.
-const chatUnreadQuery = `WITH marks AS (
+// chatUnreadRows are the rules of what is new, as two tables that every count
+// reads: fresh are the posts that came after the channel's mark, named those
+// that name the participant and were not seen. They are independent: an answer
+// can be in one of them, or in both. thread_seq is the thread's mark.
+// They never go through the threads that nobody opened, whose answers pile up.
+// SQLite reads a CROSS JOIN in the order written: a count by author would
+// otherwise go through every post there is, by the author's index.
+// ?1 is the participant, ?2 a channel or ”, ?3 a group's id or 0.
+const chatUnreadRows = `WITH marks AS (
 		SELECT c.id, c.kind, COALESCE(r.seq, 0) AS seq FROM chat_channels c
 		LEFT JOIN chat_read r ON r.participant = ?1 AND r.channel_id = c.id AND r.root_id = ''
 		LEFT JOIN agent_groups g ON g.id = c.group_id
-		WHERE (?2 = '' OR c.id = ?2) AND c.archived_at IS NULL AND g.archived_at IS NULL
+		WHERE (?2 = '' OR c.id = ?2) AND (?3 = 0 OR c.group_id = ?3) AND c.archived_at IS NULL AND g.archived_at IS NULL
 		AND CASE c.kind WHEN 'direct' THEN EXISTS (SELECT 1 FROM chat_members m WHERE m.channel_id = c.id AND m.participant = ?1)
 			ELSE g.id IS NOT NULL END
 	), names AS (
@@ -53,25 +57,35 @@ const chatUnreadQuery = `WITH marks AS (
 			WHERE m.kind <> 'direct'
 		UNION
 		SELECT m.id, p.seq FROM marks m JOIN chat_posts p ON p.channel_id = m.id WHERE m.kind = 'direct'
-	)
-	SELECT m.id, '', 0, COUNT(*), 0, 0
-		FROM marks m JOIN chat_posts p ON p.channel_id = m.id AND p.seq > m.seq
+	), fresh AS (
+		SELECT m.id AS channel, p.n, p.id, p.author, p.root_id
+		FROM marks m CROSS JOIN chat_posts p ON p.channel_id = m.id AND p.seq > m.seq
 		LEFT JOIN chat_read r ON r.participant = ?1 AND r.channel_id = m.id AND r.root_id = p.root_id
 		WHERE p.author <> ?1 AND p.deleted_at IS NULL AND p.seq > COALESCE(r.seq, 0)
 		AND (p.source = '' OR EXISTS (SELECT 1 FROM names WHERE names.id = m.id AND names.seq = p.seq))
-		GROUP BY m.id
-	UNION ALL
-	SELECT m.id, COALESCE(p.root_id, ''), COALESCE(r.seq, 0), 0, COUNT(*), MAX(p.seq)
-		FROM names JOIN marks m ON m.id = names.id JOIN chat_posts p ON p.channel_id = names.id AND p.seq = names.seq
+	), named AS (
+		SELECT m.id AS channel, p.n, p.id, p.author, p.root_id, p.seq, COALESCE(r.seq, 0) AS thread_seq
+		FROM names CROSS JOIN marks m ON m.id = names.id CROSS JOIN chat_posts p ON p.channel_id = names.id AND p.seq = names.seq
 		LEFT JOIN chat_read r ON r.participant = ?1 AND r.channel_id = m.id AND r.root_id = p.root_id
 		WHERE p.author <> ?1 AND p.deleted_at IS NULL
 		AND p.seq > CASE WHEN p.root_id IS NULL THEN m.seq ELSE COALESCE(r.seq, 0) END
-		GROUP BY m.id, p.root_id`
+	) `
+
+// chatUnreadQuery gives, per channel, a row with what is new in it, and one per
+// thread with what names the participant, the channel's own posts as thread ”.
+const chatUnreadQuery = chatUnreadRows + `
+	SELECT channel, '', 0, COUNT(*), 0, 0 FROM fresh GROUP BY channel
+	UNION ALL
+	SELECT channel, COALESCE(root_id, ''), thread_seq, 0, COUNT(*), MAX(seq) FROM named GROUP BY channel, root_id`
 
 // ChatUnreadOf returns what is new for the participant, by channel: in one
 // channel, or with "" in every one that is not read-only. A direct message that
 // they are not in has none. Every channel that is asked for has its mark.
 func ChatUnreadOf(participant, channelID string) (map[string]*ChatUnread, error) {
+	return chatUnreadOf(participant, channelID, 0)
+}
+
+func chatUnreadOf(participant, channelID string, groupID int64) (map[string]*ChatUnread, error) {
 	d, err := Open()
 	if err != nil {
 		return nil, err
@@ -95,7 +109,7 @@ func ChatUnreadOf(participant, channelID string) (map[string]*ChatUnread, error)
 	for _, m := range marks {
 		of(m.channel).ReadSeq = m.seq
 	}
-	rows, err := d.Query(chatUnreadQuery, participant, channelID)
+	rows, err := d.Query(chatUnreadQuery, participant, channelID, groupID)
 	if err != nil {
 		return nil, err
 	}
