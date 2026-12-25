@@ -200,10 +200,13 @@ func TestReadableCopyGoesOnAfterAStoppedPass(t *testing.T) {
 	case <-time.After(30 * time.Second):
 		t.Fatal("the pass did not stop")
 	}
-	assert.NoFileExists(t, lock)
+	// Git may or may not have removed its lock. The next pass goes on also with
+	// one that is left behind.
+	require.NoError(t, os.WriteFile(lock, nil, 0o600))
 
 	state, err := fleetbackup.RunGit(t.Context(), cfg)
 	require.NoError(t, err)
 	assert.Equal(t, gitOut(t, repo, "rev-parse", "HEAD"), state.Snapshot)
 	assert.Empty(t, gitOut(t, repo, "status", "--porcelain"))
+	assert.NoFileExists(t, lock)
 }
