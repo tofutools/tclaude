@@ -1,11 +1,14 @@
 package agentd_test
 
 import (
+	"bytes"
 	"encoding/json"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -43,10 +46,34 @@ func (h *chatFileFlow) upload(token string, names ...string) {
 	}
 }
 
-// sendFiles posts and returns the files that the answer lists.
-func (h *chatFileFlow) sendFiles(conv string, body map[string]any) (post string, files []chatSentFile) {
+type chatTestFile struct{ name, data string }
+
+// postFiles sends a post with files behind it, as the CLI does.
+func (h *chatFileFlow) postFiles(conv string, body map[string]any, files ...chatTestFile) *httptest.ResponseRecorder {
 	h.t.Helper()
-	rec := h.call(conv, http.MethodPost, "/v1/chat/posts", body)
+	var buf bytes.Buffer
+	w := multipart.NewWriter(&buf)
+	post, err := json.Marshal(body)
+	require.NoError(h.t, err)
+	require.NoError(h.t, w.WriteField("post", string(post)))
+	for _, f := range files {
+		part, err := w.CreateFormFile("files", f.name)
+		require.NoError(h.t, err)
+		_, err = part.Write([]byte(f.data))
+		require.NoError(h.t, err)
+	}
+	require.NoError(h.t, w.Close())
+	req := httptest.NewRequest(http.MethodPost, "/v1/chat/posts", &buf)
+	req.Header.Set("Content-Type", w.FormDataContentType())
+	if conv == "" {
+		return testharness.Serve(h.f.Mux, agentd.AsHumanPeer(req))
+	}
+	return testharness.Serve(h.f.Mux, agentd.AsAgentPeer(req, conv))
+}
+
+// sentFiles reads the post and its files from an answer.
+func (h *chatFileFlow) sentFiles(rec *httptest.ResponseRecorder) (post string, files []chatSentFile) {
+	h.t.Helper()
 	require.Equal(h.t, http.StatusOK, rec.Code, rec.Body.String())
 	var out struct {
 		ID    string
@@ -68,32 +95,30 @@ func (h *chatFileFlow) inStore() (n int) {
 	return n
 }
 
-func agentFile(name, data string) map[string]any {
-	return map[string]any{"name": name, "data": []byte(data)}
-}
-
 // Scenario: an agent posts a file. Who reads the channel gets it, and nobody
 // else; the cleanup leaves it, and it goes with its post.
 func TestChatFiles_FollowTheirPost(t *testing.T) {
 	h := newChatFileFlow(t)
-	sent := map[string]any{"channel": "ch:alpha/main", "body": "", "key": "k1", "attachments": []any{agentFile("notes.md", "# hi")}}
-	post, files := h.sendFiles(chatAnn, sent)
+	sent := map[string]any{"channel": "ch:alpha/main", "body": "", "key": "k1"}
+	notes := chatTestFile{"notes.md", "# hi"}
+	post, files := h.sentFiles(h.postFiles(chatAnn, sent, notes))
 	require.Len(t, files, 1)
 	url := files[0].URL
 
-	again, same := h.sendFiles(chatAnn, sent)
+	again, same := h.sentFiles(h.postFiles(chatAnn, sent, notes))
 	assert.Equal(t, post, again)
 	assert.Equal(t, files, same)
 	assert.Equal(t, 1, h.inStore(), "a retry stores nothing")
-	sent["attachments"] = []any{agentFile("notes.md", "# other")}
-	assert.Equal(t, http.StatusConflict, h.call(chatAnn, http.MethodPost, "/v1/chat/posts", sent).Code)
+	sent["body"] = "x"
+	assert.Equal(t, http.StatusConflict, h.postFiles(chatAnn, sent, notes).Code)
+	assert.Equal(t, 1, h.inStore())
 
 	history := h.call(chatBob, http.MethodGet, "/v1/chat/history?channel=ch:alpha/main", nil).Body.String()
 	assert.Contains(t, history, `"filename":"notes.md"`)
 	assert.Contains(t, history, `"markdown":true`)
 	assert.NotContains(t, history, h.stored, "nobody is told where it lies")
 	old := time.Now().Add(-time.Hour)
-	stored, err := filepath.Glob(filepath.Join(h.stored, "*", "notes.md"))
+	stored, err := filepath.Glob(filepath.Join(h.stored, "*", "*"))
 	require.NoError(t, err)
 	require.Len(t, stored, 1)
 	require.NoError(t, os.Chtimes(stored[0], old, old))
@@ -121,21 +146,44 @@ func TestChatFiles_FollowTheirPost(t *testing.T) {
 func TestChatFiles_Refused(t *testing.T) {
 	h := newChatFileFlow(t)
 	h.upload("batch-1", "a.txt")
-	refused := func(want int, conv string, body map[string]any) {
+	refused := func(want int, rec *httptest.ResponseRecorder) {
 		t.Helper()
-		rec := h.call(conv, http.MethodPost, "/v1/chat/posts", body)
 		assert.Equal(t, want, rec.Code, rec.Body.String())
 	}
-	file := []any{agentFile("a.txt", "x")}
-	refused(http.StatusBadRequest, chatAnn, map[string]any{"channel": "ch:alpha/main", "body": "x", "attachment_token": "batch-1"})
-	refused(http.StatusBadRequest, "", map[string]any{"channel": "ch:alpha/main", "body": "x", "attachment_token": "batch-1", "attachments": file})
-	refused(http.StatusBadRequest, "", map[string]any{"channel": "ch:alpha/main", "body": "x", "attachment_token": "../x"})
-	refused(http.StatusBadRequest, chatAnn, map[string]any{"channel": "ch:alpha/main", "body": "x", "attachments": []any{agentFile("run.exe", "x")}})
-	refused(http.StatusBadRequest, chatAnn, map[string]any{"channel": "ch:alpha/main", "body": " "})
-	refused(http.StatusNotFound, chatEve, map[string]any{"channel": "ch:alpha/main", "body": "x", "attachments": file})
-	refused(http.StatusNotFound, "", map[string]any{"channel": "ch:alpha/main", "body": "x", "attachment_token": "batch-1", "ask": "nobody"})
+	post := func(conv string, body map[string]any) *httptest.ResponseRecorder {
+		return h.call(conv, http.MethodPost, "/v1/chat/posts", body)
+	}
+	in := func(more ...string) map[string]any {
+		body := map[string]any{"channel": "ch:alpha/main", "body": "x"}
+		for i := 0; i < len(more); i += 2 {
+			body[more[i]] = more[i+1]
+		}
+		return body
+	}
+	file := chatTestFile{"a.txt", "x"}
+	refused(http.StatusBadRequest, post(chatAnn, in("attachment_token", "batch-1")))
+	refused(http.StatusBadRequest, h.postFiles("", in("attachment_token", "batch-1"), file))
+	refused(http.StatusBadRequest, post("", in("attachment_token", "../x")))
+	refused(http.StatusBadRequest, h.postFiles(chatAnn, in()))
+	refused(http.StatusBadRequest, h.postFiles(chatAnn, in(), slices.Repeat([]chatTestFile{file}, 21)...))
+	refused(http.StatusBadRequest, post(chatAnn, in("body", " ")))
+	refused(http.StatusNotFound, h.postFiles(chatEve, in(), file))
+	refused(http.StatusNotFound, post("", in("attachment_token", "batch-1", "ask", "nobody")))
 	assert.Zero(t, h.inStore())
-	_, files := h.sendFiles("", map[string]any{"channel": "ch:alpha/main", "attachment_token": "batch-1"})
+
+	// The limits are each agent's own, and the operator's files do not count.
+	t.Cleanup(agentd.SetAttachmentLimitsForTest(10, 15))
+	six := chatTestFile{"six.txt", "123456"}
+	_, files := h.sentFiles(h.postFiles("", in(), six, six))
+	assert.Len(t, files, 2)
+	h.sentFiles(h.postFiles(chatAnn, in(), six))
+	rec := h.postFiles(chatAnn, in(), six)
+	refused(http.StatusRequestEntityTooLarge, rec)
+	assert.Contains(t, rec.Body.String(), "quota")
+	h.sentFiles(h.postFiles(chatBob, in(), six))
+	assert.Equal(t, 4, h.inStore())
+
+	_, files = h.sentFiles(post("", in("body", "", "attachment_token", "batch-1")))
 	assert.Len(t, files, 1, "the upload is still there")
 }
 
@@ -179,7 +227,7 @@ func TestChatFiles_FromTheDashboard(t *testing.T) {
 func TestChatFiles_CLI(t *testing.T) {
 	h := newChatFileFlow(t)
 	path := filepath.Join(t.TempDir(), "notes.txt")
-	require.NoError(t, os.WriteFile(path, []byte("hello"), 0o600))
+	require.NoError(t, os.WriteFile(path, bytes.Repeat([]byte("hello "), 200<<10), 0o600), "more than a message takes")
 	out, errs, rc := h.cli(chatAnn, "message", "ch:alpha/main", "--attach", path)
 	require.Zero(t, rc, errs)
 	assert.Contains(t, out, "[file] notes.txt  text/plain")

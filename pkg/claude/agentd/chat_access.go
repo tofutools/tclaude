@@ -117,6 +117,20 @@ func chatInGroup(by chatCaller, groupID int64) (bool, error) {
 	return db.IsAgentGroupOwner(groupID, by.Conv)
 }
 
+// chatIsIn reports whether the participant is in the channel by being stored
+// there: as a guest, in a direct message, or invited as one of the group for as
+// long as it is in the group.
+func chatIsIn(by chatCaller, c *db.ChatChannel) (bool, error) {
+	m, err := db.GetChatMember(c.ID, by.ID)
+	if err != nil || m == nil {
+		return false, err
+	}
+	if m.Guest || c.Kind == db.ChatDirect || by.operator() {
+		return true, nil
+	}
+	return chatInGroup(by, c.GroupID)
+}
+
 // chatHolds reports whether the caller holds slug in the channel, a deny of
 // it aside.
 func chatHolds(r *http.Request, by chatCaller, slug string, c *db.ChatChannel) (bool, error) {
@@ -127,7 +141,7 @@ func chatHolds(r *http.Request, by chatCaller, slug string, c *db.ChatChannel) (
 		// A direct channel that is made with this post.
 		return true, nil
 	}
-	if is, err := db.IsChatMember(c.ID, by.ID); err != nil || is || c.Kind == db.ChatDirect {
+	if is, err := chatIsIn(by, c); err != nil || is || c.Kind == db.ChatDirect {
 		return is, err
 	}
 	if c.Private {
@@ -209,7 +223,7 @@ func requireChatManage(w http.ResponseWriter, r *http.Request, by chatCaller, c 
 		}
 	}
 	if c.Private && !chatGrantNames(r, by, PermChatChannelsManage, c) {
-		if is, err := db.IsChatMember(c.ID, by.ID); err != nil || !is {
+		if is, err := chatIsIn(by, c); err != nil || !is {
 			writeError(w, http.StatusForbidden, "auth", "only its members can change a private channel")
 			return false
 		}
@@ -275,8 +289,8 @@ func chatOwnGroups(by chatCaller) ([]*db.AgentGroup, error) {
 	return slices.DeleteFunc(all, func(g *db.AgentGroup) bool { return !in[g.ID] }), nil
 }
 
-// chatReachGroups adds the groups that have a channel which the agent was
-// invited to.
+// chatReachGroups adds the groups that have a channel which the agent is a
+// guest in.
 func chatReachGroups(by chatCaller) ([]*db.AgentGroup, error) {
 	own, err := chatOwnGroups(by)
 	if err != nil || by.operator() {

@@ -205,14 +205,16 @@ func runMessageChat(p *messageParams, body string, stdout, stderr io.Writer) (rc
 		return rcInvalidArg, true
 	}
 	payload := map[string]any{"channel": p.Target, "body": body, "key": key, "thread": p.Thread, "ask": p.Ask, "done": p.Done}
-	if len(p.Attach) > 0 {
-		files, err := ReadAttachments(p.Attach)
-		if err != nil {
-			return chatFail(stderr, err), true
+	var err error
+	if len(p.Attach) == 0 {
+		err = DaemonRequest(http.MethodPost, "/v1/chat/posts", payload, &post, DaemonOpts{})
+	} else {
+		data, contentType, rc := chatPostWithFiles(payload, p.Attach, stderr)
+		if rc != rcOK {
+			return rc, true
 		}
-		payload["attachments"] = files
+		err = DaemonPostRawWithOptions("/v1/chat/posts", contentType, data, nil, &post, DaemonOpts{})
 	}
-	err := DaemonRequest(http.MethodPost, "/v1/chat/posts", payload, &post, DaemonOpts{})
 	if chatIsOff(err) {
 		return rcOK, false
 	}

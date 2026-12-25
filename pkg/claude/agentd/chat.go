@@ -3,6 +3,7 @@ package agentd
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 
@@ -15,6 +16,8 @@ import (
 const (
 	chatPageDefault = 30
 	chatPageMax     = 200
+	// chatBodyMaxBytes is well over a post of the greatest length in JSON.
+	chatBodyMaxBytes = 1 << 20
 )
 
 // chatRoutes are served to agents and the CLI on the daemon's socket, and to
@@ -176,7 +179,11 @@ func writeChatError(w http.ResponseWriter, err error) {
 }
 
 func readChatBody(w http.ResponseWriter, r *http.Request, into any) bool {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2<<20))
+	return decodeChatBody(w, http.MaxBytesReader(w, r.Body, chatBodyMaxBytes), into)
+}
+
+func decodeChatBody(w http.ResponseWriter, body io.Reader, into any) bool {
+	dec := json.NewDecoder(body)
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(into); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
@@ -310,8 +317,16 @@ func handleChatChannelCreate(w http.ResponseWriter, r *http.Request, by chatCall
 	if !requireGroupActive(w, g) {
 		return
 	}
+	in := by.operator()
+	if !in {
+		var err error
+		if in, err = chatInGroup(by, g.ID); err != nil {
+			writeChatError(w, err)
+			return
+		}
+	}
 	cfg, _ := config.Load()
-	c, err := db.CreateChatChannel(db.NewChatChannel{GroupID: g.ID, Name: body.Name, Descr: body.Descr, Private: body.Private, CreatedBy: by.ID,
+	c, err := db.CreateChatChannel(db.NewChatChannel{GroupID: g.ID, Name: body.Name, Descr: body.Descr, Private: body.Private, CreatedBy: by.ID, Guest: !in,
 		Limit: cfg.ChatMaxChannels()})
 	if err != nil {
 		writeChatError(w, err)

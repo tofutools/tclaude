@@ -114,6 +114,47 @@ func TestChatPrivate_Guests(t *testing.T) {
 	assert.Equal(t, []string{"ch:beta/main"}, h.channels(chatEve, ""))
 }
 
+// Scenario: access that came through the group ends with it, whether the agent
+// is taken out, moved or retired. A guest stays, and a successor inherits.
+func TestChatPrivate_EndsWithTheGroup(t *testing.T) {
+	h := newChatFlowWithCat(t)
+	h.f.HaveAliveSession(chatBob, "spwn-chat-bob", "tmux-chat-bob", "/tmp/chat-bob")
+	h.private(chatAnn, "plans")
+	for _, who := range []string{"bob", "cat", "eve"} {
+		require.Equal(t, http.StatusOK, h.invite("", "ch:alpha/plans", who))
+	}
+	reads := func(conv string) bool {
+		t.Helper()
+		code, _ := h.history(conv, "channel=ch:alpha/plans")
+		return code == http.StatusOK
+	}
+	g, err := db.GetAgentGroupByName("alpha")
+	require.NoError(t, err)
+
+	heir := h.f.Reincarnate(chatBob, "go on").NewConv
+	require.NotEmpty(t, heir)
+	assert.True(t, reads(heir), "a successor inherits")
+
+	h.f.HaveMember("beta", chatCat)
+	require.True(t, reads(chatCat))
+	require.NoError(t, db.RemoveAgentGroupMember(g.ID, chatCat))
+	assert.False(t, reads(chatCat), "moved to beta")
+	assert.NotContains(t, h.channels(chatCat, ""), "ch:alpha/plans")
+	assert.Equal(t, []string{"@cat"}, h.send(chatAnn, map[string]any{"channel": "ch:plans", "body": "@cat"}).Unresolved)
+	assert.NotContains(t, h.call(chatAnn, http.MethodGet, "/v1/chat/members?channel=ch:plans", nil).Body.String(), chatAgentID(t, chatCat))
+	require.Equal(t, http.StatusOK, h.invite("", "ch:alpha/plans", "cat"))
+	assert.True(t, reads(chatCat), "as a guest now")
+	assert.True(t, reads(chatEve), "always a guest")
+
+	_, err = db.RetireAgentAuthorizationByConv(heir, "test", "")
+	require.NoError(t, err)
+	assert.False(t, reads(heir), "retired")
+
+	require.NoError(t, db.RemoveAgentGroupMember(g.ID, chatAnn))
+	assert.False(t, reads(chatAnn), "also whoever made it")
+	assert.NotEqual(t, http.StatusOK, h.edit(chatAnn, "ch:alpha/plans", map[string]any{"name": "mine"}))
+}
+
 // Scenario: two agents write to each other. Nobody else can read it, whatever
 // they were granted, but the operator, who cannot write in it.
 func TestChatDirect_BetweenTwoAgents(t *testing.T) {

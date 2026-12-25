@@ -179,7 +179,7 @@ func TestBuildMultipartAttachments_DisambiguatesNameCollisions(t *testing.T) {
 	require.NoError(t, os.WriteFile(b, []byte("second"), 0o644))
 
 	var stderr bytes.Buffer
-	data, contentType, tooLarge, rc := buildMultipartAttachments([]string{a, b}, &stderr)
+	data, contentType, tooLarge, rc := buildMultipartAttachments(nil, []string{a, b}, &stderr)
 	require.Equal(t, rcOK, rc, stderr.String())
 	require.False(t, tooLarge)
 	parts := readParts(t, data, contentType)
@@ -197,7 +197,7 @@ func TestBuildNotifyHumanPayload_OversizeSetFallsBackToZip(t *testing.T) {
 	t.Cleanup(func() { maxSeparateAttachmentBytes = restore })
 
 	var stderr bytes.Buffer
-	data, contentType, tooLarge, rc := buildMultipartAttachments(files, &stderr)
+	data, contentType, tooLarge, rc := buildMultipartAttachments(nil, files, &stderr)
 	require.Equal(t, rcOK, rc, stderr.String())
 	assert.True(t, tooLarge, "the assembled body is refused at the cap, not grown past it")
 	assert.Nil(t, data)

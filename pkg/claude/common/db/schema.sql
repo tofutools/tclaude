@@ -2943,7 +2943,7 @@ CREATE TABLE chat_members (
 	channel_id  TEXT NOT NULL REFERENCES chat_channels(id) ON DELETE CASCADE,
 	participant TEXT NOT NULL,
 	added_by    TEXT NOT NULL DEFAULT '',
-	added_at    INTEGER NOT NULL,
+	added_at    INTEGER NOT NULL, guest INTEGER NOT NULL DEFAULT 0,
 	PRIMARY KEY(channel_id, participant)
 ) STRICT, WITHOUT ROWID;
 

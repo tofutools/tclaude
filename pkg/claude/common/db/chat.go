@@ -257,6 +257,8 @@ type NewChatChannel struct {
 	Descr     string
 	Private   bool
 	CreatedBy string
+	// Guest: whoever makes it is not in the group (ChatMember.Guest).
+	Guest bool
 	// Limit is how many active channels the group may have, this one
 	// included and its main channel not; 0 for no limit.
 	Limit int
@@ -297,8 +299,8 @@ func CreateChatChannel(in NewChatChannel) (*ChatChannel, error) {
 			return err
 		}
 		if in.Private {
-			if _, err := tx.Exec(`INSERT INTO chat_members (channel_id, participant, added_by, added_at) VALUES (?, ?, ?, ?)`,
-				id, in.CreatedBy, in.CreatedBy, dbTime(now)); err != nil {
+			if _, err := tx.Exec(`INSERT INTO chat_members (channel_id, participant, added_by, added_at, guest) VALUES (?, ?, ?, ?, ?)`,
+				id, in.CreatedBy, in.CreatedBy, dbTime(now), in.Guest); err != nil {
 				return err
 			}
 		}
@@ -801,9 +803,9 @@ type NewChatPost struct {
 	Done bool
 	// Files are stored already. The caller removes them if no post is created.
 	Files []ChatFile
-	// SentFiles tells the files that the sender sent, "" for none. A retry has
-	// it without Files.
-	SentFiles string
+	// HasFiles: the sender sent files. A retry has it without Files, and is not
+	// told from one with other files.
+	HasFiles bool
 }
 
 // sent is a hash of what the sender sent, in the thread that starts at root.
@@ -812,8 +814,8 @@ func (in *NewChatPost) sent(root string) string {
 		return ""
 	}
 	what := fmt.Appendf(nil, "%q %q %q %t", in.Body, root, in.AskedAs, in.Done)
-	if in.SentFiles != "" {
-		what = fmt.Appendf(what, " %q", in.SentFiles)
+	if in.HasFiles {
+		what = fmt.Append(what, " files")
 	}
 	sum := sha256.Sum256(what)
 	return hex.EncodeToString(sum[:])
@@ -832,7 +834,7 @@ func (in *NewChatPost) check() error {
 	case in.Done && in.ReplyTo == "":
 		return chatInvalid("only a reply can mark its thread done")
 	}
-	return CheckChatBody(in.Body, in.SentFiles != "")
+	return CheckChatBody(in.Body, in.HasFiles)
 }
 
 // CheckChatBody refuses what cannot be the text of a post. Only one with files

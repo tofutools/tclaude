@@ -100,16 +100,18 @@ func handleChatPost(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		// Ask names the participant that the thread waits for from now on.
 		Ask  string `json:"ask"`
 		Done bool   `json:"done"`
-		chatSentFiles
+		// AttachmentToken names the files that the dashboard has uploaded.
+		AttachmentToken string `json:"attachment_token"`
 	}
-	if !readChatBody(w, r, &body) {
+	files, ok := readChatPost(w, r, &body)
+	if !ok {
 		return
 	}
-	sentFiles, err := body.check(by)
-	if err != nil {
-		writeChatError(w, err)
+	defer files.finish()
+	if files.token = body.AttachmentToken; !files.check(w, by) {
 		return
 	}
+	var err error
 	var c *db.ChatChannel
 	if strings.HasPrefix(body.Channel, "dm:") && body.Thread == "" {
 		if c, err = resolveChatDirect(by, body.Channel); err != nil {
@@ -155,7 +157,7 @@ func handleChatPost(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		return
 	}
 	if !retry && c.Kind == db.ChatDirect && !c.ReadOnly() {
-		if err := db.CheckChatBody(body.Body, sentFiles != ""); err != nil {
+		if err := db.CheckChatBody(body.Body, files.any()); err != nil {
 			writeChatError(w, err)
 			return
 		}
@@ -173,7 +175,7 @@ func handleChatPost(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	var named []chatParticipant
 	var unresolved []string
 	if !retry {
-		if named, unresolved, err = chatMentions(r, by, body.Body, sentFiles != "", c, nil); err != nil {
+		if named, unresolved, err = chatMentions(r, by, body.Body, files.any(), c, nil); err != nil {
 			writeChatError(w, err)
 			return
 		}
@@ -193,19 +195,14 @@ func handleChatPost(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	if ask.ID != "" && names[ask.ID] == "" {
 		names[ask.ID] = ask.Name
 	}
-	// Last, so that a refused post leaves the sender's upload as it was.
-	var files []db.ChatFile
-	dir := ""
-	if !retry {
-		if files, dir, err = body.store(); err != nil {
-			writeError(w, http.StatusBadRequest, "attachments", err.Error())
-			return
-		}
+	// Last, so that a refused post stores nothing and leaves an upload as it was.
+	if !retry && !files.store(w, by) {
+		return
 	}
 	p, created, err := db.AddChatPost(db.NewChatPost{ChannelID: c.ID, ReplyTo: body.Thread, Author: by.ID, AuthorName: name,
 		Body: body.Body, Key: body.Key, Mentions: ids, Names: names, WaitsFor: ask.ID, AskedAs: body.Ask, Done: body.Done,
-		Files: files, SentFiles: sentFiles})
-	body.settle(dir, created)
+		Files: files.stored, HasFiles: files.any()})
+	files.kept = err == nil && created
 	if err != nil {
 		writeChatError(w, err)
 		return

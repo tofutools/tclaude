@@ -1,84 +1,166 @@
 package agentd
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
+	"io"
+	"mime/multipart"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync/atomic"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/convops"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
-	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
-// Files on a post (docs/chat.md). They are taken, limited, stored and cleaned
-// up as those of ordinary messages are (agent_message_attachment_cleanup.go);
-// whoever can read the post can read them.
+// Files on a post (docs/chat.md). They are taken and limited as notify-human's
+// files are, or from the dashboard as those of its messages. They are stored and
+// cleaned up with the files of ordinary messages
+// (agent_message_attachment_cleanup.go). Whoever can read the post can read them.
 
-// chatSentFiles are the files in a request to post.
-type chatSentFiles struct {
-	// Attachments are the files themselves, as `agent message --attach` sends
-	// them.
-	Attachments []proto.AttachmentPayload `json:"attachments"`
-	// AttachmentToken names what the dashboard has uploaded.
-	AttachmentToken string `json:"attachment_token"`
+// chatFilesMaxBytes bounds a post with its files: as many as notify-human
+// takes, and the post itself.
+const chatFilesMaxBytes = maxNotifyHumanAttachmentBytes + chatBodyMaxBytes
+
+// chatPostFiles are the files of a request to post.
+type chatPostFiles struct {
+	// parts are files that come with the request, behind the post itself.
+	parts *multipart.Reader
+	body  io.ReadCloser
+	// token names an upload of the dashboard.
+	token string
+
+	dir    string
+	stored []db.ChatFile
+	// kept: they are on a post now.
+	kept bool
 }
 
-// check refuses files that cannot be sent. sent tells them from others for a
-// retry. An upload is not told apart: a retry may have uploaded again.
-func (f *chatSentFiles) check(by chatCaller) (sent string, err error) {
-	refuse := func(reason string) (string, error) {
-		return "", &chatRefError{status: http.StatusBadRequest, code: "attachments", message: reason}
+// readChatPost reads a request to post: JSON, or for one with files multipart,
+// with the JSON as its first part.
+func readChatPost(w http.ResponseWriter, r *http.Request, into any) (*chatPostFiles, bool) {
+	files := &chatPostFiles{}
+	if !isMultipart(r) {
+		return files, readChatBody(w, r, into)
 	}
+	files.body = http.MaxBytesReader(w, r.Body, chatFilesMaxBytes)
+	r.Body = files.body
+	parts, err := r.MultipartReader()
+	if err == nil {
+		files.parts = parts
+		var first *multipart.Part
+		if first, err = parts.NextPart(); err == nil && first.FormName() == "post" {
+			return files, decodeChatBody(w, io.LimitReader(first, chatBodyMaxBytes), into)
+		}
+	}
+	writeError(w, http.StatusBadRequest, "invalid_arg", "the first part of a post with files is the post, as JSON")
+	return files, false
+}
+
+func (f *chatPostFiles) any() bool { return f.parts != nil || f.token != "" }
+
+func (f *chatPostFiles) check(w http.ResponseWriter, by chatCaller) bool {
+	refuse := ""
 	switch {
-	case f.AttachmentToken != "" && !by.operator():
-		return refuse("only the dashboard sends an attachment_token")
-	case f.AttachmentToken != "" && len(f.Attachments) > 0:
-		return refuse("send attachments or an attachment_token, not both")
-	case f.AttachmentToken != "":
-		return "upload", nil
-	case len(f.Attachments) == 0:
-		return "", nil
+	case f.token != "" && !by.operator():
+		refuse = "only the dashboard sends an attachment_token"
+	case f.token != "" && f.parts != nil:
+		refuse = "send files or an attachment_token, not both"
 	}
-	if err := validateFedAttachments(f.Attachments); err != nil {
-		return refuse(err.Error())
+	if refuse != "" {
+		writeError(w, http.StatusBadRequest, "attachments", refuse)
 	}
-	sum := sha256.New()
-	for _, a := range f.Attachments {
-		_, _ = fmt.Fprintf(sum, "%q %d ", a.Name, len(a.Data))
-		_, _ = sum.Write(a.Data)
-	}
-	return hex.EncodeToString(sum.Sum(nil)), nil
+	return refuse == ""
 }
 
-// store copies the files into a new folder of the store.
-func (f *chatSentFiles) store() (files []db.ChatFile, dir string, err error) {
-	var stored []db.AgentMessageAttachment
-	switch {
-	case f.AttachmentToken != "":
-		stored, dir, err = consumeOperatorAttachmentBatch(f.AttachmentToken)
-	case len(f.Attachments) > 0:
-		stored, dir, err = storeMessageAttachments(filepath.Join(operatorMessageAttachmentsBase, convops.GenerateUUID()), f.Attachments)
+// store puts the files into a new folder of the store, or answers with a
+// refusal.
+func (f *chatPostFiles) store(w http.ResponseWriter, by chatCaller) bool {
+	if f.token != "" {
+		stored, dir, err := consumeOperatorAttachmentBatch(f.token)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "attachments", err.Error())
+			return false
+		}
+		f.dir = dir
+		for _, a := range stored {
+			f.stored = append(f.stored, db.ChatFile{Filename: a.Filename, ContentType: a.ContentType, SizeBytes: a.SizeBytes, StoragePath: a.StoragePath})
+		}
+		return true
 	}
-	for _, a := range stored {
-		files = append(files, db.ChatFile{Filename: a.Filename, ContentType: a.ContentType, SizeBytes: a.SizeBytes, StoragePath: a.StoragePath})
+	if f.parts == nil {
+		return true
 	}
-	return files, dir, err
+	// Room for one more, before anything is written.
+	if err := checkChatFileQuota(by, 0, 1); err != nil {
+		writeHumanMessageAttachmentQuotaError(w, err)
+		return false
+	}
+	f.dir = filepath.Join(operatorMessageAttachmentsBase, convops.GenerateUUID())
+	if err := os.MkdirAll(f.dir, 0o700); err != nil {
+		writeError(w, http.StatusInternalServerError, "io", "create attachment directory: "+err.Error())
+		return false
+	}
+	var timedOut atomic.Bool
+	stop := humanMessageAttachmentStartUploadTimer(humanMessageAttachmentUploadTimeout, func() {
+		timedOut.Store(true)
+		_ = f.body.Close()
+	})
+	received, err := receiveMultipartNotifyHumanAttachments(f.parts, f.dir)
+	stop()
+	if err != nil {
+		writeNotifyHumanAttachmentUploadError(w, err, timedOut.Load())
+		return false
+	}
+	_ = syncDirectory(f.dir)
+	size := int64(0)
+	for _, a := range received {
+		size += a.SizeBytes
+		f.stored = append(f.stored, db.ChatFile{Filename: a.Filename, ContentType: a.ContentType, SizeBytes: a.SizeBytes, StoragePath: a.StoragePath})
+	}
+	if err := checkChatFileQuota(by, size, len(received)); err != nil {
+		writeHumanMessageAttachmentQuotaError(w, err)
+		return false
+	}
+	return true
 }
 
-// settle removes what is not needed any more: the upload once it is on a post,
-// or the stored copies when there is no new post.
-func (f *chatSentFiles) settle(dir string, created bool) {
-	if dir == "" {
-		return
+// checkChatFileQuota refuses files that would take the agents' files in the chat
+// past the limits. They are the limits of notify-human's files, counted apart,
+// so that neither fills up the other. The operator's own files do not count.
+func checkChatFileQuota(by chatCaller, size int64, files int) error {
+	if by.operator() {
+		return nil
 	}
-	if !created {
-		_ = os.RemoveAll(dir)
-	} else if f.AttachmentToken != "" {
-		_ = removeDaemonStagedAttachmentBatch(filepath.Join(spawnAttachmentsBaseDir(), f.AttachmentToken))
+	used, err := db.ChatFileUsage(by.ID)
+	if err != nil {
+		return fmt.Errorf("check attachment quota: %w", err)
+	}
+	return humanMessageAttachmentLimits.check(
+		attachmentLimits{
+			attachmentBytesPerAgent: used.AuthorBytes, attachmentBytesTotal: used.Bytes,
+			attachmentFilesPerAgent: used.AuthorFiles, attachmentFilesTotal: used.Files,
+		},
+		attachmentLimits{
+			attachmentBytesPerAgent: size, attachmentBytesTotal: size,
+			attachmentFilesPerAgent: int64(files), attachmentFilesTotal: int64(files),
+		})
+}
+
+// finish removes what is not needed any more: the upload once it is on a post,
+// or the stored files when there is no new post.
+func (f *chatPostFiles) finish() {
+	if !f.kept && f.dir != "" {
+		_ = os.RemoveAll(f.dir)
+	} else if f.kept && f.token != "" {
+		_ = removeDaemonStagedAttachmentBatch(filepath.Join(spawnAttachmentsBaseDir(), f.token))
+	}
+	if f.body != nil {
+		// A sender that is still sending reads the answer only then.
+		stop := humanMessageAttachmentStartUploadTimer(humanMessageAttachmentUploadTimeout, func() { _ = f.body.Close() })
+		_, _ = io.Copy(io.Discard, f.body)
+		stop()
 	}
 }
 

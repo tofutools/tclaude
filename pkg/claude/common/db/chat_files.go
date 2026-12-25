@@ -90,3 +90,21 @@ func GetChatFile(postID string, id int64) (*ChatFile, error) {
 	}
 	return &f, nil
 }
+
+// ChatFilesUsed is how much is stored for the agents' posts, and for one
+// author's.
+type ChatFilesUsed struct{ Bytes, Files, AuthorBytes, AuthorFiles int64 }
+
+// ChatFileUsage counts the files on the agents' posts. The operator's do not
+// count.
+func ChatFileUsage(author string) (u ChatFilesUsed, err error) {
+	d, err := Open()
+	if err != nil {
+		return u, err
+	}
+	err = d.QueryRow(`SELECT COALESCE(SUM(f.size_bytes), 0), COUNT(*),
+			COALESCE(SUM(f.size_bytes) FILTER (WHERE p.author = ?1), 0), COUNT(*) FILTER (WHERE p.author = ?1)
+		FROM chat_post_files f JOIN chat_posts p ON p.id = f.post_id WHERE p.author <> ?2`, author, ChatOperator).
+		Scan(&u.Bytes, &u.Files, &u.AuthorBytes, &u.AuthorFiles)
+	return u, err
+}

@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -26,6 +27,31 @@ type chatFile struct {
 
 func (f chatFile) String() string {
 	return fmt.Sprintf("  [file] %s  %s  %s", chatLine(f.Filename), chatLine(f.ContentType), humanSize(f.SizeBytes))
+}
+
+// chatPostWithFiles is the request body of a post with files.
+func chatPostWithFiles(payload map[string]any, paths []string, stderr io.Writer) (data []byte, contentType string, rc int) {
+	files, _, hasDir, rc := expandAttachPaths(paths, stderr)
+	switch {
+	case rc != rcOK:
+		return nil, "", rc
+	case hasDir:
+		fmt.Fprintln(stderr, "Error: attach files, not a folder; pack a folder as one archive first")
+		return nil, "", rcInvalidArg
+	case len(files) > notifyHumanAutoZipFileCount:
+		fmt.Fprintf(stderr, "Error: a post takes at most %d files; pack more as one archive first\n", notifyHumanAutoZipFileCount)
+		return nil, "", rcInvalidArg
+	}
+	post, err := json.Marshal(payload)
+	if err != nil {
+		return nil, "", chatFail(stderr, err)
+	}
+	data, contentType, tooLarge, rc := buildMultipartAttachments(post, files, stderr)
+	if tooLarge {
+		fmt.Fprintf(stderr, "Error: a post's files are at most %d MiB together\n", maxExportArtifactBytes>>20)
+		return nil, "", rcInvalidArg
+	}
+	return data, contentType, rc
 }
 
 type chatFilesParams struct {
