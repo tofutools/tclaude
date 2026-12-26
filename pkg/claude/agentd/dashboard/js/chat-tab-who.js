@@ -2,7 +2,7 @@
 // Steward, as chips in a field that finds them by name.
 
 import { h } from 'preact';
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { StatusDot } from './chat-tab-agents.js';
 import { FilterCombobox } from './filter-combobox.js';
@@ -41,23 +41,34 @@ export function whoItems(snapshot) {
 export const whoAsked = (keys) => ({ members: keys.filter((key) => !key.startsWith(GROUP)), groups: keys.filter((key) => key.startsWith(GROUP)).map((key) => key.slice(GROUP.length)) });
 
 // WhoField has value as chips, the keys of whoItems. One that has gone meanwhile keeps its chip.
-export function WhoField({ snapshot, value, onChange, disabled = false }) {
-  const [query, setQuery] = useState('');
+// onTyped says what is typed there and not chosen.
+export function WhoField({ snapshot, value, onChange, onTyped, disabled = false }) {
+  const [query, setQueryNow] = useState('');
+  const root = useRef(null);
+  const setQuery = (text) => { setQueryNow(text); onTyped?.(text.trim()); };
   const items = useMemo(() => whoItems(snapshot), [snapshot]);
   const by = new Map(items.map((item) => [item.key, item]));
   const left = items.filter(({ key }) => !value.includes(key));
   const nameOf = (key) => by.get(key)?.label || key.replace(GROUP, '');
   const note = ({ count }) => (count === 1 ? 'the 1 in it now' : `all ${count} in it now`);
-  // Backspace in the empty field takes the last one off.
+  // The focus stays in the box when a chip's button goes: on the next one's, or the field.
+  const off = useRef(-1);
+  useEffect(() => {
+    if (off.current < 0) return;
+    const chips = [...root.current.querySelectorAll('.chat-who-off')];
+    (chips[Math.min(off.current, chips.length - 1)] || root.current.querySelector('input')).focus();
+    off.current = -1;
+  }, [value]);
+  // Backspace in the empty field takes the last one off, but not while it is held.
   const onKeyDown = (event) => {
-    if (event.key !== 'Backspace' || event.isComposing || query || !value.length || event.target.tagName !== 'INPUT') return;
+    if (event.key !== 'Backspace' || event.repeat || event.isComposing || query || !value.length || event.target.tagName !== 'INPUT') return;
     event.preventDefault();
     onChange(value.slice(0, -1));
   };
-  return html`<div class="chat-who" onKeyDown=${onKeyDown}>
-    ${value.map((key) => html`<span class="chat-who-chip" key=${key}>${by.get(key)?.lead} ${nameOf(key)}${by.get(key)?.count ? html` <small>${note(by.get(key))}</small>` : ''}
-      <button data-ui-exempt type="button" class="chat-who-off" aria-label=${`Take off ${nameOf(key)}`} disabled=${disabled} onClick=${() => onChange(value.filter((one) => one !== key))}>✕</button></span>`)}
-    <${FilterCombobox} items=${query.trim() ? left : left.slice(0, FIRST)} value=${[]} cap=${FIRST} onQuery=${setQuery} disabled=${disabled}
+  return html`<div class="chat-who" ref=${root} onKeyDown=${onKeyDown}>
+    ${value.map((key, at) => html`<span class="chat-who-chip" key=${key}>${by.get(key)?.lead} ${nameOf(key)}${by.get(key)?.count ? html` <small>${note(by.get(key))}</small>` : ''}
+      <button data-ui-exempt type="button" class="chat-who-off" aria-label=${`Take off ${nameOf(key)}`} disabled=${disabled} onClick=${() => { off.current = at; onChange(value.filter((one) => one !== key)); }}>✕</button></span>`)}
+    <${FilterCombobox} markFirst=${false} items=${query.trim() ? left : left.slice(0, FIRST)} value=${[]} cap=${FIRST} onQuery=${setQuery} disabled=${disabled}
       placeholder="Agents or groups" emptyHint="Nobody goes by that." ariaLabel="Who is in it: agents or groups" onChange=${(keys) => { onChange([...value, ...keys.filter((key) => !value.includes(key))]); }} />
   </div>`;
 }

@@ -31,6 +31,7 @@ export function NewChannelDialog({ snapshot, where: suggested = '', onCreate, on
   const [first] = useState(() => (stewardNow(snapshot) ? [STEWARD] : []));
   const [form, setForm] = useState({ where: suggested === NO_GROUP || groups.includes(suggested) ? suggested : (groups.length === 1 ? groups[0] : ''), name: '', description: '', private: false });
   const [who, setWho] = useState(first);
+  const typed = useRef('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const nameRef = useRef(null);
@@ -39,6 +40,7 @@ export function NewChannelDialog({ snapshot, where: suggested = '', onCreate, on
   const ready = !!form.where && !!form.name.trim();
   const submit = async () => {
     if (busy || !ready) return;
+    if (typed.current) { setError(`“${typed.current}” is not chosen yet: pick it in the list, or clear it.`); return; }
     setBusy(true);
     setError('');
     try {
@@ -65,7 +67,7 @@ export function NewChannelDialog({ snapshot, where: suggested = '', onCreate, on
       <${Input} name="chat-channel-description" value=${form.description} disabled=${busy} placeholder="optional" onInput=${(event) => set({ description: event.target.value })} onKeyDown=${onEnter} /></label>
     ${!alone && html`<${Check} name="chat-channel-private" checked=${form.private} disabled=${busy} onChange=${(event) => set({ private: event.target.checked })}>Private: only you and those you add can read it<//>`}
     <div class="cron-create-row chat-who-row"><span class="cron-create-label">Who is in it</span>
-      <div class="chat-who-side"><${WhoField} snapshot=${snapshot} value=${who} onChange=${setWho} disabled=${busy} />
+      <div class="chat-who-side"><${WhoField} snapshot=${snapshot} value=${who} onChange=${setWho} onTyped=${(text) => { typed.current = text; }} disabled=${busy} />
         <p class="chat-manage-note">${whoNote(form)}</p></div></div>
   <//>`;
 }

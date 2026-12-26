@@ -23,7 +23,7 @@ async function dialog(t, props) {
   const mounted = await harness.mount(harness.html`<${NewChannelDialog} snapshot=${snapshot} onCreate=${async (what) => asked.push(what)} onClose=${() => {}} ...${props} />`);
   const doc = mounted.container.ownerDocument;
   const type = (field, value) => harness.act(() => { field.value = value; field.dispatchEvent(new harness.window.Event('input', { bubbles: true })); });
-  const key = (field, name) => harness.act(() => { const event = new harness.window.Event('keydown', { bubbles: true, cancelable: true }); Object.defineProperty(event, 'key', { value: name }); field.dispatchEvent(event); });
+  const key = (field, name, more = {}) => harness.act(() => { const event = new harness.window.Event('keydown', { bubbles: true, cancelable: true }); for (const [what, value] of Object.entries({ key: name, ...more })) Object.defineProperty(event, what, { value }); field.dispatchEvent(event); });
   const create = () => harness.act(async () => { [...doc.querySelectorAll('button')].find((one) => one.textContent === 'Create').click(); });
   return { harness, mounted, doc, asked, type, key, create, who: () => doc.querySelector('.chat-who input'), chips: () => [...doc.querySelectorAll('.chat-who-chip')].map((one) => one.textContent.replace(/\s+/g, ' ').trim()) };
 }
@@ -46,6 +46,30 @@ test('a channel in no group has the Steward from the start, and whom was chosen'
   await type(doc.querySelector('[name="chat-channel-name"]'), ' plans ');
   await create();
   assert.deepEqual(asked, [{ name: 'plans', description: '', no_group: true, members: ['agt_b'], groups: ['web'] }]);
+  await mounted.unmount();
+});
+
+test('what is typed and not chosen is not left out unsaid, and no key takes somebody by itself', async (t) => {
+  const { harness, mounted, doc, asked, type, key, create, who, chips } = await dialog(t, { where: '/' });
+  await type(doc.querySelector('[name="chat-channel-name"]'), 'plans');
+  await type(who(), 'bob');
+  await key(who(), 'Enter', { ctrlKey: true });
+  await create();
+  assert.deepEqual([asked.length, chips().length], [0, 1]);
+  assert.match(doc.querySelector('#chat-new-channel').textContent, /“bob” is not chosen yet/);
+  await key(who(), 'Enter');
+  assert.equal(chips().length, 2);
+  await key(who(), 'Enter');
+  assert.equal(chips().length, 2, 'a second Enter takes nobody');
+  await key(who(), 'ArrowDown');
+  await key(who(), 'Enter');
+  assert.equal(chips().length, 3, 'with the arrows it does');
+  await key(who(), 'Backspace', { repeat: true });
+  assert.equal(chips().length, 3, 'nor does a held Backspace take them off');
+  await harness.act(() => doc.querySelector('[aria-label="Take off Steward"]').click());
+  assert.equal(doc.activeElement, doc.querySelector('.chat-who-off'), 'the focus stays in the box');
+  await create();
+  assert.equal(asked[0].members.includes('agt_b'), true);
   await mounted.unmount();
 });
 
@@ -124,7 +148,10 @@ test('the Steward is a member by its role, and is taken out as that', async (t) 
   assert.equal(adminItem({ channel: open, id: 'agt_s', name: 'sam', members: guest.members, actions: {} }), null, 'a role is no admin');
   const own = await see(open, { members: [{ id: 'agt_a', name: 'ann', steward: true }], steward: true });
   assert.deepEqual(own.members.filter(({ steward }) => steward).map(({ id, byRole = false }) => [id, byRole]), [['agt_a', false]]);
-  assert.equal((await see(open, { members: [], steward: true })).vacant, true);
+  // As the daemon says it, through the page's own API.
+  const { createChatAPI } = await harness.importDashboardModule('js/chat-tab-api.js');
+  const api = createChatAPI({ fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ channel: open, members: [], pending: [], steward: true }), text: async () => '' }) });
+  assert.equal((await see(open, await api.members('ch_1'))).vacant, true);
 
   const out = []; const said = [];
   const actions = createChatActions({ api: { takeOut: async (_, id) => out.push(id) }, state: { refresh: async () => {} }, notify: (text) => said.push(text) });
