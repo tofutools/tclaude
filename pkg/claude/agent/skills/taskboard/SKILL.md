@@ -153,6 +153,7 @@ comments on it come to you as mail too.
 tclaude agent taskboard add <group> "title" [--ref tcl-a1b2c3|LIN-12|URL] [--next] [--body-file brief.md] [--attach shot.png]…
 tclaude agent taskboard edit tk_… --resolve-ref   # link a Linear (or awb) ref that has no link yet
 tclaude agent taskboard add <group> "title" --assignee <agent>      # starts in progress (assigned); --blocked "why" starts blocked; --done logs finished work
+tclaude agent taskboard assign tk_… --to <agent> --note "First of all, look at the log."   # your words, first in their message and a comment (add --assignee takes --note too)
 tclaude agent taskboard add <group> "title" --thread po_…           # out of a chat thread: the thread then shows the task and its stage
 tclaude agent taskboard attach tk_… <file>…   ;   detach tk_… <name>   # at most 10 files, 4 MiB each
 tclaude agent taskboard move tk_… --top | --before tk_… | --after tk_…
