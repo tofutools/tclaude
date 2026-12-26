@@ -218,7 +218,7 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
     // closeDirect takes a direct message out of the list. When it is the open one, what was
     // open before shows.
     closeDirect: (channel) => orToast(async () => {
-      if (state.open.peek().channel === channel.id) state.back();
+      state.closing(channel.id);
       await api.closeDirect(channel.id, channel.last_seq);
       undoable(`Closed ${channel.name}.`, () => api.openDirect(channel.id));
     }),

@@ -57,10 +57,12 @@ func TestChatDirectList_CloseAndBack(t *testing.T) {
 	assert.Nil(t, shut.Unread)
 	assert.Zero(t, h.marks().ForYou, "no number without a row that it is of")
 
+	require.Equal(t, http.StatusOK, h.call("", http.MethodPost, "/v1/chat/read", map[string]any{"everything": true}).Code)
+
 	require.Equal(t, http.StatusOK, h.directList(map[string]any{"channel": "dm:" + chatAgentID(t, chatAnn)}))
 	back := h.directRow(chatAnn)
 	assert.False(t, back.Closed)
-	assert.Equal(t, row.Unread, back.Unread, "closing read nothing")
+	assert.Equal(t, row.Unread, back.Unread, "neither closing read it, nor marking all as read meanwhile")
 
 	require.Equal(t, http.StatusOK, h.directList(map[string]any{"channel": row.ID, "closed": true}))
 	h.mustPost(chatAnn, "dm:operator", "one more thing")

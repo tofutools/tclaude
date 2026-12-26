@@ -55,7 +55,7 @@ test('the menus have Close for a direct message of one\'s own that is in the lis
   assert.deepEqual(labels(undefined), []);
 });
 
-async function chat(t, { rows, home = false, last = '' }) {
+async function chat(t, { rows, home = false, last = '', more = {} }) {
   const harness = await createPreactHarness(t);
   const { createChatState } = await harness.importDashboardModule('js/chat-tab-state.js');
   const { createChatActions } = await harness.importDashboardModule('js/chat-tab-actions.js');
@@ -67,6 +67,7 @@ async function chat(t, { rows, home = false, last = '' }) {
     history: async (id) => ({ channel: { ...of(id) }, posts: [], more: false }),
     openDirect: async (id) => { calls.push(`open ${id}`); of(id).closed = false; },
     closeDirect: async (id, seq) => { calls.push(`close ${id} ${seq}`); of(id).closed = true; },
+    ...more,
   };
   const live = { isOpen: () => true, start() {}, stop() {} };
   const state = createChatState({ api, live, home, timers: { setTimeout: () => 0, clearTimeout() {} }, remember: { get: () => last, set() {} } });
@@ -95,6 +96,34 @@ test('closing the open one shows what was open before; Undo and opening have it 
   await settled();
   assert.equal(state.open.value.channel, 'ch_a');
   assert.equal(row('ch_a').closed, false, 'by + and the agent, which gives its address');
+});
+
+test('two closed in quick succession stay closed', async (t) => {
+  let answer;
+  const held = new Promise((done) => { answer = done; });
+  const { state, actions, calls, row } = await chat(t, { rows: [direct('a', 1), direct('b', 2)], more: { closeDirect: () => held } });
+  state.show({ channel: 'ch_b' });
+  state.show({ channel: 'ch_a' });
+  const first = actions.closeDirect(row('ch_a'));
+  assert.equal(state.open.value.channel, 'ch_b');
+  const second = actions.closeDirect(row('ch_b'));
+  assert.equal(state.open.value.channel, '', 'not the first one again');
+  answer();
+  await Promise.all([first, second]);
+  assert.deepEqual(calls.filter((one) => one === 'open ch_a').length, 1);
+});
+
+test('one that was closed before it was read opens with the line above what is new', async (t) => {
+  const rows = [direct('a', 1, { closed: true, read_seq: 2, version: 4 })];
+  const posts = [1, 2, 3, 4].map((seq) => ({ id: `po_${seq}`, seq, version: seq, author: 'agt_a', body: `p${seq}`, created_at: hour(1) }));
+  const { state } = await chat(t, { rows, more: {
+    history: async () => ({ channel: { ...rows[0] }, posts, more: false }),
+    openDirect: () => new Promise(() => {}), // slower than the posts
+    read: async () => ({ ...rows[0], read_seq: 4 }),
+  } });
+  state.show({ channel: 'ch_a' });
+  await settled();
+  assert.deepEqual(state.fresh.value, { after: 2, upTo: 4 });
 });
 
 test('one that another window closes stays closed here, though it is open', async (t) => {
