@@ -3138,3 +3138,5 @@ func ForgetDeliveryStateForTest() {
 	flushDebounce = map[string]time.Time{}
 	flushDebounceMu.Unlock()
 }
+
+func TellOfGroupLinksForTest() (bool, error) { return tellOfGroupLinks() }
