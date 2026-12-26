@@ -11,7 +11,7 @@ const news = { ...bugs, id: 'ch_3', name: 'news', unread: { posts: 1, named: 0 }
 const direct = { id: 'dm_1', kind: 'direct', group: '', name: 'ann', address: 'dm:agt_a', private: true, version: 1, last_seq: 1, read_seq: 1 };
 const memory = () => { const kept = new Map(); return { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value), removeItem: (key) => kept.delete(key) }; };
 
-async function setup(t, { store = memory(), prefs = memory(), question = false, away = false } = {}) {
+async function setup(t, { store = memory(), prefs = memory(), question = false, away = false, members = [], lost = false } = {}) {
   const harness = await createPreactHarness(t);
   const [{ PhoneChat }, { createChatState }, { createChatActions }, { phonePage }, { PhoneSheetHost }, { loadMarkdownParser }] = await Promise.all([
     'phone-chat-island', 'chat-tab-state', 'chat-tab-actions', 'phone-page', 'phone-sheet', 'markdown-model',
@@ -21,10 +21,11 @@ async function setup(t, { store = memory(), prefs = memory(), question = false, 
   const rows = [bugs, news, web, direct].map((row) => ({ ...row }));
   const posts = [post(1, question ? { state: { thread: 'po_1', replies: 0, version: 1, waits_for: { id: 'operator', name: 'operator' } } } : {}), post(2, { state: { thread: 'po_2', replies: 1, version: 2 } }), post(3, { author: 'operator', author_name: 'operator' })];
   const api = {
-    channels: async () => rows,
-    history: async (id) => ({ channel: rows.find((row) => row.id === id) || { id, address: id, kind: 'direct', version: 0, last_seq: 0 }, posts: id === 'ch_1' ? posts : [], more: false }),
+    channels: async () => { if (lost) throw new Error('no answer'); return rows; },
+    history: async (id) => { if (lost) throw new Error('no answer'); return { channel: rows.find((row) => row.id === id) || { id, address: id, kind: 'direct', version: 0, last_seq: 0 }, posts: id === 'ch_1' ? posts : [], more: false }; },
     thread: async (id) => ({ channel: rows[2], first: posts.find((entry) => entry.id === id), posts: [post(4, { thread: id, body: 'a reply' })], more: false }),
     waiting: async () => ({ rows: [], more: false }),
+    members: async () => members,
     read: async (what) => {
       calls.push(['read', what]);
       const row = rows[2];
@@ -55,7 +56,7 @@ async function setup(t, { store = memory(), prefs = memory(), question = false, 
   const row = (name) => [...root.querySelectorAll('.phone-chat-row')].find((entry) => entry.querySelector('.phone-chat-name')?.textContent.trim() === name);
   const postRow = (id) => root.querySelector(`.chat-post[data-post="${id}"]`);
   const tick = async () => { await harness.act(() => ticks.pop()()); await settle(); };
-  return { harness, root, state, calls, phonePage, tap, row, postRow, settle, tick, mounted, store, prefs, rows, posts, said };
+  return { harness, root, state, calls, phonePage, tap, row, postRow, settle, tick, mounted, store, prefs, rows, posts, said, snapshot };
 }
 
 test('Home shows what waits, what is new, and folds a group to what is new', async (t) => {
@@ -261,5 +262,55 @@ test('new answers in a channel\'s threads are one tap away', async (t) => {
   await tap(row('web'));
   await tap([...root.querySelectorAll('.phone-chat-agent button')].find((button) => /1 new for you/.test(button.textContent)));
   assert.equal(state.open.value.thread, 'po_2');
+  await mounted.unmount();
+});
+
+test('ⓘ shows who is in a channel and what they do, and leads to them', async (t) => {
+  const { harness, root, row, tap, state, settle, mounted, phonePage, snapshot } = await setup(t, { members: [{ id: 'agt_g', name: 'guest', guest: true }] });
+  await tap(row('web'));
+  assert.ok(root.querySelector('.chat-post .chat-dot'), 'what the author does, at the name');
+  const about = phonePage.value.actions.find(({ key }) => key === 'about');
+  await harness.act(() => about.onClick());
+  await settle();
+  const names = () => [...root.querySelectorAll('.phone-chat-about .chat-member-name strong')].map((name) => name.textContent);
+  assert.deepEqual(names(), ['ann'], 'a guest that is gone is only found by its name');
+  assert.match(root.querySelector('.chat-member').textContent, /online/);
+  // The sheet stays, and follows.
+  await harness.act(() => { snapshot.value = { ...snapshot.value, agents: snapshot.value.agents.map((agent) => (agent.agent_id === 'agt_a' ? { ...agent, state: { status: 'working' } } : agent)) }; });
+  assert.match(root.querySelector('.chat-member').textContent, /working/);
+  await harness.act(() => { snapshot.value = { ...snapshot.value, agents: [...snapshot.value.agents, { agent_id: 'agt_g', title: 'guest', online: true, state: { status: 'idle' } }] }; });
+  const guest = [...root.querySelectorAll('.chat-member')].find((row) => row.querySelector('strong').textContent === 'guest');
+  assert.equal(guest.querySelector('.chat-member-does').textContent, 'guest · idle', 'the head counts the group, so a guest is marked');
+  await tap([...root.querySelectorAll('.chat-member-row')].find((row) => row.querySelector('strong').textContent === 'ann'));
+  await tap([...root.querySelectorAll('.chat-member-acts button')].find((button) => button.textContent === 'Message'));
+  assert.equal(state.open.value.channel, 'dm_1');
+  await mounted.unmount();
+});
+
+test('More… in the members leaves the sheet for the menu to replace, so that Back keeps working', async (t) => {
+  const { harness, root, row, tap, settle, mounted, phonePage, snapshot } = await setup(t);
+  const [{ setAgentMenuOpener }, { phoneSheet }] = await Promise.all(['phone-hold', 'phone-sheet'].map((name) => harness.importDashboardModule(`js/${name}.js`)));
+  const opened = [];
+  setAgentMenuOpener((agent) => opened.push([agent, !!phoneSheet.peek()]));
+  await tap(row('web'));
+  await harness.act(() => { snapshot.value = { ...snapshot.value }; });
+  await harness.act(() => phonePage.value.actions.find(({ key }) => key === 'about').onClick());
+  await settle();
+  await tap(root.querySelector('.chat-member-row'));
+  await tap([...root.querySelectorAll('.chat-member-acts button')].find((button) => button.textContent === 'More…'));
+  assert.deepEqual(opened, [[{ agentId: 'agt_a', name: 'ann' }, true]]);
+  assert.ok(phoneSheet.peek(), 'still there until the menu takes its place');
+  setAgentMenuOpener(null);
+  await mounted.unmount();
+});
+
+test('ⓘ works in a thread whose channel has not loaded', async (t) => {
+  const { harness, root, state, settle, mounted, phonePage } = await setup(t, { lost: true });
+  await harness.act(() => state.show({ channel: 'ch_1', thread: 'po_2' }));
+  await settle();
+  assert.equal(state.channel.value, null);
+  await harness.act(() => phonePage.value.actions.find(({ key }) => key === 'about').onClick());
+  await settle();
+  assert.deepEqual([...root.querySelectorAll('.phone-chat-about h3')].map((title) => title.textContent), ['In this thread 1', 'In the channel 1']);
   await mounted.unmount();
 });
