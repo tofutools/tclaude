@@ -9,6 +9,14 @@ import { test, expect, devices } from '@playwright/test';
 test.use({ viewport: { width: 1440, height: 860 }, actionTimeout: 15000 });
 test.describe.configure({ timeout: 60000 });
 
+// The seeded group's other channels are in the list: a group starts folded, as in Groups.
+test.beforeEach(async ({ page, baseURL }) => {
+  for (const key of ['tclaude.dash.group.webshop', 'tclaude.dash.groups.fused.subgroups.webshop']) {
+    const answer = await page.request.post('/api/dashboard/prefs', { headers: { Origin: new URL(baseURL).origin }, data: { key, value: '1' } });
+    expect(answer.ok()).toBe(true);
+  }
+});
+
 const channel = (page, name) => page.locator('.chat-channel').filter({ has: page.locator('.chat-channel-name').getByText(name, { exact: true }) });
 const scroll = (page) => page.locator('.chat-channel-pane .chat-scroll');
 const chip = (page) => page.locator('.chat-thread-chip[data-waits="you"]');
@@ -584,6 +592,38 @@ test('a channel is renamed, added to, archived and opened again', async ({ page 
   await page.getByRole('button', { name: 'Open it again' }).click();
   await expect(field(page)).toBeEditable();
   await expect(page.locator('.chat-group .chat-channel').filter({ hasText: 'trial-two' })).toBeVisible();
+});
+
+test('a group folds here and in Groups together, also on another page, until that is switched off', async ({ page, context }) => {
+  await open(page, 'webshop');
+  const groups = await context.newPage();
+  await groups.goto('/groups');
+  const box = groups.locator('.group-box[data-group-key="webshop"]');
+  await expect(box).toHaveClass(/\bopen\b/);
+  await expect(channel(page, 'design')).toBeVisible();
+
+  await channel(page, 'webshop').focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(channel(page, 'webshop')).toHaveAttribute('aria-expanded', 'false');
+  await expect(channel(page, 'design')).toHaveCount(0);
+  await expect(box).not.toHaveClass(/\bopen\b/);
+  await box.locator('.group-toggle').first().click();
+  await expect(channel(page, 'design')).toBeVisible();
+
+  const sync = page.getByRole('button', { name: 'Fold together with the Groups tab' });
+  await sync.click();
+  await page.locator('.chat-tree-row').filter({ has: channel(page, 'webshop') }).locator('.chat-tree-fold').click();
+  await expect(channel(page, 'design')).toHaveCount(0);
+  await expect(box).toHaveClass(/\bopen\b/);
+  // The open one stays in sight, and nothing unfolds for it.
+  await page.goto('/chat/waiting');
+  await page.getByLabel('Jump to a channel or an agent').fill('design');
+  await page.locator('.chat-found .chat-channel').first().click();
+  await expect(channel(page, 'design')).toHaveAttribute('aria-current', 'page');
+  await expect(channel(page, 'releases')).toHaveCount(0);
+  await sync.click();
+  await expect(channel(page, 'releases')).toBeVisible();
+  await groups.close();
 });
 
 test('reading along: off at first, then what the operator is not in, to read only', async ({ page }) => {

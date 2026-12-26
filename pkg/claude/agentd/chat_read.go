@@ -83,8 +83,12 @@ func addChatUnread(by chatCaller, rows []chatChannelJSON) error {
 		return err
 	}
 	var in db.ChatPlaces
+	var muted map[string]db.ChatMute
 	if by.operator() {
 		if in, err = db.ChatPlacesOf(by.ID); err != nil {
+			return err
+		}
+		if muted, err = db.ChatMutedChannels(); err != nil {
 			return err
 		}
 	}
@@ -92,6 +96,9 @@ func addChatUnread(by chatCaller, rows []chatChannelJSON) error {
 		// An agent's list has only what it can read.
 		if by.operator() {
 			rows[i].Along = chatAlongRow(rows[i], in)
+			if m, ok := muted[rows[i].ID]; ok {
+				rows[i].Mute = new(chatMuteView(m))
+			}
 		}
 		if rows[i].Along != "" {
 			continue

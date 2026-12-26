@@ -10,6 +10,14 @@ import { test, expect } from '@playwright/test';
 
 test.use({ viewport: { width: 1440, height: 860 }, actionTimeout: 15000 });
 
+// The seeded group's other channels are in the list: a group starts folded, as in Groups.
+test.beforeEach(async ({ page, baseURL }) => {
+  for (const key of ['tclaude.dash.group.webshop', 'tclaude.dash.groups.fused.subgroups.webshop']) {
+    const answer = await page.request.post('/api/dashboard/prefs', { headers: { Origin: new URL(baseURL).origin }, data: { key, value: '1' } });
+    expect(answer.ok()).toBe(true);
+  }
+});
+
 const channel = (page, name) => page.locator('.chat-channel').filter({ has: page.locator('.chat-channel-name').getByText(name, { exact: true }) });
 const field = (page, pane = 'channel') => page.locator(`.chat-${pane}-pane .chat-composer:not(.chat-edit) textarea`);
 

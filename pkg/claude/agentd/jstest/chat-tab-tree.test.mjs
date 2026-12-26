@@ -1,0 +1,113 @@
+// js/chat-tab-tree.js: the groups in the chat's list as a tree, and what is folded in it.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createPreactHarness } from './preact-harness.mjs';
+
+const main = (group, posts = 0, named = 0) => ({ id: `ch_${group}`, kind: 'main', group, name: group, unread: { posts, named } });
+const topic = (group, name, posts = 0, named = 0) => ({ id: `ch_${group}_${name}`, kind: 'topic', group, name, unread: { posts, named } });
+const memory = (kept = {}) => ({ kept, getItem: (key) => kept[key] ?? null, setItem(key, value) { kept[key] = String(value); this.told?.(key, String(value)); }, mergeItem(key, patch) { this.setItem(key, JSON.stringify({ ...JSON.parse(kept[key] || '{}'), ...patch })); }, syncItem(key, value) { kept[key] = value; }, watch(fn) { this.told = fn; return () => { this.told = null; }; } });
+const OPEN = 'tclaude.dash.group.';
+const SUB = 'tclaude.dash.groups.fused.subgroups.';
+
+const groups = [{ name: 'shop', members: [{}] }, { name: 'api', parent: 'shop' }, { name: 'old', archived: true }, { name: 'left', parent: 'old' }, { name: 'empty' }, { name: 'db', parent: 'api' }];
+const channels = [main('left'), main('db', 2, 1), topic('api', 'keys', 1, 1), main('api'), main('shop', 5, 2), topic('shop', 'plan'), topic('gone', 'x')];
+
+async function load(t) {
+  const harness = await createPreactHarness(t);
+  return { harness, ...await harness.importDashboardModule('js/chat-tab-tree.js') };
+}
+const shape = (nodes) => nodes.map((node) => [node.group, ...(node.children.length ? [shape(node.children)] : [])]);
+const names = (rows) => rows.map(({ depth, node, channel, hidden }) => `${'-'.repeat(depth)}${channel?.name || node.group}${hidden?.posts ? ` ${hidden.posts}/${hidden.named}` : ''}`);
+
+test('groups stand as in the Groups tab, and only where there is a channel to see', async (t) => {
+  const { groupNodes } = await load(t);
+  assert.deepEqual(shape(groupNodes({ channels, groups, prefs: memory() })), [['shop', [['api', [['db']]]]], ['old', [['left']]], ['gone']], 'an archived parent has a row, an empty group none');
+  const ordered = memory({ 'tclaude.dash.groupOrder': '["old","shop"]' });
+  assert.deepEqual(shape(groupNodes({ channels, groups, prefs: ordered })).map(([name]) => name), ['old', 'shop', 'gone']);
+  const loop = [{ name: 'shop', parent: 'api' }, { name: 'api', parent: 'shop' }];
+  assert.equal(groupNodes({ channels: [main('shop'), main('api')], groups: loop, prefs: memory() }).length, 1, 'a circle ends');
+});
+
+test('a folded row says what is new under it, and the open channel stays in sight', async (t) => {
+  const { groupNodes, treeRows } = await load(t);
+  const [shop] = groupNodes({ channels, groups, prefs: memory() });
+  const rows = (open, current) => names(treeRows(shop, { isOpen: ({ group }) => open.includes(group), current }));
+  assert.deepEqual(rows([]), ['shop 3/2'], 'its own is not in the sum');
+  assert.deepEqual(rows(['shop']), ['shop', '-plan', '-api 3/2']);
+  assert.deepEqual(rows(['shop', 'api']), ['shop', '-plan', '-api', '--keys', '--db']);
+  assert.deepEqual(rows([], 'ch_db'), ['shop 1/1', '-db'], 'what the open one has is said on its own row');
+  assert.deepEqual(rows(['shop'], 'ch_api_keys'), ['shop', '-plan', '-api 2/1', '--keys']);
+});
+
+test('folding is the Groups tab’s, or the chat’s own from what is folded then', async (t) => {
+  const { createFolds, groupNodes } = await load(t);
+  const prefs = memory({ [`${OPEN}shop`]: '1' });
+  let redrawn = 0;
+  const folds = createFolds({ prefs, Channel: null, redraw: () => { redrawn += 1; } });
+  const roots = groupNodes({ channels, groups, prefs });
+  const [shop, old, gone] = roots;
+  assert.equal(folds.isOpen(shop), false, 'open there, but its subgroups are folded');
+  assert.equal(folds.isOpen(old), false);
+  folds.setOpen(shop, true);
+  assert.deepEqual([folds.isOpen(shop), prefs.kept[`${SUB}shop`], redrawn], [true, '1', 1]);
+  folds.setSynced(false, roots);
+  assert.equal(folds.isOpen(shop), true, 'as it was');
+  folds.setOpen(shop, false);
+  folds.setOpen(gone, true);
+  assert.deepEqual([folds.isOpen(shop), folds.isOpen(gone), prefs.kept[`${OPEN}shop`], redrawn], [false, true, '1', 1], 'the Groups tab keeps its own');
+  let read = 0;
+  prefs.refreshAll = async (matches) => { await null; read += 1; prefs.kept[`${OPEN}shop`] = '0'; return matches(`${OPEN}shop`); };
+  folds.setSynced(true, roots);
+  assert.equal(folds.isOpen(shop), true);
+  await new Promise((done) => { setTimeout(done); });
+  assert.deepEqual([read, folds.isOpen(shop)], [1, false], 'and what another page folded meanwhile is read');
+});
+
+test('pages of the same browser fold together', async (t) => {
+  const { createFolds, groupNodes } = await load(t);
+  const pages = [];
+  class Channel {
+    constructor() { pages.push(this); }
+    postMessage(data) { for (const page of pages) if (page !== this) page.onmessage({ data }); }
+    close() { pages.splice(pages.indexOf(this), 1); }
+  }
+  const doc = new EventTarget();
+  const make = () => { const prefs = memory(); const page = { prefs, drawn: 0 }; page.folds = createFolds({ prefs, doc, Channel, redraw: () => { page.drawn += 1; } }); page.stop = page.folds.start(); return page; };
+  const [one, two] = [make(), make()];
+  const [shop] = groupNodes({ channels, groups, prefs: one.prefs });
+  one.folds.setOpen(shop, true);
+  assert.equal(two.folds.isOpen(shop), true);
+  assert.ok(two.drawn > 0, 'and its Groups tab is drawn again');
+  one.prefs.setItem('tclaude.dash.group.offline.shop', '1');
+  assert.equal(two.prefs.getItem('tclaude.dash.group.offline.shop'), null, 'nothing else goes over');
+  two.folds.setSynced(false, [shop]);
+  assert.equal(one.folds.synced(), false);
+  one.prefs.setItem(`${OPEN}shop`, '0');
+  assert.equal(two.prefs.getItem(`${OPEN}shop`), '1', 'off: each Groups tab is by itself');
+  one.stop();
+  two.stop();
+  assert.equal(pages.length, 0);
+});
+
+test('left and right fold, unfold and go through the tree', async (t) => {
+  const { harness } = await load(t);
+  const { ChannelList } = await harness.importDashboardModule('js/chat-tab-list.js');
+  const { createFolds } = await harness.importDashboardModule('js/chat-tab-tree.js');
+  const prefs = memory();
+  const folds = createFolds({ prefs, Channel: null, redraw: () => {} });
+  const { container: root, unmount } = await harness.mount(harness.html`<${ChannelList} list=${{ phase: 'ready', channels }} current="" waiting=${0} online=${new Set()} hrefOf=${(id) => id} onOpen=${() => {}} snapshot=${{ groups, agents: [] }} folds=${folds} prefs=${prefs} />`);
+  const rows = () => [...root.querySelectorAll('[role="treeitem"]')];
+  const text = () => rows().map((row) => `${row.getAttribute('aria-level')} ${row.querySelector('.chat-channel-name').textContent} ${row.getAttribute('aria-expanded')}`);
+  const press = async (name) => { await harness.act(() => harness.window.document.activeElement.dispatchEvent(Object.assign(new harness.window.Event('keydown', { bubbles: true, cancelable: true }), { key: name }))); return harness.window.document.activeElement.querySelector('.chat-channel-name').textContent; };
+  assert.deepEqual(text(), ['1 shop false', '1 old false', '1 gone false']);
+  assert.match(rows()[0].getAttribute('aria-label'), /new posts, 4 new for you, 2 in what is folded here/);
+  rows()[0].focus();
+  await press('ArrowRight');
+  assert.deepEqual(text(), ['1 shop true', '2 plan null', '2 api false', '1 old false', '1 gone false']);
+  assert.equal(await press('ArrowRight'), 'plan');
+  assert.equal(await press('ArrowDown'), 'api');
+  assert.equal(await press('ArrowLeft'), 'shop', 'from a folded one to the one above it in the tree');
+  await press('ArrowLeft');
+  assert.equal(rows().length, 3);
+  await unmount();
+});
