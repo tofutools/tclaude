@@ -76,6 +76,9 @@ function Answers({ onConfirm, onMissing }) {
   return html`<span ref=${box} class="chat-words-buttons"><${Button} size="sm" variant="success" onClick=${onConfirm}>✓ Confirm<//><${Button} size="sm" onClick=${onMissing}>Not yet<//></span>`;
 }
 
+// Without words nobody would be told.
+const NOT_YET = 'Not done yet.';
+
 // Proposed is on the post, in its channel and in its thread. In Waiting for you it is bare:
 // the row says the rest.
 export function Proposed({ thread, id, actions = null, bare = false }) {
@@ -84,6 +87,6 @@ export function Proposed({ thread, id, actions = null, bare = false }) {
   return html`<div class=${bare ? 'chat-proposed-bare' : 'chat-proposed'} role="group" aria-label="Is it done?">
     ${!bare && html`<strong>Done?</strong> <span>${thread.proposed.by.name} thinks so</span>`}
     ${actions && !missing && html`<${Answers} onConfirm=${() => actions.confirm(id)} onMissing=${() => setMissing(true)} />`}
-    ${actions && missing && html`<${WordsLine} label="What is missing" placeholder="What is missing (can stay empty)" send="Not yet" look="primary" onCancel=${() => setMissing(false)} onSend=${(text) => actions.setDone(id, false, text)} />`}
+    ${actions && missing && html`<${WordsLine} label="What is missing" placeholder="What is missing" send="Not yet" look="primary" onCancel=${() => setMissing(false)} onSend=${(text) => actions.setDone(id, false, text || NOT_YET)} />`}
   </div>`;
 }
