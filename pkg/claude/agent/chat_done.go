@@ -1,0 +1,101 @@
+package agent
+
+import (
+	"fmt"
+	"io"
+	"net/http"
+
+	"github.com/GiGurra/boa/pkg/boa"
+	"github.com/google/uuid"
+	"github.com/spf13/cobra"
+
+	"github.com/tofutools/tclaude/pkg/common"
+)
+
+// Closing a thread, proposing it as done for somebody else to confirm, and opening it again.
+
+type chatDoneParams struct {
+	Thread  string `pos:"true" help:"Any post in the thread (po_…)"`
+	Text    string `pos:"true" optional:"true" help:"An answer in the thread that goes with it, such as what was done"`
+	Propose bool   `long:"propose" help:"Do not close it: say that it is done, for whoever began the thread to confirm"`
+	Ask     string `long:"ask" optional:"true" help:"With --propose: who confirms instead (name, agent id, or operator)"`
+	JSON    bool   `long:"json" help:"Print as JSON"`
+}
+
+func chatDoneCmd() *cobra.Command {
+	return boa.CmdT[chatDoneParams]{
+		Use: "done", Short: "Mark a thread done, or with --propose let whoever began it confirm that it is",
+		Long: "Marks a thread done. Whoever can post in the channel can. It waits for nobody afterwards.\n\n" +
+			"With --propose it stays open until it is confirmed: use that for what somebody else reported or asked for. Whoever began " +
+			"the thread confirms; for a thread of your own the one that the text names, or else the last other one who wrote in it.",
+		ParamEnrich: common.DefaultParamEnricher(),
+		RunFunc: func(p *chatDoneParams, _ *cobra.Command, _ []string) {
+			if p.Ask != "" && !p.Propose {
+				fmt.Fprintln(cliStderr, "Error: --ask goes with --propose")
+				chatExit(rcInvalidArg)
+				return
+			}
+			body := map[string]any{"done": true, "body": p.Text}
+			if p.Propose {
+				body = map[string]any{"propose": true, "ask": p.Ask, "body": p.Text}
+			}
+			chatExit(runChatThreadState(p.Thread, body, p.JSON, cliStdout, cliStderr))
+		},
+	}.ToCobra()
+}
+
+type chatConfirmParams struct {
+	Thread string `pos:"true" help:"Any post in the thread (po_…)"`
+	Text   string `pos:"true" optional:"true" help:"An answer in the thread that goes with it"`
+	JSON   bool   `long:"json" help:"Print as JSON"`
+}
+
+func chatConfirmCmd() *cobra.Command {
+	return boa.CmdT[chatConfirmParams]{
+		Use: "confirm", Short: "Confirm that a thread is done, as somebody proposed",
+		Long:        "Closes a thread that somebody proposed as done. When it is not done, say what is missing: chat reopen <po_…> \"…\".",
+		ParamEnrich: common.DefaultParamEnricher(),
+		RunFunc: func(p *chatConfirmParams, _ *cobra.Command, _ []string) {
+			chatExit(runChatThreadState(p.Thread, map[string]any{"done": true, "confirm": true, "body": p.Text}, p.JSON, cliStdout, cliStderr))
+		},
+	}.ToCobra()
+}
+
+type chatReopenParams struct {
+	Thread string `pos:"true" help:"Any post in the thread (po_…)"`
+	Text   string `pos:"true" optional:"true" help:"What is missing: an answer in the thread, which reaches who thought it was done"`
+	JSON   bool   `long:"json" help:"Print as JSON"`
+}
+
+func chatReopenCmd() *cobra.Command {
+	return boa.CmdT[chatReopenParams]{
+		Use: "reopen", Short: "Open a thread again, or say that it is not done yet",
+		Long:        "Opens a thread that is done, or that somebody proposed as done. Without a text nobody is told.",
+		ParamEnrich: common.DefaultParamEnricher(),
+		RunFunc: func(p *chatReopenParams, _ *cobra.Command, _ []string) {
+			chatExit(runChatThreadState(p.Thread, map[string]any{"done": false, "body": p.Text}, p.JSON, cliStdout, cliStderr))
+		},
+	}.ToCobra()
+}
+
+func runChatThreadState(thread string, body map[string]any, asJSON bool, stdout, stderr io.Writer) int {
+	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
+		return rc
+	}
+	body["thread"], body["key"] = thread, uuid.NewString()
+	var t chatThread
+	if err := DaemonRequest(http.MethodPatch, "/v1/chat/threads", body, &t, DaemonOpts{}); err != nil {
+		return chatFail(stderr, err)
+	}
+	switch {
+	case asJSON:
+		return printJSON(stdout, t)
+	case t.Done:
+		fmt.Fprintf(stdout, "The thread %s is done.\n", t.Thread)
+	case t.Proposed != nil:
+		fmt.Fprintf(stdout, "The thread %s is proposed as done; %s confirms.\n", t.Thread, chatLine(t.Proposed.To.Name))
+	default:
+		fmt.Fprintf(stdout, "The thread %s is open.\n", t.Thread)
+	}
+	return rcOK
+}

@@ -38,7 +38,8 @@ type chatLastAnswerJSON struct {
 	Files      []string `json:"files,omitempty"`
 }
 
-// handleChatThreadList lists the open threads, or with ?state=done the done ones, the
+// handleChatThreadList lists the open threads, with ?state=proposed those of them that are
+// proposed as done, or with ?state=done the done ones, the
 // newest first: those in ?channel=, or in all channels that the caller can read. For the
 // operator these are the ones they are in, and with ?along=1 the others too. ?before= is
 // next of the page before. Read-only channels are among them.
@@ -59,10 +60,12 @@ func chatThreadList(r *http.Request, by chatCaller) (map[string]any, error) {
 	page := db.ChatThreadPage{Limit: chatThreadListDefault, Before: q.Get("before")}
 	switch q.Get("state") {
 	case "", "open":
+	case "proposed":
+		page.Proposed = true
 	case "done":
 		page.Done = true
 	default:
-		return nil, invalid("state is open or done")
+		return nil, invalid("state is open, proposed or done")
 	}
 	if s := q.Get("limit"); s != "" {
 		n, err := strconv.Atoi(s)

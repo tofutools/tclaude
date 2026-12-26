@@ -150,6 +150,8 @@ func serveChatLive(w http.ResponseWriter, r *http.Request, _ chatCaller) {
 type dashboardChat struct {
 	// Waiting is how many open threads wait for the operator.
 	Waiting int `json:"waiting"`
+	// Confirm is how many threads the operator is to confirm as done.
+	Confirm int `json:"confirm"`
 	// ClickOpensThread is chat.click_opens_thread, with every snapshot so that a change
 	// needs no reload.
 	ClickOpensThread bool `json:"click_opens_thread,omitempty"`
@@ -166,5 +168,9 @@ func collectChatSnapshot(cfg *config.Config) *dashboardChat {
 	if err != nil {
 		slog.Debug("snapshot: counting the chat threads that wait for the operator failed", "error", err)
 	}
-	return &dashboardChat{Waiting: waiting, ClickOpensThread: cfg.ChatClickOpensThread(), chatNewsJSON: chatNews.read(waiting)}
+	confirm, err := db.CountChatProposals(db.ChatOperator)
+	if err != nil {
+		slog.Debug("snapshot: counting the chat threads that the operator is to confirm failed", "error", err)
+	}
+	return &dashboardChat{Waiting: waiting, Confirm: confirm, ClickOpensThread: cfg.ChatClickOpensThread(), chatNewsJSON: chatNews.read(waiting+confirm)}
 }

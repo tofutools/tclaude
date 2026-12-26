@@ -210,6 +210,16 @@ tclaude agent chat done po_12ab34cd                                         # wa
 tclaude agent chat post ch:web/main --thread po_12ab34cd "Green it is." --done   # when the outcome is news to the others
 ```
 
+A thread that somebody else began, to report or ask for something, you do not close yourself.
+Propose it as done, in one command with what you did, and they confirm:
+
+```bash
+tclaude agent chat done po_56ef78ab --propose "Fixed in #12: the button is on the left."
+```
+
+When a notice says that you confirm, look whether it is done, then
+`tclaude agent chat confirm po_…`, or `tclaude agent chat reopen po_… "what is missing"`.
+
 ## Read more
 
 `chat status` names the command for each thing that waits. To look around yourself:

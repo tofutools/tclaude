@@ -31,6 +31,13 @@ type chatThread struct {
 	UpdatedBy string     `json:"updated_by,omitempty"`
 	UpdatedAt string     `json:"updated_at,omitempty"`
 	Version   int64      `json:"version,omitempty"`
+	// Proposed: By thinks that it is done, and To is to confirm it.
+	Proposed *struct {
+		By   chatNamed `json:"by"`
+		To   chatNamed `json:"to"`
+		Post string    `json:"post"`
+		At   string    `json:"at"`
+	} `json:"proposed,omitempty"`
 }
 
 func (t chatThread) String() string {
@@ -46,6 +53,9 @@ func (t chatThread) String() string {
 	}
 	if t.WaitsFor != nil {
 		out += "  waits for " + chatLine(t.WaitsFor.Name)
+	}
+	if t.Proposed != nil {
+		out += fmt.Sprintf("  done? %s thinks so, %s confirms", chatLine(t.Proposed.By.Name), chatLine(t.Proposed.To.Name))
 	}
 	return out
 }
@@ -277,7 +287,7 @@ func runChatUnread(p *chatUnreadParams, stdout, stderr io.Writer) int {
 
 func chatWaitingCmd() *cobra.Command {
 	return boa.CmdT[chatWaitingParams]{
-		Use: "waiting", Short: "List the threads that wait for somebody's answer, the longest waiting first",
+		Use: "waiting", Short: "List the threads that wait for somebody's answer, the longest waiting first, and those to confirm as done",
 		ParamEnrich: common.DefaultParamEnricher(),
 		RunFunc: func(p *chatWaitingParams, _ *cobra.Command, _ []string) {
 			chatExit(runChatWaiting(p, cliStdout, cliStderr))
@@ -304,7 +314,14 @@ func runChatWaiting(p *chatWaitingParams, stdout, stderr io.Writer) int {
 			// Question is an answer in the thread that asks and gives options.
 			Question *chatPost `json:"question,omitempty"`
 		} `json:"waiting"`
-		More bool `json:"more"`
+		More    bool `json:"more"`
+		Confirm []struct {
+			chatThread
+			Channel  chatChannel `json:"channel"`
+			First    chatPost    `json:"first"`
+			Proposal *chatPost   `json:"proposal,omitempty"`
+		} `json:"confirm"`
+		ConfirmMore bool `json:"confirm_more"`
 	}
 	if err := DaemonGet("/v1/chat/waiting?"+q.Encode(), &out); err != nil {
 		return chatFail(stderr, err)
@@ -312,7 +329,7 @@ func runChatWaiting(p *chatWaitingParams, stdout, stderr io.Writer) int {
 	if p.JSON {
 		return printJSON(stdout, out)
 	}
-	if len(out.Waiting) == 0 {
+	if len(out.Waiting)+len(out.Confirm) == 0 {
 		fmt.Fprintln(stdout, "No thread waits for an answer.")
 		return rcOK
 	}
@@ -331,45 +348,22 @@ func runChatWaiting(p *chatWaitingParams, stdout, stderr io.Writer) int {
 		}
 		fmt.Fprintf(stdout, "%s  %s  waits for %s since %s\n  %s\n", t.Thread, chatArg(t.Channel.Address), waits, chatTime(t.UpdatedAt), string(text))
 	}
-	if out.More {
+	if len(out.Confirm) > 0 {
+		fmt.Fprintln(stdout, "\nTo confirm as done:")
+	}
+	for _, t := range out.Confirm {
+		fmt.Fprintf(stdout, "%s  %s%s\n  %s\n", t.Thread, chatArg(t.Channel.Address), t.String(), chatOnePost(t.First.Author, t.First.AuthorName, t.First.Body, t.First.DeletedAt != "", len(t.First.Files)))
+		if p := t.Proposal; p != nil {
+			fmt.Fprintln(stdout, "  "+chatOnePost(p.Author, p.AuthorName, p.Body, p.DeletedAt != "", len(p.Files)))
+		}
+	}
+	if len(out.Confirm) > 0 {
+		fmt.Fprintln(stdout, "\nConfirm: tclaude agent chat confirm <po_…>, or say what is missing: tclaude agent chat reopen <po_…> \"…\"")
+	}
+	if out.More || out.ConfirmMore {
 		fmt.Fprintln(stdout, "\nThere are more; narrow it with --on or --in.")
 	}
 	fmt.Fprintln(stdout, "\nRead one: tclaude agent chat thread <po_…>")
-	return rcOK
-}
-
-type chatDoneParams struct {
-	Thread string `pos:"true" help:"Any post in the thread (po_…)"`
-	JSON   bool   `long:"json" help:"Print as JSON"`
-}
-
-func chatDoneCmd(use, short string, done bool) *cobra.Command {
-	return boa.CmdT[chatDoneParams]{
-		Use: use, Short: short,
-		Long:        short + ". Whoever can post in the channel can. It waits for nobody afterwards.",
-		ParamEnrich: common.DefaultParamEnricher(),
-		RunFunc: func(p *chatDoneParams, _ *cobra.Command, _ []string) {
-			chatExit(runChatDone(p, done, cliStdout, cliStderr))
-		},
-	}.ToCobra()
-}
-
-func runChatDone(p *chatDoneParams, done bool, stdout, stderr io.Writer) int {
-	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
-		return rc
-	}
-	var t chatThread
-	if err := DaemonRequest(http.MethodPatch, "/v1/chat/threads", map[string]any{"thread": p.Thread, "done": done}, &t, DaemonOpts{}); err != nil {
-		return chatFail(stderr, err)
-	}
-	if p.JSON {
-		return printJSON(stdout, t)
-	}
-	state := "open"
-	if t.Done {
-		state = "done"
-	}
-	fmt.Fprintf(stdout, "The thread %s is %s.\n", t.Thread, state)
 	return rcOK
 }
 

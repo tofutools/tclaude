@@ -31,6 +31,8 @@ type ChatThreadPage struct {
 	// Channels are the ids of those to look in.
 	Channels []string
 	Done     bool
+	// Proposed are only those of the open ones that are proposed as done.
+	Proposed bool
 	// Before is ListedThread.Mark of the last one on the page before, "" for the first page.
 	Before string
 	Limit  int
@@ -51,7 +53,7 @@ func (t ListedThread) Mark() string {
 var chatThreadMark = regexp.MustCompile(`^([0-9]{1,18}|[0-8][0-9]{18})\.(po_[0-9a-z]+)$`)
 
 const chatThreadListQuery = `SELECT t.root_id FROM json_each(?1) c CROSS JOIN chat_threads t ON t.channel_id = c.value AND t.state = ?2
-	WHERE t.listed_at > 0 AND (t.listed_at, t.root_id) < (?3, ?4) ORDER BY t.listed_at DESC, t.root_id DESC LIMIT ?5`
+	WHERE (?6 = 0 OR t.proposed_to <> '') AND t.listed_at > 0 AND (t.listed_at, t.root_id) < (?3, ?4) ORDER BY t.listed_at DESC, t.root_id DESC LIMIT ?5`
 
 // ListChatThreads returns a page of threads, and whether there are more.
 func ListChatThreads(in ChatThreadPage) (out []ListedThread, more bool, err error) {
@@ -82,7 +84,7 @@ func ListChatThreads(in ChatThreadPage) (out []ListedThread, more bool, err erro
 		return nil, false, err
 	}
 	roots, err := queryRows(d, func(s rowScanner) (id string, err error) { return id, s.Scan(&id) },
-		chatThreadListQuery, string(channels), state, at, root, in.Limit+1)
+		chatThreadListQuery, string(channels), state, at, root, in.Limit+1, in.Proposed)
 	if err != nil {
 		return nil, false, err
 	}
