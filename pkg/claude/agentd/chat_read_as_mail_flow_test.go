@@ -73,6 +73,32 @@ func TestChatRead_WhatWasReadAsMailIsNotNew(t *testing.T) {
 	assert.Zero(t, got.ReadSeq)
 }
 
+// Scenario: an agent opens the direct channel, which does not show the answers in a
+// thread. It reads the next answer as mail: the one before it is still new.
+func TestChatRead_AnswerThatHistoryDidNotShow(t *testing.T) {
+	h := newChatFlow(t)
+	root, _ := h.wakes(chatAnn, "/v1/chat/posts", map[string]any{"channel": "dm:bob", "body": "well?"})
+	answer := func(text string) *db.AgentMessage {
+		t.Helper()
+		// By mail, so that each answer is a message of its own.
+		mail := inboxOf(t, chatBob)[0]
+		rec := h.call(chatBob, http.MethodPost, "/v1/messages/"+strconv.FormatInt(mail.ID, 10)+"/reply", map[string]any{"body": text})
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		return inboxOf(t, chatAnn)[0]
+	}
+	first := answer("no")
+	h.history(chatAnn, "channel=dm:bob")
+	assert.Equal(t, 1, h.newFor(chatAnn)["direct"].Named)
+	second := answer("or yes")
+	require.NotEqual(t, first.ID, second.ID)
+	require.NoError(t, db.MarkAgentMessageRead(second.ID))
+	got := h.newFor(chatAnn)["direct"]
+	assert.Equal(t, 1, got.Named, "the first answer was never shown")
+	assert.Contains(t, got.Threads, root.ID)
+	require.NoError(t, db.MarkAgentMessageRead(first.ID))
+	assert.Zero(t, h.newFor(chatAnn)["direct"].Named)
+}
+
 // Scenario: one message stays unread while many after it are read. When it is read at
 // last, nothing is new, and the mark catches up in steps.
 func TestChatRead_MarkCatchesUpInSteps(t *testing.T) {
