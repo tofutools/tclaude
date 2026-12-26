@@ -6,7 +6,7 @@
 import { Component, h } from 'preact';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
-import { authorLook, authorName, canDelete, canEdit, clockTime, mentionParts, noticeSources, OPERATOR, postNotes, threadStatus, timeline, unreadOf, waitsForYou } from './chat-tab-model.js';
+import { authorLook, authorName, canDelete, canEdit, clockTime, dayLabel, mentionParts, noticeSources, OPERATOR, postNotes, threadStatus, timeline, unreadOf, waitsForYou } from './chat-tab-model.js';
 import { postText } from './chat-tab-drafts.js';
 import { PostFiles } from './chat-tab-files.js';
 import { ChatTextarea } from './chat-tab-textarea.js';
@@ -14,6 +14,7 @@ import { MarkdownDocument } from './markdown-document.js';
 import { ForYouCount } from './chat-tab-list.js';
 import { StatusDot } from './chat-tab-agents.js';
 import { StartOffer } from './chat-tab-offline.js';
+import { shellToast } from './shell-state.js';
 import { Button } from './ui-components.js';
 
 const html = htm.bind(h);
@@ -142,6 +143,18 @@ class KeptNotices extends Component {
   render(props) { return html`<${Notices} ...${props} />`; }
 }
 
+// localDay is a time's day here, as a date field has it.
+const localDay = (iso) => { const at = new Date(iso); return [at.getFullYear(), at.getMonth() + 1, at.getDate()].map((part) => String(part).padStart(2, '0')).join('-'); };
+
+// DayPicker says which day one is at, and opens the browser's calendar for another.
+function DayPicker({ day, onPick }) {
+  const field = useRef(null);
+  const open = () => { try { field.current.showPicker(); } catch { field.current.focus(); } };
+  return html`<span class="chat-day-picker"><${Button} size="sm" title="Go to another day" onClick=${open}>${dayLabel(`${day}T12:00:00`)} ▾<//>
+    <input ref=${field} type="date" name="chat-day" tabindex="-1" aria-label="Go to a day" value=${day} max=${localDay(new Date())}
+      onChange=${(event) => { if (event.currentTarget.value) onPick(event.currentTarget.value); }} /></span>`;
+}
+
 // useSteady gives the rows one onThread and one writing for as long as there is one,
 // which always lead to those of the last drawing.
 function useSteady(onThread, writing) {
@@ -180,6 +193,8 @@ const NEAR_TOP = 300;
 const LINE_BELOW_TOP = 60;
 // The post that a hit opened is put a third of the view down.
 const POST_BELOW_TOP = 3;
+// How far under the top the first post of a day is put: the line with the day shows.
+const DAY_BELOW_TOP = 40;
 // How many pages are fetched to fill the view. Folded notices take little room,
 // and there can be many: the button gets the rest.
 const FILL_PAGES = 5;
@@ -197,6 +212,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   const boxRef = useRef(null);
   const place = useRef({ atEnd: true, id: '', top: 0, at: 0 });
   const [newer, setNewer] = useState(false);
+  const [day, setDay] = useState(''); // where one is, when it is scrolled up
   const lastSeq = posts.at(-1)?.seq || 0;
   const seen = useRef(0);
   const filled = useRef(0);
@@ -205,9 +221,11 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   const [lineAbove, setLineAbove] = useState(false);
   const lineSeen = useRef(false);
   const goingToLine = useRef(false);
+  const asking = useRef(false);
   const begun = useRef(!fromNew || !!focus);
   // The post that a hit opened stays in its place in the same way.
   const atPost = useRef(focus?.post || '');
+  const atDay = useRef(false); // it is the first post of a day that was picked
   const wasWindowed = useRef(false);
   // The list began at the line, and stays there until somebody scrolls: texts and
   // pictures that come after would push it out of view.
@@ -224,13 +242,23 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     const box = boxRef.current;
     box.scrollTop += line.getBoundingClientRect().top - box.getBoundingClientRect().top - LINE_BELOW_TOP;
   };
-  // toLine goes to the line, fetching the pages up to it.
+  // askForLine asks once. When it fails, or the line is not there after it, that ends
+  // it: the line is not jumped to at some later time.
+  const askForLine = async () => {
+    asking.current = true;
+    await feed.openAt(fresh.after + 1);
+    asking.current = false;
+    const { error, older: more, posts: [first] } = feed.view.peek();
+    if (error || (more && first?.seq > fresh.after)) goingToLine.current = false;
+    else if (goingToLine.current && lineOf()) toLine();
+  };
+  // toLine goes to the line, and has the posts around it fetched when they are not there.
   const toLine = () => {
     const line = lineOf();
     if (line && begun.current === 'going') { begun.current = true; atLine.current = true; }
+    if (asking.current) return;
     goingToLine.current = !line && hidden && !feed.view.peek().error;
-    // A page that fails ends it: the line is not jumped to at some later time.
-    if (goingToLine.current) void feed.loadOlder().then(() => { if (feed.view.peek().error) goingToLine.current = false; });
+    if (goingToLine.current) void askForLine();
     if (!line) return;
     scrollToLine(line);
     note();
@@ -246,6 +274,10 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     const first = rowAt(box, edge);
     place.current = { atEnd, id: first?.dataset.post || '', top: first ? first.getBoundingClientRect().top - edge : 0, at: box.scrollTop };
     if (atEnd) setNewer(false);
+    // The post above a thread's answers is none of the feed's.
+    const { posts: all } = feed.view.peek();
+    const its = !atEnd && first && (all.find((post) => post.id === first.dataset.post) || all[0]);
+    setDay(its ? localDay(its.created_at) : '');
     noteLine();
   };
   const keep = () => {
@@ -253,7 +285,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     if (!box) return;
     const post = atPost.current && [...rowsOf(box, atPost.current)].at(-1);
     if (post) {
-      box.scrollTop += post.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / POST_BELOW_TOP;
+      box.scrollTop += post.getBoundingClientRect().top - box.getBoundingClientRect().top - (atDay.current ? DAY_BELOW_TOP : box.clientHeight / POST_BELOW_TOP);
       note();
       return;
     }
@@ -271,6 +303,18 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     place.current = { atEnd: true, id: '', top: 0, at: 0 };
     setNewer(false);
     keep();
+  };
+  // toDay goes to the first post of a day, or after it when that day has none.
+  const toDay = async (picked) => {
+    stopGoing();
+    try {
+      const id = await feed.openSince(new Date(`${picked}T00:00:00`).toISOString());
+      if (!id) { await toEnd(); return; }
+      atPost.current = id;
+      atDay.current = true;
+      place.current.atEnd = false;
+      keep();
+    } catch (error) { shellToast(`That day could not be opened: ${error.message}`, true); }
   };
   if (endRef) endRef.current = toEnd;
   const onScroll = () => {
@@ -293,9 +337,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     if (goingToLine.current || begin) toLine();
     else noteLine();
   }, [posts, fresh]);
-  // The button takes its room from the posts.
   const toLineShows = hidden || lineAbove;
-  useLayoutEffect(keep, [toLineShows]);
   // Text is laid out and pictures arrive after the row is there.
   useLayoutEffect(() => {
     const box = boxRef.current;
@@ -318,8 +360,9 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   const items = useMemo(() => timeline(posts, { since, fresh: marked }), [posts, since, marked, new Date().toDateString()]);
 
   return html`<div class="chat-scroll-wrap">
-    ${toLineShows && html`<div class="chat-to-new"><${Button} variant="primary" onClick=${toLine}>↑ To the first new post<//></div>`}
-    <div class="chat-scroll" ref=${boxRef} onScroll=${onScroll} onWheel=${stopGoing} onTouchMove=${stopGoing} onPointerDown=${stopGoing} onKeyDown=${stopGoing} tabindex="0" role="log" aria-label=${label}>
+    ${(toLineShows || !!day) && html`<div key="over" class="chat-over">${!!day && html`<${DayPicker} day=${day} onPick=${toDay} />`}
+      ${toLineShows && html`<${Button} variant="primary" size="sm" class="chat-to-new" onClick=${toLine}>↑ To the first new post<//>`}</div>`}
+    <div key="posts" class="chat-scroll" ref=${boxRef} onScroll=${onScroll} onWheel=${stopGoing} onTouchMove=${stopGoing} onPointerDown=${stopGoing} onKeyDown=${stopGoing} tabindex="0" role="log" aria-label=${label}>
       <div class="chat-scroll-content">
         ${before}
         ${older && html`<div class="chat-older">${loadingOlder ? 'Loading older posts…'
