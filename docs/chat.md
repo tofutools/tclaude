@@ -351,6 +351,9 @@ channel and to the list, and the phone's Back goes where you came from.
   📷 takes a photo, and **＋ File** attaches pictures and files. What you have
   written is kept for each channel and thread, also when the phone closes the page;
   attached files are not.
+- A direct message with an agent that is offline has **Start** at its top. How
+  much waits for an agent is there too, and beside it in the list; tap it for the
+  details.
 - **ⓘ** shows who is in a channel. Tap an agent to write to it, or leave the
   channel there.
 
