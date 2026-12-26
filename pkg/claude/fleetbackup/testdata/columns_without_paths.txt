@@ -306,6 +306,11 @@ chat_posts.root_id
 chat_posts.sent
 chat_posts.source
 chat_posts.title
+chat_reactions.emoji
+chat_reactions.name
+chat_reactions.participant
+chat_reactions.post_id
+chat_reactions.tell
 chat_read.channel_id
 chat_read.participant
 chat_read.root_id
