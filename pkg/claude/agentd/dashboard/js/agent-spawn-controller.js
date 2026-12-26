@@ -27,7 +27,7 @@ export function openAgentSpawnModal(options = {}) {
     if (nodeMode(page.id, snapshot)) return requireController().open({ ...options, target: { node: page.id, nodeId: page.id, name: node, snapshot } });
     const fallback = (snapshot?.groups || []).some((g) => g?.name === options?.defaultGroup) ? options.defaultGroup : '';
     return openRemoteAgentSpawn({ nodeId: page.id, groupName: options?.groupName || fallback, node, snapshot,
-      profileName: options?.profileName, role: options?.role, fastMode: options?.fastMode });
+      profileName: options?.profileName, role: options?.role, fastMode: options?.fastMode, from: options?.from });
   }
   return requireController().open(options);
 }
@@ -44,14 +44,14 @@ function nodeMode(nodeId, snapshot) {
 // local). It reads the peer's allowances first, so the dialog opens locked.
 // profileName, role and fastMode are what the opener chose (a palette or dock
 // spawn), as for a local spawn.
-export async function openRemoteAgentSpawn({ nodeId = '', node = '', groupName, snapshot = null, profileName = '', role = '', fastMode = false, toast = shellToast, confirm = shellConfirm, prepare = prepareRemoteSpawn } = {}) {
+export async function openRemoteAgentSpawn({ nodeId = '', node = '', groupName, snapshot = null, profileName = '', role = '', fastMode = false, from = null, toast = shellToast, confirm = shellConfirm, prepare = prepareRemoteSpawn } = {}) {
   if (!groupName) {
     toast('Pick a group on the peer to spawn into (its ＋ button)', true);
     return null;
   }
   if (nodeMode(nodeId, snapshot)) {
     const self = nodeId === selfNodeID();
-    return requireController().open({ groupName, profileName, role, fastMode, target: { node: nodeId, nodeId: self ? '' : nodeId, name: node, snapshot } });
+    return requireController().open({ groupName, profileName, role, fastMode, ...(from ? { from } : {}), target: { node: nodeId, nodeId: self ? '' : nodeId, name: node, snapshot } });
   }
   let remote;
   try {
@@ -68,7 +68,7 @@ export async function openRemoteAgentSpawn({ nodeId = '', node = '', groupName, 
   // A chosen profile is the operator's pick (the dialog applies it as one, so
   // the request names it); a pin leaves nothing to choose.
   const pin = remote.options?.defaults?.profile || '';
-  return requireController().open({ groupName, remote, role, fastMode, profileName: pin, chosenProfile: pin ? '' : profileName });
+  return requireController().open({ groupName, remote, role, fastMode, ...(from ? { from } : {}), profileName: pin, chosenProfile: pin ? '' : profileName });
 }
 
 // spawnRequestConfirm is the question a spawn without a spawn grant asks
