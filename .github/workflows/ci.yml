@@ -19,6 +19,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+env:
+  GOFLAGS: -trimpath
+
 jobs:
   # Decides which jobs this PR needs; see scripts/ci/classify-changes.py for
   # the rules. Every gated job below skips only when its run_* output says so,

@@ -9,6 +9,9 @@ on:
 permissions:
   contents: read
 
+env:
+  GOFLAGS: -trimpath
+
 jobs:
   lint:
     name: Lint

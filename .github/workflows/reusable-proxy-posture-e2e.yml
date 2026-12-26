@@ -9,6 +9,9 @@ on:
 permissions:
   contents: read
 
+env:
+  GOFLAGS: -trimpath
+
 jobs:
   proxy-posture-e2e:
     name: Proxy posture end-to-end

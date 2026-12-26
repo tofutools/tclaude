@@ -36,6 +36,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  GOFLAGS: -trimpath
+
 jobs:
   smoke:
     name: OpenCode group import (real binary)

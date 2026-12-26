@@ -9,6 +9,9 @@ on:
 permissions:
   contents: read
 
+env:
+  GOFLAGS: -trimpath
+
 jobs:
   sandbox-v2-smoke:
     name: Sandbox v2 bubblewrap smoke (${{ matrix.os }})
