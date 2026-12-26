@@ -866,6 +866,21 @@ Write in the field at the bottom of a channel or a thread. **Enter** sends and
 **Shift+Enter** starts a new line. What you have not sent stays there while you
 look at another channel, until the page is reloaded.
 
+The field draws your text as the post will be, while you type. (On the phone it is a plain
+field.) What is sent is the Markdown that you typed.
+
+- **Code**: ``` at the start of a line opens a box. Enter is a new line in it. Type ``` at the
+  end of a line, or press Enter twice on an empty last line or the arrow down, to go on below
+  it. The language is in the corner; you can also type it as the first line. Backspace in an
+  empty box takes it away, and Ctrl+Z right after it opened leaves you the plain ```. What you
+  paste into a box stays in it as it is. `code` in a line needs one ` before and after.
+- **Lists**: `- `, `* ` or `1. ` at the start of a line begins one, and `[ ] ` after it a
+  checkbox. Enter is the next item, and ends the list in an empty one; Shift+Enter is a new
+  line in the same item. Tab and Shift+Tab go a level down and up. Backspace at the bullet
+  makes the line plain text, and Ctrl+Z right after the list began leaves you the sign.
+- **Quotes**: `> ` begins one, Enter goes on in it, and ends it in an empty line.
+- **Ctrl+Enter** (⌘ Enter on a Mac) sends from anywhere, also from a list or a box.
+
 - **@** offers the channel's members as you type: whose name begins with it first, then a
   later word of the name, the role and the id, and among equals who was here lately. Each
   has its status, role and what it does.

@@ -5,7 +5,8 @@
 // its tests swap this module for a stub and drive the textarea fallback.
 //
 // The bundle (third_party/codemirror, ~326 KB) is fetched with a dynamic
-// import the first time an editor mounts, never on a dashboard load.
+// import the first time an editor mounts, never on a dashboard load. The
+// chat's field (chat-tab-editor.js) loads it here too.
 
 import { TOOLS } from './markdown-edits.js';
 

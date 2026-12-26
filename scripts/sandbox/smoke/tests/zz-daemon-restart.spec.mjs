@@ -19,7 +19,9 @@ test.beforeEach(async ({ page, baseURL }) => {
 });
 
 const channel = (page, name) => page.locator('.chat-channel').filter({ has: page.locator('.chat-channel-name').getByText(name, { exact: true }) });
-const field = (page, pane = 'channel') => page.locator(`.chat-${pane}-pane .chat-composer:not(.chat-edit) textarea`);
+const field = (page, pane = 'channel') => page.locator(`.chat-${pane}-pane .chat-composer:not(.chat-edit) .cm-content`);
+// written is what stands in a field, as it will be sent. The field draws it otherwise.
+const written = (where) => expect.poll(() => where.evaluate((box) => (box.cmTile || box.cmView).view.state.doc.toString()));
 
 // send posts as the operator, from inside the page.
 const send = (page, name, bodies) => page.evaluate(async ([to, texts]) => {
@@ -50,7 +52,7 @@ test('the daemon restarts under an open tab: the text stays, the news come, and 
   await expect.poll(() => request.get('/v1/chat/channels').then(() => 'up', () => 'down'), { timeout: 30000 }).toBe('down');
   await field(page).press('Enter');
   await expect(page.locator('.chat-composer [role="alert"]')).toBeVisible();
-  await expect(field(page)).toHaveValue('Half a thought');
+  await written(field(page)).toBe('Half a thought');
   await restarted;
 
   const answer = await request.post('/v1/chat/posts', { data: { channel: 'ch:webshop/releases', body: 'Right after the restart' }, headers: { Origin: new URL(page.url()).origin } });
@@ -58,9 +60,9 @@ test('the daemon restarts under an open tab: the text stays, the news come, and 
   const posts = (text) => page.locator('.chat-channel-pane .chat-post').filter({ hasText: text });
   await expect(posts('Right after the restart')).toHaveCount(1, { timeout: 40000 });
   await expect(posts('Before the restart')).toHaveCount(1);
-  await expect(field(page)).toHaveValue('Half a thought');
+  await written(field(page)).toBe('Half a thought');
   await field(page).press('Enter');
-  await expect(field(page)).toHaveValue('');
+  await written(field(page)).toBe('');
   await expect(posts('Half a thought')).toHaveCount(1);
   // The live connection is there again too.
   await expect.poll(() => sockets.some((socket, index) => index > 0 && !socket.isClosed()), { timeout: 40000 }).toBe(true);

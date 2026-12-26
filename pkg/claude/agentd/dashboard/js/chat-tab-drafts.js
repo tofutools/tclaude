@@ -5,6 +5,7 @@
 
 import { signal } from '@preact/signals';
 import { formatAttachmentSize } from './attachment-files.js';
+import { withoutLastItems } from './chat-tab-lines.js';
 import { randomUUID } from './insecure-origin.js';
 
 const MB = 1024 * 1024;
@@ -18,10 +19,10 @@ const ALL_FILES = 100 * MB;
 const EMPTY = { text: '', asking: false, ask: '', files: [], tried: {}, busy: false, error: '' };
 
 // postText drops empty lines around a text, not the indent of its first line,
-// which can be code.
-export const postText = (text) => text.replace(/^(?:[^\S\n]*\n)+/, '').trimEnd();
+// which can be code, and an empty item of a list at its end.
+export const postText = (text) => withoutLastItems(text).replace(/^(?:[^\S\n]*\n)+/, '').trimEnd();
 
-const isEmpty = (draft) => !draft.text.trim() && !draft.files.length;
+const isEmpty = (draft) => !postText(draft.text) && !draft.files.length;
 
 export function createDrafts({ uuid = randomUUID } = {}) {
   const drafts = new Map();

@@ -103,7 +103,7 @@ function ThreadScreen({ state, channel, feed, writing, active, onAbout, onCard }
   const root = useRef(null);
   // A question to the operator that nobody answered opens with its field ready.
   useEffect(() => {
-    if (phase === 'ready' && waitsForYou(first?.state) && !first.state.replies) root.current?.querySelector('.chat-composer textarea')?.focus();
+    if (phase === 'ready' && waitsForYou(first?.state) && !first.state.replies) root.current?.querySelector('.chat-composer :is(textarea, .cm-content)')?.focus();
   }, [phase]);
   const read = feed.view.value.channel;
   const along = channel?.along || '';

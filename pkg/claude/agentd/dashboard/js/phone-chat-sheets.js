@@ -104,7 +104,7 @@ function EditSheet({ post, channel, snapshot, people, names, absent, actions, cl
       setBusy(false);
     }
   };
-  const empty = !text.trim() && !post.files?.length && !post.pick;
+  const empty = !postText(text) && !post.files?.length && !post.pick;
   return html`<div class="phone-chat-edit">
     <${SheetTitle}>Edit your post<//>
     <${NamesContext.Provider} value=${names}><${AgentsContext.Provider} value=${agentsById(snapshot?.value)}><${Owners} snapshot=${snapshot?.value} channel=${channel}><${ChatTextarea} id="phone-chat-edit" boxRef=${box} value=${text} onInput=${setText} readOnly=${busy} people=${people} label="The post's text" enterSends=${false} /><//><//><//>

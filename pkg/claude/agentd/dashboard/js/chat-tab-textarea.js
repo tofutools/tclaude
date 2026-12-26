@@ -1,18 +1,39 @@
 // chat-tab-textarea.js -- the text field of the chat, for a new post and for
 // one that is changed: Enter sends (not on a phone), Shift+Enter starts a line, and @ offers the
 // names that fit what is typed after it, # those of channels. While they are offered Enter
-// takes the marked one, and the next Enter sends.
+// takes the marked one, and the next Enter sends. It draws what is written as it will be
+// (chat-tab-editor.js) once that is loaded.
 
 import { h } from 'preact';
-import { useContext, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { AgentsContext, agentStatus, StatusDot } from './chat-tab-agents.js';
-import { channelChoices, mentionChoices, nameIsWhole, nameQuery, putMention } from './chat-tab-model.js';
+import { loadEditor, mountEditor, readyEditor } from './chat-tab-editor.js';
+import { channelParts, mentionParts, channelChoices, mentionChoices, nameIsWhole, nameQuery, putMention } from './chat-tab-model.js';
 import { NamesContext } from './chat-tab-names.js';
 import { Signs } from './chat-tab-owner.js';
 import { Textarea } from './ui-components.js';
 
 const html = htm.bind(h);
+
+// namesIn is where a line names somebody or a channel, and how that looks in a post.
+function namesIn(line, people, names) {
+  const found = [];
+  const note = (parts, look) => {
+    let at = 0;
+    for (const part of parts) {
+      const text = typeof part === 'string' ? part : part.text;
+      if (part !== text) found.push({ from: at, to: at + text.length, look: look(part) });
+      at += text.length;
+    }
+  };
+  if (line.includes('@')) note(mentionParts(line, [{ id: 'operator', name: 'operator' }, { id: 'channel', name: 'channel' }, ...people].filter(({ name }) => line.toLowerCase().includes(`@${name.toLowerCase()}`))), () => 'chat-mention');
+  if (line.includes('#')) {
+    const links = [...names.all.values()].flatMap(({ id, group, name, kind }) => [name, `${group}/${kind === 'main' ? 'main' : name}`].filter((text) => text && line.toLowerCase().includes(`#${text.toLowerCase()}`)).map((text) => ({ id, text: text.toLowerCase() })));
+    note(channelParts(line, links), () => 'chat-channel-link');
+  }
+  return found;
+}
 
 // ChatTextarea takes value and onInput(text), the people that can be named,
 // onSubmit() for Enter, unless enterSends is false, and id, for the ids of its list. boxRef receives
@@ -36,13 +57,14 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
   const look = () => {
     if (readOnly) return;
     const box = input.current;
-    const next = box.selectionStart === box.selectionEnd ? nameQuery(box.value, box.selectionStart) : null;
+    const next = box.selectionStart === box.selectionEnd && !box.inCode ? nameQuery(box.value, box.selectionStart) : null;
     if (next?.from !== query?.from || next?.query !== query?.query) setMarked(null);
     if (next?.sign === '#' && query?.sign !== '#') void names.load();
     setQuery(next);
   };
   const choose = (choice) => {
-    const next = putMention(value, input.current.selectionStart, query, choice);
+    const next = putMention(input.current.edit ? input.current.value : value, input.current.selectionStart, query, choice);
+    if (input.current.edit) { input.current.edit(next.text, next.caret); setQuery(null); return; }
     caret.current = next.caret;
     setQuery(null);
     onInput(next.text);
@@ -53,7 +75,7 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
     caret.current = null;
   };
   useLayoutEffect(() => {
-    if (caret.current === null) return;
+    if (caret.current === null || input.current.edit) return;
     input.current.setSelectionRange(caret.current, caret.current);
     caret.current = null;
   }, [value]);
@@ -64,11 +86,16 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
       mention() {
         const box = input.current;
         const at = box.selectionStart;
-        const before = value.slice(0, at);
+        const text = box.value;
+        const before = text.slice(0, at);
         const gap = /(^|\s)$/.test(before) ? '' : ' ';
-        caret.current = at + gap.length + 1;
-        box.focus();
-        onInput(`${before}${gap}@${value.slice(box.selectionEnd)}`);
+        const next = `${before}${gap}@${text.slice(box.selectionEnd)}`;
+        if (box.edit) box.edit(next, at + gap.length + 1);
+        else {
+          caret.current = at + gap.length + 1;
+          box.focus();
+          onInput(next);
+        }
         setMarked(null);
         setQuery({ sign: '@', from: at + gap.length, query: '' });
       },
@@ -95,12 +122,50 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
         return;
       }
     }
-    if (enterSends && event.key === 'Enter' && !event.shiftKey && !event.altKey) {
+    if (!input.current.edit && enterSends && event.key === 'Enter' && !event.shiftKey && !event.altKey) {
       event.preventDefault();
       setQuery(null);
       onSubmit();
     }
   };
+
+  // The field that draws takes the plain one's place, with its text, cursor and focus.
+  // Not on the phone, whose keyboards write into a field each in their own way.
+  const rich = enterSends;
+  const [drawn, setDrawn] = useState(() => rich && !!readyEditor());
+  const host = useRef(null);
+  const composing = useRef(false);
+  const from = useRef(null);
+  useEffect(() => {
+    if (!rich || drawn) return undefined;
+    let live = true;
+    const take = () => {
+      const box = input.current;
+      if (!live || !box) return;
+      from.current = { from: box.selectionStart, to: box.selectionEnd, focused: box.ownerDocument.activeElement === box };
+      setDrawn(true);
+    };
+    // Not in the middle of a letter that is being put together.
+    loadEditor().then(() => { if (live && composing.current) input.current?.addEventListener('compositionend', () => setTimeout(take), { once: true }); else take(); }, () => {});
+    return () => { live = false; };
+  }, [rich, drawn]);
+  const chosen = choices.length ? `${listId}-${active}` : null;
+  const attrs = { id, role: 'combobox', spellcheck: 'true', autocapitalize: 'sentences', 'aria-label': label, 'aria-autocomplete': 'list', 'aria-expanded': String(choices.length > 0), 'aria-controls': listId, 'aria-multiline': 'true',
+    ...(readOnly ? { 'aria-readonly': 'true' } : {}), ...(chosen ? { 'aria-activedescendant': chosen } : {}) };
+  const wants = useRef(null);
+  wants.current = { onKeyDown, onInput, onLook: look, onBlur: () => setQuery(null), onSubmit: () => { setQuery(null); onSubmit?.(); }, sends: enterSends, readOnly, attrs, namesIn: (text) => namesIn(text, people, names) };
+  useLayoutEffect(() => {
+    if (!drawn) return undefined;
+    const at = from.current;
+    const editor = mountEditor(host.current, { doc: value, selection: at, placeholder, on: () => wants.current });
+    input.current = editor;
+    if (at?.focused) editor.focus();
+    from.current = null;
+    return () => { editor.destroy(); };
+  }, [drawn]);
+  useLayoutEffect(() => { if (drawn) input.current.set(value); }, [value, drawn]);
+  useLayoutEffect(() => { if (drawn) input.current.hint(placeholder); }, [placeholder, drawn]);
+  useLayoutEffect(() => { if (drawn) input.current.refresh(); }, [drawn, JSON.stringify(attrs), people.length, names.all]);
 
   // The chosen row stays in sight.
   useLayoutEffect(() => { list.current?.querySelectorAll('[role="option"]')[active]?.scrollIntoView?.({ block: 'nearest' }); }, [active, choices.length > 0]);
@@ -108,11 +173,11 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
   // A row says enough to tell two of a name apart.
   const facts = (choice) => [agentStatus(agents.get(choice.id))?.text, choice.note].filter(Boolean).join(' · ');
   return html`<div class="chat-textarea">
-    <${Textarea} domRef=${input} id=${id} rows="1" value=${value} readOnly=${readOnly} placeholder=${placeholder} spellcheck=${true}
+    ${drawn ? html`<div key="drawn" ref=${host} class="chat-ed"></div>` : html`<${Textarea} key="plain" domRef=${input} id=${id} rows="1" value=${value} readOnly=${readOnly} placeholder=${placeholder} spellcheck=${true}
       aria-label=${label} role="combobox" aria-autocomplete="list" aria-expanded=${choices.length > 0} aria-controls=${listId}
-      aria-activedescendant=${choices.length ? `${listId}-${active}` : null}
-      onInput=${(event) => { onInput(event.currentTarget.value); look(); }} onKeyDown=${onKeyDown}
-      onClick=${look} onKeyUp=${(event) => { if (/^(Arrow(Left|Right)|Home|End)$/.test(event.key)) look(); }} onBlur=${() => setQuery(null)} />
+      aria-activedescendant=${chosen}
+      onInput=${(event) => { onInput(event.currentTarget.value); look(); }} onKeyDown=${onKeyDown} onCompositionStart=${() => { composing.current = true; }} onCompositionEnd=${() => { composing.current = false; }}
+      onClick=${look} onKeyUp=${(event) => { if (/^(Arrow(Left|Right)|Home|End)$/.test(event.key)) look(); }} onBlur=${() => setQuery(null)} />`}
     ${choices.length > 0 && html`<ul ref=${list} class="chat-names" id=${listId} role="listbox" onMouseDown=${(event) => event.preventDefault()} aria-label=${query.sign === '#' ? 'Channels' : 'Names'}>
       ${choices.map((choice, index) => html`${choice.away && !choices[index - 1]?.away && html`<li key="away" class="chat-names-away ui-eyebrow" role="presentation">${choice.away}</li>`}<li key=${choice.id} aria-description=${choice.away || null} id=${`${listId}-${index}`} role="option" aria-selected=${index === active}
         onMouseDown=${() => choose(choice)} onMouseMove=${() => { if (index !== active) setMarked(index); }}>

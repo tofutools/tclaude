@@ -124,7 +124,7 @@ export function ThreadPane({ mute = null, onMute = null, feed, fresh = null, foc
   useEffect(() => {
     const { activeElement, body } = globalThis.document;
     if (!ready || writing.phone || (activeElement && activeElement !== body && activeElement !== pane.current)) return;
-    pane.current?.querySelector('.chat-composer textarea')?.focus({ preventScroll: true });
+    pane.current?.querySelector('.chat-composer :is(textarea, .cm-content)')?.focus({ preventScroll: true });
   }, [ready]);
   return html`<section class="chat-pane chat-thread-pane" aria-label="Thread" tabindex="-1" ref=${pane}>
     <div class="chat-head">
