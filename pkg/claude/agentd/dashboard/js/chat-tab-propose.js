@@ -19,7 +19,7 @@ export const proposing = signal('');
 export const canPropose = (first) => !!first && !first.thread && !first.deleted_at && !first.source && first.author !== OPERATOR && !first.state?.done && !first.state?.proposed;
 
 // The focus stays in the pane when what had it goes.
-function useKeepFocus(ref) {
+export function useKeepFocus(ref) {
   useEffect(() => {
     const pane = ref.current?.closest('.chat-scroll, [tabindex="-1"]');
     return () => queueMicrotask(() => {

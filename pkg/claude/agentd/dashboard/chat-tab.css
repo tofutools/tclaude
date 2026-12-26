@@ -634,6 +634,14 @@ body.slop .chat-tab { --chat-you: #ffd700; }
 .chat-link-task input { box-sizing: border-box; width: 100%; }
 .chat-link-task ul { overflow-y: auto; height: 300px; margin-top: 8px; }
 .chat-link-task .chat-task-line { width: 100%; padding: 6px 8px; }
+.chat-link-task [data-enter] { background: var(--ui-menu-hover); }
 .chat-link-task .chat-task-title { flex: 1 1 auto; }
 .chat-link-task .chat-task-more { flex: none; max-width: 40%; }
 .chat-link-task small { flex: none; color: var(--ui-muted); }
+.chat-task-new { margin-top: 8px; }
+
+/* The chat threads of a task, on its board (task-threads.js). */
+.task-threads { min-width: 0; margin: 0; padding: 0; list-style: none; }
+.task-threads li { overflow-wrap: anywhere; }
+.task-threads a { color: var(--ui-focus); }
+.task-threads small { color: var(--ui-muted); }

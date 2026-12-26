@@ -22,9 +22,11 @@ import { DiscardAsk, useDraftGuard } from './phone-draft-guard.js';
 import { canPropose, proposing } from './chat-tab-propose.js';
 import { MuteFields, muteItems, muteTitle } from './chat-tab-mute.js';
 import { RefDetails } from './chat-tab-refs.js';
-import { LinkTask, linking } from './chat-tab-tasks.js';
+import { boardsOf, isThread, LinkTask, linking, taskFrom } from './chat-tab-tasks.js';
 import { openPhoneSheet, requestClosePhoneSheet } from './phone-sheet.js';
+import { PROSE } from './phone-prose.js';
 import { ButtonRow, SheetTitle } from './phone-ui.js';
+import { Select, Textarea } from './ui-components.js';
 
 const html = htm.bind(h);
 
@@ -45,7 +47,7 @@ export function postEntries({ post, channel, onThread, writing, actions, edit })
   const { notify } = actions;
   const done = !!post.state?.done;
   return [
-    onThread && { key: 'thread', icon: '💬', label: post.state ? 'Open the thread' : 'Answer in thread', run: () => onThread(post.id) },
+    onThread && { key: 'thread', icon: '💬', label: isThread(post.state) ? 'Open the thread' : 'Answer in thread', run: () => onThread(post.id) },
     post.body && { key: 'copy', icon: '⧉', label: 'Copy text', run: () => copy(post.body, 'Text', notify) },
     { key: 'link', icon: '🔗', label: 'Copy link', run: () => copy(link(channel.id, post.thread || post.id), 'Link', notify) },
     !channel.along && { key: 'unread', icon: '●', label: 'Mark unread', run: () => actions.markUnread(post) },
@@ -172,9 +174,33 @@ function RefSheet({ thing, open, actions, close }) {
 export const openRefSheet = (thing, open, actions) => openPhoneSheet({ label: 'About this link', Body: RefSheet, props: { thing, open, actions } });
 
 function LinkTaskSheet({ close, ...rest }) {
-  return html`<div><${SheetTitle}>Link a task<//><${LinkTask} ...${rest} onDone=${close} /></div>`;
+  return html`<div><${SheetTitle}>Link a task<//><${LinkTask} phone ...${rest} onDone=${close} /></div>`;
 }
 export const openLinkSheet = (props) => openPhoneSheet({ label: 'Link a task', Body: LinkTaskSheet, props });
+
+// NewTaskSheet makes a task of a thread: its title, and the board where it is not clear.
+function NewTaskSheet({ post, snapshot, group: suggested, actions, close }) {
+  const groups = boardsOf(snapshot).map(({ name }) => name);
+  const { title: first, body } = taskFrom(post);
+  const [title, setTitle] = useState(first);
+  const [group, setGroup] = useState(groups.includes(suggested) ? suggested : '');
+  const [busy, setBusy] = useState(false);
+  const field = useRef(null);
+  const guard = useDraftGuard(title !== first, busy, () => field.current);
+  const add = async (event) => {
+    event?.preventDefault();
+    if (busy || !title.trim() || !group) return;
+    setBusy(true);
+    if (await actions.newTask(group, { title: title.trim(), body, thread: post.id })) close(); else setBusy(false);
+  };
+  return html`<form class="phone-chat-new-task" onSubmit=${add}><${SheetTitle}>New task from this thread<//>
+    ${groups.includes(suggested) ? null : html`<label>Board<${Select} name="chat-task-board" value=${group} disabled=${busy} onChange=${(event) => setGroup(event.currentTarget.value)}>
+      <option value="">Pick a board</option>${groups.map((name) => html`<option key=${name} value=${name}>${name}</option>`)}<//></label>`}
+    <label>Title<${Textarea} domRef=${field} name="chat-task-title" rows="3" maxLength=${200} ...${PROSE} value=${title} disabled=${busy} onInput=${(event) => setTitle(event.currentTarget.value.replace(/\n/g, ' '))} /></label>
+    <p class="chat-manage-note">It goes to the ideas${group ? ` of ${group}` : ''}, with the post and a link to it as its brief.</p>
+    ${guard.asking ? html`<${DiscardAsk} what="this task" guard=${guard} close=${close} />` : html`<${ButtonRow} buttons=${[{ key: 'add', label: busy ? 'Adding…' : 'Add', tone: 'pri', disabled: busy || !title.trim() || !group, onClick: add }, { key: 'cancel', label: 'Cancel', disabled: busy, onClick: () => requestClosePhoneSheet() }]} />`}</form>`;
+}
+export const openNewTaskSheet = (props) => openPhoneSheet({ label: 'New task', Body: NewTaskSheet, props });
 
 // openChannelForm opens one of the forms in the open sheet's place.
 export function openChannelForm(what, props) {

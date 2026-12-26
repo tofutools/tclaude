@@ -249,6 +249,10 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
       await api.linkTask(thread, id, on);
       if (!on) undoable(`${title || id} is no longer on this thread.`, () => orToast(() => api.linkTask(thread, id, true)));
     }),
+    newTask: (group, task) => orToast(async () => {
+      const made = await (await import('./taskboard-actions.js')).taskboardApi.create(group, task);
+      notify(`Added ${made.id} to ${group}`);
+    }),
     confirm: (thread) => orToast(() => api.confirm(thread)),
     propose: (thread, text) => orToast(() => api.propose(thread, text)),
   };

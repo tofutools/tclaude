@@ -1524,7 +1524,7 @@ test('a board task is linked to a thread, follows its board, and is taken off', 
   await expect(post.locator('.chat-thread-chip')).toHaveCount(0);
 
   // The board moves on, and the line with it.
-  const done = await page.evaluate(async (id) => (await fetch(`/v1/taskboard/tasks/${id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ status: 'done' }) })).status, task.id);
+  const done = await page.evaluate(async (id) => (await fetch(`/v1/taskboard/tasks/${id}/status`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ status: 'done' }) })).status, task.id);
   expect(done).toBe(200);
   await expect(post.locator('.chat-task-stage')).toHaveText('Done');
 
@@ -1536,6 +1536,20 @@ test('a board task is linked to a thread, follows its board, and is taken off', 
   await thread.getByRole('button', { name: 'Take Teal ribbon on the parcels off this thread' }).click();
   await expect(thread.locator('.chat-task')).toHaveCount(0);
   await expect(post.locator('.chat-task')).toHaveCount(0);
+
+  // A new one is made from the thread, and its form on the board leads back.
+  await thread.getByRole('button', { name: '＋ New task' }).click();
+  const form = page.locator('#taskboard-new-modal');
+  await expect(form.getByLabel('Title')).toHaveValue('The ribbon is to be teal.');
+  await form.getByRole('button', { name: 'Add task' }).click();
+  await expect(form).toHaveCount(0);
+  await expect(thread.locator('.chat-task')).toContainText('The ribbon is to be teal.');
+  await expect(thread.locator('.chat-task-stage')).toHaveText('Idea');
+  await thread.locator('.chat-task-line').click();
+  const edit = page.locator('#taskboard-edit-modal');
+  await edit.locator('.task-threads a').click();
+  await expect(page).toHaveURL(/\/chat\/ch_[0-9a-f]+\/po_/);
+  await expect(page.locator('.chat-thread-pane')).toContainText('The ribbon is to be teal.');
 });
 
 test('channels and groups are moved by dragging and from the menu, and keep their place', async ({ page }) => {

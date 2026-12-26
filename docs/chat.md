@@ -749,7 +749,7 @@ A program asks `GET /v1/chat/refs?ids=po_…,tk_…` (100 at most) and gets `ref
 its `kind` and what a preview shows: a post's channel, author, time, beginning, replies and
 first picture; a task's title, where it stands, who has it, pull request and the beginning of
 its brief. `GET /v1/chat/refs?find=words` finds tasks by their title and threads by their
-first post. The dashboard's live connection names the board tasks that changed, and says
+first post, and with `&kind=task` tasks only. The dashboard's live connection names the board tasks that changed, and says
 `all_tasks` when it begins, as any can have changed before.
 
 ## Changing a post
@@ -1039,6 +1039,11 @@ brief, and a click opens it on its board.
 its id or its address. ✕ takes one off the thread; it stays on its board. When all of them are
 done, the thread offers to be marked done, or to be proposed as done where somebody else began
 it. On the phone *Link a task* is in the post's menu too.
+
+**＋ New task** makes one from the thread, on the board of the channel's group: its title is the
+post's first line, its brief the post with a link back, and it is on the thread at once. In a
+channel in no group you pick the board first. On the phone it goes to the ideas. The other way,
+a task's form on the board names its threads under *Chat*, and opens them.
 
 ### Muting in the dashboard
 
