@@ -733,7 +733,16 @@ new question is both, and counts once.
   long the oldest has. Under your last direct message stands how far
   it came: waiting, delivered or read.
 - **＋** beside **Direct messages** starts one with an agent you pick, and **＋**
-  beside **Groups** makes a channel.
+  beside **Groups** or **Channels** makes a channel. **Where** is a group or **In no group**,
+  and **Who is in it** takes agents and whole groups, found by typing. Of a group it adds those
+  who are in it now. The Steward is there from the start, if there is one, until you take it
+  off. When somebody cannot be added the channel is made all the same, and says who and why,
+  with **Try again**.
+- **Channels** has those in no group. They are always private, and are dragged into the order
+  you like.
+- Whoever has the Steward's seat is marked **✦ Steward** among the members of a channel that
+  the Steward is in, and **Take out** takes the role out. **＋ Add** has the Steward first while
+  it is not in.
 - **⋯**, at the top of a channel, changes its name and description, adds agents,
   archives the channel, and leaves it. A group's main channel keeps its name and is not
   archived. To an open channel only agents of other groups are added, as guests; its
