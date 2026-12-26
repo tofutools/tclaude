@@ -26,7 +26,7 @@ const ALONE = ['admin', 'unmute', 'mute', 'close', 'leave'];
 const MOVES = ['up', 'down'];
 const rows = (items) => [...pairs(items.filter(({ key }) => ![...ALONE, ...MOVES].includes(key))), ...pairs(items.filter(({ key }) => MOVES.includes(key))), ...items.filter(({ key }) => ALONE.includes(key)).map((item) => [item])];
 
-function CardSheet({ of, snapshot, boxes, actions, current, members = [], onOpen, onThreads, you, folds, close }) {
+function CardSheet({ of, snapshot, boxes, actions, current, members = [], onTakeOut = null, onOpen, onThreads, you, folds, close }) {
   // What opens a sheet of its own takes this one's place, for Back's sake.
   const button = (item, first) => ({ key: item.key || item.label, label: item.count > 0 ? `${item.label} · ${item.count}` : SHORT[item.key] || item.label, tone: first ? 'pri' : item.danger || item.key === 'leave' ? 'no' : undefined, disabled: item.disabled,
     onClick: () => { if (!item.opens && !item.stays) close(); void item.run(); } });
@@ -35,7 +35,7 @@ function CardSheet({ of, snapshot, boxes, actions, current, members = [], onOpen
   const leave = (run) => { close(); void run(); };
   let items;
   if (agent) {
-    items = agentItems({ ...agent, agent: agentsById(snapshot.value).get(agent.id), group: current?.group, actions, onOpen, admin: adminItem({ ...agent, channel: current, members, actions }) });
+    items = agentItems({ ...agent, agent: agentsById(snapshot.value).get(agent.id), group: current?.group, actions, onOpen, admin: adminItem({ ...agent, channel: current, members, actions }), onTakeOut: onTakeOut && (() => onTakeOut(agent)) });
     items.push(...muteItems({ channel: of.direct, actions, what: 'your messages', onMute: () => openChannelForm('mute', { channel: of.direct, actions }) }).map((item) => (item.key === 'mute' ? { ...item, opens: true } : item)), ...closeItems({ channel: of.direct, actions, what: 'your messages' }));
     items.sort((a, b) => Number(!!b.main) - Number(!!a.main));
   } else if (of.you) {

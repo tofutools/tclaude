@@ -19,8 +19,9 @@ import { EditChannelDialog, InviteDialog, allowedIn } from './chat-tab-manage.js
 import { useTakeFocus } from './chat-tab-focus.js';
 import { Card, cardEvents, cardOf, hoverEvents } from './chat-tab-card.js';
 import { useHoverCard } from './chat-tab-hover.js';
+import { besidePanel } from './chat-tab-place.js';
 import { PushDialog } from './push-dialog.js';
-import { adminItem, MembersPanel, useChannelMembers, withWriters, writersOf } from './chat-tab-members.js';
+import { MembersPanel, useChannelMembers, withWriters, writersOf } from './chat-tab-members.js';
 import { FilterContext, useFilter } from './chat-tab-filter.js';
 import { EmojiPopover } from './chat-tab-emoji.js';
 import { MuteDialog } from './chat-tab-mute.js';
@@ -38,6 +39,7 @@ import { useOpening } from './chat-tab-posts.js';
 import { WaitingPane } from './chat-tab-waiting.js';
 import { AgentPickerDialog } from './agent-picker.js';
 import { useFolds } from './chat-tab-tree.js';
+import { Grip, useWidths } from './chat-tab-widths.js';
 import { NARROW } from './chat-tab-state.js';
 import { dashPrefs } from './prefs.js';
 import { toPath } from './nav-history-core.js';
@@ -46,12 +48,28 @@ const html = htm.bind(h);
 
 // Whether the panel with the members is open.
 const MEMBERS = 'tclaude.dash.chat.members';
+// Where it stands beside a channel and a thread (chat-tab.css). Else it lies over the thread.
+const ROOM = '(min-width: 1600px)';
 // The channels opened last, the newest first, for the field on top of the list.
 const LATELY = 'tclaude.dash.chat.lately';
 const LATELY_MAX = 20;
 
 // About as long as a tooltip takes.
 const AGENT_CARD_MS = 600;
+
+// useMedia says whether a media query fits, as it changes.
+function useMedia(query) {
+  const media = useMemo(() => globalThis.matchMedia?.(query), [query]);
+  const [fits, setFits] = useState(() => media?.matches ?? true);
+  useEffect(() => {
+    if (!media) return undefined;
+    const look = () => setFits(media.matches);
+    look();
+    media.addEventListener('change', look);
+    return () => media.removeEventListener('change', look);
+  }, [media]);
+  return fits;
+}
 
 export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
   const { channel, thread } = state.open.value;
@@ -66,11 +84,18 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
   const { opened, online, boxes, writing } = useChatWriting({ state, snapshot, actions, nameOf: finder?.nameOf });
   const picking = writing.reactions?.picking.value;
   const folds = useFolds(prefs);
+  const widths = useWidths();
   const [making, setMaking] = useState('');
   const agents = useMemo(() => agentsById(snapshot.value), [snapshot.value]);
   // 'asked' was opened by a click just now, and takes the focus.
-  const [members, setMembers] = useState(() => prefs.getItem(MEMBERS) === 'on');
-  const showMembers = (on) => { setMembers(on && 'asked'); prefs.setItem(MEMBERS, on ? 'on' : 'off'); };
+  const [wanted, setMembers] = useState(() => prefs.getItem(MEMBERS) === 'on');
+  // What was opened last is seen: a thread puts the panel away where it would lie over it, and
+  // gives it back as it closes. over is the thread that the panel was asked for since.
+  const room = useMedia(ROOM);
+  const [over, setOver] = useState('');
+  useEffect(() => setOver(''), [thread, room]);
+  const members = (!thread || room || over === thread) && wanted;
+  const showMembers = (on) => { setMembers(on && 'asked'); setOver(on ? thread : ''); prefs.setItem(MEMBERS, on ? 'on' : 'off'); };
   const hideMembers = () => {
     showMembers(false);
     globalThis.document.querySelector(`.chat-${thread ? 'thread' : 'channel'}-pane .chat-members-button`)?.focus();
@@ -103,10 +128,19 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
   // The card that is open: whose, where, and of what element.
   const cards = useHoverCard(AGENT_CARD_MS);
   const { card } = cards;
+  // What it can do is for the channel that is open.
+  useEffect(() => cards.close(), [channel, thread]);
   const latest = useRef(null);
+  // A second click on a member closes its card, and the first one keeps a card that came by itself.
+  const again = useRef(null);
+  again.current = (from) => {
+    if (!from.matches('.chat-member-row') || card?.from !== from) return false;
+    if (card.pinned) cards.close(); else cards.pin();
+    return true;
+  };
   latest.current = (from, at) => {
     const of = cardOf(from, opened ? [opened, ...known] : known);
-    if (of && at) cards.open(from, from.dataset.card, { of, at });
+    if (of && at) cards.open(from, from.dataset.card, { of, at: besidePanel(from) || at });
     return of;
   };
   // The menu of a post, or of a row of the Threads page.
@@ -118,7 +152,7 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
     setMenu({ parts, at, from: row, n: (menu?.n || 0) + 1 });
     return true;
   };
-  const events = useMemo(() => ({ ...cardEvents((from, at) => latest.current(from, at), (row, at) => menuFor.current(row, at)), ...hoverEvents((from, id, place) => cards.rest(from, `${id} ${from.closest('[data-post]')?.dataset.post || ''}`, () => ({ of: latest.current(from), at: place() })), cards.leave) }), []);
+  const events = useMemo(() => ({ ...cardEvents((from, at) => latest.current(from, at), (row, at) => menuFor.current(row, at), (from) => again.current(from)), ...hoverEvents((from, id, place) => cards.rest(from, `${id} ${from.closest('[data-post]')?.dataset.post || ''}`, () => ({ of: latest.current(from), at: besidePanel(from) || place() })), cards.leave) }), []);
   const clickOpens = !!snapshot.value?.chat?.click_opens_thread;
   const onPostClick = usePostClicks(clickOpens);
   // Whoever was invited is taken out from where the members are.
@@ -145,7 +179,7 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
         ?.querySelector('.chat-thread-chip, .chat-post-reply, .chat-folded-replies, .chat-folded-line')?.focus();
     };
   }, [thread]);
-  return html`<${RefsContext.Provider} value=${things.value}><${FilterContext.Provider} value=${filter}><${NamesContext.Provider} value=${names}><${Owners} snapshot=${snapshot.value} channel=${opened}><${AgentsContext.Provider} value=${agents}><div class="chat-tab" data-click-opens=${clickOpens ? 'on' : null} data-members=${members && feed ? 'on' : null} data-view=${thread ? 'thread' : channel ? 'channel' : onWaiting ? 'waiting' : onSearching ? 'search' : onThreads ? 'threads' : 'list'} onKeyDown=${onKeyDown} onPointerDown=${events.onPointerDown} onPointerMove=${events.onPointerMove} onPointerOut=${events.onPointerOut} onContextMenu=${events.onContextMenu} onClickCapture=${toChannel} onClick=${(event) => { events.onClick(event); onPostClick(event); }}>
+  return html`<${RefsContext.Provider} value=${things.value}><${FilterContext.Provider} value=${filter}><${NamesContext.Provider} value=${names}><${Owners} snapshot=${snapshot.value} channel=${opened}><${AgentsContext.Provider} value=${agents}><div class="chat-tab" style=${widths.style} data-click-opens=${clickOpens ? 'on' : null} data-members=${members && feed ? 'on' : null} data-view=${thread ? 'thread' : channel ? 'channel' : onWaiting ? 'waiting' : onSearching ? 'search' : onThreads ? 'threads' : 'list'} onKeyDown=${onKeyDown} onPointerDown=${events.onPointerDown} onPointerMove=${events.onPointerMove} onPointerOut=${events.onPointerOut} onContextMenu=${events.onContextMenu} onClickCapture=${toChannel} onClick=${(event) => { events.onClick(event); onPostClick(event); if (over && event.target.closest?.('.chat-post') && !event.target.closest('a, button, [data-card-click]')) setOver(''); }}>
     <${ChannelList} folds=${folds} prefs=${prefs} list=${state.list.value} current=${channel || state.page.value} waiting=${waitingCount(snapshot.value?.chat)} online=${online} boxes=${boxes} hrefOf=${(id) => toPath(chatLocation(id))}
       onOpen=${(id) => state.show({ channel: id })} onWaiting=${() => state.show({ page: CHAT_WAITING })} onThreads=${() => toThreads()} onNewDirect=${() => setMaking('direct')} onNewChannel=${() => setMaking('channel')} onNewFree=${() => setMaking('free')} onRetry=${state.retry}
       along=${state.along.value} onAlong=${state.setAlong} onJoin=${actions.join} onClose=${actions.closeDirect} finder=${finder} lately=${lately} snapshot=${snapshot.value} archived=${actions.archived} archivedAt=${actions.archivedAt?.value} onSearch=${(q, messages) => toSearch(searchItem({ q, messages }))} />
@@ -156,9 +190,12 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
       : onThreads ? html`<${ThreadsPane} threads=${state.threads} confirms=${writing.confirms} channels=${state.list.value.channels} places=${everywhere(state.list.value.channels, finder?.channels.value)} onShow=${toThreads} onOpen=${state.show} onBack=${state.leave} />`
       : html`<div class="chat-pane chat-channel-pane">${state.list.value.channels.length > 0 && html`<p class="ui-empty chat-none">Pick a channel in the list.</p>`}</div>`}
     ${threadFeed && html`<${ThreadPane} key=${thread} mute=${state.list.value.mutes?.threads.find((one) => one.thread === threadView?.first?.id)} onMute=${actions.mute ? (id) => setManaging({ what: 'mute', thread: id }) : null} via=${state.via.value?.page} onResults=${() => state.toResults()} along=${opened?.along || ''} feed=${threadFeed} fresh=${state.threadFresh.value} here=${state.here} focus=${state.focus.value} onClose=${closeThread} onRetry=${state.retry} writing=${{ ...writing, people, ...about(inThread) }} />`}
-    ${members && feed && html`<${MembersPanel} key=${`${channel} ${thread}`} group=${opened?.group || ''} boxes=${boxes} focusNow=${members === 'asked'} onFocused=${() => setMembers(true)} actions=${actions} onInvite=${can.invite ? () => manage('invite') : null} onSpawn=${can.spawn && actions.spawn ? () => actions.spawn(opened) : null} pending=${pending} vacant=${vacant} adminOf=${(member) => adminItem({ ...member, channel: opened, members: inChannel, actions, short: true })}
-      onTakeOut=${can.invite ? (member) => actions.takeOut(opened, member) : null} onTakeBack=${can.invite ? (one) => actions.takeBack(opened, one) : null} onClose=${hideMembers} onOpen=${(id) => state.show({ channel: id })}
+    ${members && feed && html`<${MembersPanel} key=${`${channel} ${thread}`} boxes=${boxes} focusNow=${members === 'asked'} onFocused=${() => setMembers(true)} onInvite=${can.invite ? () => manage('invite') : null} onSpawn=${can.spawn && actions.spawn ? () => actions.spawn(opened) : null} pending=${pending} vacant=${vacant}
+      onTakeOut=${can.invite ? (member) => actions.takeOut(opened, member) : null} onTakeBack=${can.invite ? (one) => actions.takeBack(opened, one) : null} onClose=${hideMembers}
       parts=${[...(thread ? [{ key: 'thread', title: 'In this thread', members: inThread }] : []), { key: 'channel', title: 'In the channel', members: everInChannel }]} />`}
+    <${Grip} panel="list" onWidth=${widths.set} />
+    ${threadFeed && html`<${Grip} key="thread-grip" panel="thread" onWidth=${widths.set} />`}
+    ${members && feed && html`<${Grip} key="members-grip" panel="members" onWidth=${widths.set} />`}
     ${card && html`<${Card} key=${card.n} ...${card} snapshot=${snapshot.value} boxes=${boxes} actions=${actions} current=${opened} members=${inChannel} folds=${folds} onMute=${(group) => setManaging({ what: 'mute', group })} you=${{ channels: known, open: state.open.value, show: state.show, onPush: () => setMaking('push') }} hold=${cards.hold} onPin=${cards.pin} onClose=${() => cards.close(card.n)}
       onOpen=${(id) => state.show({ channel: id })} onThreads=${toThreads} onManage=${(what) => manage(what, card.of.channel || card.of.direct)} onTakeOut=${can.invite && inPanel ? (member) => actions.takeOut(opened, member) : null} />`}
     ${menu && html`<${PostMenu} key=${menu.n} ...${menu} onClose=${() => setMenu((now) => (now === menu ? null : now))} />`}
