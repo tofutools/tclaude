@@ -43,9 +43,16 @@ concurrency:
 
 jobs:
   chat:
-    name: Chat in a browser
+    # The tests are split over jobs, each with a server of its own, so that none takes
+    # long: add one when they come near 3 minutes. Within a job they run one after the
+    # other, in the order of the files.
+    name: Chat in a browser (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -75,18 +82,18 @@ jobs:
       - name: Browser tests
         # Playwright ends by itself when the tests hang, so that ui.sh still stops the
         # server and keeps its log, and the upload has something to take.
-        timeout-minutes: 15
+        timeout-minutes: 8
         shell: bash
         env:
           # A test has this seeded agent post; without it that test is left out.
           TCLAUDE_SANDBOX_AGENT_SOCKET: checkout-ui
-        run: scripts/sandbox/ui.sh smoke tests/chat-tab.spec tests/zz-daemon-restart.spec --trace retain-on-failure --forbid-only --global-timeout 720000
+        run: scripts/sandbox/ui.sh smoke tests/chat-tab.spec tests/zz-daemon-restart.spec --trace retain-on-failure --forbid-only --global-timeout 300000 --fully-parallel --shard ${{ matrix.shard }}/3
 
       - name: Upload pictures and traces
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: chat-browser-tests
+          name: chat-browser-tests-${{ matrix.shard }}
           retention-days: 7
           if-no-files-found: ignore
           path: |
