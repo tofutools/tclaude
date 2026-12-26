@@ -892,19 +892,31 @@ test('a file that a post names and that stays where it is: a link under the post
   await expect(row.getByRole('alert')).toHaveCount(0);
 });
 
-test('the switch on the Config page takes the chat away and brings it back, without a reload', async ({ page }) => {
-  const tab = page.locator('nav a[data-tab="chat"]');
-  const chatIn = () => page.evaluate(async () => JSON.parse((await (await fetch('/api/config')).json()).raw).features?.chat);
-  const save = async () => {
-    await page.locator('#cfg-save').click();
-    await page.locator('#config-diff-confirm').click();
-    await expect(page.locator('#config-diff-modal')).toHaveCount(0);
-  };
-  await page.goto('/config/chat');
-  const toggle = page.locator('#cfg-feature-chat');
-  await expect(toggle).toBeChecked();
-  await expect(tab).toBeVisible();
-  try {
+test.describe('the Chat section of the Config page', () => {
+  // The tests after these need the chat, also when one of these fails or runs out of time.
+  test.afterEach(async ({ page, baseURL }) => {
+    const { raw, version } = await (await page.request.get('/api/config')).json();
+    const { chat, ...config } = JSON.parse(raw);
+    config.features = { ...config.features, chat: true };
+    const res = await page.request.post('/api/config', { headers: { Origin: new URL(baseURL).origin }, data: { config, version } });
+    expect(res.ok(), await res.text()).toBe(true);
+  });
+
+  test('the switch takes the chat away and brings it back, without a reload', async ({ page }) => {
+    const tab = page.locator('nav a[data-tab="chat"]');
+    const chatIn = () => page.evaluate(async () => JSON.parse((await (await fetch('/api/config')).json()).raw).features?.chat);
+    const save = async () => {
+      await page.locator('#cfg-save').click();
+      const saved = page.waitForResponse(r => r.url().endsWith('/api/config') && r.request().method() === 'POST');
+      await page.locator('#config-diff-confirm').click();
+      expect((await saved).ok()).toBe(true);
+      await expect(page.locator('#config-diff-modal')).toHaveCount(0);
+      await expect(page.locator('#cfg-status')).toContainText('saved');
+    };
+    await page.goto('/config/chat');
+    const toggle = page.locator('#cfg-feature-chat');
+    await expect(toggle).toBeChecked();
+    await expect(tab).toBeVisible();
     await toggle.uncheck();
     await save();
     await expect(tab).toBeHidden({ timeout: 15000 });
@@ -921,13 +933,17 @@ test('the switch on the Config page takes the chat away and brings it back, with
     await expect(toggle).toBeChecked();
     await expect(page.locator('#cfg-chat-max-channels-per-agent')).toHaveValue('0');
     await expect(page.locator('#cfg-chat-max-channels')).toHaveValue('');
-  } finally {
-    // The tests after this one need the chat, also when this one fails.
-    await page.evaluate(async () => {
-      const { raw, version } = await (await fetch('/api/config')).json();
-      const { chat, ...config } = JSON.parse(raw);
-      config.features = { ...config.features, chat: true };
-      await fetch('/api/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ config, version }) });
-    });
-  }
+  });
+
+  test('the button installs the agents’ skill, and the page says so', async ({ page }) => {
+    await page.goto('/config/chat');
+    const status = page.locator('#cfg-chat-skill-status');
+    await expect(page.locator('#cfg-chat-skill-state')).toHaveText(/^(Missing|Out of date|Installed)$/);
+    await page.locator('#cfg-chat-skill-install').click();
+    await expect(status).toContainText('Installed in ');
+    await expect(status).toContainText('skills/agent-chat');
+    await expect(page.locator('#cfg-chat-skill-state')).toHaveText('Installed');
+    await page.reload();
+    await expect(page.locator('#cfg-chat-skill-state')).toHaveText('Installed');
+  });
 });

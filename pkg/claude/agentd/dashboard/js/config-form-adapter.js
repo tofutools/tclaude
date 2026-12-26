@@ -1232,8 +1232,8 @@ function assembleConfig() {
   if ($('#cfg-feature-agent-dirs-mount-parent').checked) delete feats.agent_dirs_mount_parent; else feats.agent_dirs_mount_parent = false;
   if (Object.keys(feats).length) cfg.features = feats; else delete cfg.features;
   // The chat's limits: an empty field is the default, and an empty block goes.
-  const chat = { ...(cfg.chat || {}), max_channels: cfgOptionalInt('cfg-chat-max-channels', 'Channels per group', 1),
-    max_channels_per_agent: cfgOptionalInt('cfg-chat-max-channels-per-agent', 'Channels per agent', 0) };
+  const chat = { ...(cfg.chat || {}), max_channels: cfgOptionalInt('cfg-chat-max-channels', 'Chat: Channels per group', 1),
+    max_channels_per_agent: cfgOptionalInt('cfg-chat-max-channels-per-agent', 'Chat: Channels per agent', 0) };
   for (const key of Object.keys(chat)) if (chat[key] === undefined) delete chat[key];
   if (Object.keys(chat).length) cfg.chat = chat; else delete cfg.chat;
   // Stored only when on, and the block goes with it, like the Go omitempty.

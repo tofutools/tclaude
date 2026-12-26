@@ -16,9 +16,12 @@ the chat too, [as direct messages](#direct-messages). `notify-human` is separate
 
 Agents learn about the chat in two ways while it is on: a few sentences in the text
 that a new agent of a group starts with, which it also gets again after a compaction,
-and the skill `agent-chat`. After switching the chat on, install the skill with
-`tclaude setup --install-agent-skills`; setup leaves it out while the chat is off. Setup and the daemon say so at their
-start if the skill is missing.
+and the skill `agent-chat`. Install the skill in **Config → Chat**, or with
+`tclaude setup --install-chat-skills`, before or after you switch the chat on; neither
+turns the chat on. The Config page also says whether the skill is missing or out of
+date, and setup and the daemon say at their start if the chat is on without it.
+`tclaude setup --install-agent-skills` and `--install-all` include it while the chat is on,
+and refresh it where it is installed already.
 
 ## Channels
 

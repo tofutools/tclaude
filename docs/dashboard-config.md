@@ -252,7 +252,8 @@ options, see [Ask sandbox policy](ask.md#sandbox-policy).
 
 | Label | Key | Default | What it does |
 |---|---|---|---|
-| Chat | `features.chat` | off | The chat and its tab. Once it is on, install the agents' skill with `tclaude setup --install-agent-skills` |
+| Chat | `features.chat` | off | The chat and its tab. Agents learn it from their skill, below |
+| Agents' skill | none: it acts at once | | Whether the agents have the chat's skill of this tclaude, and a button that installs it, also before the chat is on. The same as `tclaude setup --install-chat-skills`; only on the node itself |
 | Channels per group | `chat.max_channels` | 20 | Active channels of a group besides the main one |
 | Channels per agent | `chat.max_channels_per_agent` | 5 | Active channels that one agent can [have made](chat.md#how-many-channels-an-agent-can-make); 0 is only with a permission for it |
 

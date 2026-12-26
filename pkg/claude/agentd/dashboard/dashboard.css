@@ -9815,6 +9815,8 @@ fieldset.cfg-peer-local-only { border: 0; margin: 0; padding: 0; min-width: 0; }
 .cfg-launch-mode { flex: none; }
 .cfg-launch-value { flex: 1 1 auto; min-width: 0; }
 .cfg-launch-row-note { padding-left: 2px; overflow-wrap: break-word; }
+.cfg-chat-skill-command { white-space: nowrap; }
+.cfg-chat-skill-error { color: var(--ui-danger-text); }
 .cfg-launch-err { color: var(--ui-danger-text, #f85149); font-size: 12px; }
 .cfg-launch-fields .is-invalid { border-color: var(--ui-danger-text, #f85149); }
 .cfg-launch-actions { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; max-width: 640px; }

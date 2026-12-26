@@ -16,7 +16,7 @@ on:
     paths:
       - '.github/workflows/chat-browser-tests.yml'
       - 'pkg/claude/agentd/chat*.go'
-      - 'pkg/claude/agentd/dashboard_chat_live.go'
+      - 'pkg/claude/agentd/dashboard_chat_*.go'
       - 'pkg/claude/agentd/docshots_test.go'
       - 'pkg/claude/agentd/sandbox_chat_seed_test.go'
       - 'pkg/claude/agentd/sandbox_serve_test.go'
@@ -24,6 +24,7 @@ on:
       - 'pkg/claude/agentd/dashboard/js/agent-picker.js'
       - 'pkg/claude/agentd/dashboard/js/attachment-*.js'
       - 'pkg/claude/agentd/dashboard/js/chat-*.js'
+      - 'pkg/claude/agentd/dashboard/js/config-chat-skill.js'
       - 'pkg/claude/agentd/dashboard/js/nav-history-core.js'
       - 'pkg/claude/common/db/chat*.go'
       - 'pkg/claude/common/db/migrate_*_chat*.go'

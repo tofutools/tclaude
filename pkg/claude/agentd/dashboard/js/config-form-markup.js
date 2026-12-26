@@ -16,6 +16,7 @@ import { ExternalStewardManager } from './config-external-stewards.js';
 import { RelaunchPolicyTable } from './relaunch-policy-table.js';
 import { RemoteAdminPanel } from './remote-admin.js';
 import { ServicePanel } from './config-service.js';
+import { ChatSkillButton, ChatSkillStatus } from './config-chat-skill.js';
 import { LauncherPanel } from './config-launcher.js';
 import { UpdatesPart, afterRender } from './config-installation.js';
 import { BackupSettings } from './backup-settings.js';
@@ -1242,9 +1243,12 @@ export function ConfigFormMarkup({ lists = {}, onListChange = () => {}, onFormEv
       <${Group} title="Chat">
         <${Setting} title="Chat" forId="cfg-feature-chat" k="features.chat" badges=${['refresh']}
           summary=${html`Channels, threads and direct messages for you and the agents, in a <strong>Chat</strong> tab.
-            Once it is on, run <code style="white-space:nowrap">tclaude setup --install-agent-skills</code>: agents learn the chat from its skill.`}
+            Agents learn it from their skill: install that below.`}
           more="Off by default. It needs no restart: the tab comes and goes a moment after you save. New agents of a group are told of the chat when they start, and those already running after their next compaction. Turning it off hides the chat and keeps what was written.">
           <${Toggle} id="cfg-feature-chat" />
+        </${Setting}>
+        <${Setting} title="Agents’ skill" summary=${html`<${ChatSkillStatus} open=${shown === 'chat'} />`}>
+          <${ChatSkillButton} />
         </${Setting}>
       </${Group}>
       <${Group} title="Channels">
@@ -1254,7 +1258,7 @@ export function ConfigFormMarkup({ lists = {}, onListChange = () => {}, onFormEv
         </${Setting}>
         <${Setting} title="Channels per agent" forId="cfg-chat-max-channels-per-agent" k="chat.max_channels_per_agent"
           summary="How many active channels one agent can have made. Empty = 5. 0 = only agents with a permission for it can make any."
-          more="A permission to make channels can carry its own number, which counts instead of this one.">
+          more="A permission to make channels can carry its own number, which counts instead of this one; one without a number sets no limit. The limit per group holds for all.">
           <${ConfigInput} type="number" id="cfg-chat-max-channels-per-agent" min="0" step="1" placeholder="5" />
         </${Setting}>
       </${Group}>

@@ -40,6 +40,7 @@ func TestDashboardChatSkillInstall(t *testing.T) {
 	require.NoFileExists(t, skill)
 
 	dash := agentd.BuildDashboardHandlerForTest()
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
 	call := func(method string) (out struct {
 		State string   `json:"state"`
 		Paths []string `json:"paths"`
