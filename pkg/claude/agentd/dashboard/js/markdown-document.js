@@ -6,7 +6,7 @@
 import { Fragment, h } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import htm from 'htm';
-import { loadMarkdownParser, markdownParser, markdownToTree, remoteImageSources, REMOTE_IMAGE } from './markdown-model.js';
+import { loadMarkdownParser, markdownParser, markdownToTree, remoteImageSources, REMOTE_IMAGE, THING } from './markdown-model.js';
 import { RemoteImage, RemoteImageNotice } from './markdown-remote-image.js';
 
 const html = htm.bind(h);
@@ -25,7 +25,8 @@ const PLAIN = new Set(['a', 'code', 'pre']);
 //
 // `decorate` may turn a piece of plain text into vnodes. It is not asked about
 // code or the text of a link.
-function nodesToVNodes(nodes, remote, decorate = null) {
+// `thing(id, words)` draws a link to a thing of tclaude; words is null for a bare address.
+function nodesToVNodes(nodes, remote, decorate = null, thing = null) {
   return nodes.map((node, index) => {
     if (typeof node === 'string') return decorate ? decorate(node) : node;
     if (node.tag === REMOTE_IMAGE) {
@@ -38,8 +39,9 @@ function nodesToVNodes(nodes, remote, decorate = null) {
         onError: remote.fail,
       });
     }
+    if (node.tag === THING) return h(Fragment, { key: index }, thing(node.attrs.id, node.attrs.bare ? null : nodesToVNodes(node.children, remote)));
     const props = { ...node.attrs, key: index };
-    const children = nodesToVNodes(node.children || [], remote, PLAIN.has(node.tag) ? null : decorate);
+    const children = nodesToVNodes(node.children || [], remote, PLAIN.has(node.tag) ? null : decorate, thing);
     return children.length ? h(node.tag, props, children) : h(node.tag, props);
   });
 }
@@ -53,7 +55,7 @@ function nodesToVNodes(nodes, remote, decorate = null) {
 // document can illustrate itself with an image attached beside it. Without them
 // such a reference degrades to its alt text, which is what a surface that has
 // no attachment list to give still gets.
-export function MarkdownDocument({ source, attachments, className = 'markdown-document', decorate = null }) {
+export function MarkdownDocument({ source, attachments, className = 'markdown-document', decorate = null, thingOf = null, thing = null }) {
   const [parser, setParser] = useState(markdownParser);
   const [parserFailed, setParserFailed] = useState(false);
   // The remote images the operator has asked for, the ones whose fetch then
@@ -120,7 +122,7 @@ export function MarkdownDocument({ source, attachments, className = 'markdown-do
 
   let nodes;
   try {
-    nodes = markdownToTree(parser, source, { attachments });
+    nodes = markdownToTree(parser, source, { attachments, thingOf: thing && thingOf });
   } catch {
     return html`<div class="markdown-document-state" role="alert">
       <strong>This document could not be rendered.</strong>
@@ -139,6 +141,6 @@ export function MarkdownDocument({ source, attachments, className = 'markdown-do
 
   return html`<div class=${className}>
     <${RemoteImageNotice} count=${held.length} onLoadAll=${() => choose(held)} />
-    <${Fragment}>${nodesToVNodes(nodes, remote, decorate)}</${Fragment}>
+    <${Fragment}>${nodesToVNodes(nodes, remote, decorate, thing)}</${Fragment}>
   </div>`;
 }
