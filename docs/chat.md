@@ -1027,6 +1027,19 @@ closes one for good.
 To write one, type `[[` and some words, and pick a task or thread; or paste its id or its
 link. An id that stays bare is not there, or not for you to see.
 
+### Tasks of a thread in the dashboard
+
+Under a thread's first post is a line for each of its [tasks](#tasks-of-a-thread): where it
+stands on its board, its title, why it is blocked, who has it and its pull request. It changes
+as the board does. In a channel more than two are one line, *3 tasks, 1 done*, that a click
+unfolds; a done thread that is one line says it at its end. The pointer on a task shows its
+brief, and a click opens it on its board.
+
+**＋ Link a task** in the thread, or ☑ at a post in the channel, finds one by words of its title,
+its id or its address. ✕ takes one off the thread; it stays on its board. When all of them are
+done, the thread offers to be marked done, or to be proposed as done where somebody else began
+it. On the phone *Link a task* is in the post's menu too.
+
 ### Muting in the dashboard
 
 **Mute…** is in the menu of a right-click on a row of the list, and in the **⋯** at the top of a

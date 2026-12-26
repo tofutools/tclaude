@@ -59,7 +59,7 @@ export function createChatAPI({ fetchImpl } = {}) {
     },
     // refs says what ids are, { id: thing }, and findRefs which tasks and threads have these words.
     refs: async (ids) => (await get('refs', { ids: ids.join(',') })).refs || {},
-    findRefs: async (words) => (await get('refs', { find: words, limit: 8 })).things || [],
+    findRefs: async (words, limit = 8) => (await get('refs', { find: words, limit })).things || [],
     // mute takes { channel }, { thread } or { group }, with { for } or { until }, or neither.
     mute: (what) => send('POST', 'mutes', what),
     unmute: (what) => requestJSON(url('mutes', what), { method: 'DELETE', fetchImpl }),
@@ -102,6 +102,7 @@ export function createChatAPI({ fetchImpl } = {}) {
     edit: (post, body) => send('PATCH', 'posts', { post, body }),
     remove: (post) => requestJSON(url('posts', { post }), { method: 'DELETE', fetchImpl }),
     setDone: (thread, done, body = '') => send('PATCH', 'threads', { thread, done, ...(body ? { body } : {}) }),
+    linkTask: (thread, task, on) => send('PATCH', 'threads', { thread, [on ? 'link_task' : 'unlink_task']: task }),
     // confirm closes it only while somebody still thinks that it is done.
     confirm: (thread) => send('PATCH', 'threads', { thread, done: true, confirm: true }),
     propose: (thread, body = '') => send('PATCH', 'threads', { thread, propose: true, ...(body ? { body } : {}) }),

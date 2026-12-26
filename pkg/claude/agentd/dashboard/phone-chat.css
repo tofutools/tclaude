@@ -205,3 +205,14 @@
 :root[data-layout="phone"] .chat-who-off { min-width: 40px; min-height: 40px; }
 :root[data-layout="phone"] .chat-who .filter-combobox .filter-combobox-input { min-height: 40px; font-size: 16px; }
 :root[data-layout="phone"] .chat-who .filter-combobox .add-member-row { min-height: 44px; align-items: center; font-size: 15px; }
+
+/* The board tasks of a thread, for a finger: two rows each. */
+:root[data-layout="phone"] .chat-tasks { font-size: 14px; }
+:root[data-layout="phone"] .chat-task-line { flex-wrap: wrap; gap: 0 6px; min-height: 44px; align-content: center; }
+:root[data-layout="phone"] .chat-task-title { flex: 1 1 0; min-width: 40%; }
+:root[data-layout="phone"] .chat-task .chat-task-more { flex: 1 0 100%; }
+:root[data-layout="phone"] .chat-task-off, :root[data-layout="phone"] .chat-task-add { min-width: 40px; min-height: 40px; }
+:root[data-layout="phone"] .chat-task-off.ui-btn { opacity: 1; }
+:root[data-layout="phone"] .chat-link-task { padding: 0 0 16px; }
+:root[data-layout="phone"] .chat-link-task .chat-task-more { flex: 1 1 70%; max-width: none; }
+:root[data-layout="phone"] .chat-link-task input { min-height: 44px; font-size: 16px; }
