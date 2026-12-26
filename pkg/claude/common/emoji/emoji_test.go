@@ -22,7 +22,7 @@ func TestFind(t *testing.T) {
 		assert.Equal(t, want, got, "%q", in)
 		assert.True(t, Is(got), "%q", got)
 	}
-	for _, in := range []string{"", " ", ":", "ok", "done", "1", "a👀", "👀 done", "👀👀", "👍🏽🏽", "👀🏽", "🏽", "\u200d", "\uFE0F", "<b>", strings.Repeat("👀", 50)} {
+	for _, in := range []string{"", " ", ":", "fine", "done", "1", "a👀", "👀 done", "👀👀", "👍🏽🏽", "👀🏽", "🏽", "\u200d", "\uFE0F", "<b>", strings.Repeat("👀", 50)} {
 		got, ok := Find(in)
 		assert.False(t, ok, "%q", in)
 		assert.Empty(t, got, "%q", in)
