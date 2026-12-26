@@ -962,7 +962,6 @@ var copilotAPIKeystrokeSinkFiles = map[string]string{
 	// Converted: inbox nudges.
 	"flush.go": "sendNudgeBracket routes an API-driven conv to session.send",
 	// Converted: the unread reminder, same family as the nudge.
-	"unread_reminder.go": "the reminder sweep routes an API-driven conv to session.send",
 	// Deliberate: soft exit stays on keystrokes.
 	"lifecycle_stop.go": "soft exit stays on keystrokes deliberately — no RPC ends the copilot process",
 	// Unreachable: remote control is gated on CanRemoteControl(), and Copilot's

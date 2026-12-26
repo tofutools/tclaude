@@ -244,28 +244,76 @@ func TestNoticeGap_TwoQueuesShareIt(t *testing.T) {
 // to the gap that was running.
 func TestNoticeGap_RestartKeepsWhatWaits(t *testing.T) {
 	g := newGapFlow(t)
-	g.took(g.send("first"))
+	stop := func() {
+		g.mu.Lock()
+		g.later = nil // the timers are gone with the daemon
+		g.mu.Unlock()
+	}
+	first := g.send("first")
 	g.send("second")
 	g.send("third")
 	require.Len(t, g.notices(), 1)
-	g.mu.Lock()
-	g.later = nil // the timers are gone with the daemon
-	g.mu.Unlock()
-	g.pass(time.Minute)
-	require.Len(t, g.notices(), 1)
-
-	g.took(g.sendAsOperator("a new gap"))
-	require.Len(t, g.notices(), 2)
-	g.mu.Lock()
-	g.later = nil
-	g.mu.Unlock()
+	g.took(first)
+	stop()
 	agentd.WakeQueuesAfterStartForTest()
 	agentd.WaitForBackgroundForTest()
-	require.Len(t, g.notices(), 2, "the gap was stored")
+	require.Len(t, g.notices(), 1, "the gap was stored")
 	g.pass(5 * time.Second)
 	got := g.notices()
+	require.Len(t, got, 2)
+	assert.Contains(t, got[1], "[system: 2 messages wait for you")
+}
+
+// Scenario: the operator writes within the gap after a notice that is not taken. It
+// waits for the gap only.
+func TestNoticeGap_OperatorWaitsForTheGapOnly(t *testing.T) {
+	g := newGapFlow(t)
+	g.took(g.send("first"))
+	g.pass(5 * time.Second)
+	g.send("second")
+	g.send("third")
+	g.sendAsOperator("stop")
+	require.Len(t, g.notices(), 2)
+	g.pass(7 * time.Second)
+	got := g.notices()
 	require.Len(t, got, 3)
-	assert.Contains(t, got[2], "[system: 2 messages wait for you")
+	assert.Contains(t, got[2], "text of stop")
+}
+
+// Scenario: the agent goes offline while messages wait for the gap. They came while it
+// was online, so they come when it is back.
+func TestNoticeGap_OfflineWhileItWaits(t *testing.T) {
+	g := newGapFlow(t)
+	g.send("first")
+	ids := []int64{g.send("second"), g.send("third")}
+	g.MarkOffline(urTmux)
+	g.pass(2 * time.Minute)
+	require.Len(t, g.notices(), 1)
+	for _, id := range ids {
+		assert.True(t, g.message(id).NudgeDiscardedAt.IsZero())
+	}
+	g.HaveAliveSession(urRecipient, urLabel, urTmux, g.TestCwd("work"))
+	agentd.EnqueueDeliveryForTest(urRecipient)
+	agentd.WaitForBackgroundForTest()
+	got := g.notices()
+	require.Len(t, got, 2)
+	assert.Contains(t, got[1], "[system: 2 messages wait for you")
+}
+
+// Scenario: a message is read while it waits. The others are not held up.
+func TestNoticeGap_ReadWhileItWaits(t *testing.T) {
+	g := newGapFlow(t)
+	g.send("first")
+	second := g.send("second")
+	g.send("third")
+	g.send("fourth")
+	require.NoError(t, db.MarkAgentMessageRead(second))
+	g.SetSessionStatus(urRecipient, session.StatusIdle)
+	g.pass(5 * time.Second)
+	got := g.notices()
+	require.Len(t, got, 2)
+	assert.Contains(t, got[1], "[system: 2 messages wait for you")
+	assert.NotContains(t, got[1], `"second"`)
 }
 
 // Scenario: what waited for an agent that was offline is one summary when it is back.

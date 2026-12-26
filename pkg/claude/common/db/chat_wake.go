@@ -105,6 +105,15 @@ func SeenChatPosts(agentID string, posts []string) error {
 		AND m.to_agent = ?1 AND m.read_at IS NULL AND m.nudge_claimed_at IS NULL
 		AND NOT EXISTS (SELECT 1 FROM chat_wakes w WHERE w.message_id = m.id AND w.post_id NOT IN (SELECT value FROM json_each(?2)))`,
 		agentID, string(ids), dbTime(time.Now()))
+	if err != nil {
+		return err
+	}
+	// A direct message is the post itself. As when it is read by its number.
+	_, err = d.Exec(`UPDATE agent_messages SET read_at = COALESCE(read_at, ?3),
+		processed_at = CASE WHEN regular_send = 1 THEN COALESCE(processed_at, ?3) ELSE processed_at END
+		WHERE chat_post_id IN (SELECT value FROM json_each(?2)) AND chat_post_id <> '' AND chat_wake = 0 AND to_agent = ?1
+		AND nudge_claimed_at IS NULL AND (read_at IS NULL OR (regular_send = 1 AND processed_at IS NULL))`,
+		agentID, string(ids), dbTime(time.Now()))
 	return err
 }
 

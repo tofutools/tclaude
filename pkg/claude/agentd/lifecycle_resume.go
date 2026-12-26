@@ -661,7 +661,7 @@ func resumeOneConvUnderLaunchLockForTeleport(convID string, recreateMissingDir b
 			res.Changes = append(res.Changes, remoteControlChange)
 		}
 		if managedParams.ManagedInstructionsBody != "" {
-			if _, err := db.InsertAgentMessage(&db.AgentMessage{ToConv: convID, Subject: "Managed instructions (launch)", Body: managedParams.ManagedInstructionsBody}); err != nil {
+			if _, err := db.InsertAgentMessage(&db.AgentMessage{ToConv: convID, Subject: managedLaunchSubject, Body: managedParams.ManagedInstructionsBody}); err != nil {
 				res.Warnings = append(res.Warnings, "Managed instructions inbox copy could not be saved: "+err.Error())
 			}
 		}

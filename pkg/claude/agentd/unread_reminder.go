@@ -202,8 +202,9 @@ func sendUnreadReminder(conv string, sess *db.SessionRow, list []*db.AgentMessag
 	if anything, taken := noticeWaits(conv, sess.Status, noticeNow()); anything || taken {
 		return false
 	}
-	newest := list[len(list)-1].ID
-	if noticeGap() > 0 {
+	newest, gap := list[len(list)-1].ID, noticeGap() > 0
+	last, _ := db.LastAgentNotice(conv)
+	if gap {
 		if err := db.SetAgentNotice(conv, newest, noticeNow()); err != nil {
 			slog.Warn("unread-reminder: the notice's time could not be stored", "error", err, "conv", conv)
 		}
@@ -211,7 +212,9 @@ func sendUnreadReminder(conv string, sess *db.SessionRow, list []*db.AgentMessag
 	// A number of its own: a harness that keeps the ids of what it was sent would
 	// take the message's own for a repeat.
 	if !sendNudgeBracket(conv, &db.AgentMessage{ID: -now.UnixNano(), ToConv: conv, ToAgent: list[0].ToAgent}, unreadReminderText(list)) {
-		_ = db.SettleAgentNotice(conv, newest, noticeNow())
+		if gap {
+			_ = db.RestoreAgentNotice(conv, newest, last)
+		}
 		slog.Warn("unread-reminder: not sent", "tmux", sess.TmuxSession, "conv", conv)
 		return false
 	}
@@ -282,10 +285,10 @@ func unreadReminderText(list []*db.AgentMessage) string {
 			"[system: reminder — agent message #%d is still unread. read it with: tclaude agent inbox read %d]",
 			m.ID, m.ID)
 	}
-	if items, err := waitingItems(list); err == nil && len(items) > 0 {
+	if items, err := waitingItems(list); noticeGap() > 0 && err == nil && len(items) > 0 {
 		return summaryNotice("reminder — still unread: ", items, 0, noticeNow())
 	}
 	return fmt.Sprintf(
-		"[system: reminder — you have %d unread agent messages (newest #%d). list them with: tclaude agent inbox ls]",
-		len(list), list[len(list)-1].ID)
+		"[system: reminder — you have %d unread agent messages (oldest #%d). list them with: tclaude agent inbox ls]",
+		len(list), list[0].ID)
 }

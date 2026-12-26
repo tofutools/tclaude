@@ -38,33 +38,45 @@ var noticeGap = func() time.Duration {
 
 var (
 	noticeWakesMu sync.Mutex
-	noticeWakes   = map[string]bool{}
+	// noticeWakes are the queues that are drained again soon, and whether urgently.
+	noticeWakes = map[string]bool{}
 )
 
 // wakeQueueLater drains the queue again after d. While the last notice is still not
-// taken that is only a look into the database.
-func wakeQueueLater(convID, label string, d time.Duration) {
+// taken that is only a look into the database, unless something that does not wait
+// for it (urgent) is in the queue.
+func wakeQueueLater(convID, label string, d time.Duration, urgent bool) {
 	noticeWakesMu.Lock()
 	defer noticeWakesMu.Unlock()
-	if noticeWakes[label] {
+	if before, armed := noticeWakes[label]; armed {
+		noticeWakes[label] = before || urgent
 		return
 	}
-	noticeWakes[label] = true
+	noticeWakes[label] = urgent
 	noticeAfter(d, func() {
 		noticeWakesMu.Lock()
+		urgent := noticeWakes[label]
 		delete(noticeWakes, label)
 		noticeWakesMu.Unlock()
-		status := ""
-		if rows, err := db.FindSessionsByConvID(convID); err == nil && len(rows) > 0 {
-			status = rows[0].Status
+		agentID, isAgent := strings.CutPrefix(label, "agent:")
+		conv := convID
+		if isAgent {
+			// It may have a new conversation meanwhile.
+			if head, err := db.CurrentConvForAgent(agentID); err == nil && head != "" {
+				conv = head
+			}
 		}
-		if anything, taken := noticeWaits(convID, status, noticeNow()); anything || taken {
-			if gap := noticeGap(); gap > 0 {
-				wakeQueueLater(convID, label, gap)
+		if gap := noticeGap(); gap > 0 && !urgent {
+			status := ""
+			if rows, err := db.FindSessionsByConvID(conv); err == nil && len(rows) > 0 {
+				status = rows[0].Status
+			}
+			if _, taken := noticeWaits(conv, status, noticeNow()); taken {
+				wakeQueueLater(conv, label, gap, false)
 				return
 			}
 		}
-		if agentID, ok := strings.CutPrefix(label, "agent:"); ok {
+		if isAgent {
 			enqueueAgentNudge(agentID)
 		} else if conv, ok := strings.CutPrefix(label, "conv:"); ok {
 			enqueueConvNudge(conv)
@@ -151,7 +163,7 @@ func noticeWaits(convID, status string, now time.Time) (any, taken bool) {
 	if since < gap {
 		return true, true
 	}
-	if !last.TakenAt.IsZero() || status == session.StatusIdle {
+	if !last.TakenAt.IsZero() || noticeAtRest(status) {
 		return false, false
 	}
 	limit := noticeUnmarkedMax
@@ -159,6 +171,11 @@ func noticeWaits(convID, status string, now time.Time) (any, taken bool) {
 		limit = noticeTakenMax
 	}
 	return false, since < limit
+}
+
+// noticeAtRest: the agent does nothing, so whatever was sent to it is taken or lost.
+func noticeAtRest(status string) bool {
+	return status == session.StatusIdle || status == session.StatusError
 }
 
 // noticeInOrder is what goes at once and with its own text: the agent has to have it
@@ -170,7 +187,7 @@ func noticeInOrder(m *db.AgentMessage) bool {
 	}
 	switch m.Subject {
 	case db.StartupContextSubject, db.ReinjectedAfterCompactSubject, db.ReinjectedAfterClearSubject,
-		db.ReincarnationHandoffSubject, CloneHandoffSubject, launchTextSubject, compactionFollowUpSubject:
+		db.ReincarnationHandoffSubject, CloneHandoffSubject, launchTextSubject, managedLaunchSubject, compactionFollowUpSubject:
 		return true
 	}
 	return false

@@ -60,8 +60,28 @@ func SetAgentNotice(convID string, messageID int64, now time.Time) error {
 	return err
 }
 
-// SettleAgentNotice ends the wait for a notice that was not sent after all. That says
-// nothing about whether the harness marks what it takes.
+// RestoreAgentNotice puts back what LastAgentNotice returned before SetAgentNotice, when
+// the notice with this number was not sent after all.
+func RestoreAgentNotice(convID string, messageID int64, last *AgentNotice) error {
+	d, err := Open()
+	if err != nil {
+		return err
+	}
+	if last == nil {
+		_, err = d.Exec(`DELETE FROM agent_notices WHERE target = `+noticeTargetSQL+` AND message_id = ?2`, convID, messageID)
+		return err
+	}
+	var taken any
+	if !last.TakenAt.IsZero() {
+		taken = last.TakenAt.UnixNano()
+	}
+	_, err = d.Exec(`UPDATE agent_notices SET message_id = ?3, sent_at = ?4, taken_at = ?5 WHERE target = `+noticeTargetSQL+` AND message_id = ?2`,
+		convID, messageID, last.MessageID, last.SentAt.UnixNano(), taken)
+	return err
+}
+
+// SettleAgentNotice ends the wait for a notice that nothing marks. That says nothing
+// about whether the harness marks what it takes.
 func SettleAgentNotice(convID string, messageID int64, now time.Time) error {
 	d, err := Open()
 	if err != nil {

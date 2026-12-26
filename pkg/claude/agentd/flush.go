@@ -2,6 +2,7 @@ package agentd
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
@@ -197,7 +198,7 @@ func flushQueue(convID, label string, list func() ([]*db.AgentMessage, error), c
 		return 0
 	}
 	var inOrder, alone, rest []*db.AgentMessage
-	gap, waiting := noticeGap(), 0
+	gap, waiting, urgent := noticeGap(), 0, false
 	for _, m := range msgs {
 		if chatIsOffFor(m) {
 			continue
@@ -205,19 +206,22 @@ func flushQueue(convID, label string, list func() ([]*db.AgentMessage, error), c
 		waiting++
 		switch {
 		case !nudgeRetryDue(m, time.Now()):
+			urgent = true
 		case gap == 0 || noticeInOrder(m):
 			inOrder = append(inOrder, m)
+			urgent = true
 		case noticeStandingOrder(m):
 			alone = append(alone, m)
 		default:
 			rest = append(rest, m)
+			urgent = urgent || noticeFromOperator(m)
 		}
 	}
 	delivered := 0
 	if gap > 0 {
 		defer func() {
 			if delivered < waiting {
-				wakeQueueLater(convID, label, gap)
+				wakeQueueLater(convID, label, gap, urgent)
 			}
 		}()
 	}
@@ -230,9 +234,7 @@ func flushQueue(convID, label string, list func() ([]*db.AgentMessage, error), c
 			slog.Debug("flush: pausing batch; recipient no longer deliverable", "target", label)
 			return false
 		}
-		if deliverNotice(convID, []*db.AgentMessage{m}, gap > 0, send, func() (string, bool) { return messageNudgeTextFor(m) }) {
-			delivered++
-		}
+		delivered += deliverNotice(convID, []*db.AgentMessage{m}, gap > 0, send, func([]*db.AgentMessage) (string, bool) { return messageNudgeTextFor(m) })
 		return true
 	}
 	for _, m := range inOrder {
@@ -243,42 +245,61 @@ func flushQueue(convID, label string, list func() ([]*db.AgentMessage, error), c
 	if len(alone)+len(rest) == 0 {
 		return delivered
 	}
-	anything, taken := noticeWaits(convID, sessionStatusOf(convID), noticeNow())
-	if !anything {
-		if taken {
-			// Only what the operator says themselves does not wait for the last one.
-			rest = slices.DeleteFunc(rest, func(m *db.AgentMessage) bool { return !noticeFromOperator(m) })
-		}
-		switch {
-		case len(rest) == 1:
-			one(rest[0])
-		case len(rest) > 1:
-			if items, err := waitingItems(rest); err != nil {
-				slog.Warn("flush: no summary could be made; one message goes alone", "target", label, "error", err)
-				one(rest[0])
-			} else if canDeliver() && deliverNotice(convID, rest, true, send, func() (string, bool) { return summaryNotice("", items, olderUnread(convID), noticeNow()), false }) {
-				delivered += len(rest)
-			}
-		default:
-			for _, m := range alone {
-				// One that is not due yet does not hold up the next.
-				before := delivered
-				if !one(m) || delivered > before {
-					break
-				}
+	status := sessionStatusOf(convID)
+	anything, taken := noticeWaits(convID, status, noticeNow())
+	if anything || taken {
+		// They came while the agent was online: see SuppressOfflineRegularNudges.
+		var held []int64
+		for _, m := range rest {
+			if m.RegularSend && m.NudgeAttemptedAt.IsZero() {
+				held = append(held, m.ID)
 			}
 		}
+		if err := db.HoldAgentMessages(held, time.Now()); err != nil {
+			slog.Warn("flush: what waits for the gap could not be marked", "target", label, "error", err)
+		}
+	}
+	if anything {
+		return delivered
+	}
+	if !noticeAtRest(status) {
+		// A standing order belongs to a turn of its own, see sendNudgeBracket.
+		alone = nil
+	}
+	if taken {
+		// Only what the operator says themselves does not wait for the last one.
+		rest = slices.DeleteFunc(rest, func(m *db.AgentMessage) bool { return !noticeFromOperator(m) })
+	}
+	switch {
+	case len(alone) > 0 && (len(rest) == 0 || alone[0].ID < rest[0].ID):
+		one(alone[0])
+	case len(rest) == 1:
+		one(rest[0])
+	case len(rest) > 1 && canDeliver():
+		delivered += deliverNotice(convID, rest, true, send, func(claimed []*db.AgentMessage) (string, bool) {
+			if len(claimed) == 1 {
+				return messageNudgeTextFor(claimed[0])
+			}
+			items, err := waitingItems(claimed)
+			if err != nil {
+				slog.Warn("flush: the summary has no list", "target", label, "error", err)
+				return fmt.Sprintf("[system: %d messages wait for you (#%d to #%d). All: tclaude agent inbox status]", len(claimed), claimed[0].ID, claimed[len(claimed)-1].ID), false
+			}
+			return summaryNotice("", items, olderUnread(convID), noticeNow()), false
+		})
 	}
 	return delivered
 }
 
-// deliverNotice claims the messages, sends one text for them and completes them.
-func deliverNotice(convID string, msgs []*db.AgentMessage, gap bool, send flushSender, text func() (nudge string, consumed bool)) bool {
+// deliverNotice claims the messages, sends one text for those that it got and completes
+// them. It returns how many.
+func deliverNotice(convID string, msgs []*db.AgentMessage, gap bool, send flushSender, text func(claimed []*db.AgentMessage) (nudge string, consumed bool)) int {
 	type claim struct {
 		m     *db.AgentMessage
 		token db.AgentMessageNudgeClaim
 	}
 	var claims []claim
+	var claimed []*db.AgentMessage
 	for _, m := range msgs {
 		token, ok, err := db.ClaimAgentMessageNudge(m.ID, time.Now())
 		if err != nil {
@@ -294,7 +315,7 @@ func deliverNotice(convID string, msgs []*db.AgentMessage, gap bool, send flushS
 		// lease-expiry window without weakening restart recovery.
 		registerActiveNudge(m.ID, token)
 		defer unregisterActiveNudge(m.ID, token)
-		claims = append(claims, claim{m, token})
+		claims, claimed = append(claims, claim{m, token}), append(claimed, m)
 	}
 	release := func() {
 		for _, c := range claims {
@@ -304,16 +325,11 @@ func deliverNotice(convID string, msgs []*db.AgentMessage, gap bool, send flushS
 		}
 	}
 	if len(claims) == 0 {
-		return false
-	}
-	if len(claims) < len(msgs) {
-		// The text would tell of one that is settled. The next drain makes a new one.
-		release()
-		return false
+		return 0
 	}
 	// The newest names the notice, as the text does.
 	last := claims[len(claims)-1].m
-	nudge, consumed := text()
+	nudge, consumed := text(claimed)
 	// Command-input panes (currently the shell pseudo-harness) use the
 	// durable inbox as their only delivery surface. sendNudgeBracket returns
 	// true for those panes to record delivery without typing peer-authored
@@ -321,7 +337,9 @@ func deliverNotice(convID string, msgs []*db.AgentMessage, gap bool, send flushS
 	if commandInputConv(last.ToConv) {
 		consumed = false
 	}
+	var before *db.AgentNotice
 	if gap {
+		before, _ = db.LastAgentNotice(convID)
 		// Before it is sent: the harness may take it before the sender returns.
 		if err := db.SetAgentNotice(convID, last.ID, noticeNow()); err != nil {
 			slog.Warn("flush: the notice's time could not be stored", "error", err, "msg_id", last.ID)
@@ -330,13 +348,13 @@ func deliverNotice(convID string, msgs []*db.AgentMessage, gap bool, send flushS
 	if !send(last, nudge) {
 		release()
 		if gap {
-			_ = db.SettleAgentNotice(convID, last.ID, noticeNow())
+			_ = db.RestoreAgentNotice(convID, last.ID, before)
 		}
 		slog.Warn("flush: nudge failed; queued for retry", "msg_id", last.ID, "messages", len(claims), "to", last.ToConv,
 			"attempt", last.NudgeAttempts+1, "retry_in", nudgeRetryDelay(last.NudgeAttempts+1))
-		return false
+		return 0
 	}
-	all := true
+	delivered := 0
 	for _, c := range claims {
 		stamped, err := db.CompleteAgentMessageNudgeState(c.m.ID, c.token, time.Now(), consumed)
 		if err != nil || !stamped {
@@ -347,10 +365,11 @@ func deliverNotice(convID string, msgs []*db.AgentMessage, gap bool, send flushS
 			_, _ = db.ReleaseAgentMessageNudge(c.m.ID, c.token)
 			slog.Warn("flush: nudge landed but completion stamp failed; queued for retry",
 				"error", err, "completed", stamped, "msg_id", c.m.ID)
-			all = false
+			continue
 		}
+		delivered++
 	}
-	return all
+	return delivered
 }
 
 func sessionStatusOf(convID string) string {
@@ -510,7 +529,12 @@ func sendNudgeBracket(toConv string, m *db.AgentMessage, nudge string) bool {
 		}
 	}
 	if piSelected {
-		if err := piDriveMessage(toConv, nudge, "steer"); err != nil {
+		deliver := "steer"
+		if m.ID < 0 {
+			// A reminder does not go into a running turn.
+			deliver = "followUp"
+		}
+		if err := piDriveMessage(toConv, nudge, deliver); err != nil {
 			if standingOrderOrigin != nil {
 				_ = db.CancelPendingStandingOrderTurnOrigin(
 					m.ToAgent, toConv, m.ID, standingOrderOrigin.OpenCodeMessageID)

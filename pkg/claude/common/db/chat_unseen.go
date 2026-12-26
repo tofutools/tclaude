@@ -39,17 +39,3 @@ func ChatUnseenIn(agentID, channelID, root string, before int64) (ChatUnseen, er
 	}
 	return u, err
 }
-
-// ChatPostOfMessage returns the direct message in the chat that the mail is, nil for
-// any other mail.
-func ChatPostOfMessage(messageID int64) (*ChatPost, error) {
-	d, err := Open()
-	if err != nil {
-		return nil, err
-	}
-	var id string
-	if err := d.QueryRow(`SELECT COALESCE((SELECT chat_post_id FROM agent_messages WHERE id = ?), '')`, messageID).Scan(&id); err != nil || id == "" {
-		return nil, err
-	}
-	return getChatPost(d, id)
-}

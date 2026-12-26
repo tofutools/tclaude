@@ -193,7 +193,7 @@ func chatWakeOf(msg *db.AgentMessage) (*chatWakeMessage, error) {
 // unseenElsewhere is what the agent has not seen of the thread and the message does
 // not tell of, counted now. After is from where to read it all.
 func (m *chatWakeMessage) unseenElsewhere() db.ChatUnseen {
-	if m.closed {
+	if m.closed || noticeGap() == 0 {
 		return db.ChatUnseen{}
 	}
 	unseen, err := db.ChatUnseenIn(m.agent, m.posts[0].Post.ChannelID, m.thread, 0)
@@ -212,7 +212,7 @@ func (m *chatWakeMessage) unseenElsewhere() db.ChatUnseen {
 // directAfterUnread is the notice of a direct message when older ones there were not
 // read: without its text, and with how to read them all. ok is false when there are none.
 func directAfterUnread(m *db.AgentMessage) (text string, ok bool) {
-	if m.ToAgent == "" || !chatEnabled() {
+	if m.ToAgent == "" || noticeGap() == 0 || !chatEnabled() {
 		return "", false
 	}
 	post, err := db.ChatPostOfMessage(m.ID)
