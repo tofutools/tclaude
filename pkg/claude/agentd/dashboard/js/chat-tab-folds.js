@@ -13,7 +13,10 @@ import { Button } from './ui-components.js';
 const html = htm.bind(h);
 
 const unfolded = signal(new Set());
-const rowOf = (id) => globalThis.document.querySelector(`.chat-channel-pane [data-post=${JSON.stringify(id)}]`);
+const within = (what) => globalThis.document.querySelector(`.chat-channel-pane ${what}`);
+const runOf = (id) => within(`[data-posts~=${JSON.stringify(id)}]`);
+// rowOf is a post's own row, or the line of the run that it is in.
+export const rowOf = (id) => within(`.chat-post[data-post=${JSON.stringify(id)}]`) || runOf(id);
 
 export function unfold(id, on = true) {
   if (!id || unfolded.peek().has(id) === on) return;
@@ -44,18 +47,35 @@ export function useFold({ post, canFold, shown }) {
     const row = rowOf(post.id);
     (row?.querySelector(folded ? '.chat-folded-line' : '.chat-fold') || row?.querySelector('.chat-thread-chip'))?.focus({ preventScroll: true });
   }, [folded]);
+  // The row goes when the post becomes part of a run: its line gets the focus then.
+  useLayoutEffect(() => () => {
+    if (!canFold || !rowOf(post.id)?.contains(globalThis.document.activeElement)) return;
+    queueMicrotask(() => {
+      const { activeElement, body } = globalThis.document;
+      if (!activeElement || activeElement === body) runOf(post.id)?.querySelector('button')?.focus({ preventScroll: true });
+    });
+  }, []);
   return folded;
 }
 
 // The posts of the runs that were opened.
 const opened = signal(new Set());
+// The posts that are being changed: their field is not to go.
+const changing = signal(new Set());
+export function useChanging(id, on) {
+  useLayoutEffect(() => {
+    if (!on) return undefined;
+    changing.value = new Set([...changing.peek(), id]);
+    return () => { changing.value = new Set([...changing.peek()].filter((one) => one !== id)); };
+  }, [id, on]);
+}
 // So many in a row are one line together.
 const RUN = 3;
 
 // foldRuns puts one line, { kind: 'done', posts, open }, over posts that are done and follow
-// each other. The posts are behind it until it is opened. One that is unfolded, or that is
-// gone to (found), is in no run.
-export function foldRuns(items, { found = '', runs = opened.value, shown = unfolded.value } = {}) {
+// each other. The posts are behind it until it is opened. One that is unfolded, that is being
+// changed, or that is gone to (found), is in no run.
+export function foldRuns(items, { found = '', runs = opened.value, shown = unfolded.value, kept = changing.value } = {}) {
   const out = [];
   let run = [];
   const end = () => {
@@ -68,7 +88,7 @@ export function foldRuns(items, { found = '', runs = opened.value, shown = unfol
     run = [];
   };
   for (const item of items) {
-    if (item.kind === 'post' && item.post.state?.done && item.post.id !== found && !shown.has(item.post.id)) run.push(item);
+    if (item.kind === 'post' && item.post.state?.done && item.post.id !== found && !shown.has(item.post.id) && !kept.has(item.post.id)) run.push(item);
     else { end(); out.push(item); }
   }
   end();

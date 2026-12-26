@@ -12,7 +12,7 @@ import { Signs } from './chat-tab-owner.js';
 import { postText } from './chat-tab-drafts.js';
 import { Choices } from './chat-tab-choices.js';
 import { PostFiles, PostLinks } from './chat-tab-files.js';
-import { DoneRun, FoldButton, FoldedPost, foldRuns, unfold, useFold } from './chat-tab-folds.js';
+import { DoneRun, FoldButton, FoldedPost, foldRuns, unfold, useChanging, useFold } from './chat-tab-folds.js';
 import { ChatTextarea } from './chat-tab-textarea.js';
 import { MarkdownDocument } from './markdown-document.js';
 import { ForYouCount } from './chat-tab-list.js';
@@ -92,6 +92,7 @@ function EditPost({ post, writing, onClose }) {
 // operator can write. found marks it for a moment. news are the channel's threads with answers for the operator.
 export function PostRow({ post, follows = false, onThread = null, threadOpen = false, writing = null, news = null, found = false }) {
   const [editing, setEditing] = useState(false);
+  useChanging(post.id, editing);
   const folded = useFold({ post, canFold: !!onThread, shown: found }) && !editing;
   if (folded) return html`<${FoldedPost} post=${post} news=${news?.[post.id]} threadOpen=${threadOpen} onThread=${onThread} />`;
   const time = html`<time class="chat-time" datetime=${post.created_at} title=${new Date(post.created_at).toLocaleString()}>${clockTime(post.created_at)}</time>`;
