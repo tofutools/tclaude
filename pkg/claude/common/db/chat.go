@@ -58,6 +58,8 @@ var (
 	// ErrChatReadOnly: the channel or its group is archived, or its group is
 	// deleted.
 	ErrChatReadOnly = errors.New("the channel is archived and can only be read")
+	// ErrChatChangedMeanwhile: what is to be confirmed is not what was read.
+	ErrChatChangedMeanwhile = errors.New("it changed or got a new answer meanwhile; read it again")
 	// ErrChatNotProposed: the thread is open, and nobody proposes it as done (any more).
 	ErrChatNotProposed = errors.New("nobody proposes this thread as done now; read it, and to mark it done all the same: tclaude agent chat done")
 	// ErrChatKeyConflict: the key was used for a different post.
@@ -595,10 +597,10 @@ func setChatThreadTx(tx *sql.Tx, rootID, channelID, by string, to chatThreadChan
 // SetChatThreadDone marks the thread that a post is in as done, or opens it
 // again. Either way it waits for nobody afterwards.
 func SetChatThreadDone(postID, by string, done bool) (ChatThread, error) {
-	return setChatThreadDone(postID, by, done, false)
+	return setChatThreadDone(postID, by, done, false, 0)
 }
 
-func setChatThreadDone(postID, by string, done, confirm bool) (ChatThread, error) {
+func setChatThreadDone(postID, by string, done, confirm bool, seen int64) (ChatThread, error) {
 	var out ChatThread
 	err := withChatTx(func(tx *sql.Tx, now time.Time) error {
 		p, c, err := chatPostToChangeTx(tx, postID)
@@ -621,6 +623,11 @@ func setChatThreadDone(postID, by string, done, confirm bool) (ChatThread, error
 		}
 		if confirm && out.ProposedTo == "" {
 			return ErrChatNotProposed
+		}
+		if confirm && seen > 0 {
+			if err := chatProposalSeenTx(tx, out, seen); err != nil {
+				return err
+			}
 		}
 		version, err := chatChangedTx(tx, c)
 		if err != nil {

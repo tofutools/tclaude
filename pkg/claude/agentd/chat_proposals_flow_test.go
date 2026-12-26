@@ -216,3 +216,67 @@ func TestChatPropose_Push(t *testing.T) {
 	require.Len(t, got, 1)
 	assert.Equal(t, "tclaude: ann thinks a thread is done", got[0].Payload.Title)
 }
+
+// Scenario: several threads are confirmed in one go, each as it was when it was read. One
+// that got an answer meanwhile, or whose proposal or first post was changed, stays open;
+// read again, it can be confirmed.
+func TestChatPropose_ConfirmsWhatWasRead(t *testing.T) {
+	h := newChatFlow(t)
+	type row struct {
+		Thread   string
+		Version  int64
+		First    struct{ Version int64 }
+		Proposal struct {
+			ID, Body string
+			Version  int64
+		}
+		Last *struct{ Body string }
+	}
+	read := func(path, key, thread string) row {
+		t.Helper()
+		rec := h.call("", http.MethodGet, path, nil)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var out map[string]json.RawMessage
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+		var rows []row
+		require.NoError(t, json.Unmarshal(out[key], &rows))
+		for _, r := range rows {
+			if r.Thread == thread {
+				return r
+			}
+		}
+		require.Fail(t, "no such thread in "+path)
+		return row{}
+	}
+	seen := func(r row) int64 { return max(r.Version, r.First.Version, r.Proposal.Version) }
+	confirm := func(thread string, seen int64) int {
+		return h.call("", http.MethodPatch, "/v1/chat/threads", map[string]any{"thread": thread, "done": true, "confirm": true, "seen": seen}).Code
+	}
+	const waiting, listed = "/v1/chat/waiting?on=me", "/v1/chat/threads?state=proposed"
+	for name, change := range map[string]func(r row){
+		"an answer": func(r row) { h.send(chatBob, map[string]any{"thread": r.Thread, "body": "not for me"}) },
+		"the proposal": func(r row) {
+			h.call(chatAnn, http.MethodPatch, "/v1/chat/posts", map[string]any{"post": r.Proposal.ID, "body": "half of it"})
+		},
+		"the question": func(r row) {
+			h.call("", http.MethodPatch, "/v1/chat/posts", map[string]any{"post": r.Thread, "body": "and the door"})
+		},
+	} {
+		mine := h.send("", map[string]any{"channel": "ch:alpha/main", "body": "paint the wall"})
+		h.change(chatAnn, mine.ID, map[string]any{"propose": true, "body": "painted"})
+		was := read(waiting, "confirm", mine.ID)
+		assert.Equal(t, seen(was), seen(read(listed, "threads", mine.ID)), "both lists say the same")
+		assert.Nil(t, was.Last, "nothing came after the proposal")
+		assert.Equal(t, "painted", read(listed, "threads", mine.ID).Proposal.Body)
+		change(was)
+		assert.Equal(t, http.StatusConflict, confirm(mine.ID, seen(was)), name)
+		assert.Equal(t, "ann to operator", h.state(mine.ID), name)
+		now := read(waiting, "confirm", mine.ID)
+		if name == "an answer" && assert.NotNil(t, now.Last, "who confirms sees it") {
+			assert.Equal(t, "not for me", now.Last.Body)
+		}
+		assert.Equal(t, http.StatusOK, confirm(mine.ID, seen(now)), name)
+		assert.Equal(t, "done", h.state(mine.ID), name)
+		assert.Equal(t, http.StatusOK, confirm(mine.ID, seen(was)), "done already")
+	}
+}

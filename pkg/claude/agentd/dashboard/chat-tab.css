@@ -205,6 +205,18 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 .chat-waiting-confirm { align-items: flex-start; border-left-color: var(--ui-success-line); }
 .chat-proposed-bare { grid-column: 1 / -1; margin-top: 6px; }
 .chat-waiting-did { grid-column: 1; }
+.chat-waiting-later { color: var(--ui-warn-text); }
+/* Several to confirm in one go: the button stays in sight over the rows one ticks. */
+.chat-confirms { position: sticky; top: -16px; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 30px; margin-bottom: 8px; padding: 8px 14px; border: 1px solid var(--chat-line); border-radius: 6px; color: var(--ui-muted); font-size: 13px; background: var(--ui-card-bg); }
+.chat-confirm-waits { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.chat-confirm-kept, .chat-confirm-note { color: var(--ui-warn-text); }
+.chat-confirm-note { grid-column: 1 / -1; font-size: 12.5px; overflow-wrap: anywhere; }
+.chat-confirm-tick { flex: none; padding: 8px; margin: -2px -6px -2px -8px; }
+.chat-confirm-tick > input { width: 16px; height: 16px; }
+.chat-confirm-going { opacity: .6; }
+.chat-threads li:has(> .chat-confirm-tick) { display: flex; align-items: center; }
+.chat-threads li > .chat-confirm-tick { margin: 0; }
+.chat-threads li > .chat-thread-row { flex: 1 1 auto; min-width: 0; }
 .chat-waiting-first { margin: 0 0 10px; }
 .chat-tab .chat-status-proposed { border-color: var(--ui-success-line); color: #3fb950; }
 .chat-choice-by { color: var(--ui-muted); }
@@ -257,8 +269,17 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 .chat-post-foot:has(.chat-thread-chip) { margin: 3px 0 2px; }
 .chat-post-foot:not(:has(button)) { display: none; }
 :is(.chat-post:hover, .chat-post:focus-within) .chat-post-foot { position: sticky; z-index: 1; bottom: 4px; }
+/* A post that is not sent yet: what it says stands where the real one has its buttons, so
+   that nothing moves as that takes its place. */
+.chat-post-sending .chat-text { opacity: .65; }
+.chat-post-foot:has(> .chat-sending) { display: flex; }
+.chat-sending { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--ui-muted); font-size: 12.5px; }
+.chat-sending .ui-btn { height: 20px; min-height: 0; padding-block: 0; line-height: 18px; }
 .chat-post-tools { display: flex; gap: 4px; border-radius: 6px; background: var(--ui-bg); opacity: 0; }
 :is(.chat-post:hover, .chat-post:focus-within) .chat-post-tools { opacity: 1; }
+/* A click on the post opens its thread: the button is for the keyboard and a screen reader. */
+.chat-tab[data-click-opens] .chat-post-reply:not(:focus-visible) { position: absolute; width: 1px; min-width: 0; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); }
+.chat-tab[data-click-opens] .chat-post-foot:not(:has(.chat-thread-chip, .chat-sending, button:not(.chat-post-reply))) { min-height: 0; margin: 0; }
 .chat-post-tools .ui-btn { height: 20px; min-height: 0; padding-block: 0; line-height: 18px; white-space: nowrap; }
 .chat-scroll-content { container-type: inline-size; }
 @container (max-width: 640px) {
@@ -430,6 +451,7 @@ button.chat-reaction:hover { background: var(--ui-bg-hover); }
 .chat-names li.chat-names-away { margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--chat-line); border-radius: 0; cursor: default; }
 .chat-names li.chat-names-away:first-child { margin-top: 0; padding-top: 4px; border-top: 0; }
 .chat-names-name { flex: none; max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-names-emoji { width: 1.5em; font-size: 16px; line-height: 1.2; text-align: center; }
 .chat-names-sign { width: 1.2em; color: var(--ui-muted); text-align: center; }
 .chat-names li > :first-child { flex: none; min-width: 9px; }
 .chat-names small { flex: none; }

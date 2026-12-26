@@ -12,7 +12,7 @@ import { Signs } from './chat-tab-owner.js';
 import { nothingIn, useRefusal } from './chat-tab-nothing.js';
 import { HarnessCorner, ModelName } from './chat-tab-runs.js';
 import { postText } from './chat-tab-drafts.js';
-import { Choices } from './chat-tab-choices.js';
+import { Choices, Sending } from './chat-tab-choices.js';
 import { ReactIcon, Reactions } from './chat-tab-reactions.js';
 import { PostFiles, PostLinks } from './chat-tab-files.js';
 import { DoneRun, FoldButton, FoldedPost, foldRuns, openRunFor, unfold, useChanging, useFold } from './chat-tab-folds.js';
@@ -120,7 +120,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
   const replies = post.state?.replies || 0;
   const { named, text } = unreadOf(news?.[post.id]);
   const buttons = postEntries({ post, onThread: onThread && ((id) => { if (!threadOpen) onThread(id); }), writing, actions: writing?.actions || {}, edit: () => setEditing(true), react: writing?.reactions?.open }).flat().filter((entry) => entry.bar);
-  return html`<article class=${`chat-post${follows ? ' chat-post-follows' : ''}${threadOpen ? ' chat-post-open' : ''}${found ? ' chat-post-found' : ''}${onThread && !threadOpen && (post.state || !post.deleted_at) ? ' chat-post-opens' : ''}`} data-post=${post.id}
+  return html`<article class=${`chat-post${follows ? ' chat-post-follows' : ''}${threadOpen ? ' chat-post-open' : ''}${found ? ' chat-post-found' : ''}${post.sending ? ' chat-post-sending' : ''}${onThread && !threadOpen && (post.state || !post.deleted_at) ? ' chat-post-opens' : ''}`} data-post=${post.id}
     aria-label=${`${authorName(post)}, ${clockTime(post.created_at)}`}>
     ${follows ? time : html`<${Avatar} post=${post} click />`}
     <div class="chat-post-main">
@@ -137,6 +137,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
       ${writing?.absent && !post.deleted_at && html`<${AbsentOffer} post=${post} absent=${writing.absent} />`}
       ${writing?.offline && !post.deleted_at && html`<${StartOffer} post=${post} offline=${writing.offline} />`}
       <div class="chat-post-foot">
+        ${post.sending && html`<${Sending} sending=${post.sending} />`}
         ${onThread && isThread(post.state) && html`<button data-ui-exempt type="button" class="chat-thread-chip" aria-expanded=${threadOpen}
           data-waits=${threadStatus(post.state).kind === 'you' ? 'you' : null} onClick=${() => onThread(post.id)}>
           <span class="chat-thread-count">${!replies && waitsForYou(post.state) ? 'Answer' : `${replies} ${replies === 1 ? 'reply' : 'replies'}`}</span> <${ForYouCount} count=${named} text=${text} /><${QuietNews} count=${news?.[post.id]?.quiet} /><${ThreadStatus} thread=${post.state} />
@@ -182,6 +183,8 @@ class KeptNotices extends Component {
   }
   render(props) { return html`<${Notices} ...${props} />`; }
 }
+
+const NONE = [];
 
 // localDay is a time's day here, as a date field has it.
 const localDay = (iso) => { const at = new Date(iso); return [at.getFullYear(), at.getMonth() + 1, at.getDate()].map((part) => String(part).padStart(2, '0')).join('-'); };
@@ -290,11 +293,11 @@ function Anchor({ post, shown, domRef, onClick }) {
 // here() says whether somebody is at the page: else a line in view was not seen.
 // openPost is the first post of openThread: it shows although a filter hides it, and is
 // scrolled to when it is out of view. opening (useOpening) outlives the list, which
-// begins anew with another filter.
-export function PostList({ feed, label, since = '', before = null, empty = null, onThread = null, openThread = '', openPost = null, opening = null, writing = null, endRef = null, fresh = null, fromNew = false, news = null, focus = null, here = () => true, anchor = null }) {
+// begins anew with another filter. sending are posts that are not there yet (sendingIn).
+export function PostList({ feed, label, since = '', before = null, empty = null, onThread = null, openThread = '', openPost = null, opening = null, writing = null, endRef = null, fresh = null, fromNew = false, news = null, focus = null, here = () => true, anchor = null, sending = NONE }) {
   const { posts, older, loadingOlder, phase, newer: windowed } = feed.view.value;
   const open = openPost?.id === openThread ? openPost : null;
-  const shown = useMemo(() => withOpen(posts, open, { older, newer: windowed }), [posts, open, older, windowed]);
+  const shown = useMemo(() => [...withOpen(posts, open, { older, newer: windowed }), ...(windowed ? [] : sending)], [posts, open, older, windowed, sending]);
   const isThere = !!openThread && shown.some(({ id }) => id === openThread);
   const boxRef = useRef(null);
   const place = useRef({ atEnd: true, id: '', top: 0, at: 0 });
@@ -390,9 +393,9 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     const { row: first, dayLine } = rowAt(box, edge + (isAway() ? under() : 0));
     place.current = { atEnd, id: first?.dataset.post || '', top: first ? first.getBoundingClientRect().top - edge : 0, at: box.scrollTop };
     if (atEnd) setNewer(false);
-    // The post above a thread's answers is none of the feed's.
+    // The post above a thread's answers says its time itself, and the day would lie on it.
     const { posts: all } = feed.view.peek();
-    const its = !atEnd && !dayLine && first && ([...all, open].find((post) => post?.id === first.dataset.post) || all[0]);
+    const its = !atEnd && !dayLine && first && !first.closest('.chat-first') && ([...all, open].find((post) => post?.id === first.dataset.post) || all[0]);
     setDay(its ? localDay(its.created_at) : '');
     noteLine();
     noteAnchor();
@@ -529,7 +532,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
           if (item.kind === 'day') return html`<div class="chat-day" key=${item.key} role="separator"><span>${item.label}</span></div>`;
           if (item.kind === 'new') return html`<div class="chat-day chat-new-line" key="new" role="separator"><span>New</span></div>`;
           if (item.kind === 'notices') return html`<${KeptNotices} key=${item.key} posts=${item.posts} onThread=${steady.onThread} writing=${steady.writing} last=${item.posts.map((post) => lastOf(writing, post.id)).join('')} news=${news} found=${focus?.post} />`;
-          return html`<${KeptPost} key=${item.key} post=${item.post} follows=${item.follows} onThread=${steady.onThread} threadOpen=${item.post.id === openThread} writing=${steady.writing} last=${lastOf(writing, item.post.id)} news=${news} found=${item.post.id === focus?.post} />`;
+          return html`<${KeptPost} key=${item.key} post=${item.post} follows=${item.follows} onThread=${steady.onThread} threadOpen=${item.post.id === openThread} writing=${item.post.sending ? null : steady.writing} last=${lastOf(writing, item.post.id)} news=${news} found=${item.post.id === focus?.post} />`;
         })}
       </div>
     </div>
