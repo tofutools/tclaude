@@ -22,6 +22,7 @@ import { ForYouCount } from './chat-tab-list.js';
 import { StatusDot } from './chat-tab-agents.js';
 import { AbsentOffer } from './chat-tab-absent.js';
 import { FilterContext, FoundAnswer } from './chat-tab-filter.js';
+import { RefById, refOf, refParts, RefPreviews, RefText } from './chat-tab-refs.js';
 import { StartOffer } from './chat-tab-offline.js';
 import { shellToast } from './shell-state.js';
 import { Button } from './ui-components.js';
@@ -35,12 +36,14 @@ export function ThreadStatus({ thread }) {
   return html`<span class=${`ui-tag ${tag} chat-status-${kind}`}>${mark}${text}</span>`;
 }
 
-function PostText({ post }) {
+// PostText needs a body and mentions, and the channels in it if any.
+export function PostText({ post }) {
   // The same post is the same text: a new snapshot redraws none of them.
   return useMemo(() => {
-    const mark = (text) => mentionParts(text, post.mentions).map((part, index) => (typeof part === 'string' ? (post.channels ? html`<${ChannelNames} key=${index} text=${part} channels=${post.channels} />` : part)
+    const words = (text) => (typeof text === 'string' && refParts(text).some((part) => part.id) ? html`<${RefText} text=${text} />` : text);
+    const mark = (text) => mentionParts(text, post.mentions).map((part, index) => (typeof part === 'string' ? (post.channels ? html`<${ChannelNames} key=${index} text=${part} channels=${post.channels} plain=${words} />` : words(part))
       : html`<span key=${index} class=${`chat-mention${part.mention.id === OPERATOR ? ' chat-mention-you' : ''}`} ...${nameCard(part.mention.id, part.mention.name)}>${part.text}</span>`));
-    return html`<${MarkdownDocument} source=${post.body} className="markdown-document chat-text" decorate=${mark} CodeBlock=${CodeBlock} />`;
+    return html`<${MarkdownDocument} source=${post.body} className="markdown-document chat-text" decorate=${mark} CodeBlock=${CodeBlock} thingOf=${refOf} thing=${(id, own) => html`<${RefById} id=${id} words=${own} />`} />`;
   }, [post]);
 }
 
@@ -109,7 +112,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
     <div class="chat-post-main">
       ${!follows && html`<div class="chat-post-head"><strong class="chat-author" ...${nameCard(post.author, authorName(post))}>${authorName(post)}</strong> <${Signs} id=${post.author} /><${StatusDot} id=${post.author} /> ${time}</div>`}
       ${post.deleted_at ? html`<p class="chat-deleted">This post was deleted.</p>` : editing && writing ? html`<${EditPost} post=${post} writing=${writing} onClose=${() => setEditing(false)} />`
-        : html`${post.title && html`<div class="chat-post-title">${post.title}</div>`}${post.body && html`<${PostText} post=${post} />`}<${PostFiles} post=${post} /><${PostLinks} post=${post} /><${FoundAnswer} post=${post} />`}
+        : html`${post.title && html`<div class="chat-post-title">${post.title}</div>`}${post.body && html`<${PostText} post=${post} /><${RefPreviews} post=${post} />`}<${PostFiles} post=${post} /><${PostLinks} post=${post} /><${FoundAnswer} post=${post} />`}
       ${post.choices && !post.deleted_at && html`<${Choices} post=${post} picks=${writing?.picks} onWords=${() => { if (onThread && !threadOpen) onThread(post.id); }} />`}
       ${!post.deleted_at && postNotes(post) && html`<div class="chat-post-notes">${postNotes(post)}</div>`}
       ${post.edited_at && !post.deleted_at && html`<span class="chat-edited" title=${new Date(post.edited_at).toLocaleString()}>edited</span>`}

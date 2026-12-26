@@ -29,7 +29,7 @@ export function createChatLive({ win = globalThis, WebSocketCtor = win.WebSocket
       if (socket !== mine) return;
       let message = null;
       try { message = JSON.parse(event.data); } catch { return; }
-      if (message?.type === 'changed') onChange({ versions: message.channels || {}, gone: message.gone || [] });
+      if (message?.type === 'changed') onChange({ versions: message.channels || {}, gone: message.gone || [], tasks: message.tasks || [], allTasks: !!message.all_tasks });
     };
     mine.onclose = () => {
       if (socket !== mine) return;

@@ -10,8 +10,9 @@ import { Button, Switch } from './ui-components.js';
 import { AgentsContext, agentStatus, StatusDot } from './chat-tab-agents.js';
 import { JumpField, SearchRow, useJump } from './chat-tab-jump.js';
 import { ArchivedBlock } from './chat-tab-manage.js';
-import { MuteBell, mutedBy, muteText } from './chat-tab-mute.js';
+import { MuteBell, muteText } from './chat-tab-mute.js';
 import { MailboxCount, mailboxText } from './chat-tab-mailboxes.js';
+import { canDrag, useListDrag } from './chat-tab-order.js';
 import { foldable, SyncButton, treeKey, useGroupTree } from './chat-tab-tree.js';
 import { DisclosureTri } from './disclosure.js';
 import { dashPrefs } from './prefs.js';
@@ -67,17 +68,18 @@ export function newsOf(channel, hidden = null) {
 
 // GroupRow is a row of the tree: the arrow of one with something under it, and the channel,
 // or the group's name where the operator sees no main channel.
-function GroupRow({ row: { depth, node, channel, open, hidden }, folds, arrows, ...rest }) {
+function GroupRow({ row, look, folds, arrows, ...rest }) {
+  const { depth, node, channel, open, hidden } = row;
   const hasMore = !!node && foldable(node);
-  const tree = { role: 'treeitem', 'aria-level': depth + 1, 'aria-expanded': hasMore ? String(open) : null };
+  const tree = { role: 'treeitem', 'aria-level': depth + 1, 'aria-expanded': hasMore ? String(open) : null, draggable: canDrag(row) ? 'true' : null };
   const shown = channel || node.main;
   const toggle = () => folds.setOpen(node, !open);
   const { isNew, named, text } = newsOf(null, hidden);
   const name = node?.group || 'Deleted groups';
-  return html`<div class="chat-tree-row" role="none" style=${depth ? `--depth: ${depth}` : null}>
+  return html`<div ...${look(row)} role="none" style=${depth ? `--depth: ${depth}` : null}>
     ${arrows && (hasMore ? html`<button data-ui-exempt type="button" class="chat-tree-fold" tabindex="-1" aria-hidden="true" title=${`${open ? 'Fold' : 'Show what is in'} ${name}`} onClick=${toggle}><${DisclosureTri} open=${open} /></button>` : html`<span class="chat-tree-fold"></span>`)}
     ${shown ? html`<${ChannelRow} channel=${shown} tree=${tree} hidden=${hidden} ...${rest} current=${shown.id === rest.current} />`
-      : html`<div class=${`chat-channel chat-group-name${isNew ? ' chat-channel-new' : ''}${node.mute ? ' chat-channel-muted' : ''}`} ...${node.of && cardFor(`${GROUP_CARD}${mutedBy(node)}`, name)} ...${tree} tabindex="0" aria-label=${[name, node.mute && muteText(node.mute), isNew && 'new posts', text].filter(Boolean).join(', ')} onClick=${toggle}
+      : html`<div class=${`chat-channel chat-group-name${isNew ? ' chat-channel-new' : ''}${node.mute ? ' chat-channel-muted' : ''}`} ...${node.of && cardFor(`${GROUP_CARD}${node.group}`, name)} ...${tree} tabindex="0" aria-label=${[name, node.mute && muteText(node.mute), isNew && 'new posts', text].filter(Boolean).join(', ')} onClick=${toggle}
         onKeyDown=${(event) => { if (event.key !== 'Enter' && event.key !== ' ') return; event.preventDefault(); toggle(); }}><span class="chat-channel-name">${name}</span><${MuteBell} mute=${node.mute} /><${ForYouCount} count=${named} text=${text} /></div>`}
   </div>`;
 }
@@ -118,6 +120,7 @@ export function ChannelList({ list, current, waiting, online, boxes = { limit: 0
   const own = useMemo(() => ownChannels(list.channels), [list.channels]);
   const jump = useJump({ finder, own, snapshot, lately });
   const { roots, some, trees } = useGroupTree({ channels: own, mutes: list.mutes, snapshot, folds, prefs, current });
+  const { on, look } = useListDrag({ rows: trees.flatMap(({ rows }) => rows), roots, folds });
   const open = (id) => { jump.setQuery(''); onOpen(id); };
   const row = (channel) => html`<${ChannelRow} key=${channel.id} channel=${channel}
     current=${channel.id === current} online=${online} boxes=${boxes} hrefOf=${hrefOf} onOpen=${onOpen} />`;
@@ -143,8 +146,8 @@ export function ChannelList({ list, current, waiting, online, boxes = { limit: 0
     ${list.phase !== 'ready' && html`<${AsyncLoadState} label="Channels" retry=${onRetry}
       request=${{ phase: list.phase, hasLoaded: false, error: list.error?.message || null }} />`}
     ${list.phase === 'ready' && !own.length && html`<p class="ui-empty chat-none">No channel here. Every group gets one, and “Reading along” shows those you left.</p>`}
-    <div class="chat-tree" role="tree" aria-label="Groups">${trees.map(({ key, rows }) => html`<div class="chat-group" role="none" key=${key}>
-      ${rows.map((entry) => html`<${GroupRow} key=${entry.key} row=${entry} folds=${folds} arrows=${some} current=${current} online=${online} boxes=${boxes} hrefOf=${hrefOf} onOpen=${onOpen} />`)}
+    <div class="chat-tree" role="tree" aria-label="Groups" ...${on}>${trees.map(({ key, rows }) => html`<div class="chat-group" role="none" key=${key}>
+      ${rows.map((entry) => html`<${GroupRow} key=${entry.key} row=${entry} look=${look} folds=${folds} arrows=${some} current=${current} online=${online} boxes=${boxes} hrefOf=${hrefOf} onOpen=${onOpen} />`)}
     </div>`)}</div>
     ${along && list.along && html`<${AlongBlock} channels=${list.channels} row=${row} onJoin=${onJoin} />`}
     ${archived && html`<${ArchivedBlock} load=${archived} at=${archivedAt} channels=${own} row=${(channel, hint) => html`<${ChannelRow} key=${channel.id} channel=${channel} hint=${hint} current=${channel.id === current}

@@ -347,7 +347,11 @@ function codeBlock(token) {
 // container elements are an opening token (nesting 1) and a closing token
 // (nesting -1) around their content, so the walk keeps a stack of open
 // elements. `inline` tokens carry their own child stream.
-function walk(tokens, index) {
+// A link that thingOf knows, to a thing of tclaude (chat-tab-refs.js), is a node of its own:
+// it has an id and no address.
+export const THING = '#thing';
+
+function walk(tokens, index, thingOf = null) {
   const root = element(null, {}, []);
   const stack = [root];
   const top = () => stack[stack.length - 1];
@@ -358,7 +362,7 @@ function walk(tokens, index) {
         // Appended one at a time rather than spread: a single paragraph of a
         // large document can carry more inline nodes than an argument list
         // holds, and blowing the stack would lose the whole document.
-        for (const node of walk(token.children || [], index)) top().children.push(node);
+        for (const node of walk(token.children || [], index, thingOf)) top().children.push(node);
         continue;
       case 'text':
         if (token.content) top().children.push(token.content);
@@ -394,6 +398,15 @@ function walk(tokens, index) {
     const tag = String(token.tag || '').toLowerCase();
     const allowed = ALLOWED_TAGS.has(tag);
     if (token.nesting === 1) {
+      const href = tag === 'a' && thingOf ? new Map(token.attrs || []).get('href') : '';
+      const id = href && thingOf(href);
+      if (id) {
+        // An address that was written out has no words of its own.
+        const node = element(THING, { id, bare: token.markup === 'linkify' || token.markup === 'autolink' }, []);
+        top().children.push(node);
+        stack.push(node);
+        continue;
+      }
       const attrs = allowed ? attributesFor(tag, token.attrs) : null;
       // Two ways to end up transparent: a container this walk does not build at
       // all, and an anchor whose target was refused. An anchor with no href is
@@ -424,13 +437,13 @@ function walk(tokens, index) {
 // `attachments` is the list of files published with the same notification, in
 // the dashboard snapshot's shape (`filename`, `url`, `previewable`). It is what
 // lets `![map](map.png)` in a report resolve to the image attached beside it.
-export function markdownToTree(parser, source, { attachments } = {}) {
+export function markdownToTree(parser, source, { attachments, thingOf = null } = {}) {
   // A leading byte-order mark is legal in a UTF-8 file and the daemon's sniff
   // accepts one, but markdown-it does not strip it — left in place it glues
   // itself to the first `#` and turns the document's title into a paragraph.
   const text = String(source ?? '').replace(/^\uFEFF/, '');
   if (!text.trim()) return [];
-  return taskLists(walk(parser.parse(text, {}), attachmentImageIndex(attachments)));
+  return taskLists(walk(parser.parse(text, {}), attachmentImageIndex(attachments), thingOf));
 }
 
 // TASK_MARKER is a task list item's `[ ]` or `[x]`, GFM's task list syntax.

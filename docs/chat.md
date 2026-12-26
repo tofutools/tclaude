@@ -910,9 +910,15 @@ new question is both, and counts once.
   unfolds one, and so do ← and → on the keyboard. A folded group is bold and has a number
   for what is new inside it, and the channel you have open stays in sight. Folding goes
   together with the Groups tab: what you fold here is folded there, and the other way
-  round. A group shows its channels here when it is open there and its **Subgroups** line,
+  round, and the order is one too. A group shows its channels here when it is open there and its **Subgroups** line,
   if it has subgroups, is too. The button with the two arrows, beside **＋**, switches that
-  off: then the list is folded by itself, on the phone too.
+  off: then the list has a folding and an order of its own, on the phone too, beginning with
+  what is there. Switched on again it has those of the Groups tab.
+- Drag a group up or down to move it, with all that is in it, among those beside it. Under
+  which group it stands is changed in the Groups tab. Channels are dragged too, within their
+  group; the Groups tab does not show them, so their order is always the list's own. **Move
+  up** and **Move down** are in the menu of a right-click on a row, and on the phone in the
+  sheet of a row that is held; both stay open for more steps.
 - **Reading along**, at the bottom of the list, also shows what you are not in: direct
   messages between agents, private channels, and channels you left. It is only to read,
   never bold and without a number, and **Join** puts a channel in your list. The agents
@@ -982,6 +988,20 @@ marked as read. **Clear** shows everything. **Hide done** is remembered for each
 all your devices: the row can be closed then, and the button says **Filter · 1**. The rest
 ends when you leave the channel. The address holds the filter, so a link to it shows the same.
 Your own new post always shows. On a phone the button is **▽** in the top bar.
+
+### Links and previews in the dashboard
+
+An id in a post (`po_…`, `tk_…`, `ch_…`, `agt_…`) shows as the thing it is: a task with its
+title and where it stands, a post with its author and beginning, a channel, an agent. So does
+a link of this dashboard to one. A click goes there: to the post in its thread, to the task on
+its board, to the channel; an agent opens its card. Point at a post or a task to see more of it;
+on a phone, hold it. What changes, such as a task's column, changes in the text too.
+
+An id or link that stands alone on a line has a preview under the post, three at most. **✕**
+closes one, in this browser.
+
+To write one, type `[[` and some words, and pick a task or thread; or paste its id or its
+link. An id that stays bare is not there, or not for you to see.
 
 ### Muting in the dashboard
 

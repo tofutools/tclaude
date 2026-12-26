@@ -9,6 +9,7 @@ import htm from 'htm';
 import { AgentsContext, agentStatus, StatusDot } from './chat-tab-agents.js';
 import { channelChoices, mentionChoices, nameIsWhole, nameQuery, putMention } from './chat-tab-model.js';
 import { NamesContext } from './chat-tab-names.js';
+import { refOf, RefsContext, useFound } from './chat-tab-refs.js';
 import { Signs } from './chat-tab-owner.js';
 import { Textarea } from './ui-components.js';
 
@@ -24,7 +25,9 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
   const [marked, setMarked] = useState(null); // the row the operator went to
   const names = useContext(NamesContext);
   const list = useRef(null);
-  const choices = !query || readOnly ? [] : query.sign === '#' ? channelChoices([...names.all.values()], names.group, query.query)
+  const context = useContext(RefsContext);
+  const { choices: things, late } = useFound(query?.sign === '[[' ? query.query : null, context?.find);
+  const choices = !query || readOnly ? [] : query.sign === '[[' ? things : query.sign === '#' ? channelChoices([...names.all.values()], names.group, query.query)
     : mentionChoices(people, query.query, names.lately());
   // Else a name that is typed whole, also when another one comes first.
   const whole = (textOf) => choices.findIndex((choice) => textOf(choice).toLowerCase() === query.query.toLowerCase());
@@ -75,10 +78,22 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
     };
   }
 
+  // An address of the dashboard is written as the id of what it opens.
+  const onPaste = (event) => {
+    const id = context && refOf(event.clipboardData?.getData?.('text/plain'));
+    if (!id || readOnly) return;
+    event.preventDefault();
+    const { selectionStart: from, selectionEnd: to } = input.current;
+    caret.current = from + id.length;
+    onInput(value.slice(0, from) + id + value.slice(to));
+  };
+
   const onKeyDown = (event) => {
     if (event.isComposing || event.keyCode === 229) return;
-    if (choices.length) {
-      const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    // The list is still for other words: what Enter would take is not known yet.
+    if (late && ((event.key === 'Enter' && !event.shiftKey && marked === null) || event.key === 'Tab')) { event.preventDefault(); return; }
+    if (choices.length || late) {
+      const step = choices.length > 0 && { ArrowDown: 1, ArrowUp: -1 }[event.key];
       if (step) {
         event.preventDefault();
         setMarked((active + step + choices.length) % choices.length);
@@ -111,12 +126,13 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
     <${Textarea} domRef=${input} id=${id} rows="1" value=${value} readOnly=${readOnly} placeholder=${placeholder} spellcheck=${true}
       aria-label=${label} role="combobox" aria-autocomplete="list" aria-expanded=${choices.length > 0} aria-controls=${listId}
       aria-activedescendant=${choices.length ? `${listId}-${active}` : null}
-      onInput=${(event) => { onInput(event.currentTarget.value); look(); }} onKeyDown=${onKeyDown}
+      onInput=${(event) => { onInput(event.currentTarget.value); look(); }} onKeyDown=${onKeyDown} onPaste=${onPaste}
       onClick=${look} onKeyUp=${(event) => { if (/^(Arrow(Left|Right)|Home|End)$/.test(event.key)) look(); }} onBlur=${() => setQuery(null)} />
-    ${choices.length > 0 && html`<ul ref=${list} class="chat-names" id=${listId} role="listbox" onMouseDown=${(event) => event.preventDefault()} aria-label=${query.sign === '#' ? 'Channels' : 'Names'}>
+    ${choices.length > 0 && html`<ul ref=${list} class="chat-names" id=${listId} role="listbox" onMouseDown=${(event) => event.preventDefault()} aria-label=${{ '#': 'Channels', '[[': 'Tasks and threads' }[query.sign] || 'Names'}>
       ${choices.map((choice, index) => html`${choice.away && !choices[index - 1]?.away && html`<li key="away" class="chat-names-away ui-eyebrow" role="presentation">${choice.away}</li>`}<li key=${choice.id} aria-description=${choice.away || null} id=${`${listId}-${index}`} role="option" aria-selected=${index === active}
         onMouseDown=${() => choose(choice)} onMouseMove=${() => { if (index !== active) setMarked(index); }}>
-        ${query.sign === '#' ? html`<span class="chat-names-sign" role="img" aria-label=${choice.private ? 'private' : 'channel'}>${choice.private ? '🔒' : '#'}</span>`
+        ${query.sign === '[[' ? html`<span class="chat-names-sign" aria-hidden="true">${choice.mark}</span>`
+          : query.sign === '#' ? html`<span class="chat-names-sign" role="img" aria-label=${choice.private ? 'private' : 'channel'}>${choice.private ? '🔒' : '#'}</span>`
           : agents.has(choice.id) ? html`<${StatusDot} id=${choice.id} said />` : html`<span class=${choice.online ? 'online' : 'offline'} aria-hidden="true">${choice.online === undefined ? '' : choice.online ? '●' : '○'}</span>`}
         <span class="chat-names-name">${choice.name}</span>${query.sign === '@' && html`<${Signs} id=${choice.id} />`}
         ${[choice.role, choice.hint].filter(Boolean).map((hint) => html`<small key=${hint}>${hint}</small>`)}
