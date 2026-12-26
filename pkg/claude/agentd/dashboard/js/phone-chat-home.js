@@ -7,7 +7,8 @@ import { useState } from 'preact/hooks';
 import htm from 'htm';
 import { AsyncLoadState } from './async-load-state.js';
 import { AlongBlock, ChannelMark, ForYouCount } from './chat-tab-list.js';
-import { CHAT_WAITING, channelTree, chatLocation, directChannels, ownChannels, unreadOf, waitingText } from './chat-tab-model.js';
+import { MailboxCount, mailboxText } from './chat-tab-mailboxes.js';
+import { CHAT_WAITING, channelTree, chatLocation, directChannels, directWith, ownChannels, unreadOf, waitingText } from './chat-tab-model.js';
 import { Chevron } from './chevron-icon.js';
 import { toPath } from './nav-history-core.js';
 import { foldedGroups, jumpTo, saveFoldedGroups, shownTopics } from './phone-chat-model.js';
@@ -16,13 +17,15 @@ import { Input, Switch } from './ui-components.js';
 
 const html = htm.bind(h);
 
-function Row({ channel, online, onOpen, hint = '', topic = false }) {
+function Row({ channel, online, boxes, onOpen, hint = '', topic = false }) {
   const { isNew, named, text } = unreadOf(channel.unread);
-  const label = [channel.name, hint, isNew && 'new posts', text].filter(Boolean).join(', ');
+  const box = channel.along ? null : boxes.by[directWith(channel.address)];
+  const label = [channel.name, hint, isNew && 'new posts', text, mailboxText(box, boxes.limit)].filter(Boolean).join(', ');
   return html`<a class=${`phone-chat-row${topic ? ' phone-chat-topic' : ''}${isNew ? ' phone-chat-new' : ''}`} href=${toPath(chatLocation(channel.id))} aria-label=${label}
     onClick=${(event) => { event.preventDefault(); onOpen(channel.id); }}>
     <${ChannelMark} channel=${channel} online=${online} />
     <span class="phone-chat-name">${channel.name}${hint && html` <small>${hint}</small>`}</span>
+    <${MailboxCount} box=${box} limit=${boxes.limit} />
     ${named ? html`<${ForYouCount} count=${named} text=${text} />` : isNew && html`<span class="phone-chat-dot" aria-hidden="true"></span>`}
   </a>`;
 }
@@ -32,7 +35,7 @@ function Heading({ text, what, onNew }) {
 }
 
 // ChatHome stays under what is open over it (hidden), and keeps its place.
-export function ChatHome({ state, snapshot, online, prefs, hidden = false, onOpen: go, onNewDirect, onNewChannel, onJoin }) {
+export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }, prefs, hidden = false, onOpen: go, onNewDirect, onNewChannel, onJoin }) {
   const [query, setQuery] = useState('');
   const onOpen = (id) => { setQuery(''); go(id); };
   const [folded, setFolded] = useState(() => foldedGroups(prefs));
@@ -47,13 +50,13 @@ export function ChatHome({ state, snapshot, online, prefs, hidden = false, onOpe
     setFolded(next);
     saveFoldedGroups(prefs, next);
   };
-  const row = (channel, topic) => html`<${Row} key=${channel.id} channel=${channel} topic=${topic} online=${online} onOpen=${onOpen} />`;
+  const row = (channel, topic) => html`<${Row} key=${channel.id} channel=${channel} topic=${topic} online=${online} boxes=${boxes} onOpen=${onOpen} />`;
   return html`<div class=${`phone-chat-home${hidden ? ' phone-chat-under' : ''}`} aria-hidden=${hidden ? 'true' : null}>
     <${Input} type="search" class="phone-chat-jump" name="chat-jump" value=${query} placeholder="Jump to a channel or an agent" aria-label="Jump to a channel or an agent"
       autocomplete="off" enterkeyhint="go" onInput=${(event) => setQuery(event.currentTarget.value)}
       onKeyDown=${(event) => { if (event.key === 'Enter' && !event.isComposing && found.length) onOpen(found[0].channel.id); }} />
     ${query.trim() ? html`<div role="navigation" class="phone-chat-list" aria-label="Found">
-        ${found.map((entry) => html`<${Row} key=${entry.channel.id} channel=${entry.channel} hint=${entry.hint} online=${online} onOpen=${onOpen} />`)}
+        ${found.map((entry) => html`<${Row} key=${entry.channel.id} channel=${entry.channel} hint=${entry.hint} online=${online} boxes=${boxes} onOpen=${onOpen} />`)}
         ${!found.length && html`<${Empty}>Nothing goes by that name.<//>`}</div>`
       : html`<div role="navigation" class="phone-chat-list" aria-label="Channels">
         <a class=${`phone-chat-row${waiting ? ' phone-chat-new' : ''}`} href=${toPath(chatLocation(CHAT_WAITING))} onClick=${(event) => { event.preventDefault(); state.show({ page: CHAT_WAITING }); }}>
