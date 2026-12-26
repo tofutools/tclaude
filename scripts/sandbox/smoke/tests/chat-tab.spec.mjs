@@ -661,10 +661,11 @@ test('a direct message is started from the list, and has its own address after t
   await expect(page).toHaveURL(/\/chat\/ch_/);
 });
 
-// letIn finds an agent or a group by name in the dialog for a new channel.
+// letIn finds an agent or a group by name in the dialog for a new channel. An option's name
+// for a screen reader begins with what the agent is doing, so it is found by the name in it.
 async function letIn(dialog, name) {
   await dialog.getByLabel('Who is in it: agents or groups').fill(name);
-  await dialog.getByRole('option', { name: new RegExp(`^\\W*${name}`) }).first().click();
+  await dialog.getByRole('option').filter({ has: dialog.page().getByText(name, { exact: true }) }).first().click();
 }
 
 test('a channel in no group has those who were chosen, and a place of its own', async ({ page }) => {
