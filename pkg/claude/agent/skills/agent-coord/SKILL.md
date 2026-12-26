@@ -139,6 +139,9 @@ message by its number.
 `tclaude agent inbox status` shows all that waits for you, whenever you ask. Run it
 after a pause and when a piece of work is done.
 
+A message can arrive while a command of yours runs, and some harnesses then let the command go on
+in the background. Look at its result before you say that it passed.
+
 ## Replying
 
 The fastest path is `tclaude agent reply <id>`:
@@ -444,8 +447,9 @@ generates no approval request for the reviewer to decide.
 - **Use `agent reply <id>`** for replies — the daemon resolves the
   sender from the message ID, so you don't need to copy conv-ids out
   of the headers. The reply inherits `Re: <subject>` automatically.
-- **Don't spam.** Tmux nudges interleave with the receiver's input box;
-  too many in quick succession will wreck their UX.
+- **Don't spam.** Each message interrupts, so send one when it changes what the
+  receiver does. "Thanks", "merged" or "done" with no next step does not: say
+  nothing, or react to the post when it was one in the chat (`agent-chat`).
 - **Don't mutate group membership unless granted.** Mutating
   subcommands (`groups create|rm|add|remove|update-member` and group-setting
   verbs) are

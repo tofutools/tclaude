@@ -37,6 +37,9 @@ tclaude agent taskboard release tk_1a2b3c4d   # give it back without a report
 - When a task is assigned to you, an inbox message from the assigner
   (`[taskboard] assigned to you by …: <group> · tk_… "title"`) carries the brief
   and the exact report commands. You don't need anything else.
+- So when you assign one, put everything into the brief and send no message besides:
+  the assignee would read it all twice. Add to it later with a comment, which reaches them too.
+  Assign it before they begin, or their report is refused.
 - If the board has a custom column such as *In review* or *In CI*
   (`tclaude agent taskboard columns ls <group>`), move your task there when
   you open its PR and are waiting on review, CI or merge:
