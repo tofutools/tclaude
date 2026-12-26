@@ -62,7 +62,7 @@ async function setup(t, { store = memory(), prefs = memory(), question = false, 
 test('Home shows what waits, what is new, and folds a group to what is new', async (t) => {
   const { harness, root, row, tap, state, prefs, mounted } = await setup(t);
   assert.equal(state.open.value.channel, '', 'the first channel is not opened by itself');
-  assert.equal(row('web').getAttribute('aria-label'), 'web, new posts, 1 new post names you');
+  assert.equal(row('web').getAttribute('aria-label'), 'web, new posts, 1 new for you');
   assert.ok(row('bugs') && row('news'));
   const fold = getByRole(root, 'button', { name: 'Channels of web' });
   await tap(fold);

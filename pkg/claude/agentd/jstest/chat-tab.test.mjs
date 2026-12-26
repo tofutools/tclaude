@@ -89,7 +89,7 @@ test('the badge counts what is for the operator, as the phone does', async (t) =
   const { harness, snapshot, ChatBadge, mounted } = await setup(t);
   const badge = await harness.mount(harness.html`<${ChatBadge} snapshot=${snapshot} />`);
   assert.equal(badge.container.textContent, '1');
-  assert.equal(badge.container.querySelector('.tab-badge').getAttribute('aria-label'), '1 for you: new posts that name you, and threads that wait for you');
+  assert.equal(badge.container.querySelector('.tab-badge').getAttribute('aria-label'), '1 for you: new posts for you, and threads that wait for you');
   await harness.act(() => { snapshot.value = { chat: { waiting: 1, unread: { posts: 3, named: 1 }, for_you: 2 } }; });
   assert.equal(badge.container.textContent, '2', 'a question that was seen, and a new direct message');
   await harness.act(() => { snapshot.value = { chat: { waiting: 0 } }; });
@@ -310,7 +310,7 @@ test('the list marks what is new, and counts only what names the operator', asyn
   assert.equal(second.querySelector('.ui-badge'), null);
   await set(undefined, { posts: 0, named: 1 });
   assert.ok(!second.classList.contains('chat-channel-new'));
-  assert.equal(second.getAttribute('aria-label'), 'bugs, 1 new post names you');
+  assert.equal(second.getAttribute('aria-label'), 'bugs, 1 new for you');
   assert.equal(second.querySelector('.ui-badge').textContent, '1');
   await mounted.unmount();
 });
@@ -326,7 +326,7 @@ test('a thread with new answers for the operator has a number, until all is mark
   const badges = root.querySelectorAll('.chat-thread-chip .ui-badge');
   assert.equal(badges.length, 1);
   assert.equal(badges[0].closest('[data-post]').dataset.post, 'po_2');
-  assert.equal(badges[0].getAttribute('aria-label'), '2 new posts name you');
+  assert.equal(badges[0].getAttribute('aria-label'), '2 new for you');
   const way = () => root.querySelector('.chat-thread-news');
   assert.equal(way().textContent, '2 new for you in a thread');
   await set({ posts: 0, named: 3, threads: { po_1: { named: 1, read_seq: 0, last_seq: 9 }, po_2: { named: 2, read_seq: 0, last_seq: 4 } } });
@@ -348,7 +348,7 @@ test('direct messages are a list of their own, and the first post gives one its 
   const between = { id: 'ch_8', kind: 'direct', address: 'ch_8', private: true, name: 'ann, bob', version: 1 };
   await harness.act(() => { state.list.value = { ...state.list.value, channels: [main, direct, between] }; });
   const rows = [...root.querySelectorAll('.chat-direct .chat-channel')];
-  assert.deepEqual(rows.map((row) => row.getAttribute('aria-label')), ['ann, online, new posts, 1 new post names you'], 'not what two agents write each other');
+  assert.deepEqual(rows.map((row) => row.getAttribute('aria-label')), ['ann, online, new posts, 1 new for you'], 'not what two agents write each other');
   assert.equal(rows[0].querySelector('.chat-dot').title, 'online');
   await harness.act(() => state.show({ channel: 'dm:agt_a' }));
   await settle();

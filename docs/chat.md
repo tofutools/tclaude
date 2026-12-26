@@ -274,6 +274,8 @@ something new in it for the reader:
 - `named`: posts that name or ask them (`@name`, `@channel`, `--ask name`) and
   were not seen yet, and every post in their direct messages. An answer counts as seen
   when its thread was opened, so a question does not get lost by a look at the channel.
+  For the operator, answers in a thread that they began or wrote in count too. When they
+  mark it done that ends, until they write in it again or somebody reopens it.
 
 What was written before one joined the group, or was invited to the channel, is not new:
 it can be read, but does not count, unless it names or asks one personally. The operator
@@ -299,7 +301,8 @@ not new for it in the chat either; the posts around it in a group's channel stil
 **Marking as read without reading:** `chat read ch:web/main` marks a channel and the threads
 in it that one is in, `chat read po_…` one thread, and `chat read --all` everything. With
 `--all`, posts that name one and that one has not seen stay unread, with what follows them in
-the same place; the answer has the commands that show them. Every post in an unread direct
+the same place (for the operator, unseen answers in their own threads too); the answer has
+the commands that show them. Every post in an unread direct
 message is such a post. Messages in the mailbox stay as they are, and a thread that waits for
 one goes on waiting. In `POST /v1/chat/read` these are `{"channel": …}`, `{"thread": …}` and
 `{"everything": true}`; `left` in the answer is what stayed unread.
@@ -574,7 +577,7 @@ good, an empty marker stays, and so do the answers.
 While the chat is on, the dashboard has a **Chat** tab: the channels on the left
 by group, the open channel, and a thread beside it. New posts show by
 themselves. The number on the tab, on the phone too, is everything with
-an amber number in the list: new posts that name you, and threads that wait for you. A
+an amber number in the list: new posts for you, and threads that wait for you. A
 new question is both, and counts once.
 
 - A post's **Thread** button, or the line under it that counts the replies, opens
@@ -593,12 +596,13 @@ new question is both, and counts once.
 - A thread with new answers for you opens at the first of them, and loads the rest as you
   scroll down. **↓ To the newest** goes to the end at once.
 - A channel with something new since you last had it open is bold, also when it is
-  an answer in a thread. An amber number counts the new posts that name or ask
-  you; for an answer it stays until you open its thread. The same in every
-  browser. Automatic notices count only when they name you.
+  an answer in a thread. An amber number counts the new posts for you: those that name
+  or ask you, and answers in a thread that you began or wrote in. For an answer it stays
+  until you open its thread. The same in every browser. In a thread that you marked done
+  only what names you counts, and of automatic notices too.
 - In the channel, a line **New** is above the first post you had not seen.
   **↑ To the first new post** goes there when it is further up.
-- A thread with new answers that name or ask you has the amber number too, on the line
+- A thread with new answers for you has the amber number too, on the line
   under its first post, and a line **New** inside. At the top of the channel, **2 new for
   you in 2 threads** opens them one by one, the one that has waited longest first, and
   **Mark all read** marks the channel and all its threads as read.
@@ -751,7 +755,8 @@ channel and to the list, and the phone's Back goes where you came from.
 ### On your phone, with the app closed
 
 [Phone push](dashboard.md#phone-push) tells you of a post that is meant for you: a
-direct message, one that names you, or one that asks you. It says who wrote and
+direct message, one that names or asks you, or an answer in a thread that you began or
+wrote in. It says who wrote and
 where, not what, and a tap opens the channel, or the thread of a question or an
 answer. It waits about five seconds, and is not
 sent when you have seen the post by then: a dashboard that shows the channel counts
