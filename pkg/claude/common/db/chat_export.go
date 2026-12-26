@@ -203,7 +203,7 @@ func CheckGroupChat(chat *groupexport.Chat) error {
 			if p.Root != "" && p.DoneAt != "" {
 				return chatInvalid("post %s is an answer and cannot be done", p.ID)
 			}
-			if _, err := CheckChatThreadName(p.ThreadName); err != nil || p.Root != "" && p.ThreadName != "" {
+			if name, err := CheckChatThreadName(p.ThreadName); err != nil || name != p.ThreadName || p.Root != "" && name != "" {
 				return chatInvalid("post %s names a thread as it cannot be", p.ID)
 			}
 			roots[p.ID] = cmp.Or(p.Root, p.ID)

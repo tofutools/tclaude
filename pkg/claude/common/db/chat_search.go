@@ -184,7 +184,8 @@ func searchChatPosts(ctx context.Context, d *sql.DB, in ChatSearch, among string
 	// first, from an index. Else a word that is frequent elsewhere has every such post
 	// read in vain. The + keeps the order by the words' index.
 	from, piece, order, number := `FROM chat_posts p`, `''`, `p.n`, `p.n`
-	if among != "" {
+	named := among != ""
+	if named {
 		need(`p.id IN (SELECT value FROM json_each(?))`, among)
 	} else if words := chatFTSQuery(in.Text); words != "" {
 		number = `+f.rowid`
@@ -207,6 +208,11 @@ func searchChatPosts(ctx context.Context, d *sql.DB, in ChatSearch, among string
 		list, err := json.Marshal(among.values)
 		if err != nil {
 			return nil, err
+		}
+		if named {
+			// These are few: look at each.
+			need(`+p.`+among.column+` IN (SELECT value FROM json_each(?))`, string(list))
+			continue
 		}
 		need(number+` IN (SELECT n FROM chat_posts WHERE `+among.column+` IN (SELECT value FROM json_each(?)))`, string(list))
 	}

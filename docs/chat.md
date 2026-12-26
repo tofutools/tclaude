@@ -557,8 +557,8 @@ an answer without a question does not. Whoever can post in the channel can do
 both. A post without answers can be marked done too. In the dashboard a post that is done is
 one line in its channel.
 
-A thread goes by the first line of its first post. Whoever began it, and the operator, can give
-it a name of its own, up to 120 characters:
+A thread goes by the first line of its first post. Whoever began it, and the operator where
+they can write, can give it a name of its own, up to 120 characters:
 
 ```bash
 tclaude agent chat rename po_7be0c1d2a3f4 "Colour of the button"   # "" takes it away
