@@ -345,7 +345,7 @@ func ListAllChatGroupChannels() ([]*ChatChannel, error) {
 	if err != nil {
 		return nil, err
 	}
-	return queryRows(d, scanChatChannel, chatChannelSelect+` WHERE c.kind <> 'direct' ORDER BY c.kind <> 'main', c.name, c.created_at`)
+	return queryRows(d, scanChatChannel, chatChannelSelect+` WHERE c.kind <> 'direct' ORDER BY c.kind <> 'main', c.name, c.created_at, c.id`)
 }
 
 // ChatDirectChannelsWith lists the direct channels with a post that one of the

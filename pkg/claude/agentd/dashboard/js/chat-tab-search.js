@@ -12,6 +12,7 @@ import { AsyncLoadState } from './async-load-state.js';
 import { Avatar } from './chat-tab-posts.js';
 import { authorName, cardFor, cardForChannel, chatLocation, clockTime, dayLabel, directAddress, isDirect, OPERATOR, placeOf } from './chat-tab-model.js';
 import { ChannelNames } from './chat-tab-names.js';
+import { byNameAndPlace } from './people-order.js';
 import { toPath } from './nav-history-core.js';
 import { Button, Check, Input, Select } from './ui-components.js';
 
@@ -159,8 +160,6 @@ function Names({ title, rows }) {
   return rows.length > 0 && html`<h3 class="ui-eyebrow">${title}</h3><ul>${rows}</ul>`;
 }
 
-const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true });
-
 // everywhere is each channel that is known: those in the list, and all that the field
 // over it has read.
 export const everywhere = (listed, all) => [...new Map([...(all || []), ...listed].map((channel) => [channel.id, channel])).values()];
@@ -170,13 +169,13 @@ const options = (list, chosen, none) => html`<option value="">${none}</option>${
 
 // PlaceSelect chooses one of the channels, or all.
 export function PlaceSelect({ name, value, channels, onChange }) {
-  const places = channels.map((channel) => ({ id: channel.id, name: isDirect(channel) || !placeOf(channel) ? channel.name : `${placeOf(channel)} / ${channel.name}` })).sort(byName);
+  const places = channels.map((channel) => ({ id: channel.id, name: isDirect(channel) || !placeOf(channel) ? channel.name : `${placeOf(channel)} / ${channel.name}` })).sort(byNameAndPlace);
   return html`<${Select} size="sm" name=${name} value=${value} onChange=${(event) => onChange(event.currentTarget.value)}>${options(places, value, 'Everywhere')}<//>`;
 }
 
 // Filters say whose messages, where and when.
 function Filters({ asked, snapshot, channels, onChange }) {
-  const agents = (snapshot?.agents || []).filter((agent) => agent.agent_id && agent.title).map((agent) => ({ id: agent.agent_id, name: agent.title })).sort(byName);
+  const agents = (snapshot?.agents || []).filter((agent) => agent.agent_id && agent.title).map((agent) => ({ id: agent.agent_id, name: agent.title, groups: agent.groups })).sort(byNameAndPlace);
   const change = (name) => (event) => onChange({ [name]: event.currentTarget.value });
   return html`<div class="chat-search-filters">
     <label>From <${Select} size="sm" name="chat-search-from" value=${asked.from} onChange=${change('from')}>${options([{ id: OPERATOR, name: 'You' }, ...agents], asked.from, 'Anybody')}<//></label>

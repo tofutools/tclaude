@@ -251,7 +251,7 @@ func ListChatGroupChannels(groupID int64, withArchived bool) ([]*ChatChannel, er
 		return nil, err
 	}
 	return queryRows(d, scanChatChannel, chatChannelSelect+` WHERE c.group_id = ? AND (? OR c.archived_at IS NULL)
-		ORDER BY c.kind <> 'main', c.name, c.created_at`, groupID, withArchived)
+		ORDER BY c.kind <> 'main', c.name, c.created_at, c.id`, groupID, withArchived)
 }
 
 // NormalizeChatChannelName returns the name in the form it is stored:
@@ -467,7 +467,7 @@ func ListChatUngroupedChannels(withArchived bool) ([]*ChatChannel, error) {
 	if err != nil {
 		return nil, err
 	}
-	return queryRows(d, scanChatChannel, chatChannelSelect+` WHERE c.ungrouped = 1 AND (? OR c.archived_at IS NULL) ORDER BY c.name, c.created_at`, withArchived)
+	return queryRows(d, scanChatChannel, chatChannelSelect+` WHERE c.ungrouped = 1 AND (? OR c.archived_at IS NULL) ORDER BY c.name, c.created_at, c.id`, withArchived)
 }
 
 // ListChatDeletedGroupChannels lists the channels kept of deleted groups.
@@ -477,7 +477,7 @@ func ListChatDeletedGroupChannels() ([]*ChatChannel, error) {
 		return nil, err
 	}
 	return queryRows(d, scanChatChannel, chatChannelSelect+` WHERE c.kind <> 'direct' AND c.group_id IS NULL AND c.ungrouped = 0
-		ORDER BY c.group_name, c.former_group_id, c.kind <> 'main', c.name`)
+		ORDER BY c.group_name, c.former_group_id, c.kind <> 'main', c.name, c.id`)
 }
 
 // IsChatMember reports whether participant is a stored member of the channel

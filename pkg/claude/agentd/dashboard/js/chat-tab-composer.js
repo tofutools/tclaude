@@ -12,6 +12,8 @@ import { nothingIn, useRefusal } from './chat-tab-nothing.js';
 import { Signs, useSigned } from './chat-tab-owner.js';
 import { ChatTextarea } from './chat-tab-textarea.js';
 import { OfflineLine } from './chat-tab-offline.js';
+import { peopleOrder } from './people-order.js';
+import { useSteady } from './use-steady.js';
 import { Activity } from './chat-tab-agents.js';
 import { Button } from './ui-components.js';
 
@@ -58,6 +60,11 @@ export function Composer({ at, place = '', focusNow = false, takeFocus = null, c
 
   const refusal = useRefusal(root);
   const signed = useSigned();
+  // Whom to ask, in the order of all lists of people, and not another one while it is open.
+  const steady = useSteady(asking, ({ agent_id: id }) => id);
+  const order = peopleOrder();
+  const of = (member) => ({ id: member.agent_id, name: member.title || '', online: !!member.online, groups: member.groups });
+  const asked = asking ? steady([...members].sort((a, b) => order(of(a), of(b)))) : [];
   const send = async () => {
     if (busy) return;
     const nothing = !draft.files.length && nothingIn(draft.text, people.map(({ name }) => name));
@@ -89,7 +96,7 @@ export function Composer({ at, place = '', focusNow = false, takeFocus = null, c
     ${refusal.hint}
     ${draft.files.length > 0 && html`<${AttachmentList} attachments=${draft.files} remove=${intake.remove} busy=${busy} />`}
     ${asking && html`<div class="chat-ask"><span>Ask</span>
-      <${AgentCombobox} id=${`${id}-ask`} value=${draft.ask} agents=${members.map((member) => (signed(member.agent_id) ? { ...member, note: html`<${Signs} id=${member.agent_id} /> ${member.note}` } : member))} disabled=${busy} ariaLabel="Whom to ask"
+      <${AgentCombobox} id=${`${id}-ask`} value=${draft.ask} agents=${asked.map((member) => (signed(member.agent_id) ? { ...member, note: html`<${Signs} id=${member.agent_id} /> ${member.note}` } : member))} disabled=${busy} ariaLabel="Whom to ask"
         placeholder="Who should answer?" emptyHint="No agents in this channel." onChange=${(ask) => change({ ask })} />
       <small>The thread waits for them until they answer.</small></div>`}
     ${error && html`<div class="ui-error" role="alert">${error}</div>`}

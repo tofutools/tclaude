@@ -1,6 +1,7 @@
 package agentd
 
 import (
+	"cmp"
 	"log/slog"
 	"net/http"
 	"sort"
@@ -609,10 +610,16 @@ func finishSnapshotRoster(agents *snapshotAgentRows, perms snapshotPermissionsVi
 		}
 	}
 	sort.Slice(all, func(i, j int) bool {
-		return all[i].Title < all[j].Title
+		return dashboardAgentBefore(&all[i], &all[j])
 	})
 	sort.Slice(ungrouped, func(i, j int) bool {
-		return ungrouped[i].Title < ungrouped[j].Title
+		return dashboardAgentBefore(&ungrouped[i], &ungrouped[j])
 	})
 	return all, ungrouped
+}
+
+// dashboardAgentBefore orders agents by title, and those of the same title by id: they come
+// out of a map.
+func dashboardAgentBefore(a, b *dashboardAgent) bool {
+	return cmp.Or(cmp.Compare(a.Title, b.Title), cmp.Compare(a.AgentID, b.AgentID), cmp.Compare(a.ConvID, b.ConvID)) < 0
 }
