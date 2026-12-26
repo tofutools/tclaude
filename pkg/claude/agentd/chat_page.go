@@ -305,7 +305,8 @@ type chatUnreadPlaceJSON struct {
 	// Posts are the channel's own and answers, the oldest first.
 	Posts []chatPostJSON `json:"posts"`
 	Left  int            `json:"left,omitempty"`
-	// Elsewhere is how many new answers are in threads that the reader is not in.
+	// Elsewhere is how many new answers are in threads that the reader is not in. It is
+	// told when nothing is left.
 	Elsewhere int `json:"elsewhere,omitempty"`
 	// Threads has those with an answer in Posts that the reader was never in, with how
 	// many posts they have.
@@ -359,7 +360,10 @@ func chatUnreadOf(by chatCaller, only []string, limit, maxChars int) (out chatUn
 	}
 	for _, id := range order {
 		place := places[slices.IndexFunc(places, func(p db.ChatUnreadPlace) bool { return p.ChannelID == id })]
-		row := chatUnreadPlaceJSON{Posts: byChannel[id], Left: left[id], Elsewhere: place.Elsewhere, Threads: map[string]int{}}
+		row := chatUnreadPlaceJSON{Posts: byChannel[id], Left: left[id], Threads: map[string]int{}}
+		if row.Left == 0 {
+			row.Elsewhere = place.Elsewhere // once, with the channel's last page
+		}
 		if row.Posts == nil {
 			row.Posts = []chatPostJSON{}
 		}

@@ -185,6 +185,23 @@ func TestChatCatchUp_AnswersThatTheChannelOnlyCounted(t *testing.T) {
 	assert.Contains(t, out, "Nothing new.")
 }
 
+// Scenario: answers in threads of others are told once, with the channel's last page.
+func TestChatCatchUp_AnswersElsewhere(t *testing.T) {
+	h := newChatFlow(t)
+	root := h.say(chatBob, "one")
+	h.send(chatBob, map[string]any{"thread": root.ID, "body": "an answer"})
+	h.say(chatBob, "two")
+	const told = "New answers in threads that you are not in: 1."
+	out, errs, rc := h.cli(chatAnn, "history", "--unread", "-n", "1")
+	require.Zero(t, rc, errs)
+	assert.NotContains(t, out, told)
+	out, _, _ = h.cli(chatAnn, "history", "--unread", "-n", "1")
+	assert.Contains(t, out, told)
+	assert.Contains(t, out, "That is all that was new.")
+	out, _, _ = h.cli(chatAnn, "history", "--unread")
+	assert.Contains(t, out, "Nothing new.")
+}
+
 // Scenario: one post is longer than the page may be. It is cut, with the command that
 // shows it whole.
 func TestChatPage_LongPost(t *testing.T) {
