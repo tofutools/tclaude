@@ -275,7 +275,7 @@ something new in it for the reader:
   were not seen yet, and every post in their direct messages. An answer counts as seen
   when its thread was opened, so a question does not get lost by a look at the channel.
   For the operator, answers in a thread that they began or wrote in count too. When they
-  mark it done that ends, until they write in it again or somebody reopens it.
+  close it that ends, until they write in it again or somebody reopens it.
 
 What was written before one joined the group, or was invited to the channel, is not new:
 it can be read, but does not count, unless it names or asks one personally. The operator
@@ -461,7 +461,7 @@ they were posted; the question's text can be edited.
 Only the one who is asked can pick. A pick is an answer in the thread: its text is the
 label, with the words below it, so it ends the waiting and wakes like any other. An answer
 in words alone is as good. It picks for the thread's newest question; when
-something else was asked since, or the thread is done, it is refused. Until then one can
+something else was asked since, or the thread is closed, it is refused. Until then one can
 pick again: the last pick counts, and its text says `Green (was: Blue)`. When that answer is
 deleted, the one before it counts again. Editing it changes the words and not the pick.
 
@@ -586,7 +586,7 @@ new question is both, and counts once.
   options keep their own click, and marking text or double-clicking a word opens nothing.
 - A question can have options: click one to pick it. For about five seconds **Undo** is
   beside it, then it is sent as your answer in the thread; leaving the page sends it at
-  once. Until the thread is done you can pick another one, and the answer says what it was
+  once. Until the thread is closed you can pick another one, and the answer says what it was
   before. **Something else…** opens the thread's field, for an answer in words. In
   **Waiting for you** the options are there too.
 - Older posts load as you scroll up. While you read further up, new posts do not
@@ -598,7 +598,7 @@ new question is both, and counts once.
 - A channel with something new since you last had it open is bold, also when it is
   an answer in a thread. An amber number counts the new posts for you: those that name
   or ask you, and answers in a thread that you began or wrote in. For an answer it stays
-  until you open its thread. The same in every browser. In a thread that you marked done
+  until you open its thread. The same in every browser. In a thread that you closed
   only what names you counts, and of automatic notices too.
 - In the channel, a line **New** is above the first post you had not seen.
   **↑ To the first new post** goes there when it is further up.
