@@ -7,6 +7,7 @@ import { useState } from 'preact/hooks';
 import htm from 'htm';
 import { AsyncLoadState } from './async-load-state.js';
 import { AlongBlock, ChannelMark, ForYouCount } from './chat-tab-list.js';
+import { ArchivedBlock } from './chat-tab-manage.js';
 import { MailboxCount, mailboxText } from './chat-tab-mailboxes.js';
 import { CHAT_THREADS, CHAT_WAITING, channelTree, chatLocation, directChannels, directWith, ownChannels, unreadOf, waitingText } from './chat-tab-model.js';
 import { Chevron } from './chevron-icon.js';
@@ -36,7 +37,7 @@ function Heading({ text, what, onNew }) {
 }
 
 // ChatHome stays under what is open over it (hidden), and keeps its place.
-export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }, prefs, hidden = false, onOpen: go, onNewDirect, onNewChannel, onJoin, finder = null, onSearch }) {
+export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }, prefs, hidden = false, onOpen: go, onNewDirect, onNewChannel, onJoin, finder = null, onSearch, archived = null }) {
   const [folded, setFolded] = useState(() => foldedGroups(prefs));
   const list = state.list.value;
   const along = state.along.value;
@@ -83,6 +84,7 @@ export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }
         ${along && list.along && html`<${AlongBlock} channels=${list.channels} row=${row} onJoin=${onJoin} />`}
         <label class="phone-chat-along"><span>👁 Reading along<small>What you are not in: private channels, direct messages between agents, and what you left</small></span>
           <${Switch} name="chat-along" checked=${along} onChange=${(event) => state.setAlong(event.target.checked)} /></label>
+        ${archived && html`<${ArchivedBlock} load=${archived} channels=${own} row=${(channel, hint) => html`<${Row} key=${channel.id} channel=${channel} hint=${hint} online=${online} boxes=${boxes} onOpen=${onOpen} />`} />`}
       </div>`}
   </div>`;
 }

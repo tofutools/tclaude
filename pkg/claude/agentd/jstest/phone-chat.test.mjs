@@ -56,7 +56,7 @@ async function setup(t, { store = memory(), prefs = memory(), question = false, 
   const row = (name) => [...root.querySelectorAll('.phone-chat-row')].find((entry) => entry.querySelector('.phone-chat-name')?.textContent.trim() === name);
   const postRow = (id) => root.querySelector(`.chat-post[data-post="${id}"]`);
   const tick = async () => { await harness.act(() => ticks.pop()()); await settle(); };
-  return { harness, root, state, calls, phonePage, tap, row, postRow, settle, tick, mounted, store, prefs, rows, posts, said, snapshot };
+  return { harness, root, state, api, calls, phonePage, tap, row, postRow, settle, tick, mounted, store, prefs, rows, posts, said, snapshot };
 }
 
 test('Home shows what waits, what is new, and folds a group to what is new', async (t) => {
@@ -312,5 +312,27 @@ test('ⓘ works in a thread whose channel has not loaded', async (t) => {
   await harness.act(() => phonePage.value.actions.find(({ key }) => key === 'about').onClick());
   await settle();
   assert.deepEqual([...root.querySelectorAll('.phone-chat-about h3')].map((title) => title.textContent), ['In this thread 1', 'In the channel 1']);
+  await mounted.unmount();
+});
+
+test('behind ⓘ a main channel gets another description, and guests, but no archiving', async (t) => {
+  const { harness, root, row, tap, settle, mounted, phonePage, api, calls } = await setup(t);
+  api.editChannel = async (...what) => { calls.push(['channel', ...what]); };
+  const about = async () => { await harness.act(() => phonePage.value.actions.find(({ key }) => key === 'about').onClick()); await settle(); };
+  const button = (text) => [...root.querySelectorAll('.phone-sheet button')].find((one) => one.textContent === text);
+  await tap(row('web'));
+  await about();
+  assert.equal(button('Archive'), undefined);
+  await tap(button('✎ Edit'));
+  assert.equal(root.querySelector('[name="chat-channel-name"]'), null);
+  const what = root.querySelector('[name="chat-channel-description"]');
+  await harness.act(() => { what.value = 'All of it'; what.dispatchEvent(new what.ownerDocument.defaultView.Event('input', { bubbles: true })); });
+  await tap(button('Save'));
+  await settle();
+  assert.equal(root.querySelector('.phone-chat-form'), null, 'the sheet closes');
+  await about();
+  await tap(button('＋ Invite'));
+  assert.match(root.querySelector('.phone-chat-form').textContent, /All of web are in this channel already/);
+  assert.deepEqual(calls.filter(([kind]) => kind === 'channel'), [['channel', 'ch_1', { description: 'All of it' }]]);
   await mounted.unmount();
 });

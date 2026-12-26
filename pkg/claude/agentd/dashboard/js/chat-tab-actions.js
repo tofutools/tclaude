@@ -3,6 +3,7 @@
 // it changed right after. One that fails throws for the form that asked,
 // or says so in a toast where there is no form.
 
+import { signal } from '@preact/signals';
 import { uploadAttachments } from './message-access-dialog-actions.js';
 import { shellConfirm, shellToast } from './shell-state.js';
 
@@ -19,6 +20,19 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
     } catch (error) {
       notify(error.message, true);
     }
+  };
+  const undoable = (text, undo) => notify(text, false, { action: { label: 'Undo', run: () => orToast(undo) } });
+  // membersAt rises with each change of members made here: in an open channel nothing
+  // else tells of a guest.
+  const membersAt = signal(0);
+  const membership = async (run) => {
+    try { await run(); } finally { membersAt.value += 1; }
+  };
+  // inviteEach invites agents to a channel and says who could not be.
+  const inviteEach = async (channel, agents) => {
+    const missed = [];
+    for (const { id, title } of agents) await api.invite(channel, id).catch((error) => missed.push(`${title} (${error.message})`));
+    return missed;
   };
   // start starts an agent as the rest of the dashboard does. It answers false when
   // a dialog said why not.
@@ -65,12 +79,35 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
     // createChannel makes a channel, invites agents to a private one, and opens it.
     async createChannel({ agents = [], ...channel }, open = (id) => state.show({ channel: id })) {
       const made = await api.createChannel(channel);
-      const missed = [];
-      for (const { id, title } of agents) await api.invite(made.id, id).catch((error) => missed.push(`${title} (${error.message})`));
+      const missed = await inviteEach(made.id, agents);
       if (missed.length) notify(`The channel is there, but these were not invited: ${missed.join(', ')}.`, true);
       await state.refresh();
       open(made.id);
     },
+    membersAt,
+    async editChannel(channel, change) {
+      await api.editChannel(channel.id, change);
+      await state.refresh();
+    },
+    archive: (channel) => orToast(async () => {
+      await api.editChannel(channel.id, { archived: true });
+      undoable(`${channel.name} is archived. It can still be read.`, () => api.editChannel(channel.id, { archived: false }));
+    }),
+    reopen: (channel) => orToast(() => api.editChannel(channel.id, { archived: false })),
+    // inviteAll throws when nobody could be invited, for the form to say.
+    async inviteAll(channel, agents) {
+      await membership(async () => {
+        const missed = await inviteEach(channel.id, agents);
+        if (missed.length === agents.length) throw new Error(`Not invited: ${missed.join(', ')}.`);
+        if (missed.length) notify(`These were not invited: ${missed.join(', ')}.`, true);
+      });
+      void state.refresh();
+    },
+    takeOut: (channel, { id, name }) => orToast(() => membership(async () => {
+      await api.takeOut(channel.id, id);
+      undoable(`${name} is no longer in ${channel.name}.`, () => membership(() => api.invite(channel.id, id)));
+    })),
+    archived: api.archived,
     join: (channel) => orToast(() => api.invite(channel.id, 'me')),
     // leave closes the channel too, unless something else is open by then.
     leave: (channel) => orToast(async () => {

@@ -1,0 +1,181 @@
+// chat-tab-manage.js -- a channel that is there already: its name and description,
+// inviting agents, archiving it and opening it again. What the daemon would refuse is
+// not offered.
+
+import { h } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import htm from 'htm';
+import { AsyncLoadState } from './async-load-state.js';
+import { canWrite, isDirect } from './chat-tab-model.js';
+import { groupMembers } from './message-access-dialog-model.js';
+import { RowMenu } from './row-menu.js';
+import { shellConfirmDiscard } from './shell-state.js';
+import { Dialog } from './ui-dialog.js';
+import { Button, Check, Input } from './ui-components.js';
+
+const html = htm.bind(h);
+
+// allowedIn says what can be done with a channel. A main channel has its group's name
+// and lives as long as the group.
+export function allowedIn(channel, snapshot) {
+  if (!channel || isDirect(channel)) return {};
+  const open = !channel.read_only;
+  const topic = channel.kind === 'topic';
+  const group = (snapshot?.groups || []).find((entry) => entry.name === channel.group);
+  return {
+    edit: open, rename: open && topic, invite: open, archive: open && topic, leave: canWrite(channel),
+    reopen: topic && !!channel.archived_at && !!group && !group.archived && !channel.group_deleted,
+  };
+}
+
+export const editLabel = (can) => (can.rename ? 'Edit name and description…' : 'Edit the description…');
+
+// ChannelMenu is the ⋯ at the top of a channel. onManage(what) opens 'edit' or 'invite'.
+export function ChannelMenu({ channel, snapshot, actions, onManage }) {
+  const can = allowedIn(channel, snapshot);
+  return html`<${RowMenu} keepSlot=${true} buttonClass="chat-more" label=${channel.name} title="More about this channel" items=${[
+    can.edit && { label: editLabel(can), run: () => onManage('edit') },
+    can.invite && { label: 'Invite agents…', run: () => onManage('invite') },
+    can.archive && { label: 'Archive the channel', run: () => actions.archive(channel) },
+    can.reopen && { label: 'Open it again', run: () => actions.reopen(channel) },
+    can.leave && { label: 'Leave', run: () => actions.leave(channel) },
+  ].filter(Boolean)} />`;
+}
+
+// useForm is a form's one request: submit runs it, and says in error why it failed.
+function useForm(run, onDone) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const submit = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await run();
+      onDone();
+    } catch (cause) {
+      setError(cause.message);
+      setBusy(false);
+    }
+  };
+  return { busy, error, submit };
+}
+
+// useEdit is the form for a channel's name and description. Only what was changed is sent.
+export function useEdit({ channel, can, actions, onDone }) {
+  const [name, setName] = useState(channel.name);
+  const [description, setDescription] = useState(channel.description || '');
+  const change = {
+    ...(can.rename && name.trim() !== channel.name ? { name: name.trim() } : {}),
+    ...(description.trim() !== (channel.description || '') ? { description: description.trim() } : {}),
+  };
+  const dirty = Object.keys(change).length > 0;
+  const form = useForm(async () => { if (dirty) await actions.editChannel(channel, change); }, onDone);
+  return { ...form, name, setName, description, setDescription, dirty, ready: !!name.trim() };
+}
+
+export function EditFields({ edit, can, nameRef }) {
+  const onEnter = (event) => {
+    if (event.key !== 'Enter' || event.isComposing || event.ctrlKey || event.metaKey || !edit.ready) return;
+    event.preventDefault();
+    void edit.submit();
+  };
+  return html`${can.rename && html`<label class="cron-create-row"><span class="cron-create-label">Name</span>
+      <${Input} domRef=${nameRef} name="chat-channel-name" value=${edit.name} disabled=${edit.busy} autocomplete="off" onInput=${(event) => edit.setName(event.currentTarget.value)} onKeyDown=${onEnter} /></label>`}
+    <label class="cron-create-row"><span class="cron-create-label">What for</span>
+      <${Input} domRef=${can.rename ? undefined : nameRef} name="chat-channel-description" value=${edit.description} disabled=${edit.busy} autocomplete="off" onInput=${(event) => edit.setDescription(event.currentTarget.value)} onKeyDown=${onEnter} /></label>
+    ${can.rename && html`<p class="chat-manage-note">Links to the channel and its messages go on working after a rename.</p>`}`;
+}
+
+export function EditChannelDialog({ channel, snapshot, actions, onClose }) {
+  const can = allowedIn(channel, snapshot);
+  const first = useRef(null);
+  const edit = useEdit({ channel, can, actions, onDone: onClose });
+  return html`<${Dialog} id="chat-edit-channel" dialogClass="cron-create-modal" title=${`Edit ${channel.name}`} onClose=${onClose} onSubmitHotkey=${edit.submit}
+    busy=${edit.busy} dirty=${edit.dirty} confirmDiscard=${shellConfirmDiscard} initialFocusRef=${first} error=${edit.error} cancel="Cancel"
+    footer=${html`<${Button} variant="primary" disabled=${edit.busy || !edit.ready} busy=${edit.busy} onClick=${edit.submit}>${edit.busy ? 'Saving…' : 'Save'}<//>`}>
+    <${EditFields} edit=${edit} can=${can} nameRef=${first} />
+  <//>`;
+}
+
+// So many agents of other groups are shown before a text is typed.
+const OTHERS = 20;
+
+// invitable are the agents that a channel can take in, by whether they are of its
+// group. The group is in an open channel already.
+export function invitable({ channel, snapshot, members, query = '' }) {
+  const has = new Set(members.map(({ id }) => id));
+  const roster = new Map(groupMembers(snapshot, channel.group).map((member) => [member.agent_id, member]));
+  const words = query.trim().toLowerCase().replace(/^@/, '');
+  const agents = (snapshot?.agents || []).filter((agent) => agent.agent_id && !has.has(agent.agent_id))
+    .map((agent) => ({ id: agent.agent_id, name: agent.title || agent.agent_id, online: !!agent.online, of: roster.has(agent.agent_id),
+      note: [roster.has(agent.agent_id) ? roster.get(agent.agent_id).role : (agent.groups || []).join(', '), !agent.online && 'offline'].filter(Boolean).join(', ') }))
+    .filter(({ id, name }) => name.toLowerCase().includes(words) || id.startsWith(words) || id.startsWith(`agt_${words}`))
+    .sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }));
+  return { own: channel.private ? agents.filter(({ of }) => of) : [], others: agents.filter(({ of }) => !of) };
+}
+
+export function useInvite({ channel, actions, onDone }) {
+  const [query, setQuery] = useState('');
+  const [picked, setPicked] = useState([]);
+  const form = useForm(() => actions.inviteAll(channel, picked), onDone);
+  const toggle = (agent) => setPicked((all) => (all.some(({ id }) => id === agent.id) ? all.filter(({ id }) => id !== agent.id) : [...all, { id: agent.id, title: agent.name }]));
+  return { ...form, query, setQuery, picked, toggle, ready: picked.length > 0 };
+}
+
+export function InviteFields({ invite, channel, snapshot, members, findRef }) {
+  const { own, others } = invitable({ channel, snapshot, members, query: invite.query });
+  const chosen = new Set(invite.picked.map(({ id }) => id));
+  const shown = invite.query.trim() ? others : others.filter(({ id }, at) => at < OTHERS || chosen.has(id));
+  const row = (agent) => html`<${Check} key=${agent.id} name="chat-channel-invite" checked=${chosen.has(agent.id)} disabled=${invite.busy} onChange=${() => invite.toggle(agent)}>${agent.name} <small>${agent.note}</small><//>`;
+  return html`<${Input} domRef=${findRef} type="search" name="chat-invite-find" value=${invite.query} placeholder="Find an agent by name or id" aria-label="Find an agent by name or id" autocomplete="off" onInput=${(event) => invite.setQuery(event.currentTarget.value)} />
+    <div class="chat-invite-list" role="group" aria-label="Invite">
+      ${own.length > 0 && html`<h3 class="ui-eyebrow">In ${channel.group}</h3>${own.map(row)}`}
+      ${others.length > 0 && html`<h3 class="ui-eyebrow">From other groups: they come as guests</h3>${shown.map(row)}`}
+      ${others.length > shown.length && html`<p class="chat-manage-note">${others.length - shown.length} more: type a name.</p>`}
+      ${!own.length && !others.length && html`<p class="ui-empty">${invite.query.trim() ? 'Nobody who can be invited goes by that.' : 'Everybody is here already.'}</p>`}
+    </div>
+    <p class="chat-manage-note">${channel.private ? '' : `All of ${channel.group} are in this channel already. `}Whoever you invite can read what was written here before.</p>`;
+}
+
+export const inviteText = (invite) => (invite.busy ? 'Inviting…' : invite.picked.length ? `Invite ${invite.picked.length}` : 'Invite');
+
+export function InviteDialog({ channel, snapshot, members, actions, onClose }) {
+  const first = useRef(null);
+  const invite = useInvite({ channel, actions, onDone: onClose });
+  return html`<${Dialog} id="chat-invite" dialogClass="cron-create-modal" title=${`Invite to ${channel.name}`} onClose=${onClose} onSubmitHotkey=${() => { if (invite.ready) void invite.submit(); }}
+    busy=${invite.busy} dirty=${invite.ready} confirmDiscard=${shellConfirmDiscard} initialFocusRef=${first} error=${invite.error} cancel="Cancel"
+    footer=${html`<${Button} variant="primary" disabled=${invite.busy || !invite.ready} busy=${invite.busy} onClick=${invite.submit}>${inviteText(invite)}<//>`}>
+    <${InviteFields} invite=${invite} channel=${channel} snapshot=${snapshot} members=${members} findRef=${first} />
+  <//>`;
+}
+
+const FIRST = 20;
+
+// ArchivedBlock is what is archived, folded at the end of the list. It is asked for when
+// it is opened, and again when the list has other channels than before.
+export function ArchivedBlock({ load, channels, row }) {
+  const [open, setOpen] = useState(false);
+  const [all, setAll] = useState(false);
+  const [view, setView] = useState({ phase: 'loading', rows: [], error: null });
+  const [again, setAgain] = useState(0);
+  const has = channels.map(({ id }) => id).sort().join(' ');
+  useEffect(() => {
+    if (!open) return undefined;
+    let live = true;
+    load().then((rows) => { if (live) setView({ phase: 'ready', rows, error: null }); },
+      (error) => { if (live) setView((now) => (now.phase === 'ready' ? now : { phase: 'error', rows: [], error })); });
+    return () => { live = false; };
+  }, [open, has, again]);
+  const shown = view.rows.slice(0, all ? undefined : FIRST);
+  return html`<div class="chat-archived">
+    <button data-ui-exempt type="button" class="chat-archived-toggle" aria-expanded=${open} onClick=${() => setOpen(!open)}>
+      <span class="chat-channel-mark" aria-hidden="true">${open ? '▾' : '▸'}</span><span>Archived channels${open && view.phase === 'ready' ? html` <small>${view.rows.length}</small>` : ''}</span></button>
+    ${open && html`<div role="group" aria-label="Archived channels">
+      ${view.phase !== 'ready' && html`<${AsyncLoadState} label="Archived channels" retry=${() => setAgain(again + 1)} request=${{ phase: view.phase, hasLoaded: false, error: view.error?.message || null }} />`}
+      ${shown.map((channel) => row(channel, channel.group || 'a deleted group'))}
+      ${view.rows.length > shown.length && html`<${Button} size="sm" class="chat-along-all" onClick=${() => setAll(true)}>Show all ${view.rows.length}<//>`}
+      ${view.phase === 'ready' && !view.rows.length && html`<p class="ui-empty chat-none">Nothing is archived.</p>`}
+    </div>`}
+  </div>`;
+}
