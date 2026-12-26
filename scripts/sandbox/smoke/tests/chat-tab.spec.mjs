@@ -582,3 +582,31 @@ test('search: names at first, messages when asked, and a hit far up opens at its
   await page.reload();
   await expect(hit).toBeVisible();
 });
+
+test('a question with options: a click picks, and nothing waits any more', async ({ page }) => {
+  await page.goto('/chat/waiting');
+  const row = page.locator('.chat-waiting-yours').filter({ hasText: 'When does it go out?' });
+  await row.getByRole('button', { name: /^Now/ }).click();
+  await row.getByRole('button', { name: 'Undo' }).click();
+  await expect(row.getByRole('button', { name: 'Undo' })).toHaveCount(0);
+  await row.getByRole('button', { name: /^With 2\.4/ }).click();
+  await expect(row.locator('.chat-choice-by')).toHaveText('With 2.4: sent in a moment');
+  await expect(row).toHaveCount(0, { timeout: 20000 });
+  await open(page, 'checkout-bug');
+  const post = page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'When does it go out?' });
+  const chip = post.locator('.chat-thread-chip');
+  await expect(post.locator('.chat-choice-by')).toHaveText('You picked With 2.4');
+  await expect(chip).toContainText('1 reply');
+  await expect(chip).not.toContainText('waiting');
+  // Another one, and leaving the page sends it at once.
+  await post.getByRole('button', { name: /^Now/ }).click();
+  const sent = page.waitForResponse((response) => response.url().endsWith('/v1/chat/posts') && response.request().method() === 'POST');
+  await page.evaluate(() => globalThis.dispatchEvent(new Event('pagehide')));
+  expect((await sent).ok()).toBe(true);
+  await expect(chip).toContainText('2 replies');
+  await expect(post.locator('.chat-choice-by')).toHaveText('You picked Now');
+  await chip.click();
+  await expect(page.locator('.chat-thread-pane .chat-post').filter({ hasText: 'Now (was: With 2.4)' })).toBeVisible();
+  await page.getByRole('button', { name: 'Mark done' }).click();
+  await expect(post.locator('.chat-choices button')).toHaveCount(0);
+});
