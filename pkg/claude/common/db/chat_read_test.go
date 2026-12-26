@@ -28,7 +28,7 @@ func TestMigrateV360toV361_OldPostsAreRead(t *testing.T) {
 	}
 	unread := func() ChatUnread {
 		t.Helper()
-		all, err := ChatUnreadOf(ChatOperator, "")
+		all, err := ChatUnreadOf(ChatOperator, nil)
 		require.NoError(t, err)
 		require.Contains(t, all, main.ID)
 		return *all[main.ID]

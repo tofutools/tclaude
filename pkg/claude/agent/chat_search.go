@@ -6,7 +6,6 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
@@ -19,8 +18,8 @@ type chatSearchParams struct {
 	Messages bool   `long:"messages" short:"m" help:"Search the text of the messages too: all words must be in one, \"a phrase\" in quotes. The beginning is enough for the last word from 4 letters on; shorter ones are searched whole"`
 	From     string `long:"from" optional:"true" help:"Only messages by this agent (name or id), 'operator' or 'me'"`
 	In       string `long:"in" optional:"true" help:"Only messages in this channel (ch:name) or direct message (dm:name)"`
-	Since    string `long:"since" optional:"true" help:"Only messages from this day on (2026-12-24)"`
-	Until    string `long:"until" optional:"true" help:"Only messages from before this day (2026-12-24)"`
+	Since    string `long:"since" optional:"true" help:"Only messages from this time on: 2026-12-26, 2026-12-26T09:00, 09:00 (today), or 2h or 3d ago"`
+	Until    string `long:"until" optional:"true" help:"Only messages before this time, written as for --since"`
 	Before   string `long:"before" optional:"true" help:"The next page: only messages older than this one (po_...)"`
 	Limit    int    `long:"limit" short:"n" optional:"true" default:"20" help:"Messages per page, 100 at most"`
 	JSON     bool   `long:"json" help:"Print as JSON"`
@@ -62,17 +61,9 @@ func runChatSearch(p *chatSearchParams, stdout, stderr io.Writer) int {
 	if p.Messages {
 		q.Set("messages", "1")
 	}
-	// A day begins at midnight here.
-	for _, bound := range []struct{ param, value string }{{"since", p.Since}, {"until", p.Until}} {
-		if bound.value == "" {
-			continue
-		}
-		day, err := time.ParseInLocation(time.DateOnly, bound.value, time.Local)
-		if err != nil {
-			fmt.Fprintf(stderr, "Error: --%s takes a day, like 2026-12-24\n", bound.param)
-			return rcInvalidArg
-		}
-		q.Set(bound.param, day.Format(time.RFC3339))
+	if err := setWhen(q, p.Since, p.Until); err != nil {
+		fmt.Fprintf(stderr, "Error: %v\n", err)
+		return rcInvalidArg
 	}
 	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
 		return rc

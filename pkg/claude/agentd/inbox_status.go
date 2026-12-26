@@ -53,7 +53,11 @@ func handleInboxStatus(w http.ResponseWriter, r *http.Request) {
 	// What is new in channels and not meant for the agent. It is told of the rest.
 	channels := []inboxStatusChannel{}
 	if agentID != "" && chatEnabled() {
-		unread, err := db.ChatUnreadOf(agentID, "")
+		var unread map[string]*db.ChatUnread
+		readable, err := chatReadableIDs(agentID)
+		if err == nil {
+			unread, err = db.ChatUnreadOf(agentID, readable)
+		}
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "io", err.Error())
 			return
@@ -63,11 +67,11 @@ func handleInboxStatus(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			c, err := db.GetChatChannel(id)
-			if err != nil || !chatCanRead(agentID, c) || (c.Kind == db.ChatDirect && listed[chatAddress(c)]) {
+			if err != nil || (c.Kind == db.ChatDirect && listed[chatAddress(c)]) {
 				continue
 			}
 			channels = append(channels, inboxStatusChannel{Channel: chatAddress(c), Posts: unread[id].Posts,
-				Read: fmt.Sprintf("tclaude agent chat history %s --after %d", chatShellArg(chatAddress(c)), unread[id].ReadSeq)})
+				Read: fmt.Sprintf("tclaude agent chat history %s --unread", chatShellArg(chatAddress(c)))})
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"waiting": items, "lines": lines, "channels": channels, "more": len(msgs) == inboxStatusMax})

@@ -32,9 +32,11 @@ func AddAgentGroupMember(m *AgentGroupMember) error {
 	if agentID == "" {
 		return fmt.Errorf("AddAgentGroupMember: no actor for conv %s", m.ConvID)
 	}
-	res, err := db.Exec(`INSERT OR REPLACE INTO agent_group_members
+	// Who is in the group already keeps joined_at: what is unread in its chat counts from it.
+	res, err := db.Exec(`INSERT INTO agent_group_members
 		(group_id, agent_id, role, descr, joined_at)
-		SELECT ?, ?, ?, ?, ? FROM agents WHERE agent_id = ? AND retired_at IS NULL`,
+		SELECT ?, ?, ?, ?, ? FROM agents WHERE agent_id = ? AND retired_at IS NULL
+		ON CONFLICT(group_id, agent_id) DO UPDATE SET role = excluded.role, descr = excluded.descr`,
 		m.GroupID, agentID, m.Role, m.Descr,
 		dbTime(m.JoinedAt), agentID)
 	if err != nil {

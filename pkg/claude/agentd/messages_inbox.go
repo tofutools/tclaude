@@ -31,17 +31,6 @@ import (
 // systemMailSender names tclaude itself as the sender of its own mail.
 const systemMailSender = "tclaude (system)"
 
-// inboxForCaller returns the caller's received mail across all of the actor's
-// generations (plus its own current-conv mail).
-func inboxForCaller(callerConv string, limit int) ([]*db.AgentMessage, error) {
-	return db.ListInboxForActor(callerConv, peerAgentID(callerConv), limit)
-}
-
-// outboxForCaller is the sent-mail twin of inboxForCaller.
-func outboxForCaller(callerConv string, limit int) ([]*db.AgentMessage, error) {
-	return db.ListOutboxForActor(callerConv, peerAgentID(callerConv), limit)
-}
-
 // callerIsRecipient reports whether callerConv is the recipient of m (the
 // read / reply gates: being the sender does not grant access). It matches by
 // current conv OR stable actor — so any generation of the actor counts
@@ -641,19 +630,31 @@ func handleInbox(w http.ResponseWriter, r *http.Request) {
 			limit = n
 		}
 	}
-	unreadOnly := r.URL.Query().Get("unread") == "1" || r.URL.Query().Get("unread") == "true"
-	outbox := r.URL.Query().Get("outbox") == "1" || r.URL.Query().Get("outbox") == "true"
-
-	var msgs []*db.AgentMessage
-	var err error
-	switch {
-	case outbox:
-		msgs, err = outboxForCaller(myID, limit)
-	case unreadOnly:
-		msgs, err = db.ListUnreadInboxForActor(myID, peerAgentID(myID), limit)
-	default:
-		msgs, err = inboxForCaller(myID, limit)
+	q := r.URL.Query()
+	unreadOnly := q.Get("unread") == "1" || q.Get("unread") == "true"
+	outbox := q.Get("outbox") == "1" || q.Get("outbox") == "true"
+	page := db.AgentMailPage{Outbox: outbox, Unread: unreadOnly && !outbox, Limit: limit}
+	for name, into := range map[string]*int64{"before": &page.Before, "after": &page.After} {
+		if v := q.Get(name); v != "" {
+			n, err := strconv.ParseInt(v, 10, 64)
+			if err != nil || n < 0 {
+				writeError(w, http.StatusBadRequest, "invalid_arg", name+" is a message's number")
+				return
+			}
+			*into = n
+		}
 	}
+	for name, into := range map[string]*time.Time{"since": &page.Since, "until": &page.Until} {
+		if v := q.Get(name); v != "" {
+			t, err := time.Parse(time.RFC3339Nano, v)
+			if err != nil || t.Unix() <= 0 {
+				writeError(w, http.StatusBadRequest, "invalid_arg", name+" is a time as in 2026-12-26T09:00:00Z")
+				return
+			}
+			*into = t
+		}
+	}
+	msgs, err := db.ListAgentMail(myID, peerAgentID(myID), page)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
 		return

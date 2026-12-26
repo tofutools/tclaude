@@ -1,6 +1,7 @@
 package agentd_test
 
 import (
+	"net/http"
 	"testing"
 	"time"
 
@@ -21,8 +22,14 @@ func TestNoticeOfAThreadThatWentOn(t *testing.T) {
 	mail := inboxOf(t, chatAnn)
 	require.NotEmpty(t, mail)
 	text := agentd.MessageNudgeTextForTest(mail[0].ID)
-	assert.Contains(t, text, "; 1 more post in this thread since you last read it, read them before you answer: tclaude agent chat thread "+root.ID+" --after 0]")
+	assert.Contains(t, text, "; a thread of 2 posts that you have not been in, read it before you answer: tclaude agent chat thread "+root.ID+"]")
 	assert.NotContains(t, text, "what do you say")
+
+	h.call(chatAnn, http.MethodGet, "/v1/chat/threads?post="+root.ID, nil)
+	h.wakes(chatBob, "/v1/chat/posts", map[string]any{"thread": root.ID, "body": "one more thing"})
+	h.wakes(chatBob, "/v1/chat/posts", map[string]any{"thread": root.ID, "body": "@ann and?"})
+	text = agentd.MessageNudgeTextForTest(inboxOf(t, chatAnn)[0].ID)
+	assert.NotContains(t, text, "have not been in", "she has read it")
 }
 
 // Scenario: two direct messages wait. The second says so; the command that it names

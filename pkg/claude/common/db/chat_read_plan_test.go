@@ -18,17 +18,34 @@ func TestChatUnread_GoesThroughNewPostsOnly(t *testing.T) {
 		id, parent, unused int
 		detail             string
 	}
-	steps, err := queryRows(d, func(s rowScanner) (p step, err error) { return p, s.Scan(&p.id, &p.parent, &p.unused, &p.detail) },
-		`EXPLAIN QUERY PLAN `+chatUnreadQuery, ChatOperator, "", 0)
-	require.NoError(t, err)
-	covered := false
-	for _, s := range steps {
-		if strings.HasPrefix(s.detail, "SCAN p") || strings.HasPrefix(s.detail, "SEARCH p ") {
-			assert.True(t, strings.Contains(s.detail, "seq>?") || strings.Contains(s.detail, "seq=?"), "every post of a channel: %s", s.detail)
-			covered = covered || strings.Contains(s.detail, "COVERING INDEX idx_chat_posts_new")
+	for name, q := range map[string]struct {
+		query string
+		args  []any
+	}{
+		"counts": {chatUnreadQuery, []any{ChatOperator, "", 0}},
+		"list":   {chatUnreadList + `SELECT channel, n FROM sorted`, []any{"agt_1", "", 0}},
+		"thread": {chatUnseenQuery, []any{"agt_1", "ch_1", "po_1", 0}},
+	} {
+		steps, err := queryRows(d, func(s rowScanner) (p step, err error) { return p, s.Scan(&p.id, &p.parent, &p.unused, &p.detail) },
+			`EXPLAIN QUERY PLAN `+q.query, q.args...)
+		require.NoError(t, err, name)
+		covered, byTime := false, false
+		for _, s := range steps {
+			if name != "thread" && (strings.HasPrefix(s.detail, "SCAN p") || strings.HasPrefix(s.detail, "SEARCH p ")) {
+				assert.True(t, strings.Contains(s.detail, "seq>?") || strings.Contains(s.detail, "seq=?"), "%s: every post of a channel: %s", name, s.detail)
+				covered = covered || strings.Contains(s.detail, "COVERING INDEX idx_chat_posts_new")
+			}
+			// The last post before somebody came is one step in the index.
+			if strings.Contains(s.detail, " b ") {
+				byTime = true
+				assert.Contains(t, s.detail, "COVERING INDEX idx_chat_posts_time (channel_id=? AND created_at<?)", name)
+			}
+			assert.NotEqual(t, "SCAN b", s.detail, name)
+			assert.NotContains(t, s.detail, "idx_chat_posts_author", "%s: every post of an author", name)
 		}
+		assert.True(t, byTime, "%s: %v", name, steps)
+		assert.True(t, covered || name == "thread", "%s: %v", name, steps)
 	}
-	assert.True(t, covered, "%v", steps)
 }
 
 // The operator's counts depend on no message between two agents.

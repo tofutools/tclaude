@@ -13,9 +13,10 @@ import (
 // what it showed (handleChatRead); an agent has read what its command printed.
 
 // markChatPageRead marks what an agent got: the newest page is the channel as it
-// is when opened, one that goes on from a post is read to its end, and one that
-// goes back marks nothing. What it was not shown is still sent to it.
-func markChatPageRead(by chatCaller, c *db.ChatChannel, rootID string, page db.ChatPostPage, changes bool, posts []chatPostJSON) error {
+// is when opened, one that goes on from a post is read to its end, and one from the
+// middle marks only its posts. What it was not shown is still sent to it.
+func markChatPageRead(by chatCaller, c *db.ChatChannel, rootID string, ask chatAsk, found chatPageFound) error {
+	posts := found.posts
 	if by.operator() {
 		return nil
 	}
@@ -24,16 +25,27 @@ func markChatPageRead(by chatCaller, c *db.ChatChannel, rootID string, page db.C
 		shown = append(shown, rootID)
 	}
 	for _, p := range posts {
-		shown = append(shown, p.ID)
+		if p.LeftOut == 0 {
+			shown = append(shown, p.ID)
+		}
 	}
-	if err := db.SeenChatPosts(by.ID, shown); err != nil || changes || page.Before > 0 {
+	middle := ask.changes || ask.hasAround || ask.Before > 0 || !ask.since.IsZero()
+	if !middle && ask.Forward && ask.After > 0 {
+		// It goes on behind posts that were not seen.
+		before, err := db.ChatUnseenIn(by.ID, c.ID, rootID, ask.After+1)
+		if err != nil {
+			return err
+		}
+		middle = before.Posts > 0
+	}
+	if err := db.SeenChatPosts(by.ID, shown); err != nil || middle || ask.unread && len(posts) == 0 {
 		return err
 	}
 	in := db.ChatReading{ChannelID: c.ID, Thread: rootID}
 	if len(posts) > 0 {
 		in.Seq = posts[len(posts)-1].Seq
 	}
-	if rootID == "" && !page.Forward {
+	if rootID == "" && !ask.Forward {
 		in.Seq = c.LastSeq
 	}
 	return db.SetChatRead(by.ID, in)
@@ -60,9 +72,13 @@ type chatUnreadThreadJSON struct {
 }
 
 // addChatUnread adds to the channels' rows what is new, or that the operator is
-// not in them: to one, or with channelID "" to those of a list.
-func addChatUnread(by chatCaller, channelID string, rows []chatChannelJSON) error {
-	unread, err := db.ChatUnreadOf(by.ID, channelID)
+// not in them.
+func addChatUnread(by chatCaller, rows []chatChannelJSON) error {
+	only := []string{}
+	for _, c := range rows {
+		only = append(only, c.ID)
+	}
+	unread, err := db.ChatUnreadOf(by.ID, only)
 	if err != nil {
 		return err
 	}
@@ -117,9 +133,49 @@ func chatAlongRow(c chatChannelJSON, in db.ChatPlaces) string {
 	return "private"
 }
 
+// chatReadableIDs lists the open channels and direct messages that the agent can read and
+// that have posts. The operator's are nil, for all.
+func chatReadableIDs(id string) ([]string, error) {
+	if id == db.ChatOperator {
+		return nil, nil
+	}
+	out := []string{}
+	conv, err := db.CurrentConvForAgent(id)
+	if err != nil || conv == "" {
+		return out, err
+	}
+	r, by := httpRequestAsAgent(conv), chatCaller{Conv: conv, ID: id}
+	groups, err := chatListedGroups(r, by)
+	if err != nil {
+		return nil, err
+	}
+	channels, err := db.ListChatChannelsOf(id, true)
+	if err != nil {
+		return nil, err
+	}
+	for _, g := range groups {
+		if g.IsArchived() {
+			continue
+		}
+		in, err := chatGroupChannels(g.ID, false)
+		if err != nil {
+			return nil, err
+		}
+		channels = append(channels, in...)
+	}
+	channels = slices.DeleteFunc(channels, func(c *db.ChatChannel) bool { return c.LastSeq == 0 })
+	if channels, err = chatReadable(r, by, channels); err != nil {
+		return nil, err
+	}
+	for _, c := range channels {
+		out = append(out, c.ID)
+	}
+	return out, nil
+}
+
 func chatChannelWithUnread(c *db.ChatChannel, by chatCaller) (chatChannelJSON, error) {
 	rows := []chatChannelJSON{chatChannelView(c, by)}
-	err := addChatUnread(by, c.ID, rows)
+	err := addChatUnread(by, rows)
 	return rows[0], err
 }
 

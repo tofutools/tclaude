@@ -362,7 +362,7 @@ func TestChatThreads_CLI(t *testing.T) {
 	require.Zero(t, rc)
 	assert.Contains(t, out, "2 replies  waits for operator")
 	assert.Contains(t, out, "(older answers left out)")
-	assert.Contains(t, out, "Older: tclaude agent chat thread "+id+" --before 3 --limit 1\n")
+	assert.Contains(t, out, "; older: tclaude agent chat thread "+id+" --before 3 --limit 1\n")
 	assert.Contains(t, out, "Answer: tclaude agent message ch:alpha/main --thread "+id)
 	out, _, rc = h.cli("", "message", "ch:alpha/main", "yes", "--thread", id, "--done")
 	require.Zero(t, rc, out)

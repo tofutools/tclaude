@@ -30,7 +30,7 @@ func ChatNewsOf(participant string) (ChatNews, error) {
 	if err != nil {
 		return out, err
 	}
-	unread, err := ChatUnreadOf(participant, "")
+	unread, err := ChatUnreadOf(participant, nil)
 	if err != nil {
 		return out, err
 	}
@@ -129,7 +129,7 @@ func ChatNewChannels(participant string, groupID int64) ([]ChatChannelMark, erro
 	if err != nil {
 		return nil, err
 	}
-	unread, err := chatUnreadOf(participant, "", groupID)
+	unread, err := chatUnreadOf(participant, nil, groupID)
 	if err != nil {
 		return nil, err
 	}

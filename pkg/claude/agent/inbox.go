@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/table"
 	"github.com/tofutools/tclaude/pkg/common"
@@ -42,6 +44,10 @@ func inboxCmd() *cobra.Command {
 type inboxLsParams struct {
 	Limit  int    `long:"limit" short:"n" help:"Max number of messages to show" default:"20"`
 	Unread bool   `long:"unread" help:"Only show messages without read_at"`
+	Before int64  `long:"before" optional:"true" help:"Only messages with a lower number than this one"`
+	After  int64  `long:"after" optional:"true" help:"The next messages after this number"`
+	Since  string `long:"since" optional:"true" help:"Only messages from this time on: 2026-12-26, 2026-12-26T09:00, 09:00 (today), or 2h or 3d ago"`
+	Until  string `long:"until" optional:"true" help:"Only messages before this time, written as for --since"`
 	JSON   bool   `long:"json" help:"Output JSON"`
 	Target string `long:"target" optional:"true" help:"Read another agent's inbox (title / prefix / conv-id)."`
 }
@@ -83,12 +89,22 @@ func runInboxLs(p *inboxLsParams, stdout, stderr io.Writer) int {
 }
 
 func runInboxLsDaemon(p *inboxLsParams, stdout, stderr io.Writer) int {
-	q := fmt.Sprintf("/v1/inbox?limit=%d", p.Limit)
+	q := url.Values{"limit": {strconv.Itoa(p.Limit)}}
 	if p.Unread {
-		q += "&unread=1"
+		q.Set("unread", "1")
+	}
+	if p.Before > 0 {
+		q.Set("before", strconv.FormatInt(p.Before, 10))
+	}
+	if p.After > 0 {
+		q.Set("after", strconv.FormatInt(p.After, 10))
+	}
+	if err := setWhen(q, p.Since, p.Until); err != nil {
+		fmt.Fprintf(stderr, "Error: %v\n", err)
+		return rcInvalidArg
 	}
 	var out []inboxEntry
-	if err := DaemonRequest("GET", q, nil, &out, DaemonOpts{TargetConv: p.Target}); err != nil {
+	if err := DaemonRequest("GET", "/v1/inbox?"+q.Encode(), nil, &out, DaemonOpts{TargetConv: p.Target}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -140,6 +156,19 @@ func renderInbox(p *inboxLsParams, out []inboxEntry, stdout io.Writer) int {
 		}})
 	}
 	fmt.Fprintln(stdout, tbl.Render())
+	if len(out) == p.Limit {
+		older := fmt.Sprintf("Older: tclaude agent inbox ls --before %d -n %d", out[len(out)-1].ID, p.Limit)
+		if p.Unread {
+			older += " --unread"
+		}
+		if p.Since != "" {
+			older += " --since " + clcommon.ShellQuoteArg(p.Since)
+		}
+		if p.Target != "" {
+			older += " --target " + clcommon.ShellQuoteArg(p.Target)
+		}
+		fmt.Fprintln(stdout, older)
+	}
 	return rcOK
 }
 

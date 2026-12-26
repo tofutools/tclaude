@@ -209,6 +209,24 @@ func (m *chatWakeMessage) unseenElsewhere() db.ChatUnseen {
 	return unseen
 }
 
+// threadFirstPosts is how many of a thread's last answers an agent is told to read
+// when it was never in it, besides the first post, which always comes with them.
+const threadFirstPosts = 10
+
+func threadNeverIn(whole int) string {
+	if whole > threadFirstPosts+1 {
+		return fmt.Sprintf("a thread of %d posts that you have not been in, the first post and the last %d", whole, threadFirstPosts)
+	}
+	return fmt.Sprintf("a thread of %d posts that you have not been in", whole)
+}
+
+func threadFirstRead(thread string, whole int) string {
+	if whole > threadFirstPosts+1 {
+		return fmt.Sprintf("tclaude agent chat thread %s -n %d", thread, threadFirstPosts)
+	}
+	return "tclaude agent chat thread " + thread
+}
+
 // directAfterUnread is the notice of a direct message when older ones there were not
 // read: without its text, and with how to read them all. ok is false when there are none.
 func directAfterUnread(m *db.AgentMessage) (text string, ok bool) {
@@ -309,7 +327,11 @@ func (m *chatWakeMessage) nudge(messageID int64) (text string, whole bool) {
 	case db.ChatWakeNamed:
 		head += "; names you"
 	}
-	if more := m.unseenElsewhere(); more.Posts > 0 {
+	more := m.unseenElsewhere()
+	if more.Whole > 0 {
+		return fmt.Sprintf("%s; %s, read it before you answer: %s]", head, threadNeverIn(more.Whole), threadFirstRead(m.thread, more.Whole)), false
+	}
+	if more.Posts > 0 {
 		// An answer to half a thread is worse than one more command.
 		posts := "1 more post"
 		if more.Posts > 1 {

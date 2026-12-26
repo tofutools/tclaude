@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/http"
 	"slices"
-	"strconv"
 
 	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
@@ -35,6 +34,7 @@ var chatRoutes = []struct {
 	{"POST /v1/chat/members", handleChatInvite},
 	{"DELETE /v1/chat/members", handleChatRemoveMember},
 	{"GET /v1/chat/history", handleChatHistory},
+	{"GET /v1/chat/catch-up", handleChatCatchUp},
 	{"POST /v1/chat/posts", handleChatPost},
 	{"PATCH /v1/chat/posts", handleChatPostEdit},
 	{"DELETE /v1/chat/posts", handleChatPostDelete},
@@ -130,6 +130,8 @@ type chatPostJSON struct {
 	AlsoTo  []chatParticipant `json:"also_to,omitempty"`
 	Earlier bool              `json:"earlier_generation,omitempty"`
 	Cut     bool              `json:"cut,omitempty"`
+	// LeftOut is how many characters max_chars= took off the end.
+	LeftOut int `json:"left_out,omitempty"`
 	// Source is set for an automatic notice: the part of tclaude it is from.
 	Source    string `json:"source,omitempty"`
 	CreatedAt string `json:"created_at"`
@@ -323,7 +325,7 @@ func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 			out = append(out, chatChannelView(c, by))
 		}
 	}
-	if err := addChatUnread(by, "", out); err != nil {
+	if err := addChatUnread(by, out); err != nil {
 		writeChatError(w, err)
 		return
 	}
@@ -446,106 +448,15 @@ func handleChatChannelEdit(w http.ResponseWriter, r *http.Request, by chatCaller
 	writeJSON(w, http.StatusOK, chatChannelView(c, by))
 }
 
-// chatPageOf reads a page's query: limit, before, after and notices.
-func chatPageOf(w http.ResponseWriter, r *http.Request) (db.ChatPostPage, bool) {
-	q := r.URL.Query()
-	page := db.ChatPostPage{Limit: chatPageDefault, Notices: db.ChatNotices(q.Get("notices"))}
-	number := func(name string, into *int64) bool {
-		if !q.Has(name) {
-			return true
-		}
-		n, err := strconv.ParseInt(q.Get(name), 10, 64)
-		if err != nil || n < 0 {
-			writeError(w, http.StatusBadRequest, "invalid_arg", name+" is a post's number")
-			return false
-		}
-		*into = n
-		return true
-	}
-	limit := int64(page.Limit)
-	if !number("limit", &limit) || !number("before", &page.Before) || !number("after", &page.After) {
-		return page, false
-	}
-	if page.Forward = q.Has("after"); page.Forward && q.Has("before") {
-		writeError(w, http.StatusBadRequest, "invalid_arg", "give before or after, not both")
-		return page, false
-	}
-	page.Limit = int(min(max(limit, 1), chatPageMax))
-	return page, true
-}
-
-// chatPage lists one page with list, and whether there is another.
-func chatPage(page db.ChatPostPage, list func(db.ChatPostPage) ([]*db.ChatPost, error)) (posts []chatPostJSON, more bool, err error) {
-	// One more than asked for tells.
-	size := page.Limit
-	page.Limit++
-	found, err := list(page)
-	if err != nil {
-		return nil, false, err
-	}
-	if more = len(found) > size; more && page.Forward {
-		found = found[:size]
-	} else if more {
-		found = found[1:]
-	}
-	posts, err = chatPostViews(found)
-	return posts, more, err
-}
-
-// chatPageAnswer answers with a page of the channel's own posts, or with
-// rootID of that thread's replies, under name. With changed_after= the page is
-// what changed after that version.
-func chatPageAnswer(w http.ResponseWriter, r *http.Request, by chatCaller, c *db.ChatChannel, rootID, name string, out map[string]any) {
-	page, ok := chatPageOf(w, r)
-	if !ok {
-		return
-	}
-	q := r.URL.Query()
-	var posts []chatPostJSON
-	var more bool
-	var err error
-	if q.Has("changed_after") {
-		after, badErr := strconv.ParseInt(q.Get("changed_after"), 10, 64)
-		if badErr != nil || after < 0 || q.Has("before") || q.Has("after") || q.Has("notices") {
-			writeError(w, http.StatusBadRequest, "invalid_arg", "changed_after is a channel's version, without before, after or notices")
-			return
-		}
-		var found []*db.ChatPost
-		var next int64
-		if found, next, more, err = db.ListChatChanges(c, rootID, after, page.Limit); err == nil {
-			out["next_changed_after"] = next
-			posts, err = chatPostViews(found)
-		}
-	} else {
-		posts, more, err = chatPage(page, func(p db.ChatPostPage) ([]*db.ChatPost, error) {
-			if rootID != "" {
-				return db.ListChatReplies(rootID, p)
-			}
-			return db.ListChatPosts(c.ID, p)
-		})
-	}
-	if err != nil {
-		writeChatError(w, err)
-		return
-	}
-	if err := markChatPageRead(by, c, rootID, page, q.Has("changed_after"), posts); err != nil {
-		writeChatError(w, err)
-		return
-	}
-	view, err := chatChannelWithUnread(c, by)
-	if err != nil {
-		writeChatError(w, err)
-		return
-	}
-	out["channel"], out[name], out["more"] = view, posts, more
-	writeJSON(w, http.StatusOK, out)
-}
-
 // handleChatHistory serves a page of a channel's posts, the oldest first.
 func handleChatHistory(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	c, err := resolveChatChannel(r, by, r.URL.Query().Get("channel"), false)
 	if err != nil {
 		writeChatError(w, err)
+		return
+	}
+	if r.URL.Query().Has("unread") {
+		chatUnreadAnswer(w, r, by, c)
 		return
 	}
 	chatPageAnswer(w, r, by, c, "", "posts", map[string]any{})

@@ -149,13 +149,20 @@ func runChatThread(p *chatThreadParams, stdout, stderr io.Writer) int {
 	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
 		return rc
 	}
-	q := p.query()
+	q, err := p.query()
+	if err != nil {
+		fmt.Fprintf(stderr, "Error: %v\n", err)
+		return rcInvalidArg
+	}
 	q.Set("post", p.Post)
 	var out struct {
 		Channel chatChannel `json:"channel"`
 		First   chatPost    `json:"first"`
 		Replies []chatPost  `json:"replies"`
 		More    bool        `json:"more"`
+		// Whole is how many posts a thread has that --unread shows and the reader was never in.
+		Whole int `json:"whole,omitempty"`
+		chatPlace
 	}
 	if err := DaemonGet("/v1/chat/threads?"+q.Encode(), &out); err != nil {
 		return chatFail(stderr, err)
@@ -165,18 +172,22 @@ func runChatThread(p *chatThreadParams, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintf(stdout, "Thread %s in %s\n", out.First.ID, out.Channel.title())
 	printChatPost(stdout, out.First)
-	if out.More && p.After == nil {
+	if out.Older {
 		fmt.Fprintln(stdout, "\n(older answers left out)")
 	}
 	for _, post := range out.Replies {
 		printChatPost(stdout, post)
 	}
-	if out.More {
-		p.printNext(stdout, "thread "+out.First.ID, out.Replies)
+	if p.Unread && len(out.Replies) == 0 {
+		fmt.Fprintln(stdout, "\nNo answers that you have not read.")
+	}
+	if out.Whole > 0 {
+		fmt.Fprintf(stdout, "\nYou have not been in this thread of %d posts. The last 10: tclaude agent chat thread %s -n 10\n", out.Whole, out.First.ID)
 	}
 	if !out.Channel.ReadOnly {
 		fmt.Fprintf(stdout, "\nAnswer: tclaude agent message %s --thread %s \"text\"\n", chatArg(out.Channel.Address), out.First.ID)
 	}
+	p.printPlace(stdout, "thread "+out.First.ID, "Answers", out.Replies, out.chatPlace)
 	return rcOK
 }
 

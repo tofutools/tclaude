@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -944,20 +945,64 @@ func ListAgentMessagesFromConv(fromConv string, limit int) ([]*AgentMessage, err
 // full fix would OR in every one of the actor's conv generations. All four
 // read/delete/prune paths agree on missing it, so there is no asymmetry.
 func ListInboxForActor(toConv, toAgent string, limit int) ([]*AgentMessage, error) {
-	return listAgentMessagesForActor("to_conv", "to_agent", toConv, toAgent, "", limit)
+	return listAgentMessagesForActor("to_conv", "to_agent", toConv, toAgent, "", "DESC", limit)
 }
 
 // ListUnreadInboxForActor is ListInboxForActor narrowed to unread mail before the
 // limit applies, so old unread mail isn't pushed out of view by newer read mail.
 func ListUnreadInboxForActor(toConv, toAgent string, limit int) ([]*AgentMessage, error) {
-	return listAgentMessagesForActor("to_conv", "to_agent", toConv, toAgent, " AND read_at IS NULL", limit)
+	return listAgentMessagesForActor("to_conv", "to_agent", toConv, toAgent, " AND read_at IS NULL", "DESC", limit)
 }
 
 // ListOutboxForActor is the actor-keyed outbox twin of ListInboxForActor:
 // every message the caller sent by current conv (from_conv) OR stable actor
 // (from_agent), most recent first.
 func ListOutboxForActor(fromConv, fromAgent string, limit int) ([]*AgentMessage, error) {
-	return listAgentMessagesForActor("from_conv", "from_agent", fromConv, fromAgent, "", limit)
+	return listAgentMessagesForActor("from_conv", "from_agent", fromConv, fromAgent, "", "DESC", limit)
+}
+
+// AgentMailPage chooses messages of a mailbox: those with a number after After and
+// before Before, written from Since on and before Until; zero is no limit. It is the
+// newest of them, or with After the oldest.
+type AgentMailPage struct {
+	Outbox, Unread bool
+	After, Before  int64
+	Since, Until   time.Time
+	Limit          int
+}
+
+// ListAgentMail lists a page of the caller's inbox or outbox, the newest first.
+func ListAgentMail(conv, agent string, page AgentMailPage) ([]*AgentMessage, error) {
+	convCol, agentCol, filter := "to_conv", "to_agent", ""
+	if page.Outbox {
+		convCol, agentCol = "from_conv", "from_agent"
+	}
+	var args []any
+	add := func(clause string, arg any) { filter, args = filter+clause, append(args, arg) }
+	if page.Unread {
+		filter = ` AND read_at IS NULL`
+	}
+	if page.After > 0 {
+		add(` AND id > ?`, page.After)
+	}
+	if page.Before > 0 {
+		add(` AND id < ?`, page.Before)
+	}
+	if !page.Since.IsZero() {
+		add(` AND created_at >= ?`, dbTime(page.Since))
+	}
+	if !page.Until.IsZero() {
+		add(` AND created_at < ?`, dbTime(page.Until))
+	}
+	order := "DESC"
+	if page.After > 0 {
+		order = "ASC"
+	}
+	msgs, err := listAgentMessagesForActor(convCol, agentCol, conv, agent, filter, order, page.Limit, args...)
+	if page.After > 0 {
+		slices.Reverse(msgs)
+	}
+	return msgs, err
 }
 
 // actorMatchClause builds the "(col = ? OR …)" predicate that matches a
@@ -990,7 +1035,7 @@ func actorMatchClause(pairs ...[2]string) (string, []any) {
 // actorMatchClause). convCol/agentCol must be literal column names, never user
 // input — they are interpolated into SQL. Ordering by id DESC gives the actor
 // mailbox a stable newest-insertion-first total order.
-func listAgentMessagesForActor(convCol, agentCol, conv, agent, filter string, limit int) ([]*AgentMessage, error) {
+func listAgentMessagesForActor(convCol, agentCol, conv, agent, filter, order string, limit int, filterArgs ...any) ([]*AgentMessage, error) {
 	where, args := actorMatchClause([2]string{convCol, conv}, [2]string{agentCol, agent})
 	if where == "" {
 		return nil, nil
@@ -1000,7 +1045,8 @@ func listAgentMessagesForActor(convCol, agentCol, conv, agent, filter string, li
 		return nil, err
 	}
 	q := `SELECT ` + agentMessageColumns + `
-		FROM agent_messages WHERE ` + where + filter + ` ORDER BY id DESC`
+		FROM agent_messages WHERE ` + where + filter + ` ORDER BY id ` + order
+	args = append(args, filterArgs...)
 	if limit > 0 {
 		q += ` LIMIT ?`
 		args = append(args, limit)

@@ -192,7 +192,8 @@ func SearchChatPosts(ctx context.Context, in ChatSearch) (hits []ChatHit, more b
 }
 
 // chatPostAt is the number of the first post from that time on. The numbers rise with
-// the time, so it halves what is left until it is found: no index has the times.
+// the time, so it halves what is left until it is found: no index has the times
+// of all channels together.
 func chatPostAt(ctx context.Context, d *sql.DB, at time.Time) (int64, error) {
 	var low, high int64
 	if err := d.QueryRowContext(ctx, `SELECT COALESCE(min(n), 0), COALESCE(max(n), 0) + 1 FROM chat_posts`).Scan(&low, &high); err != nil {
