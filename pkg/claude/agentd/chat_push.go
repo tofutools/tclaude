@@ -2,6 +2,7 @@ package agentd
 
 import (
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -12,7 +13,7 @@ import (
 )
 
 // A post that is meant for the operator goes to their devices (push.go): a direct
-// message, one that names them, or one that asks them. It waits a moment first: a
+// message, one that names or asks them, or an answer in their own thread. It waits a moment first: a
 // page that shows it marks it read meanwhile, and what is read is not pushed.
 
 // chatPushDelay is longer than an open page takes to show a post and say so, also
@@ -104,6 +105,16 @@ func pushChatPost(id string) error {
 		what = " asks you"
 	case c.Kind == db.ChatDirect:
 		what = " wrote to you"
+	case p.RootID != "":
+		mentions, err := db.ChatMentionsOf([]*db.ChatPost{p})
+		if err != nil {
+			return err
+		}
+		if !slices.ContainsFunc(mentions[p.ID], func(m db.ChatMention) bool {
+			return m.Participant == db.ChatOperator || m.Participant == db.ChatEveryone
+		}) {
+			what = " answered in your thread"
+		}
 	}
 	switch c.Kind {
 	case db.ChatDirect:
