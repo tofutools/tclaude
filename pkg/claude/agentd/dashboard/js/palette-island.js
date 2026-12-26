@@ -16,6 +16,12 @@ const html = htm.bind(h);
 
 export const DEFAULT_PLACEHOLDER =
   'Type a command…  (hide all windows · focus an agent · go to a tab · spawn…)';
+// Where the chat's commands lead, a bare name is enough.
+const CHAT_PLACEHOLDER = 'Type a name, a channel or a command…';
+const WIZARD_CHAT_PLACEHOLDER = 'Name a hero, a parley or a spell…';
+const placeholderFor = (wizard, inTheChat) => (inTheChat
+  ? (wizard ? WIZARD_CHAT_PLACEHOLDER : CHAT_PLACEHOLDER)
+  : (wizard ? WIZARD_PLACEHOLDER : DEFAULT_PLACEHOLDER));
 export const WIZARD_PLACEHOLDER =
   'Speak an incantation…  (banish a hero · scry a tab · summon…)';
 export const WIZARD_EMPTY = 'No such incantation in this tome';
@@ -183,7 +189,7 @@ export function PaletteOverlay({
         <input id="palette-input" ref=${inputRef} type="text" autocomplete="off" spellcheck="false"
           role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list"
           aria-activedescendant=${activeDescendant}
-          placeholder=${wizard ? WIZARD_PLACEHOLDER : DEFAULT_PLACEHOLDER}
+          placeholder=${placeholderFor(wizard, current.commands.some((command) => command.lead))}
           value=${current.query}
           onInput=${(event) => state.setQuery(event.currentTarget.value)}
           onKeyDown=${onInputKeyDown} />

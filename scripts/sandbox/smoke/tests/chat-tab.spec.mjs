@@ -1752,7 +1752,7 @@ test('Ctrl+K in the message field opens the palette, Esc gives the cursor back, 
   await palette.locator('#palette-input').fill('#design');
   await expect(palette.locator('.palette-item').first()).toContainText('Go to #design');
   await page.keyboard.press('Enter');
-  await expect(palette.locator('#palette-input')).toHaveCount(0);
+  await expect(palette).not.toHaveClass(/show/);
   await expect(page.locator('.chat-channel-pane .chat-head')).toContainText('design');
 });
 
