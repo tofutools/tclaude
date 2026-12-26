@@ -818,6 +818,9 @@ new question is both, and counts once.
   that can be done with it, *Mute…*, *Mark unread* and *New task* among it. The menu key and
   Shift+F10 do the same, and on the phone touching and holding. Links, pictures, files and marked
   text keep the browser's own menu, and so does Shift.
+- **Rename…** in the menu of a thread's first post, or of its row in *Threads*, gives the thread a
+  name of its own. It stands above the first post and wherever the thread is listed; an empty one
+  takes it away.
 - Scrolled down in a thread, its first post stays at the top in short: who, when, and up to three
   lines of it. A click on it goes back up to the post, and a right-click opens its menu.
 - A question can have options: click one to pick it. For about five seconds **Undo** is

@@ -126,7 +126,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
     <div class="chat-post-main">
       ${!follows && html`<div class="chat-post-head"><strong class="chat-author" ...${nameCard(post.author, authorName(post))}>${authorName(post)}</strong> <${Signs} id=${post.author} /><${StatusDot} id=${post.author} /><${ModelName} id=${post.author} /> ${time}</div>`}
       ${post.deleted_at ? html`<p class="chat-deleted">This post was deleted.</p>` : editing && writing ? html`<${EditPost} post=${post} writing=${writing} onClose=${() => setEditing(false)} />`
-        : html`${post.title && html`<div class="chat-post-title">${post.title}</div>`}${post.body && html`<${PostText} post=${post} /><${RefPreviews} post=${post} />`}<${PostFiles} post=${post} /><${PostLinks} post=${post} /><${FoundAnswer} post=${post} />`}
+        : html`${post.state?.name && html`<div class="chat-post-title">${post.state.name}</div>`}${post.title && html`<div class="chat-post-title">${post.title}</div>`}${post.body && html`<${PostText} post=${post} /><${RefPreviews} post=${post} />`}<${PostFiles} post=${post} /><${PostLinks} post=${post} /><${FoundAnswer} post=${post} />`}
       ${post.choices && !post.deleted_at && html`<${Choices} post=${post} picks=${writing?.picks} onWords=${() => { if (onThread && !threadOpen) onThread(post.id); }} />`}
       ${!post.deleted_at && postNotes(post) && html`<div class="chat-post-notes">${postNotes(post)}</div>`}
       ${post.edited_at && !post.deleted_at && html`<span class="chat-edited" title=${new Date(post.edited_at).toLocaleString()}>edited</span>`}
@@ -258,10 +258,10 @@ const FILL_PAGES = 5;
 
 // Anchor is what a thread is about, while its first post is out of view.
 function Anchor({ post, shown, domRef, onClick }) {
-  const { text, more } = useMemo(() => postShort(post), [post]);
+  const { name, text, more } = useMemo(() => postShort(post), [post]);
   return html`<button data-ui-exempt type="button" ref=${domRef} class="chat-anchor" data-post=${post.id} data-shown=${shown ? '' : null} title="To the first post" onClick=${onClick}>
     <span class="chat-anchor-head"><strong>${authorName(post)}</strong> <time datetime=${post.created_at}>${clockTime(post.created_at)}</time>${more && html` <small>${more}</small>`}</span>
-    ${text && html`<span class="chat-anchor-text"><${ChannelNames} text=${text} channels=${post.channels} row /></span>`}
+    ${(name || text) && html`<span class="chat-anchor-text">${name && html`<strong>${name}</strong>${'\n'}`}<${ChannelNames} text=${text} channels=${post.channels} row /></span>`}
   </button>`;
 }
 

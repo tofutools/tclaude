@@ -27,6 +27,7 @@ import { CONTROLS } from './chat-tab-post-click.js';
 import { ChatHome } from './phone-chat-home.js';
 import { keptDrafts } from './phone-chat-model.js';
 import { RefsContext, useRefs } from './chat-tab-refs.js';
+import { renaming } from './chat-tab-rename.js';
 import { creating, linking } from './chat-tab-tasks.js';
 import { cardEvents, cardOf, cardOfChannel } from './chat-tab-card.js';
 import { canPropose, proposing } from './chat-tab-propose.js';
@@ -35,7 +36,7 @@ import { FilterContext, filterParts, newText, useFilter } from './chat-tab-filte
 import { muteText } from './chat-tab-mute.js';
 import { useFolds } from './chat-tab-tree.js';
 import { postMenu } from './chat-tab-post-menu.js';
-import { editPost, openChannelSheet, openEmojiSheet, openLinkSheet, openMuteSheet, openNewTaskSheet, openPostMenu, openRefSheet } from './phone-chat-sheets.js';
+import { editPost, openChannelSheet, openEmojiSheet, openLinkSheet, openMuteSheet, openNewTaskSheet, openPostMenu, openRefSheet, openRenameSheet } from './phone-chat-sheets.js';
 import { agentMenuOpener, useHold } from './phone-hold.js';
 import { tabCovered, usePhonePage } from './phone-page.js';
 import { richOnPhone } from './chat-tab-editor.js';
@@ -186,6 +187,12 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
     linking.value = null;
     openLinkSheet({ post: linkTo, refs: state.refs, find: state.findRefs, actions });
   }, [linkTo]);
+  const toName = renaming.value;
+  useEffect(() => {
+    if (!toName) return;
+    renaming.value = null;
+    openRenameSheet({ post: toName, actions });
+  }, [toName]);
   const newFrom = creating.value;
   useEffect(() => {
     if (!newFrom) return;

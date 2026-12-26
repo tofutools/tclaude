@@ -45,7 +45,7 @@ function cutTo(text, max) {
 export function taskFrom(post, origin = globalThis.location?.origin) {
   const from = `From the chat: ${origin}${toPath(chatLocation(post.channel_id || post.channel, post.id))}`;
   const said = cutTo(plain(post.body || ''), BRIEF_BYTES - bytes(`\n\n${from}`));
-  return { title: cutTo(plain(postTitle(post.title || post.body || '')), TITLE_BYTES), body: [said, from].filter(Boolean).join('\n\n') };
+  return { title: cutTo(plain(postTitle(post.state?.name || post.title || post.body || '')), TITLE_BYTES), body: [said, from].filter(Boolean).join('\n\n') };
 }
 
 // tasksOf are a thread's tasks as they are now. One that is hidden or gone has an id only.

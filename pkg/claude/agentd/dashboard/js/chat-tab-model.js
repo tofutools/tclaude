@@ -523,16 +523,16 @@ export const postNotes = (post) => [
   post.cut && 'cut here: the mailbox has the whole message',
 ].filter(Boolean).join(' · ');
 
-// postLine is a post in one line, whatever it is made of.
-export const postLine = (post) => (post.deleted_at ? 'This post was deleted.' : post.title || postTitle(post.body || '') || (post.files || []).map((file) => file.filename).join(', '));
+// postLine is a post in one line, whatever it is made of: the name of its thread, if that has one.
+export const postLine = (post) => (post.deleted_at ? 'This post was deleted.' : post.state?.name || post.title || postTitle(post.body || '') || (post.files || []).map((file) => file.filename).join(', '));
 
-// postShort is a post in a few lines of text, and what else it has.
+// postShort is a post in a few lines of text, the name of its thread, and what else it has.
 export function postShort(post) {
   const files = post.deleted_at ? [] : post.files || [];
   const pictures = files.filter((file) => file.previewable && !file.video && !file.audio).length;
   const other = files.length - pictures;
   const text = post.deleted_at ? 'This post was deleted.' : [post.title, ...(post.body || '').slice(0, 4000).split('\n').map(plainLine)].filter(Boolean).slice(0, 4).join('\n');
-  return { text: text.length > 600 ? `${text.slice(0, 599).trimEnd()}…` : text, more: [pictures && `🖼 ${pictures} picture${pictures > 1 ? 's' : ''}`, other && `📎 ${other} file${other > 1 ? 's' : ''}`].filter(Boolean).join(' · ') };
+  return { name: (!post.deleted_at && post.state?.name) || '', text: text.length > 600 ? `${text.slice(0, 599).trimEnd()}…` : text, more: [pictures && `🖼 ${pictures} picture${pictures > 1 ? 's' : ''}`, other && `📎 ${other} file${other > 1 ? 's' : ''}`].filter(Boolean).join(' · ') };
 }
 
 // waitedFor is how long ago something was, in one unit.

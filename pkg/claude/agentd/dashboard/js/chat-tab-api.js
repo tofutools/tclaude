@@ -101,6 +101,7 @@ export function createChatAPI({ fetchImpl } = {}) {
     wakes: (post) => send('POST', 'wakes', post),
     edit: (post, body) => send('PATCH', 'posts', { post, body }),
     remove: (post) => requestJSON(url('posts', { post }), { method: 'DELETE', fetchImpl }),
+    renameThread: (thread, name) => send('PATCH', 'threads', { thread, name }),
     setDone: (thread, done, body = '') => send('PATCH', 'threads', { thread, done, ...(body ? { body } : {}) }),
     linkTask: (thread, task, on) => send('PATCH', 'threads', { thread, [on ? 'link_task' : 'unlink_task']: task }),
     // confirm closes it only while somebody still thinks that it is done.

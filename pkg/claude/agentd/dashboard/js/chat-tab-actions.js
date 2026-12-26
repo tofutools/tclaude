@@ -246,6 +246,7 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
     wholePost: async (id) => (await api.thread(id, {})).first,
     markUnread: (post) => orToast(() => state.unread(post)),
     start,
+    renameThread: (thread, name) => api.renameThread(thread, name),
     setDone: (thread, done, text) => orToast(() => api.setDone(thread, done, text)),
     linkTask: (thread, { id, title }, on) => orToast(async () => {
       await api.linkTask(thread, id, on);

@@ -102,7 +102,7 @@ export function createRefs({ load, timers = globalThis }) {
 // context a text keeps its bare ids.
 export const RefsContext = createContext(null);
 
-const firstLine = (post) => post.title || postTitle(post.text || '') || post.file?.filename || 'a post';
+const firstLine = (post) => post.name || post.title || postTitle(post.text || '') || post.file?.filename || 'a post';
 export const KINDS = {
   post: { mark: '💬', name: (post) => `${authorName(post)}: ${firstLine(post)}`, note: () => '' },
   task: { mark: '☑', name: (task) => task.title, note: (task) => task.stage_name || '' },
@@ -167,6 +167,7 @@ export function RefDetails({ thing }) {
   }
   const picture = thing.file?.content_type?.startsWith('image/') ? thing.file : null;
   return html`<strong class="chat-ref-title">${authorName(thing)}</strong> <small class="chat-ref-facts">${dayLabel(thing.created_at)}, ${clockTime(thing.created_at)} · ${thing.channel.name}</small>
+    ${thing.name && html`<p class="chat-ref-title">${thing.name}</p>`}
     ${(thing.title || thing.text) && html`<p class="chat-ref-text">${thing.title || thing.text}</p>`}
     ${picture && html`<img class="chat-ref-picture" src=${picture.url} alt=${picture.filename} loading="lazy" />`}
     <p class="chat-ref-facts">${[thing.replies ? `${thing.replies} ${thing.replies === 1 ? 'reply' : 'replies'}` : '', thing.done && 'done'].filter(Boolean).join(' · ')}</p>`;
