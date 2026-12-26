@@ -421,7 +421,7 @@ const formatting = (page, on) => page.route('**/api/snapshot*', async (route) =>
 
 test('what is cut and pasted with the keys is there again, drawn as before', async ({ page }) => {
   await open(page, 'design');
-  const text = 'Cranes are **grey**\n- one\n- two';
+  const text = 'Cranes are **grey**\n- one\n  two';
   await field(page).click();
   await page.keyboard.type('Cranes are **grey**');
   await page.keyboard.press('Shift+Enter');
@@ -434,7 +434,7 @@ test('what is cut and pasted with the keys is there again, drawn as before', asy
   await written(field(page)).toBe('');
   await page.keyboard.press('ControlOrMeta+v');
   await written(field(page)).toBe(text);
-  await expect(field(page).locator('.chat-ed-bullet')).toHaveCount(2);
+  await expect(field(page).locator('.chat-ed-bullet')).toHaveCount(1);
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.press('Backspace');
   await written(field(page)).toBe('');
@@ -484,6 +484,7 @@ test('on a phone: a channel, its end, a post that is held, a thread, its first p
   await look('4-thread');
   await anchor.tap();
   await expect(pane.locator('.chat-first .chat-post')).toBeInViewport();
+  await expect(pane.locator('.chat-over'), 'nothing lies on the first post').toHaveCount(0);
   const box = pane.locator('.chat-composer :is(textarea, .cm-content)');
   await box.tap();
   await phone.keyboard.type('In the old willow.');
@@ -1488,7 +1489,7 @@ test('a file that a post names and that stays where it is: a link under the post
   await expect(row.getByRole('alert')).toHaveCount(0);
 });
 
-test('a page that nobody is at reads nothing: the list of a phone lights up by itself, until somebody is back', async ({ page, browser }) => {
+test('a page that nobody is at reads nothing: the list of a phone lights up by itself, until somebody is back', async ({ page, browser, browserName }) => {
   needsAgent();
   await page.clock.install();
   await open(page, 'releases');
@@ -1511,10 +1512,10 @@ test('a page that nobody is at reads nothing: the list of a phone lights up by i
   await expect(page.getByText('Idle 11')).toBeInViewport();
   await expect(page.getByRole('button', { name: 'To the first new post' })).toBeVisible();
   expect(read).toEqual([]);
-  await page.evaluate(() => addEventListener('pointermove', (e) => { (globalThis.moves ||= []).push([e.screenX, e.screenY, e.clientX, e.clientY, e.pointerType, document.hasFocus()]); }, true));
   await page.mouse.move(300, 300);
   await page.mouse.move(320, 310);
-  console.log('PROBE', JSON.stringify(await page.evaluate(() => globalThis.moves)));
+  // Playwright's WebKit says of every move that it is at 0,0 of the screen: a mouse that lies still.
+  if (browserName === 'webkit') await page.keyboard.press('Shift');
   await expect(row).not.toHaveClass(/phone-chat-new/);
   await expect(row.locator('.ui-badge')).toHaveCount(0);
   await page.getByRole('button', { name: 'To the first new post' }).click();

@@ -253,3 +253,33 @@ test('the channel goes to a thread in a run once that is open, and not again whe
   assert.ok(!(next.scrollTop > 0 && next.scrollTop < 500), `not gone to again: ${next.scrollTop}`);
   await mounted.unmount();
 });
+
+test('the day is shown while one is further up, and not over the first post of a thread', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { PostList } = await harness.importDashboardModule('js/chat-tab-posts.js');
+  const view = harness.signals.signal({ posts: Array.from({ length: 12 }, (_, n) => post(n + 2)), older: false, loadingOlder: false, phase: 'ready', newer: false });
+  const before = harness.html`<div class="chat-first"><article class="chat-post" data-post="po_1">the first</article></div>`;
+  const mounted = await harness.mount(harness.html`<${PostList} feed=${{ view, loadOlder() {}, loadNewer() {} }} label="x" since=${at(1)} before=${before} />`);
+  const root = mounted.container;
+  const box = root.querySelector('.chat-scroll');
+  const rows = () => [...root.querySelectorAll('.chat-scroll-content > *')];
+  const proto = harness.window.Element.prototype;
+  const was = proto.getBoundingClientRect;
+  t.after(() => { proto.getBoundingClientRect = was; });
+  // Whatever is in a row is as high as the row: 60, in a view of 200.
+  proto.getBoundingClientRect = function rect() {
+    const row = rows().findIndex((one) => one.contains(this));
+    const top = row < 0 ? 0 : row * 60 - box.scrollTop;
+    const height = row < 0 ? 200 : 60;
+    return { top, height, bottom: top + height, left: 0, right: 0, width: 0 };
+  };
+  Object.defineProperty(box, 'clientHeight', { get: () => 200 });
+  Object.defineProperty(box, 'scrollHeight', { get: () => rows().length * 60 });
+  const scrollTo = (top) => harness.act(() => { harness.fireEvent(box, 'keydown'); box.scrollTop = top; harness.fireEvent(box, 'scroll'); });
+  const last = root.querySelector('article[data-post="po_5"]');
+  await scrollTo(rows().findIndex((one) => one.contains(last)) * 60);
+  assert.ok(root.querySelector('.chat-over'), 'at an answer');
+  await scrollTo(0);
+  assert.equal(root.querySelector('.chat-over'), null, 'at the first post');
+  await mounted.unmount();
+});

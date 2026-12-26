@@ -1127,6 +1127,15 @@ channel and to the list, and the phone's Back goes where you came from.
   those of its channel or agent. **Permissions…** is there, and
   **Make owner of** a group under **More…**.
 
+### Browsers
+
+The chat's browser tests run in Chrome for every change. They were run in Safari's engine
+(WebKit) and in Firefox too, on 2026-12-26: at a computer's size, and a way through the chat at an
+iPhone's size, from the list to a channel, a thread and an answer. No difference was found that
+one meets. Those tests hold a post with a made-up finger and type without a phone's keyboard:
+what the keyboard of a real iPhone or Android phone does (autocorrect, swiping, dictation) is
+not covered, nor Safari on a Mac.
+
 ### On your phone, with the app closed
 
 [Phone push](dashboard.md#phone-push) tells you of a post that is meant for you: a
