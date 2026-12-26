@@ -8,6 +8,7 @@ import htm from 'htm';
 import { AgentCombobox } from './agent-picker.js';
 import { AttachmentList, useAttachmentIntake } from './attachment-intake.js';
 import { FILE_LIMITS } from './chat-tab-drafts.js';
+import { Crown, useOwns } from './chat-tab-owner.js';
 import { ChatTextarea } from './chat-tab-textarea.js';
 import { OfflineLine } from './chat-tab-offline.js';
 import { Activity } from './chat-tab-agents.js';
@@ -53,6 +54,7 @@ export function Composer({ at, place = '', focusNow = false, channel, thread = '
   }, []);
 
   const empty = drafts.isEmpty(draft);
+  const owns = useOwns();
   const send = async () => {
     if (busy || empty) return;
     onSend();
@@ -76,7 +78,7 @@ export function Composer({ at, place = '', focusNow = false, channel, thread = '
       label=${placeholder} placeholder=${placeholder} onInput=${(text) => change({ text })} />
     ${draft.files.length > 0 && html`<${AttachmentList} attachments=${draft.files} remove=${intake.remove} busy=${busy} />`}
     ${asking && html`<div class="chat-ask"><span>Ask</span>
-      <${AgentCombobox} id=${`${id}-ask`} value=${draft.ask} agents=${members} disabled=${busy} ariaLabel="Whom to ask"
+      <${AgentCombobox} id=${`${id}-ask`} value=${draft.ask} agents=${members.map((member) => (owns(member.agent_id) ? { ...member, note: html`<${Crown} id=${member.agent_id} /> ${member.note}` } : member))} disabled=${busy} ariaLabel="Whom to ask"
         placeholder="Who should answer?" emptyHint="No agents in this channel." onChange=${(ask) => change({ ask })} />
       <small>The thread waits for them until they answer.</small></div>`}
     ${error && html`<div class="ui-error" role="alert">${error}</div>`}

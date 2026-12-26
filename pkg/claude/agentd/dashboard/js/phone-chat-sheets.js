@@ -9,6 +9,7 @@ import { allowedIn, EditFields, InviteFields, inviteText, useEdit, useInvite } f
 import { MembersList, useMembers, withWriters } from './chat-tab-members.js';
 import { threadsItem } from './chat-tab-threads.js';
 import { authorName, canDelete, canEdit, chatLocation, clockTime, isDirect, postTitle, wordsOf } from './chat-tab-model.js';
+import { Owners } from './chat-tab-owner.js';
 import { postText } from './chat-tab-drafts.js';
 import { channelFacts } from './chat-tab-panes.js';
 import { ChatTextarea } from './chat-tab-textarea.js';
@@ -138,7 +139,7 @@ function ChannelSheet({ channel, snapshot, boxes, posts, inThread = null, action
   // one's place with its history step: closing first would break Back (phone-agent-menu.js).
   const terminal = (...what) => { close(); return actions.terminal(...what); };
   const parts = [...(inThread ? [{ key: 'thread', title: 'In this thread', members: inThread }] : []), { key: 'channel', title: 'In the channel', members }];
-  return html`<${AgentsContext.Provider} value=${agents}><div class="phone-chat-about">
+  return html`<${Owners} snapshot=${snapshot.value} channel=${channel}><${AgentsContext.Provider} value=${agents}><div class="phone-chat-about">
     <${SheetTitle}>${channel.name}<//>
     <p class="phone-sheet-meta">${channelFacts(channel, snapshot.value)}</p>
     ${channel.description && html`<p>${channel.description}</p>`}
@@ -154,7 +155,7 @@ function ChannelSheet({ channel, snapshot, boxes, posts, inThread = null, action
       can.leave && { key: 'leave', label: 'Leave', tone: 'no', onClick: act(actions.leave) },
     ].filter(Boolean)} />`}
     ${channel.along && !channel.read_only && channel.along !== 'direct' && html`<${ButtonRow} buttons=${[{ key: 'join', label: 'Join', tone: 'pri', onClick: act(actions.join) }]} />`}
-  </div><//>`;
+  </div><//><//>`;
 }
 
 export function openChannelSheet(props) {

@@ -151,7 +151,8 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 .chat-post:hover, .chat-post:focus-within { background: color-mix(in srgb, var(--ui-bg) 45%, transparent); }
 .chat-post-open { background: color-mix(in srgb, var(--ui-menu-hover) 40%, transparent); }
 .chat-post-head { display: flex; align-items: baseline; gap: 8px; }
-.chat-author { color: var(--ui-text-strong); font-weight: 600; }
+.chat-author { min-width: 0; overflow-wrap: anywhere; color: var(--ui-text-strong); font-weight: 600; }
+.chat-crown { flex: none; font-size: .85em; line-height: 1; }
 .chat-time { color: var(--ui-muted); font-size: 12px; }
 .chat-post-follows > .chat-time { visibility: hidden; justify-self: end; font-size: 10px; line-height: 21px; white-space: nowrap; }
 .chat-post-follows:hover > .chat-time { visibility: visible; }
