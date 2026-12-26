@@ -18,6 +18,9 @@ type ChatAuthorNews struct {
 // ChatNews is everything that is new for a participant.
 type ChatNews struct {
 	Total ChatCount
+	// WaitsSeen are the threads that wait for the participant with nothing in them that
+	// Total.Named counts: they have seen the question, and not answered it.
+	WaitsSeen int
 	// Groups are by name, and have no direct messages.
 	Groups  map[string]ChatCount
 	Authors map[string]ChatAuthorNews
@@ -78,7 +81,8 @@ func ChatNewsOf(participant string) (ChatNews, error) {
 		}
 		out.Authors[r.author] = r.news
 	}
-	return out, nil
+	err = d.QueryRow(chatUnreadRows+chatWaitingCount+` AND t.root_id NOT IN (SELECT COALESCE(root_id, id) FROM named)`, participant, "", 0).Scan(&out.WaitsSeen)
+	return out, err
 }
 
 // ChatNewThread is a conversation with something new in it: a thread, or a post

@@ -9,7 +9,7 @@ import htm from 'htm';
 import { effect } from '@preact/signals';
 import { ChannelList, ForYouCount } from './chat-tab-list.js';
 import { NewChannelDialog } from './chat-tab-new.js';
-import { CHAT_SEARCH, CHAT_THREADS, CHAT_WAITING, chatLocation, directAddress, isDirect, ownKey, waitingText } from './chat-tab-model.js';
+import { CHAT_SEARCH, CHAT_THREADS, CHAT_WAITING, chatLocation, directAddress, forYou, forYouText, isDirect, ownKey } from './chat-tab-model.js';
 import { AgentsContext, agentsById } from './chat-tab-agents.js';
 import { createFinder } from './chat-tab-jump.js';
 import { MembersPanel, useMembers, withWriters, writersOf } from './chat-tab-members.js';
@@ -104,8 +104,8 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
 }
 
 export function ChatBadge({ snapshot }) {
-  const waiting = snapshot.value?.chat?.waiting || 0;
-  return html`<${ForYouCount} inTab count=${waiting} text=${waitingText(waiting)} />`;
+  const count = forYou(snapshot.value?.chat);
+  return html`<${ForYouCount} inTab count=${count} text=${forYouText(count)} />`;
 }
 
 // mountChatTab connects them. The phone has a Tab of its own (phone-chat-island.js),

@@ -61,9 +61,12 @@ func CountChatWaiting(participant string) (int, error) {
 		return 0, err
 	}
 	var n int
-	err = d.QueryRow(`SELECT count(*) FROM chat_threads t JOIN chat_channels c ON c.id = t.channel_id
-		LEFT JOIN agent_groups g ON g.id = c.group_id
-		WHERE t.waits_for = ? AND t.waits_for <> '' AND t.state = 'open'
-		AND c.archived_at IS NULL AND g.archived_at IS NULL AND (c.kind = 'direct' OR g.id IS NOT NULL)`, participant).Scan(&n)
+	err = d.QueryRow(chatWaitingCount, participant).Scan(&n)
 	return n, err
 }
+
+// chatWaitingCount counts the threads t that wait for ?1, as CountChatWaiting does.
+const chatWaitingCount = `SELECT count(*) FROM chat_threads t JOIN chat_channels c ON c.id = t.channel_id
+		LEFT JOIN agent_groups g ON g.id = c.group_id
+		WHERE t.waits_for = ?1 AND t.waits_for <> '' AND t.state = 'open'
+		AND c.archived_at IS NULL AND g.archived_at IS NULL AND (c.kind = 'direct' OR g.id IS NOT NULL)`

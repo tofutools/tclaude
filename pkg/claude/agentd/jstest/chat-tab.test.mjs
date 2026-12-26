@@ -85,11 +85,13 @@ test('a click that the browser should open elsewhere is left to it', async (t) =
   await mounted.unmount();
 });
 
-test('the badge counts what waits for the operator', async (t) => {
+test('the badge counts what is for the operator, as the phone does', async (t) => {
   const { harness, snapshot, ChatBadge, mounted } = await setup(t);
   const badge = await harness.mount(harness.html`<${ChatBadge} snapshot=${snapshot} />`);
   assert.equal(badge.container.textContent, '1');
-  assert.equal(badge.container.querySelector('.tab-badge').getAttribute('aria-label'), '1 thread waits for you');
+  assert.equal(badge.container.querySelector('.tab-badge').getAttribute('aria-label'), '1 for you: new posts that name you, and threads that wait for you');
+  await harness.act(() => { snapshot.value = { chat: { waiting: 1, unread: { posts: 3, named: 1 }, for_you: 2 } }; });
+  assert.equal(badge.container.textContent, '2', 'a question that was seen, and a new direct message');
   await harness.act(() => { snapshot.value = { chat: { waiting: 0 } }; });
   assert.equal(badge.container.textContent, '');
   await badge.unmount();
