@@ -331,7 +331,19 @@ func handleGroupOwnersAdd(w http.ResponseWriter, r *http.Request, g *db.AgentGro
 	if !requireGroupActive(w, g) {
 		return
 	}
-	convID, fail := addGroupOwner(r, g, auditedCaller(grantedBy, PermGroupsOwnersManage))
+	convID, fail := decodeGroupOwner(r)
+	if fail != nil {
+		writeSpawnFailure(w, fail)
+		return
+	}
+	// The gate's popup named the group and the new owner.
+	approved := grantedBy != "" && operatorApprovedRequest(r, grantedBy)
+	if !mayHandOut(w, r, grantedBy, PermGroupsOwnersManage, approved,
+		checkOwnership(grantedBy, grantConferee{agentID: peerAgentID(convID)}, g),
+		fmt.Sprintf("Ownership of the group %s for agent %s (%s)", g.Name, convDisplayTitle(convID), peerAgentID(convID))) {
+		return
+	}
+	fail = addGroupOwner(g, convID, auditedCaller(grantedBy, PermGroupsOwnersManage))
 	if fail != nil {
 		writeSpawnFailure(w, fail)
 		return

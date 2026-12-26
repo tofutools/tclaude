@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -1241,6 +1242,11 @@ func handleCronPatch(w http.ResponseWriter, r *http.Request, id int64) {
 			proposedJob.SpawnProfile = profile.Name
 			patch.SpawnProfile = &profile.Name
 		}
+		if caller := cronPatchTakesOver(r, job, proposedJob); caller != "" {
+			operatorAuthored := false
+			patch.OwnerConv, patch.OperatorAuthored = &caller, &operatorAuthored
+			proposedJob = applyCronPatch(job, patch)
+		}
 		if err := validateProposedCronJob(proposedJob); err != nil {
 			writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
 			return
@@ -1315,6 +1321,32 @@ func handleCronPatch(w http.ResponseWriter, r *http.Request, id int64) {
 		row, _ = db.GetAgentCronJob(id)
 	}
 	writeJSON(w, http.StatusOK, toJobJSON(row))
+}
+
+// cronPatchTakesOver returns the agent that a job of the operator's belongs to from now on,
+// "" when it stays whose it is. A job runs with the rights of who it belongs to, so an agent
+// that changes what it does, without the operator's approval of that, does it in its own
+// name. So it is with a job of another agent's that starts agents. When and whether it runs
+// is no such change.
+func cronPatchTakesOver(r *http.Request, job, proposed *db.AgentCronJob) string {
+	p := peerFromContext(r.Context())
+	if classify(p) != classAgent || operatorApprovedRequest(r, p.ConvID) {
+		return ""
+	}
+	if proposed.OwnerConv != "" && (sameActor(proposed.OwnerConv, p.ConvID) || proposed.ActionKind != db.CronActionSpawn) {
+		return ""
+	}
+	was, is := *job, *proposed
+	for _, j := range []*db.AgentCronJob{&was, &is} {
+		j.Name, j.Enabled, j.IntervalSeconds, j.CronExpr, j.QueueWhenOffline, j.RunImmediately = "", false, 0, "", false, false
+		if len(j.SpawnRoleRefs) == 0 {
+			j.SpawnRoleRefs = nil
+		}
+	}
+	if reflect.DeepEqual(was, is) {
+		return ""
+	}
+	return p.ConvID
 }
 
 // decodeCronPatchBody decodes the PATCH JSON into a typed db patch.

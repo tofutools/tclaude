@@ -536,7 +536,7 @@ var permissionRegistry = []PermSlug{
 	},
 	{
 		Slug:        PermPermissionsGrant,
-		Description: "Grant agent permissions (tclaude agent permissions grant)",
+		Description: "Grant agent permissions (tclaude agent permissions grant): only those that the granting agent has itself, with a scope no wider than its own",
 	},
 	{
 		Slug:        PermPermissionsRevoke,
@@ -1094,9 +1094,9 @@ func isSemanticProxyPermission(slug string) bool {
 }
 
 // Permission slugs for the permissions-management endpoints themselves.
-// Recursive: an agent that holds permissions.grant can hand out more
-// permissions to itself or others. By default no agent holds these, so
-// they're effectively human-only.
+// An agent that holds permissions.grant gives others only what it has itself, no wider
+// (permission_attenuation.go). By default no agent holds these, so they're effectively
+// human-only.
 const (
 	PermPermissionsGrant  = "permissions.grant"
 	PermPermissionsRevoke = "permissions.revoke"
@@ -2043,16 +2043,23 @@ func handlePermissionsGrant(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, externalStewardCeilingCode, refusal)
 		return
 	}
-	// Attenuation-only delegation: an AGENT granter may not hand out a scope
-	// wider than its own for this slug. granter is "" for the human operator,
+	// Attenuation-only delegation: an AGENT granter hands out only what it has, with a
+	// scope no wider than its own for this slug, unless the operator approves this grant. granter is "" for the human operator,
 	// who is unconstrained. Selector-bearing target_agent scopes additionally
 	// require this resolved conferee to be the granter or one of its
 	// descendants. This also covers the sentinel "default" target below:
 	// adding a slug there confers it UNSCOPED to every agent, which a scoped
 	// granter can never cover.
 	conferee := grantConferee{agentID: target.AgentID}
-	if err := checkGrantAttenuation(granter, conferee, []conferredGrant{{Slug: body.Slug, Scope: scopeJSON}}); err != nil {
-		writeError(w, http.StatusForbidden, "scope_not_attenuated", err.Error())
+	refusal := checkGrantAttenuation(granter, conferee, []conferredGrant{{Slug: body.Slug, Scope: scopeJSON}})
+	// The popup of the gate above showed the request, which names the right and who gets it.
+	approved := granter != "" && operatorApprovedRequest(r, granter)
+	who := "agent " + target.ConvTitle + " (" + target.AgentID + ")"
+	if target.Sentinel {
+		who = "every agent, by the default list"
+	}
+	if !mayHandOut(w, r, granter, PermPermissionsGrant, approved, refusal,
+		fmt.Sprintf("%s for %s: %s", body.Slug, who, renderConferredScope(scope))) {
 		return
 	}
 	if selfNumberShedRefused(w, granter, target, body.Slug, scope) {

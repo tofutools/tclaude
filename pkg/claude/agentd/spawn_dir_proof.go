@@ -203,6 +203,13 @@ func hasHumanApprovalContinuation(r *http.Request, perm, authTarget string) bool
 	return ok && continuation.perm == perm && continuation.authTarget == authTarget
 }
 
+// operatorApprovedRequest says, after the gates, whether the operator approved this request of
+// the agent's in the popup, for whichever permission it was asked.
+func operatorApprovedRequest(r *http.Request, convID string) bool {
+	continuation, ok := r.Context().Value(humanApprovalContextKey{}).(humanApprovalContinuation)
+	return ok && continuation.authTarget == convID
+}
+
 // hasWriteProofApprovalContinuation reports whether this proved retry is the
 // exact operation the human already approved before the daemon challenged for
 // directory write access. It deliberately peeks rather than consumes: the

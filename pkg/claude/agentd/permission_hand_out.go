@@ -1,0 +1,179 @@
+package agentd
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+
+	"github.com/tofutools/tclaude/pkg/claude/common/config"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
+)
+
+// An agent gives others only the rights that it has itself, no wider
+// (checkGrantAttenuation). This file has the ways of giving one that are not a grant by
+// name: making somebody an owner, widening what owners have, the list that every agent has.
+
+// ownershipGrants is what an owner of g has by that, with ownerScopes as the group's owner
+// scopes. With g == "" it is ownership of whichever group.
+func ownershipGrants(g, ownerScopes string) ([]conferredGrant, error) {
+	scopes, err := ownerScopesForEval(ownerScopes)
+	if err != nil {
+		return nil, fmt.Errorf("the group's owner scopes cannot be read: %w", err)
+	}
+	var out []conferredGrant
+	for _, slug := range OwnerImpliedSlugs() {
+		scope := scopes[slug]
+		if g != "" && containsScopeDim(permissionScopeDimsForSlug(slug), ScopeDimGroup) {
+			var ok bool
+			if scope, ok = ownerDerivedGroupScope(g, scope); !ok {
+				continue
+			}
+		}
+		raw := ""
+		if len(scope) > 0 {
+			b, err := json.Marshal(scope)
+			if err != nil {
+				return nil, err
+			}
+			raw = string(b)
+		}
+		out = append(out, conferredGrant{Slug: slug, Scope: raw})
+	}
+	return out, nil
+}
+
+// checkOwnership says whether granter has all that an owner of g has. nil g is whichever
+// group.
+func checkOwnership(granter string, conferee grantConferee, g *db.AgentGroup) error {
+	if granter == "" {
+		return nil
+	}
+	name, scopes := "", ""
+	if g != nil {
+		name, scopes = g.Name, g.OwnerScopesJSON
+	}
+	grants, err := ownershipGrants(name, scopes)
+	if err != nil {
+		return err
+	}
+	if err := checkGrantAttenuation(granter, conferee, grants); err != nil {
+		return fmt.Errorf("an owner of the group gets more than you have: %w", err)
+	}
+	return nil
+}
+
+// checkOwnerScopes says whether granter has what ownerScopes gives the owners of g that they
+// do not have now.
+func checkOwnerScopes(granter string, g *db.AgentGroup, ownerScopes string) error {
+	if granter == "" {
+		return nil
+	}
+	is, err := ownershipGrants(g.Name, ownerScopes)
+	if err != nil {
+		return err
+	}
+	was, err := ownershipGrants(g.Name, g.OwnerScopesJSON)
+	if err != nil {
+		// What cannot be read gives nothing.
+		was = nil
+	}
+	return checkGrantAttenuation(granter, grantConferee{}, addedGrants(was, is))
+}
+
+// addedGrants leaves out of is what was already gives: an edit is judged by what it adds.
+func addedGrants(was, is []conferredGrant) []conferredGrant {
+	var out []conferredGrant
+	for _, grant := range is {
+		scope, err := permissionScopeForEval(grant.Scope)
+		had := false
+		for _, old := range was {
+			if old.Slug != grant.Slug || had {
+				continue
+			}
+			if old.Scope == grant.Scope {
+				had = true
+				continue
+			}
+			oldScope, oldErr := permissionScopeForEval(old.Scope)
+			had = err == nil && oldErr == nil && permissionScopeCovers(oldScope, scope)
+		}
+		if !had {
+			out = append(out, grant)
+		}
+	}
+	return out
+}
+
+// checkDefaultPermissions says whether caller has what slugs adds to the list that every
+// agent has.
+func checkDefaultPermissions(caller string, slugs []string) error {
+	if caller == "" {
+		return nil
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	var added []conferredGrant
+	for _, slug := range slugs {
+		if !cfg.HasDefaultPermission(slug) {
+			added = append(added, conferredGrant{Slug: slug})
+		}
+	}
+	return checkGrantAttenuation(caller, grantConferee{}, added)
+}
+
+// deniedUnder is a right that granter is denied and that umbrella would give, "" for none.
+func deniedUnder(src permSources, cfg *config.Config, umbrella string) string {
+	for _, slug := range knownSlugs() {
+		for up := permissionUmbrellaFor(slug); up != ""; up = permissionUmbrellaFor(up) {
+			if up != umbrella {
+				continue
+			}
+			v := resolveEffectivePermissionVerdictFrom(src, slug,
+				cfg.HasDefaultPermission(slug), cfg.HasDefaultPermission(permissionUmbrellaFor(slug)))
+			if v.standing().Resolution == permDeny {
+				return slug
+			}
+			break
+		}
+	}
+	return ""
+}
+
+// notHeldError is the refusal to hand out a right that the granter does not have.
+func notHeldError(slug string) error {
+	return fmt.Errorf("permission %q: you may only give others what you have yourself, and you do not have this one; "+
+		"ask the operator for it with `tclaude agent sudo request %s`, or to give it themselves", slug, slug)
+}
+
+// mayHandOut lets a request through that gives others rights, when the caller has them
+// (refusal is nil) or the operator approves. says is what the operator is shown: who gets
+// what. approved says that a popup that showed as much was approved already.
+func mayHandOut(w http.ResponseWriter, r *http.Request, caller, perm string, approved bool, refusal error, says string) bool {
+	if caller == "" || approved || refusal == nil {
+		return true
+	}
+	timeout := parseAskHumanHeader(r)
+	if timeout <= 0 || popupBaseURL == "" {
+		writeError(w, http.StatusForbidden, "scope_not_attenuated",
+			refusal.Error()+" (or call again with "+askHumanHint+" to ask the human for this one via popup)")
+		return false
+	}
+	slot, ok := admitApproval(w, caller)
+	if !ok {
+		return false
+	}
+	defer approvals.release(slot)
+	req := newAgentApprovalRequest(r, perm, caller, convDisplayTitle(caller), timeout)
+	req.bodyPreview, req.bodyLabel = says+"\n\nThe agent that asks does not have this itself: "+refusal.Error(), "What it gives"
+	req.targetGroup, req.targetConvID, req.targetConvTitle = extractApprovalTargets(r, "")
+	if !requestHumanApproval(req, popupBaseURL) {
+		writeError(w, http.StatusForbidden, "permission",
+			fmt.Sprintf("human declined or timed out after %s on: %s", timeout, strings.TrimSpace(says)))
+		return false
+	}
+	markHumanApprovalContinuation(r, perm, caller)
+	return true
+}

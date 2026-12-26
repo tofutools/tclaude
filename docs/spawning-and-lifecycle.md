@@ -414,7 +414,7 @@ itself, on top of the library slug:
 
 - A permission grant, set as a profile's `permission_overrides`, or reached
   through a role the profile names, or in a role's own permissions, takes
-  `permissions.grant`, and no wider a scope than the agent's own.
+  `permissions.grant`, and the agent has to have it itself, with no narrower a scope.
 - `is_owner` takes `groups.owners.manage` unscoped, since the profile can
   reach any group.
 - Setting the global default profile takes the same authority over

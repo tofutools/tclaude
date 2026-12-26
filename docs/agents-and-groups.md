@@ -220,10 +220,10 @@ and `nest` (dashboard tree cosmetics only — nesting inherits nothing).
 A group's default spawn profile applies to every spawn into the group,
 including the workers of its triggers, schedules and processes. An agent may
 only set a default profile whose grants it could confer itself: one that sets
-permission overrides, or names roles with grants, takes `permissions.grant`
-and grants no wider than the agent's own. A profile that makes its spawns
-owners takes `groups.owners.manage` for the group. Owning the group is not
-enough for either. Editing what a profile or role confers takes the same
+permission overrides, or names roles with grants, takes `permissions.grant`,
+and the agent has to have those grants itself, no narrower. A profile that makes
+its spawns owners takes `groups.owners.manage` for the group and
+[what its owners have](permissions-and-audit.md#what-an-agent-can-give-others). Editing what a profile or role confers takes the same
 authority; see [spawn profiles and roles](spawning-and-lifecycle.md#spawn-profiles-and-roles).
 Membership transfers are recorded in the [audit
 trail](permissions-and-audit.md).

@@ -486,13 +486,8 @@ func TestAttenuation_BlueprintGrantListsCarryScopes(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, bad.Code, bad.Body.String())
 }
 
-// The attenuation rule answers "unconstrained" when the granter holds no scope
-// for a slug, because permissions.grant is recursive by design. That is only
-// safe if a granter cannot MANUFACTURE the unheld state for itself — otherwise
-// every scoped agent shreds its own narrowing and re-grants wide, and the rule
-// has no force at all.
-//
-// Two shedding routes, both closed:
+// A granter cannot get rid of its own narrowing and give itself the slug again, wider. Two
+// ways, both closed:
 //   - deny yourself the slug, then re-grant it unscoped;
 //   - revoke your own scoped row, then re-grant it unscoped.
 func TestAttenuation_GranterCannotShedItsOwnScope(t *testing.T) {

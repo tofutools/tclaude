@@ -929,6 +929,10 @@ func (u *groupUpdate) normalize(w http.ResponseWriter) bool {
 			return false
 		}
 		u.ownerScopes = canonical
+		if err := checkOwnerScopes(u.caller, u.g, canonical); err != nil {
+			writeError(w, http.StatusForbidden, "scope_not_attenuated", err.Error())
+			return false
+		}
 		if peer != nil {
 			if err := peerOwnerScopesFailure(peer.peer, u.g, canonical); err != nil {
 				writeError(w, http.StatusForbidden, "permission", err.Error())
@@ -973,7 +977,16 @@ func (u *groupUpdate) normalize(w http.ResponseWriter) bool {
 		for _, grant := range u.normalizedPermissions {
 			conferred = append(conferred, conferredGrant{Slug: grant.Slug, Scope: grant.Scope})
 		}
-		if err := checkGrantAttenuation(u.caller, grantConferee{}, conferred); err != nil {
+		rows, err := db.ListAgentGroupPermissionRows(u.g.ID)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "io", err.Error())
+			return false
+		}
+		has := make([]conferredGrant, 0, len(rows))
+		for _, row := range rows {
+			has = append(has, conferredGrant{Slug: row.Slug, Scope: row.ScopeJSON})
+		}
+		if err := checkGrantAttenuation(u.caller, grantConferee{}, addedGrants(has, conferred)); err != nil {
 			writeError(w, http.StatusForbidden, "scope_not_attenuated", err.Error())
 			return false
 		}

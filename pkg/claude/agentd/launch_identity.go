@@ -206,6 +206,15 @@ func resolveLaunchIdentity(in launchIdentityRequest) (launchIdentity, *spawnFail
 				"%s is_owner ignored (caller lacks %s)", isOwnerSource, PermGroupsOwnersManage))
 			isOwner, isOwnerSource = false, ""
 		}
+		if isOwner {
+			if err := checkOwnership(in.spawner, birthConferee, in.group); err != nil {
+				if !launchTierIsDefault(tiers, isOwnerSource) {
+					return out, &spawnFailure{http.StatusForbidden, "scope_not_attenuated", err.Error()}
+				}
+				out.notes = append(out.notes, fmt.Sprintf("%s is_owner ignored (%s)", isOwnerSource, err))
+				isOwner, isOwnerSource = false, ""
+			}
+		}
 		// Judge everything first. When that fails, an ambient part's GRANTS are
 		// dropped and disclosed (its denies stay: a deny only narrows), and
 		// what remains, the direct intent, must pass on its own or refuses.
@@ -431,6 +440,16 @@ func profileConferralFailure(r *http.Request, caller string, before, after *db.S
 			return &spawnFailure{http.StatusForbidden, "forbidden", fmt.Sprintf(
 				"profile %q makes its spawns group owners, which requires %s for %s (%s)",
 				after.Name, PermGroupsOwnersManage, where, why)}
+		}
+		var g *db.AgentGroup
+		if group != "" {
+			if g, err = db.GetAgentGroupByName(group); err != nil {
+				return &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+			}
+		}
+		if err := checkOwnership(caller, grantConferee{}, g); err != nil {
+			return &spawnFailure{http.StatusForbidden, "scope_not_attenuated", fmt.Sprintf(
+				"profile %q makes its spawns group owners: %s (%s)", after.Name, err, why)}
 		}
 	}
 	roleGrants, err := profileRoleGrants(after)

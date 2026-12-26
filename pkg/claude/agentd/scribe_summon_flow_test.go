@@ -698,6 +698,8 @@ func TestScribeSummon_AgentGatedLikeSpawn(t *testing.T) {
 	recordBypassParent(granter)
 	require.NoError(t, db.GrantAgentPermission(granter, agentd.PermGroupsMembersSpawn, "test"))
 	require.NoError(t, db.GrantAgentPermission(granter, agentd.PermPermissionsGrant, "test"))
+	assert.Equal(t, http.StatusForbidden, post(granter).Code, "the scribe would get what the caller does not have")
+	require.NoError(t, db.GrantAgentPermission(granter, agentd.PermTemplatesManage, "test"))
 	rec := post(granter)
 	require.Equalf(t, http.StatusOK, rec.Code, "authorised agent summon body=%s", rec.Body.String())
 	assert.Equal(t, "grant",
@@ -710,6 +712,7 @@ func TestScribeSummon_AgentGatedLikeSpawn(t *testing.T) {
 	f.HaveMember("callers", elevated)
 	recordBypassParent(elevated)
 	require.NoError(t, db.GrantAgentPermission(elevated, agentd.PermGroupsMembersSpawn, "test"))
+	require.NoError(t, db.GrantAgentPermission(elevated, agentd.PermTemplatesManage, "test"))
 	sudoID, err := db.InsertSudoGrant(&db.SudoGrant{
 		ConvID: elevated, Slug: agentd.PermPermissionsGrant,
 		GrantedAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour),
