@@ -821,8 +821,9 @@ new question is both, and counts once.
   another day: to its first post, or the next one after it.
 - A thread with new answers for you opens at the first of them, and loads the rest as you
   scroll down. **↓ To the newest** goes to the end at once.
-- A channel with something new since you last had it open is bold, also when it is
-  an answer in a thread. An amber number counts the new posts for you: those that name
+- A channel's name is bright and bold when something is new there since you last had it
+  open, also when it is an answer in a thread. The one that is open is marked by its
+  background only. An amber number counts the new posts for you: those that name
   or ask you, and answers in a thread that you began or wrote in. For an answer it stays
   until you open its thread. The same in every browser. In a thread that you marked done
   only what names you counts, and of automatic notices too.

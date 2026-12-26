@@ -24,9 +24,9 @@ const html = htm.bind(h);
 // Held, a row opens the card of its channel or agent (onCard).
 function Row({ channel, online, boxes, onOpen, onCard, hint = '', hidden: folded = null }) {
   const { holding, handlers } = useHold(onCard && (() => onCard(channel)));
-  const { isNew, named, text } = newsOf(channel, folded);
+  const { isNew, hasPosts, named, text } = newsOf(channel, folded);
   const box = channel.along ? null : boxes.by[directWith(channel.address)];
-  const label = [channel.name, hint, channel.mute && muteText(channel.mute), isNew && 'new posts', text, mailboxText(box, boxes.limit)].filter(Boolean).join(', ');
+  const label = [channel.name, hint, channel.mute && muteText(channel.mute), hasPosts && 'new posts', text, mailboxText(box, boxes.limit)].filter(Boolean).join(', ');
   return html`<a ...${handlers} class=${`phone-chat-row phone-holdable${holding ? ' phone-holding' : ''}${isNew ? ' phone-chat-new' : ''}${channel.mute ? ' phone-chat-muted' : ''}`} href=${toPath(chatLocation(channel.id))} aria-label=${label}
     onClick=${(event) => { event.preventDefault(); onOpen(channel.id); }}>
     <${ChannelMark} channel=${channel} online=${online} />
