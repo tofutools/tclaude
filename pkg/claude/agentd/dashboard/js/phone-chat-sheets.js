@@ -197,7 +197,7 @@ function NewTaskSheet({ post, snapshot, group: suggested, actions, close }) {
     ${groups.includes(suggested) ? null : html`<label>Board<${Select} name="chat-task-board" value=${group} disabled=${busy} onChange=${(event) => setGroup(event.currentTarget.value)}>
       <option value="">Pick a board</option>${groups.map((name) => html`<option key=${name} value=${name}>${name}</option>`)}<//></label>`}
     <label>Title<${Textarea} domRef=${field} name="chat-task-title" rows="3" maxLength=${200} ...${PROSE} value=${title} disabled=${busy} onInput=${(event) => setTitle(event.currentTarget.value.replace(/\n/g, ' '))} /></label>
-    <p class="chat-manage-note">It goes to the ideas${group ? ` of ${group}` : ''}, with the post and a link to it as its brief.</p>
+    <p class="chat-manage-note">It goes to ${group ? `${group}’s` : 'the'} board, with the post and a link to it as its brief.</p>
     ${guard.asking ? html`<${DiscardAsk} what="this task" guard=${guard} close=${close} />` : html`<${ButtonRow} buttons=${[{ key: 'add', label: busy ? 'Adding…' : 'Add', tone: 'pri', disabled: busy || !title.trim() || !group, onClick: add }, { key: 'cancel', label: 'Cancel', disabled: busy, onClick: () => requestClosePhoneSheet() }]} />`}</form>`;
 }
 export const openNewTaskSheet = (props) => openPhoneSheet({ label: 'New task', Body: NewTaskSheet, props });

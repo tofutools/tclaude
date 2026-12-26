@@ -24,10 +24,27 @@ export const creating = signal(null);
 const CLOSED_GROUP = (group) => group.archived || group.fleet_node;
 // boardsOf are the groups whose board a new task can go to.
 export const boardsOf = (snapshot) => (snapshot?.groups || []).filter((group) => group?.name && !CLOSED_GROUP(group));
+// A task holds less than a post does, in bytes, and none of these characters (taskboard.go).
+const TITLE_BYTES = 200;
+const BRIEF_BYTES = 8192;
+const plain = (text) => text.replace(/\r\n?/g, '\n').replace(/(?![\n\t])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '');
+const bytes = (text) => new TextEncoder().encode(text).length;
+function cutTo(text, max) {
+  if (bytes(text) <= max) return text;
+  let out = '';
+  let left = max - bytes('…');
+  for (const letter of text) {
+    left -= bytes(letter);
+    if (left < 0) break;
+    out += letter;
+  }
+  return `${out.trimEnd()}…`;
+}
 // taskFrom is what a new task has from its thread.
 export function taskFrom(post, origin = globalThis.location?.origin) {
   const from = `From the chat: ${origin}${toPath(chatLocation(post.channel_id || post.channel, post.id))}`;
-  return { title: postTitle(post.title || post.body || '').slice(0, 200), body: [post.body, from].filter(Boolean).join('\n\n') };
+  const said = cutTo(plain(post.body || ''), BRIEF_BYTES - bytes(`\n\n${from}`));
+  return { title: cutTo(plain(postTitle(post.title || post.body || '')), TITLE_BYTES), body: [said, from].filter(Boolean).join('\n\n') };
 }
 
 // tasksOf are a thread's tasks as they are now. One that is hidden or gone has an id only.
@@ -150,13 +167,16 @@ export function LinkTask({ post, refs, find, actions, onDone, phone = false }) {
 export function NewTaskFromThread({ snapshot, channel, actions }) {
   const post = creating.value;
   const [picked, setPicked] = useState('');
+  // Its board is that of the channel it was opened in: Back opens another one under it.
+  const at = useRef({});
+  if (at.current.post !== post) at.current = { post, group: channel?.group || '' };
   const [board, setBoard] = useState(null);
   const close = () => { creating.value = null; setPicked(''); };
   useEffect(() => close, []);
   useEffect(() => { if (post && !board) loadBoard().then((it) => setBoard(() => it), (error) => { actions.notify(error.message, true); close(); }); }, [post]);
   if (!post || !board) return null;
   const groups = boardsOf(snapshot);
-  const group = groups.find(({ name }) => name === (picked || channel?.group));
+  const group = groups.find(({ name }) => name === (picked || at.current.group));
   if (!group) {
     return html`<${Dialog} id="chat-new-task" dialogClass="cron-create-modal" title="New task: on which board?" onClose=${close} cancel="Cancel">
       <${GroupCombobox} groups=${groups.map(({ name }) => name)} value="" ariaLabel="Board" onChange=${setPicked} /><//>`;

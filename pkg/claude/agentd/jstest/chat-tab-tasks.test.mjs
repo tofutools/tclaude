@@ -65,6 +65,13 @@ test('a new task has the first line as its title, and the post with a link back 
   const made = taskFrom({ id: 'po_1', channel_id: 'ch_01234567', body: '**The basket** forgets\n\nthe voucher' }, 'http://here');
   assert.equal(made.title, 'The basket forgets');
   assert.equal(made.body, '**The basket** forgets\n\nthe voucher\n\nFrom the chat: http://here/chat/ch_01234567/po_1');
+  // What a post can hold and a task can't is left out, and the link stays.
+  const size = (text) => new TextEncoder().encode(text).length;
+  const long = taskFrom({ id: 'po_1', channel_id: 'ch_01234567', body: `${'Корзина '.repeat(20)}\r\n👩\u200d💻 \u001b[31mred\n${'я'.repeat(9000)}` }, 'http://here');
+  assert.ok(size(long.title) <= 200 && long.title.endsWith('…'), long.title);
+  assert.ok(size(long.body) <= 8192 && size(long.body) > 8000, String(size(long.body)));
+  assert.match(long.body, /…\n\nFrom the chat: http:\/\/here\/chat\/ch_01234567\/po_1$/);
+  assert.doesNotMatch(long.body, /[\r\u200d\u001b]/);
   assert.deepEqual(boardsOf({ groups: [{ name: 'web' }, { name: 'old', archived: true }, { name: 'far', fleet_node: { id: 'inst_1' } }] }).map(({ name }) => name), ['web']);
 });
 
