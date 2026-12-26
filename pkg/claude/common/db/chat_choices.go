@@ -27,6 +27,8 @@ var (
 	ErrChatNotAsked = errors.New("only the one who is asked can pick an option")
 	// ErrChatChoiceClosed: there is no question to pick for, or not that one any more.
 	ErrChatChoiceClosed = errors.New("the thread has no open question with options: it is done, or something else was asked since")
+	// ErrChatPickMeanwhile: two picks at once.
+	ErrChatPickMeanwhile = errors.New("something else was picked at the same moment; look at the question and pick again")
 )
 
 type ChatOption struct {

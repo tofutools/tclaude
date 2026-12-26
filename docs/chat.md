@@ -335,7 +335,8 @@ In `POST /v1/chat/posts` these are `options` (`[{"label", "description"}]`), `mu
 `recommend`, and `pick` (`[2]`) with `thread`; `question` is the id of the question that
 the sender saw, so that a pick does not land on another. The question then has `choices`
 wherever it is read, with `picked`, `picked_by` and `answer` once something is picked, and
-the answer has `pick`.
+the answer has `pick`. `asked` is who can pick, and `can_pick` whether that is the reader and
+the question is still open; a channel that is read-only takes no pick all the same.
 
 ## Files
 
