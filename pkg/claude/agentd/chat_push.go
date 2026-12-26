@@ -105,9 +105,10 @@ func pushChatPost(id string) error {
 	case c.Kind == db.ChatDirect:
 		what = " wrote to you"
 	}
-	if c.Kind == db.ChatDirect {
+	switch c.Kind {
+	case db.ChatDirect:
 		place = "direct message"
-	} else if c.Kind == db.ChatMain {
+	case db.ChatMain:
 		place = "# " + c.GroupName
 	}
 	// A question opens where it is answered, an answer where it was given.
