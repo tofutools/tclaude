@@ -134,6 +134,7 @@ export function ChannelDetails({ channel, actions, onGroup }) {
   const mark = isDirect(channel) ? '⇄' : channel.private ? '🔒' : '#';
   return html`<h2 class="chat-card-name">${mark} ${channel.name} <button data-ui-exempt type="button" class="chat-card-link" title="Copy the id" onClick=${() => actions.copyId(channel.id)}><small>${channel.id} ⧉</small></button></h2>
     <p class="chat-card-groups">${isDirect(channel) ? html`<small>direct message, in no group</small>`
+      : channel.no_group ? html`<small>in no group</small>`
       : channel.group_deleted || !channel.group ? html`<small>its group is deleted</small>`
       : html`<span><small>in</small> <button data-ui-exempt type="button" class="chat-card-link" title="Show the group" onClick=${() => onGroup(channel.group)}>${channel.group}</button>${channel.kind === 'main' && html` <small>· its main channel</small>`}</span>`}</p>
     ${channel.description && html`<p class="chat-card-what">${channel.description}</p>`}`;
@@ -236,7 +237,7 @@ function CardBody({ of, at, from, snapshot, boxes, actions, current, onClose, on
     if (activeElement === body || activeElement?.disabled) (root.current?.querySelector('[data-stays]:not(:disabled)') || root.current)?.focus({ preventScroll: true });
   }, [moved]);
   const onGroup = (group) => { close(); void (of.agent ? actions.showInGroups({ agent_id: of.agent.id, groups: [group] }, group) : actions.showGroup(group)); };
-  const items = of.agent ? agentItems({ ...of.agent, agent: agentsById(snapshot).get(of.agent.id), group: current?.group, actions, onOpen, admin: adminItem({ ...of.agent, channel: current, members, actions }), onTakeOut }) : [];
+  const items = of.agent ? agentItems({ ...of.agent, agent: agentsById(snapshot).get(of.agent.id), group: current?.group, actions, onOpen, admin: adminItem({ ...of.agent, channel: current, members, actions }), onTakeOut: onTakeOut && (() => onTakeOut(members.find(({ id }) => id === of.agent.id) || of.agent)) }) : [];
   if (of.agent) items.push(...muteItems({ channel: of.direct, actions, what: 'your messages', onMute: () => onManage('mute') }));
   const gear = of.agent && gearOf(snapshot, of.agent.id, current?.group);
   const main = items.find((item) => item.main);

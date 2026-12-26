@@ -361,7 +361,7 @@ test('direct messages are a list of their own, and the first post gives one its 
   await mounted.unmount();
 });
 
-test('a new channel is asked for by group, name and whom to invite', async (t) => {
+test('a new channel is asked for by group and name, and stays when it is refused', async (t) => {
   const asked = [];
   const { harness, root, settle, mounted } = await setup(t, { actions: { ...noActions, createChannel: async (what) => { asked.push(what); if (asked.length === 1) throw new Error('that name is taken'); } } });
   await harness.act(() => getByRole(root, 'button', { name: 'New channel' }).click());
@@ -370,13 +370,12 @@ test('a new channel is asked for by group, name and whom to invite', async (t) =
   await harness.act(() => { name.value = ' plans '; name.dispatchEvent(new harness.window.Event('input', { bubbles: true })); });
   const tick = (box) => harness.act(() => { box.checked = true; box.dispatchEvent(new harness.window.Event('change', { bubbles: true })); });
   await tick(dialog.querySelector('[name="chat-channel-private"]'));
-  await tick(dialog.querySelectorAll('[name="chat-channel-invite"]')[1]);
   await harness.act(() => getByRole(dialog, 'button', { name: 'Create' }).click());
   await settle();
   assert.match(dialog.textContent, /that name is taken/);
   await harness.act(() => getByRole(dialog, 'button', { name: 'Create' }).click());
   await settle();
-  assert.deepEqual(asked[1], { group: 'web', name: 'plans', description: '', private: true, agents: [{ id: 'agt_b', title: 'bob' }] });
+  assert.deepEqual(asked[1], { group: 'web', name: 'plans', description: '', private: true, members: [], groups: [] });
   assert.equal(harness.document.querySelector('#chat-new-channel'), null);
   await mounted.unmount();
 });

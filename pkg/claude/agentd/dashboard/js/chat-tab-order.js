@@ -9,7 +9,7 @@ import { GROUP_ORDER_KEY, groupOrderPref, insertGroupBeside, setGroupOrderPref, 
 // '0' when the chat folds and orders its list by itself.
 export const SYNC = 'tclaude.dash.chat.foldsync';
 export const OWN_ORDER = 'tclaude.dash.chat.groupOrder';
-// { group: [the ids of its channels] }
+// { group: [the ids of its channels] }, those in no group under ''
 export const CHANNEL_ORDER = 'tclaude.dash.chat.channelOrder';
 
 // orderKey is where the order of the groups is read. One that was switched off before the
@@ -41,6 +41,7 @@ const isTopic = ({ channel }) => !!channel && channel.kind !== 'main';
 // besides are the names (of groups) or ids (of channels) among which a row can be moved, as
 // they stand. of is { group } or { channel }, a main channel being its group.
 export function besides(roots, of) {
+  if (of.channel?.no_group) return roots.find((node) => node.free)?.topics.map(({ id }) => id) || [];
   const name = of.group ?? of.channel.group;
   const among = (nodes) => {
     const known = nodes.filter((node) => node.of);
@@ -57,7 +58,7 @@ export function besides(roots, of) {
 // of the snapshot: those without a row here keep their places.
 export function moveBeside(of, anchor, before, { roots, groups, prefs }) {
   if (isTopic(of)) {
-    const { group, id } = of.channel;
+    const { group = '', id } = of.channel;
     const ids = channelOrder(prefs, group);
     prefs.mergeItem(CHANNEL_ORDER, { [group]: insertGroupBeside([...ids, ...besides(roots, of).filter((one) => !ids.includes(one))], id, anchor, before) });
     return;

@@ -7,7 +7,7 @@ import { h } from 'preact';
 import { useEffect, useMemo } from 'preact/hooks';
 import htm from 'htm';
 import { signal } from '@preact/signals';
-import { channelTree } from './chat-tab-model.js';
+import { channelTree, freeChannels } from './chat-tab-model.js';
 import { longer, NO_MUTES } from './chat-tab-mute.js';
 import { featureState } from './feature-state-registry.js';
 import { CHANNEL_ORDER, inOrder, keepOwnOrder, moveBeside, moveItems, orderNow, OWN_ORDER, SYNC, topicsInOrder } from './chat-tab-order.js';
@@ -51,6 +51,10 @@ export function groupNodes({ channels = [], groups = [], mutes = NO_MUTES, prefs
     ...[...byGroup.keys()].filter((group) => !known.has(group)).map((group) => node(group, [])),
   ];
 }
+
+// freeNode has the channels in no group as its topics, and freeRows are their rows.
+export const freeNode = ({ channels = [], prefs = dashPrefs }) => ({ group: '', free: true, main: null, topics: topicsInOrder(freeChannels(channels), '', prefs), children: [], of: null, inside: NONE });
+export const freeRows = (node) => node.topics.map((channel) => ({ key: channel.id, depth: 0, path: [''], channel, inGroup: true }));
 
 export const foldable = (node) => node.topics.length > 0 || node.children.length > 0;
 
@@ -115,7 +119,7 @@ export function createFolds({ prefs = dashPrefs, doc = globalThis.document, Chan
   // What the list is made of (useGroupTree), and all groups there are. Its rows are made
   // anew for each move: a menu can be ahead of the list.
   let shown = { of: {}, groups: [] };
-  const roots = () => groupNodes({ ...shown.of, prefs });
+  const roots = () => [freeNode({ ...shown.of, prefs }), ...groupNodes({ ...shown.of, prefs })];
   const move = (of, anchor, before) => {
     moveBeside(of, anchor, before, { roots: roots(), groups: shown.groups, prefs });
     took();
@@ -190,15 +194,16 @@ export function useFolds(prefs) {
   return folds;
 }
 
-// useGroupTree gives the roots and, for each of them, its rows.
+// useGroupTree gives the roots and, for each of them, its rows, and free, those in no group.
 export function useGroupTree({ channels, mutes, snapshot, folds, prefs, current = '' }) {
   void folds.changes.value;
   // As the Groups tab has them: one with an agent on its way is open there.
   const groups = useMemo(() => distributePendingToGroups(snapshot?.groups || [], snapshot?.pending || []).groups, [snapshot?.groups, snapshot?.pending]);
   const order = orderNow(prefs);
   const roots = useMemo(() => groupNodes({ channels, groups, mutes, prefs }), [channels, groups, mutes, order]);
+  const free = useMemo(() => freeNode({ channels, prefs }), [channels, order]);
   folds.shows({ channels, groups, mutes }, snapshot?.groups || []);
-  return { roots, some: roots.some(foldable), trees: roots.map((root) => ({ key: root.group, rows: treeRows(root, { isOpen: folds.isOpen, current }) })) };
+  return { roots, free, some: roots.some(foldable), trees: roots.map((root) => ({ key: root.group, rows: treeRows(root, { isOpen: folds.isOpen, current }) })) };
 }
 
 const SyncIcon = () => html`<svg class="chat-sync-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14.3 4L20 15M20 20v-5h-5" /></svg>`;

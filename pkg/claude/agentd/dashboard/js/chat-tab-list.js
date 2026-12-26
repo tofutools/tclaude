@@ -13,10 +13,10 @@ import { ArchivedBlock } from './chat-tab-manage.js';
 import { MuteBell, muteText } from './chat-tab-mute.js';
 import { MailboxCount, mailboxText } from './chat-tab-mailboxes.js';
 import { canDrag, useListDrag } from './chat-tab-order.js';
-import { foldable, SyncButton, treeKey, useGroupTree } from './chat-tab-tree.js';
+import { foldable, freeRows, SyncButton, treeKey, useGroupTree } from './chat-tab-tree.js';
 import { DisclosureTri } from './disclosure.js';
 import { dashPrefs } from './prefs.js';
-import { alongChannels, cardFor, cardForChannel, GROUP_CARD, CHAT_THREADS, CHAT_WAITING, directChannels, directWith, isDirect, ownChannels, unreadOf, waitingText } from './chat-tab-model.js';
+import { alongChannels, cardFor, cardForChannel, CHAT_THREADS, CHAT_WAITING, directChannels, directWith, GROUP_CARD, isDirect, ownChannels, pathOf, unreadOf, waitingText } from './chat-tab-model.js';
 
 const html = htm.bind(h);
 
@@ -103,7 +103,7 @@ export function AlongBlock({ channels, row, onJoin }) {
   const [all, setAll] = useState(false);
   const { direct, private: closed, left } = alongChannels(channels);
   // Two groups can have a channel of the same name.
-  const named = (channel) => ([...closed, ...left].filter((one) => one.name === channel.name).length > 1 ? { ...channel, name: `${channel.group}/${channel.name}` } : channel);
+  const named = (channel) => ([...closed, ...left].filter((one) => one.name === channel.name).length > 1 ? { ...channel, name: pathOf(channel) } : channel);
   const joinable = (channel) => html`<div class="chat-along-row" key=${channel.id}>${row(named(channel))}
     ${!channel.read_only && html`<${Button} size="sm" aria-label=${`Join ${named(channel).name}`} onClick=${() => onJoin(channel)}>Join<//>`}</div>`;
   const part = (text, rows) => rows.length > 0 && html`<h2 class="ui-eyebrow">${text}</h2>${rows}`;
@@ -116,11 +116,11 @@ export function AlongBlock({ channels, row, onJoin }) {
   </div>`;
 }
 
-export function ChannelList({ list, current, waiting, online, boxes = { limit: 0, by: {} }, hrefOf, onOpen, onWaiting, onThreads, onRetry, onNewDirect, onNewChannel, along, onAlong, onJoin, finder = null, snapshot = null, lately = [], onSearch = null, archived = null, archivedAt = 0, folds, prefs = dashPrefs }) {
+export function ChannelList({ list, current, waiting, online, boxes = { limit: 0, by: {} }, hrefOf, onOpen, onWaiting, onThreads, onRetry, onNewDirect, onNewChannel, onNewFree, along, onAlong, onJoin, finder = null, snapshot = null, lately = [], onSearch = null, archived = null, archivedAt = 0, folds, prefs = dashPrefs }) {
   const own = useMemo(() => ownChannels(list.channels), [list.channels]);
   const jump = useJump({ finder, own, snapshot, lately });
-  const { roots, some, trees } = useGroupTree({ channels: own, mutes: list.mutes, snapshot, folds, prefs, current });
-  const { on, look } = useListDrag({ rows: trees.flatMap(({ rows }) => rows), roots, folds });
+  const { roots, free, some, trees } = useGroupTree({ channels: own, mutes: list.mutes, snapshot, folds, prefs, current });
+  const { on, look } = useListDrag({ rows: [...freeRows(free), ...trees.flatMap(({ rows }) => rows)], roots: [free, ...roots], folds });
   const open = (id) => { jump.setQuery(''); onOpen(id); };
   const row = (channel) => html`<${ChannelRow} key=${channel.id} channel=${channel}
     current=${channel.id === current} online=${online} boxes=${boxes} hrefOf=${hrefOf} onOpen=${onOpen} />`;
@@ -142,6 +142,9 @@ export function ChannelList({ list, current, waiting, online, boxes = { limit: 0
     </a>
     ${heading('Direct messages', 'New direct message', onNewDirect)}
     <div class="chat-direct">${directChannels(own).map((channel) => row(channel))}</div>
+    ${heading('Channels', 'New channel in no group', onNewFree)}
+    <div class="chat-free" ...${on}>${freeRows(free).map((entry) => html`<div ...${look(entry)} key=${entry.key}><${ChannelRow} channel=${entry.channel} tree=${{ draggable: 'true' }}
+      current=${entry.key === current} online=${online} boxes=${boxes} hrefOf=${hrefOf} onOpen=${onOpen} /></div>`)}</div>
     ${heading('Groups', 'New channel', onNewChannel, some && html`<${SyncButton} folds=${folds} roots=${roots} />`)}
     ${list.phase !== 'ready' && html`<${AsyncLoadState} label="Channels" retry=${onRetry}
       request=${{ phase: list.phase, hasLoaded: false, error: list.error?.message || null }} />`}

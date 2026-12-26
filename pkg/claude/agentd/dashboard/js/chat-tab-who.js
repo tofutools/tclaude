@@ -1,0 +1,72 @@
+// chat-tab-who.js -- who is in a new channel from the start: agents, whole groups and the
+// Steward, as chips in a field that finds them by name.
+
+import { h } from 'preact';
+import { useMemo, useState } from 'preact/hooks';
+import htm from 'htm';
+import { StatusDot } from './chat-tab-agents.js';
+import { FilterCombobox } from './filter-combobox.js';
+import { Button } from './ui-components.js';
+
+const html = htm.bind(h);
+
+// STEWARD is the role: whoever has the seat is in the channel.
+export const STEWARD = 'steward';
+const GROUP = 'group:';
+// So many are shown before a text is typed.
+const FIRST = 20;
+
+// stewardNow is the agent that has the seat, or null: { id, name }.
+export function stewardNow(snapshot) {
+  const id = snapshot?.steward_active;
+  return id ? { id, name: (snapshot.agents || []).find((agent) => agent.agent_id === id)?.title || id } : null;
+}
+
+// whoItems are all that can be let in, by the key they are chosen with.
+export function whoItems(snapshot) {
+  const byName = (a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base', numeric: true });
+  const steward = stewardNow(snapshot);
+  const agents = (snapshot?.agents || []).filter((agent) => agent.agent_id)
+    .map((agent) => ({ key: agent.agent_id, label: agent.title || agent.agent_id, online: !!agent.online, lead: html`<${StatusDot} id=${agent.agent_id} />`, hint: (agent.groups || []).join(', ') || 'in no group' })).sort(byName);
+  const groups = (snapshot?.groups || []).filter((group) => !group.archived && !group.virtual)
+    .map(({ name, members = [] }) => ({ key: GROUP + name, label: name, count: members.filter((member) => member.agent_id).length }))
+    .filter(({ count }) => count > 0).map((group) => ({ ...group, lead: '👥', hint: `group, ${group.count} ${group.count === 1 ? 'agent' : 'agents'}` })).sort(byName);
+  return [
+    ...(steward ? [{ key: STEWARD, label: 'Steward', lead: '✦', hint: `${steward.name} now` }] : []),
+    ...agents.filter(({ online }) => online), ...groups, ...agents.filter(({ online }) => !online),
+  ];
+}
+
+// whoAsked is what the daemon is asked for them.
+export const whoAsked = (keys) => ({ members: keys.filter((key) => !key.startsWith(GROUP)), groups: keys.filter((key) => key.startsWith(GROUP)).map((key) => key.slice(GROUP.length)) });
+
+// WhoField has value as chips, the keys of whoItems. One that has gone meanwhile keeps its chip.
+export function WhoField({ snapshot, value, onChange, disabled = false }) {
+  const [query, setQuery] = useState('');
+  const items = useMemo(() => whoItems(snapshot), [snapshot]);
+  const by = new Map(items.map((item) => [item.key, item]));
+  const left = items.filter(({ key }) => !value.includes(key));
+  const nameOf = (key) => by.get(key)?.label || key.replace(GROUP, '');
+  const note = ({ count }) => (count === 1 ? 'the 1 in it now' : `all ${count} in it now`);
+  // Backspace in the empty field takes the last one off.
+  const onKeyDown = (event) => {
+    if (event.key !== 'Backspace' || event.isComposing || query || !value.length || event.target.tagName !== 'INPUT') return;
+    event.preventDefault();
+    onChange(value.slice(0, -1));
+  };
+  return html`<div class="chat-who" onKeyDown=${onKeyDown}>
+    ${value.map((key) => html`<span class="chat-who-chip" key=${key}>${by.get(key)?.lead} ${nameOf(key)}${by.get(key)?.count ? html` <small>${note(by.get(key))}</small>` : ''}
+      <button data-ui-exempt type="button" class="chat-who-off" aria-label=${`Take off ${nameOf(key)}`} disabled=${disabled} onClick=${() => onChange(value.filter((one) => one !== key))}>✕</button></span>`)}
+    <${FilterCombobox} items=${query.trim() ? left : left.slice(0, FIRST)} value=${[]} cap=${FIRST} onQuery=${setQuery} disabled=${disabled}
+      placeholder="Agents or groups" emptyHint="Nobody goes by that." ariaLabel="Who is in it: agents or groups" onChange=${(keys) => { onChange([...value, ...keys.filter((key) => !value.includes(key))]); }} />
+  </div>`;
+}
+
+// NotAdded says who is not in a channel that was just made, and why (actions.notAdded).
+export function NotAdded({ channel, actions }) {
+  const left = actions.notAdded?.value;
+  if (!left || left.channel !== channel?.id) return null;
+  return html`<div class="chat-not-added" role="status"><span>Not added: ${left.who.map(({ agent, name, group, reason }) => `${name || agent || `the group ${group}`} (${reason})`).join(', ')}.</span>
+    <${Button} size="sm" busy=${left.busy} disabled=${left.busy} onClick=${() => actions.addAgain(channel)}>Try again<//>
+    <${Button} size="sm" aria-label="Close" onClick=${() => { actions.notAdded.value = null; }}>✕<//></div>`;
+}

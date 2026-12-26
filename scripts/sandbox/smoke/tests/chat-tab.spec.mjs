@@ -529,14 +529,35 @@ test('a direct message is started from the list, and has its own address after t
   await expect(page).toHaveURL(/\/chat\/ch_/);
 });
 
+// letIn finds an agent or a group by name in the dialog for a new channel.
+async function letIn(dialog, name) {
+  await dialog.getByLabel('Who is in it: agents or groups').fill(name);
+  await dialog.getByRole('option', { name: new RegExp(`^\\W*${name}`) }).first().click();
+}
+
+test('a channel in no group has those who were chosen, and a place of its own', async ({ page }) => {
+  await open(page, 'webshop');
+  await page.getByRole('button', { name: 'New channel in no group' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Name', { exact: true }).fill('winter-sale');
+  await letIn(dialog, 'lead');
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('.chat-free .chat-channel', { hasText: 'winter-sale' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('.chat-channel-pane .chat-facts')).toContainText('in no group');
+  const { channel: made, members } = await page.evaluate(async () => (await fetch(`/v1/chat/members?channel=${location.pathname.split('/')[2]}`)).json());
+  expect(made.no_group).toBe(true);
+  expect(members.map(({ name }) => name)).toContain('lead');
+});
+
 test('a private channel is made with those who are invited', async ({ page }) => {
   await open(page, 'webshop');
-  await page.getByRole('button', { name: 'New channel' }).click();
+  await page.getByRole('button', { name: 'New channel', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Name', { exact: true }).fill('budget');
   await dialog.getByLabel('What for').fill('What it may cost');
   await dialog.getByLabel(/^Private/).check();
-  await dialog.getByLabel('lead', { exact: true }).check();
+  await letIn(dialog, 'lead');
   await dialog.getByRole('button', { name: 'Create' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(channel(page, 'budget')).toHaveAttribute('aria-current', 'page');
@@ -544,7 +565,7 @@ test('a private channel is made with those who are invited', async ({ page }) =>
   const members = await page.evaluate(async () => (await fetch(`/v1/chat/members?channel=${location.pathname.split('/')[2]}`)).json());
   expect(JSON.stringify(members)).toContain('"lead"');
   // A name that is taken is refused, and the form stays.
-  await page.getByRole('button', { name: 'New channel' }).click();
+  await page.getByRole('button', { name: 'New channel', exact: true }).click();
   await dialog.getByLabel('Name', { exact: true }).fill('budget');
   await dialog.getByRole('button', { name: 'Create' }).click();
   await expect(dialog.getByRole('alert')).toBeVisible();
@@ -558,11 +579,11 @@ async function inMenu(page, name) {
 
 test('a channel is renamed, added to, archived and opened again', async ({ page }) => {
   await open(page, 'webshop');
-  await page.getByRole('button', { name: 'New channel' }).click();
+  await page.getByRole('button', { name: 'New channel', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Name', { exact: true }).fill('trial-run');
   await dialog.getByLabel(/^Private/).check();
-  await dialog.getByLabel('lead', { exact: true }).check();
+  await letIn(dialog, 'lead');
   await dialog.getByRole('button', { name: 'Create' }).click();
   await expect(channel(page, 'trial-run')).toHaveAttribute('aria-current', 'page');
 
