@@ -84,7 +84,7 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
   const { opened, online, boxes, writing } = useChatWriting({ state, snapshot, actions, nameOf: finder?.nameOf });
   const picking = writing.reactions?.picking.value;
   const folds = useFolds(prefs);
-  const widths = useWidths();
+  const widths = useWidths(prefs);
   const [making, setMaking] = useState('');
   const agents = useMemo(() => agentsById(snapshot.value), [snapshot.value]);
   // 'asked' was opened by a click just now, and takes the focus.

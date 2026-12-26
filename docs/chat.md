@@ -959,7 +959,7 @@ new question is both, and counts once.
   a thread, a thread that you open takes their place until you close it; **👥** in the thread
   shows them over it.
 - The list, a thread and the members are made wider or narrower by dragging their edge. It is
-  kept in this browser. In a window that is too small for it they give way until there is room.
+  kept for each size of screen. In a window that is too small for it they give way until there is room.
 - The top of a channel also says how many of its threads are open. A click shows them in the
   list of threads. A post that nobody answered counts only while it waits for somebody.
 - The top of a channel says how many of its members are online, and a direct message

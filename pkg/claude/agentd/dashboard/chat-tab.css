@@ -26,7 +26,9 @@ body.has-chat #tab-chat.active,
   border: 1px solid var(--chat-line); border-radius: 6px; overflow: hidden;
   color: var(--ui-text); font-size: 14px;
 }
-.chat-tab[data-view="thread"] { --chat-beside: 280px; grid-template-columns: var(--chat-list-is) minmax(0, 1fr) clamp(280px, var(--chat-thread-width, var(--chat-thread-usual)), min(60%, 100% - 360px - var(--chat-list-is))); }
+.chat-tab[data-view="thread"] { --chat-beside: 280px; --chat-thread-is: clamp(280px, var(--chat-thread-width, var(--chat-thread-usual)), min(60%, 100% - 360px - var(--chat-list-is)));
+  --chat-members-over: clamp(220px, var(--chat-members-width, var(--chat-thread-is)), min(480px, 100%));
+  grid-template-columns: var(--chat-list-is) minmax(0, 1fr) var(--chat-thread-is); }
 
 /* The list */
 .chat-list { display: flex; flex-direction: column; overflow-y: auto; border-bottom: 0; padding: 10px 8px; background: var(--ui-field-bg); border-right: 1px solid var(--chat-line); }
@@ -528,7 +530,7 @@ button.chat-activity:hover { color: var(--ui-text); }
 .chat-channel-name small { color: var(--ui-muted); font-weight: 400; }
 .chat-tab .chat-members-button ~ .chat-close { margin-left: 0; }
 /* Beside the panes only where they keep room to be read; else over the thread, as wide as it. */
-.chat-tab[data-view="thread"] .chat-members { width: var(--chat-members-width, var(--chat-thread-width, var(--chat-thread-usual))); max-width: 100%; }
+.chat-tab[data-view="thread"] .chat-members { width: var(--chat-members-over); }
 @media (min-width: 1200px) {
   .chat-tab[data-members]:not([data-view="thread"]) { --chat-beside: 220px; grid-template-columns: var(--chat-list-is) minmax(0, 1fr) var(--chat-members-is); }
   .chat-tab[data-members]:not([data-view="thread"]) .chat-members { position: static; width: auto; box-shadow: none; }
@@ -538,19 +540,20 @@ button.chat-activity:hover { color: var(--ui-text); }
   .chat-tab[data-members][data-view] .chat-members { position: static; width: auto; box-shadow: none; }
 }
 
-/* The grips on the edges. One takes its place from the column that it stands in. */
-.chat-grip { position: absolute; z-index: 3; top: 0; bottom: 0; left: -5px; width: 9px; cursor: col-resize; touch-action: none; user-select: none; }
-.chat-grip::after { content: ''; position: absolute; top: 0; bottom: 0; left: 3px; width: 3px; background: transparent; transition: background .1s; }
+/* The grips on the edges. One takes its place from the column that it stands in, and lies to the
+   right of the line, as a scrollbar is at the left of it. */
+.chat-grip { position: absolute; z-index: 3; top: 0; bottom: 0; left: -1px; width: 8px; cursor: col-resize; touch-action: none; user-select: none; }
+.chat-grip::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 3px; background: transparent; transition: background .1s; }
 .chat-grip:hover::after, .chat-grip[data-dragged]::after { background: var(--ui-focus); }
 .chat-grip-list { grid-column: 2; }
-.chat-grip-thread { grid-column: 3; }
-.chat-grip-members { left: auto; right: calc(min(var(--chat-members-width, 290px), 100%) - 5px); }
-.chat-tab[data-view="thread"] .chat-grip-members { right: calc(min(100%, var(--chat-members-width, var(--chat-thread-width, var(--chat-thread-usual)))) - 5px); }
+.chat-grip-thread { z-index: 1; grid-column: 3; } /* under a member list that lies over the thread */
+.chat-grip-members { left: auto; right: calc(min(var(--chat-members-width, 290px), 100%) - 7px); }
+.chat-tab[data-view="thread"] .chat-grip-members { right: calc(var(--chat-members-over) - 7px); }
 @media (min-width: 1200px) {
-  .chat-tab[data-members]:not([data-view="thread"]) .chat-grip-members { grid-column: 3; left: -5px; right: auto; }
+  .chat-tab[data-members]:not([data-view="thread"]) .chat-grip-members { grid-column: 3; left: -1px; right: auto; }
 }
 @media (min-width: 1600px) {
-  .chat-tab[data-members][data-view="thread"] .chat-grip-members { grid-column: 4; left: -5px; right: auto; }
+  .chat-tab[data-members][data-view="thread"] .chat-grip-members { grid-column: 4; left: -1px; right: auto; }
 }
 
 /* One pane at a time where they do not fit beside each other */
