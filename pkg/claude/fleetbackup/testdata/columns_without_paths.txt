@@ -273,6 +273,9 @@ browser_notifications.title
 chat_admins.added_by
 chat_admins.channel_id
 chat_admins.participant
+chat_channel_links.channel_id
+chat_channel_links.post_id
+chat_channel_links.text
 chat_channels.created_by
 chat_channels.group_name
 chat_channels.id

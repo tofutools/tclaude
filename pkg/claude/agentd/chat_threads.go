@@ -216,8 +216,13 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 		}
 	}
 	var named []chatParticipant
+	var links []db.ChatLink
 	if !retry {
 		if named, sent.unresolved, err = chatMentions(r, by, body.Body, files.any() || pick != nil, c, nil); err != nil {
+			writeChatError(w, err)
+			return sent, false
+		}
+		if links, err = chatLinksIn(r, by, text, c, nil); err != nil {
 			writeChatError(w, err)
 			return sent, false
 		}
@@ -252,7 +257,7 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 		return sent, false
 	}
 	in := db.NewChatPost{ChannelID: c.ID, ReplyTo: body.Thread, Author: by.ID, AuthorName: name, Title: body.title,
-		Body: text, Key: body.Key, Choices: choices, Pick: pick, Mentions: ids, Names: names, WaitsFor: ask.ID, AskedAs: body.Ask, Done: body.Done,
+		Body: text, Key: body.Key, Choices: choices, Pick: pick, Mentions: ids, Names: names, Links: links, WaitsFor: ask.ID, AskedAs: body.Ask, Done: body.Done,
 		Files: files.stored, HasFiles: files.any()}
 	sent.channel = c
 	if mail != nil {
@@ -401,6 +406,14 @@ func writeChatPosted(w http.ResponseWriter, by chatCaller, c *db.ChatChannel, p 
 	out["id"], out["seq"], out["thread"], out["channel_id"], out["address"] = p.ID, p.Seq, p.Thread(), c.ID, view.Address
 	out["channel_name"], out["kind"] = view.Name, view.Kind
 	out["mentioned"] = chatMentionViews(mentions[p.ID])
+	links, err := chatLinkViews(by.ID, []*db.ChatPost{p})
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	if len(links) > 0 {
+		out["channels"] = links[p.ID]
+	}
 	if link := chatPostURL(p); link != "" {
 		out["url"] = link
 	}
@@ -455,7 +468,17 @@ func handleChatPostEdit(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		return
 	}
 	ids, names := chatNamesOf(named)
-	if p, err = db.EditChatPost(p.ID, body.Body, ids, names); err != nil {
+	linked, err := db.ChatLinksOf([]*db.ChatPost{p})
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	links, err := chatLinksIn(r, by, body.Body, c, linked[p.ID])
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	if p, err = db.EditChatPost(p.ID, body.Body, ids, names, links...); err != nil {
 		writeChatError(w, err)
 		return
 	}

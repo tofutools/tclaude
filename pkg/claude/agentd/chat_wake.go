@@ -331,6 +331,10 @@ func (m *chatWakeMessage) text() (string, error) {
 	if err != nil {
 		return "", err
 	}
+	links, err := chatLinkViews(m.agent, all)
+	if err != nil {
+		return "", err
+	}
 	var b strings.Builder
 	for i, p := range all {
 		if i > 0 {
@@ -340,7 +344,7 @@ func (m *chatWakeMessage) text() (string, error) {
 			b.WriteString("(deleted)")
 			continue
 		}
-		b.WriteString(p.Body + chatOptionLines(p, m.agent, p.ChannelID))
+		b.WriteString(agent.ChatBodyWithAddresses(p.Body, links[p.ID]) + chatOptionLines(p, m.agent, p.ChannelID))
 		if len(files[p.ID]) > 0 {
 			var names []string
 			for _, f := range files[p.ID] {

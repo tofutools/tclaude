@@ -63,6 +63,7 @@ type chatPosted struct {
 	Mentioned  []chatNamed `json:"mentioned"`
 	Unresolved []string    `json:"unresolved,omitempty"`
 	Files      []chatFile  `json:"files,omitempty"`
+	Channels   []ChatLink  `json:"channels,omitempty"`
 	URL        string      `json:"url,omitempty"`
 	// Wakes are the agents that are told of the post.
 	Wakes []chatWoken `json:"wakes,omitempty"`
@@ -123,13 +124,16 @@ func (p chatPosted) printNames(stdout io.Writer) {
 	if len(names) > 0 {
 		fmt.Fprintf(stdout, "It names %s.\n", strings.Join(names, ", "))
 	}
+	for _, l := range p.Channels {
+		fmt.Fprintf(stdout, "#%s leads to %s.\n", chatLine(l.Text), chatLine(l.Address))
+	}
 	for _, word := range p.Unresolved {
 		if word == "@channel" {
 			fmt.Fprintln(stdout, "@channel names nobody: it takes the permission chat.mention.all.")
 			continue
 		}
 		if word == "@operator" {
-			fmt.Fprintln(stdout, "@operator does not reach the operator here: they are not in this channel. Ask with --ask operator; to a private channel you can invite them.")
+			fmt.Fprintln(stdout, "@operator does not reach the operator here: they are not in this channel. Ask with --ask operator; to a private channel you can add them.")
 			continue
 		}
 		fmt.Fprintf(stdout, "%s names nobody: no agent here has that name, or more than one has. An agent's id works too (@agt_…).\n", chatLine(word))

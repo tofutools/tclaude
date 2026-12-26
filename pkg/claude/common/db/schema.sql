@@ -3076,6 +3076,15 @@ CREATE TABLE agent_notices (
 	marks_conv TEXT NOT NULL DEFAULT ''
 ) STRICT, WITHOUT ROWID;
 
+CREATE TABLE chat_channel_links (
+	post_id    TEXT NOT NULL REFERENCES chat_posts(id) ON DELETE CASCADE,
+	text       TEXT NOT NULL,
+	channel_id TEXT NOT NULL REFERENCES chat_channels(id) ON DELETE CASCADE,
+	PRIMARY KEY(post_id, text)
+) STRICT, WITHOUT ROWID;
+
+CREATE INDEX idx_chat_channel_links_channel ON chat_channel_links(channel_id);
+
 CREATE TABLE chat_admins (
 	channel_id  TEXT NOT NULL REFERENCES chat_channels(id) ON DELETE CASCADE,
 	participant TEXT NOT NULL,

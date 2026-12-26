@@ -140,6 +140,8 @@ type chatPost struct {
 	// Mentions are as they were called then, with the id "channel" for everybody.
 	Mentions []chatNamed `json:"mentions,omitempty"`
 	Files    []chatFile  `json:"files,omitempty"`
+	// Channels are those it names that the reader can read.
+	Channels []ChatLink  `json:"channels,omitempty"`
 	State    *chatThread `json:"state,omitempty"`
 	// Choices are on a question that gives options, Pick on an answer that picks.
 	Choices *chatChoices `json:"choices,omitempty"`
@@ -400,7 +402,7 @@ type chatCreateParams struct {
 	Group string `long:"group" short:"g" optional:"true" help:"Group to make it in; needed only when you are in several"`
 	Descr string `long:"description" short:"d" optional:"true" help:"What the channel is for"`
 	// Private is last but for JSON, and has no short flag.
-	Private bool `long:"private" help:"Only for those who are invited, and the operator"`
+	Private bool `long:"private" help:"Only for those who are let in, and the operator"`
 	JSON    bool `long:"json" help:"Print as JSON"`
 }
 
@@ -731,7 +733,7 @@ func printChatPost(stdout io.Writer, p chatPost) {
 	if p.Title != "" {
 		fmt.Fprintln(stdout, "  "+chatLine(p.Title))
 	}
-	body := chatText(p.Body)
+	body := chatText(ChatBodyWithAddresses(p.Body, p.Channels))
 	if p.DeletedAt != "" {
 		body = "(deleted)"
 	}

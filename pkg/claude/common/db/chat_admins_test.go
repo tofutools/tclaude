@@ -9,7 +9,7 @@ import (
 )
 
 // Who made a channel before there were admins is its first one, if they are in it.
-func TestMigrateV369toV370_TheMakerIsAdmin(t *testing.T) {
+func TestMigrateV370toV371_TheMakerIsAdmin(t *testing.T) {
 	setupTestDB(t)
 	d, err := Open()
 	require.NoError(t, err)
@@ -33,7 +33,7 @@ func TestMigrateV369toV370_TheMakerIsAdmin(t *testing.T) {
 	mustExec(t, d, `DROP TABLE chat_admins`)
 	mustExec(t, d, `DROP TABLE chat_invitations`)
 	mustExec(t, d, `ALTER TABLE chat_channels DROP COLUMN members_version`)
-	require.NoError(t, migrateV369toV370(d))
+	require.NoError(t, migrateV370toV371(d))
 	admins, err := ChatAdmins("")
 	require.NoError(t, err)
 	stored, err := queryRows(d, func(s rowScanner) (id string, err error) { return id, s.Scan(&id) }, `SELECT channel_id FROM chat_admins`)

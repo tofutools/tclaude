@@ -136,7 +136,7 @@ func chatRowsChanged(tx *sql.Tx, query string, args ...any) (bool, error) {
 }
 
 // chatMembersChangedTx notes that somebody came, went or changed standing in the channel.
-// Migration 370 does the same in triggers for the group's members and owners.
+// Migration 371 does the same in triggers for the group's members and owners.
 func chatMembersChangedTx(tx *sql.Tx, channelID string) error {
 	_, err := tx.Exec(`UPDATE chat_channels SET version = version + 1, members_version = members_version + 1 WHERE id = ?`, channelID)
 	return err

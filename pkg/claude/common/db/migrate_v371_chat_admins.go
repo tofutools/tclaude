@@ -2,10 +2,10 @@ package db
 
 import "database/sql"
 
-// migrateV369toV370 adds the admins of a channel, the invitations to one, and
+// migrateV370toV371 adds the admins of a channel, the invitations to one, and
 // members_version, which goes up when somebody comes, goes or changes standing in it. Who
 // made a channel becomes its first admin, if they are in it.
-func migrateV369toV370(d *sql.DB) error {
+func migrateV370toV371(d *sql.DB) error {
 	tx, err := d.Begin()
 	if err != nil {
 		return err
@@ -56,7 +56,7 @@ CREATE TRIGGER chat_owner_left_group AFTER DELETE ON agent_group_owners BEGIN
 		AND NOT EXISTS (SELECT 1 FROM chat_members m WHERE m.channel_id = chat_admins.channel_id AND m.participant = OLD.agent_id AND m.guest = 1);
 	UPDATE chat_channels SET version = version + 1, members_version = members_version + 1 WHERE group_id = OLD.group_id;
 END;
-UPDATE schema_version SET version = 370;`); err != nil {
+UPDATE schema_version SET version = 371;`); err != nil {
 		return err
 	}
 	return tx.Commit()
