@@ -470,6 +470,53 @@ test('a private channel is made with those who are invited', async ({ page }) =>
   await expect(dialog.getByRole('alert')).toBeVisible();
 });
 
+// inMenu picks an entry of the ⋯ at the top of a channel.
+async function inMenu(page, name) {
+  await page.getByRole('button', { name: 'More about this channel' }).click();
+  await page.getByRole('menuitem', { name }).click();
+}
+
+test('a channel is renamed, invited to, archived and opened again', async ({ page }) => {
+  await open(page, 'webshop');
+  await page.getByRole('button', { name: 'New channel' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Name', { exact: true }).fill('trial-run');
+  await dialog.getByLabel(/^Private/).check();
+  await dialog.getByLabel('lead', { exact: true }).check();
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  await expect(channel(page, 'trial-run')).toHaveAttribute('aria-current', 'page');
+
+  await inMenu(page, 'Edit name and description…');
+  await dialog.getByLabel('Name', { exact: true }).fill('trial-two');
+  await dialog.getByLabel('What for').fill('What we try first');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(channel(page, 'trial-two')).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('.chat-description')).toHaveText('What we try first');
+
+  await page.locator('.chat-channel-pane .chat-members-button').click();
+  const members = page.locator('.chat-member');
+  await expect(members).toHaveCount(1);
+  await page.getByRole('button', { name: '＋ Invite' }).click();
+  await dialog.getByLabel(/^perf-audit/).check();
+  await dialog.getByRole('button', { name: 'Invite 1' }).click();
+  await expect(members).toHaveCount(2);
+  await members.filter({ hasText: 'perf-audit' }).locator('.chat-member-row').click();
+  await page.getByRole('button', { name: 'Take out' }).click();
+  await expect(members).toHaveCount(1);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(members).toHaveCount(2);
+  await page.locator('.chat-members .chat-close').click();
+
+  await inMenu(page, 'Archive the channel');
+  await expect(field(page)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Archived channels' }).click();
+  await expect(page.getByRole('group', { name: 'Archived channels' })).toContainText('trial-two');
+  await page.getByRole('button', { name: 'Open it again' }).click();
+  await expect(field(page)).toBeEditable();
+  await expect(page.locator('.chat-group .chat-channel').filter({ hasText: 'trial-two' })).toBeVisible();
+});
+
 test('reading along: off at first, then what the operator is not in, to read only', async ({ page }) => {
   await open(page, 'webshop');
   const along = page.getByRole('switch', { name: /Reading along/ });
@@ -496,7 +543,7 @@ test('reading along: off at first, then what the operator is not in, to read onl
   await expect(page.locator('.chat-group .chat-channel').filter({ hasText: 'release-keys' })).toBeVisible();
   await channel(page, 'release-keys').click();
   await expect(field(page)).toBeEditable();
-  await page.getByRole('button', { name: 'Leave' }).click();
+  await inMenu(page, 'Leave');
   await expect(block).toContainText('You left');
   await expect(block.getByRole('button', { name: 'Join release-keys' })).toBeVisible();
   await page.reload();

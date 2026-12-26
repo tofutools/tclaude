@@ -815,3 +815,35 @@ test('of an answer that was picked only the words are changed', async (t) => {
   assert.deepEqual(saved, ['']);
   await mounted.unmount();
 });
+
+test('a dialog keeps its channel when Back opens another one, and undoes no change of others', async (t) => {
+  const sent = [];
+  const actions = { ...noActions, members: async () => [], editChannel: async ({ id }, change) => { sent.push(['edit', id, change]); }, inviteAll: async ({ id }, agents) => { sent.push(['invite', id, agents.map((agent) => agent.id)]); } };
+  const { harness, listed, snapshot, state, settle, root, mounted } = await setup(t, { actions });
+  const doc = root.ownerDocument;
+  const press = async (text) => { const button = [...doc.querySelectorAll('button')].find((one) => one.textContent.trim() === text); assert.ok(button, `${text} is there`); await harness.act(() => button.click()); await settle(); };
+  await harness.act(() => { snapshot.value = { ...snapshot.value, agents: [...snapshot.value.agents, { agent_id: 'agt_g', title: 'gus', online: true }] }; });
+  const openBugs = async () => { await harness.act(() => state.show({ channel: 'ch_2' })); await settle(); };
+  await openBugs();
+  await press('⋯');
+  await press('Edit name and description…');
+  // Meanwhile somebody renames it, and the operator goes back.
+  listed.rows = [{ ...topic, name: 'errors', version: 2 }, main];
+  await harness.act(() => state.refresh());
+  await harness.act(() => state.restore({ tab: 'chat', selection: 'ch_1' }));
+  await settle();
+  assert.equal(state.open.value.channel, 'ch_1');
+  const what = doc.querySelector('[name="chat-channel-description"]');
+  await harness.act(() => { what.value = 'new'; what.dispatchEvent(new doc.defaultView.Event('input', { bubbles: true })); });
+  await press('Save');
+  await openBugs();
+  await press('⋯');
+  await press('Invite agents…');
+  await harness.act(() => state.restore({ tab: 'chat', selection: 'ch_1' }));
+  await settle();
+  const box = doc.querySelector('[name="chat-channel-invite"]');
+  await harness.act(() => { box.checked = true; box.dispatchEvent(new doc.defaultView.Event('change', { bubbles: true })); });
+  await press('Invite 1');
+  assert.deepEqual(sent, [['edit', 'ch_2', { description: 'new' }], ['invite', 'ch_2', ['agt_g']]]);
+  await mounted.unmount();
+});

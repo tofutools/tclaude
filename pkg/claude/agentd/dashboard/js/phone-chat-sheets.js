@@ -5,9 +5,10 @@ import { h } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { AgentsContext, agentsById } from './chat-tab-agents.js';
+import { allowedIn, EditFields, InviteFields, inviteText, useEdit, useInvite } from './chat-tab-manage.js';
 import { MembersList, useMembers, withWriters } from './chat-tab-members.js';
 import { threadsItem } from './chat-tab-threads.js';
-import { authorName, canDelete, canEdit, chatLocation, clockTime, isDirect, canWrite, postTitle, wordsOf } from './chat-tab-model.js';
+import { authorName, canDelete, canEdit, chatLocation, clockTime, isDirect, postTitle, wordsOf } from './chat-tab-model.js';
 import { postText } from './chat-tab-drafts.js';
 import { channelFacts } from './chat-tab-panes.js';
 import { ChatTextarea } from './chat-tab-textarea.js';
@@ -92,12 +93,46 @@ export function openPostMenu({ post, channel, onThread, writing, actions }) {
   openPhoneSheet({ label: 'Post', Body: PostMenu, props: { post, entries: postEntries({ post, channel, onThread, writing, actions, edit }) } });
 }
 
+// FormSheet is a form of chat-tab-manage.js in a sheet, with its buttons.
+function FormSheet({ title, form, dirty, what, save, focusRef, close, children }) {
+  useEffect(() => { focusRef?.current?.focus(); }, []);
+  const guard = useDraftGuard(dirty, form.busy, () => focusRef?.current);
+  return html`<div class="phone-chat-form">
+    <${SheetTitle}>${title}<//>
+    ${children}
+    ${form.error && html`<div class="ui-error" role="alert">${form.error}</div>`}
+    ${guard.asking ? html`<${DiscardAsk} what=${what} guard=${guard} close=${close} />`
+      : html`<${ButtonRow} buttons=${[
+        { key: 'cancel', label: 'Cancel', disabled: form.busy, onClick: () => requestClosePhoneSheet() },
+        { key: 'save', label: save, tone: 'pri', disabled: form.busy || !form.ready, onClick: form.submit },
+      ]} />`}
+  </div>`;
+}
+
+function EditChannelSheet({ channel, snapshot, actions, close }) {
+  const can = allowedIn(channel, snapshot.value);
+  const first = useRef(null);
+  const edit = useEdit({ channel, can, actions, onDone: close });
+  return html`<${FormSheet} title=${`Edit ${channel.name}`} form=${edit} dirty=${edit.dirty} what="this change" save=${edit.busy ? 'Saving…' : 'Save'} focusRef=${first} close=${close}>
+    <${EditFields} edit=${edit} can=${can} nameRef=${first} /><//>`;
+}
+
+// Nothing takes the focus here: the keyboard would cover the agents.
+function InviteSheet({ channel, snapshot, actions, close }) {
+  const invite = useInvite({ channel, actions, onDone: close });
+  return html`<${FormSheet} title=${`Invite to ${channel.name}`} form=${invite} dirty=${invite.ready} what="this choice" save=${inviteText(invite)} close=${close}>
+    <${InviteFields} invite=${invite} channel=${channel} snapshot=${snapshot.value} actions=${actions} /><//>`;
+}
+
 // ChannelSheet is what a channel is, and who is in it with what they do. posts are the
 // loaded ones, for those who wrote and are gone. inThread are those of the open thread.
 function ChannelSheet({ channel, snapshot, boxes, posts, inThread = null, actions, onOpen, onThreads, close }) {
   const agents = agentsById(snapshot.value);
-  const members = withWriters(useMembers({ channel, snapshot: snapshot.value, load: actions.members }), posts, agents);
+  const members = withWriters(useMembers({ channel, snapshot: snapshot.value, load: actions.members, at: actions.membersAt?.value }), posts, agents);
   const [query, setQuery] = useState('');
+  const can = allowedIn(channel, snapshot.value);
+  // A form takes this sheet's place, for Back's sake as the agent's menu does.
+  const form = (label, Body) => () => openPhoneSheet({ label, Body, props: { channel, snapshot, actions } });
   const act = (run) => () => { close(); void run(channel); };
   // The terminal is no sheet, so this one closes. The agent's menu is one, and takes this
   // one's place with its history step: closing first would break Back (phone-agent-menu.js).
@@ -107,9 +142,17 @@ function ChannelSheet({ channel, snapshot, boxes, posts, inThread = null, action
     <${SheetTitle}>${channel.name}<//>
     <p class="phone-sheet-meta">${channelFacts(channel, snapshot.value)}</p>
     ${channel.description && html`<p>${channel.description}</p>`}
-    <${ButtonRow} buttons=${[{ key: 'threads', label: '☰ Threads in the channel', onClick: () => { close(); onThreads(threadsItem({ in: channel.id })); } }]} />
-    <${MembersList} parts=${parts} group=${channel.group || ''} boxes=${boxes} query=${query} setQuery=${setQuery} actions=${{ ...actions, terminal }} onOpen=${(id) => { close(); onOpen(id); }} />
-    ${canWrite(channel) && html`<${ButtonRow} buttons=${[{ key: 'leave', label: 'Leave the channel', tone: 'no', onClick: act(actions.leave) }]} />`}
+    <${ButtonRow} buttons=${[
+      { key: 'threads', label: '☰ Threads', onClick: () => { close(); onThreads(threadsItem({ in: channel.id })); } },
+      can.invite && { key: 'invite', label: '＋ Invite', onClick: form('Invite agents', InviteSheet) },
+      can.edit && { key: 'edit', label: '✎ Edit', onClick: form('Edit the channel', EditChannelSheet) },
+    ].filter(Boolean)} />
+    <${MembersList} parts=${parts} group=${channel.group || ''} boxes=${boxes} query=${query} setQuery=${setQuery} onTakeOut=${can.invite ? (member) => actions.takeOut(channel, member) : null} actions=${{ ...actions, terminal }} onOpen=${(id) => { close(); onOpen(id); }} />
+    ${(can.archive || can.reopen || can.leave) && html`<${ButtonRow} buttons=${[
+      can.archive && { key: 'archive', label: 'Archive', onClick: act(actions.archive) },
+      can.reopen && { key: 'reopen', label: 'Open it again', tone: 'pri', onClick: act(actions.reopen) },
+      can.leave && { key: 'leave', label: 'Leave', tone: 'no', onClick: act(actions.leave) },
+    ].filter(Boolean)} />`}
     ${channel.along && !channel.read_only && channel.along !== 'direct' && html`<${ButtonRow} buttons=${[{ key: 'join', label: 'Join', tone: 'pri', onClick: act(actions.join) }]} />`}
   </div><//>`;
 }

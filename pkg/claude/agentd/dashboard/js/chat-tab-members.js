@@ -33,7 +33,8 @@ export function writersOf(posts) {
 // useMembers are the agents of a channel. A direct message has the other one, an open
 // channel its group's and the guests that the daemon knows of, asked for when it is
 // opened. Of a private one the daemon says it, again with each change.
-export function useMembers({ channel, snapshot, load }) {
+// at is another reason to ask again (actions.membersAt).
+export function useMembers({ channel, snapshot, load, at = 0 }) {
   const [stored, setStored] = useState({ of: '', members: [] });
   const asks = !!load && !!channel?.version && !directWith(channel.address);
   const id = channel?.id || '';
@@ -45,7 +46,7 @@ export function useMembers({ channel, snapshot, load }) {
     const ask = () => load(id).then((members) => { if (live) setStored({ of: id, members }); }, () => { if (live) timer = setTimeout(ask, AGAIN_MS); });
     void ask();
     return () => { live = false; clearTimeout(timer); };
-  }, [asks, id, version]);
+  }, [asks, id, version, at]);
   if (!channel) return [];
   const roster = groupMembers(snapshot, channel.group);
   const role = (agent) => roster.find((member) => member.agent_id === agent)?.role || '';
@@ -67,7 +68,7 @@ export function membersShown(members, agents, query) {
       || a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }));
 }
 
-function Member({ member, group, box, limit, open, onToggle, onOpen, actions }) {
+function Member({ member, group, box, limit, open, onToggle, onOpen, onTakeOut, actions }) {
   const { id, name, role, agent, status } = member;
   const act = (run) => () => { onToggle(); void run(); };
   return html`<li class="chat-member"><button data-ui-exempt type="button" class="chat-member-row" aria-expanded=${open} onClick=${onToggle}>
@@ -82,6 +83,7 @@ function Member({ member, group, box, limit, open, onToggle, onOpen, actions }) 
       ${agent && !agent.online && !agent.waking && html`<${Button} size="sm" onClick=${act(() => actions.startNow({ id, name }))}>Start<//>`}
       ${agent && html`<${Button} size="sm" onClick=${act(() => (actions.agentMenu ? actions.agentMenu({ agentId: id, name }) : actions.showInGroups(agent, group)))}>${actions.agentMenu ? 'More…' : 'Show in Groups'}<//>`}
       <${Button} size="sm" onClick=${act(() => actions.copyId(id))}>Copy id<//>
+      ${onTakeOut && member.invited && html`<${Button} size="sm" variant="danger" title="Take out of this channel" onClick=${act(() => onTakeOut(member))}>Take out<//>`}
     </div>`}
   </li>`;
 }
@@ -93,8 +95,8 @@ export function MembersButton({ writing }) {
 
 // MembersList shows parts: [{ key, title, members }], the thread's before the
 // channel's, and a field that finds in them. group is the group whose rows "Show in
-// Groups" goes to; with actions.agentMenu (a phone) the agent's menu is there instead.
-export function MembersList({ parts, group, boxes, query, setQuery, onOpen, actions }) {
+// Groups" goes to, and onTakeOut takes one out who was invited; with actions.agentMenu (a phone) the agent's menu is there instead.
+export function MembersList({ parts, group, boxes, query, setQuery, onOpen, onTakeOut = null, actions }) {
   const agents = useContext(AgentsContext);
   const [open, setOpen] = useState('');
   const shown = parts.map((part) => ({ ...part, members: membersShown(part.members, agents, query) }));
@@ -104,7 +106,7 @@ export function MembersList({ parts, group, boxes, query, setQuery, onOpen, acti
       ${shown.map((part) => html`<div class="chat-members-part" key=${part.key}>
         ${shown.length > 1 && html`<h3 class="ui-eyebrow">${part.title} <small>${part.members.length}</small></h3>`}
         <ul>${part.members.map((member) => { const key = `${part.key} ${member.id}`; return html`<${Member} key=${member.id} member=${member} group=${group} box=${boxes.by[member.id]} limit=${boxes.limit}
-          open=${open === key} onToggle=${() => setOpen(open === key ? '' : key)} onOpen=${onOpen} actions=${actions} />`; })}</ul>
+          open=${open === key} onToggle=${() => setOpen(open === key ? '' : key)} onOpen=${onOpen} onTakeOut=${part.key === 'channel' ? onTakeOut : null} actions=${actions} />`; })}</ul>
         ${!part.members.length && html`<p class="ui-empty chat-none">${query.trim() ? 'Nobody here goes by that.' : 'No agents here.'}</p>`}
       </div>`)}
     </div>`;
@@ -117,7 +119,7 @@ export function withWriters(members, posts, agents) {
 }
 
 // MembersPanel is that at the right of the panes.
-export function MembersPanel({ focusNow, onFocused, onClose, ...rest }) {
+export function MembersPanel({ focusNow, onFocused, onClose, onInvite = null, ...rest }) {
   const [query, setQuery] = useState('');
   const root = useRef(null);
   // Once: the next channel's panel leaves the focus where it is.
@@ -132,7 +134,7 @@ export function MembersPanel({ focusNow, onFocused, onClose, ...rest }) {
     if (query) setQuery(''); else onClose();
   };
   return html`<aside ref=${root} class="chat-pane chat-members" aria-label="Members" onKeyDown=${onKeyDown}>
-    <div class="chat-head"><h2 class="chat-title">Members</h2><${Button} size="sm" class="chat-close" onClick=${onClose} aria-label="Hide the members" title="Hide the members (Esc)">✕<//></div>
+    <div class="chat-head"><h2 class="chat-title">Members</h2>${onInvite && html`<${Button} size="sm" class="chat-invite" onClick=${onInvite}>＋ Invite<//>`}<${Button} size="sm" class="chat-close" onClick=${onClose} aria-label="Hide the members" title="Hide the members (Esc)">✕<//></div>
     <${MembersList} ...${rest} query=${query} setQuery=${setQuery} />
   </aside>`;
 }
