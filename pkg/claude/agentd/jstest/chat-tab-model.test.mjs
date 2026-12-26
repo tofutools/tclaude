@@ -158,3 +158,10 @@ test('a retired agent is last, however well it matches, also one that was writte
   });
   assert.deepEqual(jumpIn(index, 'check').map(({ name, hint }) => [name, hint]), [['the-check', 'web'], ['check', 'retired'], ['checks', 'retired']]);
 });
+
+test('a role that an agent has in several groups is said once', () => {
+  const agents = [{ agent_id: 'agt_l', title: 'lena', groups: ['web', 'data'] }];
+  const groups = [{ name: 'web', members: [{ agent_id: 'agt_l', role: 'lead' }] }, { name: 'data', members: [{ agent_id: 'agt_l', role: 'lead' }] }, { name: 'ops', members: [{ agent_id: 'agt_l', role: 'tester' }] }];
+  const [found] = jumpIn(jumpIndex({ channels: [], agents, groups }), 'lena');
+  assert.equal(found.hint, 'web, data, lead, tester');
+});
