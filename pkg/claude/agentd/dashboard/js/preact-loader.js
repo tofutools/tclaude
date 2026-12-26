@@ -840,9 +840,10 @@ const chatDescriptor = createIslandDescriptor({
     const liveModule = import('./chat-tab-live.js');
     const dashboardStateModule = import('./snapshot-store.js');
     const prefsModule = import('./prefs.js');
+    const filterModule = import('./chat-tab-filter.js');
     const openSpawn = async (options) => (await import('./agent-spawn-controller.js')).openAgentSpawnModal(options);
     const [{ mountChatTab }, { createChatState }, { createChatAPI }, { createChatActions }, { createChatLive }, { dashboardState }, { dashPrefs }, { createClosed }] = await Promise.all([
-      islandModule, stateModule, apiModule, actionsModule, liveModule, dashboardStateModule, prefsModule, import('./chat-tab-filter.js'),
+      islandModule, stateModule, apiModule, actionsModule, liveModule, dashboardStateModule, prefsModule, filterModule,
     ]);
     const LAST = 'tclaude.dash.chat.channel';
     const live = createChatLive({ onChange: (news) => state.changed(news) });
@@ -870,9 +871,11 @@ const phoneChatDescriptor = createIslandDescriptor({
     const actionsModule = import('./chat-tab-actions.js');
     const liveModule = import('./chat-tab-live.js');
     const dashboardStateModule = import('./snapshot-store.js');
+    const prefsModule = import('./prefs.js');
+    const filterModule = import('./chat-tab-filter.js');
     const openSpawn = ({ groupName, from }) => openPhoneSpawn({ group: groupName, from });
     const [{ mountPhoneChat }, { createChatState }, { createChatAPI }, { createChatActions }, { createChatLive }, { dashboardState }, { dashPrefs }, { createClosed }] = await Promise.all([
-      islandModule, stateModule, apiModule, actionsModule, liveModule, dashboardStateModule, import('./prefs.js'), import('./chat-tab-filter.js'),
+      islandModule, stateModule, apiModule, actionsModule, liveModule, dashboardStateModule, prefsModule, filterModule,
     ]);
     const live = createChatLive({ onChange: (news) => state.changed(news) });
     const api = createChatAPI();
