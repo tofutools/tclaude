@@ -25,7 +25,7 @@ async function setup(t, dones) {
   const act = async (run) => { await harness.act(run); await harness.act(async () => { for (let i = 0; i < 40; i += 1) await Promise.resolve(); }); };
   const button = (n, text) => [...root.querySelectorAll(`article[data-post="po_${n}"] button`)].find((one) => one.textContent.trim() === text);
   // show is what the daemon answers: these posts, of n, with what is different in them.
-  const show = (item, posts) => act(() => harness.signals.batch(() => { filter.value = item; view.value = { ...now([]), posts: posts.map(([n, done, more]) => ({ ...post(n, done), ...more })) }; }));
+  const show = (item, posts, more = {}) => act(() => harness.signals.batch(() => { filter.value = item; view.value = { ...now([]), ...more, posts: posts.map(([n, done, more]) => ({ ...post(n, done), ...more })) }; }));
   const thread = (n, done) => act(() => { open.value = n ? post(n, done) : null; });
   return { thread, harness, mounted, root, news, show, act, button, set: (which) => act(() => { view.value = now(which); }), focused: () => harness.document.activeElement };
 }
@@ -168,6 +168,40 @@ test('the note at the top of the channel leaves out what is in done threads', as
   assert.equal(newsInThreads({ posts: 0, named: 0, quiet }), null);
   assert.deepEqual(unreadOf({ posts: 0, named: 0, quiet }), { isNew: false, named: 0, text: '' });
   assert.deepEqual(newsInThreads({ posts: 1, named: 1, threads: { po_2: { named: 1, last_seq: 4 } }, quiet }), { next: 'po_2', text: '1 new for you', where: 'in a thread' });
+});
+
+test('the channel goes to the post as its thread opens, and not when a page with it is loaded later', async (t) => {
+  const { harness, root, act, show, thread, mounted } = await setup(t, [false]);
+  const upTo = (first) => Array.from({ length: 15 - first }, (_, index) => [first + index, false]);
+  await show('', upTo(5), { older: true });
+  // Rows of 60 in a view of 200.
+  const box = root.querySelector('.chat-scroll');
+  const rows = () => [...root.querySelectorAll('[data-post]')];
+  const proto = harness.window.Element.prototype;
+  const was = proto.getBoundingClientRect;
+  t.after(() => { proto.getBoundingClientRect = was; });
+  proto.getBoundingClientRect = function rect() {
+    const top = this.matches('[data-post]') ? rows().indexOf(this) * 60 - box.scrollTop : 0;
+    const height = this.matches('[data-post]') ? 60 : 200;
+    return { top, height, bottom: top + height, left: 0, right: 0, width: 0 };
+  };
+  Object.defineProperty(box, 'clientHeight', { get: () => 200 });
+  Object.defineProperty(box, 'scrollHeight', { get: () => rows().length * 60 });
+  const topOf = (n) => root.querySelector(`[data-post="po_${n}"]`).getBoundingClientRect().top;
+  const scrollTo = (top) => act(() => { harness.fireEvent(box, 'keydown'); box.scrollTop = top; harness.fireEvent(box, 'scroll'); });
+  await scrollTo(130);
+  const at = topOf(8);
+  await thread(2, false);
+  assert.equal(topOf(8), at, 'it is not loaded: the channel stays');
+  await show('', upTo(1));
+  assert.equal(topOf(8), at, 'loaded now, while one reads here');
+  await thread(1, false);
+  assert.ok(topOf(1) >= 0 && topOf(1) < 200, 'opened: it is in view');
+  await scrollTo(400);
+  const last = topOf(9);
+  await show('', upTo(1));
+  assert.equal(topOf(9), last, 'scrolled away since');
+  await mounted.unmount();
 });
 
 test('the top of a channel says how many threads are open', async (t) => {
