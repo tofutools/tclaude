@@ -231,6 +231,38 @@ test('Enter takes a name that is typed whole, and the next one sends', async ({ 
   await expect(page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'Only once,' })).toHaveCount(1);
 });
 
+test('names alone are not sent: the field says why and keeps them, and a post has its menu', async ({ page }) => {
+  await open(page, 'webshop');
+  const composer = page.locator('.chat-channel-pane .chat-composer');
+  const hint = composer.locator('.chat-refused');
+  await composer.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(hint).toHaveText('Write something first');
+  await field(page).fill('@perf-audit @lead ');
+  await page.keyboard.press('Control+Enter');
+  await expect(hint).toHaveText('Add a message to @perf-audit, @lead');
+  await written(field(page)).toBe('@perf-audit @lead ');
+  await expect(hint).toBeEmpty();
+  const answer = await page.evaluate(async () => {
+    const said = await fetch('/v1/chat/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ channel: 'ch:webshop/main', body: '@perf-audit' }) });
+    return { status: said.status, text: await said.text() };
+  });
+  expect(answer.status).toBe(400);
+  expect(answer.text).toContain('nothing but @perf-audit');
+
+  await field(page).fill('@perf-audit a post with a menu');
+  await page.keyboard.press('Control+Enter');
+  const mine = page.locator('.chat-channel-pane .chat-post', { hasText: 'a post with a menu' });
+  await mine.locator('.chat-text').click({ button: 'right', position: { x: 160, y: 8 } });
+  const menu = page.locator('.chat-post-menu');
+  await expect(menu.getByRole('menuitem', { name: 'Mark done' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await mine.locator('.chat-text').click({ button: 'right', position: { x: 160, y: 8 } });
+  await menu.getByRole('menuitem', { name: 'Delete…' }).click();
+  await page.getByRole('button', { name: 'Delete', exact: true }).last().click();
+  await expect(mine).toHaveCount(0);
+});
+
 test('a block of code, a list and a quote are drawn while one writes, and sent as Markdown', async ({ page }) => {
   await open(page, 'design');
   const box = field(page);

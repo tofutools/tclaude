@@ -335,7 +335,12 @@ button.chat-reaction:hover { background: var(--ui-bg-hover); }
 .chat-file small { color: var(--ui-muted); }
 
 /* Writing */
-.chat-composer { flex: none; margin: 0 16px 14px; padding: 8px 10px; border: 1px solid var(--chat-line); border-radius: 6px; background: var(--ui-field-bg); display: flex; flex-direction: column; gap: 7px; }
+.chat-composer { position: relative; flex: none; margin: 0 16px 14px; padding: 8px 10px; border: 1px solid var(--chat-line); border-radius: 6px; background: var(--ui-field-bg); display: flex; flex-direction: column; gap: 7px; }
+/* Why nothing was sent (chat-tab-nothing.js): over the field, so that nothing moves. */
+.chat-refused { position: absolute; right: 8px; bottom: calc(100% + 6px); z-index: 2; pointer-events: none; }
+.chat-refused span { display: block; padding: 4px 10px; border: 1px solid var(--chat-you); border-radius: 6px; background: var(--ui-card-bg); color: var(--ui-warn-text); font-size: 12.5px; }
+.phone-chat-edit { position: relative; }
+.phone-chat-edit .chat-refused { top: 0; right: 0; bottom: auto; }
 .chat-composer:focus-within { border-color: var(--ui-focus); }
 .chat-edit { margin: 2px 0 6px; }
 .chat-textarea { position: relative; }

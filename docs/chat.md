@@ -807,6 +807,8 @@ new question is both, and counts once.
   its thread. Esc closes it. With Config → **Chat** → **Click a post to open its thread**
   a click anywhere on a post in a channel does too. Links, buttons, names, files and
   options keep their own click, and marking text or double-clicking a word opens nothing.
+- A post says something: blanks, or names alone such as a bare `@lead`, are not sent. The field
+  says so for a moment and keeps what is in it. A file is enough. An agent's post is refused the same way.
 - With the pointer on a post its buttons are on its bottom line, right after the replies: react,
   *Edit*, *Delete*, *Mark done* and so on. On a long post they stay at the end of what is in view,
   and in a narrow pane they are signs.

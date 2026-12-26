@@ -1,0 +1,425 @@
+[
+ {
+  "text": "",
+  "names": [],
+  "nothing": true,
+  "named": []
+ },
+ {
+  "text": "  \n\t\n ",
+  "names": [],
+  "nothing": true,
+  "named": []
+ },
+ {
+  "text": "​﻿ ",
+  "names": [],
+  "nothing": true,
+  "named": []
+ },
+ {
+  "text": " ",
+  "names": [],
+  "nothing": true,
+  "named": []
+ },
+ {
+  "text": "@lead",
+  "names": [
+   "lead"
+  ],
+  "nothing": true,
+  "named": [
+   "@lead"
+  ]
+ },
+ {
+  "text": " @Lead ",
+  "names": [
+   "lead"
+  ],
+  "nothing": true,
+  "named": [
+   "@Lead"
+  ]
+ },
+ {
+  "text": "@lead, @shop-tests\n@operator",
+  "names": [
+   "lead",
+   "shop-tests"
+  ],
+  "nothing": true,
+  "named": [
+   "@lead",
+   "@shop-tests",
+   "@operator"
+  ]
+ },
+ {
+  "text": "@channel:",
+  "names": [],
+  "nothing": true,
+  "named": [
+   "@channel"
+  ]
+ },
+ {
+  "text": "@webshop",
+  "names": [],
+  "nothing": true,
+  "named": [
+   "@webshop"
+  ]
+ },
+ {
+  "text": "@agt_a5f8",
+  "names": [],
+  "nothing": true,
+  "named": [
+   "@agt_a5f8"
+  ]
+ },
+ {
+  "text": "@Ann Lee @lead;",
+  "names": [
+   "Ann",
+   "Ann Lee",
+   "lead"
+  ],
+  "nothing": true,
+  "named": [
+   "@Ann Lee",
+   "@lead"
+  ]
+ },
+ {
+  "text": "@lead @lead",
+  "names": [
+   "lead"
+  ],
+  "nothing": true,
+  "named": [
+   "@lead"
+  ]
+ },
+ {
+  "text": "@Åsa",
+  "names": [
+   "åsa"
+  ],
+  "nothing": true,
+  "named": [
+   "@Åsa"
+  ]
+ },
+ {
+  "text": "- ",
+  "names": [],
+  "nothing": true,
+  "named": []
+ },
+ {
+  "text": "* \n* ",
+  "names": [],
+  "nothing": true,
+  "named": []
+ },
+ {
+  "text": "1. ",
+  "names": [],
+  "nothing": true,
+  "named": []
+ },
+ {
+  "text": "- [ ] ",
+  "names": [],
+  "nothing": true,
+  "named": []
+ },
+ {
+  "text": "> ",
+  "names": [],
+  "nothing": true,
+  "named": []
+ },
+ {
+  "text": ">> ",
+  "names": [],
+  "nothing": true,
+  "named": []
+ },
+ {
+  "text": "> - ",
+  "names": [],
+  "nothing": true,
+  "named": []
+ },
+ {
+  "text": "# ",
+  "names": [],
+  "nothing": true,
+  "named": []
+ },
+ {
+  "text": "```\n\n```",
+  "names": [],
+  "nothing": true,
+  "named": []
+ },
+ {
+  "text": "```go\n```",
+  "names": [],
+  "nothing": true,
+  "named": []
+ },
+ {
+  "text": "~~~",
+  "names": [],
+  "nothing": true,
+  "named": []
+ },
+ {
+  "text": "- @lead",
+  "names": [
+   "lead"
+  ],
+  "nothing": true,
+  "named": [
+   "@lead"
+  ]
+ },
+ {
+  "text": "> @lead\n\n",
+  "names": [
+   "lead"
+  ],
+  "nothing": true,
+  "named": [
+   "@lead"
+  ]
+ },
+ {
+  "text": "@",
+  "names": [],
+  "nothing": false,
+  "named": []
+ },
+ {
+  "text": "hi",
+  "names": [
+   "lead"
+  ],
+  "nothing": false,
+  "named": []
+ },
+ {
+  "text": "@lead hi",
+  "names": [
+   "lead"
+  ],
+  "nothing": false,
+  "named": []
+ },
+ {
+  "text": "?",
+  "names": [
+   "lead"
+  ],
+  "nothing": false,
+  "named": []
+ },
+ {
+  "text": "@lead ?",
+  "names": [
+   "lead"
+  ],
+  "nothing": false,
+  "named": []
+ },
+ {
+  "text": "👍",
+  "names": [
+   "lead"
+  ],
+  "nothing": false,
+  "named": []
+ },
+ {
+  "text": "@lead 👍",
+  "names": [
+   "lead"
+  ],
+  "nothing": false,
+  "named": []
+ },
+ {
+  "text": "👨‍👩‍👧",
+  "names": [
+   "lead"
+  ],
+  "nothing": false,
+  "named": []
+ },
+ {
+  "text": "https://example.org",
+  "names": [
+   "lead"
+  ],
+  "nothing": false,
+  "named": []
+ },
+ {
+  "text": "#webshop",
+  "names": [
+   "lead"
+  ],
+  "nothing": false,
+  "named": []
+ },
+ {
+  "text": "tk_403eaa9b",
+  "names": [
+   "lead"
+  ],
+  "nothing": false,
+  "named": []
+ },
+ {
+  "text": "po_1",
+  "names": [
+   "lead"
+  ],
+  "nothing": false,
+  "named": []
+ },
+ {
+  "text": "1",
+  "names": [
+   "lead"
+  ],
+  "nothing": false,
+  "named": []
+ },
+ {
+  "text": "-1",
+  "names": [
+   "lead"
+  ],
+  "nothing": false,
+  "named": []
+ },
+ {
+  "text": "...",
+  "names": [
+   "lead"
+  ],
+  "nothing": false,
+  "named": []
+ },
+ {
+  "text": "@lead's",
+  "names": [
+   "lead"
+  ],
+  "nothing": false,
+  "named": []
+ },
+ {
+  "text": "a@lead",
+  "names": [
+   "lead"
+  ],
+  "nothing": false,
+  "named": []
+ },
+ {
+  "text": "`@lead`",
+  "names": [
+   "lead"
+  ],
+  "nothing": false,
+  "named": []
+ },
+ {
+  "text": "```\nx\n```",
+  "names": [
+   "lead"
+  ],
+  "nothing": false,
+  "named": []
+ },
+ {
+  "text": "- x",
+  "names": [
+   "lead"
+  ],
+  "nothing": false,
+  "named": []
+ },
+ {
+  "text": "> x",
+  "names": [
+   "lead"
+  ],
+  "nothing": false,
+  "named": []
+ },
+ {
+  "text": "# x",
+  "names": [
+   "lead"
+  ],
+  "nothing": false,
+  "named": []
+ },
+ {
+  "text": "@Ann Lee",
+  "names": [
+   "lead"
+  ],
+  "nothing": false,
+  "named": []
+ },
+ {
+  "text": ":*",
+  "names": [
+   "lead"
+  ],
+  "nothing": false,
+  "named": []
+ },
+ {
+  "text": ":)",
+  "names": [
+   "lead"
+  ],
+  "nothing": false,
+  "named": []
+ },
+ {
+  "text": "@types/node",
+  "names": [
+   "lead"
+  ],
+  "nothing": false,
+  "named": []
+ },
+ {
+  "text": "0",
+  "names": [
+   "lead"
+  ],
+  "nothing": false,
+  "named": []
+ },
+ {
+  "text": "@lead and @ann",
+  "names": [
+   "lead",
+   "ann"
+  ],
+  "nothing": false,
+  "named": []
+ }
+]
