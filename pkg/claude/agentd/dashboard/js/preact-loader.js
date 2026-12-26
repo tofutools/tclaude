@@ -869,7 +869,7 @@ const phoneChatDescriptor = createIslandDescriptor({
     const live = createChatLive({ onChange: (news) => state.changed(news) });
     const api = createChatAPI();
     const state = createChatState({
-      api, live,
+      api, live, home: true,
       announce: (location, correction) => document.dispatchEvent(new CustomEvent('tclaude:navigated', { detail: { location, correction } })),
     });
     return {

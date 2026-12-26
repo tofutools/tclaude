@@ -2,7 +2,7 @@
 // touched and held, a post's text while it is changed, and who is in a channel.
 
 import { h } from 'preact';
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { authorName, canDelete, canEdit, chatLocation, clockTime, directAddress, isDirect, canWrite, postTitle } from './chat-tab-model.js';
 import { postText } from './chat-tab-drafts.js';
@@ -56,6 +56,8 @@ function EditSheet({ post, people, actions, close }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const box = useRef(null);
+  // After the sheet has given the focus to its first button.
+  useEffect(() => { box.current?.focus(); }, []);
   const guard = useDraftGuard(postText(text) !== post.body, busy, () => box.current);
   const save = async () => {
     if (postText(text) === post.body) { close(); return; }

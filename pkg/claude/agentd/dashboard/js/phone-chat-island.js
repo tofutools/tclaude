@@ -118,18 +118,27 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
   const members = isDirect(opened) ? [other].filter(Boolean) : groupMembers(snapshot.value, opened?.group);
   const writing = { actions, drafts, members, people: peopleOf(members), phone: true };
   const open = (id) => state.show({ channel: id });
+  // What a dialog leads to opens when the dialog has gone: until then it is a step
+  // of its own for Back.
+  const next = useRef('');
+  useEffect(() => {
+    if (making || !next.current) return;
+    open(next.current);
+    next.current = '';
+  }, [making]);
   const onThread = (post) => state.show({ channel, thread: post });
   const up = !!active.value;
   return html`<div class="chat-tab phone-chat" data-view=${thread ? 'thread' : channel ? 'channel' : state.page.value === CHAT_WAITING ? 'waiting' : 'list'}>
+    <${ChatHome} state=${state} snapshot=${snapshot.value} online=${online} prefs=${prefs} hidden=${!!feed || state.page.value === CHAT_WAITING} onOpen=${open} onJoin=${actions.join}
+      onNewDirect=${() => setMaking('direct')} onNewChannel=${() => setMaking('channel')} />
     ${feed ? html`<${ChannelScreen} key=${ownKey(opened) || channel} state=${state} channel=${opened} feed=${feed} snapshot=${snapshot} online=${online} writing=${writing} members=${members}
         active=${up} covered=${!!thread} onThread=${onThread} onOpen=${open} />`
       : state.page.value === CHAT_WAITING ? html`<${WaitingScreen} state=${state} active=${up} />`
-      : html`<${ChatHome} state=${state} snapshot=${snapshot.value} online=${online} prefs=${prefs} onOpen=${open} onJoin=${actions.join}
-          onNewDirect=${() => setMaking('direct')} onNewChannel=${() => setMaking('channel')} />`}
+      : null}
     ${threadFeed && html`<${ThreadScreen} key=${thread} state=${state} channel=${opened} feed=${threadFeed} writing=${writing} active=${up} />`}
     ${making === 'direct' && html`<${AgentPickerDialog} descriptor=${{ title: 'New direct message' }} snapshot=${snapshot.value} onClose=${() => setMaking('')}
-      onChoose=${(agent) => { setMaking(''); open(directAddress(agent)); }} />`}
-    ${making === 'channel' && html`<${NewChannelDialog} snapshot=${snapshot.value} onCreate=${actions.createChannel} onClose=${() => setMaking('')} />`}
+      onChoose=${(agent) => { next.current = directAddress(agent); setMaking(''); }} />`}
+    ${making === 'channel' && html`<${NewChannelDialog} snapshot=${snapshot.value} onCreate=${(form) => actions.createChannel(form, (id) => { next.current = id; })} onClose=${() => setMaking('')} />`}
   </div>`;
 }
 
@@ -137,8 +146,6 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
 const ALWAYS_NARROW = { matches: true, addEventListener() {}, removeEventListener() {} };
 
 export function mountPhoneChat({ state, dashboard, doc = document, registerCleanup, ...rest }) {
-  // The bare tab is Home, not the first channel.
-  state.show({ page: CHAT_LIST }, { silent: true });
   // Chat in the bar, while the chat is on screen, goes to Home.
   const onAgain = (event) => { if (event.detail?.tab === 'chat' && !tabCovered.peek()) state.leave(); };
   doc.addEventListener('tclaude:tab-reselected', onAgain);

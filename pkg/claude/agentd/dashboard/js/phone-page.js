@@ -35,7 +35,7 @@ import { useLayoutEffect, useRef } from 'preact/hooks';
 export const phonePage = signal(null);
 
 // tabCovered is whether something of the shell's own lies over the tab: Now,
-// Board, a desktop-only page or a docked terminal. The shell sets it.
+// Board, a desktop-only page, an agent's page or a docked terminal. The shell sets it.
 export const tabCovered = signal(false);
 
 // pageKey is what identifies a page's look: its title, whether it hides the

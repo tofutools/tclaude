@@ -43,7 +43,7 @@ import { remoteNodeID } from './fleet-model.js';
 import { navBadge, navShown, terminalDock } from './phone-nav-toggle.js';
 import { Chevron } from './chevron-icon.js';
 import { STEWARD_FAB_SLOTS, StewardFab } from './phone-steward.js';
-import { PhoneLivePage, closePhoneLivePage, installPhonePageOpener } from './phone-live-page.js';
+import { PhoneLivePage, closePhoneLivePage, installPhonePageOpener, phoneLivePage } from './phone-live-page.js';
 
 // A page's ⋯ opens the terminal of the agent that showed it, as Mail opens a
 // sender's (a docked terminal, phone-terminal-island.js).
@@ -197,7 +197,7 @@ export function PhoneShell({ shell, state, actions, boardSource, fetchImpl = glo
     shell.view.value = null;
   }, [activeTab]);
   // Before the paint: what is covered is not read (the chat).
-  const coversTab = !!covering || !!docked;
+  const coversTab = !!covering || !!docked || !!phoneLivePage.value;
   useLayoutEffect(() => { tabCovered.value = coversTab; }, [coversTab]);
   useEffect(() => {
     const root = document.documentElement;

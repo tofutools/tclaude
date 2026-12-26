@@ -44,13 +44,13 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
       if (ok) await orToast(() => api.remove(post.id));
     },
     // createChannel makes a channel, invites agents to a private one, and opens it.
-    async createChannel({ agents = [], ...channel }) {
+    async createChannel({ agents = [], ...channel }, open = (id) => state.show({ channel: id })) {
       const made = await api.createChannel(channel);
       const missed = [];
       for (const { id, title } of agents) await api.invite(made.id, id).catch((error) => missed.push(`${title} (${error.message})`));
       if (missed.length) notify(`The channel is there, but these were not invited: ${missed.join(', ')}.`, true);
       await state.refresh();
-      state.show({ channel: made.id });
+      open(made.id);
     },
     join: (channel) => orToast(() => api.invite(channel.id, 'me')),
     // leave closes the channel too, unless something else is open by then.

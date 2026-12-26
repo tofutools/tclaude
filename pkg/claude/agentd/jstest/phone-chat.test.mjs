@@ -37,10 +37,10 @@ async function setup(t, { store = memory(), prefs = memory(), question = false }
     post: async (draft) => { calls.push(['post', draft.body]); return {}; },
   };
   const ticks = [];
-  const state = createChatState({ api, live: { isOpen: () => false, start() {}, stop() {} }, timers: { setTimeout: (run) => ticks.push(run), clearTimeout() {} } });
+  const said = [];
+  const state = createChatState({ api, live: { isOpen: () => false, start() {}, stop() {} }, timers: { setTimeout: (run) => ticks.push(run), clearTimeout() {} }, home: true, announce: (location, correction) => said.push([location, correction]) });
   const actions = createChatActions({ api, state, notify: () => {}, confirm: async () => true });
   state.narrow.value = true;
-  state.show({ page: 'list' }, { silent: true });
   const snapshot = harness.signals.signal({ chat: { waiting: 1 }, groups: [{ name: 'web', members: [{ agent_id: 'agt_a', title: 'ann', online: true }] }],
     agents: [{ agent_id: 'agt_a', title: 'ann', online: true }, { agent_id: 'agt_w', title: 'webmaster' }] });
   const settle = () => harness.act(async () => { for (let i = 0; i < 60; i += 1) await Promise.resolve(); });
@@ -52,7 +52,7 @@ async function setup(t, { store = memory(), prefs = memory(), question = false }
   const row = (name) => [...root.querySelectorAll('.phone-chat-row')].find((entry) => entry.querySelector('.phone-chat-name')?.textContent.trim() === name);
   const postRow = (id) => root.querySelector(`.chat-post[data-post="${id}"]`);
   const tick = async () => { await harness.act(() => ticks.pop()()); await settle(); };
-  return { harness, root, state, calls, phonePage, tap, row, postRow, settle, tick, mounted, store, prefs };
+  return { harness, root, state, calls, phonePage, tap, row, postRow, settle, tick, mounted, store, prefs, rows, posts, said };
 }
 
 test('Home shows what waits, what is new, and folds a group to what is new', async (t) => {
@@ -89,7 +89,7 @@ test('a tap on a post opens its thread over the channel, and ‹ goes back', asy
   assert.equal(phonePage.value.title, '# web');
   await harness.act(() => phonePage.value.onBack());
   await settle();
-  assert.ok(root.querySelector('.phone-chat-home'));
+  assert.ok(!root.querySelector('.phone-chat-home').className.includes('under'));
   assert.equal(phonePage.value, null);
   await mounted.unmount();
 });
@@ -113,13 +113,16 @@ test('a post that is held offers its menu; marked unread it stays so while the c
   assert.deepEqual(labels(items), ['Open the thread', 'Copy text', 'Copy link', 'Mark unread', 'Mark thread done', 'Delete…']);
   await h.tap(items[3]);
   assert.deepEqual(h.calls.at(-1), ['read', { post: 'po_2', unread: true }]);
+  h.posts.push(post(5));
+  Object.assign(h.rows[2], { version: 5, last_seq: 5 });
   await h.tick();
+  assert.ok(h.postRow('po_5'), 'more came');
   assert.equal(h.calls.length, 2, 'not told as read again');
   assert.ok(h.root.querySelector('.chat-new-line'));
   await h.harness.act(() => h.phonePage.value.onBack());
   await h.settle();
   await h.tap(h.row('web'));
-  assert.deepEqual(h.calls.at(-1), ['read', { channel: 'ch_1', seq: 3 }], 'opened again it is read');
+  assert.deepEqual(h.calls.at(-1), ['read', { channel: 'ch_1', seq: 5 }], 'opened again it is read');
   await h.mounted.unmount();
 });
 
@@ -184,5 +187,15 @@ test('a question nobody answered says Answer, and opens with its field ready', a
   assert.match(chip.textContent, /Answer\s*◆ waiting for you/);
   await h.tap(chip);
   assert.equal(h.harness.document.activeElement, h.root.querySelector('.chat-thread-pane textarea'));
+  await h.mounted.unmount();
+});
+
+test('the bare address is Home, also on the way back from a channel', async (t) => {
+  const h = await setup(t);
+  await h.tap(h.row('web'));
+  await h.harness.act(() => h.state.restore({ tab: 'chat' }));
+  await h.settle();
+  assert.equal(h.state.open.value.channel, '');
+  assert.deepEqual(h.said.at(-1), [{ tab: 'chat', selection: 'list' }, true]);
   await h.mounted.unmount();
 });

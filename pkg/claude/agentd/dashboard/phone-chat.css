@@ -18,6 +18,7 @@
 
 /* Home */
 :root[data-layout="phone"] .phone-chat-home { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 12px var(--phone-gutter) 20px; }
+:root[data-layout="phone"] .phone-chat-home.phone-chat-under { position: absolute; inset: 0; visibility: hidden; }
 :root[data-layout="phone"] .phone-chat-jump { width: 100%; margin-bottom: 10px; border-radius: var(--phone-btn-r); }
 :root[data-layout="phone"] .phone-chat-heading { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; padding-left: 6px; }
 :root[data-layout="phone"] .phone-chat-heading h2 { margin: 0; }

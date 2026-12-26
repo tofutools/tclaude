@@ -31,8 +31,10 @@ function Heading({ text, what, onNew }) {
   return html`<div class="phone-chat-heading"><h2 class="ui-eyebrow">${text}</h2><${IconButton} icon="＋" label=${what} onClick=${onNew} /></div>`;
 }
 
-export function ChatHome({ state, snapshot, online, prefs, onOpen, onNewDirect, onNewChannel, onJoin }) {
+// ChatHome stays under what is open over it (hidden), and keeps its place.
+export function ChatHome({ state, snapshot, online, prefs, hidden = false, onOpen: go, onNewDirect, onNewChannel, onJoin }) {
   const [query, setQuery] = useState('');
+  const onOpen = (id) => { setQuery(''); go(id); };
   const [folded, setFolded] = useState(() => foldedGroups(prefs));
   const list = state.list.value;
   const along = state.along.value;
@@ -46,7 +48,7 @@ export function ChatHome({ state, snapshot, online, prefs, onOpen, onNewDirect, 
     saveFoldedGroups(prefs, next);
   };
   const row = (channel, topic) => html`<${Row} key=${channel.id} channel=${channel} topic=${topic} online=${online} onOpen=${onOpen} />`;
-  return html`<div class="phone-chat-home">
+  return html`<div class=${`phone-chat-home${hidden ? ' phone-chat-under' : ''}`} aria-hidden=${hidden ? 'true' : null}>
     <${Input} type="search" class="phone-chat-jump" name="chat-jump" value=${query} placeholder="Jump to a channel or an agent" aria-label="Jump to a channel or an agent"
       autocomplete="off" enterkeyhint="go" onInput=${(event) => setQuery(event.currentTarget.value)}
       onKeyDown=${(event) => { if (event.key === 'Enter' && !event.isComposing && found.length) onOpen(found[0].channel.id); }} />
