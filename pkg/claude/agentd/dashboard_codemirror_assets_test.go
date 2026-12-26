@@ -9,11 +9,11 @@ import (
 )
 
 // TestDashboardCodeMirrorVendorAssets pins the vendored CodeMirror bundle the
-// Markdown editor runs on. The hash lives here and in
+// Markdown editor and the chat's field run on. The hash lives here and in
 // dashboard/third_party/codemirror/README.md together, so a swap is deliberate.
 func TestDashboardCodeMirrorVendorAssets(t *testing.T) {
 	const name = "third_party/codemirror/codemirror.esm.min.mjs"
-	const want = "8a904ef1d88f557696d16d89826f5fa39b8373a13f6cf0774f1622ea0be1e016"
+	const want = "0b9db3745622cc88c873ab201792fde46a4d88b8b87d5d205be191044158498d"
 	data, err := fs.ReadFile(dashboardAssetsFS, name)
 	if err != nil {
 		t.Fatalf("embedded dashboard asset %q not found: %v", name, err)
@@ -39,7 +39,7 @@ func TestDashboardCodeMirrorVendorAssets(t *testing.T) {
 }
 
 // TestDashboardCodeMirrorImportMap keeps the editor's library mapped and off
-// the boot path: it serves the task forms only, so a dashboard load must not
+// the boot path: it serves the task forms and the chat's field, so a dashboard load must not
 // fetch it.
 func TestDashboardCodeMirrorImportMap(t *testing.T) {
 	html := unversionedStatic(string(dashboardIndexHTML()))

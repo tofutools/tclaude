@@ -8,6 +8,7 @@ import { signal } from '@preact/signals';
 import { ForYouCount } from './chat-tab-list.js';
 import { authorName, clockTime, postLine, unreadOf } from './chat-tab-model.js';
 import { ChannelNames } from './chat-tab-names.js';
+import { FoldedTasks } from './chat-tab-tasks.js';
 import { Button } from './ui-components.js';
 
 const html = htm.bind(h);
@@ -127,6 +128,7 @@ export function FoldedPost({ post, news, threadOpen, onThread }) {
     <button data-ui-exempt type="button" class="chat-folded-line" aria-expanded="false" title="Show the post" onClick=${() => unfold(post.id)}>
       <span class="chat-folded-mark">✓ DONE</span><span class="chat-folded-author">${authorName(post)}</span>
       <span class="chat-folded-text"><${ChannelNames} text=${postLine(post)} channels=${post.channels} row /></span></button>
+    <${FoldedTasks} state=${post.state} />
     <${ForYouCount} count=${named} text=${text} />
     ${replies > 0 && html`<button data-ui-exempt type="button" class="chat-folded-replies" aria-expanded=${threadOpen} title="Open the thread" onClick=${() => onThread(post.id)}>${replies} ${replies === 1 ? 'reply' : 'replies'}</button>`}
     <time class="chat-time" datetime=${post.created_at} title=${new Date(post.created_at).toLocaleString()}>${clockTime(post.created_at)}</time>

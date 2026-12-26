@@ -1258,6 +1258,13 @@ export function ConfigFormMarkup({ lists = {}, onListChange = () => {}, onFormEv
           <${Toggle} id="cfg-chat-click-opens-thread" />
         </${Setting}>
       </${Group}>
+      <${Group} title="Writing">
+        <${Setting} title="Formatting while you type, on the phone too" forId="cfg-chat-format-on-phone" k="chat.format_on_phone" badges=${['refresh']}
+          summary="Lists, blocks of code, bold and names look in the field as they will in the post. On a computer they always do."
+          more="Off by default: the keyboards of phones differ much in how they write into such a field. If yours leaves letters out or writes them twice, turn this off again; the plain field sends the same.">
+          <${Toggle} id="cfg-chat-format-on-phone" />
+        </${Setting}>
+      </${Group}>
       <${Group} title="Channels">
         <${Setting} title="Channels per group" forId="cfg-chat-max-channels" k="chat.max_channels"
           summary="How many active channels a group can have besides its main one. Empty = 20.">

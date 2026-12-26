@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { AgentPickerDialog } from './agent-picker.js';
 import { mountChatTab } from './chat-tab-island.js';
-import { NewChannelDialog } from './chat-tab-new.js';
+import { NewChannelDialog, NO_GROUP } from './chat-tab-new.js';
 import { CHAT_LIST, CHAT_SEARCH, CHAT_THREADS, CHAT_WAITING, canWrite, chatLocation, directAddress, isDirect, needsYou, ownKey, toConfirm, waitsForYou } from './chat-tab-model.js';
 import { channelClicks, NamesContext, peopleHere, useNames } from './chat-tab-names.js';
 import { Owners } from './chat-tab-owner.js';
@@ -27,15 +27,17 @@ import { CONTROLS } from './chat-tab-post-click.js';
 import { ChatHome } from './phone-chat-home.js';
 import { keptDrafts } from './phone-chat-model.js';
 import { RefsContext, useRefs } from './chat-tab-refs.js';
+import { linking } from './chat-tab-tasks.js';
 import { cardEvents, cardOf, cardOfChannel } from './chat-tab-card.js';
 import { canPropose, proposing } from './chat-tab-propose.js';
 import { openCardSheet } from './phone-chat-card.js';
 import { FilterContext, filterParts, newText, useFilter } from './chat-tab-filter.js';
 import { muteText } from './chat-tab-mute.js';
 import { useFolds } from './chat-tab-tree.js';
-import { openChannelSheet, openEmojiSheet, openMuteSheet, openPostMenu, openRefSheet } from './phone-chat-sheets.js';
+import { openChannelSheet, openEmojiSheet, openLinkSheet, openMuteSheet, openPostMenu, openRefSheet } from './phone-chat-sheets.js';
 import { agentMenuOpener, useHold } from './phone-hold.js';
 import { tabCovered, usePhonePage } from './phone-page.js';
+import { richOnPhone } from './chat-tab-editor.js';
 import { dashPrefs } from './prefs.js';
 
 const html = htm.bind(h);
@@ -105,7 +107,7 @@ function ThreadScreen({ state, channel, feed, writing, active, onAbout, onCard }
   const root = useRef(null);
   // A question to the operator that nobody answered opens with its field ready.
   useEffect(() => {
-    if (phase === 'ready' && waitsForYou(first?.state) && !first.state.replies) root.current?.querySelector('.chat-composer textarea')?.focus();
+    if (phase === 'ready' && waitsForYou(first?.state) && !first.state.replies) root.current?.querySelector('.chat-composer :is(textarea, .cm-content)')?.focus();
   }, [phase]);
   const read = feed.view.value.channel;
   const along = channel?.along || '';
@@ -167,6 +169,8 @@ function ThreadsScreen({ state, finder, active }) {
 
 export function PhoneChat({ state, snapshot, actions, active = { value: true }, store = globalThis.localStorage, prefs = dashPrefs }) {
   const { channel, thread } = state.open.value;
+  const rich = !!snapshot.value?.chat?.format_on_phone;
+  useEffect(() => { richOnPhone.value = rich; }, [rich]);
   const feed = state.channelFeed.value;
   const threadFeed = state.threadFeed.value;
   const drafts = useMemo(() => keptDrafts(store), []);
@@ -183,6 +187,12 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
   const names = useNames({ listed: state.list.value.channels, channels: everywhere(state.list.value.channels, finder?.channels.value), group: opened?.group, load: finder?.load, feeds: [feed, threadFeed] });
   const filter = useFilter(state, { people: inChannel, nameOf: finder?.nameOf });
   const things = useRefs(state, state.findRefs);
+  const linkTo = linking.value;
+  useEffect(() => {
+    if (!linkTo) return;
+    linking.value = null;
+    openLinkSheet({ post: linkTo, refs: state.refs, find: state.findRefs, actions });
+  }, [linkTo]);
   const toChannel = useMemo(() => channelClicks((id) => state.show({ channel: id })), []);
   // The line under the field is only read here: who is there opens with ⓘ.
   const reactions = useMemo(() => (shared.reactions ? { ...shared.reactions, open: (post) => openEmojiSheet(post, shared.reactions) } : null), []);
@@ -215,7 +225,7 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
   const up = !!active.value;
   return html`<${RefsContext.Provider} value=${things.value}><${FilterContext.Provider} value=${filter}><${NamesContext.Provider} value=${names}><${Owners} snapshot=${snapshot.value} channel=${opened}><${AgentsContext.Provider} value=${agents}><div class="chat-tab phone-chat" onClickCapture=${toChannel} onClick=${events.onClick} onKeyDown=${events.onKeyDown} data-view=${thread ? 'thread' : channel ? 'channel' : state.page.value === CHAT_WAITING ? 'waiting' : state.page.value === CHAT_SEARCH ? 'search' : state.page.value === CHAT_THREADS ? 'threads' : 'list'}>
     <${ChatHome} folds=${folds} state=${state} snapshot=${snapshot.value} online=${online} boxes=${boxes} prefs=${prefs} hidden=${!!feed || under} finder=${finder} onSearch=${(q, messages) => state.show({ page: CHAT_SEARCH, item: searchItem({ q, messages }), again: true })} onOpen=${open} onJoin=${actions.join} archived=${actions.archived} archivedAt=${actions.archivedAt?.value} onCard=${(channel) => showCard(cardOfChannel(channel))} onGroup=${(group) => showCard({ group })}
-      onNewDirect=${() => setMaking('direct')} onNewChannel=${() => setMaking('channel')} />
+      onNewDirect=${() => setMaking('direct')} onNewChannel=${() => setMaking('channel')} onNewFree=${() => setMaking('free')} />
     ${feed ? html`<${ChannelScreen} filter=${filter} key=${ownKey(opened) || channel} state=${state} channel=${opened} feed=${feed} snapshot=${snapshot} online=${online} writing=${writing}
         active=${up} covered=${!!thread} onThread=${onThread} onAbout=${about} onCard=${cardAt} />`
       : state.page.value === CHAT_WAITING ? html`<${WaitingScreen} state=${state} picks=${shared.picks} actions=${actions} active=${up} />`
@@ -225,7 +235,7 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
     ${threadFeed && html`<${ThreadScreen} key=${thread} state=${state} channel=${opened} feed=${threadFeed} writing=${{ ...writing, about: inThread.map(({ id }) => id) }} active=${up} onAbout=${about} onCard=${cardAt} />`}
     ${making === 'direct' && html`<${AgentPickerDialog} descriptor=${{ title: 'New direct message' }} snapshot=${snapshot.value} onClose=${() => setMaking('')}
       onChoose=${(agent) => { next.current = directAddress(agent); setMaking(''); }} />`}
-    ${making === 'channel' && html`<${NewChannelDialog} snapshot=${snapshot.value} onCreate=${(form) => actions.createChannel(form, (id) => { next.current = id; })} onClose=${() => setMaking('')} />`}
+    ${['channel', 'free'].includes(making) && html`<${NewChannelDialog} snapshot=${snapshot.value} where=${making === 'free' ? NO_GROUP : ''} onCreate=${(form) => actions.createChannel(form, (id) => { next.current = id; })} onClose=${() => setMaking('')} />`}
   </div><//><//><//><//><//>`;
 }
 

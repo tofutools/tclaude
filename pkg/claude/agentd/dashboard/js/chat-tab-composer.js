@@ -94,7 +94,7 @@ export function Composer({ at, place = '', focusNow = false, channel, thread = '
       <${Button} size="sm" disabled=${busy} title="Name somebody" aria-label="Name somebody" onClick=${() => box.current.mention()}>@<//>
       <${Button} size="sm" disabled=${busy} pressed=${asking} title="Ask one agent: the thread waits for their answer"
         onClick=${() => change({ asking: !asking, ask: '' })}>? Ask<//>
-      <${Button} variant="primary" size="sm" class="chat-send" disabled=${busy || empty} busy=${busy} title="Send (Enter). Shift+Enter starts a new line." onClick=${send}>${busy ? 'Sending…' : 'Send'}<//>
+      <${Button} variant="primary" size="sm" class="chat-send" disabled=${busy || empty} busy=${busy} title="Send (Enter). Ctrl+Enter or ⌘ Enter sends from a list or a block of code too. Shift+Enter starts a new line." onClick=${send}>${busy ? 'Sending…' : 'Send'}<//>
     </div>
     ${about && html`<div class="chat-below">${below}<${Activity} about=${about} onMembers=${onMembers} /></div>`}
   </div>`;

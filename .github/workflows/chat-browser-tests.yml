@@ -11,6 +11,33 @@ on:
   # By hand for any branch that has this file:
   # gh workflow run chat-browser-tests.yml --ref <branch>
   workflow_dispatch:
+  # Chat changes are merged without waiting for the run of their PR: main is what tells.
+  # The paths are the same as below.
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/chat-browser-tests.yml'
+      - 'pkg/claude/agentd/chat*.go'
+      - 'pkg/claude/agentd/dashboard_chat_*.go'
+      - 'pkg/claude/agentd/docshots_test.go'
+      - 'pkg/claude/agentd/sandbox_chat_seed_test.go'
+      - 'pkg/claude/agentd/sandbox_serve_test.go'
+      - 'pkg/claude/agentd/dashboard/chat-tab.css'
+      - 'pkg/claude/agentd/dashboard/phone-chat.css'
+      - 'pkg/claude/agentd/dashboard/js/agent-picker.js'
+      - 'pkg/claude/agentd/dashboard/js/attachment-*.js'
+      - 'pkg/claude/agentd/dashboard/js/chat-*.js'
+      - 'pkg/claude/agentd/dashboard/js/config-chat-skill.js'
+      - 'pkg/claude/agentd/dashboard/js/nav-history-core.js'
+      - 'pkg/claude/agentd/dashboard/js/phone-chat*.js'
+      - 'pkg/claude/agentd/dashboard/js/phone-hold.js'
+      - 'pkg/claude/common/db/chat*.go'
+      - 'pkg/claude/common/db/migrate_*_chat*.go'
+      - 'scripts/sandbox/ui.sh'
+      - 'scripts/sandbox/smoke/package*.json'
+      - 'scripts/sandbox/smoke/playwright.config.mjs'
+      - 'scripts/sandbox/smoke/tests/chat-tab.spec.mjs'
+      - 'scripts/sandbox/smoke/tests/zz-daemon-restart.spec.mjs'
   pull_request:
     branches: [main]
     paths:
@@ -21,11 +48,14 @@ on:
       - 'pkg/claude/agentd/sandbox_chat_seed_test.go'
       - 'pkg/claude/agentd/sandbox_serve_test.go'
       - 'pkg/claude/agentd/dashboard/chat-tab.css'
+      - 'pkg/claude/agentd/dashboard/phone-chat.css'
       - 'pkg/claude/agentd/dashboard/js/agent-picker.js'
       - 'pkg/claude/agentd/dashboard/js/attachment-*.js'
       - 'pkg/claude/agentd/dashboard/js/chat-*.js'
       - 'pkg/claude/agentd/dashboard/js/config-chat-skill.js'
       - 'pkg/claude/agentd/dashboard/js/nav-history-core.js'
+      - 'pkg/claude/agentd/dashboard/js/phone-chat*.js'
+      - 'pkg/claude/agentd/dashboard/js/phone-hold.js'
       - 'pkg/claude/common/db/chat*.go'
       - 'pkg/claude/common/db/migrate_*_chat*.go'
       - 'scripts/sandbox/ui.sh'

@@ -25,6 +25,7 @@ import { FilterContext, FoundAnswer } from './chat-tab-filter.js';
 import { RefById, refOf, refParts, RefPreviews, RefText } from './chat-tab-refs.js';
 import { StartOffer } from './chat-tab-offline.js';
 import { shellToast } from './shell-state.js';
+import { linking, onlyTasks, TaskLines } from './chat-tab-tasks.js';
 import { Button } from './ui-components.js';
 
 const html = htm.bind(h);
@@ -69,7 +70,7 @@ function EditPost({ post, writing, onClose }) {
     onClose();
   };
   const save = async () => {
-    if (busy || (!text.trim() && !post.files?.length && !post.pick)) return;
+    if (busy || (!postText(text) && !post.files?.length && !post.pick)) return;
     if (postText(text) === written) { close(); return; }
     setBusy(true);
     setError('');
@@ -117,9 +118,10 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
       ${!post.deleted_at && postNotes(post) && html`<div class="chat-post-notes">${postNotes(post)}</div>`}
       ${post.edited_at && !post.deleted_at && html`<span class="chat-edited" title=${new Date(post.edited_at).toLocaleString()}>edited</span>`}
       ${writing?.last?.post === post.id && !post.deleted_at && html`<small class="chat-last">${writing.last.state}</small>`}
+      ${!post.thread && html`<${TaskLines} post=${post} actions=${writing?.actions} full=${!onThread} />`}
       <${Proposed} thread=${post.state} id=${post.id} actions=${writing?.actions} />
       ${!post.deleted_at && html`<${Reactions} post=${post} reactions=${writing?.reactions} />`}
-      ${onThread && post.state && html`<button data-ui-exempt type="button" class="chat-thread-chip" aria-expanded=${threadOpen}
+      ${onThread && post.state && !onlyTasks(post.state) && html`<button data-ui-exempt type="button" class="chat-thread-chip" aria-expanded=${threadOpen}
         data-waits=${threadStatus(post.state).kind === 'you' ? 'you' : null} onClick=${() => onThread(post.id)}>
         <span class="chat-thread-count">${!replies && waitsForYou(post.state) ? 'Answer' : `${replies} ${replies === 1 ? 'reply' : 'replies'}`}</span> <${ForYouCount} count=${named} text=${text} /><${ThreadStatus} thread=${post.state} />
       </button>${post.state.done && html` <${FoldButton} post=${post} />`}`}
@@ -132,7 +134,8 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
       ${writing && canDelete(post) && html`<${Button} size="sm" onClick=${() => writing.actions.remove(post)}>Delete<//>`}
       ${writing && onThread && canPropose(post) && html`<${Button} size="sm" title="Whoever began it confirms, or says what is missing" onClick=${() => { proposing.value = post.id; if (!threadOpen) onThread(post.id); }}>I think it’s done<//>`}
       ${writing && onThread && html`<${Button} size="sm" title=${post.state?.done ? 'Open the thread again' : 'The post becomes one line here'} onClick=${() => writing.actions.setDone(post.id, !post.state?.done)}>${post.state?.done ? 'Reopen' : 'Mark done'}<//>`}
-      ${onThread && !post.state && html`<${Button} size="sm" class="chat-post-reply" onClick=${() => onThread(post.id)}
+      ${writing && onThread && html`<${Button} size="sm" aria-label="Link a task" title="Link a task of the board" onClick=${() => { linking.value = post; }}>☑<//>`}
+      ${onThread && (!post.state || onlyTasks(post.state)) && html`<${Button} size="sm" class="chat-post-reply" onClick=${() => onThread(post.id)}
         title="Open the thread of this post">Thread<//>`}
     </div>`}
   </article>`;

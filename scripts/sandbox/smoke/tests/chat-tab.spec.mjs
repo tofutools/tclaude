@@ -172,14 +172,16 @@ test('a narrow window shows one pane at a time', async ({ page }) => {
   await expect(page.locator('.chat-list')).toBeVisible();
 });
 
-const field = (page, pane = 'channel') => page.locator(`.chat-${pane}-pane .chat-composer:not(.chat-edit) textarea`);
+const field = (page, pane = 'channel') => page.locator(`.chat-${pane}-pane .chat-composer:not(.chat-edit) .cm-content`);
+// written is what stands in a field, as it will be sent. The field draws it otherwise.
+const written = (where) => expect.poll(() => where.evaluate((box) => (box.cmTile || box.cmView).view.state.doc.toString()));
 
 test('a channel named with # is a link that opens it', async ({ page }) => {
   await open(page, 'releases');
   await field(page).pressSequentially('More of it in #desi');
   await expect(page.locator('.chat-names li')).toHaveCount(1);
   await field(page).press('Enter');
-  await expect(field(page)).toHaveValue('More of it in #design ');
+  await written(field(page)).toBe('More of it in #design ');
   await field(page).pressSequentially('and not in #4703');
   await field(page).press('Enter');
   const link = page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'More of it in' }).getByRole('link', { name: '#' });
@@ -195,19 +197,19 @@ test('writing: a name from the list, a post, a change and a deletion', async ({ 
   await field(page).pressSequentially('@pay');
   await expect(page.locator('.chat-names li')).toHaveCount(1);
   await field(page).press('Enter');
-  await expect(field(page)).toHaveValue('Ready for the shelves, @payments-fix ');
+  await written(field(page)).toBe('Ready for the shelves, @payments-fix ');
   await field(page).press('Shift+Enter');
   await field(page).pressSequentially('and two lines');
   await field(page).press('Enter');
   const mine = page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'Ready for the shelves' });
   await expect(mine).toBeInViewport();
   await expect(mine.locator('.chat-mention')).toHaveText('@payments-fix');
-  await expect(field(page)).toHaveValue('');
+  await written(field(page)).toBe('');
   await expect(field(page)).toBeFocused();
 
   await mine.hover();
   await mine.getByRole('button', { name: 'Edit' }).click();
-  await page.locator('.chat-edit textarea').fill('Ready for the shelves, changed');
+  await page.locator('.chat-edit .cm-content').fill('Ready for the shelves, changed');
   await page.keyboard.press('Enter');
   await expect(mine.locator('.chat-edited')).toBeVisible();
   await mine.hover();
@@ -223,10 +225,140 @@ test('Enter takes a name that is typed whole, and the next one sends', async ({ 
   await expect(page.locator('.chat-names li')).toHaveCount(1);
   await field(page).press('Enter');
   await expect(page.locator('.chat-names')).toHaveCount(0);
-  await expect(field(page)).toHaveValue('Only once, @payments-fix ');
+  await written(field(page)).toBe('Only once, @payments-fix ');
   await field(page).press('Enter');
-  await expect(field(page)).toHaveValue('');
+  await written(field(page)).toBe('');
   await expect(page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'Only once,' })).toHaveCount(1);
+});
+
+test('a block of code, a list and a quote are drawn while one writes, and sent as Markdown', async ({ page }) => {
+  await open(page, 'design');
+  const box = field(page);
+  await box.click();
+  const type = (text) => page.keyboard.type(text);
+  const press = (key) => page.keyboard.press(key);
+  await type('Otters:');
+  await press('Shift+Enter');
+  await type('- one');
+  await press('Enter');
+  await type('two');
+  await press('Enter');
+  await press('Tab');
+  await type('under it');
+  await expect(box.locator('.chat-ed-bullet')).toHaveText(['•', '•', '◦']);
+  // Out of the list, a level at a time.
+  for (let n = 0; n < 3; n += 1) await press('Enter');
+  await type('```js');
+  await expect(box.locator('.chat-ed-head')).toBeVisible();
+  await press('Enter');
+  await type('let otter;');
+  await press('Enter');
+  await type('let heron;```');
+  await expect(box.locator('.chat-ed-language')).toHaveValue('js');
+  await type('**After** the box');
+  await expect(box.locator('.chat-ed-strong')).toBeVisible();
+  await press('Shift+Enter');
+  await type('> said so');
+  await expect(box.locator('.chat-ed-quote')).toHaveText('said so');
+  const text = 'Otters:\n- one\n- two\n  - under it\n\n```js\nlet otter;\nlet heron;\n```\n**After** the box\n> said so';
+  await written(box).toBe(text);
+  // Enter would go on in the quote.
+  await press('Control+Enter');
+  await written(box).toBe('');
+  const post = page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'Otters:' });
+  await expect(post.locator('li li')).toHaveText('under it');
+  await expect(post.locator('pre')).toHaveText('let otter;\nlet heron;\n');
+  await expect(post.locator('strong')).toHaveText('After');
+  await expect(post.locator('blockquote')).toHaveText('said so');
+  // Changed, it has its box again.
+  await post.hover();
+  await post.getByRole('button', { name: 'Edit' }).click();
+  await expect(page.locator('.chat-edit .chat-ed-language')).toHaveValue('js');
+  await written(page.locator('.chat-edit .cm-content')).toBe(text);
+  await press('Escape');
+  // Opened and taken back.
+  await box.click();
+  await type('```');
+  await expect(box.locator('.chat-ed-head')).toBeVisible();
+  await press('Control+z');
+  await written(box).toBe('```');
+  await press('Control+a');
+  await press('Delete');
+  await type('```');
+  await press('Backspace');
+  await written(box).toBe('');
+});
+
+// formatting has the snapshot of a page say whether the phone's field draws what is written.
+const formatting = (page, on) => page.route('**/api/snapshot*', async (route) => {
+  const answer = await route.fetch();
+  const json = await answer.json().catch(() => null);
+  if (!json?.chat) { await route.fulfill({ response: answer }); return; }
+  await route.fulfill({ response: answer, json: { ...json, chat: { ...json.chat, format_on_phone: on() } } });
+});
+
+test('the phone has a plain field, and the one that draws when that is switched on', async ({ browser }) => {
+  const { defaultBrowserType: _, ...iphone } = devices['iPhone 13'];
+  const context = await browser.newContext(iphone);
+  const phone = await context.newPage();
+  let on = false;
+  await formatting(phone, () => on);
+  const { channels } = await (await context.request.get('/v1/chat/channels')).json();
+  const { id } = channels.find((entry) => entry.address === 'ch:webshop/design');
+  await phone.goto(`/chat/${id}`);
+  await expect(phone.locator('.chat-composer textarea')).toBeVisible();
+  on = true;
+  const box = phone.locator('.chat-composer .cm-content');
+  await expect(box).toBeVisible();
+  await box.tap();
+  await phone.keyboard.type('Swans:');
+  await phone.keyboard.press('Enter');
+  await phone.keyboard.type('- one');
+  await phone.keyboard.press('Enter');
+  await phone.keyboard.type('two');
+  await expect(box.locator('.chat-ed-bullet')).toHaveCount(2);
+  await written(box).toBe('Swans:\n- one\n- two');
+  await phone.getByRole('button', { name: 'Send', exact: true }).tap();
+  await expect(phone.locator('.chat-post').filter({ hasText: 'Swans:' }).locator('li')).toHaveText(['one', 'two']);
+  // Switched off, the plain one is back with what is written.
+  await box.tap();
+  await phone.keyboard.type('Geese');
+  on = false;
+  await expect(phone.locator('.chat-composer textarea')).toHaveValue('Geese');
+  await expect(phone.locator('.chat-composer textarea')).toBeFocused();
+  await phone.keyboard.type(' stay');
+  await expect(phone.locator('.chat-composer textarea')).toHaveValue('Geese stay');
+  await context.close();
+});
+
+test('on an Android phone Send takes the word that is not finished, and the next post loses none', async ({ browser }) => {
+  const { defaultBrowserType: _, ...pixel } = devices['Pixel 7'];
+  const context = await browser.newContext(pixel);
+  const phone = await context.newPage();
+  const errors = [];
+  phone.on('pageerror', (error) => errors.push(error.message));
+  await formatting(phone, () => true);
+  const { channels } = await (await context.request.get('/v1/chat/channels')).json();
+  await phone.goto(`/chat/${channels.find((entry) => entry.address === 'ch:webshop/design').id}`);
+  const box = phone.locator('.chat-composer .cm-content');
+  await box.tap();
+  // As its keyboard does it: a word grows letter by letter, and is done with what comes after.
+  const keys = await context.newCDPSession(phone);
+  const put = async (word) => { for (let n = 1; n <= word.length; n += 1) await keys.send('Input.imeSetComposition', { text: word.slice(0, n), selectionStart: n, selectionEnd: n }); };
+  const done = (text) => keys.send('Input.insertText', { text });
+  for (const words of [['Herons', 'look'], ['Storks', 'stay']]) {
+    await put(words[0]);
+    await done(words[0]);
+    await done(' ');
+    await put(words[1]);
+    await written(box).toBe(words.join(' '));
+    await phone.getByRole('button', { name: 'Send', exact: true }).tap();
+    await expect(phone.locator('.chat-post .chat-text').filter({ hasText: words[0] })).toHaveText(words.join(' '));
+    await written(box).toBe('');
+    await box.tap();
+  }
+  expect(errors).toEqual([]);
+  await context.close();
 });
 
 test('asking somebody, answering in the thread, and marking it done', async ({ page }) => {
@@ -393,9 +525,9 @@ test('a post whose answer was lost is there once after sending it again', async 
   await field(page).fill('Only one of me');
   await field(page).press('Enter');
   await expect(page.locator('.chat-composer [role="alert"]')).toContainText('may be there already');
-  await expect(field(page)).toHaveValue('Only one of me');
+  await written(field(page)).toBe('Only one of me');
   await field(page).press('Enter');
-  await expect(field(page)).toHaveValue('');
+  await written(field(page)).toBe('');
   await page.reload();
   await expect(page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'Only one of me' })).toHaveCount(1);
 });
@@ -418,7 +550,7 @@ test('a post whose answer was lost, deleted and sent again, is there', async ({ 
   await expect(mine).toHaveCount(0);
   await field(page).press('Enter');
   await expect(mine).toHaveCount(1);
-  await expect(field(page)).toHaveValue('');
+  await written(field(page)).toBe('');
 });
 
 // transfer makes what a paste or a drop carries, in the page.
@@ -480,9 +612,9 @@ test('files: pasted, dropped and picked, sent, seen large, and gone with the pos
   const own = page.locator(`.chat-channel-pane .chat-post[data-post="${await mine.getAttribute('data-post')}"]`);
   await own.hover();
   await own.getByRole('button', { name: 'Edit' }).click();
-  await own.locator('textarea').fill('');
+  await own.locator('.cm-content').fill('');
   await own.getByRole('button', { name: 'Save' }).click();
-  await expect(own.locator('textarea')).toHaveCount(0);
+  await expect(own.locator('.cm-content')).toHaveCount(0);
   await expect(own).not.toContainText('How the list looks');
   await expect(own.locator('.chat-picture')).toHaveCount(1);
 
@@ -509,13 +641,13 @@ test('a direct message is started from the list, and has its own address after t
   await page.route('**/v1/chat/channels*', async (route) => { if (slow) await new Promise((resolve) => { setTimeout(resolve, 600); }); await route.continue(); });
   await page.keyboard.type('Do you have a minute?');
   await page.keyboard.press('Enter');
-  await expect(field(page)).toHaveValue('');
+  await written(field(page)).toBe('');
   await expect(field(page)).toBeEditable();
   await page.keyboard.type('It is about');
   await expect(page).toHaveURL(/\/chat\/ch_/);
   slow = false;
   await page.keyboard.type(' the form');
-  await expect(field(page)).toHaveValue('It is about the form');
+  await written(field(page)).toBe('It is about the form');
   await field(page).fill('');
   await expect(page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'Do you have a minute?' })).toHaveCount(1);
   const row = page.locator('.chat-direct .chat-channel').filter({ hasText: 'checkout-ui' });
@@ -529,14 +661,35 @@ test('a direct message is started from the list, and has its own address after t
   await expect(page).toHaveURL(/\/chat\/ch_/);
 });
 
+// letIn finds an agent or a group by name in the dialog for a new channel.
+async function letIn(dialog, name) {
+  await dialog.getByLabel('Who is in it: agents or groups').fill(name);
+  await dialog.getByRole('option', { name: new RegExp(`^\\W*${name}`) }).first().click();
+}
+
+test('a channel in no group has those who were chosen, and a place of its own', async ({ page }) => {
+  await open(page, 'webshop');
+  await page.getByRole('button', { name: 'New channel in no group' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Name', { exact: true }).fill('winter-sale');
+  await letIn(dialog, 'lead');
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('.chat-free .chat-channel', { hasText: 'winter-sale' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('.chat-channel-pane .chat-facts')).toContainText('in no group');
+  const { channel: made, members } = await page.evaluate(async () => (await fetch(`/v1/chat/members?channel=${location.pathname.split('/')[2]}`)).json());
+  expect(made.no_group).toBe(true);
+  expect(members.map(({ name }) => name)).toContain('lead');
+});
+
 test('a private channel is made with those who are invited', async ({ page }) => {
   await open(page, 'webshop');
-  await page.getByRole('button', { name: 'New channel' }).click();
+  await page.getByRole('button', { name: 'New channel', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Name', { exact: true }).fill('budget');
   await dialog.getByLabel('What for').fill('What it may cost');
   await dialog.getByLabel(/^Private/).check();
-  await dialog.getByLabel('lead', { exact: true }).check();
+  await letIn(dialog, 'lead');
   await dialog.getByRole('button', { name: 'Create' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(channel(page, 'budget')).toHaveAttribute('aria-current', 'page');
@@ -544,7 +697,7 @@ test('a private channel is made with those who are invited', async ({ page }) =>
   const members = await page.evaluate(async () => (await fetch(`/v1/chat/members?channel=${location.pathname.split('/')[2]}`)).json());
   expect(JSON.stringify(members)).toContain('"lead"');
   // A name that is taken is refused, and the form stays.
-  await page.getByRole('button', { name: 'New channel' }).click();
+  await page.getByRole('button', { name: 'New channel', exact: true }).click();
   await dialog.getByLabel('Name', { exact: true }).fill('budget');
   await dialog.getByRole('button', { name: 'Create' }).click();
   await expect(dialog.getByRole('alert')).toBeVisible();
@@ -558,11 +711,11 @@ async function inMenu(page, name) {
 
 test('a channel is renamed, added to, archived and opened again', async ({ page }) => {
   await open(page, 'webshop');
-  await page.getByRole('button', { name: 'New channel' }).click();
+  await page.getByRole('button', { name: 'New channel', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Name', { exact: true }).fill('trial-run');
   await dialog.getByLabel(/^Private/).check();
-  await dialog.getByLabel('lead', { exact: true }).check();
+  await letIn(dialog, 'lead');
   await dialog.getByRole('button', { name: 'Create' }).click();
   await expect(channel(page, 'trial-run')).toHaveAttribute('aria-current', 'page');
 
@@ -712,7 +865,7 @@ test('an agent that is offline: said before sending, and offered to start after'
   await expect(offer).toHaveCount(0);
   await field(page).fill('@perf-audit and today?');
   await field(page).press('Enter');
-  await expect(field(page)).toHaveValue('');
+  await written(field(page)).toBe('');
   await expect(page.locator('.chat-post').filter({ hasText: 'and today?' })).toHaveCount(1);
   await expect(offer).toHaveCount(0); // asked once
 });
@@ -1070,7 +1223,7 @@ test('a post that names agents who are not in the channel: added, invited, writt
   await field(page).pressSequentially('@perf');
   await expect(page.locator('.chat-names-away')).toHaveText('Not in this channel');
   await field(page).press('Enter');
-  await expect(field(page)).toHaveValue('@perf-audit ');
+  await written(field(page)).toBe('@perf-audit ');
   await field(page).fill('@perf-audit @checkout-ui and @lead: who knows the old export?');
   await field(page).press('Enter');
   const post = page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'who knows the old export?' });
@@ -1280,7 +1433,7 @@ test('a channel is filtered by words and done threads, the link keeps it, and do
   // Its thread is done, and goes.
   await post('The green one is not.').hover();
   await post('The green one is not.').getByRole('button', { name: 'Thread', exact: true }).click();
-  await page.locator('.chat-thread-pane .chat-composer textarea').fill('Then later.');
+  await field(page, 'thread').fill('Then later.');
   await page.locator('.chat-thread-pane .chat-send').click();
   await page.locator('.chat-thread-pane .chat-done').click();
   await page.keyboard.press('Escape');
@@ -1326,12 +1479,62 @@ test('an id in a post is a sign with a card and a preview, goes to its thread, a
   await page.keyboard.type('See [[teal');
   await expect(page.locator('.chat-names li').first()).toContainText('The teal button');
   await page.keyboard.press('Enter');
-  await expect(field(page)).toHaveValue(new RegExp(`^See ${id}`));
-  await field(page).fill('');
+  await written(field(page)).toMatch(new RegExp(`^See ${id}`));
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Delete');
+  // The address of this thread is written as its id, but not in code.
+  const paste = (text) => field(page).evaluate((box, words) => { const data = new DataTransfer(); data.setData('text/plain', words); box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); }, text);
+  const address = await page.evaluate((post) => `${window.location.origin}${window.location.pathname}/${post}`, id);
+  await paste(address);
+  await written(field(page)).toBe(id);
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Delete');
+  await page.keyboard.type('```');
+  await paste(address);
+  await written(field(page)).toBe(`\`\`\`\n${address}\n\`\`\``);
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Delete');
 
   await sign.click();
   await expect(page).toHaveURL(new RegExp(`/${id}$`));
   await expect(page.locator('.chat-thread-pane')).toContainText('The teal button is the one.');
+});
+
+test('a board task is linked to a thread, follows its board, and is taken off', async ({ page }) => {
+  await open(page, 'webshop');
+  const task = await page.evaluate(async () => {
+    const answer = await fetch('/v1/groups/webshop/taskboard/tasks', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title: 'Teal ribbon on the parcels', stage: 'next' }) });
+    const made = await answer.json();
+    return made.task || made;
+  });
+  expect(task.id).toMatch(/^tk_/);
+  await send(page, 'design', ['The ribbon is to be teal.']);
+  await open(page, 'design');
+  const post = page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'The ribbon is to be teal.' });
+  await post.hover();
+  await post.getByRole('button', { name: 'Link a task' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('searchbox').fill('teal ribbon');
+  await expect(dialog.locator('li')).toHaveCount(1);
+  await dialog.locator('li button').click();
+  await expect(dialog).toHaveCount(0);
+  await expect(post.locator('.chat-task')).toContainText('Teal ribbon on the parcels');
+  await expect(post.locator('.chat-task-stage')).toHaveText('Next');
+  await expect(post.locator('.chat-thread-chip')).toHaveCount(0);
+
+  // The board moves on, and the line with it.
+  const done = await page.evaluate(async (id) => (await fetch(`/v1/taskboard/tasks/${id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ status: 'done' }) })).status, task.id);
+  expect(done).toBe(200);
+  await expect(post.locator('.chat-task-stage')).toHaveText('Done');
+
+  await post.hover();
+  await post.getByRole('button', { name: 'Thread', exact: true }).click();
+  const thread = page.locator('.chat-thread-pane');
+  await expect(thread.locator('.chat-tasks')).toContainText('Its task is done.');
+  await thread.locator('.chat-task').hover();
+  await thread.getByRole('button', { name: 'Take Teal ribbon on the parcels off this thread' }).click();
+  await expect(thread.locator('.chat-task')).toHaveCount(0);
+  await expect(post.locator('.chat-task')).toHaveCount(0);
 });
 
 test('channels and groups are moved by dragging and from the menu, and keep their place', async ({ page }) => {

@@ -18,6 +18,7 @@ import { MuteBell, muteText } from './chat-tab-mute.js';
 import { MailboxHead } from './chat-tab-mailboxes.js';
 import { StartDirect } from './chat-tab-offline.js';
 import { Button } from './ui-components.js';
+import { NotAdded } from './chat-tab-who.js';
 
 const html = htm.bind(h);
 
@@ -41,7 +42,7 @@ export function channelFacts(channel, snapshot, ids) {
   const maker = channel.created_by === OPERATOR ? 'you'
     : (snapshot?.agents || []).find((agent) => agent.agent_id === channel.created_by)?.title;
   return [
-    channel.kind === 'topic' && channel.group && `under ${channel.group}`,
+    channel.no_group ? 'in no group' : channel.kind === 'topic' && channel.group && `under ${channel.group}`,
     channel.private ? 'private' : 'open',
     members.length > 0 && `${members.length} ${members.length === 1 ? 'member' : 'members'}, ${members.filter((agent) => agent.online).length} online`,
     channel.kind === 'topic' && maker && `made by ${maker}`,
@@ -95,6 +96,7 @@ export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, open
         <${MembersButton} writing=${writing} />
         ${!isDirect(channel) && onManage && html`<${ChannelMenu} channel=${channel} snapshot=${snapshot} actions=${writing.actions} onManage=${onManage} />`}`}
     </div>
+    <${NotAdded} channel=${channel} actions=${writing.actions} />
     ${channel?.description && html`<p class="chat-description">${channel.description}</p>`}
     ${filter && (filter.open || rowStays(filter.item)) && html`<${FilterRow} item=${filter.item} channel=${channel} people=${filter.people} counts=${counts} focusNow=${filter.focusNow} onFilter=${filter.onFilter} />`}
     <${FeedState} feed=${feed} label="Posts" onRetry=${onRetry} />
@@ -124,7 +126,7 @@ export function ThreadPane({ mute = null, onMute = null, feed, fresh = null, foc
   useEffect(() => {
     const { activeElement, body } = globalThis.document;
     if (!ready || writing.phone || (activeElement && activeElement !== body && activeElement !== pane.current)) return;
-    pane.current?.querySelector('.chat-composer textarea')?.focus({ preventScroll: true });
+    pane.current?.querySelector('.chat-composer :is(textarea, .cm-content)')?.focus({ preventScroll: true });
   }, [ready]);
   return html`<section class="chat-pane chat-thread-pane" aria-label="Thread" tabindex="-1" ref=${pane}>
     <div class="chat-head">

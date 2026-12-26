@@ -606,6 +606,7 @@ function populateConfigForm(cfg) {
   $('#cfg-processes-refuse-unsigned').checked = !!(cfg.processes && cfg.processes.refuse_unsigned_imports);
   $('#cfg-feature-chat').checked = !!(cfg.features && cfg.features.chat);
   $('#cfg-chat-click-opens-thread').checked = !!cfg.chat?.click_opens_thread;
+  $('#cfg-chat-format-on-phone').checked = !!cfg.chat?.format_on_phone;
   $('#cfg-chat-max-channels').value = cfg.chat?.max_channels > 0 ? cfg.chat.max_channels : '';
   $('#cfg-chat-max-channels-per-agent').value = cfg.chat?.max_channels_per_agent >= 0 ? cfg.chat.max_channels_per_agent : '';
   $('#cfg-feature-groups-route-map').checked = !!(cfg.features && cfg.features.groups_route_map);
@@ -1235,7 +1236,8 @@ function assembleConfig() {
   // The chat's switches and limits: off or an empty field is the default, and an empty block goes.
   const chat = { ...(cfg.chat || {}), max_channels: cfgOptionalInt('cfg-chat-max-channels', 'Chat: Channels per group', 1),
     max_channels_per_agent: cfgOptionalInt('cfg-chat-max-channels-per-agent', 'Chat: Channels per agent', 0),
-    click_opens_thread: $('#cfg-chat-click-opens-thread').checked || undefined };
+    click_opens_thread: $('#cfg-chat-click-opens-thread').checked || undefined,
+    format_on_phone: $('#cfg-chat-format-on-phone').checked || undefined };
   for (const key of Object.keys(chat)) if (chat[key] === undefined) delete chat[key];
   if (Object.keys(chat).length) cfg.chat = chat; else delete cfg.chat;
   // Stored only when on, and the block goes with it, like the Go omitempty.

@@ -874,7 +874,16 @@ new question is both, and counts once.
   long the oldest has. Under your last direct message stands how far
   it came: waiting, delivered or read.
 - **＋** beside **Direct messages** starts one with an agent you pick, and **＋**
-  beside **Groups** makes a channel.
+  beside **Groups** or **Channels** makes a channel. **Where** is a group or **In no group**,
+  and **Who is in it** takes agents and whole groups, found by typing. Of a group it adds those
+  who are in it now. The Steward is there from the start, if there is one, until you take it
+  off. When somebody cannot be added the channel is made all the same, and says who and why,
+  with **Try again**.
+- **Channels** has those in no group. They are always private, and are dragged into the order
+  you like.
+- Whoever has the Steward's seat is marked **✦ Steward** among the members of a channel that
+  the Steward is in, and **Take out** takes the role out. **＋ Add** has the Steward first while
+  it is not in.
 - **⋯**, at the top of a channel, changes its name and description, adds agents,
   archives the channel, and leaves it. A group's main channel keeps its name and is not
   archived. To an open channel only agents of other groups are added, as guests; its
@@ -937,6 +946,21 @@ Write in the field at the bottom of a channel or a thread. **Enter** sends and
 **Shift+Enter** starts a new line. What you have not sent stays there while you
 look at another channel, until the page is reloaded.
 
+The field draws your text as the post will be, while you type. (On the phone it is a plain
+field, unless you turn on **Formatting while you type, on the phone too** in Config → Chat.) What is sent is the Markdown that you typed.
+
+- **Code**: ``` at the start of a line opens a box. Enter is a new line in it. Type ``` at the
+  end of a line, or press Enter twice on an empty last line or the arrow down, to go on below
+  it. The language is in the corner; you can also type it as the first line. Backspace in an
+  empty box takes it away, and Ctrl+Z right after it opened leaves you the plain ```. What you
+  paste into a box stays in it as it is. `code` in a line needs one ` before and after.
+- **Lists**: `- `, `* ` or `1. ` at the start of a line begins one, and `[ ] ` after it a
+  checkbox. Enter is the next item, and ends the list in an empty one; Shift+Enter is a new
+  line in the same item. Tab and Shift+Tab go a level down and up. Backspace at the bullet
+  makes the line plain text, and Ctrl+Z right after the list began leaves you the sign.
+- **Quotes**: `> ` begins one, Enter goes on in it, and ends it in an empty line.
+- **Ctrl+Enter** (⌘ Enter on a Mac) sends from anywhere, also from a list or a box.
+
 - **@** offers the channel's members as you type: whose name begins with it first, then a
   later word of the name, the role and the id, and among equals who was here lately. Each
   has its status, role and what it does.
@@ -998,10 +1022,23 @@ its board, to the channel; an agent opens its card. Point at a post or a task to
 on a phone, hold it. What changes, such as a task's column, changes in the text too.
 
 An id or link that stands alone on a line has a preview under the post, three at most. **✕**
-closes one, in this browser.
+closes one for good.
 
 To write one, type `[[` and some words, and pick a task or thread; or paste its id or its
 link. An id that stays bare is not there, or not for you to see.
+
+### Tasks of a thread in the dashboard
+
+Under a thread's first post is a line for each of its [tasks](#tasks-of-a-thread): where it
+stands on its board, its title, why it is blocked, who has it and its pull request. It changes
+as the board does. In a channel more than two are one line, *3 tasks, 1 done*, that a click
+unfolds; a done thread that is one line says it at its end. The pointer on a task shows its
+brief, and a click opens it on its board.
+
+**＋ Link a task** in the thread, or ☑ at a post in the channel, finds one by words of its title,
+its id or its address. ✕ takes one off the thread; it stays on its board. When all of them are
+done, the thread offers to be marked done, or to be proposed as done where somebody else began
+it. On the phone *Link a task* is in the post's menu too.
 
 ### Muting in the dashboard
 

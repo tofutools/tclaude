@@ -132,13 +132,13 @@ export function comboGroupSummary(items) {
 export function FilterCombobox({
   items = [], value, multi = true, onChange, cap = 8, kindLabels = {}, freeText = null, literal = null, onQuery = null,
   placeholder = 'Type to filter…', emptyHint = 'No matches.', ariaLabel = 'Filter', id, inputId, initialQuery = '', disabled = false,
-  alwaysOpen = false, autoFocus = false, busy = false, selectedLabel = null, overlay = false, commitOnBlur = false, inputAttrs = {},
+  alwaysOpen = false, autoFocus = false, busy = false, selectedLabel = null, overlay = false, commitOnBlur = false, markFirst = true, inputAttrs = {},
 }) {
   const [query, setQueryState] = useState(initialQuery || '');
   const setQuery = (text) => { setQueryState(text); onQuery?.(text); };
   const [openState, setOpen] = useState(false);
   const open = alwaysOpen || openState;
-  // null: the first row, whichever it is; '': none; else the row's key.
+  // null: the first row, whichever it is (without markFirst only once something is typed); '': none; else the row's key.
   const [highlightKey, setHighlightKey] = useState(null);
   const resetHighlight = () => setHighlightKey(null);
   const inputRef = useRef(null);
@@ -151,7 +151,7 @@ export function FilterCombobox({
   // that order, not the ranking's: ↓ always goes to the row below.
   const visible = summarize ? [] : comboSections(matches.slice(0, cap)).flatMap((section) => section.rows.map((row) => row.item));
   const choosable = (item) => item && !item.disabled;
-  const bounded = highlightKey === null ? (visible.length ? 0 : -1) : visible.findIndex((item) => item.key === highlightKey);
+  const bounded = highlightKey === null ? (visible.length && (markFirst || query.trim()) ? 0 : -1) : visible.findIndex((item) => item.key === highlightKey);
   const activeID = open && bounded >= 0 ? `${listID}-option-${bounded}` : undefined;
   // The highlighted row went away: nothing is highlighted, and a later list
   // that has it again does not bring the highlight back unasked.
@@ -206,6 +206,8 @@ export function FilterCombobox({
   useEffect(() => () => { mountedRef.current = false; }, []);
   const onKeyDown = (event) => {
     if (event.isComposing || event.keyCode === 229) return;
+    // That is a dialog's own key: it sends, and chooses nothing.
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) return;
     if (event.key === 'ArrowDown') {
       event.preventDefault();
       if (!open) { setOpen(true); return; }

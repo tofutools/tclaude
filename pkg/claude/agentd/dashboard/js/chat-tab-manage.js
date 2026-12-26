@@ -9,6 +9,7 @@ import { AsyncLoadState } from './async-load-state.js';
 import { useChannelMembers } from './chat-tab-members.js';
 import { canWrite, isDirect } from './chat-tab-model.js';
 import { muteItems } from './chat-tab-mute.js';
+import { STEWARD, stewardNow } from './chat-tab-who.js';
 import { groupMembers } from './message-access-dialog-model.js';
 import { RowMenu } from './row-menu.js';
 import { SpawnIcon } from './spawn-icon.js';
@@ -28,7 +29,7 @@ export function allowedIn(channel, snapshot) {
   const alive = !!group && !group.archived && !channel.group_deleted;
   return {
     edit: open, rename: open && topic, invite: open, spawn: open && alive, archive: open && topic, leave: canWrite(channel),
-    reopen: topic && !!channel.archived_at && alive,
+    reopen: topic && !!channel.archived_at && (alive || !!channel.no_group),
   };
 }
 
@@ -115,7 +116,8 @@ const OTHERS = 20;
 // invitable are the agents that a channel can take in, by whether they are of its
 // group. The group is in an open channel already.
 export function invitable({ channel, snapshot, members, query = '' }) {
-  const has = new Set(members.map(({ id }) => id));
+  // Whoever is in only as the Steward can be added as itself too.
+  const has = new Set(members.filter((member) => !member.byRole).map(({ id }) => id));
   const roster = new Map(groupMembers(snapshot, channel.group).map((member) => [member.agent_id, member]));
   const words = query.trim().toLowerCase().replace(/^@/, '');
   const agents = (snapshot?.agents || []).filter((agent) => agent.agent_id && !has.has(agent.agent_id))
@@ -137,7 +139,7 @@ export function useInvite({ channel, actions, onDone }) {
   // choose takes who is invited already: they are not in the list of whom to invite.
   const choose = (next, pending) => {
     setHow(next);
-    if (next === 'invite') setPicked((all) => all.filter(({ id }) => !pending.some((one) => one.id === id)));
+    if (next === 'invite') setPicked((all) => all.filter(({ id }) => id !== STEWARD && !pending.some((one) => one.id === id)));
   };
   return { ...form, how, choose, query, setQuery, picked, toggle, ready: picked.length > 0 };
 }
@@ -146,22 +148,27 @@ const HOWS = [{ key: 'add', label: 'Add', what: 'In at once, and told so.' }, { 
 
 // howFirst puts the choice between the two on top.
 export function InviteFields({ invite, channel, snapshot, actions, findRef, howFirst = false }) {
-  const { members, pending } = useChannelMembers({ channel, snapshot, load: actions.members, at: actions.membersAt?.value });
+  const { members, pending, steward: has, ready } = useChannelMembers({ channel, snapshot, load: actions.members, at: actions.membersAt?.value });
   const adds = invite.how === 'add';
   // Whoever is invited already can still be added.
   const { own, others } = invitable({ channel, snapshot, members: adds ? members : [...members, ...pending], query: invite.query });
   const chosen = new Set(invite.picked.map(({ id }) => id));
   const shown = invite.query.trim() ? others : others.filter(({ id }, at) => at < OTHERS || chosen.has(id));
   const row = (agent) => html`<${Check} key=${agent.id} name="chat-channel-invite" checked=${chosen.has(agent.id)} disabled=${invite.busy} onChange=${() => invite.toggle(agent)}>${agent.name} <small>${agent.note}</small><//>`;
+  // The role stands first while it is not in. It cannot be invited.
+  const seat = adds && ready && !has ? stewardNow(snapshot) : null;
+  const words = invite.query.trim().toLowerCase().replace(/^@/, '');
+  const role = seat && [STEWARD, seat.name.toLowerCase()].some((name) => name.includes(words)) && row({ id: STEWARD, name: '✦ Steward', note: `${seat.name} now, and whoever is after it` });
   const how = html`<div class="chat-how"><div class="ui-seg" role="group" aria-label="Add or invite">
       ${HOWS.map(({ key, label }) => html`<${Button} key=${key} size="sm" class=${invite.how === key ? 'active' : ''} pressed=${invite.how === key} disabled=${invite.busy} onClick=${() => invite.choose(key, pending)}>${label}<//>`)}</div>
       <span role="status">${HOWS.find(({ key }) => key === invite.how).what}</span></div>`;
   return html`${howFirst && how}<${Input} domRef=${findRef} type="search" name="chat-invite-find" value=${invite.query} placeholder="Find an agent by name or id" aria-label="Find an agent by name or id" autocomplete="off" onInput=${(event) => invite.setQuery(event.currentTarget.value)} />
     <div class="chat-invite-list" role="group" aria-label="Agents">
+      ${role}
       ${own.length > 0 && html`<h3 class="ui-eyebrow">In ${channel.group}</h3>${own.map(row)}`}
-      ${others.length > 0 && html`<h3 class="ui-eyebrow">From other groups: they come as guests</h3>${shown.map(row)}`}
+      ${others.length > 0 && html`<h3 class="ui-eyebrow">${channel.no_group ? 'Agents' : 'From other groups: they come as guests'}</h3>${shown.map(row)}`}
       ${others.length > shown.length && html`<p class="chat-manage-note">${others.length - shown.length} more: type a name.</p>`}
-      ${!own.length && !others.length && html`<p class="ui-empty">${invite.query.trim() ? 'Nobody who is not here goes by that.' : 'Everybody is here already.'}</p>`}
+      ${!role && !own.length && !others.length && html`<p class="ui-empty">${invite.query.trim() ? 'Nobody who is not here goes by that.' : 'Everybody is here already.'}</p>`}
     </div>
     ${!howFirst && how}
     <p class="chat-manage-note">${adds ? 'They can read what was written here before.' : 'Until then they see the name, what the channel is for, and who asks.'}${channel.private ? '' : ` All of ${channel.group} are in this channel already.`}</p>`;
@@ -207,7 +214,7 @@ export function ArchivedBlock({ load, channels, row, at = 0 }) {
       <span class="chat-channel-mark" aria-hidden="true">${open ? '▾' : '▸'}</span><span>Archived channels${open && view.phase === 'ready' ? html` <small>${view.rows.length}</small>` : ''}</span></button>
     ${open && html`<div role="group" aria-label="Archived channels">
       ${view.phase !== 'ready' && html`<${AsyncLoadState} label="Archived channels" retry=${() => setAgain(again + 1)} request=${{ phase: view.phase, hasLoaded: false, error: view.error?.message || null }} />`}
-      ${shown.map((channel) => row(channel, channel.group || 'a deleted group'))}
+      ${shown.map((channel) => row(channel, channel.no_group ? 'in no group' : channel.group || 'a deleted group'))}
       ${view.rows.length > shown.length && html`<${Button} size="sm" class="chat-along-all" onClick=${() => setAll(true)}>Show all ${view.rows.length}<//>`}
       ${view.phase === 'ready' && !view.rows.length && html`<p class="ui-empty chat-none">Nothing is archived.</p>`}
     </div>`}

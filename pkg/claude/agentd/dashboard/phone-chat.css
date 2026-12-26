@@ -89,6 +89,8 @@
 /* The field */
 :root[data-layout="phone"] .phone-chat .chat-composer { margin: 0; padding: 8px 12px; border-width: 1px 0 0; border-radius: 0; background: var(--phone-panel); }
 :root[data-layout="phone"] .phone-chat .chat-textarea .ui-textarea { min-height: 30px; font-size: 16px; }
+:root[data-layout="phone"] .chat-ed .cm-scroller { font-size: 16px; }
+:root[data-layout="phone"] .chat-ed :is(.chat-ed-code, .chat-ed-codeline, .chat-ed-mono) { font-size: 14.5px; }
 :root[data-layout="phone"] .phone-chat .chat-names { left: -4px; right: -4px; max-width: none; }
 :root[data-layout="phone"] .phone-chat .chat-names li { align-items: center; min-height: var(--phone-tap); font-size: 16px; }
 
@@ -197,3 +199,20 @@
 
 :root[data-layout="phone"] .chat-ref-close { width: 40px; height: 40px; top: 0; right: 0; }
 :root[data-layout="phone"] .phone-chat-card .chat-ref-text, :root[data-layout="phone"] .phone-chat-card .chat-ref-title { font-size: 15px; }
+
+/* Who is in a new channel, for a finger. */
+:root[data-layout="phone"] .chat-who-chip { padding: 0 0 0 12px; border-radius: 20px; font-size: 15px; }
+:root[data-layout="phone"] .chat-who-off { min-width: 40px; min-height: 40px; }
+:root[data-layout="phone"] .chat-who .filter-combobox .filter-combobox-input { min-height: 40px; font-size: 16px; }
+:root[data-layout="phone"] .chat-who .filter-combobox .add-member-row { min-height: 44px; align-items: center; font-size: 15px; }
+
+/* The board tasks of a thread, for a finger: two rows each. */
+:root[data-layout="phone"] .chat-tasks { font-size: 14px; }
+:root[data-layout="phone"] .chat-task-line { flex-wrap: wrap; gap: 0 6px; min-height: 44px; align-content: center; }
+:root[data-layout="phone"] .chat-task-title { flex: 1 1 0; min-width: 40%; }
+:root[data-layout="phone"] .chat-task .chat-task-more { flex: 1 0 100%; }
+:root[data-layout="phone"] .chat-task-off, :root[data-layout="phone"] .chat-task-add { min-width: 40px; min-height: 40px; }
+:root[data-layout="phone"] .chat-task-off.ui-btn { opacity: 1; }
+:root[data-layout="phone"] .chat-link-task { padding: 0 0 16px; }
+:root[data-layout="phone"] .chat-link-task .chat-task-more { flex: 1 1 70%; max-width: none; }
+:root[data-layout="phone"] .chat-link-task input { min-height: 44px; font-size: 16px; }

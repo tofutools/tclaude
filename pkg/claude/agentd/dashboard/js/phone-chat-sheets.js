@@ -22,6 +22,7 @@ import { DiscardAsk, useDraftGuard } from './phone-draft-guard.js';
 import { canPropose, proposing } from './chat-tab-propose.js';
 import { MuteFields, muteItems, muteTitle } from './chat-tab-mute.js';
 import { RefDetails } from './chat-tab-refs.js';
+import { LinkTask, linking } from './chat-tab-tasks.js';
 import { openPhoneSheet, requestClosePhoneSheet } from './phone-sheet.js';
 import { ButtonRow, SheetTitle } from './phone-ui.js';
 
@@ -50,6 +51,7 @@ export function postEntries({ post, channel, onThread, writing, actions, edit })
     !channel.along && { key: 'unread', icon: '●', label: 'Mark unread', run: () => actions.markUnread(post) },
     writing && onThread && canPropose(post) && { key: 'propose', icon: '✓', label: 'I think it’s done', run: () => { proposing.value = post.id; onThread(post.id); } },
     writing && (post.state || onThread) && { key: 'done', icon: done ? '↺' : '✓', label: done ? 'Reopen thread' : 'Mark done', run: () => actions.setDone(post.id, !done) },
+    writing && !post.thread && { key: 'task', icon: '☑', label: 'Link a task', run: () => { linking.value = post; } },
     writing && canEdit(post) && { key: 'edit', icon: '✎', label: 'Edit', run: () => edit(post) },
     writing && canDelete(post) && { key: 'delete', icon: '🗑', label: 'Delete…', danger: true, run: () => actions.remove(post) },
   ].filter(Boolean);
@@ -105,7 +107,7 @@ function EditSheet({ post, channel, snapshot, people, names, absent, actions, cl
       setBusy(false);
     }
   };
-  const empty = !text.trim() && !post.files?.length && !post.pick;
+  const empty = !postText(text) && !post.files?.length && !post.pick;
   return html`<div class="phone-chat-edit">
     <${SheetTitle}>Edit your post<//>
     <${NamesContext.Provider} value=${names}><${AgentsContext.Provider} value=${agentsById(snapshot?.value)}><${Owners} snapshot=${snapshot?.value} channel=${channel}><${ChatTextarea} id="phone-chat-edit" boxRef=${box} value=${text} onInput=${setText} readOnly=${busy} people=${people} label="The post's text" enterSends=${false} /><//><//><//>
@@ -169,6 +171,11 @@ function RefSheet({ thing, open, actions, close }) {
 
 export const openRefSheet = (thing, open, actions) => openPhoneSheet({ label: 'About this link', Body: RefSheet, props: { thing, open, actions } });
 
+function LinkTaskSheet({ close, ...rest }) {
+  return html`<div><${SheetTitle}>Link a task<//><${LinkTask} ...${rest} onDone=${close} /></div>`;
+}
+export const openLinkSheet = (props) => openPhoneSheet({ label: 'Link a task', Body: LinkTaskSheet, props });
+
 // openChannelForm opens one of the forms in the open sheet's place.
 export function openChannelForm(what, props) {
   if (what === 'mute') { openMuteSheet({ channel: props.channel }, props.actions); return; }
@@ -182,7 +189,7 @@ export function openChannelForm(what, props) {
 function ChannelSheet({ channel: opened, now = null, snapshot, boxes, posts, inThread = null, actions, onOpen, onThreads, close }) {
   const agents = agentsById(snapshot.value);
   const channel = now?.value?.id === opened.id ? now.value : opened;
-  const { members: here, pending } = useChannelMembers({ channel, snapshot: snapshot.value, load: actions.members, at: actions.membersAt?.value });
+  const { members: here, pending, vacant } = useChannelMembers({ channel, snapshot: snapshot.value, load: actions.members, at: actions.membersAt?.value });
   const members = withWriters(here, posts, agents);
   const [query, setQuery] = useState('');
   const can = allowedIn(channel, snapshot.value);
@@ -206,7 +213,7 @@ function ChannelSheet({ channel: opened, now = null, snapshot, boxes, posts, inT
       can.edit && { key: 'edit', label: '✎ Edit', onClick: form('edit') },
     ].filter(Boolean)} />
     ${can.spawn && actions.spawn && html`<${ButtonRow} buttons=${[{ key: 'spawn', label: 'Spawn agent…', onClick: () => actions.spawn(channel) }]} />`}
-    <${MembersList} parts=${parts} group=${channel.group || ''} boxes=${boxes} query=${query} setQuery=${setQuery} pending=${pending} adminOf=${(member) => adminItem({ ...member, channel, members: here, actions: { setAdmin }, short: true })}
+    <${MembersList} parts=${parts} group=${channel.group || ''} boxes=${boxes} query=${query} setQuery=${setQuery} pending=${pending} vacant=${vacant} adminOf=${(member) => adminItem({ ...member, channel, members: here, actions: { setAdmin }, short: true })}
       onTakeOut=${can.invite ? (member) => actions.takeOut(channel, member) : null} onTakeBack=${can.invite ? (one) => actions.takeBack(channel, one) : null} actions=${inSheet} onOpen=${(id) => { close(); onOpen(id); }} />
     ${muteItems({ channel, actions, onMute: form('mute') }).map((item) => html`<${ButtonRow} key=${item.key} buttons=${[{ key: item.key, label: item.label, onClick: item.key === 'mute' ? item.run : act(item.run) }]} />`)}
     ${(can.archive || can.reopen || can.leave) && html`<${ButtonRow} buttons=${[

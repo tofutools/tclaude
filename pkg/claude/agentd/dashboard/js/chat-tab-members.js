@@ -36,9 +36,11 @@ export function writersOf(posts) {
 // opened. Of a private one the daemon says it, again with each change.
 // at is another reason to ask again (actions.membersAt), members_version the daemon's.
 // pending are those who are invited and have not
-// answered: [{ id, name, invited_by, invited_at }]. ready says that nobody is missing.
+// answered: [{ id, name, invited_by, invited_at }]. ready says that nobody is missing. steward
+// says that the role is in, whoever has it: that one has steward too, and byRole when it is in
+// for nothing else.
 export function useChannelMembers({ channel, snapshot, load, at = 0 }) {
-  const [stored, setStored] = useState({ of: '', members: [], pending: [] });
+  const [stored, setStored] = useState({ of: '', members: [], pending: [], steward: false });
   const asks = !!load && !!channel?.version && !directWith(channel.address);
   const id = channel?.id || '';
   const version = channel?.members_version ?? (channel?.private ? channel.version : 0);
@@ -46,7 +48,7 @@ export function useChannelMembers({ channel, snapshot, load, at = 0 }) {
     if (!asks) return undefined;
     let live = true;
     let timer = null;
-    const ask = () => load(id).then(({ members, pending = [] }) => { if (live) setStored({ of: id, members, pending }); }, () => { if (live) timer = setTimeout(ask, AGAIN_MS); });
+    const ask = () => load(id).then(({ members, pending = [], steward = false }) => { if (live) setStored({ of: id, members, pending, steward }); }, () => { if (live) timer = setTimeout(ask, AGAIN_MS); });
     void ask();
     return () => { live = false; clearTimeout(timer); };
   }, [asks, id, version, at]);
@@ -54,13 +56,16 @@ export function useChannelMembers({ channel, snapshot, load, at = 0 }) {
   if (!channel) return { members: [], pending: [], ready };
   const roster = groupMembers(snapshot, channel.group);
   const role = (agent) => roster.find((member) => member.agent_id === agent)?.role || '';
-  const said = stored.of === id ? stored.members.filter((member) => member.id !== OPERATOR).map((member) => ({ ...member, role: role(member.id) })) : [];
+  const said = stored.of === id ? stored.members.filter((member) => member.id !== OPERATOR).map((member) => ({ ...member, role: role(member.id), byRole: !!member.steward && !member.invited && (!!channel.private || !roster.some((one) => one.agent_id === member.id)) })) : [];
+  const steward = stored.of === id && stored.steward;
+  const seated = said.find((member) => member.steward)?.id;
+  const vacant = steward && !seated;
   const pending = stored.of === id ? stored.pending : [];
-  if (channel.private && !directWith(channel.address)) return { members: said, pending, ready };
+  if (channel.private && !directWith(channel.address)) return { members: said, pending, ready, steward, vacant };
   if (isDirect(channel)) return { members: isAgent(directWith(channel.address)) ? [{ id: directWith(channel.address), name: channel.name, role: '' }] : [], pending: [], ready };
-  const own = roster.filter((member) => member.agent_id).map((member) => ({ id: member.agent_id, name: member.title || member.agent_id, role: member.role || '' }));
+  const own = roster.filter((member) => member.agent_id).map((member) => ({ id: member.agent_id, name: member.title || member.agent_id, role: member.role || '', ...(member.agent_id === seated ? { steward: true } : {}) }));
   const has = new Set(own.map((member) => member.id));
-  return { members: [...own, ...said.filter((member) => member.guest && !has.has(member.id))], pending, ready };
+  return { members: [...own, ...said.filter((member) => (member.guest || member.steward) && !has.has(member.id))], pending, ready, steward, vacant };
 }
 
 const fits = (words, id, name) => name.toLowerCase().includes(words) || id.startsWith(words) || id.startsWith(`agt_${words}`);
@@ -79,7 +84,7 @@ export function membersShown(members, agents, query) {
 // admins, and for whoever is not in the channel. short leaves the channel's name to where
 // it stands.
 export function adminItem({ channel, id, name, members, actions, short = false }) {
-  if (!channel || channel.kind !== 'topic' || channel.read_only || !members.some((member) => member.id === id)) return null;
+  if (!channel || channel.kind !== 'topic' || channel.read_only || !members.some((member) => member.id === id && !member.byRole)) return null;
   const is = !!channel.admins?.includes(id);
   const label = is ? 'Remove as admin' : 'Make admin';
   const full = `${label} of ${channel.name}`;
@@ -102,7 +107,7 @@ export function agentItems({ agent, id, name, group = '', actions, onOpen, admin
     agent?.conv_id && { key: 'permissions', label: 'Permissions…', run: () => actions.permissions(agent) },
     admin,
     { key: 'copy', label: 'Copy id', run: () => actions.copyId(id) },
-    onTakeOut && { key: 'out', label: 'Take out', title: 'Take out of this channel', danger: true, run: () => onTakeOut({ id, name }) },
+    onTakeOut && { key: 'out', label: 'Take out', title: 'Take out of this channel', danger: true, run: () => onTakeOut() },
   ].filter(Boolean);
 }
 
@@ -111,12 +116,12 @@ function Member({ member, group, box, limit, open, onToggle, onOpen, adminOf, on
   const act = (run) => () => { onToggle(); void run(); };
   return html`<li class="chat-member"><button data-ui-exempt type="button" class="chat-member-row" aria-expanded=${open} data-card=${id} data-card-name=${name} onClick=${onToggle}>
       <${StatusDot} id=${id} said />
-      <span class="chat-member-name"><strong>${name}</strong> <${Signs} id=${id} /> <small title=${id}>${shortAgentId(id)}</small>
+      <span class="chat-member-name"><strong>${name}</strong> ${member.steward && html`<span class="ui-tag chat-steward" title="In the channel for as long as it is the Steward">✦ Steward</span>`} <${Signs} id=${id} /> <small title=${id}>${shortAgentId(id)}</small>
         <small class="chat-member-does">${[role || (member.guest && 'guest'), status?.text || 'retired or deleted'].filter(Boolean).join(' · ')}</small></span>
       <${MailboxCount} box=${box} limit=${limit} />
     </button>
     ${open && html`<div class="chat-member-acts">
-      ${agentItems({ agent, id, name, group, actions, onOpen, admin: adminOf?.(member), onTakeOut: member.invited ? onTakeOut : null }).filter((item) => !item.disabled)
+      ${agentItems({ agent, id, name, group, actions, onOpen, admin: adminOf?.(member), onTakeOut: onTakeOut && (member.invited || member.steward) ? () => onTakeOut(member) : null }).filter((item) => !item.disabled)
         .map((item) => html`<${Button} key=${item.key} size="sm" variant=${item.danger ? 'danger' : undefined} title=${item.title} onClick=${act(item.run)}>${item.label}<//>`)}
     </div>`}
   </li>`;
@@ -147,8 +152,8 @@ export function MembersButton({ writing }) {
 // MembersList shows parts: [{ key, title, members }], the thread's before the
 // channel's, and a field that finds in them. group is the group whose rows "Show in
 // Groups" goes to, and onTakeOut takes one out who was invited. adminOf gives the channel's
-// members their adminItem. pending are the invited ones, whom onTakeBack no longer asks; with actions.agentMenu (a phone) the agent's menu is there instead.
-export function MembersList({ parts, pending = [], group, boxes, query, setQuery, onOpen, adminOf = null, onTakeOut = null, onTakeBack = null, actions }) {
+// members their adminItem. vacant says that the Steward is in and nobody has the seat. pending are the invited ones, whom onTakeBack no longer asks; with actions.agentMenu (a phone) the agent's menu is there instead.
+export function MembersList({ parts, pending = [], vacant = false, group, boxes, query, setQuery, onOpen, adminOf = null, onTakeOut = null, onTakeBack = null, actions }) {
   const agents = useContext(AgentsContext);
   const [open, setOpen] = useState('');
   const words = query.trim().toLowerCase().replace(/^@/, '');
@@ -157,6 +162,7 @@ export function MembersList({ parts, pending = [], group, boxes, query, setQuery
   return html`<${Input} type="search" size="sm" class="chat-members-find" name="chat-members-find" value=${query} placeholder="Find by name or id" aria-label="Find a member by name or id" autocomplete="off"
       onInput=${(event) => setQuery(event.currentTarget.value)} />
     <div class="chat-members-list">
+      ${vacant && !words && html`<p class="chat-manage-note chat-vacant">✦ The Steward is in this channel, but nobody is it now. ${onTakeOut && html`<${Button} size="sm" onClick=${() => onTakeOut({ steward: true })}>Take out<//>`}</p>`}
       ${shown.map((part) => html`<div class="chat-members-part" key=${part.key}>
         ${shown.length > 1 && html`<h3 class="ui-eyebrow">${part.title} <small>${part.members.length}</small></h3>`}
         <ul>${part.members.map((member) => { const key = `${part.key} ${member.id}`; return html`<${Member} key=${member.id} member=${member} group=${group} box=${boxes.by[member.id]} limit=${boxes.limit}

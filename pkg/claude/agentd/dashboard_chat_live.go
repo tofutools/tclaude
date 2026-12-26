@@ -169,6 +169,8 @@ type dashboardChat struct {
 	// ClickOpensThread is chat.click_opens_thread, with every snapshot so that a change
 	// needs no reload.
 	ClickOpensThread bool `json:"click_opens_thread,omitempty"`
+	// FormatOnPhone is chat.format_on_phone, in the same way.
+	FormatOnPhone bool `json:"format_on_phone,omitempty"`
 	// Unread, Groups and Agents are what is new for the operator (chat_marks.go).
 	chatNewsJSON
 }
@@ -186,5 +188,5 @@ func collectChatSnapshot(cfg *config.Config) *dashboardChat {
 	if err != nil {
 		slog.Debug("snapshot: counting the chat threads that the operator is to confirm failed", "error", err)
 	}
-	return &dashboardChat{Waiting: waiting, Confirm: confirm, ClickOpensThread: cfg.ChatClickOpensThread(), chatNewsJSON: chatNews.read(waiting + confirm)}
+	return &dashboardChat{Waiting: waiting, Confirm: confirm, ClickOpensThread: cfg.ChatClickOpensThread(), FormatOnPhone: cfg.ChatFormatOnPhone(), chatNewsJSON: chatNews.read(waiting + confirm)}
 }

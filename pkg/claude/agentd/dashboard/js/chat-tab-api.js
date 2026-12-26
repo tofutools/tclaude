@@ -59,7 +59,7 @@ export function createChatAPI({ fetchImpl } = {}) {
     },
     // refs says what ids are, { id: thing }, and findRefs which tasks and threads have these words.
     refs: async (ids) => (await get('refs', { ids: ids.join(',') })).refs || {},
-    findRefs: async (words) => (await get('refs', { find: words, limit: 8 })).things || [],
+    findRefs: async (words, limit = 8) => (await get('refs', { find: words, limit })).things || [],
     // mute takes { channel }, { thread } or { group }, with { for } or { until }, or neither.
     mute: (what) => send('POST', 'mutes', what),
     unmute: (what) => requestJSON(url('mutes', what), { method: 'DELETE', fetchImpl }),
@@ -67,7 +67,7 @@ export function createChatAPI({ fetchImpl } = {}) {
     everything: async () => (await get('channels', { along: 1, archived: 1 })).channels || [],
     // members are who is in a channel, [{ id, name, online }], and who is invited and has
     // not answered (pending).
-    members: async (channel) => { const { members = [], pending = [] } = await get('members', { channel }); return { members, pending }; },
+    members: async (channel) => { const { members = [], pending = [], steward = false } = await get('members', { channel }); return { members, pending, steward }; },
     // retired are the retired agents that a text fits; their first prompts count too.
     retired: async (text) => (await requestJSON(`/api/retired?${new URLSearchParams({ limit: 200, q: text })}`, { fetchImpl })).rows || [],
     // filter is filterParams of chat-tab-filter.js.
@@ -102,6 +102,7 @@ export function createChatAPI({ fetchImpl } = {}) {
     edit: (post, body) => send('PATCH', 'posts', { post, body }),
     remove: (post) => requestJSON(url('posts', { post }), { method: 'DELETE', fetchImpl }),
     setDone: (thread, done, body = '') => send('PATCH', 'threads', { thread, done, ...(body ? { body } : {}) }),
+    linkTask: (thread, task, on) => send('PATCH', 'threads', { thread, [on ? 'link_task' : 'unlink_task']: task }),
     // confirm closes it only while somebody still thinks that it is done.
     confirm: (thread) => send('PATCH', 'threads', { thread, done: true, confirm: true }),
     propose: (thread, body = '') => send('PATCH', 'threads', { thread, propose: true, ...(body ? { body } : {}) }),
