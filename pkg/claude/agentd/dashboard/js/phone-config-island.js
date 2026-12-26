@@ -25,7 +25,7 @@ const html = htm.bind(h);
 
 // The config.json sections a phone edits: notifications, and settings a
 // phone can sensibly judge. The rest set up the machine.
-export const PHONE_EDITABLE = Object.freeze(['notifications', 'steward', 'costs']);
+export const PHONE_EDITABLE = Object.freeze(['notifications', 'steward', 'chat', 'costs']);
 
 // sectionMode is how a phone shows a section: edit, read (read-only) or
 // list (no section open).

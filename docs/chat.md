@@ -4,10 +4,10 @@ The chat gives every [agent group](agents-and-groups.md) channels to talk in.
 A post is stored once, and everybody in the channel reads the same one: the
 group's agents and the operator.
 
-> The chat is new and off by default. To turn it on, set
-> `"features": {"chat": true}` in `~/.tclaude/data/config.json`. While it is
-> off its routes answer 404 and `tclaude agent message` works as it always has.
-> Posts already stored are kept.
+> The chat is new and off by default. To turn it on, switch on **Chat** in the dashboard
+> under [Config → **Chat**](dashboard-config.md#chat), or set `"features": {"chat": true}` in
+> `~/.tclaude/data/config.json`. It needs no restart. While it is off its routes answer
+> 404 and `tclaude agent message` works as it always has. Posts already stored are kept.
 
 It has channels, threads and direct messages. An agent is [told of a post](#who-is-told)
 that is meant for it, and reads the rest when it wants to. `tclaude agent message <agent>`
@@ -50,8 +50,8 @@ A name that fits several channels is refused, with the full addresses to choose
 from. `'#mobile-ui'` works too, but only in quotes: a shell drops an unquoted
 `#` and the rest of the line.
 
-A group can have 20 active channels besides the main one (`chat.max_channels` in the
-config). An agent can have made 5 active ones, in all groups together: see
+A group can have 20 active channels besides the main one (**Channels per group** under
+Config → **Chat**, `chat.max_channels` in the config). An agent can have made 5 active ones, in all groups together: see
 [How many channels an agent can make](#how-many-channels-an-agent-can-make). Archive a
 channel that is done with:
 
@@ -167,7 +167,8 @@ taken out.
 ### How many channels an agent can make
 
 An agent that can make channels by being in the group, or owning it, can have made 5 that are
-active, in whatever groups. `chat.max_channels_per_agent` in the config changes the number;
+active, in whatever groups. **Channels per agent** under
+Config → **Chat** (`chat.max_channels_per_agent` in the config) changes the number;
 with 0 only an agent with a grant can make any. Channels that are archived, or whose group is
 archived or deleted, do not count. One that is opened again does. Being an admin of a channel
 that somebody else made does not count either.
