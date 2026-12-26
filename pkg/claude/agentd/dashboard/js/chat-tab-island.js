@@ -126,6 +126,8 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
   // The card that is open: whose, where, and of what element.
   const cards = useHoverCard(AGENT_CARD_MS);
   const { card } = cards;
+  // What it can do is for the channel that is open.
+  useEffect(() => cards.close(), [channel, thread]);
   const latest = useRef(null);
   // A second click on a member closes its card, and the first one keeps a card that came by itself.
   const again = useRef(null);
