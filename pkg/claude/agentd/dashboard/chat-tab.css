@@ -167,14 +167,15 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 .chat-post-opens :is(.chat-offer, .chat-choices, .chat-file, .file-link, details, video, audio) { cursor: auto; }
 /* A post whose thread is done: one line, until it is unfolded. */
 .chat-post-folded { display: flex; align-items: center; gap: 10px; padding-block: 1px; color: var(--ui-muted); font-size: 13px; }
-.chat-folded-line { flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; gap: 8px; padding: 3px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.chat-folded-mark { flex: none; padding: 0 7px; border-radius: 4px; background: #238636; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; letter-spacing: .03em; text-transform: uppercase; }
-.chat-folded-author, .chat-folded-text { opacity: .85; text-decoration: line-through; }
-.chat-post-folded:hover :is(.chat-folded-author, .chat-folded-text) { opacity: 1; }
 .chat-done-run { padding-inline: 16px; }
-.chat-run-hint { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chat-folded-author { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.chat-folded-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-folded-line { flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; gap: 8px; padding: 3px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.chat-folded-author { flex: none; max-width: 40%; font-weight: 600; }
+:is(.chat-folded-author, .chat-folded-text) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* How it is told from the open ones: a green label, and words that are dimmed and struck through. */
+.chat-folded-mark { flex: none; padding: 0 7px; border-radius: 4px; background: #238636; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; letter-spacing: .03em; text-transform: uppercase; }
+:is(.chat-folded-author, .chat-folded-text) { opacity: .85; text-decoration: line-through; }
+.chat-done-run .chat-folded-text { text-decoration: none; }
+.chat-post-folded:hover :is(.chat-folded-author, .chat-folded-text) { opacity: 1; }
 .chat-folded-replies { flex: none; padding: 2px 4px; border: 0; background: none; color: var(--ui-focus); font: inherit; cursor: pointer; }
 .chat-folded-replies:hover { text-decoration: underline; }
 .chat-post-folded:hover .chat-folded-line { color: var(--ui-text); }

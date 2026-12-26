@@ -88,7 +88,7 @@ export function DoneRun({ posts, open, news }) {
   const { named, text } = unreadOf({ posts: sum('posts'), named: sum('named') });
   return html`<div class="chat-post-folded chat-done-run" data-post=${posts[0].id} data-posts=${posts.map((post) => post.id).join(' ')}>
     <button data-ui-exempt type="button" class="chat-folded-line" aria-expanded=${open} title=${open ? 'Make them one line' : 'Show them, a line each'} onClick=${() => openRun(posts, !open)}>
-      <span class="chat-folded-mark">✓ ${posts.length} done</span><span class="chat-run-hint">${open ? '▾' : '▸'} ${open ? 'Fold' : [...new Set(posts.map(authorName))].join(', ')}</span></button>
+      <span class="chat-folded-mark">✓ ${posts.length} done</span><span class="chat-folded-text">${open ? '▾' : '▸'} ${open ? 'Fold' : posts.map(postLine).join(' · ')}</span></button>
     ${!open && html`<${ForYouCount} count=${named} text=${text} />`}
   </div>`;
 }

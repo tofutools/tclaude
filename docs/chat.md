@@ -784,7 +784,8 @@ look at another channel, until the page is reloaded.
 - A thread that opens has the cursor in its field, so you can write at once; Esc closes it.
 - **Mark done** and **Reopen** are at the top of a thread, and on a post you point at in
   a channel. A post that is done is one line there: who wrote it, its first line, how many
-  replies, and when. Click the line to unfold the post, and **Fold** to make it one line
+  replies, and when. Three or more in a row are one line together, which opens to a line each.
+  Click the line to unfold the post, and **Fold** to make it one line
   again; the replies open the thread. What you unfold stays so until you reload the page.
   New answers that are for you count on the line, and a question in the thread opens it again.
   A search hit, a day you pick and the first new post unfold the post they lead to. A link
