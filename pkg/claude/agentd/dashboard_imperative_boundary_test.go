@@ -21,7 +21,7 @@ func TestDashboardImperativeOwnershipInventory(t *testing.T) {
 	categories := map[string]bool{
 		"browser-io": true, "config-adapter": true, "cost-chart": true,
 		"media-effects": true, "platform-layout": true, "preact-compat": true,
-		"process-graph": true,
+		"process-graph": true, "text-editor": true,
 	}
 	marker := regexp.MustCompile(`dashboard-imperative-boundary:\s*([a-z-]+)`)
 	highRisk := regexp.MustCompile(`\.createElement(?:NS)?\s*\(|\.innerHTML\s*=|\.insertAdjacentHTML\s*\(|dangerouslySetInnerHTML`)

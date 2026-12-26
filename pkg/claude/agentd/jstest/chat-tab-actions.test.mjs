@@ -36,6 +36,15 @@ test('the same post after a failure keeps its key, however the field came to say
   assert.deepEqual(sent, [['key-1', '    code'], ['key-1', '    code'], ['key-1', '    code'], ['key-2', 'other'], ['key-1', '    code']]);
 });
 
+test('a list that was only begun is not posted', async (t) => {
+  const drafts = await drafting(t);
+  const sent = [];
+  const send = (text) => { drafts.change('c', { text }); return drafts.send('c', { channel: 'c', thread: '' }, async ({ body }) => { sent.push(body); return {}; }); };
+  await send('Three things:\n- ');
+  await send('- ');
+  assert.deepEqual(sent, ['Three things:']);
+});
+
 test('a field that was emptied, or whose post is in, starts a new post', async (t) => {
   const drafts = await drafting(t);
   const keys = [];

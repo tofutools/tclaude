@@ -69,7 +69,7 @@ function EditPost({ post, writing, onClose }) {
     onClose();
   };
   const save = async () => {
-    if (busy || (!text.trim() && !post.files?.length && !post.pick)) return;
+    if (busy || (!postText(text) && !post.files?.length && !post.pick)) return;
     if (postText(text) === written) { close(); return; }
     setBusy(true);
     setError('');
