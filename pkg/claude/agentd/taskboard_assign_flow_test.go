@@ -413,6 +413,14 @@ func TestTaskboardAssignNote(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, code)
 	assert.Len(t, inbox(h.worker), 3)
 
+	// Who may only assign, and not comment, assigns without words of their own.
+	h.agent(t, "tb-assigner-4444")
+	require.NoError(t, db.GrantAgentPermission("tb-assigner-4444", agentd.PermTaskboardAssign, "test"))
+	code, body = h.post("tb-assigner-4444", four.ID, "assign", map[string]any{"to": h.peer, "note": words})
+	assert.Equal(t, http.StatusForbidden, code, body)
+	assert.Empty(t, comments(four.ID))
+	require.Len(t, inbox(h.peer), 1, "nothing was assigned")
+
 	// A report on a task that nobody has says how to get it.
 	code, body = h.post(h.worker, four.ID, "report", map[string]any{"outcome": "done", "note": "did it"})
 	assert.Equal(t, http.StatusConflict, code)

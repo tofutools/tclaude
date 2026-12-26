@@ -281,6 +281,10 @@ func handleTaskboardAssign(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 		writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
 		return
 	}
+	// The words stay on the task as a comment, so they need what a comment needs.
+	if words != "" && !requireTaskboardCommenter(w, r, g) {
+		return
+	}
 	hold := ""
 	if body.Start != nil && !*body.Start {
 		hold = firstNonEmpty(strings.TrimSpace(body.Stage), t.Stage)

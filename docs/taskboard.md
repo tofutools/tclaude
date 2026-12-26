@@ -584,7 +584,8 @@ assignee](#the-operator-as-an-assignee)).
   takes a task away from someone else.
 - `assign --note "…"` and `add --assignee <agent> --note "…"` put your own words
   first in the message that the assignee gets: what is urgent, what to look at
-  first. They stay as a comment on the task. So no second message is needed.
+  first. They stay as a comment on the task, and need the right to write one. So no
+  second message is needed.
 - `unassign` takes a task back from its assignee. The assignee is told by inbox
   mail.
 - `report done` closes the task. `report failed` counts a failure and gives the
