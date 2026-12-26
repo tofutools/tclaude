@@ -7,15 +7,17 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { AsyncLoadState } from './async-load-state.js';
 import { useChannelMembers } from './chat-tab-members.js';
-import { canWrite, isDirect } from './chat-tab-model.js';
+import { canWrite, fitting, isDirect } from './chat-tab-model.js';
 import { muteItems } from './chat-tab-mute.js';
 import { STEWARD, stewardNow } from './chat-tab-who.js';
 import { groupMembers } from './message-access-dialog-model.js';
+import { peopleOrder } from './people-order.js';
 import { RowMenu } from './row-menu.js';
 import { SpawnIcon } from './spawn-icon.js';
 import { shellConfirmDiscard } from './shell-state.js';
 import { Dialog } from './ui-dialog.js';
 import { Button, Check, Input } from './ui-components.js';
+import { useSteady } from './use-steady.js';
 
 const html = htm.bind(h);
 
@@ -115,17 +117,16 @@ const OTHERS = 20;
 
 // invitable are the agents that a channel can take in, by whether they are of its
 // group. The group is in an open channel already.
-export function invitable({ channel, snapshot, members, query = '' }) {
+export function invitable({ channel, snapshot, members, query = '', steady = (rows) => rows }) {
   // Whoever is in only as the Steward can be added as itself too.
   const has = new Set(members.filter((member) => !member.byRole).map(({ id }) => id));
   const roster = new Map(groupMembers(snapshot, channel.group).map((member) => [member.agent_id, member]));
-  const words = query.trim().toLowerCase().replace(/^@/, '');
+  const words = query.trim().replace(/^@/, '');
   const agents = (snapshot?.agents || []).filter((agent) => agent.agent_id && !has.has(agent.agent_id))
-    .map((agent) => ({ id: agent.agent_id, name: agent.title || agent.agent_id, online: !!agent.online, of: roster.has(agent.agent_id),
-      note: [roster.has(agent.agent_id) ? roster.get(agent.agent_id).role : (agent.groups || []).join(', '), !agent.online && 'offline'].filter(Boolean).join(', ') }))
-    .filter(({ id, name }) => name.toLowerCase().includes(words) || id.startsWith(words) || id.startsWith(`agt_${words}`))
-    .sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }));
-  return { own: channel.private ? agents.filter(({ of }) => of) : [], others: agents.filter(({ of }) => !of) };
+    .map((agent) => ({ id: agent.agent_id, name: agent.title || agent.agent_id, online: !!agent.online, groups: agent.groups || [], role: roster.get(agent.agent_id)?.role || '', of: roster.has(agent.agent_id),
+      note: [roster.has(agent.agent_id) ? roster.get(agent.agent_id).role : (agent.groups || []).join(', '), !agent.online && 'offline'].filter(Boolean).join(', ') }));
+  const its = steady(fitting(agents, words, peopleOrder({ group: channel.group })));
+  return { own: channel.private ? its.filter(({ of }) => of) : [], others: its.filter(({ of }) => !of) };
 }
 
 // useInvite is the form that adds agents (how 'add', in at once) or invites them ('invite',
@@ -151,7 +152,7 @@ export function InviteFields({ invite, channel, snapshot, actions, findRef, howF
   const { members, pending, steward: has, ready } = useChannelMembers({ channel, snapshot, load: actions.members, at: actions.membersAt?.value });
   const adds = invite.how === 'add';
   // Whoever is invited already can still be added.
-  const { own, others } = invitable({ channel, snapshot, members: adds ? members : [...members, ...pending], query: invite.query });
+  const { own, others } = invitable({ channel, snapshot, members: adds ? members : [...members, ...pending], query: invite.query, steady: useSteady(`${invite.how} ${invite.query}`) });
   const chosen = new Set(invite.picked.map(({ id }) => id));
   const shown = invite.query.trim() ? others : others.filter(({ id }, at) => at < OTHERS || chosen.has(id));
   const row = (agent) => html`<${Check} key=${agent.id} name="chat-channel-invite" checked=${chosen.has(agent.id)} disabled=${invite.busy} onChange=${() => invite.toggle(agent)}>${agent.name} <small>${agent.note}</small><//>`;

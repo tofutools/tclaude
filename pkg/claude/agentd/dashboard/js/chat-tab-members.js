@@ -12,6 +12,7 @@ import { HarnessLogo, runsOn } from './chat-tab-runs.js';
 import { MailboxCount } from './chat-tab-mailboxes.js';
 import { shortAgentId } from './helpers.js';
 import { groupMembers } from './message-access-dialog-model.js';
+import { byNameAndPlace } from './people-order.js';
 import { Button, Input } from './ui-components.js';
 
 const html = htm.bind(h);
@@ -78,7 +79,7 @@ export function membersShown(members, agents, query) {
   return members.map((member) => ({ ...member, agent: agents.get(member.id) || null, status: agentStatus(agents.get(member.id)) }))
     .filter(({ id, name, agent }) => (words ? fits(words, id, name) : agent))
     .sort((a, b) => (KIND_ORDER.indexOf(a.status?.kind) + 1 || 9) - (KIND_ORDER.indexOf(b.status?.kind) + 1 || 9)
-      || a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }));
+      || byNameAndPlace({ ...a, groups: a.agent?.groups }, { ...b, groups: b.agent?.groups }));
 }
 
 // adminItem makes the agent an admin of channel, or no longer one: null where there are no
