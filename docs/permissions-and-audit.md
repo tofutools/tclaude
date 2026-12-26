@@ -86,7 +86,9 @@ gated, on `permissions.grant` and `permissions.revoke` — which in practice
 keeps them human-only, since those two slugs are also blocklisted from sudo.
 The magic target `default` edits the global defaults list; `deny` blocks an
 otherwise-default slug for one agent; `revoke` clears either back to the
-inherited state.
+inherited state. An agent that holds both slugs cannot use them to lose a limit of its
+own: it cannot revoke its own grant that has a scope, nor a deny on itself. It can deny
+itself a slug, and only you, or another agent with `permissions.revoke`, can take that back.
 
 ### Defaults installed by setup
 

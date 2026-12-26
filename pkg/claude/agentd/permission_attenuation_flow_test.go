@@ -548,6 +548,46 @@ func TestAttenuation_GranterCannotShedItsOwnScope(t *testing.T) {
 	assert.Equal(t, http.StatusOK, ok.Code, ok.Body)
 }
 
+// Scenario: an agent denies itself a slug that it holds with a scope, takes the deny back, and
+// grants itself the slug without one. The deny is its to set and not its to take back.
+func TestAttenuation_OwnDenyCannotBeTakenBack(t *testing.T) {
+	f := newFlow(t)
+	f.HaveGroup("alpha")
+	const lead, other = "atten-lead-aaaa-bbbb-cccc-000000000018", "atten-other-aaa-bbbb-cccc-000000000019"
+	f.HaveMember("alpha", lead)
+	f.HaveMember("alpha", other)
+	grantScoped(t, f, lead, agentd.PermPermissionsGrant, nil)
+	grantScoped(t, f, lead, agentd.PermPermissionsRevoke, nil)
+	grantScoped(t, f, lead, agentd.PermRoutesPublish, map[string]any{"group": []string{"alpha"}})
+	asLead := func(verb, target string) (int, string) {
+		rec := agentReq(t, f, lead, http.MethodPost, "/v1/permissions/"+verb, map[string]any{"target": target, "slug": agentd.PermRoutesPublish})
+		return rec.Code, rec.Body.String()
+	}
+
+	code, body := asLead("deny", lead)
+	require.Equal(t, http.StatusOK, code, body)
+	code, body = asLead("revoke", lead)
+	assert.Equal(t, http.StatusForbidden, code, body)
+	assert.Contains(t, body, "scope_not_attenuated")
+	code, body = asLead("grant", lead)
+	assert.Equal(t, http.StatusForbidden, code, body)
+	rows, err := db.ListAgentPermissionOverrideRowsForConv(lead)
+	require.NoError(t, err)
+	for _, row := range rows {
+		if row.Slug == agentd.PermRoutesPublish {
+			assert.Equal(t, db.PermEffectDeny, row.Effect)
+		}
+	}
+
+	// Another agent's deny is one that it may take back, and the operator any.
+	code, body = asLead("deny", other)
+	require.Equal(t, http.StatusOK, code, body)
+	code, body = asLead("revoke", other)
+	assert.Equal(t, http.StatusOK, code, body)
+	assert.Equal(t, http.StatusOK,
+		postPermissionScope(t, f, "revoke", map[string]any{"target": lead, "slug": agentd.PermRoutesPublish}).Code)
+}
+
 // A group grant is conferred on every member and is written UNSCOPED, so it is
 // a minting surface: an agent whose own hold is scoped must not be able to add
 // that slug to a group it belongs to and resolve unscoped on the next request
