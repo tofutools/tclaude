@@ -891,3 +891,43 @@ test('a file that a post names and that stays where it is: a link under the post
   expect(await file.failure()).toBeNull();
   await expect(row.getByRole('alert')).toHaveCount(0);
 });
+
+test('the switch on the Config page takes the chat away and brings it back, without a reload', async ({ page }) => {
+  const tab = page.locator('nav a[data-tab="chat"]');
+  const chatIn = () => page.evaluate(async () => JSON.parse((await (await fetch('/api/config')).json()).raw).features?.chat);
+  const save = async () => {
+    await page.locator('#cfg-save').click();
+    await page.locator('#config-diff-confirm').click();
+    await expect(page.locator('#config-diff-modal')).toHaveCount(0);
+  };
+  await page.goto('/config/chat');
+  const toggle = page.locator('#cfg-feature-chat');
+  await expect(toggle).toBeChecked();
+  await expect(tab).toBeVisible();
+  try {
+    await toggle.uncheck();
+    await save();
+    await expect(tab).toBeHidden({ timeout: 15000 });
+    expect(await chatIn()).toBeUndefined();
+    expect(await page.evaluate(async () => (await fetch('/v1/chat/channels')).status)).toBe(404);
+
+    await toggle.check();
+    await page.locator('#cfg-chat-max-channels-per-agent').fill('0');
+    await save();
+    await expect(tab).toBeVisible({ timeout: 15000 });
+    await tab.click();
+    await expect(channel(page, 'releases')).toBeVisible();
+    await page.goto('/config/chat');
+    await expect(toggle).toBeChecked();
+    await expect(page.locator('#cfg-chat-max-channels-per-agent')).toHaveValue('0');
+    await expect(page.locator('#cfg-chat-max-channels')).toHaveValue('');
+  } finally {
+    // The tests after this one need the chat, also when this one fails.
+    await page.evaluate(async () => {
+      const { raw, version } = await (await fetch('/api/config')).json();
+      const { chat, ...config } = JSON.parse(raw);
+      config.features = { ...config.features, chat: true };
+      await fetch('/api/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ config, version }) });
+    });
+  }
+});
