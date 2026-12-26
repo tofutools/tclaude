@@ -162,7 +162,7 @@ function ThreadRow({ row, done, confirm, channels, onOpen }) {
   return html`<${FoundRow} draggable=${false} class="chat-hit chat-thread-row" data-thread=${row.thread} to=${chatLocation(channel.id, row.thread)} what=${{ channel: channel.id, thread: row.thread }} onOpen=${onOpen}>
     <${Avatar} post=${first} />
     <span class="chat-hit-text">
-      <span class="chat-thread-line"><span class=${`chat-thread-title${news.named ? ' chat-thread-new' : ''}`}><${ChannelNames} text=${postLine(first)} channels=${first.channels} row /></span><time datetime=${row.at}>${when(row.at)}</time></span>
+      <span class="chat-thread-line"><span class=${`chat-thread-title${news.named ? ' chat-thread-new' : ''}`}><${ChannelNames} text=${postLine({ ...first, state: row })} channels=${first.channels} row /></span><time datetime=${row.at}>${when(row.at)}</time></span>
       <span class="chat-thread-line"><span class="chat-thread-last">${last ? html`<b>${last.author === OPERATOR ? 'you' : authorName(last)}:</b> ${postLine(last)}` : html`<i>no answer yet</i>`}</span>
         <${ForYouCount} count=${news.named} text=${news.text} /><${QuietNews} count=${unread?.quiet?.[row.thread]?.named} /></span>
       <span class="chat-thread-line"><small ...${cardForChannel(channel)}>${facts}</small>${tag && html`<span class=${`ui-tag${row.moved ? '' : status.kind === 'you' ? ' chat-status-you' : status.kind === 'proposed' ? ' chat-status-proposed' : ' ui-tag-accent'}`} title=${tag}>${status.kind === 'you' && !row.moved ? '◆ ' : ''}${tag}</span>`}</span>

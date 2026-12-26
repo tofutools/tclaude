@@ -148,7 +148,7 @@ function Hit({ hit, onOpen }) {
     <${Avatar} post=${post} />
     <span class="chat-hit-text">
       <span class="chat-hit-head"><strong ...${cardFor(post.author, authorName(post))}>${authorName(post)}</strong> <time datetime=${post.created_at}>${dayLabel(post.created_at)}, ${clockTime(post.created_at)}</time></span>
-      <span class="chat-hit-piece">${post.title && html`<b>${post.title}</b> `}${piece.map((part, index) => (part.match ? html`<mark key=${index}>${plain(part.text)}</mark>` : html`<${ChannelNames} key=${index} text=${plain(part.text)} channels=${post.channels} row />`))}
+      <span class="chat-hit-piece">${post.state?.name && html`<b class="chat-hit-name">${post.state.name}</b> `}${post.title && html`<b>${post.title}</b> `}${piece.map((part, index) => (part.match ? html`<mark key=${index}>${plain(part.text)}</mark>` : html`<${ChannelNames} key=${index} text=${plain(part.text)} channels=${post.channels} row />`))}
         ${!piece.length && !post.title && (post.files || []).map((file) => file.filename).join(', ')}</span>
       <small ...${cardForChannel(channel)}>${place}</small>
     </span>

@@ -19,6 +19,7 @@ import { channelFacts } from './chat-tab-panes.js';
 import { ChatTextarea } from './chat-tab-textarea.js';
 import { DiscardAsk, useDraftGuard } from './phone-draft-guard.js';
 import { MuteFields, muteItems, muteTitle } from './chat-tab-mute.js';
+import { RenameFields, useRename } from './chat-tab-rename.js';
 import { RefDetails } from './chat-tab-refs.js';
 import { boardsOf, LinkTask, taskFrom } from './chat-tab-tasks.js';
 import { openPhoneSheet, requestClosePhoneSheet } from './phone-sheet.js';
@@ -126,6 +127,14 @@ function EditChannelSheet({ channel, snapshot, actions, close }) {
   return html`<${FormSheet} title=${`Edit ${channel.name}`} form=${edit} dirty=${edit.dirty} what="this change" save=${edit.busy ? 'Saving…' : 'Save'} focusRef=${first} close=${close}>
     <${EditFields} edit=${edit} can=${can} nameRef=${first} /><//>`;
 }
+
+function RenameSheet({ post, actions, close }) {
+  const input = useRef(null);
+  const rename = useRename({ post, actions, onDone: close });
+  return html`<${FormSheet} title="Rename the thread" form=${rename} dirty=${rename.dirty} what="this name" save=${rename.busy ? 'Saving…' : 'Save'} focusRef=${input} close=${close}>
+    <${RenameFields} post=${post} rename=${rename} inputRef=${input} /><//>`;
+}
+export const openRenameSheet = (props) => openPhoneSheet({ label: 'Rename the thread', Body: RenameSheet, props });
 
 // Nothing takes the focus here: the keyboard would cover the agents.
 function InviteSheet({ channel, snapshot, actions, close }) {

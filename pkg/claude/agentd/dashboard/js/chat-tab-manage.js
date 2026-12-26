@@ -54,7 +54,7 @@ export function channelItems({ channel, snapshot, actions, onManage }) {
 export const ChannelMenu = ({ channel, ...rest }) => html`<${RowMenu} keepSlot=${true} buttonClass="chat-more" label=${channel.name} title="More about this channel" items=${channelItems({ channel, ...rest })} />`;
 
 // useForm is a form's one request: submit runs it, and says in error why it failed.
-function useForm(run, onDone) {
+export function useForm(run, onDone) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const submit = async () => {

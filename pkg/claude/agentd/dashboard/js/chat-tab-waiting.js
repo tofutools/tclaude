@@ -19,7 +19,7 @@ function WaitingRow({ row, picks, onOpen }) {
   const post = row.question || row.first;
   const yours = waitsForYou(row);
   const title = post.title || postTitle(post.body) || post.files?.map((file) => file.filename).join(', ') || 'A question';
-  const facts = [placeOf(row.channel), post.author === OPERATOR ? 'you' : post.author_name, waitedFor(row.updated_at)].filter(Boolean).join(' · ');
+  const facts = [placeOf(row.channel), row.name, post.author === OPERATOR ? 'you' : post.author_name, waitedFor(row.updated_at)].filter(Boolean).join(' · ');
   return html`<li class=${`chat-waiting-row${yours ? ' chat-waiting-yours' : ''}`}>
     <${Avatar} post=${post} />
     <div class="chat-waiting-text"><div class="chat-waiting-title">${title}</div><div class="chat-waiting-facts">${facts}</div>
@@ -31,7 +31,7 @@ function WaitingRow({ row, picks, onOpen }) {
 
 // ConfirmRow is a thread that somebody thinks is done: what it was, and what was done.
 function ConfirmRow({ row, actions, onOpen }) {
-  const title = postLine(row.first);
+  const title = postLine({ ...row.first, state: row });
   const facts = [`${row.proposed.by.name} thinks it is done`, placeOf(row.channel), waitedFor(row.proposed.at)].filter(Boolean).join(' · ');
   return html`<li class="chat-waiting-row chat-waiting-confirm">
     <${Avatar} post=${row.proposal || { author: row.proposed.by.id, author_name: row.proposed.by.name }} />

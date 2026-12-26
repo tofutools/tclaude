@@ -28,6 +28,7 @@ import { RefCard, RefsContext, useRefs } from './chat-tab-refs.js';
 import { LinkTaskDialog, NewTaskFromThread } from './chat-tab-tasks.js';
 import { ChannelPane, ThreadPane } from './chat-tab-panes.js';
 import { asked, PostMenu, postMenu } from './chat-tab-post-menu.js';
+import { RenameDialog } from './chat-tab-rename.js';
 import { useChatWriting } from './chat-tab-writing.js';
 import { everywhere, SearchPane, searchItem } from './chat-tab-search.js';
 import { ThreadsPane } from './chat-tab-threads.js';
@@ -162,6 +163,7 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
     ${picking && html`<${EmojiPopover} key=${picking.post.id} from=${picking.from} lately=${writing.reactions.lately()} onPick=${(emoji) => writing.reactions.add(picking.post, emoji)} onClose=${writing.reactions.close} />`}
     ${things.card && html`<${RefCard} card=${things.card} hold=${things.hold} onClose=${things.close} />`}
     ${state.refs && html`<${LinkTaskDialog} refs=${state.refs} find=${state.findRefs} actions=${actions} />`}
+    <${RenameDialog} actions=${actions} />
     <${NewTaskFromThread} snapshot=${snapshot.value} channel=${opened} actions=${actions} />
     ${making === 'direct' && html`<${AgentPickerDialog} descriptor=${{ title: 'New direct message' }} snapshot=${snapshot.value} onClose=${() => setMaking('')}
       onChoose=${(agent) => { setMaking(''); state.show({ channel: directAddress(agent) }); }} />`}

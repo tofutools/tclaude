@@ -303,6 +303,24 @@ test('a thread keeps its first post in short at the top when one scrolls down', 
   await page.evaluate((thread) => fetch('/v1/chat/threads', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ thread, done: true }) }), id);
 });
 
+test('a thread gets a name from its menu, and loses it again', async ({ page }) => {
+  await open(page, 'webshop');
+  await page.evaluate(() => fetch('/v1/chat/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ channel: 'ch:webshop/main', body: 'How wide are the new shelves?' }) }));
+  const post = page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'How wide are the new shelves?' });
+  const rename = async (name) => {
+    await post.locator('.chat-text').click({ button: 'right', position: { x: 40, y: 8 } });
+    await page.getByRole('menuitem', { name: 'Rename…' }).click();
+    const input = page.locator('input[name="chat-thread-name"]');
+    await input.fill(name);
+    await input.press('Enter');
+    await expect(input).toHaveCount(0);
+  };
+  await rename('Width of the shelves');
+  await expect(post.locator('.chat-post-title')).toHaveText('Width of the shelves');
+  await rename('');
+  await expect(post.locator('.chat-post-title')).toHaveCount(0);
+});
+
 test('a block of code, a list and a quote are drawn while one writes, and sent as Markdown', async ({ page }) => {
   await open(page, 'design');
   const box = field(page);

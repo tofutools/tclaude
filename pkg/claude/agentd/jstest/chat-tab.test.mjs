@@ -967,7 +967,7 @@ test('a right-click on a post opens its menu; links, files and Shift keep the br
   assert.equal(menu(), null);
   assert.equal(await right(text), true);
   const labels = items().map((one) => one.textContent);
-  const order = ['Open the thread', 'Answer in thread', 'React…', 'Mute…', 'I think it’s done', 'Mark done', 'Reopen', 'Mark unread', 'Link a task', 'New task', 'Copy text', 'Copy link', 'Edit', 'Delete…'];
+  const order = ['Open the thread', 'Answer in thread', 'React…', 'Mute…', 'Rename…', 'I think it’s done', 'Mark done', 'Reopen', 'Mark unread', 'Link a task', 'New task', 'Copy text', 'Copy link', 'Edit', 'Delete…'];
   assert.deepEqual(labels, order.filter((one) => labels.includes(one)), 'in their order');
   for (const one of ['Mark done', 'Mark unread', 'New task', 'Copy text', 'Copy link', 'Delete…']) assert.ok(labels.includes(one), one);
   const key = (name) => harness.act(() => doc.activeElement.dispatchEvent(Object.assign(new doc.defaultView.Event('keydown', { bubbles: true, cancelable: true }), { key: name })));
@@ -999,9 +999,9 @@ test('a thread has its first post in short, unseen while the post is there', asy
   const harness = await createPreactHarness(t);
   const { postShort } = await harness.importDashboardModule('js/chat-tab-model.js');
   assert.deepEqual(postShort({ body: '## Plan\n\n- the **form**\n```go\nx := 1\n```\nlast\nmore', files: [{ previewable: true }, { previewable: true }, {}] }),
-    { text: 'Plan\nthe form\nx := 1\nlast', more: '🖼 2 pictures · 📎 1 file' });
-  assert.deepEqual(postShort({ body: 'x'.repeat(900) }), { text: `${'x'.repeat(599)}…`, more: '' });
-  assert.deepEqual(postShort({ deleted_at: 'now', files: [{}] }), { text: 'This post was deleted.', more: '' });
+    { name: '', text: 'Plan\nthe form\nx := 1\nlast', more: '🖼 2 pictures · 📎 1 file' });
+  assert.deepEqual(postShort({ body: 'x'.repeat(900) }), { name: '', text: `${'x'.repeat(599)}…`, more: '' });
+  assert.deepEqual(postShort({ deleted_at: 'now', files: [{}] }), { name: '', text: 'This post was deleted.', more: '' });
   const { root, settle, mounted } = await setup(t);
   await harness.act(() => root.querySelector('.chat-thread-chip').click());
   await settle();
@@ -1009,6 +1009,27 @@ test('a thread has its first post in short, unseen while the post is there', asy
   assert.equal(anchor.dataset.post, root.querySelector('.chat-first .chat-post').dataset.post);
   assert.equal(anchor.hasAttribute('data-shown'), false);
   assert.equal(root.querySelector('.chat-channel-pane .chat-anchor'), null);
+  await mounted.unmount();
+});
+
+test('a thread gets a name of its own from its menu', async (t) => {
+  const named = [];
+  const { harness, root, settle, mounted } = await setup(t, { actions: { ...noActions, renameThread: async (...what) => { named.push(what); } } });
+  const [{ renaming }, { postLine, postShort }] = await Promise.all([harness.importDashboardModule('js/chat-tab-rename.js'), harness.importDashboardModule('js/chat-tab-model.js')]);
+  await harness.act(() => { renaming.value = { id: 'po_1', body: 'Which **colour**?', state: { name: 'Colour' } }; });
+  const input = root.ownerDocument.querySelector('input[name="chat-thread-name"]');
+  assert.deepEqual([input.value, input.placeholder], ['Colour', 'Which colour?']);
+  const type = (value) => harness.act(() => { input.value = value; input.dispatchEvent(new harness.window.Event('input', { bubbles: true })); });
+  const save = () => getByRole(root.ownerDocument.body, 'button', { name: 'Save' });
+  await type('x'.repeat(121));
+  assert.equal(save().disabled, true);
+  await type(' Colour of the button ');
+  await harness.act(() => save().click());
+  await settle();
+  assert.deepEqual(named, [['po_1', 'Colour of the button']]);
+  assert.equal(renaming.value, null);
+  assert.equal(postLine({ body: 'one', state: { name: 'Colour' } }), 'Colour');
+  assert.deepEqual(postShort({ body: 'one', state: { name: 'Colour' } }), { name: 'Colour', text: 'one', more: '' });
   await mounted.unmount();
 });
 

@@ -10,6 +10,7 @@ import { placeFor } from './chat-tab-place.js';
 import { canDelete, canEdit, canWrite, chatLocation, needsYou } from './chat-tab-model.js';
 import { canPropose, proposing } from './chat-tab-propose.js';
 import { muteText } from './chat-tab-mute.js';
+import { renaming } from './chat-tab-rename.js';
 import { creating, isThread, linking } from './chat-tab-tasks.js';
 import { useDismissablePopover } from './hover-popover.js';
 import { writeClipboard } from './insecure-origin.js';
@@ -52,6 +53,7 @@ export function postEntries({ post, channel, onThread, writing, actions, edit, r
   ], [
     first && onMute && mute && { key: 'unmute', icon: '🔔', label: 'Unmute', run: () => actions.unmute({ kind: 'thread', id: post.id, name: 'The thread' }) },
     first && onMute && { key: 'mute', icon: '🔕', label: mute ? `${muteText(mute)}…` : 'Mute…', run: () => onMute(post.id) },
+    writing && first && there && { key: 'rename', icon: '✏', label: 'Rename…', run: () => { renaming.value = post; } },
     writing && onThread && canPropose(post) && { key: 'propose', icon: '✓', label: 'I think it’s done', run: () => { proposing.value = post.id; onThread(post.id); },
       bar: { words: 'I think it’s done', sign: 'Done?', title: 'I think it’s done: whoever began it confirms, or says what is missing' } },
     writing && first && (there || post.state) && { key: 'done', icon: done ? '↺' : '✓', label: done ? 'Reopen' : 'Mark done', run: () => actions.setDone(post.id, !done),
