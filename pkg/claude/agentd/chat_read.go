@@ -116,7 +116,7 @@ func addChatUnread(by chatCaller, rows []chatChannelJSON) error {
 			u = &db.ChatUnread{}
 		}
 		rows[i].ReadSeq = &u.ReadSeq
-		if u.Posts == 0 && u.Named == 0 && len(u.Quiet) == 0 {
+		if u.Named == 0 && (u.Posts == 0 && len(u.Quiet) == 0 || rows[i].ByLink != "") {
 			continue
 		}
 		rows[i].Unread = &chatUnreadJSON{Posts: u.Posts, Named: u.Named, Threads: chatUnreadThreads(u.Threads), Quiet: chatUnreadThreads(u.Quiet)}
@@ -153,7 +153,8 @@ func chatAlongRow(c chatChannelJSON, in db.ChatPlaces) string {
 }
 
 // chatReadableIDs lists the open channels and direct messages that the agent can read and
-// that have posts. The operator's are nil, for all.
+// that have posts, without those that it reads only by a link: all that is new there is not
+// for it. The operator's are nil, for all.
 func chatReadableIDs(id string) ([]string, error) {
 	if id == db.ChatOperator {
 		return nil, nil
@@ -187,7 +188,10 @@ func chatReadableIDs(id string) ([]string, error) {
 		return nil, err
 	}
 	channels = slices.DeleteFunc(append(channels, ungrouped...), func(c *db.ChatChannel) bool { return c.LastSeq == 0 })
-	if channels, err = chatReadable(r, by, channels); err != nil {
+	if channels, err = chatReadable(r, by, channels); err == nil {
+		channels, err = chatNotOnlyByLink(r, by, channels)
+	}
+	if err != nil {
 		return nil, err
 	}
 	for _, c := range channels {

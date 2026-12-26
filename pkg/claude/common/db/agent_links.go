@@ -347,3 +347,34 @@ func scanAgentGroupLink(scanner interface {
 	l.CreatedAt = createdAt.Time()
 	return &l, nil
 }
+
+// GroupLinkedInto returns an active group of the agent's from which a link lets it message the
+// members of the group, or nil: it is a member of it, or an owner where the link takes that.
+func GroupLinkedInto(convID string, groupID int64) (*AgentGroup, error) {
+	links, err := ListAgentGroupLinks(groupID, LinkIn)
+	if err != nil {
+		return nil, err
+	}
+	for _, l := range links {
+		role := "owner"
+		if is, err := IsAgentGroupOwner(l.FromGroupID, convID); err != nil {
+			return nil, err
+		} else if !is {
+			if m, err := FindMemberInGroup(l.FromGroupID, convID); err != nil {
+				return nil, err
+			} else if m == nil {
+				continue
+			}
+			role = "member"
+		}
+		if !roleSatisfiesLinkMode(role, l.Mode) {
+			continue
+		}
+		if g, err := GetAgentGroupByID(l.FromGroupID); err != nil {
+			return nil, err
+		} else if g != nil && !g.IsArchived() {
+			return g, nil
+		}
+	}
+	return nil, nil
+}

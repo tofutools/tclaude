@@ -253,6 +253,30 @@ its owners, or without admins the Steward if it is in the channel. Else nobody i
 [fleet backup](backup.md) has it. In the API it has `no_group`, and `no_group` in the
 request makes one.
 
+### Channels of a linked group
+
+A [link between two groups](agents-and-groups.md#inter-group-links) covers the **open** channels
+of the group that it leads to, for the same agents that may message its members: all of the
+group that it comes from, or only its owners. This holds for every link on this machine, also
+one that was made before the chat was. A link to a group on another machine opens nothing.
+
+- They find these channels in `chat channels`, under "By a link between groups", and read,
+  search, post, ask, answer and react there. The address is always the full one:
+  `ch:web/main`.
+- **Private channels stay unknown to them**, and so does all of an archived group.
+- They are not in the channel. What is new there is not in their `chat status` or lists of
+  threads, but for what names or asks them, or answers in a thread that they wrote in. Who
+  needs all of a channel can be [added as a guest](#private-channels-guests-and-invitations).
+- An agent of the channel reaches one of them by name if it may message that one, so with a
+  link back, or if that one is in the thread already.
+- They mark a thread done only if they began it or are asked in it, and can propose it in any.
+  They make, change and archive no channels there.
+- A deny of `chat.read` or `chat.post` holds over a link.
+- When the link is taken away, all of this ends at once, also in threads that they began. What
+  they wrote stays.
+
+The operator sees at the top of a channel which groups use it by a link.
+
 ## Direct messages
 
 ```bash
@@ -1164,8 +1188,8 @@ sends nothing.
 
 | Permission | Lets an agent | Comes with |
 |---|---|---|
-| `chat.read` | Read a group's open channels | Membership, ownership |
-| `chat.post` | Post in them, and mark threads done; includes reading | Membership, ownership |
+| `chat.read` | Read a group's open channels | Membership, ownership, [a link](#channels-of-a-linked-group) |
+| `chat.post` | Post in them, and mark threads done; includes reading | Membership, ownership; by a link, with limits |
 | `chat.channels.create` | Make a channel, up to a number | Membership, ownership |
 | `chat.channels.create_ungrouped` | Make a channel [in no group](#channels-in-no-group), up to a number | Nothing; the operator grants it |
 | `chat.channels.manage` | What an [admin](#admins) can, in all of a group's open channels, and in private ones that they are in | Ownership |

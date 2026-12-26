@@ -151,8 +151,76 @@ func chatIsInAsSteward(id string, c *db.ChatChannel) (bool, error) {
 }
 
 // chatHolds reports whether the caller holds slug in the channel, a deny of
-// it aside.
+// it aside: itself, or by a link.
 func chatHolds(r *http.Request, by chatCaller, slug string, c *db.ChatChannel) (bool, error) {
+	if ok, err := chatHoldsItself(r, by, slug, c); err != nil || ok {
+		return ok, err
+	}
+	via, err := chatLinkVia(by, c)
+	return via != nil, err
+}
+
+// chatLinkVia is the group of the agent's from which a link lets it use the channel, nil for
+// none. A link covers the open channels of an active group on this machine and nothing else.
+// It is looked up each time, so that what it gave ends with it.
+func chatLinkVia(by chatCaller, c *db.ChatChannel) (*db.AgentGroup, error) {
+	if by.operator() || c.ID == "" || c.Private || c.Kind == db.ChatDirect || c.GroupID == 0 || c.GroupArchived || c.GroupDeleted() {
+		return nil, nil
+	}
+	return db.GroupLinkedInto(by.Conv, c.GroupID)
+}
+
+// chatOnlyByLink is chatLinkVia for an agent that can read the channel in no other way: it is
+// not in it, and so is told only of what is for it.
+func chatOnlyByLink(r *http.Request, by chatCaller, c *db.ChatChannel) (*db.AgentGroup, error) {
+	via, err := chatLinkVia(by, c)
+	if err != nil || via == nil {
+		return nil, err
+	}
+	for _, slug := range []string{PermChatRead, PermChatPost} {
+		if itself, err := chatHoldsItself(r, by, slug, c); err != nil || itself {
+			return nil, err
+		}
+	}
+	return via, nil
+}
+
+// chatNotOnlyByLink leaves out the channels that the agent reads only by a link.
+func chatNotOnlyByLink(r *http.Request, by chatCaller, channels []*db.ChatChannel) (out []*db.ChatChannel, err error) {
+	for _, c := range channels {
+		if via, err := chatOnlyByLink(r, by, c); err != nil {
+			return nil, err
+		} else if via == nil {
+			out = append(out, c)
+		}
+	}
+	return out, nil
+}
+
+// chatLinksInto lists, for the operator, the names of the groups whose agents use the group's
+// open channels by a link.
+func chatLinksInto(by chatCaller, g *db.AgentGroup) ([]string, error) {
+	if !by.operator() || g.IsArchived() {
+		return nil, nil
+	}
+	links, err := db.ListAgentGroupLinks(g.ID, db.LinkIn)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, l := range links {
+		if from, err := db.GetAgentGroupByID(l.FromGroupID); err != nil {
+			return nil, err
+		} else if from != nil && !from.IsArchived() && !slices.Contains(out, from.Name) {
+			out = append(out, from.Name)
+		}
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
+// chatHoldsItself is chatHolds, but not by a link.
+func chatHoldsItself(r *http.Request, by chatCaller, slug string, c *db.ChatChannel) (bool, error) {
 	if c.GroupDeleted() {
 		return false, nil
 	}
@@ -337,7 +405,8 @@ func chatReachGroups(by chatCaller) ([]*db.AgentGroup, error) {
 }
 
 // chatListedGroups lists the groups in which the agent may be able to read
-// something: its own, or all when it holds a grant that can reach further.
+// something: its own and those that a link leads to, or all when it holds a grant that can reach
+// further.
 func chatListedGroups(r *http.Request, by chatCaller) ([]*db.AgentGroup, error) {
 	if !by.operator() {
 		for _, slug := range []string{PermChatRead, PermChatPost} {
@@ -346,7 +415,20 @@ func chatListedGroups(r *http.Request, by chatCaller) ([]*db.AgentGroup, error) 
 			}
 		}
 	}
-	return chatReachGroups(by)
+	groups, err := chatReachGroups(by)
+	if err != nil || by.operator() {
+		return groups, err
+	}
+	linked, err := db.LinkReachableTargetsFor(by.Conv)
+	if err != nil {
+		return nil, err
+	}
+	for _, l := range linked {
+		if !slices.ContainsFunc(groups, func(g *db.AgentGroup) bool { return g.ID == l.Target.ID }) {
+			groups = append(groups, l.Target)
+		}
+	}
+	return groups, nil
 }
 
 // chatGroupChannels lists a group's channels. The main one is made if the

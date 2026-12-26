@@ -69,13 +69,17 @@ type chatRosterName struct {
 
 // newChatNames resolves names in the channel. before are those that an edited
 // post named: a name in it still means them, whatever they are called by now
-// and wherever they went.
-func newChatNames(c *db.ChatChannel, before []db.ChatMention) (*chatNames, error) {
+// and wherever they went. linked are chatLinkedNames's: a name that somebody in the channel
+// has is theirs.
+func newChatNames(c *db.ChatChannel, before []db.ChatMention, linked []chatParticipant) (*chatNames, error) {
 	roster, err := chatRoster(c)
 	if err != nil {
 		return nil, err
 	}
 	n := &chatNames{channel: c, reads: map[string]bool{}}
+	for _, p := range linked {
+		n.reads[p.ID] = true
+	}
 	for _, m := range before {
 		if m.Participant == db.ChatEveryone {
 			continue
@@ -89,6 +93,13 @@ func newChatNames(c *db.ChatChannel, before []db.ChatMention) (*chatNames, error
 	for _, p := range roster {
 		folded := chatFold(p.Name)
 		if p.ID == db.ChatOperator || !slices.ContainsFunc(kept, func(k chatRosterName) bool { return k.folded == folded }) {
+			n.roster = append(n.roster, chatRosterName{p, folded})
+		}
+	}
+	kept = n.roster
+	for _, p := range linked {
+		folded := chatFold(p.Name)
+		if !slices.ContainsFunc(kept, func(k chatRosterName) bool { return k.folded == folded }) {
 			n.roster = append(n.roster, chatRosterName{p, folded})
 		}
 	}
@@ -106,7 +117,7 @@ func newChatNames(c *db.ChatChannel, before []db.ChatMention) (*chatNames, error
 func (n *chatNames) canRead(id string) bool {
 	can, asked := n.reads[id]
 	if !asked && !n.only {
-		can = chatCanRead(id, n.channel)
+		can = chatCanRead(id, n.channel) && !chatReadsOnlyByLink(id, n.channel)
 		n.reads[id] = can
 	}
 	return can
@@ -164,6 +175,71 @@ func chatRoster(c *db.ChatChannel) ([]chatParticipant, error) {
 		}
 		if id != "" {
 			out = append(out, chatParticipant{ID: id, Name: cmp.Or(chatAgentName(conv), id)})
+		}
+	}
+	return out, nil
+}
+
+// chatReadsOnlyByLink is chatOnlyByLink for a participant who is not calling.
+func chatReadsOnlyByLink(id string, c *db.ChatChannel) bool {
+	if id == db.ChatOperator || c.Private || c.GroupID == 0 {
+		return false
+	}
+	conv, err := db.CurrentConvForAgent(id)
+	if err != nil || conv == "" {
+		return false
+	}
+	via, err := chatOnlyByLink(httpRequestAsAgent(conv), chatCaller{Conv: conv, ID: id}, c)
+	return err != nil || via != nil
+}
+
+// chatLinkedNames lists the agents that the text names with "@" and that are not in the channel
+// but read it by a link. Only those that the author may message are found, and those that are
+// in the thread already, as an answer always reaches who wrote.
+func chatLinkedNames(by chatCaller, c *db.ChatChannel, root, text string) ([]chatParticipant, error) {
+	if c.Private || c.Kind == db.ChatDirect || c.GroupID == 0 || !strings.Contains(text, "@") {
+		return nil, nil
+	}
+	links, err := db.ListAgentGroupLinks(c.GroupID, db.LinkIn)
+	if err != nil || len(links) == 0 {
+		return nil, err
+	}
+	var in []string
+	if root != "" {
+		if in, err = db.ChatThreadParticipants(root); err != nil {
+			return nil, err
+		}
+	}
+	text = chatFold(text)
+	seen := map[string]bool{by.ID: true}
+	out := []chatParticipant{}
+	for _, l := range links {
+		convs, err := chatGroupConvs(l.FromGroupID)
+		if err != nil {
+			return nil, err
+		}
+		for _, conv := range convs {
+			id, err := db.AgentIDForConv(conv)
+			if err != nil {
+				return nil, err
+			}
+			name := cmp.Or(chatAgentName(conv), id)
+			if id == "" || seen[id] || !strings.Contains(text, "@"+chatFold(name)) && !strings.Contains(text, "@"+id) {
+				continue
+			}
+			seen[id] = true
+			if !chatCanRead(id, c) || !chatReadsOnlyByLink(id, c) {
+				continue
+			}
+			may := slices.Contains(in, id)
+			if !may {
+				if may, err = chatMayAsk(by.ID, conv, false, c); err != nil {
+					return nil, err
+				}
+			}
+			if may {
+				out = append(out, chatParticipant{ID: id, Name: name})
+			}
 		}
 	}
 	return out, nil
@@ -250,12 +326,12 @@ type chatNamed struct {
 
 // resolveChatMentions finds whom a post names. unresolved are the words after
 // an "@" that name nobody here, or more than one. absent are those that outside finds
-// instead, which may be nil. before is newChatNames's.
-func resolveChatMentions(body string, c *db.ChatChannel, before []db.ChatMention, everyone func() bool, outside func(text string) (*chatNames, error)) (out chatNamed, err error) {
+// instead, which may be nil. before and linked are newChatNames's.
+func resolveChatMentions(body string, c *db.ChatChannel, before []db.ChatMention, linked []chatParticipant, everyone func() bool, outside func(text string) (*chatNames, error)) (out chatNamed, err error) {
 	if !strings.Contains(body, "@") {
 		return out, nil
 	}
-	names, err := newChatNames(c, before)
+	names, err := newChatNames(c, before, linked)
 	if err != nil {
 		return out, err
 	}
@@ -326,10 +402,14 @@ func resolveChatMentions(body string, c *db.ChatChannel, before []db.ChatMention
 }
 
 // resolveChatParticipant finds the one participant that ref means: a name, an
-// agent id or operator, with or without the "@".
-func resolveChatParticipant(ref string, c *db.ChatChannel) (chatParticipant, error) {
+// agent id or operator, with or without the "@". root is the thread it is about, "" for none.
+func resolveChatParticipant(by chatCaller, ref string, c *db.ChatChannel, root string) (chatParticipant, error) {
 	name := chatFold(strings.TrimPrefix(strings.TrimSpace(ref), "@"))
-	names, err := newChatNames(c, nil)
+	linked, err := chatLinkedNames(by, c, root, "@"+name)
+	if err != nil {
+		return chatParticipant{}, err
+	}
+	names, err := newChatNames(c, nil, linked)
 	if err != nil {
 		return chatParticipant{}, err
 	}

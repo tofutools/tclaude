@@ -203,7 +203,7 @@ func handleChatWakes(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	var unresolved []string
 	var absent []chatAbsentJSON
 	if strings.TrimSpace(body.Body) != "" && c.ID != "" {
-		names, err := chatMentions(r, by, body.Body, true, c, nil)
+		names, err := chatMentions(r, by, body.Body, true, c, root, nil)
 		if err == nil {
 			absent, err = chatAbsentViews(by, c, names.absent)
 		}
@@ -215,7 +215,7 @@ func handleChatWakes(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	}
 	var ask chatParticipant
 	if body.Ask != "" && c.ID != "" {
-		if ask, err = resolveChatParticipant(body.Ask, c); err != nil {
+		if ask, err = resolveChatParticipant(by, body.Ask, c, root); err != nil {
 			writeChatError(w, err)
 			return
 		}
