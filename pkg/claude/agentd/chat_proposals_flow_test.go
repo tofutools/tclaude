@@ -230,6 +230,7 @@ func TestChatPropose_ConfirmsWhatWasRead(t *testing.T) {
 			ID, Body string
 			Version  int64
 		}
+		Last *struct{ Body string }
 	}
 	read := func(path, key, thread string) row {
 		t.Helper()
@@ -265,11 +266,16 @@ func TestChatPropose_ConfirmsWhatWasRead(t *testing.T) {
 		h.change(chatAnn, mine.ID, map[string]any{"propose": true, "body": "painted"})
 		was := read(waiting, "confirm", mine.ID)
 		assert.Equal(t, seen(was), seen(read(listed, "threads", mine.ID)), "both lists say the same")
+		assert.Nil(t, was.Last, "nothing came after the proposal")
 		assert.Equal(t, "painted", read(listed, "threads", mine.ID).Proposal.Body)
 		change(was)
 		assert.Equal(t, http.StatusConflict, confirm(mine.ID, seen(was)), name)
 		assert.Equal(t, "ann to operator", h.state(mine.ID), name)
-		assert.Equal(t, http.StatusOK, confirm(mine.ID, seen(read(waiting, "confirm", mine.ID))), name)
+		now := read(waiting, "confirm", mine.ID)
+		if name == "an answer" && assert.NotNil(t, now.Last, "who confirms sees it") {
+			assert.Equal(t, "not for me", now.Last.Body)
+		}
+		assert.Equal(t, http.StatusOK, confirm(mine.ID, seen(now)), name)
 		assert.Equal(t, "done", h.state(mine.ID), name)
 		assert.Equal(t, http.StatusOK, confirm(mine.ID, seen(was)), "done already")
 	}

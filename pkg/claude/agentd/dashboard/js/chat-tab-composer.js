@@ -60,7 +60,9 @@ export function Composer({ at, place = '', focusNow = false, takeFocus = null, c
   const signed = useSigned();
   const send = async () => {
     if (busy) return;
-    const nothing = !draft.files.length && nothingIn(draft.text, people.map(({ name }) => name));
+    const final = box.current?.final(draft.text) ?? draft.text;
+    if (final !== draft.text) change({ text: final });
+    const nothing = !draft.files.length && nothingIn(final, people.map(({ name }) => name));
     if (nothing) {
       refusal.refuse(nothing);
       box.current?.focus();

@@ -91,6 +91,8 @@ export function createChatAPI({ fetchImpl } = {}) {
     }),
     // search finds names, and with params.messages what was written. signal ends it.
     search: (params, signal) => get('search', params, { signal }),
+    // endQuestion ends a question without an answer, or with end false opens it again.
+    endQuestion: ({ keepalive, ...body }) => requestJSON('/v1/chat/questions', { method: 'PATCH', body, keepalive, fetchImpl }),
     // pick answers a question with options by their numbers, from 1.
     pick: ({ keepalive, ...pick }) => requestJSON('/v1/chat/posts', { method: 'POST', body: pick, keepalive, fetchImpl }),
     // react adds the operator's reaction or takes it back, and answers the post as it is then.

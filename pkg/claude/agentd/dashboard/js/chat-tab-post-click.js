@@ -1,12 +1,13 @@
 // chat-tab-post-click.js -- a click anywhere on a post of the channel opens its thread
-// (chat.click_opens_thread), as its Thread button or the line with its replies does.
-// For the mouse: the keyboard and a screen reader have those two.
+// (chat.click_opens_thread), as its Thread button or the line with its replies does, and one
+// on a row of Waiting for you as its Open button.
+// For the mouse: the keyboard and a screen reader have those.
 
 import { useEffect, useMemo, useRef } from 'preact/hooks';
 
 // What has a click of its own inside a post, the phone's taps too. A miss beside Start
 // opens no thread.
-export const CONTROLS = '[data-card-click], .chat-offer, .chat-choices, .chat-proposed, .chat-reactions, .chat-textarea, a, button, input, textarea, summary, audio, video, [role="dialog"]';
+export const CONTROLS = '[data-card-click], .chat-offer, .chat-choices, .chat-ended, .chat-proposed, .chat-proposed-bare, .chat-reactions, .chat-textarea, a, button, input, textarea, summary, audio, video, [role="dialog"]';
 const KEEPS = `${CONTROLS}, label, select, details, .chat-post-tools, .chat-file, .file-link`;
 // What a press elsewhere closes, a file's viewer too. That press is for closing it.
 const OPEN = '.chat-card, .chat-post-menu, .chat-emoji-popover, .chat-head .gr-add-menu, .modal-overlay.show';
@@ -21,9 +22,10 @@ const isOpen = () => !!globalThis.document.querySelector(OPEN) || [...globalThis
 // What is being changed or written in a line of its own, in the thread that is open too, would be lost.
 const isWriting = () => !!globalThis.document.querySelector('.chat-edit') || [...globalThis.document.querySelectorAll('.chat-words-line input')].some((one) => one.value.trim());
 const marked = () => !!globalThis.getSelection?.()?.toString();
-const opener = (row) => (row.matches('.chat-post-open') ? null : row.querySelector('.chat-thread-chip, .chat-post-reply'));
+const ROWS = '.chat-channel-pane .chat-post, .chat-waiting-row';
+const opener = (row) => (row.matches('.chat-post-open') ? null : row.querySelector('.chat-thread-chip, .chat-post-reply, .chat-waiting-open'));
 
-// usePostClicks gives the handler for a click in what holds all of the chat.
+// usePostClicks gives the handler for a click in what holds the posts or rows.
 export function usePostClicks(on) {
   const latest = useRef(on);
   latest.current = on;
@@ -46,7 +48,7 @@ export function usePostClicks(on) {
         if (!latest.current || taken || event.defaultPrevented || event.button || event.detail > 1) return;
         if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.target.closest(KEEPS)) return;
         if (Math.abs(event.clientX - x) > MOVED_PX || Math.abs(event.clientY - y) > MOVED_PX) return;
-        const row = event.target.closest('.chat-channel-pane .chat-post');
+        const row = event.target.closest(ROWS);
         if (!row || !opener(row) || marked() || isWriting()) return;
         opened = true;
         opener(row).click();

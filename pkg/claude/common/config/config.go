@@ -275,6 +275,9 @@ type ChatConfig struct {
 	// UndoSeconds is how long a picked option, or several confirmed threads, can be undone
 	// before they are sent; 0 sends at once, unset is DefaultChatUndoSeconds.
 	UndoSeconds *int `json:"undo_seconds,omitempty"`
+	// Smileys: a smiley that is typed, such as :), becomes an emoji. On by default: only an
+	// explicit false turns it off.
+	Smileys *bool `json:"smileys,omitempty"`
 }
 
 // DefaultChatUndoSeconds is chat.undo_seconds's default, and MaxChatUndoSeconds its most.
@@ -294,6 +297,11 @@ func (c *Config) ChatUndoSeconds() int {
 // ChatClickOpensThread reports whether chat.click_opens_thread is on.
 func (c *Config) ChatClickOpensThread() bool {
 	return c == nil || c.Chat == nil || c.Chat.ClickOpensThread == nil || *c.Chat.ClickOpensThread
+}
+
+// ChatSmileys reports whether chat.smileys is on.
+func (c *Config) ChatSmileys() bool {
+	return c == nil || c.Chat == nil || c.Chat.Smileys == nil || *c.Chat.Smileys
 }
 
 // ChatFormatOnPhone reports whether chat.format_on_phone is on.

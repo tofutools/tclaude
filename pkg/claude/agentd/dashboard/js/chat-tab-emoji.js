@@ -77,6 +77,24 @@ export function EmojiPicker({ lately, onPick, phone = false, load = loadEmojis }
   const inside = useRef(false);
   const grid = useRef(null);
   const search = useRef(null);
+  // group is the one marked in the line: that at the top of the grid, or the one that was
+  // clicked until one scrolls oneself, as a short last one never gets to the top. Those used
+  // lately have no sign, and stand with the first.
+  const [group, setGroup] = useState(Object.keys(SIGNS)[0]);
+  const clicked = useRef(false);
+  const frame = useRef(0);
+  const look = () => {
+    frame.current = 0;
+    if (!grid.current || clicked.current) return;
+    const top = grid.current.getBoundingClientRect().top + 12;
+    const at = [...grid.current.children].filter((one) => SIGNS[one.dataset.group] && one.getBoundingClientRect().top <= top).at(-1);
+    setGroup(at?.dataset.group || Object.keys(SIGNS)[0]);
+  };
+  const later = () => { frame.current ||= globalThis.requestAnimationFrame(look); };
+  const byHand = () => { clicked.current = false; };
+  useEffect(() => () => globalThis.cancelAnimationFrame?.(frame.current), []);
+  // The list is another one after a search, and stands at its top.
+  useLayoutEffect(() => { if (!text.trim()) { byHand(); later(); } }, [!text.trim()]);
   const get = () => { setError(''); load().then(setGroups, (cause) => setError(cause.message)); };
   useEffect(() => { get(); if (!phone) search.current.focus({ preventScroll: true }); }, []);
   const parts = useMemo(() => {
@@ -100,6 +118,7 @@ export function EmojiPicker({ lately, onPick, phone = false, load = loadEmojis }
     if (!(across ? inside.current || !text : event.key === 'ArrowUp' || event.key === 'ArrowDown')) return;
     event.preventDefault();
     inside.current = true;
+    byHand();
     const next = step(parts.map(({ emojis }) => emojis.length), at, event.key);
     setAt(next);
     cell(next)?.scrollIntoView?.({ block: 'nearest' });
@@ -134,10 +153,10 @@ export function EmojiPicker({ lately, onPick, phone = false, load = loadEmojis }
   return html`<div class="chat-emoji">
     <${Input} domRef=${search} type="search" name="chat-emoji-search" placeholder="Search an emoji" aria-label="Search an emoji" role="combobox" aria-expanded="true" aria-controls="chat-emoji-grid" aria-activedescendant=${all.length ? `chat-emoji-${at}` : null}
       autocomplete="off" autocapitalize="off" spellcheck="false" value=${text} onKeyDown=${onKeyDown} onInput=${(event) => { inside.current = false; setText(event.currentTarget.value); setAt(0); grid.current.scrollTop = 0; }} />
-    <div class="chat-emoji-groups" style=${text.trim() ? 'visibility: hidden' : null}>${Object.keys(SIGNS).map((group) => html`<button data-ui-exempt key=${group} type="button" title=${group} aria-label=${group}
-      onClick=${() => goTo(group)}>${SIGNS[group]}</button>`)}</div>
+    <div class="chat-emoji-groups" style=${text.trim() ? 'visibility: hidden' : null}>${Object.keys(SIGNS).map((one) => html`<button data-ui-exempt key=${one} type="button" title=${one} aria-label=${one} aria-current=${group === one && !text.trim() ? 'true' : null}
+      onClick=${() => { if (!groups) return; clicked.current = true; setGroup(one); goTo(one); }}>${SIGNS[one]}</button>`)}</div>
     <div ref=${grid} id="chat-emoji-grid" class="chat-emoji-grid" role="listbox" aria-label="Emojis" onClick=${(event) => { const index = indexOf(event); if (index !== undefined) pick(Number(index)); }}
-      onPointerMove=${onPointerMove}>${cells}
+      onPointerMove=${onPointerMove} onScroll=${later} onWheel=${byHand} onTouchMove=${byHand} onPointerDown=${byHand}>${cells}
       ${error ? html`<p class="ui-error" role="alert">${error} <${Button} size="sm" onClick=${get}>Try again<//></p>` : !groups ? html`<p class="ui-empty">Loading…</p>` : !all.length && html`<p class="ui-empty">No emoji is called that.</p>`}</div>
     ${!phone && html`<p class="chat-emoji-name">${emoji && html`<span>${emoji}</span> ${names && `:${names.split(' ')[0]}:`}`}</p>`}
   </div>`;

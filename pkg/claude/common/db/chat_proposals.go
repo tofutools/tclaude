@@ -70,6 +70,18 @@ func ChatPostConfirmer(p *ChatPost) (string, error) {
 	return "", err
 }
 
+// ChatAnswerSince returns the thread's newest answer if it is later than the post, or nil.
+func ChatAnswerSince(t ChatThread, p *ChatPost) (*ChatPost, error) {
+	if t.LastSeq <= p.Seq {
+		return nil, nil
+	}
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	return scanChatPost(d.QueryRow(chatPostSelect+` WHERE p.channel_id = ? AND p.seq = ?`, t.ChannelID, t.LastSeq))
+}
+
 // ChatThreadAuthors returns who wrote in the thread, the last one first, without automatic
 // notices.
 func ChatThreadAuthors(root string) ([]string, error) {

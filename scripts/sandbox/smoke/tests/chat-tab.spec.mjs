@@ -589,7 +589,7 @@ test('waiting for you: a question opens from the list, and leaves it when answer
   const yours = page.locator('.chat-waiting-yours');
   await expect(yours.first()).toBeVisible();
   const before = await yours.count();
-  await yours.first().getByRole('button', { name: /^Open/ }).click();
+  await yours.first().locator('.chat-waiting-title').click();
   await field(page, 'thread').fill('Yes, do it');
   await field(page, 'thread').press('Enter');
   await expect(page.locator('.chat-thread-pane .chat-post').filter({ hasText: 'Yes, do it' })).toHaveCount(1);
@@ -1207,19 +1207,45 @@ test('a question with options: a click picks, and nothing waits any more', async
   await open(page, 'checkout-bug');
   const post = page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'When does it go out?' });
   const chip = post.locator('.chat-thread-chip');
-  await expect(post.locator('.chat-choice-by')).toHaveText('You picked With 2.4');
+  // In the channel it is one line then, and its thread has the options.
+  await expect(post.locator('.chat-settled-how')).toHaveText('✓ With 2.4 · you');
+  await expect(post.locator('.chat-choice')).toHaveCount(0);
   await expect(chip).toContainText('1 reply');
   await expect(chip).not.toContainText('waiting');
   // Another one, and leaving the page sends it at once.
-  await post.getByRole('button', { name: /^Now/ }).click();
-  await expect(post.locator('.chat-choice-by')).toHaveText('Now: sent in a moment');
+  await chip.click();
+  const whole = page.locator('.chat-thread-pane .chat-post').filter({ has: page.locator('.chat-choices') });
+  await expect(whole.locator('.chat-choice-by')).toHaveText('You picked With 2.4');
+  await whole.getByRole('button', { name: /^Now/ }).click();
+  await expect(whole.locator('.chat-choice-by')).toHaveText('Now: sent in a moment');
   await page.reload();
   await expect(chip).toContainText('2 replies');
-  await expect(post.locator('.chat-choice-by')).toHaveText('You picked Now');
-  await chip.click();
+  await expect(post.locator('.chat-settled-how')).toHaveText('✓ Now · you');
   await expect(page.locator('.chat-thread-pane .chat-post').filter({ hasText: 'Now (was: With 2.4)' })).toBeVisible();
   await page.locator('.chat-thread-pane .chat-done').click();
-  await expect(post.locator('.chat-choices button')).toHaveCount(0);
+  await expect(whole.locator('.chat-choices button')).toHaveCount(0);
+});
+
+test('a question that needs no answer is ended, by whom it asks and by who asked', async ({ page }) => {
+  needsAgent();
+  const ask = (body, more) => asAgent('POST', 'posts', { channel: 'ch:webshop/design', body, ask: 'operator', ...more });
+  const { id } = await ask('@operator Which frame for the wren?', { options: [{ label: 'Oak' }, { label: 'Pine' }] });
+  const plain = await ask('@operator May I hang the wren?');
+  await open(page, 'design');
+  const row = (post) => page.locator(`.chat-channel-pane .chat-post[data-post="${post}"]`);
+  await row(id).getByRole('button', { name: 'Not relevant' }).click();
+  await row(id).locator('.chat-ended-undo').click();
+  await row(id).getByRole('button', { name: 'Not relevant' }).click();
+  await expect(row(id).locator('.chat-settled-how')).toHaveText('No longer relevant (you)', { timeout: 15000 });
+  await expect(row(id).locator('.chat-thread-chip')).toContainText('1 reply');
+  await asAgent('PATCH', 'questions', { question: plain.id, end: true, why: 'it hangs' });
+  await expect(row(plain.id).locator('.chat-settled-how')).toContainText('it hangs');
+  await expect(row(plain.id)).not.toContainText('waiting');
+  await row(id).locator('.chat-thread-chip').click();
+  const thread = page.locator('.chat-thread-pane');
+  await thread.getByRole('button', { name: 'Reopen' }).click();
+  await expect(thread.getByRole('button', { name: 'Oak' })).toBeVisible();
+  await expect(row(id).locator('.chat-thread-chip')).toContainText('waiting for you');
 });
 
 test('a post that is done is one line in its channel, unfolds there, and a question in it opens it again', async ({ page }) => {
@@ -1658,7 +1684,7 @@ test.describe('the Chat section of the Config page', () => {
     await text.click({ position: { x: 12, y: 8 } });
     await staysClosed();
     // Now the post has its button for the mouse.
-    const post = page.locator('.chat-channel-pane .chat-post').filter({ has: text });
+    const post = page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'No reason to hold it back.' });
     await post.hover();
     await post.locator('.chat-post-reply, .chat-thread-chip').click();
     await expect(thread).toBeVisible();
