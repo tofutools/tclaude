@@ -824,12 +824,12 @@ var permissionRegistry = []PermSlug{
 		Description: "Post in the open channels of a group in the chat (tclaude agent chat post ch:<channel>). Implies chat.read, but not past a deny of it. Scoped like chat.read. Conferred by active membership and by ownership of the group; never default-granted. It is for channels only: a direct message to an agent follows the rule of agent message (a shared group, a link or message.direct), one to the operator takes an active group or human.notify. Needs features.chat.",
 	},
 	{
-		Slug: PermChatChannelsCreate, ScopeDims: []ScopeDim{ScopeDimGroup}, OwnerImplied: true, MemberImplied: true,
-		Description: "Make a channel under a group's main channel (tclaude agent chat channels create), up to chat.max_channels active ones per group. Scope with group=<name>. Conferred by active membership and by ownership of the group; never default-granted. Needs features.chat.",
+		Slug: PermChatChannelsCreate, ScopeDims: []ScopeDim{ScopeDimGroup, ScopeDimMax}, OwnerImplied: true, MemberImplied: true,
+		Description: "Make a channel under a group's main channel (tclaude agent chat channels create), up to chat.max_channels active ones per group. Scope with group=<name>, and with max=<number> (--limit) for how many active channels an agent may have made, in all groups together; in a group's grant that is a number for each agent, not one that they share. An agent's own grant goes before its groups'; of several that fit the highest number counts, and one without a number sets no limit. Who has it by membership or ownership may have made chat.max_channels_per_agent, 5 unless set. Conferred by active membership and by ownership of the group; never default-granted. Needs features.chat.",
 	},
 	{
 		Slug: PermChatChannelsManage, ScopeDims: []ScopeDim{ScopeDimGroup, ScopeDimChannel}, OwnerImplied: true,
-		Description: "Rename, describe, archive and unarchive a group's channels (tclaude agent chat channels edit/archive/unarchive). Also takes members out, and invites an agent from outside the group. Whoever made a channel can do so with that one while they can post in it. A private channel also takes being a member of it. Scoped like chat.read. Conferred by ownership of the group, not by membership; never default-granted. Needs features.chat.",
+		Description: "Rename, describe, archive and unarchive a group's channels (tclaude agent chat channels edit/archive/unarchive). Also adds agents to one, invites them and takes them out, and makes and unmakes its admins. An admin of a channel can do all this in that one while they are in it and can post there; whoever makes a channel is its first admin. A private channel also takes being a member of it. Scoped like chat.read. Conferred by ownership of the group, not by membership; never default-granted. Needs features.chat.",
 	},
 	{
 		Slug: PermChatMentionAll, ScopeDims: []ScopeDim{ScopeDimGroup, ScopeDimChannel}, OwnerImplied: true,
@@ -2049,6 +2049,9 @@ func handlePermissionsGrant(w http.ResponseWriter, r *http.Request) {
 	conferee := grantConferee{agentID: target.AgentID}
 	if err := checkGrantAttenuation(granter, conferee, []conferredGrant{{Slug: body.Slug, Scope: scopeJSON}}); err != nil {
 		writeError(w, http.StatusForbidden, "scope_not_attenuated", err.Error())
+		return
+	}
+	if selfNumberShedRefused(w, granter, target, body.Slug, scope) {
 		return
 	}
 	resp := permissionsMutateResp{Target: body.Target, Slug: body.Slug, Effect: db.PermEffectGrant, Scope: scope}

@@ -3,9 +3,11 @@ package agentd_test
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -61,6 +63,8 @@ func newTeamFlow(t *testing.T) (h *chatFileFlow, root chatSent) {
 	h.sentFiles(h.postFiles(teamAnn, main(map[string]any{"body": "the notes"}), chatTestFile{"notes.md", "# hi"}))
 
 	h.create("", "team", "ops")
+	code, _ := h.setAdmin("", http.MethodPost, "ch:team/ops", "nan")
+	require.Equal(t, http.StatusOK, code)
 	require.Equal(t, http.StatusOK, h.invite("", "ch:team/ops", chatEve))
 	h.send(chatEve, map[string]any{"channel": "ch:team/ops", "body": "from outside"})
 	rec := h.call(teamAnn, http.MethodPost, "/v1/chat/channels", map[string]any{"group": "team", "name": "hush", "private": true})
@@ -137,6 +141,8 @@ func TestChatGroupExport_RoundTrip(t *testing.T) {
 				}
 			}
 			ann, bob := chatAgentID(t, res.ConvRemaps[teamAnn]), chatAgentID(t, res.ConvRemaps[teamBob])
+			assert.Len(t, h.channelNow("ch:team/ops").Admins, 1)
+			assert.Equal(t, []string{ann}, h.channelNow("ch:copy/ops").Admins)
 			posts := h.teamPosts("", "ch:copy/main")
 			require.Len(t, posts, 5, "the channel's own posts, one of them deleted")
 			first := posts[0]
@@ -331,6 +337,32 @@ func TestChatGroupExport_LongPostAndAgain(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, chat.Channels, 1)
 	assert.Equal(t, "about beta", chat.Channels[0].Descr)
+}
+
+// Scenario: an answer by `agent reply --subject` to the notice of a post has a title, which
+// goes along.
+func TestChatGroupExport_Title(t *testing.T) {
+	h, _ := newTeamFlow(t)
+	h.send(teamBob, map[string]any{"channel": "ch:team/ops", "body": "@nan how is it?"})
+	mail := inboxOf(t, teamAnn)
+	require.NotEmpty(t, mail)
+	newest := slices.MaxFunc(mail, func(a, b *db.AgentMessage) int { return int(a.ID - b.ID) })
+	rec := h.call(teamAnn, http.MethodPost, fmt.Sprintf("/v1/messages/%d/reply", newest.ID), map[string]any{"subject": "State of ops", "body": "all well"})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	res := importArchiveOK(t, h.f, h.export("", "").Body.Bytes(), h.f.TestCwd("copy"), "copy")
+	channels, err := db.ListChatGroupChannels(res.GroupID, true)
+	require.NoError(t, err)
+	titles := map[string]string{}
+	for _, c := range channels {
+		chat, err := db.CollectGroupChat(res.GroupID, []*db.ChatChannel{c})
+		require.NoError(t, err)
+		for _, ch := range chat.Channels {
+			for _, p := range ch.Posts {
+				titles[p.Body] = p.Title
+			}
+		}
+	}
+	assert.Equal(t, "State of ops", titles["all well"])
 }
 
 // Scenario: a post names two open channels and a private one. The copy's links lead to

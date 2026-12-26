@@ -117,7 +117,7 @@ func TestChatParity_MemberStates(t *testing.T) {
 	out, _, rc := h.cli(chatAnn, "channels", "members", "ch:alpha")
 	assert.Zero(t, rc)
 	assert.Regexp(t, `(?m)^.*bob.*  working  1 waiting for it$`, out)
-	assert.Regexp(t, `(?m)^.*eve.*  online  invited by operator$`, out)
+	assert.Regexp(t, `(?m)^.*eve.*  online  added by operator$`, out)
 	assert.Regexp(t, `(?m)^.*ann.*  offline$`, out)
 	assert.NotContains(t, out, "secret")
 

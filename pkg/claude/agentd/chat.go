@@ -31,8 +31,14 @@ var chatRoutes = []struct {
 	{"POST /v1/chat/channels", handleChatChannelCreate},
 	{"PATCH /v1/chat/channels", handleChatChannelEdit},
 	{"GET /v1/chat/members", handleChatMembers},
-	{"POST /v1/chat/members", handleChatInvite},
+	{"POST /v1/chat/members", handleChatAddMember},
 	{"DELETE /v1/chat/members", handleChatRemoveMember},
+	{"POST /v1/chat/admins", handleChatAdminAdd},
+	{"DELETE /v1/chat/admins", handleChatAdminRemove},
+	{"GET /v1/chat/invitations", handleChatInvitations},
+	{"POST /v1/chat/invitations", handleChatInvitationAdd},
+	{"DELETE /v1/chat/invitations", handleChatInvitationCancel},
+	{"POST /v1/chat/invitations/answer", handleChatInvitationAnswer},
 	{"GET /v1/chat/history", handleChatHistory},
 	{"GET /v1/chat/catch-up", handleChatCatchUp},
 	{"POST /v1/chat/posts", handleChatPost},
@@ -81,6 +87,10 @@ type chatChannelJSON struct {
 	CreatedAt    string `json:"created_at"`
 	LastSeq      int64  `json:"last_seq"`
 	Version      int64  `json:"version"`
+	// MembersVersion goes up when somebody comes, goes, is invited or changes standing.
+	MembersVersion int64 `json:"members_version"`
+	// Admins are the ids of its admins, of those who are in it.
+	Admins []string `json:"admins,omitempty"`
 	// Along says, in the operator's lists and pages, that they are not in the
 	// channel: "direct" between two agents, "private", or "left".
 	Along string `json:"along,omitempty"`
@@ -95,7 +105,13 @@ func chatChannelView(c *db.ChatChannel, by chatCaller) chatChannelJSON {
 		// A failed read leaves the id, which is an address too.
 		members, _ = db.ListChatMembers(c.ID)
 	}
-	return chatChannelViewWith(c, by, members, chatParticipantName)
+	out := chatChannelViewWith(c, by, members, chatParticipantName)
+	if c.Kind == db.ChatTopic {
+		// A failed read leaves them out, as with the names.
+		admins, _ := db.ChatAdmins(c.ID)
+		out.Admins = admins[c.ID]
+	}
+	return out
 }
 
 // chatChannelViewWith is chatChannelView with a direct channel's members, and what
@@ -103,7 +119,7 @@ func chatChannelView(c *db.ChatChannel, by chatCaller) chatChannelJSON {
 func chatChannelViewWith(c *db.ChatChannel, by chatCaller, members []db.ChatMember, name func(id string) string) chatChannelJSON {
 	out := chatChannelJSON{ID: c.ID, Address: chatAddress(c), Kind: c.Kind, Group: c.GroupName, Name: c.Name, Descr: c.Descr,
 		Private: c.Private, ReadOnly: c.ReadOnly(), ArchivedAt: rfc3339(c.ArchivedAt), GroupDeleted: c.GroupDeleted(),
-		CreatedBy: c.CreatedBy, CreatedAt: rfc3339(c.CreatedAt), LastSeq: c.LastSeq, Version: c.Version}
+		CreatedBy: c.CreatedBy, CreatedAt: rfc3339(c.CreatedAt), LastSeq: c.LastSeq, Version: c.Version, MembersVersion: c.MembersVersion}
 	if c.Kind != db.ChatDirect {
 		return out
 	}
@@ -239,6 +255,8 @@ func writeChatError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusConflict, "picked_meanwhile", err.Error())
 	case errors.Is(err, db.ErrChatKeyConflict):
 		writeError(w, http.StatusConflict, "key_conflict", err.Error())
+	case errors.Is(err, db.ErrChatNotInvited):
+		writeError(w, http.StatusNotFound, "not_found", err.Error())
 	case errors.Is(err, db.ErrChatChannelNotFound), errors.Is(err, db.ErrChatPostNotFound):
 		writeError(w, http.StatusNotFound, "not_found", err.Error())
 	default:
@@ -283,6 +301,11 @@ func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		writeChatError(w, err)
 		return
 	}
+	admins, err := db.ChatAdmins("")
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
 	out := []chatChannelJSON{}
 	for _, g := range groups {
 		if g.IsArchived() && !archived {
@@ -298,7 +321,9 @@ func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 				writeChatError(w, err)
 				return
 			} else if ok {
-				out = append(out, chatChannelView(c, by))
+				view := chatChannelViewWith(c, by, nil, nil)
+				view.Admins = admins[c.ID]
+				out = append(out, view)
 			}
 		}
 	}
@@ -406,7 +431,8 @@ func handleChatChannelCreate(w http.ResponseWriter, r *http.Request, by chatCall
 	}
 	setAuditGroup(r, g.Name)
 	if !by.operator() {
-		if _, ok := requireGroupPermission(w, r, PermChatChannelsCreate, g); !ok {
+		// Count 1 asks for the right; how many are allowed is asked with the channel.
+		if _, ok := requireGroupPermission(w, r, PermChatChannelsCreate, g, ActionContext{Count: 1}); !ok {
 			return
 		}
 	}
@@ -422,9 +448,20 @@ func handleChatChannelCreate(w http.ResponseWriter, r *http.Request, by chatCall
 		}
 	}
 	cfg, _ := config.Load()
-	c, err := db.CreateChatChannel(db.NewChatChannel{GroupID: g.ID, Name: body.Name, Descr: body.Descr, Private: body.Private, CreatedBy: by.ID, Guest: !in,
-		Limit: cfg.ChatMaxChannels()})
+	ownLimit, held, err := chatOwnLimit(r, by, g, cfg)
 	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	if !held {
+		ownLimit = nil // past the gate, so a human allowed this one call
+	}
+	c, err := db.CreateChatChannel(db.NewChatChannel{GroupID: g.ID, Name: body.Name, Descr: body.Descr, Private: body.Private, CreatedBy: by.ID, Guest: !in,
+		Limit: cfg.ChatMaxChannels(), OwnLimit: ownLimit})
+	if own := (*db.ChatOwnLimitError)(nil); errors.As(err, &own) {
+		writeChatOwnLimit(w, r, by, own)
+		return
+	} else if err != nil {
 		writeChatError(w, err)
 		return
 	}
@@ -466,9 +503,25 @@ func handleChatChannelEdit(w http.ResponseWriter, r *http.Request, by chatCaller
 		c, err = db.EditChatChannel(c.ID, body.Name, body.Descr)
 	} else {
 		cfg, _ := config.Load()
-		c, err = db.SetChatChannelArchived(c.ID, *body.Archived, cfg.ChatMaxChannels())
+		// Opened again by whom it counts for. When another admin does it, it counts for the
+		// maker all the same, but is not refused for that.
+		var ownLimit *int
+		if !*body.Archived && c.CreatedBy == by.ID && c.GroupID != 0 {
+			g, groupErr := db.GetAgentGroupByID(c.GroupID)
+			if groupErr == nil && g != nil {
+				ownLimit, _, groupErr = chatOwnLimit(r, by, g, cfg)
+			}
+			if groupErr != nil {
+				writeChatError(w, groupErr)
+				return
+			}
+		}
+		c, err = db.SetChatChannelArchived(c.ID, *body.Archived, cfg.ChatMaxChannels(), ownLimit)
 	}
-	if err != nil {
+	if own := (*db.ChatOwnLimitError)(nil); errors.As(err, &own) {
+		writeChatOwnLimit(w, r, by, own)
+		return
+	} else if err != nil {
 		writeChatError(w, err)
 		return
 	}

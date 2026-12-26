@@ -33,6 +33,10 @@ func CollectGroupChat(groupID int64, channels []*ChatChannel) (*groupexport.Chat
 	for _, a := range agents {
 		out.Agents[a.agent] = a.conv
 	}
+	admins, err := ChatAdmins("")
+	if err != nil {
+		return nil, fmt.Errorf("collect chat admins: %w", err)
+	}
 	for _, c := range channels {
 		if c.Private || c.Kind == ChatDirect || c.GroupID != groupID {
 			return nil, fmt.Errorf("channel %s is not an open one of the group", c.ID)
@@ -47,7 +51,7 @@ func CollectGroupChat(groupID int64, channels []*ChatChannel) (*groupexport.Chat
 		ch := groupexport.ChatChannel{ID: c.ID, Descr: c.Descr, CreatedBy: c.CreatedBy,
 			CreatedAt: chatExportTime(c.CreatedAt), ArchivedAt: chatExportTime(c.ArchivedAt), Posts: posts}
 		if c.Kind == ChatTopic {
-			ch.Name = c.Name
+			ch.Name, ch.Admins = c.Name, append([]string{}, admins[c.ID]...)
 		}
 		out.Channels = append(out.Channels, ch)
 		out.LeftOut.Files += files
@@ -74,7 +78,7 @@ func collectChatPosts(d *sql.DB, channelID string) (out []groupexport.ChatPost, 
 	at := make(map[string]int, len(posts))
 	for i, p := range posts {
 		at[p.ID] = i
-		post := groupexport.ChatPost{ID: p.ID, Root: p.RootID, Author: p.Author, AuthorName: p.AuthorName, Body: p.Body,
+		post := groupexport.ChatPost{ID: p.ID, Root: p.RootID, Author: p.Author, AuthorName: p.AuthorName, Title: p.Title, Body: p.Body,
 			Source: p.Source, Asks: p.Asks, CreatedAt: chatExportTime(p.CreatedAt), EditedAt: chatExportTime(p.EditedAt), DeletedAt: chatExportTime(p.DeletedAt)}
 		if p.Choices != nil {
 			post.Choices = json.RawMessage(p.Choices.stored())
@@ -268,6 +272,11 @@ func (in *chatImport) run() error {
 		if err := in.participant(c.CreatedBy); err != nil {
 			return err
 		}
+		for _, who := range c.Admins {
+			if err := in.participant(who); err != nil {
+				return err
+			}
+		}
 		for _, p := range c.Posts {
 			if err := in.keepOrNew(p.ID, "po_", `SELECT EXISTS(SELECT 1 FROM chat_posts WHERE id = ?)`); err != nil {
 				return err
@@ -399,6 +408,19 @@ func (in *chatImport) channel(c groupexport.ChatChannel, name string) error {
 		dbTimeText(c.CreatedAt), nullableDBTimeText(c.ArchivedAt), last, last); err != nil {
 		return err
 	}
+	admins := c.Admins
+	if admins == nil {
+		admins = []string{c.CreatedBy}
+	}
+	for _, who := range admins {
+		if name == "" || who == "" || who == ChatOperator || who == ChatEveryone {
+			continue
+		}
+		if _, err := in.tx.Exec(`INSERT OR IGNORE INTO chat_admins (channel_id, participant, added_by, added_at) VALUES (?, ?, ?, ?)`,
+			id, in.ids[who], in.ids[c.CreatedBy], dbTimeText(c.CreatedAt)); err != nil {
+			return err
+		}
+	}
 	type thread struct{ replies, last int }
 	threads := map[string]thread{}
 	for i, p := range c.Posts {
@@ -434,9 +456,10 @@ func (in *chatImport) post(channelID string, seq int, p groupexport.ChatPost) er
 	id := in.ids[p.ID]
 	var choices *ChatChoices
 	var pick *ChatPick
-	body, mentions := "", []groupexport.ChatMention(nil)
+	title, body, mentions := "", "", []groupexport.ChatMention(nil)
 	if p.DeletedAt == "" {
-		mentions = p.Mentions
+		// Cut and not refused: a live reply takes a subject of any length.
+		title, mentions = truncateUTF8(in.text(p.Title), ChatPostMaxBytes), p.Mentions
 		if len(p.Choices) > 0 {
 			if err := json.Unmarshal(p.Choices, &choices); err != nil {
 				return err
@@ -453,8 +476,8 @@ func (in *chatImport) post(channelID string, seq int, p groupexport.ChatPost) er
 		}
 		body = chatWithoutFiles(body, p.Files)
 	}
-	if _, err := in.tx.Exec(`INSERT INTO chat_posts (id, channel_id, seq, root_id, author, author_name, body, source, asks, choices, pick, version, created_at, edited_at, deleted_at)
-		VALUES (?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, channelID, seq, in.ids[p.Root], in.ids[p.Author], p.AuthorName, body,
+	if _, err := in.tx.Exec(`INSERT INTO chat_posts (id, channel_id, seq, root_id, author, author_name, title, body, source, asks, choices, pick, version, created_at, edited_at, deleted_at)
+		VALUES (?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, channelID, seq, in.ids[p.Root], in.ids[p.Author], p.AuthorName, title, body,
 		p.Source, in.ids[p.Asks], choices.stored(), pick.stored(), seq,
 		dbTimeText(p.CreatedAt), nullableDBTimeText(p.EditedAt), nullableDBTimeText(p.DeletedAt)); err != nil {
 		return err

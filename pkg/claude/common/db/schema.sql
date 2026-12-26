@@ -760,6 +760,18 @@ CREATE TRIGGER group_tasks_unassign_on_leave
 				WHERE group_id = OLD.group_id AND assignee_id = OLD.agent_id AND status IN ('open','blocked');
 		END;
 
+CREATE TRIGGER chat_member_joined_group AFTER INSERT ON agent_group_members BEGIN
+	UPDATE chat_channels SET version = version + 1, members_version = members_version + 1 WHERE group_id = NEW.group_id;
+END;
+
+CREATE TRIGGER chat_member_left_group AFTER DELETE ON agent_group_members BEGIN
+	DELETE FROM chat_admins WHERE participant = OLD.agent_id
+		AND channel_id IN (SELECT id FROM chat_channels WHERE group_id = OLD.group_id)
+		AND NOT EXISTS (SELECT 1 FROM agent_group_owners o WHERE o.group_id = OLD.group_id AND o.agent_id = OLD.agent_id)
+		AND NOT EXISTS (SELECT 1 FROM chat_members m WHERE m.channel_id = chat_admins.channel_id AND m.participant = OLD.agent_id AND m.guest = 1);
+	UPDATE chat_channels SET version = version + 1, members_version = members_version + 1 WHERE group_id = OLD.group_id;
+END;
+
 CREATE TABLE "agent_group_owners" (
 				group_id   INTEGER NOT NULL REFERENCES agent_groups(id) ON DELETE CASCADE,
 				agent_id   TEXT NOT NULL,
@@ -770,6 +782,18 @@ CREATE TABLE "agent_group_owners" (
 
 CREATE INDEX idx_agent_group_owners_agent
 				ON agent_group_owners(agent_id);
+
+CREATE TRIGGER chat_owner_joined_group AFTER INSERT ON agent_group_owners BEGIN
+	UPDATE chat_channels SET version = version + 1, members_version = members_version + 1 WHERE group_id = NEW.group_id;
+END;
+
+CREATE TRIGGER chat_owner_left_group AFTER DELETE ON agent_group_owners BEGIN
+	DELETE FROM chat_admins WHERE participant = OLD.agent_id
+		AND channel_id IN (SELECT id FROM chat_channels WHERE group_id = OLD.group_id)
+		AND NOT EXISTS (SELECT 1 FROM agent_group_members g WHERE g.group_id = OLD.group_id AND g.agent_id = OLD.agent_id)
+		AND NOT EXISTS (SELECT 1 FROM chat_members m WHERE m.channel_id = chat_admins.channel_id AND m.participant = OLD.agent_id AND m.guest = 1);
+	UPDATE chat_channels SET version = version + 1, members_version = members_version + 1 WHERE group_id = OLD.group_id;
+END;
 
 CREATE TABLE "agent_permissions" (
 				agent_id   TEXT NOT NULL,
@@ -2898,7 +2922,7 @@ CREATE TABLE chat_channels (
 	created_at  INTEGER NOT NULL,
 	archived_at INTEGER,
 	last_seq    INTEGER NOT NULL DEFAULT 0,
-	version     INTEGER NOT NULL DEFAULT 0,
+	version     INTEGER NOT NULL DEFAULT 0, members_version INTEGER NOT NULL DEFAULT 0,
 	CHECK((kind = 'topic') = (name <> '')),
 	CHECK(kind <> 'main' OR private = 0),
 	CHECK(kind <> 'direct' OR (private = 1 AND group_id IS NULL))
@@ -3060,3 +3084,23 @@ CREATE TABLE chat_channel_links (
 ) STRICT, WITHOUT ROWID;
 
 CREATE INDEX idx_chat_channel_links_channel ON chat_channel_links(channel_id);
+
+CREATE TABLE chat_admins (
+	channel_id  TEXT NOT NULL REFERENCES chat_channels(id) ON DELETE CASCADE,
+	participant TEXT NOT NULL,
+	added_by    TEXT NOT NULL DEFAULT '',
+	added_at    INTEGER NOT NULL,
+	PRIMARY KEY(channel_id, participant)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE chat_invitations (
+	channel_id  TEXT NOT NULL REFERENCES chat_channels(id) ON DELETE CASCADE,
+	participant TEXT NOT NULL,
+	invited_by  TEXT NOT NULL,
+	invited_at  INTEGER NOT NULL,
+	-- Invited from outside the channel's group.
+	guest       INTEGER NOT NULL DEFAULT 0,
+	PRIMARY KEY(channel_id, participant)
+) STRICT, WITHOUT ROWID;
+
+CREATE INDEX idx_chat_invitations_participant ON chat_invitations(participant);

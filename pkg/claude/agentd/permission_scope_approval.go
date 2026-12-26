@@ -48,6 +48,9 @@ func approvalScopeForSlug(slug string, actx ActionContext) (scopeJSON, display s
 	}
 	scope := PermissionScope{}
 	for _, dim := range dims {
+		if dim == ScopeDimMax {
+			continue // the count of this one action is no limit that anybody chose
+		}
 		if value := actx.value(dim); value != "" {
 			scope[dim] = []string{value}
 		}

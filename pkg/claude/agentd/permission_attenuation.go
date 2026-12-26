@@ -3,6 +3,7 @@ package agentd
 import (
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 
@@ -118,7 +119,7 @@ func permissionScopeCovers(granter, conferred PermissionScope) bool {
 			allowed[matcher] = true
 		}
 		for _, matcher := range conferredMatchers {
-			covered := allowed[matcher]
+			covered := allowed[matcher] || dim == ScopeDimMax && permissionScopeLiteralMatches(dim, granterMatchers[0], matcher)
 			if dim == ScopeDimPeer && !covered {
 				for _, parent := range granterMatchers {
 					// Coverage must preserve the predicate for all future states.
@@ -218,7 +219,16 @@ func granterScopesForSlug(src permSources, cfg *config.Config, ownerTier ownerIm
 		if entry.Unrestricted {
 			return nil, false
 		}
-		scopes = append(scopes, entry.Scopes...)
+		// A number in the granter's own grant takes the place of what ownership gives in
+		// the same group (chatOwnLimit), which has none.
+		explicit := scopes
+		for _, owned := range entry.Scopes {
+			if !slices.ContainsFunc(explicit, func(own PermissionScope) bool {
+				return len(own[ScopeDimMax]) > 0 && (len(own[ScopeDimGroup]) == 0 || slices.Contains(own[ScopeDimGroup], owned[ScopeDimGroup][0]))
+			}) {
+				scopes = append(scopes, owned)
+			}
+		}
 	}
 	return scopes, true
 }
@@ -337,7 +347,7 @@ func permissionScopeCoversForDescendantConferee(granter, conferred PermissionSco
 				}
 				continue
 			}
-			if !allowed[matcher] {
+			if !allowed[matcher] && (dim != ScopeDimMax || !permissionScopeLiteralMatches(dim, granterMatchers[0], matcher)) {
 				return false
 			}
 		}
@@ -411,6 +421,39 @@ func selfScopeShedRefused(w http.ResponseWriter, callerConvID string, target *re
 				"clearing it would let you re-acquire %s unscoped. Ask the operator to change it, "+
 				"or deny yourself the slug instead", slug, slug))
 		return true
+	}
+	return false
+}
+
+// selfNumberShedRefused is selfScopeShedRefused for a grant that takes the place of one with
+// a number: narrowed to one group, the number would no longer hold in the others, where
+// ownership or membership gives the right without it. attenuation has seen that the new
+// number is no higher.
+func selfNumberShedRefused(w http.ResponseWriter, callerConvID string, target *resolvedTarget, slug string, scope PermissionScope) bool {
+	if callerConvID == "" || target.Sentinel || target.Key != callerConvID {
+		return false
+	}
+	// Its own grant, else those of its groups, which one of its own takes the place of.
+	held := resolveEffectivePermissionVerdict(callerConvID, slug, false, false).standing()
+	if held.Resolution != permAllow || slices.Contains(held.ScopeJSON, "") {
+		return false
+	}
+	for _, raw := range held.ScopeJSON {
+		own, err := permissionScopeForEval(raw)
+		if err != nil || len(own[ScopeDimMax]) == 0 {
+			continue
+		}
+		without := func(s PermissionScope) PermissionScope {
+			s = clonePermissionScope(s)
+			delete(s, ScopeDimMax)
+			return s
+		}
+		if len(scope[ScopeDimMax]) == 0 || !permissionScopeCovers(without(scope), without(own)) {
+			writeError(w, http.StatusForbidden, "scope_not_attenuated", fmt.Sprintf(
+				"permission %q: you are held to a number, %s, which must go on holding wherever it does now. Ask the operator to change it",
+				slug, permissionScopeDisplay(own)))
+			return true
+		}
 	}
 	return false
 }

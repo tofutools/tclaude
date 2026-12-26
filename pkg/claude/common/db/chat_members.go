@@ -67,42 +67,28 @@ func GetChatMember(channelID, participant string) (*ChatMember, error) {
 	return nil, err
 }
 
-// SetChatMember adds a stored member to a channel or removes one, and reports
-// whether that changed anything. guest is ChatMember.Guest.
+// SetChatMember adds a stored member to a channel, which settles an invitation, or removes
+// one, who is no admin either then. It reports whether that changed anything. guest is
+// ChatMember.Guest.
 func SetChatMember(channelID, participant, by string, member, guest bool) (changed bool, err error) {
 	if participant == "" || by == "" {
 		return false, chatInvalid("whom?")
 	}
-	err = withChatTx(func(tx *sql.Tx, now time.Time) error {
-		c, err := getChatChannel(tx, `c.id = ?`, channelID)
+	err = changeChatMembers(channelID, func(tx *sql.Tx, c *ChatChannel, now time.Time) (bool, error) {
+		if !member {
+			gone, err := chatRowsChanged(tx, `DELETE FROM chat_members WHERE channel_id = ? AND participant = ?`, c.ID, participant)
+			if err == nil && gone {
+				_, err = tx.Exec(`DELETE FROM chat_admins WHERE channel_id = ? AND participant = ?`, c.ID, participant)
+			}
+			return gone, err
+		}
+		invited, err := chatRowsChanged(tx, `DELETE FROM chat_invitations WHERE channel_id = ? AND participant = ?`, c.ID, participant)
 		if err != nil {
-			return err
+			return false, err
 		}
-		if c.Kind == ChatDirect {
-			return chatInvalid("a direct message stays between those it was started with")
-		}
-		if c.ReadOnly() {
-			return ErrChatReadOnly
-		}
-		query, args := `DELETE FROM chat_members WHERE channel_id = ? AND participant = ?`, []any{channelID, participant}
-		if member {
-			query = `INSERT INTO chat_members (channel_id, participant, added_by, added_at, guest) VALUES (?, ?, ?, ?, ?)
-				ON CONFLICT DO UPDATE SET added_by = excluded.added_by, added_at = excluded.added_at, guest = excluded.guest
-				WHERE guest <> excluded.guest`
-			args = append(args, by, dbTime(now), guest)
-		}
-		res, err := tx.Exec(query, args...)
-		if err != nil {
-			return err
-		}
-		n, err := res.RowsAffected()
-		if err != nil || n == 0 {
-			return err
-		}
-		changed = true
-		_, err = chatChangedTx(tx, c)
-		return err
-	})
+		added, err := addChatMemberTx(tx, c.ID, participant, by, guest, now)
+		return added || invited, err
+	}, &changed)
 	return changed, err
 }
 

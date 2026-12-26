@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -68,6 +69,9 @@ type ActionContext struct {
 	Resource string
 	// Channel is the id of the chat channel acted in.
 	Channel string
+	// Count is how many the caller would then have of what the slug makes (ScopeDimMax),
+	// 0 when the action says nothing of it.
+	Count int
 	// RemotePeer is the trusted instance ID targeted by a federation action.
 	RemotePeer string
 	// RemoteGroup is the target group name from that peer's catalog.
@@ -132,6 +136,11 @@ func (a ActionContext) value(dim ScopeDim) string {
 		return a.Resource
 	case ScopeDimChannel:
 		return a.Channel
+	case ScopeDimMax:
+		if a.Count > 0 {
+			return strconv.Itoa(a.Count)
+		}
+		return ""
 	case ScopeDimPeer:
 		if a.RemotePeer != "" && a.RemoteGroup != "" {
 			return a.RemotePeer + "/" + a.RemoteGroup
@@ -301,6 +310,9 @@ func permissionScopeLiteralMatches(dim ScopeDim, matcher, value string) bool {
 		return matcher == value || (!grouped && strings.HasPrefix(value, peer+"/"))
 	case permissionScopeMatchExact, permissionScopeMatchResourceRef, permissionScopeMatchChannelID:
 		return matcher == value
+	case permissionScopeMatchCount:
+		most, count := permissionScopeCount(matcher), permissionScopeCount(value)
+		return count > 0 && count <= most
 	case permissionScopeMatchRemotePattern:
 		pattern := strings.Split(strings.ToLower(strings.Trim(matcher, "/")), "/")
 		target := strings.Split(strings.ToLower(strings.Trim(value, "/")), "/")

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"testing"
 	"time"
 
@@ -96,15 +97,16 @@ func TestChatTrial_TheWholeByTheSkillsCommands(t *testing.T) {
 	assert.Contains(t, string(got), "picture")
 
 	run(chatAnn, "channels", "create", "plans", "--private")
-	run(chatAnn, "channels", "invite", "ch:plans", "bob")
+	run(chatAnn, "channels", "add", "ch:plans", "bob")
 	told := run(chatAnn, "message", "ch:plans", "Can you take the import?", "--ask", "bob")
 	assert.Contains(t, told, "bob is offline")
 	asked := id.FindString(told)
 
 	// bob is back, and finds it in the mail, among what waits and among what is new.
 	mail := inboxOf(t, chatBob)
-	require.Len(t, mail, 1)
-	assert.Contains(t, agentd.MessageNudgeTextForTest(mail[0].ID), "asks you; answer with: tclaude agent reply ")
+	require.Len(t, mail, 2, "that Bob is in the channel, and the question")
+	asks := slices.MaxFunc(mail, func(a, b *db.AgentMessage) int { return int(a.ID - b.ID) })
+	assert.Contains(t, agentd.MessageNudgeTextForTest(asks.ID), "asks you; answer with: tclaude agent reply ")
 	assert.Contains(t, run(chatBob, "unread"), "ch:alpha/plans")
 	assert.Contains(t, run(chatBob, "waiting", "--on", "me"), asked)
 	assert.Contains(t, run(chatBob, "history", "ch:alpha/main"), "The new tab")
