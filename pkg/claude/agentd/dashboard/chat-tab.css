@@ -183,8 +183,8 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 .chat-text :is(h1, h2, h3, h4) { margin: 8px 0 4px; padding: 0; border: 0; font-size: 14.5px; }
 .chat-text pre, .chat-text table { max-width: 100%; overflow-x: auto; }
 .chat-mention { padding: 0 3px; border-radius: 3px; background: var(--ui-menu-hover); color: var(--ui-focus); font-weight: 500; }
-.chat-channel-name { color: var(--ui-focus); font-weight: 500; text-decoration: none; cursor: pointer; }
-.chat-channel-name:hover { text-decoration: underline; }
+.chat-channel-link { color: var(--ui-focus); font-weight: 500; text-decoration: none; cursor: pointer; }
+.chat-channel-link:hover { text-decoration: underline; }
 .chat-mention-you { background: color-mix(in srgb, var(--chat-you) 22%, transparent); color: var(--ui-warn-text); }
 
 /* A thread's chip under its first post, and its status */

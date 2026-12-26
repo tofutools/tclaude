@@ -41,8 +41,8 @@ export function ChannelNames({ text, channels, row = false }) {
     const { link } = part;
     const label = channelLabel(link, all.get(link.id));
     const title = `${label.slice(1)}${link.archived_at ? ', archived' : ''}`;
-    return row ? html`<span key=${index} class="chat-channel-name" data-chat-channel=${link.id} title=${title}>${label}</span>`
-      : html`<a key=${index} class="chat-channel-name" data-chat-channel=${link.id} href=${toPath(chatLocation(link.id))} title=${title}>${label}</a>`;
+    return row ? html`<span key=${index} class="chat-channel-link" data-chat-channel=${link.id} title=${title}>${label}</span>`
+      : html`<a key=${index} class="chat-channel-link" data-chat-channel=${link.id} href=${toPath(chatLocation(link.id))} title=${title}>${label}</a>`;
   });
 }
 
