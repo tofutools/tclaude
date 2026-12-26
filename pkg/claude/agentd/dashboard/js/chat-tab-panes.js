@@ -8,6 +8,8 @@ import { ChannelMark } from './chat-tab-list.js';
 import { Composer } from './chat-tab-composer.js';
 import { PostList, PostRow, ThreadStatus } from './chat-tab-posts.js';
 import { alongText, canWrite, directWith, isDirect, newsInThreads, OPERATOR, ownKey, waitsForYou } from './chat-tab-model.js';
+import { Activity, agentStatus } from './chat-tab-agents.js';
+import { MembersButton } from './chat-tab-members.js';
 import { MailboxHead } from './chat-tab-mailboxes.js';
 import { StartDirect } from './chat-tab-offline.js';
 import { Button } from './ui-components.js';
@@ -26,7 +28,7 @@ function FeedState({ feed, label, onRetry }) {
 export function channelFacts(channel, snapshot) {
   if (isDirect(channel)) {
     const other = (snapshot?.agents || []).find((agent) => agent.agent_id === directWith(channel.address));
-    return !directWith(channel.address) ? 'direct message between two agents · reading along' : `direct message${other?.online ? '' : ' · offline'}`;
+    return !directWith(channel.address) ? 'direct message between two agents · reading along' : `direct message · ${agentStatus(other)?.text || 'offline'}`;
   }
   const group = (snapshot?.groups || []).find((entry) => entry.name === channel.group);
   const members = group?.members?.length;
@@ -59,7 +61,7 @@ function Bottom({ channel, thread = '', placeholder, writing, endRef }) {
     return text.trim() && html`<div class="chat-unsent">${channel.along ? 'Not sent' : 'Not confirmed'}: <span>${text}</span></div>`;
   };
   if (channel.along && !channel.read_only) {
-    return html`<div class="chat-read-only chat-reads-along"><span>👁 ${thread ? 'You are reading along.' : alongText(channel)}${unsent()}</span>
+    return html`${writing.about && html`<div class="chat-below"><${Activity} about=${writing.about} onMembers=${writing.onMembers} /></div>`}<div class="chat-read-only chat-reads-along"><span>👁 ${thread ? 'You are reading along.' : alongText(channel)}${unsent()}</span>
       ${!thread && channel.along !== 'direct' && html`<${Button} size="sm" onClick=${() => writing.actions.join(channel)}>Join<//>`}</div>`;
   }
   if (!canWrite(channel)) {
@@ -69,28 +71,31 @@ function Bottom({ channel, thread = '', placeholder, writing, endRef }) {
   return html`<${Composer} at=${thread || ownKey(channel)} place=${ownKey(channel)} version=${channel.version} focusNow=${!thread && isDirect(channel) && !channel.version} channel=${channel.id} thread=${thread} placeholder=${placeholder} ...${writing} onSend=${() => endRef.current?.()} />`;
 }
 
-export function ChannelPane({ channel, feed, fresh, snapshot, openThread, onThread, onBack, onRetry, writing, online }) {
+// focus is the post that a hit opened, and onResults goes back to the hits.
+export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, openThread, onThread, onBack, onResults = null, onRetry, writing, online }) {
   const end = useRef(null);
   return html`<section class="chat-pane chat-channel-pane" aria-label=${channel ? `Channel ${channel.name}` : 'Channel'}>
     <div class="chat-head">
-      <${Button} size="sm" class="chat-back" onClick=${onBack} aria-label="Back to the channels">‹<//>
+      ${onResults ? html`<${Button} size="sm" class="chat-results" onClick=${onResults} title="Back to what was found">‹ Search<//>`
+        : html`<${Button} size="sm" class="chat-back" onClick=${onBack} aria-label="Back to the channels">‹<//>`}
       ${channel && html`<h2 class="chat-title"><${ChannelMark} channel=${channel} online=${online} /> ${channel.name}</h2>
         <span class="chat-facts">${channelFacts(channel, snapshot)}</span>
         ${canWrite(channel) && isDirect(channel) && writing.offline && html`<${StartDirect} at=${ownKey(channel)} offline=${writing.offline} />`}
         ${isDirect(channel) && writing.mailbox && html`<${MailboxHead} box=${writing.mailbox} limit=${writing.limit} />`}
         <${ThreadNews} channel=${channel} openThread=${openThread} onThread=${onThread} actions=${writing.actions} />
-        ${canWrite(channel) && !isDirect(channel) && html`<${Button} size="sm" class="chat-leave" onClick=${() => writing.actions.leave(channel)}>Leave<//>`}`}
+        ${canWrite(channel) && !isDirect(channel) && html`<${Button} size="sm" class="chat-leave" onClick=${() => writing.actions.leave(channel)}>Leave<//>`}
+        <${MembersButton} writing=${writing} />`}
     </div>
     ${channel?.description && html`<p class="chat-description">${channel.description}</p>`}
     <${FeedState} feed=${feed} label="Posts" onRetry=${onRetry} />
-    ${feed.view.value.phase === 'ready' && html`<${PostList} feed=${feed} fresh=${fresh} news=${channel?.unread?.threads} label=${`Posts in ${channel?.name || 'the channel'}`} openThread=${openThread} onThread=${onThread}
+    ${feed.view.value.phase === 'ready' && html`<${PostList} feed=${feed} fresh=${fresh} focus=${focus} news=${channel?.unread?.threads} label=${`Posts in ${channel?.name || 'the channel'}`} openThread=${openThread} onThread=${onThread}
       writing=${canWrite(channel) ? writing : null} endRef=${end}
       empty=${html`<p class="ui-empty chat-none">Nothing here yet.</p>`} />
       <${Bottom} channel=${channel} placeholder=${`Message ${isDirect(channel) ? '' : '# '}${channel?.name || ''}`} writing=${writing} endRef=${end} />`}
   </section>`;
 }
 
-export function ThreadPane({ feed, fresh = null, along, onClose, onRetry, writing }) {
+export function ThreadPane({ feed, fresh = null, focus = null, along, onClose, onRetry, writing }) {
   const { first, phase, posts, channel: read } = feed.view.value;
   // What waits for the operator they can answer, wherever it is.
   const channel = read && { ...read, along: waitsForYou(first?.state) && along !== 'direct' ? '' : along };
@@ -107,10 +112,11 @@ export function ThreadPane({ feed, fresh = null, along, onClose, onRetry, writin
       <h2 class="chat-title">Thread</h2>
       ${first?.state && html`<${ThreadStatus} thread=${first.state} />`}
       ${mine && first?.state && html`<${Button} size="sm" variant=${done ? '' : 'success'} class="chat-done" onClick=${() => mine.actions.setDone(first.id, !done)}>${done ? 'Reopen' : '✓ Mark done'}<//>`}
+      <${MembersButton} writing=${writing} />
       <${Button} size="sm" class="chat-close" onClick=${onClose} aria-label="Close the thread" title="Close the thread (Esc)">✕<//>
     </div>
     <${FeedState} feed=${feed} label="Thread" onRetry=${onRetry} />
-    ${phase === 'ready' && html`<${PostList} feed=${feed} fresh=${fresh} fromNew label="Replies" since=${first?.created_at} writing=${mine} endRef=${end}
+    ${phase === 'ready' && html`<${PostList} feed=${feed} fresh=${fresh} focus=${focus} fromNew label="Replies" since=${first?.created_at} writing=${mine} endRef=${end}
       before=${first && html`<div class="chat-first"><${PostRow} post=${first} writing=${mine && { ...mine, offline: null }} />
         <div class="chat-day" role="separator"><span>${count ? `${count} ${count === 1 ? 'reply' : 'replies'}` : 'No replies yet'}</span></div></div>`} />
       <${Bottom} channel=${channel} thread=${first?.id} placeholder="Reply in thread" writing=${writing} endRef=${end} />`}

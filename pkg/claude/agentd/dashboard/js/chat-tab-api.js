@@ -8,7 +8,7 @@ export const PAGE = 50;
 const url = (path, params) => `/v1/chat/${path}?${new URLSearchParams(params)}`;
 
 export function createChatAPI({ fetchImpl } = {}) {
-  const get = (path, params = {}) => requestJSON(url(path, params), { fetchImpl });
+  const get = (path, params = {}, rest = {}) => requestJSON(url(path, params), { ...rest, fetchImpl });
   const send = (method, path, body) => requestJSON(`/v1/chat/${path}`, { method, body, fetchImpl });
   // A page is the newest one, the one before a post's number, or what changed
   // after a version.
@@ -35,6 +35,12 @@ export function createChatAPI({ fetchImpl } = {}) {
     leave: (channel) => requestJSON(url('members', { channel, agent: 'me' }), { method: 'DELETE', fetchImpl }),
     // With along, also the channels that the operator is not in.
     channels: async (along = false) => (await get('channels', along ? { along: 1 } : {})).channels || [],
+    // everything is each channel there is, archived ones too.
+    everything: async () => (await get('channels', { along: 1, archived: 1 })).channels || [],
+    // members are who is in a channel: [{ id, name, online }].
+    members: async (channel) => (await get('members', { channel })).members || [],
+    // retired are the retired agents that a text fits; their first prompts count too.
+    retired: async (text) => (await requestJSON(`/api/retired?${new URLSearchParams({ limit: 200, q: text })}`, { fetchImpl })).rows || [],
     history: async (channel, at) => {
       const answer = await get('history', { channel, ...page(at) }).catch((error) => {
         // A direct message with an agent that nobody has written in yet.
@@ -52,6 +58,8 @@ export function createChatAPI({ fetchImpl } = {}) {
     post: ({ channel, thread, body, ask, done, token, key }) => send('POST', 'posts', {
       body, key, ...(thread ? { thread } : { channel }), ...(ask ? { ask } : {}), ...(done ? { done } : {}), ...(token ? { attachment_token: token } : {}),
     }),
+    // search finds names, and with params.messages what was written. signal ends it.
+    search: (params, signal) => get('search', params, { signal }),
     // mailboxes is how much waits for the agents, or for one in detail.
     mailboxes: (agent = '') => get('mailboxes', agent ? { agent } : {}),
     // wakes tells whom such a post would reach, and stores nothing.

@@ -10,7 +10,7 @@ const waits = { thread: 'po_2', replies: 1, version: 3, waits_for: { id: 'operat
 
 const noActions = { takesFiles: false };
 
-async function setup(t, { actions = noActions, channel = {} } = {}) {
+async function setup(t, { actions = noActions, channel = {}, search = null } = {}) {
   const harness = await createPreactHarness(t);
   const [{ ChatTab, ChatBadge }, { createChatState }, { markdownToTree, loadMarkdownParser }] = await Promise.all([
     harness.importDashboardModule('js/chat-tab-island.js'),
@@ -32,6 +32,7 @@ async function setup(t, { actions = noActions, channel = {} } = {}) {
         { ...waits, thread: 'po_9', waits_for: { id: 'agt_b', name: 'bob' }, updated_at: at(30), channel: { id: 'dm_1', kind: 'direct', address: 'dm:agt_b', name: 'bob' }, first: post(9), question: post(12, { body: 'And now?' }) },
         { ...waits, thread: 'po_8', waits_for: { id: 'agt_b', name: 'bob' }, updated_at: at(30), channel: { id: 'dm_2', kind: 'direct', address: 'dm_2', along: 'direct', name: 'ann, bob' }, first: post(8) },
       ] }),
+      ...(search ? { search } : {}),
       thread: async () => ({ channel: main, first: posts[1], posts: [post(4, { body: 'a reply', thread: 'po_2' })], more: false }),
     },
     live: { isOpen: () => true, start() {}, stop() {} },
@@ -39,7 +40,7 @@ async function setup(t, { actions = noActions, channel = {} } = {}) {
     announce: (location, correction) => said.push([location, correction]),
   });
   const snapshot = harness.signals.signal({ chat: { waiting: 1 }, groups: [{ name: 'web', members: [{ agent_id: 'agt_a', title: 'ann', online: true }, { agent_id: 'agt_b', title: 'bob' }] }], agents: [{ agent_id: 'agt_a', title: 'ann', online: true }] });
-  const mounted = await harness.mount(harness.html`<${ChatTab} state=${state} snapshot=${snapshot} actions=${actions} />`);
+  const mounted = await harness.mount(harness.html`<${ChatTab} state=${state} snapshot=${snapshot} actions=${typeof actions === 'function' ? await actions(harness, state) : actions} />`);
   const settle = () => harness.act(async () => { for (let i = 0; i < 60; i += 1) await Promise.resolve(); });
   await harness.act(() => state.setShown(true));
   await settle();
@@ -272,8 +273,8 @@ test('direct messages are a list of their own, and the first post gives one its 
   const between = { id: 'ch_8', kind: 'direct', address: 'ch_8', private: true, name: 'ann, bob', version: 1 };
   await harness.act(() => { state.list.value = { ...state.list.value, channels: [main, direct, between] }; });
   const rows = [...root.querySelectorAll('.chat-direct .chat-channel')];
-  assert.deepEqual(rows.map((row) => row.getAttribute('aria-label')), ['ann, new posts, 1 new post names you'], 'not what two agents write each other');
-  assert.equal(rows[0].querySelector('.chat-channel-mark').title, 'online');
+  assert.deepEqual(rows.map((row) => row.getAttribute('aria-label')), ['ann, online, new posts, 1 new post names you'], 'not what two agents write each other');
+  assert.equal(rows[0].querySelector('.chat-dot').title, 'online');
   await harness.act(() => state.show({ channel: 'dm:agt_a' }));
   await settle();
   assert.equal(state.open.value.channel, 'ch_9', 'one that exists opens under its own id');
@@ -537,4 +538,127 @@ test('a mailbox in words, and only the newest answer counts', async (t) => {
   answers[1]({ limit: 10, mailboxes: [{ id: 'a', waiting: 6 }] });
   await new Promise((resolve) => { setTimeout(resolve); });
   assert.deepEqual([store.all.value.by, store.one.value.waiting], [{}, 0], 'an old answer does not come over a newer one');
+});
+
+const agent = (id, title, status, detail = '', extra = {}) => ({ agent_id: id, title, online: !!status, state: { status: status || 'offline', status_detail: detail }, groups: ['web'], ...extra });
+const guest = agent('agt_g', 'gus', 'idle', '', { groups: ['data'] });
+const crew = [agent('agt_a', 'ann', 'working', 'Bash'), agent('agt_b', 'bob', ''), agent('agt_c', 'cleo', 'awaiting_permission'), agent('agt_d', 'dan', 'idle')];
+const withCrew = (snapshot) => ({ ...snapshot, agents: [...crew, guest], groups: [{ name: 'web', members: crew.map((one) => ({ ...one, role: one.title === 'ann' ? 'reviewer' : '' })) }] });
+
+test('what agents do is at their names and under the field, and the members are at the right', async (t) => {
+  const did = [];
+  const actions = { ...noActions, members: async () => [{ id: 'operator', name: 'operator' }, { id: 'agt_a', name: 'ann' }, { id: 'agt_g', name: 'gus', guest: true }], terminal: (one, group) => did.push(['terminal', one.agent_id, group]), startNow: (one) => did.push(['start', one.id]), copyId: (id) => did.push(['copy', id]) };
+  const { harness, snapshot, state, settle, root, mounted } = await setup(t, { actions });
+  await harness.act(() => { snapshot.value = withCrew(snapshot.value); });
+  await harness.act(() => new Promise((done) => setTimeout(done, 1100)));
+  await settle();
+  const dot = root.querySelector('.chat-post-head .chat-dot');
+  assert.deepEqual([dot.getAttribute('aria-label'), dot.className], ['working: Bash', 'chat-dot chat-dot-working state-working']);
+  assert.equal(root.querySelector('.chat-activity').textContent, '◆ cleo waits for a permission · ann is working: Bash');
+  assert.equal(root.querySelector('.chat-members'), null);
+  const button = root.querySelector('.chat-channel-pane .chat-members-button');
+  assert.equal(button.getAttribute('aria-label'), 'Members, 5');
+  await harness.act(() => button.click());
+  const rows = () => [...root.querySelectorAll('.chat-member')];
+  const names = () => rows().map((row) => row.querySelector('strong').textContent);
+  assert.deepEqual(names(), ['cleo', 'ann', 'dan', 'gus', 'bob'], 'who needs the operator, who works, idle, offline');
+  assert.equal(rows()[1].querySelector('.chat-member-does').textContent, 'reviewer · working: Bash');
+  const click = (row, text) => harness.act(() => [...row.querySelectorAll('button')].find((one) => one.textContent === text).click());
+  const choices = async (row) => { await harness.act(() => row.querySelector('.chat-member-row').click()); return [...row.querySelectorAll('.chat-member-acts button')].map((one) => one.textContent); };
+  assert.deepEqual(await choices(rows()[1]), ['Message', 'Terminal', 'Show in Groups', 'Copy id']);
+  await click(rows()[1], 'Terminal');
+  assert.deepEqual(await choices(rows()[4]), ['Message', 'Start', 'Show in Groups', 'Copy id']);
+  await click(rows()[4], 'Start');
+  assert.deepEqual(did, [['terminal', 'agt_a', 'web'], ['start', 'agt_b']]);
+  const find = root.querySelector('.chat-members-find');
+  await harness.act(() => { find.value = 'agt_d'; find.dispatchEvent(new find.ownerDocument.defaultView.Event('input', { bubbles: true })); });
+  assert.deepEqual(names(), ['dan']);
+  await harness.act(() => { find.value = ''; find.dispatchEvent(new find.ownerDocument.defaultView.Event('input', { bubbles: true })); });
+  await harness.act(() => state.show({ channel: 'ch_1', thread: 'po_2' }));
+  await settle();
+  assert.notEqual(root.ownerDocument.activeElement, root.querySelector('.chat-members-find'), 'the focus is taken once, not with each thread');
+  const parts = [...root.querySelectorAll('.chat-members-part')].map((part) => [part.querySelector('h3').textContent, [...part.querySelectorAll('strong')].map((one) => one.textContent)]);
+  assert.deepEqual(parts, [['In this thread 2', ['ann', 'bob']], ['In the channel 5', ['cleo', 'ann', 'dan', 'gus', 'bob']]]);
+  await harness.act(() => root.querySelector('.chat-members .chat-close').click());
+  assert.equal(root.querySelector('.chat-members'), null);
+  await mounted.unmount();
+});
+
+test('the line under a field names a few and counts many', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { activityOf, agentStatus } = await harness.importDashboardModule('js/chat-tab-agents.js');
+  const of = (...statuses) => { const { waits, works } = activityOf(statuses.map((status, i) => ({ name: 'abcdefgh'[i], status: agentStatus(agent(`agt_${i}`, 'x', status)) }))); return [waits, works]; };
+  assert.deepEqual(of('idle', ''), ['', '']);
+  assert.deepEqual(of('working', 'main_agent_idle'), ['', 'a and b are working']);
+  assert.deepEqual(of('working', 'working', 'working'), ['', 'a, b and c are working']);
+  assert.deepEqual(of('working', 'working', 'working', 'working', 'awaiting_input'), ['e waits for input', '4 agents are working']);
+  assert.deepEqual(of('awaiting_input', 'awaiting_permission'), ['a and b wait for you', '']);
+});
+
+test('Start in the panel starts the agent, with the real actions, and says what fails', async (t) => {
+  const asked = [];
+  const told = [];
+  let status = 404;
+  const actions = async (harness, state) => (await harness.importDashboardModule('js/chat-tab-actions.js')).createChatActions({
+    api: { members: async () => [], everything: async () => [], retired: async () => [], wakes: async () => ({ wakes: [] }), mailboxes: async () => ({ limit: 0, mailboxes: [] }) }, state, notify: (text) => told.push(text),
+    fetchImpl: async (url, init) => { asked.push([String(url), init?.method]); return new Response(JSON.stringify(status === 200 ? {} : { error: 'no such agent' }), { status }); },
+  });
+  const { harness, snapshot, settle, root, mounted } = await setup(t, { actions });
+  await harness.act(() => { snapshot.value = withCrew(snapshot.value); });
+  await harness.act(() => root.querySelector('.chat-channel-pane .chat-members-button').click());
+  const start = async () => {
+    const bob = [...root.querySelectorAll('.chat-member')].find((row) => row.querySelector('strong').textContent === 'bob');
+    await harness.act(() => bob.querySelector('.chat-member-row').click());
+    const before = asked.length;
+    await harness.act(() => [...bob.querySelectorAll('button')].find((one) => one.textContent === 'Start').click());
+    for (let i = 0; i < 100 && asked.length === before; i += 1) await harness.act(() => new Promise((done) => setTimeout(done, 20)));
+    await settle();
+  };
+  await start();
+  assert.equal(asked.length, 1);
+  assert.match(asked[0][0], /agt_b/);
+  assert.equal(asked[0][1], 'POST');
+  assert.match(told.join(), /no such agent/);
+  status = 200;
+  await start();
+  assert.deepEqual([asked.length, told.length], [2, 1]);
+  await mounted.unmount();
+});
+
+test('the field opens the first hit, and searches when asked to', async (t) => {
+  const searched = [];
+  const { harness, state, settle, root, mounted } = await setup(t, { search: async ({ q, messages }) => {
+    searched.push([q, !!messages]);
+    return { agents: [], channels: [], direct: [], messages: !!messages, hits: messages ? [{ post: post(2), channel: main, piece: [{ text: 'ask' }] }] : [], more: false };
+  } });
+  const field = root.querySelector('.chat-jump');
+  const type = (text) => harness.act(() => { field.value = text; field.dispatchEvent(new field.ownerDocument.defaultView.Event('input', { bubbles: true })); });
+  const box = () => root.querySelector('.chat-jump-messages input');
+  assert.equal(box(), null);
+  await type('bug');
+  assert.deepEqual([...root.querySelectorAll('.chat-found .chat-channel-name')].map((row) => row.textContent), ['bugs web', 'Search for “bug”']);
+  await press(harness, field, 'Enter');
+  await settle();
+  assert.deepEqual([state.open.value.channel, field.value, searched], ['ch_2', '', []]);
+  await type('bug');
+  await harness.act(() => { box().checked = true; box().dispatchEvent(new field.ownerDocument.defaultView.Event('change', { bubbles: true })); });
+  await press(harness, field, 'Enter');
+  await type('zzz');
+  assert.ok(!box().checked, 'off again with each search');
+  await press(harness, field, 'Enter');
+  await type('bug');
+  await harness.act(() => root.querySelector('.chat-search-row').click());
+  await settle();
+  assert.deepEqual(searched, [['bug', true], ['zzz', false], ['bug', false]]);
+  // With the messages, on the page: a hit is opened and marked, and there is a way back.
+  await harness.act(() => [...root.querySelectorAll('.chat-search-note button')].at(-1).click());
+  await settle();
+  await harness.act(() => root.querySelector('.chat-hit').click());
+  await settle();
+  assert.equal(root.querySelector('.chat-post-found').dataset.post, 'po_2');
+  await harness.act(() => root.querySelector('.chat-results').click());
+  await settle();
+  assert.ok(root.querySelector('.chat-hit'));
+  assert.equal(searched.length, 4, 'not asked again');
+  await mounted.unmount();
 });

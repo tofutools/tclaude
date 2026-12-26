@@ -1,6 +1,7 @@
 import { Fragment, h, render } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import htm from 'htm';
+import { statusClass, statusInfo } from './agent-status.js';
 import { EyeIcon, TrashIcon } from './row-icons.js';
 import { Button, MenuHeading, MenuItem, MenuSep } from './ui-components.js';
 import { AgentBudgetBadge } from './usage-profile-chip.js';
@@ -551,53 +552,6 @@ export function SandboxBadge({ member, showDetails = false }) {
     title="Recorded sandbox details" aria-label="Recorded sandbox details"><${Chevron} dir="right" size=${12} /></button>` : null}</span>`;
 }
 
-// App-server observer provenance is retained in the session model for
-// diagnostics, but it is not an activity state or an operational detail. Keep
-// this UI boundary defensive even when a snapshot contains the raw model value
-// (for example, a stale browser response during a daemon upgrade), while
-// preserving similarly prefixed operational details.
-const APP_SERVER_STATUS_PROVENANCE = new Set([
-  'app-server snapshot',
-  'app-server daemon reconnect',
-  'app-server reconnect',
-]);
-
-function statusDetailForDisplay(detail) {
-  const value = String(detail || '').trim();
-  return APP_SERVER_STATUS_PROVENANCE.has(value.toLowerCase()) ? '' : value;
-}
-
-export function statusInfo(state, online) {
-  const recovery = state?.recovery_status || '';
-  if (recovery) {
-    const labels = {
-      crashed: 'crashed', restarting: 'restarting', backoff: 'crash loop / backoff',
-      recovered: 'recovered automatically', suppressed: 'recovery suppressed',
-    };
-    const status = labels[recovery] || recovery;
-    const detail = state?.recovery_detail || '';
-    return { status, detail, title: detail ? `${status}: ${detail}` : status };
-  }
-  if (!online) {
-	    if (state?.harness === 'shell' && String(state?.exit_reason || '').startsWith('command_')) {
-	      const outcome = String(state.exit_reason).replaceAll('_', ' ');
-	      return { status: outcome, detail: '', title: outcome };
-	    }
-    const status = state?.exit_reason === 'unexpected' ? 'crashed' : 'offline';
-    const age = relTime(state?.last_hook);
-    return {
-      status,
-      detail: '',
-      title: status === 'crashed'
-        ? `process ended without a clean exit — crash, kill, or reboot${age ? ` · last active ${age}` : ''}`
-        : age ? `offline — last active ${age}` : 'offline',
-    };
-  }
-  const status = state?.status || '';
-  const detail = statusDetailForDisplay(state?.status_detail);
-  return { status: status || 'online', detail, title: status && detail ? `${status}: ${detail}` : status || 'online' };
-}
-
 export function StatePill({ state, online, conv, waking }) {
   if (!online && waking) {
     const title = 'resume in flight — server and pane are starting';
@@ -606,15 +560,7 @@ export function StatePill({ state, online, conv, waking }) {
     </span>`;
   }
   const info = statusInfo(state, online);
-  let className = online ? 'state-idle' : 'state-offline';
-  if (info.status === 'crashed') className = 'state-crashed';
-  else if (info.status === 'restarting' || info.status === 'recovered automatically') className = 'state-working';
-  else if (info.status === 'crash loop / backoff' || info.status === 'recovery suppressed') className = 'state-error';
-  else if (info.status === 'working' || info.status === 'main_agent_idle') className = 'state-working';
-  else if (info.status === 'idle') className = 'state-idle';
-  else if (info.status === 'awaiting_permission' || info.status === 'awaiting_input') className = 'state-awaiting';
-  else if (info.status === 'error') className = 'state-error';
-  else if (info.status === 'exited') className = 'state-exited';
+  const className = statusClass(info.status, online);
   // The activity badges already carry the live sub-agent/background-shell
   // counts. Keep this transitional state compact instead of repeating those
   // counts across most of the row; the pill tooltip retains the full detail.

@@ -11,9 +11,10 @@ import { MailboxCount, mailboxText } from './chat-tab-mailboxes.js';
 import { CHAT_WAITING, channelTree, chatLocation, directChannels, directWith, ownChannels, unreadOf, waitingText } from './chat-tab-model.js';
 import { Chevron } from './chevron-icon.js';
 import { toPath } from './nav-history-core.js';
-import { foldedGroups, jumpTo, saveFoldedGroups, shownTopics } from './phone-chat-model.js';
+import { useJump } from './chat-tab-jump.js';
+import { foldedGroups, saveFoldedGroups, shownTopics } from './phone-chat-model.js';
 import { Empty, IconButton } from './phone-ui.js';
-import { Input, Switch } from './ui-components.js';
+import { Check, Input, Switch } from './ui-components.js';
 
 const html = htm.bind(h);
 
@@ -35,15 +36,16 @@ function Heading({ text, what, onNew }) {
 }
 
 // ChatHome stays under what is open over it (hidden), and keeps its place.
-export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }, prefs, hidden = false, onOpen: go, onNewDirect, onNewChannel, onJoin }) {
-  const [query, setQuery] = useState('');
-  const onOpen = (id) => { setQuery(''); go(id); };
+export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }, prefs, hidden = false, onOpen: go, onNewDirect, onNewChannel, onJoin, finder = null, onSearch }) {
   const [folded, setFolded] = useState(() => foldedGroups(prefs));
   const list = state.list.value;
   const along = state.along.value;
   const waiting = snapshot?.chat?.waiting || 0;
   const own = ownChannels(list.channels);
-  const found = jumpTo(own, snapshot?.agents, query);
+  const jump = useJump({ finder, own, snapshot });
+  const { query, setQuery, text, found, messages, setMessages } = jump;
+  const search = () => jump.search(onSearch);
+  const onOpen = (id) => { setQuery(''); go(id); };
   const fold = (group) => {
     const next = new Set(folded);
     if (!next.delete(group)) next.add(group);
@@ -53,11 +55,12 @@ export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }
   const row = (channel, topic) => html`<${Row} key=${channel.id} channel=${channel} topic=${topic} online=${online} boxes=${boxes} onOpen=${onOpen} />`;
   return html`<div class=${`phone-chat-home${hidden ? ' phone-chat-under' : ''}`} aria-hidden=${hidden ? 'true' : null}>
     <${Input} type="search" class="phone-chat-jump" name="chat-jump" value=${query} placeholder="Jump to a channel or an agent" aria-label="Jump to a channel or an agent"
-      autocomplete="off" enterkeyhint="go" onInput=${(event) => setQuery(event.currentTarget.value)}
-      onKeyDown=${(event) => { if (event.key === 'Enter' && !event.isComposing && found.length) onOpen(found[0].channel.id); }} />
-    ${query.trim() ? html`<div role="navigation" class="phone-chat-list" aria-label="Found">
-        ${found.map((entry) => html`<${Row} key=${entry.channel.id} channel=${entry.channel} hint=${entry.hint} online=${online} boxes=${boxes} onOpen=${onOpen} />`)}
-        ${!found.length && html`<${Empty}>Nothing goes by that name.<//>`}</div>`
+      autocomplete="off" enterkeyhint="go" onFocus=${() => void finder?.load()} onInput=${(event) => setQuery(event.currentTarget.value)}
+      onKeyDown=${(event) => { if (event.key !== 'Enter' || event.isComposing || !text) return; if (found.length && !messages) onOpen(found[0].channel.id); else search(); }} />
+    ${text ? html`<${Check} labelClass="phone-chat-messages" name="chat-jump-messages" checked=${messages} onChange=${(event) => setMessages(event.currentTarget.checked)}>Also search in messages<//><div role="navigation" class="phone-chat-list" aria-label="Found">
+        ${found.map((entry) => html`<${Row} key=${entry.channel.id} channel=${{ ...entry.channel, name: entry.name }} hint=${entry.hint} online=${online} boxes=${boxes} onOpen=${onOpen} />`)}
+        ${!found.length && html`<${Empty}>Nothing goes by that name.<//>`}
+        <button data-ui-exempt type="button" class="phone-chat-row phone-chat-search" onClick=${search}><span class="chat-channel-mark" aria-hidden="true">🔍</span><span class="phone-chat-name">Search for “${text}”</span></button></div>`
       : html`<div role="navigation" class="phone-chat-list" aria-label="Channels">
         <a class=${`phone-chat-row${waiting ? ' phone-chat-new' : ''}`} href=${toPath(chatLocation(CHAT_WAITING))} onClick=${(event) => { event.preventDefault(); state.show({ page: CHAT_WAITING }); }}>
           <span class="chat-channel-mark" aria-hidden="true">◆</span><span class="phone-chat-name">Waiting for you</span>

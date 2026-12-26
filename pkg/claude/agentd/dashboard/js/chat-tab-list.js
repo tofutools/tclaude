@@ -3,10 +3,12 @@
 // request what the operator is not in.
 
 import { h } from 'preact';
-import { useState } from 'preact/hooks';
+import { useContext, useMemo, useState } from 'preact/hooks';
 import htm from 'htm';
 import { AsyncLoadState } from './async-load-state.js';
 import { Button, Switch } from './ui-components.js';
+import { AgentsContext, agentStatus, StatusDot } from './chat-tab-agents.js';
+import { JumpField, SearchRow, useJump } from './chat-tab-jump.js';
 import { MailboxCount, mailboxText } from './chat-tab-mailboxes.js';
 import { alongChannels, CHAT_WAITING, channelTree, directChannels, directWith, isDirect, ownChannels, unreadOf, waitingText } from './chat-tab-model.js';
 
@@ -18,10 +20,12 @@ export const ForYouCount = ({ count, text, inTab = false }) => (count > 0 ? html
 export const channelMark = (channel) => (channel.private ? '🔒' : '#');
 
 // ChannelMark is what stands before a channel's name: for a direct message,
-// whether the other one is online.
+// what the other one is doing.
 export function ChannelMark({ channel, online }) {
+  const agents = useContext(AgentsContext);
   if (!isDirect(channel)) return html`<span class="chat-channel-mark" aria-hidden="true">${channelMark(channel)}</span>`;
   if (channel.along) return html`<span class="chat-channel-mark" aria-hidden="true">⇄</span>`;
+  if (agents.has(directWith(channel.address))) return html`<span class="chat-channel-mark"><${StatusDot} id=${directWith(channel.address)} said /></span>`;
   const on = online.has(directWith(channel.address));
   return html`<span class=${`chat-channel-mark ${on ? 'online' : 'offline'}`} title=${on ? 'online' : 'offline'} aria-hidden="true">${on ? '●' : '○'}</span>`;
 }
@@ -33,15 +37,16 @@ const opens = (open) => (event) => {
   open();
 };
 
-function ChannelRow({ channel, current, online, boxes, hrefOf, onOpen, topic = false }) {
+function ChannelRow({ channel, current, online, boxes, hrefOf, onOpen, topic = false, hint = '' }) {
+  const status = agentStatus(useContext(AgentsContext).get(directWith(channel.address)));
   const { isNew, named, text } = unreadOf(channel.unread);
   const news = isNew && !current;
   const box = channel.along ? null : boxes.by[directWith(channel.address)];
-  const label = [channel.name, news && 'new posts', text, mailboxText(box, boxes.limit)].filter(Boolean).join(', ');
+  const label = [channel.name, hint, status?.text, news && 'new posts', text, mailboxText(box, boxes.limit)].filter(Boolean).join(', ');
   return html`<a class=${`chat-channel${topic ? ' chat-channel-topic' : ''}${news ? ' chat-channel-new' : ''}`} href=${hrefOf(channel.id)} onClick=${opens(() => onOpen(channel.id))}
-    aria-current=${current ? 'page' : null} aria-label=${label} title=${channel.description || null}>
+    aria-current=${current ? 'page' : null} aria-label=${label} title=${[hint && `${channel.name}: ${hint}`, channel.description].filter(Boolean).join(' · ') || null}>
     <${ChannelMark} channel=${channel} online=${online} />
-    <span class="chat-channel-name">${channel.name}</span>
+    <span class="chat-channel-name">${channel.name}${hint && html` <small>${hint}</small>`}</span>
     <${MailboxCount} box=${box} limit=${boxes.limit} />
     <${ForYouCount} count=${named} text=${text} />
   </a>`;
@@ -78,14 +83,20 @@ export function AlongBlock({ channels, row, onJoin }) {
   </div>`;
 }
 
-export function ChannelList({ list, current, waiting, online, boxes = { limit: 0, by: {} }, hrefOf, onOpen, onWaiting, onRetry, onNewDirect, onNewChannel, along, onAlong, onJoin }) {
+export function ChannelList({ list, current, waiting, online, boxes = { limit: 0, by: {} }, hrefOf, onOpen, onWaiting, onRetry, onNewDirect, onNewChannel, along, onAlong, onJoin, finder = null, snapshot = null, lately = [], onSearch = null }) {
+  const own = useMemo(() => ownChannels(list.channels), [list.channels]);
+  const jump = useJump({ finder, own, snapshot, lately });
+  const open = (id) => { jump.setQuery(''); onOpen(id); };
   const row = (channel, topic) => html`<${ChannelRow} key=${channel.id} channel=${channel} topic=${topic}
     current=${channel.id === current} online=${online} boxes=${boxes} hrefOf=${hrefOf} onOpen=${onOpen} />`;
   const heading = (text, what, onNew) => html`<div class="chat-list-heading"><h2 class="ui-eyebrow">${text}</h2>
     <${Button} size="sm" aria-label=${what} title=${what} onClick=${onNew}>＋<//></div>`;
-  const own = ownChannels(list.channels);
   return html`<nav class="chat-list" aria-label="Channels" onKeyDown=${moveInList}>
-    <a class="chat-channel chat-channel-waiting" href=${hrefOf(CHAT_WAITING)} onClick=${opens(onWaiting)} aria-current=${current === CHAT_WAITING ? 'page' : null}>
+    <${JumpField} jump=${jump} finder=${finder} onOpen=${open} onSearch=${onSearch} />
+    ${jump.text ? html`<div class="chat-found">${jump.found.map(({ channel, name, hint }) => html`<${ChannelRow} key=${channel.id} channel=${{ ...channel, name }} hint=${hint} current=${channel.id === current}
+        online=${online} boxes=${boxes} hrefOf=${hrefOf} onOpen=${open} />`)}
+      ${!jump.found.length && html`<p class="ui-empty chat-none">Nothing goes by that name.</p>`}
+      <${SearchRow} jump=${jump} onSearch=${onSearch} /></div>` : html`<a class="chat-channel chat-channel-waiting" href=${hrefOf(CHAT_WAITING)} onClick=${opens(onWaiting)} aria-current=${current === CHAT_WAITING ? 'page' : null}>
       <span class="chat-channel-mark" aria-hidden="true">◆</span>
       <span class="chat-channel-name">Waiting for you</span>
       <${ForYouCount} count=${waiting} text=${waitingText(waiting)} />
@@ -102,6 +113,6 @@ export function ChannelList({ list, current, waiting, online, boxes = { limit: 0
     </div>`)}
     ${along && list.along && html`<${AlongBlock} channels=${list.channels} row=${row} onJoin=${onJoin} />`}
     <label class="chat-along-switch" title="Show what you are not in: direct messages between agents, private channels, and channels you left">
-      <span>👁 Reading along</span><${Switch} name="chat-along" checked=${along} onChange=${(event) => onAlong(event.target.checked)} /></label>
+      <span>👁 Reading along</span><${Switch} name="chat-along" checked=${along} onChange=${(event) => onAlong(event.target.checked)} /></label>`}
   </nav>`;
 }

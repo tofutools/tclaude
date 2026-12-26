@@ -10,6 +10,7 @@ import { AttachmentList, useAttachmentIntake } from './attachment-intake.js';
 import { FILE_LIMITS } from './chat-tab-drafts.js';
 import { ChatTextarea } from './chat-tab-textarea.js';
 import { OfflineLine } from './chat-tab-offline.js';
+import { Activity } from './chat-tab-agents.js';
 import { Button } from './ui-components.js';
 
 const html = htm.bind(h);
@@ -18,7 +19,7 @@ const html = htm.bind(h);
 // channel's agents: people to name (peopleOf), and whom to ask. onSend runs as a
 // post is sent: it is shown, wherever the operator was reading. phone is the field
 // on a phone: Enter starts a line there, and there is a button for the camera.
-export function Composer({ at, place = '', focusNow = false, channel, thread = '', placeholder, people, members, actions, drafts, offline = null, online = null, version = 0, shown = true, phone = false, onSend = () => {} }) {
+export function Composer({ at, place = '', focusNow = false, channel, thread = '', placeholder, people, members, actions, drafts, offline = null, online = null, version = 0, shown = true, phone = false, about = null, onMembers = null, onSend = () => {} }) {
   const draft = drafts.of(at).value;
   const { busy, error, asking } = draft;
   const root = useRef(null);
@@ -62,6 +63,7 @@ export function Composer({ at, place = '', focusNow = false, channel, thread = '
   };
 
   const id = `chat-write-${at}`;
+  const below = offline && html`<${OfflineLine} at=${at} channel=${channel} thread=${thread} draft=${draft} offline=${offline} online=${online} version=${version} shown=${shown} />`;
   return html`<div ref=${root} class=${`chat-composer${intake.dragOver ? ' files-drag-over' : ''}`} onPaste=${actions.takesFiles ? intake.handlers.onPaste : null}>
     <${ChatTextarea} id=${id} boxRef=${box} value=${draft.text} readOnly=${busy} people=${people} onSubmit=${send} enterSends=${!phone}
       label=${placeholder} placeholder=${placeholder} onInput=${(text) => change({ text })} />
@@ -71,7 +73,7 @@ export function Composer({ at, place = '', focusNow = false, channel, thread = '
         placeholder="Who should answer?" emptyHint="No agents in this channel." onChange=${(ask) => change({ ask })} />
       <small>The thread waits for them until they answer.</small></div>`}
     ${error && html`<div class="ui-error" role="alert">${error}</div>`}
-    ${offline && html`<${OfflineLine} at=${at} channel=${channel} thread=${thread} draft=${draft} offline=${offline} online=${online} version=${version} shown=${shown} />`}
+    ${!about && below}
     <div class="chat-composer-tools">
       ${actions.takesFiles && html`<${Button} size="sm" disabled=${busy} title="Attach files. You can also paste or drop them here." onClick=${() => picker.current.click()}>＋ File<//>
         <input ref=${picker} name="chat-files" type="file" multiple hidden aria-label="Files to attach"
@@ -84,5 +86,6 @@ export function Composer({ at, place = '', focusNow = false, channel, thread = '
         onClick=${() => change({ asking: !asking, ask: '' })}>? Ask<//>
       <${Button} variant="primary" size="sm" class="chat-send" disabled=${busy || empty} busy=${busy} title="Send (Enter). Shift+Enter starts a new line." onClick=${send}>${busy ? 'Sending…' : 'Send'}<//>
     </div>
+    ${about && html`<div class="chat-below">${below}<${Activity} about=${about} onMembers=${onMembers} /></div>`}
   </div>`;
 }

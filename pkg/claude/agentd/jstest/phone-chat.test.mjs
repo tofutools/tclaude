@@ -30,12 +30,13 @@ async function setup(t, { store = memory(), prefs = memory(), question = false, 
       const row = rows[2];
       if (what.unread) row.read_seq = Number(what.post.slice(3)) - 1;
       else if (what.channel === 'ch_1') row.read_seq = what.seq;
-      row.unread = { posts: row.last_seq - row.read_seq, named: 0 };
+      row.unread = { posts: row.last_seq - row.read_seq, named: 0, ...(row.unread?.threads ? { threads: row.unread.threads } : {}) };
       return what.channel === 'ch_1' || what.post ? { ...row } : rows.find((entry) => entry.id === what.channel);
     },
     edit: async (id, body) => { calls.push(['edit', id, body]); return {}; },
     post: async (draft) => { calls.push(['post', draft.body]); return { ...post(9, { author: 'operator' }), wakes: await api.wakes({ channel: draft.channel }).then((answer) => answer.wakes) }; },
     wakes: async ({ channel }) => ({ wakes: channel === 'dm_1' && away ? [{ id: 'agt_a', name: 'ann', online: false, can_start: true }] : [] }),
+    search: async (params) => { calls.push(['search', params]); return { agents: [], channels: [], direct: [], messages: !!params.messages, hits: params.messages ? [{ post: post(4, { thread: 'po_2' }), channel: web, piece: [{ text: 'a ' }, { text: 'reply', match: true }] }] : [], more: false }; },
     mailboxes: async () => ({ limit: 100, mailboxes: away ? [{ id: 'agt_a', waiting: 4, undelivered: 4, unprocessed: 4, received: 9, read: 5 }] : [] }),
   };
   const ticks = [];
@@ -70,7 +71,7 @@ test('Home shows what waits, what is new, and folds a group to what is new', asy
   const field = root.querySelector('.phone-chat-jump');
   field.value = 'web';
   await harness.act(() => field.dispatchEvent(new harness.window.Event('input', { bubbles: true })));
-  assert.deepEqual([...root.querySelectorAll('.phone-chat-name')].map((name) => name.textContent.trim().replace(/\s+/g, ' ')), ['web', 'webmaster', 'bugs web', 'news web']);
+  assert.deepEqual([...root.querySelectorAll('.phone-chat-name')].map((name) => name.textContent.trim().replace(/\s+/g, ' ')), ['web', 'webmaster', 'bugs web', 'news web', 'Search for “web”']);
   await tap(row('webmaster'));
   assert.equal(state.open.value.channel, 'dm:agt_w', 'an agent nobody has written with yet');
   await mounted.unmount();
@@ -221,6 +222,44 @@ test('with nothing to say about the agent there is no line', async (t) => {
   await tap(row('ann'));
   assert.equal(root.querySelector('.phone-chat-agent').childElementCount, 0);
   await tap(row('web'));
-  assert.equal(root.querySelector('.phone-chat-agent'), null, 'none in a channel');
+  assert.equal(root.querySelector('.phone-chat-agent').childElementCount, 0, 'nor in a channel');
+  await mounted.unmount();
+});
+
+test('the field searches the messages when asked, and ‹ leads from a hit to the hits and Home', async (t) => {
+  const { harness, root, tap, phonePage, state, calls, said, settle, mounted } = await setup(t);
+  const field = root.querySelector('.phone-chat-jump');
+  field.value = 'reply';
+  await harness.act(() => field.dispatchEvent(new harness.window.Event('input', { bubbles: true })));
+  const box = root.querySelector('.phone-chat-messages input');
+  assert.equal(!!box.checked, false);
+  await harness.act(() => { box.checked = true; box.dispatchEvent(new harness.window.Event('change', { bubbles: true })); });
+  await tap(root.querySelector('.phone-chat-search'));
+  assert.equal(phonePage.value.title, 'Search');
+  assert.deepEqual(said.at(-1), [{ tab: 'chat', selection: 'search', item: 'q=reply&messages=1' }, false]);
+  await tap(root.querySelector('.chat-hit'));
+  assert.deepEqual(state.open.value, { channel: 'ch_1', thread: 'po_2' });
+  assert.ok(root.querySelector('.chat-thread-pane .chat-post-found[data-post="po_4"]'));
+  await harness.act(() => phonePage.value.onBack());
+  await settle();
+  assert.equal(phonePage.value.title, '# web');
+  await harness.act(() => phonePage.value.onBack());
+  await settle();
+  assert.equal(phonePage.value.title, 'Search');
+  assert.ok(root.querySelector('.chat-hit'), 'the hits are still there');
+  assert.equal(calls.filter(([what]) => what === 'search').length, 1);
+  await harness.act(() => phonePage.value.onBack());
+  await settle();
+  assert.equal(state.page.value, 'list');
+  await mounted.unmount();
+});
+
+test('new answers in a channel\'s threads are one tap away', async (t) => {
+  const { root, row, tap, rows, tick, state, mounted } = await setup(t);
+  rows[2].unread = { posts: 2, named: 1, threads: { po_2: { posts: 1, named: 1, read_seq: 0, last_seq: 4 } } };
+  await tick();
+  await tap(row('web'));
+  await tap([...root.querySelectorAll('.phone-chat-agent button')].find((button) => /1 new for you/.test(button.textContent)));
+  assert.equal(state.open.value.thread, 'po_2');
   await mounted.unmount();
 });

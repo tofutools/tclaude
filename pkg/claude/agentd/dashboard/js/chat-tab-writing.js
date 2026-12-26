@@ -11,7 +11,7 @@ import { groupMembers } from './message-access-dialog-model.js';
 // useChatWriting gives the open channel with its name, who is online, how much waits
 // for the agents (boxes), and what the panes take as `writing`. A view adds its own
 // to that, and can bring its drafts.
-export function useChatWriting({ state, snapshot, actions, drafts: own = null }) {
+export function useChatWriting({ state, snapshot, actions, drafts: own = null, nameOf = () => '' }) {
   const drafts = useMemo(() => own || createDrafts(), []);
   const offline = useMemo(() => (actions.wakes ? createOffline({ wakes: actions.wakes, start: actions.start }) : null), []);
   const mailboxes = useMemo(() => (actions.mailboxes ? createMailboxes({ mailboxes: actions.mailboxes }) : null), []);
@@ -20,7 +20,7 @@ export function useChatWriting({ state, snapshot, actions, drafts: own = null })
   const channel = state.channel.value;
   const other = agents.find((agent) => agent.agent_id === directWith(channel?.address));
   // One that has no post yet has no name of its own.
-  const opened = channel && isDirect(channel) ? { ...channel, name: channel.name || other?.title || 'an agent' } : channel;
+  const opened = channel && isDirect(channel) ? { ...channel, name: channel.name || other?.title || nameOf(directWith(channel.address)) || 'an agent' } : channel;
   const boxes = mailboxes?.all.value || { limit: 0, by: {} };
   const withAgent = opened && !opened.along ? directWith(opened.address) : '';
   useMailboxes(mailboxes, { shown: state.shown.value, agent: withAgent, version: opened?.version });

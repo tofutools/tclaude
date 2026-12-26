@@ -12,6 +12,7 @@ import { PostFiles } from './chat-tab-files.js';
 import { ChatTextarea } from './chat-tab-textarea.js';
 import { MarkdownDocument } from './markdown-document.js';
 import { ForYouCount } from './chat-tab-list.js';
+import { StatusDot } from './chat-tab-agents.js';
 import { StartOffer } from './chat-tab-offline.js';
 import { Button } from './ui-components.js';
 
@@ -78,17 +79,17 @@ function EditPost({ post, writing, onClose }) {
 }
 
 // PostRow is one post. writing ({ people, actions }) is there where the
-// operator can write. news are the channel's threads with answers for the operator.
-export function PostRow({ post, follows = false, onThread = null, threadOpen = false, writing = null, news = null }) {
+// operator can write. found marks it for a moment. news are the channel's threads with answers for the operator.
+export function PostRow({ post, follows = false, onThread = null, threadOpen = false, writing = null, news = null, found = false }) {
   const [editing, setEditing] = useState(false);
   const time = html`<time class="chat-time" datetime=${post.created_at} title=${new Date(post.created_at).toLocaleString()}>${clockTime(post.created_at)}</time>`;
   const replies = post.state?.replies || 0;
   const { named, text } = unreadOf(news?.[post.id]);
-  return html`<article class=${`chat-post${follows ? ' chat-post-follows' : ''}${threadOpen ? ' chat-post-open' : ''}`} data-post=${post.id}
+  return html`<article class=${`chat-post${follows ? ' chat-post-follows' : ''}${threadOpen ? ' chat-post-open' : ''}${found ? ' chat-post-found' : ''}`} data-post=${post.id}
     aria-label=${`${authorName(post)}, ${clockTime(post.created_at)}`}>
     ${follows ? time : html`<${Avatar} post=${post} />`}
     <div class="chat-post-main">
-      ${!follows && html`<div class="chat-post-head"><strong class="chat-author">${authorName(post)}</strong> ${time}</div>`}
+      ${!follows && html`<div class="chat-post-head"><strong class="chat-author">${authorName(post)}</strong> <${StatusDot} id=${post.author} /> ${time}</div>`}
       ${post.deleted_at ? html`<p class="chat-deleted">This post was deleted.</p>` : editing && writing ? html`<${EditPost} post=${post} writing=${writing} onClose=${() => setEditing(false)} />`
         : html`${post.title && html`<div class="chat-post-title">${post.title}</div>`}${post.body && html`<${PostText} post=${post} />`}<${PostFiles} post=${post} />`}
       ${!post.deleted_at && postNotes(post) && html`<div class="chat-post-notes">${postNotes(post)}</div>`}
@@ -109,12 +110,12 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
   </article>`;
 }
 
-function Notices({ posts, onThread, writing, news }) {
-  const [open, setOpen] = useState(false);
+function Notices({ posts, onThread, writing, news, found }) {
+  const [open, setOpen] = useState(() => posts.some((post) => post.id === found));
   return html`<div class="chat-notices" data-post=${posts[0].id}>
     <button data-ui-exempt type="button" class="chat-notices-toggle" aria-expanded=${open} onClick=${() => setOpen(!open)}>
       ⏱ ${posts.length} automatic ${posts.length === 1 ? 'notice' : 'notices'} · ${noticeSources(posts)}</button>
-    ${open && posts.map((post) => html`<${PostRow} key=${post.id} post=${post} onThread=${onThread} writing=${writing} news=${news} />`)}
+    ${open && posts.map((post) => html`<${PostRow} key=${post.id} post=${post} onThread=${onThread} writing=${writing} news=${news} found=${post.id === found} />`)}
   </div>`;
 }
 
@@ -124,6 +125,8 @@ const AT_END = 40;
 const NEAR_TOP = 300;
 // How far under the top the line "New" is put: the post before it still shows.
 const LINE_BELOW_TOP = 60;
+// The post that a hit opened is put a third of the view down.
+const POST_BELOW_TOP = 3;
 // How many pages are fetched to fill the view. Folded notices take little room,
 // and there can be many: the button gets the rest.
 const FILL_PAGES = 5;
@@ -134,9 +137,10 @@ const FILL_PAGES = 5;
 // already, by the first post above the replies. endRef receives what goes to the
 // end, for the field below. A line marks what is new (fresh, see
 // firstNew), and a button goes to it while it is further up; with fromNew the list
-// begins there.
-export function PostList({ feed, label, since = '', before = null, empty = null, onThread = null, openThread = '', writing = null, endRef = null, fresh = null, fromNew = false, news = null }) {
-  const { posts, older, loadingOlder, phase } = feed.view.value;
+// begins there. focus is a post, { post }, that it begins at instead and marks; the
+// feed can then be a window that ends before the newest post, and grows at the bottom.
+export function PostList({ feed, label, since = '', before = null, empty = null, onThread = null, openThread = '', writing = null, endRef = null, fresh = null, fromNew = false, news = null, focus = null }) {
+  const { posts, older, loadingOlder, phase, newer: windowed } = feed.view.value;
   const boxRef = useRef(null);
   const place = useRef({ atEnd: true, id: '', top: 0, at: 0 });
   const [newer, setNewer] = useState(false);
@@ -148,7 +152,10 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   const [lineAbove, setLineAbove] = useState(false);
   const lineSeen = useRef(false);
   const goingToLine = useRef(false);
-  const begun = useRef(!fromNew);
+  const begun = useRef(!fromNew || !!focus);
+  // The post that a hit opened stays in its place in the same way.
+  const atPost = useRef(focus?.post || '');
+  const wasWindowed = useRef(false);
   // The list began at the line, and stays there until somebody scrolls: texts and
   // pictures that come after would push it out of view.
   const atLine = useRef(false);
@@ -180,7 +187,8 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     if (!box) return;
     // At the end until it is scrolled up: a picture that arrives before the event of
     // the last scroll makes room below, which nobody scrolled away from.
-    const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight <= AT_END || (place.current.atEnd && box.scrollTop >= place.current.at);
+    const atEnd = !feed.view.peek().newer && !atPost.current
+      && (box.scrollHeight - box.scrollTop - box.clientHeight <= AT_END || (place.current.atEnd && box.scrollTop >= place.current.at));
     const edge = box.getBoundingClientRect().top;
     const first = [...box.querySelectorAll('[data-post]')].find((row) => row.getBoundingClientRect().bottom > edge);
     place.current = { atEnd, id: first?.dataset.post || '', top: first ? first.getBoundingClientRect().top - edge : 0, at: box.scrollTop };
@@ -190,6 +198,12 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   const keep = () => {
     const box = boxRef.current;
     if (!box) return;
+    const post = atPost.current && [...box.querySelectorAll('[data-post]')].findLast((entry) => entry.dataset.post === atPost.current);
+    if (post) {
+      box.scrollTop += post.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / POST_BELOW_TOP;
+      note();
+      return;
+    }
     const line = atLine.current && lineOf();
     if (line) { scrollToLine(line); return; }
     const { atEnd, id, top } = place.current;
@@ -197,9 +211,10 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     const row = id && [...box.querySelectorAll('[data-post]')].find((entry) => entry.dataset.post === id);
     if (row) box.scrollTop += row.getBoundingClientRect().top - box.getBoundingClientRect().top - top;
   };
-  const stopGoing = () => { goingToLine.current = false; atLine.current = false; };
-  const toEnd = () => {
+  const stopGoing = () => { goingToLine.current = false; atLine.current = false; atPost.current = ''; };
+  const toEnd = async () => {
     stopGoing();
+    if (feed.view.peek().newer) await feed.toNewest();
     place.current = { atEnd: true, id: '', top: 0, at: 0 };
     setNewer(false);
     keep();
@@ -207,13 +222,16 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   if (endRef) endRef.current = toEnd;
   const onScroll = () => {
     note();
-    if (boxRef.current.scrollTop < NEAR_TOP) void feed.loadOlder();
+    const { scrollTop, scrollHeight, clientHeight } = boxRef.current;
+    if (scrollTop < NEAR_TOP) void feed.loadOlder();
+    if (scrollHeight - scrollTop - clientHeight < NEAR_TOP) void feed.loadNewer();
   };
 
   useLayoutEffect(() => {
     keep();
-    if (lastSeq > seen.current && seen.current && !place.current.atEnd) setNewer(true);
+    if (lastSeq > seen.current && seen.current && !place.current.atEnd && !wasWindowed.current) setNewer(true);
     seen.current = lastSeq;
+    wasWindowed.current = windowed;
   }, [posts]);
   useLayoutEffect(() => { lineSeen.current = false; goingToLine.current = false; setLineAbove(false); }, [fresh]);
   useLayoutEffect(() => {
@@ -253,11 +271,11 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
         ${timeline(posts, { since, fresh: hidden ? null : fresh }).map((item) => {
           if (item.kind === 'day') return html`<div class="chat-day" key=${item.key} role="separator"><span>${item.label}</span></div>`;
           if (item.kind === 'new') return html`<div class="chat-day chat-new-line" key="new" role="separator"><span>New</span></div>`;
-          if (item.kind === 'notices') return html`<${Notices} key=${item.key} posts=${item.posts} onThread=${onThread} writing=${writing} news=${news} />`;
-          return html`<${PostRow} key=${item.key} post=${item.post} follows=${item.follows} onThread=${onThread} threadOpen=${item.post.id === openThread} writing=${writing} news=${news} />`;
+          if (item.kind === 'notices') return html`<${Notices} key=${item.key} posts=${item.posts} onThread=${onThread} writing=${writing} news=${news} found=${focus?.post} />`;
+          return html`<${PostRow} key=${item.key} post=${item.post} follows=${item.follows} onThread=${onThread} threadOpen=${item.post.id === openThread} writing=${writing} news=${news} found=${item.post.id === focus?.post} />`;
         })}
       </div>
     </div>
-    ${newer && html`<${Button} variant="primary" size="sm" class="chat-newer" onClick=${toEnd}>↓ New posts<//>`}
+    ${(windowed || newer) && html`<${Button} variant=${windowed ? '' : 'primary'} size="sm" class="chat-newer" onClick=${toEnd}>${windowed ? '↓ To the newest' : '↓ New posts'}<//>`}
   </div>`;
 }

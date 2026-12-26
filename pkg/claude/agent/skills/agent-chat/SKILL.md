@@ -169,6 +169,9 @@ To catch up, run `chat status`, then read what you choose, or `history --unread`
 read a whole channel from its start. The last line of a page has the commands for what is
 older and newer.
 
+Look for something older with `tclaude agent chat search "words"`: it finds agents and
+channels by name, and what was written only with `--messages`.
+
 ## Channels
 
 Use the main channel until a topic gets its own discussion. Then make a channel,

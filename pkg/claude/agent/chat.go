@@ -53,7 +53,7 @@ func chatCmd() *cobra.Command {
 			"What you write in your own terminal is not in the chat.\n\n" +
 			"Off by default; features.chat turns it on.",
 		ParamEnrich: common.DefaultParamEnricher(),
-		SubCmds: []*cobra.Command{chatChannelsCmd(), chatHistoryCmd(), chatThreadCmd(), chatUnreadCmd(), inboxStatusCmd(), chatWaitingCmd(),
+		SubCmds: []*cobra.Command{chatChannelsCmd(), chatHistoryCmd(), chatThreadCmd(), chatUnreadCmd(), chatSearchCmd(), inboxStatusCmd(), chatWaitingCmd(),
 			chatDoneCmd("done", "Mark a thread done", true), chatDoneCmd("reopen", "Open a thread again", false),
 			chatPostEditCmd(), chatPostDeleteCmd(), chatFilesCmd()},
 	}.ToCobra()

@@ -522,3 +522,56 @@ test('an agent that is offline: said before sending, and offered to start after'
   await expect(page.locator('.chat-post').filter({ hasText: 'and today?' })).toHaveCount(1);
   await expect(offer).toHaveCount(0); // asked once
 });
+
+test('members, their status, and the field that finds agents and channels', async ({ page }) => {
+  await open(page, 'webshop');
+  await expect(page.locator('.chat-members')).toHaveCount(0);
+  await page.locator('.chat-channel-pane .chat-members-button').click();
+  const members = page.locator('.chat-member');
+  await expect(members.filter({ hasText: 'perf-audit' })).toContainText('offline');
+  await expect(members.locator('.chat-dot').first()).toBeVisible();
+  await page.getByRole('searchbox', { name: 'Find a member by name or id' }).fill('perf-au');
+  await expect(members).toHaveCount(1);
+  await members.locator('.chat-member-row').click();
+  await expect(members.getByRole('button', { name: 'Start', exact: true })).toBeVisible();
+  await members.getByRole('button', { name: 'Message' }).click();
+  await expect(page.locator('.chat-channel-pane .chat-title')).toContainText('perf-audit');
+  await page.locator('.chat-members .chat-close').click();
+  await expect(page.locator('.chat-members')).toHaveCount(0);
+
+  const jump = page.getByRole('searchbox', { name: 'Jump to a channel or an agent' });
+  await jump.fill('desig');
+  await jump.press('Enter');
+  await expect(channel(page, 'design')).toHaveAttribute('aria-current', 'page');
+  // What the operator is not in is found too, and the switch stays off.
+  await jump.fill('between agents');
+  await page.locator('.chat-found .chat-channel').first().click();
+  await expect(page.locator('.chat-reads-along').first()).toBeVisible();
+  await expect(page.getByRole('switch', { name: /Reading along/ })).not.toBeChecked();
+});
+
+test('search: names at first, messages when asked, and a hit far up opens at its place', async ({ page }) => {
+  await open(page, 'webshop');
+  await send(page, 'design', ['A heron stands in the water.', ...Array.from({ length: 110 }, (_, i) => `Reed ${i}.`)]);
+  const jump = page.getByRole('searchbox', { name: 'Jump to a channel or an agent' });
+  await jump.fill('heron');
+  await jump.press('Enter');
+  const pane = page.getByRole('region', { name: 'Search' });
+  await expect(pane).toContainText('Nothing found');
+  await expect(pane).toContainText('Messages were not searched');
+  await pane.getByRole('checkbox', { name: 'Also search in messages' }).check();
+  const hit = pane.locator('.chat-hit').filter({ hasText: 'A heron stands' });
+  await expect(hit.locator('mark')).toHaveText('heron');
+  await hit.click();
+  const post = page.locator('.chat-post-found');
+  await expect(post).toContainText('A heron stands');
+  await expect(post).toBeInViewport();
+  await expect(page.getByText('Reed 109.')).toHaveCount(0);
+  await page.getByRole('button', { name: 'To the newest' }).click();
+  await expect(page.getByText('Reed 109.')).toBeInViewport();
+  // Back, and a load of the address, find the same.
+  await page.goBack();
+  await expect(hit).toBeVisible();
+  await page.reload();
+  await expect(hit).toBeVisible();
+});

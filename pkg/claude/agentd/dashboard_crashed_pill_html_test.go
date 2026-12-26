@@ -23,7 +23,7 @@ func TestDashboardHTML_CrashedPill(t *testing.T) {
 		"statePill must read the exit_reason field off the snapshot")
 	must("'unexpected'",
 		"only an explicit 'unexpected' reason is treated as a crash")
-	must("className = 'state-crashed'",
+	must("if (status === 'crashed') return 'state-crashed'",
 		"the crash case renders a .state-crashed pill")
 	must("status === 'crashed'",
 		"the unexpected-death pill is labelled 'crashed'")
