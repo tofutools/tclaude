@@ -108,6 +108,15 @@ type chatPostBody struct {
 	// Ask names the participant that the thread waits for from now on.
 	Ask  string `json:"ask"`
 	Done bool   `json:"done"`
+	// Options are for whom it asks to pick from, with Multi several of them, and
+	// Recommend is the number of one, from 1.
+	Options   []db.ChatOption `json:"options"`
+	Multi     bool            `json:"multi"`
+	Recommend int             `json:"recommend"`
+	// Pick answers the thread's newest question with the numbers of options. Question
+	// is the one that the sender was shown: another one takes no pick.
+	Pick     []int  `json:"pick"`
+	Question string `json:"question"`
 	// AttachmentToken names the files that the dashboard has uploaded.
 	AttachmentToken string `json:"attachment_token"`
 
@@ -164,9 +173,23 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 		writeChatError(w, err)
 		return sent, false
 	}
+	choices, err := body.choices()
+	if err != nil {
+		writeChatError(w, err)
+		return sent, false
+	}
+	pick, err := body.pick(by, root, retry)
+	if err != nil {
+		writeChatError(w, err)
+		return sent, false
+	}
+	text := body.Body
+	if pick != nil && !retry {
+		text = pick.Text()
+	}
 	var mail *chatMail
 	if !retry && c.Kind == db.ChatDirect && !c.ReadOnly() {
-		if err := db.CheckChatBody(body.Body, files.any()); err != nil {
+		if err := db.CheckChatBody(text, files.any()); err != nil {
 			writeChatError(w, err)
 			return sent, false
 		}
@@ -194,7 +217,7 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 	}
 	var named []chatParticipant
 	if !retry {
-		if named, sent.unresolved, err = chatMentions(r, by, body.Body, files.any(), c, nil); err != nil {
+		if named, sent.unresolved, err = chatMentions(r, by, body.Body, files.any() || pick != nil, c, nil); err != nil {
 			writeChatError(w, err)
 			return sent, false
 		}
@@ -229,7 +252,7 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 		return sent, false
 	}
 	in := db.NewChatPost{ChannelID: c.ID, ReplyTo: body.Thread, Author: by.ID, AuthorName: name, Title: body.title,
-		Body: body.Body, Key: body.Key, Mentions: ids, Names: names, WaitsFor: ask.ID, AskedAs: body.Ask, Done: body.Done,
+		Body: text, Key: body.Key, Choices: choices, Pick: pick, Mentions: ids, Names: names, WaitsFor: ask.ID, AskedAs: body.Ask, Done: body.Done,
 		Files: files.stored, HasFiles: files.any()}
 	sent.channel = c
 	if mail != nil {
@@ -423,7 +446,7 @@ func handleChatPostEdit(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		writeChatError(w, err)
 		return
 	}
-	named, unresolved, err := chatMentions(r, by, body.Body, len(files) > 0, c, before[p.ID])
+	named, unresolved, err := chatMentions(r, by, body.Body, len(files) > 0 || p.Pick != nil, c, before[p.ID])
 	if err != nil {
 		writeChatError(w, err)
 		return
@@ -482,7 +505,7 @@ func handleChatThread(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		writeChatError(w, err)
 		return
 	}
-	first, err := chatPostViews([]*db.ChatPost{p})
+	first, err := chatPostViews(by, []*db.ChatPost{p})
 	if err != nil {
 		writeChatError(w, err)
 		return
@@ -552,6 +575,8 @@ func handleChatWaiting(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		chatThreadJSON
 		Channel chatChannelJSON `json:"channel"`
 		First   chatPostJSON    `json:"first"`
+		// Question is an answer in the thread that asks and gives options.
+		Question *chatPostJSON `json:"question,omitempty"`
 	}
 	out, more := []waiting{}, false
 	for _, t := range threads {
@@ -589,7 +614,14 @@ func handleChatWaiting(w http.ResponseWriter, r *http.Request, by chatCaller) {
 			writeChatError(w, err)
 			return
 		}
-		first, err := chatPostViews([]*db.ChatPost{p})
+		posts := []*db.ChatPost{p}
+		if asked, err := db.ChatOpenQuestion(t.RootID); err != nil {
+			writeChatError(w, err)
+			return
+		} else if asked != nil && asked.ID != p.ID {
+			posts = append(posts, asked)
+		}
+		views, err := chatPostViews(by, posts)
 		if err != nil {
 			writeChatError(w, err)
 			return
@@ -598,7 +630,11 @@ func handleChatWaiting(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		if by.operator() {
 			view.Along = chatAlong(c, in)
 		}
-		out = append(out, waiting{chatThreadView(t), view, first[0]})
+		row := waiting{chatThreadJSON: chatThreadView(t), Channel: view, First: views[0]}
+		if len(views) > 1 {
+			row.Question = &views[1]
+		}
+		out = append(out, row)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"waiting": out, "more": more})
 }

@@ -143,7 +143,18 @@ to add: each of these starts a turn.
 tclaude agent message ch:web/main "Blue or green?" --ask operator
 ```
 
-One question per thread. Give the choices and what you recommend. The answer
+One question per thread. When there are two to six clear ways, give them as options, each
+with what follows from it, and say which you recommend: the operator then answers with one
+click. An answer in words counts more than your options.
+
+```bash
+tclaude agent message ch:web/main "Which colour for the header?" --ask operator \
+  --option "Blue: as now, nothing to change" --option "Green: better contrast, new icons needed" --recommend 2
+```
+
+A pick comes as an answer with the label. `Green (was: Blue)` means that they changed their
+mind: what you began for Blue no longer holds. When a question with options asks you, pick with
+`--pick 2`, as the post says, with a text besides if you like. The answer
 reaches you by itself; do something else meanwhile, and don't poll. Whoever asked
 closes the thread when it is settled, by its id:
 
