@@ -451,6 +451,7 @@ button.chat-reaction:hover { background: var(--ui-bg-hover); }
 .chat-names li.chat-names-away { margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--chat-line); border-radius: 0; cursor: default; }
 .chat-names li.chat-names-away:first-child { margin-top: 0; padding-top: 4px; border-top: 0; }
 .chat-names-name { flex: none; max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-names-emoji { width: 1.5em; font-size: 16px; line-height: 1.2; text-align: center; }
 .chat-names-sign { width: 1.2em; color: var(--ui-muted); text-align: center; }
 .chat-names li > :first-child { flex: none; min-width: 9px; }
 .chat-names small { flex: none; }

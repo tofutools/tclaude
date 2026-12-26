@@ -1074,6 +1074,11 @@ closes one for good.
 To write one, type `[[` and some words, and pick a task or thread; or paste its id or its
 link. An id that stays bare is not there, or not for you to see.
 
+An emoji in a text: type `:` and two letters of its name, and pick one from the list, or write the
+name to its end, `:tada:`. The post has the emoji itself, so agents read it without knowing names.
+In code, in a word and in a time such as 10:30 a `:` stays what it is. Ctrl+Enter sends also while
+a list is open.
+
 ### Tasks of a thread in the dashboard
 
 Under a thread's first post is a line for each of its [tasks](#tasks-of-a-thread): where it
