@@ -9,6 +9,7 @@ import htm from 'htm';
 import { authorLook, authorName, cardFor, clockTime, dayLabel, firstNew, mentionParts, nameCard, noticeSources, OPERATOR, postNotes, threadStatus, timeline, unreadOf, waitsForYou, wordsOf } from './chat-tab-model.js';
 import { ChannelNames } from './chat-tab-names.js';
 import { Signs } from './chat-tab-owner.js';
+import { nothingIn, useRefusal } from './chat-tab-nothing.js';
 import { HarnessCorner, ModelName } from './chat-tab-runs.js';
 import { postText } from './chat-tab-drafts.js';
 import { Choices } from './chat-tab-choices.js';
@@ -65,6 +66,7 @@ function EditPost({ post, writing, onClose }) {
   const [error, setError] = useState('');
   const root = useRef(null);
   const box = useRef(null);
+  const refusal = useRefusal(root);
   useLayoutEffect(() => { box.current.focus(); }, []);
   // The focus stays in the pane when the field goes.
   const close = () => {
@@ -72,8 +74,10 @@ function EditPost({ post, writing, onClose }) {
     onClose();
   };
   const save = async () => {
-    if (busy || (!postText(text) && !post.files?.length && !post.pick)) return;
+    if (busy) return;
     if (postText(text) === written) { close(); return; }
+    const nothing = !post.files?.length && !post.pick && nothingIn(text, writing.people.map(({ name }) => name));
+    if (nothing) { refusal.refuse(nothing); box.current.focus(); return; }
     setBusy(true);
     setError('');
     try {
@@ -91,7 +95,8 @@ function EditPost({ post, writing, onClose }) {
     close();
   };
   return html`<div ref=${root} class="chat-composer chat-edit" onKeyDown=${onKeyDown}>
-    <${ChatTextarea} id=${`chat-edit-${post.id}`} boxRef=${box} value=${text} onInput=${setText} readOnly=${busy} people=${writing.people} label="The post's text" onSubmit=${save} enterSends=${!writing.phone} />
+    <${ChatTextarea} id=${`chat-edit-${post.id}`} boxRef=${box} value=${text} onInput=${(next) => { refusal.clear(); setText(next); }} readOnly=${busy} people=${writing.people} label="The post's text" onSubmit=${save} enterSends=${!writing.phone} />
+    ${refusal.hint}
     ${error && html`<div class="ui-error" role="alert">${error}</div>`}
     <div class="chat-composer-tools"><${Button} size="sm" class="chat-send" disabled=${busy} onClick=${close}>Cancel<//>
       <${Button} size="sm" variant="primary" disabled=${busy} busy=${busy} onClick=${save}>${busy ? 'Saving…' : 'Save'}<//></div>

@@ -119,7 +119,16 @@ test('Enter sends, Shift+Enter does not, and @ offers names', async (t) => {
   const sent = [];
   const { harness, root, settle, mounted } = await setup(t, { actions: { takesFiles: false, send: async (draft) => { sent.push(draft); } } });
   const box = root.querySelector('.chat-channel-pane .chat-composer textarea');
-  assert.equal(getByRole(root.querySelector('.chat-channel-pane'), 'button', { name: 'Send' }).disabled, true, 'nothing to send yet');
+  const hint = () => root.querySelector('.chat-channel-pane .chat-refused').textContent;
+  await harness.act(() => getByRole(root.querySelector('.chat-channel-pane'), 'button', { name: 'Send' }).click());
+  assert.equal(hint(), 'Write something first');
+  await type(harness, box, '@bob, ');
+  assert.equal(hint(), '', 'gone when one writes');
+  await press(harness, box, 'Enter');
+  assert.equal(hint(), 'Add a message to @bob');
+  assert.equal(box.value, '@bob, ', 'what is written stays');
+  assert.equal(root.ownerDocument.activeElement, box);
+  assert.deepEqual(sent, []);
   await type(harness, box, 'hello @bo');
   assert.deepEqual([...root.querySelectorAll('.chat-names li')].map((li) => li.textContent.trim()), ['boboffline']);
   await press(harness, box, 'Enter');
@@ -970,6 +979,20 @@ test('a right-click on a post opens its menu; links, files and Shift keep the br
   await key('Escape');
   assert.equal(menu(), null);
   await mounted.unmount();
+});
+
+test('a long post in a list is copied and made a task with all of its text', async (t) => {
+  const harness = await createPreactHarness(t);
+  const [{ postEntries }, { creating }] = await Promise.all([harness.importDashboardModule('js/chat-tab-post-menu.js'), harness.importDashboardModule('js/chat-tab-tasks.js')]);
+  const asked = [];
+  const actions = { notify: () => {}, wholePost: async (id) => { asked.push(id); return { id, body: 'all of it' }; } };
+  const run = (post) => postEntries({ post, channel: { id: 'ch_1' }, writing: {}, actions }).flat().find(({ key }) => key === 'new-task').run();
+  await run({ id: 'po_1', body: 'all', left_out: 6, board: 'web', state: { replies: 1 } });
+  assert.deepEqual(creating.value, { id: 'po_1', body: 'all of it', left_out: 6, board: 'web', state: { replies: 1 } });
+  await run({ id: 'po_2', body: 'short' });
+  assert.equal(creating.value.body, 'short');
+  assert.deepEqual(asked, ['po_1']);
+  creating.value = null;
 });
 
 test('a right-click on a name or a picture opens the agent\'s card, and it follows the agent', async (t) => {

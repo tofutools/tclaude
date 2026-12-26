@@ -11,6 +11,7 @@ import { threadsItem } from './chat-tab-threads.js';
 import { authorName, clockTime, isDirect, OPERATOR, postTitle, wordsOf } from './chat-tab-model.js';
 import { NamesContext } from './chat-tab-names.js';
 import { Owners } from './chat-tab-owner.js';
+import { nothingIn, useRefusal } from './chat-tab-nothing.js';
 import { postText } from './chat-tab-drafts.js';
 import { EmojiPicker } from './chat-tab-emoji.js';
 import { ReactIcon, whoReacted } from './chat-tab-reactions.js';
@@ -61,11 +62,15 @@ function EditSheet({ post, channel, snapshot, people, names, absent, actions, cl
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const box = useRef(null);
+  const root = useRef(null);
+  const refusal = useRefusal(root);
   // After the sheet has given the focus to its first button.
   useEffect(() => { box.current?.focus(); }, []);
   const guard = useDraftGuard(postText(text) !== wordsOf(post), busy, () => box.current);
   const save = async () => {
     if (postText(text) === wordsOf(post)) { close(); return; }
+    const nothing = !post.files?.length && !post.pick && nothingIn(text, people.map(({ name }) => name));
+    if (nothing) { refusal.refuse(nothing); box.current?.focus(); return; }
     setBusy(true);
     setError('');
     try {
@@ -77,15 +82,15 @@ function EditSheet({ post, channel, snapshot, people, names, absent, actions, cl
       setBusy(false);
     }
   };
-  const empty = !postText(text) && !post.files?.length && !post.pick;
-  return html`<div class="phone-chat-edit">
+  return html`<div ref=${root} class="phone-chat-edit">
     <${SheetTitle}>Edit your post<//>
-    <${NamesContext.Provider} value=${names}><${AgentsContext.Provider} value=${agentsById(snapshot?.value)}><${Owners} snapshot=${snapshot?.value} channel=${channel}><${ChatTextarea} id="phone-chat-edit" boxRef=${box} value=${text} onInput=${setText} readOnly=${busy} people=${people} label="The post's text" enterSends=${false} /><//><//><//>
+    <${NamesContext.Provider} value=${names}><${AgentsContext.Provider} value=${agentsById(snapshot?.value)}><${Owners} snapshot=${snapshot?.value} channel=${channel}><${ChatTextarea} id="phone-chat-edit" boxRef=${box} value=${text} onInput=${(next) => { refusal.clear(); setText(next); }} readOnly=${busy} people=${people} label="The post's text" enterSends=${false} /><//><//><//>
+    ${refusal.hint}
     ${error && html`<div class="ui-error" role="alert">${error}</div>`}
     ${guard.asking ? html`<${DiscardAsk} what="this change" guard=${guard} close=${close} />`
       : html`<${ButtonRow} buttons=${[
         { key: 'cancel', label: 'Cancel', disabled: busy, onClick: () => requestClosePhoneSheet() },
-        { key: 'save', label: busy ? 'Saving…' : 'Save', tone: 'pri', disabled: busy || empty, onClick: save },
+        { key: 'save', label: busy ? 'Saving…' : 'Save', tone: 'pri', disabled: busy, onClick: save },
       ]} />`}
   </div>`;
 }

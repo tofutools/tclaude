@@ -242,6 +242,8 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
       if (await writeClipboard(id)) notify(`Copied ${id}`); else notify('The clipboard is not available here.', true);
     }),
     readAll: (channel) => orToast(() => state.readAll(channel)),
+    // wholePost is the first post of a thread, with all of its text.
+    wholePost: async (id) => (await api.thread(id, {})).first,
     markUnread: (post) => orToast(() => state.unread(post)),
     start,
     setDone: (thread, done, text) => orToast(() => api.setDone(thread, done, text)),

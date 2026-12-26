@@ -66,7 +66,7 @@ func TestChatPrivate_OnlyForTheInvited(t *testing.T) {
 	_, texts = h.history(chatBob, "channel=ch:plans")
 	assert.Len(t, texts, 1, "with all that was written before")
 	assert.Equal(t, http.StatusOK, h.post(chatBob, "ch:plans", "hello").Code)
-	assert.Equal(t, []string{"bob"}, h.send(chatAnn, map[string]any{"channel": "ch:plans", "body": "@bob @cat"}).names(), "only who can read it is named")
+	assert.Equal(t, []string{"bob"}, h.send(chatAnn, map[string]any{"channel": "ch:plans", "body": "hi @bob @cat"}).names(), "only who can read it is named")
 	hidden(chatCat)
 
 	assert.Equal(t, http.StatusForbidden, h.uninvite(chatBob, "ch:plans", "ann"), "Bob is no admin and owns no group")
@@ -142,7 +142,7 @@ func TestChatPrivate_EndsWithTheGroup(t *testing.T) {
 	require.NoError(t, db.RemoveAgentGroupMember(g.ID, chatCat))
 	assert.False(t, reads(chatCat), "moved to beta")
 	assert.NotContains(t, h.channels(chatCat, ""), "ch:alpha/plans")
-	assert.Equal(t, []string{"@cat"}, h.send(chatAnn, map[string]any{"channel": "ch:plans", "body": "@cat"}).Unresolved)
+	assert.Equal(t, []string{"@cat"}, h.send(chatAnn, map[string]any{"channel": "ch:plans", "body": "hi @cat"}).Unresolved)
 	assert.NotContains(t, h.call(chatAnn, http.MethodGet, "/v1/chat/members?channel=ch:plans", nil).Body.String(), chatAgentID(t, chatCat))
 	require.Equal(t, http.StatusOK, h.invite("", "ch:alpha/plans", "cat"))
 	assert.True(t, reads(chatCat), "as a guest now")
@@ -193,7 +193,7 @@ func TestChatDirect_BetweenTwoAgents(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound,
 		h.call(chatAnn, http.MethodPost, "/v1/chat/posts", map[string]any{"channel": "dm:bob", "body": "x", "ask": "operator"}).Code,
 		"the operator could not answer here")
-	assert.Equal(t, []string{"@operator"}, h.send(chatAnn, map[string]any{"channel": "dm:bob", "body": "@operator @bob"}).Unresolved)
+	assert.Equal(t, []string{"@operator"}, h.send(chatAnn, map[string]any{"channel": "dm:bob", "body": "hi @operator @bob"}).Unresolved)
 
 	// What the two wrote stays readable when one of them is deleted.
 	bobID := chatAgentID(t, chatBob)

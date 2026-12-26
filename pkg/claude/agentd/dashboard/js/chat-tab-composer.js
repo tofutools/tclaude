@@ -8,6 +8,7 @@ import htm from 'htm';
 import { AgentCombobox } from './agent-picker.js';
 import { AttachmentList, useAttachmentIntake } from './attachment-intake.js';
 import { FILE_LIMITS } from './chat-tab-drafts.js';
+import { nothingIn, useRefusal } from './chat-tab-nothing.js';
 import { Signs, useSigned } from './chat-tab-owner.js';
 import { ChatTextarea } from './chat-tab-textarea.js';
 import { OfflineLine } from './chat-tab-offline.js';
@@ -55,10 +56,16 @@ export function Composer({ at, place = '', focusNow = false, takeFocus = null, c
     return () => { for (const [type, listener] of on) pane.removeEventListener(type, listener); };
   }, []);
 
-  const empty = drafts.isEmpty(draft);
+  const refusal = useRefusal(root);
   const signed = useSigned();
   const send = async () => {
-    if (busy || empty) return;
+    if (busy) return;
+    const nothing = !draft.files.length && nothingIn(draft.text, people.map(({ name }) => name));
+    if (nothing) {
+      refusal.refuse(nothing);
+      box.current?.focus();
+      return;
+    }
     onSend();
     const settled = await drafts.send(at, { channel, thread }, async (post) => {
       const answer = await actions.send(post);
@@ -78,7 +85,8 @@ export function Composer({ at, place = '', focusNow = false, takeFocus = null, c
   const below = offline && html`<${OfflineLine} at=${at} channel=${channel} thread=${thread} draft=${draft} offline=${offline} online=${online} version=${version} shown=${shown} />`;
   return html`<div ref=${root} class=${`chat-composer${intake.dragOver ? ' files-drag-over' : ''}`} onPaste=${actions.takesFiles ? intake.handlers.onPaste : null}>
     <${ChatTextarea} id=${id} boxRef=${box} value=${draft.text} readOnly=${busy} people=${people} onSubmit=${send} enterSends=${!phone}
-      label=${placeholder} placeholder=${placeholder} onInput=${(text) => change({ text })} />
+      label=${placeholder} placeholder=${placeholder} onInput=${(text) => { refusal.clear(); change({ text }); }} />
+    ${refusal.hint}
     ${draft.files.length > 0 && html`<${AttachmentList} attachments=${draft.files} remove=${intake.remove} busy=${busy} />`}
     ${asking && html`<div class="chat-ask"><span>Ask</span>
       <${AgentCombobox} id=${`${id}-ask`} value=${draft.ask} agents=${members.map((member) => (signed(member.agent_id) ? { ...member, note: html`<${Signs} id=${member.agent_id} /> ${member.note}` } : member))} disabled=${busy} ariaLabel="Whom to ask"
@@ -96,7 +104,7 @@ export function Composer({ at, place = '', focusNow = false, takeFocus = null, c
       <${Button} size="sm" disabled=${busy} title="Name somebody" aria-label="Name somebody" onClick=${() => box.current.mention()}>@<//>
       <${Button} size="sm" disabled=${busy} pressed=${asking} title="Ask one agent: the thread waits for their answer"
         onClick=${() => change({ asking: !asking, ask: '' })}>? Ask<//>
-      <${Button} variant="primary" size="sm" class="chat-send" disabled=${busy || empty} busy=${busy} title="Send (Enter). Ctrl+Enter or ⌘ Enter sends from a list or a block of code too. Shift+Enter starts a new line." onClick=${send}>${busy ? 'Sending…' : 'Send'}<//>
+      <${Button} variant="primary" size="sm" class="chat-send" disabled=${busy} busy=${busy} title="Send (Enter). Ctrl+Enter or ⌘ Enter sends from a list or a block of code too. Shift+Enter starts a new line." onClick=${send}>${busy ? 'Sending…' : 'Send'}<//>
     </div>
     ${about && html`<div class="chat-below">${below}<${Activity} about=${about} onMembers=${onMembers} /></div>`}
   </div>`;

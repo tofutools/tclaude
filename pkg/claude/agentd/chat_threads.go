@@ -80,9 +80,20 @@ func chatMentions(r *http.Request, by chatCaller, body string, files bool, c *db
 	if err := db.CheckChatBody(body, files); err != nil {
 		return chatNamed{}, err
 	}
-	return resolveChatMentions(body, c, before, func() bool {
+	out, err := resolveChatMentions(body, c, before, func() bool {
 		return by.operator() || silentAgentAllows(r, by.Conv, PermChatMentionAll, chatContext(c))
 	}, func(text string) (*chatNames, error) { return chatOutside(r, by, c, text) })
+	if err != nil || files {
+		return out, err
+	}
+	var names []string
+	for _, p := range slices.Concat(out.named, out.absent) {
+		names = append(names, p.Name)
+	}
+	for _, name := range out.unresolved {
+		names = append(names, strings.TrimPrefix(name, "@"))
+	}
+	return out, checkChatSays(body, names...)
 }
 
 // chatNamesOf splits participants into their ids and their names by id.
@@ -219,6 +230,13 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 		if err != nil {
 			writeChatError(w, err)
 			return sent, false
+		}
+		// Before anything is made or asked for it.
+		if !files.any() && pick == nil {
+			if err := checkChatSays(text, chatParticipantName(to)); err != nil {
+				writeChatError(w, err)
+				return sent, false
+			}
 		}
 		if to == db.ChatOperator {
 			if !requireChatDirect(w, r, by, c) {
