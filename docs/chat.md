@@ -1042,7 +1042,7 @@ it. On the phone *Link a task* is in the post's menu too.
 
 **＋ New task** makes one from the thread, on the board of the channel's group: its title is the
 post's first line, its brief the post with a link back, and it is on the thread at once. In a
-channel in no group you pick the board first. On the phone it goes to the ideas. The other way,
+channel in no group you pick the board first. On the phone only the title is asked for. The other way,
 a task's form on the board names its threads under *Chat*, and opens them.
 
 ### Muting in the dashboard
