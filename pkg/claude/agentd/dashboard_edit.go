@@ -903,7 +903,7 @@ func dashboardAddLink(w http.ResponseWriter, r *http.Request, g *db.AgentGroup) 
 	}
 	// The operator may link either way; a peer-granted request is scoped to
 	// g, so it cannot also create an edge out of TO.
-	out, fail := addGroupLink(g, to, body, dashboardGranter, peerGrantFromRequest(r) == nil)
+	out, fail := addGroupLink(g, to, body, dashboardGranter, peerGrantFromRequest(r) == nil, false)
 	if fail != nil {
 		http.Error(w, fail.Msg, fail.Status)
 		return
@@ -911,7 +911,7 @@ func dashboardAddLink(w http.ResponseWriter, r *http.Request, g *db.AgentGroup) 
 	writeJSON(w, http.StatusOK, out)
 }
 
-// dashboardUpdateLink: PATCH /api/groups/{name}/links/{id} body {mode}.
+// dashboardUpdateLink: PATCH /api/groups/{name}/links/{id} body {mode} or {channels}.
 // The cookie-auth twin of handleGroupLinksUpdate; same core, plain-text
 // errors.
 func dashboardUpdateLink(w http.ResponseWriter, r *http.Request, g *db.AgentGroup, idStr string) {
@@ -922,7 +922,22 @@ func dashboardUpdateLink(w http.ResponseWriter, r *http.Request, g *db.AgentGrou
 	link, fail := loadScopedGroupLink(g, idStr)
 	if fail == nil {
 		var out map[string]any
-		if out, fail = updateGroupLinkMode(r, link); fail == nil {
+		// As in dashboardAddLink, a peer-granted request has a say in g only.
+		mayTo := peerGrantFromRequest(r) == nil || link.ToGroupID == g.ID
+		var body linkChange
+		if body, fail = readLinkChange(r); fail != nil {
+			http.Error(w, fail.Msg, fail.Status)
+			return
+		}
+		switch {
+		case body.Channels == nil:
+			out, fail = updateGroupLinkMode(link, body.Mode, mayTo)
+		case *body.Channels && !mayTo:
+			fail = &spawnFailure{http.StatusForbidden, "auth", "opening its channels is for the group that the link leads to"}
+		default:
+			out, fail = setGroupLinkChannels(link, *body.Channels)
+		}
+		if fail == nil {
 			writeJSON(w, http.StatusOK, out)
 			return
 		}

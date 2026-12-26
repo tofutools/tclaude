@@ -1,8 +1,11 @@
 package agentd_test
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -11,6 +14,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/testharness"
 )
 
 // linkGroups lets the agents of one group message those of the other, one way.
@@ -20,7 +24,7 @@ func (h *chatFlow) linkGroups(from, to, mode string) (id int64) {
 	require.NoError(h.t, err)
 	b, err := db.GetAgentGroupByName(to)
 	require.NoError(h.t, err)
-	id, err = db.InsertAgentGroupLink(a.ID, b.ID, mode, "")
+	id, err = db.InsertAgentGroupLink(a.ID, b.ID, mode, "", true)
 	require.NoError(h.t, err)
 	return id
 }
@@ -196,4 +200,86 @@ func TestChatGroupLinks_NeverPrivate(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, db.AddAgentGroupOwner(g.ID, chatAnn, "test"))
 	assert.Contains(t, h.channels(chatAnn, ""), "ch:beta/main")
+}
+
+// Scenario: a new link opens the other group's channels only when somebody with a say in that
+// group made it, or the operator approved it. Without that it carries messages, and an owner
+// of the other group can open the channels later.
+func TestChatGroupLinks_WhoOpensChannels(t *testing.T) {
+	h := newChatFlow(t)
+	group := func(name string) *db.AgentGroup {
+		g, err := db.GetAgentGroupByName(name)
+		require.NoError(t, err)
+		return g
+	}
+	require.NoError(t, db.AddAgentGroupOwner(group("beta").ID, chatEve, "test"))
+	type made struct {
+		ID       int64  `json:"id"`
+		Channels bool   `json:"channels"`
+		Note     string `json:"channels_note"`
+	}
+	link := func(conv, mode string, header ...string) (out made) {
+		t.Helper()
+		r := testharness.JSONRequest(t, http.MethodPost, "/v1/groups/beta/links", map[string]any{"to": "alpha", "mode": mode})
+		if conv == "" {
+			r = agentd.AsHumanPeer(r)
+		} else {
+			r = agentd.AsAgentPeer(r, conv)
+		}
+		if len(header) > 0 {
+			r.Header.Set("X-Tclaude-Ask-Human", header[0])
+		}
+		rec := testharness.Serve(h.f.Mux, r)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+		return out
+	}
+	change := func(conv, group string, id int64, body map[string]any) int {
+		return h.call(conv, http.MethodPatch, fmt.Sprintf("/v1/groups/%s/links/%d", group, id), body).Code
+	}
+	opens := func() bool { return slices.Contains(h.channels(chatEve, ""), "ch:alpha/main") }
+	remove := func(id int64) {
+		t.Helper()
+		_, err := db.DeleteAgentGroupLink(id)
+		require.NoError(t, err)
+	}
+
+	// An owner of beta alone: messages only, and Eve cannot open them, from either side.
+	mine := link(chatEve, "owners->members")
+	assert.False(t, mine.Channels)
+	assert.Contains(t, mine.Note, "tclaude agent groups link set alpha")
+	assert.False(t, opens())
+	assert.Equal(t, http.StatusNotFound, h.post(chatEve, "ch:alpha/main", "hello?").Code)
+	for _, side := range []string{"beta", "alpha"} {
+		assert.Equal(t, http.StatusForbidden, change(chatEve, side, mine.ID, map[string]any{"channels": true}))
+	}
+	h.linkGroups("alpha", "beta", db.LinkModeMembersToMembers)
+
+	// An owner of alpha opens them by the same link. Eve widens it, and it closes again.
+	require.NoError(t, db.AddAgentGroupOwner(group("alpha").ID, chatAnn, "test"))
+	assert.Equal(t, http.StatusOK, change(chatAnn, "alpha", mine.ID, map[string]any{"channels": true}))
+	assert.True(t, opens())
+	assert.Equal(t, http.StatusOK, change(chatEve, "beta", mine.ID, map[string]any{"mode": "members->members"}))
+	assert.False(t, opens())
+	assert.Equal(t, http.StatusOK, change("", "beta", mine.ID, map[string]any{"channels": true}))
+	assert.True(t, opens())
+	assert.Equal(t, http.StatusOK, change(chatEve, "beta", mine.ID, map[string]any{"channels": false}), "either side may close them")
+	assert.False(t, opens())
+	assert.Equal(t, http.StatusBadRequest, change("", "beta", mine.ID, map[string]any{"channels": true, "mode": "owners->members"}))
+	remove(mine.ID)
+
+	// The operator's own opens them, and so does one that they approve.
+	theirs := link("", "")
+	assert.True(t, theirs.Channels)
+	assert.True(t, opens())
+	remove(theirs.ID)
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	t.Cleanup(agentd.StubApprovalForTest(true))
+	approved := link(chatBob, "", "30s")
+	assert.True(t, approved.Channels)
+	assert.True(t, opens())
+	remove(approved.ID)
+
+	// Asking does not help who needs no approval for the link itself: nobody was asked.
+	assert.False(t, link(chatEve, "", "30s").Channels)
 }

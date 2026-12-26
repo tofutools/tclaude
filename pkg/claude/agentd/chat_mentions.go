@@ -214,6 +214,9 @@ func chatLinkedNames(by chatCaller, c *db.ChatChannel, root, text string) ([]cha
 	seen := map[string]bool{by.ID: true}
 	out := []chatParticipant{}
 	for _, l := range links {
+		if !l.Channels {
+			continue
+		}
 		convs, err := chatGroupConvs(l.FromGroupID)
 		if err != nil {
 			return nil, err

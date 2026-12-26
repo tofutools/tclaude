@@ -161,7 +161,7 @@ func chatHolds(r *http.Request, by chatCaller, slug string, c *db.ChatChannel) (
 }
 
 // chatLinkVia is the group of the agent's from which a link lets it use the channel, nil for
-// none. A link covers the open channels of an active group on this machine and nothing else.
+// none. A link that opens channels covers the open channels of an active group on this machine and nothing else.
 // It is looked up each time, so that what it gave ends with it.
 func chatLinkVia(by chatCaller, c *db.ChatChannel) (*db.AgentGroup, error) {
 	if by.operator() || c.ID == "" || c.Private || c.Kind == db.ChatDirect || c.GroupID == 0 || c.GroupArchived || c.GroupDeleted() {
@@ -209,6 +209,9 @@ func chatLinksInto(by chatCaller, g *db.AgentGroup) ([]string, error) {
 	}
 	var out []string
 	for _, l := range links {
+		if !l.Channels {
+			continue
+		}
 		if from, err := db.GetAgentGroupByID(l.FromGroupID); err != nil {
 			return nil, err
 		} else if from != nil && !from.IsArchived() && !slices.Contains(out, from.Name) {
@@ -424,7 +427,7 @@ func chatListedGroups(r *http.Request, by chatCaller) ([]*db.AgentGroup, error) 
 		return nil, err
 	}
 	for _, l := range linked {
-		if !slices.ContainsFunc(groups, func(g *db.AgentGroup) bool { return g.ID == l.Target.ID }) {
+		if l.Link.Channels && !slices.ContainsFunc(groups, func(g *db.AgentGroup) bool { return g.ID == l.Target.ID }) {
 			groups = append(groups, l.Target)
 		}
 	}

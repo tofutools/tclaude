@@ -36,6 +36,9 @@ type linkEntry struct {
 	// conv-id snapshot. Surfaced on `--json`; "" for a human/un-enrolled creator.
 	ByAgent string `json:"by_agent,omitempty"`
 	ByConv  string `json:"by_conv,omitempty"`
+	// Channels: a local link also opens the open chat channels of To; absent while the
+	// chat is off.
+	Channels *bool `json:"channels,omitempty"`
 }
 
 // --- groups link (parent) ---
@@ -147,9 +150,10 @@ func renderLinks(links []linkEntry, asJSON bool, stdout io.Writer) int {
 	}
 	// A cross-node link also says whether its members see each other's
 	// member lists; the column shows only when one is listed.
-	remote := false
+	remote, chat := false, false
 	for _, l := range links {
 		remote = remote || l.MemberVisibility != nil
+		chat = chat || l.Channels != nil
 	}
 	cols := []table.Column{
 		{Header: "ID", Width: 6, Align: table.AlignRight},
@@ -160,12 +164,18 @@ func renderLinks(links []linkEntry, asJSON bool, stdout io.Writer) int {
 	if remote {
 		cols = append(cols, table.Column{Header: "MEMBERS", Width: 8}, table.Column{Header: "MESSAGING", Width: 9})
 	}
+	if chat {
+		cols = append(cols, table.Column{Header: "CHANNELS", Width: 8})
+	}
 	tbl := table.New(append(cols, table.Column{Header: "CREATED", Width: 20})...)
 	tbl.SetTerminalWidth(table.GetTerminalWidth())
 	for _, l := range links {
 		cells := []string{fmt.Sprint(l.ID), l.From, l.To, l.Mode}
 		if remote {
 			cells = append(cells, linkMembersCell(l.MemberVisibility), linkMessagingCell(l.Messaging))
+		}
+		if chat {
+			cells = append(cells, linkMessagingCell(l.Channels))
 		}
 		tbl.AddRow(table.Row{Cells: append(cells, l.CreatedAt)})
 	}
@@ -294,6 +304,7 @@ func runGroupsLinkAdd(p *groupsLinkAddParams, stdout, stderr io.Writer) int {
 		return rcOK
 	}
 	fmt.Fprintf(stdout, "linked %v → %v (link id %v)\n", resp["from"], resp["to"], resp["id"])
+	printLinkChannelsNote(stdout, resp)
 	if rev, ok := resp["reverse_id"]; ok {
 		fmt.Fprintf(stdout, "  + reverse link: %v\n", rev)
 	}
@@ -308,6 +319,12 @@ func runGroupsLinkAdd(p *groupsLinkAddParams, stdout, stderr io.Writer) int {
 		return rcIOFailure
 	}
 	return rcOK
+}
+
+func printLinkChannelsNote(stdout io.Writer, resp map[string]any) {
+	if note, ok := resp["channels_note"].(string); ok {
+		fmt.Fprintf(stdout, "  %s\n", note)
+	}
 }
 
 // --- groups link set-mode ---
@@ -359,6 +376,7 @@ func runGroupsLinkSetMode(p *groupsLinkSetModeParams, stdout, stderr io.Writer) 
 	}
 	if changed, _ := resp["changed"].(bool); changed {
 		fmt.Fprintf(stdout, "link %d mode set to %s\n", id, p.Mode)
+		printLinkChannelsNote(stdout, resp)
 	} else {
 		fmt.Fprintf(stdout, "link %d already has mode %s; no change\n", id, p.Mode)
 	}
@@ -368,23 +386,31 @@ func runGroupsLinkSetMode(p *groupsLinkSetModeParams, stdout, stderr io.Writer) 
 // --- groups link set ---
 
 type groupsLinkSetParams struct {
-	Group            string `pos:"true" help:"Group the cross-node link is in"`
-	ID               string `pos:"true" help:"Cross-node link id (xlink_…, from 'groups link ls')"`
-	MemberVisibility string `long:"member-visibility" optional:"true" help:"on: the linked groups' members can see each other's member lists; off: this node's half is turned off"`
-	Messaging        string `long:"messaging" optional:"true" help:"on: members can message each other over the link (the mode says who may send); off: this node's half is turned off"`
+	Group            string `pos:"true" help:"Group the link is in"`
+	ID               string `pos:"true" help:"Link id, from 'groups link ls'"`
+	Channels         string `long:"channels" optional:"true" help:"Of a link on this machine. on: it also opens the open chat channels of the group it leads to; off: it carries messages only"`
+	MemberVisibility string `long:"member-visibility" optional:"true" help:"Of a cross-node link (xlink_…). on: the linked groups' members can see each other's member lists; off: this node's half is turned off"`
+	Messaging        string `long:"messaging" optional:"true" help:"Of a cross-node link. on: members can message each other over the link (the mode says who may send); off: this node's half is turned off"`
+	AskHuman         string `long:"ask-human" optional:"true" help:"With --channels: on permission denial, ask the human via popup with this timeout."`
 }
 
 func groupsLinkSetCmd() *cobra.Command {
 	return boa.CmdT[groupsLinkSetParams]{
 		Use:   "set",
-		Short: "Turn a cross-node link's member visibility or messaging on or off",
-		Long: "A cross-node link lets its members message each other and see each " +
+		Short: "Turn a link's chat channels, or a cross-node link's member visibility or messaging, on or off",
+		Long: "--channels on has a link on this machine also open the open chat channels of the " +
+			"group it leads to, for the agents that may message its members; off leaves messages " +
+			"only. On takes `groups.link.add` for that group, which its owners have.\n\nA cross-node link lets its members message each other and see each " +
 			"other's member lists (read-only: names, roles, agent ids and runtime " +
 			"status, as agents.status.read for that group). Each node holds its own " +
 			"half of each: on an outbound link, this node's members send and see; " +
 			"on an inbound one, this node accepts their mail and shares its group's " +
-			"members. Operator only.",
+			"members. These two are for the operator only.",
 		ParamEnrich: common.DefaultParamEnricher(),
+		InitFuncCtx: func(ctx *boa.HookContext, p *groupsLinkSetParams, _ *cobra.Command) error {
+			boa.GetParamT(ctx, &p.AskHuman).SetAlternativesFunc(completeAskHumanDurations)
+			return nil
+		},
 		RunFunc: func(p *groupsLinkSetParams, _ *cobra.Command, _ []string) {
 			os.Exit(runGroupsLinkSet(p, cliStdout, cliStderr))
 		},
@@ -409,6 +435,14 @@ func runGroupsLinkSet(p *groupsLinkSetParams, stdout, stderr io.Writer) int {
 	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
 		return rc
 	}
+	channels, err := parseOnOff("channels", p.Channels)
+	if err != nil {
+		fmt.Fprintf(stderr, "Error: %v\n", err)
+		return rcInvalidArg
+	}
+	if channels != nil {
+		return runGroupsLinkSetChannels(p, *channels, stdout, stderr)
+	}
 	visible, err := parseOnOff("member-visibility", p.MemberVisibility)
 	if err == nil {
 		var messaging *bool
@@ -416,7 +450,7 @@ func runGroupsLinkSet(p *groupsLinkSetParams, stdout, stderr io.Writer) int {
 			id := strings.TrimSpace(p.ID)
 			switch {
 			case visible == nil && messaging == nil:
-				err = fmt.Errorf("pass --member-visibility and/or --messaging (on or off)")
+				err = fmt.Errorf("pass --channels, or for a cross-node link --member-visibility and/or --messaging (on or off)")
 			case !strings.HasPrefix(id, "xlink_"):
 				err = fmt.Errorf("these settings belong to cross-node links (xlink_…); a local link has neither")
 			default:
@@ -443,6 +477,30 @@ func runGroupsLinkSet(p *groupsLinkSetParams, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintf(stderr, "Error: %v\n", err)
 	return rcInvalidArg
+}
+
+func runGroupsLinkSetChannels(p *groupsLinkSetParams, on bool, stdout, stderr io.Writer) int {
+	id, err := strconv.ParseInt(strings.TrimSpace(p.ID), 10, 64)
+	if err != nil || p.MemberVisibility != "" || p.Messaging != "" {
+		fmt.Fprintln(stderr, "Error: --channels is for a link on this machine (a number), and stands alone")
+		return rcInvalidArg
+	}
+	dur, err := ParseAskHuman(p.AskHuman)
+	if err != nil {
+		fmt.Fprintf(stderr, "Error: %v\n", err)
+		return rcInvalidArg
+	}
+	path := "/v1/groups/" + url.PathEscape(p.Group) + "/links/" + strconv.FormatInt(id, 10)
+	if err := DaemonRequest("PATCH", path, map[string]any{"channels": on}, nil, DaemonOpts{AskHuman: dur}); err != nil {
+		fmt.Fprintf(stderr, "Error: %v\n", err)
+		return MapDaemonErrorToRC(err)
+	}
+	if on {
+		fmt.Fprintf(stdout, "link %d also opens the open chat channels\n", id)
+	} else {
+		fmt.Fprintf(stdout, "link %d carries messages only\n", id)
+	}
+	return rcOK
 }
 
 func linkMessagingCell(v *bool) string {

@@ -831,7 +831,10 @@ type dashboardLink struct {
 	// this node (federation_link_visibility.go); absent for a local link.
 	MemberVisibility *bool `json:"member_visibility,omitempty"`
 	// Messaging is a cross-node link's half of messaging on this node.
-	Messaging   *bool  `json:"messaging,omitempty"`
+	Messaging *bool `json:"messaging,omitempty"`
+	// Channels: a local link also opens the open chat channels of To; absent while the
+	// chat is off.
+	Channels    *bool  `json:"channels,omitempty"`
 	RemoteStale bool   `json:"remote_stale,omitempty"`
 	RequestID   string `json:"request_id,omitempty"`
 	Deadline    string `json:"deadline,omitempty"`

@@ -257,8 +257,22 @@ request makes one.
 
 A [link between two groups](agents-and-groups.md#inter-group-links) covers the **open** channels
 of the group that it leads to, for the same agents that may message its members: all of the
-group that it comes from, or only its owners. This holds for every link on this machine, also
-one that was made before the chat was. A link to a group on another machine opens nothing.
+group that it comes from, or only its owners. A link to a group on another machine opens
+nothing.
+
+**A link opens channels, or carries messages only.** One that the operator makes or approves
+opens them, and so does one of an agent that may also link *from* the group it leads to: an
+owner of it, or who holds `groups.link.add` for it. Any other new link carries messages only,
+and one that such an agent widens from owners to all members closes them. The command says so.
+Who may, opens or closes them later:
+
+```bash
+tclaude agent groups link set web 7 --channels on    # the link's number, from groups link ls
+```
+
+The operator has a switch for it at the link in the dashboard. **Links from before this version
+open the channels**, but for those that an owner of the one group made with no sign of a say in
+the other.
 
 - They find these channels in `chat channels`, under "By a link between groups", and read,
   search, post, ask, answer and react there. The address is always the full one:
