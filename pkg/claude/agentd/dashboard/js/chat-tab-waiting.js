@@ -6,7 +6,7 @@ import htm from 'htm';
 import { Choices } from './chat-tab-choices.js';
 import { AsyncLoadState } from './async-load-state.js';
 import { Avatar } from './chat-tab-posts.js';
-import { OPERATOR, postTitle, waitedFor, waitsForYou } from './chat-tab-model.js';
+import { canPickIn, OPERATOR, postTitle, waitedFor, waitsForYou } from './chat-tab-model.js';
 import { Button } from './ui-components.js';
 
 const html = htm.bind(h);
@@ -23,7 +23,7 @@ function WaitingRow({ row, picks, onOpen }) {
     <${Avatar} post=${post} />
     <div class="chat-waiting-text"><div class="chat-waiting-title">${title}</div><div class="chat-waiting-facts">${facts}</div>
       ${!yours && html`<div class="chat-waiting-on"><span class="ui-tag ui-tag-accent">waits for ${row.waits_for.name}</span></div>`}
-      ${yours && post.choices && html`<${Choices} key=${post.id} post=${post} picks=${picks} onWords=${() => onOpen(row.channel.id, row.thread)} />`}</div>
+      ${yours && post.choices && html`<${Choices} key=${post.id} post=${post} picks=${canPickIn(row.channel) ? picks : null} onWords=${() => onOpen(row.channel.id, row.thread)} />`}</div>
     <${Button} size="sm" variant=${yours ? 'primary' : ''} aria-label=${`Open: ${title}`} onClick=${() => onOpen(row.channel.id, row.thread)}>Open<//>
   </li>`;
 }

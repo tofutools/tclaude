@@ -305,6 +305,8 @@ export function chatLocation(channel = '', thread = '') {
 
 // What the operator can do: write where nothing is archived and they are in, change the posts
 // of their own, and delete any. An automatic notice is nobody's to change.
+// canPickIn: whoever is asked can pick in an open channel that they left too.
+export const canPickIn = (channel) => !!channel && !channel.read_only && !['private', 'direct'].includes(channel.along);
 export const canWrite = (channel) => !!channel && !channel.read_only && !channel.along;
 // wordsOf is what the author of a post can change: of an answer that was picked the
 // line with the pick stays, and only the words under it are theirs.
