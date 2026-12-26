@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -46,6 +47,42 @@ func TestChatUnread_GoesThroughNewPostsOnly(t *testing.T) {
 		assert.True(t, byTime, "%s: %v", name, steps)
 		assert.True(t, covered || name == "thread", "%s: %v", name, steps)
 	}
+}
+
+// What is read for each post, or several times, is worked out once. Else the work grows with
+// the square of what is new.
+func TestChatUnread_WorksOutOnce(t *testing.T) {
+	setupTestDB(t)
+	plan := strings.Split(queryPlan(t, chatUnreadList+`SELECT channel, n FROM sorted WHERE wanted`, "agt_1", "", 0), "\n")
+	for _, table := range []string{"marks", "named_all", "threads"} {
+		n := 0
+		for _, step := range plan {
+			if strings.HasSuffix(step, "MATERIALIZE "+table) {
+				n++
+			}
+			assert.False(t, strings.HasSuffix(step, "CO-ROUTINE "+table), step)
+		}
+		assert.Equal(t, 1, n, "%s: %v", table, plan)
+	}
+}
+
+// Who takes part in a thread goes by the thread's posts, not by all that the channel names.
+func TestChatThreadParticipants_ReadsTheThreadOnly(t *testing.T) {
+	setupTestDB(t)
+	plan := queryPlan(t, chatThreadParticipantsQuery, "po_1")
+	assert.Contains(t, plan, "SEARCH n USING COVERING INDEX idx_chat_mentions_post (post_id=?)")
+	assert.NotContains(t, plan, "SCAN n")
+}
+
+// A request that nobody waits for any more ends its query.
+func TestListChatUnread_EndsWithItsRequest(t *testing.T) {
+	setupTestDB(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, _, err := ListChatUnread(ctx, "agt_1", nil, 10)
+	assert.ErrorIs(t, err, context.Canceled)
+	_, err = ChatUnreadPlaces(ctx, "agt_1", nil)
+	assert.ErrorIs(t, err, context.Canceled)
 }
 
 // The operator's counts depend on no message between two agents.

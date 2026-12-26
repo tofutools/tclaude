@@ -53,6 +53,13 @@ type nudgeWork struct {
 var (
 	nudgeMu    sync.Mutex
 	nudgeState = map[string]*nudgeWork{}
+
+	// nudgeSlots bounds how many targets are drained at once. One post can wake a whole
+	// group, and each drain reads the database: more than there are idle connections
+	// (db.sqliteMaxIdleConnections) would open new ones, which each read the whole schema.
+	nudgeSlots = make(chan struct{}, 8)
+
+	drainNudge = drainNudgeTarget // a test counts
 )
 
 // queueAgentMessage is the single post-startup message entry point: persist
@@ -246,7 +253,9 @@ func drainNudgeLoop(key string) {
 		w.again = false
 		nudgeMu.Unlock()
 
-		drainNudgeTarget(t)
+		nudgeSlots <- struct{}{}
+		drainNudge(t)
+		<-nudgeSlots
 
 		nudgeMu.Lock()
 		if w = nudgeState[key]; w != nil && w.again {
