@@ -26,6 +26,9 @@ test('what became of a question, in one line', async (t) => {
   assert.equal(settledText(question({ picked: [1, 2], picked_by: 'operator' })), '✓ Blue, Green · you');
   assert.equal(settledText(question({ picked: [2], picked_by: 'agt_b' }), null, () => 'bob'), '✓ Green · bob');
   assert.equal(settledText(question({ picked: [2], picked_by: 'operator' }), { state: 'waits' }), '', 'not before the time to undo is over');
+  const withdrawn = question({}, { ended: { by: { id: 'agt_a', name: 'ann' } } });
+  assert.equal(settledText(withdrawn, { state: 'failed', version: 1 }), '', 'the error is shown');
+  assert.equal(settledText({ ...withdrawn, version: 2 }, { state: 'failed', version: 1 }), 'Withdrawn (ann)', 'the post is newer than the error');
   assert.equal(settledText(question({}, { words: true })), 'Answered in words');
   assert.equal(settledText({ ...question({}, { words: true }), choices: undefined }), '', 'a thread as any other');
   assert.equal(settledText(question({}, { ended: { by: { id: 'operator' } } })), 'No longer relevant (you)');
@@ -77,4 +80,18 @@ test('a question without options says that it is withdrawn, and its menu ends it
   const mounted = await harness.mount(harness.html`<${Row} post=${{ ...own, question: { ...own.question, can_end: false, ended: { by: { id: 'operator' } } } }} />`);
   assert.equal(mounted.container.querySelector('.chat-settled-how').textContent, 'Withdrawn (you)');
   await mounted.unmount();
+});
+
+test('after a failure the key stays the same, unless the question has changed since', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { createPicks } = await harness.importDashboardModule('js/chat-tab-choices.js');
+  const { ENDS } = await harness.importDashboardModule('js/chat-tab-question.js');
+  const keys = [];
+  let made = 0;
+  const picks = createPicks({ pick: async () => ({}), end: async ({ key }) => { keys.push(key); throw new Error('no answer'); }, wait: () => 0, uuid: () => `key${++made}` });
+  const send = (post) => harness.act(async () => { picks.choose(post, ENDS); });
+  await send(question());
+  await send(question());
+  await send({ ...question(), version: 2 });
+  assert.deepEqual(keys, ['key1', 'key1', 'key2']);
 });

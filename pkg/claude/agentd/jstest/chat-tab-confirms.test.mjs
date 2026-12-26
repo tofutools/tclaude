@@ -120,3 +120,30 @@ test('a tick goes when the thread gets an answer after it, and nothing else is c
   assert.deepEqual(sent.map(([thread, seen]) => [thread, seen]), [['a', 99]]);
   await mounted.unmount();
 });
+
+test('a click anywhere on a row that waits opens its thread, one on its buttons does not', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { WaitingPane } = await harness.importDashboardModule('js/chat-tab-waiting.js');
+  const { usePostClicks } = await harness.importDashboardModule('js/chat-tab-post-click.js');
+  const opened = [];
+  const asks = (id, who) => ({ thread: id, updated_at: '2026-06-16T10:00:00Z', waits_for: { id: who, name: who }, channel: { id: 'ch_1', kind: 'topic', name: 'web' }, first: { id, author: 'agt_a', author_name: 'a', body: id, version: 1 } });
+  const on = harness.signals.signal(true);
+  const View = () => harness.html`<${WaitingPane} waiting=${{ phase: 'ready', rows: [asks('mine', 'operator'), asks('other', 'agt_b')], confirm: [row('done')] }} actions=${{}} onClick=${usePostClicks(on.value)} onOpen=${(_channel, thread) => opened.push(thread)} />`;
+  const { container, unmount } = await harness.mount(harness.html`<${View} />`);
+  const press = (target, to = {}) => harness.act(() => {
+    const send = (type, more) => target.dispatchEvent(Object.assign(new harness.window.Event(type, { bubbles: true, cancelable: true }), { clientX: 10, clientY: 10, button: 0, detail: 1, ...more }));
+    harness.window.dispatchEvent(Object.assign(new harness.window.Event('pointerdown'), { clientX: 10, clientY: 10 }));
+    send('click', to);
+  });
+  for (const line of container.querySelectorAll('.chat-waiting-facts')) await press(line);
+  assert.deepEqual(opened, ['mine', 'done', 'other']);
+  await press(container.querySelector('.chat-waiting-facts'), { clientX: 40 });
+  await press(container.querySelector('.chat-proposed-bare, .chat-proposed'));
+  assert.equal(opened.length, 3, 'text is marked, or a button is missed');
+  await harness.act(() => container.querySelector('.chat-waiting-open').click());
+  assert.equal(opened.pop(), 'mine', 'the button for the keyboard');
+  await harness.act(() => { on.value = false; });
+  await press(container.querySelector('.chat-waiting-facts'));
+  assert.equal(opened.length, 3, 'switched off');
+  await unmount();
+});

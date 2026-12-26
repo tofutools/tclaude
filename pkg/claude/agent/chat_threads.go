@@ -322,7 +322,7 @@ func runChatWaiting(p *chatWaitingParams, stdout, stderr io.Writer) int {
 			chatThread
 			Channel chatChannel `json:"channel"`
 			First   chatPost    `json:"first"`
-			// Question is an answer in the thread that asks and gives options.
+			// Question is an answer in the thread that asks.
 			Question *chatPost `json:"question,omitempty"`
 		} `json:"waiting"`
 		More    bool `json:"more"`

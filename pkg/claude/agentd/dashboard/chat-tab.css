@@ -126,6 +126,12 @@ span.chat-tree-fold { cursor: default; }
 .chat-waiting-list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .chat-waiting-row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--chat-line); border-left: 3px solid var(--ui-focus); border-radius: 6px; background: var(--ui-bg); }
 .chat-waiting-yours { border-left-color: var(--chat-you); }
+/* A click on the row opens its thread: the button is for the keyboard and a screen reader. */
+:is(.chat-tab[data-click-opens], .phone-chat) .chat-waiting-row { position: relative; cursor: pointer; }
+.chat-tab[data-click-opens] .chat-waiting-row:hover { background: var(--ui-menu-hover); }
+.chat-waiting-row :is(.chat-choices, .chat-ended, .chat-proposed-bare) { cursor: auto; }
+:is(.chat-tab[data-click-opens], .phone-chat) .chat-waiting-open { position: absolute; top: 10px; right: 14px; }
+:is(.chat-tab[data-click-opens], .phone-chat) .chat-waiting-open:not(:focus-visible) { width: 1px; min-width: 0; height: 1px; min-height: 0; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); }
 .chat-waiting-row .chat-avatar { flex: none; }
 .chat-waiting-text { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; }
 .chat-waiting-title, .chat-waiting-facts { grid-column: 1; }
@@ -362,7 +368,10 @@ button.chat-reaction:hover { background: var(--ui-bg-hover); }
 .chat-emoji { display: flex; flex-direction: column; gap: 6px; }
 .chat-emoji-groups { display: flex; justify-content: space-between; padding-bottom: 4px; border-bottom: 1px solid var(--chat-line, var(--ui-line)); }
 .chat-emoji button[aria-label]:not(.ui-btn) { display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 6px; background: none; cursor: pointer; line-height: 1; }
-.chat-emoji-groups button { width: 32px; height: 28px; font-size: 16px; }
+.chat-emoji-groups button { position: relative; width: 32px; height: 28px; font-size: 16px; }
+/* The category at the top of the list: in full colour, with a line that lies on the row's own. */
+.chat-emoji-groups button:not([aria-current], :hover, :focus-visible) { opacity: .55; }
+.chat-emoji-groups button[aria-current]::after { content: ''; position: absolute; right: 3px; bottom: -5px; left: 3px; height: 2px; border-radius: 1px; background: var(--ui-focus); }
 .chat-emoji-grid { height: 268px; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .chat-emoji-group { content-visibility: auto; contain-intrinsic-size: auto calc(var(--rows) * 34px + 28px); }
 .chat-emoji-grid h3 { height: 18px; margin: 6px 2px 4px; line-height: 18px; }

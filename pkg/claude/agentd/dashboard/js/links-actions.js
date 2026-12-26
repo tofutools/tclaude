@@ -127,6 +127,12 @@ export function createLinksActions({
       return patchLinkFlags(node, scope, id, { messaging: !!enabled }, `messaging ${enabled ? 'on' : 'off'}`);
     },
 
+    // setChannels has a link on this machine open the chat channels of the group it leads
+    // to, or carry messages only.
+    async setChannels({ id, scope, on: open, node = '' }) {
+      return patchLinkFlags(node, scope, id, { channels: !!open }, open ? 'opens chat channels' : 'messages only');
+    },
+
     async deleteLink({ id, from = '', to = '', scope = '', peerLabel = '', pending = false, node = '' }) {
       const accepted = await confirm(peerLabel ? {
         title: pending ? 'Cancel this link request?' : 'Remove this cross-node link?',

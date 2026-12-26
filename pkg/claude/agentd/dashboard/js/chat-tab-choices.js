@@ -42,7 +42,7 @@ export function createPicks({ pick, end = null, notify = () => {}, wait = () => 
       if (before?.state === 'sending') return;
       stop(post.id);
       // The same pick after a failure has the same key: it may have arrived.
-      const key = before?.state === 'failed' && `${before.options}` === `${options}` ? before.key : uuid();
+      const key = before?.state === 'failed' && !isOver(post, before) && `${before.options}` === `${options}` ? before.key : uuid();
       // Who asked withdraws it without a post.
       const quiet = !options.length && post.author === OPERATOR;
       const entry = { thread: post.thread || post.id, text: options.length ? textOf(post, options) : 'Not relevant any more.', quiet, at: new Date().toISOString(), options, version: post.version, key };
