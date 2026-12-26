@@ -137,7 +137,8 @@ export function useInvite({ channel, actions, onDone }) {
 
 const HOWS = [{ key: 'add', label: 'Add', what: 'In at once, and told so.' }, { key: 'invite', label: 'Invite', what: 'Asked first, and in when they join.' }];
 
-export function InviteFields({ invite, channel, snapshot, actions, findRef }) {
+// howFirst puts the choice between the two on top.
+export function InviteFields({ invite, channel, snapshot, actions, findRef, howFirst = false }) {
   const { members, pending } = useChannelMembers({ channel, snapshot, load: actions.members, at: actions.membersAt?.value });
   const adds = invite.how === 'add';
   // Whoever is invited already can still be added.
@@ -145,16 +146,17 @@ export function InviteFields({ invite, channel, snapshot, actions, findRef }) {
   const chosen = new Set(invite.picked.map(({ id }) => id));
   const shown = invite.query.trim() ? others : others.filter(({ id }, at) => at < OTHERS || chosen.has(id));
   const row = (agent) => html`<${Check} key=${agent.id} name="chat-channel-invite" checked=${chosen.has(agent.id)} disabled=${invite.busy} onChange=${() => invite.toggle(agent)}>${agent.name} <small>${agent.note}</small><//>`;
-  return html`<${Input} domRef=${findRef} type="search" name="chat-invite-find" value=${invite.query} placeholder="Find an agent by name or id" aria-label="Find an agent by name or id" autocomplete="off" onInput=${(event) => invite.setQuery(event.currentTarget.value)} />
+  const how = html`<div class="chat-how"><div class="ui-seg" role="group" aria-label="Add or invite">
+      ${HOWS.map(({ key, label }) => html`<${Button} key=${key} size="sm" class=${invite.how === key ? 'active' : ''} pressed=${invite.how === key} disabled=${invite.busy} onClick=${() => invite.setHow(key)}>${label}<//>`)}</div>
+      <span role="status">${HOWS.find(({ key }) => key === invite.how).what}</span></div>`;
+  return html`${howFirst && how}<${Input} domRef=${findRef} type="search" name="chat-invite-find" value=${invite.query} placeholder="Find an agent by name or id" aria-label="Find an agent by name or id" autocomplete="off" onInput=${(event) => invite.setQuery(event.currentTarget.value)} />
     <div class="chat-invite-list" role="group" aria-label="Agents">
       ${own.length > 0 && html`<h3 class="ui-eyebrow">In ${channel.group}</h3>${own.map(row)}`}
       ${others.length > 0 && html`<h3 class="ui-eyebrow">From other groups: they come as guests</h3>${shown.map(row)}`}
       ${others.length > shown.length && html`<p class="chat-manage-note">${others.length - shown.length} more: type a name.</p>`}
       ${!own.length && !others.length && html`<p class="ui-empty">${invite.query.trim() ? 'Nobody who is not here goes by that.' : 'Everybody is here already.'}</p>`}
     </div>
-    <div class="chat-how"><div class="ui-seg" role="group" aria-label="Add or invite">
-      ${HOWS.map(({ key, label }) => html`<${Button} key=${key} size="sm" class=${invite.how === key ? 'active' : ''} pressed=${invite.how === key} disabled=${invite.busy} onClick=${() => invite.setHow(key)}>${label}<//>`)}</div>
-      <span role="status">${HOWS.find(({ key }) => key === invite.how).what}</span></div>
+    ${!howFirst && how}
     <p class="chat-manage-note">${adds ? 'They can read what was written here before.' : 'Until then they see the name, what the channel is for, and who asks.'}${channel.private ? '' : ` All of ${channel.group} are in this channel already.`}</p>`;
 }
 

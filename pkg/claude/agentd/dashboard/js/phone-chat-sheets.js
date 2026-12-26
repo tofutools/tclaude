@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { AgentsContext, agentsById } from './chat-tab-agents.js';
 import { allowedIn, EditFields, InviteFields, inviteText, inviteTitle, useEdit, useInvite } from './chat-tab-manage.js';
-import { MembersList, useMembers, withWriters } from './chat-tab-members.js';
+import { adminItem, MembersList, useChannelMembers, withWriters } from './chat-tab-members.js';
 import { threadsItem } from './chat-tab-threads.js';
 import { authorName, canDelete, canEdit, chatLocation, clockTime, isDirect, postTitle, wordsOf } from './chat-tab-model.js';
 import { Owners } from './chat-tab-owner.js';
@@ -123,7 +123,7 @@ function EditChannelSheet({ channel, snapshot, actions, close }) {
 function InviteSheet({ channel, snapshot, actions, close }) {
   const invite = useInvite({ channel, actions, onDone: close });
   return html`<${FormSheet} title=${inviteTitle(invite, channel)} form=${invite} dirty=${invite.ready} what="this choice" save=${inviteText(invite)} close=${close}>
-    <${InviteFields} invite=${invite} channel=${channel} snapshot=${snapshot.value} actions=${actions} /><//>`;
+    <${InviteFields} invite=${invite} channel=${channel} snapshot=${snapshot.value} actions=${actions} howFirst /><//>`;
 }
 
 // openChannelForm opens one of the forms in the open sheet's place.
@@ -133,10 +133,13 @@ export function openChannelForm(what, props) {
 }
 
 // ChannelSheet is what a channel is, and who is in it with what they do. posts are the
-// loaded ones, for those who wrote and are gone. inThread are those of the open thread.
-function ChannelSheet({ channel, snapshot, boxes, posts, inThread = null, actions, onOpen, onThreads, close }) {
+// loaded ones, for those who wrote and are gone. inThread are those of the open thread. now is the
+// open channel as it changes: its admins do while the sheet is open.
+function ChannelSheet({ channel: opened, now = null, snapshot, boxes, posts, inThread = null, actions, onOpen, onThreads, close }) {
   const agents = agentsById(snapshot.value);
-  const members = withWriters(useMembers({ channel, snapshot: snapshot.value, load: actions.members, at: actions.membersAt?.value }), posts, agents);
+  const channel = now?.value?.id === opened.id ? now.value : opened;
+  const { members: here, pending } = useChannelMembers({ channel, snapshot: snapshot.value, load: actions.members, at: actions.membersAt?.value });
+  const members = withWriters(here, posts, agents);
   const [query, setQuery] = useState('');
   const can = allowedIn(channel, snapshot.value);
   // A form takes this sheet's place, for Back's sake as the agent's menu does.
@@ -146,6 +149,8 @@ function ChannelSheet({ channel, snapshot, boxes, posts, inThread = null, action
   // one's place with its history step: closing first would break Back (phone-agent-menu.js).
   const leaving = (run) => (...what) => { close(); return run(...what); };
   const inSheet = { ...actions, terminal: leaving(actions.terminal), permissions: leaving(actions.permissions) };
+  // Taking the last admin away asks first, and that dialog would lie behind the sheet.
+  const setAdmin = (of, one, on) => (!on && of.admins?.length === 1 ? leaving(actions.setAdmin) : actions.setAdmin)(of, one, on);
   const parts = [...(inThread ? [{ key: 'thread', title: 'In this thread', members: inThread }] : []), { key: 'channel', title: 'In the channel', members }];
   return html`<${Owners} snapshot=${snapshot.value} channel=${channel}><${AgentsContext.Provider} value=${agents}><div class="phone-chat-about">
     <${SheetTitle}>${channel.name}<//>
@@ -157,7 +162,8 @@ function ChannelSheet({ channel, snapshot, boxes, posts, inThread = null, action
       can.edit && { key: 'edit', label: '✎ Edit', onClick: form('edit') },
     ].filter(Boolean)} />
     ${can.spawn && actions.spawn && html`<${ButtonRow} buttons=${[{ key: 'spawn', label: 'Spawn agent…', onClick: () => actions.spawn(channel) }]} />`}
-    <${MembersList} parts=${parts} group=${channel.group || ''} boxes=${boxes} query=${query} setQuery=${setQuery} onTakeOut=${can.invite ? (member) => actions.takeOut(channel, member) : null} actions=${inSheet} onOpen=${(id) => { close(); onOpen(id); }} />
+    <${MembersList} parts=${parts} group=${channel.group || ''} boxes=${boxes} query=${query} setQuery=${setQuery} pending=${pending} adminOf=${(member) => adminItem({ ...member, channel, members: here, actions: { setAdmin }, short: true })}
+      onTakeOut=${can.invite ? (member) => actions.takeOut(channel, member) : null} onTakeBack=${can.invite ? (one) => actions.takeBack(channel, one) : null} actions=${inSheet} onOpen=${(id) => { close(); onOpen(id); }} />
     ${(can.archive || can.reopen || can.leave) && html`<${ButtonRow} buttons=${[
       can.archive && { key: 'archive', label: 'Archive', onClick: act(actions.archive) },
       can.reopen && { key: 'reopen', label: 'Open it again', tone: 'pri', onClick: act(actions.reopen) },
