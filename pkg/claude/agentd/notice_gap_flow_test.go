@@ -409,3 +409,21 @@ func TestNoticeGap_SummaryCountsOlderUnread(t *testing.T) {
 	require.Len(t, got, 3)
 	assert.Contains(t, got[2], "oldest first, and 2 older unread; ")
 }
+
+// Scenario: a standing order waits for an agent at rest, before newer mail.
+func TestNoticeGap_StandingOrderGoesByAge(t *testing.T) {
+	g := newGapFlow(t)
+	g.took(g.send("first"))
+	_, err := db.InsertAgentMessage(&db.AgentMessage{ToConv: urRecipient, Subject: "[standing-order:1] tests", Body: "run the tests"})
+	require.NoError(t, err)
+	g.send("second")
+	g.SetSessionStatus(urRecipient, session.StatusIdle)
+	g.pass(5 * time.Second)
+	got := g.notices()
+	require.Len(t, got, 2)
+	assert.Contains(t, got[1], "run the tests")
+	g.pass(5 * time.Second)
+	got = g.notices()
+	require.Len(t, got, 3)
+	assert.Contains(t, got[2], "text of second")
+}
