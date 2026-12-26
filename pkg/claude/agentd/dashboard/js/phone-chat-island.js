@@ -30,7 +30,7 @@ import { dashPrefs } from './prefs.js';
 const html = htm.bind(h);
 
 // What has a tap of its own inside a post. A miss beside Start opens no thread.
-const CONTROLS = '.chat-offer, a, button, input, textarea, summary, audio, video, [role="dialog"]';
+const CONTROLS = '.chat-offer, .chat-choices, a, button, input, textarea, summary, audio, video, [role="dialog"]';
 
 // Posts holds a pane: a post in it that is touched and held opens its menu
 // (onMenu), and one that is tapped opens its thread (onTap), as in Slack's app.

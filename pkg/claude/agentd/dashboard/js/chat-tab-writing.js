@@ -16,7 +16,7 @@ export function useChatWriting({ state, snapshot, actions, drafts: own = null, n
   const drafts = useMemo(() => own || createDrafts(), []);
   const offline = useMemo(() => (actions.wakes ? createOffline({ wakes: actions.wakes, start: actions.start }) : null), []);
   const mailboxes = useMemo(() => (actions.mailboxes ? createMailboxes({ mailboxes: actions.mailboxes }) : null), []);
-  const picks = useMemo(() => (actions.pick ? createPicks({ pick: actions.pick }) : null), []);
+  const picks = useMemo(() => (actions.pick ? createPicks({ pick: actions.pick, notify: actions.notify }) : null), []);
   // Whoever leaves the page has picked.
   useEffect(() => {
     if (!picks) return undefined;

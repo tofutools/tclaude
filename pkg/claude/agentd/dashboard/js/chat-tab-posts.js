@@ -6,7 +6,7 @@
 import { Component, h } from 'preact';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
-import { authorLook, authorName, canDelete, canEdit, clockTime, dayLabel, mentionParts, noticeSources, OPERATOR, postNotes, threadStatus, timeline, unreadOf, waitsForYou } from './chat-tab-model.js';
+import { authorLook, authorName, canDelete, canEdit, clockTime, dayLabel, mentionParts, noticeSources, OPERATOR, postNotes, threadStatus, timeline, unreadOf, waitsForYou, wordsOf } from './chat-tab-model.js';
 import { postText } from './chat-tab-drafts.js';
 import { Choices } from './chat-tab-choices.js';
 import { PostFiles } from './chat-tab-files.js';
@@ -43,8 +43,7 @@ export function Avatar({ post }) {
 
 // EditPost is a post's text while its author changes it.
 function EditPost({ post, writing, onClose }) {
-  // What was picked stays: of such an answer only the words under it are changed.
-  const written = post.pick ? post.pick.words || '' : post.body;
+  const written = wordsOf(post);
   const [text, setText] = useState(written);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
