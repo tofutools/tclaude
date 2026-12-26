@@ -168,7 +168,11 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 /* A post whose thread is done: one line, until it is unfolded. */
 .chat-post-folded { display: flex; align-items: center; gap: 10px; padding-block: 1px; color: var(--ui-muted); font-size: 13px; }
 .chat-folded-line { flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; gap: 8px; padding: 3px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.chat-folded-mark { flex: none; width: 34px; margin-right: 4px; color: #3fb950; text-align: center; }
+.chat-folded-mark { flex: none; padding: 0 7px; border-radius: 4px; background: #238636; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; letter-spacing: .03em; text-transform: uppercase; }
+.chat-folded-author, .chat-folded-text { opacity: .85; text-decoration: line-through; }
+.chat-post-folded:hover :is(.chat-folded-author, .chat-folded-text) { opacity: 1; }
+.chat-done-run { padding-inline: 16px; }
+.chat-run-hint { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-folded-author { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .chat-folded-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-folded-replies { flex: none; padding: 2px 4px; border: 0; background: none; color: var(--ui-focus); font: inherit; cursor: pointer; }

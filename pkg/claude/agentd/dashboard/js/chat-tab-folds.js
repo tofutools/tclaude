@@ -47,13 +47,59 @@ export function useFold({ post, canFold, shown }) {
   return folded;
 }
 
+// The posts of the runs that were opened.
+const opened = signal(new Set());
+// So many in a row are one line together.
+const RUN = 3;
+
+// foldRuns puts one line, { kind: 'done', posts, open }, over posts that are done and follow
+// each other. The posts are behind it until it is opened. One that is unfolded, or that is
+// gone to (found), is in no run.
+export function foldRuns(items, { found = '', runs = opened.value, shown = unfolded.value } = {}) {
+  const out = [];
+  let run = [];
+  const end = () => {
+    if (run.length >= RUN) {
+      const posts = run.map((item) => item.post);
+      const open = posts.some((post) => runs.has(post.id));
+      out.push({ kind: 'done', key: `done-${posts[0].id}`, posts, open });
+      if (open) out.push(...run);
+    } else out.push(...run);
+    run = [];
+  };
+  for (const item of items) {
+    if (item.kind === 'post' && item.post.state?.done && item.post.id !== found && !shown.has(item.post.id)) run.push(item);
+    else { end(); out.push(item); }
+  }
+  end();
+  return out;
+}
+
+const openRun = (posts, on) => {
+  const next = new Set(opened.peek());
+  for (const post of posts) { if (on) next.add(post.id); else next.delete(post.id); }
+  opened.value = next;
+};
+
+// DoneRun is the line of a run. New answers in it are not hidden.
+export function DoneRun({ posts, open, news }) {
+  const its = posts.map((post) => news?.[post.id]).filter(Boolean);
+  const sum = (key) => its.reduce((all, one) => all + (one[key] || 0), 0);
+  const { named, text } = unreadOf({ posts: sum('posts'), named: sum('named') });
+  return html`<div class="chat-post-folded chat-done-run" data-post=${posts[0].id} data-posts=${posts.map((post) => post.id).join(' ')}>
+    <button data-ui-exempt type="button" class="chat-folded-line" aria-expanded=${open} title=${open ? 'Make them one line' : 'Show them, a line each'} onClick=${() => openRun(posts, !open)}>
+      <span class="chat-folded-mark">✓ ${posts.length} done</span><span class="chat-run-hint">${open ? '▾' : '▸'} ${open ? 'Fold' : [...new Set(posts.map(authorName))].join(', ')}</span></button>
+    ${!open && html`<${ForYouCount} count=${named} text=${text} />`}
+  </div>`;
+}
+
 // FoldedPost is the line. A click on it unfolds the post, one on the replies opens the thread.
 export function FoldedPost({ post, news, threadOpen, onThread }) {
   const replies = post.state.replies || 0;
   const { named, text } = unreadOf(news);
   return html`<article class=${`chat-post chat-post-folded${threadOpen ? ' chat-post-open' : ''}`} data-post=${post.id} aria-label=${`${authorName(post)}, ${clockTime(post.created_at)}, done`}>
     <button data-ui-exempt type="button" class="chat-folded-line" aria-expanded="false" title="Show the post" onClick=${() => unfold(post.id)}>
-      <span class="chat-folded-mark" aria-hidden="true">✓</span><span class="chat-folded-author">${authorName(post)}</span>
+      <span class="chat-folded-mark">✓ Done</span><span class="chat-folded-author">${authorName(post)}</span>
       <span class="chat-folded-text"><${ChannelNames} text=${postLine(post)} channels=${post.channels} row /></span></button>
     <${ForYouCount} count=${named} text=${text} />
     ${replies > 0 && html`<button data-ui-exempt type="button" class="chat-folded-replies" aria-expanded=${threadOpen} title="Open the thread" onClick=${() => onThread(post.id)}>${replies} ${replies === 1 ? 'reply' : 'replies'}</button>`}

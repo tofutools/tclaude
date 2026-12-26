@@ -41,7 +41,7 @@ const html = htm.bind(h);
 function Posts({ onMenu, onCard, onTap = null, hidden = false, boxRef = null, children }) {
   const held = useRef(null);
   const rowOf = (event) => (event.target.closest(CONTROLS) ? null : event.target.closest('.chat-post[data-post]'));
-  const heldOf = (event) => event.target.closest('[data-card-click], .chat-post-folded') || rowOf(event);
+  const heldOf = (event) => event.target.closest('[data-card-click], .chat-post-folded:not(.chat-done-run)') || rowOf(event);
   const { holding, handlers } = useHold(() => { const at = held.current; if (at) { if (at.dataset.post) onMenu(at.dataset.post); else onCard(at); } });
   useEffect(() => {
     const row = held.current;
