@@ -41,38 +41,68 @@ type chatNewsJSON struct {
 	Agents map[string]chatAgentNewsJSON `json:"agents,omitempty"`
 }
 
-// chatNewsCache keeps the counts until something in the chat or a read mark
-// changes: every open dashboard asks for them every other second.
+// chatNewsCache keeps what is new for the operator until something in the chat or a read mark
+// changes: every open dashboard asks for the counts every other second, and each of its tabs for
+// the channels after each change. Working it out costs by the length of the history.
 type chatNewsCache struct {
 	sync.Mutex
-	known    bool
 	marks    int64
 	versions map[string]int64
-	news     chatNewsJSON
+	// unread is by channel, nil when it is not known. Those who get it change nothing in it.
+	unread map[string]*db.ChatUnread
+	// news is what the snapshot shows of unread, nil until it asks.
+	news *chatNewsJSON
 }
 
 var chatNews chatNewsCache
+
+// channels gives what is new by channel, in all of the operator's.
+func (c *chatNewsCache) channels() (map[string]*db.ChatUnread, error) {
+	c.Lock()
+	defer c.Unlock()
+	return c.current()
+}
+
+// current is channels for who holds the lock.
+func (c *chatNewsCache) current() (map[string]*db.ChatUnread, error) {
+	// Both before the counts, and the marks before the versions: what changes
+	// meanwhile is counted the next time.
+	marks := db.ChatReadChanges()
+	versions, err := db.ChatOperatorVersions()
+	if err == nil && c.unread != nil && c.marks == marks && maps.Equal(c.versions, versions) {
+		return c.unread, nil
+	}
+	c.unread, c.news = nil, nil
+	if err != nil {
+		return nil, err
+	}
+	unread, err := chatUnreadOfOperator()
+	if err != nil {
+		return nil, err
+	}
+	c.marks, c.versions, c.unread = marks, versions, unread
+	return unread, nil
+}
+
+// chatUnreadOfOperator works it out; a test counts how often.
+var chatUnreadOfOperator = func() (map[string]*db.ChatUnread, error) { return db.ChatUnreadOf(db.ChatOperator, nil) }
 
 // read gives the counts. When they cannot be read, the threads that wait for the
 // operator (waiting) are all that is for them.
 func (c *chatNewsCache) read(waiting int) chatNewsJSON {
 	c.Lock()
 	defer c.Unlock()
-	// Both before the counts, and the marks before the versions: what changes
-	// meanwhile is counted the next time.
-	marks := db.ChatReadChanges()
-	versions, err := db.ChatOperatorVersions()
-	if err == nil && c.known && c.marks == marks && maps.Equal(c.versions, versions) {
-		return c.news
+	unread, err := c.current()
+	if err == nil && c.news != nil {
+		return *c.news
 	}
 	var news db.ChatNews
 	if err == nil {
-		news, err = db.ChatNewsOf(db.ChatOperator)
+		news, err = db.ChatNewsOf(db.ChatOperator, unread)
 	}
 	if err != nil {
 		// What cannot be read shows no mark.
 		slog.Debug("snapshot: counting what is new in the chat failed", "error", err)
-		c.known = false
 		return chatNewsJSON{ForYou: waiting}
 	}
 	out := chatNewsJSON{ForYou: news.Total.Named + news.WaitsSeen, Unread: chatCountJSON(news.Total), Groups: map[string]chatCountJSON{}, Agents: map[string]chatAgentNewsJSON{}}
@@ -82,7 +112,7 @@ func (c *chatNewsCache) read(waiting int) chatNewsJSON {
 	for id, n := range news.Authors {
 		out.Agents[id] = chatAgentNewsJSON{chatCountJSON: chatCountJSON(n.ChatCount), Channel: n.ChannelID, Thread: n.RootID, Post: n.Newest}
 	}
-	c.known, c.marks, c.versions, c.news = true, marks, versions, out
+	c.news = &out
 	return out
 }
 

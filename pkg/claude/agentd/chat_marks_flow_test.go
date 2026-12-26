@@ -220,3 +220,47 @@ func TestChatMarks_CountedAgainOnlyAfterAChange(t *testing.T) {
 	h.say(chatAnn, "two")
 	assert.Equal(t, 1, h.marks().Unread.Posts)
 }
+
+// Scenario: several tabs list the channels, and the snapshot has its marks. What is new is
+// worked out once for all of them, and anew after a post and after a read mark.
+func TestChatMarks_WorkedOutOnceForAll(t *testing.T) {
+	h := newChatFlow(t)
+	h.say(chatAnn, "one")
+	count, restore := agentd.CountChatUnreadForTest()
+	t.Cleanup(restore)
+	unread := func() int {
+		t.Helper()
+		var out struct {
+			Channels []struct {
+				Address string
+				Unread  struct{ Posts int }
+			}
+		}
+		rec := h.call("", http.MethodGet, "/v1/chat/channels", nil)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+		for _, c := range out.Channels {
+			if c.Address == "ch:alpha/main" {
+				return c.Unread.Posts
+			}
+		}
+		t.Fatal("no main channel")
+		return 0
+	}
+	look := func(posts int) {
+		t.Helper()
+		before := count()
+		for range 3 {
+			assert.Equal(t, posts, unread())
+			assert.Equal(t, posts, h.marks().Groups["alpha"].Posts)
+		}
+		assert.LessOrEqual(t, count()-before, int64(1))
+	}
+	look(1)
+	last := h.say(chatBob, "two")
+	look(2)
+	p, err := db.GetChatPost(last.ID)
+	require.NoError(t, err)
+	require.NoError(t, db.SetChatRead(db.ChatOperator, db.ChatReading{ChannelID: p.ChannelID, Seq: p.Seq}))
+	look(0)
+}

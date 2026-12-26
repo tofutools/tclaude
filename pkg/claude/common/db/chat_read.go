@@ -18,7 +18,8 @@ type ChatUnread struct {
 	// ReadSeq is the channel's mark: what is before it is not new.
 	ReadSeq int64
 	// Posts came after the mark, answers included, except those that were seen
-	// in their thread.
+	// in their thread. For an agent ChatUnreadMax stands for that many or more: one that reads
+	// by its notices alone never marks a channel, and all since it came would be counted.
 	Posts int
 	// Named name or ask them, or everybody, and were not seen yet: an answer
 	// only counts as seen when its thread was opened. In a direct message it is
@@ -31,6 +32,11 @@ type ChatUnread struct {
 	// how much in Named. Posts, ChatUnread.Named and Threads leave out what is in a done thread.
 	Quiet map[string]ChatUnreadThread
 }
+
+// ChatUnreadMax is where ChatUnread.Posts of an agent ends.
+const ChatUnreadMax = 100
+
+const chatUnreadMax = `100` // in a query
 
 // ChatUnreadThread is a thread with answers that ChatUnread counts.
 type ChatUnreadThread struct {
@@ -151,11 +157,14 @@ const chatNotReadAsMail = `(?1 = '` + ChatOperator + `' OR NOT (
 
 // chatUnreadQuery gives, per channel, a row with what is new in it, and one per
 // thread with what names the participant, the channel's own posts as thread ”. And each
-// channel's mark, and the done threads with something that was not seen.
+// channel's mark, and the done threads with something that was not seen. For an agent it stops
+// counting at ChatUnreadMax.
 var chatUnreadQuery = chatUnreadRows + `
 	SELECT id, '', seq, 0, 0, 0, 0 FROM marks WHERE seq > 0
 	UNION ALL
-	SELECT channel, '', 0, COUNT(*), 0, 0, 0 FROM fresh GROUP BY channel
+	SELECT channel, '', 0, COUNT(*), 0, 0, 0 FROM fresh WHERE ?1 = '` + ChatOperator + `' GROUP BY channel
+	UNION ALL
+	SELECT m.id, '', 0, (SELECT COUNT(*) FROM (SELECT 1 FROM fresh f WHERE f.channel = m.id LIMIT ` + chatUnreadMax + `)), 0, 0, 0 FROM marks m WHERE ?1 <> '` + ChatOperator + `'
 	UNION ALL
 	SELECT channel, COALESCE(root_id, ''), thread_seq, 0, COUNT(*), MAX(seq), 0 FROM named GROUP BY channel, root_id
 	UNION ALL

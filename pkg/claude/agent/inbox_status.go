@@ -76,7 +76,7 @@ func runInboxStatus(p *inboxStatusParams, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, "New in your channels:")
 	}
 	for _, c := range out.Channels {
-		fmt.Fprintf(stdout, "  %s  %d new  → %s\n", chatLine(c.Channel), c.Posts, c.Read)
+		fmt.Fprintf(stdout, "  %s  %s new  → %s\n", chatLine(c.Channel), chatNewCount(c.Posts), c.Read)
 	}
 	return rcOK
 }
