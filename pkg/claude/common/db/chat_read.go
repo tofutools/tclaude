@@ -398,7 +398,11 @@ func setChatReadingTx(tx *sql.Tx, participant string, in ChatReading, now time.T
 func setChatReadTx(tx *sql.Tx, participant string, in ChatReading, now time.Time) (changed bool, err error) {
 	query := `INSERT INTO chat_read (participant, channel_id, root_id, seq, read_at) VALUES (?1, ?2, ?3, ?4, ?5)
 		ON CONFLICT DO UPDATE SET seq = excluded.seq, read_at = excluded.read_at WHERE excluded.seq > seq`
-	if in.Back {
+	if in.Back && in.Thread == "" {
+		// Also with a mark that is before it, or none: the time counts (chatThreadMarked).
+		query = `INSERT INTO chat_read (participant, channel_id, root_id, seq, read_at) VALUES (?1, ?2, ?3, 0, ?5)
+			ON CONFLICT DO UPDATE SET seq = MIN(seq, ?4), read_at = excluded.read_at`
+	} else if in.Back {
 		query = `UPDATE chat_read SET seq = ?4, read_at = ?5 WHERE participant = ?1 AND channel_id = ?2 AND root_id = ?3 AND seq > ?4`
 	}
 	res, err := tx.Exec(query, participant, in.ChannelID, in.Thread, in.Seq, dbTime(now))
