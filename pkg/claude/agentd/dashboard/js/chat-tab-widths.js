@@ -1,15 +1,16 @@
 // chat-tab-widths.js -- how wide the list, the thread and the members are: a grip on the edge
 // of each is dragged. A width is a CSS variable of the tab, so a drag draws no post again.
 // The limits are in chat-tab.css: where the window has no room for what was chosen, it gives
-// way for as long. Kept in this browser, as it is a matter of its screen.
+// way for as long. They are kept for each size of screen, in the dashboard's prefs.
 
 import { h } from 'preact';
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 
 const html = htm.bind(h);
 
 const KEPT = 'tclaude.dash.chat.widths';
+const SCREENS = 8; // of so many
 // side is the way the pointer goes to make it wider.
 const PANELS = {
   list: { of: '.chat-list', side: 1, min: 180, max: 420, title: 'Drag to make the list wider or narrower' },
@@ -18,21 +19,31 @@ const PANELS = {
 };
 const variable = (panel) => `--chat-${panel}-width`;
 
-function read(store) {
+const screenNow = () => `${globalThis.screen?.width || 0}x${globalThis.screen?.height || 0}`;
+
+// What is kept: [[screen, { panel: width }], …], the screen used last first.
+function readAll(prefs) {
   try {
-    const kept = JSON.parse(store.getItem(KEPT)) || {};
-    return Object.fromEntries(Object.entries(kept).filter(([panel, width]) => PANELS[panel] && Number.isFinite(width)));
-  } catch { return {}; }
+    const kept = JSON.parse(prefs.getItem(KEPT));
+    return Array.isArray(kept) ? kept.filter((one) => Array.isArray(one) && one[1] && typeof one[1] === 'object') : [];
+  } catch { return []; }
 }
+const readOf = (prefs, screen) => Object.fromEntries(Object.entries(readAll(prefs).find(([its]) => its === screen)?.[1] || {})
+  .filter(([panel, width]) => PANELS[panel] && Number.isFinite(width)));
 
 // useWidths is { style, set }: the variables for the tab, and set(panel, width) that keeps one.
-export function useWidths(store = globalThis.localStorage) {
-  const [widths, setWidths] = useState(() => read(store));
+// A window that is moved to a screen of another size takes the widths of that.
+export function useWidths(prefs) {
+  const [{ screen, widths }, setNow] = useState(() => ({ screen: screenNow(), widths: readOf(prefs, screenNow()) }));
+  useEffect(() => {
+    const look = () => setNow((now) => (now.screen === screenNow() ? now : { screen: screenNow(), widths: readOf(prefs, screenNow()) }));
+    globalThis.addEventListener?.('resize', look);
+    return () => globalThis.removeEventListener?.('resize', look);
+  }, [prefs]);
   const set = (panel, width) => {
-    // Another tab of the browser can have changed the others.
-    const next = { ...read(store), [panel]: width };
-    try { store.setItem(KEPT, JSON.stringify(next)); } catch { /* then until the page closes */ }
-    setWidths({ ...widths, [panel]: width });
+    const next = { ...widths, [panel]: width };
+    prefs.setItem(KEPT, JSON.stringify([[screen, next], ...readAll(prefs).filter(([its]) => its !== screen)].slice(0, SCREENS)));
+    setNow({ screen, widths: next });
   };
   return { set, style: Object.fromEntries(Object.entries(widths).map(([panel, width]) => [variable(panel), `${width}px`])) };
 }
