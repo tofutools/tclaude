@@ -390,9 +390,9 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     const { row: first, dayLine } = rowAt(box, edge + (isAway() ? under() : 0));
     place.current = { atEnd, id: first?.dataset.post || '', top: first ? first.getBoundingClientRect().top - edge : 0, at: box.scrollTop };
     if (atEnd) setNewer(false);
-    // The post above a thread's answers is none of the feed's.
+    // The post above a thread's answers says its time itself, and the day would lie on it.
     const { posts: all } = feed.view.peek();
-    const its = !atEnd && !dayLine && first && ([...all, open].find((post) => post?.id === first.dataset.post) || all[0]);
+    const its = !atEnd && !dayLine && first && !first.closest('.chat-first') && ([...all, open].find((post) => post?.id === first.dataset.post) || all[0]);
     setDay(its ? localDay(its.created_at) : '');
     noteLine();
     noteAnchor();
