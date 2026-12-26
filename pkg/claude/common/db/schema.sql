@@ -2923,7 +2923,7 @@ CREATE TABLE chat_posts (
 	version     INTEGER NOT NULL,
 	created_at  INTEGER NOT NULL,
 	edited_at   INTEGER,
-	deleted_at  INTEGER, source TEXT NOT NULL DEFAULT '', asks TEXT NOT NULL DEFAULT '', sent TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '', mail TEXT NOT NULL DEFAULT '',
+	deleted_at  INTEGER, source TEXT NOT NULL DEFAULT '', asks TEXT NOT NULL DEFAULT '', sent TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '', mail TEXT NOT NULL DEFAULT '', choices TEXT NOT NULL DEFAULT '', pick TEXT NOT NULL DEFAULT '',
 	UNIQUE(channel_id, seq)
 ) STRICT;
 
@@ -2953,6 +2953,10 @@ END;
 CREATE INDEX idx_chat_posts_new ON chat_posts(channel_id, seq, author, deleted_at, source, root_id, id);
 
 CREATE INDEX idx_chat_posts_time ON chat_posts(channel_id, created_at, seq);
+
+CREATE INDEX idx_chat_posts_asks ON chat_posts(root_id, seq) WHERE asks <> '';
+
+CREATE INDEX idx_chat_posts_picks ON chat_posts(root_id, seq) WHERE pick <> '';
 
 CREATE TABLE chat_threads (
 	root_id    TEXT PRIMARY KEY REFERENCES chat_posts(id) ON DELETE CASCADE,

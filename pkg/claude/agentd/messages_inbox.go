@@ -166,7 +166,8 @@ func messageInlineText(m *db.AgentMessage) (string, bool) {
 	if limit <= 0 || m.Subject == db.StartupContextSubject || strings.TrimSpace(m.Body) == "" {
 		return "", false
 	}
-	if !pasteSafeLine(m.Subject) || !pasteSafe(m.Body) {
+	body := m.Body + mailOptionLines(m)
+	if !pasteSafeLine(m.Subject) || !pasteSafe(body) {
 		return "", false
 	}
 	attachments, err := db.ListAgentMessageAttachments(m.ID)
@@ -204,7 +205,7 @@ func messageInlineText(m *db.AgentMessage) (string, bool) {
 	if m.Subject != "" {
 		fmt.Fprintf(&b, "; subject: %s", m.Subject)
 	}
-	fmt.Fprintf(&b, "] %s", m.Body)
+	fmt.Fprintf(&b, "] %s", body)
 	if len(attachments) > 0 {
 		fmt.Fprintf(&b, " Attachments (save with `tclaude agent inbox attachment %d`):", m.ID)
 		for _, a := range attachments {
@@ -498,6 +499,7 @@ func handleMessageByID(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	m.Body += mailOptionLines(m)
 	fillChatWake(m)
 	groupName := ""
 	if g, _ := groupByID(m.GroupID); g != nil {

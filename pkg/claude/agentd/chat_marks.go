@@ -172,7 +172,7 @@ func handleChatUnread(w http.ResponseWriter, r *http.Request, by chatCaller) {
 			writeChatError(w, err)
 			return
 		}
-		views, err := chatPostViews([]*db.ChatPost{p})
+		views, err := chatPostViews(by, []*db.ChatPost{p})
 		if err != nil {
 			writeChatError(w, err)
 			return

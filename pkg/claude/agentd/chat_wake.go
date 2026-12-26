@@ -290,7 +290,7 @@ func (m *chatWakeMessage) text() (string, error) {
 			b.WriteString("(deleted)")
 			continue
 		}
-		b.WriteString(p.Body)
+		b.WriteString(p.Body + chatOptionLines(p, m.agent, p.ChannelID))
 		if len(files[p.ID]) > 0 {
 			var names []string
 			for _, f := range files[p.ID] {

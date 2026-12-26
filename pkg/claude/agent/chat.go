@@ -136,6 +136,9 @@ type chatPost struct {
 	Mentions []chatNamed `json:"mentions,omitempty"`
 	Files    []chatFile  `json:"files,omitempty"`
 	State    *chatThread `json:"state,omitempty"`
+	// Choices are on a question that gives options, Pick on an answer that picks.
+	Choices *chatChoices `json:"choices,omitempty"`
+	Pick    *chatPick    `json:"pick,omitempty"`
 	// inThread: say which thread it is in.
 	inThread bool
 }
@@ -218,7 +221,11 @@ func runMessageChat(p *messageParams, body string, stdout, stderr io.Writer) (rc
 		return rcInvalidArg, true
 	}
 	payload := map[string]any{"channel": p.Target, "body": body, "key": key, "thread": p.Thread, "ask": p.Ask, "done": p.Done}
-	var err error
+	err := p.addChoices(payload)
+	if err != nil {
+		fmt.Fprintf(stderr, "Error: %v\n", err)
+		return rcInvalidArg, true
+	}
 	if len(p.Attach) == 0 {
 		err = DaemonRequest(http.MethodPost, "/v1/chat/posts", payload, &post, DaemonOpts{})
 	} else {
@@ -707,6 +714,7 @@ func printChatPost(stdout io.Writer, p chatPost) {
 			fmt.Fprintln(stdout, strings.TrimRight("  "+text, " "))
 		}
 	}
+	printChoices(stdout, p)
 	if p.Cut {
 		fmt.Fprintln(stdout, "  (cut: the whole message is in the mailbox)")
 	}
