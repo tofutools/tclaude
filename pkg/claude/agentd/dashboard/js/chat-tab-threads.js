@@ -158,7 +158,7 @@ function ThreadRow({ row, done, confirm, channels, onOpen }) {
   const facts = [nameOf(channel), first.author === OPERATOR ? 'you' : authorName(first), replies > 0 && `${replies} ${replies === 1 ? 'reply' : 'replies'}`,
     done && !row.moved && by && `marked done by ${by}`].filter(Boolean).join(' · ');
   const tag = row.moved === 'gone' ? (confirm ? 'no longer to confirm' : 'no longer here') : row.moved ? (done ? 'opened again' : 'done') : ['you', 'other', 'proposed'].includes(status.kind) ? status.text : '';
-  return html`<${FoundRow} class="chat-hit chat-thread-row" data-thread=${row.thread} to=${chatLocation(channel.id, row.thread)} what=${{ channel: channel.id, thread: row.thread }} onOpen=${onOpen}>
+  return html`<${FoundRow} draggable=${false} class="chat-hit chat-thread-row" data-thread=${row.thread} to=${chatLocation(channel.id, row.thread)} what=${{ channel: channel.id, thread: row.thread }} onOpen=${onOpen}>
     <${Avatar} post=${first} />
     <span class="chat-hit-text">
       <span class="chat-thread-line"><span class=${`chat-thread-title${news.named ? ' chat-thread-new' : ''}`}><${ChannelNames} text=${postLine(first)} channels=${first.channels} row /></span><time datetime=${row.at}>${when(row.at)}</time></span>

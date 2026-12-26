@@ -384,10 +384,11 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     // unread marks a post of what is open, and what follows it, as not read. It
     // stays so until that is opened again, whatever comes meanwhile.
     async unread(post) {
-      const { channel } = open.peek();
+      const { channel, thread } = open.peek();
       const of = post.thread || channel;
       const last = channelFeed.peek()?.view.peek().channel?.last_seq || post.seq;
-      held.add(of);
+      // One that is not open is read as any other when it is opened.
+      if (of === channel || of === thread) held.add(of);
       try {
         await api.read({ post: post.id, unread: true });
       } catch (error) {

@@ -1,0 +1,143 @@
+// chat-tab-post-menu.js -- what one can do with a post or its thread. There is one list of
+// it: the buttons on a post's bottom line are some of its entries, a right-click opens it as
+// a menu, and on the phone it is the sheet of a post that is held (phone-chat-sheets.js).
+
+import { h } from 'preact';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import htm from 'htm';
+import { signal } from '@preact/signals';
+import { placeFor } from './chat-tab-place.js';
+import { canDelete, canEdit, canWrite, chatLocation, needsYou } from './chat-tab-model.js';
+import { canPropose, proposing } from './chat-tab-propose.js';
+import { muteText } from './chat-tab-mute.js';
+import { creating, isThread, linking } from './chat-tab-tasks.js';
+import { useDismissablePopover } from './hover-popover.js';
+import { writeClipboard } from './insecure-origin.js';
+import { toPath } from './nav-history-core.js';
+import { Menu, MenuItem, MenuSep } from './ui-components.js';
+
+const html = htm.bind(h);
+
+async function copy(text, what, notify) {
+  try {
+    if (await writeClipboard(text) === false) throw new Error('the clipboard is not available here');
+    notify(`${what} copied`, false);
+  } catch (error) {
+    notify(`Not copied: ${error.message}`, true);
+  }
+}
+const link = (channel, post) => new URL(toPath(chatLocation(channel, post)), globalThis.location.href).href;
+
+// asked is the post that the menu says is to be changed: { id, pane }, as a thread's first
+// post can be in both panes.
+export const asked = signal(null);
+
+// postEntries are what a post offers, in their order, with a new part where the menu has a
+// line. onThread opens its thread and is there in a channel, writing where the operator can
+// write, react and edit where these are possible. onMute opens the form, and mute is the
+// thread's now. unread is the post from which on Mark unread counts. An entry with bar is one of the buttons too: its words there, and its sign.
+export function postEntries({ post, channel, onThread, writing, actions, edit, react, mute = null, onMute = null, unread = post }) {
+  const { notify } = actions || {};
+  const done = !!post.state?.done;
+  const first = !post.thread;
+  const there = !post.deleted_at;
+  return [[
+    onThread && (there || post.state) && { key: 'thread', icon: '💬', label: isThread(post.state) ? 'Open the thread' : 'Answer in thread', run: () => onThread(post.id),
+      bar: !isThread(post.state) && { words: 'Thread', title: 'Open the thread of this post', class: 'chat-post-reply' } },
+    writing && there && react && { key: 'react', icon: '☺', label: 'React…', run: (from) => react(post, from), bar: { words: 'Add a reaction', class: 'chat-post-react' } },
+  ], [
+    first && onMute && mute && { key: 'unmute', icon: '🔔', label: 'Unmute', run: () => actions.unmute({ kind: 'thread', id: post.id, name: 'The thread' }) },
+    first && onMute && { key: 'mute', icon: '🔕', label: mute ? `${muteText(mute)}…` : 'Mute…', run: () => onMute(post.id) },
+    writing && onThread && canPropose(post) && { key: 'propose', icon: '✓', label: 'I think it’s done', run: () => { proposing.value = post.id; onThread(post.id); },
+      bar: { words: 'I think it’s done', sign: 'Done?', title: 'I think it’s done: whoever began it confirms, or says what is missing' } },
+    writing && first && (there || post.state) && { key: 'done', icon: done ? '↺' : '✓', label: done ? 'Reopen' : 'Mark done', run: () => actions.setDone(post.id, !done),
+      bar: onThread && { words: done ? 'Reopen' : 'Mark done', title: done ? 'Open the thread again' : 'Mark done: the post becomes one line here' } },
+    channel && !channel.along && there && { key: 'unread', icon: '●', label: 'Mark unread', run: () => actions.markUnread(unread) },
+  ], [
+    writing && first && there && { key: 'task', icon: '☑', label: 'Link a task', run: () => { linking.value = post; }, bar: onThread && { words: 'Link a task', title: 'Link a task of the board' } },
+    writing && first && there && { key: 'new-task', icon: '＋', label: 'New task', run: () => { creating.value = post; } },
+  ], [
+    post.body && there && { key: 'copy', icon: '⧉', label: 'Copy text', run: () => copy(post.body, 'Text', notify) },
+    channel && { key: 'link', icon: '🔗', label: 'Copy link', run: () => copy(link(channel.id, post.thread || post.id), 'Link', notify) },
+  ], [
+    writing && edit && canEdit(post) && { key: 'edit', icon: '✎', label: 'Edit', run: () => edit(post), bar: { words: 'Edit' } },
+    writing && canDelete(post) && { key: 'delete', icon: '🗑', label: 'Delete…', danger: true, run: () => actions.remove(post), bar: { words: 'Delete' } },
+  ]].map((part) => part.filter(Boolean)).filter((part) => part.length);
+}
+
+// threadPost is a row of the Threads page as the first post of its thread. One that is gone
+// has none, and one that went to the other list meanwhile is what it is there.
+export const threadPost = (row) => (row && row.moved !== 'gone' ? { ...row.first, id: row.thread, channel_id: row.channel.id, board: row.channel.group || '', state: { ...row, done: row.moved === 'other' ? !row.done : row.done } } : null);
+
+// What has a menu of the browser's own that is wanted, also in a post.
+const OWN = 'a[href]:not(.chat-thread-row), img, video, audio, input, textarea, .chat-file, .file-link, .cm-editor, .chat-edit, [role="dialog"]';
+
+// postRowOf is the post, the done line or the thread's row that an element is in, or null.
+export function postRowOf(element) {
+  if (!element?.closest || element.closest(OWN)) return null;
+  return element.closest('.chat-thread-row, .chat-post[data-post]');
+}
+
+// postMenu are the entries for a row of the page: a post in the channel or in its thread, a
+// done line, or a thread of the Threads page: { post, parts }. open(where) goes to a thread, and edit(post, pane)
+// changes a post. Without such a post there are no parts.
+export function postMenu({ row, state, opened, threadView, channelPosts, writing, actions, open, onMute, edit }) {
+  const { mutes, channels } = state.list.peek();
+  const entries = (post, channel, may, more) => {
+    if (!post || !channel) return { parts: [] };
+    const { along } = channel;
+    return { post, parts: postEntries({ post, channel, writing: may ? writing : null, actions, react: writing.reactions?.open, mute: mutes?.threads.find((one) => one.thread === post.id), onMute: along ? null : onMute, ...more }) };
+  };
+  if (row.matches('.chat-thread-row')) {
+    const listed = state.threads.view.peek().rows.find((one) => one.thread === row.dataset.thread);
+    const post = threadPost(listed);
+    const channel = post && channels.find((one) => one.id === post.channel_id);
+    // What can be seen only there is done there.
+    return entries(post, channel, canWrite(channel), { react: null, unread: listed?.last ? { ...listed.last, thread: listed.thread, seq: listed.last_seq } : post, onThread: (thread) => { state.threads.last = thread; open({ channel: post.channel_id, thread }); } });
+  }
+  const id = row.dataset.post;
+  if (row.closest('.chat-thread-pane')) {
+    const { first, posts, channel: read } = threadView || {};
+    const channel = opened || read;
+    // What waits for the operator they can answer, wherever it is.
+    const along = opened?.along || '';
+    const may = canWrite(channel && { ...channel, along: needsYou(first?.state) && along !== 'direct' ? '' : along });
+    return entries(first?.id === id ? first : posts?.find((one) => one.id === id), channel, may, { onThread: null, edit: (post) => edit(post, 'thread') });
+  }
+  return entries(channelPosts?.find((one) => one.id === id), opened, canWrite(opened), { edit: (post) => edit(post, 'channel'), onThread: (thread) => open({ channel: opened.id, thread }) });
+}
+
+// PostMenu is the menu, at a place in the window. from is the row it was opened on.
+export function PostMenu({ parts, at, from, onClose }) {
+  const root = useRef(null);
+  const [place, setPlace] = useState(null);
+  const [had] = useState(() => globalThis.document.activeElement);
+  const items = () => [...root.current.querySelectorAll('[role="menuitem"]')];
+  useLayoutEffect(() => { setPlace(placeFor(root.current, at)); }, []);
+  // Not before it is placed: what is hidden takes no focus.
+  useEffect(() => { if (place) items()[0]?.focus({ preventScroll: true }); }, [!!place]);
+  const giveBack = () => {
+    const back = had?.isConnected && had !== globalThis.document.body ? had : from.matches('a') ? from : from.closest('.chat-scroll');
+    back?.focus?.({ preventScroll: true });
+  };
+  const close = (why) => {
+    if (why === 'away') return;
+    if (why !== 'outside') giveBack();
+    onClose();
+  };
+  useDismissablePopover(root, true, close);
+  const onKeyDown = (event) => {
+    if (event.key === 'Tab') { event.preventDefault(); close(); return; }
+    const all = items();
+    const now = all.indexOf(globalThis.document.activeElement);
+    const next = { ArrowDown: (now + 1) % all.length, ArrowUp: (now < 1 ? all.length : now) - 1, Home: 0, End: all.length - 1 }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    all[next].focus();
+  };
+  const run = (item) => () => { close(); void item.run(from.querySelector('.chat-post-foot') || from); };
+  return html`<div ref=${root} class="chat-post-menu ui-popover" style=${place ? `left:${place.left}px;top:${place.top}px` : 'visibility:hidden'} onKeyDown=${onKeyDown}>
+    <${Menu} size="sm" aria-label="Post">${parts.map((part, index) => html`${index > 0 && html`<${MenuSep} />`}
+      ${part.map((item) => html`<${MenuItem} key=${item.key} danger=${item.danger} onClick=${run(item)}>${item.label}<//>`)}`)}<//>
+  </div>`;
+}
