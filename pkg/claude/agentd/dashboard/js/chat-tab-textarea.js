@@ -1,6 +1,7 @@
 // chat-tab-textarea.js -- the text field of the chat, for a new post and for
 // one that is changed: Enter sends (not on a phone), Shift+Enter starts a line, and @ offers the
-// names that fit what is typed after it, # those of channels.
+// names that fit what is typed after it, # those of channels. While they are offered Enter
+// takes the marked one, and the next Enter sends.
 
 import { h } from 'preact';
 import { useContext, useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -20,19 +21,22 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
   const input = useRef(null);
   const caret = useRef(null); // where to put it after a name was written
   const [query, setQuery] = useState(null);
-  const [active, setActive] = useState(0);
+  const [marked, setMarked] = useState(null); // the row the operator went to
   const names = useContext(NamesContext);
   const list = useRef(null);
   const choices = !query || readOnly ? [] : query.sign === '#' ? channelChoices([...names.all.values()], names.group, query.query)
     : mentionChoices(people, query.query, names.lately());
-  const typed = active === 0 && nameIsWhole(choices, query?.query || '');
+  // Else a name that is typed whole, also when another one comes first.
+  const active = marked ?? Math.max(0, choices.findIndex((choice) => choice.text.slice(1).toLowerCase() === query.query.toLowerCase()));
+  // On a phone Enter starts a line then.
+  const startsLine = !enterSends && !marked && nameIsWhole(choices, query?.query || '');
   const listId = `${id}-names`;
 
   const look = () => {
     if (readOnly) return;
     const box = input.current;
     const next = box.selectionStart === box.selectionEnd ? nameQuery(box.value, box.selectionStart) : null;
-    if (next?.from !== query?.from || next?.query !== query?.query) setActive(0);
+    if (next?.from !== query?.from || next?.query !== query?.query) setMarked(null);
     if (next?.sign === '#' && query?.sign !== '#') void names.load();
     setQuery(next);
   };
@@ -64,7 +68,7 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
         caret.current = at + gap.length + 1;
         box.focus();
         onInput(`${before}${gap}@${value.slice(box.selectionEnd)}`);
-        setActive(0);
+        setMarked(null);
         setQuery({ sign: '@', from: at + gap.length, query: '' });
       },
     };
@@ -76,10 +80,10 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
       const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
       if (step) {
         event.preventDefault();
-        setActive((active + step + choices.length) % choices.length);
+        setMarked((active + step + choices.length) % choices.length);
         return;
       }
-      if ((event.key === 'Enter' && !event.shiftKey && !typed) || event.key === 'Tab') {
+      if ((event.key === 'Enter' && !event.shiftKey && !startsLine) || event.key === 'Tab') {
         event.preventDefault();
         choose(choices[active]);
         return;
@@ -110,7 +114,7 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
       onClick=${look} onKeyUp=${(event) => { if (/^(Arrow(Left|Right)|Home|End)$/.test(event.key)) look(); }} onBlur=${() => setQuery(null)} />
     ${choices.length > 0 && html`<ul ref=${list} class="chat-names" id=${listId} role="listbox" onMouseDown=${(event) => event.preventDefault()} aria-label=${query.sign === '#' ? 'Channels' : 'Names'}>
       ${choices.map((choice, index) => html`${choice.away && !choices[index - 1]?.away && html`<li key="away" class="chat-names-away ui-eyebrow" role="presentation">${choice.away}</li>`}<li key=${choice.id} aria-description=${choice.away || null} id=${`${listId}-${index}`} role="option" aria-selected=${index === active}
-        onMouseDown=${() => choose(choice)} onMouseMove=${() => { if (index !== active) setActive(index); }}>
+        onMouseDown=${() => choose(choice)} onMouseMove=${() => { if (index !== active) setMarked(index); }}>
         ${query.sign === '#' ? html`<span class="chat-names-sign" role="img" aria-label=${choice.private ? 'private' : 'channel'}>${choice.private ? '🔒' : '#'}</span>`
           : agents.has(choice.id) ? html`<${StatusDot} id=${choice.id} said />` : html`<span class=${choice.online ? 'online' : 'offline'} aria-hidden="true">${choice.online === undefined ? '' : choice.online ? '●' : '○'}</span>`}
         <span class="chat-names-name">${choice.name}</span>${query.sign === '@' && html`<${Signs} id=${choice.id} />`}

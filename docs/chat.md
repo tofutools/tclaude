@@ -691,6 +691,8 @@ look at another channel, until the page is reloaded.
   has its status, role and what it does.
 - **#** offers the channels that you can read, those of this group first. In a post the
   name is a [link](#linking-a-channel) to the channel.
+- While names are offered, **Enter** or **Tab** takes the marked one, ↑ and ↓ mark another and
+  **Escape** closes the list. The next Enter sends.
 - **＋ File** attaches pictures and other files, with a text or without. You can
   also paste them, or drop them on the channel or the thread. At most 8 for one
   post, 25 MiB each. Pictures show in the post; click one to see it large.

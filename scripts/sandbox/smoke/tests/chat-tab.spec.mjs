@@ -164,6 +164,18 @@ test('writing: a name from the list, a post, a change and a deletion', async ({ 
   await expect(page.getByText('This post was deleted.')).toBeVisible();
 });
 
+test('Enter takes a name that is typed whole, and the next one sends', async ({ page }) => {
+  await open(page, 'releases');
+  await field(page).pressSequentially('Only once, @payments-fix');
+  await expect(page.locator('.chat-names li')).toHaveCount(1);
+  await field(page).press('Enter');
+  await expect(page.locator('.chat-names')).toHaveCount(0);
+  await expect(field(page)).toHaveValue('Only once, @payments-fix ');
+  await field(page).press('Enter');
+  await expect(field(page)).toHaveValue('');
+  await expect(page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'Only once,' })).toHaveCount(1);
+});
+
 test('asking somebody, answering in the thread, and marking it done', async ({ page }) => {
   await open(page, 'design');
   await field(page).fill('Which blue for the button?');

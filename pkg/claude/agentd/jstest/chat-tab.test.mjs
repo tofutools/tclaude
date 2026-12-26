@@ -1001,7 +1001,7 @@ test('the agent\'s card has the whole ⚙ menu of Groups, with the groups it can
   await mounted.unmount();
 });
 
-test('# offers channels, and a whole name does not take the Enter that sends', async (t) => {
+test('# offers channels, and Enter takes a whole name before it sends', async (t) => {
   const sent = [];
   const plans = { id: 'ch_9', address: 'ch:ops/plans', kind: 'topic', group: 'ops', name: 'plans', private: true };
   const { harness, root, settle, mounted } = await setup(t, { actions: { takesFiles: false, everything: async () => [plans], retired: async () => [], send: async (draft) => { sent.push(draft.body); } } });
@@ -1016,11 +1016,58 @@ test('# offers channels, and a whole name does not take the Enter that sends', a
   await press(harness, box, 'Enter');
   assert.equal(box.value, 'see #ops/plans ');
   assert.equal(rows().length, 0);
-  await type(harness, box, 'ask @bob');
-  assert.equal(rows().length, 1);
+  for (const [text, posted] of [['ask @bob', 'ask @bob'], ['see #ops/plans', 'see #ops/plans']]) {
+    sent.length = 0;
+    await type(harness, box, text);
+    assert.equal(rows().length, 1);
+    await press(harness, box, 'Enter');
+    await settle();
+    assert.deepEqual([sent.length, rows().length, box.value], [0, 0, `${text} `]);
+    await press(harness, box, 'Enter');
+    await settle();
+    assert.deepEqual(sent, [posted]);
+  }
+  await mounted.unmount();
+});
+
+test('Enter takes the name that is typed whole, once, and the next one sends', async (t) => {
+  const { harness, mounted } = await setup(t);
+  const { ChatTextarea } = await harness.importDashboardModule('js/chat-tab-textarea.js');
+  const people = [{ id: 'agt_1', name: 'bobby' }, { id: 'agt_2', name: 'bob', away: 'Not in this channel' }];
+  const { signal } = harness.signals;
+  const text = signal('');
+  let sent = 0;
+  const Field = ({ phone }) => harness.html`<${ChatTextarea} id=${`f-${phone}`} value=${text.value} onInput=${(next) => { text.value = next; }} people=${people} onSubmit=${() => { sent += 1; }} enterSends=${!phone} label="Text" />`;
+  const own = await harness.mount(harness.html`<${Field} phone=${false} />`);
+  const box = own.container.querySelector('textarea');
+  const rows = () => own.container.querySelectorAll('[role="option"]').length;
+  await type(harness, box, '@bob');
+  assert.equal(rows(), 2);
+  assert.match(own.container.querySelector('[aria-selected="true"]').textContent, /bob(?!by)/, 'also when bobby comes first');
   await press(harness, box, 'Enter');
-  await settle();
-  assert.deepEqual(sent, ['ask @bob']);
+  assert.deepEqual([text.value, sent, rows()], ['@bob ', 0, 0]);
+  await press(harness, box, 'Enter');
+  assert.equal(sent, 1);
+  // In front of a space the pick changes nothing, and the list stays closed all the same.
+  await type(harness, box, '@bob look');
+  await harness.act(() => { box.setSelectionRange(4, 4); box.dispatchEvent(new harness.window.Event('input', { bubbles: true })); });
+  assert.equal(rows(), 2);
+  await press(harness, box, 'Enter');
+  assert.deepEqual([text.value, sent, rows()], ['@bob look', 1, 0]);
+  await press(harness, box, 'Enter');
+  assert.equal(sent, 2);
+  // A row that one went to is what Enter takes.
+  await type(harness, box, '@bob');
+  await press(harness, box, 'ArrowUp');
+  await press(harness, box, 'Enter');
+  assert.equal(text.value, '@bobby ');
+  await own.unmount();
+  const phone = await harness.mount(harness.html`<${Field} phone />`);
+  const field = phone.container.querySelector('textarea');
+  await type(harness, field, '@bob');
+  await press(harness, field, 'Enter');
+  assert.deepEqual([text.value, sent], ['@bob', 2], 'on a phone Enter is left to start a line');
+  await phone.unmount();
   await mounted.unmount();
 });
 
