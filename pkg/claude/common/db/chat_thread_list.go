@@ -1,0 +1,137 @@
+package db
+
+import (
+	"database/sql"
+	"encoding/json"
+	"math"
+	"regexp"
+	"strconv"
+)
+
+// The lists of open and done threads. chat_threads.listed_at is a thread's place in
+// them: an open one goes by its last answer, or by the question when it has none, a done
+// one by when it was marked. It is 0 for one with nothing left to show.
+
+// chatThreadListed sets listed_at after a change of the thread. Migration 369 has the same
+// rule for the threads from before.
+const chatThreadListed = `UPDATE chat_threads SET listed_at = CASE
+	WHEN replies = 0 AND NOT EXISTS (SELECT 1 FROM chat_posts r WHERE r.id = chat_threads.root_id AND r.deleted_at IS NULL) THEN 0
+	WHEN state = 'done' THEN updated_at
+	ELSE COALESCE((SELECT l.created_at FROM chat_posts l WHERE l.channel_id = chat_threads.channel_id AND l.seq = chat_threads.last_seq),
+		(SELECT r.created_at FROM chat_posts r WHERE r.id = chat_threads.root_id), 0)
+	END WHERE root_id = ?`
+
+func listChatThreadTx(tx *sql.Tx, root string) error {
+	_, err := tx.Exec(chatThreadListed, root)
+	return err
+}
+
+// ChatThreadPage asks for a page of threads, the newest first.
+type ChatThreadPage struct {
+	// Channels are the ids of those to look in.
+	Channels []string
+	Done     bool
+	// Before is ListedThread.Mark of the last one on the page before, "" for the first page.
+	Before string
+	Limit  int
+}
+
+type ListedThread struct {
+	ChatThread
+	First *ChatPost
+	// Last is the newest answer, nil without one.
+	Last *ChatPost
+}
+
+// Mark is where the next page goes on after this thread.
+func (t ListedThread) Mark() string {
+	return strconv.FormatInt(t.ListedAt.UnixNano(), 10) + "." + t.RootID
+}
+
+var chatThreadMark = regexp.MustCompile(`^([0-9]{1,18}|[0-8][0-9]{18})\.(po_[0-9a-z]+)$`)
+
+const chatThreadListQuery = `SELECT t.root_id FROM json_each(?1) c CROSS JOIN chat_threads t ON t.channel_id = c.value AND t.state = ?2
+	WHERE t.listed_at > 0 AND (t.listed_at, t.root_id) < (?3, ?4) ORDER BY t.listed_at DESC, t.root_id DESC LIMIT ?5`
+
+// ListChatThreads returns a page of threads, and whether there are more.
+func ListChatThreads(in ChatThreadPage) (out []ListedThread, more bool, err error) {
+	if in.Limit <= 0 {
+		return nil, false, chatInvalid("a page needs a limit")
+	}
+	at, root := int64(math.MaxInt64), ""
+	if in.Before != "" {
+		m := chatThreadMark.FindStringSubmatch(in.Before)
+		if m == nil {
+			return nil, false, chatInvalid("before takes what the page before gave as next")
+		}
+		root = m[2]
+		if at, err = strconv.ParseInt(m[1], 10, 64); err != nil {
+			return nil, false, err
+		}
+	}
+	d, err := Open()
+	if err != nil {
+		return nil, false, err
+	}
+	state := "open"
+	if in.Done {
+		state = "done"
+	}
+	channels, err := json.Marshal(in.Channels)
+	if err != nil {
+		return nil, false, err
+	}
+	roots, err := queryRows(d, func(s rowScanner) (id string, err error) { return id, s.Scan(&id) },
+		chatThreadListQuery, string(channels), state, at, root, in.Limit+1)
+	if err != nil {
+		return nil, false, err
+	}
+	if more = len(roots) > in.Limit; more {
+		roots = roots[:in.Limit]
+	}
+	if len(roots) == 0 {
+		return nil, false, nil
+	}
+	among, err := json.Marshal(roots)
+	if err != nil {
+		return nil, false, err
+	}
+	threads, err := queryRows(d, scanChatThread, chatThreadSelect+` WHERE t.root_id IN (SELECT value FROM json_each(?))
+		ORDER BY t.listed_at DESC, t.root_id DESC`, string(among))
+	if err != nil {
+		return nil, false, err
+	}
+	posts, err := queryRows(d, scanChatPost, chatPostSelect+` WHERE p.id IN (SELECT value FROM json_each(?1))
+		OR p.id IN (SELECT l.id FROM json_each(?1) j CROSS JOIN chat_threads t ON t.root_id = j.value
+			CROSS JOIN chat_posts l ON l.channel_id = t.channel_id AND l.seq = t.last_seq WHERE t.replies > 0)`, string(among))
+	if err != nil {
+		return nil, false, err
+	}
+	first, last := map[string]*ChatPost{}, map[string]*ChatPost{}
+	for _, p := range posts {
+		if p.RootID == "" {
+			first[p.ID] = p
+		} else {
+			last[p.RootID] = p
+		}
+	}
+	for _, t := range threads {
+		if first[t.RootID] != nil {
+			out = append(out, ListedThread{ChatThread: t, First: first[t.RootID], Last: last[t.RootID]})
+		}
+	}
+	return out, more, nil
+}
+
+// ListChatOperatorChannels returns the ids of the channels that the operator is in, with
+// along also of those that they only read along; read-only ones too.
+func ListChatOperatorChannels(along bool) ([]string, error) {
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	return queryRows(d, func(s rowScanner) (id string, err error) { return id, s.Scan(&id) }, `
+		SELECT c.id FROM chat_channels c WHERE c.last_seq > 0 AND (?1 OR
+			NOT EXISTS (SELECT 1 FROM chat_read r WHERE r.participant = ?2 AND r.channel_id = c.id AND r.root_id = '' AND r.follows = ?3)
+			AND (c.private = 0 OR EXISTS (SELECT 1 FROM chat_members m WHERE m.channel_id = c.id AND m.participant = ?2)))`, along, ChatOperator, chatLeft)
+}

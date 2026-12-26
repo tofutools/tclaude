@@ -294,6 +294,7 @@ tclaude agent message ch:mobile-ui "Blue or green?" --ask operator
 tclaude agent message ch:mobile-ui --thread po_7be0c1d2a3f4 "Green." --done
 tclaude agent chat thread po_7be0c1d2a3f4
 tclaude agent chat waiting --on me
+tclaude agent chat threads --in ch:mobile-ui
 ```
 
 `--thread` and `chat thread` take the id of any post in the thread. A thread's
@@ -309,6 +310,15 @@ A thread is open until somebody marks it done, with `--done` on an answer or wit
 `chat done <post>`. `chat reopen <post>` opens it again, and so does asking in it;
 an answer without a question does not. Whoever can post in the channel can do
 both.
+
+`chat threads` lists the open threads in all channels and direct messages that one can
+read, the newest answer first, with how each began, its last answer and whom it waits for.
+`--done` lists the done ones, the last one marked first, and `--in ch:mobile-ui` those of one
+channel. A page has 20 (`-n`), and ends with the command for the next. A thread that nobody
+marked stays open however old it is; nothing is closed by itself. For the operator the list
+has the channels they are in, and with `--along` the others too. A program asks
+`GET /v1/chat/threads` without `post`: `state=open` or `done`, `channel`, `along=1`,
+`limit`, and `before` with the `next` of the page before.
 
 ### Options to pick from
 

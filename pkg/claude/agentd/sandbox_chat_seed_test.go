@@ -61,6 +61,9 @@ func seedSandboxChat(s *sandboxSeeder) {
 		if _, err := d.Exec(`UPDATE chat_posts SET created_at = ? WHERE id = ?`, at.UTC().UnixNano(), id); err != nil {
 			s.t.Fatalf("chat: %v", err)
 		}
+		if _, err := d.Exec(`UPDATE chat_threads SET listed_at = ?1 WHERE root_id = (SELECT COALESCE(root_id, id) FROM chat_posts WHERE id = ?2)`, at.UTC().UnixNano(), id); err != nil {
+			s.t.Fatalf("chat: %v", err)
+		}
 		at = at.Add(4 * time.Minute)
 		return id
 	}
