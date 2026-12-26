@@ -125,9 +125,9 @@ export function Ref({ thing, words = null, line = false }) {
   const more = line && thing.kind === 'task' && html`${thing.assignee && html`<small class="chat-ref-who">${thing.assignee.name}</small>`}${thing.pr && html`<small>PR #${thing.pr.number}${thing.pr.state ? `, ${thing.pr.state}` : ''}</small>`}`;
   // An agent has its own card, on a click, and a channel's is on a right-click, as elsewhere.
   const card = thing.kind === 'agent' ? cardFor(thing.id, thing.name, { click: true }) : thing.kind === 'channel' ? cardFor(thing.id, thing.name) : null;
-  const peek = card ? {} : { onPointerMove: (event) => { if (restsOn(event)) context?.peek?.(thing, event.currentTarget); }, onMouseLeave: () => context?.peek?.(null), onFocus: (event) => { if (event.currentTarget.matches(':focus-visible')) context?.peek?.(thing, event.currentTarget); }, onBlur: () => context?.peek?.(null) };
+  const peek = card ? {} : { onPointerMove: (event) => { if (restsOn(event)) context?.peek?.(thing, event.currentTarget); }, onMouseLeave: () => context?.peek?.(null), onFocus: (event) => { if (event.currentTarget.matches(':focus-visible')) context?.peek?.(thing, event.currentTarget, true); }, onBlur: () => context?.peek?.(null) };
   return html`<button data-ui-exempt type="button" ...${card} ...${peek} class=${`chat-ref${words ? ' chat-ref-words' : ''}${line ? ' chat-ref-line' : ''}`} data-ref=${thing.id} title=${thing.id} disabled=${!context?.open}
-    onClick=${(event) => { if (thing.kind === 'agent') return; event.stopPropagation(); context.peek?.(null); context.open(thing); }}>${inside}${more}</button>`;
+    onClick=${(event) => { if (thing.kind === 'agent') return; event.stopPropagation(); context.closeCard?.(); context.open(thing); }}>${inside}${more}</button>`;
 }
 
 // RefById is it for an id in a text; until the daemon has answered it is the bare id.
@@ -189,7 +189,7 @@ const WAIT_CARD_MS = 300;
 // state of a pull request, is asked for now and then while the page is seen.
 export function useRefs(state, find) {
   const hover = useHoverCard(WAIT_CARD_MS);
-  const value = useMemo(() => (state.refs ? { refs: state.refs, find, open: (thing) => openRef(thing, state.show), peek: (thing, from = null) => (thing ? hover.rest(from, thing.id, () => ({ thing })) : hover.leave()) } : null), [state]);
+  const value = useMemo(() => (state.refs ? { refs: state.refs, find, open: (thing) => openRef(thing, state.show), closeCard: () => hover.close(), peek: (thing, from = null, byKeyboard = false) => (thing ? hover[byKeyboard ? 'focus' : 'rest'](from, from, () => ({ thing })) : hover.leave()) } : null), [state]);
   useEffect(() => {
     if (!state.refs) return undefined;
     const timer = globalThis.setInterval(() => { if (state.here()) state.refs.changed({ all: true }); }, AGAIN_MS);

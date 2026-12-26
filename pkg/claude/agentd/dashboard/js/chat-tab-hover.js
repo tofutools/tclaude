@@ -13,20 +13,26 @@ const OTHERWISE = ['pointerdown', 'scroll', 'keydown'];
 export const restsOn = (event) => event.pointerType === 'mouse' && !event.buttons;
 
 // useHoverCard is one such card: { key, from, n, pinned, ...make() }, or null.
-//   rest(from, key, make)  the pointer is on `from`; make() is asked when the card comes
+//   rest(from, key, make)  the pointer is on `from`; make() is asked when the card comes.
+//                          An open card with the same key stays where it is
+//   focus(from, key, make) the keyboard is on it: that may scroll it into view
 //   leave()                it is there no more
+//   close()                it goes, and does not come back while the pointer stays there
 //   open(from, key, what)  at once, and until close(): a click
 //   pin()                  the card stays, as one that a click opened
 //   hold                   handlers for the card: it stays while the pointer is on it
 export function useHoverCard(wait) {
   const [card, setCard] = useState(null);
-  const now = useRef({ card: null, waits: null, leaving: false, n: 0 }).current;
+  const now = useRef({ card: null, waits: null, leaving: false, done: null, n: 0 }).current;
   const grace = useLeaveGrace(() => hover.gone());
   const hover = useMemo(() => {
     const { document } = globalThis;
     const show = (next) => { now.card = next; now.leaving = false; setCard(next); };
-    const forget = () => {
+    // done is what the pointer is still on and has had its card, or was pressed.
+    const finish = (from) => { now.done = from?.matches(':hover') ? from : null; };
+    const forget = (event) => {
       if (!now.waits) return;
+      if (event && event.type !== 'scroll') finish(now.waits.from);
       globalThis.clearTimeout(now.waits.timer);
       for (const what of OTHERWISE) document.removeEventListener(what, forget, true);
       now.waits = null;
@@ -43,30 +49,36 @@ export function useHoverCard(wait) {
       now.n += 1;
       show({ ...what, key, from, pinned, n: now.n });
     };
+    const begin = (from, key, make, byPointer) => {
+      if (now.card?.pinned) return;
+      if (now.card?.key === key) { forget(); stay(); return; }
+      if (now.waits?.from === from) return;
+      forget();
+      now.waits = { from, timer: globalThis.setTimeout(() => {
+        forget();
+        const what = from.isConnected && make();
+        if (what) open(from, key, what, false);
+      }, wait) };
+      if (byPointer) for (const what of OTHERWISE) document.addEventListener(what, forget, true);
+    };
     return {
       open,
-      forget,
-      leave: () => { forget(); go(); },
+      forget: () => forget(),
+      leave: () => { now.done = null; forget(); go(); },
       // The one that was left goes, not the wait for the next.
       gone: () => show(null),
       // With its n only that one: another may have opened meanwhile.
-      close: (n = 0) => { if (n && now.card?.n !== n) return; forget(); grace.cancel(); show(null); },
+      close: (n = 0) => { if (n && now.card?.n !== n) return; const from = (now.card || now.waits)?.from; if (from) finish(from); forget(); grace.cancel(); show(null); },
       pin: () => { if (now.card && !now.card.pinned) { grace.cancel(); show({ ...now.card, pinned: true }); } },
       rest: (from, key, make) => {
-        if (now.card?.pinned) return;
-        if (now.card?.key === key) { forget(); stay(); return; }
-        if (now.waits?.from === from) return;
-        forget();
-        now.waits = { from, timer: globalThis.setTimeout(() => {
-          forget();
-          const what = from.isConnected && make();
-          if (what) open(from, key, what, false);
-        }, wait) };
-        for (const what of OTHERWISE) document.addEventListener(what, forget, true);
+        if (now.done === from) return;
+        now.done = null;
+        begin(from, key, make, true);
       },
+      focus: (from, key, make) => begin(from, key, make, false),
       hold: { onMouseEnter: stay, onMouseLeave: go },
     };
   }, []);
-  useEffect(() => hover.forget, []);
+  useEffect(() => () => hover.forget(), []);
   return { ...hover, card };
 }

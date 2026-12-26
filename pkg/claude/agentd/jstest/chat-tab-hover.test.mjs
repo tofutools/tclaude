@@ -56,6 +56,30 @@ test('a press, a page that scrolls and a key end the wait', async (t) => {
   assert.equal(s.restsOn({ pointerType: 'touch', buttons: 0 }), false);
 });
 
+test('one that was closed or pressed does not come back until the pointer has left', async (t) => {
+  const s = await setup(t);
+  s.a.matches = (what) => what === ':hover'; // the pointer stays on it
+  const rest = () => s.act(() => s.cards.rest(s.a, 'ann', () => ({ name: 'ann' })));
+  await rest(); await s.tick(600);
+  await s.act(() => s.cards.close()); await rest(); await s.tick(5000);
+  assert.equal(s.shown(), '');
+  await s.act(() => s.cards.leave()); await rest();
+  await s.act(() => s.harness.document.dispatchEvent(new s.harness.window.Event('pointerdown')));
+  await s.act(() => s.cards.close()); // the click after the press
+  await rest(); await s.tick(5000);
+  assert.equal(s.shown(), '');
+  await s.act(() => s.cards.leave()); await rest(); await s.tick(600);
+  assert.equal(s.shown(), 'ann');
+});
+
+test('by keyboard it comes though the page scrolls to it', async (t) => {
+  const s = await setup(t);
+  await s.act(() => s.cards.focus(s.a, 'ann', () => ({ name: 'ann' })));
+  await s.act(() => s.harness.document.dispatchEvent(new s.harness.window.Event('scroll')));
+  await s.tick(600);
+  assert.equal(s.shown(), 'ann');
+});
+
 test('one that was opened or pressed stays, whatever the pointer does', async (t) => {
   const s = await setup(t);
   await s.act(() => s.cards.open(s.a, 'ann', { name: 'ann' }));

@@ -104,7 +104,7 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
     if (of && at) cards.open(from, from.dataset.card, { of, at });
     return of;
   };
-  const events = useMemo(() => ({ ...cardEvents((from, at) => latest.current(from, at)), ...hoverEvents((from, id, place) => cards.rest(from, id, () => ({ of: latest.current(from), at: place() })), cards.leave) }), []);
+  const events = useMemo(() => ({ ...cardEvents((from, at) => latest.current(from, at)), ...hoverEvents((from, id, place) => cards.rest(from, `${id} ${from.closest('[data-post]')?.dataset.post || ''}`, () => ({ of: latest.current(from), at: place() })), cards.leave) }), []);
   const clickOpens = !!snapshot.value?.chat?.click_opens_thread;
   const onPostClick = usePostClicks(clickOpens);
   // Whoever was invited is taken out from where the members are.
