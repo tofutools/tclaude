@@ -24,7 +24,7 @@
 // where it was. "…" entries go through the desktop's row action handler and
 // its own confirm; Interrupt goes without one (it stops the agent's turn, and
 // the agent carries on from there). Clone, export, snapshot, sandbox,
-// permissions, schedule, fast mode and the remote control switch stay on the
+// schedule, fast mode and the remote control switch stay on the
 // desktop.
 // It reads the agent live from the snapshot, so a state change while it is
 // open shows, and an agent that goes away says so.
@@ -161,7 +161,7 @@ export const factText = (fact) => fact.parts.map((part) => part.text).join(' · 
 // { quick: [...], session: [...] | null, agent: [...], retire, note }. Each
 // entry is { key, label, sub?, disabled?, href? }. here: the menu is opened
 // from the agent's own terminal, which it then does not offer.
-export function menuModel(row, group, snapshot, { here = false, selectText = false, diagnostics = false } = {}) {
+export function menuModel(row, group, snapshot, { owners = [], here = false, selectText = false, diagnostics = false } = {}) {
   const online = row.online;
   const quick = [
     online && here && selectText
@@ -191,6 +191,8 @@ export function menuModel(row, group, snapshot, { here = false, selectText = fal
     ...(group?.group ? [{ key: 'rename', label: 'Rename…' }] : []),
     ...(online && runsHere ? [{ key: 'reincarnate', label: 'Reincarnate…', sub: 'A fresh successor with the same identity' }] : []),
     ...(row.member?.agent_id ? [{ key: 'grant', label: 'Grant sudo…' }] : []),
+    ...owners.map(({ name, owner }) => ({ key: `owner:${name}`, label: owner ? `Revoke owner of ${name}…` : `Make owner of ${name}`, owner: name, act: owner ? 'revoke-owner' : 'grant-owner' })),
+    ...(row.conv ? [{ key: 'permissions', label: 'Permissions…' }] : []),
     { key: 'copy-name', label: 'Copy name' },
     // In its own terminal: the Diagnostics overlay, on this device.
     ...(here ? [{ key: 'diagnostics', label: diagnostics ? 'Hide diagnostics' : 'Diagnostics', sub: 'This terminal\'s frame rate and latency' }] : []),
@@ -223,7 +225,12 @@ export function AgentMenu({ state, order, actions, agentKey, groupKey = '', here
   const found = findRow(agentGroups(snapshot, order), agentKey, groupKey);
   if (!found) return html`<${Empty}>This agent is no longer listed.<//>`;
   const { row, group } = found;
-  const model = menuModel(row, group, snapshot, { here, selectText: !!selectText, diagnostics: diagnosticsEnabled() });
+  // Opened from no group in particular, it is offered for each that it is in.
+  const owners = (groupKey ? [group] : agentGroups(snapshot, order)).flatMap((entry) => {
+    const own = entry.group?.members?.find((member) => (row.member?.agent_id ? member.agent_id === row.member.agent_id : member.conv_id === row.conv));
+    return own ? [{ name: entry.group.name, owner: !!own.owner }] : [];
+  });
+  const model = menuModel(row, group, snapshot, { owners, here, selectText: !!selectText, diagnostics: diagnosticsEnabled() });
   const run = (key) => () => {
     const tile = model.quick.find((q) => q.key === key);
     if (tile?.why) {
@@ -244,6 +251,11 @@ export function AgentMenu({ state, order, actions, agentKey, groupKey = '', here
       void (actions.openShell || openAgentShell)(shell, row.name);
       return;
     }
+    const owner = model.agent.find((entry) => entry.key === key && entry.owner);
+    if (owner) {
+      void actions.rowAction(owner.act, { ...row, group: owner.owner });
+      return;
+    }
     const go = {
       terminal: () => actions.openTerminal(row),
       select: () => selectText?.(),
@@ -258,6 +270,7 @@ export function AgentMenu({ state, order, actions, agentKey, groupKey = '', here
       rename: () => actions.rename(row, group),
       reincarnate: () => actions.rowAction('reincarnate', row),
       grant: () => actions.grant(row),
+      permissions: () => actions.rowAction('perm-edit', row),
       'copy-name': () => actions.copy(row.name, `${row.name}'s name`),
       diagnostics: () => setDiagnosticsEnabled(!diagnosticsEnabled()),
       retire: () => actions.rowAction('retire-agent', row),

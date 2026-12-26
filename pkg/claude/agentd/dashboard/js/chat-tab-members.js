@@ -80,8 +80,9 @@ export function agentItems({ agent, id, name, group = '', actions, onOpen, onTak
     online && window && { key: 'focus', main: true, icon: '👁', label: 'Focus window', run: () => actions.focusWindow(agent, group) },
     online && { key: 'terminal', main: !window, label: 'Terminal', run: () => actions.terminal(agent, group) },
     agent && !online && !agent.external_steward && { key: 'start', main: true, label: agent.waking ? 'Starting…' : 'Start', disabled: !!agent.waking, run: () => actions.startNow({ id, name }) },
-    agent && (actions.agentMenu ? { key: 'more', label: 'More…', opens: true, run: () => actions.agentMenu({ agentId: id, name }) }
+    agent && (actions.agentMenu ? { key: 'more', label: 'More…', opens: true, run: () => actions.agentMenu({ agentId: id, name, group }) }
       : { key: 'groups', label: 'Show in Groups', run: () => actions.showInGroups(agent, group) }),
+    agent?.conv_id && { key: 'permissions', label: 'Permissions…', run: () => actions.permissions(agent) },
     { key: 'copy', label: 'Copy id', run: () => actions.copyId(id) },
     onTakeOut && { key: 'out', label: 'Take out', title: 'Take out of this channel', danger: true, run: () => onTakeOut({ id, name }) },
   ].filter(Boolean);

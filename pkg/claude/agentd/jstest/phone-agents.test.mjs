@@ -105,6 +105,21 @@ test('the model: crashed agents stay in view, group names never collide, an agen
   assert.equal(model.findRow(groups, id(6)).group, all);
 });
 
+test('an agent menu opened from no group offers the ownership of each group it is in', async (t) => {
+  const { harness, state, calls } = await setup(t);
+  const { AgentMenu } = await harness.importDashboardModule('js/phone-agent-menu.js');
+  const ann = { agent_id: id(6), conv_id: 'c6', title: 'ann', online: true, state: {} };
+  state.beginRequest();
+  await harness.act(() => state.commitRequest(2, { groups: [{ name: 'web', members: [ann] }, { name: 'ops', members: [{ ...ann, owner: true }] }] }));
+  const actions = { rowAction: (act, row) => calls.push([act, row.agent, row.group]) };
+  const mounted = await harness.mount(harness.html`<${AgentMenu} state=${state} order=${(g) => g} actions=${actions} agentKey=${id(6)} close=${() => {}} />`);
+  const owners = [...mounted.container.querySelectorAll('.phone-menu-item')].filter((item) => /owner of/.test(item.textContent));
+  assert.deepEqual(owners.map((item) => item.textContent.trim()), ['Make owner of web', 'Revoke owner of ops…']);
+  for (const item of owners) await harness.act(() => item.click());
+  assert.deepEqual(calls.slice(-2), [['grant-owner', id(6), 'web'], ['revoke-owner', id(6), 'ops']]);
+  await mounted.unmount();
+});
+
 // settle lets an async submit (its fetch and what follows) finish.
 async function settle(harness) {
   for (let i = 0; i < 5; i += 1) await harness.act(async () => { await Promise.resolve(); });
@@ -134,7 +149,7 @@ async function setup(t, { fetchImpl = async () => ({ ok: true, json: async () =>
   const record = (name) => (...args) => { calls.push([name, ...args.map((a) => a?.name ?? a?.key ?? a)]); };
   const actions = {
     openTerminal: record('openTerminal'), message: record('message'), rename: record('rename'), spawn: (...args) => { calls.push(['spawn', ...args]); },
-    rowAction: (act, row) => calls.push(['rowAction', act, row.name]),
+    rowAction: (act, row) => calls.push(['rowAction', act, row.name, ...(act.endsWith('-owner') ? [row.group] : [])]),
     grant: record('grant'), copy: (text, what) => calls.push(['copy', text, what]),
     explain: (text) => calls.push(['explain', text]),
   };
@@ -262,7 +277,7 @@ test('a tap opens an online agent\'s terminal and wakes an offline one; ⋯ open
   assert.equal(dialog.querySelector('.phone-agent-sheet-meta').textContent, 'webshop · lead · claude · ctx 42%', 'the exact figure in the header');
   assert.equal(c.querySelector('main').inert, true, 'the page behind is inert');
   assert.deepEqual(tiles(), ['Terminal', 'Message', 'Interrupt (off)', 'Copy id'], 'Interrupt only while it is at work');
-  assert.deepEqual(entries(), ['Turn on Remote Access & open', 'Compact…', 'Restart…', 'Shut down…', 'Rename…', 'Reincarnate…', 'Grant sudo…', 'Copy name', 'Retire…'],
+  assert.deepEqual(entries(), ['Turn on Remote Access & open', 'Compact…', 'Restart…', 'Shut down…', 'Rename…', 'Reincarnate…', 'Grant sudo…', 'Make owner of webshop', 'Permissions…', 'Copy name', 'Retire…'],
     'Session, then Agent, then Retire');
   // A greyed Interrupt says why on a tap, and leaves the menu open.
   await tap(menu('Interrupt'));
@@ -279,6 +294,12 @@ test('a tap opens an online agent\'s terminal and wakes an offline one; ⋯ open
   assert.deepEqual(calls.at(-1), ['rename', 'lead', 'webshop']);
 
   await tap(more('lead'));
+  await tap(menu('Permissions…'));
+  assert.deepEqual(calls.at(-1), ['rowAction', 'perm-edit', 'lead']);
+  await tap(more('lead'));
+  await tap(menu('Make owner of webshop'));
+  assert.deepEqual(calls.at(-1), ['rowAction', 'grant-owner', 'lead', 'webshop']);
+  await tap(more('lead'));
   await tap(menu('Copy name'));
   assert.deepEqual(calls.at(-1), ['copy', 'lead', 'lead\'s name']);
   await tap(more('lead'));
@@ -293,7 +314,7 @@ test('a tap opens an online agent\'s terminal and wakes an offline one; ⋯ open
   await tap(c.querySelector('[aria-label="Ungrouped"] .phone-agents-fold'));
   await tap(more('loner'));
   assert.deepEqual(tiles(), ['Power on', 'Message', 'Interrupt (off)', 'Copy id']);
-  assert.deepEqual(entries(), ['Grant sudo…', 'Copy name', 'Retire…'], 'no rename outside a group');
+  assert.deepEqual(entries(), ['Grant sudo…', 'Permissions…', 'Copy name', 'Retire…'], 'no rename and no owner outside a group');
   assert.match(c.querySelector('.phone-sheet .phone-sheet-meta').textContent, /need it running/);
   await tap(menu('Power on'));
   assert.deepEqual(calls.at(-1), ['rowAction', 'dot-toggle', 'loner']);

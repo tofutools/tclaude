@@ -56,7 +56,7 @@ async function setup(t, { store = memory(), prefs = memory(), question = false, 
   const row = (name) => [...root.querySelectorAll('.phone-chat-row')].find((entry) => entry.querySelector('.phone-chat-name')?.textContent.trim() === name);
   const postRow = (id) => root.querySelector(`.chat-post[data-post="${id}"]`);
   const tick = async () => { await harness.act(() => ticks.pop()()); await settle(); };
-  return { harness, root, state, api, calls, phonePage, tap, row, postRow, settle, tick, mounted, store, prefs, rows, posts, said, snapshot };
+  return { harness, root, state, api, calls, phonePage, tap, row, postRow, settle, tick, mounted, store, prefs, rows, posts, said, snapshot, actions };
 }
 
 test('Home shows what waits, what is new, and folds a group to what is new', async (t) => {
@@ -287,6 +287,21 @@ test('ⓘ shows who is in a channel and what they do, and leads to them', async 
   await mounted.unmount();
 });
 
+test('Permissions… in the members closes the sheet, which would cover the dialog', async (t) => {
+  const asked = [];
+  const { harness, root, row, tap, settle, mounted, phonePage, snapshot, actions } = await setup(t);
+  const { phoneSheet } = await harness.importDashboardModule('js/phone-sheet.js');
+  actions.permissions = (agent) => asked.push([agent.conv_id, !!phoneSheet.peek()]);
+  await tap(row('web'));
+  await harness.act(() => { snapshot.value = { ...snapshot.value, agents: snapshot.value.agents.map((agent) => ({ ...agent, conv_id: 'conv-a' })) }; });
+  await harness.act(() => phonePage.value.actions.find(({ key }) => key === 'about').onClick());
+  await settle();
+  await tap(root.querySelector('.chat-member-row'));
+  await tap([...root.querySelectorAll('.chat-member-acts button')].find((button) => button.textContent === 'Permissions…'));
+  assert.deepEqual(asked, [['conv-a', false]]);
+  await mounted.unmount();
+});
+
 test('More… in the members leaves the sheet for the menu to replace, so that Back keeps working', async (t) => {
   const { harness, root, row, tap, settle, mounted, phonePage, snapshot } = await setup(t);
   const [{ setAgentMenuOpener }, { phoneSheet }] = await Promise.all(['phone-hold', 'phone-sheet'].map((name) => harness.importDashboardModule(`js/${name}.js`)));
@@ -298,7 +313,7 @@ test('More… in the members leaves the sheet for the menu to replace, so that B
   await settle();
   await tap(root.querySelector('.chat-member-row'));
   await tap([...root.querySelectorAll('.chat-member-acts button')].find((button) => button.textContent === 'More…'));
-  assert.deepEqual(opened, [[{ agentId: 'agt_a', name: 'ann' }, true]]);
+  assert.deepEqual(opened, [[{ agentId: 'agt_a', name: 'ann', group: 'web' }, true]]);
   assert.ok(phoneSheet.peek(), 'still there until the menu takes its place');
   setAgentMenuOpener(null);
   await mounted.unmount();
