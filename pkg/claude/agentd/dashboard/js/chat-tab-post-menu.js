@@ -76,10 +76,10 @@ export const threadPost = (row) => (row && row.moved !== 'gone' ? { ...row.first
 // What has a menu of the browser's own that is wanted, also in a post.
 const OWN = 'a[href]:not(.chat-thread-row), img, video, audio, input, textarea, .chat-file, .file-link, .cm-editor, .chat-edit, [role="dialog"]';
 
-// postRowOf is the post, the done line or the thread's row that an element is in, or null.
+// postRowOf is the post, or a thread's first one in short, the done line or the thread's row that an element is in, or null.
 export function postRowOf(element) {
   if (!element?.closest || element.closest(OWN)) return null;
-  return element.closest('.chat-thread-row, .chat-post[data-post]');
+  return element.closest('.chat-thread-row, .chat-anchor, .chat-post[data-post]');
 }
 
 // postMenu are the entries for a row of the page: a post in the channel or in its thread, a

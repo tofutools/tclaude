@@ -818,6 +818,8 @@ new question is both, and counts once.
   that can be done with it, *Mute…*, *Mark unread* and *New task* among it. The menu key and
   Shift+F10 do the same, and on the phone touching and holding. Links, pictures, files and marked
   text keep the browser's own menu, and so does Shift.
+- Scrolled down in a thread, its first post stays at the top in short: who, when, and up to three
+  lines of it. A click on it goes back up to the post, and a right-click opens its menu.
 - A question can have options: click one to pick it. For about five seconds **Undo** is
   beside it, then it is sent as your answer in the thread; leaving the page sends it at
   once. Until the thread is done you can pick another one, and the answer says what it was
