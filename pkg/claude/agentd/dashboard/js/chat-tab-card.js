@@ -1,4 +1,4 @@
-// chat-tab-card.js -- the card of an agent or a channel: what it is on top, what one can
+// chat-tab-card.js -- the card of an agent, a channel or the operator: what it is on top, what one can
 // do below. A right-click (Shift+F10 on a keyboard) on whatever has data-card opens it, and
 // a click where data-card-click is too. On the phone it is a sheet (phone-chat-card.js).
 // It is all in the page already: nothing is asked for.
@@ -10,27 +10,32 @@ import { agentsById } from './chat-tab-agents.js';
 import { channelItems } from './chat-tab-manage.js';
 import { mailboxText } from './chat-tab-mailboxes.js';
 import { adminItem, agentItems } from './chat-tab-members.js';
-import { cardForChannel, chatLocation, isAgent, isDirect, shownChannels } from './chat-tab-model.js';
+import { cardForChannel, chatLocation, isAgent, isDirect, OPERATOR, shownChannels } from './chat-tab-model.js';
 import { Signs } from './chat-tab-owner.js';
 import { threadsItem } from './chat-tab-threads.js';
 import { contextFigure, ContextMeter } from './context-meter.js';
 import { GroupsInteractionProvider, useGroupsInteractions } from './groups-interactions.js';
 import { ActivityBadges, AgentGearMenu, harnessLabels, sandboxIndicator, sandboxProfileLabel, StatePill } from './groups-member-table.js';
 import { displayModel, relTime, shortAgentId, shortCwd } from './helpers.js';
+import { operatorItems, OperatorDetails } from './chat-tab-you.js';
 import { useDismissablePopover } from './hover-popover.js';
 import { agentPR } from './phone-agents-model.js';
 import { Button, Menu, MenuItem, MenuSep } from './ui-components.js';
 
 const html = htm.bind(h);
 
-// cardOf is whose card an element opens: { agent: { id, name } } or { channel }, or null.
+// cardOf is whose card an element opens: { agent: { id, name } }, { channel } or
+// { you: true }, or null.
 export function cardOf(element, channels) {
   const { card: id, cardName: name } = element?.dataset || {};
   if (!id) return null;
   if (isAgent(id)) return { agent: { id, name } };
+  if (id === OPERATOR) return { you: true };
   const channel = channels.find((entry) => entry.id === id) || shownChannels.get(id);
   return channel ? { channel } : null;
 }
+
+export const cardLabel = (of) => `About ${of.you ? 'you' : (of.agent || of.channel).name}`;
 
 export function cardOfChannel(channel) {
   const id = cardForChannel(channel)['data-card'];
@@ -183,7 +188,7 @@ export function Card(props) {
   return html`<${GroupsInteractionProvider}><${CardBody} ...${props} /><//>`;
 }
 
-function CardBody({ of, at, from, snapshot, boxes, actions, current, onClose, onOpen, onThreads, onManage, members = [], onTakeOut }) {
+function CardBody({ of, at, from, snapshot, boxes, actions, current, onClose, onOpen, onThreads, onManage, you, members = [], onTakeOut }) {
   const root = useRef(null);
   const [place, setPlace] = useState(null);
   const [had] = useState(() => globalThis.document.activeElement);
@@ -213,14 +218,14 @@ function CardBody({ of, at, from, snapshot, boxes, actions, current, onClose, on
   const items = of.agent ? agentItems({ ...of.agent, agent: agentsById(snapshot).get(of.agent.id), group: current?.group, actions, onOpen, admin: adminItem({ ...of.agent, channel: current, members, actions }), onTakeOut }) : [];
   const gear = of.agent && gearOf(snapshot, of.agent.id, current?.group);
   const main = items.find((item) => item.main);
-  const parts = of.agent ? [items.filter((item) => item !== main)] : channelCardItems({ channel: of.channel, open: current?.id === of.channel.id, snapshot, actions, onOpen, onThreads, onManage });
+  const parts = of.agent ? [items.filter((item) => item !== main)] : of.you ? [operatorItems({ chat: snapshot?.chat, ...you })] : channelCardItems({ channel: of.channel, open: current?.id === of.channel.id, snapshot, actions, onOpen, onThreads, onManage });
   const style = place ? `left:${place.left}px;top:${place.top}px;max-height:${globalThis.innerHeight - EDGE - place.top}px` : 'visibility:hidden';
-  return html`<div ref=${root} class="chat-card ui-popover" role="dialog" tabindex="-1" aria-label=${`About ${(of.agent || of.channel).name}`} style=${style}>
+  return html`<div ref=${root} class="chat-card ui-popover" role="dialog" tabindex="-1" aria-label=${cardLabel(of)} style=${style}>
     ${gear?.member && html`<${Gear} gear=${gear} snapshot=${snapshot} onPicked=${() => { giveBack(); setTimeout(onClose); }} />`}
     ${of.agent ? html`<${AgentDetails} agent=${of.agent} snapshot=${snapshot} boxes=${boxes} onGroup=${onGroup}
         main=${main && html`<${Button} variant="primary" class="chat-card-main" disabled=${main.disabled} onClick=${act(main)}>${main.icon ? `${main.icon} ` : ''}${main.label}<//>`} />`
-      : html`<${ChannelDetails} channel=${of.channel} actions=${actions} onGroup=${onGroup} />`}
+      : of.you ? html`<${OperatorDetails} />` : html`<${ChannelDetails} channel=${of.channel} actions=${actions} onGroup=${onGroup} />`}
     <${Menu} size="sm" class="chat-card-menu">${parts.filter((part) => part.length).map((part, index) => html`${index > 0 && html`<${MenuSep} />`}
-      ${part.map((item) => html`<${MenuItem} key=${item.key || item.label} danger=${item.danger} disabled=${item.disabled} onClick=${act(item)}>${item.label}<//>`)}`)}<//>
+      ${part.map((item) => html`<${MenuItem} key=${item.key || item.label} danger=${item.danger} disabled=${item.disabled} title=${item.title} onClick=${act(item)}>${item.label}${item.count > 0 && html` <span class="ui-badge ui-badge-warn">${item.count}</span>`}<//>`)}`)}<//>
   </div>`;
 }

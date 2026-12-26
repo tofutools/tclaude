@@ -666,6 +666,9 @@ new question is both, and counts once.
   open on the daemon's own machine, else **Terminal** in the page. A channel's has its id,
   its group and what **⋯** has. Over marked text the browser's own menu opens, as it does
   with Shift held.
+- Your own picture, your name and **@operator** open a card too. It says which node this is,
+  and leads to what waits for you, what is new for you, the threads, your own posts and
+  what is pushed to your devices. What there is none of is not on it.
 - **⚙** on an agent's card is its whole menu of Groups, with **make owner of** the
   channel's group (or of each of its groups, when it is not in that one).
   **Permissions…** is on the card itself.
