@@ -24,8 +24,9 @@ const PLAIN = new Set(['a', 'code', 'pre']);
 // component rather than for the DOM.
 //
 // `decorate` may turn a piece of plain text into vnodes. It is not asked about
-// code or the text of a link.
-function nodesToVNodes(nodes, remote, decorate = null) {
+// code or the text of a link. `CodeBlock` is a component around each block of code, which
+// gets its text.
+function nodesToVNodes(nodes, remote, decorate = null, CodeBlock = null) {
   return nodes.map((node, index) => {
     if (typeof node === 'string') return decorate ? decorate(node) : node;
     if (node.tag === REMOTE_IMAGE) {
@@ -39,7 +40,8 @@ function nodesToVNodes(nodes, remote, decorate = null) {
       });
     }
     const props = { ...node.attrs, key: index };
-    const children = nodesToVNodes(node.children || [], remote, PLAIN.has(node.tag) ? null : decorate);
+    const children = nodesToVNodes(node.children || [], remote, PLAIN.has(node.tag) ? null : decorate, CodeBlock);
+    if (CodeBlock && node.tag === 'pre') return h(CodeBlock, { key: index, text: node.children[0].children.join('') }, h(node.tag, node.attrs, children));
     return children.length ? h(node.tag, props, children) : h(node.tag, props);
   });
 }
@@ -53,7 +55,7 @@ function nodesToVNodes(nodes, remote, decorate = null) {
 // document can illustrate itself with an image attached beside it. Without them
 // such a reference degrades to its alt text, which is what a surface that has
 // no attachment list to give still gets.
-export function MarkdownDocument({ source, attachments, className = 'markdown-document', decorate = null }) {
+export function MarkdownDocument({ source, attachments, className = 'markdown-document', decorate = null, CodeBlock = null }) {
   const [parser, setParser] = useState(markdownParser);
   const [parserFailed, setParserFailed] = useState(false);
   // The remote images the operator has asked for, the ones whose fetch then
@@ -139,6 +141,6 @@ export function MarkdownDocument({ source, attachments, className = 'markdown-do
 
   return html`<div class=${className}>
     <${RemoteImageNotice} count=${held.length} onLoadAll=${() => choose(held)} />
-    <${Fragment}>${nodesToVNodes(nodes, remote, decorate)}</${Fragment}>
+    <${Fragment}>${nodesToVNodes(nodes, remote, decorate, CodeBlock)}</${Fragment}>
   </div>`;
 }

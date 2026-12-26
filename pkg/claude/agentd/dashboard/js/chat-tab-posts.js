@@ -12,6 +12,7 @@ import { Signs } from './chat-tab-owner.js';
 import { postText } from './chat-tab-drafts.js';
 import { Choices } from './chat-tab-choices.js';
 import { PostFiles, PostLinks } from './chat-tab-files.js';
+import { CodeBlock } from './chat-tab-code.js';
 import { ChatTextarea } from './chat-tab-textarea.js';
 import { MarkdownDocument } from './markdown-document.js';
 import { ForYouCount } from './chat-tab-list.js';
@@ -35,7 +36,7 @@ function PostText({ post }) {
   return useMemo(() => {
     const mark = (text) => mentionParts(text, post.mentions).map((part, index) => (typeof part === 'string' ? (post.channels ? html`<${ChannelNames} key=${index} text=${part} channels=${post.channels} />` : part)
       : html`<span key=${index} class=${`chat-mention${part.mention.id === OPERATOR ? ' chat-mention-you' : ''}`} ...${nameCard(part.mention.id, part.mention.name)}>${part.text}</span>`));
-    return html`<${MarkdownDocument} source=${post.body} className="markdown-document chat-text" decorate=${mark} />`;
+    return html`<${MarkdownDocument} source=${post.body} className="markdown-document chat-text" decorate=${mark} CodeBlock=${CodeBlock} />`;
   }, [post]);
 }
 

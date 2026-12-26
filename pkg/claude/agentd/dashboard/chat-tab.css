@@ -186,6 +186,11 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 
 /* A post's text: Markdown, closer set than a document, line breaks as written */
 .chat-text { font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+/* Copy is over a block of code while the pointer is, and always where there is none. */
+.chat-code { position: relative; max-width: 100%; }
+.chat-code-copy { position: absolute; top: 5px; right: 5px; padding: 2px 8px; border: 1px solid var(--chat-line); border-radius: 5px; background: var(--ui-bg-raised, var(--ui-bg)); color: var(--ui-text); font-family: inherit; font-size: 12px; cursor: pointer; opacity: 0; }
+.chat-code:hover .chat-code-copy, .chat-code-copy:focus-visible { opacity: 1; }
+@media (hover: none) { .chat-code-copy { opacity: 1; } }
 .chat-text p { margin: 0 0 6px; white-space: pre-line; }
 .chat-text :is(ul, ol, pre, blockquote, table) { margin: 4px 0 8px; }
 .chat-text :is(h1, h2, h3, h4) { margin: 8px 0 4px; padding: 0; border: 0; font-size: 14.5px; }
