@@ -234,5 +234,5 @@ func taskboardNewTaskThread(w http.ResponseWriter, r *http.Request, thread strin
 		writeError(w, http.StatusBadRequest, "invalid_arg", fmt.Sprintf("a thread has at most %d tasks", db.ChatThreadTasksMax))
 		return by, nil, false
 	}
-	return by, post, requireChatPost(w, r, by, c)
+	return by, post, requireChatPost(w, r, by, c) && requireChatThreadChange(w, r, by, c, post)
 }

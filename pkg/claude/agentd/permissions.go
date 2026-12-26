@@ -596,7 +596,7 @@ var permissionRegistry = []PermSlug{
 		Slug:         PermGroupsLinkAdd,
 		OwnerImplied: true,
 		ScopeDims:    []ScopeDim{ScopeDimGroup},
-		Description:  "Create an inter-group link enabling messages from one group to another. Ownership contributes this slug scoped to each owned source group.",
+		Description:  "Create an inter-group link enabling messages from one group to another. Held for the target group too, the link also opens that group's open chat channels. Ownership contributes this slug scoped to each owned source group.",
 	},
 	{
 		Slug:         PermGroupsLinkRemove,

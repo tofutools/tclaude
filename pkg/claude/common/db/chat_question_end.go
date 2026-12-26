@@ -19,10 +19,15 @@ var (
 	ErrChatNotYourQuestion = errors.New("only who asked a question and who is asked can end it or open it again")
 	// ErrChatQuestionPicked: it has its answer.
 	ErrChatQuestionPicked = errors.New("the question is answered: an option is picked")
+	// ErrChatQuestionEnded: somebody else was faster.
+	ErrChatQuestionEnded = errors.New("the question is ended already")
 )
 
-// ChatQuestionEnd is on a question that was ended, or opened again after that.
+// ChatQuestionEnd is on a question that was ended, or opened again after that, and with
+// Ends alone on the post that ended one.
 type ChatQuestionEnd struct {
+	// Ends: the post ends a question, and so answers no other one of its thread.
+	Ends bool `json:"ends,omitempty"`
 	// By ended it, "" when it is open again.
 	By  string `json:"by,omitempty"`
 	Why string `json:"why,omitempty"`
@@ -42,6 +47,12 @@ func (e *ChatQuestionEnd) stored() string {
 
 // IsEnded: somebody ended the question.
 func (p *ChatPost) IsEnded() bool { return p.Ended != nil && p.Ended.By != "" }
+
+// chatLiveQuestion is the condition for a post, by its alias, that asks and is neither
+// deleted nor ended. The newest one of a thread is the one that it waits for.
+func chatLiveQuestion(alias string) string {
+	return strings.ReplaceAll(`(@.asks <> '' AND @.deleted_at IS NULL AND json_extract(NULLIF(@.ended, ''), '$.by') IS NULL)`, "@", alias)
+}
 
 func checkChatEndWhy(why string) error {
 	if len(why) > chatEndWhyMax || !chatOneLine(why) {
@@ -69,6 +80,9 @@ func endChatQuestionTx(tx *sql.Tx, id, by, why string, version int64, now time.T
 	if err := chatQuestionToChange(p, by); err != nil {
 		return err
 	}
+	if p.IsEnded() {
+		return ErrChatQuestionEnded
+	}
 	if p.Choices != nil {
 		if answer, err := chatPickedOf(tx, p); err != nil {
 			return err
@@ -83,6 +97,10 @@ func endChatQuestionTx(tx *sql.Tx, id, by, why string, version int64, now time.T
 	if err := chatQuestionGoneTx(tx, p, by, version, now); err != nil {
 		return err
 	}
+	// An older one takes a pick again.
+	if err := chatChoicesChangedTx(tx, p.Thread(), version); err != nil {
+		return err
+	}
 	return listChatThreadTx(tx, p.Thread())
 }
 
@@ -91,7 +109,7 @@ func endChatQuestionTx(tx *sql.Tx, id, by, why string, version int64, now time.T
 func chatQuestionGoneTx(tx *sql.Tx, p *ChatPost, by string, version int64, now time.Time) error {
 	_, err := tx.Exec(`UPDATE chat_threads SET waits_for = '', updated_by = ?, updated_at = ?, version = ?
 		WHERE root_id = ? AND waits_for <> '' AND NOT EXISTS (
-			SELECT 1 FROM chat_posts q WHERE q.root_id = chat_threads.root_id AND q.seq > ? AND q.asks <> '')`,
+			SELECT 1 FROM chat_posts q WHERE q.root_id = chat_threads.root_id AND q.seq > ? AND `+chatLiveQuestion("q")+`)`,
 		by, dbTime(now), version, p.Thread(), p.Seq)
 	return err
 }
@@ -141,8 +159,11 @@ func reopenChatQuestionTx(tx *sql.Tx, p *ChatPost, c *ChatChannel, by string, ve
 	}
 	if _, err := tx.Exec(`UPDATE chat_threads SET waits_for = ?, updated_by = ?, updated_at = ?, version = ?
 		WHERE root_id = ? AND state = 'open' AND proposed_to = '' AND NOT EXISTS (
-			SELECT 1 FROM chat_posts q WHERE q.root_id = chat_threads.root_id AND q.seq > ? AND q.asks <> '' AND q.deleted_at IS NULL)`,
+			SELECT 1 FROM chat_posts q WHERE q.root_id = chat_threads.root_id AND q.seq > ? AND `+chatLiveQuestion("q")+`)`,
 		p.Asks, by, dbTime(now), version, p.Thread(), p.Seq); err != nil {
+		return err
+	}
+	if err := chatChoicesChangedTx(tx, p.Thread(), version); err != nil {
 		return err
 	}
 	return listChatThreadTx(tx, p.Thread())
@@ -168,7 +189,8 @@ func ChatQuestionStateOf(p *ChatPost) (out ChatQuestionState, err error) {
 	if p.Ended != nil {
 		since = max(since, p.Ended.Since)
 	}
-	if err := d.QueryRow(`SELECT EXISTS(SELECT 1 FROM chat_posts WHERE root_id = ?1 AND author = ?2 AND seq > ?3 AND source = '' AND deleted_at IS NULL),
+	if err := d.QueryRow(`SELECT EXISTS(SELECT 1 FROM chat_posts WHERE root_id = ?1 AND author = ?2 AND seq > ?3 AND source = '' AND deleted_at IS NULL
+			AND json_extract(NULLIF(ended, ''), '$.ends') IS NULL),
 		EXISTS(SELECT 1 FROM chat_threads WHERE root_id = ?1 AND state = 'done')`, p.Thread(), p.Asks, since).Scan(&out.Words, &out.Done); err != nil {
 		return out, err
 	}

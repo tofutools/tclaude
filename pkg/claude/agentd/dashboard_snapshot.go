@@ -407,6 +407,7 @@ func collectLinksSnapshot(names map[int64]string) []dashboardLink {
 			To:        names[l.ToGroupID],
 			Mode:      l.Mode,
 			CreatedAt: l.CreatedAt.Format(time.RFC3339),
+			Channels:  linkChannelsShown(l),
 		})
 	}
 	remote, _ := db.ListFederationGroupLinks(0)

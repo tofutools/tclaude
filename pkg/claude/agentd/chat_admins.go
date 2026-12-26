@@ -22,7 +22,7 @@ func chatIsAdmin(r *http.Request, by chatCaller, c *db.ChatChannel) (bool, error
 		chatDenied(r, by, PermChatChannelsManage, chatContext(c)) || chatDenied(r, by, PermChatPost, chatContext(c)) {
 		return false, err
 	}
-	return chatHolds(r, by, PermChatPost, c)
+	return chatHoldsItself(r, by, PermChatPost, c)
 }
 
 // chatMayManage is requireChatManage for a participant who is not calling. It uses up

@@ -4,7 +4,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { installFastClock } from './fast-clock.mjs';
+import { installFastClock, waitUntil } from './fast-clock.mjs';
 
 const RealDate = Date;
 const realNow = () => RealDate.now();
@@ -56,4 +56,10 @@ test('it installs once, and only with a scale in (0, 1]', () => {
   assert.throws(() => installFastClock(0), RangeError);
   assert.throws(() => installFastClock(2), RangeError);
   assert.throws(() => installFastClock(0.5), /twice/);
+});
+
+test('waitUntil measures its limit in real time', async () => {
+  const start = Date.now();
+  // Longer than the limit on the fast clock, and a small part of it in real time.
+  await waitUntil(() => Date.now() - start > 6000, 'never', () => new Promise((resolve) => setTimeout(resolve, 100)));
 });

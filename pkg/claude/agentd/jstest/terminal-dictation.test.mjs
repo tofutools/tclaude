@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPreactHarness } from './preact-harness.mjs';
-import { installFastClock } from './fast-clock.mjs';
+import { installFastClock, waitUntil } from './fast-clock.mjs';
 
 // The silence countdown, the recognizer reopen and the idle stop run on
 // second-scale timers; run them, and this file's waits, on a 5x clock (see
@@ -583,10 +583,7 @@ test('long silence ends it', async (t) => {
   await says(s, 'one send now');
   await reopened(s);
   assert.ok(s.$('.companion-continuous'), 'a short pause keeps it running');
-  for (let waited = 0; s.$('.companion-continuous') && waited < 10000; waited += 100) {
-    await s.harness.act(() => wait(100));
-  }
-  assert.ok(!s.$('.companion-continuous'), 'the silence countdown ended it');
+  await waitUntil(() => !s.$('.companion-continuous'), 'the silence countdown never ended it', () => s.harness.act(() => wait(100)));
   assert.match(s.notices.at(-1), /long silence/);
 });
 

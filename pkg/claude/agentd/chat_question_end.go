@@ -110,6 +110,14 @@ func handleChatQuestionEnd(w http.ResponseWriter, r *http.Request, by chatCaller
 		if !ok {
 			return
 		}
+		if !sent.created {
+			// Sent before, and it may be open again since.
+			if p, err = db.GetChatPost(p.ID); err != nil {
+				writeChatError(w, err)
+				return
+			}
+			out["ended"] = p.IsEnded()
+		}
 		out["post"], out["seq"] = sent.post.ID, sent.post.Seq
 	default:
 		setAuditDetail(r, "ended a question or opened it again")
