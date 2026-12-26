@@ -484,7 +484,8 @@ oldest first, without their texts:
 - What waits is kept when the daemon restarts.
 
 `tclaude agent inbox status` shows an agent the same list whenever it asks, uncut, and
-marks nothing as read; `--json` has everything in full. While the chat is on,
+marks nothing as read. Below it are the channels with something new that was not meant
+for the agent. `--json` has everything in full. While the chat is on,
 `tclaude agent chat status` is the same command.
 
 Not held back: the first message at the start, the context after a compaction, a

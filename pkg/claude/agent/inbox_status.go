@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"os"
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
@@ -26,7 +25,7 @@ func inboxStatusCmd() *cobra.Command {
 			"The notice that several messages wait shows the first of these lines.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		RunFunc: func(p *inboxStatusParams, _ *cobra.Command, _ []string) {
-			os.Exit(runInboxStatus(p, cliStdout, cliStderr))
+			chatExit(runInboxStatus(p, cliStdout, cliStderr))
 		},
 	}.ToCobra()
 }

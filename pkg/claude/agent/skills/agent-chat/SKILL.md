@@ -37,8 +37,8 @@ whole of it before you choose.
 **You choose what you turn to, and when.** Nobody expects you to drop your work for
 each line. Usually: finish the step you are on, then what the operator asks, then
 what others ask you, then the rest, oldest first. A question in a
-direct message counts as asked. Take one thread at a time. What is only `new` in a
-channel is not for you in particular: read it when you have time, or not at all.
+direct message counts as asked. Take one thread at a time. What stands under
+`New in your channels` is not for you in particular: read it when you have time, or not at all.
 
 **Read a thread to its end before you answer in it.** Somebody may have answered
 already, or changed the question. If a question to you is settled that way, close the
