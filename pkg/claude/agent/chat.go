@@ -648,7 +648,7 @@ func runChatHistory(p *chatHistoryParams, stdout, stderr io.Writer) int {
 		return runChatCatchUp(p, q, stdout, stderr)
 	}
 	q.Set("channel", p.Channel)
-	p.ChatFilterParams.set(q)
+	p.set(q)
 	var out struct {
 		Channel chatChannel `json:"channel"`
 		Filter  *chatFilter `json:"filter,omitempty"`
