@@ -67,6 +67,10 @@ export function FileLink({ link, written, fetchImpl, download = downloadURL }) {
         onClose=${() => setPlaying(false)} />`}</span>`;
 }
 
+// ownFileLinks are those that lead to a file through this node's daemon: on a peer's page
+// the text is the peer's, but the addresses are this node's.
+export const ownFileLinks = (links) => (remoteNodeID() ? [] : (links || []).filter((link) => FILE_LINK_URL.test(link.url)));
+
 function linkURLs(source) {
   const urlRe = /https?:\/\/[^\s<>"']+/g;
   const parts = [];
@@ -99,10 +103,8 @@ export function LinkifiedBody({ text, fileLinks = [], fetchImpl }) {
   const source = String(text ?? '');
   const parts = [];
   let last = 0;
-  // On a peer's page the messages are the peer's, but these URLs are this
-  // node's files.
-  for (const link of (!remoteNodeID() && fileLinks) || []) {
-    if (!(link.start >= last && link.end > link.start && link.end <= source.length) || !FILE_LINK_URL.test(link.url)) continue;
+  for (const link of ownFileLinks(fileLinks)) {
+    if (!(link.start >= last && link.end > link.start && link.end <= source.length)) continue;
     parts.push(...linkURLs(source.slice(last, link.start)));
     parts.push(html`<${FileLink} key=${link.url} link=${link} written=${source.slice(link.start, link.end)} fetchImpl=${fetchImpl} />`);
     last = link.end;

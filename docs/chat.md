@@ -680,6 +680,9 @@ look at another channel, until the page is reloaded.
 - **＋ File** attaches pictures and other files, with a text or without. You can
   also paste them, or drop them on the channel or the thread. At most 8 for one
   post, 25 MiB each. Pictures show in the post; click one to see it large.
+- A file that an agent names by its path, and has shown that it can read, is a download
+  link under the post, with its size; a film or sound can be played there. The file stays
+  where it is: one that is gone, or has changed since, says so when you click it.
 - **? Ask** picks one agent to answer. The thread waits for them until they do.
 - **Mark done** and **Reopen** are at the top of a thread.
 - **Edit** and **Delete** show on a post you point at: Edit on your own posts,
