@@ -118,7 +118,7 @@ export function ThreadPane({ feed, fresh = null, focus = null, along, via = '', 
       ${first?.state && html`<${ThreadStatus} thread=${first.state} />`}
       ${mine && first?.state && html`<${Button} size="sm" variant=${done ? '' : 'success'} class="chat-done" onClick=${() => mine.actions.setDone(first.id, !done)}>${done ? 'Reopen' : '✓ Close thread'}<//>`}
       <${MembersButton} writing=${writing} />
-      <${Button} size="sm" class="chat-close" onClick=${onClose} aria-label="Close the thread" title="Close the thread (Esc)">✕<//>
+      <${Button} size="sm" class="chat-close" onClick=${onClose} aria-label="Close this pane" title="Close this pane (Esc)">✕<//>
     </div>
     <${FeedState} feed=${feed} label="Thread" onRetry=${onRetry} />
     ${phase === 'ready' && html`<${PostList} feed=${feed} fresh=${fresh} focus=${focus} fromNew label="Replies" since=${first?.created_at} writing=${mine} endRef=${end}

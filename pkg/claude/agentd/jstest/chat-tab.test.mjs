@@ -66,7 +66,7 @@ test('the list, the channel and a thread beside it', async (t) => {
   const thread = root.querySelector('.chat-thread-pane');
   assert.match(thread.textContent, /1 reply.*a reply/s);
   assert.equal(thread.querySelector('.chat-thread-chip'), null, 'a thread has no threads in it');
-  await harness.act(() => getByRole(thread, 'button', { name: 'Close the thread' }).click());
+  await harness.act(() => getByRole(thread, 'button', { name: 'Close this pane' }).click());
   assert.equal(root.querySelector('.chat-thread-pane'), null);
 
   await harness.act(() => links[1].click());
@@ -1239,7 +1239,9 @@ test('a post whose thread is closed is one line, until it is unfolded or gone to
   assert.match(row().textContent, /and the rest.*✓ closed/s);
   await click(getByRole(row(), 'button', { name: 'Reopen' }));
   assert.deepEqual(told, [['po_2', false]]);
+  row().querySelector('.chat-fold').focus();
   await click(row().querySelector('.chat-fold'));
+  assert.ok(harness.document.activeElement === row().querySelector('.chat-folded-line'), 'the focus stays with the post');
   assert.ok(row().classList.contains('chat-post-folded'));
   await click(row().querySelector('.chat-folded-replies'));
   assert.deepEqual(said.at(-1)[0], { tab: 'chat', selection: 'ch_1', item: 'po_2' });

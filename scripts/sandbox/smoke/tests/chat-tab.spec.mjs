@@ -262,7 +262,7 @@ test('the list marks what is new, the same in every window, until it was open', 
   await expect.poll(() => read.length).toBeGreaterThan(0);
   expect(read.filter((what) => what.channel), 'the thread is read, the channel is not').toEqual([]);
   await expect(channel(other, 'webshop')).toHaveClass(/chat-channel-new/);
-  await page.getByRole('button', { name: 'Close the thread' }).click();
+  await page.getByRole('button', { name: 'Close this pane' }).click();
   await expect(channel(other, 'webshop')).not.toHaveClass(/chat-channel-new/);
   await page.setViewportSize({ width: 1440, height: 860 });
   // What the operator writes is not new to them.
@@ -404,7 +404,7 @@ test('files: pasted, dropped and picked, sent, seen large, and gone with the pos
 
   // In a thread, Esc closes what is seen large and leaves the thread open.
   await mine.hover();
-  await mine.getByRole('button', { name: 'Thread' }).click();
+  await mine.getByRole('button', { name: 'Thread', exact: true }).click();
   const thread = page.locator('.chat-thread-pane');
   await thread.getByRole('button', { name: 'View list.png' }).click();
   const viewer = page.getByRole('dialog').filter({ hasText: 'list.png' });
@@ -722,6 +722,18 @@ test('a closed post is one line in its channel, unfolds there, and a question in
   await expect(post.locator('.chat-fold')).toBeFocused();
   await post.locator('.chat-fold').click();
   await expect(post.locator('.chat-folded-line')).toBeFocused();
+  // Folded from the end of a post that is higher than the view, its line is in the view.
+  const long = await page.evaluate(async () => {
+    const send = async (method, path, body) => (await fetch(`/v1/chat/${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
+    const { id: thread } = await send('POST', 'posts', { channel: 'ch:webshop/design', body: Array.from({ length: 90 }, (_, n) => `Feather ${n}.`).join('\n\n') });
+    for (let n = 0; n < 30; n += 1) await send('POST', 'posts', { channel: 'ch:webshop/design', body: `After the feathers ${n}.` });
+    await send('PATCH', 'threads', { thread, done: true });
+    return thread;
+  });
+  const tall = page.locator(`.chat-channel-pane [data-post="${long}"]`);
+  await tall.locator('.chat-folded-line').click();
+  await tall.locator('.chat-fold').click();
+  await expect(tall.locator('.chat-folded-line')).toBeInViewport();
   // A question in it opens it again.
   const ask = await page.evaluate(async (thread) => (await fetch('/v1/chat/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ thread, body: 'A fourth coat?', ask: 'checkout-ui' }) })).ok, id);
   expect(ask).toBe(true);

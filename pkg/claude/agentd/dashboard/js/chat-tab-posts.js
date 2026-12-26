@@ -245,6 +245,8 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   const filled = useRef(0);
   // The first new post can be on a page that is not loaded yet.
   const hidden = !!fresh && fresh.upTo > fresh.after && older && posts[0]?.seq > fresh.after;
+  const firstId = hidden ? '' : firstNew(posts, fresh)?.id || '';
+  useLayoutEffect(() => unfold(firstId), [firstId]);
   const [lineAbove, setLineAbove] = useState(false);
   const lineSeen = useRef(false);
   const goingToLine = useRef(false);
@@ -285,7 +287,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     const line = lineOf();
     if (line && begun.current === 'going') { begun.current = true; atLine.current = true; }
     if (asking.current) return;
-    unfold(firstNew(feed.view.peek().posts, fresh)?.id);
+    if (line) unfold(firstNew(feed.view.peek().posts, fresh)?.id);
     goingToLine.current = !line && hidden && !feed.view.peek().error;
     if (goingToLine.current) void askForLine();
     if (!line) return;
@@ -323,9 +325,13 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     const { atEnd, id, top } = place.current;
     if (atEnd) { box.scrollTop = box.scrollHeight; place.current.at = box.scrollTop; return; }
     const row = id && rowsOf(box, id)[0];
-    if (row) box.scrollTop += row.getBoundingClientRect().top - box.getBoundingClientRect().top - top;
+    if (!row) return;
+    const its = row.getBoundingClientRect();
+    // One that was folded can be too short now to reach into the view from there.
+    box.scrollTop += its.top - box.getBoundingClientRect().top - (top + its.height > 0 ? top : OVER);
   };
-  const stopGoing = () => { goingToLine.current = false; atLine.current = false; atPost.current = ''; };
+  const folding = useRef(false);
+  const stopGoing = () => { folding.current = false; goingToLine.current = false; atLine.current = false; atPost.current = ''; };
   const toEnd = async () => {
     stopGoing();
     if (feed.view.peek().newer || feed.moving?.()) await feed.toNewest();
@@ -350,7 +356,6 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   };
   if (endRef) endRef.current = toEnd;
   // A post that is folded or unfolded stays where it is, also at the end of the list.
-  const folding = useRef(false);
   const onFold = (event) => {
     const row = event.target.closest('.chat-folded-line, .chat-fold')?.closest('[data-post]');
     if (!row) return;
@@ -358,7 +363,8 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     folding.current = true;
   };
   const onScroll = () => {
-    note();
+    // What gets shorter can scroll the list by itself, before keep puts it right.
+    if (!folding.current) note();
     const { scrollTop, scrollHeight, clientHeight } = boxRef.current;
     if (scrollTop < NEAR_TOP) void feed.loadOlder();
     if (scrollHeight - scrollTop - clientHeight < NEAR_TOP) void feed.loadNewer();

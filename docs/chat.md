@@ -708,7 +708,8 @@ look at another channel, until the page is reloaded.
   replies, and when. Click the line to unfold the post, and **Fold** to make it one line
   again; the replies open the thread. What you unfold stays so until you reload the page.
   New answers that are for you count on the line, and a question in the thread opens it again.
-  A link, a search hit or the first new post unfolds the post it leads to.
+  A search hit, a day you pick and the first new post unfold the post they lead to. A link
+  opens the thread, with the whole post at its top.
 - **Edit** and **Delete** show on a post you point at: Edit on your own posts,
   Delete on any.
 

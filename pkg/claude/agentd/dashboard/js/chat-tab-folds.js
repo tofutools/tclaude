@@ -13,7 +13,7 @@ import { Button } from './ui-components.js';
 const html = htm.bind(h);
 
 const unfolded = signal(new Set());
-let pressed = '';
+const rowOf = (id) => globalThis.document.querySelector(`.chat-channel-pane [data-post=${JSON.stringify(id)}]`);
 
 export function unfold(id, on = true) {
   if (!id || unfolded.peek().has(id) === on) return;
@@ -33,22 +33,26 @@ export function useFold({ post, canFold, shown }) {
   }, [closed]);
   useLayoutEffect(() => { if (shown) unfold(post.id); }, [shown]);
   const folded = closed && !unfolded.value.has(post.id);
-  // The button that was pressed goes: the focus goes to the one in its place.
+  // What had the focus in it is drawn anew: the focus stays with the post.
+  const drawn = useRef(folded);
+  const held = useRef(false);
+  if (drawn.current !== folded) held.current = !!rowOf(post.id)?.contains(globalThis.document.activeElement);
+  drawn.current = folded;
   useLayoutEffect(() => {
-    if (pressed !== post.id) return;
-    pressed = '';
-    globalThis.document.querySelector(`.chat-channel-pane [data-post=${JSON.stringify(post.id)}]`)?.querySelector(folded ? '.chat-folded-line' : '.chat-fold')?.focus({ preventScroll: true });
+    if (!held.current) return;
+    held.current = false;
+    const row = rowOf(post.id);
+    (row?.querySelector(folded ? '.chat-folded-line' : '.chat-fold') || row?.querySelector('.chat-thread-chip'))?.focus({ preventScroll: true });
   }, [folded]);
   return folded;
 }
-const press = (id, on) => { pressed = id; unfold(id, on); };
 
 // FoldedPost is the line. A click on it unfolds the post, one on the replies opens the thread.
 export function FoldedPost({ post, news, threadOpen, onThread }) {
   const replies = post.state.replies || 0;
   const { named, text } = unreadOf(news);
   return html`<article class=${`chat-post chat-post-folded${threadOpen ? ' chat-post-open' : ''}`} data-post=${post.id} aria-label=${`${authorName(post)}, ${clockTime(post.created_at)}, closed thread`}>
-    <button data-ui-exempt type="button" class="chat-folded-line" aria-expanded="false" title="Show the post" onClick=${() => press(post.id, true)}>
+    <button data-ui-exempt type="button" class="chat-folded-line" aria-expanded="false" title="Show the post" onClick=${() => unfold(post.id)}>
       <span class="chat-folded-mark" aria-hidden="true">✓</span><span class="chat-folded-author">${authorName(post)}</span>
       <span class="chat-folded-text"><${ChannelNames} text=${postLine(post)} channels=${post.channels} row /></span></button>
     <${ForYouCount} count=${named} text=${text} />
@@ -58,4 +62,4 @@ export function FoldedPost({ post, news, threadOpen, onThread }) {
 }
 
 // FoldButton is on a closed post that was unfolded.
-export const FoldButton = ({ post }) => html`<${Button} size="sm" class="chat-fold" aria-expanded="true" title="Make this one line again" onClick=${() => press(post.id, false)}>▴ Fold<//>`;
+export const FoldButton = ({ post }) => html`<${Button} size="sm" class="chat-fold" aria-expanded="true" title="Make this one line again" onClick=${() => unfold(post.id, false)}>▴ Fold<//>`;
