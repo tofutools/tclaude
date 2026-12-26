@@ -8,7 +8,7 @@ import htm from 'htm';
 import { AsyncLoadState } from './async-load-state.js';
 import { AlongBlock, ChannelMark, ForYouCount } from './chat-tab-list.js';
 import { MailboxCount, mailboxText } from './chat-tab-mailboxes.js';
-import { CHAT_WAITING, channelTree, chatLocation, directChannels, directWith, ownChannels, unreadOf, waitingText } from './chat-tab-model.js';
+import { CHAT_THREADS, CHAT_WAITING, channelTree, chatLocation, directChannels, directWith, ownChannels, unreadOf, waitingText } from './chat-tab-model.js';
 import { Chevron } from './chevron-icon.js';
 import { toPath } from './nav-history-core.js';
 import { useJump } from './chat-tab-jump.js';
@@ -65,6 +65,8 @@ export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }
         <a class=${`phone-chat-row${waiting ? ' phone-chat-new' : ''}`} href=${toPath(chatLocation(CHAT_WAITING))} onClick=${(event) => { event.preventDefault(); state.show({ page: CHAT_WAITING }); }}>
           <span class="chat-channel-mark" aria-hidden="true">◆</span><span class="phone-chat-name">Waiting for you</span>
           <${ForYouCount} count=${waiting} text=${waitingText(waiting)} /></a>
+        <a class="phone-chat-row" href=${toPath(chatLocation(CHAT_THREADS))} onClick=${(event) => { event.preventDefault(); state.show({ page: CHAT_THREADS, again: true }); }}>
+          <span class="chat-channel-mark" aria-hidden="true">☰</span><span class="phone-chat-name">Threads</span></a>
         ${list.phase !== 'ready' && html`<${AsyncLoadState} label="Channels" retry=${state.retry} request=${{ phase: list.phase, hasLoaded: false, error: list.error?.message || null }} />`}
         ${list.phase === 'ready' && list.error && html`<p class="chat-stale" role="status">No news at the moment: ${list.error.message}. Trying again.</p>`}
         <${Heading} text="Direct messages" what="New direct message" onNew=${onNewDirect} />

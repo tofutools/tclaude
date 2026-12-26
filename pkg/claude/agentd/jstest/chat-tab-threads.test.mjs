@@ -1,0 +1,109 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createPreactHarness } from './preact-harness.mjs';
+
+const settled = async () => { for (let i = 0; i < 30; i += 1) await Promise.resolve(); };
+const at = (minute) => `2026-06-16T10:${String(minute).padStart(2, '0')}:00Z`;
+const channel = { id: 'ch_ui', kind: 'topic', group: 'web', name: 'ui' };
+// A thread that got its newest answer at that minute.
+const row = (id, minute, more = {}) => ({ thread: id, replies: 1, at: at(minute), channel, first: { id, author: 'agt_a', author_name: 'ann', body: `thread ${id}`, created_at: at(0) },
+  last: { id: `${id}_last`, author: 'agt_b', author_name: 'bob', body: `answer ${minute}`, created_at: at(minute) }, ...more });
+
+async function setup(t) {
+  const harness = await createPreactHarness(t);
+  const module = await harness.importDashboardModule('js/chat-tab-threads.js');
+  const calls = [];
+  const api = { threads: (params) => new Promise((resolve, reject) => { calls.push({ params, reject, answer: (rows, more = false, next = '') => { resolve({ rows, more, next }); return settled(); } }); }) };
+  const threads = module.createThreadList({ api });
+  return { ...harness, ...module, calls, threads, ids: () => threads.view.value.rows.map((entry) => entry.thread) };
+}
+
+test('the address says which threads, and what is asked for follows it', async (t) => {
+  const { calls, threads, threadsItem, readThreads } = await setup(t);
+  assert.equal(threadsItem({}), '');
+  assert.deepEqual(readThreads(threadsItem({ done: true, in: 'ch_ui' })), { done: true, in: 'ch_ui' });
+  threads.open('');
+  threads.open('done=1&in=ch_ui');
+  assert.deepEqual(calls.map(({ params }) => [params.state, params.channel]), [['open', ''], ['done', 'ch_ui']]);
+  await calls[1].answer([row('b', 2)]);
+  await calls[0].answer([row('a', 1)]);
+  assert.equal(threads.view.value.rows[0].thread, 'b', 'the answer to the one before is too late');
+});
+
+test('news changes rows in their place, and waits for a click to move them', async (t) => {
+  const { calls, threads, ids } = await setup(t);
+  threads.open('');
+  await calls[0].answer([row('a', 9), row('b', 8), row('c', 7)]);
+  void threads.check();
+  void threads.check();
+  assert.equal(calls.length, 2, 'one at a time');
+  await calls[1].answer([row('a', 10, { replies: 2 }), row('b', 8), row('c', 7)]);
+  assert.equal(threads.view.value.rows[0].replies, 2);
+  assert.equal(threads.view.value.news, false, 'the first one stays the first');
+  void threads.check();
+  await calls[2].answer([row('d', 12), row('c', 11), row('a', 10)]);
+  assert.deepEqual(ids(), ['a', 'b', 'c'], 'nothing moves');
+  assert.equal(threads.view.value.rows[2].last.body, 'answer 11');
+  assert.equal(threads.view.value.rows[1].moved, true, 'b was marked done meanwhile');
+  assert.equal(threads.view.value.news, true);
+  void threads.check();
+  await calls[3].answer([row('d', 12), row('c', 11), row('a', 10)]);
+  assert.equal(threads.view.value.news, true, 'until it is clicked');
+  void threads.refresh();
+  await calls[4].answer([row('d', 12), row('c', 11), row('a', 10)]);
+  assert.deepEqual(ids(), ['d', 'c', 'a']);
+  assert.equal(threads.view.value.news, false);
+});
+
+test('older pages go on where the last one ended, and a row that is only further down has not gone', async (t) => {
+  const { calls, threads, ids } = await setup(t);
+  threads.open('');
+  await calls[0].answer([row('a', 9), row('b', 8)], true, 'mark-8');
+  void threads.older();
+  void threads.older();
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].params.before, 'mark-8');
+  await calls[1].answer([row('b', 8), row('c', 7)], false);
+  assert.deepEqual(ids(), ['a', 'b', 'c'], 'none is there twice');
+  void threads.check();
+  await calls[2].answer([row('n', 12), row('a', 9)], true, 'mark-9');
+  assert.deepEqual(threads.view.value.rows.map((entry) => !!entry.moved), [false, false, false]);
+  threads.top = 140;
+  threads.stop();
+  threads.open('');
+  assert.equal(threads.top, 140, 'Back finds the place');
+  assert.deepEqual(ids(), ['a', 'b', 'c']);
+  calls[3].reject(new Error('away'));
+  await settled();
+  assert.equal(threads.view.value.phase, 'ready');
+  assert.match(threads.view.value.error.message, /away/);
+});
+
+test('a row says whom it waits for and what is new, and leads to its thread', async (t) => {
+  const { calls, threads, ThreadsPane, html, mount, act } = await setup(t);
+  threads.open('');
+  await calls[0].answer([
+    row('a', 9, { waits_for: { id: 'operator', name: 'operator' }, last: null, replies: 0 }),
+    row('b', 8, { waits_for: { id: 'agt_b', name: 'bob' } }), row('c', 7, { replies: 3 })]);
+  const opened = []; const shown = [];
+  const channels = [{ ...channel, unread: { threads: { c: { named: 2, read_seq: 1, last_seq: 5 } } } }];
+  const view = await mount(html`<${ThreadsPane} threads=${threads} channels=${channels} places=${channels} onShow=${(item) => shown.push(item)} onOpen=${(what) => opened.push(what)} onBack=${() => {}} />`);
+  const rows = [...view.container.querySelectorAll('.chat-thread-row')];
+  assert.match(rows[0].textContent, /no answer yet.*waiting for you/);
+  assert.match(rows[1].textContent, /bob: answer 8.*1 reply.*waiting for bob/);
+  assert.equal(rows[2].querySelector('.ui-badge').textContent, '2');
+  assert.equal(rows[2].querySelector('.ui-tag'), null, 'that it is open, the switch says');
+  await act(() => rows[2].click());
+  assert.deepEqual(opened, [{ channel: 'ch_ui', thread: 'c' }]);
+  const button = (text) => [...view.container.querySelectorAll('button')].find((one) => one.textContent === text);
+  assert.equal(button('Open').getAttribute('aria-pressed'), 'true');
+  await act(() => button('Done').click());
+  assert.deepEqual(shown, ['done=1']);
+  await act(async () => { void threads.check(); await calls[1].answer([row('d', 11), row('a', 9), row('b', 8), row('c', 7)]); });
+  await act(async () => { button('New answers').click(); await calls[2].answer([row('d', 11), row('a', 9)]); });
+  assert.equal(view.container.querySelectorAll('.chat-thread-row').length, 2);
+  assert.equal(button('New answers'), undefined);
+  await act(async () => { threads.open('done=1'); await calls[3].answer([row('e', 5, { done: true, updated_by: 'operator' })]); });
+  assert.match(view.container.querySelector('.chat-thread-row').textContent, /marked done by you/);
+  await view.unmount();
+});

@@ -7,7 +7,8 @@ import { AsyncLoadState } from './async-load-state.js';
 import { ChannelMark } from './chat-tab-list.js';
 import { Composer } from './chat-tab-composer.js';
 import { PostList, PostRow, ThreadStatus } from './chat-tab-posts.js';
-import { alongText, canWrite, directWith, isDirect, newsInThreads, OPERATOR, ownKey, waitsForYou } from './chat-tab-model.js';
+import { ThreadsButton } from './chat-tab-threads.js';
+import { alongText, CHAT_THREADS, canWrite, directWith, isDirect, newsInThreads, OPERATOR, ownKey, waitsForYou } from './chat-tab-model.js';
 import { Activity, agentStatus } from './chat-tab-agents.js';
 import { MembersButton } from './chat-tab-members.js';
 import { MailboxHead } from './chat-tab-mailboxes.js';
@@ -71,18 +72,20 @@ function Bottom({ channel, thread = '', placeholder, writing, endRef }) {
   return html`<${Composer} at=${thread || ownKey(channel)} place=${ownKey(channel)} version=${channel.version} focusNow=${!thread && isDirect(channel) && !channel.version} channel=${channel.id} thread=${thread} placeholder=${placeholder} ...${writing} onSend=${() => endRef.current?.()} />`;
 }
 
-// focus is the post that a hit opened, and onResults goes back to the hits.
-export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, openThread, onThread, onBack, onResults = null, onRetry, writing, online }) {
+// focus is the post that a hit opened. via is the page that the channel was opened from, if
+// any, and onResults goes back there.
+export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, openThread, onThread, onBack, via = '', onResults, onThreads = null, onRetry, writing, online }) {
   const end = useRef(null);
   return html`<section class="chat-pane chat-channel-pane" aria-label=${channel ? `Channel ${channel.name}` : 'Channel'}>
     <div class="chat-head">
-      ${onResults ? html`<${Button} size="sm" class="chat-results" onClick=${onResults} title="Back to what was found">‹ Search<//>`
+      ${via ? html`<${Button} size="sm" class="chat-results" onClick=${onResults} title=${via === CHAT_THREADS ? 'Back to the threads' : 'Back to what was found'}>${via === CHAT_THREADS ? '‹ Threads' : '‹ Search'}<//>`
         : html`<${Button} size="sm" class="chat-back" onClick=${onBack} aria-label="Back to the channels">‹<//>`}
       ${channel && html`<h2 class="chat-title"><${ChannelMark} channel=${channel} online=${online} /> ${channel.name}</h2>
         <span class="chat-facts">${channelFacts(channel, snapshot)}</span>
         ${canWrite(channel) && isDirect(channel) && writing.offline && html`<${StartDirect} at=${ownKey(channel)} offline=${writing.offline} />`}
         ${isDirect(channel) && writing.mailbox && html`<${MailboxHead} box=${writing.mailbox} limit=${writing.limit} />`}
         <${ThreadNews} channel=${channel} openThread=${openThread} onThread=${onThread} actions=${writing.actions} />
+        ${onThreads && channel.version > 0 && html`<${ThreadsButton} channel=${channel} onThreads=${onThreads} />`}
         ${canWrite(channel) && !isDirect(channel) && html`<${Button} size="sm" class="chat-leave" onClick=${() => writing.actions.leave(channel)}>Leave<//>`}
         <${MembersButton} writing=${writing} />`}
     </div>

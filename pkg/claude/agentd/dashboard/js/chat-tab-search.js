@@ -119,7 +119,7 @@ export function createChatSearch({ api }) {
 // Whether the operator is in it, in words, for what they are not in.
 const NOT_IN = { direct: 'between two agents, you are not in it', private: 'private, you are not in it', left: 'you left it' };
 
-const nameOf = (channel) => (isDirect(channel) ? channel.name : `${channel.private ? '🔒' : '#'} ${channel.name}`);
+export const nameOf = (channel) => (isDirect(channel) ? channel.name : `${channel.private ? '🔒' : '#'} ${channel.name}`);
 const factsOf = (channel) => [
   isDirect(channel) ? 'direct message' : channel.group && channel.group !== channel.name && channel.group,
   NOT_IN[channel.along],
@@ -127,13 +127,13 @@ const factsOf = (channel) => [
 ].filter(Boolean).join(' · ');
 
 // FoundRow leads to a channel, or to a post in it.
-function FoundRow({ to, what, onOpen, children, ...rest }) {
+export function FoundRow({ to, what, onOpen, children, class: look = 'chat-hit', ...rest }) {
   const onClick = (event) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button) return;
     event.preventDefault();
     onOpen(what);
   };
-  return html`<li><a class="chat-hit" href=${toPath(to)} onClick=${onClick} ...${rest}>${children}</a></li>`;
+  return html`<li><a class=${look} href=${toPath(to)} onClick=${onClick} ...${rest}>${children}</a></li>`;
 }
 
 // A hit is a line of text: the marks of its Markdown are left out.
@@ -164,16 +164,22 @@ const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 
 // over it has read.
 export const everywhere = (listed, all) => [...new Map([...(all || []), ...listed].map((channel) => [channel.id, channel])).values()];
 
+const options = (list, chosen, none) => html`<option value="">${none}</option>${list.map(({ id, name }) => html`<option key=${id} value=${id}>${name}</option>`)}
+  ${chosen && !list.some(({ id }) => id === chosen) && html`<option value=${chosen}>${chosen}</option>`}`;
+
+// PlaceSelect chooses one of the channels, or all.
+export function PlaceSelect({ name, value, channels, onChange }) {
+  const places = channels.map((channel) => ({ id: channel.id, name: isDirect(channel) ? channel.name : `${channel.group === channel.name ? '' : `${channel.group} / `}${channel.name}` })).sort(byName);
+  return html`<${Select} size="sm" name=${name} value=${value} onChange=${(event) => onChange(event.currentTarget.value)}>${options(places, value, 'Everywhere')}<//>`;
+}
+
 // Filters say whose messages, where and when.
 function Filters({ asked, snapshot, channels, onChange }) {
   const agents = (snapshot?.agents || []).filter((agent) => agent.agent_id && agent.title).map((agent) => ({ id: agent.agent_id, name: agent.title })).sort(byName);
-  const places = channels.map((channel) => ({ id: channel.id, name: isDirect(channel) ? channel.name : `${channel.group === channel.name ? '' : `${channel.group} / `}${channel.name}` })).sort(byName);
-  const options = (list, chosen, none) => html`<option value="">${none}</option>${list.map(({ id, name }) => html`<option key=${id} value=${id}>${name}</option>`)}
-    ${chosen && !list.some(({ id }) => id === chosen) && html`<option value=${chosen}>${chosen}</option>`}`;
   const change = (name) => (event) => onChange({ [name]: event.currentTarget.value });
   return html`<div class="chat-search-filters">
     <label>From <${Select} size="sm" name="chat-search-from" value=${asked.from} onChange=${change('from')}>${options([{ id: OPERATOR, name: 'You' }, ...agents], asked.from, 'Anybody')}<//></label>
-    <label>In <${Select} size="sm" name="chat-search-in" value=${asked.in} onChange=${change('in')}>${options(places, asked.in, 'Everywhere')}<//></label>
+    <label>In <${PlaceSelect} name="chat-search-in" value=${asked.in} channels=${channels} onChange=${(channel) => onChange({ in: channel })} /></label>
     <label>After <${Input} size="sm" type="date" name="chat-search-after" value=${asked.after} onChange=${change('after')} /></label>
     <label>Before <${Input} size="sm" type="date" name="chat-search-before" value=${asked.before} onChange=${change('before')} /></label>
   </div>`;

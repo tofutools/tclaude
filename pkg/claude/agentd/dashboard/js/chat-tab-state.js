@@ -9,7 +9,8 @@
 import { batch, computed, effect, signal, untracked } from '@preact/signals';
 import { createFeed } from './chat-tab-feed.js';
 import { createChatSearch } from './chat-tab-search.js';
-import { CHAT_LIST, CHAT_PAGES, CHAT_SEARCH, CHAT_WAITING, chatLocation, directWith, firstChannel, firstNew, ownChannels } from './chat-tab-model.js';
+import { createThreadList } from './chat-tab-threads.js';
+import { CHAT_LIST, CHAT_PAGES, CHAT_SEARCH, CHAT_THREADS, CHAT_WAITING, chatLocation, directWith, firstChannel, firstNew, ownChannels } from './chat-tab-model.js';
 
 export const POLL_MS = 2000;
 export const NARROW = '(max-width: 1050px)';
@@ -23,14 +24,17 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   // along is whether the list has what the operator is not in too. It starts off
   // with every load of the page.
   const along = signal(false);
-  // CHAT_LIST or CHAT_WAITING, when no channel is open. With home the list is a
+  // One of CHAT_PAGES, when no channel is open. With home the list is a
   // screen of its own, the one that the bare tab shows (a phone).
   const page = signal(home ? CHAT_LIST : '');
   const search = createChatSearch({ api });
-  // focus is the post that a hit opened: { post, seq }. via is the search that it was
-  // found by, while what is open came from there.
+  const threads = createThreadList({ api, along: () => along.peek() });
+  // The pages that show one of several things, which their address has too.
+  const kept = { [CHAT_SEARCH]: search, [CHAT_THREADS]: threads };
+  // focus is the post that a hit opened: { post, seq }. via is the page that
+  // what is open came from, a search or the threads: { page, item, thread }.
   const focus = signal(null);
-  const via = signal('');
+  const via = signal(null);
   const versions = new Map();
   const shown = signal(false);
   const told = new Map(); // what the daemon was told is read: a channel's number, a thread's newest answer
@@ -121,6 +125,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   // readWaiting reads the threads that wait, while they are shown. Always, with
   // the list: archiving a group changes them and raises no version.
   const readWaiting = async () => {
+    if (page.peek() === CHAT_THREADS) { await threads.check(); return; }
     if (page.peek() !== CHAT_WAITING) return;
     try {
       waiting.value = { phase: 'ready', error: null, ...await api.waiting() };
@@ -188,19 +193,19 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   };
 
   // show opens a channel, and a thread beside it; or a page in their place. at is a
-  // post to open it at, { post, seq }: in the thread, or else in the channel. again
-  // searches anew for what is found already.
-  function show({ channel: named = '', thread = '', page: next = '', search: item = '', again = false, at = null }, { correction = false, silent = false } = {}) {
+  // post to open it at, { post, seq }: in the thread, or else in the channel. item is what
+  // a page of kept shows, and again reads that anew.
+  function show({ channel: named = '', thread = '', page: next = '', item = '', again = false, at = null }, { correction = false, silent = false } = {}) {
     const channel = idOf(named);
     const before = open.peek();
     const same = before.channel === channel && before.thread === thread && page.peek() === next;
-    if (same && (next !== CHAT_SEARCH || item === search.item.peek())) {
-      if (again) search.open(item, true);
+    if (same && (!kept[next] || item === kept[next].item.peek())) {
+      if (again) kept[next]?.open(item, true);
       return;
     }
-    const from = page.peek() === CHAT_SEARCH && !next ? search.item.peek() : '';
-    if (next === CHAT_SEARCH) search.open(item, again);
-    else search.stop();
+    const from = kept[page.peek()] && !next ? { page: page.peek(), item: kept[page.peek()].item.peek(), thread } : null;
+    for (const [name, one] of Object.entries(kept)) if (name !== next) one.stop();
+    kept[next]?.open(item, again);
     batch(() => {
       page.value = next;
       if (before.channel !== channel) via.value = from;
@@ -254,6 +259,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
         if (list.peek().channels.some((entry) => entry.id === channel && entry.along)) show({ page: CHAT_LIST });
         list.value = { ...list.peek(), along: false, channels: ownChannels(list.peek().channels) };
       }
+      if (page.peek() === CHAT_THREADS) threads.retry();
       return loadList();
     },
     waiting,
@@ -265,8 +271,9 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     refresh: () => loadList(),
     channelFeed,
     threadFeed,
-    location: computed(() => chatLocation(open.value.channel || page.value, open.value.thread || (page.value === CHAT_SEARCH ? search.item.value : ''))),
+    location: computed(() => chatLocation(open.value.channel || page.value, open.value.thread || kept[page.value]?.item.value || '')),
     search,
+    threads,
     focus,
     via,
     channel: computed(() => list.value.channels.find((entry) => entry.id === open.value.channel) || channelFeed.value?.view.value.channel || null),
@@ -299,8 +306,8 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     // leave goes back to the list, where that is a page of its own (a narrow
     // window).
     leave: () => show({ page: CHAT_LIST }),
-    // toResults goes back to the search that a hit was opened from.
-    toResults: (how) => show({ page: CHAT_SEARCH, search: via.peek() }, how),
+    // toResults goes back to the page that what is open came from.
+    toResults: (how) => show({ page: via.peek().page, item: via.peek().item }, how),
     // restore shows an address: Back and Forward, or a link. The bare tab
     // keeps what is open.
     restore(location) {
@@ -309,7 +316,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
         announce(chatLocation(CHAT_LIST), true);
         return;
       }
-      if (CHAT_PAGES.includes(location?.selection)) show({ page: location.selection, search: location.selection === CHAT_SEARCH ? location.item || '' : '' }, { silent: true });
+      if (CHAT_PAGES.includes(location?.selection)) show({ page: location.selection, item: kept[location.selection] ? location.item || '' : '' }, { silent: true });
       else if (location?.selection) show({ channel: location.selection, thread: location.item || '' }, { silent: true });
       else if (open.peek().channel) announce(chatLocation(open.peek().channel, open.peek().thread), true);
       else if (shown.peek()) settle();
