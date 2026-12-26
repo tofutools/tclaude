@@ -143,7 +143,8 @@ jobs:
         run: scripts/sandbox/ui.sh smoke tests/chat-tab.spec tests/zz-daemon-restart.spec --trace retain-on-failure --forbid-only --global-timeout ${{ inputs.engine && inputs.engine != 'chrome' && 440000 || 300000 }} --fully-parallel --shard ${{ matrix.shard }}/3
 
       - name: Upload pictures and traces
-        if: failure()
+        # By hand in another engine: also when it is green, for somebody to look at.
+        if: ${{ failure() || (inputs.engine && inputs.engine != 'chrome') }}
         uses: actions/upload-artifact@v7
         with:
           name: chat-browser-tests-${{ inputs.engine || 'chrome' }}-${{ matrix.shard }}

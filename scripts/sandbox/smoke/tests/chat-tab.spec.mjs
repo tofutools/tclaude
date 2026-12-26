@@ -54,7 +54,7 @@ async function open(page, name) {
   await expect(channel(page, name)).toHaveAttribute('aria-current', 'page');
 }
 
-const gapToEnd = (page) => scroll(page).evaluate((box) => Math.round(box.scrollHeight - box.scrollTop - box.clientHeight));
+const gapToEnd = (page) => scroll(page).evaluate((box) => Math.round(box.scrollHeight - box.scrollTop - box.clientHeight) || 0); // Firefox: -0
 const place = (page) => scroll(page).evaluate((box) => {
   const top = box.getBoundingClientRect().top;
   const row = [...box.querySelectorAll('[data-post]')].find((entry) => entry.getBoundingClientRect().bottom > top);
@@ -221,6 +221,8 @@ test('a narrow window shows one pane at a time', async ({ page }) => {
 });
 
 const field = (page, pane = 'channel') => page.locator(`.chat-${pane}-pane .chat-composer:not(.chat-edit) .cm-content`);
+// pasteInto pastes a DataTransfer. Firefox makes a paste event without what it is given.
+const pasteInto = (where, data) => where.evaluate((box, given) => box.dispatchEvent(Object.defineProperty(new ClipboardEvent('paste', { bubbles: true, cancelable: true }), 'clipboardData', { value: given })), data);
 // written is what stands in a field, as it will be sent. The field draws it otherwise.
 const written = (where) => expect.poll(() => where.evaluate((box) => (box.cmTile || box.cmView).view.state.doc.toString()));
 
@@ -415,6 +417,85 @@ const formatting = (page, on) => page.route('**/api/snapshot*', async (route) =>
   const json = await answer.json().catch(() => null);
   if (!json?.chat) { await route.fulfill({ response: answer }); return; }
   await route.fulfill({ response: answer, json: { ...json, chat: { ...json.chat, format_on_phone: on() } } });
+});
+
+test('what is cut and pasted with the keys is there again, drawn as before', async ({ page }) => {
+  await open(page, 'design');
+  const text = 'Cranes are **grey**\n- one\n- two';
+  await field(page).click();
+  await page.keyboard.type('Cranes are **grey**');
+  await page.keyboard.press('Shift+Enter');
+  await page.keyboard.type('- one');
+  await page.keyboard.press('Shift+Enter');
+  await page.keyboard.type('two');
+  await written(field(page)).toBe(text);
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.press('ControlOrMeta+x');
+  await written(field(page)).toBe('');
+  await page.keyboard.press('ControlOrMeta+v');
+  await written(field(page)).toBe(text);
+  await expect(field(page).locator('.chat-ed-bullet')).toHaveCount(2);
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.press('Backspace');
+  await written(field(page)).toBe('');
+});
+
+test('on a phone: a channel, its end, a post that is held, a thread, its first post, an answer, and back', async ({ browser }, info) => {
+  const context = await phoneOf(browser, devices['iPhone 13']);
+  const phone = await context.newPage();
+  const errors = [];
+  phone.on('pageerror', (error) => errors.push(error.message));
+  const look = async (name) => {
+    expect(await phone.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${name}: nothing sticks out`).toBeLessThanOrEqual(0);
+    await phone.screenshot({ path: info.outputPath(`${name}.png`) });
+  };
+  await phone.goto('/chat/list?layout=phone');
+  const post = (body) => phone.evaluate(async (given) => (await (await fetch('/v1/chat/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(given) })).json()).id, body);
+  for (let n = 1; n <= 12; n += 1) await post({ channel: 'ch:webshop/design', body: `Egret ${n} stands in the reeds.\n\nIt waits.` });
+  const thread = await post({ channel: 'ch:webshop/design', body: 'Where do the **egrets** sleep?' });
+  for (let n = 1; n <= 30; n += 1) await post({ thread, body: `Tree ${n} has none.` });
+  const row = phone.locator('.phone-chat-row').filter({ has: phone.locator('.phone-chat-name').getByText('design', { exact: true }) });
+  await expect(row).toBeVisible();
+  await look('1-list');
+  await row.tap();
+  const asked = phone.locator('.chat-post').filter({ hasText: 'Where do the egrets sleep?' }).first();
+  await expect(asked).toBeInViewport();
+  await look('2-channel');
+  await expect(phone.locator('.chat-composer :is(textarea, .cm-content)')).not.toBeFocused();
+  // Held: its menu, and nothing is marked.
+  const finger = (type) => asked.evaluate((row_, what) => {
+    const at = row_.getBoundingClientRect();
+    row_.querySelector('.chat-text').dispatchEvent(new PointerEvent(what, { bubbles: true, cancelable: true, pointerType: 'touch', pointerId: 7, isPrimary: true, clientX: at.left + 90, clientY: at.top + 30 }));
+  }, type);
+  await finger('pointerdown');
+  await expect(phone.locator('.phone-chat-menu')).toBeVisible();
+  await finger('pointerup');
+  await expect(phone.locator('.phone-chat-quote')).toContainText('Where do the egrets sleep?');
+  expect(await phone.evaluate(() => String(getSelection()))).toBe('');
+  await look('3-menu');
+  await phone.goBack();
+  await expect(phone.locator('.phone-chat-menu')).toHaveCount(0);
+  await asked.locator('.chat-thread-chip').tap();
+  const pane = phone.locator('.chat-thread-pane');
+  await expect(pane.locator('.chat-post').filter({ hasText: 'Tree 30 has none.' })).toBeVisible();
+  await pane.locator('.chat-scroll').evaluate((box) => { box.scrollTop = box.scrollHeight; });
+  const anchor = pane.locator('.chat-anchor');
+  await expect(anchor).toBeVisible();
+  await look('4-thread');
+  await anchor.tap();
+  await expect(pane.locator('.chat-first .chat-post')).toBeInViewport();
+  const box = pane.locator('.chat-composer :is(textarea, .cm-content)');
+  await box.tap();
+  await phone.keyboard.type('In the old willow.');
+  await look('5-writing');
+  await pane.getByRole('button', { name: 'Send', exact: true }).tap();
+  await expect(pane.locator('.chat-post').filter({ hasText: 'In the old willow.' })).toBeInViewport();
+  await look('6-sent');
+  await phone.goBack();
+  await expect(asked).toBeInViewport();
+  expect(errors).toEqual([]);
+  await phone.evaluate((id) => fetch('/v1/chat/threads', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ thread: id, done: true }) }), thread);
+  await context.close();
 });
 
 test('the phone has a plain field, and the one that draws when that is switched on', async ({ browser }) => {
@@ -688,7 +769,7 @@ test('files: pasted, dropped and picked, sent, seen large, and gone with the pos
   const composer = page.locator('.chat-channel-pane .chat-composer');
   await field(page).focus();
   const pasted = await transfer(page, [{ name: 'list.png', type: 'image/png', bytes: picture }]);
-  await field(page).evaluate((box, data) => box.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data })), pasted);
+  await pasteInto(field(page), pasted);
   await expect(composer.locator('.att-thumb')).toHaveCount(1);
   // Anywhere on the pane, not only on the field.
   const dropped = await transfer(page, [{ name: 'notes.md', type: 'text/markdown', bytes: '# Notes\n\nThe list, on a small screen.' }]);
@@ -726,7 +807,7 @@ test('files: pasted, dropped and picked, sent, seen large, and gone with the pos
 
   // A picture alone is a post as well.
   await field(page, 'thread').focus();
-  await field(page, 'thread').evaluate((box, data) => box.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data })), pasted);
+  await pasteInto(field(page, 'thread'), pasted);
   await field(page, 'thread').press('Enter');
   await expect(thread.locator('.chat-picture')).toHaveCount(2);
 
@@ -1430,8 +1511,10 @@ test('a page that nobody is at reads nothing: the list of a phone lights up by i
   await expect(page.getByText('Idle 11')).toBeInViewport();
   await expect(page.getByRole('button', { name: 'To the first new post' })).toBeVisible();
   expect(read).toEqual([]);
+  await page.evaluate(() => addEventListener('pointermove', (e) => { (globalThis.moves ||= []).push([e.screenX, e.screenY, e.clientX, e.clientY, e.pointerType, document.hasFocus()]); }, true));
   await page.mouse.move(300, 300);
   await page.mouse.move(320, 310);
+  console.log('PROBE', JSON.stringify(await page.evaluate(() => globalThis.moves)));
   await expect(row).not.toHaveClass(/phone-chat-new/);
   await expect(row.locator('.ui-badge')).toHaveCount(0);
   await page.getByRole('button', { name: 'To the first new post' }).click();
@@ -1632,7 +1715,7 @@ test('an id in a post is a sign with a card and a preview, goes to its thread, a
   await page.keyboard.press('Control+a');
   await page.keyboard.press('Delete');
   // The address of this thread is written as its id, but not in code.
-  const paste = (text) => field(page).evaluate((box, words) => { const data = new DataTransfer(); data.setData('text/plain', words); box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); }, text);
+  const paste = async (text) => pasteInto(field(page), await page.evaluateHandle((words) => { const data = new DataTransfer(); data.setData('text/plain', words); return data; }, text));
   const address = await page.evaluate((post) => `${window.location.origin}${window.location.pathname}/${post}`, id);
   await paste(address);
   await written(field(page)).toBe(id);
