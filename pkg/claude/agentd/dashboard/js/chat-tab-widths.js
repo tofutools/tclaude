@@ -64,9 +64,14 @@ export function Grip({ panel, onWidth }) {
     drag.current = null;
     delete event.currentTarget.dataset.dragged;
     if (!now.moved) return;
-    // What it became, and not where the pointer went beyond the limit.
-    if (keeps) onWidth(panel, Math.round(now.pane.getBoundingClientRect().width));
-    if (!keeps) { if (now.before) now.tab.style.setProperty(variable(panel), now.before); else now.tab.style.removeProperty(variable(panel)); }
+    if (keeps) {
+      // What it became, and not where the pointer went beyond the limit. When that is what it
+      // was, nothing is drawn, so it is set here too.
+      const width = Math.round(now.pane.getBoundingClientRect().width);
+      now.tab.style.setProperty(variable(panel), `${width}px`);
+      onWidth(panel, width);
+    } else if (now.before) now.tab.style.setProperty(variable(panel), now.before);
+    else now.tab.style.removeProperty(variable(panel));
   };
   return html`<div class=${`chat-grip chat-grip-${panel}`} title=${title} aria-hidden="true" onMouseDown=${(event) => event.preventDefault()}
     onPointerDown=${down} onPointerMove=${move} onPointerUp=${(event) => end(event, true)} onPointerCancel=${(event) => end(event, false)} onLostPointerCapture=${(event) => end(event, false)}></div>`;

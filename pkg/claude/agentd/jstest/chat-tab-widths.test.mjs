@@ -40,6 +40,10 @@ test('a drag to the left makes the members wider, and is kept', async (t) => {
   await press('pointerdown', 100);
   await press('pointerup', 100);
   assert.equal(saved().members, 400, 'a click changes nothing');
+  await press('pointerdown', 100);
+  await press('pointermove', 40);
+  await press('pointerup', 40);
+  assert.equal(width(), '400px', 'also when it ends as it was');
   await mounted.unmount();
   assert.equal(items.size, 1);
 });
