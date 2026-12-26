@@ -73,7 +73,7 @@ function Member({ member, group, box, limit, open, onToggle, onOpen, actions }) 
   return html`<li class="chat-member"><button data-ui-exempt type="button" class="chat-member-row" aria-expanded=${open} onClick=${onToggle}>
       <${StatusDot} id=${id} said />
       <span class="chat-member-name"><strong>${name}</strong> <small title=${id}>${shortAgentId(id)}</small>
-        <small class="chat-member-does">${[role, status?.text || 'retired or deleted'].filter(Boolean).join(' · ')}</small></span>
+        <small class="chat-member-does">${[role || (member.guest && 'guest'), status?.text || 'retired or deleted'].filter(Boolean).join(' · ')}</small></span>
       <${MailboxCount} box=${box} limit=${limit} />
     </button>
     ${open && html`<div class="chat-member-acts">

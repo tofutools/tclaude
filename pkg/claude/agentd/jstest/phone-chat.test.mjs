@@ -278,7 +278,10 @@ test('ⓘ shows who is in a channel and what they do, and leads to them', async 
   // The sheet stays, and follows.
   await harness.act(() => { snapshot.value = { ...snapshot.value, agents: snapshot.value.agents.map((agent) => (agent.agent_id === 'agt_a' ? { ...agent, state: { status: 'working' } } : agent)) }; });
   assert.match(root.querySelector('.chat-member').textContent, /working/);
-  await tap(root.querySelector('.chat-member-row'));
+  await harness.act(() => { snapshot.value = { ...snapshot.value, agents: [...snapshot.value.agents, { agent_id: 'agt_g', title: 'guest', online: true, state: { status: 'idle' } }] }; });
+  const guest = [...root.querySelectorAll('.chat-member')].find((row) => row.querySelector('strong').textContent === 'guest');
+  assert.equal(guest.querySelector('.chat-member-does').textContent, 'guest · idle', 'the head counts the group, so a guest is marked');
+  await tap([...root.querySelectorAll('.chat-member-row')].find((row) => row.querySelector('strong').textContent === 'ann'));
   await tap([...root.querySelectorAll('.chat-member-acts button')].find((button) => button.textContent === 'Message'));
   assert.equal(state.open.value.channel, 'dm_1');
   await mounted.unmount();

@@ -115,4 +115,5 @@
 :root[data-layout="phone"] .phone-chat-about .chat-member small { font-size: 13px; }
 :root[data-layout="phone"] .phone-chat-about .chat-member-acts { gap: 8px; }
 :root[data-layout="phone"] .phone-chat-about .chat-member-acts .ui-btn { min-height: var(--phone-tap); font-size: 14px; }
-:root[data-layout="phone"] .phone-chat .chat-below { flex-wrap: wrap; gap: 0 12px; height: auto; min-height: 20px; white-space: normal; }
+/* One row, so that the field stays where it is; that nobody would be there goes first. */
+:root[data-layout="phone"] .phone-chat .chat-below .chat-offline { flex: none; max-width: 100%; }
