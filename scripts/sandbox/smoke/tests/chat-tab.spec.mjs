@@ -705,7 +705,7 @@ test('an agent is spawned from a private channel, invited to it, and the chat st
   });
   // No agent is started here: the answer names one that is in the group.
   let asked = null;
-  await page.route('**/api/groups/webshop/spawn', (route) => { asked = route.request().postDataJSON(); return route.fulfill({ json: { agent_id: made.agent, conv_id: 'conv-made-up', label: 'made-up' } }); });
+  await page.route('**/api/groups/webshop/spawn', (route) => { asked = route.request().postDataJSON(); return route.fulfill({ json: { agent_id: made.agent, conv_id: 'conv-made-up', label: 'made-up', focus_mode: 'browser', focus_ws: '/api/spawn-focus-ws/made-up' } }); });
   await channel(page, 'spawn-here').click();
   await page.getByRole('button', { name: 'More about this channel' }).click();
   await page.getByRole('menuitem', { name: 'Spawn agent…' }).click();
@@ -713,8 +713,13 @@ test('an agent is spawned from a private channel, invited to it, and the chat st
   await expect(dialog.locator('#agent-spawn-meta')).toHaveText('joining group: webshop');
   await expect(dialog.locator('#agent-spawn-from')).toContainText('spawn-here is private');
   await dialog.locator('#agent-spawn-name').fill('newcomer');
-  await dialog.locator('#agent-spawn-submit').click();
-  await expect(dialog).toHaveCount(0);
+  // It refuses while the preview of the sandbox loads.
+  await expect(async () => {
+    if (await dialog.count()) await dialog.locator('#agent-spawn-submit').click({ timeout: 1000 });
+    await expect(dialog).toHaveCount(0, { timeout: 2000 });
+  }).toPass({ timeout: 20000 });
+  await expect(page.getByText(/spawned newcomer → webshop/).first()).toBeVisible();
+  await expect(page.locator('.chat-channel-pane')).toBeVisible();
   expect(asked.name).toBe('newcomer');
   await expect(page).toHaveURL(new RegExp(`/chat/${made.id}$`));
   await expect.poll(() => page.evaluate(async (id) => (await (await fetch(`/v1/chat/members?channel=${id}`)).json()).members.map((member) => member.id), made.id)).toContain(made.agent);

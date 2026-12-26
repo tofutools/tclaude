@@ -461,7 +461,8 @@ new question is both, and counts once.
   archived. To an open channel only agents of other groups are invited, as guests; its
   own group is in it already.
 - **Spawn agent…**, in **⋯** and at the top of the members, opens the dialog that Groups
-  has, for the channel's group, and the chat stays open. The new agent is in the group's
+  has, for the channel's group, and the chat stays open: a terminal in the browser
+  waits in the Terminals tab, and on a phone it is not opened. The new agent is in the group's
   open channels by itself; to a private one it is invited as soon as it runs, while the
   page is open. One that you queue is not invited.
 - **＋ Invite** is also at the top of the members, and **Take out** is at a member who

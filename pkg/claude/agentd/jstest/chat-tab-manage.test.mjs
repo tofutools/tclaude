@@ -51,6 +51,11 @@ test('an agent is spawned with the dialog of Groups, and invited to a private ch
   await from.onSpawned({ agent_id: 'agt_never' });
   assert.match(said[0], /not invited to bugs: it does not run yet/);
   assert.match(said[1], /did not come up in time/);
+  waits = 2;
+  const refused = spawnFrom({ channel: { ...topic, private: true }, snapshot: () => now, invite: async () => { throw Object.assign(new Error('it is archived'), { status: 409 }); }, notify: (text) => said.push(text), wait });
+  await refused.onSpawned({ agent_id: 'agt_new' });
+  assert.match(said[2], /it is archived/);
+  assert.equal(waits, 2, 'a refusal is said at once');
 });
 
 test('an open channel takes in guests only, a private one the group too', async (t) => {

@@ -26,6 +26,8 @@ export function spawnFrom({ channel, snapshot, invite, notify, wait = pause }) {
             return;
           } catch (error) {
             why = error.message;
+            // A 404 can be an agent that is not all there yet; other refusals stay.
+            if (error.status >= 400 && error.status < 500 && error.status !== 404) break;
           }
         }
         await wait(EVERY);

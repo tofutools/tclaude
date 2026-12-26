@@ -621,7 +621,11 @@ test('agent-spawn actions preserve effort memory, HTTP errors, upload retry inpu
   const options = [];
   const staying = createAgentSpawnActions({ openTerminalPane: async (...given) => { options.push(given[1]); return {}; } });
   await staying.complete(payload, { name: 'worker', group: 'alpha', autoFocus: true }, { stay: true });
-  assert.deepEqual(options, [{ activate: false }], 'the page in front stays');
+  assert.deepEqual(options, [{ reveal: false, activate: false }], 'the page in front stays');
+  harness.window.document.documentElement.dataset.layout = 'phone';
+  await staying.complete(payload, { name: 'worker', group: 'alpha', autoFocus: true }, { stay: true });
+  assert.equal(options.length, 1, 'on a phone it would cover the page');
+  delete harness.window.document.documentElement.dataset.layout;
 
   const beforeWebCompletion = calls.length;
   await actions.complete(
