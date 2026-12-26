@@ -73,6 +73,9 @@ func wakeQueueLater(convID, label string, d time.Duration, urgent bool) {
 			if rows, err := db.FindSessionsByConvID(conv); err == nil && len(rows) > 0 {
 				status = rows[0].Status
 			}
+			if status == session.StatusExited {
+				return // the reaper sees when it is back
+			}
 			if _, taken := noticeWaits(conv, status, noticeNow()); taken {
 				wakeQueueLater(conv, label, gap, false)
 				return
@@ -178,6 +181,17 @@ func noticeInOrder(m *db.AgentMessage) bool {
 
 func noticeStandingOrder(m *db.AgentMessage) bool {
 	return strings.HasPrefix(m.Subject, "[standing-order:")
+}
+
+// lastNoticeFromOperator: the last notice tells of the operator's own message, so that
+// more of theirs wait until it was taken, and are one.
+func lastNoticeFromOperator(convID string) bool {
+	last, err := db.LastAgentNotice(convID)
+	if err != nil || last == nil || last.MessageID == 0 {
+		return false
+	}
+	m, err := db.GetAgentMessage(last.MessageID)
+	return err == nil && m != nil && noticeFromOperator(m)
 }
 
 // noticeFromOperator is what the operator says themselves, also as an answer or with

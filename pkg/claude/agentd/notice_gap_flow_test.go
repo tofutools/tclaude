@@ -79,6 +79,12 @@ func (g *gapFlow) pass(d time.Duration) {
 	}
 }
 
+func (g *gapFlow) timers() int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return len(g.later)
+}
+
 func (g *gapFlow) send(text string) int64 {
 	g.t.Helper()
 	rec := postMessage(g.t, g.Flow, urSender, map[string]any{"to": urRecipient, "subject": text, "body": "text of " + text})
@@ -331,6 +337,7 @@ func TestNoticeGap_OfflineAgentComesBack(t *testing.T) {
 	agentd.EnqueueDeliveryForTest(urRecipient)
 	agentd.WaitForBackgroundForTest()
 	require.Empty(t, g.notices())
+	assert.Zero(t, g.timers(), "nothing looks after an agent that is offline")
 
 	g.HaveAliveSession(urRecipient, urLabel, urTmux, g.TestCwd("work"))
 	agentd.EnqueueDeliveryForTest(urRecipient)
@@ -430,4 +437,65 @@ func TestNoticeGap_StandingOrderGoesByAge(t *testing.T) {
 	got = g.notices()
 	require.Len(t, got, 3)
 	assert.Contains(t, got[2], "text of second")
+}
+
+// Scenario: only a new message leads to a new notice, and a notice is no message:
+// neither a summary nor a reminder is stored, listed or counted.
+func TestNoticeGap_NoNoticeWithoutANewMessage(t *testing.T) {
+	g := newGapFlow(t)
+	g.took(g.send("first"))
+	g.send("two")
+	g.send("three")
+	g.send("four")
+	state := func() string {
+		t.Helper()
+		d, err := db.Open()
+		require.NoError(t, err)
+		var rows, unread int
+		require.NoError(t, d.QueryRow(`SELECT COUNT(*), COUNT(*) FILTER (WHERE read_at IS NULL) FROM agent_messages`).Scan(&rows, &unread))
+		rec := testharness.Serve(g.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodGet, "/v1/inbox/status", nil), urRecipient))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		return fmt.Sprintf("%d %d %s", rows, unread, rec.Body.String())
+	}
+	before := state()
+	g.pass(5 * time.Second)
+	require.Len(t, g.notices(), 2)
+	assert.Equal(t, before, state(), "after a summary")
+
+	g.SetSessionStatus(urRecipient, session.StatusIdle)
+	g.pass(10 * time.Minute)
+	require.Len(t, g.notices(), 2, "nothing new, so nothing is said")
+	assert.Zero(t, g.timers())
+
+	g.mu.Lock()
+	now := g.now
+	g.mu.Unlock()
+	agentd.RunUnreadReminderTickForTest(now.Add(time.Minute), agentd.NewUnreadReminderStateForTest())
+	got := g.notices()
+	require.Len(t, got, 3)
+	assert.Contains(t, got[2], "[system: reminder — still unread: 3 messages wait for you")
+	g.pass(time.Minute)
+	assert.Len(t, g.notices(), 3)
+	assert.Equal(t, before, state(), "after a reminder")
+}
+
+// Scenario: the operator writes several times to an agent that has not taken their first
+// message. The rest is one summary when it was.
+func TestNoticeGap_SeveralFromTheOperator(t *testing.T) {
+	g := newGapFlow(t)
+	g.took(g.send("first"))
+	g.pass(5 * time.Second)
+	one := g.sendAsOperator("one")
+	require.Len(t, g.notices(), 2)
+	g.sendAsOperator("two")
+	g.pass(5 * time.Second)
+	g.sendAsOperator("three")
+	g.pass(time.Minute)
+	require.Len(t, g.notices(), 2)
+	g.took(one)
+	g.pass(5 * time.Second)
+	got := g.notices()
+	require.Len(t, got, 3)
+	assert.Contains(t, got[2], "[system: 2 messages wait for you")
+	assert.Contains(t, got[2], "the operator: \"two\"")
 }

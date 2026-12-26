@@ -257,8 +257,10 @@ func flushQueue(convID, label string, list func() ([]*db.AgentMessage, error), c
 		return delivered
 	}
 	if taken {
-		// Only what the operator says themselves does not wait for the last one.
-		rest = slices.DeleteFunc(rest, func(m *db.AgentMessage) bool { return !noticeFromOperator(m) })
+		// Only what the operator says themselves does not wait for the last one, unless
+		// that is theirs too.
+		ours := lastNoticeFromOperator(convID)
+		rest = slices.DeleteFunc(rest, func(m *db.AgentMessage) bool { return ours || !noticeFromOperator(m) })
 		urgent = false
 	}
 	// What is tried now is sent, or due again later.

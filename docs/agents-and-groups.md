@@ -482,6 +482,8 @@ oldest first, without their texts:
   operator or ask the agent something.
 - To be in the list is not to be read: a message stays unread until the agent reads it.
 - What waits is kept when the daemon restarts.
+- Only a new message leads to a new notice. An idle agent is reminded of what it has not
+  read after 10 minutes, after 30 more, and then every 2 hours, until something new comes.
 
 `tclaude agent inbox status` shows an agent the same list whenever it asks, uncut, and
 marks nothing as read. Below it are the channels with something new that was not meant
