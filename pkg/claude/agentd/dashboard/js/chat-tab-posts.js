@@ -3,10 +3,10 @@
 //   PostRow    one post, with its author, text and the chip of its thread
 //   PostList   a scrolling run of them, which keeps its place
 
-import { h } from 'preact';
+import { Component, h } from 'preact';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
-import { authorLook, authorName, canDelete, canEdit, clockTime, mentionParts, noticeSources, OPERATOR, postNotes, threadStatus, timeline, unreadOf, waitsForYou } from './chat-tab-model.js';
+import { authorLook, authorName, canDelete, canEdit, clockTime, dayLabel, mentionParts, noticeSources, OPERATOR, postNotes, threadStatus, timeline, unreadOf, waitsForYou } from './chat-tab-model.js';
 import { postText } from './chat-tab-drafts.js';
 import { PostFiles } from './chat-tab-files.js';
 import { ChatTextarea } from './chat-tab-textarea.js';
@@ -14,6 +14,7 @@ import { MarkdownDocument } from './markdown-document.js';
 import { ForYouCount } from './chat-tab-list.js';
 import { StatusDot } from './chat-tab-agents.js';
 import { StartOffer } from './chat-tab-offline.js';
+import { shellToast } from './shell-state.js';
 import { Button } from './ui-components.js';
 
 const html = htm.bind(h);
@@ -119,6 +120,84 @@ function Notices({ posts, onThread, writing, news, found }) {
   </div>`;
 }
 
+// A row is drawn again only when something that it shows changed: a snapshot comes every
+// two seconds, and there can be thousands of rows. What the agents do reaches the dots
+// past this, by their context.
+const same = (a, b, keys) => keys.every((key) => a[key] === b[key]);
+const newsOf = (news, id) => { const { posts, named } = news?.[id] || {}; return `${posts || 0} ${named || 0}`; };
+const lastOf = (writing, id) => (writing?.last?.post === id ? writing.last.state : '');
+class KeptPost extends Component {
+  shouldComponentUpdate(next) {
+    const { post, news, last } = this.props;
+    return !same(this.props, next, ['post', 'follows', 'onThread', 'threadOpen', 'writing', 'found'])
+      || newsOf(news, post.id) !== newsOf(next.news, post.id) || last !== next.last;
+  }
+  render(props) { return html`<${PostRow} ...${props} />`; }
+}
+class KeptNotices extends Component {
+  shouldComponentUpdate(next) {
+    const { posts, news } = this.props;
+    return !same(this.props, next, ['onThread', 'writing', 'found', 'last']) || posts.length !== next.posts.length
+      || posts.some((post, at) => post !== next.posts[at] || newsOf(news, post.id) !== newsOf(next.news, post.id));
+  }
+  render(props) { return html`<${Notices} ...${props} />`; }
+}
+
+// localDay is a time's day here, as a date field has it.
+const localDay = (iso) => { const at = new Date(iso); return [at.getFullYear(), at.getMonth() + 1, at.getDate()].map((part) => String(part).padStart(2, '0')).join('-'); };
+
+// A year that is being typed is 0002 first.
+const FIRST_DAY = '2000-01-01';
+
+// DayPicker says which day one is at, and opens the browser's calendar for another.
+function DayPicker({ day, onPick }) {
+  const field = useRef(null);
+  const open = () => { try { field.current.showPicker(); } catch { field.current.focus(); } };
+  return html`<span class="chat-day-picker"><${Button} size="sm" title="Go to another day" onClick=${open}>${dayLabel(`${day}T12:00:00`)} ▾<//>
+    <input ref=${field} type="date" name="chat-day" tabindex="-1" aria-label="Go to a day" value=${day} min=${FIRST_DAY} max=${localDay(new Date())}
+      onChange=${(event) => { if (event.currentTarget.value >= FIRST_DAY) onPick(event.currentTarget.value); }} /></span>`;
+}
+
+// useSteady gives the rows one onThread and one writing for as long as there is one,
+// which always lead to those of the last drawing.
+function useSteady(onThread, writing) {
+  const now = useRef({});
+  now.current = { onThread, writing };
+  const steady = useMemo(() => ({
+    onThread: (id) => now.current.onThread?.(id),
+    writing: Object.defineProperties({}, Object.fromEntries(['people', 'actions', 'offline', 'last', 'phone']
+      .map((key) => [key, { enumerable: true, get: () => now.current.writing?.[key] }]))),
+  }), []);
+  return { onThread: onThread && steady.onThread, writing: writing && steady.writing };
+}
+
+// How much room what lies over the posts takes at the top.
+const OVER = 44;
+
+// rowAt is the first row that reaches under the top of the view, and whether a line
+// with a day is right there. The rows stand in order, so that few of them have to be
+// measured.
+function rowAt(box, edge) {
+  const rows = box.firstElementChild.children;
+  let from = 0;
+  for (let to = rows.length; from < to;) {
+    const middle = (from + to) >> 1;
+    if (rows[middle].getBoundingClientRect().bottom > edge) to = middle; else from = middle + 1;
+  }
+  const within = (row, what) => (row.matches(what) ? row : row.querySelector(what));
+  let row = null;
+  let dayLine = false;
+  for (let at = from; at < rows.length; at += 1) {
+    const under = rows[at].getBoundingClientRect().top < edge + OVER;
+    if (row && !under) break;
+    row ||= within(rows[at], '[data-post]');
+    const line = under && within(rows[at], '.chat-day')?.getBoundingClientRect();
+    dayLine ||= !!line && line.bottom > edge && line.top < edge + OVER;
+  }
+  return { row, dayLine };
+}
+const rowsOf = (box, id) => box.querySelectorAll(`[data-post=${JSON.stringify(id)}]`);
+
 // Within this many pixels of the end counts as reading along.
 const AT_END = 40;
 // How near the top older posts are fetched.
@@ -127,6 +206,8 @@ const NEAR_TOP = 300;
 const LINE_BELOW_TOP = 60;
 // The post that a hit opened is put a third of the view down.
 const POST_BELOW_TOP = 3;
+// How far under the top the first post of a day is put: the line with the day shows.
+const DAY_BELOW_TOP = 40;
 // How many pages are fetched to fill the view. Folded notices take little room,
 // and there can be many: the button gets the rest.
 const FILL_PAGES = 5;
@@ -144,6 +225,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   const boxRef = useRef(null);
   const place = useRef({ atEnd: true, id: '', top: 0, at: 0 });
   const [newer, setNewer] = useState(false);
+  const [day, setDay] = useState(''); // where one is, when it is scrolled up
   const lastSeq = posts.at(-1)?.seq || 0;
   const seen = useRef(0);
   const filled = useRef(0);
@@ -152,9 +234,11 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   const [lineAbove, setLineAbove] = useState(false);
   const lineSeen = useRef(false);
   const goingToLine = useRef(false);
+  const asking = useRef(false);
   const begun = useRef(!fromNew || !!focus);
   // The post that a hit opened stays in its place in the same way.
   const atPost = useRef(focus?.post || '');
+  const atDay = useRef(false); // it is the first post of a day that was picked
   const wasWindowed = useRef(false);
   // The list began at the line, and stays there until somebody scrolls: texts and
   // pictures that come after would push it out of view.
@@ -163,6 +247,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   const lineOf = () => boxRef.current?.querySelector('.chat-new-line');
   const noteLine = () => {
     const line = lineOf();
+    if (!line) setLineAbove(false);
     if (!line || !boxRef.current.clientHeight) return;
     if (line.getBoundingClientRect().top >= boxRef.current.getBoundingClientRect().top) lineSeen.current = true;
     setLineAbove(!lineSeen.current);
@@ -171,13 +256,23 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     const box = boxRef.current;
     box.scrollTop += line.getBoundingClientRect().top - box.getBoundingClientRect().top - LINE_BELOW_TOP;
   };
-  // toLine goes to the line, fetching the pages up to it.
+  // askForLine asks once. When it fails, or the line is not there after it, that ends
+  // it: the line is not jumped to at some later time.
+  const askForLine = async () => {
+    asking.current = true;
+    await feed.openAt(fresh.after + 1);
+    asking.current = false;
+    const { error, older: more, posts: [first] } = feed.view.peek();
+    if (error || (more && first?.seq > fresh.after)) goingToLine.current = false;
+    else if (goingToLine.current && lineOf()) toLine();
+  };
+  // toLine goes to the line, and has the posts around it fetched when they are not there.
   const toLine = () => {
     const line = lineOf();
     if (line && begun.current === 'going') { begun.current = true; atLine.current = true; }
+    if (asking.current) return;
     goingToLine.current = !line && hidden && !feed.view.peek().error;
-    // A page that fails ends it: the line is not jumped to at some later time.
-    if (goingToLine.current) void feed.loadOlder().then(() => { if (feed.view.peek().error) goingToLine.current = false; });
+    if (goingToLine.current) void askForLine();
     if (!line) return;
     scrollToLine(line);
     note();
@@ -190,17 +285,21 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     const atEnd = !feed.view.peek().newer && !atPost.current
       && (box.scrollHeight - box.scrollTop - box.clientHeight <= AT_END || (place.current.atEnd && box.scrollTop >= place.current.at));
     const edge = box.getBoundingClientRect().top;
-    const first = [...box.querySelectorAll('[data-post]')].find((row) => row.getBoundingClientRect().bottom > edge);
+    const { row: first, dayLine } = rowAt(box, edge);
     place.current = { atEnd, id: first?.dataset.post || '', top: first ? first.getBoundingClientRect().top - edge : 0, at: box.scrollTop };
     if (atEnd) setNewer(false);
+    // The post above a thread's answers is none of the feed's.
+    const { posts: all } = feed.view.peek();
+    const its = !atEnd && !dayLine && first && (all.find((post) => post.id === first.dataset.post) || all[0]);
+    setDay(its ? localDay(its.created_at) : '');
     noteLine();
   };
   const keep = () => {
     const box = boxRef.current;
     if (!box) return;
-    const post = atPost.current && [...box.querySelectorAll('[data-post]')].findLast((entry) => entry.dataset.post === atPost.current);
+    const post = atPost.current && [...rowsOf(box, atPost.current)].at(-1);
     if (post) {
-      box.scrollTop += post.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / POST_BELOW_TOP;
+      box.scrollTop += post.getBoundingClientRect().top - box.getBoundingClientRect().top - (atDay.current ? DAY_BELOW_TOP : box.clientHeight / POST_BELOW_TOP);
       note();
       return;
     }
@@ -208,16 +307,30 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     if (line) { scrollToLine(line); return; }
     const { atEnd, id, top } = place.current;
     if (atEnd) { box.scrollTop = box.scrollHeight; place.current.at = box.scrollTop; return; }
-    const row = id && [...box.querySelectorAll('[data-post]')].find((entry) => entry.dataset.post === id);
+    const row = id && rowsOf(box, id)[0];
     if (row) box.scrollTop += row.getBoundingClientRect().top - box.getBoundingClientRect().top - top;
   };
   const stopGoing = () => { goingToLine.current = false; atLine.current = false; atPost.current = ''; };
   const toEnd = async () => {
     stopGoing();
-    if (feed.view.peek().newer) await feed.toNewest();
+    if (feed.view.peek().newer || feed.moving?.()) await feed.toNewest();
     place.current = { atEnd: true, id: '', top: 0, at: 0 };
     setNewer(false);
     keep();
+  };
+  // toDay goes to the first post of a day, or after it when that day has none.
+  const toDay = async (picked) => {
+    stopGoing();
+    try {
+      const id = await feed.openSince(new Date(`${picked}T00:00:00`).toISOString());
+      if (id === null) return;
+      if (!id) { await toEnd(); return; }
+      filled.current = 0;
+      atPost.current = id;
+      atDay.current = true;
+      place.current.atEnd = false;
+      keep();
+    } catch (error) { shellToast(`That day could not be opened: ${error.message}`, true); }
   };
   if (endRef) endRef.current = toEnd;
   const onScroll = () => {
@@ -240,9 +353,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     if (goingToLine.current || begin) toLine();
     else noteLine();
   }, [posts, fresh]);
-  // The button takes its room from the posts.
   const toLineShows = hidden || lineAbove;
-  useLayoutEffect(keep, [toLineShows]);
   // Text is laid out and pictures arrive after the row is there.
   useLayoutEffect(() => {
     const box = boxRef.current;
@@ -255,24 +366,29 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   // A page that does not fill the view cannot be scrolled for more.
   useLayoutEffect(() => {
     const box = boxRef.current;
-    if (!older || loadingOlder || filled.current >= FILL_PAGES || !box?.clientHeight || box.scrollHeight > box.clientHeight) return;
+    if ((!older && !windowed) || loadingOlder || filled.current >= FILL_PAGES || !box?.clientHeight || box.scrollHeight > box.clientHeight) return;
     filled.current += 1;
-    void feed.loadOlder();
+    void (windowed ? feed.loadNewer() : feed.loadOlder());
   }, [posts, phase]);
 
+  const steady = useSteady(onThread, writing);
+  const marked = hidden ? null : fresh;
+  const items = useMemo(() => timeline(posts, { since, fresh: marked }), [posts, since, marked, new Date().toDateString()]);
+
   return html`<div class="chat-scroll-wrap">
-    ${toLineShows && html`<div class="chat-to-new"><${Button} variant="primary" onClick=${toLine}>↑ To the first new post<//></div>`}
-    <div class="chat-scroll" ref=${boxRef} onScroll=${onScroll} onWheel=${stopGoing} onTouchMove=${stopGoing} onPointerDown=${stopGoing} onKeyDown=${stopGoing} tabindex="0" role="log" aria-label=${label}>
+    ${(toLineShows || !!day) && html`<div key="over" class="chat-over">${!!day && html`<${DayPicker} day=${day} onPick=${toDay} />`}
+      ${toLineShows && html`<${Button} variant="primary" size="sm" class="chat-to-new" onClick=${toLine}>↑ To the first new post<//>`}</div>`}
+    <div key="posts" class="chat-scroll" ref=${boxRef} onScroll=${onScroll} onWheel=${stopGoing} onTouchMove=${stopGoing} onPointerDown=${stopGoing} onKeyDown=${stopGoing} tabindex="0" role="log" aria-label=${label}>
       <div class="chat-scroll-content">
         ${before}
         ${older && html`<div class="chat-older">${loadingOlder ? 'Loading older posts…'
           : html`<${Button} size="sm" onClick=${() => feed.loadOlder()}>Older posts<//>`}</div>`}
         ${phase === 'ready' && !posts.length && empty}
-        ${timeline(posts, { since, fresh: hidden ? null : fresh }).map((item) => {
+        ${items.map((item) => {
           if (item.kind === 'day') return html`<div class="chat-day" key=${item.key} role="separator"><span>${item.label}</span></div>`;
           if (item.kind === 'new') return html`<div class="chat-day chat-new-line" key="new" role="separator"><span>New</span></div>`;
-          if (item.kind === 'notices') return html`<${Notices} key=${item.key} posts=${item.posts} onThread=${onThread} writing=${writing} news=${news} found=${focus?.post} />`;
-          return html`<${PostRow} key=${item.key} post=${item.post} follows=${item.follows} onThread=${onThread} threadOpen=${item.post.id === openThread} writing=${writing} news=${news} found=${item.post.id === focus?.post} />`;
+          if (item.kind === 'notices') return html`<${KeptNotices} key=${item.key} posts=${item.posts} onThread=${steady.onThread} writing=${steady.writing} last=${item.posts.map((post) => lastOf(writing, post.id)).join('')} news=${news} found=${focus?.post} />`;
+          return html`<${KeptPost} key=${item.key} post=${item.post} follows=${item.follows} onThread=${steady.onThread} threadOpen=${item.post.id === openThread} writing=${steady.writing} last=${lastOf(writing, item.post.id)} news=${news} found=${item.post.id === focus?.post} />`;
         })}
       </div>
     </div>

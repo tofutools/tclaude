@@ -19,9 +19,14 @@ async function setup(t, { count = 900 } = {}) {
   let hold = null;
   const read = async (at) => {
     calls.push(at);
-    const some = at.changedAfter !== undefined ? posts.filter((p) => p.version > at.changedAfter) : posts.filter((p) => at.before === undefined || p.seq < at.before);
-    const answer = { channel: { ...channel }, posts: at.changedAfter !== undefined ? some : some.slice(-50), more: at.changedAfter === undefined && some.length > 50, next_changed_after: channel.version };
-    if (hold && at.before) await hold;
+    const some = at.changedAfter !== undefined ? posts.filter((p) => p.version > at.changedAfter)
+      : at.since !== undefined ? posts.filter((p) => p.seq >= Number(at.since)).slice(0, 1)
+        : at.after !== undefined ? posts.filter((p) => p.seq > at.after).slice(0, 50)
+          : at.around !== undefined ? [...posts.filter((p) => p.seq < at.around).slice(-25), ...posts.filter((p) => p.seq >= at.around).slice(0, 25)]
+            : posts.filter((p) => at.before === undefined || p.seq < at.before).slice(-50);
+    const older = some.length > 0 && posts[0].seq < some[0].seq;
+    const answer = { channel: { ...channel }, posts: some, older, more: at.changedAfter === undefined && older, newer: some.length > 0 && posts.at(-1).seq > some.at(-1).seq, next_changed_after: channel.version };
+    if (hold && (at.before || at.after)) await hold;
     return answer;
   };
   return { createFeed, read, calls, post, channel, posts, holdPages: () => { let go; hold = new Promise((resolve) => { go = () => { hold = null; resolve(); }; }); return go; } };
@@ -29,11 +34,12 @@ async function setup(t, { count = 900 } = {}) {
 const seqs = (feed) => feed.view.value.posts.map((p) => p.seq);
 
 test('a feed opens around an old post and grows to the newest', async (t) => {
-  const { createFeed, read, posts, channel } = await setup(t);
+  const { createFeed, read, calls, posts, channel } = await setup(t);
   const feed = createFeed(read, { at: 300 });
   await feed.sync(channel.version);
   assert.ok(seqs(feed).includes(300));
-  assert.equal(seqs(feed).at(-1), 324, 'and some after it');
+  assert.equal(seqs(feed).at(-1), 372, 'and some after it');
+  assert.equal(calls.length, 1, 'with one request');
   assert.equal(feed.view.value.newer, true);
   assert.equal(feed.view.value.older, true);
   for (let i = 0; feed.view.value.newer && i < 50; i += 1) await feed.loadNewer();
@@ -67,7 +73,7 @@ test('what comes in meanwhile is not put behind a gap, and is there in the end',
 
 test('a post on the newest page needs no window, and toNewest leaves one', async (t) => {
   const { createFeed, read, calls, channel, posts } = await setup(t);
-  const near = createFeed(read, { at: 870 });
+  const near = createFeed(read, { at: 840 });
   await near.sync(channel.version);
   assert.equal(near.view.value.newer, false);
   assert.equal(calls.length, 1);
@@ -78,12 +84,15 @@ test('a post on the newest page needs no window, and toNewest leaves one', async
   assert.deepEqual(seqs(feed), posts.slice(-50).map((p) => p.seq));
 });
 
-test('a thread is loaded whole from the post on', async (t) => {
+test('a feed opens at the first post of a time, and at the newest when there is none', async (t) => {
   const { createFeed, read, channel, posts } = await setup(t);
-  const feed = createFeed(read, { at: 300, whole: true });
+  const feed = createFeed(read);
   await feed.sync(channel.version);
+  assert.equal(await feed.openSince('301'), 'po_303');
+  assert.ok(seqs(feed).includes(303));
+  assert.equal(feed.view.value.newer, true);
+  assert.equal(await feed.openSince('9999'), '');
   assert.equal(feed.view.value.newer, false);
-  assert.ok(seqs(feed)[0] <= 300);
   assert.equal(seqs(feed).at(-1), posts.at(-1).seq);
 });
 
@@ -104,4 +113,42 @@ test('a page that is on its way when the newest is shown changes nothing any mor
     await feed.loadOlder();
     assert.equal(seqs(feed).length, 101, which);
   }
+});
+
+test('of two places asked for at once the last one is shown, with nothing left out', async (t) => {
+  for (const [first, second] of [[300, 0], [0, 300], [300, 600]]) {
+    const { createFeed, read, channel, posts, post } = await setup(t);
+    let go = null;
+    const slow = async (at) => { const answer = await read(at); if (go === null && at.changedAfter !== undefined) await new Promise((done) => { go = done; }); return answer; };
+    const feed = createFeed(slow);
+    await feed.sync(channel.version);
+    for (let i = 0; i < 3; i += 1) post();
+    void feed.sync(channel.version); // changes are on their way
+    const both = [feed.openAt(first), feed.openAt(second)];
+    assert.equal(feed.moving(), true);
+    await new Promise((done) => setTimeout(done, 0));
+    go();
+    await Promise.all(both);
+    assert.equal(feed.moving(), false);
+    const has = seqs(feed);
+    const what = `${first}, ${second}`;
+    if (second) assert.ok(has.includes(second), what); else assert.equal(has.at(-1), posts.at(-1).seq, what);
+    assert.equal(feed.view.value.newer, second > 0, what);
+    assert.equal(feed.view.value.older, true, what);
+  }
+});
+
+test('a day that is still looked for gives way to what was asked for after it', async (t) => {
+  const { createFeed, read, channel, posts } = await setup(t);
+  let go;
+  const feed = createFeed(async (at) => { const answer = await read(at); if (at.since) await new Promise((done) => { go = done; }); return answer; });
+  await feed.sync(channel.version);
+  const day = feed.openSince('301');
+  await new Promise((done) => setTimeout(done, 0));
+  assert.equal(feed.moving(), true);
+  await feed.toNewest();
+  go();
+  assert.equal(await day, null);
+  assert.equal(seqs(feed).at(-1), posts.at(-1).seq);
+  assert.deepEqual([feed.view.value.newer, feed.moving()], [false, false]);
 });
