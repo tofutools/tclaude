@@ -5,6 +5,7 @@ import { useEffect, useMemo } from 'preact/hooks';
 import { createAbsent, placeOf } from './chat-tab-absent.js';
 import { createPicks, UNDO_MS } from './chat-tab-choices.js';
 import { createConfirms } from './chat-tab-confirms.js';
+import { smileysOn } from './chat-tab-emoji-text.js';
 import { createDrafts } from './chat-tab-drafts.js';
 import { directWith, isDirect, peopleOf } from './chat-tab-model.js';
 import { createMailboxes, mailboxText, useMailboxes } from './chat-tab-mailboxes.js';
@@ -38,6 +39,8 @@ export function useChatWriting({ state, snapshot, actions, drafts: own = null, n
       flush();
     };
   }, []);
+  const smileys = snapshot.value?.chat?.smileys !== false;
+  useEffect(() => { smileysOn.value = smileys; }, [smileys]);
   const agents = snapshot.value?.agents || [];
   const online = new Set(agents.filter((agent) => agent.online).map((agent) => agent.agent_id));
   const channel = state.channel.value;

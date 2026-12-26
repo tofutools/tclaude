@@ -8,7 +8,7 @@ import { h } from 'preact';
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { AgentsContext, agentStatus, StatusDot } from './chat-tab-agents.js';
-import { askForEmojis, emojiChoices, emojiQuery, emojiWritten, known } from './chat-tab-emoji-text.js';
+import { askForEmojis, createSmileys, emojiChoices, emojiQuery, emojiWritten, known } from './chat-tab-emoji-text.js';
 import { loadEditor, mountEditor, readyEditor, richOnPhone } from './chat-tab-editor.js';
 import { channelParts, mentionParts, channelChoices, mentionChoices, nameIsWhole, nameQuery, putMention } from './chat-tab-model.js';
 import { NamesContext } from './chat-tab-names.js';
@@ -41,8 +41,8 @@ function namesIn(line, people, names) {
 
 // ChatTextarea takes value and onInput(text), the people that can be named,
 // onSubmit() for Enter, unless enterSends is false, and id, for the ids of its list. boxRef receives
-// { focus(), focusEnd(), mention() }: the second has the cursor after the text, the third is
-// for a button that starts a name.
+// { focus(), focusEnd(), final(text), mention() }: the second has the cursor after the text, the
+// third is the text to send, and the last is for a button that starts a name.
 export function ChatTextarea({ id, value, onInput, people, onSubmit, label, placeholder = '', readOnly = false, boxRef = null, enterSends = true }) {
   const input = useRef(null);
   const caret = useRef(null); // where to put it after a name was written
@@ -72,6 +72,8 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
     caret.current = next.caret;
     onInput(next.text);
   };
+  const [smileys] = useState(createSmileys);
+  const made = useRef(null); // the smiley that was just replaced: { was, back, text, caret }
   const before = useRef(value); // the text at the last look
   const closed = useRef(-1); // where a list of emojis was closed with Escape
   // finish makes the emoji of a name as its second : is typed, and only then: not when one
@@ -81,6 +83,16 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
     const was = before.current;
     before.current = text;
     if (text.includes(':')) askForEmojis();
+    const smile = smileys.typed(text, at);
+    if (smile && at === box.selectionEnd) {
+      const next = { text: text.slice(0, smile.from) + smile.text + text.slice(at), caret: smile.from + smile.text.length };
+      queueMicrotask(() => {
+        if (input.current !== box || box.value !== text) return;
+        made.current = { was: text.slice(smile.from, at), from: smile.from, back: { text, caret: at }, ...next };
+        write(next, smile.from, at, smile.text);
+      });
+      return;
+    }
     if (text[at - 1] !== ':' || at !== box.selectionEnd || was !== text.slice(0, at - 1) + text.slice(at)) return;
     const next = emojiWritten(known.peek(), text, at);
     // The field that draws is in the middle of a change here.
@@ -123,6 +135,7 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
   if (boxRef) {
     boxRef.current = {
       focus: () => input.current?.focus(),
+      final: (text) => smileys.final(text),
       focusEnd: () => {
         const field = input.current;
         field?.setSelectionRange?.(field.value.length, field.value.length);
@@ -162,11 +175,19 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
 
   // The browser selects a name that Undo gives back: the next letter would take its place.
   const afterUndo = ({ inputType, currentTarget: box }) => {
-    if (inputType === 'historyUndo' && /^:\S+$/.test(box.value.slice(box.selectionStart, box.selectionEnd))) box.setSelectionRange(box.selectionEnd, box.selectionEnd);
+    const marked = box.value.slice(box.selectionStart, box.selectionEnd);
+    if (inputType === 'historyUndo' && marked && (/^:\S+$/.test(marked) || marked === made.current?.was)) box.setSelectionRange(box.selectionEnd, box.selectionEnd);
   };
 
   const onKeyDown = (event) => {
     if (event.isComposing || event.keyCode === 229) return;
+    const { current: smile } = made;
+    if (event.key === 'Backspace' && smile && !event.ctrlKey && !event.metaKey && !event.altKey && input.current.value === smile.text && input.current.selectionStart === smile.caret && input.current.selectionEnd === smile.caret) {
+      event.preventDefault();
+      made.current = null;
+      write(smile.back, smile.from, smile.caret, smile.was);
+      return;
+    }
     // It sends in spite of an open list; the field that draws does it itself.
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.shiftKey) {
       if (input.current.edit) return;

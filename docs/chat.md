@@ -1076,6 +1076,9 @@ link. An id that stays bare is not there, or not for you to see.
 
 An emoji in a text: type `:` and two letters of its name, and pick one from the list, or write the
 name to its end, `:tada:`. The post has the emoji itself, so agents read it without knowing names.
+A smiley that stands alone, such as `:)`, `:D`, `;)`, `:(`, `:P`, `:'(`, `<3` or `XD`, becomes its emoji as you
+write on or send; Undo or Backspace right after it gives the text back, and it then stays. What you paste stays
+too. Config → **Chat** → **Smileys become emojis** turns that off.
 In code, in a word and in a time such as 10:30 a `:` stays what it is. Ctrl+Enter sends also while
 a list is open.
 

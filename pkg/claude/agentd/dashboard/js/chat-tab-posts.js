@@ -75,13 +75,14 @@ function EditPost({ post, writing, onClose }) {
   };
   const save = async () => {
     if (busy) return;
-    if (postText(text) === written) { close(); return; }
-    const nothing = !post.files?.length && !post.pick && nothingIn(text, writing.people.map(({ name }) => name));
+    const final = box.current.final(text);
+    if (postText(final) === written) { close(); return; }
+    const nothing = !post.files?.length && !post.pick && nothingIn(final, writing.people.map(({ name }) => name));
     if (nothing) { refusal.refuse(nothing); box.current.focus(); return; }
     setBusy(true);
     setError('');
     try {
-      const answer = await writing.actions.edit(post, postText(text));
+      const answer = await writing.actions.edit(post, postText(final));
       writing.absent?.sent(post.id, answer);
       close();
     } catch (cause) {
