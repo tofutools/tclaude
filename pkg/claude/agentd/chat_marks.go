@@ -30,6 +30,9 @@ type chatAgentNewsJSON struct {
 }
 
 type chatNewsJSON struct {
+	// ForYou is the number on the Chat tab: what names the operator and is new, and the
+	// threads that wait for them, each once.
+	ForYou int `json:"for_you"`
 	// Unread is everything, direct messages included.
 	Unread chatCountJSON `json:"unread"`
 	// Groups are by name, without direct messages.
@@ -44,20 +47,23 @@ type chatNewsCache struct {
 	sync.Mutex
 	known    bool
 	marks    int64
+	waiting  int
 	versions map[string]int64
 	news     chatNewsJSON
 }
 
 var chatNews chatNewsCache
 
-func (c *chatNewsCache) read() chatNewsJSON {
+// read gives the counts. waiting is how many threads wait for the operator: that
+// changes without a version when a group is archived.
+func (c *chatNewsCache) read(waiting int) chatNewsJSON {
 	c.Lock()
 	defer c.Unlock()
 	// Both before the counts, and the marks before the versions: what changes
 	// meanwhile is counted the next time.
 	marks := db.ChatReadChanges()
 	versions, err := db.ChatOperatorVersions()
-	if err == nil && c.known && c.marks == marks && maps.Equal(c.versions, versions) {
+	if err == nil && c.known && c.marks == marks && c.waiting == waiting && maps.Equal(c.versions, versions) {
 		return c.news
 	}
 	var news db.ChatNews
@@ -65,19 +71,19 @@ func (c *chatNewsCache) read() chatNewsJSON {
 		news, err = db.ChatNewsOf(db.ChatOperator)
 	}
 	if err != nil {
-		// What cannot be read shows no mark.
+		// What cannot be read shows no mark, but what waits still counts.
 		slog.Debug("snapshot: counting what is new in the chat failed", "error", err)
 		c.known = false
-		return chatNewsJSON{}
+		return chatNewsJSON{ForYou: waiting}
 	}
-	out := chatNewsJSON{Unread: chatCountJSON(news.Total), Groups: map[string]chatCountJSON{}, Agents: map[string]chatAgentNewsJSON{}}
+	out := chatNewsJSON{ForYou: news.Total.Named + news.WaitsSeen, Unread: chatCountJSON(news.Total), Groups: map[string]chatCountJSON{}, Agents: map[string]chatAgentNewsJSON{}}
 	for name, count := range news.Groups {
 		out.Groups[name] = chatCountJSON(count)
 	}
 	for id, n := range news.Authors {
 		out.Agents[id] = chatAgentNewsJSON{chatCountJSON: chatCountJSON(n.ChatCount), Channel: n.ChannelID, Thread: n.RootID, Post: n.Newest}
 	}
-	c.known, c.marks, c.versions, c.news = true, marks, versions, out
+	c.known, c.marks, c.waiting, c.versions, c.news = true, marks, waiting, versions, out
 	return out
 }
 

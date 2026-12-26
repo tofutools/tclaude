@@ -163,5 +163,5 @@ func collectChatSnapshot(cfg *config.Config) *dashboardChat {
 	if err != nil {
 		slog.Debug("snapshot: counting the chat threads that wait for the operator failed", "error", err)
 	}
-	return &dashboardChat{Waiting: waiting, chatNewsJSON: chatNews.read()}
+	return &dashboardChat{Waiting: waiting, chatNewsJSON: chatNews.read(waiting)}
 }

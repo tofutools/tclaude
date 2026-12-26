@@ -14,6 +14,12 @@ export function waitsForYou(thread) {
 // waitingText says how many threads wait for the operator.
 export const waitingText = (count) => `${count} ${count === 1 ? 'thread waits' : 'threads wait'} for you`;
 
+// forYou is the number on Chat, on the desktop and the phone: all that has an amber
+// number in the list, a new question once. The daemon counts it; an older one, whose
+// page is looked at from here, does not, and then the larger of the two is said.
+export const forYou = (chat) => chat?.for_you ?? Math.max(chat?.waiting || 0, chat?.unread?.named || 0);
+export const forYouText = (count) => `${count} for you: new posts that name you, and threads that wait for you`;
+
 // unreadOf is what is new for the operator, in a channel or in several together:
 // isNew makes it bold, `named` counts what names or asks them, and `text` says
 // that. The one place that says so.

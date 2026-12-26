@@ -8,6 +8,7 @@
 // own views; Agents, Mail and every More entry show a dashboard tab.
 
 import { companionAgents, pendingAccess, pendingApprovals, pendingDecisions } from './companion-model.js';
+import { forYou } from './chat-tab-model.js';
 import { agentPR } from './phone-agents-model.js';
 
 // The bottom nav. A slot with a `tab` shows that dashboard tab; the others
@@ -27,11 +28,9 @@ export const PHONE_SLOTS = Object.freeze([
 // snapshot has its part for.
 export const slotsFor = (snapshot) => PHONE_SLOTS.filter((slot) => slot.id !== 'chat' || !!snapshot?.chat);
 
-// chatBadge is Chat's mark: how many wait for you or name you, or a dot for
-// something new. A question is often both, so the larger one is said.
+// chatBadge is Chat's mark: how much is for you, or a dot for something new.
 export function chatBadge(snapshot) {
-  const { waiting = 0, unread } = snapshot?.chat || {};
-  return { count: Math.max(waiting, unread?.named || 0), dot: (unread?.posts || 0) > 0 };
+  return { count: forYou(snapshot?.chat), dot: (snapshot?.chat?.unread?.posts || 0) > 0 };
 }
 
 // The shell's own views: what the content area shows instead of a tab.

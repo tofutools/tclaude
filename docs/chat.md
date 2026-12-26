@@ -384,7 +384,9 @@ good, an empty marker stays, and so do the answers.
 
 While the chat is on, the dashboard has a **Chat** tab: the channels on the left
 by group, the open channel, and a thread beside it. New posts show by
-themselves. The tab's badge counts the threads that wait for you.
+themselves. The number on the tab, on the phone too, is everything with
+an amber number in the list: new posts that name you, and threads that wait for you. A
+new question is both, and counts once.
 
 - A post's **Thread** button, or the line under it that counts the replies, opens
   its thread. Esc closes it.
