@@ -60,7 +60,7 @@ func TestChatGroupLinks_OpenChannels(t *testing.T) {
 	assert.Empty(t, st.Channels)
 	_, texts := h.history(chatEve, "channel="+main)
 	assert.Equal(t, []string{"before the link"}, texts)
-	assert.Equal(t, []string{old.ID}, h.posts(chatEve, "before"))
+	assert.Equal(t, []string{"before the link"}, h.posts(chatEve, "q", "before"))
 
 	// She asks Bob, and he answers, in a thread that only then is hers. Without a link back he
 	// names her there, and nowhere else.
@@ -113,7 +113,7 @@ func TestChatGroupLinks_OpenChannels(t *testing.T) {
 	code, _ := h.history(chatEve, "channel="+main)
 	assert.Equal(t, http.StatusNotFound, code)
 	assert.Equal(t, http.StatusNotFound, h.call(chatEve, http.MethodPost, "/v1/chat/posts", map[string]any{"thread": asked.ID, "body": "Thanks"}).Code)
-	assert.Empty(t, h.posts(chatEve, "Which"))
+	assert.Empty(t, h.posts(chatEve, "q", "Which"))
 	h.send(chatBob, map[string]any{"thread": asked.ID, "body": "Still there?"})
 	assert.Zero(t, h.toldOf(chatEve, "Still there"))
 }
