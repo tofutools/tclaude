@@ -129,6 +129,35 @@ export function comboGroupSummary(items) {
     .map(([group, count]) => ({ group, count }));
 }
 
+// useCloseAfterPress returns what closes the list when its box is left. A list in the flow
+// that closes on a press moves what is below it: a button there would slip away from under
+// the pointer, and its click be lost. So it waits until the press is over.
+function useCloseAfterPress(inFlow, inputRef, close) {
+  const press = useRef({ down: false, left: false }).current;
+  useEffect(() => {
+    if (!inFlow) return undefined;
+    const { document } = globalThis;
+    const down = () => { press.down = true; };
+    const up = () => {
+      press.down = false;
+      if (!press.left) return;
+      press.left = false;
+      // The click comes right after.
+      globalThis.setTimeout(() => { if (document.activeElement !== inputRef.current) close(); });
+    };
+    const ups = ['pointerup', 'pointercancel'];
+    document.addEventListener('pointerdown', down, true);
+    for (const what of ups) document.addEventListener(what, up, true);
+    return () => {
+      press.down = false;
+      press.left = false;
+      document.removeEventListener('pointerdown', down, true);
+      for (const what of ups) document.removeEventListener(what, up, true);
+    };
+  }, [inFlow]);
+  return () => { if (press.down) press.left = true; else close(); };
+}
+
 export function FilterCombobox({
   items = [], value, multi = true, onChange, cap = 8, kindLabels = {}, freeText = null, literal = null, onQuery = null,
   placeholder = 'Type to filter…', emptyHint = 'No matches.', ariaLabel = 'Filter', id, inputId, initialQuery = '', disabled = false,
@@ -250,12 +279,13 @@ export function FilterCombobox({
   // hand it to its first control (a form row's radio), taking the focus.
   const standIn = selectedLabel !== null;
   const shownText = standIn && !openState && !query ? selectedLabel : query;
+  const closeAfterPress = useCloseAfterPress(open && !overlay, inputRef, () => setOpen(false));
   return html`<div class=${`filter-combobox${overlay ? ' filter-combobox-floating' : ''}`} onClick=${(event) => event.preventDefault()}>
     <input ...${inputAttrs} ref=${inputRef} id=${inputId} disabled=${disabled} type="text" class="add-member-search filter-combobox-input" value=${shownText}
       placeholder=${standIn && openState && selectedLabel ? selectedLabel : placeholder} autocomplete="off" spellcheck=${false}
       role="combobox" aria-label=${ariaLabel} aria-controls=${listID} aria-expanded=${open ? 'true' : 'false'}
       aria-autocomplete="list" aria-activedescendant=${activeID}
-      onFocus=${() => { if (!standIn) setOpen(true); }} onClick=${() => setOpen(true)} onBlur=${() => { setOpen(false); if (commitOnBlur && freeText) { if (mountedRef.current) commitTyped(); } else if (standIn && query) setQuery(''); }}
+      onFocus=${() => { if (!standIn) setOpen(true); }} onClick=${() => setOpen(true)} onBlur=${() => { closeAfterPress(); if (commitOnBlur && freeText) { if (mountedRef.current) commitTyped(); } else if (standIn && query) setQuery(''); }}
       onInput=${(event) => {
         // A stand-in box shows the chosen label while closed: what is typed
         // into it then is the start of a search, not more of that label.
