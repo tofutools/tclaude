@@ -1,6 +1,6 @@
 // phone-shell-island.js -- the dashboard's phone shell (data-layout="phone").
 //
-// A top bar and a five-slot bottom nav (Now · Agents · Mail · Board · More)
+// A top bar and a bottom nav (Now · Agents · Chat · Mail · Board · More)
 // replace the desktop header, tab bar, footer, dock and overlay windows, which
 // phone.css hides. The content area between the bars is either one of the
 // shell's own views (Now, Board) or the dashboard tab that is active: Agents is
@@ -14,12 +14,12 @@
 
 
 import { h, render } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import htm from 'htm';
 import { messagesBadgeView } from './shell-model.js';
-import { OWN_VIEWS, PHONE_SLOTS, nowView, rootBarFor, slotFor, titleFor } from './phone-shell-model.js';
-import { barFor, phoneBar, phonePage } from './phone-page.js';
+import { OWN_VIEWS, chatBadge, nowView, rootBarFor, slotFor, slotsFor, titleFor } from './phone-shell-model.js';
+import { barFor, phoneBar, phonePage, tabCovered } from './phone-page.js';
 import { processContext } from './process-context.js';
 import { gateItems, openRunLink } from './phone-process-runs.js';
 import { PROCESSES_SUBTAB, openAutomationsEntry } from './automations-subnav.js';
@@ -93,6 +93,10 @@ const NAV_ICONS = Object.freeze({
     <circle cx="5" cy="9.5" r="2.2" /><path d="M1.5 17.5v-.5a4 4 0 0 1 4.2-4" />
     <circle cx="19" cy="9.5" r="2.2" /><path d="M22.5 17.5v-.5a4 4 0 0 0-4.2-4" />
   </svg>`,
+  chat: html`<svg class="phone-nav-svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
+    stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4 5h16v11H10l-4 4v-4H4z" /><path d="M8 9h8M8 12h5" />
+  </svg>`,
 });
 
 export function PhoneShell({ shell, state, actions, boardSource, fetchImpl = globalThis.fetch, processSource = processContext, fleet = fleetState }) {
@@ -106,7 +110,8 @@ export function PhoneShell({ shell, state, actions, boardSource, fetchImpl = glo
   const mail = messagesBadgeView(snapshot);
   // What the nav's badges add up to, for the ▾/▴ toggle of a view that has
   // hidden the nav (js/phone-nav-toggle.js).
-  const waiting = needs + (mail.hidden ? 0 : Number(snapshot?.messages_unread || 0) + Number(snapshot?.access_requests_pending || 0));
+  const chat = chatBadge(snapshot);
+  const waiting = needs + chat.count + (mail.hidden ? 0 : Number(snapshot?.messages_unread || 0) + Number(snapshot?.access_requests_pending || 0));
   useEffect(() => { navBadge.value = waiting; }, [waiting]);
   // The installed app's icon counts the access requests waiting on the
   // operator (phone-access-alerts.js), so one is seen without opening it.
@@ -190,6 +195,9 @@ export function PhoneShell({ shell, state, actions, boardSource, fetchImpl = glo
     if (shell.view.peek() && keptView(activeTab) === shell.view.peek()) return;
     shell.view.value = null;
   }, [activeTab]);
+  // Before the paint: what is covered is not read (the chat).
+  const coversTab = !!covering || !!docked;
+  useLayoutEffect(() => { tabCovered.value = coversTab; }, [coversTab]);
   useEffect(() => {
     const root = document.documentElement;
     if (covering) root.dataset.phoneView = covering;
@@ -289,6 +297,8 @@ export function PhoneShell({ shell, state, actions, boardSource, fetchImpl = glo
 
   const badge = (id) => {
     if (id === 'now' && needs > 0) return html`<span class="ui-badge ui-badge-danger phone-nav-badge">${needs}</span>`;
+    if (id === 'chat' && chat.count > 0) return html`<span class="ui-badge ui-badge-warn phone-nav-badge">${chat.count > 99 ? '99+' : chat.count}</span>`;
+    if (id === 'chat' && chat.dot) return html`<span class="phone-nav-dot" role="img" aria-label="new posts"></span>`;
     if (id === 'mail' && !mail.hidden) return html`<span class="ui-badge ui-badge-accent phone-nav-badge">${mail.text}</span>`;
     return null;
   };
@@ -299,7 +309,7 @@ export function PhoneShell({ shell, state, actions, boardSource, fetchImpl = glo
       style=${`--phone-pull:${hint.offset}px`}>${hint.text}</div>`}
     <header class=${`phone-bar${page ? ' phone-bar-page' : ''}`}>
       ${page ? html`<button data-ui-exempt type="button" class="phone-bar-back" aria-label="Back" onClick=${() => page.onBack?.()}><${Chevron} dir="left" size=${22} /></button>
-        <h1 class="phone-bar-title">${page.title || ''}</h1>
+        <h1 class="phone-bar-title">${page.title || ''}${page.sub && html`<small class="phone-bar-sub">${page.sub}</small>`}</h1>
         ${(page.actions || []).map((act) => html`<button data-ui-exempt key=${act.key || act.label} type="button"
           class=${`phone-bar-act${act.danger ? ' danger' : ''}`} aria-label=${act.label} title=${act.label}
           disabled=${!!act.disabled} aria-disabled=${act.muted ? 'true' : undefined} onClick=${act.onClick}>${act.icon || act.label}</button>`)}`
@@ -327,7 +337,7 @@ export function PhoneShell({ shell, state, actions, boardSource, fetchImpl = glo
     ${desktopOnly && html`<div class="phone-view" role="region" aria-label=${desktopOnly}><${DesktopOnlyPage} what=${desktopOnly} open=${actions.desktopSite}
       other=${desktopOther} /></div>`}
     ${!navOff && html`<nav class="phone-nav" aria-label="Views">
-      ${PHONE_SLOTS.map((target) => html`<button data-ui-exempt key=${target.id} type="button"
+      ${slotsFor(snapshot).map((target) => html`<button data-ui-exempt key=${target.id} type="button"
         class=${`phone-nav-item${lit === target.id ? ' on' : ''}`} aria-current=${lit === target.id ? 'page' : undefined}
         aria-haspopup=${target.id === 'more' ? 'dialog' : undefined}
         aria-expanded=${target.id === 'more' ? String(lit === 'more' && !!phoneSheet.value) : undefined} onClick=${() => pick(target)}>
@@ -348,6 +358,7 @@ export function mountPhoneShellIsland({ host, shell, state, actions, boardSource
     render(null, host);
     phonePage.value = null;
     phoneBar.value = null;
+    tabCovered.value = false;
     closePhoneLivePage();
     closePhoneSheet();
     delete document.documentElement.dataset.phoneView;

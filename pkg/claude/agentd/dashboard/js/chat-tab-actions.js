@@ -59,6 +59,7 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
       if (state.open.peek().channel === channel.id) state.leave();
       notify(`You left ${channel.name}. “Reading along” still shows it, and you can join again there.`);
     }),
+    markUnread: (post) => orToast(() => state.unread(post)),
     setDone: (thread, done) => orToast(() => api.setDone(thread, done)),
   };
 }

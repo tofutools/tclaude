@@ -224,6 +224,17 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     location: computed(() => chatLocation(open.value.channel || page.value, open.value.thread)),
     channel: computed(() => list.value.channels.find((entry) => entry.id === open.value.channel) || channelFeed.value?.view.value.channel || null),
     show,
+    // unread marks a post of what is open, and what follows it, as not read. It
+    // stays so until that is opened again, or more comes.
+    async unread(post) {
+      const { channel, thread } = open.peek();
+      const last = channelFeed.peek()?.view.peek().channel?.last_seq;
+      if (last) told.set(channel, last);
+      const newest = thread && threadFeed.peek()?.view.peek().posts.at(-1)?.id;
+      if (newest) told.set(thread, newest);
+      await api.read({ post: post.id, unread: true });
+      if (!post.thread) fresh.value = { after: post.seq - 1, upTo: last };
+    },
     // leave goes back to the list, where that is a page of its own (a narrow
     // window).
     leave: () => show({ page: CHAT_LIST }),

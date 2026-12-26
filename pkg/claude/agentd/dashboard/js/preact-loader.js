@@ -852,8 +852,35 @@ const chatDescriptor = createIslandDescriptor({
   },
 });
 
+// A phone gets the chat as screens of its own (phone-chat-island.js), on the same
+// state and actions.
+const phoneChatDescriptor = createIslandDescriptor({
+  name: 'chat', label: 'Chat', hosts: { host: '#chat-root', badgeHost: '#chat-badge-root' }, failureClass: 'chat-error ui-error-box',
+  load: async ({ hosts: { host, badgeHost } }) => {
+    const islandModule = import('./phone-chat-island.js');
+    const stateModule = import('./chat-tab-state.js');
+    const apiModule = import('./chat-tab-api.js');
+    const actionsModule = import('./chat-tab-actions.js');
+    const liveModule = import('./chat-tab-live.js');
+    const dashboardStateModule = import('./snapshot-store.js');
+    const [{ mountPhoneChat }, { createChatState }, { createChatAPI }, { createChatActions }, { createChatLive }, { dashboardState }] = await Promise.all([
+      islandModule, stateModule, apiModule, actionsModule, liveModule, dashboardStateModule,
+    ]);
+    const live = createChatLive({ onChange: (news) => state.changed(news) });
+    const api = createChatAPI();
+    const state = createChatState({
+      api, live,
+      announce: (location, correction) => document.dispatchEvent(new CustomEvent('tclaude:navigated', { detail: { location, correction } })),
+    });
+    return {
+      state,
+      mount: (registerCleanup) => mountPhoneChat({ host, badgeHost, state, actions: createChatActions({ api, state, takesFiles: true }), dashboard: dashboardState, registerCleanup }),
+    };
+  },
+});
+
 export function mountChatFeature(dependencies = {}) {
-  return mountIslandDescriptor(chatDescriptor, dependencies);
+  return mountIslandDescriptor(isPhone ? phoneChatDescriptor : chatDescriptor, dependencies);
 }
 
 export async function mountCostsFeature(actionDependencies = {}) {

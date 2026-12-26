@@ -10,6 +10,7 @@
 //
 //   phonePage.value = {
 //     title:   string, may be empty
+//     sub:     string, a small line under the title
 //     onBack:  () => void, what the back button does
 //     actions: [{ key, icon, label, onClick, disabled?, danger?, muted? }], top bar buttons
 //     (muted: looks off but still takes a tap, which says why)
@@ -33,13 +34,17 @@ import { useLayoutEffect, useRef } from 'preact/hooks';
 
 export const phonePage = signal(null);
 
+// tabCovered is whether something of the shell's own lies over the tab: Now,
+// Board, a desktop-only page or a docked terminal. The shell sets it.
+export const tabCovered = signal(false);
+
 // pageKey is what identifies a page's look: its title, whether it hides the
 // nav, and each action's key, label and disabled state. Handlers are not part
 // of it.
 export function pageKey(page) {
   if (!page) return '';
   const acts = (page.actions || []).map((act) => [act.key || act.label, act.icon || '', act.label, !!act.disabled, !!act.danger, !!act.muted]);
-  return JSON.stringify([page.title || '', !!page.hideNav, acts, page.view || '']);
+  return JSON.stringify([page.title || '', page.sub || '', !!page.hideNav, acts, page.view || '']);
 }
 
 // usePhonePage shows `page` in the shell while `active` holds and the
@@ -60,6 +65,7 @@ export function usePhonePage(page, active = true) {
     const now = latest.current;
     const shown = {
       title: now.title || '',
+      ...(now.sub ? { sub: now.sub } : {}),
       hideNav: !!now.hideNav,
       routed: !!now.routed,
       ...(now.view ? { view: now.view } : {}),

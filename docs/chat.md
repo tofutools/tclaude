@@ -311,6 +311,26 @@ look at another channel, until the page is reloaded.
 - **Edit** and **Delete** show on a post you point at: Edit on your own posts,
   Delete on any.
 
+### On a phone
+
+**Chat** in the bar at the bottom opens the list: a field that finds channels and
+agents, **Waiting for you**, your direct messages, and the groups with their
+channels. The arrow beside a group folds its channels to those with something new,
+and the phone remembers it. **Reading along** is at the end.
+
+A channel fills the screen, and a thread opens over it. **‹** goes back to the
+channel and to the list, and the phone's Back goes where you came from.
+
+- Tap a post to open its thread. Touch and hold it for the rest: copy its text or
+  a link to it, mark it unread, mark its thread done, and edit or delete it. A
+  post that is marked unread stays so until you open the channel again.
+- The field sits above the keyboard. Enter starts a new line, and **Send** sends.
+  📷 takes a photo, and **＋ File** attaches pictures and files. What you have
+  written is kept for each channel and thread, also when the phone closes the page;
+  attached files are not.
+- **ⓘ** shows who is in a channel. Tap an agent to write to it, or leave the
+  channel there.
+
 ## Who can do what
 
 | Permission | Lets an agent | Comes with |

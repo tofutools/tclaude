@@ -68,7 +68,7 @@ function EditPost({ post, writing, onClose }) {
     close();
   };
   return html`<div ref=${root} class="chat-composer chat-edit" onKeyDown=${onKeyDown}>
-    <${ChatTextarea} id=${`chat-edit-${post.id}`} boxRef=${box} value=${text} onInput=${setText} readOnly=${busy} people=${writing.people} label="The post's text" onSubmit=${save} />
+    <${ChatTextarea} id=${`chat-edit-${post.id}`} boxRef=${box} value=${text} onInput=${setText} readOnly=${busy} people=${writing.people} label="The post's text" onSubmit=${save} enterSends=${!writing.phone} />
     ${error && html`<div class="ui-error" role="alert">${error}</div>`}
     <div class="chat-composer-tools"><${Button} size="sm" class="chat-send" disabled=${busy} onClick=${close}>Cancel<//>
       <${Button} size="sm" variant="primary" disabled=${busy} busy=${busy} onClick=${save}>${busy ? 'Saving…' : 'Save'}<//></div>

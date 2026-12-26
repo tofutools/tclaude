@@ -58,7 +58,7 @@ const ALONG_FIRST = 10;
 
 // AlongBlock is what the operator is not in, by itself at the end. Nothing in it is
 // bold or has a number.
-function AlongBlock({ channels, row, onJoin }) {
+export function AlongBlock({ channels, row, onJoin }) {
   const [all, setAll] = useState(false);
   const { direct, private: closed, left } = alongChannels(channels);
   // Two groups can have a channel of the same name.
