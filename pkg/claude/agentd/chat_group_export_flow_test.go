@@ -177,7 +177,7 @@ func TestChatGroupExport_RoundTrip(t *testing.T) {
 			// It goes on as any channel does.
 			mail = len(inboxOf(t, res.ConvRemaps[teamAnn]))
 			h.send(res.ConvRemaps[teamBob], map[string]any{"thread": first.ID, "body": "on it"})
-			assert.Equal(t, "1 0", h.unread("ch:copy/main"))
+			assert.Equal(t, "1 1 threads 1", h.unread("ch:copy/main"), "the operator is in the thread")
 			assert.Len(t, inboxOf(t, res.ConvRemaps[teamAnn]), mail+1, "Ann is in the thread")
 		})
 	}
