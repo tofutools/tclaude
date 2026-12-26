@@ -3133,3 +3133,14 @@ CREATE TABLE chat_mutes (
 	UNIQUE (channel_id, root_id),
 	UNIQUE (group_id)
 ) STRICT;
+
+CREATE TABLE chat_thread_tasks (
+	n        INTEGER PRIMARY KEY AUTOINCREMENT,
+	root_id  TEXT NOT NULL REFERENCES chat_posts(id) ON DELETE CASCADE,
+	task_id  TEXT NOT NULL,
+	added_by TEXT NOT NULL,
+	added_at INTEGER NOT NULL,
+	UNIQUE (root_id, task_id)
+) STRICT;
+
+CREATE INDEX idx_chat_thread_tasks_task ON chat_thread_tasks(task_id);

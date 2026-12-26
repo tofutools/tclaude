@@ -85,11 +85,5 @@ func chatThreadChanged(w http.ResponseWriter, r *http.Request, by chatCaller, po
 	if !ok {
 		return
 	}
-	root := sent.post.Thread()
-	threads, err := db.ChatThreadsOf([]*db.ChatPost{{ID: root}})
-	if err != nil {
-		writeChatError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, chatThreadView(threads[root]))
+	writeChatThreadState(w, by, sent.post.Thread())
 }

@@ -316,6 +316,9 @@ chat_reactions.tell
 chat_read.channel_id
 chat_read.participant
 chat_read.root_id
+chat_thread_tasks.added_by
+chat_thread_tasks.root_id
+chat_thread_tasks.task_id
 chat_threads.channel_id
 chat_threads.proposed_by
 chat_threads.proposed_post
