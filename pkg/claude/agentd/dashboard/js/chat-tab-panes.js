@@ -7,7 +7,7 @@ import { AsyncLoadState } from './async-load-state.js';
 import { ChannelMark } from './chat-tab-list.js';
 import { Composer } from './chat-tab-composer.js';
 import { PostList, PostRow, ThreadStatus } from './chat-tab-posts.js';
-import { ResultsButton, ThreadsButton } from './chat-tab-threads.js';
+import { ResultsButton, ThreadsButton, threadsItem } from './chat-tab-threads.js';
 import { canPropose, ProposeLine, proposing } from './chat-tab-propose.js';
 import { alongText, canWrite, cardForChannel, directWith, isDirect, newsByThread, newsInThreads, OPERATOR, ownKey, threadStatus, needsYou, toConfirm } from './chat-tab-model.js';
 import { Activity, agentStatus } from './chat-tab-agents.js';
