@@ -9,11 +9,12 @@
 import { signal } from '@preact/signals';
 import { newest, takePosts } from './chat-tab-model.js';
 
+// newerOf is the newer one of two readings of a post, or else b.
+const newerOf = (a, b) => (a && b && a.id === b.id && newest(a) > newest(b) ? a : b);
+
 // createFeed reads with read({ before } | { after } | { around } | { since } |
 // { changedAfter } | {}), which answers { channel, posts, more, older, newer,
 // next_changed_after, first }. at is the number of the post to open at.
-const newerOf = (a, b) => (a && b && a.id === b.id && newest(a) > newest(b) ? a : b);
-
 export function createFeed(read, { at = 0 } = {}) {
   const view = signal({ phase: 'loading', error: null, channel: null, first: null, posts: [], older: false, loadingOlder: false, newer: false, loadingNewer: false });
   let version = -1; // everything up to this version of the channel is taken in
