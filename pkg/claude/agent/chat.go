@@ -79,6 +79,7 @@ type chatChannel struct {
 	CreatedBy    string `json:"created_by,omitempty"`
 	CreatedAt    string `json:"created_at"`
 	LastSeq      int64  `json:"last_seq"`
+	OpenThreads  int    `json:"open_threads,omitempty"`
 	Version      int64  `json:"version"`
 	// Admins are the ids of its admins.
 	Admins         []string `json:"admins,omitempty"`
@@ -417,6 +418,11 @@ func runChatChannelsLs(p *chatChannelsLsParams, stdout, stderr io.Writer) int {
 	}
 	for _, c := range out.Channels {
 		line := fmt.Sprintf("%-*s  %4d posts  %s  %s", width, chatArg(c.Address), c.LastSeq, c.ID, c.state())
+		if c.OpenThreads == 1 {
+			line += ", 1 open thread"
+		} else if c.OpenThreads > 1 {
+			line += fmt.Sprintf(", %d open threads", c.OpenThreads)
+		}
 		if c.Address == c.ID || c.Kind == "direct" {
 			line += ": " + c.fullName()
 		}

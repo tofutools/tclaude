@@ -20,6 +20,7 @@ const html = htm.bind(h);
 
 async function copy(text, what, notify) {
   try {
+    text = await text;
     if (await writeClipboard(text) === false) throw new Error('the clipboard is not available here');
     notify(`${what} copied`, false);
   } catch (error) {
@@ -41,6 +42,9 @@ export function postEntries({ post, channel, onThread, writing, actions, edit, r
   const done = !!post.state?.done;
   const first = !post.thread;
   const there = !post.deleted_at;
+  // A list has only the beginning of a long post.
+  const whole = async () => (post.left_out ? { ...post, ...await actions.wholePost(post.id), state: post.state } : post);
+  const withWhole = (then) => async () => { try { then(await whole()); } catch (error) { notify(error.message, true); } };
   return [[
     onThread && (there || post.state) && { key: 'thread', icon: '💬', label: isThread(post.state) ? 'Open the thread' : 'Answer in thread', run: () => onThread(post.id),
       bar: !isThread(post.state) && { words: 'Thread', title: 'Open the thread of this post', class: 'chat-post-reply' } },
@@ -54,10 +58,10 @@ export function postEntries({ post, channel, onThread, writing, actions, edit, r
       bar: onThread && { words: done ? 'Reopen' : 'Mark done', title: done ? 'Open the thread again' : 'Mark done: the post becomes one line here' } },
     channel && !channel.along && there && { key: 'unread', icon: '●', label: 'Mark unread', run: () => actions.markUnread(unread) },
   ], [
-    writing && first && there && { key: 'task', icon: '☑', label: 'Link a task', run: () => { linking.value = post; }, bar: onThread && { words: 'Link a task', title: 'Link a task of the board' } },
-    writing && first && there && { key: 'new-task', icon: '＋', label: 'New task', run: () => { creating.value = post; } },
+    writing && first && there && { key: 'task', icon: '☑', label: 'Link a task', run: withWhole((it) => { linking.value = it; }), bar: onThread && { words: 'Link a task', title: 'Link a task of the board' } },
+    writing && first && there && { key: 'new-task', icon: '＋', label: 'New task', run: withWhole((it) => { creating.value = it; }) },
   ], [
-    post.body && there && { key: 'copy', icon: '⧉', label: 'Copy text', run: () => copy(post.body, 'Text', notify) },
+    post.body && there && { key: 'copy', icon: '⧉', label: 'Copy text', run: () => copy(post.left_out ? whole().then(({ body }) => body) : post.body, 'Text', notify) },
     channel && { key: 'link', icon: '🔗', label: 'Copy link', run: () => copy(link(channel.id, post.thread || post.id), 'Link', notify) },
   ], [
     writing && edit && canEdit(post) && { key: 'edit', icon: '✎', label: 'Edit', run: () => edit(post), bar: { words: 'Edit' } },
@@ -72,10 +76,10 @@ export const threadPost = (row) => (row && row.moved !== 'gone' ? { ...row.first
 // What has a menu of the browser's own that is wanted, also in a post.
 const OWN = 'a[href]:not(.chat-thread-row), img, video, audio, input, textarea, .chat-file, .file-link, .cm-editor, .chat-edit, [role="dialog"]';
 
-// postRowOf is the post, the done line or the thread's row that an element is in, or null.
+// postRowOf is the post, or a thread's first one in short, the done line or the thread's row that an element is in, or null.
 export function postRowOf(element) {
   if (!element?.closest || element.closest(OWN)) return null;
-  return element.closest('.chat-thread-row, .chat-post[data-post]');
+  return element.closest('.chat-thread-row, .chat-anchor, .chat-post[data-post]');
 }
 
 // postMenu are the entries for a row of the page: a post in the channel or in its thread, a
@@ -135,7 +139,7 @@ export function PostMenu({ parts, at, from, onClose }) {
     event.preventDefault();
     all[next].focus();
   };
-  const run = (item) => () => { close(); void item.run(from.querySelector('.chat-post-foot') || from); };
+  const run = (item) => () => { close(); void item.run(from.querySelector('.chat-post-react, .chat-folded-line') || from); };
   return html`<div ref=${root} class="chat-post-menu ui-popover" style=${place ? `left:${place.left}px;top:${place.top}px` : 'visibility:hidden'} onKeyDown=${onKeyDown}>
     <${Menu} size="sm" aria-label="Post">${parts.map((part, index) => html`${index > 0 && html`<${MenuSep} />`}
       ${part.map((item) => html`<${MenuItem} key=${item.key} danger=${item.danger} onClick=${run(item)}>${item.label}<//>`)}`)}<//>

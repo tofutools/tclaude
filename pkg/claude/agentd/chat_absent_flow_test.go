@@ -129,7 +129,7 @@ func TestChatAbsent_WhoAndWhat(t *testing.T) {
 	assert.Equal(t, []string{"@eve", "@" + eve}, out.Unresolved)
 
 	// The operator sees everybody, and may do everything.
-	out = h.naming("", http.MethodPost, chatPosts, map[string]any{"channel": "ch:alpha", "body": "@eve, @bob"})
+	out = h.naming("", http.MethodPost, chatPosts, map[string]any{"channel": "ch:alpha", "body": "look, @eve, @bob"})
 	assert.Equal(t, map[string]string{"eve": "add invite dm"}, out.may())
 	assert.Len(t, out.Mentioned, 1)
 

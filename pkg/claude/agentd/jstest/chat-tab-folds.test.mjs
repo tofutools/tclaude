@@ -16,16 +16,18 @@ async function setup(t, dones) {
   const now = (which) => ({ posts: which.map((done, index) => post(index + 1, done)), older: false, loadingOlder: false, phase: 'ready', newer: false });
   const view = harness.signals.signal(now(dones));
   const writing = { actions: { setDone() {}, remove() {} }, people: [] };
+  const open = harness.signals.signal(null); // the first post of the thread beside it
   const onThread = () => {};
   const news = harness.signals.signal(null);
-  const List = () => harness.html`<${PostList} news=${news.value} feed=${{ view, loadOlder() {}, loadNewer() {} }} label="x" onThread=${onThread} writing=${writing} />`;
+  const List = () => harness.html`<${PostList} openThread=${open.value?.id || ''} openPost=${open.value} news=${news.value} feed=${{ view, loadOlder() {}, loadNewer() {} }} label="x" onThread=${onThread} writing=${writing} />`;
   const mounted = await harness.mount(harness.html`<${Filtered}><div class="chat-channel-pane"><${List} /></div><//>`);
   const root = mounted.container;
   const act = async (run) => { await harness.act(run); await harness.act(async () => { for (let i = 0; i < 40; i += 1) await Promise.resolve(); }); };
   const button = (n, text) => [...root.querySelectorAll(`article[data-post="po_${n}"] button`)].find((one) => one.textContent.trim() === text);
   // show is what the daemon answers: these posts, of n, with what is different in them.
-  const show = (item, posts) => act(() => harness.signals.batch(() => { filter.value = item; view.value = { ...now([]), posts: posts.map(([n, done, more]) => ({ ...post(n, done), ...more })) }; }));
-  return { harness, mounted, root, news, show, act, button, set: (which) => act(() => { view.value = now(which); }), focused: () => harness.document.activeElement };
+  const show = (item, posts, more = {}) => act(() => harness.signals.batch(() => { filter.value = item; view.value = { ...now([]), ...more, posts: posts.map(([n, done, more]) => ({ ...post(n, done), ...more })) }; }));
+  const thread = (n, done) => act(() => { open.value = n ? post(n, done) : null; });
+  return { thread, harness, mounted, root, news, show, act, button, set: (which) => act(() => { view.value = now(which); }), focused: () => harness.document.activeElement };
 }
 
 test('a post that is being changed keeps its field when it is done between two done ones', async (t) => {
@@ -82,6 +84,59 @@ test('with done ones hidden, a proposed thread stays until it is done; then the 
   await mounted.unmount();
 });
 
+test('the post of the open thread shows at its place, whatever a filter hides, until the thread closes', async (t) => {
+  const { root, show, thread, mounted } = await setup(t, [false]);
+  const ids = () => [...root.querySelectorAll('[data-post]')].map((row) => row.dataset.post);
+  await show('open=1', [[1, false], [4, false]]);
+  await thread(2, true);
+  assert.deepEqual(ids(), ['po_1', 'po_2', 'po_4']);
+  assert.ok(root.querySelector('[data-post="po_2"]').matches('.chat-post-open'));
+  assert.ok(root.querySelector('[data-post="po_2"] .chat-folded-line'), 'folded, as it is done');
+  await thread(3, true);
+  assert.deepEqual(ids(), ['po_1', 'po_3', 'po_4']);
+  await thread(0);
+  assert.deepEqual(ids(), ['po_1', 'po_4']);
+  // Marked done while it is open: it is where it was.
+  await thread(4, false);
+  await show('open=1', [[1, false]]);
+  assert.deepEqual(ids(), ['po_1', 'po_4']);
+  await show('open=1', []);
+  assert.deepEqual(ids(), ['po_4']);
+  assert.doesNotMatch(root.textContent, /No post fits/);
+  await mounted.unmount();
+});
+
+test('a run opens for the thread that is open in it, and one that was opened stays so', async (t) => {
+  const { root, act, thread, mounted } = await setup(t, [true, true, true, false]);
+  const run = () => root.querySelector('.chat-done-run button').getAttribute('aria-expanded');
+  assert.equal(run(), 'false');
+  await thread(2, true);
+  assert.equal(run(), 'true');
+  assert.ok(root.querySelector('[data-post="po_2"]').matches('.chat-post-open'));
+  await thread(0);
+  assert.equal(run(), 'false');
+  await act(() => root.querySelector('.chat-done-run button').click());
+  await thread(2, true);
+  await thread(0);
+  assert.equal(run(), 'true');
+  await mounted.unmount();
+});
+
+test('an open thread is not put next to posts that are not loaded yet', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { withOpen } = await harness.importDashboardModule('js/chat-tab-model.js');
+  const seqs = (...args) => withOpen(...args).map(({ seq }) => seq);
+  const some = [post(5), post(8)];
+  assert.deepEqual(seqs(some, post(2), { older: true }), [5, 8]);
+  assert.deepEqual(seqs(some, post(2)), [2, 5, 8]);
+  assert.deepEqual(seqs(some, post(9), { newer: true }), [5, 8]);
+  assert.deepEqual(seqs(some, post(9), { older: true }), [5, 8, 9]);
+  assert.deepEqual(seqs(some, post(6), { older: true, newer: true }), [5, 6, 8]);
+  assert.deepEqual(seqs([], post(6), { older: true }), []);
+  assert.equal(withOpen(some, post(5)), some);
+  assert.equal(withOpen(some, null), some);
+});
+
 test('what came in a done thread has a small grey sign and no number', async (t) => {
   const { harness, root, act, news, set, mounted } = await setup(t, [true, false, true]);
   const { newsByThread } = await harness.importDashboardModule('js/chat-tab-model.js');
@@ -113,4 +168,48 @@ test('the note at the top of the channel leaves out what is in done threads', as
   assert.equal(newsInThreads({ posts: 0, named: 0, quiet }), null);
   assert.deepEqual(unreadOf({ posts: 0, named: 0, quiet }), { isNew: false, named: 0, text: '' });
   assert.deepEqual(newsInThreads({ posts: 1, named: 1, threads: { po_2: { named: 1, last_seq: 4 } }, quiet }), { next: 'po_2', text: '1 new for you', where: 'in a thread' });
+});
+
+test('the channel goes to the post as its thread opens, and not when a page with it is loaded later', async (t) => {
+  const { harness, root, act, show, thread, mounted } = await setup(t, [false]);
+  const upTo = (first) => Array.from({ length: 15 - first }, (_, index) => [first + index, false]);
+  await show('', upTo(5), { older: true });
+  // Rows of 60 in a view of 200.
+  const box = root.querySelector('.chat-scroll');
+  const rows = () => [...root.querySelectorAll('[data-post]')];
+  const proto = harness.window.Element.prototype;
+  const was = proto.getBoundingClientRect;
+  t.after(() => { proto.getBoundingClientRect = was; });
+  proto.getBoundingClientRect = function rect() {
+    const top = this.matches('[data-post]') ? rows().indexOf(this) * 60 - box.scrollTop : 0;
+    const height = this.matches('[data-post]') ? 60 : 200;
+    return { top, height, bottom: top + height, left: 0, right: 0, width: 0 };
+  };
+  Object.defineProperty(box, 'clientHeight', { get: () => 200 });
+  Object.defineProperty(box, 'scrollHeight', { get: () => rows().length * 60 });
+  const topOf = (n) => root.querySelector(`[data-post="po_${n}"]`).getBoundingClientRect().top;
+  const scrollTo = (top) => act(() => { harness.fireEvent(box, 'keydown'); box.scrollTop = top; harness.fireEvent(box, 'scroll'); });
+  await scrollTo(130);
+  const at = topOf(8);
+  await thread(2, false);
+  assert.equal(topOf(8), at, 'it is not loaded: the channel stays');
+  await show('', upTo(1));
+  assert.equal(topOf(8), at, 'loaded now, while one reads here');
+  await thread(1, false);
+  assert.ok(topOf(1) >= 0 && topOf(1) < 200, 'opened: it is in view');
+  await scrollTo(400);
+  const last = topOf(9);
+  await show('', upTo(1));
+  assert.equal(topOf(9), last, 'scrolled away since');
+  await mounted.unmount();
+});
+
+test('the top of a channel says how many threads are open', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { channelFacts } = await harness.importDashboardModule('js/chat-tab-panes.js');
+  const facts = (count, more = {}) => channelFacts({ id: 'ch_1', kind: 'main', address: 'ch:web/main', open_threads: count, ...more }, { agents: [{ agent_id: 'agt_a', online: true }] }, ['agt_a']);
+  assert.equal(facts(4), 'open · 1 member, 1 online · 4 open threads');
+  assert.equal(facts(1), 'open · 1 member, 1 online · 1 open thread');
+  assert.equal(facts(undefined), 'open · 1 member, 1 online');
+  assert.equal(facts(2, { kind: 'direct', address: 'dm:agt_a' }).split(' · ').at(-1), '2 open threads');
 });

@@ -249,6 +249,60 @@ test('Enter takes a name that is typed whole, and the next one sends', async ({ 
   await expect(page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'Only once,' })).toHaveCount(1);
 });
 
+test('names alone are not sent: the field says why and keeps them, and a post has its menu', async ({ page }) => {
+  await open(page, 'webshop');
+  const composer = page.locator('.chat-channel-pane .chat-composer');
+  const hint = composer.locator('.chat-refused');
+  await composer.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(hint).toHaveText('Write something first');
+  await field(page).fill('@perf-audit @lead ');
+  await page.keyboard.press('Control+Enter');
+  await expect(hint).toHaveText('Add a message to @perf-audit, @lead');
+  await written(field(page)).toBe('@perf-audit @lead ');
+  await expect(hint).toBeEmpty();
+  const answer = await page.evaluate(async () => {
+    const said = await fetch('/v1/chat/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ channel: 'ch:webshop/main', body: '@perf-audit' }) });
+    return { status: said.status, text: await said.text() };
+  });
+  expect(answer.status).toBe(400);
+  expect(answer.text).toContain('nothing but @perf-audit');
+
+  await field(page).fill('@perf-audit a post with a menu');
+  await page.keyboard.press('Control+Enter');
+  const mine = page.locator('.chat-channel-pane .chat-post', { hasText: 'a post with a menu' });
+  await mine.locator('.chat-text').click({ button: 'right', position: { x: 160, y: 8 } });
+  const menu = page.locator('.chat-post-menu');
+  await expect(menu.getByRole('menuitem', { name: 'Mark done' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await mine.locator('.chat-text').click({ button: 'right', position: { x: 160, y: 8 } });
+  await menu.getByRole('menuitem', { name: 'Delete…' }).click();
+  await page.getByRole('button', { name: 'Delete', exact: true }).last().click();
+  await expect(mine).toHaveCount(0);
+});
+
+test('a thread keeps its first post in short at the top when one scrolls down', async ({ page }) => {
+  await open(page, 'webshop');
+  const { id, channel: at } = await page.evaluate(async () => {
+    const post = async (body) => (await fetch('/v1/chat/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
+    const first = await post({ channel: 'ch:webshop/main', body: 'Which shelves are **empty**?' });
+    for (let n = 1; n <= 30; n += 1) await post({ thread: first.id, body: `Shelf ${n} is full.` });
+    const { channels } = await (await fetch('/v1/chat/channels')).json();
+    return { id: first.id, channel: channels.find((entry) => entry.address === 'ch:webshop/main').id };
+  });
+  await page.goto(`/chat/${at}/${id}`);
+  const pane = page.locator('.chat-thread-pane');
+  await expect(pane.locator('.chat-post').filter({ hasText: 'Shelf 30 is full.' })).toBeVisible();
+  const anchor = pane.locator('.chat-anchor');
+  await pane.locator('.chat-scroll').evaluate((box) => { box.scrollTop = box.scrollHeight; });
+  await expect(anchor).toBeVisible();
+  await expect(anchor).toContainText('Which shelves are empty?');
+  await anchor.click();
+  await expect(anchor).toBeHidden();
+  await expect(pane.locator('.chat-first .chat-post')).toBeInViewport();
+  await page.evaluate((thread) => fetch('/v1/chat/threads', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ thread, done: true }) }), id);
+});
+
 test('a block of code, a list and a quote are drawn while one writes, and sent as Markdown', async ({ page }) => {
   await open(page, 'design');
   const box = field(page);
@@ -1485,6 +1539,15 @@ test('a channel is filtered by words and done threads, the link keeps it, and do
   await expect(button).toContainText('Filter · 1');
   await expect(post('The green one is not.')).toHaveCount(0);
   await expect(post('The violet button is ready.')).toHaveCount(1);
+  // It shows while its thread is open, here opened from the list of the threads.
+  const address = page.url();
+  await page.locator('.chat-threads-button').click();
+  await page.locator('.chat-threads').getByRole('button', { name: 'Done', exact: true }).click();
+  await page.locator('.chat-thread-row').filter({ hasText: 'The green one is not.' }).click();
+  await expect(page.locator('.chat-channel-pane .chat-post-open')).toContainText('The green one is not.');
+  await page.goto(address);
+  await expect(post('The violet button is ready.')).toHaveCount(1);
+  await expect(post('The green one is not.')).toHaveCount(0);
   await button.click();
   await row.getByRole('button', { name: 'Hide done' }).click();
   await expect(post('The green one is not.')).toHaveCount(1);

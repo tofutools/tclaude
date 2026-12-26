@@ -52,8 +52,12 @@ func (t ListedThread) Mark() string {
 
 var chatThreadMark = regexp.MustCompile(`^([0-9]{1,18}|[0-8][0-9]{18})\.(po_[0-9a-z]+)$`)
 
+// chatIsThread: t is one to speak of, as the page's isThread has it. A post that was opened again
+// without an answer is none.
+const chatIsThread = `(t.state = 'done' OR t.replies > 0 OR t.waits_for <> '' OR t.proposed_to <> '')`
+
 const chatThreadListQuery = `SELECT t.root_id FROM json_each(?1) c CROSS JOIN chat_threads t ON t.channel_id = c.value AND t.state = ?2
-	WHERE (?6 = 0 OR t.proposed_to <> '') AND t.listed_at > 0 AND (t.listed_at, t.root_id) < (?3, ?4) ORDER BY t.listed_at DESC, t.root_id DESC LIMIT ?5`
+	WHERE (?6 = 0 OR t.proposed_to <> '') AND ` + chatIsThread + ` AND t.listed_at > 0 AND (t.listed_at, t.root_id) < (?3, ?4) ORDER BY t.listed_at DESC, t.root_id DESC LIMIT ?5`
 
 // ListChatThreads returns a page of threads, and whether there are more.
 func ListChatThreads(in ChatThreadPage) (out []ListedThread, more bool, err error) {
@@ -123,6 +127,31 @@ func ListChatThreads(in ChatThreadPage) (out []ListedThread, more bool, err erro
 		}
 	}
 	return out, more, nil
+}
+
+// ChatOpenThreads counts the channels' open threads, those that ListChatThreads lists. A channel
+// without any is left out.
+func ChatOpenThreads(channels []string) (map[string]int, error) {
+	list, err := json.Marshal(channels)
+	if err != nil {
+		return nil, err
+	}
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	type count struct {
+		channel string
+		n       int
+	}
+	counts, err := queryRows(d, func(s rowScanner) (c count, err error) { return c, s.Scan(&c.channel, &c.n) },
+		`SELECT t.channel_id, COUNT(*) FROM json_each(?) c CROSS JOIN chat_threads t ON t.channel_id = c.value AND t.state = 'open' AND t.listed_at > 0
+			WHERE `+chatIsThread+` GROUP BY t.channel_id`, string(list))
+	out := map[string]int{}
+	for _, c := range counts {
+		out[c.channel] = c.n
+	}
+	return out, err
 }
 
 // ListChatOperatorChannels returns the ids of the channels that the operator is in, with

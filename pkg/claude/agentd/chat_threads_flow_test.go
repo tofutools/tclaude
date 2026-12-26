@@ -165,7 +165,7 @@ func TestChatMentions(t *testing.T) {
 		"~~~\n@bob\n~~~\n@operator":        {named: []string{"operator"}},
 		"@media rule":                      {unresolved: []string{"@media"}},
 	} {
-		got := h.say(chatAnn, text)
+		got := h.say(chatAnn, "so\n"+text)
 		assert.ElementsMatch(t, want.named, got.names(), text)
 		assert.ElementsMatch(t, want.unresolved, got.Unresolved, text)
 	}
@@ -176,36 +176,36 @@ func TestChatMentions(t *testing.T) {
 
 	// A guest who can read the channel is named by id.
 	require.NoError(t, db.SetAgentPermissionOverrideWithScope(chatEve, agentd.PermChatRead, db.PermEffectGrant, `{"group":["alpha"]}`, "test"))
-	assert.Equal(t, []string{"eve"}, h.say(chatAnn, "@"+eveID).names())
+	assert.Equal(t, []string{"eve"}, h.say(chatAnn, "hi @"+eveID).names())
 	// @channel takes a permission, which owners have.
-	assert.Equal(t, []string{"channel"}, h.say("", "@channel").names())
+	assert.Equal(t, []string{"channel"}, h.say("", "hi @channel").names())
 	g, err := db.GetAgentGroupByName("alpha")
 	require.NoError(t, err)
 	require.NoError(t, db.AddAgentGroupOwner(g.ID, chatAnn, "test"))
-	assert.Equal(t, []string{"channel"}, h.say(chatAnn, "@channel").names())
+	assert.Equal(t, []string{"channel"}, h.say(chatAnn, "hi @channel").names())
 	// A new agent has the name it was started with.
 	const fresh = "chat-fresh-aaaa-bbbb-cccc-000000000008"
 	h.f.HaveMember("alpha", fresh)
 	require.NoError(t, db.SetAgentPendingName(chatAgentID(t, fresh), "zed"))
-	assert.Equal(t, []string{"zed"}, h.say(chatAnn, "@zed").names())
+	assert.Equal(t, []string{"zed"}, h.say(chatAnn, "hi @zed").names())
 	h.send(chatAnn, map[string]any{"channel": "ch:alpha", "body": "x", "ask": "zed"})
 	assert.Contains(t, h.call(chatAnn, http.MethodGet, "/v1/chat/waiting", nil).Body.String(), `"name":"zed"`)
 	// An agent of that name does not take it over.
 	const mimic = "chat-mimic-aaaa-bbbb-cccc-000000000007"
 	h.f.HaveConvWithTitle(mimic, "channel")
 	h.f.HaveMember("alpha", mimic)
-	all := h.say("", "@channel")
+	all := h.say("", "hi @channel")
 	require.Len(t, all.Mentioned, 1)
 	assert.Equal(t, "channel", all.Mentioned[0].ID)
 	// The same name many times is one question, and a text that is too long
 	// is refused before its names are looked at.
 	started := time.Now()
-	assert.Equal(t, []string{"bob"}, h.say(chatAnn, strings.Repeat("@bob ", 13000)).names())
+	assert.Equal(t, []string{"bob"}, h.say(chatAnn, "so "+strings.Repeat("@bob ", 13000)).names())
 	assert.Equal(t, http.StatusBadRequest, h.post(chatAnn, "ch:alpha", strings.Repeat("@bob ", 14000)).Code)
 	assert.Less(t, time.Since(started), 10*time.Second)
 	// Whoever cannot read the channel is not named in it.
 	require.NoError(t, db.SetAgentPermissionOverride(chatBob, agentd.PermChatRead, db.PermEffectDeny, "test"))
-	assert.Equal(t, []string{"@bob"}, h.say(chatAnn, "@bob").Unresolved)
+	assert.Equal(t, []string{"@bob"}, h.say(chatAnn, "hi @bob").Unresolved)
 }
 
 // Scenario: a script repeats a question after the one it asks has left. It
@@ -298,8 +298,8 @@ func TestChatChangesSinceAVersion(t *testing.T) {
 	// An agent called operator is named by its id only, also after that, and
 	// never shown under that name.
 	h.f.HaveConvWithTitle(chatBob, "operator")
-	assert.Equal(t, "robert", named("@"+chatAgentID(t, chatBob)))
-	rec := h.call(chatAnn, http.MethodPatch, "/v1/chat/posts", map[string]any{"post": p.ID, "body": "@operator"})
+	assert.Equal(t, "robert", named("hi @"+chatAgentID(t, chatBob)))
+	rec := h.call(chatAnn, http.MethodPatch, "/v1/chat/posts", map[string]any{"post": p.ID, "body": "hi @operator"})
 	assert.Contains(t, rec.Body.String(), `"mentioned":[{"id":"operator"`)
 	thread := get(fmt.Sprintf("/v1/chat/threads?post=%s&changed_after=%d", p.ID, last))
 	require.Len(t, thread.Replies, 1)

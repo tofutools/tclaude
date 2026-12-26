@@ -250,6 +250,16 @@ const FOLLOWS_MS = 5 * 60 * 1000;
 
 const isNotice = (post) => !!post.source && !post.mentions?.length && !post.state;
 
+// withOpen puts the post of the open thread among those of its channel when a filter keeps it
+// out, at its place. Not where older or newer posts are still to be loaded in between: it
+// would look as if there were none.
+export function withOpen(posts, open, { older = false, newer = false } = {}) {
+  if (!open?.seq || posts.some(({ id }) => id === open.id)) return posts;
+  if ((older && !(open.seq > posts[0]?.seq)) || (newer && !(open.seq < posts.at(-1)?.seq))) return posts;
+  const at = posts.findIndex(({ seq }) => seq > open.seq);
+  return at < 0 ? [...posts, open] : [...posts.slice(0, at), open, ...posts.slice(at)];
+}
+
 // timeline is what a channel or a thread shows, in order: a line per day,
 // posts, and runs of automatic notices folded into one line. A notice that
 // names somebody or has a thread is not folded away. The day of `since` gets no
@@ -499,8 +509,10 @@ export function putMention(text, caret, { from }, choice) {
 }
 
 // postTitle is a post in one line, for a list of threads.
+// plainLine is a line without the marks of its Markdown.
+const plainLine = (one) => one.replace(/^(\s*(#+|[>*+-])\s+)+/, '').replace(/^\s*```.*/, '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*`~]+/g, '').trim();
 export function postTitle(body = '') {
-  const line = body.split('\n').map((one) => one.replace(/^(\s*(#+|[>*+-])\s+)+/, '').replace(/^\s*```.*/, '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*`~]+/g, '').trim()).find(Boolean) || '';
+  const line = body.split('\n').map(plainLine).find(Boolean) || '';
   return line.length > 160 ? `${line.slice(0, 159).trimEnd()}…` : line;
 }
 
@@ -513,6 +525,15 @@ export const postNotes = (post) => [
 
 // postLine is a post in one line, whatever it is made of.
 export const postLine = (post) => (post.deleted_at ? 'This post was deleted.' : post.title || postTitle(post.body || '') || (post.files || []).map((file) => file.filename).join(', '));
+
+// postShort is a post in a few lines of text, and what else it has.
+export function postShort(post) {
+  const files = post.deleted_at ? [] : post.files || [];
+  const pictures = files.filter((file) => file.previewable && !file.video && !file.audio).length;
+  const other = files.length - pictures;
+  const text = post.deleted_at ? 'This post was deleted.' : [post.title, ...(post.body || '').slice(0, 4000).split('\n').map(plainLine)].filter(Boolean).slice(0, 4).join('\n');
+  return { text: text.length > 600 ? `${text.slice(0, 599).trimEnd()}…` : text, more: [pictures && `🖼 ${pictures} picture${pictures > 1 ? 's' : ''}`, other && `📎 ${other} file${other > 1 ? 's' : ''}`].filter(Boolean).join(' · ') };
+}
 
 // waitedFor is how long ago something was, in one unit.
 export function waitedFor(iso, now = Date.now()) {

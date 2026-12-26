@@ -809,6 +809,8 @@ new question is both, and counts once.
   its thread. Esc closes it. With Config → **Chat** → **Click a post to open its thread**
   a click anywhere on a post in a channel does too. Links, buttons, names, files and
   options keep their own click, and marking text or double-clicking a word opens nothing.
+- A post says something: blanks, or names alone such as a bare `@lead`, are not sent. The field
+  says so for a moment and keeps what is in it. A file is enough. An agent's post is refused the same way.
 - With the pointer on a post its buttons are on its bottom line, right after the replies: react,
   *Edit*, *Delete*, *Mark done* and so on. On a long post they stay at the end of what is in view,
   and in a narrow pane they are signs.
@@ -816,6 +818,8 @@ new question is both, and counts once.
   that can be done with it, *Mute…*, *Mark unread* and *New task* among it. The menu key and
   Shift+F10 do the same, and on the phone touching and holding. Links, pictures, files and marked
   text keep the browser's own menu, and so does Shift.
+- Scrolled down in a thread, its first post stays at the top in short: who, when, and up to three
+  lines of it. A click on it goes back up to the post, and a right-click opens its menu.
 - A question can have options: click one to pick it. For about five seconds **Undo** is
   beside it, then it is sent as your answer in the thread; leaving the page sends it at
   once. Until the thread is done you can pick another one, and the answer says what it was
@@ -868,6 +872,8 @@ new question is both, and counts once.
 - **👥**, at the top of a channel or thread, shows its members at the right, those who wait
   for you first, with what each does and how much waits for it. Click one to write to it,
   open its terminal, start it, find it in Groups or copy its id.
+- The top of a channel also says how many of its threads are open. A click shows them in the
+  list of threads. A post that nobody answered counts only while it waits for somebody.
 - The top of a channel says how many of its members are online, and a direct message
   what the agent does. One that is offline gets a message when it runs again.
 - A line at the field says when nobody whom the post would reach is online. Under a post
@@ -1031,7 +1037,8 @@ The row says how many posts fit, and how many new ones are hidden. What is hidde
 marked as read. **Clear** shows everything. **Hide done** is remembered for each channel, on
 all your devices: the row can be closed then, and the button says **Filter · 1**. The rest
 ends when you leave the channel. The address holds the filter, so a link to it shows the same.
-Your own new post always shows. On a phone the button is **▽** in the top bar.
+Your own new post always shows, and so does the post of the thread that is open beside the
+channel, until you close that. On a phone the button is **▽** in the top bar.
 
 ### Links and previews in the dashboard
 

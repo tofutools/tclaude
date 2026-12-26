@@ -141,6 +141,9 @@ span.chat-tree-fold { cursor: default; }
 .chat-head { flex: none; display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 6px 16px; border-bottom: 1px solid var(--chat-line); }
 .chat-title { margin: 0; color: var(--ui-text-strong); font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* The name gives way last: any less, and it loses a part of a pixel, which is "…". */
+.chat-open-threads { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.chat-open-threads:hover { color: var(--ui-text); text-decoration: underline; }
+.chat-open-threads:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -1px; border-radius: 3px; }
 .chat-facts { flex-shrink: 100000; min-width: 0; color: var(--ui-muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-tab .chat-back { display: none; }
 .chat-tab .chat-close { margin-left: auto; }
@@ -157,6 +160,17 @@ span.chat-tree-fold { cursor: default; }
 .chat-scroll-content { padding: 8px 0 14px; }
 .chat-newer { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); }
 /* Over the posts, so that nothing moves when it comes and goes. */
+/* A thread's first post in short, while it is scrolled away (chat-tab-posts.js). */
+.chat-anchor {
+  position: absolute; inset: 0 0 auto; z-index: 1; box-sizing: border-box; display: block; width: 100%; padding: 7px 16px 8px; border: 0; border-bottom: 1px solid var(--chat-line);
+  background: var(--ui-card-bg); box-shadow: 0 6px 10px -6px rgb(0 0 0 / 45%); color: var(--ui-text); font: inherit; text-align: left; cursor: pointer; visibility: hidden;
+}
+.chat-anchor[data-shown] { visibility: visible; }
+.chat-anchor:hover { background: var(--ui-bg-hover); }
+.chat-anchor:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
+.chat-anchor-head { display: block; overflow: hidden; color: var(--ui-text-strong); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+.chat-anchor-head :is(time, small) { margin-left: 6px; color: var(--ui-muted); font-size: 12px; }
+.chat-anchor-text { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow-wrap: anywhere; white-space: pre-line; }
 .chat-over { position: absolute; top: 8px; left: 8px; right: 8px; z-index: 1; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; pointer-events: none; }
 .chat-over > * { pointer-events: auto; }
 .chat-day-picker { position: relative; display: inline-flex; }
@@ -349,7 +363,12 @@ button.chat-reaction:hover { background: var(--ui-bg-hover); }
 .chat-file small { color: var(--ui-muted); }
 
 /* Writing */
-.chat-composer { flex: none; margin: 0 16px 14px; padding: 8px 10px; border: 1px solid var(--chat-line); border-radius: 6px; background: var(--ui-field-bg); display: flex; flex-direction: column; gap: 7px; }
+.chat-composer { position: relative; flex: none; margin: 0 16px 14px; padding: 8px 10px; border: 1px solid var(--chat-line); border-radius: 6px; background: var(--ui-field-bg); display: flex; flex-direction: column; gap: 7px; }
+/* Why nothing was sent (chat-tab-nothing.js): over the field, so that nothing moves. */
+.chat-refused { position: absolute; right: 8px; bottom: calc(100% + 6px); z-index: 2; pointer-events: none; }
+.chat-refused span { display: block; padding: 4px 10px; border: 1px solid var(--chat-you); border-radius: 6px; background: var(--ui-card-bg); color: var(--ui-warn-text); font-size: 12.5px; }
+.phone-chat-edit { position: relative; }
+.phone-chat-edit .chat-refused { top: 0; right: 0; bottom: auto; }
 .chat-composer:focus-within { border-color: var(--ui-focus); }
 .chat-edit { margin: 2px 0 6px; }
 .chat-textarea { position: relative; }

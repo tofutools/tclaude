@@ -65,6 +65,10 @@
 :root[data-layout="phone"] .phone-chat .chat-post-folded > .chat-time { display: none; }
 :root[data-layout="phone"] .phone-chat .chat-words-buttons > button { min-height: 44px; padding-inline: 14px; }
 :root[data-layout="phone"] .phone-chat .chat-fold { min-height: 36px; }
+:root[data-layout="phone"] .phone-chat .chat-anchor { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+:root[data-layout="phone"] .phone-chat .chat-anchor[data-held] { background: color-mix(in srgb, var(--phone-accent) 16%, var(--ui-card-bg)); }
+:root[data-layout="phone"] .phone-chat .chat-anchor-text { -webkit-line-clamp: 2; }
+:root[data-layout="phone"] .phone-chat .chat-thread-pane:focus-within:has(.chat-composer :is(textarea, .cm-content):focus) .chat-anchor-text { -webkit-line-clamp: 1; }
 :root[data-layout="phone"] .phone-chat .chat-notices-toggle { min-height: 36px; font-size: 14px; }
 /* A post's own buttons are in its menu. They stay there for a screen reader and
    the keyboard, which cannot touch and hold. */
