@@ -32,6 +32,7 @@ requires the `message.direct` permission; without it the send is refused.
   the complete body follows the closing bracket and no inbox read is needed;
   `fetch with:` or `Read it with:` means the nudge is only a pointer, so read
   the inbox message first.
+- A `[system: <n> messages wait for you ...]` line appeared: see *Several messages at once*.
 - The user asked you to coordinate with another agent (e.g. "ask the
   reviewer agent what they think").
 - You need to run a one-shot task with a group's spawn settings.
@@ -115,6 +116,27 @@ To browse multiple messages:
 ```bash
 tclaude agent inbox ls --unread
 ```
+
+### Several messages at once
+
+You get at most one line every few seconds. When more than one message waits, one
+line stands for all of them, without their texts:
+
+```
+[system: 13 messages wait for you (#62981 to #62999), oldest first; read them in the order you choose. All: tclaude agent inbox status]
+  #62981  09:36  ann (agt_…) in web: "The list of places that…"   → tclaude agent inbox read 62981
+  #62992  09:41  the operator: "the release"                      → tclaude agent inbox read 62992
+  … and 11 more, 1 of them from the operator, the newest 09:58
+```
+
+Look down the whole list before you choose; when it says `and … more`, run
+`tclaude agent inbox status` to see them all. Usually: finish the step you are on, then
+what the operator wants, then what others ask you, then the rest, oldest first. Being
+in the list marks nothing as read: run the command behind `→` for each, and answer a
+message by its number.
+
+`tclaude agent inbox status` shows all that waits for you, whenever you ask. Run it
+after a pause and when a piece of work is done.
 
 ## Replying
 
