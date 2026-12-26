@@ -146,13 +146,11 @@
 :root[data-layout="phone"] .phone-chat-about .chat-member { contain-intrinsic-size: auto 52px; }
 :root[data-layout="phone"] .phone-chat-about .chat-member-row { min-height: 52px; font-size: 16px; }
 :root[data-layout="phone"] .phone-chat-about .chat-member small { font-size: 13px; }
-:root[data-layout="phone"] .phone-chat-about .chat-member-acts { gap: 8px; }
 :root[data-layout="phone"] .phone-chat-about .chat-member-pending { min-height: 52px; font-size: 16px; }
 :root[data-layout="phone"] .phone-chat-about .chat-member-pending .ui-btn { min-height: var(--phone-tap); padding: 0 14px; font-size: 14px; }
 :root[data-layout="phone"] .phone-chat-form .chat-how { display: block; margin: 4px 0 12px; font-size: 14px; color: var(--ui-muted); }
 :root[data-layout="phone"] .phone-chat-form .chat-how .ui-seg { display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 8px; }
 :root[data-layout="phone"] .phone-chat-form .chat-how .ui-btn { min-height: var(--phone-tap); font-size: 16px; }
-:root[data-layout="phone"] .phone-chat-about .chat-member-acts .ui-btn { min-height: var(--phone-tap); font-size: 14px; }
 /* One row, so that the field stays where it is; that nobody would be there goes first. */
 :root[data-layout="phone"] .phone-chat .chat-below .chat-offline { flex: none; max-width: 100%; }
 :root[data-layout="phone"] .phone-chat-form input:not([type="checkbox"]) { width: 100%; min-height: var(--phone-tap); font-size: 16px; }

@@ -91,11 +91,15 @@ func addChatUnread(by chatCaller, rows []chatChannelJSON) error {
 	}
 	var in db.ChatPlaces
 	var muted map[string]db.ChatMute
+	var direct map[string]db.ChatDirectRow
 	if by.operator() {
 		if in, err = db.ChatPlacesOf(by.ID); err != nil {
 			return err
 		}
 		if muted, err = db.ChatMutedChannels(); err != nil {
+			return err
+		}
+		if direct, err = db.ChatDirectRows(by.ID, only); err != nil {
 			return err
 		}
 	}
@@ -106,6 +110,9 @@ func addChatUnread(by chatCaller, rows []chatChannelJSON) error {
 			rows[i].Along = chatAlongRow(rows[i], in)
 			if m, ok := muted[rows[i].ID]; ok {
 				rows[i].Mute = new(chatMuteView(m))
+			}
+			if d, ok := direct[rows[i].ID]; ok {
+				rows[i].Closed, rows[i].RecentAt, rows[i].Waits = d.Closed, rfc3339(d.RecentAt), d.Waits
 			}
 		}
 		if rows[i].Along != "" {

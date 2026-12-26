@@ -3159,3 +3159,15 @@ CREATE TABLE chat_thread_tasks (
 ) STRICT;
 
 CREATE INDEX idx_chat_thread_tasks_task ON chat_thread_tasks(task_id);
+
+CREATE TABLE agent_group_link_notices (
+	link_id INTEGER PRIMARY KEY REFERENCES agent_group_links(id) ON DELETE CASCADE
+) STRICT;
+
+CREATE TABLE chat_direct_list (
+	channel_id  TEXT NOT NULL REFERENCES chat_channels(id) ON DELETE CASCADE,
+	participant TEXT NOT NULL,
+	closed_seq  INTEGER,
+	opened_at   INTEGER,
+	PRIMARY KEY (channel_id, participant)
+) STRICT, WITHOUT ROWID;
