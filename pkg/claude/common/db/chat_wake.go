@@ -114,7 +114,7 @@ func SeenChatPosts(agentID string, posts []string) error {
 	_, err = d.Exec(`UPDATE agent_messages SET read_at = COALESCE(read_at, ?3),
 		processed_at = CASE WHEN regular_send = 1 THEN COALESCE(processed_at, ?3) ELSE processed_at END
 		WHERE chat_post_id IN (SELECT value FROM json_each(?2)) AND chat_post_id <> '' AND chat_wake = 0 AND +to_agent = ?1
-		AND NOT EXISTS (SELECT 1 FROM chat_posts p WHERE p.id = chat_post_id AND p.mail <> '' AND json_extract(p.mail, '$.cut'))
+		AND NOT EXISTS (SELECT 1 FROM chat_posts p WHERE p.id = chat_post_id AND CASE WHEN p.mail <> '' THEN json_extract(p.mail, '$.cut') END)
 		AND nudge_claimed_at IS NULL AND (read_at IS NULL OR (regular_send = 1 AND processed_at IS NULL))`,
 		agentID, string(ids), dbTime(time.Now()))
 	return err
