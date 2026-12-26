@@ -41,6 +41,8 @@ type ChatHit struct {
 	Post *ChatPost
 	// Piece is the part of the text around what was found, or its beginning.
 	Piece []ChatPiece
+	// n is its place among all posts.
+	n int64
 }
 
 // ChatPiece is a stretch of a hit's text. Match: it is what was searched for.
@@ -70,20 +72,35 @@ func ChatSearchable(text string) (ok, short bool) {
 	return query != "", query != "" && !strings.HasSuffix(query, "*") && !strings.HasSuffix(strings.TrimSpace(text), `"`)
 }
 
+// chatTerm is a word or a phrase of what was typed.
+type chatTerm struct {
+	text string
+	// beginning: its last word can go on.
+	beginning bool
+}
+
 // chatFTSQuery writes the typed text as a query of the index. Each term is quoted,
 // so that nothing in it is syntax: a word with a - or a : in it is a phrase.
 func chatFTSQuery(text string) string {
-	isWord := func(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) }
 	var terms []string
+	for _, term := range chatTermsOf(text) {
+		quoted := `"` + term.text + `"`
+		if term.beginning {
+			quoted += "*"
+		}
+		terms = append(terms, quoted)
+	}
+	return strings.Join(terms, " ")
+}
+
+func chatTermsOf(text string) (terms []chatTerm) {
+	isWord := func(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) }
 	add := func(term string, beginning bool) {
 		if len(terms) == chatSearchTerms || !strings.ContainsFunc(term, isWord) {
 			return
 		}
-		quoted := `"` + term + `"`
-		if last := []rune(term[strings.LastIndexFunc(term, func(r rune) bool { return !isWord(r) && !unicode.IsMark(r) })+1:]); beginning && len(last) >= chatPrefixRunes {
-			quoted += "*"
-		}
-		terms = append(terms, quoted)
+		last := []rune(term[strings.LastIndexFunc(term, func(r rune) bool { return !isWord(r) && !unicode.IsMark(r) })+1:])
+		terms = append(terms, chatTerm{term, beginning && len(last) >= chatPrefixRunes})
 	}
 	text = strings.ToValidUTF8(strings.ReplaceAll(text, "\x00", " "), " ")
 	parts := strings.Split(text, `"`)
@@ -97,7 +114,7 @@ func chatFTSQuery(text string) string {
 			add(word, i == len(parts)-1 && j == len(words)-1)
 		}
 	}
-	return strings.Join(terms, " ")
+	return terms
 }
 
 // withColumns scans further columns behind those that a scan function takes.
@@ -111,12 +128,53 @@ func (s withColumns) Scan(dest ...any) error {
 }
 
 // SearchChatPosts returns the newest posts that fit, newest first, and whether there
-// are more. It stops when ctx ends.
+// are more. A thread's first post also fits by the thread's name. It stops when ctx ends.
 func SearchChatPosts(ctx context.Context, in ChatSearch) (hits []ChatHit, more bool, err error) {
 	d, err := Open()
 	if err != nil {
 		return nil, false, err
 	}
+	if hits, err = searchChatPosts(ctx, d, in, ""); err != nil {
+		return nil, false, err
+	}
+	if in.Text != "" {
+		named, some, err := chatThreadsNamed(ctx, d, in.Text, "")
+		if err != nil {
+			return nil, false, err
+		}
+		if some {
+			// Both are the newest in the same order, so that together they are too.
+			byName, err := searchChatPosts(ctx, d, in, named)
+			if err != nil {
+				return nil, false, err
+			}
+			hits = mergeChatHits(hits, byName)
+		}
+	}
+	if len(hits) > in.Limit {
+		return hits[:in.Limit], true, nil
+	}
+	return hits, false, nil
+}
+
+func mergeChatHits(a, b []ChatHit) []ChatHit {
+	out := make([]ChatHit, 0, len(a)+len(b))
+	for len(a) > 0 || len(b) > 0 {
+		switch {
+		case len(b) == 0 || len(a) > 0 && a[0].n > b[0].n:
+			out, a = append(out, a[0]), a[1:]
+		case len(a) == 0 || b[0].n > a[0].n:
+			out, b = append(out, b[0]), b[1:]
+		default:
+			out, a, b = append(out, a[0]), a[1:], b[1:]
+		}
+	}
+	return out
+}
+
+// searchChatPosts returns up to one more than in.Limit. With among, a JSON list of posts, those
+// alone are looked at, and not for the words.
+func searchChatPosts(ctx context.Context, d *sql.DB, in ChatSearch, among string) (hits []ChatHit, err error) {
 	var where []string
 	var args []any
 	need := func(clause string, value any) {
@@ -126,7 +184,9 @@ func SearchChatPosts(ctx context.Context, in ChatSearch) (hits []ChatHit, more b
 	// first, from an index. Else a word that is frequent elsewhere has every such post
 	// read in vain. The + keeps the order by the words' index.
 	from, piece, order, number := `FROM chat_posts p`, `''`, `p.n`, `p.n`
-	if words := chatFTSQuery(in.Text); words != "" {
+	if among != "" {
+		need(`p.id IN (SELECT value FROM json_each(?))`, among)
+	} else if words := chatFTSQuery(in.Text); words != "" {
 		number = `+f.rowid`
 		// The index gives its rows newest first, and only as many as are asked for.
 		from, order = `FROM chat_posts_fts f CROSS JOIN chat_posts p ON p.n = f.rowid`, `f.rowid`
@@ -146,7 +206,7 @@ func SearchChatPosts(ctx context.Context, in ChatSearch) (hits []ChatHit, more b
 		}
 		list, err := json.Marshal(among.values)
 		if err != nil {
-			return nil, false, err
+			return nil, err
 		}
 		need(number+` IN (SELECT n FROM chat_posts WHERE `+among.column+` IN (SELECT value FROM json_each(?)))`, string(list))
 	}
@@ -162,7 +222,7 @@ func SearchChatPosts(ctx context.Context, in ChatSearch) (hits []ChatHit, more b
 		}
 		n, err := chatPostAt(ctx, d, bound.at)
 		if err != nil {
-			return nil, false, err
+			return nil, err
 		}
 		need(order+bound.compare, n)
 	}
@@ -171,7 +231,7 @@ func SearchChatPosts(ctx context.Context, in ChatSearch) (hits []ChatHit, more b
 		var among []byte
 		if in.Channels != nil {
 			if among, err = json.Marshal(in.Channels); err != nil {
-				return nil, false, err
+				return nil, err
 			}
 		}
 		where = append(where, order+` < (SELECT n FROM chat_posts WHERE id = ? AND (? OR channel_id IN (SELECT value FROM json_each(?))))`)
@@ -179,24 +239,18 @@ func SearchChatPosts(ctx context.Context, in ChatSearch) (hits []ChatHit, more b
 	}
 	args = append(args, in.Limit+1)
 	columns, _, _ := strings.Cut(chatPostSelect, ` FROM chat_posts p`)
-	rows, err := d.QueryContext(ctx, strings.TrimRight(columns, " \t\n")+`, `+piece+` `+from+` WHERE `+strings.Join(where, ` AND `)+` ORDER BY `+order+` DESC LIMIT ?`, args...)
+	rows, err := d.QueryContext(ctx, strings.TrimRight(columns, " \t\n")+`, p.n, `+piece+` `+from+` WHERE `+strings.Join(where, ` AND `)+` ORDER BY `+order+` DESC LIMIT ?`, args...)
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	hits, err = collectRows(rows, func(s rowScanner) (h ChatHit, err error) {
 		var found string
-		if h.Post, err = scanChatPost(withColumns{s, []any{&found}}); err == nil {
+		if h.Post, err = scanChatPost(withColumns{s, []any{&h.n, &found}}); err == nil {
 			h.Piece = chatPieces(found, h.Post.Body)
 		}
 		return h, err
 	})
-	if err != nil {
-		return nil, false, err
-	}
-	if len(hits) > in.Limit {
-		return hits[:in.Limit], true, nil
-	}
-	return hits, false, nil
+	return hits, err
 }
 
 // chatPostAt is the number of the first post from that time on. The numbers rise with

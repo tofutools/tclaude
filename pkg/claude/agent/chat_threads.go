@@ -23,6 +23,7 @@ type chatNamed struct {
 // chatThread is a thread's state.
 type chatThread struct {
 	Thread    string     `json:"thread"`
+	Name      string     `json:"name,omitempty"`
 	Replies   int        `json:"replies"`
 	LastSeq   int64      `json:"last_seq,omitempty"`
 	LastAt    string     `json:"last_at,omitempty"`
@@ -44,11 +45,14 @@ type chatThread struct {
 
 func (t chatThread) String() string {
 	out := ""
+	if t.Name != "" {
+		out = "  “" + chatLine(t.Name) + "”"
+	}
 	switch {
 	case t.Replies == 1:
-		out = "  1 reply"
+		out += "  1 reply"
 	case t.Replies > 1:
-		out = fmt.Sprintf("  %d replies", t.Replies)
+		out += fmt.Sprintf("  %d replies", t.Replies)
 	}
 	if t.Done {
 		out += "  done"

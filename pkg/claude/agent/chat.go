@@ -57,7 +57,7 @@ func chatCmd() *cobra.Command {
 			"Off by default; features.chat turns it on.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		SubCmds: []*cobra.Command{chatChannelsCmd(), chatHistoryCmd(), chatThreadCmd(), chatThreadsCmd(), chatUnreadCmd(), chatSearchCmd(), inboxStatusCmd(), chatWaitingCmd(),
-			chatDoneCmd(), chatConfirmCmd(), chatReopenCmd(), chatTaskCmd(),
+			chatDoneCmd(), chatConfirmCmd(), chatReopenCmd(), chatRenameCmd(), chatTaskCmd(),
 			chatPostCmd(), chatReplyCmd(), chatReadCmd(), chatFollowCmd("unfollow", "Not be told of a thread's answers any more", false), chatFollowCmd("follow", "Be told of a thread's answers again", true),
 			chatMuteCmd(), chatUnmuteCmd(), chatMutedCmd(),
 			chatPostEditCmd(), chatPostDeleteCmd(), chatReactCmd(), chatFilesCmd()},

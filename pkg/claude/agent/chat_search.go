@@ -168,6 +168,8 @@ func (h chatHit) print(stdout io.Writer) {
 	line := fmt.Sprintf("  %s  %s  %s  %s", where, chatTime(h.Post.CreatedAt), who, h.Post.ID)
 	if h.Post.Thread != "" {
 		line += "  in thread " + h.Post.Thread
+	} else if h.Post.State != nil && h.Post.State.Name != "" {
+		line += "  “" + chatLine(h.Post.State.Name) + "”"
 	}
 	fmt.Fprintln(stdout, line)
 	var text strings.Builder

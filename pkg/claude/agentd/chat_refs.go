@@ -51,9 +51,11 @@ type chatRefPost struct {
 	AuthorName string         `json:"author_name,omitempty"`
 	CreatedAt  string         `json:"created_at"`
 	Title      string         `json:"title,omitempty"`
-	Text       string         `json:"text"`
-	Replies    int            `json:"replies"`
-	Done       bool           `json:"done,omitempty"`
+	// Name is that of the thread that it starts.
+	Name    string `json:"name,omitempty"`
+	Text    string `json:"text"`
+	Replies int    `json:"replies"`
+	Done    bool   `json:"done,omitempty"`
 	// File is its first picture.
 	File *dashboardHumanMessageAttachment `json:"file,omitempty"`
 }
@@ -204,7 +206,7 @@ func chatRefPostViews(r *http.Request, by chatCaller, posts []*db.ChatPost) (map
 		thing := chatRefPost{chatRefHead: head, Channel: chatRefChannel{ID: c.ID, Name: c.Name, Address: c.Address}, Thread: v.Thread, Seq: v.Seq,
 			Author: v.Author, AuthorName: v.AuthorName, CreatedAt: v.CreatedAt, Title: v.Title, Text: chatRefShort(v.Body)}
 		if v.State != nil {
-			thing.Replies, thing.Done = v.State.Replies, v.State.Done
+			thing.Name, thing.Replies, thing.Done = v.State.Name, v.State.Replies, v.State.Done
 		}
 		for _, f := range v.Files {
 			if strings.HasPrefix(f.ContentType, "image/") {
@@ -395,7 +397,7 @@ func chatRefAgents(r *http.Request, by chatCaller, ids []string) (map[string]any
 	return out, nil
 }
 
-// chatRefsFind finds tasks by their title, and threads by their first post, for a writer who
+// chatRefsFind finds tasks by their title, and threads by their name or first post, for a writer who
 // wants to link one.
 func chatRefsFind(r *http.Request, by chatCaller, text, kind, limit string) ([]any, error) {
 	if kind != "" && kind != "task" {

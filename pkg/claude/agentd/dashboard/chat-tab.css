@@ -140,10 +140,10 @@ span.chat-tree-fold { cursor: default; }
 .chat-thread-pane { border-left: 1px solid var(--chat-line); }
 .chat-head { flex: none; display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 6px 16px; border-bottom: 1px solid var(--chat-line); }
 .chat-title { margin: 0; color: var(--ui-text-strong); font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* The name gives way last: any less, and it loses a part of a pixel, which is "…". */
 .chat-open-threads { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .chat-open-threads:hover { color: var(--ui-text); text-decoration: underline; }
 .chat-open-threads:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -1px; border-radius: 3px; }
+/* The name gives way last: any less, and it loses a part of a pixel, which is "…". */
 .chat-facts { flex-shrink: 100000; min-width: 0; color: var(--ui-muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-tab .chat-back { display: none; }
 .chat-tab .chat-close { margin-left: auto; }

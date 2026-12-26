@@ -196,7 +196,10 @@ func stampTaskThreads(r *http.Request, views []taskboardTaskView) {
 		for _, root := range linked[views[i].ID] {
 			switch t := shown[root].(type) {
 			case chatRefPost:
-				title, _, _ := strings.Cut(t.Text, "\n")
+				title := t.Name
+				if title == "" {
+					title, _, _ = strings.Cut(t.Text, "\n")
+				}
 				views[i].Threads = append(views[i].Threads, taskboardThreadView{ID: root, Channel: t.Channel.ID, ChannelName: t.Channel.Address, Title: title, Done: t.Done})
 			case chatRefHead:
 				views[i].Threads = append(views[i].Threads, taskboardThreadView{ID: root, Channel: channels[root], Gone: t.Gone})

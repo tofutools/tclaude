@@ -99,3 +99,44 @@ func runChatThreadState(thread string, body map[string]any, asJSON bool, stdout,
 	}
 	return rcOK
 }
+
+type chatRenameParams struct {
+	Thread string  `pos:"true" help:"Any post in the thread (po_…)"`
+	Name   *string `pos:"true" optional:"true" help:"Its name, up to 120 characters on one line; \"\" takes it away"`
+	JSON   bool    `long:"json" help:"Print as JSON"`
+}
+
+func chatRenameCmd() *cobra.Command {
+	return boa.CmdT[chatRenameParams]{
+		Use: "rename", Short: "Give a thread that you began a name of its own",
+		Long: "Names a thread, which is else called after the first line of its first post. Only who began it can, and the operator. " +
+			"The post stays as it is, and nobody is told. To rename a channel: chat channels edit --name.",
+		ParamEnrich: common.DefaultParamEnricher(),
+		RunFunc: func(p *chatRenameParams, _ *cobra.Command, _ []string) {
+			chatExit(runChatRename(p, cliStdout, cliStderr))
+		},
+	}.ToCobra()
+}
+
+func runChatRename(p *chatRenameParams, stdout, stderr io.Writer) int {
+	if p.Name == nil {
+		fmt.Fprintln(stderr, `Error: what is it to be called? "" takes its name away`)
+		return rcInvalidArg
+	}
+	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
+		return rc
+	}
+	var t chatThread
+	if err := DaemonRequest(http.MethodPatch, "/v1/chat/threads", map[string]any{"thread": p.Thread, "name": *p.Name}, &t, DaemonOpts{}); err != nil {
+		return chatFail(stderr, err)
+	}
+	switch {
+	case p.JSON:
+		return printJSON(stdout, t)
+	case t.Name == "":
+		fmt.Fprintf(stdout, "The thread %s has no name of its own.\n", t.Thread)
+	default:
+		fmt.Fprintf(stdout, "The thread %s is called “%s”.\n", t.Thread, chatLine(t.Name))
+	}
+	return rcOK
+}

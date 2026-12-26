@@ -514,17 +514,19 @@ type ChatThread struct {
 	ProposedAt                           time.Time
 	// ListedAt is its place in the lists of threads (chat_thread_list.go).
 	ListedAt time.Time
+	// Name is what somebody called it, "" for none: then it goes by its first line.
+	Name string
 }
 
 const chatThreadSelect = `SELECT t.root_id, t.channel_id, t.replies, t.last_seq, t.state = 'done', t.waits_for,
-	t.updated_by, t.updated_at, t.version, t.listed_at, t.proposed_by, t.proposed_to, t.proposed_post, t.proposed_at,
+	t.updated_by, t.updated_at, t.version, t.listed_at, t.proposed_by, t.proposed_to, t.proposed_post, t.proposed_at, t.title,
 	(SELECT l.created_at FROM chat_posts l WHERE l.channel_id = t.channel_id AND l.seq = t.last_seq) FROM chat_threads t`
 
 func scanChatThread(s rowScanner) (ChatThread, error) {
 	var t ChatThread
 	var updated, last, listed, proposed dbTimestamp
 	err := s.Scan(&t.RootID, &t.ChannelID, &t.Replies, &t.LastSeq, &t.Done, &t.WaitsFor, &t.UpdatedBy, &updated, &t.Version, &listed,
-		&t.ProposedBy, &t.ProposedTo, &t.ProposedPost, &proposed, &last)
+		&t.ProposedBy, &t.ProposedTo, &t.ProposedPost, &proposed, &t.Name, &last)
 	t.UpdatedAt, t.LastAt, t.ListedAt, t.ProposedAt = updated.Time(), last.Time(), listed.Time(), proposed.Time()
 	return t, err
 }
@@ -775,6 +777,12 @@ func DeleteChatPost(id, by string) (*ChatPost, error) {
 		}
 		if _, err := tx.Exec(`UPDATE chat_threads SET `+chatNoProposal+`, version = ? WHERE root_id = ? AND proposed_post = ?`, version, p.Thread(), p.ID); err != nil {
 			return err
+		}
+		if p.RootID == "" {
+			// Its name may say what the post did.
+			if _, err := tx.Exec(`UPDATE chat_threads SET title = '', version = ? WHERE root_id = ? AND title <> ''`, version, id); err != nil {
+				return err
+			}
 		}
 		if err := listChatThreadTx(tx, p.Thread()); err != nil {
 			return err
