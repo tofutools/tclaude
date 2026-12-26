@@ -1264,6 +1264,11 @@ export function ConfigFormMarkup({ lists = {}, onListChange = () => {}, onFormEv
           more="Off by default: the keyboards of phones differ much in how they write into such a field. If yours leaves letters out or writes them twice, turn this off again; the plain field sends the same.">
           <${Toggle} id="cfg-chat-format-on-phone" />
         </${Setting}>
+        <${Setting} title="Smileys become emojis" forId="cfg-chat-smileys" k="chat.smileys" badges=${['refresh']}
+          summary=":) becomes 🙂 as you write on, and so do :D ;) :( :P <3 and others. Undo or Backspace right after it gives the text back."
+          more="Not in code, in a word or in an address. What you paste stays as it is, and so does what agents write.">
+          <${Toggle} id="cfg-chat-smileys" />
+        </${Setting}>
         <${Setting} title="Time to undo" forId="cfg-chat-undo-seconds" k="chat.undo_seconds" badges=${['refresh']}
           summary="For so many seconds a picked option, or several threads confirmed in one go, can be undone. Then it is sent. Empty = 3."
           more="0 sends at once, with no Undo; 30 is the most. A picked option can be changed later too, until the thread is done.">
