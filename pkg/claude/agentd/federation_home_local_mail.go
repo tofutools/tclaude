@@ -2,8 +2,10 @@ package agentd
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"strconv"
 	"time"
@@ -12,6 +14,20 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
+
+// awayFilesError: files that cannot follow an agent to the machine that it is on.
+type awayFilesError struct{ error }
+
+func (e *awayFilesError) Unwrap() error { return e.error }
+
+func writeMailError(w http.ResponseWriter, err error) {
+	var files *awayFilesError
+	if errors.As(err, &files) {
+		writeError(w, http.StatusBadRequest, "invalid_arg", "the agent is on another machine now: "+err.Error())
+		return
+	}
+	writeError(w, http.StatusInternalServerError, "io", err.Error())
+}
 
 // Local sends have already passed their ordinary direct/group/operator gates.
 // Keep their outbox copy and custody atomic; never wake the departed pane.
@@ -47,7 +63,7 @@ func queueLocalHomeMail(m *db.AgentMessage, attachments []db.AgentMessageAttachm
 		atts = append(atts, proto.AttachmentPayload{Name: a.Filename, Data: raw})
 	}
 	if e = validateFedAttachments(atts); e != nil {
-		return 0, 0, true, e
+		return 0, 0, true, &awayFilesError{e}
 	}
 	sender, _ := db.AgentIDForConv(m.FromConv)
 	name := agent.TitleFor(m.FromConv)

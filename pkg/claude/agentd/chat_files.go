@@ -1,6 +1,7 @@
 package agentd
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -52,10 +53,16 @@ var chatFilesMu sync.Mutex
 // readChatPost reads a request to post: JSON, or for one with files multipart,
 // with the JSON as its first part.
 func readChatPost(w http.ResponseWriter, r *http.Request, into any) (*chatPostFiles, bool) {
-	files := &chatPostFiles{}
 	if !isMultipart(r) {
-		return files, readChatBody(w, r, into)
+		return &chatPostFiles{}, readChatBody(w, r, into)
 	}
+	return readWithFiles(w, r, "post", func(first io.Reader) bool { return decodeChatBody(w, first, into) })
+}
+
+// readWithFiles reads the first part of a request with files, of that name. The files are read
+// by store.
+func readWithFiles(w http.ResponseWriter, r *http.Request, name string, decode func(first io.Reader) bool) (*chatPostFiles, bool) {
+	files := &chatPostFiles{}
 	files.body = http.MaxBytesReader(w, r.Body, chatFilesMaxBytes)
 	r.Body = files.body
 	files.stop, files.timedOut = limitUploadTime(w, files.body)
@@ -63,8 +70,8 @@ func readChatPost(w http.ResponseWriter, r *http.Request, into any) (*chatPostFi
 	if err == nil {
 		files.parts = parts
 		var first *multipart.Part
-		if first, err = parts.NextPart(); err == nil && first.FormName() == "post" {
-			if !decodeChatBody(w, io.LimitReader(first, chatBodyMaxBytes), into) {
+		if first, err = parts.NextPart(); err == nil && first.FormName() == name {
+			if !decode(io.LimitReader(first, chatBodyMaxBytes)) {
 				files.finish()
 				return files, false
 			}
@@ -76,7 +83,7 @@ func readChatPost(w http.ResponseWriter, r *http.Request, into any) (*chatPostFi
 		writeNotifyHumanAttachmentUploadError(w, err, true)
 		return files, false
 	}
-	writeError(w, http.StatusBadRequest, "invalid_arg", "the first part of a post with files is the post, as JSON")
+	writeError(w, http.StatusBadRequest, "invalid_arg", "the first part of a request with files is the "+name+", as JSON")
 	return files, false
 }
 
@@ -118,7 +125,7 @@ func (f *chatPostFiles) store(w http.ResponseWriter, by chatCaller) bool {
 		}
 		chatFilesMu.Lock()
 		f.locked = true
-		if err := checkChatFileQuota(by, size, len(f.payload)); err != nil {
+		if err := checkMessageFileQuota(by, size, len(f.payload)); err != nil {
 			writeHumanMessageAttachmentQuotaError(w, err)
 			return false
 		}
@@ -137,7 +144,7 @@ func (f *chatPostFiles) store(w http.ResponseWriter, by chatCaller) bool {
 		return true
 	}
 	// Room for one more, before anything is written.
-	if err := checkChatFileQuota(by, 0, 1); err != nil {
+	if err := checkMessageFileQuota(by, 0, 1); err != nil {
 		writeHumanMessageAttachmentQuotaError(w, err)
 		return false
 	}
@@ -146,7 +153,7 @@ func (f *chatPostFiles) store(w http.ResponseWriter, by chatCaller) bool {
 		writeError(w, http.StatusInternalServerError, "io", "create attachment directory: "+err.Error())
 		return false
 	}
-	received, err := receiveMultipartNotifyHumanAttachments(f.parts, f.dir)
+	received, err := receiveMultipartNotifyHumanAttachments(f.parts, f.dir, shareStoredFile)
 	if err != nil {
 		writeNotifyHumanAttachmentUploadError(w, err, f.timedOut.Load())
 		return false
@@ -161,33 +168,39 @@ func (f *chatPostFiles) store(w http.ResponseWriter, by chatCaller) bool {
 	}
 	chatFilesMu.Lock()
 	f.locked = true
-	if err := checkChatFileQuota(by, size, len(received)); err != nil {
+	if err := checkMessageFileQuota(by, size, len(received)); err != nil {
 		writeHumanMessageAttachmentQuotaError(w, err)
 		return false
 	}
 	return true
 }
 
-// checkChatFileQuota refuses files that would take the agents' files in the chat
-// past the limits. They are the limits of notify-human's files, counted apart,
-// so that neither fills up the other. The operator's own files do not count.
-func checkChatFileQuota(by chatCaller, size int64, files int) error {
+// checkMessageFileQuota refuses files that would take the agents' files in messages and in the
+// chat past the limits. They are the limits of notify-human's files, counted apart, so that
+// neither fills up the other. The operator's own files do not count. What is there already
+// stays, also when it is more than the limit.
+func checkMessageFileQuota(by chatCaller, size int64, files int) error {
 	if by.operator() {
 		return nil
 	}
-	used, err := db.ChatFileUsage(by.ID)
+	used, err := db.MessageFileUsage(by.ID)
 	if err != nil {
 		return fmt.Errorf("check attachment quota: %w", err)
 	}
-	return humanMessageAttachmentLimits.check(
+	err = humanMessageAttachmentLimits.check(
 		attachmentLimits{
-			attachmentBytesPerAgent: used.AuthorBytes, attachmentBytesTotal: used.Bytes,
-			attachmentFilesPerAgent: used.AuthorFiles, attachmentFilesTotal: used.Files,
+			attachmentBytesPerAgent: used.AgentBytes, attachmentBytesTotal: used.Bytes,
+			attachmentFilesPerAgent: used.AgentFiles, attachmentFilesTotal: used.Files,
 		},
 		attachmentLimits{
 			attachmentBytesPerAgent: size, attachmentBytesTotal: size,
 			attachmentFilesPerAgent: int64(files), attachmentFilesTotal: int64(files),
 		})
+	var quota *attachmentQuotaError
+	if errors.As(err, &quota) {
+		return &attachmentQuotaError{msg: quota.msg + " These are the files in messages and in the chat; the operator sees whose they are with `tclaude agent files ls`, and removes one with `tclaude agent files rm`."}
+	}
+	return err
 }
 
 // finish removes what is not needed any more: the upload once it is on a post,

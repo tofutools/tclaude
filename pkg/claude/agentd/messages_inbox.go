@@ -331,10 +331,11 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 		Body        string                    `json:"body"`
 		Attachments []proto.AttachmentPayload `json:"attachments,omitempty"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
+	files, ok := readMessageRequest(w, r, &body)
+	if !ok {
 		return
 	}
+	defer files.finish()
 	if strings.TrimSpace(body.Body) == "" {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "body is empty")
 		return
@@ -343,7 +344,8 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 		writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
 		return
 	}
-	if wake, err := chatWakeOf(orig); (orig.FromConv == "" || err == nil && wake != nil) && answerChatMessage(w, r, myID, orig.ID, chatPostBody{Body: body.Body, title: strings.TrimSpace(body.Subject)}, body.Attachments) {
+	files.payload = body.Attachments
+	if wake, err := chatWakeOf(orig); (orig.FromConv == "" || err == nil && wake != nil) && answerChatMessage(w, r, myID, orig.ID, chatPostBody{Body: body.Body, title: strings.TrimSpace(body.Subject)}, files) {
 		return
 	}
 	subject := body.Subject
@@ -356,7 +358,7 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
 		return
 	} else if in != nil {
-		if len(body.Attachments) > 0 {
+		if files.any() {
 			writeError(w, http.StatusBadRequest, "invalid_arg", "attachments are not supported on a reply to a remote message; send it with `tclaude agent message` instead")
 			return
 		}
@@ -424,6 +426,9 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 			"cannot reply: original sender has been superseded by you; the predecessor's chain points back to your own conv")
 		return
 	}
+	if !storeMessageFiles(w, myID, files, body.Attachments) {
+		return
+	}
 	newID, pending, err := queueAgentMail(&db.AgentMessage{
 		GroupID:        replyGroupID,
 		FromConv:       myID,
@@ -433,13 +438,13 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 		Body:           body.Body,
 		ParentID:       orig.ID,
 		Chat:           messageInChat(myID, body.Subject),
-	}, body.Attachments)
+	}, files)
 	if err != nil {
 		if full, ok := agentMessageQueueFull(err); ok {
 			writeQueueFull(w, replyTarget, full)
 			return
 		}
-		writeError(w, http.StatusInternalServerError, "io", err.Error())
+		writeMailError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, sendResp{

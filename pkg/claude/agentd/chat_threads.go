@@ -8,7 +8,6 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
-	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
 // Posting, threads, and changes to a post (docs/chat.md). A thread is
@@ -383,7 +382,7 @@ func chatAnswerable(messageID int64) bool {
 // answerChatMessage is a reply to a message that is a post in the chat and has
 // no agent to answer in the mailbox: it goes into the post's thread. It reports
 // whether the message is one.
-func answerChatMessage(w http.ResponseWriter, r *http.Request, conv string, messageID int64, body chatPostBody, atts []proto.AttachmentPayload) bool {
+func answerChatMessage(w http.ResponseWriter, r *http.Request, conv string, messageID int64, body chatPostBody, files *chatPostFiles) bool {
 	if cfg, _ := config.Load(); !cfg.ChatEnabled() {
 		return false
 	}
@@ -397,8 +396,6 @@ func answerChatMessage(w http.ResponseWriter, r *http.Request, conv string, mess
 	}
 	by := chatCaller{Conv: conv, ID: agentID}
 	body.Thread = p.Thread()
-	files := &chatPostFiles{payload: atts}
-	defer files.finish()
 	if sent, ok := sendChatPost(w, r, by, body, files); ok {
 		answer := sent.answer()
 		answer["chat"] = true

@@ -548,11 +548,12 @@ tclaude agent notify-human "PR is ready for review" \
 ```
 
 `--attach` (repeatable, files or directories) works on notify-human. `agent message`
-and `agent reply` take `--attach` too, for files you can read: at most 4 files and
-512 KiB in all, images, text, data and PDF, to a local agent or a remote `member@peer`,
-not to a group. The recipient gets its own copy, stored where no sandboxed agent can
-reach it. The message names the file, and `tclaude agent inbox attachment <id>` saves it
-(`-o` picks the path), for the recipient or the sender only. On notify-human, up to 20 files arrive as separate
+and `agent reply` take `--attach` too, for files you can read: at most 20 files of any
+type and 256 MiB in all to a local agent. To a remote `member@peer`, or an agent that is
+away on another machine, it is 4 files and 512 KiB, images, text, data and PDF; to a
+group none. The files are stored where no sandboxed agent can reach them. The message
+names the file, and `tclaude agent inbox attachment <id>` saves it (`-o` picks the path),
+for the recipient or the sender only. On notify-human, up to 20 files arrive as separate
 downloads; more than 20, or a directory, become a single zip (`--zip`,
 `--separate`, and `--name` control the shape). The body may be omitted
 when `--subject` and `--attach` are both present.
@@ -616,6 +617,20 @@ environment variable of the daemon:
   variable. It is ignored when a valid flag sets the limit.
 - **A per-agent limit above the total** is accepted with a warning; the total
   still applies.
+
+The files on agents' messages and on posts in the chat have the same limits, counted
+together, and apart from those of notify-human. A file in a direct message, which is a
+message and a post, counts once; to several recipients it counts for each. Your own files
+do not count, nor those from other machines. What is stored already stays, also when it is
+more than the limit: then only new files are refused. The same bytes (from 64 KiB) lie on
+the disk once, however often they are sent.
+
+You see these files, the largest first, and remove one for good. Its message or post stays:
+
+```bash
+tclaude agent files ls
+tclaude agent files rm <id>
+```
 
 At startup agentd logs the limits in effect and where each came from, in the
 `attachment limits` line of `~/.tclaude/data/output.log`. The limits are read

@@ -122,10 +122,11 @@ func TestChatMail_CopiesFilesAndLength(t *testing.T) {
 	require.Equal(t, http.StatusOK, h.call(chatAnn, http.MethodDelete, "/v1/chat/posts?post="+toBob[0].ID, nil).Code)
 	assert.FileExists(t, atts[0].StoragePath)
 
-	// Nor does it count for the chat's limits, as a message has its own.
-	t.Cleanup(agentd.SetAttachmentLimitsForTest(10, 15))
-	h.sentMail(h.mail(chatAnn, map[string]any{"to": chatBob, "body": "again",
-		"attachments": []map[string]any{{"name": "b.txt", "data": []byte("more than ten")}}}))
+	// It counts for its sender, with the chat's files, and for nobody else.
+	t.Cleanup(agentd.SetAttachmentLimitsForTest(20, 40))
+	rec = h.mail(chatAnn, map[string]any{"to": chatBob, "body": "again",
+		"attachments": []map[string]any{{"name": "b.txt", "data": []byte("more than ten")}}})
+	assert.Equal(t, http.StatusRequestEntityTooLarge, rec.Code, rec.Body.String())
 	files.sentFiles(files.postFiles(chatBob, map[string]any{"channel": "ch:alpha/main"}, chatTestFile{"c.txt", "c"}))
 
 	h.sentMail(h.mail(chatBob, map[string]any{"to": chatAnn, "body": "\x00"}))
