@@ -58,6 +58,9 @@ const (
 	chatMatchStart, chatMatchEnd = "\x02", "\x03"
 )
 
+// chatPieceSQL is the text around a match, for chatPieces.
+var chatPieceSQL = `snippet(chat_posts_fts, 0, char(2), char(3), '…', ` + strconv.Itoa(chatPieceWords) + `)`
+
 // ChatSearchable reports whether there is a word in the text to search for, and
 // whether the last one is too short to be the beginning of a longer one.
 func ChatSearchable(text string) (ok, short bool) {
@@ -125,7 +128,7 @@ func SearchChatPosts(ctx context.Context, in ChatSearch) (hits []ChatHit, more b
 		number = `+f.rowid`
 		// The index gives its rows newest first, and only as many as are asked for.
 		from, order = `FROM chat_posts_fts f CROSS JOIN chat_posts p ON p.n = f.rowid`, `f.rowid`
-		piece = `snippet(chat_posts_fts, 0, char(2), char(3), '…', ` + strconv.Itoa(chatPieceWords) + `)`
+		piece = chatPieceSQL
 		need(`chat_posts_fts MATCH ?`, words)
 	}
 	where = append(where, `p.deleted_at IS NULL`)
