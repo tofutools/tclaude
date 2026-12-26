@@ -103,7 +103,7 @@ function threadCommands({ opened, first, mutes, writing, actions, does, wiz }) {
   const may = canWrite({ ...opened, along: needsYou(first.state) && opened.along !== 'direct' ? '' : opened.along });
   const entries = new Map(postEntries({ post: first, channel: opened, writing: may ? writing : null, actions, react: null, onThread: () => {},
     mute: mutes?.threads.find((one) => one.thread === first.id), onMute: opened.along || !actions.mute ? null : (id) => does.manage('mute', null, '', id) }).flat().map((entry) => [entry.key, entry]));
-  const its = (key, label, keywords, run = entries.get(key)?.run) => entries.has(key) && command({ id: `chat-thread:${key}`, icon: entries.get(key).icon, label, hint: wiz('the open thread', 'the open tale'), keywords: `this open thread ${keywords}`, run });
+  const its = (key, label, keywords, run = entries.get(key)?.run) => entries.has(key) && command({ id: `chat-thread:${key === 'done' && first.state?.done ? 'reopen' : key}`, icon: entries.get(key).icon, label, hint: wiz('the open thread', 'the open tale'), keywords: `this open thread ${keywords}`, run });
   return [
     its('done', first.state?.done ? 'Reopen this thread' : 'Mark this thread done', 'done finish close reopen'),
     its('propose', 'Propose this thread as done', 'i think it’s done confirm', () => { proposing.value = first.id; }),
@@ -121,7 +121,7 @@ export function pageCommands({ snapshot, does, wiz = plain }) {
     waiting: command({ id: 'chat-waiting', icon: '◆', label: wiz('Go to Waiting for you', 'Scry who awaits you'), hint: count ? `${count} in the chat` : 'nothing in the chat', keywords: 'chat waiting questions confirm for me', run: () => does.show({ page: CHAT_WAITING }) }),
     rest: [
       command({ id: 'chat-threads', icon: '☰', label: wiz('Go to Threads', 'Scry the tales'), hint: 'in the chat', keywords: 'chat threads open list', run: () => does.show({ page: CHAT_THREADS, again: true }) }),
-      command({ id: 'chat-settings', icon: '⚙', label: wiz('Chat settings', 'Parley settings'), hint: 'Config › Chat', keywords: 'config preferences options chat', run: () => does.settings() }),
+      command({ id: 'chat-settings', icon: '⚙', label: wiz('Go to Chat settings', 'Scry the parley settings'), hint: 'Config › Chat', keywords: 'config preferences options chat', run: () => does.settings() }),
       command({ forQuery: (query) => (POST.test(query) ? { icon: '💬', label: `Go to ${query}`, hint: 'the post, in its thread', top: true, run: () => does.post(query) } : null) }),
       command({ forQuery: (query, { fits }) => (fits ? null : { icon: '🔍', label: `Search messages for “${query}”`, hint: 'in the chat', run: () => does.show({ page: CHAT_SEARCH, item: searchItem({ q: query, messages: true }), again: true }) }) }),
     ],
@@ -136,7 +136,15 @@ export function useChatCommands({ state, snapshot, finder, lately, opened, first
   const kept = useRef({ key: [], value: null });
   const isHere = () => !!globalThis.document.querySelector('nav [data-tab="chat"].active');
   const show = (where) => {
-    if (!isHere()) { void navigateToPath(toPath(chatLocation(where.channel || where.page, where.thread || where.item || ''))); return; }
+    if (!isHere()) {
+      // The address says the thread, not the post in it: that is shown once the tab is there,
+      // which can be later, as the palette that closes steps back first.
+      const doc = globalThis.document;
+      const arrived = (event) => { if (event.detail?.location?.tab === 'chat') setTimeout(() => state.show(where)); };
+      if (where.at) doc.addEventListener('tclaude:restore-location', arrived, { once: true });
+      if (!navigateToPath(toPath(chatLocation(where.channel || where.page, where.thread || where.item || '')))) doc.removeEventListener('tclaude:restore-location', arrived);
+      return;
+    }
     // The message field of the channel that is left keeps the focus from the next one.
     const { activeElement } = globalThis.document;
     if (activeElement?.closest?.('.chat-tab')) activeElement.blur();

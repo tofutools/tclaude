@@ -52,8 +52,8 @@ export function PaletteLauncher({ state, snapshot, documentRef = document }) {
   useEffect(() => {
     const onKeyDown = (event) => {
       const chat = inChat(event.target, documentRef);
-      // Keys that are held down, or that end a composition, open nothing.
-      if (chat && matchesShortcut(event, 'palette') && (event.repeat || event.isComposing)) { event.preventDefault(); return; }
+      // Keys that are held down open nothing.
+      if (chat && event.repeat && matchesShortcut(event, 'palette')) { event.preventDefault(); return; }
       if (!isCommandPaletteShortcut(event)) return;
       // An anchored graph chooser is dialog state even though it deliberately
       // does not use the full-screen modal overlay. Claim the shortcut there

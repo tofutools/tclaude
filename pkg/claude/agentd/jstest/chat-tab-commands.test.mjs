@@ -21,7 +21,7 @@ async function setup(t, { lead = true, lately = [] } = {}) {
   const { lately: talk, places, more } = placeCommands({ snapshot, channels, lately, group: 'shop', does });
   const { waiting, rest } = pageCommands({ snapshot, does });
   const chat = [waiting, ...talk, ...rest, ...places, ...more].map((one) => ({ ...one, lead }));
-  const other = ['Focus window: lead', 'Hide window: lead', 'Stop agent: lead', 'Message group: data…', 'Go to Costs'].map((label) => ({ label, keywords: `x ${label.toLowerCase()}`, run: () => did.push(label) }));
+  const other = ['Focus window: lead', 'Hide window: lead', 'Stop agent: lead', 'Message group: data…', 'Go to Costs', 'Go to Chat', 'Create new group… add'].map((label) => ({ label, keywords: `x ${label.toLowerCase()}`, run: () => did.push(label) }));
   const palette = createPaletteState({ snapshot: harness.signals.signal(snapshot), commandBuilder: () => (lead ? [...chat, ...other] : [...other, ...chat]) });
   palette.show();
   const find = (text) => { palette.setQuery(text); return palette.filtered.value.map(({ label, hint }) => (/^DM/.test(label) ? `${label} (${hint})` : label)); };
@@ -59,6 +59,9 @@ test('the bare name is enough in the chat, and elsewhere stands below what was f
   assert.deepEqual(there.find('lead').slice(0, 4), ['Focus window: lead', 'DM lead (shop · online)', 'DM lead (data)', 'Hide window: lead']);
   assert.equal(there.find('focus lead')[0], 'Focus window: lead');
   assert.equal(there.find('costs')[0], 'Go to Costs');
+  assert.equal(there.find('chat')[0], 'Go to Chat');
+  assert.equal(there.find('add')[0], 'Create new group… add', 'one word keeps its first row');
+  assert.equal(there.find('add somebody')[0], 'Add somebody to #shop…');
 });
 
 test('nothing typed shows what waits and the latest, and any words can be searched for', async (t) => {

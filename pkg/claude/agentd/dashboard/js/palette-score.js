@@ -204,8 +204,9 @@ function onlyID(commands, q) {
 // rankScored is rankCommands with the scores: { cmd, score }.
 //
 // Where such commands lead (lead) the bare name is enough, and the one used last, which is
-// the first of them, comes first. In other places a bare name keeps its first row, and what
-// is called exactly so stands right below it.
+// the first of them, comes first. In other places (lead is false) a single word or a bare
+// name keeps the first row that it has without them, and what is called exactly so stands
+// right below it.
 export function rankScored(commands, query, recencyOf = null) {
   const q = (query || '').trim().toLowerCase();
   if (!q) return commands.map((cmd) => ({ cmd, score: 0 }));
@@ -228,8 +229,7 @@ export function rankScored(commands, query, recencyOf = null) {
   scored.sort((a, b) => b.score - a.score
     || (a.recency === b.recency ? 0 : a.recency < b.recency ? -1 : 1));
   const below = scored.filter((one) => one.exact);
-  if (!below.length) return scored;
-  const others = scored.filter((one) => !one.exact);
-  const kept = others.length && others[0].cmd.tab !== below[0].cmd.tab ? 1 : 0; // of the same tab, none stands before them
-  return [...others.slice(0, kept), ...below, ...others.slice(kept)];
+  if (!below.length && /\s/.test(q)) return scored;
+  const first = scored.find(({ cmd }) => cmd.lead !== false);
+  return [...(first ? [first] : []), ...below, ...scored.filter((one) => one !== first && !one.exact)];
 }

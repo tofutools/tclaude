@@ -1077,7 +1077,7 @@ everywhere in the Chat tab, also while you write. Esc puts the cursor back where
   tabs type `dm lead` or `ch release`; a bare name has them below the first command there. Two
   agents of the same name are told apart by the group: `dm data lead`. An id works too, or its
   beginning when no other has it, and a whole post id (`po_…`) goes to that post.
-- **Go to Waiting for you**, **Go to Threads** and **Chat settings**.
+- **Go to Waiting for you**, **Go to Threads** and **Go to Chat settings**.
 - **Make a channel in <group>…**, **Add somebody to #channel…** and **Invite somebody to
   #channel…** open their dialogs.
 - **For the channel that is open**: search in it, mute it, mark it as read, copy its link, show who
