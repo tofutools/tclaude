@@ -34,13 +34,14 @@ type gapTimer struct {
 
 func newGapFlow(t *testing.T) *gapFlow {
 	t.Helper()
-	g := &gapFlow{Flow: newFlow(t), t: t, now: time.Now()}
+	g := &gapFlow{Flow: newFlow(t), t: t}
 	g.HaveGroup("team")
 	g.HaveConvWithTitle(urSender, "po-coordinator")
 	g.HaveMember("team", urSender)
 	g.HaveMember("team", urRecipient)
 	g.HaveAliveSession(urRecipient, urLabel, urTmux, g.TestCwd("work"))
 	g.SetSessionStatus(urRecipient, session.StatusWorking)
+	g.now = time.Now() // after the session was started
 	t.Cleanup(agentd.SetNoticeGapForTest(3 * time.Second))
 	t.Cleanup(agentd.SetNoticeClockForTest(func() time.Time {
 		g.mu.Lock()

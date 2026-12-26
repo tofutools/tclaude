@@ -55,6 +55,9 @@ func TestNoticeGap_BroadcastReachesEachMemberOnce(t *testing.T) {
 		f.HaveMember("team", conv)
 		f.HaveAliveSession(conv, strings.TrimPrefix(pane, "tclaude-"), pane, f.TestCwd("work"))
 	}
+	mu.Lock()
+	now = time.Now() // after the sessions were started
+	mu.Unlock()
 	broadcast := func(text string) {
 		t.Helper()
 		rec := postMessage(t, f, sender, map[string]any{"to": "group:team", "body": text})
