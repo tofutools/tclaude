@@ -26,7 +26,7 @@ function FeedState({ feed, label, onRetry }) {
   return error ? html`<p class="chat-stale" role="status">No news at the moment: ${error.message}. Trying again.</p>` : null;
 }
 
-// channelFacts is the line beside a channel's name. ids are those in it (useMembers): with
+// channelFacts is the line beside a channel's name. ids are those in it (useChannelMembers): with
 // its guests, and without who is gone.
 export function channelFacts(channel, snapshot, ids) {
   if (isDirect(channel)) {

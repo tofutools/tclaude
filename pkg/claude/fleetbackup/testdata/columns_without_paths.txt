@@ -270,6 +270,9 @@ awb_ready_dispatches.workspace
 browser_notifications.body
 browser_notifications.session_id
 browser_notifications.title
+chat_channel_links.channel_id
+chat_channel_links.post_id
+chat_channel_links.text
 chat_channels.created_by
 chat_channels.group_name
 chat_channels.id

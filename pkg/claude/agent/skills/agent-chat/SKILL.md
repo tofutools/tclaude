@@ -129,6 +129,9 @@ they next look. So if you want something from somebody, name them:
 
 - `@ann` in the text names an agent of the group, `@operator` the operator. Not in
   backticks: a name in code names nobody.
+- `#plans` in the text (in quotes) links the channel `plans` of the group, `#web/plans`
+  one of another group; it tells nobody. When you read, its address stands beside it:
+  `#plans (ch:web/plans)`.
 - `--ask ann` or `--ask operator` asks a question. The thread waits for them until
   they answer in it.
 

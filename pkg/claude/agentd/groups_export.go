@@ -107,7 +107,15 @@ func handleGroupExport(w http.ResponseWriter, r *http.Request, g *db.AgentGroup)
 	// The board's setup rides along unless left out (board_options=false),
 	// or the calling agent may not read the board's options.
 	board := !queryFalse(r.URL.Query().Get("board_options")) && agentCarriesTaskboardSetup(r, g)
-	serveGroupExport(w, g.Name, format, r.URL.Query().Get("allow_flagged") == "true", classify(peerFromContext(r.Context())) == classHuman, workflows, board)
+	chat, said, err := groupChatForExport(r, g)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "io", "export: chat: "+err.Error())
+		return
+	}
+	if said != "" {
+		w.Header().Set(exportChatHeader, said)
+	}
+	serveGroupExport(w, g.Name, format, r.URL.Query().Get("allow_flagged") == "true", classify(peerFromContext(r.Context())) == classHuman, workflows, board, chat)
 }
 
 // Archive formats a group export can be written in.
@@ -117,8 +125,8 @@ const (
 )
 
 // serveGroupExport builds the archive and writes it as a file download.
-func serveGroupExport(w http.ResponseWriter, groupName, format string, allowFlagged, byHuman bool, workflows []pwf.Bundle, board bool) {
-	archive, err := buildGroupExportAs(groupName, format, allowFlagged, byHuman, workflows, board)
+func serveGroupExport(w http.ResponseWriter, groupName, format string, allowFlagged, byHuman bool, workflows []pwf.Bundle, board bool, chat *groupexport.Chat) {
+	archive, err := buildGroupExportAs(groupName, format, allowFlagged, byHuman, workflows, board, chat)
 	if err != nil {
 		if errors.Is(err, db.ErrGroupNotFound) {
 			writeError(w, http.StatusNotFound, "not_found", err.Error())
@@ -155,8 +163,9 @@ func serveGroupExport(w http.ResponseWriter, groupName, format string, allowFlag
 // be located is flagged Missing — its DB rows still export.
 // byHuman records allowFlagged as a human's allowance in privacy.json;
 // an agent's allowance passes the export but is not recorded as one.
-// board carries the board's setup (options, custom columns).
-func buildGroupExportAs(groupName, format string, allowFlagged, byHuman bool, workflows []pwf.Bundle, board bool) ([]byte, error) {
+// board carries the board's setup (options, custom columns), and chat is
+// the group's chat, nil for none.
+func buildGroupExportAs(groupName, format string, allowFlagged, byHuman bool, workflows []pwf.Bundle, board bool, chat *groupexport.Chat) ([]byte, error) {
 	exp, err := db.CollectGroupExport(groupName)
 	if err != nil {
 		return nil, err
@@ -164,6 +173,7 @@ func buildGroupExportAs(groupName, format string, allowFlagged, byHuman bool, wo
 	if !board {
 		exp.Taskboard = nil
 	}
+	exp.Chat = chat
 
 	for i := range exp.Convs {
 		c := &exp.Convs[i]
@@ -353,6 +363,7 @@ type importResponse struct {
 	TargetDir      string            `json:"target_dir"`
 	AgentCount     int               `json:"agent_count"`
 	MessageCount   int               `json:"message_count"`
+	Chat           string            `json:"chat,omitempty"` // as in importInspection
 	ConvRemaps     map[string]string `json:"conv_remaps,omitempty"`
 	Retitled       map[string]string `json:"retitled,omitempty"`
 	SkippedAliases []string          `json:"skipped_head_aliases,omitempty"`
@@ -533,6 +544,9 @@ type importInspection struct {
 	// columns), as it would land; absent when it carries none. The import
 	// leaves it out with board_options=false.
 	Taskboard *taskboardSetupView `json:"taskboard,omitempty"`
+	// Chat says what the import brings of the group's chat ("3 open
+	// channels, 412 posts; left out: ..."); chat=false leaves it out.
+	Chat string `json:"chat,omitempty"`
 }
 
 // convCollision is one imported conversation whose conv-id already
@@ -585,9 +599,15 @@ func inspectGroupImport(archive []byte, asName, into string, landing groupLandin
 	// import may still leave it out (board_options=false).
 	board, boardWarnings := sanitizeTaskboardSetup(exp.Taskboard, nil)
 	foreignWarnings = append(foreignWarnings, boardWarnings...)
+	chatWarnings, err := settleImportChat(exp, keep)
+	if err != nil {
+		return nil, http.StatusBadRequest, fmt.Errorf("import: %w", err)
+	}
+	foreignWarnings = append(foreignWarnings, chatWarnings...)
 
 	insp := &importInspection{
 		Taskboard:        taskboardSetupViewOf(board),
+		Chat:             importedChatText(exp),
 		CarriedWorkflows: decoded.workflows(),
 		Signatures:       decoded.signatures(),
 		Source:           source,
@@ -882,6 +902,11 @@ func runGroupImport(archive []byte, into, asName, caller string, landing groupLa
 		exp.Taskboard, boardWarnings = sanitizeTaskboardSetup(exp.Taskboard, nil)
 		foreignWarnings = append(foreignWarnings, boardWarnings...)
 	}
+	chatWarnings, err := settleImportChat(exp, keep)
+	if err != nil {
+		return nil, http.StatusBadRequest, fmt.Errorf("import: %w", err)
+	}
+	foreignWarnings = append(foreignWarnings, chatWarnings...)
 
 	targetName := asName
 	if targetName == "" {
@@ -1202,6 +1227,9 @@ func runGroupImport(archive []byte, into, asName, caller string, landing groupLa
 	}
 	saveCutMemberHistories(landings, exp, convRemap, result.GroupName)
 	fileWarnings = append(fileWarnings, recordOpenCodeLandings(landings, exp, convRemap, targetCwd)...)
+	for _, renamed := range result.ChatRenamed {
+		fileWarnings = append(fileWarnings, "the group's main chat channel is called as the group, so another channel of that name lands under a new one: "+renamed)
+	}
 	logKeptImportItems(settled.kept)
 	slog.Info("group import complete",
 		"group", result.GroupName, "agents", result.AgentCount,
@@ -1214,6 +1242,7 @@ func runGroupImport(archive []byte, into, asName, caller string, landing groupLa
 		TargetDir:      targetCwd,
 		AgentCount:     result.AgentCount,
 		MessageCount:   result.MessageCount,
+		Chat:           importedChatText(exp),
 		ConvRemaps:     collidedOnly,
 		Retitled:       retitled,
 		SkippedAliases: result.HeadAliasesSkipped,

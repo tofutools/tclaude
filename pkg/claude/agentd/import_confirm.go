@@ -156,6 +156,10 @@ type importKeep struct {
 	// noBoard leaves the file's board setup out (board_options=false). It
 	// keeps nothing, so anyone may ask for it.
 	noBoard bool
+	// noChat leaves the file's chat out (chat=false), as anyone may ask.
+	noChat bool
+	// fromPeer is a request from another machine, which cannot reach the chat.
+	fromPeer bool
 	// restrictedPeer is a federation peer importing under its grants
 	// (peer_import.go): its file's operator mail must not land as this node's
 	// operator's (remapImportOperatorMail).
@@ -183,6 +187,8 @@ func importKeepCaller(r *http.Request) bool {
 func readImportKeep(r *http.Request) importKeep {
 	k := parseImportKeep(r.URL.Query(), importKeepCaller(r))
 	k.restrictedPeer = peerGrantFromRequest(r) != nil
+	forwarded, _ := r.Context().Value(importForwardedKey{}).(bool)
+	k.fromPeer = forwarded || requestFromPeerNode(r)
 	return k
 }
 
@@ -192,6 +198,7 @@ func parseImportKeep(q url.Values, human bool) importKeep {
 		defaults: q.Get("keep_defaults") == "true",
 		ids:      map[string]bool{}, digest: strings.TrimSpace(q.Get("keep_digest")),
 		noBoard: queryFalse(q.Get("board_options")),
+		noChat:  queryFalse(q.Get("chat")),
 	}
 	for _, id := range q["keep"] {
 		k.ids[id] = true

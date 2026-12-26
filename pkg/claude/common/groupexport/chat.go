@@ -1,0 +1,115 @@
+package groupexport
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+)
+
+// Chat is what a group's file has of its chat: the open channels with their posts.
+// Private channels, direct messages and the bytes of files never are in it. An older
+// reader ignores it.
+type Chat struct {
+	Channels []ChatChannel `json:"channels"`
+	// Agents gives the conversation, as elsewhere in the file, of the group's agents
+	// that the posts name by their agent id. Everybody else in the posts is from
+	// outside the file.
+	Agents  map[string]string `json:"agents,omitempty"`
+	LeftOut ChatLeftOut       `json:"left_out"`
+}
+
+// ChatLeftOut counts what the export left out.
+type ChatLeftOut struct {
+	PrivateChannels int `json:"private_channels,omitempty"`
+	Files           int `json:"files,omitempty"`
+	// Unreadable: an agent exported it, and only what it can read is here.
+	Unreadable bool `json:"unreadable,omitempty"`
+}
+
+// ChatChannel is an open channel. The group's main one has no name.
+type ChatChannel struct {
+	ID         string `json:"id"`
+	Name       string `json:"name,omitempty"`
+	Descr      string `json:"descr,omitempty"`
+	CreatedBy  string `json:"created_by,omitempty"`
+	CreatedAt  string `json:"created_at"`
+	ArchivedAt string `json:"archived_at,omitempty"`
+	// Posts are in the order they were written, answers included.
+	Posts []ChatPost `json:"posts"`
+}
+
+// ChatPost is a post. A deleted one stays as a marker without text.
+type ChatPost struct {
+	ID string `json:"id"`
+	// Root is the first post of the thread that an answer is in.
+	Root       string          `json:"root,omitempty"`
+	Author     string          `json:"author"`
+	AuthorName string          `json:"author_name,omitempty"`
+	Body       string          `json:"body"`
+	Source     string          `json:"source,omitempty"`
+	Asks       string          `json:"asks,omitempty"`
+	Choices    json.RawMessage `json:"choices,omitempty"`
+	Pick       json.RawMessage `json:"pick,omitempty"`
+	Mentions   []ChatMention   `json:"mentions,omitempty"`
+	// Links are the channels that the text names, only those that are in the file.
+	Links []ChatLink `json:"links,omitempty"`
+	// Files are those that it had, which are not in the file.
+	Files     []ChatFile `json:"files,omitempty"`
+	CreatedAt string     `json:"created_at"`
+	EditedAt  string     `json:"edited_at,omitempty"`
+	DeletedAt string     `json:"deleted_at,omitempty"`
+	// DoneBy and DoneAt are set when the thread that it starts is done.
+	DoneBy string `json:"done_by,omitempty"`
+	DoneAt string `json:"done_at,omitempty"`
+}
+
+type ChatMention struct {
+	ID   string `json:"id"`
+	Name string `json:"name,omitempty"`
+}
+
+// ChatLink is a channel, by its id in the file, and what the text calls it.
+type ChatLink struct {
+	Text    string `json:"text"`
+	Channel string `json:"channel"`
+}
+
+type ChatFile struct {
+	Name  string `json:"name"`
+	Bytes int64  `json:"bytes"`
+}
+
+// Holds says what it has: "3 open channels, 412 posts".
+func (c *Chat) Holds() string {
+	posts := 0
+	for _, ch := range c.Channels {
+		for _, p := range ch.Posts {
+			if p.DeletedAt == "" {
+				posts++
+			}
+		}
+	}
+	return Count(len(c.Channels), "open channel") + ", " + Count(posts, "post")
+}
+
+// Summary is Holds with what was left out.
+func (c *Chat) Summary() string {
+	var out []string
+	if c.LeftOut.Unreadable {
+		out = append(out, "private channels and any that the agent cannot read")
+	} else if n := c.LeftOut.PrivateChannels; n > 0 {
+		out = append(out, Count(n, "private channel"))
+	}
+	if n := c.LeftOut.Files; n > 0 {
+		out = append(out, Count(n, "file"))
+	}
+	return c.Holds() + "; left out: " + strings.Join(append(out, "direct messages"), ", ")
+}
+
+// Count writes a number with its noun.
+func Count(n int, noun string) string {
+	if n != 1 {
+		noun += "s"
+	}
+	return fmt.Sprintf("%d %s", n, noun)
+}

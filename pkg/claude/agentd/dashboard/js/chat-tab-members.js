@@ -31,14 +31,12 @@ export function writersOf(posts) {
   return [...by.values()];
 }
 
-// useMembers are the agents of a channel. A direct message has the other one, an open
+// useChannelMembers gives the agents of a channel as members. A direct message has the other one, an open
 // channel its group's and the guests that the daemon knows of, asked for when it is
 // opened. Of a private one the daemon says it, again with each change.
 // at is another reason to ask again (actions.membersAt), members_version the daemon's.
-export const useMembers = (props) => useChannelMembers(props).members;
-
-// useChannelMembers gives those as members, and as pending who is invited and has not
-// answered: [{ id, name, invited_by, invited_at }].
+// pending are those who are invited and have not
+// answered: [{ id, name, invited_by, invited_at }]. ready says that nobody is missing.
 export function useChannelMembers({ channel, snapshot, load, at = 0 }) {
   const [stored, setStored] = useState({ of: '', members: [], pending: [] });
   const asks = !!load && !!channel?.version && !directWith(channel.address);
@@ -52,16 +50,17 @@ export function useChannelMembers({ channel, snapshot, load, at = 0 }) {
     void ask();
     return () => { live = false; clearTimeout(timer); };
   }, [asks, id, version, at]);
-  if (!channel) return { members: [], pending: [] };
+  const ready = !asks || stored.of === id;
+  if (!channel) return { members: [], pending: [], ready };
   const roster = groupMembers(snapshot, channel.group);
   const role = (agent) => roster.find((member) => member.agent_id === agent)?.role || '';
   const said = stored.of === id ? stored.members.filter((member) => member.id !== OPERATOR).map((member) => ({ ...member, role: role(member.id) })) : [];
   const pending = stored.of === id ? stored.pending : [];
-  if (channel.private && !directWith(channel.address)) return { members: said, pending };
-  if (isDirect(channel)) return { members: isAgent(directWith(channel.address)) ? [{ id: directWith(channel.address), name: channel.name, role: '' }] : [], pending: [] };
+  if (channel.private && !directWith(channel.address)) return { members: said, pending, ready };
+  if (isDirect(channel)) return { members: isAgent(directWith(channel.address)) ? [{ id: directWith(channel.address), name: channel.name, role: '' }] : [], pending: [], ready };
   const own = roster.filter((member) => member.agent_id).map((member) => ({ id: member.agent_id, name: member.title || member.agent_id, role: member.role || '' }));
   const has = new Set(own.map((member) => member.id));
-  return { members: [...own, ...said.filter((member) => member.guest && !has.has(member.id))], pending };
+  return { members: [...own, ...said.filter((member) => member.guest && !has.has(member.id))], pending, ready };
 }
 
 const fits = (words, id, name) => name.toLowerCase().includes(words) || id.startsWith(words) || id.startsWith(`agt_${words}`);

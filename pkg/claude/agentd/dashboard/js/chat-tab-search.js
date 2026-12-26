@@ -11,6 +11,7 @@ import { signal } from '@preact/signals';
 import { AsyncLoadState } from './async-load-state.js';
 import { Avatar } from './chat-tab-posts.js';
 import { authorName, cardFor, cardForChannel, chatLocation, clockTime, dayLabel, directAddress, isDirect, OPERATOR } from './chat-tab-model.js';
+import { ChannelNames } from './chat-tab-names.js';
 import { toPath } from './nav-history-core.js';
 import { Button, Check, Input, Select } from './ui-components.js';
 
@@ -147,7 +148,7 @@ function Hit({ hit, onOpen }) {
     <${Avatar} post=${post} />
     <span class="chat-hit-text">
       <span class="chat-hit-head"><strong ...${cardFor(post.author, authorName(post))}>${authorName(post)}</strong> <time datetime=${post.created_at}>${dayLabel(post.created_at)}, ${clockTime(post.created_at)}</time></span>
-      <span class="chat-hit-piece">${post.title && html`<b>${post.title}</b> `}${piece.map((part, index) => (part.match ? html`<mark key=${index}>${plain(part.text)}</mark>` : plain(part.text)))}
+      <span class="chat-hit-piece">${post.title && html`<b>${post.title}</b> `}${piece.map((part, index) => (part.match ? html`<mark key=${index}>${plain(part.text)}</mark>` : html`<${ChannelNames} key=${index} text=${plain(part.text)} channels=${post.channels} row />`))}
         ${!piece.length && !post.title && (post.files || []).map((file) => file.filename).join(', ')}</span>
       <small ...${cardForChannel(channel)}>${place}</small>
     </span>

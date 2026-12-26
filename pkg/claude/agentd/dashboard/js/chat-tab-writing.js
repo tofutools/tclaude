@@ -16,7 +16,7 @@ import { groupMembers } from './message-access-dialog-model.js';
 export function useChatWriting({ state, snapshot, actions, drafts: own = null, nameOf = () => '' }) {
   const drafts = useMemo(() => own || createDrafts(), []);
   const offline = useMemo(() => (actions.wakes ? createOffline({ wakes: actions.wakes, start: actions.start }) : null), []);
-  const absent = useMemo(() => (actions.absent ? createAbsent({ run: actions.absent(() => state.channel.peek()) }) : null), []);
+  const absent = useMemo(() => (actions.absent ? createAbsent({ run: actions.absent(() => state.channel.peek()), place: () => (isDirect(state.channel.peek()) ? 'direct message' : 'channel') }) : null), []);
   const mailboxes = useMemo(() => (actions.mailboxes ? createMailboxes({ mailboxes: actions.mailboxes }) : null), []);
   const picks = useMemo(() => (actions.pick ? createPicks({ pick: actions.pick, notify: actions.notify }) : null), []);
   // Whoever leaves the page has picked.

@@ -20,8 +20,8 @@ const CHOICES = [
 ];
 
 // createAbsent keeps the offers by post: { post, id, name, may, busy, done, error }. run
-// is what each choice does, by its key: (agent, post) => promise.
-export function createAbsent({ run, later = (what, ms) => setTimeout(what, ms) }) {
+// is what each choice does, by its key: (agent, post) => promise. place() is what the post is in.
+export function createAbsent({ run, place = () => 'channel', later = (what, ms) => setTimeout(what, ms) }) {
   const offers = signal([]);
   const offered = new Set(); // once for a post and a name, also when the post is changed
   const key = (post, id) => `${post} ${id}`;
@@ -35,7 +35,7 @@ export function createAbsent({ run, later = (what, ms) => setTimeout(what, ms) }
       const added = (answer?.absent || []).filter(({ id, may }) => may?.length && !offered.has(key(post, id)));
       if (!added.length) return;
       for (const { id } of added) offered.add(key(post, id));
-      offers.value = [...offers.peek(), ...added.map(({ id, name, may }) => ({ post, id, name, may, busy: '', done: '', error: '' }))];
+      offers.value = [...offers.peek(), ...added.map(({ id, name, may }) => ({ post, id, name, may, place: place(), busy: '', done: '', error: '' }))];
     },
     dismiss: (post, id) => change(post, id, null),
     async choose({ post, id, name }, what) {
@@ -63,8 +63,8 @@ const keepFocus = (run) => (event) => {
 export function AbsentOffer({ post, absent }) {
   const offers = absent.offers.value.filter((offer) => offer.post === post.id);
   if (!offers.length) return null;
-  return html`${offers.map(({ id, name, may, busy, done, error }) => html`<div key=${id} class="chat-offer chat-absent">
-      <span role="status">${done || html`<b>${name}</b> is not in this channel and was not told.`}</span>
+  return html`${offers.map(({ id, name, may, place, busy, done, error }) => html`<div key=${id} class="chat-offer chat-absent">
+      <span role="status">${done || html`<b>${name}</b> is not in this ${place} and was not told.`}</span>
       ${!done && CHOICES.filter((choice) => may.includes(choice.key)).map((choice) => html`<${Button} key=${choice.key} size="sm" aria-disabled=${busy ? 'true' : null} aria-label=${`${choice.label}: ${name}`}
         onClick=${keepFocus(() => absent.choose({ post, id, name }, choice.key))}>${busy === choice.key ? choice.busy : choice.label}<//>`)}
       ${!done && !busy && html`<${Button} size="sm" class="chat-offer-close" aria-label="Hide this" title="Hide this" onClick=${keepFocus(() => absent.dismiss(post.id, id))}>✕<//>`}

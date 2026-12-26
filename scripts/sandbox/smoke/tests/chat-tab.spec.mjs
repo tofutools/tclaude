@@ -121,6 +121,20 @@ test('a narrow window shows one pane at a time', async ({ page }) => {
 
 const field = (page, pane = 'channel') => page.locator(`.chat-${pane}-pane .chat-composer:not(.chat-edit) textarea`);
 
+test('a channel named with # is a link that opens it', async ({ page }) => {
+  await open(page, 'releases');
+  await field(page).pressSequentially('More of it in #desi');
+  await expect(page.locator('.chat-names li')).toHaveCount(1);
+  await field(page).press('Enter');
+  await expect(field(page)).toHaveValue('More of it in #design ');
+  await field(page).pressSequentially('and not in #4703');
+  await field(page).press('Enter');
+  const link = page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'More of it in' }).getByRole('link', { name: '#' });
+  await expect(link).toHaveText('#design');
+  await link.click();
+  await expect(page.locator('.chat-channel-pane .chat-title')).toContainText('design');
+});
+
 test('writing: a name from the list, a post, a change and a deletion', async ({ page }) => {
   await open(page, 'releases');
   await field(page).fill('Ready for the shelves, ');

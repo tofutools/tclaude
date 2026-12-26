@@ -644,6 +644,7 @@ export function createManagementActions(deps) {
   async function importGroup(file, into, as, landing, keep) {
     const result = await groups.importGroup(file, into, as, landing, keep);
     let summary = `Imported group "${result.group}" — ${result.agent_count} agent(s), ${result.message_count} message(s)`;
+    if (result.chat) summary += `, chat: ${result.chat}`;
     const remaps = Object.keys(result.conv_remaps || {}).length;
     if (remaps) summary += ` (${remaps} conv-id(s) remapped to fresh copies)`;
     const warnings = [...(result.file_warnings || []), ...(result.prompt_warnings || [])];
@@ -689,9 +690,11 @@ export function createManagementActions(deps) {
     if (!response.ok) throw await pafError(response);
     return response.blob();
   }
-  async function exportGroupArchive(group, format, allowFlagged = false, node = '', workflows = false, board = true) {
-    const response = await nodeDownload(node, `/api/groups/${encodeURIComponent(group)}/export${queryString({ format, allow_flagged: allowFlagged, workflows: workflows ? 'own' : '', board_options: board ? '' : 'false' })}`);
+  async function exportGroupArchive(group, format, allowFlagged = false, node = '', workflows = false, board = true, chat = true) {
+    const response = await nodeDownload(node, `/api/groups/${encodeURIComponent(group)}/export${queryString({ format, allow_flagged: allowFlagged, workflows: workflows ? 'own' : '', board_options: board ? '' : 'false', chat: chat ? '' : 'false' })}`);
     if (!response.ok) throw await pafError(response);
+    const said = response.headers.get('X-Tclaude-Export-Chat');
+    if (said) notify(`Exported group "${group}". Chat: ${said}`);
     return { blob: await response.blob(), filename: response.headers.get('X-Tclaude-Export-Filename') || dispositionName(response) || `group-${group}.${format}` };
   }
   async function redactPAF(blob, options, preview) {
@@ -850,7 +853,7 @@ export function createManagementActions(deps) {
         ...controller,
         snapshots: snapshotsOn(node),
         exportAgentPAF: (choices) => exportAgentPAF(choices, node),
-        exportGroupArchive: (group, format, allowFlagged = false, _node = '', workflows = false, board = true) => exportGroupArchive(group, format, allowFlagged, node, workflows, board),
+        exportGroupArchive: (group, format, allowFlagged = false, _node = '', workflows = false, board = true, chat = true) => exportGroupArchive(group, format, allowFlagged, node, workflows, board, chat),
       }));
     }
     return nodeActions.get(node);

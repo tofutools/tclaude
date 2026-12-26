@@ -119,7 +119,7 @@ test('Enter sends, Shift+Enter does not, and @ offers names', async (t) => {
   const box = root.querySelector('.chat-channel-pane .chat-composer textarea');
   assert.equal(getByRole(root.querySelector('.chat-channel-pane'), 'button', { name: 'Send' }).disabled, true, 'nothing to send yet');
   await type(harness, box, 'hello @bo');
-  assert.deepEqual([...root.querySelectorAll('.chat-names li')].map((li) => li.textContent.trim()), ['bob']);
+  assert.deepEqual([...root.querySelectorAll('.chat-names li')].map((li) => li.textContent.trim()), ['boboffline']);
   await press(harness, box, 'Enter');
   assert.equal(box.value, 'hello @bob ', 'Enter takes the name and sends nothing');
   assert.equal(sent.length, 0);
@@ -983,5 +983,70 @@ test('the agent\'s card has the whole ⚙ menu of Groups, with the groups it can
   await harness.act(() => card().querySelector('.cog-btn').click());
   await press('Permissions…');
   assert.deepEqual(did, [['permissions', 'conv-a']]);
+  await mounted.unmount();
+});
+
+test('# offers channels, and a whole name does not take the Enter that sends', async (t) => {
+  const sent = [];
+  const plans = { id: 'ch_9', address: 'ch:ops/plans', kind: 'topic', group: 'ops', name: 'plans', private: true };
+  const { harness, root, settle, mounted } = await setup(t, { actions: { takesFiles: false, everything: async () => [plans], retired: async () => [], send: async (draft) => { sent.push(draft.body); } } });
+  const box = root.querySelector('.chat-channel-pane .chat-composer textarea');
+  const rows = () => [...root.querySelectorAll('.chat-names li')].map((li) => li.textContent.replace(/\s+/g, ' ').trim());
+  await type(harness, box, 'see #');
+  await settle();
+  assert.equal(root.querySelector('.chat-names').getAttribute('aria-label'), 'Channels');
+  assert.equal(rows().length, 3);
+  await type(harness, box, 'see #pl');
+  assert.match(rows().join(), /^🔒 ?plans ?ops$/);
+  await press(harness, box, 'Enter');
+  assert.equal(box.value, 'see #ops/plans ');
+  assert.equal(rows().length, 0);
+  await type(harness, box, 'ask @bob');
+  assert.equal(rows().length, 1);
+  await press(harness, box, 'Enter');
+  await settle();
+  assert.deepEqual(sent, ['ask @bob']);
+  await mounted.unmount();
+});
+
+test('a channel in a post is a link with its name of now, and opens in the chat', async (t) => {
+  const { harness, listed, state, said, settle, root, mounted } = await setup(t);
+  const link = { text: 'old-bugs', id: 'ch_2', name: 'bugs', group: 'web', kind: 'topic' };
+  const { ChannelNames } = await harness.importDashboardModule('js/chat-tab-names.js');
+  const own = await harness.mount(harness.html`<p><${ChannelNames} text="see #old-bugs, not #fff" channels=${[link]} /></p><p><${ChannelNames} text="#old-bugs" channels=${[link]} row /></p>`);
+  const [post, row] = own.container.querySelectorAll('p');
+  assert.equal(post.textContent, 'see #bugs, not #fff');
+  assert.equal(post.querySelector('a').getAttribute('href'), '/chat/ch_2');
+  assert.equal(row.querySelector('a'), null, 'a row is a link itself');
+  await own.unmount();
+  assert.ok(listed && state);
+  const at = root.querySelector('.chat-post');
+  const a = harness.document.createElement('a');
+  a.dataset.chatChannel = 'ch_2';
+  at.append(a);
+  await harness.act(() => a.dispatchEvent(new harness.window.Event('click', { bubbles: true, cancelable: true })));
+  await settle();
+  assert.equal(said.at(-1)[0].selection, 'ch_2');
+  await mounted.unmount();
+});
+
+test('the @ list has who is not in the channel under a heading of its own, once the members are known', async (t) => {
+  let tell; const known = new Promise((done) => { tell = done; });
+  const { harness, snapshot, root, settle, mounted } = await setup(t, { actions: { ...noActions, members: () => known } });
+  await harness.act(() => { snapshot.value = withCrew({ ...snapshot.value, agents: [] }); });
+  await harness.act(() => { snapshot.value = { ...snapshot.value, agents: [...snapshot.value.agents, agent('agt_z', 'zoe', 'idle', '', { groups: ['data'] })] }; });
+  const box = root.querySelector('.chat-channel-pane .chat-composer textarea');
+  await type(harness, box, '@');
+  assert.equal(root.querySelector('.chat-names-away'), null, 'gus could be a guest');
+  tell({ members: [{ id: 'agt_g', name: 'gus', guest: true }] });
+  await settle();
+  const rows = [...root.querySelectorAll('.chat-names li')];
+  const at = rows.findIndex((row) => row.className.includes('chat-names-away'));
+  assert.equal(rows[at].textContent, 'Not in this channel');
+  assert.equal(rows[at].getAttribute('role'), 'presentation');
+  assert.deepEqual(rows.slice(at + 1).map((row) => [row.querySelector('.chat-names-name').textContent, row.querySelector('.chat-names-note').textContent, row.getAttribute('aria-description')]), [['zoe', 'idle · data', 'Not in this channel']]);
+  await type(harness, box, '@zo');
+  await press(harness, box, 'Enter');
+  assert.equal(box.value, '@zoe ');
   await mounted.unmount();
 });
