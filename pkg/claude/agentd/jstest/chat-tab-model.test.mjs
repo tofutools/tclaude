@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  authorLook, canDelete, canEdit, mentionChoices, mentionQuery, putMention, channelTree, chatLocation, firstChannel, jumpIn, jumpIndex, mentionParts, takePosts, postTitle, threadStatus, timeline, waitedFor, waitsForYou,
+  authorLook, canDelete, canEdit, mentionChoices, nameQuery, channelChoices, channelLabel, channelParts, latelyIn, putMention, channelTree, chatLocation, firstChannel, jumpIn, jumpIndex, mentionParts, takePosts, postTitle, threadStatus, timeline, waitedFor, waitsForYou,
 } from '../dashboard/js/chat-tab-model.js';
 
 const post = (seq, extra = {}) => ({
@@ -88,9 +88,9 @@ test('addresses go by id', () => {
 });
 
 test('a name is written where it is typed, by id when two have it', () => {
-  assert.deepEqual(mentionQuery('ask @bo', 7), { from: 4, query: 'bo' });
-  assert.equal(mentionQuery('me@home', 7), null);
-  assert.equal(mentionQuery('a/@x', 4), null);
+  assert.deepEqual(nameQuery('ask @bo', 7), { sign: '@', from: 4, query: 'bo' });
+  assert.equal(nameQuery('me@home', 7), null);
+  assert.equal(nameQuery('a/@x', 4), null);
   const people = [{ id: 'agt_1', name: 'bob', online: false }, { id: 'agt_2', name: 'Bob', online: true }, { id: 'agt_3', name: 'abo', online: true }];
   assert.deepEqual(mentionChoices(people, 'bo').map((c) => c.text), ['@agt_2', '@agt_1', '@abo']);
   assert.deepEqual(mentionChoices([{ id: 'agt_4', name: 'operator' }, { id: 'agt_5', name: '(unknown)' }], 'o').map((c) => c.text).sort(), ['@agt_4', '@agt_5']);
@@ -164,4 +164,41 @@ test('a role that an agent has in several groups is said once', () => {
   const groups = [{ name: 'web', members: [{ agent_id: 'agt_l', role: 'lead' }] }, { name: 'data', members: [{ agent_id: 'agt_l', role: 'lead' }] }, { name: 'ops', members: [{ agent_id: 'agt_l', role: 'tester' }] }];
   const [found] = jumpIn(jumpIndex({ channels: [], agents, groups }), 'lena');
   assert.equal(found.hint, 'web, data, lead, tester');
+});
+
+test('the @ list: the beginning of the name, a later word, inside it, the role, the id; then who was here lately', () => {
+  const people = [
+    { id: 'agt_1', name: 'payments-fix', online: true }, { id: 'agt_2', name: 'fixer' }, { id: 'agt_3', name: 'prefix', online: true },
+    { id: 'agt_4', name: 'ann', role: 'fixes things', online: true }, { id: 'agt_f1x', name: 'bob' },
+  ];
+  const names = (query, lately) => mentionChoices(people, query, lately).map(({ name }) => name);
+  assert.deepEqual(names('fix'), ['fixer', 'payments-fix', 'prefix', 'ann']);
+  assert.deepEqual(names('f1x'), ['bob']);
+  assert.deepEqual(names(''), ['ann', 'payments-fix', 'prefix', 'bob', 'fixer', 'channel']);
+  assert.deepEqual(names('', ['agt_f1x', 'agt_2']).slice(0, 3), ['bob', 'fixer', 'ann']);
+  assert.deepEqual(latelyIn([{ seq: 1, author: 'agt_1' }, undefined, { seq: 3, author: 'agt_2', mentions: [{ id: 'agt_1' }] }]), ['agt_2', 'agt_1']);
+  assert.equal(mentionChoices(Array.from({ length: 80 }, (_, i) => ({ id: `agt_${i}`, name: `a${i}` }))).length, 50);
+});
+
+test('the # list: what is typed, and how each channel is written', () => {
+  const channels = [
+    { id: 'c1', kind: 'main', group: 'web', name: 'web' }, { id: 'c2', kind: 'topic', group: 'web', name: 'plans', private: true }, { id: 'c3', kind: 'topic', group: 'ops', name: 'plans' },
+    { id: 'c4', kind: 'main', group: 'ops', name: 'ops' }, { id: 'c5', kind: 'topic', group: 'web', name: 'old', archived_at: 'x' }, { id: 'c6', kind: 'topic', group: 'web', name: '42' },
+    { id: 'd1', kind: 'direct', address: 'dm:agt_1', name: 'ann' },
+  ];
+  const texts = (group, query) => channelChoices(channels, group, query).map(({ text }) => text);
+  assert.deepEqual(texts('web', ''), ['#web', '#web/42', '#plans', '#ops/main', '#ops/plans']);
+  assert.deepEqual(texts('ops', 'pl'), ['#plans', '#web/plans']);
+  assert.deepEqual(texts('', 'web/p'), ['#web/plans']);
+  assert.equal(channelChoices(channels, 'web', 'plans')[0].private, true);
+  for (const [text, query] of [['see #pl', 'pl'], ['#', ''], ['(#web/pl', 'web/pl'], ['# T', null], ['##', null], ['C#', null], ['a/#x', null], ['`#x', null]]) assert.equal(nameQuery(text, text.length)?.query ?? null, query, text);
+});
+
+test('a # that is not a channel stays text', () => {
+  const channels = [{ text: 'plans', id: 'c2', name: 'ideas', group: 'web' }, { text: 'web/main', id: 'c1', name: 'web', kind: 'main', group: 'web' }];
+  const found = (text) => channelParts(text, channels).filter((part) => typeof part !== 'string').map((part) => channelLabel(part.link));
+  assert.deepEqual(found('see #Plans, #web/main. and (#plans)'), ['#ideas', '#web/main', '#ideas']);
+  assert.deepEqual(found('C#plans ##plans /#plans #plans-b #plansx #plans/x #plans.md \\#plans &#plans #4703'), []);
+  assert.equal(channelParts('see #plans now', channels).map((part) => (typeof part === 'string' ? part : part.text)).join(''), 'see #plans now');
+  assert.equal(channelLabel(channels[0], { name: 'later', group: 'web' }), '#later');
 });

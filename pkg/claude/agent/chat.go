@@ -137,6 +137,8 @@ type chatPost struct {
 	// Mentions are as they were called then, with the id "channel" for everybody.
 	Mentions []chatNamed `json:"mentions,omitempty"`
 	Files    []chatFile  `json:"files,omitempty"`
+	// Channels are those it names that the reader can read.
+	Channels []ChatLink  `json:"channels,omitempty"`
 	State    *chatThread `json:"state,omitempty"`
 	// Choices are on a question that gives options, Pick on an answer that picks.
 	Choices *chatChoices `json:"choices,omitempty"`
@@ -725,7 +727,7 @@ func printChatPost(stdout io.Writer, p chatPost) {
 	if p.Title != "" {
 		fmt.Fprintln(stdout, "  "+chatLine(p.Title))
 	}
-	body := chatText(p.Body)
+	body := chatText(ChatBodyWithAddresses(p.Body, p.Channels))
 	if p.DeletedAt != "" {
 		body = "(deleted)"
 	}

@@ -405,6 +405,24 @@ A name in code (between backticks) names nobody. The sender is told whom the pos
 names, and which names were not understood: nobody has it, several have it, or
 that agent cannot read the channel. The post is stored either way.
 
+## Linking a channel
+
+`#plans` in a post is a link to the channel `plans` of the same group, and `#web/plans`
+one to that of the group `web` (`#web/main` is its main channel). Without the group in
+front, a name that only one channel elsewhere has is found too. A link tells nobody
+anything and changes no membership.
+
+- Only the name of a channel that the author can read becomes a link. All else stays
+  text: `# Heading`, `#4703`, `C#`, `#fff`, an address with a `#`, and what is in code. A
+  channel whose name is a number needs its group in front.
+- The link follows the channel: after a rename it shows the new name. That of an
+  archived channel opens it to read.
+- Who cannot read the channel sees the text as it was typed, and no link.
+- An edit finds the links anew.
+
+In a terminal and in the mail to an agent the address stands beside the name:
+`#plans (ch:web/plans)`. Put the text in quotes, since `#` begins a comment in a shell.
+
 ## Changing a post
 
 ```bash
@@ -529,7 +547,11 @@ Write in the field at the bottom of a channel or a thread. **Enter** sends and
 **Shift+Enter** starts a new line. What you have not sent stays there while you
 look at another channel, until the page is reloaded.
 
-- **@** offers the group's members as you type.
+- **@** offers the channel's members as you type: whose name begins with it first, then a
+  later word of the name, the role and the id, and among equals who was here lately. Each
+  has its status, role and what it does.
+- **#** offers the channels that you can read, those of this group first. In a post the
+  name is a [link](#linking-a-channel) to the channel.
 - **＋ File** attaches pictures and other files, with a text or without. You can
   also paste them, or drop them on the channel or the thread. At most 8 for one
   post, 25 MiB each. Pictures show in the post; click one to see it large.

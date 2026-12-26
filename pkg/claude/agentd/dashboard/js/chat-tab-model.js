@@ -298,6 +298,31 @@ export function mentionParts(text, mentions = []) {
   return parts;
 }
 
+// channelParts splits a text at the channels that the post names, as the daemon found them
+// (agent/chat_links.go has the same rules for where a name begins and ends).
+export function channelParts(text, channels = []) {
+  if (!channels.length || !text.includes('#')) return [text];
+  const byText = new Map(channels.map((link) => [link.text, link]));
+  const names = [...byText.keys()].sort((a, b) => b.length - a.length).map(escaped).join('|');
+  const parts = [];
+  let at = 0;
+  for (const match of text.matchAll(new RegExp(`(?<![\\p{L}\\p{N}\\p{M}_./@\`#\\\\&=?])#(${names})(?![\\p{L}\\p{N}\\p{M}_]|[-./@][\\p{L}\\p{N}_])`, 'giu'))) {
+    const link = byText.get(match[1].toLowerCase());
+    if (!link) continue;
+    if (match.index > at) parts.push(text.slice(at, match.index));
+    parts.push({ link, text: match[0] });
+    at = match.index + match[0].length;
+  }
+  if (at < text.length) parts.push(text.slice(at));
+  return parts;
+}
+
+// channelLabel is what the channel is called now, with its group if that was written too.
+export function channelLabel(link, known = null) {
+  const { group, name, kind } = known || link;
+  return `#${link.text.includes('/') ? `${group}/${kind === 'main' ? 'main' : name}` : name}`;
+}
+
 // AVATAR_LOOKS is how many colours an author's square can have (chat-tab.css).
 export const AVATAR_LOOKS = 6;
 
@@ -347,32 +372,73 @@ export const canDelete = (post) => !post.deleted_at;
 export const peopleOf = (members = []) => members.filter((member) => member.agent_id && member.title)
   .map((member) => ({ id: member.agent_id, name: member.title, online: !!member.online, ...(member.note ? { note: member.note } : {}) }));
 
-// mentionQuery is the name that is being typed at the caret, or null.
-export function mentionQuery(text, caret) {
-  const match = /(?:^|[^\p{L}\p{N}_@/])@([\p{L}\p{N}_-]*)$/u.exec(text.slice(0, caret));
-  return match ? { from: caret - match[1].length - 1, query: match[1] } : null;
+// latelyIn are those who wrote the posts or were named in them, the latest first.
+export function latelyIn(posts) {
+  const ids = [];
+  for (const post of posts.filter(Boolean).sort((a, b) => b.seq - a.seq)) ids.push(post.author, ...(post.mentions || []).map(({ id }) => id));
+  return [...new Set(ids)];
+}
+
+// nameQuery is the name that is being typed at the caret, of somebody (sign @) or of a
+// channel (sign #), or null.
+export function nameQuery(text, caret) {
+  const before = text.slice(0, caret);
+  const match = /(?:^|[^\p{L}\p{N}_@/])(@)([\p{L}\p{N}_-]*)$/u.exec(before) || /(?:^|[^\p{L}\p{N}\p{M}_./@`#\\&=?])(#)((?:[\p{L}\p{N}][\p{L}\p{N}\p{M}_/-]*)?)$/u.exec(before);
+  return match ? { sign: match[1], from: caret - match[2].length - 1, query: match[2] } : null;
 }
 
 const EVERYBODY = { id: 'channel', name: 'channel', hint: 'everybody in the channel' };
-const MENTION_ROWS = 8;
+// So many are in the list; it scrolls.
+const NAME_ROWS = 50;
 // Names that mean somebody else in a post, or that it cannot be written with.
 const notWritten = (name) => /^(operator|channel)$/i.test(name) || !/^\p{L}/u.test(name);
 
-// mentionChoices are the names that fit what was typed, those that begin with
-// it first. An agent goes by its id when another one has its name too, or the
-// name cannot be used.
-export function mentionChoices(people, query = '') {
+// nameFit is how well a name fits what was typed: 0 it begins with it, 1 a later word of
+// it does, 2 it is in it, -1 not at all.
+function nameFit(name, typed) {
+  const own = name.toLowerCase();
+  if (own.startsWith(typed)) return 0;
+  if (own.split(/[^\p{L}\p{N}]+/u).some((word) => word.startsWith(typed))) return 1;
+  return own.includes(typed) ? 2 : -1;
+}
+
+function personFit({ id, name, role = '' }, typed) {
+  const fit = nameFit(name, typed);
+  if (fit >= 0 || typed.length < 2) return fit;
+  if (role && nameFit(role, typed) >= 0) return 3;
+  return id.startsWith('agt_') && (id.startsWith(typed) || id.startsWith(`agt_${typed}`)) ? 4 : -1;
+}
+
+const ranked = (rows, order) => rows.filter(({ fit }) => fit >= 0).sort((a, b) => a.fit - b.fit || order(a.of, b.of)).slice(0, NAME_ROWS).map(({ of }) => of);
+
+// mentionChoices are the people whose name, role or id fits what was typed. Among equals
+// who wrote here or was named lately (ids, the latest first) goes before who is online.
+// An agent goes by its id when another one has its name too, or the name cannot be used.
+export function mentionChoices(people, query = '', lately = []) {
   const typed = query.toLowerCase();
   const count = new Map();
   for (const { name } of people) count.set(name.toLowerCase(), (count.get(name.toLowerCase()) || 0) + 1);
-  const at = (person) => person.name.toLowerCase().indexOf(typed);
-  return [...people, EVERYBODY].filter((person) => at(person) >= 0)
-    .sort((a, b) => (at(a) > 0) - (at(b) > 0) || (a === EVERYBODY) - (b === EVERYBODY) || (b.online === true) - (a.online === true) || a.name.localeCompare(b.name))
-    .slice(0, MENTION_ROWS)
+  const late = (person) => (lately.indexOf(person.id) + 1 || Infinity);
+  return ranked([...people, EVERYBODY].map((of) => ({ of, fit: personFit(of, typed) })),
+    (a, b) => (a === EVERYBODY) - (b === EVERYBODY) || (late(a) === late(b) ? 0 : late(a) - late(b)) || (b.online === true) - (a.online === true) || a.name.localeCompare(b.name))
     .map((person) => {
       const shared = person !== EVERYBODY && (count.get(person.name.toLowerCase()) > 1 || notWritten(person.name));
       return { ...person, text: `@${shared ? person.id : person.name}`, hint: person.hint || (shared ? person.id : '') };
     });
+}
+
+// channelChoices are the channels that fit what was typed, those of the group first among
+// equals. One of another group is written with its group.
+export function channelChoices(channels, group = '', query = '') {
+  const typed = query.toLowerCase();
+  const own = channels.filter((channel) => group && channel.group === group && !channel.archived_at);
+  const alone = (name) => own.filter((channel) => channel.name.toLowerCase() === name.toLowerCase()).length === 1 && !/^\p{N}+$/u.test(name);
+  const full = (channel) => `${channel.group}/${channel.kind === 'main' ? 'main' : channel.name}`;
+  const fit = (channel) => (typed.includes('/') ? nameFit(full(channel), typed) : nameFit(channel.name, typed));
+  return ranked(channels.filter((channel) => !isDirect(channel) && channel.group && !channel.archived_at && !channel.group_deleted && !channel.read_only).map((of) => ({ of, fit: fit(of) })),
+    (a, b) => (b.group === group) - (a.group === group) || a.group.localeCompare(b.group) || (b.kind === 'main') - (a.kind === 'main') || a.name.localeCompare(b.name))
+    .map((channel) => ({ id: channel.id, name: channel.name, private: !!channel.private, hint: channel.group === group || channel.kind === 'main' ? '' : channel.group,
+      text: `#${channel.group === group && alone(channel.name) ? channel.name : full(channel)}` }));
 }
 
 // putMention writes the chosen name where it was being typed.

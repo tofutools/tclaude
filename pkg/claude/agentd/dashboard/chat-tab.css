@@ -183,6 +183,8 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 .chat-text :is(h1, h2, h3, h4) { margin: 8px 0 4px; padding: 0; border: 0; font-size: 14.5px; }
 .chat-text pre, .chat-text table { max-width: 100%; overflow-x: auto; }
 .chat-mention { padding: 0 3px; border-radius: 3px; background: var(--ui-menu-hover); color: var(--ui-focus); font-weight: 500; }
+.chat-channel-name { color: var(--ui-focus); font-weight: 500; text-decoration: none; cursor: pointer; }
+.chat-channel-name:hover { text-decoration: underline; }
 .chat-mention-you { background: color-mix(in srgb, var(--chat-you) 22%, transparent); color: var(--ui-warn-text); }
 
 /* A thread's chip under its first post, and its status */
@@ -234,11 +236,15 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 .chat-composer-tools { display: flex; align-items: center; gap: 7px; }
 .chat-composer .chat-send { margin-left: auto; }
 .chat-names {
-  position: absolute; left: 0; bottom: calc(100% + 10px); z-index: 9; min-width: 220px; max-width: 100%; margin: 0; padding: 4px; list-style: none;
+  position: absolute; left: 0; bottom: calc(100% + 10px); z-index: 9; min-width: 320px; max-width: 100%; max-height: min(264px, 40vh); overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box; margin: 0; padding: 4px; list-style: none;
   border: 1px solid var(--chat-line); border-radius: 6px; background: var(--ui-card-bg); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
 }
 .chat-names li { display: flex; gap: 8px; align-items: baseline; padding: 4px 8px; border-radius: 4px; cursor: pointer; }
 .chat-names li[aria-selected="true"] { background: var(--ui-menu-hover); color: var(--ui-text-strong); }
+.chat-names-name { flex: none; max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-names-sign { width: 1.2em; color: var(--ui-muted); text-align: center; }
+.chat-names small { flex: none; }
+.chat-names small.chat-names-note { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-names small, .chat-ask small { color: var(--ui-muted); }
 .chat-ask { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 12.5px; }
 .chat-ask .agent-combobox { flex: 0 1 240px; }
