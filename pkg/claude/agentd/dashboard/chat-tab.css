@@ -268,6 +268,12 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 .chat-post-foot:has(.chat-thread-chip) { margin: 3px 0 2px; }
 .chat-post-foot:not(:has(button)) { display: none; }
 :is(.chat-post:hover, .chat-post:focus-within) .chat-post-foot { position: sticky; z-index: 1; bottom: 4px; }
+/* A post that is not sent yet: what it says stands where the real one has its buttons, so
+   that nothing moves as that takes its place. */
+.chat-post-sending .chat-text { opacity: .65; }
+.chat-post-foot:has(> .chat-sending) { display: flex; }
+.chat-sending { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--ui-muted); font-size: 12.5px; }
+.chat-sending .ui-btn { height: 20px; min-height: 0; padding-block: 0; line-height: 18px; }
 .chat-post-tools { display: flex; gap: 4px; border-radius: 6px; background: var(--ui-bg); opacity: 0; }
 :is(.chat-post:hover, .chat-post:focus-within) .chat-post-tools { opacity: 1; }
 .chat-post-tools .ui-btn { height: 20px; min-height: 0; padding-block: 0; line-height: 18px; white-space: nowrap; }

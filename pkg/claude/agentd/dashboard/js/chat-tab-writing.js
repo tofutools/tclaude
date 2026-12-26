@@ -3,7 +3,7 @@
 
 import { useEffect, useMemo } from 'preact/hooks';
 import { createAbsent, placeOf } from './chat-tab-absent.js';
-import { createPicks } from './chat-tab-choices.js';
+import { createPicks, UNDO_MS } from './chat-tab-choices.js';
 import { createConfirms } from './chat-tab-confirms.js';
 import { createDrafts } from './chat-tab-drafts.js';
 import { directWith, isDirect, peopleOf } from './chat-tab-model.js';
@@ -20,8 +20,9 @@ export function useChatWriting({ state, snapshot, actions, drafts: own = null, n
   const offline = useMemo(() => (actions.wakes ? createOffline({ wakes: actions.wakes, start: actions.start }) : null), []);
   const absent = useMemo(() => (actions.absent ? createAbsent({ run: actions.absent(() => state.channel.peek()), place: () => placeOf(state.channel.peek()) }) : null), []);
   const mailboxes = useMemo(() => (actions.mailboxes ? createMailboxes({ mailboxes: actions.mailboxes }) : null), []);
-  const picks = useMemo(() => (actions.pick ? createPicks({ pick: actions.pick, notify: actions.notify }) : null), []);
-  const confirms = useMemo(() => (actions.confirmSeen ? createConfirms({ confirm: actions.confirmSeen, refresh: actions.refresh, notify: actions.notify }) : null), []);
+  const wait = () => { const seconds = snapshot.peek()?.chat?.undo_seconds; return seconds === undefined ? UNDO_MS : seconds * 1000; };
+  const picks = useMemo(() => (actions.pick ? createPicks({ pick: actions.pick, notify: actions.notify, wait }) : null), []);
+  const confirms = useMemo(() => (actions.confirmSeen ? createConfirms({ confirm: actions.confirmSeen, refresh: actions.refresh, notify: actions.notify, wait }) : null), []);
   const reactions = useMemo(() => (actions.react ? createReactions({ react: actions.react, notify: actions.notify }) : null), []);
   // Whoever leaves the page has picked, and confirmed.
   useEffect(() => {
