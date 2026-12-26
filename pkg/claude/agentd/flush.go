@@ -256,7 +256,7 @@ func flushQueue(convID, label string, list func() ([]*db.AgentMessage, error), c
 			if items, err := waitingItems(rest); err != nil {
 				slog.Warn("flush: no summary could be made; one message goes alone", "target", label, "error", err)
 				one(rest[0])
-			} else if canDeliver() && deliverNotice(convID, rest, true, send, func() (string, bool) { return summaryNotice("", items, noticeNow()), false }) {
+			} else if canDeliver() && deliverNotice(convID, rest, true, send, func() (string, bool) { return summaryNotice("", items, olderUnread(convID), noticeNow()), false }) {
 				delivered += len(rest)
 			}
 		default:

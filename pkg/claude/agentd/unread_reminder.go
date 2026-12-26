@@ -283,7 +283,7 @@ func unreadReminderText(list []*db.AgentMessage) string {
 			m.ID, m.ID)
 	}
 	if items, err := waitingItems(list); err == nil && len(items) > 0 {
-		return summaryNotice("reminder — still unread: ", items, noticeNow())
+		return summaryNotice("reminder — still unread: ", items, 0, noticeNow())
 	}
 	return fmt.Sprintf(
 		"[system: reminder — you have %d unread agent messages (newest #%d). list them with: tclaude agent inbox ls]",

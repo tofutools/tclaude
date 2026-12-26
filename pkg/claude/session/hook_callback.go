@@ -913,8 +913,8 @@ func nudgeContextAfterStop(state *SessionState, stopped bool, envSessionID strin
 // the desktop notification.
 func afterHookSaved(state *SessionState, input HookCallbackInput, prevStatus string, stopped bool, amb HookAmbient) {
 	if input.HookEventName == "UserPromptSubmit" {
-		if number := noticeInPrompt(input.Prompt); number > 0 {
-			if err := db.MarkAgentNoticeTaken(state.ConvID, number, time.Now()); err != nil {
+		if numbers := noticesInPrompt(input.Prompt); len(numbers) > 0 {
+			if err := db.MarkAgentNoticeTaken(state.ConvID, numbers, time.Now()); err != nil {
 				slog.Warn("failed to mark a notice as taken", "error", err, "conv_id", state.ConvID, "module", "hooks")
 			}
 		}
@@ -1025,20 +1025,24 @@ func boundedSessionEndReason(reason string) string {
 	}
 }
 
-// noticeInPrompt returns the number of the notice (a message, posts, a summary, a
-// reminder) that the prompt brings, 0 without one.
-func noticeInPrompt(prompt string) int64 {
-	match := noticePromptRe.FindStringSubmatch(prompt)
-	if match == nil {
-		return 0
+// noticesInPrompt returns the numbers of the notices (a message, posts, a summary, a
+// reminder) that the prompt brings. A harness may hand over several at once. A text
+// may quote one: that only ends a wait early.
+func noticesInPrompt(prompt string) []int64 {
+	var out []int64
+	for _, match := range noticePromptRe.FindAllStringSubmatch(prompt, noticesInPromptMax) {
+		number := match[1]
+		if match[2] != "" {
+			number = match[2]
+		}
+		if id, err := strconv.ParseInt(number, 10, 64); err == nil {
+			out = append(out, id)
+		}
 	}
-	number := match[1]
-	if match[2] != "" {
-		number = match[2]
-	}
-	id, _ := strconv.ParseInt(number, 10, 64)
-	return id
+	return out
 }
+
+const noticesInPromptMax = 100
 
 // agentMessagePrompt recognizes the server-authored metadata inside a submitted
 // prompt without requiring byte-for-byte equality. Harnesses may wrap submitted

@@ -206,15 +206,19 @@ func (i *waitingItem) line(now time.Time) string {
 }
 
 // summaryNotice tells of several at once, in one text without theirs. intro comes
-// before the count.
-func summaryNotice(intro string, items []*waitingItem, now time.Time) string {
+// before the count; older is how many others the agent was told of and did not read.
+func summaryNotice(intro string, items []*waitingItem, older int, now time.Time) string {
 	n := 0
 	for _, i := range items {
 		n += len(i.Messages)
 	}
 	var b strings.Builder
 	oldest, newest := messageRange(items)
-	fmt.Fprintf(&b, "[system: %s%d messages wait for you (#%d to #%d), oldest first; read them in the order you choose. All: tclaude agent inbox status]", intro, n, oldest, newest)
+	fmt.Fprintf(&b, "[system: %s%d messages wait for you (#%d to #%d), oldest first", intro, n, oldest, newest)
+	if older > 0 {
+		fmt.Fprintf(&b, ", and %d older unread", older)
+	}
+	b.WriteString("; read them in the order you choose. All: tclaude agent inbox status]")
 	shown := items[:min(len(items), noticeListMax)]
 	for _, i := range shown {
 		b.WriteString("\n  " + i.line(now))
@@ -255,4 +259,19 @@ func messageRange(items []*waitingItem) (oldest, newest int64) {
 		}
 	}
 	return oldest, newest
+}
+
+// olderUnread counts what the agent was told of before and has not read.
+func olderUnread(convID string) int {
+	msgs, err := db.ListUnreadInboxForActor(convID, peerAgentID(convID), inboxStatusMax)
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for _, m := range msgs {
+		if !m.DeliveredAt.IsZero() && !chatIsOffFor(m) {
+			n++
+		}
+	}
+	return n
 }

@@ -110,11 +110,11 @@ func (g *gapFlow) notices() []string {
 }
 
 // took is the prompt hook of the harness, which gives the notice to the model.
-func (g *gapFlow) took(id int64) {
+func (g *gapFlow) took(ids ...int64) {
 	g.t.Helper()
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	require.NoError(g.t, db.MarkAgentNoticeTaken(urRecipient, id, g.now))
+	require.NoError(g.t, db.MarkAgentNoticeTaken(urRecipient, ids, g.now))
 }
 
 func (g *gapFlow) message(id int64) *db.AgentMessage {
@@ -323,4 +323,41 @@ func TestNoticeGap_StartupContextGoesAtOnce(t *testing.T) {
 	got = g.notices()
 	require.Len(t, got, 3)
 	assert.Contains(t, got[2], "text of clone handoff")
+}
+
+// Scenario: a handoff that the agent has not taken yet holds back the rest, too.
+func TestNoticeGap_WaitsForAHandoffToBeTaken(t *testing.T) {
+	g := newGapFlow(t)
+	g.took(g.send("first"))
+	g.pass(5 * time.Second)
+	id, err := db.InsertAgentMessage(&db.AgentMessage{ToConv: urRecipient, Subject: db.ReincarnationHandoffSubject, Body: "go on with this"})
+	require.NoError(t, err)
+	agentd.EnqueueDeliveryForTest(urRecipient)
+	agentd.WaitForBackgroundForTest()
+	g.send("second")
+	g.pass(5 * time.Minute)
+	require.Len(t, g.notices(), 2)
+	g.took(id)
+	g.pass(5 * time.Second)
+	assert.Len(t, g.notices(), 3)
+}
+
+// Scenario: a summary says how many the agent was told of before and has not read.
+func TestNoticeGap_SummaryCountsOlderUnread(t *testing.T) {
+	g := newGapFlow(t)
+	g.took(g.send("first"))
+	g.send("second")
+	g.send("third")
+	g.pass(5 * time.Second)
+	g.send("fourth")
+	g.send("fifth")
+	g.pass(2 * time.Minute)
+	got := g.notices()
+	require.Len(t, got, 2, "the harness has marked before: the summary is not taken yet")
+	assert.NotContains(t, got[1], "older unread")
+	g.SetSessionStatus(urRecipient, session.StatusIdle)
+	g.pass(5 * time.Second)
+	got = g.notices()
+	require.Len(t, got, 3)
+	assert.Contains(t, got[2], "oldest first, and 2 older unread; ")
 }

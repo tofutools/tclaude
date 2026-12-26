@@ -2,6 +2,7 @@ package db
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"time"
 )
@@ -71,15 +72,19 @@ func SettleAgentNotice(convID string, messageID int64, now time.Time) error {
 	return err
 }
 
-// MarkAgentNoticeTaken stores that the harness gave the notice with this number to
+// MarkAgentNoticeTaken stores that the harness gave the notices with these numbers to
 // the model. An older number still shows that this session marks what it takes.
-func MarkAgentNoticeTaken(convID string, messageID int64, now time.Time) error {
+func MarkAgentNoticeTaken(convID string, messageIDs []int64, now time.Time) error {
 	d, err := Open()
 	if err != nil {
 		return err
 	}
+	ids, err := json.Marshal(messageIDs)
+	if err != nil {
+		return err
+	}
 	_, err = d.Exec(`UPDATE agent_notices SET marks_conv = ?1,
-		taken_at = CASE WHEN message_id = ?2 AND taken_at IS NULL THEN ?3 ELSE taken_at END
-		WHERE target = `+noticeTargetSQL, convID, messageID, now.UnixNano())
+		taken_at = CASE WHEN message_id IN (SELECT value FROM json_each(?2)) AND taken_at IS NULL THEN ?3 ELSE taken_at END
+		WHERE target = `+noticeTargetSQL, convID, string(ids), now.UnixNano())
 	return err
 }
