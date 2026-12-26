@@ -370,8 +370,11 @@ func TestChatThreads_CLI(t *testing.T) {
 	assert.Contains(t, out, "3 replies  done")
 	out, _, _ = h.cli(chatBob, "reopen", id)
 	assert.Equal(t, "The thread "+id+" is open.\n", out)
-	out, _, _ = h.cli(chatBob, "done", id)
-	assert.Equal(t, "The thread "+id+" is done.\n", out)
+	for _, name := range []string{"done", "close"} {
+		out, _, rc = h.cli(chatBob, name, id)
+		require.Zero(t, rc)
+		assert.Equal(t, "The thread "+id+" is closed.\n", out)
+	}
 	out, _, rc = h.cli(chatAnn, "edit", id, "Ready?")
 	require.Zero(t, rc)
 	assert.True(t, strings.HasPrefix(out, "Changed #1 ("+id+") in ch:alpha/main.\n"), out)

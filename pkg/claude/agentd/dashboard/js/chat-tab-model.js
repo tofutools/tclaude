@@ -43,7 +43,7 @@ export function newsInThreads(unread, openThread = '') {
 // for `name`) or 'open'.
 export function threadStatus(thread) {
   if (waitsForYou(thread)) return { kind: 'you', text: 'waiting for you' };
-  if (thread?.done) return { kind: 'done', text: 'done' };
+  if (thread?.done) return { kind: 'done', text: 'closed' };
   if (thread?.waits_for) return { kind: 'other', text: `waiting for ${thread.waits_for.name}` };
   return { kind: 'open', text: 'open' };
 }
@@ -260,7 +260,7 @@ export function timeline(posts, { now = Date.now(), since = '', fresh = null } =
     }
     const follows = !!above && above.author === post.author && !above.source && !post.source && !above.state
       && new Date(post.created_at) - new Date(above.created_at) < FOLLOWS_MS;
-    items.push({ kind: 'post', key: post.id, post, follows });
+    items.push({ kind: 'post', key: post.id, post, follows: follows && !post.state?.done });
     above = post;
   }
   return items;
@@ -480,6 +480,9 @@ export const postNotes = (post) => [
   post.earlier_generation && 'to an earlier generation',
   post.cut && 'cut here: the mailbox has the whole message',
 ].filter(Boolean).join(' · ');
+
+// postLine is a post in one line, whatever it is made of.
+export const postLine = (post) => (post.deleted_at ? 'This post was deleted.' : post.title || postTitle(post.body || '') || (post.files || []).map((file) => file.filename).join(', '));
 
 // waitedFor is how long ago something was, in one unit.
 export function waitedFor(iso, now = Date.now()) {

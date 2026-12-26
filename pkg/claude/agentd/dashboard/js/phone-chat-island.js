@@ -41,7 +41,7 @@ const html = htm.bind(h);
 function Posts({ onMenu, onCard, onTap = null, hidden = false, boxRef = null, children }) {
   const held = useRef(null);
   const rowOf = (event) => (event.target.closest(CONTROLS) ? null : event.target.closest('.chat-post[data-post]'));
-  const heldOf = (event) => event.target.closest('[data-card-click]') || rowOf(event);
+  const heldOf = (event) => event.target.closest('[data-card-click], .chat-post-folded') || rowOf(event);
   const { holding, handlers } = useHold(() => { const at = held.current; if (at) { if (at.dataset.post) onMenu(at.dataset.post); else onCard(at); } });
   useEffect(() => {
     const row = held.current;
@@ -117,7 +117,7 @@ function ThreadScreen({ state, channel, feed, writing, active, onAbout, onCard }
     hideNav: true,
     routed: true,
     actions: [
-      ...(can && first?.state ? [{ key: 'done', icon: done ? 'Reopen' : '✓ Done', label: done ? 'Open the thread again' : 'Mark the thread done', onClick: () => writing.actions.setDone(first.id, !done) }] : []),
+      ...(can && first?.state ? [{ key: 'done', icon: done ? 'Reopen' : '✓ Close', label: done ? 'Reopen the thread' : 'Close the thread', onClick: () => writing.actions.setDone(first.id, !done) }] : []),
       ...(place && !isDirect(place) ? [{ key: 'about', icon: 'ⓘ', label: 'Who is here', onClick: () => onAbout(writersOf([first, ...feed.view.peek().posts]), place) }] : []),
     ],
   }, active);

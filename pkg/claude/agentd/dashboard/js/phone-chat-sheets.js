@@ -43,7 +43,7 @@ export function postEntries({ post, channel, onThread, writing, actions, edit })
     post.body && { key: 'copy', icon: '⧉', label: 'Copy text', run: () => copy(post.body, 'Text', notify) },
     { key: 'link', icon: '🔗', label: 'Copy link', run: () => copy(link(channel.id, post.thread || post.id), 'Link', notify) },
     !channel.along && { key: 'unread', icon: '●', label: 'Mark unread', run: () => actions.markUnread(post) },
-    writing && post.state && { key: 'done', icon: done ? '↺' : '✓', label: done ? 'Open the thread again' : 'Mark thread done', run: () => actions.setDone(post.id, !done) },
+    writing && (post.state || onThread) && { key: 'done', icon: done ? '↺' : '✓', label: done ? 'Reopen thread' : 'Close thread', run: () => actions.setDone(post.id, !done) },
     writing && canEdit(post) && { key: 'edit', icon: '✎', label: 'Edit', run: () => edit(post) },
     writing && canDelete(post) && { key: 'delete', icon: '🗑', label: 'Delete…', danger: true, run: () => actions.remove(post) },
   ].filter(Boolean);

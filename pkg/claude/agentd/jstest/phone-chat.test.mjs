@@ -114,7 +114,7 @@ test('a post that is held offers its menu; marked unread it stays so while the c
   await h.tap(h.row('web'));
   assert.deepEqual(h.calls, [['read', { channel: 'ch_1', seq: 3 }]]);
   const items = await hold(h, h.postRow('po_2'));
-  assert.deepEqual(labels(items), ['Open the thread', 'Copy text', 'Copy link', 'Mark unread', 'Mark thread done', 'Delete…']);
+  assert.deepEqual(labels(items), ['Open the thread', 'Copy text', 'Copy link', 'Mark unread', 'Close thread', 'Delete…']);
   await h.tap(items[3]);
   assert.deepEqual(h.calls.at(-1), ['read', { post: 'po_2', unread: true }]);
   h.posts.push(post(5));
@@ -134,8 +134,8 @@ test('a post of the operator is changed in a sheet', async (t) => {
   const h = await setup(t);
   await h.tap(h.row('web'));
   const items = await hold(h, h.postRow('po_3'));
-  assert.deepEqual(labels(items), ['Answer in thread', 'Copy text', 'Copy link', 'Mark unread', 'Edit', 'Delete…']);
-  await h.tap(items[4]);
+  assert.deepEqual(labels(items), ['Answer in thread', 'Copy text', 'Copy link', 'Mark unread', 'Close thread', 'Edit', 'Delete…']);
+  await h.tap(items[5]);
   const field = h.root.querySelector('.phone-chat-edit textarea');
   field.value = 'better';
   await h.harness.act(() => field.dispatchEvent(new h.harness.window.Event('input', { bubbles: true })));

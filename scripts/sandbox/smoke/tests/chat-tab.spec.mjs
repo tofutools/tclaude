@@ -189,9 +189,9 @@ test('asking somebody, answering in the thread, and marking it done', async ({ p
   await field(page, 'thread').fill('The darker one is easier to read.');
   await field(page, 'thread').press('Enter');
   await expect(page.locator('.chat-thread-pane .chat-post').filter({ hasText: 'The darker one' })).toBeVisible();
-  await page.getByRole('button', { name: 'Mark done' }).click();
+  await page.locator('.chat-thread-pane .chat-done').click();
   await expect(page.locator('.chat-thread-pane .chat-status-done')).toBeVisible();
-  await page.getByRole('button', { name: 'Reopen' }).click();
+  await page.locator('.chat-thread-pane').getByRole('button', { name: 'Reopen' }).click();
   await expect(page.locator('.chat-thread-pane .chat-status-done')).toHaveCount(0);
 });
 
@@ -701,8 +701,36 @@ test('a question with options: a click picks, and nothing waits any more', async
   await expect(post.locator('.chat-choice-by')).toHaveText('You picked Now');
   await chip.click();
   await expect(page.locator('.chat-thread-pane .chat-post').filter({ hasText: 'Now (was: With 2.4)' })).toBeVisible();
-  await page.getByRole('button', { name: 'Mark done' }).click();
+  await page.locator('.chat-thread-pane .chat-done').click();
   await expect(post.locator('.chat-choices button')).toHaveCount(0);
+});
+
+test('a closed post is one line in its channel, unfolds there, and a question in it opens it again', async ({ page }) => {
+  await open(page, 'design');
+  await field(page).fill('The heron is painted.\n\nWith three coats.');
+  await page.locator('.chat-channel-pane').getByRole('button', { name: 'Send' }).click();
+  const post = page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'The heron is painted.' });
+  await expect(post).toHaveCount(1);
+  await expect(post).toContainText('With three coats.');
+  const id = await post.getAttribute('data-post');
+  await post.hover();
+  await post.getByRole('button', { name: 'Close thread' }).click();
+  await expect(post).toHaveClass(/chat-post-folded/);
+  await expect(post).not.toContainText('With three coats.');
+  await post.locator('.chat-folded-line').click();
+  await expect(post).toContainText('With three coats.');
+  await expect(post.locator('.chat-fold')).toBeFocused();
+  await post.locator('.chat-fold').click();
+  await expect(post.locator('.chat-folded-line')).toBeFocused();
+  // A question in it opens it again.
+  const ask = await page.evaluate(async (thread) => (await fetch('/v1/chat/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ thread, body: 'A fourth coat?', ask: 'checkout-ui' }) })).ok, id);
+  expect(ask).toBe(true);
+  await expect(post).not.toHaveClass(/chat-post-folded/);
+  await post.hover();
+  await post.getByRole('button', { name: 'Close thread' }).click();
+  await expect(post).toHaveClass(/chat-post-folded/);
+  await page.reload();
+  await expect(post).toHaveClass(/chat-post-folded/);
 });
 
 test('the threads: open and done, in one channel or all, and rows that stay while one looks', async ({ page }) => {
@@ -727,18 +755,18 @@ test('the threads: open and done, in one channel or all, and rows that stay whil
   await expect(rows.nth(0)).toContainText('otter');
   // Done in the thread, the way back, and in the other list.
   await rows.nth(0).click();
-  await page.getByRole('button', { name: 'Mark done' }).click();
+  await page.locator('.chat-thread-pane .chat-done').click();
   await expect(page.locator('.chat-thread-pane .chat-status-done')).toBeVisible();
   await page.getByRole('button', { name: '‹ Threads' }).click();
   await expect(rows.nth(0)).toContainText('otter');
-  await expect(rows.nth(0).locator('.ui-tag')).toHaveText('done');
-  await page.getByRole('button', { name: 'Done', exact: true }).click();
-  await expect(rows.nth(0)).toContainText('marked done by you');
+  await expect(rows.nth(0).locator('.ui-tag')).toHaveText('closed');
+  await page.getByRole('button', { name: 'Closed', exact: true }).click();
+  await expect(rows.nth(0)).toContainText('closed by you');
   await expect(rows.nth(0)).toContainText('otter');
   // The one that was done in the sandbox's data is in another channel.
   await expect(rows.filter({ hasText: 'The welcome texts are ready' })).toHaveCount(0);
   await page.locator('.chat-threads select').selectOption('');
-  await expect(rows.filter({ hasText: 'The welcome texts are ready' })).toContainText('marked done by onboarding-copy');
+  await expect(rows.filter({ hasText: 'The welcome texts are ready' })).toContainText('closed by onboarding-copy');
   await page.reload();
   await expect(rows.nth(0)).toContainText('otter');
 });

@@ -6,12 +6,13 @@
 import { Component, h } from 'preact';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
-import { authorLook, authorName, canDelete, canEdit, cardFor, clockTime, dayLabel, mentionParts, nameCard, noticeSources, OPERATOR, postNotes, threadStatus, timeline, unreadOf, waitsForYou, wordsOf } from './chat-tab-model.js';
+import { authorLook, authorName, canDelete, canEdit, cardFor, clockTime, dayLabel, firstNew, mentionParts, nameCard, noticeSources, OPERATOR, postNotes, threadStatus, timeline, unreadOf, waitsForYou, wordsOf } from './chat-tab-model.js';
 import { ChannelNames } from './chat-tab-names.js';
 import { Signs } from './chat-tab-owner.js';
 import { postText } from './chat-tab-drafts.js';
 import { Choices } from './chat-tab-choices.js';
 import { PostFiles, PostLinks } from './chat-tab-files.js';
+import { FoldButton, FoldedPost, unfold, useFold } from './chat-tab-folds.js';
 import { ChatTextarea } from './chat-tab-textarea.js';
 import { MarkdownDocument } from './markdown-document.js';
 import { ForYouCount } from './chat-tab-list.js';
@@ -91,6 +92,8 @@ function EditPost({ post, writing, onClose }) {
 // operator can write. found marks it for a moment. news are the channel's threads with answers for the operator.
 export function PostRow({ post, follows = false, onThread = null, threadOpen = false, writing = null, news = null, found = false }) {
   const [editing, setEditing] = useState(false);
+  const folded = useFold({ post, canFold: !!onThread, shown: found }) && !editing;
+  if (folded) return html`<${FoldedPost} post=${post} news=${news?.[post.id]} threadOpen=${threadOpen} onThread=${onThread} />`;
   const time = html`<time class="chat-time" datetime=${post.created_at} title=${new Date(post.created_at).toLocaleString()}>${clockTime(post.created_at)}</time>`;
   const replies = post.state?.replies || 0;
   const { named, text } = unreadOf(news?.[post.id]);
@@ -108,13 +111,14 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
       ${onThread && post.state && html`<button data-ui-exempt type="button" class="chat-thread-chip" aria-expanded=${threadOpen}
         data-waits=${threadStatus(post.state).kind === 'you' ? 'you' : null} onClick=${() => onThread(post.id)}>
         <span class="chat-thread-count">${!replies && waitsForYou(post.state) ? 'Answer' : `${replies} ${replies === 1 ? 'reply' : 'replies'}`}</span> <${ForYouCount} count=${named} text=${text} /><${ThreadStatus} thread=${post.state} />
-      </button>`}
+      </button>${post.state.done && html` <${FoldButton} post=${post} />`}`}
       ${writing?.absent && !post.deleted_at && html`<${AbsentOffer} post=${post} absent=${writing.absent} />`}
       ${writing?.offline && !post.deleted_at && html`<${StartOffer} post=${post} offline=${writing.offline} />`}
     </div>
     ${!post.deleted_at && !editing && html`<div class="chat-post-tools">
       ${writing && canEdit(post) && html`<${Button} size="sm" onClick=${() => setEditing(true)}>Edit<//>`}
       ${writing && canDelete(post) && html`<${Button} size="sm" onClick=${() => writing.actions.remove(post)}>Delete<//>`}
+      ${writing && onThread && html`<${Button} size="sm" title=${post.state?.done ? 'Open the thread again' : 'Close the thread: the post becomes one line here'} onClick=${() => writing.actions.setDone(post.id, !post.state?.done)}>${post.state?.done ? 'Reopen' : 'Close thread'}<//>`}
       ${onThread && !post.state && html`<${Button} size="sm" class="chat-post-reply" onClick=${() => onThread(post.id)}
         title="Open the thread of this post">Thread<//>`}
     </div>`}
@@ -281,6 +285,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     const line = lineOf();
     if (line && begun.current === 'going') { begun.current = true; atLine.current = true; }
     if (asking.current) return;
+    unfold(firstNew(feed.view.peek().posts, fresh)?.id);
     goingToLine.current = !line && hidden && !feed.view.peek().error;
     if (goingToLine.current) void askForLine();
     if (!line) return;
@@ -336,6 +341,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
       if (id === null) return;
       if (!id) { await toEnd(); return; }
       filled.current = 0;
+      unfold(id);
       atPost.current = id;
       atDay.current = true;
       place.current.atEnd = false;
@@ -343,6 +349,14 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     } catch (error) { shellToast(`That day could not be opened: ${error.message}`, true); }
   };
   if (endRef) endRef.current = toEnd;
+  // A post that is folded or unfolded stays where it is, also at the end of the list.
+  const folding = useRef(false);
+  const onFold = (event) => {
+    const row = event.target.closest('.chat-folded-line, .chat-fold')?.closest('[data-post]');
+    if (!row) return;
+    place.current = { ...place.current, atEnd: false, id: row.dataset.post, top: row.getBoundingClientRect().top - boxRef.current.getBoundingClientRect().top };
+    folding.current = true;
+  };
   const onScroll = () => {
     note();
     const { scrollTop, scrollHeight, clientHeight } = boxRef.current;
@@ -368,7 +382,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   useLayoutEffect(() => {
     const box = boxRef.current;
     if (!box || !globalThis.ResizeObserver) return undefined;
-    const observer = new globalThis.ResizeObserver(keep);
+    const observer = new globalThis.ResizeObserver(() => { keep(); if (folding.current) { folding.current = false; note(); } });
     observer.observe(box);
     observer.observe(box.firstElementChild);
     return () => observer.disconnect();
@@ -388,7 +402,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   return html`<div class="chat-scroll-wrap">
     ${(toLineShows || !!day) && html`<div key="over" class="chat-over">${!!day && html`<${DayPicker} day=${day} onPick=${toDay} />`}
       ${toLineShows && html`<${Button} variant="primary" size="sm" class="chat-to-new" onClick=${toLine}>↑ To the first new post<//>`}</div>`}
-    <div key="posts" class="chat-scroll" ref=${boxRef} onScroll=${onScroll} onWheel=${stopGoing} onTouchMove=${stopGoing} onPointerDown=${stopGoing} onKeyDown=${stopGoing} tabindex="0" role="log" aria-label=${label}>
+    <div key="posts" class="chat-scroll" ref=${boxRef} onScroll=${onScroll} onWheel=${stopGoing} onTouchMove=${stopGoing} onPointerDown=${stopGoing} onClickCapture=${onFold} onKeyDown=${stopGoing} tabindex="0" role="log" aria-label=${label}>
       <div class="chat-scroll-content">
         ${before}
         ${older && html`<div class="chat-older">${loadingOlder ? 'Loading older posts…'

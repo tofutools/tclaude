@@ -109,7 +109,7 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
       const { activeElement, body } = globalThis.document;
       if (activeElement && activeElement !== body && activeElement.isConnected) return;
       [...globalThis.document.querySelectorAll('.chat-channel-pane [data-post]')].find((row) => row.dataset.post === thread)
-        ?.querySelector('.chat-thread-chip, .chat-post-reply')?.focus();
+        ?.querySelector('.chat-thread-chip, .chat-post-reply, .chat-folded-replies, .chat-folded-line')?.focus();
     };
   }, [thread]);
   return html`<${NamesContext.Provider} value=${names}><${Owners} snapshot=${snapshot.value} channel=${opened}><${AgentsContext.Provider} value=${agents}><div class="chat-tab" data-click-opens=${clickOpens ? 'on' : null} data-members=${members && feed ? 'on' : null} data-view=${thread ? 'thread' : channel ? 'channel' : onWaiting ? 'waiting' : onSearching ? 'search' : onThreads ? 'threads' : 'list'} onKeyDown=${onKeyDown} onPointerDown=${events.onPointerDown} onContextMenu=${events.onContextMenu} onClickCapture=${toChannel} onClick=${(event) => { events.onClick(event); onPostClick(event); }}>
