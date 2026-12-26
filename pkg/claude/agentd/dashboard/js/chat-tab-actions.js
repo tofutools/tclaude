@@ -4,6 +4,7 @@
 // or says so in a toast where there is no form.
 
 import { signal } from '@preact/signals';
+import { directAddress, isDirect } from './chat-tab-model.js';
 import { spawnFrom } from './chat-tab-spawn.js';
 import { isLoopbackDashboard } from './helpers.js';
 import { toPath } from './nav-history-core.js';
@@ -40,11 +41,20 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
   const membership = async (run) => {
     try { await run(); } finally { membersAt.value += 1; }
   };
-  // inviteEach invites agents to a channel and says who could not be.
-  const inviteEach = async (channel, agents) => {
+  // each does something with agents and a channel, and says with whom it failed.
+  const each = async (run, channel, agents) => {
     const missed = [];
-    for (const { id, title } of agents) await api.invite(channel, id).catch((error) => missed.push(`${title} (${error.message})`));
+    for (const { id, title } of agents) await run(channel, id).catch((error) => missed.push(`${title} (${error.message})`));
     return missed;
+  };
+  // forAll throws when it failed with all of them, for the form to say.
+  const forAll = async (run, channel, agents, what) => {
+    await membership(async () => {
+      const missed = await each(run, channel.id, agents);
+      if (missed.length === agents.length) throw new Error(`Not ${what}: ${missed.join(', ')}.`);
+      if (missed.length) notify(`These were not ${what}: ${missed.join(', ')}.`, true);
+    });
+    void state.refresh();
   };
   // start starts an agent as the rest of the dashboard does. It answers false when
   // a dialog said why not.
@@ -81,18 +91,20 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
       try { return await api.pick(what); } finally { void state.refresh(); }
     },
     async edit(post, body) {
-      said(await api.edit(post.id, body));
+      const answer = await api.edit(post.id, body);
+      said(answer);
       void state.refresh();
+      return answer;
     },
     async remove(post) {
       const ok = await confirm({ title: 'Delete this post?', body: 'Its text and files are removed for good. Answers to it stay.', okLabel: 'Delete' });
       if (ok) await orToast(() => api.remove(post.id));
     },
-    // createChannel makes a channel, invites agents to a private one, and opens it.
+    // createChannel makes a channel, adds agents to a private one, and opens it.
     async createChannel({ agents = [], ...channel }, open = (id) => state.show({ channel: id })) {
       const made = await api.createChannel(channel);
-      const missed = await inviteEach(made.id, agents);
-      if (missed.length) notify(`The channel is there, but these were not invited: ${missed.join(', ')}.`, true);
+      const missed = await each(api.add, made.id, agents);
+      if (missed.length) notify(`The channel is there, but these were not added: ${missed.join(', ')}.`, true);
       await state.refresh();
       open(made.id);
     },
@@ -107,26 +119,43 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
       undoable(`${channel.name} is archived. It can still be read.`, () => setArchived(channel, false));
     }),
     reopen: (channel) => orToast(() => setArchived(channel, false)),
-    // inviteAll throws when nobody could be invited, for the form to say.
-    async inviteAll(channel, agents) {
-      await membership(async () => {
-        const missed = await inviteEach(channel.id, agents);
-        if (missed.length === agents.length) throw new Error(`Not invited: ${missed.join(', ')}.`);
-        if (missed.length) notify(`These were not invited: ${missed.join(', ')}.`, true);
-      });
-      void state.refresh();
+    addAll: (channel, agents) => forAll(api.add, channel, agents, 'added'),
+    inviteAll: (channel, agents) => forAll(api.invite, channel, agents, 'invited'),
+    takeBack: (channel, { id }) => orToast(() => membership(() => api.takeBack(channel.id, id))),
+    // setAdmin asks first when nobody is left then.
+    async setAdmin(channel, { id, name }, on) {
+      const last = !on && channel.admins?.length === 1 && channel.admins[0] === id;
+      const left = channel.private ? 'you' : `you and the owners of ${channel.group}`;
+      if (last && !await confirm({ title: `Remove ${name} as admin?`, body: `${channel.name} has no other admin. Only ${left} can manage it then.`, okLabel: 'Remove as admin' })) return;
+      await orToast(() => membership(() => api.setAdmin(channel.id, id, on)));
+    },
+    // absent is what can be done with an agent that a post names and that is not in the
+    // channel (chat-tab-absent.js). channel() is the open one.
+    absent: (channel) => {
+      const change = (run) => async (agent) => { await membership(() => run(channel().id, agent.id)); void state.refresh(); };
+      return {
+        add: change(api.add),
+        invite: change(api.invite),
+        // The key makes it one message, however often it is sent.
+        async dm(agent, post) {
+          const { group, name, ...at } = channel();
+          const place = isDirect(at) ? 'a direct message' : `#${name} (${group})`;
+          await api.post({ channel: directAddress(agent.id), key: `absent-${post.id}-${agent.id}`, body: `I named you in ${place}, where you are not a member:\n\n${post.body.replace(/^/gm, '> ')}` });
+          void state.refresh();
+        },
+      };
     },
     // spawn opens the dialog that Groups has, on the channel's group.
     spawn: openSpawn && (async (channel) => {
-      const invite = async (to, id) => { await membership(() => api.invite(to.id, id)); void state.refresh(); };
-      try { await openSpawn({ groupName: channel.group, from: spawnFrom({ channel, snapshot, invite, notify }) }); } catch (error) { notify(error.message, true); }
+      const add = async (to, id) => { await membership(() => api.add(to.id, id)); void state.refresh(); };
+      try { await openSpawn({ groupName: channel.group, from: spawnFrom({ channel, snapshot, add, notify }) }); } catch (error) { notify(error.message, true); }
     }),
     takeOut: (channel, { id, name }) => orToast(() => membership(async () => {
       await api.takeOut(channel.id, id);
-      undoable(`${name} is no longer in ${channel.name}.`, () => membership(() => api.invite(channel.id, id)));
+      undoable(`${name} is no longer in ${channel.name}.`, () => membership(() => api.add(channel.id, id)));
     })),
     archived: api.archived,
-    join: (channel) => orToast(() => api.invite(channel.id, 'me')),
+    join: (channel) => orToast(() => api.add(channel.id, 'me')),
     // leave closes the channel too, unless something else is open by then.
     leave: (channel) => orToast(async () => {
       await api.leave(channel.id);

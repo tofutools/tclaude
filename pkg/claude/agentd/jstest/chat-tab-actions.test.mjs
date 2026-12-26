@@ -148,7 +148,7 @@ const undoing = () => {
 test('archiving, and taking an agent out, can be undone from the notice', async (t) => {
   const asked = [];
   const { told, notify } = undoing();
-  const api = { editChannel: async (...what) => asked.push(['edit', ...what]), takeOut: async (...what) => asked.push(['out', ...what]), invite: async (...what) => asked.push(['in', ...what]) };
+  const api = { editChannel: async (...what) => asked.push(['edit', ...what]), takeOut: async (...what) => asked.push(['out', ...what]), add: async (...what) => asked.push(['in', ...what]) };
   const { actions } = await setup(t, api, { notify });
   await actions.archive({ id: 'ch_2', name: 'bugs' });
   assert.match(told[0].text, /bugs is archived/);
@@ -162,10 +162,41 @@ test('archiving, and taking an agent out, can be undone from the notice', async 
 
 test('who could not be invited is said: in the form when it was nobody, else in a notice', async (t) => {
   const { told, notify } = undoing();
-  const api = { invite: async (_, agent) => { if (agent === 'agt_b') throw new Error('retired'); } };
+  const api = { add: async (_, agent) => { if (agent === 'agt_b') throw new Error('retired'); } };
   const { actions } = await setup(t, api, { notify });
-  await assert.rejects(actions.inviteAll({ id: 'ch_2' }, [{ id: 'agt_b', title: 'bob' }]), /Not invited: bob \(retired\)/);
+  await assert.rejects(actions.addAll({ id: 'ch_2' }, [{ id: 'agt_b', title: 'bob' }]), /Not added: bob \(retired\)/);
   assert.equal(told.length, 0);
-  await actions.inviteAll({ id: 'ch_2' }, [{ id: 'agt_a', title: 'ann' }, { id: 'agt_b', title: 'bob' }]);
-  assert.match(told[0].text, /not invited: bob \(retired\)/);
+  await actions.addAll({ id: 'ch_2' }, [{ id: 'agt_a', title: 'ann' }, { id: 'agt_b', title: 'bob' }]);
+  assert.match(told[0].text, /not added: bob \(retired\)/);
+});
+
+test('who is not there is told where the post is, and the last admin goes only after a question', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { createChatActions } = await harness.importDashboardModule('js/chat-tab-actions.js');
+  const did = []; const asked = []; let yes = false;
+  const api = Object.fromEntries(['add', 'invite', 'post', 'setAdmin', 'takeBack'].map((name) => [name, async (...what) => { did.push([name, ...what]); }]));
+  const actions = createChatActions({ api, state: { refresh: async () => {} }, notify: (text) => did.push(['notify', text]), confirm: async (question) => { asked.push(question.body); return yes; } });
+  const channel = { id: 'ch_2', kind: 'topic', name: 'bugs', group: 'web', admins: ['agt_a'] };
+  const run = actions.absent(() => channel);
+  const before = actions.membersAt.value;
+  await run.add({ id: 'agt_g', name: 'gus' });
+  await run.invite({ id: 'agt_g', name: 'gus' });
+  assert.equal(actions.membersAt.value, before + 2, 'the members are asked for again');
+  await run.dm({ id: 'agt_g', name: 'gus' }, { id: 'post_1', body: '@gus one\ntwo' });
+  assert.deepEqual(did, [['add', 'ch_2', 'agt_g'], ['invite', 'ch_2', 'agt_g'],
+    ['post', { channel: 'dm:agt_g', key: 'absent-post_1-agt_g', body: 'I named you in #bugs (web), where you are not a member:\n\n> @gus one\n> two' }]]);
+
+  did.length = 0;
+  const ann = { id: 'agt_a', name: 'ann' };
+  await actions.setAdmin(channel, ann, false);
+  assert.deepEqual(did, []);
+  yes = true;
+  await actions.setAdmin({ ...channel, private: true }, ann, false);
+  assert.match(asked[0], /no other admin\. Only you and the owners of web can manage it/);
+  assert.match(asked[1], /Only you can manage it/);
+  await actions.setAdmin({ ...channel, admins: ['agt_a', 'agt_b'] }, ann, false);
+  await actions.setAdmin(channel, { id: 'agt_b', name: 'bob' }, true);
+  assert.equal(asked.length, 2, 'asks only for the last one');
+  await actions.takeBack(channel, { id: 'agt_g' });
+  assert.deepEqual(did, [['setAdmin', 'ch_2', 'agt_a', false], ['setAdmin', 'ch_2', 'agt_a', false], ['setAdmin', 'ch_2', 'agt_b', true], ['takeBack', 'ch_2', 'agt_g']]);
 });

@@ -15,7 +15,7 @@ import { AgentsContext, agentsById } from './chat-tab-agents.js';
 import { createFinder } from './chat-tab-jump.js';
 import { EditChannelDialog, InviteDialog, allowedIn } from './chat-tab-manage.js';
 import { Card, cardEvents, cardOf } from './chat-tab-card.js';
-import { MembersPanel, useMembers, withWriters, writersOf } from './chat-tab-members.js';
+import { adminItem, MembersPanel, useChannelMembers, withWriters, writersOf } from './chat-tab-members.js';
 import { ChannelPane, ThreadPane } from './chat-tab-panes.js';
 import { useChatWriting } from './chat-tab-writing.js';
 import { everywhere, SearchPane, searchItem } from './chat-tab-search.js';
@@ -61,7 +61,7 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
     setLately(next);
     prefs.setItem(LATELY, next.join(' '));
   }, [channel]);
-  const inChannel = useMembers({ channel: opened, snapshot: snapshot.value, load: actions.members, at: actions.membersAt?.value });
+  const { members: inChannel, pending } = useChannelMembers({ channel: opened, snapshot: snapshot.value, load: actions.members, at: actions.membersAt?.value });
   const threadView = threadFeed?.view.value;
   const channelPosts = feed?.view.value.posts;
   const inThread = useMemo(() => (threadView ? writersOf([threadView.first, ...threadView.posts]) : []), [threadView]);
@@ -116,9 +116,10 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
       : onThreads ? html`<${ThreadsPane} threads=${state.threads} channels=${state.list.value.channels} places=${everywhere(state.list.value.channels, finder?.channels.value)} onShow=${toThreads} onOpen=${state.show} onBack=${state.leave} />`
       : html`<div class="chat-pane chat-channel-pane">${state.list.value.channels.length > 0 && html`<p class="ui-empty chat-none">Pick a channel in the list.</p>`}</div>`}
     ${threadFeed && html`<${ThreadPane} key=${thread} via=${state.via.value?.page} onResults=${() => state.toResults()} along=${opened?.along || ''} feed=${threadFeed} fresh=${state.threadFresh.value} focus=${state.focus.value} onClose=${closeThread} onRetry=${state.retry} writing=${{ ...writing, ...about(inThread) }} />`}
-    ${members && feed && html`<${MembersPanel} key=${`${channel} ${thread}`} group=${opened?.group || ''} boxes=${boxes} focusNow=${members === 'asked'} onFocused=${() => setMembers(true)} actions=${actions} onInvite=${can.invite ? () => manage('invite') : null} onSpawn=${can.spawn && actions.spawn ? () => actions.spawn(opened) : null} onTakeOut=${can.invite ? (member) => actions.takeOut(opened, member) : null} onClose=${hideMembers} onOpen=${(id) => state.show({ channel: id })}
+    ${members && feed && html`<${MembersPanel} key=${`${channel} ${thread}`} group=${opened?.group || ''} boxes=${boxes} focusNow=${members === 'asked'} onFocused=${() => setMembers(true)} actions=${actions} onInvite=${can.invite ? () => manage('invite') : null} onSpawn=${can.spawn && actions.spawn ? () => actions.spawn(opened) : null} pending=${pending} adminOf=${(member) => adminItem({ ...member, channel: opened, members: inChannel, actions, short: true })}
+      onTakeOut=${can.invite ? (member) => actions.takeOut(opened, member) : null} onTakeBack=${can.invite ? (one) => actions.takeBack(opened, one) : null} onClose=${hideMembers} onOpen=${(id) => state.show({ channel: id })}
       parts=${[...(thread ? [{ key: 'thread', title: 'In this thread', members: inThread }] : []), { key: 'channel', title: 'In the channel', members: everInChannel }]} />`}
-    ${card && html`<${Card} key=${card.n} ...${card} snapshot=${snapshot.value} boxes=${boxes} actions=${actions} current=${opened} onClose=${() => setCard((now) => (now === card ? null : now))}
+    ${card && html`<${Card} key=${card.n} ...${card} snapshot=${snapshot.value} boxes=${boxes} actions=${actions} current=${opened} members=${inChannel} onClose=${() => setCard((now) => (now === card ? null : now))}
       onOpen=${(id) => state.show({ channel: id })} onThreads=${toThreads} onManage=${(what) => manage(what, card.of.channel)} onTakeOut=${can.invite && inPanel ? (member) => actions.takeOut(opened, member) : null} />`}
     ${making === 'direct' && html`<${AgentPickerDialog} descriptor=${{ title: 'New direct message' }} snapshot=${snapshot.value} onClose=${() => setMaking('')}
       onChoose=${(agent) => { setMaking(''); state.show({ channel: directAddress(agent) }); }} />`}

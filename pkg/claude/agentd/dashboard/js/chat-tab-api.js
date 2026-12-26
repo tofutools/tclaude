@@ -35,8 +35,12 @@ export function createChatAPI({ fetchImpl } = {}) {
     // thread up to an answer, { post }. It answers the channel as it is then.
     read: async (what) => (await send('POST', 'read', what)).channel,
     createChannel: (channel) => send('POST', 'channels', channel),
-    // The operator joins and leaves as 'me'.
-    invite: (channel, agent) => send('POST', 'members', { channel, agent }),
+    // The operator joins and leaves as 'me'. Whoever is added is in at once, whoever is
+    // invited is asked.
+    add: (channel, agent) => send('POST', 'members', { channel, agent }),
+    invite: (channel, agent) => send('POST', 'invitations', { channel, agent }),
+    takeBack: (channel, agent) => requestJSON(url('invitations', { channel, agent }), { method: 'DELETE', fetchImpl }),
+    setAdmin: (channel, agent, on) => (on ? send('POST', 'admins', { channel, agent }) : requestJSON(url('admins', { channel, agent }), { method: 'DELETE', fetchImpl })),
     takeOut: (channel, agent) => requestJSON(url('members', { channel, agent }), { method: 'DELETE', fetchImpl }),
     // editChannel changes { name, description }, or { archived }.
     editChannel: (channel, change) => send('PATCH', 'channels', { channel, ...change }),
@@ -50,8 +54,9 @@ export function createChatAPI({ fetchImpl } = {}) {
     channels: async (along = false) => (await get('channels', along ? { along: 1 } : {})).channels || [],
     // everything is each channel there is, archived ones too.
     everything: async () => (await get('channels', { along: 1, archived: 1 })).channels || [],
-    // members are who is in a channel: [{ id, name, online }].
-    members: async (channel) => (await get('members', { channel })).members || [],
+    // members are who is in a channel, [{ id, name, online }], and who is invited and has
+    // not answered (pending).
+    members: async (channel) => { const { members = [], pending = [] } = await get('members', { channel }); return { members, pending }; },
     // retired are the retired agents that a text fits; their first prompts count too.
     retired: async (text) => (await requestJSON(`/api/retired?${new URLSearchParams({ limit: 200, q: text })}`, { fetchImpl })).rows || [],
     history: async (channel, at) => {

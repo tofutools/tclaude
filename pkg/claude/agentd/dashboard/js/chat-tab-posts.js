@@ -7,7 +7,7 @@ import { Component, h } from 'preact';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { authorLook, authorName, canDelete, canEdit, cardFor, clockTime, dayLabel, mentionParts, nameCard, noticeSources, OPERATOR, postNotes, threadStatus, timeline, unreadOf, waitsForYou, wordsOf } from './chat-tab-model.js';
-import { Crown } from './chat-tab-owner.js';
+import { Signs } from './chat-tab-owner.js';
 import { postText } from './chat-tab-drafts.js';
 import { Choices } from './chat-tab-choices.js';
 import { PostFiles } from './chat-tab-files.js';
@@ -15,6 +15,7 @@ import { ChatTextarea } from './chat-tab-textarea.js';
 import { MarkdownDocument } from './markdown-document.js';
 import { ForYouCount } from './chat-tab-list.js';
 import { StatusDot } from './chat-tab-agents.js';
+import { AbsentOffer } from './chat-tab-absent.js';
 import { StartOffer } from './chat-tab-offline.js';
 import { shellToast } from './shell-state.js';
 import { Button } from './ui-components.js';
@@ -64,7 +65,8 @@ function EditPost({ post, writing, onClose }) {
     setBusy(true);
     setError('');
     try {
-      await writing.actions.edit(post, postText(text));
+      const answer = await writing.actions.edit(post, postText(text));
+      writing.absent?.sent(post.id, answer);
       close();
     } catch (cause) {
       setError(cause.message);
@@ -95,7 +97,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
     aria-label=${`${authorName(post)}, ${clockTime(post.created_at)}`}>
     ${follows ? time : html`<${Avatar} post=${post} click />`}
     <div class="chat-post-main">
-      ${!follows && html`<div class="chat-post-head"><strong class="chat-author" ...${nameCard(post.author, authorName(post))}>${authorName(post)}</strong> <${Crown} id=${post.author} /><${StatusDot} id=${post.author} /> ${time}</div>`}
+      ${!follows && html`<div class="chat-post-head"><strong class="chat-author" ...${nameCard(post.author, authorName(post))}>${authorName(post)}</strong> <${Signs} id=${post.author} /><${StatusDot} id=${post.author} /> ${time}</div>`}
       ${post.deleted_at ? html`<p class="chat-deleted">This post was deleted.</p>` : editing && writing ? html`<${EditPost} post=${post} writing=${writing} onClose=${() => setEditing(false)} />`
         : html`${post.title && html`<div class="chat-post-title">${post.title}</div>`}${post.body && html`<${PostText} post=${post} />`}<${PostFiles} post=${post} />`}
       ${post.choices && !post.deleted_at && html`<${Choices} post=${post} picks=${writing?.picks} onWords=${() => { if (onThread && !threadOpen) onThread(post.id); }} />`}
@@ -106,6 +108,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
         data-waits=${threadStatus(post.state).kind === 'you' ? 'you' : null} onClick=${() => onThread(post.id)}>
         <span class="chat-thread-count">${!replies && waitsForYou(post.state) ? 'Answer' : `${replies} ${replies === 1 ? 'reply' : 'replies'}`}</span> <${ForYouCount} count=${named} text=${text} /><${ThreadStatus} thread=${post.state} />
       </button>`}
+      ${writing?.absent && !post.deleted_at && html`<${AbsentOffer} post=${post} absent=${writing.absent} />`}
       ${writing?.offline && !post.deleted_at && html`<${StartOffer} post=${post} offline=${writing.offline} />`}
     </div>
     ${!post.deleted_at && !editing && html`<div class="chat-post-tools">

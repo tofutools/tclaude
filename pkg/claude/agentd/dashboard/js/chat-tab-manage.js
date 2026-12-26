@@ -1,12 +1,12 @@
 // chat-tab-manage.js -- a channel that is there already: its name and description,
-// inviting agents, archiving it and opening it again. What the daemon would refuse is
+// adding and inviting agents, archiving it and opening it again. What the daemon would refuse is
 // not offered.
 
 import { h } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { AsyncLoadState } from './async-load-state.js';
-import { useMembers } from './chat-tab-members.js';
+import { useChannelMembers } from './chat-tab-members.js';
 import { canWrite, isDirect } from './chat-tab-model.js';
 import { groupMembers } from './message-access-dialog-model.js';
 import { RowMenu } from './row-menu.js';
@@ -39,7 +39,7 @@ export function channelItems({ channel, snapshot, actions, onManage }) {
   const can = allowedIn(channel, snapshot);
   return [
     can.edit && { key: 'edit', label: editLabel(can), run: () => onManage('edit') },
-    can.invite && { key: 'invite', label: 'Invite agents…', run: () => onManage('invite') },
+    can.invite && { key: 'invite', label: 'Add agents…', run: () => onManage('invite') },
     can.spawn && actions.spawn && { key: 'spawn', label: html`<${SpawnIcon} /> Spawn agent…`, run: () => actions.spawn(channel) },
     can.archive && { key: 'archive', label: 'Archive the channel', run: () => actions.archive(channel) },
     can.reopen && { key: 'reopen', label: 'Open it again', run: () => actions.reopen(channel) },
@@ -124,36 +124,50 @@ export function invitable({ channel, snapshot, members, query = '' }) {
   return { own: channel.private ? agents.filter(({ of }) => of) : [], others: agents.filter(({ of }) => !of) };
 }
 
+// useInvite is the form that adds agents (how 'add', in at once) or invites them ('invite',
+// in when they join).
 export function useInvite({ channel, actions, onDone }) {
+  const [how, setHow] = useState('add');
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState([]);
-  const form = useForm(() => actions.inviteAll(channel, picked), onDone);
+  const form = useForm(() => (how === 'add' ? actions.addAll : actions.inviteAll)(channel, picked), onDone);
   const toggle = (agent) => setPicked((all) => (all.some(({ id }) => id === agent.id) ? all.filter(({ id }) => id !== agent.id) : [...all, { id: agent.id, title: agent.name }]));
-  return { ...form, query, setQuery, picked, toggle, ready: picked.length > 0 };
+  return { ...form, how, setHow, query, setQuery, picked, toggle, ready: picked.length > 0 };
 }
 
+const HOWS = [{ key: 'add', label: 'Add', what: 'In at once, and told so.' }, { key: 'invite', label: 'Invite', what: 'Asked first, and in when they join.' }];
+
 export function InviteFields({ invite, channel, snapshot, actions, findRef }) {
-  const members = useMembers({ channel, snapshot, load: actions.members, at: actions.membersAt?.value });
-  const { own, others } = invitable({ channel, snapshot, members, query: invite.query });
+  const { members, pending } = useChannelMembers({ channel, snapshot, load: actions.members, at: actions.membersAt?.value });
+  const adds = invite.how === 'add';
+  // Whoever is invited already can still be added.
+  const { own, others } = invitable({ channel, snapshot, members: adds ? members : [...members, ...pending], query: invite.query });
   const chosen = new Set(invite.picked.map(({ id }) => id));
   const shown = invite.query.trim() ? others : others.filter(({ id }, at) => at < OTHERS || chosen.has(id));
   const row = (agent) => html`<${Check} key=${agent.id} name="chat-channel-invite" checked=${chosen.has(agent.id)} disabled=${invite.busy} onChange=${() => invite.toggle(agent)}>${agent.name} <small>${agent.note}</small><//>`;
   return html`<${Input} domRef=${findRef} type="search" name="chat-invite-find" value=${invite.query} placeholder="Find an agent by name or id" aria-label="Find an agent by name or id" autocomplete="off" onInput=${(event) => invite.setQuery(event.currentTarget.value)} />
-    <div class="chat-invite-list" role="group" aria-label="Invite">
+    <div class="chat-invite-list" role="group" aria-label="Agents">
       ${own.length > 0 && html`<h3 class="ui-eyebrow">In ${channel.group}</h3>${own.map(row)}`}
       ${others.length > 0 && html`<h3 class="ui-eyebrow">From other groups: they come as guests</h3>${shown.map(row)}`}
       ${others.length > shown.length && html`<p class="chat-manage-note">${others.length - shown.length} more: type a name.</p>`}
-      ${!own.length && !others.length && html`<p class="ui-empty">${invite.query.trim() ? 'Nobody who can be invited goes by that.' : 'Everybody is here already.'}</p>`}
+      ${!own.length && !others.length && html`<p class="ui-empty">${invite.query.trim() ? 'Nobody who is not here goes by that.' : 'Everybody is here already.'}</p>`}
     </div>
-    <p class="chat-manage-note">${channel.private ? '' : `All of ${channel.group} are in this channel already. `}Whoever you invite can read what was written here before.</p>`;
+    <div class="chat-how"><div class="ui-seg" role="group" aria-label="Add or invite">
+      ${HOWS.map(({ key, label }) => html`<${Button} key=${key} size="sm" class=${invite.how === key ? 'active' : ''} pressed=${invite.how === key} disabled=${invite.busy} onClick=${() => invite.setHow(key)}>${label}<//>`)}</div>
+      <span role="status">${HOWS.find(({ key }) => key === invite.how).what}</span></div>
+    <p class="chat-manage-note">${adds ? 'They can read what was written here before.' : 'Until then they see the name, what the channel is for, and who asks.'}${channel.private ? '' : ` All of ${channel.group} are in this channel already.`}</p>`;
 }
 
-export const inviteText = (invite) => (invite.busy ? 'Inviting…' : invite.picked.length ? `Invite ${invite.picked.length}` : 'Invite');
+export const inviteTitle = (invite, channel) => `${invite.how === 'add' ? 'Add' : 'Invite'} to ${channel.name}`;
+export function inviteText({ how, busy, picked }) {
+  if (busy) return how === 'add' ? 'Adding…' : 'Inviting…';
+  return [how === 'add' ? 'Add' : 'Invite', picked.length || ''].join(' ').trim();
+}
 
 export function InviteDialog({ channel, snapshot, actions, onClose }) {
   const first = useRef(null);
   const invite = useInvite({ channel, actions, onDone: onClose });
-  return html`<${Dialog} id="chat-invite" dialogClass="cron-create-modal" title=${`Invite to ${channel.name}`} onClose=${onClose} onSubmitHotkey=${() => { if (invite.ready) void invite.submit(); }}
+  return html`<${Dialog} id="chat-invite" dialogClass="cron-create-modal" title=${inviteTitle(invite, channel)} onClose=${onClose} onSubmitHotkey=${() => { if (invite.ready) void invite.submit(); }}
     busy=${invite.busy} dirty=${invite.ready} confirmDiscard=${shellConfirmDiscard} initialFocusRef=${first} error=${invite.error} cancel="Cancel"
     footer=${html`<${Button} variant="primary" disabled=${invite.busy || !invite.ready} busy=${invite.busy} onClick=${invite.submit}>${inviteText(invite)}<//>`}>
     <${InviteFields} invite=${invite} channel=${channel} snapshot=${snapshot} actions=${actions} findRef=${first} />

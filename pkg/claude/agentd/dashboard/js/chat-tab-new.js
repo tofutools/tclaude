@@ -50,11 +50,11 @@ export function NewChannelDialog({ snapshot, group: suggested = '', onCreate, on
       <${Input} domRef=${nameRef} name="chat-channel-name" value=${form.name} disabled=${busy} placeholder="for example checkout-bug" onInput=${(event) => set({ name: event.target.value })} onKeyDown=${onEnter} /></label>
     <label class="cron-create-row"><span class="cron-create-label">What for</span>
       <${Input} name="chat-channel-description" value=${form.description} disabled=${busy} placeholder="optional" onInput=${(event) => set({ description: event.target.value })} onKeyDown=${onEnter} /></label>
-    <${Check} name="chat-channel-private" checked=${form.private} disabled=${busy} onChange=${(event) => set({ private: event.target.checked })}>Private: only you and the agents you invite can read it<//>
-    ${form.private && html`<div class="chat-new-people" role="group" aria-label="Invite">
+    <${Check} name="chat-channel-private" checked=${form.private} disabled=${busy} onChange=${(event) => set({ private: event.target.checked })}>Private: only you and the agents you add can read it<//>
+    ${form.private && html`<div class="chat-new-people" role="group" aria-label="Add">
       ${people.map(({ id, name }) => html`<${Check} key=${id} name="chat-channel-invite" checked=${invited.includes(id)} disabled=${busy}
         onChange=${() => setInvited((ids) => (ids.includes(id) ? ids.filter((one) => one !== id) : [...ids, id]))}>${name}<//>`)}
-      ${!people.length && html`<p class="ui-empty">${form.group ? 'This group has no agents to invite.' : 'Pick a group first.'}</p>`}
+      ${!people.length && html`<p class="ui-empty">${form.group ? 'This group has no agents to add.' : 'Pick a group first.'}</p>`}
     </div>`}
   <//>`;
 }

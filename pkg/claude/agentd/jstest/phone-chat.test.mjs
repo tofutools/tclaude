@@ -25,7 +25,7 @@ async function setup(t, { store = memory(), prefs = memory(), question = false, 
     history: async (id) => { if (lost) throw new Error('no answer'); return { channel: rows.find((row) => row.id === id) || { id, address: id, kind: 'direct', version: 0, last_seq: 0 }, posts: id === 'ch_1' ? posts : [], more: false }; },
     thread: async (id) => ({ channel: rows[2], first: posts.find((entry) => entry.id === id), posts: [post(4, { thread: id, body: 'a reply' })], more: false }),
     waiting: async () => ({ rows: [], more: false }),
-    members: async () => members,
+    members: async () => ({ members }),
     read: async (what) => {
       calls.push(['read', what]);
       const row = rows[2];
@@ -346,7 +346,7 @@ test('behind ⓘ a main channel gets another description, and guests, but no arc
   await settle();
   assert.equal(root.querySelector('.phone-chat-form'), null, 'the sheet closes');
   await about();
-  await tap(button('＋ Invite'));
+  await tap(button('＋ Add'));
   assert.match(root.querySelector('.phone-chat-form').textContent, /All of web are in this channel already/);
   assert.deepEqual(calls.filter(([kind]) => kind === 'channel'), [['channel', 'ch_1', { description: 'All of it' }]]);
   await mounted.unmount();

@@ -549,7 +549,7 @@ const withCrew = (snapshot) => ({ ...snapshot, agents: [...crew, guest], groups:
 
 test('what agents do is at their names and under the field, and the members are at the right', async (t) => {
   const did = [];
-  const actions = { ...noActions, members: async () => [{ id: 'operator', name: 'operator' }, { id: 'agt_a', name: 'ann' }, { id: 'agt_g', name: 'gus', guest: true }], terminal: (one, group) => did.push(['terminal', one.agent_id, group]), startNow: (one) => did.push(['start', one.id]), copyId: (id) => did.push(['copy', id]) };
+  const actions = { ...noActions, members: async () => ({ members: [{ id: 'operator', name: 'operator' }, { id: 'agt_a', name: 'ann' }, { id: 'agt_g', name: 'gus', guest: true }] }), terminal: (one, group) => did.push(['terminal', one.agent_id, group]), startNow: (one) => did.push(['start', one.id]), copyId: (id) => did.push(['copy', id]) };
   const { harness, snapshot, state, settle, root, mounted } = await setup(t, { actions });
   await harness.act(() => { snapshot.value = withCrew(snapshot.value); });
   await harness.act(() => new Promise((done) => setTimeout(done, 1100)));
@@ -602,7 +602,7 @@ test('Start in the panel starts the agent, with the real actions, and says what 
   const told = [];
   let status = 404;
   const actions = async (harness, state) => (await harness.importDashboardModule('js/chat-tab-actions.js')).createChatActions({
-    api: { members: async () => [], everything: async () => [], retired: async () => [], wakes: async () => ({ wakes: [] }), mailboxes: async () => ({ limit: 0, mailboxes: [] }) }, state, notify: (text) => told.push(text),
+    api: { members: async () => ({ members: [] }), everything: async () => [], retired: async () => [], wakes: async () => ({ wakes: [] }), mailboxes: async () => ({ limit: 0, mailboxes: [] }) }, state, notify: (text) => told.push(text),
     fetchImpl: async (url, init) => { asked.push([String(url), init?.method]); return new Response(JSON.stringify(status === 200 ? {} : { error: 'no such agent' }), { status }); },
   });
   const { harness, snapshot, settle, root, mounted } = await setup(t, { actions });
@@ -818,7 +818,7 @@ test('of an answer that was picked only the words are changed', async (t) => {
 
 test('a dialog keeps its channel when Back opens another one, and undoes no change of others', async (t) => {
   const sent = [];
-  const actions = { ...noActions, members: async () => [], editChannel: async ({ id }, change) => { sent.push(['edit', id, change]); }, inviteAll: async ({ id }, agents) => { sent.push(['invite', id, agents.map((agent) => agent.id)]); } };
+  const actions = { ...noActions, members: async () => ({ members: [] }), editChannel: async ({ id }, change) => { sent.push(['edit', id, change]); }, addAll: async ({ id }, agents) => { sent.push(['invite', id, agents.map((agent) => agent.id)]); } };
   const { harness, listed, snapshot, state, settle, root, mounted } = await setup(t, { actions });
   const doc = root.ownerDocument;
   const press = async (text) => { const button = [...doc.querySelectorAll('button')].find((one) => one.textContent.trim() === text); assert.ok(button, `${text} is there`); await harness.act(() => button.click()); await settle(); };
@@ -838,19 +838,19 @@ test('a dialog keeps its channel when Back opens another one, and undoes no chan
   await press('Save');
   await openBugs();
   await press('⋯');
-  await press('Invite agents…');
+  await press('Add agents…');
   await harness.act(() => state.restore({ tab: 'chat', selection: 'ch_1' }));
   await settle();
   const box = doc.querySelector('[name="chat-channel-invite"]');
   await harness.act(() => { box.checked = true; box.dispatchEvent(new doc.defaultView.Event('change', { bubbles: true })); });
-  await press('Invite 1');
+  await press('Add 1');
   assert.deepEqual(sent, [['edit', 'ch_2', { description: 'new' }], ['invite', 'ch_2', ['agt_g']]]);
   await mounted.unmount();
 });
 
 const carded = async (t, extra = {}) => {
   const did = [];
-  const actions = { ...noActions, members: async () => [], copyId: (id) => did.push(['copy', id]), terminal: (agent) => did.push(['terminal', agent.agent_id]), focusWindow: (agent) => did.push(['focus', agent.agent_id]), showGroup: (group) => did.push(['group', group]), showInGroups: (agent, group) => did.push(['in groups', agent.agent_id, group]), ...extra };
+  const actions = { ...noActions, members: async () => ({ members: [] }), copyId: (id) => did.push(['copy', id]), terminal: (agent) => did.push(['terminal', agent.agent_id]), focusWindow: (agent) => did.push(['focus', agent.agent_id]), showGroup: (group) => did.push(['group', group]), showInGroups: (agent, group) => did.push(['in groups', agent.agent_id, group]), ...extra };
   const page = await setup(t, { actions });
   const { harness, root, settle } = page;
   const View = root.ownerDocument.defaultView;
@@ -941,7 +941,7 @@ test('a channel\'s card has its id, its group and what the ⋯ menu has, for tha
   assert.equal(await right(bugs), true);
   assert.equal(state.open.value.channel, 'ch_1', 'nothing is opened by it');
   assert.match(card().textContent, /bugs.*ch_2.*in web.*What is broken/s);
-  assert.deepEqual(labels(), ['Open', 'Show in Groups', 'Threads', 'Copy link', 'Edit name and description…', 'Invite agents…', 'Archive the channel', 'Leave']);
+  assert.deepEqual(labels(), ['Open', 'Show in Groups', 'Threads', 'Copy link', 'Edit name and description…', 'Add agents…', 'Archive the channel', 'Leave']);
   await press('Show in Groups');
   assert.deepEqual(did, [['group', 'web']]);
   await right(bugs);

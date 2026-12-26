@@ -5,7 +5,7 @@ import { h } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { AgentsContext, agentsById } from './chat-tab-agents.js';
-import { allowedIn, EditFields, InviteFields, inviteText, useEdit, useInvite } from './chat-tab-manage.js';
+import { allowedIn, EditFields, InviteFields, inviteText, inviteTitle, useEdit, useInvite } from './chat-tab-manage.js';
 import { MembersList, useMembers, withWriters } from './chat-tab-members.js';
 import { threadsItem } from './chat-tab-threads.js';
 import { authorName, canDelete, canEdit, chatLocation, clockTime, isDirect, postTitle, wordsOf } from './chat-tab-model.js';
@@ -56,7 +56,7 @@ function PostMenu({ post, entries, close }) {
   </div>`;
 }
 
-function EditSheet({ post, channel, snapshot, people, actions, close }) {
+function EditSheet({ post, channel, snapshot, people, absent, actions, close }) {
   const [text, setText] = useState(wordsOf(post));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -69,7 +69,8 @@ function EditSheet({ post, channel, snapshot, people, actions, close }) {
     setBusy(true);
     setError('');
     try {
-      await actions.edit(post, postText(text));
+      const answer = await actions.edit(post, postText(text));
+      absent?.sent(post.id, answer);
       close();
     } catch (cause) {
       setError(cause.message);
@@ -90,7 +91,7 @@ function EditSheet({ post, channel, snapshot, people, actions, close }) {
 }
 
 export function openPostMenu({ post, channel, onThread, writing, actions }) {
-  const edit = (one) => openPhoneSheet({ label: 'Edit your post', Body: EditSheet, props: { post: one, channel, snapshot: writing.snapshot, people: writing.people, actions } });
+  const edit = (one) => openPhoneSheet({ label: 'Edit your post', Body: EditSheet, props: { post: one, channel, snapshot: writing.snapshot, people: writing.people, absent: writing.absent, actions } });
   openPhoneSheet({ label: 'Post', Body: PostMenu, props: { post, entries: postEntries({ post, channel, onThread, writing, actions, edit }) } });
 }
 
@@ -121,7 +122,7 @@ function EditChannelSheet({ channel, snapshot, actions, close }) {
 // Nothing takes the focus here: the keyboard would cover the agents.
 function InviteSheet({ channel, snapshot, actions, close }) {
   const invite = useInvite({ channel, actions, onDone: close });
-  return html`<${FormSheet} title=${`Invite to ${channel.name}`} form=${invite} dirty=${invite.ready} what="this choice" save=${inviteText(invite)} close=${close}>
+  return html`<${FormSheet} title=${inviteTitle(invite, channel)} form=${invite} dirty=${invite.ready} what="this choice" save=${inviteText(invite)} close=${close}>
     <${InviteFields} invite=${invite} channel=${channel} snapshot=${snapshot.value} actions=${actions} /><//>`;
 }
 
@@ -152,7 +153,7 @@ function ChannelSheet({ channel, snapshot, boxes, posts, inThread = null, action
     ${channel.description && html`<p>${channel.description}</p>`}
     <${ButtonRow} buttons=${[
       { key: 'threads', label: '☰ Threads', onClick: () => { close(); onThreads(threadsItem({ in: channel.id })); } },
-      can.invite && { key: 'invite', label: '＋ Invite', onClick: form('invite') },
+      can.invite && { key: 'invite', label: '＋ Add', onClick: form('invite') },
       can.edit && { key: 'edit', label: '✎ Edit', onClick: form('edit') },
     ].filter(Boolean)} />
     ${can.spawn && actions.spawn && html`<${ButtonRow} buttons=${[{ key: 'spawn', label: 'Spawn agent…', onClick: () => actions.spawn(channel) }]} />`}

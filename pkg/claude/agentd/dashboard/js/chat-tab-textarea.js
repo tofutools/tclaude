@@ -7,7 +7,7 @@ import { useContext, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { AgentsContext, StatusDot } from './chat-tab-agents.js';
 import { mentionChoices, mentionQuery, putMention } from './chat-tab-model.js';
-import { Crown } from './chat-tab-owner.js';
+import { Signs } from './chat-tab-owner.js';
 import { Textarea } from './ui-components.js';
 
 const html = htm.bind(h);
@@ -101,7 +101,7 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
       ${choices.map((choice, index) => html`<li key=${choice.id} id=${`${listId}-${index}`} role="option" aria-selected=${index === active}
         onMouseDown=${(event) => { event.preventDefault(); choose(choice); }} onMouseEnter=${() => setActive(index)}>
         ${agents.has(choice.id) ? html`<${StatusDot} id=${choice.id} />` : html`<span class=${choice.online ? 'online' : 'offline'} aria-hidden="true">${choice.online === undefined ? '' : choice.online ? '●' : '○'}</span>`}
-        <span>${choice.name}</span><${Crown} id=${choice.id} />${choice.hint && html`<small>${choice.hint}</small>`}${choice.note && html`<small class="chat-names-note">${choice.note}</small>`}</li>`)}
+        <span>${choice.name}</span><${Signs} id=${choice.id} />${choice.hint && html`<small>${choice.hint}</small>`}${choice.note && html`<small class="chat-names-note">${choice.note}</small>`}</li>`)}
     </ul>`}
   </div>`;
 }
