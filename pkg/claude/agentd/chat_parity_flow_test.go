@@ -168,6 +168,24 @@ func TestChatParity_Unfollow(t *testing.T) {
 
 	assert.Equal(t, http.StatusNotFound, h.call(chatEve, http.MethodPatch, "/v1/chat/threads", map[string]any{"thread": first.ID, "follow": false}).Code)
 	assert.Equal(t, http.StatusBadRequest, h.call(chatBob, http.MethodPatch, "/v1/chat/threads", map[string]any{"thread": first.ID}).Code)
+	// An edit tells nobody. One that names him anew is new for him, and he follows again.
+	_, _, rc = h.cli(chatBob, "unfollow", first.ID)
+	require.Zero(t, rc)
+	late := h.send(chatAnn, map[string]any{"thread": first.ID, "body": "look"})
+	edit := func(text string) {
+		t.Helper()
+		require.Equal(t, http.StatusOK, h.call(chatAnn, http.MethodPatch, "/v1/chat/posts", map[string]any{"post": late.ID, "body": text}).Code)
+	}
+	edit("look!")
+	assert.False(t, answer(chatAnn, "no"))
+	edit("@bob look")
+	assert.Contains(t, unread(), "1 for you")
+	assert.True(t, answer(chatAnn, "yes"))
+	_, _, rc = h.cli(chatBob, "unfollow", first.ID)
+	require.Zero(t, rc)
+	edit("@bob look here")
+	assert.False(t, answer(chatAnn, "he was named before"))
+
 	other := h.say(chatAnn, "not his")
 	_, errs, rc = h.cli(chatBob, "follow", other.ID)
 	assert.NotZero(t, rc)
