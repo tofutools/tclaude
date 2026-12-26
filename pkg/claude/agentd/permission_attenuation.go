@@ -433,16 +433,13 @@ func selfNumberShedRefused(w http.ResponseWriter, callerConvID string, target *r
 	if callerConvID == "" || target.Sentinel || target.Key != callerConvID {
 		return false
 	}
-	rows, err := db.ListAgentPermissionOverrideRowsForConv(callerConvID)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "io", "could not read your own permission overrides: "+err.Error())
-		return true
+	// Its own grant, else those of its groups, which one of its own takes the place of.
+	held := resolveEffectivePermissionVerdict(callerConvID, slug, false, false).standing()
+	if held.Resolution != permAllow || slices.Contains(held.ScopeJSON, "") {
+		return false
 	}
-	for _, row := range rows {
-		if row.Slug != slug || row.Effect != db.PermEffectGrant {
-			continue
-		}
-		own, err := permissionScopeForEval(row.ScopeJSON)
+	for _, raw := range held.ScopeJSON {
+		own, err := permissionScopeForEval(raw)
 		if err != nil || len(own[ScopeDimMax]) == 0 {
 			continue
 		}
@@ -453,7 +450,7 @@ func selfNumberShedRefused(w http.ResponseWriter, callerConvID string, target *r
 		}
 		if len(scope[ScopeDimMax]) == 0 || !permissionScopeCovers(without(scope), without(own)) {
 			writeError(w, http.StatusForbidden, "scope_not_attenuated", fmt.Sprintf(
-				"permission %q: your own grant has a number, %s, which must go on holding wherever it does now. Ask the operator to change it",
+				"permission %q: you are held to a number, %s, which must go on holding wherever it does now. Ask the operator to change it",
 				slug, permissionScopeDisplay(own)))
 			return true
 		}

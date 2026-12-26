@@ -336,11 +336,15 @@ func TestChatOwnLimit_IsNotShed(t *testing.T) {
 		require.NoError(t, db.AddAgentGroupOwner(g.ID, chatAnn, "test"))
 	}
 	grantScoped(t, h.f, chatAnn, agentd.PermPermissionsGrant, nil)
-	grantScoped(t, h.f, chatAnn, agentd.PermChatChannelsCreate, map[string]any{"max": []string{"3"}})
+	g, err := db.GetAgentGroupByName("alpha")
+	require.NoError(t, err)
+	require.NoError(t, db.ReplaceAgentGroupPermissionGrants(g.ID, []db.PermissionGrant{{Slug: agentd.PermChatChannelsCreate, Scope: `{"max":["3"]}`, ScopeSpecified: true}}, "test"))
 	grant := func(who, scope string) int {
 		return h.call(chatAnn, http.MethodPost, "/v1/permissions/grant", map[string]any{"target": who, "slug": agentd.PermChatChannelsCreate, "scope": json.RawMessage(scope)}).Code
 	}
-	assert.Equal(t, http.StatusForbidden, grant(chatAnn, `{"group":["beta"],"max":["3"]}`))
+	assert.Equal(t, http.StatusForbidden, grant(chatAnn, `{"group":["beta"],"max":["3"]}`), "a 3 from the group's grant")
+	grantScoped(t, h.f, chatAnn, agentd.PermChatChannelsCreate, map[string]any{"max": []string{"3"}})
+	assert.Equal(t, http.StatusForbidden, grant(chatAnn, `{"group":["beta"],"max":["3"]}`), "a 3 of her own")
 	assert.Equal(t, http.StatusOK, grant(chatBob, `{"group":["beta"],"max":["3"]}`), "to somebody else it is no more than they have")
 	assert.Equal(t, http.StatusForbidden, grant(chatBob, `{"group":["alpha"],"max":["9"]}`))
 	assert.Equal(t, http.StatusOK, grant(chatAnn, `{"max":["2"]}`), "a lower number everywhere")
