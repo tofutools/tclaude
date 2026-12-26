@@ -817,8 +817,8 @@ an amber number in the list: new posts for you, and threads that wait for you. A
 new question is both, and counts once.
 
 - A post's **Thread** button, or the line under it that counts the replies, opens
-  its thread. Esc closes it. With Config → **Chat** → **Click a post to open its thread**
-  a click anywhere on a post in a channel does too. Links, buttons, names, files and
+  its thread. Esc closes it. A click anywhere on a post in a channel does too; Config → **Chat** →
+  **Click a post to open its thread** turns that off. Links, buttons, names, files and
   options keep their own click, and marking text by dragging opens nothing. In the post whose
   thread is open a double-click marks a word.
 - A post says something: blanks, or names alone such as a bare `@lead`, are not sent. The field
