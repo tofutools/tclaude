@@ -91,13 +91,13 @@ func TestChatDone_IsReadForWhoDoesIt(t *testing.T) {
 	bob, err := db.AgentIDForConv(chatBob)
 	require.NoError(t, err)
 	h.setDone("", own.ID, true)
-	c, err := db.ListChatChannels(mustGroup(t, "alpha"), false)
+	post, err := db.GetChatPost(answer.ID)
 	require.NoError(t, err)
-	unread, err := db.ChatUnreadOf(bob, []string{c[0].ID})
+	unread, err := db.ChatUnreadOf(bob, []string{post.ChannelID})
 	require.NoError(t, err)
-	if assert.NotNil(t, unread[c[0].ID]) {
-		assert.Equal(t, 1, unread[c[0].ID].Named, "bob has not seen what names bob")
-		assert.Empty(t, unread[c[0].ID].Quiet)
+	if assert.NotNil(t, unread[post.ChannelID]) {
+		assert.Equal(t, 1, unread[post.ChannelID].Named, "bob has not seen what names bob")
+		assert.Empty(t, unread[post.ChannelID].Quiet)
 	}
 }
 
