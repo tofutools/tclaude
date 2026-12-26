@@ -205,6 +205,7 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 .chat-waiting-confirm { align-items: flex-start; border-left-color: var(--ui-success-line); }
 .chat-proposed-bare { grid-column: 1 / -1; margin-top: 6px; }
 .chat-waiting-did { grid-column: 1; }
+.chat-waiting-later { color: var(--ui-warn-text); }
 /* Several to confirm in one go: the button stays in sight over the rows one ticks. */
 .chat-confirms { position: sticky; top: -16px; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 30px; margin-bottom: 8px; padding: 8px 14px; border: 1px solid var(--chat-line); border-radius: 6px; color: var(--ui-muted); font-size: 13px; background: var(--ui-card-bg); }
 .chat-confirm-waits { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -268,8 +269,17 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 .chat-post-foot:has(.chat-thread-chip) { margin: 3px 0 2px; }
 .chat-post-foot:not(:has(button)) { display: none; }
 :is(.chat-post:hover, .chat-post:focus-within) .chat-post-foot { position: sticky; z-index: 1; bottom: 4px; }
+/* A post that is not sent yet: what it says stands where the real one has its buttons, so
+   that nothing moves as that takes its place. */
+.chat-post-sending .chat-text { opacity: .65; }
+.chat-post-foot:has(> .chat-sending) { display: flex; }
+.chat-sending { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--ui-muted); font-size: 12.5px; }
+.chat-sending .ui-btn { height: 20px; min-height: 0; padding-block: 0; line-height: 18px; }
 .chat-post-tools { display: flex; gap: 4px; border-radius: 6px; background: var(--ui-bg); opacity: 0; }
 :is(.chat-post:hover, .chat-post:focus-within) .chat-post-tools { opacity: 1; }
+/* A click on the post opens its thread: the button is for the keyboard and a screen reader. */
+.chat-tab[data-click-opens] .chat-post-reply:not(:focus-visible) { position: absolute; width: 1px; min-width: 0; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); }
+.chat-tab[data-click-opens] .chat-post-foot:not(:has(.chat-thread-chip, .chat-sending, button:not(.chat-post-reply))) { min-height: 0; margin: 0; }
 .chat-post-tools .ui-btn { height: 20px; min-height: 0; padding-block: 0; line-height: 18px; white-space: nowrap; }
 .chat-scroll-content { container-type: inline-size; }
 @container (max-width: 640px) {

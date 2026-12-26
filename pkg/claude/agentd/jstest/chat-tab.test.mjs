@@ -77,6 +77,21 @@ test('the list, the channel and a thread beside it', async (t) => {
   await mounted.unmount();
 });
 
+test('the number of open threads leads to those of this channel', async (t) => {
+  const { harness, said, settle, root, mounted } = await setup(t, { channel: { open_threads: 2 } });
+  const count = root.querySelector('.chat-open-threads');
+  assert.equal(count.textContent, '2 open threads');
+  await harness.act(() => count.click());
+  await settle();
+  const [{ selection, item }] = said.at(-1);
+  const { readThreads } = await harness.importDashboardModule('js/chat-tab-threads.js');
+  assert.equal(selection, 'threads');
+  assert.deepEqual(readThreads(item), { done: false, confirm: false, in: 'ch_1' });
+  const list = root.querySelector('.chat-threads');
+  assert.equal(getByRole(list, 'button', { name: 'Open' }).getAttribute('aria-pressed'), 'true');
+  await mounted.unmount();
+});
+
 test('a click that the browser should open elsewhere is left to it', async (t) => {
   const { harness, state, root, mounted } = await setup(t);
   const event = new harness.window.Event('click', { bubbles: true, cancelable: true });
@@ -799,7 +814,7 @@ test('the way to the first new post is asked for once, also when it is not there
   await mounted.unmount();
 });
 
-async function choosing(t, { choices, fail = '' }) {
+async function choosing(t, { choices, fail = '', wait = 3000 }) {
   const harness = await createPreactHarness(t);
   const { Choices, createPicks } = await harness.importDashboardModule('js/chat-tab-choices.js');
   const sent = [];
@@ -807,7 +822,7 @@ async function choosing(t, { choices, fail = '' }) {
   const trouble = { text: fail };
   const told = [];
   const picks = createPicks({
-    pick: async (what) => { sent.push(what); if (trouble.text) throw new Error(trouble.text); }, uuid: () => `key-${sent.length}`, notify: (text) => told.push(text),
+    pick: async (what) => { sent.push(what); if (trouble.text) throw new Error(trouble.text); return { id: 'po_b', seq: 9 }; }, wait: () => wait, uuid: () => `key-${sent.length}`, notify: (text) => told.push(text),
     timers: { setTimeout: (run) => { due.push(run); return due.length; }, clearTimeout: (id) => { due[id - 1] = null; } },
   });
   const post = harness.signals.signal({ id: 'po_q', version: 5, choices: { options: [{ label: 'Blue', description: 'as now' }, { label: 'Green' }], recommend: 2, can_pick: true, ...choices } });
@@ -851,6 +866,38 @@ test('a click picks after a moment in which it can be undone, and can be changed
   await later();
   assert.deepEqual([words, sent.length], [['po_q'], 2], 'words take the place of a pick that still waits');
   assert.equal(root.querySelectorAll('.chat-choice').length, 2);
+  await mounted.unmount();
+});
+
+test('a pick stands in its thread at once, until the real answer is there', async (t) => {
+  const { harness, picks, post, sent, trouble, click, later, mounted } = await choosing(t, { choices: { picked: [2] } });
+  const { sendingIn } = await harness.importDashboardModule('js/chat-tab-choices.js');
+  const shown = (posts = []) => sendingIn(picks, post.value, posts).map(({ body, seq, sending }) => [body, seq, sending.state, sending.error].filter(Boolean));
+  await click('Blue');
+  assert.deepEqual(shown([{ id: 'po_a', seq: 7 }]), [['Blue (was: Green)', 8, 'waits']], 'as the daemon will write it, and last');
+  assert.deepEqual(sendingIn(picks, { id: 'po_other' }, []), []);
+  await harness.act(() => sendingIn(picks, post.value, [])[0].sending.undo());
+  await later();
+  assert.deepEqual([shown(), sent.length], [[], 0]);
+  await click('Blue');
+  await later();
+  assert.deepEqual(shown([{ id: 'po_a', seq: 7 }]), [['Blue (was: Green)', 8, 'sent']], 'sent, and not read yet');
+  assert.deepEqual(shown([{ id: 'po_b', seq: 9 }]), []);
+  trouble.text = 'the thread is done';
+  await harness.act(() => { post.value = { ...post.value, version: 8, choices: { ...post.value.choices, picked: [1] } }; });
+  await click('Green');
+  await later();
+  assert.deepEqual(shown([{ id: 'po_b', seq: 9 }]), [['Green (was: Blue)', 10, 'failed', 'the thread is done']]);
+  await harness.act(() => { post.value = { ...post.value, version: 9 }; });
+  assert.deepEqual(shown([{ id: 'po_b', seq: 9 }]), [], 'the daemon’s word counts');
+  await mounted.unmount();
+});
+
+test('with no time to undo a pick is sent at once', async (t) => {
+  const { harness, sent, button, click, mounted } = await choosing(t, { wait: 0 });
+  await click('Blue');
+  await harness.act(async () => {});
+  assert.deepEqual([sent.length, button('Undo')], [1, undefined]);
   await mounted.unmount();
 });
 

@@ -816,9 +816,10 @@ themselves. The number on the tab, on the phone too, is everything with
 an amber number in the list: new posts for you, and threads that wait for you. A
 new question is both, and counts once.
 
-- A post's **Thread** button, or the line under it that counts the replies, opens
-  its thread. Esc closes it. A click anywhere on a post in a channel does too; Config → **Chat** →
-  **Click a post to open its thread** turns that off. Links, buttons, names, files and
+- A click anywhere on a post in a channel, or on the line under it that counts the replies, opens
+  its thread. Esc closes it. From the keyboard, Tab leads to the post's **Thread** button. Config →
+  **Chat** → **Click a post to open its thread** turns the click off, and then that button is there
+  for the mouse too. Links, buttons, names, files and
   options keep their own click, and marking text by dragging opens nothing. In the post whose
   thread is open a double-click marks a word.
 - A post says something: blanks, or names alone such as a bare `@lead`, are not sent. The field
@@ -835,9 +836,9 @@ new question is both, and counts once.
   takes it away.
 - Scrolled down in a thread, its first post stays at the top in short: who, when, and up to three
   lines of it. A click on it goes back up to the post, and a right-click opens its menu.
-- A question can have options: click one to pick it. For about five seconds **Undo** is
-  beside it, then it is sent as your answer in the thread; leaving the page sends it at
-  once. Until the thread is done you can pick another one, and the answer says what it was
+- A question can have options: click one to pick it. Your answer stands in the thread at
+  once, and for three seconds **Undo** takes it back; then it is sent. Leaving the page sends it
+  too. Config → **Chat** → **Time to undo** changes the time, and 0 sends at once. Until the thread is done you can pick another one, and the answer says what it was
   before. **Something else…** opens the thread's field, for an answer in words. In
   **Waiting for you** the options are there too.
 - Older posts load as you scroll up. While you read further up, new posts do not
@@ -861,8 +862,9 @@ new question is both, and counts once.
 - **Waiting for you**, above the channels, lists the open questions to you, the
   longest waiting first. Under them, **To confirm** has the threads of yours that somebody
   thinks are done, with **Confirm** and **Not yet**. From two on there are ticks, and a button that
-  confirms those with a tick, or all; also in *Threads* → **To confirm**. For a moment **Undo** takes
-  it back. One that changed or got an answer since you saw it stays, and the page says so.
+  confirms those with a tick, or all; also in *Threads* → **To confirm**. For as long as
+  with a picked option **Undo** takes it back. One that changed or got an answer since you saw it stays, and the page says so.
+  One with an answer after "done" shows it, and is confirmed only with a tick of its own.
   Last come those that wait for somebody else.
 - **Threads**, under it, lists the open threads, the newest answer first, those that are
   proposed as done (**To confirm**), or those marked done, the last one first; everywhere, or in one channel, where **☰ Threads** at the top

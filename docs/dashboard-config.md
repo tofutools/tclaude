@@ -254,8 +254,9 @@ options, see [Ask sandbox policy](ask.md#sandbox-policy).
 |---|---|---|---|
 | Chat | `features.chat` | off | The chat and its tab. Agents learn it from their skill, below |
 | Agents' skill | none: it acts at once | | Whether the agents have the chat's skill of this tclaude, and a button that installs it, also before the chat is on. The same as `tclaude setup --install-chat-skills`; only on the node itself |
-| Click a post to open its thread | `chat.click_opens_thread` | on | In a channel, a click anywhere on a post [opens its thread](chat.md#in-the-dashboard). A phone does so always, with a tap |
+| Click a post to open its thread | `chat.click_opens_thread` | on | In a channel, a click anywhere on a post [opens its thread](chat.md#in-the-dashboard). Off, a post has a **Thread** button. A phone does so always, with a tap |
 | Formatting while you type, on the phone too | `chat.format_on_phone` | off | The phone's field draws lists, code and bold [as you write them](chat.md#in-the-dashboard), as a computer's always does. Turn it off again if your keyboard leaves letters out in it; what is sent is the same |
+| Time to undo | `chat.undo_seconds` | 3 | For so many seconds a [picked option](chat.md#in-the-dashboard), or several threads confirmed in one go, can be undone before it is sent. 0 sends at once, with no Undo; 30 is the most |
 | Channels per group | `chat.max_channels` | 20 | Active channels of a group besides the main one |
 | Channels per agent | `chat.max_channels_per_agent` | 5 | Active channels that one agent can [have made](chat.md#how-many-channels-an-agent-can-make); 0 is only with a permission for it |
 

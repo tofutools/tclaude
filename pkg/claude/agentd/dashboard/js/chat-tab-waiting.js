@@ -8,7 +8,7 @@ import { useConfirms } from './chat-tab-confirms.js';
 import { Proposed } from './chat-tab-propose.js';
 import { AsyncLoadState } from './async-load-state.js';
 import { Avatar } from './chat-tab-posts.js';
-import { canPickIn, OPERATOR, postLine, postTitle, waitedFor, waitsForYou } from './chat-tab-model.js';
+import { authorName, canPickIn, OPERATOR, postLine, postTitle, waitedFor, waitsForYou } from './chat-tab-model.js';
 import { Button } from './ui-components.js';
 
 const html = htm.bind(h);
@@ -41,6 +41,7 @@ function ConfirmRow({ row, actions, several, onOpen }) {
     <${Avatar} post=${row.proposal || { author: row.proposed.by.id, author_name: row.proposed.by.name }} />
     <div class="chat-waiting-text"><div class="chat-waiting-title">${title}</div>
       ${row.proposal && html`<div class="chat-waiting-did">${postLine(row.proposal)}</div>`}
+      ${row.last && html`<div class="chat-waiting-did chat-waiting-later"><b>${row.last.author === OPERATOR ? 'You' : authorName(row.last)}:</b> ${postLine(row.last)}</div>`}
       <div class="chat-waiting-facts">${facts}</div>
       ${note && html`<div class="chat-confirm-note">${note}</div>`}
       ${!going && html`<${Proposed} bare thread=${row} id=${row.thread} actions=${actions} />`}</div>
