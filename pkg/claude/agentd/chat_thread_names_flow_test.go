@@ -53,17 +53,11 @@ func TestChatThreadName(t *testing.T) {
 	// Its words are found, with those of posts, the newest first and in pages.
 	h.say(chatAnn, "a cafe with a kettle")
 	h.say(chatAnn, "nothing")
-	found := func(q ...string) (posts []string) {
-		t.Helper()
-		for _, hit := range h.search("", append([]string{"messages", "1"}, q...)...).Hits {
-			posts = append(posts, hit.Post.Body)
-		}
-		return posts
-	}
-	assert.Equal(t, []string{"a cafe with a kettle", "red or blue?"}, found("q", "kettle cafe"))
-	assert.Equal(t, []string{"red or blue?"}, found("q", "café colo"), "a shorter beginning is a word")
-	assert.Equal(t, []string{"red or blue?"}, found("q", `"kettle in" colou`))
-	assert.Empty(t, found("q", `"in kettle"`))
+	found := func(q string) []string { return h.posts("", "q", q) }
+	assert.Equal(t, []string{"a cafe with a kettle", "red or blue?"}, found("kettle cafe"))
+	assert.Equal(t, []string{"red or blue?"}, found("café colo"), "a shorter beginning is a word")
+	assert.Equal(t, []string{"red or blue?"}, found(`"kettle in" colou`))
+	assert.Empty(t, found(`"in kettle"`))
 	assert.Equal(t, []string{"red or blue?"}, h.filtered("", main, url.Values{"q": {"colours"}}).texts())
 
 	rec := h.call(chatBob, http.MethodGet, "/v1/chat/refs?ids="+first.ID, nil)
