@@ -130,6 +130,33 @@ func TestMessageFiles_CountTogether(t *testing.T) {
 	assert.Equal(t, int64(2), h.storedFiles().AgentsFiles)
 }
 
+// Scenario: a file with cc counts for each recipient, also when the limit is checked. Its bytes
+// are there once, and the operator hears that when removing one.
+func TestMessageFiles_CountForEachRecipient(t *testing.T) {
+	h := newChatFileFlow(t)
+	h.f.HaveMember("alpha", chatEve)
+	path, data := bigFile(t, "film.mp4", "frame ")
+	t.Cleanup(agentd.SetAttachmentLimitsForTest(1<<30, 1<<30))
+	agentd.SetAttachmentLimitsForTest(int64(2*len(data))-1, 1<<30)
+	_, errs, rc := h.cli(chatAnn, "message", "bob", "look", "--cc", "eve", "--attach", path)
+	assert.NotZero(t, rc)
+	assert.Contains(t, errs, "quota is full")
+	assert.Empty(t, inboxOf(t, chatBob))
+
+	agentd.SetAttachmentLimitsForTest(int64(2*len(data)), 1<<30)
+	_, errs, rc = h.cli(chatAnn, "message", "bob", "look", "--cc", "eve", "--attach", path)
+	require.Zero(t, rc, errs)
+	files := h.storedFiles()
+	assert.Equal(t, int64(2*len(data)), files.AgentsBytes)
+	require.Len(t, files.Files, 2)
+	out, errs, rc := h.cli("", "stored-files", "rm", files.Files[0].ID)
+	require.Zero(t, rc, errs)
+	assert.Contains(t, out, "on another message or post")
+	out, errs, rc = h.cli("", "stored-files", "rm", files.Files[1].ID)
+	require.Zero(t, rc, errs)
+	assert.NotContains(t, out, "on another message or post")
+}
+
 // Scenario: the operator sees whose files there are and removes one. The message stays.
 // An agent does neither.
 func TestMessageFiles_TheOperatorRemovesOne(t *testing.T) {

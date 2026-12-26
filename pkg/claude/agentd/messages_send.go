@@ -564,6 +564,7 @@ func handleMultiRecipient(w http.ResponseWriter, r *http.Request, fromID, primar
 		resolved = append(resolved, resolvedCC{ConvID: ccConv, OriginalToConv: ccOriginal, Title: title, GroupID: ccGroupID})
 	}
 
+	req.files.copies = len(resolved)
 	if !storeMessageFiles(w, fromID, req.files, req.Attachments) {
 		return
 	}

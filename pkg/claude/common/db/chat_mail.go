@@ -15,8 +15,7 @@ import (
 
 // ChatMail is what is to be known of a post that is a message between agents.
 type ChatMail struct {
-	// Message: it was sent with `agent message` or `reply`, whose files have
-	// limits of their own and do not count for the chat's.
+	// Message: it was sent with `agent message` or `reply`.
 	Message bool `json:"message,omitempty"`
 	// AlsoTo are the other agents that the message went to.
 	AlsoTo []string `json:"also_to,omitempty"`

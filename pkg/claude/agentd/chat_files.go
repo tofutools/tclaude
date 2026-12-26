@@ -36,6 +36,10 @@ type chatPostFiles struct {
 	timedOut *atomic.Bool
 	// payload are the files of a reply that was sent as a message.
 	payload []proto.AttachmentPayload
+	// copies are the recipients beyond the first. Each has the files as its own, which count.
+	copies int
+	// announced is about how much the request says that it brings, at least.
+	announced int64
 	// token names an upload of the dashboard.
 	token string
 
@@ -62,7 +66,7 @@ func readChatPost(w http.ResponseWriter, r *http.Request, into any) (*chatPostFi
 // readWithFiles reads the first part of a request with files, of that name. The files are read
 // by store.
 func readWithFiles(w http.ResponseWriter, r *http.Request, name string, decode func(first io.Reader) bool) (*chatPostFiles, bool) {
-	files := &chatPostFiles{}
+	files := &chatPostFiles{announced: max(0, r.ContentLength-chatBodyMaxBytes-(64<<10))}
 	files.body = http.MaxBytesReader(w, r.Body, chatFilesMaxBytes)
 	r.Body = files.body
 	files.stop, files.timedOut = limitUploadTime(w, files.body)
@@ -125,7 +129,7 @@ func (f *chatPostFiles) store(w http.ResponseWriter, by chatCaller) bool {
 		}
 		chatFilesMu.Lock()
 		f.locked = true
-		if err := checkMessageFileQuota(by, size, len(f.payload)); err != nil {
+		if err := f.checkQuota(by, size, len(f.payload)); err != nil {
 			writeHumanMessageAttachmentQuotaError(w, err)
 			return false
 		}
@@ -143,8 +147,8 @@ func (f *chatPostFiles) store(w http.ResponseWriter, by chatCaller) bool {
 	if f.parts == nil {
 		return true
 	}
-	// Room for one more, before anything is written.
-	if err := checkMessageFileQuota(by, 0, 1); err != nil {
+	// Room for what is announced, before anything is written.
+	if err := f.checkQuota(by, f.announced, 1); err != nil {
 		writeHumanMessageAttachmentQuotaError(w, err)
 		return false
 	}
@@ -168,11 +172,16 @@ func (f *chatPostFiles) store(w http.ResponseWriter, by chatCaller) bool {
 	}
 	chatFilesMu.Lock()
 	f.locked = true
-	if err := checkMessageFileQuota(by, size, len(received)); err != nil {
+	if err := f.checkQuota(by, size, len(received)); err != nil {
 		writeHumanMessageAttachmentQuotaError(w, err)
 		return false
 	}
 	return true
+}
+
+// checkQuota is checkMessageFileQuota for the files of every recipient.
+func (f *chatPostFiles) checkQuota(by chatCaller, size int64, files int) error {
+	return checkMessageFileQuota(by, size*int64(1+f.copies), files*(1+f.copies))
 }
 
 // checkMessageFileQuota refuses files that would take the agents' files in messages and in the

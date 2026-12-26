@@ -623,7 +623,8 @@ together, and apart from those of notify-human. A file in a direct message, whic
 message and a post, counts once; to several recipients it counts for each. Your own files
 do not count, nor those from other machines. What is stored already stays, also when it is
 more than the limit: then only new files are refused. The same bytes (from 64 KiB) lie on
-the disk once, however often they are sent.
+the disk once, however often they are sent, and the space is free when the last goes.
+Files that an agent sends with a question about tasks count too.
 
 You see these files, the largest first, and remove one for good. Its message or post stays:
 

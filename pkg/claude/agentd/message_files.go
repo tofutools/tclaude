@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -155,10 +156,18 @@ func handleMessageFiles(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			setAuditDetail(r, f.Name+" of "+f.Agent)
+			info, statErr := os.Lstat(f.Path)
+			shared := statErr == nil && slices.ContainsFunc(files, func(o db.MessageFile) bool {
+				if o.Path == f.Path || o.Size != f.Size {
+					return false
+				}
+				other, err := os.Lstat(o.Path)
+				return err == nil && os.SameFile(info, other)
+			})
 			if os.Remove(f.Path) == nil {
 				_ = os.Remove(filepath.Dir(f.Path)) // only when empty
 			}
-			writeJSON(w, http.StatusOK, map[string]any{"removed": want, "name": f.Name, "size_bytes": f.Size})
+			writeJSON(w, http.StatusOK, map[string]any{"removed": want, "name": f.Name, "size_bytes": f.Size, "shared": shared})
 			return
 		}
 		writeError(w, http.StatusNotFound, "not_found", "no such stored file; `tclaude agent files ls` shows them")

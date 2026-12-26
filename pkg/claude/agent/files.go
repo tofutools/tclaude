@@ -109,11 +109,15 @@ func runFilesRm(p *filesRmParams, stdout, stderr io.Writer) int {
 		var out struct {
 			Name      string `json:"name"`
 			SizeBytes int64  `json:"size_bytes"`
+			Shared    bool   `json:"shared"`
 		}
 		if err := DaemonRequest(http.MethodDelete, "/v1/message-files?"+url.Values{"file": {id}}.Encode(), nil, &out, DaemonOpts{}); err != nil {
 			return chatFail(stderr, fmt.Errorf("%s: %w", id, err))
 		}
 		fmt.Fprintf(stdout, "Removed %s (%s).\n", chatLine(out.Name), humanBytes(int(out.SizeBytes)))
+		if out.Shared {
+			fmt.Fprintln(stdout, "  The same bytes are on another message or post; the disk has the space back when that file goes too.")
+		}
 	}
 	return rcOK
 }
