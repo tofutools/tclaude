@@ -87,6 +87,9 @@ func collectChatPosts(d *sql.DB, channelID string) (out []groupexport.ChatPost, 
 		if p.Pick != nil {
 			post.Pick = json.RawMessage(p.Pick.stored())
 		}
+		if p.IsEnded() {
+			post.Ended = &groupexport.ChatEnded{By: p.Ended.By, Why: p.Ended.Why, At: p.Ended.At}
+		}
 		out = append(out, post)
 	}
 	// What is of a post that came in between is left out with it.
@@ -230,6 +233,17 @@ func CheckGroupChat(chat *groupexport.Chat) error {
 				}
 				if err := choices.tidy(); err != nil {
 					return fmt.Errorf("post %s: %w", p.ID, err)
+				}
+			}
+			if p.Ended != nil {
+				if p.Asks == "" || p.Ended.By != p.Asks && p.Ended.By != p.Author {
+					return chatInvalid("post %s is a question that somebody else ended", p.ID)
+				}
+				if err := checkChatEndWhy(p.Ended.Why); err != nil {
+					return err
+				}
+				if err := checkChatTimes(p.Ended.At); err != nil {
+					return err
 				}
 			}
 			var pick *ChatPick
@@ -485,6 +499,7 @@ func (in *chatImport) post(channelID string, seq int, p groupexport.ChatPost) er
 	id := in.ids[p.ID]
 	var choices *ChatChoices
 	var pick *ChatPick
+	var ended *ChatQuestionEnd
 	title, body, mentions := "", "", []groupexport.ChatMention(nil)
 	if p.DeletedAt == "" {
 		// Cut and not refused: a live reply takes a subject of any length.
@@ -503,11 +518,14 @@ func (in *chatImport) post(channelID string, seq int, p groupexport.ChatPost) er
 		} else {
 			body = in.text(p.Body)
 		}
+		if p.Ended != nil {
+			ended = &ChatQuestionEnd{By: in.ids[p.Ended.By], Why: in.text(p.Ended.Why), At: p.Ended.At}
+		}
 		body = chatWithoutFiles(body, p.Files)
 	}
-	if _, err := in.tx.Exec(`INSERT INTO chat_posts (id, channel_id, seq, root_id, author, author_name, title, body, source, asks, choices, pick, version, created_at, edited_at, deleted_at)
-		VALUES (?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, channelID, seq, in.ids[p.Root], in.ids[p.Author], p.AuthorName, title, body,
-		p.Source, in.ids[p.Asks], choices.stored(), pick.stored(), seq,
+	if _, err := in.tx.Exec(`INSERT INTO chat_posts (id, channel_id, seq, root_id, author, author_name, title, body, source, asks, choices, pick, ended, version, created_at, edited_at, deleted_at)
+		VALUES (?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, channelID, seq, in.ids[p.Root], in.ids[p.Author], p.AuthorName, title, body,
+		p.Source, in.ids[p.Asks], choices.stored(), pick.stored(), ended.stored(), seq,
 		dbTimeText(p.CreatedAt), nullableDBTimeText(p.EditedAt), nullableDBTimeText(p.DeletedAt)); err != nil {
 		return err
 	}

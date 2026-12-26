@@ -7,9 +7,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { signal } from '@preact/signals';
 import { placeFor } from './chat-tab-place.js';
-import { canDelete, canEdit, canWrite, chatLocation, needsYou } from './chat-tab-model.js';
+import { canDelete, canEdit, canWrite, chatLocation, needsYou, OPERATOR } from './chat-tab-model.js';
 import { canPropose, proposing } from './chat-tab-propose.js';
 import { muteText } from './chat-tab-mute.js';
+import { ENDS } from './chat-tab-question.js';
 import { renaming } from './chat-tab-rename.js';
 import { creating, isThread, linking } from './chat-tab-tasks.js';
 import { useDismissablePopover } from './hover-popover.js';
@@ -58,6 +59,8 @@ export function postEntries({ post, channel, onThread, writing, actions, edit, r
       bar: { words: 'I think it’s done', sign: 'Done?', title: 'I think it’s done: whoever began it confirms, or says what is missing' } },
     writing && first && (there || post.state) && { key: 'done', icon: done ? '↺' : '✓', label: done ? 'Reopen' : 'Mark done', run: () => actions.setDone(post.id, !done),
       bar: onThread && { words: done ? 'Reopen' : 'Mark done', title: done ? 'Open the thread again' : 'Mark done: the post becomes one line here' } },
+    writing?.picks && there && post.question?.can_end && { key: 'end', icon: '⊘', label: post.author === OPERATOR ? 'Withdraw the question' : 'Not relevant any more', run: () => writing.picks.choose(post, ENDS) },
+    writing?.picks && there && post.question?.can_reopen && { key: 'ask-again', icon: '↺', label: 'Ask again', run: () => writing.picks.reopen(post) },
     channel && !channel.along && there && { key: 'unread', icon: '●', label: 'Mark unread', run: () => actions.markUnread(unread) },
   ], [
     writing && first && there && { key: 'task', icon: '☑', label: 'Link a task', run: withWhole((it) => { linking.value = it; }), bar: onThread && { words: 'Link a task', title: 'Link a task of the board' } },

@@ -1016,7 +1016,7 @@ func TestDashboardAssets_FeatureFlagsWired(t *testing.T) {
 			`id="cfg-steward-enabled"`, `steward.disabled`,
 			`id="cfg-feature-chat"`, `features.chat`, `chat.max_channels`, `chat.max_channels_per_agent`,
 			`id="cfg-chat-click-opens-thread"`, `chat.click_opens_thread`,
-			`id="cfg-chat-format-on-phone"`, `chat.format_on_phone`, `id="cfg-chat-undo-seconds"`, `chat.undo_seconds`,
+			`id="cfg-chat-format-on-phone"`, `chat.format_on_phone`, `id="cfg-chat-undo-seconds"`, `chat.undo_seconds`, `id="cfg-chat-smileys"`, `chat.smileys`,
 			`id="cfg-feature-groups-route-map"`, `features.groups_route_map`,
 			`id="cfg-feature-group-attachments"`, `features.group_attachments`,
 			`id="cfg-feature-terminal-command-palette-shortcut"`,

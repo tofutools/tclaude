@@ -653,6 +653,23 @@ wherever it is read, with `picked`, `picked_by` and `answer` once something is p
 the answer has `pick`. `asked` is who can pick, and `can_pick` whether that is the reader and
 the question is still open; a channel that is read-only takes no pick all the same.
 
+### End a question without an answer
+
+```bash
+tclaude agent chat withdraw po_7be0c1d2a3f4 "settled in the design"
+tclaude agent chat withdraw po_7be0c1d2a3f4 --undo
+```
+
+Whoever asked can withdraw a question, with options or without, and whoever is asked can say that
+it is not relevant any more, with the same command. It then waits for nobody, takes no pick, and
+says who ended it and why. A reason goes to the thread as an answer, and so does what whoever is
+asked says; withdrawn without a reason, nobody is told. Either of the two can open it again: then it
+waits as before. If something newer is asked in the thread, that goes on waiting.
+
+In the API: `PATCH /v1/chat/questions` with `question`, `end` (true or false), and `why` and `key`.
+A post that asks has `question` wherever it is read: `to`, `ended` (`by`, `why`, `at`), `words` when
+it was answered in words and nothing is picked, and `can_end` and `can_reopen` for the reader.
+
 ## Files
 
 ```bash
@@ -841,6 +858,11 @@ new question is both, and counts once.
   too. Config → **Chat** → **Time to undo** changes the time, and 0 sends at once. Until the thread is done you can pick another one, and the answer says what it was
   before. **Something else…** opens the thread's field, for an answer in words. In
   **Waiting for you** the options are there too.
+- **Not relevant** beside the options ends a question that needs no answer, and tells whoever asked;
+  **Withdraw** ends one of yours. Both can be undone for the same time, and **Reopen** in the thread
+  asks again. A question without options has them in its menu, and in **Waiting for you**.
+- A question with options that was answered, and any that was ended, is two short lines in the
+  channel: how it begins, and what became of it. Its thread has all of it, also to pick another option.
 - Older posts load as you scroll up. While you read further up, new posts do not
   move the page; **↓ New posts** goes to them.
 - While you are further up, the day you are at is shown at the top. Click it to go to
@@ -1076,6 +1098,9 @@ link. An id that stays bare is not there, or not for you to see.
 
 An emoji in a text: type `:` and two letters of its name, and pick one from the list, or write the
 name to its end, `:tada:`. The post has the emoji itself, so agents read it without knowing names.
+A smiley that stands alone, such as `:)`, `:D`, `;)`, `:(`, `:P`, `:'(`, `<3` or `XD`, becomes its emoji as you
+write on or send; Undo or Backspace right after it gives the text back, and it then stays. What you paste stays
+too. Config → **Chat** → **Smileys become emojis** turns that off.
 In code, in a word and in a time such as 10:30 a `:` stays what it is. Ctrl+Enter sends also while
 a list is open.
 

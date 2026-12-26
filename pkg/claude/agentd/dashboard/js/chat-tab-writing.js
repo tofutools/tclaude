@@ -5,6 +5,7 @@ import { useEffect, useMemo } from 'preact/hooks';
 import { createAbsent, placeOf } from './chat-tab-absent.js';
 import { createPicks, UNDO_MS } from './chat-tab-choices.js';
 import { createConfirms } from './chat-tab-confirms.js';
+import { smileysOn } from './chat-tab-emoji-text.js';
 import { createDrafts } from './chat-tab-drafts.js';
 import { directWith, isDirect, peopleOf } from './chat-tab-model.js';
 import { createMailboxes, mailboxText, useMailboxes } from './chat-tab-mailboxes.js';
@@ -21,7 +22,7 @@ export function useChatWriting({ state, snapshot, actions, drafts: own = null, n
   const absent = useMemo(() => (actions.absent ? createAbsent({ run: actions.absent(() => state.channel.peek()), place: () => placeOf(state.channel.peek()) }) : null), []);
   const mailboxes = useMemo(() => (actions.mailboxes ? createMailboxes({ mailboxes: actions.mailboxes }) : null), []);
   const wait = () => { const seconds = snapshot.peek()?.chat?.undo_seconds; return seconds === undefined ? UNDO_MS : seconds * 1000; };
-  const picks = useMemo(() => (actions.pick ? createPicks({ pick: actions.pick, notify: actions.notify, wait }) : null), []);
+  const picks = useMemo(() => (actions.pick ? createPicks({ pick: actions.pick, end: actions.endQuestion, notify: actions.notify, wait }) : null), []);
   const confirms = useMemo(() => (actions.confirmSeen ? createConfirms({ confirm: actions.confirmSeen, refresh: actions.refresh, notify: actions.notify, wait }) : null), []);
   const reactions = useMemo(() => (actions.react ? createReactions({ react: actions.react, notify: actions.notify }) : null), []);
   // Whoever leaves the page has picked, and confirmed.
@@ -38,6 +39,8 @@ export function useChatWriting({ state, snapshot, actions, drafts: own = null, n
       flush();
     };
   }, []);
+  const smileys = snapshot.value?.chat?.smileys !== false;
+  useEffect(() => { smileysOn.value = smileys; }, [smileys]);
   const agents = snapshot.value?.agents || [];
   const online = new Set(agents.filter((agent) => agent.online).map((agent) => agent.agent_id));
   const channel = state.channel.value;

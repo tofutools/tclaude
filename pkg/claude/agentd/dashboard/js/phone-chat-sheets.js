@@ -69,13 +69,14 @@ function EditSheet({ post, channel, snapshot, people, names, absent, actions, cl
   useEffect(() => { box.current?.focus(); }, []);
   const guard = useDraftGuard(postText(text) !== wordsOf(post), busy, () => box.current);
   const save = async () => {
-    if (postText(text) === wordsOf(post)) { close(); return; }
-    const nothing = !post.files?.length && !post.pick && nothingIn(text, people.map(({ name }) => name));
+    const final = box.current?.final(text) ?? text;
+    if (postText(final) === wordsOf(post)) { close(); return; }
+    const nothing = !post.files?.length && !post.pick && nothingIn(final, people.map(({ name }) => name));
     if (nothing) { refusal.refuse(nothing); box.current?.focus(); return; }
     setBusy(true);
     setError('');
     try {
-      const answer = await actions.edit(post, postText(text));
+      const answer = await actions.edit(post, postText(final));
       absent?.sent(post.id, answer);
       close();
     } catch (cause) {

@@ -26,7 +26,7 @@ var (
 	// ErrChatNotAsked: somebody else is asked.
 	ErrChatNotAsked = errors.New("only the one who is asked can pick an option")
 	// ErrChatChoiceClosed: there is no question to pick for, or not that one any more.
-	ErrChatChoiceClosed = errors.New("the thread has no open question with options: it is done, or something else was asked since")
+	ErrChatChoiceClosed = errors.New("the thread has no open question with options: it is done, the question was ended, or something else was asked since")
 	// ErrChatPickMeanwhile: two picks at once.
 	ErrChatPickMeanwhile = errors.New("something else was picked at the same moment; look at the question and pick again")
 )
@@ -201,7 +201,7 @@ func chatOpenQuestion(q taskTx, root string) (*ChatPost, error) {
 	if err != nil {
 		return nil, err
 	}
-	if asked.Choices == nil || !asked.DeletedAt.IsZero() {
+	if asked.Choices == nil || !asked.DeletedAt.IsZero() || asked.IsEnded() {
 		return nil, nil
 	}
 	return asked, nil
@@ -217,26 +217,21 @@ func chatPickedOf(q taskTx, question *ChatPost) (*ChatPost, error) {
 	return answer, err
 }
 
-// ChatChoiceState says how it stands with a question that has options: the answer whose
-// pick counts, or nil, and whether a pick is taken now.
-func ChatChoiceState(question *ChatPost) (answer *ChatPost, open bool, err error) {
-	d, err := Open()
-	if err != nil {
-		return nil, false, err
-	}
-	if answer, err = chatPickedOf(d, question); err != nil {
-		return nil, false, err
-	}
-	asked, err := chatOpenQuestion(d, question.Thread())
-	return answer, err == nil && asked != nil && asked.ID == question.ID, err
-}
-
-// chatChoicesChangedTx raises the version of the thread's questions with options, whose
+// chatChoicesChangedTx raises the version of the thread's questions, whose
 // state follows from the thread, so that a reader of changes gets them again.
 func chatChoicesChangedTx(tx *sql.Tx, root string, version int64) error {
-	if _, err := tx.Exec(`UPDATE chat_posts SET version = ? WHERE id = ? AND choices <> ''`, version, root); err != nil {
+	if _, err := tx.Exec(`UPDATE chat_posts SET version = ? WHERE id = ? AND asks <> ''`, version, root); err != nil {
 		return err
 	}
-	_, err := tx.Exec(`UPDATE chat_posts SET version = ? WHERE root_id = ? AND asks <> '' AND choices <> ''`, version, root)
+	_, err := tx.Exec(`UPDATE chat_posts SET version = ? WHERE root_id = ? AND asks <> ''`, version, root)
+	return err
+}
+
+// chatWordsTx is chatChoicesChangedTx for the questions that whom they ask answers.
+func chatWordsTx(tx *sql.Tx, root, author string, version int64) error {
+	if _, err := tx.Exec(`UPDATE chat_posts SET version = ? WHERE id = ? AND asks = ?`, version, root, author); err != nil {
+		return err
+	}
+	_, err := tx.Exec(`UPDATE chat_posts SET version = ? WHERE root_id = ? AND asks <> '' AND asks = ?`, version, root, author)
 	return err
 }
