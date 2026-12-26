@@ -425,6 +425,42 @@ func selfScopeShedRefused(w http.ResponseWriter, callerConvID string, target *re
 	return false
 }
 
+// selfNumberShedRefused is selfScopeShedRefused for a grant that takes the place of one with
+// a number: narrowed to one group, the number would no longer hold in the others, where
+// ownership or membership gives the right without it. attenuation has seen that the new
+// number is no higher.
+func selfNumberShedRefused(w http.ResponseWriter, callerConvID string, target *resolvedTarget, slug string, scope PermissionScope) bool {
+	if callerConvID == "" || target.Sentinel || target.Key != callerConvID {
+		return false
+	}
+	rows, err := db.ListAgentPermissionOverrideRowsForConv(callerConvID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "io", "could not read your own permission overrides: "+err.Error())
+		return true
+	}
+	for _, row := range rows {
+		if row.Slug != slug || row.Effect != db.PermEffectGrant {
+			continue
+		}
+		own, err := permissionScopeForEval(row.ScopeJSON)
+		if err != nil || len(own[ScopeDimMax]) == 0 {
+			continue
+		}
+		without := func(s PermissionScope) PermissionScope {
+			s = clonePermissionScope(s)
+			delete(s, ScopeDimMax)
+			return s
+		}
+		if len(scope[ScopeDimMax]) == 0 || !permissionScopeCovers(without(scope), without(own)) {
+			writeError(w, http.StatusForbidden, "scope_not_attenuated", fmt.Sprintf(
+				"permission %q: your own grant has a number, %s, which must go on holding wherever it does now. Ask the operator to change it",
+				slug, permissionScopeDisplay(own)))
+			return true
+		}
+	}
+	return false
+}
+
 // normalizeBlueprintGrants validates a default-grant list authored on a role
 // or a template agent, and returns it canonicalized. It is the list twin of
 // normalizeSpawnPermissionOverrides and the same boundary: every slug must be

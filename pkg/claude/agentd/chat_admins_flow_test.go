@@ -210,6 +210,13 @@ func TestChatInvitations(t *testing.T) {
 	assert.Equal(t, http.StatusOK, h.call(chatAnn, http.MethodDelete, "/v1/chat/invitations?"+q, nil).Code)
 	assert.Equal(t, http.StatusNotFound, h.answer(chatCat, "plans", true))
 
+	// By an admin who may message her no longer.
+	require.NoError(t, db.SetAgentPermissionOverride(chatAnn, agentd.PermMessageDirect, db.PermEffectGrant, "test"))
+	require.Equal(t, http.StatusOK, h.ask(chatAnn, "ch:plans", "eve"))
+	require.NoError(t, db.SetAgentPermissionOverride(chatAnn, agentd.PermMessageDirect, db.PermEffectDeny, "test"))
+	assert.Equal(t, http.StatusConflict, h.answer(chatEve, "plans", true))
+	assert.Empty(t, h.pending("ch:alpha/plans"))
+
 	// From outside the group: Eve is a guest once she joins.
 	assert.Equal(t, http.StatusForbidden, h.ask(chatAnn, "ch:plans", "eve"), "Ann may not message Eve")
 	require.Equal(t, http.StatusOK, h.ask("", "ch:alpha/plans", "eve"))
@@ -317,6 +324,26 @@ func TestChatOwnLimit_IsNotHandedOnHigher(t *testing.T) {
 			assert.Equal(t, code, rec.Code, scope+rec.Body.String())
 		}
 	}
+}
+
+// Scenario: an owner of two groups with a 3 for both cannot narrow their own grant to one,
+// after which the 3 would hold no longer in the other.
+func TestChatOwnLimit_IsNotShed(t *testing.T) {
+	h := newChatFlow(t)
+	for _, group := range []string{"alpha", "beta"} {
+		g, err := db.GetAgentGroupByName(group)
+		require.NoError(t, err)
+		require.NoError(t, db.AddAgentGroupOwner(g.ID, chatAnn, "test"))
+	}
+	grantScoped(t, h.f, chatAnn, agentd.PermPermissionsGrant, nil)
+	grantScoped(t, h.f, chatAnn, agentd.PermChatChannelsCreate, map[string]any{"max": []string{"3"}})
+	grant := func(who, scope string) int {
+		return h.call(chatAnn, http.MethodPost, "/v1/permissions/grant", map[string]any{"target": who, "slug": agentd.PermChatChannelsCreate, "scope": json.RawMessage(scope)}).Code
+	}
+	assert.Equal(t, http.StatusForbidden, grant(chatAnn, `{"group":["beta"],"max":["3"]}`))
+	assert.Equal(t, http.StatusOK, grant(chatBob, `{"group":["beta"],"max":["3"]}`), "to somebody else it is no more than they have")
+	assert.Equal(t, http.StatusForbidden, grant(chatBob, `{"group":["alpha"],"max":["9"]}`))
+	assert.Equal(t, http.StatusOK, grant(chatAnn, `{"max":["2"]}`), "a lower number everywhere")
 }
 
 // Scenario: the page reads who is in a channel again when members_version went up, and only

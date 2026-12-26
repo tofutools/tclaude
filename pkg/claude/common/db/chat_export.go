@@ -196,9 +196,6 @@ func CheckGroupChat(chat *groupexport.Chat) error {
 					return fmt.Errorf("post %s: %w", p.ID, err)
 				}
 			}
-			if len(p.Title) > ChatPostMaxBytes || strings.ContainsRune(p.Title, 0) {
-				return chatInvalid("the title of post %s is no title", p.ID)
-			}
 			if err := checkChatTimes(p.CreatedAt, p.EditedAt, p.DeletedAt, p.DoneAt); err != nil {
 				return err
 			}
@@ -461,7 +458,8 @@ func (in *chatImport) post(channelID string, seq int, p groupexport.ChatPost) er
 	var pick *ChatPick
 	title, body, mentions := "", "", []groupexport.ChatMention(nil)
 	if p.DeletedAt == "" {
-		title, mentions = in.text(p.Title), p.Mentions
+		// Cut and not refused: a live reply takes a subject of any length.
+		title, mentions = truncateUTF8(in.text(p.Title), ChatPostMaxBytes), p.Mentions
 		if len(p.Choices) > 0 {
 			if err := json.Unmarshal(p.Choices, &choices); err != nil {
 				return err

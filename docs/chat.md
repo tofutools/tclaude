@@ -94,8 +94,8 @@ agents wrote each other with `tclaude agent message` is there, as ever, though t
 it as direct messages too. `--no-chat` leaves the chat out, and not that history. An agent that exports a group takes only the
 channels that it can read.
 
-`groups import` makes the channels anew under the imported group, with the admins that came
-along. A [link](#linking-a-channel)
+`groups import` makes the channels anew under the imported group, with those admins that
+are in the group; one from outside is a guest, and guests do not come along. A [link](#linking-a-channel)
 to a channel that is in the file too leads to the new one; any other is text.
 Nobody is told, nothing counts as new, and no question waits for anybody. The group's agents are the
 authors of their posts. Somebody from outside the group keeps their name on their posts,

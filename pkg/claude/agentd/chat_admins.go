@@ -139,19 +139,47 @@ func chatInvitationVoid(i db.ChatInvitation, c *db.ChatChannel) (string, error) 
 	if chatDenied(httpRequestAsAgent(conv), by, PermChatRead, chatContext(c)) {
 		return "a deny of " + PermChatRead + " covers the channel", nil
 	}
-	if !i.Guest {
-		if in, err := chatInGroup(by, c.GroupID); err != nil {
-			return "", err
-		} else if !in {
-			return "it was for a member of the group", nil
-		}
+	in, err := chatInGroup(by, c.GroupID)
+	if err != nil {
+		return "", err
+	}
+	if !i.Guest && !in {
+		return "it was for a member of the group", nil
 	}
 	if may, err := chatMayManage(i.InvitedBy, c); err != nil {
 		return "", err
 	} else if !may {
 		return "whoever sent it may not invite any more", nil
 	}
+	if may, err := chatMayAsk(i.InvitedBy, conv, in, c); err != nil {
+		return "", err
+	} else if !may {
+		return "whoever sent it may not message the agent any more", nil
+	}
 	return "", nil
+}
+
+// chatMayAsk reports whether an inviter who is not calling may message the agent, which
+// takes nothing when both are of the channel's group. It uses up nothing.
+func chatMayAsk(inviter, conv string, inGroup bool, c *db.ChatChannel) (bool, error) {
+	if inviter == db.ChatOperator {
+		return true, nil
+	}
+	from, err := db.CurrentConvForAgent(inviter)
+	if err != nil || from == "" {
+		return false, err
+	}
+	if inGroup {
+		if together, err := chatInGroup(chatCaller{Conv: from, ID: inviter}, c.GroupID); err != nil || together {
+			return together, err
+		}
+	}
+	if via, _, err := db.CanSenderReachTarget(from, conv); err != nil {
+		return false, err
+	} else if via != nil {
+		return !via.IsArchived(), nil
+	}
+	return contextFreeResolution(resolvePermissionVerdictForRequest(httpRequestAsAgent(from), from, PermMessageDirect)) == permAllow, nil
 }
 
 // chatPending lists who is invited to the channel and has not answered.
@@ -319,7 +347,9 @@ func handleChatInvitationAnswer(w http.ResponseWriter, r *http.Request, by chatC
 		writeChatMember(w, i.c, by.ID, changed)
 		return
 	}
-	i.Guest = !in
+	// Never a guest by an invitation for one of the group, who may have left it just now:
+	// such a member is in the channel only while in the group.
+	i.Guest = i.Guest && !in
 	changed, err := db.AcceptChatInvitation(i.ChatInvitation)
 	if err != nil {
 		writeChatError(w, err)

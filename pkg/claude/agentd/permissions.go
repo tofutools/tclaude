@@ -2051,6 +2051,9 @@ func handlePermissionsGrant(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "scope_not_attenuated", err.Error())
 		return
 	}
+	if selfNumberShedRefused(w, granter, target, body.Slug, scope) {
+		return
+	}
 	resp := permissionsMutateResp{Target: body.Target, Slug: body.Slug, Effect: db.PermEffectGrant, Scope: scope}
 	if len(scope[ScopeDimPeer]) != 0 && agentPeerViewDestructive(body.Slug) {
 		resp.Warnings = append(resp.Warnings, agentPeerViewDestructiveWarning(body.Slug, strings.Join(scope[ScopeDimPeer], ", ")))
