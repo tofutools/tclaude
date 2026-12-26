@@ -443,10 +443,9 @@ target's pane — is only a best-effort notifier on top. For an online
 target, the nudge worker resolves the target's current generation, waits
 while the pane's input is blocked (a nudge is never injected into a
 permission prompt), retries transient tmux failures, and picks inline
-versus pointer delivery. For an offline target, notification attempts for
-regular messages are discarded — no burst of stale nudges on resume — while
-the unread inbox row stays durable; lifecycle, process, and scheduler
-nudges stay queued instead.
+versus pointer delivery. For an offline target nothing is attempted: its messages
+wait, and when it starts it gets one [summary](#one-notice-at-a-time) of them, not a
+burst. An agent that starts with unread mail therefore begins a turn by itself.
 
 Short printable bodies (up to `agent.message_inline_max_chars`, default
 2000 runes) are delivered inline in the nudge and their inbox copy marked

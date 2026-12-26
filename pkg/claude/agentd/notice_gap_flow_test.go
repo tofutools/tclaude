@@ -499,3 +499,34 @@ func TestNoticeGap_SeveralFromTheOperator(t *testing.T) {
 	assert.Contains(t, got[2], "[system: 2 messages wait for you")
 	assert.Contains(t, got[2], "the operator: \"two\"")
 }
+
+// Scenario: three messages come while the agent is offline. When it is back they are one
+// summary, once: a second start without new mail says nothing.
+func TestNoticeGap_MailWhileOffline(t *testing.T) {
+	g := newGapFlow(t)
+	start := func() {
+		t.Helper()
+		g.HaveAliveSession(urRecipient, urLabel, urTmux, g.TestCwd("work"))
+		agentd.ForgetDeliveryStateForTest()
+		agentd.RunReaperTickForTest(time.Now())
+		agentd.WaitForBackgroundForTest()
+	}
+	g.MarkOffline(urTmux)
+	for _, text := range []string{"one", "two", "three"} {
+		m := g.message(g.send(text))
+		assert.True(t, m.NudgeDiscardedAt.IsZero())
+		assert.True(t, m.DeliveredAt.IsZero())
+		assert.Zero(t, m.NudgeAttempts, "nothing is tried")
+	}
+	require.Empty(t, g.notices())
+	assert.Zero(t, g.timers())
+
+	start()
+	got := g.notices()
+	require.Len(t, got, 1)
+	assert.Contains(t, got[0], "[system: 3 messages wait for you")
+	g.MarkOffline(urTmux)
+	start()
+	g.pass(time.Minute)
+	assert.Len(t, g.notices(), 1)
+}

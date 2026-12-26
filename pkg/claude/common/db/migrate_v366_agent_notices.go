@@ -20,12 +20,6 @@ func migrateV365toV366(d *sql.DB) error {
 ) STRICT, WITHOUT ROWID`); err != nil {
 		return err
 	}
-	// Messages that came while the agent was online and could not be sent yet.
-	if _, err := tx.Exec(`CREATE TABLE agent_messages_held (
-	message_id INTEGER PRIMARY KEY REFERENCES agent_messages(id) ON DELETE CASCADE
-) STRICT`); err != nil {
-		return err
-	}
 	if _, err := tx.Exec(`UPDATE schema_version SET version = 366`); err != nil {
 		return err
 	}

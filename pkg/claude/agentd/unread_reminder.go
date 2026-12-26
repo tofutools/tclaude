@@ -216,7 +216,7 @@ func runUnreadReminderTickWith(now time.Time, st *unreadReminderState) {
 func sendUnreadReminder(conv string, sess *db.SessionRow, list []*db.AgentMessage, now time.Time) bool {
 	unlock := lockNotices(conv)
 	defer unlock()
-	if anything, taken := noticeWaits(conv, sess.Status, noticeNow()); anything || taken {
+	if anything, taken := noticeWaits(conv, sess, noticeNow()); anything || taken {
 		return false
 	}
 	newest, gap := list[len(list)-1].ID, noticeGap() > 0

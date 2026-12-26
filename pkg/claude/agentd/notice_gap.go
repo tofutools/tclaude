@@ -69,14 +69,14 @@ func wakeQueueLater(convID, label string, d time.Duration, urgent bool) {
 			}
 		}
 		if gap := noticeGap(); gap > 0 && !urgent {
-			status := ""
+			var sess *db.SessionRow
 			if rows, err := db.FindSessionsByConvID(conv); err == nil && len(rows) > 0 {
-				status = rows[0].Status
+				sess = rows[0]
 			}
-			if status == session.StatusExited {
+			if sess != nil && sess.Status == session.StatusExited {
 				return // the reaper sees when it is back
 			}
-			if _, taken := noticeWaits(conv, status, noticeNow()); taken {
+			if _, taken := noticeWaits(conv, sess, noticeNow()); taken {
 				wakeQueueLater(conv, label, gap, false)
 				return
 			}
@@ -127,7 +127,7 @@ func lockNotices(convID string) (unlock func()) {
 
 // noticeWaits says whether the next notice has to wait: anything at all, and one that
 // also waits until the last was taken. The caller holds lockNotices.
-func noticeWaits(convID, status string, now time.Time) (any, taken bool) {
+func noticeWaits(convID string, sess *db.SessionRow, now time.Time) (any, taken bool) {
 	gap := noticeGap()
 	if gap == 0 {
 		return false, false
@@ -149,7 +149,11 @@ func noticeWaits(convID, status string, now time.Time) (any, taken bool) {
 	if since < gap {
 		return true, true
 	}
-	if !last.TakenAt.IsZero() || noticeAtRest(status) {
+	if !last.TakenAt.IsZero() {
+		return false, false
+	}
+	if sess != nil && (noticeAtRest(sess.Status) || sess.CreatedAt.After(last.SentAt)) {
+		// It does nothing, or was started again since: what was not taken is lost.
 		return false, false
 	}
 	limit := noticeUnmarkedMax
