@@ -68,7 +68,8 @@
 :root[data-layout="phone"] .phone-chat .chat-notices-toggle { min-height: 36px; font-size: 14px; }
 /* A post's own buttons are in its menu. They stay there for a screen reader and
    the keyboard, which cannot touch and hold. */
-:root[data-layout="phone"] .phone-chat .chat-post-tools:not(:focus-within) { width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+:root[data-layout="phone"] .phone-chat .chat-post-foot:not(:has(.chat-thread-chip)) { min-height: 0; margin: 0; }
+:root[data-layout="phone"] .phone-chat .chat-post-tools:not(:focus-within) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* An agent that is offline, and what waits for it: over a direct message, at
    the field, and under a post whose agents can be started. */

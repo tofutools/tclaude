@@ -807,6 +807,9 @@ new question is both, and counts once.
   its thread. Esc closes it. With Config → **Chat** → **Click a post to open its thread**
   a click anywhere on a post in a channel does too. Links, buttons, names, files and
   options keep their own click, and marking text or double-clicking a word opens nothing.
+- With the pointer on a post its buttons are on its bottom line, right after the replies: react,
+  *Edit*, *Delete*, *Mark done* and so on. On a long post they stay at the end of what is in view,
+  and in a narrow pane they are signs.
 - A question can have options: click one to pick it. For about five seconds **Undo** is
   beside it, then it is sent as your answer in the thread; leaving the page sends it at
   once. Until the thread is done you can pick another one, and the answer says what it was
@@ -818,8 +821,9 @@ new question is both, and counts once.
   another day: to its first post, or the next one after it.
 - A thread with new answers for you opens at the first of them, and loads the rest as you
   scroll down. **↓ To the newest** goes to the end at once.
-- A channel with something new since you last had it open is bold, also when it is
-  an answer in a thread. An amber number counts the new posts for you: those that name
+- A channel's name is bright and bold when something is new there since you last had it
+  open, also when it is an answer in a thread. The one that is open is marked by its
+  background only. An amber number counts the new posts for you: those that name
   or ask you, and answers in a thread that you began or wrote in. For an answer it stays
   until you open its thread. The same in every browser. In a thread that you marked done
   only what names you counts, and of automatic notices too.
@@ -1042,7 +1046,7 @@ it. On the phone *Link a task* is in the post's menu too.
 
 **＋ New task** makes one from the thread, on the board of the channel's group: its title is the
 post's first line, its brief the post with a link back, and it is on the thread at once. In a
-channel in no group you pick the board first. On the phone it goes to the ideas. The other way,
+channel in no group you pick the board first. On the phone only the title is asked for. The other way,
 a task's form on the board names its threads under *Chat*, and opens them.
 
 ### Muting in the dashboard
