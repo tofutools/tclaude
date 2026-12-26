@@ -83,7 +83,8 @@ func Cmd() *cobra.Command {
 			"The --install-* flags add optional extras on top of the baseline (they do not " +
 			"replace it): --install-agent-skills, --install-chat-skills, --install-proxy-skills, --install-utility-skills, " +
 			"--install-default-agent-permissions, --install-sandbox-hardening, --install-resume-threshold-override. " +
-			"--install-all enables every standard extra; proxy and utility skills remain explicit opt-in.\n\n" +
+			"--install-all enables every standard extra; proxy and utility skills remain explicit opt-in, " +
+			"and the chat's skill is included only while the chat is on, or where it is installed already.\n\n" +
 			"Use --all-harnesses to also prepare hooks for harnesses whose CLIs are not installed, " +
 			"creating missing configuration directories. This is not implied by --install-all.",
 		ParamEnrich: common.DefaultParamEnricher(),
@@ -770,7 +771,9 @@ func refreshChatSkills() error {
 	if err != nil || !cfg.ChatEnabled() {
 		state, err := agent.ChatSkillState()
 		if err != nil {
-			return fmt.Errorf("look for the chat skill: %w", err)
+			// The chat is off: this must not keep the other extras from being installed.
+			fmt.Printf("⚠ Left the chat's skill as it is: %v\n", err)
+			return nil
 		}
 		if state == agent.ChatSkillMissing {
 			fmt.Println("  Left out the chat's skill, as the chat is off: `tclaude setup --install-chat-skills` installs it.")

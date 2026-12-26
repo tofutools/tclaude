@@ -10,6 +10,7 @@ import htm from 'htm';
 import { Button } from './ui-components.js';
 import { requestJSON } from './request-json.js';
 import { configAccess, configPeerTarget, remoteAccess } from './config-access.js';
+import { dashboardState } from './snapshot-store.js';
 
 const html = htm.bind(h);
 
@@ -26,19 +27,28 @@ const STATES = {
 // answer), paths of the last install, error, and busy while it installs.
 export const chatSkill = signal({ state: '', paths: [], error: '', busy: false });
 
-const elsewhere = () => remoteAccess(configAccess.value) || !!configPeerTarget();
+// elsewhere: the form is another node's, on its own page (known before its config is read)
+// or in a fused view. Nothing that is known of this node is shown there.
+const elsewhere = () => !!globalThis.__tclaudeRemoteNode?.id || remoteAccess(configAccess.value) || !!configPeerTarget();
+
+// Each read and install takes a number, and only the newest may say what is so.
+let newest = 0;
 
 export async function readChatSkill(fetchImpl) {
+  if (chatSkill.value.busy) return;
+  const mine = ++newest;
   try {
     const { state } = await requestJSON(CHAT_SKILL_URL, { fetchImpl });
-    if (!chatSkill.value.busy) chatSkill.value = { ...chatSkill.value, state, error: '' };
+    if (mine !== newest) return;
+    chatSkill.value = { state, paths: state === 'installed' ? chatSkill.value.paths : [], error: '', busy: false };
   } catch (error) {
-    if (!chatSkill.value.busy) chatSkill.value = { ...chatSkill.value, error: error.message };
+    if (mine === newest) chatSkill.value = { ...chatSkill.value, error: error.message };
   }
 }
 
 export async function installChatSkill(fetchImpl) {
   if (chatSkill.value.busy) return;
+  newest += 1;
   chatSkill.value = { ...chatSkill.value, paths: [], error: '', busy: true };
   try {
     const { state, paths } = await requestJSON(CHAT_SKILL_URL, { method: 'POST', fetchImpl });
@@ -54,15 +64,18 @@ export function ChatSkillTitle() {
   return html`Agents’ skill ${!!now && html`<span class="ui-tag cfg-inst-state" data-state=${now.tag} id="cfg-chat-skill-state">${now.label}</span>`}`;
 }
 
-// ChatSkillStatus is the row's text: what the state means, and after an install where
-// the skill is, or why not. open says that the section is in view, which reads the state.
-export function ChatSkillStatus({ open, fetchImpl }) {
+// ChatSkillStatus is the row's text: what the state means, and after an install where the
+// skill is, or why not. The state is read when the section comes into view (open, on the
+// Config tab) and when the form is loaded again (loads), since a terminal can change it.
+export function ChatSkillStatus({ open, loads = null, fetchImpl }) {
   const away = elsewhere();
-  useEffect(() => { if (open && !away) readChatSkill(fetchImpl); }, [open, away]);
+  const inView = open && dashboardState.activeTab.value === 'config';
+  const generation = loads?.value;
+  useEffect(() => { if (inView && !away) readChatSkill(fetchImpl); }, [inView, away, generation]);
+  if (away) return html`<div>Agents learn the chat from a skill of theirs. It is installed on the node itself.</div>`;
   const { state, paths, error, busy } = chatSkill.value;
-  const now = STATES[state];
   return html`<div id="cfg-chat-skill-status">
-    ${now && !away ? now.text : 'Agents learn the chat from a skill of theirs.'}${' '}
+    ${STATES[state]?.text || 'Agents learn the chat from a skill of theirs.'}${' '}
     ${state !== 'installed' && 'It can be installed before the chat is on. '}In a terminal: <code class="cfg-chat-skill-command">${CHAT_SKILL_COMMAND}</code>
     <div role="status">
       ${busy && 'Installing…'}
@@ -74,7 +87,7 @@ export function ChatSkillStatus({ open, fetchImpl }) {
 
 export function ChatSkillButton({ fetchImpl }) {
   const { state, busy } = chatSkill.value;
-  const now = STATES[state] || STATES.missing;
+  const now = (!elsewhere() && STATES[state]) || STATES.missing;
   return html`<${Button} id="cfg-chat-skill-install" variant=${state === 'installed' ? undefined : 'primary'} busy=${busy} disabled=${busy}
     onClick=${() => installChatSkill(fetchImpl)}>${now.button}<//>`;
 }

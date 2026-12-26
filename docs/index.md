@@ -182,7 +182,7 @@ Optional extras are additive and idempotent:
 | `--install-default-agent-permissions` | Low-risk permission slugs the bundled skills exercise, as agent defaults in `~/.tclaude/data/config.json` |
 | `--install-sandbox-hardening` | Append-only sandbox and deny entries in `~/.claude/settings.json` that protect agentd's private state |
 | `--install-resume-threshold-override` | A `claude_resume.threshold_minutes` override that suppresses Claude Code's interactive resume-from-summary prompt for scripted resumes |
-| `--install-all` | All standard extras above, excluding `--install-proxy-skills` and `--install-utility-skills` |
+| `--install-all` | All standard extras above, excluding `--install-proxy-skills` and `--install-utility-skills`; the chat's skill as its row says |
 
 Proxy skills require explicit opt-in even under `--install-all`, so agents
 are not shown proxy capabilities on installations where those services are

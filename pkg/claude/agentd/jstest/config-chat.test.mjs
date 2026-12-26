@@ -56,16 +56,30 @@ test('a number that the daemon takes for the default is an empty field', async (
   assert.equal(saved().chat, undefined);
 });
 
-test('the agents’ skill: its state, and the button that installs it', async (t) => {
+// mountSkill mounts the skill's row alone; answer and ok are what the daemon says next.
+async function mountSkill(t) {
   const harness = await createPreactHarness(t);
-  const { ChatSkillTitle, ChatSkillStatus, ChatSkillButton, chatSkill } = await harness.importDashboardModule('js/config-chat-skill.js');
-  const calls = [];
-  let answer = { state: 'missing' };
-  let ok = true;
-  const fetchImpl = async (url, init) => { calls.push(`${init.method} ${url}`); return { ok, status: ok ? 200 : 500, json: async () => answer }; };
-  const mounted = await harness.mount(harness.html`<div><${ChatSkillTitle} /><${ChatSkillStatus} open=${true} fetchImpl=${fetchImpl} /><${ChatSkillButton} fetchImpl=${fetchImpl} /></div>`);
+  const module = await harness.importDashboardModule('js/config-chat-skill.js');
+  const access = await harness.importDashboardModule('js/config-access.js');
+  const { dashboardState } = await harness.importDashboardModule('js/snapshot-store.js');
+  dashboardState.activeTab.value = 'config';
+  const loads = harness.signals.signal(null);
+  const daemon = { calls: [], ok: true, answer: { state: 'missing' }, held: null };
+  const fetchImpl = async (url, init) => {
+    daemon.calls.push(init.method);
+    const { ok, answer, held } = daemon;
+    if (held) await held;
+    return { ok, status: ok ? 200 : 500, json: async () => answer };
+  };
+  const mount = () => harness.mount(harness.html`<div><${module.ChatSkillTitle} /><${module.ChatSkillStatus} open=${true} loads=${loads} fetchImpl=${fetchImpl} /><${module.ChatSkillButton} fetchImpl=${fetchImpl} /></div>`);
+  const settle = () => harness.act(async () => { for (let i = 0; i < 10; i += 1) await Promise.resolve(); });
+  return { harness, daemon, access, loads, dashboardState, mount, settle, chatSkill: module.chatSkill };
+}
+
+test('the agents’ skill: its state, and the button that installs it', async (t) => {
+  const { harness, daemon, mount, settle, chatSkill } = await mountSkill(t);
+  const mounted = await mount();
   t.after(() => mounted.unmount());
-  const settle = () => harness.act(async () => { for (let i = 0; i < 5; i += 1) await Promise.resolve(); });
   const text = () => mounted.container.textContent;
   const button = () => mounted.container.querySelector('#cfg-chat-skill-install');
   const press = async () => { await harness.act(() => { button().click(); }); await settle(); };
@@ -74,22 +88,72 @@ test('the agents’ skill: its state, and the button that installs it', async (t
   assert.match(text(), /tclaude setup --install-chat-skills/);
   assert.equal(button().textContent, 'Install the agents’ skill');
 
-  ok = false;
-  answer = { error: 'no space left', code: 'io' };
+  daemon.ok = false;
+  daemon.answer = { error: 'no space left', code: 'io' };
   await press();
   assert.equal(mounted.container.querySelector('[role=alert]').textContent, 'no space left');
   assert.match(text(), /Missing/);
   assert.equal(button().disabled, false);
 
-  ok = true;
-  answer = { state: 'installed', paths: ['/h/.claude/skills/agent-chat', '/h/.agents/skills/agent-chat'] };
+  daemon.ok = true;
+  daemon.answer = { state: 'installed', paths: ['/h/.claude/skills/agent-chat', '/h/.agents/skills/agent-chat'] };
   await press();
   assert.equal(mounted.container.querySelector('[role=alert]'), null);
   assert.match(text(), /Installed in \/h\/.claude\/skills\/agent-chat, \/h\/.agents\/skills\/agent-chat\./);
   assert.equal(button().textContent, 'Install again');
-  assert.deepEqual(calls, ['GET /api/chat/skill', 'POST /api/chat/skill', 'POST /api/chat/skill']);
+  assert.deepEqual(daemon.calls, ['GET', 'POST', 'POST']);
 
   await harness.act(() => { chatSkill.value = { state: 'outdated', paths: [], error: '', busy: false }; });
   assert.match(text(), /Out of date/);
   assert.equal(button().textContent, 'Update the agents’ skill');
+});
+
+test('the state is read again with the form and the tab, and a late answer does not undo an install', async (t) => {
+  const { harness, daemon, loads, dashboardState, mount, settle } = await mountSkill(t);
+  let release;
+  daemon.held = new Promise((resolve) => { release = resolve; });
+  const mounted = await mount();
+  t.after(() => mounted.unmount());
+  const text = () => mounted.container.textContent;
+  await settle();
+  daemon.held = null;
+  daemon.answer = { state: 'installed', paths: ['/p'] };
+  await harness.act(() => { mounted.container.querySelector('#cfg-chat-skill-install').click(); });
+  await settle();
+  release();
+  await settle();
+  assert.match(text(), /Installed in \/p/);
+  assert.doesNotMatch(text(), /Missing/);
+
+  daemon.answer = { state: 'outdated' };
+  await harness.act(() => { loads.value = {}; });
+  await settle();
+  assert.match(text(), /Out of date/);
+  assert.doesNotMatch(text(), /Installed in/);
+
+  await harness.act(() => { dashboardState.activeTab.value = 'chat'; });
+  daemon.answer = { state: 'installed' };
+  await harness.act(() => { dashboardState.activeTab.value = 'config'; });
+  await settle();
+  assert.match(text(), /Installed/);
+  assert.deepEqual(daemon.calls, ['GET', 'POST', 'GET', 'GET']);
+});
+
+test('a peer’s form neither asks nor shows what is known of this node', async (t) => {
+  const { harness, daemon, access, mount, settle, chatSkill } = await mountSkill(t);
+  chatSkill.value = { state: 'installed', paths: ['/here'], error: 'an error here', busy: false };
+  globalThis.__tclaudeRemoteNode = { id: 'inst_x' };
+  t.after(() => { delete globalThis.__tclaudeRemoteNode; });
+  const mounted = await mount();
+  t.after(() => mounted.unmount());
+  const nothing = () => {
+    assert.deepEqual(daemon.calls, []);
+    assert.doesNotMatch(mounted.container.textContent, /Installed|here\b/);
+  };
+  await settle();
+  nothing();
+  await harness.act(() => { access.setConfigAccess({ access: { level: 'unrestricted' } }); });
+  delete globalThis.__tclaudeRemoteNode;
+  await settle();
+  nothing();
 });

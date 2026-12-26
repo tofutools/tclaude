@@ -33,8 +33,8 @@ func TestDashboardChatSkillInstall(t *testing.T) {
 	peer := agentd.PeerViewHandler(fh.peer.id.ID())
 	setFedTrustLevel(t, fh, db.FederationTrustUnrestricted)
 	for _, method := range []string{"GET", "POST"} {
-		assert.GreaterOrEqual(t, testharness.Serve(bare, testharness.JSONRequest(t, method, path, nil)).Code, 400, "%s without the login", method)
-		assert.GreaterOrEqual(t, testharness.Serve(fh.f.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, method, path, nil), "reader")).Code, 400, "%s as an agent", method)
+		assert.Contains(t, []int{401, 403}, testharness.Serve(bare, testharness.JSONRequest(t, method, path, nil)).Code, "%s without the login", method)
+		assert.Equal(t, 404, testharness.Serve(fh.f.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, method, path, nil), "reader")).Code, "%s as an agent: the socket has no such route", method)
 		assert.Equal(t, 403, testharness.Serve(peer, testharness.JSONRequest(t, method, path, nil)).Code, "%s from another machine", method)
 	}
 	require.NoFileExists(t, skill)

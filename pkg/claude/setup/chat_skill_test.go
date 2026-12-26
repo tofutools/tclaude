@@ -69,4 +69,10 @@ func TestInstallChatSkills_BeforeTheChatIsOn(t *testing.T) {
 
 	require.NoError(t, os.Remove(shared))
 	assert.Equal(t, agent.ChatSkillOutdated, chatSkillState(t), "a harness has none")
+
+	// One that cannot be read does not stop the other extras while the chat is off.
+	require.NoError(t, os.Remove(claude))
+	require.NoError(t, os.Mkdir(claude, 0o755))
+	out = captureStdout(t, func() { require.NoError(t, installExtras(&Params{InstallAgentSkills: true})) })
+	assert.Contains(t, out, "Left the chat's skill as it is")
 }
