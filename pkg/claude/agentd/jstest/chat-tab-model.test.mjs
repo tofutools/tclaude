@@ -133,7 +133,7 @@ test('the field over the list finds everything by name, id, group and role', () 
     gone: [{ agent_id: 'agt_z', title: 'anna' }],
   });
   const find = (words) => jumpIn(index, words).map(({ name, hint, channel }) => [name, hint, channel.id]);
-  assert.deepEqual(find('ann'), [['ann', 'web', 'dm_1'], ['annex', 'private, you are not in it · web', 'ch_3'], ['ann and bob', 'between agents', 'dm_2'], ['anna', 'retired', 'dm:agt_z'], ['bugs', 'web', 'ch_2']]);
+  assert.deepEqual(find('ann'), [['ann', 'web', 'dm_1'], ['annex', 'private, you are not in it · web', 'ch_3'], ['ann and bob', 'between agents', 'dm_2'], ['bugs', 'web', 'ch_2'], ['anna', 'retired', 'dm:agt_z']]);
   assert.deepEqual(find('agt_b2'), [['bob', 'data, reviewer', 'dm:agt_b2c3']]);
   assert.deepEqual(find('b2c3'), find('agt_b2'));
   assert.deepEqual(find('review'), find('agt_b2'));
@@ -149,4 +149,12 @@ test('of what matches as well, what was opened lately comes first, then channels
     agents: [agent(1, 'idle'), agent(2, ''), agent(3, 'working'), agent(4, 'awaiting_input'), { ...agent(5, 'idle'), title: 'check' }], lately: ['ch_2', 'dm:agt_2'],
   });
   assert.deepEqual(jumpIn(index, 'check').map(({ name }) => name), ['check', 'checks', 'check-2', 'checkout', 'check-3', 'check-4', 'check-1']);
+});
+
+test('a retired agent is last, however well it matches, also one that was written with', () => {
+  const index = jumpIndex({
+    channels: [{ id: 'ch_1', kind: 'topic', group: 'web', name: 'the-check', version: 3 }, { id: 'dm_1', kind: 'direct', address: 'dm:agt_old', name: 'check', version: 2 }],
+    gone: [{ agent_id: 'agt_old', title: 'check' }, { agent_id: 'agt_older', title: 'checks' }], lately: ['dm_1'],
+  });
+  assert.deepEqual(jumpIn(index, 'check').map(({ name, hint }) => [name, hint]), [['the-check', 'web'], ['check', 'retired'], ['checks', 'retired']]);
 });

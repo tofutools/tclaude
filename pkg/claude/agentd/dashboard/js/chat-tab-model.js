@@ -127,7 +127,7 @@ export function jumpIndex({ channels = [], agents = [], groups = [], gone = [], 
   const inGroup = (channel) => (channel.group === channel.name ? '' : channel.group);
   return [
     ...own.filter((channel) => !isDirect(channel)).map((channel) => row(placeHint(channel) ? 1 : 0, channel, channel.name, [placeHint(channel), inGroup(channel)].filter(Boolean).join(' · '), channel.description)),
-    ...direct.map((channel) => row(0, channel, channel.name, facts(directWith(channel.address)), '', directWith(channel.address))),
+    ...direct.map((channel) => row(!by.has(directWith(channel.address)) && retired.has(directWith(channel.address)) ? 2 : 0, channel, channel.name, facts(directWith(channel.address)), '', directWith(channel.address))),
     ...agents.filter((agent) => agent.agent_id && agent.title && !known.has(agent.agent_id)).map((agent) => withAgent(0, agent, facts(agent.agent_id))),
     ...channels.filter((channel) => channel.along).map((channel) => row(1, channel, isDirect(channel) ? channel.name.split(', ').join(' and ') : channel.name, [placeHint(channel), inGroup(channel)].filter(Boolean).join(' · '), channel.description)),
     ...gone.filter((agent) => agent.agent_id && !by.has(agent.agent_id) && !known.has(agent.agent_id)).map((agent) => withAgent(2, agent, 'retired')),
@@ -136,16 +136,17 @@ export function jumpIndex({ channels = [], agents = [], groups = [], gone = [], 
 
 // jumpIn finds in it, the best match first. Of those that match as well come first what
 // was opened lately, then the operator's channels, then agents not written with yet,
-// those at work first. What the operator is not in is last, in the daemon's order.
+// those at work first. What the operator is not in follows, in the
+// daemon's order. Retired agents are last, however well they match.
 export function jumpIn(index, query) {
   const words = query.trim().toLowerCase().replace(/^[#@]/, '');
   if (!words) return [];
   const isId = (id) => id.startsWith(words) || (words.length > 3 && id.startsWith(`agt_${words}`));
-  const found = [[], [], [], []];
+  const found = [[], [], [], [], []];
   for (const row of index) {
     const rank = row.its === words ? 0 : row.its.startsWith(words) || (row.id && isId(row.id)) || (words.startsWith('ch_') && row.channel.id.startsWith(words)) ? 1
       : row.its.includes(words) ? 2 : row.more.includes(words) ? 3 : 4;
-    if (rank < 4) found[rank].push(row);
+    if (rank < 4) found[row.place === 2 ? 4 : rank].push(row);
   }
   const out = [];
   for (const rows of found) {
