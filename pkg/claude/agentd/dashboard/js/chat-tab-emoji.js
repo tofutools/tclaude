@@ -100,7 +100,7 @@ export function EmojiPicker({ lately, onPick, phone = false, load = loadEmojis }
     inside.current = true;
     const next = step(parts.map(({ emojis }) => emojis.length), at, event.key);
     setAt(next);
-    cell(next)?.scrollIntoView({ block: 'nearest' });
+    cell(next)?.scrollIntoView?.({ block: 'nearest' });
   };
   const indexOf = (event) => event.target.closest?.('[data-at]')?.dataset.at;
   const cells = useMemo(() => {
