@@ -205,6 +205,10 @@ func flushQueue(convID, label string, list func() ([]*db.AgentMessage, error), c
 			"target", label, "queued", len(msgs))
 		return 0
 	}
+	if sess := pickNudgeSession(convID); sess != nil && harnessStarting(sess, noticeNow()) {
+		wakeQueueLater(convID, label, gap, true)
+		return 0
+	}
 	var inOrder, alone, rest []*db.AgentMessage
 	urgent := false
 	for _, m := range msgs {
@@ -245,7 +249,7 @@ func flushQueue(convID, label string, list func() ([]*db.AgentMessage, error), c
 	}
 	sess := pickNudgeSession(convID)
 	anything, taken := noticeWaits(convID, sess, noticeNow())
-	if sess == nil || !noticeAtRest(sess.Status) {
+	if sess == nil || (sess.Status != session.StatusIdle && sess.Status != session.StatusError) {
 		// A standing order belongs to a turn of its own, see sendNudgeBracket.
 		alone = nil
 	}

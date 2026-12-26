@@ -198,6 +198,28 @@ func TestUnreadReminder_GetsRarer(t *testing.T) {
 	at(320, 5, "within 30 minutes")
 }
 
+// TestUnreadReminder_ReadingSomeIsNothingNew: the reminders stay rare when the agent
+// reads its newest message and leaves an older one.
+func TestUnreadReminder_ReadingSomeIsNothingNew(t *testing.T) {
+	f, _ := haveUnreadMessage(t, "older")
+	rec := postMessage(t, f, urSender, map[string]any{"to": urRecipient, "body": strings.Repeat("newer ", 1000)})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var newer sendRespView
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &newer))
+	agentd.WaitForBackgroundForTest()
+	st := agentd.NewUnreadReminderStateForTest()
+	base := time.Now()
+	agentd.RunUnreadReminderTickForTest(base.Add(11*time.Minute), st)
+	require.Equal(t, 1, remindersTo(f, urTarget))
+	require.NoError(t, db.MarkAgentMessageRead(newer.ID))
+	agentd.RunUnreadReminderTickForTest(base.Add(40*time.Minute), st)
+	require.Equal(t, 1, remindersTo(f, urTarget), "within 30 minutes")
+	agentd.RunUnreadReminderTickForTest(base.Add(42*time.Minute), st)
+	require.Equal(t, 2, remindersTo(f, urTarget))
+	agentd.RunUnreadReminderTickForTest(base.Add(80*time.Minute), st)
+	require.Equal(t, 2, remindersTo(f, urTarget), "within 2 hours")
+}
+
 // TestUnreadReminder_NotWhileItWorks: an agent that works is reminded when it is idle.
 func TestUnreadReminder_NotWhileItWorks(t *testing.T) {
 	f, _ := haveUnreadMessage(t, "later")

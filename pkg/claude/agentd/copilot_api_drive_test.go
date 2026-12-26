@@ -626,7 +626,7 @@ func TestCopilotAPIUnreadReminderGoesOverSessionSend(t *testing.T) {
 	// A fresh state with a zero epoch, driven at a clock well past the
 	// interval, so the sweep's own cadence does not decide this test.
 	runUnreadReminderTickWith(time.Now().Add(2*unreadReminderInterval),
-		&unreadReminderState{remindedAt: map[string]time.Time{}})
+		newUnreadReminderState())
 
 	assert.Contains(t, fixture.server.methodsCalled(), copilotapi.MethodSessionSend,
 		"the reminder must take the same channel as the nudge it reminds about")

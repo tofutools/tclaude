@@ -3115,6 +3115,13 @@ func SetNoticeGapForTest(d time.Duration) func() {
 	return func() { noticeGap = prev }
 }
 
+// SetNoticeStartMaxForTest sets how long mail waits for a harness that was just started.
+func SetNoticeStartMaxForTest(d time.Duration) func() {
+	prev := noticeStartMax
+	noticeStartMax = d
+	return func() { noticeStartMax = prev }
+}
+
 func SetNoticeClockForTest(now func() time.Time, after func(time.Duration, func())) func() {
 	prevNow, prevAfter := noticeNow, noticeAfter
 	noticeNow, noticeAfter = now, after

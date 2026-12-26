@@ -163,9 +163,18 @@ func noticeWaits(convID string, sess *db.SessionRow, now time.Time) (any, taken 
 	return false, since < limit
 }
 
+// noticeStartMax is how long mail waits for a harness that was just started to report
+// anything at all.
+var noticeStartMax = 30 * time.Second
+
+// harnessStarting: the pane is there, but what is typed into it may be lost.
+func harnessStarting(sess *db.SessionRow, now time.Time) bool {
+	return noticeGap() > 0 && !sess.LastHook.After(sess.CreatedAt) && now.Sub(sess.CreatedAt) < noticeStartMax
+}
+
 // noticeAtRest: the agent does nothing, so whatever was sent to it is taken or lost.
 func noticeAtRest(status string) bool {
-	return status == session.StatusIdle || status == session.StatusError
+	return status == session.StatusIdle || status == session.StatusMainAgentIdle || status == session.StatusError
 }
 
 // noticeInOrder is what goes at once and with its own text: the agent has to have it

@@ -493,7 +493,8 @@ Not held back: the first message at the start, the context after a compaction, a
 handoff, slash commands such as `/compact`, and what you type in the terminal.
 
 `agent.notice_gap_seconds` in `~/.tclaude/data/config.json` sets the 3 seconds. **0 switches
-all of this off:** every message is sent at once, with no waiting and no summary.
+all of this off:** every message is sent at once, with no waiting and no summary, and an
+agent that was offline finds its mail in the inbox or hears of it by a reminder.
 
 ```json
 { "agent": { "notice_gap_seconds": 0 } }

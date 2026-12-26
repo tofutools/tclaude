@@ -188,7 +188,7 @@ func runUnreadReminderTickWith(now time.Time, st *unreadReminderState) {
 		if sess == nil {
 			continue // offline — nothing to nudge; reconsider next tick
 		}
-		if !remindableStatus(sess.Status) {
+		if !remindableStatus(sess.Status) || harnessStarting(sess, time.Now()) {
 			continue // it works, or a dialog is up — look again next tick
 		}
 		// Command-input panes use the durable inbox rather than a prompt
@@ -202,8 +202,9 @@ func runUnreadReminderTickWith(now time.Time, st *unreadReminderState) {
 		}
 		st.mu.Lock()
 		times, newest := 1, byConv[conv][len(byConv[conv])-1].ID
-		if before := st.remindedAt[conv]; before.newest == newest {
-			times += before.times
+		if before := st.remindedAt[conv]; before.newest >= newest {
+			// Nothing new; the newest may have been read.
+			times, newest = times+before.times, before.newest
 		}
 		st.remindedAt[conv] = unreadReminded{at: now, times: times, newest: newest}
 		st.mu.Unlock()
@@ -249,7 +250,7 @@ func (st *unreadReminderState) dueLocked(conv string, list []*db.AgentMessage, n
 	}
 	step := 0
 	last := st.remindedAt[conv]
-	if last.newest == list[len(list)-1].ID {
+	if last.newest >= list[len(list)-1].ID {
 		step = min(last.times, len(unreadReminderSteps)-1)
 	}
 	for _, t := range []time.Time{notice, last.at, st.epoch} {
@@ -275,7 +276,7 @@ func lastDelivered(list []*db.AgentMessage) time.Time {
 // remindableStatus: only an agent that does nothing is reminded. StatusRunning is a session
 // whose harness has not reported a status.
 func remindableStatus(status string) bool {
-	return status == session.StatusIdle || status == session.StatusRunning
+	return status == session.StatusIdle || status == session.StatusMainAgentIdle || status == session.StatusRunning
 }
 
 // unreadReminderText builds the bracketed reminder injected into the

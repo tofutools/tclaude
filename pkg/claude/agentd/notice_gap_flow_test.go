@@ -455,7 +455,13 @@ func TestNoticeGap_NoNoticeWithoutANewMessage(t *testing.T) {
 		require.NoError(t, d.QueryRow(`SELECT COUNT(*), COUNT(*) FILTER (WHERE read_at IS NULL) FROM agent_messages`).Scan(&rows, &unread))
 		rec := testharness.Serve(g.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodGet, "/v1/inbox/status", nil), urRecipient))
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-		return fmt.Sprintf("%d %d %s", rows, unread, rec.Body.String())
+		var out struct {
+			Waiting []struct {
+				Messages []int64 `json:"messages"`
+			} `json:"waiting"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+		return fmt.Sprintf("%d %d %v", rows, unread, out.Waiting)
 	}
 	before := state()
 	g.pass(5 * time.Second)
@@ -529,4 +535,36 @@ func TestNoticeGap_MailWhileOffline(t *testing.T) {
 	start()
 	g.pass(time.Minute)
 	assert.Len(t, g.notices(), 1)
+}
+
+// Scenario: an agent starts with mail. It is told when its harness has reported for the
+// first time, as what is typed before may be lost; or after 30 seconds.
+func TestNoticeGap_WaitsForAHarnessThatStarts(t *testing.T) {
+	for _, reports := range []bool{true, false} {
+		t.Run(fmt.Sprintf("reports=%t", reports), func(t *testing.T) {
+			g := newGapFlow(t)
+			t.Cleanup(agentd.SetNoticeStartMaxForTest(30 * time.Second))
+			g.MarkOffline(urTmux)
+			g.send("one")
+			g.send("two")
+			g.HaveAliveSession(urRecipient, urLabel, urTmux, g.TestCwd("work"))
+			agentd.ForgetDeliveryStateForTest()
+			agentd.RunReaperTickForTest(time.Now())
+			agentd.WaitForBackgroundForTest()
+			g.pass(10 * time.Second)
+			require.Empty(t, g.notices())
+			if reports {
+				g.mu.Lock()
+				now := g.now
+				g.mu.Unlock()
+				require.NoError(t, db.UpdateSessionLastHook(urLabel, now))
+				g.pass(5 * time.Second)
+			} else {
+				g.pass(25 * time.Second)
+			}
+			got := g.notices()
+			require.Len(t, got, 1)
+			assert.Contains(t, got[0], "[system: 2 messages wait for you")
+		})
+	}
 }

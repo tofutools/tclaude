@@ -63,6 +63,8 @@ func TestMain(m *testing.M) {
 	}
 	// Most tests want each message at once. Those of the gap set their own.
 	agentd.SetNoticeGapForTest(0)
+	// The sessions of the fixtures are up at once, and most report nothing.
+	agentd.SetNoticeStartMaxForTest(0)
 	cleanupTemplate, err := db.PrepareMigrationTemplateForTest()
 	if err != nil {
 		panic(fmt.Sprintf("prepare flow-test database template: %v", err))
