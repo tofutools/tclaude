@@ -10,7 +10,8 @@ import { agentsById } from './chat-tab-agents.js';
 import { channelItems } from './chat-tab-manage.js';
 import { mailboxText } from './chat-tab-mailboxes.js';
 import { adminItem, agentItems } from './chat-tab-members.js';
-import { cardForChannel, chatLocation, isAgent, isDirect, shownChannels } from './chat-tab-model.js';
+import { cardForChannel, chatLocation, directWith, GROUP_CARD, isAgent, isDirect, shownChannels } from './chat-tab-model.js';
+import { muteItems } from './chat-tab-mute.js';
 import { Signs } from './chat-tab-owner.js';
 import { threadsItem } from './chat-tab-threads.js';
 import { contextFigure, ContextMeter } from './context-meter.js';
@@ -23,18 +24,20 @@ import { Button, Menu, MenuItem, MenuSep } from './ui-components.js';
 
 const html = htm.bind(h);
 
-// cardOf is whose card an element opens: { agent: { id, name } } or { channel }, or null.
+// cardOf is whose card an element opens: { agent: { id, name }, direct } with the operator's
+// direct message with it, { channel }, or { group } for a row that has only a group; or null.
 export function cardOf(element, channels) {
   const { card: id, cardName: name } = element?.dataset || {};
   if (!id) return null;
-  if (isAgent(id)) return { agent: { id, name } };
+  if (isAgent(id)) return { agent: { id, name }, direct: channels.find((entry) => directWith(entry.address) === id && !entry.along) };
+  if (id.startsWith(GROUP_CARD)) return { group: id.slice(GROUP_CARD.length) };
   const channel = channels.find((entry) => entry.id === id) || shownChannels.get(id);
   return channel ? { channel } : null;
 }
 
 export function cardOfChannel(channel) {
   const id = cardForChannel(channel)['data-card'];
-  return isAgent(id) ? { agent: { id, name: channel.name } } : { channel };
+  return isAgent(id) ? { agent: { id, name: channel.name }, direct: channel } : { channel };
 }
 
 const marked = () => !!globalThis.getSelection?.()?.toString();
@@ -215,6 +218,7 @@ function CardBody({ of, at, from, snapshot, boxes, actions, current, onClose, on
   const act = (item) => () => { close(); void item.run(); };
   const onGroup = (group) => { close(); void (of.agent ? actions.showInGroups({ agent_id: of.agent.id, groups: [group] }, group) : actions.showGroup(group)); };
   const items = of.agent ? agentItems({ ...of.agent, agent: agentsById(snapshot).get(of.agent.id), group: current?.group, actions, onOpen, admin: adminItem({ ...of.agent, channel: current, members, actions }), onTakeOut }) : [];
+  if (of.agent) items.push(...muteItems({ channel: of.direct, actions, what: 'your messages', onMute: () => onManage('mute') }));
   const gear = of.agent && gearOf(snapshot, of.agent.id, current?.group);
   const main = items.find((item) => item.main);
   const parts = of.agent ? [items.filter((item) => item !== main)] : channelCardItems({ channel: of.channel, open: current?.id === of.channel.id, snapshot, actions, onOpen, onThreads, onManage });

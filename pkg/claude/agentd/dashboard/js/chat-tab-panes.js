@@ -12,6 +12,7 @@ import { alongText, canWrite, cardForChannel, directWith, isDirect, newsInThread
 import { Activity, agentStatus } from './chat-tab-agents.js';
 import { allowedIn, ChannelMenu } from './chat-tab-manage.js';
 import { MembersButton } from './chat-tab-members.js';
+import { MuteBell, muteText } from './chat-tab-mute.js';
 import { MailboxHead } from './chat-tab-mailboxes.js';
 import { StartDirect } from './chat-tab-offline.js';
 import { Button } from './ui-components.js';
@@ -99,7 +100,8 @@ export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, open
   </section>`;
 }
 
-export function ThreadPane({ feed, fresh = null, focus = null, along, via = '', onResults, onClose, onRetry, writing, here }) {
+// mute is the thread's, and onMute opens the form for it.
+export function ThreadPane({ mute = null, onMute = null, feed, fresh = null, focus = null, along, via = '', onResults, onClose, onRetry, writing, here }) {
   const { first, phase, posts, channel: read } = feed.view.value;
   // What waits for the operator they can answer, wherever it is.
   const channel = read && { ...read, along: waitsForYou(first?.state) && along !== 'direct' ? '' : along };
@@ -117,6 +119,7 @@ export function ThreadPane({ feed, fresh = null, focus = null, along, via = '', 
       <h2 class="chat-title">Thread</h2>
       ${first?.state && html`<${ThreadStatus} thread=${first.state} />`}
       ${mine && first?.state && html`<${Button} size="sm" variant=${done ? '' : 'success'} class="chat-done" onClick=${() => mine.actions.setDone(first.id, !done)}>${done ? 'Reopen' : '✓ Mark done'}<//>`}
+      ${onMute && first && !along && html`<${Button} size="sm" class="chat-thread-mute" pressed=${!!mute} title=${mute ? muteText(mute) : 'Mute this thread…'} aria-label=${mute ? `${muteText(mute)}: change it` : 'Mute this thread'} onClick=${() => onMute(first.id)}>${mute ? html`<${MuteBell} mute=${mute} />` : 'Mute'}<//>`}
       <${MembersButton} writing=${writing} />
       <${Button} size="sm" class="chat-close" onClick=${onClose} aria-label="Close the thread" title="Close the thread (Esc)">✕<//>
     </div>

@@ -8,6 +8,7 @@ import htm from 'htm';
 import { AsyncLoadState } from './async-load-state.js';
 import { useChannelMembers } from './chat-tab-members.js';
 import { canWrite, isDirect } from './chat-tab-model.js';
+import { muteItems } from './chat-tab-mute.js';
 import { groupMembers } from './message-access-dialog-model.js';
 import { RowMenu } from './row-menu.js';
 import { SpawnIcon } from './spawn-icon.js';
@@ -43,6 +44,7 @@ export function channelItems({ channel, snapshot, actions, onManage }) {
     can.spawn && actions.spawn && { key: 'spawn', label: html`<${SpawnIcon} /> Spawn agent…`, run: () => actions.spawn(channel) },
     can.archive && { key: 'archive', label: 'Archive the channel', run: () => actions.archive(channel) },
     can.reopen && { key: 'reopen', label: 'Open it again', run: () => actions.reopen(channel) },
+    ...muteItems({ channel, actions, onMute: () => onManage('mute') }),
     can.leave && { key: 'leave', label: 'Leave', run: () => actions.leave(channel) },
   ].filter(Boolean);
 }

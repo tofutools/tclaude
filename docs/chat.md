@@ -786,6 +786,17 @@ look at another channel, until the page is reloaded.
 - **Edit** and **Delete** show on a post you point at: Edit on your own posts,
   Delete on any.
 
+### Muting in the dashboard
+
+**Mute…** is in the menu of a right-click on a row of the list, and in the **⋯** at the top of a
+channel. On a phone it is in what opens when a row is held, and in the channel's **ⓘ**. A thread
+has it at its top. Choose the channel or all of its group, and for how long: 30 minutes, 1 hour,
+4 hours, until tomorrow 08:00, 1 week, a time of your own, or until you unmute it.
+
+What is muted is grey in the list with a crossed-out bell, which says until when. It is never bold
+and adds nothing to a folded group. A post that names you or asks you still gives its number
+and stands in **Waiting for you**. The same menu has **Unmute** and the other times.
+
 ### On a phone
 
 **Chat** in the bar at the bottom opens the list: a field that finds channels and

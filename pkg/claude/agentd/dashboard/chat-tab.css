@@ -471,3 +471,15 @@ body.slop .chat-tab { --chat-you: #ffd700; }
 .chat-card-rows dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-card-more { padding: 6px 0; border: 0; background: none; color: var(--ui-muted); font: inherit; cursor: pointer; }
 .chat-card-menu.ui-menu { position: static; margin: 6px -14px 0; padding: 6px 8px 0; border: 0; border-top: 1px solid var(--chat-line); border-radius: 0; background: none; box-shadow: none; }
+
+/* What is muted, and the form that mutes (chat-tab-mute.js). */
+.chat-muted-bell { display: inline-flex; flex: none; color: var(--ui-muted); }
+.chat-muted-bell svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* A muted row can still have news of what is folded under it. */
+.chat-channel-muted:not(.chat-channel-new) .chat-channel-name { color: var(--ui-muted); font-weight: 400; }
+.chat-tab .chat-thread-mute { margin-left: auto; }
+.chat-tab .chat-done ~ .chat-thread-mute, .chat-tab .chat-thread-mute ~ .chat-close, .chat-tab .chat-thread-mute ~ .chat-members-button { margin-left: 0; }
+.chat-mute-now { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 0 0; }
+.chat-mute-times { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 12px 0 10px; }
+.chat-mute-own { display: flex; align-items: center; gap: 8px; }
+.chat-mute-own input { flex: 1; min-width: 0; }

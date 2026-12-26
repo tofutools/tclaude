@@ -51,7 +51,15 @@ export function createChatAPI({ fetchImpl } = {}) {
     unread: (group) => get('unread', { group }),
     leave: (channel) => requestJSON(url('members', { channel, agent: 'me' }), { method: 'DELETE', fetchImpl }),
     // With along, also the channels that the operator is not in.
-    channels: async (along = false) => (await get('channels', along ? { along: 1 } : {})).channels || [],
+    // onMutes hears of the groups and threads that are muted themselves: { groups, threads }.
+    channels: async (along = false, onMutes = () => {}) => {
+      const answer = await get('channels', along ? { along: 1 } : {});
+      onMutes({ groups: answer.muted_groups || [], threads: answer.muted_threads || [] });
+      return answer.channels || [];
+    },
+    // mute takes { channel }, { thread } or { group }, with { for } or { until }, or neither.
+    mute: (what) => send('POST', 'mutes', what),
+    unmute: (what) => requestJSON(url('mutes', what), { method: 'DELETE', fetchImpl }),
     // everything is each channel there is, archived ones too.
     everything: async () => (await get('channels', { along: 1, archived: 1 })).channels || [],
     // members are who is in a channel, [{ id, name, online }], and who is invited and has
