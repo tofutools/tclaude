@@ -73,3 +73,77 @@ test('what still waits is sent as the page is left, and one alone has no ticks',
   assert.equal(root.querySelector('.chat-confirm-all'), null);
   await mounted.unmount();
 });
+
+test('one with an answer after the proposal shows it, and needs its own tick', async (t) => {
+  const { harness, waiting, sent, elapse, mounted, root, all, press, tick } = await setup(t);
+  const [a, b, c] = [row('a'), row('b'), row('c')].map((one) => ({ ...one, last_seq: 7, proposal: { ...one.proposal, seq: 7 } }));
+  await harness.act(() => { waiting.value = { ...waiting.value, confirm: [a, { ...b, last_seq: 9, last: { id: 'x', author: 'agt_b', author_name: 'bob', body: 'Wait, it leaks' } }, c] }; });
+  assert.match(root.querySelector('.chat-waiting-later').textContent, /bob:\s*Wait, it leaks/);
+  assert.equal(all().textContent, '✓ Confirm 2 threads');
+  assert.match(root.querySelector('.chat-confirms').textContent, /1 with a newer answer/);
+  await press('.chat-confirm-all');
+  await elapse();
+  assert.deepEqual(sent.map(([thread]) => thread), ['a', 'c']);
+  await harness.act(() => { waiting.value = { ...waiting.value, confirm: [a, { ...b, last_seq: 9 }] }; });
+  await tick('b');
+  await press('.chat-confirm-all');
+  await elapse();
+  assert.deepEqual(sent.map(([thread]) => thread), ['a', 'c', 'b']);
+  await mounted.unmount();
+});
+
+test('what is left of a batch is sent as the page is left in the middle of it', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { createConfirms } = await harness.importDashboardModule('js/chat-tab-confirms.js');
+  const sent = [];
+  const confirms = createConfirms({ wait: () => 0, confirm: (thread, _seen, keepalive) => { sent.push(`${thread}${keepalive ? '!' : ''}`); return keepalive ? Promise.resolve() : new Promise(() => {}); } });
+  confirms.choose([row('a'), row('b'), row('c')]);
+  await Promise.resolve();
+  assert.deepEqual(sent, ['a']);
+  confirms.flush();
+  assert.deepEqual(sent, ['a', 'a!', 'b!', 'c!']);
+});
+
+test('a tick goes when the thread gets an answer after it, and nothing else is confirmed instead', async (t) => {
+  const { harness, waiting, sent, elapse, mounted, root, all, press, tick } = await setup(t);
+  const [a, b, c] = ['a', 'b', 'c'].map(row).map((one) => ({ ...one, last_seq: 7, proposal: { ...one.proposal, seq: 7 } }));
+  await harness.act(() => { waiting.value = { ...waiting.value, confirm: [a, b, c] }; });
+  await tick('a');
+  assert.equal(all().textContent, '✓ Confirm 1');
+  const now = { ...a, last_seq: 9, version: 99 };
+  await harness.act(() => { waiting.value = { ...waiting.value, confirm: [now, b, c] }; });
+  assert.equal(all(), null);
+  assert.match(root.querySelector('.chat-confirms').textContent, /1 changed since you ticked it/);
+  await tick('a');
+  await press('.chat-confirm-all');
+  await elapse();
+  assert.deepEqual(sent.map(([thread, seen]) => [thread, seen]), [['a', 99]]);
+  await mounted.unmount();
+});
+
+test('a click anywhere on a row that waits opens its thread, one on its buttons does not', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { WaitingPane } = await harness.importDashboardModule('js/chat-tab-waiting.js');
+  const { usePostClicks } = await harness.importDashboardModule('js/chat-tab-post-click.js');
+  const opened = [];
+  const asks = (id, who) => ({ thread: id, updated_at: '2026-06-16T10:00:00Z', waits_for: { id: who, name: who }, channel: { id: 'ch_1', kind: 'topic', name: 'web' }, first: { id, author: 'agt_a', author_name: 'a', body: id, version: 1 } });
+  const on = harness.signals.signal(true);
+  const View = () => harness.html`<${WaitingPane} waiting=${{ phase: 'ready', rows: [asks('mine', 'operator'), asks('other', 'agt_b')], confirm: [row('done')] }} actions=${{}} onClick=${usePostClicks(on.value)} onOpen=${(_channel, thread) => opened.push(thread)} />`;
+  const { container, unmount } = await harness.mount(harness.html`<${View} />`);
+  const press = (target, to = {}) => harness.act(() => {
+    const send = (type, more) => target.dispatchEvent(Object.assign(new harness.window.Event(type, { bubbles: true, cancelable: true }), { clientX: 10, clientY: 10, button: 0, detail: 1, ...more }));
+    harness.window.dispatchEvent(Object.assign(new harness.window.Event('pointerdown'), { clientX: 10, clientY: 10 }));
+    send('click', to);
+  });
+  for (const line of container.querySelectorAll('.chat-waiting-facts')) await press(line);
+  assert.deepEqual(opened, ['mine', 'done', 'other']);
+  await press(container.querySelector('.chat-waiting-facts'), { clientX: 40 });
+  await press(container.querySelector('.chat-proposed-bare, .chat-proposed'));
+  assert.equal(opened.length, 3, 'text is marked, or a button is missed');
+  await harness.act(() => container.querySelector('.chat-waiting-open').click());
+  assert.equal(opened.pop(), 'mine', 'the button for the keyboard');
+  await harness.act(() => { on.value = false; });
+  await press(container.querySelector('.chat-waiting-facts'));
+  assert.equal(opened.length, 3, 'switched off');
+  await unmount();
+});

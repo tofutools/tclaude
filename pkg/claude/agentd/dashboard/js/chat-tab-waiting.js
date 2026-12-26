@@ -4,11 +4,12 @@
 import { h } from 'preact';
 import htm from 'htm';
 import { Choices } from './chat-tab-choices.js';
+import { Ended } from './chat-tab-question.js';
 import { useConfirms } from './chat-tab-confirms.js';
 import { Proposed } from './chat-tab-propose.js';
 import { AsyncLoadState } from './async-load-state.js';
 import { Avatar } from './chat-tab-posts.js';
-import { canPickIn, OPERATOR, postLine, postTitle, waitedFor, waitsForYou } from './chat-tab-model.js';
+import { authorName, canPickIn, OPERATOR, postLine, postTitle, waitedFor, waitsForYou } from './chat-tab-model.js';
 import { Button } from './ui-components.js';
 
 const html = htm.bind(h);
@@ -25,8 +26,9 @@ function WaitingRow({ row, picks, onOpen }) {
     <${Avatar} post=${post} />
     <div class="chat-waiting-text"><div class="chat-waiting-title">${title}</div><div class="chat-waiting-facts">${facts}</div>
       ${!yours && html`<div class="chat-waiting-on"><span class="ui-tag ui-tag-accent">waits for ${row.waits_for.name}</span></div>`}
-      ${yours && post.choices && html`<${Choices} key=${post.id} post=${post} picks=${canPickIn(row.channel) ? picks : null} onWords=${() => onOpen(row.channel.id, row.thread)} />`}</div>
-    <${Button} size="sm" variant=${yours ? 'primary' : ''} aria-label=${`Open: ${title}`} onClick=${() => onOpen(row.channel.id, row.thread)}>Open<//>
+      ${yours && post.choices && html`<${Choices} key=${post.id} post=${post} picks=${canPickIn(row.channel) ? picks : null} onWords=${() => onOpen(row.channel.id, row.thread)} />`}
+      ${yours && !post.choices && post.question && picks && canPickIn(row.channel) && html`<${Ended} post=${post} picks=${picks} />`}</div>
+    <${Button} size="sm" class="chat-waiting-open" variant=${yours ? 'primary' : ''} aria-label=${`Open: ${title}`} onClick=${() => onOpen(row.channel.id, row.thread)}>Open<//>
   </li>`;
 }
 
@@ -41,21 +43,22 @@ function ConfirmRow({ row, actions, several, onOpen }) {
     <${Avatar} post=${row.proposal || { author: row.proposed.by.id, author_name: row.proposed.by.name }} />
     <div class="chat-waiting-text"><div class="chat-waiting-title">${title}</div>
       ${row.proposal && html`<div class="chat-waiting-did">${postLine(row.proposal)}</div>`}
+      ${row.last && html`<div class="chat-waiting-did chat-waiting-later"><b>${row.last.author === OPERATOR ? 'You' : authorName(row.last)}:</b> ${postLine(row.last)}</div>`}
       <div class="chat-waiting-facts">${facts}</div>
       ${note && html`<div class="chat-confirm-note">${note}</div>`}
       ${!going && html`<${Proposed} bare thread=${row} id=${row.thread} actions=${actions} />`}</div>
-    <${Button} size="sm" aria-label=${`Open: ${title}`} onClick=${() => onOpen(row.channel.id, row.thread)}>Open<//>
+    <${Button} size="sm" class="chat-waiting-open" aria-label=${`Open: ${title}`} onClick=${() => onOpen(row.channel.id, row.thread)}>Open<//>
   </li>`;
 }
 
-export function WaitingPane({ waiting, picks = null, confirms = null, actions = null, onOpen, onBack, onRetry }) {
+export function WaitingPane({ waiting, picks = null, confirms = null, actions = null, onOpen, onBack, onRetry, onClick = null }) {
   const { phase, error, rows, confirm = [], more, moreConfirm } = waiting;
   const list = (some) => html`<ul class="chat-waiting-list">${some.map((row) => html`<${WaitingRow} key=${row.thread} row=${row} picks=${picks} onOpen=${onOpen} />`)}</ul>`;
   const yours = rows.filter(waitsForYou);
   const several = useConfirms(confirms, confirm, { more: moreConfirm });
   // Not in what the operator is not in, such as direct messages between agents.
   const others = rows.filter((row) => !waitsForYou(row) && !row.channel.along);
-  return html`<section class="chat-pane chat-channel-pane" aria-label="Waiting for you" tabindex="-1">
+  return html`<section class="chat-pane chat-channel-pane" aria-label="Waiting for you" tabindex="-1" onClick=${onClick}>
     <div class="chat-head">
       <${Button} size="sm" class="chat-back" onClick=${onBack} aria-label="Back to the channels">‹<//>
       <h2 class="chat-title">Waiting for you</h2>

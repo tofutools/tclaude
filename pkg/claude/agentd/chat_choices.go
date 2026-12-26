@@ -32,22 +32,6 @@ type chatPickJSON struct {
 	Words string `json:"words"`
 }
 
-func chatChoicesView(by chatCaller, p *db.ChatPost) (*chatChoicesJSON, error) {
-	if p.Choices == nil {
-		return nil, nil
-	}
-	answer, open, err := db.ChatChoiceState(p)
-	if err != nil {
-		return nil, err
-	}
-	out := &chatChoicesJSON{Options: p.Choices.Options, Multi: p.Choices.Multi, Recommend: p.Choices.Recommend,
-		Asked: p.Asks, CanPick: open && by.ID == p.Asks}
-	if answer != nil {
-		out.Picked, out.PickedBy, out.Answer = answer.Pick.Options, answer.Author, answer.ID
-	}
-	return out, nil
-}
-
 // choices returns the options that the sender gives, nil for none.
 func (b *chatPostBody) choices() (*db.ChatChoices, error) {
 	if len(b.Options) == 0 {
@@ -84,11 +68,14 @@ func (b *chatPostBody) pick(by chatCaller, root string, retry bool) (*db.ChatPic
 // chatOptionLines are the options of a question as an agent reads them, with the
 // command that picks when it is the one asked; "" for a post without. target is what the
 // command takes for the channel.
-func chatOptionLines(p *db.ChatPost, reader, target string) string {
+func chatOptionLines(p *db.ChatPost, reader, target string) (out string) {
+	var b strings.Builder
+	if p.IsEnded() {
+		defer func() { out += chatEndedLine(p) }()
+	}
 	if p.Choices == nil {
 		return ""
 	}
-	var b strings.Builder
 	for i, o := range p.Choices.Options {
 		fmt.Fprintf(&b, "\n%d. %s", i+1, o.Label)
 		if o.Descr != "" {
@@ -98,7 +85,7 @@ func chatOptionLines(p *db.ChatPost, reader, target string) string {
 			b.WriteString(" (recommended)")
 		}
 	}
-	if reader == "" || p.Asks != reader {
+	if reader == "" || p.Asks != reader || p.IsEnded() {
 		return b.String()
 	}
 	several := ""

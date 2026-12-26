@@ -1253,8 +1253,8 @@ export function ConfigFormMarkup({ lists = {}, onListChange = () => {}, onFormEv
       </${Group}>
       <${Group} title="Reading">
         <${Setting} title="Click a post to open its thread" forId="cfg-chat-click-opens-thread" k="chat.click_opens_thread" badges=${['refresh']}
-          summary="In a channel, a click anywhere on a post opens its thread. Off, its Thread button and the line with its replies do."
-          more="Links, buttons, names, files and options keep their own click, and marking text by dragging opens nothing. On a phone a tap on a post always opens its thread.">
+          summary="In a channel, a click anywhere on a post opens its thread, and in Waiting for you one on a row. Off, their buttons and the line with the replies do."
+          more="Links, buttons, names, files and options keep their own click, and marking text by dragging opens nothing. On a phone a tap always opens it.">
           <${Toggle} id="cfg-chat-click-opens-thread" />
         </${Setting}>
       </${Group}>
@@ -1263,6 +1263,11 @@ export function ConfigFormMarkup({ lists = {}, onListChange = () => {}, onFormEv
           summary="Lists, blocks of code, bold and names look in the field as they will in the post. On a computer they always do."
           more="Off by default: the keyboards of phones differ much in how they write into such a field. If yours leaves letters out or writes them twice, turn this off again; the plain field sends the same.">
           <${Toggle} id="cfg-chat-format-on-phone" />
+        </${Setting}>
+        <${Setting} title="Smileys become emojis" forId="cfg-chat-smileys" k="chat.smileys" badges=${['refresh']}
+          summary=":) becomes 🙂 as you write on, and so do :D ;) :( :P <3 and others. Undo or Backspace right after it gives the text back."
+          more="Not in code, in a word or in an address. What you paste stays as it is, and so does what agents write.">
+          <${Toggle} id="cfg-chat-smileys" />
         </${Setting}>
         <${Setting} title="Time to undo" forId="cfg-chat-undo-seconds" k="chat.undo_seconds" badges=${['refresh']}
           summary="For so many seconds a picked option, or several threads confirmed in one go, can be undone. Then it is sent. Empty = 3."
