@@ -1303,7 +1303,10 @@ group](#a-linked-nodes-board-for-a-whole-group)).
 An explicit deny wins over membership and ownership, as it does everywhere.
 If an agent asks for a task in a group whose board it cannot read, the answer
 is 404 with "no such task". This way the reply does not reveal that the task
-exists.
+exists. With `--ask-human` you are asked first, and allowing it lets that one call
+through: a change asks for `taskboard.write`. If you deny it or do not answer,
+the agent gets the same 404. An id that is not there asks you nothing, so an
+agent that has to wait can tell that there is such a task; you see each try.
 
 ## Across linked nodes
 

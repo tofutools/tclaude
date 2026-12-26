@@ -233,9 +233,14 @@ func handleTaskboardTask(access taskboardAccess, fn func(http.ResponseWriter, *h
 			return
 		}
 		conv := confirmedAgentConv(r)
+		approved := false
 		if conv != "" && !agentReadsTaskboard(r, conv, g) {
-			notFound()
-			return
+			// The operator may let this one call through. Without that the answer is the
+			// one for a missing task.
+			if approved = parseAskHumanHeader(r) > 0 && taskboardAskForTask(r, g, access); !approved {
+				notFound()
+				return
+			}
 		}
 		// A refused caller that is neither the operator nor a confirmed agent
 		// (a peer, an unidentified or retired caller) gets the same 404 as for
@@ -243,7 +248,7 @@ func handleTaskboardTask(access taskboardAccess, fn func(http.ResponseWriter, *h
 		// that reads the board but may not write it keeps the 403.
 		gate := &taskboardGateWriter{header: http.Header{}}
 		write := access == taskboardWriteAccess
-		if !requireTaskboard(gate, r, g, write) {
+		if !approved && !requireTaskboard(gate, r, g, write) {
 			if conv == "" && !callerIsHuman(r) {
 				notFound()
 				return
@@ -263,6 +268,18 @@ func handleTaskboardTask(access taskboardAccess, fn func(http.ResponseWriter, *h
 			chatLive.publish()
 		}
 	}
+}
+
+// taskboardAskForTask asks the operator to let an agent that cannot read g's board use one
+// task of it. A change asks for write, which implies read, and its handler's own gate for
+// write takes the same approval, so that the operator is asked once.
+func taskboardAskForTask(r *http.Request, g *db.AgentGroup, access taskboardAccess) bool {
+	slug := PermTaskboardWrite
+	if access == taskboardReadAccess {
+		slug = PermTaskboardRead
+	}
+	_, ok := requireGroupPermission(&taskboardGateWriter{header: http.Header{}}, r, slug, g)
+	return ok
 }
 
 // taskboardGateWriter holds a gate's refusal so the caller can replace it.
