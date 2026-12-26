@@ -22,6 +22,7 @@ import (
 const (
 	teamAnn = "aaaaaaaa-0000-4000-8000-000000000001"
 	teamBob = "bbbbbbbb-0000-4000-8000-000000000002"
+	teamCat = "cccccccc-0000-4000-8000-000000000003" // writes nothing
 )
 
 // teamPost is a post as a page shows it.
@@ -35,12 +36,12 @@ type teamPost struct {
 	Mentions   []struct{ ID, Name string }
 }
 
-// newTeamFlow has the group team with Ann and Bob, a talk of theirs with Eve and the
+// newTeamFlow has the group team with Ann, Bob and Cat, a talk of theirs with Eve and the
 // operator in its main channel, a channel ops, a private one and a direct message.
 func newTeamFlow(t *testing.T) (h *chatFileFlow, root chatSent) {
 	h = newChatFileFlow(t)
 	h.f.HaveGroup("team")
-	for conv, name := range map[string]string{teamAnn: "nan", teamBob: "rob"} {
+	for conv, name := range map[string]string{teamAnn: "nan", teamBob: "rob", teamCat: "kit"} {
 		h.f.HaveConvWithTitle(conv, name)
 		h.f.HaveMember("team", conv)
 	}
@@ -50,7 +51,7 @@ func newTeamFlow(t *testing.T) (h *chatFileFlow, root chatSent) {
 	}
 	root = h.send(teamAnn, main(map[string]any{"body": "plan @rob"}))
 	h.send(teamBob, map[string]any{"thread": root.ID, "body": "see " + root.ID + " of " + chatAgentID(t, teamAnn)})
-	h.send("", map[string]any{"thread": root.ID, "body": "go"})
+	h.send("", map[string]any{"thread": root.ID, "body": "go @channel"})
 	h.send(teamAnn, main(map[string]any{"body": "Blue or green?", "ask": "operator",
 		"options": []map[string]any{{"label": "Blue"}, {"label": "Green"}}}))
 	done := h.send(teamBob, main(map[string]any{"body": "small thing"}))
@@ -116,7 +117,7 @@ func TestChatGroupExport_RoundTrip(t *testing.T) {
 
 			assert.Empty(t, h.unread("ch:copy/main"))
 			assert.Empty(t, h.unread("ch:copy/ops"))
-			for _, conv := range []string{res.ConvRemaps[teamAnn], res.ConvRemaps[teamBob]} {
+			for _, conv := range []string{res.ConvRemaps[teamAnn], res.ConvRemaps[teamBob], res.ConvRemaps[teamCat]} {
 				for kind, u := range h.newFor(conv) {
 					assert.Zero(t, u.Posts, kind)
 					assert.Zero(t, u.Named, kind)
@@ -204,6 +205,7 @@ func TestChatGroupExport_WithoutAndRefused(t *testing.T) {
 		"an answer to nothing": func(c *groupexport.Chat) { c.Channels[0].Posts[1].Root = "po_000000000000" },
 		"a post twice":         func(c *groupexport.Chat) { c.Channels[0].Posts[1].ID = c.Channels[0].Posts[0].ID },
 		"no such channel name": func(c *groupexport.Chat) { c.Channels[1].Name = "a b" },
+		"an answer is done":    func(c *groupexport.Chat) { c.Channels[0].Posts[1].DoneAt = c.Channels[0].Posts[1].CreatedAt },
 		"no time":              func(c *groupexport.Chat) { c.Channels[0].Posts[0].CreatedAt = "soon" },
 	} {
 		exp, err := groupexport.Unmarshal(with)
@@ -291,4 +293,32 @@ func TestChatGroupDelete_KeepsByDefault(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, kept, 3)
 	assert.Equal(t, 1, h.inStore())
+}
+
+// Scenario: a post as long as can be had a file. The copy has room for saying so, and can
+// be exported and imported in turn. A main channel without posts keeps its description.
+func TestChatGroupExport_LongPostAndAgain(t *testing.T) {
+	h, _ := newTeamFlow(t)
+	h.sentFiles(h.postFiles(teamAnn, map[string]any{"channel": "ch:team/ops", "body": strings.Repeat("å", db.ChatPostMaxBytes/2)}, chatTestFile{"long.md", "x"}))
+	importArchiveOK(t, h.f, h.export("", "").Body.Bytes(), h.f.TestCwd("two"), "two")
+	rec := h.call("", http.MethodGet, "/v1/groups/two/export", nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	importArchiveOK(t, h.f, rec.Body.Bytes(), h.f.TestCwd("three"), "three")
+	posts := h.teamPosts("", "ch:three/ops")
+	require.Len(t, posts, 2)
+	assert.LessOrEqual(t, len(posts[1].Body), db.ChatPostMaxBytes)
+	assert.True(t, strings.HasSuffix(posts[1].Body, "…\n\n[Not in the group's export: long.md (1 bytes)]"), "it says what was cut and left out")
+
+	g, err := db.GetAgentGroupByName("beta")
+	require.NoError(t, err)
+	c, err := db.ChatMainChannel(g.ID)
+	require.NoError(t, err)
+	require.Zero(t, c.LastSeq)
+	require.Equal(t, http.StatusOK, h.edit("", "ch:beta/main", map[string]any{"description": "about beta"}))
+	c, err = db.GetChatChannel(c.ID)
+	require.NoError(t, err)
+	chat, err := db.CollectGroupChat(g.ID, []*db.ChatChannel{c})
+	require.NoError(t, err)
+	require.Len(t, chat.Channels, 1)
+	assert.Equal(t, "about beta", chat.Channels[0].Descr)
 }

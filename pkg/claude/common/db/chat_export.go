@@ -41,7 +41,7 @@ func CollectGroupChat(groupID int64, channels []*ChatChannel) (*groupexport.Chat
 		if err != nil {
 			return nil, fmt.Errorf("collect channel %s: %w", c.ID, err)
 		}
-		if c.Kind == ChatMain && len(posts) == 0 {
+		if c.Kind == ChatMain && len(posts) == 0 && c.Descr == "" {
 			continue // every group has it
 		}
 		ch := groupexport.ChatChannel{ID: c.ID, Descr: c.Descr, CreatedBy: c.CreatedBy,
@@ -159,6 +159,9 @@ func CheckGroupChat(chat *groupexport.Chat) error {
 			ids[p.ID] = true
 			if p.Root != "" && roots[p.Root] != p.Root {
 				return chatInvalid("post %s answers one that is not before it", p.ID)
+			}
+			if p.Root != "" && p.DoneAt != "" {
+				return chatInvalid("post %s is an answer and cannot be done", p.ID)
 			}
 			roots[p.ID] = cmp.Or(p.Root, p.ID)
 			if p.DeletedAt == "" {
@@ -435,7 +438,11 @@ func (in *chatImport) post(channelID string, seq int, p groupexport.ChatPost) er
 	return nil
 }
 
-// chatWithoutFiles says at a post which files it had.
+// chatNoFilesMax is how long the note about a post's files gets at most.
+const chatNoFilesMax = 8 << 10
+
+// chatWithoutFiles says at a post which files it had. A text that leaves no room for that
+// is cut, as no post may be longer than ChatPostMaxBytes.
 func chatWithoutFiles(body string, files []groupexport.ChatFile) string {
 	if len(files) == 0 {
 		return body
@@ -444,7 +451,16 @@ func chatWithoutFiles(body string, files []groupexport.ChatFile) string {
 	for _, f := range files {
 		names = append(names, fmt.Sprintf("%s (%s)", f.Name, chatFileSize(f.Bytes)))
 	}
-	return strings.TrimPrefix(body+"\n\n[Not in the group's export: "+strings.Join(names, ", ")+"]", "\n\n")
+	list := chatCut(strings.Join(names, ", "), chatNoFilesMax)
+	note := "\n\n[Not in the group's export: " + list + "]"
+	return strings.TrimPrefix(chatCut(body, ChatPostMaxBytes-len(note))+note, "\n\n")
+}
+
+func chatCut(s string, most int) string {
+	if len(s) <= most {
+		return s
+	}
+	return strings.ToValidUTF8(s[:most-len("…")], "") + "…"
 }
 
 func chatFileSize(n int64) string {
@@ -456,6 +472,11 @@ func chatFileSize(n int64) string {
 	}
 	return fmt.Sprintf("%d bytes", n)
 }
+
+// chatThreadsToMark are the threads that would have something new for ?1: theirs, and those
+// with an answer to everybody, which counts for whoever was in the group by then.
+const chatThreadsToMark = chatThreadsIn + ` UNION SELECT p.root_id FROM chat_mentions n JOIN chat_posts p ON p.id = n.post_id
+	WHERE n.participant = '` + ChatEveryone + `' AND n.channel_id = ?2 AND p.root_id IS NOT NULL`
 
 // markRead: the operator and everybody in the group has read what the file brought.
 func (in *chatImport) markRead() error {
@@ -476,7 +497,7 @@ func (in *chatImport) markRead() error {
 			if _, err := setChatReadTx(in.tx, agentID, ChatReading{ChannelID: id, Seq: last}, in.now); err != nil {
 				return err
 			}
-			roots, err := queryRows(in.tx, func(s rowScanner) (root string, err error) { return root, s.Scan(&root) }, chatThreadsIn, agentID, id)
+			roots, err := queryRows(in.tx, func(s rowScanner) (root string, err error) { return root, s.Scan(&root) }, chatThreadsToMark, agentID, id)
 			if err != nil {
 				return err
 			}
