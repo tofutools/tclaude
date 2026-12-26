@@ -237,12 +237,13 @@ test('asking somebody, answering in the thread, and marking it done', async ({ p
   const chip = page.locator('.chat-thread-chip').filter({ hasText: 'waiting for checkout-ui' });
   await expect(chip).toBeVisible();
   await chip.click();
+  await expect(field(page, 'thread')).toBeFocused();
   await field(page, 'thread').fill('The darker one is easier to read.');
   await field(page, 'thread').press('Enter');
   await expect(page.locator('.chat-thread-pane .chat-post').filter({ hasText: 'The darker one' })).toBeVisible();
-  await page.getByRole('button', { name: 'Mark done' }).click();
+  await page.locator('.chat-thread-pane .chat-done').click();
   await expect(page.locator('.chat-thread-pane .chat-status-done')).toBeVisible();
-  await page.getByRole('button', { name: 'Reopen' }).click();
+  await page.locator('.chat-thread-pane').getByRole('button', { name: 'Reopen' }).click();
   await expect(page.locator('.chat-thread-pane .chat-status-done')).toHaveCount(0);
 });
 
@@ -313,7 +314,7 @@ test('the list marks what is new, the same in every window, until it was open', 
   await expect.poll(() => read.length).toBeGreaterThan(0);
   expect(read.filter((what) => what.channel), 'the thread is read, the channel is not').toEqual([]);
   await expect(channel(other, 'webshop')).toHaveClass(/chat-channel-new/);
-  await page.getByRole('button', { name: 'Close the thread' }).click();
+  await page.getByRole('button', { name: 'Close this pane' }).click();
   await expect(channel(other, 'webshop')).not.toHaveClass(/chat-channel-new/);
   await page.setViewportSize({ width: 1440, height: 860 });
   // What the operator writes is not new to them.
@@ -455,7 +456,7 @@ test('files: pasted, dropped and picked, sent, seen large, and gone with the pos
 
   // In a thread, Esc closes what is seen large and leaves the thread open.
   await mine.hover();
-  await mine.getByRole('button', { name: 'Thread' }).click();
+  await mine.getByRole('button', { name: 'Thread', exact: true }).click();
   const thread = page.locator('.chat-thread-pane');
   await thread.getByRole('button', { name: 'View list.png' }).click();
   const viewer = page.getByRole('dialog').filter({ hasText: 'list.png' });
@@ -741,10 +742,29 @@ test('members, their status, and the field that finds agents and channels', asyn
   await expect(page.getByRole('switch', { name: /Reading along/ })).not.toBeChecked();
 });
 
+test('the operator\'s own card, by a click on their name', async ({ page }) => {
+  await open(page, 'design');
+  await field(page).fill('Mine, for the card.');
+  await page.locator('.chat-channel-pane').getByRole('button', { name: 'Send' }).click();
+  await expect(page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'Mine, for the card.' })).toHaveCount(1);
+  // A post that follows on from another has no name of its own.
+  const me = page.locator('.chat-channel-pane .chat-author[data-card="operator"]').last();
+  await me.click();
+  const card = page.getByRole('dialog', { name: 'About you' });
+  await expect(card).toContainText('operator (you)');
+  await card.getByRole('menuitem', { name: 'Notifications…' }).click();
+  await expect(card).toHaveCount(0);
+  await expect(page.getByRole('dialog').filter({ hasText: 'Push me when' })).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+  await me.click();
+  await card.getByRole('menuitem', { name: 'Your posts' }).click();
+  await expect(page.locator('.chat-search .chat-hit').filter({ hasText: 'Mine, for the card.' })).toHaveCount(1);
+});
+
 test('the details of an agent and of a channel, by right-click, click and keyboard', async ({ page }) => {
   await open(page, 'webshop');
   const card = page.locator('.chat-card');
-  await page.locator('.chat-author[data-card]').last().click({ button: 'right' });
+  await page.locator('.chat-author[data-card^="agt_"]').last().click({ button: 'right' });
   await expect(card).toContainText('webshop');
   await expect(card).toContainText('Runs on');
   await card.getByRole('button', { name: 'More details' }).click();
@@ -812,8 +832,48 @@ test('a question with options: a click picks, and nothing waits any more', async
   await expect(post.locator('.chat-choice-by')).toHaveText('You picked Now');
   await chip.click();
   await expect(page.locator('.chat-thread-pane .chat-post').filter({ hasText: 'Now (was: With 2.4)' })).toBeVisible();
-  await page.getByRole('button', { name: 'Mark done' }).click();
+  await page.locator('.chat-thread-pane .chat-done').click();
   await expect(post.locator('.chat-choices button')).toHaveCount(0);
+});
+
+test('a post that is done is one line in its channel, unfolds there, and a question in it opens it again', async ({ page }) => {
+  await open(page, 'design');
+  await field(page).fill('The heron is painted.\n\nWith three coats.');
+  await page.locator('.chat-channel-pane').getByRole('button', { name: 'Send' }).click();
+  const post = page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'The heron is painted.' });
+  await expect(post).toHaveCount(1);
+  await expect(post).toContainText('With three coats.');
+  const id = await post.getAttribute('data-post');
+  await post.hover();
+  await post.getByRole('button', { name: 'Mark done' }).click();
+  await expect(post).toHaveClass(/chat-post-folded/);
+  await expect(post).not.toContainText('With three coats.');
+  await post.locator('.chat-folded-line').click();
+  await expect(post).toContainText('With three coats.');
+  await expect(post.locator('.chat-fold')).toBeFocused();
+  await post.locator('.chat-fold').click();
+  await expect(post.locator('.chat-folded-line')).toBeFocused();
+  // Folded from the end of a post that is higher than the view, its line is in the view.
+  const long = await page.evaluate(async () => {
+    const send = async (method, path, body) => (await fetch(`/v1/chat/${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
+    const { id: thread } = await send('POST', 'posts', { channel: 'ch:webshop/design', body: Array.from({ length: 90 }, (_, n) => `Feather ${n}.`).join('\n\n') });
+    for (let n = 0; n < 30; n += 1) await send('POST', 'posts', { channel: 'ch:webshop/design', body: `After the feathers ${n}.` });
+    await send('PATCH', 'threads', { thread, done: true });
+    return thread;
+  });
+  const tall = page.locator(`.chat-channel-pane [data-post="${long}"]`);
+  await tall.locator('.chat-folded-line').click();
+  await tall.locator('.chat-fold').click();
+  await expect(tall.locator('.chat-folded-line')).toBeInViewport();
+  // A question in it opens it again.
+  const ask = await page.evaluate(async (thread) => (await fetch('/v1/chat/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ thread, body: 'A fourth coat?', ask: 'checkout-ui' }) })).ok, id);
+  expect(ask).toBe(true);
+  await expect(post).not.toHaveClass(/chat-post-folded/);
+  await post.hover();
+  await post.getByRole('button', { name: 'Mark done' }).click();
+  await expect(post).toHaveClass(/chat-post-folded/);
+  await page.reload();
+  await expect(post).toHaveClass(/chat-post-folded/);
 });
 
 test('the threads: open and done, in one channel or all, and rows that stay while one looks', async ({ page }) => {
@@ -838,7 +898,7 @@ test('the threads: open and done, in one channel or all, and rows that stay whil
   await expect(rows.nth(0)).toContainText('otter');
   // Done in the thread, the way back, and in the other list.
   await rows.nth(0).click();
-  await page.getByRole('button', { name: 'Mark done' }).click();
+  await page.locator('.chat-thread-pane .chat-done').click();
   await expect(page.locator('.chat-thread-pane .chat-status-done')).toBeVisible();
   await page.getByRole('button', { name: '‹ Threads' }).click();
   await expect(rows.nth(0)).toContainText('otter');
@@ -1160,7 +1220,7 @@ test('a muted channel says until when, a muted group mutes all its channels, and
   await expect(page.locator('.chat-muted-bell')).toHaveCount(0);
 });
 
-test('a channel is filtered by words and closed threads, the link keeps it, and closed ones stay hidden', async ({ page }) => {
+test('a channel is filtered by words and done threads, the link keeps it, and done ones stay hidden', async ({ page }) => {
   await open(page, 'webshop');
   await send(page, 'design', ['The violet button is ready.', 'The green one is not.']);
   await open(page, 'design');
@@ -1178,14 +1238,14 @@ test('a channel is filtered by words and closed threads, the link keeps it, and 
   await row.getByRole('button', { name: 'Clear' }).click();
   await expect(post('The green one is not.')).toHaveCount(1);
 
-  // Its thread is closed, and goes.
+  // Its thread is done, and goes.
   await post('The green one is not.').hover();
   await post('The green one is not.').getByRole('button', { name: 'Thread', exact: true }).click();
   await page.locator('.chat-thread-pane .chat-composer textarea').fill('Then later.');
   await page.locator('.chat-thread-pane .chat-send').click();
   await page.locator('.chat-thread-pane .chat-done').click();
   await page.keyboard.press('Escape');
-  await row.getByRole('button', { name: 'Hide closed threads' }).click();
+  await row.getByRole('button', { name: 'Hide done threads' }).click();
   await expect(post('The green one is not.')).toHaveCount(0);
   await button.click();
   await expect(row).toHaveCount(0);
@@ -1195,6 +1255,6 @@ test('a channel is filtered by words and closed threads, the link keeps it, and 
   await expect(post('The green one is not.')).toHaveCount(0);
   await expect(post('The violet button is ready.')).toHaveCount(1);
   await button.click();
-  await row.getByRole('button', { name: 'Hide closed threads' }).click();
+  await row.getByRole('button', { name: 'Hide done threads' }).click();
   await expect(post('The green one is not.')).toHaveCount(1);
 });

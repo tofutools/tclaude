@@ -1,6 +1,6 @@
-// chat-tab-filter.js -- the filter at the top of a channel: words, closed threads, by whom,
+// chat-tab-filter.js -- the filter at the top of a channel: words, done threads, by whom,
 // days, what is for the operator or new, and files. The daemon applies it to the whole
-// channel, page by page (docs/chat.md). It stands in the address. To hide closed threads
+// channel, page by page (docs/chat.md). It stands in the address. To hide done threads
 // is remembered for each channel; the rest ends when the channel is left.
 
 import { createContext, h } from 'preact';
@@ -52,14 +52,14 @@ const shortDay = (day) => new Date(`${day}T12:00`).toLocaleDateString(undefined,
 export function filterParts(item, nameOf = (id) => id) {
   const filter = readFilter(item);
   return [
-    filter.q && `“${filter.q}”`, filter.open && 'no closed threads', filter.by && `by ${filter.by === OPERATOR ? 'you' : nameOf(filter.by)}`,
+    filter.q && `“${filter.q}”`, filter.open && 'no done threads', filter.by && `by ${filter.by === OPERATOR ? 'you' : nameOf(filter.by)}`,
     filter.from && `from ${shortDay(filter.from)}`, filter.to && `to ${shortDay(filter.to)}`, filter.mine && 'for you or new', filter.files && 'with files',
   ].filter(Boolean);
 }
 
 const newText = (count) => `${count} new ${count === 1 ? 'is' : 'are'} hidden`;
 
-// createClosed remembers for which channels closed threads are hidden, on every device.
+// createClosed remembers for which channels done threads are hidden, on every device.
 const CLOSED = 'tclaude.dash.chat.noclosed';
 export function createClosed(prefs) {
   const all = () => { try { return JSON.parse(prefs.getItem(CLOSED) || '{}') || {}; } catch { return {}; } };
@@ -117,7 +117,7 @@ export function FilterRow({ item, channel, people = [], counts = null, focusNow 
   return html`<div class="chat-filter" role="search" aria-label="Filter the posts" onKeyDown=${(event) => { if (event.key === 'Enter' && event.target === field.current && !event.isComposing) change({}); }}>
     <${Input} size="sm" domRef=${field} type="search" name="chat-filter-words" value=${words} placeholder="Words, in posts and answers" aria-label="Words, in posts and answers" autocomplete="off" onInput=${(event) => setWords(event.currentTarget.value)} />
     <div class="chat-filter-chips">
-      ${toggle('open', 'Hide closed threads')}
+      ${toggle('open', 'Hide done threads')}
       ${!isDirect(channel) && html`<${Select} size="sm" class=${filter.by ? 'active' : ''} name="chat-filter-by" aria-label="By whom" value=${filter.by} onChange=${(event) => change({ by: event.currentTarget.value })}>
         <option value="">By anyone</option><option value=${OPERATOR}>By you</option>${people.map(({ id, name }) => html`<option key=${id} value=${id}>By ${name}</option>`)}
         ${filter.by && filter.by !== OPERATOR && !people.some(({ id }) => id === filter.by) && html`<option value=${filter.by}>By ${filter.by}</option>`}<//>`}

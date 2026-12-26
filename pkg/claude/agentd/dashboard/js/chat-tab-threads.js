@@ -10,7 +10,7 @@ import htm from 'htm';
 import { signal } from '@preact/signals';
 import { AsyncLoadState } from './async-load-state.js';
 import { Avatar } from './chat-tab-posts.js';
-import { authorName, cardForChannel, CHAT_THREADS, chatLocation, clockTime, dayLabel, isDirect, OPERATOR, postTitle, threadStatus, unreadOf } from './chat-tab-model.js';
+import { authorName, cardForChannel, CHAT_THREADS, chatLocation, clockTime, dayLabel, isDirect, OPERATOR, postLine, threadStatus, unreadOf } from './chat-tab-model.js';
 import { ChannelNames } from './chat-tab-names.js';
 import { FoundRow, nameOf, PlaceSelect } from './chat-tab-search.js';
 import { ForYouCount } from './chat-tab-list.js';
@@ -148,7 +148,6 @@ const when = (iso) => {
   const date = new Date(iso);
   return date.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', ...(date.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
 };
-const textOf = (post) => (post.deleted_at ? 'This post was deleted.' : post.title || postTitle(post.body || '') || (post.files || []).map((file) => file.filename).join(', '));
 
 function ThreadRow({ row, done, channels, onOpen }) {
   const { first, last, channel, replies = 0 } = row;
@@ -161,8 +160,8 @@ function ThreadRow({ row, done, channels, onOpen }) {
   return html`<${FoundRow} class="chat-hit chat-thread-row" data-thread=${row.thread} to=${chatLocation(channel.id, row.thread)} what=${{ channel: channel.id, thread: row.thread }} onOpen=${onOpen}>
     <${Avatar} post=${first} />
     <span class="chat-hit-text">
-      <span class="chat-thread-line"><span class=${`chat-thread-title${news.named ? ' chat-thread-new' : ''}`}><${ChannelNames} text=${textOf(first)} channels=${first.channels} row /></span><time datetime=${row.at}>${when(row.at)}</time></span>
-      <span class="chat-thread-line"><span class="chat-thread-last">${last ? html`<b>${last.author === OPERATOR ? 'you' : authorName(last)}:</b> ${textOf(last)}` : html`<i>no answer yet</i>`}</span>
+      <span class="chat-thread-line"><span class=${`chat-thread-title${news.named ? ' chat-thread-new' : ''}`}><${ChannelNames} text=${postLine(first)} channels=${first.channels} row /></span><time datetime=${row.at}>${when(row.at)}</time></span>
+      <span class="chat-thread-line"><span class="chat-thread-last">${last ? html`<b>${last.author === OPERATOR ? 'you' : authorName(last)}:</b> ${postLine(last)}` : html`<i>no answer yet</i>`}</span>
         <${ForYouCount} count=${news.named} text=${news.text} /></span>
       <span class="chat-thread-line"><small ...${cardForChannel(channel)}>${facts}</small>${tag && html`<span class=${`ui-tag${row.moved ? '' : status.kind === 'you' ? ' chat-status-you' : ' ui-tag-accent'}`} title=${tag}>${status.kind === 'you' && !row.moved ? '◆ ' : ''}${tag}</span>`}</span>
     </span>

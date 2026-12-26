@@ -28,7 +28,7 @@ import { ChatHome } from './phone-chat-home.js';
 import { keptDrafts } from './phone-chat-model.js';
 import { cardEvents, cardOf, cardOfChannel } from './chat-tab-card.js';
 import { openCardSheet } from './phone-chat-card.js';
-import { FilterContext, filterParts, rowStays, useFilter } from './chat-tab-filter.js';
+import { FilterContext, filterParts, useFilter } from './chat-tab-filter.js';
 import { muteText } from './chat-tab-mute.js';
 import { openChannelSheet, openEmojiSheet, openMuteSheet, openPostMenu } from './phone-chat-sheets.js';
 import { agentMenuOpener, useHold } from './phone-hold.js';
@@ -44,7 +44,7 @@ function Posts({ onMenu, onCard, onTap = null, hidden = false, boxRef = null, ch
   const held = useRef(null);
   const rowOf = (event) => (event.target.closest(CONTROLS) ? null : event.target.closest('.chat-post[data-post]'));
   // A pill that is held opens the post's menu, which says who reacted.
-  const heldOf = (event) => event.target.closest('[data-card-click]') || event.target.closest('.chat-reactions')?.closest('.chat-post[data-post]') || rowOf(event);
+  const heldOf = (event) => event.target.closest('[data-card-click], .chat-post-folded') || event.target.closest('.chat-reactions')?.closest('.chat-post[data-post]') || rowOf(event);
   const { holding, handlers } = useHold(() => { const at = held.current; if (at) { if (at.dataset.post) onMenu(at.dataset.post); else onCard(at); } });
   useEffect(() => {
     const row = held.current;
@@ -122,7 +122,7 @@ function ThreadScreen({ state, channel, feed, writing, active, onAbout, onCard }
     hideNav: true,
     routed: true,
     actions: [
-      ...(can && first?.state ? [{ key: 'done', icon: done ? 'Reopen' : '✓ Done', label: done ? 'Open the thread again' : 'Mark the thread done', onClick: () => writing.actions.setDone(first.id, !done) }] : []),
+      ...(can && first?.state ? [{ key: 'done', icon: done ? 'Reopen' : '✓ Done', label: done ? 'Reopen the thread' : 'Mark the thread done', onClick: () => writing.actions.setDone(first.id, !done) }] : []),
       ...(first && !along && writing.actions.mute ? [{ key: 'mute', icon: mute ? '🔕' : '🔔', label: mute ? `${muteText(mute)}: change it` : 'Mute this thread', onClick: () => openMuteSheet({ thread: first.id }, writing.actions) }] : []),
       ...(place && !isDirect(place) ? [{ key: 'about', icon: 'ⓘ', label: 'Who is here', onClick: () => onAbout(writersOf([first, ...feed.view.peek().posts]), place) }] : []),
     ],
@@ -184,7 +184,7 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
   const about = (those = null, place = opened) => openChannelSheet({ channel: place, now: state.channel, snapshot, boxes, posts: feed?.view.peek().posts, inThread: those, actions: writing.actions, onOpen: open, onThreads: (item) => state.show({ page: CHAT_THREADS, item, again: true }) });
   const open = (id) => state.show({ channel: id });
   const known = state.list.value.channels;
-  const showCard = (of) => openCardSheet({ of, snapshot, boxes, actions: writing.actions, current: opened, members: inChannel, onOpen: open, onThreads: (item) => state.show({ page: CHAT_THREADS, item, again: true }) });
+  const showCard = (of) => openCardSheet({ of, snapshot, boxes, actions: writing.actions, current: opened, members: inChannel, you: { channels: known, open: state.open.peek(), show: state.show }, onOpen: open, onThreads: (item) => state.show({ page: CHAT_THREADS, item, again: true }) });
   const latest = useRef(null);
   latest.current = (from) => {
     const of = cardOf(from, opened ? [opened, ...known] : known);

@@ -59,6 +59,11 @@
 :root[data-layout="phone"] .phone-chat :is(button, label).chat-choice { min-height: 44px; justify-content: center; }
 :root[data-layout="phone"] .phone-chat label.chat-choice { align-items: center; justify-content: flex-start; }
 :root[data-layout="phone"] .phone-chat .chat-thread-chip { min-height: 36px; font-size: 14px; }
+:root[data-layout="phone"] .phone-chat :is(.chat-folded-line, .chat-folded-replies) { min-height: 44px; font-size: 15px; }
+:root[data-layout="phone"] .phone-chat .chat-folded-line { align-items: center; }
+/* The text is worth more than the time here; unfolded it is there. */
+:root[data-layout="phone"] .phone-chat .chat-post-folded > .chat-time { display: none; }
+:root[data-layout="phone"] .phone-chat .chat-fold { min-height: 36px; }
 :root[data-layout="phone"] .phone-chat .chat-notices-toggle { min-height: 36px; font-size: 14px; }
 /* A post's own buttons are in its menu. They stay there for a screen reader and
    the keyboard, which cannot touch and hold. */
@@ -160,10 +165,6 @@
 :root[data-layout="phone"] .phone-chat .chat-links .file-link-name { display: flex; align-items: baseline; gap: 8px; flex: 0 0 100%; min-width: 0; }
 :root[data-layout="phone"] .phone-chat .chat-links .file-link-path { flex: 1 1 4em; min-width: 4em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-:root[data-layout="phone"] .phone-chat-muted:not(.phone-chat-new) .phone-chat-name { color: var(--ui-muted); font-weight: 400; }
-:root[data-layout="phone"] .chat-muted-bell svg { width: 16px; height: 16px; }
-:root[data-layout="phone"] .chat-mute-times button, :root[data-layout="phone"] .chat-mute-own button, :root[data-layout="phone"] .chat-mute-own input, :root[data-layout="phone"] .chat-mute-now button { min-height: 44px; }
-
 /* Reactions: big enough for a finger, and the picker as a sheet. */
 :root[data-layout="phone"] .phone-chat .chat-reaction { height: 34px; padding: 0 12px; border-radius: 17px; font-size: 14px; }
 :root[data-layout="phone"] .phone-chat .chat-reactions { gap: 6px; margin: 6px 0; }
@@ -181,6 +182,10 @@
 :root[data-layout="phone"] .phone-chat-emoji .chat-emoji-cells { grid-template-columns: repeat(7, 1fr); }
 :root[data-layout="phone"] .phone-chat-emoji .chat-emoji-cells button { height: 48px; font-size: 28px; }
 :root[data-layout="phone"] .phone-chat-emoji .chat-emoji-groups button { width: 38px; height: 40px; font-size: 20px; }
+
+:root[data-layout="phone"] .phone-chat-muted:not(.phone-chat-new) .phone-chat-name { color: var(--ui-muted); font-weight: 400; }
+:root[data-layout="phone"] .chat-muted-bell svg { width: 16px; height: 16px; }
+:root[data-layout="phone"] .chat-mute-times button, :root[data-layout="phone"] .chat-mute-own button, :root[data-layout="phone"] .chat-mute-own input, :root[data-layout="phone"] .chat-mute-now button { min-height: 44px; }
 
 :root[data-layout="phone"] .chat-filter { gap: 8px; padding: 8px 12px; }
 :root[data-layout="phone"] .chat-filter > input { flex-basis: 100%; min-height: 44px; font-size: 16px; }

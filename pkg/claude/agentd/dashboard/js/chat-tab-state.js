@@ -39,7 +39,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   const focus = signal(null);
   const via = signal(null);
   // filter is what the open channel shows (chat-tab-filter.js), and filtering whether its
-  // row is open. closedIn remembers in which channels closed threads are hidden.
+  // row is open. closedIn remembers in which channels done threads are hidden.
   const filter = signal('');
   const filtering = signal(false);
   let newAfter = 0;

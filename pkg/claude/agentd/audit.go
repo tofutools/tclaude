@@ -296,6 +296,8 @@ var auditRoutes = []auditRoute{
 	{method: http.MethodPost, segs: []string{"chat", "reactions"}, verb: "chat.reaction.add"},
 	{method: http.MethodDelete, segs: []string{"chat", "reactions"}, verb: "chat.reaction.remove"},
 	{method: http.MethodPatch, segs: []string{"chat", "threads"}, verb: "chat.thread.state"},
+	{method: http.MethodPost, segs: []string{"chat", "mutes"}, verb: "chat.mute"},
+	{method: http.MethodDelete, segs: []string{"chat", "mutes"}, verb: "chat.unmute"},
 	{method: http.MethodPost, segs: []string{"chat", "members"}, verb: "chat.member.add"},
 	{method: http.MethodDelete, segs: []string{"chat", "members"}, verb: "chat.member.remove"},
 	{method: http.MethodPost, segs: []string{"chat", "admins"}, verb: "chat.admin.add"},
