@@ -45,10 +45,13 @@ func chatSearchCmd() *cobra.Command {
 type chatHit struct {
 	Post    chatPost    `json:"post"`
 	Channel chatChannel `json:"channel"`
-	Piece   []struct {
-		Text  string `json:"text"`
-		Match bool   `json:"match,omitempty"`
-	} `json:"piece"`
+	Piece   []chatPiece `json:"piece"`
+}
+
+// chatPiece is a stretch of the text around what was found. Match: it is what was looked for.
+type chatPiece struct {
+	Text  string `json:"text"`
+	Match bool   `json:"match,omitempty"`
 }
 
 func runChatSearch(p *chatSearchParams, stdout, stderr io.Writer) int {
