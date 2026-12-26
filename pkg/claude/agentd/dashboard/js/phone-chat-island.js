@@ -112,7 +112,7 @@ function ThreadScreen({ state, channel, feed, writing, active, onAbout }) {
     routed: true,
     actions: [
       ...(can && first?.state ? [{ key: 'done', icon: done ? 'Reopen' : '✓ Done', label: done ? 'Open the thread again' : 'Mark the thread done', onClick: () => writing.actions.setDone(first.id, !done) }] : []),
-      ...(place && !isDirect(place) ? [{ key: 'about', icon: 'ⓘ', label: 'Who is here', onClick: () => onAbout(writersOf([first, ...feed.view.peek().posts])) }] : []),
+      ...(place && !isDirect(place) ? [{ key: 'about', icon: 'ⓘ', label: 'Who is here', onClick: () => onAbout(writersOf([first, ...feed.view.peek().posts]), place) }] : []),
     ],
   }, active);
   const menu = (id) => {
@@ -155,7 +155,8 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
   const menu = agentMenuOpener();
   // The line under the field is only read here: who is there opens with ⓘ.
   const writing = { ...shared, phone: true, actions: { ...actions, ...(menu ? { agentMenu: menu } : {}) }, about: inChannel.map(({ id }) => id) };
-  const about = (those = null) => openChannelSheet({ channel: opened, snapshot, boxes, posts: feed.view.peek().posts, inThread: those, actions: writing.actions, onOpen: open });
+  // A thread can be there before its channel is: it says itself where it is (place).
+  const about = (those = null, place = opened) => openChannelSheet({ channel: place, snapshot, boxes, posts: feed?.view.peek().posts, inThread: those, actions: writing.actions, onOpen: open });
   const open = (id) => state.show({ channel: id });
   // What a dialog leads to opens when the dialog has gone: until then it is a step
   // of its own for Back.

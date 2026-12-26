@@ -98,14 +98,15 @@ function ChannelSheet({ channel, snapshot, boxes, posts, inThread = null, action
   const members = withWriters(useMembers({ channel, snapshot: snapshot.value, load: actions.members }), posts, agents);
   const [query, setQuery] = useState('');
   const act = (run) => () => { close(); void run(channel); };
-  // What a member offers leads away from the sheet.
-  const leading = Object.fromEntries(['terminal', 'agentMenu'].filter((name) => actions[name]).map((name) => [name, (...what) => { close(); return actions[name](...what); }]));
+  // The terminal is no sheet, so this one closes. The agent's menu is one, and takes this
+  // one's place with its history step: closing first would break Back (phone-agent-menu.js).
+  const terminal = (...what) => { close(); return actions.terminal(...what); };
   const parts = [...(inThread ? [{ key: 'thread', title: 'In this thread', members: inThread }] : []), { key: 'channel', title: 'In the channel', members }];
   return html`<${AgentsContext.Provider} value=${agents}><div class="phone-chat-about">
     <${SheetTitle}>${channel.name}<//>
     <p class="phone-sheet-meta">${channelFacts(channel, snapshot.value)}</p>
     ${channel.description && html`<p>${channel.description}</p>`}
-    <${MembersList} parts=${parts} group=${channel.group || ''} boxes=${boxes} query=${query} setQuery=${setQuery} actions=${{ ...actions, ...leading }} onOpen=${(id) => { close(); onOpen(id); }} />
+    <${MembersList} parts=${parts} group=${channel.group || ''} boxes=${boxes} query=${query} setQuery=${setQuery} actions=${{ ...actions, terminal }} onOpen=${(id) => { close(); onOpen(id); }} />
     ${canWrite(channel) && html`<${ButtonRow} buttons=${[{ key: 'leave', label: 'Leave the channel', tone: 'no', onClick: act(actions.leave) }]} />`}
     ${channel.along && !channel.read_only && channel.along !== 'direct' && html`<${ButtonRow} buttons=${[{ key: 'join', label: 'Join', tone: 'pri', onClick: act(actions.join) }]} />`}
   </div><//>`;
