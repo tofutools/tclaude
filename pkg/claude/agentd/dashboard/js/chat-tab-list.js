@@ -8,6 +8,7 @@ import htm from 'htm';
 import { AsyncLoadState } from './async-load-state.js';
 import { Button, Switch } from './ui-components.js';
 import { AgentsContext, agentStatus, StatusDot } from './chat-tab-agents.js';
+import { HarnessLogo } from './chat-tab-runs.js';
 import { JumpField, SearchRow, useJump } from './chat-tab-jump.js';
 import { ArchivedBlock } from './chat-tab-manage.js';
 import { MuteBell, muteText } from './chat-tab-mute.js';
@@ -53,6 +54,7 @@ function ChannelRow({ channel, current, online, boxes, hrefOf, onOpen, hint = ''
     ...${tree} aria-current=${current ? 'page' : null} aria-label=${label} title=${[hint && `${channel.name}: ${hint}`, channel.description].filter(Boolean).join(' · ') || null}>
     <${ChannelMark} channel=${channel} online=${online} />
     <span class="chat-channel-name">${channel.name}${hint && html` <small>${hint}</small>`}</span>
+    ${isDirect(channel) && !channel.along && html`<${HarnessLogo} id=${directWith(channel.address)} />`}
     <${MuteBell} mute=${channel.mute} />
     <${MailboxCount} box=${box} limit=${boxes.limit} />
     <${ForYouCount} count=${named} text=${text} />

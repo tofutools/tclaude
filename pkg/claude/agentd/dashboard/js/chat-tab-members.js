@@ -8,6 +8,7 @@ import { SpawnIcon } from './spawn-icon.js';
 import { AgentsContext, agentStatus, KIND_ORDER, StatusDot } from './chat-tab-agents.js';
 import { clockTime, dayLabel, directAddress, directWith, isAgent, isDirect, OPERATOR } from './chat-tab-model.js';
 import { Signs } from './chat-tab-owner.js';
+import { HarnessLogo, runsOn } from './chat-tab-runs.js';
 import { MailboxCount } from './chat-tab-mailboxes.js';
 import { shortAgentId } from './helpers.js';
 import { groupMembers } from './message-access-dialog-model.js';
@@ -116,8 +117,8 @@ function Member({ member, group, box, limit, open, onToggle, onOpen, adminOf, on
   const act = (run) => () => { onToggle(); void run(); };
   return html`<li class="chat-member"><button data-ui-exempt type="button" class="chat-member-row" aria-expanded=${open} data-card=${id} data-card-name=${name} onClick=${onToggle}>
       <${StatusDot} id=${id} said />
-      <span class="chat-member-name"><strong>${name}</strong> ${member.steward && html`<span class="ui-tag chat-steward" title="In the channel for as long as it is the Steward">✦ Steward</span>`} <${Signs} id=${id} /> <small title=${id}>${shortAgentId(id)}</small>
-        <small class="chat-member-does">${[role || (member.guest && 'guest'), status?.text || 'retired or deleted'].filter(Boolean).join(' · ')}</small></span>
+      <span class="chat-member-name"><strong>${name}</strong> ${member.steward && html`<span class="ui-tag chat-steward" title="In the channel for as long as it is the Steward">✦ Steward</span>`} <${Signs} id=${id} /><${HarnessLogo} id=${id} /> <small title=${id}>${shortAgentId(id)}</small>
+        <small class="chat-member-does">${[runsOn(agent)?.model, role || (member.guest && 'guest'), status?.text || 'retired or deleted'].filter(Boolean).join(' · ')}</small></span>
       <${MailboxCount} box=${box} limit=${limit} />
     </button>
     ${open && html`<div class="chat-member-acts">
