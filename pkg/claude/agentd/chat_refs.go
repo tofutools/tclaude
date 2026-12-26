@@ -186,7 +186,8 @@ func chatRefPostViews(r *http.Request, by chatCaller, posts []*db.ChatPost) (map
 	if err != nil {
 		return nil, err
 	}
-	posts = slices.DeleteFunc(posts, func(p *db.ChatPost) bool { return channels[p.ChannelID] == nil })
+	// Of a copy: the caller goes on with its own.
+	posts = slices.DeleteFunc(slices.Clone(posts), func(p *db.ChatPost) bool { return channels[p.ChannelID] == nil })
 	views, err := chatPostViews(by, posts)
 	if err != nil {
 		return nil, err
