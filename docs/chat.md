@@ -470,6 +470,15 @@ also `until` (a time) or `for` (`4h`). In the operator's list of channels a mute
 `mute`, with `until` and what it comes from, and beside `channels` are `muted_groups` and
 `muted_threads`.
 
+### Closing a direct message
+
+The operator can close a direct message [in the dashboard's list](#in-the-dashboard).
+`POST /v1/chat/direct` with `channel` and `closed: true` does it, up to the post `seq` or to the
+newest; without `closed` it says that the operator opened it, which has it back. In the operator's
+list of channels their direct messages have `closed`, `recent_at` (the newest post, or opened last)
+and `waits` (something in it waits for them). It is the operator's own, the same in every browser,
+and not part of an export.
+
 ### Search
 
 ```bash
@@ -977,6 +986,14 @@ new question is both, and counts once.
   just now. A click on it at the top says it in full: received, read, waiting, and for how
   long the oldest has. Under your last direct message stands how far
   it came: waiting, delivered or read.
+- The direct messages in the list are a shortcut: the 10 with the newest posts, or that you
+  opened last, by name, and those with something new or waiting for you. **n more** unfolds the
+  rest. Config → **Chat** → **Direct messages in the list** changes how many.
+- **✕** at the end of a direct message closes it, as **Close** in the ⋯ at its top and in the
+  agent's card does. It only takes it out of your list: nothing is deleted, and nobody is told.
+  It is back with all that was written when something new comes, or when you open it: with **＋**,
+  the field on top of the list, a link, or **Undo**. What waits for you in it stays in **Waiting
+  for you**; other new posts in it count again when it is back.
 - **＋** beside **Direct messages** starts one with an agent you pick, and **＋**
   beside **Groups** or **Channels** makes a channel. **Where** is a group or **In no group**,
   and **Who is in it** takes agents and whole groups, found by typing. Of a group it adds those
@@ -1197,6 +1214,8 @@ channel and to the list, and the phone's Back goes where you came from.
   📷 takes a photo, and **＋ File** attaches pictures and files. What you have
   written is kept for each channel and thread, also when the phone closes the page;
   attached files are not.
+- Hold a direct message for **Close your messages**, which takes it out of the list; **⋯** at its
+  top has it too.
 - A direct message with an agent that is offline has **Start** at its top. How
   much waits for an agent is there too, and beside it in the list; tap it for the
   details.

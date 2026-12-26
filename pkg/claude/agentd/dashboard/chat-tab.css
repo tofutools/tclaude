@@ -85,6 +85,21 @@ span.chat-tree-fold { cursor: default; }
 .chat-channel-mark.online { color: #3fb950; }
 .chat-channel-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* The ✕ of a direct message stands where its number is, while the mouse or the focus is there. */
+.chat-direct-row { position: relative; }
+.chat-direct-close { position: absolute; top: 0; bottom: 0; right: 4px; width: 24px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--ui-muted); font: inherit; font-size: 12px; cursor: pointer; opacity: 0; }
+.chat-direct-close:hover { color: var(--ui-text-strong); }
+.chat-direct-close:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
+.chat-direct-row:has(:focus-visible) .chat-direct-close { opacity: 1; }
+.chat-direct-row:has(:focus-visible) .chat-channel { padding-right: 30px; }
+.chat-direct-row:has(:focus-visible) .ui-badge-warn { display: none; }
+@media (hover: hover) {
+  .chat-direct-row:hover .chat-direct-close { opacity: 1; }
+  .chat-direct-row:hover .chat-channel { padding-right: 30px; }
+  .chat-direct-row:hover .chat-channel:not([aria-current="page"]) { background: var(--ui-bg); }
+  .chat-direct-row:hover .ui-badge-warn { display: none; }
+}
+
 /* Reading along: what the operator is not in, in violet */
 .chat-along, .chat-reads-along { --along-line: #3b2a5e; --along-bg: #130f1f; --along-text: #c4b0ea; }
 .chat-along { margin-top: 10px; padding: 8px 0 6px; border: 1px solid var(--along-line); border-radius: 6px; background: var(--along-bg); }
