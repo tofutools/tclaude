@@ -5,6 +5,7 @@ const html = htm.bind(h);
 // pi ships no mark tclaude can embed under a reviewed license, so it keeps the
 // text label like any harness without one.
 const PRODUCT_MARKS = new Set(['claude', 'codex', 'copilot', 'gemini', 'opencode']);
+export const hasProductMark = (name) => PRODUCT_MARKS.has(name);
 
 // These deliberately retain the products' recognizable silhouettes while the
 // surrounding CSS gives every mark the same quiet, monochrome treatment.

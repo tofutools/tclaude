@@ -6,26 +6,28 @@
 import { Component, h } from 'preact';
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
-import { authorLook, authorName, canDelete, canEdit, cardFor, clockTime, dayLabel, firstNew, mentionParts, nameCard, noticeSources, OPERATOR, postNotes, threadStatus, timeline, unreadOf, waitsForYou, wordsOf } from './chat-tab-model.js';
+import { authorLook, authorName, cardFor, clockTime, dayLabel, firstNew, mentionParts, nameCard, noticeSources, OPERATOR, postNotes, threadStatus, timeline, unreadOf, waitsForYou, wordsOf } from './chat-tab-model.js';
 import { ChannelNames } from './chat-tab-names.js';
 import { Signs } from './chat-tab-owner.js';
+import { HarnessCorner, ModelName } from './chat-tab-runs.js';
 import { postText } from './chat-tab-drafts.js';
 import { Choices } from './chat-tab-choices.js';
 import { ReactIcon, Reactions } from './chat-tab-reactions.js';
 import { PostFiles, PostLinks } from './chat-tab-files.js';
 import { DoneRun, FoldButton, FoldedPost, foldRuns, unfold, useChanging, useFold } from './chat-tab-folds.js';
-import { canPropose, Proposed, proposing } from './chat-tab-propose.js';
+import { asked, postEntries } from './chat-tab-post-menu.js';
+import { Proposed } from './chat-tab-propose.js';
 import { CodeBlock } from './chat-tab-code.js';
 import { ChatTextarea } from './chat-tab-textarea.js';
 import { MarkdownDocument } from './markdown-document.js';
-import { ForYouCount } from './chat-tab-list.js';
+import { ForYouCount, QuietNews } from './chat-tab-list.js';
 import { StatusDot } from './chat-tab-agents.js';
 import { AbsentOffer } from './chat-tab-absent.js';
 import { FilterContext, FoundAnswer } from './chat-tab-filter.js';
 import { RefById, refOf, refParts, RefPreviews, RefText } from './chat-tab-refs.js';
 import { StartOffer } from './chat-tab-offline.js';
 import { shellToast } from './shell-state.js';
-import { isThread, linking, TaskLines } from './chat-tab-tasks.js';
+import { isThread, TaskLines } from './chat-tab-tasks.js';
 import { Button } from './ui-components.js';
 
 const html = htm.bind(h);
@@ -52,7 +54,7 @@ export function PostText({ post }) {
 // somewhere a click stays the row's (click).
 export function Avatar({ post, click = false }) {
   const { initials, look } = authorLook(post.author, post.author_name);
-  return html`<span class=${`chat-avatar chat-avatar-${look}`} ...${cardFor(post.author, authorName(post), { click })} aria-hidden="true">${initials}</span>`;
+  return html`<span class=${`chat-avatar chat-avatar-${look}`} ...${cardFor(post.author, authorName(post), { click })} aria-hidden="true">${initials}<${HarnessCorner} id=${post.author} /></span>`;
 }
 
 // EditPost is a post's text while its author changes it.
@@ -104,17 +106,20 @@ const Tool = ({ words, sign, title = words, ...rest }) => html`<${Button} size="
 export function PostRow({ post, follows = false, onThread = null, threadOpen = false, writing = null, news = null, found = false }) {
   const [editing, setEditing] = useState(false);
   useChanging(post.id, editing);
+  const wanted = asked.value?.id === post.id && asked.value.pane === (onThread ? 'channel' : 'thread');
+  useLayoutEffect(() => { if (wanted) { asked.value = null; setEditing(true); } }, [wanted]);
   // One that a filter shows because of an answer says so, which a line has no room for.
   const folded = useFold({ post, canFold: !!onThread, shown: found }) && !editing && !post.found;
   if (folded) return html`<${FoldedPost} post=${post} news=${news?.[post.id]} threadOpen=${threadOpen} onThread=${onThread} />`;
   const time = html`<time class="chat-time" datetime=${post.created_at} title=${new Date(post.created_at).toLocaleString()}>${clockTime(post.created_at)}</time>`;
   const replies = post.state?.replies || 0;
   const { named, text } = unreadOf(news?.[post.id]);
+  const buttons = postEntries({ post, onThread: onThread && ((id) => { if (!threadOpen) onThread(id); }), writing, actions: writing?.actions || {}, edit: () => setEditing(true), react: writing?.reactions?.open }).flat().filter((entry) => entry.bar);
   return html`<article class=${`chat-post${follows ? ' chat-post-follows' : ''}${threadOpen ? ' chat-post-open' : ''}${found ? ' chat-post-found' : ''}${onThread && !threadOpen && (post.state || !post.deleted_at) ? ' chat-post-opens' : ''}`} data-post=${post.id}
     aria-label=${`${authorName(post)}, ${clockTime(post.created_at)}`}>
     ${follows ? time : html`<${Avatar} post=${post} click />`}
     <div class="chat-post-main">
-      ${!follows && html`<div class="chat-post-head"><strong class="chat-author" ...${nameCard(post.author, authorName(post))}>${authorName(post)}</strong> <${Signs} id=${post.author} /><${StatusDot} id=${post.author} /> ${time}</div>`}
+      ${!follows && html`<div class="chat-post-head"><strong class="chat-author" ...${nameCard(post.author, authorName(post))}>${authorName(post)}</strong> <${Signs} id=${post.author} /><${StatusDot} id=${post.author} /><${ModelName} id=${post.author} /> ${time}</div>`}
       ${post.deleted_at ? html`<p class="chat-deleted">This post was deleted.</p>` : editing && writing ? html`<${EditPost} post=${post} writing=${writing} onClose=${() => setEditing(false)} />`
         : html`${post.title && html`<div class="chat-post-title">${post.title}</div>`}${post.body && html`<${PostText} post=${post} /><${RefPreviews} post=${post} />`}<${PostFiles} post=${post} /><${PostLinks} post=${post} /><${FoundAnswer} post=${post} />`}
       ${post.choices && !post.deleted_at && html`<${Choices} post=${post} picks=${writing?.picks} onWords=${() => { if (onThread && !threadOpen) onThread(post.id); }} />`}
@@ -129,16 +134,12 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
       <div class="chat-post-foot">
         ${onThread && isThread(post.state) && html`<button data-ui-exempt type="button" class="chat-thread-chip" aria-expanded=${threadOpen}
           data-waits=${threadStatus(post.state).kind === 'you' ? 'you' : null} onClick=${() => onThread(post.id)}>
-          <span class="chat-thread-count">${!replies && waitsForYou(post.state) ? 'Answer' : `${replies} ${replies === 1 ? 'reply' : 'replies'}`}</span> <${ForYouCount} count=${named} text=${text} /><${ThreadStatus} thread=${post.state} />
+          <span class="chat-thread-count">${!replies && waitsForYou(post.state) ? 'Answer' : `${replies} ${replies === 1 ? 'reply' : 'replies'}`}</span> <${ForYouCount} count=${named} text=${text} /><${QuietNews} count=${news?.[post.id]?.quiet} /><${ThreadStatus} thread=${post.state} />
         </button>${post.state.done && html` <${FoldButton} post=${post} />`}`}
-        ${!post.deleted_at && !editing && html`<div class="chat-post-tools">
-          ${onThread && !isThread(post.state) && html`<${Tool} class="chat-post-reply" words="Thread" sign="💬" title="Open the thread of this post" onClick=${() => onThread(post.id)} />`}
-          ${writing?.reactions && html`<${Button} size="sm" class="chat-post-react" aria-label="Add a reaction" title="Add a reaction" onClick=${(event) => writing.reactions.open(post, event.currentTarget)}><${ReactIcon} /><//>`}
-          ${writing && canEdit(post) && html`<${Tool} words="Edit" sign="✎" onClick=${() => setEditing(true)} />`}
-          ${writing && canDelete(post) && html`<${Tool} words="Delete" sign="🗑" onClick=${() => writing.actions.remove(post)} />`}
-          ${writing && onThread && canPropose(post) && html`<${Tool} words="I think it’s done" sign="Done?" title="I think it’s done: whoever began it confirms, or says what is missing" onClick=${() => { proposing.value = post.id; if (!threadOpen) onThread(post.id); }} />`}
-          ${writing && onThread && html`<${Tool} words=${post.state?.done ? 'Reopen' : 'Mark done'} sign=${post.state?.done ? '↺' : '✓'} title=${post.state?.done ? 'Open the thread again' : 'Mark done: the post becomes one line here'} onClick=${() => writing.actions.setDone(post.id, !post.state?.done)} />`}
-          ${writing && onThread && html`<${Button} size="sm" aria-label="Link a task" title="Link a task of the board" onClick=${() => { linking.value = post; }}>☑<//>`}
+        ${!post.deleted_at && !editing && buttons.length > 0 && html`<div class="chat-post-tools">
+          ${buttons.map(({ key, icon, run, bar }) => (key === 'react' || key === 'task'
+            ? html`<${Button} key=${key} size="sm" class=${bar.class} aria-label=${bar.words} title=${bar.title || bar.words} onClick=${(event) => run(event.currentTarget)}>${key === 'react' ? html`<${ReactIcon} />` : icon}<//>`
+            : html`<${Tool} key=${key} class=${bar.class} words=${bar.words} sign=${bar.sign || icon} title=${bar.title} onClick=${run} />`))}
         </div>`}
       </div>
     </div>
@@ -158,7 +159,7 @@ function Notices({ posts, onThread, writing, news, found }) {
 // two seconds, and there can be thousands of rows. What the agents do reaches the dots
 // past this, by their context.
 const same = (a, b, keys) => keys.every((key) => a[key] === b[key]);
-const newsOf = (news, id) => { const { posts, named } = news?.[id] || {}; return `${posts || 0} ${named || 0}`; };
+const newsOf = (news, id) => { const { named, quiet } = news?.[id] || {}; return `${named || 0} ${quiet || 0}`; };
 const lastOf = (writing, id) => (writing?.last?.post === id ? writing.last.state : '');
 class KeptPost extends Component {
   shouldComponentUpdate(next) {

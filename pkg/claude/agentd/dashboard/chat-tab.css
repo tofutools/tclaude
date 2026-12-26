@@ -217,6 +217,8 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 .chat-done-run .chat-folded-text { text-decoration: none; }
 .chat-post-folded:hover :is(.chat-folded-author, .chat-folded-text) { opacity: 1; }
 .chat-folded-replies { flex: none; padding: 2px 4px; border: 0; background: none; color: var(--ui-focus); font: inherit; cursor: pointer; }
+/* Something came in a done thread: seen when one looks for it, and no more. */
+.chat-quiet { flex: none; display: inline-block; align-self: center; width: 6px; height: 6px; margin-inline: 4px; border-radius: 50%; background: var(--ui-muted); opacity: .7; }
 .chat-folded-replies:hover { text-decoration: underline; }
 .chat-post-folded:hover .chat-folded-line { color: var(--ui-text); }
 :is(.chat-folded-line, .chat-folded-replies):focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -1px; border-radius: 4px; }
@@ -254,6 +256,18 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
   display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 6px;
   color: #fff; font-size: 12.5px; font-weight: 700;
 }
+/* What it runs on: beside the initials, never over them. */
+.chat-avatar { position: relative; }
+.chat-harness-corner {
+  position: absolute; right: -6px; bottom: -6px; display: flex; align-items: center; justify-content: center; box-sizing: border-box;
+  width: 17px; height: 17px; border: 1px solid var(--chat-line); border-radius: 50%; background: var(--ui-bg); color: var(--ui-text-strong);
+}
+:is(.chat-harness-corner, .chat-harness) .harness-mark { display: inline-flex; }
+:is(.chat-harness-corner, .chat-harness) svg { display: block; width: 11px; height: 11px; fill: currentColor; }
+.chat-harness { flex: none; color: var(--ui-muted); font-size: 11px; }
+.chat-harness svg { width: 13px; height: 13px; }
+.chat-member-name > .chat-harness { margin-left: 4px; vertical-align: -2px; }
+.chat-model { flex: 0 1 auto; min-width: 0; max-width: 16ch; overflow: hidden; color: var(--ui-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .chat-avatar-you { background: #9e6a03; }
 .chat-avatar-0 { background: #7d3a4a; }
 .chat-avatar-1 { background: #2f4f73; }
@@ -551,6 +565,8 @@ body.slop .chat-tab { --chat-you: #ffd700; }
 /* The card of an agent or a channel (chat-tab-card.js). Fixed, and what does not fit scrolls. */
 [data-card-click] { cursor: pointer; }
 .chat-author[data-card-click]:hover, .chat-title-card:hover { text-decoration: underline; }
+.chat-post-menu { position: fixed; z-index: var(--z-popover); min-width: 190px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow-y: auto; }
+.chat-post-menu > .ui-menu { border: 0; box-shadow: none; background: none; }
 .chat-card { position: fixed; z-index: var(--z-popover); box-sizing: border-box; width: 320px; max-width: calc(100vw - 16px); padding: 12px 14px 6px; overflow-y: auto; overscroll-behavior: contain; color: var(--ui-text); font-size: 12.5px; }
 .chat-card-gear.row-actions { position: absolute; top: 8px; right: 8px; opacity: 1; }
 .chat-card-gear .action-menu { position: fixed; bottom: auto; margin: 0; overflow-y: auto; }

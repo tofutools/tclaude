@@ -24,10 +24,10 @@ import (
 
 func registerTaskboardQuestionRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/questions", handleTaskboardTask(taskboardOwnGate, handleTaskboardAskOperator))
-	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/questions/{n}/answer", handleTaskboardTask(taskboardOwnGate, handleTaskboardAnswer))
+	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/questions/{n}/answer", handleTaskboardTask(taskboardAssignGate, handleTaskboardAnswer))
 	mux.HandleFunc("GET /v1/taskboard/tasks/{id}/questions/{n}", handleTaskboardTask(taskboardReadAccess, handleTaskboardAnswerGet))
 	// A question task's routes (phase 2): its only open question.
-	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/answer", handleTaskboardTask(taskboardOwnGate, handleTaskboardAnswer))
+	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/answer", handleTaskboardTask(taskboardAssignGate, handleTaskboardAnswer))
 	mux.HandleFunc("GET /v1/taskboard/tasks/{id}/answer", handleTaskboardTask(taskboardReadAccess, handleTaskboardAnswerGet))
 }
 

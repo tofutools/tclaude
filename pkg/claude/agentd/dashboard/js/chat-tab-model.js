@@ -28,6 +28,14 @@ export function unreadOf(unread) {
   return { isNew: posts > 0, named, text: named > 0 ? `${named} new for you` : '' };
 }
 
+// newsByThread is what is new in a channel's threads, by thread. In a done one it is quiet:
+// { quiet } is how much, and nothing counts it.
+export function newsByThread(unread) {
+  const quiet = Object.entries(unread?.quiet || {});
+  return quiet.length ? { ...unread.threads, ...Object.fromEntries(quiet.map(([id, { named }]) => [id, { quiet: named }])) } : unread?.threads;
+}
+export const quietText = (count) => (count > 0 ? `${count} new since you last looked, in what is done` : '');
+
 // newsInThreads is what is new for the operator in a channel's threads, but for the
 // one that is open: `text` says how much, `where` in how many, and `next` is the thread to begin with,
 // the one that has waited longest. null when there is none.

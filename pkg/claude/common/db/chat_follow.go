@@ -51,9 +51,12 @@ func chatFollowAgainTx(tx *sql.Tx, channelID, root string, participants ...strin
 }
 
 // chatOwnThreadStateTx follows a change of the thread's state by somebody.
-func chatOwnThreadStateTx(tx *sql.Tx, channelID, root, by string, done bool) error {
+func chatOwnThreadStateTx(tx *sql.Tx, channelID, root, by string, done bool, now time.Time) error {
 	if done && by == ChatOperator {
-		_, err := tx.Exec(`UPDATE chat_read SET follows = 0 WHERE participant = ? AND channel_id = ? AND root_id = ? AND follows > 0`, ChatOperator, channelID, root)
+		// Whoever says that it is done has read it, to its last post.
+		_, err := tx.Exec(`INSERT INTO chat_read (participant, channel_id, root_id, seq, read_at)
+			SELECT ?1, ?2, ?3, MAX(seq), ?4 FROM (SELECT seq FROM chat_posts WHERE id = ?3 UNION ALL SELECT MAX(seq) FROM chat_posts WHERE root_id = ?3) HAVING MAX(seq) > 0
+			ON CONFLICT DO UPDATE SET seq = MAX(seq, excluded.seq), read_at = excluded.read_at, follows = MIN(follows, 0)`, ChatOperator, channelID, root, dbTime(now))
 		return err
 	} else if done {
 		return nil
