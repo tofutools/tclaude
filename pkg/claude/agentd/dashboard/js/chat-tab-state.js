@@ -11,6 +11,7 @@ import { createFeed } from './chat-tab-feed.js';
 import { createChatSearch } from './chat-tab-search.js';
 import { NO_MUTES } from './chat-tab-mute.js';
 import { filterParams, ONLY_OPEN, readFilter } from './chat-tab-filter.js';
+import { createRefs } from './chat-tab-refs.js';
 import { createThreadList } from './chat-tab-threads.js';
 import { CHAT_LIST, CHAT_PAGES, CHAT_SEARCH, CHAT_THREADS, CHAT_WAITING, chatLocation, directWith, firstChannel, firstNew, ownChannels } from './chat-tab-model.js';
 
@@ -56,6 +57,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     return first && !(readFilter(item).open && first.state?.done) ? first : null;
   } });
   const versions = new Map();
+  const refs = createRefs({ load: (ids) => api.refs(ids), timers });
   const shown = signal(false);
   const told = new Map(); // what the daemon was told is read: a channel's number, a thread's newest answer
   const held = new Set(); // the channel or thread with a post marked unread, while it is open
@@ -122,7 +124,9 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     const view = threadFeed.peek()?.view.peek();
     if (!thread || !shown.peek() || row?.read_seq === undefined || view?.phase !== 'ready') return;
     const news = row.unread?.threads?.[thread];
-    const now = news ? { after: news.read_seq, upTo: row.last_seq } : { after: 0, upTo: 0 };
+    // In what is muted nothing is counted: the thread itself says then what was read.
+    const after = news ? news.read_seq : row.mute || list.peek().mutes?.threads.some((one) => one.thread === thread) ? view.read : undefined;
+    const now = after !== undefined ? { after, upTo: row.last_seq } : { after: 0, upTo: 0 };
     if (!threadFresh.peek() || cameSince(thread, threadFresh.peek(), now, view.posts)) threadFresh.value = now;
   };
   // noteNew keeps what is new, before that is told as read. A channel that a
@@ -422,7 +426,8 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     },
     // take shows a post as the daemon answered it, before the news of it comes.
     take(post) { for (const feed of feeds()) feed.take(post); },
-    changed({ versions: next, gone }) {
+    changed({ versions: next, gone, tasks = [], allTasks = false }) {
+      refs.changed({ tasks, channels: Object.keys(next), all: allTasks });
       for (const id of gone) versions.delete(id);
       takeVersions(Object.entries(next));
       void loadList();
@@ -435,7 +440,9 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     // came back to it: what is open and in view is read then.
     setHere(says) { here = says; },
     here: () => here(),
-    seen: () => { if (shown.peek()) void tellRead(); },
+    seen: () => { refs.changed({ all: true }); if (shown.peek()) void tellRead(); },
+    refs,
+    findRefs: (words) => api.findRefs(words),
     // setShown says whether the tab can be seen: a hidden one asks for nothing.
     setShown(now) {
       if (now === shown.peek()) return;

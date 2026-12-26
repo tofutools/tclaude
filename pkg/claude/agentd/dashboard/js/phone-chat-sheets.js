@@ -21,6 +21,7 @@ import { toPath } from './nav-history-core.js';
 import { DiscardAsk, useDraftGuard } from './phone-draft-guard.js';
 import { canPropose, proposing } from './chat-tab-propose.js';
 import { MuteFields, muteItems, muteTitle } from './chat-tab-mute.js';
+import { RefDetails } from './chat-tab-refs.js';
 import { openPhoneSheet, requestClosePhoneSheet } from './phone-sheet.js';
 import { ButtonRow, SheetTitle } from './phone-ui.js';
 
@@ -160,6 +161,13 @@ function MuteSheet({ of, actions, close }) {
 
 // openMuteSheet takes { channel }, { thread } or { group }.
 export const openMuteSheet = (of, actions) => openPhoneSheet({ label: muteTitle(of), Body: MuteSheet, props: { of, actions } });
+
+function RefSheet({ thing, open, actions, close }) {
+  return html`<div class="phone-chat-card"><${RefDetails} thing=${thing} />
+    <${ButtonRow} buttons=${[{ key: 'open', label: 'Open', tone: 'pri', onClick: () => { close(); open(thing); } }, { key: 'copy', label: 'Copy id', onClick: () => { close(); void actions.copyId(thing.id); } }]} /></div>`;
+}
+
+export const openRefSheet = (thing, open, actions) => openPhoneSheet({ label: 'About this link', Body: RefSheet, props: { thing, open, actions } });
 
 // openChannelForm opens one of the forms in the open sheet's place.
 export function openChannelForm(what, props) {

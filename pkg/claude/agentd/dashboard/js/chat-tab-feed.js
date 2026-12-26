@@ -57,7 +57,7 @@ export function createFeed(read, { at = 0, ownNow = async () => null } = {}) {
     end = at && answer.newer && posts.length ? posts.at(-1).seq + 1 : Infinity;
     run += 1;
     version = answer.channel.version;
-    set({ phase: 'ready', error: null, channel: answer.channel, first: answer.first || null, filter: answer.filter || null, posts: end === Infinity ? withOwn(posts, !!(at ? answer.older : answer.more)) : posts, older: !!(at ? answer.older : answer.more), newer: end !== Infinity, loadingOlder: false, loadingNewer: false });
+    set({ phase: 'ready', error: null, channel: answer.channel, first: answer.first || null, read: answer.read_seq, filter: answer.filter || null, posts: end === Infinity ? withOwn(posts, !!(at ? answer.older : answer.more)) : posts, older: !!(at ? answer.older : answer.more), newer: end !== Infinity, loadingOlder: false, loadingNewer: false });
   };
 
   const loadChanges = async () => {

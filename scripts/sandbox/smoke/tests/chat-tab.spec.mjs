@@ -701,7 +701,7 @@ test('a group folds here and in Groups together, also on another page, until tha
   await box.locator('.group-toggle').first().click();
   await expect(channel(page, 'design')).toBeVisible();
 
-  const sync = page.getByRole('button', { name: 'Fold together with the Groups tab' });
+  const sync = page.getByRole('button', { name: 'Fold and order together with the Groups tab' });
   await sync.click();
   await page.locator('.chat-tree-row').filter({ has: channel(page, 'webshop') }).locator('.chat-tree-fold').click();
   await expect(channel(page, 'design')).toHaveCount(0);
@@ -1356,4 +1356,88 @@ test('a channel is filtered by words and done threads, the link keeps it, and do
   await button.click();
   await row.getByRole('button', { name: 'Hide done' }).click();
   await expect(post('The green one is not.')).toHaveCount(1);
+});
+
+test('an id in a post is a sign with a card and a preview, goes to its thread, and [[ writes one', async ({ page }) => {
+  await open(page, 'webshop');
+  await send(page, 'design', ['The teal button is the one.']);
+  await open(page, 'design');
+  const first = page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'The teal button is the one.' }).first();
+  const id = await first.getAttribute('data-post');
+  await send(page, 'design', [`As said in ${id}, and not po_00000000000000000000.\n\n${id}`]);
+  const post = page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'As said in' });
+  const sign = post.locator(`.chat-text [data-ref="${id}"]`).first();
+  await expect(sign).toContainText('The teal button is the one.');
+  await expect(post).toContainText('po_00000000000000000000');
+  await sign.hover();
+  await expect(page.locator('.chat-ref-card')).toContainText('The teal button is the one.');
+  await page.mouse.move(2, 2);
+  await expect(page.locator('.chat-ref-card')).toHaveCount(0);
+
+  // The one alone on a line has a preview, until it is closed.
+  await expect(post.locator('.chat-ref-preview')).toHaveCount(1);
+  await post.getByRole('button', { name: 'Close the preview' }).click();
+  await expect(post.locator('.chat-ref-preview')).toHaveCount(0);
+  await page.reload();
+  await expect(sign).toContainText('The teal button is the one.');
+  await expect(post.locator('.chat-ref-preview')).toHaveCount(0);
+
+  await field(page).click();
+  await page.keyboard.type('See [[teal');
+  await expect(page.locator('.chat-names li').first()).toContainText('The teal button');
+  await page.keyboard.press('Enter');
+  await written(field(page)).toMatch(new RegExp(`^See ${id}`));
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Delete');
+  // The address of this thread is written as its id, but not in code.
+  const paste = (text) => field(page).evaluate((box, words) => { const data = new DataTransfer(); data.setData('text/plain', words); box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); }, text);
+  const address = await page.evaluate((post) => `${window.location.origin}${window.location.pathname}/${post}`, id);
+  await paste(address);
+  await written(field(page)).toBe(id);
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Delete');
+  await page.keyboard.type('```');
+  await paste(address);
+  await written(field(page)).toBe(`\`\`\`\n${address}\n\`\`\``);
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Delete');
+
+  await sign.click();
+  await expect(page).toHaveURL(new RegExp(`/${id}$`));
+  await expect(page.locator('.chat-thread-pane')).toContainText('The teal button is the one.');
+});
+
+test('channels and groups are moved by dragging and from the menu, and keep their place', async ({ page }) => {
+  await open(page, 'webshop');
+  const names = () => page.locator('.chat-tree .chat-channel-name').allTextContents();
+  const isBefore = async (one, other) => { const all = await names(); return all.includes(one) && all.indexOf(one) < all.indexOf(other); };
+  if (!await channel(page, 'design').count()) await page.locator('.chat-tree-row').filter({ has: channel(page, 'webshop') }).locator('.chat-tree-fold').click();
+  await expect(channel(page, 'releases')).toBeVisible();
+  expect(await isBefore('design', 'releases')).toBe(true);
+  await channel(page, 'releases').dragTo(channel(page, 'design'), { targetPosition: { x: 40, y: 3 } });
+  await expect.poll(() => isBefore('releases', 'design')).toBe(true);
+  await expect(channel(page, 'webshop')).toHaveAttribute('aria-current', 'page');
+
+  // The menu stays for more steps, and the row has the focus after it.
+  const item = (name) => page.getByRole('menuitem', { name });
+  await channel(page, 'releases').click({ button: 'right' });
+  for (let i = 0; i < 20 && !await isBefore('design', 'releases'); i += 1) await item('Move down').click();
+  expect(await isBefore('design', 'releases')).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(channel(page, 'releases')).toBeFocused();
+
+  // A group's menu moves the group, for the Groups tab too, and it is so after a reload.
+  await channel(page, 'webshop').click({ button: 'right' });
+  const [way, back] = await item('Move down').isEnabled() ? ['Move down', 'Move up'] : ['Move up', 'Move down'];
+  const was = await names();
+  const saved = page.waitForResponse((answer) => /dashboard\/prefs/.test(answer.url()) && (answer.request().postData() || '').includes('tclaude.dash.groupOrder'));
+  await item(way).click();
+  await expect.poll(async () => (await names()).join()).not.toBe(was.join());
+  await saved;
+  const now = await names();
+  await page.reload();
+  await expect.poll(async () => (await names()).join()).toBe(now.join());
+  await channel(page, 'webshop').click({ button: 'right' });
+  await item(back).click();
+  await expect.poll(async () => (await names()).join()).toBe(was.join());
 });

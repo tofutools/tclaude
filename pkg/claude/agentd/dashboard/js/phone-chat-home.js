@@ -10,8 +10,8 @@ import { AlongBlock, ChannelMark, ForYouCount, newsOf } from './chat-tab-list.js
 import { ArchivedBlock } from './chat-tab-manage.js';
 import { MailboxCount, mailboxText } from './chat-tab-mailboxes.js';
 import { CHAT_THREADS, CHAT_WAITING, chatLocation, directChannels, directWith, ownChannels, waitingCount, waitingText } from './chat-tab-model.js';
-import { MuteBell, mutedBy, muteText } from './chat-tab-mute.js';
-import { foldable, useFolds, useGroupTree } from './chat-tab-tree.js';
+import { MuteBell, muteText } from './chat-tab-mute.js';
+import { foldable, useGroupTree } from './chat-tab-tree.js';
 import { Chevron } from './chevron-icon.js';
 import { toPath } from './nav-history-core.js';
 import { useJump } from './chat-tab-jump.js';
@@ -38,9 +38,9 @@ function Row({ channel, online, boxes, onOpen, onCard, hint = '', hidden: folded
 }
 
 // GroupRow is a row of the groups' tree, with the arrow of one that has something under it.
-// Held, one without a channel opens the form that mutes the group (onGroup).
+// Held, one without a channel opens the group's sheet (onGroup).
 function GroupRow({ row: { depth, node, channel, open, hidden }, folds, onGroup, ...rest }) {
-  const { holding, handlers } = useHold(onGroup && node?.of && !channel && !node.main ? () => onGroup(mutedBy(node)) : null);
+  const { holding, handlers } = useHold(onGroup && node?.of && !channel && !node.main ? () => onGroup(node.group) : null);
   const shown = channel || node.main;
   const { isNew, named, text } = newsOf(null, hidden);
   const name = node?.group || 'Deleted groups';
@@ -57,8 +57,7 @@ function Heading({ text, what, onNew }) {
 }
 
 // ChatHome stays under what is open over it (hidden), and keeps its place.
-export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }, prefs, hidden = false, onOpen: go, onNewDirect, onNewChannel, onJoin, finder = null, onSearch, archived = null, archivedAt = 0, onCard, onGroup }) {
-  const folds = useFolds(prefs);
+export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }, prefs, folds, hidden = false, onOpen: go, onNewDirect, onNewChannel, onJoin, finder = null, onSearch, archived = null, archivedAt = 0, onCard, onGroup }) {
   const list = state.list.value;
   const along = state.along.value;
   const waiting = waitingCount(snapshot?.chat);

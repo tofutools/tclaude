@@ -194,3 +194,6 @@
 :root[data-layout="phone"] .chat-filter-chips > * { flex: none; }
 :root[data-layout="phone"] .chat-filter-chips :is(button, select, input), :root[data-layout="phone"] .chat-filter-clear { min-height: 40px; }
 :root[data-layout="phone"] .chat-found-answer { font-size: 13px; }
+
+:root[data-layout="phone"] .chat-ref-close { width: 40px; height: 40px; top: 0; right: 0; }
+:root[data-layout="phone"] .phone-chat-card .chat-ref-text, :root[data-layout="phone"] .phone-chat-card .chat-ref-title { font-size: 15px; }

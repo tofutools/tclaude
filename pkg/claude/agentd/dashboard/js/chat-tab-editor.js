@@ -147,7 +147,7 @@ function makeKit(cm) {
       return undefined;
     } });
     for (const line of lines) {
-      if (!words(line.from) || !/[@#]/.test(line.raw)) continue;
+      if (!words(line.from) || !/[@#_]/.test(line.raw)) continue;
       for (const { from, to, look } of namesIn(line.raw)) {
         if (!quiet.some(([low, high]) => line.from + from < high && line.from + to > low)) put(Decoration.mark({ class: look }), line.from + from, line.from + to);
       }
@@ -160,8 +160,8 @@ function makeKit(cm) {
 
 // mountEditor builds a field in parent and answers something that ChatTextarea can use as it
 // uses a textarea: value, selectionStart, selectionEnd, setSelectionRange and focus; and
-// edit(text, at) for a change that Ctrl+Z takes back.
-//   on() gives what is wanted now: { onKeyDown, onInput, onLook, onBlur, onSubmit, sends, readOnly, attrs, namesIn }
+// edit(text, at) and paste(text) for changes that Ctrl+Z takes back.
+//   on() gives what is wanted now: { onKeyDown, onPaste, onInput, onLook, onBlur, onSubmit, sends, readOnly, attrs, namesIn }
 export function mountEditor(parent, { doc, selection = null, placeholder = '', on }) {
   const cm = library;
   kit ||= makeKit(cm);
@@ -328,7 +328,7 @@ export function mountEditor(parent, { doc, selection = null, placeholder = '', o
         compositionend: (_event, its) => { const was = composing; setTimeout(() => { if (!gone && !its.composing) composed(its, was); }, 30); },
         // Files are for the pane, which hears of them after this.
         drop: (event) => Boolean(event.dataTransfer?.files?.length),
-        paste: (event) => [...(event.clipboardData?.items || [])].some((item) => item.kind === 'file'),
+        paste: (event) => { on().onPaste(event); return event.defaultPrevented || [...(event.clipboardData?.items || [])].some((item) => item.kind === 'file'); },
       })),
       keymap.of(keys),
       EditorState.changeFilter.of((tr) => !on().readOnly || !!tr.annotation(own)),
@@ -358,15 +358,17 @@ export function mountEditor(parent, { doc, selection = null, placeholder = '', o
     get selectionStart() { return view.state.selection.main.from; },
     get selectionEnd() { return view.state.selection.main.to; },
     get element() { return view.contentDOM; },
-    // Whether the cursor is in code, where nobody is named.
+    // Whether the cursor is in code, where nobody is named; with a selection, its beginning.
     get inCode() {
       const { lines, quiet, main } = now(view);
-      const line = lines[rowOf(lines, main.head)];
-      return ['code', 'open', 'opening'].includes(line.kind) || !!line.code || quiet.some(([from, to]) => main.head > from && main.head < to);
+      const line = lines[rowOf(lines, main.from)];
+      return ['code', 'open', 'opening'].includes(line.kind) || !!line.code || quiet.some(([from, to]) => main.from > from && main.from < to);
     },
     setSelectionRange: (from, to) => later(() => view.dispatch({ selection: { anchor: from, head: to } })),
     focus: () => view.focus(),
     edit: (text, at) => { apply(view, { text, at }, { alone: true }); view.focus(); },
+    // paste puts a text where the cursor is, as if it had been pasted.
+    paste: (text) => view.dispatch({ ...view.state.replaceSelection(text), scrollIntoView: true, userEvent: 'input.paste' }),
     // set is a text that comes from outside: a draft that was sent, or put there.
     set: (raw) => later(() => {
       const text = clean(raw);

@@ -4,7 +4,7 @@
 import { h } from 'preact';
 import htm from 'htm';
 import { agentsById } from './chat-tab-agents.js';
-import { AgentDetails, cardLabel, channelCardItems, ChannelDetails } from './chat-tab-card.js';
+import { AgentDetails, cardLabel, channelCardItems, ChannelDetails, groupCardItems } from './chat-tab-card.js';
 import { operatorItems, OperatorDetails } from './chat-tab-you.js';
 import { adminItem, agentItems } from './chat-tab-members.js';
 import { muteItems } from './chat-tab-mute.js';
@@ -20,15 +20,17 @@ const html = htm.bind(h);
 // What a button says where the menu's words are too long for one.
 const SHORT = { edit: '✎ Edit', invite: '＋ Add', spawn: 'Spawn agent…', archive: 'Archive', threads: '☰ Threads' };
 const pairs = (items) => items.flatMap((item, at) => (at % 2 ? [] : [items.slice(at, at + 2)]));
-// These have too many words for half a row: they come last, each alone.
-const ALONE = ['admin', 'unmute', 'mute'];
-const rows = (items) => [...pairs(items.filter(({ key }) => !ALONE.includes(key))), ...items.filter(({ key }) => ALONE.includes(key)).map((item) => [item])];
+// These come last, each alone: most have too many words for half a row.
+const ALONE = ['admin', 'unmute', 'mute', 'leave'];
+const MOVES = ['up', 'down'];
+const rows = (items) => [...pairs(items.filter(({ key }) => ![...ALONE, ...MOVES].includes(key))), ...pairs(items.filter(({ key }) => MOVES.includes(key))), ...items.filter(({ key }) => ALONE.includes(key)).map((item) => [item])];
 
-function CardSheet({ of, snapshot, boxes, actions, current, members = [], onOpen, onThreads, you, close }) {
+function CardSheet({ of, snapshot, boxes, actions, current, members = [], onOpen, onThreads, you, folds, close }) {
   // What opens a sheet of its own takes this one's place, for Back's sake.
   const button = (item, first) => ({ key: item.key || item.label, label: item.count > 0 ? `${item.label} · ${item.count}` : SHORT[item.key] || item.label, tone: first ? 'pri' : item.danger || item.key === 'leave' ? 'no' : undefined, disabled: item.disabled,
-    onClick: () => { if (!item.opens) close(); void item.run(); } });
+    onClick: () => { if (!item.opens && !item.stays) close(); void item.run(); } });
   const { agent, channel } = of;
+  void folds?.changes.value; // the moves in it
   const leave = (run) => { close(); void run(); };
   let items;
   if (agent) {
@@ -37,19 +39,20 @@ function CardSheet({ of, snapshot, boxes, actions, current, members = [], onOpen
     items.sort((a, b) => Number(!!b.main) - Number(!!a.main));
   } else if (of.you) {
     items = operatorItems({ chat: snapshot.value?.chat, ...you, onPush: () => openPhoneSheet({ label: 'Phone push', Body: PushSettings, props: { notify: shellToast } }) });
+  } else if (of.group) {
+    items = groupCardItems({ group: of.group, node: folds.nodeOf(of.group), actions, moves: folds.moves(of), onMute: (group) => openMuteSheet({ group }, actions) }).flat().map((item) => (item.key === 'mute' ? { ...item, opens: true } : item));
   } else {
-    items = channelCardItems({ channel, open: current?.id === channel.id, snapshot: snapshot.value, actions, onOpen, onThreads,
+    items = channelCardItems({ channel, moves: folds.moves(of), open: current?.id === channel.id, snapshot: snapshot.value, actions, onOpen, onThreads,
       onManage: (what) => openChannelForm(what, { channel, snapshot, actions }) }).flat()
       .map((item) => (['edit', 'invite', 'spawn', 'mute'].includes(item.key) ? { ...item, opens: true } : item));
   }
   return html`<div class="phone-chat-card">
     ${agent ? html`<${Owners} snapshot=${snapshot.value} channel=${current}><${AgentDetails} agent=${agent} snapshot=${snapshot.value} boxes=${boxes} onGroup=${(group) => leave(() => actions.showInGroups({ agent_id: agent.id, groups: [group] }, group))} /><//>`
-      : of.you ? html`<${OperatorDetails} />` : html`<${ChannelDetails} channel=${channel} actions=${actions} onGroup=${(group) => leave(() => actions.showGroup(group))} />`}
+      : of.you ? html`<${OperatorDetails} />` : of.group ? html`<h2 class="chat-card-name">${of.group}</h2>` : html`<${ChannelDetails} channel=${channel} actions=${actions} onGroup=${(group) => leave(() => actions.showGroup(group))} />`}
     ${rows(items).map((row, at) => html`<${ButtonRow} key=${row[0].key} buttons=${row.map((item, index) => button(item, !at && !index && (item.main || item.key === 'open')))} />`)}
   </div>`;
 }
 
 export function openCardSheet(props) {
-  if (props.of.group) { openMuteSheet({ group: props.of.group }, props.actions); return; }
   openPhoneSheet({ label: cardLabel(props.of), Body: CardSheet, props });
 }
