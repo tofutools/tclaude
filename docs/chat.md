@@ -272,7 +272,7 @@ tclaude agent groups link set web 7 --channels on    # the link's number, from g
 
 The operator has a switch for it at the link in the dashboard. **Links from before this version
 open the channels**, but for those that an owner of the one group made with no sign of a say in
-the other.
+the other. One message, under **Messages**, lists them after the update, once the chat is on.
 
 - They find these channels in `chat channels`, under "By a link between groups", and read,
   search, post, ask, answer and react there. The address is always the full one:

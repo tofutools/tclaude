@@ -1,6 +1,7 @@
 package db
 
 import (
+	"cmp"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -89,43 +90,34 @@ func isUniqueConstraintErr(err error) bool {
 	return strings.Contains(err.Error(), "UNIQUE constraint failed")
 }
 
-// UpdateAgentGroupLinkMode changes the mode of an existing link, and with
-// messagesOnly closes the channels it opened. Changing from/to is conceptually
-// "delete + recreate" and goes through the regular endpoints. Returns
-// ErrLinkExists when the new (from, to, mode) triple collides with
-// another row, mirroring InsertAgentGroupLink. Returns the number of
-// rows updated (0 when id didn't exist).
-func UpdateAgentGroupLinkMode(id int64, mode string, messagesOnly bool) (int64, error) {
+// ErrLinkChanged is returned by ChangeAgentGroupLink when the link is no longer as it was read.
+var ErrLinkChanged = errors.New("the link was changed or removed")
+
+// ChangeAgentGroupLink sets the mode of a link and whether it opens the TO group's open chat
+// channels, if it still has the mode and channels of was: whoever allowed the change was shown
+// those. Changing from/to is conceptually "delete + recreate" and goes through the regular
+// endpoints. Returns ErrLinkExists when the new (from, to, mode) triple collides with another
+// row, mirroring InsertAgentGroupLink.
+func ChangeAgentGroupLink(was *AgentGroupLink, mode string, channels bool) error {
 	if !ValidLinkMode(mode) {
-		return 0, fmt.Errorf("invalid link mode %q", mode)
+		return fmt.Errorf("invalid link mode %q", mode)
 	}
 	d, err := Open()
 	if err != nil {
-		return 0, err
+		return err
 	}
-	res, err := d.Exec(`UPDATE agent_group_links SET mode = ?, channels = CASE WHEN ? THEN 0 ELSE channels END WHERE id = ?`, mode, messagesOnly, id)
+	res, err := d.Exec(`UPDATE agent_group_links SET mode = ?, channels = ? WHERE id = ? AND mode = ? AND channels = ?`,
+		mode, channels, was.ID, was.Mode, was.Channels)
 	if err != nil {
 		if isUniqueConstraintErr(err) {
-			return 0, ErrLinkExists
+			return ErrLinkExists
 		}
-		return 0, err
+		return err
 	}
-	n, _ := res.RowsAffected()
-	return n, nil
-}
-
-// SetAgentGroupLinkChannels says whether the link opens the TO group's open chat channels.
-// Returns the number of rows updated (0 when the id didn't exist).
-func SetAgentGroupLinkChannels(id int64, on bool) (int64, error) {
-	d, err := Open()
-	if err != nil {
-		return 0, err
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return cmp.Or(err, ErrLinkChanged)
 	}
-	res, err := d.Exec(`UPDATE agent_group_links SET channels = ? WHERE id = ?`, on, id)
-	if err != nil {
-		return 0, err
-	}
-	return res.RowsAffected()
+	return nil
 }
 
 // DeleteAgentGroupLink removes the link with the given id. Returns the
