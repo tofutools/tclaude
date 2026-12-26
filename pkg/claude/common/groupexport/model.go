@@ -107,6 +107,9 @@ type Export struct {
 	// when the board sets nothing, or the export leaves it out. An older
 	// reader ignores it: losing it widens no authority.
 	Taskboard *Taskboard `json:"taskboard,omitempty"`
+	// Chat is the group's open channels (chat.go). Absent when the chat is
+	// off, or the export leaves it out.
+	Chat *Chat `json:"chat,omitempty"`
 }
 
 // Taskboard is a board's setup: what a group export, a clone and a group

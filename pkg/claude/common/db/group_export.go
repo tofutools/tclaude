@@ -644,6 +644,7 @@ type GroupImportResult struct {
 	PromptsImported    []string // embedded saved prompts created here
 	PromptsKeptLocal   []string // embedded saved prompts whose local same-named version differs and was kept
 	PromptsDropped     []string // default-prompt names neither embedded nor present here
+	ChatRenamed        []string // chat channels that got another name, "old as new"
 }
 
 // ImportGroup applies a GroupImportPlan in a single transaction: it
@@ -687,6 +688,10 @@ func ImportGroup(plan GroupImportPlan) (*GroupImportResult, error) {
 		return nil, fmt.Errorf("import commit: %w", err)
 	}
 	committed = true
+	if plan.Export.Chat != nil {
+		chatReadChanges.Add(1)
+		chatChanged()
+	}
 	return &GroupImportResult{
 		GroupID:            c.newGroupID,
 		GroupName:          plan.TargetName,
@@ -696,6 +701,7 @@ func ImportGroup(plan GroupImportPlan) (*GroupImportResult, error) {
 		PromptsImported:    c.promptsImported,
 		PromptsKeptLocal:   c.promptsKept,
 		PromptsDropped:     c.promptsDropped,
+		ChatRenamed:        c.chatRenamed,
 	}, nil
 }
 
@@ -709,6 +715,7 @@ type importCtx struct {
 	skippedAliases []string
 	// Saved-prompt outcomes of defaultPrompts, reported to the operator.
 	promptsImported, promptsKept, promptsDropped []string
+	chatRenamed                                  []string
 	// createdActors tracks the actor ids freshly minted by THIS import, so the
 	// enrollment metadata replay only restores archived facts (created_at,
 	// pending_name, retire triple) onto rows this import created — never onto a
@@ -847,7 +854,7 @@ func (c *importCtx) run() error {
 		c.workdirs, c.headAliases, c.successions,
 		c.spawnHist, c.cloneHist, c.cronJobsAndRuns, c.messages,
 		c.transferLog, c.backfillAgentCompanions, c.scrubRetiredActorAuthority,
-		c.memberPostures, c.taskboard,
+		c.memberPostures, c.taskboard, c.chat,
 	} {
 		if err := step(); err != nil {
 			return err
