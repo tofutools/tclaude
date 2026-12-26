@@ -219,8 +219,8 @@ body.slop {
 .ui-btn[aria-pressed="true"]:hover:not(:disabled) { background: color-mix(in srgb, var(--ui-on) 22%, var(--ui-bg)); color: var(--ui-on); }
 /* The chosen one of several is not switched on. A group of them is a .ui-seg, or one of
    these older rows. */
-:where(.usage-control-group, #costs-spans, #costs-month-nav, .page-mode, .recipient-picks) > .ui-btn[aria-pressed="true"],
-:where(.usage-control-group, #costs-spans, #costs-month-nav, .page-mode, .recipient-picks) > .ui-btn[aria-pressed="true"]:hover:not(:disabled) { border-color: var(--ui-btn-line); background: var(--ui-pressed-bg); color: var(--ui-text-strong); }
+:where(.usage-control-group, #costs-spans, #costs-month-nav, .page-mode, .recipient-picks) > .ui-btn[aria-pressed="true"] { border-color: var(--ui-btn-line); background: var(--ui-pressed-bg); color: var(--ui-text-strong); }
+:where(.usage-control-group, #costs-spans, #costs-month-nav, .page-mode, .recipient-picks) > .ui-btn[aria-pressed="true"]:hover:not(:disabled) { background: var(--ui-pressed-bg); color: var(--ui-text-strong); }
 .ui-btn[aria-busy="true"] { opacity: .7; cursor: progress; }
 
 .ui-btn-primary { background: var(--ui-primary); border-color: var(--ui-primary-line); color: var(--ui-primary-text); }
