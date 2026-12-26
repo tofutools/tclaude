@@ -13,6 +13,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/common"
 	"github.com/tofutools/tclaude/pkg/common/termtext"
 	"github.com/tofutools/tclaude/pkg/selfupdate"
@@ -178,6 +179,9 @@ func printUpdateResult(p *updateParams, raw json.RawMessage, stdout, stderr io.W
 				available = fmt.Sprint(*job.UpdateAvailable)
 			}
 			fmt.Fprintf(stdout, "Current: %s; selected: %s; update available: %s\n", termtext.Cell(job.CurrentVersion), termtext.Cell(job.Version), available)
+			if job.UpdateAvailable == nil || *job.UpdateAvailable {
+				fmt.Fprintln(stdout, "This only checked; nothing was installed. To install it: "+applyCommand(p))
+			}
 		}
 		if job.Action == "apply" && job.State == "succeeded" && job.InstalledVersion != "" {
 			fmt.Fprintln(stdout, termtext.Cell(installedLine(job)))
@@ -197,6 +201,18 @@ func printUpdateResult(p *updateParams, raw json.RawMessage, stdout, stderr io.W
 		return rcIOFailure
 	}
 	return 0
+}
+
+// applyCommand is the command that installs what a check found.
+func applyCommand(p *updateParams) string {
+	cmd := "tclaude update --apply"
+	if p.Node != "" {
+		cmd += " --node " + clcommon.ShellQuoteArg(p.Node)
+	}
+	if p.Version != "" {
+		cmd += " --version " + p.Version
+	}
+	return termtext.Cell(cmd)
 }
 
 // installedLine says what was installed before an apply and what is now.

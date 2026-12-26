@@ -115,3 +115,29 @@ func TestUpdateCLIPrintsBeforeAndAfter(t *testing.T) {
 	require.NotContains(t, stdout, "Installed:")
 	require.Contains(t, stderr, "still v1.0.0, not v1.1.0")
 }
+
+// A check says that it installed nothing, and what does: plain tclaude
+// update only checks.
+func TestUpdateCLICheckSaysThatNothingWasInstalled(t *testing.T) {
+	yes, no := true, false
+	for _, tc := range []struct {
+		available *bool
+		node      string
+		want      string
+	}{
+		{&yes, "", "nothing was installed. To install it: tclaude update --apply\n"},
+		{&yes, "bob node", "tclaude update --apply --node 'bob node'\n"},
+		{nil, "", "nothing was installed"},
+		{&no, "", ""},
+	} {
+		raw, err := json.Marshal(selfupdate.Job{Action: "check", State: "succeeded", CurrentVersion: "v1.0.0", Version: "v1.1.0", UpdateAvailable: tc.available})
+		require.NoError(t, err)
+		var stdout, stderr bytes.Buffer
+		require.Zero(t, printUpdateResult(&updateParams{Node: tc.node}, raw, &stdout, &stderr))
+		if tc.want == "" {
+			require.NotContains(t, stdout.String(), "installed")
+			continue
+		}
+		require.Contains(t, stdout.String(), tc.want)
+	}
+}
