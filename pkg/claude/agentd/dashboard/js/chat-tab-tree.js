@@ -10,6 +10,7 @@ import { channelTree } from './chat-tab-model.js';
 import { featureState } from './feature-state-registry.js';
 import { GROUP_ORDER_KEY, sortGroupsByPref } from './group-order.js';
 import { announceFusedSections, setFusedSectionOpen, setGroupBoxOpen, subgroupsSectionOpen } from './groups-fused-sections.js';
+import { distributePendingToGroups } from './groups-state.js';
 import { buildGroupTree, realGroupOpen } from './groups-view-model.js';
 import { dashPrefs } from './prefs.js';
 import { Button } from './ui-components.js';
@@ -101,12 +102,14 @@ export function createFolds({ prefs = dashPrefs, doc = globalThis.document, Chan
     if (synced() && node.group) return shared(node);
     return readOwn(prefs)[node.group] ?? (node.group ? shared(node) : true);
   };
+  const took = () => { changed(); if (synced()) redraw(); };
+  const refresh = async () => { if (await prefs.refreshAll?.(matters)) took(); };
   return {
     changes,
     synced,
     isOpen,
     setOpen(node, open) {
-      if (!synced() || !node.group) prefs.setItem(OWN_FOLDS, JSON.stringify({ ...readOwn(prefs), [node.group]: open }));
+      if (!synced() || !node.group) prefs.mergeItem(OWN_FOLDS, { [node.group]: open });
       else {
         setGroupBoxOpen(node.group, open, prefs);
         // The Groups tab folds the subgroups by themselves too: they show when both are open.
@@ -125,6 +128,8 @@ export function createFolds({ prefs = dashPrefs, doc = globalThis.document, Chan
       }
       prefs.setItem(SYNC, on ? '1' : '0');
       changed();
+      // What other pages folded in Groups meanwhile was not taken in here.
+      if (on) void refresh();
     },
     start() {
       const channel = typeof Channel === 'function' ? new Channel('tclaude-chat-folds') : null;
@@ -133,8 +138,6 @@ export function createFolds({ prefs = dashPrefs, doc = globalThis.document, Chan
         changed();
         channel?.postMessage({ key, value });
       });
-      const took = () => { changed(); if (synced()) redraw(); };
-      const refresh = async () => { if (await prefs.refreshAll?.(matters)) took(); };
       if (channel) {
         channel.onmessage = ({ data }) => {
           if (typeof data?.key !== 'string' || !matters(data.key)) return;
@@ -164,7 +167,8 @@ export function useFolds(prefs) {
 // useGroupTree gives the roots and, for each of them, its rows.
 export function useGroupTree({ channels, snapshot, folds, prefs, current = '' }) {
   void folds.changes.value;
-  const groups = snapshot?.groups;
+  // As the Groups tab has them: one with an agent on its way is open there.
+  const groups = useMemo(() => distributePendingToGroups(snapshot?.groups || [], snapshot?.pending || []).groups, [snapshot?.groups, snapshot?.pending]);
   const order = prefs?.getItem(GROUP_ORDER_KEY);
   const roots = useMemo(() => groupNodes({ channels, groups, prefs }), [channels, groups, order]);
   return { roots, some: roots.some(foldable), trees: roots.map((root) => ({ key: root.group, rows: treeRows(root, { isOpen: folds.isOpen, current }) })) };

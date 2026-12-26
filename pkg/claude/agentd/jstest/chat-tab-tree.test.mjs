@@ -5,7 +5,7 @@ import { createPreactHarness } from './preact-harness.mjs';
 
 const main = (group, posts = 0, named = 0) => ({ id: `ch_${group}`, kind: 'main', group, name: group, unread: { posts, named } });
 const topic = (group, name, posts = 0, named = 0) => ({ id: `ch_${group}_${name}`, kind: 'topic', group, name, unread: { posts, named } });
-const memory = (kept = {}) => ({ kept, getItem: (key) => kept[key] ?? null, setItem(key, value) { kept[key] = String(value); this.told?.(key, String(value)); }, syncItem(key, value) { kept[key] = value; }, watch(fn) { this.told = fn; return () => { this.told = null; }; } });
+const memory = (kept = {}) => ({ kept, getItem: (key) => kept[key] ?? null, setItem(key, value) { kept[key] = String(value); this.told?.(key, String(value)); }, mergeItem(key, patch) { this.setItem(key, JSON.stringify({ ...JSON.parse(kept[key] || '{}'), ...patch })); }, syncItem(key, value) { kept[key] = value; }, watch(fn) { this.told = fn; return () => { this.told = null; }; } });
 const OPEN = 'tclaude.dash.group.';
 const SUB = 'tclaude.dash.groups.fused.subgroups.';
 
@@ -55,8 +55,12 @@ test('folding is the Groups tab’s, or the chat’s own from what is folded the
   folds.setOpen(shop, false);
   folds.setOpen(gone, true);
   assert.deepEqual([folds.isOpen(shop), folds.isOpen(gone), prefs.kept[`${OPEN}shop`], redrawn], [false, true, '1', 1], 'the Groups tab keeps its own');
+  let read = 0;
+  prefs.refreshAll = async (matches) => { await null; read += 1; prefs.kept[`${OPEN}shop`] = '0'; return matches(`${OPEN}shop`); };
   folds.setSynced(true, roots);
   assert.equal(folds.isOpen(shop), true);
+  await new Promise((done) => { setTimeout(done); });
+  assert.deepEqual([read, folds.isOpen(shop)], [1, false], 'and what another page folded meanwhile is read');
 });
 
 test('pages of the same browser fold together', async (t) => {
