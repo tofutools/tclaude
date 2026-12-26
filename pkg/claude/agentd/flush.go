@@ -197,10 +197,14 @@ func flushQueue(convID, label string, list func() ([]*db.AgentMessage, error), c
 		return 0
 	}
 	var inOrder, alone, rest []*db.AgentMessage
-	gap := noticeGap()
+	gap, waiting := noticeGap(), 0
 	for _, m := range msgs {
+		if chatIsOffFor(m) {
+			continue
+		}
+		waiting++
 		switch {
-		case chatIsOffFor(m) || !nudgeRetryDue(m, time.Now()):
+		case !nudgeRetryDue(m, time.Now()):
 		case gap == 0 || noticeInOrder(m):
 			inOrder = append(inOrder, m)
 		case noticeStandingOrder(m):
@@ -210,6 +214,13 @@ func flushQueue(convID, label string, list func() ([]*db.AgentMessage, error), c
 		}
 	}
 	delivered := 0
+	if gap > 0 {
+		defer func() {
+			if delivered < waiting {
+				wakeQueueLater(convID, label, gap)
+			}
+		}()
+	}
 	one := func(m *db.AgentMessage) bool {
 		// Re-check the gate each time: a settle gap (~1s/message) is long enough for
 		// the recipient to enter a human-input dialog or for its pane to die
@@ -245,7 +256,7 @@ func flushQueue(convID, label string, list func() ([]*db.AgentMessage, error), c
 			if items, err := waitingItems(rest); err != nil {
 				slog.Warn("flush: no summary could be made; one message goes alone", "target", label, "error", err)
 				one(rest[0])
-			} else if canDeliver() && deliverNotice(convID, rest, true, send, func() (string, bool) { return summaryNotice(items, noticeNow()), false }) {
+			} else if canDeliver() && deliverNotice(convID, rest, true, send, func() (string, bool) { return summaryNotice("", items, noticeNow()), false }) {
 				delivered += len(rest)
 			}
 		default:
@@ -300,7 +311,7 @@ func deliverNotice(convID string, msgs []*db.AgentMessage, gap bool, send flushS
 		release()
 		return false
 	}
-	// The newest names the notice, as its text does.
+	// The newest names the notice, as the text does.
 	last := claims[len(claims)-1].m
 	nudge, consumed := text()
 	// Command-input panes (currently the shell pseudo-harness) use the

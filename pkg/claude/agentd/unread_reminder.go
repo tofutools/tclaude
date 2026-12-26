@@ -8,7 +8,6 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
-	"github.com/tofutools/tclaude/pkg/claude/harness"
 )
 
 // unreadReminderInterval is how long a delivered-but-unread message waits
@@ -185,55 +184,7 @@ func runUnreadReminderTickWith(now time.Time, st *unreadReminderState) {
 		if !allowsPaneNudge(sess.Harness) {
 			continue
 		}
-		reminder := unreadReminderText(byConv[conv])
-		var err error
-		switch {
-		case sess.Harness == harness.OpenCodeName:
-			err = sendOpenCodeNudge(conv, reminder)
-		case copilotAPIDriven(conv):
-			// Same delivery family as sendNudgeBracket — it shares
-			// pickNudgeSession with it, and it carries peer-derived text (the
-			// sender labels in the reminder) — so it takes the same channel.
-			// This site was taught about OpenCode and would have been left on
-			// keystrokes for the API drive, which is not a window or a race: it
-			// is reachable on every reminder tick for the life of the agent.
-			err = sendCopilotAPIMessage(conv, reminder)
-		case sess.Harness == harness.PiName:
-			selected, selectionErr := piDriveSelected(conv)
-			if selectionErr != nil {
-				slog.Warn("unread-reminder: pi drive posture unreadable; holding reminder without pane fallback",
-					"error", selectionErr, "tmux", sess.TmuxSession, "conv", conv)
-				continue
-			}
-			if selected {
-				// Same family as the inbox nudge: a channel that is down
-				// leaves the clock unadvanced, never types the reminder.
-				err = piDriveMessage(conv, reminder, "followUp")
-			} else {
-				err = injectTextAndSubmit(sess.TmuxSession+":0.0", reminder)
-			}
-		case sess.Harness == harness.CodexName:
-			selected, selectionErr := codexAppServerSelected(conv)
-			if selectionErr != nil {
-				slog.Warn("unread-reminder: Codex app-server posture unreadable; holding reminder without pane fallback",
-					"error", selectionErr, "tmux", sess.TmuxSession, "conv", conv)
-				continue
-			}
-			if selected {
-				// A reminder is the same peer-derived delivery family as the
-				// original inbox nudge. Once app-server is selected, an unavailable
-				// channel leaves the cadence clock untouched for retry; it never
-				// licenses caller-controlled bytes to enter the TUI composer.
-				err = sendCodexAppServerUnreadReminder(conv, now, reminder)
-			} else {
-				err = injectTextAndSubmit(sess.TmuxSession+":0.0", reminder)
-			}
-		default:
-			err = injectTextAndSubmit(sess.TmuxSession+":0.0", reminder)
-		}
-		if err != nil {
-			slog.Warn("unread-reminder: inject failed",
-				"error", err, "tmux", sess.TmuxSession, "conv", conv)
+		if !sendUnreadReminder(conv, sess, byConv[conv], now) {
 			continue // leave the clock unadvanced so we retry next tick
 		}
 		st.mu.Lock()
@@ -241,6 +192,30 @@ func runUnreadReminderTickWith(now time.Time, st *unreadReminderState) {
 		st.mu.Unlock()
 		slog.Info("unread-reminder: nudged", "conv", conv, "unread", len(byConv[conv]))
 	}
+}
+
+// sendUnreadReminder sends one reminder, through the gap that every notice goes
+// through, and by the same sender.
+func sendUnreadReminder(conv string, sess *db.SessionRow, list []*db.AgentMessage, now time.Time) bool {
+	unlock := lockNotices(conv)
+	defer unlock()
+	if anything, taken := noticeWaits(conv, sess.Status, noticeNow()); anything || taken {
+		return false
+	}
+	newest := list[len(list)-1].ID
+	if noticeGap() > 0 {
+		if err := db.SetAgentNotice(conv, newest, noticeNow()); err != nil {
+			slog.Warn("unread-reminder: the notice's time could not be stored", "error", err, "conv", conv)
+		}
+	}
+	// A number of its own: a harness that keeps the ids of what it was sent would
+	// take the message's own for a repeat.
+	if !sendNudgeBracket(conv, &db.AgentMessage{ID: -now.UnixNano(), ToConv: conv, ToAgent: list[0].ToAgent}, unreadReminderText(list)) {
+		_ = db.SettleAgentNotice(conv, newest, noticeNow())
+		slog.Warn("unread-reminder: not sent", "tmux", sess.TmuxSession, "conv", conv)
+		return false
+	}
+	return true
 }
 
 // dueLocked reports whether `conv` is due for a reminder at `now`. The caller
@@ -307,7 +282,10 @@ func unreadReminderText(list []*db.AgentMessage) string {
 			"[system: reminder — agent message #%d is still unread. read it with: tclaude agent inbox read %d]",
 			m.ID, m.ID)
 	}
+	if items, err := waitingItems(list); err == nil && len(items) > 0 {
+		return summaryNotice("reminder — still unread: ", items, noticeNow())
+	}
 	return fmt.Sprintf(
-		"[system: reminder — you have %d unread agent messages (oldest #%d). list them with: tclaude agent inbox ls]",
-		len(list), list[0].ID)
+		"[system: reminder — you have %d unread agent messages (newest #%d). list them with: tclaude agent inbox ls]",
+		len(list), list[len(list)-1].ID)
 }

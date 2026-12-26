@@ -205,14 +205,16 @@ func (i *waitingItem) line(now time.Time) string {
 	return fmt.Sprintf("%s %s  %s  %s, from %s  → %s", noticeField(i.Channel, 2*noticeNameMax), i.Thread, why, news, from, i.Read)
 }
 
-// summaryNotice tells of several at once, in one text without theirs.
-func summaryNotice(items []*waitingItem, now time.Time) string {
+// summaryNotice tells of several at once, in one text without theirs. intro comes
+// before the count.
+func summaryNotice(intro string, items []*waitingItem, now time.Time) string {
 	n := 0
 	for _, i := range items {
 		n += len(i.Messages)
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "[system: %d messages wait for you, #%d the newest, oldest first; read them in the order you choose. All: tclaude agent inbox status]", n, newestMessage(items))
+	oldest, newest := messageRange(items)
+	fmt.Fprintf(&b, "[system: %s%d messages wait for you (#%d to #%d), oldest first; read them in the order you choose. All: tclaude agent inbox status]", intro, n, oldest, newest)
 	shown := items[:min(len(items), noticeListMax)]
 	for _, i := range shown {
 		b.WriteString("\n  " + i.line(now))
@@ -241,11 +243,16 @@ func summaryNotice(items []*waitingItem, now time.Time) string {
 	return b.String()
 }
 
-func newestMessage(items []*waitingItem) (id int64) {
+// messageRange gives the lowest and the highest number. The hook that marks a notice
+// as taken finds it by the highest.
+func messageRange(items []*waitingItem) (oldest, newest int64) {
 	for _, i := range items {
 		for _, m := range i.Messages {
-			id = max(id, m)
+			if oldest == 0 || m < oldest {
+				oldest = m
+			}
+			newest = max(newest, m)
 		}
 	}
-	return id
+	return oldest, newest
 }

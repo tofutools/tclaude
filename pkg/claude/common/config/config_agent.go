@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 // SnapshotsConfig configures the local agent snapshot library.
@@ -744,6 +745,14 @@ const DefaultMessageInlineMaxChars = DefaultSpawnInlineMaxChars
 
 // DefaultNoticeGapSeconds is the least time between two notices to one agent.
 const DefaultNoticeGapSeconds = 3
+
+// NoticeGap is the least time between two notices to one agent, 0 for none.
+func (c *Config) NoticeGap() time.Duration {
+	if c == nil || c.Agent == nil || c.Agent.NoticeGapSeconds == nil {
+		return DefaultNoticeGapSeconds * time.Second
+	}
+	return max(0, time.Duration(*c.Agent.NoticeGapSeconds)*time.Second)
+}
 
 // ContextNudgeConfig controls the opt-in "consider reincarnating"
 // nudge that fires as a long-running agent's context fills. Off by

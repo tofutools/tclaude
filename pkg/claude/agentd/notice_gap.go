@@ -32,11 +32,63 @@ var (
 
 // noticeGap is the least time between two notices to one agent, 0 for none.
 var noticeGap = func() time.Duration {
-	cfg, err := config.Load()
-	if err != nil || cfg == nil || cfg.Agent == nil || cfg.Agent.NoticeGapSeconds == nil {
-		return config.DefaultNoticeGapSeconds * time.Second
+	cfg, _ := config.Load()
+	return cfg.NoticeGap()
+}
+
+var (
+	noticeWakesMu sync.Mutex
+	noticeWakes   = map[string]bool{}
+)
+
+// wakeQueueLater drains the queue again after d. While the last notice is still not
+// taken that is only a look into the database.
+func wakeQueueLater(convID, label string, d time.Duration) {
+	noticeWakesMu.Lock()
+	defer noticeWakesMu.Unlock()
+	if noticeWakes[label] {
+		return
 	}
-	return max(0, time.Duration(*cfg.Agent.NoticeGapSeconds)*time.Second)
+	noticeWakes[label] = true
+	noticeAfter(d, func() {
+		noticeWakesMu.Lock()
+		delete(noticeWakes, label)
+		noticeWakesMu.Unlock()
+		status := ""
+		if rows, err := db.FindSessionsByConvID(convID); err == nil && len(rows) > 0 {
+			status = rows[0].Status
+		}
+		if anything, taken := noticeWaits(convID, status, noticeNow()); anything || taken {
+			if gap := noticeGap(); gap > 0 {
+				wakeQueueLater(convID, label, gap)
+				return
+			}
+		}
+		if agentID, ok := strings.CutPrefix(label, "agent:"); ok {
+			enqueueAgentNudge(agentID)
+		} else if conv, ok := strings.CutPrefix(label, "conv:"); ok {
+			enqueueConvNudge(conv)
+		}
+	})
+}
+
+// wakeQueuesAfterStart drains what waited in a gap when the daemon stopped.
+func wakeQueuesAfterStart() {
+	if noticeGap() == 0 {
+		return
+	}
+	msgs, err := db.ListAllUndeliveredAgentMessages()
+	if err != nil {
+		slog.Warn("notice gap: what waits could not be listed", "error", err)
+		return
+	}
+	seen := map[string]bool{}
+	for _, m := range msgs {
+		if conv := reminderTargetConv(m); !seen[conv] {
+			seen[conv] = true
+			enqueueDeliveryForConv(conv)
+		}
+	}
 }
 
 var (

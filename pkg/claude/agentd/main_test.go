@@ -61,6 +61,8 @@ func TestMain(m *testing.M) {
 	if err := applyAgentdTestPartition(); err != nil {
 		panic(fmt.Sprintf("select agentd test partition: %v", err))
 	}
+	// Most tests want each message at once. Those of the gap set their own.
+	agentd.SetNoticeGapForTest(0)
 	cleanupTemplate, err := db.PrepareMigrationTemplateForTest()
 	if err != nil {
 		panic(fmt.Sprintf("prepare flow-test database template: %v", err))

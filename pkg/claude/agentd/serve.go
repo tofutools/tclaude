@@ -791,6 +791,9 @@ func runServe(p *serveParams) error {
 		// it clears. Shares the daemon-wide stop channel. See unread_reminder.go.
 		startUnreadReminderSweep(cronStop)
 
+		// What waited for its turn when the last daemon stopped. See notice_gap.go.
+		goBackground(wakeQueuesAfterStart)
+
 		// Long-horizon retired-agent cleanup (JOH-269). OPT-IN: when the human
 		// enables agent.retired_cleanup, permanently deletes agents/convs that
 		// have been retired longer than the configured window (~1 year by
@@ -1511,6 +1514,7 @@ func buildMux() http.Handler {
 	mux.HandleFunc("/v1/messages", handleMessages)
 	mux.HandleFunc("/v1/messages/", handleMessageByIDOrReply)
 	mux.HandleFunc("/v1/inbox", handleInbox)
+	mux.HandleFunc("/v1/inbox/status", handleInboxStatus)
 	mux.HandleFunc("/v1/inbox/prune", handleInboxPrune)
 	// Head aliases: most-specific path goes first so HandleFunc's
 	// pattern table picks `/v1/agent/aliases` over `/v1/agent/`.

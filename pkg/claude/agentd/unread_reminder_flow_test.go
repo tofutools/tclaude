@@ -269,7 +269,7 @@ func TestUnreadReminder_AggregatesBacklog(t *testing.T) {
 	base := time.Now()
 	agentd.RunUnreadReminderTickForTest(base.Add(11*time.Minute), st)
 
-	f.AssertSentContains(urTarget, "2 unread agent messages", 10*time.Second)
+	f.AssertSentContains(urTarget, "reminder — still unread: 2 messages wait for you", 10*time.Second)
 	require.Equal(t, 1, remindersTo(f, urTarget), "a backlog is one aggregate reminder, not one per message")
 }
 
