@@ -600,9 +600,8 @@ test('a question with options: a click picks, and nothing waits any more', async
   await expect(chip).not.toContainText('waiting');
   // Another one, and leaving the page sends it at once.
   await post.getByRole('button', { name: /^Now/ }).click();
-  const sent = page.waitForResponse((response) => response.url().endsWith('/v1/chat/posts') && response.request().method() === 'POST');
-  await page.evaluate(() => globalThis.dispatchEvent(new Event('pagehide')));
-  expect((await sent).ok()).toBe(true);
+  await expect(post.locator('.chat-choice-by')).toHaveText('Now: sent in a moment');
+  await page.reload();
   await expect(chip).toContainText('2 replies');
   await expect(post.locator('.chat-choice-by')).toHaveText('You picked Now');
   await chip.click();
