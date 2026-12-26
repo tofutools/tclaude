@@ -1,6 +1,7 @@
 package agentd
 
 import (
+	"context"
 	"net/http"
 	"slices"
 	"strconv"
@@ -340,9 +341,9 @@ type chatUnreadPlaceJSON struct {
 
 // chatUnreadOf reads what is new in the channels, which the caller can read, or for the
 // operator in all with nil.
-func chatUnreadOf(by chatCaller, only []string, limit, maxChars int) (out chatUnreadPage, err error) {
+func chatUnreadOf(ctx context.Context, by chatCaller, only []string, limit, maxChars int) (out chatUnreadPage, err error) {
 	out.Places = []chatUnreadPlaceJSON{}
-	places, err := db.ChatUnreadPlaces(by.ID, only)
+	places, err := db.ChatUnreadPlaces(ctx, by.ID, only)
 	if err != nil || len(places) == 0 {
 		return out, err
 	}
@@ -355,7 +356,7 @@ func chatUnreadOf(by chatCaller, only []string, limit, maxChars int) (out chatUn
 		}
 		channels[c.ID], ids = c, append(ids, c.ID)
 	}
-	posts, left, err := db.ListChatUnread(by.ID, ids, limit)
+	posts, left, err := db.ListChatUnread(ctx, by.ID, ids, limit)
 	if err != nil {
 		return out, err
 	}
@@ -460,7 +461,7 @@ func handleChatCatchUp(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		writeChatError(w, err)
 		return
 	}
-	page, err := chatUnreadOf(by, readable, limit, most)
+	page, err := chatUnreadOf(r.Context(), by, readable, limit, most)
 	if err != nil {
 		writeChatError(w, err)
 		return
@@ -475,7 +476,7 @@ func chatUnreadAnswer(w http.ResponseWriter, r *http.Request, by chatCaller, c *
 		writeChatError(w, err)
 		return
 	}
-	page, err := chatUnreadOf(by, []string{c.ID}, ask.Limit, ask.maxChars)
+	page, err := chatUnreadOf(r.Context(), by, []string{c.ID}, ask.Limit, ask.maxChars)
 	if err != nil {
 		writeChatError(w, err)
 		return

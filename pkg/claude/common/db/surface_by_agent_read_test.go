@@ -21,7 +21,7 @@ func TestSurfaceByAgent_GroupLinks(t *testing.T) {
 
 	a, _ := CreateAgentGroup("alpha", "")
 	b, _ := CreateAgentGroup("beta", "")
-	id, err := InsertAgentGroupLink(a, b, LinkModeMembersToMembers, "creatorConv")
+	id, err := InsertAgentGroupLink(a, b, LinkModeMembersToMembers, "creatorConv", true)
 	require.NoError(t, err)
 
 	got, err := GetAgentGroupLinkByID(id)
@@ -48,7 +48,7 @@ func TestSurfaceByAgent_GroupLinks_HumanCreatorEmpty(t *testing.T) {
 	setupTestDB(t)
 	a, _ := CreateAgentGroup("alpha", "")
 	b, _ := CreateAgentGroup("beta", "")
-	id, err := InsertAgentGroupLink(a, b, LinkModeMembersToMembers, "")
+	id, err := InsertAgentGroupLink(a, b, LinkModeMembersToMembers, "", true)
 	require.NoError(t, err)
 
 	got, err := GetAgentGroupLinkByID(id)

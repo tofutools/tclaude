@@ -1005,6 +1005,9 @@ func runServe(p *serveParams) error {
 	// After the restart hook: update_on_start may apply and restart.
 	startSelfUpdateScheduler()
 	defer stopSelfUpdateScheduler()
+	linkNotice, stopLinkNotice := context.WithCancel(context.Background())
+	defer stopLinkNotice()
+	go runGroupLinkNotice(linkNotice)
 	// A self-update or a moved binary leaves a managed app launcher naming
 	// the old one; rewrite it now that this binary runs.
 	go refreshStaleAppLauncher(context.Background())

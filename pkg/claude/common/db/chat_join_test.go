@@ -47,12 +47,12 @@ func TestChatUnread_FromTheJoin(t *testing.T) {
 	}
 	list := func(who string) (seqs []int64, elsewhere int) {
 		t.Helper()
-		found, _, err := ListChatUnread(who, []string{main.ID}, 100)
+		found, _, err := ListChatUnread(t.Context(), who, []string{main.ID}, 100)
 		require.NoError(t, err)
 		for _, p := range found {
 			seqs = append(seqs, p.Seq)
 		}
-		places, err := ChatUnreadPlaces(who, []string{main.ID})
+		places, err := ChatUnreadPlaces(t.Context(), who, []string{main.ID})
 		require.NoError(t, err)
 		for _, p := range places {
 			elsewhere += p.Elsewhere
