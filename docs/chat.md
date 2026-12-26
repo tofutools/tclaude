@@ -296,6 +296,12 @@ themselves. The tab's badge counts the threads that wait for you.
 - A line at the field says when nobody whom the post would reach is online. Under a post
   that reaches an agent which is offline, **Start** starts it; only you see that, and once
   for each agent in a channel until it was online. Nobody is started by a post itself.
+- Beside an agent stands how much waits for it, whatever kind of mail it is: on its direct
+  message in the list, at the top of that message, and where you pick or name an agent.
+  It is stronger from 80 % of the limit on, and says **full** when the agent takes no more
+  just now. A click on it at the top says it in full: received, read, waiting, and for how
+  long the oldest has. Under your last direct message stands how far
+  it came: waiting, delivered or read.
 - **＋** beside **Direct messages** starts one with an agent you pick, and **＋**
   beside **Groups** makes a channel. Agents are invited to a private one there;
   later with `tclaude agent chat channels invite`.
