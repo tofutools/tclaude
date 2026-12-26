@@ -100,7 +100,7 @@ test('left and right fold, unfold and go through the tree', async (t) => {
   const text = () => rows().map((row) => `${row.getAttribute('aria-level')} ${row.querySelector('.chat-channel-name').textContent} ${row.getAttribute('aria-expanded')}`);
   const press = async (name) => { await harness.act(() => harness.window.document.activeElement.dispatchEvent(Object.assign(new harness.window.Event('keydown', { bubbles: true, cancelable: true }), { key: name }))); return harness.window.document.activeElement.querySelector('.chat-channel-name').textContent; };
   assert.deepEqual(text(), ['1 shop false', '1 old false', '1 gone false']);
-  assert.match(rows()[0].getAttribute('aria-label'), /new posts, 4 new posts name you, 2 in what is folded here/);
+  assert.match(rows()[0].getAttribute('aria-label'), /new posts, 4 new for you, 2 in what is folded here/);
   rows()[0].focus();
   await press('ArrowRight');
   assert.deepEqual(text(), ['1 shop true', '2 plan null', '2 api false', '1 old false', '1 gone false']);

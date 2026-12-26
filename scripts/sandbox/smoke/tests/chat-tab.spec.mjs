@@ -4,7 +4,7 @@
 //
 //   scripts/sandbox/ui.sh smoke chat-tab
 import { request } from 'node:http';
-import { test, expect } from '@playwright/test';
+import { test, expect, devices } from '@playwright/test';
 
 test.use({ viewport: { width: 1440, height: 860 }, actionTimeout: 15000 });
 test.describe.configure({ timeout: 60000 });
@@ -28,6 +28,20 @@ const send = (page, name, bodies) => page.evaluate(async ([to, texts]) => {
     if (!response.ok) throw new Error(await response.text());
   }
 }, [name, bodies]);
+
+// says posts as the agent of TCLAUDE_SANDBOX_AGENT_SOCKET, over the sandbox's socket:
+// in a channel, or in the thread of a post.
+const says = (where, body) => new Promise((resolve, reject) => {
+  const asked = request({ socketPath: process.env.SANDBOX_AGENT_SOCKET, path: '/v1/chat/posts', method: 'POST', headers: { 'Content-Type': 'application/json' } }, (answer) => {
+    let text = '';
+    answer.on('data', (part) => { text += part; });
+    answer.on('end', () => (answer.statusCode < 300 ? resolve() : reject(new Error(`${answer.statusCode} ${text}`))));
+  });
+  asked.on('error', reject);
+  asked.end(JSON.stringify({ ...(where.startsWith('po_') ? { thread: where } : { channel: `ch:webshop/${where}` }), body }));
+});
+
+const needsAgent = () => test.skip(!process.env.SANDBOX_AGENT_SOCKET, 'needs TCLAUDE_SANDBOX_AGENT_SOCKET=checkout-ui');
 
 async function open(page, name) {
   await page.goto('/chat');
@@ -69,6 +83,34 @@ test('a long channel follows new posts at its end, and keeps its place above', a
   expect(await place(page)).toEqual(before);
   await page.locator('.chat-newer').click();
   await expect(page.getByText('while you read above')).toBeInViewport();
+});
+
+test('an answer in your thread lights up on the phone’s list and the desktop, with nothing touched', async ({ page, browser }) => {
+  needsAgent();
+  await open(page, 'design');
+  const { thread, id } = await page.evaluate(async () => {
+    const post = await fetch('/v1/chat/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ channel: 'ch:webshop/releases', body: 'When is the next one?' }) });
+    const { channels } = await (await fetch('/v1/chat/channels')).json();
+    return { thread: (await post.json()).id, id: channels.find((entry) => entry.address === 'ch:webshop/releases').id };
+  });
+  const { defaultBrowserType: _, ...iphone } = devices['iPhone 13'];
+  const context = await browser.newContext(iphone);
+  const phone = await context.newPage();
+  await phone.goto('/chat');
+  const row = phone.locator('.phone-chat-row').filter({ has: phone.locator('.phone-chat-name').getByText('releases', { exact: true }) });
+  await expect(row).toHaveAttribute('aria-label', 'releases');
+
+  await says(thread, 'On Thursday.');
+  await expect(row).toHaveAttribute('aria-label', 'releases, new posts, 1 new for you');
+  await expect(row).toHaveClass(/phone-chat-new/);
+  await expect(channel(page, 'releases')).toHaveAttribute('aria-label', /1 new for you/);
+  await says(thread, 'With the retry fix.');
+  await expect(row).toHaveAttribute('aria-label', 'releases, new posts, 2 new for you');
+
+  await phone.goto(`/chat/${id}/${thread}`);
+  await expect(phone.getByText('With the retry fix.')).toBeVisible();
+  await expect(channel(page, 'releases')).not.toHaveAttribute('aria-label', /new for you/);
+  await context.close();
 });
 
 test('a thread opens and closes by keyboard, straight after a load', async ({ page }) => {
@@ -945,19 +987,8 @@ test('a file that a post names and that stays where it is: a link under the post
   await expect(row.getByRole('alert')).toHaveCount(0);
 });
 
-// says posts as the agent of TCLAUDE_SANDBOX_AGENT_SOCKET, over the sandbox's socket.
-const says = (channelName, body) => new Promise((resolve, reject) => {
-  const asked = request({ socketPath: process.env.SANDBOX_AGENT_SOCKET, path: '/v1/chat/posts', method: 'POST', headers: { 'Content-Type': 'application/json' } }, (answer) => {
-    let text = '';
-    answer.on('data', (part) => { text += part; });
-    answer.on('end', () => (answer.statusCode < 300 ? resolve() : reject(new Error(`${answer.statusCode} ${text}`))));
-  });
-  asked.on('error', reject);
-  asked.end(JSON.stringify({ channel: `ch:webshop/${channelName}`, body }));
-});
-
 test('a page that nobody is at reads nothing: the list of a phone lights up by itself, until somebody is back', async ({ page, browser }) => {
-  test.skip(!process.env.SANDBOX_AGENT_SOCKET, 'needs TCLAUDE_SANDBOX_AGENT_SOCKET=checkout-ui');
+  needsAgent();
   await page.clock.install();
   await open(page, 'releases');
   const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })).newPage();

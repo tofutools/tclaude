@@ -24,9 +24,9 @@ test('a mark: amber for the operator, blue for the rest, none when nothing is ne
   assert.equal(chatMark(undefined), null);
   assert.equal(chatMark({ posts: 0, named: 0 }), null);
   assert.deepEqual(chatMark({ posts: 1, named: 0 }), { you: false, text: '1 new', label: '1 new post' });
-  assert.deepEqual(chatMark({ posts: 4, named: 1 }), { you: true, text: '@you · 4 new', label: '1 new post names you, 4 new posts' });
+  assert.deepEqual(chatMark({ posts: 4, named: 1 }), { you: true, text: '@you · 4 new', label: '1 new for you, 4 new posts' });
   // A question in a thread of a channel that was open.
-  assert.deepEqual(chatMark({ posts: 0, named: 1 }), { you: true, text: '@you', label: '1 new post names you' });
+  assert.deepEqual(chatMark({ posts: 0, named: 1 }), { you: true, text: '@you', label: '1 new for you' });
 });
 
 test("an agent's mark leads to its newest post", async (t) => {
