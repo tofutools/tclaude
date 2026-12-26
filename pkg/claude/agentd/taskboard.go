@@ -82,8 +82,8 @@ func registerTaskboardRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/unarchive", handleTaskboardTask(taskboardOwnGate, handleTaskboardUnarchive))
 	mux.HandleFunc("POST /v1/groups/{name}/taskboard/archive-done", v1GroupRoute(handleTaskboardArchiveDone))
 	mux.HandleFunc("POST /v1/groups/{name}/taskboard/archive-closed", v1GroupRoute(handleTaskboardArchiveClosed))
-	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/move-to-group", handleTaskboardTask(taskboardOwnGate, handleTaskboardMoveToGroup))
-	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/moved-away", handleTaskboardTask(taskboardOwnGate, handleTaskboardMovedAway))
+	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/move-to-group", handleTaskboardTask(taskboardOtherGate, handleTaskboardMoveToGroup))
+	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/moved-away", handleTaskboardTask(taskboardOtherGate, handleTaskboardMovedAway))
 	mux.HandleFunc("POST /v1/groups/{name}/taskboard/transfer-in", v1GroupRoute(handleTaskboardTransferIn))
 	mux.HandleFunc("POST /v1/groups/{name}/taskboard/ask", v1GroupRoute(handleTaskboardAsk))
 	mux.HandleFunc("POST /v1/groups/{name}/taskboard/ref-lookup", v1GroupRoute(handleTaskboardRefLookup))
@@ -205,6 +205,10 @@ const (
 	// taskboardOwnGate: the wrapper gates read (the 404 rule) and an active
 	// group; the handler gates the change itself.
 	taskboardOwnGate
+	// taskboardAssignGate and taskboardOtherGate are taskboardOwnGate for a handler that
+	// needs taskboard.assign, or something else than write (taskboardAskForTask).
+	taskboardAssignGate
+	taskboardOtherGate
 )
 
 func handleTaskboardTask(access taskboardAccess, fn func(http.ResponseWriter, *http.Request, *db.GroupTask, *db.AgentGroup)) http.HandlerFunc {
@@ -271,15 +275,36 @@ func handleTaskboardTask(access taskboardAccess, fn func(http.ResponseWriter, *h
 }
 
 // taskboardAskForTask asks the operator to let an agent that cannot read g's board use one
-// task of it. A change asks for write, which implies read, and its handler's own gate for
-// write takes the same approval, so that the operator is asked once.
+// task of it, and reports whether they did. It asks for what the route needs, and the
+// handler's own gate for the same slug takes that approval, so that the operator is asked
+// once. An agent that has it already is one that lacks the read alone.
 func taskboardAskForTask(r *http.Request, g *db.AgentGroup, access taskboardAccess) bool {
-	slug := PermTaskboardWrite
-	if access == taskboardReadAccess {
+	conv := confirmedAgentConv(r)
+	refused := &taskboardGateWriter{header: http.Header{}}
+	if access != taskboardReadAccess && !requireGroupActive(refused, g) {
+		return false
+	}
+	slug := PermTaskboardRead
+	switch access {
+	case taskboardOwnGate, taskboardWriteAccess:
+		slug = PermTaskboardWrite
+	case taskboardAssignGate:
+		slug = PermTaskboardAssign
+	}
+	if held, _, err := permissionAllowsAction(r, conv, slug, groupResourceContext(g.Name)); err != nil {
+		return false
+	} else if held {
 		slug = PermTaskboardRead
 	}
-	_, ok := requireGroupPermission(&taskboardGateWriter{header: http.Header{}}, r, slug, g)
-	return ok
+	if slug == PermTaskboardWrite {
+		// The lock would refuse the call whatever the operator says.
+		if passes, err := taskboardLockPasses(r, g, conv); err != nil || !passes {
+			return false
+		}
+	}
+	_, ok := requireGroupPermission(refused, r, slug, g)
+	// Only their yes counts here, never a grant.
+	return ok && hasHumanApprovalContinuation(r, slug, conv)
 }
 
 // taskboardGateWriter holds a gate's refusal so the caller can replace it.
