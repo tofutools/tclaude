@@ -194,7 +194,7 @@ export function firstChannel(channels, last = '') {
   return (rows.find((channel) => channel.last_seq > 0) || rows[0])?.id || '';
 }
 
-const newest = (post) => Math.max(post.version || 0, post.state?.version || 0);
+export const newest = (post) => Math.max(post.version || 0, post.state?.version || 0);
 
 // takePosts puts posts that were read into the ones that are shown, by id, the
 // older of two readings losing. `from` is the number that the shown posts begin

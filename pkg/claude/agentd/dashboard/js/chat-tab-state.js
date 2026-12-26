@@ -338,6 +338,8 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
       else if (open.peek().channel) announce(chatLocation(open.peek().channel, open.peek().thread), true);
       else if (shown.peek()) settle();
     },
+    // take shows a post as the daemon answered it, before the news of it comes.
+    take(post) { for (const feed of feeds()) feed.take(post); },
     changed({ versions: next, gone }) {
       for (const id of gone) versions.delete(id);
       takeVersions(Object.entries(next));

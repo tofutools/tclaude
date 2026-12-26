@@ -11,6 +11,7 @@ import { ChannelNames } from './chat-tab-names.js';
 import { Signs } from './chat-tab-owner.js';
 import { postText } from './chat-tab-drafts.js';
 import { Choices } from './chat-tab-choices.js';
+import { ReactIcon, Reactions } from './chat-tab-reactions.js';
 import { PostFiles, PostLinks } from './chat-tab-files.js';
 import { ChatTextarea } from './chat-tab-textarea.js';
 import { MarkdownDocument } from './markdown-document.js';
@@ -105,6 +106,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
       ${!post.deleted_at && postNotes(post) && html`<div class="chat-post-notes">${postNotes(post)}</div>`}
       ${post.edited_at && !post.deleted_at && html`<span class="chat-edited" title=${new Date(post.edited_at).toLocaleString()}>edited</span>`}
       ${writing?.last?.post === post.id && !post.deleted_at && html`<small class="chat-last">${writing.last.state}</small>`}
+      ${!post.deleted_at && html`<${Reactions} post=${post} reactions=${writing?.reactions} />`}
       ${onThread && post.state && html`<button data-ui-exempt type="button" class="chat-thread-chip" aria-expanded=${threadOpen}
         data-waits=${threadStatus(post.state).kind === 'you' ? 'you' : null} onClick=${() => onThread(post.id)}>
         <span class="chat-thread-count">${!replies && waitsForYou(post.state) ? 'Answer' : `${replies} ${replies === 1 ? 'reply' : 'replies'}`}</span> <${ForYouCount} count=${named} text=${text} /><${ThreadStatus} thread=${post.state} />
@@ -113,6 +115,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
       ${writing?.offline && !post.deleted_at && html`<${StartOffer} post=${post} offline=${writing.offline} />`}
     </div>
     ${!post.deleted_at && !editing && html`<div class="chat-post-tools">
+      ${writing?.reactions && html`<${Button} size="sm" class="chat-post-react" aria-label="Add a reaction" title="Add a reaction" onClick=${(event) => writing.reactions.open(post, event.currentTarget)}><${ReactIcon} /><//>`}
       ${writing && canEdit(post) && html`<${Button} size="sm" onClick=${() => setEditing(true)}>Edit<//>`}
       ${writing && canDelete(post) && html`<${Button} size="sm" onClick=${() => writing.actions.remove(post)}>Delete<//>`}
       ${onThread && !post.state && html`<${Button} size="sm" class="chat-post-reply" onClick=${() => onThread(post.id)}
@@ -175,7 +178,7 @@ function useSteady(onThread, writing) {
   now.current = { onThread, writing };
   const steady = useMemo(() => ({
     onThread: (id) => now.current.onThread?.(id),
-    writing: Object.defineProperties({}, Object.fromEntries(['people', 'actions', 'picks', 'absent', 'offline', 'last', 'phone']
+    writing: Object.defineProperties({}, Object.fromEntries(['people', 'actions', 'picks', 'absent', 'offline', 'last', 'phone', 'reactions']
       .map((key) => [key, { enumerable: true, get: () => now.current.writing?.[key] }]))),
   }), []);
   return { onThread: onThread && steady.onThread, writing: writing && steady.writing };
