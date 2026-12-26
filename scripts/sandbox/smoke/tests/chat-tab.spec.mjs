@@ -730,16 +730,16 @@ test('a channel is renamed, added to, archived and opened again', async ({ page 
 
   await page.locator('.chat-channel-pane .chat-members-button').click();
   const members = page.locator('.chat-member');
-  await expect(members).toHaveCount(1);
+  await expect(members).toHaveCount(2); // lead, and the Steward
   await page.getByRole('button', { name: '＋ Add' }).click();
   await dialog.getByLabel(/^perf-audit/).check();
   await dialog.getByRole('button', { name: 'Add 1' }).click();
-  await expect(members).toHaveCount(2);
+  await expect(members).toHaveCount(3);
   await members.filter({ hasText: 'perf-audit' }).locator('.chat-member-row').click();
   await page.getByRole('button', { name: 'Take out' }).click();
-  await expect(members).toHaveCount(1);
-  await page.getByRole('button', { name: 'Undo' }).click();
   await expect(members).toHaveCount(2);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(members).toHaveCount(3);
   await page.locator('.chat-members .chat-close').click();
 
   await inMenu(page, 'Archive the channel');
