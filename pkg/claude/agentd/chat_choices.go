@@ -109,7 +109,8 @@ func chatOptionLines(p *db.ChatPost, reader, target string) string {
 	return b.String()
 }
 
-// mailOptionLines are the options of a direct message that asks.
+// mailOptionLines are the options of a direct message that asks, or how to confirm what it
+// proposes as done.
 func mailOptionLines(m *db.AgentMessage) string {
 	if m.Body == "" || m.ToAgent == "" || !chatEnabled() {
 		return ""
@@ -117,6 +118,9 @@ func mailOptionLines(m *db.AgentMessage) string {
 	p, err := db.ChatPostOfMessage(m.ID)
 	if err != nil || p == nil {
 		return ""
+	}
+	if to, err := db.ChatPostConfirmer(p); err == nil && to == m.ToAgent {
+		return "\nThe thread is proposed as done, and you confirm. Do it " + chatConfirmWith(p.Thread())
 	}
 	return chatOptionLines(p, m.ToAgent, "dm:"+p.Author)
 }

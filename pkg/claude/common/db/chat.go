@@ -54,6 +54,8 @@ var (
 	// ErrChatReadOnly: the channel or its group is archived, or its group is
 	// deleted.
 	ErrChatReadOnly = errors.New("the channel is archived and can only be read")
+	// ErrChatNotProposed: the thread is open, and nobody proposes it as done (any more).
+	ErrChatNotProposed = errors.New("nobody proposes this thread as done now; read it, and to close it all the same: tclaude agent chat done")
 	// ErrChatKeyConflict: the key was used for a different post.
 	ErrChatKeyConflict = errors.New("this key was already used for a different post")
 )
@@ -474,19 +476,24 @@ type ChatThread struct {
 	UpdatedBy string
 	UpdatedAt time.Time
 	Version   int64
+	// ProposedTo is the participant that is to confirm that it is done, as ProposedBy
+	// says in ProposedPost (chat_proposals.go).
+	ProposedBy, ProposedTo, ProposedPost string
+	ProposedAt                           time.Time
 	// ListedAt is its place in the lists of threads (chat_thread_list.go).
 	ListedAt time.Time
 }
 
 const chatThreadSelect = `SELECT t.root_id, t.channel_id, t.replies, t.last_seq, t.state = 'done', t.waits_for,
-	t.updated_by, t.updated_at, t.version, t.listed_at,
+	t.updated_by, t.updated_at, t.version, t.listed_at, t.proposed_by, t.proposed_to, t.proposed_post, t.proposed_at,
 	(SELECT l.created_at FROM chat_posts l WHERE l.channel_id = t.channel_id AND l.seq = t.last_seq) FROM chat_threads t`
 
 func scanChatThread(s rowScanner) (ChatThread, error) {
 	var t ChatThread
-	var updated, last, listed dbTimestamp
-	err := s.Scan(&t.RootID, &t.ChannelID, &t.Replies, &t.LastSeq, &t.Done, &t.WaitsFor, &t.UpdatedBy, &updated, &t.Version, &listed, &last)
-	t.UpdatedAt, t.LastAt, t.ListedAt = updated.Time(), last.Time(), listed.Time()
+	var updated, last, listed, proposed dbTimestamp
+	err := s.Scan(&t.RootID, &t.ChannelID, &t.Replies, &t.LastSeq, &t.Done, &t.WaitsFor, &t.UpdatedBy, &updated, &t.Version, &listed,
+		&t.ProposedBy, &t.ProposedTo, &t.ProposedPost, &proposed, &last)
+	t.UpdatedAt, t.LastAt, t.ListedAt, t.ProposedAt = updated.Time(), last.Time(), listed.Time(), proposed.Time()
 	return t, err
 }
 
@@ -528,6 +535,7 @@ type chatThreadChange struct {
 	waitsFor string
 }
 
+// setChatThreadTx sets the state, and takes back that it was proposed as done.
 func setChatThreadTx(tx *sql.Tx, rootID, channelID, by string, to chatThreadChange, version int64, now time.Time) error {
 	state := "open"
 	if to.done {
@@ -539,7 +547,7 @@ func setChatThreadTx(tx *sql.Tx, rootID, channelID, by string, to chatThreadChan
 	_, err := tx.Exec(`INSERT INTO chat_threads (root_id, channel_id, state, waits_for, updated_by, updated_at, version)
 		VALUES (?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(root_id) DO UPDATE SET state = excluded.state, waits_for = excluded.waits_for,
-			updated_by = excluded.updated_by, updated_at = excluded.updated_at, version = excluded.version`,
+			updated_by = excluded.updated_by, updated_at = excluded.updated_at, version = excluded.version, `+chatNoProposal,
 		rootID, channelID, state, to.waitsFor, by, dbTime(now), version)
 	if err == nil {
 		err = listChatThreadTx(tx, rootID)
@@ -553,6 +561,10 @@ func setChatThreadTx(tx *sql.Tx, rootID, channelID, by string, to chatThreadChan
 // SetChatThreadDone marks the thread that a post is in as done, or opens it
 // again. Either way it waits for nobody afterwards.
 func SetChatThreadDone(postID, by string, done bool) (ChatThread, error) {
+	return setChatThreadDone(postID, by, done, false)
+}
+
+func setChatThreadDone(postID, by string, done, confirm bool) (ChatThread, error) {
 	var out ChatThread
 	err := withChatTx(func(tx *sql.Tx, now time.Time) error {
 		p, c, err := chatPostToChangeTx(tx, postID)
@@ -564,11 +576,14 @@ func SetChatThreadDone(postID, by string, done bool) (ChatThread, error) {
 			out, err = scanChatThread(tx.QueryRow(chatThreadSelect+` WHERE t.root_id = ?`, root))
 			return err
 		}
-		if err := read(); err == nil && out.Done == done || errors.Is(err, sql.ErrNoRows) && !done {
+		if err := read(); err == nil && out.Done == done && out.ProposedTo == "" || errors.Is(err, sql.ErrNoRows) && !done {
 			out.RootID, out.ChannelID = root, c.ID
 			return nil
 		} else if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
+		}
+		if confirm && out.ProposedTo == "" {
+			return ErrChatNotProposed
 		}
 		version, err := chatChangedTx(tx, c)
 		if err != nil {
@@ -639,6 +654,12 @@ func EditChatPost(id, body string, mentions []string, names map[string]string, l
 		if p.Asks != "" {
 			// Named by the asking, not by the text.
 			mentions = append([]string{p.Asks}, mentions...)
+		}
+		var confirms string
+		if err := tx.QueryRow(`SELECT proposed_to FROM chat_threads WHERE root_id = ? AND proposed_post = ?`, p.Thread(), p.ID).Scan(&confirms); err == nil {
+			mentions = append([]string{confirms}, mentions...)
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return err
 		}
 		before, err := queryRows(tx, func(s rowScanner) (who string, err error) { return who, s.Scan(&who) },
 			`SELECT participant FROM chat_mentions WHERE post_id = ?`, id)
@@ -712,6 +733,9 @@ func DeleteChatPost(id, by string) (*ChatPost, error) {
 				by, dbTime(now), version, p.Thread(), p.Seq); err != nil {
 				return err
 			}
+		}
+		if _, err := tx.Exec(`UPDATE chat_threads SET `+chatNoProposal+`, version = ? WHERE root_id = ? AND proposed_post = ?`, version, p.Thread(), p.ID); err != nil {
+			return err
 		}
 		if err := listChatThreadTx(tx, p.Thread()); err != nil {
 			return err
@@ -907,8 +931,14 @@ type NewChatPost struct {
 	// Pick makes it a pick for the thread's question, from ChatPickFor, and Body is
 	// then Pick.Text. A retry has only the Options and the Words.
 	Pick *ChatPick
-	// Done marks the thread done with this reply.
-	Done bool
+	// Done marks the thread done with this reply, and Reopen opens it again.
+	Done, Reopen bool
+	// Propose proposes the thread as done, for ProposeTo to confirm. A retry needs no
+	// ProposeTo.
+	Propose   bool
+	ProposeTo string
+	// Confirm closes the thread with Done only while it is proposed.
+	Confirm bool
 	// Files are stored already. The caller removes them if no post is created.
 	Files []ChatFile
 	// Wakes are the agents that the post wakes.
@@ -934,6 +964,12 @@ func (in *NewChatPost) sent(root string) string {
 	if in.HasFiles {
 		what = fmt.Append(what, " files")
 	}
+	if in.Propose {
+		what = fmt.Append(what, " propose")
+	}
+	if in.Reopen {
+		what = fmt.Append(what, " reopen")
+	}
 	if in.Choices != nil {
 		what = fmt.Append(what, " choices ", in.Choices.stored())
 	}
@@ -954,8 +990,10 @@ func (in *NewChatPost) check() error {
 		return chatInvalid("a post cannot ask its own author")
 	case in.Done && in.WaitsFor != "":
 		return chatInvalid("a thread that is done waits for nobody")
-	case in.Done && in.ReplyTo == "":
+	case (in.Done || in.Reopen || in.Propose) && in.ReplyTo == "":
 		return chatInvalid("only a reply can mark its thread done")
+	case in.Propose && (in.Done || in.Reopen || in.WaitsFor != "" || in.ProposeTo == in.Author), in.Done && in.Reopen:
+		return chatInvalid("a thread is closed, reopened or proposed as done to somebody else, one of them")
 	case in.Choices != nil && in.WaitsFor == "" && in.AskedAs == "":
 		return chatInvalid("options are for whom the post asks, and it asks nobody")
 	case in.Pick != nil && in.ReplyTo == "":
@@ -1037,6 +1075,18 @@ func addChatPostTx(tx *sql.Tx, now time.Time, in NewChatPost) (post *ChatPost, c
 	if c.ReadOnly() {
 		return post, created, ErrChatReadOnly
 	}
+	var done, proposed bool
+	if in.Propose || in.Confirm || in.Reopen {
+		if err := tx.QueryRow(`SELECT state = 'done', proposed_to <> '' FROM chat_threads WHERE root_id = ?`, root).Scan(&done, &proposed); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return post, created, err
+		}
+	}
+	if in.Propose && done {
+		return post, created, chatInvalid("the thread is closed already")
+	}
+	if in.Confirm && !proposed {
+		return post, created, ErrChatNotProposed
+	}
 	if in.Pick != nil {
 		// Again: somebody may have asked or picked since it was made.
 		pick, err := chatPickFor(tx, root, in.Author, in.Pick.Question, in.Pick.Options, in.Pick.Words)
@@ -1094,6 +1144,9 @@ func addChatPostTx(tx *sql.Tx, now time.Time, in NewChatPost) (post *ChatPost, c
 	if in.WaitsFor != "" {
 		named = append([]string{in.WaitsFor}, named...)
 	}
+	if in.ProposeTo != "" {
+		named = append([]string{in.ProposeTo}, named...)
+	}
 	if err := setChatMentionsTx(tx, post, named, in.Names); err != nil {
 		return post, created, err
 	}
@@ -1106,7 +1159,11 @@ func addChatPostTx(tx *sql.Tx, now time.Time, in NewChatPost) (post *ChatPost, c
 	if err := addChatWakesTx(tx, post, c.GroupID, in.Wakes, now); err != nil {
 		return post, created, err
 	}
-	if in.WaitsFor != "" || in.Done {
+	if in.Propose {
+		return post, created, proposeChatThreadTx(tx, post, in.ProposeTo, c.Version+1, now)
+	}
+	// What is open already stays so, and a question in it too.
+	if in.WaitsFor != "" || in.Done || in.Reopen && (done || proposed) {
 		return post, created, setChatThreadTx(tx, post.Thread(), c.ID, in.Author, chatThreadChange{done: in.Done, waitsFor: in.WaitsFor}, c.Version+1, now)
 	}
 	if in.Source == "" {
@@ -1114,6 +1171,9 @@ func addChatPostTx(tx *sql.Tx, now time.Time, in NewChatPost) (post *ChatPost, c
 		_, err = tx.Exec(`UPDATE chat_threads SET waits_for = '', updated_by = ?, updated_at = ?
 			WHERE root_id = ? AND waits_for = ?`,
 			in.Author, dbTime(now), root, in.Author)
+		if err == nil {
+			_, err = tx.Exec(`UPDATE chat_threads SET `+chatNoProposal+` WHERE root_id = ? AND proposed_to = ?`, root, in.Author)
+		}
 	}
 	return post, created, err
 }

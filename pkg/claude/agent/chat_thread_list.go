@@ -14,6 +14,7 @@ import (
 
 type chatThreadsParams struct {
 	Done    bool   `long:"done" help:"The threads that were marked done, the last one first. Without it: the open ones, the newest answer first"`
+	Confirm bool   `long:"proposed" help:"Only the open ones that somebody proposes as done"`
 	Channel string `long:"in" optional:"true" help:"Only threads in this channel, or in dm:<agent>"`
 	Limit   int    `long:"limit" short:"n" optional:"true" default:"20" help:"Threads per page, 100 at most"`
 	Before  string `long:"before" optional:"true" help:"The page after another one: that one says with what"`
@@ -40,6 +41,14 @@ func runChatThreads(p *chatThreadsParams, stdout, stderr io.Writer) int {
 	}
 	q := url.Values{"state": {"open"}, "limit": {strconv.Itoa(p.Limit)}}
 	again := "tclaude agent chat threads"
+	if p.Done && p.Confirm {
+		fmt.Fprintln(stderr, "Error: --done or --proposed, not both")
+		return rcInvalidArg
+	}
+	if p.Confirm {
+		q.Set("state", "proposed")
+		again += " --proposed"
+	}
 	if p.Done {
 		q.Set("state", "done")
 		again += " --done"
