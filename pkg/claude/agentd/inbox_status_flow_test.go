@@ -100,7 +100,7 @@ func TestInboxStatus_ChatOff(t *testing.T) {
 	require.Len(t, st.Waiting, 2, text)
 	assert.Equal(t, long, st.Waiting[0].Subject)
 	assert.NotContains(t, text, long)
-	assert.Contains(t, text, "bob ("+chatAgentID(t, chatBob)+") in alpha: \"release release")
+	assert.Contains(t, text, "bob ("+chatAgentID(t, chatBob)[:len("agt_")+8]+") in alpha: \"release release")
 	assert.Contains(t, text, "\"no subject here\"  → ")
 	for _, item := range st.Waiting {
 		assert.Equal(t, "message", item.Kind)
