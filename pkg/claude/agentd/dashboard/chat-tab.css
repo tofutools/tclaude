@@ -223,8 +223,8 @@ button.chat-reaction:hover { background: var(--ui-bg-hover); }
 .chat-emoji button[aria-label]:not(.ui-btn) { display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 6px; background: none; cursor: pointer; line-height: 1; }
 .chat-emoji-groups button { width: 32px; height: 28px; font-size: 16px; }
 .chat-emoji-grid { height: 268px; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
-.chat-emoji-group { content-visibility: auto; contain-intrinsic-size: auto 600px; }
-.chat-emoji-grid h3 { margin: 6px 2px 4px; }
+.chat-emoji-group { content-visibility: auto; contain-intrinsic-size: auto calc(var(--rows) * 34px + 28px); }
+.chat-emoji-grid h3 { height: 18px; margin: 6px 2px 4px; line-height: 18px; }
 .chat-emoji-cells { display: grid; grid-template-columns: repeat(9, 1fr); }
 .chat-emoji-cells button { height: 34px; font-size: 21px; }
 .chat-emoji button:hover, .chat-emoji-cells button[aria-selected] { background: var(--ui-menu-hover); }

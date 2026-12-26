@@ -13,8 +13,9 @@ import { Button, Input } from './ui-components.js';
 const html = htm.bind(h);
 
 const COLUMNS = 9;
+const PHONE_COLUMNS = 7; // as in phone-chat.css
 const FOUND_MAX = 12 * COLUMNS;
-// What stands for a group in the row that leads to it.
+// The daemon's groups, and what stands for each in the row that leads to it.
 const SIGNS = { Smileys: '😀', People: '👋', 'Animals & Nature': '🐻', 'Food & Drink': '🍎', Activities: '⚽', 'Travel & Places': '✈️', Objects: '💡', Symbols: '🔣', Flags: '🏁' };
 
 let list = null;
@@ -103,9 +104,25 @@ export function EmojiPicker({ lately, onPick, phone = false, load = loadEmojis }
     cell(next)?.scrollIntoView?.({ block: 'nearest' });
   };
   const indexOf = (event) => event.target.closest?.('[data-at]')?.dataset.at;
+  // Only a mouse that moves chooses: the grid also scrolls under one that rests.
+  const mouse = useRef('');
+  const onPointerMove = (event) => {
+    const now = `${event.clientX} ${event.clientY}`;
+    const index = indexOf(event);
+    if (!phone && mouse.current && mouse.current !== now && index !== undefined) setAt(Number(index));
+    mouse.current = now;
+  };
+  // Groups out of sight have only about their height until they are drawn, so it is looked at once more then.
+  const goTo = (group, again = true) => {
+    const box = grid.current;
+    const part = [...(box?.children || [])].find((one) => one.dataset.group === group);
+    if (!part) return;
+    box.scrollTop += part.getBoundingClientRect().top - box.getBoundingClientRect().top;
+    if (again) globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(() => goTo(group, false)));
+  };
   const cells = useMemo(() => {
     let index = 0;
-    return parts.map(({ group, emojis }) => html`<div class="chat-emoji-group" key=${group} data-group=${group} role="group" aria-label=${group}>
+    return parts.map(({ group, emojis }) => html`<div class="chat-emoji-group" style=${`--rows: ${Math.ceil(emojis.length / (phone ? PHONE_COLUMNS : COLUMNS))}`} key=${group} data-group=${group} role="group" aria-label=${group}>
       <h3 class="ui-eyebrow">${group}</h3>
       <div class="chat-emoji-cells">${emojis.map(([emoji, names]) => {
         const name = names.split(' ')[0];
@@ -116,10 +133,10 @@ export function EmojiPicker({ lately, onPick, phone = false, load = loadEmojis }
   return html`<div class="chat-emoji">
     <${Input} domRef=${search} type="search" name="chat-emoji-search" placeholder="Search an emoji" aria-label="Search an emoji" role="combobox" aria-expanded="true" aria-controls="chat-emoji-grid" aria-activedescendant=${all.length ? `chat-emoji-${at}` : null}
       autocomplete="off" autocapitalize="off" spellcheck="false" value=${text} onKeyDown=${onKeyDown} onInput=${(event) => { inside.current = false; setText(event.currentTarget.value); setAt(0); grid.current.scrollTop = 0; }} />
-    ${!text.trim() && groups && html`<div class="chat-emoji-groups">${groups.map(({ group }) => html`<button data-ui-exempt key=${group} type="button" title=${group} aria-label=${group}
-      onClick=${() => { const box = grid.current; box.scrollTop += [...box.children].find((part) => part.dataset.group === group).getBoundingClientRect().top - box.getBoundingClientRect().top; }}>${SIGNS[group] || group}</button>`)}</div>`}
+    <div class="chat-emoji-groups" style=${text.trim() ? 'visibility: hidden' : null}>${Object.keys(SIGNS).map((group) => html`<button data-ui-exempt key=${group} type="button" title=${group} aria-label=${group}
+      onClick=${() => goTo(group)}>${SIGNS[group]}</button>`)}</div>
     <div ref=${grid} id="chat-emoji-grid" class="chat-emoji-grid" role="listbox" aria-label="Emojis" onClick=${(event) => { const index = indexOf(event); if (index !== undefined) pick(Number(index)); }}
-      onPointerOver=${(event) => { const index = indexOf(event); if (index !== undefined && !phone) setAt(Number(index)); }}>${cells}
+      onPointerMove=${onPointerMove}>${cells}
       ${error ? html`<p class="ui-error" role="alert">${error} <${Button} size="sm" onClick=${get}>Try again<//></p>` : !groups ? html`<p class="ui-empty">Loading…</p>` : !all.length && html`<p class="ui-empty">No emoji is called that.</p>`}</div>
     ${!phone && html`<p class="chat-emoji-name">${emoji && html`<span>${emoji}</span> ${names && `:${names.split(' ')[0]}:`}`}</p>`}
   </div>`;
