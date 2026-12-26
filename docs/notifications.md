@@ -121,6 +121,7 @@ mutes. Desktop banners and push therefore never force each other on.
 |---|---|---|
 | `access_requests` | on | an agent's `--ask-human` / sudo request waits for approval |
 | `operator_questions` | on | a question waits for your answer: a taskboard `ask-operator` question, a `notify-human` decision card (with options, whose push opens its form), a process step waiting on a person |
+| `chat_posts` | on | a post in the [chat](chat.md) is meant for you: a direct message, one that names you (`@operator`, `@channel`) or one that asks you. Listed only while the chat is on |
 | `awaiting_permission` | on | an agent waits for a tool permission |
 | `awaiting_input` | on | an agent asked you something in its harness (Claude Code's question dialog, Codex's user-input request), not an ordinary end of turn |
 | `human_messages` | off | any other `notify-human` message (often a status update) |
@@ -149,6 +150,7 @@ federation peer changes it, and no agent can.
     request's path, body or reason.
   - A message or question gives its subject and sender, never its body or
     context.
+  - A chat post gives who wrote and where, never its text.
   - With `content_free` on, a push carries no text at all. The device shows
     "tclaude needs you", and the app shows what it is once opened.
 - **Delivery.** A push not delivered within 10 minutes is dropped. A device

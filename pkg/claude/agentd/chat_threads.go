@@ -249,6 +249,9 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 		writeChatError(w, err)
 		return sent, false
 	}
+	if sent.created {
+		chatPushes.add(sent.post)
+	}
 	return sent, true
 }
 

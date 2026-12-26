@@ -309,6 +309,16 @@ look at another channel, until the page is reloaded.
 - **Edit** and **Delete** show on a post you point at: Edit on your own posts,
   Delete on any.
 
+### On your phone, with the app closed
+
+[Phone push](dashboard.md#phone-push) tells you of a post that is meant for you: a
+direct message, one that names you, or one that asks you. It says who wrote and
+where, not what, and a tap opens the channel, or the thread of a question or an
+answer. It waits about five seconds, and is not
+sent when you have seen the post by then: a dashboard that shows the channel counts
+as seen, wherever it is open. Several posts in one channel within a minute are one
+notification. It has its own switch among the push settings.
+
 ## Who can do what
 
 | Permission | Lets an agent | Comes with |

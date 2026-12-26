@@ -33,18 +33,22 @@ const (
 	// (a taskboard ask-operator question, a notify-human decision card, a
 	// process step waiting on a person).
 	PushOperatorQuestions = "operator_questions"
+	// PushChatPosts: a post of the chat that is meant for the operator: a direct
+	// message, one that names them, or one that asks them.
+	PushChatPosts = "chat_posts"
 )
 
 // PushCategories is every category a push can be about, in display order:
-// the --ask-human access requests, questions for the operator, notify-human
-// messages, presented PRs, then an agent's state changes (NotifyTypes).
-var PushCategories = append([]string{PushAccessRequests, PushOperatorQuestions, PushHumanMessages, PushPresentPR}, NotifyTypes...)
+// the --ask-human access requests, questions for the operator, the chat's posts
+// for them, notify-human messages, presented PRs, then an agent's state changes (NotifyTypes).
+var PushCategories = append([]string{PushAccessRequests, PushOperatorQuestions, PushChatPosts, PushHumanMessages, PushPresentPR}, NotifyTypes...)
 
 // pushDefaultOn is what a newly subscribed device gets: an agent stuck
-// waiting on the operator, for a permission or an answer. Everything else
+// waiting on the operator, for a permission or an answer, and what is written to
+// them in the chat, which is off until they switch it on. Everything else
 // is off until asked for: an idle or exited agent, an error, a presented
 // PR, and a plain notify-human message, which is often a status update.
-var pushDefaultOn = []string{PushAccessRequests, PushOperatorQuestions, "awaiting_permission", "awaiting_input"}
+var pushDefaultOn = []string{PushAccessRequests, PushOperatorQuestions, PushChatPosts, "awaiting_permission", "awaiting_input"}
 
 // IsPushCategory reports whether s is one of PushCategories.
 func IsPushCategory(s string) bool { return slices.Contains(PushCategories, s) }

@@ -131,6 +131,19 @@ func chatUnreadOf(participant, channelID string, groupID int64) (map[string]*Cha
 	return out, rows.Err()
 }
 
+// ChatPostWaitsUnseen reports whether the post names or asks the participant, or is
+// in a direct message with them, and they have not seen it: whether ChatUnread.Named
+// counts it.
+func ChatPostWaitsUnseen(participant string, p *ChatPost) (bool, error) {
+	d, err := Open()
+	if err != nil {
+		return false, err
+	}
+	var waits bool
+	err = d.QueryRow(chatUnreadRows+`SELECT EXISTS (SELECT 1 FROM named WHERE id = ?4)`, participant, p.ChannelID, 0, p.ID).Scan(&waits)
+	return waits, err
+}
+
 // ChatReading is what SetChatRead marks.
 type ChatReading struct {
 	ChannelID string
