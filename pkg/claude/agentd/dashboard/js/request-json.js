@@ -19,12 +19,14 @@ export class RequestError extends Error {
 }
 
 // requestJSON sends body, when given, as JSON. ErrorClass lets a module keep
-// its own error name (a RequestError subclass taking (status, body)).
+// its own error name (a RequestError subclass taking (status, body)). signal
+// (an AbortSignal) ends the request.
 export async function requestJSON(url, {
-  method = 'GET', body, cache, fetchImpl = (...a) => globalThis.fetch(...a), ErrorClass = RequestError,
+  method = 'GET', body, cache, signal, fetchImpl = (...a) => globalThis.fetch(...a), ErrorClass = RequestError,
 } = {}) {
   const init = { method, credentials: 'same-origin', headers: {} };
   if (cache) init.cache = cache;
+  if (signal) init.signal = signal;
   if (body !== undefined) {
     init.headers['Content-Type'] = 'application/json';
     init.body = JSON.stringify(body);

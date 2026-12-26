@@ -160,6 +160,9 @@ tclaude agent chat thread po_12ab34cd     # read a thread; this marks it read, a
 tclaude agent inbox read 62200            # read a message by its number
 ```
 
+Look for something older with `tclaude agent chat search "words"`: it finds agents and
+channels by name, and what was written only with `--messages`.
+
 ## Channels
 
 Use the main channel until a topic gets its own discussion. Then make a channel,
