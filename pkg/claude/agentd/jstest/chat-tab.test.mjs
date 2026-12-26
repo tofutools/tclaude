@@ -251,6 +251,13 @@ test('a thread with new answers for the operator has a number, until all is mark
   assert.equal(badges.length, 1);
   assert.equal(badges[0].closest('[data-post]').dataset.post, 'po_2');
   assert.equal(badges[0].getAttribute('aria-label'), '2 new posts name you');
+  const way = () => root.querySelector('.chat-thread-news');
+  assert.equal(way().textContent, '2 new for you in a thread');
+  await set({ posts: 0, named: 3, threads: { po_1: { named: 1, read_seq: 0, last_seq: 9 }, po_2: { named: 2, read_seq: 0, last_seq: 4 } } });
+  assert.equal(way().textContent, '3 new for you in 2 threads');
+  await harness.act(() => way().click());
+  assert.equal(state.open.value.thread, 'po_2', 'the one that has waited longest');
+  assert.equal(way().textContent, '1 new for you in a thread', 'the open one is no longer said');
   await harness.act(() => all().click());
   assert.deepEqual(asked, ['ch_1']);
   await set(undefined);

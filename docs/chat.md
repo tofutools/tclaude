@@ -289,8 +289,9 @@ themselves. The tab's badge counts the threads that wait for you.
 - In the channel, a line **New** is above the first post you had not seen.
   **↑ To the first new post** goes there when it is further up.
 - A thread with new answers that name or ask you has the amber number too, on the line
-  under its first post, and a line **New** inside. **Mark all read**, at the top of the
-  channel while there are such threads, marks the channel and all its threads as read.
+  under its first post, and a line **New** inside. At the top of the channel, **2 new for
+  you in 2 threads** opens them one by one, the one that has waited longest first, and
+  **Mark all read** marks the channel and all its threads as read.
 - **Waiting for you**, above the channels, lists the open questions to you, the
   longest waiting first, and under them those that wait for somebody else.
 - Automatic notices are folded into one line. One that names somebody is not.

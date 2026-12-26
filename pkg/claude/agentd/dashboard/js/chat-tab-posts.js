@@ -133,8 +133,9 @@ const FILL_PAGES = 5;
 // added above or below it or changes height. `since` is the day that is said
 // already, by the first post above the replies. endRef receives what goes to the
 // end, for the field below. A line marks what is new (fresh, see
-// firstNew), and a button goes to it while it is further up.
-export function PostList({ feed, label, since = '', before = null, empty = null, onThread = null, openThread = '', writing = null, endRef = null, fresh = null, news = null }) {
+// firstNew), and a button goes to it while it is further up; with fromNew the list
+// begins there.
+export function PostList({ feed, label, since = '', before = null, empty = null, onThread = null, openThread = '', writing = null, endRef = null, fresh = null, fromNew = false, news = null }) {
   const { posts, older, loadingOlder, phase } = feed.view.value;
   const boxRef = useRef(null);
   const place = useRef({ atEnd: true, id: '', top: 0, at: 0 });
@@ -147,6 +148,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   const [lineAbove, setLineAbove] = useState(false);
   const lineSeen = useRef(false);
   const goingToLine = useRef(false);
+  const begun = useRef(!fromNew);
 
   const lineOf = () => boxRef.current?.querySelector('.chat-new-line');
   const noteLine = () => {
@@ -206,7 +208,9 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   }, [posts]);
   useLayoutEffect(() => { lineSeen.current = false; goingToLine.current = false; setLineAbove(false); }, [fresh]);
   useLayoutEffect(() => {
-    if (goingToLine.current) toLine();
+    const begin = !begun.current && !!fresh;
+    if (begin) begun.current = true;
+    if (goingToLine.current || begin) toLine();
     else noteLine();
   }, [posts, fresh]);
   // The button takes its room from the posts.

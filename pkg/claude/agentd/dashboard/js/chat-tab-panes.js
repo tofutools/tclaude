@@ -7,7 +7,7 @@ import { AsyncLoadState } from './async-load-state.js';
 import { ChannelMark } from './chat-tab-list.js';
 import { Composer } from './chat-tab-composer.js';
 import { PostList, PostRow, ThreadStatus } from './chat-tab-posts.js';
-import { alongText, canWrite, directWith, isDirect, OPERATOR, ownKey, waitsForYou } from './chat-tab-model.js';
+import { alongText, canWrite, directWith, isDirect, newsInThreads, OPERATOR, ownKey, waitsForYou } from './chat-tab-model.js';
 import { MailboxHead } from './chat-tab-mailboxes.js';
 import { StartDirect } from './chat-tab-offline.js';
 import { Button } from './ui-components.js';
@@ -43,6 +43,14 @@ export function channelFacts(channel, snapshot) {
   ].filter(Boolean).join(' · ');
 }
 
+// ThreadNews leads to the answers for the operator in a channel's threads, which can
+// be far up: one thread with each click. The other button marks all as read.
+export function ThreadNews({ channel, openThread = '', onThread, actions }) {
+  const news = newsInThreads(channel.unread, openThread);
+  return news && html`<${Button} size="sm" class="chat-thread-news" title="Open the thread that has waited longest" onClick=${() => onThread(news.next)}>${news.text}<//>
+    <${Button} size="sm" title="The channel and all its threads" onClick=${() => actions.readAll(channel)}>Mark all read<//>`;
+}
+
 // Bottom is where a pane is written in, or why it is not.
 function Bottom({ channel, thread = '', placeholder, writing, endRef }) {
   if (!channel) return null;
@@ -70,7 +78,7 @@ export function ChannelPane({ channel, feed, fresh, snapshot, openThread, onThre
         <span class="chat-facts">${channelFacts(channel, snapshot)}</span>
         ${canWrite(channel) && isDirect(channel) && writing.offline && html`<${StartDirect} at=${ownKey(channel)} offline=${writing.offline} />`}
         ${isDirect(channel) && writing.mailbox && html`<${MailboxHead} box=${writing.mailbox} limit=${writing.limit} />`}
-        ${Object.keys(channel.unread?.threads || {}).length > 0 && html`<${Button} size="sm" title="Also the answers in threads that are for you" onClick=${() => writing.actions.readAll(channel)}>Mark all read<//>`}
+        <${ThreadNews} channel=${channel} openThread=${openThread} onThread=${onThread} actions=${writing.actions} />
         ${canWrite(channel) && !isDirect(channel) && html`<${Button} size="sm" class="chat-leave" onClick=${() => writing.actions.leave(channel)}>Leave<//>`}`}
     </div>
     ${channel?.description && html`<p class="chat-description">${channel.description}</p>`}
@@ -102,7 +110,7 @@ export function ThreadPane({ feed, fresh = null, along, onClose, onRetry, writin
       <${Button} size="sm" class="chat-close" onClick=${onClose} aria-label="Close the thread" title="Close the thread (Esc)">✕<//>
     </div>
     <${FeedState} feed=${feed} label="Thread" onRetry=${onRetry} />
-    ${phase === 'ready' && html`<${PostList} feed=${feed} fresh=${fresh} label="Replies" since=${first?.created_at} writing=${mine} endRef=${end}
+    ${phase === 'ready' && html`<${PostList} feed=${feed} fresh=${fresh} fromNew label="Replies" since=${first?.created_at} writing=${mine} endRef=${end}
       before=${first && html`<div class="chat-first"><${PostRow} post=${first} writing=${mine && { ...mine, offline: null }} />
         <div class="chat-day" role="separator"><span>${count ? `${count} ${count === 1 ? 'reply' : 'replies'}` : 'No replies yet'}</span></div></div>`} />
       <${Bottom} channel=${channel} thread=${first?.id} placeholder="Reply in thread" writing=${writing} endRef=${end} />`}

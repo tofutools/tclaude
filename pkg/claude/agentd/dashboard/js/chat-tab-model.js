@@ -22,6 +22,17 @@ export function unreadOf(unread) {
   return { isNew: posts > 0, named, text: named > 0 ? `${named} new ${named === 1 ? 'post names' : 'posts name'} you` : '' };
 }
 
+// newsInThreads is what is new for the operator in a channel's threads, but for the
+// one that is open: `text` says how much, and `next` is the thread to begin with,
+// the one that has waited longest. null when there is none.
+export function newsInThreads(unread, openThread = '') {
+  const threads = Object.entries(unread?.threads || {}).filter(([id]) => id !== openThread)
+    .sort(([, a], [, b]) => (a.last_seq || 0) - (b.last_seq || 0));
+  if (!threads.length) return null;
+  const count = threads.reduce((sum, [, { named }]) => sum + named, 0);
+  return { next: threads[0][0], text: `${count} new for you in ${threads.length === 1 ? 'a thread' : `${threads.length} threads`}` };
+}
+
 // threadStatus is what a thread's chip says: 'you', 'done', 'other' (it waits
 // for `name`) or 'open'.
 export function threadStatus(thread) {
