@@ -921,7 +921,16 @@ function MenuSeparator() {
   return html`<${MenuSep} />`;
 }
 
-function MemberMenu({ member, group, snapshot, actions, ungrouped }) {
+// OwnerMenuItem makes member an owner of group, or ends that. Outside the group's own table
+// it says which group (named).
+function OwnerMenuItem({ member, group, named }) {
+  const of = named ? ` of ${group.name}` : '';
+  return html`<${MenuButton} member=${member} group=${group} act=${member.owner ? 'revoke-owner' : 'grant-owner'} className=${member.owner ? 'warn' : undefined} regular=${`${member.owner ? 'revoke owner' : 'make owner'}${of}`} wizard=${`${member.owner ? 'revoke party owner' : 'make party owner'}${of}`} title=${wizardCopy(member.owner ? 'Revoke group owner status' : 'Make this agent an owner of the group', member.owner ? 'Revoke party owner status' : 'Make this hero an owner of the party')} />`;
+}
+
+// owners are the { member, group } to offer ownership of, where that is not just group.
+function MemberMenu({ member, group, snapshot, actions, ungrouped, owners = null }) {
+  const owned = owners || (ungrouped ? [] : [{ member, group }]);
   const interactions = useGroupsInteractions();
   const label = member.title || member.conv_id;
   const canRemote = harnessCanRemoteControl(snapshot, member.state?.harness);
@@ -940,7 +949,7 @@ function MemberMenu({ member, group, snapshot, actions, ungrouped }) {
       interactions.closeMenu(true);
       actions.openMemberEditor(member, group, 'title');
     } }} regular="edit" wizard="enchant" title=${wizardCopy('Edit this agent — title, role, description, ownership, permissions', 'Enchant this hero — title, class, description, party ownership, and grimoire')} />` : null}
-    ${!ungrouped ? html`<${MenuButton} member=${member} group=${group} act=${member.owner ? 'revoke-owner' : 'grant-owner'} className=${member.owner ? 'warn' : undefined} regular=${member.owner ? 'revoke owner' : 'make owner'} wizard=${member.owner ? 'revoke party owner' : 'make party owner'} title=${wizardCopy(member.owner ? 'Revoke group owner status' : 'Make this agent an owner of the group', member.owner ? 'Revoke party owner status' : 'Make this hero an owner of the party')} />` : null}
+    ${owned.map((entry) => html`<${OwnerMenuItem} key=${entry.group.name} ...${entry} named=${!!owners} />`)}
     <${MenuButton} member=${member} selector="conv" act="perm-edit" regular="permissions" wizard="grimoire" title=${wizardCopy("Edit this agent's permanent permissions (grant / deny / inherit-default)", "Open this hero's grimoire of permanent boons and bindings")} />
     ${runsHere && html`<${MenuButton} member=${member} act="sudo-grant" regular="+ sudo" wizard="+ sudo" title=${wizardCopy('Grant a time-bounded sudo elevation to this agent', 'Grant this hero a time-bounded sudo boon')} />`}
     ${runsHere && html`<${MakeStewardMenuItem} member=${member} group=${group} snapshot=${snapshot} />`}
@@ -991,12 +1000,13 @@ function MemberActions({ member, group, snapshot, actions, ungrouped, menuKey })
 // group, when given (the Collab panel, tcl-usrm7h), is the group the agent is
 // listed under there: the menu then has that group's items (owner, remove),
 // as its Groups row would, but not the row's inline editor. extra are items
-// the caller puts first (the panel's Move to group).
-export function AgentGearMenu({ member, node = null, snapshot, menuKey, group = null, extra = null }) {
+// the caller puts first (the panel's Move to group). owners are the { member, group } it
+// can be made an owner of, by default group's.
+export function AgentGearMenu({ member, node = null, snapshot, menuKey, group = null, extra = null, owners = group ? [{ member, group }] : [] }) {
   if (node && !node.local) {
     return html`<${ActionMenu} menuKey=${menuKey} kind="row-menu"><${SendElsewhereItems} member=${member} group=${{ fleet_node: node }} snapshot=${snapshot} /><//>`;
   }
-  return html`<${ActionMenu} menuKey=${menuKey} kind="row-menu">${extra}<${MemberMenu} member=${member} group=${group} snapshot=${snapshot} actions=${{}} ungrouped=${!group} /><//>`;
+  return html`<${ActionMenu} menuKey=${menuKey} kind="row-menu">${extra}<${MemberMenu} member=${member} group=${group} snapshot=${snapshot} actions=${{}} ungrouped=${!group} owners=${owners} /><//>`;
 }
 
 function SudoBadge({ grants, conv }) {

@@ -953,3 +953,34 @@ test('a channel\'s card has its id, its group and what the ⋯ menu has, for tha
   assert.match(card().textContent, /its main channel/);
   await mounted.unmount();
 });
+
+test('the agent\'s card has the whole ⚙ menu of Groups, with the groups it can own by name', async (t) => {
+  const { harness, root, snapshot, did, right, card, press, mounted } = await carded(t, { permissions: (agent) => did.push(['permissions', agent.conv_id]) });
+  const ann = { agent_id: 'agt_a', conv_id: 'conv-a', title: 'ann', online: true, state: { harness: 'claude' } };
+  const show = (groups) => harness.act(() => { snapshot.value = { ...snapshot.value, agents: [ann], groups }; });
+  await show([{ name: 'web', members: [ann] }, { name: 'ops', members: [{ ...ann, owner: true }] }]);
+  const name = root.querySelector('.chat-post .chat-author');
+  const gear = () => harness.act(() => card().querySelector('.cog-btn').click());
+  const owners = () => [...card().querySelectorAll('[data-act$="-owner"]')].map((item) => [item.textContent.replace(/make party.*|revoke party.*/, ''), item.dataset.act, item.dataset.group, item.dataset.agent]);
+  await right(name);
+  await gear();
+  assert.deepEqual(owners(), [['make owner of web', 'grant-owner', 'web', 'agt_a']], 'the group of the channel');
+  // The click reaches the document, where Groups' own handler is, with the item in place.
+  const heard = [];
+  const hear = (event) => heard.push([event.target.closest('[data-act]')?.dataset.act, event.target.isConnected]);
+  root.ownerDocument.addEventListener('click', hear);
+  await harness.act(() => card().querySelector('[data-act="grant-owner"]').click());
+  root.ownerDocument.removeEventListener('click', hear);
+  assert.deepEqual(heard, [['grant-owner', true]]);
+  await harness.act(() => new Promise((resolve) => { setTimeout(resolve); }));
+  assert.equal(card(), null);
+
+  await show([{ name: 'ops', members: [{ ...ann, owner: true }] }, { name: 'lab', members: [ann] }]);
+  await right(name);
+  await gear();
+  assert.deepEqual(owners().map(([text]) => text), ['revoke owner of ops', 'make owner of lab'], 'not in the channel\'s group: each of its own');
+  await harness.act(() => card().querySelector('.cog-btn').click());
+  await press('Permissions…');
+  assert.deepEqual(did, [['permissions', 'conv-a']]);
+  await mounted.unmount();
+});

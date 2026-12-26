@@ -25,6 +25,8 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
       notify(error.message, true);
     }
   };
+  const rowAction = (act, agent, group = '') => orToast(async () => (await import('./row-action-handler.js')).handleRowAction({ data: {
+    act, agent: agent.agent_id, conv: agent.conv_id, label: agent.title, harness: agent.state?.harness || '', group } }));
   const undoable = (text, undo) => notify(text, false, { action: { label: 'Undo', run: () => orToast(undo) } });
   // membersAt rises with each change of members made here: in an open channel nothing
   // else tells of a guest.
@@ -139,9 +141,9 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
     // windowHere: whether a window that the daemon opens or raises is one the operator can
     // see. It takes the setting, and a page that is not from another machine.
     windowHere: () => dashboardState.snapshot.value?.default_terminal === 'native' && isLoopbackDashboard(),
-    // focusWindow is what 👁 does at the agent's row in Groups.
-    focusWindow: (agent, group) => orToast(async () => (await import('./row-action-handler.js')).handleRowAction({ data: {
-      act: 'jump', agent: agent.agent_id, conv: agent.conv_id, label: agent.title, harness: agent.state?.harness || '', group } })),
+    // What a button at the agent's row in Groups does (act): 👁, and its permissions.
+    focusWindow: (agent, group) => rowAction('jump', agent, group),
+    permissions: (agent) => rowAction('perm-edit', agent),
     showGroup: (group) => orToast(async () => (await import('./cross-links.js')).jumpToGroup(group)),
     copyLink: (location) => orToast(async () => {
       const { writeClipboard } = await import('./insecure-origin.js');
