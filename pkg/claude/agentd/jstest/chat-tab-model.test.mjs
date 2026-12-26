@@ -192,7 +192,7 @@ test('the # list: what is typed, and how each channel is written', () => {
   assert.deepEqual(texts('', 'web/p'), ['#web/plans']);
   assert.equal(channelChoices(channels, 'web', 'plans')[0].private, true);
   assert.deepEqual(texts('ops', '42'), [], 'the number of a PR');
-  // A whole name goes first, and does not take the Enter that sends.
+  // A whole name goes first.
   const more = [...channels, { id: 'c7', kind: 'topic', group: 'qa', name: 'plans-b' }];
   const plans = channelChoices(more.filter(({ id }) => id !== 'c2'), 'qa', 'plans');
   assert.deepEqual(plans.map(({ text }) => text), ['#ops/plans', '#plans-b']);

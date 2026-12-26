@@ -452,7 +452,7 @@ export function channelChoices(channels, group = '', query = '') {
 }
 
 // nameIsWhole says that what stands there already is the text of a choice, or of the first one its id, a
-// channel's name with the group, or its name when no other one has it. Enter is for sending then.
+// channel's name with the group, or its name when no other one has it. On a phone Enter starts a line then.
 export function nameIsWhole(choices, query) {
   const typed = query.toLowerCase();
   if (!typed || !choices.length) return false;
