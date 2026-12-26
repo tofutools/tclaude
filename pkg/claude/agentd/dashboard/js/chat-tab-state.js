@@ -394,10 +394,13 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
       const last = channelFeed.peek()?.view.peek().channel?.last_seq || post.seq;
       // One that is not open is read as any other when it is opened.
       if (of === channel || of === thread) held.add(of);
+      // Reading its thread would read it as well.
+      if (post.id === thread) held.add(thread);
       try {
         await api.read({ post: post.id, unread: true });
       } catch (error) {
         held.delete(of);
+        if (post.id === thread) held.delete(thread);
         throw error;
       }
       const from = { after: post.seq - 1, upTo: last };
