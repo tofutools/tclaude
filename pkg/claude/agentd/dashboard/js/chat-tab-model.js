@@ -159,9 +159,6 @@ export function jumpIn(index, query) {
   return out.slice(0, JUMP_MAX);
 }
 
-// jumpTo is both, for where there is little to find.
-export const jumpTo = (channels, agents, query) => jumpIn(jumpIndex({ channels, agents }), query);
-
 // firstChannel is what the bare tab opens: the one open last, or the first in
 // the list that has posts.
 export function firstChannel(channels, last = '') {
@@ -293,10 +290,12 @@ export const authorName = (post) => (post.author === OPERATOR ? 'You' : post.aut
 
 // These stand where a channel's id would. CHAT_LIST is the list alone, which is
 // a page of its own in a narrow window; the bare tab opens a channel instead.
-// CHAT_WAITING is every thread that waits for somebody.
+// CHAT_WAITING is every thread that waits for somebody. CHAT_SEARCH is a search: what
+// it is for stands where a thread's id would (searchItem in chat-tab-search.js).
 export const CHAT_LIST = 'list';
 export const CHAT_WAITING = 'waiting';
-export const CHAT_PAGES = [CHAT_LIST, CHAT_WAITING];
+export const CHAT_SEARCH = 'search';
+export const CHAT_PAGES = [CHAT_LIST, CHAT_WAITING, CHAT_SEARCH];
 
 // chatLocation is the address of a channel, and of a thread beside it, by
 // their ids: a rename breaks no link.

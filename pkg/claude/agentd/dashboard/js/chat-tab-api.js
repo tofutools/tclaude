@@ -8,7 +8,7 @@ export const PAGE = 50;
 const url = (path, params) => `/v1/chat/${path}?${new URLSearchParams(params)}`;
 
 export function createChatAPI({ fetchImpl } = {}) {
-  const get = (path, params = {}) => requestJSON(url(path, params), { fetchImpl });
+  const get = (path, params = {}, rest = {}) => requestJSON(url(path, params), { ...rest, fetchImpl });
   const send = (method, path, body) => requestJSON(`/v1/chat/${path}`, { method, body, fetchImpl });
   // A page is the newest one, the one before a post's number, or what changed
   // after a version.
@@ -58,6 +58,8 @@ export function createChatAPI({ fetchImpl } = {}) {
     post: ({ channel, thread, body, ask, done, token, key }) => send('POST', 'posts', {
       body, key, ...(thread ? { thread } : { channel }), ...(ask ? { ask } : {}), ...(done ? { done } : {}), ...(token ? { attachment_token: token } : {}),
     }),
+    // search finds names, and with params.messages what was written. signal ends it.
+    search: (params, signal) => get('search', params, { signal }),
     // mailboxes is how much waits for the agents, or for one in detail.
     mailboxes: (agent = '') => get('mailboxes', agent ? { agent } : {}),
     // wakes tells whom such a post would reach, and stores nothing.

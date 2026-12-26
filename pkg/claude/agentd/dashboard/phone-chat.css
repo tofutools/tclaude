@@ -94,3 +94,15 @@
 :root[data-layout="phone"] .phone-chat-edit .chat-textarea { margin: 12px 0; padding: 8px 10px; border: 1px solid var(--phone-line); border-radius: 8px; background: var(--ui-field-bg); }
 /* The names stand in the sheet: over the field they would be cut off by it. */
 :root[data-layout="phone"] .phone-chat-edit .chat-names { position: static; margin-top: 8px; }
+
+/* The search */
+:root[data-layout="phone"] .phone-chat-messages { display: flex; align-items: center; gap: 10px; min-height: var(--phone-tap); padding: 0 6px; }
+:root[data-layout="phone"] .phone-chat-search { width: 100%; border: 0; background: none; font: inherit; color: inherit; text-align: left; }
+:root[data-layout="phone"] .chat-search { flex: 1 1 auto; }
+:root[data-layout="phone"] .chat-search-form { padding: 12px var(--phone-gutter); }
+:root[data-layout="phone"] .chat-search-found { padding: 12px var(--phone-gutter); }
+:root[data-layout="phone"] .chat-search :is(.ui-btn, .ui-input, .ui-select, .ui-check, .chat-hit) { min-height: var(--phone-tap); }
+:root[data-layout="phone"] .chat-search :is(.ui-input, .ui-select) { font-size: 16px; }
+:root[data-layout="phone"] .chat-search-filters { display: grid; grid-template-columns: 1fr 1fr; }
+:root[data-layout="phone"] .chat-search-filters label { flex-direction: column; align-items: stretch; }
+:root[data-layout="phone"] .chat-search-filters :is(.ui-input, .ui-select) { width: 100%; max-width: none; }

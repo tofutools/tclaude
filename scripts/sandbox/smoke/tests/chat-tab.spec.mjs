@@ -549,3 +549,29 @@ test('members, their status, and the field that finds agents and channels', asyn
   await expect(page.locator('.chat-reads-along').first()).toBeVisible();
   await expect(page.getByRole('switch', { name: /Reading along/ })).not.toBeChecked();
 });
+
+test('search: names at first, messages when asked, and a hit far up opens at its place', async ({ page }) => {
+  await open(page, 'webshop');
+  await send(page, 'design', ['A heron stands in the water.', ...Array.from({ length: 110 }, (_, i) => `Reed ${i}.`)]);
+  const jump = page.getByRole('searchbox', { name: 'Jump to a channel or an agent' });
+  await jump.fill('heron');
+  await jump.press('Enter');
+  const pane = page.getByRole('region', { name: 'Search' });
+  await expect(pane).toContainText('Nothing found');
+  await expect(pane).toContainText('Messages were not searched');
+  await pane.getByRole('checkbox', { name: 'Also search in messages' }).check();
+  const hit = pane.locator('.chat-hit').filter({ hasText: 'A heron stands' });
+  await expect(hit.locator('mark')).toHaveText('heron');
+  await hit.click();
+  const post = page.locator('.chat-post-found');
+  await expect(post).toContainText('A heron stands');
+  await expect(post).toBeInViewport();
+  await expect(page.getByText('Reed 109.')).toHaveCount(0);
+  await page.getByRole('button', { name: 'To the newest' }).click();
+  await expect(page.getByText('Reed 109.')).toBeInViewport();
+  // Back, and a load of the address, find the same.
+  await page.goBack();
+  await expect(hit).toBeVisible();
+  await page.reload();
+  await expect(hit).toBeVisible();
+});
