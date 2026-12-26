@@ -266,8 +266,9 @@ type ChatConfig struct {
 	// MaxChannelsPerAgent is how many active channels an agent may have made that has the
 	// right by its group and by no grant; 0 is none, unset DefaultChatMaxChannelsPerAgent.
 	MaxChannelsPerAgent *int `json:"max_channels_per_agent,omitempty"`
-	// ClickOpensThread: a click anywhere on a post in a channel opens its thread.
-	ClickOpensThread bool `json:"click_opens_thread,omitempty"`
+	// ClickOpensThread: a click anywhere on a post in a channel opens its thread. On by
+	// default: only an explicit false turns it off.
+	ClickOpensThread *bool `json:"click_opens_thread,omitempty"`
 	// FormatOnPhone: the field to write in draws lists, code and bold while one types on
 	// the phone too, as it does elsewhere.
 	FormatOnPhone bool `json:"format_on_phone,omitempty"`
@@ -275,7 +276,7 @@ type ChatConfig struct {
 
 // ChatClickOpensThread reports whether chat.click_opens_thread is on.
 func (c *Config) ChatClickOpensThread() bool {
-	return c != nil && c.Chat != nil && c.Chat.ClickOpensThread
+	return c == nil || c.Chat == nil || c.Chat.ClickOpensThread == nil || *c.Chat.ClickOpensThread
 }
 
 // ChatFormatOnPhone reports whether chat.format_on_phone is on.

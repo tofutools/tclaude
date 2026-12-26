@@ -817,8 +817,8 @@ an amber number in the list: new posts for you, and threads that wait for you. A
 new question is both, and counts once.
 
 - A post's **Thread** button, or the line under it that counts the replies, opens
-  its thread. Esc closes it. With Config → **Chat** → **Click a post to open its thread**
-  a click anywhere on a post in a channel does too. Links, buttons, names, files and
+  its thread. Esc closes it. A click anywhere on a post in a channel does too; Config → **Chat** →
+  **Click a post to open its thread** turns that off. Links, buttons, names, files and
   options keep their own click, and marking text by dragging opens nothing. In the post whose
   thread is open a double-click marks a word.
 - A post says something: blanks, or names alone such as a bare `@lead`, are not sent. The field
@@ -860,7 +860,10 @@ new question is both, and counts once.
   **Mark all read** marks the channel and all its threads as read.
 - **Waiting for you**, above the channels, lists the open questions to you, the
   longest waiting first. Under them, **To confirm** has the threads of yours that somebody
-  thinks are done, with **Confirm** and **Not yet**. Last come those that wait for somebody else.
+  thinks are done, with **Confirm** and **Not yet**. From two on there are ticks, and a button that
+  confirms those with a tick, or all; also in *Threads* → **To confirm**. For a moment **Undo** takes
+  it back. One that changed or got an answer since you saw it stays, and the page says so.
+  Last come those that wait for somebody else.
 - **Threads**, under it, lists the open threads, the newest answer first, those that are
   proposed as done (**To confirm**), or those marked done, the last one first; everywhere, or in one channel, where **☰ Threads** at the top
   leads there too. A row has the beginning, the last answer, whom the thread waits for, and
@@ -1127,6 +1130,15 @@ channel and to the list, and the phone's Back goes where you came from.
 - Tap a name or picture in a post for the agent's details, and hold a row of the list for
   those of its channel or agent. **Permissions…** is there, and
   **Make owner of** a group under **More…**.
+
+### Browsers
+
+The chat's browser tests run in Chrome for every change. They were run in Safari's engine
+(WebKit) and in Firefox too, on 2026-12-26: at a computer's size, and a way through the chat at an
+iPhone's size, from the list to a channel, a thread and an answer. No difference was found that
+one meets. Those tests hold a post with a made-up finger and type without a phone's keyboard:
+what the keyboard of a real iPhone or Android phone does (autocorrect, swiping, dictation) is
+not covered, nor Safari on a Mac.
 
 ### On your phone, with the app closed
 

@@ -205,6 +205,17 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 .chat-waiting-confirm { align-items: flex-start; border-left-color: var(--ui-success-line); }
 .chat-proposed-bare { grid-column: 1 / -1; margin-top: 6px; }
 .chat-waiting-did { grid-column: 1; }
+/* Several to confirm in one go: the button stays in sight over the rows one ticks. */
+.chat-confirms { position: sticky; top: -16px; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 30px; margin-bottom: 8px; padding: 8px 14px; border: 1px solid var(--chat-line); border-radius: 6px; color: var(--ui-muted); font-size: 13px; background: var(--ui-card-bg); }
+.chat-confirm-waits { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.chat-confirm-kept, .chat-confirm-note { color: var(--ui-warn-text); }
+.chat-confirm-note { grid-column: 1 / -1; font-size: 12.5px; overflow-wrap: anywhere; }
+.chat-confirm-tick { flex: none; padding: 8px; margin: -2px -6px -2px -8px; }
+.chat-confirm-tick > input { width: 16px; height: 16px; }
+.chat-confirm-going { opacity: .6; }
+.chat-threads li:has(> .chat-confirm-tick) { display: flex; align-items: center; }
+.chat-threads li > .chat-confirm-tick { margin: 0; }
+.chat-threads li > .chat-thread-row { flex: 1 1 auto; min-width: 0; }
 .chat-waiting-first { margin: 0 0 10px; }
 .chat-tab .chat-status-proposed { border-color: var(--ui-success-line); color: #3fb950; }
 .chat-choice-by { color: var(--ui-muted); }
@@ -219,7 +230,7 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 .chat-post-follows { padding-top: 1px; padding-bottom: 1px; }
 .chat-post:hover, .chat-post:focus-within { background: color-mix(in srgb, var(--ui-bg) 45%, transparent); }
 .chat-post-open { background: color-mix(in srgb, var(--ui-menu-hover) 40%, transparent); }
-.chat-tab[data-click-opens]:not(:has(.chat-edit)) .chat-post-opens { cursor: pointer; }
+.chat-tab[data-click-opens]:not(:has(.chat-edit, .chat-words-line input:not(:placeholder-shown))) .chat-post-opens { cursor: pointer; }
 .chat-post-opens :is(.chat-offer, .chat-choices, .chat-file, .file-link, details, video, audio) { cursor: auto; }
 /* A post whose thread is done: one line, until it is unfolded. */
 .chat-post-folded { display: flex; align-items: center; gap: 10px; padding-block: 1px; color: var(--ui-muted); font-size: 13px; }

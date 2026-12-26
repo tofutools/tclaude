@@ -106,6 +106,8 @@ export function createChatAPI({ fetchImpl } = {}) {
     linkTask: (thread, task, on) => send('PATCH', 'threads', { thread, [on ? 'link_task' : 'unlink_task']: task }),
     // confirm closes it only while somebody still thinks that it is done.
     confirm: (thread) => send('PATCH', 'threads', { thread, done: true, confirm: true }),
+    // confirmSeen does so only while nothing is newer than what was read.
+    confirmSeen: (thread, seen, keepalive = false) => requestJSON('/v1/chat/threads', { method: 'PATCH', body: { thread, done: true, confirm: true, seen }, keepalive, fetchImpl }),
     propose: (thread, body = '') => send('PATCH', 'threads', { thread, propose: true, ...(body ? { body } : {}) }),
   };
 }
