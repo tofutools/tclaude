@@ -111,7 +111,7 @@ tclaude agent message bob "Yes, both."
 ```bash
 tclaude agent chat channels                                       # the channels you can read, with their addresses
 tclaude agent chat post ch:web/main "The new header is up: PR 142."
-tclaude agent chat reply po_12ab34cd "Merged: you can rebase."                  # answer in a post's thread
+tclaude agent chat reply po_12ab34cd "Merged: you can rebase."    # answer in a post's thread
 tclaude agent chat post dm:operator "Which one first?"
 tclaude agent chat post ch:web/main "The new tab" --attach a.png --attach b.png
 tclaude agent chat files po_12ab34cd                              # save a post's files, print where
