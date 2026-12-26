@@ -20,12 +20,42 @@ async function setup(t) {
 test('only what the daemon lets the operator do is offered', async (t) => {
   const { manage: { allowedIn } } = await setup(t);
   const can = (channel) => Object.entries(allowedIn(channel, snapshot)).filter(([, yes]) => yes).map(([what]) => what);
-  assert.deepEqual(can(topic), ['edit', 'rename', 'invite', 'archive', 'leave']);
-  assert.deepEqual(can({ ...topic, kind: 'main' }), ['edit', 'invite', 'leave'], 'its name is the group\'s');
-  assert.deepEqual(can({ ...topic, along: 'left' }), ['edit', 'rename', 'invite', 'archive'], 'one that was left cannot be left');
+  assert.deepEqual(can(topic), ['edit', 'rename', 'invite', 'spawn', 'archive', 'leave']);
+  assert.deepEqual(can({ ...topic, kind: 'main' }), ['edit', 'invite', 'spawn', 'leave'], 'its name is the group\'s');
+  assert.deepEqual(can({ ...topic, along: 'left' }), ['edit', 'rename', 'invite', 'spawn', 'archive'], 'one that was left cannot be left');
   assert.deepEqual(can({ ...topic, read_only: true, archived_at: 'then' }), ['reopen']);
   assert.deepEqual(can({ ...topic, group: 'gone', read_only: true, archived_at: 'then' }), [], 'its group is archived or deleted');
   assert.deepEqual(can({ ...topic, kind: 'direct', address: 'dm:agt_a' }), []);
+});
+
+test('an agent is spawned with the dialog of Groups, and invited to a private channel once it is in the group', async (t) => {
+  const { harness, manage: { channelItems } } = await setup(t);
+  const { createChatActions } = await harness.importDashboardModule('js/chat-tab-actions.js');
+  const { spawnFrom } = await harness.importDashboardModule('js/chat-tab-spawn.js');
+  const opened = [];
+  const actions = createChatActions({ api: {}, state: {}, notify() {}, confirm() {}, openSpawn: (options) => { opened.push(options); }, snapshot: () => snapshot });
+  const items = (channel) => channelItems({ channel, snapshot, actions, onManage() {} });
+  await items(topic).find(({ key }) => key === 'spawn').run();
+  assert.equal(opened[0].groupName, 'web');
+  assert.deepEqual(opened[0].from, { note: '', onSpawned: null }, 'an open channel has it by itself');
+  assert.equal(items({ ...topic, read_only: true }).some(({ key }) => key === 'spawn'), false);
+
+  const said = []; const invited = []; let now = snapshot; let waits = 0; let refuse = 1;
+  const wait = async () => { waits += 1; if (waits === 2) now = { ...snapshot, groups: [{ name: 'web', members: [{ agent_id: 'agt_new' }] }] }; };
+  const invite = async (channel, id) => { if (refuse) { refuse -= 1; throw new Error('is gone'); } invited.push([channel.id, id]); };
+  const from = spawnFrom({ channel: { ...topic, private: true }, snapshot: () => now, invite, notify: (text) => said.push(text), wait });
+  assert.match(from.note, /bugs is private/);
+  await from.onSpawned({ agent_id: 'agt_new' });
+  assert.deepEqual([invited, waits, said], [[['ch_2', 'agt_new']], 3, []], 'waits for the group, and tries again');
+  await from.onSpawned({});
+  await from.onSpawned({ agent_id: 'agt_never' });
+  assert.match(said[0], /not invited to bugs: it does not run yet/);
+  assert.match(said[1], /did not come up in time/);
+  waits = 2;
+  const refused = spawnFrom({ channel: { ...topic, private: true }, snapshot: () => now, invite: async () => { throw Object.assign(new Error('it is archived'), { status: 409 }); }, notify: (text) => said.push(text), wait });
+  await refused.onSpawned({ agent_id: 'agt_new' });
+  assert.match(said[2], /it is archived/);
+  assert.equal(waits, 2, 'a refusal is said at once');
 });
 
 test('an open channel takes in guests only, a private one the group too', async (t) => {

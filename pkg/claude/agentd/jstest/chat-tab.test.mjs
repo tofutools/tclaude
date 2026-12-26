@@ -905,6 +905,16 @@ test('a right-click that marks the word itself still opens the card, and text ma
   await mounted.unmount();
 });
 
+test('a channel\'s card spawns an agent into that channel', async (t) => {
+  const spawned = [];
+  const { root, card, right, press, mounted } = await carded(t, { spawn: (channel) => spawned.push(channel.id) });
+  await right([...root.querySelectorAll('.chat-list .chat-channel')].find((row) => /bugs/.test(row.textContent)));
+  await press('Spawn agent…');
+  assert.deepEqual(spawned, ['ch_2']);
+  assert.equal(card(), null);
+  await mounted.unmount();
+});
+
 test('an archived channel has its card too', async (t) => {
   const { harness, root, settle, card, right, mounted } = await carded(t, { archived: async () => [{ id: 'ch_9', name: 'old-one', address: 'web/old-one', group: 'web', kind: 'topic', archived_at: '2026-07-01T10:00:00Z' }] });
   const block = [...root.querySelectorAll('.chat-list *')].find((one) => one.children.length === 0 && /Archived channels/.test(one.textContent)).closest('button, summary');

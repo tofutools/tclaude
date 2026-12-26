@@ -103,7 +103,7 @@ func TestChatRead_ChannelAndThreads(t *testing.T) {
 	for _, bad := range []map[string]any{{}, {"channel": main, "post": first.ID}, {"channel": main, "unread": true}, {"post": first.ID, "seq": 1}} {
 		assert.Equal(t, http.StatusBadRequest, h.call("", http.MethodPost, "/v1/chat/read", bad).Code, bad)
 	}
-	assert.Equal(t, http.StatusForbidden, h.call(chatAnn, http.MethodPost, "/v1/chat/read", map[string]any{"channel": main}).Code)
+	assert.Equal(t, http.StatusBadRequest, h.call(chatAnn, http.MethodPost, "/v1/chat/read", map[string]any{"post": first.ID}).Code)
 }
 
 // Scenario: what never counts, and direct messages, where everything is meant
