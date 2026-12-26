@@ -240,6 +240,57 @@ test('Waiting for you looks like every other row while nothing waits, also when 
   await mounted.unmount();
 });
 
+test('a click on a post opens its thread while the switch is on, and only a plain one', async (t) => {
+  const { harness, state, snapshot, settle, root, mounted } = await setup(t, { actions: { ...noActions, edit: async () => {} }, first: { author: 'operator' } });
+  const { SECOND_CLICK_MS } = await harness.importDashboardModule('js/chat-tab-post-click.js');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let marked = '';
+  globalThis.getSelection = () => ({ toString: () => marked, rangeCount: 0 });
+  t.after(() => { delete globalThis.getSelection; });
+  const pane = () => root.querySelector('.chat-channel-pane');
+  const row = (id) => pane().querySelector(`.chat-post[data-post="${id}"]`);
+  const at = { clientX: 5, clientY: 5, button: 0, detail: 1 };
+  const down = (extra = {}) => harness.act(() => harness.window.dispatchEvent(Object.assign(new harness.window.Event('pointerdown'), at, extra)));
+  const up = (element, extra = {}) => harness.act(() => element.dispatchEvent(Object.assign(new harness.window.Event('click', { bubbles: true, cancelable: true }), at, extra)));
+  const wait = async () => { await harness.act(() => t.mock.timers.tick(SECOND_CLICK_MS)); await settle(); };
+  const opened = async () => { const { thread } = state.open.peek(); if (thread) { await harness.act(() => state.show({ channel: 'ch_1' })); await settle(); } return thread; };
+  const click = async (element, extra) => { await down(); await up(element, extra); await wait(); return opened(); };
+  const text = (id) => row(id).querySelector('.chat-text');
+
+  assert.equal(await click(text('po_1')), '', 'off by default');
+  await harness.act(() => { snapshot.value = { ...snapshot.value, chat: { waiting: 1, click_opens_thread: true } }; });
+  assert.equal(root.querySelector('.chat-tab').dataset.clickOpens, 'on');
+  assert.equal(await click(text('po_1')), 'po_1', 'one without a thread');
+  assert.equal(await click(row('po_2')), 'po_2', 'and one with answers');
+  assert.deepEqual([...pane().querySelectorAll('.chat-post-opens')].map((one) => one.dataset.post), ['po_1', 'po_2']);
+  assert.equal(await click(row('po_3')), '', 'a deleted post without a thread');
+
+  for (const extra of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }, { clientX: 40 }]) assert.equal(await click(text('po_1'), extra), '', JSON.stringify(extra));
+  assert.equal(await click(row('po_2').querySelector('.chat-mention')), '', 'a name has its card');
+  await harness.act(() => root.querySelector('.chat-card')?.dispatchEvent(Object.assign(new harness.window.Event('keydown', { bubbles: true }), { key: 'Escape' })));
+  // A double-click on a word, and a drag that marked something.
+  await down(); await up(text('po_1')); await down(); await up(text('po_1'), { detail: 2 }); await wait();
+  assert.equal(await opened(), '');
+  await down(); marked = 'post'; await up(text('po_1')); await wait();
+  assert.equal(await opened(), '');
+  // The press that takes the mark away opens nothing, and neither does one while a post is changed.
+  await down(); marked = ''; await up(text('po_1')); await wait();
+  assert.equal(await opened(), '');
+  await harness.act(() => [...row('po_2').querySelectorAll('button')].find((one) => one.textContent === 'Edit').click());
+  assert.equal(await click(text('po_1')), '');
+  await harness.act(() => [...row('po_2').querySelectorAll('button')].find((one) => one.textContent === 'Cancel').click());
+  // The thread that is open stays open, and in it a click does nothing.
+  await click(text('po_1'));
+  await harness.act(() => state.show({ channel: 'ch_1', thread: 'po_2' }));
+  await settle();
+  for (const element of [row('po_2'), root.querySelector('.chat-thread-pane .chat-post')]) {
+    await down(); await up(element); await wait();
+    assert.equal(state.open.peek().thread, 'po_2');
+  }
+  t.mock.timers.reset();
+  await mounted.unmount();
+});
+
 test('the list marks what is new, and counts only what names the operator', async (t) => {
   const { harness, state, root, mounted } = await setup(t);
   const [first, second] = [...root.querySelectorAll('.chat-group .chat-channel')];
