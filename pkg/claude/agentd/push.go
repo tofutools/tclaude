@@ -159,6 +159,7 @@ func (s *pushSender) drain(ctx context.Context) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := pushClock()
+	endChatMutes(now)
 	chatPushes.release(now)
 	jobs, err := db.DuePushJobs(now, pushBatch)
 	if err != nil {
