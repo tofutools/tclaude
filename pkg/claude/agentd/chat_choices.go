@@ -13,8 +13,9 @@ type chatChoicesJSON struct {
 	Options   []db.ChatOption `json:"options"`
 	Multi     bool            `json:"multi"`
 	Recommend int             `json:"recommend,omitempty"`
-	// Asked is the participant who can pick, and CanPick whether that is the reader and
-	// a pick is taken now: the thread is not done, and nothing was asked in it since.
+	// Asked is the participant who can pick. CanPick: that is the reader, the thread is
+	// not done, and nothing was asked in it since. The post's version rises with these
+	// and not with the channel's state, so whether one can write there is not in it.
 	Asked   string `json:"asked"`
 	CanPick bool   `json:"can_pick"`
 	// Picked are the numbers that count, from 1, PickedBy is who picked them, and Answer
@@ -40,28 +41,11 @@ func chatChoicesView(by chatCaller, p *db.ChatPost) (*chatChoicesJSON, error) {
 		return nil, err
 	}
 	out := &chatChoicesJSON{Options: p.Choices.Options, Multi: p.Choices.Multi, Recommend: p.Choices.Recommend,
-		Asked: p.Asks}
+		Asked: p.Asks, CanPick: open && by.ID == p.Asks}
 	if answer != nil {
 		out.Picked, out.PickedBy, out.Answer = answer.Pick.Options, answer.Author, answer.ID
 	}
-	if open && by.ID == p.Asks {
-		out.CanPick, err = chatTakesPick(by, p.ChannelID)
-	}
-	return out, err
-}
-
-// chatTakesPick: the channel can be written in, and the operator does not only read it
-// along. An open channel that they left is theirs when it asks them.
-func chatTakesPick(by chatCaller, channelID string) (bool, error) {
-	c, err := db.GetChatChannel(channelID)
-	if err != nil || c.ReadOnly() {
-		return false, err
-	}
-	if !by.operator() || c.Kind != db.ChatDirect && !c.Private {
-		return true, nil
-	}
-	in, err := db.ChatPlacesOf(by.ID)
-	return err == nil && chatAlong(c, in) == "", err
+	return out, nil
 }
 
 // choices returns the options that the sender gives, nil for none.

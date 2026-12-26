@@ -986,7 +986,7 @@ func addChatPostTx(tx *sql.Tx, now time.Time, in NewChatPost) (post *ChatPost, c
 			return post, created, err
 		}
 		if in.Pick.Question == "" || pick.Text() != in.Body {
-			return post, created, ErrChatChoiceClosed
+			return post, created, ErrChatPickMeanwhile
 		}
 	}
 	if _, err := tx.Exec(`UPDATE chat_channels SET last_seq = last_seq + 1, version = version + 1 WHERE id = ?`, c.ID); err != nil {
@@ -1145,7 +1145,8 @@ func ChatSeqRange(channelID, rootID string) (first, last int64, err error) {
 // read at, the oldest change first:
 // in a channel its own posts, also when only their thread changed, or with
 // rootID the replies of that thread. next is the version to go on from, and
-// more says that there is another page.
+// more says that there is another page. A page has more than limit posts when its last
+// change touched several.
 func ListChatChanges(c *ChatChannel, rootID string, after int64, limit int) (posts []*ChatPost, next int64, more bool, err error) {
 	if limit <= 0 {
 		return nil, 0, false, chatInvalid("a page needs a limit")
@@ -1154,8 +1155,8 @@ func ListChatChanges(c *ChatChannel, rootID string, after int64, limit int) (pos
 	if err != nil {
 		return nil, 0, false, err
 	}
-	// Each version belongs to one change, so to one post here: a page can end
-	// after any of them.
+	// A change can touch several posts, as a pick does its question, and they all get
+	// its version. A page ends between versions, or the rest would be passed over.
 	changed := `SELECT id, version FROM chat_posts WHERE channel_id = ? AND version > ? AND version <= ? AND root_id IS NULL
 		UNION ALL SELECT root_id, version FROM chat_threads WHERE channel_id = ? AND version > ? AND version <= ?`
 	args := []any{c.ID, after, c.Version, c.ID, after, c.Version}
@@ -1164,19 +1165,18 @@ func ListChatChanges(c *ChatChannel, rootID string, after int64, limit int) (pos
 		args = []any{rootID, after, c.Version}
 	}
 	type change struct {
-		id      string
-		version int64
+		id           string
+		version, all int64
 	}
 	list, err := queryRows(d, func(s rowScanner) (x change, err error) {
-		err = s.Scan(&x.id, &x.version)
+		err = s.Scan(&x.id, &x.version, &x.all)
 		return x, err
-	}, `SELECT id, MAX(version) AS v FROM (`+changed+`) GROUP BY id ORDER BY v LIMIT ?`, append(args, limit+1)...)
+	}, `SELECT id, v, n FROM (SELECT id, v, RANK() OVER (ORDER BY v) AS place, COUNT(*) OVER () AS n
+		FROM (SELECT id, MAX(version) AS v FROM (`+changed+`) GROUP BY id)) WHERE place <= ? ORDER BY v, id`, append(args, limit)...)
 	if err != nil {
 		return nil, 0, false, err
 	}
-	if more = len(list) > limit; more {
-		list = list[:limit]
-	}
+	more = len(list) > 0 && list[0].all > int64(len(list))
 	if next = after; !more {
 		next = max(after, c.Version)
 	}

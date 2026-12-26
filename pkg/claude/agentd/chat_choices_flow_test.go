@@ -2,6 +2,7 @@ package agentd_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"regexp"
 	"strings"
@@ -171,7 +172,29 @@ func TestChatChoices_WhoCanPickAndWhen(t *testing.T) {
 	require.NotNil(t, waiting.Waiting[0].Question)
 	assert.Equal(t, next.ID, waiting.Waiting[0].Question.ID)
 	assert.True(t, waiting.Waiting[0].Question.Choices.CanPick)
+	page := func(after int64) (ids []string, next int64, more bool) {
+		t.Helper()
+		rec := h.call(chatBob, http.MethodGet, fmt.Sprintf("/v1/chat/threads?post=%s&limit=1&changed_after=%d", q.ID, after), nil)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var out struct {
+			Replies []chatChoicePost
+			Next    int64 `json:"next_changed_after"`
+			More    bool
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+		for _, p := range out.Replies {
+			ids = append(ids, p.ID)
+		}
+		return ids, out.Next, out.More
+	}
+	var at int64
+	for more := true; more; {
+		_, at, more = page(at)
+	}
 	sizes := h.send(chatBob, pick("pick", []int{3, 1, 3}))
+	changed, _, more := page(at)
+	assert.ElementsMatch(t, []string{next.ID, sizes.ID}, changed, "one change, so one page, whatever its limit")
+	assert.False(t, more)
 	replies := h.choiceThread(chatBob, q.ID).Replies
 	assert.Equal(t, sizes.ID, replies[len(replies)-1].ID)
 	assert.Equal(t, "Small, Huge", replies[len(replies)-1].Body)
