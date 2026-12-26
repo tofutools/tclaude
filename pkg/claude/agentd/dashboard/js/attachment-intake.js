@@ -165,6 +165,7 @@ export function AttachmentList({ attachments, remove, busy, id = undefined, clas
         : html`<span class="att-icon">📄</span>`}
       <span class="att-name" title=${attachment.name}>${attachment.name}</span>
       <span class="att-size">${formatAttachmentSize(attachment.size)}</span>
+      ${attachment.note && html`<span class="att-size att-note" role="status">${attachment.note}</span>`}
       <button data-ui-exempt type="button" class="att-remove" title="Remove" disabled=${busy}
         aria-label=${`Remove ${attachment.name}`} onClick=${() => remove(attachment.id)}>✕</button>
     </li>`)}

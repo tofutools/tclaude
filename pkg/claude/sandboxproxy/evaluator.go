@@ -345,6 +345,12 @@ var reservedDestinationPrefixes = []netip.Prefix{
 	netip.MustParsePrefix("2002::/16"),
 }
 
+// IsReservedDestination reports whether addr is not an ordinary public one, for
+// others who must not let a name lead them into the local network.
+func IsReservedDestination(addr netip.Addr) bool {
+	return isReservedDestination(addr.Unmap().WithZone(""))
+}
+
 // isReservedDestination classifies the address space a resolved name may not
 // silently lead into: loopback, link-local, RFC1918 private space, CGNAT, IPv6
 // ULA, and the unspecified and multicast ranges.

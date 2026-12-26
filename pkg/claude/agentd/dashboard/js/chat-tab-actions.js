@@ -89,6 +89,8 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
     notify,
     wakes: (post) => api.wakes(post),
     mailboxes: (agent) => api.mailboxes(agent),
+    // original is the picture at another site's address, as a blob.
+    original: (address) => api.original(address),
     async send({ files = [], ...draft }) {
       // Another channel can be open once the files are there.
       const readTo = state.readTo?.(draft.channel);

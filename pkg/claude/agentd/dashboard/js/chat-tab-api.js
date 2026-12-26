@@ -1,7 +1,7 @@
 // chat-tab-api.js -- the chat's requests, as the operator (docs/chat.md).
 
 import { directWith, OPERATOR } from './chat-tab-model.js';
-import { requestJSON } from './request-json.js';
+import { RequestError, requestJSON } from './request-json.js';
 
 export const PAGE = 50;
 
@@ -21,6 +21,12 @@ export function createChatAPI({ fetchImpl } = {}) {
     ...(changedAfter !== undefined ? { changed_after: changedAfter } : {}),
   });
   return {
+    // original has the daemon fetch a picture of another site (chat_original.go).
+    original: async (address) => {
+      const response = await (fetchImpl || globalThis.fetch)('/api/chat/original', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: address }) });
+      if (!response.ok) throw new RequestError(response.status, await response.json().catch(() => null));
+      return response.blob();
+    },
     // The operator's own are asked for by themselves: a page holds only so many.
     waiting: async () => {
       const [mine, all] = await Promise.all([get('waiting', { on: 'me' }), get('waiting')]);

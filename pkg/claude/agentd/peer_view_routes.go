@@ -399,6 +399,8 @@ var peerViewOwnNodeRoutes = []string{
 	"GET /api/chat/live",
 	// It writes into the home of this node's operator.
 	"GET /api/chat/skill", "POST /api/chat/skill",
+	// This node's operator pasted the picture, and this node requests its address.
+	"POST /api/chat/original",
 	// Live pages are this node's own agents' stage origins.
 	"POST /api/pages", "DELETE /api/pages/{id}", "GET /api/pages/{id}/live", "POST /api/pages/{id}/marks",
 	"POST /api/pages/{id}/reopen", "POST /api/pages/{id}/delete", "POST /api/pages/{id}/reload",

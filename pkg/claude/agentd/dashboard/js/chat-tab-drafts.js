@@ -54,15 +54,35 @@ export function createDrafts({ uuid = randomUUID } = {}) {
     change: (at, patch) => edit(at, { error: '', ...patch }),
     refuse: (at, error) => set(at, { error }),
     addFiles: (at, update) => edit(at, { files: update(of(at).peek().files) }),
+    // swap puts another file in the place of an attached one when getting, a promise of
+    // that file or of null, has it. what says so meanwhile, and lost(error) for good when it
+    // failed; '' says nothing. A post that is sent waits for it.
+    swap(at, { file: old }, getting, { what, lost }) {
+      const patch = (change) => set(at, { files: of(at).peek().files.map((entry) => (entry.file === old ? { ...entry, ...change(entry) } : entry)) });
+      const waits = getting.then((file) => {
+        patch((entry) => {
+          if (!file || file.size > FILE_LIMITS.maxBytes) return { note: '', waits: null };
+          if (entry.url) URL.revokeObjectURL(entry.url);
+          return { file, name: file.name, size: file.size, url: URL.createObjectURL(file), note: '', waits: null };
+        });
+      }, (error) => patch(() => ({ note: lost(error), waits: null })));
+      patch(() => ({ note: what, waits }));
+    },
     // send sends it with post({ channel, thread, body, ask, files, key }), which
     // answers the post.
     // The same post sent again after a failure has the same key, so that it is
     // not there twice when only the answer was lost. It answers whether the post
     // is in, or was not sent at all.
     async send(at, { channel, thread }, post) {
-      const draft = of(at).peek();
+      let draft = of(at).peek();
       if (draft.busy || isEmpty(draft)) return true;
       if (draft.asking && !draft.ask) { set(at, { error: 'Pick who should answer, or turn Ask off.' }); return true; }
+      if (draft.files.some((file) => file.waits)) {
+        set(at, { busy: true, error: '' });
+        await Promise.all(draft.files.map((file) => file.waits));
+        set(at, { busy: false });
+        draft = of(at).peek();
+      }
       const size = draft.files.reduce((sum, file) => sum + file.size, 0);
       if (size > ALL_FILES) {
         set(at, { error: `The files are ${formatAttachmentSize(size)} together; ${formatAttachmentSize(ALL_FILES)} is the most for one post.` });

@@ -11,6 +11,7 @@ import { FILE_LIMITS } from './chat-tab-drafts.js';
 import { nothingIn, useRefusal } from './chat-tab-nothing.js';
 import { Signs, useSigned } from './chat-tab-owner.js';
 import { ChatTextarea } from './chat-tab-textarea.js';
+import { copiedFrom, mayMove, movingOriginal } from './chat-tab-original.js';
 import { OfflineLine } from './chat-tab-offline.js';
 import { Activity } from './chat-tab-agents.js';
 import { Button } from './ui-components.js';
@@ -32,6 +33,15 @@ export function Composer({ at, place = '', focusNow = false, takeFocus = null, c
   const intake = useAttachmentIntake({
     attachments: draft.files, limits: FILE_LIMITS, revoke: false, busy: () => drafts.of(at).peek().busy, onReject: (why) => drafts.refuse(at, why),
     setAttachments: (update) => drafts.addFiles(at, update),
+    onAdded: (added, event) => {
+      const [picture] = added;
+      if (added.length !== 1 || !picture.file.type.startsWith('image/') || !actions.original) return;
+      const address = copiedFrom(event.clipboardData || event.dataTransfer);
+      if (!address) return;
+      const may = mayMove(address);
+      drafts.swap(at, picture, movingOriginal(picture, address, actions.original),
+        { what: may ? 'Getting the original…' : '', lost: () => (may ? 'Still picture only' : '') });
+    },
   });
   // "Something else…" at a question's options asks for words here.
   const words = picks?.words.value === at;

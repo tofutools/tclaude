@@ -761,6 +761,7 @@ func registerDashboardDrawingBoardRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/chat/live", handleDashboardChatLive)
 	mux.HandleFunc("GET /api/chat/skill", handleDashboardChatSkill)
 	mux.HandleFunc("POST /api/chat/skill", handleDashboardChatSkill)
+	mux.HandleFunc("POST /api/chat/original", handleDashboardChatOriginal)
 	mux.HandleFunc("GET /api/drawing-boards", handleDashboardDrawingBoardList)
 	mux.HandleFunc("POST /api/pages", handleDashboardPageCreate)
 	mux.HandleFunc("DELETE /api/pages/{id}", handleDashboardPageClose)
