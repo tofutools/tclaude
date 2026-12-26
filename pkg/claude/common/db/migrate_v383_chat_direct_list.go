@@ -2,10 +2,10 @@ package db
 
 import "database/sql"
 
-// migrateV380toV381 creates chat_direct_list: which direct messages a participant closed in
+// migrateV382toV383 creates chat_direct_list: which direct messages a participant closed in
 // their list, and when they opened one last (chat_direct_list.go). Nothing else refers to it:
 // without the table every direct message is in the list, as before.
-func migrateV380toV381(d *sql.DB) error {
+func migrateV382toV383(d *sql.DB) error {
 	tx, err := d.Begin()
 	if err != nil {
 		return err
@@ -18,7 +18,7 @@ func migrateV380toV381(d *sql.DB) error {
 	opened_at   INTEGER,
 	PRIMARY KEY (channel_id, participant)
 ) STRICT, WITHOUT ROWID;
-UPDATE schema_version SET version = 381;`); err != nil {
+UPDATE schema_version SET version = 383;`); err != nil {
 		return err
 	}
 	return tx.Commit()
