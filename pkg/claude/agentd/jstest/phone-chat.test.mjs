@@ -363,3 +363,25 @@ test('a tap on a name opens the agent\'s card and not the thread', async (t) => 
   assert.equal(state.open.value.channel, 'dm_1');
   await mounted.unmount();
 });
+
+test('admins behind ⓘ: the sheet follows the channel, and closes before the question about the last one', async (t) => {
+  const { harness, root, row, rows, tap, state, settle, mounted, phonePage, actions } = await setup(t);
+  const { phoneSheet } = await harness.importDashboardModule('js/phone-sheet.js');
+  const asked = [];
+  actions.setAdmin = (channel, { id }, on) => { asked.push([channel.id, id, on, !!phoneSheet.peek()]); };
+  const at = rows.findIndex(({ id }) => id === 'ch_2');
+  const admins = async (ids) => { rows[at] = { ...rows[at], admins: ids, version: rows[at].version + 1 }; await harness.act(() => state.refresh()); await settle(); };
+  const press = async (label) => { await tap(root.querySelector('.chat-member-row')); await tap([...root.querySelectorAll('.chat-member-acts button')].find((button) => button.textContent === label)); };
+  await tap(row('bugs'));
+  await harness.act(() => phonePage.value.actions.find(({ key }) => key === 'about').onClick());
+  await settle();
+  await press('Make admin');
+  assert.equal(root.querySelector('.phone-chat-about .chat-admin'), null);
+  await admins(['agt_a', 'agt_z']);
+  assert.ok(root.querySelector('.phone-chat-about .chat-admin'), 'the open sheet has the sign');
+  await press('Remove as admin');
+  await admins(['agt_a']);
+  await press('Remove as admin');
+  assert.deepEqual(asked, [['ch_2', 'agt_a', true, true], ['ch_2', 'agt_a', false, true], ['ch_2', 'agt_a', false, false]]);
+  await mounted.unmount();
+});
