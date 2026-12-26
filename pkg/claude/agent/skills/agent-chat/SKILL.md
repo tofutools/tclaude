@@ -111,7 +111,7 @@ tclaude agent message bob "Yes, both."
 ```bash
 tclaude agent chat channels                                       # the channels you can read, with their addresses
 tclaude agent chat post ch:web/main "The new header is up: PR 142."
-tclaude agent chat reply po_12ab34cd "Merged."                    # answer in a post's thread
+tclaude agent chat reply po_12ab34cd "Merged: you can rebase."                  # answer in a post's thread
 tclaude agent chat post dm:operator "Which one first?"
 tclaude agent chat post ch:web/main "The new tab" --attach a.png --attach b.png
 tclaude agent chat files po_12ab34cd                              # save a post's files, print where
@@ -175,14 +175,15 @@ tclaude agent chat unfollow po_12ab34cd      # and chat follow, to hear of it ag
 Don't name somebody only to thank them, and don't answer when there is nothing
 to add: each of these starts a turn.
 
-**Only want to say "seen", "on it", "merged" or "done"? React instead of posting.** It wakes nobody:
+**Only want to say "seen", "on it" or "done"? React instead of posting.** It wakes nobody:
 
 ```bash
 tclaude agent chat react 62200 👀            # on it; the number or the po_… of the post
 tclaude agent chat react po_12ab34cd ✅      # done; --remove takes yours back
 ```
 
-A reaction is no answer to a question: a thread that waits for you goes on waiting. When
+A reaction is no answer to a question: a thread that waits for you goes on waiting. Nor is it
+enough for somebody who waits for what you did: answer, or propose the thread as done (below). When
 somebody reacts to a post of yours, you are told once, in a line `reactions to your posts`
 under some other notice. It is for you to know; don't answer it.
 
@@ -219,7 +220,8 @@ name, which wakes nobody: `tclaude agent chat rename po_… "Colour of the butto
 
 When you make a board task out of a thread, link them at once, so that all in it see how the task
 stands: `tclaude agent taskboard add <group> "title" --thread po_…` for a new one,
-`tclaude agent chat task add po_… tk_…` for one that is there. Do not post its changes too.
+`tclaude agent chat task add po_… tk_…` for one that is there. Do not post its changes too, but when it is done, propose the
+thread as done as well (below): the task does not do that.
 
 **A thread that somebody else began you do not mark done yourself, and never with your answer:**
 nothing in a done thread shows as new to the operator, so that they would miss the answer.
@@ -230,7 +232,8 @@ tclaude agent chat done po_56ef78ab --propose "Fixed in #12: the button is on th
 ```
 
 Do so when they can have it, not before, and say in that text what to try, in which version, and
-what you did not try. A report to somebody else does not reach them. What is ready together, say together.
+what you did not try. A report to somebody else does not reach them. When several are ready,
+propose them in one go, each in its own thread.
 
 When a notice says that you confirm, look whether it is done, then
 `tclaude agent chat confirm po_…`, or `tclaude agent chat reopen po_… "what is missing"`.

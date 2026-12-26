@@ -447,9 +447,11 @@ generates no approval request for the reviewer to decide.
 - **Use `agent reply <id>`** for replies — the daemon resolves the
   sender from the message ID, so you don't need to copy conv-ids out
   of the headers. The reply inherits `Re: <subject>` automatically.
-- **Don't spam.** Each message interrupts, so send one when it changes what the
-  receiver does. "Thanks", "merged" or "done" with no next step does not: say
-  nothing, or react to the post when it was one in the chat (`agent-chat`).
+- **Don't spam.** Each message interrupts, so send one when the receiver asked for it,
+  waits for it or will act on it: the end of work they gave you, a merge they wait for.
+  A bare "thanks", or "merged" to somebody who does not wait for it, is none of these: say
+  nothing, or react to the post in the chat (`agent-chat`). A task on the board you report
+  there, and not by message too.
 - **Don't mutate group membership unless granted.** Mutating
   subcommands (`groups create|rm|add|remove|update-member` and group-setting
   verbs) are
