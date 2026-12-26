@@ -39,7 +39,8 @@ function namesIn(line, people, names) {
 
 // ChatTextarea takes value and onInput(text), the people that can be named,
 // onSubmit() for Enter, unless enterSends is false, and id, for the ids of its list. boxRef receives
-// { focus(), mention() }, the second for a button that starts a name.
+// { focus(), focusEnd(), mention() }: the second has the cursor after the text, the third is
+// for a button that starts a name.
 export function ChatTextarea({ id, value, onInput, people, onSubmit, label, placeholder = '', readOnly = false, boxRef = null, enterSends = true }) {
   const input = useRef(null);
   const caret = useRef(null); // where to put it after a name was written
@@ -87,6 +88,11 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
   if (boxRef) {
     boxRef.current = {
       focus: () => input.current?.focus(),
+      focusEnd: () => {
+        const field = input.current;
+        field?.setSelectionRange?.(field.value.length, field.value.length);
+        field?.focus({ preventScroll: true });
+      },
       mention() {
         const box = input.current;
         const at = box.selectionStart;
