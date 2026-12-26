@@ -332,6 +332,18 @@ else
 fi
 jq -n --arg entry "file://$ROOT/entry-project.js" '{plugin: [$entry]}' >"$DST_CWD/opencode.json"
 
+# OpenCode installs @opencode-ai/plugin from the npm registry into every config
+# directory, and a run that loads plugins waits for that without a time limit, also
+# for the lock of a server that was killed during an install. The planted plugins do
+# not need the package, so it is there already as far as OpenCode can tell.
+CONFIG_DIRS=("$AGENT_CONFIG" "$DST_CWD/.opencode")
+for dir in "${CONFIG_DIRS[@]}"; do
+	rm -rf "$dir/node_modules"
+	mkdir "$dir/node_modules"
+	jq -n '{dependencies: {"@opencode-ai/plugin": "1.18.6"}}' >"$dir/package.json"
+	jq -n '{lockfileVersion: 3, packages: {"": {dependencies: {"@opencode-ai/plugin": "1.18.6"}}}}' >"$dir/package-lock.json"
+done
+
 # A wellknown auth entry in the data directory is remote config OpenCode fetches,
 # so a listener counts those fetches.
 python3 -u - "$ROOT/wellknown-hits" "$ROOT/wellknown-port" <<'PY' &
@@ -369,6 +381,9 @@ jq -n --arg url "http://127.0.0.1:$(cat "$ROOT/wellknown-port")" '{($url): {type
 	opencode session list --format json --log-level ERROR) >/dev/null
 for marker in config-dir project-dir config-entry project-entry; do
 	[[ -e $MARKERS/$marker ]] || die "the planted $marker plugin did not run without the hardening"
+done
+for dir in "${CONFIG_DIRS[@]}"; do
+	[[ -z $(ls -A "$dir/node_modules") ]] || die "OpenCode installed npm packages into $dir: this script must not depend on the registry"
 done
 # --pure stops the plugins and not this, so its control is a run with --pure.
 private_opencode session list --format json >/dev/null
