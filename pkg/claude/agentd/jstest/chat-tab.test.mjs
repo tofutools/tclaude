@@ -995,6 +995,23 @@ test('a long post in a list is copied and made a task with all of its text', asy
   creating.value = null;
 });
 
+test('a thread has its first post in short, unseen while the post is there', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { postShort } = await harness.importDashboardModule('js/chat-tab-model.js');
+  assert.deepEqual(postShort({ body: '## Plan\n\n- the **form**\n```go\nx := 1\n```\nlast\nmore', files: [{ previewable: true }, { previewable: true }, {}] }),
+    { text: 'Plan\nthe form\nx := 1\nlast', more: '🖼 2 pictures · 📎 1 file' });
+  assert.deepEqual(postShort({ body: 'x'.repeat(900) }), { text: `${'x'.repeat(599)}…`, more: '' });
+  assert.deepEqual(postShort({ deleted_at: 'now', files: [{}] }), { text: 'This post was deleted.', more: '' });
+  const { root, settle, mounted } = await setup(t);
+  await harness.act(() => root.querySelector('.chat-thread-chip').click());
+  await settle();
+  const anchor = root.querySelector('.chat-thread-pane .chat-anchor');
+  assert.equal(anchor.dataset.post, root.querySelector('.chat-first .chat-post').dataset.post);
+  assert.equal(anchor.hasAttribute('data-shown'), false);
+  assert.equal(root.querySelector('.chat-channel-pane .chat-anchor'), null);
+  await mounted.unmount();
+});
+
 test('a right-click on a name or a picture opens the agent\'s card, and it follows the agent', async (t) => {
   const { harness, root, snapshot, did, right, card, labels, press, mounted } = await carded(t);
   const name = root.querySelector('.chat-post .chat-author');

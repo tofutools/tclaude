@@ -6,7 +6,7 @@
 import { Component, h } from 'preact';
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
-import { authorLook, authorName, cardFor, clockTime, dayLabel, firstNew, mentionParts, nameCard, noticeSources, OPERATOR, postNotes, threadStatus, timeline, unreadOf, waitsForYou, withOpen, wordsOf } from './chat-tab-model.js';
+import { authorLook, authorName, cardFor, clockTime, dayLabel, firstNew, mentionParts, nameCard, noticeSources, OPERATOR, postNotes, postShort, threadStatus, timeline, unreadOf, waitsForYou, withOpen, wordsOf } from './chat-tab-model.js';
 import { ChannelNames } from './chat-tab-names.js';
 import { Signs } from './chat-tab-owner.js';
 import { nothingIn, useRefusal } from './chat-tab-nothing.js';
@@ -255,6 +255,15 @@ const DAY_BELOW_TOP = 40;
 // and there can be many: the button gets the rest.
 const FILL_PAGES = 5;
 
+// Anchor is what a thread is about, while its first post is out of view.
+function Anchor({ post, shown, domRef, onClick }) {
+  const { text, more } = useMemo(() => postShort(post), [post]);
+  return html`<button data-ui-exempt type="button" ref=${domRef} class="chat-anchor" data-post=${post.id} data-shown=${shown ? '' : null} title="To the first post" onClick=${onClick}>
+    <span class="chat-anchor-head"><strong>${authorName(post)}</strong> <time datetime=${post.created_at}>${clockTime(post.created_at)}</time>${more && html` <small>${more}</small>`}</span>
+    ${text && html`<span class="chat-anchor-text"><${ChannelNames} text=${text} channels=${post.channels} row /></span>`}
+  </button>`;
+}
+
 // PostList scrolls, and keeps its place: reading along, it follows new posts;
 // anywhere else the post at the top of the view stays where it is, whatever is
 // added above or below it or changes height. `since` is the day that is said
@@ -266,13 +275,18 @@ const FILL_PAGES = 5;
 // here() says whether somebody is at the page: else a line in view was not seen.
 // openPost is the first post of openThread: it shows although a filter hides it, and is
 // scrolled to when it is out of view.
-export function PostList({ feed, label, since = '', before = null, empty = null, onThread = null, openThread = '', openPost = null, writing = null, endRef = null, fresh = null, fromNew = false, news = null, focus = null, here = () => true }) {
+export function PostList({ feed, label, since = '', before = null, empty = null, onThread = null, openThread = '', openPost = null, writing = null, endRef = null, fresh = null, fromNew = false, news = null, focus = null, here = () => true, anchor = null }) {
   const { posts, older, loadingOlder, phase, newer: windowed } = feed.view.value;
   const open = openPost?.id === openThread ? openPost : null;
   const shown = useMemo(() => withOpen(posts, open, { older, newer: windowed }), [posts, open, older, windowed]);
   const isThere = !!openThread && shown.some(({ id }) => id === openThread);
   const boxRef = useRef(null);
   const place = useRef({ atEnd: true, id: '', top: 0, at: 0 });
+  // The thread's first post in short, over the answers once it is scrolled away. It is
+  // always there, unseen, so that its height is known before it shows.
+  const anchorRef = useRef(null);
+  const [anchored, setAnchored] = useState(false);
+  const under = () => anchorRef.current?.offsetHeight || 0;
   const [newer, setNewer] = useState(false);
   const [day, setDay] = useState(''); // where one is, when it is scrolled up
   const lastSeq = posts.at(-1)?.seq || 0;
@@ -295,18 +309,36 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   // pictures that come after would push it out of view.
   const atLine = useRef(false);
 
+  // It takes the place of the post's own end, and of nothing below that.
+  const isAway = () => {
+    const box = boxRef.current;
+    const first = anchor && box?.clientHeight && box.querySelector('.chat-first .chat-post');
+    return !!first && box.scrollTop > 0 && first.getBoundingClientRect().bottom - box.getBoundingClientRect().top <= under();
+  };
+  const noteAnchor = () => {
+    const away = isAway();
+    setAnchored(away);
+    // What gets the focus is not hidden under it.
+    if (boxRef.current) boxRef.current.style.scrollPaddingTop = away ? `${under()}px` : '';
+  };
+  const toFirst = () => {
+    stopGoing();
+    boxRef.current.focus({ preventScroll: true });
+    boxRef.current.scrollTop = 0;
+    note();
+  };
   const lineOf = () => boxRef.current?.querySelector('.chat-new-line');
   const noteLine = () => {
     const line = lineOf();
     if (!line) setLineAbove(false);
     if (!line || !boxRef.current.clientHeight) return;
-    const inView = line.getBoundingClientRect().top >= boxRef.current.getBoundingClientRect().top;
+    const inView = line.getBoundingClientRect().top >= boxRef.current.getBoundingClientRect().top + (isAway() ? under() : 0);
     if (inView && here()) lineSeen.current = true;
     setLineAbove(!inView && !lineSeen.current);
   };
   const scrollToLine = (line) => {
     const box = boxRef.current;
-    box.scrollTop += line.getBoundingClientRect().top - box.getBoundingClientRect().top - LINE_BELOW_TOP;
+    box.scrollTop += line.getBoundingClientRect().top - box.getBoundingClientRect().top - LINE_BELOW_TOP - under();
   };
   // askForLine asks once. When it fails, or the line is not there after it, that ends
   // it: the line is not jumped to at some later time.
@@ -346,13 +378,14 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     const its = !atEnd && !dayLine && first && ([...all, open].find((post) => post?.id === first.dataset.post) || all[0]);
     setDay(its ? localDay(its.created_at) : '');
     noteLine();
+    noteAnchor();
   };
   const keep = () => {
     const box = boxRef.current;
     if (!box) return;
     const post = atPost.current && [...rowsOf(box, atPost.current)].at(-1);
     if (post) {
-      box.scrollTop += post.getBoundingClientRect().top - box.getBoundingClientRect().top - (atDay.current ? DAY_BELOW_TOP : box.clientHeight / POST_BELOW_TOP);
+      box.scrollTop += post.getBoundingClientRect().top - box.getBoundingClientRect().top - (atDay.current ? DAY_BELOW_TOP + under() : Math.max(under() + 8, box.clientHeight / POST_BELOW_TOP));
       note();
       return;
     }
@@ -443,7 +476,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   useLayoutEffect(() => {
     const box = boxRef.current;
     if (!box || !globalThis.ResizeObserver) return undefined;
-    const observer = new globalThis.ResizeObserver(() => { keep(); if (folding.current) { folding.current = false; note(); } });
+    const observer = new globalThis.ResizeObserver(() => { keep(); noteAnchor(); if (folding.current) { folding.current = false; note(); } });
     observer.observe(box);
     observer.observe(box.firstElementChild);
     return () => observer.disconnect();
@@ -465,7 +498,8 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   const rows = onThread && !filtered ? foldRuns(items, { found: focus?.post }) : items;
 
   return html`<div class="chat-scroll-wrap">
-    ${(toLineShows || !!day) && html`<div key="over" class="chat-over">${!!day && html`<${DayPicker} day=${day} onPick=${toDay} />`}
+    ${anchor && html`<${Anchor} key="anchor" post=${anchor} shown=${anchored} domRef=${anchorRef} onClick=${toFirst} />`}
+    ${(toLineShows || !!day) && html`<div key="over" class="chat-over" style=${anchored ? `top:${under() + 8}px` : null}>${!!day && html`<${DayPicker} day=${day} onPick=${toDay} />`}
       ${toLineShows && html`<${Button} variant="primary" size="sm" class="chat-to-new" onClick=${toLine}>↑ To the first new post<//>`}</div>`}
     <div key="posts" class="chat-scroll" ref=${boxRef} onScroll=${onScroll} onWheel=${stopGoing} onTouchMove=${stopGoing} onPointerDown=${stopGoing} onClickCapture=${onFold} onKeyDown=${stopGoing} tabindex="0" role="log" aria-label=${label}>
       <div class="chat-scroll-content">

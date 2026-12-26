@@ -509,8 +509,10 @@ export function putMention(text, caret, { from }, choice) {
 }
 
 // postTitle is a post in one line, for a list of threads.
+// plainLine is a line without the marks of its Markdown.
+const plainLine = (one) => one.replace(/^(\s*(#+|[>*+-])\s+)+/, '').replace(/^\s*```.*/, '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*`~]+/g, '').trim();
 export function postTitle(body = '') {
-  const line = body.split('\n').map((one) => one.replace(/^(\s*(#+|[>*+-])\s+)+/, '').replace(/^\s*```.*/, '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*`~]+/g, '').trim()).find(Boolean) || '';
+  const line = body.split('\n').map(plainLine).find(Boolean) || '';
   return line.length > 160 ? `${line.slice(0, 159).trimEnd()}…` : line;
 }
 
@@ -523,6 +525,15 @@ export const postNotes = (post) => [
 
 // postLine is a post in one line, whatever it is made of.
 export const postLine = (post) => (post.deleted_at ? 'This post was deleted.' : post.title || postTitle(post.body || '') || (post.files || []).map((file) => file.filename).join(', '));
+
+// postShort is a post in a few lines of text, and what else it has.
+export function postShort(post) {
+  const files = post.deleted_at ? [] : post.files || [];
+  const pictures = files.filter((file) => file.previewable && !file.video && !file.audio).length;
+  const other = files.length - pictures;
+  const text = post.deleted_at ? 'This post was deleted.' : [post.title, ...(post.body || '').slice(0, 4000).split('\n').map(plainLine)].filter(Boolean).slice(0, 4).join('\n');
+  return { text: text.length > 600 ? `${text.slice(0, 599).trimEnd()}…` : text, more: [pictures && `🖼 ${pictures} picture${pictures > 1 ? 's' : ''}`, other && `📎 ${other} file${other > 1 ? 's' : ''}`].filter(Boolean).join(' · ') };
+}
 
 // waitedFor is how long ago something was, in one unit.
 export function waitedFor(iso, now = Date.now()) {

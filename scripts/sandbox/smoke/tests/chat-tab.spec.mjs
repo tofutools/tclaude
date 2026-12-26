@@ -281,6 +281,28 @@ test('names alone are not sent: the field says why and keeps them, and a post ha
   await expect(mine).toHaveCount(0);
 });
 
+test('a thread keeps its first post in short at the top when one scrolls down', async ({ page }) => {
+  await open(page, 'webshop');
+  const { id, channel: at } = await page.evaluate(async () => {
+    const post = async (body) => (await fetch('/v1/chat/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
+    const first = await post({ channel: 'ch:webshop/main', body: 'Which shelves are **empty**?' });
+    for (let n = 1; n <= 30; n += 1) await post({ thread: first.id, body: `Shelf ${n} is full.` });
+    const { channels } = await (await fetch('/v1/chat/channels')).json();
+    return { id: first.id, channel: channels.find((entry) => entry.address === 'ch:webshop/main').id };
+  });
+  await page.goto(`/chat/${at}/${id}`);
+  const pane = page.locator('.chat-thread-pane');
+  await expect(pane.locator('.chat-post').filter({ hasText: 'Shelf 30 is full.' })).toBeVisible();
+  const anchor = pane.locator('.chat-anchor');
+  await pane.locator('.chat-scroll').evaluate((box) => { box.scrollTop = box.scrollHeight; });
+  await expect(anchor).toBeVisible();
+  await expect(anchor).toContainText('Which shelves are empty?');
+  await anchor.click();
+  await expect(anchor).toBeHidden();
+  await expect(pane.locator('.chat-first .chat-post')).toBeInViewport();
+  await page.evaluate((thread) => fetch('/v1/chat/threads', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ thread, done: true }) }), id);
+});
+
 test('a block of code, a list and a quote are drawn while one writes, and sent as Markdown', async ({ page }) => {
   await open(page, 'design');
   const box = field(page);
