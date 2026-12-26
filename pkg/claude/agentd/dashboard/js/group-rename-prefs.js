@@ -2,6 +2,8 @@ import { dashPrefs } from './prefs.js';
 
 const GROUP_ORDER_KEY = 'tclaude.dash.groupOrder';
 const LAST_GROUP_KEY = 'tclaude.dash.spawn.lastGroup';
+// What the chat's list has folded by itself (chat-tab-tree.js): { group: open }.
+const CHAT_FOLDS_KEY = 'tclaude.dash.chat.folds';
 const MAILBOX_KEY = 'tclaude.dash.mail.mailbox';
 
 const GROUP_KEY_PREFIXES = Object.freeze([
@@ -49,6 +51,11 @@ export function migrateGroupRenamePrefs(oldName, newName, prefs = dashPrefs) {
       }
     } catch (_) { /* leave malformed preferences for their owning reader */ }
   }
+
+  try {
+    const { [oldName]: open, [newName]: stale, ...folds } = JSON.parse(prefs.getItem(CHAT_FOLDS_KEY) || '{}');
+    if (open !== undefined || stale !== undefined) prefs.setItem(CHAT_FOLDS_KEY, JSON.stringify({ ...folds, ...(open === undefined ? {} : { [newName]: open }) }));
+  } catch (_) { /* leave malformed preferences for their owning reader */ }
 
   const lastGroup = prefs.getItem(LAST_GROUP_KEY);
   if (lastGroup === oldName) prefs.setItem(LAST_GROUP_KEY, newName);

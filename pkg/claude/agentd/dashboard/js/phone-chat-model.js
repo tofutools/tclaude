@@ -1,13 +1,9 @@
-// phone-chat-model.js -- the phone chat's own rules, without a page: which
-// groups are folded, and the texts that are kept. What waits, what is new, how
+// phone-chat-model.js -- the phone chat's own rules, without a page: the
+// texts that are kept. What waits, what is new, how
 // channels are listed and what the field on Home finds is chat-tab-model.js's.
 
 import { effect } from '@preact/signals';
 import { createDrafts } from './chat-tab-drafts.js';
-
-// shownTopics are the channels under a group's main one: folded, only those with
-// something new.
-export const shownTopics = (topics, folded) => (folded ? topics.filter(({ unread }) => unread?.posts > 0 || unread?.named > 0) : topics);
 
 const read = (store, key, fallback) => {
   try { return JSON.parse(store.getItem(key) || '') ?? fallback; } catch { return fallback; }
@@ -15,13 +11,6 @@ const read = (store, key, fallback) => {
 const write = (store, key, value) => {
   try { store.setItem(key, JSON.stringify(value)); } catch { /* not kept */ }
 };
-
-const FOLDED = 'tclaude.dash.phone.chat.folded';
-export const foldedGroups = (prefs) => {
-  const names = read(prefs, FOLDED, []);
-  return new Set(Array.isArray(names) ? names : []);
-};
-export const saveFoldedGroups = (prefs, folded) => write(prefs, FOLDED, [...folded]);
 
 const TEXTS = 'tclaude.phone.chat.drafts';
 const TEXTS_KEPT = 50;

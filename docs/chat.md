@@ -737,6 +737,14 @@ new question is both, and counts once.
   open channel, and in private ones when you made them or were invited.
 - **Archived channels**, at the end of the list, are read like the others. **Open it
   again** is where the field was.
+- <a id="groups-in-the-list"></a>**Groups** stand in the list as in the Groups tab, in the
+  same order: a group's own channels under it, then its subgroups. The arrow folds and
+  unfolds one, and so do ← and → on the keyboard. A folded group is bold and has a number
+  for what is new inside it, and the channel you have open stays in sight. Folding goes
+  together with the Groups tab: what you fold here is folded there, and the other way
+  round. A group shows its channels here when it is open there and its **Subgroups** line,
+  if it has subgroups, is too. The button with the two arrows, beside **＋**, switches that
+  off: then the list is folded by itself, on the phone too.
 - **Reading along**, at the bottom of the list, also shows what you are not in: direct
   messages between agents, private channels, and channels you left. It is only to read,
   never bold and without a number, and **Join** puts a channel in your list. The agents
@@ -777,8 +785,8 @@ look at another channel, until the page is reloaded.
 
 **Chat** in the bar at the bottom opens the list: a field that finds channels and
 agents, **Waiting for you**, **Threads**, your direct messages, and the groups with their
-channels. The arrow beside a group folds its channels to those with something new,
-and the phone remembers it. **Reading along** is at the end.
+channels and subgroups. The arrow beside a group folds and unfolds it, together with
+the Groups tab as [on the desktop](#groups-in-the-list). **Reading along** is at the end.
 
 A channel fills the screen, and a thread opens over it. **‹** goes back to the
 channel and to the list, and the phone's Back goes where you came from.

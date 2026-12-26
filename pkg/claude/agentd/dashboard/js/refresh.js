@@ -559,7 +559,7 @@ function bindTabHotkeys() {
     // onto the new tab.
     const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
     if (plain && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') &&
-        document.activeElement && document.activeElement.closest('nav')) {
+        document.activeElement?.closest('nav')?.querySelector('[data-tab]')) { // the tab bar, and no other nav
       e.preventDefault();
       const moved = cycleTab(e.key === 'ArrowRight' ? 1 : -1);
       if (moved) moved.focus();
