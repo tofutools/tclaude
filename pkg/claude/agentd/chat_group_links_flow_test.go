@@ -215,7 +215,11 @@ func TestChatGroupLinks_WhoOpensChannels(t *testing.T) {
 		require.NoError(t, err)
 		return g
 	}
-	require.NoError(t, db.AddAgentGroupOwner(group("beta").ID, chatEve, "test"))
+	may := func(conv, group string) {
+		t.Helper()
+		require.NoError(t, db.SetAgentPermissionOverrideWithScope(conv, agentd.PermGroupsLinkAdd, db.PermEffectGrant, `{"group":["`+group+`"]}`, "test"))
+	}
+	may(chatEve, "beta")
 	type made struct {
 		ID       int64  `json:"id"`
 		Channels bool   `json:"channels"`
@@ -247,7 +251,7 @@ func TestChatGroupLinks_WhoOpensChannels(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	// An owner of beta alone: messages only, and Eve cannot open them, from either side.
+	// Who may link beta alone: messages only, and Eve cannot open them, from either side.
 	mine := link(chatEve, "owners->members")
 	assert.False(t, mine.Channels)
 	assert.Contains(t, mine.Note, "tclaude agent groups link set alpha")
@@ -258,8 +262,16 @@ func TestChatGroupLinks_WhoOpensChannels(t *testing.T) {
 	}
 	h.linkGroups("alpha", "beta", db.LinkModeMembersToMembers)
 
-	// An owner of alpha opens them by the same link. Eve widens it, and it closes again.
+	// An owner of alpha does not open them by the same link, but who may link alpha does. Eve
+	// widens it, and it closes again. An owner may close them.
 	require.NoError(t, db.AddAgentGroupOwner(group("alpha").ID, chatAnn, "test"))
+	assert.Equal(t, http.StatusForbidden, change(chatAnn, "alpha", mine.ID, map[string]any{"channels": true}))
+	may(chatCat, "alpha")
+	assert.Equal(t, http.StatusOK, change(chatCat, "alpha", mine.ID, map[string]any{"channels": true}))
+	assert.True(t, opens())
+	assert.Equal(t, http.StatusOK, change(chatAnn, "alpha", mine.ID, map[string]any{"channels": false}))
+	assert.False(t, opens())
+	may(chatAnn, "alpha")
 	assert.Equal(t, http.StatusOK, change(chatAnn, "alpha", mine.ID, map[string]any{"channels": true}))
 	assert.True(t, opens())
 	assert.Equal(t, http.StatusOK, change(chatEve, "beta", mine.ID, map[string]any{"mode": "members->members"}))
@@ -279,6 +291,8 @@ func TestChatGroupLinks_WhoOpensChannels(t *testing.T) {
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
 	shown, restore := agentd.StubCapturingApprovalForTest(true)
 	t.Cleanup(restore)
+	require.NoError(t, db.AddAgentGroupOwner(group("beta").ID, chatBob, "test"))
+	assert.Equal(t, http.StatusForbidden, h.call(chatBob, http.MethodPost, "/v1/groups/beta/links", map[string]any{"to": "alpha"}).Code, "also as the owner, who has to ask")
 	approved := link(chatBob, "", "30s")
 	assert.True(t, approved.Channels)
 	assert.True(t, opens())
@@ -304,5 +318,21 @@ func TestChatGroupLinks_WhoOpensChannels(t *testing.T) {
 	remove(again.ID)
 
 	// Asking does not help who needs no approval for the link itself: nobody was asked.
-	assert.False(t, link(chatEve, "", "30s").Channels)
+	last := link(chatEve, "", "30s")
+	assert.False(t, last.Channels)
+	remove(last.ID)
+
+	// An owner asks for both ways: the operator is told of both, and makes both.
+	back, err := db.ListAgentGroupLinks(group("alpha").ID, db.LinkOut)
+	require.NoError(t, err)
+	for _, l := range back {
+		remove(l.ID)
+	}
+	r = agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/groups/beta/links", map[string]any{"to": "alpha", "bidir": true}), chatBob)
+	r.Header.Set("X-Tclaude-Ask-Human", "30s")
+	rec := testharness.Serve(h.f.Mux, r)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"reverse_id"`)
+	require.Len(t, *shown, 3)
+	assert.Contains(t, (*shown)[2].Body, "The other way too: All agents of alpha may message the members of beta")
 }

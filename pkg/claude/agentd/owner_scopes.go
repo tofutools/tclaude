@@ -78,7 +78,7 @@ func parseOwnerScopes(raw json.RawMessage) (ownerScopeMap, string, error) {
 			// Narrowing something ownership never conferred would silently do
 			// nothing; say so rather than storing a no-op the operator will
 			// later read as protection.
-			return nil, "", fmt.Errorf("permission %q is not contributed by group ownership", slug)
+			return nil, "", fmt.Errorf("permission %q is not contributed by group ownership (to give it to an owner, grant it to that agent)", slug)
 		}
 		scope, _, err := parsePermissionScope(rawScope)
 		if err != nil {
@@ -131,8 +131,27 @@ func ownerScopesForEval(raw string) (ownerScopeMap, error) {
 	if strings.TrimSpace(raw) == "" {
 		return nil, nil
 	}
-	scopes, _, err := parseOwnerScopes(json.RawMessage(raw))
+	scopes, _, err := parseOwnerScopes(json.RawMessage(withoutFormerOwnerScopes(raw)))
 	return scopes, err
+}
+
+// withoutFormerOwnerScopes drops from a stored map what ownership contributed when it was
+// written and no longer does: groups.link.add. It narrows nothing now, and refusing the map
+// for it would take all else from the group's owners.
+func withoutFormerOwnerScopes(raw string) string {
+	var wire map[string]json.RawMessage
+	if json.Unmarshal([]byte(raw), &wire) != nil {
+		return raw
+	}
+	if _, there := wire[PermGroupsLinkAdd]; !there {
+		return raw
+	}
+	delete(wire, PermGroupsLinkAdd)
+	rest, err := json.Marshal(wire)
+	if err != nil {
+		return raw
+	}
+	return string(rest)
 }
 
 func ownerPermissionMatch(convID, slug string, actx ActionContext) (bool, string) {

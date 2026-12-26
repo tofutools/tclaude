@@ -753,7 +753,7 @@ func templateOwnerScopesChange(existing *db.GroupTemplate, next string) bool {
 	if existing == nil {
 		return false
 	}
-	before, errBefore := canonicalOwnerScopes(existing.OwnerScopesJSON)
+	before, errBefore := canonicalOwnerScopes(withoutFormerOwnerScopes(existing.OwnerScopesJSON))
 	after, errAfter := canonicalOwnerScopes(next)
 	if errBefore != nil || errAfter != nil {
 		return existing.OwnerScopesJSON != next

@@ -33,7 +33,7 @@ func TestPermissionRegistry_OwnerImpliedSet(t *testing.T) {
 		PermGroupsSettingsMemberPermissions, PermGroupsSettingsOwnerScopes,
 		PermGroupsMembersAdd, PermGroupsMembersRemove, PermGroupsMembersUpdate,
 		PermGroupsMessagesSchedule, PermGroupsArchive, PermGroupsAttachment,
-		PermGroupsLinkAdd, PermGroupsLinkRemove, PermGroupsNest,
+		PermGroupsLinkRemove, PermGroupsNest,
 		PermGroupsTriggersRead, PermGroupsTriggersManage,
 		PermProcessAdvance, PermTemplatesUse,
 		PermProcessRunsStart, PermGroupsMembersProcess,

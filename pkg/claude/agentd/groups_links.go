@@ -277,7 +277,11 @@ func handleGroupLinksAdd(w http.ResponseWriter, r *http.Request, g *db.AgentGrou
 		if err != nil {
 			return ""
 		}
-		return groupLinkFacts(g.Name, to.Name, in.Mode, true)
+		facts := groupLinkFacts(g.Name, to.Name, in.Mode, true)
+		if in.Bidir {
+			facts += " The other way too: " + groupLinkFacts(to.Name, g.Name, in.Mode, true)
+		}
+		return facts
 	})
 	standing := linkAllowedFor(r, g)
 	caller, ok := requireGroupLinkAuthority(w, r, g, PermGroupsLinkAdd)
@@ -302,7 +306,7 @@ func handleGroupLinksAdd(w http.ResponseWriter, r *http.Request, g *db.AgentGrou
 		return
 	}
 	mayTo, approved := linkAllowedFor(r, toGroup), operatorApprovedLink(r, standing)
-	if mayTo && (body.Bidir || !approved) && !spendLinkUse(w, r, toGroup) {
+	if mayTo && !approved && !spendLinkUse(w, r, toGroup) {
 		return
 	}
 	out, fail := addGroupLink(g, toGroup, body, auditedCaller(caller, PermGroupsLinkAdd), mayTo, approved)
@@ -347,7 +351,7 @@ func spendLinkUse(w http.ResponseWriter, r *http.Request, g *db.AgentGroup) bool
 // socket, without writing a response. For TO it decides on the reverse edge
 // of a bidir add, and on whether a link opens TO's chat channels: a refusal
 // drops only that. The human operator may do
-// anything; an agent needs the slug (or ownership) for TO; a peer action is
+// anything; an agent needs the slug for TO; a peer action is
 // asked the same question; anything else is refused.
 func linkAllowedFor(r *http.Request, g *db.AgentGroup) bool {
 	ctx := ActionContext{Group: g.Name, structuralGroup: g.Name}
@@ -387,10 +391,10 @@ func groupLinkModeFailure(mode string) *spawnFailure {
 // writes the failure in its own wire format.
 //
 // mayTo says whether the caller may also create TO → FROM. The
-// request was authorised against FROM only, and the owner bypass is
-// outbound-only, so an owner of FROM without groups.link.add on TO gets the
-// forward edge and a reverse_error rather than an edge out of a group it
-// cannot link from. In the same way the forward edge opens TO's chat channels
+// request was authorised against FROM only, so an agent without groups.link.add
+// on TO gets the forward edge and a reverse_error rather than an edge out of a
+// group it cannot link from, unless the operator approved the request, which
+// told them of both. In the same way the forward edge opens TO's chat channels
 // only with mayTo, or when the operator approved it, and else carries
 // messages only. The reverse edge opens FROM's, which the caller may.
 func addGroupLink(from, to *db.AgentGroup, body linkAddBody, grantedBy string, mayTo, approved bool) (map[string]any, *spawnFailure) {
@@ -413,7 +417,7 @@ func addGroupLink(from, to *db.AgentGroup, body linkAddBody, grantedBy string, m
 	}
 	out := map[string]any{"id": id, "from": from.Name, "to": to.Name, "mode": mode}
 	addLinkChannels(out, id, to.Name, mayTo || approved)
-	if body.Bidir && !mayTo {
+	if body.Bidir && !mayTo && !approved {
 		out["reverse_error"] = fmt.Sprintf("permission denied: the reverse link %s → %s needs %s for group %s", to.Name, from.Name, PermGroupsLinkAdd, to.Name)
 	} else if body.Bidir {
 		revID, err := db.InsertAgentGroupLink(to.ID, from.ID, mode, grantedBy, true)
@@ -437,7 +441,7 @@ func addLinkChannels(out map[string]any, id int64, to string, channels bool) {
 	}
 	out["channels"] = channels
 	if !channels {
-		out["channels_note"] = fmt.Sprintf("it carries messages only: opening the chat channels of %s takes %s for that group. An owner of %s, or the operator, can open them: tclaude agent groups link set %s %d --channels on",
+		out["channels_note"] = fmt.Sprintf("it carries messages only: opening the chat channels of %s takes %s for that group. The operator, or an agent that has it for %s, can open them: tclaude agent groups link set %s %d --channels on",
 			to, PermGroupsLinkAdd, to, chatShellArg(to), id)
 	}
 }
@@ -551,9 +555,8 @@ func removeGroupLink(link *db.AgentGroupLink) *spawnFailure {
 // opens chat channels. From/to
 // are immutable here — re-pointing an edge is logically delete + new,
 // which the regular endpoints already cover. Auth reuses
-// PermGroupsLinkAdd (editing terms is a recreate-shaped action; an
-// owner of g passes without the slug ONLY when g is the link's FROM
-// side — the owner-bypass is outbound-only). 409 on collision with
+// PermGroupsLinkAdd (editing terms is a recreate-shaped action); closing
+// the channels takes no more than removing the link. 409 on collision with
 // another existing row.
 func handleGroupLinksUpdate(w http.ResponseWriter, r *http.Request, g *db.AgentGroup, idStr string) {
 	if strings.HasPrefix(idStr, "xlink_") {
@@ -594,20 +597,18 @@ func handleGroupLinksUpdate(w http.ResponseWriter, r *http.Request, g *db.AgentG
 	var out map[string]any
 	if body.Channels != nil {
 		// Opening is for who has a say in TO, whichever side g is on. Closing takes
-		// nothing from anybody else, so either side can.
+		// nothing from anybody else, so either side can: who may cut the group's links, too.
 		if *body.Channels {
 			if _, ok := requireGroupLinkAuthority(w, r, to, PermGroupsLinkAdd); !ok {
 				return
 			}
-		} else if !mayTo {
-			if _, ok := requireScopedLinkAuthority(w, r, g, link, PermGroupsLinkAdd); !ok {
+		} else if !mayTo && (link.FromGroupID != g.ID || !linkAllowedFor(r, g)) {
+			if _, ok := requireGroupLinkAuthority(w, r, g, PermGroupsLinkRemove); !ok {
 				return
 			}
 		}
 		out, fail = setGroupLinkChannels(link, *body.Channels)
 	} else {
-		// Auth: now that we know which side of the link g is on, apply
-		// the owner-bypass-only-when-g-is-FROM rule.
 		standing := mayTo
 		if link.FromGroupID == g.ID {
 			standing = linkAllowedFor(r, g)
@@ -655,19 +656,12 @@ func handleGroupLinksRemove(w http.ResponseWriter, r *http.Request, g *db.AgentG
 // requireGroupLinkAuthority gates link-create (POST) where g is the
 // FROM side of the link by construction. Caller passes if:
 //   - they are human (no claude ancestor), OR
-//   - they are an owner of g (the FROM group), OR
 //   - they hold the requested slug, possibly via the X-Tclaude-Ask-Human
-//     popup escape hatch.
+//     popup escape hatch. Owning g gives groups.link.remove, and not
+//     groups.link.add: an owner asks the operator for a link.
 //
-// Owner-of-FROM is intentionally one-sided: an owner of A can open
-// outbound channels from A unilaterally, mirroring the owner-as-super-
-// member semantics already used for messaging. Mutating links where g
-// is the destination still requires the slug — see
-// requireScopedLinkAuthority for the PATCH/DELETE path that has to
-// look at the actual link direction.
-//
-// Ownership contributes the same group-scoped slug this gate requests. The
-// central resolver applies its ordinary scope and same-slug deny semantics.
+// See requireScopedLinkAuthority for the DELETE path, which has to look at
+// the link's direction.
 func requireGroupLinkAuthority(w http.ResponseWriter, r *http.Request, g *db.AgentGroup, perm string) (string, bool) {
 	return requireGroupPermission(w, r, perm, g)
 }

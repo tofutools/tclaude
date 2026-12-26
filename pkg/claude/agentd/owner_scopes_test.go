@@ -57,6 +57,20 @@ func TestParseOwnerScopes(t *testing.T) {
 	}
 }
 
+// A map from when owners could make links still narrows the rest, and takes nothing from the
+// owners. A new one is told that it does nothing.
+func TestOwnerScopes_FormerLinkRight(t *testing.T) {
+	const stored = `{"groups.link.add":{"group":["g1"]},"groups.members.spawn":{"spawn_profile":["p1"]}}`
+	scopes, err := ownerScopesForEval(stored)
+	require.NoError(t, err)
+	assert.Equal(t, ownerScopeMap{PermGroupsMembersSpawn: {ScopeDimSpawnProfile: {"p1"}}}, scopes)
+	scopes, err = ownerScopesForEval(`{"groups.link.add":{"group":["g1"]}}`)
+	require.NoError(t, err)
+	assert.Empty(t, scopes)
+	_, err = canonicalOwnerScopes(stored)
+	assert.ErrorContains(t, err, "grant it to that agent")
+}
+
 func TestSpawnWorktreePermissionUsesTargetGroupOwnership(t *testing.T) {
 	setupTestDB(t)
 	const owner = "worktree-owner-conv-0001"
