@@ -785,6 +785,19 @@ test('several options are ticked and sent together, and who is not asked only se
   await other.mounted.unmount();
 });
 
+test('what waits for the operator is picked from the list, where they can write', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { WaitingPane } = await harness.importDashboardModule('js/chat-tab-waiting.js');
+  const row = (id, channel) => ({ thread: id, updated_at: '2026-06-16T10:00:00Z', waits_for: { id: 'operator', name: 'operator' }, channel: { id: 'ch_1', kind: 'topic', name: 'web', ...channel },
+    first: { id, author: 'agt_a', author_name: 'a', body: id, version: 1, state: { waits_for: { id: 'operator' } }, choices: { options: [{ label: 'Blue' }, { label: 'Green' }], can_pick: true } } });
+  const rows = [row('open', {}), row('left', { along: 'left' }), row('private', { private: true, along: 'private' }), row('two agents', { kind: 'direct', along: 'direct' }), row('archived', { read_only: true })];
+  const picks = { picks: harness.signals.signal({}), words: harness.signals.signal('') };
+  const mounted = await harness.mount(harness.html`<${WaitingPane} waiting=${{ phase: 'ready', rows }} picks=${picks} onOpen=${() => {}} />`);
+  const can = [...mounted.container.querySelectorAll('.chat-waiting-yours')].filter((one) => one.querySelector('button.chat-choice')).map((one) => one.querySelector('.chat-waiting-title').textContent);
+  assert.deepEqual(can, ['open', 'left', 'private']);
+  await mounted.unmount();
+});
+
 test('of an answer that was picked only the words are changed', async (t) => {
   const harness = await createPreactHarness(t);
   const { PostRow } = await harness.importDashboardModule('js/chat-tab-posts.js');
