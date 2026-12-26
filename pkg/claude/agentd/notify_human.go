@@ -380,7 +380,7 @@ func handleNotifyHumanAttachment(w http.ResponseWriter, r *http.Request) {
 	if multipartBoundary == "" {
 		attachments, err = receiveSingleNotifyHumanAttachment(capped, incoming, meta.Name, singleContentType)
 	} else {
-		attachments, err = receiveMultipartNotifyHumanAttachments(multipart.NewReader(capped, multipartBoundary), incoming)
+		attachments, err = receiveMultipartNotifyHumanAttachments(multipart.NewReader(capped, multipartBoundary), incoming, nil)
 	}
 	stopUploadTimer()
 	if err != nil {
@@ -456,14 +456,14 @@ func notifyHumanMultipartBoundary(contentType string) (string, error) {
 }
 
 func receiveSingleNotifyHumanAttachment(body io.Reader, incoming, name, contentType string) ([]*db.HumanMessageAttachment, error) {
-	a, err := storeNotifyHumanAttachment(body, incoming, name, contentType)
+	a, err := storeNotifyHumanAttachment(body, incoming, name, contentType, nil)
 	if a == nil {
 		return nil, err
 	}
 	return []*db.HumanMessageAttachment{a}, err
 }
 
-func receiveMultipartNotifyHumanAttachments(reader *multipart.Reader, incoming string) ([]*db.HumanMessageAttachment, error) {
+func receiveMultipartNotifyHumanAttachments(reader *multipart.Reader, incoming string, share func(path string, size int64) bool) ([]*db.HumanMessageAttachment, error) {
 	var out []*db.HumanMessageAttachment
 	for {
 		part, err := reader.NextPart()
@@ -488,7 +488,7 @@ func receiveMultipartNotifyHumanAttachments(reader *multipart.Reader, incoming s
 			_ = part.Close()
 			return out, fmt.Errorf("%w: %w", errBadNotifyHumanUpload, err)
 		}
-		a, storeErr := storeNotifyHumanAttachment(part, incoming, sanitizeExportFilename(part.FileName()), contentType)
+		a, storeErr := storeNotifyHumanAttachment(part, incoming, sanitizeExportFilename(part.FileName()), contentType, share)
 		_ = part.Close()
 		if a != nil {
 			out = append(out, a)
@@ -506,8 +506,9 @@ func receiveMultipartNotifyHumanAttachments(reader *multipart.Reader, incoming s
 // storeNotifyHumanAttachment streams one artifact into the daemon's private
 // directory and returns its (not yet committed) metadata. A non-nil attachment
 // is returned even alongside an error so the caller can clean up the partial
-// file it names.
-func storeNotifyHumanAttachment(src io.Reader, incoming, name, declaredType string) (*db.HumanMessageAttachment, error) {
+// file it names. share, unless nil, may put a file that is stored already in the place of the
+// new one, which then need not reach the disk.
+func storeNotifyHumanAttachment(src io.Reader, incoming, name, declaredType string, share func(path string, size int64) bool) (*db.HumanMessageAttachment, error) {
 	f, err := os.CreateTemp(incoming, "artifact-*")
 	if err != nil {
 		return nil, fmt.Errorf("create attachment file: %w", err)
@@ -515,7 +516,7 @@ func storeNotifyHumanAttachment(src io.Reader, incoming, name, declaredType stri
 	a := &db.HumanMessageAttachment{Filename: name, ContentType: declaredType, StoragePath: f.Name()}
 	if err = f.Chmod(0o600); err == nil {
 		a.SizeBytes, err = io.Copy(f, src)
-		if err == nil {
+		if err == nil && (share == nil || !share(f.Name(), a.SizeBytes)) {
 			err = f.Sync()
 		}
 	}

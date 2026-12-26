@@ -257,7 +257,7 @@ func buildNotifyHumanPayload(p *notifyHumanParams, mode notifyAttachMode, stderr
 				len(files), notifyHumanAutoZipFileCount)
 			return nil, "", "", "", rcInvalidArg
 		}
-		data, contentType, tooLarge, rc := buildMultipartAttachments(nil, files, stderr)
+		data, contentType, tooLarge, rc := buildMultipartAttachments(files, stderr)
 		switch {
 		case rc != rcOK:
 			return nil, "", "", "", rc
@@ -337,18 +337,11 @@ func countFilesUnder(root string) (int, error) {
 // across directories, so duplicates are disambiguated the same way zip entries
 // are. The body accumulates into a capped buffer — the same total budget the
 // zip path enforces — and reports tooLarge instead of growing without bound.
-// post, unless nil, goes in front of them as the field of that name.
-func buildMultipartAttachments(post []byte, files []string, stderr io.Writer) (
+func buildMultipartAttachments(files []string, stderr io.Writer) (
 	data []byte, contentType string, tooLarge bool, rc int,
 ) {
 	buf := &cappedArtifactBuffer{limit: maxSeparateAttachmentBytes}
 	writer := multipart.NewWriter(buf)
-	if post != nil {
-		if err := writer.WriteField("post", string(post)); err != nil {
-			fmt.Fprintf(stderr, "Error: building upload: %v\n", err)
-			return nil, "", false, rcIOFailure
-		}
-	}
 	seen := make(map[string]int)
 	for _, file := range files {
 		name := uniqueZipName(safeZipComponent(filepath.Base(filepath.Clean(file))), seen)

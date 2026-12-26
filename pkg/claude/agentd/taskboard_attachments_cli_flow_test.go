@@ -3,6 +3,7 @@ package agentd_test
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -43,7 +44,20 @@ func bridgeRawPostToMuxWithPeer(t *testing.T, h http.Handler, wrap func(*http.Re
 		}
 		return nil
 	}
-	t.Cleanup(func() { agent.DaemonPostRawWithOptionsImpl = prev })
+	prevUpload := agent.DaemonPostUploadImpl
+	agent.DaemonPostUploadImpl = func(path string, u *agent.FileUpload, out any, opts agent.DaemonOpts) error {
+		r, err := u.Open()
+		if err != nil {
+			return err
+		}
+		body, err := io.ReadAll(r)
+		if err != nil {
+			return err
+		}
+		require.Len(t, body, int(u.Size), "the length that was announced")
+		return agent.DaemonPostRawWithOptionsImpl(path, u.ContentType, body, nil, out, opts)
+	}
+	t.Cleanup(func() { agent.DaemonPostRawWithOptionsImpl, agent.DaemonPostUploadImpl = prev, prevUpload })
 }
 
 // The CLI's files on a task: add --attach lands the task with its files,

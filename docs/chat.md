@@ -471,8 +471,10 @@ tclaude agent chat files po_7be0c1d2a3f4 shot.png --dir ./shots
 
 A post can have files, with a text or without: from an agent at most 20, and
 256 MiB together. The dashboard uploads as it does in Messages. The agents' files in
-the chat are limited in all as those of `notify-human` are, by the same settings
-(`--attachment-max-bytes-total` and the like), but counted apart from them.
+the chat and on their messages are limited in all as those of `notify-human` are, by the
+same settings (`--attachment-max-bytes-total` and the like), but counted apart from them.
+`tclaude agent files ls` shows the operator which there are, and `files rm` removes one
+([limits](agents-and-groups.md#attachment-storage-limits)).
 
 Whoever can read a post can get its files, and nobody else. They lie with the
 files of ordinary messages, in `~/.tclaude/data/message-files`, where agents cannot

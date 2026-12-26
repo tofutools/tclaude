@@ -5,14 +5,11 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
-	"github.com/tofutools/tclaude/pkg/claude/common/convops"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
-	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
 const regularAgentMessageQueueLimit = 10
@@ -121,14 +118,14 @@ func queueRegularAgentMessageWithAttachments(m *db.AgentMessage, attachments []d
 	return id, pending, err
 }
 
-// queueAgentMail queues one recipient's copy of an agent's mail, with its own
-// copy of the files the sender's CLI read (validateFedAttachments has passed
-// them). The daemon stores only those bytes and never opens a sender's path.
-func queueAgentMail(m *db.AgentMessage, files []proto.AttachmentPayload) (id int64, pending int, err error) {
-	if len(files) == 0 {
+// queueAgentMail queues one recipient's copy of an agent's mail, with the stored files
+// under names of its own, so that each goes with its message. The daemon stores only
+// bytes that the sender's command read and never opens a sender's path.
+func queueAgentMail(m *db.AgentMessage, files *chatPostFiles) (id int64, pending int, err error) {
+	if len(files.stored) == 0 {
 		return queueRegularAgentMessage(m)
 	}
-	attachments, dir, err := storeMessageAttachments(filepath.Join(operatorMessageAttachmentsBase, convops.GenerateUUID()), files)
+	attachments, dir, err := files.forMessage()
 	if err != nil {
 		return 0, 0, err
 	}

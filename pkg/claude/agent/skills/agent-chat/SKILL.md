@@ -119,7 +119,7 @@ link in the dashboard, to give to the operator, and with `--json` all there is t
 about it.
 
 In your own group the short form does too: `ch:mobile-ui` for `ch:web/mobile-ui`.
-`--attach` works with `tclaude agent message ann` as well, for up to 4 small files.
+`--attach` works with `tclaude agent message ann` as well, with the same limits.
 Long text, or text with quotes or backticks, goes in a file: `--file note.md`.
 
 ## Who is woken

@@ -244,11 +244,11 @@ func runMessageChat(p *messageParams, body string, stdout, stderr io.Writer) (rc
 	if len(p.Attach) == 0 {
 		err = DaemonRequest(http.MethodPost, "/v1/chat/posts", payload, &raw, DaemonOpts{})
 	} else {
-		data, contentType, rc := chatPostWithFiles(payload, p.Attach, stderr)
+		upload, rc := chatPostWithFiles(payload, p.Attach, stderr)
 		if rc != rcOK {
 			return rc, true
 		}
-		err = DaemonPostRawWithOptions("/v1/chat/posts", contentType, data, nil, &raw, DaemonOpts{})
+		err = DaemonPostUpload("/v1/chat/posts", upload, &raw, DaemonOpts{})
 	}
 	if chatIsOff(err) {
 		return rcOK, false
@@ -340,11 +340,13 @@ var chatExit = os.Exit
 type chatExitCode int
 
 // RunChatCLI runs one `tclaude agent chat …`, or with args[0] "message" or "inbox" one
-// `tclaude agent message …` or `tclaude agent inbox …`, in-process and returns its exit code. It is the
+// `tclaude agent message …` or `tclaude agent inbox …`, or with "stored-files" one `tclaude agent files …`, in-process and returns its exit code. It is the
 // flow tests' entry into the CLI and is not safe to run concurrently.
 func RunChatCLI(args []string, stdout, stderr io.Writer) (rc int) {
 	cmd := chatCmd()
-	if len(args) > 0 && args[0] == "message" {
+	if len(args) > 0 && args[0] == "stored-files" {
+		cmd, args = filesCmd(), args[1:]
+	} else if len(args) > 0 && args[0] == "message" {
 		cmd, args = messageCmd(), args[1:]
 	} else if len(args) > 0 && args[0] == "inbox" {
 		cmd, args = inboxCmd(), args[1:]

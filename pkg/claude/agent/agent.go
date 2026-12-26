@@ -57,6 +57,7 @@ func Cmd() *cobra.Command {
 			spawnCmd(),
 			queueCmd(),
 			inboxCmd(),
+			filesCmd(),
 			permissionsCmd(),
 			sudoCmd(),
 			cronCmd(),

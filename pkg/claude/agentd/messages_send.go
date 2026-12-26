@@ -1,9 +1,11 @@
 package agentd
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -57,6 +59,54 @@ type sendReq struct {
 	// byHuman: the operator writes in the name of the sender, from the
 	// dashboard. The chat has only what an agent wrote itself.
 	byHuman bool
+	// files are Attachments, or what came with a multipart request.
+	files *chatPostFiles
+}
+
+// readMessageRequest reads a message: JSON, or for one with larger files multipart, with
+// the JSON as its first part.
+func readMessageRequest(w http.ResponseWriter, r *http.Request, into any) (*chatPostFiles, bool) {
+	decode := func(body io.Reader) bool {
+		err := json.NewDecoder(body).Decode(into)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
+		}
+		return err == nil
+	}
+	if isMultipart(r) {
+		return readWithFiles(w, r, "message", func(first io.Reader) bool {
+			body, err := io.ReadAll(first)
+			if err != nil {
+				writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
+				return false
+			}
+			setAuditBody(r, body)
+			return decode(bytes.NewReader(body))
+		})
+	}
+	return &chatPostFiles{}, decode(r.Body)
+}
+
+// refuseFilesAway refuses files behind the message for a recipient on another machine.
+func refuseFilesAway(w http.ResponseWriter, files *chatPostFiles) bool {
+	if files.parts == nil {
+		return false
+	}
+	writeError(w, http.StatusBadRequest, "invalid_arg", fmt.Sprintf("a message to another machine takes at most %d files and %d KiB together", proto.MaxAttachments, proto.MaxAttachmentBytes/1024))
+	return true
+}
+
+// storeMessageFiles puts a message's files into the store, or answers with a refusal.
+func storeMessageFiles(w http.ResponseWriter, fromConv string, files *chatPostFiles, inline []proto.AttachmentPayload) bool {
+	if files.payload = inline; !files.any() {
+		return true
+	}
+	id, err := db.AgentIDForConv(fromConv)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "io", err.Error())
+		return false
+	}
+	return files.store(w, chatCaller{Conv: fromConv, ID: id})
 }
 
 func (req *sendReq) inChat(fromConv string) *db.AgentMessageChat {
@@ -212,18 +262,26 @@ func handleMessages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req sendReq
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
+	files, ok := readMessageRequest(w, r, &req)
+	if !ok {
 		return
 	}
+	defer files.finish()
+	req.files = files
 	if !resolveStewardAddresses(w, &req, fromID) {
 		return
 	}
 	if group, peer, ok := splitFederatedGroup(req.To); ok {
+		if refuseFilesAway(w, files) {
+			return
+		}
 		handleFederatedGroupSend(w, r, fromID, &req, group, peer)
 		return
 	}
 	localCC, remoteCC := splitFederatedCC(req.Cc)
+	if (isFederatedAddress(strings.TrimSpace(req.To)) || len(remoteCC) > 0) && refuseFilesAway(w, files) {
+		return
+	}
 	if isFederatedAddress(strings.TrimSpace(req.To)) {
 		req.To = strings.TrimSpace(req.To)
 		if len(localCC) > 0 {
@@ -257,8 +315,12 @@ func dispatchSend(w http.ResponseWriter, r *http.Request, fromID string, req *se
 		writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
 		return
 	}
+	if req.files == nil {
+		req.files = &chatPostFiles{}
+		defer req.files.finish()
+	}
 	// Group mail is text only, here as over federation.
-	if len(req.Attachments) > 0 && strings.HasPrefix(req.To, multicastPrefix) {
+	if (len(req.Attachments) > 0 || req.files.any()) && strings.HasPrefix(req.To, multicastPrefix) {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "attachments are not supported on group messages; message the agents directly")
 		return
 	}
@@ -372,6 +434,9 @@ func dispatchSend(w http.ResponseWriter, r *http.Request, fromID string, req *se
 		return
 	}
 
+	if !storeMessageFiles(w, fromID, req.files, req.Attachments) {
+		return
+	}
 	inChat := req.inChat(fromID)
 	id, pending, err := queueAgentMail(&db.AgentMessage{
 		GroupID:        groupID,
@@ -386,13 +451,13 @@ func dispatchSend(w http.ResponseWriter, r *http.Request, fromID string, req *se
 		ToRecipients: []string{finalConv},
 		Chat:         inChat,
 		PinGen:       pinGen,
-	}, req.Attachments)
+	}, req.files)
 	if err != nil {
 		if full, ok := agentMessageQueueFull(err); ok {
 			writeQueueFull(w, finalConv, full)
 			return
 		}
-		writeError(w, http.StatusInternalServerError, "io", err.Error())
+		writeMailError(w, err)
 		return
 	}
 	// Async delivery (JOH-310): queueAgentMessage handed the recipient to the
@@ -495,11 +560,19 @@ func handleMultiRecipient(w http.ResponseWriter, r *http.Request, fromID, primar
 		resolved = append(resolved, resolvedCC{ConvID: ccConv, OriginalToConv: ccOriginal, Title: title, GroupID: ccGroupID})
 	}
 
+	req.files.copies = len(resolved)
+	if !storeMessageFiles(w, fromID, req.files, req.Attachments) {
+		return
+	}
 	inChat := req.inChat(fromID)
 	toRecipients := []string{primaryConv}
 	ccRecipients := make([]string, 0, len(resolved))
 	for _, r := range resolved {
 		ccRecipients = append(ccRecipients, r.ConvID)
+	}
+	if err := checkAwayFiles(req.files, append([]string{primaryConv}, ccRecipients...)); err != nil {
+		writeMailError(w, err)
+		return
 	}
 
 	out := sendResp{ViaGroup: primaryViaName, Recipients: []recipient{}}
@@ -517,7 +590,7 @@ func handleMultiRecipient(w http.ResponseWriter, r *http.Request, fromID, primar
 		ToRecipients:   toRecipients,
 		Chat:           inChat,
 		CcRecipients:   ccRecipients,
-	}, req.Attachments)
+	}, req.files)
 	if err != nil {
 		if full, ok := agentMessageQueueFull(err); ok {
 			out.Recipients = append(out.Recipients, recipient{
@@ -555,7 +628,7 @@ func handleMultiRecipient(w http.ResponseWriter, r *http.Request, fromID, primar
 			ToRecipients:   toRecipients,
 			Chat:           inChat,
 			CcRecipients:   ccRecipients,
-		}, req.Attachments)
+		}, req.files)
 		if err != nil {
 			if full, ok := agentMessageQueueFull(err); ok {
 				out.Recipients = append(out.Recipients, recipient{

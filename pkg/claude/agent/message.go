@@ -3,7 +3,6 @@ package agent
 import (
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"strings"
 	"unicode"
@@ -39,7 +38,7 @@ type messageParams struct {
 	To        string   `long:"to" optional:"true" help:"Target recipient as a flag instead of the first positional argument"`
 	Recipient string   `long:"recipient" optional:"true" help:"Target recipient as a flag instead of the first positional argument (alias of --to)"`
 	Key       string   `long:"key" optional:"true" help:"With a chat channel: your own key for this post. A second send with it posts nothing and gives the first post back."`
-	Attach    []string `long:"attach" collection:"array" short:"a" optional:"true" help:"Attach a file you can read (repeatable, 4 files and 512 KiB at most; images, text, data and PDF). In the chat: 20 files of any type and 256 MiB at most. Not on group messages. A remote member@peer must be in a group that accepts attachments."`
+	Attach    []string `long:"attach" collection:"array" short:"a" optional:"true" help:"Attach a file you can read (repeatable, 20 files of any type and 256 MiB at most together). Not on group messages. To a remote member@peer, who must be in a group that accepts attachments, 4 files and 512 KiB at most; images, text, data and PDF."`
 	// Last, so that they take no short flag from those above.
 	Thread string `long:"thread" optional:"true" help:"With a chat channel: answer in the thread that this post (po_…) is in or starts"`
 	Ask    string `long:"ask" optional:"true" help:"With a chat channel: ask an agent of the group, or 'operator'. The thread waits for them until they answer in it."`
@@ -259,15 +258,10 @@ func runMessageDaemon(p *messageParams, body string, stdout, stderr io.Writer) i
 	if p.Gen != "" {
 		payload["gen"] = p.Gen
 	}
-	if len(p.Attach) > 0 {
-		atts, err := ReadAttachments(p.Attach)
-		if err != nil {
-			fmt.Fprintf(stderr, "Error: %v\n", err)
-			return rcInvalidArg
-		}
-		payload["attachments"] = atts
+	rc, err := sendMessageWithFiles("/v1/messages", payload, p.Attach, append([]string{p.Target}, p.Cc...), &resp, stderr)
+	if rc != rcOK {
+		return rc
 	}
-	err := DaemonRequest(http.MethodPost, "/v1/messages", payload, &resp, DaemonOpts{})
 	if de, ok := err.(*DaemonError); ok && de.Code == "ambiguous" {
 		fmt.Fprintf(stderr, "%s\n", de.Msg)
 		return rcAmbiguous
