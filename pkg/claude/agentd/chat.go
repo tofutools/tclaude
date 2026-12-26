@@ -101,6 +101,8 @@ type chatChannelJSON struct {
 	MembersVersion int64 `json:"members_version"`
 	// Admins are the ids of its admins, of those who are in it.
 	Admins []string `json:"admins,omitempty"`
+	// OpenThreads are its threads that are not done.
+	OpenThreads int `json:"open_threads,omitempty"`
 	// Along says, in the operator's lists and pages, that they are not in the
 	// channel: "direct" between two agents, "private", or "left".
 	Along string `json:"along,omitempty"`

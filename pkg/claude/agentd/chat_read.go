@@ -74,14 +74,18 @@ type chatUnreadThreadJSON struct {
 	LastSeq int64 `json:"last_seq"`
 }
 
-// addChatUnread adds to the channels' rows what is new, or that the operator is
-// not in them.
+// addChatUnread adds to the channels' rows how many threads are open and what is new, or that
+// the operator is not in them.
 func addChatUnread(by chatCaller, rows []chatChannelJSON) error {
 	only := []string{}
 	for _, c := range rows {
 		only = append(only, c.ID)
 	}
 	unread, err := db.ChatUnreadOf(by.ID, only)
+	if err != nil {
+		return err
+	}
+	threads, err := db.ChatOpenThreads(only)
 	if err != nil {
 		return err
 	}
@@ -96,6 +100,7 @@ func addChatUnread(by chatCaller, rows []chatChannelJSON) error {
 		}
 	}
 	for i := range rows {
+		rows[i].OpenThreads = threads[rows[i].ID]
 		// An agent's list has only what it can read.
 		if by.operator() {
 			rows[i].Along = chatAlongRow(rows[i], in)

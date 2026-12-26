@@ -868,6 +868,8 @@ new question is both, and counts once.
 - **👥**, at the top of a channel or thread, shows its members at the right, those who wait
   for you first, with what each does and how much waits for it. Click one to write to it,
   open its terminal, start it, find it in Groups or copy its id.
+- The top of a channel also says how many of its threads are open. A click shows them in the
+  list of threads. A post that nobody answered counts only while it waits for somebody.
 - The top of a channel says how many of its members are online, and a direct message
   what the agent does. One that is offline gets a message when it runs again.
 - A line at the field says when nobody whom the post would reach is online. Under a post

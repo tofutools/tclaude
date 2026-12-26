@@ -32,10 +32,22 @@ function FeedState({ feed, label, onRetry }) {
 
 // channelFacts is the line beside a channel's name. ids are those in it (useChannelMembers): with
 // its guests, and without who is gone.
-export function channelFacts(channel, snapshot, ids) {
+export const channelFacts = (channel, snapshot, ids) => factsOf(channel, snapshot, ids).join(' · ');
+
+// openThreads is how many of the channel's threads are not done, '' for none.
+export const openThreads = ({ open_threads: count = 0 }) => (count ? `${count} open ${count === 1 ? 'thread' : 'threads'}` : '');
+
+// Facts is that line at the top of a channel, where the open threads lead to their list.
+function Facts({ channel, snapshot, ids, onThreads }) {
+  const threads = openThreads(channel);
+  return html`<span class="chat-facts">${factsOf(channel, snapshot, ids).map((fact, index) => html`${index > 0 && ' · '}${fact === threads && onThreads
+    ? html`<button data-ui-exempt type="button" class="chat-open-threads" title="Show them" onClick=${() => onThreads(threadsItem({ in: channel.id }))}>${fact}</button>` : fact}`)}</span>`;
+}
+
+function factsOf(channel, snapshot, ids) {
   if (isDirect(channel)) {
     const other = (snapshot?.agents || []).find((agent) => agent.agent_id === directWith(channel.address));
-    return !directWith(channel.address) ? 'direct message between two agents · reading along' : `direct message · ${agentStatus(other)?.text || 'offline'}`;
+    return [...(!directWith(channel.address) ? ['direct message between two agents', 'reading along'] : ['direct message', agentStatus(other)?.text || 'offline']), openThreads(channel)].filter(Boolean);
   }
   const here = new Set(ids);
   const members = (snapshot?.agents || []).filter((agent) => here.has(agent.agent_id));
@@ -45,10 +57,11 @@ export function channelFacts(channel, snapshot, ids) {
     channel.no_group ? 'in no group' : channel.kind === 'topic' && channel.group && `under ${channel.group}`,
     channel.private ? 'private' : 'open',
     members.length > 0 && `${members.length} ${members.length === 1 ? 'member' : 'members'}, ${members.filter((agent) => agent.online).length} online`,
+    openThreads(channel),
     channel.kind === 'topic' && maker && `made by ${maker}`,
     channel.read_only && 'archived, read only',
     channel.along === 'private' && 'reading along',
-  ].filter(Boolean).join(' · ');
+  ].filter(Boolean);
 }
 
 // ThreadNews leads to the answers for the operator in a channel's threads, which can
@@ -87,7 +100,7 @@ export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, open
       ${via ? html`<${ResultsButton} via=${via} onResults=${onResults} />`
         : html`<${Button} size="sm" class="chat-back" onClick=${onBack} aria-label="Back to the channels">‹<//>`}
       ${channel && html`<h2 class="chat-title"><span class="chat-title-card" ...${cardForChannel(channel, { click: true })} role="button" tabindex="0" title="Details"><${ChannelMark} channel=${channel} online=${online} /> ${channel.name}</span></h2>
-        <span class="chat-facts">${channelFacts(channel, snapshot, writing.about)}</span>
+        <${Facts} channel=${channel} snapshot=${snapshot} ids=${writing.about} onThreads=${onThreads} />
         ${canWrite(channel) && isDirect(channel) && writing.offline && html`<${StartDirect} at=${ownKey(channel)} offline=${writing.offline} />`}
         ${isDirect(channel) && writing.mailbox && html`<${MailboxHead} box=${writing.mailbox} limit=${writing.limit} />`}
         <${ThreadNews} channel=${channel} openThread=${openThread} onThread=${onThread} actions=${writing.actions} />
