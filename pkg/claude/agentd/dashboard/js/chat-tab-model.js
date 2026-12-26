@@ -298,10 +298,13 @@ export const authorName = (post) => (post.author === OPERATOR ? 'You' : post.aut
 // a page of its own in a narrow window; the bare tab opens a channel instead.
 // CHAT_WAITING is every thread that waits for somebody. CHAT_SEARCH is a search: what
 // it is for stands where a thread's id would (searchItem in chat-tab-search.js).
+// CHAT_THREADS is the open or the done threads, and which stands there too (threadsItem in
+// chat-tab-threads.js).
 export const CHAT_LIST = 'list';
 export const CHAT_WAITING = 'waiting';
 export const CHAT_SEARCH = 'search';
-export const CHAT_PAGES = [CHAT_LIST, CHAT_WAITING, CHAT_SEARCH];
+export const CHAT_THREADS = 'threads';
+export const CHAT_PAGES = [CHAT_LIST, CHAT_WAITING, CHAT_THREADS, CHAT_SEARCH];
 
 // chatLocation is the address of a channel, and of a thread beside it, by
 // their ids: a rename breaks no link.

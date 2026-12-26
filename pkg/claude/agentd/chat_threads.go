@@ -489,8 +489,13 @@ func handleChatPostDelete(w http.ResponseWriter, r *http.Request, by chatCaller)
 	writeJSON(w, http.StatusOK, map[string]any{"id": p.ID, "seq": p.Seq, "deleted_at": rfc3339(p.DeletedAt)})
 }
 
-// handleChatThread serves a thread's first post and a page of its replies.
+// handleChatThread serves a thread's first post and a page of its replies, or without
+// ?post= the list of threads.
 func handleChatThread(w http.ResponseWriter, r *http.Request, by chatCaller) {
+	if !r.URL.Query().Has("post") {
+		handleChatThreadList(w, r, by)
+		return
+	}
 	p, c, err := resolveChatPost(r, by, r.URL.Query().Get("post"))
 	if err == nil && p.RootID != "" {
 		p, err = db.GetChatPost(p.RootID)

@@ -294,6 +294,7 @@ tclaude agent message ch:mobile-ui "Blue or green?" --ask operator
 tclaude agent message ch:mobile-ui --thread po_7be0c1d2a3f4 "Green." --done
 tclaude agent chat thread po_7be0c1d2a3f4
 tclaude agent chat waiting --on me
+tclaude agent chat threads --in ch:mobile-ui
 ```
 
 `--thread` and `chat thread` take the id of any post in the thread. A thread's
@@ -309,6 +310,15 @@ A thread is open until somebody marks it done, with `--done` on an answer or wit
 `chat done <post>`. `chat reopen <post>` opens it again, and so does asking in it;
 an answer without a question does not. Whoever can post in the channel can do
 both.
+
+`chat threads` lists the open threads in all channels and direct messages that one can
+read, the newest answer first, with how each began, its last answer and whom it waits for.
+`--done` lists the done ones, the last one marked first, and `--in ch:mobile-ui` those of one
+channel. A page has 20 (`-n`), and ends with the command for the next. A thread that nobody
+marked stays open however old it is; nothing is closed by itself. For the operator the list
+has the channels they are in, and with `--along` the others too. A program asks
+`GET /v1/chat/threads` without `post`: `state=open` or `done`, `channel`, `along=1`,
+`limit`, and `before` with the `next` of the page before.
 
 ### Options to pick from
 
@@ -413,6 +423,12 @@ new question is both, and counts once.
   **Mark all read** marks the channel and all its threads as read.
 - **Waiting for you**, above the channels, lists the open questions to you, the
   longest waiting first, and under them those that wait for somebody else.
+- **Threads**, under it, lists the open threads, the newest answer first, or those marked
+  done, the last one first; everywhere, or in one channel, where **☰ Threads** at the top
+  leads there too. A row has the beginning, the last answer, whom the thread waits for, and
+  how much in it is new for you. A click opens it beside its channel, and **‹ Threads**
+  returns to the same place in the list. While you look, rows stay where they are:
+  **New answers** puts the newest on top. No thread closes by itself.
 - Automatic notices are folded into one line. One that names somebody is not.
 - A channel and a thread have addresses of their own, by id, so a link still
   works after a rename.
@@ -473,7 +489,7 @@ look at another channel, until the page is reloaded.
 ### On a phone
 
 **Chat** in the bar at the bottom opens the list: a field that finds channels and
-agents, **Waiting for you**, your direct messages, and the groups with their
+agents, **Waiting for you**, **Threads**, your direct messages, and the groups with their
 channels. The arrow beside a group folds its channels to those with something new,
 and the phone remembers it. **Reading along** is at the end.
 

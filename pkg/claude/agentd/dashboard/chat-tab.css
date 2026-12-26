@@ -60,13 +60,15 @@ body.has-chat #tab-chat.active,
 .chat-tab .chat-thread-news { gap: 0; white-space: pre; color: var(--ui-warn-text); border-color: var(--chat-you); }
 .chat-head { container-type: inline-size; }
 @container (max-width: 560px) {
-  .chat-facts:has(~ .chat-thread-news), .chat-thread-news-where { display: none; }
+  .chat-facts:has(~ .chat-thread-news), .chat-thread-news-where, .chat-threads-button span { display: none; }
 }
-.chat-tab .chat-leave { margin-left: auto; }
+.chat-tab :is(.chat-leave, .chat-threads-button) { margin-left: auto; }
+.chat-tab .chat-threads-button ~ .chat-leave { margin-left: 0; }
 .chat-post-title { color: var(--ui-text-strong); font-weight: 600; }
 .chat-post-notes { color: var(--ui-muted); font-size: 12px; }
 
-.chat-channel-waiting { align-items: center; margin-bottom: 14px; }
+.chat-channel-waiting, .chat-channel-threads { align-items: center; }
+.chat-channel-threads { margin-bottom: 14px; }
 
 /* The threads that wait */
 .chat-waiting { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 16px; }
@@ -246,7 +248,7 @@ button.chat-activity:hover { color: var(--ui-text); }
 .chat-tab .chat-activity-waits { background: none; }
 
 /* The members, at the right */
-.chat-tab .chat-leave ~ .chat-members-button { margin-left: 0; }
+.chat-tab :is(.chat-leave, .chat-threads-button) ~ .chat-members-button { margin-left: 0; }
 .chat-tab .chat-members-button { margin-left: auto; white-space: nowrap; }
 .chat-tab .chat-done ~ .chat-members-button { margin-left: 0; }
 .chat-members { position: absolute; z-index: 2; top: 0; right: 0; bottom: 0; width: min(290px, 100%); border-left: 1px solid var(--chat-line); background: var(--ui-field-bg); box-shadow: -8px 0 24px rgb(0 0 0 / 35%); }
@@ -282,7 +284,10 @@ button.chat-activity:hover { color: var(--ui-text); }
 
 /* One pane at a time where they do not fit beside each other */
 /* The width is NARROW in chat-tab-state.js too. */
+/* The way back is in the channel's head, but for a thread that covers it. */
+.chat-thread-pane .chat-results { display: none; }
 @media (max-width: 1050px) {
+  .chat-tab[data-view="thread"] .chat-thread-pane .chat-results { display: inline-flex; }
   .chat-tab[data-view="thread"] { grid-template-columns: 200px minmax(0, 1fr); }
   .chat-tab[data-view="thread"] .chat-channel-pane { display: none; }
 }
@@ -345,6 +350,21 @@ body.slop .chat-tab { --chat-you: #ffd700; }
 .chat-hit-piece { overflow-wrap: anywhere; }
 .chat-hit mark { border-radius: 3px; padding: 0 1px; background: color-mix(in srgb, var(--chat-you) 35%, transparent); color: inherit; }
 .chat-search-note { color: var(--ui-muted); font-size: 12.5px; }
+
+/* The threads: a row has a line each for how it begins, its last answer, and where it is. */
+.chat-threads-form { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.chat-threads .chat-search-found li + li { border-top: 1px solid var(--chat-line); }
+.chat-thread-row .chat-hit-text { flex: 1 1 auto; gap: 3px; }
+.chat-thread-line { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.chat-thread-line > :first-child { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-thread-line > :not(:first-child) { flex: none; }
+.chat-thread-line .ui-tag { max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-tab .chat-thread-line .chat-status-you { border-color: var(--chat-you); color: var(--ui-warn-text); }
+.chat-thread-line time { color: var(--ui-muted); font-size: 12.5px; }
+.chat-thread-title { color: var(--ui-text-strong); }
+.chat-thread-new { font-weight: 600; }
+.chat-threads-news { position: sticky; top: 0; z-index: 1; display: flex; align-items: flex-start; justify-content: center; height: 0; }
+.chat-threads-news .ui-btn { flex: none; box-shadow: 0 2px 8px rgb(0 0 0 / 40%); }
 /* The post that a hit opened is marked for a moment. */
 .chat-post-found { animation: chat-post-found 3s ease-out; }
 @keyframes chat-post-found { 0%, 40% { background: color-mix(in srgb, var(--chat-you) 28%, transparent); } }

@@ -9,7 +9,7 @@ import htm from 'htm';
 import { AgentPickerDialog } from './agent-picker.js';
 import { mountChatTab } from './chat-tab-island.js';
 import { NewChannelDialog } from './chat-tab-new.js';
-import { CHAT_LIST, CHAT_SEARCH, CHAT_WAITING, canWrite, chatLocation, directAddress, isDirect, ownKey, waitsForYou } from './chat-tab-model.js';
+import { CHAT_LIST, CHAT_SEARCH, CHAT_THREADS, CHAT_WAITING, canWrite, chatLocation, directAddress, isDirect, ownKey, waitsForYou } from './chat-tab-model.js';
 import { MailboxHead } from './chat-tab-mailboxes.js';
 import { StartDirect } from './chat-tab-offline.js';
 import { ChannelPane, ThreadNews, ThreadPane, channelFacts } from './chat-tab-panes.js';
@@ -18,6 +18,7 @@ import { AgentsContext, agentsById } from './chat-tab-agents.js';
 import { createFinder } from './chat-tab-jump.js';
 import { useMembers, writersOf } from './chat-tab-members.js';
 import { WaitingPane } from './chat-tab-waiting.js';
+import { ThreadsPane } from './chat-tab-threads.js';
 import { useChatWriting } from './chat-tab-writing.js';
 import { toParent } from './nav-back.js';
 import { ChatHome } from './phone-chat-home.js';
@@ -66,10 +67,10 @@ function ChannelScreen({ state, channel, feed, snapshot, online, writing, active
   usePhonePage({
     title: channel ? `${isDirect(channel) ? '' : channel.private ? '🔒 ' : '# '}${channel.name}` : '',
     sub: channel ? channelFacts(channel, snapshot.value) : '',
-    // What a hit opened is under the search.
+    // What a hit opened is under the search, and what the threads opened under them.
     onBack: () => {
       const via = state.via.peek();
-      if (via) toParent(chatLocation(CHAT_SEARCH, via), () => state.toResults({ correction: true }));
+      if (via) toParent(chatLocation(via.page, via.item), () => state.toResults({ correction: true }));
       else toParent(chatLocation(CHAT_LIST), () => state.show({ page: CHAT_LIST }, { correction: true }));
     },
     hideNav: true,
@@ -105,6 +106,8 @@ function ThreadScreen({ state, channel, feed, writing, active, onAbout }) {
     title: 'Thread',
     sub: place?.name ? `${isDirect(place) ? 'with ' : '# '}${place.name}` : '',
     onBack: () => {
+      const via = state.via.peek();
+      if (via?.page === CHAT_THREADS && via.thread === state.open.peek().thread) { toParent(chatLocation(via.page, via.item), () => state.toResults({ correction: true })); return; }
       const parent = state.open.peek().channel;
       toParent(chatLocation(parent), () => state.show({ channel: parent }, { correction: true }));
     },
@@ -136,7 +139,16 @@ function SearchScreen({ state, snapshot, finder, active }) {
     onBack: () => toParent(chatLocation(CHAT_LIST), () => state.show({ page: CHAT_LIST }, { correction: true })),
   }, active);
   return html`<${SearchPane} search=${state.search} snapshot=${snapshot.value} channels=${everywhere(state.list.value.channels, finder?.channels.value)}
-    onSearch=${(item) => state.show({ page: CHAT_SEARCH, search: item, again: true }, { correction: true })} onOpen=${state.show} onBack=${state.leave} />`;
+    onSearch=${(item) => state.show({ page: CHAT_SEARCH, item, again: true }, { correction: true })} onOpen=${state.show} onBack=${state.leave} />`;
+}
+
+function ThreadsScreen({ state, finder, active }) {
+  usePhonePage({
+    title: 'Threads', routed: true,
+    onBack: () => toParent(chatLocation(CHAT_LIST), () => state.show({ page: CHAT_LIST }, { correction: true })),
+  }, active);
+  return html`<${ThreadsPane} threads=${state.threads} channels=${state.list.value.channels} places=${everywhere(state.list.value.channels, finder?.channels.value)}
+    onShow=${(item) => state.show({ page: CHAT_THREADS, item, again: true }, { correction: true })} onOpen=${state.show} onBack=${state.leave} />`;
 }
 
 export function PhoneChat({ state, snapshot, actions, active = { value: true }, store = globalThis.localStorage, prefs = dashPrefs }) {
@@ -146,7 +158,7 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
   const drafts = useMemo(() => keptDrafts(store), []);
   const finder = useMemo(() => (actions.everything ? createFinder({ everything: actions.everything, retired: actions.retired }) : null), []);
   const [making, setMaking] = useState('');
-  const under = [CHAT_WAITING, CHAT_SEARCH].includes(state.page.value);
+  const under = [CHAT_WAITING, CHAT_THREADS, CHAT_SEARCH].includes(state.page.value);
   const { opened, online, boxes, writing: shared } = useChatWriting({ state, snapshot, actions, drafts, nameOf: finder?.nameOf });
   const agents = useMemo(() => agentsById(snapshot.value), [snapshot.value]);
   const inChannel = useMembers({ channel: opened, snapshot: snapshot.value, load: actions.members });
@@ -156,7 +168,7 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
   // The line under the field is only read here: who is there opens with ⓘ.
   const writing = { ...shared, phone: true, actions: { ...actions, ...(menu ? { agentMenu: menu } : {}) }, about: inChannel.map(({ id }) => id) };
   // A thread can be there before its channel is: it says itself where it is (place).
-  const about = (those = null, place = opened) => openChannelSheet({ channel: place, snapshot, boxes, posts: feed?.view.peek().posts, inThread: those, actions: writing.actions, onOpen: open });
+  const about = (those = null, place = opened) => openChannelSheet({ channel: place, snapshot, boxes, posts: feed?.view.peek().posts, inThread: those, actions: writing.actions, onOpen: open, onThreads: (item) => state.show({ page: CHAT_THREADS, item, again: true }) });
   const open = (id) => state.show({ channel: id });
   // What a dialog leads to opens when the dialog has gone: until then it is a step
   // of its own for Back.
@@ -168,13 +180,14 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
   }, [making]);
   const onThread = (post) => state.show({ channel, thread: post });
   const up = !!active.value;
-  return html`<${AgentsContext.Provider} value=${agents}><div class="chat-tab phone-chat" data-view=${thread ? 'thread' : channel ? 'channel' : state.page.value === CHAT_WAITING ? 'waiting' : state.page.value === CHAT_SEARCH ? 'search' : 'list'}>
-    <${ChatHome} state=${state} snapshot=${snapshot.value} online=${online} boxes=${boxes} prefs=${prefs} hidden=${!!feed || under} finder=${finder} onSearch=${(q, messages) => state.show({ page: CHAT_SEARCH, search: searchItem({ q, messages }), again: true })} onOpen=${open} onJoin=${actions.join}
+  return html`<${AgentsContext.Provider} value=${agents}><div class="chat-tab phone-chat" data-view=${thread ? 'thread' : channel ? 'channel' : state.page.value === CHAT_WAITING ? 'waiting' : state.page.value === CHAT_SEARCH ? 'search' : state.page.value === CHAT_THREADS ? 'threads' : 'list'}>
+    <${ChatHome} state=${state} snapshot=${snapshot.value} online=${online} boxes=${boxes} prefs=${prefs} hidden=${!!feed || under} finder=${finder} onSearch=${(q, messages) => state.show({ page: CHAT_SEARCH, item: searchItem({ q, messages }), again: true })} onOpen=${open} onJoin=${actions.join}
       onNewDirect=${() => setMaking('direct')} onNewChannel=${() => setMaking('channel')} />
     ${feed ? html`<${ChannelScreen} key=${ownKey(opened) || channel} state=${state} channel=${opened} feed=${feed} snapshot=${snapshot} online=${online} writing=${writing}
         active=${up} covered=${!!thread} onThread=${onThread} onAbout=${about} />`
       : state.page.value === CHAT_WAITING ? html`<${WaitingScreen} state=${state} picks=${shared.picks} active=${up} />`
       : state.page.value === CHAT_SEARCH ? html`<${SearchScreen} state=${state} snapshot=${snapshot} finder=${finder} active=${up} />`
+      : state.page.value === CHAT_THREADS ? html`<${ThreadsScreen} state=${state} finder=${finder} active=${up} />`
       : null}
     ${threadFeed && html`<${ThreadScreen} key=${thread} state=${state} channel=${opened} feed=${threadFeed} writing=${{ ...writing, about: inThread.map(({ id }) => id) }} active=${up} onAbout=${about} />`}
     ${making === 'direct' && html`<${AgentPickerDialog} descriptor=${{ title: 'New direct message' }} snapshot=${snapshot.value} onClose=${() => setMaking('')}

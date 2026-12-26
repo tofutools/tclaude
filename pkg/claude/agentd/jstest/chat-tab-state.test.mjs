@@ -501,7 +501,7 @@ test('a hit opens its channel at an old post, which marks nothing as read, and B
   chat.api.channels = async () => (await channels()).map((c) => ({ ...c, last_seq: 90, read_seq: 0 }));
   const history = chat.api.history;
   chat.api.history = async (id, at) => { const answer = await history(id, at); return { ...answer, channel: { ...answer.channel, last_seq: 90 } }; };
-  state.show({ page: 'search', search: 'q=old&messages=1' });
+  state.show({ page: 'search', item: 'q=old&messages=1' });
   state.setShown(true);
   await settled();
   assert.deepEqual(said.at(-1), ['search', 'q=old&messages=1', false]);
@@ -523,7 +523,7 @@ test('a hit opens its channel at an old post, which marks nothing as read, and B
   assert.deepEqual(state.location.value, { tab: 'chat', selection: 'a' });
   state.show({ page: 'list' });
   state.show({ channel: 'a' });
-  assert.equal(state.via.value, '', 'opened from the list there is no way back to a search');
+  assert.equal(state.via.value, null, 'opened from the list there is no way back to a search');
 });
 
 test('a thread with many new answers opens at the first of them, with one request', async (t) => {

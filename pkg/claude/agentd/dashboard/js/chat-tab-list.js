@@ -10,7 +10,7 @@ import { Button, Switch } from './ui-components.js';
 import { AgentsContext, agentStatus, StatusDot } from './chat-tab-agents.js';
 import { JumpField, SearchRow, useJump } from './chat-tab-jump.js';
 import { MailboxCount, mailboxText } from './chat-tab-mailboxes.js';
-import { alongChannels, CHAT_WAITING, channelTree, directChannels, directWith, isDirect, ownChannels, unreadOf, waitingText } from './chat-tab-model.js';
+import { alongChannels, CHAT_THREADS, CHAT_WAITING, channelTree, directChannels, directWith, isDirect, ownChannels, unreadOf, waitingText } from './chat-tab-model.js';
 
 const html = htm.bind(h);
 
@@ -83,7 +83,7 @@ export function AlongBlock({ channels, row, onJoin }) {
   </div>`;
 }
 
-export function ChannelList({ list, current, waiting, online, boxes = { limit: 0, by: {} }, hrefOf, onOpen, onWaiting, onRetry, onNewDirect, onNewChannel, along, onAlong, onJoin, finder = null, snapshot = null, lately = [], onSearch = null }) {
+export function ChannelList({ list, current, waiting, online, boxes = { limit: 0, by: {} }, hrefOf, onOpen, onWaiting, onThreads, onRetry, onNewDirect, onNewChannel, along, onAlong, onJoin, finder = null, snapshot = null, lately = [], onSearch = null }) {
   const own = useMemo(() => ownChannels(list.channels), [list.channels]);
   const jump = useJump({ finder, own, snapshot, lately });
   const open = (id) => { jump.setQuery(''); onOpen(id); };
@@ -100,6 +100,10 @@ export function ChannelList({ list, current, waiting, online, boxes = { limit: 0
       <span class="chat-channel-mark" aria-hidden="true">◆</span>
       <span class="chat-channel-name">Waiting for you</span>
       <${ForYouCount} count=${waiting} text=${waitingText(waiting)} />
+    </a>
+    <a class="chat-channel chat-channel-threads" href=${hrefOf(CHAT_THREADS)} onClick=${opens(onThreads)} aria-current=${current === CHAT_THREADS ? 'page' : null}>
+      <span class="chat-channel-mark" aria-hidden="true">☰</span>
+      <span class="chat-channel-name">Threads</span>
     </a>
     ${heading('Direct messages', 'New direct message', onNewDirect)}
     <div class="chat-direct">${directChannels(own).map((channel) => row(channel, false))}</div>

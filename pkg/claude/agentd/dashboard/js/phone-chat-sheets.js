@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { AgentsContext, agentsById } from './chat-tab-agents.js';
 import { MembersList, useMembers, withWriters } from './chat-tab-members.js';
+import { threadsItem } from './chat-tab-threads.js';
 import { authorName, canDelete, canEdit, chatLocation, clockTime, isDirect, canWrite, postTitle, wordsOf } from './chat-tab-model.js';
 import { postText } from './chat-tab-drafts.js';
 import { channelFacts } from './chat-tab-panes.js';
@@ -93,7 +94,7 @@ export function openPostMenu({ post, channel, onThread, writing, actions }) {
 
 // ChannelSheet is what a channel is, and who is in it with what they do. posts are the
 // loaded ones, for those who wrote and are gone. inThread are those of the open thread.
-function ChannelSheet({ channel, snapshot, boxes, posts, inThread = null, actions, onOpen, close }) {
+function ChannelSheet({ channel, snapshot, boxes, posts, inThread = null, actions, onOpen, onThreads, close }) {
   const agents = agentsById(snapshot.value);
   const members = withWriters(useMembers({ channel, snapshot: snapshot.value, load: actions.members }), posts, agents);
   const [query, setQuery] = useState('');
@@ -106,6 +107,7 @@ function ChannelSheet({ channel, snapshot, boxes, posts, inThread = null, action
     <${SheetTitle}>${channel.name}<//>
     <p class="phone-sheet-meta">${channelFacts(channel, snapshot.value)}</p>
     ${channel.description && html`<p>${channel.description}</p>`}
+    <${ButtonRow} buttons=${[{ key: 'threads', label: '☰ Threads in the channel', onClick: () => { close(); onThreads(threadsItem({ in: channel.id })); } }]} />
     <${MembersList} parts=${parts} group=${channel.group || ''} boxes=${boxes} query=${query} setQuery=${setQuery} actions=${{ ...actions, terminal }} onOpen=${(id) => { close(); onOpen(id); }} />
     ${canWrite(channel) && html`<${ButtonRow} buttons=${[{ key: 'leave', label: 'Leave the channel', tone: 'no', onClick: act(actions.leave) }]} />`}
     ${channel.along && !channel.read_only && channel.along !== 'direct' && html`<${ButtonRow} buttons=${[{ key: 'join', label: 'Join', tone: 'pri', onClick: act(actions.join) }]} />`}

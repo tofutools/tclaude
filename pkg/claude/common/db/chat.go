@@ -455,17 +455,19 @@ type ChatThread struct {
 	UpdatedBy string
 	UpdatedAt time.Time
 	Version   int64
+	// ListedAt is its place in the lists of threads (chat_thread_list.go).
+	ListedAt time.Time
 }
 
 const chatThreadSelect = `SELECT t.root_id, t.channel_id, t.replies, t.last_seq, t.state = 'done', t.waits_for,
-	t.updated_by, t.updated_at, t.version,
+	t.updated_by, t.updated_at, t.version, t.listed_at,
 	(SELECT l.created_at FROM chat_posts l WHERE l.channel_id = t.channel_id AND l.seq = t.last_seq) FROM chat_threads t`
 
 func scanChatThread(s rowScanner) (ChatThread, error) {
 	var t ChatThread
-	var updated, last dbTimestamp
-	err := s.Scan(&t.RootID, &t.ChannelID, &t.Replies, &t.LastSeq, &t.Done, &t.WaitsFor, &t.UpdatedBy, &updated, &t.Version, &last)
-	t.UpdatedAt, t.LastAt = updated.Time(), last.Time()
+	var updated, last, listed dbTimestamp
+	err := s.Scan(&t.RootID, &t.ChannelID, &t.Replies, &t.LastSeq, &t.Done, &t.WaitsFor, &t.UpdatedBy, &updated, &t.Version, &listed, &last)
+	t.UpdatedAt, t.LastAt, t.ListedAt = updated.Time(), last.Time(), listed.Time()
 	return t, err
 }
 
@@ -517,6 +519,9 @@ func setChatThreadTx(tx *sql.Tx, rootID, channelID, by string, to chatThreadChan
 		ON CONFLICT(root_id) DO UPDATE SET state = excluded.state, waits_for = excluded.waits_for,
 			updated_by = excluded.updated_by, updated_at = excluded.updated_at, version = excluded.version`,
 		rootID, channelID, state, to.waitsFor, by, dbTime(now), version)
+	if err == nil {
+		err = listChatThreadTx(tx, rootID)
+	}
 	if err != nil {
 		return err
 	}
@@ -664,6 +669,9 @@ func DeleteChatPost(id, by string) (*ChatPost, error) {
 				by, dbTime(now), version, p.Thread(), p.Seq); err != nil {
 				return err
 			}
+		}
+		if err := listChatThreadTx(tx, p.Thread()); err != nil {
+			return err
 		}
 		out, err = getChatPost(tx, id)
 		return err
@@ -1003,6 +1011,9 @@ func addChatPostTx(tx *sql.Tx, now time.Time, in NewChatPost) (post *ChatPost, c
 			VALUES (?, ?, 1, ?, ?, ?, ?)
 			ON CONFLICT(root_id) DO UPDATE SET replies = replies + 1, last_seq = excluded.last_seq, version = excluded.version`,
 			root, c.ID, c.LastSeq+1, in.Author, dbTime(now), c.Version+1); err != nil {
+			return post, created, err
+		}
+		if err := listChatThreadTx(tx, root); err != nil {
 			return post, created, err
 		}
 	}
