@@ -7,9 +7,9 @@ const at = (...owners) => ({ groups: [{ name: 'web', members: ['agt_a', 'agt_b']
 
 test('the crown is at the owners of the channel\'s group, as they are now', async (t) => {
   const harness = await createPreactHarness(t);
-  const { Crown, Owners } = await harness.importDashboardModule('js/chat-tab-owner.js');
+  const { Signs, Owners } = await harness.importDashboardModule('js/chat-tab-owner.js');
   let drawn = 0;
-  const Name = ({ id }) => { drawn += 1; return harness.html`<p><strong>${id}</strong> <${Crown} id=${id} /></p>`; };
+  const Name = ({ id }) => { drawn += 1; return harness.html`<p><strong>${id}</strong> <${Signs} id=${id} /></p>`; };
   const names = harness.html`<${Name} id="agt_a" /><${Name} id="agt_b" />`;
   const view = (snapshot, open = channel) => harness.html`<${Owners} snapshot=${snapshot} channel=${open}>${names}<//>`;
   const { container, rerender } = await harness.mount(view(at('agt_a')));
@@ -23,5 +23,12 @@ test('the crown is at the owners of the channel\'s group, as they are now', asyn
   assert.deepEqual(crowned(), [], 'none in a direct message');
   await rerender(view(at('agt_b'), null));
   assert.deepEqual(crowned(), []);
+  const shield = () => [...container.querySelectorAll('.chat-admin')].map((sign) => [sign.closest('p').querySelector('strong').textContent, sign.previousElementSibling.className, sign.title, sign.getAttribute('aria-label')]);
+  await rerender(view(at('agt_b'), { ...channel, admins: ['agt_b'] }));
+  assert.deepEqual(shield(), [['agt_b', 'chat-crown', 'Admin of bugs', 'Admin of bugs']], 'an owner who is an admin has both, the crown first');
+  await rerender(view(at('agt_b'), { ...channel, admins: ['agt_a'] }));
+  assert.deepEqual([crowned(), shield().map(([id]) => id)], [['agt_b'], ['agt_a']]);
+  await rerender(view(at('agt_b'), channel));
+  assert.deepEqual(shield(), []);
   assert.equal(drawn, 2, 'the rows themselves are not drawn again');
 });

@@ -876,3 +876,94 @@ test('a typed node/group is kept as typed even when a longer catalogue row match
   await harness.act(async () => { host.querySelector('#perm-edit-submit').click(); await Promise.resolve(); });
   assert.deepEqual(saved[0], { 'taskboard.read': { peer: ['bob/crew'] } }, 'the daemon resolves the label on save');
 });
+
+const CREATE = { slug: 'chat.channels.create', description: 'make a channel', member_implied: true, scope_dims: ['group', 'max'] };
+const limitRow = (host) => host.querySelector('.perm-row[data-slug="chat.channels.create"]');
+const limitField = (host) => host.querySelector('.perm-scope-dim[data-dim="max"] input');
+
+test('a limit is a number field in every editor, and is there again after saving', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { grantListToOverrides, grantOverridesToList, grantScopeLabel } = await harness.importDashboardModule('js/permission-grant-list.js');
+  const type = (field, value) => harness.act(() => { field.value = value; field.dispatchEvent(new harness.window.Event('input', { bubbles: true })); });
+  const save = (host) => harness.act(async () => { host.querySelector('#perm-edit-submit').click(); for (let i = 0; i < 20; i += 1) await Promise.resolve(); });
+  const stored = (scope) => ({
+    agent: [scopeSnapshot({ slugs: [CREATE], scopes: { [CREATE.slug]: scope } }), null],
+    group: [scopeSnapshot({ slugs: [CREATE] }), { mode: 'group', group: 'web', grants: [CREATE.slug], scopes: { [CREATE.slug]: scope } }],
+    'spawn profile and spawn dialog': [scopeSnapshot({ slugs: [CREATE] }), { mode: 'buffer', overrides: { [CREATE.slug]: { effect: 'grant', scope } } }],
+    role: [scopeSnapshot({ slugs: [CREATE] }), { mode: 'buffer', grantOnly: true, subject: 'role', label: 'lead', overrides: grantListToOverrides([{ slug: CREATE.slug, scope }]) }],
+  });
+  for (const where of Object.keys(stored({}))) {
+    const saved = [];
+    const actions = { ...noopActions, savePermissions: async (descriptor, selection, scopes) => { saved.push(scopes); } };
+    const open = (scope) => openEditor(harness, stored(scope)[where][0], actions, stored(scope)[where][1]);
+    let { host, mounted } = await open({ group: ['web'], max: ['5'] });
+    assert.match(limitRow(host).textContent, /at most 5/, where);
+    assert.doesNotMatch(limitRow(host).textContent, /max=/, where);
+    await harness.act(() => limitRow(host).querySelector('button.perm-scope-twisty').click());
+    assert.equal(limitField(host).value, '5', where);
+    for (const bad of ['0', '-1', 'three', '2, 3', '1.5']) {
+      await type(limitField(host), bad);
+      assert.equal(limitField(host).getAttribute('aria-invalid'), 'true', bad);
+      assert.doesNotMatch(limitRow(host).textContent, /at most/, 'no chip for a wrong number');
+      await save(host);
+    }
+    assert.deepEqual(saved, [], `${where}: nothing is saved without its limit`);
+    assert.match(host.ownerDocument.body.textContent, /must be a whole number from 1, or empty: chat\.channels\.create/);
+    await type(limitField(host), '3');
+    await save(host);
+    assert.deepEqual(saved, [{ [CREATE.slug]: { group: ['web'], max: ['3'] } }], where);
+    await mounted.unmount();
+    ({ host, mounted } = await open(saved[0][CREATE.slug]));
+    assert.match(limitRow(host).textContent, /at most 3/, `${where}, opened again`);
+    await harness.act(() => limitRow(host).querySelector('button.perm-scope-twisty').click());
+    await type(limitField(host), '');
+    await save(host);
+    assert.deepEqual(saved[1], { [CREATE.slug]: { group: ['web'] } }, `${where}: empty is no limit`);
+    await mounted.unmount();
+  }
+  const [grant] = grantOverridesToList({ [CREATE.slug]: { effect: 'grant', scope: { max: ['3'] } } });
+  assert.deepEqual(grant, { slug: CREATE.slug, scope: { max: ['3'] } });
+  assert.equal(grantScopeLabel(grant), 'at most 3');
+});
+
+test('a sudo grant carries the limit too', async (t) => {
+  const harness = await createPreactHarness(t);
+  const [{ createMessageAccessDialogState }, { MessageAccessDialogApp }] = await Promise.all([
+    harness.importDashboardModule('js/message-access-dialog-state.js'), harness.importDashboardModule('js/message-access-dialog-island.js')]);
+  const granted = [];
+  const state = createMessageAccessDialogState();
+  state.openSudoEditor({ agentID: 'agt_sender', label: 'sender' });
+  const host = harness.document.body.appendChild(harness.document.createElement('div'));
+  const snapshot = { ...scopeSnapshot({ slugs: [CREATE] }), permissions: { defaults: [], overrides: {}, scopes: {}, scope_dim_options: {} } };
+  const mounted = await harness.mount(harness.html`<${MessageAccessDialogApp} state=${state} actions=${{ ...noopActions, grantSudo: async (grant) => { granted.push(grant.scopes); } }} snapshot=${snapshot} confirmDiscard=${async () => true} />`, host);
+  const type = (value) => harness.act(() => { limitField(host).value = value; limitField(host).dispatchEvent(new harness.window.Event('input', { bubbles: true })); });
+  const save = () => harness.act(async () => { host.querySelector('#perm-edit-submit').click(); for (let i = 0; i < 20; i += 1) await Promise.resolve(); });
+  await harness.act(() => limitRow(host).querySelector('[data-effect="grant"]').click());
+  await harness.act(() => limitRow(host).querySelector('button.perm-scope-twisty').click());
+  await type('two');
+  await save();
+  assert.deepEqual(granted, []);
+  await type('2');
+  await save();
+  assert.deepEqual(granted, [{ [CREATE.slug]: { max: ['2'] } }]);
+  await mounted.unmount();
+});
+
+test('a member reads that the setting is the limit, and an unreadable grant is left as it is', async (t) => {
+  const harness = await createPreactHarness(t);
+  const member = scopeSnapshot({ slugs: [CREATE] });
+  member.agents[0].groups = ['web'];
+  member.permissions.overrides = {};
+  let { host, mounted } = await openEditor(harness, member, noopActions);
+  assert.match(limitRow(host).textContent, /at most 5 channels, unless the setting chat\.max_channels_per_agent/);
+  await harness.act(() => limitRow(host).querySelector('[data-effect="grant"]').click());
+  assert.doesNotMatch(limitRow(host).textContent, /max_channels_per_agent/, 'a grant takes its place');
+  await mounted.unmount();
+
+  const saved = [];
+  ({ host, mounted } = await openEditor(harness, scopeSnapshot({ slugs: [CREATE], unreadable: [CREATE.slug] }), { ...noopActions, savePermissions: async (descriptor, selection, scopes) => { saved.push(scopes); } }));
+  assert.equal(limitField(host), null);
+  await harness.act(async () => { host.querySelector('#perm-edit-submit').click(); await Promise.resolve(); });
+  assert.deepEqual(saved, [{}], 'its scope is not sent, so the daemon keeps it');
+  await mounted.unmount();
+});

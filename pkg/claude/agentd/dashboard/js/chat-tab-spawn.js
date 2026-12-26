@@ -1,6 +1,6 @@
 // chat-tab-spawn.js -- spawning an agent from a channel, with the dialog that Groups has.
 // An agent of the group is in its open channels by itself. In a private one it is not, so
-// it is invited as soon as it is in the group.
+// it is added as soon as it is in the group.
 
 import { groupMembers } from './message-access-dialog-model.js';
 
@@ -10,11 +10,11 @@ const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 // spawnFrom is what the dialog is told of the channel: a note to show, and what to do
 // with the new agent. It opens no terminal over the chat.
-export function spawnFrom({ channel, snapshot, invite, notify, wait = pause }) {
+export function spawnFrom({ channel, snapshot, add, notify, wait = pause }) {
   if (!channel.private) return { note: '', onSpawned: null };
-  const failed = (why) => notify(`The new agent was not invited to ${channel.name}${why ? `: ${why}` : ''}. Use “Invite agents…” there.`, true);
+  const failed = (why) => notify(`The new agent was not added to ${channel.name}${why ? `: ${why}` : ''}. Use “Add agents…” there.`, true);
   return {
-    note: `${channel.name} is private: the agent is invited to it once it runs. One that you queue is not.`,
+    note: `${channel.name} is private: the agent is added to it once it runs. One that you queue is not.`,
     async onSpawned(answer) {
       const id = answer?.agent_id;
       if (!id) { failed('it does not run yet'); return; }
@@ -22,7 +22,7 @@ export function spawnFrom({ channel, snapshot, invite, notify, wait = pause }) {
       for (let tries = 0; tries < TRIES; tries += 1) {
         if (groupMembers(snapshot(), channel.group).some((member) => member.agent_id === id)) {
           try {
-            await invite(channel, id);
+            await add(channel, id);
             return;
           } catch (error) {
             why = error.message;

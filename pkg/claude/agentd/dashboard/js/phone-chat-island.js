@@ -18,7 +18,7 @@ import { ChannelPane, ThreadNews, ThreadPane, channelFacts } from './chat-tab-pa
 import { everywhere, SearchPane, searchItem } from './chat-tab-search.js';
 import { AgentsContext, agentsById } from './chat-tab-agents.js';
 import { createFinder } from './chat-tab-jump.js';
-import { useMembers, writersOf } from './chat-tab-members.js';
+import { useChannelMembers, writersOf } from './chat-tab-members.js';
 import { WaitingPane } from './chat-tab-waiting.js';
 import { ThreadsPane } from './chat-tab-threads.js';
 import { useChatWriting } from './chat-tab-writing.js';
@@ -71,7 +71,7 @@ function AgentLine({ channel, writing, onThread }) {
 function ChannelScreen({ state, channel, feed, snapshot, online, writing, active, covered, onThread, onAbout, onCard }) {
   usePhonePage({
     title: channel ? `${isDirect(channel) ? '' : channel.private ? '🔒 ' : '# '}${channel.name}` : '',
-    sub: channel ? channelFacts(channel, snapshot.value) : '',
+    sub: channel ? channelFacts(channel, snapshot.value, writing.about) : '',
     // What a hit opened is under the search, and what the threads opened under them.
     onBack: () => {
       const via = state.via.peek();
@@ -166,19 +166,19 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
   const under = [CHAT_WAITING, CHAT_THREADS, CHAT_SEARCH].includes(state.page.value);
   const { opened, online, boxes, writing: shared } = useChatWriting({ state, snapshot, actions, drafts, nameOf: finder?.nameOf });
   const agents = useMemo(() => agentsById(snapshot.value), [snapshot.value]);
-  const inChannel = useMembers({ channel: opened, snapshot: snapshot.value, load: actions.members, at: actions.membersAt?.value });
+  const { members: inChannel, ready } = useChannelMembers({ channel: opened, snapshot: snapshot.value, load: actions.members, at: actions.membersAt?.value });
   const threadView = threadFeed?.view.value;
   const inThread = useMemo(() => (threadView ? writersOf([threadView.first, ...threadView.posts]) : []), [threadView]);
   const menu = agentMenuOpener();
   const names = useNames({ listed: state.list.value.channels, channels: everywhere(state.list.value.channels, finder?.channels.value), group: opened?.group, load: finder?.load, feeds: [feed, threadFeed] });
   const toChannel = useMemo(() => channelClicks((id) => state.show({ channel: id })), []);
   // The line under the field is only read here: who is there opens with ⓘ.
-  const writing = { ...shared, phone: true, snapshot, names, people: peopleHere(inChannel, snapshot.value, boxes), actions: { ...actions, ...(menu ? { agentMenu: menu } : {}) }, about: inChannel.map(({ id }) => id) };
+  const writing = { ...shared, phone: true, snapshot, names, people: peopleHere(inChannel, snapshot.value, boxes, { channel: opened, ready }), actions: { ...actions, ...(menu ? { agentMenu: menu } : {}) }, about: inChannel.map(({ id }) => id) };
   // A thread can be there before its channel is: it says itself where it is (place).
-  const about = (those = null, place = opened) => openChannelSheet({ channel: place, snapshot, boxes, posts: feed?.view.peek().posts, inThread: those, actions: writing.actions, onOpen: open, onThreads: (item) => state.show({ page: CHAT_THREADS, item, again: true }) });
+  const about = (those = null, place = opened) => openChannelSheet({ channel: place, now: state.channel, snapshot, boxes, posts: feed?.view.peek().posts, inThread: those, actions: writing.actions, onOpen: open, onThreads: (item) => state.show({ page: CHAT_THREADS, item, again: true }) });
   const open = (id) => state.show({ channel: id });
   const known = state.list.value.channels;
-  const showCard = (of) => openCardSheet({ of, snapshot, boxes, actions: writing.actions, current: opened, onOpen: open, onThreads: (item) => state.show({ page: CHAT_THREADS, item, again: true }) });
+  const showCard = (of) => openCardSheet({ of, snapshot, boxes, actions: writing.actions, current: opened, members: inChannel, onOpen: open, onThreads: (item) => state.show({ page: CHAT_THREADS, item, again: true }) });
   const latest = useRef(null);
   latest.current = (from) => {
     const of = cardOf(from, opened ? [opened, ...known] : known);

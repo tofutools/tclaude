@@ -63,6 +63,8 @@ body.has-chat #tab-chat.active,
 .chat-invite-list { display: flex; flex-direction: column; gap: 6px; max-height: 320px; margin-top: 10px; overflow-y: auto; }
 .chat-invite-list h3 { margin: 8px 0 2px; }
 .chat-invite-list small { color: var(--ui-muted); }
+.chat-how { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+.chat-how .ui-seg { flex: none; }
 .chat-tab .chat-invite { margin-left: auto; }
 .chat-tab .chat-head .chat-invite ~ .chat-close { margin-left: 0; }
 .chat-spawn .spawn-ico { display: block; height: 1lh; }
@@ -155,6 +157,10 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 .chat-post-head { display: flex; align-items: baseline; gap: 8px; }
 .chat-author { min-width: 0; overflow-wrap: anywhere; color: var(--ui-text-strong); font-weight: 600; }
 .chat-crown { flex: none; font-size: .85em; line-height: 1; }
+.chat-admin { display: inline-flex; flex: none; width: 13px; height: 13px; color: var(--ui-focus); vertical-align: -2px; }
+.chat-admin svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linejoin: round; }
+:is(.chat-post-head, .chat-names li) > .chat-admin { align-self: center; }
+:is(.chat-member-name, .chat-card-name) .chat-crown + .chat-admin { margin-left: 4px; }
 .chat-time { color: var(--ui-muted); font-size: 12px; }
 .chat-post-follows > .chat-time { visibility: hidden; justify-self: end; font-size: 10px; line-height: 21px; white-space: nowrap; }
 .chat-post-follows:hover > .chat-time { visibility: visible; }
@@ -225,6 +231,9 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 .chat-textarea .ui-textarea:focus { outline: none; box-shadow: none; }
 .chat-offline { color: var(--ui-muted); font-size: 12.5px; }
 .chat-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; padding: 5px 5px 5px 10px; border-left: 3px solid var(--chat-line); color: var(--ui-muted); font-size: 12.5px; }
+.chat-absent { border-left-color: var(--ui-focus); }
+.chat-absent b { color: var(--ui-text); font-weight: 600; }
+.chat-absent-only { display: block; margin-top: 3px; color: var(--ui-muted); font-size: 11.5px; }
 .chat-mailbox, .chat-last, .chat-mailbox-facts { color: var(--ui-muted); font-size: 11.5px; font-weight: normal; }
 .chat-head:has(.chat-mailbox-facts) { flex-wrap: wrap; }
 .chat-mailbox-facts { flex: 1 0 100%; order: 1; }
@@ -241,6 +250,8 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 }
 .chat-names li { display: flex; gap: 8px; align-items: baseline; padding: 4px 8px; border-radius: 4px; cursor: pointer; }
 .chat-names li[aria-selected="true"] { background: var(--ui-menu-hover); color: var(--ui-text-strong); }
+.chat-names li.chat-names-away { margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--chat-line); border-radius: 0; cursor: default; }
+.chat-names li.chat-names-away:first-child { margin-top: 0; padding-top: 4px; border-top: 0; }
 .chat-names-name { flex: none; max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-names-sign { width: 1.2em; color: var(--ui-muted); text-align: center; }
 .chat-names li > :first-child { flex: none; min-width: 9px; }
@@ -285,7 +296,10 @@ button.chat-activity:hover { color: var(--ui-text); }
 .chat-member-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-member-name strong { font-weight: 500; }
 /* The crown stays in sight behind a long name. */
-.chat-member-name strong:has(+ .chat-crown) { display: inline-block; max-width: calc(100% - 3.5em); overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.chat-member-name strong:has(+ .chat-crown + .chat-admin) { max-width: calc(100% - 5em); }
+.chat-member-name strong:has(+ :is(.chat-crown, .chat-admin)) { display: inline-block; max-width: calc(100% - 3.5em); overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.chat-member-pending { display: flex; align-items: baseline; gap: 8px; padding: 5px 8px; }
+.chat-member-pending .ui-btn { flex: none; align-self: center; }
 .chat-member small { color: var(--ui-muted); font-size: 11.5px; }
 .chat-member-does { display: block; overflow: hidden; text-overflow: ellipsis; }
 .chat-member-acts { display: flex; flex-wrap: wrap; gap: 5px; padding: 4px 8px 8px 27px; }

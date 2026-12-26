@@ -18,8 +18,10 @@ const START_MS = 60000;
 const SHOWN = 3;
 
 // offlineText is the line at the field, "" for none.
-export function offlineText(wakes, written) {
+// absent are those whom the text names and who are not in the channel.
+export function offlineText(wakes, written, absent = []) {
   if (!wakes) return '';
+  if (!wakes.length && absent.length) return absent.length === 1 ? `${absent[0].name} is not in this channel and is not told.` : 'None of those you name is in this channel. They are not told.';
   if (!wakes.length) return written ? 'Nobody is notified of this. Name somebody with @.' : '';
   if (wakes.some((agent) => agent.online)) return '';
   return wakes.length === 1 ? `${wakes[0].name} is offline and gets this when it starts.` : 'Nobody who would be notified is online.';
@@ -28,7 +30,8 @@ export function offlineText(wakes, written) {
 // createOffline keeps the answers by field (chat-tab-drafts.js's `at`), and the
 // offers by post. start(agent) starts one and throws when that fails.
 export function createOffline({ wakes, start, now = Date.now }) {
-  const known = signal({});
+  const known = signal({}); // by field, whom a post would reach
+  const missing = signal({}); // by field, whom it names that is not there
   const offers = signal([]); // { post, place, agents }
   const starting = signal({}); // agent id → { since } or { error }
   const asked = new Set(); // place and agent that were offered, until the agent is online
@@ -41,6 +44,7 @@ export function createOffline({ wakes, start, now = Date.now }) {
   };
   return {
     known,
+    missing,
     offers,
     starting,
     async ask(at, what) {
@@ -48,7 +52,9 @@ export function createOffline({ wakes, start, now = Date.now }) {
       asks.set(at, mine);
       const answer = await wakes(what).catch(() => null);
       // What fails leaves the line as it is, until something changes.
-      if (answer?.wakes && mine === asks.get(at)) known.value = { ...known.peek(), [at]: answer.wakes };
+      if (!answer?.wakes || mine !== asks.get(at)) return;
+      known.value = { ...known.peek(), [at]: answer.wakes };
+      missing.value = { ...missing.peek(), [at]: answer.absent || [] };
     },
     wasAsked: (at) => asks.has(at),
     // sent takes the answer to a post: who does not get it now, and can be started.
@@ -139,6 +145,6 @@ export function OfflineLine({ at, channel, thread, draft, offline, online, versi
     const timer = setTimeout(ask, ASK_MS);
     return () => clearTimeout(timer);
   }, [at, channel, thread, text, draft.ask, who, version, shown]);
-  const line = offlineText(offline.known.value[at], !!draft.text.trim());
+  const line = offlineText(offline.known.value[at], !!draft.text.trim(), offline.missing.value[at]);
   return line ? html`<div class="chat-offline" role="status">○ ${line}</div>` : null;
 }

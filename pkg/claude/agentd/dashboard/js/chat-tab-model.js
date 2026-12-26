@@ -390,6 +390,8 @@ export function nameQuery(text, caret) {
 const EVERYBODY = { id: 'channel', name: 'channel', hint: 'everybody in the channel' };
 // So many are in the list; it scrolls.
 const NAME_ROWS = 50;
+// So many of those who are not in the channel, before anything is typed.
+const AWAY_ROWS = 3;
 // Names that mean somebody else in a post, or that it cannot be written with.
 const notWritten = (name) => /^(operator|channel)$/i.test(name) || !/^\p{L}/u.test(name);
 
@@ -415,15 +417,21 @@ const ranked = (rows, order) => rows.filter(({ fit }) => fit >= 0).sort((a, b) =
 // mentionChoices are the people whose name, role or id fits what was typed. Among equals
 // who wrote here or was named lately (ids, the latest first) goes before who is online.
 // An agent goes by its id when another one has its name too, or the name cannot be used.
-export function mentionChoices(people, query = '', lately = []) {
+// Those who are not in the channel (away) come after all others, and few until one types.
+export function mentionChoices(all, query = '', lately = []) {
   const typed = query.toLowerCase();
+  const people = all.filter(({ away }) => !away);
   const count = new Map();
   for (const { name } of people) count.set(name.toLowerCase(), (count.get(name.toLowerCase()) || 0) + 1);
   const late = (person) => (lately.indexOf(person.id) + 1 || Infinity);
-  return ranked([...people, EVERYBODY].map((of) => ({ of, fit: personFit(of, typed) })),
-    (a, b) => (a === EVERYBODY) - (b === EVERYBODY) || (late(a) === late(b) ? 0 : late(a) - late(b)) || (b.online === true) - (a.online === true) || a.name.localeCompare(b.name))
+  const others = all.filter(({ away }) => away);
+  const elsewhere = new Map(count);
+  for (const { name } of others) elsewhere.set(name.toLowerCase(), (elsewhere.get(name.toLowerCase()) || 0) + 1);
+  const rank = (those) => ranked(those.map((of) => ({ of, fit: personFit(of, typed) })),
+    (a, b) => (a === EVERYBODY) - (b === EVERYBODY) || (late(a) === late(b) ? 0 : late(a) - late(b)) || (b.online === true) - (a.online === true) || a.name.localeCompare(b.name));
+  return [...rank([...people, EVERYBODY]), ...rank(others).slice(0, typed ? undefined : AWAY_ROWS)]
     .map((person) => {
-      const shared = person !== EVERYBODY && (count.get(person.name.toLowerCase()) > 1 || notWritten(person.name));
+      const shared = person !== EVERYBODY && ((person.away ? elsewhere : count).get(person.name.toLowerCase()) > 1 || notWritten(person.name));
       return { ...person, text: `@${shared ? person.id : person.name}`, hint: person.hint || (shared ? person.id : '') };
     });
 }
@@ -443,13 +451,14 @@ export function channelChoices(channels, group = '', query = '') {
       text: `#${channel.group === group && alone(channel.name) ? channel.name : full(channel)}` }));
 }
 
-// nameIsWhole says that the first choice is what stands there already: its text, its id, a
+// nameIsWhole says that what stands there already is the text of a choice, or of the first one its id, a
 // channel's name with the group, or its name when no other one has it. Enter is for sending then.
 export function nameIsWhole(choices, query) {
   const typed = query.toLowerCase();
   if (!typed || !choices.length) return false;
-  const [{ text, id, full = '' }] = choices;
-  return [text.slice(1), id, full].some((one) => one.toLowerCase() === typed) || (choices[0].name.toLowerCase() === typed && choices[1]?.name.toLowerCase() !== typed);
+  const [{ id, full = '' }] = choices;
+  if (choices.some((choice) => choice.text.slice(1).toLowerCase() === typed)) return true;
+  return [id, full].some((one) => one.toLowerCase() === typed) || (choices[0].name.toLowerCase() === typed && choices[1]?.name.toLowerCase() !== typed);
 }
 
 // putMention writes the chosen name where it was being typed.
