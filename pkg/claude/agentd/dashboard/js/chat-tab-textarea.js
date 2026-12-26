@@ -162,15 +162,20 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
   const host = useRef(null);
   const composing = useRef(false);
   const from = useRef(null);
+  // What the one that goes has is read here, right before it does: the focus can come to it
+  // after the other was asked for.
+  const stands = useRef(drawn);
+  if (stands.current !== drawn) {
+    stands.current = drawn;
+    const box = input.current;
+    const element = box.element || box;
+    from.current = { from: box.selectionStart, to: box.selectionEnd, focused: element.ownerDocument.activeElement === element };
+  }
   useEffect(() => {
     if (rich === drawn) return undefined;
     let live = true;
     const take = () => {
-      const box = input.current;
-      if (!live || !box) return;
-      const element = box.element || box;
-      from.current = { from: box.selectionStart, to: box.selectionEnd, focused: element.ownerDocument.activeElement === element };
-      setDrawn(rich);
+      if (live && input.current) setDrawn(rich);
     };
     if (!rich) { take(); return undefined; }
     // Not in the middle of a letter that is being put together.
