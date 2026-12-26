@@ -574,7 +574,9 @@ an amber number in the list: new posts that name you, and threads that wait for 
 new question is both, and counts once.
 
 - A post's **Thread** button, or the line under it that counts the replies, opens
-  its thread. Esc closes it.
+  its thread. Esc closes it. With Config → **Chat** → **Click a post to open its thread**
+  a click anywhere on a post in a channel does too. Links, buttons, names, files and
+  options keep their own click, and marking text or double-clicking a word opens nothing.
 - A question can have options: click one to pick it. For about five seconds **Undo** is
   beside it, then it is sent as your answer in the thread; leaving the page sends it at
   once. Until the thread is done you can pick another one, and the answer says what it was
@@ -699,6 +701,8 @@ look at another channel, until the page is reloaded.
   has its status, role and what it does.
 - **#** offers the channels that you can read, those of this group first. In a post the
   name is a [link](#linking-a-channel) to the channel.
+- While names are offered, **Enter** or **Tab** takes the marked one, ↑ and ↓ mark another and
+  **Escape** closes the list. The next Enter sends.
 - **＋ File** attaches pictures and other files, with a text or without. You can
   also paste them, or drop them on the channel or the thread. At most 8 for one
   post, 25 MiB each. Pictures show in the post; click one to see it large.

@@ -46,7 +46,7 @@ span.chat-tree-fold { cursor: default; }
   color: var(--ui-muted); text-decoration: none;
 }
 .chat-channel:hover { background: var(--ui-bg); }
-.chat-channel-new, .chat-channel-waiting { color: var(--ui-text-strong); font-weight: 600; }
+.chat-channel-new { color: var(--ui-text-strong); font-weight: 600; }
 .chat-channel .ui-badge { flex: none; align-self: center; margin-left: auto; }
 .chat-channel[aria-current="page"] { background: var(--ui-menu-hover); color: var(--ui-text-strong); }
 .chat-channel:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
@@ -163,6 +163,8 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 .chat-post-follows { padding-top: 1px; padding-bottom: 1px; }
 .chat-post:hover, .chat-post:focus-within { background: color-mix(in srgb, var(--ui-bg) 45%, transparent); }
 .chat-post-open { background: color-mix(in srgb, var(--ui-menu-hover) 40%, transparent); }
+.chat-tab[data-click-opens]:not(:has(.chat-edit)) .chat-post-opens { cursor: pointer; }
+.chat-post-opens :is(.chat-offer, .chat-choices, .chat-file, .file-link, details, video, audio) { cursor: auto; }
 .chat-post-head { display: flex; align-items: baseline; gap: 8px; }
 .chat-author { min-width: 0; overflow-wrap: anywhere; color: var(--ui-text-strong); font-weight: 600; }
 .chat-crown { flex: none; font-size: .85em; line-height: 1; }
