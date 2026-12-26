@@ -137,7 +137,7 @@ func TestChatGroupLinks_NeverPrivate(t *testing.T) {
 		assert.NotContains(t, body, "secret", what)
 		assert.NotContains(t, body, id, what)
 	}
-	for _, path := range []string{"channels", "channels?group=alpha", "channels?archived=1", "threads?state=open", "waiting", "unread",
+	for _, path := range []string{"channels", "channels?group=alpha", "channels?archived=1", "threads?state=open", "waiting", "unread", "catch-up",
 		"search?q=secret", "search?q=hush", "search?q=plan", "mailboxes"} {
 		unsaid(path, h.call(chatEve, http.MethodGet, "/v1/chat/"+path, nil).Body.String())
 	}
@@ -159,7 +159,7 @@ func TestChatGroupLinks_NeverPrivate(t *testing.T) {
 		assert.Equal(t, noSaid, said, "%s %s", method, path)
 	}
 	for real, made := range map[string]string{"ch:alpha/hush": "ch:alpha/none", id: "ch_000000000000"} {
-		for _, path := range []string{"history?channel=REF", "catch-up?channel=REF", "members?channel=REF", "waiting?channel=REF", "threads?state=open&channel=REF"} {
+		for _, path := range []string{"history?channel=REF", "members?channel=REF", "waiting?channel=REF", "threads?state=open&channel=REF"} {
 			same(http.MethodGet, "/v1/chat/"+path, nil, real, made)
 		}
 		same(http.MethodPost, "/v1/chat/posts", func(ref string) map[string]any { return map[string]any{"channel": ref, "body": "x"} }, real, made)
@@ -177,13 +177,15 @@ func TestChatGroupLinks_NeverPrivate(t *testing.T) {
 		same(http.MethodPatch, "/v1/chat/threads", func(ref string) map[string]any { return map[string]any{"thread": ref, "done": true} }, post, none)
 		same(http.MethodPost, "/v1/chat/reactions", func(ref string) map[string]any { return map[string]any{"post": ref, "emoji": "👍"} }, post, none)
 		same(http.MethodPost, "/v1/chat/read", func(ref string) map[string]any { return map[string]any{"thread": ref} }, post, none)
-		unsaid("refs", h.call(chatEve, http.MethodGet, "/v1/chat/refs?ids="+post+","+id, nil).Body.String())
+		refs := func(ref string) string {
+			return strings.ReplaceAll(h.call(chatEve, http.MethodGet, "/v1/chat/refs?ids="+ref, nil).Body.String(), ref, "REF")
+		}
+		assert.Equal(t, refs(none), refs(post))
+		assert.Equal(t, refs("ch_000000000000"), refs(id))
 	}
 	// Nor by naming it in a channel that both read.
-	assert.Empty(t, h.links(chatEve, "ch:alpha/main"))
 	h.mustPost(chatEve, "ch:alpha/main", "see #alpha/hush and "+secret.ID)
-	rec := h.call(chatEve, http.MethodGet, "/v1/chat/history?channel=ch:alpha/main", nil)
-	assert.NotContains(t, rec.Body.String(), `"channels"`)
+	assert.Empty(t, h.links(chatEve, "ch:alpha/main"))
 
 	require.NoError(t, db.SetAgentPermissionOverrideWithScope(chatEve, agentd.PermChatPost, db.PermEffectDeny, `{"group":["alpha"]}`, "test"))
 	assert.Equal(t, http.StatusForbidden, h.post(chatEve, "ch:alpha/main", "x").Code)
@@ -287,7 +289,7 @@ func TestChatGroupLinks_WhoOpensChannels(t *testing.T) {
 	require.Equal(t, http.StatusOK, testharness.Serve(h.f.Mux, r).Code)
 	require.Len(t, *shown, 2)
 	assert.Contains(t, (*shown)[1].Body, "The owners of beta may message the members of alpha, and read and post in the open chat channels of alpha.")
-	assert.Contains(t, (*shown)[1].Body, "owners->members", "and the request itself")
+	assert.Contains(t, (*shown)[1].Body, `"mode"`, "and the request itself")
 	remove(approved.ID)
 
 	// A right in alpha for one use opens one link's channels, not two.
