@@ -108,7 +108,7 @@ export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, open
         ${onThreads && channel.version > 0 && html`<${ThreadsButton} channel=${channel} onThreads=${onThreads} />`}
         ${filter && channel.version > 0 && html`<${FilterButton} ...${filter} hidden=${counts?.hidden_new} open=${filter.open || rowStays(filter.item)} />`}
         <${MembersButton} writing=${writing} />
-        ${!isDirect(channel) && onManage && html`<${ChannelMenu} channel=${channel} snapshot=${snapshot} actions=${writing.actions} onManage=${onManage} />`}`}
+        ${(!isDirect(channel) || (directWith(channel.address) && channel.version > 0)) && onManage && html`<${ChannelMenu} channel=${channel} snapshot=${snapshot} actions=${writing.actions} onManage=${onManage} />`}`}
     </div>
     <${NotAdded} channel=${channel} actions=${writing.actions} />
     ${channel?.description && html`<p class="chat-description">${channel.description}</p>`}

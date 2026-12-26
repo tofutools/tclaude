@@ -58,6 +58,7 @@ var chatRoutes = []struct {
 	{"GET /v1/chat/mutes", handleChatMutes},
 	{"POST /v1/chat/mutes", handleChatMute},
 	{"DELETE /v1/chat/mutes", handleChatUnmute},
+	{"POST /v1/chat/direct", handleChatDirectList},
 	{"GET /v1/chat/unread", handleChatUnread},
 	{"POST /v1/chat/wakes", handleChatWakes},
 	{"GET /v1/chat/mailboxes", handleChatMailboxes},
@@ -112,6 +113,11 @@ type chatChannelJSON struct {
 	Unread  *chatUnreadJSON `json:"unread,omitempty"`
 	// Mute is there while the operator has the whole channel muted.
 	Mute *chatMuteJSON `json:"mute,omitempty"`
+	// Closed, RecentAt and Waits are at the operator's own direct messages: it is closed in the
+	// list, when it was used last, and that something in it waits for them (chat_direct_list.go).
+	Closed   bool   `json:"closed,omitempty"`
+	RecentAt string `json:"recent_at,omitempty"`
+	Waits    bool   `json:"waits,omitempty"`
 }
 
 func chatChannelView(c *db.ChatChannel, by chatCaller) chatChannelJSON {

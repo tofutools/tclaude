@@ -8,6 +8,7 @@ import htm from 'htm';
 import { AsyncLoadState } from './async-load-state.js';
 import { useChannelMembers } from './chat-tab-members.js';
 import { canWrite, isDirect } from './chat-tab-model.js';
+import { closeItems } from './chat-tab-direct.js';
 import { muteItems } from './chat-tab-mute.js';
 import { STEWARD, stewardNow } from './chat-tab-who.js';
 import { groupMembers } from './message-access-dialog-model.js';
@@ -47,6 +48,7 @@ export function channelItems({ channel, snapshot, actions, onManage }) {
     can.reopen && { key: 'reopen', label: 'Open it again', run: () => actions.reopen(channel) },
     ...muteItems({ channel, actions, onMute: () => onManage('mute') }),
     can.leave && { key: 'leave', label: 'Leave', run: () => actions.leave(channel) },
+    ...closeItems({ channel, actions }),
   ].filter(Boolean);
 }
 

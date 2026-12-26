@@ -78,6 +78,7 @@ var chatBase = chatSeqBefore(`c.id`, `(CASE WHEN c.kind <> 'direct' THEN COALESC
 // fresh. Of what the operator muted (chat_mutes.go) nothing is, and only what names or asks
 // the operator themselves is named. m.muted stands alone, so that SQLite does not go through
 // the posts of a muted channel, which pile up.
+// Nothing is in a direct message that they closed (chat_direct_list.go).
 // Nothing in a thread that is done is fresh or named for the operator: quiet has what they
 // have not seen there, in a thread that they opened before or that is for them.
 var chatUnreadRows = `WITH RECURSIVE ` + chatMutedGroups + `, marks AS (
@@ -86,7 +87,7 @@ var chatUnreadRows = `WITH RECURSIVE ` + chatMutedGroups + `, marks AS (
 		LEFT JOIN chat_read r ON r.participant = ?1 AND r.channel_id = c.id AND r.root_id = ''
 		LEFT JOIN agent_groups g ON g.id = c.group_id
 		WHERE (?2 = '' OR c.id IN (SELECT value FROM json_each(NULLIF(?2, '')))) AND (?3 = 0 OR c.group_id = ?3) AND c.archived_at IS NULL AND g.archived_at IS NULL
-		AND CASE c.kind WHEN 'direct' THEN EXISTS (SELECT 1 FROM chat_members m WHERE m.channel_id = c.id AND m.participant = ?1)
+		AND CASE c.kind WHEN 'direct' THEN EXISTS (SELECT 1 FROM chat_members m WHERE m.channel_id = c.id AND m.participant = ?1) AND NOT ` + chatIsClosed + `
 			ELSE (g.id IS NOT NULL OR c.ungrouped = 1) AND COALESCE(r.follows, 0) <> -1
 				AND (?1 <> '` + ChatOperator + `' OR c.private = 0 OR EXISTS (SELECT 1 FROM chat_members m WHERE m.channel_id = c.id AND m.participant = ?1)) END)
 	), names AS (

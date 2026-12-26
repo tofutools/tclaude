@@ -36,7 +36,7 @@ test('the chat is off without its key, and turning it off again takes the key aw
 });
 
 test('the limits: empty is the default, none for an agent is a number, and no other key is lost', async (t) => {
-  const config = { features: { chat: true, taskboard: false }, chat: { max_channels: 30, max_channels_per_agent: 0, click_opens_thread: false, format_on_phone: true, undo_seconds: 0, smileys: false, later: 1 } };
+  const config = { features: { chat: true, taskboard: false }, chat: { max_channels: 30, max_channels_per_agent: 0, click_opens_thread: false, format_on_phone: true, undo_seconds: 0, direct_shown: 0, smileys: false, later: 1 } };
   const { el, saved } = await mountConfig(t, config);
   assert.equal(el('feature-chat').checked, true);
   assert.deepEqual([el('chat-max-channels').value, el('chat-max-channels-per-agent').value], ['30', '0']);
@@ -48,10 +48,12 @@ test('the limits: empty is the default, none for an agent is a number, and no ot
   el('chat-format-on-phone').checked = false;
   assert.equal(el('chat-undo-seconds').value, '0');
   el('chat-undo-seconds').value = '';
+  assert.equal(el('chat-direct-shown').value, '0');
+  el('chat-direct-shown').value = '';
   el('chat-max-channels').value = '';
   el('chat-max-channels-per-agent').value = '';
   assert.deepEqual(saved().chat, { later: 1 });
-  for (const [id, wrong, says] of [['chat-undo-seconds', '31', /Chat: Time to undo must be a whole number from 0 to 30, or empty/], ['chat-max-channels', '0', /Chat: Channels per group must be a whole number from 1/], ['chat-max-channels-per-agent', '2.5', /Chat: Channels per agent must be a whole number from 0/]]) {
+  for (const [id, wrong, says] of [['chat-undo-seconds', '31', /Chat: Time to undo must be a whole number from 0 to 30, or empty/], ['chat-direct-shown', '-1', /Chat: Direct messages in the list must be a whole number from 0/], ['chat-max-channels', '0', /Chat: Channels per group must be a whole number from 1/], ['chat-max-channels-per-agent', '2.5', /Chat: Channels per agent must be a whole number from 0/]]) {
     el(id).value = wrong;
     assert.throws(saved, says);
     el(id).value = '';
