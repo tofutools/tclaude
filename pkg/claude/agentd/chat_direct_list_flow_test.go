@@ -19,8 +19,8 @@ type chatDirectRow struct {
 	Unread        *struct{ Posts, Named int }
 }
 
-// direct is the row of the operator's direct message with the agent.
-func (h *chatFlow) direct(agent string) chatDirectRow {
+// directRow is the row of the operator's direct message with the agent.
+func (h *chatFlow) directRow(agent string) chatDirectRow {
 	h.t.Helper()
 	rec := h.call("", http.MethodGet, "/v1/chat/channels", nil)
 	var out struct{ Channels []chatDirectRow }
@@ -44,32 +44,32 @@ func (h *chatFlow) directList(body map[string]any) int {
 func TestChatDirectList_CloseAndBack(t *testing.T) {
 	h := newChatFlow(t)
 	h.mustPost(chatAnn, "dm:operator", "done with it")
-	row := h.direct(chatAnn)
+	row := h.directRow(chatAnn)
 	require.NotNil(t, row.Unread)
 	assert.False(t, row.Closed)
 	assert.NotEmpty(t, row.RecentAt)
 	assert.Equal(t, 1, h.marks().ForYou)
 
 	require.Equal(t, http.StatusOK, h.directList(map[string]any{"channel": row.ID, "closed": true, "seq": row.LastSeq}))
-	shut := h.direct(chatAnn)
+	shut := h.directRow(chatAnn)
 	assert.True(t, shut.Closed)
 	assert.Nil(t, shut.Unread)
 	assert.Zero(t, h.marks().ForYou, "no number without a row that it is of")
 
 	require.Equal(t, http.StatusOK, h.directList(map[string]any{"channel": "dm:" + chatAnn}))
-	back := h.direct(chatAnn)
+	back := h.directRow(chatAnn)
 	assert.False(t, back.Closed)
 	assert.Equal(t, row.Unread, back.Unread, "closing read nothing")
 
 	require.Equal(t, http.StatusOK, h.directList(map[string]any{"channel": row.ID, "closed": true}))
 	h.mustPost(chatAnn, "dm:operator", "one more thing")
-	back = h.direct(chatAnn)
+	back = h.directRow(chatAnn)
 	assert.False(t, back.Closed)
 	require.NotNil(t, back.Unread)
 	assert.Equal(t, 2, back.Unread.Posts)
 
 	require.Equal(t, http.StatusOK, h.directList(map[string]any{"channel": row.ID, "closed": true, "seq": row.LastSeq}))
-	assert.False(t, h.direct(chatAnn).Closed, "a post that the page did not know of yet still shows")
+	assert.False(t, h.directRow(chatAnn).Closed, "a post that the page did not know of yet still shows")
 }
 
 // Scenario: a question waits in a direct message that is closed. It still waits for the
@@ -77,10 +77,10 @@ func TestChatDirectList_CloseAndBack(t *testing.T) {
 func TestChatDirectList_WhatWaits(t *testing.T) {
 	h := newChatFlow(t)
 	h.send(chatAnn, map[string]any{"channel": "dm:operator", "body": "which?", "ask": "operator"})
-	row := h.direct(chatAnn)
+	row := h.directRow(chatAnn)
 	assert.True(t, row.Waits)
 	require.Equal(t, http.StatusOK, h.directList(map[string]any{"channel": row.ID, "closed": true}))
-	assert.True(t, h.direct(chatAnn).Closed)
+	assert.True(t, h.directRow(chatAnn).Closed)
 	assert.Equal(t, 1, h.marks().Waiting)
 }
 
@@ -99,7 +99,7 @@ func TestChatDirectList_OnlyTheOperatorsOwn(t *testing.T) {
 		}
 	}
 	require.NotEmpty(t, between)
-	id := h.direct(chatAnn).ID
+	id := h.directRow(chatAnn).ID
 	assert.Equal(t, http.StatusForbidden, h.call(chatAnn, http.MethodPost, "/v1/chat/direct", map[string]any{"channel": id, "closed": true}).Code)
 	assert.Equal(t, http.StatusBadRequest, h.directList(map[string]any{"channel": "ch:alpha/main", "closed": true}))
 	assert.Equal(t, http.StatusBadRequest, h.directList(map[string]any{"channel": between, "closed": true}))
