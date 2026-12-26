@@ -1007,7 +1007,7 @@ its board, to the channel; an agent opens its card. Point at a post or a task to
 on a phone, hold it. What changes, such as a task's column, changes in the text too.
 
 An id or link that stands alone on a line has a preview under the post, three at most. **✕**
-closes one, in this browser.
+closes one for good.
 
 To write one, type `[[` and some words, and pick a task or thread; or paste its id or its
 link. An id that stays bare is not there, or not for you to see.

@@ -106,3 +106,20 @@ test('Enter after [[ takes nothing that was found for other words', async (t) =>
   await enter();
   assert.match(value, /^tk_22222222/);
 });
+
+test('a preview that was closed stays closed after a reload, by the dashboard’s own store', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { RefPreviews, RefsContext } = await harness.importDashboardModule('js/chat-tab-refs.js');
+  const { dashPrefs } = await harness.importDashboardModule('js/prefs.js');
+  const thing = { id: POST, kind: 'post', body: 'The teal one.', author: 'operator', channel: 'ch_1', created_at: '2026-12-26T10:00:00Z' };
+  const context = { refs: { want() {}, things: { value: new Map([[POST, thing]]) } } };
+  const view = harness.html`<${RefsContext.Provider} value=${context}><${RefPreviews} post=${{ id: 'po_1', body: POST }} /><//>`;
+  const first = await harness.mount(view);
+  await harness.act(() => first.container.querySelector('.chat-ref-close').click());
+  assert.equal(first.container.querySelector('.chat-ref-preview'), null);
+  assert.deepEqual(JSON.parse(dashPrefs.getItem('tclaude.dash.chat.previews.closed')), [`po_1 ${POST}`]);
+  await first.unmount();
+  const again = await harness.mount(view);
+  assert.equal(again.container.querySelector('.chat-ref-preview'), null);
+  await again.unmount();
+});
