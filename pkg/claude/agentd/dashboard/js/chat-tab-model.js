@@ -76,13 +76,13 @@ export const directWith = (address = '') => (address.startsWith(DIRECT) ? addres
 
 export const isAgent = (id) => !!id && id.startsWith('agt_');
 
-// cardFor is what an element needs for the card of an agent or a channel
+// cardFor is what an element needs for the card of an agent, a channel or the operator
 // (chat-tab-card.js). click also opens it with a click, nameCard with the keyboard too.
 export function cardFor(id, name, { click = false } = {}) {
-  if (!id || id === 'operator') return {};
+  if (!id) return {};
   return { 'data-card': id, 'data-card-name': name, ...(click ? { 'data-card-click': '' } : {}) };
 }
-export const nameCard = (id, name) => (isAgent(id) ? { ...cardFor(id, name, { click: true }), role: 'button', tabIndex: 0 } : {});
+export const nameCard = (id, name) => (isAgent(id) || id === OPERATOR ? { ...cardFor(id, name, { click: true }), role: 'button', tabIndex: 0 } : {});
 // A group that has no channel to open: what holds its row is muted from there.
 export const GROUP_CARD = 'group:';
 // A direct message with one agent has the agent's card.
@@ -262,7 +262,7 @@ export function timeline(posts, { now = Date.now(), since = '', fresh = null } =
     }
     const follows = !!above && above.author === post.author && !above.source && !post.source && !above.state
       && new Date(post.created_at) - new Date(above.created_at) < FOLLOWS_MS;
-    items.push({ kind: 'post', key: post.id, post, follows });
+    items.push({ kind: 'post', key: post.id, post, follows: follows && !post.state?.done });
     above = post;
   }
   return items;
@@ -482,6 +482,9 @@ export const postNotes = (post) => [
   post.earlier_generation && 'to an earlier generation',
   post.cut && 'cut here: the mailbox has the whole message',
 ].filter(Boolean).join(' · ');
+
+// postLine is a post in one line, whatever it is made of.
+export const postLine = (post) => (post.deleted_at ? 'This post was deleted.' : post.title || postTitle(post.body || '') || (post.files || []).map((file) => file.filename).join(', '));
 
 // waitedFor is how long ago something was, in one unit.
 export function waitedFor(iso, now = Date.now()) {

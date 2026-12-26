@@ -165,6 +165,17 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 .chat-post-open { background: color-mix(in srgb, var(--ui-menu-hover) 40%, transparent); }
 .chat-tab[data-click-opens]:not(:has(.chat-edit)) .chat-post-opens { cursor: pointer; }
 .chat-post-opens :is(.chat-offer, .chat-choices, .chat-file, .file-link, details, video, audio) { cursor: auto; }
+/* A post whose thread is done: one line, until it is unfolded. */
+.chat-post-folded { display: flex; align-items: center; gap: 10px; padding-block: 1px; color: var(--ui-muted); font-size: 13px; }
+.chat-folded-line { flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; gap: 8px; padding: 3px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.chat-folded-mark { flex: none; width: 34px; margin-right: 4px; color: #3fb950; text-align: center; }
+.chat-folded-author { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.chat-folded-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-folded-replies { flex: none; padding: 2px 4px; border: 0; background: none; color: var(--ui-focus); font: inherit; cursor: pointer; }
+.chat-folded-replies:hover { text-decoration: underline; }
+.chat-post-folded:hover .chat-folded-line { color: var(--ui-text); }
+:is(.chat-folded-line, .chat-folded-replies):focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -1px; border-radius: 4px; }
+.chat-post-folded > .chat-time { flex: none; }
 .chat-post-head { display: flex; align-items: baseline; gap: 8px; }
 .chat-author { min-width: 0; overflow-wrap: anywhere; color: var(--ui-text-strong); font-weight: 600; }
 .chat-crown { flex: none; font-size: .85em; line-height: 1; }
@@ -457,6 +468,7 @@ body.slop .chat-tab { --chat-you: #ffd700; }
 .chat-card:focus { outline: none; }
 .chat-card-name { margin: 0; color: var(--ui-text-strong); font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
 .chat-card-name small, .chat-card-groups small { color: var(--ui-muted); font-size: 12px; font-weight: 400; }
+.chat-card-you { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .chat-card-groups { display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 4px 0; }
 .chat-card-link { padding: 0; border: 0; background: none; color: var(--ui-focus); font: inherit; cursor: pointer; }
 .chat-card-link:hover { text-decoration: underline; }

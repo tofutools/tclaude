@@ -113,6 +113,14 @@ export function ThreadPane({ mute = null, onMute = null, feed, fresh = null, foc
   const pane = useRef(null);
   const end = useRef(null);
   useEffect(() => { pane.current?.focus({ preventScroll: true }); }, []);
+  // Then the field to reply in gets it, once it is there, unless somebody has gone on to
+  // something else by then. Not on the phone: the keyboard would cover the thread.
+  const ready = phase === 'ready';
+  useEffect(() => {
+    const { activeElement, body } = globalThis.document;
+    if (!ready || writing.phone || (activeElement && activeElement !== body && activeElement !== pane.current)) return;
+    pane.current?.querySelector('.chat-composer textarea')?.focus({ preventScroll: true });
+  }, [ready]);
   return html`<section class="chat-pane chat-thread-pane" aria-label="Thread" tabindex="-1" ref=${pane}>
     <div class="chat-head">
       ${via && html`<${ResultsButton} via=${via} onResults=${onResults} />`}
@@ -121,7 +129,7 @@ export function ThreadPane({ mute = null, onMute = null, feed, fresh = null, foc
       ${mine && first?.state && html`<${Button} size="sm" variant=${done ? '' : 'success'} class="chat-done" onClick=${() => mine.actions.setDone(first.id, !done)}>${done ? 'Reopen' : '✓ Mark done'}<//>`}
       ${onMute && first && !along && html`<${Button} size="sm" class="chat-thread-mute" pressed=${!!mute} title=${mute ? muteText(mute) : 'Mute this thread…'} aria-label=${mute ? `${muteText(mute)}: change it` : 'Mute this thread'} onClick=${() => onMute(first.id)}>${mute ? html`<${MuteBell} mute=${mute} />` : 'Mute'}<//>`}
       <${MembersButton} writing=${writing} />
-      <${Button} size="sm" class="chat-close" onClick=${onClose} aria-label="Close the thread" title="Close the thread (Esc)">✕<//>
+      <${Button} size="sm" class="chat-close" onClick=${onClose} aria-label="Close this pane" title="Close this pane (Esc)">✕<//>
     </div>
     <${FeedState} feed=${feed} label="Thread" onRetry=${onRetry} />
     ${phase === 'ready' && html`<${PostList} feed=${feed} fresh=${fresh} focus=${focus} here=${here} fromNew label="Replies" since=${first?.created_at} writing=${mine} endRef=${end}

@@ -59,6 +59,11 @@
 :root[data-layout="phone"] .phone-chat :is(button, label).chat-choice { min-height: 44px; justify-content: center; }
 :root[data-layout="phone"] .phone-chat label.chat-choice { align-items: center; justify-content: flex-start; }
 :root[data-layout="phone"] .phone-chat .chat-thread-chip { min-height: 36px; font-size: 14px; }
+:root[data-layout="phone"] .phone-chat :is(.chat-folded-line, .chat-folded-replies) { min-height: 44px; font-size: 15px; }
+:root[data-layout="phone"] .phone-chat .chat-folded-line { align-items: center; }
+/* The text is worth more than the time here; unfolded it is there. */
+:root[data-layout="phone"] .phone-chat .chat-post-folded > .chat-time { display: none; }
+:root[data-layout="phone"] .phone-chat .chat-fold { min-height: 36px; }
 :root[data-layout="phone"] .phone-chat .chat-notices-toggle { min-height: 36px; font-size: 14px; }
 /* A post's own buttons are in its menu. They stay there for a screen reader and
    the keyboard, which cannot touch and hold. */

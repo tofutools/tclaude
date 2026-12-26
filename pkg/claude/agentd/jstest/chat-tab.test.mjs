@@ -68,7 +68,7 @@ test('the list, the channel and a thread beside it', async (t) => {
   const thread = root.querySelector('.chat-thread-pane');
   assert.match(thread.textContent, /1 reply.*a reply/s);
   assert.equal(thread.querySelector('.chat-thread-chip'), null, 'a thread has no threads in it');
-  await harness.act(() => getByRole(thread, 'button', { name: 'Close the thread' }).click());
+  await harness.act(() => getByRole(thread, 'button', { name: 'Close this pane' }).click());
   assert.equal(root.querySelector('.chat-thread-pane'), null);
 
   await harness.act(() => links[1].click());
@@ -961,6 +961,36 @@ test('a right-click on a name or a picture opens the agent\'s card, and it follo
   await mounted.unmount();
 });
 
+test('the operator has a card too, with the ways to what is theirs, and none for what there is not', async (t) => {
+  const { harness, root, listed, state, snapshot, settle, card, labels, press, mounted } = await carded(t);
+  listed.rows[0] = { ...topic, version: 9, unread: { posts: 1, named: 2, threads: { po_7: { named: 2, read_seq: 1, last_seq: 8 } } } };
+  await harness.act(() => state.refresh());
+  await settle();
+  const me = harness.document.createElement('span');
+  Object.assign(me.dataset, { card: 'operator', cardClick: '' });
+  root.querySelector('.chat-tab').append(me);
+  const open = () => harness.act(() => me.click());
+  await open();
+  assert.match(card().querySelector('h2').textContent, /operator \(you\)/);
+  assert.deepEqual(labels(), ['Waiting for you 1', 'New for you 2', 'Threads', 'Your posts', 'Notifications…']);
+  await press('New for you');
+  await settle();
+  assert.deepEqual([state.open.value.channel, state.open.value.thread], ['ch_2', 'po_7'], 'the first of them is in a thread');
+  assert.equal(card(), null);
+  await open();
+  assert.ok(!labels().some((label) => label.startsWith('New for you')), 'it is where one is already');
+  await press('Threads');
+  await settle();
+  listed.rows[0] = { ...topic, version: 10 };
+  await harness.act(() => { snapshot.value = { ...snapshot.value, chat: { waiting: 0 } }; return state.refresh(); });
+  await settle();
+  await open();
+  assert.deepEqual(labels(), ['Threads', 'Your posts', 'Notifications…']);
+  await press('Your posts');
+  assert.equal(state.page.value, 'search');
+  await mounted.unmount();
+});
+
 test('a right-click that marks the word itself still opens the card, and text marked before does not', async (t) => {
   const { harness, root, card, right, mounted } = await carded(t);
   const View = root.ownerDocument.defaultView;
@@ -1224,5 +1254,64 @@ test('files that a post names and that stay where they are: each once under it, 
   assert.equal(problem(), null, 'not said of the file as it is after an edit');
   await mounted.rerender(row(undefined, 4));
   assert.deepEqual(lines(), [], 'after a change, until they are checked again');
+  await mounted.unmount();
+});
+
+test('a thread that opens has the cursor in its field, unless one has gone elsewhere', async (t) => {
+  const { harness, settle, state, root, mounted } = await setup(t);
+  const active = () => harness.document.activeElement;
+  await harness.act(() => state.show({ channel: 'ch_1', thread: 'po_2' }));
+  await settle();
+  assert.ok(active() === root.querySelector('.chat-thread-pane .chat-composer textarea'));
+  await harness.act(() => state.show({ channel: 'ch_1' }));
+  await settle();
+  const other = root.querySelector('.chat-channel-pane .chat-composer textarea');
+  const opening = harness.act(() => state.show({ channel: 'ch_1', thread: 'po_2' }));
+  await opening;
+  await harness.act(() => other.focus());
+  await settle();
+  assert.ok(active() === other, 'what somebody types in keeps it');
+  await mounted.unmount();
+});
+
+test('a post whose thread is done is one line, until it is unfolded or gone to', async (t) => {
+  const done = { thread: 'po_2', replies: 2, version: 3, done: true };
+  const told = [];
+  const actions = { takesFiles: false, setDone: (...what) => told.push(what) };
+  const { harness, settle, said, root, mounted } = await setup(t, { actions, first: { state: done, body: 'the first line\n\nand the rest' } });
+  const row = () => root.querySelector('.chat-channel-pane [data-post="po_2"]');
+  const click = async (element) => { await harness.act(() => element.click()); await settle(); };
+  assert.ok(row().classList.contains('chat-post-folded'));
+  assert.match(row().textContent, /✓\s*ann\s*the first line\s*2 replies/);
+  assert.doesNotMatch(row().textContent, /and the rest/);
+  await click(row().querySelector('.chat-folded-line'));
+  assert.match(row().textContent, /and the rest.*✓ done/s);
+  await click(getByRole(row(), 'button', { name: 'Reopen' }));
+  assert.deepEqual(told, [['po_2', false]]);
+  row().querySelector('.chat-fold').focus();
+  await click(row().querySelector('.chat-fold'));
+  assert.ok(harness.document.activeElement === row().querySelector('.chat-folded-line'), 'the focus stays with the post');
+  assert.ok(row().classList.contains('chat-post-folded'));
+  await click(row().querySelector('.chat-folded-replies'));
+  assert.deepEqual(said.at(-1)[0], { tab: 'chat', selection: 'ch_1', item: 'po_2' });
+  assert.ok(row().classList.contains('chat-post-folded'), 'opening its thread leaves it folded');
+  assert.match(root.querySelector('.chat-thread-pane').textContent, /and the rest/, 'the thread has it whole');
+  await mounted.unmount();
+});
+
+test('what leads to a done post unfolds it, and marking it done folds it again', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { PostRow } = await harness.importDashboardModule('js/chat-tab-posts.js');
+  const row = (done, found) => harness.html`<${PostRow} post=${post(7, { state: { thread: 'po_7', replies: 0, done } })} onThread=${() => {}} found=${found} />`;
+  const mounted = await harness.mount(row(true, false));
+  const folded = () => !!mounted.container.querySelector('.chat-post-folded');
+  assert.equal(folded(), true);
+  await mounted.rerender(row(true, true));
+  assert.equal(folded(), false, 'gone to');
+  await mounted.rerender(row(true, false));
+  assert.equal(folded(), false, 'and it stays so');
+  await mounted.rerender(row(false, false));
+  await mounted.rerender(row(true, false));
+  assert.equal(folded(), true, 'done again it folds');
   await mounted.unmount();
 });

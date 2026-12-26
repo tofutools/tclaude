@@ -5,8 +5,7 @@ import { NOTIFY_TYPES, NOTIFY_DELIVERIES } from './notify-state.js';
 import { browserNotifyPermission, notificationsUnsupportedNote } from './browser-notify.js';
 import { useDismissablePopover } from './hover-popover.js';
 import { Button, Select } from './ui-components.js';
-import { Dialog } from './ui-dialog.js';
-import { PushSettings } from './push-settings.js';
+import { PushDialog } from './push-dialog.js';
 import { remoteNodeID } from './fleet-model.js';
 import { shellToast } from './shell-state.js';
 
@@ -110,10 +109,7 @@ export function NotifyApp({ state, actions, documentRef = document, remote = !!r
         title="Open the Config tab for the full notifications settings (cooldown, custom command, advanced rules)."
         onClick=${actions.openConfig}>Config tab ↗<//>
     </div>
-    ${pushOpen && html`<${Dialog} id="push-settings-modal" title="Phone push" onClose=${() => setPushOpen(false)}
-      dirty=${false} blocked=${false} cancel="Close">
-      <${PushSettings} notify=${shellToast} />
-    <//>`}
+    ${pushOpen && html`<${PushDialog} onClose=${() => setPushOpen(false)} />`}
   </span>`;
 }
 
