@@ -20,17 +20,18 @@ type chatDirectRow struct {
 }
 
 // directRow is the row of the operator's direct message with the agent.
-func (h *chatFlow) directRow(agent string) chatDirectRow {
+func (h *chatFlow) directRow(conv string) chatDirectRow {
 	h.t.Helper()
+	address := "dm:" + chatAgentID(h.t, conv)
 	rec := h.call("", http.MethodGet, "/v1/chat/channels", nil)
 	var out struct{ Channels []chatDirectRow }
 	require.NoError(h.t, json.Unmarshal(rec.Body.Bytes(), &out))
 	for _, c := range out.Channels {
-		if c.Address == "dm:"+agent {
+		if c.Address == address {
 			return c
 		}
 	}
-	h.t.Fatal("no direct message with " + agent)
+	h.t.Fatal("no direct message with " + conv)
 	return chatDirectRow{}
 }
 
@@ -56,7 +57,7 @@ func TestChatDirectList_CloseAndBack(t *testing.T) {
 	assert.Nil(t, shut.Unread)
 	assert.Zero(t, h.marks().ForYou, "no number without a row that it is of")
 
-	require.Equal(t, http.StatusOK, h.directList(map[string]any{"channel": "dm:" + chatAnn}))
+	require.Equal(t, http.StatusOK, h.directList(map[string]any{"channel": "dm:" + chatAgentID(t, chatAnn)}))
 	back := h.directRow(chatAnn)
 	assert.False(t, back.Closed)
 	assert.Equal(t, row.Unread, back.Unread, "closing read nothing")
@@ -87,7 +88,7 @@ func TestChatDirectList_WhatWaits(t *testing.T) {
 func TestChatDirectList_OnlyTheOperatorsOwn(t *testing.T) {
 	h := newChatFlow(t)
 	h.mustPost(chatAnn, "dm:operator", "hello")
-	h.mustPost(chatAnn, "dm:"+chatBob, "between us")
+	h.mustPost(chatAnn, "dm:"+chatAgentID(t, chatBob), "between us")
 	var out struct {
 		Channels []struct{ ID, Along string }
 	}
