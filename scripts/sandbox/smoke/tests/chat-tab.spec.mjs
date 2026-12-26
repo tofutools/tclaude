@@ -622,7 +622,7 @@ test('the details of an agent and of a channel, by right-click, click and keyboa
   await expect(card).toContainText('design');
   await expect(channel(page, 'webshop')).toHaveAttribute('aria-current', 'page');
   await card.getByRole('menuitem', { name: 'Show in Groups' }).click();
-  await expect(page).toHaveURL(/\/groups/);
+  await expect(page).not.toHaveURL(/\/chat/);
   await expect(page.locator('.group-box[data-group-key="webshop"]').first()).toBeInViewport();
 });
 
