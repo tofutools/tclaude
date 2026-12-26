@@ -135,12 +135,12 @@ function ThreadScreen({ state, channel, feed, writing, active, onAbout, onCard, 
   return html`<${Posts} onCard=${onCard} onMenu=${onMenu} boxRef=${root}><${ThreadPane} along=${along} feed=${feed} fresh=${state.threadFresh.value} here=${state.here} focus=${state.focus.value} onClose=${() => {}} onRetry=${state.retry} writing=${writing} /><//>`;
 }
 
-function WaitingScreen({ state, picks, actions, active }) {
+function WaitingScreen({ state, picks, confirms, actions, active }) {
   usePhonePage({
     title: 'Waiting for you', routed: true,
     onBack: () => toParent(chatLocation(CHAT_LIST), () => state.show({ page: CHAT_LIST }, { correction: true })),
   }, active);
-  return html`<${WaitingPane} waiting=${state.waiting.value} picks=${picks} actions=${actions} onOpen=${(id, post) => state.show({ channel: id, thread: post })} onBack=${state.leave} onRetry=${state.retry} />`;
+  return html`<${WaitingPane} waiting=${state.waiting.value} picks=${picks} confirms=${confirms} actions=${actions} onOpen=${(id, post) => state.show({ channel: id, thread: post })} onBack=${state.leave} onRetry=${state.retry} />`;
 }
 
 function SearchScreen({ state, snapshot, finder, active }) {
@@ -152,12 +152,12 @@ function SearchScreen({ state, snapshot, finder, active }) {
     onSearch=${(item) => state.show({ page: CHAT_SEARCH, item, again: true }, { correction: true })} onOpen=${state.show} onBack=${state.leave} />`;
 }
 
-function ThreadsScreen({ state, finder, active, onMenu, onCard }) {
+function ThreadsScreen({ state, finder, confirms, active, onMenu, onCard }) {
   usePhonePage({
     title: 'Threads', routed: true,
     onBack: () => toParent(chatLocation(CHAT_LIST), () => state.show({ page: CHAT_LIST }, { correction: true })),
   }, active);
-  return html`<${Posts} onMenu=${onMenu} onCard=${onCard}><${ThreadsPane} threads=${state.threads} channels=${state.list.value.channels} places=${everywhere(state.list.value.channels, finder?.channels.value)}
+  return html`<${Posts} onMenu=${onMenu} onCard=${onCard}><${ThreadsPane} threads=${state.threads} confirms=${confirms} channels=${state.list.value.channels} places=${everywhere(state.list.value.channels, finder?.channels.value)}
     onShow=${(item) => state.show({ page: CHAT_THREADS, item, again: true }, { correction: true })} onOpen=${state.show} onBack=${state.leave} /><//>`;
 }
 
@@ -241,9 +241,9 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
       onNewDirect=${() => setMaking('direct')} onNewChannel=${() => setMaking('channel')} onNewFree=${() => setMaking('free')} />
     ${feed ? html`<${ChannelScreen} filter=${filter} key=${ownKey(opened) || channel} state=${state} channel=${opened} feed=${feed} snapshot=${snapshot} online=${online} writing=${writing}
         active=${up} covered=${!!thread} onThread=${onThread} onAbout=${about} onCard=${cardAt} onMenu=${menuAt} />`
-      : state.page.value === CHAT_WAITING ? html`<${WaitingScreen} state=${state} picks=${shared.picks} actions=${actions} active=${up} />`
+      : state.page.value === CHAT_WAITING ? html`<${WaitingScreen} state=${state} picks=${shared.picks} confirms=${shared.confirms} actions=${actions} active=${up} />`
       : state.page.value === CHAT_SEARCH ? html`<${SearchScreen} state=${state} snapshot=${snapshot} finder=${finder} active=${up} />`
-      : state.page.value === CHAT_THREADS ? html`<${ThreadsScreen} state=${state} finder=${finder} active=${up} onMenu=${menuAt} onCard=${cardAt} />`
+      : state.page.value === CHAT_THREADS ? html`<${ThreadsScreen} state=${state} finder=${finder} confirms=${shared.confirms} active=${up} onMenu=${menuAt} onCard=${cardAt} />`
       : null}
     ${threadFeed && html`<${ThreadScreen} key=${thread} state=${state} channel=${opened} feed=${threadFeed} writing=${{ ...writing, about: inThread.map(({ id }) => id) }} active=${up} onAbout=${about} onCard=${cardAt} onMenu=${menuAt} />`}
     ${making === 'direct' && html`<${AgentPickerDialog} descriptor=${{ title: 'New direct message' }} snapshot=${snapshot.value} onClose=${() => setMaking('')}

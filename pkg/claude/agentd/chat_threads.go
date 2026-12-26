@@ -671,6 +671,8 @@ func handleChatThreadState(w http.ResponseWriter, r *http.Request, by chatCaller
 		Ask     string `json:"ask"`
 		// Confirm closes it with Done only while it is proposed.
 		Confirm bool `json:"confirm"`
+		// Seen goes with Confirm: the highest version that was read (db.ConfirmChatThread).
+		Seen int64 `json:"seen"`
 		// LinkTask and UnlinkTask are board tasks (tk_…).
 		LinkTask   string `json:"link_task"`
 		UnlinkTask string `json:"unlink_task"`
@@ -689,8 +691,8 @@ func handleChatThreadState(w http.ResponseWriter, r *http.Request, by chatCaller
 			given++
 		}
 	}
-	if given != 1 || body.Done == nil && !body.Propose && body.Body != "" || body.Ask != "" && !body.Propose || body.Confirm && (body.Done == nil || !*body.Done) {
-		writeError(w, http.StatusBadRequest, "invalid_arg", "send done or follow, true or false, propose, name, link_task or unlink_task; ask goes with propose, confirm with done, body with done and propose")
+	if given != 1 || body.Done == nil && !body.Propose && body.Body != "" || body.Ask != "" && !body.Propose || body.Confirm && (body.Done == nil || !*body.Done) || body.Seen != 0 && (!body.Confirm || body.Body != "") {
+		writeError(w, http.StatusBadRequest, "invalid_arg", "send done or follow, true or false, propose, name, link_task or unlink_task; ask goes with propose, confirm with done, seen with confirm and no body, body with done and propose")
 		return
 	}
 	p, c, err := resolveChatPost(r, by, body.Thread)
@@ -742,7 +744,7 @@ func handleChatThreadState(w http.ResponseWriter, r *http.Request, by chatCaller
 	}
 	var t db.ChatThread
 	if body.Confirm {
-		t, err = db.ConfirmChatThread(p.ID, by.ID)
+		t, err = db.ConfirmChatThread(p.ID, by.ID, body.Seen)
 	} else {
 		t, err = db.SetChatThreadDone(p.ID, by.ID, *body.Done)
 	}
