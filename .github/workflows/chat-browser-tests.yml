@@ -1,0 +1,89 @@
+# The chat's browser tests (scripts/sandbox/smoke/tests/chat-tab.spec.mjs): the
+# real dashboard and daemon API over seeded data under a throwaway HOME, driven by
+# the runner's Chrome. No secret is used and nothing here is anybody's: the agents,
+# posts and files are the sandbox's fixture, so the log and the trace can be public.
+#
+# Not part of "CI complete": a red run here blocks no merge.
+name: Chat browser tests
+
+on:
+  # By hand for any branch that has this file:
+  # gh workflow run chat-browser-tests.yml --ref <branch>
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/chat-browser-tests.yml'
+      - 'pkg/claude/agentd/chat*.go'
+      - 'pkg/claude/agentd/dashboard_chat_live.go'
+      - 'pkg/claude/agentd/docshots_test.go'
+      - 'pkg/claude/agentd/sandbox_chat_seed_test.go'
+      - 'pkg/claude/agentd/sandbox_serve_test.go'
+      - 'pkg/claude/agentd/dashboard/chat-tab.css'
+      - 'pkg/claude/agentd/dashboard/js/agent-picker.js'
+      - 'pkg/claude/agentd/dashboard/js/attachment-*.js'
+      - 'pkg/claude/agentd/dashboard/js/chat-*.js'
+      - 'pkg/claude/agentd/dashboard/js/nav-history-core.js'
+      - 'pkg/claude/common/db/chat*.go'
+      - 'pkg/claude/common/db/migrate_*_chat*.go'
+      - 'scripts/sandbox/ui.sh'
+      - 'scripts/sandbox/smoke/package*.json'
+      - 'scripts/sandbox/smoke/playwright.config.mjs'
+      - 'scripts/sandbox/smoke/tests/chat-tab.spec.mjs'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  chat:
+    name: Chat in a browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          # The job runs npm packages and a browser, which have no business
+          # seeing a persisted git credential.
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      # Read-only: ui.sh compiles the agentd test binary, whose dependencies are in
+      # the snapshot that release.yml's agentd shard saves on main.
+      - name: Restore agentd test build cache
+        uses: ./.github/actions/test-build-cache
+        with:
+          shard: agentd
+          race: ${{ vars.RUN_RACE }}
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Browser tests
+        # Playwright ends by itself when the tests hang, so that ui.sh still stops the
+        # server and keeps its log, and the upload has something to take.
+        timeout-minutes: 8
+        shell: bash
+        run: scripts/sandbox/ui.sh smoke tests/chat-tab.spec --trace retain-on-failure --forbid-only --global-timeout 300000
+
+      - name: Upload pictures and traces
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: chat-browser-tests
+          retention-days: 7
+          if-no-files-found: ignore
+          path: |
+            sandbox-out/results-*/
+            sandbox-out/*-last.log
+            sandbox-out/smoke-*/server.log
