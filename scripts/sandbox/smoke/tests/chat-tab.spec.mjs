@@ -933,6 +933,15 @@ test('the details of an agent and of a channel, by right-click, click and keyboa
   await page.keyboard.press('Enter'); // the focus is back at the name
   await expect(card).toBeVisible();
   await page.keyboard.press('Escape');
+  await expect(card).toHaveCount(0);
+
+  // A pointer that rests on a picture opens it too, and takes it along when it leaves.
+  await page.locator('.chat-list').hover({ position: { x: 5, y: 5 } });
+  await page.locator('.chat-post .chat-avatar[data-card^="agt_"]').last().hover();
+  await expect(card).toContainText('Runs on');
+  await card.hover();
+  await page.locator('.chat-list').hover({ position: { x: 5, y: 5 } });
+  await expect(card).toHaveCount(0);
 
   await channel(page, 'design').click({ button: 'right' });
   await expect(card).toContainText('design');
@@ -1060,6 +1069,14 @@ test('a thread proposed as done waits for whoever began it: Not yet, then Confir
   await expect(row).toHaveCount(0);
   await page.goBack();
   await expect(post).toHaveClass(/chat-post-folded/);
+  // What comes after that is a small grey sign and no number, until the thread is opened.
+  await expect(post.locator('.chat-quiet')).toHaveCount(0);
+  await asAgent('POST', 'posts', { thread: id, body: '@operator And varnished.' });
+  await expect(post.locator('.chat-quiet')).toBeVisible();
+  await expect(post.locator('.ui-badge-warn')).toHaveCount(0);
+  await post.locator('.chat-folded-replies').click();
+  await expect(post.locator('.chat-quiet')).toHaveCount(0);
+  await page.keyboard.press('Escape');
   // The other way round the agent is asked, and nothing closes by itself.
   const { id: theirs } = await says('design', 'I will paint the dunlin.');
   await page.locator(`.chat-channel-pane [data-post="${theirs}"]`).hover();

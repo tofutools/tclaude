@@ -27,9 +27,12 @@ type ChatUnread struct {
 	Named int
 	// Threads are those with an answer in Named, by thread.
 	Threads map[string]ChatUnreadThread
+	// Quiet are the operator's done threads with something that they have not seen, with
+	// how much in Named. Posts, ChatUnread.Named and Threads leave out what is in a done thread.
+	Quiet map[string]ChatUnreadThread
 }
 
-// ChatUnreadThread is a thread with answers that ChatUnread.Named counts.
+// ChatUnreadThread is a thread with answers that ChatUnread counts.
 type ChatUnreadThread struct {
 	// ReadSeq is the thread's mark.
 	ReadSeq int64
@@ -53,7 +56,7 @@ var chatBase = chatSeqBefore(`c.id`, `(CASE WHEN c.kind <> 'direct' THEN COALESC
 				SELECT joined_at AS at FROM agent_group_members WHERE c.private = 0 AND group_id = c.group_id AND agent_id = ?1
 				UNION ALL SELECT granted_at FROM agent_group_owners WHERE c.private = 0 AND group_id = c.group_id AND agent_id = ?1
 				UNION ALL SELECT added_at FROM chat_members WHERE channel_id = c.id AND participant = ?1
-				UNION ALL SELECT MAX(m.added_at, s.since) FROM steward_roster s JOIN chat_members m ON m.channel_id = c.id AND m.participant = '` + ChatSteward + `'
+				UNION ALL SELECT MAX(m.added_at, s.since) FROM steward_roster s JOIN chat_members m ON m.channel_id = c.id AND m.participant = '`+ChatSteward+`'
 					WHERE s.agent_id = ?1 AND s.seat = 'active')),
 			CASE WHEN r.seq IS NULL THEN (CAST(strftime('%s', 'now') AS INTEGER) - 7 * 86400) * 1000000000 END) END)`)
 
@@ -75,6 +78,8 @@ var chatBase = chatSeqBefore(`c.id`, `(CASE WHEN c.kind <> 'direct' THEN COALESC
 // fresh. Of what the operator muted (chat_mutes.go) nothing is, and only what names or asks
 // the operator themselves is named. m.muted stands alone, so that SQLite does not go through
 // the posts of a muted channel, which pile up.
+// Nothing in a thread that is done is fresh or named for the operator: quiet has what they
+// have not seen there, in a thread that they opened before or that is for them.
 var chatUnreadRows = `WITH RECURSIVE ` + chatMutedGroups + `, marks AS (
 		SELECT id, kind, muted, opened, base, MAX(opened, base) AS seq FROM (
 		SELECT c.id, c.kind, ` + chatIsMuted + ` AS muted, COALESCE(r.seq, 0) AS opened, ` + chatBase + ` AS base FROM chat_channels c
@@ -106,16 +111,30 @@ var chatUnreadRows = `WITH RECURSIVE ` + chatMutedGroups + `, marks AS (
 		WHERE p.author <> ?1 AND p.deleted_at IS NULL AND p.seq > COALESCE(r.seq, 0)
 		AND (COALESCE(r.follows, 0) <> -1 OR p.author = '` + ChatOperator + `')
 		AND (p.source = '' OR EXISTS (SELECT 1 FROM names WHERE names.id = m.id AND names.seq = p.seq))
-		AND NOT m.muted AND NOT ` + chatThreadIsMuted + ` AND ` + chatNotReadAsMail + `
-	), named AS (
-		SELECT m.id AS channel, p.n, p.id, p.author, p.root_id, p.seq, COALESCE(r.seq, 0) AS thread_seq
+		AND NOT m.muted AND NOT ` + chatThreadIsMuted + ` AND NOT ` + chatThreadIsDone + ` AND ` + chatNotReadAsMail + `
+	), named_all AS (
+		SELECT m.id AS channel, p.n, p.id, p.author, p.root_id, p.seq, COALESCE(r.seq, 0) AS thread_seq, ` + chatThreadIsDone + ` AS done
 		FROM names CROSS JOIN marks m ON m.id = names.id CROSS JOIN chat_posts p ON p.channel_id = names.id AND p.seq = names.seq
 		LEFT JOIN chat_read r ON r.participant = ?1 AND r.channel_id = m.id AND r.root_id = p.root_id
 		WHERE p.author <> ?1 AND p.deleted_at IS NULL
 		AND p.seq > CASE WHEN p.root_id IS NULL THEN m.opened ELSE COALESCE(r.seq, 0) END
 		AND (NOT (m.muted OR ` + chatThreadIsMuted + `) OR EXISTS (SELECT 1 FROM chat_mentions x WHERE x.participant = ?1 AND x.channel_id = p.channel_id AND x.seq = p.seq))
 		AND ` + chatNotReadAsMail + `
+	), named AS (
+		SELECT * FROM named_all WHERE NOT done
+	), quiet AS (
+		SELECT channel, COALESCE(root_id, id) AS root_id, seq, thread_seq FROM named_all WHERE done
+		UNION
+		SELECT m.id, t.root_id, p.seq, r.seq FROM chat_read r CROSS JOIN marks m ON m.id = r.channel_id
+			CROSS JOIN chat_threads t ON t.root_id = r.root_id AND t.state = 'done' AND t.last_seq > r.seq
+			CROSS JOIN chat_posts p ON p.root_id = t.root_id AND p.seq > r.seq
+			WHERE ?1 = '` + ChatOperator + `' AND r.participant = ?1 AND r.root_id <> '' AND r.follows <> -1 AND NOT m.muted AND NOT ` + chatThreadIsMuted + `
+			AND p.author <> ?1 AND p.deleted_at IS NULL AND p.source = ''
 	) `
+
+// chatThreadIsDone: the thread of the post p is done, and ?1 is the operator. For an agent
+// it makes no difference: it has no other sign of what came there.
+const chatThreadIsDone = `(?1 = '` + ChatOperator + `' AND EXISTS (SELECT 1 FROM chat_threads o WHERE o.root_id = COALESCE(p.root_id, p.id) AND o.state = 'done'))`
 
 // chatNotReadAsMail: no message that the participant ?1 has read is the post p, or
 // tells of it. Only a direct message can be the post itself.
@@ -125,13 +144,15 @@ const chatNotReadAsMail = `(?1 = '` + ChatOperator + `' OR NOT (
 
 // chatUnreadQuery gives, per channel, a row with what is new in it, and one per
 // thread with what names the participant, the channel's own posts as thread ”. And each
-// channel's mark.
+// channel's mark, and the done threads with something that was not seen.
 var chatUnreadQuery = chatUnreadRows + `
-	SELECT id, '', seq, 0, 0, 0 FROM marks WHERE seq > 0
+	SELECT id, '', seq, 0, 0, 0, 0 FROM marks WHERE seq > 0
 	UNION ALL
-	SELECT channel, '', 0, COUNT(*), 0, 0 FROM fresh GROUP BY channel
+	SELECT channel, '', 0, COUNT(*), 0, 0, 0 FROM fresh GROUP BY channel
 	UNION ALL
-	SELECT channel, COALESCE(root_id, ''), thread_seq, 0, COUNT(*), MAX(seq) FROM named GROUP BY channel, root_id`
+	SELECT channel, COALESCE(root_id, ''), thread_seq, 0, COUNT(*), MAX(seq), 0 FROM named GROUP BY channel, root_id
+	UNION ALL
+	SELECT channel, root_id, MAX(thread_seq), 0, COUNT(DISTINCT seq), MAX(seq), 1 FROM quiet GROUP BY channel, root_id`
 
 // ChatUnreadOf returns what is new for the participant, by channel: in those of
 // channels, or for nil in every one, that is not read-only. A direct message or a
@@ -186,10 +207,18 @@ func chatUnreadOf(participant string, channels []string, groupID int64) (map[str
 		var channel, root string
 		var t ChatUnreadThread
 		var posts int
-		if err := rows.Scan(&channel, &root, &t.ReadSeq, &posts, &t.Named, &t.LastSeq); err != nil {
+		var quiet bool
+		if err := rows.Scan(&channel, &root, &t.ReadSeq, &posts, &t.Named, &t.LastSeq, &quiet); err != nil {
 			return nil, err
 		}
 		u := of(channel)
+		if quiet {
+			if u.Quiet == nil {
+				u.Quiet = map[string]ChatUnreadThread{}
+			}
+			u.Quiet[root] = t
+			continue
+		}
 		u.Posts += posts
 		u.Named += t.Named
 		if root != "" {

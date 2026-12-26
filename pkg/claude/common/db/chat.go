@@ -573,7 +573,7 @@ func setChatThreadTx(tx *sql.Tx, rootID, channelID, by string, to chatThreadChan
 	if to.done {
 		state = "done"
 	}
-	if err := chatOwnThreadStateTx(tx, channelID, rootID, by, to.done); err != nil {
+	if err := chatOwnThreadStateTx(tx, channelID, rootID, by, to.done, now); err != nil {
 		return err
 	}
 	_, err := tx.Exec(`INSERT INTO chat_threads (root_id, channel_id, state, waits_for, updated_by, updated_at, version)
@@ -610,6 +610,9 @@ func setChatThreadDone(postID, by string, done, confirm bool) (ChatThread, error
 		}
 		if err := read(); err == nil && out.Done == done && out.ProposedTo == "" || errors.Is(err, sql.ErrNoRows) && !done {
 			out.RootID, out.ChannelID = root, c.ID
+			if done {
+				return chatOwnThreadStateTx(tx, c.ID, root, by, true, now)
+			}
 			return nil
 		} else if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
@@ -626,6 +629,10 @@ func setChatThreadDone(postID, by string, done, confirm bool) (ChatThread, error
 		}
 		return read()
 	})
+	if err == nil && done && by == ChatOperator {
+		chatReadChanges.Add(1)
+		chatChanged()
+	}
 	return out, err
 }
 

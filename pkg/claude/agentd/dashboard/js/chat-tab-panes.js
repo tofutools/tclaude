@@ -9,7 +9,7 @@ import { Composer } from './chat-tab-composer.js';
 import { PostList, PostRow, ThreadStatus } from './chat-tab-posts.js';
 import { ResultsButton, ThreadsButton } from './chat-tab-threads.js';
 import { canPropose, ProposeLine, proposing } from './chat-tab-propose.js';
-import { alongText, canWrite, cardForChannel, directWith, isDirect, newsInThreads, OPERATOR, ownKey, threadStatus, needsYou, toConfirm } from './chat-tab-model.js';
+import { alongText, canWrite, cardForChannel, directWith, isDirect, newsByThread, newsInThreads, OPERATOR, ownKey, threadStatus, needsYou, toConfirm } from './chat-tab-model.js';
 import { Activity, agentStatus } from './chat-tab-agents.js';
 import { allowedIn, ChannelMenu } from './chat-tab-manage.js';
 import { MembersButton } from './chat-tab-members.js';
@@ -100,7 +100,7 @@ export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, open
     ${channel?.description && html`<p class="chat-description">${channel.description}</p>`}
     ${filter && (filter.open || rowStays(filter.item)) && html`<${FilterRow} item=${filter.item} channel=${channel} people=${filter.people} counts=${counts} focusNow=${filter.focusNow} onFilter=${filter.onFilter} />`}
     <${FeedState} feed=${feed} label="Posts" onRetry=${onRetry} />
-    ${feed.view.value.phase === 'ready' && html`<${PostList} feed=${feed} fresh=${fresh} focus=${focus} here=${here} news=${channel?.unread?.threads} label=${`Posts in ${channel?.name || 'the channel'}`} openThread=${openThread} openPost=${openPost} onThread=${onThread}
+    ${feed.view.value.phase === 'ready' && html`<${PostList} feed=${feed} fresh=${fresh} focus=${focus} here=${here} news=${newsByThread(channel?.unread)} label=${`Posts in ${channel?.name || 'the channel'}`} openThread=${openThread} openPost=${openPost} onThread=${onThread}
       writing=${canWrite(channel) ? writing : null} endRef=${end}
       empty=${html`<p class="ui-empty chat-none">${filter?.item ? 'No post fits the filter.' : 'Nothing here yet.'}</p>`} />
       <${Bottom} channel=${channel} placeholder=${`Message ${isDirect(channel) ? '' : '# '}${channel?.name || ''}`} writing=${writing} endRef=${end} snapshot=${snapshot} />`}
