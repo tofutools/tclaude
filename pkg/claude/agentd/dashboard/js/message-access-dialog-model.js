@@ -260,6 +260,23 @@ export function scopeDimOptions(snapshot, dim) {
 // demand (GET /api/permissions/scope-values) rather than on the snapshot.
 // Every dimension is edited in the same type-to-filter box either way.
 export const SCOPE_COMBOBOX_DIMS = ['resource', 'peer'];
+// SCOPE_NUMBER_DIMS are the dimensions that hold one whole number, a limit, where the
+// others hold matchers: how each reads beside its field, and what no number means.
+export const SCOPE_NUMBER_DIMS = Object.freeze({
+  max: Object.freeze({
+    before: 'At most', after: 'active channels per agent',
+    hint: 'Archived and deleted ones do not count. Empty: no limit for each agent; the group\u2019s own limit stays.',
+  }),
+});
+// scopeNumberValid says whether a number dimension's values can be saved: one whole
+// number from 1, or none.
+export const scopeNumberValid = (values) => !values?.length || (values.length === 1 && /^[1-9]\d*$/.test(values[0]));
+// scopeNumberText is how such a limit reads wherever a scope is shown, '' for another
+// dimension.
+export const scopeNumberText = (dim, values) => (Object.hasOwn(SCOPE_NUMBER_DIMS, dim) ? `at most ${values.join(', ')}` : '');
+// badScopeNumbers are the slugs whose limit cannot be saved as it is.
+export const badScopeNumbers = (scopes, slugs) => slugs.filter((slug) => Object.keys(SCOPE_NUMBER_DIMS).some((dim) => !scopeNumberValid(scopes[slug]?.[dim])));
+
 // SCOPE_CHIPS_SHOWN is how many matcher chips a dimension shows before the
 // rest collapse into "+N more", which opens a searchable list of them.
 export const SCOPE_CHIPS_SHOWN = 6;
@@ -310,7 +327,8 @@ const SCOPE_COUNT_NOUNS = { group: ['group', 'groups'], resource: ['resource', '
 // "3 groups and 41 resources". A hint about an umbrella's reach has to stay
 // one line however many resources the grant names.
 export function scopeCountText(scope) {
-  const parts = scopeChips(scope).map(({ dim, values }) => {
+  const parts = scopeChips(scope).map(({ dim, values, number }) => {
+    if (number) return number;
     const [one, many] = SCOPE_COUNT_NOUNS[dim] || [`${dim} value`, `${dim} values`];
     return `${values.length} ${values.length === 1 ? one : many}`;
   });
@@ -371,7 +389,7 @@ export function scopeChips(scope) {
   return Object.entries(scope || {})
     .filter(([, values]) => (values || []).length)
     .sort(([left], [right]) => left.localeCompare(right))
-    .map(([dim, values]) => ({ dim, values: [...values], label: `${dim}=${values.join(', ')}` }));
+    .map(([dim, values]) => ({ dim, values: [...values], number: scopeNumberText(dim, values), label: scopeNumberText(dim, values) || `${dim}=${values.join(', ')}` }));
 }
 
 function membershipGroups(snapshot, descriptor) {
@@ -443,8 +461,9 @@ export function permissionRows(snapshot, descriptor, selection) {
     if (effect === 'default' && slug.member_implied && liveAgent && groups.length) {
       sources.push(`member: ${groups.join(', ')}`);
     }
+    const byMembership = sources.length === 1 && sources[0].startsWith('member: ');
     const granted = descriptor.mode === 'group' ? effect === 'grant' : effect !== 'deny' && sources.length > 0;
-    return { ...slug, effect, granted, sources, ownedGroups, inDefault: defaults.has(slug.slug) };
+    return { ...slug, effect, granted, sources, byMembership, ownedGroups, inDefault: defaults.has(slug.slug) };
   });
 }
 
