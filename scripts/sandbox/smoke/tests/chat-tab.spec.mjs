@@ -837,3 +837,45 @@ test('the limit on making channels is a number in the permissions, and is there 
   await expect(editor).toHaveCount(0);
   await page.locator('.chat-members .chat-close').click();
 });
+
+test('a post that names agents who are not in the channel: added, invited, written to, or left', async ({ page }) => {
+  await page.goto('/chat');
+  await page.evaluate(async () => {
+    const response = await fetch('/v1/chat/channels', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ group: 'webshop', name: 'who-is-told', private: true }) });
+    if (!response.ok) throw new Error(await response.text());
+  });
+  await channel(page, 'who-is-told').click();
+  await field(page).pressSequentially('@perf');
+  await expect(page.locator('.chat-names-away')).toHaveText('Not in this channel');
+  await field(page).press('Enter');
+  await expect(field(page)).toHaveValue('@perf-audit ');
+  await field(page).fill('@perf-audit @checkout-ui and @lead: who knows the old export?');
+  await field(page).press('Enter');
+  const post = page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'who knows the old export?' });
+  const line = (name) => page.locator('.chat-channel-pane .chat-absent').filter({ hasText: name });
+  await expect(page.locator('.chat-channel-pane .chat-absent')).toHaveCount(3);
+
+  await line('perf-audit').getByRole('button', { name: 'Add: perf-audit' }).click();
+  await expect(line('perf-audit')).toContainText('was added and told.');
+  // The post counts for the agent: its name is a mention now.
+  await expect(post.locator('.chat-mention').filter({ hasText: '@perf-audit' })).toBeVisible();
+  await expect(line('perf-audit')).toHaveCount(0);
+
+  await line('checkout-ui').getByRole('button', { name: 'Invite: checkout-ui' }).click();
+  await expect(line('checkout-ui')).toContainText('was invited.');
+  await line('lead').getByRole('button', { name: 'Send a direct message: lead' }).click();
+  await expect(line('lead')).toContainText('got it as a direct message.');
+
+  await page.locator('.chat-channel-pane .chat-members-button').click();
+  await expect(page.locator('.chat-member').filter({ hasText: 'perf-audit' })).toBeVisible();
+  await expect(page.locator('.chat-member-pending').filter({ hasText: 'checkout-ui' })).toBeVisible();
+  await page.locator('.chat-members .chat-close').click();
+  await channel(page, 'lead').first().click();
+  await expect(page.locator('.chat-channel-pane')).toContainText('I named you in #who-is-told (webshop), where you are not a member:');
+
+  // It was for the one who wrote it, and is not said again.
+  await page.reload();
+  await channel(page, 'who-is-told').click();
+  await expect(post).toBeVisible();
+  await expect(page.locator('.chat-absent')).toHaveCount(0);
+});
