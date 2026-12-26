@@ -1,0 +1,201 @@
+// js/phone-chat-*.js: the chat on a phone, driven through what the operator taps.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createPreactHarness, getByRole } from './preact-harness.mjs';
+
+const at = (minute) => new Date(2026, 5, 16, 10, minute).toISOString();
+const post = (seq, extra = {}) => ({ id: `po_${seq}`, seq, version: seq, author: 'agt_a', author_name: 'ann', body: `post ${seq}`, created_at: at(seq), ...extra });
+const web = { id: 'ch_1', kind: 'main', group: 'web', name: 'web', address: 'ch:web/main', version: 3, last_seq: 3, read_seq: 1, unread: { posts: 2, named: 1 } };
+const bugs = { id: 'ch_2', kind: 'topic', group: 'web', name: 'bugs', address: 'ch:web/bugs', version: 1, last_seq: 0, read_seq: 0 };
+const news = { ...bugs, id: 'ch_3', name: 'news', unread: { posts: 1, named: 0 } };
+const direct = { id: 'dm_1', kind: 'direct', group: '', name: 'ann', address: 'dm:agt_a', private: true, version: 1, last_seq: 1, read_seq: 1 };
+const memory = () => { const kept = new Map(); return { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value), removeItem: (key) => kept.delete(key) }; };
+
+async function setup(t, { store = memory(), prefs = memory(), question = false } = {}) {
+  const harness = await createPreactHarness(t);
+  const [{ PhoneChat }, { createChatState }, { createChatActions }, { phonePage }, { PhoneSheetHost }, { loadMarkdownParser }] = await Promise.all([
+    'phone-chat-island', 'chat-tab-state', 'chat-tab-actions', 'phone-page', 'phone-sheet', 'markdown-model',
+  ].map((name) => harness.importDashboardModule(`js/${name}.js`)));
+  await loadMarkdownParser();
+  const calls = [];
+  const rows = [bugs, news, web, direct].map((row) => ({ ...row }));
+  const posts = [post(1, question ? { state: { thread: 'po_1', replies: 0, version: 1, waits_for: { id: 'operator', name: 'operator' } } } : {}), post(2, { state: { thread: 'po_2', replies: 1, version: 2 } }), post(3, { author: 'operator', author_name: 'operator' })];
+  const api = {
+    channels: async () => rows,
+    history: async (id) => ({ channel: rows.find((row) => row.id === id) || { id, address: id, kind: 'direct', version: 0, last_seq: 0 }, posts: id === 'ch_1' ? posts : [], more: false }),
+    thread: async (id) => ({ channel: rows[2], first: posts.find((entry) => entry.id === id), posts: [post(4, { thread: id, body: 'a reply' })], more: false }),
+    waiting: async () => ({ rows: [], more: false }),
+    read: async (what) => {
+      calls.push(['read', what]);
+      const row = rows[2];
+      if (what.unread) row.read_seq = Number(what.post.slice(3)) - 1;
+      else if (what.channel === 'ch_1') row.read_seq = what.seq;
+      row.unread = { posts: row.last_seq - row.read_seq, named: 0 };
+      return what.channel === 'ch_1' || what.post ? { ...row } : rows.find((entry) => entry.id === what.channel);
+    },
+    edit: async (id, body) => { calls.push(['edit', id, body]); return {}; },
+    post: async (draft) => { calls.push(['post', draft.body]); return {}; },
+  };
+  const ticks = [];
+  const said = [];
+  const state = createChatState({ api, live: { isOpen: () => false, start() {}, stop() {} }, timers: { setTimeout: (run) => ticks.push(run), clearTimeout() {} }, home: true, announce: (location, correction) => said.push([location, correction]) });
+  const actions = createChatActions({ api, state, notify: () => {}, confirm: async () => true });
+  state.narrow.value = true;
+  const snapshot = harness.signals.signal({ chat: { waiting: 1 }, groups: [{ name: 'web', members: [{ agent_id: 'agt_a', title: 'ann', online: true }] }],
+    agents: [{ agent_id: 'agt_a', title: 'ann', online: true }, { agent_id: 'agt_w', title: 'webmaster' }] });
+  const settle = () => harness.act(async () => { for (let i = 0; i < 60; i += 1) await Promise.resolve(); });
+  const mounted = await harness.mount(harness.html`<div><${PhoneChat} state=${state} snapshot=${snapshot} actions=${actions} store=${store} prefs=${prefs} /><${PhoneSheetHost} /></div>`);
+  await harness.act(() => state.setShown(true));
+  await settle();
+  const root = mounted.container;
+  const tap = async (element) => { await harness.act(() => element.click()); await settle(); };
+  const row = (name) => [...root.querySelectorAll('.phone-chat-row')].find((entry) => entry.querySelector('.phone-chat-name')?.textContent.trim() === name);
+  const postRow = (id) => root.querySelector(`.chat-post[data-post="${id}"]`);
+  const tick = async () => { await harness.act(() => ticks.pop()()); await settle(); };
+  return { harness, root, state, calls, phonePage, tap, row, postRow, settle, tick, mounted, store, prefs, rows, posts, said };
+}
+
+test('Home shows what waits, what is new, and folds a group to what is new', async (t) => {
+  const { harness, root, row, tap, state, prefs, mounted } = await setup(t);
+  assert.equal(state.open.value.channel, '', 'the first channel is not opened by itself');
+  assert.equal(row('web').getAttribute('aria-label'), 'web, new posts, 1 new post names you');
+  assert.ok(row('bugs') && row('news'));
+  const fold = getByRole(root, 'button', { name: 'Channels of web' });
+  await tap(fold);
+  assert.equal(row('bugs'), undefined);
+  assert.ok(row('news'), 'one with something new stays');
+  assert.equal(prefs.getItem('tclaude.dash.phone.chat.folded'), '["web"]');
+  const field = root.querySelector('.phone-chat-jump');
+  field.value = 'web';
+  await harness.act(() => field.dispatchEvent(new harness.window.Event('input', { bubbles: true })));
+  assert.deepEqual([...root.querySelectorAll('.phone-chat-name')].map((name) => name.textContent.trim().replace(/\s+/g, ' ')), ['web', 'webmaster', 'bugs web', 'news web']);
+  await tap(row('webmaster'));
+  assert.equal(state.open.value.channel, 'dm:agt_w', 'an agent nobody has written with yet');
+  await mounted.unmount();
+});
+
+test('a tap on a post opens its thread over the channel, and ‹ goes back', async (t) => {
+  const { root, row, tap, postRow, phonePage, harness, settle, mounted } = await setup(t);
+  await tap(row('web'));
+  assert.equal(phonePage.value.title, '# web');
+  assert.match(phonePage.value.sub, /1 member, 1 online/);
+  await tap(postRow('po_1'));
+  assert.equal(phonePage.value.title, 'Thread');
+  assert.match(root.querySelector('.chat-thread-pane').textContent, /a reply/);
+  assert.equal(root.querySelector('.phone-chat-posts').hidden, true, 'the channel stays under it');
+  await harness.act(() => phonePage.value.onBack());
+  await settle();
+  assert.equal(root.querySelector('.chat-thread-pane'), null);
+  assert.equal(phonePage.value.title, '# web');
+  await harness.act(() => phonePage.value.onBack());
+  await settle();
+  assert.ok(!root.querySelector('.phone-chat-home').className.includes('under'));
+  assert.equal(phonePage.value, null);
+  await mounted.unmount();
+});
+
+async function hold(h, row) {
+  const event = new h.harness.window.Event('pointerdown', { bubbles: true, cancelable: true });
+  Object.assign(event, { button: 0, pointerId: 1, clientX: 5, clientY: 5 });
+  await h.harness.act(() => row.dispatchEvent(event));
+  const until = Date.now() + 5000;
+  while (!h.root.querySelector('.phone-chat-menu') && Date.now() < until) await h.harness.act(() => new Promise((done) => { setTimeout(done, 20); }));
+  assert.ok(h.root.querySelector('.phone-chat-menu'), 'the menu opened');
+  return [...h.root.querySelectorAll('.phone-menu-item')];
+}
+const labels = (items) => items.map((item) => item.querySelector('.phone-menu-label').textContent);
+
+test('a post that is held offers its menu; marked unread it stays so while the channel is open', async (t) => {
+  const h = await setup(t);
+  await h.tap(h.row('web'));
+  assert.deepEqual(h.calls, [['read', { channel: 'ch_1', seq: 3 }]]);
+  const items = await hold(h, h.postRow('po_2'));
+  assert.deepEqual(labels(items), ['Open the thread', 'Copy text', 'Copy link', 'Mark unread', 'Mark thread done', 'Delete…']);
+  await h.tap(items[3]);
+  assert.deepEqual(h.calls.at(-1), ['read', { post: 'po_2', unread: true }]);
+  h.posts.push(post(5));
+  Object.assign(h.rows[2], { version: 5, last_seq: 5 });
+  await h.tick();
+  assert.ok(h.postRow('po_5'), 'more came');
+  assert.equal(h.calls.length, 2, 'not told as read again');
+  assert.ok(h.root.querySelector('.chat-new-line'));
+  await h.harness.act(() => h.phonePage.value.onBack());
+  await h.settle();
+  await h.tap(h.row('web'));
+  assert.deepEqual(h.calls.at(-1), ['read', { channel: 'ch_1', seq: 5 }], 'opened again it is read');
+  await h.mounted.unmount();
+});
+
+test('a post of the operator is changed in a sheet', async (t) => {
+  const h = await setup(t);
+  await h.tap(h.row('web'));
+  const items = await hold(h, h.postRow('po_3'));
+  assert.deepEqual(labels(items), ['Answer in thread', 'Copy text', 'Copy link', 'Mark unread', 'Edit', 'Delete…']);
+  await h.tap(items[4]);
+  const field = h.root.querySelector('.phone-chat-edit textarea');
+  field.value = 'better';
+  await h.harness.act(() => field.dispatchEvent(new h.harness.window.Event('input', { bubbles: true })));
+  await h.tap(getByRole(h.root, 'button', { name: 'Save' }));
+  assert.deepEqual(h.calls.find(([what]) => what === 'edit'), ['edit', 'po_3', 'better']);
+  assert.equal(h.root.querySelector('.phone-chat-edit'), null);
+  await h.mounted.unmount();
+});
+
+test('Enter starts a line, and a text outlives the page', async (t) => {
+  const store = memory();
+  const h = await setup(t, { store });
+  await h.tap(h.row('web'));
+  const field = h.root.querySelector('.chat-composer textarea');
+  field.value = 'half a thought';
+  await h.harness.act(() => field.dispatchEvent(new h.harness.window.Event('input', { bubbles: true })));
+  const enter = new h.harness.window.Event('keydown', { bubbles: true, cancelable: true });
+  Object.assign(enter, { key: 'Enter' });
+  await h.harness.act(() => field.dispatchEvent(enter));
+  assert.equal(enter.defaultPrevented, false);
+  assert.ok(!h.calls.some(([what]) => what === 'post'));
+  const { keptDrafts } = await h.harness.importDashboardModule('js/phone-chat-model.js');
+  const again = keptDrafts(store);
+  assert.equal(again.of('ch_1').value.text, 'half a thought');
+  again.change('ch_1', { text: '' });
+  assert.equal(store.getItem('tclaude.phone.chat.drafts'), '[]');
+  await h.mounted.unmount();
+});
+
+test('Now has the questions of the chat, and a tap opens the thread', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { ChatQuestions } = await harness.importDashboardModule('js/phone-chat-now.js');
+  const went = [];
+  const asked = (thread, id) => ({ thread, waits_for: { id, name: id }, updated_at: at(1), channel: web, first: post(1, { body: `ask ${thread}` }) });
+  const source = { waiting: async () => ({ rows: [asked('po_1', 'operator'), asked('po_2', 'agt_b')], more: false }) };
+  const show = (chat) => harness.html`<div><${ChatQuestions} chat=${chat} navigate=${(path) => went.push(path)} source=${source} /></div>`;
+  const mounted = await harness.mount(show({ waiting: 2 }));
+  await harness.act(async () => { for (let i = 0; i < 20; i += 1) await Promise.resolve(); });
+  const buttons = [...mounted.container.querySelectorAll('button')];
+  assert.deepEqual(buttons.map((button) => button.textContent.replace(/\s+/g, ' ').trim().replace(/· .*ann/, '· ann')), ['# web · ann ask po_1', '1 more question in the chat ›']);
+  for (const button of buttons) await harness.act(() => button.click());
+  assert.deepEqual(went, ['/chat/ch_1/po_1', '/chat/waiting']);
+  const off = await harness.mount(show(undefined));
+  assert.equal(off.container.textContent, '', 'nothing while the chat is off');
+  await off.unmount();
+  await mounted.unmount();
+});
+
+test('a question nobody answered says Answer, and opens with its field ready', async (t) => {
+  const h = await setup(t, { question: true });
+  await h.tap(h.row('web'));
+  const chip = h.postRow('po_1').querySelector('.chat-thread-chip');
+  assert.match(chip.textContent, /Answer\s*◆ waiting for you/);
+  await h.tap(chip);
+  assert.equal(h.harness.document.activeElement, h.root.querySelector('.chat-thread-pane textarea'));
+  await h.mounted.unmount();
+});
+
+test('the bare address is Home, also on the way back from a channel', async (t) => {
+  const h = await setup(t);
+  await h.tap(h.row('web'));
+  await h.harness.act(() => h.state.restore({ tab: 'chat' }));
+  await h.settle();
+  assert.equal(h.state.open.value.channel, '');
+  assert.deepEqual(h.said.at(-1), [{ tab: 'chat', selection: 'list' }, true]);
+  await h.mounted.unmount();
+});

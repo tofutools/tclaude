@@ -6,7 +6,7 @@
 import { h } from 'preact';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
-import { authorLook, authorName, canDelete, canEdit, clockTime, mentionParts, noticeSources, OPERATOR, postNotes, threadStatus, timeline } from './chat-tab-model.js';
+import { authorLook, authorName, canDelete, canEdit, clockTime, mentionParts, noticeSources, OPERATOR, postNotes, threadStatus, timeline, waitsForYou } from './chat-tab-model.js';
 import { postText } from './chat-tab-drafts.js';
 import { PostFiles } from './chat-tab-files.js';
 import { ChatTextarea } from './chat-tab-textarea.js';
@@ -68,7 +68,7 @@ function EditPost({ post, writing, onClose }) {
     close();
   };
   return html`<div ref=${root} class="chat-composer chat-edit" onKeyDown=${onKeyDown}>
-    <${ChatTextarea} id=${`chat-edit-${post.id}`} boxRef=${box} value=${text} onInput=${setText} readOnly=${busy} people=${writing.people} label="The post's text" onSubmit=${save} />
+    <${ChatTextarea} id=${`chat-edit-${post.id}`} boxRef=${box} value=${text} onInput=${setText} readOnly=${busy} people=${writing.people} label="The post's text" onSubmit=${save} enterSends=${!writing.phone} />
     ${error && html`<div class="ui-error" role="alert">${error}</div>`}
     <div class="chat-composer-tools"><${Button} size="sm" class="chat-send" disabled=${busy} onClick=${close}>Cancel<//>
       <${Button} size="sm" variant="primary" disabled=${busy} busy=${busy} onClick=${save}>${busy ? 'Saving…' : 'Save'}<//></div>
@@ -92,7 +92,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
       ${post.edited_at && !post.deleted_at && html`<span class="chat-edited" title=${new Date(post.edited_at).toLocaleString()}>edited</span>`}
       ${onThread && post.state && html`<button data-ui-exempt type="button" class="chat-thread-chip" aria-expanded=${threadOpen}
         data-waits=${threadStatus(post.state).kind === 'you' ? 'you' : null} onClick=${() => onThread(post.id)}>
-        <span class="chat-thread-count">${replies} ${replies === 1 ? 'reply' : 'replies'}</span> <${ThreadStatus} thread=${post.state} />
+        <span class="chat-thread-count">${!replies && waitsForYou(post.state) ? 'Answer' : `${replies} ${replies === 1 ? 'reply' : 'replies'}`}</span> <${ThreadStatus} thread=${post.state} />
       </button>`}
     </div>
     ${!post.deleted_at && !editing && html`<div class="chat-post-tools">
@@ -132,7 +132,7 @@ const FILL_PAGES = 5;
 export function PostList({ feed, label, since = '', before = null, empty = null, onThread = null, openThread = '', writing = null, endRef = null, fresh = null }) {
   const { posts, older, loadingOlder, phase } = feed.view.value;
   const boxRef = useRef(null);
-  const place = useRef({ atEnd: true, id: '', top: 0 });
+  const place = useRef({ atEnd: true, id: '', top: 0, at: 0 });
   const [newer, setNewer] = useState(false);
   const lastSeq = posts.at(-1)?.seq || 0;
   const seen = useRef(0);
@@ -164,10 +164,12 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   const note = () => {
     const box = boxRef.current;
     if (!box) return;
-    const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight <= AT_END;
+    // At the end until it is scrolled up: a picture that arrives before the event of
+    // the last scroll makes room below, which nobody scrolled away from.
+    const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight <= AT_END || (place.current.atEnd && box.scrollTop >= place.current.at);
     const edge = box.getBoundingClientRect().top;
     const first = [...box.querySelectorAll('[data-post]')].find((row) => row.getBoundingClientRect().bottom > edge);
-    place.current = { atEnd, id: first?.dataset.post || '', top: first ? first.getBoundingClientRect().top - edge : 0 };
+    place.current = { atEnd, id: first?.dataset.post || '', top: first ? first.getBoundingClientRect().top - edge : 0, at: box.scrollTop };
     if (atEnd) setNewer(false);
     noteLine();
   };
@@ -175,14 +177,14 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     const box = boxRef.current;
     if (!box) return;
     const { atEnd, id, top } = place.current;
-    if (atEnd) { box.scrollTop = box.scrollHeight; return; }
+    if (atEnd) { box.scrollTop = box.scrollHeight; place.current.at = box.scrollTop; return; }
     const row = id && [...box.querySelectorAll('[data-post]')].find((entry) => entry.dataset.post === id);
     if (row) box.scrollTop += row.getBoundingClientRect().top - box.getBoundingClientRect().top - top;
   };
   const stopGoing = () => { goingToLine.current = false; };
   const toEnd = () => {
     stopGoing();
-    place.current = { atEnd: true, id: '', top: 0 };
+    place.current = { atEnd: true, id: '', top: 0, at: 0 };
     setNewer(false);
     keep();
   };

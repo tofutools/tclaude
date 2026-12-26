@@ -72,12 +72,13 @@ export function ChatBadge({ snapshot }) {
   return html`<${ForYouCount} inTab count=${waiting} text=${waitingText(waiting)} />`;
 }
 
-export function mountChatTab({ host, badgeHost, state, actions, dashboard, doc = document, registerCleanup }) {
+// mountChatTab connects them. The phone has a Tab of its own (phone-chat-island.js),
+// where covered() says that another view lies over it, and width is always narrow.
+export function mountChatTab({ host, badgeHost, state, actions, dashboard, doc = document, registerCleanup, Tab = ChatTab, covered = () => false, width = globalThis.matchMedia?.(NARROW) }) {
   const onRestore = (event) => { if (event.detail?.location?.tab === 'chat') state.restore(event.detail.location); };
   doc.addEventListener('tclaude:restore-location', onRestore);
-  const show = () => state.setShown(!!dashboard.snapshot.value?.chat && dashboard.activeTab.value === 'chat' && doc.visibilityState !== 'hidden');
+  const show = () => state.setShown(!!dashboard.snapshot.value?.chat && dashboard.activeTab.value === 'chat' && !covered() && doc.visibilityState !== 'hidden');
   const stop = effect(show);
-  const width = globalThis.matchMedia?.(NARROW);
   const measure = () => { state.narrow.value = !!width?.matches; };
   measure();
   width?.addEventListener('change', measure);
@@ -96,7 +97,7 @@ export function mountChatTab({ host, badgeHost, state, actions, dashboard, doc =
     }
   });
   doc.addEventListener('visibilitychange', show);
-  render(html`<${ChatTab} state=${state} snapshot=${dashboard.snapshot} actions=${actions} />`, host);
+  render(html`<${Tab} state=${state} snapshot=${dashboard.snapshot} actions=${actions} />`, host);
   render(html`<${ChatBadge} snapshot=${dashboard.snapshot} />`, badgeHost);
   registerCleanup(() => {
     stop();

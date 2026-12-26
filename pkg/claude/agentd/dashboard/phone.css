@@ -189,6 +189,9 @@
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 :root[data-layout="phone"] .phone-bar-title small { margin-left: 4px; font-size: 13px; font-weight: 400; color: var(--ui-muted-text); }
+/* A page's second line (phonePage.sub). */
+:root[data-layout="phone"] .phone-bar-title:has(.phone-bar-sub) { display: block; line-height: 1.25; }
+:root[data-layout="phone"] .phone-bar-page .phone-bar-title .phone-bar-sub { display: block; margin: 0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
 /* A view's title menu (phoneBar.menu): the title itself is the button. */
 :root[data-layout="phone"] .phone-bar-title-btn {
   max-width: 100%; min-height: var(--phone-tap); padding: 0; background: none; border: 0;
@@ -206,7 +209,7 @@
   position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-chrome);
   height: var(--footer-h);
   padding: 0 var(--phone-safe-right) var(--phone-safe-bottom) var(--phone-safe-left);
-  display: grid; grid-template-columns: repeat(5, 1fr);
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
   background: var(--ui-card-bg); border-top: 1px solid var(--ui-line);
 }
 :root[data-layout="phone"] .phone-nav-item {
@@ -231,6 +234,11 @@
 :root[data-layout="phone"] .phone-nav-badge {
   position: absolute; top: 4px; left: calc(50% + 6px);
   min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; font-size: 10px; line-height: 17px;
+}
+
+/* Something new, and nothing for you in particular. */
+:root[data-layout="phone"] .phone-nav-dot {
+  position: absolute; top: 6px; left: calc(50% + 9px); width: 9px; height: 9px; border-radius: 50%; background: var(--ui-badge-accent);
 }
 
 /* An own view (Now, Board) fills the space between the bars and scrolls. */

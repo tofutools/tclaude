@@ -1,5 +1,5 @@
 // chat-tab-textarea.js -- the text field of the chat, for a new post and for
-// one that is changed: Enter sends, Shift+Enter starts a line, and @ offers the
+// one that is changed: Enter sends (not on a phone), Shift+Enter starts a line, and @ offers the
 // names that fit what is typed after it.
 
 import { h } from 'preact';
@@ -11,9 +11,9 @@ import { Textarea } from './ui-components.js';
 const html = htm.bind(h);
 
 // ChatTextarea takes value and onInput(text), the people that can be named,
-// onSubmit() for Enter, and id, for the ids of its list. boxRef receives
+// onSubmit() for Enter, unless enterSends is false, and id, for the ids of its list. boxRef receives
 // { focus(), mention() }, the second for a button that starts a name.
-export function ChatTextarea({ id, value, onInput, people, onSubmit, label, placeholder = '', readOnly = false, boxRef = null }) {
+export function ChatTextarea({ id, value, onInput, people, onSubmit, label, placeholder = '', readOnly = false, boxRef = null, enterSends = true }) {
   const input = useRef(null);
   const caret = useRef(null); // where to put it after a name was written
   const [query, setQuery] = useState(null);
@@ -82,7 +82,7 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
         return;
       }
     }
-    if (event.key === 'Enter' && !event.shiftKey && !event.altKey) {
+    if (enterSends && event.key === 'Enter' && !event.shiftKey && !event.altKey) {
       event.preventDefault();
       onSubmit();
     }

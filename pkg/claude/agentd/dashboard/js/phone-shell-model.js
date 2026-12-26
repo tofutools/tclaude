@@ -1,10 +1,10 @@
-// phone-shell-model.js -- what the phone shell shows, as plain data: the five
+// phone-shell-model.js -- what the phone shell shows, as plain data: the
 // bottom-nav slots, the More list, the Now view's "what needs you" and the
 // Board view's lanes. No DOM, no Preact: phone-shell-island.js renders these.
 //
 // The phone shell (data-layout="phone", see layout.js) replaces the desktop
 // header, tab bar, footer, dock and overlay windows with a top bar and a
-// bottom nav: Now · Agents · Mail · Board · More. Now and Board are the shell's
+// bottom nav: Now · Agents · Chat (while it is on) · Mail · Board · More. Now and Board are the shell's
 // own views; Agents, Mail and every More entry show a dashboard tab.
 
 import { companionAgents, pendingAccess, pendingApprovals, pendingDecisions } from './companion-model.js';
@@ -16,10 +16,23 @@ export const PHONE_SLOTS = Object.freeze([
   Object.freeze({ id: 'now', label: 'Now', icon: '◉' }),
   // The Groups slot's id stays 'agents' (internal): it shows the groups tab.
   Object.freeze({ id: 'agents', label: 'Groups', icon: 'group', tab: 'groups' }),
+  // Only while the chat is on (slotsFor).
+  Object.freeze({ id: 'chat', label: 'Chat', icon: 'chat', tab: 'chat' }),
   Object.freeze({ id: 'mail', label: 'Mail', icon: '✉\uFE0E', tab: 'messages' }),
   Object.freeze({ id: 'board', label: 'Board', icon: '▤' }),
   Object.freeze({ id: 'more', label: 'More', icon: '☰' }),
 ]);
+
+// slotsFor are the slots to show: Chat goes with features.chat, which the
+// snapshot has its part for.
+export const slotsFor = (snapshot) => PHONE_SLOTS.filter((slot) => slot.id !== 'chat' || !!snapshot?.chat);
+
+// chatBadge is Chat's mark: how many wait for you or name you, or a dot for
+// something new. A question is often both, so the larger one is said.
+export function chatBadge(snapshot) {
+  const { waiting = 0, unread } = snapshot?.chat || {};
+  return { count: Math.max(waiting, unread?.named || 0), dot: (unread?.posts || 0) > 0 };
+}
 
 // The shell's own views: what the content area shows instead of a tab.
 export const OWN_VIEWS = Object.freeze(['now', 'board']);
@@ -47,6 +60,7 @@ export const MORE_TABS = Object.freeze([
 const TAB_TITLES = Object.freeze({
   groups: 'Groups',
   messages: 'Mail',
+  chat: 'Chat',
   ...Object.fromEntries(MORE_TABS.map((entry) => [entry.tab, entry.label])),
   'drawing-boards': 'Drawing boards',
   'collab-processes': 'Processes',
@@ -131,7 +145,8 @@ export const contextHigh = (agent) => agent?.ctx !== null && agent?.ctx !== unde
 //              access request card above: those are already answered there
 //   errors     live agents in an error state
 //   working    agents doing something
-//   needs      the count the Now slot's badge shows
+//   needs      the count the Now slot's badge shows, with the questions that wait
+//              in the chat
 //
 // errors, working and resting list the most recently active first (the
 // latest hook; never heard from last), so the agent heard from a minute ago
@@ -170,7 +185,7 @@ export function nowView(snapshot, { byGroup = false } = {}) {
     // nobody is iterating on it. An archived group's are left out: the
     // operator put that work away.
     offline: agents.filter((agent) => !agent.online && !archived.has(agent.group)).sort(byRecency),
-    needs: approvals.length + elsewhere + decisions.length + asking.length,
+    needs: approvals.length + elsewhere + decisions.length + asking.length + (snapshot?.chat?.waiting || 0),
   };
 }
 
