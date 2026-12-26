@@ -13,7 +13,7 @@ import { postText } from './chat-tab-drafts.js';
 import { Choices } from './chat-tab-choices.js';
 import { ReactIcon, Reactions } from './chat-tab-reactions.js';
 import { PostFiles, PostLinks } from './chat-tab-files.js';
-import { FoldButton, FoldedPost, unfold, useFold } from './chat-tab-folds.js';
+import { DoneRun, FoldButton, FoldedPost, foldRuns, unfold, useChanging, useFold } from './chat-tab-folds.js';
 import { canPropose, Proposed, proposing } from './chat-tab-propose.js';
 import { ChatTextarea } from './chat-tab-textarea.js';
 import { MarkdownDocument } from './markdown-document.js';
@@ -94,6 +94,7 @@ function EditPost({ post, writing, onClose }) {
 // operator can write. found marks it for a moment. news are the channel's threads with answers for the operator.
 export function PostRow({ post, follows = false, onThread = null, threadOpen = false, writing = null, news = null, found = false }) {
   const [editing, setEditing] = useState(false);
+  useChanging(post.id, editing);
   const folded = useFold({ post, canFold: !!onThread, shown: found }) && !editing;
   if (folded) return html`<${FoldedPost} post=${post} news=${news?.[post.id]} threadOpen=${threadOpen} onThread=${onThread} />`;
   const time = html`<time class="chat-time" datetime=${post.created_at} title=${new Date(post.created_at).toLocaleString()}>${clockTime(post.created_at)}</time>`;
@@ -216,7 +217,10 @@ function rowAt(box, edge) {
   }
   return { row, dayLine };
 }
-const rowsOf = (box, id) => box.querySelectorAll(`[data-post=${JSON.stringify(id)}]`);
+const rowsOf = (box, id) => {
+  const rows = box.querySelectorAll(`[data-post=${JSON.stringify(id)}]`);
+  return rows.length ? rows : box.querySelectorAll(`[data-posts~=${JSON.stringify(id)}]`); // in a run of done ones
+};
 
 // Within this many pixels of the end counts as reading along.
 const AT_END = 40;
@@ -412,6 +416,8 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   const steady = useSteady(onThread, writing);
   const marked = hidden ? null : fresh;
   const items = useMemo(() => timeline(posts, { since, fresh: marked }), [posts, since, marked, new Date().toDateString()]);
+  // In a channel only: a thread's answers are not done by themselves.
+  const rows = onThread ? foldRuns(items, { found: focus?.post }) : items;
 
   return html`<div class="chat-scroll-wrap">
     ${(toLineShows || !!day) && html`<div key="over" class="chat-over">${!!day && html`<${DayPicker} day=${day} onPick=${toDay} />`}
@@ -422,7 +428,8 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
         ${older && html`<div class="chat-older">${loadingOlder ? 'Loading older posts…'
           : html`<${Button} size="sm" onClick=${() => feed.loadOlder()}>Older posts<//>`}</div>`}
         ${phase === 'ready' && !posts.length && empty}
-        ${items.map((item) => {
+        ${rows.map((item) => {
+          if (item.kind === 'done') return html`<${DoneRun} key=${item.key} posts=${item.posts} open=${item.open} news=${news} />`;
           if (item.kind === 'day') return html`<div class="chat-day" key=${item.key} role="separator"><span>${item.label}</span></div>`;
           if (item.kind === 'new') return html`<div class="chat-day chat-new-line" key="new" role="separator"><span>New</span></div>`;
           if (item.kind === 'notices') return html`<${KeptNotices} key=${item.key} posts=${item.posts} onThread=${steady.onThread} writing=${steady.writing} last=${item.posts.map((post) => lastOf(writing, post.id)).join('')} news=${news} found=${focus?.post} />`;

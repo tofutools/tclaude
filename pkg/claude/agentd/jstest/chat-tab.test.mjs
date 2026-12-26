@@ -1282,7 +1282,7 @@ test('a post whose thread is done is one line, until it is unfolded or gone to',
   const row = () => root.querySelector('.chat-channel-pane [data-post="po_2"]');
   const click = async (element) => { await harness.act(() => element.click()); await settle(); };
   assert.ok(row().classList.contains('chat-post-folded'));
-  assert.match(row().textContent, /✓\s*ann\s*the first line\s*2 replies/);
+  assert.match(row().textContent, /✓ Done\s*ann\s*the first line\s*2 replies/);
   assert.doesNotMatch(row().textContent, /and the rest/);
   await click(row().querySelector('.chat-folded-line'));
   assert.match(row().textContent, /and the rest.*✓ done/s);
@@ -1365,4 +1365,19 @@ test('in a thread that somebody else began one can say that it is done; marking 
   assert.ok(root.querySelector('.chat-think-done'));
   assert.equal(root.querySelector('.chat-propose'), null);
   await mounted.unmount();
+});
+
+test('three done posts in a row are one line, but for one that is unfolded or gone to', async (t) => {
+  const { harness } = await setup(t);
+  const { foldRuns } = await harness.importDashboardModule('js/chat-tab-folds.js');
+  const row = (id, done = true) => ({ kind: 'post', key: id, post: { id, state: { done } } });
+  const kinds = (items, more) => foldRuns(items, { runs: new Set(), shown: new Set(), ...more }).map((item) => (item.kind === 'done' ? `${item.posts.length}${item.open ? ' open' : ''}` : item.key)).join(' ');
+  const four = ['a', 'b', 'c', 'd'].map((id) => row(id));
+  assert.equal(kinds(four), '4');
+  assert.equal(kinds(four.slice(0, 2)), 'a b');
+  assert.equal(kinds([...four.slice(0, 3), row('x', false), ...four.slice(3)]), '3 x d');
+  assert.equal(kinds([...four, { kind: 'day', key: 'day' }, row('e')]), '4 day e');
+  assert.equal(kinds(four, { runs: new Set(['b']) }), '4 open a b c d');
+  assert.equal(kinds(four, { shown: new Set(['d']) }), '3 d');
+  assert.equal(kinds(four, { found: 'b' }), 'a b c d');
 });

@@ -44,7 +44,7 @@ function Posts({ onMenu, onCard, onTap = null, hidden = false, boxRef = null, ch
   const held = useRef(null);
   const rowOf = (event) => (event.target.closest(CONTROLS) ? null : event.target.closest('.chat-post[data-post]'));
   // A pill that is held opens the post's menu, which says who reacted.
-  const heldOf = (event) => event.target.closest('[data-card-click], .chat-post-folded') || event.target.closest('.chat-reactions')?.closest('.chat-post[data-post]') || rowOf(event);
+  const heldOf = (event) => event.target.closest('[data-card-click], .chat-post-folded:not(.chat-done-run)') || event.target.closest('.chat-reactions')?.closest('.chat-post[data-post]') || rowOf(event);
   const { holding, handlers } = useHold(() => { const at = held.current; if (at) { if (at.dataset.post) onMenu(at.dataset.post); else onCard(at); } });
   useEffect(() => {
     const row = held.current;

@@ -7,6 +7,7 @@ import { h, render } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { effect } from '@preact/signals';
+import { rowOf } from './chat-tab-folds.js';
 import { ChannelList, ForYouCount } from './chat-tab-list.js';
 import { NewChannelDialog } from './chat-tab-new.js';
 import { CHAT_SEARCH, CHAT_THREADS, CHAT_WAITING, chatLocation, directAddress, forYou, forYouText, isDirect, ownKey, waitingCount } from './chat-tab-model.js';
@@ -116,7 +117,7 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
     return () => {
       const { activeElement, body } = globalThis.document;
       if (activeElement && activeElement !== body && activeElement.isConnected) return;
-      [...globalThis.document.querySelectorAll('.chat-channel-pane [data-post]')].find((row) => row.dataset.post === thread)
+      rowOf(thread)
         ?.querySelector('.chat-thread-chip, .chat-post-reply, .chat-folded-replies, .chat-folded-line')?.focus();
     };
   }, [thread]);
