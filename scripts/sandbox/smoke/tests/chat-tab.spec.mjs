@@ -1481,7 +1481,7 @@ test.describe('the Chat section of the Config page', () => {
     await expect(page.locator('#cfg-chat-max-channels')).toHaveValue('');
   });
 
-  test('with its switch on, a click on a post opens its thread, and marking text does not', async ({ page }) => {
+  test('a click on a post opens its thread unless its switch is off, and marking text does not', async ({ page }) => {
     const set = (on) => page.evaluate(async (value) => {
       const now = await (await fetch('/api/config')).json();
       const config = JSON.parse(now.raw);
@@ -1494,7 +1494,7 @@ test.describe('the Chat section of the Config page', () => {
     const thread = page.locator('.chat-thread-pane');
     // Longer than a thread takes to open.
     const staysClosed = async () => { await page.waitForTimeout(600); await expect(thread).toHaveCount(0); };
-    await set(true);
+    // Nothing is set: on.
     await expect(page.locator('.chat-tab')).toHaveAttribute('data-click-opens', 'on', { timeout: 15000 });
     const marked = () => page.evaluate(() => getSelection().toString().trim());
     // The first click of a double-click opens it, and the second does nothing.
@@ -1526,6 +1526,11 @@ test.describe('the Chat section of the Config page', () => {
     await expect(thread).toHaveCount(0);
     await set(false);
     await expect(page.locator('.chat-tab')).not.toHaveAttribute('data-click-opens', 'on', { timeout: 15000 });
+    await text.click({ position: { x: 12, y: 8 } });
+    await staysClosed();
+    // As the tests after this one expect it.
+    await set(undefined);
+    await expect(page.locator('.chat-tab')).toHaveAttribute('data-click-opens', 'on', { timeout: 15000 });
   });
 
   test('the button installs the agents’ skill, and the page says so', async ({ page }) => {
