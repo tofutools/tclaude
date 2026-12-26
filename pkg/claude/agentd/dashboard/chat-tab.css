@@ -209,7 +209,7 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 .chat-reactions { display: flex; flex-wrap: wrap; gap: 4px; margin: 3px 0 2px; }
 .chat-reaction { display: inline-flex; align-items: center; gap: 5px; height: 24px; box-sizing: border-box; padding: 0 8px; border: 1px solid var(--chat-line); border-radius: 12px; background: var(--ui-card-bg); color: var(--ui-muted); font: inherit; font-size: 12px; line-height: 1; }
 button.chat-reaction { cursor: pointer; }
-button.chat-reaction:hover { border-color: var(--ui-focus); }
+button.chat-reaction:hover { background: var(--ui-bg-hover); }
 .chat-reaction:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 1px; }
 .chat-reaction[aria-pressed="true"] { border-color: var(--ui-focus); background: color-mix(in srgb, var(--ui-focus) 18%, transparent); color: var(--ui-text-strong); font-weight: 600; }
 .chat-reaction-emoji { font-size: 14px; }

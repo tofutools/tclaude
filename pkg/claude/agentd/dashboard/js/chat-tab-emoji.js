@@ -8,7 +8,7 @@ import htm from 'htm';
 import { placeFor, under } from './chat-tab-card.js';
 import { useDismissablePopover } from './hover-popover.js';
 import { requestJSON } from './request-json.js';
-import { Button } from './ui-components.js';
+import { Button, Input } from './ui-components.js';
 
 const html = htm.bind(h);
 
@@ -114,7 +114,7 @@ export function EmojiPicker({ lately, onPick, phone = false, load = loadEmojis }
   }, [parts]);
   const [emoji, names = ''] = all[at] || [];
   return html`<div class="chat-emoji">
-    <input ref=${search} type="search" class="ui-input" placeholder="Search an emoji" aria-label="Search an emoji" role="combobox" aria-expanded="true" aria-controls="chat-emoji-grid" aria-activedescendant=${all.length ? `chat-emoji-${at}` : null}
+    <${Input} domRef=${search} type="search" name="chat-emoji-search" placeholder="Search an emoji" aria-label="Search an emoji" role="combobox" aria-expanded="true" aria-controls="chat-emoji-grid" aria-activedescendant=${all.length ? `chat-emoji-${at}` : null}
       autocomplete="off" autocapitalize="off" spellcheck="false" value=${text} onKeyDown=${onKeyDown} onInput=${(event) => { inside.current = false; setText(event.currentTarget.value); setAt(0); grid.current.scrollTop = 0; }} />
     ${!text.trim() && groups && html`<div class="chat-emoji-groups">${groups.map(({ group }) => html`<button data-ui-exempt key=${group} type="button" title=${group} aria-label=${group}
       onClick=${() => { const box = grid.current; box.scrollTop += [...box.children].find((part) => part.dataset.group === group).getBoundingClientRect().top - box.getBoundingClientRect().top; }}>${SIGNS[group] || group}</button>`)}</div>`}
