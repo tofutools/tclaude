@@ -164,3 +164,14 @@ test('a row says whom it waits for and what is new, and leads to its thread', as
   assert.match(view.container.querySelector('.chat-thread-row').textContent, /marked done by you/);
   await view.unmount();
 });
+
+test('a new name shows at once in a row far down, and nothing else moves', async (t) => {
+  const { calls, threads } = await setup(t);
+  threads.open('');
+  await calls[0].answer([row('a', 9), row('b', 8)]);
+  threads.named('b', 'Colour');
+  assert.deepEqual(threads.view.value.rows.map(({ thread, name }) => [thread, name]), [['a', undefined], ['b', 'Colour']]);
+  threads.named('b', '');
+  assert.equal(threads.view.value.rows[1].name, '');
+  assert.equal(calls.length, 1);
+});
