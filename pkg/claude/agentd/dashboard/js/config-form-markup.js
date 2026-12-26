@@ -237,6 +237,7 @@ export const CONFIG_PANELS = Object.freeze([
   { id: 'costs', icon: '💲', title: 'Usage & costs', lede: 'Cost display, WHAT-IF estimates, subscription usage bars and rate-limit gating.' },
   { id: 'assistants', icon: '💬', title: 'Ask & scribe', lede: 'Defaults for tclaude ask and for the scribe agents behind the 🤖 Edit with agent buttons.' },
   { id: 'steward', icon: '✦', title: 'Steward', lede: 'Whether you have a Steward, your helper in the companion window, and what it may do without asking.' },
+  { id: 'chat', icon: '🗨️', title: 'Chat', lede: 'Channels, threads and direct messages for you and the agents: whether there is a chat, and its limits.' },
   { id: 'git', icon: '🔀', title: 'Git & forges', lede: 'What agents may fetch, push and open pull or merge requests against through the credential proxy, and the keys and tokens it uses. Changes apply to the next proxy call; no restart.' },
   { id: 'daemon', icon: '🌐', title: 'Daemon & network', lede: 'How agentd starts, where the dashboard listens, operator tokens and remote access.' },
   { id: 'installation', icon: '📦', title: 'Installation', lede: 'How tclaude is installed, started and updated on this machine. Each part says whether it is set up, with its main action next to it. Nothing here runs on its own until you turn it on.' },
@@ -1233,6 +1234,28 @@ export function ConfigFormMarkup({ lists = {}, onListChange = () => {}, onFormEv
           summary="The spawn profile a freshly summoned scribe launches with."
           more=${html`Optional. Pick a saved <strong>spawn profile</strong> (from the Groups tab) that a freshly <em>summoned</em> scribe — the agent behind the <strong>🤖 Edit with agent</strong> buttons — launches with: its harness / model / effort / sandbox. This is the harness-independent way to run scribes on <strong>Codex</strong> as well as Claude, or to pin a cheaper model for their light editing. Leave as <em>(default)</em> to use the harness default (Claude Code). Every click summons a fresh, independently named scribe, so the current setting applies without disturbing scribes already working. Stored in the <code>scribe</code> block of config.json.`}>
           <${ConfigSelect} id="scribe-profile" aria-label="Scribe default profile" style="min-width:160px"></${ConfigSelect}>
+        </${Setting}>
+      </${Group}>
+    </${Panel}>
+
+    <${Panel} id="chat" active=${shown}>
+      <${Group} title="Chat">
+        <${Setting} title="Chat" forId="cfg-feature-chat" k="features.chat" badges=${['refresh']}
+          summary=${html`Channels, threads and direct messages for you and the agents, in a <strong>Chat</strong> tab.
+            Once it is on, run <code style="white-space:nowrap">tclaude setup --install-agent-skills</code>: agents learn the chat from its skill.`}
+          more="Off by default. It needs no restart: the tab comes and goes a moment after you save. New agents of a group are told of the chat when they start, and those already running after their next compaction. Turning it off hides the chat and keeps what was written.">
+          <${Toggle} id="cfg-feature-chat" />
+        </${Setting}>
+      </${Group}>
+      <${Group} title="Channels">
+        <${Setting} title="Channels per group" forId="cfg-chat-max-channels" k="chat.max_channels"
+          summary="How many active channels a group can have besides its main one. Empty = 20.">
+          <${ConfigInput} type="number" id="cfg-chat-max-channels" min="1" step="1" placeholder="20" />
+        </${Setting}>
+        <${Setting} title="Channels per agent" forId="cfg-chat-max-channels-per-agent" k="chat.max_channels_per_agent"
+          summary="How many active channels one agent can have made. Empty = 5. 0 = only agents with a permission for it can make any."
+          more="A permission to make channels can carry its own number, which counts instead of this one.">
+          <${ConfigInput} type="number" id="cfg-chat-max-channels-per-agent" min="0" step="1" placeholder="5" />
         </${Setting}>
       </${Group}>
     </${Panel}>

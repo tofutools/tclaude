@@ -377,7 +377,7 @@ or the phone's Back returns to the list. A link to a section, such as
 
 - **This phone** has **Desktop site** and the wizard theme. Neither is saved to
   `config.json`; they apply to this browser only.
-- **Notifications**, **Usage & costs** and **Steward** can be changed on the
+- **Notifications**, **Usage & costs**, **Steward** and **Chat** can be changed on the
   phone. They use the same form as the desktop: **Save changes…** shows the diff
   before anything is written. The phone leaves out the `config.json` key under
   each setting, and Notifications leaves out its **Advanced** block (raw

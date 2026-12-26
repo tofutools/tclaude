@@ -80,6 +80,16 @@ function cfgPositiveSafeInt(id, label) {
   }
   return v;
 }
+// cfgOptionalInt is a whole number from min, or undefined for an empty field, which
+// stands for the default.
+function cfgOptionalInt(id, label, min) {
+  const field = $('#' + id);
+  const raw = field.value.trim();
+  if (raw === '' && !field.validity?.badInput) return undefined;
+  const v = Number(raw);
+  if (raw === '' || !Number.isSafeInteger(v) || v < min) throw new Error(`${label} must be a whole number from ${min}, or empty`);
+  return v;
+}
 function cfgFloat(id, fallback) {
   const v = parseFloat($('#' + id).value);
   return Number.isFinite(v) ? v : fallback;
@@ -588,12 +598,15 @@ function populateConfigForm(cfg) {
   // lives in the slop block.
   $('#cfg-slop-hide-lever').checked = !!(cfg.slop && cfg.slop.hide_pull_lever);
 
-  // Feature switches (config features.*). Groups Route map, Processes, Triggers, the
+  // Feature switches (config features.*). The chat, Groups Route map, Processes, Triggers, the
   // terminal command palette shortcut, and recorded sandbox details default
   // off; group attachments has off/float/fixed presentation modes; mounting
   // the shared agent-directory parent defaults on and only an explicit false
   // unchecks it.
   $('#cfg-processes-refuse-unsigned').checked = !!(cfg.processes && cfg.processes.refuse_unsigned_imports);
+  $('#cfg-feature-chat').checked = !!(cfg.features && cfg.features.chat);
+  $('#cfg-chat-max-channels').value = cfg.chat?.max_channels > 0 ? cfg.chat.max_channels : '';
+  $('#cfg-chat-max-channels-per-agent').value = cfg.chat?.max_channels_per_agent >= 0 ? cfg.chat.max_channels_per_agent : '';
   $('#cfg-feature-groups-route-map').checked = !!(cfg.features && cfg.features.groups_route_map);
   setSelectValue(
     $('#cfg-feature-group-attachments'),
@@ -1187,7 +1200,7 @@ function assembleConfig() {
   if (Object.keys(usage).length) cfg.usage = usage; else delete cfg.usage;
 
   // features is an optional block for in-development feature switches. Clone
-  // the existing one so a future flag with no widget round-trips. Groups Route
+  // the existing one so a future flag with no widget round-trips. The chat, Groups Route
   // map, terminal_command_palette_shortcut, and
   // recorded_sandbox_details default off; group_attachments omits its "off"
   // default; collab is always stored and agent_dirs_mount_parent defaults on. Drop the block when it is
@@ -1197,6 +1210,7 @@ function assembleConfig() {
   // Processes and Triggers graduated: their old flags go on the next save.
   delete feats.processes;
   delete feats.triggers;
+  if ($('#cfg-feature-chat').checked) feats.chat = true; else delete feats.chat;
   if ($('#cfg-feature-groups-route-map').checked) feats.groups_route_map = true; else delete feats.groups_route_map;
   // Collab is always on; a features.collab left by an older build goes.
   delete feats.collab;
@@ -1217,6 +1231,11 @@ function assembleConfig() {
   if ($('#cfg-feature-terminal-images').checked) feats.terminal_images = true; else delete feats.terminal_images;
   if ($('#cfg-feature-agent-dirs-mount-parent').checked) delete feats.agent_dirs_mount_parent; else feats.agent_dirs_mount_parent = false;
   if (Object.keys(feats).length) cfg.features = feats; else delete cfg.features;
+  // The chat's limits: an empty field is the default, and an empty block goes.
+  const chat = { ...(cfg.chat || {}), max_channels: cfgOptionalInt('cfg-chat-max-channels', 'Channels per group', 1),
+    max_channels_per_agent: cfgOptionalInt('cfg-chat-max-channels-per-agent', 'Channels per agent', 0) };
+  for (const key of Object.keys(chat)) if (chat[key] === undefined) delete chat[key];
+  if (Object.keys(chat).length) cfg.chat = chat; else delete cfg.chat;
   // Stored only when on, and the block goes with it, like the Go omitempty.
   const processes = { ...(cfg.processes || {}) };
   if ($('#cfg-processes-refuse-unsigned').checked) processes.refuse_unsigned_imports = true; else delete processes.refuse_unsigned_imports;
