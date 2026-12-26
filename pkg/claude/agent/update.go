@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"bufio"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/common"
 	"github.com/tofutools/tclaude/pkg/common/termtext"
 	"github.com/tofutools/tclaude/pkg/selfupdate"
+	"golang.org/x/term"
 )
 
 type updateParams struct {
@@ -33,7 +35,10 @@ type updateParams struct {
 }
 
 func UpdateCmd() *cobra.Command {
-	cmd := boa.CmdT[updateParams]{Use: "update", Short: "Check, test (--dry-run), apply or roll back a tclaude update (operator only)", ParamEnrich: common.DefaultParamEnricher(), RunFunc: func(p *updateParams, _ *cobra.Command, _ []string) { os.Exit(runUpdate(p, cliStdout, cliStderr)) }}.ToCobra()
+	cmd := boa.CmdT[updateParams]{Use: "update", Short: "Check, test (--dry-run), apply or roll back a tclaude update (operator only)", ParamEnrich: common.DefaultParamEnricher(), RunFunc: func(p *updateParams, _ *cobra.Command, _ []string) {
+		interactive := term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd()))
+		os.Exit(runUpdateAsking(p, os.Stdin, interactive, cliStdout, cliStderr))
+	}}.ToCobra()
 	cmd.AddCommand(updateConfigCmd())
 	return cmd
 }
@@ -43,7 +48,20 @@ func updateAPIPath(node, tail string) string {
 	}
 	return "/v1/federation/peer/" + url.PathEscape(node) + "/node/update" + tail
 }
+
+// runUpdate is an update command with nobody to ask.
 func runUpdate(p *updateParams, stdout, stderr io.Writer) int {
+	return runUpdateAsking(p, nil, false, stdout, stderr)
+}
+
+// offersInstall reports whether a finished check is followed by the question
+// to install: plain `tclaude update` with somebody at the terminal, and a
+// newer version out. An explicit --check only checks.
+func offersInstall(p *updateParams, interactive bool, job selfupdate.Job) bool {
+	return interactive && !p.JSON && !p.Check && job.Action == "check" && job.State == "succeeded" && job.UpdateAvailable != nil && *job.UpdateAvailable
+}
+
+func runUpdateAsking(p *updateParams, stdin io.Reader, interactive bool, stdout, stderr io.Writer) int {
 	if p.Force && !p.Apply {
 		fmt.Fprintln(stderr, "Error: --force needs --apply")
 		return rcInvalidArg
@@ -131,7 +149,19 @@ func runUpdate(p *updateParams, stdout, stderr io.Writer) int {
 		}
 		warn()
 		if job.State == "succeeded" || job.State == "failed" {
-			return printUpdateResult(p, raw, stdout, stderr)
+			rc := printUpdateResult(p, raw, stdout, stderr)
+			if rc != 0 || !offersInstall(p, interactive, job) {
+				return rc
+			}
+			fmt.Fprintf(stdout, "Install %s now? [y/N]: ", termtext.Cell(job.Version))
+			answer, _ := bufio.NewReader(stdin).ReadString('\n')
+			if a := strings.ToLower(strings.TrimSpace(answer)); a != "y" && a != "yes" {
+				return rc
+			}
+			// The same as typing the command that the check names.
+			install := *p
+			install.Apply = true
+			return runUpdate(&install, stdout, stderr)
 		}
 		time.Sleep(time.Second)
 		if err := request(http.MethodGet, updateAPIPath(p.Node, "/jobs/"+job.ID), nil); err != nil {

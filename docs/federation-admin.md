@@ -4,7 +4,8 @@ Keep linked nodes healthy: update them, manage harnesses and logins, run scripts
 
 ## Updating local and linked nodes
 
-`tclaude update` checks the latest stable release. Use `--apply` to install it,
+`tclaude update` checks the latest stable release, and at a terminal asks
+whether to install a newer one (`--check` never asks). Use `--apply` to install it,
 `--version vX.Y.Z` to pin a release, or `--rollback` to restore the preceding
 binaries. `--node <label-or-instance-id>` performs the same operation on a
 trusted node; that node downloads its own update. Installed `tclaude`,

@@ -141,3 +141,53 @@ func TestUpdateCLICheckSaysThatNothingWasInstalled(t *testing.T) {
 		require.Contains(t, stdout.String(), tc.want)
 	}
 }
+
+// Plain tclaude update at a terminal asks whether to install what it found;
+// only a yes installs.
+func TestUpdateCLIAsksToInstallAtATerminal(t *testing.T) {
+	oldAvail, oldReq := DaemonAvailableImpl, DaemonRequestImpl
+	t.Cleanup(func() { DaemonAvailableImpl, DaemonRequestImpl = oldAvail, oldReq })
+	DaemonAvailableImpl = func() bool { return true }
+	for _, tc := range []struct {
+		name        string
+		p           updateParams
+		answer      string
+		interactive bool
+		available   bool
+		asks        bool
+		installs    bool
+	}{
+		{name: "yes", answer: "y\n", interactive: true, available: true, asks: true, installs: true},
+		{name: "no", answer: "n\n", interactive: true, available: true, asks: true},
+		{name: "enter", answer: "\n", interactive: true, available: true, asks: true},
+		{name: "end of input", interactive: true, available: true, asks: true},
+		{name: "a peer", p: updateParams{Node: "bob"}, answer: "yes\n", interactive: true, available: true, asks: true, installs: true},
+		{name: "no terminal", answer: "y\n", available: true},
+		{name: "json", p: updateParams{JSON: true}, answer: "y\n", interactive: true, available: true},
+		{name: "an explicit check", p: updateParams{Check: true}, answer: "y\n", interactive: true, available: true},
+		{name: "nothing newer", answer: "y\n", interactive: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var actions, paths []string
+			DaemonRequestImpl = func(_, path string, in, out any, _ DaemonOpts) error {
+				req := in.(selfupdate.Request)
+				actions, paths = append(actions, req.Action), append(paths, path)
+				raw, err := json.Marshal(selfupdate.Job{ID: strings.Repeat("a", 32), Action: req.Action, State: "succeeded", CurrentVersion: "v1.0.0", Version: "v1.1.0", UpdateAvailable: &tc.available})
+				require.NoError(t, err)
+				*out.(*json.RawMessage) = raw
+				return nil
+			}
+			var stdout, stderr bytes.Buffer
+			require.Zero(t, runUpdateAsking(&tc.p, strings.NewReader(tc.answer), tc.interactive, &stdout, &stderr))
+			require.Equal(t, tc.asks, strings.Contains(stdout.String(), "Install v1.1.0 now? [y/N]"))
+			want := []string{"check"}
+			if tc.installs {
+				want = append(want, "apply")
+			}
+			require.Equal(t, want, actions)
+			for _, path := range paths {
+				require.Equal(t, updateAPIPath(tc.p.Node, ""), path)
+			}
+		})
+	}
+}
