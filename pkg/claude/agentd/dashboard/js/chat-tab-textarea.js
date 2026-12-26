@@ -3,8 +3,9 @@
 // names that fit what is typed after it.
 
 import { h } from 'preact';
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useContext, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
+import { AgentsContext, StatusDot } from './chat-tab-agents.js';
 import { mentionChoices, mentionQuery, putMention } from './chat-tab-model.js';
 import { Textarea } from './ui-components.js';
 
@@ -88,6 +89,7 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
     }
   };
 
+  const agents = useContext(AgentsContext);
   return html`<div class="chat-textarea">
     <${Textarea} domRef=${input} id=${id} rows="1" value=${value} readOnly=${readOnly} placeholder=${placeholder} spellcheck=${true}
       aria-label=${label} role="combobox" aria-autocomplete="list" aria-expanded=${choices.length > 0} aria-controls=${listId}
@@ -97,7 +99,7 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
     ${choices.length > 0 && html`<ul class="chat-names" id=${listId} role="listbox" aria-label="Names">
       ${choices.map((choice, index) => html`<li key=${choice.id} id=${`${listId}-${index}`} role="option" aria-selected=${index === active}
         onMouseDown=${(event) => { event.preventDefault(); choose(choice); }} onMouseEnter=${() => setActive(index)}>
-        <span class=${choice.online ? 'online' : 'offline'} aria-hidden="true">${choice.online === undefined ? '' : choice.online ? '●' : '○'}</span>
+        ${agents.has(choice.id) ? html`<${StatusDot} id=${choice.id} />` : html`<span class=${choice.online ? 'online' : 'offline'} aria-hidden="true">${choice.online === undefined ? '' : choice.online ? '●' : '○'}</span>`}
         <span>${choice.name}</span>${choice.hint && html`<small>${choice.hint}</small>`}${choice.note && html`<small class="chat-names-note">${choice.note}</small>`}</li>`)}
     </ul>`}
   </div>`;

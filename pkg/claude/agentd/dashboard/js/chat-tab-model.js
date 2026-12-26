@@ -72,13 +72,17 @@ export const directWith = (address = '') => (address.startsWith(DIRECT) ? addres
 // direct message has the same one before and after its first post.
 export const ownKey = (channel) => (directWith(channel?.address) ? channel.address : channel?.id || '');
 
+// byName is made once: localeCompare with options makes one with each call.
+const { compare: byName } = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 // directChannels are the operator's own direct messages, by name. Agents of the
 // same name have their short id with it.
 export function directChannels(channels = []) {
   const direct = channels.filter((channel) => isDirect(channel) && directWith(channel.address));
-  const twice = (name) => direct.filter((channel) => channel.name.toLowerCase() === name.toLowerCase()).length > 1;
+  const times = new Map();
+  for (const { name } of direct) times.set(name.toLowerCase(), (times.get(name.toLowerCase()) || 0) + 1);
+  const twice = (name) => times.get(name.toLowerCase()) > 1;
   return direct.map((channel) => (twice(channel.name) ? { ...channel, name: `${channel.name} · ${directWith(channel.address).slice(0, 12)}` } : channel))
-    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }));
+    .sort((a, b) => byName(a.name, b.name));
 }
 
 // A channel with `along` is one that the operator is not in: 'direct' between two
@@ -99,6 +103,64 @@ export function alongText(channel) {
   const names = channel.name.split(', ');
   return `You are reading along. Only ${names.length === 2 ? names.join(' and ') : 'the two of them'} can write here, and they do not see that you read it.`;
 }
+
+// What stands beside something the operator is not in, when it is found.
+const placeHint = (channel) => (channel.read_only || channel.archived_at ? 'archived' : { private: 'private, you are not in it', left: 'you left it', direct: 'between agents' }[channel.along] || '');
+const JUMP_MAX = 60;
+
+// jumpIndex is what the field over the list can find, made once and not with each
+// letter: channels by name, group and description, and agents by name, id, role and
+// group, those too that nobody has written with yet. gone are retired agents, and
+// lately the ids of the channels opened last, the newest first.
+export function jumpIndex({ channels = [], agents = [], groups = [], gone = [], lately = [] }) {
+  const opened = new Map(lately.map((id, at) => [id, at - lately.length]));
+  const by = new Map(agents.map((agent) => [agent.agent_id, agent]));
+  const roles = new Map();
+  for (const { members = [] } of groups) for (const { agent_id: id, role } of members) if (id && role) roles.set(id, `${roles.has(id) ? `${roles.get(id)}, ` : ''}${role}`);
+  const retired = new Set(gone.map((agent) => agent.agent_id));
+  const facts = (id) => [...(by.get(id)?.groups || []), roles.get(id), !by.has(id) && retired.has(id) && 'retired'].filter(Boolean).join(', ');
+  const row = (place, channel, name, hint, more = '', id = '') => ({ place, channel, name, hint, id, order: opened.get(channel.id) ?? (channel.version === undefined ? (/^(working|main_agent_idle|awaiting_)/.test(by.get(id)?.state?.status || '') && by.get(id).online ? 1 : 2) : 0), its: name.toLowerCase(), more: `${hint} ${more}`.toLowerCase() });
+  const withAgent = (place, agent, hint) => row(place, { id: directAddress(agent.agent_id), address: directAddress(agent.agent_id), kind: 'direct', name: agent.title || agent.agent_id }, agent.title || agent.agent_id, hint, '', agent.agent_id);
+  const own = ownChannels(channels);
+  const direct = directChannels(own);
+  const known = new Set(direct.map((channel) => directWith(channel.address)));
+  const inGroup = (channel) => (channel.group === channel.name ? '' : channel.group);
+  return [
+    ...own.filter((channel) => !isDirect(channel)).map((channel) => row(placeHint(channel) ? 1 : 0, channel, channel.name, [placeHint(channel), inGroup(channel)].filter(Boolean).join(' · '), channel.description)),
+    ...direct.map((channel) => row(!by.has(directWith(channel.address)) && retired.has(directWith(channel.address)) ? 2 : 0, channel, channel.name, facts(directWith(channel.address)), '', directWith(channel.address))),
+    ...agents.filter((agent) => agent.agent_id && agent.title && !known.has(agent.agent_id)).map((agent) => withAgent(0, agent, facts(agent.agent_id))),
+    ...channels.filter((channel) => channel.along).map((channel) => row(1, channel, isDirect(channel) ? channel.name.split(', ').join(' and ') : channel.name, [placeHint(channel), inGroup(channel)].filter(Boolean).join(' · '), channel.description)),
+    ...gone.filter((agent) => agent.agent_id && !by.has(agent.agent_id) && !known.has(agent.agent_id)).map((agent) => withAgent(2, agent, 'retired')),
+  ];
+}
+
+// jumpIn finds in it, the best match first. Of those that match as well come first what
+// was opened lately, then the operator's channels, then agents not written with yet,
+// those at work first. What the operator is not in follows, in the
+// daemon's order. Retired agents are last, however well they match.
+export function jumpIn(index, query) {
+  const words = query.trim().toLowerCase().replace(/^[#@]/, '');
+  if (!words) return [];
+  const isId = (id) => id.startsWith(words) || (words.length > 3 && id.startsWith(`agt_${words}`));
+  const found = [[], [], [], [], []];
+  for (const row of index) {
+    const rank = row.its === words ? 0 : row.its.startsWith(words) || (row.id && isId(row.id)) || (words.startsWith('ch_') && row.channel.id.startsWith(words)) ? 1
+      : row.its.includes(words) ? 2 : row.more.includes(words) ? 3 : 4;
+    if (rank < 4) found[row.place === 2 ? 4 : rank].push(row);
+  }
+  const out = [];
+  for (const rows of found) {
+    for (const place of [0, 1, 2]) {
+      if (out.length >= JUMP_MAX) return out.slice(0, JUMP_MAX);
+      const its = rows.filter((row) => row.place === place);
+      out.push(...(place ? its : its.sort((a, b) => a.order - b.order || byName(a.name, b.name))));
+    }
+  }
+  return out.slice(0, JUMP_MAX);
+}
+
+// jumpTo is both, for where there is little to find.
+export const jumpTo = (channels, agents, query) => jumpIn(jumpIndex({ channels, agents }), query);
 
 // firstChannel is what the bare tab opens: the one open last, or the first in
 // the list that has posts.

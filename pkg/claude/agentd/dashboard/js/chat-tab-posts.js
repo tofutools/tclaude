@@ -12,6 +12,7 @@ import { PostFiles } from './chat-tab-files.js';
 import { ChatTextarea } from './chat-tab-textarea.js';
 import { MarkdownDocument } from './markdown-document.js';
 import { ForYouCount } from './chat-tab-list.js';
+import { StatusDot } from './chat-tab-agents.js';
 import { StartOffer } from './chat-tab-offline.js';
 import { Button } from './ui-components.js';
 
@@ -88,7 +89,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
     aria-label=${`${authorName(post)}, ${clockTime(post.created_at)}`}>
     ${follows ? time : html`<${Avatar} post=${post} />`}
     <div class="chat-post-main">
-      ${!follows && html`<div class="chat-post-head"><strong class="chat-author">${authorName(post)}</strong> ${time}</div>`}
+      ${!follows && html`<div class="chat-post-head"><strong class="chat-author">${authorName(post)}</strong> <${StatusDot} id=${post.author} /> ${time}</div>`}
       ${post.deleted_at ? html`<p class="chat-deleted">This post was deleted.</p>` : editing && writing ? html`<${EditPost} post=${post} writing=${writing} onClose=${() => setEditing(false)} />`
         : html`${post.title && html`<div class="chat-post-title">${post.title}</div>`}${post.body && html`<${PostText} post=${post} />`}<${PostFiles} post=${post} />`}
       ${!post.deleted_at && postNotes(post) && html`<div class="chat-post-notes">${postNotes(post)}</div>`}

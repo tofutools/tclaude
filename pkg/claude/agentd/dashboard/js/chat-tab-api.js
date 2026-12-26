@@ -35,6 +35,12 @@ export function createChatAPI({ fetchImpl } = {}) {
     leave: (channel) => requestJSON(url('members', { channel, agent: 'me' }), { method: 'DELETE', fetchImpl }),
     // With along, also the channels that the operator is not in.
     channels: async (along = false) => (await get('channels', along ? { along: 1 } : {})).channels || [],
+    // everything is each channel there is, archived ones too.
+    everything: async () => (await get('channels', { along: 1, archived: 1 })).channels || [],
+    // members are who is in a channel: [{ id, name, online }].
+    members: async (channel) => (await get('members', { channel })).members || [],
+    // retired are the retired agents that a text fits; their first prompts count too.
+    retired: async (text) => (await requestJSON(`/api/retired?${new URLSearchParams({ limit: 200, q: text })}`, { fetchImpl })).rows || [],
     history: async (channel, at) => {
       const answer = await get('history', { channel, ...page(at) }).catch((error) => {
         // A direct message with an agent that nobody has written in yet.
