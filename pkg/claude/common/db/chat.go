@@ -533,6 +533,9 @@ func setChatThreadTx(tx *sql.Tx, rootID, channelID, by string, to chatThreadChan
 	if to.done {
 		state = "done"
 	}
+	if err := chatOwnThreadStateTx(tx, channelID, rootID, by, to.done); err != nil {
+		return err
+	}
 	_, err := tx.Exec(`INSERT INTO chat_threads (root_id, channel_id, state, waits_for, updated_by, updated_at, version)
 		VALUES (?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(root_id) DO UPDATE SET state = excluded.state, waits_for = excluded.waits_for,

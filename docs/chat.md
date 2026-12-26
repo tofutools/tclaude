@@ -274,8 +274,8 @@ something new in it for the reader:
 - `named`: posts that name or ask them (`@name`, `@channel`, `--ask name`) and
   were not seen yet, and every post in their direct messages. An answer counts as seen
   when its thread was opened, so a question does not get lost by a look at the channel.
-  For the operator, answers in a thread that they began or wrote in count too, unless they
-  marked it done.
+  For the operator, answers in a thread that they began or wrote in count too. When they
+  mark it done that ends, until they write in it again or somebody reopens it.
 
 What was written before one joined the group, or was invited to the channel, is not new:
 it can be read, but does not count, unless it names or asks one personally. The operator
@@ -298,7 +298,8 @@ not new for it in the chat either; the posts around it in a group's channel stil
 **Marking as read without reading:** `chat read ch:web/main` marks a channel and the threads
 in it that one is in, `chat read po_…` one thread, and `chat read --all` everything. With
 `--all`, posts that name one and that one has not seen stay unread, with what follows them in
-the same place; the answer has the commands that show them. Every post in an unread direct
+the same place (for the operator, unseen answers in their own threads too); the answer has
+the commands that show them. Every post in an unread direct
 message is such a post. Messages in the mailbox stay as they are, and a thread that waits for
 one goes on waiting. In `POST /v1/chat/read` these are `{"channel": …}`, `{"thread": …}` and
 `{"everything": true}`; `left` in the answer is what stayed unread.

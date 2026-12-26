@@ -11,7 +11,8 @@ import (
 //
 // The operator is told of nothing by mail: answers in their threads count as posts that
 // name them. In a thread that they began or wrote in, their row has as follows the number
-// after which answers do.
+// after which answers do. When they mark the thread done it is 0, until they write there
+// again or the thread is reopened.
 
 // SetChatFollow has the participant follow the thread that starts at root, or not any
 // more. Who stops has read what is there.
@@ -47,6 +48,21 @@ func chatFollowAgainTx(tx *sql.Tx, channelID, root string, participants ...strin
 		}
 	}
 	return nil
+}
+
+// chatOwnThreadStateTx follows a change of the thread's state by somebody.
+func chatOwnThreadStateTx(tx *sql.Tx, channelID, root, by string, done bool) error {
+	if done && by == ChatOperator {
+		_, err := tx.Exec(`UPDATE chat_read SET follows = 0 WHERE participant = ? AND channel_id = ? AND root_id = ? AND follows > 0`, ChatOperator, channelID, root)
+		return err
+	} else if done {
+		return nil
+	}
+	_, err := tx.Exec(`UPDATE chat_read SET follows = (SELECT last_seq FROM chat_channels WHERE id = ?2) WHERE participant = ?1 AND channel_id = ?2 AND root_id = ?3 AND follows = 0
+		AND EXISTS (SELECT 1 FROM chat_threads t WHERE t.root_id = ?3 AND t.state = 'done')
+		AND (EXISTS (SELECT 1 FROM chat_posts p WHERE p.id = ?3 AND p.author = ?1 AND p.source = '') OR EXISTS (SELECT 1 FROM chat_posts p WHERE p.root_id = ?3 AND p.author = ?1 AND p.source = ''))`,
+		ChatOperator, channelID, root)
+	return err
 }
 
 // chatOwnThreadTx notes that the operator wrote post seq in the thread that starts at root,
