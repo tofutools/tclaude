@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/selfupdate"
+	"net/http"
+	"strings"
 	"testing"
 	"time"
 )
@@ -70,4 +72,46 @@ func TestUpdateCLIDryRunPrintsThePlan(t *testing.T) {
 	stdout.Reset()
 	require.Zero(t, runUpdate(&updateParams{Node: "bob", DryRun: true}, &stdout, &stderr))
 	require.Contains(t, stdout.String(), "custom: ready")
+}
+
+// An apply says before and after which version it is, and warnings that come
+// up during the update are printed too, once.
+func TestUpdateCLIPrintsBeforeAndAfter(t *testing.T) {
+	oldAvail, oldReq := DaemonAvailableImpl, DaemonRequestImpl
+	t.Cleanup(func() { DaemonAvailableImpl, DaemonRequestImpl = oldAvail, oldReq })
+	DaemonAvailableImpl = func() bool { return true }
+	apply := func(end selfupdate.Job) (int, string, string) {
+		DaemonRequestImpl = func(method, _ string, _, out any, _ DaemonOpts) error {
+			job := selfupdate.Job{ID: strings.Repeat("a", 32), Action: "apply", CurrentVersion: "v1.0.0", Version: "v1.1.0", State: "running", Phase: "staging", Warnings: []string{"standing"}}
+			if method == http.MethodGet {
+				end.ID, end.Action, end.CurrentVersion, end.Version = job.ID, job.Action, job.CurrentVersion, job.Version
+				end.Warnings = append([]string{"standing"}, end.Warnings...)
+				job = end
+			}
+			raw, err := json.Marshal(job)
+			require.NoError(t, err)
+			*out.(*json.RawMessage) = raw
+			return nil
+		}
+		var stdout, stderr bytes.Buffer
+		rc := runUpdate(&updateParams{Apply: true}, &stdout, &stderr)
+		return rc, stdout.String(), stderr.String()
+	}
+
+	rc, stdout, stderr := apply(selfupdate.Job{State: "succeeded", InstalledVersion: "v1.1.0"})
+	require.Zero(t, rc)
+	require.Contains(t, stderr, "Installed: v1.0.0; updating to: v1.1.0")
+	require.Contains(t, stdout, "Installed: v1.1.0, before v1.0.0")
+	require.Equal(t, 1, strings.Count(stderr, "standing"))
+
+	// A package manager that has no newer version yet.
+	rc, stdout, stderr = apply(selfupdate.Job{State: "succeeded", InstalledVersion: "v1.0.0", Warnings: []string{"homebrew has no newer tclaude than v1.0.0 yet"}})
+	require.Zero(t, rc)
+	require.Contains(t, stdout, "Installed: still v1.0.0, not v1.1.0")
+	require.Contains(t, stderr, "Warning: homebrew has no newer tclaude")
+
+	rc, stdout, stderr = apply(selfupdate.Job{State: "failed", Error: "tclaude is still v1.0.0, not v1.1.0"})
+	require.Equal(t, rcIOFailure, rc)
+	require.NotContains(t, stdout, "Installed:")
+	require.Contains(t, stderr, "still v1.0.0, not v1.1.0")
 }

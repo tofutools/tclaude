@@ -102,20 +102,33 @@ func runUpdate(p *updateParams, stdout, stderr io.Writer) int {
 	if err := json.Unmarshal(raw, &job); err != nil {
 		return fail(err)
 	}
-	for _, warning := range job.Warnings {
-		fmt.Fprintln(stderr, "Warning:", termtext.Cell(warning))
+	warned := map[string]bool{}
+	warn := func() {
+		for _, warning := range job.Warnings {
+			if !warned[warning] {
+				warned[warning] = true
+				fmt.Fprintln(stderr, "Warning:", termtext.Cell(warning))
+			}
+		}
 	}
+	warn()
 	if p.NoWait {
 		return printUpdateResult(p, raw, stdout, stderr)
 	}
 	deadline := time.Now().Add(20 * time.Minute)
 	phase := ""
 	unreachableSince := time.Time{}
+	target := false
 	for time.Now().Before(deadline) {
 		if job.Phase != phase {
 			fmt.Fprintf(stderr, "Update %s: %s\n", job.ID, termtext.Cell(job.Phase))
 			phase = job.Phase
 		}
+		if !target && req.Action == "apply" && job.Version != "" && job.State == "running" {
+			target = true
+			fmt.Fprintf(stderr, "Installed: %s; updating to: %s\n", termtext.Cell(orUnknown(job.CurrentVersion)), termtext.Cell(job.Version))
+		}
+		warn()
 		if job.State == "succeeded" || job.State == "failed" {
 			return printUpdateResult(p, raw, stdout, stderr)
 		}
@@ -166,6 +179,9 @@ func printUpdateResult(p *updateParams, raw json.RawMessage, stdout, stderr io.W
 			}
 			fmt.Fprintf(stdout, "Current: %s; selected: %s; update available: %s\n", termtext.Cell(job.CurrentVersion), termtext.Cell(job.Version), available)
 		}
+		if job.Action == "apply" && job.State == "succeeded" && job.InstalledVersion != "" {
+			fmt.Fprintln(stdout, termtext.Cell(installedLine(job)))
+		}
 		if len(job.Commits) > 0 {
 			fmt.Fprintf(stdout, "New commits (%d):\n", len(job.Commits))
 			for _, c := range job.Commits {
@@ -181,6 +197,25 @@ func printUpdateResult(p *updateParams, raw json.RawMessage, stdout, stderr io.W
 		return rcIOFailure
 	}
 	return 0
+}
+
+// installedLine says what was installed before an apply and what is now.
+func installedLine(job selfupdate.Job) string {
+	if job.InstalledVersion != job.CurrentVersion {
+		return fmt.Sprintf("Installed: %s, before %s", job.InstalledVersion, orUnknown(job.CurrentVersion))
+	}
+	line := "Installed: still " + job.InstalledVersion
+	if job.Version != "" && job.Version != job.InstalledVersion {
+		line += ", not " + job.Version
+	}
+	return line
+}
+
+func orUnknown(version string) string {
+	if version == "" {
+		return "unknown"
+	}
+	return version
 }
 
 // printLaunchCheck reports whether the update kept agentd's flags and

@@ -94,6 +94,10 @@ type Job struct {
 	// running build.
 	Revision string   `json:"revision,omitempty"`
 	Commits  []string `json:"commits,omitempty"`
+	// InstalledVersion is what the main binary is after an apply that
+	// succeeded. It can be older than Version: a package manager may not
+	// have that yet.
+	InstalledVersion string `json:"installed_version,omitempty"`
 	// Launch reports the daemon's flags and environment across the update:
 	// the pre-flight check of the new binary and, after the restart, the
 	// comparison with the snapshot taken before it.

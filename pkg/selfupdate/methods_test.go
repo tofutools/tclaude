@@ -247,11 +247,51 @@ func TestCustomMethodAcceptsAnyVersionWithAWarning(t *testing.T) {
 	require.True(t, s.Status().RollbackAvailable, "an in-place custom install is backed up")
 }
 
-// A custom command that changes nothing found nothing to install: the job
-// succeeds as already up to date and nothing restarts.
-func TestCustomMethodUnchangedBinaryIsUpToDate(t *testing.T) {
-	s, _, _ := customService(t, func([]string, []string) ([]byte, error) { return []byte("Already up to date."), nil })
+// A custom command that leaves an older release in place, as go install
+// …@latest does while Go's module proxy has not heard of the new one, did
+// not update: the job fails and says what is installed.
+func TestCustomMethodThatKeepsAnOlderReleaseFails(t *testing.T) {
+	s, _, _ := customService(t, func([]string, []string) ([]byte, error) { return nil, nil })
 	job := applyCustom(t, s, ApplyOptions{})
+	require.Equal(t, "failed", job.State)
+	require.Contains(t, job.Error, "tclaude is still v1.0.0, not v1.1.0")
+	require.NotContains(t, strings.Join(job.Warnings, "\n"), "up to date")
+	require.False(t, job.RestartRequired)
+	require.False(t, s.Status().RollbackAvailable, "nothing was replaced")
+	backups, err := filepath.Glob(filepath.Join(s.dir, "backup-*"))
+	require.NoError(t, err)
+	require.Empty(t, backups)
+}
+
+// One binary that the command leaves behind is a warning when it updated
+// another: agentd still restarts into the new one.
+func TestCustomMethodWarnsOfABinaryLeftBehind(t *testing.T) {
+	var bin string
+	s, h, bin := customService(t, func([]string, []string) ([]byte, error) { writeBin(t, bin, "v1.1.0"); return nil, nil })
+	hub := filepath.Join(filepath.Dir(bin), "tclaude-hub")
+	writeBin(t, hub, "v1.0.0")
+	h.path["tclaude-hub"] = hub
+	s.binaries = append(s.binaries, Binary{Name: "tclaude-hub", Path: hub, Version: "v1.0.0", Method: "unrecognized"})
+	job := applyCustom(t, s, ApplyOptions{})
+	require.Equal(t, "restarting", job.State, job.Error)
+	require.Equal(t, "v1.1.0", job.InstalledVersion)
+	require.Contains(t, strings.Join(job.Warnings, "\n"), "tclaude-hub is still v1.0.0, not v1.1.0")
+}
+
+// A build from a branch or a changed checkout that the command leaves as it
+// is found nothing to build: the job succeeds and nothing restarts.
+func TestCustomMethodUnchangedBranchBuildIsUpToDate(t *testing.T) {
+	for _, version := range []string{"v1.0.1-0.20261110120000-abcdef123456", "v1.0.0+dirty", "(devel)"} {
+		t.Run(version, func(t *testing.T) { customUnchangedIsUpToDate(t, version) })
+	}
+}
+
+func customUnchangedIsUpToDate(t *testing.T, version string) {
+	s, _, bin := customService(t, func([]string, []string) ([]byte, error) { return []byte("Already up to date."), nil })
+	writeBin(t, bin, version)
+	s.binaries[0].Version = version
+	job := applyCustom(t, s, ApplyOptions{})
+	require.Equal(t, version, job.InstalledVersion)
 	require.Equal(t, "succeeded", job.State, job.Error)
 	require.False(t, job.RestartRequired)
 	require.Contains(t, strings.Join(job.Warnings, "\n"), "already up to date")

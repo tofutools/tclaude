@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/common/buildversion"
+	gomodule "golang.org/x/mod/module"
 	"golang.org/x/mod/semver"
 )
 
@@ -151,6 +152,7 @@ type applyTarget struct {
 	binary  Binary
 	dest    string
 	staged  string
+	version string // what the staged binary reports
 	created bool
 }
 
@@ -200,6 +202,7 @@ func (s *Service) apply(ctx context.Context, release Release, job *Job, authoriz
 		current = current && b.Version == release.Tag
 	}
 	if current {
+		job.InstalledVersion = release.Tag
 		return nil
 	}
 	if err := s.phase(job, "staging"); err != nil {
@@ -271,6 +274,7 @@ func (s *Service) apply(ctx context.Context, release Release, job *Job, authoriz
 		if err := s.preflight(ctx, job, b.Name, t.staged, opts); err != nil {
 			return refusedBeforeReplace(err)
 		}
+		t.version = info.Version
 		targets = append(targets, t)
 	}
 	return s.install(ctx, release, job, authorize, targets, external, opts)
@@ -328,6 +332,7 @@ func (s *Service) install(ctx context.Context, release Release, job *Job, author
 	}
 	kept := targets[:0]
 	for _, t := range targets {
+		s.noteInstalled(job, t.binary, t.version)
 		after, err := fileHash(t.staged)
 		if err != nil {
 			return err
@@ -557,6 +562,7 @@ func (s *Service) runExternal(ctx context.Context, release Release, job *Job, bi
 		return false, err
 	}
 	changed := false
+	stale := []string{}
 	for _, b := range bins {
 		path := locate(b)
 		hash, err := fileHash(path)
@@ -564,6 +570,13 @@ func (s *Service) runExternal(ctx context.Context, release Release, job *Job, bi
 			return false, fmt.Errorf("%s is missing after the update: %w", b.Name, err)
 		}
 		if path == b.Path && hash == before[b.Name] {
+			s.noteInstalled(job, b, b.Version)
+			if opts.Method == MethodCustom && olderRelease(b.Version, release.Tag) {
+				// Say, go install …@latest while Go's module proxy has not
+				// heard of the release yet.
+				stale = append(stale, fmt.Sprintf("%s is still %s, not %s", b.Name, b.Version, release.Tag))
+				continue
+			}
 			if opts.Method == MethodCustom {
 				// The command found nothing to build or install: already
 				// up to date, not a failure.
@@ -603,9 +616,30 @@ func (s *Service) runExternal(ctx context.Context, release Release, job *Job, bi
 		if path != b.Path {
 			job.Relocations = append(job.Relocations, Relocation{Name: b.Name, From: b.Path, To: path})
 		}
+		s.noteInstalled(job, b, info.Version)
 		changed = true
 	}
+	if len(stale) > 0 && !changed {
+		return false, fmt.Errorf("the custom update command installed nothing new: %s", strings.Join(stale, "; "))
+	}
+	for _, line := range stale {
+		job.Warnings = append(job.Warnings, "after the custom update command "+line)
+	}
 	return changed, nil
+}
+
+// olderRelease reports whether version is a release older than tag. A build
+// from a branch or with local changes is none: what it is compared to is the
+// operator's choice.
+func olderRelease(version, tag string) bool {
+	return semver.IsValid(version) && semver.Build(version) == "" && !gomodule.IsPseudoVersion(version) && semver.Compare(version, tag) < 0
+}
+
+// noteInstalled records on the job what the main binary is in the end.
+func (s *Service) noteInstalled(job *Job, b Binary, version string) {
+	if b.Name == primary(s.binaries).Name {
+		job.InstalledVersion = version
+	}
 }
 
 func stageCheckout(ctx context.Context, opts CheckoutOptions, tag, dir string, run toolRunner) (map[string]string, error) {
