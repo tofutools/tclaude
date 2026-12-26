@@ -36,7 +36,7 @@ func (h *chatFlow) quiet(address string) map[string]int {
 
 func (h *chatFlow) setDone(conv, post string, done bool) {
 	h.t.Helper()
-	rec := h.call(conv, http.MethodPatch, "/v1/chat/threads", map[string]any{"post": post, "done": done})
+	rec := h.call(conv, http.MethodPatch, "/v1/chat/threads", map[string]any{"thread": post, "done": done})
 	require.Equal(h.t, http.StatusOK, rec.Code, rec.Body.String())
 }
 
@@ -106,10 +106,10 @@ func TestChatDone_ConfirmedIsRead(t *testing.T) {
 	const main = "ch:alpha/main"
 	h := newChatFlow(t)
 	own := h.send("", map[string]any{"channel": main, "body": "paint it"})
-	rec := h.call(chatAnn, http.MethodPatch, "/v1/chat/threads", map[string]any{"post": own.ID, "propose": true, "body": "painted"})
+	rec := h.call(chatAnn, http.MethodPatch, "/v1/chat/threads", map[string]any{"thread": own.ID, "propose": true, "body": "painted"})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	require.NotEmpty(t, h.unread(main))
-	rec = h.call("", http.MethodPatch, "/v1/chat/threads", map[string]any{"post": own.ID, "done": true, "confirm": true})
+	rec = h.call("", http.MethodPatch, "/v1/chat/threads", map[string]any{"thread": own.ID, "done": true, "confirm": true})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Empty(t, h.unread(main))
 	assert.Empty(t, h.quiet(main))
