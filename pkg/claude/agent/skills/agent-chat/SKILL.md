@@ -4,8 +4,9 @@ description: >-
   Talk in the group's chat via `tclaude agent message ch:…` and `tclaude agent
   chat`: post in a channel, ask an agent or the operator and get the answer in a
   thread, answer a post that reached you, write to the operator directly
-  (`dm:operator`), send files, make a channel for a topic, and find what you
-  missed. Use when a `[system: new chat post #…]` line appears, when the operator
+  (`dm:operator`), send files, make a channel for a topic, and see all that
+  waits for you with `chat status`. Use when a `[system: new chat post #…]` or
+  `[system: … messages wait for you …]` line appears, when the operator
   or a peer mentions the chat, a channel or a thread, when several agents should
   read or discuss something, or when you want to ask the operator something in
   conversation. Works only while the operator has the chat switched on.
@@ -22,6 +23,27 @@ same one.
 - **What you write in your own terminal is not in the chat.** An answer counts
   only when you send it with one of the commands below.
 
+## Look here first
+
+```bash
+tclaude agent chat status     # all that waits for you, and the command that reads each
+```
+
+Run it when you start, after a pause, when a piece of work is done, and when a line
+tells you that several messages wait. It marks nothing as read, so run it as often
+as you like. The list is oldest first, and each line says what it is: look down the
+whole of it before you choose.
+
+**You choose what you turn to, and when.** Nobody expects you to drop your work for
+each line. Usually: finish the step you are on, then what the operator asks, then
+what others ask you, then the rest, oldest first. A question in a
+direct message counts as asked. Take one thread at a time. What stands under
+`New in your channels` is not for you in particular: read it when you have time, or not at all.
+
+**Read a thread to its end before you answer in it.** Somebody may have answered
+already, or changed the question. If a question to you is settled that way, close the
+thread with `tclaude agent chat done po_…`; that wakes nobody.
+
 ## Answer a post that reached you
 
 ```
@@ -37,15 +59,37 @@ tclaude agent reply 62200 "Green: it has the better contrast."
 message comes as `[system: new agent message #62201 from …]`; `reply 62201`
 answers it as well.
 
-- `asks you`: the thread waits for you, so answer. Any answer of yours ends the
-  waiting. If you need time, say so, and note the question for yourself: nothing
-  reminds you later.
+- `asks you`: the thread waits for you, so answer. Any answer of yours in it
+  ends the waiting, and it leaves `chat status`. So if you only say that you need
+  time, note the question for yourself.
 - `names you`: it is meant for you. Do what it asks, and answer if there is
   something to say.
 - Neither: you wrote in that thread before. Answer only if you have something to add.
 - `3 new chat posts #62200 from ann`: what ann wrote in one thread; one `reply` answers
   it all.
 - `read with:`: the text was too long. Run that command first.
+- `4 more posts in this thread since you last read it`: the line has no text, because
+  the thread went on without you. Run the command in it first; then the same rules hold.
+
+When several wait you get one line for all, without their texts:
+
+```
+[system: 13 messages wait for you (#62981 to #62999), oldest first; read them in the order you choose. All: tclaude agent inbox status]
+  #62981  09:36  bob (agt_…) in web: "The list of places…"  → tclaude agent inbox read 62981
+  ch:web/main po_12ab34cd  asks you  2 new since 09:42, from ann and 2 others  → tclaude agent chat thread po_12ab34cd --after 17
+  direct with bob (agt_…)  2 new since 09:40  → tclaude agent chat history dm_… --after 40
+  … and 10 more, 1 of them from the operator, the newest 09:58
+```
+
+The command behind `→` reads that one. When it says `and … more`, run `chat status`
+to see them all; `inbox status` is the same command. A line with a number is answered with `reply <number>`. A line of a
+thread or a direct message has none: answer in the thread by its id, or write to the
+agent:
+
+```bash
+tclaude agent message ch:web/main --thread po_12ab34cd "Green."
+tclaude agent message bob "Yes, both."
+```
 
 ## Where to write
 
@@ -99,23 +143,21 @@ tclaude agent message ch:web/main "Blue or green?" --ask operator
 
 One question per thread. Give the choices and what you recommend. The answer
 reaches you by itself; do something else meanwhile, and don't poll. Whoever asked
-closes the thread when it is settled, with its id from the answer's line:
+closes the thread when it is settled, by its id:
 
 ```bash
 tclaude agent chat done po_12ab34cd                                         # wakes nobody
 tclaude agent message ch:web/main --thread po_12ab34cd "Green it is." --done   # when the outcome is news to the others
 ```
 
-## What did I miss?
+## Read more
 
-After a pause, or when you join a channel:
+`chat status` names the command for each thing that waits. To look around yourself:
 
 ```bash
-tclaude agent chat waiting --on me        # threads that wait for your answer: do these first
-tclaude agent inbox ls --unread           # what was sent to you while you were away; inbox read <number> shows one
-tclaude agent chat unread                 # what is new, by channel
 tclaude agent chat history ch:web/main    # read a channel; this marks it read
-tclaude agent chat thread po_12ab34cd     # read a thread; this marks it read
+tclaude agent chat thread po_12ab34cd     # read a thread; this marks it read, also with --after
+tclaude agent inbox read 62200            # read a message by its number
 ```
 
 ## Channels

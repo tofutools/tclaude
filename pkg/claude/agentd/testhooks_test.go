@@ -3106,3 +3106,35 @@ func IsolateFileFoldersForTest(dir string) {
 
 // MessageNudgeTextForTest is what is pasted for a message.
 func MessageNudgeTextForTest(id int64) string { return messageNudgeText(id) }
+
+// SetNoticeGapForTest sets the gap between two notices to one agent, 0 for none, and
+// SetNoticeClockForTest the clock that it goes by. after gets what is to run later.
+func SetNoticeGapForTest(d time.Duration) func() {
+	prev := noticeGap
+	noticeGap = func() time.Duration { return d }
+	return func() { noticeGap = prev }
+}
+
+// SetNoticeStartMaxForTest sets how long mail waits for a harness that was just started.
+func SetNoticeStartMaxForTest(d time.Duration) func() {
+	prev := noticeStartMax
+	noticeStartMax = d
+	return func() { noticeStartMax = prev }
+}
+
+func SetNoticeClockForTest(now func() time.Time, after func(time.Duration, func())) func() {
+	prevNow, prevAfter := noticeNow, noticeAfter
+	noticeNow, noticeAfter = now, after
+	return func() { noticeNow, noticeAfter = prevNow, prevAfter }
+}
+
+// ForgetDeliveryStateForTest drops what a daemon has in memory about deliveries, as
+// when it stops.
+func ForgetDeliveryStateForTest() {
+	noticeWakesMu.Lock()
+	noticeWakes = map[string]bool{}
+	noticeWakesMu.Unlock()
+	flushDebounceMu.Lock()
+	flushDebounce = map[string]time.Time{}
+	flushDebounceMu.Unlock()
+}

@@ -8,15 +8,16 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
-	"github.com/tofutools/tclaude/pkg/claude/harness"
+	"github.com/tofutools/tclaude/pkg/claude/session"
 )
 
-// unreadReminderInterval is how long a delivered-but-unread message waits
-// before the recipient is re-nudged, and the cadence of every re-nudge after
-// that. The driving requirement is "remind every 10 minutes or so" with a
-// first reminder no sooner than ~10 minutes after delivery — so the same
-// constant governs both the initial delay and the repeat gap.
+// unreadReminderInterval is how long an idle agent hears nothing before it is reminded
+// of its unread mail. With nothing new the next reminders are rarer:
+// unreadReminderSteps times that, the last step for ever (10 minutes, 30, then every 2
+// hours). A new message starts again.
 var unreadReminderInterval = 10 * time.Minute
+
+var unreadReminderSteps = [...]time.Duration{1, 3, 12}
 
 // unreadReminderSweepInterval is how often the sweep wakes to look for due
 // reminders. It must be well under unreadReminderInterval so a reminder fires
@@ -26,10 +27,7 @@ var unreadReminderInterval = 10 * time.Minute
 const unreadReminderSweepInterval = 1 * time.Minute
 
 // unreadReminderState tracks, per recipient conv, when that agent was last
-// reminded about its unread mail. It is the in-memory cadence clock: a
-// recipient is due again unreadReminderInterval after its last reminder (or,
-// before the first reminder, after its oldest unread message was delivered —
-// floored at `epoch`, see below).
+// reminded about its unread mail, and how often since the last new message.
 //
 // In-memory (not a DB column) is a deliberate, low-risk choice: a reminder is
 // best-effort UX, the map is tiny (one entry per agent with outstanding mail),
@@ -39,7 +37,7 @@ const unreadReminderSweepInterval = 1 * time.Minute
 // migration here.
 type unreadReminderState struct {
 	mu         sync.Mutex
-	remindedAt map[string]time.Time // to_conv → last reminder time
+	remindedAt map[string]unreadReminded // by to_conv
 	// epoch is the floor a never-yet-reminded conv's reference is clamped to:
 	// the time the sweep started observing. A message delivered before this
 	// process started is therefore not due until a full interval AFTER
@@ -48,8 +46,16 @@ type unreadReminderState struct {
 	epoch time.Time
 }
 
+// unreadReminded is the last reminder of a recipient.
+type unreadReminded struct {
+	at time.Time
+	// times is how often in a row, with the same newest message.
+	times  int
+	newest int64
+}
+
 func newUnreadReminderState() *unreadReminderState {
-	return &unreadReminderState{remindedAt: map[string]time.Time{}}
+	return &unreadReminderState{remindedAt: map[string]unreadReminded{}}
 }
 
 func (st *unreadReminderState) setEpoch(t time.Time) {
@@ -145,6 +151,12 @@ func runUnreadReminderTickWith(now time.Time, st *unreadReminderState) {
 	// with nothing outstanding (mail read or deleted since last tick). Both
 	// touch the cadence map, so do them under the lock — then release it
 	// before any DB / tmux I/O, so the map is never held across blocking work.
+	notices := map[string]time.Time{}
+	for _, conv := range order {
+		if last, err := db.LastAgentNotice(conv); err == nil && last != nil {
+			notices[conv] = last.SentAt
+		}
+	}
 	st.mu.Lock()
 	for conv := range st.remindedAt {
 		if _, still := byConv[conv]; !still {
@@ -153,7 +165,7 @@ func runUnreadReminderTickWith(now time.Time, st *unreadReminderState) {
 	}
 	due := make([]string, 0, len(order))
 	for _, conv := range order {
-		if st.dueLocked(conv, byConv[conv], now) {
+		if st.dueLocked(conv, byConv[conv], notices[conv], now) {
 			due = append(due, conv)
 		}
 	}
@@ -176,8 +188,8 @@ func runUnreadReminderTickWith(now time.Time, st *unreadReminderState) {
 		if sess == nil {
 			continue // offline — nothing to nudge; reconsider next tick
 		}
-		if isTmuxInputBlocked(sess.Status) {
-			continue // permission/elicitation dialog up — noop, retry next tick
+		if !remindableStatus(sess.Status) || harnessStarting(sess, time.Now()) {
+			continue // it works, or a dialog is up — look again next tick
 		}
 		// Command-input panes use the durable inbox rather than a prompt
 		// channel. In particular, never type a peer-authored reminder into a
@@ -185,106 +197,86 @@ func runUnreadReminderTickWith(now time.Time, st *unreadReminderState) {
 		if !allowsPaneNudge(sess.Harness) {
 			continue
 		}
-		reminder := unreadReminderText(byConv[conv])
-		var err error
-		switch {
-		case sess.Harness == harness.OpenCodeName:
-			err = sendOpenCodeNudge(conv, reminder)
-		case copilotAPIDriven(conv):
-			// Same delivery family as sendNudgeBracket — it shares
-			// pickNudgeSession with it, and it carries peer-derived text (the
-			// sender labels in the reminder) — so it takes the same channel.
-			// This site was taught about OpenCode and would have been left on
-			// keystrokes for the API drive, which is not a window or a race: it
-			// is reachable on every reminder tick for the life of the agent.
-			err = sendCopilotAPIMessage(conv, reminder)
-		case sess.Harness == harness.PiName:
-			selected, selectionErr := piDriveSelected(conv)
-			if selectionErr != nil {
-				slog.Warn("unread-reminder: pi drive posture unreadable; holding reminder without pane fallback",
-					"error", selectionErr, "tmux", sess.TmuxSession, "conv", conv)
-				continue
-			}
-			if selected {
-				// Same family as the inbox nudge: a channel that is down
-				// leaves the clock unadvanced, never types the reminder.
-				err = piDriveMessage(conv, reminder, "followUp")
-			} else {
-				err = injectTextAndSubmit(sess.TmuxSession+":0.0", reminder)
-			}
-		case sess.Harness == harness.CodexName:
-			selected, selectionErr := codexAppServerSelected(conv)
-			if selectionErr != nil {
-				slog.Warn("unread-reminder: Codex app-server posture unreadable; holding reminder without pane fallback",
-					"error", selectionErr, "tmux", sess.TmuxSession, "conv", conv)
-				continue
-			}
-			if selected {
-				// A reminder is the same peer-derived delivery family as the
-				// original inbox nudge. Once app-server is selected, an unavailable
-				// channel leaves the cadence clock untouched for retry; it never
-				// licenses caller-controlled bytes to enter the TUI composer.
-				err = sendCodexAppServerUnreadReminder(conv, now, reminder)
-			} else {
-				err = injectTextAndSubmit(sess.TmuxSession+":0.0", reminder)
-			}
-		default:
-			err = injectTextAndSubmit(sess.TmuxSession+":0.0", reminder)
-		}
-		if err != nil {
-			slog.Warn("unread-reminder: inject failed",
-				"error", err, "tmux", sess.TmuxSession, "conv", conv)
+		if !sendUnreadReminder(conv, sess, byConv[conv], now) {
 			continue // leave the clock unadvanced so we retry next tick
 		}
 		st.mu.Lock()
-		st.remindedAt[conv] = now
+		times, newest := 1, byConv[conv][len(byConv[conv])-1].ID
+		if before := st.remindedAt[conv]; before.newest >= newest {
+			// Nothing new; the newest may have been read.
+			times, newest = times+before.times, before.newest
+		}
+		st.remindedAt[conv] = unreadReminded{at: now, times: times, newest: newest}
 		st.mu.Unlock()
 		slog.Info("unread-reminder: nudged", "conv", conv, "unread", len(byConv[conv]))
 	}
 }
 
+// sendUnreadReminder sends one reminder, through the gap that every notice goes
+// through, and by the same sender.
+func sendUnreadReminder(conv string, sess *db.SessionRow, list []*db.AgentMessage, now time.Time) bool {
+	unlock := lockNotices(conv)
+	defer unlock()
+	if anything, taken := noticeWaits(conv, sess, noticeNow()); anything || taken {
+		return false
+	}
+	newest, gap := list[len(list)-1].ID, noticeGap() > 0
+	last, _ := db.LastAgentNotice(conv)
+	if gap {
+		if err := db.SetAgentNotice(conv, newest, noticeNow()); err != nil {
+			slog.Warn("unread-reminder: the notice's time could not be stored", "error", err, "conv", conv)
+		}
+	}
+	// A number of its own: a harness that keeps the ids of what it was sent would
+	// take the message's own for a repeat.
+	if !sendNudgeBracket(conv, &db.AgentMessage{ID: -now.UnixNano(), ToConv: conv, ToAgent: list[0].ToAgent}, unreadReminderText(list)) {
+		if gap {
+			_ = db.RestoreAgentNotice(conv, newest, last)
+		}
+		slog.Warn("unread-reminder: not sent", "tmux", sess.TmuxSession, "conv", conv)
+		return false
+	}
+	return true
+}
+
 // dueLocked reports whether `conv` is due for a reminder at `now`. The caller
-// holds st.mu. The reference point is the last time we reminded this conv, or
-// — before any reminder — the earliest delivery among its unread messages,
-// floored at st.epoch so a freshly-restarted daemon doesn't treat a long-
-// delivered backlog as instantly due.
-func (st *unreadReminderState) dueLocked(conv string, list []*db.AgentMessage, now time.Time) bool {
-	ref, ok := st.remindedAt[conv]
-	if !ok {
-		ref = earliestDelivered(list)
-		if ref.IsZero() {
-			return false // no usable delivery timestamp; skip defensively
-		}
-		if !st.epoch.IsZero() && ref.Before(st.epoch) {
-			ref = st.epoch
+// holds st.mu. It counts from the last that the agent heard: a notice of any kind, a
+// delivery or a reminder, and at the earliest from st.epoch, so that a freshly-restarted
+// daemon doesn't treat a long-delivered backlog as instantly due.
+func (st *unreadReminderState) dueLocked(conv string, list []*db.AgentMessage, notice, now time.Time) bool {
+	ref := lastDelivered(list)
+	if ref.IsZero() {
+		return false // no usable delivery timestamp; skip defensively
+	}
+	step := 0
+	last := st.remindedAt[conv]
+	if last.newest >= list[len(list)-1].ID {
+		step = min(last.times, len(unreadReminderSteps)-1)
+	}
+	for _, t := range []time.Time{notice, last.at, st.epoch} {
+		if t.After(ref) {
+			ref = t
 		}
 	}
-	return !now.Before(ref.Add(unreadReminderInterval))
+	return !now.Before(ref.Add(unreadReminderSteps[step] * unreadReminderInterval))
 }
 
-// earliestDelivered returns the oldest delivered_at across the messages. id
-// order is roughly delivery order, but a message first delivered late via the
-// flush path can carry a low id, so we scan rather than trust list[0].
-func earliestDelivered(list []*db.AgentMessage) time.Time {
-	var oldest time.Time
+// lastDelivered returns the newest delivered_at across the messages, which need not be
+// that of the highest id.
+func lastDelivered(list []*db.AgentMessage) time.Time {
+	var newest time.Time
 	for _, m := range list {
-		if m.DeliveredAt.IsZero() {
-			continue
-		}
-		if oldest.IsZero() || m.DeliveredAt.Before(oldest) {
-			oldest = m.DeliveredAt
+		if m.DeliveredAt.After(newest) {
+			newest = m.DeliveredAt
 		}
 	}
-	return oldest
+	return newest
 }
 
-// isTmuxInputBlocked reports whether a pane in this status is showing a modal
-// that "owns" the keyboard — a permission prompt or an elicitation dialog —
-// so typing a reminder into it would answer the dialog instead of queueing a
-// prompt. Working/idle panes are fine: a nudge queues behind an in-flight turn
-// or submits as a fresh prompt, exactly as first delivery does.
-func isTmuxInputBlocked(status string) bool {
-	return isAwaitingHumanInput(status)
+// remindableStatus: only an agent that does nothing is reminded. StatusRunning is a session
+// whose harness has not reported a status.
+func remindableStatus(status string) bool {
+	return status == session.StatusIdle || status == session.StatusMainAgentIdle || status == session.StatusRunning
 }
 
 // unreadReminderText builds the bracketed reminder injected into the
@@ -306,6 +298,9 @@ func unreadReminderText(list []*db.AgentMessage) string {
 		return fmt.Sprintf(
 			"[system: reminder — agent message #%d is still unread. read it with: tclaude agent inbox read %d]",
 			m.ID, m.ID)
+	}
+	if items, err := waitingItems(list); noticeGap() > 0 && err == nil && len(items) > 0 {
+		return summaryNotice("reminder — still unread: ", items, 0, noticeNow())
 	}
 	return fmt.Sprintf(
 		"[system: reminder — you have %d unread agent messages (oldest #%d). list them with: tclaude agent inbox ls]",

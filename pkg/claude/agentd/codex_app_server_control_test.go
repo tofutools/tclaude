@@ -261,7 +261,7 @@ func TestCodexAppServerUnreadReminderUsesTypedRoute(t *testing.T) {
 	require.NoError(t, db.MarkAgentMessageDelivered(messageID))
 
 	runUnreadReminderTickWith(time.Now().Add(2*unreadReminderInterval),
-		&unreadReminderState{remindedAt: map[string]time.Time{}})
+		newUnreadReminderState())
 
 	assert.Equal(t, 1, f.methodCount(codexappserver.MethodTurnStart),
 		"the reminder must use the same app-server channel as its original nudge")

@@ -11,6 +11,9 @@ import (
 // handed over the drive at launch.
 const launchTextSubject = "Launch guidance"
 
+// managedLaunchSubject is the same for managed instructions that go by mail.
+const managedLaunchSubject = "Managed instructions (launch)"
+
 var errNoLaunchDrive = errors.New("no drive handle for this launch")
 
 // deliverLaunchTextOverDrive delivers launch text (a first turn, the managed

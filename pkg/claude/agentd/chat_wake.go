@@ -2,6 +2,7 @@ package agentd
 
 import (
 	"fmt"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -164,8 +165,8 @@ func handleChatWakes(w http.ResponseWriter, r *http.Request, by chatCaller) {
 
 // chatWakeMessage is what a message says that tells of posts.
 type chatWakeMessage struct {
-	address, thread, why string
-	posts                []db.ChatWokenBy
+	agent, address, thread, why string
+	posts                       []db.ChatWokenBy
 	// closed: the agent cannot read the channel any more.
 	closed bool
 }
@@ -180,13 +181,62 @@ func chatWakeOf(msg *db.AgentMessage) (*chatWakeMessage, error) {
 	if err != nil {
 		return nil, err
 	}
-	m := &chatWakeMessage{address: chatAddress(c), thread: posts[0].Post.Thread(), posts: posts, closed: !chatCanRead(msg.ToAgent, c)}
+	m := &chatWakeMessage{agent: msg.ToAgent, address: chatAddress(c), thread: posts[0].Post.Thread(), posts: posts, closed: !chatCanRead(msg.ToAgent, c)}
 	for _, why := range []string{db.ChatWakeAsked, db.ChatWakeNamed} {
 		if m.why == "" && slices.ContainsFunc(posts, func(p db.ChatWokenBy) bool { return p.Why == why }) {
 			m.why = why
 		}
 	}
 	return m, nil
+}
+
+// unseenElsewhere is what the agent has not seen of the thread and the message does
+// not tell of, counted now. After is from where to read it all.
+func (m *chatWakeMessage) unseenElsewhere() db.ChatUnseen {
+	if m.closed || noticeGap() == 0 {
+		return db.ChatUnseen{}
+	}
+	unseen, err := db.ChatUnseenIn(m.agent, m.posts[0].Post.ChannelID, m.thread, 0)
+	if err != nil {
+		slog.Warn("chat: the unseen posts of a thread could not be counted", "thread", m.thread, "error", err)
+		return db.ChatUnseen{}
+	}
+	for _, p := range m.posts {
+		if p.Post.Seq > unseen.After && p.Post.DeletedAt.IsZero() && p.Post.Author != m.agent {
+			unseen.Posts--
+		}
+	}
+	return unseen
+}
+
+// directAfterUnread is the notice of a direct message when older ones there were not
+// read: without its text, and with how to read them all. ok is false when there are none.
+func directAfterUnread(m *db.AgentMessage) (text string, ok bool) {
+	if m.ToAgent == "" || noticeGap() == 0 || !chatEnabled() {
+		return "", false
+	}
+	post, err := db.ChatPostOfMessage(m.ID)
+	if err != nil || post == nil {
+		return "", false
+	}
+	root := post.RootID
+	unseen, err := db.ChatUnseenIn(m.ToAgent, post.ChannelID, root, post.Seq)
+	if err != nil || unseen.Posts == 0 {
+		return "", false
+	}
+	from := chatAuthorLabel(post)
+	if !pasteSafeLine(from) || strings.ContainsAny(from, "];") {
+		from = post.Author
+	}
+	read := fmt.Sprintf("tclaude agent chat history %s --after %d", post.ChannelID, unseen.After)
+	if root != "" {
+		read = fmt.Sprintf("tclaude agent chat thread %s --after %d", root, unseen.After)
+	}
+	older := "an older one"
+	if unseen.Posts > 1 {
+		older = fmt.Sprintf("%d older ones", unseen.Posts)
+	}
+	return fmt.Sprintf("[system: new agent message #%d from %s for you; you have not read %s here, read them all before you answer: %s]", m.ID, from, older, read), true
 }
 
 func chatAuthorLabel(p *db.ChatPost) string {
@@ -259,6 +309,14 @@ func (m *chatWakeMessage) nudge(messageID int64) (text string, whole bool) {
 	case db.ChatWakeNamed:
 		head += "; names you"
 	}
+	if more := m.unseenElsewhere(); more.Posts > 0 {
+		// An answer to half a thread is worse than one more command.
+		posts := "1 more post"
+		if more.Posts > 1 {
+			posts = fmt.Sprintf("%d more posts", more.Posts)
+		}
+		return fmt.Sprintf("%s; %s in this thread since you last read it, read them before you answer: tclaude agent chat thread %s --after %d]", head, posts, m.thread, more.After), false
+	}
 	answer := fmt.Sprintf("; answer with: tclaude agent reply %d \"…\"]", messageID)
 	if body, err := m.text(); err == nil && pasteSafe(body) {
 		if text = head + answer + " " + body; len([]rune(text)) <= messageInlineMaxChars() {
@@ -290,9 +348,14 @@ func chatIsOffFor(m *db.AgentMessage) bool {
 	if m.Body != "" {
 		return false
 	}
-	if cfg, _ := config.Load(); cfg.ChatEnabled() {
+	if chatEnabled() {
 		return false
 	}
 	posts, err := db.ChatWakesOf(m.ID)
 	return err == nil && len(posts) > 0
+}
+
+func chatEnabled() bool {
+	cfg, _ := config.Load()
+	return cfg.ChatEnabled()
 }

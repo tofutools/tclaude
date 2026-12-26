@@ -29,6 +29,10 @@ var safeSessionIDRe = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
 
 // chatPostPromptRe is the start of what an agent gets about posts in the chat.
 var chatPostPromptRe = regexp.MustCompile(`\[system: (?:new chat post|[0-9]+ new chat posts) #[0-9]+ `)
+
+// noticePromptRe is the head of whatever the messaging system sends into a session:
+// its number is the first, or in "(#1 to #5)" the second.
+var noticePromptRe = regexp.MustCompile(`\[system: [^\]\r\n#]*#([0-9]+)(?: to #([0-9]+))?`)
 var agentMessagePromptRe = regexp.MustCompile(`\[system: new agent message #([0-9]+)\b[^\]\r\n]*\]`)
 
 // HookCallbackInput represents the JSON input from any Claude Code hook
@@ -909,6 +913,11 @@ func nudgeContextAfterStop(state *SessionState, stopped bool, envSessionID strin
 // the desktop notification.
 func afterHookSaved(state *SessionState, input HookCallbackInput, prevStatus string, stopped bool, amb HookAmbient) {
 	if input.HookEventName == "UserPromptSubmit" {
+		if numbers := noticesInPrompt(input.Prompt); len(numbers) > 0 {
+			if err := db.MarkAgentNoticeTaken(state.ConvID, numbers, time.Now()); err != nil {
+				slog.Warn("failed to mark a notice as taken", "error", err, "conv_id", state.ConvID, "module", "hooks")
+			}
+		}
 		if messageID, inline, ok := agentMessagePrompt(input.Prompt); ok {
 			if _, err := db.MarkRegularAgentMessageStarted(messageID, state.ConvID, inline, time.Now()); err != nil {
 				slog.Warn("failed to mark regular agent message started",
@@ -1015,6 +1024,25 @@ func boundedSessionEndReason(reason string) string {
 		return "other"
 	}
 }
+
+// noticesInPrompt returns the numbers of the notices (a message, posts, a summary, a
+// reminder) that the prompt brings. A harness may hand over several at once. A text
+// may quote one: that only ends a wait early.
+func noticesInPrompt(prompt string) []int64 {
+	var out []int64
+	for _, match := range noticePromptRe.FindAllStringSubmatch(prompt, noticesInPromptMax) {
+		number := match[1]
+		if match[2] != "" {
+			number = match[2]
+		}
+		if id, err := strconv.ParseInt(number, 10, 64); err == nil {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+const noticesInPromptMax = 100
 
 // agentMessagePrompt recognizes the server-authored metadata inside a submitted
 // prompt without requiring byte-for-byte equality. Harnesses may wrap submitted
@@ -1648,6 +1676,21 @@ func handleContextNudge(sessionID string, amb HookAmbient) {
 		return
 	}
 
+	convID := ""
+	if sess, err := db.LoadSession(sessionID); err == nil && sess != nil {
+		convID = sess.ConvID
+	}
+	if gap := cfg.NoticeGap(); gap > 0 && convID != "" {
+		// Through the gap that every notice goes through: the next Stop tries again.
+		last, err := db.LastAgentNotice(convID)
+		if err != nil || (last != nil && time.Since(last.SentAt) < gap) {
+			return
+		}
+		if err := db.SetAgentNotice(convID, 0, time.Now()); err != nil {
+			return
+		}
+		_ = db.SettleAgentNotice(convID, 0, time.Now())
+	}
 	msg := formatContextNudgeMessage(target)
 	slog.Info("context-nudge: typing hint into pane",
 		"session_id", sessionID, "tmux_session", tmuxSession,

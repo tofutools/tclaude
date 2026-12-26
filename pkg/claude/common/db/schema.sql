@@ -3035,3 +3035,11 @@ CREATE TABLE chat_wakes (
 ) STRICT, WITHOUT ROWID;
 
 CREATE INDEX idx_chat_wakes_post ON chat_wakes(post_id);
+
+CREATE TABLE agent_notices (
+	target     TEXT PRIMARY KEY,
+	message_id INTEGER NOT NULL,
+	sent_at    INTEGER NOT NULL,
+	taken_at   INTEGER,
+	marks_conv TEXT NOT NULL DEFAULT ''
+) STRICT, WITHOUT ROWID;

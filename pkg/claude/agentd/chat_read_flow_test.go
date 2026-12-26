@@ -72,6 +72,8 @@ func TestChatRead_ChannelAndThreads(t *testing.T) {
 	asked := h.send(chatBob, map[string]any{"thread": first.ID, "body": "and you?", "ask": "operator"})
 	h.say(chatAnn, "@operator look")
 	assert.Equal(t, "4 2 threads 1", h.unread(main))
+	assert.Contains(t, h.call("", http.MethodGet, "/v1/chat/channels", nil).Body.String(),
+		`"`+first.ID+`":{"named":1,"read_seq":0,"last_seq":3}`, "the page orders the threads by it")
 	again := h.send(chatBob, map[string]any{"thread": first.ID, "body": "@operator, still there?"})
 	assert.Equal(t, "5 3 threads 1", h.read(map[string]any{"post": again.ID, "unread": true}), "what is above was not seen either")
 	require.Equal(t, http.StatusOK, h.call(chatBob, http.MethodDelete, "/v1/chat/posts?post="+again.ID, nil).Code)

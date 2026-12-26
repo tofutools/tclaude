@@ -171,24 +171,66 @@ func TestUnreadReminder_RestartFloorDefersBacklog(t *testing.T) {
 	f.AssertSentContains(urTarget, "reminder —", 10*time.Second)
 }
 
-// TestUnreadReminder_RepeatsEveryInterval pins the cadence: after the first
-// reminder, the recipient is re-nudged only once per interval, not every tick.
-func TestUnreadReminder_RepeatsEveryInterval(t *testing.T) {
+// TestUnreadReminder_GetsRarer pins the cadence: after 10 minutes, 30 and then every 2
+// hours while nothing new comes. A new message starts again.
+func TestUnreadReminder_GetsRarer(t *testing.T) {
 	f, _ := haveUnreadMessage(t, "still waiting")
 	st := agentd.NewUnreadReminderStateForTest()
 	base := time.Now()
+	at := func(minutes, want int, why string) {
+		t.Helper()
+		agentd.RunUnreadReminderTickForTest(base.Add(time.Duration(minutes)*time.Minute), st)
+		require.Equal(t, want, remindersTo(f, urTarget), why)
+	}
+	at(11, 1, "after 10 minutes")
+	at(40, 1, "within 30 minutes")
+	at(42, 2, "after 30 more")
+	at(160, 2, "within 2 hours")
+	at(163, 3, "after 2 hours")
+	at(280, 3, "within 2 hours")
+	at(284, 4, "every 2 hours")
 
+	rec := postMessage(t, f, urSender, map[string]any{"to": urRecipient, "body": strings.Repeat("new ", 1000)})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	agentd.WaitForBackgroundForTest()
+	at(290, 4, "within 10 minutes")
+	at(295, 5, "a new message starts again")
+	at(320, 5, "within 30 minutes")
+}
+
+// TestUnreadReminder_ReadingSomeIsNothingNew: the reminders stay rare when the agent
+// reads its newest message and leaves an older one.
+func TestUnreadReminder_ReadingSomeIsNothingNew(t *testing.T) {
+	f, _ := haveUnreadMessage(t, "older")
+	rec := postMessage(t, f, urSender, map[string]any{"to": urRecipient, "body": strings.Repeat("newer ", 1000)})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var newer sendRespView
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &newer))
+	agentd.WaitForBackgroundForTest()
+	st := agentd.NewUnreadReminderStateForTest()
+	base := time.Now()
 	agentd.RunUnreadReminderTickForTest(base.Add(11*time.Minute), st)
-	first := remindersTo(f, urTarget)
-	require.Equal(t, 1, first, "one reminder after the first interval")
+	require.Equal(t, 1, remindersTo(f, urTarget))
+	require.NoError(t, db.MarkAgentMessageRead(newer.ID))
+	agentd.RunUnreadReminderTickForTest(base.Add(40*time.Minute), st)
+	require.Equal(t, 1, remindersTo(f, urTarget), "within 30 minutes")
+	agentd.RunUnreadReminderTickForTest(base.Add(42*time.Minute), st)
+	require.Equal(t, 2, remindersTo(f, urTarget))
+	agentd.RunUnreadReminderTickForTest(base.Add(80*time.Minute), st)
+	require.Equal(t, 2, remindersTo(f, urTarget), "within 2 hours")
+}
 
-	// A tick well within the next interval must NOT re-nudge.
-	agentd.RunUnreadReminderTickForTest(base.Add(15*time.Minute), st)
-	require.Equal(t, 1, remindersTo(f, urTarget), "no second reminder within the interval")
-
-	// A tick past the next interval boundary fires the second reminder.
-	agentd.RunUnreadReminderTickForTest(base.Add(22*time.Minute), st)
-	require.Equal(t, 2, remindersTo(f, urTarget), "second reminder after the next interval")
+// TestUnreadReminder_NotWhileItWorks: an agent that works is reminded when it is idle.
+func TestUnreadReminder_NotWhileItWorks(t *testing.T) {
+	f, _ := haveUnreadMessage(t, "later")
+	st := agentd.NewUnreadReminderStateForTest()
+	base := time.Now()
+	setRecipientStatus(t, "working")
+	agentd.RunUnreadReminderTickForTest(base.Add(3*time.Hour), st)
+	assertNoReminder(t, f)
+	setRecipientStatus(t, "idle")
+	agentd.RunUnreadReminderTickForTest(base.Add(3*time.Hour+time.Minute), st)
+	require.Equal(t, 1, remindersTo(f, urTarget))
 }
 
 // TestUnreadReminder_NoopWhenInputBlocked covers the brief's key carve-out: a

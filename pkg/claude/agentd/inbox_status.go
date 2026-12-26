@@ -1,0 +1,86 @@
+package agentd
+
+import (
+	"cmp"
+	"fmt"
+	"maps"
+	"net/http"
+	"slices"
+	"strings"
+
+	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
+)
+
+// inboxStatusMax bounds what one answer lists.
+const inboxStatusMax = 1000
+
+type inboxStatusChannel struct {
+	Channel string `json:"channel"`
+	Posts   int    `json:"posts"`
+	Read    string `json:"read"`
+}
+
+// handleInboxStatus answers all that waits for an agent, oldest first, as the summary
+// notice does. It marks nothing as read.
+func handleInboxStatus(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeError(w, http.StatusMethodNotAllowed, "method", "GET only")
+		return
+	}
+	conv, _, ok := requireInboxAccess(w, r)
+	if !ok {
+		return
+	}
+	agentID := peerAgentID(conv)
+	msgs, err := db.ListUnreadInboxForActor(conv, agentID, inboxStatusMax)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "io", err.Error())
+		return
+	}
+	slices.SortFunc(msgs, func(a, b *db.AgentMessage) int { return cmp.Compare(a.ID, b.ID) })
+	items, err := waitingItems(msgs)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "io", err.Error())
+		return
+	}
+	lines := []string{}
+	listed := map[string]bool{}
+	for _, i := range items {
+		lines = append(lines, i.line(noticeNow()))
+		listed[i.Channel] = true
+	}
+	// What is new in channels and not meant for the agent. It is told of the rest.
+	channels := []inboxStatusChannel{}
+	if agentID != "" && chatEnabled() {
+		unread, err := db.ChatUnreadOf(agentID, "")
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "io", err.Error())
+			return
+		}
+		for _, id := range slices.Sorted(maps.Keys(unread)) {
+			if unread[id].Posts == 0 {
+				continue
+			}
+			c, err := db.GetChatChannel(id)
+			if err != nil || !chatCanRead(agentID, c) || (c.Kind == db.ChatDirect && listed[chatAddress(c)]) {
+				continue
+			}
+			channels = append(channels, inboxStatusChannel{Channel: chatAddress(c), Posts: unread[id].Posts,
+				Read: fmt.Sprintf("tclaude agent chat history %s --after %d", chatShellArg(chatAddress(c)), unread[id].ReadSeq)})
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"waiting": items, "lines": lines, "channels": channels, "more": len(msgs) == inboxStatusMax})
+}
+
+// chatShellArg quotes an address for a command line, when a group's name needs it.
+func chatShellArg(s string) string {
+	for _, r := range s {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', strings.ContainsRune(":/-_.", r):
+		default:
+			return clcommon.ShellQuoteArg(s)
+		}
+	}
+	return s
+}

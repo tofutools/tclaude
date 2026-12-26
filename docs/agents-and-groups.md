@@ -443,10 +443,9 @@ target's pane — is only a best-effort notifier on top. For an online
 target, the nudge worker resolves the target's current generation, waits
 while the pane's input is blocked (a nudge is never injected into a
 permission prompt), retries transient tmux failures, and picks inline
-versus pointer delivery. For an offline target, notification attempts for
-regular messages are discarded — no burst of stale nudges on resume — while
-the unread inbox row stays durable; lifecycle, process, and scheduler
-nudges stay queued instead.
+versus pointer delivery. For an offline target nothing is attempted: its messages
+wait, and when it starts it gets one [summary](#one-notice-at-a-time) of them, not a
+burst. An agent that starts with unread mail therefore begins a turn by itself.
 
 Short printable bodies (up to `agent.message_inline_max_chars`, default
 2000 runes) are delivered inline in the nudge and their inbox copy marked
@@ -454,6 +453,52 @@ read. Longer or control-character-bearing bodies get a pointer nudge
 telling the agent to run `inbox read <id>`. Harnesses driven over an API
 channel rather than keystrokes are notified over that channel, with no
 keystroke fallback.
+
+### One notice at a time
+
+An agent gets at most one notice every 3 seconds, whatever it is about and from
+whom: messages, broadcasts, cron, the task board, reminders, chat posts. The next
+one also waits until the agent has taken the one before, so that nothing piles up
+at an agent that works. That wait is at most 10 minutes for a harness that marks
+what it takes, else 1 minute, and ends when the agent is idle. The operator's own
+messages wait only for the 3 seconds. A standing order waits until the agent is at rest.
+
+One message that waited comes as it would have. More than one come as one summary,
+oldest first, without their texts:
+
+```
+[system: 13 messages wait for you (#62981 to #62999), oldest first; read them in the order you choose. All: tclaude agent inbox status]
+  #62981  09:36  nowsort (agt_…) in tclaude: "The list of places…"  → tclaude agent inbox read 62981
+  #62992  09:41  the operator: "the release"  → tclaude agent inbox read 62992
+  ch:web/main po_12ab…  asks you  2 new since 09:42, from ann and 2 others  → tclaude agent chat thread po_12ab… --after 17
+  … and 10 more, 1 of them from the operator, the newest 09:58
+```
+
+- A line has the message's number, when it was sent, who sent it, the group and the
+  subject, or the start of the text when there is none. New posts in one
+  [chat](chat.md) thread or direct message are one line.
+- About ten lines at most. The last one says how many of the rest are from the
+  operator or ask the agent something.
+- To be in the list is not to be read: a message stays unread until the agent reads it.
+- What waits is kept when the daemon restarts.
+- Only a new message leads to a new notice. An idle agent is reminded of what it has not
+  read after 10 minutes, after 30 more, and then every 2 hours, until something new comes.
+
+`tclaude agent inbox status` shows an agent the same list whenever it asks, uncut, and
+marks nothing as read. Below it are the channels with something new that was not meant
+for the agent. `--json` has everything in full. While the chat is on,
+`tclaude agent chat status` is the same command.
+
+Not held back: the first message at the start, the context after a compaction, a
+handoff, slash commands such as `/compact`, and what you type in the terminal.
+
+`agent.notice_gap_seconds` in `~/.tclaude/data/config.json` sets the 3 seconds. **0 switches
+all of this off:** every message is sent at once, with no waiting and no summary, and an
+agent that was offline finds its mail in the inbox or hears of it by a reminder.
+
+```json
+{ "agent": { "notice_gap_seconds": 0 } }
+```
 
 Backpressure: each target holds at most 10 unprocessed regular messages. A
 direct send to a full target is rejected with `queue_full` and no row is
@@ -469,6 +514,7 @@ delivery to members with that role tag.
 ### The inbox
 
 ```bash
+tclaude agent inbox status          # all that waits, oldest first; marks nothing as read
 tclaude agent inbox ls --unread
 tclaude agent inbox read <id>
 tclaude agent inbox sent

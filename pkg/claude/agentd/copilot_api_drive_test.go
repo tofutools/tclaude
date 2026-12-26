@@ -626,7 +626,7 @@ func TestCopilotAPIUnreadReminderGoesOverSessionSend(t *testing.T) {
 	// A fresh state with a zero epoch, driven at a clock well past the
 	// interval, so the sweep's own cadence does not decide this test.
 	runUnreadReminderTickWith(time.Now().Add(2*unreadReminderInterval),
-		&unreadReminderState{remindedAt: map[string]time.Time{}})
+		newUnreadReminderState())
 
 	assert.Contains(t, fixture.server.methodsCalled(), copilotapi.MethodSessionSend,
 		"the reminder must take the same channel as the nudge it reminds about")
@@ -962,7 +962,6 @@ var copilotAPIKeystrokeSinkFiles = map[string]string{
 	// Converted: inbox nudges.
 	"flush.go": "sendNudgeBracket routes an API-driven conv to session.send",
 	// Converted: the unread reminder, same family as the nudge.
-	"unread_reminder.go": "the reminder sweep routes an API-driven conv to session.send",
 	// Deliberate: soft exit stays on keystrokes.
 	"lifecycle_stop.go": "soft exit stays on keystrokes deliberately — no RPC ends the copilot process",
 	// Unreachable: remote control is gated on CanRemoteControl(), and Copilot's

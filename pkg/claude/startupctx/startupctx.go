@@ -64,6 +64,8 @@ func chatNote() string {
 	return " Your group has a chat that the operator reads too: `tclaude agent chat channels` lists its channels," +
 		" `tclaude agent message ch:<group>/main \"text\"` posts in one." +
 		" A new post there wakes only those it names (@name, or --ask <name> for a question)." +
+		" `tclaude agent chat status` shows all that waits for you: look there first, after a pause and when a piece of work is done." +
+		" You choose the order; read a thread to its end before you answer in it." +
 		" Answer a post that reaches you with the command in it: what you write in your terminal is not in the chat." +
 		" More in the agent-chat skill, or `tclaude agent chat --help`."
 }

@@ -187,6 +187,17 @@ author wrote in a thread and the agent did not get yet comes together. A long te
 A post that `chat history` or `chat thread` has shown the agent before is not sent any
 more; one that was above the page still is.
 
+When a thread went on since the agent last read it, the line has no text and says so,
+because an answer to half a thread helps nobody:
+
+```
+[system: new chat post #1240 from eve (agt_…) in ch:web/ui; thread: po_…; names you; 4 more posts in this thread since you last read it, read them before you answer: tclaude agent chat thread po_… --after 17]
+```
+
+Several posts at once come as [one summary](agents-and-groups.md#one-notice-at-a-time),
+with one line for each thread or direct message. `tclaude agent chat status` shows all
+that waits for the agent, chat and other mail, whenever it asks.
+
 **An agent that is offline is not started.** The post waits in its mailbox and comes when
 it starts; whoever sends is told that it is offline. `POST /v1/chat/wakes` with the fields
 of a post stores nothing and answers who would be told, and whether each is `online` or
@@ -288,6 +299,10 @@ themselves. The tab's badge counts the threads that wait for you.
   browser. Automatic notices count only when they name you.
 - In the channel, a line **New** is above the first post you had not seen.
   **↑ To the first new post** goes there when it is further up.
+- A thread with new answers that name or ask you has the amber number too, on the line
+  under its first post, and a line **New** inside. At the top of the channel, **2 new for
+  you in 2 threads** opens them one by one, the one that has waited longest first, and
+  **Mark all read** marks the channel and all its threads as read.
 - **Waiting for you**, above the channels, lists the open questions to you, the
   longest waiting first, and under them those that wait for somebody else.
 - Automatic notices are folded into one line. One that names somebody is not.

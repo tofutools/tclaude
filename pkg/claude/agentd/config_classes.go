@@ -109,6 +109,7 @@ var configKeyClasses = []struct {
 	{"agent.spawn_label_from_name", configClassGeneral},
 	{"agent.spawn_inline_max_chars", configClassGeneral},
 	{"agent.message_inline_max_chars", configClassGeneral},
+	{"agent.notice_gap_seconds", configClassGeneral},
 	{"agent.dashboard_port", configClassNetwork},
 	{"agent.dashboard_bind", configClassNetwork},
 	{"agent.persist_operator_token", configClassNetwork},

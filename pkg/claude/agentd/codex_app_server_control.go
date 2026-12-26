@@ -135,11 +135,6 @@ func sendCodexAppServerMessage(convID string, messageID int64, text string) erro
 	return sendCodexAppServerText(convID, codexAppServerMessageID(messageID), text)
 }
 
-func sendCodexAppServerUnreadReminder(convID string, at time.Time, text string) error {
-	return sendCodexAppServerText(convID,
-		"tclaude-unread-reminder-"+strconv.FormatInt(at.UnixNano(), 10), text)
-}
-
 func sendCodexAppServerText(convID, clientID, text string) error {
 	handle, err := readyCodexAppServerHandle(convID)
 	if err != nil {

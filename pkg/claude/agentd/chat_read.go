@@ -55,6 +55,8 @@ type chatUnreadJSON struct {
 type chatUnreadThreadJSON struct {
 	Named   int   `json:"named"`
 	ReadSeq int64 `json:"read_seq"`
+	// LastSeq is the newest of them.
+	LastSeq int64 `json:"last_seq"`
 }
 
 // addChatUnread adds to the channels' rows what is new, or that the operator is
@@ -90,7 +92,7 @@ func addChatUnread(by chatCaller, channelID string, rows []chatChannelJSON) erro
 		newest := slices.SortedFunc(maps.Keys(u.Threads), func(a, b string) int { return cmp.Compare(u.Threads[b].LastSeq, u.Threads[a].LastSeq) })
 		for _, id := range newest[:min(len(newest), chatUnreadThreadsMax)] {
 			t := u.Threads[id]
-			out.Threads[id] = chatUnreadThreadJSON{Named: t.Named, ReadSeq: t.ReadSeq}
+			out.Threads[id] = chatUnreadThreadJSON{Named: t.Named, ReadSeq: t.ReadSeq, LastSeq: t.LastSeq}
 		}
 		rows[i].Unread = out
 	}
