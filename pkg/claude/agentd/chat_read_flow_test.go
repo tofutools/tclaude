@@ -209,7 +209,7 @@ func TestChatRead_AnswersInTheOperatorsThreads(t *testing.T) {
 	answer(chatAnn, theirs.ID, "they do not follow it")
 	assert.Empty(t, h.unread(main))
 	state("", theirs.ID, map[string]any{"follow": true})
-	assert.Empty(t, h.unread(main))
+	assert.Equal(t, "1 0", h.unread(main), "what came meanwhile is new, and not for them")
 	answer(chatAnn, theirs.ID, "again")
-	assert.Equal(t, "1 1 threads 1", h.unread(main))
+	assert.Equal(t, "2 1 threads 1", h.unread(main))
 }
