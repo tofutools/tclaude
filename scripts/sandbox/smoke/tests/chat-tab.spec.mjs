@@ -165,6 +165,18 @@ test('writing: a name from the list, a post, a change and a deletion', async ({ 
   await expect(page.getByText('This post was deleted.')).toBeVisible();
 });
 
+test('Enter takes a name that is typed whole, and the next one sends', async ({ page }) => {
+  await open(page, 'releases');
+  await field(page).pressSequentially('Only once, @payments-fix');
+  await expect(page.locator('.chat-names li')).toHaveCount(1);
+  await field(page).press('Enter');
+  await expect(page.locator('.chat-names')).toHaveCount(0);
+  await expect(field(page)).toHaveValue('Only once, @payments-fix ');
+  await field(page).press('Enter');
+  await expect(field(page)).toHaveValue('');
+  await expect(page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'Only once,' })).toHaveCount(1);
+});
+
 test('asking somebody, answering in the thread, and marking it done', async ({ page }) => {
   await open(page, 'design');
   await field(page).fill('Which blue for the button?');
@@ -977,6 +989,36 @@ test.describe('the Chat section of the Config page', () => {
     await expect(toggle).toBeChecked();
     await expect(page.locator('#cfg-chat-max-channels-per-agent')).toHaveValue('0');
     await expect(page.locator('#cfg-chat-max-channels')).toHaveValue('');
+  });
+
+  test('with its switch on, a click on a post opens its thread, and marking text does not', async ({ page }) => {
+    const set = (on) => page.evaluate(async (value) => {
+      const now = await (await fetch('/api/config')).json();
+      const config = JSON.parse(now.raw);
+      config.chat = { ...config.chat, click_opens_thread: value };
+      const saved = await fetch('/api/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ config, base: now.raw }) });
+      if (!saved.ok) throw new Error(await saved.text());
+    }, on);
+    await open(page, 'webshop');
+    const text = page.locator('.chat-channel-pane .chat-text p').filter({ hasText: 'No reason to hold it back.' });
+    const thread = page.locator('.chat-thread-pane');
+    // Longer than a thread takes to open.
+    const staysClosed = async () => { await page.waitForTimeout(600); await expect(thread).toHaveCount(0); };
+    await set(true);
+    await expect(page.locator('.chat-tab')).toHaveAttribute('data-click-opens', 'on', { timeout: 15000 });
+    await text.dblclick({ position: { x: 12, y: 8 } });
+    expect(await page.evaluate(() => getSelection().toString().trim())).not.toBe('');
+    await staysClosed();
+    // This press takes the mark away, and only the next one opens.
+    await text.click({ position: { x: 12, y: 8 } });
+    await expect.poll(() => page.evaluate(() => getSelection().toString())).toBe('');
+    await staysClosed();
+    await text.click({ position: { x: 12, y: 8 } });
+    await expect(thread).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(thread).toHaveCount(0);
+    await set(false);
+    await expect(page.locator('.chat-tab')).not.toHaveAttribute('data-click-opens', 'on', { timeout: 15000 });
   });
 
   test('the button installs the agents’ skill, and the page says so', async ({ page }) => {
