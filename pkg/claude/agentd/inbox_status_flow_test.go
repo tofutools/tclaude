@@ -205,7 +205,7 @@ func TestInboxStatus_ChannelByALink(t *testing.T) {
 	const main = "ch:alpha/main"
 	h := newChatFlow(t)
 	h.linkGroups("beta", "alpha", db.LinkModeMembersToMembers)
-	hers := h.mustPost(chatEve, main, "Which port?")
+	hers := h.send(chatEve, map[string]any{"channel": main, "body": "Which port?"})
 	h.say(chatBob, "for alpha")
 	other := h.say(chatBob, "of alpha's own")
 	h.send(chatAnn, map[string]any{"thread": other.ID, "body": "indeed"})
