@@ -3,6 +3,7 @@
 // and by address, and without a socket the tab asks for news itself.
 //
 //   scripts/sandbox/ui.sh smoke chat-tab
+import { request } from 'node:http';
 import { test, expect } from '@playwright/test';
 
 test.use({ viewport: { width: 1440, height: 860 }, actionTimeout: 15000 });
@@ -942,6 +943,49 @@ test('a file that a post names and that stays where it is: a link under the post
   expect(file.suggestedFilename()).toBe('checkout-trace.log');
   expect(await file.failure()).toBeNull();
   await expect(row.getByRole('alert')).toHaveCount(0);
+});
+
+// says posts as the agent of TCLAUDE_SANDBOX_AGENT_SOCKET, over the sandbox's socket.
+const says = (channelName, body) => new Promise((resolve, reject) => {
+  const asked = request({ socketPath: process.env.SANDBOX_AGENT_SOCKET, path: '/v1/chat/posts', method: 'POST', headers: { 'Content-Type': 'application/json' } }, (answer) => {
+    let text = '';
+    answer.on('data', (part) => { text += part; });
+    answer.on('end', () => (answer.statusCode < 300 ? resolve() : reject(new Error(`${answer.statusCode} ${text}`))));
+  });
+  asked.on('error', reject);
+  asked.end(JSON.stringify({ channel: `ch:webshop/${channelName}`, body }));
+});
+
+test('a page that nobody is at reads nothing: the list of a phone lights up by itself, until somebody is back', async ({ page, browser }) => {
+  test.skip(!process.env.SANDBOX_AGENT_SOCKET, 'needs TCLAUDE_SANDBOX_AGENT_SOCKET=checkout-ui');
+  await page.clock.install();
+  await open(page, 'releases');
+  const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })).newPage();
+  await phone.goto('/chat/list?layout=phone');
+  const row = phone.locator('.phone-chat-row').filter({ has: phone.locator('.phone-chat-name').getByText('releases', { exact: true }) });
+  await expect(row).toBeVisible();
+  await expect(row).not.toHaveClass(/phone-chat-new/);
+  const read = [];
+  page.on('request', (sent) => { if (sent.url().endsWith('/v1/chat/read')) read.push(sent.postDataJSON()); });
+  await page.clock.fastForward(61000);
+  await says('releases', '@operator the desktop is idle');
+  await expect(row).toHaveClass(/phone-chat-new/);
+  await expect(row.locator('.ui-badge')).toHaveText('1');
+  // The line comes where the page would have marked it as read.
+  await expect(page.locator('.chat-new-line + .chat-post')).toContainText('the desktop is idle');
+  await expect(channel(page, 'releases').locator('.ui-badge')).toHaveText('1');
+  // More than the view holds: the button leads to the line, which nobody saw.
+  for (let i = 0; i < 12; i += 1) await says('releases', `Idle ${i}\n\n- one\n- two\n- three`);
+  await expect(page.getByText('Idle 11')).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'To the first new post' })).toBeVisible();
+  expect(read).toEqual([]);
+  await page.mouse.move(300, 300);
+  await page.mouse.move(320, 310);
+  await expect(row).not.toHaveClass(/phone-chat-new/);
+  await expect(row.locator('.ui-badge')).toHaveCount(0);
+  await page.getByRole('button', { name: 'To the first new post' }).click();
+  await expect(page.locator('.chat-new-line')).toBeInViewport();
+  await phone.context().close();
 });
 
 test.describe('the Chat section of the Config page', () => {
