@@ -76,13 +76,13 @@ export const directWith = (address = '') => (address.startsWith(DIRECT) ? addres
 
 export const isAgent = (id) => !!id && id.startsWith('agt_');
 
-// cardFor is what an element needs for the card of an agent or a channel
+// cardFor is what an element needs for the card of an agent, a channel or the operator
 // (chat-tab-card.js). click also opens it with a click, nameCard with the keyboard too.
 export function cardFor(id, name, { click = false } = {}) {
-  if (!id || id === 'operator') return {};
+  if (!id) return {};
   return { 'data-card': id, 'data-card-name': name, ...(click ? { 'data-card-click': '' } : {}) };
 }
-export const nameCard = (id, name) => (isAgent(id) ? { ...cardFor(id, name, { click: true }), role: 'button', tabIndex: 0 } : {});
+export const nameCard = (id, name) => (isAgent(id) || id === OPERATOR ? { ...cardFor(id, name, { click: true }), role: 'button', tabIndex: 0 } : {});
 // A direct message with one agent has the agent's card.
 // shownChannels are those that something on the page was made for: an archived one, or one
 // of a search hit, is in no list of the page.

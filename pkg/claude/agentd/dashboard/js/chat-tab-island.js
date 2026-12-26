@@ -16,11 +16,13 @@ import { AgentsContext, agentsById } from './chat-tab-agents.js';
 import { createFinder } from './chat-tab-jump.js';
 import { EditChannelDialog, InviteDialog, allowedIn } from './chat-tab-manage.js';
 import { Card, cardEvents, cardOf } from './chat-tab-card.js';
+import { PushDialog } from './push-dialog.js';
 import { adminItem, MembersPanel, useChannelMembers, withWriters, writersOf } from './chat-tab-members.js';
 import { ChannelPane, ThreadPane } from './chat-tab-panes.js';
 import { useChatWriting } from './chat-tab-writing.js';
 import { everywhere, SearchPane, searchItem } from './chat-tab-search.js';
 import { ThreadsPane } from './chat-tab-threads.js';
+import { createPresence } from './chat-tab-presence.js';
 import { usePostClicks } from './chat-tab-post-click.js';
 import { WaitingPane } from './chat-tab-waiting.js';
 import { AgentPickerDialog } from './agent-picker.js';
@@ -116,20 +118,21 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
     <${ChannelList} list=${state.list.value} current=${channel || state.page.value} waiting=${snapshot.value?.chat?.waiting || 0} online=${online} boxes=${boxes} hrefOf=${(id) => toPath(chatLocation(id))}
       onOpen=${(id) => state.show({ channel: id })} onWaiting=${() => state.show({ page: CHAT_WAITING })} onThreads=${() => toThreads()} onNewDirect=${() => setMaking('direct')} onNewChannel=${() => setMaking('channel')} onRetry=${state.retry}
       along=${state.along.value} onAlong=${state.setAlong} onJoin=${actions.join} finder=${finder} lately=${lately} snapshot=${snapshot.value} archived=${actions.archived} archivedAt=${actions.archivedAt?.value} onSearch=${(q, messages) => toSearch(searchItem({ q, messages }))} />
-    ${feed ? html`<${ChannelPane} key=${ownKey(opened) || channel} channel=${opened} online=${online} feed=${feed} fresh=${state.fresh.value} focus=${thread ? null : state.focus.value} via=${state.via.value?.page} onResults=${() => state.toResults()} onThreads=${toThreads} snapshot=${snapshot.value} openThread=${thread}
+    ${feed ? html`<${ChannelPane} key=${ownKey(opened) || channel} channel=${opened} online=${online} feed=${feed} fresh=${state.fresh.value} here=${state.here} focus=${thread ? null : state.focus.value} via=${state.via.value?.page} onResults=${() => state.toResults()} onThreads=${toThreads} snapshot=${snapshot.value} openThread=${thread}
       onThread=${(post) => state.show({ channel, thread: post === thread ? '' : post })} onBack=${state.leave} onRetry=${state.retry} onManage=${manage} writing=${{ ...writing, people, ...about(inChannel, isDirect(opened) && !opened.along) }} />`
       : onWaiting ? html`<${WaitingPane} waiting=${state.waiting.value} picks=${writing.picks} onOpen=${(id, post) => state.show({ channel: id, thread: post })} onBack=${state.leave} onRetry=${state.retry} />`
       : onSearching ? html`<${SearchPane} search=${state.search} snapshot=${snapshot.value} channels=${everywhere(state.list.value.channels, finder?.channels.value)} onSearch=${toSearch} onOpen=${state.show} onBack=${state.leave} />`
       : onThreads ? html`<${ThreadsPane} threads=${state.threads} channels=${state.list.value.channels} places=${everywhere(state.list.value.channels, finder?.channels.value)} onShow=${toThreads} onOpen=${state.show} onBack=${state.leave} />`
       : html`<div class="chat-pane chat-channel-pane">${state.list.value.channels.length > 0 && html`<p class="ui-empty chat-none">Pick a channel in the list.</p>`}</div>`}
-    ${threadFeed && html`<${ThreadPane} key=${thread} via=${state.via.value?.page} onResults=${() => state.toResults()} along=${opened?.along || ''} feed=${threadFeed} fresh=${state.threadFresh.value} focus=${state.focus.value} onClose=${closeThread} onRetry=${state.retry} writing=${{ ...writing, people, ...about(inThread) }} />`}
+    ${threadFeed && html`<${ThreadPane} key=${thread} via=${state.via.value?.page} onResults=${() => state.toResults()} along=${opened?.along || ''} feed=${threadFeed} fresh=${state.threadFresh.value} here=${state.here} focus=${state.focus.value} onClose=${closeThread} onRetry=${state.retry} writing=${{ ...writing, people, ...about(inThread) }} />`}
     ${members && feed && html`<${MembersPanel} key=${`${channel} ${thread}`} group=${opened?.group || ''} boxes=${boxes} focusNow=${members === 'asked'} onFocused=${() => setMembers(true)} actions=${actions} onInvite=${can.invite ? () => manage('invite') : null} onSpawn=${can.spawn && actions.spawn ? () => actions.spawn(opened) : null} pending=${pending} adminOf=${(member) => adminItem({ ...member, channel: opened, members: inChannel, actions, short: true })}
       onTakeOut=${can.invite ? (member) => actions.takeOut(opened, member) : null} onTakeBack=${can.invite ? (one) => actions.takeBack(opened, one) : null} onClose=${hideMembers} onOpen=${(id) => state.show({ channel: id })}
       parts=${[...(thread ? [{ key: 'thread', title: 'In this thread', members: inThread }] : []), { key: 'channel', title: 'In the channel', members: everInChannel }]} />`}
-    ${card && html`<${Card} key=${card.n} ...${card} snapshot=${snapshot.value} boxes=${boxes} actions=${actions} current=${opened} members=${inChannel} onClose=${() => setCard((now) => (now === card ? null : now))}
+    ${card && html`<${Card} key=${card.n} ...${card} snapshot=${snapshot.value} boxes=${boxes} actions=${actions} current=${opened} members=${inChannel} you=${{ channels: known, open: state.open.value, show: state.show, onPush: () => setMaking('push') }} onClose=${() => setCard((now) => (now === card ? null : now))}
       onOpen=${(id) => state.show({ channel: id })} onThreads=${toThreads} onManage=${(what) => manage(what, card.of.channel)} onTakeOut=${can.invite && inPanel ? (member) => actions.takeOut(opened, member) : null} />`}
     ${making === 'direct' && html`<${AgentPickerDialog} descriptor=${{ title: 'New direct message' }} snapshot=${snapshot.value} onClose=${() => setMaking('')}
       onChoose=${(agent) => { setMaking(''); state.show({ channel: directAddress(agent) }); }} />`}
+    ${making === 'push' && html`<${PushDialog} onClose=${() => setMaking('')} />`}
     ${making === 'channel' && html`<${NewChannelDialog} snapshot=${snapshot.value} group=${opened?.group} onCreate=${actions.createChannel} onClose=${() => setMaking('')} />`}
     ${managing?.what === 'edit' && html`<${EditChannelDialog} channel=${managing.channel} snapshot=${snapshot.value} actions=${actions} onClose=${closeManaging} />`}
     ${managing?.what === 'invite' && html`<${InviteDialog} channel=${managing.channel} snapshot=${snapshot.value} actions=${actions} onClose=${closeManaging} />`}
@@ -143,7 +146,8 @@ export function ChatBadge({ snapshot }) {
 
 // mountChatTab connects them. The phone has a Tab of its own (phone-chat-island.js),
 // where covered() says that another view lies over it, and width is always narrow.
-export function mountChatTab({ host, badgeHost, state, actions, dashboard, doc = document, registerCleanup, Tab = ChatTab, covered = () => false, width = globalThis.matchMedia?.(NARROW) }) {
+export function mountChatTab({ host, badgeHost, state, actions, dashboard, doc = document, registerCleanup, Tab = ChatTab, covered = () => false, width = globalThis.matchMedia?.(NARROW), presence = createPresence({ doc, onBack: () => state.seen() }) }) {
+  state.setHere(presence.here);
   const onRestore = (event) => { if (event.detail?.location?.tab === 'chat') state.restore(event.detail.location); };
   doc.addEventListener('tclaude:restore-location', onRestore);
   const show = () => state.setShown(!!dashboard.snapshot.value?.chat && dashboard.activeTab.value === 'chat' && !covered() && doc.visibilityState !== 'hidden');
@@ -169,6 +173,7 @@ export function mountChatTab({ host, badgeHost, state, actions, dashboard, doc =
   render(html`<${Tab} state=${state} snapshot=${dashboard.snapshot} actions=${actions} />`, host);
   render(html`<${ChatBadge} snapshot=${dashboard.snapshot} />`, badgeHost);
   registerCleanup(() => {
+    presence.stop();
     stop();
     stopLeaving();
     stopCounting();

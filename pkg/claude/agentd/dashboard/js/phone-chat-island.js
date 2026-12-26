@@ -87,7 +87,7 @@ function ChannelScreen({ state, channel, feed, snapshot, online, writing, active
   };
   return html`<${Posts} onCard=${onCard} onMenu=${menu} onTap=${onThread} hidden=${covered}>
     ${channel && html`<${AgentLine} channel=${channel} writing=${writing} onThread=${onThread} />`}
-    <${ChannelPane} channel=${channel} online=${online} feed=${feed} fresh=${state.fresh.value} focus=${covered ? null : state.focus.value} snapshot=${snapshot.value} openThread=""
+    <${ChannelPane} channel=${channel} online=${online} feed=${feed} fresh=${state.fresh.value} here=${state.here} focus=${covered ? null : state.focus.value} snapshot=${snapshot.value} openThread=""
       onThread=${onThread} onBack=${state.leave} onRetry=${state.retry} writing=${writing} />
   <//>`;
 }
@@ -125,7 +125,7 @@ function ThreadScreen({ state, channel, feed, writing, active, onAbout, onCard }
     const post = first?.id === id ? first : feed.view.peek().posts.find((entry) => entry.id === id);
     if (post && !post.deleted_at) openPostMenu({ post, channel: place, onThread: null, writing: can ? writing : null, actions: writing.actions });
   };
-  return html`<${Posts} onCard=${onCard} onMenu=${menu} boxRef=${root}><${ThreadPane} along=${along} feed=${feed} fresh=${state.threadFresh.value} focus=${state.focus.value} onClose=${() => {}} onRetry=${state.retry} writing=${writing} /><//>`;
+  return html`<${Posts} onCard=${onCard} onMenu=${menu} boxRef=${root}><${ThreadPane} along=${along} feed=${feed} fresh=${state.threadFresh.value} here=${state.here} focus=${state.focus.value} onClose=${() => {}} onRetry=${state.retry} writing=${writing} /><//>`;
 }
 
 function WaitingScreen({ state, picks, active }) {
@@ -176,7 +176,7 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
   const about = (those = null, place = opened) => openChannelSheet({ channel: place, now: state.channel, snapshot, boxes, posts: feed?.view.peek().posts, inThread: those, actions: writing.actions, onOpen: open, onThreads: (item) => state.show({ page: CHAT_THREADS, item, again: true }) });
   const open = (id) => state.show({ channel: id });
   const known = state.list.value.channels;
-  const showCard = (of) => openCardSheet({ of, snapshot, boxes, actions: writing.actions, current: opened, members: inChannel, onOpen: open, onThreads: (item) => state.show({ page: CHAT_THREADS, item, again: true }) });
+  const showCard = (of) => openCardSheet({ of, snapshot, boxes, actions: writing.actions, current: opened, members: inChannel, you: { channels: known, open: state.open.peek(), show: state.show }, onOpen: open, onThreads: (item) => state.show({ page: CHAT_THREADS, item, again: true }) });
   const latest = useRef(null);
   latest.current = (from) => {
     const of = cardOf(from, opened ? [opened, ...known] : known);

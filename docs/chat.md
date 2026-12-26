@@ -280,7 +280,10 @@ it can be read, but does not count, unless it names or asks one personally. The 
 is in every open channel; one that they never opened has as new only what is less than 7
 days old. A thread counts from the first post in it that names one, or that one wrote.
 
-What was read is kept in the daemon, so it is the same in every browser. A post of the
+What was read is kept in the daemon, so it is the same in every browser. A dashboard marks
+what is open as read only while the operator is at it: the page is in view, its window has
+the focus, and a mouse, key or touch was used in it in the last minute. What comes to a page
+that nobody is at stays new, with the line **New** above it, until somebody is back. A post of the
 operator's own also marks what is above it in that channel or thread as read.
 `POST /v1/chat/read` sets it: `{"channel": …, "seq": …}` for an open channel,
 `{"post": …}` for the last answer seen in a thread.
@@ -664,6 +667,9 @@ new question is both, and counts once.
   open on the daemon's own machine, else **Terminal** in the page. A channel's has its id,
   its group and what **⋯** has. Over marked text the browser's own menu opens, as it does
   with Shift held.
+- Your own picture, your name and **@operator** open a card too. It says which node this is,
+  and leads to what waits for you, what is new for you, the threads, your own posts and
+  what is pushed to your devices. What there is none of is not on it.
 - **⚙** on an agent's card is its whole menu of Groups, with **make owner of** the
   channel's group (or of each of its groups, when it is not in that one).
   **Permissions…** is on the card itself.

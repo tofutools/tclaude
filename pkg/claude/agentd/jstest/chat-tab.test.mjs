@@ -959,6 +959,36 @@ test('a right-click on a name or a picture opens the agent\'s card, and it follo
   await mounted.unmount();
 });
 
+test('the operator has a card too, with the ways to what is theirs, and none for what there is not', async (t) => {
+  const { harness, root, listed, state, snapshot, settle, card, labels, press, mounted } = await carded(t);
+  listed.rows[0] = { ...topic, version: 9, unread: { posts: 1, named: 2, threads: { po_7: { named: 2, read_seq: 1, last_seq: 8 } } } };
+  await harness.act(() => state.refresh());
+  await settle();
+  const me = harness.document.createElement('span');
+  Object.assign(me.dataset, { card: 'operator', cardClick: '' });
+  root.querySelector('.chat-tab').append(me);
+  const open = () => harness.act(() => me.click());
+  await open();
+  assert.match(card().querySelector('h2').textContent, /operator \(you\)/);
+  assert.deepEqual(labels(), ['Waiting for you 1', 'New for you 2', 'Threads', 'Your posts', 'Notifications…']);
+  await press('New for you');
+  await settle();
+  assert.deepEqual([state.open.value.channel, state.open.value.thread], ['ch_2', 'po_7'], 'the first of them is in a thread');
+  assert.equal(card(), null);
+  await open();
+  assert.ok(!labels().some((label) => label.startsWith('New for you')), 'it is where one is already');
+  await press('Threads');
+  await settle();
+  listed.rows[0] = { ...topic, version: 10 };
+  await harness.act(() => { snapshot.value = { ...snapshot.value, chat: { waiting: 0 } }; return state.refresh(); });
+  await settle();
+  await open();
+  assert.deepEqual(labels(), ['Threads', 'Your posts', 'Notifications…']);
+  await press('Your posts');
+  assert.equal(state.page.value, 'search');
+  await mounted.unmount();
+});
+
 test('a right-click that marks the word itself still opens the card, and text marked before does not', async (t) => {
   const { harness, root, card, right, mounted } = await carded(t);
   const View = root.ownerDocument.defaultView;

@@ -432,6 +432,7 @@ body.slop .chat-tab { --chat-you: #ffd700; }
 .chat-card:focus { outline: none; }
 .chat-card-name { margin: 0; color: var(--ui-text-strong); font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
 .chat-card-name small, .chat-card-groups small { color: var(--ui-muted); font-size: 12px; font-weight: 400; }
+.chat-card-you { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .chat-card-groups { display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 4px 0; }
 .chat-card-link { padding: 0; border: 0; background: none; color: var(--ui-focus); font: inherit; cursor: pointer; }
 .chat-card-link:hover { text-decoration: underline; }
