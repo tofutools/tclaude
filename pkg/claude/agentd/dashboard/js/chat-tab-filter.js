@@ -117,7 +117,7 @@ export function FilterRow({ item, channel, people = [], counts = null, focusNow 
   return html`<div class="chat-filter" role="search" aria-label="Filter the posts" onKeyDown=${(event) => { if (event.key === 'Enter' && event.target === field.current && !event.isComposing) change({}); }}>
     <${Input} size="sm" domRef=${field} type="search" name="chat-filter-words" value=${words} placeholder="Words, in posts and answers" aria-label="Words, in posts and answers" autocomplete="off" onInput=${(event) => setWords(event.currentTarget.value)} />
     <div class="chat-filter-chips">
-      ${toggle('open', 'Hide done threads')}
+      ${toggle('open', 'Hide done')}
       ${!isDirect(channel) && html`<${Select} size="sm" class=${filter.by ? 'active' : ''} name="chat-filter-by" aria-label="By whom" value=${filter.by} onChange=${(event) => change({ by: event.currentTarget.value })}>
         <option value="">By anyone</option><option value=${OPERATOR}>By you</option>${people.map(({ id, name }) => html`<option key=${id} value=${id}>By ${name}</option>`)}
         ${filter.by && filter.by !== OPERATOR && !people.some(({ id }) => id === filter.by) && html`<option value=${filter.by}>By ${filter.by}</option>`}<//>`}

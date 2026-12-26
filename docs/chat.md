@@ -806,7 +806,7 @@ of its thread, by the rules of the [search](#search). A post that is there becau
 shows that answer in a line under it, and a click on it opens the thread there.
 
 The row says how many posts fit, and how many new ones are hidden. What is hidden is not
-marked as read. **Clear** shows everything. **Hide done threads** is remembered for each channel, on
+marked as read. **Clear** shows everything. **Hide done** is remembered for each channel, on
 all your devices: the row can be closed then, and the button says **Filter · 1**. The rest
 ends when you leave the channel. The address holds the filter, so a link to it shows the same.
 Your own new post always shows. On a phone the button is **▽** in the top bar.
