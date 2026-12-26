@@ -878,3 +878,16 @@ test('a post that names agents who are not in the channel: added, invited, writt
   await expect(post).toBeVisible();
   await expect(page.locator('.chat-absent')).toHaveCount(0);
 });
+
+test('a file that a post names and that stays where it is: a link under the post downloads it', async ({ page }) => {
+  await open(page, 'checkout-bug');
+  const post = page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'The whole trace of a declined card' });
+  const row = post.locator('.chat-links .file-link');
+  await expect(row).toHaveCount(1);
+  await expect(row.locator('.file-link-path')).toHaveText(/^\/.*\/checkout-trace\.log$/);
+  await expect(row.locator('.file-link-size')).toHaveText(/MiB/);
+  const [file] = await Promise.all([page.waitForEvent('download'), row.getByRole('link', { name: 'checkout-trace.log' }).click()]);
+  expect(file.suggestedFilename()).toBe('checkout-trace.log');
+  expect(await file.failure()).toBeNull();
+  await expect(row.getByRole('alert')).toHaveCount(0);
+});
