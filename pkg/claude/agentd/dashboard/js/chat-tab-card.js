@@ -13,6 +13,8 @@ import { adminItem, agentItems } from './chat-tab-members.js';
 import { cardForChannel, chatLocation, directWith, GROUP_CARD, isAgent, isDirect, OPERATOR, shownChannels } from './chat-tab-model.js';
 import { mutedBy, muteItems } from './chat-tab-mute.js';
 import { Signs } from './chat-tab-owner.js';
+import { EDGE, placeFor } from './chat-tab-place.js';
+import { postRowOf } from './chat-tab-post-menu.js';
 import { threadsItem } from './chat-tab-threads.js';
 import { contextFigure, ContextMeter } from './context-meter.js';
 import { GroupsInteractionProvider, useGroupsInteractions } from './groups-interactions.js';
@@ -58,7 +60,8 @@ export const under = (element) => { const box = element.getBoundingClientRect();
 // cardEvents are the handlers for what holds all of the chat. open(element, { x, y }) says
 // whether there is a card. Text that was marked before the press keeps the browser's own
 // menu; a Mac marks the word under the pointer with the right-click itself.
-export function cardEvents(open) {
+// menu(row, { x, y }) does the same for a post or a thread, where no card is.
+export function cardEvents(open, menu = () => false) {
   const clicked = (event) => event.target.closest?.('[data-card-click]');
   let before = null;
   return {
@@ -67,10 +70,11 @@ export function cardEvents(open) {
       const kept = before ?? markedAt(event.target);
       before = null;
       const element = event.target.closest?.('[data-card]');
-      if (!element || event.shiftKey || kept) return;
+      const row = element ? null : postRowOf(event.target);
+      if ((!element && !row) || event.shiftKey || kept) return;
       // The keyboard's has no place of its own.
-      const at = event.clientX || event.clientY ? { x: event.clientX, y: event.clientY, above: event.clientY } : under(element);
-      if (open(element, at)) event.preventDefault();
+      const at = event.clientX || event.clientY ? { x: event.clientX, y: event.clientY, above: event.clientY } : under(element || event.target);
+      if (element ? open(element, at) : menu(row, at)) event.preventDefault();
     },
     onClick: (event) => {
       const element = clicked(event);
@@ -158,15 +162,6 @@ export function channelCardItems({ channel, open, snapshot, actions, moves = [],
     { key: 'link', label: 'Copy link', run: () => actions.copyLink(chatLocation(channel.id)) },
     ...moves,
   ].filter(Boolean), isDirect(channel) ? [] : channelItems({ channel, snapshot, actions, onManage })];
-}
-
-const EDGE = 8;
-
-// placeFor is where a popover goes: below `at`, or above it, or as far down as it fits.
-export function placeFor({ offsetWidth: width, offsetHeight: height }, at) {
-  const { innerWidth, innerHeight } = globalThis;
-  const top = at.y + height <= innerHeight - EDGE ? at.y : at.above - height >= EDGE ? at.above - height : Math.max(EDGE, innerHeight - EDGE - height);
-  return { left: Math.max(EDGE, Math.min(at.x, innerWidth - EDGE - width)), top };
 }
 
 // gearOf is what Groups' ⚙ menu is told of an agent: the row of the channel's group when it
