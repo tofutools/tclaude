@@ -156,6 +156,7 @@ func TestUpdateCLIAsksToInstallAtATerminal(t *testing.T) {
 		available   bool
 		asks        bool
 		installs    bool
+		status      selfupdate.Status
 	}{
 		{name: "yes", answer: "y\n", interactive: true, available: true, asks: true, installs: true},
 		{name: "no", answer: "n\n", interactive: true, available: true, asks: true},
@@ -166,10 +167,19 @@ func TestUpdateCLIAsksToInstallAtATerminal(t *testing.T) {
 		{name: "json", p: updateParams{JSON: true}, answer: "y\n", interactive: true, available: true},
 		{name: "an explicit check", p: updateParams{Check: true}, answer: "y\n", interactive: true, available: true},
 		{name: "nothing newer", answer: "y\n", interactive: true},
+		{name: "no wait", p: updateParams{NoWait: true}, answer: "y\n", interactive: true, available: true},
+		{name: "only notifies", answer: "y\n", interactive: true, available: true, status: selfupdate.Status{ChosenMethod: selfupdate.MethodManual}},
+		{name: "package managed", answer: "y\n", interactive: true, available: true, status: selfupdate.Status{Binaries: []selfupdate.Binary{{Name: "tclaude", ManagedBy: selfupdate.ManagerHomebrew}}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var actions, paths []string
-			DaemonRequestImpl = func(_, path string, in, out any, _ DaemonOpts) error {
+			DaemonRequestImpl = func(method, path string, in, out any, _ DaemonOpts) error {
+				if method == http.MethodGet {
+					raw, err := json.Marshal(tc.status)
+					require.NoError(t, err)
+					*out.(*json.RawMessage) = raw
+					return nil
+				}
 				req := in.(selfupdate.Request)
 				actions, paths = append(actions, req.Action), append(paths, path)
 				raw, err := json.Marshal(selfupdate.Job{ID: strings.Repeat("a", 32), Action: req.Action, State: "succeeded", CurrentVersion: "v1.0.0", Version: "v1.1.0", UpdateAvailable: &tc.available})

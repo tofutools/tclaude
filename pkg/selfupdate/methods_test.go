@@ -278,6 +278,33 @@ func TestCustomMethodWarnsOfABinaryLeftBehind(t *testing.T) {
 	require.Contains(t, strings.Join(job.Warnings, "\n"), "tclaude-hub is still v1.0.0, not v1.1.0")
 }
 
+// Once tclaude is current, a second binary that the command never builds
+// does not fail the runs that follow.
+func TestCustomMethodWithOnlyAnotherBinaryBehindSucceeds(t *testing.T) {
+	s, h, bin := customService(t, func([]string, []string) ([]byte, error) { return nil, nil })
+	writeBin(t, bin, "v1.1.0")
+	s.binaries[0].Version = "v1.1.0"
+	hub := filepath.Join(filepath.Dir(bin), "tclaude-hub")
+	writeBin(t, hub, "v1.0.0")
+	h.path["tclaude-hub"] = hub
+	s.binaries = append(s.binaries, Binary{Name: "tclaude-hub", Path: hub, Version: "v1.0.0", Method: "unrecognized"})
+	job := applyCustom(t, s, ApplyOptions{})
+	require.Equal(t, "succeeded", job.State, job.Error)
+	require.Equal(t, "v1.1.0", job.InstalledVersion)
+	require.Contains(t, strings.Join(job.Warnings, "\n"), "tclaude-hub is still v1.0.0, not v1.1.0")
+}
+
+// The binary was replaced by hand since agentd started: what is on disk
+// counts, and the job says that agentd does not run it yet.
+func TestCustomMethodReadsTheVersionOnDisk(t *testing.T) {
+	s, _, bin := customService(t, func([]string, []string) ([]byte, error) { return nil, nil })
+	writeBin(t, bin, "v1.1.0")
+	job := applyCustom(t, s, ApplyOptions{})
+	require.Equal(t, "succeeded", job.State, job.Error)
+	require.Equal(t, "v1.1.0", job.InstalledVersion)
+	require.Contains(t, strings.Join(job.Warnings, "\n"), "restart agentd to run it")
+}
+
 // A build from a branch or a changed checkout that the command leaves as it
 // is found nothing to build: the job succeeds and nothing restarts.
 func TestCustomMethodUnchangedBranchBuildIsUpToDate(t *testing.T) {

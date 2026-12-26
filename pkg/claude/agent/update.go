@@ -61,6 +61,22 @@ func offersInstall(p *updateParams, interactive bool, job selfupdate.Job) bool {
 	return interactive && !p.JSON && !p.Check && job.Action == "check" && job.State == "succeeded" && job.UpdateAvailable != nil && *job.UpdateAvailable
 }
 
+// appliesHere reports whether the node whose update status raw is would take
+// an apply: not when its method only notifies, nor when a package manager
+// owns a binary and no method is chosen.
+func appliesHere(raw json.RawMessage) bool {
+	var status selfupdate.Status
+	if json.Unmarshal(raw, &status) != nil || status.ChosenMethod == selfupdate.MethodManual {
+		return false
+	}
+	for _, b := range status.Binaries {
+		if status.ChosenMethod == "" && b.ManagedBy != "" {
+			return false
+		}
+	}
+	return true
+}
+
 func runUpdateAsking(p *updateParams, stdin io.Reader, interactive bool, stdout, stderr io.Writer) int {
 	if p.Force && !p.Apply {
 		fmt.Fprintln(stderr, "Error: --force needs --apply")
@@ -151,6 +167,9 @@ func runUpdateAsking(p *updateParams, stdin io.Reader, interactive bool, stdout,
 		if job.State == "succeeded" || job.State == "failed" {
 			rc := printUpdateResult(p, raw, stdout, stderr)
 			if rc != 0 || !offersInstall(p, interactive, job) {
+				return rc
+			}
+			if err := request(http.MethodGet, updateAPIPath(p.Node, ""), nil); err != nil || !appliesHere(raw) {
 				return rc
 			}
 			fmt.Fprintf(stdout, "Install %s now? [y/N]: ", termtext.Cell(job.Version))

@@ -198,8 +198,8 @@ The recommendation is only a suggestion; your choice wins.
   runs as tclaude and speaks the same federation protocol. Any version is
   accepted: one other than the latest release, a lower one included (a
   branch build), is a warning. A command that leaves the binaries unchanged
-  means already up to date for a branch or changed build. When what stays is
-  a release older than the latest, the update fails and says so: `go install
+  means already up to date for a branch or changed build. When the
+  `tclaude` that stays is a release older than the latest, the update fails and says so: `go install
   …@latest`, for one, can miss a release for some minutes, as Go's module
   proxy hears of it late. `go install …@$TCLAUDE_UPDATE_VERSION` does not.
   Update now (`tclaude update --apply`, the

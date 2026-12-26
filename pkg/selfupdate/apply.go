@@ -561,7 +561,7 @@ func (s *Service) runExternal(ctx context.Context, release Release, job *Job, bi
 	if err := s.phase(job, "verifying"); err != nil {
 		return false, err
 	}
-	changed := false
+	changed, mainStale := false, false
 	stale := []string{}
 	for _, b := range bins {
 		path := locate(b)
@@ -570,11 +570,23 @@ func (s *Service) runExternal(ctx context.Context, release Release, job *Job, bi
 			return false, fmt.Errorf("%s is missing after the update: %w", b.Name, err)
 		}
 		if path == b.Path && hash == before[b.Name] {
-			s.noteInstalled(job, b, b.Version)
-			if opts.Method == MethodCustom && olderRelease(b.Version, release.Tag) {
+			// b.Version is from when agentd started; the file can have been
+			// replaced since.
+			version := b.Version
+			if s.identify(path) == nil {
+				if info, err := s.inspect(ctx, path); err == nil && info.Version != "" {
+					version = info.Version
+				}
+			}
+			s.noteInstalled(job, b, version)
+			if version != b.Version {
+				job.Warnings = append(job.Warnings, fmt.Sprintf("%s was already %s on disk, installed after agentd last looked (%s): restart agentd to run it", b.Name, version, b.Version))
+			}
+			if opts.Method == MethodCustom && olderRelease(version, release.Tag) {
 				// Say, go install …@latest while Go's module proxy has not
 				// heard of the release yet.
-				stale = append(stale, fmt.Sprintf("%s is still %s, not %s", b.Name, b.Version, release.Tag))
+				stale = append(stale, fmt.Sprintf("%s is still %s, not %s", b.Name, version, release.Tag))
+				mainStale = mainStale || b.Name == primary(s.binaries).Name
 				continue
 			}
 			if opts.Method == MethodCustom {
@@ -583,7 +595,7 @@ func (s *Service) runExternal(ctx context.Context, release Release, job *Job, bi
 				job.Warnings = append(job.Warnings, fmt.Sprintf("the custom update command left %s unchanged: already up to date", b.Name))
 				continue
 			}
-			job.Warnings = append(job.Warnings, fmt.Sprintf("%s has no newer tclaude than %s yet", b.ManagedBy, b.Version))
+			job.Warnings = append(job.Warnings, fmt.Sprintf("%s has no newer tclaude than %s yet", b.ManagedBy, version))
 			continue
 		}
 		if err := s.identify(path); err != nil {
@@ -619,7 +631,9 @@ func (s *Service) runExternal(ctx context.Context, release Release, job *Job, bi
 		s.noteInstalled(job, b, info.Version)
 		changed = true
 	}
-	if len(stale) > 0 && !changed {
+	// A command may build tclaude alone: another binary left behind is a
+	// warning, on every run.
+	if mainStale && !changed {
 		return false, fmt.Errorf("the custom update command installed nothing new: %s", strings.Join(stale, "; "))
 	}
 	for _, line := range stale {

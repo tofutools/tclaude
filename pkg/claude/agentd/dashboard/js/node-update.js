@@ -235,7 +235,7 @@ export function applyConfirm({ node, status, method = '', methodLabel = '', vers
   if (method === 'custom') {
     return {
       title: `Run the custom update command on ${node.label}?`,
-      body: `${node.label} runs its custom update command with /bin/sh -c, even when it is already on the latest release. Afterwards tclaude checks each binary still runs as tclaude and speaks the same federation protocol. If the command installed a new binary, the current ones are kept for rollback and its daemon restarts; if it changed nothing and an older release stays, the update has failed. ${restart}${warnings}`,
+      body: `${node.label} runs its custom update command with /bin/sh -c, even when it is already on the latest release. Afterwards tclaude checks each binary still runs as tclaude and speaks the same federation protocol. If the command installed a new binary, the current ones are kept for rollback and its daemon restarts; if it changed nothing, that counts as up to date, or as failed when an older release stays. ${restart}${warnings}`,
       okLabel: 'Run it',
     };
   }
