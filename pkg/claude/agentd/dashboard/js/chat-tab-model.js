@@ -3,6 +3,8 @@
 // how a channel reads. The components only draw what these say.
 // (chat-window.js is something else: an agent's terminal in a window.)
 
+import { byName, byNameAndPlace, peopleOrder } from './people-order.js';
+
 export const OPERATOR = 'operator';
 
 // waitsForYou: the thread waits for the operator to answer. The one place that
@@ -78,9 +80,8 @@ export function channelTree(channels = []) {
     if (channel.kind === 'main' && !entry.main) entry.main = channel;
     else entry.topics.push(channel);
   }
-  const byName = (a, b) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true });
   const out = [...groups.values()].sort((a, b) => byName(a.group, b.group));
-  for (const entry of out) entry.topics.sort((a, b) => byName(a.name, b.name));
+  for (const entry of out) entry.topics.sort(byNameAndPlace);
   return out;
 }
 
@@ -116,8 +117,6 @@ export function cardForChannel(channel, options) {
 // direct message has the same one before and after its first post.
 export const ownKey = (channel) => (directWith(channel?.address) ? channel.address : channel?.id || '');
 
-// byName is made once: localeCompare with options makes one with each call.
-const { compare: byName } = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 // directChannels are the operator's own direct messages, by name. Agents of the
 // same name have their short id with it.
 export function directChannels(channels = []) {
@@ -126,7 +125,7 @@ export function directChannels(channels = []) {
   for (const { name } of direct) times.set(name.toLowerCase(), (times.get(name.toLowerCase()) || 0) + 1);
   const twice = (name) => times.get(name.toLowerCase()) > 1;
   return direct.map((channel) => (twice(channel.name) ? { ...channel, name: `${channel.name} · ${directWith(channel.address).slice(0, 12)}` } : channel))
-    .sort((a, b) => byName(a.name, b.name));
+    .sort(byNameAndPlace);
 }
 
 // A channel with `along` is one that the operator is not in: 'direct' between two
@@ -135,7 +134,7 @@ export function directChannels(channels = []) {
 // is ownChannels.
 export const ownChannels = (channels = []) => channels.filter((channel) => !channel.along);
 export function alongChannels(channels = []) {
-  const byPlace = (a, b) => byName(`${a.group || ''}/${a.name}`, `${b.group || ''}/${b.name}`);
+  const byPlace = (a, b) => byName(`${a.group || ''}/${a.name}`, `${b.group || ''}/${b.name}`) || byNameAndPlace(a, b);
   const of = (along) => channels.filter((channel) => channel.along === along);
   return { direct: of('direct'), private: of('private').sort(byPlace), left: of('left').sort(byPlace) };
 }
@@ -163,7 +162,7 @@ export function jumpIndex({ channels = [], agents = [], groups = [], gone = [], 
   for (const { members = [] } of groups) for (const { agent_id: id, role } of members) if (id && role) roles.set(id, (roles.get(id) || new Set()).add(role));
   const retired = new Set(gone.map((agent) => agent.agent_id));
   const facts = (id) => [...(by.get(id)?.groups || []), ...(roles.get(id) || []), !by.has(id) && retired.has(id) && 'retired'].filter(Boolean).join(', ');
-  const row = (place, channel, name, hint, more = '', id = '') => ({ place, channel, name, hint, id, order: opened.get(channel.id) ?? (channel.version === undefined ? (/^(working|main_agent_idle|awaiting_)/.test(by.get(id)?.state?.status || '') && by.get(id).online ? 1 : 2) : 0), its: name.toLowerCase(), more: `${hint} ${more}`.toLowerCase() });
+  const row = (place, channel, name, hint, more = '', id = '') => ({ place, channel, name, hint, id, of: { id: id || channel.id, name, groups: by.get(id)?.groups || [channel.group || ''] }, order: opened.get(channel.id) ?? (channel.version === undefined ? (/^(working|main_agent_idle|awaiting_)/.test(by.get(id)?.state?.status || '') && by.get(id).online ? 1 : 2) : 0), its: name.toLowerCase(), more: `${hint} ${more}`.toLowerCase() });
   const withAgent = (place, agent, hint) => row(place, { id: directAddress(agent.agent_id), address: directAddress(agent.agent_id), kind: 'direct', name: agent.title || agent.agent_id }, agent.title || agent.agent_id, hint, '', agent.agent_id);
   const own = ownChannels(channels);
   const direct = directChannels(own);
@@ -196,7 +195,7 @@ export function jumpIn(index, query) {
     for (const place of [0, 1, 2]) {
       if (out.length >= JUMP_MAX) return out.slice(0, JUMP_MAX);
       const its = rows.filter((row) => row.place === place);
-      out.push(...(place ? its : its.sort((a, b) => a.order - b.order || byName(a.name, b.name))));
+      out.push(...(place ? its : its.sort((a, b) => a.order - b.order || byNameAndPlace(a.of, b.of))));
     }
   }
   return out.slice(0, JUMP_MAX);
@@ -353,7 +352,7 @@ export function channelLabel(link, known = null) {
 }
 
 // freeChannels are those in no group, by name.
-export const freeChannels = (channels = []) => channels.filter((channel) => channel.no_group).sort((a, b) => byName(a.name, b.name));
+export const freeChannels = (channels = []) => channels.filter((channel) => channel.no_group).sort(byNameAndPlace);
 
 // placeOf is where a channel is, in words, or '' for its group's main one: a channel in no
 // group is not one whose group was deleted.
@@ -408,7 +407,7 @@ export const canDelete = (post) => !post.deleted_at;
 
 // peopleOf is whom a post in a channel can name: the agents of its group.
 export const peopleOf = (members = []) => members.filter((member) => member.agent_id && member.title)
-  .map((member) => ({ id: member.agent_id, name: member.title, online: !!member.online, ...(member.note ? { note: member.note } : {}) }));
+  .map((member) => ({ id: member.agent_id, name: member.title, online: !!member.online, ...(member.groups ? { groups: member.groups } : {}), ...(member.note ? { note: member.note } : {}) }));
 
 // latelyIn are those who wrote the posts or were named in them, the latest first.
 export function latelyIn(posts) {
@@ -452,24 +451,32 @@ function personFit({ id, name, role = '' }, typed) {
   return id.startsWith('agt_') && (id.startsWith(typed) || id.startsWith(`agt_${typed}`)) ? 5 : -1;
 }
 
-const ranked = (rows, order) => rows.filter(({ fit }) => fit >= 0).sort((a, b) => a.fit - b.fit || order(a.of, b.of)).slice(0, NAME_ROWS).map(({ of }) => of);
+const ranked = (rows, order) => rows.filter(({ fit }) => fit >= 0).sort((a, b) => a.fit - b.fit || order(a.of, b.of)).map(({ of }) => of);
 
-// mentionChoices are the people whose name, role or id fits what was typed. Among equals
-// who wrote here or was named lately (ids, the latest first) goes before who is online.
+// fitting are the people whose name, role or id fits what was typed, those it fits best
+// first, and among equals in the order (people-order.js).
+export const fitting = (people, typed, order) => ranked(people.map((of) => ({ of, fit: personFit(of, typed.toLowerCase()) })), order);
+
+// mentionChoices are the people that fit what was typed, in the order of peopleOrder:
+// lately are who wrote here or was named, and group is that of the channel. steady keeps
+// an open list as it is (useSteady).
 // An agent goes by its id when another one has its name too, or the name cannot be used.
 // Those who are not in the channel (away) come after all others, and few until one types.
-export function mentionChoices(all, query = '', lately = []) {
+export function mentionChoices(all, query = '', lately = [], { group = '', steady = (rows) => rows } = {}) {
   const typed = query.toLowerCase();
   const people = all.filter(({ away }) => !away);
   const count = new Map();
   for (const { name } of people) count.set(name.toLowerCase(), (count.get(name.toLowerCase()) || 0) + 1);
-  const late = (person) => (lately.indexOf(person.id) + 1 || Infinity);
+  const order = peopleOrder({ lately, group });
   const others = all.filter(({ away }) => away);
   const elsewhere = new Map(count);
   for (const { name } of others) elsewhere.set(name.toLowerCase(), (elsewhere.get(name.toLowerCase()) || 0) + 1);
-  const rank = (those) => ranked(those.map((of) => ({ of, fit: personFit(of, typed) })),
-    (a, b) => (a === EVERYBODY) - (b === EVERYBODY) || (late(a) === late(b) ? 0 : late(a) - late(b)) || (b.online === true) - (a.online === true) || a.name.localeCompare(b.name));
-  return [...rank([...people, EVERYBODY]), ...rank(others).slice(0, typed ? undefined : AWAY_ROWS)]
+  const rank = (those, part) => steady(fitting(those, typed, order), part);
+  // Everybody comes after all that fit as well, also after those who were read later: Enter takes the first.
+  const here = rank(people, 'here');
+  const fit = personFit(EVERYBODY, typed);
+  if (fit >= 0) here.splice(here.findLastIndex((person) => personFit(person, typed) <= fit) + 1, 0, EVERYBODY);
+  return [...here.slice(0, NAME_ROWS), ...rank(others, 'away').slice(0, typed ? NAME_ROWS : AWAY_ROWS)]
     .map((person) => {
       const shared = person !== EVERYBODY && ((person.away ? elsewhere : count).get(person.name.toLowerCase()) > 1 || notWritten(person.name));
       return { ...person, text: `@${shared ? person.id : person.name}`, hint: person.hint || (shared ? person.id : '') };
@@ -486,7 +493,7 @@ export function channelChoices(channels, group = '', query = '') {
   const full = (channel) => `${channel.group || ''}/${channel.kind === 'main' ? 'main' : channel.name}`;
   const fit = (channel) => (typed.includes('/') ? nameFit(full(channel), typed) : nameFit(channel.name, typed));
   return ranked(channels.filter((channel) => !isDirect(channel) && (channel.group || channel.no_group) && !channel.archived_at && !channel.group_deleted && !channel.read_only).map((of) => ({ of, fit: fit(of) })),
-    (a, b) => (b.group === group) - (a.group === group) || (a.group || '').localeCompare(b.group || '') || (b.kind === 'main') - (a.kind === 'main') || a.name.localeCompare(b.name))
+    (a, b) => (b.group === group) - (a.group === group) || (a.group || '').localeCompare(b.group || '') || (b.kind === 'main') - (a.kind === 'main') || byNameAndPlace(a, b)).slice(0, NAME_ROWS)
     .map((channel) => ({ id: channel.id, name: channel.name, full: full(channel), private: !!channel.private, hint: channel.group === group || channel.kind === 'main' ? '' : channel.no_group ? 'in no group' : channel.group,
       text: `#${channel.group === group && alone(channel.name) ? channel.name : full(channel)}` }));
 }

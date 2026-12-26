@@ -19,7 +19,7 @@ func TestRequireScopedLinkAuthority_HumanPasses(t *testing.T) {
 	setupTestDB(t)
 	a, _ := db.CreateAgentGroup("a", "")
 	b, _ := db.CreateAgentGroup("b", "")
-	id, _ := db.InsertAgentGroupLink(a, b, db.LinkModeMembersToMembers, "")
+	id, _ := db.InsertAgentGroupLink(a, b, db.LinkModeMembersToMembers, "", true)
 	link, _ := db.GetAgentGroupLinkByID(id)
 	groupA, _ := db.GetAgentGroupByID(a)
 
@@ -35,7 +35,7 @@ func TestRequireScopedLinkAuthority_OwnerOfFromBypasses(t *testing.T) {
 	setupTestDB(t)
 	a, _ := db.CreateAgentGroup("a", "")
 	b, _ := db.CreateAgentGroup("b", "")
-	id, _ := db.InsertAgentGroupLink(a, b, db.LinkModeMembersToMembers, "")
+	id, _ := db.InsertAgentGroupLink(a, b, db.LinkModeMembersToMembers, "", true)
 	link, _ := db.GetAgentGroupLinkByID(id)
 	groupA, _ := db.GetAgentGroupByID(a)
 	require.NoError(t, db.AddAgentGroupOwner(a, "manager", "<test>"))
@@ -55,7 +55,7 @@ func TestRequireScopedLinkAuthority_OwnerOfToDoesNotBypass(t *testing.T) {
 	setupTestDB(t)
 	a, _ := db.CreateAgentGroup("a", "")
 	b, _ := db.CreateAgentGroup("b", "")
-	id, _ := db.InsertAgentGroupLink(a, b, db.LinkModeMembersToMembers, "")
+	id, _ := db.InsertAgentGroupLink(a, b, db.LinkModeMembersToMembers, "", true)
 	link, _ := db.GetAgentGroupLinkByID(id)
 	groupB, _ := db.GetAgentGroupByID(b)
 	require.NoError(t, db.AddAgentGroupOwner(b, "manager", "<test>"))
@@ -72,7 +72,7 @@ func TestRequireScopedLinkAuthority_GrantedSlugAllowsRegardlessOfSide(t *testing
 	setupTestDB(t)
 	a, _ := db.CreateAgentGroup("a", "")
 	b, _ := db.CreateAgentGroup("b", "")
-	id, _ := db.InsertAgentGroupLink(a, b, db.LinkModeMembersToMembers, "")
+	id, _ := db.InsertAgentGroupLink(a, b, db.LinkModeMembersToMembers, "", true)
 	link, _ := db.GetAgentGroupLinkByID(id)
 	groupB, _ := db.GetAgentGroupByID(b)
 	require.NoError(t, db.GrantAgentPermission("manager", PermGroupsLinkRemove, "<test>"))
@@ -125,7 +125,7 @@ func TestRequireScopedLinkAuthority_DenyBeatsOwnerBypass(t *testing.T) {
 	setupTestDB(t)
 	a, _ := db.CreateAgentGroup("a", "")
 	b, _ := db.CreateAgentGroup("b", "")
-	id, _ := db.InsertAgentGroupLink(a, b, db.LinkModeMembersToMembers, "")
+	id, _ := db.InsertAgentGroupLink(a, b, db.LinkModeMembersToMembers, "", true)
 	link, _ := db.GetAgentGroupLinkByID(id)
 	groupA, _ := db.GetAgentGroupByID(a)
 	require.NoError(t, db.AddAgentGroupOwner(a, "manager", "<test>"))
@@ -177,4 +177,19 @@ func TestHandleGroupLinksAdd_ReverseNeedsAuthorityOnTo(t *testing.T) {
 	require.Contains(t, out, "reverse_id", out)
 	out = addLinkAs(t, &peer{PID: 999, HumanTokenValid: true}, groupA, `{"to":"b","mode":"owners->members","bidir":true}`)
 	require.Contains(t, out, "reverse_id", out)
+}
+
+// Only the operator's answer in the popup counts as their approval, not that the gate let the
+// request through.
+func TestOperatorApprovedLink(t *testing.T) {
+	setupTestDB(t)
+	a, _ := db.CreateAgentGroup("a", "")
+	groupA, _ := db.GetAgentGroupByID(a)
+	require.NoError(t, db.GrantAgentPermission("manager", PermGroupsLinkAdd, "<test>"))
+	r := requestWithPeer(&peer{PID: 999, HasClaudeAncestor: true, ConvID: "manager"})
+	_, ok := requireGroupLinkAuthority(httptest.NewRecorder(), r, groupA, PermGroupsLinkAdd)
+	require.True(t, ok)
+	assert.False(t, operatorApprovedLink(r))
+	markHumanApprovalContinuation(r, PermGroupsLinkAdd, "manager")
+	assert.True(t, operatorApprovedLink(r))
 }

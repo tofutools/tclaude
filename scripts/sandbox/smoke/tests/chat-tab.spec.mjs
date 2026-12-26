@@ -940,7 +940,7 @@ test('a channel is renamed, added to, archived and opened again', async ({ page 
   await dialog.getByRole('button', { name: 'Add 1' }).click();
   await expect(members).toHaveCount(3);
   await members.filter({ hasText: 'perf-audit' }).locator('.chat-member-row').click();
-  await page.getByRole('button', { name: 'Take out' }).click();
+  await page.locator('.chat-card').getByText('Take out', { exact: true }).click();
   await expect(members).toHaveCount(2);
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(members).toHaveCount(3);
@@ -1075,6 +1075,27 @@ test('an agent that is offline: said before sending, and offered to start after'
   await expect(offer).toHaveCount(0); // asked once
 });
 
+test('the list is made wider by dragging its edge, and stays so', async ({ page }) => {
+  await open(page, 'webshop');
+  const width = async () => Math.round((await page.locator('.chat-list').boundingBox()).width);
+  const before = await width();
+  const drag = async (by) => {
+    const grip = await page.locator('.chat-grip-list').boundingBox();
+    const [x, y] = [grip.x + grip.width / 2, grip.y + 200];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + by, y, { steps: 5 });
+    await page.mouse.up();
+  };
+  await drag(70);
+  await expect.poll(width).toBe(before + 70);
+  await page.reload();
+  await expect(channel(page, 'webshop')).toBeVisible();
+  await expect.poll(width).toBe(before + 70);
+  await drag(-70);
+  await expect.poll(width).toBe(before);
+});
+
 test('members, their status, and the field that finds agents and channels', async ({ page }) => {
   await open(page, 'webshop');
   await expect(page.locator('.chat-members')).toHaveCount(0);
@@ -1085,8 +1106,15 @@ test('members, their status, and the field that finds agents and channels', asyn
   await page.getByRole('searchbox', { name: 'Find a member by name or id' }).fill('perf-au');
   await expect(members).toHaveCount(1);
   await members.locator('.chat-member-row').click();
-  await expect(members.getByRole('button', { name: 'Start', exact: true })).toBeVisible();
-  await members.getByRole('button', { name: 'Message' }).click();
+  const card = page.locator('.chat-card');
+  await expect(card.getByRole('button', { name: 'Start', exact: true })).toBeVisible();
+  // Beside the panel, over none of its rows.
+  const [its, panel] = [await card.boundingBox(), await page.locator('.chat-members').boundingBox()];
+  expect(its.x + its.width).toBeLessThanOrEqual(panel.x);
+  await members.locator('.chat-member-row').click();
+  await expect(card).toHaveCount(0);
+  await members.locator('.chat-member-row').click();
+  await card.getByText('Message', { exact: true }).click();
   await expect(page.locator('.chat-channel-pane .chat-title')).toContainText('perf-audit');
   await page.locator('.chat-members .chat-close').click();
   await expect(page.locator('.chat-members')).toHaveCount(0);
@@ -1448,13 +1476,13 @@ test('admins of a channel, and an agent that is invited: made, seen at the names
   await expect(lead).toBeVisible();
   await expect(shield).toHaveCount(0);
   await lead.locator('.chat-member-row').click();
-  await lead.getByRole('button', { name: 'Make admin' }).click();
+  await page.locator('.chat-card').getByText('Make admin of who-may').click();
   await expect(shield).toBeVisible();
   // The last one: asked first, and Cancel keeps it.
   const last = page.getByRole('dialog').filter({ hasText: 'has no other admin. Only you, and owners of webshop who are in it, can manage it then.' });
   for (const [answer, left] of [['Cancel', 1], ['Remove as admin', 0]]) {
     await lead.locator('.chat-member-row').click();
-    await lead.getByRole('button', { name: 'Remove as admin' }).click();
+    await page.locator('.chat-card').getByText('Remove as admin of who-may').click();
     await last.getByRole('button', { name: answer }).click();
     await expect(last).toHaveCount(0);
     await expect(shield).toHaveCount(left);
@@ -1481,7 +1509,7 @@ test('the limit on making channels is a number in the permissions, and is there 
     await page.locator('.chat-channel-pane .chat-members-button').click();
     const member = page.locator('.chat-member').filter({ hasText: 'lead' });
     await member.locator('.chat-member-row').click();
-    await member.getByRole('button', { name: 'Permissions…' }).click();
+    await page.locator('.chat-card').getByText('Permissions…', { exact: true }).click();
     await expect(row).toBeVisible();
   };
   const limit = editor.getByLabel(/^At most/);

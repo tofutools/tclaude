@@ -1,11 +1,25 @@
 package db
 
-import "database/sql"
+import (
+	"context"
+	"database/sql"
+)
 
 // rowQuerier is what queryRows runs a query on: *sql.DB, *sql.Tx and
 // *sql.Conn all satisfy it.
 type rowQuerier interface {
 	Query(query string, args ...any) (*sql.Rows, error)
+}
+
+// untilDone is a rowQuerier whose queries end with ctx: for a slow one of a request, which
+// else would run on when nobody waits for the answer any more.
+type untilDone struct {
+	ctx context.Context
+	db  *sql.DB
+}
+
+func (q untilDone) Query(query string, args ...any) (*sql.Rows, error) {
+	return q.db.QueryContext(q.ctx, query, args...)
 }
 
 // queryRows runs query on q and returns every row as scanned by scan. It is

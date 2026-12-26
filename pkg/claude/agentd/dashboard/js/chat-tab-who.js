@@ -6,7 +6,9 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { StatusDot } from './chat-tab-agents.js';
 import { FilterCombobox } from './filter-combobox.js';
+import { byName, peopleOrder } from './people-order.js';
 import { Button } from './ui-components.js';
+import { useSteady } from './use-steady.js';
 
 const html = htm.bind(h);
 
@@ -24,13 +26,14 @@ export function stewardNow(snapshot) {
 
 // whoItems are all that can be let in, by the key they are chosen with.
 export function whoItems(snapshot) {
-  const byName = (a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base', numeric: true });
+  const order = peopleOrder();
   const steward = stewardNow(snapshot);
   const agents = (snapshot?.agents || []).filter((agent) => agent.agent_id)
-    .map((agent) => ({ key: agent.agent_id, label: agent.title || agent.agent_id, online: !!agent.online, lead: html`<${StatusDot} id=${agent.agent_id} />`, hint: (agent.groups || []).join(', ') || 'in no group' })).sort(byName);
+    .map((agent) => ({ key: agent.agent_id, label: agent.title || agent.agent_id, online: !!agent.online, lead: html`<${StatusDot} id=${agent.agent_id} />`, hint: (agent.groups || []).join(', ') || 'in no group', of: { id: agent.agent_id, name: agent.title || agent.agent_id, online: !!agent.online, groups: agent.groups || [] } }))
+    .sort((a, b) => order(a.of, b.of));
   const groups = (snapshot?.groups || []).filter((group) => !group.archived && !group.virtual)
     .map(({ name, members = [] }) => ({ key: GROUP + name, label: name, count: members.filter((member) => member.agent_id).length }))
-    .filter(({ count }) => count > 0).map((group) => ({ ...group, lead: '👥', hint: `group, ${group.count} ${group.count === 1 ? 'agent' : 'agents'}` })).sort(byName);
+    .filter(({ count }) => count > 0).map((group) => ({ ...group, lead: '👥', hint: `group, ${group.count} ${group.count === 1 ? 'agent' : 'agents'}` })).sort((a, b) => byName(a.label, b.label));
   return [
     ...(steward ? [{ key: STEWARD, label: 'Steward', lead: '✦', hint: `${steward.name} now` }] : []),
     ...agents.filter(({ online }) => online), ...groups, ...agents.filter(({ online }) => !online),
@@ -46,7 +49,8 @@ export function WhoField({ snapshot, value, onChange, onTyped, disabled = false 
   const [query, setQueryNow] = useState('');
   const root = useRef(null);
   const setQuery = (text) => { setQueryNow(text); onTyped?.(text.trim()); };
-  const items = useMemo(() => whoItems(snapshot), [snapshot]);
+  const steady = useSteady(query, ({ key }) => key);
+  const items = useMemo(() => steady(whoItems(snapshot)), [snapshot, query]);
   const by = new Map(items.map((item) => [item.key, item]));
   const left = items.filter(({ key }) => !value.includes(key));
   const nameOf = (key) => by.get(key)?.label || key.replace(GROUP, '');
