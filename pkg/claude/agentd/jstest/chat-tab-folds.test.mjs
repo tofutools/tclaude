@@ -221,6 +221,8 @@ test('the top of a channel says how many threads are open', async (t) => {
   assert.equal(facts(4), 'open · 1 member, 1 online · 4 open threads');
   assert.equal(facts(1), 'open · 1 member, 1 online · 1 open thread');
   assert.equal(facts(undefined), 'open · 1 member, 1 online');
+  assert.equal(facts(0, { links_in: ['app', 'ops'] }), 'open · also app and ops by a link · 1 member, 1 online');
+  assert.equal(facts(0, { links_in: ['app', 'ops', 'web'] }), 'open · also 3 groups by a link · 1 member, 1 online');
   assert.equal(facts(2, { kind: 'direct', address: 'dm:agt_a' }).split(' · ').at(-1), '2 open threads');
 });
 

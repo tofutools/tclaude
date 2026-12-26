@@ -155,6 +155,13 @@ export function LinksList({ state, actions }) {
               ${!remote && html`<${Button} size="sm" type="button" disabled=${!!deleting}
                 onClick=${() => actions.openEdit({ id: link.id, from: link.from || '', to: link.to || '', mode: link.mode || '' })}
                 title="Change this link's mode"><${Words} plain="edit" wizard="rebind" /><//>`}
+              ${typeof link.channels === 'boolean' && typeof actions.setChannels === 'function' && html`<${Button} size="sm" type="button"
+                class="link-channels" disabled=${!!deleting} pressed=${link.channels}
+                onClick=${() => actions.setChannels({ id: link.id, scope, on: !link.channels })}
+                title=${link.channels
+    ? `Agents of ${link.from} also read and post in the open chat channels of ${link.to}. Click for messages only.`
+    : `This link carries messages only. Click to open the open chat channels of ${link.to} to agents of ${link.from} too.`}
+                >${link.channels ? 'chat channels' : 'messages only'}<//>`}
               ${remote && typeof actions.setMemberVisibility === 'function' && html`<${Button} size="sm" type="button"
                 class=${`link-members${membersVisible ? '' : ' hidden'}`} disabled=${!!deleting} pressed=${membersVisible}
                 onClick=${() => actions.setMemberVisibility({ id: link.id, scope, visible: !membersVisible })}

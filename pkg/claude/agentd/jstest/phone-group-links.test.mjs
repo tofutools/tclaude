@@ -154,6 +154,20 @@ test('a link\'s sheet changes its mode, and removes it after the desktop\'s ques
   assert.deepEqual(net.writes().at(-1), ['DELETE', '/api/groups/ops/links/2', null]);
 });
 
+test('a link on this machine says whether it opens chat channels, and has a switch for it', async (t) => {
+  const links = [{ ...LINKS[0], channels: true }, { ...LINKS[1], channels: false }];
+  const { harness, q, dialog, button, net } = await mount(t, { snapshot: { ...SNAPSHOT, links } });
+  await harness.act(() => q('[data-link-id="1"]').click());
+  assert.match(dialog().textContent, /also opens the open chat channels of docs/);
+  await harness.act(() => button('Messages only').click());
+  await until(harness, () => !dialog(), 'the sheet closes');
+  await harness.act(() => q('[data-link-id="2"]').click());
+  assert.match(dialog().textContent, /messages only/);
+  await harness.act(() => button('Open the chat channels').click());
+  await until(harness, () => !dialog(), 'the sheet closes');
+  assert.deepEqual(net.writes(), [['PATCH', '/api/groups/webshop/links/1', { channels: false }], ['PATCH', '/api/groups/ops/links/2', { channels: true }]]);
+});
+
 test('a cross-node link has no mode to change; a pending one is withdrawn on its own side', async (t) => {
   const { harness, q, dialog, button, net } = await mount(t);
   await harness.act(() => q('[data-link-id="4"]').click());
