@@ -416,6 +416,8 @@ CREATE INDEX idx_agent_messages_to_conv_read ON agent_messages(to_conv, created_
 
 CREATE INDEX idx_agent_messages_parties ON agent_messages(from_conv, to_conv, group_id, created_at, chat_wake);
 
+CREATE INDEX idx_agent_messages_undelivered ON agent_messages(to_agent) WHERE delivered_at IS NULL AND read_at IS NULL;
+
 CREATE TABLE "agent_transfer_log" (
 			id             INTEGER PRIMARY KEY AUTOINCREMENT,
 			kind           TEXT NOT NULL,

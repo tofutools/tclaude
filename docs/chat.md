@@ -190,6 +190,14 @@ it starts; whoever sends is told that it is offline. `POST /v1/chat/wakes` with 
 of a post stores nothing and answers who would be told, and whether each is `online` or
 can be started (`can_start`). The answer to a post has the same list, as `wakes`.
 
+**How much waits for an agent:** `GET /v1/chat/mailboxes`, for the operator, lists the agents
+with something waiting, whatever kind of mail it is: `waiting`, of which `undelivered`,
+`unprocessed` (those that count towards the limit), `full` when a message would be refused
+now, and `oldest_at`. With `?agent=<id>` it is that agent alone, also with `received` and
+`read`, and how far the operator's last direct message came (`last`).
+Retired agents are not in the list, nor are those on another machine: asked for by its id,
+such an agent has `away` and no numbers.
+
 What tells of a post in a channel is in `tclaude agent inbox ls`, but not in the
 dashboard's Messages, and does not count towards the limit of unprocessed messages. A
 direct message is [mail](#direct-messages): it is in both, and counts.

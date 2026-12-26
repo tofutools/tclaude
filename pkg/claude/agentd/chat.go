@@ -46,6 +46,7 @@ var chatRoutes = []struct {
 	{"POST /v1/chat/read", handleChatRead},
 	{"GET /v1/chat/unread", handleChatUnread},
 	{"POST /v1/chat/wakes", handleChatWakes},
+	{"GET /v1/chat/mailboxes", handleChatMailboxes},
 }
 
 func registerChatRoutes(mux *http.ServeMux) {
