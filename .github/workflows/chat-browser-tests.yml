@@ -88,6 +88,9 @@ jobs:
     name: Chat in ${{ inputs.engine && inputs.engine != 'chrome' && inputs.engine || 'a browser' }} (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      # ui.sh gives the tests a HOME of their own, where Playwright would look for the engine.
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/../browsers
     strategy:
       fail-fast: false
       matrix:
