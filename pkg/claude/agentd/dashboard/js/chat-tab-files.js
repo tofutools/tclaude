@@ -38,9 +38,11 @@ export function PostFiles({ post }) {
 
 // PostLinks are the files on tclaude's machine that the post names and that its author
 // showed it can read (the daemon's to say), each once. They stand under the post: in its
-// text, which is Markdown, their places would be others.
+// text, which is Markdown, their places would be others. The link is the file's own name:
+// what the author calls it is in the text, and can be anything. After an edit it is another
+// link, which forgets that the file had changed.
 export function PostLinks({ post }) {
   const links = ownFileLinks(post.file_links).filter(({ path }, at, all) => all.findIndex((one) => one.path === path) === at);
   if (!links.length) return null;
-  return html`<div class="chat-links">${links.map((link) => html`<div key=${link.path}><${FileLink} link=${link} written=${link.filename} /></div>`)}</div>`;
+  return html`<div class="chat-links">${links.map((link) => html`<div key=${`${post.edited_at || ''} ${link.path}`}><${FileLink} link=${{ ...link, label: '' }} written=${link.filename} /></div>`)}</div>`;
 }
