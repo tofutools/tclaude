@@ -114,7 +114,7 @@ export function DoneRun({ posts, open, news }) {
   const { named, text } = unreadOf({ posts: sum('posts'), named: sum('named') });
   return html`<div class="chat-post-folded chat-done-run" data-post=${posts[0].id} data-posts=${posts.map((post) => post.id).join(' ')}>
     <button data-ui-exempt type="button" class="chat-folded-line" aria-expanded=${open} title=${open ? 'Make them one line' : 'Show them, a line each'} onClick=${() => openRun(posts, !open)}>
-      <span class="chat-folded-mark">✓ ${posts.length} done</span><span class="chat-folded-text">${open ? '▾' : '▸'} ${open ? 'Fold' : posts.map(postLine).join(' · ')}</span></button>
+      <span class="chat-folded-mark">✓ ${posts.length} DONE</span><span class="chat-folded-text">${open ? '▾' : '▸'} ${open ? 'Fold' : posts.map(postLine).join(' · ')}</span></button>
     ${!open && html`<${ForYouCount} count=${named} text=${text} />`}
   </div>`;
 }
@@ -125,7 +125,7 @@ export function FoldedPost({ post, news, threadOpen, onThread }) {
   const { named, text } = unreadOf(news);
   return html`<article class=${`chat-post chat-post-folded${threadOpen ? ' chat-post-open' : ''}`} data-post=${post.id} aria-label=${`${authorName(post)}, ${clockTime(post.created_at)}, done`}>
     <button data-ui-exempt type="button" class="chat-folded-line" aria-expanded="false" title="Show the post" onClick=${() => unfold(post.id)}>
-      <span class="chat-folded-mark">✓ Done</span><span class="chat-folded-author">${authorName(post)}</span>
+      <span class="chat-folded-mark">✓ DONE</span><span class="chat-folded-author">${authorName(post)}</span>
       <span class="chat-folded-text"><${ChannelNames} text=${postLine(post)} channels=${post.channels} row /></span></button>
     <${ForYouCount} count=${named} text=${text} />
     ${replies > 0 && html`<button data-ui-exempt type="button" class="chat-folded-replies" aria-expanded=${threadOpen} title="Open the thread" onClick=${() => onThread(post.id)}>${replies} ${replies === 1 ? 'reply' : 'replies'}</button>`}

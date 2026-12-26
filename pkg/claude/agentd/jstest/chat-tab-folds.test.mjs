@@ -42,7 +42,7 @@ test('the focus goes along into a run, and stays with a post in an opened one', 
   await set([true, true, true]);
   const line = root.querySelector('.chat-done-run button');
   assert.equal(focused(), line);
-  assert.match(line.textContent, /3 done.*post 1 · post 2 · post 3/);
+  assert.match(line.textContent, /3 DONE.*post 1 · post 2 · post 3/);
   await act(() => line.click());
   const row = () => root.querySelector('article[data-post="po_1"]');
   row().querySelector('.chat-folded-line').focus();
