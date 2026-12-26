@@ -1224,3 +1224,43 @@ test('files that a post names and that stay where they are: each once under it, 
   assert.deepEqual(lines(), [], 'after a change, until they are checked again');
   await mounted.unmount();
 });
+
+test('a post whose thread is closed is one line, until it is unfolded or gone to', async (t) => {
+  const done = { thread: 'po_2', replies: 2, version: 3, done: true };
+  const told = [];
+  const actions = { takesFiles: false, setDone: (...what) => told.push(what) };
+  const { harness, settle, said, root, mounted } = await setup(t, { actions, first: { state: done, body: 'the first line\n\nand the rest' } });
+  const row = () => root.querySelector('.chat-channel-pane [data-post="po_2"]');
+  const click = async (element) => { await harness.act(() => element.click()); await settle(); };
+  assert.ok(row().classList.contains('chat-post-folded'));
+  assert.match(row().textContent, /✓\s*ann\s*the first line\s*2 replies/);
+  assert.doesNotMatch(row().textContent, /and the rest/);
+  await click(row().querySelector('.chat-folded-line'));
+  assert.match(row().textContent, /and the rest.*✓ closed/s);
+  await click(getByRole(row(), 'button', { name: 'Reopen' }));
+  assert.deepEqual(told, [['po_2', false]]);
+  await click(row().querySelector('.chat-fold'));
+  assert.ok(row().classList.contains('chat-post-folded'));
+  await click(row().querySelector('.chat-folded-replies'));
+  assert.deepEqual(said.at(-1)[0], { tab: 'chat', selection: 'ch_1', item: 'po_2' });
+  assert.ok(row().classList.contains('chat-post-folded'), 'opening its thread leaves it folded');
+  assert.match(root.querySelector('.chat-thread-pane').textContent, /and the rest/, 'the thread has it whole');
+  await mounted.unmount();
+});
+
+test('what leads to a closed post unfolds it, and closing folds it again', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { PostRow } = await harness.importDashboardModule('js/chat-tab-posts.js');
+  const row = (done, found) => harness.html`<${PostRow} post=${post(7, { state: { thread: 'po_7', replies: 0, done } })} onThread=${() => {}} found=${found} />`;
+  const mounted = await harness.mount(row(true, false));
+  const folded = () => !!mounted.container.querySelector('.chat-post-folded');
+  assert.equal(folded(), true);
+  await mounted.rerender(row(true, true));
+  assert.equal(folded(), false, 'gone to');
+  await mounted.rerender(row(true, false));
+  assert.equal(folded(), false, 'and it stays so');
+  await mounted.rerender(row(false, false));
+  await mounted.rerender(row(true, false));
+  assert.equal(folded(), true, 'closed again it folds');
+  await mounted.unmount();
+});
