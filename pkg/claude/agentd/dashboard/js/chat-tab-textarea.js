@@ -1,6 +1,6 @@
 // chat-tab-textarea.js -- the text field of the chat, for a new post and for
 // one that is changed: Enter sends (not on a phone), Shift+Enter starts a line, and @ offers the
-// names that fit what is typed after it, # those of channels. While they are offered Enter
+// names that fit what is typed after it, # those of channels, : and two letters emojis. While they are offered Enter
 // takes the marked one, and the next Enter sends. It draws what is written as it will be
 // (chat-tab-editor.js) once that is loaded.
 
@@ -8,10 +8,12 @@ import { h } from 'preact';
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { AgentsContext, agentStatus, StatusDot } from './chat-tab-agents.js';
+import { askForEmojis, emojiChoices, emojiQuery, emojiWritten, known } from './chat-tab-emoji-text.js';
 import { loadEditor, mountEditor, readyEditor, richOnPhone } from './chat-tab-editor.js';
 import { channelParts, mentionParts, channelChoices, mentionChoices, nameIsWhole, nameQuery, putMention } from './chat-tab-model.js';
 import { NamesContext } from './chat-tab-names.js';
 import { refOf, refParts, RefsContext, useFound } from './chat-tab-refs.js';
+import { latelyIn } from './chat-tab-reactions.js';
 import { Signs } from './chat-tab-owner.js';
 import { Textarea } from './ui-components.js';
 
@@ -50,25 +52,58 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
   const list = useRef(null);
   const context = useContext(RefsContext);
   const { choices: things, late } = useFound(query?.sign === '[[' ? query.query : null, context?.find);
-  const choices = !query || readOnly ? [] : query.sign === '[[' ? things : query.sign === '#' ? channelChoices([...names.all.values()], names.group, query.query)
+  const choices = !query || readOnly ? [] : query.sign === '[[' ? things : query.sign === ':' ? emojiChoices(known.value, query.query, latelyIn().all()) : query.sign === '#' ? channelChoices([...names.all.values()], names.group, query.query)
     : mentionChoices(people, query.query, names.lately());
   // Else a name that is typed whole, also when another one comes first.
   const whole = (textOf) => choices.findIndex((choice) => textOf(choice).toLowerCase() === query.query.toLowerCase());
   const active = marked ?? [whole(({ text }) => text.slice(1)), whole(({ name }) => name), 0].find((at) => at >= 0);
   // On a phone Enter starts a line then.
-  const startsLine = !enterSends && !marked && nameIsWhole(choices, query?.query || '');
+  const startsLine = !enterSends && !marked && query?.sign !== ':' && nameIsWhole(choices, query?.query || '');
   const listId = `${id}-names`;
 
+  // write puts an emoji in the place of what was typed for it, so that Ctrl+Z gives that back.
+  const write = (next, from, to, written) => {
+    const box = input.current;
+    setQuery(null);
+    if (box.edit) { box.edit(next.text, next.caret); return; }
+    box.focus();
+    box.setSelectionRange(from, to);
+    if (box.ownerDocument.execCommand?.('insertText', false, written)) return;
+    caret.current = next.caret;
+    onInput(next.text);
+  };
+  const before = useRef(value); // the text at the last look
+  const closed = useRef(-1); // where a list of emojis was closed with Escape
+  // finish makes the emoji of a name as its second : is typed, and only then: not when one
+  // comes by, or takes it back.
+  const finish = (box) => {
+    const { value: text, selectionStart: at } = box;
+    const was = before.current;
+    before.current = text;
+    if (text.includes(':')) askForEmojis();
+    if (text[at - 1] !== ':' || at !== box.selectionEnd || was !== text.slice(0, at - 1) + text.slice(at)) return;
+    const next = emojiWritten(known.peek(), text, at);
+    // The field that draws is in the middle of a change here.
+    if (next) queueMicrotask(() => { if (input.current === box && box.value === text) { latelyIn().note(next.emoji); write(next, next.from, at, next.emoji); } });
+  };
   const look = () => {
     if (readOnly) return;
     const box = input.current;
-    const next = box.selectionStart === box.selectionEnd && !box.inCode ? nameQuery(box.value, box.selectionStart) : null;
+    finish(box);
+    let next = box.selectionStart === box.selectionEnd && !box.inCode ? nameQuery(box.value, box.selectionStart) || emojiQuery(box.value, box.selectionStart) : null;
+    if (next?.sign !== ':') closed.current = -1;
+    else if (next.from === closed.current) next = null;
     if (next?.from !== query?.from || next?.query !== query?.query) setMarked(null);
     if (next?.sign === '#' && query?.sign !== '#') void names.load();
     setQuery(next);
   };
   const choose = (choice) => {
     const next = putMention(input.current.edit ? input.current.value : value, input.current.selectionStart, query, choice);
+    if (query.sign === ':') {
+      latelyIn().note(choice.id);
+      write(next, query.from, input.current.selectionStart, next.text.slice(query.from, next.caret));
+      return;
+    }
     if (input.current.edit) { input.current.edit(next.text, next.caret); setQuery(null); return; }
     caret.current = next.caret;
     setQuery(null);
@@ -125,8 +160,21 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
     onInput(value.slice(0, from) + id + value.slice(to));
   };
 
+  // The browser selects a name that Undo gives back: the next letter would take its place.
+  const afterUndo = ({ inputType, currentTarget: box }) => {
+    if (inputType === 'historyUndo' && /^:\S+$/.test(box.value.slice(box.selectionStart, box.selectionEnd))) box.setSelectionRange(box.selectionEnd, box.selectionEnd);
+  };
+
   const onKeyDown = (event) => {
     if (event.isComposing || event.keyCode === 229) return;
+    // It sends in spite of an open list; the field that draws does it itself.
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.shiftKey) {
+      if (input.current.edit) return;
+      event.preventDefault();
+      setQuery(null);
+      onSubmit?.();
+      return;
+    }
     // The list is still for other words: what Enter would take is not known yet.
     if (late && ((event.key === 'Enter' && !event.shiftKey && marked === null) || event.key === 'Tab')) { event.preventDefault(); return; }
     if (choices.length || late) {
@@ -143,6 +191,7 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
       }
       if (event.key === 'Escape') {
         event.preventDefault();
+        if (query.sign === ':') closed.current = query.from;
         setQuery(null);
         return;
       }
@@ -214,15 +263,16 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
     ${drawn ? html`<div key="drawn" ref=${host} class="chat-ed"></div>` : html`<${Textarea} key="plain" domRef=${input} id=${id} rows="1" value=${value} readOnly=${readOnly} placeholder=${placeholder} spellcheck=${true}
       aria-label=${label} role="combobox" aria-autocomplete="list" aria-expanded=${choices.length > 0} aria-controls=${listId}
       aria-activedescendant=${chosen}
-      onInput=${(event) => { onInput(event.currentTarget.value); look(); }} onKeyDown=${onKeyDown} onPaste=${onPaste} onCompositionStart=${() => { composing.current = true; }} onCompositionEnd=${() => { composing.current = false; }}
+      onInput=${(event) => { afterUndo(event); onInput(event.currentTarget.value); look(); }} onKeyDown=${onKeyDown} onPaste=${onPaste} onCompositionStart=${() => { composing.current = true; }} onCompositionEnd=${() => { composing.current = false; }}
       onClick=${look} onKeyUp=${(event) => { if (/^(Arrow(Left|Right)|Home|End)$/.test(event.key)) look(); }} onBlur=${() => setQuery(null)} />`}
-    ${choices.length > 0 && html`<ul ref=${list} class="chat-names" id=${listId} role="listbox" onMouseDown=${(event) => event.preventDefault()} aria-label=${{ '#': 'Channels', '[[': 'Tasks and threads' }[query.sign] || 'Names'}>
+    ${choices.length > 0 && html`<ul ref=${list} class="chat-names" id=${listId} role="listbox" onMouseDown=${(event) => event.preventDefault()} aria-label=${{ '#': 'Channels', '[[': 'Tasks and threads', ':': 'Emojis' }[query.sign] || 'Names'}>
       ${choices.map((choice, index) => html`${choice.away && !choices[index - 1]?.away && html`<li key="away" class="chat-names-away ui-eyebrow" role="presentation">${choice.away}</li>`}<li key=${choice.id} aria-description=${choice.away || null} id=${`${listId}-${index}`} role="option" aria-selected=${index === active}
         onMouseDown=${() => choose(choice)} onMouseMove=${() => { if (index !== active) setMarked(index); }}>
         ${query.sign === '[[' ? html`<span class="chat-names-sign" aria-hidden="true">${choice.mark}</span>`
+          : query.sign === ':' ? html`<span class="chat-names-emoji" aria-hidden="true">${choice.id}</span>`
           : query.sign === '#' ? html`<span class="chat-names-sign" role="img" aria-label=${choice.private ? 'private' : 'channel'}>${choice.private ? '🔒' : '#'}</span>`
           : agents.has(choice.id) ? html`<${StatusDot} id=${choice.id} said />` : html`<span class=${choice.online ? 'online' : 'offline'} aria-hidden="true">${choice.online === undefined ? '' : choice.online ? '●' : '○'}</span>`}
-        <span class="chat-names-name">${choice.name}</span>${query.sign === '@' && html`<${Signs} id=${choice.id} />`}
+        <span class="chat-names-name">${query.sign === ':' ? `:${choice.name}:` : choice.name}</span>${query.sign === '@' && html`<${Signs} id=${choice.id} />`}
         ${[choice.role, choice.hint].filter(Boolean).map((hint) => html`<small key=${hint}>${hint}</small>`)}
         ${query.sign === '@' && facts(choice) && html`<small class="chat-names-note">${facts(choice)}</small>`}</li>`)}
     </ul>`}

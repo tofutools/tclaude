@@ -57,7 +57,7 @@ func chatCmd() *cobra.Command {
 			"Off by default; features.chat turns it on.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		SubCmds: []*cobra.Command{chatChannelsCmd(), chatHistoryCmd(), chatThreadCmd(), chatThreadsCmd(), chatUnreadCmd(), chatSearchCmd(), inboxStatusCmd(), chatWaitingCmd(),
-			chatDoneCmd(), chatConfirmCmd(), chatReopenCmd(), chatRenameCmd(), chatTaskCmd(),
+			chatDoneCmd(), chatConfirmCmd(), chatReopenCmd(), chatWithdrawCmd(), chatRenameCmd(), chatTaskCmd(),
 			chatPostCmd(), chatReplyCmd(), chatReadCmd(), chatFollowCmd("unfollow", "Not be told of a thread's answers any more", false), chatFollowCmd("follow", "Be told of a thread's answers again", true),
 			chatMuteCmd(), chatUnmuteCmd(), chatMutedCmd(),
 			chatPostEditCmd(), chatPostDeleteCmd(), chatReactCmd(), chatFilesCmd()},
@@ -151,6 +151,8 @@ type chatPost struct {
 	// Choices are on a question that gives options, Pick on an answer that picks.
 	Choices *chatChoices `json:"choices,omitempty"`
 	Pick    *chatPick    `json:"pick,omitempty"`
+	// Asked is on a question.
+	Asked *chatAsked `json:"question,omitempty"`
 	// Reactions are in the order in which each emoji came first.
 	Reactions []chatReaction `json:"reactions,omitempty"`
 	// inThread: say which thread it is in.
@@ -838,6 +840,7 @@ func printChatPost(stdout io.Writer, p chatPost) {
 		}
 	}
 	printChoices(stdout, p)
+	printEnded(stdout, p)
 	if f := p.Found; f != nil {
 		fmt.Fprintf(stdout, "  ↳ in the thread, #%d %s: %s\n", f.Seq, f.Post, chatOnePost(f.Author, f.AuthorName, chatPieceText(f.Piece), false, 0))
 	}

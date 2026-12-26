@@ -147,6 +147,8 @@ type chatPostBody struct {
 	propose, reopen bool
 	// confirm closes it with Done only while it is proposed.
 	confirm bool
+	// ends is a question that the post ends, and endWhy why (handleChatQuestionEnd).
+	ends, endWhy string
 }
 
 // handleChatPost adds a post or a reply. The author is the caller, whatever
@@ -321,7 +323,7 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 		return sent, false
 	}
 	in := db.NewChatPost{ChannelID: c.ID, ReplyTo: body.Thread, Author: by.ID, AuthorName: name, Title: body.title,
-		Body: text, Key: body.Key, Choices: choices, Pick: pick, Mentions: ids, Names: names, Links: links, WaitsFor: ask.ID, AskedAs: body.Ask, Done: body.Done,
+		Body: text, Key: body.Key, Choices: choices, Pick: pick, Ends: body.ends, EndWhy: body.endWhy, Mentions: ids, Names: names, Links: links, WaitsFor: ask.ID, AskedAs: body.Ask, Done: body.Done,
 		Reopen: body.reopen, Confirm: body.confirm, Propose: body.propose, ProposeTo: confirmer.ID, ReadTo: body.ReadTo,
 		Files: files.stored, HasFiles: files.any()}
 	sent.channel = c
@@ -671,6 +673,8 @@ func handleChatThreadState(w http.ResponseWriter, r *http.Request, by chatCaller
 		Ask     string `json:"ask"`
 		// Confirm closes it with Done only while it is proposed.
 		Confirm bool `json:"confirm"`
+		// Seen goes with Confirm: the highest version that was read (db.ConfirmChatThread).
+		Seen int64 `json:"seen"`
 		// LinkTask and UnlinkTask are board tasks (tk_…).
 		LinkTask   string `json:"link_task"`
 		UnlinkTask string `json:"unlink_task"`
@@ -689,8 +693,8 @@ func handleChatThreadState(w http.ResponseWriter, r *http.Request, by chatCaller
 			given++
 		}
 	}
-	if given != 1 || body.Done == nil && !body.Propose && body.Body != "" || body.Ask != "" && !body.Propose || body.Confirm && (body.Done == nil || !*body.Done) {
-		writeError(w, http.StatusBadRequest, "invalid_arg", "send done or follow, true or false, propose, name, link_task or unlink_task; ask goes with propose, confirm with done, body with done and propose")
+	if given != 1 || body.Done == nil && !body.Propose && body.Body != "" || body.Ask != "" && !body.Propose || body.Confirm && (body.Done == nil || !*body.Done) || body.Seen != 0 && (!body.Confirm || body.Body != "") {
+		writeError(w, http.StatusBadRequest, "invalid_arg", "send done or follow, true or false, propose, name, link_task or unlink_task; ask goes with propose, confirm with done, seen with confirm and no body, body with done and propose")
 		return
 	}
 	p, c, err := resolveChatPost(r, by, body.Thread)
@@ -742,7 +746,7 @@ func handleChatThreadState(w http.ResponseWriter, r *http.Request, by chatCaller
 	}
 	var t db.ChatThread
 	if body.Confirm {
-		t, err = db.ConfirmChatThread(p.ID, by.ID)
+		t, err = db.ConfirmChatThread(p.ID, by.ID, body.Seen)
 	} else {
 		t, err = db.SetChatThreadDone(p.ID, by.ID, *body.Done)
 	}
@@ -812,6 +816,8 @@ func handleChatWaiting(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		Question *chatPostJSON `json:"question,omitempty"`
 		// Proposal is the post that proposes the thread as done.
 		Proposal *chatPostJSON `json:"proposal,omitempty"`
+		// Last is the newest answer, when it came after the proposal.
+		Last *chatPostJSON `json:"last,omitempty"`
 	}
 	list := func(threads []db.ChatThread, whom func(db.ChatThread) string, second func(db.ChatThread) (*db.ChatPost, error)) (out []waiting, more bool, err error) {
 		out = []waiting{}
@@ -853,6 +859,13 @@ func handleChatWaiting(w http.ResponseWriter, r *http.Request, by chatCaller) {
 				return nil, false, err
 			} else if asked != nil && asked.ID != p.ID {
 				posts = append(posts, asked)
+				if t.ProposedTo != "" {
+					if later, err := db.ChatAnswerSince(t, asked); err != nil {
+						return nil, false, err
+					} else if later != nil {
+						posts = append(posts, later)
+					}
+				}
 			}
 			views, err := chatPostViews(by, posts)
 			if err != nil {
@@ -869,6 +882,9 @@ func handleChatWaiting(w http.ResponseWriter, r *http.Request, by chatCaller) {
 				} else {
 					row.Question = &views[1]
 				}
+			}
+			if len(views) > 2 {
+				row.Last = &views[2]
 			}
 			out = append(out, row)
 		}

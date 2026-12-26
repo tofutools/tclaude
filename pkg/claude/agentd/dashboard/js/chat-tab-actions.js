@@ -261,6 +261,9 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
       notify(`Added ${made.id} to ${group}`);
     }),
     confirm: (thread) => orToast(() => api.confirm(thread)),
+    confirmSeen: api.confirmSeen,
+    endQuestion: async (what) => { try { return await api.endQuestion(what); } finally { void state.refresh(); } },
+    refresh: () => state.refresh(),
     propose: (thread, text) => orToast(() => api.propose(thread, text)),
   };
 }

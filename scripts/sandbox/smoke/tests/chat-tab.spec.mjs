@@ -21,6 +21,9 @@ const channel = (page, name) => page.locator('.chat-channel').filter({ has: page
 const scroll = (page) => page.locator('.chat-channel-pane .chat-scroll');
 const chip = (page) => page.locator('.chat-thread-chip[data-waits="you"]');
 
+// phoneOf is a phone. Firefox has no such mode: there it is its size, touch and name.
+const phoneOf = (browser, { defaultBrowserType: _, isMobile, ...device }) => browser.newContext({ ...device, ...(browser.browserType().name() === 'firefox' ? {} : { isMobile }) });
+
 // send posts as the operator, from inside the page.
 const send = (page, name, bodies) => page.evaluate(async ([to, texts]) => {
   for (const body of texts) {
@@ -51,7 +54,7 @@ async function open(page, name) {
   await expect(channel(page, name)).toHaveAttribute('aria-current', 'page');
 }
 
-const gapToEnd = (page) => scroll(page).evaluate((box) => Math.round(box.scrollHeight - box.scrollTop - box.clientHeight));
+const gapToEnd = (page) => scroll(page).evaluate((box) => Math.round(box.scrollHeight - box.scrollTop - box.clientHeight) || 0); // Firefox: -0
 const place = (page) => scroll(page).evaluate((box) => {
   const top = box.getBoundingClientRect().top;
   const row = [...box.querySelectorAll('[data-post]')].find((entry) => entry.getBoundingClientRect().bottom > top);
@@ -95,8 +98,7 @@ test('an answer in your thread lights up on the phone’s list and the desktop, 
     const { channels } = await (await fetch('/v1/chat/channels')).json();
     return { thread: (await post.json()).id, id: channels.find((entry) => entry.address === 'ch:webshop/releases').id };
   });
-  const { defaultBrowserType: _, ...iphone } = devices['iPhone 13'];
-  const context = await browser.newContext(iphone);
+  const context = await phoneOf(browser, devices['iPhone 13']);
   const phone = await context.newPage();
   await phone.goto('/chat');
   const row = phone.locator('.phone-chat-row').filter({ has: phone.locator('.phone-chat-name').getByText('releases', { exact: true }) });
@@ -219,6 +221,8 @@ test('a narrow window shows one pane at a time', async ({ page }) => {
 });
 
 const field = (page, pane = 'channel') => page.locator(`.chat-${pane}-pane .chat-composer:not(.chat-edit) .cm-content`);
+// pasteInto pastes a DataTransfer. Firefox makes a paste event without what it is given.
+const pasteInto = (where, data) => where.evaluate((box, given) => box.dispatchEvent(Object.defineProperty(new ClipboardEvent('paste', { bubbles: true, cancelable: true }), 'clipboardData', { value: given })), data);
 // written is what stands in a field, as it will be sent. The field draws it otherwise.
 const written = (where) => expect.poll(() => where.evaluate((box) => (box.cmTile || box.cmView).view.state.doc.toString()));
 
@@ -415,9 +419,88 @@ const formatting = (page, on) => page.route('**/api/snapshot*', async (route) =>
   await route.fulfill({ response: answer, json: { ...json, chat: { ...json.chat, format_on_phone: on() } } });
 });
 
+test('what is cut and pasted with the keys is there again, drawn as before', async ({ page }) => {
+  await open(page, 'design');
+  const text = 'Cranes are **grey**\n- one\n  two';
+  await field(page).click();
+  await page.keyboard.type('Cranes are **grey**');
+  await page.keyboard.press('Shift+Enter');
+  await page.keyboard.type('- one');
+  await page.keyboard.press('Shift+Enter');
+  await page.keyboard.type('two');
+  await written(field(page)).toBe(text);
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.press('ControlOrMeta+x');
+  await written(field(page)).toBe('');
+  await page.keyboard.press('ControlOrMeta+v');
+  await written(field(page)).toBe(text);
+  await expect(field(page).locator('.chat-ed-bullet')).toHaveCount(1);
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.press('Backspace');
+  await written(field(page)).toBe('');
+});
+
+test('on a phone: a channel, its end, a post that is held, a thread, its first post, an answer, and back', async ({ browser }, info) => {
+  const context = await phoneOf(browser, devices['iPhone 13']);
+  const phone = await context.newPage();
+  const errors = [];
+  phone.on('pageerror', (error) => errors.push(error.message));
+  const look = async (name) => {
+    expect(await phone.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${name}: nothing sticks out`).toBeLessThanOrEqual(0);
+    await phone.screenshot({ path: info.outputPath(`${name}.png`) });
+  };
+  await phone.goto('/chat/list?layout=phone');
+  const post = (body) => phone.evaluate(async (given) => (await (await fetch('/v1/chat/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(given) })).json()).id, body);
+  for (let n = 1; n <= 12; n += 1) await post({ channel: 'ch:webshop/design', body: `Egret ${n} stands in the reeds.\n\nIt waits.` });
+  const thread = await post({ channel: 'ch:webshop/design', body: 'Where do the **egrets** sleep?' });
+  for (let n = 1; n <= 30; n += 1) await post({ thread, body: `Tree ${n} has none.` });
+  const row = phone.locator('.phone-chat-row').filter({ has: phone.locator('.phone-chat-name').getByText('design', { exact: true }) });
+  await expect(row).toBeVisible();
+  await look('1-list');
+  await row.tap();
+  const asked = phone.locator('.chat-post').filter({ hasText: 'Where do the egrets sleep?' }).first();
+  await expect(asked).toBeInViewport();
+  await look('2-channel');
+  await expect(phone.locator('.chat-composer :is(textarea, .cm-content)')).not.toBeFocused();
+  // Held: its menu, and nothing is marked.
+  const finger = (type) => asked.evaluate((row_, what) => {
+    const at = row_.getBoundingClientRect();
+    row_.querySelector('.chat-text').dispatchEvent(new PointerEvent(what, { bubbles: true, cancelable: true, pointerType: 'touch', pointerId: 7, isPrimary: true, clientX: at.left + 90, clientY: at.top + 30 }));
+  }, type);
+  await finger('pointerdown');
+  await expect(phone.locator('.phone-chat-menu')).toBeVisible();
+  await finger('pointerup');
+  await expect(phone.locator('.phone-chat-quote')).toContainText('Where do the egrets sleep?');
+  expect(await phone.evaluate(() => String(getSelection()))).toBe('');
+  await look('3-menu');
+  await phone.goBack();
+  await expect(phone.locator('.phone-chat-menu')).toHaveCount(0);
+  await asked.locator('.chat-thread-chip').tap();
+  const pane = phone.locator('.chat-thread-pane');
+  await expect(pane.locator('.chat-post').filter({ hasText: 'Tree 30 has none.' })).toBeVisible();
+  await pane.locator('.chat-scroll').evaluate((box) => { box.scrollTop = box.scrollHeight; });
+  const anchor = pane.locator('.chat-anchor');
+  await expect(anchor).toBeVisible();
+  await look('4-thread');
+  await anchor.tap();
+  await expect(pane.locator('.chat-first .chat-post')).toBeInViewport();
+  await expect(pane.locator('.chat-over'), 'nothing lies on the first post').toHaveCount(0);
+  const box = pane.locator('.chat-composer :is(textarea, .cm-content)');
+  await box.tap();
+  await phone.keyboard.type('In the old willow.');
+  await look('5-writing');
+  await pane.getByRole('button', { name: 'Send', exact: true }).tap();
+  await expect(pane.locator('.chat-post').filter({ hasText: 'In the old willow.' })).toBeInViewport();
+  await look('6-sent');
+  await phone.goBack();
+  await expect(asked).toBeInViewport();
+  expect(errors).toEqual([]);
+  await phone.evaluate((id) => fetch('/v1/chat/threads', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ thread: id, done: true }) }), thread);
+  await context.close();
+});
+
 test('the phone has a plain field, and the one that draws when that is switched on', async ({ browser }) => {
-  const { defaultBrowserType: _, ...iphone } = devices['iPhone 13'];
-  const context = await browser.newContext(iphone);
+  const context = await phoneOf(browser, devices['iPhone 13']);
   const phone = await context.newPage();
   let on = false;
   await formatting(phone, () => on);
@@ -449,9 +532,9 @@ test('the phone has a plain field, and the one that draws when that is switched 
   await context.close();
 });
 
-test('on an Android phone Send takes the word that is not finished, and the next post loses none', async ({ browser }) => {
-  const { defaultBrowserType: _, ...pixel } = devices['Pixel 7'];
-  const context = await browser.newContext(pixel);
+test('on an Android phone Send takes the word that is not finished, and the next post loses none', async ({ browser, browserName }) => {
+  test.skip(browserName !== 'chromium', 'only Chrome lets a test compose a word');
+  const context = await phoneOf(browser, devices['Pixel 7']);
   const phone = await context.newPage();
   const errors = [];
   phone.on('pageerror', (error) => errors.push(error.message));
@@ -687,7 +770,7 @@ test('files: pasted, dropped and picked, sent, seen large, and gone with the pos
   const composer = page.locator('.chat-channel-pane .chat-composer');
   await field(page).focus();
   const pasted = await transfer(page, [{ name: 'list.png', type: 'image/png', bytes: picture }]);
-  await field(page).evaluate((box, data) => box.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data })), pasted);
+  await pasteInto(field(page), pasted);
   await expect(composer.locator('.att-thumb')).toHaveCount(1);
   // Anywhere on the pane, not only on the field.
   const dropped = await transfer(page, [{ name: 'notes.md', type: 'text/markdown', bytes: '# Notes\n\nThe list, on a small screen.' }]);
@@ -711,7 +794,7 @@ test('files: pasted, dropped and picked, sent, seen large, and gone with the pos
 
   // In a thread, Esc closes what is seen large and leaves the thread open.
   await mine.hover();
-  await mine.getByRole('button', { name: 'Thread', exact: true }).click();
+  await mine.getByRole('button', { name: 'Thread', exact: true }).press('Enter');
   const thread = page.locator('.chat-thread-pane');
   await thread.getByRole('button', { name: 'View list.png' }).click();
   const viewer = page.getByRole('dialog').filter({ hasText: 'list.png' });
@@ -725,7 +808,7 @@ test('files: pasted, dropped and picked, sent, seen large, and gone with the pos
 
   // A picture alone is a post as well.
   await field(page, 'thread').focus();
-  await field(page, 'thread').evaluate((box, data) => box.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data })), pasted);
+  await pasteInto(field(page, 'thread'), pasted);
   await field(page, 'thread').press('Enter');
   await expect(thread.locator('.chat-picture')).toHaveCount(2);
 
@@ -889,7 +972,7 @@ test('a reaction shows at once and on other pages, is found by name, and is take
 
   // The thread has it on its first post, and there it is taken back.
   await post(page).hover();
-  await post(page).getByRole('button', { name: 'Thread', exact: true }).click();
+  await post(page).getByRole('button', { name: 'Thread', exact: true }).press('Enter');
   const first = page.locator('.chat-thread-pane .chat-first');
   await first.locator('.chat-reaction').filter({ hasText: '🚀' }).click();
   await expect(first.locator('.chat-reactions')).toHaveCount(0);
@@ -1095,6 +1178,23 @@ test('search: names at first, messages when asked, and a hit far up opens at its
   await expect(hit).toBeVisible();
 });
 
+test('a picked option stands in the open thread at once, with Undo', async ({ page }) => {
+  needsAgent();
+  const { id } = await asAgent('POST', 'posts', { channel: 'ch:webshop/design', body: '@operator Which paper for the plover?', ask: 'operator', options: [{ label: 'Rough paper' }, { label: 'Smooth paper' }] });
+  const { channels } = await page.goto('/').then(() => page.evaluate(async () => (await fetch('/v1/chat/channels')).json()));
+  await page.goto(`/chat/${channels.find((entry) => entry.address === 'ch:webshop/design').id}/${id}`);
+  const pane = page.locator('.chat-thread-pane');
+  const answer = pane.getByRole('log').locator('.chat-post').filter({ has: page.locator('.chat-text', { hasText: /^Rough paper$/ }) });
+  await pane.getByRole('button', { name: 'Rough paper' }).click();
+  await expect(pane.locator('.chat-post-sending')).toContainText('Rough paper', { timeout: 1000 });
+  await pane.locator('.chat-sending-undo').click();
+  await expect(answer).toHaveCount(0);
+  await pane.getByRole('button', { name: 'Rough paper' }).click();
+  await expect(answer).toHaveCount(1);
+  await expect(pane.locator('.chat-post-sending')).toHaveCount(0, { timeout: 15000 });
+  await expect(answer).toHaveCount(1);
+});
+
 test('a question with options: a click picks, and nothing waits any more', async ({ page }) => {
   await page.goto('/chat/waiting');
   const row = page.locator('.chat-waiting-yours').filter({ hasText: 'When does it go out?' });
@@ -1107,19 +1207,45 @@ test('a question with options: a click picks, and nothing waits any more', async
   await open(page, 'checkout-bug');
   const post = page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'When does it go out?' });
   const chip = post.locator('.chat-thread-chip');
-  await expect(post.locator('.chat-choice-by')).toHaveText('You picked With 2.4');
+  // In the channel it is one line then, and its thread has the options.
+  await expect(post.locator('.chat-settled-how')).toHaveText('✓ With 2.4 · you');
+  await expect(post.locator('.chat-choice')).toHaveCount(0);
   await expect(chip).toContainText('1 reply');
   await expect(chip).not.toContainText('waiting');
   // Another one, and leaving the page sends it at once.
-  await post.getByRole('button', { name: /^Now/ }).click();
-  await expect(post.locator('.chat-choice-by')).toHaveText('Now: sent in a moment');
+  await chip.click();
+  const whole = page.locator('.chat-thread-pane .chat-post').filter({ has: page.locator('.chat-choices') });
+  await expect(whole.locator('.chat-choice-by')).toHaveText('You picked With 2.4');
+  await whole.getByRole('button', { name: /^Now/ }).click();
+  await expect(whole.locator('.chat-choice-by')).toHaveText('Now: sent in a moment');
   await page.reload();
   await expect(chip).toContainText('2 replies');
-  await expect(post.locator('.chat-choice-by')).toHaveText('You picked Now');
-  await chip.click();
+  await expect(post.locator('.chat-settled-how')).toHaveText('✓ Now · you');
   await expect(page.locator('.chat-thread-pane .chat-post').filter({ hasText: 'Now (was: With 2.4)' })).toBeVisible();
   await page.locator('.chat-thread-pane .chat-done').click();
-  await expect(post.locator('.chat-choices button')).toHaveCount(0);
+  await expect(whole.locator('.chat-choices button')).toHaveCount(0);
+});
+
+test('a question that needs no answer is ended, by whom it asks and by who asked', async ({ page }) => {
+  needsAgent();
+  const ask = (body, more) => asAgent('POST', 'posts', { channel: 'ch:webshop/design', body, ask: 'operator', ...more });
+  const { id } = await ask('@operator Which frame for the wren?', { options: [{ label: 'Oak' }, { label: 'Pine' }] });
+  const plain = await ask('@operator May I hang the wren?');
+  await open(page, 'design');
+  const row = (post) => page.locator(`.chat-channel-pane .chat-post[data-post="${post}"]`);
+  await row(id).getByRole('button', { name: 'Not relevant' }).click();
+  await row(id).locator('.chat-ended-undo').click();
+  await row(id).getByRole('button', { name: 'Not relevant' }).click();
+  await expect(row(id).locator('.chat-settled-how')).toHaveText('No longer relevant (you)', { timeout: 15000 });
+  await expect(row(id).locator('.chat-thread-chip')).toContainText('1 reply');
+  await asAgent('PATCH', 'questions', { question: plain.id, end: true, why: 'it hangs' });
+  await expect(row(plain.id).locator('.chat-settled-how')).toContainText('it hangs');
+  await expect(row(plain.id)).not.toContainText('waiting');
+  await row(id).locator('.chat-thread-chip').click();
+  const thread = page.locator('.chat-thread-pane');
+  await thread.getByRole('button', { name: 'Reopen' }).click();
+  await expect(thread.getByRole('button', { name: 'Oak' })).toBeVisible();
+  await expect(row(id).locator('.chat-thread-chip')).toContainText('waiting for you');
 });
 
 test('a post that is done is one line in its channel, unfolds there, and a question in it opens it again', async ({ page }) => {
@@ -1205,6 +1331,33 @@ test('a thread proposed as done waits for whoever began it: Not yet, then Confir
   await expect(page.locator('.chat-think-done')).toHaveCount(0);
   await asAgent('PATCH', 'threads', { thread: theirs, done: true, confirm: true });
   await expect(page.locator('.chat-thread-pane .chat-status-done')).toBeVisible();
+});
+
+test('several done threads are confirmed in one go, and one with a new answer is not', async ({ page }) => {
+  needsAgent();
+  await open(page, 'design');
+  const ids = {};
+  for (const bird of ['heron', 'egret', 'curlew']) {
+    ids[bird] = await page.evaluate(async (body) => (await (await fetch('/v1/chat/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ channel: 'ch:webshop/design', body }) })).json()).id, `Please draw the ${bird}.`);
+    await asAgent('PATCH', 'threads', { thread: ids[bird], propose: true, body: `The ${bird} is drawn.` });
+  }
+  await page.goto('/chat/waiting');
+  const row = (bird) => page.locator('.chat-waiting-confirm').filter({ hasText: `Please draw the ${bird}.` });
+  for (const bird of ['heron', 'egret', 'curlew']) await row(bird).locator('.chat-confirm-tick input').check();
+  const all = page.locator('.chat-confirm-all');
+  await expect(all).toHaveText('✓ Confirm 3');
+  await all.click();
+  await page.locator('.chat-confirm-undo').click();
+  await expect(row('heron').getByRole('button', { name: 'Not yet' })).toBeVisible();
+  for (const bird of ['heron', 'egret', 'curlew']) await row(bird).locator('.chat-confirm-tick input').check();
+  await all.click();
+  // It comes while the three wait to be sent.
+  await asAgent('POST', 'posts', { thread: ids.egret, body: 'Wait, a leg is missing.' });
+  await expect(page.locator('.chat-confirm-kept')).toContainText('2 threads confirmed, 1 not', { timeout: 15000 });
+  await expect(row('heron')).toHaveCount(0);
+  await expect(row('curlew')).toHaveCount(0);
+  await row('egret').getByRole('button', { name: '✓ Confirm' }).click();
+  await expect(row('egret')).toHaveCount(0);
 });
 
 test('the threads: open and done, in one channel or all, and rows that stay while one looks', async ({ page }) => {
@@ -1406,11 +1559,11 @@ test('a file that a post names and that stays where it is: a link under the post
   await expect(row.getByRole('alert')).toHaveCount(0);
 });
 
-test('a page that nobody is at reads nothing: the list of a phone lights up by itself, until somebody is back', async ({ page, browser }) => {
+test('a page that nobody is at reads nothing: the list of a phone lights up by itself, until somebody is back', async ({ page, browser, browserName }) => {
   needsAgent();
   await page.clock.install();
   await open(page, 'releases');
-  const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })).newPage();
+  const phone = await (await phoneOf(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })).newPage();
   await phone.goto('/chat/list?layout=phone');
   const row = phone.locator('.phone-chat-row').filter({ has: phone.locator('.phone-chat-name').getByText('releases', { exact: true }) });
   await expect(row).toBeVisible();
@@ -1431,6 +1584,8 @@ test('a page that nobody is at reads nothing: the list of a phone lights up by i
   expect(read).toEqual([]);
   await page.mouse.move(300, 300);
   await page.mouse.move(320, 310);
+  // Playwright's WebKit says of every move that it is at 0,0 of the screen: a mouse that lies still.
+  if (browserName === 'webkit') await page.keyboard.press('Shift');
   await expect(row).not.toHaveClass(/phone-chat-new/);
   await expect(row.locator('.ui-badge')).toHaveCount(0);
   await page.getByRole('button', { name: 'To the first new post' }).click();
@@ -1528,6 +1683,12 @@ test.describe('the Chat section of the Config page', () => {
     await expect(page.locator('.chat-tab')).not.toHaveAttribute('data-click-opens', 'on', { timeout: 15000 });
     await text.click({ position: { x: 12, y: 8 } });
     await staysClosed();
+    // Now the post has its button for the mouse.
+    const post = page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'No reason to hold it back.' });
+    await post.hover();
+    await post.locator('.chat-post-reply, .chat-thread-chip').click();
+    await expect(thread).toBeVisible();
+    await page.keyboard.press('Escape');
     // As the tests after this one expect it.
     await set(undefined);
     await expect(page.locator('.chat-tab')).toHaveAttribute('data-click-opens', 'on', { timeout: 15000 });
@@ -1593,7 +1754,7 @@ test('a channel is filtered by words and done threads, the link keeps it, and do
 
   // Its thread is done, and goes.
   await post('The green one is not.').hover();
-  await post('The green one is not.').getByRole('button', { name: 'Thread', exact: true }).click();
+  await post('The green one is not.').getByRole('button', { name: 'Thread', exact: true }).press('Enter');
   await field(page, 'thread').fill('Then later.');
   await page.locator('.chat-thread-pane .chat-send').click();
   await page.locator('.chat-thread-pane .chat-done').click();
@@ -1653,7 +1814,7 @@ test('an id in a post is a sign with a card and a preview, goes to its thread, a
   await page.keyboard.press('Control+a');
   await page.keyboard.press('Delete');
   // The address of this thread is written as its id, but not in code.
-  const paste = (text) => field(page).evaluate((box, words) => { const data = new DataTransfer(); data.setData('text/plain', words); box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); }, text);
+  const paste = async (text) => pasteInto(field(page), await page.evaluateHandle((words) => { const data = new DataTransfer(); data.setData('text/plain', words); return data; }, text));
   const address = await page.evaluate((post) => `${window.location.origin}${window.location.pathname}/${post}`, id);
   await paste(address);
   await written(field(page)).toBe(id);
@@ -1698,7 +1859,7 @@ test('a board task is linked to a thread, follows its board, and is taken off', 
   await expect(post.locator('.chat-task-stage')).toHaveText('Done');
 
   await post.hover();
-  await post.getByRole('button', { name: 'Thread', exact: true }).click();
+  await post.getByRole('button', { name: 'Thread', exact: true }).press('Enter');
   const thread = page.locator('.chat-thread-pane');
   await expect(thread.locator('.chat-tasks')).toContainText('Its task is done.');
   await thread.locator('.chat-task').hover();

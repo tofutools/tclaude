@@ -73,6 +73,9 @@
 /* A post's own buttons are in its menu. They stay there for a screen reader and
    the keyboard, which cannot touch and hold. */
 :root[data-layout="phone"] .phone-chat .chat-post-foot:not(:has(.chat-thread-chip)) { min-height: 0; margin: 0; }
+:root[data-layout="phone"] .phone-chat .chat-post-sending .chat-post-foot { position: absolute; top: 0; right: var(--phone-gutter); min-height: var(--phone-tap); }
+:root[data-layout="phone"] .phone-chat .chat-post-sending:has(.ui-error) .chat-post-foot { position: static; }
+:root[data-layout="phone"] .phone-chat .chat-sending .ui-btn { height: 36px; padding-inline: 14px; }
 :root[data-layout="phone"] .phone-chat .chat-post-tools:not(:focus-within) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* An agent that is offline, and what waits for it: over a direct message, at
@@ -101,6 +104,8 @@
 
 /* Waiting for you */
 :root[data-layout="phone"] .phone-chat .chat-waiting { padding: 12px; }
+:root[data-layout="phone"] .phone-chat .chat-confirm-tick { padding: 14px; margin: -8px -14px -8px -14px; }
+:root[data-layout="phone"] .phone-chat .chat-threads .chat-confirm-tick { margin: 0 0 0 -14px; }
 
 /* A question of the chat in Now (js/phone-chat-now.js) */
 :root[data-layout="phone"] .phone-chat-question { display: block; width: 100%; padding: 0; background: none; border: 0; color: var(--ui-text); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }

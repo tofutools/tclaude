@@ -150,7 +150,9 @@ Invites, Profiles and Audit pages. A restricted peer refuses the views it did
 not grant, so its 403s are allowed, and only under `--peer`.
 
 The tests use `@playwright/test` with the system Chrome (`channel: 'chrome'`),
-so nothing is downloaded. Set `SANDBOX_CHROME` to use another binary. The
+so nothing is downloaded. Set `SANDBOX_CHROME` to use another binary, or `SANDBOX_ENGINE` to
+`webkit` or `firefox` once `npx playwright install` has got that; on GitHub a run by hand of the
+chat's tests has a choice for it (`-f engine=webkit`), and keeps its pictures. The
 package is kept out of `go.mod` and runs on demand only, but for the chat's tests: those
 also run on GitHub for a pull request that changes the chat, or by hand for any branch
 (`.github/workflows/chat-browser-tests.yml`), and block no merge. Under an agent sandbox
