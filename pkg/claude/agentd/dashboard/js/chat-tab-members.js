@@ -82,17 +82,14 @@ export function membersShown(members, agents, query) {
 }
 
 // adminItem makes the agent an admin of channel, or no longer one: null where there are no
-// admins, and for whoever is not in the channel. short leaves the channel's name to where
-// it stands.
-export function adminItem({ channel, id, name, members, actions, short = false }) {
+// admins, and for whoever is not in the channel.
+export function adminItem({ channel, id, name, members, actions }) {
   if (!channel || channel.kind !== 'topic' || channel.read_only || !members.some((member) => member.id === id && !member.byRole)) return null;
   const is = !!channel.admins?.includes(id);
-  const label = is ? 'Remove as admin' : 'Make admin';
-  const full = `${label} of ${channel.name}`;
-  return { key: 'admin', label: short ? label : full, title: full, run: () => actions.setAdmin(channel, { id, name }, !is) };
+  return { key: 'admin', label: `${is ? 'Remove as admin' : 'Make admin'} of ${channel.name}`, run: () => actions.setAdmin(channel, { id, name }, !is) };
 }
 
-// agentItems are what one can do with an agent, in the panel and on its card. main is the
+// agentItems are what one can do with an agent, on its card. main is the
 // first of them: Groups' own Focus window where a window on the daemon's machine is of
 // use, else the terminal in the page. group is where it is shown, admin its adminItem.
 export function agentItems({ agent, id, name, group = '', actions, onOpen, admin = null, onTakeOut = null }) {
@@ -112,19 +109,18 @@ export function agentItems({ agent, id, name, group = '', actions, onOpen, admin
   ].filter(Boolean);
 }
 
-function Member({ member, group, box, limit, open, onToggle, onOpen, adminOf, onTakeOut, actions }) {
+// opensCard is what makes a button open an agent's card: the page's (chat-tab-card.js), or
+// onCard where that is a sheet.
+const opensCard = ({ id, name }, onCard) => ({ 'data-card': id, 'data-card-name': name, 'aria-haspopup': 'dialog', ...(onCard ? { onClick: () => onCard({ id, name }) } : { 'data-card-click': '' }) });
+
+function Member({ member, box, limit, onCard }) {
   const { id, name, role, agent, status } = member;
-  const act = (run) => () => { onToggle(); void run(); };
-  return html`<li class="chat-member"><button data-ui-exempt type="button" class="chat-member-row" aria-expanded=${open} data-card=${id} data-card-name=${name} onClick=${onToggle}>
+  return html`<li class="chat-member"><button data-ui-exempt type="button" class="chat-member-row" ...${opensCard(member, onCard)}>
       <${StatusDot} id=${id} said />
       <span class="chat-member-name"><strong>${name}</strong> ${member.steward && html`<span class="ui-tag chat-steward" title="In the channel for as long as it is the Steward">✦ Steward</span>`} <${Signs} id=${id} /><${HarnessLogo} id=${id} /> <small title=${id}>${shortAgentId(id)}</small>
         <small class="chat-member-does">${[runsOn(agent)?.model, role || (member.guest && 'guest'), status?.text || 'retired or deleted'].filter(Boolean).join(' · ')}</small></span>
       <${MailboxCount} box=${box} limit=${limit} />
     </button>
-    ${open && html`<div class="chat-member-acts">
-      ${agentItems({ agent, id, name, group, actions, onOpen, admin: adminOf?.(member), onTakeOut: onTakeOut && (member.invited || member.steward) ? () => onTakeOut(member) : null }).filter((item) => !item.disabled)
-        .map((item) => html`<${Button} key=${item.key} size="sm" variant=${item.danger ? 'danger' : undefined} title=${item.title} onClick=${act(item.run)}>${item.label}<//>`)}
-    </div>`}
   </li>`;
 }
 
@@ -135,12 +131,12 @@ function invitedWhen({ invited_by: by, invited_at: at }) {
 }
 
 // Pending are those who are invited and have not answered.
-function Pending({ pending, agents, onTakeBack }) {
+function Pending({ pending, agents, onCard, onTakeBack }) {
   return html`<div class="chat-members-part"><h3 class="ui-eyebrow">Invited, no answer yet <small>${pending.length}</small></h3>
-    <ul>${pending.map((one) => html`<li key=${one.id} class="chat-member chat-member-pending" data-card=${one.id} data-card-name=${one.name}>
+    <ul>${pending.map((one) => html`<li key=${one.id} class="chat-member chat-member-pending"><button data-ui-exempt type="button" class="chat-member-row" ...${opensCard(one, onCard)}>
       <${StatusDot} id=${one.id} said />
       <span class="chat-member-name"><strong>${one.name}</strong> <small title=${one.id}>${shortAgentId(one.id)}</small>
-        <small class="chat-member-does">${[invitedWhen(one), agentStatus(agents.get(one.id))?.text].filter(Boolean).join(' · ')}</small></span>
+        <small class="chat-member-does">${[invitedWhen(one), agentStatus(agents.get(one.id))?.text].filter(Boolean).join(' · ')}</small></span></button>
       ${onTakeBack && html`<${Button} size="sm" aria-label=${`Take back the invitation of ${one.name}`} onClick=${() => onTakeBack(one)}>Take back<//>`}
     </li>`)}</ul></div>`;
 }
@@ -151,12 +147,11 @@ export function MembersButton({ writing }) {
 }
 
 // MembersList shows parts: [{ key, title, members }], the thread's before the
-// channel's, and a field that finds in them. group is the group whose rows "Show in
-// Groups" goes to, and onTakeOut takes one out who was invited. adminOf gives the channel's
-// members their adminItem. vacant says that the Steward is in and nobody has the seat. pending are the invited ones, whom onTakeBack no longer asks; with actions.agentMenu (a phone) the agent's menu is there instead.
-export function MembersList({ parts, pending = [], vacant = false, group, boxes, query, setQuery, onOpen, adminOf = null, onTakeOut = null, onTakeBack = null, actions }) {
+// channel's, and a field that finds in them. A row opens the agent's card, which has what one
+// can do with it (onCard on a phone). vacant says that the Steward is in and nobody has the
+// seat: onTakeOut is for that. pending are the invited ones, whom onTakeBack no longer asks.
+export function MembersList({ parts, pending = [], vacant = false, boxes, query, setQuery, onCard = null, onTakeOut = null, onTakeBack = null }) {
   const agents = useContext(AgentsContext);
-  const [open, setOpen] = useState('');
   const words = query.trim().toLowerCase().replace(/^@/, '');
   const asked = pending.filter(({ id, name }) => fits(words, id, name));
   const shown = parts.map((part) => ({ ...part, members: membersShown(part.members, agents, query) }));
@@ -166,11 +161,10 @@ export function MembersList({ parts, pending = [], vacant = false, group, boxes,
       ${vacant && !words && html`<p class="chat-manage-note chat-vacant">✦ The Steward is in this channel, but nobody is it now. ${onTakeOut && html`<${Button} size="sm" onClick=${() => onTakeOut({ steward: true })}>Take out<//>`}</p>`}
       ${shown.map((part) => html`<div class="chat-members-part" key=${part.key}>
         ${shown.length > 1 && html`<h3 class="ui-eyebrow">${part.title} <small>${part.members.length}</small></h3>`}
-        <ul>${part.members.map((member) => { const key = `${part.key} ${member.id}`; return html`<${Member} key=${member.id} member=${member} group=${group} box=${boxes.by[member.id]} limit=${boxes.limit}
-          open=${open === key} onToggle=${() => setOpen(open === key ? '' : key)} onOpen=${onOpen} adminOf=${part.key === 'channel' ? adminOf : null} onTakeOut=${part.key === 'channel' ? onTakeOut : null} actions=${actions} />`; })}</ul>
+        <ul>${part.members.map((member) => html`<${Member} key=${member.id} member=${member} box=${boxes.by[member.id]} limit=${boxes.limit} onCard=${onCard} />`)}</ul>
         ${!part.members.length && html`<p class="ui-empty chat-none">${query.trim() ? 'Nobody here goes by that.' : 'No agents here.'}</p>`}
       </div>`)}
-      ${asked.length > 0 && html`<${Pending} pending=${asked} agents=${agents} onTakeBack=${onTakeBack} />`}
+      ${asked.length > 0 && html`<${Pending} pending=${asked} agents=${agents} onCard=${onCard} onTakeBack=${onTakeBack} />`}
     </div>`;
 }
 

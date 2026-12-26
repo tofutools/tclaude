@@ -63,8 +63,9 @@ export const under = (element) => { const box = element.getBoundingClientRect();
 // cardEvents are the handlers for what holds all of the chat. open(element, { x, y }) says
 // whether there is a card. Text that was marked before the press keeps the browser's own
 // menu; a Mac marks the word under the pointer with the right-click itself.
-// menu(row, { x, y }) does the same for a post or a thread, where no card is.
-export function cardEvents(open, menu = () => false) {
+// menu(row, { x, y }) does the same for a post or a thread, where no card is. again(element)
+// says that a click is for the card that is open already.
+export function cardEvents(open, menu = () => false, again = () => false) {
   const clicked = (event) => event.target.closest?.('[data-card-click]');
   let before = null;
   return {
@@ -82,18 +83,18 @@ export function cardEvents(open, menu = () => false) {
     onClick: (event) => {
       const element = clicked(event);
       if (!element || marked() || event.defaultPrevented) return;
-      if (open(element, under(element))) event.preventDefault();
+      if (again(element) || open(element, under(element))) event.preventDefault();
     },
     onKeyDown: (event) => {
       if ((event.key !== 'Enter' && event.key !== ' ') || !event.target.matches?.('[data-card-click]')) return;
-      if (open(event.target, under(event.target))) event.preventDefault();
+      if (again(event.target) || open(event.target, under(event.target))) event.preventDefault();
     },
   };
 }
 
 // hoverEvents are those for the pointer that rests on an agent's picture or its name, not on
 // the rest of a row. rest(element, id, place) has the element whose card it is.
-const RESTS = '.chat-avatar[data-card], [data-card-click], .chat-member-name strong';
+const RESTS = '.chat-avatar[data-card], [data-card-click]:not(.chat-member-row), .chat-member-name strong';
 export function hoverEvents(rest, leave) {
   const agentAt = (event) => {
     const on = event.target.closest?.(RESTS);
@@ -252,7 +253,8 @@ function CardBody({ of, at, from, pinned = true, hold, onPin, snapshot, boxes, a
     if (why !== 'outside' && root.current?.contains(globalThis.document.activeElement)) giveBack();
     onClose();
   };
-  useDismissablePopover(root, true, close);
+  // The row of a member closes it itself, with a second click.
+  useDismissablePopover(() => [root.current, from?.matches?.('.chat-member-row') && from].filter(Boolean), true, close);
   const act = (item) => () => { if (!item.stays) close(); void item.run(); };
   // The entry that was used can be at the end of its way now, and a disabled one has no focus.
   useEffect(() => {
