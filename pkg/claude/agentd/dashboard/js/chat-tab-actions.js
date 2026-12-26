@@ -25,6 +25,12 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
   // membersAt rises with each change of members made here: in an open channel nothing
   // else tells of a guest.
   const membersAt = signal(0);
+  // archivedAt rises when a channel is archived or opened again here.
+  const archivedAt = signal(0);
+  const setArchived = async (channel, archived) => {
+    await api.editChannel(channel.id, { archived });
+    archivedAt.value += 1;
+  };
   const membership = async (run) => {
     try { await run(); } finally { membersAt.value += 1; }
   };
@@ -85,15 +91,16 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
       open(made.id);
     },
     membersAt,
+    archivedAt,
     async editChannel(channel, change) {
       await api.editChannel(channel.id, change);
       await state.refresh();
     },
     archive: (channel) => orToast(async () => {
-      await api.editChannel(channel.id, { archived: true });
-      undoable(`${channel.name} is archived. It can still be read.`, () => api.editChannel(channel.id, { archived: false }));
+      await setArchived(channel, true);
+      undoable(`${channel.name} is archived. It can still be read.`, () => setArchived(channel, false));
     }),
-    reopen: (channel) => orToast(() => api.editChannel(channel.id, { archived: false })),
+    reopen: (channel) => orToast(() => setArchived(channel, false)),
     // inviteAll throws when nobody could be invited, for the form to say.
     async inviteAll(channel, agents) {
       await membership(async () => {

@@ -6,6 +6,7 @@ import { h } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { AsyncLoadState } from './async-load-state.js';
+import { useMembers } from './chat-tab-members.js';
 import { canWrite, isDirect } from './chat-tab-model.js';
 import { groupMembers } from './message-access-dialog-model.js';
 import { RowMenu } from './row-menu.js';
@@ -61,7 +62,8 @@ function useForm(run, onDone) {
   return { busy, error, submit };
 }
 
-// useEdit is the form for a channel's name and description. Only what was changed is sent.
+// useEdit is the form for a channel's name and description. channel is as it was when the
+// form opened: only what was changed here is sent, and a change of others stays.
 export function useEdit({ channel, can, actions, onDone }) {
   const [name, setName] = useState(channel.name);
   const [description, setDescription] = useState(channel.description || '');
@@ -123,7 +125,8 @@ export function useInvite({ channel, actions, onDone }) {
   return { ...form, query, setQuery, picked, toggle, ready: picked.length > 0 };
 }
 
-export function InviteFields({ invite, channel, snapshot, members, findRef }) {
+export function InviteFields({ invite, channel, snapshot, actions, findRef }) {
+  const members = useMembers({ channel, snapshot, load: actions.members, at: actions.membersAt?.value });
   const { own, others } = invitable({ channel, snapshot, members, query: invite.query });
   const chosen = new Set(invite.picked.map(({ id }) => id));
   const shown = invite.query.trim() ? others : others.filter(({ id }, at) => at < OTHERS || chosen.has(id));
@@ -140,21 +143,22 @@ export function InviteFields({ invite, channel, snapshot, members, findRef }) {
 
 export const inviteText = (invite) => (invite.busy ? 'Inviting…' : invite.picked.length ? `Invite ${invite.picked.length}` : 'Invite');
 
-export function InviteDialog({ channel, snapshot, members, actions, onClose }) {
+export function InviteDialog({ channel, snapshot, actions, onClose }) {
   const first = useRef(null);
   const invite = useInvite({ channel, actions, onDone: onClose });
   return html`<${Dialog} id="chat-invite" dialogClass="cron-create-modal" title=${`Invite to ${channel.name}`} onClose=${onClose} onSubmitHotkey=${() => { if (invite.ready) void invite.submit(); }}
     busy=${invite.busy} dirty=${invite.ready} confirmDiscard=${shellConfirmDiscard} initialFocusRef=${first} error=${invite.error} cancel="Cancel"
     footer=${html`<${Button} variant="primary" disabled=${invite.busy || !invite.ready} busy=${invite.busy} onClick=${invite.submit}>${inviteText(invite)}<//>`}>
-    <${InviteFields} invite=${invite} channel=${channel} snapshot=${snapshot} members=${members} findRef=${first} />
+    <${InviteFields} invite=${invite} channel=${channel} snapshot=${snapshot} actions=${actions} findRef=${first} />
   <//>`;
 }
 
 const FIRST = 20;
 
 // ArchivedBlock is what is archived, folded at the end of the list. It is asked for when
-// it is opened, and again when the list has other channels than before.
-export function ArchivedBlock({ load, channels, row }) {
+// it is opened, and again when the list has other channels than before, or at rises
+// (actions.archivedAt): the list does not have those that the operator is not in.
+export function ArchivedBlock({ load, channels, row, at = 0 }) {
   const [open, setOpen] = useState(false);
   const [all, setAll] = useState(false);
   const [view, setView] = useState({ phase: 'loading', rows: [], error: null });
@@ -166,7 +170,7 @@ export function ArchivedBlock({ load, channels, row }) {
     load().then((rows) => { if (live) setView({ phase: 'ready', rows, error: null }); },
       (error) => { if (live) setView((now) => (now.phase === 'ready' ? now : { phase: 'error', rows: [], error })); });
     return () => { live = false; };
-  }, [open, has, again]);
+  }, [open, has, again, at]);
   const shown = view.rows.slice(0, all ? undefined : FIRST);
   return html`<div class="chat-archived">
     <button data-ui-exempt type="button" class="chat-archived-toggle" aria-expanded=${open} onClick=${() => setOpen(!open)}>

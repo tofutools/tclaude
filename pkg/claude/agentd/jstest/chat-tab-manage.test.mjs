@@ -71,7 +71,7 @@ test('archived channels are asked for when they are unfolded, and again when the
   let asked = 0;
   const load = async () => { asked += 1; return [{ id: 'ch_9', name: 'old', group: 'web' }]; };
   const row = (channel, hint) => harness.html`<a key=${channel.id}>${channel.name} ${hint}</a>`;
-  const view = (channels) => harness.html`<${ArchivedBlock} load=${load} channels=${channels} row=${row} />`;
+  const view = (channels, at = 0) => harness.html`<${ArchivedBlock} load=${load} at=${at} channels=${channels} row=${row} />`;
   const mounted = await harness.mount(view([topic]));
   await settle();
   assert.equal(asked, 0);
@@ -82,5 +82,8 @@ test('archived channels are asked for when they are unfolded, and again when the
   await mounted.rerender(view([topic, { id: 'ch_3' }]));
   await settle();
   assert.equal(asked, 2);
+  await mounted.rerender(view([topic, { id: 'ch_3' }], 1));
+  await settle();
+  assert.equal(asked, 3, 'one the operator is not in was opened again');
   await mounted.unmount();
 });

@@ -68,6 +68,10 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
   // In a direct message the one agent is said at the top: no button there.
   const about = (those, one = false) => ({ about: those.map(({ id }) => id), onMembers: () => showMembers(true), membersButton: !one && { open: !!members, count: those.filter(({ id }) => agents.has(id)).length, onClick: () => showMembers(!members) } });
   const can = allowedIn(opened, snapshot.value);
+  // A dialog keeps the channel it was opened for: Back opens another one under it.
+  const [managing, setManaging] = useState(null);
+  const manage = (what) => setManaging({ what, channel: opened });
+  const closeManaging = () => setManaging(null);
   const closeThread = () => state.show({ channel });
   const onKeyDown = (event) => {
     // One that ends a composition, or closes a viewer over the page, is not for
@@ -89,21 +93,21 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
   return html`<${AgentsContext.Provider} value=${agents}><div class="chat-tab" data-members=${members && feed ? 'on' : null} data-view=${thread ? 'thread' : channel ? 'channel' : onWaiting ? 'waiting' : onSearching ? 'search' : onThreads ? 'threads' : 'list'} onKeyDown=${onKeyDown}>
     <${ChannelList} list=${state.list.value} current=${channel || state.page.value} waiting=${snapshot.value?.chat?.waiting || 0} online=${online} boxes=${boxes} hrefOf=${(id) => toPath(chatLocation(id))}
       onOpen=${(id) => state.show({ channel: id })} onWaiting=${() => state.show({ page: CHAT_WAITING })} onThreads=${() => toThreads()} onNewDirect=${() => setMaking('direct')} onNewChannel=${() => setMaking('channel')} onRetry=${state.retry}
-      along=${state.along.value} onAlong=${state.setAlong} onJoin=${actions.join} finder=${finder} lately=${lately} snapshot=${snapshot.value} archived=${actions.archived} onSearch=${(q, messages) => toSearch(searchItem({ q, messages }))} />
+      along=${state.along.value} onAlong=${state.setAlong} onJoin=${actions.join} finder=${finder} lately=${lately} snapshot=${snapshot.value} archived=${actions.archived} archivedAt=${actions.archivedAt?.value} onSearch=${(q, messages) => toSearch(searchItem({ q, messages }))} />
     ${feed ? html`<${ChannelPane} key=${ownKey(opened) || channel} channel=${opened} online=${online} feed=${feed} fresh=${state.fresh.value} focus=${thread ? null : state.focus.value} via=${state.via.value?.page} onResults=${() => state.toResults()} onThreads=${toThreads} snapshot=${snapshot.value} openThread=${thread}
-      onThread=${(post) => state.show({ channel, thread: post === thread ? '' : post })} onBack=${state.leave} onRetry=${state.retry} onManage=${setMaking} writing=${{ ...writing, ...about(inChannel, isDirect(opened) && !opened.along) }} />`
+      onThread=${(post) => state.show({ channel, thread: post === thread ? '' : post })} onBack=${state.leave} onRetry=${state.retry} onManage=${manage} writing=${{ ...writing, ...about(inChannel, isDirect(opened) && !opened.along) }} />`
       : onWaiting ? html`<${WaitingPane} waiting=${state.waiting.value} picks=${writing.picks} onOpen=${(id, post) => state.show({ channel: id, thread: post })} onBack=${state.leave} onRetry=${state.retry} />`
       : onSearching ? html`<${SearchPane} search=${state.search} snapshot=${snapshot.value} channels=${everywhere(state.list.value.channels, finder?.channels.value)} onSearch=${toSearch} onOpen=${state.show} onBack=${state.leave} />`
       : onThreads ? html`<${ThreadsPane} threads=${state.threads} channels=${state.list.value.channels} places=${everywhere(state.list.value.channels, finder?.channels.value)} onShow=${toThreads} onOpen=${state.show} onBack=${state.leave} />`
       : html`<div class="chat-pane chat-channel-pane">${state.list.value.channels.length > 0 && html`<p class="ui-empty chat-none">Pick a channel in the list.</p>`}</div>`}
     ${threadFeed && html`<${ThreadPane} key=${thread} via=${state.via.value?.page} onResults=${() => state.toResults()} along=${opened?.along || ''} feed=${threadFeed} fresh=${state.threadFresh.value} focus=${state.focus.value} onClose=${closeThread} onRetry=${state.retry} writing=${{ ...writing, ...about(inThread) }} />`}
-    ${members && feed && html`<${MembersPanel} key=${`${channel} ${thread}`} group=${opened?.group || ''} boxes=${boxes} focusNow=${members === 'asked'} onFocused=${() => setMembers(true)} actions=${actions} onInvite=${can.invite ? () => setMaking('invite') : null} onTakeOut=${can.invite ? (member) => actions.takeOut(opened, member) : null} onClose=${hideMembers} onOpen=${(id) => state.show({ channel: id })}
+    ${members && feed && html`<${MembersPanel} key=${`${channel} ${thread}`} group=${opened?.group || ''} boxes=${boxes} focusNow=${members === 'asked'} onFocused=${() => setMembers(true)} actions=${actions} onInvite=${can.invite ? () => manage('invite') : null} onTakeOut=${can.invite ? (member) => actions.takeOut(opened, member) : null} onClose=${hideMembers} onOpen=${(id) => state.show({ channel: id })}
       parts=${[...(thread ? [{ key: 'thread', title: 'In this thread', members: inThread }] : []), { key: 'channel', title: 'In the channel', members: everInChannel }]} />`}
     ${making === 'direct' && html`<${AgentPickerDialog} descriptor=${{ title: 'New direct message' }} snapshot=${snapshot.value} onClose=${() => setMaking('')}
       onChoose=${(agent) => { setMaking(''); state.show({ channel: directAddress(agent) }); }} />`}
     ${making === 'channel' && html`<${NewChannelDialog} snapshot=${snapshot.value} group=${opened?.group} onCreate=${actions.createChannel} onClose=${() => setMaking('')} />`}
-    ${making === 'edit' && can.edit && html`<${EditChannelDialog} channel=${opened} snapshot=${snapshot.value} actions=${actions} onClose=${() => setMaking('')} />`}
-    ${making === 'invite' && can.invite && html`<${InviteDialog} channel=${opened} snapshot=${snapshot.value} members=${inChannel} actions=${actions} onClose=${() => setMaking('')} />`}
+    ${managing?.what === 'edit' && html`<${EditChannelDialog} channel=${managing.channel} snapshot=${snapshot.value} actions=${actions} onClose=${closeManaging} />`}
+    ${managing?.what === 'invite' && html`<${InviteDialog} channel=${managing.channel} snapshot=${snapshot.value} actions=${actions} onClose=${closeManaging} />`}
   </div><//>`;
 }
 

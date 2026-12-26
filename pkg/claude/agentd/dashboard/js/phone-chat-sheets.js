@@ -119,10 +119,9 @@ function EditChannelSheet({ channel, snapshot, actions, close }) {
 
 // Nothing takes the focus here: the keyboard would cover the agents.
 function InviteSheet({ channel, snapshot, actions, close }) {
-  const members = useMembers({ channel, snapshot: snapshot.value, load: actions.members, at: actions.membersAt?.value });
   const invite = useInvite({ channel, actions, onDone: close });
   return html`<${FormSheet} title=${`Invite to ${channel.name}`} form=${invite} dirty=${invite.ready} what="this choice" save=${inviteText(invite)} close=${close}>
-    <${InviteFields} invite=${invite} channel=${channel} snapshot=${snapshot.value} members=${members} /><//>`;
+    <${InviteFields} invite=${invite} channel=${channel} snapshot=${snapshot.value} actions=${actions} /><//>`;
 }
 
 // ChannelSheet is what a channel is, and who is in it with what they do. posts are the
