@@ -138,7 +138,7 @@ test('Copilot member harness line shows native credits with subscription value',
 
 test('activity status hides app-server provenance but keeps meaningful details', async (t) => {
   const harness = await createPreactHarness(t);
-  const { statusInfo } = await harness.importDashboardModule('js/groups-member-table.js');
+  const { statusInfo } = await harness.importDashboardModule('js/agent-status.js');
 
   const idle = statusInfo({ status: 'idle', status_detail: 'app-server snapshot' }, true);
   assert.equal(idle.status, 'idle');

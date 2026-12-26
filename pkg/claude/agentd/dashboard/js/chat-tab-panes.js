@@ -8,6 +8,8 @@ import { ChannelMark } from './chat-tab-list.js';
 import { Composer } from './chat-tab-composer.js';
 import { PostList, PostRow, ThreadStatus } from './chat-tab-posts.js';
 import { alongText, canWrite, directWith, isDirect, newsInThreads, OPERATOR, ownKey, waitsForYou } from './chat-tab-model.js';
+import { Activity, agentStatus } from './chat-tab-agents.js';
+import { MembersButton } from './chat-tab-members.js';
 import { MailboxHead } from './chat-tab-mailboxes.js';
 import { StartDirect } from './chat-tab-offline.js';
 import { Button } from './ui-components.js';
@@ -26,7 +28,7 @@ function FeedState({ feed, label, onRetry }) {
 export function channelFacts(channel, snapshot) {
   if (isDirect(channel)) {
     const other = (snapshot?.agents || []).find((agent) => agent.agent_id === directWith(channel.address));
-    return !directWith(channel.address) ? 'direct message between two agents · reading along' : `direct message${other?.online ? '' : ' · offline'}`;
+    return !directWith(channel.address) ? 'direct message between two agents · reading along' : `direct message · ${agentStatus(other)?.text || 'offline'}`;
   }
   const group = (snapshot?.groups || []).find((entry) => entry.name === channel.group);
   const members = group?.members?.length;
@@ -59,7 +61,7 @@ function Bottom({ channel, thread = '', placeholder, writing, endRef }) {
     return text.trim() && html`<div class="chat-unsent">${channel.along ? 'Not sent' : 'Not confirmed'}: <span>${text}</span></div>`;
   };
   if (channel.along && !channel.read_only) {
-    return html`<div class="chat-read-only chat-reads-along"><span>👁 ${thread ? 'You are reading along.' : alongText(channel)}${unsent()}</span>
+    return html`${writing.about && html`<div class="chat-below"><${Activity} about=${writing.about} onMembers=${writing.onMembers} /></div>`}<div class="chat-read-only chat-reads-along"><span>👁 ${thread ? 'You are reading along.' : alongText(channel)}${unsent()}</span>
       ${!thread && channel.along !== 'direct' && html`<${Button} size="sm" onClick=${() => writing.actions.join(channel)}>Join<//>`}</div>`;
   }
   if (!canWrite(channel)) {
@@ -79,7 +81,8 @@ export function ChannelPane({ channel, feed, fresh, snapshot, openThread, onThre
         ${canWrite(channel) && isDirect(channel) && writing.offline && html`<${StartDirect} at=${ownKey(channel)} offline=${writing.offline} />`}
         ${isDirect(channel) && writing.mailbox && html`<${MailboxHead} box=${writing.mailbox} limit=${writing.limit} />`}
         <${ThreadNews} channel=${channel} openThread=${openThread} onThread=${onThread} actions=${writing.actions} />
-        ${canWrite(channel) && !isDirect(channel) && html`<${Button} size="sm" class="chat-leave" onClick=${() => writing.actions.leave(channel)}>Leave<//>`}`}
+        ${canWrite(channel) && !isDirect(channel) && html`<${Button} size="sm" class="chat-leave" onClick=${() => writing.actions.leave(channel)}>Leave<//>`}
+        <${MembersButton} writing=${writing} />`}
     </div>
     ${channel?.description && html`<p class="chat-description">${channel.description}</p>`}
     <${FeedState} feed=${feed} label="Posts" onRetry=${onRetry} />
@@ -107,6 +110,7 @@ export function ThreadPane({ feed, fresh = null, along, onClose, onRetry, writin
       <h2 class="chat-title">Thread</h2>
       ${first?.state && html`<${ThreadStatus} thread=${first.state} />`}
       ${mine && first?.state && html`<${Button} size="sm" variant=${done ? '' : 'success'} class="chat-done" onClick=${() => mine.actions.setDone(first.id, !done)}>${done ? 'Reopen' : '✓ Mark done'}<//>`}
+      <${MembersButton} writing=${writing} />
       <${Button} size="sm" class="chat-close" onClick=${onClose} aria-label="Close the thread" title="Close the thread (Esc)">✕<//>
     </div>
     <${FeedState} feed=${feed} label="Thread" onRetry=${onRetry} />

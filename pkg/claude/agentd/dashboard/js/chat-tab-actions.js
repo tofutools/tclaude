@@ -61,6 +61,21 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
       if (state.open.peek().channel === channel.id) state.leave();
       notify(`You left ${channel.name}. “Reading along” still shows it, and you can join again there.`);
     }),
+    everything: api.everything,
+    retired: api.retired,
+    members: api.members,
+    startNow: (agent) => orToast(() => actions.start(agent)),
+    terminal: (agent, group) => orToast(async () => (await import('./terminals-tab.js')).openWebWindowPane(agent.agent_id, agent.title, { harness: agent.state?.harness || '', group })),
+    // showInGroups goes to the agent's row there.
+    showInGroups: (agent, group) => orToast(async () => {
+      const [{ findAgentRoute }, { jumpToAgent }] = await Promise.all([import('./agent-route.js'), import('./cross-links.js')]);
+      await findAgentRoute(agent.agent_id);
+      jumpToAgent({ group: agent.groups?.includes(group) ? group : agent.groups?.[0] || '', node: '', id: agent.agent_id });
+    }),
+    copyId: (id) => orToast(async () => {
+      const { writeClipboard } = await import('./insecure-origin.js');
+      if (await writeClipboard(id)) notify(`Copied ${id}`); else notify('The clipboard is not available here.', true);
+    }),
     readAll: (channel) => orToast(() => state.readAll(channel)),
     markUnread: (post) => orToast(() => state.unread(post)),
     // start starts an agent as the rest of the dashboard does. It answers false when

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  authorLook, canDelete, canEdit, mentionChoices, mentionQuery, putMention, channelTree, chatLocation, firstChannel, mentionParts, takePosts, postTitle, threadStatus, timeline, waitedFor, waitsForYou,
+  authorLook, canDelete, canEdit, mentionChoices, mentionQuery, putMention, channelTree, chatLocation, firstChannel, jumpIn, jumpIndex, mentionParts, takePosts, postTitle, threadStatus, timeline, waitedFor, waitsForYou,
 } from '../dashboard/js/chat-tab-model.js';
 
 const post = (seq, extra = {}) => ({
@@ -120,4 +120,24 @@ test('the line "New" is above the first post of somebody else, not above a notic
   assert.ok(!kinds(6).includes('new'));
   assert.ok(!kinds(1, 4).includes('new'), 'what came after that is not new');
   assert.equal(timeline(posts, { fresh: { after: 5, upTo: 6 } }).at(-1).follows, false, 'the first new post says who wrote it');
+});
+
+test('the field over the list finds everything by name, id, group and role', () => {
+  const direct = (id, name, extra) => ({ id, kind: 'direct', address: extra?.along ? id : `dm:${name}`, name, ...extra });
+  const index = jumpIndex({
+    channels: [{ id: 'ch_1', kind: 'main', group: 'web', name: 'web' }, { id: 'ch_2', kind: 'topic', group: 'web', name: 'bugs', description: 'What annoys' },
+      { id: 'ch_3', kind: 'topic', group: 'web', name: 'annex', private: true, along: 'private' }, { id: 'ch_4', kind: 'topic', group: 'web', name: 'old', read_only: true },
+      { ...direct('dm_1', 'ann'), address: 'dm:agt_a1' }, direct('dm_2', 'ann, bob', { along: 'direct' })],
+    agents: [{ agent_id: 'agt_a1', title: 'ann', groups: ['web'] }, { agent_id: 'agt_b2c3', title: 'bob', groups: ['data'] }],
+    groups: [{ name: 'data', members: [{ agent_id: 'agt_b2c3', role: 'reviewer' }] }],
+    gone: [{ agent_id: 'agt_z', title: 'anna' }],
+  });
+  const find = (words) => jumpIn(index, words).map(({ name, hint, channel }) => [name, hint, channel.id]);
+  assert.deepEqual(find('ann'), [['ann', 'web', 'dm_1'], ['annex', 'web · private, you are not in it', 'ch_3'], ['ann and bob', 'between agents', 'dm_2'], ['anna', 'retired', 'dm:agt_z'], ['bugs', 'web', 'ch_2']]);
+  assert.deepEqual(find('agt_b2'), [['bob', 'data, reviewer', 'dm:agt_b2c3']]);
+  assert.deepEqual(find('b2c3'), find('agt_b2'));
+  assert.deepEqual(find('review'), find('agt_b2'));
+  assert.deepEqual(find('old'), [['old', 'web · archived', 'ch_4']]);
+  assert.deepEqual(find('ch_4'), find('old'));
+  assert.deepEqual(find('zz'), []);
 });
