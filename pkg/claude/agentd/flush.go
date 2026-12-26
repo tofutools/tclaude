@@ -340,6 +340,10 @@ func deliverNotice(convID string, msgs []*db.AgentMessage, gap bool, send flushS
 	if commandInputConv(last.ToConv) {
 		consumed = false
 	}
+	told := func() {}
+	if !commandInputConv(last.ToConv) && !noticeInOrder(last) && !noticeStandingOrder(last) {
+		nudge, told = withReactionNews(convID, nudge)
+	}
 	var before *db.AgentNotice
 	if gap {
 		before, _ = db.LastAgentNotice(convID)
@@ -357,6 +361,7 @@ func deliverNotice(convID string, msgs []*db.AgentMessage, gap bool, send flushS
 			"attempt", last.NudgeAttempts+1, "retry_in", nudgeRetryDelay(last.NudgeAttempts+1))
 		return 0
 	}
+	told()
 	delivered := 0
 	for _, c := range claims {
 		stamped, err := db.CompleteAgentMessageNudgeState(c.m.ID, c.token, time.Now(), consumed)
