@@ -208,6 +208,7 @@ export function Card(props) {
 }
 
 function CardBody({ of, at, from, snapshot, boxes, actions, current, onClose, onOpen, onThreads, onManage, onMute, you, folds = null, members = [], onTakeOut }) {
+  const moved = folds?.changes.value;
   const moves = !of.agent && !of.you && folds ? folds.moves(of) : [];
   const root = useRef(null);
   const [place, setPlace] = useState(null);
@@ -228,7 +229,12 @@ function CardBody({ of, at, from, snapshot, boxes, actions, current, onClose, on
     onClose();
   };
   useDismissablePopover(root, true, close);
-  const act = (item) => () => { close(); void item.run(); };
+  const act = (item) => () => { if (!item.stays) close(); void item.run(); };
+  // The entry that was used can be at the end of its way now, and a disabled one has no focus.
+  useEffect(() => {
+    const { activeElement, body } = globalThis.document;
+    if (activeElement === body || activeElement?.disabled) (root.current?.querySelector('[data-stays]:not(:disabled)') || root.current)?.focus({ preventScroll: true });
+  }, [moved]);
   const onGroup = (group) => { close(); void (of.agent ? actions.showInGroups({ agent_id: of.agent.id, groups: [group] }, group) : actions.showGroup(group)); };
   const items = of.agent ? agentItems({ ...of.agent, agent: agentsById(snapshot).get(of.agent.id), group: current?.group, actions, onOpen, admin: adminItem({ ...of.agent, channel: current, members, actions }), onTakeOut }) : [];
   if (of.agent) items.push(...muteItems({ channel: of.direct, actions, what: 'your messages', onMute: () => onManage('mute') }));
@@ -242,6 +248,6 @@ function CardBody({ of, at, from, snapshot, boxes, actions, current, onClose, on
         main=${main && html`<${Button} variant="primary" class="chat-card-main" disabled=${main.disabled} onClick=${act(main)}>${main.icon ? `${main.icon} ` : ''}${main.label}<//>`} />`
       : of.you ? html`<${OperatorDetails} />` : of.group ? html`<h2 class="chat-card-name">${of.group}</h2>` : html`<${ChannelDetails} channel=${of.channel} actions=${actions} onGroup=${onGroup} />`}
     <${Menu} size="sm" class="chat-card-menu">${parts.filter((part) => part.length).map((part, index) => html`${index > 0 && html`<${MenuSep} />`}
-      ${part.map((item) => html`<${MenuItem} key=${item.key || item.label} danger=${item.danger} disabled=${item.disabled} title=${item.title} onClick=${act(item)}>${item.label}${item.count > 0 && html` <span class="ui-badge ui-badge-warn">${item.count}</span>`}<//>`)}`)}<//>
+      ${part.map((item) => html`<${MenuItem} key=${item.key || item.label} data-stays=${item.stays ? '' : null} danger=${item.danger} disabled=${item.disabled} title=${item.title} onClick=${act(item)}>${item.label}${item.count > 0 && html` <span class="ui-badge ui-badge-warn">${item.count}</span>`}<//>`)}`)}<//>
   </div>`;
 }

@@ -66,14 +66,15 @@ export function moveBeside(of, anchor, before, { roots, groups, prefs }) {
   setGroupOrderPref(insertGroupBeside(names, of.group ?? of.channel.group, anchor, before), prefs, prefs.getItem(SYNC) === '0' ? OWN_ORDER : GROUP_ORDER_KEY);
 }
 
-// moveItems are the entries of a row's menu. move(of, anchor, before) does it.
+// moveItems are the entries of a row's menu, which stays open for more steps (stays).
+// move(of, anchor, before) does it.
 export function moveItems(of, roots, move) {
   const names = besides(roots, of);
   if (names.length < 2) return [];
   const at = names.indexOf(isTopic(of) ? of.channel.id : of.group ?? of.channel.group);
   return [
-    { key: 'up', label: 'Move up', disabled: at === 0, run: () => move(of, names[at - 1], true) },
-    { key: 'down', label: 'Move down', disabled: at === names.length - 1, run: () => move(of, names[at + 1], false) },
+    { key: 'up', label: 'Move up', stays: true, disabled: at === 0, run: () => move(of, names[at - 1], true) },
+    { key: 'down', label: 'Move down', stays: true, disabled: at === names.length - 1, run: () => move(of, names[at + 1], false) },
   ];
 }
 
@@ -116,6 +117,8 @@ export function useListDrag({ rows, roots, folds }) {
       event.dataTransfer.setData(TYPE, from.key);
       event.dataTransfer.effectAllowed = 'all'; // it is a link too, which can go elsewhere
       setDragged(from.key);
+      // Heard there also when the row has gone from the list meanwhile.
+      event.target.addEventListener('dragend', end, { once: true });
     },
     onDragOver: (event) => {
       if (!row) return;
@@ -134,7 +137,6 @@ export function useListDrag({ rows, roots, folds }) {
       folds.move(ofRow(row), to.anchor, to.before);
       end();
     },
-    onDragEnd: end,
   };
   const look = ({ key }) => ({ class: `chat-tree-row${key === dragged ? ' chat-dragged' : ''}${drop?.key === key ? ` chat-drop-${drop.before ? 'before' : 'after'}` : ''}`, 'data-row': key });
   return { on, look };

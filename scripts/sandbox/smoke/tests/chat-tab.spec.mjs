@@ -1231,26 +1231,26 @@ test('channels and groups are moved by dragging and from the menu, and keep thei
   await expect.poll(() => isBefore('releases', 'design')).toBe(true);
   await expect(channel(page, 'webshop')).toHaveAttribute('aria-current', 'page');
 
+  // The menu stays for more steps, and the row has the focus after it.
+  const item = (name) => page.getByRole('menuitem', { name });
   await channel(page, 'releases').click({ button: 'right' });
-  for (let i = 0; i < 20 && !await isBefore('design', 'releases'); i += 1) {
-    if (!await page.locator('.chat-card').count()) await channel(page, 'releases').click({ button: 'right' });
-    await page.getByRole('menuitem', { name: 'Move down' }).click();
-    await expect(page.locator('.chat-card')).toHaveCount(0);
-  }
+  for (let i = 0; i < 20 && !await isBefore('design', 'releases'); i += 1) await item('Move down').click();
   expect(await isBefore('design', 'releases')).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(channel(page, 'releases')).toBeFocused();
 
   // A group's menu moves the group, for the Groups tab too, and it is so after a reload.
   await channel(page, 'webshop').click({ button: 'right' });
-  const [way, back] = await page.getByRole('menuitem', { name: 'Move down' }).isEnabled() ? ['Move down', 'Move up'] : ['Move up', 'Move down'];
+  const [way, back] = await item('Move down').isEnabled() ? ['Move down', 'Move up'] : ['Move up', 'Move down'];
   const was = await names();
   const saved = page.waitForResponse((answer) => /dashboard\/prefs/.test(answer.url()) && (answer.request().postData() || '').includes('tclaude.dash.groupOrder'));
-  await page.getByRole('menuitem', { name: way }).click();
+  await item(way).click();
   await expect.poll(async () => (await names()).join()).not.toBe(was.join());
   await saved;
   const now = await names();
   await page.reload();
   await expect.poll(async () => (await names()).join()).toBe(now.join());
   await channel(page, 'webshop').click({ button: 'right' });
-  await page.getByRole('menuitem', { name: back }).click();
+  await item(back).click();
   await expect.poll(async () => (await names()).join()).toBe(was.join());
 });

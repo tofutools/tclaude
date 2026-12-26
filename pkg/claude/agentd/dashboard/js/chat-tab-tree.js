@@ -112,24 +112,26 @@ export function createFolds({ prefs = dashPrefs, doc = globalThis.document, Chan
   };
   const took = () => { changed(); if (synced()) redraw(); };
   const refresh = async () => { if (await prefs.refreshAll?.(matters)) took(); };
-  // What the list shows (useGroupTree), and all groups there are.
-  let shows = { roots: [], groups: [] };
+  // What the list is made of (useGroupTree), and all groups there are. Its rows are made
+  // anew for each move: a menu can be ahead of the list.
+  let shown = { of: {}, groups: [] };
+  const roots = () => groupNodes({ ...shown.of, prefs });
   const move = (of, anchor, before) => {
-    moveBeside(of, anchor, before, { ...shows, prefs });
+    moveBeside(of, anchor, before, { roots: roots(), groups: shown.groups, prefs });
     took();
   };
   return {
     changes,
     synced,
     isOpen,
-    shows(roots, groups) { shows = { roots, groups }; },
+    shows(of, groups) { shown = { of, groups }; },
     // move puts a group or channel ({ group } or { channel }) beside another one, and
     // moves are the entries of its menu that do it.
     move,
-    moves: (of) => moveItems(of, shows.roots, move),
+    moves: (of) => moveItems(of, roots(), move),
     nodeOf(group) {
       const find = (nodes) => { for (const node of nodes) { const found = node.group === group ? node : find(node.children); if (found) return found; } return null; };
-      return find(shows.roots);
+      return find(roots());
     },
     setOpen(node, open) {
       if (!synced() || !node.group) prefs.mergeItem(OWN_FOLDS, { [node.group]: open });
@@ -195,7 +197,7 @@ export function useGroupTree({ channels, mutes, snapshot, folds, prefs, current 
   const groups = useMemo(() => distributePendingToGroups(snapshot?.groups || [], snapshot?.pending || []).groups, [snapshot?.groups, snapshot?.pending]);
   const order = orderNow(prefs);
   const roots = useMemo(() => groupNodes({ channels, groups, mutes, prefs }), [channels, groups, mutes, order]);
-  folds.shows(roots, snapshot?.groups || []);
+  folds.shows({ channels, groups, mutes }, snapshot?.groups || []);
   return { roots, some: roots.some(foldable), trees: roots.map((root) => ({ key: root.group, rows: treeRows(root, { isOpen: folds.isOpen, current }) })) };
 }
 

@@ -16,7 +16,7 @@ async function list(t, prefs = memory(), has = channels) {
   const { dropFor } = await harness.importDashboardModule('js/chat-tab-order.js');
   let redrawn = 0;
   const folds = createFolds({ prefs, Channel: null, redraw: () => { redrawn += 1; } });
-  const roots = () => { const now = groupNodes({ channels: has, groups, prefs }); folds.shows(now, groups); return now; };
+  const roots = () => { const now = groupNodes({ channels: has, groups, prefs }); folds.shows({ channels: has, groups }, groups); return now; };
   roots();
   const rows = () => roots().flatMap((root) => treeRows(root, { isOpen: () => true }));
   const names = () => rows().map(({ node, channel }) => channel?.name || node.group).join(' ');

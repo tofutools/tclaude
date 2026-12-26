@@ -20,16 +20,17 @@ const html = htm.bind(h);
 // What a button says where the menu's words are too long for one.
 const SHORT = { edit: '✎ Edit', invite: '＋ Add', spawn: 'Spawn agent…', archive: 'Archive', threads: '☰ Threads' };
 const pairs = (items) => items.flatMap((item, at) => (at % 2 ? [] : [items.slice(at, at + 2)]));
-// These have too many words for half a row: they come last, each alone.
-const ALONE = ['admin', 'unmute', 'mute'];
+// These come last, each alone: most have too many words for half a row.
+const ALONE = ['admin', 'unmute', 'mute', 'leave'];
 const MOVES = ['up', 'down'];
 const rows = (items) => [...pairs(items.filter(({ key }) => ![...ALONE, ...MOVES].includes(key))), ...pairs(items.filter(({ key }) => MOVES.includes(key))), ...items.filter(({ key }) => ALONE.includes(key)).map((item) => [item])];
 
 function CardSheet({ of, snapshot, boxes, actions, current, members = [], onOpen, onThreads, you, folds, close }) {
   // What opens a sheet of its own takes this one's place, for Back's sake.
   const button = (item, first) => ({ key: item.key || item.label, label: item.count > 0 ? `${item.label} · ${item.count}` : SHORT[item.key] || item.label, tone: first ? 'pri' : item.danger || item.key === 'leave' ? 'no' : undefined, disabled: item.disabled,
-    onClick: () => { if (!item.opens) close(); void item.run(); } });
+    onClick: () => { if (!item.opens && !item.stays) close(); void item.run(); } });
   const { agent, channel } = of;
+  void folds?.changes.value; // the moves in it
   const leave = (run) => { close(); void run(); };
   let items;
   if (agent) {

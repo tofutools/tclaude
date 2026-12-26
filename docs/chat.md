@@ -776,7 +776,7 @@ new question is both, and counts once.
   which group it stands is changed in the Groups tab. Channels are dragged too, within their
   group; the Groups tab does not show them, so their order is always the list's own. **Move
   up** and **Move down** are in the menu of a right-click on a row, and on the phone in the
-  sheet of a row that is held.
+  sheet of a row that is held; both stay open for more steps.
 - **Reading along**, at the bottom of the list, also shows what you are not in: direct
   messages between agents, private channels, and channels you left. It is only to read,
   never bold and without a number, and **Join** puts a channel in your list. The agents
