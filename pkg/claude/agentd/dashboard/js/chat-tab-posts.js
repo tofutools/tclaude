@@ -96,6 +96,9 @@ function EditPost({ post, writing, onClose }) {
   </div>`;
 }
 
+// Tool is one of a post's buttons: its words, or where there is little room its sign.
+const Tool = ({ words, sign, title = words, ...rest }) => html`<${Button} size="sm" aria-label=${words} title=${title} ...${rest}><span class="chat-tool-words" data-sign=${sign}>${words}</span><//>`;
+
 // PostRow is one post. writing ({ people, actions }) is there where the
 // operator can write. found marks it for a moment. news are the channel's threads with answers for the operator.
 export function PostRow({ post, follows = false, onThread = null, threadOpen = false, writing = null, news = null, found = false }) {
@@ -121,23 +124,24 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
       ${!post.thread && html`<${TaskLines} post=${post} actions=${writing?.actions} full=${!onThread} />`}
       <${Proposed} thread=${post.state} id=${post.id} actions=${writing?.actions} />
       ${!post.deleted_at && html`<${Reactions} post=${post} reactions=${writing?.reactions} />`}
-      ${onThread && isThread(post.state) && html`<button data-ui-exempt type="button" class="chat-thread-chip" aria-expanded=${threadOpen}
-        data-waits=${threadStatus(post.state).kind === 'you' ? 'you' : null} onClick=${() => onThread(post.id)}>
-        <span class="chat-thread-count">${!replies && waitsForYou(post.state) ? 'Answer' : `${replies} ${replies === 1 ? 'reply' : 'replies'}`}</span> <${ForYouCount} count=${named} text=${text} /><${QuietNews} count=${news?.[post.id]?.quiet} /><${ThreadStatus} thread=${post.state} />
-      </button>${post.state.done && html` <${FoldButton} post=${post} />`}`}
       ${writing?.absent && !post.deleted_at && html`<${AbsentOffer} post=${post} absent=${writing.absent} />`}
       ${writing?.offline && !post.deleted_at && html`<${StartOffer} post=${post} offline=${writing.offline} />`}
+      <div class="chat-post-foot">
+        ${onThread && isThread(post.state) && html`<button data-ui-exempt type="button" class="chat-thread-chip" aria-expanded=${threadOpen}
+          data-waits=${threadStatus(post.state).kind === 'you' ? 'you' : null} onClick=${() => onThread(post.id)}>
+          <span class="chat-thread-count">${!replies && waitsForYou(post.state) ? 'Answer' : `${replies} ${replies === 1 ? 'reply' : 'replies'}`}</span> <${ForYouCount} count=${named} text=${text} /><${QuietNews} count=${news?.[post.id]?.quiet} /><${ThreadStatus} thread=${post.state} />
+        </button>${post.state.done && html` <${FoldButton} post=${post} />`}`}
+        ${!post.deleted_at && !editing && html`<div class="chat-post-tools">
+          ${onThread && !isThread(post.state) && html`<${Tool} class="chat-post-reply" words="Thread" sign="💬" title="Open the thread of this post" onClick=${() => onThread(post.id)} />`}
+          ${writing?.reactions && html`<${Button} size="sm" class="chat-post-react" aria-label="Add a reaction" title="Add a reaction" onClick=${(event) => writing.reactions.open(post, event.currentTarget)}><${ReactIcon} /><//>`}
+          ${writing && canEdit(post) && html`<${Tool} words="Edit" sign="✎" onClick=${() => setEditing(true)} />`}
+          ${writing && canDelete(post) && html`<${Tool} words="Delete" sign="🗑" onClick=${() => writing.actions.remove(post)} />`}
+          ${writing && onThread && canPropose(post) && html`<${Tool} words="I think it’s done" sign="Done?" title="I think it’s done: whoever began it confirms, or says what is missing" onClick=${() => { proposing.value = post.id; if (!threadOpen) onThread(post.id); }} />`}
+          ${writing && onThread && html`<${Tool} words=${post.state?.done ? 'Reopen' : 'Mark done'} sign=${post.state?.done ? '↺' : '✓'} title=${post.state?.done ? 'Open the thread again' : 'Mark done: the post becomes one line here'} onClick=${() => writing.actions.setDone(post.id, !post.state?.done)} />`}
+          ${writing && onThread && html`<${Button} size="sm" aria-label="Link a task" title="Link a task of the board" onClick=${() => { linking.value = post; }}>☑<//>`}
+        </div>`}
+      </div>
     </div>
-    ${!post.deleted_at && !editing && html`<div class="chat-post-tools">
-      ${writing?.reactions && html`<${Button} size="sm" class="chat-post-react" aria-label="Add a reaction" title="Add a reaction" onClick=${(event) => writing.reactions.open(post, event.currentTarget)}><${ReactIcon} /><//>`}
-      ${writing && canEdit(post) && html`<${Button} size="sm" onClick=${() => setEditing(true)}>Edit<//>`}
-      ${writing && canDelete(post) && html`<${Button} size="sm" onClick=${() => writing.actions.remove(post)}>Delete<//>`}
-      ${writing && onThread && canPropose(post) && html`<${Button} size="sm" title="Whoever began it confirms, or says what is missing" onClick=${() => { proposing.value = post.id; if (!threadOpen) onThread(post.id); }}>I think it’s done<//>`}
-      ${writing && onThread && html`<${Button} size="sm" title=${post.state?.done ? 'Open the thread again' : 'The post becomes one line here'} onClick=${() => writing.actions.setDone(post.id, !post.state?.done)}>${post.state?.done ? 'Reopen' : 'Mark done'}<//>`}
-      ${writing && onThread && html`<${Button} size="sm" aria-label="Link a task" title="Link a task of the board" onClick=${() => { linking.value = post; }}>☑<//>`}
-      ${onThread && !isThread(post.state) && html`<${Button} size="sm" class="chat-post-reply" onClick=${() => onThread(post.id)}
-        title="Open the thread of this post">Thread<//>`}
-    </div>`}
   </article>`;
 }
 

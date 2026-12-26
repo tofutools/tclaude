@@ -105,3 +105,12 @@ test('what came in a done thread has a small grey sign and no number', async (t)
   assert.equal(root.querySelector('.chat-quiet'), null);
   await mounted.unmount();
 });
+
+test('the note at the top of the channel leaves out what is in done threads', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { newsInThreads, unreadOf } = await harness.importDashboardModule('js/chat-tab-model.js');
+  const quiet = { po_1: { named: 3, read_seq: 1, last_seq: 9 } };
+  assert.equal(newsInThreads({ posts: 0, named: 0, quiet }), null);
+  assert.deepEqual(unreadOf({ posts: 0, named: 0, quiet }), { isNew: false, named: 0, text: '' });
+  assert.deepEqual(newsInThreads({ posts: 1, named: 1, threads: { po_2: { named: 1, last_seq: 4 } }, quiet }), { next: 'po_2', text: '1 new for you', where: 'in a thread' });
+});

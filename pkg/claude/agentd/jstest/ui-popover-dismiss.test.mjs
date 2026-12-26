@@ -18,6 +18,7 @@ const JS = new URL('../dashboard/js/', import.meta.url);
 const ALLOWED = {
   'popover-watch.js': 'the shared rule itself',
   'chat-tab-post-click.js': 'notes where a press on a post began and whether text was marked or something was open, so that only a plain click opens the thread; it closes nothing',
+  'filter-combobox.js': 'a list in the flow that is left by a press closes when the press is over, so that the button below keeps its place and its click; it is the blur that closes it',
   'drawing-board-island.js': 'a press elsewhere ends the drawing board\'s claim on page keys',
   'process-editor-place.js': 'tracks which process editor the operator touched last',
   'phone-hold.js': 'after a hold opened a menu, the next press ends the armed window that swallows the browser\'s own long-press and the lift\'s click; it closes nothing',

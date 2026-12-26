@@ -422,15 +422,18 @@ test('the list marks what is new, the same in every window, until it was open', 
     await expect(count(one)).toHaveText('2');
   }
   await channel(page, 'webshop').click();
-  // The answer was not seen: it is in the thread.
+  // The answer was not seen: it is in the thread, and keeps the name bright.
   for (const one of [page, other]) {
-    await expect(channel(one, 'webshop')).not.toHaveClass(/chat-channel-new/);
     await expect(count(one)).toHaveText('1');
+    await expect(channel(one, 'webshop')).toHaveClass(/chat-channel-new/);
   }
   await expect(page.locator('.chat-post').filter({ hasText: 'One address form' }).locator('.chat-thread-chip .ui-badge')).toHaveText('1');
   await page.getByRole('button', { name: '1 new for you in a thread' }).click();
   await expect(page.locator('.chat-thread-pane .chat-new-line')).toBeInViewport();
-  for (const one of [page, other]) await expect(count(one)).toHaveCount(0);
+  for (const one of [page, other]) {
+    await expect(count(one)).toHaveCount(0);
+    await expect(channel(one, 'webshop')).not.toHaveClass(/chat-channel-new/);
+  }
   await expect(page.locator('.chat-thread-news')).toHaveCount(0);
   // On a phone the thread covers the channel, which is then not read with it.
   await page.setViewportSize({ width: 400, height: 800 });
@@ -730,16 +733,16 @@ test('a channel is renamed, added to, archived and opened again', async ({ page 
 
   await page.locator('.chat-channel-pane .chat-members-button').click();
   const members = page.locator('.chat-member');
-  await expect(members).toHaveCount(1);
+  await expect(members).toHaveCount(2); // lead, and the Steward
   await page.getByRole('button', { name: '＋ Add' }).click();
   await dialog.getByLabel(/^perf-audit/).check();
   await dialog.getByRole('button', { name: 'Add 1' }).click();
-  await expect(members).toHaveCount(2);
+  await expect(members).toHaveCount(3);
   await members.filter({ hasText: 'perf-audit' }).locator('.chat-member-row').click();
   await page.getByRole('button', { name: 'Take out' }).click();
-  await expect(members).toHaveCount(1);
-  await page.getByRole('button', { name: 'Undo' }).click();
   await expect(members).toHaveCount(2);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(members).toHaveCount(3);
   await page.locator('.chat-members .chat-close').click();
 
   await inMenu(page, 'Archive the channel');

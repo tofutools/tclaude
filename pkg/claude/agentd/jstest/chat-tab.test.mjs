@@ -306,12 +306,14 @@ test('the list marks what is new, and counts only what names the operator', asyn
   const [first, second] = [...root.querySelectorAll('.chat-group .chat-channel')];
   const set = (one, two) => harness.act(() => { state.list.value = { ...state.list.value, channels: [{ ...main, unread: one }, { ...topic, unread: two }] }; });
   await set({ posts: 2, named: 0 }, { posts: 3, named: 0 });
-  assert.ok(!first.classList.contains('chat-channel-new'), 'the open channel is being read');
+  assert.ok(first.classList.contains('chat-channel-new'), 'also in the one that is open');
   assert.ok(second.classList.contains('chat-channel-new'));
   assert.equal(second.getAttribute('aria-label'), 'bugs, new posts');
   assert.equal(second.querySelector('.ui-badge'), null);
   await set(undefined, { posts: 0, named: 1 });
-  assert.ok(!second.classList.contains('chat-channel-new'));
+  assert.ok(!first.classList.contains('chat-channel-new'), 'open, and nothing is new');
+  assert.equal(first.getAttribute('aria-current'), 'page');
+  assert.ok(second.classList.contains('chat-channel-new'), 'a number from a thread alone');
   assert.equal(second.getAttribute('aria-label'), 'bugs, 1 new for you');
   assert.equal(second.querySelector('.ui-badge').textContent, '1');
   await mounted.unmount();
