@@ -56,7 +56,7 @@ func TestChatThreadList_OpenAndDone(t *testing.T) {
 	h.say(chatAnn, "nobody answered")
 	h.send(chatBob, map[string]any{"thread": a.ID, "body": "to a"})
 	h.send(chatBob, map[string]any{"thread": b.ID, "body": strings.Repeat("long ", 100)})
-	h.send(chatAnn, map[string]any{"channel": "ch:alpha", "body": "Which one?", "ask": "operator"})
+	q := h.send(chatAnn, map[string]any{"channel": "ch:alpha", "body": "Which one?", "ask": "operator"})
 	open := h.threadList(chatAnn, "")
 	require.Equal(t, []string{"Which one?", "b", "a"}, open.firsts(), "a question is a thread, other posts without an answer are not")
 	assert.Nil(t, open.Threads[0].Last)
@@ -83,8 +83,9 @@ func TestChatThreadList_OpenAndDone(t *testing.T) {
 	assert.Equal(t, "bob", done.Threads[0].UpdatedByName)
 	assert.True(t, done.Threads[0].Done)
 	assert.Equal(t, "one more word", done.Threads[1].Last.Body)
+	h.send(chatBob, map[string]any{"thread": q.ID, "body": "newer than the last in a"})
 	mark(a.ID, false)
-	assert.Equal(t, []string{"Which one?", "a"}, h.threadList("", "").firsts(), "open again, it goes by its last answer")
+	assert.Equal(t, []string{"Which one?", "a"}, h.threadList("", "").firsts(), "open again, it goes by its last answer and not by when it was opened")
 }
 
 // Scenario: the pages have each thread once, also when an answer comes between them.
