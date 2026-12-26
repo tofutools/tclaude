@@ -34,6 +34,7 @@ type groupsExportParams struct {
 	// NoBoardOptions leaves the board's setup out (docs/taskboard.md).
 	NoBoardOptions bool `long:"no-board-options" help:"Leave the task board's setup out: its options and custom columns (never its tasks), which the export carries by default"`
 	CarriedWorkflowParams
+	NoChat bool `long:"no-chat" help:"Leave the group's chat out. By default its open channels go along with their posts; its private channels, direct messages and files do not. (The group's message history is not the chat.)"`
 }
 
 func groupsExportCmd() *cobra.Command {
@@ -42,7 +43,7 @@ func groupsExportCmd() *cobra.Command {
 		Short: "Export a whole group to a portable .paf (or legacy .zip) archive",
 		Long: "Export a group — the group row, its members and owners, " +
 			"permissions, enrollment, cron jobs, message history and audit " +
-			"trail, plus every member's conversation .jsonl — into a single " +
+			"trail, its open chat channels, plus every member's conversation .jsonl — into a single " +
 			"self-contained group Portable Agent Format (.paf) file. The archive is " +
 			"portable across machines, users and OSes (Linux <-> macOS); import it " +
 			"elsewhere with `tclaude agent groups import`, or read it with " +
@@ -84,6 +85,9 @@ func runGroupsExport(p *groupsExportParams, stdout, stderr io.Writer) int {
 	if p.NoBoardOptions {
 		path += "&board_options=false"
 	}
+	if p.NoChat {
+		path += "&chat=false"
+	}
 	carried := url.Values{}
 	p.addTo(carried)
 	if len(carried) > 0 {
@@ -96,8 +100,12 @@ func runGroupsExport(p *groupsExportParams, stdout, stderr io.Writer) int {
 		return MapDaemonErrorToRC(err)
 	}
 
+	chat := headers.Get("X-Tclaude-Export-Chat")
 	// Stream to stdout when asked — lets the archive be piped.
 	if p.Out == "-" {
+		if chat != "" {
+			fmt.Fprintf(stderr, "Chat: %s\n", chat)
+		}
 		if _, err := stdout.Write(archive); err != nil {
 			fmt.Fprintf(stderr, "Error: writing archive to stdout: %v\n", err)
 			return rcIOFailure
@@ -119,6 +127,9 @@ func runGroupsExport(p *groupsExportParams, stdout, stderr io.Writer) int {
 	}
 	abs, _ := filepath.Abs(outPath)
 	fmt.Fprintf(stdout, "Exported group %q to %s (%s)\n", p.Name, abs, humanBytes(len(archive)))
+	if chat != "" {
+		fmt.Fprintf(stdout, "  chat: %s\n", chat)
+	}
 	return rcOK
 }
 
@@ -139,6 +150,7 @@ type groupsImportParams struct {
 	ConfirmHistoryLoss bool `long:"confirm-history-loss" help:"Accept landings that cut 25% or more of a member's conversation to fit its landing model; the full history stays in the file and is saved beside the agent."`
 	NoBoardOptions     bool `long:"no-board-options" help:"Leave the file's task board setup (options, custom columns) out; the import lands it by default"`
 	ImportKeepParams
+	NoChat bool `long:"no-chat" help:"Leave the file's chat out; the import lands it by default"`
 }
 
 // landingQuery encodes the landing choices as query parameters.
@@ -161,6 +173,9 @@ func (p *groupsImportParams) landingQuery() string {
 	}
 	if p.NoBoardOptions {
 		q.Set("board_options", "false")
+	}
+	if p.NoChat {
+		q.Set("chat", "false")
 	}
 	p.addTo(q)
 	if len(q) == 0 {
@@ -249,6 +264,7 @@ func runGroupsImport(p *groupsImportParams, stdout, stderr io.Writer) int {
 		TargetDir      string            `json:"target_dir"`
 		AgentCount     int               `json:"agent_count"`
 		MessageCount   int               `json:"message_count"`
+		Chat           string            `json:"chat,omitempty"`
 		ConvRemaps     map[string]string `json:"conv_remaps"`
 		Retitled       map[string]string `json:"retitled"`
 		SkippedAliases []string          `json:"skipped_head_aliases"`
@@ -273,6 +289,9 @@ func runGroupsImport(p *groupsImportParams, stdout, stderr io.Writer) int {
 
 	fmt.Fprintf(stdout, "Imported group %q (id=%d) into %s\n", resp.Group, resp.GroupID, resp.TargetDir)
 	fmt.Fprintf(stdout, "  %d agent(s), %d message(s)\n", resp.AgentCount, resp.MessageCount)
+	if resp.Chat != "" {
+		fmt.Fprintf(stdout, "  chat: %s\n", resp.Chat)
+	}
 	for _, l := range resp.Landings {
 		fmt.Fprintf(stdout, "  %s: %s\n", l.Title, l.summary())
 	}
@@ -396,6 +415,7 @@ type groupInspection struct {
 		BuiltinStates map[string]string `json:"builtin_states"`
 		Set           []string          `json:"set"`
 	} `json:"taskboard"`
+	Chat string `json:"chat"`
 }
 
 // refused says why this node would refuse the import as asked.
@@ -418,6 +438,9 @@ func renderGroupInspection(out io.Writer, insp *groupInspection) {
 	fmt.Fprintf(out, "  source group:   %s\n", shown(insp.SourceGroup))
 	fmt.Fprintf(out, "  agents:         %d\n", insp.AgentCount)
 	fmt.Fprintf(out, "  messages:       %d\n", insp.MessageCount)
+	if insp.Chat != "" {
+		fmt.Fprintf(out, "  chat:           %s (leave it out with --no-chat)\n", shown(insp.Chat))
+	}
 	fmt.Fprintf(out, "  conversations:  %d", insp.ConvCount)
 	if insp.MissingConvs > 0 {
 		fmt.Fprintf(out, " (%d with no .jsonl content)", insp.MissingConvs)
@@ -512,6 +535,9 @@ func GroupImportReview(preview []byte) (ImportReview, error) {
 	renderGroupInspection(&full, &insp)
 	fmt.Fprintf(&summary, "Group: %s, landing as %s\n", clipped(insp.SourceGroup), clipped(insp.TargetName))
 	fmt.Fprintf(&summary, "Holds: %d agent(s), %d conversation(s), %d message(s)\n", insp.AgentCount, insp.ConvCount, insp.MessageCount)
+	if insp.Chat != "" {
+		fmt.Fprintf(&summary, "Chat: %s\n", clipped(insp.Chat))
+	}
 	summarizeSignatures(&summary, insp.Signatures)
 	summarizeFindings(&summary, len(insp.Findings), func(i int) (string, int) { return insp.Findings[i].Kind, insp.Findings[i].Count })
 	summarizeConfirm(&summary, insp.Confirm)

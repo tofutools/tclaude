@@ -1,0 +1,334 @@
+package agentd_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/common/config"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/groupexport"
+)
+
+const (
+	teamAnn = "aaaaaaaa-0000-4000-8000-000000000001"
+	teamBob = "bbbbbbbb-0000-4000-8000-000000000002"
+	teamCat = "cccccccc-0000-4000-8000-000000000003" // writes nothing
+)
+
+// teamPost is a post as a page shows it.
+type teamPost struct {
+	ID         string `json:"id"`
+	Thread     string `json:"thread"`
+	Author     string `json:"author"`
+	AuthorName string `json:"author_name"`
+	Body       string `json:"body"`
+	DeletedAt  string `json:"deleted_at"`
+	Mentions   []struct{ ID, Name string }
+}
+
+// newTeamFlow has the group team with Ann, Bob and Cat, a talk of theirs with Eve and the
+// operator in its main channel, a channel ops, a private one and a direct message.
+func newTeamFlow(t *testing.T) (h *chatFileFlow, root chatSent) {
+	h = newChatFileFlow(t)
+	h.f.HaveGroup("team")
+	for conv, name := range map[string]string{teamAnn: "nan", teamBob: "rob", teamCat: "kit"} {
+		h.f.HaveConvWithTitle(conv, name)
+		h.f.HaveMember("team", conv)
+	}
+	main := func(body map[string]any) map[string]any {
+		body["channel"] = "ch:team/main"
+		return body
+	}
+	root = h.send(teamAnn, main(map[string]any{"body": "plan @rob"}))
+	h.send(teamBob, map[string]any{"thread": root.ID, "body": "see " + root.ID + " of " + chatAgentID(t, teamAnn)})
+	h.send("", map[string]any{"thread": root.ID, "body": "go @channel"})
+	h.send(teamAnn, main(map[string]any{"body": "Blue or green?", "ask": "operator",
+		"options": []map[string]any{{"label": "Blue"}, {"label": "Green"}}}))
+	done := h.send(teamBob, main(map[string]any{"body": "small thing"}))
+	require.Equal(t, http.StatusOK, h.call(teamBob, http.MethodPatch, "/v1/chat/threads", map[string]any{"thread": done.ID, "done": true}).Code)
+	gone := h.send(teamBob, main(map[string]any{"body": "a slip"}))
+	require.Equal(t, http.StatusOK, h.call(teamBob, http.MethodDelete, "/v1/chat/posts?post="+gone.ID, nil).Code)
+	h.sentFiles(h.postFiles(teamAnn, main(map[string]any{"body": "the notes"}), chatTestFile{"notes.md", "# hi"}))
+
+	h.create("", "team", "ops")
+	require.Equal(t, http.StatusOK, h.invite("", "ch:team/ops", chatEve))
+	h.send(chatEve, map[string]any{"channel": "ch:team/ops", "body": "from outside"})
+	rec := h.call(teamAnn, http.MethodPost, "/v1/chat/channels", map[string]any{"group": "team", "name": "hush", "private": true})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	h.send(teamAnn, map[string]any{"channel": "ch:team/hush", "body": "a secret"})
+	h.send(teamAnn, map[string]any{"channel": "dm:rob", "body": "between us"})
+	return h, root
+}
+
+func (h *chatFlow) teamPosts(conv, channel string) []teamPost {
+	h.t.Helper()
+	rec := h.call(conv, http.MethodGet, "/v1/chat/history?limit=100&channel="+url.QueryEscape(channel), nil)
+	require.Equal(h.t, http.StatusOK, rec.Code, rec.Body.String())
+	var out struct{ Posts []teamPost }
+	require.NoError(h.t, json.Unmarshal(rec.Body.Bytes(), &out))
+	return out.Posts
+}
+
+func (h *chatFlow) export(conv, query string) *httptest.ResponseRecorder {
+	h.t.Helper()
+	rec := h.call(conv, http.MethodGet, "/v1/groups/team/export?"+query, nil)
+	require.Equal(h.t, http.StatusOK, rec.Code, rec.Body.String())
+	return rec
+}
+
+// Scenario: a group is exported with its chat and imported next to itself. The copy has
+// the open channels as they were, the group that is there keeps its own, and nobody is
+// told of anything.
+func TestChatGroupExport_RoundTrip(t *testing.T) {
+	for _, format := range []string{"paf", "zip"} {
+		t.Run(format, func(t *testing.T) {
+			h, root := newTeamFlow(t)
+			rec := h.export("", "format="+format)
+			const said = "2 open channels, 7 posts; left out: 1 private channel, 1 file, direct messages"
+			assert.Equal(t, said, rec.Header().Get("X-Tclaude-Export-Chat"))
+			if format == "zip" {
+				exp, err := groupexport.Unmarshal(rec.Body.Bytes())
+				require.NoError(t, err)
+				raw, err := json.Marshal(exp.Chat)
+				require.NoError(t, err)
+				for _, secret := range []string{"a secret", "hush", "between us", h.stored} {
+					assert.NotContains(t, string(raw), secret)
+				}
+			}
+			before := h.teamPosts("", "ch:team/main")
+			mail := len(inboxOf(t, teamBob))
+			waiting := h.waiting("", "")
+
+			res := importArchiveOK(t, h.f, rec.Body.Bytes(), h.f.TestCwd("copy"), "copy")
+			assert.Equal(t, before, h.teamPosts("", "ch:team/main"), "what is there stays as it is")
+			assert.Equal(t, []string{"from outside"}, bodies(h.teamPosts("", "ch:team/ops")))
+			assert.Len(t, inboxOf(t, teamBob), mail)
+			assert.Equal(t, waiting, h.waiting("", ""), "the imported question waits for nobody")
+
+			assert.Empty(t, h.unread("ch:copy/main"))
+			assert.Empty(t, h.unread("ch:copy/ops"))
+			var copied []string
+			channels, err := db.ListChatGroupChannels(res.GroupID, true)
+			require.NoError(t, err)
+			for _, c := range channels {
+				copied = append(copied, c.ID)
+			}
+			require.Len(t, copied, 2)
+			for _, conv := range []string{res.ConvRemaps[teamAnn], res.ConvRemaps[teamBob], res.ConvRemaps[teamCat]} {
+				unread, err := db.ChatUnreadOf(chatAgentID(t, conv), copied)
+				require.NoError(t, err)
+				require.Len(t, unread, 2, "each has its mark")
+				for id, u := range unread {
+					assert.Zero(t, u.Posts, id)
+					assert.Zero(t, u.Named, id)
+				}
+				for _, m := range inboxOf(t, conv) {
+					assert.NotEmpty(t, m.Body, "no notice of a post")
+				}
+			}
+			ann, bob := chatAgentID(t, res.ConvRemaps[teamAnn]), chatAgentID(t, res.ConvRemaps[teamBob])
+			posts := h.teamPosts("", "ch:copy/main")
+			require.Len(t, posts, 5, "the channel's own posts, one of them deleted")
+			first := posts[0]
+			assert.Equal(t, "plan @rob", first.Body)
+			assert.NotEqual(t, root.ID, first.ID)
+			assert.Equal(t, ann, first.Author)
+			assert.Equal(t, "nan", first.AuthorName)
+			require.Len(t, first.Mentions, 1)
+			assert.Equal(t, bob, first.Mentions[0].ID)
+			assert.NotEmpty(t, posts[3].DeletedAt)
+			assert.Empty(t, posts[3].Body)
+			assert.Equal(t, "the notes\n\n[Not in the group's export: notes.md (4 bytes)]", posts[4].Body)
+
+			thread := h.call("", http.MethodGet, "/v1/chat/threads?post="+first.ID, nil)
+			require.Equal(t, http.StatusOK, thread.Code, thread.Body.String())
+			var answers struct{ Replies []teamPost }
+			require.NoError(t, json.Unmarshal(thread.Body.Bytes(), &answers))
+			require.Len(t, answers.Replies, 2)
+			assert.Equal(t, "see "+first.ID+" of "+ann, answers.Replies[0].Body, "ids in the text go along")
+			assert.Equal(t, db.ChatOperator, answers.Replies[1].Author)
+
+			outside := h.teamPosts("", "ch:copy/ops")
+			require.Len(t, outside, 1)
+			assert.Equal(t, "eve", outside[0].AuthorName)
+			assert.NotEqual(t, chatAgentID(t, chatEve), outside[0].Author, "the file does not speak for an agent that is here")
+
+			threads, err := db.ChatThreadsOf([]*db.ChatPost{{ID: posts[2].ID}})
+			require.NoError(t, err)
+			assert.True(t, threads[posts[2].ID].Done)
+			assert.Equal(t, bob, threads[posts[2].ID].UpdatedBy)
+
+			// It goes on as any channel does.
+			mail = len(inboxOf(t, res.ConvRemaps[teamAnn]))
+			h.send(res.ConvRemaps[teamBob], map[string]any{"thread": first.ID, "body": "on it"})
+			assert.Equal(t, "1 0", h.unread("ch:copy/main"))
+			assert.Len(t, inboxOf(t, res.ConvRemaps[teamAnn]), mail+1, "Ann is in the thread")
+		})
+	}
+}
+
+func bodies(posts []teamPost) []string {
+	out := []string{}
+	for _, p := range posts {
+		out = append(out, p.Body)
+	}
+	return out
+}
+
+// Scenario: the group is gone from this machine when it is imported, so that its chat
+// comes back with the ids that it had; a channel that is called as the group gets now is
+// renamed.
+func TestChatGroupExport_KeepsFreeIDs(t *testing.T) {
+	h, root := newTeamFlow(t)
+	archive := h.export("", "").Body.Bytes()
+	_, _, err := db.DeleteAgentGroupAndChat("team")
+	require.NoError(t, err)
+	importArchiveOK(t, h.f, archive, h.f.TestCwd("back"), "ops")
+	assert.Equal(t, root.ID, h.teamPosts("", "ch:ops/main")[0].ID)
+	assert.Equal(t, []string{"from outside"}, bodies(h.teamPosts("", "ch:ops/ops-2")))
+}
+
+// Scenario: the chat stays out when asked to, when it is off, and in a file from before;
+// a file whose chat makes no sense is refused before anything is written.
+func TestChatGroupExport_WithoutAndRefused(t *testing.T) {
+	h, _ := newTeamFlow(t)
+	without := h.export("", "format=zip&chat=false")
+	assert.Equal(t, "left out", without.Header().Get("X-Tclaude-Export-Chat"))
+	exp, err := groupexport.Unmarshal(without.Body.Bytes())
+	require.NoError(t, err)
+	assert.Nil(t, exp.Chat)
+	importArchiveOK(t, h.f, without.Body.Bytes(), h.f.TestCwd("one"), "one")
+	assert.Empty(t, h.teamPosts("", "ch:one/main"))
+
+	with := h.export("", "format=zip").Body.Bytes()
+	for name, spoil := range map[string]func(*groupexport.Chat){
+		"an answer to nothing": func(c *groupexport.Chat) { c.Channels[0].Posts[1].Root = "po_000000000000" },
+		"a post twice":         func(c *groupexport.Chat) { c.Channels[0].Posts[1].ID = c.Channels[0].Posts[0].ID },
+		"no such channel name": func(c *groupexport.Chat) { c.Channels[1].Name = "a b" },
+		"an answer is done":    func(c *groupexport.Chat) { c.Channels[0].Posts[1].DoneAt = c.Channels[0].Posts[1].CreatedAt },
+		"no time":              func(c *groupexport.Chat) { c.Channels[0].Posts[0].CreatedAt = "soon" },
+	} {
+		exp, err := groupexport.Unmarshal(with)
+		require.NoError(t, err)
+		spoil(exp.Chat)
+		bad, err := groupexport.Marshal(exp)
+		require.NoError(t, err)
+		rec := importArchive(h.f, bad, h.f.TestCwd("bad"), "bad")
+		assert.Equal(t, http.StatusBadRequest, rec.Code, name)
+		g, err := db.GetAgentGroupByName("bad")
+		require.NoError(t, err)
+		assert.Nil(t, g, name)
+	}
+
+	require.NoError(t, config.Save(&config.Config{}))
+	assert.Empty(t, h.export("", "").Header().Get("X-Tclaude-Export-Chat"))
+	res := importArchiveOK(t, h.f, with, h.f.TestCwd("off"), "off")
+	assert.Contains(t, strings.Join(res.FileWarnings, "\n"), "the chat is off here")
+}
+
+// Scenario: an agent that may export the group takes only what it can read there.
+func TestChatGroupExport_AsAnAgent(t *testing.T) {
+	h, _ := newTeamFlow(t)
+	require.NoError(t, db.SetAgentPermissionOverride(chatEve, agentd.PermGroupsExport, db.PermEffectGrant, "test"))
+	assert.Equal(t, "1 open channel, 1 post; left out: private channels and any that the agent cannot read, direct messages",
+		h.export(chatEve, "").Header().Get("X-Tclaude-Export-Chat"), "she is a guest in ops only")
+}
+
+// Scenario: groups rm keeps the chat, and with --delete-chat says what goes and asks.
+func TestChatGroupDelete(t *testing.T) {
+	h, _ := newTeamFlow(t)
+	h.mustPost(chatAnn, "ch:alpha/main", "@bob another group's")
+	bridgeAgentClientToMux(t, h.f.Mux)
+	rm := func(yes, terminal bool, answer string) (string, string, int) {
+		var out, errs bytes.Buffer
+		rc := agent.RunGroupsRm("team", true, yes, strings.NewReader(answer), terminal, &out, &errs)
+		return out.String(), errs.String(), rc
+	}
+	there := func() bool {
+		g, err := db.GetAgentGroupByName("team")
+		require.NoError(t, err)
+		return g != nil
+	}
+	const goes = "3 channels (1 private), 8 posts, 1 file (4 B)"
+	out, errs, rc := rm(false, false, "y\n")
+	assert.NotZero(t, rc)
+	assert.Contains(t, out, goes)
+	assert.Contains(t, errs, "--yes")
+	out, _, rc = rm(false, true, "\n")
+	assert.Zero(t, rc)
+	assert.Contains(t, out, "Aborted.")
+	require.True(t, there())
+
+	require.NoError(t, db.SetAgentPermissionOverride(teamAnn, agentd.PermGroupsDelete, db.PermEffectGrant, "test"))
+	assert.Equal(t, http.StatusForbidden, h.call(teamAnn, http.MethodGet, "/v1/groups/team/chat", nil).Code)
+	assert.Equal(t, http.StatusForbidden, h.call(teamAnn, http.MethodDelete, "/v1/groups/team?chat=delete", nil).Code)
+	assert.Equal(t, http.StatusBadRequest, h.call("", http.MethodDelete, "/v1/groups/team?chat=all", nil).Code)
+	require.True(t, there())
+	require.Equal(t, 1, h.inStore())
+	direct := h.teamPosts(teamAnn, "dm:rob")
+
+	out, errs, rc = rm(false, true, "y\n")
+	require.Zero(t, rc, errs)
+	assert.Contains(t, out, "Deleted group \"team\" and its chat: "+goes)
+	assert.False(t, there())
+	assert.Zero(t, h.inStore())
+	kept, err := db.ListChatDeletedGroupChannels()
+	require.NoError(t, err)
+	assert.Empty(t, kept)
+	assert.Equal(t, direct, h.teamPosts(teamAnn, "dm:rob"), "a direct message is no group's")
+	mail := inboxOf(t, teamBob)
+	require.Len(t, mail, 1, "the notices of the posts went with them")
+	assert.Contains(t, mail[0].Body, "between us")
+	assert.Equal(t, []string{"@bob another group's"}, bodies(h.teamPosts("", "ch:alpha/main")))
+	assert.Len(t, inboxOf(t, chatBob), 1)
+}
+
+// Scenario: without the flag the channels are kept, as an agent with the right to delete
+// the group leaves them too.
+func TestChatGroupDelete_KeepsByDefault(t *testing.T) {
+	h, _ := newTeamFlow(t)
+	require.NoError(t, db.SetAgentPermissionOverride(teamAnn, agentd.PermGroupsDelete, db.PermEffectGrant, "test"))
+	require.Equal(t, http.StatusNoContent, h.call(teamAnn, http.MethodDelete, "/v1/groups/team", nil).Code)
+	kept, err := db.ListChatDeletedGroupChannels()
+	require.NoError(t, err)
+	assert.Len(t, kept, 3)
+	assert.Equal(t, 1, h.inStore())
+}
+
+// Scenario: a post as long as can be had a file. The copy has room for saying so, and can
+// be exported and imported in turn. A main channel without posts keeps its description.
+func TestChatGroupExport_LongPostAndAgain(t *testing.T) {
+	h, _ := newTeamFlow(t)
+	h.sentFiles(h.postFiles(teamAnn, map[string]any{"channel": "ch:team/ops", "body": strings.Repeat("å", db.ChatPostMaxBytes/2)}, chatTestFile{"long.md", "x"}))
+	importArchiveOK(t, h.f, h.export("", "").Body.Bytes(), h.f.TestCwd("two"), "two")
+	rec := h.call("", http.MethodGet, "/v1/groups/two/export", nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	importArchiveOK(t, h.f, rec.Body.Bytes(), h.f.TestCwd("three"), "three")
+	posts := h.teamPosts("", "ch:three/ops")
+	require.Len(t, posts, 2)
+	assert.LessOrEqual(t, len(posts[1].Body), db.ChatPostMaxBytes)
+	assert.True(t, strings.HasSuffix(posts[1].Body, "…\n\n[Not in the group's export: long.md (1 bytes)]"), "it says what was cut and left out")
+
+	g, err := db.GetAgentGroupByName("beta")
+	require.NoError(t, err)
+	c, err := db.ChatMainChannel(g.ID)
+	require.NoError(t, err)
+	require.Zero(t, c.LastSeq)
+	require.Equal(t, http.StatusOK, h.edit("", "ch:beta/main", map[string]any{"description": "about beta"}))
+	c, err = db.GetChatChannel(c.ID)
+	require.NoError(t, err)
+	chat, err := db.CollectGroupChat(g.ID, []*db.ChatChannel{c})
+	require.NoError(t, err)
+	require.Len(t, chat.Channels, 1)
+	assert.Equal(t, "about beta", chat.Channels[0].Descr)
+}

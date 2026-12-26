@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"bufio"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,9 +18,11 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/groupexport"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/common/table"
 	"github.com/tofutools/tclaude/pkg/common"
+	"golang.org/x/term"
 )
 
 // groupsCmd is `tclaude agent groups …`. Mutating subcommands (create,
@@ -443,12 +446,15 @@ func bootstrapMembers(groupName string, specs []*memberSpec, stdout, stderr io.W
 type groupsRmParams struct {
 	Name     string `pos:"true" help:"Group name"`
 	AskHuman string `long:"ask-human" optional:"true" help:"On permission denial, ask the human via popup with this timeout (e.g. '30s' or '60'). Capped at 300s. Timeout = deny."`
+	// Last, so that no other flag loses its letter.
+	DeleteChat bool `long:"delete-chat" help:"Delete the group's chat with it: every channel, private ones too, with its posts and files. It cannot be undone. Operator only. By default the channels are kept for the operator to read."`
+	Yes        bool `long:"yes" short:"y" help:"With --delete-chat: skip the confirmation prompt"`
 }
 
 func groupsRmCmd() *cobra.Command {
 	return boa.CmdT[groupsRmParams]{
 		Use:         "rm",
-		Short:       "Delete a group (fails if any messages still reference it)",
+		Short:       "Delete a group (its messages, and its chat for the operator, are kept)",
 		ParamEnrich: common.DefaultParamEnricher(),
 		InitFuncCtx: func(ctx *boa.HookContext, p *groupsRmParams, _ *cobra.Command) error {
 			boa.GetParamT(ctx, &p.Name).SetAlternativesFunc(completeGroupNames)
@@ -456,12 +462,17 @@ func groupsRmCmd() *cobra.Command {
 			return nil
 		},
 		RunFunc: func(p *groupsRmParams, _ *cobra.Command, _ []string) {
-			os.Exit(runGroupsRm(p, cliStdout, cliStderr))
+			os.Exit(runGroupsRm(p, os.Stdin, term.IsTerminal(int(os.Stdin.Fd())), cliStdout, cliStderr))
 		},
 	}.ToCobra()
 }
 
-func runGroupsRm(p *groupsRmParams, stdout, stderr io.Writer) int {
+// RunGroupsRm is `groups rm` for the flow tests.
+func RunGroupsRm(name string, deleteChat, yes bool, stdin io.Reader, terminal bool, stdout, stderr io.Writer) int {
+	return runGroupsRm(&groupsRmParams{Name: name, DeleteChat: deleteChat, Yes: yes}, stdin, terminal, stdout, stderr)
+}
+
+func runGroupsRm(p *groupsRmParams, stdin io.Reader, terminal bool, stdout, stderr io.Writer) int {
 	if p.Name == "" {
 		fmt.Fprintf(stderr, "Error: group name is required\n")
 		return rcInvalidArg
@@ -473,11 +484,66 @@ func runGroupsRm(p *groupsRmParams, stdout, stderr io.Writer) int {
 	if rc != rcOK {
 		return rc
 	}
-	if err := DaemonRequest(http.MethodDelete, "/v1/groups/"+url.PathEscape(p.Name), nil, nil, DaemonOpts{AskHuman: ask}); err != nil {
+	path := "/v1/groups/" + url.PathEscape(p.Name)
+	if p.DeleteChat {
+		return groupsRmWithChat(p, path, stdin, terminal, stdout, stderr)
+	}
+	if err := DaemonRequest(http.MethodDelete, path, nil, nil, DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
 	fmt.Fprintf(stdout, "Deleted group %q\n", p.Name)
+	return rcOK
+}
+
+// groupChatCounts is how much a group's chat has, as the daemon counts it.
+type groupChatCounts struct {
+	Channels int   `json:"channels"`
+	Private  int   `json:"private_channels"`
+	Posts    int   `json:"posts"`
+	Files    int   `json:"files"`
+	Bytes    int64 `json:"bytes"`
+}
+
+func (n groupChatCounts) String() string {
+	out := groupexport.Count(n.Channels, "channel")
+	if n.Private > 0 {
+		out += fmt.Sprintf(" (%d private)", n.Private)
+	}
+	out += ", " + groupexport.Count(n.Posts, "post") + ", " + groupexport.Count(n.Files, "file")
+	if n.Files > 0 {
+		out += " (" + humanBytes(int(n.Bytes)) + ")"
+	}
+	return out
+}
+
+// groupsRmWithChat asks first, with what would go. The daemon refuses the count to all but the
+// operator, and one that does not know the chat's part has no such route, so that
+// nothing is deleted there.
+func groupsRmWithChat(p *groupsRmParams, path string, stdin io.Reader, terminal bool, stdout, stderr io.Writer) int {
+	var n groupChatCounts
+	if err := DaemonGet(path+"/chat", &n); err != nil {
+		fmt.Fprintf(stderr, "Error: %v\n", err)
+		return MapDaemonErrorToRC(err)
+	}
+	if !p.Yes {
+		fmt.Fprintf(stdout, "This deletes the group %q and its chat: %s. The chat cannot be brought back.\n", p.Name, n)
+		if !terminal {
+			fmt.Fprintln(stderr, "Error: not a terminal: pass --yes to delete them")
+			return rcInvalidArg
+		}
+		fmt.Fprint(stdout, "Continue? [y/N]: ")
+		answer, _ := bufio.NewReader(stdin).ReadString('\n')
+		if answer = strings.ToLower(strings.TrimSpace(answer)); answer != "y" && answer != "yes" {
+			fmt.Fprintln(stdout, "Aborted.")
+			return rcOK
+		}
+	}
+	if err := DaemonRequest(http.MethodDelete, path+"?chat=delete", nil, &n, DaemonOpts{}); err != nil {
+		fmt.Fprintf(stderr, "Error: %v\n", err)
+		return MapDaemonErrorToRC(err)
+	}
+	fmt.Fprintf(stdout, "Deleted group %q and its chat: %s\n", p.Name, n)
 	return rcOK
 }
 

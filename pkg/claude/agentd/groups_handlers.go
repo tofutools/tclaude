@@ -481,6 +481,7 @@ func registerV1GroupRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/groups/{name}/clone", v1GroupRoute(handleGroupClone))
 	mux.HandleFunc("GET /v1/groups/{name}/export", v1GroupRoute(handleGroupExport))
 
+	mux.HandleFunc("GET /v1/groups/{name}/chat", v1GroupRoute(handleGroupChatCounts))
 	mux.HandleFunc("GET /v1/groups/{name}/owners", v1GroupRoute(handleGroupOwnersList))
 	mux.HandleFunc("POST /v1/groups/{name}/owners", v1GroupRoute(handleGroupOwnersAdd))
 	mux.HandleFunc("DELETE /v1/groups/{name}/owners/{conv}", v1GroupRoute(func(w http.ResponseWriter, r *http.Request, g *db.AgentGroup) {
@@ -569,19 +570,41 @@ func v1GroupRoute(fn func(http.ResponseWriter, *http.Request, *db.AgentGroup)) h
 // (default human-only). db.DeleteAgentGroup fails with a constraint
 // error if the group still has blocking references.
 func handleGroupDelete(w http.ResponseWriter, r *http.Request, g *db.AgentGroup) {
+	// chat=delete deletes its channels too, which are kept otherwise.
+	chat := r.URL.Query().Get("chat")
+	if chat != "" && chat != "delete" {
+		writeError(w, http.StatusBadRequest, "invalid_arg", "chat must be delete, or not given")
+		return
+	}
+	if chat != "" && !requireChatDelete(w, r) {
+		return
+	}
 	if _, ok := requirePermission(w, r, PermGroupsDelete); !ok {
 		return
 	}
 	hookHarnesses := standingOrderHookHarnessesForGroupBestEffort(g.ID)
-	if err := db.DeleteAgentGroup(g.Name); err != nil {
+	var deleted db.ChatCounts
+	var files []db.ChatFile
+	var err error
+	if chat != "" {
+		deleted, files, err = db.DeleteAgentGroupAndChat(g.Name)
+	} else {
+		err = db.DeleteAgentGroup(g.Name)
+	}
+	if err != nil {
 		writeError(w, http.StatusConflict, "constraint", err.Error())
 		return
 	}
+	removeChatFiles(files)
 	closeGroupPages(g.ID)
 	if warning := reconcileStandingOrderHookHarnesses(hookHarnesses); warning != "" {
 		w.Header().Set("X-Tclaude-Hook-Warning", warning)
 		slog.Warn("group delete: standing-order hook reconciliation failed",
 			"group", g.Name, "warning", warning)
+	}
+	if chat != "" {
+		writeJSON(w, http.StatusOK, deleted)
+		return
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
