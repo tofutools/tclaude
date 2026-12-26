@@ -239,6 +239,26 @@ test('the list marks what is new, and counts only what names the operator', asyn
   await mounted.unmount();
 });
 
+test('a thread with new answers for the operator has a number, until all is marked read', async (t) => {
+  const asked = [];
+  const { harness, state, root, mounted } = await setup(t, { actions: { ...noActions, readAll: (channel) => asked.push(channel.id) } });
+  const set = (unread) => harness.act(() => { state.list.value = { ...state.list.value, channels: [{ ...main, unread }, topic] }; });
+  const all = () => [...root.querySelectorAll('.chat-head button')].find((button) => button.textContent === 'Mark all read');
+  await set({ posts: 0, named: 1 });
+  assert.equal(all(), undefined, 'what is in the channel itself is read by opening it');
+  await set({ posts: 0, named: 2, threads: { po_2: { named: 2, read_seq: 0 } } });
+  const badges = root.querySelectorAll('.chat-thread-chip .ui-badge');
+  assert.equal(badges.length, 1);
+  assert.equal(badges[0].closest('[data-post]').dataset.post, 'po_2');
+  assert.equal(badges[0].getAttribute('aria-label'), '2 new posts name you');
+  await harness.act(() => all().click());
+  assert.deepEqual(asked, ['ch_1']);
+  await set(undefined);
+  assert.equal(root.querySelector('.chat-thread-chip .ui-badge'), null);
+  assert.equal(all(), undefined);
+  await mounted.unmount();
+});
+
 test('direct messages are a list of their own, and the first post gives one its address', async (t) => {
   const { harness, state, said, settle, root, mounted } = await setup(t);
   const direct = { id: 'ch_9', kind: 'direct', address: 'dm:agt_a', private: true, name: 'ann', version: 1, unread: { posts: 1, named: 1 } };

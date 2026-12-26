@@ -34,6 +34,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   // fresh is what was new when the channel was opened, or when the tab came back
   // into view: the posts after one number and up to another. null: not known yet.
   const fresh = signal(null);
+  const threadFresh = signal(null); // the same for the thread that is open
   let wasCovered = false;
   let stopReading = null;
   let timer = null;
@@ -64,9 +65,19 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     const post = thread && threadFeed.peek()?.view.peek().posts.at(-1)?.id;
     return post && !held.has(thread) && told.get(thread) !== post ? { of: thread, upTo: post, what: { post } } : null;
   };
+  // noteNewAnswers does it for the open thread. The daemon says how far it was read
+  // when there is an answer in it for the operator.
+  const noteNewAnswers = () => {
+    const { channel, thread } = open.peek();
+    const row = list.peek().channels.find((entry) => entry.id === channel);
+    if (!thread || threadFresh.peek() || !shown.peek() || row?.read_seq === undefined || threadFeed.peek()?.view.peek().phase !== 'ready') return;
+    const news = row.unread?.threads?.[thread];
+    threadFresh.value = news ? { after: news.read_seq, upTo: row.last_seq } : { after: 0, upTo: 0 };
+  };
   // noteNew keeps what is new, before that is told as read. A channel that a
   // thread covered keeps its line after that, unless more has come.
   const noteNew = () => {
+    noteNewAnswers();
     const row = list.peek().channels.find((entry) => entry.id === open.peek().channel);
     const view = channelFeed.peek()?.view.peek();
     if (!shown.peek() || row?.read_seq === undefined || view?.phase !== 'ready') return;
@@ -78,6 +89,10 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     if (fresh.peek() === null || (wasCovered && firstNew(view.posts, now))) fresh.value = now;
     wasCovered = false;
   };
+  // takeRead puts a channel's row, as it is after reading, into the list.
+  const takeRead = (row) => {
+    list.value = { ...list.peek(), channels: list.peek().channels.map((entry) => (entry.id === row.id && row.last_seq >= entry.last_seq ? row : entry)) };
+  };
   // What fails is told again with the next tick.
   const tellRead = async () => {
     if (stale) return;
@@ -88,7 +103,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
       for (let next = toTell(); next; next = toTell()) {
         const channel = await api.read(next.what);
         told.set(next.of, next.upTo);
-        list.value = { ...list.peek(), channels: list.peek().channels.map((entry) => (entry.id === channel.id && channel.last_seq >= entry.last_seq ? channel : entry)) };
+        takeRead(channel);
       }
     } catch { /* told again later */ } finally {
       telling = false;
@@ -183,6 +198,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
       if (before.channel !== channel || before.thread !== thread) {
         told.delete(before.thread);
         held.delete(before.thread);
+        threadFresh.value = null;
         threadFeed.peek()?.close();
         threadFeed.value = thread ? createFeed((at) => api.thread(thread, at)) : null;
       }
@@ -222,6 +238,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     waiting,
     narrow,
     fresh,
+    threadFresh,
     // refresh fetches what the operator just changed, without waiting for the
     // live connection to tell.
     refresh: () => loadList(),
@@ -243,7 +260,17 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
         held.delete(of);
         throw error;
       }
-      if (!post.thread && open.peek().channel === channel) fresh.value = { after: post.seq - 1, upTo: last };
+      const from = { after: post.seq - 1, upTo: last };
+      if (!post.thread && open.peek().channel === channel) fresh.value = from;
+      else if (post.thread && open.peek().thread === post.thread) threadFresh.value = from;
+    },
+    // readAll marks a channel as read with all its threads, up to what the list
+    // knows of: what comes meanwhile stays new.
+    async readAll({ id, last_seq: seq }) {
+      const read = await api.read({ channel: id, seq, all: true });
+      takeRead(read);
+      const { channel, thread } = open.peek();
+      if (channel === id) for (const of of [channel, thread]) held.delete(of);
     },
     // leave goes back to the list, where that is a page of its own (a narrow
     // window).
@@ -273,7 +300,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     // setShown says whether the tab can be seen: a hidden one asks for nothing.
     setShown(now) {
       if (now === shown.peek()) return;
-      if (now) fresh.value = null;
+      if (now) { fresh.value = null; threadFresh.value = null; }
       stale = now;
       shown.value = now;
       if (!now) {

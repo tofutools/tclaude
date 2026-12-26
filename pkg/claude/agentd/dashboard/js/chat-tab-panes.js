@@ -70,18 +70,19 @@ export function ChannelPane({ channel, feed, fresh, snapshot, openThread, onThre
         <span class="chat-facts">${channelFacts(channel, snapshot)}</span>
         ${canWrite(channel) && isDirect(channel) && writing.offline && html`<${StartDirect} at=${ownKey(channel)} offline=${writing.offline} />`}
         ${isDirect(channel) && writing.mailbox && html`<${MailboxHead} box=${writing.mailbox} limit=${writing.limit} />`}
+        ${Object.keys(channel.unread?.threads || {}).length > 0 && html`<${Button} size="sm" title="Also the answers in threads that are for you" onClick=${() => writing.actions.readAll(channel)}>Mark all read<//>`}
         ${canWrite(channel) && !isDirect(channel) && html`<${Button} size="sm" class="chat-leave" onClick=${() => writing.actions.leave(channel)}>Leave<//>`}`}
     </div>
     ${channel?.description && html`<p class="chat-description">${channel.description}</p>`}
     <${FeedState} feed=${feed} label="Posts" onRetry=${onRetry} />
-    ${feed.view.value.phase === 'ready' && html`<${PostList} feed=${feed} fresh=${fresh} label=${`Posts in ${channel?.name || 'the channel'}`} openThread=${openThread} onThread=${onThread}
+    ${feed.view.value.phase === 'ready' && html`<${PostList} feed=${feed} fresh=${fresh} news=${channel?.unread?.threads} label=${`Posts in ${channel?.name || 'the channel'}`} openThread=${openThread} onThread=${onThread}
       writing=${canWrite(channel) ? writing : null} endRef=${end}
       empty=${html`<p class="ui-empty chat-none">Nothing here yet.</p>`} />
       <${Bottom} channel=${channel} placeholder=${`Message ${isDirect(channel) ? '' : '# '}${channel?.name || ''}`} writing=${writing} endRef=${end} />`}
   </section>`;
 }
 
-export function ThreadPane({ feed, along, onClose, onRetry, writing }) {
+export function ThreadPane({ feed, fresh = null, along, onClose, onRetry, writing }) {
   const { first, phase, posts, channel: read } = feed.view.value;
   // What waits for the operator they can answer, wherever it is.
   const channel = read && { ...read, along: waitsForYou(first?.state) && along !== 'direct' ? '' : along };
@@ -101,7 +102,7 @@ export function ThreadPane({ feed, along, onClose, onRetry, writing }) {
       <${Button} size="sm" class="chat-close" onClick=${onClose} aria-label="Close the thread" title="Close the thread (Esc)">✕<//>
     </div>
     <${FeedState} feed=${feed} label="Thread" onRetry=${onRetry} />
-    ${phase === 'ready' && html`<${PostList} feed=${feed} label="Replies" since=${first?.created_at} writing=${mine} endRef=${end}
+    ${phase === 'ready' && html`<${PostList} feed=${feed} fresh=${fresh} label="Replies" since=${first?.created_at} writing=${mine} endRef=${end}
       before=${first && html`<div class="chat-first"><${PostRow} post=${first} writing=${mine && { ...mine, offline: null }} />
         <div class="chat-day" role="separator"><span>${count ? `${count} ${count === 1 ? 'reply' : 'replies'}` : 'No replies yet'}</span></div></div>`} />
       <${Bottom} channel=${channel} thread=${first?.id} placeholder="Reply in thread" writing=${writing} endRef=${end} />`}

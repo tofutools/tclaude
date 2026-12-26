@@ -6,11 +6,12 @@
 import { h } from 'preact';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
-import { authorLook, authorName, canDelete, canEdit, clockTime, mentionParts, noticeSources, OPERATOR, postNotes, threadStatus, timeline, waitsForYou } from './chat-tab-model.js';
+import { authorLook, authorName, canDelete, canEdit, clockTime, mentionParts, noticeSources, OPERATOR, postNotes, threadStatus, timeline, unreadOf, waitsForYou } from './chat-tab-model.js';
 import { postText } from './chat-tab-drafts.js';
 import { PostFiles } from './chat-tab-files.js';
 import { ChatTextarea } from './chat-tab-textarea.js';
 import { MarkdownDocument } from './markdown-document.js';
+import { ForYouCount } from './chat-tab-list.js';
 import { StartOffer } from './chat-tab-offline.js';
 import { Button } from './ui-components.js';
 
@@ -77,11 +78,12 @@ function EditPost({ post, writing, onClose }) {
 }
 
 // PostRow is one post. writing ({ people, actions }) is there where the
-// operator can write.
-export function PostRow({ post, follows = false, onThread = null, threadOpen = false, writing = null }) {
+// operator can write. news are the channel's threads with answers for the operator.
+export function PostRow({ post, follows = false, onThread = null, threadOpen = false, writing = null, news = null }) {
   const [editing, setEditing] = useState(false);
   const time = html`<time class="chat-time" datetime=${post.created_at} title=${new Date(post.created_at).toLocaleString()}>${clockTime(post.created_at)}</time>`;
   const replies = post.state?.replies || 0;
+  const { named, text } = unreadOf(news?.[post.id]);
   return html`<article class=${`chat-post${follows ? ' chat-post-follows' : ''}${threadOpen ? ' chat-post-open' : ''}`} data-post=${post.id}
     aria-label=${`${authorName(post)}, ${clockTime(post.created_at)}`}>
     ${follows ? time : html`<${Avatar} post=${post} />`}
@@ -94,7 +96,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
       ${writing?.last?.post === post.id && !post.deleted_at && html`<small class="chat-last">${writing.last.state}</small>`}
       ${onThread && post.state && html`<button data-ui-exempt type="button" class="chat-thread-chip" aria-expanded=${threadOpen}
         data-waits=${threadStatus(post.state).kind === 'you' ? 'you' : null} onClick=${() => onThread(post.id)}>
-        <span class="chat-thread-count">${!replies && waitsForYou(post.state) ? 'Answer' : `${replies} ${replies === 1 ? 'reply' : 'replies'}`}</span> <${ThreadStatus} thread=${post.state} />
+        <span class="chat-thread-count">${!replies && waitsForYou(post.state) ? 'Answer' : `${replies} ${replies === 1 ? 'reply' : 'replies'}`}</span> <${ForYouCount} count=${named} text=${text} /><${ThreadStatus} thread=${post.state} />
       </button>`}
       ${writing?.offline && !post.deleted_at && html`<${StartOffer} post=${post} offline=${writing.offline} />`}
     </div>
@@ -107,12 +109,12 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
   </article>`;
 }
 
-function Notices({ posts, onThread, writing }) {
+function Notices({ posts, onThread, writing, news }) {
   const [open, setOpen] = useState(false);
   return html`<div class="chat-notices" data-post=${posts[0].id}>
     <button data-ui-exempt type="button" class="chat-notices-toggle" aria-expanded=${open} onClick=${() => setOpen(!open)}>
       ⏱ ${posts.length} automatic ${posts.length === 1 ? 'notice' : 'notices'} · ${noticeSources(posts)}</button>
-    ${open && posts.map((post) => html`<${PostRow} key=${post.id} post=${post} onThread=${onThread} writing=${writing} />`)}
+    ${open && posts.map((post) => html`<${PostRow} key=${post.id} post=${post} onThread=${onThread} writing=${writing} news=${news} />`)}
   </div>`;
 }
 
@@ -132,7 +134,7 @@ const FILL_PAGES = 5;
 // already, by the first post above the replies. endRef receives what goes to the
 // end, for the field below. A line marks what is new (fresh, see
 // firstNew), and a button goes to it while it is further up.
-export function PostList({ feed, label, since = '', before = null, empty = null, onThread = null, openThread = '', writing = null, endRef = null, fresh = null }) {
+export function PostList({ feed, label, since = '', before = null, empty = null, onThread = null, openThread = '', writing = null, endRef = null, fresh = null, news = null }) {
   const { posts, older, loadingOlder, phase } = feed.view.value;
   const boxRef = useRef(null);
   const place = useRef({ atEnd: true, id: '', top: 0, at: 0 });
@@ -238,8 +240,8 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
         ${timeline(posts, { since, fresh: hidden ? null : fresh }).map((item) => {
           if (item.kind === 'day') return html`<div class="chat-day" key=${item.key} role="separator"><span>${item.label}</span></div>`;
           if (item.kind === 'new') return html`<div class="chat-day chat-new-line" key="new" role="separator"><span>New</span></div>`;
-          if (item.kind === 'notices') return html`<${Notices} key=${item.key} posts=${item.posts} onThread=${onThread} writing=${writing} />`;
-          return html`<${PostRow} key=${item.key} post=${item.post} follows=${item.follows} onThread=${onThread} threadOpen=${item.post.id === openThread} writing=${writing} />`;
+          if (item.kind === 'notices') return html`<${Notices} key=${item.key} posts=${item.posts} onThread=${onThread} writing=${writing} news=${news} />`;
+          return html`<${PostRow} key=${item.key} post=${item.post} follows=${item.follows} onThread=${onThread} threadOpen=${item.post.id === openThread} writing=${writing} news=${news} />`;
         })}
       </div>
     </div>
