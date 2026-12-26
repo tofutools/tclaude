@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import htm from 'htm';
 import { signal } from '@preact/signals';
 import { jumpIn, jumpIndex } from './chat-tab-model.js';
-import { Input } from './ui-components.js';
+import { Check, Input } from './ui-components.js';
 
 const html = htm.bind(h);
 
@@ -42,7 +42,9 @@ export function createFinder({ everything, retired }) {
 // useJump is the field's text and what it finds. own are the channels that the list
 // has, in the names it gives them.
 export function useJump({ finder, own, snapshot, lately }) {
-  const [query, setQuery] = useState('');
+  const [query, setText] = useState('');
+  const [messages, setMessages] = useState(false);
+  const setQuery = (to) => { setText(to); if (!to.trim()) setMessages(false); };
   const text = query.trim();
   useEffect(() => {
     if (!finder) return undefined;
@@ -59,22 +61,31 @@ export function useJump({ finder, own, snapshot, lately }) {
     const has = new Set(own.map((channel) => channel.id));
     return jumpIndex({ channels: [...own, ...(all || []).filter((channel) => !has.has(channel.id))], agents: agents || [], groups: groups || [], gone, lately });
   }, [looking, own, all, agents, groups, gone, lately]);
-  return { query, setQuery, text, found: useMemo(() => jumpIn(index, query), [index, query]) };
+  const search = (go) => { setQuery(''); go(text, messages); };
+  return { query, setQuery, text, messages, setMessages, search, found: useMemo(() => jumpIn(index, query), [index, query]) };
 }
 
-// JumpField takes onSearch for what Enter does when nothing goes by the text.
+// JumpField opens the first hit with Enter. Where there is a search (onSearch(text,
+// messages)), Enter goes there when nothing goes by the text, or when the messages are
+// to be searched too: that is asked for with each search anew.
 export function JumpField({ jump, finder, onOpen, onSearch }) {
-  const { query, setQuery, text, found } = jump;
+  const { query, setQuery, text, found, messages, setMessages, search } = jump;
   const onKeyDown = (event) => {
     if (event.isComposing) return;
-    if (event.key === 'Enter' && found.length) onOpen(found[0].channel.id);
-    else if (event.key === 'Enter' && text && onSearch) onSearch(text);
+    if (event.key === 'Enter' && found.length && !messages) onOpen(found[0].channel.id);
+    else if (event.key === 'Enter' && text && onSearch) search(onSearch);
     else if (event.key === 'Escape' && query) setQuery('');
     else if (event.key === 'ArrowDown') event.currentTarget.closest('.chat-list')?.querySelector('.chat-channel')?.focus();
     else return;
     event.preventDefault();
   };
   return html`<${Input} type="search" size="sm" class="chat-jump" name="chat-jump" value=${query} placeholder="Jump to a channel or an agent" aria-label="Jump to a channel or an agent"
-    autocomplete="off" onFocus=${() => void finder?.load()} onInput=${(event) => setQuery(event.currentTarget.value)} onKeyDown=${onKeyDown} />`;
+      autocomplete="off" onFocus=${() => void finder?.load()} onInput=${(event) => setQuery(event.currentTarget.value)} onKeyDown=${onKeyDown} />
+    ${text && onSearch && html`<${Check} labelClass="chat-jump-messages" name="chat-jump-messages" checked=${messages} onChange=${(event) => setMessages(event.currentTarget.checked)}>Also search in messages<//>`}`;
 }
 
+// SearchRow is the last row under what was found.
+export function SearchRow({ jump, onSearch }) {
+  return onSearch && html`<button data-ui-exempt type="button" class="chat-channel chat-search-row" onClick=${() => jump.search(onSearch)}>
+    <span class="chat-channel-mark" aria-hidden="true">🔍</span><span class="chat-channel-name">Search for “${jump.text}”</span></button>`;
+}

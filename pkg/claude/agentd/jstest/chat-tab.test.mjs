@@ -10,7 +10,7 @@ const waits = { thread: 'po_2', replies: 1, version: 3, waits_for: { id: 'operat
 
 const noActions = { takesFiles: false };
 
-async function setup(t, { actions = noActions, channel = {} } = {}) {
+async function setup(t, { actions = noActions, channel = {}, onSearch = null } = {}) {
   const harness = await createPreactHarness(t);
   const [{ ChatTab, ChatBadge }, { createChatState }, { markdownToTree, loadMarkdownParser }] = await Promise.all([
     harness.importDashboardModule('js/chat-tab-island.js'),
@@ -39,7 +39,7 @@ async function setup(t, { actions = noActions, channel = {} } = {}) {
     announce: (location, correction) => said.push([location, correction]),
   });
   const snapshot = harness.signals.signal({ chat: { waiting: 1 }, groups: [{ name: 'web', members: [{ agent_id: 'agt_a', title: 'ann', online: true }, { agent_id: 'agt_b', title: 'bob' }] }], agents: [{ agent_id: 'agt_a', title: 'ann', online: true }] });
-  const mounted = await harness.mount(harness.html`<${ChatTab} state=${state} snapshot=${snapshot} actions=${typeof actions === 'function' ? await actions(harness, state) : actions} />`);
+  const mounted = await harness.mount(harness.html`<${ChatTab} state=${state} snapshot=${snapshot} onSearch=${onSearch} actions=${typeof actions === 'function' ? await actions(harness, state) : actions} />`);
   const settle = () => harness.act(async () => { for (let i = 0; i < 60; i += 1) await Promise.resolve(); });
   await harness.act(() => state.setShown(true));
   await settle();
@@ -621,5 +621,29 @@ test('Start in the panel starts the agent, with the real actions, and says what 
   status = 200;
   await start();
   assert.deepEqual([asked.length, told.length], [2, 1]);
+  await mounted.unmount();
+});
+
+test('the field opens the first hit, and searches when asked to', async (t) => {
+  const searched = [];
+  const { harness, state, settle, root, mounted } = await setup(t, { onSearch: (...what) => searched.push(what) });
+  const field = root.querySelector('.chat-jump');
+  const type = (text) => harness.act(() => { field.value = text; field.dispatchEvent(new field.ownerDocument.defaultView.Event('input', { bubbles: true })); });
+  const box = () => root.querySelector('.chat-jump-messages input');
+  assert.equal(box(), null);
+  await type('bug');
+  assert.deepEqual([...root.querySelectorAll('.chat-found .chat-channel-name')].map((row) => row.textContent), ['bugs web', 'Search for “bug”']);
+  await press(harness, field, 'Enter');
+  await settle();
+  assert.deepEqual([state.open.value.channel, field.value, searched], ['ch_2', '', []]);
+  await type('bug');
+  await harness.act(() => box().click());
+  await press(harness, field, 'Enter');
+  await type('zzz');
+  assert.ok(!box().checked, 'off again with each search');
+  await press(harness, field, 'Enter');
+  await type('bug');
+  await harness.act(() => root.querySelector('.chat-search-row').click());
+  assert.deepEqual(searched, [['bug', true], ['zzz', false], ['bug', false]]);
   await mounted.unmount();
 });

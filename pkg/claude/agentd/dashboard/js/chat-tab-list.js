@@ -8,7 +8,7 @@ import htm from 'htm';
 import { AsyncLoadState } from './async-load-state.js';
 import { Button, Switch } from './ui-components.js';
 import { AgentsContext, agentStatus, StatusDot } from './chat-tab-agents.js';
-import { JumpField, useJump } from './chat-tab-jump.js';
+import { JumpField, SearchRow, useJump } from './chat-tab-jump.js';
 import { MailboxCount, mailboxText } from './chat-tab-mailboxes.js';
 import { alongChannels, CHAT_WAITING, channelTree, directChannels, directWith, isDirect, ownChannels, unreadOf, waitingText } from './chat-tab-model.js';
 
@@ -95,7 +95,8 @@ export function ChannelList({ list, current, waiting, online, boxes = { limit: 0
     <${JumpField} jump=${jump} finder=${finder} onOpen=${open} onSearch=${onSearch} />
     ${jump.text ? html`<div class="chat-found">${jump.found.map(({ channel, name, hint }) => html`<${ChannelRow} key=${channel.id} channel=${{ ...channel, name }} hint=${hint} current=${channel.id === current}
         online=${online} boxes=${boxes} hrefOf=${hrefOf} onOpen=${open} />`)}
-      ${!jump.found.length && html`<p class="ui-empty chat-none">Nothing goes by that name.</p>`}</div>` : html`<a class="chat-channel chat-channel-waiting" href=${hrefOf(CHAT_WAITING)} onClick=${opens(onWaiting)} aria-current=${current === CHAT_WAITING ? 'page' : null}>
+      ${!jump.found.length && html`<p class="ui-empty chat-none">Nothing goes by that name.</p>`}
+      <${SearchRow} jump=${jump} onSearch=${onSearch} /></div>` : html`<a class="chat-channel chat-channel-waiting" href=${hrefOf(CHAT_WAITING)} onClick=${opens(onWaiting)} aria-current=${current === CHAT_WAITING ? 'page' : null}>
       <span class="chat-channel-mark" aria-hidden="true">◆</span>
       <span class="chat-channel-name">Waiting for you</span>
       <${ForYouCount} count=${waiting} text=${waitingText(waiting)} />
