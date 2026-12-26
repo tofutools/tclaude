@@ -11,7 +11,7 @@ import { channelItems } from './chat-tab-manage.js';
 import { mailboxText } from './chat-tab-mailboxes.js';
 import { adminItem, agentItems } from './chat-tab-members.js';
 import { cardForChannel, chatLocation, directWith, GROUP_CARD, isAgent, isDirect, OPERATOR, shownChannels } from './chat-tab-model.js';
-import { muteItems } from './chat-tab-mute.js';
+import { mutedBy, muteItems } from './chat-tab-mute.js';
 import { Signs } from './chat-tab-owner.js';
 import { threadsItem } from './chat-tab-threads.js';
 import { contextFigure, ContextMeter } from './context-meter.js';
@@ -38,7 +38,7 @@ export function cardOf(element, channels) {
   return channel ? { channel } : null;
 }
 
-export const cardLabel = (of) => `About ${of.you ? 'you' : (of.agent || of.channel).name}`;
+export const cardLabel = (of) => `About ${of.you ? 'you' : of.group || (of.agent || of.channel).name}`;
 
 export function cardOfChannel(channel) {
   const id = cardForChannel(channel)['data-card'];
@@ -140,7 +140,13 @@ export function ChannelDetails({ channel, actions, onGroup }) {
 }
 
 // channelCardItems are what its card offers: the ways to it, and then what the ⋯ menu has.
-export function channelCardItems({ channel, open, snapshot, actions, onOpen, onThreads, onManage }) {
+// groupCardItems are those of a group's row that has no channel to open. node is the row's.
+export function groupCardItems({ group, node, actions, moves = [], onMute }) {
+  return [[{ key: 'groups', label: 'Show in Groups', run: () => actions.showGroup(group) }, ...moves],
+    muteItems({ channel: { group, name: group, mute: node?.mute }, actions, onMute: () => onMute(node ? mutedBy(node) : group) })];
+}
+
+export function channelCardItems({ channel, open, snapshot, actions, moves = [], onOpen, onThreads, onManage }) {
   const has = !isDirect(channel) && !!channel.group && !channel.group_deleted;
   const news = channel.unread?.posts || channel.unread?.named || Object.keys(channel.unread?.threads || {}).length;
   return [[
@@ -149,6 +155,7 @@ export function channelCardItems({ channel, open, snapshot, actions, onOpen, onT
     channel.version > 0 && { key: 'threads', label: 'Threads', run: () => onThreads(threadsItem({ in: channel.id })) },
     !!news && { key: 'read', label: 'Mark all read', run: () => actions.readAll(channel) },
     { key: 'link', label: 'Copy link', run: () => actions.copyLink(chatLocation(channel.id)) },
+    ...moves,
   ].filter(Boolean), isDirect(channel) ? [] : channelItems({ channel, snapshot, actions, onManage })];
 }
 
@@ -200,7 +207,8 @@ export function Card(props) {
   return html`<${GroupsInteractionProvider}><${CardBody} ...${props} /><//>`;
 }
 
-function CardBody({ of, at, from, snapshot, boxes, actions, current, onClose, onOpen, onThreads, onManage, you, members = [], onTakeOut }) {
+function CardBody({ of, at, from, snapshot, boxes, actions, current, onClose, onOpen, onThreads, onManage, onMute, you, folds = null, members = [], onTakeOut }) {
+  const moves = !of.agent && !of.you && folds ? folds.moves(of) : [];
   const root = useRef(null);
   const [place, setPlace] = useState(null);
   const [had] = useState(() => globalThis.document.activeElement);
@@ -226,13 +234,13 @@ function CardBody({ of, at, from, snapshot, boxes, actions, current, onClose, on
   if (of.agent) items.push(...muteItems({ channel: of.direct, actions, what: 'your messages', onMute: () => onManage('mute') }));
   const gear = of.agent && gearOf(snapshot, of.agent.id, current?.group);
   const main = items.find((item) => item.main);
-  const parts = of.agent ? [items.filter((item) => item !== main)] : of.you ? [operatorItems({ chat: snapshot?.chat, ...you })] : channelCardItems({ channel: of.channel, open: current?.id === of.channel.id, snapshot, actions, onOpen, onThreads, onManage });
+  const parts = of.agent ? [items.filter((item) => item !== main)] : of.you ? [operatorItems({ chat: snapshot?.chat, ...you })] : of.group ? groupCardItems({ group: of.group, node: folds.nodeOf(of.group), actions, moves, onMute }) : channelCardItems({ channel: of.channel, moves, open: current?.id === of.channel.id, snapshot, actions, onOpen, onThreads, onManage });
   const style = place ? `left:${place.left}px;top:${place.top}px;max-height:${globalThis.innerHeight - EDGE - place.top}px` : 'visibility:hidden';
   return html`<div ref=${root} class="chat-card ui-popover" role="dialog" tabindex="-1" aria-label=${cardLabel(of)} style=${style}>
     ${gear?.member && html`<${Gear} gear=${gear} snapshot=${snapshot} onPicked=${() => { giveBack(); setTimeout(onClose); }} />`}
     ${of.agent ? html`<${AgentDetails} agent=${of.agent} snapshot=${snapshot} boxes=${boxes} onGroup=${onGroup}
         main=${main && html`<${Button} variant="primary" class="chat-card-main" disabled=${main.disabled} onClick=${act(main)}>${main.icon ? `${main.icon} ` : ''}${main.label}<//>`} />`
-      : of.you ? html`<${OperatorDetails} />` : html`<${ChannelDetails} channel=${of.channel} actions=${actions} onGroup=${onGroup} />`}
+      : of.you ? html`<${OperatorDetails} />` : of.group ? html`<h2 class="chat-card-name">${of.group}</h2>` : html`<${ChannelDetails} channel=${of.channel} actions=${actions} onGroup=${onGroup} />`}
     <${Menu} size="sm" class="chat-card-menu">${parts.filter((part) => part.length).map((part, index) => html`${index > 0 && html`<${MenuSep} />`}
       ${part.map((item) => html`<${MenuItem} key=${item.key || item.label} danger=${item.danger} disabled=${item.disabled} title=${item.title} onClick=${act(item)}>${item.label}${item.count > 0 && html` <span class="ui-badge ui-badge-warn">${item.count}</span>`}<//>`)}`)}<//>
   </div>`;

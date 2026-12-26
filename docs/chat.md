@@ -768,9 +768,15 @@ new question is both, and counts once.
   unfolds one, and so do ← and → on the keyboard. A folded group is bold and has a number
   for what is new inside it, and the channel you have open stays in sight. Folding goes
   together with the Groups tab: what you fold here is folded there, and the other way
-  round. A group shows its channels here when it is open there and its **Subgroups** line,
+  round, and the order is one too. A group shows its channels here when it is open there and its **Subgroups** line,
   if it has subgroups, is too. The button with the two arrows, beside **＋**, switches that
-  off: then the list is folded by itself, on the phone too.
+  off: then the list has a folding and an order of its own, on the phone too, beginning with
+  what is there. Switched on again it has those of the Groups tab.
+- Drag a group up or down to move it, with all that is in it, among those beside it. Under
+  which group it stands is changed in the Groups tab. Channels are dragged too, within their
+  group; the Groups tab does not show them, so their order is always the list's own. **Move
+  up** and **Move down** are in the menu of a right-click on a row, and on the phone in the
+  sheet of a row that is held.
 - **Reading along**, at the bottom of the list, also shows what you are not in: direct
   messages between agents, private channels, and channels you left. It is only to read,
   never bold and without a number, and **Join** puts a channel in your list. The agents

@@ -31,6 +31,10 @@ body.has-chat #tab-chat.active,
 .chat-new-people { max-height: 180px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
 .chat-group { margin-bottom: 6px; }
 .chat-group-name { cursor: default; }
+/* A row that is dragged, and the line where it would go. */
+.chat-dragged { opacity: 0.45; }
+.chat-drop-before { box-shadow: 0 -2px 0 var(--ui-focus); }
+.chat-drop-after { box-shadow: 0 2px 0 var(--ui-focus); }
 /* The groups as a tree: a row is set in by how deep it is. */
 .chat-tree-row { display: flex; align-items: stretch; padding-left: calc(min(var(--depth, 0), 7) * 14px); }
 .chat-tree-row > .chat-channel { flex: 1 1 auto; min-width: 0; }

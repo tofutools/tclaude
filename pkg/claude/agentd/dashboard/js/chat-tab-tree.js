@@ -1,6 +1,7 @@
 // chat-tab-tree.js -- the groups in the chat's list as a tree: a group's channels, and
-// under them its subgroups with theirs. What is folded is what the Groups tab has folded
-// (tclaude.dash.group.<name>), or, with that switched off, the chat's own.
+// under them its subgroups with theirs. What is folded, and the order (chat-tab-order.js), is
+// what the Groups tab has (tclaude.dash.group.<name>), or, with that switched off, the chat's
+// own.
 
 import { h } from 'preact';
 import { useEffect, useMemo } from 'preact/hooks';
@@ -9,7 +10,8 @@ import { signal } from '@preact/signals';
 import { channelTree } from './chat-tab-model.js';
 import { longer, NO_MUTES } from './chat-tab-mute.js';
 import { featureState } from './feature-state-registry.js';
-import { GROUP_ORDER_KEY, sortGroupsByPref } from './group-order.js';
+import { CHANNEL_ORDER, inOrder, keepOwnOrder, moveBeside, moveItems, orderNow, OWN_ORDER, SYNC, topicsInOrder } from './chat-tab-order.js';
+import { GROUP_ORDER_KEY } from './group-order.js';
 import { announceFusedSections, setFusedSectionOpen, setGroupBoxOpen, subgroupsSectionOpen } from './groups-fused-sections.js';
 import { distributePendingToGroups } from './groups-state.js';
 import { buildGroupTree, realGroupOpen } from './groups-view-model.js';
@@ -18,8 +20,7 @@ import { Button } from './ui-components.js';
 
 const html = htm.bind(h);
 
-// '0' when the chat folds by itself, and what it has folded then: { group: open }.
-const SYNC = 'tclaude.dash.chat.foldsync';
+// What the chat has folded when it folds by itself: { group: open }.
 export const OWN_FOLDS = 'tclaude.dash.chat.folds';
 const ofGroups = (key) => key === GROUP_ORDER_KEY || (key.startsWith('tclaude.dash.group.') && !key.startsWith('tclaude.dash.group.offline.')) || key.startsWith('tclaude.dash.groups.fused.subgroups.');
 
@@ -32,14 +33,14 @@ const NONE = { posts: 0, named: 0 };
 // what is new under the row, all together.
 export function groupNodes({ channels = [], groups = [], mutes = NO_MUTES, prefs = dashPrefs }) {
   const byGroup = new Map(channelTree(channels).map((entry) => [entry.group, entry]));
-  const real = sortGroupsByPref(groups.filter((group) => !group.virtual), prefs);
+  const real = inOrder(groups.filter((group) => !group.virtual), prefs);
   const known = new Map(real.map((group) => [group.name, group]));
   const muted = new Map(mutes.groups.map((one) => [one.group, { ...one, from: 'group' }]));
   const node = (group, children, mute = null) => {
     const { main = null, topics = [] } = byGroup.get(group) || {};
     if (!main && !topics.length && !children.length) return null;
     const inside = children.reduce((sum, child) => add(add(sum, child.main?.unread), child.inside), topics.reduce((sum, { unread }) => add(sum, unread), NONE));
-    return { group, main, topics, children, of: known.get(group) || null, inside, mute };
+    return { group, main, topics: topicsInOrder(topics, group, prefs), children, of: known.get(group) || null, inside, mute };
   };
   const from = ({ group, children }, above = null) => {
     const mute = longer(above, muted.get(group.name));
@@ -53,25 +54,27 @@ export function groupNodes({ channels = [], groups = [], mutes = NO_MUTES, prefs
 
 export const foldable = (node) => node.topics.length > 0 || node.children.length > 0;
 
-// treeRows are a node's rows from top to bottom: { key, depth, node } for a group's own,
-// with open and what is new in it while it is folded (hidden), and { key, depth, channel }
-// for a topic. Of what is folded only the channel `current` has a row.
+// treeRows are a node's rows from top to bottom: { key, depth, path, node } for a group's own,
+// with open and what is new in it while it is folded (hidden), and
+// { key, depth, path, channel } for a topic. path are the groups from the root to it. Of what
+// is folded only the channel `current` has a row, which is loose.
 export function treeRows(root, { isOpen, current = '' }) {
   const rows = [];
-  const walk = (node, depth) => {
+  const walk = (node, depth, above) => {
+    const path = [...above, node.group];
     const open = foldable(node) && isOpen(node);
-    const row = { key: `group ${node.group}`, depth, node, open, hidden: NONE };
+    const row = { key: `group ${node.group}`, depth, path, node, open, hidden: NONE };
     rows.push(row);
     if (open) {
-      for (const channel of node.topics) rows.push({ key: channel.id, depth: depth + 1, channel });
-      for (const child of node.children) walk(child, depth + 1);
+      for (const channel of node.topics) rows.push({ key: channel.id, depth: depth + 1, path, channel, inGroup: !!node.of });
+      for (const child of node.children) walk(child, depth + 1, path);
       return;
     }
     const channel = current && within(node, current);
-    if (channel) rows.push({ key: channel.id, depth: depth + 1, channel });
+    if (channel) rows.push({ key: channel.id, depth: depth + 1, path, channel, loose: true });
     row.hidden = { posts: node.inside.posts - (channel?.unread?.posts || 0), named: node.inside.named - (channel?.unread?.named || 0) };
   };
-  walk(root, 0);
+  walk(root, 0, []);
   return rows;
 }
 
@@ -98,7 +101,7 @@ function readOwn(prefs) {
 export function createFolds({ prefs = dashPrefs, doc = globalThis.document, Channel = globalThis.BroadcastChannel, redraw = () => { announceFusedSections(); featureState('groups')?.rerender?.(); } } = {}) {
   const changes = signal(0);
   const synced = () => prefs.getItem(SYNC) !== '0';
-  const matters = (key) => key === SYNC || key === OWN_FOLDS || (synced() && ofGroups(key));
+  const matters = (key) => [SYNC, OWN_FOLDS, OWN_ORDER, CHANNEL_ORDER].includes(key) || (synced() && ofGroups(key));
   const changed = () => { changes.value += 1; };
   const shared = (node) => realGroupOpen(node.of || { name: node.group }, prefs)
     && (!node.children.length || subgroupsSectionOpen(node.of, prefs));
@@ -109,10 +112,25 @@ export function createFolds({ prefs = dashPrefs, doc = globalThis.document, Chan
   };
   const took = () => { changed(); if (synced()) redraw(); };
   const refresh = async () => { if (await prefs.refreshAll?.(matters)) took(); };
+  // What the list shows (useGroupTree), and all groups there are.
+  let shows = { roots: [], groups: [] };
+  const move = (of, anchor, before) => {
+    moveBeside(of, anchor, before, { ...shows, prefs });
+    took();
+  };
   return {
     changes,
     synced,
     isOpen,
+    shows(roots, groups) { shows = { roots, groups }; },
+    // move puts a group or channel ({ group } or { channel }) beside another one, and
+    // moves are the entries of its menu that do it.
+    move,
+    moves: (of) => moveItems(of, shows.roots, move),
+    nodeOf(group) {
+      const find = (nodes) => { for (const node of nodes) { const found = node.group === group ? node : find(node.children); if (found) return found; } return null; };
+      return find(shows.roots);
+    },
     setOpen(node, open) {
       if (!synced() || !node.group) prefs.mergeItem(OWN_FOLDS, { [node.group]: open });
       else {
@@ -123,13 +141,14 @@ export function createFolds({ prefs = dashPrefs, doc = globalThis.document, Chan
       }
       changed();
     },
-    // setSynced(false) begins with what is folded now.
+    // setSynced(false) begins with what is folded now, and the order there is.
     setSynced(on, roots) {
       if (!on) {
         const own = {};
         const keep = (node) => { if (foldable(node)) own[node.group] = isOpen(node); node.children.forEach(keep); };
         roots.forEach(keep);
         prefs.setItem(OWN_FOLDS, JSON.stringify(own));
+        keepOwnOrder(prefs);
       }
       prefs.setItem(SYNC, on ? '1' : '0');
       changed();
@@ -174,8 +193,9 @@ export function useGroupTree({ channels, mutes, snapshot, folds, prefs, current 
   void folds.changes.value;
   // As the Groups tab has them: one with an agent on its way is open there.
   const groups = useMemo(() => distributePendingToGroups(snapshot?.groups || [], snapshot?.pending || []).groups, [snapshot?.groups, snapshot?.pending]);
-  const order = prefs?.getItem(GROUP_ORDER_KEY);
+  const order = orderNow(prefs);
   const roots = useMemo(() => groupNodes({ channels, groups, mutes, prefs }), [channels, groups, mutes, order]);
+  folds.shows(roots, snapshot?.groups || []);
   return { roots, some: roots.some(foldable), trees: roots.map((root) => ({ key: root.group, rows: treeRows(root, { isOpen: folds.isOpen, current }) })) };
 }
 
@@ -184,9 +204,9 @@ const SyncIcon = () => html`<svg class="chat-sync-icon" viewBox="0 0 24 24" aria
 export function SyncButton({ folds, roots }) {
   void folds.changes.value;
   const on = folds.synced();
-  return html`<${Button} size="sm" class="chat-fold-sync" pressed=${on} aria-label="Fold together with the Groups tab" onClick=${() => folds.setSynced(!on, roots)}
-    title=${on ? 'On: a group that you fold here is folded in the Groups tab too, and the other way round. Click to fold this list by itself.'
-      : 'Off: this list is folded by itself. Click to fold it together with the Groups tab.'}><${SyncIcon} /><//>`;
+  return html`<${Button} size="sm" class="chat-fold-sync" pressed=${on} aria-label="Fold and order together with the Groups tab" onClick=${() => folds.setSynced(!on, roots)}
+    title=${on ? 'On: a group that you fold or move here is folded or moved in the Groups tab too, and the other way round. Click to give this list a folding and an order of its own.'
+      : 'Off: this list has a folding and an order of its own. Click to have those of the Groups tab.'}><${SyncIcon} /><//>`;
 }
 
 // treeKey does what the left and right arrow do in a tree: fold and unfold, and go to the
