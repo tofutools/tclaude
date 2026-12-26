@@ -12,6 +12,10 @@ const wait = () => new Promise((done) => { setTimeout(done); });
 
 async function load(t) {
   const harness = await createPreactHarness(t);
+  // The tests' DOM draws no frames: one comes at once after what runs.
+  const { requestAnimationFrame: frame, cancelAnimationFrame: cancel } = globalThis;
+  Object.assign(globalThis, { requestAnimationFrame: (run) => setTimeout(run), cancelAnimationFrame: clearTimeout });
+  t.after(() => Object.assign(globalThis, { requestAnimationFrame: frame, cancelAnimationFrame: cancel }));
   return { harness, ...await harness.importDashboardModule('js/chat-tab-reactions.js'), ...await harness.importDashboardModule('js/chat-tab-emoji.js') };
 }
 const said = (reactions) => reactions.map(({ emoji, who }) => `${emoji} ${who.map(({ id }) => id).join('+')}`);
@@ -113,11 +117,13 @@ test('the picker marks the category at the top, or the one that was clicked', as
   const { container, unmount } = await harness.mount(harness.html`<${EmojiPicker} lately=${['👍']} load=${async () => LIST} onPick=${() => {}} />`);
   await harness.act(wait);
   const marked = () => [...container.querySelectorAll('.chat-emoji-groups [aria-current="true"]')].map((one) => one.title).join();
-  assert.equal(marked(), 'Smileys', 'also while those used lately are above it');
   const grid = container.querySelector('.chat-emoji-grid');
   grid.getBoundingClientRect = () => ({ top: 100 });
   const place = (tops) => { for (const part of grid.querySelectorAll('.chat-emoji-group')) part.getBoundingClientRect = () => ({ top: tops[part.dataset.group] ?? -500 }); };
-  const send = (type) => harness.act(async () => { grid.dispatchEvent(new harness.window.Event(type, { bubbles: true })); await new Promise((done) => { harness.window.requestAnimationFrame ? harness.window.requestAnimationFrame(done) : setTimeout(done, 20); }); await wait(); });
+  const send = (type) => harness.act(async () => { grid.dispatchEvent(new harness.window.Event(type, { bubbles: true })); await wait(); });
+  place({ Smileys: 160, People: 400 });
+  await send('scroll');
+  assert.equal(marked(), 'Smileys', 'also while those used lately are above it');
   place({ Smileys: -200, People: 90 });
   await send('scroll');
   assert.equal(marked(), 'People');
@@ -126,7 +132,7 @@ test('the picker marks the category at the top, or the one that was clicked', as
   assert.equal(marked(), 'Smileys');
   await send('scroll');
   assert.equal(marked(), 'Smileys');
-  await send('wheel');
+  await send('pointerdown');
   await send('scroll');
   assert.equal(marked(), 'People');
   const input = container.querySelector('input');
