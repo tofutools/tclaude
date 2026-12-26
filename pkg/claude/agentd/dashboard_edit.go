@@ -902,8 +902,9 @@ func dashboardAddLink(w http.ResponseWriter, r *http.Request, g *db.AgentGroup) 
 		return
 	}
 	// The operator may link either way; a peer-granted request is scoped to
-	// g, so it cannot also create an edge out of TO.
-	out, fail := addGroupLink(g, to, body, dashboardGranter, peerGrantFromRequest(r) == nil, false)
+	// g, so it cannot also create an edge out of TO. Such a peer holds the right
+	// for both groups (peerLinkAddFailure), so the link opens channels.
+	out, fail := addGroupLink(g, to, body, dashboardGranter, peerGrantFromRequest(r) == nil, true)
 	if fail != nil {
 		http.Error(w, fail.Msg, fail.Status)
 		return
@@ -922,20 +923,17 @@ func dashboardUpdateLink(w http.ResponseWriter, r *http.Request, g *db.AgentGrou
 	link, fail := loadScopedGroupLink(g, idStr)
 	if fail == nil {
 		var out map[string]any
-		// As in dashboardAddLink, a peer-granted request has a say in g only.
-		mayTo := peerGrantFromRequest(r) == nil || link.ToGroupID == g.ID
 		var body linkChange
 		if body, fail = readLinkChange(r); fail != nil {
 			http.Error(w, fail.Msg, fail.Status)
 			return
 		}
-		switch {
-		case body.Channels == nil:
-			out, fail = updateGroupLinkMode(link, body.Mode, mayTo)
-		case *body.Channels && !mayTo:
-			fail = &spawnFailure{http.StatusForbidden, "auth", "opening its channels is for the group that the link leads to"}
-		default:
+		// The operator, or a peer that holds the right for both groups and may
+		// change the mode only (peerLinkUpdateFailure).
+		if body.Channels != nil {
 			out, fail = setGroupLinkChannels(link, *body.Channels)
+		} else {
+			out, fail = updateGroupLinkMode(link, body.Mode, true)
 		}
 		if fail == nil {
 			writeJSON(w, http.StatusOK, out)

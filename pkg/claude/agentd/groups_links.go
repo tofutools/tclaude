@@ -1,9 +1,11 @@
 package agentd
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -266,6 +268,17 @@ type linkAddBody struct {
 }
 
 func handleGroupLinksAdd(w http.ResponseWriter, r *http.Request, g *db.AgentGroup) {
+	r = withApprovalFacts(r, func(body []byte) string {
+		var in linkAddBody
+		if !decodeLikeHandler(body, &in) || in.ToPeer != "" {
+			return ""
+		}
+		to, err := resolveGroupSelector(in.To)
+		if err != nil {
+			return ""
+		}
+		return groupLinkFacts(g.Name, to.Name, in.Mode, true)
+	})
 	standing := linkAllowedFor(r, g)
 	caller, ok := requireGroupLinkAuthority(w, r, g, PermGroupsLinkAdd)
 	if !ok {
@@ -288,7 +301,11 @@ func handleGroupLinksAdd(w http.ResponseWriter, r *http.Request, g *db.AgentGrou
 		writeError(w, http.StatusNotFound, "not_found", err.Error())
 		return
 	}
-	out, fail := addGroupLink(g, toGroup, body, auditedCaller(caller, PermGroupsLinkAdd), linkAllowedFor(r, toGroup), operatorApprovedLink(r, standing))
+	mayTo, approved := linkAllowedFor(r, toGroup), operatorApprovedLink(r, standing)
+	if mayTo && (body.Bidir || !approved) && !spendLinkUse(w, r, toGroup) {
+		return
+	}
+	out, fail := addGroupLink(g, toGroup, body, auditedCaller(caller, PermGroupsLinkAdd), mayTo, approved)
 	if fail != nil {
 		writeSpawnFailure(w, fail)
 		return
@@ -300,6 +317,30 @@ func handleGroupLinksAdd(w http.ResponseWriter, r *http.Request, g *db.AgentGrou
 // the operator's approval: an agent that had no standing right (linkAllowedFor before it).
 func operatorApprovedLink(r *http.Request, standing bool) bool {
 	return !standing && peerActionFromRequest(r) == nil && peerGrantFromRequest(r) == nil && classify(peerFromContext(r.Context())) == classAgent
+}
+
+// groupLinkFacts tells the operator, in the popup that asks them, what the link does: that it
+// opens chat channels is in no request.
+func groupLinkFacts(from, to, mode string, channels bool) string {
+	who := "All agents of " + from
+	if strings.TrimSpace(mode) == db.LinkModeOwnersToMembers {
+		who = "The owners of " + from
+	}
+	facts := who + " may message the members of " + to
+	if channels && chatEnabled() {
+		facts += ", and read and post in the open chat channels of " + to
+	}
+	return facts + "."
+}
+
+// spendLinkUse takes one use of a sudo grant with a limited number of them, when that is what
+// linkAllowedFor found for the group and the request gets something by it.
+func spendLinkUse(w http.ResponseWriter, r *http.Request, g *db.AgentGroup) bool {
+	p := peerFromContext(r.Context())
+	if peerActionFromRequest(r) != nil || peerGrantFromRequest(r) != nil || classify(p) != classAgent {
+		return true
+	}
+	return spendSudoUse(w, r, p.ConvID, PermGroupsLinkAdd, ActionContext{Group: g.Name, structuralGroup: g.Name})
 }
 
 // linkAllowedFor checks groups.link.add against one group on the agent
@@ -524,16 +565,31 @@ func handleGroupLinksUpdate(w http.ResponseWriter, r *http.Request, g *db.AgentG
 		writeSpawnFailure(w, fail)
 		return
 	}
+	// Read before the gates, which show it to the operator when they ask.
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
+		return
+	}
+	r.Body = io.NopCloser(bytes.NewReader(raw))
 	body, fail := readLinkChange(r)
 	if fail != nil {
 		writeSpawnFailure(w, fail)
 		return
 	}
+	r.Body = io.NopCloser(bytes.NewReader(raw))
 	to, err := db.GetAgentGroupByID(link.ToGroupID)
 	if err != nil || to == nil {
 		writeError(w, http.StatusInternalServerError, "io", "the link's groups could not be read")
 		return
 	}
+	names := loadGroupNames()
+	r = withApprovalFacts(r, func([]byte) string {
+		if body.Channels != nil {
+			return groupLinkFacts(names[link.FromGroupID], to.Name, link.Mode, *body.Channels)
+		}
+		return groupLinkFacts(names[link.FromGroupID], to.Name, body.Mode, link.Channels)
+	})
 	mayTo := linkAllowedFor(r, to)
 	var out map[string]any
 	if body.Channels != nil {
@@ -559,7 +615,12 @@ func handleGroupLinksUpdate(w http.ResponseWriter, r *http.Request, g *db.AgentG
 		if _, ok := requireScopedLinkAuthority(w, r, g, link, PermGroupsLinkAdd); !ok {
 			return
 		}
-		out, fail = updateGroupLinkMode(link, body.Mode, mayTo || operatorApprovedLink(r, standing))
+		approved := operatorApprovedLink(r, standing)
+		if mayTo && !approved && link.Channels && strings.TrimSpace(body.Mode) == db.LinkModeMembersToMembers && link.Mode != db.LinkModeMembersToMembers &&
+			!spendLinkUse(w, r, to) {
+			return
+		}
+		out, fail = updateGroupLinkMode(link, body.Mode, mayTo || approved)
 	}
 	if fail != nil {
 		writeSpawnFailure(w, fail)

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -274,11 +275,31 @@ func TestChatGroupLinks_WhoOpensChannels(t *testing.T) {
 	assert.True(t, opens())
 	remove(theirs.ID)
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
-	t.Cleanup(agentd.StubApprovalForTest(true))
+	shown, restore := agentd.StubCapturingApprovalForTest(true)
+	t.Cleanup(restore)
 	approved := link(chatBob, "", "30s")
 	assert.True(t, approved.Channels)
 	assert.True(t, opens())
+	require.Len(t, *shown, 1, "and it says what they approve")
+	assert.Contains(t, (*shown)[0].Body, "All agents of beta may message the members of alpha, and read and post in the open chat channels of alpha.")
+	r := agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPatch, fmt.Sprintf("/v1/groups/beta/links/%d", approved.ID), map[string]any{"mode": "owners->members"}), chatBob)
+	r.Header.Set("X-Tclaude-Ask-Human", "30s")
+	require.Equal(t, http.StatusOK, testharness.Serve(h.f.Mux, r).Code)
+	require.Len(t, *shown, 2)
+	assert.Contains(t, (*shown)[1].Body, "The owners of beta may message the members of alpha, and read and post in the open chat channels of alpha.")
+	assert.Contains(t, (*shown)[1].Body, "owners->members", "and the request itself")
 	remove(approved.ID)
+
+	// A right in alpha for one use opens one link's channels, not two.
+	_, err := db.InsertSudoGrant(&db.SudoGrant{ConvID: chatEve, Slug: agentd.PermGroupsLinkAdd, GrantedAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour), GrantedBy: "test",
+		ScopeJSON: `{"group":["alpha"]}`, UsesLimit: 1, UsesLeft: 1})
+	require.NoError(t, err)
+	once := link(chatEve, "")
+	assert.True(t, once.Channels)
+	remove(once.ID)
+	again := link(chatEve, "")
+	assert.False(t, again.Channels)
+	remove(again.ID)
 
 	// Asking does not help who needs no approval for the link itself: nobody was asked.
 	assert.False(t, link(chatEve, "", "30s").Channels)
