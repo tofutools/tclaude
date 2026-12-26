@@ -317,7 +317,9 @@ where, not what, and a tap opens the channel, or the thread of a question or an
 answer. It waits about five seconds, and is not
 sent when you have seen the post by then: a dashboard that shows the channel counts
 as seen, wherever it is open. Several posts in one channel within a minute are one
-notification. It has its own switch among the push settings.
+notification. It has its own switch among the push settings, and
+a muted agent or group sends none. Naming you in a later edit marks the post, but
+sends nothing.
 
 ## Who can do what
 

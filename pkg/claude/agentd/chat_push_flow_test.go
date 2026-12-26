@@ -75,6 +75,16 @@ func TestChatPush_WhatIsMeantForTheOperator(t *testing.T) {
 	h.mustPost(chatAnn, "dm:bob", "@operator is not here")
 	assert.Empty(t, pushed(), "between agents")
 
+	mute := func(muted bool) {
+		n, err := db.SetAgentGroupNotifyEnabled("beta", !muted)
+		require.NoError(t, err)
+		require.EqualValues(t, 1, n)
+	}
+	mute(true)
+	h.mustPost(chatEve, "dm:operator", "from a muted group")
+	assert.Empty(t, pushed(), "muted")
+	mute(false)
+
 	rec := testharness.Serve(p.dashboard, testharness.JSONRequest(t, http.MethodPost, "/api/push/config", map[string]any{"categories": map[string]bool{"chat_posts": false}}))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	h.mustPost(chatEve, "dm:operator", "psst again")
