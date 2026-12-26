@@ -465,7 +465,7 @@ new question is both, and counts once.
   square on its corner waits for you, a full circle works, a half one is idle, a ring is
   offline, a triangle is an error. Point at it for the words.
 - **👑** is at the name of an agent that owns the channel's group: at its posts, in the
-  members, and where you name or ask an agent. It says who owns the group now, also at old
+  members, on its card, and where you name or ask it. It says who owns the group now, also at old
   posts.
 - The line under a field says who of those a post there is for waits for you, and who
   works: "ann waits for a permission · bob is working: Bash".
