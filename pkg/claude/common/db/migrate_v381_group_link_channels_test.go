@@ -9,7 +9,7 @@ import (
 
 // The links that exist open channels, but for one that an owner of the group it comes from made
 // with nothing to show for a say in the other.
-func TestMigrateV379toV380_LinksThatExist(t *testing.T) {
+func TestMigrateV380toV381_LinksThatExist(t *testing.T) {
 	setupTestDB(t)
 	d, err := Open()
 	require.NoError(t, err)
@@ -48,9 +48,9 @@ func TestMigrateV379toV380_LinksThatExist(t *testing.T) {
 	link("sudo", "agt_sudo", true, `INSERT INTO agent_sudo_grants (agent_id, slug, granted_at, expires_at, granted_by) SELECT 'agt_sudo', 'groups.link.add', 1, 2, ?`)
 	link("with-its-reverse", "agt_back", true, `INSERT INTO agent_group_links (from_group_id, to_group_id, mode, created_at, by_agent) SELECT ?, id, 'members->members', 1, 'agt_back' FROM agent_groups WHERE name = 'alpha'`)
 
-	_, err = d.Exec(`ALTER TABLE agent_group_links DROP COLUMN channels; UPDATE schema_version SET version = 379`)
+	_, err = d.Exec(`ALTER TABLE agent_group_links DROP COLUMN channels; UPDATE schema_version SET version = 380`)
 	require.NoError(t, err, "and so it can be migrated away from")
-	require.NoError(t, migrateV379toV380(d))
+	require.NoError(t, migrateV380toV381(d))
 	for id, channels := range want {
 		l, err := GetAgentGroupLinkByID(id)
 		require.NoError(t, err)
