@@ -146,7 +146,7 @@ function ThreadRow({ row, done, channels, onOpen }) {
       <span class="chat-thread-line"><span class=${`chat-thread-title${news.named ? ' chat-thread-new' : ''}`}>${textOf(first)}</span><time datetime=${row.at}>${when(row.at)}</time></span>
       <span class="chat-thread-line"><span class="chat-thread-last">${last ? html`<b>${last.author === OPERATOR ? 'you' : authorName(last)}:</b> ${textOf(last)}` : html`<i>no answer yet</i>`}</span>
         <${ForYouCount} count=${news.named} text=${news.text} /></span>
-      <span class="chat-thread-line"><small>${facts}</small>${tag && html`<span class=${`ui-tag ${row.moved ? '' : `chat-status-${status.kind}`}`} title=${tag}>${status.kind === 'you' && !row.moved ? '◆ ' : ''}${tag}</span>`}</span>
+      <span class="chat-thread-line"><small>${facts}</small>${tag && html`<span class=${`ui-tag${row.moved ? '' : status.kind === 'you' ? ' chat-status-you' : ' ui-tag-accent'}`} title=${tag}>${status.kind === 'you' && !row.moved ? '◆ ' : ''}${tag}</span>`}</span>
     </span>
   <//>`;
 }

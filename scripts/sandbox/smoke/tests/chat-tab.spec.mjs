@@ -609,3 +609,41 @@ test('a question with options: a click picks, and nothing waits any more', async
   await page.getByRole('button', { name: 'Mark done' }).click();
   await expect(post.locator('.chat-choices button')).toHaveCount(0);
 });
+
+test('the threads: open and done, in one channel or all, and rows that stay while one looks', async ({ page }) => {
+  await open(page, 'design');
+  const say = (body, more) => page.evaluate(async (post) => {
+    const response = await fetch('/v1/chat/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(post) });
+    if (!response.ok) throw new Error(await response.text());
+    return (await response.json()).id;
+  }, { body, ...more });
+  const [otter, badger] = [await say('The otter thread begins.', { channel: 'ch:webshop/design' }), await say('The badger thread begins.', { channel: 'ch:webshop/design' })];
+  await say('One for the otter.', { thread: otter });
+  await say('One for the badger.', { thread: badger });
+  await page.locator('.chat-threads-button').click();
+  const rows = page.locator('.chat-thread-row');
+  await expect(rows.nth(0)).toContainText('The badger thread begins.');
+  await expect(rows.nth(0)).toContainText('One for the badger.');
+  await expect(rows.nth(1)).toContainText('The otter thread begins.');
+  await say('Another for the otter.', { thread: otter });
+  await expect(rows.nth(1)).toContainText('Another for the otter.');
+  await expect(rows.nth(0)).toContainText('badger');
+  await page.getByRole('button', { name: 'New answers' }).click();
+  await expect(rows.nth(0)).toContainText('otter');
+  // Done in the thread, the way back, and in the other list.
+  await rows.nth(0).click();
+  await page.getByRole('button', { name: 'Mark done' }).click();
+  await expect(page.locator('.chat-thread-pane .chat-status-done')).toBeVisible();
+  await page.getByRole('button', { name: '‹ Threads' }).click();
+  await expect(rows.nth(0)).toContainText('otter');
+  await expect(rows.nth(0).locator('.ui-tag')).toHaveText('done');
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(rows.nth(0)).toContainText('marked done by you');
+  await expect(rows.nth(0)).toContainText('otter');
+  // The one that was done in the sandbox's data is in another channel.
+  await expect(rows.filter({ hasText: 'The welcome texts are ready' })).toHaveCount(0);
+  await page.getByLabel('In', { exact: true }).selectOption('');
+  await expect(rows.filter({ hasText: 'The welcome texts are ready' })).toContainText('marked done by onboarding-copy');
+  await page.reload();
+  await expect(rows.nth(0)).toContainText('otter');
+});

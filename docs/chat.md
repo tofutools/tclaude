@@ -421,6 +421,12 @@ themselves. The tab's badge counts the threads that wait for you.
   **Mark all read** marks the channel and all its threads as read.
 - **Waiting for you**, above the channels, lists the open questions to you, the
   longest waiting first, and under them those that wait for somebody else.
+- **Threads**, under it, lists the open threads, the newest answer first, or those marked
+  done, the last one first; everywhere, or in one channel, where **☰ Threads** at the top
+  leads there too. A row has the beginning, the last answer, whom the thread waits for, and
+  how much in it is new for you. A click opens it beside its channel, and **‹ Threads**
+  returns to the same place in the list. While you look, rows stay where they are:
+  **New answers** puts the newest on top. No thread closes by itself.
 - Automatic notices are folded into one line. One that names somebody is not.
 - A channel and a thread have addresses of their own, by id, so a link still
   works after a rename.
@@ -481,7 +487,7 @@ look at another channel, until the page is reloaded.
 ### On a phone
 
 **Chat** in the bar at the bottom opens the list: a field that finds channels and
-agents, **Waiting for you**, your direct messages, and the groups with their
+agents, **Waiting for you**, **Threads**, your direct messages, and the groups with their
 channels. The arrow beside a group folds its channels to those with something new,
 and the phone remembers it. **Reading along** is at the end.
 

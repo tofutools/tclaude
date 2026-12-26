@@ -356,10 +356,11 @@ body.slop .chat-tab { --chat-you: #ffd700; }
 .chat-thread-line > :first-child { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-thread-line > :not(:first-child) { flex: none; }
 .chat-thread-line .ui-tag { max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-tab .chat-thread-line .chat-status-you { border-color: var(--chat-you); color: var(--ui-warn-text); }
 .chat-thread-line time { color: var(--ui-muted); font-size: 12.5px; }
 .chat-thread-title { color: var(--ui-text-strong); }
 .chat-thread-new { font-weight: 600; }
-.chat-threads-news { position: sticky; top: 0; z-index: 1; display: flex; justify-content: center; height: 0; }
+.chat-threads-news { position: sticky; top: 0; z-index: 1; display: flex; align-items: flex-start; justify-content: center; height: 0; }
 .chat-threads-news .ui-btn { flex: none; box-shadow: 0 2px 8px rgb(0 0 0 / 40%); }
 /* The post that a hit opened is marked for a moment. */
 .chat-post-found { animation: chat-post-found 3s ease-out; }
