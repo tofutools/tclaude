@@ -381,3 +381,25 @@ body.slop .chat-tab { --chat-you: #ffd700; }
 /* The post that a hit opened is marked for a moment. */
 .chat-post-found { animation: chat-post-found 3s ease-out; }
 @keyframes chat-post-found { 0%, 40% { background: color-mix(in srgb, var(--chat-you) 28%, transparent); } }
+
+/* The card of an agent or a channel (chat-tab-card.js). Fixed, and what does not fit scrolls. */
+[data-card-click] { cursor: pointer; }
+.chat-author[data-card-click]:hover, .chat-title-card:hover { text-decoration: underline; }
+.chat-card { position: fixed; z-index: var(--z-popover); box-sizing: border-box; width: 320px; max-width: calc(100vw - 16px); padding: 12px 14px 6px; overflow-y: auto; overscroll-behavior: contain; color: var(--ui-text); font-size: 12.5px; }
+.chat-card:focus { outline: none; }
+.chat-card-name { margin: 0; color: var(--ui-text-strong); font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.chat-card-name small, .chat-card-groups small { color: var(--ui-muted); font-size: 12px; font-weight: 400; }
+.chat-card-groups { display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 4px 0; }
+.chat-card-link { padding: 0; border: 0; background: none; color: var(--ui-focus); font: inherit; cursor: pointer; }
+.chat-card-link:hover { text-decoration: underline; }
+.chat-card-what { margin: 4px 0 8px; color: var(--ui-muted); }
+.chat-card-now { display: flex; align-items: center; gap: 7px; height: 22px; margin: 6px 0 10px; overflow: hidden; color: var(--ui-muted); white-space: nowrap; }
+.chat-card-now .activity-badges { display: inline-flex; flex: none; gap: 6px; }
+.chat-card-now .state-pill-wrap { min-width: 0; overflow: hidden; }
+.chat-tab .chat-card-main { width: 100%; margin-bottom: 10px; }
+.chat-card-rows { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 4px 10px; margin: 0; }
+.chat-card-rows a { color: var(--ui-focus); }
+.chat-card-rows dt { color: var(--ui-muted); }
+.chat-card-rows dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-card-more { padding: 6px 0; border: 0; background: none; color: var(--ui-muted); font: inherit; cursor: pointer; }
+.chat-card-menu.ui-menu { position: static; margin: 6px -14px 0; padding: 6px 8px 0; border: 0; border-top: 1px solid var(--chat-line); border-radius: 0; background: none; box-shadow: none; }

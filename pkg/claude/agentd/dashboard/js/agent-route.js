@@ -37,6 +37,14 @@ export async function findAgentRoute(id) {
   return navigateToPath(agentPath(id));
 }
 
+// groupFocus is the group whose page the phone's Agents view is asked to open, or ''.
+export const groupFocus = signal('');
+export async function findGroupRoute(name) {
+  const { navigateToPath } = await import('./nav-history.js');
+  if (onPhone()) groupFocus.value = name;
+  return navigateToPath('/groups');
+}
+
 // doneAgentFocus lets go of the ask: the view found the agent or said it is
 // not here. The location drops the param in place.
 export function doneAgentFocus() {

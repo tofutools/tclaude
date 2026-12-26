@@ -847,3 +847,109 @@ test('a dialog keeps its channel when Back opens another one, and undoes no chan
   assert.deepEqual(sent, [['edit', 'ch_2', { description: 'new' }], ['invite', 'ch_2', ['agt_g']]]);
   await mounted.unmount();
 });
+
+const carded = async (t, extra = {}) => {
+  const did = [];
+  const actions = { ...noActions, members: async () => [], copyId: (id) => did.push(['copy', id]), terminal: (agent) => did.push(['terminal', agent.agent_id]), focusWindow: (agent) => did.push(['focus', agent.agent_id]), showGroup: (group) => did.push(['group', group]), showInGroups: (agent, group) => did.push(['in groups', agent.agent_id, group]), ...extra };
+  const page = await setup(t, { actions });
+  const { harness, root, settle } = page;
+  const View = root.ownerDocument.defaultView;
+  const right = async (element, more = {}) => { const event = Object.assign(new View.Event('contextmenu', { bubbles: true, cancelable: true }), { clientX: 5, clientY: 5, ...more }); await harness.act(() => element.dispatchEvent(event)); await settle(); return event.defaultPrevented; };
+  const card = () => root.querySelector('.chat-card');
+  const labels = () => [...card().querySelectorAll('[role="menuitem"]')].map((one) => one.textContent);
+  const press = (text) => harness.act(() => [...card().querySelectorAll('button')].find((one) => one.textContent.includes(text)).click());
+  return { ...page, did, right, card, labels, press };
+};
+
+test('a right-click on a name or a picture opens the agent\'s card, and it follows the agent', async (t) => {
+  const { harness, root, snapshot, did, right, card, labels, press, mounted } = await carded(t);
+  const name = root.querySelector('.chat-post .chat-author');
+  assert.equal(await right(name, { shiftKey: true }), false, 'the browser\'s own menu');
+  assert.equal(await right(root.querySelector('.chat-post .chat-text')), false, 'and on a text');
+  assert.equal(await right(name), true);
+  assert.match(card().querySelector('h2').textContent, /^ann/);
+  assert.equal(card().querySelector('.chat-card-main').textContent, 'Terminal');
+  assert.deepEqual(labels(), ['Message', 'Show in Groups', 'Copy id']);
+  const rows = () => [...card().querySelectorAll('dt')].map((row) => row.textContent);
+  const were = rows();
+  await harness.act(() => { snapshot.value = { ...snapshot.value, agents: [{ ...snapshot.value.agents[0], branch_pr_number: 7, branch_pr_url: 'https://example.com/7', branch_pr_title: 'Seven', state: { status: 'working', status_detail: 'Bash' } }] }; });
+  assert.match(card().textContent, /working: Bash.*#7 Seven/s);
+  assert.deepEqual(rows(), were, 'no line comes or goes');
+  await press('web');
+  assert.deepEqual(did, [['in groups', 'agt_a', 'web']]);
+  assert.equal(card(), null);
+  await right(root.querySelector('.chat-post .chat-avatar'));
+  await press('Terminal');
+  assert.deepEqual(did.at(-1), ['terminal', 'agt_a']);
+  await mounted.unmount();
+});
+
+test('a right-click that marks the word itself still opens the card, and text marked before does not', async (t) => {
+  const { harness, root, card, right, mounted } = await carded(t);
+  const View = root.ownerDocument.defaultView;
+  const name = root.querySelector('.chat-post .chat-author');
+  const was = Object.getOwnPropertyDescriptor(globalThis, 'getSelection');
+  let words = '';
+  let over = null;
+  Object.defineProperty(globalThis, 'getSelection', { configurable: true, value: () => ({ toString: () => words, rangeCount: 1, getRangeAt: () => ({ intersectsNode: (node) => node === over }) }) });
+  t.after(() => { if (was) Object.defineProperty(globalThis, 'getSelection', was); else delete globalThis.getSelection; });
+  const down = () => harness.act(() => name.dispatchEvent(new View.Event('pointerdown', { bubbles: true })));
+  words = 'ann'; over = name;
+  await down();
+  assert.equal(await right(name), false);
+  words = 'elsewhere'; over = null;
+  await down();
+  words = 'ann'; over = name; // as on a Mac
+  assert.equal(await right(name), true);
+  assert.ok(card());
+  await mounted.unmount();
+});
+
+test('a channel\'s card spawns an agent into that channel', async (t) => {
+  const spawned = [];
+  const { root, card, right, press, mounted } = await carded(t, { spawn: (channel) => spawned.push(channel.id) });
+  await right([...root.querySelectorAll('.chat-list .chat-channel')].find((row) => /bugs/.test(row.textContent)));
+  await press('Spawn agent…');
+  assert.deepEqual(spawned, ['ch_2']);
+  assert.equal(card(), null);
+  await mounted.unmount();
+});
+
+test('an archived channel has its card too', async (t) => {
+  const { harness, root, settle, card, right, mounted } = await carded(t, { archived: async () => [{ id: 'ch_9', name: 'old-one', address: 'web/old-one', group: 'web', kind: 'topic', archived_at: '2026-07-01T10:00:00Z' }] });
+  const block = [...root.querySelectorAll('.chat-list *')].find((one) => one.children.length === 0 && /Archived channels/.test(one.textContent)).closest('button, summary');
+  await harness.act(() => block.click());
+  await settle();
+  assert.equal(await right(root.querySelector('[data-card="ch_9"]')), true);
+  assert.match(card().textContent, /old-one/);
+  await mounted.unmount();
+});
+
+test('where a window on the host is of use it is the main button, and the terminal stays beside it', async (t) => {
+  const { root, did, right, card, labels, press, mounted } = await carded(t, { windowHere: () => true });
+  await right(root.querySelector('.chat-post .chat-author'));
+  assert.match(card().querySelector('.chat-card-main').textContent, /Focus window/);
+  assert.deepEqual(labels(), ['Message', 'Terminal', 'Show in Groups', 'Copy id']);
+  await press('Focus window');
+  assert.deepEqual(did, [['focus', 'agt_a']]);
+  await mounted.unmount();
+});
+
+test('a channel\'s card has its id, its group and what the ⋯ menu has, for that channel', async (t) => {
+  const { harness, root, state, settle, did, right, card, labels, press, mounted } = await carded(t);
+  const bugs = [...root.querySelectorAll('.chat-list .chat-channel')].find((row) => /bugs/.test(row.textContent));
+  assert.equal(await right(bugs), true);
+  assert.equal(state.open.value.channel, 'ch_1', 'nothing is opened by it');
+  assert.match(card().textContent, /bugs.*ch_2.*in web.*What is broken/s);
+  assert.deepEqual(labels(), ['Open', 'Show in Groups', 'Threads', 'Copy link', 'Edit name and description…', 'Invite agents…', 'Archive the channel', 'Leave']);
+  await press('Show in Groups');
+  assert.deepEqual(did, [['group', 'web']]);
+  await right(bugs);
+  await press('Edit name');
+  await settle();
+  assert.equal(root.ownerDocument.querySelector('[name="chat-channel-name"]').value, 'bugs');
+  await harness.act(() => [...root.ownerDocument.querySelectorAll('button')].find((one) => one.textContent === 'Cancel').click());
+  await harness.act(() => root.querySelector('.chat-title-card').click());
+  assert.match(card().textContent, /its main channel/);
+  await mounted.unmount();
+});

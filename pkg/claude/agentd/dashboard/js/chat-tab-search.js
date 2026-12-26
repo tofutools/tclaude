@@ -10,7 +10,7 @@ import htm from 'htm';
 import { signal } from '@preact/signals';
 import { AsyncLoadState } from './async-load-state.js';
 import { Avatar } from './chat-tab-posts.js';
-import { authorName, chatLocation, clockTime, dayLabel, directAddress, isDirect, OPERATOR } from './chat-tab-model.js';
+import { authorName, cardFor, cardForChannel, chatLocation, clockTime, dayLabel, directAddress, isDirect, OPERATOR } from './chat-tab-model.js';
 import { toPath } from './nav-history-core.js';
 import { Button, Check, Input, Select } from './ui-components.js';
 
@@ -146,10 +146,10 @@ function Hit({ hit, onOpen }) {
   return html`<${FoundRow} to=${chatLocation(what.channel, what.thread)} what=${what} onOpen=${onOpen}>
     <${Avatar} post=${post} />
     <span class="chat-hit-text">
-      <span class="chat-hit-head"><strong>${authorName(post)}</strong> <time datetime=${post.created_at}>${dayLabel(post.created_at)}, ${clockTime(post.created_at)}</time></span>
+      <span class="chat-hit-head"><strong ...${cardFor(post.author, authorName(post))}>${authorName(post)}</strong> <time datetime=${post.created_at}>${dayLabel(post.created_at)}, ${clockTime(post.created_at)}</time></span>
       <span class="chat-hit-piece">${post.title && html`<b>${post.title}</b> `}${piece.map((part, index) => (part.match ? html`<mark key=${index}>${plain(part.text)}</mark>` : plain(part.text)))}
         ${!piece.length && !post.title && (post.files || []).map((file) => file.filename).join(', ')}</span>
-      <small>${place}</small>
+      <small ...${cardForChannel(channel)}>${place}</small>
     </span>
   <//>`;
 }

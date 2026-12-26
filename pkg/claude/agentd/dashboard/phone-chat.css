@@ -137,3 +137,11 @@
 :root[data-layout="phone"] .chat-archived-toggle { min-height: var(--phone-tap); padding: 0 6px; font-size: 16px; }
 :root[data-layout="phone"] .phone-chat-about .phone-btns:has(~ .chat-members-find) { margin: 10px 0 12px; }
 :root[data-layout="phone"] .phone-chat-form .chat-invite-list input[type="checkbox"] { width: 20px; height: 20px; }
+:root[data-layout="phone"] .phone-chat-card { font-size: 14.5px; }
+:root[data-layout="phone"] .phone-chat-card .chat-card-name { font-size: 18px; }
+:root[data-layout="phone"] .phone-chat-card :is(.chat-card-name, .chat-card-groups) small { font-size: 13px; }
+:root[data-layout="phone"] .phone-chat-card .chat-card-link { min-height: 32px; }
+:root[data-layout="phone"] .phone-chat-card .chat-card-now { height: 26px; font-size: 13px; }
+:root[data-layout="phone"] .phone-chat-card .chat-card-rows { grid-template-columns: 82px minmax(0, 1fr); gap: 7px 10px; }
+:root[data-layout="phone"] .phone-chat-card .chat-card-more { min-height: var(--phone-tap); }
+:root[data-layout="phone"] .phone-chat-card .phone-btns { margin-top: 8px; }

@@ -6,7 +6,7 @@
 import { Component, h } from 'preact';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
-import { authorLook, authorName, canDelete, canEdit, clockTime, dayLabel, mentionParts, noticeSources, OPERATOR, postNotes, threadStatus, timeline, unreadOf, waitsForYou, wordsOf } from './chat-tab-model.js';
+import { authorLook, authorName, canDelete, canEdit, cardFor, clockTime, dayLabel, mentionParts, nameCard, noticeSources, OPERATOR, postNotes, threadStatus, timeline, unreadOf, waitsForYou, wordsOf } from './chat-tab-model.js';
 import { postText } from './chat-tab-drafts.js';
 import { Choices } from './chat-tab-choices.js';
 import { PostFiles } from './chat-tab-files.js';
@@ -31,14 +31,16 @@ function PostText({ post }) {
   // The same post is the same text: a new snapshot redraws none of them.
   return useMemo(() => {
     const mark = (text) => mentionParts(text, post.mentions).map((part, index) => (typeof part === 'string' ? part
-      : html`<span key=${index} class=${`chat-mention${part.mention.id === OPERATOR ? ' chat-mention-you' : ''}`}>${part.text}</span>`));
+      : html`<span key=${index} class=${`chat-mention${part.mention.id === OPERATOR ? ' chat-mention-you' : ''}`} ...${nameCard(part.mention.id, part.mention.name)}>${part.text}</span>`));
     return html`<${MarkdownDocument} source=${post.body} className="markdown-document chat-text" decorate=${mark} />`;
   }, [post]);
 }
 
-export function Avatar({ post }) {
+// Avatar and the names have the author's card (chat-tab-card.js); in a row that leads
+// somewhere a click stays the row's (click).
+export function Avatar({ post, click = false }) {
   const { initials, look } = authorLook(post.author, post.author_name);
-  return html`<span class=${`chat-avatar chat-avatar-${look}`} aria-hidden="true">${initials}</span>`;
+  return html`<span class=${`chat-avatar chat-avatar-${look}`} ...${cardFor(post.author, authorName(post), { click })} aria-hidden="true">${initials}</span>`;
 }
 
 // EditPost is a post's text while its author changes it.
@@ -90,9 +92,9 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
   const { named, text } = unreadOf(news?.[post.id]);
   return html`<article class=${`chat-post${follows ? ' chat-post-follows' : ''}${threadOpen ? ' chat-post-open' : ''}${found ? ' chat-post-found' : ''}`} data-post=${post.id}
     aria-label=${`${authorName(post)}, ${clockTime(post.created_at)}`}>
-    ${follows ? time : html`<${Avatar} post=${post} />`}
+    ${follows ? time : html`<${Avatar} post=${post} click />`}
     <div class="chat-post-main">
-      ${!follows && html`<div class="chat-post-head"><strong class="chat-author">${authorName(post)}</strong> <${StatusDot} id=${post.author} /> ${time}</div>`}
+      ${!follows && html`<div class="chat-post-head"><strong class="chat-author" ...${nameCard(post.author, authorName(post))}>${authorName(post)}</strong> <${StatusDot} id=${post.author} /> ${time}</div>`}
       ${post.deleted_at ? html`<p class="chat-deleted">This post was deleted.</p>` : editing && writing ? html`<${EditPost} post=${post} writing=${writing} onClose=${() => setEditing(false)} />`
         : html`${post.title && html`<div class="chat-post-title">${post.title}</div>`}${post.body && html`<${PostText} post=${post} />`}<${PostFiles} post=${post} />`}
       ${post.choices && !post.deleted_at && html`<${Choices} post=${post} picks=${writing?.picks} onWords=${() => { if (onThread && !threadOpen) onThread(post.id); }} />`}

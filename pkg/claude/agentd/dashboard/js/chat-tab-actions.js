@@ -5,8 +5,11 @@
 
 import { signal } from '@preact/signals';
 import { spawnFrom } from './chat-tab-spawn.js';
+import { isLoopbackDashboard } from './helpers.js';
+import { toPath } from './nav-history-core.js';
 import { uploadAttachments } from './message-access-dialog-actions.js';
 import { shellConfirm, shellToast } from './shell-state.js';
+import { dashboardState } from './snapshot-store.js';
 
 const quoted = (names) => names.map((name) => (name.startsWith('@') ? name : `@${name}`)).join(', ');
 
@@ -133,6 +136,17 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
     members: api.members,
     startNow: (agent) => orToast(() => start(agent)),
     terminal: (agent, group) => orToast(async () => (await import('./terminals-tab.js')).openWebWindowPane(agent.agent_id, agent.title, { harness: agent.state?.harness || '', group })),
+    // windowHere: whether a window that the daemon opens or raises is one the operator can
+    // see. It takes the setting, and a page that is not from another machine.
+    windowHere: () => dashboardState.snapshot.value?.default_terminal === 'native' && isLoopbackDashboard(),
+    // focusWindow is what 👁 does at the agent's row in Groups.
+    focusWindow: (agent, group) => orToast(async () => (await import('./row-action-handler.js')).handleRowAction({ data: {
+      act: 'jump', agent: agent.agent_id, conv: agent.conv_id, label: agent.title, harness: agent.state?.harness || '', group } })),
+    showGroup: (group) => orToast(async () => (await import('./cross-links.js')).jumpToGroup(group)),
+    copyLink: (location) => orToast(async () => {
+      const { writeClipboard } = await import('./insecure-origin.js');
+      if (await writeClipboard(new URL(toPath(location), globalThis.location.href).href)) notify('Link copied'); else notify('The clipboard is not available here.', true);
+    }),
     // showInGroups goes to the agent's row there.
     showInGroups: (agent, group) => orToast(async () => {
       const [{ findAgentRoute }, { jumpToAgent }] = await Promise.all([import('./agent-route.js'), import('./cross-links.js')]);

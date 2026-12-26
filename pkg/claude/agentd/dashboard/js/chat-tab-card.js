@@ -1,0 +1,182 @@
+// chat-tab-card.js -- the card of an agent or a channel: what it is on top, what one can
+// do below. A right-click (Shift+F10 on a keyboard) on whatever has data-card opens it, and
+// a click where data-card-click is too. On the phone it is a sheet (phone-chat-card.js).
+// It is all in the page already: nothing is asked for.
+
+import { h } from 'preact';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import htm from 'htm';
+import { agentsById } from './chat-tab-agents.js';
+import { channelItems } from './chat-tab-manage.js';
+import { mailboxText } from './chat-tab-mailboxes.js';
+import { agentItems } from './chat-tab-members.js';
+import { cardForChannel, chatLocation, isAgent, isDirect, shownChannels } from './chat-tab-model.js';
+import { threadsItem } from './chat-tab-threads.js';
+import { contextFigure, ContextMeter } from './context-meter.js';
+import { ActivityBadges, harnessLabels, sandboxIndicator, sandboxProfileLabel, StatePill } from './groups-member-table.js';
+import { displayModel, relTime, shortAgentId, shortCwd } from './helpers.js';
+import { useDismissablePopover } from './hover-popover.js';
+import { agentPR } from './phone-agents-model.js';
+import { Button, Menu, MenuItem, MenuSep } from './ui-components.js';
+
+const html = htm.bind(h);
+
+// cardOf is whose card an element opens: { agent: { id, name } } or { channel }, or null.
+export function cardOf(element, channels) {
+  const { card: id, cardName: name } = element?.dataset || {};
+  if (!id) return null;
+  if (isAgent(id)) return { agent: { id, name } };
+  const channel = channels.find((entry) => entry.id === id) || shownChannels.get(id);
+  return channel ? { channel } : null;
+}
+
+export function cardOfChannel(channel) {
+  const id = cardForChannel(channel)['data-card'];
+  return isAgent(id) ? { agent: { id, name: channel.name } } : { channel };
+}
+
+const marked = () => !!globalThis.getSelection?.()?.toString();
+const markedAt = (element) => {
+  if (!marked()) return false;
+  const selection = globalThis.getSelection();
+  return !selection.rangeCount || selection.getRangeAt(0).intersectsNode(element);
+};
+
+// cardEvents are the handlers for what holds all of the chat. open(element, { x, y }) says
+// whether there is a card. Text that was marked before the press keeps the browser's own
+// menu; a Mac marks the word under the pointer with the right-click itself.
+export function cardEvents(open) {
+  const clicked = (event) => event.target.closest?.('[data-card-click]');
+  const under = (element) => { const box = element.getBoundingClientRect(); return { x: box.left, y: box.bottom + 4, above: box.top - 4 }; };
+  let before = null;
+  return {
+    onPointerDown: (event) => { before = markedAt(event.target); },
+    onContextMenu: (event) => {
+      const kept = before ?? markedAt(event.target);
+      before = null;
+      const element = event.target.closest?.('[data-card]');
+      if (!element || event.shiftKey || kept) return;
+      // The keyboard's has no place of its own.
+      const at = event.clientX || event.clientY ? { x: event.clientX, y: event.clientY, above: event.clientY } : under(element);
+      if (open(element, at)) event.preventDefault();
+    },
+    onClick: (event) => {
+      const element = clicked(event);
+      if (!element || marked() || event.defaultPrevented) return;
+      if (open(element, under(element))) event.preventDefault();
+    },
+    onKeyDown: (event) => {
+      if ((event.key !== 'Enter' && event.key !== ' ') || !event.target.matches?.('[data-card-click]')) return;
+      if (open(event.target, under(event.target))) event.preventDefault();
+    },
+  };
+}
+
+const groupsOf = (snapshot, id) => (snapshot?.groups || []).flatMap((group) => {
+  const member = (group.members || []).find((entry) => entry.agent_id === id);
+  return member ? [{ name: group.name, as: [member.role, member.owner && 'owner'].filter(Boolean).join(', ') || 'member' }] : [];
+});
+
+const link = (url, text) => html`<a href=${url} target="_blank" rel="noopener noreferrer">${text}</a>`;
+
+function sandboxText(agent) {
+  const badge = sandboxIndicator(agent);
+  return badge ? [badge.status.toLowerCase(), sandboxProfileLabel(agent)].filter(Boolean).join(' · ') : '';
+}
+
+// AgentDetails: every line is always there, so that a change moves nothing below it.
+export function AgentDetails({ agent: { id, name }, snapshot, boxes, onGroup, main = null }) {
+  const [more, setMore] = useState(false);
+  const agents = agentsById(snapshot);
+  const agent = agents.get(id);
+  const state = agent?.state || {};
+  const pr = agent && agentPR(agent);
+  const model = displayModel(state.model, state.harness);
+  const starter = agent?.spawned_by_external_steward || agents.get(agent?.spawned_by)?.title || agent?.spawned_by;
+  const rows = agent ? [
+    ['Runs on', [harnessLabels(state.harness).long, model, model && state.effort_level].filter(Boolean).join(' · ')],
+    ['PR', pr && link(pr.url, `#${pr.number} ${pr.title || ''}`)],
+    ['Task', agent.task_ref_url && link(agent.task_ref_url, agent.task_ref_label || agent.task_ref_url)],
+    ['Mail', mailboxText(boxes.by[id], boxes.limit) || 'nothing waiting'],
+  ] : [];
+  const rest = agent ? [
+    ['Context', contextFigure(state)],
+    ['Folder', shortCwd(agent.current_dir || state.cwd || agent.startup_dir || '')],
+    ['Branch', agent.branch],
+    ['Sandbox', sandboxText(agent)],
+    ['Started by', starter],
+  ] : [];
+  const line = ([key, value]) => html`<dt key=${`${key}?`}>${key}</dt><dd key=${key} title=${typeof value === 'string' ? value : null}>${value || '–'}</dd>`;
+  return html`<h2 class="chat-card-name">${agent?.title || name} <small title=${id}>${shortAgentId(id)}</small></h2>
+    <p class="chat-card-groups">${groupsOf(snapshot, id).map((group) => html`<span key=${group.name}><button data-ui-exempt type="button" class="chat-card-link" title=${`Show it in ${group.name}`} onClick=${() => onGroup(group.name)}>${group.name}</button> <small>${group.as}</small></span>`)}
+      ${agent && !groupsOf(snapshot, id).length && html`<small>in no group</small>`}</p>
+    ${agent ? html`<p class="chat-card-now"><${StatePill} state=${state} online=${agent.online} conv=${agent.conv_id} waking=${agent.waking} /><${ActivityBadges} state=${state} /><${ContextMeter} state=${state} /><span title="the last sign of life">${relTime(state.last_hook)}</span></p>
+      ${main}
+      <dl class="chat-card-rows">${rows.map(line)}</dl>
+      <button data-ui-exempt type="button" class="chat-card-more" aria-expanded=${more} onClick=${() => setMore(!more)}>${more ? '▾' : '▸'} More details</button>
+      ${more && html`<dl class="chat-card-rows">${rest.map(line)}</dl>`}`
+      : html`<p class="chat-card-what">retired or deleted</p>`}`;
+}
+
+export function ChannelDetails({ channel, actions, onGroup }) {
+  const mark = isDirect(channel) ? '⇄' : channel.private ? '🔒' : '#';
+  return html`<h2 class="chat-card-name">${mark} ${channel.name} <button data-ui-exempt type="button" class="chat-card-link" title="Copy the id" onClick=${() => actions.copyId(channel.id)}><small>${channel.id} ⧉</small></button></h2>
+    <p class="chat-card-groups">${isDirect(channel) ? html`<small>direct message, in no group</small>`
+      : channel.group_deleted || !channel.group ? html`<small>its group is deleted</small>`
+      : html`<span><small>in</small> <button data-ui-exempt type="button" class="chat-card-link" title="Show the group" onClick=${() => onGroup(channel.group)}>${channel.group}</button>${channel.kind === 'main' && html` <small>· its main channel</small>`}</span>`}</p>
+    ${channel.description && html`<p class="chat-card-what">${channel.description}</p>`}`;
+}
+
+// channelCardItems are what its card offers: the ways to it, and then what the ⋯ menu has.
+export function channelCardItems({ channel, open, snapshot, actions, onOpen, onThreads, onManage }) {
+  const has = !isDirect(channel) && !!channel.group && !channel.group_deleted;
+  const news = channel.unread?.posts || channel.unread?.named || Object.keys(channel.unread?.threads || {}).length;
+  return [[
+    !open && { key: 'open', label: 'Open', run: () => onOpen(channel.id) },
+    has && { key: 'groups', label: 'Show in Groups', run: () => actions.showGroup(channel.group) },
+    channel.version > 0 && { key: 'threads', label: 'Threads', run: () => onThreads(threadsItem({ in: channel.id })) },
+    !!news && { key: 'read', label: 'Mark all read', run: () => actions.readAll(channel) },
+    { key: 'link', label: 'Copy link', run: () => actions.copyLink(chatLocation(channel.id)) },
+  ].filter(Boolean), isDirect(channel) ? [] : channelItems({ channel, snapshot, actions, onManage })];
+}
+
+const EDGE = 8;
+
+// Card is it on the desktop. It stays where it opened while what it shows changes, and
+// what does not fit into the window scrolls in it.
+export function Card({ of, at, from, snapshot, boxes, actions, current, onClose, onOpen, onThreads, onManage, onTakeOut }) {
+  const root = useRef(null);
+  const [place, setPlace] = useState(null);
+  const [had] = useState(() => globalThis.document.activeElement);
+  useLayoutEffect(() => {
+    const { offsetWidth: width, offsetHeight: height } = root.current;
+    const { innerWidth, innerHeight } = globalThis;
+    const top = at.y + height <= innerHeight - EDGE ? at.y : at.above - height >= EDGE ? at.above - height : Math.max(EDGE, innerHeight - EDGE - height);
+    setPlace({ left: Math.max(EDGE, Math.min(at.x, innerWidth - EDGE - width)), top });
+  }, []);
+  // Not before it is placed: what is hidden takes no focus.
+  useEffect(() => { if (place) root.current.focus({ preventScroll: true }); }, [!!place]);
+  const close = (why) => {
+    if (why === 'away') return;
+    if (why !== 'outside' && root.current?.contains(globalThis.document.activeElement)) {
+      // A picture takes no focus: then to where it was.
+      const back = from?.closest?.('a[href], button, [tabindex]') || had;
+      back?.focus?.({ preventScroll: true });
+    }
+    onClose();
+  };
+  useDismissablePopover(root, true, close);
+  const act = (item) => () => { close(); void item.run(); };
+  const onGroup = (group) => { close(); void (of.agent ? actions.showInGroups({ agent_id: of.agent.id, groups: [group] }, group) : actions.showGroup(group)); };
+  const items = of.agent ? agentItems({ ...of.agent, agent: agentsById(snapshot).get(of.agent.id), group: current?.group, actions, onOpen, onTakeOut }) : [];
+  const main = items.find((item) => item.main);
+  const parts = of.agent ? [items.filter((item) => item !== main)] : channelCardItems({ channel: of.channel, open: current?.id === of.channel.id, snapshot, actions, onOpen, onThreads, onManage });
+  const style = place ? `left:${place.left}px;top:${place.top}px;max-height:${globalThis.innerHeight - EDGE - place.top}px` : 'visibility:hidden';
+  return html`<div ref=${root} class="chat-card ui-popover" role="dialog" tabindex="-1" aria-label=${`About ${(of.agent || of.channel).name}`} style=${style}>
+    ${of.agent ? html`<${AgentDetails} agent=${of.agent} snapshot=${snapshot} boxes=${boxes} onGroup=${onGroup}
+        main=${main && html`<${Button} variant="primary" class="chat-card-main" disabled=${main.disabled} onClick=${act(main)}>${main.icon ? `${main.icon} ` : ''}${main.label}<//>`} />`
+      : html`<${ChannelDetails} channel=${of.channel} actions=${actions} onGroup=${onGroup} />`}
+    <${Menu} size="sm" class="chat-card-menu">${parts.filter((part) => part.length).map((part, index) => html`${index > 0 && html`<${MenuSep} />`}
+      ${part.map((item) => html`<${MenuItem} key=${item.key || item.label} danger=${item.danger} disabled=${item.disabled} onClick=${act(item)}>${item.label}<//>`)}`)}<//>
+  </div>`;
+}

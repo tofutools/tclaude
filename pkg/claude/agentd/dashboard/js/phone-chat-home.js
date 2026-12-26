@@ -13,17 +13,20 @@ import { CHAT_THREADS, CHAT_WAITING, channelTree, chatLocation, directChannels, 
 import { Chevron } from './chevron-icon.js';
 import { toPath } from './nav-history-core.js';
 import { useJump } from './chat-tab-jump.js';
+import { useHold } from './phone-hold.js';
 import { foldedGroups, saveFoldedGroups, shownTopics } from './phone-chat-model.js';
 import { Empty, IconButton } from './phone-ui.js';
 import { Check, Input, Switch } from './ui-components.js';
 
 const html = htm.bind(h);
 
-function Row({ channel, online, boxes, onOpen, hint = '', topic = false }) {
+// Held, a row opens the card of its channel or agent (onCard).
+function Row({ channel, online, boxes, onOpen, onCard, hint = '', topic = false }) {
+  const { holding, handlers } = useHold(onCard && (() => onCard(channel)));
   const { isNew, named, text } = unreadOf(channel.unread);
   const box = channel.along ? null : boxes.by[directWith(channel.address)];
   const label = [channel.name, hint, isNew && 'new posts', text, mailboxText(box, boxes.limit)].filter(Boolean).join(', ');
-  return html`<a class=${`phone-chat-row${topic ? ' phone-chat-topic' : ''}${isNew ? ' phone-chat-new' : ''}`} href=${toPath(chatLocation(channel.id))} aria-label=${label}
+  return html`<a ...${handlers} class=${`phone-chat-row phone-holdable${holding ? ' phone-holding' : ''}${topic ? ' phone-chat-topic' : ''}${isNew ? ' phone-chat-new' : ''}`} href=${toPath(chatLocation(channel.id))} aria-label=${label}
     onClick=${(event) => { event.preventDefault(); onOpen(channel.id); }}>
     <${ChannelMark} channel=${channel} online=${online} />
     <span class="phone-chat-name">${channel.name}${hint && html` <small>${hint}</small>`}</span>
@@ -37,7 +40,7 @@ function Heading({ text, what, onNew }) {
 }
 
 // ChatHome stays under what is open over it (hidden), and keeps its place.
-export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }, prefs, hidden = false, onOpen: go, onNewDirect, onNewChannel, onJoin, finder = null, onSearch, archived = null, archivedAt = 0 }) {
+export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }, prefs, hidden = false, onOpen: go, onNewDirect, onNewChannel, onJoin, finder = null, onSearch, archived = null, archivedAt = 0, onCard }) {
   const [folded, setFolded] = useState(() => foldedGroups(prefs));
   const list = state.list.value;
   const along = state.along.value;
@@ -53,13 +56,13 @@ export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }
     setFolded(next);
     saveFoldedGroups(prefs, next);
   };
-  const row = (channel, topic) => html`<${Row} key=${channel.id} channel=${channel} topic=${topic} online=${online} boxes=${boxes} onOpen=${onOpen} />`;
+  const row = (channel, topic) => html`<${Row} key=${channel.id} channel=${channel} topic=${topic} online=${online} boxes=${boxes} onOpen=${onOpen} onCard=${onCard} />`;
   return html`<div class=${`phone-chat-home${hidden ? ' phone-chat-under' : ''}`} aria-hidden=${hidden ? 'true' : null}>
     <${Input} type="search" class="phone-chat-jump" name="chat-jump" value=${query} placeholder="Jump to a channel or an agent" aria-label="Jump to a channel or an agent"
       autocomplete="off" enterkeyhint="go" onFocus=${() => void finder?.load()} onInput=${(event) => setQuery(event.currentTarget.value)}
       onKeyDown=${(event) => { if (event.key !== 'Enter' || event.isComposing || !text) return; if (found.length && !messages) onOpen(found[0].channel.id); else search(); }} />
     ${text ? html`<${Check} labelClass="phone-chat-messages" name="chat-jump-messages" checked=${messages} onChange=${(event) => setMessages(event.currentTarget.checked)}>Also search in messages<//><div role="navigation" class="phone-chat-list" aria-label="Found">
-        ${found.map((entry) => html`<${Row} key=${entry.channel.id} channel=${{ ...entry.channel, name: entry.name }} hint=${entry.hint} online=${online} boxes=${boxes} onOpen=${onOpen} />`)}
+        ${found.map((entry) => html`<${Row} key=${entry.channel.id} channel=${{ ...entry.channel, name: entry.name }} hint=${entry.hint} online=${online} boxes=${boxes} onOpen=${onOpen} onCard=${onCard} />`)}
         ${!found.length && html`<${Empty}>Nothing goes by that name.<//>`}
         <button data-ui-exempt type="button" class="phone-chat-row phone-chat-search" onClick=${search}><span class="chat-channel-mark" aria-hidden="true">🔍</span><span class="phone-chat-name">Search for “${text}”</span></button></div>`
       : html`<div role="navigation" class="phone-chat-list" aria-label="Channels">
@@ -84,7 +87,7 @@ export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }
         ${along && list.along && html`<${AlongBlock} channels=${list.channels} row=${row} onJoin=${onJoin} />`}
         <label class="phone-chat-along"><span>👁 Reading along<small>What you are not in: private channels, direct messages between agents, and what you left</small></span>
           <${Switch} name="chat-along" checked=${along} onChange=${(event) => state.setAlong(event.target.checked)} /></label>
-        ${archived && html`<${ArchivedBlock} load=${archived} at=${archivedAt} channels=${own} row=${(channel, hint) => html`<${Row} key=${channel.id} channel=${channel} hint=${hint} online=${online} boxes=${boxes} onOpen=${onOpen} />`} />`}
+        ${archived && html`<${ArchivedBlock} load=${archived} at=${archivedAt} channels=${own} row=${(channel, hint) => html`<${Row} key=${channel.id} channel=${channel} hint=${hint} online=${online} boxes=${boxes} onOpen=${onOpen} onCard=${onCard} />`} />`}
       </div>`}
   </div>`;
 }

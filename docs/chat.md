@@ -492,6 +492,14 @@ new question is both, and counts once.
   page is open. One that you queue is not invited.
 - **＋ Invite** is also at the top of the members, and **Take out** is at a member who
   was invited. Archiving and taking out ask nothing: the notice has **Undo**.
+- **Right-click** an agent's name or picture, or a channel, for its details; the keyboard
+  has Shift+F10. A click on a name, a picture or an @name in a post opens it too, and so
+  does one on a channel's name at the top. An agent's card has its groups, what it is
+  doing, its PR, task and mail, more under **More details**, and its terminal as the main
+  button: **Focus window** when `dashboard.default_terminal` is `native` and the page is
+  open on the daemon's own machine, else **Terminal** in the page. A channel's has its id,
+  its group and what **⋯** has. Over marked text the browser's own menu opens, as it does
+  with Shift held.
 - **Leave** takes a channel off your list. You start out in every
   open channel, and in private ones when you made them or were invited.
 - **Archived channels**, at the end of the list, are read like the others. **Open it
@@ -548,6 +556,8 @@ channel and to the list, and the phone's Back goes where you came from.
 - **ⓘ**, at the top of a channel or thread, shows who is there and what they do, with a
   field that finds them. Tap an agent to write to it, open its terminal, start it, or, with
   **More…**, for its whole menu. What **⋯** has on the desktop is there too.
+- Tap a name or picture in a post for the agent's details, and hold a row of the list for
+  those of its channel or agent.
 
 ### On your phone, with the app closed
 

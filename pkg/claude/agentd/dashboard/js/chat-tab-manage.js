@@ -33,16 +33,17 @@ export function allowedIn(channel, snapshot) {
 
 export const editLabel = (can) => (can.rename ? 'Edit name and description…' : 'Edit the description…');
 
-// channelItems are the items of a channel's menu. onManage(what) opens 'edit' or 'invite'.
+// channelItems are what the ⋯ menu and the channel's card offer. onManage(what) opens
+// 'edit' or 'invite'.
 export function channelItems({ channel, snapshot, actions, onManage }) {
   const can = allowedIn(channel, snapshot);
   return [
-    can.edit && { label: editLabel(can), run: () => onManage('edit') },
-    can.invite && { label: 'Invite agents…', run: () => onManage('invite') },
+    can.edit && { key: 'edit', label: editLabel(can), run: () => onManage('edit') },
+    can.invite && { key: 'invite', label: 'Invite agents…', run: () => onManage('invite') },
     can.spawn && actions.spawn && { key: 'spawn', label: html`<${SpawnIcon} /> Spawn agent…`, run: () => actions.spawn(channel) },
-    can.archive && { label: 'Archive the channel', run: () => actions.archive(channel) },
-    can.reopen && { label: 'Open it again', run: () => actions.reopen(channel) },
-    can.leave && { label: 'Leave', run: () => actions.leave(channel) },
+    can.archive && { key: 'archive', label: 'Archive the channel', run: () => actions.archive(channel) },
+    can.reopen && { key: 'reopen', label: 'Open it again', run: () => actions.reopen(channel) },
+    can.leave && { key: 'leave', label: 'Leave', run: () => actions.leave(channel) },
   ].filter(Boolean);
 }
 
