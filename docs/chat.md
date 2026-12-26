@@ -948,7 +948,7 @@ new question is both, and counts once.
   members, on its card, and where you name or ask it. It says who owns the group now, also at old
   posts. A blue **shield** in the same places is at an admin of the channel; one that is both
   has the crown first.
-- **Make admin** and **Remove as admin** are at a member and on an agent's card, in a channel
+- **Make admin** and **Remove as admin** are on an agent's card, in a channel
   that can have admins. Removing the last one asks first.
 - The line under a field says who of those a post there is for waits for you, and who
   works: "ann waits for a permission · bob is working: Bash".

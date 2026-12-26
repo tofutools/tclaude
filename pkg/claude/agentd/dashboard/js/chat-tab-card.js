@@ -82,7 +82,8 @@ export function cardEvents(open, menu = () => false, again = () => false) {
     },
     onClick: (event) => {
       const element = clicked(event);
-      if (!element || marked() || event.defaultPrevented) return;
+      // A name in a text can be what was marked. A member's row is a button, and always one.
+      if (!element || event.defaultPrevented || (marked() && !element.matches('.chat-member-row'))) return;
       if (again(element) || open(element, under(element))) event.preventDefault();
     },
     onKeyDown: (event) => {

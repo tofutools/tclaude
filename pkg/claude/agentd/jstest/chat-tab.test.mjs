@@ -695,6 +695,15 @@ test('what agents do is at their names and under the field, and the members are 
   await choices(rows()[1]);
   await harness.act(() => rows()[1].querySelector('.chat-member-row').click());
   assert.equal(card(), null, 'a second click closes it');
+  const before = globalThis.getSelection;
+  globalThis.getSelection = () => ({ rangeCount: 0, toString: () => 'marked' });
+  await choices(rows()[1]);
+  globalThis.getSelection = before;
+  await harness.act(() => state.show({ channel: 'ch_2' }));
+  await settle();
+  assert.equal(card(), null, 'it was for the other channel');
+  await harness.act(() => state.show({ channel: 'ch_1' }));
+  await settle();
   assert.deepEqual(did, [['terminal', 'agt_a', 'web'], ['start', 'agt_b']]);
   const find = root.querySelector('.chat-members-find');
   await harness.act(() => { find.value = 'agt_d'; find.dispatchEvent(new find.ownerDocument.defaultView.Event('input', { bubbles: true })); });
