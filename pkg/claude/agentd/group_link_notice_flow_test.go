@@ -51,6 +51,22 @@ func TestGroupLinkNotice_ToldOnce(t *testing.T) {
 		assert.True(t, done)
 	}
 	require.Len(t, told(), 1)
-	assert.Contains(t, told()[0], "the owners of **beta** in the channels of **alpha**")
+	assert.Contains(t, told()[0], "the owners of “beta” in the channels of “alpha”")
 	assert.NotContains(t, told()[0], "gamma")
+
+	// A link of an archived group opens nothing. It is told of when the group is back.
+	_, err = d.Exec(`INSERT INTO agent_group_link_notices (link_id) VALUES (?)`, there)
+	require.NoError(t, err)
+	_, err = d.Exec(`UPDATE agent_groups SET archived_at = 1 WHERE name = 'alpha'`)
+	require.NoError(t, err)
+	done, err = agentd.TellOfGroupLinksForTest()
+	require.NoError(t, err)
+	assert.False(t, done)
+	assert.Len(t, told(), 1)
+	_, err = d.Exec(`UPDATE agent_groups SET archived_at = NULL WHERE name = 'alpha'`)
+	require.NoError(t, err)
+	done, err = agentd.TellOfGroupLinksForTest()
+	require.NoError(t, err)
+	assert.True(t, done)
+	assert.Len(t, told(), 2)
 }
