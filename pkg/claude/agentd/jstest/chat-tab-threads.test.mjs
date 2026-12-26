@@ -44,13 +44,16 @@ test('news changes rows in their place, and waits for a click to move them', asy
   await calls[2].answer([row('d', 12), row('c', 11), row('a', 10)]);
   assert.deepEqual(ids(), ['a', 'b', 'c'], 'nothing moves');
   assert.equal(threads.view.value.rows[2].last.body, 'answer 11');
-  assert.equal(threads.view.value.rows[1].moved, true, 'b was marked done meanwhile');
   assert.equal(threads.view.value.news, true);
+  assert.deepEqual([calls[3].params.state, threads.view.value.rows[1].moved], ['done', undefined], 'not said before it is known');
+  await calls[3].answer([row('b', 12)]);
+  assert.equal(threads.view.value.rows[1].moved, 'other', 'b was marked done meanwhile');
   void threads.check();
-  await calls[3].answer([row('d', 12), row('c', 11), row('a', 10)]);
-  assert.equal(threads.view.value.news, true, 'until it is clicked');
-  void threads.refresh();
   await calls[4].answer([row('d', 12), row('c', 11), row('a', 10)]);
+  assert.equal(threads.view.value.news, true, 'until it is clicked');
+  assert.equal(calls.length, 5, 'and is asked for once');
+  void threads.refresh();
+  await calls[5].answer([row('d', 12), row('c', 11), row('a', 10)]);
   assert.deepEqual(ids(), ['d', 'c', 'a']);
   assert.equal(threads.view.value.news, false);
 });
@@ -68,6 +71,9 @@ test('older pages go on where the last one ended, and a row that is only further
   void threads.check();
   await calls[2].answer([row('n', 12), row('a', 9)], true, 'mark-9');
   assert.deepEqual(threads.view.value.rows.map((entry) => !!entry.moved), [false, false, false]);
+  threads.note('c', true);
+  assert.equal(threads.view.value.rows[2].moved, 'other', 'one far down, that the operator marked');
+  threads.note('c', false);
   threads.top = 140;
   threads.stop();
   threads.open('');
@@ -77,6 +83,41 @@ test('older pages go on where the last one ended, and a row that is only further
   await settled();
   assert.equal(threads.view.value.phase, 'ready');
   assert.match(threads.view.value.error.message, /away/);
+});
+
+test('what is gone for another reason is not called done, and what fails is tried again', async (t) => {
+  const { calls, threads, createThreadList, ids } = await setup(t);
+  threads.open('');
+  await calls[0].answer([row('a', 9), row('b', 8)]);
+  void threads.check();
+  await calls[1].answer([row('a', 9), row('old', 3)]);
+  await calls[2].answer([]);
+  assert.equal(threads.view.value.rows[1].moved, 'gone');
+  assert.equal(threads.view.value.news, true, 'one that was opened again has an old answer');
+  let along = true; const asked = [];
+  const list = createThreadList({ along: () => along, api: { threads: async (params) => { asked.push(params.along); if (asked.length === 3) throw new Error('away'); return { rows: [row('x', 1)], more: false }; } } });
+  list.open('');
+  await settled();
+  along = false;
+  list.open('');
+  await settled();
+  assert.deepEqual(asked, [true, false], 'without reading along it is another list');
+  list.open('', true);
+  await settled();
+  const seen = [];
+  const stop = list.view.subscribe((view) => seen.push(view.phase));
+  void list.check();
+  await settled();
+  stop();
+  assert.deepEqual([...new Set(seen)], ['error', 'ready'], 'with no flicker');
+  void threads.retry();
+  await calls[3].answer([row('a', 9)], true, 'm');
+  void threads.older();
+  void threads.refresh();
+  calls[5].reject(new Error('away'));
+  await settled();
+  assert.equal(threads.view.value.loadingOlder, false);
+  assert.deepEqual(ids(), ['a']);
 });
 
 test('a row says whom it waits for and what is new, and leads to its thread', async (t) => {

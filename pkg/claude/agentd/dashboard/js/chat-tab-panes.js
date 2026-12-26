@@ -7,8 +7,8 @@ import { AsyncLoadState } from './async-load-state.js';
 import { ChannelMark } from './chat-tab-list.js';
 import { Composer } from './chat-tab-composer.js';
 import { PostList, PostRow, ThreadStatus } from './chat-tab-posts.js';
-import { ThreadsButton } from './chat-tab-threads.js';
-import { alongText, CHAT_THREADS, canWrite, directWith, isDirect, newsInThreads, OPERATOR, ownKey, waitsForYou } from './chat-tab-model.js';
+import { ResultsButton, ThreadsButton } from './chat-tab-threads.js';
+import { alongText, canWrite, directWith, isDirect, newsInThreads, OPERATOR, ownKey, waitsForYou } from './chat-tab-model.js';
 import { Activity, agentStatus } from './chat-tab-agents.js';
 import { MembersButton } from './chat-tab-members.js';
 import { MailboxHead } from './chat-tab-mailboxes.js';
@@ -78,7 +78,7 @@ export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, open
   const end = useRef(null);
   return html`<section class="chat-pane chat-channel-pane" aria-label=${channel ? `Channel ${channel.name}` : 'Channel'}>
     <div class="chat-head">
-      ${via ? html`<${Button} size="sm" class="chat-results" onClick=${onResults} title=${via === CHAT_THREADS ? 'Back to the threads' : 'Back to what was found'}>${via === CHAT_THREADS ? '‹ Threads' : '‹ Search'}<//>`
+      ${via ? html`<${ResultsButton} via=${via} onResults=${onResults} />`
         : html`<${Button} size="sm" class="chat-back" onClick=${onBack} aria-label="Back to the channels">‹<//>`}
       ${channel && html`<h2 class="chat-title"><${ChannelMark} channel=${channel} online=${online} /> ${channel.name}</h2>
         <span class="chat-facts">${channelFacts(channel, snapshot)}</span>
@@ -98,7 +98,7 @@ export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, open
   </section>`;
 }
 
-export function ThreadPane({ feed, fresh = null, focus = null, along, onClose, onRetry, writing }) {
+export function ThreadPane({ feed, fresh = null, focus = null, along, via = '', onResults, onClose, onRetry, writing }) {
   const { first, phase, posts, channel: read } = feed.view.value;
   // What waits for the operator they can answer, wherever it is.
   const channel = read && { ...read, along: waitsForYou(first?.state) && along !== 'direct' ? '' : along };
@@ -112,6 +112,7 @@ export function ThreadPane({ feed, fresh = null, focus = null, along, onClose, o
   useEffect(() => { pane.current?.focus({ preventScroll: true }); }, []);
   return html`<section class="chat-pane chat-thread-pane" aria-label="Thread" tabindex="-1" ref=${pane}>
     <div class="chat-head">
+      ${via && html`<${ResultsButton} via=${via} onResults=${onResults} />`}
       <h2 class="chat-title">Thread</h2>
       ${first?.state && html`<${ThreadStatus} thread=${first.state} />`}
       ${mine && first?.state && html`<${Button} size="sm" variant=${done ? '' : 'success'} class="chat-done" onClick=${() => mine.actions.setDone(first.id, !done)}>${done ? 'Reopen' : '✓ Mark done'}<//>`}

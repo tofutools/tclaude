@@ -204,6 +204,8 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
       return;
     }
     const from = kept[page.peek()] && !next ? { page: page.peek(), item: kept[page.peek()].item.peek(), thread } : null;
+    const left = threadFeed.peek()?.view.peek().first;
+    if (left?.state) threads.note(left.id, !!left.state.done);
     for (const [name, one] of Object.entries(kept)) if (name !== next) one.stop();
     kept[next]?.open(item, again);
     batch(() => {
@@ -239,7 +241,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   // what failed.
   const tick = () => {
     timer = timers.setTimeout(tick, POLL_MS);
-    if (!live.isOpen() || list.peek().error || (page.peek() === CHAT_WAITING && waiting.peek().error)) void loadList();
+    if (!live.isOpen() || list.peek().error || (page.peek() === CHAT_WAITING && waiting.peek().error) || (page.peek() === CHAT_THREADS && threads.view.peek().error)) void loadList();
     for (const feed of feeds()) if (feed.needsSync(versionNow())) void feed.sync(versionNow());
     void tellRead();
   };

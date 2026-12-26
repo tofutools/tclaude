@@ -284,7 +284,10 @@ button.chat-activity:hover { color: var(--ui-text); }
 
 /* One pane at a time where they do not fit beside each other */
 /* The width is NARROW in chat-tab-state.js too. */
+/* The way back is in the channel's head, but for a thread that covers it. */
+.chat-thread-pane .chat-results { display: none; }
 @media (max-width: 1050px) {
+  .chat-tab[data-view="thread"] .chat-thread-pane .chat-results { display: inline-flex; }
   .chat-tab[data-view="thread"] { grid-template-columns: 200px minmax(0, 1fr); }
   .chat-tab[data-view="thread"] .chat-channel-pane { display: none; }
 }
