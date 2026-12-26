@@ -311,7 +311,7 @@ func handleChatMembers(w http.ResponseWriter, r *http.Request, by chatCaller) {
 // at once and tells it so. For the operator it puts the channel in their list, which
 // anybody who can post there may do.
 func handleChatAddMember(w http.ResponseWriter, r *http.Request, by chatCaller) {
-	c, id, guest, ok := chatLetIn(w, r, by)
+	c, id, post, guest, ok := chatLetIn(w, r, by)
 	if !ok {
 		return
 	}
@@ -327,8 +327,18 @@ func handleChatAddMember(w http.ResponseWriter, r *http.Request, by chatCaller) 
 		return
 	}
 	if is {
+		chatNameNow(post, id)
 		writeChatMember(w, c, id, false)
 		return
+	}
+	// Whoever was invited for a post is told of it also when somebody adds them.
+	invited, err := db.ListChatInvitations(c.ID, id)
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	for _, i := range invited {
+		post = i.Posts + " " + post
 	}
 	changed, err := db.SetChatMember(c.ID, id, by.ID, true, guest)
 	if err != nil {
@@ -339,6 +349,7 @@ func handleChatAddMember(w http.ResponseWriter, r *http.Request, by chatCaller) 
 		chatTell(id, "You are in "+chatAddress(c), chatIntro(by, "added you to", c)+
 			"\n\nRead it with `tclaude agent chat history "+c.ID+"`, leave with `tclaude agent chat channels remove "+c.ID+" me`.")
 	}
+	chatNameNow(post, id)
 	writeChatMember(w, c, id, changed)
 }
 
@@ -347,58 +358,69 @@ func handleChatAddMember(w http.ResponseWriter, r *http.Request, by chatCaller) 
 // the right to message the agent. guest is whether the agent is from outside the group.
 // One that is in already passes ungated, as do the operator and what the caller goes on
 // to ask of them.
-func chatLetIn(w http.ResponseWriter, r *http.Request, by chatCaller) (c *db.ChatChannel, id string, guest, ok bool) {
+func chatLetIn(w http.ResponseWriter, r *http.Request, by chatCaller) (c *db.ChatChannel, id, post string, guest, ok bool) {
 	var body struct {
 		Channel string `json:"channel"`
 		Agent   string `json:"agent"`
+		// Post named the agent, which is told of it once it is in.
+		Post string `json:"post"`
 	}
 	if !readChatBody(w, r, &body) {
-		return nil, "", false, false
+		return nil, "", "", false, false
 	}
 	c, id, ok = chatMemberTarget(w, r, by, body.Channel, body.Agent)
 	if !ok || id == db.ChatOperator {
-		return c, id, false, ok
+		return c, id, "", false, ok
+	}
+	named, err := chatNamingPost(body.Post, c, id)
+	if err != nil {
+		writeChatError(w, err)
+		return nil, "", "", false, false
 	}
 	if id == by.ID {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "you can read this channel already")
-		return nil, "", false, false
+		return nil, "", "", false, false
 	}
 	conv, ok := chatAgentConv(w, id)
 	if !ok {
-		return nil, "", false, false
+		return nil, "", "", false, false
 	}
 	inGroup, err := chatInGroup(chatCaller{Conv: conv, ID: id}, c.GroupID)
 	if err != nil {
 		writeChatError(w, err)
-		return nil, "", false, false
+		return nil, "", "", false, false
 	}
 	if inGroup && !c.Private {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "every agent of the group is in an open channel already")
-		return nil, "", false, false
+		return nil, "", "", false, false
 	}
 	if is, err := chatParticipantIsIn(id, c); err != nil {
 		writeChatError(w, err)
-		return nil, "", false, false
+		return nil, "", "", false, false
 	} else if is {
-		// Before the gates, which can use up a permission.
-		return c, id, !inGroup, true
+		// Before the gates, which can use up a permission. So only the author and the
+		// operator have the post count.
+		if named != nil && named.Author != by.ID && !by.operator() {
+			body.Post = ""
+		}
+		return c, id, body.Post, !inGroup, true
 	}
 	if !requireChatManage(w, r, by, c) {
-		return nil, "", false, false
+		return nil, "", "", false, false
 	}
 	if !by.operator() {
 		together := false
 		if inGroup {
 			if together, err = chatInGroup(by, c.GroupID); err != nil {
 				writeChatError(w, err)
-				return nil, "", false, false
+				return nil, "", "", false, false
 			}
 		}
 		if !together && !chatMayMessage(w, r, by, id) {
-			return nil, "", false, false
+			return nil, "", "", false, false
 		}
 	}
-	return c, id, !inGroup, true
+	return c, id, body.Post, !inGroup, true
 }
 
 // handleChatRemoveMember takes a stored member out of a channel. Anybody can

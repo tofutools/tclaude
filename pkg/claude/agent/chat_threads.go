@@ -67,6 +67,8 @@ type chatPosted struct {
 	URL        string      `json:"url,omitempty"`
 	// Wakes are the agents that are told of the post.
 	Wakes []chatWoken `json:"wakes,omitempty"`
+	// Absent are agents that the post names and that are not in the channel.
+	Absent []chatAbsent `json:"absent,omitempty"`
 }
 
 type chatWoken struct {
@@ -399,6 +401,7 @@ func runChatPostEdit(p *chatPostEditParams, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintf(stdout, "Changed #%d (%s) in %s.\n", out.Seq, out.ID, out.where())
 	out.printNames(stdout)
+	out.printAbsent(stdout, "")
 	return rcOK
 }
 
