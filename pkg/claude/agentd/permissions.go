@@ -824,8 +824,8 @@ var permissionRegistry = []PermSlug{
 		Description: "Post in the open channels of a group in the chat (tclaude agent chat post ch:<channel>). Implies chat.read, but not past a deny of it. Scoped like chat.read. Conferred by active membership and by ownership of the group; never default-granted. It is for channels only: a direct message to an agent follows the rule of agent message (a shared group, a link or message.direct), one to the operator takes an active group or human.notify. Needs features.chat.",
 	},
 	{
-		Slug: PermChatChannelsCreate, ScopeDims: []ScopeDim{ScopeDimGroup}, OwnerImplied: true, MemberImplied: true,
-		Description: "Make a channel under a group's main channel (tclaude agent chat channels create), up to chat.max_channels active ones per group. Scope with group=<name>. Conferred by active membership and by ownership of the group; never default-granted. Needs features.chat.",
+		Slug: PermChatChannelsCreate, ScopeDims: []ScopeDim{ScopeDimGroup, ScopeDimMax}, OwnerImplied: true, MemberImplied: true,
+		Description: "Make a channel under a group's main channel (tclaude agent chat channels create), up to chat.max_channels active ones per group. Scope with group=<name>, and with max=<number> (--limit) for how many active channels an agent may have made, in all groups together; in a group's grant that is a number for each agent, not one that they share. The highest number of the grants that fit counts, and a grant without one sets no limit. Who has it by membership or ownership may have made chat.max_channels_per_agent, 5 unless set. Conferred by active membership and by ownership of the group; never default-granted. Needs features.chat.",
 	},
 	{
 		Slug: PermChatChannelsManage, ScopeDims: []ScopeDim{ScopeDimGroup, ScopeDimChannel}, OwnerImplied: true,

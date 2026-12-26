@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -37,6 +38,9 @@ const (
 	ScopeDimChannel ScopeDim = "channel"
 	// ScopeDimPeer identifies a trusted federation peer, optionally followed by /group.
 	ScopeDimPeer ScopeDim = "peer"
+	// ScopeDimMax is a number and names nothing: how many of what the slug makes one
+	// agent may have (chat.channels.create: active channels that it made).
+	ScopeDimMax ScopeDim = "max"
 	// legacyScopeDimAWBProject is accepted only while parsing persisted grants
 	// written before AWB renamed projects to workspaces. Canonical output always
 	// uses ScopeDimAWBWorkspace, so any subsequent write upgrades the row.
@@ -84,6 +88,9 @@ const (
 	// chat channel id, so a name, which can move to another channel, is
 	// refused.
 	permissionScopeMatchChannelID
+	// permissionScopeMatchCount is one whole number from 1, which covers every count up
+	// to it.
+	permissionScopeMatchCount
 )
 
 type permissionScopeDimension struct {
@@ -126,6 +133,7 @@ var permissionScopeDimensions = map[ScopeDim]permissionScopeDimension{
 	ScopeDimPeer:            {matcher: permissionScopeMatchInstanceID},
 	ScopeDimResource:        {matcher: permissionScopeMatchResourceRef},
 	ScopeDimChannel:         {matcher: permissionScopeMatchChannelID},
+	ScopeDimMax:             {matcher: permissionScopeMatchCount},
 	ScopeDimTargetAgent: {selectors: map[string]struct{}{
 		"@descendants":  {},
 		"@self-spawned": {},
@@ -172,6 +180,9 @@ func parsePermissionScope(raw json.RawMessage) (PermissionScope, string, error) 
 		}
 		if len(rawMatchers) == 0 {
 			return nil, "", fmt.Errorf("permission scope dimension %q must have at least one matcher", dim)
+		}
+		if dimension.matcher == permissionScopeMatchCount && len(rawMatchers) != 1 {
+			return nil, "", fmt.Errorf("permission scope dimension %q takes one number", dim)
 		}
 		seen := map[string]bool{}
 		for _, matcher := range rawMatchers {
@@ -243,6 +254,10 @@ func permissionScopeMatcherShape(dim ScopeDim, spec permissionScopeDimension, ma
 		if !db.IsChatChannelID(matcher) {
 			return fmt.Errorf("permission scope dimension %q: %q is not a channel id (ch_…); `tclaude agent chat channels` shows them", dim, matcher)
 		}
+	case permissionScopeMatchCount:
+		if permissionScopeCount(matcher) == 0 {
+			return fmt.Errorf("permission scope dimension %q: %q is not a whole number from 1", dim, matcher)
+		}
 	case permissionScopeMatchWorkspaceKey:
 		// Same reasoning one vocabulary over: an AWB workspace key is what the AWB
 		// proxy compares this matcher against, so a matcher that cannot BE one
@@ -253,6 +268,16 @@ func permissionScopeMatcherShape(dim ScopeDim, spec permissionScopeDimension, ma
 		}
 	}
 	return nil
+}
+
+// permissionScopeCount reads a count matcher, written as 3 and not as 03 or +3; 0 for
+// anything else.
+func permissionScopeCount(matcher string) int {
+	n, err := strconv.Atoi(matcher)
+	if err != nil || n < 1 || strconv.Itoa(n) != matcher {
+		return 0
+	}
+	return n
 }
 
 func canonicalPermissionScopeForSlug(slug, raw string) (string, error) {

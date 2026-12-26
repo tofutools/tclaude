@@ -118,7 +118,7 @@ func permissionScopeCovers(granter, conferred PermissionScope) bool {
 			allowed[matcher] = true
 		}
 		for _, matcher := range conferredMatchers {
-			covered := allowed[matcher]
+			covered := allowed[matcher] || dim == ScopeDimMax && permissionScopeLiteralMatches(dim, granterMatchers[0], matcher)
 			if dim == ScopeDimPeer && !covered {
 				for _, parent := range granterMatchers {
 					// Coverage must preserve the predicate for all future states.
@@ -337,7 +337,7 @@ func permissionScopeCoversForDescendantConferee(granter, conferred PermissionSco
 				}
 				continue
 			}
-			if !allowed[matcher] {
+			if !allowed[matcher] && (dim != ScopeDimMax || !permissionScopeLiteralMatches(dim, granterMatchers[0], matcher)) {
 				return false
 			}
 		}
