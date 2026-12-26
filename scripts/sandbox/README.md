@@ -150,6 +150,8 @@ not grant, so its 403s are allowed, and only under `--peer`.
 
 The tests use `@playwright/test` with the system Chrome (`channel: 'chrome'`),
 so nothing is downloaded. Set `SANDBOX_CHROME` to use another binary. The
-package is kept out of `go.mod` and runs on demand only. Under an agent sandbox
+package is kept out of `go.mod` and runs on demand only, but for the chat's tests: those
+also run on GitHub for a pull request that changes the chat, or by hand for any branch
+(`.github/workflows/chat-browser-tests.yml`), and block no merge. Under an agent sandbox
 Chrome needs writable XDG dirs; `ui.sh` points them into the throwaway
 directory. Screenshots of every route land in `sandbox-out/results-<run>/`.
