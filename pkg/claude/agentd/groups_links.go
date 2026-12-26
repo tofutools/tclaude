@@ -268,6 +268,7 @@ type linkAddBody struct {
 }
 
 func handleGroupLinksAdd(w http.ResponseWriter, r *http.Request, g *db.AgentGroup) {
+	var shown *db.AgentGroup // the TO group that the popup named
 	r = withApprovalFacts(r, func(body []byte) string {
 		var in linkAddBody
 		if !decodeLikeHandler(body, &in) || in.ToPeer != "" {
@@ -277,7 +278,12 @@ func handleGroupLinksAdd(w http.ResponseWriter, r *http.Request, g *db.AgentGrou
 		if err != nil {
 			return ""
 		}
-		return groupLinkFacts(g.Name, to.Name, in.Mode, true)
+		shown = to
+		facts := groupLinkFacts(g.Name, to.Name, in.Mode, true)
+		if in.Bidir {
+			facts += " The other way too: " + groupLinkFacts(to.Name, g.Name, in.Mode, true)
+		}
+		return facts
 	})
 	caller, ok := requireGroupLinkAuthority(w, r, g, PermGroupsLinkAdd)
 	if !ok {
@@ -301,6 +307,10 @@ func handleGroupLinksAdd(w http.ResponseWriter, r *http.Request, g *db.AgentGrou
 		return
 	}
 	mayTo, approved := linkAllowedFor(r, toGroup), operatorApprovedLink(r)
+	if approved && (shown == nil || shown.ID != toGroup.ID) {
+		writeError(w, http.StatusConflict, "changed", fmt.Sprintf("%s is not the group that the operator was shown; ask again", toGroup.Name))
+		return
+	}
 	if mayTo && (body.Bidir || !approved) && !spendLinkUse(w, r, toGroup) {
 		return
 	}
