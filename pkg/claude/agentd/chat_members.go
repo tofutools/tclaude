@@ -284,6 +284,12 @@ func handleChatInvite(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	if !ok {
 		return
 	}
+	if id == db.ChatOperator {
+		if by.operator() || requireChatPost(w, r, by, c) {
+			chatSetOperatorIn(w, by, c, true)
+		}
+		return
+	}
 	if id == by.ID {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "you can read this channel already")
 		return
@@ -333,7 +339,18 @@ func handleChatInvite(w http.ResponseWriter, r *http.Request, by chatCaller) {
 // take out themselves.
 func handleChatRemoveMember(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	c, id, ok := chatMemberTarget(w, r, by, r.URL.Query().Get("channel"), r.URL.Query().Get("agent"))
-	if !ok || id != by.ID && !requireChatManage(w, r, by, c) {
+	if !ok {
+		return
+	}
+	if id == db.ChatOperator {
+		if !by.operator() {
+			writeError(w, http.StatusBadRequest, "invalid_arg", "only the operator can take themselves out")
+			return
+		}
+		chatSetOperatorIn(w, by, c, false)
+		return
+	}
+	if id != by.ID && !requireChatManage(w, r, by, c) {
 		return
 	}
 	chatSetMember(w, by, c, id, false, false)
@@ -353,8 +370,11 @@ func chatMemberTarget(w http.ResponseWriter, r *http.Request, by chatCaller, cha
 		writeError(w, http.StatusBadRequest, "invalid_arg", "a direct message stays between those it was started with; make a private channel for more")
 		return nil, "", false
 	case chatFold(who) == db.ChatOperator && !by.operator():
-		writeError(w, http.StatusBadRequest, "invalid_arg", "the operator can read and post in every channel already")
-		return nil, "", false
+		if !c.Private {
+			writeError(w, http.StatusBadRequest, "invalid_arg", "the operator is in an open channel unless they leave it")
+			return nil, "", false
+		}
+		return c, db.ChatOperator, true
 	case chatFold(who) == "me" || by.operator() && chatFold(who) == db.ChatOperator:
 		return c, by.ID, true
 	}
@@ -380,6 +400,21 @@ func chatSetMember(w http.ResponseWriter, by chatCaller, c *db.ChatChannel, id s
 		writeChatError(w, err)
 		return
 	}
+	writeChatMember(w, c, id, changed)
+}
+
+// chatSetOperatorIn lets the operator in or out, for themselves or as whom an
+// agent invites.
+func chatSetOperatorIn(w http.ResponseWriter, by chatCaller, c *db.ChatChannel, in bool) {
+	changed, err := db.SetChatOperatorIn(c.ID, by.ID, in)
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	writeChatMember(w, c, db.ChatOperator, changed)
+}
+
+func writeChatMember(w http.ResponseWriter, c *db.ChatChannel, id string, changed bool) {
 	writeJSON(w, http.StatusOK, map[string]any{"channel_id": c.ID, "address": chatAddress(c),
 		"member": chatParticipant{ID: id, Name: chatParticipantName(id)}, "changed": changed})
 }

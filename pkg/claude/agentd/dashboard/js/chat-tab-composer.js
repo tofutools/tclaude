@@ -15,13 +15,15 @@ const html = htm.bind(h);
 
 // Composer writes to a channel, or with thread to that thread. members are the
 // channel's agents: people to name (peopleOf), and whom to ask. onSend runs as a
-// post is sent: it is shown, wherever the operator was reading.
-export function Composer({ at, focusNow = false, channel, thread = '', placeholder, people, members, actions, drafts, onSend = () => {} }) {
+// post is sent: it is shown, wherever the operator was reading. phone is the field
+// on a phone: Enter starts a line there, and there is a button for the camera.
+export function Composer({ at, focusNow = false, channel, thread = '', placeholder, people, members, actions, drafts, phone = false, onSend = () => {} }) {
   const draft = drafts.of(at).value;
   const { busy, error, asking } = draft;
   const root = useRef(null);
   const box = useRef(null);
   const picker = useRef(null);
+  const camera = useRef(null);
   const change = (patch) => drafts.change(at, patch);
   const intake = useAttachmentIntake({
     attachments: draft.files, limits: FILE_LIMITS, revoke: false, busy: () => drafts.of(at).peek().busy, onReject: (why) => drafts.refuse(at, why),
@@ -56,7 +58,7 @@ export function Composer({ at, focusNow = false, channel, thread = '', placehold
 
   const id = `chat-write-${at}`;
   return html`<div ref=${root} class=${`chat-composer${intake.dragOver ? ' files-drag-over' : ''}`} onPaste=${actions.takesFiles ? intake.handlers.onPaste : null}>
-    <${ChatTextarea} id=${id} boxRef=${box} value=${draft.text} readOnly=${busy} people=${people} onSubmit=${send}
+    <${ChatTextarea} id=${id} boxRef=${box} value=${draft.text} readOnly=${busy} people=${people} onSubmit=${send} enterSends=${!phone}
       label=${placeholder} placeholder=${placeholder} onInput=${(text) => change({ text })} />
     ${draft.files.length > 0 && html`<${AttachmentList} attachments=${draft.files} remove=${intake.remove} busy=${busy} />`}
     ${asking && html`<div class="chat-ask"><span>Ask</span>
@@ -67,6 +69,9 @@ export function Composer({ at, focusNow = false, channel, thread = '', placehold
     <div class="chat-composer-tools">
       ${actions.takesFiles && html`<${Button} size="sm" disabled=${busy} title="Attach files. You can also paste or drop them here." onClick=${() => picker.current.click()}>＋ File<//>
         <input ref=${picker} name="chat-files" type="file" multiple hidden aria-label="Files to attach"
+          onChange=${(event) => { intake.add([...event.currentTarget.files]); event.currentTarget.value = ''; }} />`}
+      ${phone && actions.takesFiles && html`<${Button} size="sm" disabled=${busy} title="Take a photo" aria-label="Take a photo" onClick=${() => camera.current.click()}>📷<//>
+        <input ref=${camera} name="chat-photo" type="file" accept="image/*" capture="environment" hidden aria-label="Photo to attach"
           onChange=${(event) => { intake.add([...event.currentTarget.files]); event.currentTarget.value = ''; }} />`}
       <${Button} size="sm" disabled=${busy} title="Name somebody" aria-label="Name somebody" onClick=${() => box.current.mention()}>@<//>
       <${Button} size="sm" disabled=${busy} pressed=${asking} title="Ask one agent: the thread waits for their answer"

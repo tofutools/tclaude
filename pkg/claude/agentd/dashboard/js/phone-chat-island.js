@@ -1,0 +1,156 @@
+// phone-chat-island.js -- the chat on a phone: Home, a channel, and a thread over
+// it, each a screen of its own. The state, the panes with their posts and the
+// field are the desktop tab's (chat-tab-*.js); the head of a pane is the phone's
+// top bar here (phone-page.js), and what a post offers is a touch and hold away.
+
+import { h } from 'preact';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import htm from 'htm';
+import { AgentPickerDialog } from './agent-picker.js';
+import { mountChatTab } from './chat-tab-island.js';
+import { NewChannelDialog } from './chat-tab-new.js';
+import { CHAT_LIST, CHAT_WAITING, canWrite, chatLocation, directAddress, directWith, isDirect, ownKey, peopleOf, waitsForYou } from './chat-tab-model.js';
+import { ChannelPane, ThreadPane, channelFacts } from './chat-tab-panes.js';
+import { WaitingPane } from './chat-tab-waiting.js';
+import { groupMembers } from './message-access-dialog-model.js';
+import { toParent } from './nav-back.js';
+import { ChatHome } from './phone-chat-home.js';
+import { keptDrafts } from './phone-chat-model.js';
+import { openChannelSheet, openPostMenu } from './phone-chat-sheets.js';
+import { useHold } from './phone-hold.js';
+import { tabCovered, usePhonePage } from './phone-page.js';
+import { dashPrefs } from './prefs.js';
+
+const html = htm.bind(h);
+
+// What has a tap of its own inside a post.
+const CONTROLS = 'a, button, input, textarea, summary, audio, video, [role="dialog"]';
+
+// Posts holds a pane: a post in it that is touched and held opens its menu
+// (onMenu), and one that is tapped opens its thread (onTap), as in Slack's app.
+// Both take the post's id.
+function Posts({ onMenu, onTap = null, hidden = false, boxRef = null, children }) {
+  const held = useRef(null);
+  const rowOf = (event) => (event.target.closest(CONTROLS) ? null : event.target.closest('.chat-post[data-post]'));
+  const { holding, handlers } = useHold(() => held.current && onMenu(held.current.dataset.post));
+  useEffect(() => {
+    const row = held.current;
+    if (!holding || !row) return undefined;
+    row.setAttribute('data-held', '');
+    return () => row.removeAttribute('data-held');
+  }, [holding]);
+  return html`<div ref=${boxRef} class="phone-chat-posts" hidden=${hidden} ...${handlers}
+    onPointerDown=${(event) => { held.current = rowOf(event); if (held.current) handlers.onPointerDown(event); }}
+    onContextMenu=${(event) => { if (rowOf(event)) event.preventDefault(); }}
+    onClick=${(event) => { const row = onTap && !event.defaultPrevented && rowOf(event); if (row) onTap(row.dataset.post); }}>${children}</div>`;
+}
+
+function ChannelScreen({ state, channel, feed, snapshot, online, writing, members, active, covered, onThread, onOpen }) {
+  usePhonePage({
+    title: channel ? `${isDirect(channel) ? '' : channel.private ? '🔒 ' : '# '}${channel.name}` : '',
+    sub: channel ? channelFacts(channel, snapshot.value) : '',
+    onBack: () => toParent(chatLocation(CHAT_LIST), () => state.show({ page: CHAT_LIST }, { correction: true })),
+    hideNav: true,
+    routed: true,
+    actions: channel && !isDirect(channel) ? [{ key: 'about', icon: 'ⓘ', label: `About ${channel.name}`,
+      onClick: () => openChannelSheet({ channel, snapshot, members, actions: writing.actions, onOpen }) }] : [],
+  }, active && !covered);
+  const menu = (id) => {
+    const post = feed.view.peek().posts.find((entry) => entry.id === id);
+    if (post && !post.deleted_at) openPostMenu({ post, channel, onThread, writing: canWrite(channel) ? writing : null, actions: writing.actions });
+  };
+  return html`<${Posts} onMenu=${menu} onTap=${onThread} hidden=${covered}>
+    <${ChannelPane} channel=${channel} online=${online} feed=${feed} fresh=${state.fresh.value} snapshot=${snapshot.value} openThread=""
+      onThread=${onThread} onBack=${state.leave} onRetry=${state.retry} writing=${writing} />
+  <//>`;
+}
+
+function ThreadScreen({ state, channel, feed, writing, active }) {
+  const { first, phase } = feed.view.value;
+  const root = useRef(null);
+  // A question to the operator that nobody answered opens with its field ready.
+  useEffect(() => {
+    if (phase === 'ready' && waitsForYou(first?.state) && !first.state.replies) root.current?.querySelector('.chat-composer textarea')?.focus();
+  }, [phase]);
+  const read = feed.view.value.channel;
+  const along = channel?.along || '';
+  // As in ThreadPane: what waits for the operator they can answer.
+  const can = canWrite(read && { ...read, along: waitsForYou(first?.state) && along !== 'direct' ? '' : along });
+  const done = !!first?.state?.done;
+  const place = channel || read;
+  usePhonePage({
+    title: 'Thread',
+    sub: place?.name ? `${isDirect(place) ? 'with ' : '# '}${place.name}` : '',
+    onBack: () => {
+      const parent = state.open.peek().channel;
+      toParent(chatLocation(parent), () => state.show({ channel: parent }, { correction: true }));
+    },
+    hideNav: true,
+    routed: true,
+    actions: can && first?.state ? [{ key: 'done', icon: done ? 'Reopen' : '✓ Done', label: done ? 'Open the thread again' : 'Mark the thread done', onClick: () => writing.actions.setDone(first.id, !done) }] : [],
+  }, active);
+  const menu = (id) => {
+    const post = first?.id === id ? first : feed.view.peek().posts.find((entry) => entry.id === id);
+    if (post && !post.deleted_at) openPostMenu({ post, channel: place, onThread: null, writing: can ? writing : null, actions: writing.actions });
+  };
+  return html`<${Posts} onMenu=${menu} boxRef=${root}><${ThreadPane} along=${along} feed=${feed} onClose=${() => {}} onRetry=${state.retry} writing=${writing} /><//>`;
+}
+
+function WaitingScreen({ state, active }) {
+  usePhonePage({
+    title: 'Waiting for you', routed: true,
+    onBack: () => toParent(chatLocation(CHAT_LIST), () => state.show({ page: CHAT_LIST }, { correction: true })),
+  }, active);
+  return html`<${WaitingPane} waiting=${state.waiting.value} onOpen=${(id, post) => state.show({ channel: id, thread: post })} onBack=${state.leave} onRetry=${state.retry} />`;
+}
+
+export function PhoneChat({ state, snapshot, actions, active = { value: true }, store = globalThis.localStorage, prefs = dashPrefs }) {
+  const { channel, thread } = state.open.value;
+  const feed = state.channelFeed.value;
+  const threadFeed = state.threadFeed.value;
+  const drafts = useMemo(() => keptDrafts(store), []);
+  const [making, setMaking] = useState('');
+  const agents = snapshot.value?.agents || [];
+  const online = new Set(agents.filter((agent) => agent.online).map((agent) => agent.agent_id));
+  const other = agents.find((agent) => agent.agent_id === directWith(state.channel.value?.address));
+  // One that has no post yet has no name of its own.
+  const opened = state.channel.value && isDirect(state.channel.value) ? { ...state.channel.value, name: state.channel.value.name || other?.title || 'an agent' } : state.channel.value;
+  const members = isDirect(opened) ? [other].filter(Boolean) : groupMembers(snapshot.value, opened?.group);
+  const writing = { actions, drafts, members, people: peopleOf(members), phone: true };
+  const open = (id) => state.show({ channel: id });
+  // What a dialog leads to opens when the dialog has gone: until then it is a step
+  // of its own for Back.
+  const next = useRef('');
+  useEffect(() => {
+    if (making || !next.current) return;
+    open(next.current);
+    next.current = '';
+  }, [making]);
+  const onThread = (post) => state.show({ channel, thread: post });
+  const up = !!active.value;
+  return html`<div class="chat-tab phone-chat" data-view=${thread ? 'thread' : channel ? 'channel' : state.page.value === CHAT_WAITING ? 'waiting' : 'list'}>
+    <${ChatHome} state=${state} snapshot=${snapshot.value} online=${online} prefs=${prefs} hidden=${!!feed || state.page.value === CHAT_WAITING} onOpen=${open} onJoin=${actions.join}
+      onNewDirect=${() => setMaking('direct')} onNewChannel=${() => setMaking('channel')} />
+    ${feed ? html`<${ChannelScreen} key=${ownKey(opened) || channel} state=${state} channel=${opened} feed=${feed} snapshot=${snapshot} online=${online} writing=${writing} members=${members}
+        active=${up} covered=${!!thread} onThread=${onThread} onOpen=${open} />`
+      : state.page.value === CHAT_WAITING ? html`<${WaitingScreen} state=${state} active=${up} />`
+      : null}
+    ${threadFeed && html`<${ThreadScreen} key=${thread} state=${state} channel=${opened} feed=${threadFeed} writing=${writing} active=${up} />`}
+    ${making === 'direct' && html`<${AgentPickerDialog} descriptor=${{ title: 'New direct message' }} snapshot=${snapshot.value} onClose=${() => setMaking('')}
+      onChoose=${(agent) => { next.current = directAddress(agent); setMaking(''); }} />`}
+    ${making === 'channel' && html`<${NewChannelDialog} snapshot=${snapshot.value} onCreate=${(form) => actions.createChannel(form, (id) => { next.current = id; })} onClose=${() => setMaking('')} />`}
+  </div>`;
+}
+
+// A phone is always narrow: a thread covers its channel.
+const ALWAYS_NARROW = { matches: true, addEventListener() {}, removeEventListener() {} };
+
+export function mountPhoneChat({ state, dashboard, doc = document, registerCleanup, ...rest }) {
+  // Chat in the bar, while the chat is on screen, goes to Home.
+  const onAgain = (event) => { if (event.detail?.tab === 'chat' && !tabCovered.peek()) state.leave(); };
+  doc.addEventListener('tclaude:tab-reselected', onAgain);
+  registerCleanup(() => doc.removeEventListener('tclaude:tab-reselected', onAgain));
+  const active = { get value() { return dashboard.activeTab.value === 'chat'; } };
+  const Tab = (props) => html`<${PhoneChat} ...${props} active=${active} />`;
+  mountChatTab({ ...rest, state, dashboard, doc, registerCleanup, Tab, covered: () => tabCovered.value, width: ALWAYS_NARROW });
+}

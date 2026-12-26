@@ -28,7 +28,8 @@ var (
 	moduleRootShapes = regexp.MustCompile(
 		`os\.Stat\(filepath\.Join\([A-Za-z_][A-Za-z0-9_]*, "go\.mod"\)\)|` +
 			`--show-toplevel|` +
-			`runtime\.Caller\(`)
+			`runtime\.Caller\(|` +
+			`testutil\.ModuleRoot\(`)
 	treeWalkShapes = regexp.MustCompile(`filepath\.Walk(Dir)?\(`)
 )
 

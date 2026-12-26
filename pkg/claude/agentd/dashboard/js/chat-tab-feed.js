@@ -14,6 +14,7 @@ export function createFeed(read) {
   let wanted = 0;
   let running = null;
   let closed = false;
+  let again = false;
   // Changes that arrive while an older page is on its way: that page may have
   // been read before them.
   let meanwhile = [];
@@ -50,7 +51,10 @@ export function createFeed(read) {
   const run = async () => {
     try {
       if (version < 0) await loadNewest();
-      else if (view.peek().error) await loadChanges(); // one reading that succeeds ends the error
+      else if (view.peek().error || again) { // one reading that succeeds ends the error
+        again = false;
+        await loadChanges();
+      }
       // A change that comes in meanwhile is wanted again. One pass that gets
       // nowhere ends it.
       for (let before = -1; version < wanted && version > before && !closed;) {
@@ -73,7 +77,10 @@ export function createFeed(read) {
   return {
     view,
     sync,
-    needsSync: (to = 0) => version < 0 || !!view.peek().error || to > version,
+    // reread reads once more, for what raises no version: whether the operator is
+    // in the channel.
+    reread: () => { again = true; return sync(); },
+    needsSync: (to = 0) => version < 0 || again || !!view.peek().error || to > version,
     async loadOlder() {
       const { phase, posts, older, loadingOlder } = view.peek();
       if (phase !== 'ready' || !older || loadingOlder || !posts.length) return;

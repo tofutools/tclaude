@@ -54,12 +54,13 @@ export function ChatTab({ state, snapshot, actions }) {
   }, [thread]);
   return html`<div class="chat-tab" data-view=${thread ? 'thread' : channel ? 'channel' : onWaiting ? 'waiting' : 'list'} onKeyDown=${onKeyDown}>
     <${ChannelList} list=${state.list.value} current=${channel || state.page.value} waiting=${snapshot.value?.chat?.waiting || 0} online=${online} hrefOf=${(id) => toPath(chatLocation(id))}
-      onOpen=${(id) => state.show({ channel: id })} onWaiting=${() => state.show({ page: CHAT_WAITING })} onNewDirect=${() => setMaking('direct')} onNewChannel=${() => setMaking('channel')} onRetry=${state.retry} />
+      onOpen=${(id) => state.show({ channel: id })} onWaiting=${() => state.show({ page: CHAT_WAITING })} onNewDirect=${() => setMaking('direct')} onNewChannel=${() => setMaking('channel')} onRetry=${state.retry}
+      along=${state.along.value} onAlong=${state.setAlong} onJoin=${actions.join} />
     ${feed ? html`<${ChannelPane} key=${ownKey(opened) || channel} channel=${opened} online=${online} feed=${feed} fresh=${state.fresh.value} snapshot=${snapshot.value} openThread=${thread}
       onThread=${(post) => state.show({ channel, thread: post === thread ? '' : post })} onBack=${state.leave} onRetry=${state.retry} writing=${writing} />`
       : onWaiting ? html`<${WaitingPane} waiting=${state.waiting.value} onOpen=${(id, post) => state.show({ channel: id, thread: post })} onBack=${state.leave} onRetry=${state.retry} />`
       : html`<div class="chat-pane chat-channel-pane">${state.list.value.channels.length > 0 && html`<p class="ui-empty chat-none">Pick a channel in the list.</p>`}</div>`}
-    ${threadFeed && html`<${ThreadPane} key=${thread} feed=${threadFeed} onClose=${closeThread} onRetry=${state.retry} writing=${writing} />`}
+    ${threadFeed && html`<${ThreadPane} key=${thread} along=${opened?.along || ''} feed=${threadFeed} onClose=${closeThread} onRetry=${state.retry} writing=${writing} />`}
     ${making === 'direct' && html`<${AgentPickerDialog} descriptor=${{ title: 'New direct message' }} snapshot=${snapshot.value} onClose=${() => setMaking('')}
       onChoose=${(agent) => { setMaking(''); state.show({ channel: directAddress(agent) }); }} />`}
     ${making === 'channel' && html`<${NewChannelDialog} snapshot=${snapshot.value} group=${opened?.group} onCreate=${actions.createChannel} onClose=${() => setMaking('')} />`}
@@ -71,12 +72,13 @@ export function ChatBadge({ snapshot }) {
   return html`<${ForYouCount} inTab count=${waiting} text=${waitingText(waiting)} />`;
 }
 
-export function mountChatTab({ host, badgeHost, state, actions, dashboard, doc = document, registerCleanup }) {
+// mountChatTab connects them. The phone has a Tab of its own (phone-chat-island.js),
+// where covered() says that another view lies over it, and width is always narrow.
+export function mountChatTab({ host, badgeHost, state, actions, dashboard, doc = document, registerCleanup, Tab = ChatTab, covered = () => false, width = globalThis.matchMedia?.(NARROW) }) {
   const onRestore = (event) => { if (event.detail?.location?.tab === 'chat') state.restore(event.detail.location); };
   doc.addEventListener('tclaude:restore-location', onRestore);
-  const show = () => state.setShown(!!dashboard.snapshot.value?.chat && dashboard.activeTab.value === 'chat' && doc.visibilityState !== 'hidden');
+  const show = () => state.setShown(!!dashboard.snapshot.value?.chat && dashboard.activeTab.value === 'chat' && !covered() && doc.visibilityState !== 'hidden');
   const stop = effect(show);
-  const width = globalThis.matchMedia?.(NARROW);
   const measure = () => { state.narrow.value = !!width?.matches; };
   measure();
   width?.addEventListener('change', measure);
@@ -95,7 +97,7 @@ export function mountChatTab({ host, badgeHost, state, actions, dashboard, doc =
     }
   });
   doc.addEventListener('visibilitychange', show);
-  render(html`<${ChatTab} state=${state} snapshot=${dashboard.snapshot} actions=${actions} />`, host);
+  render(html`<${Tab} state=${state} snapshot=${dashboard.snapshot} actions=${actions} />`, host);
   render(html`<${ChatBadge} snapshot=${dashboard.snapshot} />`, badgeHost);
   registerCleanup(() => {
     stop();

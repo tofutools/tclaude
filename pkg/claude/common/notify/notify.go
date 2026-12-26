@@ -363,6 +363,20 @@ func SendOperatorQuestion(askerID, fromTitle, group, question string) {
 	queuePush(cfg.Notifications, note)
 }
 
+// SendChatPost pushes a post of the chat that is meant for the operator: what
+// happened ("ann asks you"), the place, and the dashboard path that opens it. As
+// with every push, the text of the post is not in it. The posts of a channel
+// collapse as an asker's questions do. It has no desktop banner; it no-ops unless
+// chat_posts is on for push.
+func SendChatPost(channelID, what, place, link string) {
+	cfg, err := config.Load()
+	if err != nil {
+		return
+	}
+	queuePush(cfg.Notifications, pushNote{category: config.PushChatPosts, title: "tclaude: " + what, body: place, url: link, urgency: "high",
+		asker: askerKey("chat:"+channelID, ""), question: what, many: "posts for you, " + place})
+}
+
 func sendHumanMessage(category, senderSessionID, fromTitle, group, subject, body string) {
 	sendHumanMessageAt(category, "", senderSessionID, fromTitle, group, subject, body)
 }

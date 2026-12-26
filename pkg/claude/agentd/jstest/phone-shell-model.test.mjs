@@ -13,8 +13,12 @@ const member = (agent_id, title, status, extra = {}) => ({
 });
 
 test('the bottom nav is Now · Groups · Mail · Board · More', async (t) => {
-  const { PHONE_SLOTS } = await load(t);
-  assert.deepEqual(PHONE_SLOTS.map((slot) => slot.label), ['Now', 'Groups', 'Mail', 'Board', 'More']);
+  const { PHONE_SLOTS, slotsFor, chatBadge } = await load(t);
+  assert.deepEqual(PHONE_SLOTS.map((slot) => slot.label), ['Now', 'Groups', 'Chat', 'Mail', 'Board', 'More']);
+  assert.ok(!slotsFor({}).some((slot) => slot.id === 'chat'), 'no Chat while it is off');
+  assert.ok(slotsFor({ chat: {} }).some((slot) => slot.id === 'chat'));
+  assert.deepEqual(chatBadge({}), { count: 0, dot: false });
+  assert.deepEqual(chatBadge({ chat: { waiting: 1, unread: { posts: 4, named: 2 } } }), { count: 2, dot: true });
 });
 
 test('the highlighted slot follows the own view, else the active tab', async (t) => {

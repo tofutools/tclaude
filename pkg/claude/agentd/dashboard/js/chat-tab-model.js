@@ -61,9 +61,33 @@ export const directWith = (address = '') => (address.startsWith(DIRECT) ? addres
 // direct message has the same one before and after its first post.
 export const ownKey = (channel) => (directWith(channel?.address) ? channel.address : channel?.id || '');
 
-// directChannels are the operator's own direct messages, by name.
-export const directChannels = (channels = []) => channels.filter((channel) => isDirect(channel) && directWith(channel.address))
-  .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }));
+// directChannels are the operator's own direct messages, by name. Agents of the
+// same name have their short id with it.
+export function directChannels(channels = []) {
+  const direct = channels.filter((channel) => isDirect(channel) && directWith(channel.address));
+  const twice = (name) => direct.filter((channel) => channel.name.toLowerCase() === name.toLowerCase()).length > 1;
+  return direct.map((channel) => (twice(channel.name) ? { ...channel, name: `${channel.name} · ${directWith(channel.address).slice(0, 12)}` } : channel))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }));
+}
+
+// A channel with `along` is one that the operator is not in: 'direct' between two
+// agents, 'private', or 'left'. alongChannels gives those in the list by that, the
+// direct ones in the daemon's order, the newest post first. The rest of the list
+// is ownChannels.
+export const ownChannels = (channels = []) => channels.filter((channel) => !channel.along);
+export function alongChannels(channels = []) {
+  const byPlace = (a, b) => `${a.group}/${a.name}`.localeCompare(`${b.group}/${b.name}`, undefined, { sensitivity: 'base', numeric: true });
+  const of = (along) => channels.filter((channel) => channel.along === along);
+  return { direct: of('direct'), private: of('private').sort(byPlace), left: of('left').sort(byPlace) };
+}
+
+// alongText is the line in place of the field, in what is read along.
+export function alongText(channel) {
+  if (channel.along === 'left') return 'You left this channel.';
+  if (channel.along === 'private') return 'You are reading along. Those in the channel do not see that you read it.';
+  const names = channel.name.split(', ');
+  return `You are reading along. Only ${names.length === 2 ? names.join(' and ') : 'the two of them'} can write here, and they do not see that you read it.`;
+}
 
 // firstChannel is what the bare tab opens: the one open last, or the first in
 // the list that has posts.
@@ -207,9 +231,9 @@ export function chatLocation(channel = '', thread = '') {
   return { tab: 'chat', ...(channel ? { selection: channel, ...(thread ? { item: thread } : {}) } : {}) };
 }
 
-// What the operator can do: write where nothing is archived, change the posts
+// What the operator can do: write where nothing is archived and they are in, change the posts
 // of their own, and delete any. An automatic notice is nobody's to change.
-export const canWrite = (channel) => !!channel && !channel.read_only;
+export const canWrite = (channel) => !!channel && !channel.read_only && !channel.along;
 export const canEdit = (post) => post.author === OPERATOR && !post.source && !post.deleted_at;
 export const canDelete = (post) => !post.deleted_at;
 
@@ -257,6 +281,13 @@ export function postTitle(body = '') {
   const line = body.split('\n').map((one) => one.replace(/^(\s*(#+|[>*+-])\s+)+/, '').replace(/^\s*```.*/, '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*`~]+/g, '').trim()).find(Boolean) || '';
   return line.length > 160 ? `${line.slice(0, 159).trimEnd()}…` : line;
 }
+
+// postNotes says what a message that agents sent each other was besides its text.
+export const postNotes = (post) => [
+  post.also_to?.length && `also to ${post.also_to.map(({ name }) => name).join(', ')}`,
+  post.earlier_generation && 'to an earlier generation',
+  post.cut && 'cut here: the mailbox has the whole message',
+].filter(Boolean).join(' · ');
 
 // waitedFor is how long ago something was, in one unit.
 export function waitedFor(iso, now = Date.now()) {

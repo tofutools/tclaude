@@ -65,6 +65,8 @@ type pushNote struct {
 	asker    string
 	who      string
 	question string
+	// many says what a collapsed push counts, "" for the asker's questions.
+	many string
 }
 
 // questionWindow is how long an asker's question pushes collapse into one.
@@ -106,11 +108,15 @@ func collapseQuestion(note *pushNote, now time.Time) string {
 	w.count++
 	w.last = now
 	if w.count > 1 {
-		who := note.who
-		if who == "" {
-			who = "an agent"
+		many := note.many
+		if many == "" {
+			who := note.who
+			if who == "" {
+				who = "an agent"
+			}
+			many = "questions from " + who
 		}
-		note.title = fmt.Sprintf("tclaude: %d questions from %s", w.count, who)
+		note.title = fmt.Sprintf("tclaude: %d %s", w.count, many)
 		note.body = "Latest: " + note.question
 	}
 	return w.tag
@@ -161,7 +167,7 @@ func queuePush(n *config.NotificationConfig, note pushNote) {
 		return
 	}
 	payload := PushPayload{V: 1, Tag: newPushTag(), URL: "/", BN: note.browserID}
-	if note.category == config.PushOperatorQuestions && note.asker != "" {
+	if (note.category == config.PushOperatorQuestions || note.category == config.PushChatPosts) && note.asker != "" {
 		// A question's tag is its asker's window, which the browser
 		// queue's id would break: the window wins.
 		payload.Tag, payload.BN = collapseQuestion(&note, pushNow()), 0

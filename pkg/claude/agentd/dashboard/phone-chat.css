@@ -1,0 +1,87 @@
+/* phone-chat.css — the chat on a phone (js/phone-chat-*.js). The posts, the
+   threads' chips and the field are chat-tab.css's; here is what a small screen
+   and a finger need. */
+
+/* The chat fills the room between the bars, and its screens scroll by themselves:
+   a list of posts keeps its own place. Under a channel the field owns the bottom
+   edge, above the keyboard. */
+:root[data-layout="phone"] #chat-root {
+  position: fixed; left: 0; right: 0; z-index: var(--z-content);
+  top: calc(var(--phone-bar-h) + var(--phone-safe-top)); bottom: max(var(--footer-h), var(--phone-keyboard));
+}
+:root[data-layout="phone"][data-phone-page="full"] #chat-root { bottom: max(var(--phone-safe-bottom), var(--phone-keyboard)); }
+:root[data-layout="phone"] #chat-root > .phone-chat { display: flex; flex-direction: column; border: 0; border-radius: 0; font-size: 16px; }
+:root[data-layout="phone"] .phone-chat .chat-head { display: none; }
+
+/* What opens over everything, a picture or a dialog, is over the bars too. */
+:root[data-layout="phone"] #chat-root:has([role="dialog"]) { z-index: var(--z-dialog); }
+
+/* Home */
+:root[data-layout="phone"] .phone-chat-home { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 12px var(--phone-gutter) 20px; }
+:root[data-layout="phone"] .phone-chat-home.phone-chat-under { position: absolute; inset: 0; visibility: hidden; }
+:root[data-layout="phone"] .phone-chat-jump { width: 100%; margin-bottom: 10px; border-radius: var(--phone-btn-r); }
+:root[data-layout="phone"] .phone-chat-heading { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; padding-left: 6px; }
+:root[data-layout="phone"] .phone-chat-heading h2 { margin: 0; }
+:root[data-layout="phone"] .phone-chat-row {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0 6px; border-radius: 8px;
+  color: var(--ui-muted-text); text-decoration: none;
+}
+:root[data-layout="phone"] .phone-chat-row:active { background: var(--phone-panel2); }
+:root[data-layout="phone"] .phone-chat-topic { padding-left: 34px; }
+:root[data-layout="phone"] .phone-chat-new { color: var(--ui-text-strong); font-weight: 700; }
+:root[data-layout="phone"] .phone-chat-row .chat-channel-mark { width: 16px; text-align: center; }
+:root[data-layout="phone"] .phone-chat-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root[data-layout="phone"] .phone-chat-name small { margin-left: 4px; font-size: 13px; font-weight: 400; color: var(--ui-muted-text); }
+:root[data-layout="phone"] .phone-chat-row .ui-badge { flex: none; }
+:root[data-layout="phone"] .phone-chat-dot { flex: none; width: 9px; height: 9px; margin-right: 5px; border-radius: 50%; background: var(--ui-badge-accent); }
+:root[data-layout="phone"] .phone-chat-main { display: flex; align-items: center; }
+:root[data-layout="phone"] .phone-chat-fold {
+  flex: none; display: flex; align-items: center; justify-content: center; width: var(--phone-tap); height: var(--phone-tap);
+  background: none; border: 0; color: var(--ui-muted-text); cursor: pointer;
+}
+:root[data-layout="phone"] .phone-chat-fold[aria-expanded="true"] svg { transform: rotate(90deg); }
+:root[data-layout="phone"] .phone-chat-along {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 18px; padding: 14px 6px 0;
+  border-top: var(--phone-row-sep); color: var(--ui-text);
+}
+:root[data-layout="phone"] .phone-chat-along small { display: block; margin-top: 2px; font-size: 13px; color: var(--ui-muted-text); }
+
+:root[data-layout="phone"] .phone-chat .phone-chat-along .ui-switch:checked { background-color: #6e40c9; border-color: #6e40c9; }
+
+/* A channel and a thread */
+:root[data-layout="phone"] .phone-chat-posts { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+:root[data-layout="phone"] .phone-chat-posts[hidden] { display: none; }
+:root[data-layout="phone"] .phone-chat .chat-pane { flex: 1; border: 0; }
+:root[data-layout="phone"] .phone-chat .chat-thread-pane:focus-visible { outline: none; }
+:root[data-layout="phone"] .phone-chat .chat-scroll { overscroll-behavior: contain; }
+:root[data-layout="phone"] .phone-chat .chat-text { font-size: 16px; }
+:root[data-layout="phone"] .phone-chat .chat-post { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+:root[data-layout="phone"] .phone-chat .chat-post[data-held] { background: color-mix(in srgb, var(--phone-accent) 16%, transparent); }
+:root[data-layout="phone"] .phone-chat .chat-thread-chip { min-height: 36px; font-size: 14px; }
+:root[data-layout="phone"] .phone-chat .chat-notices-toggle { min-height: 36px; font-size: 14px; }
+/* A post's own buttons are in its menu. They stay there for a screen reader and
+   the keyboard, which cannot touch and hold. */
+:root[data-layout="phone"] .phone-chat .chat-post-tools:not(:focus-within) { width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* The field */
+:root[data-layout="phone"] .phone-chat .chat-composer { margin: 0; padding: 8px 12px; border-width: 1px 0 0; border-radius: 0; background: var(--phone-panel); }
+:root[data-layout="phone"] .phone-chat .chat-textarea .ui-textarea { min-height: 30px; font-size: 16px; }
+:root[data-layout="phone"] .phone-chat .chat-names { left: -4px; right: -4px; max-width: none; }
+:root[data-layout="phone"] .phone-chat .chat-names li { align-items: center; min-height: var(--phone-tap); font-size: 16px; }
+
+/* Waiting for you */
+:root[data-layout="phone"] .phone-chat .chat-waiting { padding: 12px; }
+
+/* A question of the chat in Now (js/phone-chat-now.js) */
+:root[data-layout="phone"] .phone-chat-question { display: block; width: 100%; padding: 0; background: none; border: 0; color: var(--ui-text); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
+:root[data-layout="phone"] .phone-chat-place { display: block; margin-bottom: 2px; color: var(--ui-muted-text); font-size: 13px; }
+:root[data-layout="phone"] .phone-chat-asks { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
+
+/* The sheets */
+:root[data-layout="phone"] .phone-chat-quote {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin: 0 4px 6px; color: var(--ui-muted-text); font-size: 14px;
+}
+:root[data-layout="phone"] .phone-chat-menu .phone-menu-item { min-height: 50px; }
+:root[data-layout="phone"] .phone-chat-edit .chat-textarea { margin: 12px 0; padding: 8px 10px; border: 1px solid var(--phone-line); border-radius: 8px; background: var(--ui-field-bg); }
+/* The names stand in the sheet: over the field they would be cut off by it. */
+:root[data-layout="phone"] .phone-chat-edit .chat-names { position: static; margin-top: 8px; }

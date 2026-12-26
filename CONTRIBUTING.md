@@ -347,6 +347,10 @@ has no application dependencies, so low-level packages can import it too.
 Migrate existing fixtures when touching them; ordinary temporary files do not
 need a repository-wide rewrite.
 
+To read a file elsewhere in the repository, start from `testutil.ModuleRoot(t)`,
+or embed the file when tests of other packages need it. Do not use
+`runtime.Caller`: with `-trimpath` it gives a module path that is no file.
+
 When testing a public API that accepts paths, explicitly include a symlinked
 input and check the intended contract: preserve the supplied spelling, resolve
 it, or reject it. Do not canonicalize those inputs merely to make assertions

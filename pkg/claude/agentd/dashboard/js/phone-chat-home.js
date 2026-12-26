@@ -1,0 +1,80 @@
+// phone-chat-home.js -- the phone chat's first screen: a field that finds a
+// channel or an agent, what waits for the operator, the direct messages, and the
+// groups with their channels.
+
+import { h } from 'preact';
+import { useState } from 'preact/hooks';
+import htm from 'htm';
+import { AsyncLoadState } from './async-load-state.js';
+import { AlongBlock, ChannelMark, ForYouCount } from './chat-tab-list.js';
+import { CHAT_WAITING, channelTree, chatLocation, directChannels, ownChannels, unreadOf, waitingText } from './chat-tab-model.js';
+import { Chevron } from './chevron-icon.js';
+import { toPath } from './nav-history-core.js';
+import { foldedGroups, jumpTo, saveFoldedGroups, shownTopics } from './phone-chat-model.js';
+import { Empty, IconButton } from './phone-ui.js';
+import { Input, Switch } from './ui-components.js';
+
+const html = htm.bind(h);
+
+function Row({ channel, online, onOpen, hint = '', topic = false }) {
+  const { isNew, named, text } = unreadOf(channel.unread);
+  const label = [channel.name, hint, isNew && 'new posts', text].filter(Boolean).join(', ');
+  return html`<a class=${`phone-chat-row${topic ? ' phone-chat-topic' : ''}${isNew ? ' phone-chat-new' : ''}`} href=${toPath(chatLocation(channel.id))} aria-label=${label}
+    onClick=${(event) => { event.preventDefault(); onOpen(channel.id); }}>
+    <${ChannelMark} channel=${channel} online=${online} />
+    <span class="phone-chat-name">${channel.name}${hint && html` <small>${hint}</small>`}</span>
+    ${named ? html`<${ForYouCount} count=${named} text=${text} />` : isNew && html`<span class="phone-chat-dot" aria-hidden="true"></span>`}
+  </a>`;
+}
+
+function Heading({ text, what, onNew }) {
+  return html`<div class="phone-chat-heading"><h2 class="ui-eyebrow">${text}</h2><${IconButton} icon="＋" label=${what} onClick=${onNew} /></div>`;
+}
+
+// ChatHome stays under what is open over it (hidden), and keeps its place.
+export function ChatHome({ state, snapshot, online, prefs, hidden = false, onOpen: go, onNewDirect, onNewChannel, onJoin }) {
+  const [query, setQuery] = useState('');
+  const onOpen = (id) => { setQuery(''); go(id); };
+  const [folded, setFolded] = useState(() => foldedGroups(prefs));
+  const list = state.list.value;
+  const along = state.along.value;
+  const waiting = snapshot?.chat?.waiting || 0;
+  const own = ownChannels(list.channels);
+  const found = jumpTo(own, snapshot?.agents, query);
+  const fold = (group) => {
+    const next = new Set(folded);
+    if (!next.delete(group)) next.add(group);
+    setFolded(next);
+    saveFoldedGroups(prefs, next);
+  };
+  const row = (channel, topic) => html`<${Row} key=${channel.id} channel=${channel} topic=${topic} online=${online} onOpen=${onOpen} />`;
+  return html`<div class=${`phone-chat-home${hidden ? ' phone-chat-under' : ''}`} aria-hidden=${hidden ? 'true' : null}>
+    <${Input} type="search" class="phone-chat-jump" name="chat-jump" value=${query} placeholder="Jump to a channel or an agent" aria-label="Jump to a channel or an agent"
+      autocomplete="off" enterkeyhint="go" onInput=${(event) => setQuery(event.currentTarget.value)}
+      onKeyDown=${(event) => { if (event.key === 'Enter' && !event.isComposing && found.length) onOpen(found[0].channel.id); }} />
+    ${query.trim() ? html`<div role="navigation" class="phone-chat-list" aria-label="Found">
+        ${found.map((entry) => html`<${Row} key=${entry.channel.id} channel=${entry.channel} hint=${entry.hint} online=${online} onOpen=${onOpen} />`)}
+        ${!found.length && html`<${Empty}>Nothing goes by that name.<//>`}</div>`
+      : html`<div role="navigation" class="phone-chat-list" aria-label="Channels">
+        <a class=${`phone-chat-row${waiting ? ' phone-chat-new' : ''}`} href=${toPath(chatLocation(CHAT_WAITING))} onClick=${(event) => { event.preventDefault(); state.show({ page: CHAT_WAITING }); }}>
+          <span class="chat-channel-mark" aria-hidden="true">◆</span><span class="phone-chat-name">Waiting for you</span>
+          <${ForYouCount} count=${waiting} text=${waitingText(waiting)} /></a>
+        ${list.phase !== 'ready' && html`<${AsyncLoadState} label="Channels" retry=${state.retry} request=${{ phase: list.phase, hasLoaded: false, error: list.error?.message || null }} />`}
+        ${list.phase === 'ready' && list.error && html`<p class="chat-stale" role="status">No news at the moment: ${list.error.message}. Trying again.</p>`}
+        <${Heading} text="Direct messages" what="New direct message" onNew=${onNewDirect} />
+        ${directChannels(own).map((channel) => row(channel, false))}
+        <${Heading} text="Groups" what="New channel" onNew=${onNewChannel} />
+        ${channelTree(own).map(({ group, main, topics }) => {
+          const closed = folded.has(group);
+          return html`<div class="phone-chat-group" key=${group}>
+            <div class="phone-chat-main">${main ? row(main, false) : html`<div class="phone-chat-row">${group || 'Deleted groups'}</div>`}
+              ${topics.length > 0 && html`<button data-ui-exempt type="button" class="phone-chat-fold" aria-expanded=${!closed} aria-label=${`Channels of ${group}`} onClick=${() => fold(group)}><${Chevron} size=${18} /></button>`}</div>
+            ${shownTopics(topics, closed).map((channel) => row(channel, true))}
+          </div>`;
+        })}
+        ${along && list.along && html`<${AlongBlock} channels=${list.channels} row=${row} onJoin=${onJoin} />`}
+        <label class="phone-chat-along"><span>👁 Reading along<small>What you are not in: private channels, direct messages between agents, and what you left</small></span>
+          <${Switch} name="chat-along" checked=${along} onChange=${(event) => state.setAlong(event.target.checked)} /></label>
+      </div>`}
+  </div>`;
+}

@@ -8,21 +8,27 @@
 
 import { batch, computed, effect, signal, untracked } from '@preact/signals';
 import { createFeed } from './chat-tab-feed.js';
-import { CHAT_LIST, CHAT_PAGES, CHAT_WAITING, chatLocation, directWith, firstChannel, firstNew } from './chat-tab-model.js';
+import { CHAT_LIST, CHAT_PAGES, CHAT_WAITING, chatLocation, directWith, firstChannel, firstNew, ownChannels } from './chat-tab-model.js';
 
 export const POLL_MS = 2000;
 export const NARROW = '(max-width: 1050px)';
 
-export function createChatState({ api, live, timers = globalThis, remember = { get: () => '', set: () => {} }, announce = () => {} }) {
+export function createChatState({ api, live, timers = globalThis, remember = { get: () => '', set: () => {} }, announce = () => {}, home = false }) {
   const list = signal({ phase: 'loading', error: null, channels: [] });
   const open = signal({ channel: '', thread: '' });
   const channelFeed = signal(null);
   const threadFeed = signal(null);
   const waiting = signal({ phase: 'loading', error: null, rows: [], more: false });
-  const page = signal(''); // CHAT_LIST or CHAT_WAITING, when no channel is open
+  // along is whether the list has what the operator is not in too. It starts off
+  // with every load of the page.
+  const along = signal(false);
+  // CHAT_LIST or CHAT_WAITING, when no channel is open. With home the list is a
+  // screen of its own, the one that the bare tab shows (a phone).
+  const page = signal(home ? CHAT_LIST : '');
   const versions = new Map();
   const shown = signal(false);
   const told = new Map(); // what the daemon was told is read: a channel's number, a thread's newest answer
+  const held = new Set(); // the channel or thread with a post marked unread, while it is open
   let telling = false;
   let stale = false; // the tab was out of view, and the list was not read since
   // fresh is what was new when the channel was opened, or when the tab came back
@@ -53,10 +59,10 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     const row = list.peek().channels.find((entry) => entry.id === channel);
     if (!shown.peek() || row?.read_seq === undefined) return null;
     const feed = channelFeed.peek();
-    const seq = untracked(covered) || !feed || feed.needsSync(versionNow()) ? 0 : feed.view.peek().channel?.last_seq || 0;
+    const seq = held.has(channel) || untracked(covered) || !feed || feed.needsSync(versionNow()) ? 0 : feed.view.peek().channel?.last_seq || 0;
     if (seq > Math.max(row.read_seq, told.get(channel) || 0)) return { of: channel, upTo: seq, what: { channel, seq } };
     const post = thread && threadFeed.peek()?.view.peek().posts.at(-1)?.id;
-    return post && told.get(thread) !== post ? { of: thread, upTo: post, what: { post } } : null;
+    return post && !held.has(thread) && told.get(thread) !== post ? { of: thread, upTo: post, what: { post } } : null;
   };
   // noteNew keeps what is new, before that is told as read. A channel that a
   // thread covered keeps its line after that, unless more has come.
@@ -100,13 +106,23 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     }
   };
 
+  // noteLeft reads the open channel again when it went from the list: it was left
+  // in another window.
+  const noteLeft = () => {
+    const { channel } = open.peek();
+    const feed = channelFeed.peek();
+    const has = feed?.view.peek().channel;
+    if (has?.id === channel && has.version && !has.along && !has.read_only && !list.peek().channels.some((entry) => entry.id === channel)) void feed.reread();
+  };
   const readList = async () => {
     try {
-      const channels = await api.channels();
-      list.value = { phase: 'ready', error: null, channels };
+      const read = await api.channels(along.peek());
+      const channels = along.peek() ? read : ownChannels(read);
+      list.value = { phase: 'ready', error: null, channels, along: along.peek() };
       stale = false;
       takeVersions(channels.map((channel) => [channel.id, channel.version]));
       if (shown.peek()) settle();
+      noteLeft();
       void tellRead();
     } catch (error) {
       list.value = { ...list.peek(), error, phase: list.peek().phase === 'ready' ? 'ready' : 'error' };
@@ -144,7 +160,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   const settle = () => {
     rename();
     if (open.peek().channel || page.peek()) return;
-    const first = firstChannel(list.peek().channels, remember.get());
+    const first = firstChannel(ownChannels(list.peek().channels), remember.get());
     if (first) show({ channel: first }, { correction: true });
   };
 
@@ -158,6 +174,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
       open.value = { channel, thread };
       if (before.channel !== channel) {
         told.delete(before.channel);
+        held.delete(before.channel);
         fresh.value = null;
         wasCovered = false;
         channelFeed.peek()?.close();
@@ -165,6 +182,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
       }
       if (before.channel !== channel || before.thread !== thread) {
         told.delete(before.thread);
+        held.delete(before.thread);
         threadFeed.peek()?.close();
         threadFeed.value = thread ? createFeed((at) => api.thread(thread, at)) : null;
       }
@@ -188,6 +206,18 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     list,
     open,
     page,
+    along,
+    // setAlong shows or hides what the operator is not in, at once, and closes it
+    // when it is hidden.
+    setAlong(on) {
+      along.value = on;
+      if (!on) {
+        const { channel } = open.peek();
+        if (list.peek().channels.some((entry) => entry.id === channel && entry.along)) show({ page: CHAT_LIST });
+        list.value = { ...list.peek(), along: false, channels: ownChannels(list.peek().channels) };
+      }
+      return loadList();
+    },
     waiting,
     narrow,
     fresh,
@@ -199,12 +229,32 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     location: computed(() => chatLocation(open.value.channel || page.value, open.value.thread)),
     channel: computed(() => list.value.channels.find((entry) => entry.id === open.value.channel) || channelFeed.value?.view.value.channel || null),
     show,
+    // unread marks a post of what is open, and what follows it, as not read. It
+    // stays so until that is opened again, whatever comes meanwhile.
+    async unread(post) {
+      const { channel } = open.peek();
+      const of = post.thread || channel;
+      const last = channelFeed.peek()?.view.peek().channel?.last_seq || post.seq;
+      held.add(of);
+      try {
+        await api.read({ post: post.id, unread: true });
+      } catch (error) {
+        held.delete(of);
+        throw error;
+      }
+      if (!post.thread && open.peek().channel === channel) fresh.value = { after: post.seq - 1, upTo: last };
+    },
     // leave goes back to the list, where that is a page of its own (a narrow
     // window).
     leave: () => show({ page: CHAT_LIST }),
     // restore shows an address: Back and Forward, or a link. The bare tab
     // keeps what is open.
     restore(location) {
+      if (home && !location?.selection) {
+        show({ page: CHAT_LIST }, { silent: true });
+        announce(chatLocation(CHAT_LIST), true);
+        return;
+      }
       if (CHAT_PAGES.includes(location?.selection)) show({ page: location.selection }, { silent: true });
       else if (location?.selection) show({ channel: location.selection, thread: location.item || '' }, { silent: true });
       else if (open.peek().channel) announce(chatLocation(open.peek().channel, open.peek().thread), true);

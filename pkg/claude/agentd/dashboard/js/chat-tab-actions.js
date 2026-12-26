@@ -1,5 +1,5 @@
 // chat-tab-actions.js -- what the operator does in the chat: writing, changing
-// and deleting posts, marking a thread done, making a channel. Each fetches what
+// and deleting posts, marking a thread done, making, joining and leaving a channel. Each fetches what
 // it changed right after. One that fails throws for the form that asked,
 // or says so in a toast where there is no form.
 
@@ -44,14 +44,22 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
       if (ok) await orToast(() => api.remove(post.id));
     },
     // createChannel makes a channel, invites agents to a private one, and opens it.
-    async createChannel({ agents = [], ...channel }) {
+    async createChannel({ agents = [], ...channel }, open = (id) => state.show({ channel: id })) {
       const made = await api.createChannel(channel);
       const missed = [];
       for (const { id, title } of agents) await api.invite(made.id, id).catch((error) => missed.push(`${title} (${error.message})`));
       if (missed.length) notify(`The channel is there, but these were not invited: ${missed.join(', ')}.`, true);
       await state.refresh();
-      state.show({ channel: made.id });
+      open(made.id);
     },
+    join: (channel) => orToast(() => api.invite(channel.id, 'me')),
+    // leave closes the channel too, unless something else is open by then.
+    leave: (channel) => orToast(async () => {
+      await api.leave(channel.id);
+      if (state.open.peek().channel === channel.id) state.leave();
+      notify(`You left ${channel.name}. “Reading along” still shows it, and you can join again there.`);
+    }),
+    markUnread: (post) => orToast(() => state.unread(post)),
     setDone: (thread, done) => orToast(() => api.setDone(thread, done)),
   };
 }

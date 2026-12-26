@@ -46,6 +46,7 @@
     'phone-agents.css',
     'phone-automations.css',
     'phone-board.css',
+    'phone-chat.css',
     'phone-config.css',
     'phone-diagnostics.css',
     'phone-fleet.css',

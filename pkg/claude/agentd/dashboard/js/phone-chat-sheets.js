@@ -1,0 +1,112 @@
+// phone-chat-sheets.js -- the phone chat's sheets: what a post offers when it is
+// touched and held, a post's text while it is changed, and who is in a channel.
+
+import { h } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import htm from 'htm';
+import { authorName, canDelete, canEdit, chatLocation, clockTime, directAddress, isDirect, canWrite, postTitle } from './chat-tab-model.js';
+import { postText } from './chat-tab-drafts.js';
+import { channelFacts } from './chat-tab-panes.js';
+import { ChatTextarea } from './chat-tab-textarea.js';
+import { writeClipboard } from './insecure-origin.js';
+import { toPath } from './nav-history-core.js';
+import { DiscardAsk, useDraftGuard } from './phone-draft-guard.js';
+import { openPhoneSheet, requestClosePhoneSheet } from './phone-sheet.js';
+import { ButtonRow, SheetHead, SheetTitle } from './phone-ui.js';
+
+const html = htm.bind(h);
+
+const link = (channel, post) => new URL(toPath(chatLocation(channel, post)), globalThis.location.href).href;
+
+async function copy(text, what, notify) {
+  try {
+    await writeClipboard(text);
+    notify(`${what} copied`, false);
+  } catch (error) {
+    notify(`Not copied: ${error.message}`, true);
+  }
+}
+
+// postEntries are what a post offers. onThread is there in a channel, writing
+// where the operator can write.
+export function postEntries({ post, channel, onThread, writing, actions, edit }) {
+  const { notify } = actions;
+  const done = !!post.state?.done;
+  return [
+    onThread && { key: 'thread', icon: '💬', label: post.state ? 'Open the thread' : 'Answer in thread', run: () => onThread(post.id) },
+    post.body && { key: 'copy', icon: '⧉', label: 'Copy text', run: () => copy(post.body, 'Text', notify) },
+    { key: 'link', icon: '🔗', label: 'Copy link', run: () => copy(link(channel.id, post.thread || post.id), 'Link', notify) },
+    !channel.along && { key: 'unread', icon: '●', label: 'Mark unread', run: () => actions.markUnread(post) },
+    writing && post.state && { key: 'done', icon: done ? '↺' : '✓', label: done ? 'Open the thread again' : 'Mark thread done', run: () => actions.setDone(post.id, !done) },
+    writing && canEdit(post) && { key: 'edit', icon: '✎', label: 'Edit', run: () => edit(post) },
+    writing && canDelete(post) && { key: 'delete', icon: '🗑', label: 'Delete…', danger: true, run: () => actions.remove(post) },
+  ].filter(Boolean);
+}
+
+function PostMenu({ post, entries, close }) {
+  return html`<div class="phone-chat-menu">
+    <p class="phone-chat-quote"><strong>${authorName(post)}</strong> ${clockTime(post.created_at)}<br />${postTitle(post.body) || post.files?.map((file) => file.filename).join(', ')}</p>
+    <ul class="phone-menu">${entries.map((entry) => html`<li key=${entry.key}><button data-ui-exempt type="button" class=${`phone-menu-item${entry.danger ? ' phone-menu-danger' : ''}`}
+      onClick=${() => { close(); entry.run(); }}><span class="phone-menu-icon" aria-hidden="true">${entry.icon}</span><span class="phone-menu-label">${entry.label}</span></button></li>`)}</ul>
+  </div>`;
+}
+
+function EditSheet({ post, people, actions, close }) {
+  const [text, setText] = useState(post.body);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const box = useRef(null);
+  // After the sheet has given the focus to its first button.
+  useEffect(() => { box.current?.focus(); }, []);
+  const guard = useDraftGuard(postText(text) !== post.body, busy, () => box.current);
+  const save = async () => {
+    if (postText(text) === post.body) { close(); return; }
+    setBusy(true);
+    setError('');
+    try {
+      await actions.edit(post, postText(text));
+      close();
+    } catch (cause) {
+      setError(cause.message);
+      setBusy(false);
+    }
+  };
+  const empty = !text.trim() && !post.files?.length;
+  return html`<div class="phone-chat-edit">
+    <${SheetTitle}>Edit your post<//>
+    <${ChatTextarea} id="phone-chat-edit" boxRef=${box} value=${text} onInput=${setText} readOnly=${busy} people=${people} label="The post's text" enterSends=${false} />
+    ${error && html`<div class="ui-error" role="alert">${error}</div>`}
+    ${guard.asking ? html`<${DiscardAsk} what="this change" guard=${guard} close=${close} />`
+      : html`<${ButtonRow} buttons=${[
+        { key: 'cancel', label: 'Cancel', disabled: busy, onClick: () => requestClosePhoneSheet() },
+        { key: 'save', label: busy ? 'Saving…' : 'Save', tone: 'pri', disabled: busy || empty, onClick: save },
+      ]} />`}
+  </div>`;
+}
+
+export function openPostMenu({ post, channel, onThread, writing, actions }) {
+  const edit = (one) => openPhoneSheet({ label: 'Edit your post', Body: EditSheet, props: { post: one, people: writing.people, actions } });
+  openPhoneSheet({ label: 'Post', Body: PostMenu, props: { post, entries: postEntries({ post, channel, onThread, writing, actions, edit }) } });
+}
+
+function ChannelSheet({ channel, snapshot, members, actions, onOpen, close }) {
+  const people = members.filter((member) => member.agent_id && member.title)
+    .sort((a, b) => Number(!!b.online) - Number(!!a.online) || a.title.localeCompare(b.title));
+  const act = (run) => () => { close(); void run(channel); };
+  return html`<div class="phone-chat-about">
+    <${SheetTitle}>${channel.name}<//>
+    <p class="phone-sheet-meta">${channelFacts(channel, snapshot.value)}</p>
+    ${channel.description && html`<p>${channel.description}</p>`}
+    ${!channel.private && people.length > 0 && html`<${SheetHead}>Agents<//>
+      <ul class="phone-menu">${people.map((member) => html`<li key=${member.agent_id}><button data-ui-exempt type="button" class="phone-menu-item" onClick=${() => { close(); onOpen(directAddress(member.agent_id)); }}>
+        <span class=${`chat-channel-mark ${member.online ? 'online' : 'offline'}`} aria-hidden="true">${member.online ? '●' : '○'}</span>
+        <span class="phone-menu-label">${member.title}</span><span class="phone-menu-end phone-menu-note">${member.online ? 'online' : 'offline'}</span></button></li>`)}</ul>`}
+    ${canWrite(channel) && html`<${ButtonRow} buttons=${[{ key: 'leave', label: 'Leave the channel', tone: 'no', onClick: act(actions.leave) }]} />`}
+    ${channel.along && !channel.read_only && channel.along !== 'direct' && html`<${ButtonRow} buttons=${[{ key: 'join', label: 'Join', tone: 'pri', onClick: act(actions.join) }]} />`}
+  </div>`;
+}
+
+export function openChannelSheet(props) {
+  if (isDirect(props.channel)) return;
+  openPhoneSheet({ label: `About ${props.channel.name}`, Body: ChannelSheet, props });
+}

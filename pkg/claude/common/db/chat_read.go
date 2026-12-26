@@ -51,7 +51,8 @@ const chatUnreadRows = `WITH marks AS (
 		LEFT JOIN agent_groups g ON g.id = c.group_id
 		WHERE (?2 = '' OR c.id = ?2) AND (?3 = 0 OR c.group_id = ?3) AND c.archived_at IS NULL AND g.archived_at IS NULL
 		AND CASE c.kind WHEN 'direct' THEN EXISTS (SELECT 1 FROM chat_members m WHERE m.channel_id = c.id AND m.participant = ?1)
-			ELSE g.id IS NOT NULL END
+			ELSE g.id IS NOT NULL AND COALESCE(r.follows, 0) <> -1
+				AND (?1 <> '` + ChatOperator + `' OR c.private = 0 OR EXISTS (SELECT 1 FROM chat_members m WHERE m.channel_id = c.id AND m.participant = ?1)) END
 	), names AS (
 		SELECT m.id, n.seq FROM marks m JOIN chat_mentions n ON n.channel_id = m.id AND n.participant IN (?1, '` + ChatEveryone + `')
 			WHERE m.kind <> 'direct'
@@ -79,8 +80,8 @@ const chatUnreadQuery = chatUnreadRows + `
 	SELECT channel, COALESCE(root_id, ''), thread_seq, 0, COUNT(*), MAX(seq) FROM named GROUP BY channel, root_id`
 
 // ChatUnreadOf returns what is new for the participant, by channel: in one
-// channel, or with "" in every one that is not read-only. A direct message that
-// they are not in has none. Every channel that is asked for has its mark.
+// channel, or with "" in every one that is not read-only. A direct message or a
+// private channel that they are not in has none, nor has a channel they left. Every channel that is asked for has its mark.
 func ChatUnreadOf(participant, channelID string) (map[string]*ChatUnread, error) {
 	return chatUnreadOf(participant, channelID, 0)
 }
@@ -131,6 +132,19 @@ func chatUnreadOf(participant, channelID string, groupID int64) (map[string]*Cha
 	return out, rows.Err()
 }
 
+// ChatPostWaitsUnseen reports whether the post names or asks the participant, or is
+// in a direct message with them, and they have not seen it: whether ChatUnread.Named
+// counts it.
+func ChatPostWaitsUnseen(participant string, p *ChatPost) (bool, error) {
+	d, err := Open()
+	if err != nil {
+		return false, err
+	}
+	var waits bool
+	err = d.QueryRow(chatUnreadRows+`SELECT EXISTS (SELECT 1 FROM named WHERE id = ?4)`, participant, p.ChannelID, 0, p.ID).Scan(&waits)
+	return waits, err
+}
+
 // ChatReading is what SetChatRead marks.
 type ChatReading struct {
 	ChannelID string
@@ -143,6 +157,90 @@ type ChatReading struct {
 	Back bool
 	// Threads marks every thread of the channel too, up to Seq.
 	Threads bool
+}
+
+// ChatPlaces says where a participant is.
+type ChatPlaces struct {
+	// Stored are the channels, direct ones too, that keep them as a member.
+	Stored map[string]bool
+	// Left are the channels that they left.
+	Left map[string]bool
+}
+
+// chatLeft is chat_read.follows on the row of a channel that was left.
+const chatLeft = -1
+
+// ChatPlacesOf returns where the participant is.
+func ChatPlacesOf(participant string) (ChatPlaces, error) {
+	out := ChatPlaces{Stored: map[string]bool{}, Left: map[string]bool{}}
+	d, err := Open()
+	if err != nil {
+		return out, err
+	}
+	type place struct {
+		id   string
+		left bool
+	}
+	places, err := queryRows(d, func(s rowScanner) (p place, err error) { return p, s.Scan(&p.id, &p.left) },
+		`SELECT channel_id, 0 FROM chat_members WHERE participant = ?1
+		UNION ALL SELECT channel_id, 1 FROM chat_read WHERE participant = ?1 AND root_id = '' AND follows = ?2`, participant, chatLeft)
+	for _, p := range places {
+		if p.left {
+			out.Left[p.id] = true
+		} else {
+			out.Stored[p.id] = true
+		}
+	}
+	return out, err
+}
+
+// SetChatOperatorIn lets the operator join a channel or leave it; by is who asked.
+// They are in an open channel unless they left it, and in a private one when it
+// keeps them as a member. Who joins by themselves has read what is there.
+func SetChatOperatorIn(channelID, by string, in bool) (changed bool, err error) {
+	err = withChatTx(func(tx *sql.Tx, now time.Time) error {
+		c, err := getChatChannel(tx, `c.id = ?`, channelID)
+		if err != nil {
+			return err
+		}
+		if c.Kind == ChatDirect {
+			return chatInvalid("a direct message stays between those it was started with")
+		}
+		if c.ReadOnly() {
+			return ErrChatReadOnly
+		}
+		run := func(query string, args ...any) error {
+			res, err := tx.Exec(query, args...)
+			if err != nil {
+				return err
+			}
+			n, err := res.RowsAffected()
+			changed = changed || n > 0
+			return err
+		}
+		if in {
+			err = run(`UPDATE chat_read SET follows = 0 WHERE participant = ? AND channel_id = ? AND root_id = '' AND follows = ?`, ChatOperator, c.ID, chatLeft)
+		} else {
+			err = run(`INSERT INTO chat_read (participant, channel_id, root_id, seq, read_at, follows) VALUES (?, ?, '', 0, ?, ?)
+				ON CONFLICT DO UPDATE SET follows = excluded.follows WHERE follows <> excluded.follows`, ChatOperator, c.ID, dbTime(now), chatLeft)
+		}
+		if err == nil && c.Private && in {
+			err = run(`INSERT INTO chat_members (channel_id, participant, added_by, added_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+				c.ID, ChatOperator, by, dbTime(now))
+		} else if err == nil && c.Private {
+			err = run(`DELETE FROM chat_members WHERE channel_id = ? AND participant = ?`, c.ID, ChatOperator)
+		}
+		if err != nil || !changed || !in || by != ChatOperator {
+			return err
+		}
+		_, err = setChatReadingTx(tx, ChatOperator, ChatReading{ChannelID: c.ID, Seq: c.LastSeq, Threads: true}, now)
+		return err
+	})
+	if err == nil && changed {
+		chatReadChanges.Add(1)
+		chatChanged()
+	}
+	return changed, err
 }
 
 var chatReadChanges atomic.Int64
@@ -160,21 +258,7 @@ func SetChatRead(participant string, in ChatReading) error {
 			return err
 		}
 		in.Seq = max(0, min(in.Seq, c.LastSeq))
-		if changed, err = setChatReadTx(tx, participant, in, now); err != nil {
-			return err
-		}
-		if !in.Threads {
-			return nil
-		}
-		res, err := tx.Exec(`INSERT INTO chat_read (participant, channel_id, root_id, seq, read_at)
-			SELECT ?1, t.channel_id, t.root_id, MIN(t.last_seq, ?3), ?4 FROM chat_threads t WHERE t.channel_id = ?2 AND t.last_seq > 0
-			ON CONFLICT DO UPDATE SET seq = excluded.seq, read_at = excluded.read_at WHERE excluded.seq > seq`,
-			participant, c.ID, in.Seq, dbTime(now))
-		if err != nil {
-			return err
-		}
-		n, err := res.RowsAffected()
-		changed = changed || n > 0
+		changed, err = setChatReadingTx(tx, participant, in, now)
 		return err
 	})
 	if err == nil && changed && participant == ChatOperator {
@@ -182,6 +266,22 @@ func SetChatRead(participant string, in ChatReading) error {
 		chatChanged()
 	}
 	return err
+}
+
+// setChatReadingTx sets the mark, and those of the threads when asked to.
+func setChatReadingTx(tx *sql.Tx, participant string, in ChatReading, now time.Time) (changed bool, err error) {
+	if changed, err = setChatReadTx(tx, participant, in, now); err != nil || !in.Threads {
+		return changed, err
+	}
+	res, err := tx.Exec(`INSERT INTO chat_read (participant, channel_id, root_id, seq, read_at)
+		SELECT ?1, t.channel_id, t.root_id, MIN(t.last_seq, ?3), ?4 FROM chat_threads t WHERE t.channel_id = ?2 AND t.last_seq > 0
+		ON CONFLICT DO UPDATE SET seq = excluded.seq, read_at = excluded.read_at WHERE excluded.seq > seq`,
+		participant, in.ChannelID, in.Seq, dbTime(now))
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return changed || n > 0, err
 }
 
 func setChatReadTx(tx *sql.Tx, participant string, in ChatReading, now time.Time) (changed bool, err error) {

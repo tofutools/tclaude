@@ -7,7 +7,7 @@ import { AsyncLoadState } from './async-load-state.js';
 import { ChannelMark } from './chat-tab-list.js';
 import { Composer } from './chat-tab-composer.js';
 import { PostList, PostRow, ThreadStatus } from './chat-tab-posts.js';
-import { canWrite, directWith, isDirect, OPERATOR, ownKey } from './chat-tab-model.js';
+import { alongText, canWrite, directWith, isDirect, OPERATOR, ownKey, waitsForYou } from './chat-tab-model.js';
 import { Button } from './ui-components.js';
 
 const html = htm.bind(h);
@@ -24,7 +24,7 @@ function FeedState({ feed, label, onRetry }) {
 export function channelFacts(channel, snapshot) {
   if (isDirect(channel)) {
     const other = (snapshot?.agents || []).find((agent) => agent.agent_id === directWith(channel.address));
-    return !directWith(channel.address) ? 'direct message between two agents' : `direct message${other?.online ? '' : ' · offline'}`;
+    return !directWith(channel.address) ? 'direct message between two agents · reading along' : `direct message${other?.online ? '' : ' · offline'}`;
   }
   const group = (snapshot?.groups || []).find((entry) => entry.name === channel.group);
   const members = group?.members?.length;
@@ -37,16 +37,24 @@ export function channelFacts(channel, snapshot) {
     !channel.private && members !== undefined && `${members} ${members === 1 ? 'member' : 'members'}, ${online} online`,
     channel.kind === 'topic' && maker && `made by ${maker}`,
     channel.read_only && 'archived, read only',
+    channel.along === 'private' && 'reading along',
   ].filter(Boolean).join(' · ');
 }
 
 // Bottom is where a pane is written in, or why it is not.
 function Bottom({ channel, thread = '', placeholder, writing, endRef }) {
   if (!channel) return null;
-  if (!canWrite(channel)) {
+  const unsent = () => {
     const { text } = writing.drafts.of(thread || ownKey(channel)).value;
+    return text.trim() && html`<div class="chat-unsent">${channel.along ? 'Not sent' : 'Not confirmed'}: <span>${text}</span></div>`;
+  };
+  if (channel.along && !channel.read_only) {
+    return html`<div class="chat-read-only chat-reads-along"><span>👁 ${thread ? 'You are reading along.' : alongText(channel)}${unsent()}</span>
+      ${!thread && channel.along !== 'direct' && html`<${Button} size="sm" onClick=${() => writing.actions.join(channel)}>Join<//>`}</div>`;
+  }
+  if (!canWrite(channel)) {
     return html`<div class="chat-read-only">This channel is archived. It can be read, not written in.
-      ${text.trim() && html`<div class="chat-unsent">Not confirmed: <span>${text}</span></div>`}</div>`;
+      ${unsent()}</div>`;
   }
   return html`<${Composer} at=${thread || ownKey(channel)} focusNow=${!thread && isDirect(channel) && !channel.version} channel=${channel.id} thread=${thread} placeholder=${placeholder} ...${writing} onSend=${() => endRef.current?.()} />`;
 }
@@ -57,7 +65,8 @@ export function ChannelPane({ channel, feed, fresh, snapshot, openThread, onThre
     <div class="chat-head">
       <${Button} size="sm" class="chat-back" onClick=${onBack} aria-label="Back to the channels">‹<//>
       ${channel && html`<h2 class="chat-title"><${ChannelMark} channel=${channel} online=${online} /> ${channel.name}</h2>
-        <span class="chat-facts">${channelFacts(channel, snapshot)}</span>`}
+        <span class="chat-facts">${channelFacts(channel, snapshot)}</span>
+        ${canWrite(channel) && !isDirect(channel) && html`<${Button} size="sm" class="chat-leave" onClick=${() => writing.actions.leave(channel)}>Leave<//>`}`}
     </div>
     ${channel?.description && html`<p class="chat-description">${channel.description}</p>`}
     <${FeedState} feed=${feed} label="Posts" onRetry=${onRetry} />
@@ -68,8 +77,10 @@ export function ChannelPane({ channel, feed, fresh, snapshot, openThread, onThre
   </section>`;
 }
 
-export function ThreadPane({ feed, onClose, onRetry, writing }) {
-  const { first, phase, posts, channel } = feed.view.value;
+export function ThreadPane({ feed, along, onClose, onRetry, writing }) {
+  const { first, phase, posts, channel: read } = feed.view.value;
+  // What waits for the operator they can answer, wherever it is.
+  const channel = read && { ...read, along: waitsForYou(first?.state) && along !== 'direct' ? '' : along };
   const mine = canWrite(channel) ? writing : null;
   const done = !!first?.state?.done;
   const count = first?.state?.replies ?? posts.length;

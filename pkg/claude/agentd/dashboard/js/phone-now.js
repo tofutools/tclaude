@@ -5,7 +5,7 @@
 // at work but quiet). A row's context meter sits by its state pill
 // (context-meter.js): a full context is no problem. All is a one-line usage
 // strip that opens Usage, then what needs the operator as cards (access
-// requests, decisions, process gates, agents asking), the online agents in
+// requests, decisions, the chat's questions, process gates, agents asking), the online agents in
 // one card of rows (every one when there are few, else the ones at work or in
 // error, with Show all), and the operator's open PRs behind a collapsed
 // header, then the shells running (phone-now-shells.js), folded too. The
@@ -34,6 +34,7 @@ import { useHold } from './phone-hold.js';
 import { relTime } from './helpers.js';
 import { processContext } from './process-context.js';
 import { GateCard, gateItems, useProcessRuns } from './phone-process-runs.js';
+import { ChatQuestions } from './phone-chat-now.js';
 import { NowShells } from './phone-now-shells.js';
 import { checksIncomplete, incompleteChecksText } from './pr-checks-hover.js';
 import { BackupCard } from './backup-status.js';
@@ -263,6 +264,7 @@ export function NowView({ state, actions, fetchImpl = globalThis.fetch, processS
         ${view.elsewhere} more access request${view.elsewhere === 1 ? '' : 's'} in Mail ›<//>`}
       ${view.decisions.map((decision) => html`<${PhoneDecisionCard} key=${decision.id} decision=${decision} fetchImpl=${fetchImpl}
         notify=${actions.notify} from=${asker(decision)} steward=${!!agents.get(decision.from_agent)?.steward} />`)}
+      <${ChatQuestions} chat=${snapshot.chat} navigate=${actions.navigate} />
       ${gates.map((item) => html`<${GateCard} key=${item.run.runId} item=${item} source=${processSource} />`)}
       ${view.asking.map((agent) => html`<${AskCard} key=${agent.agentId} agent=${agent} onOpen=${actions.openTerminal} onMenu=${actions.agentMenu} />`)}
     <//>`;
