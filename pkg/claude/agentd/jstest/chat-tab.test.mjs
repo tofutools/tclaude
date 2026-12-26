@@ -884,6 +884,37 @@ test('a right-click on a name or a picture opens the agent\'s card, and it follo
   await mounted.unmount();
 });
 
+test('a right-click that marks the word itself still opens the card, and text marked before does not', async (t) => {
+  const { harness, root, card, right, mounted } = await carded(t);
+  const View = root.ownerDocument.defaultView;
+  const name = root.querySelector('.chat-post .chat-author');
+  const was = Object.getOwnPropertyDescriptor(globalThis, 'getSelection');
+  let words = '';
+  let over = null;
+  Object.defineProperty(globalThis, 'getSelection', { configurable: true, value: () => ({ toString: () => words, rangeCount: 1, getRangeAt: () => ({ intersectsNode: (node) => node === over }) }) });
+  t.after(() => { if (was) Object.defineProperty(globalThis, 'getSelection', was); else delete globalThis.getSelection; });
+  const down = () => harness.act(() => name.dispatchEvent(new View.Event('pointerdown', { bubbles: true })));
+  words = 'ann'; over = name;
+  await down();
+  assert.equal(await right(name), false);
+  words = 'elsewhere'; over = null;
+  await down();
+  words = 'ann'; over = name; // as on a Mac
+  assert.equal(await right(name), true);
+  assert.ok(card());
+  await mounted.unmount();
+});
+
+test('an archived channel has its card too', async (t) => {
+  const { harness, root, settle, card, right, mounted } = await carded(t, { archived: async () => [{ id: 'ch_9', name: 'old-one', address: 'web/old-one', group: 'web', kind: 'topic', archived_at: '2026-07-01T10:00:00Z' }] });
+  const block = [...root.querySelectorAll('.chat-list *')].find((one) => one.children.length === 0 && /Archived channels/.test(one.textContent)).closest('button, summary');
+  await harness.act(() => block.click());
+  await settle();
+  assert.equal(await right(root.querySelector('[data-card="ch_9"]')), true);
+  assert.match(card().textContent, /old-one/);
+  await mounted.unmount();
+});
+
 test('where a window on the host is of use it is the main button, and the terminal stays beside it', async (t) => {
   const { root, did, right, card, labels, press, mounted } = await carded(t, { windowHere: () => true });
   await right(root.querySelector('.chat-post .chat-author'));

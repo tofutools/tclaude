@@ -173,7 +173,7 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
   // A thread can be there before its channel is: it says itself where it is (place).
   const about = (those = null, place = opened) => openChannelSheet({ channel: place, snapshot, boxes, posts: feed?.view.peek().posts, inThread: those, actions: writing.actions, onOpen: open, onThreads: (item) => state.show({ page: CHAT_THREADS, item, again: true }) });
   const open = (id) => state.show({ channel: id });
-  const known = everywhere(state.list.value.channels, finder?.channels.value);
+  const known = state.list.value.channels;
   const showCard = (of) => openCardSheet({ of, snapshot, boxes, actions: writing.actions, current: opened, onOpen: open, onThreads: (item) => state.show({ page: CHAT_THREADS, item, again: true }) });
   const latest = useRef(null);
   latest.current = (from) => {

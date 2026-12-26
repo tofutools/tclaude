@@ -84,7 +84,11 @@ export function cardFor(id, name, { click = false } = {}) {
 }
 export const nameCard = (id, name) => (isAgent(id) ? { ...cardFor(id, name, { click: true }), role: 'button', tabIndex: 0 } : {});
 // A direct message with one agent has the agent's card.
+// shownChannels are those that something on the page was made for: an archived one, or one
+// of a search hit, is in no list of the page.
+export const shownChannels = new Map();
 export function cardForChannel(channel, options) {
+  if (channel.id) shownChannels.set(channel.id, channel);
   const agent = channel.along ? '' : directWith(channel.address);
   return cardFor(isAgent(agent) ? agent : channel.id, channel.name, options);
 }

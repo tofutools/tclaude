@@ -10,7 +10,7 @@ import { agentsById } from './chat-tab-agents.js';
 import { channelItems } from './chat-tab-manage.js';
 import { mailboxText } from './chat-tab-mailboxes.js';
 import { agentItems } from './chat-tab-members.js';
-import { cardForChannel, chatLocation, isAgent, isDirect } from './chat-tab-model.js';
+import { cardForChannel, chatLocation, isAgent, isDirect, shownChannels } from './chat-tab-model.js';
 import { threadsItem } from './chat-tab-threads.js';
 import { contextFigure, ContextMeter } from './context-meter.js';
 import { ActivityBadges, harnessLabels, sandboxIndicator, sandboxProfileLabel, StatePill } from './groups-member-table.js';
@@ -26,7 +26,7 @@ export function cardOf(element, channels) {
   const { card: id, cardName: name } = element?.dataset || {};
   if (!id) return null;
   if (isAgent(id)) return { agent: { id, name } };
-  const channel = channels.find((entry) => entry.id === id);
+  const channel = channels.find((entry) => entry.id === id) || shownChannels.get(id);
   return channel ? { channel } : null;
 }
 
@@ -36,16 +36,26 @@ export function cardOfChannel(channel) {
 }
 
 const marked = () => !!globalThis.getSelection?.()?.toString();
+const markedAt = (element) => {
+  if (!marked()) return false;
+  const selection = globalThis.getSelection();
+  return !selection.rangeCount || selection.getRangeAt(0).intersectsNode(element);
+};
 
 // cardEvents are the handlers for what holds all of the chat. open(element, { x, y }) says
-// whether there is a card. Marked text keeps the browser's own menu.
+// whether there is a card. Text that was marked before the press keeps the browser's own
+// menu; a Mac marks the word under the pointer with the right-click itself.
 export function cardEvents(open) {
   const clicked = (event) => event.target.closest?.('[data-card-click]');
   const under = (element) => { const box = element.getBoundingClientRect(); return { x: box.left, y: box.bottom + 4, above: box.top - 4 }; };
+  let before = null;
   return {
+    onPointerDown: (event) => { before = markedAt(event.target); },
     onContextMenu: (event) => {
+      const kept = before ?? markedAt(event.target);
+      before = null;
       const element = event.target.closest?.('[data-card]');
-      if (!element || event.shiftKey || marked()) return;
+      if (!element || event.shiftKey || kept) return;
       // The keyboard's has no place of its own.
       const at = event.clientX || event.clientY ? { x: event.clientX, y: event.clientY, above: event.clientY } : under(element);
       if (open(element, at)) event.preventDefault();
@@ -137,6 +147,7 @@ const EDGE = 8;
 export function Card({ of, at, from, snapshot, boxes, actions, current, onClose, onOpen, onThreads, onManage, onTakeOut }) {
   const root = useRef(null);
   const [place, setPlace] = useState(null);
+  const [had] = useState(() => globalThis.document.activeElement);
   useLayoutEffect(() => {
     const { offsetWidth: width, offsetHeight: height } = root.current;
     const { innerWidth, innerHeight } = globalThis;
@@ -147,7 +158,11 @@ export function Card({ of, at, from, snapshot, boxes, actions, current, onClose,
   useEffect(() => { if (place) root.current.focus({ preventScroll: true }); }, [!!place]);
   const close = (why) => {
     if (why === 'away') return;
-    if (why !== 'outside' && root.current?.contains(globalThis.document.activeElement)) from?.focus?.({ preventScroll: true });
+    if (why !== 'outside' && root.current?.contains(globalThis.document.activeElement)) {
+      // A picture takes no focus: then to where it was.
+      const back = from?.closest?.('a[href], button, [tabindex]') || had;
+      back?.focus?.({ preventScroll: true });
+    }
     onClose();
   };
   useDismissablePopover(root, true, close);
