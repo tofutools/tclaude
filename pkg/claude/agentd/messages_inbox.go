@@ -96,6 +96,9 @@ func messageNudgeTextFor(m *db.AgentMessage) (text string, consumed bool) {
 			return wake.nudge(m.ID)
 		}
 	}
+	if older, ok := directAfterUnread(m); ok {
+		return older, false
+	}
 	if inline, ok := messageInlineText(m); ok {
 		return inline, true
 	}

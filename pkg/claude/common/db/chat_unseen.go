@@ -13,8 +13,9 @@ type ChatUnseen struct {
 }
 
 // ChatUnseenIn counts the posts that the agent has neither opened nor read as mail: in
-// the thread, or with root "" among the channel's own posts. Its own do not count.
-func ChatUnseenIn(agentID, channelID, root string) (ChatUnseen, error) {
+// the thread, or with root "" among the channel's own posts. Its own do not count, nor with before > 0 those from that seq
+// on.
+func ChatUnseenIn(agentID, channelID, root string, before int64) (ChatUnseen, error) {
 	var u ChatUnseen
 	d, err := Open()
 	if err != nil {
@@ -31,8 +32,8 @@ func ChatUnseenIn(agentID, channelID, root string) (ChatUnseen, error) {
 			SELECT p.id, p.seq, p.author, p.deleted_at FROM m CROSS JOIN chat_posts p ON p.id = ?3 AND ?3 <> '' AND p.seq > MAX(m.top, m.answers)
 			UNION ALL
 			SELECT p.id, p.seq, p.author, p.deleted_at FROM m CROSS JOIN chat_posts p ON p.root_id = ?3 AND ?3 <> '' AND p.seq > m.answers)
-		SELECT COUNT(*), COUNT(DISTINCT p.author), MIN(p.seq) FROM m CROSS JOIN own p WHERE p.author <> ?1 AND p.deleted_at IS NULL AND `+chatNotReadAsMail,
-		agentID, channelID, root).Scan(&u.Posts, &u.Authors, &first)
+		SELECT COUNT(*), COUNT(DISTINCT p.author), MIN(p.seq) FROM m CROSS JOIN own p WHERE p.author <> ?1 AND p.deleted_at IS NULL AND (?4 = 0 OR p.seq < ?4) AND `+chatNotReadAsMail,
+		agentID, channelID, root, before).Scan(&u.Posts, &u.Authors, &first)
 	if first.Valid {
 		u.After = first.Int64 - 1
 	}

@@ -114,7 +114,7 @@ func waitingItemOf(m *db.AgentMessage, groups map[int64]string) (*waitingItem, s
 	if c.Kind == db.ChatDirect && post.RootID == "" {
 		root = ""
 	}
-	seen, err := db.ChatUnseenIn(m.ToAgent, c.ID, root)
+	seen, err := db.ChatUnseenIn(m.ToAgent, c.ID, root, 0)
 	if err != nil {
 		return nil, "", err
 	}
