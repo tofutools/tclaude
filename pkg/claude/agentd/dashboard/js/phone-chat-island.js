@@ -105,7 +105,7 @@ function ThreadScreen({ state, channel, feed, writing, active }) {
     const post = first?.id === id ? first : feed.view.peek().posts.find((entry) => entry.id === id);
     if (post && !post.deleted_at) openPostMenu({ post, channel: place, onThread: null, writing: can ? writing : null, actions: writing.actions });
   };
-  return html`<${Posts} onMenu=${menu} boxRef=${root}><${ThreadPane} along=${along} feed=${feed} onClose=${() => {}} onRetry=${state.retry} writing=${writing} /><//>`;
+  return html`<${Posts} onMenu=${menu} boxRef=${root}><${ThreadPane} along=${along} feed=${feed} fresh=${state.threadFresh.value} onClose=${() => {}} onRetry=${state.retry} writing=${writing} /><//>`;
 }
 
 function WaitingScreen({ state, active }) {

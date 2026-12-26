@@ -450,3 +450,37 @@ test('what was new when the channel was opened stays marked until it is left, an
   await settled();
   assert.deepEqual([state.fresh.value, told.at(-1)], [{ after: 4, upTo: 5 }, 'a 5'], 'what came while the tab was out of view');
 });
+
+test('new answers in a thread have a line of their own, and a channel is read with all its threads', async (t) => {
+  const { chat, state } = await setup(t);
+  const threads = { po_a1: { named: 1, read_seq: 2 }, po_a9: { named: 1, read_seq: 0 } };
+  const row = { id: 'a', kind: 'main', group: 'a', name: 'a', version: 1, last_seq: 4, read_seq: 4, unread: { posts: 0, named: 2, threads } };
+  const first = { id: 'po_a1', seq: 1, version: 1, body: 'x', created_at: '2026-06-16T10:00:00Z' };
+  const told = [];
+  Object.assign(chat.api, {
+    channels: async () => [{ ...row }],
+    history: async () => ({ channel: { ...row }, posts: [first], more: false }),
+    thread: async (id) => ({ channel: { ...row }, first: { ...first, id }, posts: [{ ...first, id: 'po_a4', seq: 4, thread: id }], more: false }),
+    read: async (what) => {
+      told.push(what);
+      if (what.all) delete row.unread;
+      else if (what.post) row.unread = { posts: 0, named: 1, threads: { po_a9: threads.po_a9 } };
+      return { ...row };
+    },
+  });
+  state.setShown(true);
+  state.show({ channel: 'a', thread: 'po_a1' });
+  await settled();
+  await state.refresh();
+  await settled();
+  assert.deepEqual(told, [{ post: 'po_a4' }]);
+  assert.deepEqual(state.threadFresh.value, { after: 2, upTo: 4 }, 'the line stays when that is told as read');
+  state.show({ channel: 'a' });
+  assert.equal(state.threadFresh.value, null);
+  await state.readAll(state.channel.value);
+  assert.deepEqual(told.at(-1), { channel: 'a', seq: 4, all: true });
+  assert.equal(state.channel.value.unread, undefined);
+  state.show({ channel: 'a', thread: 'po_a1' });
+  await settled();
+  assert.deepEqual(state.threadFresh.value, { after: 0, upTo: 0 }, 'nothing new there now');
+});

@@ -61,6 +61,7 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
       if (state.open.peek().channel === channel.id) state.leave();
       notify(`You left ${channel.name}. “Reading along” still shows it, and you can join again there.`);
     }),
+    readAll: (channel) => orToast(() => state.readAll(channel)),
     markUnread: (post) => orToast(() => state.unread(post)),
     // start starts an agent as the rest of the dashboard does. It answers false when
     // a dialog said why not.
