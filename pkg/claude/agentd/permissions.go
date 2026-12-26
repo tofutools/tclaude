@@ -2172,7 +2172,8 @@ func handlePermissionsRevoke(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", err.Error())
 		return
 	}
-	if selfScopeShedRefused(w, caller, target, body.Slug) {
+	// When the operator has just allowed this very call, it is their doing.
+	if !hasHumanApprovalContinuation(r, PermPermissionsRevoke, caller) && selfScopeShedRefused(w, caller, target, body.Slug) {
 		return
 	}
 	resp := permissionsMutateResp{Target: body.Target, Slug: body.Slug, Effect: "default"}

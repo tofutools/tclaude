@@ -573,11 +573,13 @@ func TestAttenuation_OwnDenyCannotBeTakenBack(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, code, body)
 	rows, err := db.ListAgentPermissionOverrideRowsForConv(lead)
 	require.NoError(t, err)
+	effect := ""
 	for _, row := range rows {
 		if row.Slug == agentd.PermRoutesPublish {
-			assert.Equal(t, db.PermEffectDeny, row.Effect)
+			effect = row.Effect
 		}
 	}
+	assert.Equal(t, db.PermEffectDeny, effect)
 
 	// Another agent's deny is one that it may take back, and the operator any.
 	code, body = asLead("deny", other)
@@ -586,6 +588,28 @@ func TestAttenuation_OwnDenyCannotBeTakenBack(t *testing.T) {
 	assert.Equal(t, http.StatusOK, code, body)
 	assert.Equal(t, http.StatusOK,
 		postPermissionScope(t, f, "revoke", map[string]any{"target": lead, "slug": agentd.PermRoutesPublish}).Code)
+
+	// An older conversation of the agent is the agent as well.
+	const next = "atten-lead-aaaa-bbbb-cccc-000000000020"
+	code, body = asLead("deny", lead)
+	require.Equal(t, http.StatusOK, code, body)
+	_, err = db.RotateAgentConv(lead, next, "clear")
+	require.NoError(t, err)
+	code, body = asLead("revoke", lead)
+	assert.Equal(t, http.StatusForbidden, code, body)
+	assert.Contains(t, body, "scope_not_attenuated")
+}
+
+// Scenario: the operator allows an agent's call to take back the deny on itself.
+func TestAttenuation_OperatorAllowsTakingBackADeny(t *testing.T) {
+	for _, allowed := range []bool{true, false} {
+		f, got := popupFlow(t, allowed)
+		require.NoError(t, db.SetAgentPermissionOverride(popupCaller, agentd.PermRoutesPublish, db.PermEffectDeny, "human"))
+		code, body := askHuman(t, f, http.MethodPost, "/v1/permissions/revoke", map[string]any{"target": popupCaller, "slug": agentd.PermRoutesPublish})
+		assert.Equal(t, map[bool]int{true: http.StatusOK, false: http.StatusForbidden}[allowed], code, body)
+		require.Len(t, got(), 1)
+		assert.Contains(t, got()[0].BodyPreview, agentd.PermRoutesPublish, "the operator sees what they allow")
+	}
 }
 
 // A group grant is conferred on every member and is written UNSCOPED, so it is

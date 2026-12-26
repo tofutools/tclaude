@@ -387,6 +387,21 @@ func renderConferredScope(scope PermissionScope) string {
 	return "[" + permissionScopeDisplay(scope) + "]"
 }
 
+// targetIsCaller reports whether an agent acts on itself. An override belongs to the agent,
+// and a target is resolved to its newest conversation, while the caller can still be an
+// older one of the same agent.
+func targetIsCaller(callerConvID string, target *resolvedTarget) bool {
+	if callerConvID == "" || target == nil || target.Sentinel {
+		return false
+	}
+	if target.Key == callerConvID {
+		return true
+	}
+	caller, err := db.AgentIDForConv(callerConvID)
+	// One that cannot be told apart from the target counts as it.
+	return err != nil || caller != "" && caller == target.AgentID
+}
+
 // selfScopeShedRefused blocks an agent from REVOKING its own scoped grant, or a
 // deny on itself.
 //
@@ -409,7 +424,7 @@ func renderConferredScope(scope PermissionScope) string {
 //
 // Returns true when the response has been written.
 func selfScopeShedRefused(w http.ResponseWriter, callerConvID string, target *resolvedTarget, slug string) bool {
-	if callerConvID == "" || target == nil || target.Sentinel || target.Key != callerConvID {
+	if !targetIsCaller(callerConvID, target) {
 		return false
 	}
 	rows, err := db.ListAgentPermissionOverrideRowsForConv(callerConvID)
@@ -425,7 +440,7 @@ func selfScopeShedRefused(w http.ResponseWriter, callerConvID string, target *re
 		if row.Effect == db.PermEffectDeny {
 			writeError(w, http.StatusForbidden, "scope_not_attenuated", fmt.Sprintf(
 				"permission %q: you may not take back a deny on yourself — it may stand where a grant "+
-					"with a scope was. Ask the operator to do it", slug))
+					"with a scope was. Ask the operator to take it back", slug))
 			return true
 		}
 		if row.Effect != db.PermEffectGrant || row.ScopeJSON == "" {
@@ -445,7 +460,7 @@ func selfScopeShedRefused(w http.ResponseWriter, callerConvID string, target *re
 // ownership or membership gives the right without it. attenuation has seen that the new
 // number is no higher.
 func selfNumberShedRefused(w http.ResponseWriter, callerConvID string, target *resolvedTarget, slug string, scope PermissionScope) bool {
-	if callerConvID == "" || target.Sentinel || target.Key != callerConvID {
+	if !targetIsCaller(callerConvID, target) {
 		return false
 	}
 	// Its own grant, else those of its groups, which one of its own takes the place of.
