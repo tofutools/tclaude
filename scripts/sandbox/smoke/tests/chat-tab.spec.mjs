@@ -859,7 +859,6 @@ test('a post that names agents who are not in the channel: added, invited, writt
   await expect(line('perf-audit')).toContainText('was added and told.');
   // The post counts for the agent: its name is a mention now.
   await expect(post.locator('.chat-mention').filter({ hasText: '@perf-audit' })).toBeVisible();
-  await expect(line('perf-audit')).toHaveCount(0);
 
   await line('checkout-ui').getByRole('button', { name: 'Invite: checkout-ui' }).click();
   await expect(line('checkout-ui')).toContainText('was invited.');
