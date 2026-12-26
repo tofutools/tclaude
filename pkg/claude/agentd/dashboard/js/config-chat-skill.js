@@ -81,7 +81,7 @@ export function ChatSkillStatus({ open, loads = null, fetchImpl }) {
       ${busy && 'Installing…'}
       ${paths.length > 0 && html`Installed in ${paths.map((path, i) => html`${i > 0 && ', '}<code key=${path}>${path}</code>`)}.`}
     </div>
-    ${!!error && html`<div class="cfg-chat-skill-error" role="alert">${error}</div>`}
+    ${!!error && html`<div class="ui-error" role="alert">${error}</div>`}
   </div>`;
 }
 
