@@ -333,12 +333,13 @@ fi
 jq -n --arg entry "file://$ROOT/entry-project.js" '{plugin: [$entry]}' >"$DST_CWD/opencode.json"
 
 # OpenCode installs @opencode-ai/plugin from the npm registry into every config
-# directory, and a run that loads plugins waits for that without a time limit, also
-# for the lock of a server that was killed during an install. The planted plugins do
-# not need the package, so it is there already as far as OpenCode can tell.
-# This fits OpenCode 1.18.6 (Npm.install in packages/core/src/npm.ts): it installs
-# nothing when node_modules exists and package-lock.json names the package. A newer
-# version may look at something else; the check after the run then says so.
+# directory, and a run that loads plugins waits for that without an overall limit.
+# The planted plugins do not need the package, so it is there already as far as
+# OpenCode can tell. This fits OpenCode 1.18.6 (Npm.install in
+# packages/core/src/npm.ts): it installs nothing when node_modules exists and
+# package-lock.json names the package. A newer version may look at something else, so
+# the listener below is the registry for that run: it answers at once, and an install
+# that is tried shows there.
 CONFIG_DIRS=("$AGENT_CONFIG" "$DST_CWD/.opencode")
 for dir in "${CONFIG_DIRS[@]}"; do
 	rm -rf "$dir/node_modules"
@@ -381,12 +382,13 @@ jq -n --arg url "http://127.0.0.1:$(cat "$ROOT/wellknown-port")" '{($url): {type
 # Without the hardening every one of these runs, or the check below proves nothing.
 (cd "$DST_CWD" && node dst env XDG_DATA_HOME="$STATE_ROOT/data" XDG_CACHE_HOME="$STATE_ROOT/cache" \
 	XDG_CONFIG_HOME="$STATE_ROOT/config" XDG_STATE_HOME="$STATE_ROOT/state" \
+	npm_config_registry="http://127.0.0.1:$(cat "$ROOT/wellknown-port")/npm/" \
 	opencode session list --format json --log-level ERROR) >/dev/null
 for marker in config-dir project-dir config-entry project-entry; do
 	[[ -e $MARKERS/$marker ]] || die "the planted $marker plugin did not run without the hardening"
 done
 for dir in "${CONFIG_DIRS[@]}"; do
-	[[ -z $(ls -A "$dir/node_modules") ]] || die "OpenCode $(opencode --version) installed npm packages into $dir, although the folder was prepared as OpenCode 1.18.6 expects an installed one: see how it decides now (Npm.install), and prepare CONFIG_DIRS for that"
+	[[ -d $dir/node_modules && -z $(ls -A "$dir/node_modules") ]] && ! grep -qs '^/npm/' "$ROOT/wellknown-hits" || die "OpenCode $(opencode --version) installs npm packages into its config folders, although $dir was prepared as OpenCode 1.18.6 expects an installed one: see how it decides now (Npm.install), and prepare CONFIG_DIRS for that"
 done
 # --pure stops the plugins and not this, so its control is a run with --pure.
 private_opencode session list --format json >/dev/null
