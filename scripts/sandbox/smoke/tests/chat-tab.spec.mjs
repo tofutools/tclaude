@@ -1658,7 +1658,7 @@ test.describe('the Chat section of the Config page', () => {
     await text.click({ position: { x: 12, y: 8 } });
     await staysClosed();
     // Now the post has its button for the mouse.
-    const post = page.locator('.chat-channel-pane .chat-post').filter({ has: text });
+    const post = page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'No reason to hold it back.' });
     await post.hover();
     await post.locator('.chat-post-reply, .chat-thread-chip').click();
     await expect(thread).toBeVisible();
