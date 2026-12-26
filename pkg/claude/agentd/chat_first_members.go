@@ -39,7 +39,8 @@ type chatNotAdded struct {
 func chatAddFirst(by chatCaller, c *db.ChatChannel, first chatFirstMembers) (out chatFirstResult) {
 	may, err := chatMayManage(by.ID, c)
 	seen := map[string]bool{by.ID: true}
-	add := func(id string) {
+	// asked is what the request called them: an agent learns no more of whom it may not add.
+	add := func(id, asked string) {
 		if seen[id] {
 			return
 		}
@@ -53,7 +54,11 @@ func chatAddFirst(by chatCaller, c *db.ChatChannel, first chatFirstMembers) (out
 		case added:
 			out.Added = append(out.Added, chatWho(id))
 		case reason != "":
-			out.NotAdded = append(out.NotAdded, chatNotAdded{Agent: id, Name: chatParticipantName(id), Reason: reason})
+			not := chatNotAdded{Agent: asked, Reason: reason}
+			if by.operator() {
+				not.Agent, not.Name = id, chatParticipantName(id)
+			}
+			out.NotAdded = append(out.NotAdded, not)
 		}
 	}
 	for _, who := range first.Members {
@@ -61,10 +66,10 @@ func chatAddFirst(by chatCaller, c *db.ChatChannel, first chatFirstMembers) (out
 		if fold := chatFold(who); fold == "me" || fold == db.ChatOperator && by.operator() {
 			continue
 		} else if fold == db.ChatOperator {
-			add(db.ChatOperator)
+			add(db.ChatOperator, who)
 			continue
 		} else if fold == db.ChatSteward {
-			add(db.ChatSteward)
+			add(db.ChatSteward, who)
 			continue
 		}
 		id, reason := "", "no one agent is called that; its agent id works too"
@@ -75,7 +80,7 @@ func chatAddFirst(by chatCaller, c *db.ChatChannel, first chatFirstMembers) (out
 			out.NotAdded = append(out.NotAdded, chatNotAdded{Agent: who, Reason: reason})
 			continue
 		}
-		add(id)
+		add(id, who)
 	}
 	for _, name := range first.Groups {
 		convs, err := chatFirstGroup(by, name)
@@ -85,7 +90,7 @@ func chatAddFirst(by chatCaller, c *db.ChatChannel, first chatFirstMembers) (out
 		}
 		for _, conv := range convs {
 			if id, err := db.AgentIDForConv(conv); err == nil && id != "" {
-				add(id)
+				add(id, id)
 			}
 		}
 	}
@@ -162,7 +167,7 @@ func chatAddOneFirst(by chatCaller, c *db.ChatChannel, id string) (added bool, r
 	if conv == "" {
 		return false, "the agent is gone"
 	}
-	if in, err := chatParticipantIsIn(id, c); err != nil {
+	if in, err := chatParticipantIsInItself(id, c); err != nil {
 		return failed(err)
 	} else if in {
 		return false, ""

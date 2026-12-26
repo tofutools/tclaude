@@ -349,7 +349,7 @@ func handleChatAddMember(w http.ResponseWriter, r *http.Request, by chatCaller) 
 		}
 		return
 	}
-	is, err := chatParticipantIsIn(id, c)
+	is, err := chatParticipantIsInItself(id, c)
 	if err != nil {
 		writeChatError(w, err)
 		return
@@ -481,7 +481,7 @@ func chatLetIn(w http.ResponseWriter, r *http.Request, by chatCaller) (c *db.Cha
 		writeError(w, http.StatusBadRequest, "invalid_arg", "every agent of the group is in an open channel already")
 		return nil, "", "", false, false
 	}
-	if is, err := chatParticipantIsIn(id, c); err != nil {
+	if is, err := chatParticipantIsInItself(id, c); err != nil {
 		writeChatError(w, err)
 		return nil, "", "", false, false
 	} else if is {

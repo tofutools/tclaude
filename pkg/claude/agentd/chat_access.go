@@ -122,19 +122,22 @@ func chatInGroup(by chatCaller, groupID int64) (bool, error) {
 // there: as a guest, in a direct message, or invited as one of the group for as
 // long as it is in the group, or as the Steward for as long as it has the seat.
 func chatIsIn(by chatCaller, c *db.ChatChannel) (bool, error) {
-	m, err := db.GetChatMember(c.ID, by.ID)
-	if err != nil {
-		return false, err
-	}
-	if m != nil {
-		if m.Guest || c.Kind == db.ChatDirect || by.operator() {
-			return true, nil
-		}
-		if in, err := chatInGroup(by, c.GroupID); err != nil || in {
-			return in, err
-		}
+	if is, err := chatIsInItself(by, c); err != nil || is {
+		return is, err
 	}
 	return chatIsInAsSteward(by.ID, c)
+}
+
+// chatIsInItself is chatIsIn, but not as the Steward.
+func chatIsInItself(by chatCaller, c *db.ChatChannel) (bool, error) {
+	m, err := db.GetChatMember(c.ID, by.ID)
+	if err != nil || m == nil {
+		return false, err
+	}
+	if m.Guest || c.Kind == db.ChatDirect || by.operator() {
+		return true, nil
+	}
+	return chatInGroup(by, c.GroupID)
 }
 
 // chatIsInAsSteward reports whether the agent has the Steward's seat and the Steward is in

@@ -144,6 +144,15 @@ func chatWakes(by chatCaller, c *db.ChatChannel, root string, named []chatPartic
 				return nil, err
 			}
 		}
+		if len(out) == 0 {
+			steward, err := db.ChatStewardIn(c.ID)
+			if err == nil && steward != "" {
+				err = add(steward, db.ChatWakeSteward)
+			}
+			if err != nil {
+				return nil, err
+			}
+		}
 	}
 	return out, nil
 }

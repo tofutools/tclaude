@@ -50,14 +50,24 @@ func chatMayManage(id string, c *db.ChatChannel) (bool, error) {
 	return silentAgentAllows(r, conv, PermChatChannelsManage, chatContext(c)), nil
 }
 
-// chatParticipantIsIn reports whether an agent is in the channel, stored or by its group.
+// chatParticipantIsIn reports whether an agent is in the channel, stored, by its group or as
+// the Steward.
 func chatParticipantIsIn(id string, c *db.ChatChannel) (bool, error) {
+	if is, err := chatParticipantIsInItself(id, c); err != nil || is {
+		return is, err
+	}
+	return chatIsInAsSteward(id, c)
+}
+
+// chatParticipantIsInItself is chatParticipantIsIn, but not as the Steward: whoever is in only
+// as that can be added, and then stays when the seat goes to another.
+func chatParticipantIsInItself(id string, c *db.ChatChannel) (bool, error) {
 	conv, err := db.CurrentConvForAgent(id)
 	if err != nil || conv == "" {
 		return false, err
 	}
 	by := chatCaller{Conv: conv, ID: id}
-	if is, err := chatIsIn(by, c); err != nil || is || c.Private {
+	if is, err := chatIsInItself(by, c); err != nil || is || c.Private {
 		return is, err
 	}
 	return chatInGroup(by, c.GroupID)
@@ -97,7 +107,7 @@ func chatSetAdmin(w http.ResponseWriter, r *http.Request, by chatCaller, channel
 		return
 	}
 	if admin {
-		if in, err := chatParticipantIsIn(id, c); err != nil {
+		if in, err := chatParticipantIsInItself(id, c); err != nil {
 			writeChatError(w, err)
 			return
 		} else if !in {
@@ -196,7 +206,7 @@ func chatPending(c *db.ChatChannel) ([]chatPendingJSON, error) {
 		return nil, err
 	}
 	for _, i := range invitations {
-		if in, err := chatParticipantIsIn(i.Participant, c); err != nil {
+		if in, err := chatParticipantIsInItself(i.Participant, c); err != nil {
 			return nil, err
 		} else if in {
 			continue
@@ -378,7 +388,7 @@ func handleChatInvitationAdd(w http.ResponseWriter, r *http.Request, by chatCall
 		writeError(w, http.StatusBadRequest, "invalid_arg", "the Steward is a role, which cannot answer an invitation; add it, or invite the agent by its name")
 		return
 	}
-	if is, err := chatParticipantIsIn(id, c); err != nil {
+	if is, err := chatParticipantIsInItself(id, c); err != nil {
 		writeChatError(w, err)
 		return
 	} else if is {

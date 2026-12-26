@@ -173,6 +173,7 @@ func TestChatChannelCreate_WithMembers(t *testing.T) {
 	assert.Contains(t, out, "Added bob")
 	assert.NotContains(t, out, "eve")
 	assert.Contains(t, errs, "you may not message the agent")
+	assert.NotContains(t, errs, "eve", "it learns no name")
 	assert.Contains(t, errs, "the group beta: you are in no such group")
 
 	// In an open channel the group's own agents are in anyway.
@@ -201,6 +202,9 @@ func TestChatSteward_IsTheRole(t *testing.T) {
 	require.Len(t, made.Added, 1)
 	assert.Equal(t, "steward", made.Added[0].ID)
 	both := h.makeChannel("", map[string]any{"name": "both", "no_group": true, "members": []string{"steward", h.agentID(first)}})
+	require.Len(t, both.Added, 2)
+	later := h.makeChannel("", map[string]any{"name": "later", "no_group": true, "members": []string{h.agentID(first), "steward"}})
+	require.Len(t, later.Added, 2, "in either order")
 	h.f.HaveGroup("web")
 	plans := h.makeChannel("", map[string]any{"name": "plans", "group": "web", "members": []string{"steward"}})
 	h.create("", "web", "other")
@@ -233,6 +237,11 @@ func TestChatSteward_IsTheRole(t *testing.T) {
 	members, _ := h.membersOf("", both.ID)
 	assert.Len(t, members, 2, "the same agent once")
 	assert.Equal(t, http.StatusConflict, h.call(first, http.MethodDelete, "/v1/chat/members?channel="+made.ID+"&agent=me", nil).Code)
+	added := h.makeChannel("", map[string]any{"name": "added", "no_group": true, "members": []string{"steward"}})
+	require.Equal(t, http.StatusOK, h.call("", http.MethodPost, "/v1/chat/members", map[string]any{"channel": added.ID, "agent": h.agentID(first)}).Code)
+	heard := len(inboxOf(t, first))
+	h.mustPost("", added.ID, "somebody hears it")
+	assert.Len(t, inboxOf(t, first), heard+1)
 	c, err := db.GetChatChannel(made.ID)
 	require.NoError(t, err)
 
@@ -244,7 +253,9 @@ func TestChatSteward_IsTheRole(t *testing.T) {
 	for _, ref := range []string{"ch:/release", made.ID, "ch:web/plans", plans.ID} {
 		assert.Equal(t, http.StatusNotFound, reads(first, ref), ref)
 	}
-	assert.Equal(t, http.StatusOK, reads(first, both.ID), "it is in that one as itself too")
+	for _, id := range []string{both.ID, later.ID, added.ID} {
+		assert.Equal(t, http.StatusOK, reads(first, id), "it is in that one as itself too")
+	}
 	now, err := db.GetChatChannel(made.ID)
 	require.NoError(t, err)
 	assert.Greater(t, now.MembersVersion, c.MembersVersion, "open pages read the members again")
