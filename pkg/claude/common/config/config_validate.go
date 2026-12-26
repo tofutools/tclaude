@@ -658,9 +658,15 @@ func validateSudo(s *SudoConfig) []string {
 	return errs
 }
 
-func validateChat(c *ChatConfig) []string {
-	if c != nil && c.UndoSeconds != nil && (*c.UndoSeconds < 0 || *c.UndoSeconds > MaxChatUndoSeconds) {
-		return []string{fmt.Sprintf("chat.undo_seconds must be a whole number from 0 to %d, not %d", MaxChatUndoSeconds, *c.UndoSeconds)}
+func validateChat(c *ChatConfig) (errs []string) {
+	if c == nil {
+		return nil
 	}
-	return nil
+	if c.UndoSeconds != nil && (*c.UndoSeconds < 0 || *c.UndoSeconds > MaxChatUndoSeconds) {
+		errs = append(errs, fmt.Sprintf("chat.undo_seconds must be a whole number from 0 to %d, not %d", MaxChatUndoSeconds, *c.UndoSeconds))
+	}
+	if c.DirectShown != nil && *c.DirectShown < 0 {
+		errs = append(errs, fmt.Sprintf("chat.direct_shown must be a whole number from 0, not %d", *c.DirectShown))
+	}
+	return errs
 }

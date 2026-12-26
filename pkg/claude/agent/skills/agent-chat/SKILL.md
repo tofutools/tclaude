@@ -43,7 +43,8 @@ whole of it before you choose.
 each line. Usually: finish the step you are on, then what the operator asks, then
 what others ask you, then the rest, oldest first. A question in a
 direct message counts as asked. Take one thread at a time. What stands under
-`New in your channels` is not for you in particular: read it when you have time, or not at all.
+`New in your channels` is not for you in particular: read it when you have time, or not at all;
+the threads that you wrote in or have a task of come first there.
 
 **Read a thread to its end before you answer in it.** Somebody may have answered
 already, or changed the question. If a question to you is settled that way, say so with

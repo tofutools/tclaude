@@ -173,6 +173,8 @@ type dashboardChat struct {
 	FormatOnPhone bool `json:"format_on_phone,omitempty"`
 	// UndoSeconds is chat.undo_seconds, in the same way.
 	UndoSeconds int `json:"undo_seconds"`
+	// DirectShown is chat.direct_shown, in the same way.
+	DirectShown int `json:"direct_shown"`
 	// Smileys is chat.smileys, in the same way.
 	Smileys bool `json:"smileys"`
 	// Unread, Groups and Agents are what is new for the operator (chat_marks.go).
@@ -192,5 +194,5 @@ func collectChatSnapshot(cfg *config.Config) *dashboardChat {
 	if err != nil {
 		slog.Debug("snapshot: counting the chat threads that the operator is to confirm failed", "error", err)
 	}
-	return &dashboardChat{Waiting: waiting, Confirm: confirm, ClickOpensThread: cfg.ChatClickOpensThread(), FormatOnPhone: cfg.ChatFormatOnPhone(), UndoSeconds: cfg.ChatUndoSeconds(), Smileys: cfg.ChatSmileys(), chatNewsJSON: chatNews.read(waiting + confirm)}
+	return &dashboardChat{Waiting: waiting, Confirm: confirm, ClickOpensThread: cfg.ChatClickOpensThread(), FormatOnPhone: cfg.ChatFormatOnPhone(), UndoSeconds: cfg.ChatUndoSeconds(), DirectShown: cfg.ChatDirectShown(), Smileys: cfg.ChatSmileys(), chatNewsJSON: chatNews.read(waiting + confirm)}
 }
