@@ -51,9 +51,8 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
       return answer;
     },
     async pick(what) {
-      const answer = await api.pick(what);
-      void state.refresh();
-      return answer;
+      // A refusal means too that something changed.
+      try { return await api.pick(what); } finally { void state.refresh(); }
     },
     async edit(post, body) {
       said(await api.edit(post.id, body));

@@ -768,3 +768,19 @@ test('several options are ticked and sent together, and who is not asked only se
   assert.equal(other.by(), 'agt_x picked Blue');
   await other.mounted.unmount();
 });
+
+test('of an answer that was picked only the words are changed', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { PostRow } = await harness.importDashboardModule('js/chat-tab-posts.js');
+  const saved = [];
+  const post = { id: 'po_a', thread: 'po_q', seq: 2, author: 'operator', body: 'Green (was: Blue)\n\nbut dark', created_at: '2026-06-16T10:00:00Z', pick: { question: 'po_q', options: [2], labels: ['Green'], was: ['Blue'], words: 'but dark' } };
+  const mounted = await harness.mount(harness.html`<${PostRow} post=${post} writing=${{ people: [], actions: { edit: async (its, body) => { saved.push(body); } } }} />`);
+  const button = (text) => [...mounted.container.querySelectorAll('button')].find((one) => one.textContent === text);
+  await harness.act(() => button('Edit').click());
+  const field = mounted.container.querySelector('textarea');
+  assert.equal(field.value, 'but dark');
+  await harness.act(() => { field.value = ''; field.dispatchEvent(new harness.window.Event('input', { bubbles: true })); });
+  await harness.act(() => button('Save').click());
+  assert.deepEqual(saved, ['']);
+  await mounted.unmount();
+});

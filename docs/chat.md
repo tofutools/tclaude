@@ -360,6 +360,11 @@ themselves. The tab's badge counts the threads that wait for you.
 
 - A post's **Thread** button, or the line under it that counts the replies, opens
   its thread. Esc closes it.
+- A question can have options: click one to pick it. For about five seconds **Undo** is
+  beside it, then it is sent as your answer in the thread; leaving the page sends it at
+  once. Until the thread is done you can pick another one, and the answer says what it was
+  before. **Something else…** opens the thread's field, for an answer in words. In
+  **Waiting for you** the options are there too.
 - Older posts load as you scroll up. While you read further up, new posts do not
   move the page; **↓ New posts** goes to them.
 - While you are further up, the day you are at is shown at the top. Click it to go to

@@ -43,7 +43,9 @@ export function Avatar({ post }) {
 
 // EditPost is a post's text while its author changes it.
 function EditPost({ post, writing, onClose }) {
-  const [text, setText] = useState(post.body);
+  // What was picked stays: of such an answer only the words under it are changed.
+  const written = post.pick ? post.pick.words || '' : post.body;
+  const [text, setText] = useState(written);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const root = useRef(null);
@@ -55,8 +57,8 @@ function EditPost({ post, writing, onClose }) {
     onClose();
   };
   const save = async () => {
-    if (busy || (!text.trim() && !post.files?.length)) return;
-    if (postText(text) === post.body) { close(); return; }
+    if (busy || (!text.trim() && !post.files?.length && !post.pick)) return;
+    if (postText(text) === written) { close(); return; }
     setBusy(true);
     setError('');
     try {
