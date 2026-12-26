@@ -29,12 +29,23 @@ export function createFeed(read, { at = 0 } = {}) {
   // Raised when the newest page takes the place of what was loaded: a page that was
   // on its way for that belongs nowhere then.
   let run = 0;
+  // Another place was asked for, and is not there yet. The last one asked for wins,
+  // whatever is on its way: wish counts them, and pending those that are not done.
+  let moving = false;
+  let wish = 0;
+  let pending = 0;
 
   const set = (patch) => { if (!closed) view.value = { ...view.peek(), ...patch }; };
   const oldest = (posts) => posts[0]?.seq || 0;
 
   const loadNewest = async () => {
-    const answer = await read(at ? { around: at } : {});
+    let answer;
+    for (let of = null; of !== at && !closed;) {
+      of = at;
+      answer = await read(of ? { around: of } : {});
+    }
+    if (closed) return;
+    moving = false;
     const posts = takePosts([], answer.posts);
     end = at && answer.newer && posts.length ? posts.at(-1).seq + 1 : Infinity;
     run += 1;
@@ -89,10 +100,15 @@ export function createFeed(read, { at = 0 } = {}) {
 
   // openAt shows the posts around a number in place of what is loaded.
   const openAt = async (seq) => {
-    await running;
+    wish += 1;
+    pending += 1;
     at = seq;
-    version = -1;
-    return sync();
+    moving = true;
+    try {
+      await running;
+      if (moving) version = -1;
+      await sync();
+    } finally { pending -= 1; }
   };
 
   return {
@@ -138,12 +154,21 @@ export function createFeed(read, { at = 0 } = {}) {
     openAt,
     // toNewest leaves the window for the newest page.
     toNewest: () => openAt(0),
+    // moving is whether another place is on its way.
+    moving: () => pending > 0,
     // openSince opens at the first post from a time on, and answers its id: "" when
-    // there is none, and then at the newest page.
+    // there is none, and then at the newest page. null: something else was asked for
+    // meanwhile.
     async openSince(time) {
-      const { posts: [post] } = await read({ since: time });
-      await openAt(post?.seq || 0);
-      return post?.id || '';
+      wish += 1;
+      pending += 1;
+      const mine = wish;
+      try {
+        const { posts: [post] } = await read({ since: time });
+        if (mine !== wish) return null;
+        await openAt(post?.seq || 0);
+        return mine + 1 === wish ? post?.id || '' : null;
+      } finally { pending -= 1; }
     },
     close() { closed = true; },
   };

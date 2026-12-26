@@ -146,13 +146,16 @@ class KeptNotices extends Component {
 // localDay is a time's day here, as a date field has it.
 const localDay = (iso) => { const at = new Date(iso); return [at.getFullYear(), at.getMonth() + 1, at.getDate()].map((part) => String(part).padStart(2, '0')).join('-'); };
 
+// A year that is being typed is 0002 first.
+const FIRST_DAY = '2000-01-01';
+
 // DayPicker says which day one is at, and opens the browser's calendar for another.
 function DayPicker({ day, onPick }) {
   const field = useRef(null);
   const open = () => { try { field.current.showPicker(); } catch { field.current.focus(); } };
   return html`<span class="chat-day-picker"><${Button} size="sm" title="Go to another day" onClick=${open}>${dayLabel(`${day}T12:00:00`)} ▾<//>
-    <input ref=${field} type="date" name="chat-day" tabindex="-1" aria-label="Go to a day" value=${day} max=${localDay(new Date())}
-      onChange=${(event) => { if (event.currentTarget.value) onPick(event.currentTarget.value); }} /></span>`;
+    <input ref=${field} type="date" name="chat-day" tabindex="-1" aria-label="Go to a day" value=${day} min=${FIRST_DAY} max=${localDay(new Date())}
+      onChange=${(event) => { if (event.currentTarget.value >= FIRST_DAY) onPick(event.currentTarget.value); }} /></span>`;
 }
 
 // useSteady gives the rows one onThread and one writing for as long as there is one,
@@ -244,6 +247,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   const lineOf = () => boxRef.current?.querySelector('.chat-new-line');
   const noteLine = () => {
     const line = lineOf();
+    if (!line) setLineAbove(false);
     if (!line || !boxRef.current.clientHeight) return;
     if (line.getBoundingClientRect().top >= boxRef.current.getBoundingClientRect().top) lineSeen.current = true;
     setLineAbove(!lineSeen.current);
@@ -309,7 +313,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   const stopGoing = () => { goingToLine.current = false; atLine.current = false; atPost.current = ''; };
   const toEnd = async () => {
     stopGoing();
-    if (feed.view.peek().newer) await feed.toNewest();
+    if (feed.view.peek().newer || feed.moving?.()) await feed.toNewest();
     place.current = { atEnd: true, id: '', top: 0, at: 0 };
     setNewer(false);
     keep();
@@ -319,7 +323,9 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     stopGoing();
     try {
       const id = await feed.openSince(new Date(`${picked}T00:00:00`).toISOString());
+      if (id === null) return;
       if (!id) { await toEnd(); return; }
+      filled.current = 0;
       atPost.current = id;
       atDay.current = true;
       place.current.atEnd = false;
@@ -360,9 +366,9 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   // A page that does not fill the view cannot be scrolled for more.
   useLayoutEffect(() => {
     const box = boxRef.current;
-    if (!older || loadingOlder || filled.current >= FILL_PAGES || !box?.clientHeight || box.scrollHeight > box.clientHeight) return;
+    if ((!older && !windowed) || loadingOlder || filled.current >= FILL_PAGES || !box?.clientHeight || box.scrollHeight > box.clientHeight) return;
     filled.current += 1;
-    void feed.loadOlder();
+    void (windowed ? feed.loadNewer() : feed.loadOlder());
   }, [posts, phase]);
 
   const steady = useSteady(onThread, writing);

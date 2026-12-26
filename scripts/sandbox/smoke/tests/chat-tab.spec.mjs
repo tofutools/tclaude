@@ -278,6 +278,8 @@ test('the line "New" is above the first new post, and a button goes there', asyn
   await expect(page.locator('.chat-new-line + .chat-post')).toContainText('2.4 goes out');
   await expect(channel(page, 'releases')).not.toHaveClass(/chat-channel-new/);
   // Another day: the first post since then, and back to the newest.
+  // The day shows once its own line is out of view.
+  await page.locator('.chat-channel-pane .chat-scroll').evaluate((el) => { el.scrollTop = 400; });
   await page.getByLabel('Go to a day').fill('2020-01-01');
   await expect(page.locator('.chat-channel-pane .chat-post').first()).toBeInViewport();
   await page.getByRole('button', { name: 'To the newest' }).click();
