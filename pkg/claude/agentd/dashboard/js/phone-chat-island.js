@@ -23,6 +23,7 @@ import { WaitingPane } from './chat-tab-waiting.js';
 import { ThreadsPane } from './chat-tab-threads.js';
 import { useChatWriting } from './chat-tab-writing.js';
 import { toParent } from './nav-back.js';
+import { CONTROLS } from './chat-tab-post-click.js';
 import { ChatHome } from './phone-chat-home.js';
 import { keptDrafts } from './phone-chat-model.js';
 import { cardEvents, cardOf, cardOfChannel } from './chat-tab-card.js';
@@ -33,9 +34,6 @@ import { tabCovered, usePhonePage } from './phone-page.js';
 import { dashPrefs } from './prefs.js';
 
 const html = htm.bind(h);
-
-// What has a tap of its own inside a post. A miss beside Start opens no thread.
-const CONTROLS = '[data-card-click], .chat-offer, .chat-choices, .chat-reactions, a, button, input, textarea, summary, audio, video, [role="dialog"]';
 
 // Posts holds a pane: a post in it that is touched and held opens its menu
 // (onMenu), and one that is tapped opens its thread (onTap), as in Slack's app.
