@@ -15,6 +15,7 @@ import (
 // Why a post wakes an agent, the strongest first.
 const (
 	ChatWakeAsked    = "asked"
+	ChatWakeProposed = "proposed" // it is to confirm that the thread is done
 	ChatWakeNamed    = "named"
 	ChatWakeDirect   = "direct"
 	ChatWakeThread   = "thread"

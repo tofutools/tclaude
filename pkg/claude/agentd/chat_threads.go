@@ -1,6 +1,7 @@
 package agentd
 
 import (
+	"cmp"
 	"errors"
 	"net/http"
 	"slices"
@@ -24,11 +25,13 @@ type chatThreadJSON struct {
 	UpdatedBy string           `json:"updated_by,omitempty"`
 	UpdatedAt string           `json:"updated_at,omitempty"`
 	Version   int64            `json:"version,omitempty"`
+	// Proposed: somebody thinks that it is done, and somebody else is to confirm it.
+	Proposed *chatProposalJSON `json:"proposed,omitempty"`
 }
 
 func chatThreadView(t db.ChatThread) chatThreadJSON {
 	out := chatThreadJSON{Thread: t.RootID, Replies: t.Replies, LastSeq: t.LastSeq, LastAt: rfc3339(t.LastAt), Done: t.Done, UpdatedBy: t.UpdatedBy,
-		UpdatedAt: rfc3339(t.UpdatedAt), Version: t.Version}
+		UpdatedAt: rfc3339(t.UpdatedAt), Version: t.Version, Proposed: chatProposalOf(t)}
 	if t.WaitsFor != "" {
 		out.WaitsFor = &chatParticipant{ID: t.WaitsFor, Name: chatParticipantName(t.WaitsFor)}
 	}
@@ -121,6 +124,9 @@ type chatPostBody struct {
 
 	// title is the subject of a reply that was sent as a message.
 	title string
+	// propose has the thread proposed as done, for Ask to confirm if it is given, and reopen
+	// opens it again (handleChatThreadState).
+	propose, reopen bool
 }
 
 // handleChatPost adds a post or a reply. The author is the caller, whatever
@@ -248,7 +254,15 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 			return sent, false
 		}
 	}
-	if ask.ID == db.ChatOperator {
+	var confirmer chatParticipant
+	if body.propose && !retry {
+		if confirmer, err = chatConfirmer(by, c, root, named, ask); err != nil {
+			writeChatError(w, err)
+			return sent, false
+		}
+		ask = chatParticipant{}
+	}
+	if ask.ID == db.ChatOperator || confirmer.ID == db.ChatOperator {
 		// The question reaches them.
 		sent.unresolved = slices.DeleteFunc(sent.unresolved, func(word string) bool { return chatFold(word) == "@"+db.ChatOperator })
 	}
@@ -260,10 +274,18 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 	if ask.ID != "" && names[ask.ID] == "" {
 		names[ask.ID] = ask.Name
 	}
+	if confirmer.ID != "" && names[confirmer.ID] == "" {
+		names[confirmer.ID] = confirmer.Name
+	}
 	if !retry {
-		if sent.wakes, err = chatWakes(by, c, root, named, ask.ID); err != nil {
+		if sent.wakes, err = chatWakes(by, c, root, named, cmp.Or(ask.ID, confirmer.ID)); err != nil {
 			writeChatError(w, err)
 			return sent, false
+		}
+		for i := range sent.wakes {
+			if confirmer.ID != "" && sent.wakes[i].Why == db.ChatWakeAsked {
+				sent.wakes[i].Why = db.ChatWakeProposed
+			}
 		}
 	}
 	// Last, so that a refused post stores nothing and leaves an upload as it was.
@@ -272,6 +294,7 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 	}
 	in := db.NewChatPost{ChannelID: c.ID, ReplyTo: body.Thread, Author: by.ID, AuthorName: name, Title: body.title,
 		Body: text, Key: body.Key, Choices: choices, Pick: pick, Mentions: ids, Names: names, Links: links, WaitsFor: ask.ID, AskedAs: body.Ask, Done: body.Done,
+		Reopen: body.reopen, Propose: body.propose, ProposeTo: confirmer.ID,
 		Files: files.stored, HasFiles: files.any()}
 	sent.channel = c
 	if mail != nil {
@@ -600,20 +623,34 @@ func handleChatThread(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	chatPageAnswer(w, r, by, c, p.ID, "replies", out)
 }
 
-// handleChatThreadState marks a thread done or opens it again, which whoever can post
-// in the channel can, or has the caller follow it or not.
+// handleChatThreadState marks a thread done, opens it again or proposes it as done, which
+// whoever can post in the channel can, or has the caller follow it or not.
 func handleChatThreadState(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	var body struct {
 		Thread string `json:"thread"`
 		Done   *bool  `json:"done"`
 		// Follow: be told of the answers, or not any more.
 		Follow *bool `json:"follow"`
+		// Propose it as done, for Ask to confirm or for who it falls to (chatConfirmer).
+		Propose bool   `json:"propose"`
+		Ask     string `json:"ask"`
+		// Confirm closes it with Done only while it is proposed.
+		Confirm bool `json:"confirm"`
+		// Body is an answer that goes with the change, and Key that post's.
+		Body string `json:"body"`
+		Key  string `json:"key"`
 	}
 	if !readChatBody(w, r, &body) {
 		return
 	}
-	if (body.Done == nil) == (body.Follow == nil) {
-		writeError(w, http.StatusBadRequest, "invalid_arg", "send done or follow, true or false")
+	given := 0
+	for _, is := range []bool{body.Done != nil, body.Follow != nil, body.Propose} {
+		if is {
+			given++
+		}
+	}
+	if given != 1 || body.Follow != nil && body.Body != "" || body.Ask != "" && !body.Propose || body.Confirm && (body.Done == nil || !*body.Done) {
+		writeError(w, http.StatusBadRequest, "invalid_arg", "send done or follow, true or false, or propose; ask goes with propose, confirm with done, body not with follow")
 		return
 	}
 	p, c, err := resolveChatPost(r, by, body.Thread)
@@ -642,6 +679,30 @@ func handleChatThreadState(w http.ResponseWriter, r *http.Request, by chatCaller
 	if !requireChatPost(w, r, by, c) {
 		return
 	}
+	if body.Confirm {
+		threads, err := db.ChatThreadsOf([]*db.ChatPost{{ID: p.Thread()}})
+		if err != nil {
+			writeChatError(w, err)
+			return
+		}
+		if threads[p.Thread()].ProposedTo == "" {
+			writeError(w, http.StatusConflict, "not_proposed", "nobody proposes this thread as done now; to close it all the same: tclaude agent chat done "+p.Thread())
+			return
+		}
+	}
+	post := chatPostBody{Thread: p.ID, Body: body.Body, Key: body.Key, Ask: body.Ask, propose: body.Propose}
+	if body.Propose {
+		setAuditDetail(r, "proposed as done")
+		if strings.TrimSpace(post.Body) == "" {
+			post.Body = chatProposalText
+		}
+	} else {
+		post.Done, post.reopen = *body.Done, !*body.Done
+	}
+	if post.Body != "" {
+		chatThreadChanged(w, r, by, post)
+		return
+	}
 	t, err := db.SetChatThreadDone(p.ID, by.ID, *body.Done)
 	if err != nil {
 		writeChatError(w, err)
@@ -650,7 +711,8 @@ func handleChatThreadState(w http.ResponseWriter, r *http.Request, by chatCaller
 	writeJSON(w, http.StatusOK, chatThreadView(t))
 }
 
-// handleChatWaiting lists the open threads that wait for somebody, in the
+// handleChatWaiting lists the open threads that wait for somebody, and in confirm those that
+// somebody is to confirm as done, in the
 // channels that the caller can read: ?on= a participant, ?channel= one
 // channel. Read-only channels are left out, since nobody can answer there.
 func handleChatWaiting(w http.ResponseWriter, r *http.Request, by chatCaller) {
@@ -662,11 +724,6 @@ func handleChatWaiting(w http.ResponseWriter, r *http.Request, by chatCaller) {
 			writeChatError(w, err)
 			return
 		}
-	}
-	threads, err := db.ListChatWaiting("")
-	if err != nil {
-		writeChatError(w, err)
-		return
 	}
 	on := chatFold(q.Get("on"))
 	var in db.ChatPlaces
@@ -683,64 +740,89 @@ func handleChatWaiting(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		First   chatPostJSON    `json:"first"`
 		// Question is an answer in the thread that asks and gives options.
 		Question *chatPostJSON `json:"question,omitempty"`
+		// Proposal is the post that proposes the thread as done.
+		Proposal *chatPostJSON `json:"proposal,omitempty"`
 	}
-	out, more := []waiting{}, false
-	for _, t := range threads {
-		if only != nil && t.ChannelID != only.ID {
-			continue
-		}
-		c, seen := channels[t.ChannelID]
-		if !seen {
-			if c, err = db.GetChatChannel(t.ChannelID); err != nil {
-				writeChatError(w, err)
-				return
+	list := func(threads []db.ChatThread, whom func(db.ChatThread) string, second func(db.ChatThread) (*db.ChatPost, error)) (out []waiting, more bool, err error) {
+		out = []waiting{}
+		for _, t := range threads {
+			if only != nil && t.ChannelID != only.ID {
+				continue
 			}
-			if ok, err := chatReads(r, by, c); err != nil {
-				writeChatError(w, err)
-				return
-			} else if !ok || c.ReadOnly() {
-				c = nil
+			c, seen := channels[t.ChannelID]
+			if !seen {
+				if c, err = db.GetChatChannel(t.ChannelID); err != nil {
+					return nil, false, err
+				}
+				if ok, err := chatReads(r, by, c); err != nil {
+					return nil, false, err
+				} else if !ok || c.ReadOnly() {
+					c = nil
+				}
+				channels[t.ChannelID] = c
 			}
-			channels[t.ChannelID] = c
+			if c == nil {
+				continue
+			}
+			who := whom(t)
+			if names[who] == "" {
+				names[who] = chatFold(chatParticipantName(who))
+			}
+			if on != "" && on != who && on != names[who] && (on != "me" || who != by.ID) {
+				continue
+			}
+			if more = len(out) == chatPageMax; more {
+				break
+			}
+			p, err := db.GetChatPost(t.RootID)
+			if err != nil {
+				return nil, false, err
+			}
+			posts := []*db.ChatPost{p}
+			if asked, err := second(t); err != nil {
+				return nil, false, err
+			} else if asked != nil && asked.ID != p.ID {
+				posts = append(posts, asked)
+			}
+			views, err := chatPostViews(by, posts)
+			if err != nil {
+				return nil, false, err
+			}
+			view := chatChannelView(c, by)
+			if by.operator() {
+				view.Along = chatAlong(c, in)
+			}
+			row := waiting{chatThreadJSON: chatThreadView(t), Channel: view, First: views[0]}
+			if len(views) > 1 {
+				if t.ProposedTo != "" {
+					row.Proposal = &views[1]
+				} else {
+					row.Question = &views[1]
+				}
+			}
+			out = append(out, row)
 		}
-		if c == nil {
-			continue
-		}
-		if names[t.WaitsFor] == "" {
-			names[t.WaitsFor] = chatFold(chatParticipantName(t.WaitsFor))
-		}
-		if on != "" && on != t.WaitsFor && on != names[t.WaitsFor] && (on != "me" || t.WaitsFor != by.ID) {
-			continue
-		}
-		if more = len(out) == chatPageMax; more {
-			break
-		}
-		p, err := db.GetChatPost(t.RootID)
-		if err != nil {
-			writeChatError(w, err)
-			return
-		}
-		posts := []*db.ChatPost{p}
-		if asked, err := db.ChatOpenQuestion(t.RootID); err != nil {
-			writeChatError(w, err)
-			return
-		} else if asked != nil && asked.ID != p.ID {
-			posts = append(posts, asked)
-		}
-		views, err := chatPostViews(by, posts)
-		if err != nil {
-			writeChatError(w, err)
-			return
-		}
-		view := chatChannelView(c, by)
-		if by.operator() {
-			view.Along = chatAlong(c, in)
-		}
-		row := waiting{chatThreadJSON: chatThreadView(t), Channel: view, First: views[0]}
-		if len(views) > 1 {
-			row.Question = &views[1]
-		}
-		out = append(out, row)
+		return out, more, nil
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"waiting": out, "more": more})
+	questions, err := db.ListChatWaiting("")
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	proposals, err := db.ListChatProposals()
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	out, more, err := list(questions, func(t db.ChatThread) string { return t.WaitsFor }, func(t db.ChatThread) (*db.ChatPost, error) { return db.ChatOpenQuestion(t.RootID) })
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	confirm, moreConfirm, err := list(proposals, func(t db.ChatThread) string { return t.ProposedTo }, func(t db.ChatThread) (*db.ChatPost, error) { return db.GetChatPost(t.ProposedPost) })
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"waiting": out, "more": more, "confirm": confirm, "confirm_more": moreConfirm})
 }

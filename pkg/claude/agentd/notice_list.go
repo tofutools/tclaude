@@ -35,9 +35,11 @@ type waitingItem struct {
 	Posts    int       `json:"posts,omitempty"`
 	Authors  int       `json:"authors,omitempty"`
 	// Whole is ChatUnseen.Whole of the thread.
-	Whole      int    `json:"whole,omitempty"`
-	AsksYou    bool   `json:"asks_you"`
-	NamesYou   bool   `json:"names_you"`
+	Whole    int  `json:"whole,omitempty"`
+	AsksYou  bool `json:"asks_you"`
+	NamesYou bool `json:"names_you"`
+	// Confirm: a thread is proposed as done, and the agent is to confirm it.
+	Confirm    bool   `json:"confirm,omitempty"`
 	Read       string `json:"read"`
 	fromNotice string
 }
@@ -69,6 +71,7 @@ func waitingItems(msgs []*db.AgentMessage) ([]*waitingItem, error) {
 		first.Newest, first.From, first.FromID, first.fromNotice = item.Newest, item.From, item.FromID, item.fromNotice
 		first.Operator = first.Operator || item.Operator
 		first.AsksYou, first.NamesYou = first.AsksYou || item.AsksYou, first.NamesYou || item.NamesYou
+		first.Confirm = first.Confirm || item.Confirm
 	}
 	return out, nil
 }
@@ -89,6 +92,7 @@ func waitingItemOf(m *db.AgentMessage, groups map[int64]string) (*waitingItem, s
 			for _, p := range wake.posts {
 				item.AsksYou = item.AsksYou || p.Why == db.ChatWakeAsked
 				item.NamesYou = item.NamesYou || p.Why == db.ChatWakeNamed
+				item.Confirm = item.Confirm || p.Why == db.ChatWakeProposed
 			}
 		}
 	} else if chatEnabled() {
@@ -198,6 +202,8 @@ func (i *waitingItem) line(now time.Time) string {
 	why := "a thread you are in"
 	if i.AsksYou {
 		why = "asks you"
+	} else if i.Confirm {
+		why = "you confirm that it is done"
 	} else if i.NamesYou {
 		why = "names you"
 	}

@@ -317,6 +317,9 @@ chat_read.channel_id
 chat_read.participant
 chat_read.root_id
 chat_threads.channel_id
+chat_threads.proposed_by
+chat_threads.proposed_post
+chat_threads.proposed_to
 chat_threads.root_id
 chat_threads.state
 chat_threads.task_id

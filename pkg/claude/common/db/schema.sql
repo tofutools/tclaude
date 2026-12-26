@@ -2994,13 +2994,15 @@ CREATE TABLE chat_threads (
 	updated_by TEXT NOT NULL DEFAULT '',
 	updated_at INTEGER NOT NULL,
 	version    INTEGER NOT NULL
-, listed_at INTEGER NOT NULL DEFAULT 0) STRICT;
+, listed_at INTEGER NOT NULL DEFAULT 0, proposed_by TEXT NOT NULL DEFAULT '', proposed_to TEXT NOT NULL DEFAULT '', proposed_post TEXT NOT NULL DEFAULT '', proposed_at INTEGER) STRICT;
 
 CREATE INDEX idx_chat_threads_channel ON chat_threads(channel_id, version);
 
 CREATE INDEX idx_chat_threads_waits ON chat_threads(waits_for, channel_id) WHERE waits_for <> '' AND state = 'open';
 
 CREATE INDEX idx_chat_threads_listed ON chat_threads(channel_id, state, listed_at, root_id);
+
+CREATE INDEX idx_chat_threads_proposed ON chat_threads(proposed_to, channel_id) WHERE proposed_to <> '';
 
 CREATE TABLE chat_mentions (
 	participant TEXT NOT NULL,

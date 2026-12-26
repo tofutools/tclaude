@@ -241,7 +241,7 @@ func chatWakeOf(msg *db.AgentMessage) (*chatWakeMessage, error) {
 		return nil, err
 	}
 	m := &chatWakeMessage{agent: msg.ToAgent, address: chatAddress(c), thread: posts[0].Post.Thread(), posts: posts, closed: !chatCanRead(msg.ToAgent, c)}
-	for _, why := range []string{db.ChatWakeAsked, db.ChatWakeNamed} {
+	for _, why := range []string{db.ChatWakeAsked, db.ChatWakeProposed, db.ChatWakeNamed} {
 		if m.why == "" && slices.ContainsFunc(posts, func(p db.ChatWokenBy) bool { return p.Why == why }) {
 			m.why = why
 		}
@@ -387,6 +387,8 @@ func (m *chatWakeMessage) nudge(messageID int64) (text string, whole bool) {
 	switch m.why {
 	case db.ChatWakeAsked:
 		head += "; asks you"
+	case db.ChatWakeProposed:
+		head += "; proposes the thread as done, and you confirm"
 	case db.ChatWakeNamed:
 		head += "; names you"
 	}
@@ -403,6 +405,9 @@ func (m *chatWakeMessage) nudge(messageID int64) (text string, whole bool) {
 		return fmt.Sprintf("%s; %s in this thread since you last read it, read them before you answer: tclaude agent chat thread %s --after %d]", head, posts, m.thread, more.After), false
 	}
 	answer := fmt.Sprintf("; answer with: tclaude agent reply %d \"…\"]", messageID)
+	if m.why == db.ChatWakeProposed {
+		answer = fmt.Sprintf("; confirm with: tclaude agent chat confirm %s, or say what is missing: tclaude agent chat reopen %s \"…\"]", m.thread, m.thread)
+	}
 	if body, err := m.text(); err == nil && pasteSafe(body) {
 		if text = head + answer + " " + body; len([]rune(text)) <= messageInlineMaxChars() {
 			return text, true
