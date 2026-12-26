@@ -1093,6 +1093,7 @@ type taskboardAddParams struct {
 	FromGitHub string   `long:"from-github" optional:"true" help:"Import GitHub issues or pull requests: comma-separated owner/repo#n or URLs, one task each"`
 	LinesFile  string   `long:"lines-file" optional:"true" help:"Add one task per line of this file ('-' for stdin), skipping blank lines and '#' comments; a line that is only an awb, Linear or GitHub id becomes a task with that ref"`
 	Attach     []string `long:"attach" collection:"array" optional:"true" help:"Attach a file you can read (repeatable; at most 10, 4 MiB each; images, text, data and PDF). The task and its files land together"`
+	Note       string   `long:"note" optional:"true" help:"With --assignee: your words to them (what is urgent, what to look at first), first in the message that they get, and a comment on the task"`
 	Peer       string   `long:"peer" optional:"true" help:"Act on a linked node's board instead, under the grants it gave this node (taskboard.read / taskboard.write)"`
 	AskHuman   string   `long:"ask-human" optional:"true" help:"On permission denial, ask the human via popup with this timeout (e.g. '30s'). Capped at 300s. Timeout = deny."`
 	JSON       bool     `long:"json" help:"Output JSON"`
@@ -1154,8 +1155,8 @@ func splitTaskIDs(s string) []string {
 
 func runTaskboardAdd(p *taskboardAddParams, stdin io.Reader, stdout, stderr io.Writer) int {
 	if p.FromAWB != "" || p.FromLinear != "" || p.FromGitHub != "" || p.LinesFile != "" {
-		if p.Assignee != "" || p.Stage != "" || p.Mine || p.Blocked != "" || p.Done || len(p.Attach) > 0 || p.Epic || p.Parent != "" {
-			fmt.Fprintln(stderr, "Error: an import takes only --next; --assignee, --stage, --mine, --blocked, --done, --epic, --parent and --attach are for one task")
+		if p.Assignee != "" || p.Stage != "" || p.Mine || p.Blocked != "" || p.Done || len(p.Attach) > 0 || p.Epic || p.Parent != "" || p.Note != "" {
+			fmt.Fprintln(stderr, "Error: an import takes only --next; --assignee, --note, --stage, --mine, --blocked, --done, --epic, --parent and --attach are for one task")
 			return rcInvalidArg
 		}
 		return runTaskboardImport(p, stdin, stdout, stderr)
@@ -1222,6 +1223,9 @@ func runTaskboardAdd(p *taskboardAddParams, stdin io.Reader, stdout, stderr io.W
 	}
 	if p.Mine {
 		req["mine"] = true
+	}
+	if note := strings.TrimSpace(p.Note); note != "" {
+		req["note"] = note
 	}
 	if b := strings.TrimSpace(p.Blocks); b != "" {
 		req["blocks"] = b
@@ -2146,6 +2150,7 @@ type taskboardAssignParams struct {
 	Peer      string `long:"peer" optional:"true" help:"Assign on a linked node's board, to a member there, under the grants it gave this node (taskboard.assign)"`
 	AskHuman  string `long:"ask-human" optional:"true" help:"On permission denial, ask the human via popup with this timeout (e.g. '30s'). Capped at 300s. Timeout = deny."`
 	JSON      bool   `long:"json" help:"Output JSON"`
+	Note      string `long:"note" optional:"true" help:"Your words to them (what is urgent, what to look at first): first in the message that they get, and a comment on the task"`
 }
 
 func taskboardAssignCmd() *cobra.Command {
@@ -2153,7 +2158,7 @@ func taskboardAssignCmd() *cobra.Command {
 		Use:   "assign",
 		Short: "Assign a task to a member of its group (they get an inbox brief)",
 		Long: "Assign a task to an active member of the task's group. The task starts: an idea is promoted to the queue and it is in progress, " +
-			"and the assignee gets an inbox message from you with the brief and the report commands. With --hold (or --idea / --next) " +
+			"and the assignee gets an inbox message from you with the brief and the report commands, --note first. With --hold (or --idea / --next) " +
 			"the assignee holds it without starting it, in its stage, and gets a short note instead; it starts with `taskboard start`. Assigning another " +
 			"agent needs taskboard.assign (group owners have it for their groups). The assignment never retires or " +
 			"stops the agent.",
@@ -2180,6 +2185,9 @@ func taskboardAssignCmd() *cobra.Command {
 				case p.Next:
 					req["stage"] = "next"
 				}
+			}
+			if note := strings.TrimSpace(p.Note); note != "" {
+				req["note"] = note
 			}
 			if p.OverLimit {
 				req["over_limit"] = true

@@ -106,6 +106,8 @@ func TestTaskboardAssignBriefAndReport(t *testing.T) {
 	code, body = h.post(h.worker, idea.ID, "report", map[string]any{"outcome": "done", "note": "late"})
 	assert.Equal(t, http.StatusConflict, code)
 	assert.Contains(t, body, "not_assignee")
+	assert.Contains(t, body, h.peer+" has it now")
+	assert.Contains(t, body, "taskboard comment add "+idea.ID)
 	assert.Equal(t, http.StatusConflict, auditRowByVerb(t, "taskboard.report").Status, "the refusal is audited")
 
 	// The peer reports done; it stays a member, the task is closed, the lead told.
@@ -342,4 +344,78 @@ func TestTaskboardAssignAndSendByAReusedName(t *testing.T) {
 	require.Equal(t, http.StatusOK, code, "assign takes crew's own codec: %s", body)
 	require.NoError(t, json.Unmarshal([]byte(body), &got))
 	assert.Equal(t, tbAgentID(t, newCodec), got.Assignee.AgentID)
+}
+
+// Whoever assigns a task puts their own words into the one message that the board sends. They
+// stand first in it, and stay as a comment.
+func TestTaskboardAssignNote(t *testing.T) {
+	const words = "This one first, it blocks the release."
+	h := newTaskboardAssignFlow(t)
+	inbox := func(conv string) []*db.AgentMessage {
+		msgs, err := db.ListInboxForActor(conv, tbAgentID(t, conv), 50)
+		require.NoError(t, err)
+		return msgs
+	}
+	comments := func(id string) (out []string) {
+		all, err := db.ListGroupTaskComments(id)
+		require.NoError(t, err)
+		for _, c := range all {
+			assert.Equal(t, "agent:"+tbAgentID(t, h.lead), c.Actor)
+			out = append(out, c.Body)
+		}
+		return out
+	}
+	noted := func(conv, id string) {
+		t.Helper()
+		msgs := inbox(conv)
+		require.NotEmpty(t, msgs)
+		m := msgs[0]
+		before, after, ok := strings.Cut(m.Body, words)
+		require.True(t, ok, m.Body)
+		assert.Equal(t, h.lead+" writes:\n\n", before)
+		assert.Contains(t, after, id)
+		assert.Equal(t, []string{words}, comments(id))
+	}
+
+	one := h.add("one", "")
+	code, body := h.post(h.lead, one.ID, "assign", map[string]any{"to": h.worker, "note": "  " + words + "\n"})
+	require.Equal(t, http.StatusOK, code, body)
+	require.Len(t, inbox(h.worker), 1, "one message, not two")
+	noted(h.worker, one.ID)
+	assert.Contains(t, inbox(h.worker)[0].Body, "the brief for one")
+
+	// Held, it is a short note about the task that follows the words.
+	two := h.add("two", "")
+	code, body = h.post(h.lead, two.ID, "assign", map[string]any{"to": h.peer, "start": false, "note": words})
+	require.Equal(t, http.StatusOK, code, body)
+	require.Len(t, inbox(h.peer), 1)
+	noted(h.peer, two.ID)
+
+	// The same in the call that makes the task.
+	require.NoError(t, db.GrantAgentPermission(h.lead, agentd.PermTaskboardWrite, "test"))
+	three := h.task(h.call(h.lead, http.MethodPost, "/v1/groups/crew/taskboard/tasks",
+		map[string]any{"title": "three", "to": h.worker, "note": words}), http.StatusCreated)
+	require.Len(t, inbox(h.worker), 2)
+	noted(h.worker, three.ID)
+
+	// Assigned to its holder again, nothing about the task is new: the words come as a comment does.
+	code, body = h.post(h.lead, one.ID, "assign", map[string]any{"to": h.worker, "note": "And tell the others."})
+	require.Equal(t, http.StatusOK, code, body)
+	require.Len(t, inbox(h.worker), 3)
+	assert.Contains(t, inbox(h.worker)[0].Subject, "comment by")
+	assert.Contains(t, inbox(h.worker)[0].Body, "And tell the others.")
+
+	// Without an assignee it is for nobody, and too long it changes nothing.
+	rec := h.call(h.lead, http.MethodPost, "/v1/groups/crew/taskboard/tasks", map[string]any{"title": "four", "note": words})
+	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+	four := h.add("four", "")
+	code, _ = h.post(h.lead, four.ID, "assign", map[string]any{"to": h.worker, "note": strings.Repeat("x", 17<<10)})
+	assert.Equal(t, http.StatusBadRequest, code)
+	assert.Len(t, inbox(h.worker), 3)
+
+	// A report on a task that nobody has says how to get it.
+	code, body = h.post(h.worker, four.ID, "report", map[string]any{"outcome": "done", "note": "did it"})
+	assert.Equal(t, http.StatusConflict, code)
+	assert.Contains(t, body, "nobody has it now")
+	assert.Contains(t, body, "taskboard take "+four.ID)
 }
