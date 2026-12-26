@@ -475,7 +475,7 @@ func (in *chatImport) post(channelID string, seq int, p groupexport.ChatPost) er
 // in the file, so that they are written at the end (run).
 func (in *chatImport) links(postID string, links []groupexport.ChatLink) {
 	for _, l := range links {
-		if slices.ContainsFunc(in.chat.Channels, func(c groupexport.ChatChannel) bool { return c.ID == l.Channel }) {
+		if l.Text != "" && slices.ContainsFunc(in.chat.Channels, func(c groupexport.ChatChannel) bool { return c.ID == l.Channel }) {
 			in.found[postID] = append(in.found[postID], ChatLink{Text: l.Text, Channel: in.ids[l.Channel]})
 		}
 	}

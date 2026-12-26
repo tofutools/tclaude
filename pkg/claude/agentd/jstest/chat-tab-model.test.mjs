@@ -202,6 +202,9 @@ test('the # list: what is typed, and how each channel is written', () => {
   assert.equal(ann[0].name, 'ann');
   assert.equal(nameIsWhole(ann, 'ann'), true);
   assert.equal(nameIsWhole(ann, ''), false);
+  assert.equal(nameIsWhole(channelChoices(channels, 'web', 'web/plans'), 'web/plans'), true, 'with its own group in front');
+  assert.equal(nameIsWhole(channelChoices(channels, 'web', 'web/main'), 'web/main'), true);
+  assert.equal(nameIsWhole(mentionChoices([{ id: 'agt_1', name: 'ann' }], 'agt_1'), 'agt_1'), true);
   for (const [text, query] of [['see #pl', 'pl'], ['#', ''], ['(#web/pl', 'web/pl'], ['# T', null], ['##', null], ['C#', null], ['a/#x', null], ['`#x', null]]) assert.equal(nameQuery(text, text.length)?.query ?? null, query, text);
 });
 

@@ -439,16 +439,17 @@ export function channelChoices(channels, group = '', query = '') {
   const fit = (channel) => (typed.includes('/') ? nameFit(full(channel), typed) : nameFit(channel.name, typed));
   return ranked(channels.filter((channel) => !isDirect(channel) && channel.group && !channel.archived_at && !channel.group_deleted && !channel.read_only).map((of) => ({ of, fit: fit(of) })),
     (a, b) => (b.group === group) - (a.group === group) || a.group.localeCompare(b.group) || (b.kind === 'main') - (a.kind === 'main') || a.name.localeCompare(b.name))
-    .map((channel) => ({ id: channel.id, name: channel.name, private: !!channel.private, hint: channel.group === group || channel.kind === 'main' ? '' : channel.group,
+    .map((channel) => ({ id: channel.id, name: channel.name, full: full(channel), private: !!channel.private, hint: channel.group === group || channel.kind === 'main' ? '' : channel.group,
       text: `#${channel.group === group && alone(channel.name) ? channel.name : full(channel)}` }));
 }
 
-// nameIsWhole says that the first choice is what stands there already: its text, or its
-// name when no other one has it. Enter is for sending then.
+// nameIsWhole says that the first choice is what stands there already: its text, its id, a
+// channel's name with the group, or its name when no other one has it. Enter is for sending then.
 export function nameIsWhole(choices, query) {
   const typed = query.toLowerCase();
   if (!typed || !choices.length) return false;
-  return choices[0].text.slice(1).toLowerCase() === typed || (choices[0].name.toLowerCase() === typed && choices[1]?.name.toLowerCase() !== typed);
+  const [{ text, id, full = '' }] = choices;
+  return [text.slice(1), id, full].some((one) => one.toLowerCase() === typed) || (choices[0].name.toLowerCase() === typed && choices[1]?.name.toLowerCase() !== typed);
 }
 
 // putMention writes the chosen name where it was being typed.
