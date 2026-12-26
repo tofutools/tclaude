@@ -8,10 +8,12 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/session"
 )
 
 // What the ids in a text stand for (docs/chat.md "Links and previews"): posts, board tasks,
@@ -369,6 +371,10 @@ func chatRefAgents(r *http.Request, by chatCaller, ids []string) (map[string]any
 	}
 	out := map[string]any{}
 	several := map[string]bool{}
+	alive := sync.OnceValue(func() map[string]struct{} { // once for all of them
+		names, _ := session.LiveTmuxSessions() // without them nobody is shown as online
+		return names
+	})
 	for _, a := range names {
 		for _, id := range ids {
 			if !strings.HasPrefix(a.AgentID, id) || !chatSeesAgent(by, a, groups[a.ConvID]) {
@@ -378,7 +384,7 @@ func chatRefAgents(r *http.Request, by chatCaller, ids []string) (map[string]any
 				several[id] = true
 			}
 			out[id] = chatRefAgent{chatRefHead: chatRefHead{Kind: "agent", ID: a.AgentID}, Name: chatParticipantName(a.AgentID),
-				Online: !a.Retired && chatOnline(a.AgentID), Retired: a.Retired}
+				Online: !a.Retired && isConvOnlineIn(a.ConvID, alive()), Retired: a.Retired}
 		}
 	}
 	for id := range several {
