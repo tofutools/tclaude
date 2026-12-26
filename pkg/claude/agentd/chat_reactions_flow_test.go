@@ -16,6 +16,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/testharness"
 )
 
 type reactedPost struct {
@@ -213,9 +214,11 @@ func TestChatReactions_StatusTellsOnce(t *testing.T) {
 	out, errs, rc := h.cli(chatBob, "status")
 	require.Zero(t, rc, errs)
 	assert.NotContains(t, out, "reactions")
-	out, errs, rc = h.cli("", "status", "--target", chatAnn)
-	require.Zero(t, rc, errs)
-	assert.NotContains(t, out, "reactions", "the operator only looks")
+	look := testharness.JSONRequest(t, http.MethodGet, "/v1/inbox/status", nil)
+	look.Header.Set("X-Tclaude-Target-Conv", chatAnn)
+	rec := testharness.Serve(h.f.Mux, agentd.AsHumanPeer(look))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.NotContains(t, rec.Body.String(), "reactions", "the operator only looks")
 	out, errs, rc = h.cli(chatAnn, "status")
 	require.Zero(t, rc, errs)
 	assert.Equal(t, "Nothing waits for you.\n[system: reactions to your posts, nothing to answer: 👀 "+shortName(t, chatBob, "bob, fine")+", the operator, :astronaut: the operator on "+
