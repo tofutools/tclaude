@@ -30,6 +30,16 @@ func TestChatParity_PostAndDryRun(t *testing.T) {
 	assert.Empty(t, inboxOf(t, chatBob))
 	_, _, rc = h.cli(chatEve, "post", "ch:alpha/main", "@bob hi", "--dry-run")
 	assert.NotZero(t, rc, "she cannot post there")
+	h.f.HaveAliveSession(chatEve, "eve", "tclaude-spwn-eve", "/tmp")
+	out, _, rc = h.cli(chatAnn, "post", "dm:eve", "hi", "--dry-run")
+	assert.NotZero(t, rc, "nor can Ann write to her")
+	assert.NotContains(t, out, "eve", "nor learn whether she is online")
+	out, _, rc = h.cli(chatAnn, "post", "dm:bob", "hi", "--dry-run")
+	assert.Zero(t, rc)
+	assert.Contains(t, out, "bob  it is written to, offline")
+	h.create(chatAnn, "alpha", "old")
+	require.Equal(t, http.StatusOK, h.edit(chatAnn, "ch:old", map[string]any{"archived": true}))
+	assert.NotEqual(t, http.StatusOK, h.call(chatAnn, http.MethodPost, "/v1/chat/wakes", map[string]any{"channel": "ch:alpha/old", "body": "hi"}).Code)
 
 	out, _, rc = h.cli(chatAnn, "post", "ch:alpha", "@bob hi", "--json")
 	require.Zero(t, rc)
@@ -158,6 +168,10 @@ func TestChatParity_Unfollow(t *testing.T) {
 
 	assert.Equal(t, http.StatusNotFound, h.call(chatEve, http.MethodPatch, "/v1/chat/threads", map[string]any{"thread": first.ID, "follow": false}).Code)
 	assert.Equal(t, http.StatusBadRequest, h.call(chatBob, http.MethodPatch, "/v1/chat/threads", map[string]any{"thread": first.ID}).Code)
+	other := h.say(chatAnn, "not his")
+	_, errs, rc = h.cli(chatBob, "follow", other.ID)
+	assert.NotZero(t, rc)
+	assert.Contains(t, errs, "you are not in this thread")
 	direct := h.send(chatAnn, map[string]any{"channel": "dm:bob", "body": "just us"})
 	_, _, rc = h.cli(chatBob, "unfollow", direct.ID)
 	assert.NotZero(t, rc)
@@ -203,6 +217,11 @@ func TestChatParity_Read(t *testing.T) {
 	_, _, rc = h.cli(chatBob, "read", mine.ID)
 	require.Zero(t, rc)
 	assert.Contains(t, texts(), "Nothing new.")
+
+	start := h.say(chatAnn, "@bob a new topic")
+	out, _, rc = h.cli(chatBob, "read", start.ID)
+	require.Zero(t, rc)
+	assert.Contains(t, out, "still new:\n  tclaude agent chat history ch:alpha/main --unread")
 
 	for _, what := range []string{"ch:alpha/main", mine.ID} {
 		_, _, rc = h.cli(chatEve, "read", what)

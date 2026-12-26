@@ -137,6 +137,34 @@ func chatWakes(by chatCaller, c *db.ChatChannel, root string, named []chatPartic
 	return out, nil
 }
 
+// requireChatDryRun refuses an agent what a post of its would be refused, so that it does
+// not learn of others whom it cannot write to. A limited grant loses no use by it.
+func requireChatDryRun(w http.ResponseWriter, r *http.Request, by chatCaller, c *db.ChatChannel, root string) bool {
+	if c.ReadOnly() {
+		writeChatError(w, db.ErrChatReadOnly)
+		return false
+	}
+	// As for reading, which spends nothing (spendSudoUse).
+	r = r.WithContext(r.Context())
+	r.Method = http.MethodGet
+	if !requireChatPost(w, r, by, c) {
+		return false
+	}
+	if c.Kind != db.ChatDirect {
+		return true
+	}
+	to, err := chatDirectTo(by, c)
+	if err != nil {
+		writeChatError(w, err)
+		return false
+	}
+	if to == db.ChatOperator {
+		return requireChatDirect(w, r, by, c)
+	}
+	_, ok := requireChatMail(w, r, by, to, root)
+	return ok
+}
+
 // handleChatWakes answers whom a post would wake, and stores nothing.
 func handleChatWakes(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	var body chatPostBody
@@ -148,10 +176,11 @@ func handleChatWakes(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		writeChatError(w, err)
 		return
 	}
-	if !by.operator() && !requireChatPost(w, r, by, c) {
+	if !by.operator() && !requireChatDryRun(w, r, by, c, root) {
 		return
 	}
-	named, unresolved := []chatParticipant{}, []string{}
+	var named []chatParticipant
+	var unresolved []string
 	if strings.TrimSpace(body.Body) != "" && c.ID != "" {
 		if named, unresolved, err = chatMentions(r, by, body.Body, true, c, nil); err != nil {
 			writeChatError(w, err)
@@ -169,6 +198,12 @@ func handleChatWakes(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	if err != nil {
 		writeChatError(w, err)
 		return
+	}
+	if named == nil {
+		named = []chatParticipant{}
+	}
+	if ask.ID == db.ChatOperator {
+		unresolved = slices.DeleteFunc(unresolved, func(word string) bool { return chatFold(word) == "@"+db.ChatOperator })
 	}
 	view := chatChannelView(c, by)
 	out := map[string]any{"wakes": chatWakeViews(wakes), "address": view.Address, "channel_name": view.Name, "kind": view.Kind, "mentioned": named}

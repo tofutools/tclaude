@@ -43,14 +43,14 @@ type messageParams struct {
 	// Last, so that they take no short flag from those above.
 	Thread string `long:"thread" optional:"true" help:"With a chat channel: answer in the thread that this post (po_…) is in or starts"`
 	Ask    string `long:"ask" optional:"true" help:"With a chat channel: ask an agent of the group, or 'operator'. The thread waits for them until they answer in it."`
-	DryRun bool   `long:"dry-run" help:"With a chat channel: post nothing, and say whom it would tell"`
-	JSON   bool   `long:"json" help:"With a chat channel: print the answer as JSON, with the post's id and its link in the dashboard"`
 	Done   bool   `long:"done" optional:"true" help:"With --thread: mark the thread done with this answer"`
 
 	Option    []string `long:"option" collection:"array" optional:"true" help:"With --ask: a choice to pick from, \"Label\" or \"Label: description\" (split at the first colon and space; repeat, 2 to 6)"`
 	Multi     bool     `long:"multi" optional:"true" help:"With --option: several can be picked"`
 	Recommend int      `long:"recommend" optional:"true" help:"With --option: the number of the one you recommend, from 1"`
 	Pick      string   `long:"pick" optional:"true" help:"With --thread, when its question asks you and gives options: the number of the one you pick, from 1 (several with commas if it allows that). A text besides is optional"`
+	DryRun    bool     `long:"dry-run" help:"With a chat channel: post nothing, and say whom it would tell"`
+	JSON      bool     `long:"json" help:"With a chat channel: print the answer as JSON, with the post's id and its link in the dashboard"`
 
 	// Cobra's Changed state distinguishes an omitted recipient flag from an
 	// explicitly empty one. Boa binds values into the public fields above;

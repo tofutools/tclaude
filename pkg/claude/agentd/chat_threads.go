@@ -549,7 +549,15 @@ func handleChatThreadState(w http.ResponseWriter, r *http.Request, by chatCaller
 	auditChat(r, c)
 	if body.Follow != nil {
 		// It changes nothing for others, so whoever can read can do it.
-		if err := db.SetChatFollow(by.ID, c.ID, p.Thread(), *body.Follow); err != nil {
+		in, err := db.ChatThreadParticipants(p.Thread())
+		if err == nil && *body.Follow && !slices.Contains(in, by.ID) {
+			writeError(w, http.StatusBadRequest, "invalid_arg", "you are not in this thread: who writes in it, or is named or asked there, is told of its answers")
+			return
+		}
+		if err == nil {
+			err = db.SetChatFollow(by.ID, c.ID, p.Thread(), *body.Follow)
+		}
+		if err != nil {
 			writeChatError(w, err)
 			return
 		}

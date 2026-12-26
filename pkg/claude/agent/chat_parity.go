@@ -44,8 +44,9 @@ func chatReplyCmd() *cobra.Command {
 func runReplyToPost(p *replyParams, stdout, stderr io.Writer, stdin io.Reader) int {
 	// A channel need not be named with a thread.
 	in := &messageParams{Thread: p.ID, Text: p.Text, Body: p.Body, Stdin: p.Stdin, File: p.File, Attach: p.Attach, Subject: p.Subject}
-	body, rc := "", rcOK
+	body := ""
 	if p.Text != "" || p.Body != "" || p.Stdin || p.File != "" || len(p.Attach) == 0 {
+		var rc int
 		if body, rc = readBody(in, stdin, stderr); rc != rcOK {
 			return rc
 		}
@@ -148,6 +149,10 @@ func runChatRead(p *chatReadParams, stdout, stderr io.Writer) int {
 	}
 	if posts == 0 {
 		fmt.Fprintln(stdout, done)
+		return rcOK
+	}
+	if !p.All {
+		fmt.Fprintf(stdout, "The thread's answers are read. The post it starts at is one of the channel's, and still new:\n  %s\n", out.Left[0].Read)
 		return rcOK
 	}
 	noun := "posts that are for you, and what follows them there"

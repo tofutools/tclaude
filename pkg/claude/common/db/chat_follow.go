@@ -12,7 +12,7 @@ import (
 // SetChatFollow has the participant follow the thread that starts at root, or not any
 // more. Who stops has read what is there.
 func SetChatFollow(participant, channelID, root string, follow bool) error {
-	return withChatReadTx(func(tx *sql.Tx, now time.Time) error {
+	err := withChatReadTx(func(tx *sql.Tx, now time.Time) error {
 		c, err := getChatChannel(tx, `c.id = ?`, channelID)
 		if err != nil {
 			return err
@@ -28,6 +28,11 @@ func SetChatFollow(participant, channelID, root string, follow bool) error {
 			participant, channelID, root, c.LastSeq, dbTime(now), chatLeft)
 		return err
 	})
+	if err == nil && participant == ChatOperator {
+		chatReadChanges.Add(1)
+		chatChanged()
+	}
+	return err
 }
 
 func chatFollowAgainTx(tx *sql.Tx, channelID, root string, participants ...string) error {

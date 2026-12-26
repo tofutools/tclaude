@@ -3,6 +3,7 @@ package agentd
 import (
 	"fmt"
 	"net/http"
+	"slices"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
@@ -25,11 +26,21 @@ func markChatRead(w http.ResponseWriter, r *http.Request, by chatCaller, channel
 		if err == nil {
 			err = db.SetChatRead(by.ID, db.ChatReading{ChannelID: c.ID, Thread: p.Thread(), Seq: c.LastSeq})
 		}
+		var unread []*db.ChatPost
+		if err == nil {
+			unread, _, err = db.ListChatUnread(by.ID, []string{c.ID}, 1000)
+		}
 		if err != nil {
 			writeChatError(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"thread": p.Thread(), "left": []chatKeptJSON{}})
+		// The post that it starts at is one of the channel's, and read with those.
+		left := []chatKeptJSON{}
+		if slices.ContainsFunc(unread, func(u *db.ChatPost) bool { return u.ID == p.Thread() }) {
+			address := chatChannelView(c, by).Address
+			left = append(left, chatKeptJSON{Channel: address, Posts: 1, Read: fmt.Sprintf("tclaude agent chat history %s --unread", chatShellArg(address))})
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"thread": p.Thread(), "left": left})
 		return
 	}
 	channels, err := chatChannelsToMark(r, by, channel)
