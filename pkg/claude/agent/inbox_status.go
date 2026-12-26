@@ -21,7 +21,7 @@ func inboxStatusCmd() *cobra.Command {
 	return boa.CmdT[inboxStatusParams]{
 		Use: "status", Short: "Show all that waits for you, oldest first, with the command that reads each",
 		Long: "Lists every unread message, oldest first; the posts of one thread or direct message in the chat are one line. " +
-			"Then the channels with something new that was not meant for you. It marks nothing as read. " +
+			"Then the channels with something new that was not meant for you, and once, who reacted to your posts. It marks nothing as read. " +
 			"The notice that several messages wait shows the first of these lines.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		RunFunc: func(p *inboxStatusParams, _ *cobra.Command, _ []string) {
@@ -49,11 +49,15 @@ func runInboxStatus(p *inboxStatusParams, stdout, stderr io.Writer) int {
 			Posts   int    `json:"posts"`
 			Read    string `json:"read"`
 		} `json:"channels"`
-		More bool `json:"more"`
+		More      bool   `json:"more"`
+		Reactions string `json:"reactions"`
 	}
 	if err := json.Unmarshal(raw, &out); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return rcIOFailure
+	}
+	if out.Reactions != "" {
+		defer fmt.Fprintln(stdout, chatLine(out.Reactions))
 	}
 	if len(out.Lines)+len(out.Channels) == 0 {
 		fmt.Fprintln(stdout, "Nothing waits for you.")

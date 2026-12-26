@@ -3104,3 +3104,18 @@ CREATE TABLE chat_invitations (
 ) STRICT, WITHOUT ROWID;
 
 CREATE INDEX idx_chat_invitations_participant ON chat_invitations(participant);
+
+CREATE TABLE chat_reactions (
+	post_id     TEXT NOT NULL REFERENCES chat_posts(id) ON DELETE CASCADE,
+	emoji       TEXT NOT NULL,
+	participant TEXT NOT NULL,
+	name        TEXT NOT NULL DEFAULT '',
+	created_at  INTEGER NOT NULL,
+	-- The emoji's place among those on the post, which it keeps while anybody's is there.
+	place       INTEGER NOT NULL,
+	-- The agent that wrote the post and was not told of this yet.
+	tell        TEXT NOT NULL DEFAULT '',
+	PRIMARY KEY(post_id, emoji, participant)
+) STRICT, WITHOUT ROWID;
+
+CREATE INDEX idx_chat_reactions_tell ON chat_reactions(tell) WHERE tell <> '';

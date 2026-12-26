@@ -22,14 +22,14 @@ type ChatUnread struct {
 	Posts int
 	// Named name or ask them, or everybody, and were not seen yet: an answer
 	// only counts as seen when its thread was opened. In a direct message it is
-	// every post.
+	// every post, and for the operator also every answer in their own threads
+	// (chat_follow.go).
 	Named int
 	// Threads are those with an answer in Named, by thread.
 	Threads map[string]ChatUnreadThread
 }
 
-// ChatUnreadThread is a thread with answers that name the participant and were
-// not seen.
+// ChatUnreadThread is a thread with answers that ChatUnread.Named counts.
 type ChatUnreadThread struct {
 	// ReadSeq is the thread's mark.
 	ReadSeq int64
@@ -57,7 +57,8 @@ var chatBase = chatSeqBefore(`c.id`, `(CASE WHEN c.kind <> 'direct' THEN COALESC
 
 // chatUnreadRows are the rules of what is new, as two tables that every count
 // reads: fresh are the posts that came after the channel's mark, named those
-// that name the participant and were not seen. What was there before the participant
+// that name the participant and were not seen, and the answers in the operator's own
+// threads (chat_follow.go). What was there before the participant
 // (chatBase) is only new when it names them, and not everybody. They are independent: an answer
 // can be in one of them, or in both. thread_seq is the thread's mark.
 // They never go through the threads that nobody opened, whose answers pile up, nor
@@ -89,6 +90,11 @@ var chatUnreadRows = `WITH marks AS (
 			LEFT JOIN chat_read r ON r.participant = ?1 AND r.channel_id = m.id AND r.root_id = t.root_id
 			CROSS JOIN chat_posts p ON p.root_id = t.root_id AND p.seq > COALESCE(r.seq, 0)
 			WHERE m.kind = 'direct' AND t.last_seq > COALESCE(r.seq, 0)
+		UNION
+		SELECT m.id, p.seq FROM chat_read r CROSS JOIN marks m ON m.id = r.channel_id AND m.kind <> 'direct'
+			CROSS JOIN chat_threads t ON t.root_id = r.root_id AND t.last_seq > MAX(r.seq, r.follows)
+			CROSS JOIN chat_posts p ON p.root_id = t.root_id AND p.seq > MAX(r.seq, r.follows) AND p.source = ''
+			WHERE r.participant = ?1 AND r.root_id <> '' AND r.follows > 0
 	), fresh AS (
 		SELECT m.id AS channel, p.n, p.id, p.author, p.root_id
 		FROM marks m CROSS JOIN chat_posts p ON p.channel_id = m.id AND p.seq > m.seq
@@ -190,8 +196,8 @@ func chatUnreadOf(participant string, channels []string, groupID int64) (map[str
 	return out, rows.Err()
 }
 
-// ChatPostWaitsUnseen reports whether the post names or asks the participant, or is
-// in a direct message with them, and they have not seen it: whether ChatUnread.Named
+// ChatPostWaitsUnseen reports whether the post names or asks the participant, is in a
+// direct message with them or an answer in the operator's own thread, and they have not seen it: whether ChatUnread.Named
 // counts it.
 func ChatPostWaitsUnseen(participant string, p *ChatPost) (bool, error) {
 	d, err := Open()

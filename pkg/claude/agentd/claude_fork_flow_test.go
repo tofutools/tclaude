@@ -1,6 +1,7 @@
 package agentd_test
 
 import (
+	"bufio"
 	"context"
 	"io"
 	"os"
@@ -80,11 +81,17 @@ func setRowPID(t *testing.T, label string, pid int) {
 // that lives until its stdin closes (see TestMain).
 const harnessStandInEnv = "TCLAUDE_AGENTD_TEST_HARNESS_STANDIN"
 
+// harnessStandInUp is the line that the stand-in prints first.
+const harnessStandInUp = "stand-in up"
+
 // liveClaudeProcess starts a live process whose executable is named
 // "claude", so it reads as a running Claude Code harness. It is this test
 // binary, hard-linked (or copied) under that name and re-executed as a
 // stand-in: a copy of a system binary such as /bin/sleep is killed at exec on
 // macOS and left as a <defunct> zombie, which still answers signal 0.
+//
+// It waits for the stand-in's first line: on a busy Linux machine /proc has the name and
+// the executable from before the exec for some milliseconds after Start has returned.
 func liveClaudeProcess(t *testing.T) int {
 	t.Helper()
 	self, err := os.Executable()
@@ -99,8 +106,13 @@ func liveClaudeProcess(t *testing.T) int {
 	cmd.Env = append(os.Environ(), harnessStandInEnv+"=1")
 	stdin, err := cmd.StdinPipe()
 	require.NoError(t, err)
+	stdout, err := cmd.StdoutPipe()
+	require.NoError(t, err)
 	require.NoError(t, cmd.Start())
 	t.Cleanup(func() { _ = stdin.Close(); _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	up, err := bufio.NewReader(stdout).ReadString('\n')
+	require.NoError(t, err, "the stand-in must say that it is up")
+	require.Equal(t, harnessStandInUp+"\n", up)
 	pid := cmd.Process.Pid
 	name := session.GetProcessName(pid)
 	require.True(t, session.IsProcessAlive(pid) && session.IsHarnessProcessAt(pid, name),

@@ -533,6 +533,9 @@ func setChatThreadTx(tx *sql.Tx, rootID, channelID, by string, to chatThreadChan
 	if to.done {
 		state = "done"
 	}
+	if err := chatOwnThreadStateTx(tx, channelID, rootID, by, to.done); err != nil {
+		return err
+	}
 	_, err := tx.Exec(`INSERT INTO chat_threads (root_id, channel_id, state, waits_for, updated_by, updated_at, version)
 		VALUES (?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(root_id) DO UPDATE SET state = excluded.state, waits_for = excluded.waits_for,
@@ -691,8 +694,10 @@ func DeleteChatPost(id, by string) (*ChatPost, error) {
 		if err := setChatLinksTx(tx, p.ID, nil); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(`DELETE FROM chat_post_files WHERE post_id = ?`, id); err != nil {
-			return err
+		for _, table := range []string{"chat_post_files", "chat_reactions"} {
+			if _, err := tx.Exec(`DELETE FROM `+table+` WHERE post_id = ?`, id); err != nil {
+				return err
+			}
 		}
 		if p.Asks != "" || p.Pick != nil {
 			if err := chatChoicesChangedTx(tx, p.Thread(), version); err != nil {
@@ -1078,6 +1083,11 @@ func addChatPostTx(tx *sql.Tx, now time.Time, in NewChatPost) (post *ChatPost, c
 		// Whoever writes has read what is above.
 		if _, err := setChatReadTx(tx, in.Author, ChatReading{ChannelID: c.ID, Thread: root, Seq: c.LastSeq + 1}, now); err != nil {
 			return post, created, err
+		}
+		if c.Kind != ChatDirect {
+			if err := chatOwnThreadTx(tx, c.ID, post.Thread(), c.LastSeq+1, now); err != nil {
+				return post, created, err
+			}
 		}
 	}
 	named := in.Mentions

@@ -13,6 +13,7 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
+	"github.com/tofutools/tclaude/pkg/claude/common/emoji"
 	"github.com/tofutools/tclaude/pkg/claude/common/groupexport"
 )
 
@@ -121,6 +122,14 @@ func collectChatPosts(d *sql.DB, channelID string) (out []groupexport.ChatPost, 
 		p := of(l.post)
 		p.Links = append(p.Links, l.ChatLink)
 	}
+	reactions, err := queryRows(d, scanChatReaction, chatReactionSelect+` JOIN chat_posts p ON p.id = r.post_id WHERE p.channel_id = ? ORDER BY `+chatReactionOrder, channelID)
+	if err != nil {
+		return nil, 0, err
+	}
+	for _, r := range reactions {
+		p := of(r.post)
+		p.Reactions = append(p.Reactions, groupexport.ChatReaction{Emoji: r.emoji, ID: r.who.Participant, Name: r.who.Name, At: chatExportTime(r.at.Time())})
+	}
 	attached, err := queryRows(d, scanChatFile, chatFileSelect+` WHERE post_id IN (SELECT id FROM chat_posts WHERE channel_id = ?) ORDER BY post_id, ordinal`, channelID)
 	if err != nil {
 		return nil, 0, err
@@ -198,6 +207,14 @@ func CheckGroupChat(chat *groupexport.Chat) error {
 			}
 			if err := checkChatTimes(p.CreatedAt, p.EditedAt, p.DeletedAt, p.DoneAt); err != nil {
 				return err
+			}
+			for _, r := range p.Reactions {
+				if r.ID == "" || r.ID == ChatEveryone {
+					return chatInvalid("post %s has a reaction of nobody", p.ID)
+				}
+				if err := checkChatTimes(r.At); err != nil {
+					return err
+				}
 			}
 			var choices *ChatChoices
 			if len(p.Choices) > 0 {
@@ -288,6 +305,11 @@ func (in *chatImport) run() error {
 			}
 			for _, m := range p.Mentions {
 				if err := in.participant(m.ID); err != nil {
+					return err
+				}
+			}
+			for _, r := range p.Reactions {
+				if err := in.participant(r.ID); err != nil {
 					return err
 				}
 			}
@@ -484,10 +506,32 @@ func (in *chatImport) post(channelID string, seq int, p groupexport.ChatPost) er
 	}
 	if p.DeletedAt == "" {
 		in.links(id, p.Links)
+		if err := in.reactions(id, p.Reactions); err != nil {
+			return err
+		}
 	}
 	for _, m := range mentions {
 		if _, err := in.tx.Exec(`INSERT OR IGNORE INTO chat_mentions (participant, channel_id, seq, post_id, name) VALUES (?, ?, ?, ?, ?)`,
 			in.ids[m.ID], channelID, seq, id, m.Name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// reactions leaves out what is no emoji here, as one that only a newer tclaude knows.
+// Nobody is told of them.
+func (in *chatImport) reactions(postID string, reactions []groupexport.ChatReaction) error {
+	places := map[string]int{}
+	for _, r := range reactions {
+		if !emoji.Is(r.Emoji) || places[r.Emoji] == 0 && len(places) == ChatReactionsMax {
+			continue
+		}
+		if places[r.Emoji] == 0 {
+			places[r.Emoji] = len(places) + 1
+		}
+		if _, err := in.tx.Exec(`INSERT OR IGNORE INTO chat_reactions (post_id, emoji, participant, name, created_at, place) VALUES (?, ?, ?, ?, ?, ?)`,
+			postID, r.Emoji, in.ids[r.ID], r.Name, dbTimeText(r.At), places[r.Emoji]); err != nil {
 			return err
 		}
 	}
@@ -544,6 +588,15 @@ func chatFileSize(n int64) string {
 const chatThreadsToMark = chatThreadsIn + ` UNION SELECT p.root_id FROM chat_mentions n JOIN chat_posts p ON p.id = n.post_id
 	WHERE n.participant = '` + ChatEveryone + `' AND n.channel_id = ?2 AND p.root_id IS NOT NULL`
 
+// chatOwnThreadsIn makes the threads of channel ?2 that ?1, the operator, began or wrote in
+// theirs, for what comes after post ?3. Migration 374 has the same rule.
+const chatOwnThreadsIn = `INSERT INTO chat_read (participant, channel_id, root_id, seq, read_at, follows)
+	SELECT ?1, p.channel_id, COALESCE(p.root_id, p.id), 0, ?4, ?3 FROM chat_posts p
+	WHERE p.channel_id = ?2 AND p.author = ?1 AND p.source = ''
+		AND NOT EXISTS (SELECT 1 FROM chat_threads t WHERE t.root_id = COALESCE(p.root_id, p.id) AND t.state = 'done' AND t.updated_by = ?1)
+	GROUP BY COALESCE(p.root_id, p.id)
+	ON CONFLICT DO UPDATE SET follows = excluded.follows WHERE follows = 0`
+
 // markRead: the operator and everybody in the group has read what the file brought.
 func (in *chatImport) markRead() error {
 	agents, err := queryRows(in.tx, func(s rowScanner) (id string, err error) { return id, s.Scan(&id) },
@@ -557,6 +610,9 @@ func (in *chatImport) markRead() error {
 		}
 		id, last := in.ids[c.ID], int64(len(c.Posts))
 		if _, err := setChatReadingTx(in.tx, ChatOperator, ChatReading{ChannelID: id, Seq: last, Threads: true}, in.now); err != nil {
+			return err
+		}
+		if _, err := in.tx.Exec(chatOwnThreadsIn, ChatOperator, id, last, dbTime(in.now)); err != nil {
 			return err
 		}
 		for _, agentID := range agents {
