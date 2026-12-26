@@ -113,7 +113,7 @@ func (c inboxStatusChannel) print(stdout io.Writer) {
 			fmt.Fprintf(stdout, "    … and %d more\n", len(c.Threads)-i)
 			break
 		}
-		line := fmt.Sprintf("    %s  %d new", t.Thread, t.Posts)
+		line := fmt.Sprintf("    %s  %s new", t.Thread, chatNewCount(t.Posts))
 		if t.Wrote {
 			line += "  you wrote there"
 		}
