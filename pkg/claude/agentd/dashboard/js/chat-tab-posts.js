@@ -168,8 +168,12 @@ function useSteady(onThread, writing) {
   return { onThread: onThread && steady.onThread, writing: writing && steady.writing };
 }
 
-// rowAt is the first row that reaches under a height of the window. The rows stand in
-// order, so that few of them have to be measured.
+// How much room what lies over the posts takes at the top.
+const OVER = 44;
+
+// rowAt is the first row that reaches under the top of the view, and whether a line
+// with a day is right there. The rows stand in order, so that few of them have to be
+// measured.
 function rowAt(box, edge) {
   const rows = box.firstElementChild.children;
   let from = 0;
@@ -177,11 +181,17 @@ function rowAt(box, edge) {
     const middle = (from + to) >> 1;
     if (rows[middle].getBoundingClientRect().bottom > edge) to = middle; else from = middle + 1;
   }
-  for (; from < rows.length; from += 1) {
-    const post = rows[from].matches('[data-post]') ? rows[from] : rows[from].querySelector('[data-post]');
-    if (post) return post;
+  const within = (row, what) => (row.matches(what) ? row : row.querySelector(what));
+  let row = null;
+  let dayLine = false;
+  for (let at = from; at < rows.length; at += 1) {
+    const under = rows[at].getBoundingClientRect().top < edge + OVER;
+    if (row && !under) break;
+    row ||= within(rows[at], '[data-post]');
+    const line = under && within(rows[at], '.chat-day')?.getBoundingClientRect();
+    dayLine ||= !!line && line.bottom > edge && line.top < edge + OVER;
   }
-  return null;
+  return { row, dayLine };
 }
 const rowsOf = (box, id) => box.querySelectorAll(`[data-post=${JSON.stringify(id)}]`);
 
@@ -271,12 +281,12 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     const atEnd = !feed.view.peek().newer && !atPost.current
       && (box.scrollHeight - box.scrollTop - box.clientHeight <= AT_END || (place.current.atEnd && box.scrollTop >= place.current.at));
     const edge = box.getBoundingClientRect().top;
-    const first = rowAt(box, edge);
+    const { row: first, dayLine } = rowAt(box, edge);
     place.current = { atEnd, id: first?.dataset.post || '', top: first ? first.getBoundingClientRect().top - edge : 0, at: box.scrollTop };
     if (atEnd) setNewer(false);
     // The post above a thread's answers is none of the feed's.
     const { posts: all } = feed.view.peek();
-    const its = !atEnd && first && (all.find((post) => post.id === first.dataset.post) || all[0]);
+    const its = !atEnd && !dayLine && first && (all.find((post) => post.id === first.dataset.post) || all[0]);
     setDay(its ? localDay(its.created_at) : '');
     noteLine();
   };
