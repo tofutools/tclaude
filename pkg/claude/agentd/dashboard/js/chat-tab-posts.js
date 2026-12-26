@@ -12,6 +12,7 @@ import { Signs } from './chat-tab-owner.js';
 import { nothingIn, useRefusal } from './chat-tab-nothing.js';
 import { HarnessCorner, ModelName } from './chat-tab-runs.js';
 import { postText } from './chat-tab-drafts.js';
+import { Ended, Settled, settledText } from './chat-tab-question.js';
 import { Choices, Sending } from './chat-tab-choices.js';
 import { ReactIcon, Reactions } from './chat-tab-reactions.js';
 import { PostFiles, PostLinks } from './chat-tab-files.js';
@@ -22,7 +23,7 @@ import { CodeBlock } from './chat-tab-code.js';
 import { ChatTextarea } from './chat-tab-textarea.js';
 import { MarkdownDocument } from './markdown-document.js';
 import { ForYouCount, QuietNews } from './chat-tab-list.js';
-import { StatusDot } from './chat-tab-agents.js';
+import { AgentsContext, StatusDot } from './chat-tab-agents.js';
 import { AbsentOffer } from './chat-tab-absent.js';
 import { FilterContext, FoundAnswer } from './chat-tab-filter.js';
 import { RefById, refOf, refParts, RefPreviews, RefText } from './chat-tab-refs.js';
@@ -118,6 +119,9 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
   if (folded) return html`<${FoldedPost} post=${post} news=${news?.[post.id]} threadOpen=${threadOpen} onThread=${onThread} />`;
   const time = html`<time class="chat-time" datetime=${post.created_at} title=${new Date(post.created_at).toLocaleString()}>${clockTime(post.created_at)}</time>`;
   const replies = post.state?.replies || 0;
+  const agents = useContext(AgentsContext);
+  // In the thread all of it stands.
+  const settled = onThread && !post.found ? settledText(post, writing?.picks?.picks.value[post.id], (id) => agents.get(id)?.title) : '';
   const { named, text } = unreadOf(news?.[post.id]);
   const buttons = postEntries({ post, onThread: onThread && ((id) => { if (!threadOpen) onThread(id); }), writing, actions: writing?.actions || {}, edit: () => setEditing(true), react: writing?.reactions?.open }).flat().filter((entry) => entry.bar);
   return html`<article class=${`chat-post${follows ? ' chat-post-follows' : ''}${threadOpen ? ' chat-post-open' : ''}${found ? ' chat-post-found' : ''}${post.sending ? ' chat-post-sending' : ''}${onThread && !threadOpen && (post.state || !post.deleted_at) ? ' chat-post-opens' : ''}`} data-post=${post.id}
@@ -125,9 +129,11 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
     ${follows ? time : html`<${Avatar} post=${post} click />`}
     <div class="chat-post-main">
       ${!follows && html`<div class="chat-post-head"><strong class="chat-author" ...${nameCard(post.author, authorName(post))}>${authorName(post)}</strong> <${Signs} id=${post.author} /><${StatusDot} id=${post.author} /><${ModelName} id=${post.author} /> ${time}</div>`}
-      ${post.deleted_at ? html`<p class="chat-deleted">This post was deleted.</p>` : editing && writing ? html`<${EditPost} post=${post} writing=${writing} onClose=${() => setEditing(false)} />`
+      ${settled && !editing ? html`${post.state?.name && html`<div class="chat-post-title">${post.state.name}</div>`}<${Settled} post=${post} text=${settled} />`
+        : post.deleted_at ? html`<p class="chat-deleted">This post was deleted.</p>` : editing && writing ? html`<${EditPost} post=${post} writing=${writing} onClose=${() => setEditing(false)} />`
         : html`${post.state?.name && html`<div class="chat-post-title">${post.state.name}</div>`}${post.title && html`<div class="chat-post-title">${post.title}</div>`}${post.body && html`<${PostText} post=${post} /><${RefPreviews} post=${post} />`}<${PostFiles} post=${post} /><${PostLinks} post=${post} /><${FoundAnswer} post=${post} />`}
-      ${post.choices && !post.deleted_at && html`<${Choices} post=${post} picks=${writing?.picks} onWords=${() => { if (onThread && !threadOpen) onThread(post.id); }} />`}
+      ${post.choices && !post.deleted_at && !(settled && !editing) && html`<${Choices} post=${post} picks=${writing?.picks} onWords=${() => { if (onThread && !threadOpen) onThread(post.id); }} />`}
+      ${post.question && !post.choices && !settled && !post.deleted_at && html`<${Ended} post=${post} picks=${writing?.picks} bare />`}
       ${!post.deleted_at && postNotes(post) && html`<div class="chat-post-notes">${postNotes(post)}</div>`}
       ${post.edited_at && !post.deleted_at && html`<span class="chat-edited" title=${new Date(post.edited_at).toLocaleString()}>edited</span>`}
       ${writing?.last?.post === post.id && !post.deleted_at && html`<small class="chat-last">${writing.last.state}</small>`}
