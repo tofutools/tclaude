@@ -13,12 +13,13 @@ type ChatUnreadPlace struct {
 // the channels themselves, what names them, and the answers in threads that they have
 // opened or wrote in, or that name them. With an answer come those before it in the
 // thread that were not seen, also when the channel was read past them (behind).
-var chatUnreadList = chatUnreadRows + `, behind AS (
-		SELECT m.id AS channel, p.n, p.root_id
+var chatUnreadList = chatUnreadRows + `, threads AS (
+		SELECT h.channel, h.root_id, ` + chatThreadStart(`h.channel`, `h.root_id`, `m.base`) + ` AS start
 		FROM (SELECT channel, root_id FROM fresh WHERE root_id IS NOT NULL UNION SELECT channel, root_id FROM named WHERE root_id IS NOT NULL) h
 		CROSS JOIN marks m ON m.id = h.channel
-		CROSS JOIN chat_read r ON r.participant = ?1 AND r.channel_id = h.channel AND r.root_id = h.root_id
-		CROSS JOIN chat_posts p ON p.root_id = h.root_id AND p.seq > r.seq
+	), behind AS (
+		SELECT m.id AS channel, p.n, p.root_id
+		FROM threads h CROSS JOIN marks m ON m.id = h.channel CROSS JOIN chat_posts p ON p.root_id = h.root_id AND p.seq > h.start
 		WHERE p.author <> ?1 AND p.deleted_at IS NULL AND p.source = '' AND ` + chatNotReadAsMail + `
 	), both AS (
 		SELECT channel, n, root_id, 0 AS named FROM fresh UNION ALL SELECT channel, n, root_id, 1 FROM named
@@ -26,12 +27,7 @@ var chatUnreadList = chatUnreadRows + `, behind AS (
 	), one AS (
 		SELECT channel, n, root_id, MAX(named) AS named FROM both GROUP BY n
 	), sorted AS (
-		SELECT channel, n, named OR root_id IS NULL
-			OR EXISTS (SELECT 1 FROM chat_read r WHERE r.participant = ?1 AND r.channel_id = one.channel AND r.root_id = one.root_id)
-			OR EXISTS (SELECT 1 FROM chat_posts o WHERE o.id = one.root_id AND o.author = ?1)
-			OR EXISTS (SELECT 1 FROM chat_posts o WHERE o.root_id = one.root_id AND o.author = ?1)
-			OR EXISTS (SELECT 1 FROM chat_posts o JOIN chat_mentions x ON x.post_id = o.id AND x.participant = ?1 WHERE o.root_id = one.root_id OR o.id = one.root_id)
-			AS wanted
+		SELECT channel, n, named OR root_id IS NULL OR EXISTS (SELECT 1 FROM threads h WHERE h.root_id = one.root_id AND h.start IS NOT NULL) AS wanted
 		FROM one
 	) `
 

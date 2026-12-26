@@ -34,17 +34,28 @@ func ChatUnseenIn(agentID, channelID, root string, before int64) (ChatUnseen, er
 	return u, err
 }
 
+// chatThreadStart is the number up to which nothing in a thread is new for the
+// participant ?1: their mark in it, or else what is before the first post there that is
+// theirs or names them, or everybody after base. It is NULL when they have nothing to do
+// with the thread.
+func chatThreadStart(channel, root, base string) string {
+	return `COALESCE((SELECT seq FROM chat_read WHERE participant = ?1 AND channel_id = ` + channel + ` AND root_id = ` + root + `),
+		(SELECT MIN(t.seq) - 1 FROM (SELECT id, seq, author FROM chat_posts WHERE id = ` + root + ` UNION ALL SELECT id, seq, author FROM chat_posts WHERE root_id = ` + root + `) t
+			WHERE t.author = ?1 OR EXISTS (SELECT 1 FROM chat_mentions x WHERE x.post_id = t.id
+				AND (x.participant = ?1 OR x.participant = '` + ChatEveryone + `' AND t.seq > ` + base + `))))`
+}
+
 // ?1 is the agent, ?2 the channel, ?3 the thread or ”, ?4 the seq to count up to or 0.
+// The + keeps SQLite from going through all posts of the author.
 var chatUnseenQuery = `WITH thread AS (
 		SELECT id, seq, author, deleted_at FROM chat_posts WHERE id = ?3 AND ?3 <> ''
 		UNION ALL SELECT id, seq, author, deleted_at FROM chat_posts WHERE root_id = ?3 AND ?3 <> ''
-	), m AS (SELECT c.kind, COALESCE(r.seq, 0) AS opened, MAX(COALESCE(r.seq, 0), ` + chatBase + `) AS top,
-		(SELECT seq FROM chat_read WHERE participant = ?1 AND channel_id = ?2 AND root_id = ?3 AND ?3 <> '') AS answers,
-		(SELECT MIN(seq) FROM thread WHERE author = ?1) AS wrote,
-		(SELECT MIN(t.seq) FROM thread t JOIN chat_mentions x ON x.post_id = t.id AND x.channel_id = ?2 AND x.participant = ?1 OR x.post_id = t.id AND x.channel_id = ?2 AND x.participant = '` + ChatEveryone + `' AND x.seq > ` + chatBase + `) AS named
+	), m AS (SELECT c.kind, COALESCE(r.seq, 0) AS opened, ` + chatBase + ` AS base
 		FROM chat_channels c LEFT JOIN chat_read r ON r.participant = ?1 AND r.channel_id = c.id AND r.root_id = '' WHERE c.id = ?2
 	), start AS (
-		SELECT kind, opened, top, COALESCE(answers, MIN(COALESCE(wrote, named), COALESCE(named, wrote)) - 1, 0) AS answers, answers IS NULL AND wrote IS NULL AS never FROM m
+		SELECT kind, opened, MAX(opened, base) AS top, COALESCE(` + chatThreadStart(`?2`, `?3`, `m.base`) + `, 0) AS answers,
+			NOT EXISTS (SELECT 1 FROM chat_read WHERE participant = ?1 AND channel_id = ?2 AND root_id = ?3) AND NOT EXISTS (SELECT 1 FROM thread WHERE +author = ?1) AS never
+		FROM m
 	), own AS (
 		SELECT p.id, p.seq, p.author, p.deleted_at FROM start m CROSS JOIN chat_posts p ON ?3 = '' AND p.channel_id = ?2 AND p.root_id IS NULL AND p.seq > m.top
 		UNION ALL
