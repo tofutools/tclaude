@@ -13,6 +13,7 @@ import { alongText, canWrite, cardForChannel, directWith, isDirect, newsInThread
 import { Activity, agentStatus } from './chat-tab-agents.js';
 import { allowedIn, ChannelMenu } from './chat-tab-manage.js';
 import { MembersButton } from './chat-tab-members.js';
+import { MuteBell, muteText } from './chat-tab-mute.js';
 import { MailboxHead } from './chat-tab-mailboxes.js';
 import { StartDirect } from './chat-tab-offline.js';
 import { Button } from './ui-components.js';
@@ -100,7 +101,8 @@ export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, open
   </section>`;
 }
 
-export function ThreadPane({ feed, fresh = null, focus = null, along, via = '', onResults, onClose, onRetry, writing, here }) {
+// mute is the thread's, and onMute opens the form for it.
+export function ThreadPane({ mute = null, onMute = null, feed, fresh = null, focus = null, along, via = '', onResults, onClose, onRetry, writing, here }) {
   const { first, phase, posts, channel: read } = feed.view.value;
   // What waits for the operator they can answer, wherever it is.
   const channel = read && { ...read, along: needsYou(first?.state) && along !== 'direct' ? '' : along };
@@ -126,6 +128,7 @@ export function ThreadPane({ feed, fresh = null, focus = null, along, via = '', 
       <h2 class="chat-title">Thread</h2>
       ${first?.state && threadStatus(first.state).kind !== 'open' && html`<${ThreadStatus} thread=${first.state} />`}
       ${mine && first && !first.deleted_at && !toConfirm(first.state) && html`${canPropose(first) && html`<${Button} size="sm" variant="success" class="chat-think-done" title="Whoever began it confirms, or says what is missing" onClick=${() => { proposing.value = first.id; }} aria-label="I think it’s done"><span class="chat-head-wide">I think it’s done</span><span class="chat-head-slim">Done?</span><//>`}<${Button} size="sm" variant=${done || first.author !== OPERATOR ? '' : 'success'} class="chat-done" onClick=${() => mine.actions.setDone(first.id, !done)}>${done ? 'Reopen' : canPropose(first) ? 'Mark done' : '✓ Mark done'}<//>`}
+      ${onMute && first && !along && html`<${Button} size="sm" class="chat-thread-mute" pressed=${!!mute} title=${mute ? muteText(mute) : 'Mute this thread…'} aria-label=${mute ? `${muteText(mute)}: change it` : 'Mute this thread'} onClick=${() => onMute(first.id)}>${mute ? html`<${MuteBell} mute=${mute} />` : 'Mute'}<//>`}
       <${MembersButton} writing=${writing} />
       <${Button} size="sm" class="chat-close" onClick=${onClose} aria-label="Close this pane" title="Close this pane (Esc)">✕<//>
     </div>

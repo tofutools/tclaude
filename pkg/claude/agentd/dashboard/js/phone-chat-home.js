@@ -10,6 +10,7 @@ import { AlongBlock, ChannelMark, ForYouCount, newsOf } from './chat-tab-list.js
 import { ArchivedBlock } from './chat-tab-manage.js';
 import { MailboxCount, mailboxText } from './chat-tab-mailboxes.js';
 import { CHAT_THREADS, CHAT_WAITING, chatLocation, directChannels, directWith, ownChannels, waitingCount, waitingText } from './chat-tab-model.js';
+import { MuteBell, mutedBy, muteText } from './chat-tab-mute.js';
 import { foldable, useFolds, useGroupTree } from './chat-tab-tree.js';
 import { Chevron } from './chevron-icon.js';
 import { toPath } from './nav-history-core.js';
@@ -25,25 +26,28 @@ function Row({ channel, online, boxes, onOpen, onCard, hint = '', hidden: folded
   const { holding, handlers } = useHold(onCard && (() => onCard(channel)));
   const { isNew, named, text } = newsOf(channel, folded);
   const box = channel.along ? null : boxes.by[directWith(channel.address)];
-  const label = [channel.name, hint, isNew && 'new posts', text, mailboxText(box, boxes.limit)].filter(Boolean).join(', ');
-  return html`<a ...${handlers} class=${`phone-chat-row phone-holdable${holding ? ' phone-holding' : ''}${isNew ? ' phone-chat-new' : ''}`} href=${toPath(chatLocation(channel.id))} aria-label=${label}
+  const label = [channel.name, hint, channel.mute && muteText(channel.mute), isNew && 'new posts', text, mailboxText(box, boxes.limit)].filter(Boolean).join(', ');
+  return html`<a ...${handlers} class=${`phone-chat-row phone-holdable${holding ? ' phone-holding' : ''}${isNew ? ' phone-chat-new' : ''}${channel.mute ? ' phone-chat-muted' : ''}`} href=${toPath(chatLocation(channel.id))} aria-label=${label}
     onClick=${(event) => { event.preventDefault(); onOpen(channel.id); }}>
     <${ChannelMark} channel=${channel} online=${online} />
     <span class="phone-chat-name">${channel.name}${hint && html` <small>${hint}</small>`}</span>
+    <${MuteBell} mute=${channel.mute} />
     <${MailboxCount} box=${box} limit=${boxes.limit} />
     ${named ? html`<${ForYouCount} count=${named} text=${text} />` : isNew && html`<span class="phone-chat-dot" aria-hidden="true"></span>`}
   </a>`;
 }
 
 // GroupRow is a row of the groups' tree, with the arrow of one that has something under it.
-function GroupRow({ row: { depth, node, channel, open, hidden }, folds, ...rest }) {
+// Held, one without a channel opens the form that mutes the group (onGroup).
+function GroupRow({ row: { depth, node, channel, open, hidden }, folds, onGroup, ...rest }) {
+  const { holding, handlers } = useHold(onGroup && node?.of && !channel && !node.main ? () => onGroup(mutedBy(node)) : null);
   const shown = channel || node.main;
   const { isNew, named, text } = newsOf(null, hidden);
   const name = node?.group || 'Deleted groups';
   const toggle = () => folds.setOpen(node, !open);
   return html`<div class="phone-chat-main" style=${depth ? `--depth: ${depth}` : null}>
     ${shown ? html`<${Row} channel=${shown} hidden=${hidden} ...${rest} />`
-      : html`<div class=${`phone-chat-row${isNew ? ' phone-chat-new' : ''}`} onClick=${toggle}><span class="phone-chat-name">${name}</span>${named ? html`<${ForYouCount} count=${named} text=${text} />` : isNew && html`<span class="phone-chat-dot" aria-hidden="true"></span>`}</div>`}
+      : html`<div ...${handlers} class=${`phone-chat-row phone-holdable${holding ? ' phone-holding' : ''}${isNew ? ' phone-chat-new' : ''}${node.mute ? ' phone-chat-muted' : ''}`} onClick=${toggle}><span class="phone-chat-name">${name}</span><${MuteBell} mute=${node.mute} />${named ? html`<${ForYouCount} count=${named} text=${text} />` : isNew && html`<span class="phone-chat-dot" aria-hidden="true"></span>`}</div>`}
     ${node && foldable(node) && html`<button data-ui-exempt type="button" class="phone-chat-fold" aria-expanded=${open} aria-label=${`What is in ${name}`} onClick=${toggle}><${Chevron} size=${18} /></button>`}
   </div>`;
 }
@@ -53,13 +57,13 @@ function Heading({ text, what, onNew }) {
 }
 
 // ChatHome stays under what is open over it (hidden), and keeps its place.
-export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }, prefs, hidden = false, onOpen: go, onNewDirect, onNewChannel, onJoin, finder = null, onSearch, archived = null, archivedAt = 0, onCard }) {
+export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }, prefs, hidden = false, onOpen: go, onNewDirect, onNewChannel, onJoin, finder = null, onSearch, archived = null, archivedAt = 0, onCard, onGroup }) {
   const folds = useFolds(prefs);
   const list = state.list.value;
   const along = state.along.value;
   const waiting = waitingCount(snapshot?.chat);
   const own = useMemo(() => ownChannels(list.channels), [list.channels]);
-  const { trees } = useGroupTree({ channels: own, snapshot, folds, prefs });
+  const { trees } = useGroupTree({ channels: own, mutes: list.mutes, snapshot, folds, prefs });
   const jump = useJump({ finder, own, snapshot });
   const { query, setQuery, text, found, messages, setMessages } = jump;
   const search = () => jump.search(onSearch);
@@ -85,7 +89,7 @@ export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }
         ${directChannels(own).map((channel) => row(channel))}
         <${Heading} text="Groups" what="New channel" onNew=${onNewChannel} />
         ${trees.map(({ key, rows }) => html`<div class="phone-chat-group" key=${key}>
-          ${rows.map((entry) => html`<${GroupRow} key=${entry.key} row=${entry} folds=${folds} online=${online} boxes=${boxes} onOpen=${onOpen} onCard=${onCard} />`)}
+          ${rows.map((entry) => html`<${GroupRow} key=${entry.key} row=${entry} folds=${folds} onGroup=${onGroup} online=${online} boxes=${boxes} onOpen=${onOpen} onCard=${onCard} />`)}
         </div>`)}
         ${along && list.along && html`<${AlongBlock} channels=${list.channels} row=${row} onJoin=${onJoin} />`}
         <label class="phone-chat-along"><span>👁 Reading along<small>What you are not in: private channels, direct messages between agents, and what you left</small></span>

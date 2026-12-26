@@ -304,6 +304,8 @@
 :root[data-layout="phone"] .phone-chip-count { color: var(--ui-muted-text); }
 
 /* The More sheet: a bottom sheet over a scrim. */
+/* A message stands above an open sheet, not over its buttons. */
+:root[data-layout="phone"]:has(.phone-sheet) .toast { top: calc(12px + env(safe-area-inset-top)); bottom: auto; }
 :root[data-layout="phone"] .phone-sheet-scrim {
   position: fixed; inset: 0; z-index: var(--z-dialog); background: rgba(1, 4, 9, 0.6);
 }

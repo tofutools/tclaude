@@ -9,6 +9,7 @@
 import { batch, computed, effect, signal, untracked } from '@preact/signals';
 import { createFeed } from './chat-tab-feed.js';
 import { createChatSearch } from './chat-tab-search.js';
+import { NO_MUTES } from './chat-tab-mute.js';
 import { createThreadList } from './chat-tab-threads.js';
 import { CHAT_LIST, CHAT_PAGES, CHAT_SEARCH, CHAT_THREADS, CHAT_WAITING, chatLocation, directWith, firstChannel, firstNew, ownChannels } from './chat-tab-model.js';
 
@@ -16,7 +17,8 @@ export const POLL_MS = 2000;
 export const NARROW = '(max-width: 1050px)';
 
 export function createChatState({ api, live, timers = globalThis, remember = { get: () => '', set: () => {} }, announce = () => {}, home = false }) {
-  const list = signal({ phase: 'loading', error: null, channels: [] });
+  // mutes are the groups and threads that are muted themselves (chat-tab-mute.js).
+  const list = signal({ phase: 'loading', error: null, channels: [], mutes: NO_MUTES });
   const open = signal({ channel: '', thread: '' });
   const channelFeed = signal(null);
   const threadFeed = signal(null);
@@ -106,8 +108,9 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     if (view.newer) return;
     if (untracked(covered)) { wasCovered = true; return; }
     const after = Math.max(row.read_seq, told.get(row.id) || 0);
-    // Notices that name nobody raise the numbers, and are not new.
-    const nothing = !row.unread?.posts && view.channel.last_seq <= row.last_seq;
+    // Notices that name nobody raise the numbers, and are not new. In what is muted
+    // nothing is counted, and the line is there all the same.
+    const nothing = !row.mute && !row.unread?.posts && view.channel.last_seq <= row.last_seq;
     const now = { after, upTo: nothing ? after : Math.max(row.last_seq, view.channel.last_seq) };
     if (fresh.peek() === null || (wasCovered && firstNew(view.posts, now)) || cameSince(row.id, fresh.peek(), now, view.posts)) fresh.value = now;
     wasCovered = false;
@@ -155,9 +158,10 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   };
   const readList = async () => {
     try {
-      const read = await api.channels(along.peek());
+      let mutes = NO_MUTES;
+      const read = await api.channels(along.peek(), (has) => { mutes = has; });
       const channels = along.peek() ? read : ownChannels(read);
-      list.value = { phase: 'ready', error: null, channels, along: along.peek() };
+      list.value = { phase: 'ready', error: null, channels, mutes, along: along.peek() };
       stale = false;
       takeVersions(channels.map((channel) => [channel.id, channel.version]));
       if (shown.peek()) settle();
@@ -334,6 +338,8 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
       else if (open.peek().channel) announce(chatLocation(open.peek().channel, open.peek().thread), true);
       else if (shown.peek()) settle();
     },
+    // take shows a post as the daemon answered it, before the news of it comes.
+    take(post) { for (const feed of feeds()) feed.take(post); },
     changed({ versions: next, gone }) {
       for (const id of gone) versions.delete(id);
       takeVersions(Object.entries(next));

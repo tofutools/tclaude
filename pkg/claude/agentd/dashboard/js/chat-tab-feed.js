@@ -7,7 +7,10 @@
 // one, and `newer` is true until it has reached the newest.
 
 import { signal } from '@preact/signals';
-import { takePosts } from './chat-tab-model.js';
+import { newest, takePosts } from './chat-tab-model.js';
+
+// newerOf is the newer one of two readings of a post, or else b.
+const newerOf = (a, b) => (a && b && a.id === b.id && newest(a) > newest(b) ? a : b);
 
 // createFeed reads with read({ before } | { after } | { around } | { since } |
 // { changedAfter } | {}), which answers { channel, posts, more, older, newer,
@@ -66,7 +69,7 @@ export function createFeed(read, { at = 0 } = {}) {
       // has everything up to its version.
       version = more ? next : Math.max(next || 0, answer.channel.version);
       set({
-        error: null, channel: answer.channel, first: answer.first || null,
+        error: null, channel: answer.channel, first: newerOf(view.peek().first, answer.first || null),
         posts: takePosts(posts, inside, older ? oldest(posts) : 0),
       });
     }
@@ -113,6 +116,12 @@ export function createFeed(read, { at = 0 } = {}) {
 
   return {
     view,
+    // take shows a newer reading of a post that is loaded.
+    take(post) {
+      const { posts, first } = view.peek();
+      if (first?.id === post.id) set({ first: newerOf(first, post) });
+      else if (posts.some(({ id }) => id === post.id)) set({ posts: takePosts(posts, [post]) });
+    },
     sync,
     // reread reads once more, for what raises no version: whether the operator is
     // in the channel.

@@ -244,6 +244,33 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 .chat-tab .chat-status-you { background: color-mix(in srgb, var(--chat-you) 12%, transparent); }
 .chat-tab .chat-status-done { color: #3fb950; }
 
+/* Reactions under a post, and the picker for them (chat-tab-reactions.js, chat-tab-emoji.js) */
+.chat-reactions { display: flex; flex-wrap: wrap; gap: 4px; margin: 3px 0 2px; }
+.chat-reaction { display: inline-flex; align-items: center; gap: 5px; height: 24px; box-sizing: border-box; padding: 0 8px; border: 1px solid var(--chat-line); border-radius: 12px; background: var(--ui-card-bg); color: var(--ui-muted); font: inherit; font-size: 12px; line-height: 1; }
+button.chat-reaction { cursor: pointer; }
+button.chat-reaction:hover { background: var(--ui-bg-hover); }
+.chat-reaction:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 1px; }
+.chat-reaction[aria-pressed="true"] { border-color: var(--ui-focus); background: color-mix(in srgb, var(--ui-focus) 18%, transparent); color: var(--ui-text-strong); font-weight: 600; }
+.chat-reaction-emoji { font-size: 14px; }
+.chat-reaction-add { padding: 0 7px; opacity: 0; }
+.chat-post:hover .chat-reaction-add, .chat-post:focus-within .chat-reaction-add { opacity: 1; }
+.chat-react-icon { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.chat-post-react .chat-react-icon { display: block; height: 1lh; }
+.chat-emoji-popover { position: fixed; z-index: var(--z-popover); box-sizing: border-box; width: 356px; max-width: calc(100vw - 16px); padding: 10px; color: var(--ui-text); }
+.chat-emoji { display: flex; flex-direction: column; gap: 6px; }
+.chat-emoji-groups { display: flex; justify-content: space-between; padding-bottom: 4px; border-bottom: 1px solid var(--chat-line, var(--ui-line)); }
+.chat-emoji button[aria-label]:not(.ui-btn) { display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 6px; background: none; cursor: pointer; line-height: 1; }
+.chat-emoji-groups button { width: 32px; height: 28px; font-size: 16px; }
+.chat-emoji-grid { height: 268px; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.chat-emoji-group { content-visibility: auto; contain-intrinsic-size: auto calc(var(--rows) * 34px + 28px); }
+.chat-emoji-grid h3 { height: 18px; margin: 6px 2px 4px; line-height: 18px; }
+.chat-emoji-cells { display: grid; grid-template-columns: repeat(9, 1fr); }
+.chat-emoji-cells button { height: 34px; font-size: 21px; }
+.chat-emoji button:hover, .chat-emoji-cells button[aria-selected] { background: var(--ui-menu-hover); }
+.chat-emoji-popover .chat-emoji-cells button[aria-selected] { box-shadow: inset 0 0 0 1px var(--ui-focus); }
+.chat-emoji-name { display: flex; align-items: center; gap: 8px; height: 26px; margin: 0; color: var(--ui-muted); font-size: 12.5px; }
+.chat-emoji-name span { font-size: 21px; }
+
 .chat-notices-toggle { margin: 2px 16px 2px 62px; padding: 2px 0; border: 0; background: none; color: var(--ui-muted); font: inherit; font-size: 12.5px; cursor: pointer; text-align: left; }
 .chat-notices-toggle:hover { color: var(--ui-text); }
 
@@ -473,3 +500,15 @@ body.slop .chat-tab { --chat-you: #ffd700; }
 .chat-card-rows dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-card-more { padding: 6px 0; border: 0; background: none; color: var(--ui-muted); font: inherit; cursor: pointer; }
 .chat-card-menu.ui-menu { position: static; margin: 6px -14px 0; padding: 6px 8px 0; border: 0; border-top: 1px solid var(--chat-line); border-radius: 0; background: none; box-shadow: none; }
+
+/* What is muted, and the form that mutes (chat-tab-mute.js). */
+.chat-muted-bell { display: inline-flex; flex: none; color: var(--ui-muted); }
+.chat-muted-bell svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* A muted row can still have news of what is folded under it. */
+.chat-channel-muted:not(.chat-channel-new) .chat-channel-name { color: var(--ui-muted); font-weight: 400; }
+.chat-tab .chat-thread-mute { margin-left: auto; }
+.chat-tab .chat-done ~ .chat-thread-mute, .chat-tab .chat-thread-mute ~ .chat-close, .chat-tab .chat-thread-mute ~ .chat-members-button { margin-left: 0; }
+.chat-mute-now { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 0 0; }
+.chat-mute-times { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 12px 0 10px; }
+.chat-mute-own { display: flex; align-items: center; gap: 8px; }
+.chat-mute-own input { flex: 1; min-width: 0; }

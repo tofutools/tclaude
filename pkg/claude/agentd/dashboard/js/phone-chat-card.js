@@ -7,8 +7,9 @@ import { agentsById } from './chat-tab-agents.js';
 import { AgentDetails, cardLabel, channelCardItems, ChannelDetails } from './chat-tab-card.js';
 import { operatorItems, OperatorDetails } from './chat-tab-you.js';
 import { adminItem, agentItems } from './chat-tab-members.js';
+import { muteItems } from './chat-tab-mute.js';
 import { Owners } from './chat-tab-owner.js';
-import { openChannelForm } from './phone-chat-sheets.js';
+import { openChannelForm, openMuteSheet } from './phone-chat-sheets.js';
 import { openPhoneSheet } from './phone-sheet.js';
 import { ButtonRow } from './phone-ui.js';
 import { PushSettings } from './push-settings.js';
@@ -19,8 +20,9 @@ const html = htm.bind(h);
 // What a button says where the menu's words are too long for one.
 const SHORT = { edit: '✎ Edit', invite: '＋ Add', spawn: 'Spawn agent…', archive: 'Archive', threads: '☰ Threads' };
 const pairs = (items) => items.flatMap((item, at) => (at % 2 ? [] : [items.slice(at, at + 2)]));
-// Making an admin has too many words for half a row: it comes last, alone.
-const rows = (items) => [...pairs(items.filter(({ key }) => key !== 'admin')), ...items.filter(({ key }) => key === 'admin').map((item) => [item])];
+// These have too many words for half a row: they come last, each alone.
+const ALONE = ['admin', 'unmute', 'mute'];
+const rows = (items) => [...pairs(items.filter(({ key }) => !ALONE.includes(key))), ...items.filter(({ key }) => ALONE.includes(key)).map((item) => [item])];
 
 function CardSheet({ of, snapshot, boxes, actions, current, members = [], onOpen, onThreads, you, close }) {
   // What opens a sheet of its own takes this one's place, for Back's sake.
@@ -31,13 +33,14 @@ function CardSheet({ of, snapshot, boxes, actions, current, members = [], onOpen
   let items;
   if (agent) {
     items = agentItems({ ...agent, agent: agentsById(snapshot.value).get(agent.id), group: current?.group, actions, onOpen, admin: adminItem({ ...agent, channel: current, members, actions }) });
+    items.push(...muteItems({ channel: of.direct, actions, what: 'your messages', onMute: () => openChannelForm('mute', { channel: of.direct, actions }) }).map((item) => (item.key === 'mute' ? { ...item, opens: true } : item)));
     items.sort((a, b) => Number(!!b.main) - Number(!!a.main));
   } else if (of.you) {
     items = operatorItems({ chat: snapshot.value?.chat, ...you, onPush: () => openPhoneSheet({ label: 'Phone push', Body: PushSettings, props: { notify: shellToast } }) });
   } else {
     items = channelCardItems({ channel, open: current?.id === channel.id, snapshot: snapshot.value, actions, onOpen, onThreads,
       onManage: (what) => openChannelForm(what, { channel, snapshot, actions }) }).flat()
-      .map((item) => (['edit', 'invite', 'spawn'].includes(item.key) ? { ...item, opens: true } : item));
+      .map((item) => (['edit', 'invite', 'spawn', 'mute'].includes(item.key) ? { ...item, opens: true } : item));
   }
   return html`<div class="phone-chat-card">
     ${agent ? html`<${Owners} snapshot=${snapshot.value} channel=${current}><${AgentDetails} agent=${agent} snapshot=${snapshot.value} boxes=${boxes} onGroup=${(group) => leave(() => actions.showInGroups({ agent_id: agent.id, groups: [group] }, group))} /><//>`
@@ -47,5 +50,6 @@ function CardSheet({ of, snapshot, boxes, actions, current, members = [], onOpen
 }
 
 export function openCardSheet(props) {
+  if (props.of.group) { openMuteSheet({ group: props.of.group }, props.actions); return; }
   openPhoneSheet({ label: cardLabel(props.of), Body: CardSheet, props });
 }

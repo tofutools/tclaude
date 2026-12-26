@@ -816,8 +816,24 @@ look at another channel, until the page is reloaded.
   it, with a few words if you like; **Mark done** beside it does it without asking. When
   somebody thinks that a thread of yours is done, its post has **Done?** with **Confirm**
   and **Not yet**, where you can say what is missing. Nothing confirms itself.
+- **Reactions** are the emojis under a post, each with how many gave it; yours are blue.
+  Click one to add yours or take it back, and point at it to see who reacted. The smiley
+  beside them, and on a post you point at, opens all emojis: search one by its name, or go
+  through them with the arrow keys and Enter. What you used lately comes first. The first
+  post of a thread shows the same ones in the channel and in the thread.
 - **Edit** and **Delete** show on a post you point at: Edit on your own posts,
   Delete on any.
+
+### Muting in the dashboard
+
+**Mute…** is in the menu of a right-click on a row of the list, and in the **⋯** at the top of a
+channel. On a phone it is in what opens when a row is held, and in the channel's **ⓘ**. A thread
+has it at its top. Choose the channel or all of its group, and for how long: 30 minutes, 1 hour,
+4 hours, until tomorrow 08:00, 1 week, a time of your own, or until you unmute it.
+
+What is muted is grey in the list with a crossed-out bell, which says until when. It is never bold
+and adds nothing to a folded group. A post that names you or asks you still gives its number
+and stands in **Waiting for you**. The same menu has **Unmute** and the other times.
 
 ### On a phone
 
@@ -829,7 +845,8 @@ the Groups tab as [on the desktop](#groups-in-the-list). **Reading along** is at
 A channel fills the screen, and a thread opens over it. **‹** goes back to the
 channel and to the list, and the phone's Back goes where you came from.
 
-- Tap a post to open its thread. Touch and hold it for the rest: copy its text or
+- Tap a post to open its thread. Touch and hold it for the rest: react to it and see who
+  has, copy its text or
   a link to it, mark it unread, mark its thread done, and edit or delete it. A
   post that is marked unread stays so until you open the channel again.
 - The field sits above the keyboard. Enter starts a new line, and **Send** sends.

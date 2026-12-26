@@ -51,7 +51,15 @@ export function createChatAPI({ fetchImpl } = {}) {
     unread: (group) => get('unread', { group }),
     leave: (channel) => requestJSON(url('members', { channel, agent: 'me' }), { method: 'DELETE', fetchImpl }),
     // With along, also the channels that the operator is not in.
-    channels: async (along = false) => (await get('channels', along ? { along: 1 } : {})).channels || [],
+    // onMutes hears of the groups and threads that are muted themselves: { groups, threads }.
+    channels: async (along = false, onMutes = () => {}) => {
+      const answer = await get('channels', along ? { along: 1 } : {});
+      onMutes({ groups: answer.muted_groups || [], threads: answer.muted_threads || [] });
+      return answer.channels || [];
+    },
+    // mute takes { channel }, { thread } or { group }, with { for } or { until }, or neither.
+    mute: (what) => send('POST', 'mutes', what),
+    unmute: (what) => requestJSON(url('mutes', what), { method: 'DELETE', fetchImpl }),
     // everything is each channel there is, archived ones too.
     everything: async () => (await get('channels', { along: 1, archived: 1 })).channels || [],
     // members are who is in a channel, [{ id, name, online }], and who is invited and has
@@ -80,6 +88,8 @@ export function createChatAPI({ fetchImpl } = {}) {
     search: (params, signal) => get('search', params, { signal }),
     // pick answers a question with options by their numbers, from 1.
     pick: ({ keepalive, ...pick }) => requestJSON('/v1/chat/posts', { method: 'POST', body: pick, keepalive, fetchImpl }),
+    // react adds the operator's reaction or takes it back, and answers the post as it is then.
+    react: async (post, emoji, on) => (await (on ? send('POST', 'reactions', { post, emoji }) : requestJSON(url('reactions', { post, emoji }), { method: 'DELETE', fetchImpl }))).post,
     // mailboxes is how much waits for the agents, or for one in detail.
     mailboxes: (agent = '') => get('mailboxes', agent ? { agent } : {}),
     // wakes tells whom such a post would reach, and stores nothing.

@@ -597,6 +597,34 @@ test('a channel is renamed, added to, archived and opened again', async ({ page 
   await expect(page.locator('.chat-group .chat-channel').filter({ hasText: 'trial-two' })).toBeVisible();
 });
 
+test('a reaction shows at once and on other pages, is found by name, and is taken back', async ({ page, context }) => {
+  await open(page, 'webshop');
+  await send(page, 'design', ['What do you think of this one?']);
+  const other = await context.newPage();
+  for (const one of [page, other]) await open(one, 'design');
+  const post = (one) => one.locator('.chat-channel-pane .chat-post').filter({ hasText: 'What do you think of this one?' });
+  const pill = (one, emoji) => post(one).locator('.chat-reaction').filter({ hasText: emoji });
+  await post(page).hover();
+  await post(page).locator('.chat-post-react').click();
+  await page.getByRole('combobox', { name: 'Search an emoji' }).fill('rocket');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.chat-emoji-popover')).toHaveCount(0);
+  for (const one of [page, other]) await expect(pill(one, '🚀')).toHaveAttribute('aria-pressed', 'true');
+  await expect(post(page).locator('.chat-edited')).toHaveCount(0);
+
+  // The thread has it on its first post, and there it is taken back.
+  await post(page).hover();
+  await post(page).getByRole('button', { name: 'Thread', exact: true }).click();
+  const first = page.locator('.chat-thread-pane .chat-first');
+  await first.locator('.chat-reaction').filter({ hasText: '🚀' }).click();
+  await expect(first.locator('.chat-reactions')).toHaveCount(0);
+  for (const one of [page, other]) await expect(pill(one, '🚀')).toHaveCount(0);
+  await page.reload();
+  await expect(post(page)).toBeVisible();
+  await expect(pill(page, '🚀')).toHaveCount(0);
+  await other.close();
+});
+
 test('a group folds here and in Groups together, also on another page, until that is switched off', async ({ page, context }) => {
   await open(page, 'webshop');
   const groups = await context.newPage();
@@ -1202,4 +1230,31 @@ test.describe('the Chat section of the Config page', () => {
     await page.reload();
     await expect(page.locator('#cfg-chat-skill-state')).toHaveText('Installed');
   });
+});
+
+test('a muted channel says until when, a muted group mutes all its channels, and both are unmuted from the same menu', async ({ page }) => {
+  const form = page.locator('#chat-mute');
+  const bell = (name) => channel(page, name).locator('.chat-muted-bell');
+  const mute = async (name, time, what = '') => {
+    await channel(page, name).click({ button: 'right' });
+    await page.locator('.chat-card').getByText('Mute…', { exact: true }).click();
+    if (what) await form.getByRole('button', { name: what }).click();
+    await form.getByRole('button', { name: time }).click();
+    await expect(form).toHaveCount(0);
+  };
+  await open(page, 'webshop');
+  await mute('releases', 'Until tomorrow 08:00');
+  await expect(bell('releases')).toHaveAttribute('title', /^Muted until tomorrow /);
+  await expect(bell('webshop')).toHaveCount(0);
+  await channel(page, 'releases').click({ button: 'right' });
+  await page.locator('.chat-card').getByText('Unmute', { exact: true }).click();
+  await expect(bell('releases')).toHaveCount(0);
+
+  await mute('webshop', 'Until I unmute it', 'All of webshop');
+  for (const name of ['webshop', 'releases']) await expect(bell(name)).toHaveAttribute('title', 'Muted with webshop until you unmute it');
+  await page.reload();
+  await expect(bell('releases')).toHaveCount(1);
+  await channel(page, 'webshop').click({ button: 'right' });
+  await page.locator('.chat-card').getByText('Unmute webshop', { exact: true }).click();
+  await expect(page.locator('.chat-muted-bell')).toHaveCount(0);
 });

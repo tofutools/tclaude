@@ -10,7 +10,8 @@ import { agentsById } from './chat-tab-agents.js';
 import { channelItems } from './chat-tab-manage.js';
 import { mailboxText } from './chat-tab-mailboxes.js';
 import { adminItem, agentItems } from './chat-tab-members.js';
-import { cardForChannel, chatLocation, isAgent, isDirect, OPERATOR, shownChannels } from './chat-tab-model.js';
+import { cardForChannel, chatLocation, directWith, GROUP_CARD, isAgent, isDirect, OPERATOR, shownChannels } from './chat-tab-model.js';
+import { muteItems } from './chat-tab-mute.js';
 import { Signs } from './chat-tab-owner.js';
 import { threadsItem } from './chat-tab-threads.js';
 import { contextFigure, ContextMeter } from './context-meter.js';
@@ -24,13 +25,15 @@ import { Button, Menu, MenuItem, MenuSep } from './ui-components.js';
 
 const html = htm.bind(h);
 
-// cardOf is whose card an element opens: { agent: { id, name } }, { channel } or
-// { you: true }, or null.
+// cardOf is whose card an element opens: { agent: { id, name }, direct } with the operator's
+// direct message with it, { channel }, { you: true }, or { group } for a row that has only a
+// group; or null.
 export function cardOf(element, channels) {
   const { card: id, cardName: name } = element?.dataset || {};
   if (!id) return null;
-  if (isAgent(id)) return { agent: { id, name } };
+  if (isAgent(id)) return { agent: { id, name }, direct: channels.find((entry) => directWith(entry.address) === id && !entry.along) };
   if (id === OPERATOR) return { you: true };
+  if (id.startsWith(GROUP_CARD)) return { group: id.slice(GROUP_CARD.length) };
   const channel = channels.find((entry) => entry.id === id) || shownChannels.get(id);
   return channel ? { channel } : null;
 }
@@ -39,7 +42,7 @@ export const cardLabel = (of) => `About ${of.you ? 'you' : (of.agent || of.chann
 
 export function cardOfChannel(channel) {
   const id = cardForChannel(channel)['data-card'];
-  return isAgent(id) ? { agent: { id, name: channel.name } } : { channel };
+  return isAgent(id) ? { agent: { id, name: channel.name }, direct: channel } : { channel };
 }
 
 const marked = () => !!globalThis.getSelection?.()?.toString();
@@ -49,12 +52,14 @@ const markedAt = (element) => {
   return !selection.rangeCount || selection.getRangeAt(0).intersectsNode(element);
 };
 
+// under is the place below an element, for placeFor.
+export const under = (element) => { const box = element.getBoundingClientRect(); return { x: box.left, y: box.bottom + 4, above: box.top - 4 }; };
+
 // cardEvents are the handlers for what holds all of the chat. open(element, { x, y }) says
 // whether there is a card. Text that was marked before the press keeps the browser's own
 // menu; a Mac marks the word under the pointer with the right-click itself.
 export function cardEvents(open) {
   const clicked = (event) => event.target.closest?.('[data-card-click]');
-  const under = (element) => { const box = element.getBoundingClientRect(); return { x: box.left, y: box.bottom + 4, above: box.top - 4 }; };
   let before = null;
   return {
     onPointerDown: (event) => { before = markedAt(event.target); },
@@ -149,6 +154,13 @@ export function channelCardItems({ channel, open, snapshot, actions, onOpen, onT
 
 const EDGE = 8;
 
+// placeFor is where a popover goes: below `at`, or above it, or as far down as it fits.
+export function placeFor({ offsetWidth: width, offsetHeight: height }, at) {
+  const { innerWidth, innerHeight } = globalThis;
+  const top = at.y + height <= innerHeight - EDGE ? at.y : at.above - height >= EDGE ? at.above - height : Math.max(EDGE, innerHeight - EDGE - height);
+  return { left: Math.max(EDGE, Math.min(at.x, innerWidth - EDGE - width)), top };
+}
+
 // gearOf is what Groups' ⚙ menu is told of an agent: the row of the channel's group when it
 // is in that, else of its only group. In several, it can be made an owner of each.
 export function gearOf(snapshot, id, channelGroup = '') {
@@ -192,12 +204,7 @@ function CardBody({ of, at, from, snapshot, boxes, actions, current, onClose, on
   const root = useRef(null);
   const [place, setPlace] = useState(null);
   const [had] = useState(() => globalThis.document.activeElement);
-  useLayoutEffect(() => {
-    const { offsetWidth: width, offsetHeight: height } = root.current;
-    const { innerWidth, innerHeight } = globalThis;
-    const top = at.y + height <= innerHeight - EDGE ? at.y : at.above - height >= EDGE ? at.above - height : Math.max(EDGE, innerHeight - EDGE - height);
-    setPlace({ left: Math.max(EDGE, Math.min(at.x, innerWidth - EDGE - width)), top });
-  }, []);
+  useLayoutEffect(() => { setPlace(placeFor(root.current, at)); }, []);
   // Not before it is placed: what is hidden takes no focus.
   useEffect(() => { if (place) root.current.focus({ preventScroll: true }); }, [!!place]);
   const interactions = useGroupsInteractions();
@@ -216,6 +223,7 @@ function CardBody({ of, at, from, snapshot, boxes, actions, current, onClose, on
   const act = (item) => () => { close(); void item.run(); };
   const onGroup = (group) => { close(); void (of.agent ? actions.showInGroups({ agent_id: of.agent.id, groups: [group] }, group) : actions.showGroup(group)); };
   const items = of.agent ? agentItems({ ...of.agent, agent: agentsById(snapshot).get(of.agent.id), group: current?.group, actions, onOpen, admin: adminItem({ ...of.agent, channel: current, members, actions }), onTakeOut }) : [];
+  if (of.agent) items.push(...muteItems({ channel: of.direct, actions, what: 'your messages', onMute: () => onManage('mute') }));
   const gear = of.agent && gearOf(snapshot, of.agent.id, current?.group);
   const main = items.find((item) => item.main);
   const parts = of.agent ? [items.filter((item) => item !== main)] : of.you ? [operatorItems({ chat: snapshot?.chat, ...you })] : channelCardItems({ channel: of.channel, open: current?.id === of.channel.id, snapshot, actions, onOpen, onThreads, onManage });

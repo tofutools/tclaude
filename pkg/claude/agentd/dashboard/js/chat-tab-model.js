@@ -92,6 +92,8 @@ export function cardFor(id, name, { click = false } = {}) {
   return { 'data-card': id, 'data-card-name': name, ...(click ? { 'data-card-click': '' } : {}) };
 }
 export const nameCard = (id, name) => (isAgent(id) || id === OPERATOR ? { ...cardFor(id, name, { click: true }), role: 'button', tabIndex: 0 } : {});
+// A group that has no channel to open: what holds its row is muted from there.
+export const GROUP_CARD = 'group:';
 // A direct message with one agent has the agent's card.
 // shownChannels are those that something on the page was made for: an archived one, or one
 // of a search hit, is in no list of the page.
@@ -201,7 +203,7 @@ export function firstChannel(channels, last = '') {
   return (rows.find((channel) => channel.last_seq > 0) || rows[0])?.id || '';
 }
 
-const newest = (post) => Math.max(post.version || 0, post.state?.version || 0);
+export const newest = (post) => Math.max(post.version || 0, post.state?.version || 0);
 
 // takePosts puts posts that were read into the ones that are shown, by id, the
 // older of two readings losing. `from` is the number that the shown posts begin

@@ -7,6 +7,7 @@ import { createPicks } from './chat-tab-choices.js';
 import { createDrafts } from './chat-tab-drafts.js';
 import { directWith, isDirect, peopleOf } from './chat-tab-model.js';
 import { createMailboxes, mailboxText, useMailboxes } from './chat-tab-mailboxes.js';
+import { createReactions } from './chat-tab-reactions.js';
 import { createOffline } from './chat-tab-offline.js';
 import { groupMembers } from './message-access-dialog-model.js';
 
@@ -19,6 +20,7 @@ export function useChatWriting({ state, snapshot, actions, drafts: own = null, n
   const absent = useMemo(() => (actions.absent ? createAbsent({ run: actions.absent(() => state.channel.peek()), place: () => placeOf(state.channel.peek()) }) : null), []);
   const mailboxes = useMemo(() => (actions.mailboxes ? createMailboxes({ mailboxes: actions.mailboxes }) : null), []);
   const picks = useMemo(() => (actions.pick ? createPicks({ pick: actions.pick, notify: actions.notify }) : null), []);
+  const reactions = useMemo(() => (actions.react ? createReactions({ react: actions.react, notify: actions.notify }) : null), []);
   // Whoever leaves the page has picked.
   useEffect(() => {
     if (!picks) return undefined;
@@ -47,5 +49,5 @@ export function useChatWriting({ state, snapshot, actions, drafts: own = null, n
   const members = (isDirect(opened) ? [other].filter(Boolean) : groupMembers(snapshot.value, opened?.group))
     .map((member) => ({ ...member, note: mailboxText(boxes.by[member.agent_id], boxes.limit) }));
   useEffect(() => { offline?.seen(online); });
-  return { opened, online, boxes, writing: { actions, drafts, picks, absent, offline, online, shown: state.shown.value, mailbox, limit: boxes.limit, last: mailbox?.last, members, people: peopleOf(members) } };
+  return { opened, online, boxes, writing: { actions, drafts, picks, reactions, absent, offline, online, shown: state.shown.value, mailbox, limit: boxes.limit, last: mailbox?.last, members, people: peopleOf(members) } };
 }
