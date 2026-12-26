@@ -270,11 +270,17 @@ awb_ready_dispatches.workspace
 browser_notifications.body
 browser_notifications.session_id
 browser_notifications.title
+chat_admins.added_by
+chat_admins.channel_id
+chat_admins.participant
 chat_channels.created_by
 chat_channels.group_name
 chat_channels.id
 chat_channels.kind
 chat_channels.name
+chat_invitations.channel_id
+chat_invitations.invited_by
+chat_invitations.participant
 chat_members.added_by
 chat_members.channel_id
 chat_members.participant

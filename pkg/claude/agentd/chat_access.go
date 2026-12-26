@@ -211,16 +211,17 @@ func requireChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, c *d
 }
 
 // requireChatManage gates a change of a channel that the caller can read.
-// Whoever made it may change it, for as long as they can post in it.
+// Its admins may, for as long as they are in it and can post in it.
 func requireChatManage(w http.ResponseWriter, r *http.Request, by chatCaller, c *db.ChatChannel) bool {
 	if by.operator() {
 		return true
 	}
 	clearAuthorizedPermission(r)
-	if c.CreatedBy == by.ID && !chatDenied(r, by, PermChatChannelsManage, chatContext(c)) && !chatDenied(r, by, PermChatPost, chatContext(c)) {
-		if ok, err := chatHolds(r, by, PermChatPost, c); err == nil && ok {
-			return true
-		}
+	if is, err := chatIsAdmin(r, by, c); err != nil {
+		writeChatError(w, err)
+		return false
+	} else if is {
+		return true
 	}
 	if c.Private && !chatGrantNames(r, by, PermChatChannelsManage, c) {
 		if is, err := chatIsIn(by, c); err != nil || !is {

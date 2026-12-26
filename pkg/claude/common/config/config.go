@@ -263,6 +263,20 @@ type ChatConfig struct {
 	// MaxChannels is how many active channels a group may have besides its
 	// main one; 0 or unset means DefaultChatMaxChannels.
 	MaxChannels int `json:"max_channels,omitempty"`
+	// MaxChannelsPerAgent is how many active channels an agent may have made that has the
+	// right by its group and by no grant; 0 is none, unset DefaultChatMaxChannelsPerAgent.
+	MaxChannelsPerAgent *int `json:"max_channels_per_agent,omitempty"`
+}
+
+// DefaultChatMaxChannelsPerAgent is chat.max_channels_per_agent's default.
+const DefaultChatMaxChannelsPerAgent = 5
+
+// ChatMaxChannelsPerAgent is the resolved chat.max_channels_per_agent.
+func (c *Config) ChatMaxChannelsPerAgent() int {
+	if c == nil || c.Chat == nil || c.Chat.MaxChannelsPerAgent == nil || *c.Chat.MaxChannelsPerAgent < 0 {
+		return DefaultChatMaxChannelsPerAgent
+	}
+	return *c.Chat.MaxChannelsPerAgent
 }
 
 // DefaultChatMaxChannels is chat.max_channels's default.

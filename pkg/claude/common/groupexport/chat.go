@@ -28,12 +28,14 @@ type ChatLeftOut struct {
 
 // ChatChannel is an open channel. The group's main one has no name.
 type ChatChannel struct {
-	ID         string `json:"id"`
-	Name       string `json:"name,omitempty"`
-	Descr      string `json:"descr,omitempty"`
-	CreatedBy  string `json:"created_by,omitempty"`
-	CreatedAt  string `json:"created_at"`
-	ArchivedAt string `json:"archived_at,omitempty"`
+	ID        string `json:"id"`
+	Name      string `json:"name,omitempty"`
+	Descr     string `json:"descr,omitempty"`
+	CreatedBy string `json:"created_by,omitempty"`
+	// Admins is null in a file from before channels had any: then it is who made it.
+	Admins     []string `json:"admins"`
+	CreatedAt  string   `json:"created_at"`
+	ArchivedAt string   `json:"archived_at,omitempty"`
 	// Posts are in the order they were written, answers included.
 	Posts []ChatPost `json:"posts"`
 }
@@ -42,15 +44,17 @@ type ChatChannel struct {
 type ChatPost struct {
 	ID string `json:"id"`
 	// Root is the first post of the thread that an answer is in.
-	Root       string          `json:"root,omitempty"`
-	Author     string          `json:"author"`
-	AuthorName string          `json:"author_name,omitempty"`
-	Body       string          `json:"body"`
-	Source     string          `json:"source,omitempty"`
-	Asks       string          `json:"asks,omitempty"`
-	Choices    json.RawMessage `json:"choices,omitempty"`
-	Pick       json.RawMessage `json:"pick,omitempty"`
-	Mentions   []ChatMention   `json:"mentions,omitempty"`
+	Root       string `json:"root,omitempty"`
+	Author     string `json:"author"`
+	AuthorName string `json:"author_name,omitempty"`
+	// Title is the subject of an answer by `agent reply --subject`.
+	Title    string          `json:"title,omitempty"`
+	Body     string          `json:"body"`
+	Source   string          `json:"source,omitempty"`
+	Asks     string          `json:"asks,omitempty"`
+	Choices  json.RawMessage `json:"choices,omitempty"`
+	Pick     json.RawMessage `json:"pick,omitempty"`
+	Mentions []ChatMention   `json:"mentions,omitempty"`
 	// Files are those that it had, which are not in the file.
 	Files     []ChatFile `json:"files,omitempty"`
 	CreatedAt string     `json:"created_at"`

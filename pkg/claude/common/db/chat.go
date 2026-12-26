@@ -96,6 +96,8 @@ type ChatChannel struct {
 	LastSeq int64
 	// Version goes up with every change in the channel.
 	Version int64
+	// MembersVersion goes up when somebody comes, goes or changes standing in the channel.
+	MembersVersion int64
 }
 
 // GroupDeleted reports whether the channel is what is left of a deleted group.
@@ -174,14 +176,14 @@ func IsChatPostID(s string) bool { return isChatID(s, "po_") }
 
 const chatChannelSelect = `SELECT c.id, c.kind, COALESCE(c.group_id, 0), COALESCE(g.name, c.group_name), COALESCE(c.former_group_id, 0),
 	g.archived_at IS NOT NULL, CASE c.kind WHEN 'main' THEN COALESCE(g.name, c.group_name) ELSE c.name END,
-	c.descr, c.private, c.created_by, c.created_at, c.archived_at, c.last_seq, c.version
+	c.descr, c.private, c.created_by, c.created_at, c.archived_at, c.last_seq, c.version, c.members_version
 	FROM chat_channels c LEFT JOIN agent_groups g ON g.id = c.group_id`
 
 func scanChatChannel(s rowScanner) (*ChatChannel, error) {
 	var c ChatChannel
 	var created, archived dbTimestamp
 	if err := s.Scan(&c.ID, &c.Kind, &c.GroupID, &c.GroupName, &c.FormerGroupID, &c.GroupArchived, &c.Name,
-		&c.Descr, &c.Private, &c.CreatedBy, &created, &archived, &c.LastSeq, &c.Version); err != nil {
+		&c.Descr, &c.Private, &c.CreatedBy, &created, &archived, &c.LastSeq, &c.Version, &c.MembersVersion); err != nil {
 		return nil, err
 	}
 	c.CreatedAt, c.ArchivedAt = created.Time(), archived.Time()
@@ -270,10 +272,13 @@ type NewChatChannel struct {
 	// Limit is how many active channels the group may have, this one
 	// included and its main channel not; 0 for no limit.
 	Limit int
+	// OwnLimit is how many active channels CreatedBy may have made, this one included;
+	// nil for no limit.
+	OwnLimit *int
 }
 
-// CreateChatChannel makes a channel. The creator of a private one is its
-// first member.
+// CreateChatChannel makes a channel. An agent that makes one is in it, and its first
+// admin.
 func CreateChatChannel(in NewChatChannel) (*ChatChannel, error) {
 	name, err := NormalizeChatChannelName(in.Name)
 	if err != nil {
@@ -301,14 +306,23 @@ func CreateChatChannel(in NewChatChannel) (*ChatChannel, error) {
 		if err := chatNameFreeTx(tx, in.GroupID, groupName, name, in.Limit); err != nil {
 			return err
 		}
+		if err := chatOwnLimitTx(tx, in.CreatedBy, in.OwnLimit); err != nil {
+			return err
+		}
 		id := newChatID("ch_")
 		if _, err := tx.Exec(`INSERT INTO chat_channels (id, kind, group_id, name, descr, private, created_by, created_at)
 			VALUES (?, 'topic', ?, ?, ?, ?, ?, ?)`, id, in.GroupID, name, in.Descr, in.Private, in.CreatedBy, dbTime(now)); err != nil {
 			return err
 		}
-		if in.Private {
+		if in.Private || in.Guest {
 			if _, err := tx.Exec(`INSERT INTO chat_members (channel_id, participant, added_by, added_at, guest) VALUES (?, ?, ?, ?, ?)`,
 				id, in.CreatedBy, in.CreatedBy, dbTime(now), in.Guest); err != nil {
+				return err
+			}
+		}
+		if in.CreatedBy != ChatOperator {
+			if _, err := tx.Exec(`INSERT INTO chat_admins (channel_id, participant, added_by, added_at) VALUES (?, ?, ?, ?)`,
+				id, in.CreatedBy, in.CreatedBy, dbTime(now)); err != nil {
 				return err
 			}
 		}
@@ -340,8 +354,9 @@ func chatNameFreeTx(tx *sql.Tx, groupID int64, groupName, name string, limit int
 }
 
 // SetChatChannelArchived archives a channel, or brings it back, which counts
-// against limit as a new one does. A main channel follows its group instead.
-func SetChatChannelArchived(id string, archived bool, limit int) (*ChatChannel, error) {
+// against limit as a new one does, and against ownLimit (NewChatChannel.OwnLimit). A main
+// channel follows its group instead.
+func SetChatChannelArchived(id string, archived bool, limit int, ownLimit *int) (*ChatChannel, error) {
 	var out *ChatChannel
 	err := withChatTx(func(tx *sql.Tx, now time.Time) error {
 		c, err := getChatChannel(tx, `c.id = ?`, id)
@@ -361,6 +376,8 @@ func SetChatChannelArchived(id string, archived bool, limit int) (*ChatChannel, 
 		if archived {
 			at = dbTime(now)
 		} else if err := chatNameFreeTx(tx, c.GroupID, c.GroupName, c.Name, limit); err != nil {
+			return err
+		} else if err := chatOwnLimitTx(tx, c.CreatedBy, ownLimit); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(`UPDATE chat_channels SET archived_at = ?, version = version + 1 WHERE id = ?`, at, id); err != nil {

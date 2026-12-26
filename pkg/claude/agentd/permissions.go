@@ -829,7 +829,7 @@ var permissionRegistry = []PermSlug{
 	},
 	{
 		Slug: PermChatChannelsManage, ScopeDims: []ScopeDim{ScopeDimGroup, ScopeDimChannel}, OwnerImplied: true,
-		Description: "Rename, describe, archive and unarchive a group's channels (tclaude agent chat channels edit/archive/unarchive). Also takes members out, and invites an agent from outside the group. Whoever made a channel can do so with that one while they can post in it. A private channel also takes being a member of it. Scoped like chat.read. Conferred by ownership of the group, not by membership; never default-granted. Needs features.chat.",
+		Description: "Rename, describe, archive and unarchive a group's channels (tclaude agent chat channels edit/archive/unarchive). Also adds agents to one, invites them and takes them out, and makes and unmakes its admins. An admin of a channel can do all this in that one while they are in it and can post there; whoever makes a channel is its first admin. A private channel also takes being a member of it. Scoped like chat.read. Conferred by ownership of the group, not by membership; never default-granted. Needs features.chat.",
 	},
 	{
 		Slug: PermChatMentionAll, ScopeDims: []ScopeDim{ScopeDimGroup, ScopeDimChannel}, OwnerImplied: true,
