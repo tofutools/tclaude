@@ -938,7 +938,7 @@ Write in the field at the bottom of a channel or a thread. **Enter** sends and
 look at another channel, until the page is reloaded.
 
 The field draws your text as the post will be, while you type. (On the phone it is a plain
-field.) What is sent is the Markdown that you typed.
+field, unless you turn on **Formatting while you type, on the phone too** in Config → Chat.) What is sent is the Markdown that you typed.
 
 - **Code**: ``` at the start of a line opens a box. Enter is a new line in it. Type ``` at the
   end of a line, or press Enter twice on an empty last line or the arrow down, to go on below

@@ -289,6 +289,37 @@ test('a block of code, a list and a quote are drawn while one writes, and sent a
   await written(box).toBe('');
 });
 
+test('the phone has a plain field, and the one that draws when that is switched on', async ({ browser }) => {
+  const { defaultBrowserType: _, ...iphone } = devices['iPhone 13'];
+  const context = await browser.newContext(iphone);
+  const phone = await context.newPage();
+  let on = false;
+  await phone.route('**/api/snapshot*', async (route) => {
+    const answer = await route.fetch();
+    const json = await answer.json().catch(() => null);
+    if (!json?.chat) { await route.fulfill({ response: answer }); return; }
+    await route.fulfill({ response: answer, json: { ...json, chat: { ...json.chat, format_on_phone: on } } });
+  });
+  const { channels } = await (await context.request.get('/v1/chat/channels')).json();
+  const { id } = channels.find((entry) => entry.address === 'ch:webshop/design');
+  await phone.goto(`/chat/${id}`);
+  await expect(phone.locator('.chat-composer textarea')).toBeVisible();
+  on = true;
+  const box = phone.locator('.chat-composer .cm-content');
+  await expect(box).toBeVisible();
+  await box.tap();
+  await phone.keyboard.type('Swans:');
+  await phone.keyboard.press('Enter');
+  await phone.keyboard.type('- one');
+  await phone.keyboard.press('Enter');
+  await phone.keyboard.type('two');
+  await expect(box.locator('.chat-ed-bullet')).toHaveCount(2);
+  await written(box).toBe('Swans:\n- one\n- two');
+  await phone.getByRole('button', { name: 'Send', exact: true }).tap();
+  await expect(phone.locator('.chat-post').filter({ hasText: 'Swans:' }).locator('li')).toHaveText(['one', 'two']);
+  await context.close();
+});
+
 test('asking somebody, answering in the thread, and marking it done', async ({ page }) => {
   await open(page, 'design');
   await field(page).fill('Which blue for the button?');
