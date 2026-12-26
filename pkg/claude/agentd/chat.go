@@ -89,15 +89,24 @@ type chatChannelJSON struct {
 }
 
 func chatChannelView(c *db.ChatChannel, by chatCaller) chatChannelJSON {
+	var members []db.ChatMember
+	if c.Kind == db.ChatDirect {
+		// A failed read leaves the id, which is an address too.
+		members, _ = db.ListChatMembers(c.ID)
+	}
+	return chatChannelViewWith(c, by, members, chatParticipantName)
+}
+
+// chatChannelViewWith is chatChannelView with a direct channel's members, and what
+// gives their names, for a list of many.
+func chatChannelViewWith(c *db.ChatChannel, by chatCaller, members []db.ChatMember, name func(id string) string) chatChannelJSON {
 	out := chatChannelJSON{ID: c.ID, Address: chatAddress(c), Kind: c.Kind, Group: c.GroupName, Name: c.Name, Descr: c.Descr,
 		Private: c.Private, ReadOnly: c.ReadOnly(), ArchivedAt: rfc3339(c.ArchivedAt), GroupDeleted: c.GroupDeleted(),
 		CreatedBy: c.CreatedBy, CreatedAt: rfc3339(c.CreatedAt), LastSeq: c.LastSeq, Version: c.Version}
 	if c.Kind != db.ChatDirect {
 		return out
 	}
-	// A failed read leaves the id, which is an address too.
-	members, _ := db.ListChatMembers(c.ID)
-	out.Name = chatDirectName(members, by)
+	out.Name = chatDirectName(members, by, name)
 	if other := chatOther(members, by.ID); other != "" {
 		out.Address = "dm:" + other
 	}
@@ -278,12 +287,28 @@ func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 			writeChatError(w, err)
 			return
 		}
+		whose := by.ID
+		if along {
+			whose = ""
+		}
+		members, err := db.ListChatDirectMembers(whose)
+		if err != nil {
+			writeChatError(w, err)
+			return
+		}
+		names := map[string]string{}
+		nameOf := func(id string) string {
+			if _, ok := names[id]; !ok {
+				names[id] = chatParticipantName(id)
+			}
+			return names[id]
+		}
 		for _, c := range direct {
 			if ok, err := chatReads(r, by, c); err != nil {
 				writeChatError(w, err)
 				return
 			} else if ok {
-				out = append(out, chatChannelView(c, by))
+				out = append(out, chatChannelViewWith(c, by, members[c.ID], nameOf))
 			}
 		}
 	}

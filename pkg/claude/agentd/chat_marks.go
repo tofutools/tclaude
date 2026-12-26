@@ -56,7 +56,7 @@ func (c *chatNewsCache) read() chatNewsJSON {
 	// Both before the counts, and the marks before the versions: what changes
 	// meanwhile is counted the next time.
 	marks := db.ChatReadChanges()
-	versions, err := db.ChatVersions()
+	versions, err := db.ChatOperatorVersions()
 	if err == nil && c.known && c.marks == marks && maps.Equal(c.versions, versions) {
 		return c.news
 	}

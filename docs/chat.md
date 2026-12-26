@@ -159,6 +159,8 @@ operator's own also marks what is above it in that channel or thread as read.
 `tclaude agent chat unread` lists what is new for an agent. For an agent, `chat history`
 and `chat thread` mark as read what they showed, the newest page everything above it
 too. A page that goes back (`--before`) marks nothing.
+What an agent has read as mail, in its terminal or with `tclaude agent inbox read`, is
+not new for it in the chat either; the posts around it in a group's channel still are.
 
 ## Who is told
 
