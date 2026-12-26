@@ -6,7 +6,7 @@
 import { Component, h } from 'preact';
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
-import { authorLook, authorName, cardFor, clockTime, dayLabel, firstNew, mentionParts, nameCard, noticeSources, OPERATOR, postNotes, postShort, threadStatus, timeline, unreadOf, waitsForYou, wordsOf } from './chat-tab-model.js';
+import { authorLook, authorName, cardFor, clockTime, dayLabel, firstNew, mentionParts, nameCard, noticeSources, OPERATOR, postNotes, postShort, threadStatus, timeline, unreadOf, waitsForYou, withOpen, wordsOf } from './chat-tab-model.js';
 import { ChannelNames } from './chat-tab-names.js';
 import { Signs } from './chat-tab-owner.js';
 import { nothingIn, useRefusal } from './chat-tab-nothing.js';
@@ -15,7 +15,7 @@ import { postText } from './chat-tab-drafts.js';
 import { Choices } from './chat-tab-choices.js';
 import { ReactIcon, Reactions } from './chat-tab-reactions.js';
 import { PostFiles, PostLinks } from './chat-tab-files.js';
-import { DoneRun, FoldButton, FoldedPost, foldRuns, unfold, useChanging, useFold } from './chat-tab-folds.js';
+import { DoneRun, FoldButton, FoldedPost, foldRuns, openRunFor, unfold, useChanging, useFold } from './chat-tab-folds.js';
 import { asked, postEntries } from './chat-tab-post-menu.js';
 import { Proposed } from './chat-tab-propose.js';
 import { CodeBlock } from './chat-tab-code.js';
@@ -255,15 +255,6 @@ const DAY_BELOW_TOP = 40;
 // and there can be many: the button gets the rest.
 const FILL_PAGES = 5;
 
-// PostList scrolls, and keeps its place: reading along, it follows new posts;
-// anywhere else the post at the top of the view stays where it is, whatever is
-// added above or below it or changes height. `since` is the day that is said
-// already, by the first post above the replies. endRef receives what goes to the
-// end, for the field below. A line marks what is new (fresh, see
-// firstNew), and a button goes to it while it is further up; with fromNew the list
-// begins there. focus is a post, { post }, that it begins at instead and marks; the
-// feed can then be a window that ends before the newest post, and grows at the bottom.
-// here() says whether somebody is at the page: else a line in view was not seen.
 // Anchor is what a thread is about, while its first post is out of view.
 function Anchor({ post, shown, domRef, onClick }) {
   const { text, more } = useMemo(() => postShort(post), [post]);
@@ -273,8 +264,22 @@ function Anchor({ post, shown, domRef, onClick }) {
   </button>`;
 }
 
-export function PostList({ feed, label, since = '', before = null, empty = null, onThread = null, openThread = '', writing = null, endRef = null, fresh = null, fromNew = false, news = null, focus = null, here = () => true, anchor = null }) {
+// PostList scrolls, and keeps its place: reading along, it follows new posts;
+// anywhere else the post at the top of the view stays where it is, whatever is
+// added above or below it or changes height. `since` is the day that is said
+// already, by the first post above the replies. endRef receives what goes to the
+// end, for the field below. A line marks what is new (fresh, see
+// firstNew), and a button goes to it while it is further up; with fromNew the list
+// begins there. focus is a post, { post }, that it begins at instead and marks; the
+// feed can then be a window that ends before the newest post, and grows at the bottom.
+// here() says whether somebody is at the page: else a line in view was not seen.
+// openPost is the first post of openThread: it shows although a filter hides it, and is
+// scrolled to when it is out of view.
+export function PostList({ feed, label, since = '', before = null, empty = null, onThread = null, openThread = '', openPost = null, writing = null, endRef = null, fresh = null, fromNew = false, news = null, focus = null, here = () => true, anchor = null }) {
   const { posts, older, loadingOlder, phase, newer: windowed } = feed.view.value;
+  const open = openPost?.id === openThread ? openPost : null;
+  const shown = useMemo(() => withOpen(posts, open, { older, newer: windowed }), [posts, open, older, windowed]);
+  const isThere = !!openThread && shown.some(({ id }) => id === openThread);
   const boxRef = useRef(null);
   const place = useRef({ atEnd: true, id: '', top: 0, at: 0 });
   // The thread's first post in short, over the answers once it is scrolled away. It is
@@ -370,7 +375,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     if (atEnd) setNewer(false);
     // The post above a thread's answers is none of the feed's.
     const { posts: all } = feed.view.peek();
-    const its = !atEnd && !dayLine && first && (all.find((post) => post.id === first.dataset.post) || all[0]);
+    const its = !atEnd && !dayLine && first && ([...all, open].find((post) => post?.id === first.dataset.post) || all[0]);
     setDay(its ? localDay(its.created_at) : '');
     noteLine();
     noteAnchor();
@@ -439,7 +444,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     if (lastSeq > seen.current && seen.current && !place.current.atEnd && !wasWindowed.current) setNewer(true);
     seen.current = lastSeq;
     wasWindowed.current = windowed;
-  }, [posts]);
+  }, [shown]);
   useLayoutEffect(() => { lineSeen.current = false; goingToLine.current = false; setLineAbove(false); }, [fresh]);
   useLayoutEffect(() => {
     const begin = !begun.current && !!fresh;
@@ -447,6 +452,21 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     if (goingToLine.current || begin) toLine();
     else noteLine();
   }, [posts, fresh]);
+  useLayoutEffect(() => (onThread ? openRunFor(openThread) : undefined), [openThread]);
+  // Opened from elsewhere, or behind a filter: a thread's post is out of view then.
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    if (!isThere || !onThread || focus || !box?.clientHeight) return;
+    const view = box.getBoundingClientRect();
+    const row = [...rowsOf(box, openThread)].at(-1)?.getBoundingClientRect();
+    if (!row || (row.bottom > view.top && row.top < view.bottom)) return;
+    stopGoing();
+    begun.current = true;
+    atPost.current = openThread;
+    atDay.current = false;
+    place.current.atEnd = false;
+    keep();
+  }, [openThread, isThere]);
   const toLineShows = hidden || lineAbove;
   // Text is laid out and pictures arrive after the row is there.
   useLayoutEffect(() => {
@@ -467,7 +487,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
 
   const steady = useSteady(onThread, writing);
   const marked = hidden ? null : fresh;
-  const items = useMemo(() => timeline(posts, { since, fresh: marked }), [posts, since, marked, new Date().toDateString()]);
+  const items = useMemo(() => timeline(shown, { since, fresh: marked }), [shown, since, marked, new Date().toDateString()]);
   // In a channel only: a thread's answers are not done by themselves.
   // Under a filter posts can follow each other here that do not in the channel: each has its line.
   const filtered = !!useContext(FilterContext)?.item;
@@ -482,7 +502,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
         ${before}
         ${older && html`<div class="chat-older">${loadingOlder ? 'Loading older posts…'
           : html`<${Button} size="sm" onClick=${() => feed.loadOlder()}>Older posts<//>`}</div>`}
-        ${phase === 'ready' && !posts.length && empty}
+        ${phase === 'ready' && !shown.length && empty}
         ${rows.map((item) => {
           if (item.kind === 'done') return html`<${DoneRun} key=${item.key} posts=${item.posts} open=${item.open} news=${news} />`;
           if (item.kind === 'day') return html`<div class="chat-day" key=${item.key} role="separator"><span>${item.label}</span></div>`;
