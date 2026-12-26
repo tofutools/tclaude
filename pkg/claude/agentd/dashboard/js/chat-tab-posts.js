@@ -242,6 +242,20 @@ const rowsOf = (box, id) => {
   return rows.length ? rows : box.querySelectorAll(`[data-posts~=${JSON.stringify(id)}]`); // in a run of done ones
 };
 
+const isInView = (box, id) => {
+  const row = box?.clientHeight && box.querySelector(`article[data-post=${JSON.stringify(id)}]`)?.getBoundingClientRect();
+  const view = row && box.getBoundingClientRect();
+  return !!row && row.bottom > view.top && row.top < view.bottom;
+};
+// useOpening is { inView, done } of the thread that is open: whether its post was in view in
+// the channel as it was opened, and whether the channel has gone to it. It is for what draws
+// both, as the channel gets narrower before its list is drawn.
+export function useOpening(thread) {
+  const its = useRef({ thread: '' });
+  if (its.current.thread !== thread) its.current = { thread, inView: !!thread && isInView(globalThis.document.querySelector('.chat-channel-pane .chat-scroll'), thread), done: false };
+  return its.current;
+}
+
 // Within this many pixels of the end counts as reading along.
 const AT_END = 40;
 // How near the top older posts are fetched.
@@ -275,8 +289,9 @@ function Anchor({ post, shown, domRef, onClick }) {
 // feed can then be a window that ends before the newest post, and grows at the bottom.
 // here() says whether somebody is at the page: else a line in view was not seen.
 // openPost is the first post of openThread: it shows although a filter hides it, and is
-// scrolled to when it is out of view.
-export function PostList({ feed, label, since = '', before = null, empty = null, onThread = null, openThread = '', openPost = null, writing = null, endRef = null, fresh = null, fromNew = false, news = null, focus = null, here = () => true, anchor = null }) {
+// scrolled to when it is out of view. opening (useOpening) outlives the list, which
+// begins anew with another filter.
+export function PostList({ feed, label, since = '', before = null, empty = null, onThread = null, openThread = '', openPost = null, opening = null, writing = null, endRef = null, fresh = null, fromNew = false, news = null, focus = null, here = () => true, anchor = null }) {
   const { posts, older, loadingOlder, phase, newer: windowed } = feed.view.value;
   const open = openPost?.id === openThread ? openPost : null;
   const shown = useMemo(() => withOpen(posts, open, { older, newer: windowed }), [posts, open, older, windowed]);
@@ -455,24 +470,6 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     else noteLine();
   }, [posts, fresh]);
   useLayoutEffect(() => (onThread ? openRunFor(openThread) : undefined), [openThread]);
-  // Opened from elsewhere, or behind a filter: a thread's post is out of view then. This is
-  // for the opening only: when a page with it is loaded later, somebody is reading there.
-  const cameTo = useRef('');
-  useLayoutEffect(() => {
-    if (cameTo.current === openThread || (openThread && !isThere && !open)) return;
-    cameTo.current = openThread;
-    const box = boxRef.current;
-    if (!isThere || !onThread || focus || !box?.clientHeight) return;
-    const view = box.getBoundingClientRect();
-    const row = [...rowsOf(box, openThread)].at(-1)?.getBoundingClientRect();
-    if (!row || (row.bottom > view.top && row.top < view.bottom)) return;
-    stopGoing();
-    begun.current = true;
-    atPost.current = openThread;
-    atDay.current = false;
-    place.current.atEnd = false;
-    keep();
-  }, [openThread, isThere, !!open]);
   const toLineShows = hidden || lineAbove;
   // Text is laid out and pictures arrive after the row is there.
   useLayoutEffect(() => {
@@ -498,6 +495,24 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   // Under a filter posts can follow each other here that do not in the channel: each has its line.
   const filtered = !!useContext(FilterContext)?.item;
   const rows = onThread && !filtered ? foldRuns(items, { found: focus?.post }) : items;
+  // Opened from elsewhere, or behind a filter: a thread's post is out of view then. This is
+  // for the opening only: when a page with it is loaded later, somebody is reading there.
+  // In a run it waits until that is open.
+  const folded = rows.some((item) => item.kind === 'done' && !item.open && item.posts.some(({ id }) => id === openThread));
+  useLayoutEffect(() => {
+    if (!opening || opening.done || (openThread && !isThere && !open) || folded) return;
+    opening.done = true;
+    if (!isThere || !onThread || focus || !boxRef.current?.clientHeight) return;
+    // The thread made the channel narrower: first all is where it was.
+    keep();
+    if (isInView(boxRef.current, openThread) || (place.current.atEnd && opening.inView)) return;
+    stopGoing();
+    begun.current = true;
+    atPost.current = openThread;
+    atDay.current = false;
+    place.current.atEnd = false;
+    keep();
+  }, [opening, isThere, !!open, folded]);
 
   return html`<div class="chat-scroll-wrap">
     ${(toLineShows || !!day) && html`<div key="over" class="chat-over" style=${anchored ? `top:${under() + 8}px` : null}>${!!day && html`<${DayPicker} day=${day} onPick=${toDay} />`}
