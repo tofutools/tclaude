@@ -26,7 +26,7 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
   const names = useContext(NamesContext);
   const list = useRef(null);
   const context = useContext(RefsContext);
-  const things = useFound(query?.sign === '[[' ? query.query : null, context?.find);
+  const { choices: things, late } = useFound(query?.sign === '[[' ? query.query : null, context?.find);
   const choices = !query || readOnly ? [] : query.sign === '[[' ? things : query.sign === '#' ? channelChoices([...names.all.values()], names.group, query.query)
     : mentionChoices(people, query.query, names.lately());
   // Else a name that is typed whole, also when another one comes first.
@@ -90,8 +90,10 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
 
   const onKeyDown = (event) => {
     if (event.isComposing || event.keyCode === 229) return;
-    if (choices.length) {
-      const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    // The list is still for other words: what Enter would take is not known yet.
+    if (late && ((event.key === 'Enter' && !event.shiftKey && marked === null) || event.key === 'Tab')) { event.preventDefault(); return; }
+    if (choices.length || late) {
+      const step = choices.length > 0 && { ArrowDown: 1, ArrowUp: -1 }[event.key];
       if (step) {
         event.preventDefault();
         setMarked((active + step + choices.length) % choices.length);

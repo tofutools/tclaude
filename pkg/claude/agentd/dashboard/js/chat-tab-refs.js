@@ -9,7 +9,7 @@ import { createContext, h } from 'preact';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { signal } from '@preact/signals';
-import { authorName, cardFor, clockTime, dayLabel, postTitle } from './chat-tab-model.js';
+import { authorName, cardFor, CHAT_PAGES, clockTime, dayLabel, postTitle } from './chat-tab-model.js';
 import { useDismissablePopover, useLeaveGrace } from './hover-popover.js';
 import { navigateToPath } from './nav-history.js';
 import { taskPath } from './task-route.js';
@@ -38,14 +38,16 @@ export function refParts(text) {
 }
 
 // refOf is the id that a link's address stands for: the id itself, or an address of this
-// dashboard that opens such a thing. "" for any other.
+// dashboard that opens such a thing. "" for any other, and for one that says more than the
+// id does: a filter, another node, a page of the chat.
 export function refOf(href, origin = globalThis.location?.origin) {
   const text = String(href || '').trim();
   if (isRef(text)) return text;
   let url;
   try { url = new URL(text); } catch { return ''; }
-  if (url.origin !== origin) return '';
+  if (url.origin !== origin || url.searchParams.has('filter') || url.searchParams.has('node')) return '';
   const [tab, ...rest] = url.pathname.split('/').filter(Boolean);
+  if (tab === 'chat' && CHAT_PAGES.includes(rest[0])) return '';
   let id = '';
   if (tab === 'chat') id = rest.findLast(Boolean) || '';
   else if (tab === 'groups') id = (url.searchParams.get('task') || '').split(':')[0];
@@ -61,6 +63,7 @@ const AT_ONCE = 100;
 export function createRefs({ load, timers = globalThis }) {
   const things = signal(new Map());
   const asked = new Set();
+  const failed = new Set();
   let queue = new Set();
   let timer = null;
   const flush = async () => {
@@ -72,21 +75,22 @@ export function createRefs({ load, timers = globalThis }) {
       try {
         const found = await load(ids);
         things.value = new Map([...things.peek(), ...ids.map((id) => [id, found[id] || { id, hidden: true }])]);
-      } catch { for (const id of ids) asked.delete(id); } // the next one that wants it asks again
+      } catch { for (const id of ids) { asked.delete(id); failed.add(id); } } // the next one that wants it asks again, or changed
     }
   };
   const ask = (ids) => {
-    for (const id of ids) { asked.add(id); queue.add(id); }
+    for (const id of ids) { asked.add(id); failed.delete(id); queue.add(id); }
     if (queue.size) timer ??= timers.setTimeout(flush, WAIT_MS);
   };
   return {
     things,
     want: (ids) => ask(ids.filter((id) => isRef(id) && !asked.has(id))),
     // changed asks again for what the live connection says has changed: tasks by their
-    // ids, and posts and channels by the channel's. all is for everything.
+    // ids, and posts and channels by the channel's. all is for everything. And for those
+    // that could not be asked for.
     changed({ tasks = [], channels = [], all = false }) {
       const news = new Set([...tasks, ...channels]);
-      ask([...things.peek()].filter(([, thing]) => all || news.has(thing.id) || news.has(thing.channel?.id)).map(([id]) => id));
+      ask([...failed, ...[...things.peek()].filter(([, thing]) => all || news.has(thing.id) || news.has(thing.channel?.id)).map(([id]) => id)]);
     },
   };
 }
@@ -137,7 +141,8 @@ export const RefText = ({ text }) => refParts(text).map((part, index) => (typeof
 
 const PREVIEWS = 3;
 const FENCE = /^\s*(```|~~~)/;
-const ALONE = /^\s*(?:\[[^\]]*\]\(([^()\s]+)\)|<?(\S+?)>?)\s*$/;
+// Four spaces before it make it code.
+const ALONE = /^ {0,3}(?:\[[^\]]*\]\(([^()\s]+)\)|<?(\S+?)>?)\s*$/;
 
 // previewsOf are the ids that stand alone on a line of a post, three at most.
 export function previewsOf(body, origin) {
@@ -248,18 +253,19 @@ export function RefPreviews({ post }) {
 const TYPING_MS = 150;
 
 // useFound are the choices for the words after [[: tasks and threads, by the daemon's
-// search. null asks for none. What was found stays until the next answer is there.
+// search. null asks for none. What was found stays until the next answer is there, and
+// late is true so long: it is for other words.
 export function useFound(words, find) {
-  const [found, setFound] = useState([]);
+  const [found, setFound] = useState({ words: null, choices: [] });
   useEffect(() => {
-    if (words === null || !find) { setFound([]); return undefined; }
+    if (words === null || !find) { setFound({ words: null, choices: [] }); return undefined; }
     let live = true;
     const timer = globalThis.setTimeout(async () => {
       let all = [];
       try { all = await find(words.trim()); } catch { /* nothing is offered */ }
-      if (live) setFound(all.filter(isKnown).map((thing) => ({ id: thing.id, text: thing.id, mark: KINDS[thing.kind].mark, name: KINDS[thing.kind].name(thing), hint: KINDS[thing.kind].note(thing) || (thing.created_at ? dayLabel(thing.created_at) : '') })));
+      if (live) setFound({ words, choices: all.filter(isKnown).map((thing) => ({ id: thing.id, text: thing.id, mark: KINDS[thing.kind].mark, name: KINDS[thing.kind].name(thing), hint: KINDS[thing.kind].note(thing) || (thing.created_at ? dayLabel(thing.created_at) : '') })) });
     }, TYPING_MS);
     return () => { live = false; globalThis.clearTimeout(timer); };
   }, [words, find]);
-  return found;
+  return { choices: found.choices, late: words !== null && !!find && found.words !== words };
 }

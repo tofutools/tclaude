@@ -20,7 +20,7 @@ import { ForYouCount } from './chat-tab-list.js';
 import { StatusDot } from './chat-tab-agents.js';
 import { AbsentOffer } from './chat-tab-absent.js';
 import { FoundAnswer } from './chat-tab-filter.js';
-import { isRef, RefById, refOf, refParts, RefPreviews, RefText } from './chat-tab-refs.js';
+import { RefById, refOf, refParts, RefPreviews, RefText } from './chat-tab-refs.js';
 import { StartOffer } from './chat-tab-offline.js';
 import { shellToast } from './shell-state.js';
 import { Button } from './ui-components.js';
@@ -38,7 +38,7 @@ export function ThreadStatus({ thread }) {
 export function PostText({ post }) {
   // The same post is the same text: a new snapshot redraws none of them.
   return useMemo(() => {
-    const words = (text) => (typeof text === 'string' && refParts(text).length > 1 || isRef(text) ? html`<${RefText} text=${text} />` : text);
+    const words = (text) => (typeof text === 'string' && refParts(text).some((part) => part.id) ? html`<${RefText} text=${text} />` : text);
     const mark = (text) => mentionParts(text, post.mentions).map((part, index) => (typeof part === 'string' ? (post.channels ? html`<${ChannelNames} key=${index} text=${part} channels=${post.channels} plain=${words} />` : words(part))
       : html`<span key=${index} class=${`chat-mention${part.mention.id === OPERATOR ? ' chat-mention-you' : ''}`} ...${nameCard(part.mention.id, part.mention.name)}>${part.text}</span>`));
     return html`<${MarkdownDocument} source=${post.body} className="markdown-document chat-text" decorate=${mark} thingOf=${refOf} thing=${(id, own) => html`<${RefById} id=${id} words=${own} />`} />`;
