@@ -28,7 +28,7 @@ func markChatRead(w http.ResponseWriter, r *http.Request, by chatCaller, channel
 		}
 		var unread []*db.ChatPost
 		if err == nil {
-			unread, _, err = db.ListChatUnread(by.ID, []string{c.ID}, 1000)
+			unread, _, err = db.ListChatUnread(r.Context(), by.ID, []string{c.ID}, 1000)
 		}
 		if err != nil {
 			writeChatError(w, err)

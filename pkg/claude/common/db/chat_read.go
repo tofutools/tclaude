@@ -72,7 +72,8 @@ var chatBase = chatSeqBefore(`c.id`, `(CASE WHEN c.kind <> 'direct' THEN COALESC
 // SQLite reads a CROSS JOIN in the order written: a count by author would
 // otherwise go through every post there is, by the author's index.
 // ?1 is the participant, ?2 the channels as a JSON list or ” for all, ?3 a group's id
-// or 0. For an agent they should be those that it can read: what the rest has would
+// or 0. marks and named_all are read several times, so they are MATERIALIZED.
+// For an agent the channels should be those that it can read: what the rest has would
 // be gone through too.
 // Of a thread that they stopped following (chat_follow.go) only the operator's answers are
 // fresh. Of what the operator muted (chat_mutes.go) nothing is, and only what names or asks
@@ -80,7 +81,7 @@ var chatBase = chatSeqBefore(`c.id`, `(CASE WHEN c.kind <> 'direct' THEN COALESC
 // the posts of a muted channel, which pile up.
 // Nothing in a thread that is done is fresh or named for the operator: quiet has what they
 // have not seen there, in a thread that they opened before or that is for them.
-var chatUnreadRows = `WITH RECURSIVE ` + chatMutedGroups + `, marks AS (
+var chatUnreadRows = `WITH RECURSIVE ` + chatMutedGroups + `, marks AS MATERIALIZED (
 		SELECT id, kind, muted, opened, base, MAX(opened, base) AS seq FROM (
 		SELECT c.id, c.kind, ` + chatIsMuted + ` AS muted, COALESCE(r.seq, 0) AS opened, ` + chatBase + ` AS base FROM chat_channels c
 		LEFT JOIN chat_read r ON r.participant = ?1 AND r.channel_id = c.id AND r.root_id = ''
@@ -112,7 +113,7 @@ var chatUnreadRows = `WITH RECURSIVE ` + chatMutedGroups + `, marks AS (
 		AND (COALESCE(r.follows, 0) <> -1 OR p.author = '` + ChatOperator + `')
 		AND (p.source = '' OR EXISTS (SELECT 1 FROM names WHERE names.id = m.id AND names.seq = p.seq))
 		AND NOT m.muted AND NOT ` + chatThreadIsMuted + ` AND NOT ` + chatThreadIsDone + ` AND ` + chatNotReadAsMail + `
-	), named_all AS (
+	), named_all AS MATERIALIZED (
 		SELECT m.id AS channel, p.n, p.id, p.author, p.root_id, p.seq, CASE WHEN p.root_id IS NULL THEN 0 ELSE COALESCE(r.seq, 0) END AS thread_seq, ` + chatThreadIsDone + ` AS done
 		FROM names CROSS JOIN marks m ON m.id = names.id CROSS JOIN chat_posts p ON p.channel_id = names.id AND p.seq = names.seq
 		LEFT JOIN chat_read r ON r.participant = ?1 AND r.channel_id = m.id AND r.root_id = ` + chatThreadMarked + ` AND (p.root_id IS NOT NULL OR r.read_at > 0)
