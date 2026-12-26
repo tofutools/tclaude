@@ -14,7 +14,7 @@ import (
 // newFor returns what is new for the agent in its channels, by the channel's kind.
 func (h *chatFlow) newFor(conv string) map[string]db.ChatUnread {
 	h.t.Helper()
-	all, err := db.ChatUnreadOf(chatAgentID(h.t, conv), "")
+	all, err := db.ChatUnreadOf(chatAgentID(h.t, conv), nil)
 	require.NoError(h.t, err)
 	out := map[string]db.ChatUnread{}
 	for id, u := range all {

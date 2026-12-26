@@ -324,7 +324,7 @@ func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 			out = append(out, chatChannelView(c, by))
 		}
 	}
-	if err := addChatUnread(by, "", out); err != nil {
+	if err := addChatUnread(by, out); err != nil {
 		writeChatError(w, err)
 		return
 	}

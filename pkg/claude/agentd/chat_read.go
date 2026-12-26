@@ -72,9 +72,13 @@ type chatUnreadThreadJSON struct {
 }
 
 // addChatUnread adds to the channels' rows what is new, or that the operator is
-// not in them: to one, or with channelID "" to those of a list.
-func addChatUnread(by chatCaller, channelID string, rows []chatChannelJSON) error {
-	unread, err := db.ChatUnreadOf(by.ID, channelID)
+// not in them.
+func addChatUnread(by chatCaller, rows []chatChannelJSON) error {
+	only := []string{}
+	for _, c := range rows {
+		only = append(only, c.ID)
+	}
+	unread, err := db.ChatUnreadOf(by.ID, only)
 	if err != nil {
 		return err
 	}
@@ -129,9 +133,52 @@ func chatAlongRow(c chatChannelJSON, in db.ChatPlaces) string {
 	return "private"
 }
 
+// chatReadable lists the open channels and direct messages that the agent can read and
+// that have posts. The operator's are nil, for all.
+func chatReadable(id string) ([]string, error) {
+	if id == db.ChatOperator {
+		return nil, nil
+	}
+	out := []string{}
+	conv, err := db.CurrentConvForAgent(id)
+	if err != nil || conv == "" {
+		return out, err
+	}
+	r, by := httpRequestAsAgent(conv), chatCaller{Conv: conv, ID: id}
+	groups, err := chatListedGroups(r, by)
+	if err != nil {
+		return nil, err
+	}
+	channels, err := db.ListChatChannelsOf(id, true)
+	if err != nil {
+		return nil, err
+	}
+	for _, g := range groups {
+		if g.IsArchived() {
+			continue
+		}
+		in, err := chatGroupChannels(g.ID, false)
+		if err != nil {
+			return nil, err
+		}
+		channels = append(channels, in...)
+	}
+	for _, c := range channels {
+		if c.LastSeq == 0 {
+			continue
+		}
+		if ok, err := chatReads(r, by, c); err != nil {
+			return nil, err
+		} else if ok {
+			out = append(out, c.ID)
+		}
+	}
+	return out, nil
+}
+
 func chatChannelWithUnread(c *db.ChatChannel, by chatCaller) (chatChannelJSON, error) {
 	rows := []chatChannelJSON{chatChannelView(c, by)}
-	err := addChatUnread(by, c.ID, rows)
+	err := addChatUnread(by, rows)
 	return rows[0], err
 }
 

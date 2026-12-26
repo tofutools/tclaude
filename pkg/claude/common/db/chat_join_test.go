@@ -52,7 +52,7 @@ func TestChatUnread_FromTheJoin(t *testing.T) {
 		for _, p := range found {
 			seqs = append(seqs, p.Seq)
 		}
-		places, err := ChatUnreadPlaces(who, "")
+		places, err := ChatUnreadPlaces(who, []string{main.ID})
 		require.NoError(t, err)
 		for _, p := range places {
 			elsewhere += p.Elsewhere
@@ -61,7 +61,7 @@ func TestChatUnread_FromTheJoin(t *testing.T) {
 	}
 	of := func(who string) ChatUnread {
 		t.Helper()
-		all, err := ChatUnreadOf(who, "")
+		all, err := ChatUnreadOf(who, nil)
 		require.NoError(t, err)
 		return *all[main.ID]
 	}
@@ -97,10 +97,42 @@ func TestChatUnread_FromTheJoin(t *testing.T) {
 	assert.Equal(t, 7, of("agt_dan").Posts)
 	assert.Equal(t, 1, of("agt_dan").Named)
 
+	// One who may read it without having come to it: the last 7 days.
+	assert.Equal(t, 3, of("agt_guest").Posts)
+
+	// @channel starts a thread for those who were there, and what they saw of it is not
+	// in front of it.
+	post(8, time.Minute, NewChatPost{ReplyTo: posts[5].ID})
+	post(9, time.Second, NewChatPost{ReplyTo: posts[5].ID, Mentions: []string{ChatEveryone}})
+	seen, err = ChatUnseenIn("agt_dan", main.ID, posts[5].ID, 0)
+	require.NoError(t, err)
+	assert.Equal(t, ChatUnseen{Posts: 1, Authors: 1, After: 8, Whole: 3}, seen)
+	post(10, 0, NewChatPost{})
+	require.NoError(t, SetChatRead("agt_dan", ChatReading{ChannelID: main.ID, Seq: 10}))
+	post(11, 0, NewChatPost{ReplyTo: posts[10].ID, Mentions: []string{"agt_dan"}})
+	seen, err = ChatUnseenIn("agt_dan", main.ID, posts[10].ID, 0)
+	require.NoError(t, err)
+	assert.Equal(t, ChatUnseen{Posts: 1, Authors: 1, After: 10}, seen, "he saw the post that it starts with")
+
 	seq, err := ChatSeqBefore(main.ID, now.Add(-3*day))
 	require.NoError(t, err)
 	assert.EqualValues(t, 4, seq)
 	first, last, err := ChatSeqRange(main.ID, posts[1].ID)
 	require.NoError(t, err)
 	assert.Equal(t, []int64{4, 7}, []int64{first, last})
+}
+
+// Adding a member again changes the role and not since when they are in.
+func TestAddAgentGroupMember_AgainKeepsTheJoin(t *testing.T) {
+	setupTestDB(t)
+	id, err := CreateAgentGroup("alpha", "")
+	require.NoError(t, err)
+	joined := time.Now().Add(-time.Hour)
+	require.NoError(t, AddAgentGroupMember(&AgentGroupMember{GroupID: id, ConvID: "conv-1", JoinedAt: joined}))
+	require.NoError(t, AddAgentGroupMember(&AgentGroupMember{GroupID: id, ConvID: "conv-1", Role: "lead"}))
+	members, err := ListAgentGroupMembers(id)
+	require.NoError(t, err)
+	require.Len(t, members, 1)
+	assert.Equal(t, "lead", members[0].Role)
+	assert.True(t, members[0].JoinedAt.Equal(joined))
 }

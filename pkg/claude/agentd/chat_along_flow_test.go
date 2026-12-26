@@ -72,9 +72,11 @@ func TestChatAlong_ListLeavesOutWhatTheOperatorIsNotIn(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, h.invite(chatAnn, "ch:alpha/ui", "operator"))
 	assert.Equal(t, http.StatusNotFound, h.invite(chatBob, "ch:alpha/plans", "operator"), "Bob is not in it")
 
-	// An invitation to a private one: what is there is new.
+	// An invitation to a private one: what comes from then on is new.
 	require.Equal(t, http.StatusOK, h.invite(chatAnn, "ch:alpha/plans", "operator"))
 	assert.Contains(t, h.along(""), "ch:alpha/plans")
+	assert.Empty(t, h.unread("ch:alpha/plans"))
+	h.mustPost(chatAnn, "ch:alpha/plans", "welcome")
 	assert.Equal(t, "1 0", h.unread("ch:alpha/plans"))
 	require.Equal(t, http.StatusOK, h.uninvite("", "ch:alpha/plans", "me"))
 	assert.Equal(t, "left", h.along("?along=1")["ch:alpha/plans"])

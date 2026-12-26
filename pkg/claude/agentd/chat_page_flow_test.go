@@ -167,6 +167,24 @@ func TestChatCatchUp(t *testing.T) {
 	assert.Contains(t, errs, "which channel?")
 }
 
+// Scenario: an agent read a channel, where answers are only counted, and then a thread of
+// its own goes on. Catching up shows the answers from before, too.
+func TestChatCatchUp_AnswersThatTheChannelOnlyCounted(t *testing.T) {
+	h := newChatFlow(t)
+	root := h.say(chatBob, "shall we?")
+	h.send(chatAnn, map[string]any{"thread": root.ID, "body": "yes"})
+	h.send(chatBob, map[string]any{"thread": root.ID, "body": "then on monday"})
+	h.page(chatAnn, "/v1/chat/history?channel=ch:alpha")
+	h.send(chatBob, map[string]any{"thread": root.ID, "body": "at nine"})
+	out, errs, rc := h.cli(chatAnn, "history", "--unread")
+	require.Zero(t, rc, errs)
+	assert.Contains(t, out, "then on monday")
+	assert.Contains(t, out, "at nine")
+	assert.NotContains(t, out, "have not been in")
+	out, _, _ = h.cli(chatAnn, "history", "--unread")
+	assert.Contains(t, out, "Nothing new.")
+}
+
 // Scenario: one post is longer than the page may be. It is cut, with the command that
 // shows it whole.
 func TestChatPage_LongPost(t *testing.T) {

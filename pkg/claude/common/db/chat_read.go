@@ -2,6 +2,7 @@ package db
 
 import (
 	"database/sql"
+	"encoding/json"
 	"sync/atomic"
 	"time"
 )
@@ -45,15 +46,14 @@ func chatSeqBefore(channel, at string) string {
 
 // chatBase is the number up to which nothing in the channel c is new for the
 // participant ?1, whatever they have read (r is their mark): what was there before they
-// came to the group or were invited. The operator is in every open channel: one that
-// they never opened is new to them for 7 days.
-var chatBase = chatSeqBefore(`c.id`, `(CASE
-			WHEN c.kind = 'direct' THEN NULL
-			WHEN c.private = 0 AND ?1 = '`+ChatOperator+`' THEN CASE WHEN r.seq IS NULL THEN (CAST(strftime('%s', 'now') AS INTEGER) - 7 * 86400) * 1000000000 END
-			WHEN c.private = 0 THEN (SELECT MIN(at) FROM (
-				SELECT joined_at AS at FROM agent_group_members WHERE group_id = c.group_id AND agent_id = ?1
-				UNION ALL SELECT added_at FROM chat_members WHERE channel_id = c.id AND participant = ?1))
-			ELSE (SELECT added_at FROM chat_members WHERE channel_id = c.id AND participant = ?1) END)`)
+// came to the group, came to own it or were invited. The operator is in every open
+// channel, and some agents may read one without having come to it: one that they never
+// opened is new to them for 7 days.
+var chatBase = chatSeqBefore(`c.id`, `(CASE WHEN c.kind <> 'direct' THEN COALESCE((SELECT MIN(at) FROM (
+				SELECT joined_at AS at FROM agent_group_members WHERE c.private = 0 AND group_id = c.group_id AND agent_id = ?1
+				UNION ALL SELECT granted_at FROM agent_group_owners WHERE c.private = 0 AND group_id = c.group_id AND agent_id = ?1
+				UNION ALL SELECT added_at FROM chat_members WHERE channel_id = c.id AND participant = ?1)),
+			CASE WHEN r.seq IS NULL THEN (CAST(strftime('%s', 'now') AS INTEGER) - 7 * 86400) * 1000000000 END) END)`)
 
 // chatUnreadRows are the rules of what is new, as two tables that every count
 // reads: fresh are the posts that came after the channel's mark, named those
@@ -65,13 +65,15 @@ var chatBase = chatSeqBefore(`c.id`, `(CASE
 // new, whether the mark is there yet or not (migrateV364toV365).
 // SQLite reads a CROSS JOIN in the order written: a count by author would
 // otherwise go through every post there is, by the author's index.
-// ?1 is the participant, ?2 a channel or ”, ?3 a group's id or 0.
+// ?1 is the participant, ?2 the channels as a JSON list or ” for all, ?3 a group's id
+// or 0. For an agent they should be those that it can read: what the rest has would
+// be gone through too.
 var chatUnreadRows = `WITH marks AS (
 		SELECT id, kind, opened, base, MAX(opened, base) AS seq FROM (
 		SELECT c.id, c.kind, COALESCE(r.seq, 0) AS opened, ` + chatBase + ` AS base FROM chat_channels c
 		LEFT JOIN chat_read r ON r.participant = ?1 AND r.channel_id = c.id AND r.root_id = ''
 		LEFT JOIN agent_groups g ON g.id = c.group_id
-		WHERE (?2 = '' OR c.id = ?2) AND (?3 = 0 OR c.group_id = ?3) AND c.archived_at IS NULL AND g.archived_at IS NULL
+		WHERE (?2 = '' OR c.id IN (SELECT value FROM json_each(NULLIF(?2, '')))) AND (?3 = 0 OR c.group_id = ?3) AND c.archived_at IS NULL AND g.archived_at IS NULL
 		AND CASE c.kind WHEN 'direct' THEN EXISTS (SELECT 1 FROM chat_members m WHERE m.channel_id = c.id AND m.participant = ?1)
 			ELSE g.id IS NOT NULL AND COALESCE(r.follows, 0) <> -1
 				AND (?1 <> '` + ChatOperator + `' OR c.private = 0 OR EXISTS (SELECT 1 FROM chat_members m WHERE m.channel_id = c.id AND m.participant = ?1)) END)
@@ -117,14 +119,27 @@ var chatUnreadQuery = chatUnreadRows + `
 	UNION ALL
 	SELECT channel, COALESCE(root_id, ''), thread_seq, 0, COUNT(*), MAX(seq) FROM named GROUP BY channel, root_id`
 
-// ChatUnreadOf returns what is new for the participant, by channel: in one
-// channel, or with "" in every one that is not read-only. A direct message or a
+// ChatUnreadOf returns what is new for the participant, by channel: in those of
+// channels, or for nil in every one, that is not read-only. A direct message or a
 // private channel that they are not in has none, nor has a channel they left. Every channel that is asked for has its mark.
-func ChatUnreadOf(participant, channelID string) (map[string]*ChatUnread, error) {
-	return chatUnreadOf(participant, channelID, 0)
+func ChatUnreadOf(participant string, channels []string) (map[string]*ChatUnread, error) {
+	return chatUnreadOf(participant, channels, 0)
 }
 
-func chatUnreadOf(participant, channelID string, groupID int64) (map[string]*ChatUnread, error) {
+// chatOnly is ?2 of chatUnreadRows: nil is every channel.
+func chatOnly(channels []string) (string, error) {
+	if channels == nil {
+		return "", nil
+	}
+	list, err := json.Marshal(channels)
+	return string(list), err
+}
+
+func chatUnreadOf(participant string, channels []string, groupID int64) (map[string]*ChatUnread, error) {
+	only, err := chatOnly(channels)
+	if err != nil {
+		return nil, err
+	}
 	d, err := Open()
 	if err != nil {
 		return nil, err
@@ -141,14 +156,14 @@ func chatUnreadOf(participant, channelID string, groupID int64) (map[string]*Cha
 		seq     int64
 	}
 	marks, err := queryRows(d, func(s rowScanner) (m mark, err error) { return m, s.Scan(&m.channel, &m.seq) },
-		`SELECT channel_id, seq FROM chat_read WHERE participant = ?1 AND root_id = '' AND (?2 = '' OR channel_id = ?2)`, participant, channelID)
+		`SELECT channel_id, seq FROM chat_read WHERE participant = ?1 AND root_id = '' AND (?2 = '' OR channel_id IN (SELECT value FROM json_each(NULLIF(?2, ''))))`, participant, only)
 	if err != nil {
 		return nil, err
 	}
 	for _, m := range marks {
 		of(m.channel).ReadSeq = m.seq
 	}
-	rows, err := d.Query(chatUnreadQuery, participant, channelID, groupID)
+	rows, err := d.Query(chatUnreadQuery, participant, only, groupID)
 	if err != nil {
 		return nil, err
 	}
@@ -180,8 +195,12 @@ func ChatPostWaitsUnseen(participant string, p *ChatPost) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	only, err := chatOnly([]string{p.ChannelID})
+	if err != nil {
+		return false, err
+	}
 	var waits bool
-	err = d.QueryRow(chatUnreadRows+`SELECT EXISTS (SELECT 1 FROM named WHERE id = ?4)`, participant, p.ChannelID, 0, p.ID).Scan(&waits)
+	err = d.QueryRow(chatUnreadRows+`SELECT EXISTS (SELECT 1 FROM named WHERE id = ?4)`, participant, only, 0, p.ID).Scan(&waits)
 	return waits, err
 }
 

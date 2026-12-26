@@ -312,24 +312,22 @@ type chatUnreadPlaceJSON struct {
 	Threads map[string]int `json:"threads,omitempty"`
 }
 
-func chatUnreadOf(by chatCaller, channelID string, limit, maxChars int) (out chatUnreadPage, err error) {
+// chatUnreadOf reads what is new in the channels, which the caller can read, or for the
+// operator in all with nil.
+func chatUnreadOf(by chatCaller, only []string, limit, maxChars int) (out chatUnreadPage, err error) {
 	out.Places = []chatUnreadPlaceJSON{}
-	places, err := db.ChatUnreadPlaces(by.ID, channelID)
-	if err != nil {
+	places, err := db.ChatUnreadPlaces(by.ID, only)
+	if err != nil || len(places) == 0 {
 		return out, err
 	}
 	channels := map[string]*db.ChatChannel{}
 	ids := []string{}
-	places = slices.DeleteFunc(places, func(p db.ChatUnreadPlace) bool {
-		c, bad := db.GetChatChannel(p.ChannelID)
-		if bad != nil || !chatCanRead(by.ID, c) {
-			return true
+	for _, p := range places {
+		c, err := db.GetChatChannel(p.ChannelID)
+		if err != nil {
+			return out, err
 		}
 		channels[c.ID], ids = c, append(ids, c.ID)
-		return false
-	})
-	if len(ids) == 0 {
-		return out, nil
 	}
 	posts, left, err := db.ListChatUnread(by.ID, ids, limit)
 	if err != nil {
@@ -428,7 +426,12 @@ func handleChatCatchUp(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		writeChatError(w, err)
 		return
 	}
-	page, err := chatUnreadOf(by, "", limit, most)
+	readable, err := chatReadable(by.ID)
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	page, err := chatUnreadOf(by, readable, limit, most)
 	if err != nil {
 		writeChatError(w, err)
 		return
@@ -443,7 +446,7 @@ func chatUnreadAnswer(w http.ResponseWriter, r *http.Request, by chatCaller, c *
 		writeChatError(w, err)
 		return
 	}
-	page, err := chatUnreadOf(by, c.ID, ask.Limit, ask.maxChars)
+	page, err := chatUnreadOf(by, []string{c.ID}, ask.Limit, ask.maxChars)
 	if err != nil {
 		writeChatError(w, err)
 		return
