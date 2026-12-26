@@ -30,17 +30,18 @@ const EMPTY = { phase: 'idle', error: null, rows: [], more: false, next: '', loa
 
 // takeThreads puts the first page, read again, into rows without moving any: what is
 // there changes in its place. gone are those that should be in that page and are not, and
-// news is whether something belongs further up. whole says that rows are all there were,
-// and more that the page is not all there is.
+// news is whether something belongs further up: by the page's order, as its times are in
+// whole seconds. whole says that rows are all there were, and more that the page is not all
+// there is.
 export function takeThreads(rows, page, { whole, more }) {
   const now = new Map(page.map((row) => [row.thread, row]));
-  const known = new Map(rows.map((row) => [row.thread, row]));
-  const newer = (a, b) => Date.parse(a.at) > Date.parse(b.at);
+  const places = new Map(rows.map((row, index) => [row.thread, index]));
   const last = page.at(-1);
-  const news = page.some((row) => {
-    const old = known.get(row.thread);
-    return old ? old !== rows[0] && newer(row, old) : whole || newer(row, rows.at(-1));
-  });
+  const newer = (a, b) => Date.parse(a.at) > Date.parse(b.at);
+  const known = page.map((row) => places.get(row.thread));
+  const lowest = known.findLastIndex((place) => place !== undefined);
+  const news = known.some((place, index) => (place === undefined ? whole || lowest < 0 || index < lowest
+    : known.slice(index + 1).some((other) => other < place)));
   return {
     news,
     rows: rows.map((row) => now.get(row.thread) || row),

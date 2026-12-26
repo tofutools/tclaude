@@ -58,6 +58,19 @@ test('news changes rows in their place, and waits for a click to move them', asy
   assert.equal(threads.view.value.news, false);
 });
 
+test('an answer in the same second is news too, and what is only further down is not', async (t) => {
+  const { takeThreads } = await setup(t);
+  const [a, b, c, d] = ['a', 'b', 'c', 'd'].map((id) => row(id, 5));
+  const news = (rows, page, whole = true) => takeThreads(rows, page, { whole, more: !whole }).news;
+  assert.equal(news([a, b], [b, a]), true);
+  assert.equal(news([a, b, c], [a, c]), false, 'b was marked done');
+  assert.equal(news([a, b], [a, c, b], false), true);
+  assert.equal(news([a, b], [a, d], false), false, 'a page that got room for one more');
+  assert.equal(news([a, b], [c, d], false), true, 'nothing that was there');
+  assert.equal(news([], []), false);
+  assert.equal(news([], [a]), true);
+});
+
 test('older pages go on where the last one ended, and a row that is only further down has not gone', async (t) => {
   const { calls, threads, ids } = await setup(t);
   threads.open('');
