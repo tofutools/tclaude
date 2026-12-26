@@ -40,6 +40,22 @@ test('adding to a channel, a new channel and the agent picker have the same orde
   }
 });
 
+test('@channel comes after those who are read while the list is open', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { mentionChoices } = await harness.importDashboardModule('js/chat-tab-model.js');
+  const { useSteady } = await harness.importDashboardModule('js/use-steady.js');
+  let shown;
+  const List = ({ people, query }) => { shown = mentionChoices(people, query, [], { steady: useSteady(query) }).map(({ id }) => id); return null; };
+  const person = (name) => ({ id: name, name, online: true });
+  for (const query of ['', 'c']) {
+    const mounted = await harness.mount(harness.html`<${List} people=${[]} query=${query} />`);
+    assert.deepEqual(shown, ['channel']);
+    await mounted.rerender(harness.html`<${List} people=${[person('cleo'), person('carl')]} query=${query} />`);
+    assert.deepEqual(shown, ['carl', 'cleo', 'channel']);
+    await mounted.unmount();
+  }
+});
+
 test('channels of the same name keep their order', async (t) => {
   const { channelChoices } = await load(t, 'chat-tab-model');
   const channels = ['c', 'a', 'b'].map((id) => ({ id, name: 'bugs', no_group: true, kind: 'topic' }));

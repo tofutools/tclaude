@@ -3,11 +3,12 @@
 // asking somebody. What is written is kept by chat-tab-drafts.js.
 
 import { h } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
+import { useContext, useEffect, useRef } from 'preact/hooks';
 import htm from 'htm';
 import { AgentCombobox } from './agent-picker.js';
 import { AttachmentList, useAttachmentIntake } from './attachment-intake.js';
 import { FILE_LIMITS } from './chat-tab-drafts.js';
+import { NamesContext } from './chat-tab-names.js';
 import { nothingIn, useRefusal } from './chat-tab-nothing.js';
 import { Signs, useSigned } from './chat-tab-owner.js';
 import { ChatTextarea } from './chat-tab-textarea.js';
@@ -62,7 +63,8 @@ export function Composer({ at, place = '', focusNow = false, takeFocus = null, c
   const signed = useSigned();
   // Whom to ask, in the order of all lists of people, and not another one while it is open.
   const steady = useSteady(asking, ({ agent_id: id }) => id);
-  const order = peopleOrder();
+  const names = useContext(NamesContext);
+  const order = asking ? peopleOrder({ lately: names.lately(), group: names.group }) : null;
   const of = (member) => ({ id: member.agent_id, name: member.title || '', online: !!member.online, groups: member.groups });
   const asked = asking ? steady([...members].sort((a, b) => order(of(a), of(b)))) : [];
   const send = async () => {

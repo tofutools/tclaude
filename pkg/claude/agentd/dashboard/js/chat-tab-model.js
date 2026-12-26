@@ -471,8 +471,12 @@ export function mentionChoices(all, query = '', lately = [], { group = '', stead
   const others = all.filter(({ away }) => away);
   const elsewhere = new Map(count);
   for (const { name } of others) elsewhere.set(name.toLowerCase(), (elsewhere.get(name.toLowerCase()) || 0) + 1);
-  const rank = (those, part, rows = NAME_ROWS) => steady(fitting(those, typed, (a, b) => (a === EVERYBODY) - (b === EVERYBODY) || order(a, b)), part).slice(0, rows);
-  return [...rank([...people, EVERYBODY], 'here'), ...rank(others, 'away', typed ? NAME_ROWS : AWAY_ROWS)]
+  const rank = (those, part) => steady(fitting(those, typed, order), part);
+  // Everybody comes after all that fit as well, also after those who were read later: Enter takes the first.
+  const here = rank(people, 'here');
+  const fit = personFit(EVERYBODY, typed);
+  if (fit >= 0) here.splice(here.findLastIndex((person) => personFit(person, typed) <= fit) + 1, 0, EVERYBODY);
+  return [...here.slice(0, NAME_ROWS), ...rank(others, 'away').slice(0, typed ? NAME_ROWS : AWAY_ROWS)]
     .map((person) => {
       const shared = person !== EVERYBODY && ((person.away ? elsewhere : count).get(person.name.toLowerCase()) > 1 || notWritten(person.name));
       return { ...person, text: `@${shared ? person.id : person.name}`, hint: person.hint || (shared ? person.id : '') };
