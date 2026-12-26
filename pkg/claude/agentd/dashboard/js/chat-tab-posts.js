@@ -174,7 +174,7 @@ function useSteady(onThread, writing) {
   now.current = { onThread, writing };
   const steady = useMemo(() => ({
     onThread: (id) => now.current.onThread?.(id),
-    writing: Object.defineProperties({}, Object.fromEntries(['people', 'actions', 'picks', 'offline', 'last', 'phone']
+    writing: Object.defineProperties({}, Object.fromEntries(['people', 'actions', 'picks', 'absent', 'offline', 'last', 'phone']
       .map((key) => [key, { enumerable: true, get: () => now.current.writing?.[key] }]))),
   }), []);
   return { onThread: onThread && steady.onThread, writing: writing && steady.writing };

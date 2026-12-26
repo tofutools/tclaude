@@ -6689,6 +6689,7 @@ button.perm-scope-twisty[aria-expanded="true"] .perm-scope-chevron { transform: 
 /* A plain button holding only a Chevron (chevron-icon.js): the icon centred. */
 .chevron-btn { display: inline-flex; align-items: center; justify-content: center; }
 .perm-row-covered { color: #8b949e; }
+.perm-row-info .perm-row-setting { white-space: normal; }
 .perm-row-covered b { color: #c9d1d9; font-weight: 600; }
 .perm-row-eff { flex: 0 0 78px; font-size: 10px; text-align: right; }
 .perm-row-eff.granted { color: #3fb950; }

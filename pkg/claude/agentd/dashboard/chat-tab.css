@@ -160,6 +160,7 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 .chat-admin { display: inline-flex; flex: none; width: 13px; height: 13px; color: var(--ui-focus); vertical-align: -2px; }
 .chat-admin svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linejoin: round; }
 :is(.chat-post-head, .chat-names li) > .chat-admin { align-self: center; }
+:is(.chat-member-name, .chat-card-name) .chat-crown + .chat-admin { margin-left: 4px; }
 .chat-time { color: var(--ui-muted); font-size: 12px; }
 .chat-post-follows > .chat-time { visibility: hidden; justify-self: end; font-size: 10px; line-height: 21px; white-space: nowrap; }
 .chat-post-follows:hover > .chat-time { visibility: visible; }

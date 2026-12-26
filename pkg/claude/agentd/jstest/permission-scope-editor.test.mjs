@@ -954,9 +954,9 @@ test('a member reads that the setting is the limit, and an unreadable grant is l
   member.agents[0].groups = ['web'];
   member.permissions.overrides = {};
   let { host, mounted } = await openEditor(harness, member, noopActions);
-  assert.match(limitRow(host).textContent, /chat\.max_channels_per_agent, 5 unless changed/);
+  assert.match(limitRow(host).textContent, /at most 5 channels, unless the setting chat\.max_channels_per_agent/);
   await harness.act(() => limitRow(host).querySelector('[data-effect="grant"]').click());
-  assert.doesNotMatch(limitRow(host).textContent, /unless changed/, 'a grant takes its place');
+  assert.doesNotMatch(limitRow(host).textContent, /max_channels_per_agent/, 'a grant takes its place');
   await mounted.unmount();
 
   const saved = [];

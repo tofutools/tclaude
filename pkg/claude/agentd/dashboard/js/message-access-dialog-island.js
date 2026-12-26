@@ -1169,7 +1169,7 @@ function PermissionsDialog({ descriptor: launched, state, actions, snapshot, con
         <span class="perm-row-desc" title=${row.description || row.descr || ''}>${row.description || row.descr || ''}</span>
         ${refusedWhy ? html`<span class="perm-row-desc perm-refused-why">${refusedWhy}</span>` : null}
         ${heldNote ? html`<span class="perm-row-desc perm-narrows-held">${heldNote}</span>` : null}
-        ${row.byMembership && row.scope_dims?.includes('max') ? html`<span class="perm-row-desc perm-row-setting">Held as a member: how many is the setting chat.max_channels_per_agent, 5 unless changed.</span>` : null}
+        ${row.byMembership && row.scope_dims?.includes('max') ? html`<span class="perm-row-desc perm-row-setting">As a member: at most 5 channels, unless the setting chat.max_channels_per_agent says otherwise.</span>` : null}
         ${cover ? html`<span class="perm-row-desc perm-row-covered">covered by <b>${cover.slug}</b>${coverReach}</span>` : null}</div>
       ${scopable && html`<${ScopeSummary} scope=${scopeOf(row.slug)} />`}
       ${unreadableScope && html`<span class="perm-scope-chips"><span class="perm-scope-chip unreadable"
