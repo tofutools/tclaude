@@ -22,7 +22,7 @@ func TestGroupLinkNotice_ToldOnce(t *testing.T) {
 	require.NoError(t, err)
 	_, err = d.Exec(`INSERT INTO agent_group_link_notices (link_id) VALUES (?), (?)`, there, closed)
 	require.NoError(t, err)
-	_, err = db.SetAgentGroupLinkChannels(closed, false)
+	_, err = d.Exec(`UPDATE agent_group_links SET channels = 0 WHERE id = ?`, closed)
 	require.NoError(t, err)
 	h.linkGroups("alpha", "gamma", db.LinkModeMembersToMembers) // made after the update
 	told := func() (bodies []string) {
