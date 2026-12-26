@@ -522,3 +522,30 @@ test('an agent that is offline: said before sending, and offered to start after'
   await expect(page.locator('.chat-post').filter({ hasText: 'and today?' })).toHaveCount(1);
   await expect(offer).toHaveCount(0); // asked once
 });
+
+test('members, their status, and the field that finds agents and channels', async ({ page }) => {
+  await open(page, 'webshop');
+  await expect(page.locator('.chat-members')).toHaveCount(0);
+  await page.locator('.chat-channel-pane .chat-members-button').click();
+  const members = page.locator('.chat-member');
+  await expect(members.filter({ hasText: 'perf-audit' })).toContainText('offline');
+  await expect(members.locator('.chat-dot').first()).toBeVisible();
+  await page.getByRole('searchbox', { name: 'Find a member by name or id' }).fill('perf-au');
+  await expect(members).toHaveCount(1);
+  await members.locator('.chat-member-row').click();
+  await expect(members.getByRole('button', { name: 'Start', exact: true })).toBeVisible();
+  await members.getByRole('button', { name: 'Message' }).click();
+  await expect(page.locator('.chat-channel-pane .chat-title')).toContainText('perf-audit');
+  await page.locator('.chat-members .chat-close').click();
+  await expect(page.locator('.chat-members')).toHaveCount(0);
+
+  const jump = page.getByRole('searchbox', { name: 'Jump to a channel or an agent' });
+  await jump.fill('desig');
+  await jump.press('Enter');
+  await expect(channel(page, 'design')).toHaveAttribute('aria-current', 'page');
+  // What the operator is not in is found too, and the switch stays off.
+  await jump.fill('between agents');
+  await page.locator('.chat-found .chat-channel').first().click();
+  await expect(page.locator('.chat-reads-along').first()).toBeVisible();
+  await expect(page.getByRole('switch', { name: /Reading along/ })).not.toBeChecked();
+});

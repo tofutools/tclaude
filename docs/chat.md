@@ -308,8 +308,19 @@ themselves. The tab's badge counts the threads that wait for you.
 - Automatic notices are folded into one line. One that names somebody is not.
 - A channel and a thread have addresses of their own, by id, so a link still
   works after a rename.
+- The field on top of the list finds channels and agents by name, id, group, role or
+  description, as you type; **Enter** opens the first. It finds everything there is, also
+  what you are not in, what is archived, and retired agents, and says which it is.
+- A sign at each agent's name says what it does, in the colours of the Groups view: a
+  square on its corner waits for you, a full circle works, a half one is idle, a ring is
+  offline, a triangle is an error. Point at it for the words.
+- The line under a field says who of those a post there is for waits for you, and who
+  works: "ann waits for a permission · bob is working: Bash".
+- **👥**, at the top of a channel or thread, shows its members at the right, those who wait
+  for you first, with what each does and how much waits for it. Click one to write to it,
+  open its terminal, start it, find it in Groups or copy its id.
 - The top of a channel says how many of its members are online, and a direct message
-  whether the agent is. One that is offline gets a message when it runs again.
+  what the agent does. One that is offline gets a message when it runs again.
 - A line at the field says when nobody whom the post would reach is online. Under a post
   that reaches an agent which is offline, **Start** starts it; only you see that, and once
   for each agent in a channel until it was online. Nobody is started by a post itself.
