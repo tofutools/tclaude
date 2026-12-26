@@ -129,6 +129,24 @@ test('a thread opens and closes by keyboard, straight after a load', async ({ pa
   }
 });
 
+test('a channel that is opened is there to be written in, however it was opened', async ({ page }) => {
+  await open(page, 'webshop');
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.type('half a thought');
+  await channel(page, 'design').click();
+  await expect(field(page)).toBeFocused();
+  await page.getByLabel('Jump to a channel or an agent').fill('webshop');
+  await page.locator('.chat-found .chat-channel').first().click();
+  await expect(field(page)).toBeFocused();
+  await expect(page.locator('.chat-channel-pane .chat-composer')).toContainText('half a thought');
+  // The arrows walk the list, and Enter opens.
+  await channel(page, 'webshop').focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(field(page)).not.toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(field(page)).toBeFocused();
+});
+
 test('a thread has an address of its own, and Back closes it', async ({ page }) => {
   await open(page, 'webshop');
   await chip(page).click();

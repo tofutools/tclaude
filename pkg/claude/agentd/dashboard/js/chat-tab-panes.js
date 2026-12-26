@@ -60,7 +60,7 @@ export function ThreadNews({ channel, openThread = '', onThread, actions }) {
 }
 
 // Bottom is where a pane is written in, or why it is not.
-function Bottom({ channel, thread = '', placeholder, writing, endRef, snapshot = null }) {
+function Bottom({ channel, thread = '', placeholder, writing, endRef, snapshot = null, takeFocus = null }) {
   if (!channel) return null;
   const unsent = () => {
     const { text } = writing.drafts.of(thread || ownKey(channel)).value;
@@ -74,12 +74,12 @@ function Bottom({ channel, thread = '', placeholder, writing, endRef, snapshot =
     return html`<div class="chat-read-only chat-is-archived"><span>This channel is archived. It can be read, not written in.${unsent()}</span>
       ${!thread && allowedIn(channel, snapshot).reopen && html`<${Button} size="sm" variant="primary" onClick=${() => writing.actions.reopen(channel)}>Open it again<//>`}</div>`;
   }
-  return html`<${Composer} at=${thread || ownKey(channel)} place=${ownKey(channel)} version=${channel.version} focusNow=${!thread && isDirect(channel) && !channel.version} channel=${channel.id} thread=${thread} placeholder=${placeholder} ...${writing} onSend=${() => endRef.current?.()} />`;
+  return html`<${Composer} at=${thread || ownKey(channel)} place=${ownKey(channel)} version=${channel.version} takeFocus=${takeFocus} focusNow=${!takeFocus && !thread && isDirect(channel) && !channel.version} channel=${channel.id} thread=${thread} placeholder=${placeholder} ...${writing} onSend=${() => endRef.current?.()} />`;
 }
 
 // focus is the post that a hit opened. via is the page that the channel was opened from, if
 // any, and onResults goes back there.
-export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, openThread, onThread, onBack, via = '', onResults, onThreads = null, onRetry, onManage = null, writing, online, here, filter = null }) {
+export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, openThread, takeFocus = null, onThread, onBack, via = '', onResults, onThreads = null, onRetry, onManage = null, writing, online, here, filter = null }) {
   const end = useRef(null);
   const counts = feed.view.value.filter;
   return html`<section class="chat-pane chat-channel-pane" aria-label=${channel ? `Channel ${channel.name}` : 'Channel'}>
@@ -103,7 +103,7 @@ export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, open
     ${feed.view.value.phase === 'ready' && html`<${PostList} feed=${feed} fresh=${fresh} focus=${focus} here=${here} news=${channel?.unread?.threads} label=${`Posts in ${channel?.name || 'the channel'}`} openThread=${openThread} onThread=${onThread}
       writing=${canWrite(channel) ? writing : null} endRef=${end}
       empty=${html`<p class="ui-empty chat-none">${filter?.item ? 'No post fits the filter.' : 'Nothing here yet.'}</p>`} />
-      <${Bottom} channel=${channel} placeholder=${`Message ${isDirect(channel) ? '' : '# '}${channel?.name || ''}`} writing=${writing} endRef=${end} snapshot=${snapshot} />`}
+      <${Bottom} channel=${channel} placeholder=${`Message ${isDirect(channel) ? '' : '# '}${channel?.name || ''}`} writing=${writing} endRef=${end} snapshot=${snapshot} takeFocus=${takeFocus} />`}
   </section>`;
 }
 

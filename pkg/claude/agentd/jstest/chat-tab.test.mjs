@@ -1382,3 +1382,45 @@ test('three done posts in a row are one line, but for one that is unfolded or go
   assert.equal(kinds(four, { shown: new Set(['d']) }), '3 d');
   assert.equal(kinds(four, { found: 'b' }), 'a b c d');
 });
+
+test('a channel that is opened has the cursor in its field, unless one is at something else', async (t) => {
+  const { harness, state, settle, root, mounted } = await setup(t);
+  const { document } = harness;
+  const field = () => root.querySelector('.chat-channel-pane .chat-composer textarea');
+  const focused = () => document.activeElement === field();
+  assert.ok(focused(), 'the tab itself');
+  const rows = [...root.querySelectorAll('.chat-group .chat-channel')];
+  const go = async (what, how) => { await harness.act(() => state.show(what, how)); await settle(); };
+  rows[1].focus();
+  await go({ channel: 'ch_2' });
+  assert.ok(focused(), 'from the list');
+  rows[1].focus();
+  await go({ channel: 'ch_2' });
+  assert.ok(focused(), 'the one that is open, clicked again');
+  // News, and the tab that comes back, take it from nothing in the chat.
+  rows[0].focus();
+  await harness.act(() => { state.list.value = { ...state.list.value, channels: [...state.list.value.channels] }; });
+  await harness.act(() => state.setShown(false)); await harness.act(() => state.setShown(true)); await settle();
+  assert.equal(document.activeElement, rows[0]);
+  // A field that one types in, and a dialog, keep it; the empty field of the list does not.
+  const jump = root.querySelector('.chat-list input');
+  const type = (text) => harness.act(() => { jump.value = text; harness.fireEvent(jump, 'input'); });
+  jump.focus(); await type('bu');
+  await go({ channel: 'ch_1' });
+  assert.equal(document.activeElement, jump);
+  await type('');
+  await go({ channel: 'ch_2' });
+  assert.ok(focused(), 'Jump to');
+  const dialog = document.body.appendChild(document.createElement('div'));
+  dialog.setAttribute('role', 'dialog');
+  const button = dialog.appendChild(document.createElement('button'));
+  button.focus();
+  await go({ channel: 'ch_1' });
+  assert.equal(document.activeElement, button);
+  dialog.remove();
+  // A thread that closes gives the focus back to its post, not to the field.
+  await go({ channel: 'ch_1', thread: 'po_2' });
+  await go({ channel: 'ch_1', closing: true });
+  assert.ok(!focused());
+  await mounted.unmount();
+});

@@ -981,6 +981,9 @@ field, unless you turn on **Formatting while you type, on the phone too** in Con
   link under the post, with its size; a film or sound can be played there. The file stays
   where it is: one that is gone, or has changed since, says so when you click it.
 - **? Ask** picks one agent to answer. The thread waits for them until they do.
+- A channel or a direct message that you open has the cursor in its field, after a draft that
+  is there, unless you are typing somewhere else by then. On a phone it has not, as the
+  keyboard would cover the posts.
 - A thread that opens has the cursor in its field, so you can write at once; Esc closes it.
 - **Mark done** and **Reopen** are at the top of a thread, and on a post you point at in
   a channel. A post that is done is one line there: who wrote it, its first line, how many
