@@ -48,6 +48,8 @@ export function createAgentSpawnState({ getSnapshot = () => null } = {}) {
         // the form opens holding it, as the operator's own input.
         initialMessage: String(options?.initialMessage || ''),
         name: String(options?.name || ''),
+        // Where it was opened from, when one stays there: { note, onSpawned(answer) }.
+        from: options?.from || null,
         // A queued spawn reopened for edit (or launch, with autoSpawn): its id,
         // stored draft and queue time. Null for an ordinary fresh dialog.
         queued: options?.queued?.id ? Object.freeze({

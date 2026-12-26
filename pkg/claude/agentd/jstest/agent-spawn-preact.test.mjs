@@ -618,6 +618,11 @@ test('agent-spawn actions preserve effort memory, HTTP errors, upload retry inpu
   assert.ok(calls.some(([kind]) => kind === 'refresh'));
   assert.equal(store.get('tclaude.dash.groups.fused.agents.alpha'), '1', 'the new agent shows in an unfolded Agents section');
 
+  const options = [];
+  const staying = createAgentSpawnActions({ openTerminalPane: async (...given) => { options.push(given[1]); return {}; } });
+  await staying.complete(payload, { name: 'worker', group: 'alpha', autoFocus: true }, { stay: true });
+  assert.deepEqual(options, [{ activate: false }], 'the page in front stays');
+
   const beforeWebCompletion = calls.length;
   await actions.complete(
     {

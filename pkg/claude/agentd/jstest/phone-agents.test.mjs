@@ -320,6 +320,21 @@ test('Board › opens the group\'s board', async (t) => {
   assert.equal(c.querySelector('[aria-label="Ungrouped\'s board"]'), null, 'no board outside a group');
 });
 
+test('the short sheet, opened from a channel, keeps to its group and tells of the agent', async (t) => {
+  const told = [];
+  const fetchImpl = async () => ({ ok: true, json: async () => ({ agent_id: 'agt_9' }) });
+  const { harness, c, state } = await setup(t, { fetchImpl });
+  const island = await harness.importDashboardModule('js/phone-agents-island.js');
+  await harness.act(() => island.openSpawnSheet({ state, group: 'steward', from: { note: 'It is private.', onSpawned: (answer) => told.push(answer.agent_id) }, fetchImpl, openFull() {} }));
+  const form = c.querySelector('.phone-sheet form');
+  assert.match(form.textContent, /It is private\./);
+  assert.deepEqual([...form.querySelector('select').options].map(({ value }) => value), ['steward']);
+  await harness.input(form.querySelector('textarea'), 'Go');
+  await harness.fireEvent(form, 'submit');
+  await settle(harness);
+  assert.deepEqual(told, ['agt_9']);
+});
+
 test('＋ in the top bar spawns from a short sheet: group, profile, prompt', async (t) => {
   const sent = [];
   const fetchImpl = async (url, init) => { sent.push([url, JSON.parse(init.body)]); return { ok: true, json: async () => ({ conv_id: 'c9' }) }; };

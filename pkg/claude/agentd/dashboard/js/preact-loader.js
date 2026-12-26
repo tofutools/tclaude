@@ -5,6 +5,17 @@ import { createIslandDescriptor, mountFeatureIsland, mountIslandDescriptor } fro
 import { registerFeatureState } from './feature-state-registry.js';
 import { isPhone } from './layout.js';
 
+// openPhoneSpawn opens the Agents view's short spawn sheet (or, on a peer's page, the
+// desktop form).
+async function openPhoneSpawn({ group = '', from = null, onComposeMessage }) {
+  const islandModule = import('./phone-agents-island.js');
+  const actionsModule = import('./phone-agent-actions.js');
+  const stateModule = import('./snapshot-store.js');
+  const [{ openSpawnSheet }, { phoneAgentActions }, { dashboardState }] = await Promise.all([islandModule, actionsModule, stateModule]);
+  const actions = phoneAgentActions({ onComposeMessage });
+  openSpawnSheet({ state: dashboardState, group, from, openFull: actions.spawn, remoteSpawn: actions.spawn });
+}
+
 const shellDescriptor = createIslandDescriptor({
   name: 'shell',
   label: 'Dashboard shell',
@@ -173,15 +184,8 @@ const phoneShellDescriptor = createIslandDescriptor({
           props: { state: dashboardState, order: (groups) => sortGroupsByPref(groups), actions: agentActions, agentKey: agent.agentId },
         });
       },
-      // Now's ＋ Agent: the Agents view's short spawn sheet (or, on a peer's
-      // page, the desktop form), with no group picked.
-      spawnAgent: async (group = '') => {
-        const islandModule = import('./phone-agents-island.js');
-        const actionsModule = import('./phone-agent-actions.js');
-        const [{ openSpawnSheet }, { phoneAgentActions }] = await Promise.all([islandModule, actionsModule]);
-        const agentActions = phoneAgentActions({ onComposeMessage: dependencies.onComposeMessage });
-        openSpawnSheet({ state: dashboardState, group, openFull: (g, typed) => agentActions.spawn(g, typed), remoteSpawn: agentActions.spawn });
-      },
+      // Now's ＋ Agent: with no group picked.
+      spawnAgent: (group = '') => openPhoneSpawn({ group, onComposeMessage: dependencies.onComposeMessage }),
       powerOnAll: () => doc.getElementById('power-on-all-btn')?.click(),
       shutdownAll: () => doc.getElementById('shutdown-all-btn')?.click(),
       desktopSite: () => setLayoutOverride('desktop'),
@@ -834,6 +838,7 @@ const chatDescriptor = createIslandDescriptor({
     const liveModule = import('./chat-tab-live.js');
     const dashboardStateModule = import('./snapshot-store.js');
     const prefsModule = import('./prefs.js');
+    const openSpawn = async (options) => (await import('./agent-spawn-controller.js')).openAgentSpawnModal(options);
     const [{ mountChatTab }, { createChatState }, { createChatAPI }, { createChatActions }, { createChatLive }, { dashboardState }, { dashPrefs }] = await Promise.all([
       islandModule, stateModule, apiModule, actionsModule, liveModule, dashboardStateModule, prefsModule,
     ]);
@@ -847,7 +852,7 @@ const chatDescriptor = createIslandDescriptor({
     });
     return {
       state,
-      mount: (registerCleanup) => mountChatTab({ host, badgeHost, state, actions: createChatActions({ api, state, takesFiles: true }), dashboard: dashboardState, registerCleanup }),
+      mount: (registerCleanup) => mountChatTab({ host, badgeHost, state, actions: createChatActions({ api, state, takesFiles: true, openSpawn, snapshot: () => dashboardState.snapshot.peek() }), dashboard: dashboardState, registerCleanup }),
     };
   },
 });
@@ -863,6 +868,7 @@ const phoneChatDescriptor = createIslandDescriptor({
     const actionsModule = import('./chat-tab-actions.js');
     const liveModule = import('./chat-tab-live.js');
     const dashboardStateModule = import('./snapshot-store.js');
+    const openSpawn = ({ groupName, from }) => openPhoneSpawn({ group: groupName, from });
     const [{ mountPhoneChat }, { createChatState }, { createChatAPI }, { createChatActions }, { createChatLive }, { dashboardState }] = await Promise.all([
       islandModule, stateModule, apiModule, actionsModule, liveModule, dashboardStateModule,
     ]);
@@ -874,7 +880,7 @@ const phoneChatDescriptor = createIslandDescriptor({
     });
     return {
       state,
-      mount: (registerCleanup) => mountPhoneChat({ host, badgeHost, state, actions: createChatActions({ api, state, takesFiles: true }), dashboard: dashboardState, registerCleanup }),
+      mount: (registerCleanup) => mountPhoneChat({ host, badgeHost, state, actions: createChatActions({ api, state, takesFiles: true, openSpawn, snapshot: () => dashboardState.snapshot.peek() }), dashboard: dashboardState, registerCleanup }),
     };
   },
 });

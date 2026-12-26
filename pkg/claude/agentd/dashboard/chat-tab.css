@@ -65,6 +65,8 @@ body.has-chat #tab-chat.active,
 .chat-invite-list small { color: var(--ui-muted); }
 .chat-tab .chat-invite { margin-left: auto; }
 .chat-tab .chat-head .chat-invite ~ .chat-close { margin-left: 0; }
+.chat-spawn .spawn-ico { display: block; }
+.chat-head .gr-add-menu .spawn-ico { vertical-align: -2px; }
 .chat-archived { margin-top: 10px; }
 .chat-archived-toggle { display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 8px; border: 0; background: none; color: var(--ui-muted); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .chat-read-only.chat-is-archived { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

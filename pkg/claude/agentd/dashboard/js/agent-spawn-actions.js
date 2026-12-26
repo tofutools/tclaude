@@ -450,7 +450,8 @@ export function createAgentSpawnActions(dependencies = {}) {
       });
     },
 
-    async complete(payload, draft) {
+    // stay leaves the page that is open in front of the new terminal.
+    async complete(payload, draft, { stay = false } = {}) {
       const label = draft.name || (payload.conv_id ? shortID(payload.conv_id) : 'agent');
       if (draft.autoFocus && payload.focus_mode === 'browser' && payload.focus_ws) {
         const agent = payload.agent_id || payload.conv_id || payload.label || label;
@@ -462,7 +463,7 @@ export function createAgentSpawnActions(dependencies = {}) {
             hideConv: payload.conv_id || agent,
             agent,
             harness: draft.harness || '',
-          });
+          }, ...(stay ? [{ activate: false }] : []));
           if (pane) notify(`spawned ${label} → ${draft.group} — opened in Terminals tab`);
           else notify(`spawned ${label} → ${draft.group} — terminal pane did not open`, true);
         } catch (cause) {
