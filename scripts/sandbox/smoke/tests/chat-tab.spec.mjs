@@ -642,7 +642,7 @@ test('the threads: open and done, in one channel or all, and rows that stay whil
   await expect(rows.nth(0)).toContainText('otter');
   // The one that was done in the sandbox's data is in another channel.
   await expect(rows.filter({ hasText: 'The welcome texts are ready' })).toHaveCount(0);
-  await page.getByLabel('In', { exact: true }).selectOption('');
+  await page.locator('.chat-threads select').selectOption('');
   await expect(rows.filter({ hasText: 'The welcome texts are ready' })).toContainText('marked done by onboarding-copy');
   await page.reload();
   await expect(rows.nth(0)).toContainText('otter');
