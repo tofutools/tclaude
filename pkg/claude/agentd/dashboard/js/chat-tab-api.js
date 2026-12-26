@@ -36,9 +36,9 @@ export function createChatAPI({ fetchImpl } = {}) {
     read: async (what) => (await send('POST', 'read', what)).channel,
     createChannel: (channel) => send('POST', 'channels', channel),
     // The operator joins and leaves as 'me'. Whoever is added is in at once, whoever is
-    // invited is asked.
-    add: (channel, agent) => send('POST', 'members', { channel, agent }),
-    invite: (channel, agent) => send('POST', 'invitations', { channel, agent }),
+    // invited is asked. post is the one that named the agent: it is told of that then.
+    add: (channel, agent, post) => send('POST', 'members', { channel, agent, ...(post ? { post } : {}) }),
+    invite: (channel, agent, post) => send('POST', 'invitations', { channel, agent, ...(post ? { post } : {}) }),
     takeBack: (channel, agent) => requestJSON(url('invitations', { channel, agent }), { method: 'DELETE', fetchImpl }),
     setAdmin: (channel, agent, on) => (on ? send('POST', 'admins', { channel, agent }) : requestJSON(url('admins', { channel, agent }), { method: 'DELETE', fetchImpl })),
     takeOut: (channel, agent) => requestJSON(url('members', { channel, agent }), { method: 'DELETE', fetchImpl }),

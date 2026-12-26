@@ -132,7 +132,7 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
     // absent is what can be done with an agent that a post names and that is not in the
     // channel (chat-tab-absent.js). channel() is the open one.
     absent: (channel) => {
-      const change = (run) => async (agent) => { await membership(() => run(channel().id, agent.id)); void state.refresh(); };
+      const change = (run) => async (agent, post) => { await membership(() => run(channel().id, agent.id, post.id)); void state.refresh(); };
       return {
         add: change(api.add),
         invite: change(api.invite),

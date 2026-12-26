@@ -179,11 +179,11 @@ test('who is not there is told where the post is, and the last admin goes only a
   const channel = { id: 'ch_2', kind: 'topic', name: 'bugs', group: 'web', admins: ['agt_a'] };
   const run = actions.absent(() => channel);
   const before = actions.membersAt.value;
-  await run.add({ id: 'agt_g', name: 'gus' });
-  await run.invite({ id: 'agt_g', name: 'gus' });
+  await run.add({ id: 'agt_g', name: 'gus' }, { id: 'post_1' });
+  await run.invite({ id: 'agt_g', name: 'gus' }, { id: 'post_1' });
   assert.equal(actions.membersAt.value, before + 2, 'the members are asked for again');
   await run.dm({ id: 'agt_g', name: 'gus' }, { id: 'post_1', body: '@gus one\ntwo' });
-  assert.deepEqual(did, [['add', 'ch_2', 'agt_g'], ['invite', 'ch_2', 'agt_g'],
+  assert.deepEqual(did, [['add', 'ch_2', 'agt_g', 'post_1'], ['invite', 'ch_2', 'agt_g', 'post_1'],
     ['post', { channel: 'dm:agt_g', key: 'absent-post_1-agt_g', body: 'I named you in #bugs (web), where you are not a member:\n\n> @gus one\n> two' }]]);
 
   did.length = 0;

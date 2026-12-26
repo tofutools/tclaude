@@ -36,7 +36,8 @@ test('whoever wrote the post says what to do about somebody who is not there, on
   assert.deepEqual(lines(), ['max is not in this channel and was not told.'], 'a change of the post offers new names only');
   await harness.act(() => absent.sent('post_2', { absent: [{ id: 'agt_gus', name: 'gus', may: ['dm'] }, { id: 'agt_x', name: 'x', may: [] }] }));
   const last = [...container.querySelectorAll('.chat-absent')].at(-1);
-  assert.deepEqual([...last.querySelectorAll('button')].map((button) => button.textContent), ['Send a direct message', '✕'], 'only what one may');
+  assert.deepEqual([...last.querySelectorAll('button')].map((button) => button.textContent), ['✕'], 'nothing can be done, and it is said all the same');
+  assert.deepEqual([...last.previousElementSibling.querySelectorAll('button')].map((button) => button.textContent), ['Send a direct message', '✕'], 'only what one may');
   await harness.act(() => absent.sent('post_3', {}));
-  assert.equal(container.querySelectorAll('.chat-absent').length, 2);
+  assert.equal(container.querySelectorAll('.chat-absent').length, 3);
 });

@@ -32,10 +32,10 @@ export function createAbsent({ run, place = () => 'channel', later = (what, ms) 
     offers,
     // sent takes the answer to a post, or to a change of it.
     sent(post, answer) {
-      const added = (answer?.absent || []).filter(({ id, may }) => may?.length && !offered.has(key(post, id)));
+      const added = (answer?.absent || []).filter(({ id }) => !offered.has(key(post, id)));
       if (!added.length) return;
       for (const { id } of added) offered.add(key(post, id));
-      offers.value = [...offers.peek(), ...added.map(({ id, name, may }) => ({ post, id, name, may, place: place(), busy: '', done: '', error: '' }))];
+      offers.value = [...offers.peek(), ...added.map(({ id, name, may = [] }) => ({ post, id, name, may, place: place(), busy: '', done: '', error: '' }))];
     },
     dismiss: (post, id) => change(post, id, null),
     async choose({ post, id, name }, what) {
