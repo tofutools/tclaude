@@ -1083,11 +1083,11 @@ test('files that a post names and that stay where they are: each once under it, 
   const { PostRow } = await harness.importDashboardModule('js/chat-tab-posts.js');
   const link = (n, path, more = {}) => ({ start: 0, end: 4, label: '', path, filename: 'run.mp4', size_bytes: 2048, url: `/api/chat-posts/po_a/file-links/${n}`, ...more });
   const row = (file_links, version) => harness.html`<${PostRow} post=${post(1, { version, body: 'The [film](/out/run.mp4)', file_links })} />`;
-  const mounted = await harness.mount(row([link(0, '/out/run.mp4', { label: 'film', video: true }), link(1, '/out/run.log'), link(2, '/out/run.mp4'), { ...link(3, '/etc/x'), url: 'https://example.com/x' }], 1));
+  const mounted = await harness.mount(row([link(0, '/out/run.mp4', { label: 'film', video: true }), link(1, '/out/run.log', { filename: 'run.log' }), link(2, '/out/run.mp4'), { ...link(3, '/etc/x'), url: 'https://example.com/x' }], 1));
   const lines = () => [...mounted.container.querySelectorAll('.chat-links > div')].map((one) => one.textContent.replace(/\s+/g, ' ').trim());
   assert.equal(lines().length, 2);
-  assert.match(lines()[0], /^⤓ film \/out\/run\.mp4 2.*▶ Play$/, 'the path is there beside a label');
-  assert.match(lines()[1], /^⤓ \/out\/run\.log 2/);
+  assert.match(lines()[0], /^⤓ film \/out\/run\.mp4 2.*▶ Play$/, 'the path is behind a label');
+  assert.match(lines()[1], /^⤓ run\.log \/out\/run\.log 2/);
   await mounted.rerender(row(undefined, 2));
   assert.deepEqual(lines(), [], 'after a change, until they are checked again');
   await mounted.unmount();

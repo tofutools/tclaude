@@ -57,9 +57,9 @@ export function FileLink({ link, written, fetchImpl, download = downloadURL }) {
   };
   const media = link.video || link.audio;
   const source = { key: link.url, href: () => link.url, check: () => fileLinkState(link.url, fetchImpl).then((s) => (s === 'ready' || s === 'error' ? s : 'gone')) };
-  return html`<span class="file-link"><a href=${link.url} download=${link.filename} title=${`Download ${link.path}`}
+  return html`<span class="file-link"><span class="file-link-name"><a href=${link.url} download=${link.filename} title=${`Download ${link.path}`}
     aria-busy=${busy ? 'true' : undefined} onClick=${onClick} onAuxClick=${onClick}>⤓ <bdi>${text}</bdi></a>${text !== link.path
-      && html` <bdi class="file-link-path">${link.path}</bdi>`} <span class="file-link-size">${attachmentSize(link.size_bytes)}</span>${media
+      && html` <bdi class="file-link-path" title=${link.path}>${link.path}</bdi>`}</span> <span class="file-link-size">${attachmentSize(link.size_bytes)}</span>${media
       && html` <button data-ui-exempt type="button" class="file-link-play" disabled=${busy}
         aria-label=${`Play ${link.filename}`} onClick=${() => run(() => setPlaying(true))}>▶ Play</button>`}${problem
       && html` <span class="file-link-problem" role="alert">${PROBLEMS[problem]}</span>`}${playing

@@ -42,5 +42,5 @@ export function PostFiles({ post }) {
 export function PostLinks({ post }) {
   const links = ownFileLinks(post.file_links).filter(({ path }, at, all) => all.findIndex((one) => one.path === path) === at);
   if (!links.length) return null;
-  return html`<div class="chat-links">${links.map((link) => html`<div key=${link.path}><${FileLink} link=${link} written=${link.path} /></div>`)}</div>`;
+  return html`<div class="chat-links">${links.map((link) => html`<div key=${link.path}><${FileLink} link=${link} written=${link.filename} /></div>`)}</div>`;
 }

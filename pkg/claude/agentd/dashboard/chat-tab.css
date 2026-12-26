@@ -213,7 +213,7 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 .chat-files { flex-direction: column; margin: 4px 0; }
 /* Files that the text names, where they lie. */
 .chat-links { display: flex; flex-direction: column; gap: 4px; margin: 4px 0; }
-.chat-links .file-link a { color: var(--ui-focus); }
+.chat-links .file-link a { color: var(--ui-focus); font-weight: 400; }
 .chat-pictures { flex-wrap: wrap; align-items: flex-start; }
 .chat-picture { max-width: 100%; padding: 0; border: 1px solid var(--chat-line); border-radius: 6px; background: var(--ui-field-bg); overflow: hidden; cursor: zoom-in; }
 .chat-picture:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 1px; }
