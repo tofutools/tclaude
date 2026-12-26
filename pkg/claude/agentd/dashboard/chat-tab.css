@@ -205,6 +205,7 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 .chat-waiting-confirm { align-items: flex-start; border-left-color: var(--ui-success-line); }
 .chat-proposed-bare { grid-column: 1 / -1; margin-top: 6px; }
 .chat-waiting-did { grid-column: 1; }
+.chat-waiting-later { color: var(--ui-warn-text); }
 /* Several to confirm in one go: the button stays in sight over the rows one ticks. */
 .chat-confirms { position: sticky; top: -16px; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 30px; margin-bottom: 8px; padding: 8px 14px; border: 1px solid var(--chat-line); border-radius: 6px; color: var(--ui-muted); font-size: 13px; background: var(--ui-card-bg); }
 .chat-confirm-waits { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }

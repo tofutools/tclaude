@@ -73,3 +73,33 @@ test('what still waits is sent as the page is left, and one alone has no ticks',
   assert.equal(root.querySelector('.chat-confirm-all'), null);
   await mounted.unmount();
 });
+
+test('one with an answer after the proposal shows it, and needs its own tick', async (t) => {
+  const { harness, waiting, sent, elapse, mounted, root, all, press, tick } = await setup(t);
+  const [a, b, c] = [row('a'), row('b'), row('c')].map((one) => ({ ...one, last_seq: 7, proposal: { ...one.proposal, seq: 7 } }));
+  await harness.act(() => { waiting.value = { ...waiting.value, confirm: [a, { ...b, last_seq: 9, last: { id: 'x', author: 'agt_b', author_name: 'bob', body: 'Wait, it leaks' } }, c] }; });
+  assert.match(root.querySelector('.chat-waiting-later').textContent, /bob:\s*Wait, it leaks/);
+  assert.equal(all().textContent, '✓ Confirm 2 threads');
+  assert.match(root.querySelector('.chat-confirms').textContent, /1 with a newer answer/);
+  await press('.chat-confirm-all');
+  await elapse();
+  assert.deepEqual(sent.map(([thread]) => thread), ['a', 'c']);
+  await harness.act(() => { waiting.value = { ...waiting.value, confirm: [a, { ...b, last_seq: 9 }] }; });
+  await tick('b');
+  await press('.chat-confirm-all');
+  await elapse();
+  assert.deepEqual(sent.map(([thread]) => thread), ['a', 'c', 'b']);
+  await mounted.unmount();
+});
+
+test('what is left of a batch is sent as the page is left in the middle of it', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { createConfirms } = await harness.importDashboardModule('js/chat-tab-confirms.js');
+  const sent = [];
+  const confirms = createConfirms({ wait: () => 0, confirm: (thread, _seen, keepalive) => { sent.push(`${thread}${keepalive ? '!' : ''}`); return keepalive ? Promise.resolve() : new Promise(() => {}); } });
+  confirms.choose([row('a'), row('b'), row('c')]);
+  await Promise.resolve();
+  assert.deepEqual(sent, ['a']);
+  confirms.flush();
+  assert.deepEqual(sent, ['a', 'a!', 'b!', 'c!']);
+});

@@ -3,7 +3,7 @@
 // read: one that changed or got an answer meanwhile stays, and says so.
 
 import { h } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { signal } from '@preact/signals';
 import { UNDO_MS } from './chat-tab-choices.js';
@@ -16,6 +16,9 @@ const html = htm.bind(h);
 // seenOf is the highest version of what a row shows: the daemon refuses with a later one.
 const seenOf = (row) => Math.max(row.version || 0, row.first?.version || 0, row.proposal?.version || 0);
 
+// answeredSince: an answer came after what is to be confirmed. Such a thread needs its own tick.
+const answeredSince = (row) => !!row.proposal && row.last_seq > row.proposal.seq;
+
 const threads = (count) => `${count} ${count === 1 ? 'thread' : 'threads'}`;
 const notConfirmed = ({ done, kept }) => `${done ? `${threads(done)} confirmed, ${kept.size} not` : `${threads(kept.size)} not confirmed`}: ${[...new Set(kept.values())].join('; ')}`;
 
@@ -27,6 +30,7 @@ export function createConfirms({ confirm, refresh = async () => {}, notify = () 
   const result = signal(null); // { done, kept: thread → why }
   let waiting = null; // { rows, timer }
   let last = Promise.resolve();
+  const batches = new Set(); // what is being sent: { left, now, kept, rest }
   const mark = (rows, state) => {
     const next = new Map(going.peek());
     for (const { thread } of rows) if (state) next.set(thread, state); else next.delete(thread);
@@ -38,38 +42,54 @@ export function createConfirms({ confirm, refresh = async () => {}, notify = () 
     waiting = null;
     return rows;
   };
-  const send = (keepalive = false) => {
+  const one = async ({ kept }, row, keepalive = false) => {
+    try { await confirm(row.thread, row.seen, keepalive); kept.delete(row.thread); } catch (error) { kept.set(row.thread, error.message); }
+  };
+  const send = () => {
     const rows = take();
-    if (!rows.length) return last;
+    if (!rows.length) return;
     mark(rows, 'sending');
     const kept = new Map();
-    const one = (row) => confirm(row.thread, row.seen, keepalive).catch((error) => { kept.set(row.thread, error.message); });
-    const run = async () => {
-      if (keepalive) await Promise.all(rows.map(one)); else for (const row of rows) await one(row);
+    const batch = { left: [...rows], now: null, kept, rest: null };
+    batches.add(batch);
+    last = last.then(async () => {
+      while (batch.left.length) {
+        batch.now = batch.left.shift();
+        await one(batch, batch.now);
+      }
+      batch.now = null;
+      await batch.rest;
+      batches.delete(batch);
       result.value = { done: rows.length - kept.size, kept };
       await Promise.resolve(refresh()).catch(() => {});
       mark(rows, '');
       // The page can be out of sight by then.
-      if (kept.size) notify(notConfirmed(result.peek()), true);
-    };
-    last = keepalive ? run() : last.then(run);
-    return last;
+      if (kept.size) notify(notConfirmed({ done: rows.length - kept.size, kept }), true);
+    });
   };
   return {
     going,
     result,
     choose(rows) {
-      void send();
+      send();
       result.value = null;
       waiting = { rows: rows.map((row) => ({ thread: row.thread, seen: seenOf(row) })), timer: null };
       const time = wait();
-      if (!time) { void send(); return; }
-      waiting.timer = timers.setTimeout(() => void send(), time);
+      if (!time) { send(); return; }
+      waiting.timer = timers.setTimeout(send, time);
       mark(waiting.rows, 'waits');
     },
     undo() { mark(take(), ''); },
-    // flush sends at once what still waits: the page is being left.
-    flush() { void send(true); },
+    // flush sends at once all that is left: the page goes. What is on its way goes again, as it
+    // may not arrive; one that is done already stays so.
+    flush() {
+      send();
+      for (const batch of batches) {
+        const rows = [batch.now, ...batch.left].filter(Boolean);
+        batch.left = [];
+        batch.rest = Promise.all([batch.rest, ...rows.map((row) => one(batch, row, true))]);
+      }
+    },
     forget() { result.value = null; },
   };
 }
@@ -78,18 +98,24 @@ export function createConfirms({ confirm, refresh = async () => {}, notify = () 
 function Undo({ count, onUndo }) {
   const box = useRef(null);
   useKeepFocus(box);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const { activeElement, body } = globalThis.document;
     if (!activeElement || activeElement === body) box.current?.querySelector('button')?.focus({ preventScroll: true });
   }, []);
   return html`<span ref=${box} class="chat-confirm-waits"><span role="status">${threads(count)} confirmed in a moment</span> <${Button} size="sm" class="chat-confirm-undo" onClick=${onUndo}>Undo<//></span>`;
 }
 
+function ConfirmButton({ children, ...rest }) {
+  const box = useRef(null);
+  useKeepFocus(box);
+  return html`<${Button} ...${rest} domRef=${box} size="sm" variant="success" class="chat-confirm-all">${children}<//>`;
+}
+
 // useConfirms gives a page of rows its ticks: bar is what stands above them, tick(row) the
 // box of a row, and note(row) what to say in it.
 export function useConfirms(confirms, rows, { more = false } = {}) {
   const [ticked, setTicked] = useState(() => new Set());
-  useEffect(() => () => confirms?.forget(), [confirms]);
+  useEffect(() => { confirms?.forget(); return () => confirms?.forget(); }, [confirms]);
   if (!confirms) return { bar: null, tick: () => null, note: () => '' };
   const going = confirms.going.value;
   const result = confirms.result.value;
@@ -97,11 +123,14 @@ export function useConfirms(confirms, rows, { more = false } = {}) {
   const chosen = can.filter((row) => ticked.has(row.thread));
   const waits = [...going.values()].filter((state) => state === 'waits').length;
   const several = can.length > 1;
-  const choose = () => { confirms.choose(chosen.length ? chosen : can); setTicked(new Set()); };
+  const plain = can.filter((row) => !answeredSince(row));
+  const all = !more && plain.length === can.length;
+  const choose = () => { confirms.choose(chosen.length ? chosen : plain); setTicked(new Set()); };
   const toggle = ({ thread }) => setTicked((before) => { const next = new Set(before); if (!next.delete(thread)) next.add(thread); return next; });
   const says = result && (result.kept.size ? notConfirmed(result) : `${threads(result.done)} confirmed`);
   const bar = (several || waits > 0 || going.size > 0 || says) && html`<div key="confirms" class="chat-confirms">
-    ${several && html`<${Button} size="sm" variant="success" class="chat-confirm-all" onClick=${choose}>${chosen.length ? `✓ Confirm ${chosen.length}` : more ? `✓ Confirm these ${can.length}` : `✓ Confirm all ${can.length}`}<//>`}
+    ${several && (chosen.length || plain.length) > 0 && html`<${ConfirmButton} onClick=${choose}>${chosen.length ? `✓ Confirm ${chosen.length}` : all ? `✓ Confirm all ${can.length}` : `✓ Confirm ${plain.length} ${plain.length === 1 ? 'thread' : 'threads'}`}<//>`}
+    ${several && !chosen.length && plain.length < can.length && html`<span>${can.length - plain.length} with a newer answer: tick to confirm</span>`}
     ${waits > 0 ? html`<${Undo} count=${waits} onUndo=${confirms.undo} />` : going.size > 0 ? html`<span role="status">Confirming…</span>` : says && html`<span role="status" class=${result.kept.size ? 'chat-confirm-kept' : ''}>${says}</span>`}
   </div>`;
   const tick = (row, title) => several && can.includes(row) && html`<${Check} labelClass="chat-confirm-tick" name=${`confirm-${row.thread}`} aria-label=${`Confirm: ${title}`} checked=${ticked.has(row.thread)} onChange=${() => toggle(row)} />`;
