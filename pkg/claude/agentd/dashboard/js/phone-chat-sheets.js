@@ -9,6 +9,7 @@ import { allowedIn, EditFields, InviteFields, inviteText, useEdit, useInvite } f
 import { MembersList, useMembers, withWriters } from './chat-tab-members.js';
 import { threadsItem } from './chat-tab-threads.js';
 import { authorName, canDelete, canEdit, chatLocation, clockTime, isDirect, postTitle, wordsOf } from './chat-tab-model.js';
+import { Owners } from './chat-tab-owner.js';
 import { postText } from './chat-tab-drafts.js';
 import { channelFacts } from './chat-tab-panes.js';
 import { ChatTextarea } from './chat-tab-textarea.js';
@@ -55,7 +56,7 @@ function PostMenu({ post, entries, close }) {
   </div>`;
 }
 
-function EditSheet({ post, people, actions, close }) {
+function EditSheet({ post, channel, snapshot, people, actions, close }) {
   const [text, setText] = useState(wordsOf(post));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -78,7 +79,7 @@ function EditSheet({ post, people, actions, close }) {
   const empty = !text.trim() && !post.files?.length && !post.pick;
   return html`<div class="phone-chat-edit">
     <${SheetTitle}>Edit your post<//>
-    <${ChatTextarea} id="phone-chat-edit" boxRef=${box} value=${text} onInput=${setText} readOnly=${busy} people=${people} label="The post's text" enterSends=${false} />
+    <${Owners} snapshot=${snapshot?.value} channel=${channel}><${ChatTextarea} id="phone-chat-edit" boxRef=${box} value=${text} onInput=${setText} readOnly=${busy} people=${people} label="The post's text" enterSends=${false} /><//>
     ${error && html`<div class="ui-error" role="alert">${error}</div>`}
     ${guard.asking ? html`<${DiscardAsk} what="this change" guard=${guard} close=${close} />`
       : html`<${ButtonRow} buttons=${[
@@ -89,7 +90,7 @@ function EditSheet({ post, people, actions, close }) {
 }
 
 export function openPostMenu({ post, channel, onThread, writing, actions }) {
-  const edit = (one) => openPhoneSheet({ label: 'Edit your post', Body: EditSheet, props: { post: one, people: writing.people, actions } });
+  const edit = (one) => openPhoneSheet({ label: 'Edit your post', Body: EditSheet, props: { post: one, channel, snapshot: writing.snapshot, people: writing.people, actions } });
   openPhoneSheet({ label: 'Post', Body: PostMenu, props: { post, entries: postEntries({ post, channel, onThread, writing, actions, edit }) } });
 }
 
@@ -145,7 +146,7 @@ function ChannelSheet({ channel, snapshot, boxes, posts, inThread = null, action
   const leaving = (run) => (...what) => { close(); return run(...what); };
   const inSheet = { ...actions, terminal: leaving(actions.terminal), permissions: leaving(actions.permissions) };
   const parts = [...(inThread ? [{ key: 'thread', title: 'In this thread', members: inThread }] : []), { key: 'channel', title: 'In the channel', members }];
-  return html`<${AgentsContext.Provider} value=${agents}><div class="phone-chat-about">
+  return html`<${Owners} snapshot=${snapshot.value} channel=${channel}><${AgentsContext.Provider} value=${agents}><div class="phone-chat-about">
     <${SheetTitle}>${channel.name}<//>
     <p class="phone-sheet-meta">${channelFacts(channel, snapshot.value)}</p>
     ${channel.description && html`<p>${channel.description}</p>`}
@@ -162,7 +163,7 @@ function ChannelSheet({ channel, snapshot, boxes, posts, inThread = null, action
       can.leave && { key: 'leave', label: 'Leave', tone: 'no', onClick: act(actions.leave) },
     ].filter(Boolean)} />`}
     ${channel.along && !channel.read_only && channel.along !== 'direct' && html`<${ButtonRow} buttons=${[{ key: 'join', label: 'Join', tone: 'pri', onClick: act(actions.join) }]} />`}
-  </div><//>`;
+  </div><//><//>`;
 }
 
 export function openChannelSheet(props) {

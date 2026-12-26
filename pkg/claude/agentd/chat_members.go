@@ -3,6 +3,7 @@ package agentd
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/agent"
@@ -227,6 +228,8 @@ type chatMemberJSON struct {
 	// Guest: from outside the group.
 	Guest   bool   `json:"guest,omitempty"`
 	AddedBy string `json:"added_by,omitempty"`
+	// Owner: it owns the channel's group now.
+	Owner bool `json:"owner,omitempty"`
 	// State is there with ?state=1, of those that the caller may see it of.
 	State *chatMemberState `json:"state,omitempty"`
 }
@@ -253,7 +256,8 @@ func handleChatMembers(w http.ResponseWriter, r *http.Request, by chatCaller) {
 			continue
 		}
 		seen[m.Participant] = true
-		out = append(out, chatMemberJSON{chatParticipant{ID: m.Participant, Name: chatParticipantName(m.Participant)}, chatOnline(m.Participant), true, m.Guest, m.AddedBy, nil})
+		out = append(out, chatMemberJSON{chatParticipant: chatParticipant{ID: m.Participant, Name: chatParticipantName(m.Participant)},
+			Online: chatOnline(m.Participant), Invited: true, Guest: m.Guest, AddedBy: m.AddedBy})
 	}
 	if !c.Private {
 		roster, err := chatRoster(c)
@@ -265,6 +269,16 @@ func handleChatMembers(w http.ResponseWriter, r *http.Request, by chatCaller) {
 			if !seen[p.ID] && p.ID != db.ChatOperator && chatCanRead(p.ID, c) {
 				out = append(out, chatMemberJSON{chatParticipant: p, Online: chatOnline(p.ID)})
 			}
+		}
+	}
+	if c.GroupID != 0 {
+		owners, err := db.ListAgentGroupOwners(c.GroupID)
+		if err != nil {
+			writeChatError(w, err)
+			return
+		}
+		for i := range out {
+			out[i].Owner = slices.ContainsFunc(owners, func(o *db.AgentGroupOwner) bool { return o.AgentID == out[i].ID })
 		}
 	}
 	if r.URL.Query().Get("state") == "1" {

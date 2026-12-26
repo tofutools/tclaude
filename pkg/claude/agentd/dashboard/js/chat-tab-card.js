@@ -11,6 +11,7 @@ import { channelItems } from './chat-tab-manage.js';
 import { mailboxText } from './chat-tab-mailboxes.js';
 import { agentItems } from './chat-tab-members.js';
 import { cardForChannel, chatLocation, isAgent, isDirect, shownChannels } from './chat-tab-model.js';
+import { Crown } from './chat-tab-owner.js';
 import { threadsItem } from './chat-tab-threads.js';
 import { contextFigure, ContextMeter } from './context-meter.js';
 import { GroupsInteractionProvider, useGroupsInteractions } from './groups-interactions.js';
@@ -108,7 +109,7 @@ export function AgentDetails({ agent: { id, name }, snapshot, boxes, onGroup, ma
     ['Started by', starter],
   ] : [];
   const line = ([key, value]) => html`<dt key=${`${key}?`}>${key}</dt><dd key=${key} title=${typeof value === 'string' ? value : null}>${value || '–'}</dd>`;
-  return html`<h2 class="chat-card-name">${agent?.title || name} <small title=${id}>${shortAgentId(id)}</small></h2>
+  return html`<h2 class="chat-card-name">${agent?.title || name} <${Crown} id=${id} /> <small title=${id}>${shortAgentId(id)}</small></h2>
     <p class="chat-card-groups">${groupsOf(snapshot, id).map((group) => html`<span key=${group.name}><button data-ui-exempt type="button" class="chat-card-link" title=${`Show it in ${group.name}`} onClick=${() => onGroup(group.name)}>${group.name}</button> <small>${group.as}</small></span>`)}
       ${agent && !groupsOf(snapshot, id).length && html`<small>in no group</small>`}</p>
     ${agent ? html`<p class="chat-card-now"><${StatePill} state=${state} online=${agent.online} conv=${agent.conv_id} waking=${agent.waking} /><${ActivityBadges} state=${state} /><${ContextMeter} state=${state} /><span title="the last sign of life">${relTime(state.last_hook)}</span></p>

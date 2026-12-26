@@ -6,6 +6,7 @@ import htm from 'htm';
 import { agentsById } from './chat-tab-agents.js';
 import { AgentDetails, channelCardItems, ChannelDetails } from './chat-tab-card.js';
 import { agentItems } from './chat-tab-members.js';
+import { Owners } from './chat-tab-owner.js';
 import { openChannelForm } from './phone-chat-sheets.js';
 import { openPhoneSheet } from './phone-sheet.js';
 import { ButtonRow } from './phone-ui.js';
@@ -32,7 +33,7 @@ function CardSheet({ of, snapshot, boxes, actions, current, onOpen, onThreads, c
       .map((item) => (['edit', 'invite', 'spawn'].includes(item.key) ? { ...item, opens: true } : item));
   }
   return html`<div class="phone-chat-card">
-    ${agent ? html`<${AgentDetails} agent=${agent} snapshot=${snapshot.value} boxes=${boxes} onGroup=${(group) => leave(() => actions.showInGroups({ agent_id: agent.id, groups: [group] }, group))} />`
+    ${agent ? html`<${Owners} snapshot=${snapshot.value} channel=${current}><${AgentDetails} agent=${agent} snapshot=${snapshot.value} boxes=${boxes} onGroup=${(group) => leave(() => actions.showInGroups({ agent_id: agent.id, groups: [group] }, group))} /><//>`
       : html`<${ChannelDetails} channel=${channel} actions=${actions} onGroup=${(group) => leave(() => actions.showGroup(group))} />`}
     ${pairs(items).map((row, at) => html`<${ButtonRow} key=${row[0].key} buttons=${row.map((item, index) => button(item, !at && !index && (item.main || item.key === 'open')))} />`)}
   </div>`;

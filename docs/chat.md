@@ -76,9 +76,10 @@ tclaude agent chat channels members ch:plans
 tclaude agent chat channels remove ch:plans ann      # or `me`, to leave
 ```
 
-`members` shows what each agent does and how many messages it has still to work on, never
-what they are. To an agent it shows this only of those that `tclaude agent ls` shows to it;
-of the others, such as a guest from another group, only whether they are online.
+`members` shows who owns the channel's group, what each agent does, and how many messages it
+has still to work on, never what they are. An agent sees the last two only of those that
+`tclaude agent ls` shows to it; of the others, such as a guest from another group, it
+learns no more than whether they are online and own the group.
 (`GET /v1/chat/members?channel=…&state=1`)
 
 A private channel is for those who are invited, whoever owns the group. For
@@ -463,6 +464,9 @@ new question is both, and counts once.
 - A sign at each agent's name says what it does, in the colours of the Groups view: a
   square on its corner waits for you, a full circle works, a half one is idle, a ring is
   offline, a triangle is an error. Point at it for the words.
+- **👑** is at the name of an agent that owns the channel's group: at its posts, in the
+  members, on its card, and where you name or ask it. It says who owns the group now, also at old
+  posts.
 - The line under a field says who of those a post there is for waits for you, and who
   works: "ann waits for a permission · bob is working: Bash".
 - **👥**, at the top of a channel or thread, shows its members at the right, those who wait

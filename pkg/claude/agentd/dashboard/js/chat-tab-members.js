@@ -7,6 +7,7 @@ import htm from 'htm';
 import { SpawnIcon } from './spawn-icon.js';
 import { AgentsContext, agentStatus, KIND_ORDER, StatusDot } from './chat-tab-agents.js';
 import { directAddress, directWith, isAgent, isDirect, OPERATOR } from './chat-tab-model.js';
+import { Crown } from './chat-tab-owner.js';
 import { MailboxCount } from './chat-tab-mailboxes.js';
 import { shortAgentId } from './helpers.js';
 import { groupMembers } from './message-access-dialog-model.js';
@@ -92,7 +93,7 @@ function Member({ member, group, box, limit, open, onToggle, onOpen, onTakeOut, 
   const act = (run) => () => { onToggle(); void run(); };
   return html`<li class="chat-member"><button data-ui-exempt type="button" class="chat-member-row" aria-expanded=${open} data-card=${id} data-card-name=${name} onClick=${onToggle}>
       <${StatusDot} id=${id} said />
-      <span class="chat-member-name"><strong>${name}</strong> <small title=${id}>${shortAgentId(id)}</small>
+      <span class="chat-member-name"><strong>${name}</strong> <${Crown} id=${id} /> <small title=${id}>${shortAgentId(id)}</small>
         <small class="chat-member-does">${[role || (member.guest && 'guest'), status?.text || 'retired or deleted'].filter(Boolean).join(' · ')}</small></span>
       <${MailboxCount} box=${box} limit=${limit} />
     </button>

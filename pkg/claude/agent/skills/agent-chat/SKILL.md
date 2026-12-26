@@ -136,7 +136,7 @@ Not sure whom a post would wake? Ask first; this posts nothing:
 
 ```bash
 tclaude agent chat post ch:web/main "@ann please look" --dry-run
-tclaude agent chat channels members ch:web/main    # who is there, what each does, how much waits for it
+tclaude agent chat channels members ch:web/main    # who is there, who owns the group, what each does, how much waits for it
 ```
 
 An agent that is offline is not started: it gets the post when it runs again, and the

@@ -22,7 +22,7 @@ type chatMembersParams struct {
 func chatMembersCmd() *cobra.Command {
 	return boa.CmdT[chatMembersParams]{
 		Use: "members", Short: "List the agents that can read a channel",
-		Long:        "Lists the agents that can read a channel, what each does, and how many messages it has still to work on: these two only of agents that `agent ls` shows to you. The operator can read every channel, and is listed only as a stored member.",
+		Long:        "Lists the agents that can read a channel, who of them owns its group, what each does, and how many messages it has still to work on: the last two only of agents that `agent ls` shows to you. The operator can read every channel, and is listed only as a stored member.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		RunFunc: func(p *chatMembersParams, _ *cobra.Command, _ []string) {
 			chatExit(runChatMembers(p, cliStdout, cliStderr))
@@ -42,6 +42,7 @@ func runChatMembers(p *chatMembersParams, stdout, stderr io.Writer) int {
 			Invited bool   `json:"invited"`
 			Guest   bool   `json:"guest,omitempty"`
 			AddedBy string `json:"added_by,omitempty"`
+			Owner   bool   `json:"owner,omitempty"`
 			State   *struct {
 				Status        string `json:"status,omitempty"`
 				SubagentCount int    `json:"subagent_count,omitempty"`
@@ -65,6 +66,9 @@ func runChatMembers(p *chatMembersParams, stdout, stderr io.Writer) int {
 		line := "  " + chatLine(m.Name)
 		if m.ID != m.Name {
 			line += " (" + m.ID + ")"
+		}
+		if m.Owner {
+			line += "  owner"
 		}
 		switch {
 		case m.ID == "operator":
