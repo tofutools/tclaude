@@ -77,6 +77,21 @@ test('the list, the channel and a thread beside it', async (t) => {
   await mounted.unmount();
 });
 
+test('the number of open threads leads to those of this channel', async (t) => {
+  const { harness, said, settle, root, mounted } = await setup(t, { channel: { open_threads: 2 } });
+  const count = root.querySelector('.chat-open-threads');
+  assert.equal(count.textContent, '2 open threads');
+  await harness.act(() => count.click());
+  await settle();
+  const [{ selection, item }] = said.at(-1);
+  const { readThreads } = await harness.importDashboardModule('js/chat-tab-threads.js');
+  assert.equal(selection, 'threads');
+  assert.deepEqual(readThreads(item), { done: false, confirm: false, in: 'ch_1' });
+  const list = root.querySelector('.chat-threads');
+  assert.equal(getByRole(list, 'button', { name: 'Open' }).getAttribute('aria-pressed'), 'true');
+  await mounted.unmount();
+});
+
 test('a click that the browser should open elsewhere is left to it', async (t) => {
   const { harness, state, root, mounted } = await setup(t);
   const event = new harness.window.Event('click', { bubbles: true, cancelable: true });
