@@ -24,7 +24,7 @@ export function createChatAPI({ fetchImpl } = {}) {
     // The operator's own are asked for by themselves: a page holds only so many.
     waiting: async () => {
       const [mine, all] = await Promise.all([get('waiting', { on: 'me' }), get('waiting')]);
-      return { rows: [...(mine.waiting || []), ...(all.waiting || []).filter((row) => row.waits_for?.id !== OPERATOR)], more: !!(mine.more || all.more) };
+      return { confirm: mine.confirm || [], rows: [...(mine.waiting || []), ...(all.waiting || []).filter((row) => row.waits_for?.id !== OPERATOR)], more: !!(mine.more || all.more), moreConfirm: !!mine.confirm_more };
     },
     // threads are the open or the done ones, in pages: before is the `next` of the page before.
     threads: async ({ state, channel, along, before }) => {
@@ -86,6 +86,9 @@ export function createChatAPI({ fetchImpl } = {}) {
     wakes: (post) => send('POST', 'wakes', post),
     edit: (post, body) => send('PATCH', 'posts', { post, body }),
     remove: (post) => requestJSON(url('posts', { post }), { method: 'DELETE', fetchImpl }),
-    setDone: (thread, done) => send('PATCH', 'threads', { thread, done }),
+    setDone: (thread, done, body = '') => send('PATCH', 'threads', { thread, done, ...(body ? { body } : {}) }),
+    // confirm closes it only while somebody still thinks that it is done.
+    confirm: (thread) => send('PATCH', 'threads', { thread, done: true, confirm: true }),
+    propose: (thread, body = '') => send('PATCH', 'threads', { thread, propose: true, ...(body ? { body } : {}) }),
   };
 }

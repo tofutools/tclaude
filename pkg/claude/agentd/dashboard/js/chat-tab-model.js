@@ -17,7 +17,7 @@ export const waitingText = (count) => `${count} ${count === 1 ? 'thread waits' :
 // forYou is the number on Chat, on the desktop and the phone: all that has an amber
 // number in the list, a new question once. The daemon counts it; an older one, whose
 // page is looked at from here, does not, and then the larger of the two is said.
-export const forYou = (chat) => chat?.for_you ?? Math.max(chat?.waiting || 0, chat?.unread?.named || 0);
+export const forYou = (chat) => chat?.for_you ?? Math.max(waitingCount(chat), chat?.unread?.named || 0);
 export const forYouText = (count) => `${count} for you: new posts for you, and threads that wait for you`;
 
 // unreadOf is what is new for the operator, in a channel or in several together:
@@ -39,11 +39,20 @@ export function newsInThreads(unread, openThread = '') {
   return { next: threads[0][0], text: `${count} new for you`, where: threads.length === 1 ? 'in a thread' : `in ${threads.length} threads` };
 }
 
+// waitingCount is the number at Waiting for you: the questions, and what is to be confirmed.
+export const waitingCount = (chat) => (chat?.waiting || 0) + (chat?.confirm || 0);
+
+// toConfirm says whether somebody thinks that a thread is done, and the operator is to say.
+export const toConfirm = (thread) => thread?.proposed?.to?.id === OPERATOR && !thread.done;
+// needsYou: the operator can answer in it wherever it is, also where they only read along.
+export const needsYou = (thread) => waitsForYou(thread) || toConfirm(thread);
+
 // threadStatus is what a thread's chip says: 'you', 'done', 'other' (it waits
 // for `name`) or 'open'.
 export function threadStatus(thread) {
   if (waitsForYou(thread)) return { kind: 'you', text: 'waiting for you' };
   if (thread?.done) return { kind: 'done', text: 'done' };
+  if (thread?.proposed) return { kind: 'proposed', text: toConfirm(thread) ? 'done?' : `done? ${thread.proposed.to.name} confirms` };
   if (thread?.waits_for) return { kind: 'other', text: `waiting for ${thread.waits_for.name}` };
   return { kind: 'open', text: 'open' };
 }

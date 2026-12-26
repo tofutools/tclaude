@@ -9,7 +9,7 @@ import htm from 'htm';
 import { effect } from '@preact/signals';
 import { ChannelList, ForYouCount } from './chat-tab-list.js';
 import { NewChannelDialog } from './chat-tab-new.js';
-import { CHAT_SEARCH, CHAT_THREADS, CHAT_WAITING, chatLocation, directAddress, forYou, forYouText, isDirect, ownKey } from './chat-tab-model.js';
+import { CHAT_SEARCH, CHAT_THREADS, CHAT_WAITING, chatLocation, directAddress, forYou, forYouText, isDirect, ownKey, waitingCount } from './chat-tab-model.js';
 import { channelClicks, NamesContext, peopleHere, useNames } from './chat-tab-names.js';
 import { Owners } from './chat-tab-owner.js';
 import { AgentsContext, agentsById } from './chat-tab-agents.js';
@@ -117,12 +117,12 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
     };
   }, [thread]);
   return html`<${NamesContext.Provider} value=${names}><${Owners} snapshot=${snapshot.value} channel=${opened}><${AgentsContext.Provider} value=${agents}><div class="chat-tab" data-click-opens=${clickOpens ? 'on' : null} data-members=${members && feed ? 'on' : null} data-view=${thread ? 'thread' : channel ? 'channel' : onWaiting ? 'waiting' : onSearching ? 'search' : onThreads ? 'threads' : 'list'} onKeyDown=${onKeyDown} onPointerDown=${events.onPointerDown} onContextMenu=${events.onContextMenu} onClickCapture=${toChannel} onClick=${(event) => { events.onClick(event); onPostClick(event); }}>
-    <${ChannelList} folds=${folds} prefs=${prefs} list=${state.list.value} current=${channel || state.page.value} waiting=${snapshot.value?.chat?.waiting || 0} online=${online} boxes=${boxes} hrefOf=${(id) => toPath(chatLocation(id))}
+    <${ChannelList} folds=${folds} prefs=${prefs} list=${state.list.value} current=${channel || state.page.value} waiting=${waitingCount(snapshot.value?.chat)} online=${online} boxes=${boxes} hrefOf=${(id) => toPath(chatLocation(id))}
       onOpen=${(id) => state.show({ channel: id })} onWaiting=${() => state.show({ page: CHAT_WAITING })} onThreads=${() => toThreads()} onNewDirect=${() => setMaking('direct')} onNewChannel=${() => setMaking('channel')} onRetry=${state.retry}
       along=${state.along.value} onAlong=${state.setAlong} onJoin=${actions.join} finder=${finder} lately=${lately} snapshot=${snapshot.value} archived=${actions.archived} archivedAt=${actions.archivedAt?.value} onSearch=${(q, messages) => toSearch(searchItem({ q, messages }))} />
     ${feed ? html`<${ChannelPane} key=${ownKey(opened) || channel} channel=${opened} online=${online} feed=${feed} fresh=${state.fresh.value} here=${state.here} focus=${thread ? null : state.focus.value} via=${state.via.value?.page} onResults=${() => state.toResults()} onThreads=${toThreads} snapshot=${snapshot.value} openThread=${thread}
       onThread=${(post) => state.show({ channel, thread: post === thread ? '' : post })} onBack=${state.leave} onRetry=${state.retry} onManage=${manage} writing=${{ ...writing, people, ...about(inChannel, isDirect(opened) && !opened.along) }} />`
-      : onWaiting ? html`<${WaitingPane} waiting=${state.waiting.value} picks=${writing.picks} onOpen=${(id, post) => state.show({ channel: id, thread: post })} onBack=${state.leave} onRetry=${state.retry} />`
+      : onWaiting ? html`<${WaitingPane} waiting=${state.waiting.value} picks=${writing.picks} actions=${actions} onOpen=${(id, post) => state.show({ channel: id, thread: post })} onBack=${state.leave} onRetry=${state.retry} />`
       : onSearching ? html`<${SearchPane} search=${state.search} snapshot=${snapshot.value} channels=${everywhere(state.list.value.channels, finder?.channels.value)} onSearch=${toSearch} onOpen=${state.show} onBack=${state.leave} />`
       : onThreads ? html`<${ThreadsPane} threads=${state.threads} channels=${state.list.value.channels} places=${everywhere(state.list.value.channels, finder?.channels.value)} onShow=${toThreads} onOpen=${state.show} onBack=${state.leave} />`
       : html`<div class="chat-pane chat-channel-pane">${state.list.value.channels.length > 0 && html`<p class="ui-empty chat-none">Pick a channel in the list.</p>`}</div>`}
@@ -161,7 +161,7 @@ export function mountChatTab({ host, badgeHost, state, actions, dashboard, doc =
   // that was archived.
   let counted;
   const stopCounting = effect(() => {
-    const count = dashboard.snapshot.value?.chat?.waiting;
+    const count = dashboard.snapshot.value?.chat && waitingCount(dashboard.snapshot.value.chat);
     if (counted !== undefined && count !== counted && state.page.peek() === CHAT_WAITING) void state.refresh();
     counted = count;
   });

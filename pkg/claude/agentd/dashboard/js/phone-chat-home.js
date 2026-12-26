@@ -9,7 +9,7 @@ import { AsyncLoadState } from './async-load-state.js';
 import { AlongBlock, ChannelMark, ForYouCount, newsOf } from './chat-tab-list.js';
 import { ArchivedBlock } from './chat-tab-manage.js';
 import { MailboxCount, mailboxText } from './chat-tab-mailboxes.js';
-import { CHAT_THREADS, CHAT_WAITING, chatLocation, directChannels, directWith, ownChannels, waitingText } from './chat-tab-model.js';
+import { CHAT_THREADS, CHAT_WAITING, chatLocation, directChannels, directWith, ownChannels, waitingCount, waitingText } from './chat-tab-model.js';
 import { foldable, useFolds, useGroupTree } from './chat-tab-tree.js';
 import { Chevron } from './chevron-icon.js';
 import { toPath } from './nav-history-core.js';
@@ -57,7 +57,7 @@ export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }
   const folds = useFolds(prefs);
   const list = state.list.value;
   const along = state.along.value;
-  const waiting = snapshot?.chat?.waiting || 0;
+  const waiting = waitingCount(snapshot?.chat);
   const own = useMemo(() => ownChannels(list.channels), [list.channels]);
   const { trees } = useGroupTree({ channels: own, snapshot, folds, prefs });
   const jump = useJump({ finder, own, snapshot });

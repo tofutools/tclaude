@@ -4,9 +4,10 @@
 import { h } from 'preact';
 import htm from 'htm';
 import { Choices } from './chat-tab-choices.js';
+import { Proposed } from './chat-tab-propose.js';
 import { AsyncLoadState } from './async-load-state.js';
 import { Avatar } from './chat-tab-posts.js';
-import { canPickIn, OPERATOR, postTitle, waitedFor, waitsForYou } from './chat-tab-model.js';
+import { canPickIn, OPERATOR, postLine, postTitle, waitedFor, waitsForYou } from './chat-tab-model.js';
 import { Button } from './ui-components.js';
 
 const html = htm.bind(h);
@@ -28,22 +29,39 @@ function WaitingRow({ row, picks, onOpen }) {
   </li>`;
 }
 
-export function WaitingPane({ waiting, picks = null, onOpen, onBack, onRetry }) {
-  const { phase, error, rows, more } = waiting;
+// ConfirmRow is a thread that somebody thinks is done: what it was, and what was done.
+function ConfirmRow({ row, actions, onOpen }) {
+  const title = postLine(row.first);
+  const facts = [`${row.proposed.by.name} thinks it is done`, placeOf(row.channel), waitedFor(row.proposed.at)].filter(Boolean).join(' · ');
+  return html`<li class="chat-waiting-row chat-waiting-confirm">
+    <${Avatar} post=${row.proposal || { author: row.proposed.by.id, author_name: row.proposed.by.name }} />
+    <div class="chat-waiting-text"><div class="chat-waiting-title">${title}</div>
+      ${row.proposal && html`<div class="chat-waiting-did">${postLine(row.proposal)}</div>`}
+      <div class="chat-waiting-facts">${facts}</div>
+      <${Proposed} bare thread=${row} id=${row.thread} actions=${actions} /></div>
+    <${Button} size="sm" aria-label=${`Open: ${title}`} onClick=${() => onOpen(row.channel.id, row.thread)}>Open<//>
+  </li>`;
+}
+
+export function WaitingPane({ waiting, picks = null, actions = null, onOpen, onBack, onRetry }) {
+  const { phase, error, rows, confirm = [], more, moreConfirm } = waiting;
   const list = (some) => html`<ul class="chat-waiting-list">${some.map((row) => html`<${WaitingRow} key=${row.thread} row=${row} picks=${picks} onOpen=${onOpen} />`)}</ul>`;
   const yours = rows.filter(waitsForYou);
   // Not in what the operator is not in, such as direct messages between agents.
   const others = rows.filter((row) => !waitsForYou(row) && !row.channel.along);
-  return html`<section class="chat-pane chat-channel-pane" aria-label="Waiting for you">
+  return html`<section class="chat-pane chat-channel-pane" aria-label="Waiting for you" tabindex="-1">
     <div class="chat-head">
       <${Button} size="sm" class="chat-back" onClick=${onBack} aria-label="Back to the channels">‹<//>
       <h2 class="chat-title">Waiting for you</h2>
-      <span class="chat-facts">every open question to you, the longest waiting first</span>
+      <span class="chat-facts">what you are asked, the longest waiting first</span>
     </div>
     ${phase !== 'ready' && html`<${AsyncLoadState} label="Questions" retry=${onRetry} request=${{ phase, hasLoaded: false, error: error?.message || null }} />`}
     ${phase === 'ready' && error && html`<p class="chat-stale" role="status">No news at the moment: ${error.message}. Trying again.</p>`}
     ${phase === 'ready' && html`<div class="chat-waiting">
-      ${yours.length ? list(yours) : html`<p class="ui-empty chat-none">Nothing waits for you.</p>`}
+      ${yours.length ? list(yours) : !confirm.length && html`<p class="ui-empty chat-none">Nothing waits for you.</p>`}
+      ${confirm.length > 0 && html`<h3 class=${`ui-eyebrow${yours.length ? ' chat-waiting-heading' : ' chat-waiting-first'}`}>To confirm</h3>
+        <ul class="chat-waiting-list">${confirm.map((row) => html`<${ConfirmRow} key=${row.thread} row=${row} actions=${actions} onOpen=${onOpen} />`)}</ul>
+        ${moreConfirm && html`<p class="chat-waiting-more">There are more to confirm. They show when these are.</p>`}`}
       ${others.length > 0 && html`<h3 class="ui-eyebrow chat-waiting-heading">Waiting for somebody else</h3>${list(others)}`}
       ${more && html`<p class="chat-waiting-more">There are more. They show when these are answered.</p>`}
     </div>`}

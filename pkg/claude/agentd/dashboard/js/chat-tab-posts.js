@@ -13,6 +13,7 @@ import { postText } from './chat-tab-drafts.js';
 import { Choices } from './chat-tab-choices.js';
 import { PostFiles, PostLinks } from './chat-tab-files.js';
 import { FoldButton, FoldedPost, unfold, useFold } from './chat-tab-folds.js';
+import { canPropose, Proposed, proposing } from './chat-tab-propose.js';
 import { ChatTextarea } from './chat-tab-textarea.js';
 import { MarkdownDocument } from './markdown-document.js';
 import { ForYouCount } from './chat-tab-list.js';
@@ -26,7 +27,7 @@ const html = htm.bind(h);
 
 export function ThreadStatus({ thread }) {
   const { kind, text } = threadStatus(thread);
-  const mark = { you: '◆ ', done: '✓ ' }[kind] || '';
+  const mark = { you: '◆ ', done: '✓ ', proposed: '✓ ' }[kind] || '';
   const tag = { you: 'ui-tag-warn', other: 'ui-tag-accent' }[kind] || '';
   return html`<span class=${`ui-tag ${tag} chat-status-${kind}`}>${mark}${text}</span>`;
 }
@@ -108,6 +109,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
       ${!post.deleted_at && postNotes(post) && html`<div class="chat-post-notes">${postNotes(post)}</div>`}
       ${post.edited_at && !post.deleted_at && html`<span class="chat-edited" title=${new Date(post.edited_at).toLocaleString()}>edited</span>`}
       ${writing?.last?.post === post.id && !post.deleted_at && html`<small class="chat-last">${writing.last.state}</small>`}
+      <${Proposed} thread=${post.state} id=${post.id} actions=${writing?.actions} />
       ${onThread && post.state && html`<button data-ui-exempt type="button" class="chat-thread-chip" aria-expanded=${threadOpen}
         data-waits=${threadStatus(post.state).kind === 'you' ? 'you' : null} onClick=${() => onThread(post.id)}>
         <span class="chat-thread-count">${!replies && waitsForYou(post.state) ? 'Answer' : `${replies} ${replies === 1 ? 'reply' : 'replies'}`}</span> <${ForYouCount} count=${named} text=${text} /><${ThreadStatus} thread=${post.state} />
@@ -118,6 +120,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
     ${!post.deleted_at && !editing && html`<div class="chat-post-tools">
       ${writing && canEdit(post) && html`<${Button} size="sm" onClick=${() => setEditing(true)}>Edit<//>`}
       ${writing && canDelete(post) && html`<${Button} size="sm" onClick=${() => writing.actions.remove(post)}>Delete<//>`}
+      ${writing && onThread && canPropose(post) && html`<${Button} size="sm" title="Whoever began it confirms, or says what is missing" onClick=${() => { proposing.value = post.id; if (!threadOpen) onThread(post.id); }}>I think it’s done<//>`}
       ${writing && onThread && html`<${Button} size="sm" title=${post.state?.done ? 'Open the thread again' : 'The post becomes one line here'} onClick=${() => writing.actions.setDone(post.id, !post.state?.done)}>${post.state?.done ? 'Reopen' : 'Mark done'}<//>`}
       ${onThread && !post.state && html`<${Button} size="sm" class="chat-post-reply" onClick=${() => onThread(post.id)}
         title="Open the thread of this post">Thread<//>`}

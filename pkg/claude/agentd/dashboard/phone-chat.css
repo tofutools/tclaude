@@ -63,6 +63,7 @@
 :root[data-layout="phone"] .phone-chat .chat-folded-line { align-items: center; }
 /* The text is worth more than the time here; unfolded it is there. */
 :root[data-layout="phone"] .phone-chat .chat-post-folded > .chat-time { display: none; }
+:root[data-layout="phone"] .phone-chat .chat-words-buttons > button { min-height: 44px; padding-inline: 14px; }
 :root[data-layout="phone"] .phone-chat .chat-fold { min-height: 36px; }
 :root[data-layout="phone"] .phone-chat .chat-notices-toggle { min-height: 36px; font-size: 14px; }
 /* A post's own buttons are in its menu. They stay there for a screen reader and

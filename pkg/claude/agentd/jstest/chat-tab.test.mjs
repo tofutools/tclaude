@@ -1315,3 +1315,54 @@ test('what leads to a done post unfolds it, and marking it done folds it again',
   assert.equal(folded(), true, 'done again it folds');
   await mounted.unmount();
 });
+
+test('a thread that somebody thinks is done: the operator confirms, or says what is missing', async (t) => {
+  const did = [];
+  const actions = { ...noActions, setDone: async (...what) => { did.push(what); return true; }, confirm: async (id) => { did.push(['confirm', id]); return true; } };
+  const state = { thread: 'po_2', replies: 1, version: 3, proposed: { by: { id: 'agt_a', name: 'ann' }, to: { id: 'operator', name: 'operator' }, at: at(30) } };
+  const { harness, settle, root, mounted } = await setup(t, { actions, first: { state, author: 'operator' } });
+  const box = () => root.querySelector('.chat-channel-pane [data-post="po_2"] .chat-proposed');
+  const press = async (name) => { await harness.act(() => getByRole(box(), 'button', { name }).click()); await settle(); };
+  assert.match(box().textContent, /Done\?\s*ann thinks so/);
+  await press('✓ Confirm');
+  assert.deepEqual(did.pop(), ['confirm', 'po_2']);
+  await press('Not yet');
+  const line = box().querySelector('input');
+  await harness.act(() => { line.value = ' the tests '; line.dispatchEvent(new harness.window.Event('input', { bubbles: true })); });
+  await harness.act(() => box().querySelector('form').dispatchEvent(new harness.window.Event('submit', { bubbles: true, cancelable: true })));
+  await settle();
+  assert.deepEqual(did.pop(), ['po_2', false, 'the tests']);
+  assert.equal(box().querySelector('form'), null);
+  await mounted.unmount();
+});
+
+test('in a thread that somebody else began one can say that it is done; marking it done at once is there too', async (t) => {
+  const did = [];
+  let answer = false;
+  const actions = { ...noActions, propose: async (...what) => { did.push(what); return answer; } };
+  const { harness, settle, state, root, mounted } = await setup(t, { actions, first: { state: { thread: 'po_2', replies: 1, version: 3 } } });
+  await harness.act(() => state.show({ channel: 'ch_1', thread: 'po_2' }));
+  await settle();
+  const pane = root.querySelector('.chat-thread-pane');
+  assert.equal(pane.querySelector('.chat-done').textContent, 'Mark done');
+  await harness.act(() => pane.querySelector('.chat-think-done').click());
+  await settle();
+  const send = async () => { await harness.act(() => pane.querySelector('.chat-propose form').dispatchEvent(new harness.window.Event('submit', { bubbles: true, cancelable: true }))); await settle(); };
+  await send();
+  assert.deepEqual(did, [['po_2', '']]);
+  assert.ok(pane.querySelector('.chat-propose'), 'what failed stays to be tried again');
+  answer = true;
+  await send();
+  assert.equal(pane.querySelector('.chat-propose'), null);
+  // Left open, it is not there again when one comes back.
+  await harness.act(() => pane.querySelector('.chat-think-done').click());
+  await settle();
+  assert.ok(pane.querySelector('.chat-propose'));
+  await harness.act(() => state.show({ channel: 'ch_1' }));
+  await settle();
+  await harness.act(() => state.show({ channel: 'ch_1', thread: 'po_2' }));
+  await settle();
+  assert.ok(root.querySelector('.chat-think-done'));
+  assert.equal(root.querySelector('.chat-propose'), null);
+  await mounted.unmount();
+});

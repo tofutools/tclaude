@@ -667,9 +667,10 @@ new question is both, and counts once.
   you in 2 threads** opens them one by one, the one that has waited longest first, and
   **Mark all read** marks the channel and all its threads as read.
 - **Waiting for you**, above the channels, lists the open questions to you, the
-  longest waiting first, and under them those that wait for somebody else.
-- **Threads**, under it, lists the open threads, the newest answer first, or those marked
-  done, the last one first; everywhere, or in one channel, where **☰ Threads** at the top
+  longest waiting first. Under them, **To confirm** has the threads of yours that somebody
+  thinks are done, with **Confirm** and **Not yet**. Last come those that wait for somebody else.
+- **Threads**, under it, lists the open threads, the newest answer first, those that are
+  proposed as done (**To confirm**), or those marked done, the last one first; everywhere, or in one channel, where **☰ Threads** at the top
   leads there too. A row has the beginning, the last answer, whom the thread waits for, and
   how much in it is new for you. A click opens it beside its channel, and **‹ Threads**
   returns to the same place in the list. While you look, rows stay where they are:
@@ -789,6 +790,10 @@ look at another channel, until the page is reloaded.
   New answers that are for you count on the line, and a question in the thread opens it again.
   A search hit, a day you pick and the first new post unfold the post they lead to. A link
   opens the thread, with the whole post at its top.
+- **I think it's done**, at the top of a thread that somebody else began, asks them to confirm
+  it, with a few words if you like; **Mark done** beside it does it without asking. When
+  somebody thinks that a thread of yours is done, its post has **Done?** with **Confirm**
+  and **Not yet**, where you can say what is missing. Nothing confirms itself.
 - **Edit** and **Delete** show on a post you point at: Edit on your own posts,
   Delete on any.
 

@@ -29,17 +29,19 @@ const send = (page, name, bodies) => page.evaluate(async ([to, texts]) => {
   }
 }, [name, bodies]);
 
-// says posts as the agent of TCLAUDE_SANDBOX_AGENT_SOCKET, over the sandbox's socket:
-// in a channel, or in the thread of a post.
-const says = (where, body) => new Promise((resolve, reject) => {
-  const asked = request({ socketPath: process.env.SANDBOX_AGENT_SOCKET, path: '/v1/chat/posts', method: 'POST', headers: { 'Content-Type': 'application/json' } }, (answer) => {
+// asAgent asks the chat's API as the agent of TCLAUDE_SANDBOX_AGENT_SOCKET, over the
+// sandbox's socket.
+const asAgent = (method, path, body) => new Promise((resolve, reject) => {
+  const asked = request({ socketPath: process.env.SANDBOX_AGENT_SOCKET, path: `/v1/chat/${path}`, method, headers: { 'Content-Type': 'application/json' } }, (answer) => {
     let text = '';
     answer.on('data', (part) => { text += part; });
-    answer.on('end', () => (answer.statusCode < 300 ? resolve() : reject(new Error(`${answer.statusCode} ${text}`))));
+    answer.on('end', () => (answer.statusCode < 300 ? resolve(JSON.parse(text)) : reject(new Error(`${answer.statusCode} ${text}`))));
   });
   asked.on('error', reject);
-  asked.end(JSON.stringify({ ...(where.startsWith('po_') ? { thread: where } : { channel: `ch:webshop/${where}` }), body }));
+  asked.end(JSON.stringify(body));
 });
+// says posts as that agent: in a channel, or in the thread of a post.
+const says = (where, body) => asAgent('POST', 'posts', { ...(where.startsWith('po_') ? { thread: where } : { channel: `ch:webshop/${where}` }), body });
 
 const needsAgent = () => test.skip(!process.env.SANDBOX_AGENT_SOCKET, 'needs TCLAUDE_SANDBOX_AGENT_SOCKET=checkout-ui');
 
@@ -846,6 +848,43 @@ test('a post that is done is one line in its channel, unfolds there, and a quest
   await expect(post).toHaveClass(/chat-post-folded/);
   await page.reload();
   await expect(post).toHaveClass(/chat-post-folded/);
+});
+
+test('a thread proposed as done waits for whoever began it: Not yet, then Confirm', async ({ page }) => {
+  needsAgent();
+  await open(page, 'design');
+  await field(page).fill('Please paint the lapwing.');
+  await page.locator('.chat-channel-pane').getByRole('button', { name: 'Send' }).click();
+  const post = page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'Please paint the lapwing.' });
+  await expect(post).toHaveCount(1);
+  const id = await post.getAttribute('data-post');
+  await asAgent('PATCH', 'threads', { thread: id, propose: true, body: 'Painted, in two coats.' });
+  const box = post.getByRole('group', { name: 'Is it done?' });
+  await expect(box).toContainText('checkout-ui thinks so');
+  await box.getByRole('button', { name: 'Not yet' }).click();
+  await box.getByLabel('What is missing').fill('The crest is missing.');
+  await page.keyboard.press('Enter');
+  await expect(box).toHaveCount(0);
+  await expect(post).not.toHaveClass(/chat-post-folded/);
+  // The second time from Waiting for you.
+  await asAgent('PATCH', 'threads', { thread: id, propose: true, body: 'Now with the crest.' });
+  await page.goto('/chat/waiting');
+  const row = page.locator('.chat-waiting-confirm').filter({ hasText: 'Please paint the lapwing.' });
+  await expect(row).toContainText('Now with the crest.');
+  await row.getByRole('button', { name: 'Confirm' }).click();
+  await expect(row).toHaveCount(0);
+  await page.goBack();
+  await expect(post).toHaveClass(/chat-post-folded/);
+  // The other way round the agent is asked, and nothing closes by itself.
+  const { id: theirs } = await says('design', 'I will paint the dunlin.');
+  await page.locator(`.chat-channel-pane [data-post="${theirs}"]`).hover();
+  await page.locator(`.chat-channel-pane [data-post="${theirs}"]`).getByRole('button', { name: 'I think it’s done' }).click();
+  await page.getByLabel('What was done').fill('I see the dunlin, fine.');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.chat-thread-pane .chat-post').filter({ hasText: 'I see the dunlin, fine.' })).toBeVisible();
+  await expect(page.locator('.chat-think-done')).toHaveCount(0);
+  await asAgent('PATCH', 'threads', { thread: theirs, done: true, confirm: true });
+  await expect(page.locator('.chat-thread-pane .chat-status-done')).toBeVisible();
 });
 
 test('the threads: open and done, in one channel or all, and rows that stay while one looks', async ({ page }) => {

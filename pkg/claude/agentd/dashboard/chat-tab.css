@@ -84,6 +84,10 @@ span.chat-tree-fold { cursor: default; }
 .chat-read-only.chat-reads-along { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--along-bg); color: var(--along-text); }
 .chat-tab .chat-thread-news { gap: 0; white-space: pre; color: var(--ui-warn-text); border-color: var(--chat-you); }
 .chat-head { container-type: inline-size; }
+.chat-tab .chat-head .chat-think-done { margin-left: auto; }
+.chat-tab .chat-head .chat-think-done + .chat-done { margin-left: 0; }
+.chat-head-slim { display: none; }
+@container (max-width: 460px) { .chat-head-wide { display: none; } .chat-head-slim { display: inline; } }
 @container (max-width: 560px) {
   .chat-facts:has(~ .chat-thread-news), .chat-thread-news-where, .chat-threads-button span { display: none; }
 }
@@ -151,6 +155,19 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 .chat-choice.chat-choice-off { border-color: var(--chat-line); }
 .chat-choice.chat-choice-off .chat-choice-label { color: var(--ui-muted); font-weight: 400; }
 .chat-choice-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+/* A thread that somebody thinks is done, for the operator to confirm. */
+.chat-proposed { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; box-sizing: border-box; width: fit-content; max-width: 100%; margin: 6px 0; padding: 7px 10px; border: 1px solid var(--ui-success-line); border-radius: 8px; background: color-mix(in srgb, var(--ui-success-line) 12%, transparent); }
+.chat-proposed strong { color: #3fb950; }
+.chat-words-buttons { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.chat-words-line { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px; }
+.chat-words-line input { flex: 1 1 240px; min-width: 0; }
+.chat-propose { flex: none; padding: 10px 16px; border-bottom: 1px solid var(--chat-line); background: color-mix(in srgb, var(--ui-success-line) 8%, transparent); }
+.chat-propose p { margin: 0 0 6px; color: var(--ui-muted); font-size: 12.5px; }
+.chat-waiting-confirm { align-items: flex-start; border-left-color: var(--ui-success-line); }
+.chat-proposed-bare { grid-column: 1 / -1; margin-top: 6px; }
+.chat-waiting-did { grid-column: 1; }
+.chat-waiting-first { margin: 0 0 10px; }
+.chat-tab .chat-status-proposed { border-color: var(--ui-success-line); color: #3fb950; }
 .chat-choice-by { color: var(--ui-muted); }
 .chat-older { padding: 6px 16px; text-align: center; color: var(--ui-muted); font-size: 12.5px; }
 .chat-day { display: flex; align-items: center; gap: 12px; margin: 12px 16px; color: var(--ui-muted); font-size: 12px; }
