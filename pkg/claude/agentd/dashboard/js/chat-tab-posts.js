@@ -118,7 +118,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
     ${!post.deleted_at && !editing && html`<div class="chat-post-tools">
       ${writing && canEdit(post) && html`<${Button} size="sm" onClick=${() => setEditing(true)}>Edit<//>`}
       ${writing && canDelete(post) && html`<${Button} size="sm" onClick=${() => writing.actions.remove(post)}>Delete<//>`}
-      ${writing && onThread && html`<${Button} size="sm" title=${post.state?.done ? 'Open the thread again' : 'Close the thread: the post becomes one line here'} onClick=${() => writing.actions.setDone(post.id, !post.state?.done)}>${post.state?.done ? 'Reopen' : 'Close thread'}<//>`}
+      ${writing && onThread && html`<${Button} size="sm" title=${post.state?.done ? 'Open the thread again' : 'The post becomes one line here'} onClick=${() => writing.actions.setDone(post.id, !post.state?.done)}>${post.state?.done ? 'Reopen' : 'Mark done'}<//>`}
       ${onThread && !post.state && html`<${Button} size="sm" class="chat-post-reply" onClick=${() => onThread(post.id)}
         title="Open the thread of this post">Thread<//>`}
     </div>`}

@@ -151,13 +151,13 @@ test('a row says whom it waits for and what is new, and leads to its thread', as
   assert.deepEqual(opened, [{ channel: 'ch_ui', thread: 'c' }]);
   const button = (text) => [...view.container.querySelectorAll('button')].find((one) => one.textContent === text);
   assert.equal(button('Open').getAttribute('aria-pressed'), 'true');
-  await act(() => button('Closed').click());
+  await act(() => button('Done').click());
   assert.deepEqual(shown, ['done=1']);
   await act(async () => { void threads.check(); await calls[1].answer([row('d', 11), row('a', 9), row('b', 8), row('c', 7)]); });
   await act(async () => { button('New answers').click(); await calls[2].answer([row('d', 11), row('a', 9)]); });
   assert.equal(view.container.querySelectorAll('.chat-thread-row').length, 2);
   assert.equal(button('New answers'), undefined);
   await act(async () => { threads.open('done=1'); await calls[3].answer([row('e', 5, { done: true, updated_by: 'operator' })]); });
-  assert.match(view.container.querySelector('.chat-thread-row').textContent, /closed by you/);
+  assert.match(view.container.querySelector('.chat-thread-row').textContent, /marked done by you/);
   await view.unmount();
 });

@@ -165,7 +165,7 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 .chat-post-open { background: color-mix(in srgb, var(--ui-menu-hover) 40%, transparent); }
 .chat-tab[data-click-opens]:not(:has(.chat-edit)) .chat-post-opens { cursor: pointer; }
 .chat-post-opens :is(.chat-offer, .chat-choices, .chat-file, .file-link, details, video, audio) { cursor: auto; }
-/* A post whose thread is closed: one line, until it is unfolded. */
+/* A post whose thread is done: one line, until it is unfolded. */
 .chat-post-folded { display: flex; align-items: center; gap: 10px; padding-block: 1px; color: var(--ui-muted); font-size: 13px; }
 .chat-folded-line { flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; gap: 8px; padding: 3px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .chat-folded-mark { flex: none; width: 34px; margin-right: 4px; color: #3fb950; text-align: center; }

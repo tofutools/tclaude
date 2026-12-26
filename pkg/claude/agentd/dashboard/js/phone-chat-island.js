@@ -117,7 +117,7 @@ function ThreadScreen({ state, channel, feed, writing, active, onAbout, onCard }
     hideNav: true,
     routed: true,
     actions: [
-      ...(can && first?.state ? [{ key: 'done', icon: done ? 'Reopen' : '✓ Close', label: done ? 'Reopen the thread' : 'Close the thread', onClick: () => writing.actions.setDone(first.id, !done) }] : []),
+      ...(can && first?.state ? [{ key: 'done', icon: done ? 'Reopen' : '✓ Done', label: done ? 'Reopen the thread' : 'Mark the thread done', onClick: () => writing.actions.setDone(first.id, !done) }] : []),
       ...(place && !isDirect(place) ? [{ key: 'about', icon: 'ⓘ', label: 'Who is here', onClick: () => onAbout(writersOf([first, ...feed.view.peek().posts]), place) }] : []),
     ],
   }, active);

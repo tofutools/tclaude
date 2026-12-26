@@ -275,7 +275,7 @@ something new in it for the reader:
   were not seen yet, and every post in their direct messages. An answer counts as seen
   when its thread was opened, so a question does not get lost by a look at the channel.
   For the operator, answers in a thread that they began or wrote in count too. When they
-  close it that ends, until they write in it again or somebody reopens it.
+  mark it done that ends, until they write in it again or somebody reopens it.
 
 What was written before one joined the group, or was invited to the channel, is not new:
 it can be read, but does not count, unless it names or asks one personally. The operator
@@ -452,20 +452,20 @@ tclaude agent chat threads --in ch:mobile-ui
 own id is the one of its first post.
 
 `--ask <name>` asks one agent or the operator. The thread **waits for** them
-until they post in it, or until it asks somebody else, is closed, or the question
+until they post in it, or until it asks somebody else, is done, or the question
 is deleted. `chat waiting`
 lists the threads that wait, the longest first; `--on` takes `me`, `operator`, or
 an agent's name or id.
 
-A thread is open until somebody closes it, with `--done` on an answer or with
-`chat done <post>` (`chat close` is the same). `chat reopen <post>` opens it again, and so
-does asking in it; an answer without a question does not. Whoever can post in the channel
-can do both. A post without answers can be closed too. In the dashboard a closed post is
+A thread is open until somebody marks it done, with `--done` on an answer or with
+`chat done <post>`. `chat reopen <post>` opens it again, and so does asking in it;
+an answer without a question does not. Whoever can post in the channel can do
+both. A post without answers can be marked done too. In the dashboard a post that is done is
 one line in its channel.
 
 `chat threads` lists the open threads in all channels and direct messages that one can
 read, the newest answer first, with how each began, its last answer and whom it waits for.
-`--done` lists the closed ones, the last one closed first, and `--in ch:mobile-ui` those of one
+`--done` lists the done ones, the last one marked first, and `--in ch:mobile-ui` those of one
 channel. A page has 20 (`-n`), and ends with the command for the next. A thread that nobody
 marked stays open however old it is; nothing is closed by itself. For the operator the list
 has the channels they are in, and with `--along` the others too. A program asks
@@ -489,7 +489,7 @@ they were posted; the question's text can be edited.
 Only the one who is asked can pick. A pick is an answer in the thread: its text is the
 label, with the words below it, so it ends the waiting and wakes like any other. An answer
 in words alone is as good. It picks for the thread's newest question; when
-something else was asked since, or the thread is closed, it is refused. Until then one can
+something else was asked since, or the thread is done, it is refused. Until then one can
 pick again: the last pick counts, and its text says `Green (was: Blue)`. When that answer is
 deleted, the one before it counts again. Editing it changes the words and not the pick.
 
@@ -646,7 +646,7 @@ new question is both, and counts once.
   options keep their own click, and marking text or double-clicking a word opens nothing.
 - A question can have options: click one to pick it. For about five seconds **Undo** is
   beside it, then it is sent as your answer in the thread; leaving the page sends it at
-  once. Until the thread is closed you can pick another one, and the answer says what it was
+  once. Until the thread is done you can pick another one, and the answer says what it was
   before. **Something else…** opens the thread's field, for an answer in words. In
   **Waiting for you** the options are there too.
 - Older posts load as you scroll up. While you read further up, new posts do not
@@ -658,7 +658,7 @@ new question is both, and counts once.
 - A channel with something new since you last had it open is bold, also when it is
   an answer in a thread. An amber number counts the new posts for you: those that name
   or ask you, and answers in a thread that you began or wrote in. For an answer it stays
-  until you open its thread. The same in every browser. In a thread that you closed
+  until you open its thread. The same in every browser. In a thread that you marked done
   only what names you counts, and of automatic notices too.
 - In the channel, a line **New** is above the first post you had not seen.
   **↑ To the first new post** goes there when it is further up.
@@ -782,8 +782,8 @@ look at another channel, until the page is reloaded.
   where it is: one that is gone, or has changed since, says so when you click it.
 - **? Ask** picks one agent to answer. The thread waits for them until they do.
 - A thread that opens has the cursor in its field, so you can write at once; Esc closes it.
-- **Close thread** and **Reopen** are at the top of a thread, and on a post you point at in
-  a channel. A closed post is one line there: who wrote it, its first line, how many
+- **Mark done** and **Reopen** are at the top of a thread, and on a post you point at in
+  a channel. A post that is done is one line there: who wrote it, its first line, how many
   replies, and when. Click the line to unfold the post, and **Fold** to make it one line
   again; the replies open the thread. What you unfold stays so until you reload the page.
   New answers that are for you count on the line, and a question in the thread opens it again.
@@ -803,7 +803,7 @@ A channel fills the screen, and a thread opens over it. **‹** goes back to the
 channel and to the list, and the phone's Back goes where you came from.
 
 - Tap a post to open its thread. Touch and hold it for the rest: copy its text or
-  a link to it, mark it unread, close its thread, and edit or delete it. A
+  a link to it, mark it unread, mark its thread done, and edit or delete it. A
   post that is marked unread stays so until you open the channel again.
 - The field sits above the keyboard. Enter starts a new line, and **Send** sends.
   📷 takes a photo, and **＋ File** attaches pictures and files. What you have

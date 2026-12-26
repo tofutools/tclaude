@@ -343,10 +343,10 @@ type chatDoneParams struct {
 	JSON   bool   `long:"json" help:"Print as JSON"`
 }
 
-func chatDoneCmd(use, short string, done bool, aliases ...string) *cobra.Command {
+func chatDoneCmd(use, short string, done bool) *cobra.Command {
 	return boa.CmdT[chatDoneParams]{
-		Use: use, Aliases: aliases, Short: short,
-		Long:        short + ". Whoever can post in the channel can. It waits for nobody afterwards. In the dashboard a closed thread is one line in its channel.",
+		Use: use, Short: short,
+		Long:        short + ". Whoever can post in the channel can. It waits for nobody afterwards.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		RunFunc: func(p *chatDoneParams, _ *cobra.Command, _ []string) {
 			chatExit(runChatDone(p, done, cliStdout, cliStderr))
@@ -367,7 +367,7 @@ func runChatDone(p *chatDoneParams, done bool, stdout, stderr io.Writer) int {
 	}
 	state := "open"
 	if t.Done {
-		state = "closed"
+		state = "done"
 	}
 	fmt.Fprintf(stdout, "The thread %s is %s.\n", t.Thread, state)
 	return rcOK

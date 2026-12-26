@@ -43,7 +43,7 @@ export function newsInThreads(unread, openThread = '') {
 // for `name`) or 'open'.
 export function threadStatus(thread) {
   if (waitsForYou(thread)) return { kind: 'you', text: 'waiting for you' };
-  if (thread?.done) return { kind: 'done', text: 'closed' };
+  if (thread?.done) return { kind: 'done', text: 'done' };
   if (thread?.waits_for) return { kind: 'other', text: `waiting for ${thread.waits_for.name}` };
   return { kind: 'open', text: 'open' };
 }

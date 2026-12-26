@@ -1,5 +1,5 @@
 // chat-tab-threads.js -- the page of the threads in the chat: the open ones, or those
-// closed, everywhere or in one channel.
+// marked done, everywhere or in one channel.
 //
 //   createThreadList   which are shown, and what was read
 //   ThreadsPane        the page
@@ -155,8 +155,8 @@ function ThreadRow({ row, done, channels, onOpen }) {
   const status = threadStatus(row);
   const by = row.updated_by === OPERATOR ? 'you' : row.updated_by_name || row.updated_by;
   const facts = [nameOf(channel), first.author === OPERATOR ? 'you' : authorName(first), replies > 0 && `${replies} ${replies === 1 ? 'reply' : 'replies'}`,
-    done && !row.moved && by && `closed by ${by}`].filter(Boolean).join(' · ');
-  const tag = row.moved === 'gone' ? 'no longer here' : row.moved ? (done ? 'opened again' : 'closed') : status.kind === 'you' || status.kind === 'other' ? status.text : '';
+    done && !row.moved && by && `marked done by ${by}`].filter(Boolean).join(' · ');
+  const tag = row.moved === 'gone' ? 'no longer here' : row.moved ? (done ? 'opened again' : 'done') : status.kind === 'you' || status.kind === 'other' ? status.text : '';
   return html`<${FoundRow} class="chat-hit chat-thread-row" data-thread=${row.thread} to=${chatLocation(channel.id, row.thread)} what=${{ channel: channel.id, thread: row.thread }} onOpen=${onOpen}>
     <${Avatar} post=${first} />
     <span class="chat-hit-text">
@@ -195,19 +195,19 @@ export function ThreadsPane({ threads, channels, places, onShow, onOpen, onBack 
     <div class="chat-head">
       <${Button} size="sm" class="chat-back" onClick=${onBack} aria-label="Back to the channels">‹<//>
       <h2 class="chat-title">Threads</h2>
-      <span class="chat-facts">${shown.done ? 'closed, the last one first' : 'open, the newest answer first'}</span>
+      <span class="chat-facts">${shown.done ? 'done, the last one first' : 'open, the newest answer first'}</span>
     </div>
     <div class="chat-search-form chat-threads-form">
-      <${Seg} aria-label="Which threads">${[['Open', false], ['Closed', true]].map(([text, done]) => html`<${Button} key=${text} size="sm" aria-pressed=${shown.done === done} onClick=${() => show({ done })}>${text}<//>`)}<//>
+      <${Seg} aria-label="Which threads">${[['Open', false], ['Done', true]].map(([text, done]) => html`<${Button} key=${text} size="sm" aria-pressed=${shown.done === done} onClick=${() => show({ done })}>${text}<//>`)}<//>
       <div class="chat-search-filters"><label>In <${PlaceSelect} name="chat-threads-in" value=${shown.in} channels=${places} onChange=${(channel) => show({ in: channel })} /></label></div>
     </div>
     <div class="chat-search-found" ref=${box} onScroll=${(event) => { threads.top = event.currentTarget.scrollTop; }}>
-      <div class="chat-threads-news" role="status">${news && html`<${Button} size="sm" variant="primary" onClick=${refresh}>${shown.done ? 'More were closed' : 'New answers'}<//>`}</div>
+      <div class="chat-threads-news" role="status">${news && html`<${Button} size="sm" variant="primary" onClick=${refresh}>${shown.done ? 'More were marked done' : 'New answers'}<//>`}</div>
       ${(phase === 'loading' || phase === 'error') && html`<${AsyncLoadState} label="Threads" retry=${threads.retry} request=${{ phase, hasLoaded: false, error: error?.message || null }} />`}
       ${phase === 'ready' && html`
         ${error && html`<p class="chat-stale" role="status">No news at the moment: ${error.message}. Trying again.</p>`}
         ${rows.length > 0 && html`<ul>${rows.map((row) => html`<${ThreadRow} key=${row.thread} row=${row} done=${shown.done} channels=${channels} onOpen=${open} />`)}</ul>`}
-        ${!rows.length && !news && html`<p class="ui-empty chat-none">${shown.done ? 'No closed threads here.' : 'No open threads here.'}</p>`}
+        ${!rows.length && !news && html`<p class="ui-empty chat-none">${shown.done ? 'No thread is marked done here.' : 'No open threads here.'}</p>`}
         ${more && html`<${Button} size="sm" busy=${loadingOlder} disabled=${loadingOlder} onClick=${threads.older}>${loadingOlder ? 'Loading…' : 'Older threads'}<//>`}`}
     </div>
   </section>`;

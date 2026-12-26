@@ -1274,7 +1274,7 @@ test('a thread that opens has the cursor in its field, unless one has gone elsew
   await mounted.unmount();
 });
 
-test('a post whose thread is closed is one line, until it is unfolded or gone to', async (t) => {
+test('a post whose thread is done is one line, until it is unfolded or gone to', async (t) => {
   const done = { thread: 'po_2', replies: 2, version: 3, done: true };
   const told = [];
   const actions = { takesFiles: false, setDone: (...what) => told.push(what) };
@@ -1285,7 +1285,7 @@ test('a post whose thread is closed is one line, until it is unfolded or gone to
   assert.match(row().textContent, /✓\s*ann\s*the first line\s*2 replies/);
   assert.doesNotMatch(row().textContent, /and the rest/);
   await click(row().querySelector('.chat-folded-line'));
-  assert.match(row().textContent, /and the rest.*✓ closed/s);
+  assert.match(row().textContent, /and the rest.*✓ done/s);
   await click(getByRole(row(), 'button', { name: 'Reopen' }));
   assert.deepEqual(told, [['po_2', false]]);
   row().querySelector('.chat-fold').focus();
@@ -1299,7 +1299,7 @@ test('a post whose thread is closed is one line, until it is unfolded or gone to
   await mounted.unmount();
 });
 
-test('what leads to a closed post unfolds it, and closing folds it again', async (t) => {
+test('what leads to a done post unfolds it, and marking it done folds it again', async (t) => {
   const harness = await createPreactHarness(t);
   const { PostRow } = await harness.importDashboardModule('js/chat-tab-posts.js');
   const row = (done, found) => harness.html`<${PostRow} post=${post(7, { state: { thread: 'po_7', replies: 0, done } })} onThread=${() => {}} found=${found} />`;
@@ -1312,6 +1312,6 @@ test('what leads to a closed post unfolds it, and closing folds it again', async
   assert.equal(folded(), false, 'and it stays so');
   await mounted.rerender(row(false, false));
   await mounted.rerender(row(true, false));
-  assert.equal(folded(), true, 'closed again it folds');
+  assert.equal(folded(), true, 'done again it folds');
   await mounted.unmount();
 });

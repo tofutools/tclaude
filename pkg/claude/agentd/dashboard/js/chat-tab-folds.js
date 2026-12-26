@@ -1,4 +1,4 @@
-// chat-tab-folds.js -- a post whose thread is closed is one line in its channel. Which of
+// chat-tab-folds.js -- a post whose thread is done is one line in its channel. Which of
 // them the operator unfolded is kept here, until the page is loaded again.
 
 import { h } from 'preact';
@@ -23,16 +23,16 @@ export function unfold(id, on = true) {
 }
 
 // useFold says whether a post is folded. canFold: it stands in a channel. shown: something
-// led to it. One that is closed while it is looked at folds, whatever it was before.
+// led to it. One that is marked done while it is looked at folds, whatever it was before.
 export function useFold({ post, canFold, shown }) {
-  const closed = canFold && !!post.state?.done;
-  const was = useRef(closed);
+  const done = canFold && !!post.state?.done;
+  const was = useRef(done);
   useLayoutEffect(() => {
-    if (closed && !was.current) unfold(post.id, false);
-    was.current = closed;
-  }, [closed]);
+    if (done && !was.current) unfold(post.id, false);
+    was.current = done;
+  }, [done]);
   useLayoutEffect(() => { if (shown) unfold(post.id); }, [shown]);
-  const folded = closed && !unfolded.value.has(post.id);
+  const folded = done && !unfolded.value.has(post.id);
   // What had the focus in it is drawn anew: the focus stays with the post.
   const drawn = useRef(folded);
   const held = useRef(false);
@@ -51,7 +51,7 @@ export function useFold({ post, canFold, shown }) {
 export function FoldedPost({ post, news, threadOpen, onThread }) {
   const replies = post.state.replies || 0;
   const { named, text } = unreadOf(news);
-  return html`<article class=${`chat-post chat-post-folded${threadOpen ? ' chat-post-open' : ''}`} data-post=${post.id} aria-label=${`${authorName(post)}, ${clockTime(post.created_at)}, closed thread`}>
+  return html`<article class=${`chat-post chat-post-folded${threadOpen ? ' chat-post-open' : ''}`} data-post=${post.id} aria-label=${`${authorName(post)}, ${clockTime(post.created_at)}, done`}>
     <button data-ui-exempt type="button" class="chat-folded-line" aria-expanded="false" title="Show the post" onClick=${() => unfold(post.id)}>
       <span class="chat-folded-mark" aria-hidden="true">✓</span><span class="chat-folded-author">${authorName(post)}</span>
       <span class="chat-folded-text"><${ChannelNames} text=${postLine(post)} channels=${post.channels} row /></span></button>
@@ -61,5 +61,5 @@ export function FoldedPost({ post, news, threadOpen, onThread }) {
   </article>`;
 }
 
-// FoldButton is on a closed post that was unfolded.
+// FoldButton is on a post that is done and that was unfolded.
 export const FoldButton = ({ post }) => html`<${Button} size="sm" class="chat-fold" aria-expanded="true" title="Make this one line again" onClick=${() => unfold(post.id, false)}>▴ Fold<//>`;
