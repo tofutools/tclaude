@@ -59,8 +59,10 @@ var (
 	// (db.sqliteMaxIdleConnections) would open new ones, which each read the whole schema.
 	nudgeSlots = make(chan struct{}, 8)
 
-	drainNudge = drainNudgeTarget // a test counts
+	drainNudge func(nudgeTarget) // drainNudgeTarget, but where a test counts
 )
+
+func init() { drainNudge = drainNudgeTarget }
 
 // queueAgentMessage is the single post-startup message entry point: persist
 // the durable inbox row first, then hand its recipient to the async delivery
