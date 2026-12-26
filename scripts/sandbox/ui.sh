@@ -133,6 +133,7 @@ restart() {
   work="$(cat "$state/work")"
   pid="$(cat "$state/pid")"
   [[ ! -f "$work/serve/peer.pid" ]] || die "a sandbox with a live peer cannot restart"
+  [[ ! -f "$state/foreground" ]] || die "a sandbox that runs in the foreground cannot restart"
   touch "$work/serve/keep-data" "$work/serve/stop"
   for _ in $(seq 100); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
   ! kill -0 "$pid" 2>/dev/null || die "the server did not stop (log: $state/server.log)"
@@ -223,6 +224,7 @@ case "$cmd" in
     start ui "$fixture" "$port" "$peer"
     cat "$state_root/ui/url"; echo
     if [[ -n "$foreground" ]]; then
+      touch "$state_root/ui/foreground"
       # Only now: a start that failed (one already up, say) must not stop it.
       trap 'stop ui' EXIT
       trap 'exit 130' INT

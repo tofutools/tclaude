@@ -3,9 +3,6 @@
 // and by address, and without a socket the tab asks for news itself.
 //
 //   scripts/sandbox/ui.sh smoke chat-tab
-import { execFile } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 import { test, expect } from '@playwright/test';
 
 test.use({ viewport: { width: 1440, height: 860 }, actionTimeout: 15000 });
@@ -521,38 +518,4 @@ test('an agent that is offline: said before sending, and offered to start after'
   await expect(field(page)).toHaveValue('');
   await expect(page.locator('.chat-post').filter({ hasText: 'and today?' })).toHaveCount(1);
   await expect(offer).toHaveCount(0); // asked once
-});
-
-// Last: it takes the server away from under everything else.
-test('the daemon restarts under an open tab: the text stays, the news come, and a post is sent once', async ({ page, request }) => {
-  test.setTimeout(120000);
-  const sockets = [];
-  page.on('websocket', (socket) => { if (socket.url().includes('/api/chat/live')) sockets.push(socket); });
-  await open(page, 'releases');
-  await expect.poll(() => sockets.length).toBe(1);
-  await send(page, 'releases', ['Before the restart']);
-  await field(page).fill('Half a thought');
-  const script = fileURLToPath(new URL('../../ui.sh', import.meta.url));
-  const restarted = promisify(execFile)(script, ['restart', process.env.SANDBOX_NAME || 'ui']);
-  restarted.catch(() => {}); // said below
-  // Sent while nobody is there: it is said, and the text stays.
-  await expect.poll(() => request.get('/v1/chat/channels').then(() => 'up', () => 'down'), { timeout: 30000 }).toBe('down');
-  await field(page).press('Enter');
-  await expect(page.locator('.chat-composer [role="alert"]')).toBeVisible();
-  await expect(field(page)).toHaveValue('Half a thought');
-  await restarted;
-
-  const answer = await request.post('/v1/chat/posts', { data: { channel: 'ch:webshop/releases', body: 'Right after the restart' }, headers: { Origin: new URL(page.url()).origin } });
-  expect(answer.ok(), await answer.text()).toBe(true);
-  const posts = (text) => page.locator('.chat-channel-pane .chat-post').filter({ hasText: text });
-  await expect(posts('Right after the restart')).toHaveCount(1, { timeout: 40000 });
-  await expect(posts('Before the restart')).toHaveCount(1);
-  await expect(field(page)).toHaveValue('Half a thought');
-  await field(page).press('Enter');
-  await expect(field(page)).toHaveValue('');
-  await expect(posts('Half a thought')).toHaveCount(1);
-  // The live connection is there again too.
-  await expect.poll(() => sockets.some((socket, index) => index > 0 && !socket.isClosed()), { timeout: 40000 }).toBe(true);
-  await page.reload();
-  await expect(posts('Half a thought')).toHaveCount(1);
 });

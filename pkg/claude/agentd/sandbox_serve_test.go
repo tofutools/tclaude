@@ -132,6 +132,8 @@ func TestSandboxServe(t *testing.T) {
 // what is still in its write-ahead log.
 func sandboxCopyDB(t *testing.T, from, to string) {
 	t.Helper()
+	// Work that is still running would open the database again under the copy.
+	agentd.WaitForBackgroundForTest()
 	db.Close()
 	if err := os.Remove(to + "-shm"); err != nil && !os.IsNotExist(err) {
 		t.Fatal(err)

@@ -1,4 +1,5 @@
-# The chat's browser tests (scripts/sandbox/smoke/tests/chat-tab.spec.mjs): the
+# The chat's browser tests (chat-tab.spec.mjs and
+# zz-daemon-restart.spec.mjs in scripts/sandbox/smoke/tests): the
 # real dashboard and daemon API over seeded data under a throwaway HOME, driven by
 # the runner's Chrome. No secret is used and nothing here is anybody's: the agents,
 # posts and files are the sandbox's fixture, so the log and the trace can be public.
@@ -30,6 +31,7 @@ on:
       - 'scripts/sandbox/smoke/package*.json'
       - 'scripts/sandbox/smoke/playwright.config.mjs'
       - 'scripts/sandbox/smoke/tests/chat-tab.spec.mjs'
+      - 'scripts/sandbox/smoke/tests/zz-daemon-restart.spec.mjs'
 
 permissions:
   contents: read
@@ -74,7 +76,7 @@ jobs:
         # server and keeps its log, and the upload has something to take.
         timeout-minutes: 8
         shell: bash
-        run: scripts/sandbox/ui.sh smoke tests/chat-tab.spec --trace retain-on-failure --forbid-only --global-timeout 300000
+        run: scripts/sandbox/ui.sh smoke tests/chat-tab.spec tests/zz-daemon-restart.spec --trace retain-on-failure --forbid-only --global-timeout 300000
 
       - name: Upload pictures and traces
         if: failure()
