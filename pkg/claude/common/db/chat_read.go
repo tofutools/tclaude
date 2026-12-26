@@ -182,7 +182,7 @@ func chatUnreadOf(participant string, channels []string, groupID int64) (map[str
 	out := map[string]*ChatUnread{}
 	of := func(channel string) *ChatUnread {
 		if out[channel] == nil {
-			out[channel] = &ChatUnread{Threads: map[string]ChatUnreadThread{}, Quiet: map[string]ChatUnreadThread{}}
+			out[channel] = &ChatUnread{Threads: map[string]ChatUnreadThread{}}
 		}
 		return out[channel]
 	}
@@ -213,6 +213,9 @@ func chatUnreadOf(participant string, channels []string, groupID int64) (map[str
 		}
 		u := of(channel)
 		if quiet {
+			if u.Quiet == nil {
+				u.Quiet = map[string]ChatUnreadThread{}
+			}
 			u.Quiet[root] = t
 			continue
 		}
