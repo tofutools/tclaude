@@ -29,7 +29,7 @@ func handleInboxStatus(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "method", "GET only")
 		return
 	}
-	conv, isOperator, ok := requireInboxAccess(w, r)
+	conv, _, ok := requireInboxAccess(w, r)
 	if !ok {
 		return
 	}
@@ -76,7 +76,7 @@ func handleInboxStatus(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	out := map[string]any{"waiting": items, "lines": lines, "channels": channels, "more": len(msgs) == inboxStatusMax}
-	if !isOperator {
+	if caller := confirmedAgentConv(r); caller != "" && sameActor(caller, conv) {
 		// Told once, here or with a notice, and only to the agent itself.
 		line, told := reactionNews(agentID)
 		if line != "" {

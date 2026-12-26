@@ -15,6 +15,8 @@ func migrateV373toV374(d *sql.DB) error {
 	participant TEXT NOT NULL,
 	name        TEXT NOT NULL DEFAULT '',
 	created_at  INTEGER NOT NULL,
+	-- The emoji's place among those on the post, which it keeps while anybody's is there.
+	place       INTEGER NOT NULL,
 	-- The agent that wrote the post and was not told of this yet.
 	tell        TEXT NOT NULL DEFAULT '',
 	PRIMARY KEY(post_id, emoji, participant)

@@ -150,7 +150,6 @@ func reactionNews(agentID string) (line string, told func()) {
 			slog.Warn("chat: it could not be stored that an agent was told of reactions", "agent", agentID, "error", err)
 		}
 	}
-	field := func(s string, most int) string { return noticeField(strings.ReplaceAll(s, "#", ""), most) }
 	reads := map[string]bool{}
 	var parts []string
 	more := 0
@@ -172,7 +171,7 @@ func reactionNews(agentID string) (line string, told func()) {
 		for _, r := range n.Reactions {
 			var names []string
 			for _, who := range chatMentionViews(r.Who[:min(len(r.Who), reactionLineNames)]) {
-				names = append(names, field(who.Name, noticeNameMax))
+				names = append(names, reactionName(who))
 			}
 			one := reactionSign(r.Emoji) + " " + strings.Join(names, ", ")
 			if rest := len(r.Who) - len(names); rest > 0 {
@@ -181,7 +180,7 @@ func reactionNews(agentID string) (line string, told func()) {
 			got = append(got, one)
 		}
 		on := n.Post.ID
-		if text := field(n.Post.Body, reactionLineText); text != "" {
+		if text := noticeField(strings.ReplaceAll(n.Post.Body, "#", ""), reactionLineText); text != "" {
 			on += " \"" + text + "\""
 		}
 		parts = append(parts, strings.Join(got, ", ")+" on "+on)
@@ -196,6 +195,28 @@ func reactionNews(agentID string) (line string, told func()) {
 		line += fmt.Sprintf("; and on %d more posts", more)
 	}
 	return line + "]", told
+}
+
+// reactionName is an agent's name with the start of its id behind it, so that no name passes
+// for the operator's or for more of the line.
+func reactionName(who chatParticipant) string {
+	if who.ID == db.ChatOperator {
+		return "the operator"
+	}
+	id := noticeField(who.ID, 40)
+	if len(id) > 12 {
+		id = id[:12]
+	}
+	name := noticeField(strings.Map(func(r rune) rune {
+		if strings.ContainsRune("#,;()", r) {
+			return -1
+		}
+		return r
+	}, who.Name), noticeNameMax)
+	if name == "" || who.Name == who.ID {
+		return id
+	}
+	return name + " (" + id + ")"
 }
 
 // reactionSign is the emoji, or its name when it has characters that are not pasted.

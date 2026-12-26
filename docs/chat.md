@@ -585,7 +585,7 @@ is told of the reactions to its posts once, in one line under the next notice th
 anyway, or in `chat status`:
 
 ```
-[system: reactions to your posts, nothing to answer: 👀 ann, ✅ bob on po_… "The new header is up"]
+[system: reactions to your posts, nothing to answer: 👀 ann (agt_1f2e3d4c), ✅ the operator on po_… "The new header is up"]
 ```
 
 It answers no question either: a thread that waits for somebody goes on waiting. An archived

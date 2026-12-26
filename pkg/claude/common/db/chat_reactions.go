@@ -56,7 +56,8 @@ func SetChatReaction(postID, by, name, symbol string, on bool) (*ChatPost, error
 			if tell == ChatOperator || tell == by || p.Source != "" {
 				tell = ""
 			}
-			changed, err = chatRowsChanged(tx, `INSERT OR IGNORE INTO chat_reactions (post_id, emoji, participant, name, created_at, tell) VALUES (?, ?, ?, ?, ?, ?)`,
+			changed, err = chatRowsChanged(tx, `INSERT OR IGNORE INTO chat_reactions (post_id, emoji, participant, name, created_at, tell, place) VALUES (?1, ?2, ?3, ?4, ?5, ?6,
+				COALESCE((SELECT MIN(place) FROM chat_reactions WHERE post_id = ?1 AND emoji = ?2), (SELECT MAX(place) + 1 FROM chat_reactions WHERE post_id = ?1), 1))`,
 				postID, symbol, by, name, dbTime(now), tell)
 		} else {
 			changed, err = chatRowsChanged(tx, `DELETE FROM chat_reactions WHERE post_id = ? AND emoji = ? AND participant = ?`, postID, symbol, by)
@@ -89,7 +90,9 @@ func scanChatReaction(s rowScanner) (r chatReactionRow, err error) {
 
 const chatReactionSelect = `SELECT r.post_id, r.emoji, r.participant, r.name, r.created_at FROM chat_reactions r`
 
-// chatReactionsByPost puts rows, which are in the order of their time, together.
+const chatReactionOrder = `r.place, r.created_at, r.participant`
+
+// chatReactionsByPost puts rows, which are in order, together.
 func chatReactionsByPost(rows []chatReactionRow) map[string][]ChatReaction {
 	out := map[string][]ChatReaction{}
 	for _, r := range rows {
@@ -123,7 +126,7 @@ func ChatReactionsOf(posts []*ChatPost) (map[string][]ChatReaction, error) {
 		args[i] = p.ID
 	}
 	rows, err := queryRows(d, scanChatReaction, chatReactionSelect+` WHERE r.post_id IN (?`+strings.Repeat(`, ?`, len(args)-1)+`)
-		ORDER BY r.created_at, r.emoji, r.participant`, args...)
+		ORDER BY `+chatReactionOrder, args...)
 	return chatReactionsByPost(rows), err
 }
 

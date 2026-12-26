@@ -122,7 +122,7 @@ func collectChatPosts(d *sql.DB, channelID string) (out []groupexport.ChatPost, 
 		p := of(l.post)
 		p.Links = append(p.Links, l.ChatLink)
 	}
-	reactions, err := queryRows(d, scanChatReaction, chatReactionSelect+` JOIN chat_posts p ON p.id = r.post_id WHERE p.channel_id = ? ORDER BY r.created_at, r.emoji, r.participant`, channelID)
+	reactions, err := queryRows(d, scanChatReaction, chatReactionSelect+` JOIN chat_posts p ON p.id = r.post_id WHERE p.channel_id = ? ORDER BY `+chatReactionOrder, channelID)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -522,14 +522,16 @@ func (in *chatImport) post(channelID string, seq int, p groupexport.ChatPost) er
 // reactions leaves out what is no emoji here, as one that only a newer tclaude knows.
 // Nobody is told of them.
 func (in *chatImport) reactions(postID string, reactions []groupexport.ChatReaction) error {
-	kinds := map[string]bool{}
+	places := map[string]int{}
 	for _, r := range reactions {
-		if !emoji.Is(r.Emoji) || !kinds[r.Emoji] && len(kinds) == ChatReactionsMax {
+		if !emoji.Is(r.Emoji) || places[r.Emoji] == 0 && len(places) == ChatReactionsMax {
 			continue
 		}
-		kinds[r.Emoji] = true
-		if _, err := in.tx.Exec(`INSERT OR IGNORE INTO chat_reactions (post_id, emoji, participant, name, created_at) VALUES (?, ?, ?, ?, ?)`,
-			postID, r.Emoji, in.ids[r.ID], r.Name, dbTimeText(r.At)); err != nil {
+		if places[r.Emoji] == 0 {
+			places[r.Emoji] = len(places) + 1
+		}
+		if _, err := in.tx.Exec(`INSERT OR IGNORE INTO chat_reactions (post_id, emoji, participant, name, created_at, place) VALUES (?, ?, ?, ?, ?, ?)`,
+			postID, r.Emoji, in.ids[r.ID], r.Name, dbTimeText(r.At), places[r.Emoji]); err != nil {
 			return err
 		}
 	}

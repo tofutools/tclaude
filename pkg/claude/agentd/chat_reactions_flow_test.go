@@ -60,6 +60,10 @@ func (h *chatFlow) reacted(rec *httptest.ResponseRecorder) reactedPost {
 	return out.Post
 }
 
+func shortName(t *testing.T, conv, name string) string {
+	return strings.ReplaceAll(name, ",", "") + " (" + chatAgentID(t, conv)[:12] + ")"
+}
+
 func (h *chatFlow) refused(rec *httptest.ResponseRecorder, status int, code string) {
 	h.t.Helper()
 	assert.Equal(h.t, status, rec.Code, rec.Body.String())
@@ -136,8 +140,8 @@ func TestChatReactions_Refused(t *testing.T) {
 	h.reacted(h.tryReact(chatAnn, post.ID, "🐶"))
 
 	require.NoError(t, db.SetAgentPermissionOverride(chatBob, agentd.PermChatPost, db.PermEffectDeny, "test"))
-	h.refused(h.tryReact(chatBob, post.ID, "🐶"), http.StatusForbidden, "auth")
-	h.refused(h.tryUnreact(chatBob, post.ID, "🐶"), http.StatusForbidden, "auth")
+	h.refused(h.tryReact(chatBob, post.ID, "🐶"), http.StatusForbidden, "permission")
+	h.refused(h.tryUnreact(chatBob, post.ID, "🐶"), http.StatusForbidden, "permission")
 
 	// The operator reads along here, and is in it with nobody.
 	private, _ := h.wakes(chatAnn, "/v1/chat/posts", map[string]any{"channel": "dm:bob", "body": "psst"})
@@ -197,6 +201,7 @@ func TestChatReactions_IsNoAnswerAndWakesNobody(t *testing.T) {
 // the author: not of its own, nor of one that was taken back.
 func TestChatReactions_StatusTellsOnce(t *testing.T) {
 	h := newChatFlow(t)
+	h.f.HaveConvWithTitle(chatBob, "bob, fine")
 	post, _ := h.wakes(chatAnn, "/v1/chat/posts", map[string]any{"channel": "ch:alpha", "body": "It is up: #142 [new]\nand more"})
 	h.reacted(h.tryReact(chatAnn, post.ID, "🎉"))
 	h.reacted(h.tryReact(chatBob, post.ID, "👍"))
@@ -208,9 +213,12 @@ func TestChatReactions_StatusTellsOnce(t *testing.T) {
 	out, errs, rc := h.cli(chatBob, "status")
 	require.Zero(t, rc, errs)
 	assert.NotContains(t, out, "reactions")
+	out, errs, rc = h.cli("", "status", "--target", chatAnn)
+	require.Zero(t, rc, errs)
+	assert.NotContains(t, out, "reactions", "the operator only looks")
 	out, errs, rc = h.cli(chatAnn, "status")
 	require.Zero(t, rc, errs)
-	assert.Equal(t, "Nothing waits for you.\n[system: reactions to your posts, nothing to answer: 👀 bob, operator, :astronaut: operator on "+
+	assert.Equal(t, "Nothing waits for you.\n[system: reactions to your posts, nothing to answer: 👀 "+shortName(t, chatBob, "bob, fine")+", the operator, :astronaut: the operator on "+
 		post.ID+" \"It is up: 142 'new' and more\"]\n", out)
 	out, _, _ = h.cli(chatAnn, "status")
 	assert.Equal(t, "Nothing waits for you.\n", out)
@@ -232,7 +240,7 @@ func TestChatReactions_ComeWithTheNextNotice(t *testing.T) {
 	g.send("second")
 	got := g.notices()
 	require.Len(t, got, 2)
-	assert.True(t, strings.HasSuffix(got[0], "\n[system: reactions to your posts, nothing to answer: ✅ po-coordinator on "+post.ID+" \"it is done\"]"), got[0])
+	assert.True(t, strings.HasSuffix(got[0], "\n[system: reactions to your posts, nothing to answer: ✅ "+shortName(t, urSender, "po-coordinator")+" on "+post.ID+" \"it is done\"]"), got[0])
 	assert.NotContains(t, got[1], "reactions")
 }
 
