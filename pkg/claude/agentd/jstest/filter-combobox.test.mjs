@@ -210,20 +210,41 @@ test('commitOnBlur keeps what was typed when the box is left', async (t) => {
   await opened.mounted.unmount();
 });
 
-test('a list in the flow stays until the press that leaves it is over, so that nothing moves under it', async (t) => {
+test('leaving a list in the flow waits for the end of the press, so that nothing moves under it', async (t) => {
   const harness = await createPreactHarness(t);
-  const { mounted, input } = await mountCombobox(harness, { items: catalogue(3), value: [] });
+  const { mounted, input, changes } = await mountCombobox(harness, { items: catalogue(3), value: [], commitOnBlur: true, freeText: (text) => text });
   const opened = () => input.getAttribute('aria-expanded');
   const press = (what) => harness.act(() => harness.document.dispatchEvent(new harness.window.Event(what)));
-  await harness.act(() => harness.fireEvent(input, 'focus'));
-  await press('pointerdown');
+  const type = async (text) => {
+    await harness.act(() => harness.fireEvent(input, 'focus'));
+    await harness.act(() => { input.value = text; harness.fireEvent(input, 'input'); });
+  };
+  await type('mine');
+  await press('mousedown');
   await harness.act(() => harness.fireEvent(input, 'blur'));
   assert.equal(opened(), 'true', 'the button below is still where it was pressed');
-  await harness.act(async () => { harness.document.dispatchEvent(new harness.window.Event('pointerup')); await new Promise((done) => setTimeout(done)); });
+  assert.equal(input.value, 'mine');
+  assert.deepEqual(changes, []);
+  await press('mouseup');
   assert.equal(opened(), 'false');
+  assert.deepEqual(changes, [['mine']], 'and what was typed is there before the click');
   // The keyboard leaves it at once.
-  await harness.act(() => harness.fireEvent(input, 'focus'));
+  await type('yours');
   await harness.act(() => harness.fireEvent(input, 'blur'));
   assert.equal(opened(), 'false');
+  assert.deepEqual(changes.at(-1), ['mine', 'yours']);
+  await mounted.unmount();
+});
+
+test('a tap beside the open list keeps its place too: the box is left after the finger is up', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { mounted, input } = await mountCombobox(harness, { items: catalogue(3), value: [] });
+  const send = (what) => harness.act(() => harness.document.dispatchEvent(new harness.window.Event(what)));
+  await harness.act(() => harness.fireEvent(input, 'focus'));
+  for (const what of ['pointerdown', 'pointerup', 'mousedown']) await send(what); // a browser's order for a tap
+  await harness.act(() => harness.fireEvent(input, 'blur'));
+  assert.equal(input.getAttribute('aria-expanded'), 'true');
+  await send('mouseup');
+  assert.equal(input.getAttribute('aria-expanded'), 'false');
   await mounted.unmount();
 });

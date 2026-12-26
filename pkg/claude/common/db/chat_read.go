@@ -107,17 +107,17 @@ var chatUnreadRows = `WITH RECURSIVE ` + chatMutedGroups + `, marks AS (
 	), fresh AS (
 		SELECT m.id AS channel, p.n, p.id, p.author, p.root_id
 		FROM marks m CROSS JOIN chat_posts p ON p.channel_id = m.id AND p.seq > m.seq
-		LEFT JOIN chat_read r ON r.participant = ?1 AND r.channel_id = m.id AND r.root_id = p.root_id
+		LEFT JOIN chat_read r ON r.participant = ?1 AND r.channel_id = m.id AND r.root_id = ` + chatThreadMarked + ` AND (p.root_id IS NOT NULL OR r.read_at > 0)
 		WHERE p.author <> ?1 AND p.deleted_at IS NULL AND p.seq > COALESCE(r.seq, 0)
 		AND (COALESCE(r.follows, 0) <> -1 OR p.author = '` + ChatOperator + `')
 		AND (p.source = '' OR EXISTS (SELECT 1 FROM names WHERE names.id = m.id AND names.seq = p.seq))
 		AND NOT m.muted AND NOT ` + chatThreadIsMuted + ` AND NOT ` + chatThreadIsDone + ` AND ` + chatNotReadAsMail + `
 	), named_all AS (
-		SELECT m.id AS channel, p.n, p.id, p.author, p.root_id, p.seq, COALESCE(r.seq, 0) AS thread_seq, ` + chatThreadIsDone + ` AS done
+		SELECT m.id AS channel, p.n, p.id, p.author, p.root_id, p.seq, CASE WHEN p.root_id IS NULL THEN 0 ELSE COALESCE(r.seq, 0) END AS thread_seq, ` + chatThreadIsDone + ` AS done
 		FROM names CROSS JOIN marks m ON m.id = names.id CROSS JOIN chat_posts p ON p.channel_id = names.id AND p.seq = names.seq
-		LEFT JOIN chat_read r ON r.participant = ?1 AND r.channel_id = m.id AND r.root_id = p.root_id
+		LEFT JOIN chat_read r ON r.participant = ?1 AND r.channel_id = m.id AND r.root_id = ` + chatThreadMarked + ` AND (p.root_id IS NOT NULL OR r.read_at > 0)
 		WHERE p.author <> ?1 AND p.deleted_at IS NULL
-		AND p.seq > CASE WHEN p.root_id IS NULL THEN m.opened ELSE COALESCE(r.seq, 0) END
+		AND p.seq > MAX(COALESCE(r.seq, 0), CASE WHEN p.root_id IS NULL THEN m.opened ELSE 0 END)
 		AND (NOT (m.muted OR ` + chatThreadIsMuted + `) OR EXISTS (SELECT 1 FROM chat_mentions x WHERE x.participant = ?1 AND x.channel_id = p.channel_id AND x.seq = p.seq))
 		AND ` + chatNotReadAsMail + `
 	), named AS (
@@ -131,6 +131,12 @@ var chatUnreadRows = `WITH RECURSIVE ` + chatMutedGroups + `, marks AS (
 			WHERE ?1 = '` + ChatOperator + `' AND r.participant = ?1 AND r.root_id <> '' AND r.follows <> -1 AND NOT m.muted AND NOT ` + chatThreadIsMuted + `
 			AND p.author <> ?1 AND p.deleted_at IS NULL AND p.source = ''
 	) `
+
+// chatThreadMarked is the thread whose mark says that the post p was seen. Who has read a thread
+// has seen the post above it, also when they never opened its channel; for an agent, which reads
+// by mail and by command, a first post goes by the channel's mark alone. So it does when
+// the thread's mark has read_at 0: then the post was marked as unread, and its answers were not.
+const chatThreadMarked = `COALESCE(p.root_id, CASE ?1 WHEN '` + ChatOperator + `' THEN p.id END)`
 
 // chatThreadIsDone: the thread of the post p is done, and ?1 is the operator. For an agent
 // it makes no difference: it has no other sign of what came there.
@@ -380,7 +386,7 @@ func setChatReadingTx(tx *sql.Tx, participant string, in ChatReading, now time.T
 	}
 	res, err := tx.Exec(`INSERT INTO chat_read (participant, channel_id, root_id, seq, read_at)
 		SELECT ?1, t.channel_id, t.root_id, MIN(t.last_seq, ?3), ?4 FROM chat_threads t WHERE t.channel_id = ?2 AND t.last_seq > 0
-		ON CONFLICT DO UPDATE SET seq = excluded.seq, read_at = excluded.read_at WHERE excluded.seq > seq`,
+		ON CONFLICT DO UPDATE SET seq = MAX(seq, excluded.seq), read_at = excluded.read_at WHERE excluded.seq > seq OR read_at = 0`,
 		participant, in.ChannelID, in.Seq, dbTime(now))
 	if err != nil {
 		return false, err
@@ -391,16 +397,27 @@ func setChatReadingTx(tx *sql.Tx, participant string, in ChatReading, now time.T
 
 func setChatReadTx(tx *sql.Tx, participant string, in ChatReading, now time.Time) (changed bool, err error) {
 	query := `INSERT INTO chat_read (participant, channel_id, root_id, seq, read_at) VALUES (?1, ?2, ?3, ?4, ?5)
-		ON CONFLICT DO UPDATE SET seq = excluded.seq, read_at = excluded.read_at WHERE excluded.seq > seq`
+		ON CONFLICT DO UPDATE SET seq = MAX(seq, excluded.seq), read_at = excluded.read_at WHERE excluded.seq > seq OR read_at = 0`
 	if in.Back {
-		query = `UPDATE chat_read SET seq = ?4, read_at = ?5 WHERE participant = ?1 AND channel_id = ?2 AND root_id = ?3 AND seq > ?4`
+		// In a thread the time stays, as it speaks of the first post.
+		query = `UPDATE chat_read SET seq = ?4, read_at = CASE root_id WHEN '' THEN ?5 ELSE read_at END WHERE participant = ?1 AND channel_id = ?2 AND root_id = ?3 AND seq > ?4`
 	}
 	res, err := tx.Exec(query, participant, in.ChannelID, in.Thread, in.Seq, dbTime(now))
 	if err != nil {
 		return false, err
 	}
 	n, err := res.RowsAffected()
-	return n > 0, err
+	if err != nil || !in.Back || in.Thread != "" {
+		return n > 0, err
+	}
+	// The first posts from there on are not seen by their threads' marks either (chatThreadMarked).
+	res, err = tx.Exec(`UPDATE chat_read SET read_at = 0 WHERE participant = ?1 AND channel_id = ?2 AND root_id <> '' AND read_at > 0
+		AND (SELECT p.seq FROM chat_posts p WHERE p.id = chat_read.root_id) > ?3`, participant, in.ChannelID, in.Seq)
+	if err != nil {
+		return false, err
+	}
+	first, err := res.RowsAffected()
+	return n+first > 0, err
 }
 
 // withChatReadTx is withChatTx without the news of a change.

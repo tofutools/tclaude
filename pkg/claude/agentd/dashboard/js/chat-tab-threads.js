@@ -96,6 +96,10 @@ export function createThreadList({ api, along = () => false }) {
       const other = done !== readThreads(item.peek()).done;
       if (view.peek().rows.some((row) => row.thread === thread && (row.moved === 'other') !== other)) change(new Map([[thread, other ? 'other' : '']]));
     },
+    // named has a thread's new name at once: one far down in the list is not read again.
+    named(thread, name) {
+      view.value = { ...view.peek(), rows: view.peek().rows.map((row) => (row.thread === thread ? { ...row, name } : row)) };
+    },
     // check reads the first page again when something changed in the chat.
     check() {
       if (view.peek().phase !== 'ready') return view.peek().phase === 'error' ? run(true) : null;

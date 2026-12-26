@@ -124,17 +124,33 @@ func MarkChatRead(participant string, channels []*ChatChannel, keepNamed bool) (
 	if err != nil {
 		return nil, err
 	}
+	// The done threads with something unseen, which named leaves out, and what is kept of first
+	// posts: their thread's mark would have them read.
 	type place struct{ channel, root string }
+	places := func(from string) ([]place, error) {
+		return queryRows(d, func(s rowScanner) (at place, err error) { return at, s.Scan(&at.channel, &at.root) }, chatUnreadRows+from, participant, only, 0)
+	}
+	quiet, err := places(`SELECT DISTINCT channel, root_id FROM quiet`)
+	if err != nil {
+		return nil, err
+	}
+	firsts, err := places(`SELECT channel, id FROM named WHERE root_id IS NULL`)
+	if err != nil {
+		return nil, err
+	}
 	until := map[place]int64{}
-	muted := map[string]bool{}
+	skip := map[string]bool{}
 	if keepNamed {
 		if participant == ChatOperator {
+			for _, first := range firsts {
+				skip[first.root] = true
+			}
 			mutes, err := ListChatMutes()
 			if err != nil {
 				return nil, err
 			}
 			for _, m := range mutes {
-				muted[m.RootID] = m.RootID != ""
+				skip[m.RootID] = m.RootID != ""
 			}
 		}
 		kept = named
@@ -165,8 +181,13 @@ func MarkChatRead(participant string, channels []*ChatChannel, keepNamed bool) (
 					roots = append(roots, k.RootID)
 				}
 			}
+			for _, at := range quiet {
+				if at.channel == c.ID {
+					roots = append(roots, at.root)
+				}
+			}
 			for _, root := range roots {
-				if muted[root] {
+				if skip[root] {
 					continue
 				}
 				if err := mark(c.ID, root, c.LastSeq); err != nil {

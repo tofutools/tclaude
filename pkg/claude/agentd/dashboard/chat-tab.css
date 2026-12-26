@@ -161,7 +161,8 @@ span.chat-tree-fold { cursor: default; }
 .chat-newer { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); }
 /* Over the posts, so that nothing moves when it comes and goes. */
 /* A thread's first post in short, while it is scrolled away (chat-tab-posts.js). */
-.chat-anchor-at { position: sticky; top: 0; z-index: 3; height: 0; }
+/* Over the buttons of a post (1), and under the panel of members, which comes later (2). */
+.chat-anchor-at { position: sticky; top: 0; z-index: 2; height: 0; }
 .chat-anchor {
   position: absolute; inset: 0 0 auto; box-sizing: border-box; display: block; width: 100%; padding: 7px 16px 8px; border: 0; border-bottom: 1px solid var(--chat-line);
   background: var(--ui-card-bg); box-shadow: 0 6px 10px -6px rgb(0 0 0 / 45%); color: var(--ui-text); font: inherit; text-align: left; cursor: pointer; visibility: hidden;
