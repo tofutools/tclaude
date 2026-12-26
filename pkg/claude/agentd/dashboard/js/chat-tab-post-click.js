@@ -10,11 +10,16 @@ export const CONTROLS = '[data-card-click], .chat-offer, .chat-choices, .chat-pr
 const KEEPS = `${CONTROLS}, label, select, details, .chat-post-tools, .chat-file, .file-link`;
 // What a press elsewhere closes, a file's viewer too. That press is for closing it.
 const OPEN = '.chat-card, .chat-post-menu, .chat-emoji-popover, .chat-head .gr-add-menu, .modal-overlay.show';
+// The same for a popover of the page around the chat. One that comes with the pointer goes with it.
+const POPOVERS = '.ui-popover:is([role="dialog"], [role="group"]):not(.ci-panel, .activity-hover-panel)';
 // A mouse that moved further was marking text.
 const MOVED_PX = 5;
 
 const SECOND = ['mousedown', 'mouseup', 'click', 'dblclick'];
 
+const isOpen = () => !!globalThis.document.querySelector(OPEN) || [...globalThis.document.querySelectorAll(POPOVERS)].some((one) => one.checkVisibility?.() ?? true);
+// What is being changed or written in a line of its own, in the thread that is open too, would be lost.
+const isWriting = () => !!globalThis.document.querySelector('.chat-edit') || [...globalThis.document.querySelectorAll('.chat-words-line input')].some((one) => one.value.trim());
 const marked = () => !!globalThis.getSelection?.()?.toString();
 const opener = (row) => (row.matches('.chat-post-open') ? null : row.querySelector('.chat-thread-chip, .chat-post-reply'));
 
@@ -28,7 +33,7 @@ export function usePostClicks(on) {
     return {
       // Before the document hears of it, and closes what is open.
       onPress: (event) => {
-        press = { x: event.clientX, y: event.clientY, taken: marked() || !!globalThis.document.querySelector(OPEN) };
+        press = { x: event.clientX, y: event.clientY, taken: marked() || isOpen() };
       },
       // The channel gets narrower as the thread opens: what is under the mouse at the second
       // click of a double-click is something else, maybe a button.
@@ -42,8 +47,7 @@ export function usePostClicks(on) {
         if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.target.closest(KEEPS)) return;
         if (Math.abs(event.clientX - x) > MOVED_PX || Math.abs(event.clientY - y) > MOVED_PX) return;
         const row = event.target.closest('.chat-channel-pane .chat-post');
-        // What is being changed, in the thread that is open too, would be lost.
-        if (!row || !opener(row) || marked() || globalThis.document.querySelector('.chat-edit')) return;
+        if (!row || !opener(row) || marked() || isWriting()) return;
         opened = true;
         opener(row).click();
       },
