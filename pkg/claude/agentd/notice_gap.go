@@ -44,7 +44,9 @@ var (
 
 // wakeQueueLater drains the queue again after d. While the last notice is still not
 // taken that is only a look into the database, unless something that does not wait
-// for it (urgent) is in the queue.
+// for it (urgent) is in the queue. Whatever else waits (for a retry, for a standing
+// order's turn, for the end of a dialog, or since the daemon stopped) is not hurried: the
+// reaper drains the queues of every live session twice a minute.
 func wakeQueueLater(convID, label string, d time.Duration, urgent bool) {
 	noticeWakesMu.Lock()
 	defer noticeWakesMu.Unlock()
@@ -82,25 +84,6 @@ func wakeQueueLater(convID, label string, d time.Duration, urgent bool) {
 			enqueueConvNudge(conv)
 		}
 	})
-}
-
-// wakeQueuesAfterStart drains what waited in a gap when the daemon stopped.
-func wakeQueuesAfterStart() {
-	if noticeGap() == 0 {
-		return
-	}
-	msgs, err := db.ListAllUndeliveredAgentMessages()
-	if err != nil {
-		slog.Warn("notice gap: what waits could not be listed", "error", err)
-		return
-	}
-	seen := map[string]bool{}
-	for _, m := range msgs {
-		if conv := reminderTargetConv(m); !seen[conv] {
-			seen[conv] = true
-			enqueueDeliveryForConv(conv)
-		}
-	}
 }
 
 var (

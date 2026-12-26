@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strings"
 
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -75,7 +76,9 @@ func handleInboxStatus(w http.ResponseWriter, r *http.Request) {
 // chatShellArg quotes an address for a command line, when a group's name needs it.
 func chatShellArg(s string) string {
 	for _, r := range s {
-		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == ':' || r == '/' || r == '-' || r == '_' || r == '.') {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', strings.ContainsRune(":/-_.", r):
+		default:
 			return clcommon.ShellQuoteArg(s)
 		}
 	}

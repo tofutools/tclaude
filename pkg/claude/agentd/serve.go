@@ -791,9 +791,6 @@ func runServe(p *serveParams) error {
 		// it clears. Shares the daemon-wide stop channel. See unread_reminder.go.
 		startUnreadReminderSweep(cronStop)
 
-		// What waited for its turn when the last daemon stopped. See notice_gap.go.
-		goBackground(wakeQueuesAfterStart)
-
 		// Long-horizon retired-agent cleanup (JOH-269). OPT-IN: when the human
 		// enables agent.retired_cleanup, permanently deletes agents/convs that
 		// have been retired longer than the configured window (~1 year by

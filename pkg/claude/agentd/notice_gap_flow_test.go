@@ -255,7 +255,8 @@ func TestNoticeGap_RestartKeepsWhatWaits(t *testing.T) {
 	require.Len(t, g.notices(), 1)
 	g.took(first)
 	stop()
-	agentd.WakeQueuesAfterStartForTest()
+	agentd.ForgetDeliveryStateForTest()
+	agentd.RunReaperTickForTest(time.Now())
 	agentd.WaitForBackgroundForTest()
 	require.Len(t, g.notices(), 1, "the gap was stored")
 	g.pass(5 * time.Second)
@@ -285,7 +286,9 @@ func TestNoticeGap_OperatorWaitsForTheGapOnly(t *testing.T) {
 func TestNoticeGap_OfflineWhileItWaits(t *testing.T) {
 	g := newGapFlow(t)
 	g.send("first")
-	ids := []int64{g.send("second"), g.send("third")}
+	second := g.send("second")
+	g.SetSessionStatus(urRecipient, session.StatusAwaitingPermission)
+	ids := []int64{second, g.send("third")}
 	g.MarkOffline(urTmux)
 	g.pass(2 * time.Minute)
 	require.Len(t, g.notices(), 1)
@@ -293,7 +296,8 @@ func TestNoticeGap_OfflineWhileItWaits(t *testing.T) {
 		assert.True(t, g.message(id).NudgeDiscardedAt.IsZero())
 	}
 	g.HaveAliveSession(urRecipient, urLabel, urTmux, g.TestCwd("work"))
-	agentd.EnqueueDeliveryForTest(urRecipient)
+	agentd.ForgetDeliveryStateForTest()
+	agentd.RunReaperTickForTest(time.Now())
 	agentd.WaitForBackgroundForTest()
 	got := g.notices()
 	require.Len(t, got, 2)

@@ -3043,3 +3043,7 @@ CREATE TABLE agent_notices (
 	taken_at   INTEGER,
 	marks_conv TEXT NOT NULL DEFAULT ''
 ) STRICT, WITHOUT ROWID;
+
+CREATE TABLE agent_messages_held (
+	message_id INTEGER PRIMARY KEY REFERENCES agent_messages(id) ON DELETE CASCADE
+) STRICT;

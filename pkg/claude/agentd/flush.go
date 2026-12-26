@@ -192,24 +192,27 @@ func flushQueue(convID, label string, list func() ([]*db.AgentMessage, error), c
 	if len(msgs) == 0 {
 		return 0
 	}
+	gap := noticeGap()
+	if gap > 0 {
+		// Whatever keeps them, they came while the agent was online: see
+		// SuppressOfflineRegularNudgesForAgent.
+		defer holdUnsent(label, msgs)
+	}
 	if !canDeliver() {
 		slog.Debug("flush: holding queued mail; recipient offline or awaiting human input",
 			"target", label, "queued", len(msgs))
 		return 0
 	}
 	var inOrder, alone, rest []*db.AgentMessage
-	gap, waiting, urgent := noticeGap(), 0, false
+	urgent := false
 	for _, m := range msgs {
 		if chatIsOffFor(m) {
 			continue
 		}
-		waiting++
 		switch {
 		case !nudgeRetryDue(m, time.Now()):
-			urgent = true
 		case gap == 0 || noticeInOrder(m):
 			inOrder = append(inOrder, m)
-			urgent = true
 		case noticeStandingOrder(m):
 			alone = append(alone, m)
 		default:
@@ -218,13 +221,6 @@ func flushQueue(convID, label string, list func() ([]*db.AgentMessage, error), c
 		}
 	}
 	delivered := 0
-	if gap > 0 {
-		defer func() {
-			if delivered < waiting {
-				wakeQueueLater(convID, label, gap, urgent)
-			}
-		}()
-	}
 	one := func(m *db.AgentMessage) bool {
 		// Re-check the gate each time: a settle gap (~1s/message) is long enough for
 		// the recipient to enter a human-input dialog or for its pane to die
@@ -247,35 +243,34 @@ func flushQueue(convID, label string, list func() ([]*db.AgentMessage, error), c
 	}
 	status := sessionStatusOf(convID)
 	anything, taken := noticeWaits(convID, status, noticeNow())
-	if anything || taken {
-		// They came while the agent was online: see SuppressOfflineRegularNudges.
-		var held []int64
-		for _, m := range rest {
-			if m.RegularSend && m.NudgeAttemptedAt.IsZero() {
-				held = append(held, m.ID)
-			}
-		}
-		if err := db.HoldAgentMessages(held, time.Now()); err != nil {
-			slog.Warn("flush: what waits for the gap could not be marked", "target", label, "error", err)
-		}
-	}
-	if anything {
-		return delivered
-	}
 	if !noticeAtRest(status) {
 		// A standing order belongs to a turn of its own, see sendNudgeBracket.
 		alone = nil
 	}
+	waiting := len(alone) + len(rest)
+	defer func() {
+		if waiting > 0 {
+			wakeQueueLater(convID, label, gap, urgent)
+		}
+	}()
+	if anything {
+		return delivered
+	}
 	if taken {
 		// Only what the operator says themselves does not wait for the last one.
 		rest = slices.DeleteFunc(rest, func(m *db.AgentMessage) bool { return !noticeFromOperator(m) })
+		urgent = false
 	}
+	// What is tried now is sent, or due again later.
 	switch {
 	case len(alone) > 0 && (len(rest) == 0 || alone[0].ID < rest[0].ID):
+		waiting--
 		one(alone[0])
 	case len(rest) == 1:
+		waiting--
 		one(rest[0])
 	case len(rest) > 1 && canDeliver():
+		waiting -= len(rest)
 		delivered += deliverNotice(convID, rest, true, send, func(claimed []*db.AgentMessage) (string, bool) {
 			if len(claimed) == 1 {
 				return messageNudgeTextFor(claimed[0])
@@ -289,6 +284,22 @@ func flushQueue(convID, label string, list func() ([]*db.AgentMessage, error), c
 		})
 	}
 	return delivered
+}
+
+// holdUnsent marks the regular messages that a drain did not send.
+func holdUnsent(label string, msgs []*db.AgentMessage) {
+	var ids []int64
+	for _, m := range msgs {
+		if m.RegularSend {
+			ids = append(ids, m.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+	if err := db.HoldAgentMessages(ids); err != nil {
+		slog.Warn("flush: what waits could not be marked", "target", label, "error", err)
+	}
 }
 
 // deliverNotice claims the messages, sends one text for those that it got and completes

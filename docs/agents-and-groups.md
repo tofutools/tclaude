@@ -462,7 +462,7 @@ whom: messages, broadcasts, cron, the task board, reminders, chat posts. The nex
 one also waits until the agent has taken the one before, so that nothing piles up
 at an agent that works. That wait is at most 10 minutes for a harness that marks
 what it takes, else 1 minute, and ends when the agent is idle. The operator's own
-messages and standing orders wait only for the 3 seconds.
+messages wait only for the 3 seconds. A standing order waits until the agent is at rest.
 
 One message that waited comes as it would have. More than one come as one summary,
 oldest first, without their texts:

@@ -3121,11 +3121,13 @@ func SetNoticeClockForTest(now func() time.Time, after func(time.Duration, func(
 	return func() { noticeNow, noticeAfter = prevNow, prevAfter }
 }
 
-// WakeQueuesAfterStartForTest is what a daemon does with waiting mail when it starts,
-// after forgetting what the last one had in memory.
-func WakeQueuesAfterStartForTest() {
+// ForgetDeliveryStateForTest drops what a daemon has in memory about deliveries, as
+// when it stops.
+func ForgetDeliveryStateForTest() {
 	noticeWakesMu.Lock()
 	noticeWakes = map[string]bool{}
 	noticeWakesMu.Unlock()
-	wakeQueuesAfterStart()
+	flushDebounceMu.Lock()
+	flushDebounce = map[string]time.Time{}
+	flushDebounceMu.Unlock()
 }

@@ -569,20 +569,18 @@ func suppressOfflineRegularNudges(targetWhere string, targetArgs []any, now time
 	res, err := d.Exec(`UPDATE agent_messages
 		SET delivered_at = ?, nudge_discarded_at = ?, nudge_claimed_at = NULL
 		WHERE regular_send = 1 AND delivered_at IS NULL AND nudge_claimed_at IS NULL
-		  AND nudge_cancelled_at IS NULL AND chat_post_id = '' AND NOT (nudge_attempted_at IS NOT NULL AND nudge_attempts = 0) AND `+targetWhere, args...)
+		  AND nudge_cancelled_at IS NULL AND chat_post_id = ''
+		  AND id NOT IN (SELECT message_id FROM agent_messages_held) AND `+targetWhere, args...)
 	if err != nil {
 		return 0, err
 	}
 	return res.RowsAffected()
 }
 
-// HoldAgentMessages stores that the messages came while the agent was online and wait
-// only for the gap between two notices: an attempt's time without an attempt. When the
-// agent goes offline meanwhile, they are not suppressed, but come when it is back.
-func HoldAgentMessages(ids []int64, now time.Time) error {
-	if len(ids) == 0 {
-		return nil
-	}
+// HoldAgentMessages stores that the messages came while the agent was online and could
+// not be sent yet. When it goes offline meanwhile they are not suppressed, but come
+// when it is back.
+func HoldAgentMessages(ids []int64) error {
 	d, err := Open()
 	if err != nil {
 		return err
@@ -591,8 +589,8 @@ func HoldAgentMessages(ids []int64, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	_, err = d.Exec(`UPDATE agent_messages SET nudge_attempted_at = ?
-		WHERE id IN (SELECT value FROM json_each(?)) AND nudge_attempted_at IS NULL AND delivered_at IS NULL`, dbTime(now), string(list))
+	_, err = d.Exec(`INSERT OR IGNORE INTO agent_messages_held (message_id)
+		SELECT id FROM agent_messages WHERE id IN (SELECT value FROM json_each(?)) AND delivered_at IS NULL`, string(list))
 	return err
 }
 
