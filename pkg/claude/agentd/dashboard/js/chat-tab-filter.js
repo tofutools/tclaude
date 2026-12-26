@@ -34,15 +34,16 @@ const startOf = (day, plus = 0) => {
 };
 
 // filterParams is what the daemon is asked with. newAfter is up to where the operator had
-// read when the channel was opened, so that what is new does not go as it is read.
-export function filterParams(item, newAfter = 0) {
+// read when the channel was opened, so that what is new does not go as it is read; null:
+// not known.
+export function filterParams(item, newAfter = null) {
   if (!item) return {};
   const filter = readFilter(item);
   return {
     ...(filter.q ? { q: filter.q } : {}), ...(filter.by ? { by: filter.by } : {}),
     ...(filter.from ? { from_time: startOf(filter.from) } : {}), ...(filter.to ? { to_time: startOf(filter.to, 1) } : {}),
     ...(filter.open ? { open: 1 } : {}), ...(filter.files ? { files: 1 } : {}),
-    ...(filter.mine ? { for_me: 1, new_after: newAfter } : {}),
+    ...(filter.mine ? { for_me: 1, ...(newAfter === null ? {} : { new_after: newAfter }) } : {}),
   };
 }
 
@@ -57,7 +58,7 @@ export function filterParts(item, nameOf = (id) => id) {
   ].filter(Boolean);
 }
 
-const newText = (count) => `${count} new ${count === 1 ? 'is' : 'are'} hidden`;
+export const newText = (count) => `${count} new ${count === 1 ? 'is' : 'are'} hidden`;
 
 // createClosed remembers for which channels done threads are hidden, on every device.
 const CLOSED = 'tclaude.dash.chat.noclosed';
@@ -93,6 +94,8 @@ export function FilterButton({ item, open, hidden = 0, nameOf, onToggle }) {
 export const rowStays = (item) => !!item && item !== ONLY_OPEN;
 
 const TYPING_MS = 300;
+// A year that is being typed is not a date yet.
+const FIRST_DAY = '2000-01-01';
 
 // FilterRow is the filter. onFilter(item) sets it. counts is what the daemon says of it:
 // { matched, total, hidden_new }.
@@ -105,15 +108,18 @@ export function FilterRow({ item, channel, people = [], counts = null, focusNow 
   // Another filter came from outside: Clear, or Back.
   useEffect(() => { if (filter.q !== sent.current) { sent.current = filter.q; setWords(filter.q); } }, [filter.q]);
   useEffect(() => { if (focusNow) field.current?.focus(); }, []);
-  const change = (patch) => { const next = { ...filter, q: words, ...patch }; sent.current = next.q.trim(); onFilter(filterItem(next)); };
+  const typing = useRef(0);
+  // Whatever changes it takes the words along, so nothing that was typed before comes after it.
+  const change = (patch) => { globalThis.clearTimeout(typing.current); const next = { ...filter, q: words, ...patch }; sent.current = next.q.trim(); onFilter(filterItem(next)); };
   useEffect(() => {
     if (words.trim() === filter.q) return undefined;
-    const timer = globalThis.setTimeout(() => change({}), TYPING_MS);
-    return () => globalThis.clearTimeout(timer);
+    typing.current = globalThis.setTimeout(() => change({}), TYPING_MS);
+    return () => globalThis.clearTimeout(typing.current);
   }, [words]);
   const toggle = (name, label) => html`<${Button} size="sm" class=${filter[name] ? 'active' : ''} pressed=${filter[name]} onClick=${() => change({ [name]: !filter[name] })}>${label}<//>`;
   const dated = days || filter.from || filter.to;
-  const clear = () => { setWords(''); setDays(false); sent.current = ''; onFilter(''); };
+  const onDay = (name) => (event) => { const day = event.currentTarget.value; if (!day || day >= FIRST_DAY) change({ [name]: day }); };
+  const clear = () => { globalThis.clearTimeout(typing.current); setWords(''); setDays(false); sent.current = ''; onFilter(''); };
   return html`<div class="chat-filter" role="search" aria-label="Filter the posts" onKeyDown=${(event) => { if (event.key === 'Enter' && event.target === field.current && !event.isComposing) change({}); }}>
     <${Input} size="sm" domRef=${field} type="search" name="chat-filter-words" value=${words} placeholder="Words, in posts and answers" aria-label="Words, in posts and answers" autocomplete="off" onInput=${(event) => setWords(event.currentTarget.value)} />
     <div class="chat-filter-chips">
@@ -121,8 +127,8 @@ export function FilterRow({ item, channel, people = [], counts = null, focusNow 
       ${!isDirect(channel) && html`<${Select} size="sm" class=${filter.by ? 'active' : ''} name="chat-filter-by" aria-label="By whom" value=${filter.by} onChange=${(event) => change({ by: event.currentTarget.value })}>
         <option value="">By anyone</option><option value=${OPERATOR}>By you</option>${people.map(({ id, name }) => html`<option key=${id} value=${id}>By ${name}</option>`)}
         ${filter.by && filter.by !== OPERATOR && !people.some(({ id }) => id === filter.by) && html`<option value=${filter.by}>By ${filter.by}</option>`}<//>`}
-      ${dated ? html`<label>From <${Input} size="sm" type="date" name="chat-filter-from" value=${filter.from} max=${filter.to || null} onChange=${(event) => change({ from: event.currentTarget.value })} /></label>
-        <label>To <${Input} size="sm" type="date" name="chat-filter-to" value=${filter.to} min=${filter.from || null} onChange=${(event) => change({ to: event.currentTarget.value })} /></label>`
+      ${dated ? html`<label>From <${Input} size="sm" type="date" name="chat-filter-from" value=${filter.from} min=${FIRST_DAY} max=${filter.to || null} onChange=${onDay('from')} /></label>
+        <label>To <${Input} size="sm" type="date" name="chat-filter-to" value=${filter.to} min=${filter.from || FIRST_DAY} onChange=${onDay('to')} /></label>`
         : html`<${Button} size="sm" onClick=${() => setDays(true)}>Any day<//>`}
       ${toggle('mine', 'For you or new')}
       ${toggle('files', 'With files')}

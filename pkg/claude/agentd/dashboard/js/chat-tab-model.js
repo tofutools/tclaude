@@ -199,13 +199,14 @@ export const newest = (post) => Math.max(post.version || 0, post.state?.version 
 // takePosts puts posts that were read into the ones that are shown, by id, the
 // older of two readings losing. `from` is the number that the shown posts begin
 // at when there are older ones: a changed post from before that is left out, or
-// it would stand next to posts that are not its neighbours.
-export function takePosts(shown, read, from = 0) {
+// it would stand next to posts that are not its neighbours. With again a reading of the
+// same age wins too: what a filter found in a post changes without the post.
+export function takePosts(shown, read, from = 0, again = false) {
   const byID = new Map(shown.map((post) => [post.id, post]));
   let changed = false;
   for (const post of read) {
     const have = byID.get(post.id);
-    if (have ? newest(have) >= newest(post) : post.seq < from) continue;
+    if (have ? newest(have) > newest(post) || (!again && newest(have) === newest(post)) : post.seq < from) continue;
     byID.set(post.id, post);
     changed = true;
   }

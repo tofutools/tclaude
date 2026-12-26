@@ -28,7 +28,7 @@ import { ChatHome } from './phone-chat-home.js';
 import { keptDrafts } from './phone-chat-model.js';
 import { cardEvents, cardOf, cardOfChannel } from './chat-tab-card.js';
 import { openCardSheet } from './phone-chat-card.js';
-import { FilterContext, filterParts, useFilter } from './chat-tab-filter.js';
+import { FilterContext, filterParts, newText, useFilter } from './chat-tab-filter.js';
 import { muteText } from './chat-tab-mute.js';
 import { openChannelSheet, openEmojiSheet, openMuteSheet, openPostMenu } from './phone-chat-sheets.js';
 import { agentMenuOpener, useHold } from './phone-hold.js';
@@ -71,6 +71,7 @@ function AgentLine({ channel, writing, onThread }) {
 
 function ChannelScreen({ state, channel, feed, snapshot, online, writing, active, covered, onThread, onAbout, onCard, filter }) {
   const on = filterParts(filter.item).length;
+  const hidden = !filter.open && on ? feed.view.value.filter?.hidden_new || 0 : 0;
   usePhonePage({
     title: channel ? `${isDirect(channel) ? '' : channel.private ? '🔒 ' : '# '}${channel.name}` : '',
     sub: channel ? channelFacts(channel, snapshot.value, writing.about) : '',
@@ -82,7 +83,7 @@ function ChannelScreen({ state, channel, feed, snapshot, online, writing, active
     },
     hideNav: true,
     routed: true,
-    actions: [...(channel?.version > 0 ? [{ key: 'filter', icon: on ? `▼ ${on}` : '▽', label: on ? `Filter: ${filterParts(filter.item, filter.nameOf).join(', ')}` : 'Filter the posts', onClick: filter.onToggle }] : []), ...(channel && !isDirect(channel) ? [{ key: 'about', icon: 'ⓘ', label: `About ${channel.name}`,
+    actions: [...(channel?.version > 0 ? [{ key: 'filter', icon: on ? `▼ ${on}${hidden ? ` · ${hidden} new` : ''}` : '▽', label: on ? `Filter: ${filterParts(filter.item, filter.nameOf).join(', ')}${hidden ? `. ${newText(hidden)}` : ''}` : 'Filter the posts', onClick: filter.onToggle }] : []), ...(channel && !isDirect(channel) ? [{ key: 'about', icon: 'ⓘ', label: `About ${channel.name}`,
       onClick: () => onAbout() }] : [])],
   }, active && !covered);
   const menu = (id) => {

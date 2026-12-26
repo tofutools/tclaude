@@ -35,15 +35,17 @@ async function chat(t, { closed = {}, first = null } = {}) {
   const said = [];
   const post = (seq) => ({ id: `po_${seq}`, seq, author: 'agt_1', body: `post ${seq}`, version: 1, created_at: '2026-12-26T08:00:00Z' });
   let changes = null;
+  let own = { done: false };
+  let rows = [row('ch_a'), row('ch_b')];
   const api = {
-    channels: async () => [row('ch_a'), row('ch_b')],
+    channels: async () => rows,
     history: async (channel, at, filter = {}) => {
       asked.push([channel, filter]);
-      if (at.changedAfter !== undefined) return { channel: { ...row(channel), version: 6 }, next_changed_after: 6, ...changes };
+      if (at.changedAfter !== undefined) return { channel: { ...row(channel), version: at.changedAfter + 1 }, next_changed_after: at.changedAfter + 1, ...changes };
       const fit = [1, 2, 3, 4, 5, 6].filter((seq) => (!filter.open || seq !== 2) && (!filter.q || seq < 5));
       return { channel: row(channel), posts: fit.map(post), more: false, ...(Object.keys(filter).length ? { filter: { matched: fit.length, total: 6, ...(filter.q ? { hidden_new: 2, hidden_new_from: 5 } : {}) } } : {}) };
     },
-    thread: async () => ({ first: { ...post(9), author: 'operator' }, posts: [], channel: row('ch_a') }),
+    thread: async (id, at = {}) => { asked.push([id, at]); return { first: { ...post(9), author: 'operator', version: 7, state: own }, posts: [], channel: row('ch_a') }; },
     read: async (what) => { reads.push(what); return { ...row(what.channel), read_seq: what.seq }; },
   };
   const state = createChatState({
@@ -55,7 +57,7 @@ async function chat(t, { closed = {}, first = null } = {}) {
   state.setShown(true);
   await settle();
   const ids = () => state.channelFeed.value.view.value.posts.map(({ seq }) => seq);
-  return { state, asked, reads, said, closed, ids, change: (next) => { changes = next; } };
+  return { state, asked, reads, said, closed, ids, change: (next) => { changes = next; }, answer: (next) => { own = next; }, list: (next) => { rows = next.map((one) => ({ ...row(one.id), ...one })); } };
 }
 
 test('what a filter hides is not told as read', async (t) => {
@@ -96,7 +98,7 @@ test('a thread beside it keeps the filter, and a link brings its own', async (t)
 });
 
 test('what does not fit any more goes, and the operator’s own new post stays', async (t) => {
-  const { state, ids, change } = await chat(t);
+  const { state, ids, change, answer } = await chat(t);
   state.show({ channel: 'ch_a', filter: 'open=1' });
   await settle();
   await state.showOwn('po_9');
@@ -106,4 +108,99 @@ test('what does not fit any more goes, and the operator’s own new post stays',
   await settle();
   assert.deepEqual(ids(), [1, 4, 5, 6, 9]);
   assert.equal(state.channelFeed.value.view.value.filter.matched, 4);
+  // It shows its answers, and goes when it is done and those are hidden.
+  answer({ replies: 1 });
+  state.changed({ versions: { ch_a: 7 }, gone: [] });
+  await settle();
+  assert.equal(state.channelFeed.value.view.value.posts.at(-1).state.replies, 1);
+  answer({ replies: 1, done: true });
+  state.changed({ versions: { ch_a: 8 }, gone: [] });
+  await settle();
+  assert.deepEqual(ids(), [1, 4, 5, 6]);
+});
+
+test('what is new is asked for from where the channel was read, also from a link', async (t) => {
+  const { asked } = await chat(t, { first: { tab: 'chat', selection: 'ch_a', params: { filter: 'mine=1' } } });
+  const [, filter] = asked.find(([id]) => id === 'ch_a');
+  assert.deepEqual(filter, { for_me: 1, new_after: 3 });
+});
+
+test('what is sent from a channel that was left is not measured by another one', async (t) => {
+  const { state, ids } = await chat(t, { first: { tab: 'chat', selection: 'ch_a', params: { filter: 'q=x' } } });
+  assert.equal(state.readTo('ch_a'), 4);
+  assert.equal(state.readTo('ch_b'), undefined);
+  await state.showOwn('po_9', 'ch_b');
+  assert.deepEqual(ids(), [1, 2, 3, 4]);
+});
+
+test('a link and a hit leave alone what is remembered of done threads', async (t) => {
+  const { state, closed } = await chat(t, { closed: { ch_a: true } });
+  state.show({ channel: 'ch_b' });
+  state.show({ channel: 'ch_a', at: { post: 'po_2', seq: 2 } });
+  state.setFilter('files=1');
+  assert.equal(closed.ch_a, true);
+  state.restore({ tab: 'chat', selection: 'ch_a', params: { filter: 'q=y' } });
+  assert.equal(closed.ch_a, true);
+});
+
+test('hidden answers that were read elsewhere are counted anew', async (t) => {
+  const { state, asked, change, list } = await chat(t, { first: { tab: 'chat', selection: 'ch_a', params: { filter: 'q=x' } } });
+  change({ posts: [], filter: { matched: 4, total: 6 } });
+  const before = asked.length;
+  list([{ id: 'ch_a', read_seq: 6, unread: null }, { id: 'ch_b' }]);
+  await state.refresh();
+  await settle();
+  assert.ok(asked.length > before);
+  assert.equal(state.channelFeed.value.view.value.filter.hidden_new, undefined);
+});
+
+test('a found answer is gone to in a thread that is open already', async (t) => {
+  const { state, asked } = await chat(t);
+  state.show({ channel: 'ch_a', thread: 'po_1' });
+  await settle();
+  state.show({ channel: 'ch_a', thread: 'po_1', at: { post: 'po_4', seq: 4 } });
+  await settle();
+  assert.equal(state.focus.value.post, 'po_4');
+  assert.deepEqual(asked.at(-1), ['po_1', { around: 4 }]);
+});
+
+test('the answer that was found stays with a reaction, and follows a change of the answer', async (t) => {
+  const { createFeed } = await load(t, 'chat-tab-feed');
+  const post = (found) => ({ id: 'po_1', seq: 1, version: 5, ...(found ? { found: { post: found } } : {}) });
+  let version = 5;
+  const feed = createFeed(async (at) => ({ channel: { version }, posts: [post(at.changedAfter === undefined ? 'a' : 'b')], filter: {}, next_changed_after: version }));
+  await feed.sync();
+  feed.take({ ...post(''), version: 6 });
+  const found = () => feed.view.value.posts[0].found.post;
+  assert.equal(found(), 'a');
+  const other = createFeed(async (at) => ({ channel: { version }, posts: [post(at.changedAfter === undefined ? 'a' : 'b')], filter: {}, next_changed_after: version }));
+  version = 5;
+  await other.sync();
+  version = 6;
+  await other.sync(6);
+  assert.equal(other.view.value.posts[0].found.post, 'b');
+});
+
+test('a switch right after typing keeps both, and a half typed year asks for nothing', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { FilterRow } = await harness.importDashboardModule('js/chat-tab-filter.js');
+  const { h } = harness.preact;
+  const said = [];
+  let item = '';
+  const mounted = await harness.mount(h(FilterRow, { item, channel: { address: 'ch:g/a' }, onFilter: (next) => { item = next; said.push(next); } }));
+  const { container } = mounted;
+  const type = async (name, value, event) => {
+    const field = container.querySelector(`[name="${name}"]`);
+    field.value = value;
+    await harness.act(() => field.dispatchEvent(new harness.window.Event(event, { bubbles: true })));
+  };
+  await type('chat-filter-words', 'violet', 'input');
+  await harness.act(() => [...container.querySelectorAll('button')].find((one) => one.textContent === 'Hide done').click());
+  await new Promise((done) => { setTimeout(done, 350); });
+  assert.deepEqual(said, ['q=violet&open=1']);
+  await harness.act(() => [...container.querySelectorAll('button')].find((one) => one.textContent === 'Any day').click());
+  await type('chat-filter-from', '0002-12-01', 'change');
+  assert.equal(said.length, 1);
+  await type('chat-filter-from', '2026-12-01', 'change');
+  assert.match(said.at(-1), /from=2026-12-01/);
 });
