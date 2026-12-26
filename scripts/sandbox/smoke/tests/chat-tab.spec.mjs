@@ -147,6 +147,34 @@ test('a channel that is opened is there to be written in, however it was opened'
   await expect(field(page)).toBeFocused();
 });
 
+// The field starts plain, and the one that draws takes its place when its code is there. The
+// focus can come to the plain one right before that: here it has it only for the draw itself.
+test('the focus and what is typed go along when the field that draws takes the plain one\'s place', async ({ page }) => {
+  await page.addInitScript(() => {
+    let ours = false;
+    const plain = () => document.querySelector('.chat-channel-pane .chat-composer textarea');
+    document.addEventListener('focusin', ({ target }) => { if (!ours && target === plain()) target.blur(); }, true);
+    document.addEventListener('DOMContentLoaded', async () => {
+      const { options } = await import('preact');
+      options.debounceRendering = (draw) => setTimeout(() => {
+        const box = plain();
+        ours = true;
+        box?.focus();
+        draw();
+        ours = false;
+        if (box && !box.isConnected) globalThis.swapped = true;
+        else box?.blur();
+      });
+    });
+  });
+  await page.goto('/chat');
+  await expect(field(page)).toBeVisible();
+  expect(await page.evaluate(() => globalThis.swapped)).toBe(true);
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.type('half a thought');
+  await expect.poll(() => field(page).innerText()).toContain('half a thought');
+});
+
 test('a thread has an address of its own, and Back closes it', async ({ page }) => {
   await open(page, 'webshop');
   await chip(page).click();
