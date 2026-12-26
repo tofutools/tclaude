@@ -3,7 +3,8 @@
 // that picks an agent. The same people always come in the same order.
 
 // Made once: localeCompare with options makes a collator with each call.
-export const { compare: byName } = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+export const byName = (a, b) => collator.compare(a, b);
 const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 const groupsOf = ({ groups, group }) => groups || (group ? [group] : []);
