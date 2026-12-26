@@ -292,6 +292,17 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 		writeChatError(w, err)
 		return sent, false
 	}
+	if !sent.created && sent.post.DeletedAt.IsZero() {
+		// The first answer may not have come through, and with it who is still not there.
+		names, err := chatMentions(r, by, sent.post.Body, true, c, nil)
+		if err == nil {
+			sent.absent, err = chatAbsentViews(by, c, names.absent)
+		}
+		if err != nil {
+			writeChatError(w, err)
+			return sent, false
+		}
+	}
 	// Writing in a channel puts the operator in it, so that they see what follows.
 	if sent.created && by.operator() && c.Kind != db.ChatDirect {
 		if _, err := db.SetChatOperatorIn(c.ID, by.ID, true); err != nil {

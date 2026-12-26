@@ -344,7 +344,7 @@ func handleChatInvitationAnswer(w http.ResponseWriter, r *http.Request, by chatC
 			writeChatError(w, err)
 			return
 		}
-		chatNameNow(i.PostID, by.ID)
+		chatNameNow(i.Posts, by.ID)
 		writeChatMember(w, i.c, by.ID, changed)
 		return
 	}
@@ -356,7 +356,7 @@ func handleChatInvitationAnswer(w http.ResponseWriter, r *http.Request, by chatC
 		writeChatError(w, err)
 		return
 	}
-	chatNameNow(i.PostID, by.ID)
+	chatNameNow(i.Posts, by.ID)
 	writeChatMember(w, i.c, by.ID, changed)
 }
 
@@ -387,7 +387,7 @@ func handleChatInvitationAdd(w http.ResponseWriter, r *http.Request, by chatCall
 			return
 		} else if void == "" {
 			if post != "" {
-				if err := db.SetChatInvitationPost(c.ID, id, post); err != nil {
+				if err := db.AddChatInvitationPost(c.ID, id, post); err != nil {
 					writeChatError(w, err)
 					return
 				}
@@ -396,7 +396,7 @@ func handleChatInvitationAdd(w http.ResponseWriter, r *http.Request, by chatCall
 			return
 		}
 	}
-	i := db.ChatInvitation{ChannelID: c.ID, Participant: id, InvitedBy: by.ID, Guest: guest, PostID: post}
+	i := db.ChatInvitation{ChannelID: c.ID, Participant: id, InvitedBy: by.ID, Guest: guest, Posts: post}
 	if void, err := chatInvitationVoid(i, c); err != nil {
 		writeChatError(w, err)
 		return

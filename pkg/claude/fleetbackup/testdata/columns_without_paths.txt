@@ -284,7 +284,7 @@ chat_channels.name
 chat_invitations.channel_id
 chat_invitations.invited_by
 chat_invitations.participant
-chat_invitations.post_id
+chat_invitations.posts
 chat_members.added_by
 chat_members.channel_id
 chat_members.participant

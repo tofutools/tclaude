@@ -150,32 +150,32 @@ func chatNamingPost(ref string, c *db.ChatChannel, id string) (*db.ChatPost, err
 	return p, nil
 }
 
-// chatNameNow lets a post count for an agent that came into the channel since, if it still
-// names it. The agent is in by then, so that a failure is only logged.
-func chatNameNow(postID, id string) {
-	if postID == "" {
-		return
+// chatNameNow lets posts, by their ids with spaces between, count for an agent that came into
+// the channel since, if they still name it. It is in by then, so that a failure is only logged.
+func chatNameNow(posts, id string) {
+	for _, post := range strings.Fields(posts) {
+		if err := chatNameIn(post, id); err != nil {
+			slog.Warn("chat: could not tell an agent of the post that named it", "agent", id, "post", post, "error", err)
+		}
 	}
-	err := func() error {
-		p, c, err := findChatPost(postID)
-		if err != nil || !p.DeletedAt.IsZero() || !chatCanRead(id, c) {
-			return err
-		}
-		who, names, err := chatNamesIt(p, c, id)
-		if err != nil || !names {
-			return err
-		}
-		conv, err := db.CurrentConvForAgent(id)
-		if err != nil || conv == "" {
-			return err
-		}
-		added, err := db.NameInChatPost(p.ID, who.Name, db.ChatWake{AgentID: id, Conv: conv, Why: db.ChatWakeNamed})
-		if err == nil && added {
-			enqueueDeliveryForConv(conv)
-		}
+}
+
+func chatNameIn(postID, id string) error {
+	p, c, err := findChatPost(postID)
+	if err != nil || !p.DeletedAt.IsZero() || !chatCanRead(id, c) {
 		return err
-	}()
-	if err != nil {
-		slog.Warn("chat: could not tell an agent of the post that named it", "agent", id, "post", postID, "error", err)
 	}
+	who, names, err := chatNamesIt(p, c, id)
+	if err != nil || !names {
+		return err
+	}
+	conv, err := db.CurrentConvForAgent(id)
+	if err != nil || conv == "" {
+		return err
+	}
+	added, err := db.NameInChatPost(p.ID, who.Name, db.ChatWake{AgentID: id, Conv: conv, Why: db.ChatWakeNamed})
+	if err == nil && added {
+		enqueueDeliveryForConv(conv)
+	}
+	return err
 }

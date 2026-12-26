@@ -57,7 +57,7 @@ func (p chatPosted) printAbsent(stdout io.Writer, how string) {
 			}
 			continue
 		}
-		if how != "" {
+		if slices.Contains(a.May, how) {
 			continue
 		}
 		for _, may := range a.May {

@@ -331,6 +331,15 @@ func handleChatAddMember(w http.ResponseWriter, r *http.Request, by chatCaller) 
 		writeChatMember(w, c, id, false)
 		return
 	}
+	// Whoever was invited for a post is told of it also when somebody adds them.
+	invited, err := db.ListChatInvitations(c.ID, id)
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	for _, i := range invited {
+		post = i.Posts + " " + post
+	}
 	changed, err := db.SetChatMember(c.ID, id, by.ID, true, guest)
 	if err != nil {
 		writeChatError(w, err)
@@ -389,8 +398,9 @@ func chatLetIn(w http.ResponseWriter, r *http.Request, by chatCaller) (c *db.Cha
 		writeChatError(w, err)
 		return nil, "", "", false, false
 	} else if is {
-		// Before the gates, which can use up a permission. So only the author has the post count.
-		if named != nil && named.Author != by.ID {
+		// Before the gates, which can use up a permission. So only the author and the
+		// operator have the post count.
+		if named != nil && named.Author != by.ID && !by.operator() {
 			body.Post = ""
 		}
 		return c, id, body.Post, !inGroup, true

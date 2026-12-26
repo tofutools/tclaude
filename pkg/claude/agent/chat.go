@@ -270,6 +270,10 @@ func runMessageChat(p *messageParams, body string, stdout, stderr io.Writer) (rc
 	}
 	if !post.Created {
 		fmt.Fprintf(stdout, "Already posted in %s: #%d (%s).\n", post.where(), post.Seq, post.ID)
+		post.printAbsent(stdout, p.Absent)
+		if p.Absent != "" {
+			post.tellAbsent(p.Absent, body, stdout, stderr)
+		}
 		return rcOK, true
 	}
 	fmt.Fprintf(stdout, "Posted in %s: #%d (%s).\n", post.where(), post.Seq, post.ID)

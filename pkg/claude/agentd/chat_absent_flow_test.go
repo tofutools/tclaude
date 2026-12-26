@@ -87,25 +87,34 @@ func TestChatAbsent_Add(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), `"mentions":[{"id":"`+bob+`"`)
 }
 
-// Scenario: bob is invited for two posts, and joins after the name was taken out of the newer.
+// Scenario: bob is invited for two posts, the first when he was invited already. He is told of
+// both when he joins or is added, but not of one that names him no more.
 func TestChatAbsent_Invite(t *testing.T) {
 	h := newChatFlow(t)
 	bob := chatAgentID(t, chatBob)
 	for _, tc := range []struct {
 		name string
 		edit bool
+		in   func(at string) int
 		told int
-	}{{"stays", false, 1}, {"goes", true, 0}} {
+	}{
+		{"joins", false, func(at string) int { return h.answer(chatBob, at, true) }, 1},
+		{"edited", true, func(at string) int { return h.answer(chatBob, at, true) }, 0},
+		{"added", false, func(at string) int { return h.invite("", at, bob) }, 1},
+	} {
 		h.private(chatAnn, tc.name)
 		at := "ch:alpha/" + tc.name
 		post := h.naming(chatAnn, http.MethodPost, chatPosts, map[string]any{"channel": at, "body": "@bob please look at " + tc.name})
 		require.Equal(t, http.StatusOK, h.ask(chatAnn, at, bob))
 		require.Equal(t, http.StatusOK, h.letIn(chatAnn, "invitations", at, bob, post.ID), "for a post, invited already")
+		second := h.naming(chatAnn, http.MethodPost, chatPosts, map[string]any{"channel": at, "body": "@bob and then " + tc.name})
+		require.Equal(t, http.StatusOK, h.letIn(chatAnn, "invitations", at, bob, second.ID))
 		if tc.edit {
 			h.naming(chatAnn, http.MethodPatch, chatPosts, map[string]any{"post": post.ID, "body": "never mind"})
 		}
 		assert.Zero(t, h.toldOf(chatBob, "please look at "+tc.name), tc.name)
-		require.Equal(t, http.StatusOK, h.answer(chatBob, at, true))
+		require.Equal(t, http.StatusOK, tc.in(at))
+		assert.Equal(t, 1, h.toldOf(chatBob, "and then "+tc.name), tc.name)
 		assert.Equal(t, tc.told, h.toldOf(chatBob, "please look at "+tc.name), tc.name)
 	}
 }
@@ -133,6 +142,16 @@ func TestChatAbsent_WhoAndWhat(t *testing.T) {
 	assert.Empty(t, edited.Absent, "offered already")
 	assert.Empty(t, edited.Unresolved)
 	assert.Equal(t, http.StatusForbidden, h.letIn(chatBob, "members", "ch:alpha/plans", chatAgentID(t, chatCat), out.ID))
+
+	// cat comes in without the post. A reader cannot have it count, its author can.
+	require.Equal(t, http.StatusOK, h.invite(chatAnn, "ch:alpha/plans", chatAgentID(t, chatCat)))
+	for _, who := range []struct {
+		conv string
+		told int
+	}{{chatAnn, 0}, {chatBob, 1}} {
+		require.Equal(t, http.StatusOK, h.letIn(who.conv, "members", "ch:alpha/plans", chatAgentID(t, chatCat), out.ID))
+		assert.Equal(t, who.told, h.toldOf(chatCat, "hello again"))
+	}
 
 	out = h.naming(chatAnn, http.MethodPost, chatPosts, map[string]any{"channel": "dm:bob", "body": "ask @cat"})
 	assert.Equal(t, map[string]string{"cat": "dm"}, out.may(), "nobody comes into a direct message")
@@ -164,7 +183,10 @@ func TestChatAbsent_CLI(t *testing.T) {
 	assert.NotZero(t, rc)
 	assert.Contains(t, stderr, "--absent takes add, invite or dm")
 
-	out, _, rc = h.cli(chatAnn, "post", "ch:alpha/plans", "@bob look", "--absent", "add")
+	// The answer to the first did not come through: the same again does what is left.
+	_, _, rc = h.cli(chatAnn, "post", "ch:alpha/plans", "@bob look", "--key", "k1")
+	require.Zero(t, rc)
+	out, _, rc = h.cli(chatAnn, "post", "ch:alpha/plans", "@bob look", "--key", "k1", "--absent", "add")
 	require.Zero(t, rc, out)
 	assert.Contains(t, out, "bob is in the channel now and is told of the post")
 	assert.Equal(t, http.StatusOK, h.call(chatBob, http.MethodGet, "/v1/chat/history?channel=ch:alpha/plans", nil).Code)
