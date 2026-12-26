@@ -68,7 +68,10 @@ span.chat-tree-fold { cursor: default; }
 .chat-channel:hover { background: var(--ui-bg); }
 .chat-channel-new { color: var(--ui-text-strong); font-weight: 600; }
 .chat-channel .ui-badge { flex: none; align-self: center; margin-left: auto; }
-.chat-channel[aria-current="page"] { background: var(--ui-menu-hover); color: var(--ui-text-strong); }
+.chat-channel[aria-current="page"] { background: var(--ui-menu-hover); }
+/* A post that comes into the open channel is read at once: its name does not flash for it. */
+.chat-channel-new[aria-current="page"] { animation: chat-read-soon .8s; }
+@keyframes chat-read-soon { from, to { color: var(--ui-muted); font-weight: 400; } }
 .chat-channel:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
 .chat-channel-mark { flex: none; color: var(--ui-muted); font-weight: 400; }
 .chat-channel-mark.online { color: #3fb950; }

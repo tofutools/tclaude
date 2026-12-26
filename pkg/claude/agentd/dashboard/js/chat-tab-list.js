@@ -45,11 +45,10 @@ const opens = (open) => (event) => {
 
 function ChannelRow({ channel, current, online, boxes, hrefOf, onOpen, hint = '', tree = null, hidden = null }) {
   const status = agentStatus(useContext(AgentsContext).get(directWith(channel.address)));
-  const { isNew, named, text } = newsOf(channel, hidden);
-  const news = (isNew && !current) || hidden?.posts > 0;
+  const { isNew, hasPosts, named, text } = newsOf(channel, hidden);
   const box = channel.along ? null : boxes.by[directWith(channel.address)];
-  const label = [channel.name, hint, status?.text, channel.mute && muteText(channel.mute), news && 'new posts', text, mailboxText(box, boxes.limit)].filter(Boolean).join(', ');
-  return html`<a class=${`chat-channel${news ? ' chat-channel-new' : ''}${channel.mute ? ' chat-channel-muted' : ''}`} href=${hrefOf(channel.id)} ...${cardForChannel(channel)} onClick=${opens(() => onOpen(channel.id))}
+  const label = [channel.name, hint, status?.text, channel.mute && muteText(channel.mute), hasPosts && 'new posts', text, mailboxText(box, boxes.limit)].filter(Boolean).join(', ');
+  return html`<a class=${`chat-channel${isNew ? ' chat-channel-new' : ''}${channel.mute ? ' chat-channel-muted' : ''}`} href=${hrefOf(channel.id)} ...${cardForChannel(channel)} onClick=${opens(() => onOpen(channel.id))}
     ...${tree} aria-current=${current ? 'page' : null} aria-label=${label} title=${[hint && `${channel.name}: ${hint}`, channel.description].filter(Boolean).join(' · ') || null}>
     <${ChannelMark} channel=${channel} online=${online} />
     <span class="chat-channel-name">${channel.name}${hint && html` <small>${hint}</small>`}</span>
@@ -59,11 +58,13 @@ function ChannelRow({ channel, current, online, boxes, hrefOf, onOpen, hint = ''
   </a>`;
 }
 
-// newsOf is what a row says is new: the channel's own, and what is folded under it.
+// newsOf is what a row says is new: the channel's own, and what is folded under it. isNew
+// makes its name bright: new posts, or a number for the operator, from a thread too.
 export function newsOf(channel, hidden = null) {
   const { posts = 0, named = 0 } = channel?.unread || {};
   const all = unreadOf({ posts: posts + (hidden?.posts || 0), named: named + (hidden?.named || 0) });
-  return hidden?.named > 0 ? { ...all, text: `${all.text}, ${hidden.named === all.named ? 'all' : hidden.named} in what is folded here` } : all;
+  const news = { ...all, isNew: all.isNew || all.named > 0, hasPosts: all.isNew };
+  return hidden?.named > 0 ? { ...news, text: `${all.text}, ${hidden.named === all.named ? 'all' : hidden.named} in what is folded here` } : news;
 }
 
 // GroupRow is a row of the tree: the arrow of one with something under it, and the channel,
