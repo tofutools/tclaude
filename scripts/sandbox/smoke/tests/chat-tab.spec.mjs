@@ -289,17 +289,20 @@ test('a block of code, a list and a quote are drawn while one writes, and sent a
   await written(box).toBe('');
 });
 
+// formatting has the snapshot of a page say whether the phone's field draws what is written.
+const formatting = (page, on) => page.route('**/api/snapshot*', async (route) => {
+  const answer = await route.fetch();
+  const json = await answer.json().catch(() => null);
+  if (!json?.chat) { await route.fulfill({ response: answer }); return; }
+  await route.fulfill({ response: answer, json: { ...json, chat: { ...json.chat, format_on_phone: on() } } });
+});
+
 test('the phone has a plain field, and the one that draws when that is switched on', async ({ browser }) => {
   const { defaultBrowserType: _, ...iphone } = devices['iPhone 13'];
   const context = await browser.newContext(iphone);
   const phone = await context.newPage();
   let on = false;
-  await phone.route('**/api/snapshot*', async (route) => {
-    const answer = await route.fetch();
-    const json = await answer.json().catch(() => null);
-    if (!json?.chat) { await route.fulfill({ response: answer }); return; }
-    await route.fulfill({ response: answer, json: { ...json, chat: { ...json.chat, format_on_phone: on } } });
-  });
+  await formatting(phone, () => on);
   const { channels } = await (await context.request.get('/v1/chat/channels')).json();
   const { id } = channels.find((entry) => entry.address === 'ch:webshop/design');
   await phone.goto(`/chat/${id}`);
@@ -317,6 +320,44 @@ test('the phone has a plain field, and the one that draws when that is switched 
   await written(box).toBe('Swans:\n- one\n- two');
   await phone.getByRole('button', { name: 'Send', exact: true }).tap();
   await expect(phone.locator('.chat-post').filter({ hasText: 'Swans:' }).locator('li')).toHaveText(['one', 'two']);
+  // Switched off, the plain one is back with what is written.
+  await box.tap();
+  await phone.keyboard.type('Geese');
+  on = false;
+  await expect(phone.locator('.chat-composer textarea')).toHaveValue('Geese');
+  await expect(phone.locator('.chat-composer textarea')).toBeFocused();
+  await phone.keyboard.type(' stay');
+  await expect(phone.locator('.chat-composer textarea')).toHaveValue('Geese stay');
+  await context.close();
+});
+
+test('on an Android phone Send takes the word that is not finished, and the next post loses none', async ({ browser }) => {
+  const { defaultBrowserType: _, ...pixel } = devices['Pixel 7'];
+  const context = await browser.newContext(pixel);
+  const phone = await context.newPage();
+  const errors = [];
+  phone.on('pageerror', (error) => errors.push(error.message));
+  await formatting(phone, () => true);
+  const { channels } = await (await context.request.get('/v1/chat/channels')).json();
+  await phone.goto(`/chat/${channels.find((entry) => entry.address === 'ch:webshop/design').id}`);
+  const box = phone.locator('.chat-composer .cm-content');
+  await box.tap();
+  // As its keyboard does it: a word grows letter by letter, and is done with what comes after.
+  const keys = await context.newCDPSession(phone);
+  const put = async (word) => { for (let n = 1; n <= word.length; n += 1) await keys.send('Input.imeSetComposition', { text: word.slice(0, n), selectionStart: n, selectionEnd: n }); };
+  const done = (text) => keys.send('Input.insertText', { text });
+  for (const words of [['Herons', 'look'], ['Storks', 'stay']]) {
+    await put(words[0]);
+    await done(words[0]);
+    await done(' ');
+    await put(words[1]);
+    await written(box).toBe(words.join(' '));
+    await phone.getByRole('button', { name: 'Send', exact: true }).tap();
+    await expect(phone.locator('.chat-post .chat-text').filter({ hasText: words[0] })).toHaveText(words.join(' '));
+    await written(box).toBe('');
+    await box.tap();
+  }
+  expect(errors).toEqual([]);
   await context.close();
 });
 

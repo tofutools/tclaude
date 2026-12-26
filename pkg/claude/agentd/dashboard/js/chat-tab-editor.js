@@ -379,7 +379,11 @@ export function mountEditor(parent, { doc, selection = null, placeholder = '', o
       if (text === reported) return;
       reported = text;
       listed = null;
-      view.setState(start(text));
+      const next = start(text);
+      // setState alone does not tell Chrome on Android, which keeps a text of its own: the
+      // next word would be lost.
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: next.doc }, selection: next.selection, annotations: own.of(true) });
+      view.setState(next);
     }),
     hint: (text) => later(() => { if (text === placeholder) return; placeholder = text; view.dispatch({ effects: hint.reconfigure(cm.placeholder(text)) }); }),
     refresh: () => later(() => view.dispatch({ effects: again.of(null) })),
