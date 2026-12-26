@@ -45,10 +45,10 @@ func (h *chatFlow) boardTask(body map[string]any) string {
 	h.t.Helper()
 	rec := h.call("", http.MethodPost, "/v1/groups/alpha/taskboard/tasks", body)
 	require.Equal(h.t, http.StatusCreated, rec.Code, rec.Body.String())
-	var out struct{ Task struct{ ID string } }
+	var out struct{ ID string }
 	require.NoError(h.t, json.Unmarshal(rec.Body.Bytes(), &out))
-	require.NotEmpty(h.t, out.Task.ID, rec.Body.String())
-	return out.Task.ID
+	require.NotEmpty(h.t, out.ID, rec.Body.String())
+	return out.ID
 }
 
 // Scenario: what ids stand for, for the operator, a member and somebody from elsewhere, who
