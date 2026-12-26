@@ -9,15 +9,15 @@ import (
 // ChatFilterParams leave only some of a channel's threads. Exported, or its flags are not
 // bound.
 type ChatFilterParams struct {
-	Grep     string `long:"grep" short:"-" optional:"true" help:"Only threads with these words in the first post or an answer: all in one post, a phrase in \"quotes\""`
-	By       string `long:"by" short:"-" optional:"true" help:"Only threads that this one wrote in: a name, agent id, operator, or me"`
-	NoClosed bool   `long:"no-closed" short:"-" help:"Leave out closed threads"`
-	Files    bool   `long:"files" short:"-" help:"Only threads with a file"`
-	ForMe    bool   `long:"for-me" short:"-" help:"Only threads that name you, or wait for you to answer or to confirm"`
+	Grep  string `long:"grep" short:"-" optional:"true" help:"Only threads with these words in the first post or an answer: all in one post, a phrase in \"quotes\""`
+	By    string `long:"by" short:"-" optional:"true" help:"Only threads that this one wrote in: a name, agent id, operator, or me"`
+	Open  bool   `long:"open" short:"-" help:"Only threads that are not done"`
+	Files bool   `long:"files" short:"-" help:"Only threads with a file"`
+	ForMe bool   `long:"for-me" short:"-" help:"Only threads that name you, or wait for you to answer or to confirm"`
 }
 
 func (p *ChatFilterParams) any() bool {
-	return p.Grep != "" || p.By != "" || p.NoClosed || p.Files || p.ForMe
+	return p.Grep != "" || p.By != "" || p.Open || p.Files || p.ForMe
 }
 
 // set adds the filter to the request. The times are then about answers too.
@@ -32,7 +32,7 @@ func (p *ChatFilterParams) set(q url.Values) {
 	}
 	q.Del("since")
 	q.Del("until")
-	for name, on := range map[string]bool{"open": p.NoClosed, "files": p.Files, "for_me": p.ForMe} {
+	for name, on := range map[string]bool{"open": p.Open, "files": p.Files, "for_me": p.ForMe} {
 		if on {
 			q.Set(name, "1")
 		}
@@ -53,7 +53,7 @@ func (p *chatHistoryParams) again() string {
 	for _, x := range []struct {
 		flag string
 		on   bool
-	}{{"--no-closed", f.NoClosed}, {"--files", f.Files}, {"--for-me", f.ForMe}} {
+	}{{"--open", f.Open}, {"--files", f.Files}, {"--for-me", f.ForMe}} {
 		if x.on {
 			out += " " + x.flag
 		}

@@ -612,13 +612,13 @@ func chatHistoryCmd() *cobra.Command {
 		Use: "history", Short: "Read a channel, the newest page first",
 		Long: "Prints a page of the channel's posts, oldest at the top, and the commands for what is before and after it. Replies in threads " +
 			"are counted, not shown; `tclaude agent chat thread` reads them.\n\n" +
-			"--grep, --by, --no-closed, --files and --for-me show only the threads that fit, with words, author, files and --since and " +
+			"--grep, --by, --open, --files and --for-me show only the threads that fit, with words, author, files and --since and " +
 			"--until looked for in the first post and in each answer. Reading so leaves the channel unread.\n\n" +
 			"With --unread it prints what you have not read, the oldest first, also the new answers in threads that you are in. " +
 			"What was written before you joined the group or were invited is not unread, unless it names you.\n\n" +
 			"  tclaude agent chat history --unread -n 50          # all that is new for you, 50 posts at most\n" +
 			"  tclaude agent chat history ch:web/main --since 2h\n" +
-			"  tclaude agent chat history ch:web/main --grep button --no-closed\n" +
+			"  tclaude agent chat history ch:web/main --grep button --open\n" +
 			"  tclaude agent chat history ch:web/main --around po_12ab34cd",
 		ParamEnrich: common.DefaultParamEnricher(),
 		RunFunc: func(p *chatHistoryParams, _ *cobra.Command, _ []string) {
@@ -641,7 +641,7 @@ func runChatHistory(p *chatHistoryParams, stdout, stderr io.Writer) int {
 		return rcInvalidArg
 	}
 	if p.Unread && p.any() {
-		fmt.Fprintln(stderr, "Error: --unread shows all that is new; leave out --grep, --by, --no-closed, --files and --for-me")
+		fmt.Fprintln(stderr, "Error: --unread shows all that is new; leave out --grep, --by, --open, --files and --for-me")
 		return rcInvalidArg
 	}
 	if p.Unread {

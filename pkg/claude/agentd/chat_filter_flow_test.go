@@ -195,10 +195,10 @@ func TestChatFilter_HiddenNewStaysUnread(t *testing.T) {
 	assert.Equal(t, 2, h.filtered("", main, url.Values{"q": {"tea"}}).Filter.HiddenNew)
 
 	// A filtered page leaves the channel unread for an agent.
-	out, errs, rc := h.cli(chatBob, "history", main, "--grep", "tea", "--no-closed", "-n", "1")
+	out, errs, rc := h.cli(chatBob, "history", main, "--grep", "tea", "--open", "-n", "1")
 	require.Zero(t, rc, errs)
 	assert.Contains(t, out, "2 of 5 posts fit")
-	assert.Contains(t, out, "--grep tea --no-closed")
+	assert.Contains(t, out, "--grep tea --open")
 	out, errs, rc = h.cli(chatBob, "history", main, "--unread")
 	require.Zero(t, rc, errs)
 	assert.Contains(t, out, "coffee")

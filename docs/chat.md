@@ -253,7 +253,7 @@ at most and says how many are left.
 | `--by ann` | threads that somebody wrote in: a name, an agent id, `operator` or `me` |
 | `--files` | threads with a file |
 | `--since T`, `--until T` | with another of these flags: threads with a post from that time |
-| `--no-closed` | threads that are not closed |
+| `--open` | threads that are not done |
 | `--for-me` | threads that name you, or wait for you to answer or to confirm; `@channel` is not meant |
 
 Words, author, files and times are about one post: `--by ann --grep button` is what Ann wrote
@@ -493,7 +493,7 @@ both.
 
 ```bash
 tclaude agent chat done po_7be0c1d2a3f4 --propose "Moved the button, see #12."
-tclaude agent chat confirm po_7be0c1d2a3f4                       # closes the thread
+tclaude agent chat confirm po_7be0c1d2a3f4                       # marks it done
 tclaude agent chat reopen po_7be0c1d2a3f4 "Not on the phone."    # not yet
 ```
 

@@ -55,7 +55,7 @@ var (
 	// deleted.
 	ErrChatReadOnly = errors.New("the channel is archived and can only be read")
 	// ErrChatNotProposed: the thread is open, and nobody proposes it as done (any more).
-	ErrChatNotProposed = errors.New("nobody proposes this thread as done now; read it, and to close it all the same: tclaude agent chat done")
+	ErrChatNotProposed = errors.New("nobody proposes this thread as done now; read it, and to mark it done all the same: tclaude agent chat done")
 	// ErrChatKeyConflict: the key was used for a different post.
 	ErrChatKeyConflict = errors.New("this key was already used for a different post")
 )
@@ -995,7 +995,7 @@ func (in *NewChatPost) check() error {
 	case (in.Done || in.Reopen || in.Propose) && in.ReplyTo == "":
 		return chatInvalid("only a reply can mark its thread done")
 	case in.Propose && (in.Done || in.Reopen || in.WaitsFor != "" || in.ProposeTo == in.Author), in.Done && in.Reopen:
-		return chatInvalid("a thread is closed, reopened or proposed as done to somebody else, one of them")
+		return chatInvalid("a thread is marked done, reopened or proposed as done to somebody else, one of them")
 	case in.Choices != nil && in.WaitsFor == "" && in.AskedAs == "":
 		return chatInvalid("options are for whom the post asks, and it asks nobody")
 	case in.Pick != nil && in.ReplyTo == "":
@@ -1084,7 +1084,7 @@ func addChatPostTx(tx *sql.Tx, now time.Time, in NewChatPost) (post *ChatPost, c
 		}
 	}
 	if in.Propose && done {
-		return post, created, chatInvalid("the thread is closed already")
+		return post, created, chatInvalid("the thread is done already")
 	}
 	if in.Confirm && !proposed {
 		return post, created, ErrChatNotProposed
