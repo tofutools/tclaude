@@ -144,6 +144,7 @@ var slugFederationReach = map[string]FedReach{
 	PermChatRead:                          {Kind: FedLocal, Why: peerChatWhy},
 	PermChatPost:                          {Kind: FedLocal, Why: peerChatWhy},
 	PermChatChannelsCreate:                {Kind: FedLocal, Why: peerChatWhy},
+	PermChatChannelsCreateUngrouped:       {Kind: FedLocal, Why: peerChatWhy},
 	PermChatChannelsManage:                {Kind: FedLocal, Why: peerChatWhy},
 	PermChatMentionAll:                    {Kind: FedLocal, Why: peerChatWhy},
 	PermSelfTaskboard:                     {Kind: FedLocal, Why: "acts on the calling agent itself"},

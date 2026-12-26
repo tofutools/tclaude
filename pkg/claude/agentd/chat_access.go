@@ -32,7 +32,9 @@ const (
 	PermChatPost           = "chat.post"
 	PermChatChannelsCreate = "chat.channels.create"
 	PermChatChannelsManage = "chat.channels.manage"
-	PermChatMentionAll     = "chat.mention.all"
+	// PermChatChannelsCreateUngrouped makes channels in no group. Nothing else covers it.
+	PermChatChannelsCreateUngrouped = "chat.channels.create_ungrouped"
+	PermChatMentionAll              = "chat.mention.all"
 )
 
 // chatCaller is who a chat request comes from.
@@ -118,16 +120,31 @@ func chatInGroup(by chatCaller, groupID int64) (bool, error) {
 
 // chatIsIn reports whether the participant is in the channel by being stored
 // there: as a guest, in a direct message, or invited as one of the group for as
-// long as it is in the group.
+// long as it is in the group, or as the Steward for as long as it has the seat.
 func chatIsIn(by chatCaller, c *db.ChatChannel) (bool, error) {
 	m, err := db.GetChatMember(c.ID, by.ID)
-	if err != nil || m == nil {
+	if err != nil {
 		return false, err
 	}
-	if m.Guest || c.Kind == db.ChatDirect || by.operator() {
-		return true, nil
+	if m != nil {
+		if m.Guest || c.Kind == db.ChatDirect || by.operator() {
+			return true, nil
+		}
+		if in, err := chatInGroup(by, c.GroupID); err != nil || in {
+			return in, err
+		}
 	}
-	return chatInGroup(by, c.GroupID)
+	return chatIsInAsSteward(by.ID, c)
+}
+
+// chatIsInAsSteward reports whether the agent has the Steward's seat and the Steward is in
+// the channel. It can be in it as itself too.
+func chatIsInAsSteward(id string, c *db.ChatChannel) (bool, error) {
+	if id == db.ChatOperator || c.Kind == db.ChatDirect {
+		return false, nil
+	}
+	steward, err := db.ChatStewardIn(c.ID)
+	return steward == id && err == nil, err
 }
 
 // chatHolds reports whether the caller holds slug in the channel, a deny of
@@ -260,6 +277,7 @@ func chatAddress(c *db.ChatChannel) string {
 	if c.Kind == db.ChatMain {
 		return "ch:" + c.GroupName + "/" + db.ChatMainName
 	}
+	// In no group it is "ch:/name": no group has an empty name.
 	return "ch:" + c.GroupName + "/" + c.Name
 }
 
@@ -338,8 +356,8 @@ func chatGroupChannels(groupID int64, archived bool) ([]*db.ChatChannel, error) 
 }
 
 // resolveChatChannel finds the one channel an address means, among those the
-// caller can read: an id, ch:name (or #name) in a group of theirs, or
-// ch:group/name. A name that fits several is refused, never guessed. An
+// caller can read: an id, ch:name (or #name) in a group of theirs or in none,
+// ch:group/name, or ch:/name in no group. A name that fits several is refused, never guessed. An
 // active channel goes before archived ones of its name, or with
 // archivedFirst, to open one again, the other way around.
 func resolveChatChannel(r *http.Request, by chatCaller, ref string, archivedFirst bool) (*db.ChatChannel, error) {
@@ -381,7 +399,10 @@ func resolveChatChannel(r *http.Request, by chatCaller, ref string, archivedFirs
 	var groups []*db.AgentGroup
 	var err error
 	groupName, inGroup, full := strings.Cut(name, "/")
-	if full {
+	ungrouped := !full || groupName == ""
+	if full && ungrouped {
+		name = inGroup
+	} else if full {
 		g, err := db.GetAgentGroupByName(groupName)
 		if err != nil {
 			return nil, err
@@ -395,11 +416,22 @@ func resolveChatChannel(r *http.Request, by chatCaller, ref string, archivedFirs
 	}
 	want := chatFold(name)
 	var first, second []*db.ChatChannel
+	var lists [][]*db.ChatChannel
+	if ungrouped {
+		channels, err := db.ListChatUngroupedChannels(true)
+		if err != nil {
+			return nil, err
+		}
+		lists = append(lists, channels)
+	}
 	for _, g := range groups {
 		channels, err := chatGroupChannels(g.ID, true)
 		if err != nil {
 			return nil, err
 		}
+		lists = append(lists, channels)
+	}
+	for _, channels := range lists {
 		for _, c := range channels {
 			fits := chatFold(c.Name) == want
 			if c.Kind == db.ChatMain {

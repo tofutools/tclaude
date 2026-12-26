@@ -2353,6 +2353,18 @@ CREATE TABLE steward_roster (
 CREATE UNIQUE INDEX steward_roster_one_active
 		ON steward_roster (seat) WHERE seat = 'active';
 
+CREATE TRIGGER chat_steward_seated AFTER INSERT ON steward_roster WHEN NEW.seat = 'active' BEGIN
+	UPDATE chat_channels SET version = version + 1, members_version = members_version + 1 WHERE id IN (SELECT channel_id FROM chat_members WHERE participant = 'steward');
+END;
+
+CREATE TRIGGER chat_steward_left AFTER DELETE ON steward_roster WHEN OLD.seat = 'active' BEGIN
+	UPDATE chat_channels SET version = version + 1, members_version = members_version + 1 WHERE id IN (SELECT channel_id FROM chat_members WHERE participant = 'steward');
+END;
+
+CREATE TRIGGER chat_steward_moved AFTER UPDATE OF seat ON steward_roster WHEN NEW.seat <> OLD.seat BEGIN
+	UPDATE chat_channels SET version = version + 1, members_version = members_version + 1 WHERE id IN (SELECT channel_id FROM chat_members WHERE participant = 'steward');
+END;
+
 CREATE TABLE external_stewards (
 		agent_id   TEXT NOT NULL PRIMARY KEY REFERENCES agents(agent_id) ON DELETE CASCADE,
 		name       TEXT NOT NULL UNIQUE,
@@ -2922,7 +2934,8 @@ CREATE TABLE chat_channels (
 	created_at  INTEGER NOT NULL,
 	archived_at INTEGER,
 	last_seq    INTEGER NOT NULL DEFAULT 0,
-	version     INTEGER NOT NULL DEFAULT 0, members_version INTEGER NOT NULL DEFAULT 0,
+	version     INTEGER NOT NULL DEFAULT 0, members_version INTEGER NOT NULL DEFAULT 0, ungrouped INTEGER NOT NULL DEFAULT 0
+	CHECK(ungrouped = 0 OR (kind = 'topic' AND private = 1 AND group_id IS NULL)),
 	CHECK((kind = 'topic') = (name <> '')),
 	CHECK(kind <> 'main' OR private = 0),
 	CHECK(kind <> 'direct' OR (private = 1 AND group_id IS NULL))
@@ -2933,6 +2946,8 @@ CREATE UNIQUE INDEX idx_chat_channels_main ON chat_channels(group_id) WHERE kind
 CREATE UNIQUE INDEX idx_chat_channels_name ON chat_channels(group_id, name) WHERE kind = 'topic' AND archived_at IS NULL;
 
 CREATE INDEX idx_chat_channels_group ON chat_channels(group_id);
+
+CREATE UNIQUE INDEX idx_chat_channels_ungrouped ON chat_channels(name) WHERE ungrouped = 1 AND archived_at IS NULL;
 
 CREATE TABLE chat_posts (
 	n           INTEGER PRIMARY KEY AUTOINCREMENT,

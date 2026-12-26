@@ -258,7 +258,11 @@ func chatSearchChannels(r *http.Request, by chatCaller) ([]*db.ChatChannel, erro
 		}
 		all = append(all, channels...)
 	}
-	return chatReadable(r, by, all)
+	ungrouped, err := db.ListChatUngroupedChannels(true)
+	if err != nil {
+		return nil, err
+	}
+	return chatReadable(r, by, append(all, ungrouped...))
 }
 
 func chatReadable(r *http.Request, by chatCaller, all []*db.ChatChannel) ([]*db.ChatChannel, error) {

@@ -82,7 +82,7 @@ func chatDryRun(p *messageParams, payload map[string]any, stdout, stderr io.Writ
 		where = chatLine(p.Target)
 	}
 	fmt.Fprintf(stdout, "Nothing is posted. In %s this would tell:\n", where)
-	why := map[string]string{"asked": "it is asked", "named": "it is named", "thread": "it is in the thread", "everyone": "@channel is in it", "owner": "it owns the group", "direct": "it is written to"}
+	why := map[string]string{"asked": "it is asked", "named": "it is named", "thread": "it is in the thread", "everyone": "@channel is in it", "admin": "it is an admin of the channel", "owner": "it owns the group", "direct": "it is written to"}
 	for _, w := range out.Wakes {
 		reason := why[w.Why]
 		if reason == "" {

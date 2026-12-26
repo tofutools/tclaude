@@ -170,7 +170,11 @@ func chatReadableIDs(id string) ([]string, error) {
 		}
 		channels = append(channels, in...)
 	}
-	channels = slices.DeleteFunc(channels, func(c *db.ChatChannel) bool { return c.LastSeq == 0 })
+	ungrouped, err := db.ListChatUngroupedChannels(false)
+	if err != nil {
+		return nil, err
+	}
+	channels = slices.DeleteFunc(append(channels, ungrouped...), func(c *db.ChatChannel) bool { return c.LastSeq == 0 })
 	if channels, err = chatReadable(r, by, channels); err != nil {
 		return nil, err
 	}

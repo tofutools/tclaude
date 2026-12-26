@@ -134,6 +134,17 @@ func chatWakes(by chatCaller, c *db.ChatChannel, root string, named []chatPartic
 			}
 		}
 	}
+	if by.operator() && len(out) == 0 && len(named) == 0 && ask == "" && c.Ungrouped {
+		admins, err := db.ChatAdmins(c.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range admins[c.ID] {
+			if err := add(id, db.ChatWakeAdmin); err != nil {
+				return nil, err
+			}
+		}
+	}
 	return out, nil
 }
 

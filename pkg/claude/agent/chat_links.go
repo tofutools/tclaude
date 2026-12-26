@@ -19,6 +19,7 @@ type ChatLink struct {
 	Address    string `json:"address"`
 	Name       string `json:"name"`
 	Group      string `json:"group"`
+	NoGroup    bool   `json:"no_group,omitempty"`
 	Kind       string `json:"kind"`
 	Private    bool   `json:"private,omitempty"`
 	ArchivedAt string `json:"archived_at,omitempty"`
