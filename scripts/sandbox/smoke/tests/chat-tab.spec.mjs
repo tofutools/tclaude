@@ -631,10 +631,29 @@ test('members, their status, and the field that finds agents and channels', asyn
   await expect(page.getByRole('switch', { name: /Reading along/ })).not.toBeChecked();
 });
 
+test('the operator\'s own card, by a click on their name', async ({ page }) => {
+  await open(page, 'design');
+  await field(page).fill('Mine, for the card.');
+  await page.locator('.chat-channel-pane').getByRole('button', { name: 'Send' }).click();
+  await expect(page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'Mine, for the card.' })).toHaveCount(1);
+  // A post that follows on from another has no name of its own.
+  const me = page.locator('.chat-channel-pane .chat-author[data-card="operator"]').last();
+  await me.click();
+  const card = page.getByRole('dialog', { name: 'About you' });
+  await expect(card).toContainText('operator (you)');
+  await card.getByRole('menuitem', { name: 'Notifications…' }).click();
+  await expect(card).toHaveCount(0);
+  await expect(page.getByRole('dialog').filter({ hasText: 'Push me when' })).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+  await me.click();
+  await card.getByRole('menuitem', { name: 'Your posts' }).click();
+  await expect(page.locator('.chat-search .chat-hit').filter({ hasText: 'Mine, for the card.' })).toHaveCount(1);
+});
+
 test('the details of an agent and of a channel, by right-click, click and keyboard', async ({ page }) => {
   await open(page, 'webshop');
   const card = page.locator('.chat-card');
-  await page.locator('.chat-author[data-card]').last().click({ button: 'right' });
+  await page.locator('.chat-author[data-card^="agt_"]').last().click({ button: 'right' });
   await expect(card).toContainText('webshop');
   await expect(card).toContainText('Runs on');
   await card.getByRole('button', { name: 'More details' }).click();

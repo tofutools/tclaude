@@ -975,6 +975,10 @@ test('the operator has a card too, with the ways to what is theirs, and none for
   await settle();
   assert.deepEqual([state.open.value.channel, state.open.value.thread], ['ch_2', 'po_7'], 'the first of them is in a thread');
   assert.equal(card(), null);
+  await open();
+  assert.ok(!labels().some((label) => label.startsWith('New for you')), 'it is where one is already');
+  await press('Threads');
+  await settle();
   listed.rows[0] = { ...topic, version: 10 };
   await harness.act(() => { snapshot.value = { ...snapshot.value, chat: { waiting: 0 } }; return state.refresh(); });
   await settle();

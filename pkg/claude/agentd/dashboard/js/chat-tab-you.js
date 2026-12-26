@@ -19,24 +19,22 @@ export function OperatorDetails({ fleet = fleetState }) {
       ${node && html`<p class="chat-card-groups"><small>${node.local ? 'on this node, ' : 'on '}${node.name}</small></p>`}</div></div>`;
 }
 
-// firstNews is where the first channel with something new for the operator has it: in a
-// thread, or in the channel itself.
-function firstNews(channels) {
-  const channel = channels.find((entry) => entry.unread?.named > 0);
-  if (!channel) return null;
+// newsOf is where a channel has what is new for the operator: in a thread, or in the
+// channel itself.
+function newsOf(channel) {
   const inThreads = Object.values(channel.unread.threads || {}).reduce((sum, { named }) => sum + named, 0);
   return { channel: channel.id, thread: channel.unread.named > inThreads ? '' : newsInThreads(channel.unread)?.next || '' };
 }
 
 // operatorItems are the ways from the card. What there is none of is left out. onPush
 // opens where it is set what is pushed: only on the node's own page.
-export function operatorItems({ chat, channels, show, onPush, remote = !!remoteNodeID() }) {
-  const own = ownChannels(channels);
-  const named = own.reduce((sum, { unread }) => sum + (unread?.named || 0), 0);
-  const news = firstNews(own);
+export function operatorItems({ chat, channels, open = {}, show, onPush, remote = !!remoteNodeID() }) {
+  // What is open already is no place to go to: a post there can be marked unread.
+  const isOpen = (channel) => [channel.id, channel.address].includes(open.channel) && newsOf(channel).thread === (open.thread || '');
+  const news = ownChannels(channels).filter((channel) => channel.unread?.named > 0 && !isOpen(channel));
   return [
     chat?.waiting > 0 && { key: 'waiting', label: 'Waiting for you', count: chat.waiting, run: () => show({ page: CHAT_WAITING }) },
-    news && { key: 'news', label: 'New for you', count: named, title: 'Go to the first of them', run: () => show(news) },
+    news.length > 0 && { key: 'news', label: 'New for you', count: news.reduce((sum, { unread }) => sum + unread.named, 0), title: 'Go to the first of them', run: () => show(newsOf(news[0])) },
     { key: 'threads', label: 'Threads', run: () => show({ page: CHAT_THREADS, item: '', again: true }) },
     { key: 'posts', label: 'Your posts', run: () => show({ page: CHAT_SEARCH, item: searchItem({ messages: true, from: OPERATOR }), again: true }) },
     !remote && { key: 'push', label: 'Notifications…', title: 'What is pushed to your devices, posts in the chat too', opens: true, run: onPush },
