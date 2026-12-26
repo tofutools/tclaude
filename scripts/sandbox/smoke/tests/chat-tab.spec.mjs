@@ -933,6 +933,15 @@ test('the details of an agent and of a channel, by right-click, click and keyboa
   await page.keyboard.press('Enter'); // the focus is back at the name
   await expect(card).toBeVisible();
   await page.keyboard.press('Escape');
+  await expect(card).toHaveCount(0);
+
+  // A pointer that rests on a picture opens it too, and takes it along when it leaves.
+  await page.locator('.chat-list').hover({ position: { x: 5, y: 5 } });
+  await page.locator('.chat-post .chat-avatar[data-card^="agt_"]').last().hover();
+  await expect(card).toContainText('Runs on');
+  await card.hover();
+  await page.locator('.chat-list').hover({ position: { x: 5, y: 5 } });
+  await expect(card).toHaveCount(0);
 
   await channel(page, 'design').click({ button: 'right' });
   await expect(card).toContainText('design');

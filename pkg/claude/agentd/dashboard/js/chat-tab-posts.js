@@ -9,6 +9,7 @@ import htm from 'htm';
 import { authorLook, authorName, cardFor, clockTime, dayLabel, firstNew, mentionParts, nameCard, noticeSources, OPERATOR, postNotes, threadStatus, timeline, unreadOf, waitsForYou, wordsOf } from './chat-tab-model.js';
 import { ChannelNames } from './chat-tab-names.js';
 import { Signs } from './chat-tab-owner.js';
+import { HarnessCorner, ModelName } from './chat-tab-runs.js';
 import { postText } from './chat-tab-drafts.js';
 import { Choices } from './chat-tab-choices.js';
 import { ReactIcon, Reactions } from './chat-tab-reactions.js';
@@ -53,7 +54,7 @@ export function PostText({ post }) {
 // somewhere a click stays the row's (click).
 export function Avatar({ post, click = false }) {
   const { initials, look } = authorLook(post.author, post.author_name);
-  return html`<span class=${`chat-avatar chat-avatar-${look}`} ...${cardFor(post.author, authorName(post), { click })} aria-hidden="true">${initials}</span>`;
+  return html`<span class=${`chat-avatar chat-avatar-${look}`} ...${cardFor(post.author, authorName(post), { click })} aria-hidden="true">${initials}<${HarnessCorner} id=${post.author} /></span>`;
 }
 
 // EditPost is a post's text while its author changes it.
@@ -118,7 +119,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
     aria-label=${`${authorName(post)}, ${clockTime(post.created_at)}`}>
     ${follows ? time : html`<${Avatar} post=${post} click />`}
     <div class="chat-post-main">
-      ${!follows && html`<div class="chat-post-head"><strong class="chat-author" ...${nameCard(post.author, authorName(post))}>${authorName(post)}</strong> <${Signs} id=${post.author} /><${StatusDot} id=${post.author} /> ${time}</div>`}
+      ${!follows && html`<div class="chat-post-head"><strong class="chat-author" ...${nameCard(post.author, authorName(post))}>${authorName(post)}</strong> <${Signs} id=${post.author} /><${StatusDot} id=${post.author} /><${ModelName} id=${post.author} /> ${time}</div>`}
       ${post.deleted_at ? html`<p class="chat-deleted">This post was deleted.</p>` : editing && writing ? html`<${EditPost} post=${post} writing=${writing} onClose=${() => setEditing(false)} />`
         : html`${post.title && html`<div class="chat-post-title">${post.title}</div>`}${post.body && html`<${PostText} post=${post} /><${RefPreviews} post=${post} />`}<${PostFiles} post=${post} /><${PostLinks} post=${post} /><${FoundAnswer} post=${post} />`}
       ${post.choices && !post.deleted_at && html`<${Choices} post=${post} picks=${writing?.picks} onWords=${() => { if (onThread && !threadOpen) onThread(post.id); }} />`}
