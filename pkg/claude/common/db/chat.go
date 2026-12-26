@@ -146,6 +146,8 @@ type ChatPost struct {
 	// an answer; nil for none.
 	Choices *ChatChoices
 	Pick    *ChatPick
+	// Ended is on a question that was ended without an answer (chat_question_end.go).
+	Ended *ChatQuestionEnd
 	// FileLinks are the files on this machine that Body names and that its author can read.
 	FileLinks []HumanFileLink
 	// sent is NewChatPost.sent of a post with a key.
@@ -751,7 +753,7 @@ func DeleteChatPost(id, by string) (*ChatPost, error) {
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(`UPDATE chat_posts SET body = '', file_links = '', title = '', choices = '', pick = '', deleted_at = ?, version = ? WHERE id = ?`, dbTime(now), version, id); err != nil {
+		if _, err := tx.Exec(`UPDATE chat_posts SET body = '', file_links = '', title = '', choices = '', pick = '', ended = '', deleted_at = ?, version = ? WHERE id = ?`, dbTime(now), version, id); err != nil {
 			return err
 		}
 		if err := forgetChatWakesTx(tx, id); err != nil {
@@ -768,17 +770,14 @@ func DeleteChatPost(id, by string) (*ChatPost, error) {
 				return err
 			}
 		}
-		if p.Asks != "" || p.Pick != nil {
+		if p.Asks != "" || p.RootID != "" {
 			if err := chatChoicesChangedTx(tx, p.Thread(), version); err != nil {
 				return err
 			}
 		}
 		if p.Asks != "" {
 			// The thread waits because of its newest question.
-			if _, err := tx.Exec(`UPDATE chat_threads SET waits_for = '', updated_by = ?, updated_at = ?, version = ?
-				WHERE root_id = ? AND waits_for <> '' AND NOT EXISTS (
-					SELECT 1 FROM chat_posts q WHERE q.root_id = chat_threads.root_id AND q.seq > ? AND q.asks <> '')`,
-				by, dbTime(now), version, p.Thread(), p.Seq); err != nil {
+			if err := chatQuestionGoneTx(tx, p, by, version, now); err != nil {
 				return err
 			}
 		}
@@ -875,14 +874,14 @@ func chatGroupDeletedTx(tx *sql.Tx, groupID int64, name string) error {
 	return err
 }
 
-const chatPostSelect = `SELECT p.id, p.channel_id, p.seq, COALESCE(p.root_id, ''), p.author, p.author_name, p.body, p.title, p.mail, p.source, p.asks, p.choices, p.pick, p.file_links, p.sent,
+const chatPostSelect = `SELECT p.id, p.channel_id, p.seq, COALESCE(p.root_id, ''), p.author, p.author_name, p.body, p.title, p.mail, p.source, p.asks, p.choices, p.pick, p.ended, p.file_links, p.sent,
 	p.version, p.created_at, p.edited_at, p.deleted_at FROM chat_posts p`
 
 func scanChatPost(s rowScanner) (*ChatPost, error) {
 	var p ChatPost
-	var mail, choices, pick, fileLinks string
+	var mail, choices, pick, ended, fileLinks string
 	var created, edited, deleted dbTimestamp
-	if err := s.Scan(&p.ID, &p.ChannelID, &p.Seq, &p.RootID, &p.Author, &p.AuthorName, &p.Body, &p.Title, &mail, &p.Source, &p.Asks, &choices, &pick, &fileLinks, &p.sent,
+	if err := s.Scan(&p.ID, &p.ChannelID, &p.Seq, &p.RootID, &p.Author, &p.AuthorName, &p.Body, &p.Title, &mail, &p.Source, &p.Asks, &choices, &pick, &ended, &fileLinks, &p.sent,
 		&p.Version, &created, &edited, &deleted); err != nil {
 		return nil, err
 	}
@@ -902,6 +901,11 @@ func scanChatPost(s rowScanner) (*ChatPost, error) {
 			return nil, err
 		}
 		p.Pick.Words = p.Pick.WordsOf(p.Body)
+	}
+	if ended != "" {
+		if err := json.Unmarshal([]byte(ended), &p.Ended); err != nil {
+			return nil, err
+		}
 	}
 	if fileLinks != "" {
 		if err := json.Unmarshal([]byte(fileLinks), &p.FileLinks); err != nil {
@@ -985,6 +989,8 @@ type NewChatPost struct {
 	// Pick makes it a pick for the thread's question, from ChatPickFor, and Body is
 	// then Pick.Text. A retry has only the Options and the Words.
 	Pick *ChatPick
+	// Ends is a question that the reply ends, and EndWhy why.
+	Ends, EndWhy string
 	// Done marks the thread done with this reply, and Reopen opens it again.
 	Done, Reopen bool
 	// Propose proposes the thread as done, for ProposeTo to confirm. A retry needs no
@@ -1032,6 +1038,9 @@ func (in *NewChatPost) sent(root string) string {
 	if in.Pick != nil {
 		what = fmt.Append(what, " pick ", chatPickNumbers(in.Pick.Options))
 	}
+	if in.Ends != "" {
+		what = fmt.Append(what, " ends ", in.Ends)
+	}
 	sum := sha256.Sum256(what)
 	return hex.EncodeToString(sum[:])
 }
@@ -1054,6 +1063,11 @@ func (in *NewChatPost) check() error {
 		return chatInvalid("options are for whom the post asks, and it asks nobody")
 	case in.Pick != nil && in.ReplyTo == "":
 		return chatInvalid("an option is picked in the thread of its question")
+	case in.Ends != "" && in.ReplyTo == "":
+		return chatInvalid("a question is ended in its thread")
+	}
+	if err := checkChatEndWhy(in.EndWhy); err != nil {
+		return err
 	}
 	if in.Choices != nil {
 		if err := in.Choices.tidy(); err != nil {
@@ -1177,6 +1191,10 @@ func addChatPostTx(tx *sql.Tx, now time.Time, in NewChatPost) (post *ChatPost, c
 		if err := chatChoicesChangedTx(tx, root, c.Version+1); err != nil {
 			return post, created, err
 		}
+	} else if root != "" && in.Source == "" {
+		if err := chatWordsTx(tx, root, in.Author, c.Version+1); err != nil {
+			return post, created, err
+		}
 	}
 	created = true
 	if post, err = getChatPost(tx, id); err != nil {
@@ -1217,6 +1235,14 @@ func addChatPostTx(tx *sql.Tx, now time.Time, in NewChatPost) (post *ChatPost, c
 		return post, created, err
 	}
 	if err := addChatWakesTx(tx, post, c.GroupID, in.Wakes, now); err != nil {
+		return post, created, err
+	}
+	if in.Ends != "" {
+		if err := endChatQuestionTx(tx, in.Ends, in.Author, in.EndWhy, c.Version+1, now); err != nil {
+			return post, created, err
+		}
+		// It answers that question alone: another one of the thread goes on waiting.
+		_, err := tx.Exec(`UPDATE chat_posts SET ended = ? WHERE id = ?`, (&ChatQuestionEnd{Ends: true}).stored(), id)
 		return post, created, err
 	}
 	if in.Propose {

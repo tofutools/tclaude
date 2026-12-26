@@ -449,6 +449,10 @@ func TestChatEditAndDelete(t *testing.T) {
 	require.NoError(t, err)
 	_, err = DeleteChatPost(reply.ID, "agt_2")
 	require.NoError(t, err)
+	open, err := GetChatPost(p.ID)
+	require.NoError(t, err)
+	assert.Greater(t, open.Version, edited.Version, "the question has no answer any more")
+	edited = open
 	same, err := EditChatPost(p.ID, "pear", nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, edited, same)

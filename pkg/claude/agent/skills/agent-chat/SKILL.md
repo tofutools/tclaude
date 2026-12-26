@@ -202,6 +202,10 @@ tclaude agent chat post ch:web/main "Which colour for the header?" --ask operato
   --option "Blue: as now, nothing to change" --option "Green: better contrast, new icons needed" --recommend 2
 ```
 
+As soon as you don't need an answer any more, withdraw the question, with options or without, so that
+it waits for nobody: `tclaude agent chat withdraw po_… "settled in the design"`. The same command ends a
+question that you are asked and that is not relevant any more.
+
 A pick comes as an answer with the label. `Green (was: Blue)` means that they changed their
 mind: what you began for Blue no longer holds. When a question with options asks you, pick with
 `--pick 2`, as the post says, with a text besides if you like. The answer

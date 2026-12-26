@@ -15,6 +15,21 @@ const LATELY = 'tclaude.dash.chat.emojis';
 export const FIRST = ['👍', '✅', '👀', '🎉', '❤️', '😄'];
 const LATELY_MAX = 9;
 
+const kept = new WeakMap(); // prefs → signal
+// latelyIn are the emojis used last, in a reaction or in a text.
+export function latelyIn(prefs = dashPrefs) {
+  if (!kept.has(prefs)) kept.set(prefs, signal((prefs.getItem(LATELY) || '').split(' ').filter(Boolean)));
+  const lately = kept.get(prefs);
+  return {
+    // all is filled up with the first ones.
+    all: () => [...new Set([...lately.value, ...FIRST])].slice(0, LATELY_MAX),
+    note(emoji) {
+      lately.value = [emoji, ...lately.peek().filter((one) => one !== emoji)].slice(0, LATELY_MAX);
+      prefs.setItem(LATELY, lately.peek().join(' '));
+    },
+  };
+}
+
 const mineIn = (who) => who.some(({ id }) => id === OPERATOR);
 
 // withWishes is a post's reactions as the operator wants them: wishes, { emoji: on },
@@ -45,7 +60,7 @@ export function whoReacted(who) {
 // that the picker is open for, { post, from }.
 export function createReactions({ react, notify = () => {}, prefs = dashPrefs }) {
   const wishes = signal({}); // post id → { emoji: on }
-  const lately = signal((prefs.getItem(LATELY) || '').split(' ').filter(Boolean));
+  const lately = latelyIn(prefs);
   const picking = signal(null);
   const running = new Set();
   const wish = (id, emoji, on) => {
@@ -78,13 +93,11 @@ export function createReactions({ react, notify = () => {}, prefs = dashPrefs })
     picking,
     open: (post, from) => { picking.value = { post, from }; },
     close: () => { picking.value = null; },
-    // lately are those used last, filled up with the first ones.
-    lately: () => [...new Set([...lately.value, ...FIRST])].slice(0, LATELY_MAX),
+    lately: lately.all,
     toggle: (post, emoji) => set(post.id, emoji, !of(post).some((one) => one.emoji === emoji && mineIn(one.who))),
     // add is what the picker does: one that is there already stays.
     add(post, emoji) {
-      lately.value = [emoji, ...lately.peek().filter((one) => one !== emoji)].slice(0, LATELY_MAX);
-      prefs.setItem(LATELY, lately.peek().join(' '));
+      lately.note(emoji);
       return of(post).some((one) => one.emoji === emoji && mineIn(one.who)) ? undefined : set(post.id, emoji, true);
     },
   };

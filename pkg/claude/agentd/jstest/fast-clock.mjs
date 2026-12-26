@@ -66,3 +66,15 @@ export function installFastClock(scale = 0.1) {
   globalThis.__tclaudeFastClock = { scale };
   return { scale };
 }
+
+const realNow = performance.now.bind(performance);
+
+// waitUntil waits for condition, and fails with message after 5 s of real time. Such a limit only
+// catches a hang, and must not run on the fast clock: the work that is waited for gets no faster.
+// step lets some time pass between two looks, in the harness's act for instance.
+export async function waitUntil(condition, message, step) {
+  for (const end = realNow() + 5000; !condition();) {
+    if (realNow() > end) throw new Error(`waited 5 s: ${message}`);
+    await step();
+  }
+}
