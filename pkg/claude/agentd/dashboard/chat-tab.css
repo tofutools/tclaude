@@ -228,9 +228,22 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 .chat-time { color: var(--ui-muted); font-size: 12px; }
 .chat-post-follows > .chat-time { visibility: hidden; justify-self: end; font-size: 10px; line-height: 21px; white-space: nowrap; }
 .chat-post-follows:hover > .chat-time { visibility: visible; }
-.chat-post-tools { position: absolute; top: 4px; right: 16px; display: flex; gap: 4px; opacity: 0; }
-.chat-post-follows .chat-post-tools { top: -4px; }
-.chat-post:hover > .chat-post-tools, .chat-post:focus-within > .chat-post-tools { opacity: 1; }
+/* The bottom line of a post: the replies, and what one can do with it. It has its room always,
+   so that nothing moves when the pointer comes; most of it is the gap to the next post. While
+   the pointer is on a post that is longer than the view, it is held at the end of what is seen. */
+.chat-post-foot { display: flex; align-items: center; gap: 6px; min-height: 20px; margin: -1px 0 -10px; }
+.chat-post-follows .chat-post-foot { margin-bottom: -4px; }
+.chat-post-foot:has(.chat-thread-chip) { margin: 3px 0 2px; }
+.chat-post-foot:not(:has(button)) { display: none; }
+:is(.chat-post:hover, .chat-post:focus-within) .chat-post-foot { position: sticky; z-index: 1; bottom: 4px; }
+.chat-post-tools { display: flex; gap: 4px; border-radius: 6px; background: var(--ui-bg); opacity: 0; }
+:is(.chat-post:hover, .chat-post:focus-within) .chat-post-tools { opacity: 1; }
+.chat-post-tools .ui-btn { height: 20px; min-height: 0; padding-block: 0; line-height: 18px; white-space: nowrap; }
+.chat-scroll-content { container-type: inline-size; }
+@container (max-width: 640px) {
+  .chat-tool-words { font-size: 0; }
+  .chat-tool-words::after { content: attr(data-sign); font-size: 12px; }
+}
 .chat-edited { color: var(--ui-muted); font-size: 11.5px; }
 .chat-deleted { margin: 0; color: var(--ui-muted); font-style: italic; }
 
@@ -264,7 +277,7 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 
 /* A thread's chip under its first post, and its status */
 .chat-thread-chip {
-  display: inline-flex; align-items: center; gap: 9px; margin: 3px 0 2px; padding: 3px 9px; border-radius: 6px;
+  display: inline-flex; align-items: center; gap: 9px; padding: 3px 9px; border-radius: 6px;
   border: 1px solid var(--chat-line); background: var(--ui-card-bg); color: var(--ui-text); font: inherit; font-size: 12.5px; cursor: pointer;
 }
 .chat-thread-chip:hover { border-color: var(--ui-focus); }
