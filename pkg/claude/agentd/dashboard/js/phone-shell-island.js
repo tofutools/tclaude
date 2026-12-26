@@ -111,7 +111,8 @@ export function PhoneShell({ shell, state, actions, boardSource, fetchImpl = glo
   // What the nav's badges add up to, for the ▾/▴ toggle of a view that has
   // hidden the nav (js/phone-nav-toggle.js).
   const chat = chatBadge(snapshot);
-  const waiting = needs + chat.count + (mail.hidden ? 0 : Number(snapshot?.messages_unread || 0) + Number(snapshot?.access_requests_pending || 0));
+  // A question in the chat is in Now's count already.
+  const waiting = needs + chat.count - (snapshot?.chat?.waiting || 0) + (mail.hidden ? 0 : Number(snapshot?.messages_unread || 0) + Number(snapshot?.access_requests_pending || 0));
   useEffect(() => { navBadge.value = waiting; }, [waiting]);
   // The installed app's icon counts the access requests waiting on the
   // operator (phone-access-alerts.js), so one is seen without opening it.

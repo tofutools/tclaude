@@ -45,6 +45,8 @@
 }
 :root[data-layout="phone"] .phone-chat-along small { display: block; margin-top: 2px; font-size: 13px; color: var(--ui-muted-text); }
 
+:root[data-layout="phone"] .phone-chat .phone-chat-along .ui-switch:checked { background-color: #6e40c9; border-color: #6e40c9; }
+
 /* A channel and a thread */
 :root[data-layout="phone"] .phone-chat-posts { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 :root[data-layout="phone"] .phone-chat-posts[hidden] { display: none; }
@@ -68,6 +70,11 @@
 
 /* Waiting for you */
 :root[data-layout="phone"] .phone-chat .chat-waiting { padding: 12px; }
+
+/* A question of the chat in Now (js/phone-chat-now.js) */
+:root[data-layout="phone"] .phone-chat-question { display: block; width: 100%; padding: 0; background: none; border: 0; color: var(--ui-text); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
+:root[data-layout="phone"] .phone-chat-place { display: block; margin-bottom: 2px; color: var(--ui-muted-text); font-size: 13px; }
+:root[data-layout="phone"] .phone-chat-asks { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
 
 /* The sheets */
 :root[data-layout="phone"] .phone-chat-quote {

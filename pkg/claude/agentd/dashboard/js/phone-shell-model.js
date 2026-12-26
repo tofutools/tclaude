@@ -145,7 +145,8 @@ export const contextHigh = (agent) => agent?.ctx !== null && agent?.ctx !== unde
 //              access request card above: those are already answered there
 //   errors     live agents in an error state
 //   working    agents doing something
-//   needs      the count the Now slot's badge shows
+//   needs      the count the Now slot's badge shows, with the questions that wait
+//              in the chat
 //
 // errors, working and resting list the most recently active first (the
 // latest hook; never heard from last), so the agent heard from a minute ago
@@ -184,7 +185,7 @@ export function nowView(snapshot, { byGroup = false } = {}) {
     // nobody is iterating on it. An archived group's are left out: the
     // operator put that work away.
     offline: agents.filter((agent) => !agent.online && !archived.has(agent.group)).sort(byRecency),
-    needs: approvals.length + elsewhere + decisions.length + asking.length,
+    needs: approvals.length + elsewhere + decisions.length + asking.length + (snapshot?.chat?.waiting || 0),
   };
 }
 

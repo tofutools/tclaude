@@ -29,7 +29,7 @@ const CONTROLS = 'a, button, input, textarea, summary, audio, video, [role="dial
 // Posts holds a pane: a post in it that is touched and held opens its menu
 // (onMenu), and one that is tapped opens its thread (onTap), as in Slack's app.
 // Both take the post's id.
-function Posts({ onMenu, onTap = null, hidden = false, children }) {
+function Posts({ onMenu, onTap = null, hidden = false, boxRef = null, children }) {
   const held = useRef(null);
   const rowOf = (event) => (event.target.closest(CONTROLS) ? null : event.target.closest('.chat-post[data-post]'));
   const { holding, handlers } = useHold(() => held.current && onMenu(held.current.dataset.post));
@@ -39,7 +39,7 @@ function Posts({ onMenu, onTap = null, hidden = false, children }) {
     row.setAttribute('data-held', '');
     return () => row.removeAttribute('data-held');
   }, [holding]);
-  return html`<div class="phone-chat-posts" hidden=${hidden} ...${handlers}
+  return html`<div ref=${boxRef} class="phone-chat-posts" hidden=${hidden} ...${handlers}
     onPointerDown=${(event) => { held.current = rowOf(event); if (held.current) handlers.onPointerDown(event); }}
     onContextMenu=${(event) => { if (rowOf(event)) event.preventDefault(); }}
     onClick=${(event) => { const row = onTap && !event.defaultPrevented && rowOf(event); if (row) onTap(row.dataset.post); }}>${children}</div>`;
@@ -66,7 +66,12 @@ function ChannelScreen({ state, channel, feed, snapshot, online, writing, member
 }
 
 function ThreadScreen({ state, channel, feed, writing, active }) {
-  const { first } = feed.view.value;
+  const { first, phase } = feed.view.value;
+  const root = useRef(null);
+  // A question to the operator that nobody answered opens with its field ready.
+  useEffect(() => {
+    if (phase === 'ready' && waitsForYou(first?.state) && !first.state.replies) root.current?.querySelector('.chat-composer textarea')?.focus();
+  }, [phase]);
   const read = feed.view.value.channel;
   const along = channel?.along || '';
   // As in ThreadPane: what waits for the operator they can answer.
@@ -88,7 +93,7 @@ function ThreadScreen({ state, channel, feed, writing, active }) {
     const post = first?.id === id ? first : feed.view.peek().posts.find((entry) => entry.id === id);
     if (post && !post.deleted_at) openPostMenu({ post, channel: place, onThread: null, writing: can ? writing : null, actions: writing.actions });
   };
-  return html`<${Posts} onMenu=${menu}><${ThreadPane} along=${along} feed=${feed} onClose=${() => {}} onRetry=${state.retry} writing=${writing} /><//>`;
+  return html`<${Posts} onMenu=${menu} boxRef=${root}><${ThreadPane} along=${along} feed=${feed} onClose=${() => {}} onRetry=${state.retry} writing=${writing} /><//>`;
 }
 
 function WaitingScreen({ state, active }) {

@@ -11,7 +11,7 @@ const news = { ...bugs, id: 'ch_3', name: 'news', unread: { posts: 1, named: 0 }
 const direct = { id: 'dm_1', kind: 'direct', group: '', name: 'ann', address: 'dm:agt_a', private: true, version: 1, last_seq: 1, read_seq: 1 };
 const memory = () => { const kept = new Map(); return { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value), removeItem: (key) => kept.delete(key) }; };
 
-async function setup(t, { store = memory(), prefs = memory() } = {}) {
+async function setup(t, { store = memory(), prefs = memory(), question = false } = {}) {
   const harness = await createPreactHarness(t);
   const [{ PhoneChat }, { createChatState }, { createChatActions }, { phonePage }, { PhoneSheetHost }, { loadMarkdownParser }] = await Promise.all([
     'phone-chat-island', 'chat-tab-state', 'chat-tab-actions', 'phone-page', 'phone-sheet', 'markdown-model',
@@ -19,7 +19,7 @@ async function setup(t, { store = memory(), prefs = memory() } = {}) {
   await loadMarkdownParser();
   const calls = [];
   const rows = [bugs, news, web, direct].map((row) => ({ ...row }));
-  const posts = [post(1), post(2, { state: { thread: 'po_2', replies: 1, version: 2 } }), post(3, { author: 'operator', author_name: 'operator' })];
+  const posts = [post(1, question ? { state: { thread: 'po_1', replies: 0, version: 1, waits_for: { id: 'operator', name: 'operator' } } } : {}), post(2, { state: { thread: 'po_2', replies: 1, version: 2 } }), post(3, { author: 'operator', author_name: 'operator' })];
   const api = {
     channels: async () => rows,
     history: async (id) => ({ channel: rows.find((row) => row.id === id) || { id, address: id, kind: 'direct', version: 0, last_seq: 0 }, posts: id === 'ch_1' ? posts : [], more: false }),
@@ -155,5 +155,34 @@ test('Enter starts a line, and a text outlives the page', async (t) => {
   assert.equal(again.of('ch_1').value.text, 'half a thought');
   again.change('ch_1', { text: '' });
   assert.equal(store.getItem('tclaude.phone.chat.drafts'), '[]');
+  await h.mounted.unmount();
+});
+
+test('Now has the questions of the chat, and a tap opens the thread', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { ChatQuestions } = await harness.importDashboardModule('js/phone-chat-now.js');
+  const went = [];
+  const asked = (thread, id) => ({ thread, waits_for: { id, name: id }, updated_at: at(1), channel: web, first: post(1, { body: `ask ${thread}` }) });
+  const source = { waiting: async () => ({ rows: [asked('po_1', 'operator'), asked('po_2', 'agt_b')], more: false }) };
+  const show = (chat) => harness.html`<div><${ChatQuestions} chat=${chat} navigate=${(path) => went.push(path)} source=${source} /></div>`;
+  const mounted = await harness.mount(show({ waiting: 2 }));
+  await harness.act(async () => { for (let i = 0; i < 20; i += 1) await Promise.resolve(); });
+  const buttons = [...mounted.container.querySelectorAll('button')];
+  assert.deepEqual(buttons.map((button) => button.textContent.replace(/\s+/g, ' ').trim().replace(/· .*ann/, '· ann')), ['# web · ann ask po_1', '1 more question in the chat ›']);
+  for (const button of buttons) await harness.act(() => button.click());
+  assert.deepEqual(went, ['/chat/ch_1/po_1', '/chat/waiting']);
+  const off = await harness.mount(show(undefined));
+  assert.equal(off.container.textContent, '', 'nothing while the chat is off');
+  await off.unmount();
+  await mounted.unmount();
+});
+
+test('a question nobody answered says Answer, and opens with its field ready', async (t) => {
+  const h = await setup(t, { question: true });
+  await h.tap(h.row('web'));
+  const chip = h.postRow('po_1').querySelector('.chat-thread-chip');
+  assert.match(chip.textContent, /Answer\s*◆ waiting for you/);
+  await h.tap(chip);
+  assert.equal(h.harness.document.activeElement, h.root.querySelector('.chat-thread-pane textarea'));
   await h.mounted.unmount();
 });
