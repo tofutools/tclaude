@@ -8,7 +8,7 @@ const post = (n, done) => ({ id: `po_${n}`, seq: n, version: n, author: 'operato
 // setup is a channel of posts that are done or not.
 async function setup(t, dones) {
   const harness = await createPreactHarness(t);
-  const { PostList } = await harness.importDashboardModule('js/chat-tab-posts.js');
+  const { PostList, useOpening } = await harness.importDashboardModule('js/chat-tab-posts.js');
   await (await harness.importDashboardModule('js/markdown-model.js')).loadMarkdownParser();
   const { FilterContext } = await harness.importDashboardModule('js/chat-tab-filter.js');
   const filter = harness.signals.signal(''); // what the filter of the channel is
@@ -19,7 +19,8 @@ async function setup(t, dones) {
   const open = harness.signals.signal(null); // the first post of the thread beside it
   const onThread = () => {};
   const news = harness.signals.signal(null);
-  const List = () => harness.html`<${PostList} openThread=${open.value?.id || ''} openPost=${open.value} news=${news.value} feed=${{ view, loadOlder() {}, loadNewer() {} }} label="x" onThread=${onThread} writing=${writing} />`;
+  const List = () => { const opening = useOpening(open.value?.id || ''); return there.value && harness.html`<${PostList} opening=${opening} openThread=${open.value?.id || ''} openPost=${open.value} news=${news.value} feed=${{ view, loadOlder() {}, loadNewer() {} }} label="x" onThread=${onThread} writing=${writing} />`; };
+  const there = harness.signals.signal(true); // the list, which goes while another filter loads
   const mounted = await harness.mount(harness.html`<${Filtered}><div class="chat-channel-pane"><${List} /></div><//>`);
   const root = mounted.container;
   const act = async (run) => { await harness.act(run); await harness.act(async () => { for (let i = 0; i < 40; i += 1) await Promise.resolve(); }); };
@@ -27,7 +28,7 @@ async function setup(t, dones) {
   // show is what the daemon answers: these posts, of n, with what is different in them.
   const show = (item, posts, more = {}) => act(() => harness.signals.batch(() => { filter.value = item; view.value = { ...now([]), ...more, posts: posts.map(([n, done, more]) => ({ ...post(n, done), ...more })) }; }));
   const thread = (n, done) => act(() => { open.value = n ? post(n, done) : null; });
-  return { thread, harness, mounted, root, news, show, act, button, set: (which) => act(() => { view.value = now(which); }), focused: () => harness.document.activeElement };
+  return { thread, setView: (on) => { there.value = on; }, harness, mounted, root, news, show, act, button, set: (which) => act(() => { view.value = now(which); }), focused: () => harness.document.activeElement };
 }
 
 test('a post that is being changed keeps its field when it is done between two done ones', async (t) => {
@@ -187,6 +188,8 @@ test('the channel goes to the post as its thread opens, and not when a page with
   };
   Object.defineProperty(box, 'clientHeight', { get: () => 200 });
   Object.defineProperty(box, 'scrollHeight', { get: () => rows().length * 60 });
+  let scrolled = 0;
+  Object.defineProperty(box, 'scrollTop', { get: () => scrolled, set: (to) => { scrolled = Math.max(0, Math.min(to, box.scrollHeight - 200)); } });
   const topOf = (n) => root.querySelector(`[data-post="po_${n}"]`).getBoundingClientRect().top;
   const scrollTo = (top) => act(() => { harness.fireEvent(box, 'keydown'); box.scrollTop = top; harness.fireEvent(box, 'scroll'); });
   await scrollTo(130);
@@ -201,6 +204,13 @@ test('the channel goes to the post as its thread opens, and not when a page with
   const last = topOf(9);
   await show('', upTo(1));
   assert.equal(topOf(9), last, 'scrolled away since');
+  // At the end, a post in view is opened: the channel stays there. One out of view is gone to.
+  await scrollTo(640);
+  await thread(13, false);
+  assert.equal(box.scrollTop, 640);
+  await scrollTo(640);
+  await thread(3, false);
+  assert.ok(topOf(3) >= 0 && topOf(3) < 200);
   await mounted.unmount();
 });
 
@@ -212,4 +222,34 @@ test('the top of a channel says how many threads are open', async (t) => {
   assert.equal(facts(1), 'open · 1 member, 1 online · 1 open thread');
   assert.equal(facts(undefined), 'open · 1 member, 1 online');
   assert.equal(facts(2, { kind: 'direct', address: 'dm:agt_a' }).split(' · ').at(-1), '2 open threads');
+});
+
+test('the channel goes to a thread in a run once that is open, and not again when the list begins anew', async (t) => {
+  const { harness, root, act, setView, thread, mounted } = await setup(t, Array(12).fill(true));
+  const layout = () => {
+    const box = root.querySelector('.chat-scroll');
+    Object.defineProperty(box, 'clientHeight', { configurable: true, get: () => 200 });
+    Object.defineProperty(box, 'scrollHeight', { configurable: true, get: () => root.querySelectorAll('[data-post]').length * 60 });
+    return box;
+  };
+  const proto = harness.window.Element.prototype;
+  const was = proto.getBoundingClientRect;
+  t.after(() => { proto.getBoundingClientRect = was; });
+  proto.getBoundingClientRect = function rect() {
+    const row = this.matches('[data-post]');
+    const top = row ? [...root.querySelectorAll('[data-post]')].indexOf(this) * 60 - root.querySelector('.chat-scroll').scrollTop : 0;
+    return { top, height: row ? 60 : 200, bottom: top + (row ? 60 : 200), left: 0, right: 0, width: 0 };
+  };
+  const box = layout();
+  await thread(9, true);
+  const top = root.querySelector('article[data-post="po_9"]').getBoundingClientRect().top;
+  assert.ok(top >= 0 && top < 200, `the run is open, and the post in view: ${top}`);
+  // Another filter: a new list, at its end.
+  await act(() => setView(false));
+  await act(() => setView(true));
+  const next = layout();
+  assert.notEqual(next, box);
+  await act(() => {});
+  assert.ok(!(next.scrollTop > 0 && next.scrollTop < 500), `not gone to again: ${next.scrollTop}`);
+  await mounted.unmount();
 });
