@@ -495,7 +495,8 @@ function ScopeSummary({ scope }) {
   </span>`;
 }
 
-const NumberChip = ({ chip }) => html`<span class="perm-scope-chip" title=${`${chip.number} ${SCOPE_NUMBER_DIMS[chip.dim].after}`}>${chip.number}</span>`;
+// NumberChip is not there while the number is wrong: the field says so.
+const NumberChip = ({ chip }) => (scopeNumberValid(chip.values) ? html`<span class="perm-scope-chip" title=${`${chip.number} ${SCOPE_NUMBER_DIMS[chip.dim].after}`}>${chip.number}</span>` : null);
 
 // ScopeTwisty is the row's disclosure control. Every row in a dialog that has
 // any scopable slug gets the gutter so the list stays aligned; a row with

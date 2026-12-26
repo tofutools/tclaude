@@ -904,6 +904,7 @@ test('a limit is a number field in every editor, and is there again after saving
     for (const bad of ['0', '-1', 'three', '2, 3', '1.5']) {
       await type(limitField(host), bad);
       assert.equal(limitField(host).getAttribute('aria-invalid'), 'true', bad);
+      assert.doesNotMatch(limitRow(host).textContent, /at most/, 'no chip for a wrong number');
       await save(host);
     }
     assert.deepEqual(saved, [], `${where}: nothing is saved without its limit`);

@@ -39,7 +39,7 @@ async function setup(t, { actions = noActions, channel = {}, search = null } = {
     timers: { setTimeout: () => 1, clearTimeout() {} },
     announce: (location, correction) => said.push([location, correction]),
   });
-  const snapshot = harness.signals.signal({ chat: { waiting: 1 }, groups: [{ name: 'web', members: [{ agent_id: 'agt_a', title: 'ann', online: true }, { agent_id: 'agt_b', title: 'bob' }] }], agents: [{ agent_id: 'agt_a', title: 'ann', online: true }] });
+  const snapshot = harness.signals.signal({ chat: { waiting: 1 }, groups: [{ name: 'web', members: [{ agent_id: 'agt_a', title: 'ann', online: true }, { agent_id: 'agt_b', title: 'bob' }] }], agents: [{ agent_id: 'agt_a', title: 'ann', online: true }, { agent_id: 'agt_b', title: 'bob' }] });
   const mounted = await harness.mount(harness.html`<${ChatTab} state=${state} snapshot=${snapshot} actions=${typeof actions === 'function' ? await actions(harness, state) : actions} />`);
   const settle = () => harness.act(async () => { for (let i = 0; i < 60; i += 1) await Promise.resolve(); });
   await harness.act(() => state.setShown(true));
@@ -119,7 +119,7 @@ test('Enter sends, Shift+Enter does not, and @ offers names', async (t) => {
   const box = root.querySelector('.chat-channel-pane .chat-composer textarea');
   assert.equal(getByRole(root.querySelector('.chat-channel-pane'), 'button', { name: 'Send' }).disabled, true, 'nothing to send yet');
   await type(harness, box, 'hello @bo');
-  assert.deepEqual([...root.querySelectorAll('.chat-names li')].map((li) => li.textContent.trim()), ['○bob']);
+  assert.deepEqual([...root.querySelectorAll('.chat-names li')].map((li) => li.textContent.trim()), ['bob']);
   await press(harness, box, 'Enter');
   assert.equal(box.value, 'hello @bob ', 'Enter takes the name and sends nothing');
   assert.equal(sent.length, 0);
@@ -560,6 +560,7 @@ test('what agents do is at their names and under the field, and the members are 
   assert.equal(root.querySelector('.chat-members'), null);
   const button = root.querySelector('.chat-channel-pane .chat-members-button');
   assert.equal(button.getAttribute('aria-label'), 'Members, 5');
+  assert.match(root.querySelector('.chat-facts').textContent, /5 members, 4 online/, 'the line counts the guest as the button does');
   await harness.act(() => button.click());
   const rows = () => [...root.querySelectorAll('.chat-member')];
   const names = () => rows().map((row) => row.querySelector('strong').textContent);

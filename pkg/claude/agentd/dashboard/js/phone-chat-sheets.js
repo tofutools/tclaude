@@ -154,7 +154,7 @@ function ChannelSheet({ channel: opened, now = null, snapshot, boxes, posts, inT
   const parts = [...(inThread ? [{ key: 'thread', title: 'In this thread', members: inThread }] : []), { key: 'channel', title: 'In the channel', members }];
   return html`<${Owners} snapshot=${snapshot.value} channel=${channel}><${AgentsContext.Provider} value=${agents}><div class="phone-chat-about">
     <${SheetTitle}>${channel.name}<//>
-    <p class="phone-sheet-meta">${channelFacts(channel, snapshot.value)}</p>
+    <p class="phone-sheet-meta">${channelFacts(channel, snapshot.value, members.map(({ id }) => id))}</p>
     ${channel.description && html`<p>${channel.description}</p>`}
     <${ButtonRow} buttons=${[
       { key: 'threads', label: '☰ Threads', onClick: () => { close(); onThreads(threadsItem({ in: channel.id })); } },

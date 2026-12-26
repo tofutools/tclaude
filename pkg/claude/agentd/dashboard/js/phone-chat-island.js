@@ -70,7 +70,7 @@ function AgentLine({ channel, writing, onThread }) {
 function ChannelScreen({ state, channel, feed, snapshot, online, writing, active, covered, onThread, onAbout, onCard }) {
   usePhonePage({
     title: channel ? `${isDirect(channel) ? '' : channel.private ? '🔒 ' : '# '}${channel.name}` : '',
-    sub: channel ? channelFacts(channel, snapshot.value) : '',
+    sub: channel ? channelFacts(channel, snapshot.value, writing.about) : '',
     // What a hit opened is under the search, and what the threads opened under them.
     onBack: () => {
       const via = state.via.peek();

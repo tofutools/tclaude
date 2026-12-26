@@ -26,21 +26,21 @@ function FeedState({ feed, label, onRetry }) {
   return error ? html`<p class="chat-stale" role="status">No news at the moment: ${error.message}. Trying again.</p>` : null;
 }
 
-// channelFacts is the line beside a channel's name.
-export function channelFacts(channel, snapshot) {
+// channelFacts is the line beside a channel's name. ids are those in it (useMembers): with
+// its guests, and without who is gone.
+export function channelFacts(channel, snapshot, ids) {
   if (isDirect(channel)) {
     const other = (snapshot?.agents || []).find((agent) => agent.agent_id === directWith(channel.address));
     return !directWith(channel.address) ? 'direct message between two agents · reading along' : `direct message · ${agentStatus(other)?.text || 'offline'}`;
   }
-  const group = (snapshot?.groups || []).find((entry) => entry.name === channel.group);
-  const members = group?.members?.length;
-  const online = group?.members?.filter((member) => member.online).length;
+  const here = new Set(ids);
+  const members = (snapshot?.agents || []).filter((agent) => here.has(agent.agent_id));
   const maker = channel.created_by === OPERATOR ? 'you'
     : (snapshot?.agents || []).find((agent) => agent.agent_id === channel.created_by)?.title;
   return [
     channel.kind === 'topic' && channel.group && `under ${channel.group}`,
     channel.private ? 'private' : 'open',
-    !channel.private && members !== undefined && `${members} ${members === 1 ? 'member' : 'members'}, ${online} online`,
+    members.length > 0 && `${members.length} ${members.length === 1 ? 'member' : 'members'}, ${members.filter((agent) => agent.online).length} online`,
     channel.kind === 'topic' && maker && `made by ${maker}`,
     channel.read_only && 'archived, read only',
     channel.along === 'private' && 'reading along',
@@ -82,7 +82,7 @@ export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, open
       ${via ? html`<${ResultsButton} via=${via} onResults=${onResults} />`
         : html`<${Button} size="sm" class="chat-back" onClick=${onBack} aria-label="Back to the channels">‹<//>`}
       ${channel && html`<h2 class="chat-title"><span class="chat-title-card" ...${cardForChannel(channel, { click: true })} role="button" tabindex="0" title="Details"><${ChannelMark} channel=${channel} online=${online} /> ${channel.name}</span></h2>
-        <span class="chat-facts">${channelFacts(channel, snapshot)}</span>
+        <span class="chat-facts">${channelFacts(channel, snapshot, writing.about)}</span>
         ${canWrite(channel) && isDirect(channel) && writing.offline && html`<${StartDirect} at=${ownKey(channel)} offline=${writing.offline} />`}
         ${isDirect(channel) && writing.mailbox && html`<${MailboxHead} box=${writing.mailbox} limit=${writing.limit} />`}
         <${ThreadNews} channel=${channel} openThread=${openThread} onThread=${onThread} actions=${writing.actions} />
