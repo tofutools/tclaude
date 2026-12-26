@@ -8,7 +8,9 @@ import htm from 'htm';
 const html = htm.bind(h);
 
 const FENCE = /^[\s>]*(?:[-*+]\s+)?(?:`{3,}|~{3,})[^`]*$/;
-const BARE = /^(?:[,;:]+|>*(?:[-*+]|[0-9]{1,9}[.)]|#{1,6})?)$/;
+const BARE = /^(?:[,;:]+|>*(?:[-*+]|#{1,6})?)$/;
+// Without a blank after it a number is an answer.
+const NUMBER = /(^|[\s>])[0-9]{1,9}[.)]\s/g;
 
 // nothingIn answers null for a text that says something, and else the names in it. The daemon
 // has the same rule (chat_nothing.go), and testdata/chat-nothing.json the cases of both.
@@ -37,7 +39,7 @@ export function nothingIn(text, names = []) {
     at += sign.length;
   }
   const says = rest.split('\n').some((line) => !FENCE.test(line)
-    && line.replace(/([-*+.)])[ \t]+\[[ xX]\]/g, '$1 ').split(/\s+/).some((word) => !BARE.test(word)));
+    && line.replace(/([-*+.)])[ \t]+\[[ xX]\]/g, '$1 ').replace(NUMBER, '$1 ').split(/\s+/).some((word) => !BARE.test(word)));
   return says ? null : named;
 }
 

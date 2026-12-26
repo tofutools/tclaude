@@ -23,6 +23,9 @@ func TestChatNamesAloneAreRefused(t *testing.T) {
 
 	p := h.say(chatAnn, "@bob look")
 	refused(chatAnn, http.MethodPatch, map[string]any{"post": p.ID, "body": "@bob"}, "nothing but @bob")
+	rec := h.call(chatAnn, http.MethodPatch, "/v1/chat/threads", map[string]any{"thread": p.ID, "propose": true, "body": "@bob"})
+	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, "ann to bob", proposedState(t, rec.Body.Bytes()), "there it says who confirms")
 	_, texts := h.history(chatAnn, "channel=ch:alpha")
 	assert.Equal(t, []string{"@bob look"}, texts, "it stays as it was")
 }
