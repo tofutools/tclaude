@@ -184,7 +184,7 @@ func TestHandleGroupLinksAdd_ReverseNeedsAuthorityOnTo(t *testing.T) {
 	require.Empty(t, back, "no b → a edge")
 
 	// Holding it for both sides, or being the operator, creates both.
-	c, _ := db.CreateAgentGroup("c", "")
+	_, _ = db.CreateAgentGroup("c", "")
 	may(`{"group":["a","c"]}`)
 	out = addLinkAs(t, &peer{PID: 999, HasClaudeAncestor: true, ConvID: "manager"}, groupA, `{"to":"c","bidir":true}`)
 	require.Contains(t, out, "reverse_id", out)
