@@ -224,6 +224,10 @@ func chatPostViews(by chatCaller, posts []*db.ChatPost) ([]chatPostJSON, error) 
 	if err != nil {
 		return nil, err
 	}
+	tasks, err := chatThreadTaskViews(by, posts)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]chatPostJSON, 0, len(posts))
 	for _, p := range posts {
 		view := chatPostJSON{ID: p.ID, ChannelID: p.ChannelID, Seq: p.Seq, Thread: p.RootID, Author: p.Author, AuthorName: p.AuthorName,
@@ -246,6 +250,7 @@ func chatPostViews(by chatCaller, posts []*db.ChatPost) ([]chatPostJSON, error) 
 		}
 		if t, ok := threads[p.ID]; ok {
 			view.State = new(chatThreadView(t))
+			view.State.Tasks = tasks[p.ID]
 		}
 		out = append(out, view)
 	}

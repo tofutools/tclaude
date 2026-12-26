@@ -31,6 +31,8 @@ type chatThread struct {
 	UpdatedBy string     `json:"updated_by,omitempty"`
 	UpdatedAt string     `json:"updated_at,omitempty"`
 	Version   int64      `json:"version,omitempty"`
+	// Tasks are its board tasks.
+	Tasks []chatThreadTask `json:"tasks,omitempty"`
 	// Proposed: By thinks that it is done, and To is to confirm it.
 	Proposed *struct {
 		By   chatNamed `json:"by"`
@@ -57,6 +59,7 @@ func (t chatThread) String() string {
 	if t.Proposed != nil {
 		out += fmt.Sprintf("  done? %s thinks so, %s confirms", chatLine(t.Proposed.By.Name), chatLine(t.Proposed.To.Name))
 	}
+	out += t.taskWords()
 	return out
 }
 
@@ -199,6 +202,9 @@ func runChatThread(p *chatThreadParams, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintf(stdout, "Thread %s in %s\n", out.First.ID, out.Channel.title())
 	printChatPost(stdout, out.First)
+	if out.First.State != nil {
+		printChatThreadTasks(stdout, *out.First.State)
+	}
 	if out.Older {
 		fmt.Fprintln(stdout, "\n(older answers left out)")
 	}

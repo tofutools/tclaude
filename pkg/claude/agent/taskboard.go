@@ -117,6 +117,14 @@ func RunTaskboardCLI(args []string, stdout, stderr io.Writer) (rc int) {
 // taskboardTask is the daemon's wire shape for one task.
 type taskboardTask struct {
 	ID string `json:"id"`
+	// Threads are the chat threads that the task is on.
+	Threads []struct {
+		ID          string `json:"id"`
+		ChannelName string `json:"channel_name"`
+		Title       string `json:"title,omitempty"`
+		Done        bool   `json:"done,omitempty"`
+		Gone        string `json:"gone,omitempty"`
+	} `json:"threads,omitempty"`
 	// URL is the task's dashboard link, on show and add (the daemon's
 	// dashboard listener; absent from a linked node).
 	URL string `json:"url,omitempty"`
@@ -992,6 +1000,15 @@ func runTaskboardShow(p *taskboardShowParams, stdout, stderr io.Writer) int {
 	if t.URL != "" {
 		fmt.Fprintf(stdout, "  link:    %s\n", t.URL)
 	}
+	for _, thread := range t.Threads {
+		line := thread.ID + " in " + chatLine(thread.ChannelName) + ": " + chatLine(thread.Title)
+		if thread.Gone != "" {
+			line = thread.ID + ", " + thread.Gone
+		} else if thread.Done {
+			line += "  done"
+		}
+		fmt.Fprintf(stdout, "  thread:  %s\n", line)
+	}
 	printTaskboardQuestion(stdout, t)
 	if t.Body != "" {
 		fmt.Fprintf(stdout, "\n%s\n", t.Body)
@@ -1058,6 +1075,7 @@ type taskboardAddParams struct {
 	Epic   bool   `long:"epic" help:"Add an epic: a container of the board's tasks, with no assignee of its own; its progress is its tasks'"`
 	Parent string `long:"parent" optional:"true" help:"Add the task to this epic of the board (tk_…)"`
 	// Process runs a process for the task (tk_8aa88514).
+	Thread  string `long:"thread" optional:"true" help:"Link it to this chat thread (any post in it, po_…), which then shows the task and its stage"`
 	Process string `long:"process" optional:"true" help:"Run this saved process (template id) for the task, starting now: the run carries the task, fills {{params.task}} and {{params.task_ref}}, shows on its card, and closes it (done) or blocks it (failed) when it ends. Needs process.runs.start in the group. --process none keeps the board's default way of working off the task"`
 	// Import flags: one task per ref or line, titles looked up through the
 	// tracker proxies.
@@ -1210,6 +1228,9 @@ func runTaskboardAdd(p *taskboardAddParams, stdin io.Reader, stdout, stderr io.W
 	}
 	if process := strings.TrimSpace(p.Process); process != "" {
 		req["process"] = process
+	}
+	if thread := strings.TrimSpace(p.Thread); thread != "" {
+		req["thread"] = thread
 	}
 	switch {
 	case strings.TrimSpace(p.Blocked) != "":

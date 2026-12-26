@@ -520,6 +520,31 @@ has the channels they are in, and with `--along` the others too. A program asks
 `GET /v1/chat/threads` without `post`: `state=open`, `proposed` (some of the open ones) or `done`, `channel`, `along=1`,
 `limit`, and `before` with the `next` of the page before.
 
+### Tasks of a thread
+
+A thread can have tasks of a group's [Task board](taskboard.md), several of them, and a task
+can be on several threads:
+
+```bash
+tclaude agent taskboard add mobile-ui "Move the button" --thread po_7be0c1d2a3f4   # a new one
+tclaude agent chat task add po_7be0c1d2a3f4 tk_1e2fd397                            # one that is there
+tclaude agent chat task rm po_7be0c1d2a3f4 tk_1e2fd397
+```
+
+They belong to the first post, also when nobody answered it. The thread shows each as its
+board has it now: where it stands, why it is blocked, who has it and its pull request.
+`taskboard show` names the threads of a task. When a task moves on, nothing is written in the
+thread and nobody is woken. A thread does not close when its tasks are done.
+
+Who can post in the channel and read the board can link a task, and who can post there can
+take one off. Who cannot read the board sees that there is a task, and not its title. A task
+that is no longer on any board, since closed ones are removed after a time, is shown as
+deleted. A task that is moved to another group stays linked. An id in a text links nothing. A
+group's export has no tasks, so its threads come without them.
+
+In the API: `PATCH /v1/chat/threads` with `link_task` or `unlink_task`, and `thread` in the
+request that makes a task. A thread's state has `tasks`, and a task has `threads`.
+
 ### Options to pick from
 
 A question can give two to six options, as `taskboard ask-operator` does:

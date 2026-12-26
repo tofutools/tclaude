@@ -213,6 +213,10 @@ tclaude agent chat done po_12ab34cd                                         # wa
 tclaude agent chat post ch:web/main --thread po_12ab34cd "Green it is." --done   # when the outcome is news to the others
 ```
 
+When you make a board task out of a thread, link them, so that all in it see how the task
+stands: `tclaude agent taskboard add <group> "title" --thread po_…` for a new one,
+`tclaude agent chat task add po_… tk_…` for one that is there. Do not post its changes too.
+
 A thread that somebody else began, to report or ask for something, you do not mark done yourself.
 Propose it as done, in one command with what you did, and they confirm:
 
