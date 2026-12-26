@@ -42,6 +42,7 @@ func runChatMembers(p *chatMembersParams, stdout, stderr io.Writer) int {
 			Invited bool   `json:"invited"`
 			Guest   bool   `json:"guest,omitempty"`
 			AddedBy string `json:"added_by,omitempty"`
+			Owner   bool   `json:"owner,omitempty"`
 			State   *struct {
 				Status        string `json:"status,omitempty"`
 				SubagentCount int    `json:"subagent_count,omitempty"`
@@ -65,6 +66,9 @@ func runChatMembers(p *chatMembersParams, stdout, stderr io.Writer) int {
 		line := "  " + chatLine(m.Name)
 		if m.ID != m.Name {
 			line += " (" + m.ID + ")"
+		}
+		if m.Owner {
+			line += "  owner"
 		}
 		switch {
 		case m.ID == "operator":

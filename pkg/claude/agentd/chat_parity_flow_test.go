@@ -71,6 +71,7 @@ func TestChatParity_PostAndDryRun(t *testing.T) {
 type chatMemberRow struct {
 	Name   string
 	Online bool
+	Owner  bool
 	State  *struct {
 		Status  string
 		Waiting int
@@ -122,6 +123,32 @@ func TestChatParity_MemberStates(t *testing.T) {
 
 	require.NoError(t, db.SetAgentPermissionOverrideWithScope(chatAnn, agentd.PermFleetRead, db.PermEffectGrant, "", "test"))
 	assert.NotNil(t, h.memberRows(chatAnn, "ch:alpha")["eve"].State, "who sees the whole fleet sees her")
+}
+
+// Scenario: the list says who owns the channel's group, for as long as they do. Who owns
+// another group is no owner here.
+func TestChatParity_MembersSayOwner(t *testing.T) {
+	h := newChatFlow(t)
+	alpha, err := db.GetAgentGroupByName("alpha")
+	require.NoError(t, err)
+	beta, err := db.GetAgentGroupByName("beta")
+	require.NoError(t, err)
+	require.NoError(t, db.AddAgentGroupOwner(alpha.ID, chatBob, "test"))
+	require.NoError(t, db.AddAgentGroupOwner(beta.ID, chatEve, "test"))
+	require.Equal(t, http.StatusOK, h.invite("", "ch:alpha", chatAgentID(t, chatEve)))
+	rows := h.memberRows(chatAnn, "ch:alpha")
+	assert.True(t, rows["bob"].Owner)
+	assert.False(t, rows["ann"].Owner)
+	assert.False(t, rows["eve"].Owner)
+	out, _, rc := h.cli(chatAnn, "channels", "members", "ch:alpha")
+	assert.Zero(t, rc)
+	assert.Regexp(t, `(?m)^  bob \(agt_\w+\)  owner  offline$`, out)
+	h.send(chatAnn, map[string]any{"channel": "dm:bob", "body": "hi"})
+	assert.False(t, h.memberRows(chatAnn, "dm:bob")["bob"].Owner, "a direct message has no group")
+
+	_, err = db.RemoveAgentGroupOwner(alpha.ID, chatBob)
+	require.NoError(t, err)
+	assert.False(t, h.memberRows(chatAnn, "ch:alpha")["bob"].Owner)
 }
 
 // Scenario: Bob stops following a thread. He hears of it again when the operator writes in

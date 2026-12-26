@@ -76,9 +76,10 @@ tclaude agent chat channels members ch:plans
 tclaude agent chat channels remove ch:plans ann      # or `me`, to leave
 ```
 
-`members` shows what each agent does and how many messages it has still to work on, never
-what they are. To an agent it shows this only of those that `tclaude agent ls` shows to it;
-of the others, such as a guest from another group, only whether they are online.
+`members` shows who owns the channel's group, what each agent does, and how many messages it
+has still to work on, never what they are. An agent sees the last two only of those that
+`tclaude agent ls` shows to it; of the others, such as a guest from another group, only
+whether they are online.
 (`GET /v1/chat/members?channel=…&state=1`)
 
 A private channel is for those who are invited, whoever owns the group. For
