@@ -6,10 +6,12 @@
 // Another kind of thing is another entry in KINDS.
 
 import { createContext, h } from 'preact';
-import { useContext, useEffect } from 'preact/hooks';
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { signal } from '@preact/signals';
-import { authorName, clockTime, dayLabel, postTitle } from './chat-tab-model.js';
+import { authorName, cardFor, clockTime, dayLabel, postTitle } from './chat-tab-model.js';
+import { useDismissablePopover, useLeaveGrace } from './hover-popover.js';
+import { navigateToPath } from './nav-history.js';
 
 const html = htm.bind(h);
 
@@ -80,16 +82,17 @@ export function createRefs({ load, timers = globalThis }) {
     things,
     want: (ids) => ask(ids.filter((id) => isRef(id) && !asked.has(id))),
     // changed asks again for what the live connection says has changed: tasks by their
-    // ids, and posts and channels by the channel's.
-    changed({ tasks = [], channels = [] }) {
+    // ids, and posts and channels by the channel's. all is for everything.
+    changed({ tasks = [], channels = [], all = false }) {
       const news = new Set([...tasks, ...channels]);
-      ask([...things.peek()].filter(([, thing]) => news.has(thing.id) || news.has(thing.channel?.id)).map(([id]) => id));
+      ask([...things.peek()].filter(([, thing]) => all || news.has(thing.id) || news.has(thing.channel?.id)).map(([id]) => id));
     },
   };
 }
 
-// RefsContext: refs is a createRefs, open(thing) goes to a thing. Where there is none a
-// text keeps its bare ids.
+// RefsContext: refs is a createRefs, open(thing) goes to a thing, find(text) searches
+// them, and peek(thing, element) shows its card, or with null lets it go. Where there is no
+// context a text keeps its bare ids.
 export const RefsContext = createContext(null);
 
 const firstLine = (post) => post.title || postTitle(post.text || '') || post.file?.filename || 'a post';
@@ -113,8 +116,11 @@ export function Ref({ thing, words = null, line = false }) {
   const note = kind.note(thing);
   const inside = words || html`<span class="chat-ref-mark" aria-hidden="true">${thing.private ? '🔒' : kind.mark}</span><span class="chat-ref-name">${kind.name(thing)}</span>${note && html`<small>${note}</small>`}`;
   const more = line && thing.kind === 'task' && html`${thing.assignee && html`<small class="chat-ref-who">${thing.assignee.name}</small>`}${thing.pr && html`<small>PR #${thing.pr.number}${thing.pr.state ? `, ${thing.pr.state}` : ''}</small>`}`;
-  return html`<button data-ui-exempt type="button" class=${`chat-ref${words ? ' chat-ref-words' : ''}${line ? ' chat-ref-line' : ''}`} data-ref=${thing.id} title=${thing.id} disabled=${!context?.open}
-    onClick=${(event) => { event.stopPropagation(); context.open(thing); }}>${inside}${more}</button>`;
+  // An agent has its own card, on a click, and a channel's is on a right-click, as elsewhere.
+  const card = thing.kind === 'agent' ? cardFor(thing.id, thing.name, { click: true }) : thing.kind === 'channel' ? cardFor(thing.id, thing.name) : null;
+  const peek = card ? {} : { onMouseEnter: (event) => context?.peek?.(thing, event.currentTarget), onMouseLeave: () => context?.peek?.(null), onFocus: (event) => { if (event.currentTarget.matches(':focus-visible')) context?.peek?.(thing, event.currentTarget); }, onBlur: () => context?.peek?.(null) };
+  return html`<button data-ui-exempt type="button" ...${card} ...${peek} class=${`chat-ref${words ? ' chat-ref-words' : ''}${line ? ' chat-ref-line' : ''}`} data-ref=${thing.id} title=${thing.id} disabled=${!context?.open}
+    onClick=${(event) => { if (thing.kind === 'agent') return; event.stopPropagation(); context.peek?.(null); context.open(thing); }}>${inside}${more}</button>`;
 }
 
 // RefById is it for an id in a text; until the daemon has answered it is the bare id.
@@ -158,4 +164,101 @@ export function RefDetails({ thing }) {
     ${(thing.title || thing.text) && html`<p class="chat-ref-text">${thing.title || thing.text}</p>`}
     ${picture && html`<img class="chat-ref-picture" src=${picture.url} alt=${picture.filename} loading="lazy" />`}
     <p class="chat-ref-facts">${[thing.replies ? `${thing.replies} ${thing.replies === 1 ? 'reply' : 'replies'}` : '', thing.done && 'done'].filter(Boolean).join(' · ')}</p>`;
+}
+
+// openRef goes to a thing: a post in its thread, a task on its board.
+export function openRef(thing, show) {
+  if (thing.kind === 'task') navigateToPath(`/groups?task=${encodeURIComponent(`${thing.id}:${thing.group}`)}`);
+  else if (thing.kind === 'channel') show({ channel: thing.id });
+  else if (thing.kind === 'post') show({ channel: thing.channel.id, thread: thing.thread || thing.id, ...(thing.thread && thing.seq ? { at: { post: thing.id, seq: thing.seq } } : {}) });
+}
+
+const AGAIN_MS = 60000;
+
+// useRefs is the context's value. What the live connection does not tell of, such as the
+// state of a pull request, is asked for now and then while the page is seen.
+export function useRefs(state, find) {
+  const [card, setCard] = useState(null);
+  const value = useMemo(() => (state.refs ? { refs: state.refs, find, open: (thing) => openRef(thing, state.show), peek: (thing, from = null) => setCard((now) => (thing ? { thing, from } : now && { ...now, left: true })) } : null), [state]);
+  useEffect(() => {
+    if (!state.refs) return undefined;
+    const timer = globalThis.setInterval(() => { if (state.here()) state.refs.changed({ all: true }); }, AGAIN_MS);
+    return () => globalThis.clearInterval(timer);
+  }, [state]);
+  return { value, card, close: () => setCard(null) };
+}
+
+const WAIT_CARD_MS = 300;
+const EDGE = 8;
+
+// RefCard is the card of a post or a task beside its sign, for as long as the pointer is
+// on one of the two.
+export function RefCard({ card, onClose }) {
+  const { refs } = useContext(RefsContext);
+  const root = useRef(null);
+  const [shown, setShown] = useState(false);
+  const [place, setPlace] = useState(null);
+  const { schedule, cancel } = useLeaveGrace(onClose);
+  const { from, left } = card;
+  const thing = refs.things.value.get(card.thing.id) || card.thing;
+  useEffect(() => {
+    setShown(false);
+    setPlace(null);
+    const timer = globalThis.setTimeout(() => setShown(true), WAIT_CARD_MS);
+    return () => globalThis.clearTimeout(timer);
+  }, [from]);
+  useEffect(() => { if (left) { if (shown) schedule(); else onClose(); } else cancel(); }, [left, from]);
+  useLayoutEffect(() => {
+    if (!shown || !root.current) return;
+    const at = from.getBoundingClientRect();
+    const { offsetWidth: width, offsetHeight: height } = root.current;
+    const below = at.bottom + 4;
+    setPlace({ left: Math.max(EDGE, Math.min(at.left, globalThis.innerWidth - EDGE - width)), top: below + height <= globalThis.innerHeight - EDGE ? below : Math.max(EDGE, at.top - 4 - height) });
+  }, [shown, from]);
+  useDismissablePopover(root, shown, (why) => { if (why === 'escape' || why === 'outside') onClose(); });
+  if (!shown || !isKnown(thing) || thing.gone) return null;
+  return html`<div ref=${root} class="chat-ref-card ui-popover" role="tooltip" style=${place ? `left:${place.left}px;top:${place.top}px` : 'visibility:hidden'} onMouseEnter=${cancel} onMouseLeave=${schedule}><${RefDetails} thing=${thing} /></div>`;
+}
+
+const CLOSED = 'tclaude.dash.chat.previews.closed';
+const CLOSED_MAX = 300;
+const closedOnes = () => { try { return JSON.parse(globalThis.localStorage.getItem(CLOSED) || '[]'); } catch { return []; } };
+
+// RefPreviews are the previews under a post. One that is closed stays so in this browser.
+export function RefPreviews({ post }) {
+  const context = useContext(RefsContext);
+  const ids = useMemo(() => previewsOf(post.body), [post.body]);
+  const [closed, setClosed] = useState(closedOnes);
+  useEffect(() => { if (ids.length) context?.refs.want(ids); }, [context, ids]);
+  if (!context || !ids.length) return null;
+  const close = (key) => {
+    const all = [...closedOnes(), key].slice(-CLOSED_MAX);
+    try { globalThis.localStorage.setItem(CLOSED, JSON.stringify(all)); } catch { /* until the page is loaded again */ }
+    setClosed(all);
+  };
+  return ids.map((id) => {
+    const thing = context.refs.things.value.get(id);
+    const key = `${post.id} ${id}`;
+    if (!isKnown(thing) || thing.gone || !['post', 'task'].includes(thing.kind) || closed.includes(key)) return null;
+    return html`<div key=${id} class="chat-ref-preview"><button data-ui-exempt type="button" class="chat-ref-close" aria-label="Close the preview" title="Close the preview" onClick=${(event) => { event.stopPropagation(); close(key); }}>✕</button><${RefDetails} thing=${thing} /></div>`;
+  });
+}
+
+const TYPING_MS = 150;
+
+// useFound are the choices for the words after [[: tasks and threads, by the daemon's
+// search. null asks for none. What was found stays until the next answer is there.
+export function useFound(words, find) {
+  const [found, setFound] = useState([]);
+  useEffect(() => {
+    if (words === null || !find) { setFound([]); return undefined; }
+    let live = true;
+    const timer = globalThis.setTimeout(async () => {
+      let all = [];
+      try { all = await find(words.trim()); } catch { /* nothing is offered */ }
+      if (live) setFound(all.filter(isKnown).map((thing) => ({ id: thing.id, text: thing.id, mark: KINDS[thing.kind].mark, name: KINDS[thing.kind].name(thing), hint: KINDS[thing.kind].note(thing) || (thing.created_at ? dayLabel(thing.created_at) : '') })));
+    }, TYPING_MS);
+    return () => { live = false; globalThis.clearTimeout(timer); };
+  }, [words, find]);
+  return found;
 }

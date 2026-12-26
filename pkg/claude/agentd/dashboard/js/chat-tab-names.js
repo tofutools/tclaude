@@ -45,11 +45,12 @@ export function peopleHere(members, snapshot, boxes, { channel = null, ready = f
 }
 
 // ChannelNames is a text with the channels in it as links. In a row that leads somewhere
-// itself (row) a link cannot be in it, and the click is taken from the row.
-export function ChannelNames({ text, channels, row = false }) {
+// itself (row) a link cannot be in it, and the click is taken from the row. plain draws the
+// text between them.
+export function ChannelNames({ text, channels, row = false, plain = (part) => part }) {
   const { listed } = useContext(NamesContext);
   return channelParts(text, channels).map((part, index) => {
-    if (typeof part === 'string') return part;
+    if (typeof part === 'string') return plain(part);
     const { link } = part;
     const label = channelLabel(link, listed.get(link.id));
     const title = `${label.slice(1)}${link.archived_at ? ', archived' : ''}`;

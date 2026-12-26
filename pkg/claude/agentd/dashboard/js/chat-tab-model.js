@@ -382,9 +382,11 @@ export function latelyIn(posts) {
 }
 
 // nameQuery is the name that is being typed at the caret, of somebody (sign @) or of a
-// channel (sign #), or null.
+// channel (sign #), or the words for a task or a thread (sign [[), or null.
 export function nameQuery(text, caret) {
   const before = text.slice(0, caret);
+  const thing = /\[\[([^[\]\n]*)$/.exec(before);
+  if (thing) return { sign: '[[', from: thing.index, query: thing[1] };
   const match = /(?:^|[^\p{L}\p{N}_@/])(@)([\p{L}\p{N}_-]*)$/u.exec(before) || /(?:^|[^\p{L}\p{N}\p{M}_./@`#\\&=?])(#)((?:[\p{L}\p{N}][\p{L}\p{N}\p{M}_/-]*)?)$/u.exec(before);
   return match ? { sign: match[1], from: caret - match[2].length - 1, query: match[2] } : null;
 }
