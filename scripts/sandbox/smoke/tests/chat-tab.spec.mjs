@@ -760,3 +760,80 @@ test('an agent is spawned from a private channel, invited to it, and the chat st
   await expect(page).toHaveURL(new RegExp(`/chat/${made.id}$`));
   await expect.poll(() => page.evaluate(async (id) => (await (await fetch(`/v1/chat/members?channel=${id}`)).json()).members.map((member) => member.id), made.id)).toContain(made.agent);
 });
+
+test('admins of a channel, and an agent that is invited: made, seen at the names, and taken back', async ({ page }) => {
+  await page.goto('/chat');
+  await page.evaluate(async () => {
+    const post = async (path, body) => {
+      const response = await fetch(`/v1/chat/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      if (!response.ok) throw new Error(await response.text());
+      return response.json();
+    };
+    const { groups } = await (await fetch('/api/snapshot')).json();
+    const { id } = await post('channels', { group: 'webshop', name: 'who-may', private: true });
+    const lead = groups.find(({ name }) => name === 'webshop').members.find(({ title }) => title === 'lead').agent_id;
+    await post('members', { channel: id, agent: lead });
+  });
+  await channel(page, 'who-may').click();
+  await page.locator('.chat-channel-pane .chat-members-button').click();
+  const lead = page.locator('.chat-member').filter({ hasText: 'lead' });
+  const shield = lead.getByRole('img', { name: 'Admin of who-may' });
+  await expect(lead).toBeVisible();
+  await expect(shield).toHaveCount(0);
+  await lead.locator('.chat-member-row').click();
+  await lead.getByRole('button', { name: 'Make admin' }).click();
+  await expect(shield).toBeVisible();
+  // The last one: asked first, and Cancel keeps it.
+  const last = page.getByRole('dialog').filter({ hasText: 'has no other admin. Only you can manage it then.' });
+  for (const [answer, left] of [['Cancel', 1], ['Remove as admin', 0]]) {
+    await lead.locator('.chat-member-row').click();
+    await lead.getByRole('button', { name: 'Remove as admin' }).click();
+    await last.getByRole('button', { name: answer }).click();
+    await expect(last).toHaveCount(0);
+    await expect(shield).toHaveCount(left);
+  }
+
+  await page.getByRole('button', { name: '＋ Add' }).click();
+  const dialog = page.locator('#chat-invite');
+  await dialog.getByRole('button', { name: 'Invite', exact: true }).click();
+  await dialog.getByLabel(/^perf-audit/).check();
+  await dialog.getByRole('button', { name: 'Invite 1' }).click();
+  const invited = page.locator('.chat-member-pending').filter({ hasText: 'perf-audit' });
+  await expect(invited).toContainText('by you');
+  await invited.getByRole('button', { name: /^Take back/ }).click();
+  await expect(invited).toHaveCount(0);
+  await page.locator('.chat-members .chat-close').click();
+});
+
+test('the limit on making channels is a number in the permissions, and is there again', async ({ page }) => {
+  await page.goto('/chat');
+  await channel(page, 'releases').click();
+  const editor = page.locator('#perm-edit-modal');
+  const row = editor.locator('.perm-row[data-slug="chat.channels.create"]');
+  const open = async () => {
+    await page.locator('.chat-channel-pane .chat-members-button').click();
+    const member = page.locator('.chat-member').filter({ hasText: 'lead' });
+    await member.locator('.chat-member-row').click();
+    await member.getByRole('button', { name: 'Permissions…' }).click();
+    await expect(row).toBeVisible();
+  };
+  const limit = editor.getByLabel(/^At most/);
+  await open();
+  await row.getByRole('button', { name: 'Grant' }).click();
+  await row.locator('button.perm-scope-twisty').click();
+  await limit.fill('two');
+  await editor.getByRole('button', { name: 'Save' }).click();
+  await expect(editor).toContainText('must be a whole number from 1');
+  await limit.fill('2');
+  await expect(row).toContainText('at most 2');
+  await editor.getByRole('button', { name: 'Save' }).click();
+  await expect(editor).toHaveCount(0);
+  await page.locator('.chat-members .chat-close').click();
+  await page.reload();
+  await open();
+  await expect(row).toContainText('at most 2');
+  await row.getByRole('button', { name: 'Default' }).click();
+  await editor.getByRole('button', { name: 'Save' }).click();
+  await expect(editor).toHaveCount(0);
+  await page.locator('.chat-members .chat-close').click();
+});
