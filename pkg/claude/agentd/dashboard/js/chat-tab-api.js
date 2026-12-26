@@ -59,7 +59,7 @@ export function createChatAPI({ fetchImpl } = {}) {
     },
     // refs says what ids are, { id: thing }, and findRefs which tasks and threads have these words.
     refs: async (ids) => (await get('refs', { ids: ids.join(',') })).refs || {},
-    findRefs: async (words, limit = 8) => (await get('refs', { find: words, limit })).things || [],
+    findRefs: async (words, kind = '') => (await get('refs', { find: words, ...(kind ? { kind, limit: 20 } : { limit: 8 }) })).things || [],
     // mute takes { channel }, { thread } or { group }, with { for } or { until }, or neither.
     mute: (what) => send('POST', 'mutes', what),
     unmute: (what) => requestJSON(url('mutes', what), { method: 'DELETE', fetchImpl }),

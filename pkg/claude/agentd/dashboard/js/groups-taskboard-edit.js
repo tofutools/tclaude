@@ -36,6 +36,7 @@ import { DepsPicker } from './groups-taskboard-deps.js';
 import { writeClipboard } from './insecure-origin.js';
 import { operatorOptionLabel } from './groups-taskboard-new.js';
 import { refKey, refsOf } from './groups-taskboard-card.js';
+import { TaskThreads } from './task-threads.js';
 import { MAX_REFS, RefsField, draftRefs, multiRefs } from './groups-taskboard-refs-field.js';
 
 export { MAX_REFS, RefsField, draftRefs, multiRefs };
@@ -334,6 +335,7 @@ export function EditTaskDialog({ group, entry, task, api, canAssign = false, can
   // snapshot, not with the live row.
   const [opened, setOpened] = useState(task);
   const base = brief.state === 'ready' ? { ...opened, body: brief.body } : opened;
+  const [threads, setThreads] = useState(task.threads || []);
   const start = draftOf(base);
   const [draft, setDraft] = useState(start);
   useEffect(() => {
@@ -346,6 +348,7 @@ export function EditTaskDialog({ group, entry, task, api, canAssign = false, can
       if (!live) return;
       const body = full?.body || '';
       setBrief({ state: 'ready', body });
+      setThreads(full?.threads || []);
       setDraft((current) => ({ ...current, body }));
     }).catch(() => { if (live) setBrief({ state: 'failed', body: '' }); });
     return () => { live = false; };
@@ -460,6 +463,7 @@ export function EditTaskDialog({ group, entry, task, api, canAssign = false, can
       brief.state === 'failed' ? 'the brief could not be read, so Save leaves it as it is' : null)}
     ${row('Refs', html`<${RefsField} task=${base} draft=${draft} busy=${busy} looked=${looked}
       onChange=${(refs) => set('refs')(refs)} onNewRef=${set('newRef')} />`, refsHint(base, draft))}
+    ${threads.length > 0 && row('Chat', html`<${TaskThreads} threads=${threads} onOpen=${() => { if (dirty) shellToast('Save your changes first, or cancel them.', true); return !dirty; }} />`)}
     ${epic && row('Progress', html`<span class="tb-epic-progress-row"><${EpicProgress} epic=${task} large=${true} />
       <span class="tb-epic-counts">${progressParts(task.progress).join(' · ')}</span></span>`)}
     ${epic && row('Tasks', html`<${EpicChildren} epic=${task} api=${api} group=${group.name} tasks=${entry?.tasks || []} nameOf=${nameOf}

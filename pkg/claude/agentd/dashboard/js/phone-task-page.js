@@ -30,6 +30,7 @@ import { ChangeItem, QuestionItem, TaskIdLine, TaskMetaLine, historyEntries } fr
 import { TaskAfter, TaskEpic, TaskRefs, TaskRun } from './phone-task-links.js';
 import { CommentBody, CommentHead, FilesSection, PeopleSection, PersonName, TaskBrief } from './phone-task-parts.js';
 import { PROSE } from './phone-prose.js';
+import { TaskThreads } from './task-threads.js';
 
 const html = htm.bind(h);
 
@@ -160,6 +161,7 @@ export function TaskPage({ id, group, source, state, api, actions = null, onClos
     <//>
 
     <${TaskRefs} task=${task} />
+    ${read.task?.threads?.length > 0 && html`<${Section} title="Chat" count=${read.task.threads.length}><${Card} class="phone-rows-card"><${TaskThreads} threads=${read.task.threads} linkClass="phone-row" /><//><//>`}
     <${TaskEpic} task=${task} entry=${entry} full=${read.task} failed=${read.failed} onOpen=${onOpenTask} />
     <${TaskAfter} task=${task} entry=${entry} onOpen=${onOpenTask} />
 
