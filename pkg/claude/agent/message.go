@@ -51,6 +51,7 @@ type messageParams struct {
 	Pick      string   `long:"pick" optional:"true" help:"With --thread, when its question asks you and gives options: the number of the one you pick, from 1 (several with commas if it allows that). A text besides is optional"`
 	DryRun    bool     `long:"dry-run" help:"With a chat channel: post nothing, and say whom it would tell"`
 	JSON      bool     `long:"json" help:"With a chat channel: print the answer as JSON, with the post's id and its link in the dashboard"`
+	Absent    string   `long:"absent" optional:"true" help:"With a chat channel: what to do for each agent that the post names and that is not in the channel: 'add' it, 'invite' it, or 'dm' to send it the text as a direct message"`
 
 	// Cobra's Changed state distinguishes an omitted recipient flag from an
 	// explicitly empty one. Boa binds values into the public fields above;
@@ -130,7 +131,7 @@ func runMessage(p *messageParams, stdout, stderr io.Writer, stdin io.Reader) int
 	}
 	if !isChatTarget(p.Target) {
 		for flag, set := range map[string]bool{"--key": p.Key != "", "--thread": p.Thread != "", "--ask": p.Ask != "", "--done": p.Done, "--dry-run": p.DryRun, "--json": p.JSON,
-			"--option": len(p.Option) > 0, "--multi": p.Multi, "--recommend": p.Recommend != 0, "--pick": p.Pick != ""} {
+			"--option": len(p.Option) > 0, "--multi": p.Multi, "--recommend": p.Recommend != 0, "--pick": p.Pick != "", "--absent": p.Absent != ""} {
 			if set {
 				fmt.Fprintf(stderr, "Error: %s is only valid with a chat channel (ch:name)\n", flag)
 				return rcInvalidArg
@@ -158,7 +159,7 @@ func runMessage(p *messageParams, stdout, stderr io.Writer, stdin io.Reader) int
 		if rc, handled := runMessageChat(p, body, stdout, stderr); handled {
 			return rc
 		}
-		if p.chatOnly || p.DryRun || p.JSON {
+		if p.chatOnly || p.DryRun || p.JSON || p.Absent != "" {
 			return chatOffError(stderr)
 		}
 		if filesOnly {

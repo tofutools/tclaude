@@ -112,6 +112,8 @@ func runReplyDaemon(id int64, subject, body string, atts []proto.AttachmentPaylo
 	}
 	if json.Unmarshal(raw, &post) == nil && post.Chat {
 		fmt.Fprintf(stdout, "Answered in %s: #%d (%s).\n", post.where(), post.Seq, post.ID)
+		post.printNames(stdout)
+		post.printAbsent(stdout, "")
 		post.printOffline(stdout)
 		post.printLink(stdout)
 		return rcOK

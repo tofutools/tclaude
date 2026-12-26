@@ -19,7 +19,8 @@ func chatPostCmd() *cobra.Command {
 		Use:   "post",
 		Short: "Post in a channel (ch:…) or write a direct message (dm:…)",
 		Long: "Does what `tclaude agent message` does with a channel, a direct message (dm:ann, dm:operator) or, with --thread, an answer " +
-			"in a post's thread. --dry-run posts nothing and says whom it would tell.",
+			"in a post's thread. --dry-run posts nothing and says whom it would tell. An agent that the post names and that is not in the " +
+			"channel is not told: the command says so, and --absent add, invite or dm does something about it at once.",
 	}, func(p *messageParams, stdout, stderr io.Writer, stdin io.Reader) int {
 		if err := normalizeMessageTarget(p); err != nil {
 			fmt.Fprintf(stderr, "Error: %v\n", err)
@@ -97,6 +98,7 @@ func chatDryRun(p *messageParams, payload map[string]any, stdout, stderr io.Writ
 		fmt.Fprintln(stdout, "  no agent; whoever reads the channel finds it there")
 	}
 	out.printNames(stdout)
+	out.printAbsent(stdout, p.Absent)
 	return rcOK, true
 }
 

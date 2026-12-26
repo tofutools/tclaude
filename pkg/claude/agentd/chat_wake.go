@@ -181,11 +181,17 @@ func handleChatWakes(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	}
 	var named []chatParticipant
 	var unresolved []string
+	var absent []chatAbsentJSON
 	if strings.TrimSpace(body.Body) != "" && c.ID != "" {
-		if named, unresolved, err = chatMentions(r, by, body.Body, true, c, nil); err != nil {
+		names, err := chatMentions(r, by, body.Body, true, c, nil)
+		if err == nil {
+			absent, err = chatAbsentViews(by, c, names.absent)
+		}
+		if err != nil {
 			writeChatError(w, err)
 			return
 		}
+		named, unresolved = names.named, names.unresolved
 	}
 	var ask chatParticipant
 	if body.Ask != "" && c.ID != "" {
@@ -209,6 +215,9 @@ func handleChatWakes(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	out := map[string]any{"wakes": chatWakeViews(wakes), "address": view.Address, "channel_name": view.Name, "kind": view.Kind, "mentioned": named}
 	if len(unresolved) > 0 {
 		out["unresolved"] = unresolved
+	}
+	if len(absent) > 0 {
+		out["absent"] = absent
 	}
 	writeJSON(w, http.StatusOK, out)
 }

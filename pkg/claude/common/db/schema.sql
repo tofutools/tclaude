@@ -3099,7 +3099,7 @@ CREATE TABLE chat_invitations (
 	invited_by  TEXT NOT NULL,
 	invited_at  INTEGER NOT NULL,
 	-- Invited from outside the channel's group.
-	guest       INTEGER NOT NULL DEFAULT 0,
+	guest       INTEGER NOT NULL DEFAULT 0, posts TEXT NOT NULL DEFAULT '',
 	PRIMARY KEY(channel_id, participant)
 ) STRICT, WITHOUT ROWID;
 
