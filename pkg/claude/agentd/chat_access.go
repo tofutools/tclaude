@@ -6,8 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"golang.org/x/text/unicode/norm"
-
+	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
@@ -249,7 +248,7 @@ func chatNoChannel(ref string) error {
 }
 
 // chatFold is the form in which channel and group names are compared.
-func chatFold(name string) string { return norm.NFC.String(strings.ToLower(name)) }
+func chatFold(name string) string { return agent.ChatFold(name) }
 
 // chatAddress is the address that means this channel and no other: its id once
 // it is archived or its group deleted, as another can have the name by now.

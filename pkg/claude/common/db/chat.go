@@ -581,8 +581,8 @@ func chatChangedTx(tx *sql.Tx, c *ChatChannel) (int64, error) {
 }
 
 // EditChatPost changes a post's text and whom it names; names says what those
-// are called now.
-func EditChatPost(id, body string, mentions []string, names map[string]string) (*ChatPost, error) {
+// are called now, and links which channels it names.
+func EditChatPost(id, body string, mentions []string, names map[string]string, links ...ChatLink) (*ChatPost, error) {
 	var out *ChatPost
 	err := withChatTx(func(tx *sql.Tx, now time.Time) error {
 		p, c, err := chatPostToChangeTx(tx, id)
@@ -634,6 +634,9 @@ func EditChatPost(id, body string, mentions []string, names map[string]string) (
 		if err := setChatMentionsTx(tx, p, mentions, names); err != nil {
 			return err
 		}
+		if err := setChatLinksTx(tx, p.ID, links); err != nil {
+			return err
+		}
 		out, err = getChatPost(tx, id)
 		return err
 	})
@@ -664,6 +667,9 @@ func DeleteChatPost(id, by string) (*ChatPost, error) {
 			return err
 		}
 		if err := setChatMentionsTx(tx, p, nil, nil); err != nil {
+			return err
+		}
+		if err := setChatLinksTx(tx, p.ID, nil); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(`DELETE FROM chat_post_files WHERE post_id = ?`, id); err != nil {
@@ -859,6 +865,8 @@ type NewChatPost struct {
 	Mentions []string
 	// Names says what those it names and asks are called now, by participant.
 	Names map[string]string
+	// Links are the channels that it names.
+	Links []ChatLink
 	// WaitsFor asks a participant: the thread then waits for them until they
 	// post in it.
 	WaitsFor string
@@ -1053,6 +1061,9 @@ func addChatPostTx(tx *sql.Tx, now time.Time, in NewChatPost) (post *ChatPost, c
 		named = append([]string{in.WaitsFor}, named...)
 	}
 	if err := setChatMentionsTx(tx, post, named, in.Names); err != nil {
+		return post, created, err
+	}
+	if err := setChatLinksTx(tx, id, in.Links); err != nil {
 		return post, created, err
 	}
 	if err := chatFollowAgainTx(tx, c.ID, post.Thread(), append([]string{in.Author}, named...)...); err != nil {

@@ -179,25 +179,10 @@ func chatCanRead(id string, c *db.ChatChannel) bool {
 
 var chatAgentIDPattern = regexp.MustCompile(`^agt_[a-z0-9]+`)
 
-// chatNameEnds reports whether a name can end in front of rest: "@ann-b" and
-// "@ann.example" name no Ann, "@ann." does.
-func chatNameEnds(rest string) bool {
-	word := func(r rune) bool { return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r) }
-	r, n := utf8.DecodeRuneInString(rest)
-	if n == 0 {
-		return true
-	}
-	if r == '-' || r == '.' || r == '/' || r == '@' {
-		next, n := utf8.DecodeRuneInString(rest[n:])
-		return n == 0 || !word(next)
-	}
-	return !word(r)
-}
-
 // find finds the participant at the start of text, which is folded and follows
 // an "@". The longest name wins; with several of the same name it is nobody.
 func (n *chatNames) find(text string) (who chatParticipant, length int) {
-	if m := chatAgentIDPattern.FindString(text); m != "" && chatNameEnds(text[len(m):]) {
+	if m := chatAgentIDPattern.FindString(text); m != "" && agent.ChatNameEnds(text[len(m):]) {
 		if n.canRead(m) {
 			return chatParticipant{ID: m, Name: chatParticipantName(m)}, len(m)
 		}
@@ -205,7 +190,7 @@ func (n *chatNames) find(text string) (who chatParticipant, length int) {
 	}
 	for _, p := range n.roster {
 		name := p.folded
-		if len(name) < length || !strings.HasPrefix(text, name) || !chatNameEnds(text[len(name):]) {
+		if len(name) < length || !strings.HasPrefix(text, name) || !agent.ChatNameEnds(text[len(name):]) {
 			continue
 		}
 		switch {
@@ -221,74 +206,7 @@ func (n *chatNames) find(text string) (who chatParticipant, length int) {
 	return who, length
 }
 
-var (
-	chatFencePattern = regexp.MustCompile("^ {0,3}(?:(```+)[^`]*|(~~~+).*)$")
-	chatWordPattern  = regexp.MustCompile(`^[\p{L}][\p{L}\p{N}_-]*`)
-)
-
-// chatPlainText is a post without its code blocks and code spans, in which an
-// "@" names nobody.
-func chatPlainText(body string) string {
-	var out strings.Builder
-	fence := ""
-	for line := range strings.Lines(body) {
-		line = strings.TrimRight(line, "\r\n")
-		if m := chatFencePattern.FindStringSubmatch(line); m != nil {
-			mark := m[1] + m[2]
-			if fence == "" {
-				fence = mark
-			} else if strings.HasPrefix(mark, fence) && strings.HasSuffix(strings.TrimRight(line, " \t"), mark) {
-				fence = ""
-			}
-			out.WriteByte('\n')
-			continue
-		}
-		if fence == "" {
-			out.WriteString(line + "\n")
-		}
-	}
-	text := out.String()
-	out.Reset()
-	// A code span ends with its paragraph.
-	for paragraph := range strings.SplitSeq(text, "\n\n") {
-		writeWithoutCodeSpans(&out, paragraph)
-		out.WriteString("\n\n")
-	}
-	return out.String()
-}
-
-func writeWithoutCodeSpans(out *strings.Builder, text string) {
-	for {
-		start := strings.IndexByte(text, '`')
-		if start < 0 {
-			break
-		}
-		ticks := len(text[start:]) - len(strings.TrimLeft(text[start:], "`"))
-		mark := text[start : start+ticks]
-		end := -1
-		for from := start + ticks; ; {
-			i := strings.Index(text[from:], mark)
-			if i < 0 {
-				break
-			}
-			i += from
-			run := len(text[i:]) - len(strings.TrimLeft(text[i:], "`"))
-			if run == ticks {
-				end = i + ticks
-				break
-			}
-			from = i + run
-		}
-		if end < 0 {
-			out.WriteString(text[:start+ticks])
-			text = text[start+ticks:]
-			continue
-		}
-		out.WriteString(text[:start] + "`")
-		text = text[end:]
-	}
-	out.WriteString(text)
-}
+var chatWordPattern = regexp.MustCompile(`^[\p{L}][\p{L}\p{N}_-]*`)
 
 // resolveChatMentions finds whom a post names. unresolved are the words after
 // an "@" that name nobody here, or more than one. before is newChatNames's.
@@ -310,7 +228,7 @@ func resolveChatMentions(body string, c *db.ChatChannel, before []db.ChatMention
 		names.reads[db.ChatOperator] = chatAlong(c, in) == ""
 	}
 	everyone = sync.OnceValue(everyone)
-	text := chatFold(chatPlainText(body))
+	text := chatFold(agent.ChatWithoutCode(body))
 	prev := ' '
 	for len(text) > 0 {
 		r, n := utf8.DecodeRuneInString(text)
@@ -323,7 +241,7 @@ func resolveChatMentions(body string, c *db.ChatChannel, before []db.ChatMention
 		var who chatParticipant
 		length := 0
 		word := chatWordPattern.FindString(text)
-		if !chatNameEnds(text[len(word):]) {
+		if !agent.ChatNameEnds(text[len(word):]) {
 			word = ""
 		}
 		if word == db.ChatEveryone {

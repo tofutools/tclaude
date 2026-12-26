@@ -142,6 +142,8 @@ type chatPostJSON struct {
 	// the id "channel" for everybody.
 	Mentions []chatParticipant                  `json:"mentions,omitempty"`
 	Files    []*dashboardHumanMessageAttachment `json:"files,omitempty"`
+	// Channels are those it names with "#" that the reader can read.
+	Channels []agent.ChatLink `json:"channels,omitempty"`
 	// Choices are on a question that gives options, Pick on an answer that picks.
 	Choices *chatChoicesJSON `json:"choices,omitempty"`
 	Pick    *chatPickJSON    `json:"pick,omitempty"`
@@ -182,12 +184,16 @@ func chatPostViews(by chatCaller, posts []*db.ChatPost) ([]chatPostJSON, error) 
 	if err != nil {
 		return nil, err
 	}
+	links, err := chatLinkViews(by.ID, posts)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]chatPostJSON, 0, len(posts))
 	for _, p := range posts {
 		view := chatPostJSON{ID: p.ID, ChannelID: p.ChannelID, Seq: p.Seq, Thread: p.RootID, Author: p.Author, AuthorName: p.AuthorName,
 			Body: p.Body, Source: p.Source, CreatedAt: rfc3339(p.CreatedAt), EditedAt: rfc3339(p.EditedAt),
 			DeletedAt: rfc3339(p.DeletedAt), Version: p.Version, Mentions: chatMentionViews(mentions[p.ID]),
-			Files: chatFileViews(files[p.ID])}
+			Files: chatFileViews(files[p.ID]), Channels: links[p.ID]}
 		view.AuthorName = chatShownAuthor(p)
 		view.Title, view.Earlier, view.Cut = p.Title, p.Mail.Earlier, p.Mail.Cut
 		for _, id := range p.Mail.AlsoTo {

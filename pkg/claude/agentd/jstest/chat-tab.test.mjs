@@ -984,3 +984,47 @@ test('the agent\'s card has the whole ⚙ menu of Groups, with the groups it can
   assert.deepEqual(did, [['permissions', 'conv-a']]);
   await mounted.unmount();
 });
+
+test('# offers channels, and a whole name does not take the Enter that sends', async (t) => {
+  const sent = [];
+  const plans = { id: 'ch_9', address: 'ch:ops/plans', kind: 'topic', group: 'ops', name: 'plans', private: true };
+  const { harness, root, settle, mounted } = await setup(t, { actions: { takesFiles: false, everything: async () => [plans], retired: async () => [], send: async (draft) => { sent.push(draft.body); } } });
+  const box = root.querySelector('.chat-channel-pane .chat-composer textarea');
+  const rows = () => [...root.querySelectorAll('.chat-names li')].map((li) => li.textContent.replace(/\s+/g, ' ').trim());
+  await type(harness, box, 'see #');
+  await settle();
+  assert.equal(root.querySelector('.chat-names').getAttribute('aria-label'), 'Channels');
+  assert.equal(rows().length, 3);
+  await type(harness, box, 'see #pl');
+  assert.match(rows().join(), /^🔒 ?plans ?ops$/);
+  await press(harness, box, 'Enter');
+  assert.equal(box.value, 'see #ops/plans ');
+  assert.equal(rows().length, 0);
+  await type(harness, box, 'ask @bob');
+  assert.equal(rows().length, 1);
+  await press(harness, box, 'Enter');
+  await settle();
+  assert.deepEqual(sent, ['ask @bob']);
+  await mounted.unmount();
+});
+
+test('a channel in a post is a link with its name of now, and opens in the chat', async (t) => {
+  const { harness, listed, state, said, settle, root, mounted } = await setup(t);
+  const link = { text: 'old-bugs', id: 'ch_2', name: 'bugs', group: 'web', kind: 'topic' };
+  const { ChannelNames } = await harness.importDashboardModule('js/chat-tab-names.js');
+  const own = await harness.mount(harness.html`<p><${ChannelNames} text="see #old-bugs, not #fff" channels=${[link]} /></p><p><${ChannelNames} text="#old-bugs" channels=${[link]} row /></p>`);
+  const [post, row] = own.container.querySelectorAll('p');
+  assert.equal(post.textContent, 'see #bugs, not #fff');
+  assert.equal(post.querySelector('a').getAttribute('href'), '/chat/ch_2');
+  assert.equal(row.querySelector('a'), null, 'a row is a link itself');
+  await own.unmount();
+  assert.ok(listed && state);
+  const at = root.querySelector('.chat-post');
+  const a = harness.document.createElement('a');
+  a.dataset.chatChannel = 'ch_2';
+  at.append(a);
+  await harness.act(() => a.dispatchEvent(new harness.window.Event('click', { bubbles: true, cancelable: true })));
+  await settle();
+  assert.equal(said.at(-1)[0].selection, 'ch_2');
+  await mounted.unmount();
+});
