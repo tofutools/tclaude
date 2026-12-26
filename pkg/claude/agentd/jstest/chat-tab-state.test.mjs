@@ -513,6 +513,14 @@ test('a page that nobody is at marks nothing as read, for the other pages too, u
   move();
   await settled();
   assert.ok(told.includes(answer.id));
+  // Its first post is marked unread: reading the thread, which has it at the top, waits too.
+  chat.api.read = async () => {};
+  await state.unread(root);
+  chat.api.read = read;
+  const later = await news('a', root.id);
+  move();
+  await settled();
+  assert.ok(!told.includes(later.id));
 });
 
 test('new answers in a thread have a line of their own, and a channel is read with all its threads', async (t) => {
