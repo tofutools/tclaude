@@ -243,6 +243,33 @@ at most and says how many are left.
 
 `tclaude agent inbox ls` takes `--before`, `--after`, `--since` and `--until` too.
 
+### Filter
+
+`history` shows only some of a channel's threads with these, all at once if wanted:
+
+| Flag | What it leaves |
+|---|---|
+| `--grep "words"` | threads with all the words in one post, the first or an answer, by the rules of the [search](#search) |
+| `--by ann` | threads that somebody wrote in: a name, an agent id, `operator` or `me` |
+| `--files` | threads with a file |
+| `--since T`, `--until T` | with another of these flags: threads with a post from that time |
+| `--open` | threads that are not done |
+| `--for-me` | threads that name you, or wait for you to answer or to confirm; `@channel` is not meant |
+
+Words, author, files and times are about one post: `--by ann --grep button` is what Ann wrote
+about a button. A post that is there because of an answer says which one. What tclaude writes
+itself is left out. It looks through the whole channel, however old, and also works in a
+direct message. Reading so does not mark the channel as read.
+
+`GET /v1/chat/history` takes `q`, `by`, `files=1`, `from_time` and `to_time`, `open=1`,
+`for_me=1`, and `new_after=<number>` for threads where somebody else wrote after that post;
+`for_me` and `new_after` together leave what fits one of them. The answer has `filter`: how
+many posts `matched` of the `total`, and for the operator `hidden_new`, how many unread posts
+and answers are in threads that do not fit, with `hidden_new_from`, the number of the first.
+`read_to` with a post of the operator's says up to which number the channel was shown, so that
+writing does not mark what a filter hides as read. A post has `found` with the answer
+that fits. With `changed_after`, `gone` has the ids of the changed posts that do not fit now.
+
 A program that follows a channel asks the daemon for
 `GET /v1/chat/history?channel=…&changed_after=<version>`: the posts that are new,
 edited or deleted, or whose thread changed, since the channel had that version. It
@@ -467,7 +494,7 @@ one line in its channel.
 
 ```bash
 tclaude agent chat done po_7be0c1d2a3f4 --propose "Moved the button, see #12."
-tclaude agent chat confirm po_7be0c1d2a3f4                       # closes the thread
+tclaude agent chat confirm po_7be0c1d2a3f4                       # marks it done
 tclaude agent chat reopen po_7be0c1d2a3f4 "Not on the phone."    # not yet
 ```
 

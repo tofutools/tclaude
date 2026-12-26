@@ -23,6 +23,8 @@ type chatAsk struct {
 	changedAfter int64
 	// maxChars ends the page before its texts get longer together, 0 for no limit.
 	maxChars int
+	// filter has only the posts that fit it, nil for all.
+	filter *chatFiltered
 }
 
 // chatAskOf reads the request. rootID is the thread, "" for the channel's own posts.
@@ -131,6 +133,9 @@ type chatPageFound struct {
 // chatFind reads the page that ask describes.
 func chatFind(by chatCaller, ask chatAsk, c *db.ChatChannel, rootID string) (out chatPageFound, err error) {
 	list := func(p db.ChatPostPage) ([]*db.ChatPost, error) {
+		if ask.filter != nil {
+			return ask.filter.fit.Posts(p)
+		}
 		p.Notices = ask.Notices
 		if rootID != "" {
 			return db.ListChatReplies(rootID, p)
@@ -238,14 +243,21 @@ func chatPageAnswer(w http.ResponseWriter, r *http.Request, by chatCaller, c *db
 		writeChatError(w, err)
 		return
 	}
+	if ask.filter, err = chatFilterOf(r, by, c, rootID); err != nil {
+		writeChatError(w, err)
+		return
+	}
 	var found chatPageFound
 	if ask.changes {
-		posts, next, more, err := db.ListChatChanges(c, rootID, ask.changedAfter, ask.Limit)
+		posts, next, more, err := db.ListChatChanges(c, rootID, ask.changedAfter, ask.Limit, ask.filter != nil)
 		if err != nil {
 			writeChatError(w, err)
 			return
 		}
 		out["next_changed_after"], found.more = next, more
+		if ask.filter != nil {
+			posts, out["gone"] = ask.filter.changes(posts)
+		}
 		if found.posts, err = chatPostViews(by, posts); err != nil {
 			writeChatError(w, err)
 			return
@@ -288,6 +300,16 @@ func chatPageAnswer(w http.ResponseWriter, r *http.Request, by chatCaller, c *db
 	if err != nil {
 		writeChatError(w, err)
 		return
+	}
+	if ask.filter != nil {
+		if err := ask.filter.addFound(found.posts); err != nil {
+			writeChatError(w, err)
+			return
+		}
+		if out["filter"], err = ask.filter.view(by, c, view.ReadSeq); err != nil {
+			writeChatError(w, err)
+			return
+		}
 	}
 	out["channel"], out[name] = view, found.posts
 	if !ask.hasAround {

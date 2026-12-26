@@ -510,7 +510,7 @@ func TestChatChanges(t *testing.T) {
 		t.Helper()
 		c, err := GetChatChannel(main.ID)
 		require.NoError(t, err)
-		posts, next, more, err := ListChatChanges(c, root, after, limit)
+		posts, next, more, err := ListChatChanges(c, root, after, limit, false)
 		require.NoError(t, err)
 		return bodies(posts), next, more
 	}
@@ -556,7 +556,7 @@ func TestChatChanges(t *testing.T) {
 	old, err := GetChatChannel(main.ID)
 	require.NoError(t, err)
 	post(t, main.ID, "", "agt_1", "late")
-	posts, next, more, err := ListChatChanges(old, "", at, 50)
+	posts, next, more, err := ListChatChanges(old, "", at, 50, false)
 	require.NoError(t, err)
 	assert.Empty(t, posts, "what came after the channel was read waits for the next call")
 	assert.False(t, more)
