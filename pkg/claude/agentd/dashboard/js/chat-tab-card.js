@@ -44,12 +44,14 @@ const markedAt = (element) => {
   return !selection.rangeCount || selection.getRangeAt(0).intersectsNode(element);
 };
 
+// under is the place below an element, for placeFor.
+export const under = (element) => { const box = element.getBoundingClientRect(); return { x: box.left, y: box.bottom + 4, above: box.top - 4 }; };
+
 // cardEvents are the handlers for what holds all of the chat. open(element, { x, y }) says
 // whether there is a card. Text that was marked before the press keeps the browser's own
 // menu; a Mac marks the word under the pointer with the right-click itself.
 export function cardEvents(open) {
   const clicked = (event) => event.target.closest?.('[data-card-click]');
-  const under = (element) => { const box = element.getBoundingClientRect(); return { x: box.left, y: box.bottom + 4, above: box.top - 4 }; };
   let before = null;
   return {
     onPointerDown: (event) => { before = markedAt(event.target); },
@@ -144,6 +146,13 @@ export function channelCardItems({ channel, open, snapshot, actions, onOpen, onT
 
 const EDGE = 8;
 
+// placeFor is where a popover goes: below `at`, or above it, or as far down as it fits.
+export function placeFor({ offsetWidth: width, offsetHeight: height }, at) {
+  const { innerWidth, innerHeight } = globalThis;
+  const top = at.y + height <= innerHeight - EDGE ? at.y : at.above - height >= EDGE ? at.above - height : Math.max(EDGE, innerHeight - EDGE - height);
+  return { left: Math.max(EDGE, Math.min(at.x, innerWidth - EDGE - width)), top };
+}
+
 // gearOf is what Groups' ⚙ menu is told of an agent: the row of the channel's group when it
 // is in that, else of its only group. In several, it can be made an owner of each.
 export function gearOf(snapshot, id, channelGroup = '') {
@@ -187,12 +196,7 @@ function CardBody({ of, at, from, snapshot, boxes, actions, current, onClose, on
   const root = useRef(null);
   const [place, setPlace] = useState(null);
   const [had] = useState(() => globalThis.document.activeElement);
-  useLayoutEffect(() => {
-    const { offsetWidth: width, offsetHeight: height } = root.current;
-    const { innerWidth, innerHeight } = globalThis;
-    const top = at.y + height <= innerHeight - EDGE ? at.y : at.above - height >= EDGE ? at.above - height : Math.max(EDGE, innerHeight - EDGE - height);
-    setPlace({ left: Math.max(EDGE, Math.min(at.x, innerWidth - EDGE - width)), top });
-  }, []);
+  useLayoutEffect(() => { setPlace(placeFor(root.current, at)); }, []);
   // Not before it is placed: what is hidden takes no focus.
   useEffect(() => { if (place) root.current.focus({ preventScroll: true }); }, [!!place]);
   const interactions = useGroupsInteractions();

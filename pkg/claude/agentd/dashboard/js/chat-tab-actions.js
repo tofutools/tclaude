@@ -90,6 +90,10 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
       // A refusal means too that something changed.
       try { return await api.pick(what); } finally { void state.refresh(); }
     },
+    async react(id, emoji, on) {
+      // A refusal means too that something changed.
+      try { state.take(await api.react(id, emoji, on)); } finally { void state.refresh(); }
+    },
     async edit(post, body) {
       const answer = await api.edit(post.id, body);
       said(answer);

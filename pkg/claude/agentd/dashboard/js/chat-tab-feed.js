@@ -7,11 +7,13 @@
 // one, and `newer` is true until it has reached the newest.
 
 import { signal } from '@preact/signals';
-import { takePosts } from './chat-tab-model.js';
+import { newest, takePosts } from './chat-tab-model.js';
 
 // createFeed reads with read({ before } | { after } | { around } | { since } |
 // { changedAfter } | {}), which answers { channel, posts, more, older, newer,
 // next_changed_after, first }. at is the number of the post to open at.
+const newerOf = (a, b) => (a && b && a.id === b.id && newest(a) > newest(b) ? a : b);
+
 export function createFeed(read, { at = 0 } = {}) {
   const view = signal({ phase: 'loading', error: null, channel: null, first: null, posts: [], older: false, loadingOlder: false, newer: false, loadingNewer: false });
   let version = -1; // everything up to this version of the channel is taken in
@@ -113,6 +115,12 @@ export function createFeed(read, { at = 0 } = {}) {
 
   return {
     view,
+    // take shows a newer reading of a post that is loaded.
+    take(post) {
+      const { posts, first } = view.peek();
+      if (first?.id === post.id) set({ first: newerOf(first, post) });
+      else if (posts.some(({ id }) => id === post.id)) set({ posts: takePosts(posts, [post]) });
+    },
     sync,
     // reread reads once more, for what raises no version: whether the operator is
     // in the channel.

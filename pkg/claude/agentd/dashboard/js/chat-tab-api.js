@@ -80,6 +80,8 @@ export function createChatAPI({ fetchImpl } = {}) {
     search: (params, signal) => get('search', params, { signal }),
     // pick answers a question with options by their numbers, from 1.
     pick: ({ keepalive, ...pick }) => requestJSON('/v1/chat/posts', { method: 'POST', body: pick, keepalive, fetchImpl }),
+    // react adds the operator's reaction or takes it back, and answers the post as it is then.
+    react: async (post, emoji, on) => (await (on ? send('POST', 'reactions', { post, emoji }) : requestJSON(url('reactions', { post, emoji }), { method: 'DELETE', fetchImpl }))).post,
     // mailboxes is how much waits for the agents, or for one in detail.
     mailboxes: (agent = '') => get('mailboxes', agent ? { agent } : {}),
     // wakes tells whom such a post would reach, and stores nothing.
