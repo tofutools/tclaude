@@ -155,3 +155,8 @@
 :root[data-layout="phone"] .phone-chat-card .chat-card-rows { grid-template-columns: 82px minmax(0, 1fr); gap: 7px 10px; }
 :root[data-layout="phone"] .phone-chat-card .chat-card-more { min-height: var(--phone-tap); }
 :root[data-layout="phone"] .phone-chat-card .phone-btns { margin-top: 8px; }
+
+/* A file that a post names: its name and path in one line, the size and Play under it. */
+:root[data-layout="phone"] .phone-chat .chat-links .file-link { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+:root[data-layout="phone"] .phone-chat .chat-links .file-link-name { display: flex; align-items: baseline; gap: 8px; flex: 0 0 100%; min-width: 0; }
+:root[data-layout="phone"] .phone-chat .chat-links .file-link-path { flex: 1 1 4em; min-width: 4em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -1,5 +1,6 @@
 // chat-tab-files.js -- the files of a post: pictures as pictures, the rest by
-// name, opened in the Messages tab's viewer (attachment-viewer.js).
+// name, opened in the Messages tab's viewer (attachment-viewer.js). And the links to files
+// that the text names and that stay where they are.
 
 import { h } from 'preact';
 import { useState } from 'preact/hooks';
@@ -7,6 +8,7 @@ import htm from 'htm';
 import { formatAttachmentSize } from './attachment-files.js';
 import { messageFileSource } from './attachment-source.js';
 import { AttachmentViewer, viewerKind } from './attachment-viewer.js';
+import { FileLink, ownFileLinks } from './message-text.js';
 import { Button } from './ui-components.js';
 
 const html = htm.bind(h);
@@ -32,4 +34,13 @@ export function PostFiles({ post }) {
     ${viewing && html`<${AttachmentViewer} source=${messageFileSource(`chat-${post.id}`)} attachment=${viewing} attachments=${files}
       surface="chat" onClose=${() => setViewing(null)} />`}
   </div>`;
+}
+
+// PostLinks are the files on tclaude's machine that the post names and that its author
+// showed it can read (the daemon's to say), each once. They stand under the post: in its
+// text, which is Markdown, their places would be others.
+export function PostLinks({ post }) {
+  const links = ownFileLinks(post.file_links).filter(({ path }, at, all) => all.findIndex((one) => one.path === path) === at);
+  if (!links.length) return null;
+  return html`<div class="chat-links">${links.map((link) => html`<div key=${link.path}><${FileLink} link=${link} written=${link.filename} /></div>`)}</div>`;
 }
