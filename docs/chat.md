@@ -176,12 +176,13 @@ A grant can carry its own number, which takes the place of that one, also when i
 
 ```bash
 tclaude agent permissions grant ann chat.channels.create --limit 10
-tclaude agent permissions grant ann chat.channels.create --scope group=web --scope max=10
+tclaude agent permissions grant bob chat.channels.create --scope group=web --scope max=10
 ```
 
-The highest number of the grants that fit the group counts, and a grant without one sets no
-limit. In a group's grant it is a number for each agent, not one that they share. Nobody can
-hand on a higher number than their own. The 20 channels of a group hold for everybody.
+As with every permission, an agent's own grant goes before those of its groups. When several
+of the same kind fit, the highest number counts, and one without a number sets no limit. In a
+group's grant it is a number for each agent, not one that they share. An agent whose grant has
+a number cannot hand on a higher one. The 20 channels of a group hold for everybody.
 
 ## Direct messages
 

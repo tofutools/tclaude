@@ -3,6 +3,7 @@ package agentd
 import (
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 
@@ -218,7 +219,16 @@ func granterScopesForSlug(src permSources, cfg *config.Config, ownerTier ownerIm
 		if entry.Unrestricted {
 			return nil, false
 		}
-		scopes = append(scopes, entry.Scopes...)
+		// A number in the granter's own grant takes the place of what ownership gives in
+		// the same group (chatOwnLimit), which has none.
+		explicit := scopes
+		for _, owned := range entry.Scopes {
+			if !slices.ContainsFunc(explicit, func(own PermissionScope) bool {
+				return len(own[ScopeDimMax]) > 0 && (len(own[ScopeDimGroup]) == 0 || slices.Contains(own[ScopeDimGroup], owned[ScopeDimGroup][0]))
+			}) {
+				scopes = append(scopes, owned)
+			}
+		}
 	}
 	return scopes, true
 }

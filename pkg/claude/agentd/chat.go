@@ -255,6 +255,8 @@ func writeChatError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusConflict, "picked_meanwhile", err.Error())
 	case errors.Is(err, db.ErrChatKeyConflict):
 		writeError(w, http.StatusConflict, "key_conflict", err.Error())
+	case errors.Is(err, db.ErrChatNotInvited):
+		writeError(w, http.StatusNotFound, "not_found", err.Error())
 	case errors.Is(err, db.ErrChatChannelNotFound), errors.Is(err, db.ErrChatPostNotFound):
 		writeError(w, http.StatusNotFound, "not_found", err.Error())
 	default:
@@ -446,10 +448,13 @@ func handleChatChannelCreate(w http.ResponseWriter, r *http.Request, by chatCall
 		}
 	}
 	cfg, _ := config.Load()
-	ownLimit, err := chatOwnLimit(r, by, g, cfg)
+	ownLimit, held, err := chatOwnLimit(r, by, g, cfg)
 	if err != nil {
 		writeChatError(w, err)
 		return
+	}
+	if !held {
+		ownLimit = nil // past the gate, so a human allowed this one call
 	}
 	c, err := db.CreateChatChannel(db.NewChatChannel{GroupID: g.ID, Name: body.Name, Descr: body.Descr, Private: body.Private, CreatedBy: by.ID, Guest: !in,
 		Limit: cfg.ChatMaxChannels(), OwnLimit: ownLimit})
@@ -504,7 +509,7 @@ func handleChatChannelEdit(w http.ResponseWriter, r *http.Request, by chatCaller
 		if !*body.Archived && c.CreatedBy == by.ID && c.GroupID != 0 {
 			g, groupErr := db.GetAgentGroupByID(c.GroupID)
 			if groupErr == nil && g != nil {
-				ownLimit, groupErr = chatOwnLimit(r, by, g, cfg)
+				ownLimit, _, groupErr = chatOwnLimit(r, by, g, cfg)
 			}
 			if groupErr != nil {
 				writeChatError(w, groupErr)

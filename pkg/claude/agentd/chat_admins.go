@@ -292,6 +292,11 @@ func handleChatInvitationAnswer(w http.ResponseWriter, r *http.Request, by chatC
 			writeChatError(w, err)
 			return
 		}
+		if i.void != "" {
+			// What it is called by now is not theirs to know.
+			writeJSON(w, http.StatusOK, map[string]any{"channel_id": i.c.ID, "address": i.c.ID, "agent": chatWho(by.ID), "changed": changed})
+			return
+		}
 		writeChatInvited(w, i.c, by.ID, changed)
 		return
 	}
@@ -314,7 +319,8 @@ func handleChatInvitationAnswer(w http.ResponseWriter, r *http.Request, by chatC
 		writeChatMember(w, i.c, by.ID, changed)
 		return
 	}
-	changed, err := db.SetChatMember(i.c.ID, by.ID, i.InvitedBy, true, !in)
+	i.Guest = !in
+	changed, err := db.AcceptChatInvitation(i.ChatInvitation)
 	if err != nil {
 		writeChatError(w, err)
 		return
@@ -415,10 +421,11 @@ func chatTell(id, subject, body string) {
 // chatOwnLimit is how many active channels the agent may have made to make one in the
 // group, nil for no limit. The highest number of the grants that fit the group counts, and
 // one without a number sets none. Who has the right by membership or ownership has the
-// config's number, or what the group's owner scopes say.
-func chatOwnLimit(r *http.Request, by chatCaller, g *db.AgentGroup, cfg *config.Config) (*int, error) {
+// config's number, or what the group's owner scopes say; so has one that does not hold the
+// right at all, which held tells.
+func chatOwnLimit(r *http.Request, by chatCaller, g *db.AgentGroup, cfg *config.Config) (limit *int, held bool, err error) {
 	if by.operator() {
-		return nil, nil
+		return nil, true, nil
 	}
 	here := ActionContext{Group: g.Name, structuralGroup: g.Name}
 	// number is the scope's, 0 for none; fits is whether it covers the group.
@@ -436,7 +443,7 @@ func chatOwnLimit(r *http.Request, by chatCaller, g *db.AgentGroup, cfg *config.
 			continue
 		}
 		if len(tier.ScopeJSON) == 0 {
-			return nil, nil
+			return nil, true, nil
 		}
 		for _, raw := range tier.ScopeJSON {
 			scope, err := permissionScopeForEval(raw)
@@ -444,18 +451,17 @@ func chatOwnLimit(r *http.Request, by chatCaller, g *db.AgentGroup, cfg *config.
 				continue // it is no grant
 			}
 			if n, fits := number(scope); fits && n == 0 {
-				return nil, nil
+				return nil, true, nil
 			} else if fits {
 				most = max(most, n)
 			}
 		}
 	}
 	if most > 0 {
-		return &most, nil
+		return &most, true, nil
 	}
-	held := false
 	if m, err := db.FindMemberInGroup(g.ID, by.Conv); err != nil {
-		return nil, err
+		return nil, false, err
 	} else if m != nil {
 		held, most = true, cfg.ChatMaxChannelsPerAgent()
 	}
@@ -465,10 +471,9 @@ func chatOwnLimit(r *http.Request, by chatCaller, g *db.AgentGroup, cfg *config.
 		}
 	}
 	if !held {
-		// A human allowed this one call.
-		return nil, nil
+		most = cfg.ChatMaxChannelsPerAgent()
 	}
-	return &most, nil
+	return &most, held, nil
 }
 
 // writeChatOwnLimit refuses a channel with those that the caller has made.

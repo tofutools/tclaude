@@ -86,9 +86,7 @@ func SetChatMember(channelID, participant, by string, member, guest bool) (chang
 		if err != nil {
 			return false, err
 		}
-		added, err := chatRowsChanged(tx, `INSERT INTO chat_members (channel_id, participant, added_by, added_at, guest) VALUES (?, ?, ?, ?, ?)
-			ON CONFLICT DO UPDATE SET added_by = excluded.added_by, added_at = excluded.added_at, guest = excluded.guest
-			WHERE guest <> excluded.guest`, c.ID, participant, by, dbTime(now), guest)
+		added, err := addChatMemberTx(tx, c.ID, participant, by, guest, now)
 		return added || invited, err
 	}, &changed)
 	return changed, err

@@ -2,6 +2,7 @@ package db
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -41,7 +42,7 @@ func ChatAdmins(channelID string) (map[string][]string, error) {
 }
 
 // SetChatAdmin makes a participant an admin of the channel, or no longer one, and reports
-// whether that changed anything. That they are in the channel is for the caller to check.
+// whether that changed anything. Only who is in the channel can become one.
 func SetChatAdmin(channelID, participant, by string, admin bool) (changed bool, err error) {
 	err = changeChatMembers(channelID, func(tx *sql.Tx, c *ChatChannel, now time.Time) (bool, error) {
 		if c.Kind != ChatTopic {
@@ -50,10 +51,21 @@ func SetChatAdmin(channelID, participant, by string, admin bool) (changed bool, 
 		if !admin {
 			return chatRowsChanged(tx, `DELETE FROM chat_admins WHERE channel_id = ? AND participant = ?`, c.ID, participant)
 		}
-		return chatRowsChanged(tx, `INSERT INTO chat_admins (channel_id, participant, added_by, added_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+		added, err := chatRowsChanged(tx, `INSERT INTO chat_admins (channel_id, participant, added_by, added_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`,
 			c.ID, participant, by, dbTime(now))
+		if err != nil {
+			return false, err
+		}
+		var in bool
+		if err := tx.QueryRow(`SELECT EXISTS(`+chatAdminSelect+` AND a.channel_id = ? AND a.participant = ?)`, c.ID, participant).Scan(&in); err != nil {
+			return false, err
+		}
+		if !in {
+			return false, chatInvalid("only somebody in the channel can be its admin; add them first")
+		}
+		return added, nil
 	}, &changed)
-	return changed, err
+	return changed && err == nil, err
 }
 
 // ChatInvitation asks an agent into a channel. Whether it still holds is a question of who
@@ -89,6 +101,30 @@ func AddChatInvitation(in ChatInvitation) error {
 		return chatRowsChanged(tx, `INSERT OR REPLACE INTO chat_invitations (channel_id, participant, invited_by, invited_at, guest) VALUES (?, ?, ?, ?, ?)`,
 			c.ID, in.Participant, in.InvitedBy, dbTime(now), in.Guest)
 	}, &changed)
+}
+
+// ErrChatNotInvited: the invitation is gone, taken back meanwhile.
+var ErrChatNotInvited = errors.New("there is no such invitation any more")
+
+// AcceptChatInvitation puts who is invited into the channel, and settles the invitation.
+func AcceptChatInvitation(in ChatInvitation) (changed bool, err error) {
+	err = changeChatMembers(in.ChannelID, func(tx *sql.Tx, c *ChatChannel, now time.Time) (bool, error) {
+		if is, err := chatRowsChanged(tx, `DELETE FROM chat_invitations WHERE channel_id = ? AND participant = ? AND invited_by = ?`, c.ID, in.Participant, in.InvitedBy); err != nil {
+			return false, err
+		} else if !is {
+			return false, ErrChatNotInvited
+		}
+		_, err := addChatMemberTx(tx, c.ID, in.Participant, in.InvitedBy, in.Guest, now)
+		return true, err
+	}, &changed)
+	return changed && err == nil, err
+}
+
+// addChatMemberTx stores a member and reports whether that changed anything.
+func addChatMemberTx(tx *sql.Tx, channelID, participant, by string, guest bool, now time.Time) (bool, error) {
+	return chatRowsChanged(tx, `INSERT INTO chat_members (channel_id, participant, added_by, added_at, guest) VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT DO UPDATE SET added_by = excluded.added_by, added_at = excluded.added_at, guest = excluded.guest
+		WHERE guest <> excluded.guest`, channelID, participant, by, dbTime(now), guest)
 }
 
 // RemoveChatInvitation takes an invitation away and reports whether there was one.

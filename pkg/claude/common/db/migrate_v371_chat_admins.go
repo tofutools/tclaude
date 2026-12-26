@@ -29,7 +29,18 @@ CREATE TABLE chat_invitations (
 	PRIMARY KEY(channel_id, participant)
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX idx_chat_invitations_participant ON chat_invitations(participant);
-INSERT INTO chat_admins (channel_id, participant, added_by, added_at)
+UPDATE schema_version SET version = 371;`); err != nil {
+		return err
+	}
+	// A half-migrated database from long ago can lack them, and has no channels then.
+	for _, table := range []string{"agent_group_members", "agent_group_owners"} {
+		if is, err := txTableExists(tx, table); err != nil {
+			return err
+		} else if !is {
+			return tx.Commit()
+		}
+	}
+	if _, err := tx.Exec(`INSERT INTO chat_admins (channel_id, participant, added_by, added_at)
 	SELECT c.id, c.created_by, c.created_by, c.created_at FROM chat_channels c
 	WHERE c.kind = 'topic' AND c.created_by NOT IN ('', 'operator') AND (
 		EXISTS (SELECT 1 FROM chat_members m WHERE m.channel_id = c.id AND m.participant = c.created_by AND m.guest = 1)
@@ -55,8 +66,7 @@ CREATE TRIGGER chat_owner_left_group AFTER DELETE ON agent_group_owners BEGIN
 		AND NOT EXISTS (SELECT 1 FROM agent_group_members g WHERE g.group_id = OLD.group_id AND g.agent_id = OLD.agent_id)
 		AND NOT EXISTS (SELECT 1 FROM chat_members m WHERE m.channel_id = chat_admins.channel_id AND m.participant = OLD.agent_id AND m.guest = 1);
 	UPDATE chat_channels SET version = version + 1, members_version = members_version + 1 WHERE group_id = OLD.group_id;
-END;
-UPDATE schema_version SET version = 371;`); err != nil {
+END;`); err != nil {
 		return err
 	}
 	return tx.Commit()

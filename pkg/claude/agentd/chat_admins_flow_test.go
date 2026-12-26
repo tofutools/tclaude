@@ -275,6 +275,22 @@ func TestChatOwnLimit(t *testing.T) {
 	code, _ = make(chatAnn, "alpha", "ninth")
 	assert.Equal(t, http.StatusOK, code, "no number, no limit")
 
+	// Another admin opens Ann's channel past her limit. She cannot, also when she has no
+	// right to make channels any more.
+	grant(`{"max":["1"]}`)
+	require.Equal(t, http.StatusOK, h.edit(chatAnn, "ch:alpha/c0", map[string]any{"archived": true}))
+	assert.Equal(t, http.StatusConflict, h.edit(chatAnn, c0, map[string]any{"archived": false}))
+	require.NoError(t, db.SetAgentPermissionOverride(chatAnn, agentd.PermChatChannelsCreate, db.PermEffectDeny, "test"))
+	assert.Equal(t, http.StatusConflict, h.edit(chatAnn, c0, map[string]any{"archived": false}))
+	admin, _ := h.setAdmin("", http.MethodPost, c0, "bob")
+	require.Equal(t, http.StatusConflict, admin, "not while it is archived")
+	require.Equal(t, http.StatusOK, h.edit("", c0, map[string]any{"archived": false}))
+	admin, _ = h.setAdmin("", http.MethodPost, c0, "bob")
+	require.Equal(t, http.StatusOK, admin)
+	require.Equal(t, http.StatusOK, h.edit(chatBob, c0, map[string]any{"archived": true}))
+	assert.Equal(t, http.StatusOK, h.edit(chatBob, c0, map[string]any{"archived": false}))
+	grant("")
+
 	// A lower number counts too, and 0 in the config leaves only who has a grant.
 	require.NoError(t, db.SetAgentPermissionOverrideWithScope(chatBob, agentd.PermChatChannelsCreate, db.PermEffectGrant, `{"max":["1"]}`, "test"))
 	code, _ = make(chatBob, "alpha", "second")
@@ -284,6 +300,23 @@ func TestChatOwnLimit(t *testing.T) {
 	assert.Equal(t, http.StatusConflict, code)
 	code, _ = make(chatAnn, "alpha", "tenth")
 	assert.Equal(t, http.StatusOK, code)
+}
+
+// Scenario: an owner of the group whose own grant says 3 hands on 3 at most, there and to
+// themselves, though ownership has no number.
+func TestChatOwnLimit_IsNotHandedOnHigher(t *testing.T) {
+	h := newChatFlow(t)
+	g, err := db.GetAgentGroupByName("alpha")
+	require.NoError(t, err)
+	require.NoError(t, db.AddAgentGroupOwner(g.ID, chatAnn, "test"))
+	grantScoped(t, h.f, chatAnn, agentd.PermPermissionsGrant, nil)
+	grantScoped(t, h.f, chatAnn, agentd.PermChatChannelsCreate, map[string]any{"group": []string{"alpha"}, "max": []string{"3"}})
+	for scope, code := range map[string]int{`{"group":["alpha"],"max":["3"]}`: http.StatusOK, `{"group":["alpha"],"max":["4"]}`: http.StatusForbidden, `{"group":["alpha"]}`: http.StatusForbidden} {
+		for _, who := range []string{chatBob, chatAnn} {
+			rec := h.call(chatAnn, http.MethodPost, "/v1/permissions/grant", map[string]any{"target": who, "slug": agentd.PermChatChannelsCreate, "scope": json.RawMessage(scope)})
+			assert.Equal(t, code, rec.Code, scope+rec.Body.String())
+		}
+	}
 }
 
 // Scenario: the page reads who is in a channel again when members_version went up, and only
