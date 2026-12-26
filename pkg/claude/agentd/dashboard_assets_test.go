@@ -1014,6 +1014,7 @@ func TestDashboardAssets_FeatureFlagsWired(t *testing.T) {
 		"js/config-form-markup.js": {
 			`id="cfg-processes-refuse-unsigned"`, `processes.refuse_unsigned_imports`,
 			`id="cfg-steward-enabled"`, `steward.disabled`,
+			`id="cfg-feature-chat"`, `features.chat`, `chat.max_channels`, `chat.max_channels_per_agent`,
 			`id="cfg-feature-groups-route-map"`, `features.groups_route_map`,
 			`id="cfg-feature-group-attachments"`, `features.group_attachments`,
 			`id="cfg-feature-terminal-command-palette-shortcut"`,
@@ -1026,6 +1027,7 @@ func TestDashboardAssets_FeatureFlagsWired(t *testing.T) {
 			"#cfg-processes-refuse-unsigned", "processes.refuse_unsigned_imports = true",
 			"#cfg-steward-enabled", "steward.disabled = true",
 			"delete feats.processes", "delete feats.triggers",
+			"#cfg-feature-chat", "feats.chat = true",
 			"#cfg-feature-groups-route-map", "feats.groups_route_map = true",
 			"#cfg-feature-group-attachments", "feats.group_attachments = groupAttachments",
 			"#cfg-feature-terminal-command-palette-shortcut",

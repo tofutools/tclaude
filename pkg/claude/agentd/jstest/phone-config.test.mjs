@@ -43,7 +43,7 @@ test('the list: this phone, the sections a phone edits, and the rest to view', a
   const groups = [...c.querySelectorAll('.phone-section')].map((g) => g.getAttribute('aria-label'));
   assert.deepEqual(groups, ['This phone', 'Settings', 'On the desktop']);
   const titles = (label) => [...c.querySelectorAll(`[aria-label="${label}"] .phone-config-row .phone-config-title`)].map((n) => n.firstChild.textContent);
-  assert.deepEqual(titles('Settings').sort(), ['Notifications', 'Steward', 'Usage & costs']);
+  assert.deepEqual(titles('Settings').sort(), ['Chat', 'Notifications', 'Steward', 'Usage & costs']);
   assert.ok(titles('On the desktop').includes('Daemon & network'));
   assert.equal(row('Daemon').querySelector('.phone-config-tag').textContent, 'view');
   assert.equal(row('Notifications').querySelector('.phone-config-tag'), null);

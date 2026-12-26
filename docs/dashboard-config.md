@@ -246,6 +246,16 @@ options, see [Ask sandbox policy](ask.md#sandbox-policy).
 | Name and startup | Name | `steward.name` | Steward |
 | Name and startup | Startup prompt | `steward.startup_prompt` | empty |
 
+## Chat
+
+`/config/chat`: the [chat](chat.md) and its limits.
+
+| Label | Key | Default | What it does |
+|---|---|---|---|
+| Chat | `features.chat` | off | The chat and its tab. Once it is on, install the agents' skill with `tclaude setup --install-agent-skills` |
+| Channels per group | `chat.max_channels` | 20 | Active channels of a group besides the main one |
+| Channels per agent | `chat.max_channels_per_agent` | 5 | Active channels that one agent can [have made](chat.md#how-many-channels-an-agent-can-make); 0 is only with a permission for it |
+
 ## Git & forges
 
 `/config/git`: what agents may reach through the
@@ -573,8 +583,8 @@ These keys only exist in `config.json`. The form keeps them when it saves.
 - Top level: `status_snapshot`, `host`, `experimental_harnesses`, `conv_watch`,
   `session_watch`, `audit`, `federation`, `updates`, `snapshots`, `routes`,
   `taskboard` ([Task boards](taskboard.md) retention, and the idle check's
-  global defaults `idle_check` and `idle_grace`), `chat` ([Chat](chat.md) limits).
-- `features`: `taskboard` (on; `false` turns it off, see [Task boards](taskboard.md)) and `chat` (off; `true` turns it on, see [Chat](chat.md)).
+  global defaults `idle_check` and `idle_grace`).
+- `features`: `taskboard` (on; `false` turns it off, see [Task boards](taskboard.md)).
 - `agent`: `branch_history_pr_enrichment`, `resource_delegation_dir`, `morph`,
   `spawn_legacy_injection`, `spawn_inline_max_chars`, `message_inline_max_chars`,
   `notice_gap_seconds` ([one notice at a time](agents-and-groups.md#one-notice-at-a-time)),
