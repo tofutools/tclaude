@@ -229,6 +229,7 @@ test('asking somebody, answering in the thread, and marking it done', async ({ p
   const chip = page.locator('.chat-thread-chip').filter({ hasText: 'waiting for checkout-ui' });
   await expect(chip).toBeVisible();
   await chip.click();
+  await expect(field(page, 'thread')).toBeFocused();
   await field(page, 'thread').fill('The darker one is easier to read.');
   await field(page, 'thread').press('Enter');
   await expect(page.locator('.chat-thread-pane .chat-post').filter({ hasText: 'The darker one' })).toBeVisible();

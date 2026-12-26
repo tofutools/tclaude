@@ -111,6 +111,14 @@ export function ThreadPane({ feed, fresh = null, focus = null, along, via = '', 
   const pane = useRef(null);
   const end = useRef(null);
   useEffect(() => { pane.current?.focus({ preventScroll: true }); }, []);
+  // Then the field to reply in gets it, once it is there, unless somebody has gone on to
+  // something else by then. Not on the phone: the keyboard would cover the thread.
+  const ready = phase === 'ready';
+  useEffect(() => {
+    const { activeElement, body } = globalThis.document;
+    if (!ready || writing.phone || (activeElement && activeElement !== body && activeElement !== pane.current)) return;
+    pane.current?.querySelector('.chat-composer textarea')?.focus({ preventScroll: true });
+  }, [ready]);
   return html`<section class="chat-pane chat-thread-pane" aria-label="Thread" tabindex="-1" ref=${pane}>
     <div class="chat-head">
       ${via && html`<${ResultsButton} via=${via} onResults=${onResults} />`}

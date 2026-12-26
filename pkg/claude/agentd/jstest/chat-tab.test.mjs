@@ -1255,6 +1255,23 @@ test('files that a post names and that stay where they are: each once under it, 
   await mounted.unmount();
 });
 
+test('a thread that opens has the cursor in its field, unless one has gone elsewhere', async (t) => {
+  const { harness, settle, state, root, mounted } = await setup(t);
+  const active = () => harness.document.activeElement;
+  await harness.act(() => state.show({ channel: 'ch_1', thread: 'po_2' }));
+  await settle();
+  assert.ok(active() === root.querySelector('.chat-thread-pane .chat-composer textarea'));
+  await harness.act(() => state.show({ channel: 'ch_1' }));
+  await settle();
+  const other = root.querySelector('.chat-channel-pane .chat-composer textarea');
+  const opening = harness.act(() => state.show({ channel: 'ch_1', thread: 'po_2' }));
+  await opening;
+  await harness.act(() => other.focus());
+  await settle();
+  assert.ok(active() === other, 'what somebody types in keeps it');
+  await mounted.unmount();
+});
+
 test('a post whose thread is closed is one line, until it is unfolded or gone to', async (t) => {
   const done = { thread: 'po_2', replies: 2, version: 3, done: true };
   const told = [];
