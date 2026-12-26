@@ -4,10 +4,12 @@
 import { h } from 'preact';
 import htm from 'htm';
 import { Choices } from './chat-tab-choices.js';
+import { Ended } from './chat-tab-question.js';
+import { useConfirms } from './chat-tab-confirms.js';
 import { Proposed } from './chat-tab-propose.js';
 import { AsyncLoadState } from './async-load-state.js';
 import { Avatar } from './chat-tab-posts.js';
-import { canPickIn, OPERATOR, postLine, postTitle, waitedFor, waitsForYou } from './chat-tab-model.js';
+import { authorName, canPickIn, OPERATOR, postLine, postTitle, waitedFor, waitsForYou } from './chat-tab-model.js';
 import { Button } from './ui-components.js';
 
 const html = htm.bind(h);
@@ -24,32 +26,39 @@ function WaitingRow({ row, picks, onOpen }) {
     <${Avatar} post=${post} />
     <div class="chat-waiting-text"><div class="chat-waiting-title">${title}</div><div class="chat-waiting-facts">${facts}</div>
       ${!yours && html`<div class="chat-waiting-on"><span class="ui-tag ui-tag-accent">waits for ${row.waits_for.name}</span></div>`}
-      ${yours && post.choices && html`<${Choices} key=${post.id} post=${post} picks=${canPickIn(row.channel) ? picks : null} onWords=${() => onOpen(row.channel.id, row.thread)} />`}</div>
-    <${Button} size="sm" variant=${yours ? 'primary' : ''} aria-label=${`Open: ${title}`} onClick=${() => onOpen(row.channel.id, row.thread)}>Open<//>
+      ${yours && post.choices && html`<${Choices} key=${post.id} post=${post} picks=${canPickIn(row.channel) ? picks : null} onWords=${() => onOpen(row.channel.id, row.thread)} />`}
+      ${yours && !post.choices && post.question && picks && canPickIn(row.channel) && html`<${Ended} post=${post} picks=${picks} />`}</div>
+    <${Button} size="sm" class="chat-waiting-open" variant=${yours ? 'primary' : ''} aria-label=${`Open: ${title}`} onClick=${() => onOpen(row.channel.id, row.thread)}>Open<//>
   </li>`;
 }
 
 // ConfirmRow is a thread that somebody thinks is done: what it was, and what was done.
-function ConfirmRow({ row, actions, onOpen }) {
+function ConfirmRow({ row, actions, several, onOpen }) {
   const title = postLine({ ...row.first, state: row });
   const facts = [`${row.proposed.by.name} thinks it is done`, placeOf(row.channel), waitedFor(row.proposed.at)].filter(Boolean).join(' · ');
-  return html`<li class="chat-waiting-row chat-waiting-confirm">
+  const note = several.note(row);
+  const going = !!several.going?.has(row.thread);
+  return html`<li class=${`chat-waiting-row chat-waiting-confirm${going ? ' chat-confirm-going' : ''}`}>
+    ${several.tick(row, title)}
     <${Avatar} post=${row.proposal || { author: row.proposed.by.id, author_name: row.proposed.by.name }} />
     <div class="chat-waiting-text"><div class="chat-waiting-title">${title}</div>
       ${row.proposal && html`<div class="chat-waiting-did">${postLine(row.proposal)}</div>`}
+      ${row.last && html`<div class="chat-waiting-did chat-waiting-later"><b>${row.last.author === OPERATOR ? 'You' : authorName(row.last)}:</b> ${postLine(row.last)}</div>`}
       <div class="chat-waiting-facts">${facts}</div>
-      <${Proposed} bare thread=${row} id=${row.thread} actions=${actions} /></div>
-    <${Button} size="sm" aria-label=${`Open: ${title}`} onClick=${() => onOpen(row.channel.id, row.thread)}>Open<//>
+      ${note && html`<div class="chat-confirm-note">${note}</div>`}
+      ${!going && html`<${Proposed} bare thread=${row} id=${row.thread} actions=${actions} />`}</div>
+    <${Button} size="sm" class="chat-waiting-open" aria-label=${`Open: ${title}`} onClick=${() => onOpen(row.channel.id, row.thread)}>Open<//>
   </li>`;
 }
 
-export function WaitingPane({ waiting, picks = null, actions = null, onOpen, onBack, onRetry }) {
+export function WaitingPane({ waiting, picks = null, confirms = null, actions = null, onOpen, onBack, onRetry, onClick = null }) {
   const { phase, error, rows, confirm = [], more, moreConfirm } = waiting;
   const list = (some) => html`<ul class="chat-waiting-list">${some.map((row) => html`<${WaitingRow} key=${row.thread} row=${row} picks=${picks} onOpen=${onOpen} />`)}</ul>`;
   const yours = rows.filter(waitsForYou);
+  const several = useConfirms(confirms, confirm, { more: moreConfirm });
   // Not in what the operator is not in, such as direct messages between agents.
   const others = rows.filter((row) => !waitsForYou(row) && !row.channel.along);
-  return html`<section class="chat-pane chat-channel-pane" aria-label="Waiting for you" tabindex="-1">
+  return html`<section class="chat-pane chat-channel-pane" aria-label="Waiting for you" tabindex="-1" onClick=${onClick}>
     <div class="chat-head">
       <${Button} size="sm" class="chat-back" onClick=${onBack} aria-label="Back to the channels">‹<//>
       <h2 class="chat-title">Waiting for you</h2>
@@ -59,8 +68,10 @@ export function WaitingPane({ waiting, picks = null, actions = null, onOpen, onB
     ${phase === 'ready' && error && html`<p class="chat-stale" role="status">No news at the moment: ${error.message}. Trying again.</p>`}
     ${phase === 'ready' && html`<div class="chat-waiting">
       ${yours.length ? list(yours) : !confirm.length && html`<p class="ui-empty chat-none">Nothing waits for you.</p>`}
+      ${!confirm.length && several.bar}
       ${confirm.length > 0 && html`<h3 class=${`ui-eyebrow${yours.length ? ' chat-waiting-heading' : ' chat-waiting-first'}`}>To confirm</h3>
-        <ul class="chat-waiting-list">${confirm.map((row) => html`<${ConfirmRow} key=${row.thread} row=${row} actions=${actions} onOpen=${onOpen} />`)}</ul>
+        ${several.bar}
+        <ul class="chat-waiting-list">${confirm.map((row) => html`<${ConfirmRow} key=${row.thread} row=${row} actions=${actions} several=${several} onOpen=${onOpen} />`)}</ul>
         ${moreConfirm && html`<p class="chat-waiting-more">There are more to confirm. They show when these are.</p>`}`}
       ${others.length > 0 && html`<h3 class="ui-eyebrow chat-waiting-heading">Waiting for somebody else</h3>${list(others)}`}
       ${more && html`<p class="chat-waiting-more">There are more. They show when these are answered.</p>`}

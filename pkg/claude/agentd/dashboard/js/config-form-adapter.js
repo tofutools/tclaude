@@ -82,12 +82,12 @@ function cfgPositiveSafeInt(id, label) {
 }
 // cfgOptionalInt is a whole number from min, or undefined for an empty field, which
 // stands for the default.
-function cfgOptionalInt(id, label, min) {
+function cfgOptionalInt(id, label, min, max = Infinity) {
   const field = $('#' + id);
   const raw = field.value.trim();
   if (raw === '' && !field.validity?.badInput) return undefined;
   const v = Number(raw);
-  if (raw === '' || !Number.isSafeInteger(v) || v < min) throw new Error(`${label} must be a whole number from ${min}, or empty`);
+  if (raw === '' || !Number.isSafeInteger(v) || v < min || v > max) throw new Error(`${label} must be a whole number from ${min}${max < Infinity ? ` to ${max}` : ''}, or empty`);
   return v;
 }
 function cfgFloat(id, fallback) {
@@ -607,6 +607,8 @@ function populateConfigForm(cfg) {
   $('#cfg-feature-chat').checked = !!(cfg.features && cfg.features.chat);
   $('#cfg-chat-click-opens-thread').checked = cfg.chat?.click_opens_thread !== false;
   $('#cfg-chat-format-on-phone').checked = !!cfg.chat?.format_on_phone;
+  $('#cfg-chat-smileys').checked = cfg.chat?.smileys !== false;
+  $('#cfg-chat-undo-seconds').value = cfg.chat?.undo_seconds ?? '';
   $('#cfg-chat-max-channels').value = cfg.chat?.max_channels > 0 ? cfg.chat.max_channels : '';
   $('#cfg-chat-max-channels-per-agent').value = cfg.chat?.max_channels_per_agent >= 0 ? cfg.chat.max_channels_per_agent : '';
   $('#cfg-feature-groups-route-map').checked = !!(cfg.features && cfg.features.groups_route_map);
@@ -1237,6 +1239,8 @@ function assembleConfig() {
   const chat = { ...(cfg.chat || {}), max_channels: cfgOptionalInt('cfg-chat-max-channels', 'Chat: Channels per group', 1),
     max_channels_per_agent: cfgOptionalInt('cfg-chat-max-channels-per-agent', 'Chat: Channels per agent', 0),
     click_opens_thread: $('#cfg-chat-click-opens-thread').checked ? undefined : false,
+    smileys: $('#cfg-chat-smileys').checked ? undefined : false,
+    undo_seconds: cfgOptionalInt('cfg-chat-undo-seconds', 'Chat: Time to undo', 0, 30),
     format_on_phone: $('#cfg-chat-format-on-phone').checked || undefined };
   for (const key of Object.keys(chat)) if (chat[key] === undefined) delete chat[key];
   if (Object.keys(chat).length) cfg.chat = chat; else delete cfg.chat;

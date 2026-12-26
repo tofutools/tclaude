@@ -26,6 +26,8 @@ type chatListedThreadJSON struct {
 	Channel chatChannelJSON     `json:"channel"`
 	First   chatPostJSON        `json:"first"`
 	Last    *chatLastAnswerJSON `json:"last,omitempty"`
+	// Proposal is the answer that proposes the thread as done.
+	Proposal *chatPostJSON `json:"proposal,omitempty"`
 }
 
 type chatLastAnswerJSON struct {
@@ -40,7 +42,8 @@ type chatLastAnswerJSON struct {
 
 // handleChatThreadList lists the open threads, with ?state=proposed those of them that are
 // proposed as done, or with ?state=done the done ones, the
-// newest first: those in ?channel=, or in all channels that the caller can read. For the
+// newest first: those in ?channel=, or in all channels that the caller can read not only by a
+// link. For the
 // operator these are the ones they are in, and with ?along=1 the others too. ?before= is
 // next of the page before. Read-only channels are among them.
 func handleChatThreadList(w http.ResponseWriter, r *http.Request, by chatCaller) {
@@ -105,11 +108,36 @@ func chatThreadListChannels(r *http.Request, by chatCaller, one string, along bo
 		return db.ListChatOperatorChannels(along)
 	}
 	readable, err := chatSearchChannels(r, by)
+	if err == nil {
+		readable, err = chatNotOnlyByLink(r, by, readable)
+	}
 	ids := []string{}
 	for _, c := range readable {
 		ids = append(ids, c.ID)
 	}
 	return ids, err
+}
+
+// chatProposalViews are the answers that propose one of the threads as done, by their ids.
+func chatProposalViews(by chatCaller, threads []db.ListedThread) (map[string]*chatPostJSON, error) {
+	var posts []*db.ChatPost
+	for _, t := range threads {
+		if t.ProposedPost == "" || t.ProposedPost == t.RootID {
+			continue
+		}
+		p, err := db.GetChatPost(t.ProposedPost)
+		if err != nil {
+			return nil, err
+		}
+		posts = append(posts, p)
+	}
+	views, err := chatPostViews(by, posts)
+	out := map[string]*chatPostJSON{}
+	for i := range views {
+		short := chatShorten(views[i], chatThreadListLast)
+		out[views[i].ID] = &short
+	}
+	return out, err
 }
 
 func chatListedThreads(by chatCaller, threads []db.ListedThread) ([]chatListedThreadJSON, error) {
@@ -122,6 +150,10 @@ func chatListedThreads(by chatCaller, threads []db.ListedThread) ([]chatListedTh
 		}
 	}
 	views, err := chatPostViews(by, firsts)
+	if err != nil {
+		return nil, err
+	}
+	proposals, err := chatProposalViews(by, threads)
 	if err != nil {
 		return nil, err
 	}
@@ -149,7 +181,7 @@ func chatListedThreads(by chatCaller, threads []db.ListedThread) ([]chatListedTh
 			channels[t.ChannelID] = channel
 		}
 		row := chatListedThreadJSON{chatThreadJSON: chatThreadView(t.ChatThread), At: rfc3339(t.ListedAt), Channel: channel,
-			First: chatShorten(views[i], chatThreadListFirst)}
+			First: chatShorten(views[i], chatThreadListFirst), Proposal: proposals[t.ProposedPost]}
 		if t.Done {
 			if _, ok := names[t.UpdatedBy]; !ok {
 				names[t.UpdatedBy] = chatParticipantName(t.UpdatedBy)

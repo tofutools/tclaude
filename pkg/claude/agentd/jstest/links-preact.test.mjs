@@ -521,6 +521,21 @@ test('a local link offers no member visibility choice', async (t) => {
   await view.cleanup();
 });
 
+test('a local row has a switch for the chat channels while the chat is on', async (t) => {
+  const set = [];
+  const view = await mountLinks(t, { actions: { setChannels: async (value) => { set.push(value); } } });
+  const { harness, host, state } = view;
+  const row = (id, more) => ({ id, from: 'alpha', to: 'builders', mode: 'members->members', ...more });
+  await harness.act(() => state.publish({ ...sample, links: [row(1, { channels: true }), row(2, { channels: false }), row(3)] }));
+  await harness.act(() => state.openManager());
+  const button = (id) => host.querySelector(`[data-key="link-${id}"] .link-channels`);
+  assert.deepEqual([button(1).textContent.trim(), button(2).textContent.trim(), button(3)], ['chat channels', 'messages only', null]);
+  await harness.act(() => button(1).click());
+  await harness.act(() => button(2).click());
+  assert.deepEqual(set, [{ id: 1, scope: 'alpha', on: false }, { id: 2, scope: 'alpha', on: true }]);
+  await view.cleanup();
+});
+
 test('a cross-node row toggles its member visibility', async (t) => {
   const toggled = [];
   const view = await mountLinks(t, { actions: {

@@ -121,7 +121,7 @@ func TestGroupLinks_BothSurfacesAddUpdateRemove(t *testing.T) {
 			require.Equal(t, db.LinkModeOwnersToMembers, upd.Mode)
 
 			// Changing into an existing from/to/mode row is a conflict.
-			second, err := db.InsertAgentGroupLink(a.ID, b.ID, db.LinkModeMembersToMembers, "")
+			second, err := db.InsertAgentGroupLink(a.ID, b.ID, db.LinkModeMembersToMembers, "", true)
 			require.NoError(t, err)
 			rec = s.do(t, f, http.MethodPatch, fmt.Sprintf("%s/%d", links, second), map[string]any{"mode": db.LinkModeOwnersToMembers})
 			require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())

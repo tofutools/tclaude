@@ -11,6 +11,7 @@ import { signal } from '@preact/signals';
 import { AsyncLoadState } from './async-load-state.js';
 import { Avatar } from './chat-tab-posts.js';
 import { authorName, cardForChannel, CHAT_THREADS, chatLocation, clockTime, dayLabel, isDirect, OPERATOR, postLine, threadStatus, unreadOf } from './chat-tab-model.js';
+import { useConfirms } from './chat-tab-confirms.js';
 import { ChannelNames } from './chat-tab-names.js';
 import { FoundRow, nameOf, PlaceSelect } from './chat-tab-search.js';
 import { ForYouCount, QuietNews } from './chat-tab-list.js';
@@ -154,8 +155,8 @@ const when = (iso) => {
   return date.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', ...(date.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
 };
 
-function ThreadRow({ row, done, confirm, channels, onOpen }) {
-  const { first, last, channel, replies = 0 } = row;
+function ThreadRow({ row, done, confirm, several, channels, onOpen }) {
+  const { first, last, proposal, channel, replies = 0 } = row;
   const unread = channels.find((entry) => entry.id === channel.id)?.unread;
   const news = unreadOf({ named: unread?.threads?.[row.thread]?.named });
   const status = threadStatus(row);
@@ -163,23 +164,30 @@ function ThreadRow({ row, done, confirm, channels, onOpen }) {
   const facts = [nameOf(channel), first.author === OPERATOR ? 'you' : authorName(first), replies > 0 && `${replies} ${replies === 1 ? 'reply' : 'replies'}`,
     done && !row.moved && by && `marked done by ${by}`].filter(Boolean).join(' · ');
   const tag = row.moved === 'gone' ? (confirm ? 'no longer to confirm' : 'no longer here') : row.moved ? (done ? 'opened again' : 'done') : ['you', 'other', 'proposed'].includes(status.kind) ? status.text : '';
-  return html`<${FoundRow} draggable=${false} class="chat-hit chat-thread-row" data-thread=${row.thread} to=${chatLocation(channel.id, row.thread)} what=${{ channel: channel.id, thread: row.thread }} onOpen=${onOpen}>
+  const title = postLine({ ...first, state: row });
+  const note = confirm ? several.note(row) : '';
+  // What was done, and after it the answer that came later.
+  const did = confirm && proposal && proposal.id !== last?.id ? proposal : null;
+  return html`<${FoundRow} before=${confirm && several.tick(row, title)} draggable=${false} class=${`chat-hit chat-thread-row${confirm && several.going?.has(row.thread) ? ' chat-confirm-going' : ''}`} data-thread=${row.thread} to=${chatLocation(channel.id, row.thread)} what=${{ channel: channel.id, thread: row.thread }} onOpen=${onOpen}>
     <${Avatar} post=${first} />
     <span class="chat-hit-text">
-      <span class="chat-thread-line"><span class=${`chat-thread-title${news.named ? ' chat-thread-new' : ''}`}><${ChannelNames} text=${postLine({ ...first, state: row })} channels=${first.channels} row /></span><time datetime=${row.at}>${when(row.at)}</time></span>
+      <span class="chat-thread-line"><span class=${`chat-thread-title${news.named ? ' chat-thread-new' : ''}`}><${ChannelNames} text=${title} channels=${first.channels} row /></span><time datetime=${row.at}>${when(row.at)}</time></span>
+      ${did && html`<span class="chat-thread-line"><span class="chat-thread-last"><b>${authorName(did)}:</b> ${postLine(did)}</span></span>`}
       <span class="chat-thread-line"><span class="chat-thread-last">${last ? html`<b>${last.author === OPERATOR ? 'you' : authorName(last)}:</b> ${postLine(last)}` : html`<i>no answer yet</i>`}</span>
         <${ForYouCount} count=${news.named} text=${news.text} /><${QuietNews} count=${unread?.quiet?.[row.thread]?.named} /></span>
       <span class="chat-thread-line"><small ...${cardForChannel(channel)}>${facts}</small>${tag && html`<span class=${`ui-tag${row.moved ? '' : status.kind === 'you' ? ' chat-status-you' : status.kind === 'proposed' ? ' chat-status-proposed' : ' ui-tag-accent'}`} title=${tag}>${status.kind === 'you' && !row.moved ? '◆ ' : ''}${tag}</span>`}</span>
+      ${note && html`<span class="chat-confirm-note">${note}</span>`}
     </span>
   <//>`;
 }
 
 // ThreadsPane shows a list, and asks for another by onShow(item). channels are the
 // operator's, with what is new in them; places are those one can choose from.
-export function ThreadsPane({ threads, channels, places, onShow, onOpen, onBack }) {
+export function ThreadsPane({ threads, confirms = null, channels, places, onShow, onOpen, onBack }) {
   const item = threads.item.value;
   const { phase, error, rows, more, loadingOlder, news } = threads.view.value;
   const shown = readThreads(item);
+  const several = useConfirms(shown.confirm ? confirms : null, rows, { more });
   const box = useRef(null);
   const first = rows[0]?.thread;
   useLayoutEffect(() => { if (box.current) box.current.scrollTop = threads.top; }, [item, first]);
@@ -197,7 +205,7 @@ export function ThreadsPane({ threads, channels, places, onShow, onOpen, onBack 
     box.current.scrollTop = 0;
     box.current.querySelector('.chat-thread-row')?.focus({ preventScroll: true });
   };
-  return html`<section class="chat-pane chat-channel-pane chat-search chat-threads" aria-label="Threads">
+  return html`<section class="chat-pane chat-channel-pane chat-search chat-threads" aria-label="Threads" tabindex="-1">
     <div class="chat-head">
       <${Button} size="sm" class="chat-back" onClick=${onBack} aria-label="Back to the channels">‹<//>
       <h2 class="chat-title">Threads</h2>
@@ -212,7 +220,8 @@ export function ThreadsPane({ threads, channels, places, onShow, onOpen, onBack 
       ${(phase === 'loading' || phase === 'error') && html`<${AsyncLoadState} label="Threads" retry=${threads.retry} request=${{ phase, hasLoaded: false, error: error?.message || null }} />`}
       ${phase === 'ready' && html`
         ${error && html`<p class="chat-stale" role="status">No news at the moment: ${error.message}. Trying again.</p>`}
-        ${rows.length > 0 && html`<ul>${rows.map((row) => html`<${ThreadRow} key=${row.thread} row=${row} done=${shown.done} confirm=${shown.confirm} channels=${channels} onOpen=${open} />`)}</ul>`}
+        ${several.bar}
+        ${rows.length > 0 && html`<ul>${rows.map((row) => html`<${ThreadRow} key=${row.thread} row=${row} done=${shown.done} confirm=${shown.confirm} several=${several} channels=${channels} onOpen=${open} />`)}</ul>`}
         ${!rows.length && !news && html`<p class="ui-empty chat-none">${shown.done ? 'No thread is marked done here.' : shown.confirm ? 'Nothing to confirm here.' : 'No open threads here.'}</p>`}
         ${more && html`<${Button} size="sm" busy=${loadingOlder} disabled=${loadingOlder} onClick=${threads.older}>${loadingOlder ? 'Loading…' : 'Older threads'}<//>`}`}
     </div>

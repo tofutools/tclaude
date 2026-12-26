@@ -272,11 +272,36 @@ type ChatConfig struct {
 	// FormatOnPhone: the field to write in draws lists, code and bold while one types on
 	// the phone too, as it does elsewhere.
 	FormatOnPhone bool `json:"format_on_phone,omitempty"`
+	// UndoSeconds is how long a picked option, or several confirmed threads, can be undone
+	// before they are sent; 0 sends at once, unset is DefaultChatUndoSeconds.
+	UndoSeconds *int `json:"undo_seconds,omitempty"`
+	// Smileys: a smiley that is typed, such as :), becomes an emoji. On by default: only an
+	// explicit false turns it off.
+	Smileys *bool `json:"smileys,omitempty"`
+}
+
+// DefaultChatUndoSeconds is chat.undo_seconds's default, and MaxChatUndoSeconds its most.
+const (
+	DefaultChatUndoSeconds = 3
+	MaxChatUndoSeconds     = 30
+)
+
+// ChatUndoSeconds is the resolved chat.undo_seconds.
+func (c *Config) ChatUndoSeconds() int {
+	if c == nil || c.Chat == nil || c.Chat.UndoSeconds == nil || len(validateChat(c.Chat)) > 0 {
+		return DefaultChatUndoSeconds
+	}
+	return *c.Chat.UndoSeconds
 }
 
 // ChatClickOpensThread reports whether chat.click_opens_thread is on.
 func (c *Config) ChatClickOpensThread() bool {
 	return c == nil || c.Chat == nil || c.Chat.ClickOpensThread == nil || *c.Chat.ClickOpensThread
+}
+
+// ChatSmileys reports whether chat.smileys is on.
+func (c *Config) ChatSmileys() bool {
+	return c == nil || c.Chat == nil || c.Chat.Smileys == nil || *c.Chat.Smileys
 }
 
 // ChatFormatOnPhone reports whether chat.format_on_phone is on.

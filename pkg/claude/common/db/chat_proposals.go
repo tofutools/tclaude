@@ -45,9 +45,20 @@ func CountChatProposals(participant string) (int, error) {
 }
 
 // ConfirmChatThread closes the thread of a post that is proposed as done. One that is closed
-// already stays so.
-func ConfirmChatThread(postID, by string) (ChatThread, error) {
-	return setChatThreadDone(postID, by, true, true)
+// already stays so. seen is the highest version of the thread, its first post and the
+// proposal that by has read: with a later one it stays open. 0 is for whatever is there.
+func ConfirmChatThread(postID, by string, seen int64) (ChatThread, error) {
+	return setChatThreadDone(postID, by, true, true, seen)
+}
+
+// chatProposalSeenTx refuses when something in the thread is newer than seen.
+func chatProposalSeenTx(tx *sql.Tx, t ChatThread, seen int64) error {
+	var newest int64
+	err := tx.QueryRow(`SELECT MAX(version) FROM chat_posts WHERE id IN (?, ?)`, t.RootID, t.ProposedPost).Scan(&newest)
+	if err == nil && max(newest, t.Version) > seen {
+		err = ErrChatChangedMeanwhile
+	}
+	return err
 }
 
 // ChatPostConfirmer returns who is to confirm what the post proposes, "" for nobody.
@@ -57,6 +68,18 @@ func ChatPostConfirmer(p *ChatPost) (string, error) {
 		return t.ProposedTo, nil
 	}
 	return "", err
+}
+
+// ChatAnswerSince returns the thread's newest answer if it is later than the post, or nil.
+func ChatAnswerSince(t ChatThread, p *ChatPost) (*ChatPost, error) {
+	if t.LastSeq <= p.Seq {
+		return nil, nil
+	}
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	return scanChatPost(d.QueryRow(chatPostSelect+` WHERE p.channel_id = ? AND p.seq = ?`, t.ChannelID, t.LastSeq))
 }
 
 // ChatThreadAuthors returns who wrote in the thread, the last one first, without automatic

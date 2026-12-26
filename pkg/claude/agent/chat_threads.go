@@ -322,7 +322,7 @@ func runChatWaiting(p *chatWaitingParams, stdout, stderr io.Writer) int {
 			chatThread
 			Channel chatChannel `json:"channel"`
 			First   chatPost    `json:"first"`
-			// Question is an answer in the thread that asks and gives options.
+			// Question is an answer in the thread that asks.
 			Question *chatPost `json:"question,omitempty"`
 		} `json:"waiting"`
 		More    bool `json:"more"`
@@ -387,7 +387,8 @@ type chatPostEditParams struct {
 func chatPostEditCmd() *cobra.Command {
 	return boa.CmdT[chatPostEditParams]{
 		Use: "edit", Short: "Change the text of a post of yours",
-		Long:        "Replaces the text, and whom it names. The post is marked as edited; the old text is not kept.",
+		Long: "Replaces the text, and whom it names. The post is marked as edited; the old text is not kept. " +
+			"To end a question that needs no answer any more: chat withdraw <po_…>.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		RunFunc: func(p *chatPostEditParams, _ *cobra.Command, _ []string) {
 			chatExit(runChatPostEdit(p, cliStdout, cliStderr))

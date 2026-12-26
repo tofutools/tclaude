@@ -8,18 +8,23 @@ import htm from 'htm';
 import { signal } from '@preact/signals';
 import { AgentsContext } from './chat-tab-agents.js';
 import { OPERATOR } from './chat-tab-model.js';
+import { useKeepFocus } from './chat-tab-propose.js';
+import { EndButton, Ended, ending } from './chat-tab-question.js';
 import { randomUUID } from './insecure-origin.js';
 import { Button, Check } from './ui-components.js';
 
 const html = htm.bind(h);
 
-const UNDO_MS = 5000;
+// UNDO_MS is for a daemon that names no time.
+export const UNDO_MS = 3000;
 
-// createPicks keeps what was clicked until the daemon has it. pick({ thread, question,
-// pick, key, keepalive }) sends one and throws when that
-// fails, which notify tells too: the question can be out of sight by then.
-export function createPicks({ pick, notify = () => {}, wait = UNDO_MS, timers = globalThis, uuid = randomUUID }) {
-  // question → { options, version, key, state: 'waits' | 'sending' | 'sent' | 'failed', error }
+// createPicks keeps what was clicked until the daemon has it; wait() is for how long it can
+// be undone. pick({ thread, question,
+// pick, key, keepalive }) sends one, answers with the post, and throws when that
+// fails, which notify tells too: the question can be out of sight by then. With no options
+// (ENDS) the question is ended instead: end({ question, end, key, keepalive }).
+export function createPicks({ pick, end = null, notify = () => {}, wait = () => UNDO_MS, timers = globalThis, uuid = randomUUID }) {
+  // question → { thread, text, at, options, quiet, version, key, state: 'waits' | 'sending' | 'sent' | 'failed', error, seq }
   const picks = signal({});
   const words = signal('');
   const running = new Map(); // question → { timer, send }
@@ -37,34 +42,72 @@ export function createPicks({ pick, notify = () => {}, wait = UNDO_MS, timers = 
       if (before?.state === 'sending') return;
       stop(post.id);
       // The same pick after a failure has the same key: it may have arrived.
-      const key = before?.state === 'failed' && `${before.options}` === `${options}` ? before.key : uuid();
-      const entry = { options, version: post.version, key };
-      put(post.id, { ...entry, state: 'waits' });
+      const key = before?.state === 'failed' && !isOver(post, before) && `${before.options}` === `${options}` ? before.key : uuid();
+      // Who asked withdraws it without a post.
+      const quiet = !options.length && post.author === OPERATOR;
+      const entry = { thread: post.thread || post.id, text: options.length ? textOf(post, options) : 'Not relevant any more.', quiet, at: new Date().toISOString(), options, version: post.version, key };
       const send = async (keepalive = false) => {
         stop(post.id);
         put(post.id, { ...entry, state: 'sending' });
         try {
-          await pick({ thread: post.thread || post.id, question: post.id, pick: options, key, keepalive });
-          put(post.id, { ...entry, state: 'sent' });
+          const answer = await (options.length ? pick({ thread: entry.thread, question: post.id, pick: options, key, keepalive }) : end({ question: post.id, end: true, key, keepalive }));
+          put(post.id, { ...entry, state: 'sent', seq: answer?.seq || 0 });
         } catch (error) {
           put(post.id, { ...entry, state: 'failed', error: error.message });
-          notify(`Your pick “${options.map((number) => post.choices.options[number - 1]?.label).join(', ')}” was not confirmed: ${error.message}`, true);
+          notify(!options.length ? `The question was not ended: ${error.message}` : `Your pick “${options.map((number) => post.choices.options[number - 1]?.label).join(', ')}” was not confirmed: ${error.message}`, true);
         }
       };
-      running.set(post.id, { send, timer: timers.setTimeout(() => void send(), wait) });
+      const time = wait();
+      if (!time) { void send(); return; }
+      put(post.id, { ...entry, state: 'waits' });
+      running.set(post.id, { send, timer: timers.setTimeout(() => void send(), time) });
     },
     undo(id) { stop(id); put(id, null); },
+    async reopen(post) {
+      put(post.id, null);
+      try { await end({ question: post.id, end: false }); } catch (error) { notify(`Not opened again: ${error.message}`, true); }
+    },
     // flush sends at once what still waits: the page is being left.
     flush() { for (const { send } of [...running.values()]) void send(true); },
   };
 }
 
+// textOf is the text of the answer, as the daemon writes it (ChatPick.Text).
+function textOf(post, options) {
+  const labels = (numbers) => numbers.map((number) => post.choices.options[number - 1]?.label).join(', ');
+  const before = post.choices.picked || [];
+  return `${labels(options)}${before.length ? ` (was: ${labels(before)})` : ''}`;
+}
+
+const isOver = (post, entry) => ['sent', 'failed'].includes(entry.state) && post.version > entry.version;
+
+// sendingIn are the answers in a thread that are not there yet, as posts to show under
+// those that are: what was picked there. Each goes as the real one comes.
+export function sendingIn(picks, first, posts) {
+  const last = posts.at(-1)?.seq || 0;
+  return Object.entries(picks?.picks.value || {}).filter(([id, entry]) => {
+    const question = [first, ...posts].find((post) => post?.id === id);
+    return !entry.quiet && entry.thread === first?.id && !(entry.state === 'sent' && entry.seq <= last) && !(entry.state === 'failed' && question && isOver(question, entry));
+  }).map(([id, entry], at) => ({
+    id: `sending-${id}`, thread: entry.thread, seq: last + 1 + at, author: OPERATOR, author_name: OPERATOR, body: entry.text, created_at: entry.at,
+    sending: { state: entry.state, error: entry.error, undo: () => picks.undo(id) },
+  }));
+}
+
+// Sending is on such a post, where the real one has its buttons.
+export function Sending({ sending: { state, error, undo } }) {
+  const box = useRef(null);
+  useKeepFocus(box);
+  return html`<span ref=${box} class="chat-sending">${state === 'failed' ? html`<span class="ui-error" role="alert">Not sent: ${error}</span> <${Button} size="sm" onClick=${undo}>Remove<//>`
+    : html`<span role="status">sending…</span>${state === 'waits' && html` <${Button} size="sm" class="chat-sending-undo" onClick=${undo}>Undo<//>`}`}</span>`;
+}
+
 // pickOf is what is picked for a question: what was clicked here, until the post is
 // newer than that, and else what the daemon says.
 export function pickOf(post, entry) {
-  const over = !entry || (['sent', 'failed'].includes(entry.state) && post.version > entry.version);
-  const failed = !over && entry.state === 'failed';
-  const here = over || failed ? null : entry;
+  const over = !entry || isOver(post, entry);
+  const failed = !over && entry.state === 'failed' && entry.options.length > 0;
+  const here = over || entry.state === 'failed' || ending(entry) ? null : entry;
   return { picked: here ? here.options : post.choices.picked || [], state: here?.state || '', error: failed ? entry.error : '', tried: failed ? entry.options : null };
 }
 
@@ -93,7 +136,9 @@ export function Choices({ post, picks = null, onWords = null }) {
   const agents = useContext(AgentsContext);
   const { picked, state, error, tried } = pickOf(post, picks?.picks.value[post.id]);
   const [ticked, setTicked] = useState(null);
-  const can = !!open && !!picks;
+  const entry = picks?.picks.value[post.id];
+  const ended = !!post.question?.ended || (ending(entry) && !isOver(post, entry));
+  const can = !!open && !!picks && !ended;
   const chosen = ticked || tried || picked;
   // Back to what counts already is no new pick.
   const choose = (numbers) => {
@@ -102,7 +147,7 @@ export function Choices({ post, picks = null, onWords = null }) {
   };
   const who = state || by === OPERATOR ? 'You' : agents.get(by)?.title || by;
   const names = picked.map((number) => options[number - 1]?.label).join(', ');
-  const look = (on) => `chat-choice${on ? ' chat-choice-on' : picked.length ? ' chat-choice-off' : ''}`;
+  const look = (on) => `chat-choice${on ? ' chat-choice-on' : picked.length || ended ? ' chat-choice-off' : ''}`;
   const toggle = (number) => setTicked((chosen.includes(number) ? chosen.filter((one) => one !== number) : [...chosen, number]).sort((a, b) => a - b));
   const undo = state === 'waits' && html`<${Undo} onClick=${() => { picks.undo(post.id); if (multi) setTicked(picked); }} />`;
   return html`<div class="chat-choices" role="group" aria-label="Options">
@@ -117,7 +162,10 @@ export function Choices({ post, picks = null, onWords = null }) {
     })}
     ${can && html`<div class="chat-choice-tools">
       ${multi && html`<${Button} size="sm" variant="primary" disabled=${!chosen.length || `${chosen}` === `${picked}` || state === 'sending'} onClick=${() => choose(chosen)}>Send<//>${undo}`}
-      ${onWords && html`<${Button} size="sm" onClick=${() => { if (state === 'waits') picks.undo(post.id); picks.words.value = post.thread || post.id; onWords(); }}>Something else…<//>`}</div>`}
+      ${onWords && html`<${Button} size="sm" onClick=${() => { if (state === 'waits') picks.undo(post.id); picks.words.value = post.thread || post.id; onWords(); }}>Something else…<//>`}
+      ${post.question?.can_end && !picked.length && html`<${EndButton} post=${post} picks=${picks} />`}</div>`}
+    ${post.question && !picked.length && (ended || !can || entry?.state === 'failed') && html`<${Ended} post=${post} picks=${picks} bare=${can} />`}
+    ${post.question?.words && !picked.length && !ended && html`<small class="chat-choice-by">Answered in words</small>`}
     ${picked.length > 0 && html`<small class="chat-choice-by" role="status">${state === 'waits' ? `${names}: sent in a moment` : `${who} picked ${names}`}</small>`}
     ${error && html`<div class="ui-error" role="alert">Not confirmed: ${error}</div>`}
   </div>`;

@@ -3,7 +3,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { installFastClock } from './fast-clock.mjs';
+import { installFastClock, waitUntil } from './fast-clock.mjs';
 import { createPreactHarness } from './preact-harness.mjs';
 import { changeList, freshNodeIds, inlineHelpNote, mergeIncoming } from '../dashboard/js/groups-mini-live.js';
 
@@ -124,13 +124,8 @@ async function mountEditor(t, api, props = {}) {
   return { harness, root: mounted.container };
 }
 
-async function waitFor(harness, condition, message) {
-  for (let attempt = 0; attempt < 400; attempt += 1) {
-    if (condition()) return;
-    await harness.act(() => new Promise((resolve) => setTimeout(resolve, 20)));
-  }
-  assert.ok(condition(), message);
-}
+const waitFor = (harness, condition, message) =>
+  waitUntil(condition, message, () => harness.act(() => new Promise((resolve) => setTimeout(resolve, 20))));
 
 test('an agent\'s save shows up in the open inline editor, says who, and undo takes it out and saves', async (t) => {
   let head = view(BASE_NODES);

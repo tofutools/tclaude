@@ -57,7 +57,7 @@ func chatCmd() *cobra.Command {
 			"Off by default; features.chat turns it on.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		SubCmds: []*cobra.Command{chatChannelsCmd(), chatHistoryCmd(), chatThreadCmd(), chatThreadsCmd(), chatUnreadCmd(), chatSearchCmd(), inboxStatusCmd(), chatWaitingCmd(),
-			chatDoneCmd(), chatConfirmCmd(), chatReopenCmd(), chatRenameCmd(), chatTaskCmd(),
+			chatDoneCmd(), chatConfirmCmd(), chatReopenCmd(), chatWithdrawCmd(), chatRenameCmd(), chatTaskCmd(),
 			chatPostCmd(), chatReplyCmd(), chatReadCmd(), chatFollowCmd("unfollow", "Not be told of a thread's answers any more", false), chatFollowCmd("follow", "Be told of a thread's answers again", true),
 			chatMuteCmd(), chatUnmuteCmd(), chatMutedCmd(),
 			chatPostEditCmd(), chatPostDeleteCmd(), chatReactCmd(), chatFilesCmd()},
@@ -80,7 +80,11 @@ type chatChannel struct {
 	CreatedAt    string `json:"created_at"`
 	LastSeq      int64  `json:"last_seq"`
 	OpenThreads  int    `json:"open_threads,omitempty"`
-	Version      int64  `json:"version"`
+	// ByLink is the agent's group from which a link lets it use the channel, and LinksIn are,
+	// for the operator, the groups that come in by one.
+	ByLink  string   `json:"by_link,omitempty"`
+	LinksIn []string `json:"links_in,omitempty"`
+	Version int64    `json:"version"`
 	// Admins are the ids of its admins.
 	Admins         []string `json:"admins,omitempty"`
 	MembersVersion int64    `json:"members_version"`
@@ -151,6 +155,8 @@ type chatPost struct {
 	// Choices are on a question that gives options, Pick on an answer that picks.
 	Choices *chatChoices `json:"choices,omitempty"`
 	Pick    *chatPick    `json:"pick,omitempty"`
+	// Asked is on a question.
+	Asked *chatAsked `json:"question,omitempty"`
 	// Reactions are in the order in which each emoji came first.
 	Reactions []chatReaction `json:"reactions,omitempty"`
 	// inThread: say which thread it is in.
@@ -416,7 +422,14 @@ func runChatChannelsLs(p *chatChannelsLsParams, stdout, stderr io.Writer) int {
 	for _, c := range out.Channels {
 		width = max(width, len([]rune(chatArg(c.Address))))
 	}
+	// The agent's own first.
+	slices.SortStableFunc(out.Channels, func(a, b chatChannel) int { return cmp.Compare(min(len(a.ByLink), 1), min(len(b.ByLink), 1)) })
+	linked := false
 	for _, c := range out.Channels {
+		if c.ByLink != "" && !linked {
+			linked = true
+			fmt.Fprintln(stdout, "By a link between groups:")
+		}
 		line := fmt.Sprintf("%-*s  %4d posts  %s  %s", width, chatArg(c.Address), c.LastSeq, c.ID, c.state())
 		if c.OpenThreads == 1 {
 			line += ", 1 open thread"
@@ -425,6 +438,9 @@ func runChatChannelsLs(p *chatChannelsLsParams, stdout, stderr io.Writer) int {
 		}
 		if c.Address == c.ID || c.Kind == "direct" {
 			line += ": " + c.fullName()
+		}
+		if len(c.LinksIn) > 0 {
+			line += ", by a link also " + chatLine(strings.Join(c.LinksIn, ", "))
 		}
 		if c.Descr != "" {
 			line += "  " + chatLine(c.Descr)
@@ -838,6 +854,7 @@ func printChatPost(stdout io.Writer, p chatPost) {
 		}
 	}
 	printChoices(stdout, p)
+	printEnded(stdout, p)
 	if f := p.Found; f != nil {
 		fmt.Fprintf(stdout, "  ↳ in the thread, #%d %s: %s\n", f.Seq, f.Post, chatOnePost(f.Author, f.AuthorName, chatPieceText(f.Piece), false, 0))
 	}
