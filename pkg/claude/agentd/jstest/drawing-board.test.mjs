@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createPreactHarness } from './preact-harness.mjs';
 import { comboKeys, comboPick } from './combobox-helpers.mjs';
-import { installFastClock } from './fast-clock.mjs';
+import { installFastClock, waitUntil } from './fast-clock.mjs';
 
 // The islands under test debounce and retry on second-scale timers; run
 // them, and this file's waits, on a 10x clock (see fast-clock.mjs).
@@ -1254,10 +1254,7 @@ test('making a drawing board a group\'s drawing board shows its members and tell
   assert.deepEqual(await comboKeys(harness, groupBox), ['team']);
   await comboPick(harness, groupBox, 'team');
   const invited = () => requests.some((r) => r.url === '/api/operator-message') && view.container.querySelector('.drawing-board-person.via-group');
-  for (const end = Date.now() + 5000; !invited();) {
-    assert.ok(Date.now() < end, 'the online member was never told');
-    await harness.act(() => wait());
-  }
+  await waitUntil(invited, 'the online member was never told', () => harness.act(() => wait()));
   assert.equal(groupBox.dataset.value, 'team');
   assert.deepEqual(requests.find((r) => r.url === '/api/drawing-boards/plan/group').body, { group: 'team' });
   const chip = view.container.querySelector('.drawing-board-person.via-group');
