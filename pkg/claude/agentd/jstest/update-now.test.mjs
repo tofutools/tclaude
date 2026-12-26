@@ -143,18 +143,25 @@ test('no method saved, a package-managed binary: Update now is held, and says wh
   assert.match(q('#cfg-update-now-apply').getAttribute('title'), /managed by Homebrew, so with no method saved it is not updated/);
 });
 
+const AT = '2026-12-26T21:07:00Z';
+const lastUpdate = async (t, more) => {
+  const job = { id: 'j0', action: 'apply', current_version: 'v0.41.0', version: 'v0.42.0', state: 'succeeded', phase: 'complete', finished_at: AT, ...more };
+  const { q } = await mountPanel(t, {}, { status: { checked_at: AT, job } });
+  return { version: q('#cfg-update-now-version').textContent, job: q('#cfg-node-update-job').textContent };
+};
+
 test('the last update says from what to what it went and when, and the latest version when that was read', async (t) => {
-  const at = '2026-12-26T21:07:00Z';
-  const when = new Date(at).toLocaleString();
-  const job = { id: 'j0', action: 'apply', current_version: 'v0.41.0', version: 'v0.42.0', state: 'succeeded', phase: 'complete', finished_at: at };
-  const shown = async (more = {}) => {
-    const { q } = await mountPanel(t, {}, { status: { checked_at: at, job: { ...job, ...more } } });
-    return { version: q('#cfg-update-now-version').textContent, job: q('#cfg-node-update-job').textContent };
-  };
-  const done = await shown({ installed_version: 'v0.42.0' });
-  assert.ok(done.version.includes(`latest v0.42.0 · up to date · checked ${when}`), done.version);
-  assert.ok(done.job.includes('apply v0.41.0 → v0.42.0: succeeded') && done.job.includes(when), done.job);
-  assert.match((await shown({ installed_version: 'v0.41.0' })).job, /apply v0\.41\.0 → v0\.42\.0, installed: v0\.41\.0: succeeded/);
-  const failed = await shown({ state: 'failed', phase: 'staging', error: 'go install failed: exit status 1' });
-  assert.match(failed.job, /v0\.41\.0 → v0\.42\.0: failed \(staging\) — go install failed/);
+  const when = new Date(AT).toLocaleString();
+  const { version, job } = await lastUpdate(t, { installed_version: 'v0.42.0' });
+  assert.ok(version.includes(`latest v0.42.0 · up to date · checked ${when}`), version);
+  assert.ok(job.includes('apply v0.41.0 → v0.42.0: succeeded') && job.includes(when), job);
+});
+
+test('an update that ended without the version it wanted says what is installed', async (t) => {
+  assert.match((await lastUpdate(t, { installed_version: 'v0.41.0' })).job, /apply v0\.41\.0 → v0\.42\.0, installed: v0\.41\.0: succeeded/);
+});
+
+test('an update that failed says what it wanted', async (t) => {
+  const { job } = await lastUpdate(t, { state: 'failed', phase: 'staging', error: 'go install failed: exit status 1' });
+  assert.match(job, /v0\.41\.0 → v0\.42\.0: failed \(staging\) — go install failed/);
 });
