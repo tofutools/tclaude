@@ -8,7 +8,7 @@ import { AgentsContext, agentsById } from './chat-tab-agents.js';
 import { allowedIn, EditFields, InviteFields, inviteText, inviteTitle, useEdit, useInvite } from './chat-tab-manage.js';
 import { adminItem, MembersList, useChannelMembers, withWriters } from './chat-tab-members.js';
 import { threadsItem } from './chat-tab-threads.js';
-import { authorName, canDelete, canEdit, chatLocation, clockTime, isDirect, OPERATOR, postTitle, wordsOf } from './chat-tab-model.js';
+import { authorName, clockTime, isDirect, OPERATOR, postTitle, wordsOf } from './chat-tab-model.js';
 import { NamesContext } from './chat-tab-names.js';
 import { Owners } from './chat-tab-owner.js';
 import { postText } from './chat-tab-drafts.js';
@@ -16,48 +16,16 @@ import { EmojiPicker } from './chat-tab-emoji.js';
 import { ReactIcon, whoReacted } from './chat-tab-reactions.js';
 import { channelFacts } from './chat-tab-panes.js';
 import { ChatTextarea } from './chat-tab-textarea.js';
-import { writeClipboard } from './insecure-origin.js';
-import { toPath } from './nav-history-core.js';
 import { DiscardAsk, useDraftGuard } from './phone-draft-guard.js';
-import { canPropose, proposing } from './chat-tab-propose.js';
 import { MuteFields, muteItems, muteTitle } from './chat-tab-mute.js';
 import { RefDetails } from './chat-tab-refs.js';
-import { boardsOf, isThread, LinkTask, linking, taskFrom } from './chat-tab-tasks.js';
+import { boardsOf, LinkTask, taskFrom } from './chat-tab-tasks.js';
 import { openPhoneSheet, requestClosePhoneSheet } from './phone-sheet.js';
 import { PROSE } from './phone-prose.js';
 import { ButtonRow, SheetTitle } from './phone-ui.js';
 import { Select, Textarea } from './ui-components.js';
 
 const html = htm.bind(h);
-
-const link = (channel, post) => new URL(toPath(chatLocation(channel, post)), globalThis.location.href).href;
-
-async function copy(text, what, notify) {
-  try {
-    await writeClipboard(text);
-    notify(`${what} copied`, false);
-  } catch (error) {
-    notify(`Not copied: ${error.message}`, true);
-  }
-}
-
-// postEntries are what a post offers. onThread is there in a channel, writing
-// where the operator can write.
-export function postEntries({ post, channel, onThread, writing, actions, edit }) {
-  const { notify } = actions;
-  const done = !!post.state?.done;
-  return [
-    onThread && { key: 'thread', icon: '💬', label: isThread(post.state) ? 'Open the thread' : 'Answer in thread', run: () => onThread(post.id) },
-    post.body && { key: 'copy', icon: '⧉', label: 'Copy text', run: () => copy(post.body, 'Text', notify) },
-    { key: 'link', icon: '🔗', label: 'Copy link', run: () => copy(link(channel.id, post.thread || post.id), 'Link', notify) },
-    !channel.along && { key: 'unread', icon: '●', label: 'Mark unread', run: () => actions.markUnread(post) },
-    writing && onThread && canPropose(post) && { key: 'propose', icon: '✓', label: 'I think it’s done', run: () => { proposing.value = post.id; onThread(post.id); } },
-    writing && (post.state || onThread) && { key: 'done', icon: done ? '↺' : '✓', label: done ? 'Reopen thread' : 'Mark done', run: () => actions.setDone(post.id, !done) },
-    writing && !post.thread && { key: 'task', icon: '☑', label: 'Link a task', run: () => { linking.value = post; } },
-    writing && canEdit(post) && { key: 'edit', icon: '✎', label: 'Edit', run: () => edit(post) },
-    writing && canDelete(post) && { key: 'delete', icon: '🗑', label: 'Delete…', danger: true, run: () => actions.remove(post) },
-  ].filter(Boolean);
-}
 
 // EmojiSheet picks a reaction to a post.
 function EmojiSheet({ post, reactions, close }) {
@@ -122,9 +90,12 @@ function EditSheet({ post, channel, snapshot, people, names, absent, actions, cl
   </div>`;
 }
 
-export function openPostMenu({ post, channel, onThread, writing, actions }) {
-  const edit = (one) => openPhoneSheet({ label: 'Edit your post', Body: EditSheet, props: { post: one, channel, snapshot: writing.snapshot, people: writing.people, names: writing.names, absent: writing.absent, actions } });
-  openPhoneSheet({ label: 'Post', Body: PostMenu, props: { post, reactions: writing?.reactions, entries: postEntries({ post, channel, onThread, writing, actions, edit }) } });
+// openPostMenu shows entries (postMenu) of a post. editPost is what Edit there opens.
+export function openPostMenu({ post, entries, reactions }) {
+  openPhoneSheet({ label: 'Post', Body: PostMenu, props: { post, reactions, entries: entries.flat().filter(({ key }) => key !== 'react') } });
+}
+export function editPost({ post, channel, writing, actions }) {
+  openPhoneSheet({ label: 'Edit your post', Body: EditSheet, props: { post, channel, snapshot: writing.snapshot, people: writing.people, names: writing.names, absent: writing.absent, actions } });
 }
 
 // FormSheet is a form of chat-tab-manage.js in a sheet, with its buttons.

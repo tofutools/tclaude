@@ -25,6 +25,7 @@ import { MuteDialog } from './chat-tab-mute.js';
 import { RefCard, RefsContext, useRefs } from './chat-tab-refs.js';
 import { LinkTaskDialog, NewTaskFromThread } from './chat-tab-tasks.js';
 import { ChannelPane, ThreadPane } from './chat-tab-panes.js';
+import { asked, PostMenu, postMenu } from './chat-tab-post-menu.js';
 import { useChatWriting } from './chat-tab-writing.js';
 import { everywhere, SearchPane, searchItem } from './chat-tab-search.js';
 import { ThreadsPane } from './chat-tab-threads.js';
@@ -100,7 +101,16 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
     if (of) setCard({ of, at, from, n: (card?.n || 0) + 1 });
     return !!of;
   };
-  const events = useMemo(() => cardEvents((from, at) => latest.current(from, at)), []);
+  // The menu of a post, or of a row of the Threads page.
+  const [menu, setMenu] = useState(null);
+  const menuFor = useRef(null);
+  menuFor.current = (row, at) => {
+    const { parts } = postMenu({ row, state, opened, threadView, channelPosts, writing, actions, open: (at) => state.show(at), onMute: actions.mute && ((id) => setManaging({ what: 'mute', thread: id })), edit: (post, pane) => { asked.value = { id: post.id, pane }; } });
+    if (!parts.length) return false;
+    setMenu({ parts, at, from: row, n: (menu?.n || 0) + 1 });
+    return true;
+  };
+  const events = useMemo(() => cardEvents((from, at) => latest.current(from, at), (row, at) => menuFor.current(row, at)), []);
   const clickOpens = !!snapshot.value?.chat?.click_opens_thread;
   const onPostClick = usePostClicks(clickOpens);
   // Whoever was invited is taken out from where the members are.
@@ -141,6 +151,7 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
       parts=${[...(thread ? [{ key: 'thread', title: 'In this thread', members: inThread }] : []), { key: 'channel', title: 'In the channel', members: everInChannel }]} />`}
     ${card && html`<${Card} key=${card.n} ...${card} snapshot=${snapshot.value} boxes=${boxes} actions=${actions} current=${opened} members=${inChannel} folds=${folds} onMute=${(group) => setManaging({ what: 'mute', group })} you=${{ channels: known, open: state.open.value, show: state.show, onPush: () => setMaking('push') }} onClose=${() => setCard((now) => (now === card ? null : now))}
       onOpen=${(id) => state.show({ channel: id })} onThreads=${toThreads} onManage=${(what) => manage(what, card.of.channel || card.of.direct)} onTakeOut=${can.invite && inPanel ? (member) => actions.takeOut(opened, member) : null} />`}
+    ${menu && html`<${PostMenu} key=${menu.n} ...${menu} onClose=${() => setMenu((now) => (now === menu ? null : now))} />`}
     ${picking && html`<${EmojiPopover} key=${picking.post.id} from=${picking.from} lately=${writing.reactions.lately()} onPick=${(emoji) => writing.reactions.add(picking.post, emoji)} onClose=${writing.reactions.close} />`}
     ${things.card && html`<${RefCard} card=${things.card} onClose=${things.close} />`}
     ${state.refs && html`<${LinkTaskDialog} refs=${state.refs} find=${state.findRefs} actions=${actions} />`}

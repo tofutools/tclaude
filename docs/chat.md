@@ -810,6 +810,10 @@ new question is both, and counts once.
 - With the pointer on a post its buttons are on its bottom line, right after the replies: react,
   *Edit*, *Delete*, *Mark done* and so on. On a long post they stay at the end of what is in view,
   and in a narrow pane they are signs.
+- A right-click on a post, on the line of a done one, or on a row of *Threads* opens a menu with all
+  that can be done with it, *Mute…*, *Mark unread* and *New task* among it. The menu key and
+  Shift+F10 do the same, and on the phone touching and holding. Links, pictures, files and marked
+  text keep the browser's own menu, and so does Shift.
 - A question can have options: click one to pick it. For about five seconds **Undo** is
   beside it, then it is sent as your answer in the thread; leaving the page sends it at
   once. Until the thread is done you can pick another one, and the answer says what it was
@@ -1015,7 +1019,8 @@ The row says how many posts fit, and how many new ones are hidden. What is hidde
 marked as read. **Clear** shows everything. **Hide done** is remembered for each channel, on
 all your devices: the row can be closed then, and the button says **Filter · 1**. The rest
 ends when you leave the channel. The address holds the filter, so a link to it shows the same.
-Your own new post always shows. On a phone the button is **▽** in the top bar.
+Your own new post always shows, and so does the post of the thread that is open beside the
+channel, until you close that. On a phone the button is **▽** in the top bar.
 
 ### Links and previews in the dashboard
 

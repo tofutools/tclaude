@@ -28,10 +28,10 @@ import (
 const PermTaskboardAssign = "taskboard.assign"
 
 func registerTaskboardAssignRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/assign", handleTaskboardTask(taskboardOwnGate, handleTaskboardAssign))
-	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/unassign", handleTaskboardTask(taskboardOwnGate, handleTaskboardUnassign))
-	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/start", handleTaskboardTask(taskboardOwnGate, handleTaskboardStart))
-	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/report", handleTaskboardTask(taskboardOwnGate, handleTaskboardReport))
+	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/assign", handleTaskboardTask(taskboardAssignGate, handleTaskboardAssign))
+	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/unassign", handleTaskboardTask(taskboardAssignGate, handleTaskboardUnassign))
+	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/start", handleTaskboardTask(taskboardAssignGate, handleTaskboardStart))
+	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/report", handleTaskboardTask(taskboardOtherGate, handleTaskboardReport))
 	mux.HandleFunc("GET /v1/taskboard/mine", handleTaskboardMine)
 	mux.HandleFunc("GET /v1/groups/{name}/taskboard/writers", v1GroupRoute(handleTaskboardWritersGet))
 	mux.HandleFunc("POST /v1/groups/{name}/taskboard/writers", v1GroupRoute(handleTaskboardWritersSet))

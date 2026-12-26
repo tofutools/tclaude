@@ -1450,6 +1450,15 @@ test('a channel is filtered by words and done threads, the link keeps it, and do
   await expect(button).toContainText('Filter · 1');
   await expect(post('The green one is not.')).toHaveCount(0);
   await expect(post('The violet button is ready.')).toHaveCount(1);
+  // It shows while its thread is open, here opened from the list of the threads.
+  const address = page.url();
+  await page.locator('.chat-threads-button').click();
+  await page.locator('.chat-threads').getByRole('button', { name: 'Done', exact: true }).click();
+  await page.locator('.chat-thread-row').filter({ hasText: 'The green one is not.' }).click();
+  await expect(page.locator('.chat-channel-pane .chat-post-open')).toContainText('The green one is not.');
+  await page.goto(address);
+  await expect(post('The violet button is ready.')).toHaveCount(1);
+  await expect(post('The green one is not.')).toHaveCount(0);
   await button.click();
   await row.getByRole('button', { name: 'Hide done' }).click();
   await expect(post('The green one is not.')).toHaveCount(1);
