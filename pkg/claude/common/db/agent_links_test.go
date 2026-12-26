@@ -62,17 +62,16 @@ func TestAgentGroupLink_UpdateMode(t *testing.T) {
 	id, err := InsertAgentGroupLink(a, b, LinkModeMembersToMembers, "", true)
 	require.NoError(t, err)
 
-	n, err := UpdateAgentGroupLinkMode(id, LinkModeOwnersToMembers, false)
-	require.NoError(t, err, "UpdateAgentGroupLinkMode")
-	require.Equal(t, int64(1), n, "UpdateAgentGroupLinkMode rows")
+	was, err := GetAgentGroupLinkByID(id)
+	require.NoError(t, err)
+	require.NoError(t, ChangeAgentGroupLink(was, LinkModeOwnersToMembers, true))
 	got, err := GetAgentGroupLinkByID(id)
 	require.NoError(t, err, "GetAgentGroupLinkByID")
 	require.NotNil(t, got, "post-update link")
 	require.Equal(t, LinkModeOwnersToMembers, got.Mode, "post-update link mode")
 
 	// Unknown mode rejected; row unchanged.
-	_, err = UpdateAgentGroupLinkMode(id, "garbage", false)
-	assert.Error(t, err, "invalid mode should reject")
+	assert.Error(t, ChangeAgentGroupLink(got, "garbage", true), "invalid mode should reject")
 	got, _ = GetAgentGroupLinkByID(id)
 	if assert.NotNil(t, got, "invalid update should leave row unchanged") {
 		assert.Equal(t, LinkModeOwnersToMembers, got.Mode, "invalid update should leave row unchanged, got %+v", got)
@@ -83,18 +82,21 @@ func TestAgentGroupLink_UpdateMode(t *testing.T) {
 	// and surface ErrLinkExists.
 	id2, err := InsertAgentGroupLink(a, b, LinkModeMembersToMembers, "", true)
 	require.NoError(t, err)
-	_, err = UpdateAgentGroupLinkMode(id2, LinkModeOwnersToMembers, false)
+	second, err := GetAgentGroupLinkByID(id2)
+	require.NoError(t, err)
+	err = ChangeAgentGroupLink(second, LinkModeOwnersToMembers, true)
 	assert.True(t, errors.Is(err, ErrLinkExists), "collision update err = %v, want ErrLinkExists", err)
 
-	// Update to the same mode is a no-op (rows-affected = 0 on SQLite
-	// when nothing changes; the helper still returns the count).
-	_, err = UpdateAgentGroupLinkMode(id, LinkModeOwnersToMembers, false)
-	assert.NoError(t, err, "no-op update")
+	assert.NoError(t, ChangeAgentGroupLink(got, LinkModeOwnersToMembers, true), "a change to the same")
 
-	// Updating a missing id returns 0 rows + no error.
-	n, err = UpdateAgentGroupLinkMode(9999, LinkModeMembersToMembers, false)
-	assert.NoError(t, err, "missing id update")
-	assert.Equal(t, int64(0), n, "missing id update rows")
+	// Only the link as it was read is changed.
+	assert.ErrorIs(t, ChangeAgentGroupLink(was, LinkModeMembersToMembers, true), ErrLinkChanged, "another mode since")
+	closed := *got
+	closed.Channels = false
+	assert.ErrorIs(t, ChangeAgentGroupLink(&closed, LinkModeOwnersToMembers, true), ErrLinkChanged, "opens channels since")
+	gone := *got
+	gone.ID = 9999
+	assert.ErrorIs(t, ChangeAgentGroupLink(&gone, LinkModeOwnersToMembers, true), ErrLinkChanged, "no such link")
 }
 
 // TestAgentGroupLink_DeleteAndCascade: explicit delete works; deleting

@@ -634,7 +634,7 @@ func snapshotGroupTemplate(name string, g *db.AgentGroup, members []*db.AgentGro
 		// same reason a member's grant scopes do (see addAgent below): a
 		// template that dropped it would deploy forces whose owners hold
 		// strictly MORE authority than the group it was traced from.
-		OwnerScopesJSON: g.OwnerScopesJSON,
+		OwnerScopesJSON: withoutFormerOwnerScopes(g.OwnerScopesJSON),
 	}
 	// The group's board setup (options, custom columns; never tasks).
 	if tb, err := db.GroupTaskboardSetup(g.ID); err != nil {

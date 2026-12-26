@@ -288,3 +288,36 @@ func TestOwnerScopes_PatchValidatesTheMap(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, g.OwnerScopesJSON, "an empty map clears the narrowing")
 }
+
+// Owning a group no longer gives groups.link.add, and it does not free an owner to hand it out
+// either: not for all groups, not for another, and not for its own. With a grant it hands on
+// what that covers.
+func TestOwner_HandsOnNoLinkRightThatItLacks(t *testing.T) {
+	f := newFlow(t)
+	f.HaveGroup("g1")
+	f.HaveGroup("g2")
+	const owner = "ownerscope-lead-aaaa-bbbb-cccc-00000000009"
+	const worker = "ownerscope-work-aaaa-bbbb-cccc-00000000010"
+	haveSpawnCapableOwner(t, f, "g1", owner)
+	haveSpawnCapableMember(t, f, "g1", worker)
+	grantScoped(t, f, owner, agentd.PermPermissionsGrant, nil)
+	give := func(target string, scope map[string]any) int {
+		body := map[string]any{"target": target, "slug": agentd.PermGroupsLinkAdd}
+		if scope != nil {
+			body["scope"] = scope
+		}
+		return agentReq(t, f, owner, http.MethodPost, "/v1/permissions/grant", body).Code
+	}
+	g1, g2 := map[string]any{"group": []string{"g1"}}, map[string]any{"group": []string{"g2"}}
+	for _, target := range []string{owner, worker} {
+		for _, scope := range []map[string]any{nil, g1, g2} {
+			assert.Equal(t, http.StatusForbidden, give(target, scope), "%s %v", target, scope)
+		}
+	}
+	res := spawnConferring(t, f, owner, "g1", "linker", map[string]any{agentd.PermGroupsLinkAdd: db.PermEffectGrant})
+	assert.Equal(t, http.StatusForbidden, res.Code, res.Body)
+
+	grantScoped(t, f, owner, agentd.PermGroupsLinkAdd, g1)
+	assert.Equal(t, http.StatusOK, give(worker, g1))
+	assert.Equal(t, http.StatusForbidden, give(worker, g2))
+}

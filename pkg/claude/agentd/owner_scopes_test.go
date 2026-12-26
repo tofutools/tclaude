@@ -69,6 +69,14 @@ func TestOwnerScopes_FormerLinkRight(t *testing.T) {
 	assert.Empty(t, scopes)
 	_, err = canonicalOwnerScopes(stored)
 	assert.ErrorContains(t, err, "grant it to that agent")
+
+	// A template file from before is still imported, and says what it left out.
+	before := templateJSON{OwnerScopes: map[string]PermissionScope{PermGroupsLinkAdd: {ScopeDimGroup: {"g1"}}, PermGroupsMembersSpawn: {ScopeDimSpawnProfile: {"p1"}}}}
+	cleaned, warnings := sanitizeImportedTemplate(before)
+	assert.Equal(t, map[string]PermissionScope{PermGroupsMembersSpawn: {ScopeDimSpawnProfile: {"p1"}}}, cleaned.OwnerScopes)
+	require.Len(t, warnings, 1)
+	assert.Contains(t, warnings[0], PermGroupsLinkAdd)
+	assert.False(t, templateOwnerScopesChange(&db.GroupTemplate{OwnerScopesJSON: stored}, withoutFormerOwnerScopes(stored)))
 }
 
 func TestSpawnWorktreePermissionUsesTargetGroupOwnership(t *testing.T) {

@@ -147,6 +147,9 @@ func withoutFormerOwnerScopes(raw string) string {
 		return raw
 	}
 	delete(wire, PermGroupsLinkAdd)
+	if len(wire) == 0 {
+		return ""
+	}
 	rest, err := json.Marshal(wire)
 	if err != nil {
 		return raw

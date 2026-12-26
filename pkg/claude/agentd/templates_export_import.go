@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"strings"
 	"time"
@@ -246,6 +247,11 @@ type templateImportResult struct {
 // cleaned copy plus the ordered warning list.
 func sanitizeImportedTemplate(body templateJSON) (templateJSON, []string) {
 	warnings := []string{}
+	if _, former := body.OwnerScopes[PermGroupsLinkAdd]; former {
+		body.OwnerScopes = maps.Clone(body.OwnerScopes)
+		delete(body.OwnerScopes, PermGroupsLinkAdd)
+		warnings = append(warnings, fmt.Sprintf("owner scopes: dropped %q, which owning a group no longer gives", PermGroupsLinkAdd))
+	}
 	agents := make([]templateAgentJSON, len(body.Agents))
 	for i, a := range body.Agents {
 		label := strings.TrimSpace(a.Name)

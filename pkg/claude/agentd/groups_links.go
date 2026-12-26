@@ -283,7 +283,6 @@ func handleGroupLinksAdd(w http.ResponseWriter, r *http.Request, g *db.AgentGrou
 		}
 		return facts
 	})
-	standing := linkAllowedFor(r, g)
 	caller, ok := requireGroupLinkAuthority(w, r, g, PermGroupsLinkAdd)
 	if !ok {
 		return
@@ -305,7 +304,7 @@ func handleGroupLinksAdd(w http.ResponseWriter, r *http.Request, g *db.AgentGrou
 		writeError(w, http.StatusNotFound, "not_found", err.Error())
 		return
 	}
-	mayTo, approved := linkAllowedFor(r, toGroup), operatorApprovedLink(r, standing)
+	mayTo, approved := linkAllowedFor(r, toGroup), operatorApprovedLink(r)
 	if mayTo && !approved && !spendLinkUse(w, r, toGroup) {
 		return
 	}
@@ -317,10 +316,11 @@ func handleGroupLinksAdd(w http.ResponseWriter, r *http.Request, g *db.AgentGrou
 	writeJSON(w, http.StatusOK, out)
 }
 
-// operatorApprovedLink says, after the gate has let the request through, whether it did so by
-// the operator's approval: an agent that had no standing right (linkAllowedFor before it).
-func operatorApprovedLink(r *http.Request, standing bool) bool {
-	return !standing && peerActionFromRequest(r) == nil && peerGrantFromRequest(r) == nil && classify(peerFromContext(r.Context())) == classAgent
+// operatorApprovedLink says, after the gate has let the request through, whether the operator
+// approved it in the popup.
+func operatorApprovedLink(r *http.Request) bool {
+	p := peerFromContext(r.Context())
+	return classify(p) == classAgent && hasHumanApprovalContinuation(r, PermGroupsLinkAdd, p.ConvID)
 }
 
 // groupLinkFacts tells the operator, in the popup that asks them, what the link does: that it
@@ -331,8 +331,11 @@ func groupLinkFacts(from, to, mode string, channels bool) string {
 		who = "The owners of " + from
 	}
 	facts := who + " may message the members of " + to
-	if channels && chatEnabled() {
+	if channels {
 		facts += ", and read and post in the open chat channels of " + to
+		if !chatEnabled() {
+			facts += " once the chat is on"
+		}
 	}
 	return facts + "."
 }
@@ -496,14 +499,21 @@ func readLinkChange(r *http.Request) (body linkChange, fail *spawnFailure) {
 // setGroupLinkChannels has the link open the chat channels of its TO group, or carry messages
 // only. Shared by the socket and dashboard PATCH handlers, after the caller has authorised it.
 func setGroupLinkChannels(link *db.AgentGroupLink, on bool) (map[string]any, *spawnFailure) {
-	n, err := db.SetAgentGroupLinkChannels(link.ID, on)
-	if err != nil {
-		return nil, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
-	}
-	if n == 0 {
-		return nil, &spawnFailure{http.StatusNotFound, "not_found", fmt.Sprintf("no link %d", link.ID)}
+	if err := db.ChangeAgentGroupLink(link, link.Mode, on); err != nil {
+		return nil, linkChangeFailure(link, err)
 	}
 	return map[string]any{"id": link.ID, "channels": on, "changed": on != link.Channels}, nil
+}
+
+// linkChangeFailure says why ChangeAgentGroupLink did not change the link.
+func linkChangeFailure(link *db.AgentGroupLink, err error) *spawnFailure {
+	switch {
+	case errors.Is(err, db.ErrLinkExists):
+		return &spawnFailure{http.StatusConflict, "exists", "another link with the same from/to/mode already exists"}
+	case errors.Is(err, db.ErrLinkChanged):
+		return &spawnFailure{http.StatusConflict, "changed", fmt.Sprintf("link %d was changed or removed in the meantime; look at it and try again", link.ID)}
+	}
+	return &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
 }
 
 // updateGroupLinkMode changes link's mode. mayTo says whether the caller has a say in the TO
@@ -520,16 +530,8 @@ func updateGroupLinkMode(link *db.AgentGroupLink, mode string, mayTo bool) (map[
 		return map[string]any{"id": link.ID, "mode": mode, "changed": false}, nil
 	}
 	closes := !mayTo && mode == db.LinkModeMembersToMembers
-	n, err := db.UpdateAgentGroupLinkMode(link.ID, mode, closes)
-	if err != nil {
-		if errors.Is(err, db.ErrLinkExists) {
-			return nil, &spawnFailure{http.StatusConflict, "exists",
-				"another link with the same from/to/mode already exists"}
-		}
-		return nil, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
-	}
-	if n == 0 {
-		return nil, &spawnFailure{http.StatusNotFound, "not_found", fmt.Sprintf("no link %d", link.ID)}
+	if err := db.ChangeAgentGroupLink(link, mode, link.Channels && !closes); err != nil {
+		return nil, linkChangeFailure(link, err)
 	}
 	out := map[string]any{"id": link.ID, "mode": mode, "changed": true}
 	if closes && link.Channels {
@@ -588,6 +590,9 @@ func handleGroupLinksUpdate(w http.ResponseWriter, r *http.Request, g *db.AgentG
 	}
 	names := loadGroupNames()
 	r = withApprovalFacts(r, func([]byte) string {
+		if body.Channels != nil && !*body.Channels {
+			return "The link from " + names[link.FromGroupID] + " to " + to.Name + " closes the chat channels of " + to.Name + ", and carries messages only."
+		}
 		if body.Channels != nil {
 			return groupLinkFacts(names[link.FromGroupID], to.Name, link.Mode, *body.Channels)
 		}
@@ -609,14 +614,10 @@ func handleGroupLinksUpdate(w http.ResponseWriter, r *http.Request, g *db.AgentG
 		}
 		out, fail = setGroupLinkChannels(link, *body.Channels)
 	} else {
-		standing := mayTo
-		if link.FromGroupID == g.ID {
-			standing = linkAllowedFor(r, g)
-		}
 		if _, ok := requireScopedLinkAuthority(w, r, g, link, PermGroupsLinkAdd); !ok {
 			return
 		}
-		approved := operatorApprovedLink(r, standing)
+		approved := operatorApprovedLink(r)
 		if mayTo && !approved && link.Channels && strings.TrimSpace(body.Mode) == db.LinkModeMembersToMembers && link.Mode != db.LinkModeMembersToMembers &&
 			!spendLinkUse(w, r, to) {
 			return

@@ -173,6 +173,12 @@ func granterScopesForSlug(src permSources, cfg *config.Config, ownerTier ownerIm
 		// bypass may — and if every owned group narrows the slug, that
 		// narrowing is the whole of the granter's authority for it.
 		entry, conferred := ownerTier[slug]
+		if slug == PermGroupsLinkAdd && len(ownerTier) > 0 {
+			// Owning a group gave this for the group, and so bounded what an owner
+			// could confer. It no longer does, and an owner that does not hold it
+			// confers nothing, rather than all.
+			return []PermissionScope{}, true
+		}
 		if !conferred || entry.Unrestricted {
 			return nil, false
 		}
