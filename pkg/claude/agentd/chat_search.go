@@ -346,8 +346,7 @@ func chatSearchNamed(r *http.Request, by chatCaller, text string, out *chatSearc
 		if rank < 3 {
 			with = append(with, a.AgentID)
 		}
-		// Like `agent ls`: those in the caller's groups, and those in none.
-		if !by.operator() && (a.AgentID == by.ID || a.Retired || a.Grouped && len(in.names) == 0) {
+		if a.AgentID == by.ID || !chatSeesAgent(by, a, in) {
 			continue
 		}
 		if a.Retired {
@@ -407,6 +406,12 @@ func chatSearchNamed(r *http.Request, by chatCaller, text string, out *chatSearc
 }
 
 type chatGroupsOf struct{ names, roles []string }
+
+// chatSeesAgent reports whether the caller is told of the agent, whose groups are those that
+// chatSearchGroups gives. Like `agent ls`: those in the caller's groups, and those in none.
+func chatSeesAgent(by chatCaller, a db.AgentName, in chatGroupsOf) bool {
+	return by.operator() || a.AgentID == by.ID || !a.Retired && (!a.Grouped || len(in.names) > 0)
+}
 
 // chatSearchGroups gives each member's groups and roles, by its conversation, of the
 // groups whose members `agent ls` lists for the caller.

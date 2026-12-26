@@ -56,7 +56,7 @@ func chatCmd() *cobra.Command {
 			"Off by default; features.chat turns it on.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		SubCmds: []*cobra.Command{chatChannelsCmd(), chatHistoryCmd(), chatThreadCmd(), chatThreadsCmd(), chatUnreadCmd(), chatSearchCmd(), inboxStatusCmd(), chatWaitingCmd(),
-			chatDoneCmd(), chatConfirmCmd(), chatReopenCmd(),
+			chatDoneCmd(), chatConfirmCmd(), chatReopenCmd(), chatTaskCmd(),
 			chatPostCmd(), chatReplyCmd(), chatReadCmd(), chatFollowCmd("unfollow", "Not be told of a thread's answers any more", false), chatFollowCmd("follow", "Be told of a thread's answers again", true),
 			chatMuteCmd(), chatUnmuteCmd(), chatMutedCmd(),
 			chatPostEditCmd(), chatPostDeleteCmd(), chatReactCmd(), chatFilesCmd()},
@@ -673,6 +673,7 @@ func runChatHistory(p *chatHistoryParams, stdout, stderr io.Writer) int {
 	for _, post := range out.Posts {
 		printChatPost(stdout, post)
 	}
+	printChatRefs(stdout, out.Posts)
 	p.printPlace(stdout, "history "+chatArg(out.Channel.Address)+p.again(), "Posts", out.Posts, out.chatPlace)
 	return rcOK
 }
@@ -710,7 +711,9 @@ func runChatCatchUp(p *chatHistoryParams, q url.Values, stdout, stderr io.Writer
 		return printJSON(stdout, out)
 	}
 	shown := 0
+	var posts []chatPost
 	for i, x := range out.Places {
+		posts = append(posts, x.Posts...)
 		if len(x.Posts)+x.Elsewhere == 0 {
 			continue
 		}
@@ -730,6 +733,7 @@ func runChatCatchUp(p *chatHistoryParams, q url.Values, stdout, stderr io.Writer
 			fmt.Fprintf(stdout, "\nNew answers in threads that you are not in: %d.\n", x.Elsewhere)
 		}
 	}
+	printChatRefs(stdout, posts)
 	switch {
 	case out.Left > 0:
 		fmt.Fprintf(stdout, "\n%d more unread: tclaude agent chat %s --unread%s\n", out.Left, again, p.flags())

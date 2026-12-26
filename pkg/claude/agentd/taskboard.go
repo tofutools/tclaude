@@ -260,6 +260,7 @@ func handleTaskboardTask(access taskboardAccess, fn func(http.ResponseWriter, *h
 		// line in (taskboard_limits.go).
 		if access != taskboardReadAccess {
 			taskboardFillLanes(g)
+			chatLive.publish()
 		}
 	}
 }
@@ -438,6 +439,8 @@ type taskboardTaskView struct {
 	CloseSuggestedAt string                    `json:"close_suggested_at,omitempty"`
 	// Children are an epic's tasks, archived ones included, on show only.
 	Children []taskboardTaskView `json:"children,omitempty"`
+	// Threads are the chat threads that the task is on, those that the reader can read.
+	Threads []taskboardThreadView `json:"threads,omitempty"`
 }
 
 // taskboardAgentRef names an agent on the wire.
@@ -678,6 +681,7 @@ func writeTaskboardTaskLinked(w http.ResponseWriter, r *http.Request, status int
 		views[0].ProcessStart = started[0]
 	}
 	views[0].ResolveNotes = refResolveNotes(r)
+	stampTaskThreads(r, views)
 	if taskboardPeerAuthor(r) == "" {
 		views[0].URL = taskboardTaskURL(g.Name, t.ID)
 	}
@@ -958,6 +962,7 @@ func handleTaskboardList(w http.ResponseWriter, r *http.Request, g *db.AgentGrou
 		writeError(w, http.StatusInternalServerError, "db", err.Error())
 		return
 	}
+	stampTaskThreads(r, views)
 	lock, err := db.GetTaskboardLock(g.ID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "db", err.Error())
@@ -1078,6 +1083,8 @@ func handleTaskboardCreate(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 		// template id starts it for the new task at once, as the caller;
 		// "none" keeps the board's default way of working off it.
 		Process string `json:"process"`
+		// Thread is a post (po_…) of the chat thread that gets the task (`add --thread`).
+		Thread string `json:"thread"`
 	}
 	// A multipart create carries its files beside the JSON (a "task" part);
 	// the task and its files land in one transaction.
@@ -1105,7 +1112,7 @@ func handleTaskboardCreate(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 	if len(body.Refs) > 0 || len(body.Lines) > 0 {
 		if body.Title != "" || body.Body != "" || body.Ref != "" || body.RefLabel != "" || len(body.AddRefs) > 0 || len(body.After) > 0 ||
 			body.Position != (taskboardPositionBody{}) || body.ResolveRef || body.Status != "" || body.BlockReason != "" || body.To != "" || body.Mine || body.Blocks != "" || body.Start != nil || body.Question != nil || len(files) > 0 ||
-			body.Kind != "" || body.Parent != "" {
+			body.Kind != "" || body.Parent != "" || body.Thread != "" {
 			writeError(w, http.StatusBadRequest, "invalid_arg",
 				"an import (refs or lines) takes only stage; title, body, ref, after, position and files are for one task")
 			return
@@ -1280,6 +1287,14 @@ func handleTaskboardCreate(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 		writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
 		return
 	}
+	// Before the lanes are locked: it can ask the human.
+	var thread *db.ChatPost
+	var linker chatCaller
+	if body.Thread != "" {
+		if linker, thread, ok = taskboardNewTaskThread(w, r, body.Thread); !ok {
+			return
+		}
+	}
 	// A task created in a lane (started for an agent, or in a column) meets
 	// the lane's limit. Queued, it is created short of the lane: held in
 	// next, or out of the column.
@@ -1327,6 +1342,13 @@ func handleTaskboardCreate(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 	if err != nil {
 		writeTaskboardError(w, err)
 		return
+	}
+	if thread != nil {
+		// The task is there: without the link the answer has no threads, and chat task add
+		// links it.
+		if _, err := db.SetChatThreadTask(thread.ID, t.ID, linker.ID, true); err != nil {
+			slog.Warn("taskboard: the new task could not be linked to its chat thread", "task", t.ID, "thread", thread.ID, "error", err)
+		}
 	}
 	t, note := queueTaskboardLimit(r, g, hit, t)
 	setAuditDetail(r, "created "+t.ID+" in "+g.Name)
@@ -1397,6 +1419,7 @@ func handleTaskboardShow(w http.ResponseWriter, r *http.Request, t *db.GroupTask
 		writeError(w, http.StatusInternalServerError, "db", err.Error())
 		return
 	}
+	stampTaskThreads(r, views)
 	if taskboardPeerAuthor(r) == "" {
 		views[0].URL = taskboardTaskURL(g.Name, t.ID)
 	}

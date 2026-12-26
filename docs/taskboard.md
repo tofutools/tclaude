@@ -340,6 +340,12 @@ tclaude agent groups set-taskboard-writers <group> [agent…] | --members | --sh
   own work (`taskboard.own`) cannot be asked.
 - Every changing verb accepts `--ask-human <timeout>` and `--json`.
 
+### A task out of a chat thread
+
+`taskboard add … --thread po_…` links the new task to a thread of the group chat, which then
+shows it and where it stands. `chat task add` links one that is there. `taskboard show` names
+the threads. See [Tasks of a thread](chat.md#tasks-of-a-thread).
+
 ### Where a new task starts
 
 `add` creates a task in any column of the board, in one call:

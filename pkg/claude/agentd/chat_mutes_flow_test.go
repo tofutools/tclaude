@@ -208,3 +208,27 @@ func TestChatMute_RefusedAndTheCommand(t *testing.T) {
 	assert.NotZero(t, rc)
 	assert.Contains(t, errs, "unfollow")
 }
+
+// Scenario: the operator opens a muted thread. Nothing in it is counted, and it still says up
+// to where they had read.
+func TestChatMute_AThreadKeepsWhereItWasRead(t *testing.T) {
+	h := newChatFlow(t)
+	first := h.say(chatAnn, "a plan")
+	read := func() int64 {
+		t.Helper()
+		var out struct {
+			ReadSeq *int64 `json:"read_seq"`
+		}
+		decodeJSONInto(t, h.call("", http.MethodGet, "/v1/chat/threads?post="+first.ID, nil).Body.Bytes(), &out)
+		require.NotNil(t, out.ReadSeq)
+		return *out.ReadSeq
+	}
+	assert.Zero(t, read())
+	h.send(chatBob, map[string]any{"thread": first.ID, "body": "one"})
+	h.read(map[string]any{"thread": first.ID})
+	was := read()
+	assert.Positive(t, was)
+	require.Equal(t, http.StatusOK, h.mute(map[string]any{"thread": first.ID}))
+	h.send(chatBob, map[string]any{"thread": first.ID, "body": "two"})
+	assert.Equal(t, was, read())
+}
