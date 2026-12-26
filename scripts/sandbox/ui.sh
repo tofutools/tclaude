@@ -193,6 +193,7 @@ run_smoke() {
   [[ -f "$state/fixture.json" ]] && fixture_env=(SANDBOX_FIXTURE_JSON="$state/fixture.json")
   # TCLAUDE_SANDBOX_REMOTE=1: the remote-access listener's URL and credentials.
   [[ -f "$state/remote.json" ]] && fixture_env+=(SANDBOX_REMOTE_JSON="$state/remote.json")
+  [[ -f "$work/serve/agent-socket" ]] && fixture_env+=(SANDBOX_AGENT_SOCKET="$(cat "$work/serve/agent-socket")")
   # Chrome writes under the XDG dirs, and ~/.config may not be writable under
   # an agent sandbox (crashpad then aborts), so they point at the throwaway dir.
   (
@@ -261,6 +262,8 @@ case "$cmd" in
     [[ "$cmd" == tour ]] && { (( $# == 0 )) || usage; set -- tour; }
     name="smoke-$$" foreground=""
     trap 'stop "$name"' EXIT
+    # The tests act as this agent.
+    export TCLAUDE_SANDBOX_AGENT_SOCKET="${TCLAUDE_SANDBOX_AGENT_SOCKET:-payments-fix}"
     start "$name" full "" "$peer"
     run_smoke "$name" "$@"
     echo "results and screenshots: $state_root/results-$name" >&2
