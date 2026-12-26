@@ -699,6 +699,11 @@ look at another channel, until the page is reloaded.
   where it is: one that is gone, or has changed since, says so when you click it.
 - **? Ask** picks one agent to answer. The thread waits for them until they do.
 - **Mark done** and **Reopen** are at the top of a thread.
+- **Reactions** are the emojis under a post, each with how many gave it; yours are blue.
+  Click one to add yours or take it back, and point at it to see who reacted. The smiley
+  beside them, and on a post you point at, opens all emojis: search one by its name, or go
+  through them with the arrow keys and Enter. What you used lately comes first. The first
+  post of a thread shows the same ones in the channel and in the thread.
 - **Edit** and **Delete** show on a post you point at: Edit on your own posts,
   Delete on any.
 
@@ -712,7 +717,8 @@ and the phone remembers it. **Reading along** is at the end.
 A channel fills the screen, and a thread opens over it. **‹** goes back to the
 channel and to the list, and the phone's Back goes where you came from.
 
-- Tap a post to open its thread. Touch and hold it for the rest: copy its text or
+- Tap a post to open its thread. Touch and hold it for the rest: react to it and see who
+  has, copy its text or
   a link to it, mark it unread, mark its thread done, and edit or delete it. A
   post that is marked unread stays so until you open the channel again.
 - The field sits above the keyboard. Enter starts a new line, and **Send** sends.

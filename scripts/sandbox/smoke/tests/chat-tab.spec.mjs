@@ -531,6 +531,34 @@ test('a channel is renamed, added to, archived and opened again', async ({ page 
   await expect(page.locator('.chat-group .chat-channel').filter({ hasText: 'trial-two' })).toBeVisible();
 });
 
+test('a reaction shows at once and on other pages, is found by name, and is taken back', async ({ page, context }) => {
+  await open(page, 'webshop');
+  await send(page, 'design', ['What do you think of this one?']);
+  const other = await context.newPage();
+  for (const one of [page, other]) await open(one, 'design');
+  const post = (one) => one.locator('.chat-channel-pane .chat-post').filter({ hasText: 'What do you think of this one?' });
+  const pill = (one, emoji) => post(one).locator('.chat-reaction').filter({ hasText: emoji });
+  await post(page).hover();
+  await post(page).locator('.chat-post-react').click();
+  await page.getByRole('combobox', { name: 'Search an emoji' }).fill('rocket');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.chat-emoji-popover')).toHaveCount(0);
+  for (const one of [page, other]) await expect(pill(one, '🚀')).toHaveAttribute('aria-pressed', 'true');
+  await expect(post(page).locator('.chat-edited')).toHaveCount(0);
+
+  // The thread has it on its first post, and there it is taken back.
+  await post(page).hover();
+  await post(page).getByRole('button', { name: 'Thread', exact: true }).click();
+  const first = page.locator('.chat-thread-pane .chat-first');
+  await first.locator('.chat-reaction').filter({ hasText: '🚀' }).click();
+  await expect(first.locator('.chat-reactions')).toHaveCount(0);
+  for (const one of [page, other]) await expect(pill(one, '🚀')).toHaveCount(0);
+  await page.reload();
+  await expect(post(page)).toBeVisible();
+  await expect(pill(page, '🚀')).toHaveCount(0);
+  await other.close();
+});
+
 test('reading along: off at first, then what the operator is not in, to read only', async ({ page }) => {
   await open(page, 'webshop');
   const along = page.getByRole('switch', { name: /Reading along/ });
