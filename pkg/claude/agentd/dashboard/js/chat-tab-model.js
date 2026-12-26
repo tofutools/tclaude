@@ -353,9 +353,9 @@ export const CHAT_THREADS = 'threads';
 export const CHAT_PAGES = [CHAT_LIST, CHAT_WAITING, CHAT_THREADS, CHAT_SEARCH];
 
 // chatLocation is the address of a channel, and of a thread beside it, by
-// their ids: a rename breaks no link.
-export function chatLocation(channel = '', thread = '') {
-  return { tab: 'chat', ...(channel ? { selection: channel, ...(thread ? { item: thread } : {}) } : {}) };
+// their ids: a rename breaks no link. filter is what the channel shows.
+export function chatLocation(channel = '', thread = '', filter = '') {
+  return { tab: 'chat', ...(channel ? { selection: channel, ...(thread ? { item: thread } : {}) } : {}), ...(filter ? { params: { filter } } : {}) };
 }
 
 // What the operator can do: write where nothing is archived and they are in, change the posts

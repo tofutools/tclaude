@@ -21,6 +21,7 @@ export function createFeed(read, { at = 0 } = {}) {
   let wanted = 0;
   let running = null;
   let closed = false;
+  const own = new Set(); // what add put there
   let again = false;
   // Changes that arrive while an older page is on its way: that page may have
   // been read before them.
@@ -53,7 +54,7 @@ export function createFeed(read, { at = 0 } = {}) {
     end = at && answer.newer && posts.length ? posts.at(-1).seq + 1 : Infinity;
     run += 1;
     version = answer.channel.version;
-    set({ phase: 'ready', error: null, channel: answer.channel, first: answer.first || null, posts, older: !!(at ? answer.older : answer.more), newer: end !== Infinity, loadingOlder: false, loadingNewer: false });
+    set({ phase: 'ready', error: null, channel: answer.channel, first: answer.first || null, filter: answer.filter || null, posts, older: !!(at ? answer.older : answer.more), newer: end !== Infinity, loadingOlder: false, loadingNewer: false });
   };
 
   const loadChanges = async () => {
@@ -68,9 +69,12 @@ export function createFeed(read, { at = 0 } = {}) {
       // The channel was read before its posts, so a page that is the last one
       // has everything up to its version.
       version = more ? next : Math.max(next || 0, answer.channel.version);
+      // With a filter, some that changed do not fit any more.
+      const gone = new Set((answer.gone || []).filter((id) => !own.has(id)));
+      const all = takePosts(posts, inside, older ? oldest(posts) : 0);
       set({
-        error: null, channel: answer.channel, first: newerOf(view.peek().first, answer.first || null),
-        posts: takePosts(posts, inside, older ? oldest(posts) : 0),
+        error: null, channel: answer.channel, first: newerOf(view.peek().first, answer.first || null), filter: answer.filter || null,
+        posts: gone.size && all.some(({ id }) => gone.has(id)) ? all.filter(({ id }) => !gone.has(id)) : all,
       });
     }
   };
@@ -159,6 +163,11 @@ export function createFeed(read, { at = 0 } = {}) {
       } catch (error) {
         if (mine === run) set({ loadingNewer: false, error });
       }
+    },
+    // add shows a post of the operator's own, whether it fits the filter or not.
+    add(post) {
+      own.add(post.id);
+      if (view.peek().phase === 'ready' && !view.peek().newer) set({ posts: takePosts(view.peek().posts, [post]) });
     },
     openAt,
     // toNewest leaves the window for the newest page.

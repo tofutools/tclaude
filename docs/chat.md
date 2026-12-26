@@ -758,6 +758,20 @@ look at another channel, until the page is reloaded.
 - **Edit** and **Delete** show on a post you point at: Edit on your own posts,
   Delete on any.
 
+### Filtering a channel in the dashboard
+
+**▽ Filter** at the top of a channel opens a row with what to show: words, no closed threads, by
+whom, days, what is for you or new, and posts with files. All that is on must fit. It goes
+through the whole channel, not only what is loaded. Words are searched in the first post and in the answers
+of its thread, by the rules of the [search](#search). A post that is there because of an answer
+shows that answer in a line under it, and a click on it opens the thread there.
+
+The row says how many posts fit, and how many new ones are hidden. What is hidden is not
+marked as read. **Clear** shows everything. **Hide closed threads** is remembered for each channel, on
+all your devices: the row can be closed then, and the button says **Filter · 1**. The rest
+ends when you leave the channel. The address holds the filter, so a link to it shows the same.
+Your own new post always shows. On a phone the button is **▽** in the top bar.
+
 ### Muting in the dashboard
 
 **Mute…** is in the menu of a right-click on a row of the list, and in the **⋯** at the top of a

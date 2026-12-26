@@ -159,6 +159,7 @@ export const ITEM_SUBTABS = {
 //     box (the folder filter); in the fused (several-node) view also at (the
 //     node whose folder is open, absent for a fused folder) and scope (the
 //     node chip narrowing the view).
+//   - chat: filter (what an open channel shows, chat-tab-filter.js).
 //   - groups: group (the group the Route map shows), view (its table view).
 //   - usage: period (the Costs span: 7d / 30d / 90d, or a past month YYYY-MM).
 //   - drawing-boards: crop (x,y,width,height) and elements (ids, comma
@@ -169,6 +170,7 @@ export const TAB_PARAMS = {
   'drawing-boards': ['crop', 'elements'],
   messages: ['q', 'from', 'page', 'box', 'at', 'scope'],
   groups: ['group', 'view'],
+  chat: ['filter'],
 };
 
 // OVERLAY_PARAMS are params any tab's location can carry: an overlay that

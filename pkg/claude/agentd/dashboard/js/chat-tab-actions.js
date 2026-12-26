@@ -87,11 +87,12 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
       // A pasted file has its name in the list only.
       const token = files.length ? await upload(files.map(({ file, name }) => (file.name === name ? file : new File([file], name, { type: file.type })))) : '';
       if (files.length && !token) throw new Error('The files could not be uploaded.');
-      const answer = await api.post({ ...draft, token }).catch((error) => {
+      const answer = await api.post({ ...draft, token, readTo: state.readTo?.() }).catch((error) => {
         // Without an answer of the daemon's own nobody knows whether it has it.
         throw Object.assign(error, { unsure: !error.status || error.status >= 500 });
       });
       said(answer);
+      if (!draft.thread) void state.showOwn?.(answer.id).catch(() => {});
       void state.refresh();
       return answer;
     },

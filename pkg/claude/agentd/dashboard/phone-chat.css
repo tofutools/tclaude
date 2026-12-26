@@ -181,3 +181,10 @@
 :root[data-layout="phone"] .phone-chat-emoji .chat-emoji-cells { grid-template-columns: repeat(7, 1fr); }
 :root[data-layout="phone"] .phone-chat-emoji .chat-emoji-cells button { height: 48px; font-size: 28px; }
 :root[data-layout="phone"] .phone-chat-emoji .chat-emoji-groups button { width: 38px; height: 40px; font-size: 20px; }
+
+:root[data-layout="phone"] .chat-filter { gap: 8px; padding: 8px 12px; }
+:root[data-layout="phone"] .chat-filter > input { flex-basis: 100%; min-height: 44px; font-size: 16px; }
+:root[data-layout="phone"] .chat-filter-chips { flex: 1 0 100%; flex-wrap: nowrap; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+:root[data-layout="phone"] .chat-filter-chips > * { flex: none; }
+:root[data-layout="phone"] .chat-filter-chips :is(button, select, input), :root[data-layout="phone"] .chat-filter-clear { min-height: 40px; }
+:root[data-layout="phone"] .chat-found-answer { font-size: 13px; }

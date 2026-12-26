@@ -483,3 +483,19 @@ body.slop .chat-tab { --chat-you: #ffd700; }
 .chat-mute-times { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 12px 0 10px; }
 .chat-mute-own { display: flex; align-items: center; gap: 8px; }
 .chat-mute-own input { flex: 1; min-width: 0; }
+
+/* The filter at the top of a channel (chat-tab-filter.js). */
+.chat-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 16px; border-bottom: 1px solid var(--chat-line); }
+.chat-filter > input { flex: 1 1 220px; min-width: 0; }
+.chat-filter-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.chat-filter-chips label { display: inline-flex; align-items: center; gap: 4px; color: var(--ui-muted); font-size: 12.5px; }
+.chat-filter-button.active, .chat-filter-chips .active { border-color: var(--ui-focus); background: color-mix(in srgb, var(--ui-focus) 18%, transparent); color: var(--ui-text-strong); }
+.chat-filter-new { color: var(--ui-focus); font-weight: 600; }
+.chat-filter-says { display: flex; flex: 1 0 100%; align-items: center; gap: 8px; color: var(--ui-muted); font-size: 12.5px; }
+.chat-filter-says strong { color: var(--ui-text-strong); font-weight: 600; }
+.chat-filter-hidden { padding: 0; border: 0; background: none; color: var(--ui-focus); font: inherit; cursor: pointer; }
+.chat-filter-hidden:hover { text-decoration: underline; }
+.chat-tab .chat-filter-clear { margin-left: auto; }
+.chat-found-answer { display: block; max-width: 100%; margin: 4px 0 0; padding: 0; border: 0; background: none; color: var(--ui-muted); font: inherit; font-size: 12.5px; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.chat-found-answer:hover { text-decoration: underline; }
+.chat-found-answer mark { border-radius: 2px; background: color-mix(in srgb, var(--chat-you) 35%, transparent); color: inherit; }
