@@ -23,8 +23,10 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
     try {
       await run();
       await state.refresh();
+      return true;
     } catch (error) {
       notify(error.message, true);
+      return false;
     }
   };
   const rowAction = (act, agent, group = '') => orToast(async () => (await import('./row-action-handler.js')).handleRowAction({ data: {
@@ -215,6 +217,8 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
     readAll: (channel) => orToast(() => state.readAll(channel)),
     markUnread: (post) => orToast(() => state.unread(post)),
     start,
-    setDone: (thread, done) => orToast(() => api.setDone(thread, done)),
+    setDone: (thread, done, text) => orToast(() => api.setDone(thread, done, text)),
+    confirm: (thread) => orToast(() => api.confirm(thread)),
+    propose: (thread, text) => orToast(() => api.propose(thread, text)),
   };
 }

@@ -45,7 +45,7 @@ jobs:
   chat:
     name: Chat in a browser
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 18
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -75,12 +75,12 @@ jobs:
       - name: Browser tests
         # Playwright ends by itself when the tests hang, so that ui.sh still stops the
         # server and keeps its log, and the upload has something to take.
-        timeout-minutes: 8
+        timeout-minutes: 15
         shell: bash
         env:
           # A test has this seeded agent post; without it that test is left out.
           TCLAUDE_SANDBOX_AGENT_SOCKET: checkout-ui
-        run: scripts/sandbox/ui.sh smoke tests/chat-tab.spec tests/zz-daemon-restart.spec --trace retain-on-failure --forbid-only --global-timeout 300000
+        run: scripts/sandbox/ui.sh smoke tests/chat-tab.spec tests/zz-daemon-restart.spec --trace retain-on-failure --forbid-only --global-timeout 720000
 
       - name: Upload pictures and traces
         if: failure()

@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef } from 'preact/hooks';
 
 // What has a click of its own inside a post, the phone's taps too. A miss beside Start
 // opens no thread.
-export const CONTROLS = '[data-card-click], .chat-offer, .chat-choices, .chat-reactions, a, button, input, textarea, summary, audio, video, [role="dialog"]';
+export const CONTROLS = '[data-card-click], .chat-offer, .chat-choices, .chat-proposed, .chat-reactions, a, button, input, textarea, summary, audio, video, [role="dialog"]';
 const KEEPS = `${CONTROLS}, label, select, details, .chat-post-tools, .chat-file, .file-link`;
 // What a press elsewhere closes, a file's viewer too. That press is for closing it.
 const OPEN = '.chat-card, .chat-emoji-popover, .chat-head .gr-add-menu, .modal-overlay.show';

@@ -1282,7 +1282,7 @@ test('a post whose thread is done is one line, until it is unfolded or gone to',
   const row = () => root.querySelector('.chat-channel-pane [data-post="po_2"]');
   const click = async (element) => { await harness.act(() => element.click()); await settle(); };
   assert.ok(row().classList.contains('chat-post-folded'));
-  assert.match(row().textContent, /✓\s*ann\s*the first line\s*2 replies/);
+  assert.match(row().textContent, /✓ Done\s*ann\s*the first line\s*2 replies/);
   assert.doesNotMatch(row().textContent, /and the rest/);
   await click(row().querySelector('.chat-folded-line'));
   assert.match(row().textContent, /and the rest.*✓ done/s);
@@ -1314,4 +1314,70 @@ test('what leads to a done post unfolds it, and marking it done folds it again',
   await mounted.rerender(row(true, false));
   assert.equal(folded(), true, 'done again it folds');
   await mounted.unmount();
+});
+
+test('a thread that somebody thinks is done: the operator confirms, or says what is missing', async (t) => {
+  const did = [];
+  const actions = { ...noActions, setDone: async (...what) => { did.push(what); return true; }, confirm: async (id) => { did.push(['confirm', id]); return true; } };
+  const state = { thread: 'po_2', replies: 1, version: 3, proposed: { by: { id: 'agt_a', name: 'ann' }, to: { id: 'operator', name: 'operator' }, at: at(30) } };
+  const { harness, settle, root, mounted } = await setup(t, { actions, first: { state, author: 'operator' } });
+  const box = () => root.querySelector('.chat-channel-pane [data-post="po_2"] .chat-proposed');
+  const press = async (name) => { await harness.act(() => getByRole(box(), 'button', { name }).click()); await settle(); };
+  assert.match(box().textContent, /Done\?\s*ann thinks so/);
+  await press('✓ Confirm');
+  assert.deepEqual(did.pop(), ['confirm', 'po_2']);
+  await press('Not yet');
+  const line = box().querySelector('input');
+  await harness.act(() => { line.value = ' the tests '; line.dispatchEvent(new harness.window.Event('input', { bubbles: true })); });
+  await harness.act(() => box().querySelector('form').dispatchEvent(new harness.window.Event('submit', { bubbles: true, cancelable: true })));
+  await settle();
+  assert.deepEqual(did.pop(), ['po_2', false, 'the tests']);
+  assert.equal(box().querySelector('form'), null);
+  await mounted.unmount();
+});
+
+test('in a thread that somebody else began one can say that it is done; marking it done at once is there too', async (t) => {
+  const did = [];
+  let answer = false;
+  const actions = { ...noActions, propose: async (...what) => { did.push(what); return answer; } };
+  const { harness, settle, state, root, mounted } = await setup(t, { actions, first: { state: { thread: 'po_2', replies: 1, version: 3 } } });
+  await harness.act(() => state.show({ channel: 'ch_1', thread: 'po_2' }));
+  await settle();
+  const pane = root.querySelector('.chat-thread-pane');
+  assert.equal(pane.querySelector('.chat-done').textContent, 'Mark done');
+  await harness.act(() => pane.querySelector('.chat-think-done').click());
+  await settle();
+  const send = async () => { await harness.act(() => pane.querySelector('.chat-propose form').dispatchEvent(new harness.window.Event('submit', { bubbles: true, cancelable: true }))); await settle(); };
+  await send();
+  assert.deepEqual(did, [['po_2', '']]);
+  assert.ok(pane.querySelector('.chat-propose'), 'what failed stays to be tried again');
+  answer = true;
+  await send();
+  assert.equal(pane.querySelector('.chat-propose'), null);
+  // Left open, it is not there again when one comes back.
+  await harness.act(() => pane.querySelector('.chat-think-done').click());
+  await settle();
+  assert.ok(pane.querySelector('.chat-propose'));
+  await harness.act(() => state.show({ channel: 'ch_1' }));
+  await settle();
+  await harness.act(() => state.show({ channel: 'ch_1', thread: 'po_2' }));
+  await settle();
+  assert.ok(root.querySelector('.chat-think-done'));
+  assert.equal(root.querySelector('.chat-propose'), null);
+  await mounted.unmount();
+});
+
+test('three done posts in a row are one line, but for one that is unfolded or gone to', async (t) => {
+  const { harness } = await setup(t);
+  const { foldRuns } = await harness.importDashboardModule('js/chat-tab-folds.js');
+  const row = (id, done = true) => ({ kind: 'post', key: id, post: { id, state: { done } } });
+  const kinds = (items, more) => foldRuns(items, { runs: new Set(), shown: new Set(), ...more }).map((item) => (item.kind === 'done' ? `${item.posts.length}${item.open ? ' open' : ''}` : item.key)).join(' ');
+  const four = ['a', 'b', 'c', 'd'].map((id) => row(id));
+  assert.equal(kinds(four), '4');
+  assert.equal(kinds(four.slice(0, 2)), 'a b');
+  assert.equal(kinds([...four.slice(0, 3), row('x', false), ...four.slice(3)]), '3 x d');
+  assert.equal(kinds([...four, { kind: 'day', key: 'day' }, row('e')]), '4 day e');
+  assert.equal(kinds(four, { runs: new Set(['b']) }), '4 open a b c d');
+  assert.equal(kinds(four, { shown: new Set(['d']) }), '3 d');
+  assert.equal(kinds(four, { found: 'b' }), 'a b c d');
 });

@@ -19,6 +19,7 @@ import { ChatTextarea } from './chat-tab-textarea.js';
 import { writeClipboard } from './insecure-origin.js';
 import { toPath } from './nav-history-core.js';
 import { DiscardAsk, useDraftGuard } from './phone-draft-guard.js';
+import { canPropose, proposing } from './chat-tab-propose.js';
 import { MuteFields, muteItems, muteTitle } from './chat-tab-mute.js';
 import { RefDetails } from './chat-tab-refs.js';
 import { openPhoneSheet, requestClosePhoneSheet } from './phone-sheet.js';
@@ -47,6 +48,7 @@ export function postEntries({ post, channel, onThread, writing, actions, edit })
     post.body && { key: 'copy', icon: '⧉', label: 'Copy text', run: () => copy(post.body, 'Text', notify) },
     { key: 'link', icon: '🔗', label: 'Copy link', run: () => copy(link(channel.id, post.thread || post.id), 'Link', notify) },
     !channel.along && { key: 'unread', icon: '●', label: 'Mark unread', run: () => actions.markUnread(post) },
+    writing && onThread && canPropose(post) && { key: 'propose', icon: '✓', label: 'I think it’s done', run: () => { proposing.value = post.id; onThread(post.id); } },
     writing && (post.state || onThread) && { key: 'done', icon: done ? '↺' : '✓', label: done ? 'Reopen thread' : 'Mark done', run: () => actions.setDone(post.id, !done) },
     writing && canEdit(post) && { key: 'edit', icon: '✎', label: 'Edit', run: () => edit(post) },
     writing && canDelete(post) && { key: 'delete', icon: '🗑', label: 'Delete…', danger: true, run: () => actions.remove(post) },

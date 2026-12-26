@@ -3,7 +3,7 @@
 
 import { h } from 'preact';
 import htm from 'htm';
-import { authorLook, CHAT_SEARCH, CHAT_THREADS, CHAT_WAITING, newsInThreads, OPERATOR, ownChannels } from './chat-tab-model.js';
+import { authorLook, CHAT_SEARCH, CHAT_THREADS, CHAT_WAITING, newsInThreads, OPERATOR, ownChannels, waitingCount } from './chat-tab-model.js';
 import { searchItem } from './chat-tab-search.js';
 import { remoteNodeID } from './fleet-model.js';
 import { fleetState } from './fleet-state.js';
@@ -33,7 +33,7 @@ export function operatorItems({ chat, channels, open = {}, show, onPush, remote 
   const isOpen = (channel) => [channel.id, channel.address].includes(open.channel) && newsOf(channel).thread === (open.thread || '');
   const news = ownChannels(channels).filter((channel) => channel.unread?.named > 0 && !isOpen(channel));
   return [
-    chat?.waiting > 0 && { key: 'waiting', label: 'Waiting for you', count: chat.waiting, run: () => show({ page: CHAT_WAITING }) },
+    waitingCount(chat) > 0 && { key: 'waiting', label: 'Waiting for you', count: waitingCount(chat), run: () => show({ page: CHAT_WAITING }) },
     news.length > 0 && { key: 'news', label: 'New for you', count: news.reduce((sum, { unread }) => sum + unread.named, 0), title: 'Go to the first of them', run: () => show(newsOf(news[0])) },
     { key: 'threads', label: 'Threads', run: () => show({ page: CHAT_THREADS, item: '', again: true }) },
     { key: 'posts', label: 'Your posts', run: () => show({ page: CHAT_SEARCH, item: searchItem({ messages: true, from: OPERATOR }), again: true }) },

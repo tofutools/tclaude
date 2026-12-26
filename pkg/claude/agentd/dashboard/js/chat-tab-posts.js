@@ -4,7 +4,7 @@
 //   PostList   a scrolling run of them, which keeps its place
 
 import { Component, h } from 'preact';
-import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { authorLook, authorName, canDelete, canEdit, cardFor, clockTime, dayLabel, firstNew, mentionParts, nameCard, noticeSources, OPERATOR, postNotes, threadStatus, timeline, unreadOf, waitsForYou, wordsOf } from './chat-tab-model.js';
 import { ChannelNames } from './chat-tab-names.js';
@@ -13,14 +13,15 @@ import { postText } from './chat-tab-drafts.js';
 import { Choices } from './chat-tab-choices.js';
 import { ReactIcon, Reactions } from './chat-tab-reactions.js';
 import { PostFiles, PostLinks } from './chat-tab-files.js';
-import { FoldButton, FoldedPost, unfold, useFold } from './chat-tab-folds.js';
+import { DoneRun, FoldButton, FoldedPost, foldRuns, unfold, useChanging, useFold } from './chat-tab-folds.js';
+import { canPropose, Proposed, proposing } from './chat-tab-propose.js';
 import { CodeBlock } from './chat-tab-code.js';
 import { ChatTextarea } from './chat-tab-textarea.js';
 import { MarkdownDocument } from './markdown-document.js';
 import { ForYouCount } from './chat-tab-list.js';
 import { StatusDot } from './chat-tab-agents.js';
 import { AbsentOffer } from './chat-tab-absent.js';
-import { FoundAnswer } from './chat-tab-filter.js';
+import { FilterContext, FoundAnswer } from './chat-tab-filter.js';
 import { RefById, refOf, refParts, RefPreviews, RefText } from './chat-tab-refs.js';
 import { StartOffer } from './chat-tab-offline.js';
 import { shellToast } from './shell-state.js';
@@ -30,7 +31,7 @@ const html = htm.bind(h);
 
 export function ThreadStatus({ thread }) {
   const { kind, text } = threadStatus(thread);
-  const mark = { you: '◆ ', done: '✓ ' }[kind] || '';
+  const mark = { you: '◆ ', done: '✓ ', proposed: '✓ ' }[kind] || '';
   const tag = { you: 'ui-tag-warn', other: 'ui-tag-accent' }[kind] || '';
   return html`<span class=${`ui-tag ${tag} chat-status-${kind}`}>${mark}${text}</span>`;
 }
@@ -98,6 +99,7 @@ function EditPost({ post, writing, onClose }) {
 // operator can write. found marks it for a moment. news are the channel's threads with answers for the operator.
 export function PostRow({ post, follows = false, onThread = null, threadOpen = false, writing = null, news = null, found = false }) {
   const [editing, setEditing] = useState(false);
+  useChanging(post.id, editing);
   // One that a filter shows because of an answer says so, which a line has no room for.
   const folded = useFold({ post, canFold: !!onThread, shown: found }) && !editing && !post.found;
   if (folded) return html`<${FoldedPost} post=${post} news=${news?.[post.id]} threadOpen=${threadOpen} onThread=${onThread} />`;
@@ -115,6 +117,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
       ${!post.deleted_at && postNotes(post) && html`<div class="chat-post-notes">${postNotes(post)}</div>`}
       ${post.edited_at && !post.deleted_at && html`<span class="chat-edited" title=${new Date(post.edited_at).toLocaleString()}>edited</span>`}
       ${writing?.last?.post === post.id && !post.deleted_at && html`<small class="chat-last">${writing.last.state}</small>`}
+      <${Proposed} thread=${post.state} id=${post.id} actions=${writing?.actions} />
       ${!post.deleted_at && html`<${Reactions} post=${post} reactions=${writing?.reactions} />`}
       ${onThread && post.state && html`<button data-ui-exempt type="button" class="chat-thread-chip" aria-expanded=${threadOpen}
         data-waits=${threadStatus(post.state).kind === 'you' ? 'you' : null} onClick=${() => onThread(post.id)}>
@@ -127,6 +130,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
       ${writing?.reactions && html`<${Button} size="sm" class="chat-post-react" aria-label="Add a reaction" title="Add a reaction" onClick=${(event) => writing.reactions.open(post, event.currentTarget)}><${ReactIcon} /><//>`}
       ${writing && canEdit(post) && html`<${Button} size="sm" onClick=${() => setEditing(true)}>Edit<//>`}
       ${writing && canDelete(post) && html`<${Button} size="sm" onClick=${() => writing.actions.remove(post)}>Delete<//>`}
+      ${writing && onThread && canPropose(post) && html`<${Button} size="sm" title="Whoever began it confirms, or says what is missing" onClick=${() => { proposing.value = post.id; if (!threadOpen) onThread(post.id); }}>I think it’s done<//>`}
       ${writing && onThread && html`<${Button} size="sm" title=${post.state?.done ? 'Open the thread again' : 'The post becomes one line here'} onClick=${() => writing.actions.setDone(post.id, !post.state?.done)}>${post.state?.done ? 'Reopen' : 'Mark done'}<//>`}
       ${onThread && !post.state && html`<${Button} size="sm" class="chat-post-reply" onClick=${() => onThread(post.id)}
         title="Open the thread of this post">Thread<//>`}
@@ -219,7 +223,10 @@ function rowAt(box, edge) {
   }
   return { row, dayLine };
 }
-const rowsOf = (box, id) => box.querySelectorAll(`[data-post=${JSON.stringify(id)}]`);
+const rowsOf = (box, id) => {
+  const rows = box.querySelectorAll(`[data-post=${JSON.stringify(id)}]`);
+  return rows.length ? rows : box.querySelectorAll(`[data-posts~=${JSON.stringify(id)}]`); // in a run of done ones
+};
 
 // Within this many pixels of the end counts as reading along.
 const AT_END = 40;
@@ -415,6 +422,10 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   const steady = useSteady(onThread, writing);
   const marked = hidden ? null : fresh;
   const items = useMemo(() => timeline(posts, { since, fresh: marked }), [posts, since, marked, new Date().toDateString()]);
+  // In a channel only: a thread's answers are not done by themselves.
+  // Under a filter posts can follow each other here that do not in the channel: each has its line.
+  const filtered = !!useContext(FilterContext)?.item;
+  const rows = onThread && !filtered ? foldRuns(items, { found: focus?.post }) : items;
 
   return html`<div class="chat-scroll-wrap">
     ${(toLineShows || !!day) && html`<div key="over" class="chat-over">${!!day && html`<${DayPicker} day=${day} onPick=${toDay} />`}
@@ -425,7 +436,8 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
         ${older && html`<div class="chat-older">${loadingOlder ? 'Loading older posts…'
           : html`<${Button} size="sm" onClick=${() => feed.loadOlder()}>Older posts<//>`}</div>`}
         ${phase === 'ready' && !posts.length && empty}
-        ${items.map((item) => {
+        ${rows.map((item) => {
+          if (item.kind === 'done') return html`<${DoneRun} key=${item.key} posts=${item.posts} open=${item.open} news=${news} />`;
           if (item.kind === 'day') return html`<div class="chat-day" key=${item.key} role="separator"><span>${item.label}</span></div>`;
           if (item.kind === 'new') return html`<div class="chat-day chat-new-line" key="new" role="separator"><span>New</span></div>`;
           if (item.kind === 'notices') return html`<${KeptNotices} key=${item.key} posts=${item.posts} onThread=${steady.onThread} writing=${steady.writing} last=${item.posts.map((post) => lastOf(writing, post.id)).join('')} news=${news} found=${focus?.post} />`;
