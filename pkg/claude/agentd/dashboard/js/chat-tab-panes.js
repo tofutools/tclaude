@@ -47,7 +47,7 @@ export function channelFacts(channel, snapshot) {
 // be far up: one thread with each click. The other button marks all as read.
 export function ThreadNews({ channel, openThread = '', onThread, actions }) {
   const news = newsInThreads(channel.unread, openThread);
-  return news && html`<${Button} size="sm" class="chat-thread-news" title="Open the thread that has waited longest" onClick=${() => onThread(news.next)}>${news.text}<//>
+  return news && html`<${Button} size="sm" class="chat-thread-news" title=${`${news.text} ${news.where}: open the one that has waited longest`} onClick=${() => onThread(news.next)}>${news.text}<span class="chat-thread-news-where"> ${news.where}</span><//>
     <${Button} size="sm" title="The channel and all its threads" onClick=${() => actions.readAll(channel)}>Mark all read<//>`;
 }
 

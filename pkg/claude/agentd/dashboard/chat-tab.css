@@ -57,6 +57,10 @@ body.has-chat #tab-chat.active,
 .chat-along-switch:has(:checked) { color: #c4b0ea; }
 .chat-read-only.chat-reads-along { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--along-bg); color: var(--along-text); }
 .chat-tab .chat-thread-news { color: var(--ui-warn-text); border-color: var(--chat-you); }
+.chat-head { container-type: inline-size; }
+@container (max-width: 560px) {
+  .chat-facts:has(~ .chat-thread-news), .chat-thread-news-where { display: none; }
+}
 .chat-tab .chat-leave { margin-left: auto; }
 .chat-post-title { color: var(--ui-text-strong); font-weight: 600; }
 .chat-post-notes { color: var(--ui-muted); font-size: 12px; }
@@ -82,7 +86,8 @@ body.has-chat #tab-chat.active,
 .chat-thread-pane { border-left: 1px solid var(--chat-line); }
 .chat-head { flex: none; display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 6px 16px; border-bottom: 1px solid var(--chat-line); }
 .chat-title { margin: 0; color: var(--ui-text-strong); font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.chat-facts { flex-shrink: 1000; min-width: 0; color: var(--ui-muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The name gives way last: any less, and it loses a part of a pixel, which is "…". */
+.chat-facts { flex-shrink: 100000; min-width: 0; color: var(--ui-muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-tab .chat-back { display: none; }
 .chat-tab .chat-close { margin-left: auto; }
 .chat-tab .chat-done { margin-left: auto; }
