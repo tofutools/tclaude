@@ -67,8 +67,9 @@ export function createChatAPI({ fetchImpl } = {}) {
     members: async (channel) => { const { members = [], pending = [] } = await get('members', { channel }); return { members, pending }; },
     // retired are the retired agents that a text fits; their first prompts count too.
     retired: async (text) => (await requestJSON(`/api/retired?${new URLSearchParams({ limit: 200, q: text })}`, { fetchImpl })).rows || [],
-    history: async (channel, at) => {
-      const answer = await get('history', { channel, ...page(at) }).catch((error) => {
+    // filter is filterParams of chat-tab-filter.js.
+    history: async (channel, at, filter = {}) => {
+      const answer = await get('history', { channel, ...page(at), ...filter }).catch((error) => {
         // A direct message with an agent that nobody has written in yet.
         if (error.status !== 404 || !directWith(channel).startsWith('agt_')) throw error;
         return { channel: { id: channel, address: channel, kind: 'direct', private: true, name: '', version: 0, last_seq: 0 } };
@@ -80,9 +81,10 @@ export function createChatAPI({ fetchImpl } = {}) {
       return { ...answer, posts: answer.replies || [] };
     },
     // post answers { id, thread, unresolved }: the names nobody goes by. The
-    // same key posts once, however often it is sent.
-    post: ({ channel, thread, body, ask, done, token, key }) => send('POST', 'posts', {
-      body, key, ...(thread ? { thread } : { channel }), ...(ask ? { ask } : {}), ...(done ? { done } : {}), ...(token ? { attachment_token: token } : {}),
+    // same key posts once, however often it is sent. Who writes has read the channel, but only
+    // to readTo if that is given.
+    post: ({ channel, thread, body, ask, done, token, key, readTo }) => send('POST', 'posts', {
+      body, key, ...(thread ? { thread } : { channel }), ...(ask ? { ask } : {}), ...(done ? { done } : {}), ...(token ? { attachment_token: token } : {}), ...(readTo !== undefined ? { read_to: readTo } : {}),
     }),
     // search finds names, and with params.messages what was written. signal ends it.
     search: (params, signal) => get('search', params, { signal }),

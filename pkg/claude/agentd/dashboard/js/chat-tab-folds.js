@@ -47,12 +47,17 @@ export function useFold({ post, canFold, shown }) {
     const row = rowOf(post.id);
     (row?.querySelector(folded ? '.chat-folded-line' : '.chat-fold') || row?.querySelector('.chat-thread-chip'))?.focus({ preventScroll: true });
   }, [folded]);
-  // The row goes when the post becomes part of a run: its line gets the focus then.
+  // The row goes when the post becomes part of a run: its line gets the focus then. Or a
+  // filter hides it now that it is done: the list gets it.
   useLayoutEffect(() => () => {
-    if (!canFold || !rowOf(post.id)?.contains(globalThis.document.activeElement)) return;
+    const row = canFold && rowOf(post.id);
+    if (!row || !row.contains(globalThis.document.activeElement)) return;
+    const list = row.closest('.chat-scroll');
     queueMicrotask(() => {
       const { activeElement, body } = globalThis.document;
-      if (!activeElement || activeElement === body) runOf(post.id)?.querySelector('button')?.focus({ preventScroll: true });
+      if (activeElement && activeElement !== body) return;
+      const next = runOf(post.id)?.querySelector('button') || (list?.isConnected ? list : null);
+      next?.focus({ preventScroll: true });
     });
   }, []);
   return folded;
@@ -74,7 +79,8 @@ const RUN = 3;
 
 // foldRuns puts one line, { kind: 'done', posts, open }, over posts that are done and follow
 // each other. The posts are behind it until it is opened. One that is unfolded, that is being
-// changed, or that is gone to (found), is in no run.
+// changed, or that is gone to (found), is in no run; nor one that shows an answer that a
+// filter found.
 export function foldRuns(items, { found = '', runs = opened.value, shown = unfolded.value, kept = changing.value } = {}) {
   const out = [];
   let run = [];
@@ -88,7 +94,7 @@ export function foldRuns(items, { found = '', runs = opened.value, shown = unfol
     run = [];
   };
   for (const item of items) {
-    if (item.kind === 'post' && item.post.state?.done && item.post.id !== found && !shown.has(item.post.id) && !kept.has(item.post.id)) run.push(item);
+    if (item.kind === 'post' && item.post.state?.done && !item.post.found && item.post.id !== found && !shown.has(item.post.id) && !kept.has(item.post.id)) run.push(item);
     else { end(); out.push(item); }
   }
   end();

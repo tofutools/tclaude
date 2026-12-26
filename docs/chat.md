@@ -809,7 +809,8 @@ look at another channel, until the page is reloaded.
 - A thread that opens has the cursor in its field, so you can write at once; Esc closes it.
 - **Mark done** and **Reopen** are at the top of a thread, and on a post you point at in
   a channel. A post that is done is one line there: who wrote it, its first line, how many
-  replies, and when. Three or more in a row are one line together, which opens to a line each.
+  replies, and when. Three or more in a row are one line together, which opens to a line each;
+  not under a filter, where what stands between them may be hidden.
   Click the line to unfold the post, and **Fold** to make it one line
   again; the replies open the thread. What you unfold stays so until you reload the page.
   New answers that are for you count on the line, and a question in the thread opens it again.
@@ -826,6 +827,20 @@ look at another channel, until the page is reloaded.
   post of a thread shows the same ones in the channel and in the thread.
 - **Edit** and **Delete** show on a post you point at: Edit on your own posts,
   Delete on any.
+
+### Filtering a channel in the dashboard
+
+**▽ Filter** at the top of a channel opens a row with what to show: words, no done threads, by
+whom, days, what is for you or new, and posts with files. All that is on must fit. It goes
+through the whole channel, not only what is loaded. Words are searched in the first post and in the answers
+of its thread, by the rules of the [search](#search). A post that is there because of an answer
+shows that answer in a line under it, and a click on it opens the thread there.
+
+The row says how many posts fit, and how many new ones are hidden. What is hidden is not
+marked as read. **Clear** shows everything. **Hide done** is remembered for each channel, on
+all your devices: the row can be closed then, and the button says **Filter · 1**. The rest
+ends when you leave the channel. The address holds the filter, so a link to it shows the same.
+Your own new post always shows. On a phone the button is **▽** in the top bar.
 
 ### Muting in the dashboard
 

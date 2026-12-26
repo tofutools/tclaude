@@ -4,7 +4,7 @@
 //   PostList   a scrolling run of them, which keeps its place
 
 import { Component, h } from 'preact';
-import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { authorLook, authorName, canDelete, canEdit, cardFor, clockTime, dayLabel, firstNew, mentionParts, nameCard, noticeSources, OPERATOR, postNotes, threadStatus, timeline, unreadOf, waitsForYou, wordsOf } from './chat-tab-model.js';
 import { ChannelNames } from './chat-tab-names.js';
@@ -21,6 +21,7 @@ import { MarkdownDocument } from './markdown-document.js';
 import { ForYouCount } from './chat-tab-list.js';
 import { StatusDot } from './chat-tab-agents.js';
 import { AbsentOffer } from './chat-tab-absent.js';
+import { FilterContext, FoundAnswer } from './chat-tab-filter.js';
 import { StartOffer } from './chat-tab-offline.js';
 import { shellToast } from './shell-state.js';
 import { Button } from './ui-components.js';
@@ -96,7 +97,8 @@ function EditPost({ post, writing, onClose }) {
 export function PostRow({ post, follows = false, onThread = null, threadOpen = false, writing = null, news = null, found = false }) {
   const [editing, setEditing] = useState(false);
   useChanging(post.id, editing);
-  const folded = useFold({ post, canFold: !!onThread, shown: found }) && !editing;
+  // One that a filter shows because of an answer says so, which a line has no room for.
+  const folded = useFold({ post, canFold: !!onThread, shown: found }) && !editing && !post.found;
   if (folded) return html`<${FoldedPost} post=${post} news=${news?.[post.id]} threadOpen=${threadOpen} onThread=${onThread} />`;
   const time = html`<time class="chat-time" datetime=${post.created_at} title=${new Date(post.created_at).toLocaleString()}>${clockTime(post.created_at)}</time>`;
   const replies = post.state?.replies || 0;
@@ -107,7 +109,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
     <div class="chat-post-main">
       ${!follows && html`<div class="chat-post-head"><strong class="chat-author" ...${nameCard(post.author, authorName(post))}>${authorName(post)}</strong> <${Signs} id=${post.author} /><${StatusDot} id=${post.author} /> ${time}</div>`}
       ${post.deleted_at ? html`<p class="chat-deleted">This post was deleted.</p>` : editing && writing ? html`<${EditPost} post=${post} writing=${writing} onClose=${() => setEditing(false)} />`
-        : html`${post.title && html`<div class="chat-post-title">${post.title}</div>`}${post.body && html`<${PostText} post=${post} />`}<${PostFiles} post=${post} /><${PostLinks} post=${post} />`}
+        : html`${post.title && html`<div class="chat-post-title">${post.title}</div>`}${post.body && html`<${PostText} post=${post} />`}<${PostFiles} post=${post} /><${PostLinks} post=${post} /><${FoundAnswer} post=${post} />`}
       ${post.choices && !post.deleted_at && html`<${Choices} post=${post} picks=${writing?.picks} onWords=${() => { if (onThread && !threadOpen) onThread(post.id); }} />`}
       ${!post.deleted_at && postNotes(post) && html`<div class="chat-post-notes">${postNotes(post)}</div>`}
       ${post.edited_at && !post.deleted_at && html`<span class="chat-edited" title=${new Date(post.edited_at).toLocaleString()}>edited</span>`}
@@ -418,7 +420,9 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   const marked = hidden ? null : fresh;
   const items = useMemo(() => timeline(posts, { since, fresh: marked }), [posts, since, marked, new Date().toDateString()]);
   // In a channel only: a thread's answers are not done by themselves.
-  const rows = onThread ? foldRuns(items, { found: focus?.post }) : items;
+  // Under a filter posts can follow each other here that do not in the channel: each has its line.
+  const filtered = !!useContext(FilterContext)?.item;
+  const rows = onThread && !filtered ? foldRuns(items, { found: focus?.post }) : items;
 
   return html`<div class="chat-scroll-wrap">
     ${(toLineShows || !!day) && html`<div key="over" class="chat-over">${!!day && html`<${DayPicker} day=${day} onPick=${toDay} />`}

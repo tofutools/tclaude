@@ -208,13 +208,14 @@ export const newest = (post) => Math.max(post.version || 0, post.state?.version 
 // takePosts puts posts that were read into the ones that are shown, by id, the
 // older of two readings losing. `from` is the number that the shown posts begin
 // at when there are older ones: a changed post from before that is left out, or
-// it would stand next to posts that are not its neighbours.
-export function takePosts(shown, read, from = 0) {
+// it would stand next to posts that are not its neighbours. With again a reading of the
+// same age wins too: what a filter found in a post changes without the post.
+export function takePosts(shown, read, from = 0, again = false) {
   const byID = new Map(shown.map((post) => [post.id, post]));
   let changed = false;
   for (const post of read) {
     const have = byID.get(post.id);
-    if (have ? newest(have) >= newest(post) : post.seq < from) continue;
+    if (have ? newest(have) > newest(post) || (!again && newest(have) === newest(post)) : post.seq < from) continue;
     byID.set(post.id, post);
     changed = true;
   }
@@ -362,9 +363,9 @@ export const CHAT_THREADS = 'threads';
 export const CHAT_PAGES = [CHAT_LIST, CHAT_WAITING, CHAT_THREADS, CHAT_SEARCH];
 
 // chatLocation is the address of a channel, and of a thread beside it, by
-// their ids: a rename breaks no link.
-export function chatLocation(channel = '', thread = '') {
-  return { tab: 'chat', ...(channel ? { selection: channel, ...(thread ? { item: thread } : {}) } : {}) };
+// their ids: a rename breaks no link. filter is what the channel shows.
+export function chatLocation(channel = '', thread = '', filter = '') {
+  return { tab: 'chat', ...(channel ? { selection: channel, ...(thread ? { item: thread } : {}) } : {}), ...(filter ? { params: { filter } } : {}) };
 }
 
 // What the operator can do: write where nothing is archived and they are in, change the posts

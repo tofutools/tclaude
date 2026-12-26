@@ -1258,3 +1258,42 @@ test('a muted channel says until when, a muted group mutes all its channels, and
   await page.locator('.chat-card').getByText('Unmute webshop', { exact: true }).click();
   await expect(page.locator('.chat-muted-bell')).toHaveCount(0);
 });
+
+test('a channel is filtered by words and done threads, the link keeps it, and done ones stay hidden', async ({ page }) => {
+  await open(page, 'webshop');
+  await send(page, 'design', ['The violet button is ready.', 'The green one is not.']);
+  await open(page, 'design');
+  const post = (text) => page.locator('.chat-channel-pane .chat-post').filter({ hasText: text });
+  const button = page.locator('.chat-filter-button');
+  const row = page.locator('.chat-filter');
+  await button.click();
+  await page.keyboard.type('violet');
+  await expect(row.locator('.chat-filter-says')).toContainText('1 of ');
+  await expect(post('The green one is not.')).toHaveCount(0);
+  await expect(post('The violet button is ready.')).toHaveCount(1);
+  await page.reload();
+  await expect(row.locator('input[type=search]')).toHaveValue('violet');
+  await expect(post('The green one is not.')).toHaveCount(0);
+  await row.getByRole('button', { name: 'Clear' }).click();
+  await expect(post('The green one is not.')).toHaveCount(1);
+
+  // Its thread is done, and goes.
+  await post('The green one is not.').hover();
+  await post('The green one is not.').getByRole('button', { name: 'Thread', exact: true }).click();
+  await page.locator('.chat-thread-pane .chat-composer textarea').fill('Then later.');
+  await page.locator('.chat-thread-pane .chat-send').click();
+  await page.locator('.chat-thread-pane .chat-done').click();
+  await page.keyboard.press('Escape');
+  await row.getByRole('button', { name: 'Hide done' }).click();
+  await expect(post('The green one is not.')).toHaveCount(0);
+  await button.click();
+  await expect(row).toHaveCount(0);
+  await channel(page, 'webshop').click();
+  await channel(page, 'design').click();
+  await expect(button).toContainText('Filter · 1');
+  await expect(post('The green one is not.')).toHaveCount(0);
+  await expect(post('The violet button is ready.')).toHaveCount(1);
+  await button.click();
+  await row.getByRole('button', { name: 'Hide done' }).click();
+  await expect(post('The green one is not.')).toHaveCount(1);
+});
