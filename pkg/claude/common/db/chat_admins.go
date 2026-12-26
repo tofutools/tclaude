@@ -77,6 +77,8 @@ type ChatInvitation struct {
 	InvitedAt   time.Time
 	// Guest was invited from outside the channel's group.
 	Guest bool
+	// PostID named the agent, "" for none.
+	PostID string
 }
 
 // ListChatInvitations lists the invitations to a channel, or of a participant; "" is any.
@@ -87,10 +89,10 @@ func ListChatInvitations(channelID, participant string) ([]ChatInvitation, error
 	}
 	return queryRows(d, func(s rowScanner) (i ChatInvitation, err error) {
 		var at dbTimestamp
-		err = s.Scan(&i.ChannelID, &i.Participant, &i.InvitedBy, &at, &i.Guest)
+		err = s.Scan(&i.ChannelID, &i.Participant, &i.InvitedBy, &at, &i.Guest, &i.PostID)
 		i.InvitedAt = at.Time()
 		return i, err
-	}, `SELECT channel_id, participant, invited_by, invited_at, guest FROM chat_invitations
+	}, `SELECT channel_id, participant, invited_by, invited_at, guest, post_id FROM chat_invitations
 		WHERE (?1 = '' OR channel_id = ?1) AND (?2 = '' OR participant = ?2) ORDER BY invited_at, channel_id, participant`, channelID, participant)
 }
 
@@ -98,9 +100,19 @@ func ListChatInvitations(channelID, participant string) ([]ChatInvitation, error
 func AddChatInvitation(in ChatInvitation) error {
 	var changed bool
 	return changeChatMembers(in.ChannelID, func(tx *sql.Tx, c *ChatChannel, now time.Time) (bool, error) {
-		return chatRowsChanged(tx, `INSERT OR REPLACE INTO chat_invitations (channel_id, participant, invited_by, invited_at, guest) VALUES (?, ?, ?, ?, ?)`,
-			c.ID, in.Participant, in.InvitedBy, dbTime(now), in.Guest)
+		return chatRowsChanged(tx, `INSERT OR REPLACE INTO chat_invitations (channel_id, participant, invited_by, invited_at, guest, post_id) VALUES (?, ?, ?, ?, ?, ?)`,
+			c.ID, in.Participant, in.InvitedBy, dbTime(now), in.Guest, in.PostID)
 	}, &changed)
+}
+
+// SetChatInvitationPost sets the post that an invitation is for, the newest that named the agent.
+func SetChatInvitationPost(channelID, participant, postID string) error {
+	d, err := Open()
+	if err != nil {
+		return err
+	}
+	_, err = d.Exec(`UPDATE chat_invitations SET post_id = ? WHERE channel_id = ? AND participant = ?`, postID, channelID, participant)
+	return err
 }
 
 // ErrChatNotInvited: the invitation is gone, taken back meanwhile.

@@ -55,6 +55,8 @@ type chatNames struct {
 	channel *db.ChatChannel
 	roster  []chatRosterName
 	reads   map[string]bool
+	// only: who is not in reads cannot be named.
+	only bool
 }
 
 type chatRosterName struct {
@@ -92,7 +94,7 @@ func newChatNames(c *db.ChatChannel, before []db.ChatMention) (*chatNames, error
 
 func (n *chatNames) canRead(id string) bool {
 	can, asked := n.reads[id]
-	if !asked {
+	if !asked && !n.only {
 		can = chatCanRead(id, n.channel)
 		n.reads[id] = can
 	}
@@ -208,28 +210,37 @@ func (n *chatNames) find(text string) (who chatParticipant, length int) {
 
 var chatWordPattern = regexp.MustCompile(`^[\p{L}][\p{L}\p{N}_-]*`)
 
+// chatNamed is whom a post names.
+type chatNamed struct {
+	named      []chatParticipant
+	unresolved []string
+	absent     []chatParticipant
+}
+
 // resolveChatMentions finds whom a post names. unresolved are the words after
-// an "@" that name nobody here, or more than one. before is newChatNames's.
-func resolveChatMentions(body string, c *db.ChatChannel, before []db.ChatMention, everyone func() bool) (named []chatParticipant, unresolved []string, err error) {
+// an "@" that name nobody here, or more than one. absent are those that outside finds
+// instead, which may be nil. before is newChatNames's.
+func resolveChatMentions(body string, c *db.ChatChannel, before []db.ChatMention, everyone func() bool, outside func(text string) (*chatNames, error)) (out chatNamed, err error) {
 	if !strings.Contains(body, "@") {
-		return nil, nil, nil
+		return out, nil
 	}
 	names, err := newChatNames(c, before)
 	if err != nil {
-		return nil, nil, err
+		return out, err
 	}
 	// The operator has no mark for a channel that they are not in, so a name there
 	// does not reach them. A question does.
 	if _, named := names.reads[db.ChatOperator]; !named && c.Kind != db.ChatDirect {
 		in, err := db.ChatPlacesOf(db.ChatOperator)
 		if err != nil {
-			return nil, nil, err
+			return out, err
 		}
 		names.reads[db.ChatOperator] = chatAlong(c, in) == ""
 	}
 	everyone = sync.OnceValue(everyone)
 	text := chatFold(agent.ChatWithoutCode(body))
 	prev := ' '
+	whole, elsewhere := text, (*chatNames)(nil)
 	for len(text) > 0 {
 		r, n := utf8.DecodeRuneInString(text)
 		text = text[n:]
@@ -249,23 +260,38 @@ func resolveChatMentions(body string, c *db.ChatChannel, before []db.ChatMention
 			if length = len(word); everyone() {
 				who = chatParticipant{ID: word, Name: word}
 			}
-		} else if who, length = names.find(text); length == 0 {
+		} else if who, length = names.find(text); who.ID == "" && outside != nil && word != db.ChatOperator && (length == 0 || strings.HasPrefix(text, "agt_")) {
+			// A name that somebody in the channel has is theirs.
+			if elsewhere == nil {
+				if elsewhere, err = outside(whole); err != nil {
+					return out, err
+				}
+			}
+			if p, n := elsewhere.find(text); p.ID != "" {
+				if !slices.ContainsFunc(out.absent, func(a chatParticipant) bool { return a.ID == p.ID }) && len(out.absent) < chatMaxUnresolved {
+					out.absent = append(out.absent, p)
+				}
+				text, prev = text[n:], 'a'
+				continue
+			}
+		}
+		if length == 0 {
 			length = len(word)
 		}
 		if length == 0 {
 			continue
 		}
 		if who.ID == "" {
-			if word := "@" + text[:length]; !slices.Contains(unresolved, word) && len(unresolved) < chatMaxUnresolved {
-				unresolved = append(unresolved, word)
+			if word := "@" + text[:length]; !slices.Contains(out.unresolved, word) && len(out.unresolved) < chatMaxUnresolved {
+				out.unresolved = append(out.unresolved, word)
 			}
-		} else if !slices.ContainsFunc(named, func(p chatParticipant) bool { return p.ID == who.ID }) {
-			named = append(named, who)
+		} else if !slices.ContainsFunc(out.named, func(p chatParticipant) bool { return p.ID == who.ID }) {
+			out.named = append(out.named, who)
 		}
 		text = text[length:]
 		prev = 'a'
 	}
-	return named, unresolved, nil
+	return out, nil
 }
 
 // resolveChatParticipant finds the one participant that ref means: a name, an

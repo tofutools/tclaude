@@ -233,6 +233,10 @@ func runMessageChat(p *messageParams, body string, stdout, stderr io.Writer) (rc
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return rcInvalidArg, true
 	}
+	if err := checkChatAbsent(p.Absent); err != nil {
+		fmt.Fprintf(stderr, "Error: %v\n", err)
+		return rcInvalidArg, true
+	}
 	if p.DryRun {
 		return chatDryRun(p, payload, stdout, stderr)
 	}
@@ -252,11 +256,17 @@ func runMessageChat(p *messageParams, body string, stdout, stderr io.Writer) (rc
 	if err != nil {
 		return chatFail(stderr, err), true
 	}
-	if p.JSON {
-		return printKnowledgeJSON(stdout, raw), true
-	}
 	if err := json.Unmarshal(raw, &post); err != nil {
 		return chatFail(stderr, err), true
+	}
+	if p.JSON {
+		if p.Absent != "" && len(post.Absent) > 0 {
+			var err error
+			if raw, err = withChatAbsent(raw, p.Absent, post.tellAbsent(p.Absent, body, io.Discard, stderr)); err != nil {
+				return chatFail(stderr, err), true
+			}
+		}
+		return printKnowledgeJSON(stdout, raw), true
 	}
 	if !post.Created {
 		fmt.Fprintf(stdout, "Already posted in %s: #%d (%s).\n", post.where(), post.Seq, post.ID)
@@ -267,6 +277,10 @@ func runMessageChat(p *messageParams, body string, stdout, stderr io.Writer) (rc
 		fmt.Fprintln(stdout, f)
 	}
 	post.printNames(stdout)
+	post.printAbsent(stdout, p.Absent)
+	if p.Absent != "" {
+		post.tellAbsent(p.Absent, body, stdout, stderr)
+	}
 	post.printOffline(stdout)
 	post.printLink(stdout)
 	return rcOK, true

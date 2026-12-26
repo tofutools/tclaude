@@ -72,13 +72,13 @@ func findChatPost(id string) (*db.ChatPost, *db.ChatChannel, error) {
 
 // chatMentions resolves whom the caller's post names, if it can be a post.
 // before are those it named before an edit.
-func chatMentions(r *http.Request, by chatCaller, body string, files bool, c *db.ChatChannel, before []db.ChatMention) (named []chatParticipant, unresolved []string, err error) {
+func chatMentions(r *http.Request, by chatCaller, body string, files bool, c *db.ChatChannel, before []db.ChatMention) (chatNamed, error) {
 	if err := db.CheckChatBody(body, files); err != nil {
-		return nil, nil, err
+		return chatNamed{}, err
 	}
 	return resolveChatMentions(body, c, before, func() bool {
 		return by.operator() || silentAgentAllows(r, by.Conv, PermChatMentionAll, chatContext(c))
-	})
+	}, func(text string) (*chatNames, error) { return chatOutside(r, by, c, text) })
 }
 
 // chatNamesOf splits participants into their ids and their names by id.
@@ -147,11 +147,16 @@ type chatSent struct {
 	created    bool
 	unresolved []string
 	wakes      []db.ChatWake
+	absent     []chatAbsentJSON
 }
 
 // answer is what the sender learns beside the post.
 func (s chatSent) answer() map[string]any {
-	return map[string]any{"created": s.created, "wakes": chatWakeViews(s.wakes)}
+	out := map[string]any{"created": s.created, "wakes": chatWakeViews(s.wakes)}
+	if len(s.absent) > 0 {
+		out["absent"] = s.absent
+	}
+	return out
 }
 
 // sendChatPost checks and stores a post, or answers with a refusal.
@@ -218,10 +223,15 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 	var named []chatParticipant
 	var links []db.ChatLink
 	if !retry {
-		if named, sent.unresolved, err = chatMentions(r, by, body.Body, files.any() || pick != nil, c, nil); err != nil {
+		names, err := chatMentions(r, by, body.Body, files.any() || pick != nil, c, nil)
+		if err == nil {
+			sent.absent, err = chatAbsentViews(by, c, names.absent)
+		}
+		if err != nil {
 			writeChatError(w, err)
 			return sent, false
 		}
+		named, sent.unresolved = names.named, names.unresolved
 		if links, err = chatLinksIn(r, by, text, c, nil); err != nil {
 			writeChatError(w, err)
 			return sent, false
@@ -462,12 +472,29 @@ func handleChatPostEdit(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		writeChatError(w, err)
 		return
 	}
-	named, unresolved, err := chatMentions(r, by, body.Body, len(files) > 0 || p.Pick != nil, c, before[p.ID])
+	naming, err := chatMentions(r, by, body.Body, len(files) > 0 || p.Pick != nil, c, before[p.ID])
 	if err != nil {
 		writeChatError(w, err)
 		return
 	}
-	ids, names := chatNamesOf(named)
+	out := map[string]any{}
+	if len(naming.absent) > 0 {
+		// Of those that it named already, the author was told then.
+		old, err := chatMentions(r, by, p.Body, true, c, before[p.ID])
+		if err != nil {
+			writeChatError(w, err)
+			return
+		}
+		absent, err := chatAbsentViews(by, c, slices.DeleteFunc(naming.absent, func(a chatParticipant) bool { return slices.Contains(old.absent, a) }))
+		if err != nil {
+			writeChatError(w, err)
+			return
+		}
+		if len(absent) > 0 {
+			out["absent"] = absent
+		}
+	}
+	ids, names := chatNamesOf(naming.named)
 	linked, err := db.ChatLinksOf([]*db.ChatPost{p})
 	if err != nil {
 		writeChatError(w, err)
@@ -482,7 +509,7 @@ func handleChatPostEdit(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		writeChatError(w, err)
 		return
 	}
-	writeChatPosted(w, by, c, p, unresolved, map[string]any{})
+	writeChatPosted(w, by, c, p, naming.unresolved, out)
 }
 
 // handleChatPostDelete empties a post: the caller's own, or for the operator

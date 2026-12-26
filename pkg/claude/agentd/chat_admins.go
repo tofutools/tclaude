@@ -344,6 +344,7 @@ func handleChatInvitationAnswer(w http.ResponseWriter, r *http.Request, by chatC
 			writeChatError(w, err)
 			return
 		}
+		chatNameNow(i.PostID, by.ID)
 		writeChatMember(w, i.c, by.ID, changed)
 		return
 	}
@@ -355,12 +356,13 @@ func handleChatInvitationAnswer(w http.ResponseWriter, r *http.Request, by chatC
 		writeChatError(w, err)
 		return
 	}
+	chatNameNow(i.PostID, by.ID)
 	writeChatMember(w, i.c, by.ID, changed)
 }
 
 // handleChatInvitationAdd asks an agent into a channel. It is in once it says yes.
 func handleChatInvitationAdd(w http.ResponseWriter, r *http.Request, by chatCaller) {
-	c, id, guest, ok := chatLetIn(w, r, by)
+	c, id, post, guest, ok := chatLetIn(w, r, by)
 	if !ok {
 		return
 	}
@@ -372,6 +374,7 @@ func handleChatInvitationAdd(w http.ResponseWriter, r *http.Request, by chatCall
 		writeChatError(w, err)
 		return
 	} else if is {
+		chatNameNow(post, id)
 		writeChatInvited(w, c, id, false)
 		return
 	}
@@ -383,11 +386,17 @@ func handleChatInvitationAdd(w http.ResponseWriter, r *http.Request, by chatCall
 			writeChatError(w, err)
 			return
 		} else if void == "" {
+			if post != "" {
+				if err := db.SetChatInvitationPost(c.ID, id, post); err != nil {
+					writeChatError(w, err)
+					return
+				}
+			}
 			writeChatInvited(w, c, id, false)
 			return
 		}
 	}
-	i := db.ChatInvitation{ChannelID: c.ID, Participant: id, InvitedBy: by.ID, Guest: guest}
+	i := db.ChatInvitation{ChannelID: c.ID, Participant: id, InvitedBy: by.ID, Guest: guest, PostID: post}
 	if void, err := chatInvitationVoid(i, c); err != nil {
 		writeChatError(w, err)
 		return
