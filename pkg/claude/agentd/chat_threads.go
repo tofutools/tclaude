@@ -401,6 +401,9 @@ func writeChatPosted(w http.ResponseWriter, by chatCaller, c *db.ChatChannel, p 
 	out["id"], out["seq"], out["thread"], out["channel_id"], out["address"] = p.ID, p.Seq, p.Thread(), c.ID, view.Address
 	out["channel_name"], out["kind"] = view.Name, view.Kind
 	out["mentioned"] = chatMentionViews(mentions[p.ID])
+	if link := chatPostURL(p); link != "" {
+		out["url"] = link
+	}
 	if len(unresolved) > 0 {
 		out["unresolved"] = unresolved
 	}
@@ -515,21 +518,27 @@ func handleChatThread(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		writeChatError(w, err)
 		return
 	}
-	chatPageAnswer(w, r, by, c, p.ID, "replies", map[string]any{"first": first[0]})
+	out := map[string]any{"first": first[0]}
+	if link := chatPostURL(p); link != "" {
+		out["url"] = link
+	}
+	chatPageAnswer(w, r, by, c, p.ID, "replies", out)
 }
 
-// handleChatThreadState marks a thread done or opens it again. Whoever can
-// post in the channel can.
+// handleChatThreadState marks a thread done or opens it again, which whoever can post
+// in the channel can, or has the caller follow it or not.
 func handleChatThreadState(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	var body struct {
 		Thread string `json:"thread"`
 		Done   *bool  `json:"done"`
+		// Follow: be told of the answers, or not any more.
+		Follow *bool `json:"follow"`
 	}
 	if !readChatBody(w, r, &body) {
 		return
 	}
-	if body.Done == nil {
-		writeError(w, http.StatusBadRequest, "invalid_arg", "send done, true or false")
+	if (body.Done == nil) == (body.Follow == nil) {
+		writeError(w, http.StatusBadRequest, "invalid_arg", "send done or follow, true or false")
 		return
 	}
 	p, c, err := resolveChatPost(r, by, body.Thread)
@@ -538,6 +547,15 @@ func handleChatThreadState(w http.ResponseWriter, r *http.Request, by chatCaller
 		return
 	}
 	auditChat(r, c)
+	if body.Follow != nil {
+		// It changes nothing for others, so whoever can read can do it.
+		if err := db.SetChatFollow(by.ID, c.ID, p.Thread(), *body.Follow); err != nil {
+			writeChatError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"thread": p.Thread(), "follow": *body.Follow})
+		return
+	}
 	if !requireChatPost(w, r, by, c) {
 		return
 	}

@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -29,19 +30,19 @@ func chatCmd() *cobra.Command {
 		Short: "Read the chat's channels, and make and archive them",
 		Long: "The chat has channels in which the members of a group, and the operator, talk. A post is stored once and " +
 			"everybody in the channel reads the same one. Every group has a main channel; members make more under it.\n\n" +
-			"  tclaude agent message ch:mobile-ui \"text\"      post in a channel\n" +
+			"  tclaude agent chat post ch:mobile-ui \"text\"    post in a channel (agent message does the same)\n" +
 			"  tclaude agent chat history ch:mobile-ui        read it\n" +
-			"  tclaude agent message ch:mobile-ui --thread po_… \"text\"   answer in the thread of a post\n" +
+			"  tclaude agent chat reply po_… \"text\"          answer in the thread of a post\n" +
 			"  tclaude agent chat thread po_…                 read that thread\n" +
 			"  tclaude agent chat waiting --on me             the threads that wait for you\n" +
 			"  tclaude agent chat unread                      what is new for you\n\n" +
 			"A post tells an agent when it is a direct message to it, names it, asks it, or answers in a thread it is part of. An agent " +
-			"that is offline is not started; it gets the post when it starts. Answer with tclaude agent reply <number>.\n\n" +
+			"that is offline is not started; it gets the post when it starts. Answer with chat reply <number>, which is agent reply.\n\n" +
 			"@name in a post names an agent of the group, @operator the operator. --ask <name> asks one: the thread waits for " +
 			"them until they answer in it.\n\n" +
-			"  tclaude agent message dm:operator \"text\"         a direct message, or dm:<agent>\n" +
+			"  tclaude agent chat post dm:operator \"text\"       a direct message, or dm:<agent>\n" +
 			"  tclaude agent chat history dm:operator         read them\n\n" +
-			"  tclaude agent message ch:mobile-ui \"text\" --attach shot.png   post a file with it, or without a text\n" +
+			"  tclaude agent chat post ch:mobile-ui \"text\" --attach shot.png   post a file with it, or without a text\n" +
 			"  tclaude agent chat files po_…                  save a post's files and print where they are\n\n" +
 			"A channel is ch:<name> in a group of yours, ch:<group>/<name> in any, or its id (ch_…). ch:<group>/main is a " +
 			"group's main channel. A name that fits several channels is refused, with the full addresses to choose from. " +
@@ -55,6 +56,7 @@ func chatCmd() *cobra.Command {
 		ParamEnrich: common.DefaultParamEnricher(),
 		SubCmds: []*cobra.Command{chatChannelsCmd(), chatHistoryCmd(), chatThreadCmd(), chatThreadsCmd(), chatUnreadCmd(), chatSearchCmd(), inboxStatusCmd(), chatWaitingCmd(),
 			chatDoneCmd("done", "Mark a thread done", true), chatDoneCmd("reopen", "Open a thread again", false),
+			chatPostCmd(), chatReplyCmd(), chatReadCmd(), chatFollowCmd("unfollow", "Not be told of a thread's answers any more", false), chatFollowCmd("follow", "Be told of a thread's answers again", true),
 			chatPostEditCmd(), chatPostDeleteCmd(), chatFilesCmd()},
 	}.ToCobra()
 }
@@ -226,19 +228,29 @@ func runMessageChat(p *messageParams, body string, stdout, stderr io.Writer) (rc
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return rcInvalidArg, true
 	}
+	if p.DryRun {
+		return chatDryRun(p, payload, stdout, stderr)
+	}
+	var raw json.RawMessage
 	if len(p.Attach) == 0 {
-		err = DaemonRequest(http.MethodPost, "/v1/chat/posts", payload, &post, DaemonOpts{})
+		err = DaemonRequest(http.MethodPost, "/v1/chat/posts", payload, &raw, DaemonOpts{})
 	} else {
 		data, contentType, rc := chatPostWithFiles(payload, p.Attach, stderr)
 		if rc != rcOK {
 			return rc, true
 		}
-		err = DaemonPostRawWithOptions("/v1/chat/posts", contentType, data, nil, &post, DaemonOpts{})
+		err = DaemonPostRawWithOptions("/v1/chat/posts", contentType, data, nil, &raw, DaemonOpts{})
 	}
 	if chatIsOff(err) {
 		return rcOK, false
 	}
 	if err != nil {
+		return chatFail(stderr, err), true
+	}
+	if p.JSON {
+		return printKnowledgeJSON(stdout, raw), true
+	}
+	if err := json.Unmarshal(raw, &post); err != nil {
 		return chatFail(stderr, err), true
 	}
 	if !post.Created {
@@ -251,7 +263,13 @@ func runMessageChat(p *messageParams, body string, stdout, stderr io.Writer) (rc
 	}
 	post.printNames(stdout)
 	post.printOffline(stdout)
+	post.printLink(stdout)
 	return rcOK, true
+}
+
+func chatOffError(stderr io.Writer) int {
+	fmt.Fprintln(stderr, "Error: the chat is off (features.chat), nothing was sent")
+	return rcNotFound
 }
 
 // chatIsOff reports whether the daemon answered that it has no chat.
@@ -296,13 +314,15 @@ var chatExit = os.Exit
 
 type chatExitCode int
 
-// RunChatCLI runs one `tclaude agent chat …`, or with args[0] "message" one
-// `tclaude agent message …`, in-process and returns its exit code. It is the
+// RunChatCLI runs one `tclaude agent chat …`, or with args[0] "message" or "inbox" one
+// `tclaude agent message …` or `tclaude agent inbox …`, in-process and returns its exit code. It is the
 // flow tests' entry into the CLI and is not safe to run concurrently.
 func RunChatCLI(args []string, stdout, stderr io.Writer) (rc int) {
 	cmd := chatCmd()
 	if len(args) > 0 && args[0] == "message" {
 		cmd, args = messageCmd(), args[1:]
+	} else if len(args) > 0 && args[0] == "inbox" {
+		cmd, args = inboxCmd(), args[1:]
 	}
 	prevExit, prevOut, prevErr := chatExit, cliStdout, cliStderr
 	chatExit = func(code int) { panic(chatExitCode(code)) }

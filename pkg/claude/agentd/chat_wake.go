@@ -91,8 +91,15 @@ func chatWakes(by chatCaller, c *db.ChatChannel, root string, named []chatPartic
 		if err != nil {
 			return nil, err
 		}
+		stopped := map[string]bool{}
+		if !by.operator() {
+			// The operator does not see who stopped following, and would wait for nothing.
+			if stopped, err = db.ChatUnfollowed(c.ID, root); err != nil {
+				return nil, err
+			}
+		}
 		for _, id := range in {
-			if id == db.ChatEveryone {
+			if id == db.ChatEveryone || stopped[id] {
 				continue
 			}
 			if err := add(id, db.ChatWakeThread); err != nil {
@@ -141,9 +148,12 @@ func handleChatWakes(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		writeChatError(w, err)
 		return
 	}
-	var named []chatParticipant
+	if !by.operator() && !requireChatPost(w, r, by, c) {
+		return
+	}
+	named, unresolved := []chatParticipant{}, []string{}
 	if strings.TrimSpace(body.Body) != "" && c.ID != "" {
-		if named, _, err = chatMentions(r, by, body.Body, true, c, nil); err != nil {
+		if named, unresolved, err = chatMentions(r, by, body.Body, true, c, nil); err != nil {
 			writeChatError(w, err)
 			return
 		}
@@ -160,7 +170,12 @@ func handleChatWakes(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		writeChatError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"wakes": chatWakeViews(wakes)})
+	view := chatChannelView(c, by)
+	out := map[string]any{"wakes": chatWakeViews(wakes), "address": view.Address, "channel_name": view.Name, "kind": view.Kind, "mentioned": named}
+	if len(unresolved) > 0 {
+		out["unresolved"] = unresolved
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // chatWakeMessage is what a message says that tells of posts.

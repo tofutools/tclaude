@@ -64,7 +64,7 @@ func chatFilesCmd() *cobra.Command {
 	return boa.CmdT[chatFilesParams]{
 		Use: "files", Short: "Save a post's files and print where they are",
 		Long: "Whoever can read a post can get its files. They are stored where agents can't reach them, so this is how you get to " +
-			"them. History shows which posts have some. Send them with `tclaude agent message ch:… --attach <file>`.",
+			"them. History shows which posts have some. Send them with `tclaude agent chat post ch:… --attach <file>`.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		RunFunc: func(p *chatFilesParams, _ *cobra.Command, _ []string) {
 			chatExit(runChatFiles(p, cliStdout, cliStderr))

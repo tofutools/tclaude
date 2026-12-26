@@ -1042,6 +1042,9 @@ func addChatPostTx(tx *sql.Tx, now time.Time, in NewChatPost) (post *ChatPost, c
 	if err := setChatMentionsTx(tx, post, named, in.Names); err != nil {
 		return post, created, err
 	}
+	if err := chatFollowAgainTx(tx, c.ID, post.Thread(), append([]string{in.Author}, named...)...); err != nil {
+		return post, created, err
+	}
 	if err := addChatWakesTx(tx, post, c.GroupID, in.Wakes, now); err != nil {
 		return post, created, err
 	}

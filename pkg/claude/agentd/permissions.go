@@ -821,7 +821,7 @@ var permissionRegistry = []PermSlug{
 	},
 	{
 		Slug: PermChatPost, ScopeDims: []ScopeDim{ScopeDimGroup, ScopeDimChannel}, OwnerImplied: true, MemberImplied: true,
-		Description: "Post in the open channels of a group in the chat (tclaude agent message ch:<channel>). Implies chat.read, but not past a deny of it. Scoped like chat.read. Conferred by active membership and by ownership of the group; never default-granted. It is for channels only: a direct message to an agent follows the rule of agent message (a shared group, a link or message.direct), one to the operator takes an active group or human.notify. Needs features.chat.",
+		Description: "Post in the open channels of a group in the chat (tclaude agent chat post ch:<channel>). Implies chat.read, but not past a deny of it. Scoped like chat.read. Conferred by active membership and by ownership of the group; never default-granted. It is for channels only: a direct message to an agent follows the rule of agent message (a shared group, a link or message.direct), one to the operator takes an active group or human.notify. Needs features.chat.",
 	},
 	{
 		Slug: PermChatChannelsCreate, ScopeDims: []ScopeDim{ScopeDimGroup}, OwnerImplied: true, MemberImplied: true,

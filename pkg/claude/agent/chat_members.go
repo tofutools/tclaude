@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
@@ -20,7 +21,7 @@ type chatMembersParams struct {
 func chatMembersCmd() *cobra.Command {
 	return boa.CmdT[chatMembersParams]{
 		Use: "members", Short: "List the agents that can read a channel",
-		Long:        "Lists the agents that can read a channel. The operator can read every channel, and is listed only as a stored member.",
+		Long:        "Lists the agents that can read a channel, what each does, and how many messages it has still to work on: these two only of agents that `agent ls` shows to you. The operator can read every channel, and is listed only as a stored member.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		RunFunc: func(p *chatMembersParams, _ *cobra.Command, _ []string) {
 			chatExit(runChatMembers(p, cliStdout, cliStderr))
@@ -36,11 +37,19 @@ func runChatMembers(p *chatMembersParams, stdout, stderr io.Writer) int {
 		Channel chatChannel `json:"channel"`
 		Members []struct {
 			chatNamed
+			Online  bool   `json:"online"`
 			Invited bool   `json:"invited"`
+			Guest   bool   `json:"guest,omitempty"`
 			AddedBy string `json:"added_by,omitempty"`
+			State   *struct {
+				Status        string `json:"status,omitempty"`
+				SubagentCount int    `json:"subagent_count,omitempty"`
+				Waiting       int    `json:"waiting"`
+				Full          bool   `json:"full,omitempty"`
+			} `json:"state,omitempty"`
 		} `json:"members"`
 	}
-	if err := DaemonGet("/v1/chat/members?"+url.Values{"channel": {p.Channel}}.Encode(), &out); err != nil {
+	if err := DaemonGet("/v1/chat/members?"+url.Values{"channel": {p.Channel}, "state": {"1"}}.Encode(), &out); err != nil {
 		return chatFail(stderr, err)
 	}
 	if p.JSON {
@@ -51,6 +60,26 @@ func runChatMembers(p *chatMembersParams, stdout, stderr io.Writer) int {
 		line := "  " + chatLine(m.Name)
 		if m.ID != m.Name {
 			line += " (" + m.ID + ")"
+		}
+		switch {
+		case m.ID == "operator":
+		case m.State != nil && m.State.Status == "away":
+			line += "  on another machine"
+		case !m.Online:
+			line += "  offline"
+		case m.State == nil || m.State.Status == "":
+			line += "  online"
+		default:
+			line += "  " + strings.ReplaceAll(chatLine(m.State.Status), "_", " ")
+			if n := m.State.SubagentCount; n > 0 {
+				line += fmt.Sprintf(" (+%d subagents)", n)
+			}
+		}
+		if m.State != nil && m.State.Waiting > 0 {
+			line += fmt.Sprintf("  %d waiting for it", m.State.Waiting)
+			if m.State.Full {
+				line += ", takes no more"
+			}
 		}
 		if m.Invited && out.Channel.Kind != "direct" && m.AddedBy != m.ID {
 			line += "  invited by " + chatLine(m.AddedBy)
