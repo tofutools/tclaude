@@ -120,6 +120,10 @@ func (p chatPosted) printNames(stdout io.Writer) {
 			fmt.Fprintln(stdout, "@channel names nobody: it takes the permission chat.mention.all.")
 			continue
 		}
+		if word == "@operator" {
+			fmt.Fprintln(stdout, "@operator does not reach the operator here: they are not in this channel. Ask with --ask operator; to a private channel you can invite them.")
+			continue
+		}
 		fmt.Fprintf(stdout, "%s names nobody: no agent here has that name, or more than one has. An agent's id works too (@agt_…).\n", chatLine(word))
 	}
 }

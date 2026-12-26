@@ -146,13 +146,15 @@ func ListChatChannelsOf(participant string, direct bool) ([]*ChatChannel, error)
 		AND (c.kind = 'direct') = ? AND (c.kind <> 'direct' OR c.last_seq > 0) ORDER BY c.created_at, c.id`, participant, direct)
 }
 
-// ListChatDirectChannels lists every direct channel with a post in it.
+// ListChatDirectChannels lists every direct channel with a post in it, the one
+// with the newest post first.
 func ListChatDirectChannels() ([]*ChatChannel, error) {
 	d, err := Open()
 	if err != nil {
 		return nil, err
 	}
-	return queryRows(d, scanChatChannel, chatChannelSelect+` WHERE c.kind = 'direct' AND c.last_seq > 0 ORDER BY c.created_at, c.id`)
+	return queryRows(d, scanChatChannel, chatChannelSelect+` WHERE c.kind = 'direct' AND c.last_seq > 0
+		ORDER BY (SELECT p.n FROM chat_posts p WHERE p.channel_id = c.id AND p.seq = c.last_seq) DESC, c.id`)
 }
 
 // ChatHasPostBy reports whether the author has posted in the channel, also

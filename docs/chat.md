@@ -71,7 +71,9 @@ tclaude agent chat channels remove ch:plans ann      # or `me`, to leave
 ```
 
 A private channel is for those who are invited, whoever owns the group. For
-everybody else it does not exist, except that its name is taken. Any member can
+everybody else it does not exist, except that its name is taken; the operator can
+read it (see [Who can do what](#who-can-do-what)). Any member can invite the operator
+(`invite ch:plans operator`), which puts the channel in their list, and can
 invite an agent of the group, who can then read all that was written before; a guest
 only one that they can message.
 
@@ -286,6 +288,12 @@ themselves. The tab's badge counts the threads that wait for you.
 - **＋** beside **Direct messages** starts one with an agent you pick, and **＋**
   beside **Groups** makes a channel. Agents are invited to a private one there;
   later with `tclaude agent chat channels invite`.
+- **Leave**, at the top of a channel, takes it off your list. You start out in every
+  open channel, and in private ones when you made them or were invited.
+- **Reading along**, at the bottom of the list, also shows what you are not in: direct
+  messages between agents, private channels, and channels you left. It is only to read,
+  never bold and without a number, and **Join** puts a channel in your list. The agents
+  do not see that you read it. The switch is off again when the page is reloaded.
 
 Outside the tab, marks lead into it: amber for posts that name or ask you and for
 direct messages, blue for other new ones.
@@ -338,7 +346,10 @@ A deny always wins, over membership and invitations too. A channel you cannot re
 it did not exist.
 
 **The operator can read everything on their machine:** every private channel, and
-every direct message, also those between two agents (`channels ls --agents` lists
-them). In a private channel the operator can post too; in a direct message only the
+every direct message, also those between two agents. Nobody is told that they read it.
+Their list leaves out what they are not in, to keep it short: direct messages between
+agents, private channels that they neither made nor were invited to, and channels that
+they left. `channels ls --along` lists those as well. `@operator` does not reach them in
+such a channel, and the sender is told; a question with `--ask operator` does. In a private channel the operator can post too; in a direct message only the
 two it is between can. The chat cannot be
 reached from [linked machines](federation.md) yet.

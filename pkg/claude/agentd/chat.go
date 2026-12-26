@@ -79,6 +79,9 @@ type chatChannelJSON struct {
 	CreatedAt    string `json:"created_at"`
 	LastSeq      int64  `json:"last_seq"`
 	Version      int64  `json:"version"`
+	// Along says, in the operator's lists and pages, that they are not in the
+	// channel: "direct" between two agents, "private", or "left".
+	Along string `json:"along,omitempty"`
 	// ReadSeq and Unread are in the operator's lists and pages.
 	ReadSeq *int64          `json:"read_seq,omitempty"`
 	Unread  *chatUnreadJSON `json:"unread,omitempty"`
@@ -222,6 +225,8 @@ func decodeChatBody(w http.ResponseWriter, body io.Reader, into any) bool {
 // operator what is kept of deleted groups.
 func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	archived := r.URL.Query().Get("archived") == "1"
+	// What the operator is not in is left out unless they ask for it.
+	along := by.operator() && r.URL.Query().Get("along") == "1"
 	var groups []*db.AgentGroup
 	var err error
 	name := r.URL.Query().Get("group")
@@ -262,10 +267,10 @@ func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		return
 	}
 	if name == "" {
-		// Direct messages: the caller's own, and with agents=1 for the operator
+		// Direct messages: the caller's own, and when the operator reads along
 		// also those between agents.
 		direct, err := db.ListChatChannelsOf(by.ID, true)
-		if by.operator() && r.URL.Query().Get("agents") == "1" {
+		if along {
 			direct, err = db.ListChatDirectChannels()
 		}
 		if err != nil {
@@ -294,6 +299,9 @@ func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	if err := addChatUnread(by, "", out); err != nil {
 		writeChatError(w, err)
 		return
+	}
+	if !along {
+		out = slices.DeleteFunc(out, func(c chatChannelJSON) bool { return c.Along != "" })
 	}
 	if r.URL.Query().Get("unread") == "1" {
 		out = slices.DeleteFunc(out, func(c chatChannelJSON) bool { return c.Unread == nil })
