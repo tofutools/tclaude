@@ -289,17 +289,20 @@ test('a block of code, a list and a quote are drawn while one writes, and sent a
   await written(box).toBe('');
 });
 
+// formatting has the snapshot of a page say whether the phone's field draws what is written.
+const formatting = (page, on) => page.route('**/api/snapshot*', async (route) => {
+  const answer = await route.fetch();
+  const json = await answer.json().catch(() => null);
+  if (!json?.chat) { await route.fulfill({ response: answer }); return; }
+  await route.fulfill({ response: answer, json: { ...json, chat: { ...json.chat, format_on_phone: on() } } });
+});
+
 test('the phone has a plain field, and the one that draws when that is switched on', async ({ browser }) => {
   const { defaultBrowserType: _, ...iphone } = devices['iPhone 13'];
   const context = await browser.newContext(iphone);
   const phone = await context.newPage();
   let on = false;
-  await phone.route('**/api/snapshot*', async (route) => {
-    const answer = await route.fetch();
-    const json = await answer.json().catch(() => null);
-    if (!json?.chat) { await route.fulfill({ response: answer }); return; }
-    await route.fulfill({ response: answer, json: { ...json, chat: { ...json.chat, format_on_phone: on } } });
-  });
+  await formatting(phone, () => on);
   const { channels } = await (await context.request.get('/v1/chat/channels')).json();
   const { id } = channels.find((entry) => entry.address === 'ch:webshop/design');
   await phone.goto(`/chat/${id}`);
@@ -317,6 +320,44 @@ test('the phone has a plain field, and the one that draws when that is switched 
   await written(box).toBe('Swans:\n- one\n- two');
   await phone.getByRole('button', { name: 'Send', exact: true }).tap();
   await expect(phone.locator('.chat-post').filter({ hasText: 'Swans:' }).locator('li')).toHaveText(['one', 'two']);
+  // Switched off, the plain one is back with what is written.
+  await box.tap();
+  await phone.keyboard.type('Geese');
+  on = false;
+  await expect(phone.locator('.chat-composer textarea')).toHaveValue('Geese');
+  await expect(phone.locator('.chat-composer textarea')).toBeFocused();
+  await phone.keyboard.type(' stay');
+  await expect(phone.locator('.chat-composer textarea')).toHaveValue('Geese stay');
+  await context.close();
+});
+
+test('on an Android phone Send takes the word that is not finished, and the next post loses none', async ({ browser }) => {
+  const { defaultBrowserType: _, ...pixel } = devices['Pixel 7'];
+  const context = await browser.newContext(pixel);
+  const phone = await context.newPage();
+  const errors = [];
+  phone.on('pageerror', (error) => errors.push(error.message));
+  await formatting(phone, () => true);
+  const { channels } = await (await context.request.get('/v1/chat/channels')).json();
+  await phone.goto(`/chat/${channels.find((entry) => entry.address === 'ch:webshop/design').id}`);
+  const box = phone.locator('.chat-composer .cm-content');
+  await box.tap();
+  // As its keyboard does it: a word grows letter by letter, and is done with what comes after.
+  const keys = await context.newCDPSession(phone);
+  const put = async (word) => { for (let n = 1; n <= word.length; n += 1) await keys.send('Input.imeSetComposition', { text: word.slice(0, n), selectionStart: n, selectionEnd: n }); };
+  const done = (text) => keys.send('Input.insertText', { text });
+  for (const words of [['Herons', 'look'], ['Storks', 'stay']]) {
+    await put(words[0]);
+    await done(words[0]);
+    await done(' ');
+    await put(words[1]);
+    await written(box).toBe(words.join(' '));
+    await phone.getByRole('button', { name: 'Send', exact: true }).tap();
+    await expect(phone.locator('.chat-post .chat-text').filter({ hasText: words[0] })).toHaveText(words.join(' '));
+    await written(box).toBe('');
+    await box.tap();
+  }
+  expect(errors).toEqual([]);
   await context.close();
 });
 
@@ -620,10 +661,11 @@ test('a direct message is started from the list, and has its own address after t
   await expect(page).toHaveURL(/\/chat\/ch_/);
 });
 
-// letIn finds an agent or a group by name in the dialog for a new channel.
+// letIn finds an agent or a group by name in the dialog for a new channel. An option's name
+// for a screen reader begins with what the agent is doing, so it is found by the name in it.
 async function letIn(dialog, name) {
   await dialog.getByLabel('Who is in it: agents or groups').fill(name);
-  await dialog.getByRole('option', { name: new RegExp(`^\\W*${name}`) }).first().click();
+  await dialog.getByRole('option').filter({ has: dialog.page().getByText(name, { exact: true }) }).first().click();
 }
 
 test('a channel in no group has those who were chosen, and a place of its own', async ({ page }) => {
@@ -688,16 +730,16 @@ test('a channel is renamed, added to, archived and opened again', async ({ page 
 
   await page.locator('.chat-channel-pane .chat-members-button').click();
   const members = page.locator('.chat-member');
-  await expect(members).toHaveCount(1);
+  await expect(members).toHaveCount(2); // lead, and the Steward
   await page.getByRole('button', { name: '＋ Add' }).click();
   await dialog.getByLabel(/^perf-audit/).check();
   await dialog.getByRole('button', { name: 'Add 1' }).click();
-  await expect(members).toHaveCount(2);
+  await expect(members).toHaveCount(3);
   await members.filter({ hasText: 'perf-audit' }).locator('.chat-member-row').click();
   await page.getByRole('button', { name: 'Take out' }).click();
-  await expect(members).toHaveCount(1);
-  await page.getByRole('button', { name: 'Undo' }).click();
   await expect(members).toHaveCount(2);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(members).toHaveCount(3);
   await page.locator('.chat-members .chat-close').click();
 
   await inMenu(page, 'Archive the channel');
@@ -1466,6 +1508,57 @@ test('an id in a post is a sign with a card and a preview, goes to its thread, a
   await sign.click();
   await expect(page).toHaveURL(new RegExp(`/${id}$`));
   await expect(page.locator('.chat-thread-pane')).toContainText('The teal button is the one.');
+});
+
+test('a board task is linked to a thread, follows its board, and is taken off', async ({ page }) => {
+  await open(page, 'webshop');
+  const task = await page.evaluate(async () => {
+    const answer = await fetch('/v1/groups/webshop/taskboard/tasks', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title: 'Teal ribbon on the parcels', stage: 'next' }) });
+    const made = await answer.json();
+    return made.task || made;
+  });
+  expect(task.id).toMatch(/^tk_/);
+  await send(page, 'design', ['The ribbon is to be teal.']);
+  await open(page, 'design');
+  const post = page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'The ribbon is to be teal.' });
+  await post.hover();
+  await post.getByRole('button', { name: 'Link a task' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('searchbox').fill('teal ribbon');
+  await expect(dialog.locator('li')).toHaveCount(1);
+  await dialog.locator('li button').click();
+  await expect(dialog).toHaveCount(0);
+  await expect(post.locator('.chat-task')).toContainText('Teal ribbon on the parcels');
+  await expect(post.locator('.chat-task-stage')).toHaveText('Next');
+  await expect(post.locator('.chat-thread-chip')).toHaveCount(0);
+
+  // The board moves on, and the line with it.
+  const done = await page.evaluate(async (id) => (await fetch(`/v1/taskboard/tasks/${id}/status`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ status: 'done' }) })).status, task.id);
+  expect(done).toBe(200);
+  await expect(post.locator('.chat-task-stage')).toHaveText('Done');
+
+  await post.hover();
+  await post.getByRole('button', { name: 'Thread', exact: true }).click();
+  const thread = page.locator('.chat-thread-pane');
+  await expect(thread.locator('.chat-tasks')).toContainText('Its task is done.');
+  await thread.locator('.chat-task').hover();
+  await thread.getByRole('button', { name: 'Take Teal ribbon on the parcels off this thread' }).click();
+  await expect(thread.locator('.chat-task')).toHaveCount(0);
+  await expect(post.locator('.chat-task')).toHaveCount(0);
+
+  // A new one is made from the thread, and its form on the board leads back.
+  await thread.getByRole('button', { name: '＋ New task' }).click();
+  const form = page.locator('#taskboard-new-modal');
+  await expect(form.getByLabel('Title')).toHaveValue('The ribbon is to be teal.');
+  await form.getByRole('button', { name: 'Add task' }).click();
+  await expect(form).toHaveCount(0);
+  await expect(thread.locator('.chat-task')).toContainText('The ribbon is to be teal.');
+  await expect(thread.locator('.chat-task-stage')).toHaveText('Idea');
+  await thread.locator('.chat-task-line').click();
+  const edit = page.locator('#taskboard-edit-modal');
+  await edit.locator('.task-threads a').click();
+  await expect(page).toHaveURL(/\/chat\/ch_[0-9a-f]+\/po_/);
+  await expect(page.locator('.chat-thread-pane')).toContainText('The ribbon is to be teal.');
 });
 
 test('channels and groups are moved by dragging and from the menu, and keep their place', async ({ page }) => {

@@ -157,26 +157,33 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
   const composing = useRef(false);
   const from = useRef(null);
   useEffect(() => {
-    if (!rich || drawn) return undefined;
+    if (rich === drawn) return undefined;
     let live = true;
     const take = () => {
       const box = input.current;
       if (!live || !box) return;
-      from.current = { from: box.selectionStart, to: box.selectionEnd, focused: box.ownerDocument.activeElement === box };
-      setDrawn(true);
+      const element = box.element || box;
+      from.current = { from: box.selectionStart, to: box.selectionEnd, focused: element.ownerDocument.activeElement === element };
+      setDrawn(rich);
     };
+    if (!rich) { take(); return undefined; }
     // Not in the middle of a letter that is being put together.
     loadEditor().then(() => { if (live && composing.current) input.current?.addEventListener('compositionend', () => setTimeout(take), { once: true }); else take(); }, () => {});
     return () => { live = false; };
   }, [rich, drawn]);
   const chosen = choices.length ? `${listId}-${active}` : null;
-  const attrs = { id, role: 'combobox', spellcheck: 'true', autocapitalize: 'sentences', 'aria-label': label, 'aria-autocomplete': 'list', 'aria-expanded': String(choices.length > 0), 'aria-controls': listId, 'aria-multiline': 'true',
+  const attrs = { id, role: 'combobox', spellcheck: 'true', autocapitalize: 'sentences', autocorrect: 'on', 'aria-label': label, 'aria-autocomplete': 'list', 'aria-expanded': String(choices.length > 0), 'aria-controls': listId, 'aria-multiline': 'true',
     ...(readOnly ? { 'aria-readonly': 'true' } : {}), ...(chosen ? { 'aria-activedescendant': chosen } : {}) };
   const wants = useRef(null);
   wants.current = { onKeyDown, onPaste, onInput, onLook: look, onBlur: () => setQuery(null), onSubmit: () => { setQuery(null); onSubmit?.(); }, sends: enterSends, readOnly, attrs, namesIn: (text) => namesIn(text, people, names) };
   useLayoutEffect(() => {
-    if (!drawn) return undefined;
     const at = from.current;
+    if (!drawn) {
+      // The plain one is back.
+      if (at) { input.current.setSelectionRange(at.from, at.to); if (at.focused) input.current.focus(); }
+      from.current = null;
+      return undefined;
+    }
     const editor = mountEditor(host.current, { doc: value, selection: at, placeholder, on: () => wants.current });
     input.current = editor;
     if (at?.focused) editor.focus();

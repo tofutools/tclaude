@@ -209,3 +209,21 @@ test('commitOnBlur keeps what was typed when the box is left', async (t) => {
   assert.deepEqual(opened.changes, [], 'without commitOnBlur, leaving the box commits nothing');
   await opened.mounted.unmount();
 });
+
+test('a list in the flow stays until the press that leaves it is over, so that nothing moves under it', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { mounted, input } = await mountCombobox(harness, { items: catalogue(3), value: [] });
+  const opened = () => input.getAttribute('aria-expanded');
+  const press = (what) => harness.act(() => harness.document.dispatchEvent(new harness.window.Event(what)));
+  await harness.act(() => harness.fireEvent(input, 'focus'));
+  await press('pointerdown');
+  await harness.act(() => harness.fireEvent(input, 'blur'));
+  assert.equal(opened(), 'true', 'the button below is still where it was pressed');
+  await harness.act(async () => { harness.document.dispatchEvent(new harness.window.Event('pointerup')); await new Promise((done) => setTimeout(done)); });
+  assert.equal(opened(), 'false');
+  // The keyboard leaves it at once.
+  await harness.act(() => harness.fireEvent(input, 'focus'));
+  await harness.act(() => harness.fireEvent(input, 'blur'));
+  assert.equal(opened(), 'false');
+  await mounted.unmount();
+});

@@ -125,9 +125,9 @@ func TestChatRefs_FindAndTheCommand(t *testing.T) {
 	task := h.boardTask(map[string]any{"title": "Chat: mute a channel"})
 	first := h.say(chatAnn, "How should a muted channel look?")
 	h.send(chatBob, map[string]any{"thread": first.ID, "body": "a channel in grey"})
-	find := func(conv, words string) []string {
+	find := func(conv, words string, more ...string) []string {
 		t.Helper()
-		rec := h.call(conv, http.MethodGet, "/v1/chat/refs?find="+url.QueryEscape(words), nil)
+		rec := h.call(conv, http.MethodGet, "/v1/chat/refs?find="+url.QueryEscape(words)+strings.Join(more, ""), nil)
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 		var out struct{ Things []chatRefSeen }
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
@@ -141,6 +141,10 @@ func TestChatRefs_FindAndTheCommand(t *testing.T) {
 	assert.ElementsMatch(t, []string{task, first.ID}, find(chatBob, "channel"))
 	assert.Empty(t, find(chatEve, "channel"))
 	assert.Equal(t, []string{task}, find("", "mute chat"))
+	h.say(chatAnn, "A channel that is newer than the task")
+	assert.NotContains(t, find("", "channel", "&limit=1"), task)
+	assert.Equal(t, []string{task}, find("", "channel", "&limit=1&kind=task"), "newer threads take no place from it")
+	assert.Equal(t, http.StatusBadRequest, h.call("", http.MethodGet, "/v1/chat/refs?find=x&kind=post", nil).Code)
 
 	h.say(chatAnn, "see [the question]("+first.ID+") and "+task+", not `agt_00000000` or po_000000000000")
 	out, errs, rc := h.cli(chatBob, "history", "ch:alpha/main", "-n", "1")

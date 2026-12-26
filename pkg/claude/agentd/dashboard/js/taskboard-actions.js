@@ -223,8 +223,9 @@ export function createTaskboardApi({ fetchImpl = (...args) => fetch(...args), up
     // their lane (tk_3826822a).
     // addRefs are its refs after the first (ref).
     // kind 'epic' makes an epic; parent puts the new task in an epic.
-    create(group, { title, body = '', ref = '', refLabel = '', addRefs = [], stage = 'idea', after = [], resolveRef = false, status = '', blockReason = '', to = '', hold = false, files = [], kind = '', parent = '' }) {
+    create(group, { title, body = '', ref = '', refLabel = '', addRefs = [], stage = 'idea', after = [], resolveRef = false, status = '', blockReason = '', to = '', hold = false, files = [], kind = '', parent = '', thread = '' }) {
       const payload = { title };
+      if (thread) payload.thread = thread;
       if (kind) payload.kind = kind;
       if (parent) payload.parent = parent;
       if (body) payload.body = body;

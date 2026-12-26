@@ -442,7 +442,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     here: () => here(),
     seen: () => { refs.changed({ all: true }); if (shown.peek()) void tellRead(); },
     refs,
-    findRefs: (words) => api.findRefs(words),
+    findRefs: (words, kind) => api.findRefs(words, kind),
     // setShown says whether the tab can be seen: a hidden one asks for nothing.
     setShown(now) {
       if (now === shown.peek()) return;
