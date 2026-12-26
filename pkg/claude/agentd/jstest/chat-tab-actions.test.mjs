@@ -139,3 +139,33 @@ test('a direct message nobody has written in is empty, and another missing chann
   assert.deepEqual([channel.id, channel.kind, posts], ['dm:agt_a', 'direct', []]);
   await assert.rejects(api.history('ch_1', {}));
 });
+
+const undoing = () => {
+  const told = [];
+  return { told, notify: (text, error, options) => told.push({ text, error: !!error, undo: options?.action?.run }) };
+};
+
+test('archiving, and taking an agent out, can be undone from the notice', async (t) => {
+  const asked = [];
+  const { told, notify } = undoing();
+  const api = { editChannel: async (...what) => asked.push(['edit', ...what]), takeOut: async (...what) => asked.push(['out', ...what]), invite: async (...what) => asked.push(['in', ...what]) };
+  const { actions } = await setup(t, api, { notify });
+  await actions.archive({ id: 'ch_2', name: 'bugs' });
+  assert.match(told[0].text, /bugs is archived/);
+  await told[0].undo();
+  await actions.takeOut({ id: 'ch_2', name: 'bugs' }, { id: 'agt_a', name: 'ann' });
+  assert.match(told[1].text, /ann is no longer in bugs/);
+  await told[1].undo();
+  assert.deepEqual(asked, [['edit', 'ch_2', { archived: true }], ['edit', 'ch_2', { archived: false }], ['out', 'ch_2', 'agt_a'], ['in', 'ch_2', 'agt_a']]);
+  assert.equal(actions.membersAt.value, 2, 'the members are asked for again');
+});
+
+test('who could not be invited is said: in the form when it was nobody, else in a notice', async (t) => {
+  const { told, notify } = undoing();
+  const api = { invite: async (_, agent) => { if (agent === 'agt_b') throw new Error('retired'); } };
+  const { actions } = await setup(t, api, { notify });
+  await assert.rejects(actions.inviteAll({ id: 'ch_2' }, [{ id: 'agt_b', title: 'bob' }]), /Not invited: bob \(retired\)/);
+  assert.equal(told.length, 0);
+  await actions.inviteAll({ id: 'ch_2' }, [{ id: 'agt_a', title: 'ann' }, { id: 'agt_b', title: 'bob' }]);
+  assert.match(told[0].text, /not invited: bob \(retired\)/);
+});

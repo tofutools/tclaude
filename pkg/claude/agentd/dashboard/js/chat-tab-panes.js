@@ -10,6 +10,7 @@ import { PostList, PostRow, ThreadStatus } from './chat-tab-posts.js';
 import { ResultsButton, ThreadsButton } from './chat-tab-threads.js';
 import { alongText, canWrite, directWith, isDirect, newsInThreads, OPERATOR, ownKey, waitsForYou } from './chat-tab-model.js';
 import { Activity, agentStatus } from './chat-tab-agents.js';
+import { allowedIn, ChannelMenu } from './chat-tab-manage.js';
 import { MembersButton } from './chat-tab-members.js';
 import { MailboxHead } from './chat-tab-mailboxes.js';
 import { StartDirect } from './chat-tab-offline.js';
@@ -55,7 +56,7 @@ export function ThreadNews({ channel, openThread = '', onThread, actions }) {
 }
 
 // Bottom is where a pane is written in, or why it is not.
-function Bottom({ channel, thread = '', placeholder, writing, endRef }) {
+function Bottom({ channel, thread = '', placeholder, writing, endRef, snapshot = null }) {
   if (!channel) return null;
   const unsent = () => {
     const { text } = writing.drafts.of(thread || ownKey(channel)).value;
@@ -66,15 +67,15 @@ function Bottom({ channel, thread = '', placeholder, writing, endRef }) {
       ${!thread && channel.along !== 'direct' && html`<${Button} size="sm" onClick=${() => writing.actions.join(channel)}>Join<//>`}</div>`;
   }
   if (!canWrite(channel)) {
-    return html`<div class="chat-read-only">This channel is archived. It can be read, not written in.
-      ${unsent()}</div>`;
+    return html`<div class="chat-read-only chat-is-archived"><span>This channel is archived. It can be read, not written in.${unsent()}</span>
+      ${!thread && allowedIn(channel, snapshot).reopen && html`<${Button} size="sm" variant="primary" onClick=${() => writing.actions.reopen(channel)}>Open it again<//>`}</div>`;
   }
   return html`<${Composer} at=${thread || ownKey(channel)} place=${ownKey(channel)} version=${channel.version} focusNow=${!thread && isDirect(channel) && !channel.version} channel=${channel.id} thread=${thread} placeholder=${placeholder} ...${writing} onSend=${() => endRef.current?.()} />`;
 }
 
 // focus is the post that a hit opened. via is the page that the channel was opened from, if
 // any, and onResults goes back there.
-export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, openThread, onThread, onBack, via = '', onResults, onThreads = null, onRetry, writing, online }) {
+export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, openThread, onThread, onBack, via = '', onResults, onThreads = null, onRetry, onManage = null, writing, online }) {
   const end = useRef(null);
   return html`<section class="chat-pane chat-channel-pane" aria-label=${channel ? `Channel ${channel.name}` : 'Channel'}>
     <div class="chat-head">
@@ -86,15 +87,15 @@ export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, open
         ${isDirect(channel) && writing.mailbox && html`<${MailboxHead} box=${writing.mailbox} limit=${writing.limit} />`}
         <${ThreadNews} channel=${channel} openThread=${openThread} onThread=${onThread} actions=${writing.actions} />
         ${onThreads && channel.version > 0 && html`<${ThreadsButton} channel=${channel} onThreads=${onThreads} />`}
-        ${canWrite(channel) && !isDirect(channel) && html`<${Button} size="sm" class="chat-leave" onClick=${() => writing.actions.leave(channel)}>Leave<//>`}
-        <${MembersButton} writing=${writing} />`}
+        <${MembersButton} writing=${writing} />
+        ${!isDirect(channel) && onManage && html`<${ChannelMenu} channel=${channel} snapshot=${snapshot} actions=${writing.actions} onManage=${onManage} />`}`}
     </div>
     ${channel?.description && html`<p class="chat-description">${channel.description}</p>`}
     <${FeedState} feed=${feed} label="Posts" onRetry=${onRetry} />
     ${feed.view.value.phase === 'ready' && html`<${PostList} feed=${feed} fresh=${fresh} focus=${focus} news=${channel?.unread?.threads} label=${`Posts in ${channel?.name || 'the channel'}`} openThread=${openThread} onThread=${onThread}
       writing=${canWrite(channel) ? writing : null} endRef=${end}
       empty=${html`<p class="ui-empty chat-none">Nothing here yet.</p>`} />
-      <${Bottom} channel=${channel} placeholder=${`Message ${isDirect(channel) ? '' : '# '}${channel?.name || ''}`} writing=${writing} endRef=${end} />`}
+      <${Bottom} channel=${channel} placeholder=${`Message ${isDirect(channel) ? '' : '# '}${channel?.name || ''}`} writing=${writing} endRef=${end} snapshot=${snapshot} />`}
   </section>`;
 }
 

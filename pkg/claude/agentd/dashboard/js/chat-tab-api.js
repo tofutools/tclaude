@@ -37,6 +37,11 @@ export function createChatAPI({ fetchImpl } = {}) {
     createChannel: (channel) => send('POST', 'channels', channel),
     // The operator joins and leaves as 'me'.
     invite: (channel, agent) => send('POST', 'members', { channel, agent }),
+    takeOut: (channel, agent) => requestJSON(url('members', { channel, agent }), { method: 'DELETE', fetchImpl }),
+    // editChannel changes { name, description }, or { archived }.
+    editChannel: (channel, change) => send('PATCH', 'channels', { channel, ...change }),
+    // archived are the channels that can only be read, those of an archived group too.
+    archived: async () => ((await get('channels', { along: 1, archived: 1 })).channels || []).filter((channel) => channel.read_only && channel.kind !== 'direct'),
     // unread is what is new in a group: its newest conversations, and the channels
     // with the number to mark each read up to.
     unread: (group) => get('unread', { group }),

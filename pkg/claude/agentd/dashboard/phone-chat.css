@@ -128,3 +128,12 @@
 :root[data-layout="phone"] .phone-chat-about .chat-member-acts .ui-btn { min-height: var(--phone-tap); font-size: 14px; }
 /* One row, so that the field stays where it is; that nobody would be there goes first. */
 :root[data-layout="phone"] .phone-chat .chat-below .chat-offline { flex: none; max-width: 100%; }
+:root[data-layout="phone"] .phone-chat-form input:not([type="checkbox"]) { width: 100%; min-height: var(--phone-tap); font-size: 16px; }
+:root[data-layout="phone"] .phone-chat-form .cron-create-row { display: block; margin-top: 12px; }
+:root[data-layout="phone"] .phone-chat-form .cron-create-label { display: block; margin-bottom: 4px; }
+:root[data-layout="phone"] .phone-chat-form .chat-invite-list { max-height: 45vh; }
+:root[data-layout="phone"] .phone-chat-form .chat-invite-list label { display: flex; align-items: center; gap: 10px; min-height: var(--phone-tap); font-size: 16px; }
+:root[data-layout="phone"] .phone-chat-form .chat-manage-note { margin-bottom: 10px; font-size: 13px; }
+:root[data-layout="phone"] .chat-archived-toggle { min-height: var(--phone-tap); padding: 0 6px; font-size: 16px; }
+:root[data-layout="phone"] .phone-chat-about .phone-btns:has(~ .chat-members-find) { margin: 10px 0 12px; }
+:root[data-layout="phone"] .phone-chat-form .chat-invite-list input[type="checkbox"] { width: 20px; height: 20px; }

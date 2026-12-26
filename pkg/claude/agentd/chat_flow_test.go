@@ -225,6 +225,30 @@ func TestChat_AddressesAreNeverGuessed(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, h.post(chatAnn, "ch_0123456789ab", "x").Code)
 }
 
+// Scenario: a channel is renamed, and then archived, while an agent is about to write
+// in it. A post by the old name, or to what is archived, is refused and says why; one by
+// the channel's id arrives after a rename. No refused post is stored.
+func TestChat_PostsWhileAChannelIsRenamedOrArchived(t *testing.T) {
+	h := newChatFlow(t)
+	id := h.create(chatAnn, "", "design")
+	require.Equal(t, http.StatusOK, h.edit("", id, map[string]any{"name": "ux"}))
+	rec := h.post(chatBob, "ch:design", "by the old name")
+	assert.Equal(t, http.StatusNotFound, rec.Code)
+	assert.Contains(t, rec.Body.String(), "ch:design", "it says which channel is not there")
+	h.mustPost(chatBob, id, "by its id")
+
+	require.Equal(t, http.StatusOK, h.edit("", id, map[string]any{"archived": true}))
+	for _, ref := range []string{"ch:ux", id} {
+		rec = h.post(chatBob, ref, "too late")
+		assert.Equal(t, http.StatusConflict, rec.Code, ref)
+		assert.Contains(t, rec.Body.String(), "archived", ref)
+	}
+	require.Equal(t, http.StatusOK, h.edit("", id, map[string]any{"archived": false}))
+	h.mustPost(chatBob, "ch:ux", "open again")
+	_, texts := h.history(chatAnn, "channel="+id)
+	assert.Equal(t, []string{"by its id", "open again"}, texts)
+}
+
 func TestChat_MakingAndArchivingChannels(t *testing.T) {
 	h := newChatFlow(t)
 	id := h.create(chatAnn, "", "design")
