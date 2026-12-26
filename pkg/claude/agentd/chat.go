@@ -103,6 +103,11 @@ type chatChannelJSON struct {
 	MembersVersion int64 `json:"members_version"`
 	// Admins are the ids of its admins, of those who are in it.
 	Admins []string `json:"admins,omitempty"`
+	// ByLink is, in an agent's list, the group of its own from which a link lets it use the
+	// channel, when nothing else does.
+	ByLink string `json:"by_link,omitempty"`
+	// LinksIn are, in the operator's list, the groups whose agents use the channel by a link.
+	LinksIn []string `json:"links_in,omitempty"`
 	// OpenThreads are its threads that are not done.
 	OpenThreads int `json:"open_threads,omitempty"`
 	// Along says, in the operator's lists and pages, that they are not in the
@@ -368,6 +373,11 @@ func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 			writeChatError(w, err)
 			return
 		}
+		linksIn, err := chatLinksInto(by, g)
+		if err != nil {
+			writeChatError(w, err)
+			return
+		}
 		for _, c := range channels {
 			if ok, err := chatReads(r, by, c); err != nil {
 				writeChatError(w, err)
@@ -375,6 +385,15 @@ func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 			} else if ok {
 				view := chatChannelViewWith(c, by, nil, nil)
 				view.Admins = admins[c.ID]
+				if !c.Private {
+					view.LinksIn = linksIn
+				}
+				if via, err := chatOnlyByLink(r, by, c); err != nil {
+					writeChatError(w, err)
+					return
+				} else if via != nil {
+					view.ByLink = via.Name
+				}
 				out = append(out, view)
 			}
 		}

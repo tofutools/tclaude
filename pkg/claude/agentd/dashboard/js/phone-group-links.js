@@ -129,6 +129,8 @@ export function LinkSheet({ row, group, readOnly = false, close, fetchImpl, refr
     }
   };
   const save = () => run('save', () => actions.updateLink({ id: link.id, from: link.from, to: link.to, mode }));
+  // setChannels reports its own failure (a toast) too.
+  const channels = () => run('channels', () => actions.setChannels({ id: link.id, scope: link.from || link.to, on: !link.channels }));
   // deleteLink reports its own failure (a toast) and answers false.
   const remove = () => run('remove', () => actions.deleteLink(deleteFields(link)));
   const pending = !remote ? false : deleteFields(link).pending;
@@ -139,6 +141,8 @@ export function LinkSheet({ row, group, readOnly = false, close, fetchImpl, refr
     ${remote || readOnly
       ? html`<p class="phone-agents-note">${modeText(link.mode)}. ${MODE_HINTS[link.mode] || ''}${remote && !readOnly ? ' A cross-node link keeps the mode both nodes agreed; remove it and link again to change it.' : ''}</p>`
       : html`<${ModeField} mode=${mode} setMode=${setMode} disabled=${!!busy} />`}
+    ${typeof link.channels === 'boolean' && html`<p class="phone-agents-note">${link.channels ? `It also opens the open chat channels of ${link.to}.` : 'It carries messages only, not the chat channels.'}</p>`}
+    ${typeof link.channels === 'boolean' && !readOnly && !spec && html`<${ButtonRow} buttons=${[{ key: 'channels', label: busy === 'channels' ? 'Saving…' : link.channels ? 'Messages only' : 'Open the chat channels', disabled: !!busy, onClick: channels }]} />`}
     ${error && html`<${ErrorNote}>${error}<//>`}
     ${spec
       ? html`<div class="phone-link-ask" role="alertdialog" aria-label=${spec.title}>

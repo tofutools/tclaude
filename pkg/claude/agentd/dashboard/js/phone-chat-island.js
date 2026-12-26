@@ -23,7 +23,7 @@ import { WaitingPane } from './chat-tab-waiting.js';
 import { ThreadsPane } from './chat-tab-threads.js';
 import { useChatWriting } from './chat-tab-writing.js';
 import { toParent } from './nav-back.js';
-import { CONTROLS } from './chat-tab-post-click.js';
+import { CONTROLS, usePostClicks } from './chat-tab-post-click.js';
 import { ChatHome } from './phone-chat-home.js';
 import { keptDrafts } from './phone-chat-model.js';
 import { RefsContext, useRefs } from './chat-tab-refs.js';
@@ -136,11 +136,12 @@ function ThreadScreen({ state, channel, feed, writing, active, onAbout, onCard, 
 }
 
 function WaitingScreen({ state, picks, confirms, actions, active }) {
+  const onClick = usePostClicks(true); // a tap on a row, as on a post
   usePhonePage({
     title: 'Waiting for you', routed: true,
     onBack: () => toParent(chatLocation(CHAT_LIST), () => state.show({ page: CHAT_LIST }, { correction: true })),
   }, active);
-  return html`<${WaitingPane} waiting=${state.waiting.value} picks=${picks} confirms=${confirms} actions=${actions} onOpen=${(id, post) => state.show({ channel: id, thread: post })} onBack=${state.leave} onRetry=${state.retry} />`;
+  return html`<${WaitingPane} onClick=${onClick} waiting=${state.waiting.value} picks=${picks} confirms=${confirms} actions=${actions} onOpen=${(id, post) => state.show({ channel: id, thread: post })} onBack=${state.leave} onRetry=${state.retry} />`;
 }
 
 function SearchScreen({ state, snapshot, finder, active }) {

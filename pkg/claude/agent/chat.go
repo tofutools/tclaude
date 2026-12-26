@@ -80,7 +80,11 @@ type chatChannel struct {
 	CreatedAt    string `json:"created_at"`
 	LastSeq      int64  `json:"last_seq"`
 	OpenThreads  int    `json:"open_threads,omitempty"`
-	Version      int64  `json:"version"`
+	// ByLink is the agent's group from which a link lets it use the channel, and LinksIn are,
+	// for the operator, the groups that come in by one.
+	ByLink  string   `json:"by_link,omitempty"`
+	LinksIn []string `json:"links_in,omitempty"`
+	Version int64    `json:"version"`
 	// Admins are the ids of its admins.
 	Admins         []string `json:"admins,omitempty"`
 	MembersVersion int64    `json:"members_version"`
@@ -418,7 +422,14 @@ func runChatChannelsLs(p *chatChannelsLsParams, stdout, stderr io.Writer) int {
 	for _, c := range out.Channels {
 		width = max(width, len([]rune(chatArg(c.Address))))
 	}
+	// The agent's own first.
+	slices.SortStableFunc(out.Channels, func(a, b chatChannel) int { return cmp.Compare(min(len(a.ByLink), 1), min(len(b.ByLink), 1)) })
+	linked := false
 	for _, c := range out.Channels {
+		if c.ByLink != "" && !linked {
+			linked = true
+			fmt.Fprintln(stdout, "By a link between groups:")
+		}
 		line := fmt.Sprintf("%-*s  %4d posts  %s  %s", width, chatArg(c.Address), c.LastSeq, c.ID, c.state())
 		if c.OpenThreads == 1 {
 			line += ", 1 open thread"
@@ -427,6 +438,9 @@ func runChatChannelsLs(p *chatChannelsLsParams, stdout, stderr io.Writer) int {
 		}
 		if c.Address == c.ID || c.Kind == "direct" {
 			line += ": " + c.fullName()
+		}
+		if len(c.LinksIn) > 0 {
+			line += ", by a link also " + chatLine(strings.Join(c.LinksIn, ", "))
 		}
 		if c.Descr != "" {
 			line += "  " + chatLine(c.Descr)

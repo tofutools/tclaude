@@ -1253,8 +1253,8 @@ export function ConfigFormMarkup({ lists = {}, onListChange = () => {}, onFormEv
       </${Group}>
       <${Group} title="Reading">
         <${Setting} title="Click a post to open its thread" forId="cfg-chat-click-opens-thread" k="chat.click_opens_thread" badges=${['refresh']}
-          summary="In a channel, a click anywhere on a post opens its thread. Off, its Thread button and the line with its replies do."
-          more="Links, buttons, names, files and options keep their own click, and marking text by dragging opens nothing. On a phone a tap on a post always opens its thread.">
+          summary="In a channel, a click anywhere on a post opens its thread, and in Waiting for you one on a row. Off, their buttons and the line with the replies do."
+          more="Links, buttons, names, files and options keep their own click, and marking text by dragging opens nothing. On a phone a tap always opens it.">
           <${Toggle} id="cfg-chat-click-opens-thread" />
         </${Setting}>
         <${Setting} title="Direct messages in the list" forId="cfg-chat-direct-shown" k="chat.direct_shown" badges=${['refresh']}

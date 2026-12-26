@@ -340,7 +340,7 @@ CREATE TABLE "agent_group_links" (
 			to_group_id     INTEGER NOT NULL REFERENCES agent_groups(id) ON DELETE CASCADE,
 			mode            TEXT    NOT NULL,
 			created_at      INTEGER    NOT NULL,
-			by_conv         TEXT    NOT NULL DEFAULT '', by_agent TEXT NOT NULL DEFAULT '',
+			by_conv         TEXT    NOT NULL DEFAULT '', by_agent TEXT NOT NULL DEFAULT '', channels INTEGER NOT NULL DEFAULT 1 CHECK(channels IN (0, 1)),
 			UNIQUE (from_group_id, to_group_id, mode)
 		) STRICT;
 

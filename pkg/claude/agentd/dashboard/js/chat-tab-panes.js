@@ -57,6 +57,7 @@ function factsOf(channel, snapshot, ids) {
   return [
     channel.no_group ? 'in no group' : channel.kind === 'topic' && channel.group && `under ${channel.group}`,
     channel.private ? 'private' : 'open',
+    channel.links_in?.length > 0 && `also ${channel.links_in.length > 2 ? `${channel.links_in.length} groups` : channel.links_in.join(' and ')} by a link`,
     members.length > 0 && `${members.length} ${members.length === 1 ? 'member' : 'members'}, ${members.filter((agent) => agent.online).length} online`,
     openThreads(channel),
     channel.kind === 'topic' && maker && `made by ${maker}`,
