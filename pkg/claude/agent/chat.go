@@ -548,8 +548,8 @@ func chatHistoryCmd() *cobra.Command {
 		Long: "Prints a page of the channel's posts, oldest at the top, and the commands for what is before and after it. Replies in threads " +
 			"are counted, not shown; `tclaude agent chat thread` reads them.\n\n" +
 			"With --unread it prints what you have not read, the oldest first, also the new answers in threads that you are in. " +
-			"What was written before you joined the group or were invited is not unread, unless it names you.",
-		Example: "  tclaude agent chat history --unread -n 50          # all that is new for you, 50 posts at most\n" +
+			"What was written before you joined the group or were invited is not unread, unless it names you.\n\n" +
+			"  tclaude agent chat history --unread -n 50          # all that is new for you, 50 posts at most\n" +
 			"  tclaude agent chat history ch:web/main --since 2h\n" +
 			"  tclaude agent chat history ch:web/main --around po_12ab34cd",
 		ParamEnrich: common.DefaultParamEnricher(),

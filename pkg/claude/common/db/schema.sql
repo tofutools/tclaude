@@ -2952,6 +2952,8 @@ END;
 
 CREATE INDEX idx_chat_posts_new ON chat_posts(channel_id, seq, author, deleted_at, source, root_id, id);
 
+CREATE INDEX idx_chat_posts_time ON chat_posts(channel_id, created_at, seq);
+
 CREATE TABLE chat_threads (
 	root_id    TEXT PRIMARY KEY REFERENCES chat_posts(id) ON DELETE CASCADE,
 	channel_id TEXT NOT NULL REFERENCES chat_channels(id) ON DELETE CASCADE,
@@ -3043,5 +3045,3 @@ CREATE TABLE agent_notices (
 	taken_at   INTEGER,
 	marks_conv TEXT NOT NULL DEFAULT ''
 ) STRICT, WITHOUT ROWID;
-
-CREATE INDEX idx_chat_posts_time ON chat_posts(channel_id, created_at, seq);

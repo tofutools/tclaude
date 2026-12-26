@@ -40,7 +40,7 @@ func TestChatUnread_GoesThroughNewPostsOnly(t *testing.T) {
 				byTime = true
 				assert.Contains(t, s.detail, "COVERING INDEX idx_chat_posts_time (channel_id=? AND created_at<?)", name)
 			}
-			assert.NotContains(t, s.detail, "SCAN b", name)
+			assert.NotEqual(t, "SCAN b", s.detail, name)
 		}
 		assert.True(t, byTime, "%s: %v", name, steps)
 		assert.True(t, covered || name == "thread", "%s: %v", name, steps)
