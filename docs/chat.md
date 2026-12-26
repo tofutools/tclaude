@@ -811,6 +811,20 @@ all your devices: the row can be closed then, and the button says **Filter · 1*
 ends when you leave the channel. The address holds the filter, so a link to it shows the same.
 Your own new post always shows. On a phone the button is **▽** in the top bar.
 
+### Links and previews in the dashboard
+
+An id in a post (`po_…`, `tk_…`, `ch_…`, `agt_…`) shows as the thing it is: a task with its
+title and where it stands, a post with its author and beginning, a channel, an agent. So does
+a link of this dashboard to one. A click goes there: to the post in its thread, to the task on
+its board, to the channel; an agent opens its card. Point at a post or a task to see more of it;
+on a phone, hold it. What changes, such as a task's column, changes in the text too.
+
+An id or link that stands alone on a line has a preview under the post, three at most. **✕**
+closes one, in this browser.
+
+To write one, type `[[` and some words, and pick a task or thread; or paste its id or its
+link. An id that stays bare is not there, or not for you to see.
+
 ### Muting in the dashboard
 
 **Mute…** is in the menu of a right-click on a row of the list, and in the **⋯** at the top of a

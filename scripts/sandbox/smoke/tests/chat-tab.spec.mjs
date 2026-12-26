@@ -1258,3 +1258,39 @@ test('a channel is filtered by words and done threads, the link keeps it, and do
   await row.getByRole('button', { name: 'Hide done' }).click();
   await expect(post('The green one is not.')).toHaveCount(1);
 });
+
+test('an id in a post is a sign with a card and a preview, goes to its thread, and [[ writes one', async ({ page }) => {
+  await open(page, 'webshop');
+  await send(page, 'design', ['The teal button is the one.']);
+  await open(page, 'design');
+  const first = page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'The teal button is the one.' }).first();
+  const id = await first.getAttribute('data-post');
+  await send(page, 'design', [`As said in ${id}, and not po_00000000000000000000.\n\n${id}`]);
+  const post = page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'As said in' });
+  const sign = post.locator(`.chat-text [data-ref="${id}"]`).first();
+  await expect(sign).toContainText('The teal button is the one.');
+  await expect(post).toContainText('po_00000000000000000000');
+  await sign.hover();
+  await expect(page.locator('.chat-ref-card')).toContainText('The teal button is the one.');
+  await page.mouse.move(2, 2);
+  await expect(page.locator('.chat-ref-card')).toHaveCount(0);
+
+  // The one alone on a line has a preview, until it is closed.
+  await expect(post.locator('.chat-ref-preview')).toHaveCount(1);
+  await post.getByRole('button', { name: 'Close the preview' }).click();
+  await expect(post.locator('.chat-ref-preview')).toHaveCount(0);
+  await page.reload();
+  await expect(sign).toContainText('The teal button is the one.');
+  await expect(post.locator('.chat-ref-preview')).toHaveCount(0);
+
+  await field(page).click();
+  await page.keyboard.type('See [[teal');
+  await expect(page.locator('.chat-names li').first()).toContainText('The teal button');
+  await page.keyboard.press('Enter');
+  await expect(field(page)).toHaveValue(new RegExp(`^See ${id}`));
+  await field(page).fill('');
+
+  await sign.click();
+  await expect(page).toHaveURL(new RegExp(`/${id}$`));
+  await expect(page.locator('.chat-thread-pane')).toContainText('The teal button is the one.');
+});
