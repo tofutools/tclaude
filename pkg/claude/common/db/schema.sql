@@ -418,6 +418,43 @@ CREATE INDEX idx_agent_messages_parties ON agent_messages(from_conv, to_conv, gr
 
 CREATE INDEX idx_agent_messages_undelivered ON agent_messages(to_agent) WHERE delivered_at IS NULL AND read_at IS NULL;
 
+CREATE TRIGGER agent_messages_read_in_chat AFTER UPDATE OF read_at ON agent_messages
+WHEN OLD.read_at IS NULL AND NEW.read_at IS NOT NULL AND NEW.chat_post_id <> '' AND NEW.to_agent <> ''
+BEGIN
+	INSERT INTO chat_read (participant, channel_id, root_id, seq, read_at)
+		SELECT NEW.to_agent, b.id, t.root_id, MIN(t.last_seq, b.upto), NEW.read_at FROM (
+			SELECT c.id, COALESCE(r.seq, 0) AS mark, COALESCE((SELECT p.seq FROM chat_posts p
+				WHERE p.channel_id = c.id AND p.seq > COALESCE(r.seq, 0) AND p.seq <= COALESCE(r.seq, 0) + 50
+				AND p.author <> NEW.to_agent AND p.deleted_at IS NULL AND NOT (
+				EXISTS (SELECT 1 FROM agent_messages x WHERE x.chat_post_id = p.id AND x.chat_post_id <> '' AND x.to_agent = NEW.to_agent AND x.read_at IS NOT NULL)
+				OR EXISTS (SELECT 1 FROM chat_wakes w JOIN agent_messages x ON x.id = w.message_id WHERE w.post_id = p.id AND x.to_agent = NEW.to_agent AND x.read_at IS NOT NULL))
+				ORDER BY p.seq LIMIT 1) - 1, MIN(c.last_seq, COALESCE(r.seq, 0) + 50)) AS upto
+			FROM chat_posts o CROSS JOIN chat_channels c ON c.id = o.channel_id
+			LEFT JOIN chat_read r ON r.participant = NEW.to_agent AND r.channel_id = c.id AND r.root_id = ''
+			WHERE o.id = NEW.chat_post_id AND c.kind = 'direct') b
+		CROSS JOIN chat_threads t ON t.channel_id = b.id AND t.version > b.mark WHERE b.upto > b.mark AND t.last_seq > 0
+		-- The channel's mark may be past answers that were not read (chat history).
+		AND NOT EXISTS (SELECT 1 FROM chat_posts p WHERE p.root_id = t.root_id AND p.seq <= b.mark
+			AND p.seq > COALESCE((SELECT r.seq FROM chat_read r WHERE r.participant = NEW.to_agent AND r.channel_id = b.id AND r.root_id = t.root_id), 0)
+			AND p.author <> NEW.to_agent AND p.deleted_at IS NULL AND NOT (
+				EXISTS (SELECT 1 FROM agent_messages x WHERE x.chat_post_id = p.id AND x.chat_post_id <> '' AND x.to_agent = NEW.to_agent AND x.read_at IS NOT NULL)
+				OR EXISTS (SELECT 1 FROM chat_wakes w JOIN agent_messages x ON x.id = w.message_id WHERE w.post_id = p.id AND x.to_agent = NEW.to_agent AND x.read_at IS NOT NULL)))
+		ON CONFLICT DO UPDATE SET seq = excluded.seq, read_at = excluded.read_at WHERE excluded.seq > seq;
+	INSERT INTO chat_read (participant, channel_id, root_id, seq, read_at)
+		SELECT NEW.to_agent, b.id, '', b.upto, NEW.read_at FROM (
+			SELECT c.id, COALESCE(r.seq, 0) AS mark, COALESCE((SELECT p.seq FROM chat_posts p
+				WHERE p.channel_id = c.id AND p.seq > COALESCE(r.seq, 0) AND p.seq <= COALESCE(r.seq, 0) + 50
+				AND p.author <> NEW.to_agent AND p.deleted_at IS NULL AND NOT (
+				EXISTS (SELECT 1 FROM agent_messages x WHERE x.chat_post_id = p.id AND x.chat_post_id <> '' AND x.to_agent = NEW.to_agent AND x.read_at IS NOT NULL)
+				OR EXISTS (SELECT 1 FROM chat_wakes w JOIN agent_messages x ON x.id = w.message_id WHERE w.post_id = p.id AND x.to_agent = NEW.to_agent AND x.read_at IS NOT NULL))
+				ORDER BY p.seq LIMIT 1) - 1, MIN(c.last_seq, COALESCE(r.seq, 0) + 50)) AS upto
+			FROM chat_posts o CROSS JOIN chat_channels c ON c.id = o.channel_id
+			LEFT JOIN chat_read r ON r.participant = NEW.to_agent AND r.channel_id = c.id AND r.root_id = ''
+			WHERE o.id = NEW.chat_post_id AND c.kind = 'direct') b
+		WHERE b.upto > b.mark
+		ON CONFLICT DO UPDATE SET seq = excluded.seq, read_at = excluded.read_at WHERE excluded.seq > seq;
+END;
+
 CREATE TABLE "agent_transfer_log" (
 			id             INTEGER PRIMARY KEY AUTOINCREMENT,
 			kind           TEXT NOT NULL,
@@ -2912,6 +2949,8 @@ CREATE TRIGGER chat_posts_fts_au AFTER UPDATE OF body ON chat_posts BEGIN
 	INSERT INTO chat_posts_fts(chat_posts_fts, rowid, body) VALUES ('delete', old.n, old.body);
 	INSERT INTO chat_posts_fts(rowid, body) VALUES (new.n, new.body);
 END;
+
+CREATE INDEX idx_chat_posts_new ON chat_posts(channel_id, seq, author, deleted_at, source, root_id, id);
 
 CREATE TABLE chat_threads (
 	root_id    TEXT PRIMARY KEY REFERENCES chat_posts(id) ON DELETE CASCADE,

@@ -9,10 +9,12 @@ import htm from 'htm';
 import { AgentPickerDialog } from './agent-picker.js';
 import { mountChatTab } from './chat-tab-island.js';
 import { NewChannelDialog } from './chat-tab-new.js';
-import { CHAT_LIST, CHAT_WAITING, canWrite, chatLocation, directAddress, directWith, isDirect, ownKey, peopleOf, waitsForYou } from './chat-tab-model.js';
+import { CHAT_LIST, CHAT_WAITING, canWrite, chatLocation, directAddress, isDirect, ownKey, waitsForYou } from './chat-tab-model.js';
+import { MailboxHead } from './chat-tab-mailboxes.js';
+import { StartDirect } from './chat-tab-offline.js';
 import { ChannelPane, ThreadPane, channelFacts } from './chat-tab-panes.js';
 import { WaitingPane } from './chat-tab-waiting.js';
-import { groupMembers } from './message-access-dialog-model.js';
+import { useChatWriting } from './chat-tab-writing.js';
 import { toParent } from './nav-back.js';
 import { ChatHome } from './phone-chat-home.js';
 import { keptDrafts } from './phone-chat-model.js';
@@ -23,8 +25,8 @@ import { dashPrefs } from './prefs.js';
 
 const html = htm.bind(h);
 
-// What has a tap of its own inside a post.
-const CONTROLS = 'a, button, input, textarea, summary, audio, video, [role="dialog"]';
+// What has a tap of its own inside a post. A miss beside Start opens no thread.
+const CONTROLS = '.chat-offer, a, button, input, textarea, summary, audio, video, [role="dialog"]';
 
 // Posts holds a pane: a post in it that is touched and held opens its menu
 // (onMenu), and one that is tapped opens its thread (onTap), as in Slack's app.
@@ -45,7 +47,16 @@ function Posts({ onMenu, onTap = null, hidden = false, boxRef = null, children }
     onClick=${(event) => { const row = onTap && !event.defaultPrevented && rowOf(event); if (row) onTap(row.dataset.post); }}>${children}</div>`;
 }
 
-function ChannelScreen({ state, channel, feed, snapshot, online, writing, members, active, covered, onThread, onOpen }) {
+// AgentLine is at the top of a direct message: Start for an agent that is offline,
+// and how much waits for it. With neither there is no line.
+function AgentLine({ channel, writing }) {
+  return html`<div class="phone-chat-agent">
+    ${canWrite(channel) && writing.offline && html`<${StartDirect} at=${ownKey(channel)} offline=${writing.offline} />`}
+    ${writing.mailbox && html`<${MailboxHead} box=${writing.mailbox} limit=${writing.limit} />`}
+  </div>`;
+}
+
+function ChannelScreen({ state, channel, feed, snapshot, online, writing, active, covered, onThread, onOpen }) {
   usePhonePage({
     title: channel ? `${isDirect(channel) ? '' : channel.private ? '🔒 ' : '# '}${channel.name}` : '',
     sub: channel ? channelFacts(channel, snapshot.value) : '',
@@ -53,13 +64,14 @@ function ChannelScreen({ state, channel, feed, snapshot, online, writing, member
     hideNav: true,
     routed: true,
     actions: channel && !isDirect(channel) ? [{ key: 'about', icon: 'ⓘ', label: `About ${channel.name}`,
-      onClick: () => openChannelSheet({ channel, snapshot, members, actions: writing.actions, onOpen }) }] : [],
+      onClick: () => openChannelSheet({ channel, snapshot, members: writing.members, actions: writing.actions, onOpen }) }] : [],
   }, active && !covered);
   const menu = (id) => {
     const post = feed.view.peek().posts.find((entry) => entry.id === id);
     if (post && !post.deleted_at) openPostMenu({ post, channel, onThread, writing: canWrite(channel) ? writing : null, actions: writing.actions });
   };
   return html`<${Posts} onMenu=${menu} onTap=${onThread} hidden=${covered}>
+    ${isDirect(channel) && html`<${AgentLine} channel=${channel} writing=${writing} />`}
     <${ChannelPane} channel=${channel} online=${online} feed=${feed} fresh=${state.fresh.value} snapshot=${snapshot.value} openThread=""
       onThread=${onThread} onBack=${state.leave} onRetry=${state.retry} writing=${writing} />
   <//>`;
@@ -110,13 +122,8 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
   const threadFeed = state.threadFeed.value;
   const drafts = useMemo(() => keptDrafts(store), []);
   const [making, setMaking] = useState('');
-  const agents = snapshot.value?.agents || [];
-  const online = new Set(agents.filter((agent) => agent.online).map((agent) => agent.agent_id));
-  const other = agents.find((agent) => agent.agent_id === directWith(state.channel.value?.address));
-  // One that has no post yet has no name of its own.
-  const opened = state.channel.value && isDirect(state.channel.value) ? { ...state.channel.value, name: state.channel.value.name || other?.title || 'an agent' } : state.channel.value;
-  const members = isDirect(opened) ? [other].filter(Boolean) : groupMembers(snapshot.value, opened?.group);
-  const writing = { actions, drafts, members, people: peopleOf(members), phone: true };
+  const { opened, online, boxes, writing: shared } = useChatWriting({ state, snapshot, actions, drafts });
+  const writing = { ...shared, phone: true };
   const open = (id) => state.show({ channel: id });
   // What a dialog leads to opens when the dialog has gone: until then it is a step
   // of its own for Back.
@@ -129,9 +136,9 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
   const onThread = (post) => state.show({ channel, thread: post });
   const up = !!active.value;
   return html`<div class="chat-tab phone-chat" data-view=${thread ? 'thread' : channel ? 'channel' : state.page.value === CHAT_WAITING ? 'waiting' : 'list'}>
-    <${ChatHome} state=${state} snapshot=${snapshot.value} online=${online} prefs=${prefs} hidden=${!!feed || state.page.value === CHAT_WAITING} onOpen=${open} onJoin=${actions.join}
+    <${ChatHome} state=${state} snapshot=${snapshot.value} online=${online} boxes=${boxes} prefs=${prefs} hidden=${!!feed || state.page.value === CHAT_WAITING} onOpen=${open} onJoin=${actions.join}
       onNewDirect=${() => setMaking('direct')} onNewChannel=${() => setMaking('channel')} />
-    ${feed ? html`<${ChannelScreen} key=${ownKey(opened) || channel} state=${state} channel=${opened} feed=${feed} snapshot=${snapshot} online=${online} writing=${writing} members=${members}
+    ${feed ? html`<${ChannelScreen} key=${ownKey(opened) || channel} state=${state} channel=${opened} feed=${feed} snapshot=${snapshot} online=${online} writing=${writing}
         active=${up} covered=${!!thread} onThread=${onThread} onOpen=${open} />`
       : state.page.value === CHAT_WAITING ? html`<${WaitingScreen} state=${state} active=${up} />`
       : null}

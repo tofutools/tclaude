@@ -11,7 +11,7 @@ const news = { ...bugs, id: 'ch_3', name: 'news', unread: { posts: 1, named: 0 }
 const direct = { id: 'dm_1', kind: 'direct', group: '', name: 'ann', address: 'dm:agt_a', private: true, version: 1, last_seq: 1, read_seq: 1 };
 const memory = () => { const kept = new Map(); return { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value), removeItem: (key) => kept.delete(key) }; };
 
-async function setup(t, { store = memory(), prefs = memory(), question = false } = {}) {
+async function setup(t, { store = memory(), prefs = memory(), question = false, away = false } = {}) {
   const harness = await createPreactHarness(t);
   const [{ PhoneChat }, { createChatState }, { createChatActions }, { phonePage }, { PhoneSheetHost }, { loadMarkdownParser }] = await Promise.all([
     'phone-chat-island', 'chat-tab-state', 'chat-tab-actions', 'phone-page', 'phone-sheet', 'markdown-model',
@@ -34,7 +34,9 @@ async function setup(t, { store = memory(), prefs = memory(), question = false }
       return what.channel === 'ch_1' || what.post ? { ...row } : rows.find((entry) => entry.id === what.channel);
     },
     edit: async (id, body) => { calls.push(['edit', id, body]); return {}; },
-    post: async (draft) => { calls.push(['post', draft.body]); return {}; },
+    post: async (draft) => { calls.push(['post', draft.body]); return { ...post(9, { author: 'operator' }), wakes: await api.wakes({ channel: draft.channel }).then((answer) => answer.wakes) }; },
+    wakes: async ({ channel }) => ({ wakes: channel === 'dm_1' && away ? [{ id: 'agt_a', name: 'ann', online: false, can_start: true }] : [] }),
+    mailboxes: async () => ({ limit: 100, mailboxes: away ? [{ id: 'agt_a', waiting: 4, undelivered: 4, unprocessed: 4, received: 9, read: 5 }] : [] }),
   };
   const ticks = [];
   const said = [];
@@ -42,7 +44,7 @@ async function setup(t, { store = memory(), prefs = memory(), question = false }
   const actions = createChatActions({ api, state, notify: () => {}, confirm: async () => true });
   state.narrow.value = true;
   const snapshot = harness.signals.signal({ chat: { waiting: 1 }, groups: [{ name: 'web', members: [{ agent_id: 'agt_a', title: 'ann', online: true }] }],
-    agents: [{ agent_id: 'agt_a', title: 'ann', online: true }, { agent_id: 'agt_w', title: 'webmaster' }] });
+    agents: [{ agent_id: 'agt_a', title: 'ann', online: !away }, { agent_id: 'agt_w', title: 'webmaster' }] });
   const settle = () => harness.act(async () => { for (let i = 0; i < 60; i += 1) await Promise.resolve(); });
   const mounted = await harness.mount(harness.html`<div><${PhoneChat} state=${state} snapshot=${snapshot} actions=${actions} store=${store} prefs=${prefs} /><${PhoneSheetHost} /></div>`);
   await harness.act(() => state.setShown(true));
@@ -198,4 +200,27 @@ test('the bare address is Home, also on the way back from a channel', async (t) 
   assert.equal(h.state.open.value.channel, '');
   assert.deepEqual(h.said.at(-1), [{ tab: 'chat', selection: 'list' }, true]);
   await h.mounted.unmount();
+});
+
+test('an agent that is offline: what waits for it, and Start', async (t) => {
+  const { root, row, tap, settle, mounted } = await setup(t, { away: true });
+  assert.equal(row('ann').getAttribute('aria-label'), 'ann, 4 waiting');
+  assert.equal(row('ann').querySelector('.chat-mailbox').textContent, '4 waiting');
+  await tap(row('ann'));
+  const line = root.querySelector('.phone-chat-agent');
+  for (let i = 0; i < 20 && line.childElementCount < 2; i += 1) await settle();
+  assert.ok(getByRole(line, 'button', { name: 'Start ann' }));
+  await tap([...line.querySelectorAll('button')].find((button) => button.textContent === '4 waiting'));
+  assert.match(line.textContent, /9 received · 5 read · 4 waiting/);
+  assert.match(root.querySelector('.chat-composer').parentElement.textContent, /ann is offline and gets this when it starts/);
+  await mounted.unmount();
+});
+
+test('with nothing to say about the agent there is no line', async (t) => {
+  const { root, row, tap, mounted } = await setup(t);
+  await tap(row('ann'));
+  assert.equal(root.querySelector('.phone-chat-agent').childElementCount, 0);
+  await tap(row('web'));
+  assert.equal(root.querySelector('.phone-chat-agent'), null, 'none in a channel');
+  await mounted.unmount();
 });

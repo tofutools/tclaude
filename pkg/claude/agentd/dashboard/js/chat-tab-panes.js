@@ -8,6 +8,8 @@ import { ChannelMark } from './chat-tab-list.js';
 import { Composer } from './chat-tab-composer.js';
 import { PostList, PostRow, ThreadStatus } from './chat-tab-posts.js';
 import { alongText, canWrite, directWith, isDirect, OPERATOR, ownKey, waitsForYou } from './chat-tab-model.js';
+import { MailboxHead } from './chat-tab-mailboxes.js';
+import { StartDirect } from './chat-tab-offline.js';
 import { Button } from './ui-components.js';
 
 const html = htm.bind(h);
@@ -56,7 +58,7 @@ function Bottom({ channel, thread = '', placeholder, writing, endRef }) {
     return html`<div class="chat-read-only">This channel is archived. It can be read, not written in.
       ${unsent()}</div>`;
   }
-  return html`<${Composer} at=${thread || ownKey(channel)} focusNow=${!thread && isDirect(channel) && !channel.version} channel=${channel.id} thread=${thread} placeholder=${placeholder} ...${writing} onSend=${() => endRef.current?.()} />`;
+  return html`<${Composer} at=${thread || ownKey(channel)} place=${ownKey(channel)} version=${channel.version} focusNow=${!thread && isDirect(channel) && !channel.version} channel=${channel.id} thread=${thread} placeholder=${placeholder} ...${writing} onSend=${() => endRef.current?.()} />`;
 }
 
 export function ChannelPane({ channel, feed, fresh, snapshot, openThread, onThread, onBack, onRetry, writing, online }) {
@@ -66,6 +68,8 @@ export function ChannelPane({ channel, feed, fresh, snapshot, openThread, onThre
       <${Button} size="sm" class="chat-back" onClick=${onBack} aria-label="Back to the channels">‹<//>
       ${channel && html`<h2 class="chat-title"><${ChannelMark} channel=${channel} online=${online} /> ${channel.name}</h2>
         <span class="chat-facts">${channelFacts(channel, snapshot)}</span>
+        ${canWrite(channel) && isDirect(channel) && writing.offline && html`<${StartDirect} at=${ownKey(channel)} offline=${writing.offline} />`}
+        ${isDirect(channel) && writing.mailbox && html`<${MailboxHead} box=${writing.mailbox} limit=${writing.limit} />`}
         ${canWrite(channel) && !isDirect(channel) && html`<${Button} size="sm" class="chat-leave" onClick=${() => writing.actions.leave(channel)}>Leave<//>`}`}
     </div>
     ${channel?.description && html`<p class="chat-description">${channel.description}</p>`}
@@ -98,7 +102,7 @@ export function ThreadPane({ feed, along, onClose, onRetry, writing }) {
     </div>
     <${FeedState} feed=${feed} label="Thread" onRetry=${onRetry} />
     ${phase === 'ready' && html`<${PostList} feed=${feed} label="Replies" since=${first?.created_at} writing=${mine} endRef=${end}
-      before=${first && html`<div class="chat-first"><${PostRow} post=${first} writing=${mine} />
+      before=${first && html`<div class="chat-first"><${PostRow} post=${first} writing=${mine && { ...mine, offline: null }} />
         <div class="chat-day" role="separator"><span>${count ? `${count} ${count === 1 ? 'reply' : 'replies'}` : 'No replies yet'}</span></div></div>`} />
       <${Bottom} channel=${channel} thread=${first?.id} placeholder="Reply in thread" writing=${writing} endRef=${end} />`}
   </section>`;

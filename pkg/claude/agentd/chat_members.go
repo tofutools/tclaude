@@ -196,13 +196,13 @@ func chatAgentConv(w http.ResponseWriter, agentID string) (string, bool) {
 
 // chatDirectName is what a direct channel is called for the caller: the other
 // participant, or both for the operator looking on.
-func chatDirectName(members []db.ChatMember, by chatCaller) string {
+func chatDirectName(members []db.ChatMember, by chatCaller, name func(id string) string) string {
 	if other := chatOther(members, by.ID); other != "" {
-		return chatParticipantName(other)
+		return name(other)
 	}
 	names := []string{}
 	for _, m := range members {
-		names = append(names, chatParticipantName(m.Participant))
+		names = append(names, name(m.Participant))
 	}
 	return strings.Join(names, ", ")
 }

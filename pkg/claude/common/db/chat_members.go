@@ -33,6 +33,28 @@ func ListChatMembers(channelID string) ([]ChatMember, error) {
 	}, `SELECT participant, added_by, added_at, guest FROM chat_members WHERE channel_id = ? ORDER BY added_at, participant`, channelID)
 }
 
+// ListChatDirectMembers lists the members of every direct channel, by channel, or with a
+// participant of those that they are in.
+func ListChatDirectMembers(participant string) (map[string][]ChatMember, error) {
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][]ChatMember{}
+	_, err = queryRows(d, func(s rowScanner) (m ChatMember, err error) {
+		var channel string
+		var at dbTimestamp
+		if err = s.Scan(&channel, &m.Participant, &m.AddedBy, &at, &m.Guest); err == nil {
+			m.AddedAt = at.Time()
+			out[channel] = append(out[channel], m)
+		}
+		return m, err
+	}, `SELECT m.channel_id, m.participant, m.added_by, m.added_at, m.guest FROM chat_channels c CROSS JOIN chat_members m ON m.channel_id = c.id
+		WHERE c.kind = 'direct' AND (?1 = '' OR c.id IN (SELECT channel_id FROM chat_members WHERE participant = ?1))
+		ORDER BY m.channel_id, m.added_at, m.participant`, participant)
+	return out, err
+}
+
 // GetChatMember returns a stored member of the channel, or nil if participant is
 // none.
 func GetChatMember(channelID, participant string) (*ChatMember, error) {

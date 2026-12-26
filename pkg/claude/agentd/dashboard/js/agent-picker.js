@@ -60,7 +60,7 @@ export function agentPickerItem(agent, { identity = 'agent', sudo = null, group 
     keywords: [agent.agent_id, agent.conv_id, ...groups, ...memberships.flatMap((item) => [item.role, item.descr])].filter(Boolean).join(' '),
     // A list that does not say who is online (an {id, label} choice) shows no dot.
     lead: agent.online === undefined ? null : html`<span class=${agent.online ? 'online' : 'offline'} title=${agent.online ? 'online' : 'offline'}>${agent.online ? '●' : '○'}</span>`,
-    tail: html`${grants ? html`<span class="sudo-badge" title=${`${grants} active sudo grant(s)`}>🔓</span>` : null}${groups.length
+    tail: html`${agent.note ? html`<small class="muted">${agent.note}</small>` : null}${grants ? html`<span class="sudo-badge" title=${`${grants} active sudo grant(s)`}>🔓</span>` : null}${groups.length
       ? html`<span class="groups-tag" title=${idTooltip(agent.agent_id || agent.key, agent.conv_id)}><span class="theme-copy-regular">in:</span><span class="theme-copy-wizard">parties:</span> ${groups.join(', ')}</span>` : null}`,
   };
 }

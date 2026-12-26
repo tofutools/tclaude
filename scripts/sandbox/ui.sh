@@ -10,6 +10,9 @@
 #                                                         your shell to `tclaude agent show` it)
 #   scripts/sandbox/ui.sh up --peer [...]                  also a live federation peer and hub
 #   scripts/sandbox/ui.sh url | status                     the running sandbox
+#   scripts/sandbox/ui.sh restart                          stop the server and start a new one on
+#                                                         the same database and port, as when
+#                                                         the daemon restarts under an open page
 #   scripts/sandbox/ui.sh down                             stop it, delete its data
 #   scripts/sandbox/ui.sh smoke [--peer] [NAME]            Playwright tests on a fresh sandbox
 #   scripts/sandbox/ui.sh tour [--peer]                    the route tour (smoke tour)
@@ -68,6 +71,22 @@ start() {
   (cd "$root" && go test -c -o "$work/agentd.test" ./pkg/claude/agentd/) || die "build failed"
   echo "built in $((SECONDS - t0))s; seeding fixture '$fixture'${peer:+ and a live peer} ..." >&2
 
+  echo "$fixture" > "$state/fixture"
+  launch "$name" "$fixture" "$port" "$peer"
+  cp "$work/serve/url" "$state/url"
+  [[ -f "$work/serve/fixture.json" ]] && cp "$work/serve/fixture.json" "$state/fixture.json"
+  rm -f "$state/remote.json"
+  [[ -f "$work/serve/remote.json" ]] && cp "$work/serve/remote.json" "$state/remote.json"
+  echo "up in $((SECONDS - t0))s" >&2
+}
+
+# launch NAME FIXTURE PORT PEER: run the built server of a sandbox and wait until
+# it serves.
+launch() {
+  local name="$1" fixture="$2" port="$3" peer="$4"
+  local state="$state_root/$name" work
+  work="$(cat "$state/work")"
+
   # The server sees only the throwaway directory: HOME, TMPDIR and every XDG
   # dir point inside it. It runs from the package directory, as go test does.
   # Detached (the default) it outlives this script: setsid where there is one
@@ -90,7 +109,7 @@ start() {
       TCLAUDE_SANDBOX_SERVE="$work/serve" TCLAUDE_SANDBOX_FIXTURE="$fixture" \
       TCLAUDE_SANDBOX_PORT="$port" TCLAUDE_SANDBOX_PEER="$peer" \
       ${detach[@]+"${detach[@]}"} "$work/agentd.test" -test.run '^TestSandboxServe$' -test.timeout 0 -test.v
-  ) > "$state/server.log" 2>&1 < /dev/null &
+  ) >> "$state/server.log" 2>&1 < /dev/null &
   echo $! > "$state/pid"
   local pid
   pid="$(cat "$state/pid")"
@@ -103,11 +122,26 @@ start() {
     (( SECONDS < deadline )) || die "no URL after 120s (log: $state/server.log)"
     sleep 0.2
   done
-  cp "$work/serve/url" "$state/url"
-  [[ -f "$work/serve/fixture.json" ]] && cp "$work/serve/fixture.json" "$state/fixture.json"
-  rm -f "$state/remote.json"
-  [[ -f "$work/serve/remote.json" ]] && cp "$work/serve/remote.json" "$state/remote.json"
-  echo "up in $((SECONDS - t0))s" >&2
+}
+
+# restart NAME: a new server process on the database and the port of the running
+# one. Everything that the old one held in memory is gone.
+restart() {
+  local state="$state_root/$1"
+  [[ -f "$state/pid" ]] && kill -0 "$(cat "$state/pid")" 2>/dev/null || die "sandbox '$1' is not up"
+  local work pid
+  work="$(cat "$state/work")"
+  pid="$(cat "$state/pid")"
+  [[ ! -f "$work/serve/peer.pid" ]] || die "a sandbox with a live peer cannot restart"
+  [[ ! -f "$state/foreground" ]] || die "a sandbox that runs in the foreground cannot restart"
+  touch "$work/serve/keep-data" "$work/serve/stop"
+  for _ in $(seq 100); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
+  ! kill -0 "$pid" 2>/dev/null || die "the server did not stop (log: $state/server.log)"
+  [[ -f "$work/serve/db.sqlite" ]] || die "the server kept no data (log: $state/server.log)"
+  rm -f "$work/serve/stop" "$work/serve/url"
+  local url
+  url="$(cat "$state/url")"
+  launch "$1" "$(cat "$state/fixture")" "${url##*:}" ""
 }
 
 # stop NAME: stop the sandbox and delete its throwaway directory.
@@ -150,7 +184,7 @@ stop() {
 # screenshots go to sandbox-out/results-NAME, kept after the run.
 run_smoke() {
   local state="$state_root/$1"
-  local results="$state_root/results-$1"; shift
+  local results="$state_root/results-$1" name="$1"; shift
   [[ -d "$smoke_dir/node_modules/@playwright/test" ]] ||
     (cd "$smoke_dir" && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --no-audit --no-fund) >&2
   local work
@@ -165,7 +199,7 @@ run_smoke() {
     cd "$smoke_dir"
     env XDG_CONFIG_HOME="$work/xdg/config" XDG_CACHE_HOME="$work/xdg/cache" XDG_DATA_HOME="$work/xdg/data" \
       SANDBOX_URL="$(cat "$state/url")" ${fixture_env[@]+"${fixture_env[@]}"} \
-      SANDBOX_OUT="$results" \
+      SANDBOX_OUT="$results" SANDBOX_NAME="$name" \
       node node_modules/@playwright/test/cli.js test "$@"
   )
 }
@@ -190,6 +224,7 @@ case "$cmd" in
     start ui "$fixture" "$port" "$peer"
     cat "$state_root/ui/url"; echo
     if [[ -n "$foreground" ]]; then
+      touch "$state_root/ui/foreground"
       # Only now: a start that failed (one already up, say) must not stop it.
       trap 'stop ui' EXIT
       trap 'exit 130' INT
@@ -212,6 +247,10 @@ case "$cmd" in
     else
       echo "down"
     fi
+    ;;
+  restart)
+    foreground=""
+    restart "${1:-ui}"
     ;;
   down)
     stop ui

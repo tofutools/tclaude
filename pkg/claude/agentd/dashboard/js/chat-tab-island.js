@@ -4,17 +4,16 @@
 // the chat (features.chat).
 
 import { h, render } from 'preact';
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import htm from 'htm';
 import { effect } from '@preact/signals';
 import { ChannelList, ForYouCount } from './chat-tab-list.js';
 import { NewChannelDialog } from './chat-tab-new.js';
-import { createDrafts } from './chat-tab-drafts.js';
-import { CHAT_WAITING, chatLocation, directAddress, directWith, isDirect, ownKey, peopleOf, waitingText } from './chat-tab-model.js';
+import { CHAT_WAITING, chatLocation, directAddress, ownKey, waitingText } from './chat-tab-model.js';
 import { ChannelPane, ThreadPane } from './chat-tab-panes.js';
+import { useChatWriting } from './chat-tab-writing.js';
 import { WaitingPane } from './chat-tab-waiting.js';
 import { AgentPickerDialog } from './agent-picker.js';
-import { groupMembers } from './message-access-dialog-model.js';
 import { NARROW } from './chat-tab-state.js';
 import { toPath } from './nav-history-core.js';
 
@@ -25,15 +24,8 @@ export function ChatTab({ state, snapshot, actions }) {
   const onWaiting = state.page.value === CHAT_WAITING;
   const feed = state.channelFeed.value;
   const threadFeed = state.threadFeed.value;
-  const drafts = useMemo(() => createDrafts(), []);
+  const { opened, online, boxes, writing } = useChatWriting({ state, snapshot, actions });
   const [making, setMaking] = useState('');
-  const agents = snapshot.value?.agents || [];
-  const online = new Set(agents.filter((agent) => agent.online).map((agent) => agent.agent_id));
-  const other = agents.find((agent) => agent.agent_id === directWith(state.channel.value?.address));
-  // One that has no post yet has no name of its own.
-  const opened = state.channel.value && isDirect(state.channel.value) ? { ...state.channel.value, name: state.channel.value.name || other?.title || 'an agent' } : state.channel.value;
-  const members = isDirect(opened) ? [other].filter(Boolean) : groupMembers(snapshot.value, opened?.group);
-  const writing = { actions, drafts, members, people: peopleOf(members) };
   const closeThread = () => state.show({ channel });
   const onKeyDown = (event) => {
     // One that ends a composition, or closes a viewer over the page, is not for
@@ -53,7 +45,7 @@ export function ChatTab({ state, snapshot, actions }) {
     };
   }, [thread]);
   return html`<div class="chat-tab" data-view=${thread ? 'thread' : channel ? 'channel' : onWaiting ? 'waiting' : 'list'} onKeyDown=${onKeyDown}>
-    <${ChannelList} list=${state.list.value} current=${channel || state.page.value} waiting=${snapshot.value?.chat?.waiting || 0} online=${online} hrefOf=${(id) => toPath(chatLocation(id))}
+    <${ChannelList} list=${state.list.value} current=${channel || state.page.value} waiting=${snapshot.value?.chat?.waiting || 0} online=${online} boxes=${boxes} hrefOf=${(id) => toPath(chatLocation(id))}
       onOpen=${(id) => state.show({ channel: id })} onWaiting=${() => state.show({ page: CHAT_WAITING })} onNewDirect=${() => setMaking('direct')} onNewChannel=${() => setMaking('channel')} onRetry=${state.retry}
       along=${state.along.value} onAlong=${state.setAlong} onJoin=${actions.join} />
     ${feed ? html`<${ChannelPane} key=${ownKey(opened) || channel} channel=${opened} online=${online} feed=${feed} fresh=${state.fresh.value} snapshot=${snapshot.value} openThread=${thread}

@@ -41,7 +41,9 @@ type ChatUnreadThread struct {
 // reads: fresh are the posts that came after the channel's mark, named those
 // that name the participant and were not seen. They are independent: an answer
 // can be in one of them, or in both. thread_seq is the thread's mark.
-// They never go through the threads that nobody opened, whose answers pile up.
+// They never go through the threads that nobody opened, whose answers pile up, nor
+// through the direct messages before the mark. What an agent has read as mail is not
+// new, whether the mark is there yet or not (migrateV364toV365).
 // SQLite reads a CROSS JOIN in the order written: a count by author would
 // otherwise go through every post there is, by the author's index.
 // ?1 is the participant, ?2 a channel or ”, ?3 a group's id or 0.
@@ -57,20 +59,33 @@ const chatUnreadRows = `WITH marks AS (
 		SELECT m.id, n.seq FROM marks m JOIN chat_mentions n ON n.channel_id = m.id AND n.participant IN (?1, '` + ChatEveryone + `')
 			WHERE m.kind <> 'direct'
 		UNION
-		SELECT m.id, p.seq FROM marks m JOIN chat_posts p ON p.channel_id = m.id WHERE m.kind = 'direct'
+		SELECT m.id, p.seq FROM marks m CROSS JOIN chat_posts p ON p.channel_id = m.id AND p.root_id IS NULL AND p.seq > m.seq WHERE m.kind = 'direct'
+		UNION
+		SELECT m.id, p.seq FROM marks m CROSS JOIN chat_threads t ON t.channel_id = m.id
+			LEFT JOIN chat_read r ON r.participant = ?1 AND r.channel_id = m.id AND r.root_id = t.root_id
+			CROSS JOIN chat_posts p ON p.root_id = t.root_id AND p.seq > COALESCE(r.seq, 0)
+			WHERE m.kind = 'direct' AND t.last_seq > COALESCE(r.seq, 0)
 	), fresh AS (
 		SELECT m.id AS channel, p.n, p.id, p.author, p.root_id
 		FROM marks m CROSS JOIN chat_posts p ON p.channel_id = m.id AND p.seq > m.seq
 		LEFT JOIN chat_read r ON r.participant = ?1 AND r.channel_id = m.id AND r.root_id = p.root_id
 		WHERE p.author <> ?1 AND p.deleted_at IS NULL AND p.seq > COALESCE(r.seq, 0)
 		AND (p.source = '' OR EXISTS (SELECT 1 FROM names WHERE names.id = m.id AND names.seq = p.seq))
+		AND ` + chatNotReadAsMail + `
 	), named AS (
 		SELECT m.id AS channel, p.n, p.id, p.author, p.root_id, p.seq, COALESCE(r.seq, 0) AS thread_seq
 		FROM names CROSS JOIN marks m ON m.id = names.id CROSS JOIN chat_posts p ON p.channel_id = names.id AND p.seq = names.seq
 		LEFT JOIN chat_read r ON r.participant = ?1 AND r.channel_id = m.id AND r.root_id = p.root_id
 		WHERE p.author <> ?1 AND p.deleted_at IS NULL
 		AND p.seq > CASE WHEN p.root_id IS NULL THEN m.seq ELSE COALESCE(r.seq, 0) END
+		AND ` + chatNotReadAsMail + `
 	) `
+
+// chatNotReadAsMail: no message that the participant ?1 has read is the post p, or
+// tells of it. Only a direct message can be the post itself.
+const chatNotReadAsMail = `(?1 = '` + ChatOperator + `' OR NOT (
+			m.kind = 'direct' AND EXISTS (SELECT 1 FROM agent_messages x WHERE x.chat_post_id = p.id AND x.chat_post_id <> '' AND x.to_agent = ?1 AND x.read_at IS NOT NULL)
+			OR EXISTS (SELECT 1 FROM chat_wakes w JOIN agent_messages x ON x.id = w.message_id WHERE w.post_id = p.id AND x.to_agent = ?1 AND x.read_at IS NOT NULL)))`
 
 // chatUnreadQuery gives, per channel, a row with what is new in it, and one per
 // thread with what names the participant, the channel's own posts as thread ”.

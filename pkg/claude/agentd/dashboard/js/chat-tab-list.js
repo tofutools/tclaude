@@ -7,6 +7,7 @@ import { useState } from 'preact/hooks';
 import htm from 'htm';
 import { AsyncLoadState } from './async-load-state.js';
 import { Button, Switch } from './ui-components.js';
+import { MailboxCount, mailboxText } from './chat-tab-mailboxes.js';
 import { alongChannels, CHAT_WAITING, channelTree, directChannels, directWith, isDirect, ownChannels, unreadOf, waitingText } from './chat-tab-model.js';
 
 const html = htm.bind(h);
@@ -32,14 +33,16 @@ const opens = (open) => (event) => {
   open();
 };
 
-function ChannelRow({ channel, current, online, hrefOf, onOpen, topic = false }) {
+function ChannelRow({ channel, current, online, boxes, hrefOf, onOpen, topic = false }) {
   const { isNew, named, text } = unreadOf(channel.unread);
   const news = isNew && !current;
-  const label = [channel.name, news && 'new posts', text].filter(Boolean).join(', ');
+  const box = channel.along ? null : boxes.by[directWith(channel.address)];
+  const label = [channel.name, news && 'new posts', text, mailboxText(box, boxes.limit)].filter(Boolean).join(', ');
   return html`<a class=${`chat-channel${topic ? ' chat-channel-topic' : ''}${news ? ' chat-channel-new' : ''}`} href=${hrefOf(channel.id)} onClick=${opens(() => onOpen(channel.id))}
     aria-current=${current ? 'page' : null} aria-label=${label} title=${channel.description || null}>
     <${ChannelMark} channel=${channel} online=${online} />
     <span class="chat-channel-name">${channel.name}</span>
+    <${MailboxCount} box=${box} limit=${boxes.limit} />
     <${ForYouCount} count=${named} text=${text} />
   </a>`;
 }
@@ -75,9 +78,9 @@ export function AlongBlock({ channels, row, onJoin }) {
   </div>`;
 }
 
-export function ChannelList({ list, current, waiting, online, hrefOf, onOpen, onWaiting, onRetry, onNewDirect, onNewChannel, along, onAlong, onJoin }) {
+export function ChannelList({ list, current, waiting, online, boxes = { limit: 0, by: {} }, hrefOf, onOpen, onWaiting, onRetry, onNewDirect, onNewChannel, along, onAlong, onJoin }) {
   const row = (channel, topic) => html`<${ChannelRow} key=${channel.id} channel=${channel} topic=${topic}
-    current=${channel.id === current} online=${online} hrefOf=${hrefOf} onOpen=${onOpen} />`;
+    current=${channel.id === current} online=${online} boxes=${boxes} hrefOf=${hrefOf} onOpen=${onOpen} />`;
   const heading = (text, what, onNew) => html`<div class="chat-list-heading"><h2 class="ui-eyebrow">${text}</h2>
     <${Button} size="sm" aria-label=${what} title=${what} onClick=${onNew}>＋<//></div>`;
   const own = ownChannels(list.channels);

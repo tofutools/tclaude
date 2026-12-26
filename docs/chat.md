@@ -159,6 +159,8 @@ operator's own also marks what is above it in that channel or thread as read.
 `tclaude agent chat unread` lists what is new for an agent. For an agent, `chat history`
 and `chat thread` mark as read what they showed, the newest page everything above it
 too. A page that goes back (`--before`) marks nothing.
+What an agent has read as mail, in its terminal or with `tclaude agent inbox read`, is
+not new for it in the chat either; the posts around it in a group's channel still are.
 
 ## Who is told
 
@@ -293,6 +295,15 @@ themselves. The tab's badge counts the threads that wait for you.
   works after a rename.
 - The top of a channel says how many of its members are online, and a direct message
   whether the agent is. One that is offline gets a message when it runs again.
+- A line at the field says when nobody whom the post would reach is online. Under a post
+  that reaches an agent which is offline, **Start** starts it; only you see that, and once
+  for each agent in a channel until it was online. Nobody is started by a post itself.
+- Beside an agent stands how much waits for it, whatever kind of mail it is: on its direct
+  message in the list, at the top of that message, and where you pick or name an agent.
+  It is stronger from 80 % of the limit on, and says **full** when the agent takes no more
+  just now. A click on it at the top says it in full: received, read, waiting, and for how
+  long the oldest has. Under your last direct message stands how far
+  it came: waiting, delivered or read.
 - **＋** beside **Direct messages** starts one with an agent you pick, and **＋**
   beside **Groups** makes a channel. Agents are invited to a private one there;
   later with `tclaude agent chat channels invite`.
@@ -342,6 +353,9 @@ channel and to the list, and the phone's Back goes where you came from.
   📷 takes a photo, and **＋ File** attaches pictures and files. What you have
   written is kept for each channel and thread, also when the phone closes the page;
   attached files are not.
+- A direct message with an agent that is offline has **Start** at its top. How
+  much waits for an agent is there too, and beside it in the list; tap it for the
+  details.
 - **ⓘ** shows who is in a channel. Tap an agent to write to it, or leave the
   channel there.
 

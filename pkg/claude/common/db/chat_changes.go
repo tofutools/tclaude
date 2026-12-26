@@ -21,11 +21,22 @@ func chatChanged() {
 // ChatVersions returns the version of every channel, by id. Any change in a
 // channel raises its version.
 func ChatVersions() (map[string]int64, error) {
+	return chatVersions(`SELECT id, version FROM chat_channels`)
+}
+
+// ChatOperatorVersions is ChatVersions without the direct messages between agents, which
+// are never new for the operator.
+func ChatOperatorVersions() (map[string]int64, error) {
+	return chatVersions(`SELECT id, version FROM chat_channels WHERE group_id IS NOT NULL
+		UNION ALL SELECT c.id, c.version FROM chat_members m CROSS JOIN chat_channels c ON c.id = m.channel_id WHERE m.participant = ? AND c.kind = 'direct'`, ChatOperator)
+}
+
+func chatVersions(query string, args ...any) (map[string]int64, error) {
 	d, err := Open()
 	if err != nil {
 		return nil, err
 	}
-	rows, err := d.Query(`SELECT id, version FROM chat_channels`)
+	rows, err := d.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}
