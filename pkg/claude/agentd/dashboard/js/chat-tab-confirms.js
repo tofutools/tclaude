@@ -114,26 +114,30 @@ function ConfirmButton({ children, ...rest }) {
 // useConfirms gives a page of rows its ticks: bar is what stands above them, tick(row) the
 // box of a row, and note(row) what to say in it.
 export function useConfirms(confirms, rows, { more = false } = {}) {
-  const [ticked, setTicked] = useState(() => new Set());
+  const [ticked, setTicked] = useState(() => new Map()); // thread → seenOf(row) at the tick
   useEffect(() => { confirms?.forget(); return () => confirms?.forget(); }, [confirms]);
   if (!confirms) return { bar: null, tick: () => null, note: () => '' };
   const going = confirms.going.value;
   const result = confirms.result.value;
   const can = rows.filter((row) => toConfirm(row) && !row.moved && canWrite(row.channel) && !going.has(row.thread));
-  const chosen = can.filter((row) => ticked.has(row.thread));
+  const chosen = can.filter((row) => ticked.get(row.thread) === seenOf(row));
+  // A tick is for what one saw: it goes as the thread changes, and until one looks again
+  // nothing else is confirmed in its place.
+  const changed = can.filter((row) => ticked.has(row.thread) && !chosen.includes(row)).length;
   const waits = [...going.values()].filter((state) => state === 'waits').length;
   const several = can.length > 1;
   const plain = can.filter((row) => !answeredSince(row));
   const all = !more && plain.length === can.length;
-  const choose = () => { confirms.choose(chosen.length ? chosen : plain); setTicked(new Set()); };
-  const toggle = ({ thread }) => setTicked((before) => { const next = new Set(before); if (!next.delete(thread)) next.add(thread); return next; });
+  const choose = () => { confirms.choose(chosen.length ? chosen : plain); setTicked(new Map()); };
+  const toggle = (row) => setTicked((before) => { const next = new Map(before); if (chosen.includes(row)) next.delete(row.thread); else next.set(row.thread, seenOf(row)); return next; });
   const says = result && (result.kept.size ? notConfirmed(result) : `${threads(result.done)} confirmed`);
   const bar = (several || waits > 0 || going.size > 0 || says) && html`<div key="confirms" class="chat-confirms">
-    ${several && (chosen.length || plain.length) > 0 && html`<${ConfirmButton} onClick=${choose}>${chosen.length ? `✓ Confirm ${chosen.length}` : all ? `✓ Confirm all ${can.length}` : `✓ Confirm ${plain.length} ${plain.length === 1 ? 'thread' : 'threads'}`}<//>`}
-    ${several && !chosen.length && plain.length < can.length && html`<span>${can.length - plain.length} with a newer answer: tick to confirm</span>`}
+    ${several && (chosen.length || (!changed && plain.length)) > 0 && html`<${ConfirmButton} onClick=${choose}>${chosen.length ? `✓ Confirm ${chosen.length}` : all ? `✓ Confirm all ${can.length}` : `✓ Confirm ${plain.length} ${plain.length === 1 ? 'thread' : 'threads'}`}<//>`}
+    ${several && changed > 0 && html`<span role="status" class="chat-confirm-kept">${changed} changed since you ticked ${changed === 1 ? 'it' : 'them'}: look, and tick again</span>`}
+    ${several && !chosen.length && !changed && plain.length < can.length && html`<span>${can.length - plain.length} with a newer answer: tick to confirm</span>`}
     ${waits > 0 ? html`<${Undo} count=${waits} onUndo=${confirms.undo} />` : going.size > 0 ? html`<span role="status">Confirming…</span>` : says && html`<span role="status" class=${result.kept.size ? 'chat-confirm-kept' : ''}>${says}</span>`}
   </div>`;
-  const tick = (row, title) => several && can.includes(row) && html`<${Check} labelClass="chat-confirm-tick" name=${`confirm-${row.thread}`} aria-label=${`Confirm: ${title}`} checked=${ticked.has(row.thread)} onChange=${() => toggle(row)} />`;
+  const tick = (row, title) => several && can.includes(row) && html`<${Check} labelClass="chat-confirm-tick" name=${`confirm-${row.thread}`} aria-label=${`Confirm: ${title}`} checked=${chosen.includes(row)} onChange=${() => toggle(row)} />`;
   const note = (row) => (going.has(row.thread) ? 'confirmed in a moment' : result?.kept.has(row.thread) && toConfirm(row) ? `not confirmed: ${result.kept.get(row.thread)}` : '');
   return { bar, tick, note, going };
 }
