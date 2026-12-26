@@ -298,7 +298,7 @@ test('More… in the members leaves the sheet for the menu to replace, so that B
   await settle();
   await tap(root.querySelector('.chat-member-row'));
   await tap([...root.querySelectorAll('.chat-member-acts button')].find((button) => button.textContent === 'More…'));
-  assert.deepEqual(opened, [[{ agentId: 'agt_a', name: 'ann' }, true]]);
+  assert.deepEqual(opened, [[{ agentId: 'agt_a', name: 'ann', group: 'web' }, true]]);
   assert.ok(phoneSheet.peek(), 'still there until the menu takes its place');
   setAgentMenuOpener(null);
   await mounted.unmount();

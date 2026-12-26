@@ -13,7 +13,8 @@ import { agentItems } from './chat-tab-members.js';
 import { cardForChannel, chatLocation, isAgent, isDirect, shownChannels } from './chat-tab-model.js';
 import { threadsItem } from './chat-tab-threads.js';
 import { contextFigure, ContextMeter } from './context-meter.js';
-import { ActivityBadges, harnessLabels, sandboxIndicator, sandboxProfileLabel, StatePill } from './groups-member-table.js';
+import { GroupsInteractionProvider, useGroupsInteractions } from './groups-interactions.js';
+import { ActivityBadges, AgentGearMenu, harnessLabels, sandboxIndicator, sandboxProfileLabel, StatePill } from './groups-member-table.js';
 import { displayModel, relTime, shortAgentId, shortCwd } from './helpers.js';
 import { useDismissablePopover } from './hover-popover.js';
 import { agentPR } from './phone-agents-model.js';
@@ -142,9 +143,46 @@ export function channelCardItems({ channel, open, snapshot, actions, onOpen, onT
 
 const EDGE = 8;
 
+// gearOf is what Groups' ⚙ menu is told of an agent: the row of the channel's group when it
+// is in that, else of its only group. In several, it can be made an owner of each.
+export function gearOf(snapshot, id, channelGroup = '') {
+  const all = (snapshot?.groups || []).flatMap((group) => {
+    const member = (group.members || []).find((entry) => entry.agent_id === id);
+    return member ? [{ member, group }] : [];
+  });
+  const own = all.filter(({ group }) => group.name === channelGroup);
+  const owners = own.length ? own : all;
+  const one = owners.length === 1 ? owners[0] : null;
+  return { member: one?.member || agentsById(snapshot).get(id), group: one?.group || null, owners };
+}
+
+const GEAR = 'chat-card';
+
+// Gear is that menu at the card's top. The card may scroll, so the menu is placed in the
+// window. onPicked comes before what was picked is done.
+function Gear({ gear, snapshot, onPicked }) {
+  const root = useRef(null);
+  const open = useGroupsInteractions().openMenuKey === GEAR;
+  useLayoutEffect(() => {
+    const menu = root.current.querySelector('.action-menu');
+    if (!open) return;
+    const button = root.current.querySelector('.cog-btn').getBoundingClientRect();
+    menu.style.maxHeight = `${globalThis.innerHeight - 2 * EDGE}px`;
+    menu.style.left = `${Math.max(EDGE, Math.min(button.left, globalThis.innerWidth - EDGE - menu.offsetWidth))}px`;
+    menu.style.top = `${Math.max(EDGE, Math.min(button.bottom + 4, globalThis.innerHeight - EDGE - menu.offsetHeight))}px`;
+  }, [open]);
+  return html`<span ref=${root} class="chat-card-gear row-actions" onClickCapture=${(event) => { if (event.target.closest('.ui-menu-item')) onPicked(); }}>
+    <${AgentGearMenu} member=${gear.member} group=${gear.group} owners=${gear.owners} snapshot=${snapshot} menuKey=${GEAR} />
+  </span>`;
+}
+
 // Card is it on the desktop. It stays where it opened while what it shows changes, and
 // what does not fit into the window scrolls in it.
-export function Card({ of, at, from, snapshot, boxes, actions, current, onClose, onOpen, onThreads, onManage, onTakeOut }) {
+export function Card(props) {
+  return html`<${GroupsInteractionProvider}><${CardBody} ...${props} /><//>`;
+}
+
+function CardBody({ of, at, from, snapshot, boxes, actions, current, onClose, onOpen, onThreads, onManage, onTakeOut }) {
   const root = useRef(null);
   const [place, setPlace] = useState(null);
   const [had] = useState(() => globalThis.document.activeElement);
@@ -156,23 +194,28 @@ export function Card({ of, at, from, snapshot, boxes, actions, current, onClose,
   }, []);
   // Not before it is placed: what is hidden takes no focus.
   useEffect(() => { if (place) root.current.focus({ preventScroll: true }); }, [!!place]);
+  const interactions = useGroupsInteractions();
+  const giveBack = () => {
+    // A picture takes no focus: then to where it was.
+    const back = from?.closest?.('a[href], button, [tabindex]') || had;
+    back?.focus?.({ preventScroll: true });
+  };
   const close = (why) => {
     if (why === 'away') return;
-    if (why !== 'outside' && root.current?.contains(globalThis.document.activeElement)) {
-      // A picture takes no focus: then to where it was.
-      const back = from?.closest?.('a[href], button, [tabindex]') || had;
-      back?.focus?.({ preventScroll: true });
-    }
+    if (why === 'escape' && interactions.openMenuKey) { interactions.closeMenu(true); return; }
+    if (why !== 'outside' && root.current?.contains(globalThis.document.activeElement)) giveBack();
     onClose();
   };
   useDismissablePopover(root, true, close);
   const act = (item) => () => { close(); void item.run(); };
   const onGroup = (group) => { close(); void (of.agent ? actions.showInGroups({ agent_id: of.agent.id, groups: [group] }, group) : actions.showGroup(group)); };
   const items = of.agent ? agentItems({ ...of.agent, agent: agentsById(snapshot).get(of.agent.id), group: current?.group, actions, onOpen, onTakeOut }) : [];
+  const gear = of.agent && gearOf(snapshot, of.agent.id, current?.group);
   const main = items.find((item) => item.main);
   const parts = of.agent ? [items.filter((item) => item !== main)] : channelCardItems({ channel: of.channel, open: current?.id === of.channel.id, snapshot, actions, onOpen, onThreads, onManage });
   const style = place ? `left:${place.left}px;top:${place.top}px;max-height:${globalThis.innerHeight - EDGE - place.top}px` : 'visibility:hidden';
   return html`<div ref=${root} class="chat-card ui-popover" role="dialog" tabindex="-1" aria-label=${`About ${(of.agent || of.channel).name}`} style=${style}>
+    ${gear?.member && html`<${Gear} gear=${gear} snapshot=${snapshot} onPicked=${() => { giveBack(); setTimeout(onClose); }} />`}
     ${of.agent ? html`<${AgentDetails} agent=${of.agent} snapshot=${snapshot} boxes=${boxes} onGroup=${onGroup}
         main=${main && html`<${Button} variant="primary" class="chat-card-main" disabled=${main.disabled} onClick=${act(main)}>${main.icon ? `${main.icon} ` : ''}${main.label}<//>`} />`
       : html`<${ChannelDetails} channel=${of.channel} actions=${actions} onGroup=${onGroup} />`}

@@ -262,7 +262,7 @@ test('a tap opens an online agent\'s terminal and wakes an offline one; ⋯ open
   assert.equal(dialog.querySelector('.phone-agent-sheet-meta').textContent, 'webshop · lead · claude · ctx 42%', 'the exact figure in the header');
   assert.equal(c.querySelector('main').inert, true, 'the page behind is inert');
   assert.deepEqual(tiles(), ['Terminal', 'Message', 'Interrupt (off)', 'Copy id'], 'Interrupt only while it is at work');
-  assert.deepEqual(entries(), ['Turn on Remote Access & open', 'Compact…', 'Restart…', 'Shut down…', 'Rename…', 'Reincarnate…', 'Grant sudo…', 'Copy name', 'Retire…'],
+  assert.deepEqual(entries(), ['Turn on Remote Access & open', 'Compact…', 'Restart…', 'Shut down…', 'Rename…', 'Reincarnate…', 'Grant sudo…', 'Make owner of webshop', 'Permissions…', 'Copy name', 'Retire…'],
     'Session, then Agent, then Retire');
   // A greyed Interrupt says why on a tap, and leaves the menu open.
   await tap(menu('Interrupt'));
@@ -279,6 +279,12 @@ test('a tap opens an online agent\'s terminal and wakes an offline one; ⋯ open
   assert.deepEqual(calls.at(-1), ['rename', 'lead', 'webshop']);
 
   await tap(more('lead'));
+  await tap(menu('Permissions…'));
+  assert.deepEqual(calls.at(-1), ['rowAction', 'perm-edit', 'lead']);
+  await tap(more('lead'));
+  await tap(menu('Make owner of webshop'));
+  assert.deepEqual(calls.at(-1), ['rowAction', 'grant-owner', 'lead']);
+  await tap(more('lead'));
   await tap(menu('Copy name'));
   assert.deepEqual(calls.at(-1), ['copy', 'lead', 'lead\'s name']);
   await tap(more('lead'));
@@ -293,7 +299,7 @@ test('a tap opens an online agent\'s terminal and wakes an offline one; ⋯ open
   await tap(c.querySelector('[aria-label="Ungrouped"] .phone-agents-fold'));
   await tap(more('loner'));
   assert.deepEqual(tiles(), ['Power on', 'Message', 'Interrupt (off)', 'Copy id']);
-  assert.deepEqual(entries(), ['Grant sudo…', 'Copy name', 'Retire…'], 'no rename outside a group');
+  assert.deepEqual(entries(), ['Grant sudo…', 'Permissions…', 'Copy name', 'Retire…'], 'no rename and no owner outside a group');
   assert.match(c.querySelector('.phone-sheet .phone-sheet-meta').textContent, /need it running/);
   await tap(menu('Power on'));
   assert.deepEqual(calls.at(-1), ['rowAction', 'dot-toggle', 'loner']);

@@ -164,13 +164,15 @@ const phoneShellDescriptor = createIslandDescriptor({
         const agentActionsModule = import('./phone-agent-actions.js');
         const groupOrderModule = import('./group-order.js');
         const sheetModule = import('./phone-sheet.js');
-        const [{ AgentMenu }, { phoneAgentActions }, { sortGroupsByPref }, { openPhoneSheet }] = await Promise.all([
-          menuModule, agentActionsModule, groupOrderModule, sheetModule,
+        const modelModule = import('./phone-agents-model.js');
+        const [{ AgentMenu }, { phoneAgentActions }, { sortGroupsByPref }, { openPhoneSheet }, { groupKey }] = await Promise.all([
+          menuModule, agentActionsModule, groupOrderModule, sheetModule, modelModule,
         ]);
         const agentActions = phoneAgentActions({ onComposeMessage: dependencies.onComposeMessage, ...(navigate ? { navigate } : {}) });
         openPhoneSheet({
           label: agent.name, Body: AgentMenu,
-          props: { state: dashboardState, order: (groups) => sortGroupsByPref(groups), actions: agentActions, agentKey: agent.agentId },
+          props: { state: dashboardState, order: (groups) => sortGroupsByPref(groups), actions: agentActions, agentKey: agent.agentId,
+            groupKey: dashboardState.snapshot.peek()?.groups?.some((entry) => entry.name === agent.group && entry.members?.some((member) => member.agent_id === agent.agentId)) ? groupKey(agent.group) : '' },
         });
       },
       // Now's ＋ Agent: the Agents view's short spawn sheet (or, on a peer's
