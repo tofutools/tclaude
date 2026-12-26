@@ -141,3 +141,12 @@ test('the field over the list finds everything by name, id, group and role', () 
   assert.deepEqual(find('ch_4'), find('old'));
   assert.deepEqual(find('zz'), []);
 });
+
+test('of what matches as well, what was opened lately comes first, then channels, then agents at work', () => {
+  const agent = (n, status) => ({ agent_id: `agt_${n}`, title: `check-${n}`, online: !!status, state: { status } });
+  const index = jumpIndex({
+    channels: [{ id: 'ch_1', kind: 'topic', group: 'web', name: 'checkout', version: 3 }, { id: 'ch_2', kind: 'topic', group: 'web', name: 'checks', version: 3 }],
+    agents: [agent(1, 'idle'), agent(2, ''), agent(3, 'working'), agent(4, 'awaiting_input'), { ...agent(5, 'idle'), title: 'check' }], lately: ['ch_2', 'dm:agt_2'],
+  });
+  assert.deepEqual(jumpIn(index, 'check').map(({ name }) => name), ['check', 'checks', 'check-2', 'checkout', 'check-3', 'check-4', 'check-1']);
+});

@@ -88,6 +88,6 @@ export function Activity({ about, onMembers = null }) {
   const agents = useContext(AgentsContext);
   const { waits, works } = useCalm(activityOf(about.map((id) => agents.get(id)).filter(Boolean).map((agent) => ({ name: agent.title, status: agentStatus(agent) }))));
   if (!waits && !works) return null;
-  const text = html`${waits && html`<span class="chat-activity-waits">◆ ${waits}</span>`}${waits && works && ' · '}${works && html`<span>${works}</span>`}`;
+  const text = html`${waits && html`<span class="chat-activity-waits state-awaiting">◆ ${waits}</span>`}${waits && works && ' · '}${works && html`<span>${works}</span>`}`;
   return onMembers ? html`<button data-ui-exempt type="button" class="chat-activity" title="Show the members" onClick=${onMembers}>${text}</button>` : html`<span class="chat-activity">${text}</span>`;
 }

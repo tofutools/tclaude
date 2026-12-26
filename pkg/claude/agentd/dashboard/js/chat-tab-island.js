@@ -9,7 +9,7 @@ import htm from 'htm';
 import { effect } from '@preact/signals';
 import { ChannelList, ForYouCount } from './chat-tab-list.js';
 import { NewChannelDialog } from './chat-tab-new.js';
-import { CHAT_WAITING, chatLocation, directAddress, ownKey, waitingText } from './chat-tab-model.js';
+import { CHAT_WAITING, chatLocation, directAddress, isDirect, ownKey, waitingText } from './chat-tab-model.js';
 import { AgentsContext, agentsById } from './chat-tab-agents.js';
 import { createFinder } from './chat-tab-jump.js';
 import { MembersPanel, useMembers, writersOf } from './chat-tab-members.js';
@@ -25,6 +25,9 @@ const html = htm.bind(h);
 
 // Whether the panel with the members is open.
 const MEMBERS = 'tclaude.dash.chat.members';
+// The channels opened last, the newest first, for the field on top of the list.
+const LATELY = 'tclaude.dash.chat.lately';
+const LATELY_MAX = 20;
 
 export function ChatTab({ state, snapshot, actions, prefs = dashPrefs, onSearch = null }) {
   const { channel, thread } = state.open.value;
@@ -42,6 +45,13 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs, onSearch 
     showMembers(false);
     globalThis.document.querySelector(`.chat-${thread ? 'thread' : 'channel'}-pane .chat-members-button`)?.focus();
   };
+  const [lately, setLately] = useState(() => (prefs.getItem(LATELY) || '').split(' ').filter(Boolean));
+  useEffect(() => {
+    if (!channel) return;
+    const next = [channel, ...lately.filter((id) => id !== channel)].slice(0, LATELY_MAX);
+    setLately(next);
+    prefs.setItem(LATELY, next.join(' '));
+  }, [channel]);
   const inChannel = useMembers({ channel: opened, snapshot: snapshot.value, load: actions.members });
   const threadView = threadFeed?.view.value;
   const channelPosts = feed?.view.value.posts;
@@ -51,7 +61,8 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs, onSearch 
     const has = new Set(inChannel.map(({ id }) => id));
     return [...inChannel, ...(channelPosts ? writersOf(channelPosts).filter(({ id }) => !has.has(id) && !agents.has(id)) : [])];
   }, [inChannel, channelPosts, agents]);
-  const about = (those) => ({ about: those.map(({ id }) => id), onMembers: () => showMembers(true), membersButton: { open: !!members, count: those.filter(({ id }) => agents.has(id)).length, onClick: () => showMembers(!members) } });
+  // In a direct message the one agent is said at the top: no button there.
+  const about = (those, one = false) => ({ about: those.map(({ id }) => id), onMembers: () => showMembers(true), membersButton: !one && { open: !!members, count: those.filter(({ id }) => agents.has(id)).length, onClick: () => showMembers(!members) } });
   const closeThread = () => state.show({ channel });
   const onKeyDown = (event) => {
     // One that ends a composition, or closes a viewer over the page, is not for
@@ -73,9 +84,9 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs, onSearch 
   return html`<${AgentsContext.Provider} value=${agents}><div class="chat-tab" data-members=${members && feed ? 'on' : null} data-view=${thread ? 'thread' : channel ? 'channel' : onWaiting ? 'waiting' : 'list'} onKeyDown=${onKeyDown}>
     <${ChannelList} list=${state.list.value} current=${channel || state.page.value} waiting=${snapshot.value?.chat?.waiting || 0} online=${online} boxes=${boxes} hrefOf=${(id) => toPath(chatLocation(id))}
       onOpen=${(id) => state.show({ channel: id })} onWaiting=${() => state.show({ page: CHAT_WAITING })} onNewDirect=${() => setMaking('direct')} onNewChannel=${() => setMaking('channel')} onRetry=${state.retry}
-      along=${state.along.value} onAlong=${state.setAlong} onJoin=${actions.join} finder=${finder} snapshot=${snapshot.value} onSearch=${onSearch} />
+      along=${state.along.value} onAlong=${state.setAlong} onJoin=${actions.join} finder=${finder} lately=${lately} snapshot=${snapshot.value} onSearch=${onSearch} />
     ${feed ? html`<${ChannelPane} key=${ownKey(opened) || channel} channel=${opened} online=${online} feed=${feed} fresh=${state.fresh.value} snapshot=${snapshot.value} openThread=${thread}
-      onThread=${(post) => state.show({ channel, thread: post === thread ? '' : post })} onBack=${state.leave} onRetry=${state.retry} writing=${{ ...writing, ...about(inChannel) }} />`
+      onThread=${(post) => state.show({ channel, thread: post === thread ? '' : post })} onBack=${state.leave} onRetry=${state.retry} writing=${{ ...writing, ...about(inChannel, isDirect(opened) && !opened.along) }} />`
       : onWaiting ? html`<${WaitingPane} waiting=${state.waiting.value} onOpen=${(id, post) => state.show({ channel: id, thread: post })} onBack=${state.leave} onRetry=${state.retry} />`
       : html`<div class="chat-pane chat-channel-pane">${state.list.value.channels.length > 0 && html`<p class="ui-empty chat-none">Pick a channel in the list.</p>`}</div>`}
     ${threadFeed && html`<${ThreadPane} key=${thread} along=${opened?.along || ''} feed=${threadFeed} fresh=${state.threadFresh.value} onClose=${closeThread} onRetry=${state.retry} writing=${{ ...writing, ...about(inThread) }} />`}

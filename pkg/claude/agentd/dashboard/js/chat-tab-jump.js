@@ -37,7 +37,7 @@ export function createFinder({ everything, retired }) {
 
 // useJump is the field's text and what it finds. own are the channels that the list
 // has, in the names it gives them.
-export function useJump({ finder, own, snapshot }) {
+export function useJump({ finder, own, snapshot, lately }) {
   const [query, setQuery] = useState('');
   const text = query.trim();
   useEffect(() => {
@@ -53,8 +53,8 @@ export function useJump({ finder, own, snapshot }) {
   const index = useMemo(() => {
     if (!looking) return [];
     const has = new Set(own.map((channel) => channel.id));
-    return jumpIndex({ channels: [...own, ...(all || []).filter((channel) => !has.has(channel.id))], agents: agents || [], groups: groups || [], gone });
-  }, [looking, own, all, agents, groups, gone]);
+    return jumpIndex({ channels: [...own, ...(all || []).filter((channel) => !has.has(channel.id))], agents: agents || [], groups: groups || [], gone, lately });
+  }, [looking, own, all, agents, groups, gone, lately]);
   return { query, setQuery, text, found: useMemo(() => jumpIn(index, query), [index, query]) };
 }
 

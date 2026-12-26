@@ -110,13 +110,15 @@ const JUMP_MAX = 60;
 
 // jumpIndex is what the field over the list can find, made once and not with each
 // letter: channels by name, group and description, and agents by name, id, role and
-// group, those too that nobody has written with yet. gone are retired agents.
-export function jumpIndex({ channels = [], agents = [], groups = [], gone = [] }) {
+// group, those too that nobody has written with yet. gone are retired agents, and
+// lately the ids of the channels opened last, the newest first.
+export function jumpIndex({ channels = [], agents = [], groups = [], gone = [], lately = [] }) {
+  const opened = new Map(lately.map((id, at) => [id, at - lately.length]));
   const by = new Map(agents.map((agent) => [agent.agent_id, agent]));
   const roles = new Map();
   for (const { members = [] } of groups) for (const { agent_id: id, role } of members) if (id && role) roles.set(id, `${roles.has(id) ? `${roles.get(id)}, ` : ''}${role}`);
   const facts = (id) => [...(by.get(id)?.groups || []), roles.get(id)].filter(Boolean).join(', ');
-  const row = (place, channel, name, hint, more = '', id = '') => ({ place, channel, name, hint, id, its: name.toLowerCase(), more: `${hint} ${more}`.toLowerCase() });
+  const row = (place, channel, name, hint, more = '', id = '') => ({ place, channel, name, hint, id, order: opened.get(channel.id) ?? (channel.version === undefined ? (/^(working|main_agent_idle|awaiting_)/.test(by.get(id)?.state?.status || '') && by.get(id).online ? 1 : 2) : 0), its: name.toLowerCase(), more: `${hint} ${more}`.toLowerCase() });
   const withAgent = (place, agent, hint) => row(place, { id: directAddress(agent.agent_id), address: directAddress(agent.agent_id), kind: 'direct', name: agent.title || agent.agent_id }, agent.title || agent.agent_id, hint, '', agent.agent_id);
   const own = ownChannels(channels);
   const direct = directChannels(own);
@@ -131,24 +133,25 @@ export function jumpIndex({ channels = [], agents = [], groups = [], gone = [] }
   ];
 }
 
-// jumpIn finds in it. What begins with the words comes first, and the operator's own
-// before the rest, which stays in the daemon's order.
+// jumpIn finds in it, the best match first. Of those that match as well come first what
+// was opened lately, then the operator's channels, then agents not written with yet,
+// those at work first. What the operator is not in is last, in the daemon's order.
 export function jumpIn(index, query) {
   const words = query.trim().toLowerCase().replace(/^[#@]/, '');
   if (!words) return [];
   const isId = (id) => id.startsWith(words) || (words.length > 3 && id.startsWith(`agt_${words}`));
-  const found = [[], [], []];
+  const found = [[], [], [], []];
   for (const row of index) {
-    const rank = row.its.startsWith(words) || (row.id && isId(row.id)) || (words.startsWith('ch_') && row.channel.id.startsWith(words)) ? 0
-      : row.its.includes(words) ? 1 : row.more.includes(words) ? 2 : 3;
-    if (rank < 3) found[rank].push(row);
+    const rank = row.its === words ? 0 : row.its.startsWith(words) || (row.id && isId(row.id)) || (words.startsWith('ch_') && row.channel.id.startsWith(words)) ? 1
+      : row.its.includes(words) ? 2 : row.more.includes(words) ? 3 : 4;
+    if (rank < 4) found[rank].push(row);
   }
   const out = [];
   for (const rows of found) {
     for (const place of [0, 1, 2]) {
       if (out.length >= JUMP_MAX) return out.slice(0, JUMP_MAX);
       const its = rows.filter((row) => row.place === place);
-      out.push(...(place ? its : its.sort((a, b) => byName(a.name, b.name))));
+      out.push(...(place ? its : its.sort((a, b) => a.order - b.order || byName(a.name, b.name))));
     }
   }
   return out.slice(0, JUMP_MAX);

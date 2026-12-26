@@ -220,7 +220,8 @@ body.has-chat #tab-chat.active,
 .chat-activity { padding: 0; border: 0; background: none; color: var(--ui-muted); font: inherit; text-align: left; }
 button.chat-activity { cursor: pointer; }
 button.chat-activity:hover { color: var(--ui-text); }
-.chat-activity-waits { color: var(--ui-warn-text); }
+/* The same red as the sign at the name: amber is for what is asked of the operator here. */
+.chat-tab .chat-activity-waits { background: none; }
 
 /* The members, at the right */
 .chat-tab .chat-leave ~ .chat-members-button { margin-left: 0; }

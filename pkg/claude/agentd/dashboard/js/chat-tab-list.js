@@ -83,9 +83,9 @@ export function AlongBlock({ channels, row, onJoin }) {
   </div>`;
 }
 
-export function ChannelList({ list, current, waiting, online, boxes = { limit: 0, by: {} }, hrefOf, onOpen, onWaiting, onRetry, onNewDirect, onNewChannel, along, onAlong, onJoin, finder = null, snapshot = null, onSearch = null }) {
+export function ChannelList({ list, current, waiting, online, boxes = { limit: 0, by: {} }, hrefOf, onOpen, onWaiting, onRetry, onNewDirect, onNewChannel, along, onAlong, onJoin, finder = null, snapshot = null, lately = [], onSearch = null }) {
   const own = useMemo(() => ownChannels(list.channels), [list.channels]);
-  const jump = useJump({ finder, own, snapshot });
+  const jump = useJump({ finder, own, snapshot, lately });
   const open = (id) => { jump.setQuery(''); onOpen(id); };
   const row = (channel, topic) => html`<${ChannelRow} key=${channel.id} channel=${channel} topic=${topic}
     current=${channel.id === current} online=${online} boxes=${boxes} hrefOf=${hrefOf} onOpen=${onOpen} />`;
