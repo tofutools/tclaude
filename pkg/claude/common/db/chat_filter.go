@@ -218,7 +218,7 @@ func ChatHiddenNew(channelID, reader string, readSeq int64, fit ChatMatches) (n 
 	fresh, err := queryRows(d, func(s rowScanner) (p post, err error) { return p, s.Scan(&p.root, &p.seq) },
 		`SELECT COALESCE(p.root_id, p.id), p.seq FROM chat_posts p
 		LEFT JOIN chat_read r ON r.participant = ?1 AND r.channel_id = p.channel_id AND r.root_id = `+chatThreadMarked+`
-			AND (p.root_id IS NOT NULL OR r.read_at >= COALESCE((SELECT c.read_at FROM chat_read c WHERE c.participant = ?1 AND c.channel_id = ?2 AND c.root_id = ''), 0))
+			AND (p.root_id IS NOT NULL OR r.read_at > 0)
 		WHERE p.channel_id = ?2 AND p.seq > ?3 AND p.author <> ?1 AND p.deleted_at IS NULL AND p.source = ''
 		AND p.seq > COALESCE(r.seq, 0) AND COALESCE(r.follows, 0) <> -1 AND NOT `+chatThreadIsDone+`
 		AND (p.root_id IS NULL OR NOT EXISTS (SELECT 1 FROM chat_mutes m WHERE m.channel_id = p.channel_id AND m.root_id = p.root_id))

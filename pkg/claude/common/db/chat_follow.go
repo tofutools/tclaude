@@ -142,6 +142,9 @@ func MarkChatRead(participant string, channels []*ChatChannel, keepNamed bool) (
 	skip := map[string]bool{}
 	if keepNamed {
 		if participant == ChatOperator {
+			for _, first := range firsts {
+				skip[first.root] = true
+			}
 			mutes, err := ListChatMutes()
 			if err != nil {
 				return nil, err
@@ -151,9 +154,6 @@ func MarkChatRead(participant string, channels []*ChatChannel, keepNamed bool) (
 			}
 		}
 		kept = named
-		for _, first := range firsts {
-			skip[first.root] = true
-		}
 		for _, k := range named {
 			until[place{k.ChannelID, k.RootID}] = k.first - 1
 		}

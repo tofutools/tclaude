@@ -154,3 +154,34 @@ func TestChatDone_HiddenIsNotNew(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, hidden, "the other post alone, when nothing fits")
 }
+
+// Scenario: the marks of a first post, in a channel that the operator never opened: read by its
+// thread, marked as unread, and beside other marks that move.
+func TestChatRead_FirstPostByItsThread(t *testing.T) {
+	const main = "ch:alpha/main"
+	h := newChatFlow(t)
+	ask := func(text string) (first, answer chatSent) {
+		first = h.send(chatAnn, map[string]any{"channel": main, "body": "@operator " + text})
+		return first, h.send(chatBob, map[string]any{"thread": first.ID, "body": "same here"})
+	}
+	unread := func(post string) { h.read(map[string]any{"post": post, "unread": true}) }
+	one, oneAnswer := ask("one")
+	h.read(map[string]any{"post": oneAnswer.ID})
+	assert.Empty(t, h.unread(main))
+	two, twoAnswer := ask("two")
+	h.read(map[string]any{"post": twoAnswer.ID})
+	unread(two.ID)
+	assert.Equal(t, "1 1", h.unread(main), "the one before it is still read, and so is the answer")
+	unread(twoAnswer.ID)
+	assert.Equal(t, "2 1", h.unread(main), "both of the thread are new")
+	h.read(map[string]any{"post": twoAnswer.ID})
+	assert.Empty(t, h.unread(main), "the thread was read again")
+
+	// Something that names them comes before a thread that was read: the channel is marked in part.
+	unread(one.ID)
+	assert.Equal(t, "2 2", h.unread(main), "what follows it is new too")
+	h.read(map[string]any{"post": twoAnswer.ID})
+	assert.Equal(t, "1 1", h.unread(main))
+	h.read(map[string]any{"everything": true})
+	assert.Equal(t, "1 1", h.unread(main), "all but the first, which names them: the second stays read")
+}
