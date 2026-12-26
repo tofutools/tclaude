@@ -11,15 +11,21 @@ import { toPath } from './nav-history-core.js';
 
 const html = htm.bind(h);
 
-// NamesContext: all are the channels that are known, by id; group is that of the open one;
+// NamesContext: all are the channels that are known, by id, and listed those that the list
+// keeps up to date; group is that of the open one;
 // load() reads the rest of the channels; lately() are the ids of who wrote or was named.
-export const NamesContext = createContext({ all: new Map(), group: '', load() {}, lately: () => [] });
+export const NamesContext = createContext({ all: new Map(), listed: new Map(), group: '', load() {}, lately: () => [] });
+
+function useById(channels) {
+  const now = channels.map((channel) => [channel.id, channel.name, channel.group, channel.private, channel.archived_at].join(' ')).join('\n');
+  return useMemo(() => new Map(channels.map((channel) => [channel.id, channel])), [now]);
+}
 
 // useNames is its value. It is the same one for as long as no channel has another name.
-export function useNames({ channels, group = '', load = () => {}, feeds = [] }) {
-  const now = channels.map((channel) => [channel.id, channel.name, channel.group, channel.private, channel.archived_at].join(' ')).join('\n');
-  const all = useMemo(() => new Map(channels.map((channel) => [channel.id, channel])), [now]);
-  return useMemo(() => ({ all, group, load, lately: () => latelyIn(feeds.flatMap((feed) => { const view = feed?.view.peek(); return view ? [view.first, ...(view.posts || [])] : []; })) }), [all, group, load, ...feeds]);
+export function useNames({ listed, channels, group = '', load = () => {}, feeds = [] }) {
+  const all = useById(channels);
+  const kept = useById(listed);
+  return useMemo(() => ({ all, listed: kept, group, load, lately: () => latelyIn(feeds.flatMap((feed) => { const view = feed?.view.peek(); return view ? [view.first, ...(view.posts || [])] : []; })) }), [all, kept, group, load, ...feeds]);
 }
 
 // peopleHere is whom a post in the open channel can name: its members, guests too.
@@ -35,11 +41,11 @@ export function peopleHere(members, snapshot, boxes) {
 // ChannelNames is a text with the channels in it as links. In a row that leads somewhere
 // itself (row) a link cannot be in it, and the click is taken from the row.
 export function ChannelNames({ text, channels, row = false }) {
-  const { all } = useContext(NamesContext);
+  const { listed } = useContext(NamesContext);
   return channelParts(text, channels).map((part, index) => {
     if (typeof part === 'string') return part;
     const { link } = part;
-    const label = channelLabel(link, all.get(link.id));
+    const label = channelLabel(link, listed.get(link.id));
     const title = `${label.slice(1)}${link.archived_at ? ', archived' : ''}`;
     return row ? html`<span key=${index} class="chat-channel-link" data-chat-channel=${link.id} title=${title}>${label}</span>`
       : html`<a key=${index} class="chat-channel-link" data-chat-channel=${link.id} href=${toPath(chatLocation(link.id))} title=${title}>${label}</a>`;

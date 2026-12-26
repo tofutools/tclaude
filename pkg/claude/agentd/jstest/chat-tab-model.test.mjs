@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  authorLook, canDelete, canEdit, mentionChoices, nameQuery, channelChoices, channelLabel, channelParts, latelyIn, putMention, channelTree, chatLocation, firstChannel, jumpIn, jumpIndex, mentionParts, takePosts, postTitle, threadStatus, timeline, waitedFor, waitsForYou,
+  authorLook, canDelete, canEdit, mentionChoices, nameIsWhole, nameQuery, channelChoices, channelLabel, channelParts, latelyIn, putMention, channelTree, chatLocation, firstChannel, jumpIn, jumpIndex, mentionParts, takePosts, postTitle, threadStatus, timeline, waitedFor, waitsForYou,
 } from '../dashboard/js/chat-tab-model.js';
 
 const post = (seq, extra = {}) => ({
@@ -191,6 +191,17 @@ test('the # list: what is typed, and how each channel is written', () => {
   assert.deepEqual(texts('ops', 'pl'), ['#plans', '#web/plans']);
   assert.deepEqual(texts('', 'web/p'), ['#web/plans']);
   assert.equal(channelChoices(channels, 'web', 'plans')[0].private, true);
+  assert.deepEqual(texts('ops', '42'), [], 'the number of a PR');
+  // A whole name goes first, and does not take the Enter that sends.
+  const more = [...channels, { id: 'c7', kind: 'topic', group: 'qa', name: 'plans-b' }];
+  const plans = channelChoices(more.filter(({ id }) => id !== 'c2'), 'qa', 'plans');
+  assert.deepEqual(plans.map(({ text }) => text), ['#ops/plans', '#plans-b']);
+  assert.equal(nameIsWhole(plans, 'plans'), true);
+  assert.equal(nameIsWhole(channelChoices(more, 'qa', 'plans'), 'plans'), false, 'two have that name');
+  const ann = mentionChoices([{ id: 'agt_1', name: 'anna', online: true }, { id: 'agt_2', name: 'ann' }], 'ann', ['agt_1']);
+  assert.equal(ann[0].name, 'ann');
+  assert.equal(nameIsWhole(ann, 'ann'), true);
+  assert.equal(nameIsWhole(ann, ''), false);
   for (const [text, query] of [['see #pl', 'pl'], ['#', ''], ['(#web/pl', 'web/pl'], ['# T', null], ['##', null], ['C#', null], ['a/#x', null], ['`#x', null]]) assert.equal(nameQuery(text, text.length)?.query ?? null, query, text);
 });
 

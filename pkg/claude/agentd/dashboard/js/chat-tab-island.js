@@ -66,7 +66,7 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
   const threadView = threadFeed?.view.value;
   const channelPosts = feed?.view.value.posts;
   const inThread = useMemo(() => (threadView ? writersOf([threadView.first, ...threadView.posts]) : []), [threadView]);
-  const names = useNames({ channels: everywhere(state.list.value.channels, finder?.channels.value), group: opened?.group, load: finder?.load, feeds: [feed, threadFeed] });
+  const names = useNames({ listed: state.list.value.channels, channels: everywhere(state.list.value.channels, finder?.channels.value), group: opened?.group, load: finder?.load, feeds: [feed, threadFeed] });
   const people = peopleHere(inChannel, snapshot.value, boxes);
   const toChannel = useMemo(() => channelClicks((id) => state.show({ channel: id })), []);
   // Those who wrote here and are gone are found by name, in the panel.

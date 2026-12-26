@@ -170,7 +170,7 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
   const threadView = threadFeed?.view.value;
   const inThread = useMemo(() => (threadView ? writersOf([threadView.first, ...threadView.posts]) : []), [threadView]);
   const menu = agentMenuOpener();
-  const names = useNames({ channels: everywhere(state.list.value.channels, finder?.channels.value), group: opened?.group, load: finder?.load, feeds: [feed, threadFeed] });
+  const names = useNames({ listed: state.list.value.channels, channels: everywhere(state.list.value.channels, finder?.channels.value), group: opened?.group, load: finder?.load, feeds: [feed, threadFeed] });
   const toChannel = useMemo(() => channelClicks((id) => state.show({ channel: id })), []);
   // The line under the field is only read here: who is there opens with ⓘ.
   const writing = { ...shared, phone: true, snapshot, names, people: peopleHere(inChannel, snapshot.value, boxes), actions: { ...actions, ...(menu ? { agentMenu: menu } : {}) }, about: inChannel.map(({ id }) => id) };

@@ -6,7 +6,7 @@ import { h } from 'preact';
 import { useContext, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { AgentsContext, agentStatus, StatusDot } from './chat-tab-agents.js';
-import { channelChoices, mentionChoices, nameQuery, putMention } from './chat-tab-model.js';
+import { channelChoices, mentionChoices, nameIsWhole, nameQuery, putMention } from './chat-tab-model.js';
 import { NamesContext } from './chat-tab-names.js';
 import { Crown } from './chat-tab-owner.js';
 import { Textarea } from './ui-components.js';
@@ -25,8 +25,7 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
   const list = useRef(null);
   const choices = !query || readOnly ? [] : query.sign === '#' ? channelChoices([...names.all.values()], names.group, query.query)
     : mentionChoices(people, query.query, names.lately());
-  // The whole name stands there: Enter is for sending it.
-  const typed = active === 0 && choices.length > 0 && choices[0].text.slice(1).toLowerCase() === query.query.toLowerCase();
+  const typed = active === 0 && nameIsWhole(choices, query?.query || '');
   const listId = `${id}-names`;
 
   const look = () => {
@@ -109,9 +108,9 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
       aria-activedescendant=${choices.length ? `${listId}-${active}` : null}
       onInput=${(event) => { onInput(event.currentTarget.value); look(); }} onKeyDown=${onKeyDown}
       onClick=${look} onKeyUp=${(event) => { if (/^(Arrow(Left|Right)|Home|End)$/.test(event.key)) look(); }} onBlur=${() => setQuery(null)} />
-    ${choices.length > 0 && html`<ul ref=${list} class="chat-names" id=${listId} role="listbox" aria-label=${query.sign === '#' ? 'Channels' : 'Names'}>
+    ${choices.length > 0 && html`<ul ref=${list} class="chat-names" id=${listId} role="listbox" onMouseDown=${(event) => event.preventDefault()} aria-label=${query.sign === '#' ? 'Channels' : 'Names'}>
       ${choices.map((choice, index) => html`<li key=${choice.id} id=${`${listId}-${index}`} role="option" aria-selected=${index === active}
-        onMouseDown=${(event) => { event.preventDefault(); choose(choice); }} onMouseMove=${() => { if (index !== active) setActive(index); }}>
+        onMouseDown=${() => choose(choice)} onMouseMove=${() => { if (index !== active) setActive(index); }}>
         ${query.sign === '#' ? html`<span class="chat-names-sign" role="img" aria-label=${choice.private ? 'private' : 'channel'}>${choice.private ? '🔒' : '#'}</span>`
           : agents.has(choice.id) ? html`<${StatusDot} id=${choice.id} said />` : html`<span class=${choice.online ? 'online' : 'offline'} aria-hidden="true">${choice.online === undefined ? '' : choice.online ? '●' : '○'}</span>`}
         <span class="chat-names-name">${choice.name}</span>${query.sign === '@' && html`<${Crown} id=${choice.id} />`}

@@ -393,20 +393,21 @@ const NAME_ROWS = 50;
 // Names that mean somebody else in a post, or that it cannot be written with.
 const notWritten = (name) => /^(operator|channel)$/i.test(name) || !/^\p{L}/u.test(name);
 
-// nameFit is how well a name fits what was typed: 0 it begins with it, 1 a later word of
-// it does, 2 it is in it, -1 not at all.
+// nameFit is how well a name fits what was typed: 0 it is it, 1 it begins with it, 2 a
+// later word of it does, 3 it is in it, -1 not at all.
 function nameFit(name, typed) {
   const own = name.toLowerCase();
-  if (own.startsWith(typed)) return 0;
-  if (own.split(/[^\p{L}\p{N}]+/u).some((word) => word.startsWith(typed))) return 1;
-  return own.includes(typed) ? 2 : -1;
+  if (own === typed) return 0;
+  if (own.startsWith(typed)) return 1;
+  if (own.split(/[^\p{L}\p{N}]+/u).some((word) => word.startsWith(typed))) return 2;
+  return own.includes(typed) ? 3 : -1;
 }
 
 function personFit({ id, name, role = '' }, typed) {
   const fit = nameFit(name, typed);
   if (fit >= 0 || typed.length < 2) return fit;
-  if (role && nameFit(role, typed) >= 0) return 3;
-  return id.startsWith('agt_') && (id.startsWith(typed) || id.startsWith(`agt_${typed}`)) ? 4 : -1;
+  if (role && nameFit(role, typed) >= 0) return 4;
+  return id.startsWith('agt_') && (id.startsWith(typed) || id.startsWith(`agt_${typed}`)) ? 5 : -1;
 }
 
 const ranked = (rows, order) => rows.filter(({ fit }) => fit >= 0).sort((a, b) => a.fit - b.fit || order(a.of, b.of)).slice(0, NAME_ROWS).map(({ of }) => of);
@@ -428,8 +429,9 @@ export function mentionChoices(people, query = '', lately = []) {
 }
 
 // channelChoices are the channels that fit what was typed, those of the group first among
-// equals. One of another group is written with its group.
+// equals. One of another group is written with its group. A number is that of a PR.
 export function channelChoices(channels, group = '', query = '') {
+  if (/^\p{N}+$/u.test(query)) return [];
   const typed = query.toLowerCase();
   const own = channels.filter((channel) => group && channel.group === group && !channel.archived_at);
   const alone = (name) => own.filter((channel) => channel.name.toLowerCase() === name.toLowerCase()).length === 1 && !/^\p{N}+$/u.test(name);
@@ -439,6 +441,14 @@ export function channelChoices(channels, group = '', query = '') {
     (a, b) => (b.group === group) - (a.group === group) || a.group.localeCompare(b.group) || (b.kind === 'main') - (a.kind === 'main') || a.name.localeCompare(b.name))
     .map((channel) => ({ id: channel.id, name: channel.name, private: !!channel.private, hint: channel.group === group || channel.kind === 'main' ? '' : channel.group,
       text: `#${channel.group === group && alone(channel.name) ? channel.name : full(channel)}` }));
+}
+
+// nameIsWhole says that the first choice is what stands there already: its text, or its
+// name when no other one has it. Enter is for sending then.
+export function nameIsWhole(choices, query) {
+  const typed = query.toLowerCase();
+  if (!typed || !choices.length) return false;
+  return choices[0].text.slice(1).toLowerCase() === typed || (choices[0].name.toLowerCase() === typed && choices[1]?.name.toLowerCase() !== typed);
 }
 
 // putMention writes the chosen name where it was being typed.
