@@ -88,18 +88,18 @@ func (w chatUnreadWindow) rows() []string {
 	return out
 }
 
-// Scenario: the operator turns the chat's switches on while the dashboard is open. The next
+// Scenario: the operator turns one of the chat's switches off and one on while the dashboard is open. The next
 // snapshot says so.
 func TestChatMarks_Switches(t *testing.T) {
 	h := newChatFlow(t)
 	require.NotNil(t, h.marks())
-	assert.False(t, h.marks().Clicks, "off by default")
+	assert.True(t, h.marks().Clicks, "on by default")
 	assert.False(t, h.marks().Formats, "off by default")
 	cfg, err := config.Load()
 	require.NoError(t, err)
-	cfg.Chat = &config.ChatConfig{ClickOpensThread: true, FormatOnPhone: true}
+	cfg.Chat = &config.ChatConfig{ClickOpensThread: new(bool), FormatOnPhone: true}
 	require.NoError(t, config.Save(cfg))
-	assert.True(t, h.marks().Clicks)
+	assert.False(t, h.marks().Clicks, "an explicit false is kept")
 	assert.True(t, h.marks().Formats)
 }
 

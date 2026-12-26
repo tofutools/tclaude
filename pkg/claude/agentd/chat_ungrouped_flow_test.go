@@ -246,6 +246,12 @@ func TestChatSteward_IsTheRole(t *testing.T) {
 	require.NoError(t, err)
 
 	s.mustHandover(next, "keep")
+	// Before it reads anything, and with nothing sent to it: what reaches its pane counts as read.
+	unread, err := db.ChatUnreadOf(h.agentID(next), []string{made.ID})
+	require.NoError(t, err)
+	if u := unread[made.ID]; u != nil {
+		assert.Zero(t, u.Posts, "what was there before it took the seat is not new")
+	}
 	code, texts := h.history(next, "channel=ch:/release")
 	assert.Equal(t, http.StatusOK, code)
 	assert.Equal(t, []string{"an old post"}, texts, "it reads what was written before")
@@ -265,11 +271,6 @@ func TestChatSteward_IsTheRole(t *testing.T) {
 	h.mustPost("", "ch:/release", "@steward, please look")
 	assert.Len(t, inboxOf(t, next), before+1)
 	assert.Len(t, inboxOf(t, first), old)
-	unread, err := db.ChatUnreadOf(h.agentID(next), []string{made.ID})
-	require.NoError(t, err)
-	if assert.NotNil(t, unread[made.ID]) {
-		assert.Equal(t, 1, unread[made.ID].Posts, "not what was there before it took the seat")
-	}
 
 	assert.Equal(t, http.StatusBadRequest, h.call("", http.MethodPost, "/v1/chat/invitations", map[string]any{"channel": made.ID, "agent": "steward"}).Code)
 	require.Equal(t, http.StatusOK, h.call("", http.MethodDelete, "/v1/chat/members?channel="+made.ID+"&agent=steward", nil).Code)

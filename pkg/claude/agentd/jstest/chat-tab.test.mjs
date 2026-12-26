@@ -253,8 +253,6 @@ test('Waiting for you looks like every other row while nothing waits, also when 
 
 test('a click on a post opens its thread while the switch is on, and only a plain one', async (t) => {
   const { harness, state, snapshot, settle, root, mounted } = await setup(t, { actions: { ...noActions, edit: async () => {} }, first: { author: 'operator' } });
-  const { SECOND_CLICK_MS } = await harness.importDashboardModule('js/chat-tab-post-click.js');
-  t.mock.timers.enable({ apis: ['setTimeout'] });
   let marked = '';
   globalThis.getSelection = () => ({ toString: () => marked, rangeCount: 0 });
   t.after(() => { delete globalThis.getSelection; });
@@ -263,7 +261,7 @@ test('a click on a post opens its thread while the switch is on, and only a plai
   const at = { clientX: 5, clientY: 5, button: 0, detail: 1 };
   const down = (extra = {}) => harness.act(() => harness.window.dispatchEvent(Object.assign(new harness.window.Event('pointerdown'), at, extra)));
   const up = (element, extra = {}) => harness.act(() => element.dispatchEvent(Object.assign(new harness.window.Event('click', { bubbles: true, cancelable: true }), at, extra)));
-  const wait = async () => { await harness.act(() => t.mock.timers.tick(SECOND_CLICK_MS)); await settle(); };
+  const wait = () => settle();
   const opened = async () => { const { thread } = state.open.peek(); if (thread) { await harness.act(() => state.show({ channel: 'ch_1' })); await settle(); } return thread; };
   const click = async (element, extra) => { await down(); await up(element, extra); await wait(); return opened(); };
   const text = (id) => row(id).querySelector('.chat-text');
@@ -287,9 +285,22 @@ test('a click on a post opens its thread while the switch is on, and only a plai
     assert.equal(await click(own), '', `${tag} ${name}`);
     own.remove();
   }
-  // A double-click on a word, and a drag that marked something.
-  await down(); await up(text('po_1')); await down(); await up(text('po_1'), { detail: 2 }); await wait();
-  assert.equal(await opened(), '');
+  // It opens at once. The second click of a double-click does nothing, whatever is under it now.
+  await down(); await up(text('po_1'));
+  assert.equal(state.open.peek().thread, 'po_1', 'without a wait');
+  // To the window itself: this DOM has no capturing.
+  const send = async (type, detail) => {
+    const event = Object.assign(new harness.window.Event(type, { cancelable: true }), at, { detail });
+    await harness.act(() => harness.window.dispatchEvent(event));
+    return event.defaultPrevented;
+  };
+  for (const type of ['mousedown', 'mouseup', 'click', 'dblclick']) assert.equal(await send(type, 2), true, type);
+  // In the post whose thread is open it marks a word.
+  assert.equal(await send('mousedown', 1), false);
+  await up(text('po_1'));
+  assert.equal(await send('mousedown', 2), false);
+  assert.equal(await opened(), 'po_1');
+  // A drag that marked something.
   await down(); marked = 'post'; await up(text('po_1')); await wait();
   assert.equal(await opened(), '');
   // The press that takes the mark away opens nothing, and neither does one while a post is changed.
@@ -306,7 +317,6 @@ test('a click on a post opens its thread while the switch is on, and only a plai
     await down(); await up(element); await wait();
     assert.equal(state.open.peek().thread, 'po_2');
   }
-  t.mock.timers.reset();
   await mounted.unmount();
 });
 
