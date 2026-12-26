@@ -39,10 +39,12 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   const shown = signal(false);
   const told = new Map(); // what the daemon was told is read: a channel's number, a thread's newest answer
   const held = new Set(); // the channel or thread with a post marked unread, while it is open
+  let here = () => true; // whether the operator is at the page (chat-tab-presence.js)
   let telling = false;
   let stale = false; // the tab was out of view, and the list was not read since
   // fresh is what was new when the channel was opened, or when the tab came back
-  // into view: the posts after one number and up to another. null: not known yet.
+  // into view, or what came while nobody was at the page: the posts after one number
+  // and up to another. null: not known yet.
   const fresh = signal(null);
   const threadFresh = signal(null); // the same for the thread that is open
   let wasCovered = false;
@@ -76,14 +78,23 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     const post = thread && threadFeed.peek()?.view.peek().posts.at(-1)?.id;
     return post && !held.has(thread) && told.get(thread) !== post ? { of: thread, upTo: post, what: { post } } : null;
   };
+  // cameSince: something new is there that the line which is there (old) does not stand
+  // above, and nobody was at the page.
+  const cameSince = (old, now, posts) => {
+    if (telling || here()) return false;
+    const first = firstNew(posts, now);
+    return !!first && first !== firstNew(posts, old);
+  };
   // noteNewAnswers does it for the open thread. The daemon says how far it was read
   // when there is an answer in it for the operator.
   const noteNewAnswers = () => {
     const { channel, thread } = open.peek();
     const row = list.peek().channels.find((entry) => entry.id === channel);
-    if (!thread || threadFresh.peek() || !shown.peek() || row?.read_seq === undefined || threadFeed.peek()?.view.peek().phase !== 'ready') return;
+    const view = threadFeed.peek()?.view.peek();
+    if (!thread || !shown.peek() || row?.read_seq === undefined || view?.phase !== 'ready') return;
     const news = row.unread?.threads?.[thread];
-    threadFresh.value = news ? { after: news.read_seq, upTo: row.last_seq } : { after: 0, upTo: 0 };
+    const now = news ? { after: news.read_seq, upTo: row.last_seq } : { after: 0, upTo: 0 };
+    if (!threadFresh.peek() || cameSince(threadFresh.peek(), now, view.posts)) threadFresh.value = now;
   };
   // noteNew keeps what is new, before that is told as read. A channel that a
   // thread covered keeps its line after that, unless more has come.
@@ -98,7 +109,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     // Notices that name nobody raise the numbers, and are not new.
     const nothing = !row.unread?.posts && view.channel.last_seq <= row.last_seq;
     const now = { after, upTo: nothing ? after : Math.max(row.last_seq, view.channel.last_seq) };
-    if (fresh.peek() === null || (wasCovered && firstNew(view.posts, now))) fresh.value = now;
+    if (fresh.peek() === null || (wasCovered && firstNew(view.posts, now)) || cameSince(fresh.peek(), now, view.posts)) fresh.value = now;
     wasCovered = false;
   };
   // takeRead puts a channel's row, as it is after reading, into the list.
@@ -109,10 +120,10 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   const tellRead = async () => {
     if (stale) return;
     noteNew();
-    if (telling) return;
+    if (telling || !here()) return;
     telling = true;
     try {
-      for (let next = toTell(); next; next = toTell()) {
+      for (let next = toTell(); next && here(); next = toTell()) {
         const channel = await api.read(next.what);
         told.set(next.of, next.upTo);
         takeRead(channel);
@@ -332,6 +343,10 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
       void loadList();
       for (const feed of feeds()) void feed.sync(versionNow());
     },
+    // setHere takes what says whether the operator is at the page. seen is for when they
+    // came back to it: what is open and in view is read then.
+    setHere(says) { here = says; },
+    seen: () => { if (shown.peek()) void tellRead(); },
     // setShown says whether the tab can be seen: a hidden one asks for nothing.
     setShown(now) {
       if (now === shown.peek()) return;

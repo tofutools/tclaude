@@ -61,6 +61,16 @@ function clock() {
   };
 }
 
+// page is a window with the focus, in which the mouse moves.
+function page() {
+  const heard = {};
+  const win = { addEventListener: (type, run) => { heard[type] = run; }, removeEventListener() {} };
+  const doc = { visibilityState: 'visible', hasFocus: () => true, addEventListener() {}, removeEventListener() {} };
+  let x = 0;
+  const move = () => { for (let i = 0; i < 2; i += 1) heard.pointermove({ type: 'pointermove', screenX: x += 1, screenY: 1 }); };
+  return { win, doc, move };
+}
+
 // settled lets every request that is under way, and what it starts, finish.
 const settled = async () => { for (let i = 0; i < 60; i += 1) await Promise.resolve(); };
 
@@ -75,7 +85,7 @@ async function setup(t, { liveOpen = true, last = '' } = {}) {
     api: chat.api, live, timers, remember: { get: () => last, set: () => {} },
     announce: (location, correction) => said.push([location.selection, location.item || '', correction]),
   });
-  return { chat, timers, live, said, state, bodies: (feed = state.channelFeed) => feed.value.view.value.posts.map((p) => p.body) };
+  return { harness, chat, timers, live, said, state, bodies: (feed = state.channelFeed) => feed.value.view.value.posts.map((p) => p.body) };
 }
 
 test('the bare tab opens the channel from last time and corrects the address', async (t) => {
@@ -454,6 +464,47 @@ test('what was new when the channel was opened stays marked until it is left, an
   state.setShown(true);
   await settled();
   assert.deepEqual([state.fresh.value, told.at(-1)], [{ after: 4, upTo: 5 }, 'a 5'], 'what came while the tab was out of view');
+});
+
+test('a page that nobody is at marks nothing as read, for the other pages too, until somebody comes back', async (t) => {
+  const { harness, chat, state, told, news } = await marks(t);
+  const { createPresence, AWAY_MS } = await harness.importDashboardModule('js/chat-tab-presence.js');
+  let time = 0;
+  const { doc, win, move } = page();
+  const presence = createPresence({ doc, win, now: () => time, onBack: () => state.seen() });
+  t.after(presence.stop);
+  state.setHere(presence.here);
+  const { createChatState } = await harness.importDashboardModule('js/chat-tab-state.js');
+  const other = createChatState({ api: chat.api, live: { isOpen: () => true, start() {}, stop() {} }, timers: clock(), home: true });
+  other.show({ page: 'list' });
+  other.setShown(true);
+  const isNew = async () => { await other.refresh(); await settled(); return other.list.value.channels.find((c) => c.id === 'a').unread?.posts || 0; };
+
+  const root = await news('a');
+  state.setShown(true);
+  await settled();
+  await news('a');
+  assert.deepEqual([told.at(-1), await isNew()], ['a 2', 0], 'read while somebody is there');
+  time += AWAY_MS;
+  await news('a');
+  await news('a');
+  assert.deepEqual(state.channelFeed.value.view.value.posts.at(-1).seq, 4, 'it is shown all the same');
+  assert.deepEqual([told.at(-1), await isNew()], ['a 2', 2]);
+  assert.equal(state.fresh.value.after, 2, 'the line stands above what came meanwhile');
+  const line = state.fresh.value;
+  move();
+  await settled();
+  assert.deepEqual([told.at(-1), await isNew()], ['a 4', 0]);
+  assert.equal(state.fresh.value, line, 'nothing moves when they come back');
+  // The same for the thread that is open.
+  state.show({ channel: 'a', thread: root.id });
+  await settled();
+  time += AWAY_MS;
+  const answer = await news('a', root.id);
+  assert.ok(!told.includes(answer.id));
+  move();
+  await settled();
+  assert.ok(told.includes(answer.id));
 });
 
 test('new answers in a thread have a line of their own, and a channel is read with all its threads', async (t) => {

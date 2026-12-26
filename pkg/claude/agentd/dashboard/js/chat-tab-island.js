@@ -21,6 +21,7 @@ import { ChannelPane, ThreadPane } from './chat-tab-panes.js';
 import { useChatWriting } from './chat-tab-writing.js';
 import { everywhere, SearchPane, searchItem } from './chat-tab-search.js';
 import { ThreadsPane } from './chat-tab-threads.js';
+import { createPresence } from './chat-tab-presence.js';
 import { WaitingPane } from './chat-tab-waiting.js';
 import { AgentPickerDialog } from './agent-picker.js';
 import { NARROW } from './chat-tab-state.js';
@@ -140,7 +141,8 @@ export function ChatBadge({ snapshot }) {
 
 // mountChatTab connects them. The phone has a Tab of its own (phone-chat-island.js),
 // where covered() says that another view lies over it, and width is always narrow.
-export function mountChatTab({ host, badgeHost, state, actions, dashboard, doc = document, registerCleanup, Tab = ChatTab, covered = () => false, width = globalThis.matchMedia?.(NARROW) }) {
+export function mountChatTab({ host, badgeHost, state, actions, dashboard, doc = document, registerCleanup, Tab = ChatTab, covered = () => false, width = globalThis.matchMedia?.(NARROW), presence = createPresence({ doc, onBack: () => state.seen() }) }) {
+  state.setHere(presence.here);
   const onRestore = (event) => { if (event.detail?.location?.tab === 'chat') state.restore(event.detail.location); };
   doc.addEventListener('tclaude:restore-location', onRestore);
   const show = () => state.setShown(!!dashboard.snapshot.value?.chat && dashboard.activeTab.value === 'chat' && !covered() && doc.visibilityState !== 'hidden');
@@ -166,6 +168,7 @@ export function mountChatTab({ host, badgeHost, state, actions, dashboard, doc =
   render(html`<${Tab} state=${state} snapshot=${dashboard.snapshot} actions=${actions} />`, host);
   render(html`<${ChatBadge} snapshot=${dashboard.snapshot} />`, badgeHost);
   registerCleanup(() => {
+    presence.stop();
     stop();
     stopLeaving();
     stopCounting();
