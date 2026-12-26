@@ -20,13 +20,15 @@ import (
 const chatLiveMaxSubscribers = 256
 
 // chatLiveChanges is one message: the changed channels' versions by id, and
-// the channels that are gone. It has neither when only a read mark changed.
+// the channels that are gone. With nothing in it a read mark changed.
 type chatLiveChanges struct {
 	Type     string           `json:"type"` // "changed"
 	Channels map[string]int64 `json:"channels,omitempty"`
 	Gone     []string         `json:"gone,omitempty"`
-	// Tasks are the board tasks that changed, whatever the board: posts name them.
-	Tasks []string `json:"tasks,omitempty"`
+	// Tasks are the board tasks that changed, whatever the board: posts name them. AllTasks
+	// is in the first message: any task can have changed before the socket opened.
+	Tasks    []string `json:"tasks,omitempty"`
+	AllTasks bool     `json:"all_tasks,omitempty"`
 }
 
 // chatLiveDiff says what changed between two readings of the versions.
@@ -112,6 +114,7 @@ func serveChatLive(w http.ResponseWriter, r *http.Request, _ chatCaller) {
 	defer ping.Stop()
 
 	sent, marks := map[string]int64{}, db.ChatReadChanges()
+	first := true
 	_, taskEvent, err := db.GroupTaskChangesSince(-1)
 	if err != nil {
 		return
@@ -136,12 +139,12 @@ func serveChatLive(w http.ResponseWriter, r *http.Request, _ chatCaller) {
 		if !changed && marks == marksNow && len(tasks) == 0 {
 			return true
 		}
-		changes.Tasks = tasks
+		changes.Tasks, changes.AllTasks = tasks, first
 		_ = ws.SetWriteDeadline(time.Now().Add(drawingBoardLiveWriteWait))
 		if err := ws.WriteJSON(changes); err != nil {
 			return false
 		}
-		sent, marks, taskEvent = now, marksNow, last
+		sent, marks, taskEvent, first = now, marksNow, last, false
 		return true
 	}
 	for ok := send(); ok; {
@@ -183,5 +186,5 @@ func collectChatSnapshot(cfg *config.Config) *dashboardChat {
 	if err != nil {
 		slog.Debug("snapshot: counting the chat threads that the operator is to confirm failed", "error", err)
 	}
-	return &dashboardChat{Waiting: waiting, Confirm: confirm, ClickOpensThread: cfg.ChatClickOpensThread(), chatNewsJSON: chatNews.read(waiting+confirm)}
+	return &dashboardChat{Waiting: waiting, Confirm: confirm, ClickOpensThread: cfg.ChatClickOpensThread(), chatNewsJSON: chatNews.read(waiting + confirm)}
 }

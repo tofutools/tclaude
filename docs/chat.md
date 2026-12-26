@@ -657,7 +657,8 @@ A program asks `GET /v1/chat/refs?ids=po_…,tk_…` (100 at most) and gets `ref
 its `kind` and what a preview shows: a post's channel, author, time, beginning, replies and
 first picture; a task's title, where it stands, who has it, pull request and the beginning of
 its brief. `GET /v1/chat/refs?find=words` finds tasks by their title and threads by their
-first post. The dashboard's live connection names the board tasks that changed.
+first post. The dashboard's live connection names the board tasks that changed, and says
+`all_tasks` when it begins, as any can have changed before.
 
 ## Changing a post
 

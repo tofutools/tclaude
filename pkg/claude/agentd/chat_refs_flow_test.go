@@ -101,8 +101,12 @@ func TestChatRefs_TasksAreLive(t *testing.T) {
 	assert.Equal(t, "Next", h.refs("", task)[task].StageName)
 	h.say(chatAnn, "so that the connection has begun")
 	require.NoError(t, ws.SetReadDeadline(time.Now().Add(20*time.Second)))
-	var m struct{ Tasks []string }
+	var m struct {
+		Tasks    []string
+		AllTasks bool `json:"all_tasks"`
+	}
 	require.NoError(t, ws.ReadJSON(&m))
+	assert.True(t, m.AllTasks, "a page that comes back asks for all of its tasks again")
 
 	rec := h.call("", http.MethodPost, "/v1/taskboard/tasks/"+task+"/status", map[string]any{"status": "blocked", "reason": "waits for CI"})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
