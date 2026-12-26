@@ -82,8 +82,8 @@ func registerTaskboardRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/unarchive", handleTaskboardTask(taskboardOwnGate, handleTaskboardUnarchive))
 	mux.HandleFunc("POST /v1/groups/{name}/taskboard/archive-done", v1GroupRoute(handleTaskboardArchiveDone))
 	mux.HandleFunc("POST /v1/groups/{name}/taskboard/archive-closed", v1GroupRoute(handleTaskboardArchiveClosed))
-	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/move-to-group", handleTaskboardTask(taskboardOwnGate, handleTaskboardMoveToGroup))
-	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/moved-away", handleTaskboardTask(taskboardOwnGate, handleTaskboardMovedAway))
+	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/move-to-group", handleTaskboardTask(taskboardOtherGate, handleTaskboardMoveToGroup))
+	mux.HandleFunc("POST /v1/taskboard/tasks/{id}/moved-away", handleTaskboardTask(taskboardOtherGate, handleTaskboardMovedAway))
 	mux.HandleFunc("POST /v1/groups/{name}/taskboard/transfer-in", v1GroupRoute(handleTaskboardTransferIn))
 	mux.HandleFunc("POST /v1/groups/{name}/taskboard/ask", v1GroupRoute(handleTaskboardAsk))
 	mux.HandleFunc("POST /v1/groups/{name}/taskboard/ref-lookup", v1GroupRoute(handleTaskboardRefLookup))
@@ -205,6 +205,10 @@ const (
 	// taskboardOwnGate: the wrapper gates read (the 404 rule) and an active
 	// group; the handler gates the change itself.
 	taskboardOwnGate
+	// taskboardAssignGate and taskboardOtherGate are taskboardOwnGate for a handler that
+	// needs taskboard.assign, or something else than write (taskboardAskForTask).
+	taskboardAssignGate
+	taskboardOtherGate
 )
 
 func handleTaskboardTask(access taskboardAccess, fn func(http.ResponseWriter, *http.Request, *db.GroupTask, *db.AgentGroup)) http.HandlerFunc {
@@ -233,9 +237,14 @@ func handleTaskboardTask(access taskboardAccess, fn func(http.ResponseWriter, *h
 			return
 		}
 		conv := confirmedAgentConv(r)
+		approved := false
 		if conv != "" && !agentReadsTaskboard(r, conv, g) {
-			notFound()
-			return
+			// The operator may let this one call through. Without that the answer is the
+			// one for a missing task.
+			if approved = parseAskHumanHeader(r) > 0 && taskboardAskForTask(r, g, access); !approved {
+				notFound()
+				return
+			}
 		}
 		// A refused caller that is neither the operator nor a confirmed agent
 		// (a peer, an unidentified or retired caller) gets the same 404 as for
@@ -243,7 +252,7 @@ func handleTaskboardTask(access taskboardAccess, fn func(http.ResponseWriter, *h
 		// that reads the board but may not write it keeps the 403.
 		gate := &taskboardGateWriter{header: http.Header{}}
 		write := access == taskboardWriteAccess
-		if !requireTaskboard(gate, r, g, write) {
+		if !approved && !requireTaskboard(gate, r, g, write) {
 			if conv == "" && !callerIsHuman(r) {
 				notFound()
 				return
@@ -263,6 +272,39 @@ func handleTaskboardTask(access taskboardAccess, fn func(http.ResponseWriter, *h
 			chatLive.publish()
 		}
 	}
+}
+
+// taskboardAskForTask asks the operator to let an agent that cannot read g's board use one
+// task of it, and reports whether they did. It asks for what the route needs, and the
+// handler's own gate for the same slug takes that approval, so that the operator is asked
+// once. An agent that has it already is one that lacks the read alone.
+func taskboardAskForTask(r *http.Request, g *db.AgentGroup, access taskboardAccess) bool {
+	conv := confirmedAgentConv(r)
+	refused := &taskboardGateWriter{header: http.Header{}}
+	if access != taskboardReadAccess && !requireGroupActive(refused, g) {
+		return false
+	}
+	slug := PermTaskboardRead
+	switch access {
+	case taskboardOwnGate, taskboardWriteAccess:
+		slug = PermTaskboardWrite
+	case taskboardAssignGate:
+		slug = PermTaskboardAssign
+	}
+	if held, _, err := permissionAllowsAction(r, conv, slug, groupResourceContext(g.Name)); err != nil {
+		return false
+	} else if held {
+		slug = PermTaskboardRead
+	}
+	if slug == PermTaskboardWrite {
+		// The lock would refuse the call whatever the operator says.
+		if passes, err := taskboardLockPasses(r, g, conv); err != nil || !passes {
+			return false
+		}
+	}
+	_, ok := requireGroupPermission(refused, r, slug, g)
+	// Only their yes counts here, never a grant.
+	return ok && hasHumanApprovalContinuation(r, slug, conv)
 }
 
 // taskboardGateWriter holds a gate's refusal so the caller can replace it.
