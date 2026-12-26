@@ -95,27 +95,27 @@ func TestDescendantCommandLines_DeadRootCannotTell(t *testing.T) {
 // retired. It must not be confused with the unreadable case above.
 func TestDescendantCommandLines_LeafReportsNothingRunning(t *testing.T) {
 	root := startTree(t)
-	leaves, ok, supported := childrenWalk(root)
+	// The `sleep` processes themselves are leaves. startTree saw both, but one more
+	// look at /proc can miss them for a moment (see the test above).
+	var leafPID int
+	require.Eventually(t, func() bool {
+		table, ok := readProcTable()
+		if !ok {
+			return false
+		}
+		for pid, ppid := range table.parent {
+			if ppid == root {
+				leafPID = pid
+				return true
+			}
+		}
+		return false
+	}, 5*time.Second, 20*time.Millisecond, "no direct child of the test root")
+
+	lines, ok, supported := childrenWalk(leafPID)
 	if !supported {
 		t.Skip("this kernel does not expose /proc/<pid>/task/<tid>/children")
 	}
-	require.True(t, ok)
-	require.NotEmpty(t, leaves)
-
-	// The `sleep` processes themselves are leaves.
-	table, tableOK := readProcTable()
-	require.True(t, tableOK)
-	var leafPID int
-	for pid, ppid := range table.parent {
-		if ppid == root {
-			leafPID = pid
-			break
-		}
-	}
-	require.NotZero(t, leafPID, "expected a direct child of the test root")
-
-	lines, ok, supported := childrenWalk(leafPID)
-	assert.True(t, supported)
 	assert.True(t, ok, "a readable-but-empty children list is an answer")
 	assert.Empty(t, lines, "a leaf has no descendants")
 }
