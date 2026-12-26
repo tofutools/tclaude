@@ -219,7 +219,7 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 .chat-post-follows { padding-top: 1px; padding-bottom: 1px; }
 .chat-post:hover, .chat-post:focus-within { background: color-mix(in srgb, var(--ui-bg) 45%, transparent); }
 .chat-post-open { background: color-mix(in srgb, var(--ui-menu-hover) 40%, transparent); }
-.chat-tab[data-click-opens]:not(:has(.chat-edit)) .chat-post-opens { cursor: pointer; }
+.chat-tab[data-click-opens]:not(:has(.chat-edit, .chat-words-line input:not(:placeholder-shown))) .chat-post-opens { cursor: pointer; }
 .chat-post-opens :is(.chat-offer, .chat-choices, .chat-file, .file-link, details, video, audio) { cursor: auto; }
 /* A post whose thread is done: one line, until it is unfolded. */
 .chat-post-folded { display: flex; align-items: center; gap: 10px; padding-block: 1px; color: var(--ui-muted); font-size: 13px; }

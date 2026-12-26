@@ -309,6 +309,14 @@ test('a click on a post opens its thread while the switch is on, and only a plai
   await harness.act(() => [...row('po_2').querySelectorAll('button')].find((one) => one.textContent === 'Edit').click());
   assert.equal(await click(text('po_1')), '');
   await harness.act(() => [...row('po_2').querySelectorAll('button')].find((one) => one.textContent === 'Cancel').click());
+  // Nor one while words are written in a line of their own, or one that closes a popover of the page.
+  for (const [markup, opens] of [['<form class="chat-words-line"><input value="It is in"></form>', ''], ['<form class="chat-words-line"><input value=""></form>', 'po_1'], ['<div class="ui-popover" role="group"></div>', ''], ['<div class="ui-popover ci-panel" role="dialog"></div>', 'po_1']]) {
+    const other = harness.document.createElement('div');
+    other.innerHTML = markup;
+    harness.document.body.append(other);
+    assert.equal(await click(text('po_1')), opens, markup);
+    other.remove();
+  }
   // The thread that is open stays open, and in it a click does nothing.
   await click(text('po_1'));
   await harness.act(() => state.show({ channel: 'ch_1', thread: 'po_2' }));
