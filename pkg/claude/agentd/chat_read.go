@@ -58,7 +58,7 @@ const chatUnreadThreadsMax = 50
 type chatUnreadJSON struct {
 	// Posts is what is new since the channel was last open.
 	Posts int `json:"posts"`
-	// Named name or ask the reader and were not seen yet.
+	// Named name or ask the reader, or answer in the operator's thread, and were not seen yet.
 	Named int `json:"named"`
 	// Threads are where those are that came as an answer.
 	Threads map[string]chatUnreadThreadJSON `json:"threads,omitempty"`

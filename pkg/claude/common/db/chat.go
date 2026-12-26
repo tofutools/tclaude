@@ -1079,6 +1079,11 @@ func addChatPostTx(tx *sql.Tx, now time.Time, in NewChatPost) (post *ChatPost, c
 		if _, err := setChatReadTx(tx, in.Author, ChatReading{ChannelID: c.ID, Thread: root, Seq: c.LastSeq + 1}, now); err != nil {
 			return post, created, err
 		}
+		if c.Kind != ChatDirect {
+			if err := chatOwnThreadTx(tx, c.ID, post.Thread(), c.LastSeq+1, now); err != nil {
+				return post, created, err
+			}
+		}
 	}
 	named := in.Mentions
 	if in.WaitsFor != "" {

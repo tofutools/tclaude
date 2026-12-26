@@ -56,6 +56,13 @@ func TestChatPush_WhatIsMeantForTheOperator(t *testing.T) {
 	h.read(map[string]any{"channel": main, "all": true})
 	assert.Empty(t, pushed(), "seen before it was sent")
 
+	mine := h.send("", map[string]any{"channel": main, "body": "how far are we?"})
+	h.send(chatAnn, map[string]any{"thread": mine.ID, "body": "nearly there"})
+	got = pushed()
+	require.Len(t, got, 1)
+	assert.Equal(t, "tclaude: ann answered in your thread", got[0].Payload.Title)
+	assert.Equal(t, channel+"/"+mine.ID, got[0].Payload.URL)
+
 	h.mustPost(chatEve, "dm:operator", "psst")
 	got = pushed()
 	require.Len(t, got, 1)
