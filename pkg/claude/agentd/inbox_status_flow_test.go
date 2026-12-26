@@ -25,6 +25,13 @@ type inboxStatusJSON struct {
 	Waiting  []inboxStatusItem `json:"waiting"`
 	Channels []struct {
 		Channel string `json:"channel"`
+		Posts   int    `json:"posts"`
+		Threads []struct {
+			Thread, Title, Read string
+			Posts               int
+			Wrote               bool   `json:"you_wrote"`
+			Task                string `json:"your_task"`
+		} `json:"threads"`
 	} `json:"channels"`
 }
 
@@ -109,4 +116,55 @@ func TestInboxStatus_ChatOff(t *testing.T) {
 	}
 	assert.Less(t, st.Waiting[0].Messages[0], st.Waiting[1].Messages[0], "oldest first")
 	assert.Empty(t, st.Channels)
+}
+
+// Scenario: much is new in a channel that is not meant for the agent. It is told in which
+// threads, with those that it has to do with first.
+func TestInboxStatus_ThreadsOfAChannel(t *testing.T) {
+	const main = "ch:alpha/main"
+	h := newChatFlow(t)
+	mine := h.say(chatBob, "Which colour?\nA long story")
+	task := h.say(chatBob, "The kettle leaks")
+	rec := h.call(chatAnn, http.MethodPost, "/v1/groups/alpha/taskboard/tasks", map[string]any{"title": "Mend it", "thread": task.ID})
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	h.send(chatAnn, map[string]any{"thread": mine.ID, "body": "blue"})
+	_, errs, rc := h.cli(chatAnn, "read", "--all")
+	require.Zero(t, rc, errs)
+	_, text := h.status(chatAnn)
+	assert.NotContains(t, text, main)
+
+	h.send(chatBob, map[string]any{"thread": task.ID, "body": "still"})
+	st, text := h.status(chatAnn)
+	require.Len(t, st.Channels, 1, text)
+	require.Len(t, st.Channels[0].Threads, 1)
+	one := st.Channels[0].Threads[0]
+	assert.Equal(t, "The kettle leaks", one.Title)
+	assert.NotEmpty(t, one.Task)
+	assert.False(t, one.Wrote)
+	assert.Contains(t, text, "ch:alpha/main  1 new  → ")
+	assert.Contains(t, text, task.ID+"  1 new  your task "+one.Task+"  “The kettle leaks”")
+
+	var last chatSent
+	for _, name := range []string{"one", "two", "three"} {
+		last = h.say(chatBob, name)
+	}
+	h.send(chatBob, map[string]any{"thread": last.ID, "body": "more"})
+	require.Equal(t, http.StatusOK, h.call(chatBob, http.MethodPatch, "/v1/chat/threads", map[string]any{"thread": last.ID, "name": "The third"}).Code)
+	h.send(chatBob, map[string]any{"thread": mine.ID, "body": "or green"})
+	st, text = h.status(chatAnn)
+	require.Len(t, st.Channels[0].Threads, 5)
+	assert.Equal(t, 6, st.Channels[0].Posts)
+	assert.Contains(t, text, "ch:alpha/main  6 new in 5 threads, 2 with you in it  → ")
+	first := st.Channels[0].Threads[0]
+	assert.Equal(t, "Which colour?", first.Title)
+	assert.True(t, first.Wrote)
+	assert.Contains(t, text, "  2 new  “The third”\n    … and 2 more")
+	_, again := h.status(chatAnn)
+	assert.Equal(t, text, again)
+
+	out, errs, rc := h.cli(chatAnn, strings.Fields(strings.TrimPrefix(one.Read, "tclaude agent chat "))...)
+	require.Zero(t, rc, errs)
+	assert.Contains(t, out, "still")
+	st, _ = h.status(chatAnn)
+	assert.Len(t, st.Channels[0].Threads, 4)
 }

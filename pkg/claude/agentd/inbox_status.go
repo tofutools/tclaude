@@ -19,6 +19,25 @@ type inboxStatusChannel struct {
 	Channel string `json:"channel"`
 	Posts   int    `json:"posts"`
 	Read    string `json:"read"`
+	// Threads are where they are: first those that concern the agent, the newest first.
+	Threads []inboxStatusThread `json:"threads"`
+}
+
+type inboxStatusThread struct {
+	Thread string `json:"thread"`
+	// Title is its name, or else the first line of its first post.
+	Title string `json:"title"`
+	Posts int    `json:"posts"`
+	// Wrote: the agent wrote in it. Task is an open task of the agent that is linked to it.
+	Wrote bool   `json:"you_wrote,omitempty"`
+	Task  string `json:"your_task,omitempty"`
+	Read  string `json:"read"`
+}
+
+func inboxStatusThreadOf(t db.ChatFreshThread) inboxStatusThread {
+	title, _, _ := strings.Cut(strings.TrimSpace(t.Body), "\n")
+	return inboxStatusThread{Thread: t.RootID, Title: cmp.Or(t.Name, strings.TrimSpace(title)), Posts: t.Posts, Wrote: t.Wrote, Task: t.Task,
+		Read: "tclaude agent chat thread " + t.RootID + " --unread"}
 }
 
 // handleInboxStatus answers all that waits for an agent, oldest first, as the summary
@@ -59,6 +78,14 @@ func handleInboxStatus(w http.ResponseWriter, r *http.Request) {
 		if err == nil {
 			unread, err = db.ChatUnreadOf(agentID, readable)
 		}
+		threads := map[string][]inboxStatusThread{}
+		if err == nil {
+			var fresh []db.ChatFreshThread
+			fresh, err = db.ListChatFreshThreads(agentID, readable)
+			for _, t := range fresh {
+				threads[t.ChannelID] = append(threads[t.ChannelID], inboxStatusThreadOf(t))
+			}
+		}
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "io", err.Error())
 			return
@@ -72,7 +99,7 @@ func handleInboxStatus(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			channels = append(channels, inboxStatusChannel{Channel: chatAddress(c), Posts: unread[id].Posts,
-				Read: fmt.Sprintf("tclaude agent chat history %s --unread", chatShellArg(chatAddress(c)))})
+				Read: fmt.Sprintf("tclaude agent chat history %s --unread", chatShellArg(chatAddress(c))), Threads: threads[id]})
 		}
 	}
 	out := map[string]any{"waiting": items, "lines": lines, "channels": channels, "more": len(msgs) == inboxStatusMax}
