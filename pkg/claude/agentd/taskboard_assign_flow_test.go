@@ -415,7 +415,9 @@ func TestTaskboardAssignNote(t *testing.T) {
 
 	// Who may only assign, and not comment, assigns without words of their own.
 	h.agent(t, "tb-assigner-4444")
-	require.NoError(t, db.GrantAgentPermission("tb-assigner-4444", agentd.PermTaskboardAssign, "test"))
+	for _, slug := range []string{agentd.PermTaskboardRead, agentd.PermTaskboardAssign} {
+		require.NoError(t, db.GrantAgentPermission("tb-assigner-4444", slug, "test"))
+	}
 	code, body = h.post("tb-assigner-4444", four.ID, "assign", map[string]any{"to": h.peer, "note": words})
 	assert.Equal(t, http.StatusForbidden, code, body)
 	assert.Empty(t, comments(four.ID))
