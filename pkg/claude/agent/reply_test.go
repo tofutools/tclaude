@@ -2,6 +2,7 @@ package agent
 
 import (
 	"bytes"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -151,7 +152,10 @@ func TestRunReplySendsOnlyFilesTheCallerCanRead(t *testing.T) {
 	})
 	DaemonAvailableImpl = func() bool { return true }
 	var sent []proto.AttachmentPayload
-	DaemonRequestImpl = func(_, _ string, in, _ any, _ DaemonOpts) error {
+	DaemonRequestImpl = func(method, _ string, in, _ any, _ DaemonOpts) error {
+		if method == http.MethodGet {
+			return nil // a daemon from before large files, which says nothing of them
+		}
 		sent, _ = in.(map[string]any)["attachments"].([]proto.AttachmentPayload)
 		return nil
 	}
