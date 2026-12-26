@@ -50,6 +50,11 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
       void state.refresh();
       return answer;
     },
+    async pick(what) {
+      const answer = await api.pick(what);
+      void state.refresh();
+      return answer;
+    },
     async edit(post, body) {
       said(await api.edit(post.id, body));
       void state.refresh();

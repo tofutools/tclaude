@@ -691,3 +691,80 @@ test('the way to the first new post is asked for once, also when it is not there
   assert.equal(mounted.container.querySelector('.chat-scroll'), list);
   await mounted.unmount();
 });
+
+async function choosing(t, { choices, fail = '' }) {
+  const harness = await createPreactHarness(t);
+  const { Choices, createPicks } = await harness.importDashboardModule('js/chat-tab-choices.js');
+  const sent = [];
+  const due = [];
+  const trouble = { text: fail };
+  const picks = createPicks({
+    pick: async (what) => { sent.push(what); if (trouble.text) throw new Error(trouble.text); }, uuid: () => `key-${sent.length}`,
+    timers: { setTimeout: (run) => { due.push(run); return due.length; }, clearTimeout: (id) => { due[id - 1] = null; } },
+  });
+  const post = harness.signals.signal({ id: 'po_q', version: 5, choices: { options: [{ label: 'Blue', description: 'as now' }, { label: 'Green' }], recommend: 2, can_pick: true, ...choices } });
+  const words = [];
+  const View = () => harness.html`<${Choices} post=${post.value} picks=${picks} onWords=${() => words.push(picks.words.value)} />`;
+  const mounted = await harness.mount(harness.html`<${View} />`);
+  const root = mounted.container;
+  const button = (text) => [...root.querySelectorAll('button')].find((one) => one.textContent.includes(text));
+  const click = (text) => harness.act(() => button(text).click());
+  const later = () => harness.act(async () => { for (const run of due.splice(0)) run?.(); await new Promise((done) => setTimeout(done, 0)); });
+  return { harness, root, picks, post, sent, words, trouble, button, click, later, by: () => root.querySelector('.chat-choice-by')?.textContent || '', mounted };
+}
+
+test('a click picks after a moment in which it can be undone, and can be changed', async (t) => {
+  const { harness, root, picks, post, sent, words, button, click, later, by, mounted } = await choosing(t, {});
+  assert.match(button('Green').textContent, /recommended/);
+  await click('Blue');
+  assert.deepEqual([sent.length, by()], [0, 'Blue: sent in a moment']);
+  await click('Undo');
+  await later();
+  assert.deepEqual([sent.length, by(), button('Undo')], [0, '', undefined]);
+  await click('Blue');
+  await click('Green');
+  await later();
+  assert.deepEqual(sent.map(({ thread, question, pick }) => ({ thread, question, pick })), [{ thread: 'po_q', question: 'po_q', pick: [2] }], 'the last one, once');
+  assert.deepEqual([by(), button('Undo'), button('Green').getAttribute('aria-pressed')], ['You picked Green', undefined, 'true']);
+  await harness.act(() => { post.value = { ...post.value, version: 9, choices: { ...post.value.choices, picked: [1], picked_by: 'operator' } }; });
+  assert.equal(by(), 'You picked Blue', 'what the daemon says later counts');
+  await click('Green');
+  await harness.act(() => picks.flush());
+  assert.deepEqual([sent.length, sent[1].pick, sent[1].keepalive], [2, [2], true], 'leaving the page sends it');
+  await later();
+  assert.equal(sent.length, 2);
+  await click('Something else');
+  assert.deepEqual(words, ['po_q']);
+  assert.equal(root.querySelectorAll('.chat-choice').length, 2);
+  await mounted.unmount();
+});
+
+test('a pick that fails says so, and the same one is sent again as the same', async (t) => {
+  const { sent, trouble, click, later, root, by, mounted } = await choosing(t, { fail: 'the thread is done' });
+  await click('Blue');
+  await later();
+  assert.match(root.querySelector('[role=alert]').textContent, /the thread is done/);
+  assert.equal(by(), '');
+  trouble.text = '';
+  await click('Blue');
+  await later();
+  assert.deepEqual([sent.length, sent[0].key === sent[1].key, by()], [2, true, 'You picked Blue']);
+  await mounted.unmount();
+});
+
+test('several options are ticked and sent together, and who is not asked only sees them', async (t) => {
+  const many = await choosing(t, { choices: { multi: true } });
+  const boxes = () => [...many.root.querySelectorAll('input[type=checkbox]')];
+  const tick = (at) => many.harness.act(() => { boxes()[at].checked = !boxes()[at].checked; boxes()[at].dispatchEvent(new many.harness.window.Event('change', { bubbles: true })); });
+  assert.ok(many.button('Send').disabled);
+  await tick(1);
+  await tick(0);
+  await many.click('Send');
+  await many.later();
+  assert.deepEqual(many.sent[0].pick, [1, 2]);
+  await many.mounted.unmount();
+  const other = await choosing(t, { choices: { can_pick: false, picked: [1], picked_by: 'agt_x' } });
+  assert.equal(other.root.querySelectorAll('button').length, 0);
+  assert.equal(other.by(), 'agt_x picked Blue');
+  await other.mounted.unmount();
+});

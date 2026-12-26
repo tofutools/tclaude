@@ -3,6 +3,7 @@
 
 import { h } from 'preact';
 import htm from 'htm';
+import { Choices } from './chat-tab-choices.js';
 import { AsyncLoadState } from './async-load-state.js';
 import { Avatar } from './chat-tab-posts.js';
 import { OPERATOR, postTitle, waitedFor, waitsForYou } from './chat-tab-model.js';
@@ -12,7 +13,7 @@ const html = htm.bind(h);
 
 const placeOf = (channel) => (channel.kind === 'direct' ? 'Direct message' : `${channel.private ? '🔒' : '#'} ${channel.name}`);
 
-function WaitingRow({ row, onOpen }) {
+function WaitingRow({ row, picks, onOpen }) {
   // The question itself, where the daemon names it; else what the thread is of.
   const post = row.question || row.first;
   const yours = waitsForYou(row);
@@ -21,14 +22,15 @@ function WaitingRow({ row, onOpen }) {
   return html`<li class=${`chat-waiting-row${yours ? ' chat-waiting-yours' : ''}`}>
     <${Avatar} post=${post} />
     <div class="chat-waiting-text"><div class="chat-waiting-title">${title}</div><div class="chat-waiting-facts">${facts}</div>
-      ${!yours && html`<div class="chat-waiting-on"><span class="ui-tag ui-tag-accent">waits for ${row.waits_for.name}</span></div>`}</div>
+      ${!yours && html`<div class="chat-waiting-on"><span class="ui-tag ui-tag-accent">waits for ${row.waits_for.name}</span></div>`}
+      ${yours && post.choices && html`<${Choices} post=${post} picks=${picks} onWords=${() => onOpen(row.channel.id, row.thread)} />`}</div>
     <${Button} size="sm" variant=${yours ? 'primary' : ''} aria-label=${`Open: ${title}`} onClick=${() => onOpen(row.channel.id, row.thread)}>Open<//>
   </li>`;
 }
 
-export function WaitingPane({ waiting, onOpen, onBack, onRetry }) {
+export function WaitingPane({ waiting, picks = null, onOpen, onBack, onRetry }) {
   const { phase, error, rows, more } = waiting;
-  const list = (some) => html`<ul class="chat-waiting-list">${some.map((row) => html`<${WaitingRow} key=${row.thread} row=${row} onOpen=${onOpen} />`)}</ul>`;
+  const list = (some) => html`<ul class="chat-waiting-list">${some.map((row) => html`<${WaitingRow} key=${row.thread} row=${row} picks=${picks} onOpen=${onOpen} />`)}</ul>`;
   const yours = rows.filter(waitsForYou);
   // Not in what the operator is not in, such as direct messages between agents.
   const others = rows.filter((row) => !waitsForYou(row) && !row.channel.along);

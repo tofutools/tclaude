@@ -63,6 +63,8 @@ export function createChatAPI({ fetchImpl } = {}) {
     }),
     // search finds names, and with params.messages what was written. signal ends it.
     search: (params, signal) => get('search', params, { signal }),
+    // pick answers a question with options by their numbers, from 1.
+    pick: ({ keepalive, ...pick }) => requestJSON('/v1/chat/posts', { method: 'POST', body: pick, keepalive, fetchImpl }),
     // mailboxes is how much waits for the agents, or for one in detail.
     mailboxes: (agent = '') => get('mailboxes', agent ? { agent } : {}),
     // wakes tells whom such a post would reach, and stores nothing.
