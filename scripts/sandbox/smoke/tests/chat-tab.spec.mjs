@@ -476,7 +476,7 @@ async function inMenu(page, name) {
   await page.getByRole('menuitem', { name }).click();
 }
 
-test('a channel is renamed, invited to, archived and opened again', async ({ page }) => {
+test('a channel is renamed, added to, archived and opened again', async ({ page }) => {
   await open(page, 'webshop');
   await page.getByRole('button', { name: 'New channel' }).click();
   const dialog = page.getByRole('dialog');
@@ -497,9 +497,9 @@ test('a channel is renamed, invited to, archived and opened again', async ({ pag
   await page.locator('.chat-channel-pane .chat-members-button').click();
   const members = page.locator('.chat-member');
   await expect(members).toHaveCount(1);
-  await page.getByRole('button', { name: '＋ Invite' }).click();
+  await page.getByRole('button', { name: '＋ Add' }).click();
   await dialog.getByLabel(/^perf-audit/).check();
-  await dialog.getByRole('button', { name: 'Invite 1' }).click();
+  await dialog.getByRole('button', { name: 'Add 1' }).click();
   await expect(members).toHaveCount(2);
   await members.filter({ hasText: 'perf-audit' }).locator('.chat-member-row').click();
   await page.getByRole('button', { name: 'Take out' }).click();
