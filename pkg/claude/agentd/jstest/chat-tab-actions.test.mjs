@@ -148,7 +148,7 @@ const undoing = () => {
 test('archiving, and taking an agent out, can be undone from the notice', async (t) => {
   const asked = [];
   const { told, notify } = undoing();
-  const api = { editChannel: async (...what) => asked.push(['edit', ...what]), takeOut: async (...what) => asked.push(['out', ...what]), add: async (...what) => asked.push(['in', ...what]) };
+  const api = { editChannel: async (...what) => asked.push(['edit', ...what]), takeOut: async (...what) => asked.push(['out', ...what]), add: async (...what) => asked.push(['in', ...what]), setAdmin: async (...what) => asked.push(['admin', ...what]) };
   const { actions } = await setup(t, api, { notify });
   await actions.archive({ id: 'ch_2', name: 'bugs' });
   assert.match(told[0].text, /bugs is archived/);
@@ -158,6 +158,10 @@ test('archiving, and taking an agent out, can be undone from the notice', async 
   await told[1].undo();
   assert.deepEqual(asked, [['edit', 'ch_2', { archived: true }], ['edit', 'ch_2', { archived: false }], ['out', 'ch_2', 'agt_a'], ['in', 'ch_2', 'agt_a']]);
   assert.equal(actions.membersAt.value, 2, 'the members are asked for again');
+  asked.length = 0;
+  await actions.takeOut({ id: 'ch_2', name: 'bugs', admins: ['agt_a'] }, { id: 'agt_a', name: 'ann' });
+  await told[2].undo();
+  assert.deepEqual(asked, [['out', 'ch_2', 'agt_a'], ['in', 'ch_2', 'agt_a'], ['admin', 'ch_2', 'agt_a', true]], 'an admin comes back as one');
 });
 
 test('who could not be invited is said: in the form when it was nobody, else in a notice', async (t) => {
@@ -186,6 +190,9 @@ test('who is not there is told where the post is, and the last admin goes only a
   assert.deepEqual(did, [['add', 'ch_2', 'agt_g', 'post_1'], ['invite', 'ch_2', 'agt_g', 'post_1'],
     ['post', { channel: 'dm:agt_g', key: 'absent-post_1-agt_g', body: 'I named you in #bugs (web), where you are not a member:\n\n> @gus one\n> two' }]]);
 
+  await actions.absent(() => ({ ...channel, kind: 'main', name: 'web' })).dm({ id: 'agt_g', name: 'gus' }, { id: 'post_1', body: 'x' });
+  assert.match(did[3][1].body, /in #main \(web\),/, 'as the CLI writes it');
+
   did.length = 0;
   const ann = { id: 'agt_a', name: 'ann' };
   await actions.setAdmin(channel, ann, false);
@@ -193,7 +200,7 @@ test('who is not there is told where the post is, and the last admin goes only a
   yes = true;
   await actions.setAdmin({ ...channel, private: true }, ann, false);
   assert.match(asked[0], /no other admin\. Only you and the owners of web can manage it/);
-  assert.match(asked[1], /Only you can manage it/);
+  assert.match(asked[1], /Only you, and owners of web who are in it, can manage it/);
   await actions.setAdmin({ ...channel, admins: ['agt_a', 'agt_b'] }, ann, false);
   await actions.setAdmin(channel, { id: 'agt_b', name: 'bob' }, true);
   assert.equal(asked.length, 2, 'asks only for the last one');

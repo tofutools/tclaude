@@ -144,7 +144,10 @@ test('agents are added at once, or invited and asked, and an invited one can be 
   const doc = dialog.container.ownerDocument;
   await settle();
   assert.equal(doc.querySelectorAll('[name="chat-channel-invite"]').length, 1, 'an invited one can still be added');
+  await harness.act(() => { const box = doc.querySelector('[name="chat-channel-invite"]'); box.checked = true; box.dispatchEvent(new harness.window.Event('change', { bubbles: true })); });
+  assert.match(doc.body.textContent, /Add 1/);
   await click(doc.querySelector('.chat-how'), 'Invite');
+  assert.doesNotMatch(doc.body.textContent, /Invite 1/, 'nobody is chosen who is not in the list');
   assert.equal(doc.querySelectorAll('[name="chat-channel-invite"]').length, 0, 'but not invited twice');
   await dialog.unmount();
 

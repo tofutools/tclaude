@@ -122,7 +122,7 @@ export function ThreadPane({ feed, fresh = null, focus = null, along, via = '', 
     </div>
     <${FeedState} feed=${feed} label="Thread" onRetry=${onRetry} />
     ${phase === 'ready' && html`<${PostList} feed=${feed} fresh=${fresh} focus=${focus} fromNew label="Replies" since=${first?.created_at} writing=${mine} endRef=${end}
-      before=${first && html`<div class="chat-first"><${PostRow} post=${first} writing=${mine && { ...mine, absent: null, offline: null }} />
+      before=${first && html`<div class="chat-first"><${PostRow} post=${first} writing=${mine && { ...mine, offline: null }} />
         <div class="chat-day" role="separator"><span>${count ? `${count} ${count === 1 ? 'reply' : 'replies'}` : 'No replies yet'}</span></div></div>`} />
       <${Bottom} channel=${channel} thread=${first?.id} placeholder="Reply in thread" writing=${writing} endRef=${end} />`}
   </section>`;

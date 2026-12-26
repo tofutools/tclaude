@@ -451,13 +451,14 @@ export function channelChoices(channels, group = '', query = '') {
       text: `#${channel.group === group && alone(channel.name) ? channel.name : full(channel)}` }));
 }
 
-// nameIsWhole says that the first choice is what stands there already: its text, its id, a
+// nameIsWhole says that what stands there already is the text of a choice, or of the first one its id, a
 // channel's name with the group, or its name when no other one has it. Enter is for sending then.
 export function nameIsWhole(choices, query) {
   const typed = query.toLowerCase();
   if (!typed || !choices.length) return false;
-  const [{ text, id, full = '' }] = choices;
-  return [text.slice(1), id, full].some((one) => one.toLowerCase() === typed) || (choices[0].name.toLowerCase() === typed && choices[1]?.name.toLowerCase() !== typed);
+  const [{ id, full = '' }] = choices;
+  if (choices.some((choice) => choice.text.slice(1).toLowerCase() === typed)) return true;
+  return [id, full].some((one) => one.toLowerCase() === typed) || (choices[0].name.toLowerCase() === typed && choices[1]?.name.toLowerCase() !== typed);
 }
 
 // putMention writes the chosen name where it was being typed.

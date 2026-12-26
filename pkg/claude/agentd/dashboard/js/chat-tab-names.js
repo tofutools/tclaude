@@ -4,9 +4,10 @@
 import { createContext, h } from 'preact';
 import { useContext, useMemo } from 'preact/hooks';
 import htm from 'htm';
+import { placeOf } from './chat-tab-absent.js';
 import { agentsById } from './chat-tab-agents.js';
 import { mailboxText } from './chat-tab-mailboxes.js';
-import { channelLabel, channelParts, chatLocation, isDirect, latelyIn } from './chat-tab-model.js';
+import { channelLabel, channelParts, chatLocation, latelyIn } from './chat-tab-model.js';
 import { toPath } from './nav-history-core.js';
 
 const html = htm.bind(h);
@@ -34,7 +35,7 @@ export function peopleHere(members, snapshot, boxes, { channel = null, ready = f
   // Who is in a group is an agent too, also when the list of agents has not come.
   const agents = new Map([...(snapshot?.groups || []).flatMap((group) => group.members || []).map((member) => [member.agent_id, member]), ...agentsById(snapshot)]);
   const here = new Set(members.map(({ id }) => id));
-  const away = `Not in this ${isDirect(channel) ? 'direct message' : 'channel'}`;
+  const away = `Not in this ${placeOf(channel)}`;
   const others = ready ? (snapshot?.agents || []).filter((agent) => agent.agent_id && agent.title && !here.has(agent.agent_id))
     .map((agent) => ({ id: agent.agent_id, name: agent.title, online: !!agent.online, note: (agent.groups || []).join(', '), away })) : [];
   return members.filter(({ id, name }) => name && agents.has(id)).map(({ id, name, role }) => {

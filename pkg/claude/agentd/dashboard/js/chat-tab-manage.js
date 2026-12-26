@@ -132,7 +132,12 @@ export function useInvite({ channel, actions, onDone }) {
   const [picked, setPicked] = useState([]);
   const form = useForm(() => (how === 'add' ? actions.addAll : actions.inviteAll)(channel, picked), onDone);
   const toggle = (agent) => setPicked((all) => (all.some(({ id }) => id === agent.id) ? all.filter(({ id }) => id !== agent.id) : [...all, { id: agent.id, title: agent.name }]));
-  return { ...form, how, setHow, query, setQuery, picked, toggle, ready: picked.length > 0 };
+  // choose takes who is invited already: they are not in the list of whom to invite.
+  const choose = (next, pending) => {
+    setHow(next);
+    if (next === 'invite') setPicked((all) => all.filter(({ id }) => !pending.some((one) => one.id === id)));
+  };
+  return { ...form, how, choose, query, setQuery, picked, toggle, ready: picked.length > 0 };
 }
 
 const HOWS = [{ key: 'add', label: 'Add', what: 'In at once, and told so.' }, { key: 'invite', label: 'Invite', what: 'Asked first, and in when they join.' }];
@@ -147,7 +152,7 @@ export function InviteFields({ invite, channel, snapshot, actions, findRef, howF
   const shown = invite.query.trim() ? others : others.filter(({ id }, at) => at < OTHERS || chosen.has(id));
   const row = (agent) => html`<${Check} key=${agent.id} name="chat-channel-invite" checked=${chosen.has(agent.id)} disabled=${invite.busy} onChange=${() => invite.toggle(agent)}>${agent.name} <small>${agent.note}</small><//>`;
   const how = html`<div class="chat-how"><div class="ui-seg" role="group" aria-label="Add or invite">
-      ${HOWS.map(({ key, label }) => html`<${Button} key=${key} size="sm" class=${invite.how === key ? 'active' : ''} pressed=${invite.how === key} disabled=${invite.busy} onClick=${() => invite.setHow(key)}>${label}<//>`)}</div>
+      ${HOWS.map(({ key, label }) => html`<${Button} key=${key} size="sm" class=${invite.how === key ? 'active' : ''} pressed=${invite.how === key} disabled=${invite.busy} onClick=${() => invite.choose(key, pending)}>${label}<//>`)}</div>
       <span role="status">${HOWS.find(({ key }) => key === invite.how).what}</span></div>`;
   return html`${howFirst && how}<${Input} domRef=${findRef} type="search" name="chat-invite-find" value=${invite.query} placeholder="Find an agent by name or id" aria-label="Find an agent by name or id" autocomplete="off" onInput=${(event) => invite.setQuery(event.currentTarget.value)} />
     <div class="chat-invite-list" role="group" aria-label="Agents">

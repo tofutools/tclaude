@@ -226,3 +226,10 @@ test('who is not in the channel is offered after all others, and only a few unti
   assert.deepEqual(texts('kim'), ['@kim', '(@agt_x4)'], 'the one who is here keeps the name');
   assert.deepEqual(texts('zed'), ['(@zed)']);
 });
+
+test('a name that is typed whole is left as it is, also when another one comes first', () => {
+  const choices = mentionChoices([{ id: 'agt_1', name: 'bobby' }, { id: 'agt_2', name: 'bob', away: 'Not in this channel' }], 'bob');
+  assert.deepEqual(choices.map(({ text }) => text), ['@bobby', '@bob']);
+  assert.equal(nameIsWhole(choices, 'bob'), true);
+  assert.equal(nameIsWhole(choices.slice(0, 1), 'bob'), false);
+});

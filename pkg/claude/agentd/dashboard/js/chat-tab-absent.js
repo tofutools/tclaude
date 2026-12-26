@@ -6,12 +6,16 @@
 import { h } from 'preact';
 import htm from 'htm';
 import { signal } from '@preact/signals';
+import { isDirect } from './chat-tab-model.js';
 import { Button } from './ui-components.js';
 
 const html = htm.bind(h);
 
 // How long it says what was done.
 const DONE_MS = 6000;
+
+// placeOf is what a post is in, by the channel's kind.
+export const placeOf = (channel) => (isDirect(channel) ? 'direct message' : 'channel');
 
 const CHOICES = [
   { key: 'add', label: 'Add', busy: 'Adding…', done: (name) => `${name} was added and told.`, failed: 'Not added' },
@@ -20,7 +24,7 @@ const CHOICES = [
 ];
 
 // createAbsent keeps the offers by post: { post, id, name, may, busy, done, error }. run
-// is what each choice does, by its key: (agent, post) => promise. place() is what the post is in.
+// is what each choice does, by its key: (agent, post) => promise. place() is what the post is in, if the answer does not say.
 export function createAbsent({ run, place = () => 'channel', later = (what, ms) => setTimeout(what, ms) }) {
   const offers = signal([]);
   const offered = new Set(); // once for a post and a name, also when the post is changed
@@ -35,7 +39,7 @@ export function createAbsent({ run, place = () => 'channel', later = (what, ms) 
       const added = (answer?.absent || []).filter(({ id }) => !offered.has(key(post, id)));
       if (!added.length) return;
       for (const { id } of added) offered.add(key(post, id));
-      offers.value = [...offers.peek(), ...added.map(({ id, name, may = [] }) => ({ post, id, name, may, place: place(), busy: '', done: '', error: '' }))];
+      offers.value = [...offers.peek(), ...added.map(({ id, name, may = [] }) => ({ post, id, name, may, place: answer.kind ? placeOf(answer) : place(), busy: '', done: '', error: '' }))];
     },
     dismiss: (post, id) => change(post, id, null),
     async choose({ post, id, name }, what) {

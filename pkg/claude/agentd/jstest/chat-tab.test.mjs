@@ -10,7 +10,7 @@ const waits = { thread: 'po_2', replies: 1, version: 3, waits_for: { id: 'operat
 
 const noActions = { takesFiles: false };
 
-async function setup(t, { actions = noActions, channel = {}, search = null } = {}) {
+async function setup(t, { actions = noActions, channel = {}, search = null, first = {} } = {}) {
   const harness = await createPreactHarness(t);
   const [{ ChatTab, ChatBadge }, { createChatState }, { markdownToTree, loadMarkdownParser }] = await Promise.all([
     harness.importDashboardModule('js/chat-tab-island.js'),
@@ -20,7 +20,7 @@ async function setup(t, { actions = noActions, channel = {}, search = null } = {
   assert.ok(markdownToTree);
   await loadMarkdownParser();
   const said = [];
-  const posts = [post(1), post(2, { state: waits, mentions: [{ id: 'agt_b', name: 'bob' }], body: 'ask @bob, not `@bob`' }), post(3, { deleted_at: at(40), body: '' })];
+  const posts = [post(1), post(2, { state: waits, mentions: [{ id: 'agt_b', name: 'bob' }], body: 'ask @bob, not `@bob`', ...first }), post(3, { deleted_at: at(40), body: '' })];
   const listed = { rows: [topic, { ...main, ...channel }] };
   const unwritten = (id) => ({ id, address: id, kind: 'direct', private: true, name: '', version: 0, last_seq: 0 });
   const state = createChatState({
@@ -480,6 +480,7 @@ test('an agent is offered once in a channel, until it was online', async (t) => 
   assert.equal(offlineText(wakes, true), 'Nobody who would be notified is online.');
   assert.equal(offlineText([], false), '');
   assert.match(offlineText([], true), /Nobody is notified/);
+  assert.equal(offlineText([], true, [{ name: 'gus' }]), 'gus is not in this channel and is not told.');
 });
 
 test('how much waits for an agent is beside it, and in full with a click', async (t) => {
@@ -1048,5 +1049,31 @@ test('the @ list has who is not in the channel under a heading of its own, once 
   await type(harness, box, '@zo');
   await press(harness, box, 'Enter');
   assert.equal(box.value, '@zoe ');
+  await mounted.unmount();
+});
+
+test('who is named and not there is said under a new post, and under a first post that was changed in its thread', async (t) => {
+  const absent = (id, name) => ({ kind: 'topic', absent: [{ id, name, may: ['add'] }] });
+  const added = [];
+  const actions = { takesFiles: false, absent: () => ({ add: async ({ id }, { id: post }) => { added.push([id, post]); } }),
+    send: async () => ({ id: 'po_1', ...absent('agt_g', 'gus') }), edit: async (post) => ({ id: post.id, ...absent('agt_z', 'zoe') }) };
+  const { harness, state, root, settle, mounted } = await setup(t, { actions, first: { author: 'operator' } });
+  const lines = (pane) => [...root.querySelectorAll(`.chat-${pane}-pane .chat-absent`)].map((line) => line.querySelector('[role="status"]').textContent);
+  const box = root.querySelector('.chat-channel-pane .chat-composer textarea');
+  await type(harness, box, '@gus look');
+  await press(harness, box, 'Enter');
+  await settle();
+  assert.deepEqual(lines('channel'), ['gus is not in this channel and was not told.']);
+
+  await harness.act(() => state.show({ channel: 'ch_1', thread: 'po_2' }));
+  await settle();
+  const button = (text) => [...root.querySelectorAll('.chat-thread-pane .chat-first button')].find((one) => one.textContent === text);
+  await harness.act(() => button('Edit').click());
+  await type(harness, root.querySelector('.chat-first textarea'), '@zoe look');
+  await harness.act(() => button('Save').click());
+  await settle();
+  assert.deepEqual(lines('thread'), ['zoe is not in this channel and was not told.']);
+  await harness.act(() => button('Add').click());
+  assert.deepEqual(added, [['agt_z', 'po_2']]);
   await mounted.unmount();
 });

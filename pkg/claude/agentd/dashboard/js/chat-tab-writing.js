@@ -2,7 +2,7 @@
 // to write in it, the same for the Chat tab and the phone.
 
 import { useEffect, useMemo } from 'preact/hooks';
-import { createAbsent } from './chat-tab-absent.js';
+import { createAbsent, placeOf } from './chat-tab-absent.js';
 import { createPicks } from './chat-tab-choices.js';
 import { createDrafts } from './chat-tab-drafts.js';
 import { directWith, isDirect, peopleOf } from './chat-tab-model.js';
@@ -16,7 +16,7 @@ import { groupMembers } from './message-access-dialog-model.js';
 export function useChatWriting({ state, snapshot, actions, drafts: own = null, nameOf = () => '' }) {
   const drafts = useMemo(() => own || createDrafts(), []);
   const offline = useMemo(() => (actions.wakes ? createOffline({ wakes: actions.wakes, start: actions.start }) : null), []);
-  const absent = useMemo(() => (actions.absent ? createAbsent({ run: actions.absent(() => state.channel.peek()), place: () => (isDirect(state.channel.peek()) ? 'direct message' : 'channel') }) : null), []);
+  const absent = useMemo(() => (actions.absent ? createAbsent({ run: actions.absent(() => state.channel.peek()), place: () => placeOf(state.channel.peek()) }) : null), []);
   const mailboxes = useMemo(() => (actions.mailboxes ? createMailboxes({ mailboxes: actions.mailboxes }) : null), []);
   const picks = useMemo(() => (actions.pick ? createPicks({ pick: actions.pick, notify: actions.notify }) : null), []);
   // Whoever leaves the page has picked.

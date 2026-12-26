@@ -125,7 +125,7 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
     // setAdmin asks first when nobody is left then.
     async setAdmin(channel, { id, name }, on) {
       const last = !on && channel.admins?.length === 1 && channel.admins[0] === id;
-      const left = channel.private ? 'you' : `you and the owners of ${channel.group}`;
+      const left = channel.private ? `you, and owners of ${channel.group} who are in it,` : `you and the owners of ${channel.group}`;
       if (last && !await confirm({ title: `Remove ${name} as admin?`, body: `${channel.name} has no other admin. Only ${left} can manage it then.`, okLabel: 'Remove as admin' })) return;
       await orToast(() => membership(() => api.setAdmin(channel.id, id, on)));
     },
@@ -139,7 +139,7 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
         // The key makes it one message, however often it is sent.
         async dm(agent, post) {
           const { group, name, ...at } = channel();
-          const place = isDirect(at) ? 'a direct message' : `#${name} (${group})`;
+          const place = isDirect(at) ? 'a direct message' : `#${at.kind === 'main' ? 'main' : name} (${group})`;
           await api.post({ channel: directAddress(agent.id), key: `absent-${post.id}-${agent.id}`, body: `I named you in ${place}, where you are not a member:\n\n${post.body.replace(/^/gm, '> ')}` });
           void state.refresh();
         },
@@ -151,8 +151,12 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
       try { await openSpawn({ groupName: channel.group, from: spawnFrom({ channel, snapshot, add, notify }) }); } catch (error) { notify(error.message, true); }
     }),
     takeOut: (channel, { id, name }) => orToast(() => membership(async () => {
+      const admin = !!channel.admins?.includes(id);
       await api.takeOut(channel.id, id);
-      undoable(`${name} is no longer in ${channel.name}.`, () => membership(() => api.add(channel.id, id)));
+      undoable(`${name} is no longer in ${channel.name}.`, () => membership(async () => {
+        await api.add(channel.id, id);
+        if (admin) await api.setAdmin(channel.id, id, true);
+      }));
     })),
     archived: api.archived,
     join: (channel) => orToast(() => api.add(channel.id, 'me')),

@@ -784,7 +784,7 @@ test('admins of a channel, and an agent that is invited: made, seen at the names
   await lead.getByRole('button', { name: 'Make admin' }).click();
   await expect(shield).toBeVisible();
   // The last one: asked first, and Cancel keeps it.
-  const last = page.getByRole('dialog').filter({ hasText: 'has no other admin. Only you can manage it then.' });
+  const last = page.getByRole('dialog').filter({ hasText: 'has no other admin. Only you, and owners of webshop who are in it, can manage it then.' });
   for (const [answer, left] of [['Cancel', 1], ['Remove as admin', 0]]) {
     await lead.locator('.chat-member-row').click();
     await lead.getByRole('button', { name: 'Remove as admin' }).click();
