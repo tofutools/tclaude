@@ -176,12 +176,13 @@ Optional extras are additive and idempotent:
 | Flag | Adds |
 |---|---|
 | `--install-agent-skills` | Bundled skills (`agent-*`, `human-*`, `process-templates`, `process-runs`, `taskboard`, `present-pr-to-operator`, `reincarnate`, `tclaude-setup`, `tclaude-fleet`) for every coding harness through Claude Code, shared `~/.agents/skills`, and Codex home directories |
+| `--install-chat-skills` | The [chat](chat.md)'s skill (`agent-chat`), for the same places. It does not turn the chat on, and can be installed before. `--install-agent-skills` and `--install-all` include it only while the chat is on, or where it is installed already |
 | `--install-proxy-skills` | Skills for the configured [credential proxies](proxies.md) (`proxy-git`, `proxy-linear`, `proxy-awb` and `proxy-http`); not included by `--install-all` |
 | `--install-utility-skills` | Optional utility skills from the repo's `skills/` directory, such as `demo-recording` (record a narrated demo video of a feature built end to end and send it to the operator); not included by `--install-all` |
 | `--install-default-agent-permissions` | Low-risk permission slugs the bundled skills exercise, as agent defaults in `~/.tclaude/data/config.json` |
 | `--install-sandbox-hardening` | Append-only sandbox and deny entries in `~/.claude/settings.json` that protect agentd's private state |
 | `--install-resume-threshold-override` | A `claude_resume.threshold_minutes` override that suppresses Claude Code's interactive resume-from-summary prompt for scripted resumes |
-| `--install-all` | All standard extras above, excluding `--install-proxy-skills` and `--install-utility-skills` |
+| `--install-all` | All standard extras above, excluding `--install-proxy-skills` and `--install-utility-skills`; the chat's skill as its row says |
 
 Proxy skills require explicit opt-in even under `--install-all`, so agents
 are not shown proxy capabilities on installations where those services are

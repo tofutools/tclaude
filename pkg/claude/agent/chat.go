@@ -294,7 +294,7 @@ func runMessageChat(p *messageParams, body string, stdout, stderr io.Writer) (rc
 }
 
 func chatOffError(stderr io.Writer) int {
-	fmt.Fprintln(stderr, "Error: the chat is off (features.chat), nothing was sent")
+	fmt.Fprintln(stderr, "Error: the chat is off, nothing was sent. The operator turns it on in the dashboard under Config → Chat (features.chat)")
 	return rcNotFound
 }
 

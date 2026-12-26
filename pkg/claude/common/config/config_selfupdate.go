@@ -86,6 +86,7 @@ const (
 var SetupFlags = []string{
 	"install-all",
 	"install-agent-skills",
+	"install-chat-skills",
 	"install-default-agent-permissions",
 	"install-utility-skills",
 	"install-sandbox-hardening",

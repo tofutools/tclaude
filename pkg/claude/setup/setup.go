@@ -58,6 +58,7 @@ type Params struct {
 	// setup (which always runs). They do not replace or gate the baseline.
 	InstallAll               bool `long:"install-all" help:"Install all standard extras on top of the baseline setup. Proxy skills remain opt-in via --install-proxy-skills."`
 	InstallAgentSkills       bool `long:"install-agent-skills" help:"Also install (or refresh) the bundled coordination skills (agent-*, human-*, process-templates, process-runs, present-pr-to-operator, reincarnate, tclaude-setup and tclaude-fleet) for all coding harnesses into ~/.claude/skills, shared ~/.agents/skills, and CODEX_HOME/skills. Idempotent; overwrites existing if present."`
+	InstallChatSkills        bool `long:"install-chat-skills" help:"Also install (or refresh) the chat's skill (agent-chat) for all coding harnesses, whether the chat is on or off. It does not turn the chat on. --install-agent-skills and --install-all include it only while the chat is on, or where it is installed already."`
 	InstallProxySkills       bool `long:"install-proxy-skills" help:"Also install (or refresh) skills for configured credential proxies for all coding harnesses into ~/.claude/skills, shared ~/.agents/skills, and CODEX_HOME/skills. Not included by --install-all."`
 	InstallUtilitySkills     bool `long:"install-utility-skills" help:"Also install (or refresh) optional utility skills (e.g. demo-recording: record and send a demo video of a feature built end to end) for all coding harnesses through Claude Code, shared ~/.agents/skills, and Codex home directories. Not included by --install-all."`
 	InstallDefaultAgentPerms bool `long:"install-default-agent-permissions" help:"Also grant the low-risk permission slugs the bundled agent-* skills exercise as agent defaults in ~/.tclaude/data/config.json. Idempotent; only adds missing slugs."`
@@ -80,9 +81,10 @@ func Cmd() *cobra.Command {
 			"configures the status bar, and registers the tclaude:// protocol handler for " +
 			"clickable notifications.\n\n" +
 			"The --install-* flags add optional extras on top of the baseline (they do not " +
-			"replace it): --install-agent-skills, --install-proxy-skills, --install-utility-skills, " +
+			"replace it): --install-agent-skills, --install-chat-skills, --install-proxy-skills, --install-utility-skills, " +
 			"--install-default-agent-permissions, --install-sandbox-hardening, --install-resume-threshold-override. " +
-			"--install-all enables every standard extra; proxy and utility skills remain explicit opt-in.\n\n" +
+			"--install-all enables every standard extra; proxy and utility skills remain explicit opt-in, " +
+			"and the chat's skill is included only while the chat is on, or where it is installed already.\n\n" +
 			"Use --all-harnesses to also prepare hooks for harnesses whose CLIs are not installed, " +
 			"creating missing configuration directories. This is not implied by --install-all.",
 		ParamEnrich: common.DefaultParamEnricher(),
@@ -402,7 +404,13 @@ func runSetup(params *Params) error {
 func installExtras(params *Params) error {
 	if params.InstallAgentSkills || params.InstallAll {
 		fmt.Println("\n=== Agent Skills ===")
-		if err := installAgentSkills(); err != nil {
+		if err := installAgentSkills(params.InstallChatSkills); err != nil {
+			return err
+		}
+	}
+	if params.InstallChatSkills {
+		fmt.Println("\n=== Chat Skill ===")
+		if err := installChatSkills(); err != nil {
 			return err
 		}
 	}
@@ -724,7 +732,8 @@ func checkHooksForHarness(h *harness.Harness, expectTrust bool) {
 // installs.
 // The CLI prints each destination so the user knows where to look if
 // they want to inspect or edit them locally.
-func installAgentSkills() error {
+// withChat leaves the chat's skill to --install-chat-skills, which was given too.
+func installAgentSkills(withChat bool) error {
 	installed, err := agent.InstallSkills(true)
 	if err != nil {
 		return fmt.Errorf("install Claude Code agent skills: %w", err)
@@ -739,8 +748,10 @@ func installAgentSkills() error {
 	for _, s := range codexInstalled {
 		fmt.Printf("✓ Installed %s skill at %s\n", s.Name, s.Path)
 	}
-	if err := installChatSkills(); err != nil {
-		return err
+	if !withChat {
+		if err := refreshChatSkills(); err != nil {
+			return err
+		}
 	}
 	fmt.Println("  Run `tclaude agentd serve` (in a non-sandboxed shell) for live delivery.")
 	return nil
@@ -752,21 +763,34 @@ func printChatSkillHint() {
 	}
 }
 
-// installChatSkills writes the chat's skill, only while the chat is on.
-func installChatSkills() error {
+// refreshChatSkills is the chat's part of installAgentSkills: the skill is installed while
+// the chat is on, and kept up to date where it is already. Else it is left out, and said so.
+func refreshChatSkills() error {
 	// Without a readable config the chat is off for the daemon too.
-	if cfg, err := config.Load(); err != nil || !cfg.ChatEnabled() {
-		return nil
+	cfg, err := config.Load()
+	if err != nil || !cfg.ChatEnabled() {
+		state, err := agent.ChatSkillState()
+		if err != nil {
+			// The chat is off: this must not keep the other extras from being installed.
+			fmt.Printf("⚠ Left the chat's skill as it is: %v\n", err)
+			return nil
+		}
+		if state == agent.ChatSkillMissing {
+			fmt.Println("  Left out the chat's skill, as the chat is off: `tclaude setup --install-chat-skills` installs it.")
+			return nil
+		}
 	}
-	installed, err := agent.InstallChatSkills(true)
+	return installChatSkills()
+}
+
+// installChatSkills writes the chat's skill for all harnesses, whether the chat is on or
+// off. It does not turn the chat on.
+func installChatSkills() error {
+	installed, err := agent.InstallChatSkills()
 	if err != nil {
-		return fmt.Errorf("install Claude Code chat skill: %w", err)
+		return fmt.Errorf("install the chat skill: %w", err)
 	}
-	codexInstalled, err := agent.InstallCodexChatSkills(true)
-	if err != nil {
-		return fmt.Errorf("install Codex CLI chat skill: %w", err)
-	}
-	for _, s := range append(installed, codexInstalled...) {
+	for _, s := range installed {
 		fmt.Printf("✓ Installed %s skill at %s\n", s.Name, s.Path)
 	}
 	return nil
