@@ -336,6 +336,8 @@ var peerViewLocalRoutes = []string{
 	"/api/human-messages/delete",
 	// An action link opens things on this machine, so a click stays local.
 	"/api/human-messages/action",
+	// A file that lies on this machine.
+	"GET /api/chat-posts/{post}/file-links/{n}",
 	"POST /api/mailbox/mark-read",
 	"POST /api/mailbox/wipe",
 	"POST /api/message",

@@ -129,6 +129,7 @@ func registerDashboardEditRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/human-messages/dismiss", handleDashboardHumanMessagesDismiss)
 	mux.HandleFunc("/api/human-messages/action", handleDashboardHumanMessageAction)
 	mux.HandleFunc("/api/human-messages/", handleDashboardHumanMessageAttachment)
+	mux.HandleFunc("GET /api/chat-posts/{post}/file-links/{n}", handleChatFileLink)
 	mux.HandleFunc("/api/pr-checks", handleDashboardPRChecks)
 	mux.HandleFunc("/api/pr-details", handleDashboardPRDetails)
 	mux.HandleFunc("/api/open-prs/tracked-authors", handleDashboardTrackedPRAuthors)

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"time"
+	"unicode/utf16"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
@@ -223,6 +224,8 @@ func chatFit(posts []chatPostJSON, keep, most int) []chatPostJSON {
 func chatShorten(p chatPostJSON, most int) chatPostJSON {
 	if body := []rune(p.Body); most > 0 && len(body) > most {
 		p.Body, p.LeftOut = string(body[:most]), len(body)-most
+		units := len(utf16.Encode(body[:most]))
+		p.FileLinks = slices.DeleteFunc(slices.Clone(p.FileLinks), func(l dashboardFileLink) bool { return l.End > units })
 	}
 	return p
 }

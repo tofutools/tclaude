@@ -41,6 +41,8 @@ const (
 	// maxPendingFileLinks bounds the challenges waiting for a proof; the
 	// oldest gives way.
 	maxPendingFileLinks = 256
+	// One sender's own oldest gives way first, so that it does not cost others theirs.
+	maxPendingFileLinksPerSender = 32
 	// A check on a dead disk may never return. It keeps its slot, and these
 	// bound how many can pile up, in all and for one sender.
 	maxFileLinkChecks          = 16
@@ -52,6 +54,8 @@ const (
 // fileLinkOffer is the challenge in a send's answer. It depends on the text
 // alone.
 type fileLinkOffer struct {
+	// Post is the post in the chat that the proof is for, "" for a notification.
+	Post  string   `json:"post,omitempty"`
 	Nonce string   `json:"nonce"`
 	Paths []string `json:"paths"`
 	// Over are the paths past the limit, which stay plain text.
@@ -64,24 +68,34 @@ type pendingFileLinks struct {
 	links   []filelink.Link
 	paths   []string
 	expires time.Time
+	// store puts the links on the message or on the posts.
+	store func([]db.HumanFileLink) error
+	// show tells the readers to look again, nil for a message, which the dashboard polls. It
+	// runs when showFileLinksAfter has passed, whatever the check found and how long it took:
+	// the sender can see that it ran.
+	show func()
 }
 
 var fileLinks = struct {
 	sync.Mutex
-	pending map[int64]pendingFileLinks // by message id
-	checks  map[string]int             // running, by sender
+	pending map[string]pendingFileLinks // by message or post
+	checks  map[string]int              // running, by sender
 	running int
-}{pending: map[int64]pendingFileLinks{}, checks: map[string]int{}}
+}{pending: map[string]pendingFileLinks{}, checks: map[string]int{}}
 
 // fileLinkNow is the clock of the nonce's expiry, a seam for tests.
 var fileLinkNow = time.Now
+
+// showFileLinksAfter is long for a check. What takes longer shows the next time the posts are
+// read. A var for tests.
+var showFileLinksAfter = 2 * time.Second
 
 // openFileLink opens a file for a check or a download, a seam for tests.
 var openFileLink = openPinnedPath
 
 // offerFileLinks starts the check of the files body names, or returns nil when
-// it names none.
-func offerFileLinks(messageID int64, sender, body string) *fileLinkOffer {
+// it names none. store gets those that passed.
+func offerFileLinks(key, sender, body string, store func([]db.HumanFileLink) error, show func()) *fileLinkOffer {
 	links := filelink.Find(body)
 	paths, over := filelink.Paths(links, filelink.MaxPaths)
 	if len(paths) == 0 {
@@ -92,22 +106,36 @@ func offerFileLinks(messageID int64, sender, body string) *fileLinkOffer {
 	now := fileLinkNow()
 	fileLinks.Lock()
 	defer fileLinks.Unlock()
-	oldest := messageID
-	for id, p := range fileLinks.pending {
+	oldest, own, owns := "", "", 0
+	older := func(k, than string) bool {
+		return than == "" || fileLinks.pending[k].expires.Before(fileLinks.pending[than].expires)
+	}
+	for k, p := range fileLinks.pending {
 		if now.After(p.expires) {
-			delete(fileLinks.pending, id)
-		} else {
-			oldest = min(oldest, id)
+			delete(fileLinks.pending, k)
+			continue
+		}
+		if older(k, oldest) {
+			oldest = k
+		}
+		if p.sender == sender {
+			if owns++; older(k, own) {
+				own = k
+			}
 		}
 	}
-	if len(fileLinks.pending) >= maxPendingFileLinks {
+	if owns >= maxPendingFileLinksPerSender {
+		delete(fileLinks.pending, own)
+	} else if len(fileLinks.pending) >= maxPendingFileLinks {
 		delete(fileLinks.pending, oldest)
 	}
-	fileLinks.pending[messageID] = pendingFileLinks{
-		sender: sender, nonce: nonce, links: links, paths: paths, expires: now.Add(fileLinkNonceTTL),
+	fileLinks.pending[key] = pendingFileLinks{
+		sender: sender, nonce: nonce, links: links, paths: paths, expires: now.Add(fileLinkNonceTTL), store: store, show: show,
 	}
 	return &fileLinkOffer{Nonce: base64.StdEncoding.EncodeToString(nonce), Paths: paths, Over: over}
 }
+
+func notificationLinksKey(id int64) string { return strconv.FormatInt(id, 10) }
 
 // notifyHumanSent answers a send, with the file link challenge when the body
 // names files.
@@ -116,7 +144,8 @@ func notifyHumanSent(w http.ResponseWriter, id int64, sender, body string, field
 	for k, v := range fields {
 		out[k] = v
 	}
-	if offer := offerFileLinks(id, sender, body); offer != nil {
+	store := func(links []db.HumanFileLink) error { return db.SetHumanMessageFileLinks(id, links) }
+	if offer := offerFileLinks(notificationLinksKey(id), sender, body, store, nil); offer != nil {
 		out["file_links"] = offer
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -137,6 +166,7 @@ func handleNotifyHumanFileProofs(w http.ResponseWriter, r *http.Request) {
 	}
 	var body struct {
 		ID     int64                     `json:"id"`
+		Post   string                    `json:"post"` // instead of the id
 		Nonce  string                    `json:"nonce"`
 		Proofs map[string]filelink.Proof `json:"proofs"` // by path as written
 	}
@@ -145,30 +175,40 @@ func handleNotifyHumanFileProofs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	nonce, _ := base64.StdEncoding.DecodeString(body.Nonce)
-	if pending, ok := takeFileLinks(body.ID, sender, nonce); ok {
-		startFileLinkCheck(body.ID, pending, body.Proofs)
+	key := body.Post
+	if key == "" {
+		key = notificationLinksKey(body.ID)
+	}
+	if pending, ok := takeFileLinks(key, sender, nonce); ok {
+		startFileLinkCheck(key, pending, body.Proofs)
+		if pending.show != nil {
+			goBackground(func() {
+				time.Sleep(showFileLinksAfter)
+				pending.show()
+			})
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"received": true})
 }
 
 // takeFileLinks spends the challenge of a message: it works once, in time, and
 // for its sender.
-func takeFileLinks(id int64, sender string, nonce []byte) (pendingFileLinks, bool) {
+func takeFileLinks(key string, sender string, nonce []byte) (pendingFileLinks, bool) {
 	fileLinks.Lock()
 	defer fileLinks.Unlock()
-	p, ok := fileLinks.pending[id]
+	p, ok := fileLinks.pending[key]
 	if !ok || p.sender != sender || !hmac.Equal(p.nonce, nonce) {
 		return pendingFileLinks{}, false
 	}
-	delete(fileLinks.pending, id)
+	delete(fileLinks.pending, key)
 	return p, !fileLinkNow().After(p.expires)
 }
 
-func startFileLinkCheck(id int64, p pendingFileLinks, proofs map[string]filelink.Proof) {
+func startFileLinkCheck(key string, p pendingFileLinks, proofs map[string]filelink.Proof) {
 	fileLinks.Lock()
 	defer fileLinks.Unlock()
 	if fileLinks.running >= maxFileLinkChecks || fileLinks.checks[p.sender] >= maxFileLinkChecksPerSender {
-		slog.Warn("file links: too many checks still running, so this message keeps plain paths", "message", id)
+		slog.Warn("file links: too many checks still running, so this message keeps plain paths", "message", key)
 		return
 	}
 	fileLinks.running++
@@ -182,13 +222,13 @@ func startFileLinkCheck(id int64, p pendingFileLinks, proofs map[string]filelink
 				delete(fileLinks.checks, p.sender)
 			}
 		}()
-		checkFileLinks(id, p, proofs)
+		checkFileLinks(key, p, proofs)
 	})
 }
 
 // checkFileLinks pins the files whose proof holds and stores them on the
-// message, where the dashboard's next poll finds them.
-func checkFileLinks(id int64, p pendingFileLinks, proofs map[string]filelink.Proof) {
+// message or post, where the dashboard's next poll finds them.
+func checkFileLinks(key string, p pendingFileLinks, proofs map[string]filelink.Proof) {
 	pins := map[string]db.HumanFileLink{}
 	for _, path := range p.paths {
 		if pin, ok := pinFileLink(p.nonce, proofs[path]); ok {
@@ -205,8 +245,8 @@ func checkFileLinks(id int64, p pendingFileLinks, proofs map[string]filelink.Pro
 	if len(out) == 0 {
 		return
 	}
-	if err := db.SetHumanMessageFileLinks(id, out); err != nil {
-		slog.Warn("file links: store failed", "message", id, "error", err)
+	if err := p.store(out); err != nil {
+		slog.Warn("file links: store failed", "message", key, "error", err)
 	}
 }
 
@@ -252,10 +292,7 @@ func fileLinkMediaType(path string, f io.ReaderAt) string {
 // of a message. The caller has checked the dashboard login. The path comes from
 // the message, never from the request.
 func handleHumanFileLink(w http.ResponseWriter, r *http.Request, messageID int64, index int) {
-	// A peer's operator uses this node's dashboard with their own rights,
-	// which do not reach this machine's files.
-	if forwarded, _ := r.Context().Value(remoteAuthedCtxKey{}).(bool); forwarded {
-		writeError(w, http.StatusForbidden, "not_shared", "file links work only on the node that has the file")
+	if !fileLinksHere(w, r) {
 		return
 	}
 	m, err := db.GetHumanMessage(messageID)
@@ -267,7 +304,21 @@ func handleHumanFileLink(w http.ResponseWriter, r *http.Request, messageID int64
 		writeError(w, http.StatusNotFound, "not_found", "no such file link")
 		return
 	}
-	link := m.FileLinks[index]
+	serveFileLink(w, r, m.FileLinks[index])
+}
+
+// fileLinksHere refuses a peer's operator, who uses this node's dashboard with their own
+// rights, which do not reach this machine's files.
+func fileLinksHere(w http.ResponseWriter, r *http.Request) bool {
+	if forwarded, _ := r.Context().Value(remoteAuthedCtxKey{}).(bool); forwarded || requestFromPeerNode(r) {
+		writeError(w, http.StatusForbidden, "not_shared", "file links work only on the node that has the file")
+		return false
+	}
+	return true
+}
+
+// serveFileLink serves the file if it is still the one that was checked.
+func serveFileLink(w http.ResponseWriter, r *http.Request, link db.HumanFileLink) {
 	f, info, err := openFileLink(link.Path)
 	if err != nil {
 		if isGoneError(err) {
@@ -326,23 +377,28 @@ type dashboardFileLink struct {
 }
 
 func humanFileLinkViews(m *db.HumanMessage) []dashboardFileLink {
+	return fileLinkViews(m.Body, m.FileLinks, "/api/human-messages/"+strconv.FormatInt(m.ID, 10)+"/file-links/")
+}
+
+// fileLinkViews are the links of the text body; url is each one's, without its number.
+func fileLinkViews(body string, links []db.HumanFileLink, url string) []dashboardFileLink {
 	var out []dashboardFileLink
 	units, at := 0, 0
 	advance := func(to int) int {
-		for _, r := range m.Body[at:to] {
+		for _, r := range body[at:to] {
 			units += utf16.RuneLen(r)
 		}
 		at = to
 		return units
 	}
-	for i, l := range m.FileLinks {
-		if l.Start < at || l.End < l.Start || l.End > len(m.Body) {
+	for i, l := range links {
+		if l.Start < at || l.End < l.Start || l.End > len(body) {
 			break
 		}
 		out = append(out, dashboardFileLink{
 			Start: advance(l.Start), End: advance(l.End), Label: l.Label,
 			Path: l.Path, Filename: filepath.Base(l.Path), SizeBytes: l.Size,
-			URL:         "/api/human-messages/" + strconv.FormatInt(m.ID, 10) + "/file-links/" + strconv.Itoa(i),
+			URL:         url + strconv.Itoa(i),
 			ContentType: l.MediaType,
 			Video:       strings.HasPrefix(l.MediaType, "video/"),
 			Audio:       strings.HasPrefix(l.MediaType, "audio/"),

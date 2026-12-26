@@ -12,7 +12,7 @@ import { MediaViewer } from './image-preview-overlay.js';
 
 const html = htm.bind(h);
 
-const FILE_LINK_URL = /^\/api\/human-messages\/\d+\/file-links\/\d+$/;
+const FILE_LINK_URL = /^\/api\/(human-messages\/\d+|chat-posts\/po_[0-9a-f]+)\/file-links\/\d+$/;
 
 const PROBLEMS = {
   gone: 'This file is gone.',

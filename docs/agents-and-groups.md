@@ -592,7 +592,8 @@ tclaude agent notify-human "[The recording](file:///home/me/out/demo.mp4) is don
   devices differently after a reboot, and the link then says "changed" too.
 
 Only the operator's own login to this node's dashboard can download the file.
-Someone viewing the node from another one sees the plain path.
+Someone viewing the node from another one sees the plain path. Posts and direct messages in
+the [chat](chat.md#files) have such links too.
 
 #### Attachment storage limits
 

@@ -243,6 +243,7 @@ func runMessageDaemon(p *messageParams, body string, stdout, stderr io.Writer) i
 			Error          string `json:"error,omitempty"`
 			RedirectedFrom string `json:"redirected_from,omitempty"`
 		} `json:"recipients,omitempty"`
+		FileLinks *notifyHumanFileOffer `json:"file_links,omitempty"`
 	}
 	payload := map[string]any{
 		"to":      p.Target,
@@ -366,6 +367,7 @@ func runMessageDaemon(p *messageParams, body string, stdout, stderr io.Writer) i
 			}
 			fmt.Fprintf(stdout, "  #%-6d %s  %s  (%s)%s\n", rcp.MessageID, shortAgentID(rcp.AgentID, rcp.ConvID), name, state, redirect)
 		}
+		offerChatFiles(resp.FileLinks, stdout, stderr)
 		if notQueued > 0 {
 			fmt.Fprintf(stderr, "Warning: %d recipient(s) were not queued; see per-recipient details above.\n", notQueued)
 			if queued == 0 {
@@ -392,6 +394,7 @@ func runMessageDaemon(p *messageParams, body string, stdout, stderr io.Writer) i
 	} else {
 		fmt.Fprintf(stdout, "Sent message #%d %s (%s)\n", resp.ID, via, state)
 	}
+	offerChatFiles(resp.FileLinks, stdout, stderr)
 	return rcOK
 }
 

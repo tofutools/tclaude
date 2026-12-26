@@ -16,6 +16,13 @@ func SetFileLinkNowForTest(now func() time.Time) (restore func()) {
 	return func() { fileLinkNow = prev }
 }
 
+// ShowFileLinksAtOnceForTest leaves out the wait before posts are shown with their links.
+func ShowFileLinksAtOnceForTest() (restore func()) {
+	prev := showFileLinksAfter
+	showFileLinksAfter = 0
+	return func() { showFileLinksAfter = prev }
+}
+
 // SetOpenFileLinkForTest replaces how the daemon opens a linked file.
 func SetOpenFileLinkForTest(open func(string) (*os.File, os.FileInfo, error)) (restore func()) {
 	prev := openFileLink

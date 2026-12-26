@@ -429,6 +429,7 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 	if !storeMessageFiles(w, myID, files, body.Attachments) {
 		return
 	}
+	inChat := messageInChat(myID, body.Subject)
 	newID, pending, err := queueAgentMail(&db.AgentMessage{
 		GroupID:        replyGroupID,
 		FromConv:       myID,
@@ -437,7 +438,7 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 		Subject:        subject,
 		Body:           body.Body,
 		ParentID:       orig.ID,
-		Chat:           messageInChat(myID, body.Subject),
+		Chat:           inChat,
 	}, files)
 	if err != nil {
 		if full, ok := agentMessageQueueFull(err); ok {
@@ -453,6 +454,7 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 		Pending:        pending,
 		ViaGroup:       replyViaName,
 		RedirectedFrom: replyOriginalTo,
+		FileLinks:      offerChatFileLinks(myID, inChat.TakePosted()),
 	})
 }
 
