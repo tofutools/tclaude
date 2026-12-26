@@ -794,7 +794,7 @@ test('files: pasted, dropped and picked, sent, seen large, and gone with the pos
 
   // In a thread, Esc closes what is seen large and leaves the thread open.
   await mine.hover();
-  await mine.getByRole('button', { name: 'Thread', exact: true }).click();
+  await mine.getByRole('button', { name: 'Thread', exact: true }).press('Enter');
   const thread = page.locator('.chat-thread-pane');
   await thread.getByRole('button', { name: 'View list.png' }).click();
   const viewer = page.getByRole('dialog').filter({ hasText: 'list.png' });
@@ -972,7 +972,7 @@ test('a reaction shows at once and on other pages, is found by name, and is take
 
   // The thread has it on its first post, and there it is taken back.
   await post(page).hover();
-  await post(page).getByRole('button', { name: 'Thread', exact: true }).click();
+  await post(page).getByRole('button', { name: 'Thread', exact: true }).press('Enter');
   const first = page.locator('.chat-thread-pane .chat-first');
   await first.locator('.chat-reaction').filter({ hasText: '🚀' }).click();
   await expect(first.locator('.chat-reactions')).toHaveCount(0);
@@ -1657,6 +1657,12 @@ test.describe('the Chat section of the Config page', () => {
     await expect(page.locator('.chat-tab')).not.toHaveAttribute('data-click-opens', 'on', { timeout: 15000 });
     await text.click({ position: { x: 12, y: 8 } });
     await staysClosed();
+    // Now the post has its button for the mouse.
+    const post = page.locator('.chat-channel-pane .chat-post').filter({ has: text });
+    await post.hover();
+    await post.locator('.chat-post-reply, .chat-thread-chip').click();
+    await expect(thread).toBeVisible();
+    await page.keyboard.press('Escape');
     // As the tests after this one expect it.
     await set(undefined);
     await expect(page.locator('.chat-tab')).toHaveAttribute('data-click-opens', 'on', { timeout: 15000 });
@@ -1722,7 +1728,7 @@ test('a channel is filtered by words and done threads, the link keeps it, and do
 
   // Its thread is done, and goes.
   await post('The green one is not.').hover();
-  await post('The green one is not.').getByRole('button', { name: 'Thread', exact: true }).click();
+  await post('The green one is not.').getByRole('button', { name: 'Thread', exact: true }).press('Enter');
   await field(page, 'thread').fill('Then later.');
   await page.locator('.chat-thread-pane .chat-send').click();
   await page.locator('.chat-thread-pane .chat-done').click();
@@ -1827,7 +1833,7 @@ test('a board task is linked to a thread, follows its board, and is taken off', 
   await expect(post.locator('.chat-task-stage')).toHaveText('Done');
 
   await post.hover();
-  await post.getByRole('button', { name: 'Thread', exact: true }).click();
+  await post.getByRole('button', { name: 'Thread', exact: true }).press('Enter');
   const thread = page.locator('.chat-thread-pane');
   await expect(thread.locator('.chat-tasks')).toContainText('Its task is done.');
   await thread.locator('.chat-task').hover();
