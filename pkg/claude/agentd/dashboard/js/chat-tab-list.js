@@ -10,11 +10,12 @@ import { Button, Switch } from './ui-components.js';
 import { AgentsContext, agentStatus, StatusDot } from './chat-tab-agents.js';
 import { JumpField, SearchRow, useJump } from './chat-tab-jump.js';
 import { ArchivedBlock } from './chat-tab-manage.js';
+import { MuteBell, muteText } from './chat-tab-mute.js';
 import { MailboxCount, mailboxText } from './chat-tab-mailboxes.js';
 import { foldable, SyncButton, treeKey, useGroupTree } from './chat-tab-tree.js';
 import { DisclosureTri } from './disclosure.js';
 import { dashPrefs } from './prefs.js';
-import { alongChannels, cardForChannel, CHAT_THREADS, CHAT_WAITING, directChannels, directWith, isDirect, ownChannels, unreadOf, waitingText } from './chat-tab-model.js';
+import { alongChannels, cardFor, cardForChannel, GROUP_CARD, CHAT_THREADS, CHAT_WAITING, directChannels, directWith, isDirect, ownChannels, unreadOf, waitingText } from './chat-tab-model.js';
 
 const html = htm.bind(h);
 
@@ -46,11 +47,12 @@ function ChannelRow({ channel, current, online, boxes, hrefOf, onOpen, hint = ''
   const { isNew, named, text } = newsOf(channel, hidden);
   const news = (isNew && !current) || hidden?.posts > 0;
   const box = channel.along ? null : boxes.by[directWith(channel.address)];
-  const label = [channel.name, hint, status?.text, news && 'new posts', text, mailboxText(box, boxes.limit)].filter(Boolean).join(', ');
-  return html`<a class=${`chat-channel${news ? ' chat-channel-new' : ''}`} href=${hrefOf(channel.id)} ...${cardForChannel(channel)} onClick=${opens(() => onOpen(channel.id))}
+  const label = [channel.name, hint, status?.text, channel.mute && muteText(channel.mute), news && 'new posts', text, mailboxText(box, boxes.limit)].filter(Boolean).join(', ');
+  return html`<a class=${`chat-channel${news ? ' chat-channel-new' : ''}${channel.mute ? ' chat-channel-muted' : ''}`} href=${hrefOf(channel.id)} ...${cardForChannel(channel)} onClick=${opens(() => onOpen(channel.id))}
     ...${tree} aria-current=${current ? 'page' : null} aria-label=${label} title=${[hint && `${channel.name}: ${hint}`, channel.description].filter(Boolean).join(' · ') || null}>
     <${ChannelMark} channel=${channel} online=${online} />
     <span class="chat-channel-name">${channel.name}${hint && html` <small>${hint}</small>`}</span>
+    <${MuteBell} mute=${channel.mute} />
     <${MailboxCount} box=${box} limit=${boxes.limit} />
     <${ForYouCount} count=${named} text=${text} />
   </a>`;
@@ -75,8 +77,8 @@ function GroupRow({ row: { depth, node, channel, open, hidden }, folds, arrows, 
   return html`<div class="chat-tree-row" role="none" style=${depth ? `--depth: ${depth}` : null}>
     ${arrows && (hasMore ? html`<button data-ui-exempt type="button" class="chat-tree-fold" tabindex="-1" aria-hidden="true" title=${`${open ? 'Fold' : 'Show what is in'} ${name}`} onClick=${toggle}><${DisclosureTri} open=${open} /></button>` : html`<span class="chat-tree-fold"></span>`)}
     ${shown ? html`<${ChannelRow} channel=${shown} tree=${tree} hidden=${hidden} ...${rest} current=${shown.id === rest.current} />`
-      : html`<div class=${`chat-channel chat-group-name${isNew ? ' chat-channel-new' : ''}`} ...${tree} tabindex="0" aria-label=${[name, isNew && 'new posts', text].filter(Boolean).join(', ')} onClick=${toggle}
-        onKeyDown=${(event) => { if (event.key !== 'Enter' && event.key !== ' ') return; event.preventDefault(); toggle(); }}><span class="chat-channel-name">${name}</span><${ForYouCount} count=${named} text=${text} /></div>`}
+      : html`<div class=${`chat-channel chat-group-name${isNew ? ' chat-channel-new' : ''}${node.mute ? ' chat-channel-muted' : ''}`} ...${node.of && cardFor(`${GROUP_CARD}${name}`, name)} ...${tree} tabindex="0" aria-label=${[name, node.mute && muteText(node.mute), isNew && 'new posts', text].filter(Boolean).join(', ')} onClick=${toggle}
+        onKeyDown=${(event) => { if (event.key !== 'Enter' && event.key !== ' ') return; event.preventDefault(); toggle(); }}><span class="chat-channel-name">${name}</span><${MuteBell} mute=${node.mute} /><${ForYouCount} count=${named} text=${text} /></div>`}
   </div>`;
 }
 
@@ -115,7 +117,7 @@ export function AlongBlock({ channels, row, onJoin }) {
 export function ChannelList({ list, current, waiting, online, boxes = { limit: 0, by: {} }, hrefOf, onOpen, onWaiting, onThreads, onRetry, onNewDirect, onNewChannel, along, onAlong, onJoin, finder = null, snapshot = null, lately = [], onSearch = null, archived = null, archivedAt = 0, folds, prefs = dashPrefs }) {
   const own = useMemo(() => ownChannels(list.channels), [list.channels]);
   const jump = useJump({ finder, own, snapshot, lately });
-  const { roots, some, trees } = useGroupTree({ channels: own, snapshot, folds, prefs, current });
+  const { roots, some, trees } = useGroupTree({ channels: own, mutes: list.mutes, snapshot, folds, prefs, current });
   const open = (id) => { jump.setQuery(''); onOpen(id); };
   const row = (channel) => html`<${ChannelRow} key=${channel.id} channel=${channel}
     current=${channel.id === current} online=${online} boxes=${boxes} hrefOf=${hrefOf} onOpen=${onOpen} />`;

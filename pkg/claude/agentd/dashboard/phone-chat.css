@@ -159,3 +159,7 @@
 :root[data-layout="phone"] .phone-chat .chat-links .file-link { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 :root[data-layout="phone"] .phone-chat .chat-links .file-link-name { display: flex; align-items: baseline; gap: 8px; flex: 0 0 100%; min-width: 0; }
 :root[data-layout="phone"] .phone-chat .chat-links .file-link-path { flex: 1 1 4em; min-width: 4em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+:root[data-layout="phone"] .phone-chat-muted .phone-chat-name { color: var(--ui-muted); font-weight: 400; }
+:root[data-layout="phone"] .chat-muted-bell svg { width: 16px; height: 16px; }
+:root[data-layout="phone"] .chat-mute-times button, :root[data-layout="phone"] .chat-mute-own button, :root[data-layout="phone"] .chat-mute-own input, :root[data-layout="phone"] .chat-mute-now button { min-height: 44px; }

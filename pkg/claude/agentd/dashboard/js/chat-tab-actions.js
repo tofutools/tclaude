@@ -90,6 +90,15 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
       // A refusal means too that something changed.
       try { return await api.pick(what); } finally { void state.refresh(); }
     },
+    // setMute mutes a target of chat-tab-mute.js, { kind, id, name }, or with null unmutes it.
+    async setMute({ kind, id, name }, when) {
+      if (when) await api.mute({ [kind]: id, ...when }); else await api.unmute({ [kind]: id });
+      await state.refresh();
+      if (name) notify(when ? `${name} is muted.` : `${name} is no longer muted.`);
+    },
+    mute: true,
+    mutes: () => state.list.peek().mutes,
+    unmute: (target) => orToast(() => api.unmute({ [target.kind]: target.id })),
     async edit(post, body) {
       const answer = await api.edit(post.id, body);
       said(answer);

@@ -17,6 +17,7 @@ import { ChatTextarea } from './chat-tab-textarea.js';
 import { writeClipboard } from './insecure-origin.js';
 import { toPath } from './nav-history-core.js';
 import { DiscardAsk, useDraftGuard } from './phone-draft-guard.js';
+import { MuteFields, muteItems, muteTitle } from './chat-tab-mute.js';
 import { openPhoneSheet, requestClosePhoneSheet } from './phone-sheet.js';
 import { ButtonRow, SheetTitle } from './phone-ui.js';
 
@@ -127,8 +128,17 @@ function InviteSheet({ channel, snapshot, actions, close }) {
     <${InviteFields} invite=${invite} channel=${channel} snapshot=${snapshot.value} actions=${actions} howFirst /><//>`;
 }
 
+function MuteSheet({ of, actions, close }) {
+  return html`<div class="phone-chat-form"><${SheetTitle}>${muteTitle(of)}<//>
+    <${MuteFields} of=${of} mutes=${actions.mutes()} actions=${actions} onDone=${close} /></div>`;
+}
+
+// openMuteSheet takes { channel }, { thread } or { group }.
+export const openMuteSheet = (of, actions) => openPhoneSheet({ label: muteTitle(of), Body: MuteSheet, props: { of, actions } });
+
 // openChannelForm opens one of the forms in the open sheet's place.
 export function openChannelForm(what, props) {
+  if (what === 'mute') { openMuteSheet({ channel: props.channel }, props.actions); return; }
   const [label, Body] = what === 'invite' ? ['Invite agents', InviteSheet] : ['Edit the channel', EditChannelSheet];
   openPhoneSheet({ label, Body, props });
 }
@@ -165,6 +175,7 @@ function ChannelSheet({ channel: opened, now = null, snapshot, boxes, posts, inT
     ${can.spawn && actions.spawn && html`<${ButtonRow} buttons=${[{ key: 'spawn', label: 'Spawn agent…', onClick: () => actions.spawn(channel) }]} />`}
     <${MembersList} parts=${parts} group=${channel.group || ''} boxes=${boxes} query=${query} setQuery=${setQuery} pending=${pending} adminOf=${(member) => adminItem({ ...member, channel, members: here, actions: { setAdmin }, short: true })}
       onTakeOut=${can.invite ? (member) => actions.takeOut(channel, member) : null} onTakeBack=${can.invite ? (one) => actions.takeBack(channel, one) : null} actions=${inSheet} onOpen=${(id) => { close(); onOpen(id); }} />
+    ${muteItems({ channel, actions, onMute: form('mute') }).map((item) => html`<${ButtonRow} key=${item.key} buttons=${[{ key: item.key, label: item.label, onClick: item.key === 'mute' ? item.run : act(item.run) }]} />`)}
     ${(can.archive || can.reopen || can.leave) && html`<${ButtonRow} buttons=${[
       can.archive && { key: 'archive', label: 'Archive', onClick: act(actions.archive) },
       can.reopen && { key: 'reopen', label: 'Open it again', tone: 'pri', onClick: act(actions.reopen) },

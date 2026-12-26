@@ -7,6 +7,7 @@ import { useEffect, useMemo } from 'preact/hooks';
 import htm from 'htm';
 import { signal } from '@preact/signals';
 import { channelTree } from './chat-tab-model.js';
+import { longer, NO_MUTES } from './chat-tab-mute.js';
 import { featureState } from './feature-state-registry.js';
 import { GROUP_ORDER_KEY, sortGroupsByPref } from './group-order.js';
 import { announceFusedSections, setFusedSectionOpen, setGroupBoxOpen, subgroupsSectionOpen } from './groups-fused-sections.js';
@@ -26,22 +27,26 @@ const add = (a, b) => ({ posts: a.posts + (b?.posts || 0), named: a.named + (b?.
 const NONE = { posts: 0, named: 0 };
 
 // groupNodes are the groups as the Groups tab nests and orders them, those only that have
-// a channel or something under them that has: { group, main, topics, children, of, inside }.
+// a channel or something under them that has: { group, main, topics, children, of, inside, mute }.
 // of is the snapshot's group, null for one that is not in it; those come last. inside is
 // what is new under the row, all together.
-export function groupNodes({ channels = [], groups = [], prefs = dashPrefs }) {
+export function groupNodes({ channels = [], groups = [], mutes = NO_MUTES, prefs = dashPrefs }) {
   const byGroup = new Map(channelTree(channels).map((entry) => [entry.group, entry]));
   const real = sortGroupsByPref(groups.filter((group) => !group.virtual), prefs);
   const known = new Map(real.map((group) => [group.name, group]));
-  const node = (group, children) => {
+  const muted = new Map(mutes.groups.map((one) => [one.group, { ...one, from: 'group' }]));
+  const node = (group, children, mute = null) => {
     const { main = null, topics = [] } = byGroup.get(group) || {};
     if (!main && !topics.length && !children.length) return null;
     const inside = children.reduce((sum, child) => add(add(sum, child.main?.unread), child.inside), topics.reduce((sum, { unread }) => add(sum, unread), NONE));
-    return { group, main, topics, children, of: known.get(group) || null, inside };
+    return { group, main, topics, children, of: known.get(group) || null, inside, mute };
   };
-  const from = ({ group, children }) => node(group.name, children.map(from).filter(Boolean));
+  const from = ({ group, children }, above = null) => {
+    const mute = longer(above, muted.get(group.name));
+    return node(group.name, children.map((child) => from(child, mute)).filter(Boolean), mute);
+  };
   return [
-    ...buildGroupTree(real.map(({ name, parent }) => ({ name, parent })), () => true).map(from).filter(Boolean),
+    ...buildGroupTree(real.map(({ name, parent }) => ({ name, parent })), () => true).map((root) => from(root)).filter(Boolean),
     ...[...byGroup.keys()].filter((group) => !known.has(group)).map((group) => node(group, [])),
   ];
 }
@@ -165,12 +170,12 @@ export function useFolds(prefs) {
 }
 
 // useGroupTree gives the roots and, for each of them, its rows.
-export function useGroupTree({ channels, snapshot, folds, prefs, current = '' }) {
+export function useGroupTree({ channels, mutes, snapshot, folds, prefs, current = '' }) {
   void folds.changes.value;
   // As the Groups tab has them: one with an agent on its way is open there.
   const groups = useMemo(() => distributePendingToGroups(snapshot?.groups || [], snapshot?.pending || []).groups, [snapshot?.groups, snapshot?.pending]);
   const order = prefs?.getItem(GROUP_ORDER_KEY);
-  const roots = useMemo(() => groupNodes({ channels, groups, prefs }), [channels, groups, order]);
+  const roots = useMemo(() => groupNodes({ channels, groups, mutes, prefs }), [channels, groups, mutes, order]);
   return { roots, some: roots.some(foldable), trees: roots.map((root) => ({ key: root.group, rows: treeRows(root, { isOpen: folds.isOpen, current }) })) };
 }
 
