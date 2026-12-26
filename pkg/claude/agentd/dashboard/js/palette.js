@@ -1085,6 +1085,7 @@ export function buildCommands(snapshot) {
       }),
     },
   }));
-  cmds.push(...buildRegisteredCommands({ snapshot: snap }));
-  return limitPeerViewCommands(cmds, snap);
+  // Those of the tab that is seen lead (lead), and all others stand after the rest.
+  const registered = buildRegisteredCommands({ snapshot: snap });
+  return limitPeerViewCommands([...registered.filter((cmd) => cmd.lead), ...cmds, ...registered.filter((cmd) => !cmd.lead)], snap);
 }

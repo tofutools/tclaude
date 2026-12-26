@@ -5,10 +5,11 @@ import htm from 'htm';
 import { isWizardActive } from './slop.js';
 import {
   COMMAND_PALETTE_OPEN_EVENT,
+  COMMANDS_CHANGED_EVENT,
   isCommandPaletteShortcut,
 } from './command-registry.js';
 import { visiblePageSize } from './list-viewport.js';
-import { shortcutText, withShortcut } from './keybindings.js';
+import { matchesShortcut, shortcutText, withShortcut } from './keybindings.js';
 import { Keys } from './shortcut-keys.js';
 
 const html = htm.bind(h);
@@ -31,11 +32,22 @@ export function isCommandPaletteShortcutTarget(target) {
   return !!element.closest?.('[contenteditable]:not([contenteditable="false"]), [role="textbox"], .cm-editor, .monaco-editor');
 }
 
+// inChat: the chat's fields leave the keys to the palette, and so do the dialogs over it. The
+// browser would take them for its own search.
+function inChat(target, doc) {
+  const element = target?.nodeType === 1 ? target : target?.parentElement;
+  if (element?.closest?.('.chat-tab')) return true;
+  return !!doc.querySelector('nav [data-tab="chat"].active') && !!element?.closest?.('.modal-overlay');
+}
+
 export function PaletteLauncher({ state, snapshot, documentRef = document }) {
   const terminalShortcutEnabled =
     !!snapshot?.value?.terminal_command_palette_shortcut_enabled;
   useEffect(() => {
     const onKeyDown = (event) => {
+      const chat = inChat(event.target, documentRef);
+      // Keys that are held down, or that end a composition, open nothing.
+      if (chat && matchesShortcut(event, 'palette') && (event.repeat || event.isComposing)) { event.preventDefault(); return; }
       if (!isCommandPaletteShortcut(event)) return;
       // An anchored graph chooser is dialog state even though it deliberately
       // does not use the full-screen modal overlay. Claim the shortcut there
@@ -47,7 +59,7 @@ export function PaletteLauncher({ state, snapshot, documentRef = document }) {
       // Ctrl/Cmd-K belongs to inputs and embedded editors while the palette is
       // closed. Once open, its own input intentionally keeps the toggle-close
       // behavior.
-      if (!state.open.value && isCommandPaletteShortcutTarget(event.target)) return;
+      if (!state.open.value && !chat && isCommandPaletteShortcutTarget(event.target)) return;
       event.preventDefault();
       if (state.open.value) {
         state.close();
@@ -128,8 +140,13 @@ export function PaletteOverlay({
     const onWizard = () => {
       if (state.open.value) state.rebuild();
     };
+    const onChanged = () => state.refresh?.();
     documentRef.addEventListener('tclaude:wizard', onWizard);
-    return () => documentRef.removeEventListener('tclaude:wizard', onWizard);
+    documentRef.addEventListener(COMMANDS_CHANGED_EVENT, onChanged);
+    return () => {
+      documentRef.removeEventListener('tclaude:wizard', onWizard);
+      documentRef.removeEventListener(COMMANDS_CHANGED_EVENT, onChanged);
+    };
   }, [documentRef, state]);
 
   // If the whole island is torn down while open (pagehide or mount rollback),

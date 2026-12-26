@@ -452,6 +452,8 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     seen: () => { refs.changed({ all: true }); if (shown.peek()) void tellRead(); },
     refs,
     findRefs: (words, kind) => api.findRefs(words, kind),
+    // findThing asks what one id is, or null when the operator may not see it.
+    findThing: async (id) => { const thing = (await api.refs([id]))[id]; return thing && !thing.hidden ? thing : null; },
     // setShown says whether the tab can be seen: a hidden one asks for nothing.
     setShown(now) {
       if (now === shown.peek()) return;

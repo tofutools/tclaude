@@ -98,6 +98,8 @@ power, repository updates and every manager dialog.
   `page <group>` makes a live page there, and `process <group>` opens the
   group's start form. The 🧙 words `slate`, `looking glass` and `rite` find
   them too, in either theme.
+- With the [chat](chat.md#the-command-palette) on: `dm lead`, `ch release` or `make a channel`
+  from any tab.
 - **Announce to all live agents…** sends one message to everyone running.
 
 On a peer's page, it runs on that peer, limited to what the peer allows.

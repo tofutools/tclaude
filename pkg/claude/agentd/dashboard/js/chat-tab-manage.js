@@ -130,8 +130,8 @@ export function invitable({ channel, snapshot, members, query = '' }) {
 
 // useInvite is the form that adds agents (how 'add', in at once) or invites them ('invite',
 // in when they join).
-export function useInvite({ channel, actions, onDone }) {
-  const [how, setHow] = useState('add');
+export function useInvite({ channel, actions, onDone, how: first = 'add' }) {
+  const [how, setHow] = useState(first);
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState([]);
   const form = useForm(() => (how === 'add' ? actions.addAll : actions.inviteAll)(channel, picked), onDone);
@@ -180,9 +180,9 @@ export function inviteText({ how, busy, picked }) {
   return [how === 'add' ? 'Add' : 'Invite', picked.length || ''].join(' ').trim();
 }
 
-export function InviteDialog({ channel, snapshot, actions, onClose }) {
+export function InviteDialog({ channel, snapshot, actions, onClose, how = 'add' }) {
   const first = useRef(null);
-  const invite = useInvite({ channel, actions, onDone: onClose });
+  const invite = useInvite({ channel, actions, onDone: onClose, how });
   return html`<${Dialog} id="chat-invite" dialogClass="cron-create-modal" title=${inviteTitle(invite, channel)} onClose=${onClose} onSubmitHotkey=${() => { if (invite.ready) void invite.submit(); }}
     busy=${invite.busy} dirty=${invite.ready} confirmDiscard=${shellConfirmDiscard} initialFocusRef=${first} error=${invite.error} cancel="Cancel"
     footer=${html`<${Button} variant="primary" disabled=${invite.busy || !invite.ready} busy=${invite.busy} onClick=${invite.submit}>${inviteText(invite)}<//>`}>

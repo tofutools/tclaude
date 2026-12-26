@@ -38,6 +38,7 @@ import { useOpening } from './chat-tab-posts.js';
 import { WaitingPane } from './chat-tab-waiting.js';
 import { AgentPickerDialog } from './agent-picker.js';
 import { useFolds } from './chat-tab-tree.js';
+import { useChatCommands } from './chat-tab-commands.js';
 import { NARROW } from './chat-tab-state.js';
 import { dashPrefs } from './prefs.js';
 import { toPath } from './nav-history-core.js';
@@ -100,6 +101,8 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
   const [managing, setManaging] = useState(null);
   const manage = (what, channel = opened) => setManaging({ what, channel });
   const known = state.list.value.channels;
+  useChatCommands({ state, snapshot, finder, lately, opened, first: thread ? threadView?.first : null, writing, actions, notify: actions.notify, members: () => showMembers(true),
+    make: (group) => setMaking(group === NO_GROUP ? 'free' : { group }), manage: (what, channel, how = '', thread = '') => setManaging(thread ? { what, thread } : { what, channel, how }) });
   // The card that is open: whose, where, and of what element.
   const cards = useHoverCard(AGENT_CARD_MS);
   const { card } = cards;
@@ -170,10 +173,10 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
     ${making === 'direct' && html`<${AgentPickerDialog} descriptor=${{ title: 'New direct message' }} snapshot=${snapshot.value} onClose=${() => setMaking('')}
       onChoose=${(agent) => { setMaking(''); state.show({ channel: directAddress(agent) }); }} />`}
     ${making === 'push' && html`<${PushDialog} onClose=${() => setMaking('')} />`}
-    ${['channel', 'free'].includes(making) && html`<${NewChannelDialog} snapshot=${snapshot.value} where=${making === 'free' ? NO_GROUP : opened?.group} onCreate=${actions.createChannel} onClose=${() => setMaking('')} />`}
+    ${(['channel', 'free'].includes(making) || making.group) && html`<${NewChannelDialog} snapshot=${snapshot.value} where=${making === 'free' ? NO_GROUP : making.group || opened?.group} onCreate=${actions.createChannel} onClose=${() => setMaking('')} />`}
     ${managing?.what === 'edit' && html`<${EditChannelDialog} channel=${managing.channel} snapshot=${snapshot.value} actions=${actions} onClose=${closeManaging} />`}
     ${managing?.what === 'mute' && html`<${MuteDialog} of=${managing} mutes=${state.list.value.mutes} actions=${actions} onClose=${closeManaging} />`}
-    ${managing?.what === 'invite' && html`<${InviteDialog} channel=${managing.channel} snapshot=${snapshot.value} actions=${actions} onClose=${closeManaging} />`}
+    ${managing?.what === 'invite' && html`<${InviteDialog} how=${managing.how || 'add'} channel=${managing.channel} snapshot=${snapshot.value} actions=${actions} onClose=${closeManaging} />`}
   </div><//><//><//><//><//>`;
 }
 

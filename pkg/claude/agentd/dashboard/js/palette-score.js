@@ -154,9 +154,9 @@ export function expandQuery(q) {
 // scoreCommand is the best score across the query's synonym variants, so
 // "hide all" scores "Unfocus all windows" as if the human had typed
 // "unfocus all" (its 90 prefix hit) instead of the weaker literal match.
-export function scoreCommand(q, label, hay) {
+export function scoreCommand(q, label, hay, variants = expandQuery(q)) {
   let best = 0;
-  for (const variant of expandQuery(q)) {
+  for (const variant of variants) {
     best = Math.max(best, scoreMatch(variant, variant.split(/\s+/), label, hay));
     if (best === 100) break;
   }
@@ -168,17 +168,68 @@ export function scoreCommand(q, label, hay) {
 // keywords? }. Ties go to the more recently run command when recencyOf
 // (command → rank, lower is more recent, Infinity for never) is given, and
 // otherwise keep build order via a stable sort (modern engines).
+//
+// A command with names goes to a thing that is called so (chat-tab-commands.js), and ids are
+// that thing's. nameScore says how well the query is its name.
 export function rankCommands(commands, query, recencyOf = null) {
+  return rankScored(commands, query, recencyOf).map(({ cmd }) => cmd);
+}
+
+// PREFIXES are the words before a name that ask for such a thing in every tab: "dm lead".
+const PREFIXES = { dm: /^(?:dm|whisper)\s+/, ch: /^(?:ch|channel)\s+/ };
+// #release is a channel, and @lead an agent.
+const SIGNS = { dm: '@', ch: '#' };
+
+// nameScore is 100 for the whole name or id, 90 for how a name begins and 60 for a part of
+// it, on the ladder of scoreMatch. only is the one command whose id begins with the query.
+function nameScore(cmd, q, only) {
+  let text = q.replace(PREFIXES[cmd.prefix] || /^$/, '');
+  if (text.startsWith(SIGNS[cmd.prefix])) text = text.slice(1);
+  if (!text) return 0;
+  if (cmd === only || cmd.ids?.includes(text)) return 100;
+  let best = 0;
+  for (const name of cmd.names) {
+    const its = name.toLowerCase();
+    best = Math.max(best, its === text ? 100 : its.startsWith(text) ? 90 : its.includes(text) ? 60 : 0);
+  }
+  return best;
+}
+
+function onlyID(commands, q) {
+  if (!/^(?:agt_|ch_)?[0-9a-f]{4,}$/.test(q)) return null;
+  const has = commands.filter(({ ids }) => ids?.some((id) => id.startsWith(q) || id.replace(/^(?:agt|ch)_/, '').startsWith(q)));
+  return has.length === 1 ? has[0] : null;
+}
+
+// rankScored is rankCommands with the scores: { cmd, score }.
+//
+// Where such commands lead (lead) the bare name is enough, and the one used last, which is
+// the first of them, comes first. In other places a bare name keeps its first row, and what
+// is called exactly so stands right below it.
+export function rankScored(commands, query, recencyOf = null) {
   const q = (query || '').trim().toLowerCase();
-  if (!q) return commands.slice();
+  if (!q) return commands.map((cmd) => ({ cmd, score: 0 }));
+  const variants = expandQuery(q);
+  const only = onlyID(commands, q);
   const scored = [];
   for (const cmd of commands) {
     const label = cmd.label.toLowerCase();
     const hay = (cmd.label + ' ' + (cmd.hint || '') + ' ' + (cmd.keywords || '')).toLowerCase();
-    const score = scoreCommand(q, label, hay);
-    if (score > 0) scored.push({ cmd, score, recency: recencyOf ? recencyOf(cmd) : 0 });
+    let score = scoreCommand(q, label, hay, variants);
+    let exact = false;
+    let named = false;
+    if (cmd.names) {
+      const its = nameScore(cmd, q, only);
+      const asked = PREFIXES[cmd.prefix]?.test(q);
+      if (cmd.lead || asked) { named = its > 0 && its >= score; score = Math.max(score, its); } else { exact = its === 100; if (exact) score = Math.max(score, 50); }
+    }
+    if (score > 0) scored.push({ cmd, score, exact, recency: named ? -1 : recencyOf ? recencyOf(cmd) : 0 });
   }
   scored.sort((a, b) => b.score - a.score
     || (a.recency === b.recency ? 0 : a.recency < b.recency ? -1 : 1));
-  return scored.map(s => s.cmd);
+  const below = scored.filter((one) => one.exact);
+  if (!below.length) return scored;
+  const others = scored.filter((one) => !one.exact);
+  const kept = others.length && others[0].cmd.tab !== below[0].cmd.tab ? 1 : 0; // of the same tab, none stands before them
+  return [...others.slice(0, kept), ...below, ...others.slice(kept)];
 }

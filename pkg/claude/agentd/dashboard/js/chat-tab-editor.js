@@ -327,7 +327,7 @@ export function mountEditor(parent, { doc, selection = null, placeholder = '', o
       shape, filter, cm.history(),
       Prec.highest(EditorView.domEventHandlers({
         keydown: key,
-        blur: () => { on().onBlur(); },
+        blur: (event) => { on().onBlur(event); },
         compositionstart: (_event, its) => { composing = its.state.doc.toString(); },
         compositionend: (_event, its) => { const was = composing; setTimeout(() => { if (!gone && !its.composing) composed(its, was); }, 30); },
         // Files are for the pane, which hears of them after this.
