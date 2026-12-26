@@ -9,6 +9,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
 type inboxStatusItem struct {
@@ -165,6 +168,33 @@ func TestInboxStatus_ThreadsOfAChannel(t *testing.T) {
 	out, errs, rc := h.cli(chatAnn, strings.Fields(strings.TrimPrefix(one.Read, "tclaude agent chat "))...)
 	require.Zero(t, rc, errs)
 	assert.Contains(t, out, "still")
-	st, _ = h.status(chatAnn)
-	assert.Len(t, st.Channels[0].Threads, 4)
+	// Following the commands, also that of a new first post, one gets to the end of the list.
+	for range 5 {
+		if st, _ = h.status(chatAnn); len(st.Channels) == 0 {
+			break
+		}
+		out, errs, rc = h.cli(chatAnn, strings.Fields(strings.TrimPrefix(st.Channels[0].Threads[0].Read, "tclaude agent chat "))...)
+		require.Zero(t, rc, errs)
+		assert.NotContains(t, out, "No answers that you have not read")
+	}
+	assert.Empty(t, st.Channels)
+}
+
+// Scenario: Cat may look at Ann's inbox, but hears nothing of a private channel that only Ann and
+// Bob are in.
+func TestInboxStatus_PrivateChannelOfAnother(t *testing.T) {
+	h := newChatFlowWithCat(t)
+	h.private(chatBob, "hush")
+	require.Equal(t, http.StatusOK, h.invite(chatBob, "ch:alpha/hush", "ann"))
+	h.mustPost(chatBob, "ch:alpha/hush", "the secret plan")
+	h.say(chatBob, "for everybody")
+	_, text := h.status(chatAnn)
+	assert.Contains(t, text, "the secret plan")
+
+	require.NoError(t, db.GrantAgentPermission(chatCat, agentd.PermAgentInboxWatch, "test"))
+	raw, errs, rc := h.cli(chatCat, "status", "--target", chatAnn, "--json")
+	require.Zero(t, rc, errs)
+	assert.Contains(t, raw, "for everybody")
+	assert.NotContains(t, raw, "secret")
+	assert.NotContains(t, raw, "hush")
 }

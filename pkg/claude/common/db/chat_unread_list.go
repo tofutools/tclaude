@@ -90,13 +90,28 @@ type ChatFreshThread struct {
 	ChannelID, RootID string
 	// Name is the thread's own, and Body its first post's text.
 	Name, Body string
-	Deleted    bool
 	Posts      int
+	// FirstNew: the first post is among them, which only reading the channel marks as read.
+	FirstNew bool
 	// Wrote: the participant wrote in it. Task is an open board task of theirs that is linked
 	// to it, "" for none.
 	Wrote bool
 	Task  string
 }
+
+// chatFreshThreads goes through a thread's posts for the participant's (+author), not through
+// all that they ever wrote.
+var chatFreshThreads = chatUnreadRows + `, news AS (
+		SELECT channel, COALESCE(root_id, id) AS root, COUNT(*) AS posts, MAX(root_id IS NULL) AS first_new, MAX(n) AS newest FROM fresh GROUP BY 1, 2
+	), told AS (
+		SELECT w.*,
+			EXISTS (SELECT 1 FROM chat_posts x WHERE x.root_id = w.root AND +x.author = ?1) OR EXISTS (SELECT 1 FROM chat_posts x WHERE x.id = w.root AND +x.author = ?1) AS wrote,
+			COALESCE((SELECT g.id FROM chat_thread_tasks l CROSS JOIN group_tasks g ON g.id = l.task_id
+				WHERE l.root_id = w.root AND g.assignee_id = ?1 AND g.status IN ('open', 'blocked') AND g.archived_at IS NULL ORDER BY l.n LIMIT 1), '') AS task
+		FROM news w
+	) SELECT o.channel, o.root, COALESCE(t.title, ''), f.body, o.posts, o.first_new, o.wrote, o.task
+	FROM told o CROSS JOIN chat_posts f ON f.id = o.root LEFT JOIN chat_threads t ON t.root_id = o.root
+	ORDER BY o.channel, (o.wrote OR o.task <> '') DESC, o.newest DESC`
 
 // ListChatFreshThreads lists them by channel: first those that the participant wrote in or has
 // a task of, and the newest first.
@@ -110,16 +125,6 @@ func ListChatFreshThreads(participant string, channels []string) ([]ChatFreshThr
 		return nil, err
 	}
 	return queryRows(d, func(s rowScanner) (t ChatFreshThread, err error) {
-		return t, s.Scan(&t.ChannelID, &t.RootID, &t.Name, &t.Body, &t.Deleted, &t.Posts, &t.Wrote, &t.Task)
-	}, chatUnreadRows+`, news AS (
-			SELECT channel, COALESCE(root_id, id) AS root, COUNT(*) AS posts, MAX(n) AS newest FROM fresh GROUP BY 1, 2
-		), told AS (
-			SELECT w.channel, w.root, w.posts, w.newest,
-				EXISTS (SELECT 1 FROM chat_posts x WHERE x.root_id = w.root AND x.author = ?1) OR EXISTS (SELECT 1 FROM chat_posts x WHERE x.id = w.root AND x.author = ?1) AS wrote,
-				COALESCE((SELECT g.id FROM chat_thread_tasks l CROSS JOIN group_tasks g ON g.id = l.task_id
-					WHERE l.root_id = w.root AND g.assignee_id = ?1 AND g.status IN ('open', 'blocked') AND g.archived_at IS NULL ORDER BY l.n LIMIT 1), '') AS task
-			FROM news w
-		) SELECT o.channel, o.root, COALESCE(t.title, ''), p.body, p.deleted_at IS NOT NULL, o.posts, o.wrote, o.task
-		FROM told o CROSS JOIN chat_posts p ON p.id = o.root LEFT JOIN chat_threads t ON t.root_id = o.root
-		ORDER BY o.channel, (o.wrote OR o.task <> '') DESC, o.newest DESC`, participant, only, 0)
+		return t, s.Scan(&t.ChannelID, &t.RootID, &t.Name, &t.Body, &t.Posts, &t.FirstNew, &t.Wrote, &t.Task)
+	}, chatFreshThreads, participant, only, 0)
 }

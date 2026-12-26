@@ -34,10 +34,15 @@ type inboxStatusThread struct {
 	Read  string `json:"read"`
 }
 
-func inboxStatusThreadOf(t db.ChatFreshThread) inboxStatusThread {
+// inboxStatusThreadOf names the command that reads what is new: a new first post is read with
+// its channel.
+func inboxStatusThreadOf(t db.ChatFreshThread, readChannel string) inboxStatusThread {
+	read := "tclaude agent chat thread " + t.RootID + " --unread"
+	if t.FirstNew {
+		read = readChannel
+	}
 	title, _, _ := strings.Cut(strings.TrimSpace(t.Body), "\n")
-	return inboxStatusThread{Thread: t.RootID, Title: cmp.Or(t.Name, strings.TrimSpace(title)), Posts: t.Posts, Wrote: t.Wrote, Task: t.Task,
-		Read: "tclaude agent chat thread " + t.RootID + " --unread"}
+	return inboxStatusThread{Thread: t.RootID, Title: cmp.Or(t.Name, strings.TrimSpace(title)), Posts: t.Posts, Wrote: t.Wrote, Task: t.Task, Read: read}
 }
 
 // handleInboxStatus answers all that waits for an agent, oldest first, as the summary
@@ -71,6 +76,7 @@ func handleInboxStatus(w http.ResponseWriter, r *http.Request) {
 		listed[i.Channel] = true
 	}
 	// What is new in channels and not meant for the agent. It is told of the rest.
+	// Another agent that asks hears only of channels that it can read itself.
 	channels := []inboxStatusChannel{}
 	if agentID != "" && chatEnabled() {
 		var unread map[string]*db.ChatUnread
@@ -78,13 +84,17 @@ func handleInboxStatus(w http.ResponseWriter, r *http.Request) {
 		if err == nil {
 			unread, err = db.ChatUnreadOf(agentID, readable)
 		}
-		threads := map[string][]inboxStatusThread{}
+		threads := map[string][]db.ChatFreshThread{}
 		if err == nil {
 			var fresh []db.ChatFreshThread
 			fresh, err = db.ListChatFreshThreads(agentID, readable)
 			for _, t := range fresh {
-				threads[t.ChannelID] = append(threads[t.ChannelID], inboxStatusThreadOf(t))
+				threads[t.ChannelID] = append(threads[t.ChannelID], t)
 			}
+		}
+		by := chatCaller{Conv: confirmedAgentConv(r)}
+		if by.Conv != "" {
+			by.ID = peerAgentID(by.Conv)
 		}
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "io", err.Error())
@@ -98,8 +108,22 @@ func handleInboxStatus(w http.ResponseWriter, r *http.Request) {
 			if err != nil || (c.Kind == db.ChatDirect && listed[chatAddress(c)]) {
 				continue
 			}
-			channels = append(channels, inboxStatusChannel{Channel: chatAddress(c), Posts: unread[id].Posts,
-				Read: fmt.Sprintf("tclaude agent chat history %s --unread", chatShellArg(chatAddress(c))), Threads: threads[id]})
+			if by.ID != agentID {
+				reads, err := chatReads(r, by, c)
+				if err != nil {
+					writeError(w, http.StatusInternalServerError, "io", err.Error())
+					return
+				}
+				if !reads {
+					continue
+				}
+			}
+			one := inboxStatusChannel{Channel: chatAddress(c), Posts: unread[id].Posts, Threads: []inboxStatusThread{},
+				Read: fmt.Sprintf("tclaude agent chat history %s --unread", chatShellArg(chatAddress(c)))}
+			for _, t := range threads[id] {
+				one.Threads = append(one.Threads, inboxStatusThreadOf(t, one.Read))
+			}
+			channels = append(channels, one)
 		}
 	}
 	out := map[string]any{"waiting": items, "lines": lines, "channels": channels, "more": len(msgs) == inboxStatusMax}
