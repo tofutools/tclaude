@@ -203,3 +203,13 @@ test('the channel goes to the post as its thread opens, and not when a page with
   assert.equal(topOf(9), last, 'scrolled away since');
   await mounted.unmount();
 });
+
+test('the top of a channel says how many threads are open', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { channelFacts } = await harness.importDashboardModule('js/chat-tab-panes.js');
+  const facts = (count, more = {}) => channelFacts({ id: 'ch_1', kind: 'main', address: 'ch:web/main', open_threads: count, ...more }, { agents: [{ agent_id: 'agt_a', online: true }] }, ['agt_a']);
+  assert.equal(facts(4), 'open · 1 member, 1 online · 4 open threads');
+  assert.equal(facts(1), 'open · 1 member, 1 online · 1 open thread');
+  assert.equal(facts(undefined), 'open · 1 member, 1 online');
+  assert.equal(facts(2, { kind: 'direct', address: 'dm:agt_a' }).split(' · ').at(-1), '2 open threads');
+});
