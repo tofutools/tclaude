@@ -8,7 +8,7 @@ import { ChannelMark } from './chat-tab-list.js';
 import { Composer } from './chat-tab-composer.js';
 import { PostList, PostRow, ThreadStatus } from './chat-tab-posts.js';
 import { ResultsButton, ThreadsButton } from './chat-tab-threads.js';
-import { alongText, canWrite, directWith, isDirect, newsInThreads, OPERATOR, ownKey, waitsForYou } from './chat-tab-model.js';
+import { alongText, canWrite, cardForChannel, directWith, isDirect, newsInThreads, OPERATOR, ownKey, waitsForYou } from './chat-tab-model.js';
 import { Activity, agentStatus } from './chat-tab-agents.js';
 import { allowedIn, ChannelMenu } from './chat-tab-manage.js';
 import { MembersButton } from './chat-tab-members.js';
@@ -81,7 +81,7 @@ export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, open
     <div class="chat-head">
       ${via ? html`<${ResultsButton} via=${via} onResults=${onResults} />`
         : html`<${Button} size="sm" class="chat-back" onClick=${onBack} aria-label="Back to the channels">‹<//>`}
-      ${channel && html`<h2 class="chat-title"><${ChannelMark} channel=${channel} online=${online} /> ${channel.name}</h2>
+      ${channel && html`<h2 class="chat-title"><span class="chat-title-card" ...${cardForChannel(channel, { click: true })} role="button" tabindex="0" title="Details"><${ChannelMark} channel=${channel} online=${online} /> ${channel.name}</span></h2>
         <span class="chat-facts">${channelFacts(channel, snapshot)}</span>
         ${canWrite(channel) && isDirect(channel) && writing.offline && html`<${StartDirect} at=${ownKey(channel)} offline=${writing.offline} />`}
         ${isDirect(channel) && writing.mailbox && html`<${MailboxHead} box=${writing.mailbox} limit=${writing.limit} />`}

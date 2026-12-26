@@ -10,7 +10,7 @@ import htm from 'htm';
 import { signal } from '@preact/signals';
 import { AsyncLoadState } from './async-load-state.js';
 import { Avatar } from './chat-tab-posts.js';
-import { authorName, CHAT_THREADS, chatLocation, clockTime, dayLabel, isDirect, OPERATOR, postTitle, threadStatus, unreadOf } from './chat-tab-model.js';
+import { authorName, cardForChannel, CHAT_THREADS, chatLocation, clockTime, dayLabel, isDirect, OPERATOR, postTitle, threadStatus, unreadOf } from './chat-tab-model.js';
 import { FoundRow, nameOf, PlaceSelect } from './chat-tab-search.js';
 import { ForYouCount } from './chat-tab-list.js';
 import { Button, Seg } from './ui-components.js';
@@ -163,7 +163,7 @@ function ThreadRow({ row, done, channels, onOpen }) {
       <span class="chat-thread-line"><span class=${`chat-thread-title${news.named ? ' chat-thread-new' : ''}`}>${textOf(first)}</span><time datetime=${row.at}>${when(row.at)}</time></span>
       <span class="chat-thread-line"><span class="chat-thread-last">${last ? html`<b>${last.author === OPERATOR ? 'you' : authorName(last)}:</b> ${textOf(last)}` : html`<i>no answer yet</i>`}</span>
         <${ForYouCount} count=${news.named} text=${news.text} /></span>
-      <span class="chat-thread-line"><small>${facts}</small>${tag && html`<span class=${`ui-tag${row.moved ? '' : status.kind === 'you' ? ' chat-status-you' : ' ui-tag-accent'}`} title=${tag}>${status.kind === 'you' && !row.moved ? '◆ ' : ''}${tag}</span>`}</span>
+      <span class="chat-thread-line"><small ...${cardForChannel(channel)}>${facts}</small>${tag && html`<span class=${`ui-tag${row.moved ? '' : status.kind === 'you' ? ' chat-status-you' : ' ui-tag-accent'}`} title=${tag}>${status.kind === 'you' && !row.moved ? '◆ ' : ''}${tag}</span>`}</span>
     </span>
   <//>`;
 }

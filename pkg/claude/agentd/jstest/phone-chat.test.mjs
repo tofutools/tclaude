@@ -336,3 +336,15 @@ test('behind ⓘ a main channel gets another description, and guests, but no arc
   assert.deepEqual(calls.filter(([kind]) => kind === 'channel'), [['channel', 'ch_1', { description: 'All of it' }]]);
   await mounted.unmount();
 });
+
+test('a tap on a name opens the agent\'s card and not the thread', async (t) => {
+  const { root, row, tap, state, mounted } = await setup(t);
+  await tap(row('web'));
+  await tap(root.querySelector('.chat-post .chat-author'));
+  const sheet = root.querySelector('.phone-chat-card');
+  assert.match(sheet.textContent, /ann.*web.*Runs on/s);
+  assert.equal(state.open.value.thread, '');
+  await tap([...sheet.querySelectorAll('.phone-btn')].find((button) => button.textContent === 'Message'));
+  assert.equal(state.open.value.channel, 'dm_1');
+  await mounted.unmount();
+});

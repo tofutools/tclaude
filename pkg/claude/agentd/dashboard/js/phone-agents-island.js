@@ -43,7 +43,7 @@ import { dashPrefs } from './prefs.js';
 import { openBoardGroup } from './phone-board.js';
 import { Check, Switch } from './ui-components.js';
 import { shellToast } from './shell-state.js';
-import { agentFocus, doneAgentFocus } from './agent-route.js';
+import { agentFocus, doneAgentFocus, groupFocus } from './agent-route.js';
 import { groupShellOffer, openGroupShell } from './phone-open-shell.js';
 import { GroupLinks } from './phone-group-links.js';
 import { PhonePagesSection } from './phone-live-page.js';
@@ -115,18 +115,21 @@ function AgentRow({ row, steward, onTap, onMore, under = null, last = false, kid
 // its own route and shape, the desktop form (remoteSpawn). The Agents top
 // bar's ＋, a group header's ＋ Agent, a group page's ＋ Spawn and Now's
 // ＋ Agent all open it.
-export function openSpawnSheet({ state, group = '', fetchImpl = globalThis.fetch, openFull, remoteSpawn }) {
+export function openSpawnSheet({ state, group = '', from = null, fetchImpl = globalThis.fetch, openFull, remoteSpawn }) {
   // A peer's form needs a group to spawn into: with none given, the first
   // the sheet would have started on.
-  if (globalThis.__tclaudeRemoteNode?.id) return remoteSpawn(group || spawnChoices(state.snapshot.peek?.() ?? state.snapshot.value).groups[0]?.name || '');
-  return openPhoneSheet({ label: 'New agent', Body: SpawnSheet, props: { state, group, fetchImpl, openFull } });
+  if (globalThis.__tclaudeRemoteNode?.id) return remoteSpawn(group || spawnChoices(state.snapshot.peek?.() ?? state.snapshot.value).groups[0]?.name || '', ...(from ? [{ from }] : []));
+  return openPhoneSheet({ label: 'New agent', Body: SpawnSheet, props: { state, group, from, fetchImpl, openFull } });
 }
 
 // SpawnSheet spawns an agent the short way: a group, a profile (the group's
 // default unless another is picked), a prompt and maybe a name. Everything
 // else is the desktop form's, one tap away.
-export function SpawnSheet({ state, group: initial, fetchImpl = globalThis.fetch, openFull, close }) {
-  const { groups, profiles } = spawnChoices(state.snapshot.value);
+export function SpawnSheet({ state, group: initial, from = null, fetchImpl = globalThis.fetch, openFull, close }) {
+  const choices = spawnChoices(state.snapshot.value);
+  const { profiles } = choices;
+  // One that was opened from a place of a group spawns into that group.
+  const groups = from ? choices.groups.filter((g) => g.name === initial) : choices.groups;
   const [group, setGroup] = useState(groups.some((g) => g.name === initial) ? initial : groups[0]?.name || '');
   const [profile, setProfile] = useState('');
   const [name, setName] = useState('');
@@ -141,7 +144,7 @@ export function SpawnSheet({ state, group: initial, fetchImpl = globalThis.fetch
   const form = useRef(null);
   const guard = useDraftGuard(groups.length > 0 && !!prompt.trim(), busy,
     () => form.current?.querySelector('textarea'));
-  if (!groups.length) return html`<${Empty}>Make a group on the desktop first.<//>`;
+  if (!groups.length) return html`<${Empty}>${from ? 'This group takes no new agents.' : 'Make a group on the desktop first.'}<//>`;
   const fallback = groups.find((g) => g.name === group)?.profile || '';
   const submit = async (event) => {
     event?.preventDefault?.();
@@ -158,6 +161,7 @@ export function SpawnSheet({ state, group: initial, fetchImpl = globalThis.fetch
       if (!response.ok) throw new Error((await response.text().catch(() => '')).trim() || `HTTP ${response.status}`);
       const out = await response.json().catch(() => ({}));
       shellToast(out?.queued ? `Queued ${body.name || 'the agent'} in ${group}` : `Spawned ${body.name || 'an agent'} in ${group}`);
+      void from?.onSpawned?.(out);
       close();
     } catch (cause) {
       shellToast(`Could not spawn: ${cause?.message || cause}`, true);
@@ -167,6 +171,7 @@ export function SpawnSheet({ state, group: initial, fetchImpl = globalThis.fetch
   };
   return html`<form ref=${form} class="phone-agents-spawn" onSubmit=${submit}>
     <${SheetTitle}>New agent<//>
+    ${from?.note && html`<p class="phone-sheet-meta">${from.note}</p>`}
     <label class="phone-agents-label">Group
       <select name="ui-select" class="ui-select phone-agents-field" value=${group} onChange=${(event) => setGroup(event.currentTarget.value)}>
         ${groups.map((g) => html`<option key=${g.name} value=${g.name} selected=${g.name === group}>${g.name}</option>`)}
@@ -189,7 +194,7 @@ export function SpawnSheet({ state, group: initial, fetchImpl = globalThis.fetch
     ${guard.asking
       ? html`<${DiscardAsk} what="this prompt" guard=${guard} close=${close} />`
       : html`<${ButtonRow} buttons=${[
-          { key: 'all', label: 'All options…', grow: false, onClick: () => { close(); openFull(group, { initialMessage: prompt.trim(), name: name.trim(), profileName: profile }); } },
+          { key: 'all', label: 'All options…', grow: false, onClick: () => { close(); openFull(group, { initialMessage: prompt.trim(), name: name.trim(), profileName: profile, ...(from ? { from } : {}) }); } },
           { key: 'spawn', label: busy ? 'Spawning…' : 'Spawn', tone: 'pri', type: 'submit', disabled: busy || !prompt.trim() },
         ]} />`}
   </form>`;
@@ -418,6 +423,13 @@ export function PhoneAgents({ state, order, actions, fetchImpl = globalThis.fetc
     { key: 'spawn', icon: '＋', label: 'New agent', onClick: () => spawn(only?.label || '') },
     { key: 'view', icon: ViewIcon, label: changed ? 'View: changed from the defaults' : 'View', dot: changed, onClick: openView },
   ] : [] }, !page);
+  const wanted = groupFocus.value;
+  useEffect(() => {
+    if (!active || !wanted || !snapshot) return;
+    groupFocus.value = '';
+    if (groupPage(snapshot, wanted, order)) setOpened([wanted]);
+    else shellToast(`No group ${wanted} here`, true);
+  }, [active, wanted, snapshot]);
   // A link to an agent (agent-route.js): open up what would hide it (a group
   // page over the list, the chips, its group's fold and every one above it,
   // Show offline, Show archived), then glow its row once it is drawn.

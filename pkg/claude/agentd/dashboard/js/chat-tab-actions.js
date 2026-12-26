@@ -4,12 +4,16 @@
 // or says so in a toast where there is no form.
 
 import { signal } from '@preact/signals';
+import { spawnFrom } from './chat-tab-spawn.js';
+import { isLoopbackDashboard } from './helpers.js';
+import { toPath } from './nav-history-core.js';
 import { uploadAttachments } from './message-access-dialog-actions.js';
 import { shellConfirm, shellToast } from './shell-state.js';
+import { dashboardState } from './snapshot-store.js';
 
 const quoted = (names) => names.map((name) => (name.startsWith('@') ? name : `@${name}`)).join(', ');
 
-export function createChatActions({ api, state, notify = shellToast, confirm = shellConfirm, upload = uploadAttachments, takesFiles = false, fetchImpl = (...args) => globalThis.fetch(...args) }) {
+export function createChatActions({ api, state, notify = shellToast, confirm = shellConfirm, upload = uploadAttachments, takesFiles = false, openSpawn = null, snapshot = () => null, fetchImpl = (...args) => globalThis.fetch(...args) }) {
   const said = (answer) => {
     if (answer?.unresolved?.length) notify(`Sent, but nobody was reached as ${quoted(answer.unresolved)}: no such name here, or several have it.`, true);
   };
@@ -110,6 +114,11 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
       });
       void state.refresh();
     },
+    // spawn opens the dialog that Groups has, on the channel's group.
+    spawn: openSpawn && (async (channel) => {
+      const invite = async (to, id) => { await membership(() => api.invite(to.id, id)); void state.refresh(); };
+      try { await openSpawn({ groupName: channel.group, from: spawnFrom({ channel, snapshot, invite, notify }) }); } catch (error) { notify(error.message, true); }
+    }),
     takeOut: (channel, { id, name }) => orToast(() => membership(async () => {
       await api.takeOut(channel.id, id);
       undoable(`${name} is no longer in ${channel.name}.`, () => membership(() => api.invite(channel.id, id)));
@@ -127,6 +136,17 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
     members: api.members,
     startNow: (agent) => orToast(() => start(agent)),
     terminal: (agent, group) => orToast(async () => (await import('./terminals-tab.js')).openWebWindowPane(agent.agent_id, agent.title, { harness: agent.state?.harness || '', group })),
+    // windowHere: whether a window that the daemon opens or raises is one the operator can
+    // see. It takes the setting, and a page that is not from another machine.
+    windowHere: () => dashboardState.snapshot.value?.default_terminal === 'native' && isLoopbackDashboard(),
+    // focusWindow is what 👁 does at the agent's row in Groups.
+    focusWindow: (agent, group) => orToast(async () => (await import('./row-action-handler.js')).handleRowAction({ data: {
+      act: 'jump', agent: agent.agent_id, conv: agent.conv_id, label: agent.title, harness: agent.state?.harness || '', group } })),
+    showGroup: (group) => orToast(async () => (await import('./cross-links.js')).jumpToGroup(group)),
+    copyLink: (location) => orToast(async () => {
+      const { writeClipboard } = await import('./insecure-origin.js');
+      if (await writeClipboard(new URL(toPath(location), globalThis.location.href).href)) notify('Link copied'); else notify('The clipboard is not available here.', true);
+    }),
     // showInGroups goes to the agent's row there.
     showInGroups: (agent, group) => orToast(async () => {
       const [{ findAgentRoute }, { jumpToAgent }] = await Promise.all([import('./agent-route.js'), import('./cross-links.js')]);

@@ -1124,11 +1124,12 @@ function AgentSpawnDialog({ current, state, actions: localActions, confirmDiscar
           actions.notifyError?.(`spawned, but could not remove it from the queue: ${errorMessage(cause)}`);
         });
       }
+      void current.options.from?.onSpawned?.(payload);
       if (!state.isCurrent(current.generation)) return;
       state.close();
       markTiming('elapsed_ms');
       void actions.reportTiming?.({ ...submitTiming, label: payload.label || '', closed: true });
-      void actions.complete(payload, next);
+      void actions.complete(payload, next, { stay: !!current.options.from });
     } catch (cause) {
       markTiming('elapsed_ms');
       void actions.reportTiming?.({ ...submitTiming, closed: false });
@@ -1322,6 +1323,7 @@ function AgentSpawnDialog({ current, state, actions: localActions, confirmDiscar
     <div class="modal-meta" id="agent-spawn-meta" hidden=${!draft.fixedGroup}>
       ${draft.fixedGroup ? `joining group: ${draft.group}` : ''}
     </div>
+    ${current.options.from?.note && html`<div class="modal-meta" id="agent-spawn-from">${current.options.from.note}</div>`}
     ${remote && html`<div class="modal-meta agent-spawn-remote-intro" id="agent-spawn-remote-intro">${remoteSpawnIntro(remote, draft.group)}</div>`}
     ${remote && html`<${RemoteSourceFilter} remote=${remote} showFrom=${showFrom} setShowFrom=${setShowFrom} />`}
     <label class="cron-create-row" id="agent-spawn-load-profile-row"

@@ -604,6 +604,28 @@ test('members, their status, and the field that finds agents and channels', asyn
   await expect(page.getByRole('switch', { name: /Reading along/ })).not.toBeChecked();
 });
 
+test('the details of an agent and of a channel, by right-click, click and keyboard', async ({ page }) => {
+  await open(page, 'webshop');
+  const card = page.locator('.chat-card');
+  await page.locator('.chat-author[data-card]').last().click({ button: 'right' });
+  await expect(card).toContainText('webshop');
+  await expect(card).toContainText('Runs on');
+  await card.getByRole('button', { name: 'More details' }).click();
+  await expect(card).toContainText('Folder');
+  await page.keyboard.press('Escape');
+  await expect(card).toHaveCount(0);
+  await page.keyboard.press('Enter'); // the focus is back at the name
+  await expect(card).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await channel(page, 'design').click({ button: 'right' });
+  await expect(card).toContainText('design');
+  await expect(channel(page, 'webshop')).toHaveAttribute('aria-current', 'page');
+  await card.getByRole('menuitem', { name: 'Show in Groups' }).click();
+  await expect(page).not.toHaveURL(/\/chat/);
+  await expect(page.locator('.group-box[data-group-key="webshop"]').first()).toBeInViewport();
+});
+
 test('search: names at first, messages when asked, and a hit far up opens at its place', async ({ page }) => {
   await open(page, 'webshop');
   await send(page, 'design', ['A heron stands in the water.', ...Array.from({ length: 110 }, (_, i) => `Reed ${i}.`)]);
@@ -693,4 +715,34 @@ test('the threads: open and done, in one channel or all, and rows that stay whil
   await expect(rows.filter({ hasText: 'The welcome texts are ready' })).toContainText('marked done by onboarding-copy');
   await page.reload();
   await expect(rows.nth(0)).toContainText('otter');
+});
+
+test('an agent is spawned from a private channel, invited to it, and the chat stays open', async ({ page }) => {
+  await page.goto('/chat');
+  const made = await page.evaluate(async () => {
+    const response = await fetch('/v1/chat/channels', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ group: 'webshop', name: 'spawn-here', private: true }) });
+    if (!response.ok) throw new Error(await response.text());
+    const { groups } = await (await fetch('/api/snapshot')).json();
+    return { id: (await response.json()).id, agent: groups.find(({ name }) => name === 'webshop').members.find((member) => member.agent_id).agent_id };
+  });
+  // No agent is started here: the answer names one that is in the group.
+  let asked = null;
+  await page.route('**/api/groups/webshop/spawn', (route) => { asked = route.request().postDataJSON(); return route.fulfill({ json: { agent_id: made.agent, conv_id: 'conv-made-up', label: 'made-up', focus_mode: 'browser', focus_ws: '/api/spawn-focus-ws/made-up' } }); });
+  await channel(page, 'spawn-here').click();
+  await page.getByRole('button', { name: 'More about this channel' }).click();
+  await page.getByRole('menuitem', { name: 'Spawn agent…' }).click();
+  const dialog = page.locator('#agent-spawn-modal');
+  await expect(dialog.locator('#agent-spawn-meta')).toHaveText('joining group: webshop');
+  await expect(dialog.locator('#agent-spawn-from')).toContainText('spawn-here is private');
+  await dialog.locator('#agent-spawn-name').fill('newcomer');
+  // It refuses while the preview of the sandbox loads.
+  await expect(async () => {
+    if (await dialog.count()) await dialog.locator('#agent-spawn-submit').click({ timeout: 1000 });
+    await expect(dialog).toHaveCount(0, { timeout: 2000 });
+  }).toPass({ timeout: 20000 });
+  await expect(page.getByText(/spawned newcomer → webshop/).first()).toBeVisible();
+  await expect(page.locator('.chat-channel-pane')).toBeVisible();
+  expect(asked.name).toBe('newcomer');
+  await expect(page).toHaveURL(new RegExp(`/chat/${made.id}$`));
+  await expect.poll(() => page.evaluate(async (id) => (await (await fetch(`/v1/chat/members?channel=${id}`)).json()).members.map((member) => member.id), made.id)).toContain(made.agent);
 });

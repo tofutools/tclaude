@@ -674,7 +674,7 @@ export function forkBadgeTitle(forks) {
   return [head, ...forks.map((fork) => `• ${fork?.name || 'unnamed fork'}: ${FORK_STATUS[fork?.status] || fork?.status || 'unknown'}`)].join('\n');
 }
 
-function ActivityBadges({ state }) {
+export function ActivityBadges({ state }) {
   const subagents = Number(state?.subagent_count || 0);
   const shells = Number(state?.bg_shell_count || 0);
   const monitors = Number(state?.monitor_count || 0);

@@ -4,8 +4,9 @@
 import { h } from 'preact';
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
+import { SpawnIcon } from './spawn-icon.js';
 import { AgentsContext, agentStatus, KIND_ORDER, StatusDot } from './chat-tab-agents.js';
-import { directAddress, directWith, isDirect, OPERATOR } from './chat-tab-model.js';
+import { directAddress, directWith, isAgent, isDirect, OPERATOR } from './chat-tab-model.js';
 import { Crown } from './chat-tab-owner.js';
 import { MailboxCount } from './chat-tab-mailboxes.js';
 import { shortAgentId } from './helpers.js';
@@ -17,7 +18,6 @@ const html = htm.bind(h);
 // How long after a failure who is in a channel is asked for again.
 const AGAIN_MS = 5000;
 
-const isAgent = (id) => !!id && id.startsWith('agt_');
 
 // writersOf are the agents in posts: who wrote them, is asked or is named, each once.
 export function writersOf(posts) {
@@ -69,22 +69,36 @@ export function membersShown(members, agents, query) {
       || a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }));
 }
 
+// agentItems are what one can do with an agent, in the panel and on its card. main is the
+// first of them: Groups' own Focus window where a window on the daemon's machine is of
+// use, else the terminal in the page. group is where it is shown.
+export function agentItems({ agent, id, name, group = '', actions, onOpen, onTakeOut = null }) {
+  const window = !!actions.windowHere?.();
+  const online = !!agent?.online;
+  return [
+    agent && { key: 'message', label: 'Message', run: () => onOpen(directAddress(id)) },
+    online && window && { key: 'focus', main: true, icon: '👁', label: 'Focus window', run: () => actions.focusWindow(agent, group) },
+    online && { key: 'terminal', main: !window, label: 'Terminal', run: () => actions.terminal(agent, group) },
+    agent && !online && !agent.external_steward && { key: 'start', main: true, label: agent.waking ? 'Starting…' : 'Start', disabled: !!agent.waking, run: () => actions.startNow({ id, name }) },
+    agent && (actions.agentMenu ? { key: 'more', label: 'More…', opens: true, run: () => actions.agentMenu({ agentId: id, name }) }
+      : { key: 'groups', label: 'Show in Groups', run: () => actions.showInGroups(agent, group) }),
+    { key: 'copy', label: 'Copy id', run: () => actions.copyId(id) },
+    onTakeOut && { key: 'out', label: 'Take out', title: 'Take out of this channel', danger: true, run: () => onTakeOut({ id, name }) },
+  ].filter(Boolean);
+}
+
 function Member({ member, group, box, limit, open, onToggle, onOpen, onTakeOut, actions }) {
   const { id, name, role, agent, status } = member;
   const act = (run) => () => { onToggle(); void run(); };
-  return html`<li class="chat-member"><button data-ui-exempt type="button" class="chat-member-row" aria-expanded=${open} onClick=${onToggle}>
+  return html`<li class="chat-member"><button data-ui-exempt type="button" class="chat-member-row" aria-expanded=${open} data-card=${id} data-card-name=${name} onClick=${onToggle}>
       <${StatusDot} id=${id} said />
       <span class="chat-member-name"><strong>${name}</strong> <${Crown} id=${id} /> <small title=${id}>${shortAgentId(id)}</small>
         <small class="chat-member-does">${[role || (member.guest && 'guest'), status?.text || 'retired or deleted'].filter(Boolean).join(' · ')}</small></span>
       <${MailboxCount} box=${box} limit=${limit} />
     </button>
     ${open && html`<div class="chat-member-acts">
-      ${agent && html`<${Button} size="sm" onClick=${act(() => onOpen(directAddress(id)))}>Message<//>`}
-      ${agent?.online && html`<${Button} size="sm" onClick=${act(() => actions.terminal(agent, group))}>Terminal<//>`}
-      ${agent && !agent.online && !agent.waking && html`<${Button} size="sm" onClick=${act(() => actions.startNow({ id, name }))}>Start<//>`}
-      ${agent && html`<${Button} size="sm" onClick=${act(() => (actions.agentMenu ? actions.agentMenu({ agentId: id, name }) : actions.showInGroups(agent, group)))}>${actions.agentMenu ? 'More…' : 'Show in Groups'}<//>`}
-      <${Button} size="sm" onClick=${act(() => actions.copyId(id))}>Copy id<//>
-      ${onTakeOut && member.invited && html`<${Button} size="sm" variant="danger" title="Take out of this channel" onClick=${act(() => onTakeOut(member))}>Take out<//>`}
+      ${agentItems({ agent, id, name, group, actions, onOpen, onTakeOut: member.invited ? onTakeOut : null }).filter((item) => !item.disabled)
+        .map((item) => html`<${Button} key=${item.key} size="sm" variant=${item.danger ? 'danger' : undefined} title=${item.title} onClick=${act(item.run)}>${item.label}<//>`)}
     </div>`}
   </li>`;
 }
@@ -120,7 +134,7 @@ export function withWriters(members, posts, agents) {
 }
 
 // MembersPanel is that at the right of the panes.
-export function MembersPanel({ focusNow, onFocused, onClose, onInvite = null, ...rest }) {
+export function MembersPanel({ focusNow, onFocused, onClose, onInvite = null, onSpawn = null, ...rest }) {
   const [query, setQuery] = useState('');
   const root = useRef(null);
   // Once: the next channel's panel leaves the focus where it is.
@@ -135,7 +149,7 @@ export function MembersPanel({ focusNow, onFocused, onClose, onInvite = null, ..
     if (query) setQuery(''); else onClose();
   };
   return html`<aside ref=${root} class="chat-pane chat-members" aria-label="Members" onKeyDown=${onKeyDown}>
-    <div class="chat-head"><h2 class="chat-title">Members</h2>${onInvite && html`<${Button} size="sm" class="chat-invite" onClick=${onInvite}>＋ Invite<//>`}<${Button} size="sm" class="chat-close" onClick=${onClose} aria-label="Hide the members" title="Hide the members (Esc)">✕<//></div>
+    <div class="chat-head"><h2 class="chat-title">Members</h2>${onInvite && html`<${Button} size="sm" class="chat-invite" onClick=${onInvite}>＋ Invite<//>`}${onSpawn && html`<${Button} size="sm" class="chat-spawn" onClick=${onSpawn} aria-label="Spawn agent into this group" title="Spawn agent: start a new one in this group"><${SpawnIcon} /><//>`}<${Button} size="sm" class="chat-close" onClick=${onClose} aria-label="Hide the members" title="Hide the members (Esc)">✕<//></div>
     <${MembersList} ...${rest} query=${query} setQuery=${setQuery} />
   </aside>`;
 }

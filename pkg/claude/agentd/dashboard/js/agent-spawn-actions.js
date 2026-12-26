@@ -450,9 +450,12 @@ export function createAgentSpawnActions(dependencies = {}) {
       });
     },
 
-    async complete(payload, draft) {
+    // stay leaves the page that is open in front of the new terminal. On a phone a
+    // terminal covers the page, so there it is not opened.
+    async complete(payload, draft, { stay = false } = {}) {
       const label = draft.name || (payload.conv_id ? shortID(payload.conv_id) : 'agent');
-      if (draft.autoFocus && payload.focus_mode === 'browser' && payload.focus_ws) {
+      const covered = stay && globalThis.document?.documentElement?.dataset?.layout === 'phone';
+      if (draft.autoFocus && payload.focus_mode === 'browser' && payload.focus_ws && !covered) {
         const agent = payload.agent_id || payload.conv_id || payload.label || label;
         try {
           const pane = await openTerminalPane({
@@ -462,14 +465,14 @@ export function createAgentSpawnActions(dependencies = {}) {
             hideConv: payload.conv_id || agent,
             agent,
             harness: draft.harness || '',
-          });
+          }, ...(stay ? [{ reveal: false, activate: false }] : []));
           if (pane) notify(`spawned ${label} → ${draft.group} — opened in Terminals tab`);
           else notify(`spawned ${label} → ${draft.group} — terminal pane did not open`, true);
         } catch (cause) {
           notify(`spawned ${label} → ${draft.group} — terminal pane failed: ${cause?.message || cause}`, true);
         }
       } else {
-        notify(`spawned ${label} → ${draft.group}${draft.autoFocus ? ' — opening terminal' : ''}`);
+        notify(`spawned ${label} → ${draft.group}${draft.autoFocus && !covered ? ' — opening terminal' : ''}`);
       }
       celebrateSlop();
       celebrateWizard();
