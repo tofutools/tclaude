@@ -16,12 +16,15 @@ import { canDrag, useListDrag } from './chat-tab-order.js';
 import { foldable, freeRows, SyncButton, treeKey, useGroupTree } from './chat-tab-tree.js';
 import { DisclosureTri } from './disclosure.js';
 import { dashPrefs } from './prefs.js';
-import { alongChannels, cardFor, cardForChannel, CHAT_THREADS, CHAT_WAITING, directChannels, directWith, GROUP_CARD, isDirect, ownChannels, pathOf, unreadOf, waitingText } from './chat-tab-model.js';
+import { alongChannels, cardFor, cardForChannel, CHAT_THREADS, CHAT_WAITING, directChannels, directWith, GROUP_CARD, isDirect, ownChannels, pathOf, quietText, unreadOf, waitingText } from './chat-tab-model.js';
 
 const html = htm.bind(h);
 
 // ForYouCount is the amber number: what waits for the operator, or names them.
 export const ForYouCount = ({ count, text, inTab = false }) => (count > 0 ? html`<span class=${`${inTab ? 'tab-badge ' : ''}ui-badge ui-badge-warn`} title=${text} aria-label=${text}>${count > 99 ? '99+' : count}</span>` : null);
+
+// QuietNews is the small sign at a done thread, instead of the number.
+export const QuietNews = ({ count }) => (count > 0 ? html`<span class="chat-quiet" role="img" title=${quietText(count)} aria-label=${quietText(count)}></span>` : null);
 
 export const channelMark = (channel) => (channel.private ? '🔒' : '#');
 

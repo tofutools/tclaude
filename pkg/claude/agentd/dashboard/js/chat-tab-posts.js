@@ -18,7 +18,7 @@ import { canPropose, Proposed, proposing } from './chat-tab-propose.js';
 import { CodeBlock } from './chat-tab-code.js';
 import { ChatTextarea } from './chat-tab-textarea.js';
 import { MarkdownDocument } from './markdown-document.js';
-import { ForYouCount } from './chat-tab-list.js';
+import { ForYouCount, QuietNews } from './chat-tab-list.js';
 import { StatusDot } from './chat-tab-agents.js';
 import { AbsentOffer } from './chat-tab-absent.js';
 import { FilterContext, FoundAnswer } from './chat-tab-filter.js';
@@ -123,7 +123,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
       ${!post.deleted_at && html`<${Reactions} post=${post} reactions=${writing?.reactions} />`}
       ${onThread && isThread(post.state) && html`<button data-ui-exempt type="button" class="chat-thread-chip" aria-expanded=${threadOpen}
         data-waits=${threadStatus(post.state).kind === 'you' ? 'you' : null} onClick=${() => onThread(post.id)}>
-        <span class="chat-thread-count">${!replies && waitsForYou(post.state) ? 'Answer' : `${replies} ${replies === 1 ? 'reply' : 'replies'}`}</span> <${ForYouCount} count=${named} text=${text} /><${ThreadStatus} thread=${post.state} />
+        <span class="chat-thread-count">${!replies && waitsForYou(post.state) ? 'Answer' : `${replies} ${replies === 1 ? 'reply' : 'replies'}`}</span> <${ForYouCount} count=${named} text=${text} /><${QuietNews} count=${news?.[post.id]?.quiet} /><${ThreadStatus} thread=${post.state} />
       </button>${post.state.done && html` <${FoldButton} post=${post} />`}`}
       ${writing?.absent && !post.deleted_at && html`<${AbsentOffer} post=${post} absent=${writing.absent} />`}
       ${writing?.offline && !post.deleted_at && html`<${StartOffer} post=${post} offline=${writing.offline} />`}
@@ -154,7 +154,7 @@ function Notices({ posts, onThread, writing, news, found }) {
 // two seconds, and there can be thousands of rows. What the agents do reaches the dots
 // past this, by their context.
 const same = (a, b, keys) => keys.every((key) => a[key] === b[key]);
-const newsOf = (news, id) => { const { posts, named } = news?.[id] || {}; return `${posts || 0} ${named || 0}`; };
+const newsOf = (news, id) => { const { named, quiet } = news?.[id] || {}; return `${named || 0} ${quiet || 0}`; };
 const lastOf = (writing, id) => (writing?.last?.post === id ? writing.last.state : '');
 class KeptPost extends Component {
   shouldComponentUpdate(next) {

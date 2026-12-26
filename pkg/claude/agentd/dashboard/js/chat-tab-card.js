@@ -149,7 +149,7 @@ export function groupCardItems({ group, node, actions, moves = [], onMute }) {
 
 export function channelCardItems({ channel, open, snapshot, actions, moves = [], onOpen, onThreads, onManage }) {
   const has = !isDirect(channel) && !!channel.group && !channel.group_deleted;
-  const news = channel.unread?.posts || channel.unread?.named || Object.keys(channel.unread?.threads || {}).length;
+  const news = channel.unread?.posts || channel.unread?.named || Object.keys({ ...channel.unread?.threads, ...channel.unread?.quiet }).length;
   return [[
     !open && { key: 'open', label: 'Open', run: () => onOpen(channel.id) },
     has && { key: 'groups', label: 'Show in Groups', run: () => actions.showGroup(channel.group) },

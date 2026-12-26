@@ -366,8 +366,10 @@ something new in it for the reader:
 - `named`: posts that name or ask them (`@name`, `@channel`, `--ask name`) and
   were not seen yet, and every post in their direct messages. An answer counts as seen
   when its thread was opened, so a question does not get lost by a look at the channel.
-  For the operator, answers in a thread that they began or wrote in count too. When they
-  mark it done that ends, until they write in it again or somebody reopens it.
+  For the operator, answers in a thread that they began or wrote in count too.
+- `quiet`: the operator's threads that are done and have something that they have not seen, by
+  thread. The two numbers and `threads` leave out what is in a done thread. Marking a thread
+  done, or confirming it, reads it for the operator when they do it.
 
 What was written before one joined the group, or was invited to the channel, is not new:
 it can be read, but does not count, unless it names or asks one personally. The operator
@@ -821,8 +823,8 @@ new question is both, and counts once.
 - A channel with something new since you last had it open is bold, also when it is
   an answer in a thread. An amber number counts the new posts for you: those that name
   or ask you, and answers in a thread that you began or wrote in. For an answer it stays
-  until you open its thread. The same in every browser. In a thread that you marked done
-  only what names you counts, and of automatic notices too.
+  until you open its thread. The same in every browser. What is in a thread
+  that is done has no number and makes nothing bold.
 - In the channel, a line **New** is above the first post you had not seen.
   **↑ To the first new post** goes there when it is further up.
 - A thread with new answers for you has the amber number too, on the line
@@ -984,7 +986,9 @@ field, unless you turn on **Formatting while you type, on the phone too** in Con
   not under a filter, where what stands between them may be hidden.
   Click the line to unfold the post, and **Fold** to make it one line
   again; the replies open the thread. What you unfold stays so until you reload the page.
-  New answers that are for you count on the line, and a question in the thread opens it again.
+  Marking it done, or confirming that it is, also marks the whole thread as read, for you and in
+  every browser. What comes after that shows as a small grey dot on the line, until you open the
+  thread; a question in it opens it again, and then it counts as any other.
   A search hit, a day you pick and the first new post unfold the post they lead to. A link
   opens the thread, with the whole post at its top.
 - **I think it's done**, at the top of a thread that somebody else began, asks them to confirm

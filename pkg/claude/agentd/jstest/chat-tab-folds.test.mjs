@@ -16,13 +16,16 @@ async function setup(t, dones) {
   const now = (which) => ({ posts: which.map((done, index) => post(index + 1, done)), older: false, loadingOlder: false, phase: 'ready', newer: false });
   const view = harness.signals.signal(now(dones));
   const writing = { actions: { setDone() {}, remove() {} }, people: [] };
-  const mounted = await harness.mount(harness.html`<${Filtered}><div class="chat-channel-pane"><${PostList} feed=${{ view, loadOlder() {}, loadNewer() {} }} label="x" onThread=${() => {}} writing=${writing} /></div><//>`);
+  const onThread = () => {};
+  const news = harness.signals.signal(null);
+  const List = () => harness.html`<${PostList} news=${news.value} feed=${{ view, loadOlder() {}, loadNewer() {} }} label="x" onThread=${onThread} writing=${writing} />`;
+  const mounted = await harness.mount(harness.html`<${Filtered}><div class="chat-channel-pane"><${List} /></div><//>`);
   const root = mounted.container;
   const act = async (run) => { await harness.act(run); await harness.act(async () => { for (let i = 0; i < 40; i += 1) await Promise.resolve(); }); };
   const button = (n, text) => [...root.querySelectorAll(`article[data-post="po_${n}"] button`)].find((one) => one.textContent.trim() === text);
   // show is what the daemon answers: these posts, of n, with what is different in them.
   const show = (item, posts) => act(() => harness.signals.batch(() => { filter.value = item; view.value = { ...now([]), posts: posts.map(([n, done, more]) => ({ ...post(n, done), ...more })) }; }));
-  return { harness, mounted, root, show, act, button, set: (which) => act(() => { view.value = now(which); }), focused: () => harness.document.activeElement };
+  return { harness, mounted, root, news, show, act, button, set: (which) => act(() => { view.value = now(which); }), focused: () => harness.document.activeElement };
 }
 
 test('a post that is being changed keeps its field when it is done between two done ones', async (t) => {
@@ -76,5 +79,29 @@ test('with done ones hidden, a proposed thread stays until it is done; then the 
   button(2, '✓ Confirm').focus();
   await show('open=1', [[1, false], [3, false]]);
   assert.equal(focused(), root.querySelector('.chat-scroll'));
+  await mounted.unmount();
+});
+
+test('what came in a done thread has a small grey sign and no number', async (t) => {
+  const { harness, root, act, news, set, mounted } = await setup(t, [true, false, true]);
+  const { newsByThread } = await harness.importDashboardModule('js/chat-tab-model.js');
+  const say = (unread) => act(() => { news.value = newsByThread(unread); });
+  await say({ posts: 0, named: 2, threads: { po_2: { named: 2 } }, quiet: { po_1: { named: 1 }, po_3: { named: 2 } } });
+  const sign = (n) => root.querySelector(`article[data-post="po_${n}"] .chat-quiet`);
+  assert.equal(sign(1).getAttribute('title'), '1 new since you last looked, in what is done');
+  assert.equal(root.querySelector('article[data-post="po_1"] .ui-badge-warn'), null);
+  assert.equal(root.querySelector('article[data-post="po_2"] .ui-badge-warn').textContent, '2');
+  assert.equal(sign(2), null);
+  // Unfolded, it is on the thread's button.
+  await act(() => root.querySelector('article[data-post="po_1"] .chat-folded-line').click());
+  assert.ok(root.querySelector('article[data-post="po_1"] .chat-thread-chip .chat-quiet'));
+  await act(() => root.querySelector('article[data-post="po_1"] .chat-fold').click());
+  // A run has one for all, and none when they were seen.
+  await say({ quiet: { po_1: { named: 1 }, po_3: { named: 2 } } });
+  await set([true, true, true]);
+  assert.match(root.querySelector('.chat-done-run .chat-quiet').getAttribute('title'), /^3 new/);
+  assert.equal(root.querySelector('.ui-badge-warn'), null);
+  await say(undefined);
+  assert.equal(root.querySelector('.chat-quiet'), null);
   await mounted.unmount();
 });
