@@ -187,11 +187,11 @@ func TestChatGroupLinks_NeverPrivate(t *testing.T) {
 	h.mustPost(chatEve, "ch:alpha/main", "see #alpha/hush and "+secret.ID)
 	assert.Empty(t, h.links(chatEve, "ch:alpha/main"))
 
-	require.NoError(t, db.SetAgentPermissionOverrideWithScope(chatEve, agentd.PermChatPost, db.PermEffectDeny, `{"group":["alpha"]}`, "test"))
+	require.NoError(t, db.SetAgentPermissionOverride(chatEve, agentd.PermChatPost, db.PermEffectDeny, "test"))
 	assert.Equal(t, http.StatusForbidden, h.post(chatEve, "ch:alpha/main", "x").Code)
 	code, _ := h.history(chatEve, "channel=ch:alpha/main")
 	assert.Equal(t, http.StatusOK, code)
-	require.NoError(t, db.SetAgentPermissionOverrideWithScope(chatEve, agentd.PermChatRead, db.PermEffectDeny, `{"group":["alpha"]}`, "test"))
+	require.NoError(t, db.SetAgentPermissionOverride(chatEve, agentd.PermChatRead, db.PermEffectDeny, "test"))
 	code, _ = h.history(chatEve, "channel=ch:alpha/main")
 	assert.Equal(t, http.StatusNotFound, code)
 	_, err = db.DeleteAgentGroupLink(link)
