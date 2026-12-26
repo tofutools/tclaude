@@ -128,13 +128,13 @@ const factsOf = (channel) => [
 ].filter(Boolean).join(' · ');
 
 // FoundRow leads to a channel, or to a post in it.
-export function FoundRow({ to, what, onOpen, children, class: look = 'chat-hit', ...rest }) {
+export function FoundRow({ to, what, onOpen, before = null, children, class: look = 'chat-hit', ...rest }) {
   const onClick = (event) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button) return;
     event.preventDefault();
     onOpen(what);
   };
-  return html`<li><a class=${look} href=${toPath(to)} onClick=${onClick} ...${rest}>${children}</a></li>`;
+  return html`<li>${before}<a class=${look} href=${toPath(to)} onClick=${onClick} ...${rest}>${children}</a></li>`;
 }
 
 // A hit is a line of text: the marks of its Markdown are left out.

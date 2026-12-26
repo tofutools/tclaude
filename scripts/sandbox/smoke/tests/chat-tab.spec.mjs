@@ -1290,6 +1290,33 @@ test('a thread proposed as done waits for whoever began it: Not yet, then Confir
   await expect(page.locator('.chat-thread-pane .chat-status-done')).toBeVisible();
 });
 
+test('several done threads are confirmed in one go, and one with a new answer is not', async ({ page }) => {
+  needsAgent();
+  await open(page, 'design');
+  const ids = {};
+  for (const bird of ['heron', 'egret', 'curlew']) {
+    ids[bird] = await page.evaluate(async (body) => (await (await fetch('/v1/chat/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ channel: 'ch:webshop/design', body }) })).json()).id, `Please draw the ${bird}.`);
+    await asAgent('PATCH', 'threads', { thread: ids[bird], propose: true, body: `The ${bird} is drawn.` });
+  }
+  await page.goto('/chat/waiting');
+  const row = (bird) => page.locator('.chat-waiting-confirm').filter({ hasText: `Please draw the ${bird}.` });
+  for (const bird of ['heron', 'egret', 'curlew']) await row(bird).locator('.chat-confirm-tick input').check();
+  const all = page.locator('.chat-confirm-all');
+  await expect(all).toHaveText('✓ Confirm 3');
+  await all.click();
+  await page.locator('.chat-confirm-undo').click();
+  await expect(row('heron').getByRole('button', { name: 'Not yet' })).toBeVisible();
+  for (const bird of ['heron', 'egret', 'curlew']) await row(bird).locator('.chat-confirm-tick input').check();
+  await all.click();
+  // It comes while the three wait to be sent.
+  await asAgent('POST', 'posts', { thread: ids.egret, body: 'Wait, a leg is missing.' });
+  await expect(page.locator('.chat-confirm-kept')).toContainText('2 threads confirmed, 1 not', { timeout: 15000 });
+  await expect(row('heron')).toHaveCount(0);
+  await expect(row('curlew')).toHaveCount(0);
+  await row('egret').getByRole('button', { name: '✓ Confirm' }).click();
+  await expect(row('egret')).toHaveCount(0);
+});
+
 test('the threads: open and done, in one channel or all, and rows that stay while one looks', async ({ page }) => {
   await open(page, 'design');
   const say = (body, more) => page.evaluate(async (post) => {
