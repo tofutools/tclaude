@@ -118,6 +118,7 @@ label.chat-choice { flex-direction: row; align-items: baseline; gap: 8px; }
 label.chat-choice > span { display: flex; flex-direction: column; gap: 2px; }
 button.chat-choice:not(.chat-choice-on):hover, label.chat-choice:not(.chat-choice-on):hover { background: var(--ui-bg-hover); }
 button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 1px; }
+.chat-waiting-row:has(.chat-choices) { align-items: flex-start; }
 .chat-choice-label { font-weight: 600; }
 .chat-choice-description { color: var(--ui-muted); font-size: 12.5px; }
 .chat-choice.chat-choice-on { border-color: var(--ui-success-line); background: color-mix(in srgb, var(--ui-success-line) 14%, transparent); }
