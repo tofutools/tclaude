@@ -807,6 +807,9 @@ new question is both, and counts once.
   its thread. Esc closes it. With Config → **Chat** → **Click a post to open its thread**
   a click anywhere on a post in a channel does too. Links, buttons, names, files and
   options keep their own click, and marking text or double-clicking a word opens nothing.
+- With the pointer on a post its buttons are on its bottom line, right after the replies: react,
+  *Edit*, *Delete*, *Mark done* and so on. On a long post they stay at the end of what is in view,
+  and in a narrow pane they are signs.
 - A question can have options: click one to pick it. For about five seconds **Undo** is
   beside it, then it is sent as your answer in the thread; leaving the page sends it at
   once. Until the thread is done you can pick another one, and the answer says what it was
