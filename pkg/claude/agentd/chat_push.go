@@ -103,11 +103,11 @@ func pushChatPost(id string) error {
 		who = chatParticipantName(p.Author)
 	}
 	what, place, link := " named you", "# "+c.Name, "/chat/"+c.ID
-	threads, err := db.ChatThreadsOf([]*db.ChatPost{{ID: p.Thread()}})
+	confirms, err := db.ChatPostConfirmer(p)
 	if err != nil {
 		return err
 	}
-	proposes := threads[p.Thread()].ProposedPost == p.ID
+	proposes := confirms == db.ChatOperator
 	switch {
 	case p.Asks == db.ChatOperator:
 		what = " asks you"

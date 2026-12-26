@@ -152,7 +152,7 @@ func ChatWakesOf(messageID int64) ([]ChatWokenBy, error) {
 }
 
 // ChatThreadParticipants returns who takes part in the thread: who wrote in it,
-// is named in it, or whom it waits for.
+// is named in it, or whom it waits for, also to confirm it.
 func ChatThreadParticipants(root string) ([]string, error) {
 	d, err := Open()
 	if err != nil {
@@ -161,5 +161,6 @@ func ChatThreadParticipants(root string) ([]string, error) {
 	return queryRows(d, func(s rowScanner) (id string, err error) { return id, s.Scan(&id) },
 		`SELECT author FROM chat_posts WHERE (id = ?1 OR root_id = ?1) AND source = ''
 		UNION SELECT n.participant FROM chat_posts p JOIN chat_mentions n ON n.channel_id = p.channel_id AND n.seq = p.seq WHERE p.id = ?1 OR p.root_id = ?1
-		UNION SELECT waits_for FROM chat_threads WHERE root_id = ?1 AND waits_for <> '' ORDER BY 1`, root)
+		UNION SELECT waits_for FROM chat_threads WHERE root_id = ?1 AND waits_for <> ''
+		UNION SELECT proposed_to FROM chat_threads WHERE root_id = ?1 AND proposed_to <> '' ORDER BY 1`, root)
 }

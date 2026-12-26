@@ -1,6 +1,7 @@
 package agentd
 
 import (
+	"fmt"
 	"net/http"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -11,6 +12,11 @@ import (
 // chatProposalText is the post of a proposal without a text of its own: what is proposed
 // shows in the thread, and wakes and counts as any answer does.
 const chatProposalText = "I think this is done."
+
+// chatConfirmWith are the commands for the agent that is to confirm.
+func chatConfirmWith(thread string) string {
+	return fmt.Sprintf("with: tclaude agent chat confirm %s, or say what is missing: tclaude agent chat reopen %s \"…\"", thread, thread)
+}
 
 // chatProposalJSON says who proposes a thread as done, and to whom.
 type chatProposalJSON struct {

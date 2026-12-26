@@ -44,6 +44,21 @@ func CountChatProposals(participant string) (int, error) {
 	return n, err
 }
 
+// ConfirmChatThread closes the thread of a post that is proposed as done. One that is closed
+// already stays so.
+func ConfirmChatThread(postID, by string) (ChatThread, error) {
+	return setChatThreadDone(postID, by, true, true)
+}
+
+// ChatPostConfirmer returns who is to confirm what the post proposes, "" for nobody.
+func ChatPostConfirmer(p *ChatPost) (string, error) {
+	threads, err := ChatThreadsOf([]*ChatPost{{ID: p.Thread()}})
+	if t := threads[p.Thread()]; err == nil && t.ProposedPost == p.ID {
+		return t.ProposedTo, nil
+	}
+	return "", err
+}
+
 // ChatThreadAuthors returns who wrote in the thread, the last one first, without automatic
 // notices.
 func ChatThreadAuthors(root string) ([]string, error) {

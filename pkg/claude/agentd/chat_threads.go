@@ -127,6 +127,8 @@ type chatPostBody struct {
 	// propose has the thread proposed as done, for Ask to confirm if it is given, and reopen
 	// opens it again (handleChatThreadState).
 	propose, reopen bool
+	// confirm closes it with Done only while it is proposed.
+	confirm bool
 }
 
 // handleChatPost adds a post or a reply. The author is the caller, whatever
@@ -294,7 +296,7 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 	}
 	in := db.NewChatPost{ChannelID: c.ID, ReplyTo: body.Thread, Author: by.ID, AuthorName: name, Title: body.title,
 		Body: text, Key: body.Key, Choices: choices, Pick: pick, Mentions: ids, Names: names, Links: links, WaitsFor: ask.ID, AskedAs: body.Ask, Done: body.Done,
-		Reopen: body.reopen, Propose: body.propose, ProposeTo: confirmer.ID,
+		Reopen: body.reopen, Confirm: body.confirm, Propose: body.propose, ProposeTo: confirmer.ID,
 		Files: files.stored, HasFiles: files.any()}
 	sent.channel = c
 	if mail != nil {
@@ -679,18 +681,7 @@ func handleChatThreadState(w http.ResponseWriter, r *http.Request, by chatCaller
 	if !requireChatPost(w, r, by, c) {
 		return
 	}
-	if body.Confirm {
-		threads, err := db.ChatThreadsOf([]*db.ChatPost{{ID: p.Thread()}})
-		if err != nil {
-			writeChatError(w, err)
-			return
-		}
-		if threads[p.Thread()].ProposedTo == "" {
-			writeError(w, http.StatusConflict, "not_proposed", "nobody proposes this thread as done now; to close it all the same: tclaude agent chat done "+p.Thread())
-			return
-		}
-	}
-	post := chatPostBody{Thread: p.ID, Body: body.Body, Key: body.Key, Ask: body.Ask, propose: body.Propose}
+	post := chatPostBody{Thread: p.ID, Body: body.Body, Key: body.Key, Ask: body.Ask, propose: body.Propose, confirm: body.Confirm}
 	if body.Propose {
 		setAuditDetail(r, "proposed as done")
 		if strings.TrimSpace(post.Body) == "" {
@@ -703,7 +694,12 @@ func handleChatThreadState(w http.ResponseWriter, r *http.Request, by chatCaller
 		chatThreadChanged(w, r, by, post)
 		return
 	}
-	t, err := db.SetChatThreadDone(p.ID, by.ID, *body.Done)
+	var t db.ChatThread
+	if body.Confirm {
+		t, err = db.ConfirmChatThread(p.ID, by.ID)
+	} else {
+		t, err = db.SetChatThreadDone(p.ID, by.ID, *body.Done)
+	}
 	if err != nil {
 		writeChatError(w, err)
 		return

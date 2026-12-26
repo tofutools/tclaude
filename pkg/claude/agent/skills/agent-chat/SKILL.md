@@ -214,7 +214,7 @@ A thread that somebody else began, to report or ask for something, you do not cl
 Propose it as done, in one command with what you did, and they confirm:
 
 ```bash
-tclaude agent chat done po_12ab34cd --propose "Fixed in #12: the button is on the left."
+tclaude agent chat done po_56ef78ab --propose "Fixed in #12: the button is on the left."
 ```
 
 When a notice says that you confirm, look whether it is done, then

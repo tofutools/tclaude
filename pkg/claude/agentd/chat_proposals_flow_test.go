@@ -3,6 +3,7 @@ package agentd_test
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -164,6 +165,42 @@ func TestChatPropose_AnAgentAndTheCommands(t *testing.T) {
 	assert.Contains(t, out, "is done")
 	out, _, _ = h.cli("", "threads", "--proposed")
 	assert.True(t, strings.HasPrefix(out, "No threads"), out)
+}
+
+// Scenario: a proposal in a direct message says so too, and has the commands.
+func TestChatPropose_DirectMessage(t *testing.T) {
+	h := newChatFlow(t)
+	asked := h.send(chatAnn, map[string]any{"channel": "dm:bob", "body": "please move the button"})
+	assert.Equal(t, "bob to ann", h.change(chatBob, asked.ID, map[string]any{"propose": true, "body": "moved"}))
+	mail := inboxOf(t, chatAnn)
+	require.NotEmpty(t, mail)
+	out, errs, rc := h.cli(chatAnn, "status")
+	require.Zero(t, rc, errs)
+	assert.Contains(t, out, "you confirm that it is done")
+	out, errs, rc = h.cli(chatAnn, "inbox", "read", strconv.FormatInt(mail[len(mail)-1].ID, 10))
+	require.Zero(t, rc, errs)
+	assert.Contains(t, out, "tclaude agent chat confirm "+asked.ID)
+}
+
+// Scenario: the proposal is gone before the answer to it. Confirming is refused, and what is
+// missing is said without taking the question back that came meanwhile.
+func TestChatPropose_Meanwhile(t *testing.T) {
+	h := newChatFlow(t)
+	first := h.say(chatAnn, "please move the button")
+	h.change(chatBob, first.ID, map[string]any{"propose": true, "body": "moved"})
+	h.send(chatBob, map[string]any{"thread": first.ID, "body": "or left?", "ask": "operator"})
+	for _, body := range []map[string]any{{"done": true, "confirm": true}, {"done": true, "confirm": true, "body": "fine"}} {
+		body["thread"] = first.ID
+		assert.Equal(t, http.StatusConflict, h.call(chatAnn, http.MethodPatch, "/v1/chat/threads", body).Code)
+	}
+	assert.Equal(t, "open", h.change(chatAnn, first.ID, map[string]any{"done": false, "body": "further"}))
+	assert.Equal(t, []string{first.ID}, h.waiting("", ""), "the question stays")
+
+	h.change(chatBob, first.ID, map[string]any{"propose": true})
+	for range 2 {
+		assert.Equal(t, "done", h.change(chatAnn, first.ID, map[string]any{"done": true, "confirm": true, "body": "fine", "key": "k1"}), "a retry gets the same")
+	}
+	assert.Equal(t, "done", h.change(chatAnn, first.ID, map[string]any{"done": true, "confirm": true}))
 }
 
 // Scenario: the operator's phone tells of a proposal like of any answer in their thread.
