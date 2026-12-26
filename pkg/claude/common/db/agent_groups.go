@@ -1092,6 +1092,9 @@ func SetAgentGroupParent(childID int64, parentName string) (*AgentGroup, error) 
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
+	// A muted parent mutes its subgroups in the chat.
+	chatReadChanges.Add(1)
+	chatChanged()
 	return GetAgentGroupByID(childID)
 }
 
