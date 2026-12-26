@@ -42,7 +42,8 @@ import (
 //
 //   - a DENY confers nothing (not "unconstrained"), so denying yourself a
 //     narrowly scoped slug does not buy you the right to re-grant it wide;
-//   - selfScopeShedRefused blocks an agent from revoking its own scoped grant.
+//   - selfScopeShedRefused blocks an agent from revoking its own scoped grant,
+//     and a deny on itself, which may stand where such a grant was.
 //
 // A residual remains by design: a DIFFERENT agent holding permissions.revoke
 // can strip A's scoped grant, after which A is genuinely unheld and the
@@ -386,7 +387,23 @@ func renderConferredScope(scope PermissionScope) string {
 	return "[" + permissionScopeDisplay(scope) + "]"
 }
 
-// selfScopeShedRefused blocks an agent from REVOKING its own scoped grant.
+// targetIsCaller reports whether an agent acts on itself. An override belongs to the agent,
+// and a target is resolved to its newest conversation, while the caller can still be an
+// older one of the same agent.
+func targetIsCaller(callerConvID string, target *resolvedTarget) bool {
+	if callerConvID == "" || target == nil || target.Sentinel {
+		return false
+	}
+	if target.Key == callerConvID {
+		return true
+	}
+	caller, err := db.AgentIDForConv(callerConvID)
+	// One that cannot be told apart from the target counts as it.
+	return err != nil || caller != "" && caller == target.AgentID
+}
+
+// selfScopeShedRefused blocks an agent from REVOKING its own scoped grant, or a
+// deny on itself.
 //
 // Attenuation asks "what is your own scope for this slug", and answers
 // "unconstrained" when the granter holds no scope — the settled reading, since
@@ -401,9 +418,13 @@ func renderConferredScope(scope PermissionScope) string {
 // (which granterScopesForSlug reads as "confers nothing"), and an operator or a
 // manager acting on a DIFFERENT agent is untouched.
 //
+// That deny is not its to take back: it was written over the grant, so that
+// nothing tells any more whether a scope was there, and without it the slug
+// would be unheld.
+//
 // Returns true when the response has been written.
 func selfScopeShedRefused(w http.ResponseWriter, callerConvID string, target *resolvedTarget, slug string) bool {
-	if callerConvID == "" || target == nil || target.Sentinel || target.Key != callerConvID {
+	if !targetIsCaller(callerConvID, target) {
 		return false
 	}
 	rows, err := db.ListAgentPermissionOverrideRowsForConv(callerConvID)
@@ -413,7 +434,16 @@ func selfScopeShedRefused(w http.ResponseWriter, callerConvID string, target *re
 		return true
 	}
 	for _, row := range rows {
-		if row.Slug != slug || row.Effect != db.PermEffectGrant || row.ScopeJSON == "" {
+		if row.Slug != slug {
+			continue
+		}
+		if row.Effect == db.PermEffectDeny {
+			writeError(w, http.StatusForbidden, "scope_not_attenuated", fmt.Sprintf(
+				"permission %q: you may not take back a deny on yourself — it may stand where a grant "+
+					"with a scope was. Ask the operator to take it back", slug))
+			return true
+		}
+		if row.Effect != db.PermEffectGrant || row.ScopeJSON == "" {
 			continue
 		}
 		writeError(w, http.StatusForbidden, "scope_not_attenuated", fmt.Sprintf(
@@ -430,7 +460,7 @@ func selfScopeShedRefused(w http.ResponseWriter, callerConvID string, target *re
 // ownership or membership gives the right without it. attenuation has seen that the new
 // number is no higher.
 func selfNumberShedRefused(w http.ResponseWriter, callerConvID string, target *resolvedTarget, slug string, scope PermissionScope) bool {
-	if callerConvID == "" || target.Sentinel || target.Key != callerConvID {
+	if !targetIsCaller(callerConvID, target) {
 		return false
 	}
 	// Its own grant, else those of its groups, which one of its own takes the place of.

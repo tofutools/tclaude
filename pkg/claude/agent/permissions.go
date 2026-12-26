@@ -562,7 +562,7 @@ func permissionsDenyCmd() *cobra.Command {
 		Use:   "deny",
 		Short: "Deny a permission slug for a specific agent (blocks an otherwise-default slug)",
 		Long: "Write a per-conv DENY override: the agent will not hold the slug even if it is in the global defaults list. " +
-			"Use 'revoke' to clear the deny back to the inherited default. The 'default' target is not valid here — " +
+			"Use 'revoke' to clear the deny back to the inherited default; an agent cannot do that for a deny on itself. The 'default' target is not valid here — " +
 			"to remove a slug for every agent, revoke it from the defaults list instead.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		InitFuncCtx: func(ctx *boa.HookContext, p *permissionsDenyParams, _ *cobra.Command) error {
