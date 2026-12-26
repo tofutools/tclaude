@@ -408,7 +408,7 @@ func (m *chatWakeMessage) nudge(messageID int64) (text string, whole bool) {
 	switch m.why {
 	case db.ChatWakeAsked:
 		head += "; asks you"
-		if one.IsEnded() {
+		if !slices.ContainsFunc(m.posts, func(p db.ChatWokenBy) bool { return p.Why == db.ChatWakeAsked && !p.Post.IsEnded() }) {
 			head += ", and needs no answer any more"
 		}
 	case db.ChatWakeProposed:

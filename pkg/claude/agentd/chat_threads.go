@@ -900,7 +900,7 @@ func handleChatWaiting(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		writeChatError(w, err)
 		return
 	}
-	out, more, err := list(questions, func(t db.ChatThread) string { return t.WaitsFor }, func(t db.ChatThread) (*db.ChatPost, error) { return db.ChatOpenQuestion(t.RootID) })
+	out, more, err := list(questions, func(t db.ChatThread) string { return t.WaitsFor }, db.ChatWaitedQuestion)
 	if err != nil {
 		writeChatError(w, err)
 		return

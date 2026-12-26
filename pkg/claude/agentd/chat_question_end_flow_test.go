@@ -7,6 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/tofutools/tclaude/pkg/claude/agentd"
 )
 
 type chatAskedView struct {
@@ -135,4 +137,102 @@ func TestChatQuestionEnd_WordsAndNewerQuestions(t *testing.T) {
 	require.Equal(t, http.StatusOK, h.endQuestion(chatAnn, newer.ID, map[string]any{"end": true}))
 	assert.Empty(t, h.waiting(chatBob, "?on=me"))
 	assert.Equal(t, http.StatusBadRequest, h.endQuestion("", h.send("", map[string]any{"channel": "ch:alpha", "body": "Hi"}).ID, map[string]any{"end": true}), "it asks nobody")
+}
+
+// Scenario: one thread has two questions to the same person, or one each way. Ending the
+// older one, with a post in the thread, is no answer to the newer one, which goes on waiting.
+func TestChatQuestionEnd_AnotherQuestionOfTheThreadWaits(t *testing.T) {
+	h := newChatFlow(t)
+	waited := func(conv string) string {
+		t.Helper()
+		var out struct {
+			Waiting []struct{ Question *struct{ ID string } }
+		}
+		rec := h.call(conv, http.MethodGet, "/v1/chat/waiting?on=me", nil)
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out), rec.Body.String())
+		require.Len(t, out.Waiting, 1)
+		require.NotNil(t, out.Waiting[0].Question, "the row names the question that waits")
+		return out.Waiting[0].Question.ID
+	}
+
+	// Both ask the operator, who says that the older one is not relevant.
+	older := h.askColour(chatAnn, "operator")
+	newer := h.send(chatAnn, map[string]any{"thread": older.ID, "body": "Which size?", "ask": "operator"})
+	require.Equal(t, http.StatusOK, h.endQuestion("", older.ID, map[string]any{"end": true}))
+	assert.Equal(t, newer.ID, waited(""))
+	view, _ := h.asked("", older.ID, newer.ID)
+	assert.False(t, view.Words, "it is not answered")
+	assert.True(t, view.CanEnd)
+	h.send("", map[string]any{"thread": older.ID, "body": "Large"})
+	assert.Empty(t, h.waiting("", "?on=me"))
+	view, _ = h.asked("", older.ID, newer.ID)
+	assert.True(t, view.Words)
+
+	// The operator asks back, and Ann withdraws her own with a reason.
+	asks := h.askColour(chatAnn, "operator")
+	back := h.send("", map[string]any{"thread": asks.ID, "body": "What is it for?", "ask": "ann"})
+	require.Equal(t, http.StatusOK, h.endQuestion(chatAnn, asks.ID, map[string]any{"end": true, "why": "found it"}))
+	assert.Equal(t, back.ID, waited(chatAnn))
+	view, _ = h.asked("", asks.ID, back.ID)
+	assert.False(t, view.Words)
+	assert.True(t, view.CanEnd)
+}
+
+// Scenario: a newer question is ended or deleted. It holds nothing up: the older one can
+// be picked, waits when it is opened again, and waits for nobody when it is ended.
+func TestChatQuestionEnd_ANewerOneThatIsGone(t *testing.T) {
+	h := newChatFlow(t)
+	end := func(id string, end bool) {
+		t.Helper()
+		require.Equal(t, http.StatusOK, h.endQuestion(chatAnn, id, map[string]any{"end": end}))
+	}
+	q := h.askColour(chatAnn, "operator")
+	second := h.send(chatAnn, map[string]any{"thread": q.ID, "body": "Or this?", "ask": "operator"})
+	assert.False(t, h.choiceThread("", q.ID).First.Choices.CanPick)
+	end(second.ID, true)
+	assert.True(t, h.choiceThread("", q.ID).First.Choices.CanPick)
+	end(q.ID, true)
+	assert.Empty(t, h.waiting("", "?on=me"))
+	end(q.ID, false)
+	assert.Equal(t, []string{q.ID}, h.waiting("", "?on=me"))
+
+	end(q.ID, true)
+	third := h.send(chatAnn, map[string]any{"thread": q.ID, "body": "Or that?", "ask": "operator"})
+	require.Equal(t, http.StatusOK, h.call(chatAnn, http.MethodDelete, "/v1/chat/posts?post="+third.ID, nil).Code)
+	end(q.ID, false)
+	assert.Equal(t, []string{q.ID}, h.waiting("", "?on=me"))
+	end(q.ID, true)
+	assert.Empty(t, h.waiting("", "?on=me"))
+}
+
+// Scenario: "Not relevant" is sent again with its key after the question was opened again.
+// The answer says how it stands now.
+func TestChatQuestionEnd_ARetrySaysHowItStands(t *testing.T) {
+	h := newChatFlow(t)
+	q := h.askColour(chatAnn, "operator")
+	body := map[string]any{"question": q.ID, "end": true, "key": "k1"}
+	require.Contains(t, h.call("", http.MethodPatch, "/v1/chat/questions", body).Body.String(), `"ended":true`)
+	require.Equal(t, http.StatusOK, h.endQuestion(chatAnn, q.ID, map[string]any{"end": false}))
+	assert.Contains(t, h.call("", http.MethodPatch, "/v1/chat/questions", body).Body.String(), `"ended":false`)
+	assert.Equal(t, []string{q.ID}, h.waiting("", "?on=me"))
+}
+
+// Scenario: Ann asks Bob twice while Bob is away, and withdraws the first. Bob is told that
+// no answer is needed only once both are withdrawn.
+func TestChatQuestionEnd_WhatWaitsForAnAgentSaysSo(t *testing.T) {
+	h := newChatFlow(t)
+	q := h.send(chatAnn, map[string]any{"channel": "ch:alpha", "body": "Blue?", "ask": "bob"})
+	second := h.send(chatAnn, map[string]any{"thread": q.ID, "body": "Large?", "ask": "bob"})
+	const over = "needs no answer any more"
+	text := func() string {
+		t.Helper()
+		mail := inboxOf(t, chatBob)
+		require.Len(t, mail, 1)
+		return agentd.MessageNudgeTextForTest(mail[0].ID)
+	}
+	require.Equal(t, http.StatusOK, h.endQuestion(chatAnn, q.ID, map[string]any{"end": true}))
+	assert.Contains(t, text(), "; asks you")
+	assert.NotContains(t, text(), over)
+	require.Equal(t, http.StatusOK, h.endQuestion(chatAnn, second.ID, map[string]any{"end": true}))
+	assert.Contains(t, text(), over)
 }
