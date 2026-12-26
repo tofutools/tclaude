@@ -62,6 +62,9 @@ type chatUnreadJSON struct {
 	Named int `json:"named"`
 	// Threads are where those are that came as an answer.
 	Threads map[string]chatUnreadThreadJSON `json:"threads,omitempty"`
+	// Quiet are the operator's done threads with something that they have not seen: no
+	// number counts it.
+	Quiet map[string]chatUnreadThreadJSON `json:"quiet,omitempty"`
 }
 
 type chatUnreadThreadJSON struct {
@@ -108,18 +111,22 @@ func addChatUnread(by chatCaller, rows []chatChannelJSON) error {
 			u = &db.ChatUnread{}
 		}
 		rows[i].ReadSeq = &u.ReadSeq
-		if u.Posts == 0 && u.Named == 0 {
+		if u.Posts == 0 && u.Named == 0 && len(u.Quiet) == 0 {
 			continue
 		}
-		out := &chatUnreadJSON{Posts: u.Posts, Named: u.Named, Threads: map[string]chatUnreadThreadJSON{}}
-		newest := slices.SortedFunc(maps.Keys(u.Threads), func(a, b string) int { return cmp.Compare(u.Threads[b].LastSeq, u.Threads[a].LastSeq) })
-		for _, id := range newest[:min(len(newest), chatUnreadThreadsMax)] {
-			t := u.Threads[id]
-			out.Threads[id] = chatUnreadThreadJSON{Named: t.Named, ReadSeq: t.ReadSeq, LastSeq: t.LastSeq}
-		}
-		rows[i].Unread = out
+		rows[i].Unread = &chatUnreadJSON{Posts: u.Posts, Named: u.Named, Threads: chatUnreadThreads(u.Threads), Quiet: chatUnreadThreads(u.Quiet)}
 	}
 	return nil
+}
+
+func chatUnreadThreads(threads map[string]db.ChatUnreadThread) map[string]chatUnreadThreadJSON {
+	out := map[string]chatUnreadThreadJSON{}
+	newest := slices.SortedFunc(maps.Keys(threads), func(a, b string) int { return cmp.Compare(threads[b].LastSeq, threads[a].LastSeq) })
+	for _, id := range newest[:min(len(newest), chatUnreadThreadsMax)] {
+		t := threads[id]
+		out[id] = chatUnreadThreadJSON{Named: t.Named, ReadSeq: t.ReadSeq, LastSeq: t.LastSeq}
+	}
+	return out
 }
 
 // chatAlong is chatChannelJSON.Along: how the operator, who is in those places,

@@ -21,7 +21,7 @@ const html = htm.bind(h);
 // channel's agents: people to name (peopleOf), and whom to ask. onSend runs as a
 // post is sent: it is shown, wherever the operator was reading. phone is the field
 // on a phone: Enter starts a line there, and there is a button for the camera.
-export function Composer({ at, place = '', focusNow = false, channel, thread = '', placeholder, people, members, actions, drafts, picks = null, absent = null, offline = null, online = null, version = 0, shown = true, phone = false, about = null, onMembers = null, onSend = () => {} }) {
+export function Composer({ at, place = '', focusNow = false, takeFocus = null, channel, thread = '', placeholder, people, members, actions, drafts, picks = null, absent = null, offline = null, online = null, version = 0, shown = true, phone = false, about = null, onMembers = null, onSend = () => {} }) {
   const draft = drafts.of(at).value;
   const { busy, error, asking } = draft;
   const root = useRef(null);
@@ -42,6 +42,8 @@ export function Composer({ at, place = '', focusNow = false, channel, thread = '
   }, [words]);
   // One that was just started is there to be written in.
   useEffect(() => { if (focusNow) box.current?.focus(); }, []);
+  // So is that of a channel that was opened (chat-tab-focus.js).
+  useEffect(() => { if (takeFocus?.key && takeFocus.may()) box.current?.focusEnd(); }, [takeFocus?.key]);
   // A file can be dropped anywhere on the pane.
   const handlers = useRef(null);
   handlers.current = intake.handlers;

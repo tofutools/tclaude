@@ -46,8 +46,8 @@ direct message counts as asked. Take one thread at a time. What stands under
 `New in your channels` is not for you in particular: read it when you have time, or not at all.
 
 **Read a thread to its end before you answer in it.** Somebody may have answered
-already, or changed the question. If a question to you is settled that way, close the
-thread with `tclaude agent chat done po_…`; that wakes nobody.
+already, or changed the question. If a question to you is settled that way, say so with
+`tclaude agent chat done po_… --propose`, or without `--propose` in a thread of your own.
 
 ## Answer a post that reached you
 
@@ -218,7 +218,8 @@ When you make a board task out of a thread, link them, so that all in it see how
 stands: `tclaude agent taskboard add <group> "title" --thread po_…` for a new one,
 `tclaude agent chat task add po_… tk_…` for one that is there. Do not post its changes too.
 
-A thread that somebody else began, to report or ask for something, you do not mark done yourself.
+**A thread that somebody else began you do not mark done yourself, and never with your answer:**
+nothing in a done thread shows as new to the operator, so that they would miss the answer.
 Propose it as done, in one command with what you did, and they confirm:
 
 ```bash

@@ -8,6 +8,7 @@ import htm from 'htm';
 import { AsyncLoadState } from './async-load-state.js';
 import { Button, Switch } from './ui-components.js';
 import { AgentsContext, agentStatus, StatusDot } from './chat-tab-agents.js';
+import { HarnessLogo } from './chat-tab-runs.js';
 import { JumpField, SearchRow, useJump } from './chat-tab-jump.js';
 import { ArchivedBlock } from './chat-tab-manage.js';
 import { MuteBell, muteText } from './chat-tab-mute.js';
@@ -16,12 +17,15 @@ import { canDrag, useListDrag } from './chat-tab-order.js';
 import { foldable, freeRows, SyncButton, treeKey, useGroupTree } from './chat-tab-tree.js';
 import { DisclosureTri } from './disclosure.js';
 import { dashPrefs } from './prefs.js';
-import { alongChannels, cardFor, cardForChannel, CHAT_THREADS, CHAT_WAITING, directChannels, directWith, GROUP_CARD, isDirect, ownChannels, pathOf, unreadOf, waitingText } from './chat-tab-model.js';
+import { alongChannels, cardFor, cardForChannel, CHAT_THREADS, CHAT_WAITING, directChannels, directWith, GROUP_CARD, isDirect, ownChannels, pathOf, quietText, unreadOf, waitingText } from './chat-tab-model.js';
 
 const html = htm.bind(h);
 
 // ForYouCount is the amber number: what waits for the operator, or names them.
 export const ForYouCount = ({ count, text, inTab = false }) => (count > 0 ? html`<span class=${`${inTab ? 'tab-badge ' : ''}ui-badge ui-badge-warn`} title=${text} aria-label=${text}>${count > 99 ? '99+' : count}</span>` : null);
+
+// QuietNews is the small sign at a done thread, instead of the number.
+export const QuietNews = ({ count }) => (count > 0 ? html`<span class="chat-quiet" role="img" title=${quietText(count)} aria-label=${quietText(count)}></span>` : null);
 
 export const channelMark = (channel) => (channel.private ? '🔒' : '#');
 
@@ -52,6 +56,7 @@ function ChannelRow({ channel, current, online, boxes, hrefOf, onOpen, hint = ''
     ...${tree} aria-current=${current ? 'page' : null} aria-label=${label} title=${[hint && `${channel.name}: ${hint}`, channel.description].filter(Boolean).join(' · ') || null}>
     <${ChannelMark} channel=${channel} online=${online} />
     <span class="chat-channel-name">${channel.name}${hint && html` <small>${hint}</small>`}</span>
+    ${isDirect(channel) && !channel.along && html`<${HarnessLogo} id=${directWith(channel.address)} />`}
     <${MuteBell} mute=${channel.mute} />
     <${MailboxCount} box=${box} limit=${boxes.limit} />
     <${ForYouCount} count=${named} text=${text} />

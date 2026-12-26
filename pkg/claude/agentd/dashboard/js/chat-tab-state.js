@@ -59,6 +59,8 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   const versions = new Map();
   const refs = createRefs({ load: (ids) => api.refs(ids), timers });
   const shown = signal(false);
+  // How many times somebody opened a channel. Closing a thread is none.
+  const opens = signal(0);
   const told = new Map(); // what the daemon was told is read: a channel's number, a thread's newest answer
   const held = new Set(); // the channel or thread with a post marked unread, while it is open
   let here = () => true; // whether the operator is at the page (chat-tab-presence.js)
@@ -123,7 +125,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     const row = list.peek().channels.find((entry) => entry.id === channel);
     const view = threadFeed.peek()?.view.peek();
     if (!thread || !shown.peek() || row?.read_seq === undefined || view?.phase !== 'ready') return;
-    const news = row.unread?.threads?.[thread];
+    const news = row.unread?.threads?.[thread] || row.unread?.quiet?.[thread];
     // In what is muted nothing is counted: the thread itself says then what was read.
     const after = news ? news.read_seq : row.mute || list.peek().mutes?.threads.some((one) => one.thread === thread) ? view.read : undefined;
     const now = after !== undefined ? { after, upTo: row.last_seq } : { after: 0, upTo: 0 };
@@ -254,11 +256,12 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
 
   // show opens a channel, and a thread beside it; or a page in their place. at is a
   // post to open it at, { post, seq }: in the thread, or else in the channel. item is what
-  // a page of kept shows, and again reads that anew.
-  function show({ channel: named = '', thread = '', page: next = '', item = '', again = false, at = null, filter: asked = null }, { correction = false, silent = false } = {}) {
+  // a page of kept shows, and again reads that anew. closing: it only closes the thread.
+  function show({ channel: named = '', thread = '', page: next = '', item = '', again = false, at = null, filter: asked = null, closing = false }, { correction = false, silent = false } = {}) {
     const channel = idOf(named);
     const before = open.peek();
     const same = before.channel === channel && before.thread === thread && page.peek() === next;
+    if (channel && !closing && !(silent && before.channel === channel)) opens.value += 1;
     if (same && channel && asked !== null && asked !== filter.peek()) { setFilter(asked, { silent }); return; }
     if (same && thread && at) {
       // The thread is open already: it goes to that answer.
@@ -300,7 +303,8 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
         threadFresh.value = null;
         threadFeed.peek()?.close();
         // It opens at the first new answer, however many there are after it.
-        const news = list.peek().channels.find((entry) => entry.id === channel)?.unread?.threads?.[thread];
+        const unread = list.peek().channels.find((entry) => entry.id === channel)?.unread;
+        const news = unread?.threads?.[thread] || unread?.quiet?.[thread];
         threadFeed.value = thread ? createFeed((part) => api.thread(thread, part), { at: at?.seq || (news && news.read_seq + 1) }) : null;
       }
     });
@@ -378,6 +382,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     search,
     threads,
     focus,
+    opens,
     via,
     channel: computed(() => list.value.channels.find((entry) => entry.id === open.value.channel) || channelFeed.value?.view.value.channel || null),
     show,
