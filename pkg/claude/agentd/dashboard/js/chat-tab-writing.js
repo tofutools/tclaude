@@ -2,6 +2,7 @@
 // to write in it, the same for the Chat tab and the phone.
 
 import { useEffect, useMemo } from 'preact/hooks';
+import { createPicks } from './chat-tab-choices.js';
 import { createDrafts } from './chat-tab-drafts.js';
 import { directWith, isDirect, peopleOf } from './chat-tab-model.js';
 import { createMailboxes, mailboxText, useMailboxes } from './chat-tab-mailboxes.js';
@@ -15,6 +16,20 @@ export function useChatWriting({ state, snapshot, actions, drafts: own = null, n
   const drafts = useMemo(() => own || createDrafts(), []);
   const offline = useMemo(() => (actions.wakes ? createOffline({ wakes: actions.wakes, start: actions.start }) : null), []);
   const mailboxes = useMemo(() => (actions.mailboxes ? createMailboxes({ mailboxes: actions.mailboxes }) : null), []);
+  const picks = useMemo(() => (actions.pick ? createPicks({ pick: actions.pick, notify: actions.notify }) : null), []);
+  // Whoever leaves the page has picked.
+  useEffect(() => {
+    if (!picks) return undefined;
+    const doc = globalThis.document;
+    const left = () => { if (doc.visibilityState === 'hidden') picks.flush(); };
+    doc.addEventListener('visibilitychange', left);
+    globalThis.addEventListener?.('pagehide', picks.flush);
+    return () => {
+      doc.removeEventListener('visibilitychange', left);
+      globalThis.removeEventListener?.('pagehide', picks.flush);
+      picks.flush();
+    };
+  }, []);
   const agents = snapshot.value?.agents || [];
   const online = new Set(agents.filter((agent) => agent.online).map((agent) => agent.agent_id));
   const channel = state.channel.value;
@@ -30,5 +45,5 @@ export function useChatWriting({ state, snapshot, actions, drafts: own = null, n
   const members = (isDirect(opened) ? [other].filter(Boolean) : groupMembers(snapshot.value, opened?.group))
     .map((member) => ({ ...member, note: mailboxText(boxes.by[member.agent_id], boxes.limit) }));
   useEffect(() => { offline?.seen(online); });
-  return { opened, online, boxes, writing: { actions, drafts, offline, online, shown: state.shown.value, mailbox, limit: boxes.limit, last: mailbox?.last, members, people: peopleOf(members) } };
+  return { opened, online, boxes, writing: { actions, drafts, picks, offline, online, shown: state.shown.value, mailbox, limit: boxes.limit, last: mailbox?.last, members, people: peopleOf(members) } };
 }

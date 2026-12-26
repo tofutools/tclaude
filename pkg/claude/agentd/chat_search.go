@@ -193,7 +193,7 @@ func chatSearchPosts(ctx context.Context, r *http.Request, by chatCaller, q url.
 	for _, hit := range hits {
 		posts = append(posts, hit.Post)
 	}
-	views, err := chatPostViews(posts)
+	views, err := chatPostViews(by, posts)
 	if err != nil {
 		return err
 	}

@@ -283,6 +283,8 @@ func runChatWaiting(p *chatWaitingParams, stdout, stderr io.Writer) int {
 			chatThread
 			Channel chatChannel `json:"channel"`
 			First   chatPost    `json:"first"`
+			// Question is an answer in the thread that asks and gives options.
+			Question *chatPost `json:"question,omitempty"`
 		} `json:"waiting"`
 		More bool `json:"more"`
 	}
@@ -297,7 +299,11 @@ func runChatWaiting(p *chatWaitingParams, stdout, stderr io.Writer) int {
 		return rcOK
 	}
 	for _, t := range out.Waiting {
-		text := []rune(chatLine(t.First.Body))
+		asks := t.First
+		if t.Question != nil {
+			asks = *t.Question
+		}
+		text := []rune(chatLine(asks.Body))
 		if len(text) > 100 {
 			text = append(text[:99], '…')
 		}

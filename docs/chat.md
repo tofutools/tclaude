@@ -310,6 +310,34 @@ A thread is open until somebody marks it done, with `--done` on an answer or wit
 an answer without a question does not. Whoever can post in the channel can do
 both.
 
+### Options to pick from
+
+A question can give two to six options, as `taskboard ask-operator` does:
+
+```bash
+tclaude agent message ch:mobile-ui "Which colour?" --ask operator --option "Blue: as now" --option "Green: better contrast" --recommend 2
+tclaude agent message ch:mobile-ui --thread po_7be0c1d2a3f4 --pick 2
+tclaude agent message ch:mobile-ui --thread po_7be0c1d2a3f4 --pick 2 "But darker than in the picture."
+```
+
+`--option` is `"Label"` or `"Label: description"`: a label has at most 120 bytes, a
+description 300. `--multi` lets several be picked, as in `--pick 1,3`. The options stay as
+they were posted; the question's text can be edited.
+
+Only the one who is asked can pick. A pick is an answer in the thread: its text is the
+label, with the words below it, so it ends the waiting and wakes like any other. An answer
+in words alone is as good. It picks for the thread's newest question; when
+something else was asked since, or the thread is done, it is refused. Until then one can
+pick again: the last pick counts, and its text says `Green (was: Blue)`. When that answer is
+deleted, the one before it counts again. Editing it changes the words and not the pick.
+
+In `POST /v1/chat/posts` these are `options` (`[{"label", "description"}]`), `multi` and
+`recommend`, and `pick` (`[2]`) with `thread`; `question` is the id of the question that
+the sender saw, so that a pick does not land on another. The question then has `choices`
+wherever it is read, with `picked`, `picked_by` and `answer` once something is picked, and
+the answer has `pick`. `asked` is who can pick, and `can_pick` whether that is the reader and
+the question is still open; a channel that is read-only takes no pick all the same.
+
 ## Files
 
 ```bash
@@ -360,6 +388,11 @@ themselves. The tab's badge counts the threads that wait for you.
 
 - A post's **Thread** button, or the line under it that counts the replies, opens
   its thread. Esc closes it.
+- A question can have options: click one to pick it. For about five seconds **Undo** is
+  beside it, then it is sent as your answer in the thread; leaving the page sends it at
+  once. Until the thread is done you can pick another one, and the answer says what it was
+  before. **Something else…** opens the thread's field, for an answer in words. In
+  **Waiting for you** the options are there too.
 - Older posts load as you scroll up. While you read further up, new posts do not
   move the page; **↓ New posts** goes to them.
 - While you are further up, the day you are at is shown at the top. Click it to go to

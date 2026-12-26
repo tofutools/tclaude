@@ -45,6 +45,11 @@ type messageParams struct {
 	Ask    string `long:"ask" optional:"true" help:"With a chat channel: ask an agent of the group, or 'operator'. The thread waits for them until they answer in it."`
 	Done   bool   `long:"done" optional:"true" help:"With --thread: mark the thread done with this answer"`
 
+	Option    []string `long:"option" collection:"array" optional:"true" help:"With --ask: a choice to pick from, \"Label\" or \"Label: description\" (split at the first colon and space; repeat, 2 to 6)"`
+	Multi     bool     `long:"multi" optional:"true" help:"With --option: several can be picked"`
+	Recommend int      `long:"recommend" optional:"true" help:"With --option: the number of the one you recommend, from 1"`
+	Pick      string   `long:"pick" optional:"true" help:"With --thread, when its question asks you and gives options: the number of the one you pick, from 1 (several with commas if it allows that). A text besides is optional"`
+
 	// Cobra's Changed state distinguishes an omitted recipient flag from an
 	// explicitly empty one. Boa binds values into the public fields above;
 	// messageCmd records presence here before runMessage validates them.
@@ -113,7 +118,8 @@ func runMessage(p *messageParams, stdout, stderr io.Writer, stdin io.Reader) int
 		return rcInvalidArg
 	}
 	if !isChatTarget(p.Target) {
-		for flag, set := range map[string]bool{"--key": p.Key != "", "--thread": p.Thread != "", "--ask": p.Ask != "", "--done": p.Done} {
+		for flag, set := range map[string]bool{"--key": p.Key != "", "--thread": p.Thread != "", "--ask": p.Ask != "", "--done": p.Done,
+			"--option": len(p.Option) > 0, "--multi": p.Multi, "--recommend": p.Recommend != 0, "--pick": p.Pick != ""} {
 			if set {
 				fmt.Fprintf(stderr, "Error: %s is only valid with a chat channel (ch:name)\n", flag)
 				return rcInvalidArg
@@ -121,8 +127,8 @@ func runMessage(p *messageParams, stdout, stderr io.Writer, stdin io.Reader) int
 		}
 	}
 	body, status := "", rcOK
-	// A post in the chat can be files alone.
-	filesOnly := isChatTarget(p.Target) && len(p.Attach) > 0 && p.Text == "" && p.Body == "" && !p.Stdin && p.File == ""
+	// A post in the chat can be files or a pick alone.
+	filesOnly := isChatTarget(p.Target) && (len(p.Attach) > 0 || p.Pick != "") && p.Text == "" && p.Body == "" && !p.Stdin && p.File == ""
 	if !filesOnly {
 		body, status = readBody(p, stdin, stderr)
 	}

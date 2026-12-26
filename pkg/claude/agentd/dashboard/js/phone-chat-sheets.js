@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { AgentsContext, agentsById } from './chat-tab-agents.js';
 import { MembersList, useMembers, withWriters } from './chat-tab-members.js';
-import { authorName, canDelete, canEdit, chatLocation, clockTime, isDirect, canWrite, postTitle } from './chat-tab-model.js';
+import { authorName, canDelete, canEdit, chatLocation, clockTime, isDirect, canWrite, postTitle, wordsOf } from './chat-tab-model.js';
 import { postText } from './chat-tab-drafts.js';
 import { channelFacts } from './chat-tab-panes.js';
 import { ChatTextarea } from './chat-tab-textarea.js';
@@ -54,15 +54,15 @@ function PostMenu({ post, entries, close }) {
 }
 
 function EditSheet({ post, people, actions, close }) {
-  const [text, setText] = useState(post.body);
+  const [text, setText] = useState(wordsOf(post));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const box = useRef(null);
   // After the sheet has given the focus to its first button.
   useEffect(() => { box.current?.focus(); }, []);
-  const guard = useDraftGuard(postText(text) !== post.body, busy, () => box.current);
+  const guard = useDraftGuard(postText(text) !== wordsOf(post), busy, () => box.current);
   const save = async () => {
-    if (postText(text) === post.body) { close(); return; }
+    if (postText(text) === wordsOf(post)) { close(); return; }
     setBusy(true);
     setError('');
     try {
@@ -73,7 +73,7 @@ function EditSheet({ post, people, actions, close }) {
       setBusy(false);
     }
   };
-  const empty = !text.trim() && !post.files?.length;
+  const empty = !text.trim() && !post.files?.length && !post.pick;
   return html`<div class="phone-chat-edit">
     <${SheetTitle}>Edit your post<//>
     <${ChatTextarea} id="phone-chat-edit" boxRef=${box} value=${text} onInput=${setText} readOnly=${busy} people=${people} label="The post's text" enterSends=${false} />

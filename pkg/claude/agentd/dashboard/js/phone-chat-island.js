@@ -30,7 +30,7 @@ import { dashPrefs } from './prefs.js';
 const html = htm.bind(h);
 
 // What has a tap of its own inside a post. A miss beside Start opens no thread.
-const CONTROLS = '.chat-offer, a, button, input, textarea, summary, audio, video, [role="dialog"]';
+const CONTROLS = '.chat-offer, .chat-choices, a, button, input, textarea, summary, audio, video, [role="dialog"]';
 
 // Posts holds a pane: a post in it that is touched and held opens its menu
 // (onMenu), and one that is tapped opens its thread (onTap), as in Slack's app.
@@ -122,12 +122,12 @@ function ThreadScreen({ state, channel, feed, writing, active, onAbout }) {
   return html`<${Posts} onMenu=${menu} boxRef=${root}><${ThreadPane} along=${along} feed=${feed} fresh=${state.threadFresh.value} focus=${state.focus.value} onClose=${() => {}} onRetry=${state.retry} writing=${writing} /><//>`;
 }
 
-function WaitingScreen({ state, active }) {
+function WaitingScreen({ state, picks, active }) {
   usePhonePage({
     title: 'Waiting for you', routed: true,
     onBack: () => toParent(chatLocation(CHAT_LIST), () => state.show({ page: CHAT_LIST }, { correction: true })),
   }, active);
-  return html`<${WaitingPane} waiting=${state.waiting.value} onOpen=${(id, post) => state.show({ channel: id, thread: post })} onBack=${state.leave} onRetry=${state.retry} />`;
+  return html`<${WaitingPane} waiting=${state.waiting.value} picks=${picks} onOpen=${(id, post) => state.show({ channel: id, thread: post })} onBack=${state.leave} onRetry=${state.retry} />`;
 }
 
 function SearchScreen({ state, snapshot, finder, active }) {
@@ -173,7 +173,7 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
       onNewDirect=${() => setMaking('direct')} onNewChannel=${() => setMaking('channel')} />
     ${feed ? html`<${ChannelScreen} key=${ownKey(opened) || channel} state=${state} channel=${opened} feed=${feed} snapshot=${snapshot} online=${online} writing=${writing}
         active=${up} covered=${!!thread} onThread=${onThread} onAbout=${about} />`
-      : state.page.value === CHAT_WAITING ? html`<${WaitingScreen} state=${state} active=${up} />`
+      : state.page.value === CHAT_WAITING ? html`<${WaitingScreen} state=${state} picks=${shared.picks} active=${up} />`
       : state.page.value === CHAT_SEARCH ? html`<${SearchScreen} state=${state} snapshot=${snapshot} finder=${finder} active=${up} />`
       : null}
     ${threadFeed && html`<${ThreadScreen} key=${thread} state=${state} channel=${opened} feed=${threadFeed} writing=${{ ...writing, about: inThread.map(({ id }) => id) }} active=${up} onAbout=${about} />`}

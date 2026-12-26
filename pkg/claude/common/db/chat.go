@@ -127,6 +127,10 @@ type ChatPost struct {
 	Source string
 	// Asks is the participant that the post asked, "" for none.
 	Asks string
+	// Choices are the options that it gives whom it asks, Pick is what it picked as
+	// an answer; nil for none.
+	Choices *ChatChoices
+	Pick    *ChatPick
 	// sent is NewChatPost.sent of a post with a key.
 	sent string
 	// Version is the channel's version at the post's last change.
@@ -513,7 +517,10 @@ func setChatThreadTx(tx *sql.Tx, rootID, channelID, by string, to chatThreadChan
 		ON CONFLICT(root_id) DO UPDATE SET state = excluded.state, waits_for = excluded.waits_for,
 			updated_by = excluded.updated_by, updated_at = excluded.updated_at, version = excluded.version`,
 		rootID, channelID, state, to.waitsFor, by, dbTime(now), version)
-	return err
+	if err != nil {
+		return err
+	}
+	return chatChoicesChangedTx(tx, rootID, version)
 }
 
 // SetChatThreadDone marks the thread that a post is in as done, or opens it
@@ -584,6 +591,11 @@ func EditChatPost(id, body string, mentions []string, names map[string]string) (
 		if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM chat_post_files WHERE post_id = ?)`, id).Scan(&files); err != nil {
 			return err
 		}
+		if p.Pick != nil {
+			// What was picked stays; another pick is another answer.
+			p.Pick.Words = p.Pick.WordsOf(body)
+			body = p.Pick.Text()
+		}
 		if err := CheckChatBody(body, files); err != nil {
 			return err
 		}
@@ -627,7 +639,7 @@ func DeleteChatPost(id, by string) (*ChatPost, error) {
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(`UPDATE chat_posts SET body = '', title = '', deleted_at = ?, version = ? WHERE id = ?`, dbTime(now), version, id); err != nil {
+		if _, err := tx.Exec(`UPDATE chat_posts SET body = '', title = '', choices = '', pick = '', deleted_at = ?, version = ? WHERE id = ?`, dbTime(now), version, id); err != nil {
 			return err
 		}
 		if err := forgetChatWakesTx(tx, id); err != nil {
@@ -638,6 +650,11 @@ func DeleteChatPost(id, by string) (*ChatPost, error) {
 		}
 		if _, err := tx.Exec(`DELETE FROM chat_post_files WHERE post_id = ?`, id); err != nil {
 			return err
+		}
+		if p.Asks != "" || p.Pick != nil {
+			if err := chatChoicesChangedTx(tx, p.Thread(), version); err != nil {
+				return err
+			}
 		}
 		if p.Asks != "" {
 			// The thread waits because of its newest question.
@@ -729,14 +746,14 @@ func chatGroupDeletedTx(tx *sql.Tx, groupID int64, name string) error {
 	return err
 }
 
-const chatPostSelect = `SELECT p.id, p.channel_id, p.seq, COALESCE(p.root_id, ''), p.author, p.author_name, p.body, p.title, p.mail, p.source, p.asks, p.sent,
+const chatPostSelect = `SELECT p.id, p.channel_id, p.seq, COALESCE(p.root_id, ''), p.author, p.author_name, p.body, p.title, p.mail, p.source, p.asks, p.choices, p.pick, p.sent,
 	p.version, p.created_at, p.edited_at, p.deleted_at FROM chat_posts p`
 
 func scanChatPost(s rowScanner) (*ChatPost, error) {
 	var p ChatPost
-	var mail string
+	var mail, choices, pick string
 	var created, edited, deleted dbTimestamp
-	if err := s.Scan(&p.ID, &p.ChannelID, &p.Seq, &p.RootID, &p.Author, &p.AuthorName, &p.Body, &p.Title, &mail, &p.Source, &p.Asks, &p.sent,
+	if err := s.Scan(&p.ID, &p.ChannelID, &p.Seq, &p.RootID, &p.Author, &p.AuthorName, &p.Body, &p.Title, &mail, &p.Source, &p.Asks, &choices, &pick, &p.sent,
 		&p.Version, &created, &edited, &deleted); err != nil {
 		return nil, err
 	}
@@ -745,6 +762,17 @@ func scanChatPost(s rowScanner) (*ChatPost, error) {
 		if err := json.Unmarshal([]byte(mail), &p.Mail); err != nil {
 			return nil, err
 		}
+	}
+	if choices != "" {
+		if err := json.Unmarshal([]byte(choices), &p.Choices); err != nil {
+			return nil, err
+		}
+	}
+	if pick != "" {
+		if err := json.Unmarshal([]byte(pick), &p.Pick); err != nil {
+			return nil, err
+		}
+		p.Pick.Words = p.Pick.WordsOf(p.Body)
 	}
 	return &p, nil
 }
@@ -816,6 +844,11 @@ type NewChatPost struct {
 	// AskedAs is WaitsFor as the sender wrote it. With a Key it tells a retry,
 	// which needs no WaitsFor, from another question.
 	AskedAs string
+	// Choices are the options that it gives whom it asks.
+	Choices *ChatChoices
+	// Pick makes it a pick for the thread's question, from ChatPickFor, and Body is
+	// then Pick.Text. A retry has only the Options and the Words.
+	Pick *ChatPick
 	// Done marks the thread done with this reply.
 	Done bool
 	// Files are stored already. The caller removes them if no post is created.
@@ -835,9 +868,19 @@ func (in *NewChatPost) sent(root string) string {
 	if in.Key == "" {
 		return ""
 	}
-	what := fmt.Appendf(nil, "%q %q %q %t", in.Body, root, in.AskedAs, in.Done)
+	body := in.Body
+	if in.Pick != nil {
+		body = in.Pick.Words
+	}
+	what := fmt.Appendf(nil, "%q %q %q %t", body, root, in.AskedAs, in.Done)
 	if in.HasFiles {
 		what = fmt.Append(what, " files")
+	}
+	if in.Choices != nil {
+		what = fmt.Append(what, " choices ", in.Choices.stored())
+	}
+	if in.Pick != nil {
+		what = fmt.Append(what, " pick ", chatPickNumbers(in.Pick.Options))
 	}
 	sum := sha256.Sum256(what)
 	return hex.EncodeToString(sum[:])
@@ -855,8 +898,17 @@ func (in *NewChatPost) check() error {
 		return chatInvalid("a thread that is done waits for nobody")
 	case in.Done && in.ReplyTo == "":
 		return chatInvalid("only a reply can mark its thread done")
+	case in.Choices != nil && in.WaitsFor == "" && in.AskedAs == "":
+		return chatInvalid("options are for whom the post asks, and it asks nobody")
+	case in.Pick != nil && in.ReplyTo == "":
+		return chatInvalid("an option is picked in the thread of its question")
 	}
-	return CheckChatBody(in.Body, in.HasFiles)
+	if in.Choices != nil {
+		if err := in.Choices.tidy(); err != nil {
+			return err
+		}
+	}
+	return CheckChatBody(in.Body, in.HasFiles || in.Pick != nil)
 }
 
 // CheckChatBody refuses what cannot be the text of a post. Only one with files
@@ -911,7 +963,7 @@ func addChatPostTx(tx *sql.Tx, now time.Time, in NewChatPost) (post *ChatPost, c
 				return post, created, ErrChatKeyConflict
 			}
 			// Posts from before the hash was kept.
-			if old.RootID != root || old.Body != in.Body && !changed {
+			if old.sent == "" && (old.RootID != root || old.Body != in.Body && !changed) {
 				return post, created, ErrChatKeyConflict
 			}
 			post = old
@@ -927,13 +979,23 @@ func addChatPostTx(tx *sql.Tx, now time.Time, in NewChatPost) (post *ChatPost, c
 	if c.ReadOnly() {
 		return post, created, ErrChatReadOnly
 	}
+	if in.Pick != nil {
+		// Again: somebody may have asked or picked since it was made.
+		pick, err := chatPickFor(tx, root, in.Author, in.Pick.Question, in.Pick.Options, in.Pick.Words)
+		if err != nil {
+			return post, created, err
+		}
+		if in.Pick.Question == "" || pick.Text() != in.Body {
+			return post, created, ErrChatPickMeanwhile
+		}
+	}
 	if _, err := tx.Exec(`UPDATE chat_channels SET last_seq = last_seq + 1, version = version + 1 WHERE id = ?`, c.ID); err != nil {
 		return post, created, err
 	}
 	id := newChatID("po_")
-	if _, err := tx.Exec(`INSERT INTO chat_posts (id, channel_id, seq, root_id, author, author_name, body, title, mail, source, asks, sent, client_key, version, created_at)
-		VALUES (?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?)`, id, c.ID, c.LastSeq+1, root, in.Author, in.AuthorName,
-		in.Body, in.Title, in.Mail.stored(), in.Source, in.WaitsFor, in.sent(root), in.Key, c.Version+1, dbTime(now)); err != nil {
+	if _, err := tx.Exec(`INSERT INTO chat_posts (id, channel_id, seq, root_id, author, author_name, body, title, mail, source, asks, choices, pick, sent, client_key, version, created_at)
+		VALUES (?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?)`, id, c.ID, c.LastSeq+1, root, in.Author, in.AuthorName,
+		in.Body, in.Title, in.Mail.stored(), in.Source, in.WaitsFor, in.Choices.stored(), in.Pick.stored(), in.sent(root), in.Key, c.Version+1, dbTime(now)); err != nil {
 		return post, created, err
 	}
 	if root != "" {
@@ -941,6 +1003,11 @@ func addChatPostTx(tx *sql.Tx, now time.Time, in NewChatPost) (post *ChatPost, c
 			VALUES (?, ?, 1, ?, ?, ?, ?)
 			ON CONFLICT(root_id) DO UPDATE SET replies = replies + 1, last_seq = excluded.last_seq, version = excluded.version`,
 			root, c.ID, c.LastSeq+1, in.Author, dbTime(now), c.Version+1); err != nil {
+			return post, created, err
+		}
+	}
+	if in.Pick != nil {
+		if err := chatChoicesChangedTx(tx, root, c.Version+1); err != nil {
 			return post, created, err
 		}
 	}
@@ -1078,7 +1145,8 @@ func ChatSeqRange(channelID, rootID string) (first, last int64, err error) {
 // read at, the oldest change first:
 // in a channel its own posts, also when only their thread changed, or with
 // rootID the replies of that thread. next is the version to go on from, and
-// more says that there is another page.
+// more says that there is another page. A page has more than limit posts when its last
+// change touched several.
 func ListChatChanges(c *ChatChannel, rootID string, after int64, limit int) (posts []*ChatPost, next int64, more bool, err error) {
 	if limit <= 0 {
 		return nil, 0, false, chatInvalid("a page needs a limit")
@@ -1087,8 +1155,8 @@ func ListChatChanges(c *ChatChannel, rootID string, after int64, limit int) (pos
 	if err != nil {
 		return nil, 0, false, err
 	}
-	// Each version belongs to one change, so to one post here: a page can end
-	// after any of them.
+	// A change can touch several posts, as a pick does its question, and they all get
+	// its version. A page ends between versions, or the rest would be passed over.
 	changed := `SELECT id, version FROM chat_posts WHERE channel_id = ? AND version > ? AND version <= ? AND root_id IS NULL
 		UNION ALL SELECT root_id, version FROM chat_threads WHERE channel_id = ? AND version > ? AND version <= ?`
 	args := []any{c.ID, after, c.Version, c.ID, after, c.Version}
@@ -1097,19 +1165,18 @@ func ListChatChanges(c *ChatChannel, rootID string, after int64, limit int) (pos
 		args = []any{rootID, after, c.Version}
 	}
 	type change struct {
-		id      string
-		version int64
+		id           string
+		version, all int64
 	}
 	list, err := queryRows(d, func(s rowScanner) (x change, err error) {
-		err = s.Scan(&x.id, &x.version)
+		err = s.Scan(&x.id, &x.version, &x.all)
 		return x, err
-	}, `SELECT id, MAX(version) AS v FROM (`+changed+`) GROUP BY id ORDER BY v LIMIT ?`, append(args, limit+1)...)
+	}, `SELECT id, v, n FROM (SELECT id, v, RANK() OVER (ORDER BY v) AS place, COUNT(*) OVER () AS n
+		FROM (SELECT id, MAX(version) AS v FROM (`+changed+`) GROUP BY id)) WHERE place <= ? ORDER BY v, id`, append(args, limit)...)
 	if err != nil {
 		return nil, 0, false, err
 	}
-	if more = len(list) > limit; more {
-		list = list[:limit]
-	}
+	more = len(list) > 0 && list[0].all > int64(len(list))
 	if next = after; !more {
 		next = max(after, c.Version)
 	}

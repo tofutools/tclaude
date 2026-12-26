@@ -128,7 +128,7 @@ type chatPageFound struct {
 }
 
 // chatFind reads the page that ask describes.
-func chatFind(ask chatAsk, c *db.ChatChannel, rootID string) (out chatPageFound, err error) {
+func chatFind(by chatCaller, ask chatAsk, c *db.ChatChannel, rootID string) (out chatPageFound, err error) {
 	list := func(p db.ChatPostPage) ([]*db.ChatPost, error) {
 		p.Notices = ask.Notices
 		if rootID != "" {
@@ -168,7 +168,7 @@ func chatFind(ask chatAsk, c *db.ChatChannel, rootID string) (out chatPageFound,
 			centre = max(0, len(posts)-1)
 		}
 	}
-	if out.posts, err = chatPostViews(posts); err != nil {
+	if out.posts, err = chatPostViews(by, posts); err != nil {
 		return out, err
 	}
 	n := len(out.posts)
@@ -243,7 +243,7 @@ func chatPageAnswer(w http.ResponseWriter, r *http.Request, by chatCaller, c *db
 			return
 		}
 		out["next_changed_after"], found.more = next, more
-		if found.posts, err = chatPostViews(posts); err != nil {
+		if found.posts, err = chatPostViews(by, posts); err != nil {
 			writeChatError(w, err)
 			return
 		}
@@ -266,7 +266,7 @@ func chatPageAnswer(w http.ResponseWriter, r *http.Request, by chatCaller, c *db
 			ask.maxChars = max(1, ask.maxChars-len([]rune(first.Body)))
 			out["first"] = first
 		}
-		if found, err = chatFind(ask, c, rootID); err != nil {
+		if found, err = chatFind(by, ask, c, rootID); err != nil {
 			writeChatError(w, err)
 			return
 		}
@@ -334,7 +334,7 @@ func chatUnreadOf(by chatCaller, only []string, limit, maxChars int) (out chatUn
 	if err != nil {
 		return out, err
 	}
-	views, err := chatPostViews(posts)
+	views, err := chatPostViews(by, posts)
 	if err != nil {
 		return out, err
 	}

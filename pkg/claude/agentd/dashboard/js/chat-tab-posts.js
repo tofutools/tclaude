@@ -6,8 +6,9 @@
 import { Component, h } from 'preact';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
-import { authorLook, authorName, canDelete, canEdit, clockTime, dayLabel, mentionParts, noticeSources, OPERATOR, postNotes, threadStatus, timeline, unreadOf, waitsForYou } from './chat-tab-model.js';
+import { authorLook, authorName, canDelete, canEdit, clockTime, dayLabel, mentionParts, noticeSources, OPERATOR, postNotes, threadStatus, timeline, unreadOf, waitsForYou, wordsOf } from './chat-tab-model.js';
 import { postText } from './chat-tab-drafts.js';
+import { Choices } from './chat-tab-choices.js';
 import { PostFiles } from './chat-tab-files.js';
 import { ChatTextarea } from './chat-tab-textarea.js';
 import { MarkdownDocument } from './markdown-document.js';
@@ -42,7 +43,8 @@ export function Avatar({ post }) {
 
 // EditPost is a post's text while its author changes it.
 function EditPost({ post, writing, onClose }) {
-  const [text, setText] = useState(post.body);
+  const written = wordsOf(post);
+  const [text, setText] = useState(written);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const root = useRef(null);
@@ -54,8 +56,8 @@ function EditPost({ post, writing, onClose }) {
     onClose();
   };
   const save = async () => {
-    if (busy || (!text.trim() && !post.files?.length)) return;
-    if (postText(text) === post.body) { close(); return; }
+    if (busy || (!text.trim() && !post.files?.length && !post.pick)) return;
+    if (postText(text) === written) { close(); return; }
     setBusy(true);
     setError('');
     try {
@@ -93,6 +95,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
       ${!follows && html`<div class="chat-post-head"><strong class="chat-author">${authorName(post)}</strong> <${StatusDot} id=${post.author} /> ${time}</div>`}
       ${post.deleted_at ? html`<p class="chat-deleted">This post was deleted.</p>` : editing && writing ? html`<${EditPost} post=${post} writing=${writing} onClose=${() => setEditing(false)} />`
         : html`${post.title && html`<div class="chat-post-title">${post.title}</div>`}${post.body && html`<${PostText} post=${post} />`}<${PostFiles} post=${post} />`}
+      ${post.choices && !post.deleted_at && html`<${Choices} post=${post} picks=${writing?.picks} onWords=${() => { if (onThread && !threadOpen) onThread(post.id); }} />`}
       ${!post.deleted_at && postNotes(post) && html`<div class="chat-post-notes">${postNotes(post)}</div>`}
       ${post.edited_at && !post.deleted_at && html`<span class="chat-edited" title=${new Date(post.edited_at).toLocaleString()}>edited</span>`}
       ${writing?.last?.post === post.id && !post.deleted_at && html`<small class="chat-last">${writing.last.state}</small>`}
@@ -165,7 +168,7 @@ function useSteady(onThread, writing) {
   now.current = { onThread, writing };
   const steady = useMemo(() => ({
     onThread: (id) => now.current.onThread?.(id),
-    writing: Object.defineProperties({}, Object.fromEntries(['people', 'actions', 'offline', 'last', 'phone']
+    writing: Object.defineProperties({}, Object.fromEntries(['people', 'actions', 'picks', 'offline', 'last', 'phone']
       .map((key) => [key, { enumerable: true, get: () => now.current.writing?.[key] }]))),
   }), []);
   return { onThread: onThread && steady.onThread, writing: writing && steady.writing };

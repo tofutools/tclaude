@@ -57,6 +57,8 @@
 :root[data-layout="phone"] .phone-chat .chat-text { font-size: 16px; }
 :root[data-layout="phone"] .phone-chat .chat-post { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 :root[data-layout="phone"] .phone-chat .chat-post[data-held] { background: color-mix(in srgb, var(--phone-accent) 16%, transparent); }
+:root[data-layout="phone"] .phone-chat :is(button, label).chat-choice { min-height: 44px; justify-content: center; }
+:root[data-layout="phone"] .phone-chat label.chat-choice { align-items: center; justify-content: flex-start; }
 :root[data-layout="phone"] .phone-chat .chat-thread-chip { min-height: 36px; font-size: 14px; }
 :root[data-layout="phone"] .phone-chat .chat-notices-toggle { min-height: 36px; font-size: 14px; }
 /* A post's own buttons are in its menu. They stay there for a screen reader and

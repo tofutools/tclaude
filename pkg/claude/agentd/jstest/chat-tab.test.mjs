@@ -691,3 +691,125 @@ test('the way to the first new post is asked for once, also when it is not there
   assert.equal(mounted.container.querySelector('.chat-scroll'), list);
   await mounted.unmount();
 });
+
+async function choosing(t, { choices, fail = '' }) {
+  const harness = await createPreactHarness(t);
+  const { Choices, createPicks } = await harness.importDashboardModule('js/chat-tab-choices.js');
+  const sent = [];
+  const due = [];
+  const trouble = { text: fail };
+  const told = [];
+  const picks = createPicks({
+    pick: async (what) => { sent.push(what); if (trouble.text) throw new Error(trouble.text); }, uuid: () => `key-${sent.length}`, notify: (text) => told.push(text),
+    timers: { setTimeout: (run) => { due.push(run); return due.length; }, clearTimeout: (id) => { due[id - 1] = null; } },
+  });
+  const post = harness.signals.signal({ id: 'po_q', version: 5, choices: { options: [{ label: 'Blue', description: 'as now' }, { label: 'Green' }], recommend: 2, can_pick: true, ...choices } });
+  const words = [];
+  const View = () => harness.html`<${Choices} post=${post.value} picks=${picks} onWords=${() => words.push(picks.words.value)} />`;
+  const mounted = await harness.mount(harness.html`<${View} />`);
+  const root = mounted.container;
+  const button = (text) => [...root.querySelectorAll('button')].find((one) => one.textContent.includes(text));
+  const click = (text) => harness.act(() => button(text).click());
+  const later = () => harness.act(async () => { for (const run of due.splice(0)) run?.(); await new Promise((done) => setTimeout(done, 0)); });
+  return { harness, root, picks, post, sent, told, words, trouble, button, click, later, by: () => root.querySelector('.chat-choice-by')?.textContent || '', mounted };
+}
+
+test('a click picks after a moment in which it can be undone, and can be changed', async (t) => {
+  const { harness, root, picks, post, sent, words, button, click, later, by, mounted } = await choosing(t, {});
+  assert.match(button('Green').textContent, /recommended/);
+  await click('Blue');
+  assert.deepEqual([sent.length, by()], [0, 'Blue: sent in a moment']);
+  await click('Undo');
+  await later();
+  assert.deepEqual([sent.length, by(), button('Undo')], [0, '', undefined]);
+  await click('Blue');
+  await click('Green');
+  await later();
+  assert.deepEqual(sent.map(({ thread, question, pick }) => ({ thread, question, pick })), [{ thread: 'po_q', question: 'po_q', pick: [2] }], 'the last one, once');
+  assert.deepEqual([by(), button('Undo'), button('Green').getAttribute('aria-pressed')], ['You picked Green', undefined, 'true']);
+  await harness.act(() => { post.value = { ...post.value, version: 9, choices: { ...post.value.choices, picked: [1], picked_by: 'operator' } }; });
+  assert.equal(by(), 'You picked Blue', 'what the daemon says later counts');
+  await click('Green');
+  await harness.act(() => picks.flush());
+  assert.deepEqual([sent.length, sent[1].pick, sent[1].keepalive], [2, [2], true], 'leaving the page sends it');
+  await later();
+  assert.equal(sent.length, 2);
+  await harness.act(() => { post.value = { ...post.value, version: 12, choices: { ...post.value.choices, picked: [2] } }; });
+  await click('Blue');
+  await click('Green');
+  await later();
+  assert.equal(sent.length, 2, 'back to what counts already is no new pick');
+  await click('Blue');
+  await click('Something else');
+  await later();
+  assert.deepEqual([words, sent.length], [['po_q'], 2], 'words take the place of a pick that still waits');
+  assert.equal(root.querySelectorAll('.chat-choice').length, 2);
+  await mounted.unmount();
+});
+
+test('a pick that fails says so, and the same one is sent again as the same', async (t) => {
+  const { harness, post, told, sent, trouble, click, later, root, by, mounted } = await choosing(t, { fail: 'the thread is done' });
+  await click('Blue');
+  await later();
+  assert.match(root.querySelector('[role=alert]').textContent, /the thread is done/);
+  assert.equal(by(), '');
+  assert.match(told.join(), /“Blue” was not confirmed: the thread is done/, 'also when the question is out of sight');
+  // It had arrived all the same, or something else changed: the daemon's word counts.
+  await harness.act(() => { post.value = { ...post.value, version: 6 }; });
+  assert.equal(root.querySelector('[role=alert]'), null);
+  await harness.act(() => { post.value = { ...post.value, version: 5 }; });
+  trouble.text = '';
+  await click('Blue');
+  await later();
+  assert.deepEqual([sent.length, sent[0].key === sent[1].key, by()], [2, true, 'You picked Blue']);
+  await mounted.unmount();
+});
+
+test('several options are ticked and sent together, and who is not asked only sees them', async (t) => {
+  const many = await choosing(t, { choices: { multi: true } });
+  const boxes = () => [...many.root.querySelectorAll('input[type=checkbox]')];
+  const tick = (at) => many.harness.act(() => { boxes()[at].checked = !boxes()[at].checked; boxes()[at].dispatchEvent(new many.harness.window.Event('change', { bubbles: true })); });
+  assert.ok(many.button('Send').disabled);
+  await tick(1);
+  await tick(0);
+  await many.click('Send');
+  await many.click('Undo');
+  assert.ok(!many.button('Send').disabled, 'the ticks stay');
+  await many.click('Send');
+  await many.later();
+  assert.deepEqual(many.sent[0].pick, [1, 2]);
+  await many.mounted.unmount();
+  const other = await choosing(t, { choices: { can_pick: false, picked: [1], picked_by: 'agt_x' } });
+  assert.equal(other.root.querySelectorAll('button').length, 0);
+  assert.equal(other.by(), 'agt_x picked Blue');
+  await other.mounted.unmount();
+});
+
+test('what waits for the operator is picked from the list, where they can write', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { WaitingPane } = await harness.importDashboardModule('js/chat-tab-waiting.js');
+  const row = (id, channel) => ({ thread: id, updated_at: '2026-06-16T10:00:00Z', waits_for: { id: 'operator', name: 'operator' }, channel: { id: 'ch_1', kind: 'topic', name: 'web', ...channel },
+    first: { id, author: 'agt_a', author_name: 'a', body: id, version: 1, state: { waits_for: { id: 'operator' } }, choices: { options: [{ label: 'Blue' }, { label: 'Green' }], can_pick: true } } });
+  const rows = [row('open', {}), row('left', { along: 'left' }), row('private', { private: true, along: 'private' }), row('two agents', { kind: 'direct', along: 'direct' }), row('archived', { read_only: true })];
+  const picks = { picks: harness.signals.signal({}), words: harness.signals.signal('') };
+  const mounted = await harness.mount(harness.html`<${WaitingPane} waiting=${{ phase: 'ready', rows }} picks=${picks} onOpen=${() => {}} />`);
+  const can = [...mounted.container.querySelectorAll('.chat-waiting-yours')].filter((one) => one.querySelector('button.chat-choice')).map((one) => one.querySelector('.chat-waiting-title').textContent);
+  assert.deepEqual(can, ['open', 'left', 'private']);
+  await mounted.unmount();
+});
+
+test('of an answer that was picked only the words are changed', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { PostRow } = await harness.importDashboardModule('js/chat-tab-posts.js');
+  const saved = [];
+  const post = { id: 'po_a', thread: 'po_q', seq: 2, author: 'operator', body: 'Green (was: Blue)\n\nbut dark', created_at: '2026-06-16T10:00:00Z', pick: { question: 'po_q', options: [2], labels: ['Green'], was: ['Blue'], words: 'but dark' } };
+  const mounted = await harness.mount(harness.html`<${PostRow} post=${post} writing=${{ people: [], actions: { edit: async (its, body) => { saved.push(body); } } }} />`);
+  const button = (text) => [...mounted.container.querySelectorAll('button')].find((one) => one.textContent === text);
+  await harness.act(() => button('Edit').click());
+  const field = mounted.container.querySelector('textarea');
+  assert.equal(field.value, 'but dark');
+  await harness.act(() => { field.value = ''; field.dispatchEvent(new harness.window.Event('input', { bubbles: true })); });
+  await harness.act(() => button('Save').click());
+  assert.deepEqual(saved, ['']);
+  await mounted.unmount();
+});

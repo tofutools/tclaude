@@ -142,6 +142,9 @@ type chatPostJSON struct {
 	// the id "channel" for everybody.
 	Mentions []chatParticipant                  `json:"mentions,omitempty"`
 	Files    []*dashboardHumanMessageAttachment `json:"files,omitempty"`
+	// Choices are on a question that gives options, Pick on an answer that picks.
+	Choices *chatChoicesJSON `json:"choices,omitempty"`
+	Pick    *chatPickJSON    `json:"pick,omitempty"`
 	// State is the thread's that starts at this post, when it has one.
 	State *chatThreadJSON `json:"state,omitempty"`
 }
@@ -157,7 +160,7 @@ func chatMentionViews(mentions []db.ChatMention) []chatParticipant {
 	return out
 }
 
-func chatPostViews(posts []*db.ChatPost) ([]chatPostJSON, error) {
+func chatPostViews(by chatCaller, posts []*db.ChatPost) ([]chatPostJSON, error) {
 	threads, err := db.ChatThreadsOf(posts)
 	if err != nil {
 		return nil, err
@@ -183,6 +186,12 @@ func chatPostViews(posts []*db.ChatPost) ([]chatPostJSON, error) {
 		view.Title, view.Earlier, view.Cut = p.Title, p.Mail.Earlier, p.Mail.Cut
 		for _, id := range p.Mail.AlsoTo {
 			view.AlsoTo = append(view.AlsoTo, chatParticipant{ID: id, Name: chatParticipantName(id)})
+		}
+		if view.Choices, err = chatChoicesView(by, p); err != nil {
+			return nil, err
+		}
+		if p.Pick != nil {
+			view.Pick = &chatPickJSON{ChatPick: *p.Pick, Words: p.Pick.Words}
 		}
 		if t, ok := threads[p.ID]; ok {
 			view.State = new(chatThreadView(t))
@@ -210,6 +219,12 @@ func writeChatError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusConflict, "read_only", err.Error())
 	case errors.Is(err, db.ErrChatNameTaken):
 		writeError(w, http.StatusConflict, "exists", err.Error())
+	case errors.Is(err, db.ErrChatNotAsked):
+		writeError(w, http.StatusForbidden, "auth", err.Error())
+	case errors.Is(err, db.ErrChatChoiceClosed):
+		writeError(w, http.StatusConflict, "choice_closed", err.Error())
+	case errors.Is(err, db.ErrChatPickMeanwhile):
+		writeError(w, http.StatusConflict, "picked_meanwhile", err.Error())
 	case errors.Is(err, db.ErrChatKeyConflict):
 		writeError(w, http.StatusConflict, "key_conflict", err.Error())
 	case errors.Is(err, db.ErrChatChannelNotFound), errors.Is(err, db.ErrChatPostNotFound):

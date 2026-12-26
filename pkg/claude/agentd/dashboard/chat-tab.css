@@ -109,6 +109,23 @@ body.has-chat #tab-chat.active,
 .chat-day-picker { position: relative; display: inline-flex; }
 /* The calendar opens where the field is; the button is what one sees of it. */
 .chat-day-picker input { position: absolute; inset: auto 0 0; width: 100%; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+/* A question's options (chat-tab-choices.js). */
+.chat-choices { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; width: fit-content; max-width: min(520px, 100%); margin: 8px 0 6px; }
+.chat-choice-row { display: flex; align-items: center; gap: 8px; max-width: 100%; }
+.chat-choice { flex: 1 1 auto; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 7px 12px; border: 1px solid var(--chat-line); border-radius: 8px; background: none; color: var(--ui-text); font: inherit; text-align: left; overflow-wrap: anywhere; }
+button.chat-choice, label.chat-choice { cursor: pointer; border-color: var(--ui-focus); }
+label.chat-choice { flex-direction: row; align-items: baseline; gap: 8px; }
+label.chat-choice > span { display: flex; flex-direction: column; gap: 2px; }
+button.chat-choice:not(.chat-choice-on):hover, label.chat-choice:not(.chat-choice-on):hover { background: var(--ui-bg-hover); }
+button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 1px; }
+.chat-waiting-row:has(.chat-choices) { align-items: flex-start; }
+.chat-choice-label { font-weight: 600; }
+.chat-choice-description { color: var(--ui-muted); font-size: 12.5px; }
+.chat-choice.chat-choice-on { border-color: var(--ui-success-line); background: color-mix(in srgb, var(--ui-success-line) 14%, transparent); }
+.chat-choice.chat-choice-off { border-color: var(--chat-line); }
+.chat-choice.chat-choice-off .chat-choice-label { color: var(--ui-muted); font-weight: 400; }
+.chat-choice-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.chat-choice-by { color: var(--ui-muted); }
 .chat-older { padding: 6px 16px; text-align: center; color: var(--ui-muted); font-size: 12.5px; }
 .chat-day { display: flex; align-items: center; gap: 12px; margin: 12px 16px; color: var(--ui-muted); font-size: 12px; }
 .chat-day::before, .chat-day::after { content: ""; flex: 1; border-top: 1px solid var(--chat-line); }
