@@ -1061,6 +1061,12 @@ test('Enter takes the name that is typed whole, once, and the next one sends', a
   await press(harness, box, 'ArrowUp');
   await press(harness, box, 'Enter');
   assert.equal(text.value, '@bobby ');
+  // Two of that name are written by their ids.
+  people.push({ id: 'agt_3', name: 'bob', away: 'Not in this channel' });
+  await type(harness, box, '@bob');
+  await press(harness, box, 'Enter');
+  assert.equal(text.value, '@agt_2 ');
+  people.pop();
   await own.unmount();
   const phone = await harness.mount(harness.html`<${Field} phone />`);
   const field = phone.container.querySelector('textarea');

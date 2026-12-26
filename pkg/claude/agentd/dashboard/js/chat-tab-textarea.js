@@ -27,7 +27,8 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
   const choices = !query || readOnly ? [] : query.sign === '#' ? channelChoices([...names.all.values()], names.group, query.query)
     : mentionChoices(people, query.query, names.lately());
   // Else a name that is typed whole, also when another one comes first.
-  const active = marked ?? Math.max(0, choices.findIndex((choice) => choice.text.slice(1).toLowerCase() === query.query.toLowerCase()));
+  const whole = (textOf) => choices.findIndex((choice) => textOf(choice).toLowerCase() === query.query.toLowerCase());
+  const active = marked ?? [whole(({ text }) => text.slice(1)), whole(({ name }) => name), 0].find((at) => at >= 0);
   // On a phone Enter starts a line then.
   const startsLine = !enterSends && !marked && nameIsWhole(choices, query?.query || '');
   const listId = `${id}-names`;
