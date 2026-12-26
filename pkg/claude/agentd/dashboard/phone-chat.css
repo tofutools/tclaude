@@ -106,3 +106,13 @@
 :root[data-layout="phone"] .chat-search-filters { display: grid; grid-template-columns: 1fr 1fr; }
 :root[data-layout="phone"] .chat-search-filters label { flex-direction: column; align-items: stretch; }
 :root[data-layout="phone"] .chat-search-filters :is(.ui-input, .ui-select) { width: 100%; max-width: none; }
+
+/* Who is in a channel, in its sheet, and the line under the field */
+:root[data-layout="phone"] .phone-chat-about .chat-members-find { width: 100%; min-height: var(--phone-tap); font-size: 16px; }
+:root[data-layout="phone"] .phone-chat-about .chat-members-list { padding: 6px 0 10px; }
+:root[data-layout="phone"] .phone-chat-about .chat-member { contain-intrinsic-size: auto 52px; }
+:root[data-layout="phone"] .phone-chat-about .chat-member-row { min-height: 52px; font-size: 16px; }
+:root[data-layout="phone"] .phone-chat-about .chat-member small { font-size: 13px; }
+:root[data-layout="phone"] .phone-chat-about .chat-member-acts { gap: 8px; }
+:root[data-layout="phone"] .phone-chat-about .chat-member-acts .ui-btn { min-height: var(--phone-tap); font-size: 14px; }
+:root[data-layout="phone"] .phone-chat .chat-below { flex-wrap: wrap; gap: 0 12px; height: auto; min-height: 20px; white-space: normal; }

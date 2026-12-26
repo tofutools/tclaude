@@ -14,14 +14,16 @@ import { MailboxHead } from './chat-tab-mailboxes.js';
 import { StartDirect } from './chat-tab-offline.js';
 import { ChannelPane, ThreadNews, ThreadPane, channelFacts } from './chat-tab-panes.js';
 import { everywhere, SearchPane, searchItem } from './chat-tab-search.js';
+import { AgentsContext, agentsById } from './chat-tab-agents.js';
 import { createFinder } from './chat-tab-jump.js';
+import { useMembers, writersOf } from './chat-tab-members.js';
 import { WaitingPane } from './chat-tab-waiting.js';
 import { useChatWriting } from './chat-tab-writing.js';
 import { toParent } from './nav-back.js';
 import { ChatHome } from './phone-chat-home.js';
 import { keptDrafts } from './phone-chat-model.js';
 import { openChannelSheet, openPostMenu } from './phone-chat-sheets.js';
-import { useHold } from './phone-hold.js';
+import { agentMenuOpener, useHold } from './phone-hold.js';
 import { tabCovered, usePhonePage } from './phone-page.js';
 import { dashPrefs } from './prefs.js';
 
@@ -60,7 +62,7 @@ function AgentLine({ channel, writing, onThread }) {
   </div>`;
 }
 
-function ChannelScreen({ state, channel, feed, snapshot, online, writing, active, covered, onThread, onOpen }) {
+function ChannelScreen({ state, channel, feed, snapshot, online, writing, active, covered, onThread, onAbout }) {
   usePhonePage({
     title: channel ? `${isDirect(channel) ? '' : channel.private ? '🔒 ' : '# '}${channel.name}` : '',
     sub: channel ? channelFacts(channel, snapshot.value) : '',
@@ -73,7 +75,7 @@ function ChannelScreen({ state, channel, feed, snapshot, online, writing, active
     hideNav: true,
     routed: true,
     actions: channel && !isDirect(channel) ? [{ key: 'about', icon: 'ⓘ', label: `About ${channel.name}`,
-      onClick: () => openChannelSheet({ channel, snapshot, members: writing.members, actions: writing.actions, onOpen }) }] : [],
+      onClick: () => onAbout() }] : [],
   }, active && !covered);
   const menu = (id) => {
     const post = feed.view.peek().posts.find((entry) => entry.id === id);
@@ -86,7 +88,7 @@ function ChannelScreen({ state, channel, feed, snapshot, online, writing, active
   <//>`;
 }
 
-function ThreadScreen({ state, channel, feed, writing, active }) {
+function ThreadScreen({ state, channel, feed, writing, active, onAbout }) {
   const { first, phase } = feed.view.value;
   const root = useRef(null);
   // A question to the operator that nobody answered opens with its field ready.
@@ -108,7 +110,10 @@ function ThreadScreen({ state, channel, feed, writing, active }) {
     },
     hideNav: true,
     routed: true,
-    actions: can && first?.state ? [{ key: 'done', icon: done ? 'Reopen' : '✓ Done', label: done ? 'Open the thread again' : 'Mark the thread done', onClick: () => writing.actions.setDone(first.id, !done) }] : [],
+    actions: [
+      ...(can && first?.state ? [{ key: 'done', icon: done ? 'Reopen' : '✓ Done', label: done ? 'Open the thread again' : 'Mark the thread done', onClick: () => writing.actions.setDone(first.id, !done) }] : []),
+      ...(place && !isDirect(place) ? [{ key: 'about', icon: 'ⓘ', label: 'Who is here', onClick: () => onAbout(writersOf([first, ...feed.view.peek().posts])) }] : []),
+    ],
   }, active);
   const menu = (id) => {
     const post = first?.id === id ? first : feed.view.peek().posts.find((entry) => entry.id === id);
@@ -143,7 +148,14 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
   const [making, setMaking] = useState('');
   const under = [CHAT_WAITING, CHAT_SEARCH].includes(state.page.value);
   const { opened, online, boxes, writing: shared } = useChatWriting({ state, snapshot, actions, drafts, nameOf: finder?.nameOf });
-  const writing = { ...shared, phone: true };
+  const agents = useMemo(() => agentsById(snapshot.value), [snapshot.value]);
+  const inChannel = useMembers({ channel: opened, snapshot: snapshot.value, load: actions.members });
+  const threadView = threadFeed?.view.value;
+  const inThread = useMemo(() => (threadView ? writersOf([threadView.first, ...threadView.posts]) : []), [threadView]);
+  const menu = agentMenuOpener();
+  // The line under the field is only read here: who is there opens with ⓘ.
+  const writing = { ...shared, phone: true, actions: { ...actions, ...(menu ? { agentMenu: menu } : {}) }, about: inChannel.map(({ id }) => id) };
+  const about = (those = null) => openChannelSheet({ channel: opened, snapshot, boxes, posts: feed.view.peek().posts, inThread: those, actions: writing.actions, onOpen: open });
   const open = (id) => state.show({ channel: id });
   // What a dialog leads to opens when the dialog has gone: until then it is a step
   // of its own for Back.
@@ -155,19 +167,19 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
   }, [making]);
   const onThread = (post) => state.show({ channel, thread: post });
   const up = !!active.value;
-  return html`<div class="chat-tab phone-chat" data-view=${thread ? 'thread' : channel ? 'channel' : state.page.value === CHAT_WAITING ? 'waiting' : state.page.value === CHAT_SEARCH ? 'search' : 'list'}>
+  return html`<${AgentsContext.Provider} value=${agents}><div class="chat-tab phone-chat" data-view=${thread ? 'thread' : channel ? 'channel' : state.page.value === CHAT_WAITING ? 'waiting' : state.page.value === CHAT_SEARCH ? 'search' : 'list'}>
     <${ChatHome} state=${state} snapshot=${snapshot.value} online=${online} boxes=${boxes} prefs=${prefs} hidden=${!!feed || under} finder=${finder} onSearch=${(q, messages) => state.show({ page: CHAT_SEARCH, search: searchItem({ q, messages }), again: true })} onOpen=${open} onJoin=${actions.join}
       onNewDirect=${() => setMaking('direct')} onNewChannel=${() => setMaking('channel')} />
     ${feed ? html`<${ChannelScreen} key=${ownKey(opened) || channel} state=${state} channel=${opened} feed=${feed} snapshot=${snapshot} online=${online} writing=${writing}
-        active=${up} covered=${!!thread} onThread=${onThread} onOpen=${open} />`
+        active=${up} covered=${!!thread} onThread=${onThread} onAbout=${about} />`
       : state.page.value === CHAT_WAITING ? html`<${WaitingScreen} state=${state} active=${up} />`
       : state.page.value === CHAT_SEARCH ? html`<${SearchScreen} state=${state} snapshot=${snapshot} finder=${finder} active=${up} />`
       : null}
-    ${threadFeed && html`<${ThreadScreen} key=${thread} state=${state} channel=${opened} feed=${threadFeed} writing=${writing} active=${up} />`}
+    ${threadFeed && html`<${ThreadScreen} key=${thread} state=${state} channel=${opened} feed=${threadFeed} writing=${{ ...writing, about: inThread.map(({ id }) => id) }} active=${up} onAbout=${about} />`}
     ${making === 'direct' && html`<${AgentPickerDialog} descriptor=${{ title: 'New direct message' }} snapshot=${snapshot.value} onClose=${() => setMaking('')}
       onChoose=${(agent) => { next.current = directAddress(agent); setMaking(''); }} />`}
     ${making === 'channel' && html`<${NewChannelDialog} snapshot=${snapshot.value} onCreate=${(form) => actions.createChannel(form, (id) => { next.current = id; })} onClose=${() => setMaking('')} />`}
-  </div>`;
+  </div><//>`;
 }
 
 // A phone is always narrow: a thread covers its channel.

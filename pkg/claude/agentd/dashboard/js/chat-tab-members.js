@@ -80,7 +80,7 @@ function Member({ member, group, box, limit, open, onToggle, onOpen, actions }) 
       ${agent && html`<${Button} size="sm" onClick=${act(() => onOpen(directAddress(id)))}>Message<//>`}
       ${agent?.online && html`<${Button} size="sm" onClick=${act(() => actions.terminal(agent, group))}>Terminal<//>`}
       ${agent && !agent.online && !agent.waking && html`<${Button} size="sm" onClick=${act(() => actions.startNow({ id, name }))}>Start<//>`}
-      ${agent && html`<${Button} size="sm" onClick=${act(() => actions.showInGroups(agent, group))}>Show in Groups<//>`}
+      ${agent && html`<${Button} size="sm" onClick=${act(() => (actions.agentMenu ? actions.agentMenu({ agentId: id, name }) : actions.showInGroups(agent, group)))}>${actions.agentMenu ? 'More…' : 'Show in Groups'}<//>`}
       <${Button} size="sm" onClick=${act(() => actions.copyId(id))}>Copy id<//>
     </div>`}
   </li>`;
@@ -91,12 +91,34 @@ export function MembersButton({ writing }) {
   return at ? html`<${Button} size="sm" class="chat-members-button" pressed=${at.open} aria-label=${`Members, ${at.count}`} title=${at.open ? 'Hide the members' : 'Show who is here, and what they do'} onClick=${at.onClick}>👥 ${at.count}<//>` : null;
 }
 
-// MembersPanel shows parts: [{ key, title, members }], the thread's before the
-// channel's. group is the group whose rows "Show in Groups" goes to.
-export function MembersPanel({ parts, group, boxes, focusNow, onFocused, onOpen, onClose, actions }) {
+// MembersList shows parts: [{ key, title, members }], the thread's before the
+// channel's, and a field that finds in them. group is the group whose rows "Show in
+// Groups" goes to; with actions.agentMenu (a phone) the agent's menu is there instead.
+export function MembersList({ parts, group, boxes, query, setQuery, onOpen, actions }) {
   const agents = useContext(AgentsContext);
-  const [query, setQuery] = useState('');
   const [open, setOpen] = useState('');
+  const shown = parts.map((part) => ({ ...part, members: membersShown(part.members, agents, query) }));
+  return html`<${Input} type="search" size="sm" class="chat-members-find" name="chat-members-find" value=${query} placeholder="Find by name or id" aria-label="Find a member by name or id" autocomplete="off"
+      onInput=${(event) => setQuery(event.currentTarget.value)} />
+    <div class="chat-members-list">
+      ${shown.map((part) => html`<div class="chat-members-part" key=${part.key}>
+        ${shown.length > 1 && html`<h3 class="ui-eyebrow">${part.title} <small>${part.members.length}</small></h3>`}
+        <ul>${part.members.map((member) => { const key = `${part.key} ${member.id}`; return html`<${Member} key=${member.id} member=${member} group=${group} box=${boxes.by[member.id]} limit=${boxes.limit}
+          open=${open === key} onToggle=${() => setOpen(open === key ? '' : key)} onOpen=${onOpen} actions=${actions} />`; })}</ul>
+        ${!part.members.length && html`<p class="ui-empty chat-none">${query.trim() ? 'Nobody here goes by that.' : 'No agents here.'}</p>`}
+      </div>`)}
+    </div>`;
+}
+
+// withWriters adds those who wrote in the posts and are gone: they are found by name.
+export function withWriters(members, posts, agents) {
+  const has = new Set(members.map(({ id }) => id));
+  return [...members, ...writersOf(posts || []).filter(({ id }) => !has.has(id) && !agents.has(id))];
+}
+
+// MembersPanel is that at the right of the panes.
+export function MembersPanel({ focusNow, onFocused, onClose, ...rest }) {
+  const [query, setQuery] = useState('');
   const root = useRef(null);
   // Once: the next channel's panel leaves the focus where it is.
   useEffect(() => {
@@ -109,18 +131,8 @@ export function MembersPanel({ parts, group, boxes, focusNow, onFocused, onOpen,
     event.preventDefault();
     if (query) setQuery(''); else onClose();
   };
-  const shown = parts.map((part) => ({ ...part, members: membersShown(part.members, agents, query) }));
   return html`<aside ref=${root} class="chat-pane chat-members" aria-label="Members" onKeyDown=${onKeyDown}>
     <div class="chat-head"><h2 class="chat-title">Members</h2><${Button} size="sm" class="chat-close" onClick=${onClose} aria-label="Hide the members" title="Hide the members (Esc)">✕<//></div>
-    <${Input} type="search" size="sm" class="chat-members-find" name="chat-members-find" value=${query} placeholder="Find by name or id" aria-label="Find a member by name or id" autocomplete="off"
-      onInput=${(event) => setQuery(event.currentTarget.value)} />
-    <div class="chat-members-list">
-      ${shown.map((part) => html`<div class="chat-members-part" key=${part.key}>
-        ${shown.length > 1 && html`<h3 class="ui-eyebrow">${part.title} <small>${part.members.length}</small></h3>`}
-        <ul>${part.members.map((member) => { const key = `${part.key} ${member.id}`; return html`<${Member} key=${member.id} member=${member} group=${group} box=${boxes.by[member.id]} limit=${boxes.limit}
-          open=${open === key} onToggle=${() => setOpen(open === key ? '' : key)} onOpen=${onOpen} actions=${actions} />`; })}</ul>
-        ${!part.members.length && html`<p class="ui-empty chat-none">${query.trim() ? 'Nobody here goes by that.' : 'No agents here.'}</p>`}
-      </div>`)}
-    </div>
+    <${MembersList} ...${rest} query=${query} setQuery=${setQuery} />
   </aside>`;
 }

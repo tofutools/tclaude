@@ -12,7 +12,7 @@ import { NewChannelDialog } from './chat-tab-new.js';
 import { CHAT_SEARCH, CHAT_WAITING, chatLocation, directAddress, isDirect, ownKey, waitingText } from './chat-tab-model.js';
 import { AgentsContext, agentsById } from './chat-tab-agents.js';
 import { createFinder } from './chat-tab-jump.js';
-import { MembersPanel, useMembers, writersOf } from './chat-tab-members.js';
+import { MembersPanel, useMembers, withWriters, writersOf } from './chat-tab-members.js';
 import { ChannelPane, ThreadPane } from './chat-tab-panes.js';
 import { useChatWriting } from './chat-tab-writing.js';
 import { everywhere, SearchPane, searchItem } from './chat-tab-search.js';
@@ -60,10 +60,7 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
   const channelPosts = feed?.view.value.posts;
   const inThread = useMemo(() => (threadView ? writersOf([threadView.first, ...threadView.posts]) : []), [threadView]);
   // Those who wrote here and are gone are found by name, in the panel.
-  const everInChannel = useMemo(() => {
-    const has = new Set(inChannel.map(({ id }) => id));
-    return [...inChannel, ...(channelPosts ? writersOf(channelPosts).filter(({ id }) => !has.has(id) && !agents.has(id)) : [])];
-  }, [inChannel, channelPosts, agents]);
+  const everInChannel = useMemo(() => withWriters(inChannel, channelPosts, agents), [inChannel, channelPosts, agents]);
   // In a direct message the one agent is said at the top: no button there.
   const about = (those, one = false) => ({ about: those.map(({ id }) => id), onMembers: () => showMembers(true), membersButton: !one && { open: !!members, count: those.filter(({ id }) => agents.has(id)).length, onClick: () => showMembers(!members) } });
   const closeThread = () => state.show({ channel });

@@ -209,11 +209,11 @@ body.has-chat #tab-chat.active,
 .chat-read-only { flex: none; margin: 0; padding: 12px 16px; border-top: 1px solid var(--chat-line); color: var(--ui-muted); font-size: 12.5px; }
 
 /* What the agents do: a dot at a name, in the colours of Groups (.state-*) */
-.chat-tab .chat-dot { flex: none; display: inline-block; box-sizing: border-box; width: 9px; height: 9px; border: 0 solid currentColor; border-radius: 50%; background: currentColor; }
-.chat-tab .chat-dot-waits { border-radius: 1px; transform: rotate(45deg) scale(.95); }
-.chat-tab .chat-dot-error { border-radius: 0; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
-.chat-tab .chat-dot-idle { border-width: 1.5px; background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
-.chat-tab .chat-dot-offline { border-width: 1.5px; background: none; color: var(--ui-muted); }
+:is(.chat-tab, .phone-chat-about) .chat-dot { flex: none; display: inline-block; box-sizing: border-box; width: 9px; height: 9px; border: 0 solid currentColor; border-radius: 50%; background: currentColor; }
+:is(.chat-tab, .phone-chat-about) .chat-dot-waits { border-radius: 1px; transform: rotate(45deg) scale(.95); }
+:is(.chat-tab, .phone-chat-about) .chat-dot-error { border-radius: 0; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+:is(.chat-tab, .phone-chat-about) .chat-dot-idle { border-width: 1.5px; background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+:is(.chat-tab, .phone-chat-about) .chat-dot-offline { border-width: 1.5px; background: none; color: var(--ui-muted); }
 .chat-below { display: flex; align-items: center; gap: 12px; height: 20px; margin: 4px 0 -4px; overflow: hidden; white-space: nowrap; font-size: 12.5px; }
 .chat-below > * { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; }
 .chat-read-only ~ .chat-below, .chat-below:has(+ .chat-read-only) { margin: 0 16px; }

@@ -4,7 +4,9 @@
 import { h } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
-import { authorName, canDelete, canEdit, chatLocation, clockTime, directAddress, isDirect, canWrite, postTitle } from './chat-tab-model.js';
+import { AgentsContext, agentsById } from './chat-tab-agents.js';
+import { MembersList, useMembers, withWriters } from './chat-tab-members.js';
+import { authorName, canDelete, canEdit, chatLocation, clockTime, isDirect, canWrite, postTitle } from './chat-tab-model.js';
 import { postText } from './chat-tab-drafts.js';
 import { channelFacts } from './chat-tab-panes.js';
 import { ChatTextarea } from './chat-tab-textarea.js';
@@ -12,7 +14,7 @@ import { writeClipboard } from './insecure-origin.js';
 import { toPath } from './nav-history-core.js';
 import { DiscardAsk, useDraftGuard } from './phone-draft-guard.js';
 import { openPhoneSheet, requestClosePhoneSheet } from './phone-sheet.js';
-import { ButtonRow, SheetHead, SheetTitle } from './phone-ui.js';
+import { ButtonRow, SheetTitle } from './phone-ui.js';
 
 const html = htm.bind(h);
 
@@ -89,21 +91,24 @@ export function openPostMenu({ post, channel, onThread, writing, actions }) {
   openPhoneSheet({ label: 'Post', Body: PostMenu, props: { post, entries: postEntries({ post, channel, onThread, writing, actions, edit }) } });
 }
 
-function ChannelSheet({ channel, snapshot, members, actions, onOpen, close }) {
-  const people = members.filter((member) => member.agent_id && member.title)
-    .sort((a, b) => Number(!!b.online) - Number(!!a.online) || a.title.localeCompare(b.title));
+// ChannelSheet is what a channel is, and who is in it with what they do. posts are the
+// loaded ones, for those who wrote and are gone. inThread are those of the open thread.
+function ChannelSheet({ channel, snapshot, boxes, posts, inThread = null, actions, onOpen, close }) {
+  const agents = agentsById(snapshot.value);
+  const members = withWriters(useMembers({ channel, snapshot: snapshot.value, load: actions.members }), posts, agents);
+  const [query, setQuery] = useState('');
   const act = (run) => () => { close(); void run(channel); };
-  return html`<div class="phone-chat-about">
+  // What a member offers leads away from the sheet.
+  const leading = Object.fromEntries(['terminal', 'agentMenu'].filter((name) => actions[name]).map((name) => [name, (...what) => { close(); return actions[name](...what); }]));
+  const parts = [...(inThread ? [{ key: 'thread', title: 'In this thread', members: inThread }] : []), { key: 'channel', title: 'In the channel', members }];
+  return html`<${AgentsContext.Provider} value=${agents}><div class="phone-chat-about">
     <${SheetTitle}>${channel.name}<//>
     <p class="phone-sheet-meta">${channelFacts(channel, snapshot.value)}</p>
     ${channel.description && html`<p>${channel.description}</p>`}
-    ${!channel.private && people.length > 0 && html`<${SheetHead}>Agents<//>
-      <ul class="phone-menu">${people.map((member) => html`<li key=${member.agent_id}><button data-ui-exempt type="button" class="phone-menu-item" onClick=${() => { close(); onOpen(directAddress(member.agent_id)); }}>
-        <span class=${`chat-channel-mark ${member.online ? 'online' : 'offline'}`} aria-hidden="true">${member.online ? '●' : '○'}</span>
-        <span class="phone-menu-label">${member.title}</span><span class="phone-menu-end phone-menu-note">${member.online ? 'online' : 'offline'}</span></button></li>`)}</ul>`}
+    <${MembersList} parts=${parts} group=${channel.group || ''} boxes=${boxes} query=${query} setQuery=${setQuery} actions=${{ ...actions, ...leading }} onOpen=${(id) => { close(); onOpen(id); }} />
     ${canWrite(channel) && html`<${ButtonRow} buttons=${[{ key: 'leave', label: 'Leave the channel', tone: 'no', onClick: act(actions.leave) }]} />`}
     ${channel.along && !channel.read_only && channel.along !== 'direct' && html`<${ButtonRow} buttons=${[{ key: 'join', label: 'Join', tone: 'pri', onClick: act(actions.join) }]} />`}
-  </div>`;
+  </div><//>`;
 }
 
 export function openChannelSheet(props) {

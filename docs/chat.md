@@ -419,8 +419,11 @@ channel and to the list, and the phone's Back goes where you came from.
 - A direct message with an agent that is offline has **Start** at its top. How
   much waits for an agent is there too, and beside it in the list; tap it for the
   details.
-- **ⓘ** shows who is in a channel. Tap an agent to write to it, or leave the
-  channel there.
+- What the agents do is shown by the same signs as on the desktop, at their names and in
+  the line under the field.
+- **ⓘ**, at the top of a channel or thread, shows who is there and what they do, with a
+  field that finds them. Tap an agent to write to it, open its terminal, start it, or, with
+  **More…**, for its whole menu. You leave the channel there too.
 
 ### On your phone, with the app closed
 
