@@ -420,8 +420,12 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     else noteLine();
   }, [posts, fresh]);
   useLayoutEffect(() => (onThread ? openRunFor(openThread) : undefined), [openThread]);
-  // Opened from elsewhere, or behind a filter: a thread's post is out of view then.
+  // Opened from elsewhere, or behind a filter: a thread's post is out of view then. This is
+  // for the opening only: when a page with it is loaded later, somebody is reading there.
+  const cameTo = useRef('');
   useLayoutEffect(() => {
+    if (cameTo.current === openThread || (openThread && !isThere && !open)) return;
+    cameTo.current = openThread;
     const box = boxRef.current;
     if (!isThere || !onThread || focus || !box?.clientHeight) return;
     const view = box.getBoundingClientRect();
@@ -433,7 +437,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     atDay.current = false;
     place.current.atEnd = false;
     keep();
-  }, [openThread, isThere]);
+  }, [openThread, isThere, !!open]);
   const toLineShows = hidden || lineAbove;
   // Text is laid out and pictures arrive after the row is there.
   useLayoutEffect(() => {
