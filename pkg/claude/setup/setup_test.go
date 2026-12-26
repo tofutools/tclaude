@@ -22,6 +22,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/wsl"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
+	"github.com/tofutools/tclaude/pkg/testutil"
 )
 
 // captureStdout redirects os.Stdout for the duration of fn and returns
@@ -575,19 +576,10 @@ func TestInstallHooksForHarness_AutoAddedCodexDoesNotGrantTrust(t *testing.T) {
 	assert.Contains(t, out, "installed but not trusted")
 }
 
-// findRepoRoot returns the repository root, derived from this test
-// file's own location (pkg/claude/setup/setup_test.go).
-func findRepoRoot(t *testing.T) string {
-	t.Helper()
-	_, thisFile, _, ok := runtime.Caller(0)
-	require.True(t, ok, "runtime.Caller failed")
-	return filepath.Join(filepath.Dir(thisFile), "..", "..", "..")
-}
-
 // The doc the advisory points operators to must actually exist in the
 // repo — this guards against the const drifting from the file.
 func TestSandboxHardeningDocExists(t *testing.T) {
-	docPath := filepath.Join(findRepoRoot(t), filepath.FromSlash(sandboxHardeningDocPath))
+	docPath := filepath.Join(testutil.ModuleRoot(t), filepath.FromSlash(sandboxHardeningDocPath))
 	assert.FileExistsf(t, docPath, "advisory points at %s; expected it at %s",
 		sandboxHardeningDocPath, docPath)
 }
@@ -596,7 +588,7 @@ func TestSandboxHardeningDocExists(t *testing.T) {
 // the setup advisory's const points at. Catches a rename that updates
 // the const and the file but leaves a markdown cross-reference dangling.
 func TestSandboxDocCrossReferencesConsistent(t *testing.T) {
-	root := findRepoRoot(t)
+	root := testutil.ModuleRoot(t)
 	base := filepath.Base(sandboxHardeningDocPath) // sandboxing.md
 	for _, ref := range []string{
 		filepath.Join("docs", "index.md"),

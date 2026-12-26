@@ -1,10 +1,9 @@
 package copilotfixture
 
 import (
+	"embed"
 	"encoding/json"
-	"os"
-	"path/filepath"
-	"runtime"
+	"path"
 	"strings"
 	"testing"
 )
@@ -103,6 +102,12 @@ func (c HookCapture) FindAll(event string) []json.RawMessage {
 	return out
 }
 
+// hookCaptures holds the committed captures. They are embedded because tests in
+// other packages load them too, and those run in their own directories.
+//
+//go:embed testdata/*/hooks
+var hookCaptures embed.FS
+
 // LoadHookCapture reads a committed scenario: its order manifest plus every
 // payload it names.
 //
@@ -111,8 +116,8 @@ func (c HookCapture) FindAll(event string) []json.RawMessage {
 // recorded bytes, not against a copy someone re-typed into a Go literal.
 func LoadHookCapture(t *testing.T, scenario string) HookCapture {
 	t.Helper()
-	dir := HookCaptureDir()
-	manifest, err := os.ReadFile(filepath.Join(dir, scenario+".order.json"))
+	dir := path.Join("testdata", PinnedCLIVersion, "hooks")
+	manifest, err := hookCaptures.ReadFile(path.Join(dir, scenario+".order.json"))
 	if err != nil {
 		t.Fatalf("copilotfixture: reading hook order manifest for %q: %v", scenario, err)
 	}
@@ -121,7 +126,7 @@ func LoadHookCapture(t *testing.T, scenario string) HookCapture {
 		t.Fatalf("copilotfixture: parsing hook order manifest for %q: %v", scenario, err)
 	}
 	for i := range events {
-		payload, err := os.ReadFile(filepath.Join(dir, events[i].File))
+		payload, err := hookCaptures.ReadFile(path.Join(dir, events[i].File))
 		if err != nil {
 			t.Fatalf("copilotfixture: reading hook capture %s: %v", events[i].File, err)
 		}
@@ -134,24 +139,6 @@ func LoadHookCapture(t *testing.T, scenario string) HookCapture {
 		t.Fatalf("copilotfixture: hook scenario %q recorded no events", scenario)
 	}
 	return HookCapture{Scenario: scenario, Events: events}
-}
-
-// HookCaptureDir locates the committed captures relative to this source file,
-// so a test in another package can load them without knowing the tree layout
-// or depending on its own working directory.
-func HookCaptureDir() string {
-	return filepath.Join(packageDir(), "testdata", PinnedCLIVersion, "hooks")
-}
-
-// packageDir resolves this package's source directory. runtime.Caller is the
-// only way to do that which survives being called from another package's test
-// binary, whose working directory is that package's own directory.
-func packageDir() string {
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		return "."
-	}
-	return filepath.Dir(file)
 }
 
 // HookPayloadFor returns a recorded payload with the placeholder session id

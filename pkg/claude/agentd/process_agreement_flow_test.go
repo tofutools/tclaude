@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -15,6 +14,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/testharness"
+	"github.com/tofutools/tclaude/pkg/testutil"
 )
 
 // tk_e46af423: an agreement gate is a decision several deciders take
@@ -185,8 +185,7 @@ func gateContext(t *testing.T, f *testharness.Flow, runID string) (map[string]in
 // waysOfWorking is docs/examples/ways-of-working.yaml, the 8-step template.
 func waysOfWorking(t *testing.T) *model.Template {
 	t.Helper()
-	_, file, _, _ := runtime.Caller(0)
-	data, err := os.ReadFile(filepath.Join(filepath.Dir(file), "..", "..", "..", "docs", "examples", "ways-of-working.yaml"))
+	data, err := os.ReadFile(filepath.Join(testutil.ModuleRoot(t), "docs", "examples", "ways-of-working.yaml"))
 	require.NoError(t, err)
 	parsed, err := model.Parse(data)
 	require.NoError(t, err)

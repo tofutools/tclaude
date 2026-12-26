@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/common/agentipc"
 	"github.com/tofutools/tclaude/pkg/claude/common/agentipc/agentipctest"
+	"github.com/tofutools/tclaude/pkg/testutil"
 )
 
 // decodeTree decodes a JSON object string into the generic tree shape
@@ -294,7 +295,7 @@ func TestMergeHardening_TypeConflict_ScalarSlot(t *testing.T) {
 // The in-code spec must stay a faithful copy of the recommended config
 // block in docs/sandboxing.md — the doc is the source of truth.
 func TestSandboxHardeningSpec_MatchesDoc(t *testing.T) {
-	docPath := filepath.Join(findRepoRoot(t), filepath.FromSlash(sandboxHardeningDocPath))
+	docPath := filepath.Join(testutil.ModuleRoot(t), filepath.FromSlash(sandboxHardeningDocPath))
 	body, err := os.ReadFile(docPath)
 	require.NoError(t, err)
 
