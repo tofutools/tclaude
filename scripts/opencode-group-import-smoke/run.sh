@@ -336,6 +336,9 @@ jq -n --arg entry "file://$ROOT/entry-project.js" '{plugin: [$entry]}' >"$DST_CW
 # directory, and a run that loads plugins waits for that without a time limit, also
 # for the lock of a server that was killed during an install. The planted plugins do
 # not need the package, so it is there already as far as OpenCode can tell.
+# This fits OpenCode 1.18.6 (Npm.install in packages/core/src/npm.ts): it installs
+# nothing when node_modules exists and package-lock.json names the package. A newer
+# version may look at something else; the check after the run then says so.
 CONFIG_DIRS=("$AGENT_CONFIG" "$DST_CWD/.opencode")
 for dir in "${CONFIG_DIRS[@]}"; do
 	rm -rf "$dir/node_modules"
@@ -383,7 +386,7 @@ for marker in config-dir project-dir config-entry project-entry; do
 	[[ -e $MARKERS/$marker ]] || die "the planted $marker plugin did not run without the hardening"
 done
 for dir in "${CONFIG_DIRS[@]}"; do
-	[[ -z $(ls -A "$dir/node_modules") ]] || die "OpenCode installed npm packages into $dir: this script must not depend on the registry"
+	[[ -z $(ls -A "$dir/node_modules") ]] || die "OpenCode $(opencode --version) installed npm packages into $dir, although the folder was prepared as OpenCode 1.18.6 expects an installed one: see how it decides now (Npm.install), and prepare CONFIG_DIRS for that"
 done
 # --pure stops the plugins and not this, so its control is a run with --pure.
 private_opencode session list --format json >/dev/null
