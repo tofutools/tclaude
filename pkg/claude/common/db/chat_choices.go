@@ -187,21 +187,43 @@ func ChatOpenQuestion(root string) (*ChatPost, error) {
 	return chatOpenQuestion(d, root)
 }
 
-// chatOpenQuestion returns the newest question of the thread when it has options and
-// the thread is not done, or nil.
+// ChatWaitedQuestion returns the question that the thread waits for, with options or without, or nil.
+func ChatWaitedQuestion(t ChatThread) (*ChatPost, error) {
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	asked, err := chatNewestQuestion(d, t.RootID)
+	if err != nil || asked == nil || asked.Asks != t.WaitsFor {
+		return nil, err
+	}
+	return asked, nil
+}
+
+// chatOpenQuestion is chatNewestQuestion when that has options, or nil.
 func chatOpenQuestion(q taskTx, root string) (*ChatPost, error) {
+	asked, err := chatNewestQuestion(q, root)
+	if err != nil || asked == nil || asked.Choices == nil {
+		return nil, err
+	}
+	return asked, nil
+}
+
+// chatNewestQuestion returns the thread's newest question that is not ended, or nil when
+// there is none or the thread is done.
+func chatNewestQuestion(q taskTx, root string) (*ChatPost, error) {
 	var done bool
 	if err := q.QueryRow(`SELECT EXISTS(SELECT 1 FROM chat_threads WHERE root_id = ? AND state = 'done')`, root).Scan(&done); err != nil || done {
 		return nil, err
 	}
-	asked, err := scanChatPost(q.QueryRow(chatPostSelect+` WHERE p.root_id = ? AND p.asks <> '' AND p.deleted_at IS NULL ORDER BY p.seq DESC LIMIT 1`, root))
+	asked, err := scanChatPost(q.QueryRow(chatPostSelect+` WHERE p.root_id = ? AND `+chatLiveQuestion("p")+` ORDER BY p.seq DESC LIMIT 1`, root))
 	if errors.Is(err, sql.ErrNoRows) {
 		asked, err = getChatPost(q, root)
 	}
 	if err != nil {
 		return nil, err
 	}
-	if asked.Choices == nil || !asked.DeletedAt.IsZero() || asked.IsEnded() {
+	if asked.Asks == "" || !asked.DeletedAt.IsZero() || asked.IsEnded() {
 		return nil, nil
 	}
 	return asked, nil

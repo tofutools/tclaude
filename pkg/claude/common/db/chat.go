@@ -1241,6 +1241,9 @@ func addChatPostTx(tx *sql.Tx, now time.Time, in NewChatPost) (post *ChatPost, c
 		if err := endChatQuestionTx(tx, in.Ends, in.Author, in.EndWhy, c.Version+1, now); err != nil {
 			return post, created, err
 		}
+		// It answers that question alone: another one of the thread goes on waiting.
+		_, err := tx.Exec(`UPDATE chat_posts SET ended = ? WHERE id = ?`, (&ChatQuestionEnd{Ends: true}).stored(), id)
+		return post, created, err
 	}
 	if in.Propose {
 		return post, created, proposeChatThreadTx(tx, post, in.ProposeTo, c.Version+1, now)

@@ -48,14 +48,16 @@ type ChatPost struct {
 	Author     string `json:"author"`
 	AuthorName string `json:"author_name,omitempty"`
 	// Title is the subject of an answer by `agent reply --subject`.
-	Title    string          `json:"title,omitempty"`
-	Body     string          `json:"body"`
-	Source   string          `json:"source,omitempty"`
-	Asks     string          `json:"asks,omitempty"`
-	Choices  json.RawMessage `json:"choices,omitempty"`
-	Pick     json.RawMessage `json:"pick,omitempty"`
-	Ended    *ChatEnded      `json:"ended,omitempty"`
-	Mentions []ChatMention   `json:"mentions,omitempty"`
+	Title   string          `json:"title,omitempty"`
+	Body    string          `json:"body"`
+	Source  string          `json:"source,omitempty"`
+	Asks    string          `json:"asks,omitempty"`
+	Choices json.RawMessage `json:"choices,omitempty"`
+	Pick    json.RawMessage `json:"pick,omitempty"`
+	Ended   *ChatEnded      `json:"ended,omitempty"`
+	// Ends: the post ended a question, and is no answer to another one.
+	Ends     bool          `json:"ends,omitempty"`
+	Mentions []ChatMention `json:"mentions,omitempty"`
 	// Links are the channels that the text names, only those that are in the file.
 	Links []ChatLink `json:"links,omitempty"`
 	// Files are those that it had, which are not in the file.

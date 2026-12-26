@@ -90,6 +90,7 @@ func collectChatPosts(d *sql.DB, channelID string) (out []groupexport.ChatPost, 
 		if p.IsEnded() {
 			post.Ended = &groupexport.ChatEnded{By: p.Ended.By, Why: p.Ended.Why, At: p.Ended.At}
 		}
+		post.Ends = p.Ended != nil && p.Ended.Ends
 		out = append(out, post)
 	}
 	// What is of a post that came in between is left out with it.
@@ -520,6 +521,8 @@ func (in *chatImport) post(channelID string, seq int, p groupexport.ChatPost) er
 		}
 		if p.Ended != nil {
 			ended = &ChatQuestionEnd{By: in.ids[p.Ended.By], Why: in.text(p.Ended.Why), At: p.Ended.At}
+		} else if p.Ends {
+			ended = &ChatQuestionEnd{Ends: true}
 		}
 		body = chatWithoutFiles(body, p.Files)
 	}

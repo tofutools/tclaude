@@ -293,7 +293,7 @@ func writeChatError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusForbidden, "auth", err.Error())
 	case errors.Is(err, db.ErrChatNotYourQuestion):
 		writeError(w, http.StatusForbidden, "auth", err.Error())
-	case errors.Is(err, db.ErrChatQuestionPicked):
+	case errors.Is(err, db.ErrChatQuestionPicked), errors.Is(err, db.ErrChatQuestionEnded):
 		writeError(w, http.StatusConflict, "answered", err.Error())
 	case errors.Is(err, db.ErrChatChoiceClosed):
 		writeError(w, http.StatusConflict, "choice_closed", err.Error())
