@@ -23,6 +23,7 @@ import { everywhere, SearchPane, searchItem } from './chat-tab-search.js';
 import { ThreadsPane } from './chat-tab-threads.js';
 import { WaitingPane } from './chat-tab-waiting.js';
 import { AgentPickerDialog } from './agent-picker.js';
+import { useFolds } from './chat-tab-tree.js';
 import { NARROW } from './chat-tab-state.js';
 import { dashPrefs } from './prefs.js';
 import { toPath } from './nav-history-core.js';
@@ -46,6 +47,7 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
   const threadFeed = state.threadFeed.value;
   const finder = useMemo(() => (actions.everything ? createFinder({ everything: actions.everything, retired: actions.retired }) : null), []);
   const { opened, online, boxes, writing } = useChatWriting({ state, snapshot, actions, nameOf: finder?.nameOf });
+  const folds = useFolds(prefs);
   const [making, setMaking] = useState('');
   const agents = useMemo(() => agentsById(snapshot.value), [snapshot.value]);
   // 'asked' was opened by a click just now, and takes the focus.
@@ -110,7 +112,7 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
     };
   }, [thread]);
   return html`<${NamesContext.Provider} value=${names}><${Owners} snapshot=${snapshot.value} channel=${opened}><${AgentsContext.Provider} value=${agents}><div class="chat-tab" data-members=${members && feed ? 'on' : null} data-view=${thread ? 'thread' : channel ? 'channel' : onWaiting ? 'waiting' : onSearching ? 'search' : onThreads ? 'threads' : 'list'} onKeyDown=${onKeyDown} onPointerDown=${events.onPointerDown} onContextMenu=${events.onContextMenu} onClickCapture=${toChannel} onClick=${events.onClick}>
-    <${ChannelList} list=${state.list.value} current=${channel || state.page.value} waiting=${snapshot.value?.chat?.waiting || 0} online=${online} boxes=${boxes} hrefOf=${(id) => toPath(chatLocation(id))}
+    <${ChannelList} folds=${folds} prefs=${prefs} list=${state.list.value} current=${channel || state.page.value} waiting=${snapshot.value?.chat?.waiting || 0} online=${online} boxes=${boxes} hrefOf=${(id) => toPath(chatLocation(id))}
       onOpen=${(id) => state.show({ channel: id })} onWaiting=${() => state.show({ page: CHAT_WAITING })} onThreads=${() => toThreads()} onNewDirect=${() => setMaking('direct')} onNewChannel=${() => setMaking('channel')} onRetry=${state.retry}
       along=${state.along.value} onAlong=${state.setAlong} onJoin=${actions.join} finder=${finder} lately=${lately} snapshot=${snapshot.value} archived=${actions.archived} archivedAt=${actions.archivedAt?.value} onSearch=${(q, messages) => toSearch(searchItem({ q, messages }))} />
     ${feed ? html`<${ChannelPane} key=${ownKey(opened) || channel} channel=${opened} online=${online} feed=${feed} fresh=${state.fresh.value} focus=${thread ? null : state.focus.value} via=${state.via.value?.page} onResults=${() => state.toResults()} onThreads=${toThreads} snapshot=${snapshot.value} openThread=${thread}

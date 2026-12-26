@@ -18,6 +18,8 @@ async function setup(t, { actions = noActions, channel = {}, search = null, firs
     harness.importDashboardModule('js/markdown-model.js'),
   ]);
   assert.ok(markdownToTree);
+  // The group is unfolded, here as in the Groups tab.
+  (await harness.importDashboardModule('js/prefs.js')).dashPrefs.setItem('tclaude.dash.group.web', '1');
   await loadMarkdownParser();
   const said = [];
   const posts = [post(1), post(2, { state: waits, mentions: [{ id: 'agt_b', name: 'bob' }], body: 'ask @bob, not `@bob`', ...first }), post(3, { deleted_at: at(40), body: '' })];

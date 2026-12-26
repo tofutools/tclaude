@@ -30,12 +30,21 @@ body.has-chat #tab-chat.active,
 .chat-direct { margin-bottom: 14px; }
 .chat-new-people { max-height: 180px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
 .chat-group { margin-bottom: 6px; }
-.chat-group-name { padding: 5px 8px; color: var(--ui-muted); }
+.chat-group-name { cursor: default; }
+/* The groups as a tree: a row is set in by how deep it is. */
+.chat-tree-row { display: flex; align-items: stretch; padding-left: calc(min(var(--depth, 0), 7) * 14px); }
+.chat-tree-row > .chat-channel { flex: 1 1 auto; min-width: 0; }
+.chat-tree-fold { flex: none; display: flex; align-items: center; justify-content: center; width: 18px; margin-left: -4px; padding: 0; border: 0; background: none; cursor: pointer; }
+span.chat-tree-fold { cursor: default; }
+.chat-tree-fold .disclosure-tri { font-size: 8.5px; }
+.chat-tree-fold:hover .disclosure-tri { color: var(--ui-text-strong); }
+.chat-tree-fold + .chat-channel { padding-left: 4px; }
+.chat-tab .chat-fold-sync { margin-left: auto; margin-right: 6px; }
+.chat-sync-icon { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -2px; }
 .chat-channel {
   display: flex; align-items: baseline; gap: 8px; padding: 5px 8px; border-radius: 5px;
   color: var(--ui-muted); text-decoration: none;
 }
-.chat-channel-topic { padding-left: 27px; }
 .chat-channel:hover { background: var(--ui-bg); }
 .chat-channel-new, .chat-channel-waiting { color: var(--ui-text-strong); font-weight: 600; }
 .chat-channel .ui-badge { flex: none; align-self: center; margin-left: auto; }
