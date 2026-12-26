@@ -149,6 +149,9 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   const lineSeen = useRef(false);
   const goingToLine = useRef(false);
   const begun = useRef(!fromNew);
+  // The list began at the line, and stays there until somebody scrolls: texts and
+  // pictures that come after would push it out of view.
+  const atLine = useRef(false);
 
   const lineOf = () => boxRef.current?.querySelector('.chat-new-line');
   const noteLine = () => {
@@ -157,15 +160,19 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     if (line.getBoundingClientRect().top >= boxRef.current.getBoundingClientRect().top) lineSeen.current = true;
     setLineAbove(!lineSeen.current);
   };
+  const scrollToLine = (line) => {
+    const box = boxRef.current;
+    box.scrollTop += line.getBoundingClientRect().top - box.getBoundingClientRect().top - LINE_BELOW_TOP;
+  };
   // toLine goes to the line, fetching the pages up to it.
   const toLine = () => {
     const line = lineOf();
+    if (line && begun.current === 'going') { begun.current = true; atLine.current = true; }
     goingToLine.current = !line && hidden && !feed.view.peek().error;
     // A page that fails ends it: the line is not jumped to at some later time.
     if (goingToLine.current) void feed.loadOlder().then(() => { if (feed.view.peek().error) goingToLine.current = false; });
     if (!line) return;
-    const box = boxRef.current;
-    box.scrollTop += line.getBoundingClientRect().top - box.getBoundingClientRect().top - LINE_BELOW_TOP;
+    scrollToLine(line);
     note();
   };
   const note = () => {
@@ -183,12 +190,14 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   const keep = () => {
     const box = boxRef.current;
     if (!box) return;
+    const line = atLine.current && lineOf();
+    if (line) { scrollToLine(line); return; }
     const { atEnd, id, top } = place.current;
     if (atEnd) { box.scrollTop = box.scrollHeight; place.current.at = box.scrollTop; return; }
     const row = id && [...box.querySelectorAll('[data-post]')].find((entry) => entry.dataset.post === id);
     if (row) box.scrollTop += row.getBoundingClientRect().top - box.getBoundingClientRect().top - top;
   };
-  const stopGoing = () => { goingToLine.current = false; };
+  const stopGoing = () => { goingToLine.current = false; atLine.current = false; };
   const toEnd = () => {
     stopGoing();
     place.current = { atEnd: true, id: '', top: 0, at: 0 };
@@ -209,7 +218,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   useLayoutEffect(() => { lineSeen.current = false; goingToLine.current = false; setLineAbove(false); }, [fresh]);
   useLayoutEffect(() => {
     const begin = !begun.current && !!fresh;
-    if (begin) begun.current = true;
+    if (begin) begun.current = 'going';
     if (goingToLine.current || begin) toLine();
     else noteLine();
   }, [posts, fresh]);
@@ -235,7 +244,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
 
   return html`<div class="chat-scroll-wrap">
     ${toLineShows && html`<div class="chat-to-new"><${Button} variant="primary" onClick=${toLine}>↑ To the first new post<//></div>`}
-    <div class="chat-scroll" ref=${boxRef} onScroll=${onScroll} onWheel=${stopGoing} onTouchMove=${stopGoing} tabindex="0" role="log" aria-label=${label}>
+    <div class="chat-scroll" ref=${boxRef} onScroll=${onScroll} onWheel=${stopGoing} onTouchMove=${stopGoing} onPointerDown=${stopGoing} onKeyDown=${stopGoing} tabindex="0" role="log" aria-label=${label}>
       <div class="chat-scroll-content">
         ${before}
         ${older && html`<div class="chat-older">${loadingOlder ? 'Loading older posts…'
