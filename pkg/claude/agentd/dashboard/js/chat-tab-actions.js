@@ -20,6 +20,19 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
       notify(error.message, true);
     }
   };
+  // start starts an agent as the rest of the dashboard does. It answers false when
+  // a dialog said why not.
+  const start = async (agent) => {
+    const { resumeAgent } = await import('./companion-approval.js');
+    try {
+      await resumeAgent(fetchImpl, agent.id);
+      return true;
+    } catch (error) {
+      if (!error.recoverable) throw error;
+      const { resumeAgentReq } = await import('./dashboard-operations.js');
+      return resumeAgentReq(agent.id, agent.name);
+    }
+  };
   return {
     takesFiles,
     notify,
@@ -64,7 +77,7 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
     everything: api.everything,
     retired: api.retired,
     members: api.members,
-    startNow: (agent) => orToast(() => actions.start(agent)),
+    startNow: (agent) => orToast(() => start(agent)),
     terminal: (agent, group) => orToast(async () => (await import('./terminals-tab.js')).openWebWindowPane(agent.agent_id, agent.title, { harness: agent.state?.harness || '', group })),
     // showInGroups goes to the agent's row there.
     showInGroups: (agent, group) => orToast(async () => {
@@ -78,19 +91,7 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
     }),
     readAll: (channel) => orToast(() => state.readAll(channel)),
     markUnread: (post) => orToast(() => state.unread(post)),
-    // start starts an agent as the rest of the dashboard does. It answers false when
-    // a dialog said why not.
-    async start(agent) {
-      const { resumeAgent } = await import('./companion-approval.js');
-      try {
-        await resumeAgent(fetchImpl, agent.id);
-        return true;
-      } catch (error) {
-        if (!error.recoverable) throw error;
-        const { resumeAgentReq } = await import('./dashboard-operations.js');
-        return resumeAgentReq(agent.id, agent.name);
-      }
-    },
+    start,
     setDone: (thread, done) => orToast(() => api.setDone(thread, done)),
   };
 }

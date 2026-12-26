@@ -39,8 +39,8 @@ export function createChatAPI({ fetchImpl } = {}) {
     everything: async () => (await get('channels', { along: 1, archived: 1 })).channels || [],
     // members are who is in a channel: [{ id, name, online }].
     members: async (channel) => (await get('members', { channel })).members || [],
-    // retired are the retired agents that a text fits, by name or id.
-    retired: async (text) => (await requestJSON(`/api/retired?${new URLSearchParams({ limit: 20, q: text })}`, { fetchImpl })).rows || [],
+    // retired are the retired agents that a text fits; their first prompts count too.
+    retired: async (text) => (await requestJSON(`/api/retired?${new URLSearchParams({ limit: 200, q: text })}`, { fetchImpl })).rows || [],
     history: async (channel, at) => {
       const answer = await get('history', { channel, ...page(at) }).catch((error) => {
         // A direct message with an agent that nobody has written in yet.

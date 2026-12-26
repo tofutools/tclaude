@@ -117,7 +117,8 @@ export function jumpIndex({ channels = [], agents = [], groups = [], gone = [], 
   const by = new Map(agents.map((agent) => [agent.agent_id, agent]));
   const roles = new Map();
   for (const { members = [] } of groups) for (const { agent_id: id, role } of members) if (id && role) roles.set(id, `${roles.has(id) ? `${roles.get(id)}, ` : ''}${role}`);
-  const facts = (id) => [...(by.get(id)?.groups || []), roles.get(id)].filter(Boolean).join(', ');
+  const retired = new Set(gone.map((agent) => agent.agent_id));
+  const facts = (id) => [...(by.get(id)?.groups || []), roles.get(id), !by.has(id) && retired.has(id) && 'retired'].filter(Boolean).join(', ');
   const row = (place, channel, name, hint, more = '', id = '') => ({ place, channel, name, hint, id, order: opened.get(channel.id) ?? (channel.version === undefined ? (/^(working|main_agent_idle|awaiting_)/.test(by.get(id)?.state?.status || '') && by.get(id).online ? 1 : 2) : 0), its: name.toLowerCase(), more: `${hint} ${more}`.toLowerCase() });
   const withAgent = (place, agent, hint) => row(place, { id: directAddress(agent.agent_id), address: directAddress(agent.agent_id), kind: 'direct', name: agent.title || agent.agent_id }, agent.title || agent.agent_id, hint, '', agent.agent_id);
   const own = ownChannels(channels);

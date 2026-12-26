@@ -18,6 +18,7 @@
 // dashboard-imperative-boundary: media-effects
 
 import { signal } from '@preact/signals';
+import { UNGROUPED_VKEY } from './virtual-groups.js';
 import { blip, findLanded, live, overlayLayer, reducedMotion, revealDropTarget, track, visible } from './drop-landing.js';
 
 const FIND_MS = 4000;
@@ -34,9 +35,9 @@ let seq = 0;
 // --- finding the targets ---
 
 // agentTarget is the drop landing's target for an agent's row in a group:
-// the group as the board knows it (its own name) and its node.
+// the group as the board knows it (its own name) and its node; without one, Ungrouped.
 function agentTarget({ group, node, id }) {
-  return { group, node, section: 'agents', ids: [id] };
+  return { ...(group ? { group, node } : { virtualKey: UNGROUPED_VKEY }), section: 'agents', ids: [id] };
 }
 
 function findAgent(target, fallback) {

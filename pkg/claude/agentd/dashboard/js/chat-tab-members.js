@@ -13,6 +13,9 @@ import { Button, Input } from './ui-components.js';
 
 const html = htm.bind(h);
 
+// How long after a failure who is in a channel is asked for again.
+const AGAIN_MS = 5000;
+
 const isAgent = (id) => !!id && id.startsWith('agt_');
 
 // writersOf are the agents in posts: who wrote them, is asked or is named, each once.
@@ -27,24 +30,31 @@ export function writersOf(posts) {
   return [...by.values()];
 }
 
-// useMembers are the agents of a channel. An open channel has its group's, a direct
-// message the other one, and of a private one the daemon says it.
+// useMembers are the agents of a channel. A direct message has the other one, an open
+// channel its group's and the guests that the daemon knows of, asked for when it is
+// opened. Of a private one the daemon says it, again with each change.
 export function useMembers({ channel, snapshot, load }) {
   const [stored, setStored] = useState({ of: '', members: [] });
-  const asks = !!load && !!channel?.version && channel.private && !directWith(channel.address);
-  const { id = '', version = 0 } = channel || {};
+  const asks = !!load && !!channel?.version && !directWith(channel.address);
+  const id = channel?.id || '';
+  const version = channel?.private ? channel.version : 0;
   useEffect(() => {
     if (!asks) return undefined;
     let live = true;
-    load(id).then((members) => { if (live) setStored({ of: id, members }); }, () => {});
-    return () => { live = false; };
+    let timer = null;
+    const ask = () => load(id).then((members) => { if (live) setStored({ of: id, members }); }, () => { if (live) timer = setTimeout(ask, AGAIN_MS); });
+    void ask();
+    return () => { live = false; clearTimeout(timer); };
   }, [asks, id, version]);
   if (!channel) return [];
   const roster = groupMembers(snapshot, channel.group);
   const role = (agent) => roster.find((member) => member.agent_id === agent)?.role || '';
-  if (asks) return stored.of === id ? stored.members.filter((member) => member.id !== OPERATOR).map((member) => ({ ...member, role: role(member.id) })) : [];
+  const said = stored.of === id ? stored.members.filter((member) => member.id !== OPERATOR).map((member) => ({ ...member, role: role(member.id) })) : [];
+  if (channel.private && !directWith(channel.address)) return said;
   if (isDirect(channel)) return isAgent(directWith(channel.address)) ? [{ id: directWith(channel.address), name: channel.name, role: '' }] : [];
-  return roster.filter((member) => member.agent_id).map((member) => ({ id: member.agent_id, name: member.title || member.agent_id, role: member.role || '' }));
+  const own = roster.filter((member) => member.agent_id).map((member) => ({ id: member.agent_id, name: member.title || member.agent_id, role: member.role || '' }));
+  const has = new Set(own.map((member) => member.id));
+  return [...own, ...said.filter((member) => member.guest && !has.has(member.id))];
 }
 
 // membersShown is a part of the panel: who fits the text, those who need the operator
@@ -83,12 +93,17 @@ export function MembersButton({ writing }) {
 
 // MembersPanel shows parts: [{ key, title, members }], the thread's before the
 // channel's. group is the group whose rows "Show in Groups" goes to.
-export function MembersPanel({ parts, group, boxes, focusNow, onOpen, onClose, actions }) {
+export function MembersPanel({ parts, group, boxes, focusNow, onFocused, onOpen, onClose, actions }) {
   const agents = useContext(AgentsContext);
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState('');
   const root = useRef(null);
-  useEffect(() => { if (focusNow) root.current?.querySelector('input')?.focus(); }, []);
+  // Once: the next channel's panel leaves the focus where it is.
+  useEffect(() => {
+    if (!focusNow) return;
+    root.current?.querySelector('input')?.focus();
+    onFocused();
+  }, []);
   const onKeyDown = (event) => {
     if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return;
     event.preventDefault();

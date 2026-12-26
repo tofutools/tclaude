@@ -19,6 +19,7 @@ const REST_MS = 250;
 export function createFinder({ everything, retired }) {
   const channels = signal(null);
   const gone = signal([]);
+  const names = new Map(); // of the retired agents that were found
   let asked = 0;
   return {
     channels,
@@ -30,8 +31,11 @@ export function createFinder({ everything, retired }) {
     async lookUp(text) {
       const mine = ++asked;
       const rows = text ? await retired(text).catch(() => []) : [];
+      for (const { agent_id: id, title } of rows) if (id && title) names.set(id, title);
       if (mine === asked) gone.value = rows;
     },
+    // nameOf is for one that was found and has nothing written yet: nobody else knows it.
+    nameOf: (id) => names.get(id) || '',
   };
 }
 
