@@ -18,7 +18,8 @@ test('the bottom nav is Now · Groups · Mail · Board · More', async (t) => {
   assert.ok(!slotsFor({}).some((slot) => slot.id === 'chat'), 'no Chat while it is off');
   assert.ok(slotsFor({ chat: {} }).some((slot) => slot.id === 'chat'));
   assert.deepEqual(chatBadge({}), { count: 0, dot: false });
-  assert.deepEqual(chatBadge({ chat: { waiting: 1, unread: { posts: 4, named: 2 } } }), { count: 2, dot: true });
+  assert.deepEqual(chatBadge({ chat: { waiting: 1, unread: { posts: 4, named: 2 } } }), { count: 2, dot: true }, 'an older daemon does not count it');
+  assert.deepEqual(chatBadge({ chat: { waiting: 1, unread: { posts: 4, named: 2 }, for_you: 3 } }), { count: 3, dot: true });
 });
 
 test('the highlighted slot follows the own view, else the active tab', async (t) => {

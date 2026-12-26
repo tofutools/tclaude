@@ -17,9 +17,11 @@ import (
 )
 
 type chatMarks struct {
-	Unread struct{ Posts, Named int }
-	Groups map[string]struct{ Posts, Named int }
-	Agents map[string]struct {
+	Waiting int
+	ForYou  int `json:"for_you"`
+	Unread  struct{ Posts, Named int }
+	Groups  map[string]struct{ Posts, Named int }
+	Agents  map[string]struct {
 		Posts, Named          int
 		Channel, Thread, Post string
 	}
@@ -106,6 +108,7 @@ func TestChatMarks_GroupsAndAgents(t *testing.T) {
 	assert.Equal(t, struct{ Posts, Named int }{1, 0}, m.Groups["beta"])
 	assert.Equal(t, struct{ Posts, Named int }{5, 1}, m.Unread)
 	assert.Equal(t, "3 1 "+asked.ID+" "+first.ID, m.of(t, chatAnn), "the question before the newer post")
+	assert.Equal(t, []int{1, 1}, []int{m.Waiting, m.ForYou}, "a new question names the operator and waits: once")
 
 	// The channel was open: the question in the thread is all that is left.
 	h.read(map[string]any{"channel": main})
@@ -113,7 +116,9 @@ func TestChatMarks_GroupsAndAgents(t *testing.T) {
 	assert.Equal(t, "0 1 "+asked.ID+" "+first.ID, m.of(t, chatAnn))
 	assert.Equal(t, struct{ Posts, Named int }{1, 1}, m.Groups["alpha"])
 	h.read(map[string]any{"post": asked.ID})
-	assert.Empty(t, h.marks().of(t, chatAnn), "seen, though not answered")
+	m = h.marks()
+	assert.Empty(t, m.of(t, chatAnn), "seen, though not answered")
+	assert.Equal(t, []int{0, 1, 1}, []int{m.Unread.Named, m.Waiting, m.ForYou}, "it still waits")
 	h.read(map[string]any{"post": last.ID, "unread": true})
 	assert.Equal(t, "1 0 "+last.ID, h.marks().of(t, chatAnn))
 
@@ -124,6 +129,10 @@ func TestChatMarks_GroupsAndAgents(t *testing.T) {
 	assert.Equal(t, before.Groups, m.Groups)
 	assert.Equal(t, before.Unread.Named+1, m.Unread.Named)
 	assert.True(t, strings.HasPrefix(m.of(t, chatEve), "2 1 "), m.of(t, chatEve))
+	assert.Equal(t, []int{1, 1, 2}, []int{m.Unread.Named, m.Waiting, m.ForYou}, "a seen question and a new direct message are two")
+	h.send("", map[string]any{"thread": first.ID, "body": "the blue one"})
+	m = h.marks()
+	assert.Equal(t, []int{0, 1}, []int{m.Waiting, m.ForYou}, "answered")
 
 	require.Equal(t, http.StatusOK, h.call("", http.MethodPost, "/v1/groups/beta/rename", map[string]any{"new_name": "gamma"}).Code)
 	m = h.marks()
