@@ -116,11 +116,11 @@ var chatRefKinds = []chatRefKind{
 }
 
 // handleChatRefs says what the ids in ?ids= are, or with ?find= which tasks and threads have
-// these words in their title or first post, the newest first.
+// these words in their title or first post, the newest first; with &kind=task tasks only.
 func handleChatRefs(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	q := r.URL.Query()
 	if q.Has("find") {
-		things, err := chatRefsFind(r, by, q.Get("find"), q.Get("limit"))
+		things, err := chatRefsFind(r, by, q.Get("find"), q.Get("kind"), q.Get("limit"))
 		if err != nil {
 			writeChatError(w, err)
 			return
@@ -397,7 +397,10 @@ func chatRefAgents(r *http.Request, by chatCaller, ids []string) (map[string]any
 
 // chatRefsFind finds tasks by their title, and threads by their first post, for a writer who
 // wants to link one.
-func chatRefsFind(r *http.Request, by chatCaller, text, limit string) ([]any, error) {
+func chatRefsFind(r *http.Request, by chatCaller, text, kind, limit string) ([]any, error) {
+	if kind != "" && kind != "task" {
+		return nil, &chatRefError{status: http.StatusBadRequest, code: "invalid_arg", message: "kind is task, or left out"}
+	}
 	n := 8
 	if limit != "" {
 		var err error
@@ -433,7 +436,7 @@ func chatRefsFind(r *http.Request, by chatCaller, text, limit string) ([]any, er
 	}
 
 	in := db.ChatSearch{Text: text, First: true, Limit: n}
-	if ok, _ := db.ChatSearchable(text); ok || len(words) == 0 {
+	if ok, _ := db.ChatSearchable(text); kind == "" && (ok || len(words) == 0) {
 		if !by.operator() {
 			readable, err := chatSearchChannels(r, by)
 			if err != nil {

@@ -25,7 +25,7 @@ import { FilterContext, FoundAnswer } from './chat-tab-filter.js';
 import { RefById, refOf, refParts, RefPreviews, RefText } from './chat-tab-refs.js';
 import { StartOffer } from './chat-tab-offline.js';
 import { shellToast } from './shell-state.js';
-import { linking, onlyTasks, TaskLines } from './chat-tab-tasks.js';
+import { isThread, linking, TaskLines } from './chat-tab-tasks.js';
 import { Button } from './ui-components.js';
 
 const html = htm.bind(h);
@@ -121,7 +121,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
       ${!post.thread && html`<${TaskLines} post=${post} actions=${writing?.actions} full=${!onThread} />`}
       <${Proposed} thread=${post.state} id=${post.id} actions=${writing?.actions} />
       ${!post.deleted_at && html`<${Reactions} post=${post} reactions=${writing?.reactions} />`}
-      ${onThread && post.state && !onlyTasks(post.state) && html`<button data-ui-exempt type="button" class="chat-thread-chip" aria-expanded=${threadOpen}
+      ${onThread && isThread(post.state) && html`<button data-ui-exempt type="button" class="chat-thread-chip" aria-expanded=${threadOpen}
         data-waits=${threadStatus(post.state).kind === 'you' ? 'you' : null} onClick=${() => onThread(post.id)}>
         <span class="chat-thread-count">${!replies && waitsForYou(post.state) ? 'Answer' : `${replies} ${replies === 1 ? 'reply' : 'replies'}`}</span> <${ForYouCount} count=${named} text=${text} /><${ThreadStatus} thread=${post.state} />
       </button>${post.state.done && html` <${FoldButton} post=${post} />`}`}
@@ -135,7 +135,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
       ${writing && onThread && canPropose(post) && html`<${Button} size="sm" title="Whoever began it confirms, or says what is missing" onClick=${() => { proposing.value = post.id; if (!threadOpen) onThread(post.id); }}>I think it’s done<//>`}
       ${writing && onThread && html`<${Button} size="sm" title=${post.state?.done ? 'Open the thread again' : 'The post becomes one line here'} onClick=${() => writing.actions.setDone(post.id, !post.state?.done)}>${post.state?.done ? 'Reopen' : 'Mark done'}<//>`}
       ${writing && onThread && html`<${Button} size="sm" aria-label="Link a task" title="Link a task of the board" onClick=${() => { linking.value = post; }}>☑<//>`}
-      ${onThread && (!post.state || onlyTasks(post.state)) && html`<${Button} size="sm" class="chat-post-reply" onClick=${() => onThread(post.id)}
+      ${onThread && !isThread(post.state) && html`<${Button} size="sm" class="chat-post-reply" onClick=${() => onThread(post.id)}
         title="Open the thread of this post">Thread<//>`}
     </div>`}
   </article>`;

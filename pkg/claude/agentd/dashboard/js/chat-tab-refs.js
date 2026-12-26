@@ -161,7 +161,7 @@ export function previewsOf(body, origin) {
 export function RefDetails({ thing }) {
   if (thing.kind === 'task') {
     return html`<strong class="chat-ref-title">☑ ${thing.title}</strong>
-      <p class="chat-ref-facts"><span class="ui-tag">${thing.stage_name}</span> ${[thing.blocked && 'blocked', thing.assignee?.name, thing.pr && `PR #${thing.pr.number}${thing.pr.state ? `, ${thing.pr.state}` : ''}`, `on ${thing.group}’s board`].filter(Boolean).join(' · ')}</p>
+      <p class="chat-ref-facts"><span class="ui-tag">${thing.stage_name}</span> ${[thing.blocked, thing.assignee?.name, thing.pr && `PR #${thing.pr.number}${thing.pr.state ? `, ${thing.pr.state}` : ''}`, `on ${thing.group}’s board`].filter(Boolean).join(' · ')}</p>
       ${thing.brief && html`<p class="chat-ref-text">${thing.brief}</p>`}`;
   }
   const picture = thing.file?.content_type?.startsWith('image/') ? thing.file : null;

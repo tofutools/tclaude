@@ -661,10 +661,11 @@ test('a direct message is started from the list, and has its own address after t
   await expect(page).toHaveURL(/\/chat\/ch_/);
 });
 
-// letIn finds an agent or a group by name in the dialog for a new channel.
+// letIn finds an agent or a group by name in the dialog for a new channel. An option's name
+// for a screen reader begins with what the agent is doing, so it is found by the name in it.
 async function letIn(dialog, name) {
   await dialog.getByLabel('Who is in it: agents or groups').fill(name);
-  await dialog.getByRole('option', { name: new RegExp(`^\\W*${name}`) }).first().click();
+  await dialog.getByRole('option').filter({ has: dialog.page().getByText(name, { exact: true }) }).first().click();
 }
 
 test('a channel in no group has those who were chosen, and a place of its own', async ({ page }) => {
@@ -729,16 +730,16 @@ test('a channel is renamed, added to, archived and opened again', async ({ page 
 
   await page.locator('.chat-channel-pane .chat-members-button').click();
   const members = page.locator('.chat-member');
-  await expect(members).toHaveCount(1);
+  await expect(members).toHaveCount(2); // lead, and the Steward
   await page.getByRole('button', { name: '＋ Add' }).click();
   await dialog.getByLabel(/^perf-audit/).check();
   await dialog.getByRole('button', { name: 'Add 1' }).click();
-  await expect(members).toHaveCount(2);
+  await expect(members).toHaveCount(3);
   await members.filter({ hasText: 'perf-audit' }).locator('.chat-member-row').click();
   await page.getByRole('button', { name: 'Take out' }).click();
-  await expect(members).toHaveCount(1);
-  await page.getByRole('button', { name: 'Undo' }).click();
   await expect(members).toHaveCount(2);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(members).toHaveCount(3);
   await page.locator('.chat-members .chat-close').click();
 
   await inMenu(page, 'Archive the channel');
@@ -1523,7 +1524,7 @@ test('a board task is linked to a thread, follows its board, and is taken off', 
   await expect(post.locator('.chat-thread-chip')).toHaveCount(0);
 
   // The board moves on, and the line with it.
-  const done = await page.evaluate(async (id) => (await fetch(`/v1/taskboard/tasks/${id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ status: 'done' }) })).status, task.id);
+  const done = await page.evaluate(async (id) => (await fetch(`/v1/taskboard/tasks/${id}/status`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ status: 'done' }) })).status, task.id);
   expect(done).toBe(200);
   await expect(post.locator('.chat-task-stage')).toHaveText('Done');
 
@@ -1535,6 +1536,20 @@ test('a board task is linked to a thread, follows its board, and is taken off', 
   await thread.getByRole('button', { name: 'Take Teal ribbon on the parcels off this thread' }).click();
   await expect(thread.locator('.chat-task')).toHaveCount(0);
   await expect(post.locator('.chat-task')).toHaveCount(0);
+
+  // A new one is made from the thread, and its form on the board leads back.
+  await thread.getByRole('button', { name: '＋ New task' }).click();
+  const form = page.locator('#taskboard-new-modal');
+  await expect(form.getByLabel('Title')).toHaveValue('The ribbon is to be teal.');
+  await form.getByRole('button', { name: 'Add task' }).click();
+  await expect(form).toHaveCount(0);
+  await expect(thread.locator('.chat-task')).toContainText('The ribbon is to be teal.');
+  await expect(thread.locator('.chat-task-stage')).toHaveText('Idea');
+  await thread.locator('.chat-task-line').click();
+  const edit = page.locator('#taskboard-edit-modal');
+  await edit.locator('.task-threads a').click();
+  await expect(page).toHaveURL(/\/chat\/ch_[0-9a-f]+\/po_/);
+  await expect(page.locator('.chat-thread-pane')).toContainText('The ribbon is to be teal.');
 });
 
 test('channels and groups are moved by dragging and from the menu, and keep their place', async ({ page }) => {

@@ -216,3 +216,6 @@
 :root[data-layout="phone"] .chat-link-task { padding: 0 0 16px; }
 :root[data-layout="phone"] .chat-link-task .chat-task-more { flex: 1 1 70%; max-width: none; }
 :root[data-layout="phone"] .chat-link-task input { min-height: 44px; font-size: 16px; }
+:root[data-layout="phone"] .chat-task-new { width: 100%; min-height: 44px; }
+:root[data-layout="phone"] .phone-chat-new-task label { display: grid; gap: 4px; margin-bottom: 12px; }
+:root[data-layout="phone"] .phone-chat-new-task :is(select, textarea) { box-sizing: border-box; width: 100%; min-height: 44px; font-size: 16px; }
