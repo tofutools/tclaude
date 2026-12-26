@@ -306,3 +306,33 @@ func TestChatGroupLinks_WhoOpensChannels(t *testing.T) {
 	// Asking does not help who needs no approval for the link itself: nobody was asked.
 	assert.False(t, link(chatEve, "", "30s").Channels)
 }
+
+// Scenario: the operator is asked to open a link's channels to the owners of beta. While they
+// think about it, the link becomes one of all members. Their yes does not count for that.
+func TestChatGroupLinks_ApprovalIsForWhatWasShown(t *testing.T) {
+	h := newChatFlow(t)
+	id := h.linkGroups("beta", "alpha", db.LinkModeOwnersToMembers)
+	shown, err := db.GetAgentGroupLinkByID(id)
+	require.NoError(t, err)
+	require.NoError(t, db.ChangeAgentGroupLink(shown, shown.Mode, false))
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	raised, answer, restore := agentd.StubWaitingApprovalForTest()
+	t.Cleanup(restore)
+	r := agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPatch, fmt.Sprintf("/v1/groups/beta/links/%d", id), map[string]any{"channels": true}), chatEve)
+	r.Header.Set("X-Tclaude-Ask-Human", "30s")
+	code := make(chan int, 1)
+	go func() { code <- testharness.Serve(h.f.Mux, r).Code }()
+	select {
+	case <-raised:
+	case got := <-code:
+		t.Fatalf("answered %d without asking", got)
+	}
+	now, err := db.GetAgentGroupLinkByID(id)
+	require.NoError(t, err)
+	require.NoError(t, db.ChangeAgentGroupLink(now, db.LinkModeMembersToMembers, false))
+	answer()
+	assert.Equal(t, http.StatusConflict, <-code)
+	now, err = db.GetAgentGroupLinkByID(id)
+	require.NoError(t, err)
+	assert.False(t, now.Channels)
+}
