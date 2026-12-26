@@ -496,6 +496,7 @@ type permissionsGrantParams struct {
 	Slug     string   `pos:"true" help:"Permission slug to grant (see 'tclaude agent permissions slugs')"`
 	Scope    []string `long:"scope" optional:"true" help:"Limit the grant with dim=v1,v2. Repeat for multiple dimensions."`
 	AskHuman string   `long:"ask-human" optional:"true" help:"On permission denial, ask the human via popup with this timeout (e.g. '30s' or '60'). Capped at 300s. Timeout = deny."`
+	Limit    *int     `long:"limit" optional:"true" help:"For chat.channels.create: how many active channels the agent may have made. Short for --scope max=N"`
 }
 
 func parsePermissionScopeFlags(flags []string) (permissionScope, error) {
@@ -540,6 +541,9 @@ func permissionsGrantCmd() *cobra.Command {
 			return nil
 		},
 		RunFunc: func(p *permissionsGrantParams, _ *cobra.Command, _ []string) {
+			if p.Limit != nil {
+				p.Scope = append(p.Scope, fmt.Sprintf("max=%d", *p.Limit))
+			}
 			os.Exit(runPermissionsMutate("/v1/permissions/grant", "Granted", p.Target, p.Slug, p.Scope, p.AskHuman, cliStdout, cliStderr))
 		},
 	}.ToCobra()

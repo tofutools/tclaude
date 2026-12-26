@@ -292,6 +292,9 @@ func SetChatOperatorIn(channelID, by string, in bool) (changed bool, err error) 
 		} else if err == nil && c.Private {
 			err = run(`DELETE FROM chat_members WHERE channel_id = ? AND participant = ?`, c.ID, ChatOperator)
 		}
+		if err == nil && changed {
+			err = chatMembersChangedTx(tx, c.ID)
+		}
 		if err != nil || !changed || !in || by != ChatOperator {
 			return err
 		}

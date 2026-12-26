@@ -48,7 +48,7 @@ func chatCmd() *cobra.Command {
 			"group's main channel. A name that fits several channels is refused, with the full addresses to choose from. " +
 			"'#name' works too, but only in quotes: a shell drops an unquoted # and the rest of the line.\n\n" +
 			"Members and owners of a group can read and post in its open channels (chat.read, chat.post). " +
-			"A private channel (channels create --private) is for those who are invited, a direct message for the two it is " +
+			"A private channel (channels create --private) is for those who were let in, a direct message for the two it is " +
 			"between. The operator of this machine can read all of them: every private channel and every direct message, also " +
 			"those between two agents. " +
 			"What you write in your own terminal is not in the chat.\n\n" +
@@ -76,6 +76,9 @@ type chatChannel struct {
 	CreatedAt    string `json:"created_at"`
 	LastSeq      int64  `json:"last_seq"`
 	Version      int64  `json:"version"`
+	// Admins are the ids of its admins.
+	Admins         []string `json:"admins,omitempty"`
+	MembersVersion int64    `json:"members_version"`
 }
 
 // fullName is the channel's group and name, for the eye: an archived one's
@@ -298,7 +301,7 @@ func chatChannelsCmd() *cobra.Command {
 		}
 	}
 	cmd := boa.CmdT[struct{}]{
-		Use: "channels", Short: "List, make, change and archive channels, and invite to them",
+		Use: "channels", Short: "List, make, change and archive channels, and who is in them",
 		ParamEnrich: common.DefaultParamEnricher(),
 		RunFunc: func(_ *struct{}, _ *cobra.Command, _ []string) {
 			chatExit(runChatChannelsLs(&chatChannelsLsParams{}, cliStdout, cliStderr))
@@ -306,7 +309,9 @@ func chatChannelsCmd() *cobra.Command {
 		SubCmds: []*cobra.Command{ls("ls").ToCobra(), chatCreateCmd(), chatEditCmd(),
 			chatArchiveCmd("archive", "Archive a channel: it can be read, but nobody can post", true),
 			chatArchiveCmd("unarchive", "Open an archived channel again", false),
-			chatMembersCmd(), chatInviteCmd(), chatRemoveCmd()},
+			chatMembersCmd(), chatAddCmd(), chatInviteCmd(), chatRemoveCmd(), chatAdminsCmd(),
+			chatInvitationsCmd(), chatAnswerCmd("join", "Join a channel that you are invited to", true),
+			chatAnswerCmd("decline", "Decline an invitation to a channel", false)},
 	}
 	return cmd.ToCobra()
 }
@@ -397,7 +402,7 @@ type chatCreateParams struct {
 	Group string `long:"group" short:"g" optional:"true" help:"Group to make it in; needed only when you are in several"`
 	Descr string `long:"description" short:"d" optional:"true" help:"What the channel is for"`
 	// Private is last but for JSON, and has no short flag.
-	Private bool `long:"private" help:"Only for those who are invited, and the operator"`
+	Private bool `long:"private" help:"Only for those who are let in, and the operator"`
 	JSON    bool `long:"json" help:"Print as JSON"`
 }
 
@@ -405,8 +410,9 @@ func chatCreateCmd() *cobra.Command {
 	return boa.CmdT[chatCreateParams]{
 		Use: "create", Short: "Make a channel under a group's main channel",
 		Long: "Makes an open channel: every member of the group can read it and post in it. With --private only you can, and those " +
-			"you invite (channels invite); the operator can read it too. A name has letters, digits, " +
-			"'-' and '_'. A group has a limited number of active channels (chat.max_channels, 20 unless changed).",
+			"you add (channels add) or invite (channels invite); the operator can read it too. You are its first admin. A name has letters, digits, " +
+			"'-' and '_'. A group has a limited number of active channels (chat.max_channels, 20 unless changed), and so have you, " +
+			"of those that you made in any group (chat.max_channels_per_agent, 5 unless changed or granted otherwise): archive what is done with.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		RunFunc: func(p *chatCreateParams, _ *cobra.Command, _ []string) {
 			chatExit(runChatCreate(p, cliStdout, cliStderr))

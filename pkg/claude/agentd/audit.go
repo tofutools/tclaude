@@ -284,6 +284,11 @@ var auditRoutes = []auditRoute{
 	{method: http.MethodPatch, segs: []string{"chat", "threads"}, verb: "chat.thread.state"},
 	{method: http.MethodPost, segs: []string{"chat", "members"}, verb: "chat.member.add"},
 	{method: http.MethodDelete, segs: []string{"chat", "members"}, verb: "chat.member.remove"},
+	{method: http.MethodPost, segs: []string{"chat", "admins"}, verb: "chat.admin.add"},
+	{method: http.MethodDelete, segs: []string{"chat", "admins"}, verb: "chat.admin.remove"},
+	{method: http.MethodPost, segs: []string{"chat", "invitations"}, verb: "chat.invite"},
+	{method: http.MethodDelete, segs: []string{"chat", "invitations"}, verb: "chat.invite.cancel"},
+	{method: http.MethodPost, segs: []string{"chat", "invitations", "answer"}, verb: "chat.invite.answer"},
 	{method: http.MethodPost, segs: []string{"chat", "channels"}, verb: "chat.channel.create"},
 	{method: http.MethodPatch, segs: []string{"chat", "channels"}, verb: "chat.channel.edit"},
 

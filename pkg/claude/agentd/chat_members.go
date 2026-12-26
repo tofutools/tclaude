@@ -230,6 +230,8 @@ type chatMemberJSON struct {
 	AddedBy string `json:"added_by,omitempty"`
 	// Owner: it owns the channel's group now.
 	Owner bool `json:"owner,omitempty"`
+	// Admin of the channel.
+	Admin bool `json:"admin,omitempty"`
 	// State is there with ?state=1, of those that the caller may see it of.
 	State *chatMemberState `json:"state,omitempty"`
 }
@@ -281,6 +283,19 @@ func handleChatMembers(w http.ResponseWriter, r *http.Request, by chatCaller) {
 			out[i].Owner = slices.ContainsFunc(owners, func(o *db.AgentGroupOwner) bool { return o.AgentID == out[i].ID })
 		}
 	}
+	admins, err := db.ChatAdmins(c.ID)
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	for i := range out {
+		out[i].Admin = slices.Contains(admins[c.ID], out[i].ID)
+	}
+	pending, err := chatPending(c)
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
 	if r.URL.Query().Get("state") == "1" {
 		if ok, err := addChatMemberStates(w, r, by, out); err != nil {
 			writeChatError(w, err)
@@ -289,22 +304,14 @@ func handleChatMembers(w http.ResponseWriter, r *http.Request, by chatCaller) {
 			return
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"channel": chatChannelView(c, by), "members": out})
+	writeJSON(w, http.StatusOK, map[string]any{"channel": chatChannelView(c, by), "members": out, "pending": pending})
 }
 
-// handleChatInvite makes an agent a member of a private channel, or a guest of
-// an open one. An agent of the group can be invited by any member; one from
-// outside it takes the right to manage the channel. Unless both are of the
-// group, whoever invites must be allowed to message the agent.
-func handleChatInvite(w http.ResponseWriter, r *http.Request, by chatCaller) {
-	var body struct {
-		Channel string `json:"channel"`
-		Agent   string `json:"agent"`
-	}
-	if !readChatBody(w, r, &body) {
-		return
-	}
-	c, id, ok := chatMemberTarget(w, r, by, body.Channel, body.Agent)
+// handleChatAddMember lets an agent into a private channel, or as a guest into an open one,
+// at once and tells it so. For the operator it puts the channel in their list, which
+// anybody who can post there may do.
+func handleChatAddMember(w http.ResponseWriter, r *http.Request, by chatCaller) {
+	c, id, guest, ok := chatLetIn(w, r, by)
 	if !ok {
 		return
 	}
@@ -314,49 +321,84 @@ func handleChatInvite(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		}
 		return
 	}
-	if id == by.ID {
-		writeError(w, http.StatusBadRequest, "invalid_arg", "you can read this channel already")
-		return
-	}
-	conv, ok := chatAgentConv(w, id)
-	if !ok {
-		return
-	}
-	if m, err := db.GetChatMember(c.ID, id); err != nil {
-		writeChatError(w, err)
-		return
-	} else if m != nil {
-		if is, err := chatStoredIsIn(*m, c); err != nil {
-			writeChatError(w, err)
-			return
-		} else if is {
-			// Before the gates, which can use up a permission.
-			chatSetMember(w, by, c, id, true, m.Guest)
-			return
-		}
-	}
-	inGroup, err := chatInGroup(chatCaller{Conv: conv, ID: id}, c.GroupID)
+	is, err := chatParticipantIsIn(id, c)
 	if err != nil {
 		writeChatError(w, err)
 		return
 	}
-	together := false
-	if inGroup && !by.operator() {
-		if together, err = chatInGroup(by, c.GroupID); err != nil {
-			writeChatError(w, err)
-			return
+	if is {
+		writeChatMember(w, c, id, false)
+		return
+	}
+	changed, err := db.SetChatMember(c.ID, id, by.ID, true, guest)
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	if changed {
+		chatTell(id, "You are in "+chatAddress(c), chatIntro(by, "added you to", c)+
+			"\n\nRead it with `tclaude agent chat history "+c.ID+"`, leave with `tclaude agent chat channels remove "+c.ID+" me`.")
+	}
+	writeChatMember(w, c, id, changed)
+}
+
+// chatLetIn reads whom the caller lets in or invites, and gates it: that takes being an
+// admin of the channel or the right to manage it, and unless both are of the group also
+// the right to message the agent. guest is whether the agent is from outside the group.
+// One that is in already passes ungated, as do the operator and what the caller goes on
+// to ask of them.
+func chatLetIn(w http.ResponseWriter, r *http.Request, by chatCaller) (c *db.ChatChannel, id string, guest, ok bool) {
+	var body struct {
+		Channel string `json:"channel"`
+		Agent   string `json:"agent"`
+	}
+	if !readChatBody(w, r, &body) {
+		return nil, "", false, false
+	}
+	c, id, ok = chatMemberTarget(w, r, by, body.Channel, body.Agent)
+	if !ok || id == db.ChatOperator {
+		return c, id, false, ok
+	}
+	if id == by.ID {
+		writeError(w, http.StatusBadRequest, "invalid_arg", "you can read this channel already")
+		return nil, "", false, false
+	}
+	conv, ok := chatAgentConv(w, id)
+	if !ok {
+		return nil, "", false, false
+	}
+	inGroup, err := chatInGroup(chatCaller{Conv: conv, ID: id}, c.GroupID)
+	if err != nil {
+		writeChatError(w, err)
+		return nil, "", false, false
+	}
+	if inGroup && !c.Private {
+		writeError(w, http.StatusBadRequest, "invalid_arg", "every agent of the group is in an open channel already")
+		return nil, "", false, false
+	}
+	if is, err := chatParticipantIsIn(id, c); err != nil {
+		writeChatError(w, err)
+		return nil, "", false, false
+	} else if is {
+		// Before the gates, which can use up a permission.
+		return c, id, !inGroup, true
+	}
+	if !requireChatManage(w, r, by, c) {
+		return nil, "", false, false
+	}
+	if !by.operator() {
+		together := false
+		if inGroup {
+			if together, err = chatInGroup(by, c.GroupID); err != nil {
+				writeChatError(w, err)
+				return nil, "", false, false
+			}
+		}
+		if !together && !chatMayMessage(w, r, by, id) {
+			return nil, "", false, false
 		}
 	}
-	switch {
-	case inGroup && !c.Private:
-		writeError(w, http.StatusBadRequest, "invalid_arg", "every agent of the group is in an open channel already")
-		return
-	case inGroup && !requireChatPost(w, r, by, c), !inGroup && !requireChatManage(w, r, by, c):
-		return
-	case !by.operator() && !together && !chatMayMessage(w, r, by, id):
-		return
-	}
-	chatSetMember(w, by, c, id, true, !inGroup)
+	return c, id, !inGroup, true
 }
 
 // handleChatRemoveMember takes a stored member out of a channel. Anybody can
@@ -377,11 +419,16 @@ func handleChatRemoveMember(w http.ResponseWriter, r *http.Request, by chatCalle
 	if id != by.ID && !requireChatManage(w, r, by, c) {
 		return
 	}
-	chatSetMember(w, by, c, id, false, false)
+	changed, err := db.SetChatMember(c.ID, id, by.ID, false, false)
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	writeChatMember(w, c, id, changed)
 }
 
 // chatMemberTarget resolves the channel and the agent of a change of members.
-func chatMemberTarget(w http.ResponseWriter, r *http.Request, by chatCaller, channel, who string) (*db.ChatChannel, string, bool) {
+func chatMemberTarget(w http.ResponseWriter, r *http.Request, by chatCaller, channel, who string) (c *db.ChatChannel, id string, ok bool) {
 	c, err := resolveChatChannel(r, by, channel, false)
 	if err != nil {
 		writeChatError(w, err)
@@ -389,6 +436,11 @@ func chatMemberTarget(w http.ResponseWriter, r *http.Request, by chatCaller, cha
 	}
 	auditChat(r, c)
 	who = strings.TrimPrefix(strings.TrimSpace(who), "@")
+	defer func() {
+		if ok {
+			setAuditDetail(r, "agent="+id)
+		}
+	}()
 	switch {
 	case c.Kind == db.ChatDirect:
 		writeError(w, http.StatusBadRequest, "invalid_arg", "a direct message stays between those it was started with; make a private channel for more")
@@ -403,28 +455,18 @@ func chatMemberTarget(w http.ResponseWriter, r *http.Request, by chatCaller, cha
 		return c, by.ID, true
 	}
 	found, _, err := agent.ResolveSelectorCached(who)
-	id := ""
 	if err == nil {
 		id, err = db.AgentIDForConv(found.ConvID)
 	}
 	if err != nil || id == "" {
 		// A deleted agent can still be taken out.
-		if is, memberErr := db.IsChatMember(c.ID, who); memberErr == nil && is {
+		if is, memberErr := db.ChatHasName(c.ID, who); memberErr == nil && is {
 			return c, who, true
 		}
 		writeError(w, http.StatusNotFound, "not_found", "no one agent is called "+who+"; its agent id works too")
 		return nil, "", false
 	}
 	return c, id, true
-}
-
-func chatSetMember(w http.ResponseWriter, by chatCaller, c *db.ChatChannel, id string, member, guest bool) {
-	changed, err := db.SetChatMember(c.ID, id, by.ID, member, guest)
-	if err != nil {
-		writeChatError(w, err)
-		return
-	}
-	writeChatMember(w, c, id, changed)
 }
 
 // chatSetOperatorIn lets the operator in or out, for themselves or as whom an
@@ -439,6 +481,9 @@ func chatSetOperatorIn(w http.ResponseWriter, by chatCaller, c *db.ChatChannel, 
 }
 
 func writeChatMember(w http.ResponseWriter, c *db.ChatChannel, id string, changed bool) {
-	writeJSON(w, http.StatusOK, map[string]any{"channel_id": c.ID, "address": chatAddress(c),
-		"member": chatParticipant{ID: id, Name: chatParticipantName(id)}, "changed": changed})
+	out := map[string]any{"channel_id": c.ID, "address": chatAddress(c), "member": chatWho(id), "changed": changed}
+	if admins := chatAdminCount(c); admins != nil {
+		out["admins"] = *admins
+	}
+	writeJSON(w, http.StatusOK, out)
 }

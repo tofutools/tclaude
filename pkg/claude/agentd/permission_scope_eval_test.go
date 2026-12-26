@@ -28,6 +28,7 @@ func TestActionContextCoversEveryScopeDimension(t *testing.T) {
 		Resource:        "drawing_board:b",
 		RemotePeer:      "inst_x",
 		Channel:         "ch_0123456789ab",
+		Count:           1,
 	}
 	for dim := range permissionScopeDimensions {
 		if full.value(dim) == "" {
