@@ -44,6 +44,7 @@ var chatRoutes = []struct {
 	{"GET /v1/chat/catch-up", handleChatCatchUp},
 	{"POST /v1/chat/posts", handleChatPost},
 	{"PATCH /v1/chat/posts", handleChatPostEdit},
+	{"PATCH /v1/chat/questions", handleChatQuestionEnd},
 	{"DELETE /v1/chat/posts", handleChatPostDelete},
 	{"POST /v1/chat/reactions", handleChatReactionAdd},
 	{"DELETE /v1/chat/reactions", handleChatReactionRemove},
@@ -180,6 +181,8 @@ type chatPostJSON struct {
 	// Choices are on a question that gives options, Pick on an answer that picks.
 	Choices *chatChoicesJSON `json:"choices,omitempty"`
 	Pick    *chatPickJSON    `json:"pick,omitempty"`
+	// Asked is on a question, with options or without.
+	Asked *chatAskedJSON `json:"question,omitempty"`
 	// Reactions are in the order in which each emoji came first.
 	Reactions []chatReactionJSON `json:"reactions,omitempty"`
 	// State is the thread's that starts at this post, when it has one.
@@ -247,7 +250,7 @@ func chatPostViews(by chatCaller, posts []*db.ChatPost) ([]chatPostJSON, error) 
 		if by.operator() {
 			view.FileLinks = fileLinkViews(p.Body, p.FileLinks, "/api/chat-posts/"+p.ID+"/file-links/")
 		}
-		if view.Choices, err = chatChoicesView(by, p); err != nil {
+		if view.Choices, view.Asked, err = chatQuestionViews(by, p); err != nil {
 			return nil, err
 		}
 		if p.Pick != nil {
@@ -288,6 +291,10 @@ func writeChatError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusConflict, "exists", err.Error())
 	case errors.Is(err, db.ErrChatNotAsked):
 		writeError(w, http.StatusForbidden, "auth", err.Error())
+	case errors.Is(err, db.ErrChatNotYourQuestion):
+		writeError(w, http.StatusForbidden, "auth", err.Error())
+	case errors.Is(err, db.ErrChatQuestionPicked):
+		writeError(w, http.StatusConflict, "answered", err.Error())
 	case errors.Is(err, db.ErrChatChoiceClosed):
 		writeError(w, http.StatusConflict, "choice_closed", err.Error())
 	case errors.Is(err, db.ErrChatPickMeanwhile):

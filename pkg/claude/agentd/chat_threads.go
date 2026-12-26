@@ -147,6 +147,8 @@ type chatPostBody struct {
 	propose, reopen bool
 	// confirm closes it with Done only while it is proposed.
 	confirm bool
+	// ends is a question that the post ends, and endWhy why (handleChatQuestionEnd).
+	ends, endWhy string
 }
 
 // handleChatPost adds a post or a reply. The author is the caller, whatever
@@ -321,7 +323,7 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 		return sent, false
 	}
 	in := db.NewChatPost{ChannelID: c.ID, ReplyTo: body.Thread, Author: by.ID, AuthorName: name, Title: body.title,
-		Body: text, Key: body.Key, Choices: choices, Pick: pick, Mentions: ids, Names: names, Links: links, WaitsFor: ask.ID, AskedAs: body.Ask, Done: body.Done,
+		Body: text, Key: body.Key, Choices: choices, Pick: pick, Ends: body.ends, EndWhy: body.endWhy, Mentions: ids, Names: names, Links: links, WaitsFor: ask.ID, AskedAs: body.Ask, Done: body.Done,
 		Reopen: body.reopen, Confirm: body.confirm, Propose: body.propose, ProposeTo: confirmer.ID, ReadTo: body.ReadTo,
 		Files: files.stored, HasFiles: files.any()}
 	sent.channel = c

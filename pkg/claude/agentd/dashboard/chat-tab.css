@@ -194,6 +194,10 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 .chat-choice.chat-choice-off { border-color: var(--chat-line); }
 .chat-choice.chat-choice-off .chat-choice-label { color: var(--ui-muted); font-weight: 400; }
 .chat-choice-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.chat-ended { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 4px 0; color: var(--ui-muted); font-size: 12.5px; }
+/* A question that is settled, in the channel: the thread has all of it. */
+:is(.chat-settled, .chat-settled-how) { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-settled-how { color: var(--ui-muted); font-size: 12.5px; }
 /* A thread that somebody thinks is done, for the operator to confirm. */
 .chat-proposed { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; box-sizing: border-box; width: fit-content; max-width: 100%; margin: 6px 0; padding: 7px 10px; border: 1px solid var(--ui-success-line); border-radius: 8px; background: color-mix(in srgb, var(--ui-success-line) 12%, transparent); }
 .chat-proposed strong { color: #3fb950; }
