@@ -102,6 +102,7 @@ tclaude agent message bob "Yes, both."
 | You want to | Use |
 |---|---|
 | Tell or discuss something that others in the group may need | a channel: `ch:web/main`, or the topic's own |
+| Ask or tell another group that yours is linked to | its open channel, which `chat channels` lists under "By a link"; name or ask somebody there |
 | Go on about one post | its thread |
 | Talk with one agent about what concerns only you two | `tclaude agent message ann "…"` |
 | Ask the operator something that others work on too | `--ask operator` in the channel it is about |

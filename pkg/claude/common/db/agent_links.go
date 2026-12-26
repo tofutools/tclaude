@@ -1,6 +1,7 @@
 package db
 
 import (
+	"cmp"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -40,12 +41,15 @@ type AgentGroupLink struct {
 	// point-in-time snapshot. ByAgent is "" for a human/un-enrolled creator.
 	ByConv  string
 	ByAgent string
+	// Channels: the link also opens the open chat channels of the TO group. Without it, it
+	// carries messages only.
+	Channels bool
 }
 
 // InsertAgentGroupLink records a new edge from→to under mode. Returns
 // the new row id, or ErrLinkExists when the edge already exists for
-// that (from, to, mode) triple.
-func InsertAgentGroupLink(fromID, toID int64, mode, byConv string) (int64, error) {
+// that (from, to, mode) triple. channels is AgentGroupLink.Channels.
+func InsertAgentGroupLink(fromID, toID int64, mode, byConv string, channels bool) (int64, error) {
 	if fromID == 0 || toID == 0 {
 		return 0, fmt.Errorf("from and to group ids required")
 	}
@@ -60,9 +64,9 @@ func InsertAgentGroupLink(fromID, toID int64, mode, byConv string) (int64, error
 		return 0, err
 	}
 	res, err := d.Exec(
-		`INSERT INTO agent_group_links (from_group_id, to_group_id, mode, created_at, by_conv, by_agent)
-		 VALUES (?, ?, ?, ?, ?, `+agentForConvExpr+`)`,
-		fromID, toID, mode, dbTime(time.Now()), byConv, byConv)
+		`INSERT INTO agent_group_links (from_group_id, to_group_id, mode, created_at, by_conv, by_agent, channels)
+		 VALUES (?, ?, ?, ?, ?, `+agentForConvExpr+`, ?)`,
+		fromID, toID, mode, dbTime(time.Now()), byConv, byConv, channels)
 	if err != nil {
 		if isUniqueConstraintErr(err) {
 			return 0, ErrLinkExists
@@ -86,29 +90,34 @@ func isUniqueConstraintErr(err error) bool {
 	return strings.Contains(err.Error(), "UNIQUE constraint failed")
 }
 
-// UpdateAgentGroupLinkMode changes the mode of an existing link. The
-// only mutable field on a link — changing from/to is conceptually
-// "delete + recreate" and goes through the regular endpoints. Returns
-// ErrLinkExists when the new (from, to, mode) triple collides with
-// another row, mirroring InsertAgentGroupLink. Returns the number of
-// rows updated (0 when id didn't exist).
-func UpdateAgentGroupLinkMode(id int64, mode string) (int64, error) {
+// ErrLinkChanged is returned by ChangeAgentGroupLink when the link is no longer as it was read.
+var ErrLinkChanged = errors.New("the link was changed or removed")
+
+// ChangeAgentGroupLink sets the mode of a link and whether it opens the TO group's open chat
+// channels, if it still has the mode and channels of was: whoever allowed the change was shown
+// those. Changing from/to is conceptually "delete + recreate" and goes through the regular
+// endpoints. Returns ErrLinkExists when the new (from, to, mode) triple collides with another
+// row, mirroring InsertAgentGroupLink.
+func ChangeAgentGroupLink(was *AgentGroupLink, mode string, channels bool) error {
 	if !ValidLinkMode(mode) {
-		return 0, fmt.Errorf("invalid link mode %q", mode)
+		return fmt.Errorf("invalid link mode %q", mode)
 	}
 	d, err := Open()
 	if err != nil {
-		return 0, err
+		return err
 	}
-	res, err := d.Exec(`UPDATE agent_group_links SET mode = ? WHERE id = ?`, mode, id)
+	res, err := d.Exec(`UPDATE agent_group_links SET mode = ?, channels = ? WHERE id = ? AND mode = ? AND channels = ?`,
+		mode, channels, was.ID, was.Mode, was.Channels)
 	if err != nil {
 		if isUniqueConstraintErr(err) {
-			return 0, ErrLinkExists
+			return ErrLinkExists
 		}
-		return 0, err
+		return err
 	}
-	n, _ := res.RowsAffected()
-	return n, nil
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return cmp.Or(err, ErrLinkChanged)
+	}
+	return nil
 }
 
 // DeleteAgentGroupLink removes the link with the given id. Returns the
@@ -134,7 +143,7 @@ func GetAgentGroupLinkByID(id int64) (*AgentGroupLink, error) {
 		return nil, err
 	}
 	row := d.QueryRow(
-		`SELECT id, from_group_id, to_group_id, mode, created_at, by_conv, by_agent
+		`SELECT id, from_group_id, to_group_id, mode, created_at, by_conv, by_agent, channels
 		 FROM agent_group_links WHERE id = ?`, id)
 	l, err := scanAgentGroupLink(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -166,17 +175,17 @@ func ListAgentGroupLinks(groupID int64, dir LinkDirection) ([]*AgentGroupLink, e
 	switch dir {
 	case LinkOut:
 		rows, err = d.Query(
-			`SELECT id, from_group_id, to_group_id, mode, created_at, by_conv, by_agent
+			`SELECT id, from_group_id, to_group_id, mode, created_at, by_conv, by_agent, channels
 			 FROM agent_group_links WHERE from_group_id = ?
 			 ORDER BY id`, groupID)
 	case LinkIn:
 		rows, err = d.Query(
-			`SELECT id, from_group_id, to_group_id, mode, created_at, by_conv, by_agent
+			`SELECT id, from_group_id, to_group_id, mode, created_at, by_conv, by_agent, channels
 			 FROM agent_group_links WHERE to_group_id = ?
 			 ORDER BY id`, groupID)
 	case LinkBoth, "":
 		rows, err = d.Query(
-			`SELECT id, from_group_id, to_group_id, mode, created_at, by_conv, by_agent
+			`SELECT id, from_group_id, to_group_id, mode, created_at, by_conv, by_agent, channels
 			 FROM agent_group_links
 			 WHERE from_group_id = ? OR to_group_id = ?
 			 ORDER BY id`, groupID, groupID)
@@ -207,7 +216,7 @@ func ListAllAgentGroupLinks() ([]*AgentGroupLink, error) {
 		return nil, err
 	}
 	rows, err := d.Query(
-		`SELECT id, from_group_id, to_group_id, mode, created_at, by_conv, by_agent
+		`SELECT id, from_group_id, to_group_id, mode, created_at, by_conv, by_agent, channels
 		 FROM agent_group_links
 		 ORDER BY id`)
 	if err != nil {
@@ -334,16 +343,50 @@ func roleSatisfiesLinkMode(role, mode string) bool {
 }
 
 // scanAgentGroupLink reads a single row from a query that selects
-// (id, from_group_id, to_group_id, mode, created_at, by_conv, by_agent)
+// (id, from_group_id, to_group_id, mode, created_at, by_conv, by_agent, channels)
 // in that order.
 func scanAgentGroupLink(scanner interface {
 	Scan(dest ...any) error
 }) (*AgentGroupLink, error) {
 	var l AgentGroupLink
 	var createdAt dbTimestamp
-	if err := scanner.Scan(&l.ID, &l.FromGroupID, &l.ToGroupID, &l.Mode, &createdAt, &l.ByConv, &l.ByAgent); err != nil {
+	if err := scanner.Scan(&l.ID, &l.FromGroupID, &l.ToGroupID, &l.Mode, &createdAt, &l.ByConv, &l.ByAgent, &l.Channels); err != nil {
 		return nil, err
 	}
 	l.CreatedAt = createdAt.Time()
 	return &l, nil
+}
+
+// GroupLinkedInto returns an active group of the agent's from which a link that opens channels
+// lets it message the members of the group, or nil: it is a member of it, or an owner where the link takes that.
+func GroupLinkedInto(convID string, groupID int64) (*AgentGroup, error) {
+	links, err := ListAgentGroupLinks(groupID, LinkIn)
+	if err != nil {
+		return nil, err
+	}
+	for _, l := range links {
+		if !l.Channels {
+			continue
+		}
+		role := "owner"
+		if is, err := IsAgentGroupOwner(l.FromGroupID, convID); err != nil {
+			return nil, err
+		} else if !is {
+			if m, err := FindMemberInGroup(l.FromGroupID, convID); err != nil {
+				return nil, err
+			} else if m == nil {
+				continue
+			}
+			role = "member"
+		}
+		if !roleSatisfiesLinkMode(role, l.Mode) {
+			continue
+		}
+		if g, err := GetAgentGroupByID(l.FromGroupID); err != nil {
+			return nil, err
+		} else if g != nil && !g.IsArchived() {
+			return g, nil
+		}
+	}
+	return nil, nil
 }

@@ -195,6 +195,8 @@ func TestChatQuestionEnd_ANewerOneThatIsGone(t *testing.T) {
 	assert.Empty(t, h.waiting("", "?on=me"))
 	end(q.ID, false)
 	assert.Equal(t, []string{q.ID}, h.waiting("", "?on=me"))
+	require.Equal(t, http.StatusOK, h.call(chatAnn, http.MethodDelete, "/v1/chat/posts?post="+second.ID, nil).Code)
+	assert.Equal(t, []string{q.ID}, h.waiting("", "?on=me"), "also once the ended one is deleted")
 
 	end(q.ID, true)
 	third := h.send(chatAnn, map[string]any{"thread": q.ID, "body": "Or that?", "ask": "operator"})

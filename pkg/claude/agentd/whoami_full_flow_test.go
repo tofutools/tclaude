@@ -34,7 +34,7 @@ func haveIntrospectedAgent(t *testing.T, f *testharness.Flow) (conv, agentID str
 	require.NoError(t, db.AddAgentGroupOwner(gamma.ID, conv, "test"))
 	_, err := db.SetAgentGroupDefaultContext("alpha", "Use worktrees.")
 	require.NoError(t, err)
-	_, err = db.InsertAgentGroupLink(beta.ID, alpha.ID, db.LinkModeMembersToMembers, "")
+	_, err = db.InsertAgentGroupLink(beta.ID, alpha.ID, db.LinkModeMembersToMembers, "", true)
 	require.NoError(t, err)
 
 	agentID, err = db.AgentIDForConv(conv)

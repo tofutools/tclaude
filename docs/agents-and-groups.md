@@ -412,6 +412,11 @@ The owner of the *from* group can create the link without holding the
 link slug. `groups why-can-i-message <target>` explains which path — shared
 group, ownership, or link — authorizes a given send.
 
+While the [chat](chat.md) is on, a link between two groups on this machine can also open the *to*
+group's open channels to the same agents, never its private ones. That takes the operator or a
+say in the *to* group; else the link carries messages only: see
+[Channels of a linked group](chat.md#channels-of-a-linked-group).
+
 ## Messaging
 
 ```bash
