@@ -1,0 +1,80 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createPreactHarness } from './preact-harness.mjs';
+
+const at = (minute) => new Date(2026, 5, 16, 10, minute).toISOString();
+const post = (n, done) => ({ id: `po_${n}`, seq: n, version: n, author: 'operator', author_name: 'you', body: `post ${n}`, created_at: at(n), state: { thread: `po_${n}`, replies: 1, done } });
+
+// setup is a channel of posts that are done or not.
+async function setup(t, dones) {
+  const harness = await createPreactHarness(t);
+  const { PostList } = await harness.importDashboardModule('js/chat-tab-posts.js');
+  await (await harness.importDashboardModule('js/markdown-model.js')).loadMarkdownParser();
+  const { FilterContext } = await harness.importDashboardModule('js/chat-tab-filter.js');
+  const filter = harness.signals.signal(''); // what the filter of the channel is
+  const Filtered = ({ children }) => harness.html`<${FilterContext.Provider} value=${{ item: filter.value }}>${children}<//>`;
+  const now = (which) => ({ posts: which.map((done, index) => post(index + 1, done)), older: false, loadingOlder: false, phase: 'ready', newer: false });
+  const view = harness.signals.signal(now(dones));
+  const writing = { actions: { setDone() {}, remove() {} }, people: [] };
+  const mounted = await harness.mount(harness.html`<${Filtered}><div class="chat-channel-pane"><${PostList} feed=${{ view, loadOlder() {}, loadNewer() {} }} label="x" onThread=${() => {}} writing=${writing} /></div><//>`);
+  const root = mounted.container;
+  const act = async (run) => { await harness.act(run); await harness.act(async () => { for (let i = 0; i < 40; i += 1) await Promise.resolve(); }); };
+  const button = (n, text) => [...root.querySelectorAll(`article[data-post="po_${n}"] button`)].find((one) => one.textContent.trim() === text);
+  // show is what the daemon answers: these posts, of n, with what is different in them.
+  const show = (item, posts) => act(() => harness.signals.batch(() => { filter.value = item; view.value = { ...now([]), posts: posts.map(([n, done, more]) => ({ ...post(n, done), ...more })) }; }));
+  return { harness, mounted, root, show, act, button, set: (which) => act(() => { view.value = now(which); }), focused: () => harness.document.activeElement };
+}
+
+test('a post that is being changed keeps its field when it is done between two done ones', async (t) => {
+  const { root, act, button, set, mounted } = await setup(t, [true, false, true]);
+  await act(() => button(2, 'Edit').click());
+  await set([true, true, true]);
+  assert.ok(root.querySelector('.chat-edit'));
+  assert.equal(root.querySelector('.chat-done-run'), null);
+  await act(() => [...root.querySelectorAll('.chat-edit button')].find((one) => one.textContent === 'Cancel').click());
+  assert.ok(root.querySelector('.chat-done-run'));
+  await mounted.unmount();
+});
+
+test('the focus goes along into a run, and stays with a post in an opened one', async (t) => {
+  const { root, act, button, set, focused, mounted } = await setup(t, [true, false, true]);
+  button(2, 'Mark done').focus();
+  await set([true, true, true]);
+  const line = root.querySelector('.chat-done-run button');
+  assert.equal(focused(), line);
+  assert.match(line.textContent, /3 DONE.*post 1 · post 2 · post 3/);
+  await act(() => line.click());
+  const row = () => root.querySelector('article[data-post="po_1"]');
+  row().querySelector('.chat-folded-line').focus();
+  await act(() => row().querySelector('.chat-folded-line').click());
+  assert.equal(focused(), row().querySelector('.chat-fold'));
+  await act(() => row().querySelector('.chat-fold').click());
+  assert.equal(focused(), row().querySelector('.chat-folded-line'));
+  await mounted.unmount();
+});
+
+test('under a filter each done post has its own line, and one with a found answer is not folded', async (t) => {
+  const { root, show, mounted } = await setup(t, [true, true, true]);
+  assert.ok(root.querySelector('.chat-done-run'));
+  // 2 to 4 are not done, and the filter hides them.
+  await show('q=x', [[1, true], [5, true, { found: { post: 'po_9', seq: 9, author: 'operator', created_at: at(9), piece: [{ text: 'the ' }, { text: 'x', match: true }] } }], [6, true], [7, true], [8, true]]);
+  assert.equal(root.querySelector('.chat-done-run'), null);
+  assert.equal(root.querySelectorAll('.chat-post-folded').length, 4);
+  assert.match(root.querySelector('article[data-post="po_5"] .chat-found-answer').textContent, /the x$/);
+  assert.match(root.querySelector('article[data-post="po_5"]').textContent, /post 5/);
+  await show('', [[1, true], [2, false], [3, false], [4, false], [5, true], [6, true], [7, true], [8, true]]);
+  assert.deepEqual(root.querySelector('.chat-done-run').dataset.posts, 'po_5 po_6 po_7 po_8');
+  await mounted.unmount();
+});
+
+test('with done ones hidden, a proposed thread stays until it is done; then the list has the focus', async (t) => {
+  const { root, show, button, focused, mounted } = await setup(t, []);
+  await show('open=1', [[1, false], [2, false], [3, false]]);
+  const proposed = { state: { thread: 'po_2', replies: 1, done: false, proposed: { by: { id: 'agt_a', name: 'ann' }, to: { id: 'operator', name: 'operator' }, at: at(9) } } };
+  await show('open=1', [[1, false], [2, false, proposed], [3, false]]);
+  assert.match(root.querySelector('article[data-post="po_2"] .chat-proposed').textContent, /ann thinks so/);
+  button(2, '✓ Confirm').focus();
+  await show('open=1', [[1, false], [3, false]]);
+  assert.equal(focused(), root.querySelector('.chat-scroll'));
+  await mounted.unmount();
+});

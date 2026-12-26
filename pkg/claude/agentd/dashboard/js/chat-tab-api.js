@@ -24,7 +24,7 @@ export function createChatAPI({ fetchImpl } = {}) {
     // The operator's own are asked for by themselves: a page holds only so many.
     waiting: async () => {
       const [mine, all] = await Promise.all([get('waiting', { on: 'me' }), get('waiting')]);
-      return { rows: [...(mine.waiting || []), ...(all.waiting || []).filter((row) => row.waits_for?.id !== OPERATOR)], more: !!(mine.more || all.more) };
+      return { confirm: mine.confirm || [], rows: [...(mine.waiting || []), ...(all.waiting || []).filter((row) => row.waits_for?.id !== OPERATOR)], more: !!(mine.more || all.more), moreConfirm: !!mine.confirm_more };
     },
     // threads are the open or the done ones, in pages: before is the `next` of the page before.
     threads: async ({ state, channel, along, before }) => {
@@ -51,7 +51,15 @@ export function createChatAPI({ fetchImpl } = {}) {
     unread: (group) => get('unread', { group }),
     leave: (channel) => requestJSON(url('members', { channel, agent: 'me' }), { method: 'DELETE', fetchImpl }),
     // With along, also the channels that the operator is not in.
-    channels: async (along = false) => (await get('channels', along ? { along: 1 } : {})).channels || [],
+    // onMutes hears of the groups and threads that are muted themselves: { groups, threads }.
+    channels: async (along = false, onMutes = () => {}) => {
+      const answer = await get('channels', along ? { along: 1 } : {});
+      onMutes({ groups: answer.muted_groups || [], threads: answer.muted_threads || [] });
+      return answer.channels || [];
+    },
+    // mute takes { channel }, { thread } or { group }, with { for } or { until }, or neither.
+    mute: (what) => send('POST', 'mutes', what),
+    unmute: (what) => requestJSON(url('mutes', what), { method: 'DELETE', fetchImpl }),
     // everything is each channel there is, archived ones too.
     everything: async () => (await get('channels', { along: 1, archived: 1 })).channels || [],
     // members are who is in a channel, [{ id, name, online }], and who is invited and has
@@ -59,8 +67,9 @@ export function createChatAPI({ fetchImpl } = {}) {
     members: async (channel) => { const { members = [], pending = [] } = await get('members', { channel }); return { members, pending }; },
     // retired are the retired agents that a text fits; their first prompts count too.
     retired: async (text) => (await requestJSON(`/api/retired?${new URLSearchParams({ limit: 200, q: text })}`, { fetchImpl })).rows || [],
-    history: async (channel, at) => {
-      const answer = await get('history', { channel, ...page(at) }).catch((error) => {
+    // filter is filterParams of chat-tab-filter.js.
+    history: async (channel, at, filter = {}) => {
+      const answer = await get('history', { channel, ...page(at), ...filter }).catch((error) => {
         // A direct message with an agent that nobody has written in yet.
         if (error.status !== 404 || !directWith(channel).startsWith('agt_')) throw error;
         return { channel: { id: channel, address: channel, kind: 'direct', private: true, name: '', version: 0, last_seq: 0 } };
@@ -72,20 +81,26 @@ export function createChatAPI({ fetchImpl } = {}) {
       return { ...answer, posts: answer.replies || [] };
     },
     // post answers { id, thread, unresolved }: the names nobody goes by. The
-    // same key posts once, however often it is sent.
-    post: ({ channel, thread, body, ask, done, token, key }) => send('POST', 'posts', {
-      body, key, ...(thread ? { thread } : { channel }), ...(ask ? { ask } : {}), ...(done ? { done } : {}), ...(token ? { attachment_token: token } : {}),
+    // same key posts once, however often it is sent. Who writes has read the channel, but only
+    // to readTo if that is given.
+    post: ({ channel, thread, body, ask, done, token, key, readTo }) => send('POST', 'posts', {
+      body, key, ...(thread ? { thread } : { channel }), ...(ask ? { ask } : {}), ...(done ? { done } : {}), ...(token ? { attachment_token: token } : {}), ...(readTo !== undefined ? { read_to: readTo } : {}),
     }),
     // search finds names, and with params.messages what was written. signal ends it.
     search: (params, signal) => get('search', params, { signal }),
     // pick answers a question with options by their numbers, from 1.
     pick: ({ keepalive, ...pick }) => requestJSON('/v1/chat/posts', { method: 'POST', body: pick, keepalive, fetchImpl }),
+    // react adds the operator's reaction or takes it back, and answers the post as it is then.
+    react: async (post, emoji, on) => (await (on ? send('POST', 'reactions', { post, emoji }) : requestJSON(url('reactions', { post, emoji }), { method: 'DELETE', fetchImpl }))).post,
     // mailboxes is how much waits for the agents, or for one in detail.
     mailboxes: (agent = '') => get('mailboxes', agent ? { agent } : {}),
     // wakes tells whom such a post would reach, and stores nothing.
     wakes: (post) => send('POST', 'wakes', post),
     edit: (post, body) => send('PATCH', 'posts', { post, body }),
     remove: (post) => requestJSON(url('posts', { post }), { method: 'DELETE', fetchImpl }),
-    setDone: (thread, done) => send('PATCH', 'threads', { thread, done }),
+    setDone: (thread, done, body = '') => send('PATCH', 'threads', { thread, done, ...(body ? { body } : {}) }),
+    // confirm closes it only while somebody still thinks that it is done.
+    confirm: (thread) => send('PATCH', 'threads', { thread, done: true, confirm: true }),
+    propose: (thread, body = '') => send('PATCH', 'threads', { thread, propose: true, ...(body ? { body } : {}) }),
   };
 }

@@ -9,7 +9,7 @@ import htm from 'htm';
 import { AgentPickerDialog } from './agent-picker.js';
 import { mountChatTab } from './chat-tab-island.js';
 import { NewChannelDialog } from './chat-tab-new.js';
-import { CHAT_LIST, CHAT_SEARCH, CHAT_THREADS, CHAT_WAITING, canWrite, chatLocation, directAddress, isDirect, ownKey, waitsForYou } from './chat-tab-model.js';
+import { CHAT_LIST, CHAT_SEARCH, CHAT_THREADS, CHAT_WAITING, canWrite, chatLocation, directAddress, isDirect, needsYou, ownKey, toConfirm, waitsForYou } from './chat-tab-model.js';
 import { channelClicks, NamesContext, peopleHere, useNames } from './chat-tab-names.js';
 import { Owners } from './chat-tab-owner.js';
 import { MailboxHead } from './chat-tab-mailboxes.js';
@@ -27,8 +27,11 @@ import { CONTROLS } from './chat-tab-post-click.js';
 import { ChatHome } from './phone-chat-home.js';
 import { keptDrafts } from './phone-chat-model.js';
 import { cardEvents, cardOf, cardOfChannel } from './chat-tab-card.js';
+import { canPropose, proposing } from './chat-tab-propose.js';
 import { openCardSheet } from './phone-chat-card.js';
-import { openChannelSheet, openPostMenu } from './phone-chat-sheets.js';
+import { FilterContext, filterParts, newText, useFilter } from './chat-tab-filter.js';
+import { muteText } from './chat-tab-mute.js';
+import { openChannelSheet, openEmojiSheet, openMuteSheet, openPostMenu } from './phone-chat-sheets.js';
 import { agentMenuOpener, useHold } from './phone-hold.js';
 import { tabCovered, usePhonePage } from './phone-page.js';
 import { dashPrefs } from './prefs.js';
@@ -41,7 +44,8 @@ const html = htm.bind(h);
 function Posts({ onMenu, onCard, onTap = null, hidden = false, boxRef = null, children }) {
   const held = useRef(null);
   const rowOf = (event) => (event.target.closest(CONTROLS) ? null : event.target.closest('.chat-post[data-post]'));
-  const heldOf = (event) => event.target.closest('[data-card-click]') || rowOf(event);
+  // A pill that is held opens the post's menu, which says who reacted.
+  const heldOf = (event) => event.target.closest('[data-card-click], .chat-post-folded:not(.chat-done-run)') || event.target.closest('.chat-reactions')?.closest('.chat-post[data-post]') || rowOf(event);
   const { holding, handlers } = useHold(() => { const at = held.current; if (at) { if (at.dataset.post) onMenu(at.dataset.post); else onCard(at); } });
   useEffect(() => {
     const row = held.current;
@@ -66,7 +70,9 @@ function AgentLine({ channel, writing, onThread }) {
   </div>`;
 }
 
-function ChannelScreen({ state, channel, feed, snapshot, online, writing, active, covered, onThread, onAbout, onCard }) {
+function ChannelScreen({ state, channel, feed, snapshot, online, writing, active, covered, onThread, onAbout, onCard, filter }) {
+  const on = filterParts(filter.item).length;
+  const hidden = !filter.open && on ? feed.view.value.filter?.hidden_new || 0 : 0;
   usePhonePage({
     title: channel ? `${isDirect(channel) ? '' : channel.private ? '🔒 ' : '# '}${channel.name}` : '',
     sub: channel ? channelFacts(channel, snapshot.value, writing.about) : '',
@@ -78,8 +84,8 @@ function ChannelScreen({ state, channel, feed, snapshot, online, writing, active
     },
     hideNav: true,
     routed: true,
-    actions: channel && !isDirect(channel) ? [{ key: 'about', icon: 'ⓘ', label: `About ${channel.name}`,
-      onClick: () => onAbout() }] : [],
+    actions: [...(channel?.version > 0 ? [{ key: 'filter', icon: on ? `▼ ${on}${hidden ? ` · ${hidden} new` : ''}` : '▽', label: on ? `Filter: ${filterParts(filter.item, filter.nameOf).join(', ')}${hidden ? `. ${newText(hidden)}` : ''}` : 'Filter the posts', onClick: filter.onToggle }] : []), ...(channel && !isDirect(channel) ? [{ key: 'about', icon: 'ⓘ', label: `About ${channel.name}`,
+      onClick: () => onAbout() }] : [])],
   }, active && !covered);
   const menu = (id) => {
     const post = feed.view.peek().posts.find((entry) => entry.id === id);
@@ -87,7 +93,7 @@ function ChannelScreen({ state, channel, feed, snapshot, online, writing, active
   };
   return html`<${Posts} onCard=${onCard} onMenu=${menu} onTap=${onThread} hidden=${covered}>
     ${channel && html`<${AgentLine} channel=${channel} writing=${writing} onThread=${onThread} />`}
-    <${ChannelPane} channel=${channel} online=${online} feed=${feed} fresh=${state.fresh.value} here=${state.here} focus=${covered ? null : state.focus.value} snapshot=${snapshot.value} openThread=""
+    <${ChannelPane} filter=${filter} channel=${channel} online=${online} feed=${feed} fresh=${state.fresh.value} here=${state.here} focus=${covered ? null : state.focus.value} snapshot=${snapshot.value} openThread=""
       onThread=${onThread} onBack=${state.leave} onRetry=${state.retry} writing=${writing} />
   <//>`;
 }
@@ -102,9 +108,10 @@ function ThreadScreen({ state, channel, feed, writing, active, onAbout, onCard }
   const read = feed.view.value.channel;
   const along = channel?.along || '';
   // As in ThreadPane: what waits for the operator they can answer.
-  const can = canWrite(read && { ...read, along: waitsForYou(first?.state) && along !== 'direct' ? '' : along });
+  const can = canWrite(read && { ...read, along: needsYou(first?.state) && along !== 'direct' ? '' : along });
   const done = !!first?.state?.done;
   const place = channel || read;
+  const mute = state.list.value.mutes?.threads.find((one) => one.thread === first?.id);
   usePhonePage({
     title: 'Thread',
     sub: place?.name ? `${isDirect(place) ? 'with ' : '# '}${place.name}` : '',
@@ -117,7 +124,9 @@ function ThreadScreen({ state, channel, feed, writing, active, onAbout, onCard }
     hideNav: true,
     routed: true,
     actions: [
-      ...(can && first?.state ? [{ key: 'done', icon: done ? 'Reopen' : '✓ Done', label: done ? 'Open the thread again' : 'Mark the thread done', onClick: () => writing.actions.setDone(first.id, !done) }] : []),
+      ...(can && canPropose(first) ? [{ key: 'done', icon: '✓ Done?', label: 'I think it’s done', onClick: () => { proposing.value = first.id; } }]
+        : can && first && !first.deleted_at && !toConfirm(first.state) ? [{ key: 'done', icon: done ? 'Reopen' : '✓ Done', label: done ? 'Reopen the thread' : 'Mark the thread done', onClick: () => writing.actions.setDone(first.id, !done) }] : []),
+      ...(first && !along && writing.actions.mute ? [{ key: 'mute', icon: mute ? '🔕' : '🔔', label: mute ? `${muteText(mute)}: change it` : 'Mute this thread', onClick: () => openMuteSheet({ thread: first.id }, writing.actions) }] : []),
       ...(place && !isDirect(place) ? [{ key: 'about', icon: 'ⓘ', label: 'Who is here', onClick: () => onAbout(writersOf([first, ...feed.view.peek().posts]), place) }] : []),
     ],
   }, active);
@@ -128,12 +137,12 @@ function ThreadScreen({ state, channel, feed, writing, active, onAbout, onCard }
   return html`<${Posts} onCard=${onCard} onMenu=${menu} boxRef=${root}><${ThreadPane} along=${along} feed=${feed} fresh=${state.threadFresh.value} here=${state.here} focus=${state.focus.value} onClose=${() => {}} onRetry=${state.retry} writing=${writing} /><//>`;
 }
 
-function WaitingScreen({ state, picks, active }) {
+function WaitingScreen({ state, picks, actions, active }) {
   usePhonePage({
     title: 'Waiting for you', routed: true,
     onBack: () => toParent(chatLocation(CHAT_LIST), () => state.show({ page: CHAT_LIST }, { correction: true })),
   }, active);
-  return html`<${WaitingPane} waiting=${state.waiting.value} picks=${picks} onOpen=${(id, post) => state.show({ channel: id, thread: post })} onBack=${state.leave} onRetry=${state.retry} />`;
+  return html`<${WaitingPane} waiting=${state.waiting.value} picks=${picks} actions=${actions} onOpen=${(id, post) => state.show({ channel: id, thread: post })} onBack=${state.leave} onRetry=${state.retry} />`;
 }
 
 function SearchScreen({ state, snapshot, finder, active }) {
@@ -169,14 +178,16 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
   const inThread = useMemo(() => (threadView ? writersOf([threadView.first, ...threadView.posts]) : []), [threadView]);
   const menu = agentMenuOpener();
   const names = useNames({ listed: state.list.value.channels, channels: everywhere(state.list.value.channels, finder?.channels.value), group: opened?.group, load: finder?.load, feeds: [feed, threadFeed] });
+  const filter = useFilter(state, { people: inChannel, nameOf: finder?.nameOf });
   const toChannel = useMemo(() => channelClicks((id) => state.show({ channel: id })), []);
   // The line under the field is only read here: who is there opens with ⓘ.
-  const writing = { ...shared, phone: true, snapshot, names, people: peopleHere(inChannel, snapshot.value, boxes, { channel: opened, ready }), actions: { ...actions, ...(menu ? { agentMenu: menu } : {}) }, about: inChannel.map(({ id }) => id) };
+  const reactions = useMemo(() => (shared.reactions ? { ...shared.reactions, open: (post) => openEmojiSheet(post, shared.reactions) } : null), []);
+  const writing = { ...shared, reactions, phone: true, snapshot, names, people: peopleHere(inChannel, snapshot.value, boxes, { channel: opened, ready }), actions: { ...actions, ...(menu ? { agentMenu: menu } : {}) }, about: inChannel.map(({ id }) => id) };
   // A thread can be there before its channel is: it says itself where it is (place).
   const about = (those = null, place = opened) => openChannelSheet({ channel: place, now: state.channel, snapshot, boxes, posts: feed?.view.peek().posts, inThread: those, actions: writing.actions, onOpen: open, onThreads: (item) => state.show({ page: CHAT_THREADS, item, again: true }) });
   const open = (id) => state.show({ channel: id });
   const known = state.list.value.channels;
-  const showCard = (of) => openCardSheet({ of, snapshot, boxes, actions: writing.actions, current: opened, members: inChannel, onOpen: open, onThreads: (item) => state.show({ page: CHAT_THREADS, item, again: true }) });
+  const showCard = (of) => openCardSheet({ of, snapshot, boxes, actions: writing.actions, current: opened, members: inChannel, you: { channels: known, open: state.open.peek(), show: state.show }, onOpen: open, onThreads: (item) => state.show({ page: CHAT_THREADS, item, again: true }) });
   const latest = useRef(null);
   latest.current = (from) => {
     const of = cardOf(from, opened ? [opened, ...known] : known);
@@ -196,12 +207,12 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
   }, [making]);
   const onThread = (post) => state.show({ channel, thread: post });
   const up = !!active.value;
-  return html`<${NamesContext.Provider} value=${names}><${Owners} snapshot=${snapshot.value} channel=${opened}><${AgentsContext.Provider} value=${agents}><div class="chat-tab phone-chat" onClickCapture=${toChannel} onClick=${events.onClick} onKeyDown=${events.onKeyDown} data-view=${thread ? 'thread' : channel ? 'channel' : state.page.value === CHAT_WAITING ? 'waiting' : state.page.value === CHAT_SEARCH ? 'search' : state.page.value === CHAT_THREADS ? 'threads' : 'list'}>
-    <${ChatHome} state=${state} snapshot=${snapshot.value} online=${online} boxes=${boxes} prefs=${prefs} hidden=${!!feed || under} finder=${finder} onSearch=${(q, messages) => state.show({ page: CHAT_SEARCH, item: searchItem({ q, messages }), again: true })} onOpen=${open} onJoin=${actions.join} archived=${actions.archived} archivedAt=${actions.archivedAt?.value} onCard=${(channel) => showCard(cardOfChannel(channel))}
+  return html`<${FilterContext.Provider} value=${filter}><${NamesContext.Provider} value=${names}><${Owners} snapshot=${snapshot.value} channel=${opened}><${AgentsContext.Provider} value=${agents}><div class="chat-tab phone-chat" onClickCapture=${toChannel} onClick=${events.onClick} onKeyDown=${events.onKeyDown} data-view=${thread ? 'thread' : channel ? 'channel' : state.page.value === CHAT_WAITING ? 'waiting' : state.page.value === CHAT_SEARCH ? 'search' : state.page.value === CHAT_THREADS ? 'threads' : 'list'}>
+    <${ChatHome} state=${state} snapshot=${snapshot.value} online=${online} boxes=${boxes} prefs=${prefs} hidden=${!!feed || under} finder=${finder} onSearch=${(q, messages) => state.show({ page: CHAT_SEARCH, item: searchItem({ q, messages }), again: true })} onOpen=${open} onJoin=${actions.join} archived=${actions.archived} archivedAt=${actions.archivedAt?.value} onCard=${(channel) => showCard(cardOfChannel(channel))} onGroup=${(group) => showCard({ group })}
       onNewDirect=${() => setMaking('direct')} onNewChannel=${() => setMaking('channel')} />
-    ${feed ? html`<${ChannelScreen} key=${ownKey(opened) || channel} state=${state} channel=${opened} feed=${feed} snapshot=${snapshot} online=${online} writing=${writing}
+    ${feed ? html`<${ChannelScreen} filter=${filter} key=${ownKey(opened) || channel} state=${state} channel=${opened} feed=${feed} snapshot=${snapshot} online=${online} writing=${writing}
         active=${up} covered=${!!thread} onThread=${onThread} onAbout=${about} onCard=${cardAt} />`
-      : state.page.value === CHAT_WAITING ? html`<${WaitingScreen} state=${state} picks=${shared.picks} active=${up} />`
+      : state.page.value === CHAT_WAITING ? html`<${WaitingScreen} state=${state} picks=${shared.picks} actions=${actions} active=${up} />`
       : state.page.value === CHAT_SEARCH ? html`<${SearchScreen} state=${state} snapshot=${snapshot} finder=${finder} active=${up} />`
       : state.page.value === CHAT_THREADS ? html`<${ThreadsScreen} state=${state} finder=${finder} active=${up} />`
       : null}
@@ -209,7 +220,7 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
     ${making === 'direct' && html`<${AgentPickerDialog} descriptor=${{ title: 'New direct message' }} snapshot=${snapshot.value} onClose=${() => setMaking('')}
       onChoose=${(agent) => { next.current = directAddress(agent); setMaking(''); }} />`}
     ${making === 'channel' && html`<${NewChannelDialog} snapshot=${snapshot.value} onCreate=${(form) => actions.createChannel(form, (id) => { next.current = id; })} onClose=${() => setMaking('')} />`}
-  </div><//><//><//>`;
+  </div><//><//><//><//>`;
 }
 
 // A phone is always narrow: a thread covers its channel.

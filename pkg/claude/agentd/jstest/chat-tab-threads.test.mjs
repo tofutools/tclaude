@@ -21,7 +21,8 @@ async function setup(t) {
 test('the address says which threads, and what is asked for follows it', async (t) => {
   const { calls, threads, threadsItem, readThreads } = await setup(t);
   assert.equal(threadsItem({}), '');
-  assert.deepEqual(readThreads(threadsItem({ done: true, in: 'ch_ui' })), { done: true, in: 'ch_ui' });
+  assert.deepEqual(readThreads(threadsItem({ done: true, in: 'ch_ui' })), { done: true, confirm: false, in: 'ch_ui' });
+  assert.deepEqual(readThreads(threadsItem({ confirm: true })), { done: false, confirm: true, in: '' });
   threads.open('');
   threads.open('done=1&in=ch_ui');
   assert.deepEqual(calls.map(({ params }) => [params.state, params.channel]), [['open', ''], ['done', 'ch_ui']]);
@@ -153,6 +154,8 @@ test('a row says whom it waits for and what is new, and leads to its thread', as
   assert.equal(button('Open').getAttribute('aria-pressed'), 'true');
   await act(() => button('Done').click());
   assert.deepEqual(shown, ['done=1']);
+  await act(() => button('To confirm').click());
+  assert.equal(shown.pop(), 'confirm=1');
   await act(async () => { void threads.check(); await calls[1].answer([row('d', 11), row('a', 9), row('b', 8), row('c', 7)]); });
   await act(async () => { button('New answers').click(); await calls[2].answer([row('d', 11), row('a', 9)]); });
   assert.equal(view.container.querySelectorAll('.chat-thread-row').length, 2);

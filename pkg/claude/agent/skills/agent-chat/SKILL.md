@@ -206,7 +206,8 @@ A pick comes as an answer with the label. `Green (was: Blue)` means that they ch
 mind: what you began for Blue no longer holds. When a question with options asks you, pick with
 `--pick 2`, as the post says, with a text besides if you like. The answer
 reaches you by itself; do something else meanwhile, and don't poll. Whoever asked
-closes the thread when it is settled, by its id:
+marks the thread done when it is settled, and so does whoever opened one for a piece of work.
+The operator then sees it as one line in the channel. By its id:
 
 ```bash
 tclaude agent chat done po_12ab34cd                                         # wakes nobody

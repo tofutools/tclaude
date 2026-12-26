@@ -128,8 +128,8 @@ test('what waits for the operator is not crowded out by what waits for others', 
   const { createChatAPI } = await import('../dashboard/js/chat-tab-api.js');
   const mine = { thread: 'po_9', waits_for: { id: 'operator' } };
   const theirs = { thread: 'po_1', waits_for: { id: 'agt_a' } };
-  const api = createChatAPI({ fetchImpl: async (path) => new Response(JSON.stringify(String(path).includes('on=me') ? { waiting: [mine], more: false } : { waiting: [theirs, { ...mine, thread: 'po_2' }], more: true }), { status: 200, headers: { 'Content-Type': 'application/json' } }) });
-  assert.deepEqual(await api.waiting(), { rows: [mine, theirs], more: true });
+  const api = createChatAPI({ fetchImpl: async (path) => new Response(JSON.stringify(String(path).includes('on=me') ? { waiting: [mine], more: false } : { waiting: [theirs, { ...mine, thread: 'po_2' }], more: true, moreConfirm: false, confirm: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } }) });
+  assert.deepEqual(await api.waiting(), { rows: [mine, theirs], more: true, moreConfirm: false, confirm: [] });
 });
 
 test('a direct message nobody has written in is empty, and another missing channel an error', async () => {

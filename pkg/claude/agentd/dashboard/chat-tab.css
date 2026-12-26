@@ -84,6 +84,10 @@ span.chat-tree-fold { cursor: default; }
 .chat-read-only.chat-reads-along { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--along-bg); color: var(--along-text); }
 .chat-tab .chat-thread-news { gap: 0; white-space: pre; color: var(--ui-warn-text); border-color: var(--chat-you); }
 .chat-head { container-type: inline-size; }
+.chat-tab .chat-head .chat-think-done { margin-left: auto; }
+.chat-tab .chat-head .chat-think-done + .chat-done { margin-left: 0; }
+.chat-head-slim { display: none; }
+@container (max-width: 460px) { .chat-head-wide { display: none; } .chat-head-slim { display: inline; } }
 @container (max-width: 560px) {
   .chat-facts:has(~ .chat-thread-news), .chat-thread-news-where, .chat-threads-button span { display: none; }
 }
@@ -151,6 +155,19 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 .chat-choice.chat-choice-off { border-color: var(--chat-line); }
 .chat-choice.chat-choice-off .chat-choice-label { color: var(--ui-muted); font-weight: 400; }
 .chat-choice-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+/* A thread that somebody thinks is done, for the operator to confirm. */
+.chat-proposed { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; box-sizing: border-box; width: fit-content; max-width: 100%; margin: 6px 0; padding: 7px 10px; border: 1px solid var(--ui-success-line); border-radius: 8px; background: color-mix(in srgb, var(--ui-success-line) 12%, transparent); }
+.chat-proposed strong { color: #3fb950; }
+.chat-words-buttons { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.chat-words-line { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px; }
+.chat-words-line input { flex: 1 1 240px; min-width: 0; }
+.chat-propose { flex: none; padding: 10px 16px; border-bottom: 1px solid var(--chat-line); background: color-mix(in srgb, var(--ui-success-line) 8%, transparent); }
+.chat-propose p { margin: 0 0 6px; color: var(--ui-muted); font-size: 12.5px; }
+.chat-waiting-confirm { align-items: flex-start; border-left-color: var(--ui-success-line); }
+.chat-proposed-bare { grid-column: 1 / -1; margin-top: 6px; }
+.chat-waiting-did { grid-column: 1; }
+.chat-waiting-first { margin: 0 0 10px; }
+.chat-tab .chat-status-proposed { border-color: var(--ui-success-line); color: #3fb950; }
 .chat-choice-by { color: var(--ui-muted); }
 .chat-older { padding: 6px 16px; text-align: center; color: var(--ui-muted); font-size: 12.5px; }
 .chat-day { display: flex; align-items: center; gap: 12px; margin: 12px 16px; color: var(--ui-muted); font-size: 12px; }
@@ -165,6 +182,22 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 .chat-post-open { background: color-mix(in srgb, var(--ui-menu-hover) 40%, transparent); }
 .chat-tab[data-click-opens]:not(:has(.chat-edit)) .chat-post-opens { cursor: pointer; }
 .chat-post-opens :is(.chat-offer, .chat-choices, .chat-file, .file-link, details, video, audio) { cursor: auto; }
+/* A post whose thread is done: one line, until it is unfolded. */
+.chat-post-folded { display: flex; align-items: center; gap: 10px; padding-block: 1px; color: var(--ui-muted); font-size: 13px; }
+.chat-done-run { padding-inline: 16px; }
+.chat-folded-line { flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; gap: 8px; padding: 3px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.chat-folded-author { flex: none; max-width: 40%; font-weight: 600; }
+:is(.chat-folded-author, .chat-folded-text) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* How it is told from the open ones: a green label, and words that are dimmed and struck through. */
+.chat-folded-mark { flex: none; padding: 0 7px; border-radius: 4px; background: #238636; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; letter-spacing: .03em; }
+:is(.chat-folded-author, .chat-folded-text) { opacity: .85; text-decoration: line-through; }
+.chat-done-run .chat-folded-text { text-decoration: none; }
+.chat-post-folded:hover :is(.chat-folded-author, .chat-folded-text) { opacity: 1; }
+.chat-folded-replies { flex: none; padding: 2px 4px; border: 0; background: none; color: var(--ui-focus); font: inherit; cursor: pointer; }
+.chat-folded-replies:hover { text-decoration: underline; }
+.chat-post-folded:hover .chat-folded-line { color: var(--ui-text); }
+:is(.chat-folded-line, .chat-folded-replies):focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -1px; border-radius: 4px; }
+.chat-post-folded > .chat-time { flex: none; }
 .chat-post-head { display: flex; align-items: baseline; gap: 8px; }
 .chat-author { min-width: 0; overflow-wrap: anywhere; color: var(--ui-text-strong); font-weight: 600; }
 .chat-crown { flex: none; font-size: .85em; line-height: 1; }
@@ -220,6 +253,33 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 .chat-thread-count { color: var(--ui-focus); }
 .chat-tab .chat-status-you { background: color-mix(in srgb, var(--chat-you) 12%, transparent); }
 .chat-tab .chat-status-done { color: #3fb950; }
+
+/* Reactions under a post, and the picker for them (chat-tab-reactions.js, chat-tab-emoji.js) */
+.chat-reactions { display: flex; flex-wrap: wrap; gap: 4px; margin: 3px 0 2px; }
+.chat-reaction { display: inline-flex; align-items: center; gap: 5px; height: 24px; box-sizing: border-box; padding: 0 8px; border: 1px solid var(--chat-line); border-radius: 12px; background: var(--ui-card-bg); color: var(--ui-muted); font: inherit; font-size: 12px; line-height: 1; }
+button.chat-reaction { cursor: pointer; }
+button.chat-reaction:hover { background: var(--ui-bg-hover); }
+.chat-reaction:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 1px; }
+.chat-reaction[aria-pressed="true"] { border-color: var(--ui-focus); background: color-mix(in srgb, var(--ui-focus) 18%, transparent); color: var(--ui-text-strong); font-weight: 600; }
+.chat-reaction-emoji { font-size: 14px; }
+.chat-reaction-add { padding: 0 7px; opacity: 0; }
+.chat-post:hover .chat-reaction-add, .chat-post:focus-within .chat-reaction-add { opacity: 1; }
+.chat-react-icon { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.chat-post-react .chat-react-icon { display: block; height: 1lh; }
+.chat-emoji-popover { position: fixed; z-index: var(--z-popover); box-sizing: border-box; width: 356px; max-width: calc(100vw - 16px); padding: 10px; color: var(--ui-text); }
+.chat-emoji { display: flex; flex-direction: column; gap: 6px; }
+.chat-emoji-groups { display: flex; justify-content: space-between; padding-bottom: 4px; border-bottom: 1px solid var(--chat-line, var(--ui-line)); }
+.chat-emoji button[aria-label]:not(.ui-btn) { display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 6px; background: none; cursor: pointer; line-height: 1; }
+.chat-emoji-groups button { width: 32px; height: 28px; font-size: 16px; }
+.chat-emoji-grid { height: 268px; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.chat-emoji-group { content-visibility: auto; contain-intrinsic-size: auto calc(var(--rows) * 34px + 28px); }
+.chat-emoji-grid h3 { height: 18px; margin: 6px 2px 4px; line-height: 18px; }
+.chat-emoji-cells { display: grid; grid-template-columns: repeat(9, 1fr); }
+.chat-emoji-cells button { height: 34px; font-size: 21px; }
+.chat-emoji button:hover, .chat-emoji-cells button[aria-selected] { background: var(--ui-menu-hover); }
+.chat-emoji-popover .chat-emoji-cells button[aria-selected] { box-shadow: inset 0 0 0 1px var(--ui-focus); }
+.chat-emoji-name { display: flex; align-items: center; gap: 8px; height: 26px; margin: 0; color: var(--ui-muted); font-size: 12.5px; }
+.chat-emoji-name span { font-size: 21px; }
 
 .chat-notices-toggle { margin: 2px 16px 2px 62px; padding: 2px 0; border: 0; background: none; color: var(--ui-muted); font: inherit; font-size: 12.5px; cursor: pointer; text-align: left; }
 .chat-notices-toggle:hover { color: var(--ui-text); }
@@ -435,6 +495,7 @@ body.slop .chat-tab { --chat-you: #ffd700; }
 .chat-card:focus { outline: none; }
 .chat-card-name { margin: 0; color: var(--ui-text-strong); font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
 .chat-card-name small, .chat-card-groups small { color: var(--ui-muted); font-size: 12px; font-weight: 400; }
+.chat-card-you { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .chat-card-groups { display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 4px 0; }
 .chat-card-link { padding: 0; border: 0; background: none; color: var(--ui-focus); font: inherit; cursor: pointer; }
 .chat-card-link:hover { text-decoration: underline; }
@@ -449,3 +510,31 @@ body.slop .chat-tab { --chat-you: #ffd700; }
 .chat-card-rows dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-card-more { padding: 6px 0; border: 0; background: none; color: var(--ui-muted); font: inherit; cursor: pointer; }
 .chat-card-menu.ui-menu { position: static; margin: 6px -14px 0; padding: 6px 8px 0; border: 0; border-top: 1px solid var(--chat-line); border-radius: 0; background: none; box-shadow: none; }
+
+/* What is muted, and the form that mutes (chat-tab-mute.js). */
+.chat-muted-bell { display: inline-flex; flex: none; color: var(--ui-muted); }
+.chat-muted-bell svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* A muted row can still have news of what is folded under it. */
+.chat-channel-muted:not(.chat-channel-new) .chat-channel-name { color: var(--ui-muted); font-weight: 400; }
+.chat-tab .chat-thread-mute { margin-left: auto; }
+.chat-tab .chat-done ~ .chat-thread-mute, .chat-tab .chat-thread-mute ~ .chat-close, .chat-tab .chat-thread-mute ~ .chat-members-button { margin-left: 0; }
+.chat-mute-now { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 0 0; }
+.chat-mute-times { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 12px 0 10px; }
+.chat-mute-own { display: flex; align-items: center; gap: 8px; }
+.chat-mute-own input { flex: 1; min-width: 0; }
+
+/* The filter at the top of a channel (chat-tab-filter.js). */
+.chat-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 16px; border-bottom: 1px solid var(--chat-line); }
+.chat-filter > input { flex: 1 1 220px; min-width: 0; }
+.chat-filter-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.chat-filter-chips label { display: inline-flex; align-items: center; gap: 4px; color: var(--ui-muted); font-size: 12.5px; }
+.chat-filter-button.active, .chat-filter-chips .active { border-color: var(--ui-focus); background: color-mix(in srgb, var(--ui-focus) 18%, transparent); color: var(--ui-text-strong); }
+.chat-filter-new { color: var(--ui-focus); font-weight: 600; }
+.chat-filter-says { display: flex; flex: 1 0 100%; align-items: center; gap: 8px; color: var(--ui-muted); font-size: 12.5px; }
+.chat-filter-says strong { color: var(--ui-text-strong); font-weight: 600; }
+.chat-filter-hidden { padding: 0; border: 0; background: none; color: var(--ui-focus); font: inherit; cursor: pointer; }
+.chat-filter-hidden:hover { text-decoration: underline; }
+.chat-tab .chat-filter-clear { margin-left: auto; }
+.chat-found-answer { display: block; max-width: 100%; margin: 4px 0 0; padding: 0; border: 0; background: none; color: var(--ui-muted); font: inherit; font-size: 12.5px; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.chat-found-answer:hover { text-decoration: underline; }
+.chat-found-answer mark { border-radius: 2px; background: color-mix(in srgb, var(--chat-you) 35%, transparent); color: inherit; }

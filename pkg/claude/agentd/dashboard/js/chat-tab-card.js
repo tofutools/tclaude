@@ -1,4 +1,4 @@
-// chat-tab-card.js -- the card of an agent or a channel: what it is on top, what one can
+// chat-tab-card.js -- the card of an agent, a channel or the operator: what it is on top, what one can
 // do below. A right-click (Shift+F10 on a keyboard) on whatever has data-card opens it, and
 // a click where data-card-click is too. On the phone it is a sheet (phone-chat-card.js).
 // It is all in the page already: nothing is asked for.
@@ -10,31 +10,39 @@ import { agentsById } from './chat-tab-agents.js';
 import { channelItems } from './chat-tab-manage.js';
 import { mailboxText } from './chat-tab-mailboxes.js';
 import { adminItem, agentItems } from './chat-tab-members.js';
-import { cardForChannel, chatLocation, isAgent, isDirect, shownChannels } from './chat-tab-model.js';
+import { cardForChannel, chatLocation, directWith, GROUP_CARD, isAgent, isDirect, OPERATOR, shownChannels } from './chat-tab-model.js';
+import { muteItems } from './chat-tab-mute.js';
 import { Signs } from './chat-tab-owner.js';
 import { threadsItem } from './chat-tab-threads.js';
 import { contextFigure, ContextMeter } from './context-meter.js';
 import { GroupsInteractionProvider, useGroupsInteractions } from './groups-interactions.js';
 import { ActivityBadges, AgentGearMenu, harnessLabels, sandboxIndicator, sandboxProfileLabel, StatePill } from './groups-member-table.js';
 import { displayModel, relTime, shortAgentId, shortCwd } from './helpers.js';
+import { operatorItems, OperatorDetails } from './chat-tab-you.js';
 import { useDismissablePopover } from './hover-popover.js';
 import { agentPR } from './phone-agents-model.js';
 import { Button, Menu, MenuItem, MenuSep } from './ui-components.js';
 
 const html = htm.bind(h);
 
-// cardOf is whose card an element opens: { agent: { id, name } } or { channel }, or null.
+// cardOf is whose card an element opens: { agent: { id, name }, direct } with the operator's
+// direct message with it, { channel }, { you: true }, or { group } for a row that has only a
+// group; or null.
 export function cardOf(element, channels) {
   const { card: id, cardName: name } = element?.dataset || {};
   if (!id) return null;
-  if (isAgent(id)) return { agent: { id, name } };
+  if (isAgent(id)) return { agent: { id, name }, direct: channels.find((entry) => directWith(entry.address) === id && !entry.along) };
+  if (id === OPERATOR) return { you: true };
+  if (id.startsWith(GROUP_CARD)) return { group: id.slice(GROUP_CARD.length) };
   const channel = channels.find((entry) => entry.id === id) || shownChannels.get(id);
   return channel ? { channel } : null;
 }
 
+export const cardLabel = (of) => `About ${of.you ? 'you' : (of.agent || of.channel).name}`;
+
 export function cardOfChannel(channel) {
   const id = cardForChannel(channel)['data-card'];
-  return isAgent(id) ? { agent: { id, name: channel.name } } : { channel };
+  return isAgent(id) ? { agent: { id, name: channel.name }, direct: channel } : { channel };
 }
 
 const marked = () => !!globalThis.getSelection?.()?.toString();
@@ -44,12 +52,14 @@ const markedAt = (element) => {
   return !selection.rangeCount || selection.getRangeAt(0).intersectsNode(element);
 };
 
+// under is the place below an element, for placeFor.
+export const under = (element) => { const box = element.getBoundingClientRect(); return { x: box.left, y: box.bottom + 4, above: box.top - 4 }; };
+
 // cardEvents are the handlers for what holds all of the chat. open(element, { x, y }) says
 // whether there is a card. Text that was marked before the press keeps the browser's own
 // menu; a Mac marks the word under the pointer with the right-click itself.
 export function cardEvents(open) {
   const clicked = (event) => event.target.closest?.('[data-card-click]');
-  const under = (element) => { const box = element.getBoundingClientRect(); return { x: box.left, y: box.bottom + 4, above: box.top - 4 }; };
   let before = null;
   return {
     onPointerDown: (event) => { before = markedAt(event.target); },
@@ -144,6 +154,13 @@ export function channelCardItems({ channel, open, snapshot, actions, onOpen, onT
 
 const EDGE = 8;
 
+// placeFor is where a popover goes: below `at`, or above it, or as far down as it fits.
+export function placeFor({ offsetWidth: width, offsetHeight: height }, at) {
+  const { innerWidth, innerHeight } = globalThis;
+  const top = at.y + height <= innerHeight - EDGE ? at.y : at.above - height >= EDGE ? at.above - height : Math.max(EDGE, innerHeight - EDGE - height);
+  return { left: Math.max(EDGE, Math.min(at.x, innerWidth - EDGE - width)), top };
+}
+
 // gearOf is what Groups' ⚙ menu is told of an agent: the row of the channel's group when it
 // is in that, else of its only group. In several, it can be made an owner of each.
 export function gearOf(snapshot, id, channelGroup = '') {
@@ -183,16 +200,11 @@ export function Card(props) {
   return html`<${GroupsInteractionProvider}><${CardBody} ...${props} /><//>`;
 }
 
-function CardBody({ of, at, from, snapshot, boxes, actions, current, onClose, onOpen, onThreads, onManage, members = [], onTakeOut }) {
+function CardBody({ of, at, from, snapshot, boxes, actions, current, onClose, onOpen, onThreads, onManage, you, members = [], onTakeOut }) {
   const root = useRef(null);
   const [place, setPlace] = useState(null);
   const [had] = useState(() => globalThis.document.activeElement);
-  useLayoutEffect(() => {
-    const { offsetWidth: width, offsetHeight: height } = root.current;
-    const { innerWidth, innerHeight } = globalThis;
-    const top = at.y + height <= innerHeight - EDGE ? at.y : at.above - height >= EDGE ? at.above - height : Math.max(EDGE, innerHeight - EDGE - height);
-    setPlace({ left: Math.max(EDGE, Math.min(at.x, innerWidth - EDGE - width)), top });
-  }, []);
+  useLayoutEffect(() => { setPlace(placeFor(root.current, at)); }, []);
   // Not before it is placed: what is hidden takes no focus.
   useEffect(() => { if (place) root.current.focus({ preventScroll: true }); }, [!!place]);
   const interactions = useGroupsInteractions();
@@ -211,16 +223,17 @@ function CardBody({ of, at, from, snapshot, boxes, actions, current, onClose, on
   const act = (item) => () => { close(); void item.run(); };
   const onGroup = (group) => { close(); void (of.agent ? actions.showInGroups({ agent_id: of.agent.id, groups: [group] }, group) : actions.showGroup(group)); };
   const items = of.agent ? agentItems({ ...of.agent, agent: agentsById(snapshot).get(of.agent.id), group: current?.group, actions, onOpen, admin: adminItem({ ...of.agent, channel: current, members, actions }), onTakeOut }) : [];
+  if (of.agent) items.push(...muteItems({ channel: of.direct, actions, what: 'your messages', onMute: () => onManage('mute') }));
   const gear = of.agent && gearOf(snapshot, of.agent.id, current?.group);
   const main = items.find((item) => item.main);
-  const parts = of.agent ? [items.filter((item) => item !== main)] : channelCardItems({ channel: of.channel, open: current?.id === of.channel.id, snapshot, actions, onOpen, onThreads, onManage });
+  const parts = of.agent ? [items.filter((item) => item !== main)] : of.you ? [operatorItems({ chat: snapshot?.chat, ...you })] : channelCardItems({ channel: of.channel, open: current?.id === of.channel.id, snapshot, actions, onOpen, onThreads, onManage });
   const style = place ? `left:${place.left}px;top:${place.top}px;max-height:${globalThis.innerHeight - EDGE - place.top}px` : 'visibility:hidden';
-  return html`<div ref=${root} class="chat-card ui-popover" role="dialog" tabindex="-1" aria-label=${`About ${(of.agent || of.channel).name}`} style=${style}>
+  return html`<div ref=${root} class="chat-card ui-popover" role="dialog" tabindex="-1" aria-label=${cardLabel(of)} style=${style}>
     ${gear?.member && html`<${Gear} gear=${gear} snapshot=${snapshot} onPicked=${() => { giveBack(); setTimeout(onClose); }} />`}
     ${of.agent ? html`<${AgentDetails} agent=${of.agent} snapshot=${snapshot} boxes=${boxes} onGroup=${onGroup}
         main=${main && html`<${Button} variant="primary" class="chat-card-main" disabled=${main.disabled} onClick=${act(main)}>${main.icon ? `${main.icon} ` : ''}${main.label}<//>`} />`
-      : html`<${ChannelDetails} channel=${of.channel} actions=${actions} onGroup=${onGroup} />`}
+      : of.you ? html`<${OperatorDetails} />` : html`<${ChannelDetails} channel=${of.channel} actions=${actions} onGroup=${onGroup} />`}
     <${Menu} size="sm" class="chat-card-menu">${parts.filter((part) => part.length).map((part, index) => html`${index > 0 && html`<${MenuSep} />`}
-      ${part.map((item) => html`<${MenuItem} key=${item.key || item.label} danger=${item.danger} disabled=${item.disabled} onClick=${act(item)}>${item.label}<//>`)}`)}<//>
+      ${part.map((item) => html`<${MenuItem} key=${item.key || item.label} danger=${item.danger} disabled=${item.disabled} title=${item.title} onClick=${act(item)}>${item.label}${item.count > 0 && html` <span class="ui-badge ui-badge-warn">${item.count}</span>`}<//>`)}`)}<//>
   </div>`;
 }

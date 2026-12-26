@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createPreactHarness } from './preact-harness.mjs';
 import {
   authorLook, canDelete, canEdit, mentionChoices, nameIsWhole, nameQuery, channelChoices, channelLabel, channelParts, latelyIn, putMention, channelTree, chatLocation, firstChannel, jumpIn, jumpIndex, mentionParts, takePosts, postTitle, threadStatus, timeline, waitedFor, waitsForYou,
 } from '../dashboard/js/chat-tab-model.js';
@@ -232,4 +233,13 @@ test('a name that is typed whole is left as it is, also when another one comes f
   assert.deepEqual(choices.map(({ text }) => text), ['@bobby', '@bob']);
   assert.equal(nameIsWhole(choices, 'bob'), true);
   assert.equal(nameIsWhole(choices.slice(0, 1), 'bob'), false);
+});
+
+test('what somebody else began can be proposed as done, answered or not', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { canPropose } = await harness.importDashboardModule('js/chat-tab-propose.js');
+  const post = { id: 'po_1', author: 'agt_ann' };
+  assert.equal(canPropose(post), true);
+  assert.equal(canPropose({ ...post, state: { replies: 2 } }), true);
+  for (const not of [{ thread: 'po_0' }, { deleted_at: 'x' }, { source: 'taskboard' }, { author: 'operator' }, { state: { done: true } }, { state: { proposed: {} } }]) assert.equal(canPropose({ ...post, ...not }), false, JSON.stringify(not));
 });

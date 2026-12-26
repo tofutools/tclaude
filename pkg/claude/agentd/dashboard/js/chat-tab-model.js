@@ -17,7 +17,7 @@ export const waitingText = (count) => `${count} ${count === 1 ? 'thread waits' :
 // forYou is the number on Chat, on the desktop and the phone: all that has an amber
 // number in the list, a new question once. The daemon counts it; an older one, whose
 // page is looked at from here, does not, and then the larger of the two is said.
-export const forYou = (chat) => chat?.for_you ?? Math.max(chat?.waiting || 0, chat?.unread?.named || 0);
+export const forYou = (chat) => chat?.for_you ?? Math.max(waitingCount(chat), chat?.unread?.named || 0);
 export const forYouText = (count) => `${count} for you: new posts for you, and threads that wait for you`;
 
 // unreadOf is what is new for the operator, in a channel or in several together:
@@ -39,11 +39,20 @@ export function newsInThreads(unread, openThread = '') {
   return { next: threads[0][0], text: `${count} new for you`, where: threads.length === 1 ? 'in a thread' : `in ${threads.length} threads` };
 }
 
+// waitingCount is the number at Waiting for you: the questions, and what is to be confirmed.
+export const waitingCount = (chat) => (chat?.waiting || 0) + (chat?.confirm || 0);
+
+// toConfirm says whether somebody thinks that a thread is done, and the operator is to say.
+export const toConfirm = (thread) => thread?.proposed?.to?.id === OPERATOR && !thread.done;
+// needsYou: the operator can answer in it wherever it is, also where they only read along.
+export const needsYou = (thread) => waitsForYou(thread) || toConfirm(thread);
+
 // threadStatus is what a thread's chip says: 'you', 'done', 'other' (it waits
 // for `name`) or 'open'.
 export function threadStatus(thread) {
   if (waitsForYou(thread)) return { kind: 'you', text: 'waiting for you' };
   if (thread?.done) return { kind: 'done', text: 'done' };
+  if (thread?.proposed) return { kind: 'proposed', text: toConfirm(thread) ? 'done?' : `done? ${thread.proposed.to.name} confirms` };
   if (thread?.waits_for) return { kind: 'other', text: `waiting for ${thread.waits_for.name}` };
   return { kind: 'open', text: 'open' };
 }
@@ -76,13 +85,15 @@ export const directWith = (address = '') => (address.startsWith(DIRECT) ? addres
 
 export const isAgent = (id) => !!id && id.startsWith('agt_');
 
-// cardFor is what an element needs for the card of an agent or a channel
+// cardFor is what an element needs for the card of an agent, a channel or the operator
 // (chat-tab-card.js). click also opens it with a click, nameCard with the keyboard too.
 export function cardFor(id, name, { click = false } = {}) {
-  if (!id || id === 'operator') return {};
+  if (!id) return {};
   return { 'data-card': id, 'data-card-name': name, ...(click ? { 'data-card-click': '' } : {}) };
 }
-export const nameCard = (id, name) => (isAgent(id) ? { ...cardFor(id, name, { click: true }), role: 'button', tabIndex: 0 } : {});
+export const nameCard = (id, name) => (isAgent(id) || id === OPERATOR ? { ...cardFor(id, name, { click: true }), role: 'button', tabIndex: 0 } : {});
+// A group that has no channel to open: what holds its row is muted from there.
+export const GROUP_CARD = 'group:';
 // A direct message with one agent has the agent's card.
 // shownChannels are those that something on the page was made for: an archived one, or one
 // of a search hit, is in no list of the page.
@@ -192,18 +203,19 @@ export function firstChannel(channels, last = '') {
   return (rows.find((channel) => channel.last_seq > 0) || rows[0])?.id || '';
 }
 
-const newest = (post) => Math.max(post.version || 0, post.state?.version || 0);
+export const newest = (post) => Math.max(post.version || 0, post.state?.version || 0);
 
 // takePosts puts posts that were read into the ones that are shown, by id, the
 // older of two readings losing. `from` is the number that the shown posts begin
 // at when there are older ones: a changed post from before that is left out, or
-// it would stand next to posts that are not its neighbours.
-export function takePosts(shown, read, from = 0) {
+// it would stand next to posts that are not its neighbours. With again a reading of the
+// same age wins too: what a filter found in a post changes without the post.
+export function takePosts(shown, read, from = 0, again = false) {
   const byID = new Map(shown.map((post) => [post.id, post]));
   let changed = false;
   for (const post of read) {
     const have = byID.get(post.id);
-    if (have ? newest(have) >= newest(post) : post.seq < from) continue;
+    if (have ? newest(have) > newest(post) || (!again && newest(have) === newest(post)) : post.seq < from) continue;
     byID.set(post.id, post);
     changed = true;
   }
@@ -260,7 +272,7 @@ export function timeline(posts, { now = Date.now(), since = '', fresh = null } =
     }
     const follows = !!above && above.author === post.author && !above.source && !post.source && !above.state
       && new Date(post.created_at) - new Date(above.created_at) < FOLLOWS_MS;
-    items.push({ kind: 'post', key: post.id, post, follows });
+    items.push({ kind: 'post', key: post.id, post, follows: follows && !post.state?.done });
     above = post;
   }
   return items;
@@ -351,9 +363,9 @@ export const CHAT_THREADS = 'threads';
 export const CHAT_PAGES = [CHAT_LIST, CHAT_WAITING, CHAT_THREADS, CHAT_SEARCH];
 
 // chatLocation is the address of a channel, and of a thread beside it, by
-// their ids: a rename breaks no link.
-export function chatLocation(channel = '', thread = '') {
-  return { tab: 'chat', ...(channel ? { selection: channel, ...(thread ? { item: thread } : {}) } : {}) };
+// their ids: a rename breaks no link. filter is what the channel shows.
+export function chatLocation(channel = '', thread = '', filter = '') {
+  return { tab: 'chat', ...(channel ? { selection: channel, ...(thread ? { item: thread } : {}) } : {}), ...(filter ? { params: { filter } } : {}) };
 }
 
 // What the operator can do: write where nothing is archived and they are in, change the posts
@@ -480,6 +492,9 @@ export const postNotes = (post) => [
   post.earlier_generation && 'to an earlier generation',
   post.cut && 'cut here: the mailbox has the whole message',
 ].filter(Boolean).join(' · ');
+
+// postLine is a post in one line, whatever it is made of.
+export const postLine = (post) => (post.deleted_at ? 'This post was deleted.' : post.title || postTitle(post.body || '') || (post.files || []).map((file) => file.filename).join(', '));
 
 // waitedFor is how long ago something was, in one unit.
 export function waitedFor(iso, now = Date.now()) {

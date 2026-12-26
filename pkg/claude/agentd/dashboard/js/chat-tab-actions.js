@@ -5,6 +5,7 @@
 
 import { signal } from '@preact/signals';
 import { directAddress, isDirect } from './chat-tab-model.js';
+import { muteText } from './chat-tab-mute.js';
 import { spawnFrom } from './chat-tab-spawn.js';
 import { isLoopbackDashboard } from './helpers.js';
 import { toPath } from './nav-history-core.js';
@@ -22,12 +23,22 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
     try {
       await run();
       await state.refresh();
+      return true;
     } catch (error) {
       notify(error.message, true);
+      return false;
     }
   };
   const rowAction = (act, agent, group = '') => orToast(async () => (await import('./row-action-handler.js')).handleRowAction({ data: {
     act, agent: agent.agent_id, conv: agent.conv_id, label: agent.title, harness: agent.state?.harness || '', group } }));
+  // setMute mutes a target of chat-tab-mute.js, { kind, id, name }, or with null unmutes
+  // it. Another mute, of a group, can still hold then.
+  const setMute = async ({ kind, id, name }, when) => {
+    if (when) await api.mute({ [kind]: id, ...when }); else await api.unmute({ [kind]: id });
+    await state.refresh();
+    const left = !when && state.list.peek().channels.find((entry) => (kind === 'group' ? entry.group : entry.id) === id && entry.mute?.from === 'group')?.mute;
+    notify(when ? `${name} is muted.` : left ? `${name}: still ${muteText(left).replace('Muted', 'muted')}.` : `${name} is no longer muted.`);
+  };
   const undoable = (text, undo) => notify(text, false, { action: { label: 'Undo', run: () => orToast(undo) } });
   // membersAt rises with each change of members made here: in an open channel nothing
   // else tells of a guest.
@@ -75,14 +86,17 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
     wakes: (post) => api.wakes(post),
     mailboxes: (agent) => api.mailboxes(agent),
     async send({ files = [], ...draft }) {
+      // Another channel can be open once the files are there.
+      const readTo = state.readTo?.(draft.channel);
       // A pasted file has its name in the list only.
       const token = files.length ? await upload(files.map(({ file, name }) => (file.name === name ? file : new File([file], name, { type: file.type })))) : '';
       if (files.length && !token) throw new Error('The files could not be uploaded.');
-      const answer = await api.post({ ...draft, token }).catch((error) => {
+      const answer = await api.post({ ...draft, token, readTo: state.readTo?.(draft.channel) ?? readTo }).catch((error) => {
         // Without an answer of the daemon's own nobody knows whether it has it.
         throw Object.assign(error, { unsure: !error.status || error.status >= 500 });
       });
       said(answer);
+      if (!draft.thread) void state.showOwn?.(answer.id, draft.channel).catch(() => {});
       void state.refresh();
       return answer;
     },
@@ -90,6 +104,14 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
       // A refusal means too that something changed.
       try { return await api.pick(what); } finally { void state.refresh(); }
     },
+    async react(id, emoji, on) {
+      // A refusal means too that something changed.
+      try { state.take(await api.react(id, emoji, on)); } finally { void state.refresh(); }
+    },
+    setMute,
+    mute: true,
+    mutes: () => state.list.peek().mutes,
+    unmute: (target) => orToast(() => setMute(target, null)),
     async edit(post, body) {
       const answer = await api.edit(post.id, body);
       said(answer);
@@ -195,6 +217,8 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
     readAll: (channel) => orToast(() => state.readAll(channel)),
     markUnread: (post) => orToast(() => state.unread(post)),
     start,
-    setDone: (thread, done) => orToast(() => api.setDone(thread, done)),
+    setDone: (thread, done, text) => orToast(() => api.setDone(thread, done, text)),
+    confirm: (thread) => orToast(() => api.confirm(thread)),
+    propose: (thread, text) => orToast(() => api.propose(thread, text)),
   };
 }
