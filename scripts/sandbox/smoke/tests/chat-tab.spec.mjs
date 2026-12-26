@@ -1178,6 +1178,23 @@ test('search: names at first, messages when asked, and a hit far up opens at its
   await expect(hit).toBeVisible();
 });
 
+test('a picked option stands in the open thread at once, with Undo', async ({ page }) => {
+  needsAgent();
+  const { id } = await asAgent('POST', 'posts', { channel: 'ch:webshop/design', body: '@operator Which paper for the plover?', ask: 'operator', options: [{ label: 'Rough paper' }, { label: 'Smooth paper' }] });
+  const { channels } = await page.goto('/').then(() => page.evaluate(async () => (await fetch('/v1/chat/channels')).json()));
+  await page.goto(`/chat/${channels.find((entry) => entry.address === 'ch:webshop/design').id}/${id}`);
+  const pane = page.locator('.chat-thread-pane');
+  const answer = pane.getByRole('log').locator('.chat-post').filter({ has: page.locator('.chat-text', { hasText: /^Rough paper$/ }) });
+  await pane.getByRole('button', { name: 'Rough paper' }).click();
+  await expect(pane.locator('.chat-post-sending')).toContainText('Rough paper', { timeout: 1000 });
+  await pane.locator('.chat-sending-undo').click();
+  await expect(answer).toHaveCount(0);
+  await pane.getByRole('button', { name: 'Rough paper' }).click();
+  await expect(answer).toHaveCount(1);
+  await expect(pane.locator('.chat-post-sending')).toHaveCount(0, { timeout: 15000 });
+  await expect(answer).toHaveCount(1);
+});
+
 test('a question with options: a click picks, and nothing waits any more', async ({ page }) => {
   await page.goto('/chat/waiting');
   const row = page.locator('.chat-waiting-yours').filter({ hasText: 'When does it go out?' });

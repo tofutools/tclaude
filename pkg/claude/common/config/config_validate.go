@@ -57,6 +57,7 @@ func Validate(c *Config) []string {
 	errs = append(errs, validateSteward(c)...)
 	errs = append(errs, validateTUI(c.TUI)...)
 	errs = append(errs, validateFeatures(c.Features)...)
+	errs = append(errs, validateChat(c.Chat)...)
 	errs = append(errs, validateBackup(c.Backup)...)
 	return errs
 }
@@ -655,4 +656,11 @@ func validateSudo(s *SudoConfig) []string {
 		chk(fmt.Sprintf("agent.sudo.overrides[%q].popup_timeout", k), ov.PopupTimeout)
 	}
 	return errs
+}
+
+func validateChat(c *ChatConfig) []string {
+	if c != nil && c.UndoSeconds != nil && (*c.UndoSeconds < 0 || *c.UndoSeconds > MaxChatUndoSeconds) {
+		return []string{fmt.Sprintf("chat.undo_seconds must be a whole number from 0 to %d, not %d", MaxChatUndoSeconds, *c.UndoSeconds)}
+	}
+	return nil
 }

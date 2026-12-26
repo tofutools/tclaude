@@ -1,10 +1,11 @@
 // chat-tab-panes.js -- the open channel, and the thread beside it.
 
 import { h } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useMemo, useRef } from 'preact/hooks';
 import htm from 'htm';
 import { AsyncLoadState } from './async-load-state.js';
 import { ChannelMark } from './chat-tab-list.js';
+import { sendingIn } from './chat-tab-choices.js';
 import { Composer } from './chat-tab-composer.js';
 import { PostList, PostRow, ThreadStatus } from './chat-tab-posts.js';
 import { ResultsButton, ThreadsButton } from './chat-tab-threads.js';
@@ -131,6 +132,8 @@ export function ThreadPane({ mute = null, onMute = null, feed, fresh = null, foc
   // The focus goes along: in a narrow window the button that opened the thread
   // is out of sight, and Esc is for whoever has the focus.
   const pane = useRef(null);
+  const picked = writing.picks?.picks.value;
+  const sending = useMemo(() => sendingIn(writing.picks, first, posts), [picked, first, posts]);
   const end = useRef(null);
   useEffect(() => { pane.current?.focus({ preventScroll: true }); }, []);
   // Then the field to reply in gets it, once it is there, unless somebody has gone on to
@@ -153,7 +156,7 @@ export function ThreadPane({ mute = null, onMute = null, feed, fresh = null, foc
     </div>
     ${mine && html`<${ProposeLine} first=${first} actions=${mine.actions} phone=${!!writing.phone} />`}
     <${FeedState} feed=${feed} label="Thread" onRetry=${onRetry} />
-    ${phase === 'ready' && html`<${PostList} feed=${feed} fresh=${fresh} focus=${focus} here=${here} fromNew label="Replies" since=${first?.created_at} writing=${mine} endRef=${end} anchor=${first}
+    ${phase === 'ready' && html`<${PostList} feed=${feed} fresh=${fresh} focus=${focus} here=${here} fromNew label="Replies" since=${first?.created_at} writing=${mine} endRef=${end} anchor=${first} sending=${sending}
       before=${first && html`<div class="chat-first"><${PostRow} post=${first} writing=${mine && { ...mine, offline: null }} />
         <div class="chat-day" role="separator"><span>${count ? `${count} ${count === 1 ? 'reply' : 'replies'}` : 'No replies yet'}</span></div></div>`} />
       <${Bottom} channel=${channel} thread=${first?.id} placeholder="Reply in thread" writing=${writing} endRef=${end} />`}

@@ -1264,6 +1264,11 @@ export function ConfigFormMarkup({ lists = {}, onListChange = () => {}, onFormEv
           more="Off by default: the keyboards of phones differ much in how they write into such a field. If yours leaves letters out or writes them twice, turn this off again; the plain field sends the same.">
           <${Toggle} id="cfg-chat-format-on-phone" />
         </${Setting}>
+        <${Setting} title="Time to undo" forId="cfg-chat-undo-seconds" k="chat.undo_seconds" badges=${['refresh']}
+          summary="For so many seconds a picked option, or several threads confirmed in one go, can be undone. Then it is sent. Empty = 3."
+          more="0 sends at once, with no Undo; 30 is the most. A picked option can be changed later too, until the thread is done.">
+          <${ConfigInput} type="number" id="cfg-chat-undo-seconds" min="0" max="30" step="1" placeholder="3" />
+        </${Setting}>
       </${Group}>
       <${Group} title="Channels">
         <${Setting} title="Channels per group" forId="cfg-chat-max-channels" k="chat.max_channels"

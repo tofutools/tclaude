@@ -13,13 +13,15 @@ import { Button, Check } from './ui-components.js';
 
 const html = htm.bind(h);
 
-const UNDO_MS = 5000;
+// UNDO_MS is for a daemon that names no time.
+export const UNDO_MS = 3000;
 
-// createPicks keeps what was clicked until the daemon has it. pick({ thread, question,
-// pick, key, keepalive }) sends one and throws when that
+// createPicks keeps what was clicked until the daemon has it; wait() is for how long it can
+// be undone. pick({ thread, question,
+// pick, key, keepalive }) sends one, answers with the post, and throws when that
 // fails, which notify tells too: the question can be out of sight by then.
-export function createPicks({ pick, notify = () => {}, wait = UNDO_MS, timers = globalThis, uuid = randomUUID }) {
-  // question → { options, version, key, state: 'waits' | 'sending' | 'sent' | 'failed', error }
+export function createPicks({ pick, notify = () => {}, wait = () => UNDO_MS, timers = globalThis, uuid = randomUUID }) {
+  // question → { thread, text, at, options, version, key, state: 'waits' | 'sending' | 'sent' | 'failed', error, seq }
   const picks = signal({});
   const words = signal('');
   const running = new Map(); // question → { timer, send }
@@ -38,20 +40,22 @@ export function createPicks({ pick, notify = () => {}, wait = UNDO_MS, timers = 
       stop(post.id);
       // The same pick after a failure has the same key: it may have arrived.
       const key = before?.state === 'failed' && `${before.options}` === `${options}` ? before.key : uuid();
-      const entry = { options, version: post.version, key };
-      put(post.id, { ...entry, state: 'waits' });
+      const entry = { thread: post.thread || post.id, text: textOf(post, options), at: new Date().toISOString(), options, version: post.version, key };
       const send = async (keepalive = false) => {
         stop(post.id);
         put(post.id, { ...entry, state: 'sending' });
         try {
-          await pick({ thread: post.thread || post.id, question: post.id, pick: options, key, keepalive });
-          put(post.id, { ...entry, state: 'sent' });
+          const answer = await pick({ thread: entry.thread, question: post.id, pick: options, key, keepalive });
+          put(post.id, { ...entry, state: 'sent', seq: answer?.seq || 0 });
         } catch (error) {
           put(post.id, { ...entry, state: 'failed', error: error.message });
           notify(`Your pick “${options.map((number) => post.choices.options[number - 1]?.label).join(', ')}” was not confirmed: ${error.message}`, true);
         }
       };
-      running.set(post.id, { send, timer: timers.setTimeout(() => void send(), wait) });
+      const time = wait();
+      if (!time) { void send(); return; }
+      put(post.id, { ...entry, state: 'waits' });
+      running.set(post.id, { send, timer: timers.setTimeout(() => void send(), time) });
     },
     undo(id) { stop(id); put(id, null); },
     // flush sends at once what still waits: the page is being left.
@@ -59,10 +63,38 @@ export function createPicks({ pick, notify = () => {}, wait = UNDO_MS, timers = 
   };
 }
 
+// textOf is the text of the answer, as the daemon writes it (ChatPick.Text).
+function textOf(post, options) {
+  const labels = (numbers) => numbers.map((number) => post.choices.options[number - 1]?.label).join(', ');
+  const before = post.choices.picked || [];
+  return `${labels(options)}${before.length ? ` (was: ${labels(before)})` : ''}`;
+}
+
+const isOver = (post, entry) => ['sent', 'failed'].includes(entry.state) && post.version > entry.version;
+
+// sendingIn are the answers in a thread that are not there yet, as posts to show under
+// those that are: what was picked there. Each goes as the real one comes.
+export function sendingIn(picks, first, posts) {
+  const last = posts.at(-1)?.seq || 0;
+  return Object.entries(picks?.picks.value || {}).filter(([id, entry]) => {
+    const question = [first, ...posts].find((post) => post?.id === id);
+    return entry.thread === first?.id && !(entry.state === 'sent' && entry.seq <= last) && !(entry.state === 'failed' && question && isOver(question, entry));
+  }).map(([id, entry], at) => ({
+    id: `sending-${id}`, thread: entry.thread, seq: last + 1 + at, author: OPERATOR, author_name: OPERATOR, body: entry.text, created_at: entry.at,
+    sending: { state: entry.state, error: entry.error, undo: () => picks.undo(id) },
+  }));
+}
+
+// Sending is on such a post, where the real one has its buttons.
+export function Sending({ sending: { state, error, undo } }) {
+  return html`<span class="chat-sending">${state === 'failed' ? html`<span class="ui-error" role="alert">Not sent: ${error}</span> <${Button} size="sm" onClick=${undo}>Remove<//>`
+    : html`<span role="status">sending…</span>${state === 'waits' && html` <${Button} size="sm" class="chat-sending-undo" onClick=${undo}>Undo<//>`}`}</span>`;
+}
+
 // pickOf is what is picked for a question: what was clicked here, until the post is
 // newer than that, and else what the daemon says.
 export function pickOf(post, entry) {
-  const over = !entry || (['sent', 'failed'].includes(entry.state) && post.version > entry.version);
+  const over = !entry || isOver(post, entry);
   const failed = !over && entry.state === 'failed';
   const here = over || failed ? null : entry;
   return { picked: here ? here.options : post.choices.picked || [], state: here?.state || '', error: failed ? entry.error : '', tried: failed ? entry.options : null };

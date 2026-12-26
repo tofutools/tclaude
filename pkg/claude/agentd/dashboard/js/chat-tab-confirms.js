@@ -6,13 +6,12 @@ import { h } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { signal } from '@preact/signals';
+import { UNDO_MS } from './chat-tab-choices.js';
 import { canWrite, toConfirm } from './chat-tab-model.js';
 import { useKeepFocus } from './chat-tab-propose.js';
 import { Button, Check } from './ui-components.js';
 
 const html = htm.bind(h);
-
-const UNDO_MS = 3000;
 
 // seenOf is the highest version of what a row shows: the daemon refuses with a later one.
 const seenOf = (row) => Math.max(row.version || 0, row.first?.version || 0, row.proposal?.version || 0);
@@ -21,8 +20,9 @@ const threads = (count) => `${count} ${count === 1 ? 'thread' : 'threads'}`;
 const notConfirmed = ({ done, kept }) => `${done ? `${threads(done)} confirmed, ${kept.size} not` : `${threads(kept.size)} not confirmed`}: ${[...new Set(kept.values())].join('; ')}`;
 
 // createConfirms keeps what is to be confirmed until the daemon has it. confirm(thread,
-// seen, keepalive) sends one and throws when that fails.
-export function createConfirms({ confirm, refresh = async () => {}, notify = () => {}, wait = UNDO_MS, timers = globalThis }) {
+// seen, keepalive) sends one and throws when that fails; wait() is for how long it can be
+// undone.
+export function createConfirms({ confirm, refresh = async () => {}, notify = () => {}, wait = () => UNDO_MS, timers = globalThis }) {
   const going = signal(new Map()); // thread → 'waits' | 'sending'
   const result = signal(null); // { done, kept: thread → why }
   let waiting = null; // { rows, timer }
@@ -61,7 +61,10 @@ export function createConfirms({ confirm, refresh = async () => {}, notify = () 
     choose(rows) {
       void send();
       result.value = null;
-      waiting = { rows: rows.map((row) => ({ thread: row.thread, seen: seenOf(row) })), timer: timers.setTimeout(() => void send(), wait) };
+      waiting = { rows: rows.map((row) => ({ thread: row.thread, seen: seenOf(row) })), timer: null };
+      const time = wait();
+      if (!time) { void send(); return; }
+      waiting.timer = timers.setTimeout(() => void send(), time);
       mark(waiting.rows, 'waits');
     },
     undo() { mark(take(), ''); },
