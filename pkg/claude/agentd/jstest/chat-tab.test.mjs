@@ -1282,7 +1282,7 @@ test('a post whose thread is done is one line, until it is unfolded or gone to',
   const row = () => root.querySelector('.chat-channel-pane [data-post="po_2"]');
   const click = async (element) => { await harness.act(() => element.click()); await settle(); };
   assert.ok(row().classList.contains('chat-post-folded'));
-  assert.match(row().textContent, /✓ Done\s*ann\s*the first line\s*2 replies/);
+  assert.match(row().textContent, /✓ DONE\s*ann\s*the first line\s*2 replies/);
   assert.doesNotMatch(row().textContent, /and the rest/);
   await click(row().querySelector('.chat-folded-line'));
   assert.match(row().textContent, /and the rest.*✓ done/s);
