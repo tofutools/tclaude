@@ -54,7 +54,7 @@ func handleInboxStatus(w http.ResponseWriter, r *http.Request) {
 	channels := []inboxStatusChannel{}
 	if agentID != "" && chatEnabled() {
 		var unread map[string]*db.ChatUnread
-		readable, err := chatReadable(agentID)
+		readable, err := chatReadableIDs(agentID)
 		if err == nil {
 			unread, err = db.ChatUnreadOf(agentID, readable)
 		}

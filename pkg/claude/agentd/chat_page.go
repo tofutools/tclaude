@@ -120,15 +120,15 @@ func chatAroundOf(value string, c *db.ChatChannel, rootID string) (int64, error)
 	return p.Seq, nil
 }
 
-// chatFound is a page. Older and Newer say whether there are more on that side, More
+// chatPageFound is a page. Older and Newer say whether there are more on that side, More
 // whether there are in the direction and the range that was asked for.
-type chatFound struct {
+type chatPageFound struct {
 	posts              []chatPostJSON
 	more, older, newer bool
 }
 
 // chatFind reads the page that ask describes.
-func chatFind(ask chatAsk, c *db.ChatChannel, rootID string) (out chatFound, err error) {
+func chatFind(ask chatAsk, c *db.ChatChannel, rootID string) (out chatPageFound, err error) {
 	list := func(p db.ChatPostPage) ([]*db.ChatPost, error) {
 		p.Notices = ask.Notices
 		if rootID != "" {
@@ -235,7 +235,7 @@ func chatPageAnswer(w http.ResponseWriter, r *http.Request, by chatCaller, c *db
 		writeChatError(w, err)
 		return
 	}
-	var found chatFound
+	var found chatPageFound
 	if ask.changes {
 		posts, next, more, err := db.ListChatChanges(c, rootID, ask.changedAfter, ask.Limit)
 		if err != nil {
@@ -430,7 +430,7 @@ func handleChatCatchUp(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		writeChatError(w, err)
 		return
 	}
-	readable, err := chatReadable(by.ID)
+	readable, err := chatReadableIDs(by.ID)
 	if err != nil {
 		writeChatError(w, err)
 		return

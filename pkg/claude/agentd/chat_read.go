@@ -15,7 +15,7 @@ import (
 // markChatPageRead marks what an agent got: the newest page is the channel as it
 // is when opened, one that goes on from a post is read to its end, and one from the
 // middle marks only its posts. What it was not shown is still sent to it.
-func markChatPageRead(by chatCaller, c *db.ChatChannel, rootID string, ask chatAsk, found chatFound) error {
+func markChatPageRead(by chatCaller, c *db.ChatChannel, rootID string, ask chatAsk, found chatPageFound) error {
 	posts := found.posts
 	if by.operator() {
 		return nil
@@ -133,9 +133,9 @@ func chatAlongRow(c chatChannelJSON, in db.ChatPlaces) string {
 	return "private"
 }
 
-// chatReadable lists the open channels and direct messages that the agent can read and
+// chatReadableIDs lists the open channels and direct messages that the agent can read and
 // that have posts. The operator's are nil, for all.
-func chatReadable(id string) ([]string, error) {
+func chatReadableIDs(id string) ([]string, error) {
 	if id == db.ChatOperator {
 		return nil, nil
 	}
@@ -163,15 +163,12 @@ func chatReadable(id string) ([]string, error) {
 		}
 		channels = append(channels, in...)
 	}
+	channels = slices.DeleteFunc(channels, func(c *db.ChatChannel) bool { return c.LastSeq == 0 })
+	if channels, err = chatReadable(r, by, channels); err != nil {
+		return nil, err
+	}
 	for _, c := range channels {
-		if c.LastSeq == 0 {
-			continue
-		}
-		if ok, err := chatReads(r, by, c); err != nil {
-			return nil, err
-		} else if ok {
-			out = append(out, c.ID)
-		}
+		out = append(out, c.ID)
 	}
 	return out, nil
 }
