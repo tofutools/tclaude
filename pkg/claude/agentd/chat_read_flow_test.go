@@ -153,3 +153,75 @@ func TestChatRead_WhatCounts(t *testing.T) {
 	rec = h.call("", http.MethodGet, "/v1/chat/history?channel=ch:alpha/old", nil)
 	assert.NotContains(t, rec.Body.String(), `"unread"`, "archived")
 }
+
+// Scenario: an answer in a thread that the operator began or wrote in is for them, until
+// they open the thread; not one from tclaude itself, and nothing in a thread that they
+// closed or left, unless it names them.
+func TestChatRead_AnswersInTheOperatorsThreads(t *testing.T) {
+	const main = "ch:alpha/main"
+	h := newChatFlow(t)
+	answer := func(conv, thread, text string) chatSent {
+		t.Helper()
+		return h.send(conv, map[string]any{"thread": thread, "body": text})
+	}
+	state := func(conv, thread string, change map[string]any) {
+		t.Helper()
+		change["thread"] = thread
+		require.Equal(t, http.StatusOK, h.call(conv, http.MethodPatch, "/v1/chat/threads", change).Code)
+	}
+	mine := h.send("", map[string]any{"channel": main, "body": "how far are we?"})
+	theirs := h.send(chatAnn, map[string]any{"channel": main, "body": "a plan"})
+	answer(chatBob, theirs.ID, "good")
+	h.read(map[string]any{"channel": main})
+	assert.Empty(t, h.unread(main))
+
+	answer(chatAnn, mine.ID, "nearly there")
+	last := answer(chatBob, mine.ID, "me too")
+	answer(chatBob, theirs.ID, "not for the operator")
+	assert.Equal(t, "3 2 threads 1", h.unread(main))
+	assert.Equal(t, "0 2 threads 1", h.read(map[string]any{"channel": main}), "a look at the channel is not one at the thread")
+	assert.Empty(t, h.read(map[string]any{"post": last.ID}))
+
+	answer("", theirs.ID, "I take part")
+	assert.Empty(t, h.unread(main), "what was above is not for them")
+	last = answer(chatBob, theirs.ID, "then this is")
+	assert.Equal(t, "1 1 threads 1", h.unread(main))
+	h.read(map[string]any{"channel": main})
+	h.read(map[string]any{"post": last.ID})
+
+	p, err := db.GetChatPost(mine.ID)
+	require.NoError(t, err)
+	_, _, err = db.AddChatPost(db.NewChatPost{ChannelID: p.ChannelID, ReplyTo: mine.ID, Author: chatAgentID(t, chatAnn), Body: "tick", Source: "schedule"})
+	require.NoError(t, err)
+	assert.Empty(t, h.unread(main), "an automatic notice")
+
+	state("", mine.ID, map[string]any{"done": true})
+	answer(chatAnn, mine.ID, "one more thing")
+	assert.Equal(t, "1 0", h.unread(main), "they closed it")
+	h.send(chatBob, map[string]any{"thread": mine.ID, "body": "wrapped up", "done": true})
+	assert.Equal(t, "2 0", h.unread(main), "and it stays closed")
+	answer(chatAnn, mine.ID, "@operator really")
+	assert.Equal(t, "3 1 threads 1", h.unread(main))
+	h.read(map[string]any{"channel": main, "all": true})
+	state(chatAnn, mine.ID, map[string]any{"done": false})
+	answer(chatAnn, mine.ID, "open again")
+	assert.Equal(t, "1 1 threads 1", h.unread(main))
+	h.send("", map[string]any{"thread": mine.ID, "body": "thanks", "done": true})
+	answer(chatAnn, mine.ID, "bye")
+	assert.Equal(t, "1 0", h.unread(main), "closed with an answer")
+	answer("", mine.ID, "one more question")
+	answer(chatAnn, mine.ID, "yes?")
+	assert.Equal(t, "1 1 threads 1", h.unread(main), "they wrote there again")
+	h.read(map[string]any{"channel": main, "all": true})
+
+	state(chatAnn, theirs.ID, map[string]any{"done": true})
+	answer(chatAnn, theirs.ID, "closed by somebody else")
+	assert.Equal(t, "1 1 threads 1", h.unread(main))
+	state("", theirs.ID, map[string]any{"follow": false})
+	answer(chatAnn, theirs.ID, "they do not follow it")
+	assert.Empty(t, h.unread(main))
+	state("", theirs.ID, map[string]any{"follow": true})
+	assert.Equal(t, "1 0", h.unread(main), "what came meanwhile is new, and not for them")
+	answer(chatAnn, theirs.ID, "again")
+	assert.Equal(t, "2 1 threads 1", h.unread(main))
+}

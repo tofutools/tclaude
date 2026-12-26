@@ -1015,6 +1015,7 @@ func TestDashboardAssets_FeatureFlagsWired(t *testing.T) {
 			`id="cfg-processes-refuse-unsigned"`, `processes.refuse_unsigned_imports`,
 			`id="cfg-steward-enabled"`, `steward.disabled`,
 			`id="cfg-feature-chat"`, `features.chat`, `chat.max_channels`, `chat.max_channels_per_agent`,
+			`id="cfg-chat-click-opens-thread"`, `chat.click_opens_thread`,
 			`id="cfg-feature-groups-route-map"`, `features.groups_route_map`,
 			`id="cfg-feature-group-attachments"`, `features.group_attachments`,
 			`id="cfg-feature-terminal-command-palette-shortcut"`,

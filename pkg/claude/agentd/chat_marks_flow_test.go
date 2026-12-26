@@ -18,7 +18,8 @@ import (
 
 type chatMarks struct {
 	Waiting int
-	ForYou  int `json:"for_you"`
+	ForYou  int  `json:"for_you"`
+	Clicks  bool `json:"click_opens_thread"`
 	Unread  struct{ Posts, Named int }
 	Groups  map[string]struct{ Posts, Named int }
 	Agents  map[string]struct {
@@ -84,6 +85,19 @@ func (w chatUnreadWindow) rows() []string {
 		out = append(out, line)
 	}
 	return out
+}
+
+// Scenario: the operator turns "Click a post to open its thread" on while the dashboard is
+// open. The next snapshot says so.
+func TestChatMarks_ClickOpensThread(t *testing.T) {
+	h := newChatFlow(t)
+	require.NotNil(t, h.marks())
+	assert.False(t, h.marks().Clicks, "off by default")
+	cfg, err := config.Load()
+	require.NoError(t, err)
+	cfg.Chat = &config.ChatConfig{ClickOpensThread: true}
+	require.NoError(t, config.Save(cfg))
+	assert.True(t, h.marks().Clicks)
 }
 
 // Scenario: agents of two groups write while the operator is in the Groups tab.

@@ -588,6 +588,15 @@ func chatFileSize(n int64) string {
 const chatThreadsToMark = chatThreadsIn + ` UNION SELECT p.root_id FROM chat_mentions n JOIN chat_posts p ON p.id = n.post_id
 	WHERE n.participant = '` + ChatEveryone + `' AND n.channel_id = ?2 AND p.root_id IS NOT NULL`
 
+// chatOwnThreadsIn makes the threads of channel ?2 that ?1, the operator, began or wrote in
+// theirs, for what comes after post ?3. Migration 374 has the same rule.
+const chatOwnThreadsIn = `INSERT INTO chat_read (participant, channel_id, root_id, seq, read_at, follows)
+	SELECT ?1, p.channel_id, COALESCE(p.root_id, p.id), 0, ?4, ?3 FROM chat_posts p
+	WHERE p.channel_id = ?2 AND p.author = ?1 AND p.source = ''
+		AND NOT EXISTS (SELECT 1 FROM chat_threads t WHERE t.root_id = COALESCE(p.root_id, p.id) AND t.state = 'done' AND t.updated_by = ?1)
+	GROUP BY COALESCE(p.root_id, p.id)
+	ON CONFLICT DO UPDATE SET follows = excluded.follows WHERE follows = 0`
+
 // markRead: the operator and everybody in the group has read what the file brought.
 func (in *chatImport) markRead() error {
 	agents, err := queryRows(in.tx, func(s rowScanner) (id string, err error) { return id, s.Scan(&id) },
@@ -601,6 +610,9 @@ func (in *chatImport) markRead() error {
 		}
 		id, last := in.ids[c.ID], int64(len(c.Posts))
 		if _, err := setChatReadingTx(in.tx, ChatOperator, ChatReading{ChannelID: id, Seq: last, Threads: true}, in.now); err != nil {
+			return err
+		}
+		if _, err := in.tx.Exec(chatOwnThreadsIn, ChatOperator, id, last, dbTime(in.now)); err != nil {
 			return err
 		}
 		for _, agentID := range agents {

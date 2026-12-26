@@ -258,7 +258,7 @@ type ProcessesConfig struct {
 	RefuseUnsignedImports bool `json:"refuse_unsigned_imports,omitempty"`
 }
 
-// ChatConfig is the chat's limits.
+// ChatConfig is the chat's limits and how the dashboard shows it.
 type ChatConfig struct {
 	// MaxChannels is how many active channels a group may have besides its
 	// main one; 0 or unset means DefaultChatMaxChannels.
@@ -266,6 +266,13 @@ type ChatConfig struct {
 	// MaxChannelsPerAgent is how many active channels an agent may have made that has the
 	// right by its group and by no grant; 0 is none, unset DefaultChatMaxChannelsPerAgent.
 	MaxChannelsPerAgent *int `json:"max_channels_per_agent,omitempty"`
+	// ClickOpensThread: a click anywhere on a post in a channel opens its thread.
+	ClickOpensThread bool `json:"click_opens_thread,omitempty"`
+}
+
+// ChatClickOpensThread reports whether chat.click_opens_thread is on.
+func (c *Config) ChatClickOpensThread() bool {
+	return c != nil && c.Chat != nil && c.Chat.ClickOpensThread
 }
 
 // DefaultChatMaxChannelsPerAgent is chat.max_channels_per_agent's default.

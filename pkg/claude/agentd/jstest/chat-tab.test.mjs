@@ -89,7 +89,7 @@ test('the badge counts what is for the operator, as the phone does', async (t) =
   const { harness, snapshot, ChatBadge, mounted } = await setup(t);
   const badge = await harness.mount(harness.html`<${ChatBadge} snapshot=${snapshot} />`);
   assert.equal(badge.container.textContent, '1');
-  assert.equal(badge.container.querySelector('.tab-badge').getAttribute('aria-label'), '1 for you: new posts that name you, and threads that wait for you');
+  assert.equal(badge.container.querySelector('.tab-badge').getAttribute('aria-label'), '1 for you: new posts for you, and threads that wait for you');
   await harness.act(() => { snapshot.value = { chat: { waiting: 1, unread: { posts: 3, named: 1 }, for_you: 2 } }; });
   assert.equal(badge.container.textContent, '2', 'a question that was seen, and a new direct message');
   await harness.act(() => { snapshot.value = { chat: { waiting: 0 } }; });
@@ -210,6 +210,7 @@ test('what waits for the operator is listed first, and opens its thread', async 
   const { harness, said, settle, root, mounted } = await setup(t);
   const entry = root.querySelector('.chat-channel-waiting');
   assert.match(entry.textContent, /Waiting for you\s*1/);
+  assert.ok(entry.classList.contains('chat-channel-new'));
   await harness.act(() => entry.click());
   await settle();
   assert.deepEqual(said.at(-1), [{ tab: 'chat', selection: 'waiting' }, false]);
@@ -226,6 +227,78 @@ test('what waits for the operator is listed first, and opens its thread', async 
   await mounted.unmount();
 });
 
+test('Waiting for you looks like every other row while nothing waits, also when it is open', async (t) => {
+  const { harness, snapshot, settle, root, mounted } = await setup(t);
+  const entry = root.querySelector('.chat-channel-waiting');
+  await harness.act(() => { snapshot.value = { ...snapshot.value, chat: { waiting: 0 } }; });
+  assert.ok(!entry.classList.contains('chat-channel-new'));
+  assert.equal(entry.querySelector('.ui-badge'), null);
+  await harness.act(() => entry.click());
+  await settle();
+  assert.equal(entry.getAttribute('aria-current'), 'page');
+  assert.ok(!entry.classList.contains('chat-channel-new'));
+  await mounted.unmount();
+});
+
+test('a click on a post opens its thread while the switch is on, and only a plain one', async (t) => {
+  const { harness, state, snapshot, settle, root, mounted } = await setup(t, { actions: { ...noActions, edit: async () => {} }, first: { author: 'operator' } });
+  const { SECOND_CLICK_MS } = await harness.importDashboardModule('js/chat-tab-post-click.js');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let marked = '';
+  globalThis.getSelection = () => ({ toString: () => marked, rangeCount: 0 });
+  t.after(() => { delete globalThis.getSelection; });
+  const pane = () => root.querySelector('.chat-channel-pane');
+  const row = (id) => pane().querySelector(`.chat-post[data-post="${id}"]`);
+  const at = { clientX: 5, clientY: 5, button: 0, detail: 1 };
+  const down = (extra = {}) => harness.act(() => harness.window.dispatchEvent(Object.assign(new harness.window.Event('pointerdown'), at, extra)));
+  const up = (element, extra = {}) => harness.act(() => element.dispatchEvent(Object.assign(new harness.window.Event('click', { bubbles: true, cancelable: true }), at, extra)));
+  const wait = async () => { await harness.act(() => t.mock.timers.tick(SECOND_CLICK_MS)); await settle(); };
+  const opened = async () => { const { thread } = state.open.peek(); if (thread) { await harness.act(() => state.show({ channel: 'ch_1' })); await settle(); } return thread; };
+  const click = async (element, extra) => { await down(); await up(element, extra); await wait(); return opened(); };
+  const text = (id) => row(id).querySelector('.chat-text');
+
+  assert.equal(await click(text('po_1')), '', 'off by default');
+  await harness.act(() => { snapshot.value = { ...snapshot.value, chat: { waiting: 1, click_opens_thread: true } }; });
+  assert.equal(root.querySelector('.chat-tab').dataset.clickOpens, 'on');
+  assert.equal(await click(text('po_1')), 'po_1', 'one without a thread');
+  assert.equal(await click(row('po_2')), 'po_2', 'and one with answers');
+  assert.deepEqual([...pane().querySelectorAll('.chat-post-opens')].map((one) => one.dataset.post), ['po_1', 'po_2']);
+  assert.equal(await click(row('po_3')), '', 'a deleted post without a thread');
+
+  for (const extra of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }, { clientX: 40 }]) assert.equal(await click(text('po_1'), extra), '', JSON.stringify(extra));
+  assert.equal(await click(row('po_2').querySelector('.chat-mention')), '', 'a name has its card');
+  await harness.act(() => root.querySelector('.chat-card')?.dispatchEvent(Object.assign(new harness.window.Event('keydown', { bubbles: true }), { key: 'Escape' })));
+  assert.equal(await click(row('po_1').querySelector('.chat-post-tools')), '', 'beside the buttons');
+  for (const [tag, name] of [['a', ''], ['span', 'chat-file'], ['span', 'file-link'], ['div', 'chat-choices'], ['details', ''], ['video', '']]) {
+    const own = harness.document.createElement(tag);
+    own.className = name;
+    text('po_1').append(own);
+    assert.equal(await click(own), '', `${tag} ${name}`);
+    own.remove();
+  }
+  // A double-click on a word, and a drag that marked something.
+  await down(); await up(text('po_1')); await down(); await up(text('po_1'), { detail: 2 }); await wait();
+  assert.equal(await opened(), '');
+  await down(); marked = 'post'; await up(text('po_1')); await wait();
+  assert.equal(await opened(), '');
+  // The press that takes the mark away opens nothing, and neither does one while a post is changed.
+  await down(); marked = ''; await up(text('po_1')); await wait();
+  assert.equal(await opened(), '');
+  await harness.act(() => [...row('po_2').querySelectorAll('button')].find((one) => one.textContent === 'Edit').click());
+  assert.equal(await click(text('po_1')), '');
+  await harness.act(() => [...row('po_2').querySelectorAll('button')].find((one) => one.textContent === 'Cancel').click());
+  // The thread that is open stays open, and in it a click does nothing.
+  await click(text('po_1'));
+  await harness.act(() => state.show({ channel: 'ch_1', thread: 'po_2' }));
+  await settle();
+  for (const element of [row('po_2'), root.querySelector('.chat-thread-pane .chat-post')]) {
+    await down(); await up(element); await wait();
+    assert.equal(state.open.peek().thread, 'po_2');
+  }
+  t.mock.timers.reset();
+  await mounted.unmount();
+});
+
 test('the list marks what is new, and counts only what names the operator', async (t) => {
   const { harness, state, root, mounted } = await setup(t);
   const [first, second] = [...root.querySelectorAll('.chat-group .chat-channel')];
@@ -237,7 +310,7 @@ test('the list marks what is new, and counts only what names the operator', asyn
   assert.equal(second.querySelector('.ui-badge'), null);
   await set(undefined, { posts: 0, named: 1 });
   assert.ok(!second.classList.contains('chat-channel-new'));
-  assert.equal(second.getAttribute('aria-label'), 'bugs, 1 new post names you');
+  assert.equal(second.getAttribute('aria-label'), 'bugs, 1 new for you');
   assert.equal(second.querySelector('.ui-badge').textContent, '1');
   await mounted.unmount();
 });
@@ -253,7 +326,7 @@ test('a thread with new answers for the operator has a number, until all is mark
   const badges = root.querySelectorAll('.chat-thread-chip .ui-badge');
   assert.equal(badges.length, 1);
   assert.equal(badges[0].closest('[data-post]').dataset.post, 'po_2');
-  assert.equal(badges[0].getAttribute('aria-label'), '2 new posts name you');
+  assert.equal(badges[0].getAttribute('aria-label'), '2 new for you');
   const way = () => root.querySelector('.chat-thread-news');
   assert.equal(way().textContent, '2 new for you in a thread');
   await set({ posts: 0, named: 3, threads: { po_1: { named: 1, read_seq: 0, last_seq: 9 }, po_2: { named: 2, read_seq: 0, last_seq: 4 } } });
@@ -275,7 +348,7 @@ test('direct messages are a list of their own, and the first post gives one its 
   const between = { id: 'ch_8', kind: 'direct', address: 'ch_8', private: true, name: 'ann, bob', version: 1 };
   await harness.act(() => { state.list.value = { ...state.list.value, channels: [main, direct, between] }; });
   const rows = [...root.querySelectorAll('.chat-direct .chat-channel')];
-  assert.deepEqual(rows.map((row) => row.getAttribute('aria-label')), ['ann, online, new posts, 1 new post names you'], 'not what two agents write each other');
+  assert.deepEqual(rows.map((row) => row.getAttribute('aria-label')), ['ann, online, new posts, 1 new for you'], 'not what two agents write each other');
   assert.equal(rows[0].querySelector('.chat-dot').title, 'online');
   await harness.act(() => state.show({ channel: 'dm:agt_a' }));
   await settle();
@@ -987,7 +1060,7 @@ test('the agent\'s card has the whole ⚙ menu of Groups, with the groups it can
   await mounted.unmount();
 });
 
-test('# offers channels, and a whole name does not take the Enter that sends', async (t) => {
+test('# offers channels, and Enter takes a whole name before it sends', async (t) => {
   const sent = [];
   const plans = { id: 'ch_9', address: 'ch:ops/plans', kind: 'topic', group: 'ops', name: 'plans', private: true };
   const { harness, root, settle, mounted } = await setup(t, { actions: { takesFiles: false, everything: async () => [plans], retired: async () => [], send: async (draft) => { sent.push(draft.body); } } });
@@ -1002,11 +1075,64 @@ test('# offers channels, and a whole name does not take the Enter that sends', a
   await press(harness, box, 'Enter');
   assert.equal(box.value, 'see #ops/plans ');
   assert.equal(rows().length, 0);
-  await type(harness, box, 'ask @bob');
-  assert.equal(rows().length, 1);
+  for (const [text, posted] of [['ask @bob', 'ask @bob'], ['see #ops/plans', 'see #ops/plans']]) {
+    sent.length = 0;
+    await type(harness, box, text);
+    assert.equal(rows().length, 1);
+    await press(harness, box, 'Enter');
+    await settle();
+    assert.deepEqual([sent.length, rows().length, box.value], [0, 0, `${text} `]);
+    await press(harness, box, 'Enter');
+    await settle();
+    assert.deepEqual(sent, [posted]);
+  }
+  await mounted.unmount();
+});
+
+test('Enter takes the name that is typed whole, once, and the next one sends', async (t) => {
+  const { harness, mounted } = await setup(t);
+  const { ChatTextarea } = await harness.importDashboardModule('js/chat-tab-textarea.js');
+  const people = [{ id: 'agt_1', name: 'bobby' }, { id: 'agt_2', name: 'bob', away: 'Not in this channel' }];
+  const { signal } = harness.signals;
+  const text = signal('');
+  let sent = 0;
+  const Field = ({ phone }) => harness.html`<${ChatTextarea} id=${`f-${phone}`} value=${text.value} onInput=${(next) => { text.value = next; }} people=${people} onSubmit=${() => { sent += 1; }} enterSends=${!phone} label="Text" />`;
+  const own = await harness.mount(harness.html`<${Field} phone=${false} />`);
+  const box = own.container.querySelector('textarea');
+  const rows = () => own.container.querySelectorAll('[role="option"]').length;
+  await type(harness, box, '@bob');
+  assert.equal(rows(), 2);
+  assert.match(own.container.querySelector('[aria-selected="true"]').textContent, /bob(?!by)/, 'also when bobby comes first');
   await press(harness, box, 'Enter');
-  await settle();
-  assert.deepEqual(sent, ['ask @bob']);
+  assert.deepEqual([text.value, sent, rows()], ['@bob ', 0, 0]);
+  await press(harness, box, 'Enter');
+  assert.equal(sent, 1);
+  // In front of a space the pick changes nothing, and the list stays closed all the same.
+  await type(harness, box, '@bob look');
+  await harness.act(() => { box.setSelectionRange(4, 4); box.dispatchEvent(new harness.window.Event('input', { bubbles: true })); });
+  assert.equal(rows(), 2);
+  await press(harness, box, 'Enter');
+  assert.deepEqual([text.value, sent, rows()], ['@bob look', 1, 0]);
+  await press(harness, box, 'Enter');
+  assert.equal(sent, 2);
+  // A row that one went to is what Enter takes.
+  await type(harness, box, '@bob');
+  await press(harness, box, 'ArrowUp');
+  await press(harness, box, 'Enter');
+  assert.equal(text.value, '@bobby ');
+  // Two of that name are written by their ids.
+  people.push({ id: 'agt_3', name: 'bob', away: 'Not in this channel' });
+  await type(harness, box, '@bob');
+  await press(harness, box, 'Enter');
+  assert.equal(text.value, '@agt_2 ');
+  people.pop();
+  await own.unmount();
+  const phone = await harness.mount(harness.html`<${Field} phone />`);
+  const field = phone.container.querySelector('textarea');
+  await type(harness, field, '@bob');
+  await press(harness, field, 'Enter');
+  assert.deepEqual([text.value, sent], ['@bob', 2], 'on a phone Enter is left to start a line');
+  await phone.unmount();
   await mounted.unmount();
 });
 

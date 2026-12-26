@@ -533,6 +533,9 @@ func setChatThreadTx(tx *sql.Tx, rootID, channelID, by string, to chatThreadChan
 	if to.done {
 		state = "done"
 	}
+	if err := chatOwnThreadStateTx(tx, channelID, rootID, by, to.done); err != nil {
+		return err
+	}
 	_, err := tx.Exec(`INSERT INTO chat_threads (root_id, channel_id, state, waits_for, updated_by, updated_at, version)
 		VALUES (?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(root_id) DO UPDATE SET state = excluded.state, waits_for = excluded.waits_for,
@@ -1080,6 +1083,11 @@ func addChatPostTx(tx *sql.Tx, now time.Time, in NewChatPost) (post *ChatPost, c
 		// Whoever writes has read what is above.
 		if _, err := setChatReadTx(tx, in.Author, ChatReading{ChannelID: c.ID, Thread: root, Seq: c.LastSeq + 1}, now); err != nil {
 			return post, created, err
+		}
+		if c.Kind != ChatDirect {
+			if err := chatOwnThreadTx(tx, c.ID, post.Thread(), c.LastSeq+1, now); err != nil {
+				return post, created, err
+			}
 		}
 	}
 	named := in.Mentions

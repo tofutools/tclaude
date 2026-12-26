@@ -18,14 +18,14 @@ export const waitingText = (count) => `${count} ${count === 1 ? 'thread waits' :
 // number in the list, a new question once. The daemon counts it; an older one, whose
 // page is looked at from here, does not, and then the larger of the two is said.
 export const forYou = (chat) => chat?.for_you ?? Math.max(chat?.waiting || 0, chat?.unread?.named || 0);
-export const forYouText = (count) => `${count} for you: new posts that name you, and threads that wait for you`;
+export const forYouText = (count) => `${count} for you: new posts for you, and threads that wait for you`;
 
 // unreadOf is what is new for the operator, in a channel or in several together:
-// isNew makes it bold, `named` counts what names or asks them, and `text` says
-// that. The one place that says so.
+// isNew makes it bold, `named` counts what is for them (it names or asks them, or
+// answers in a thread that they are in), and `text` says that. The one place that says so.
 export function unreadOf(unread) {
   const { posts = 0, named = 0 } = unread || {};
-  return { isNew: posts > 0, named, text: named > 0 ? `${named} new ${named === 1 ? 'post names' : 'posts name'} you` : '' };
+  return { isNew: posts > 0, named, text: named > 0 ? `${named} new for you` : '' };
 }
 
 // newsInThreads is what is new for the operator in a channel's threads, but for the
@@ -452,7 +452,7 @@ export function channelChoices(channels, group = '', query = '') {
 }
 
 // nameIsWhole says that what stands there already is the text of a choice, or of the first one its id, a
-// channel's name with the group, or its name when no other one has it. Enter is for sending then.
+// channel's name with the group, or its name when no other one has it. On a phone Enter starts a line then.
 export function nameIsWhole(choices, query) {
   const typed = query.toLowerCase();
   if (!typed || !choices.length) return false;

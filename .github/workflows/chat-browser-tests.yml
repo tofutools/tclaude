@@ -77,6 +77,9 @@ jobs:
         # server and keeps its log, and the upload has something to take.
         timeout-minutes: 8
         shell: bash
+        env:
+          # A test has this seeded agent post; without it that test is left out.
+          TCLAUDE_SANDBOX_AGENT_SOCKET: checkout-ui
         run: scripts/sandbox/ui.sh smoke tests/chat-tab.spec tests/zz-daemon-restart.spec --trace retain-on-failure --forbid-only --global-timeout 300000
 
       - name: Upload pictures and traces

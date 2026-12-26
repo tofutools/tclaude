@@ -8,6 +8,11 @@ import (
 // Whoever takes part in a thread is told of its answers. An agent can stop that: its row
 // for the thread in chat_read then has follows -1, as the row of a channel that was left.
 // A post of its own there, and one that names or asks it, takes that back.
+//
+// The operator is told of nothing by mail: answers in their threads count as posts that
+// name them. In a thread that they began or wrote in, their row has as follows the number
+// after which answers do. When they mark the thread done it is 0, until they write there
+// again or the thread is reopened.
 
 // SetChatFollow has the participant follow the thread that starts at root, or not any
 // more. Who stops has read what is there.
@@ -37,12 +42,36 @@ func SetChatFollow(participant, channelID, root string, follow bool) error {
 
 func chatFollowAgainTx(tx *sql.Tx, channelID, root string, participants ...string) error {
 	for _, who := range participants {
-		if _, err := tx.Exec(`UPDATE chat_read SET follows = 0 WHERE participant = ? AND channel_id = ? AND root_id = ? AND follows = ?`,
-			who, channelID, root, chatLeft); err != nil {
+		if _, err := tx.Exec(`UPDATE chat_read SET follows = CASE participant WHEN '`+ChatOperator+`' THEN (SELECT last_seq FROM chat_channels WHERE id = channel_id) ELSE 0 END
+			WHERE participant = ? AND channel_id = ? AND root_id = ? AND follows = ?`, who, channelID, root, chatLeft); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// chatOwnThreadStateTx follows a change of the thread's state by somebody.
+func chatOwnThreadStateTx(tx *sql.Tx, channelID, root, by string, done bool) error {
+	if done && by == ChatOperator {
+		_, err := tx.Exec(`UPDATE chat_read SET follows = 0 WHERE participant = ? AND channel_id = ? AND root_id = ? AND follows > 0`, ChatOperator, channelID, root)
+		return err
+	} else if done {
+		return nil
+	}
+	_, err := tx.Exec(`UPDATE chat_read SET follows = (SELECT last_seq FROM chat_channels WHERE id = ?2) WHERE participant = ?1 AND channel_id = ?2 AND root_id = ?3 AND follows = 0
+		AND EXISTS (SELECT 1 FROM chat_threads t WHERE t.root_id = ?3 AND t.state = 'done')
+		AND (EXISTS (SELECT 1 FROM chat_posts p WHERE p.id = ?3 AND p.author = ?1 AND p.source = '') OR EXISTS (SELECT 1 FROM chat_posts p WHERE p.root_id = ?3 AND p.author = ?1 AND p.source = ''))`,
+		ChatOperator, channelID, root)
+	return err
+}
+
+// chatOwnThreadTx notes that the operator wrote post seq in the thread that starts at root,
+// or began it.
+func chatOwnThreadTx(tx *sql.Tx, channelID, root string, seq int64, now time.Time) error {
+	_, err := tx.Exec(`INSERT INTO chat_read (participant, channel_id, root_id, seq, read_at, follows) VALUES (?1, ?2, ?3, ?4, ?5, ?4)
+		ON CONFLICT DO UPDATE SET seq = MAX(seq, excluded.seq), read_at = excluded.read_at, follows = CASE WHEN follows > 0 THEN follows ELSE excluded.follows END`,
+		ChatOperator, channelID, root, seq, dbTime(now))
+	return err
 }
 
 // ChatUnfollowed returns who stopped following the thread.
