@@ -216,6 +216,7 @@ func TestInboxStatus_ChannelByALink(t *testing.T) {
 	assert.Equal(t, "ch:beta/main", st.Channels[0].Channel)
 	assert.NotContains(t, text, main)
 
+	h.linkGroups("alpha", "beta", db.LinkModeMembersToMembers) // else Bob may not name her
 	named := h.say(chatBob, "see here @eve")
 	asked := h.send(chatBob, map[string]any{"channel": main, "body": "Done?", "ask": "eve"})
 	h.send(chatBob, map[string]any{"thread": hers.ID, "body": "Port 80."})
