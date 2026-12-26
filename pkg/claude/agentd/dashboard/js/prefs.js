@@ -141,7 +141,17 @@ function flushNow() {
   if (pending.size) flush();
 }
 
+// Whoever wants to know of each change made on this page: fn(key, value), null for one
+// that was removed.
+const watchers = new Set();
+const tell = (key, value) => { for (const fn of watchers) fn(key, value); };
+
 const dashPrefs = {
+  // watch calls fn(key, value) after a change made here, and returns what ends it.
+  watch(fn) {
+    watchers.add(fn);
+    return () => watchers.delete(fn);
+  },
   // getItem returns the cached string or null — the same contract as
   // localStorage.getItem, so callers' `=== '1'` / `?? default` checks
   // are unchanged.
@@ -169,6 +179,7 @@ const dashPrefs = {
     touch(key);
     pending.set(key, { value: s });
     scheduleFlush();
+    tell(key, s);
   },
   // mergeItem changes only the named fields of a pref that holds a JSON
   // object. The daemon merges them into what is stored, so a page with an old
@@ -182,6 +193,7 @@ const dashPrefs = {
       ? { value: cache[key] }
       : { merge: mergeObjects(queued?.merge || {}, patch) });
     scheduleFlush();
+    tell(key, cache[key]);
   },
   // refreshItem re-reads one pref another device may have changed. It
   // resolves true when the cached value changed. A local change that is not
@@ -201,6 +213,26 @@ const dashPrefs = {
       return false;
     }
   },
+  // refreshAll does so for every pref whose key matches, with one request.
+  async refreshAll(matches) {
+    const before = new Map(revisions);
+    const writing = new Set([...pending.keys(), ...[...inFlight].filter(([, count]) => count > 0).map(([key]) => key)]);
+    try {
+      const r = await fetch(API, { credentials: 'same-origin' });
+      if (!r.ok) return false;
+      const stored = await r.json();
+      let changed = false;
+      for (const key of new Set([...Object.keys(cache), ...Object.keys(stored)])) {
+        if (!matches(key) || writing.has(key) || revisions.get(key) !== before.get(key) || cache[key] === stored[key]) continue;
+        if (stored[key] === undefined) delete cache[key];
+        else cache[key] = stored[key];
+        changed = true;
+      }
+      return changed;
+    } catch (_) {
+      return false;
+    }
+  },
   // removeItem drops the cached value and queues a delete. Symmetric
   // no-op: an already-absent key has nothing to delete, so don't queue a
   // DELETE the server would just process as a miss (a closed <details>
@@ -211,6 +243,7 @@ const dashPrefs = {
     touch(key);
     pending.set(key, { value: null });
     scheduleFlush();
+    tell(key, null);
   },
   // syncItem updates only the in-memory mirror after another validated API
   // already persisted the value (or a poll observed an external CLI change).

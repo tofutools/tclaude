@@ -101,7 +101,7 @@ type ChatKept struct {
 // MarkChatRead marks channels as read, up to the numbers they had when c was read, with the
 // threads that the participant is in. With keepNamed the posts that name them and
 // that they have not seen stay unread, and in the same channel or thread what follows: a mark
-// has all that is before it.
+// has all that is before it. Threads that the operator muted stay as they are then.
 func MarkChatRead(participant string, channels []*ChatChannel, keepNamed bool) (kept []ChatKept, err error) {
 	ids := []string{}
 	for _, c := range channels {
@@ -123,7 +123,17 @@ func MarkChatRead(participant string, channels []*ChatChannel, keepNamed bool) (
 	}
 	type place struct{ channel, root string }
 	until := map[place]int64{}
+	muted := map[string]bool{}
 	if keepNamed {
+		if participant == ChatOperator {
+			mutes, err := ListChatMutes()
+			if err != nil {
+				return nil, err
+			}
+			for _, m := range mutes {
+				muted[m.RootID] = m.RootID != ""
+			}
+		}
 		kept = named
 		for _, k := range named {
 			until[place{k.ChannelID, k.RootID}] = k.first - 1
@@ -153,6 +163,9 @@ func MarkChatRead(participant string, channels []*ChatChannel, keepNamed bool) (
 				}
 			}
 			for _, root := range roots {
+				if muted[root] {
+					continue
+				}
 				if err := mark(c.ID, root, c.LastSeq); err != nil {
 					return err
 				}

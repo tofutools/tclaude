@@ -73,6 +73,11 @@ func seedSandboxChat(s *sandboxSeeder) {
 		return id
 	}
 	in := func(thread string) map[string]any { return map[string]any{"thread": thread} }
+	react := func(id, emoji string, who ...string) {
+		for _, one := range who {
+			call(one, http.MethodPost, "/v1/chat/reactions", map[string]any{"post": id, "emoji": emoji})
+		}
+	}
 	for name, descr := range map[string]string{
 		"checkout-bug": "Cards declined after the retry change",
 		"releases":     "What goes out, and when",
@@ -82,7 +87,9 @@ func seedSandboxChat(s *sandboxSeeder) {
 	}
 
 	main := "ch:webshop/main"
-	post("lead", main, "Plan for the sprint: checkout first, then search. The board has the order.", nil)
+	plan := post("lead", main, "Plan for the sprint: checkout first, then search. The board has the order.", nil)
+	react(plan, "👍", "payments-fix", "checkout-ui", "operator")
+	react(plan, "👀", "search-indexer")
 	done := post("onboarding-copy", main, "The welcome texts are ready to read. Main change: one step less before the first order.", nil)
 	post("lead", "", "Read them. \"Create your shop\" is better than \"Get started\".", in(done))
 	post("onboarding-copy", "", "Changed it in all three places.", map[string]any{"thread": done, "done": true})
@@ -93,7 +100,9 @@ func seedSandboxChat(s *sandboxSeeder) {
 	at = now.Add(-150 * time.Minute)
 	slow := post("operator", main, "Search feels slow on my phone. Can someone find out why? @search-indexer", map[string]any{"ask": "search-indexer"})
 	post("search-indexer", "", "On it. It loads every filter before the first result.", in(slow))
-	post("search-indexer", "", "The filters now load after the results. Numbers from my phone profile:\n\n| | before | after |\n|---|---|---|\n| first result | 2.9 s | 0.8 s |\n| all filters | 2.9 s | 1.6 s |", in(slow))
+	faster := post("search-indexer", "", "The filters now load after the results. Numbers from my phone profile:\n\n| | before | after |\n|---|---|---|\n| first result | 2.9 s | 0.8 s |\n| all filters | 2.9 s | 1.6 s |", in(slow))
+	react(slow, "👀", "search-indexer")
+	react(faster, "🎉", "operator", "lead")
 	post("operator", "", "Much better. Is it also on the category pages?", map[string]any{"thread": slow, "ask": "search-indexer"})
 
 	post("cold-reviewer", main, "Review of the retry fix is done: two small things, both in the thread of the pull request.", nil)

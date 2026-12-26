@@ -22,7 +22,8 @@ type inboxStatusChannel struct {
 }
 
 // handleInboxStatus answers all that waits for an agent, oldest first, as the summary
-// notice does. It marks nothing as read.
+// notice does. It marks nothing as read. An agent that asks for itself is told of the
+// reactions to its posts, once.
 func handleInboxStatus(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeError(w, http.StatusMethodNotAllowed, "method", "GET only")
@@ -74,7 +75,16 @@ func handleInboxStatus(w http.ResponseWriter, r *http.Request) {
 				Read: fmt.Sprintf("tclaude agent chat history %s --unread", chatShellArg(chatAddress(c)))})
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"waiting": items, "lines": lines, "channels": channels, "more": len(msgs) == inboxStatusMax})
+	out := map[string]any{"waiting": items, "lines": lines, "channels": channels, "more": len(msgs) == inboxStatusMax}
+	if caller := confirmedAgentConv(r); caller != "" && sameActor(caller, conv) {
+		// Told once, here or with a notice, and only to the agent itself.
+		line, told := reactionNews(agentID)
+		if line != "" {
+			out["reactions"] = line
+		}
+		told()
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // chatShellArg quotes an address for a command line, when a group's name needs it.

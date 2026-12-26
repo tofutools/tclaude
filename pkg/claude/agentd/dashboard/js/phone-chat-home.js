@@ -3,30 +3,30 @@
 // groups with their channels.
 
 import { h } from 'preact';
-import { useState } from 'preact/hooks';
+import { useMemo } from 'preact/hooks';
 import htm from 'htm';
 import { AsyncLoadState } from './async-load-state.js';
-import { AlongBlock, ChannelMark, ForYouCount } from './chat-tab-list.js';
+import { AlongBlock, ChannelMark, ForYouCount, newsOf } from './chat-tab-list.js';
 import { ArchivedBlock } from './chat-tab-manage.js';
 import { MailboxCount, mailboxText } from './chat-tab-mailboxes.js';
-import { CHAT_THREADS, CHAT_WAITING, channelTree, chatLocation, directChannels, directWith, ownChannels, unreadOf, waitingText } from './chat-tab-model.js';
+import { CHAT_THREADS, CHAT_WAITING, chatLocation, directChannels, directWith, ownChannels, waitingText } from './chat-tab-model.js';
+import { foldable, useFolds, useGroupTree } from './chat-tab-tree.js';
 import { Chevron } from './chevron-icon.js';
 import { toPath } from './nav-history-core.js';
 import { useJump } from './chat-tab-jump.js';
 import { useHold } from './phone-hold.js';
-import { foldedGroups, saveFoldedGroups, shownTopics } from './phone-chat-model.js';
 import { Empty, IconButton } from './phone-ui.js';
 import { Check, Input, Switch } from './ui-components.js';
 
 const html = htm.bind(h);
 
 // Held, a row opens the card of its channel or agent (onCard).
-function Row({ channel, online, boxes, onOpen, onCard, hint = '', topic = false }) {
+function Row({ channel, online, boxes, onOpen, onCard, hint = '', hidden: folded = null }) {
   const { holding, handlers } = useHold(onCard && (() => onCard(channel)));
-  const { isNew, named, text } = unreadOf(channel.unread);
+  const { isNew, named, text } = newsOf(channel, folded);
   const box = channel.along ? null : boxes.by[directWith(channel.address)];
   const label = [channel.name, hint, isNew && 'new posts', text, mailboxText(box, boxes.limit)].filter(Boolean).join(', ');
-  return html`<a ...${handlers} class=${`phone-chat-row phone-holdable${holding ? ' phone-holding' : ''}${topic ? ' phone-chat-topic' : ''}${isNew ? ' phone-chat-new' : ''}`} href=${toPath(chatLocation(channel.id))} aria-label=${label}
+  return html`<a ...${handlers} class=${`phone-chat-row phone-holdable${holding ? ' phone-holding' : ''}${isNew ? ' phone-chat-new' : ''}`} href=${toPath(chatLocation(channel.id))} aria-label=${label}
     onClick=${(event) => { event.preventDefault(); onOpen(channel.id); }}>
     <${ChannelMark} channel=${channel} online=${online} />
     <span class="phone-chat-name">${channel.name}${hint && html` <small>${hint}</small>`}</span>
@@ -35,28 +35,36 @@ function Row({ channel, online, boxes, onOpen, onCard, hint = '', topic = false 
   </a>`;
 }
 
+// GroupRow is a row of the groups' tree, with the arrow of one that has something under it.
+function GroupRow({ row: { depth, node, channel, open, hidden }, folds, ...rest }) {
+  const shown = channel || node.main;
+  const { isNew, named, text } = newsOf(null, hidden);
+  const name = node?.group || 'Deleted groups';
+  const toggle = () => folds.setOpen(node, !open);
+  return html`<div class="phone-chat-main" style=${depth ? `--depth: ${depth}` : null}>
+    ${shown ? html`<${Row} channel=${shown} hidden=${hidden} ...${rest} />`
+      : html`<div class=${`phone-chat-row${isNew ? ' phone-chat-new' : ''}`} onClick=${toggle}><span class="phone-chat-name">${name}</span>${named ? html`<${ForYouCount} count=${named} text=${text} />` : isNew && html`<span class="phone-chat-dot" aria-hidden="true"></span>`}</div>`}
+    ${node && foldable(node) && html`<button data-ui-exempt type="button" class="phone-chat-fold" aria-expanded=${open} aria-label=${`What is in ${name}`} onClick=${toggle}><${Chevron} size=${18} /></button>`}
+  </div>`;
+}
+
 function Heading({ text, what, onNew }) {
   return html`<div class="phone-chat-heading"><h2 class="ui-eyebrow">${text}</h2><${IconButton} icon="＋" label=${what} onClick=${onNew} /></div>`;
 }
 
 // ChatHome stays under what is open over it (hidden), and keeps its place.
 export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }, prefs, hidden = false, onOpen: go, onNewDirect, onNewChannel, onJoin, finder = null, onSearch, archived = null, archivedAt = 0, onCard }) {
-  const [folded, setFolded] = useState(() => foldedGroups(prefs));
+  const folds = useFolds(prefs);
   const list = state.list.value;
   const along = state.along.value;
   const waiting = snapshot?.chat?.waiting || 0;
-  const own = ownChannels(list.channels);
+  const own = useMemo(() => ownChannels(list.channels), [list.channels]);
+  const { trees } = useGroupTree({ channels: own, snapshot, folds, prefs });
   const jump = useJump({ finder, own, snapshot });
   const { query, setQuery, text, found, messages, setMessages } = jump;
   const search = () => jump.search(onSearch);
   const onOpen = (id) => { setQuery(''); go(id); };
-  const fold = (group) => {
-    const next = new Set(folded);
-    if (!next.delete(group)) next.add(group);
-    setFolded(next);
-    saveFoldedGroups(prefs, next);
-  };
-  const row = (channel, topic) => html`<${Row} key=${channel.id} channel=${channel} topic=${topic} online=${online} boxes=${boxes} onOpen=${onOpen} onCard=${onCard} />`;
+  const row = (channel) => html`<${Row} key=${channel.id} channel=${channel} online=${online} boxes=${boxes} onOpen=${onOpen} onCard=${onCard} />`;
   return html`<div class=${`phone-chat-home${hidden ? ' phone-chat-under' : ''}`} aria-hidden=${hidden ? 'true' : null}>
     <${Input} type="search" class="phone-chat-jump" name="chat-jump" value=${query} placeholder="Jump to a channel or an agent" aria-label="Jump to a channel or an agent"
       autocomplete="off" enterkeyhint="go" onFocus=${() => void finder?.load()} onInput=${(event) => setQuery(event.currentTarget.value)}
@@ -74,16 +82,11 @@ export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }
         ${list.phase !== 'ready' && html`<${AsyncLoadState} label="Channels" retry=${state.retry} request=${{ phase: list.phase, hasLoaded: false, error: list.error?.message || null }} />`}
         ${list.phase === 'ready' && list.error && html`<p class="chat-stale" role="status">No news at the moment: ${list.error.message}. Trying again.</p>`}
         <${Heading} text="Direct messages" what="New direct message" onNew=${onNewDirect} />
-        ${directChannels(own).map((channel) => row(channel, false))}
+        ${directChannels(own).map((channel) => row(channel))}
         <${Heading} text="Groups" what="New channel" onNew=${onNewChannel} />
-        ${channelTree(own).map(({ group, main, topics }) => {
-          const closed = folded.has(group);
-          return html`<div class="phone-chat-group" key=${group}>
-            <div class="phone-chat-main">${main ? row(main, false) : html`<div class="phone-chat-row">${group || 'Deleted groups'}</div>`}
-              ${topics.length > 0 && html`<button data-ui-exempt type="button" class="phone-chat-fold" aria-expanded=${!closed} aria-label=${`Channels of ${group}`} onClick=${() => fold(group)}><${Chevron} size=${18} /></button>`}</div>
-            ${shownTopics(topics, closed).map((channel) => row(channel, true))}
-          </div>`;
-        })}
+        ${trees.map(({ key, rows }) => html`<div class="phone-chat-group" key=${key}>
+          ${rows.map((entry) => html`<${GroupRow} key=${entry.key} row=${entry} folds=${folds} online=${online} boxes=${boxes} onOpen=${onOpen} onCard=${onCard} />`)}
+        </div>`)}
         ${along && list.along && html`<${AlongBlock} channels=${list.channels} row=${row} onJoin=${onJoin} />`}
         <label class="phone-chat-along"><span>👁 Reading along<small>What you are not in: private channels, direct messages between agents, and what you left</small></span>
           <${Switch} name="chat-along" checked=${along} onChange=${(event) => state.setAlong(event.target.checked)} /></label>

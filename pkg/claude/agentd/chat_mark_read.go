@@ -78,8 +78,16 @@ func chatChannelsToMark(r *http.Request, by chatCaller, one string) ([]*db.ChatC
 	if err == nil && by.operator() {
 		ids, err = db.ListChatOperatorChannels(false)
 	}
+	var muted map[string]db.ChatMute
+	if err == nil && by.operator() {
+		// What came in a muted one is to be new after it.
+		muted, err = db.ChatMutedChannels()
+	}
 	var out []*db.ChatChannel
 	for _, id := range ids {
+		if _, ok := muted[id]; ok {
+			continue
+		}
 		c, err := db.GetChatChannel(id)
 		if err != nil {
 			return nil, err

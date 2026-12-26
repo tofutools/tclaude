@@ -59,16 +59,18 @@ async function setup(t, { store = memory(), prefs = memory(), question = false, 
   return { harness, root, state, api, calls, phonePage, tap, row, postRow, settle, tick, mounted, store, prefs, rows, posts, said, snapshot, actions };
 }
 
-test('Home shows what waits, what is new, and folds a group to what is new', async (t) => {
+test('Home shows what waits, what is new, and folds a group as the Groups tab does', async (t) => {
   const { harness, root, row, tap, state, prefs, mounted } = await setup(t);
   assert.equal(state.open.value.channel, '', 'the first channel is not opened by itself');
   assert.equal(row('web').getAttribute('aria-label'), 'web, new posts, 1 new for you');
-  assert.ok(row('bugs') && row('news'));
-  const fold = getByRole(root, 'button', { name: 'Channels of web' });
+  assert.equal(row('bugs'), undefined, 'folded, as in the Groups tab');
+  const fold = getByRole(root, 'button', { name: 'What is in web' });
   await tap(fold);
-  assert.equal(row('bugs'), undefined);
-  assert.ok(row('news'), 'one with something new stays');
-  assert.equal(prefs.getItem('tclaude.dash.phone.chat.folded'), '["web"]');
+  assert.ok(row('bugs') && row('news'));
+  assert.equal(prefs.getItem('tclaude.dash.group.web'), '1');
+  await tap(fold);
+  assert.equal(row('news'), undefined);
+  assert.equal(prefs.getItem('tclaude.dash.group.web'), '0');
   const field = root.querySelector('.phone-chat-jump');
   field.value = 'web';
   await harness.act(() => field.dispatchEvent(new harness.window.Event('input', { bubbles: true })));
@@ -372,6 +374,7 @@ test('admins behind ⓘ: the sheet follows the channel, and closes before the qu
   const at = rows.findIndex(({ id }) => id === 'ch_2');
   const admins = async (ids) => { rows[at] = { ...rows[at], admins: ids, version: rows[at].version + 1 }; await harness.act(() => state.refresh()); await settle(); };
   const press = async (label) => { await tap(root.querySelector('.chat-member-row')); await tap([...root.querySelectorAll('.chat-member-acts button')].find((button) => button.textContent === label)); };
+  await tap(getByRole(root, 'button', { name: 'What is in web' }));
   await tap(row('bugs'));
   await harness.act(() => phonePage.value.actions.find(({ key }) => key === 'about').onClick());
   await settle();
