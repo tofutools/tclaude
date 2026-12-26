@@ -388,3 +388,14 @@ func withChatReadTx(fn func(tx *sql.Tx, now time.Time) error) error {
 	}
 	return tx.Commit()
 }
+
+// ChatThreadReadSeq is up to where the participant read the thread, 0 when they never did.
+func ChatThreadReadSeq(participant, channelID, root string) (int64, error) {
+	d, err := Open()
+	if err != nil {
+		return 0, err
+	}
+	var seq int64
+	err = d.QueryRow(`SELECT COALESCE(MAX(seq), 0) FROM chat_read WHERE participant = ? AND channel_id = ? AND root_id = ?`, participant, channelID, root).Scan(&seq)
+	return seq, err
+}

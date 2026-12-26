@@ -625,6 +625,13 @@ func handleChatThread(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	if link := chatPostURL(p); link != "" {
 		out["url"] = link
 	}
+	if by.operator() {
+		// Where the page draws its line "New", also in a muted thread, which counts nothing.
+		if out["read_seq"], err = db.ChatThreadReadSeq(by.ID, c.ID, p.ID); err != nil {
+			writeChatError(w, err)
+			return
+		}
+	}
 	chatPageAnswer(w, r, by, c, p.ID, "replies", out)
 }
 
