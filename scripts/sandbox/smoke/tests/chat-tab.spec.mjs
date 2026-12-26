@@ -604,6 +604,28 @@ test('members, their status, and the field that finds agents and channels', asyn
   await expect(page.getByRole('switch', { name: /Reading along/ })).not.toBeChecked();
 });
 
+test('the details of an agent and of a channel, by right-click, click and keyboard', async ({ page }) => {
+  await open(page, 'webshop');
+  const card = page.locator('.chat-card');
+  await page.locator('.chat-author[data-card]').last().click({ button: 'right' });
+  await expect(card).toContainText('webshop');
+  await expect(card).toContainText('Runs on');
+  await card.getByRole('button', { name: 'More details' }).click();
+  await expect(card).toContainText('Folder');
+  await page.keyboard.press('Escape');
+  await expect(card).toHaveCount(0);
+  await page.keyboard.press('Enter'); // the focus is back at the name
+  await expect(card).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await channel(page, 'design').click({ button: 'right' });
+  await expect(card).toContainText('design');
+  await expect(channel(page, 'webshop')).toHaveAttribute('aria-current', 'page');
+  await card.getByRole('menuitem', { name: 'Show in Groups' }).click();
+  await expect(page).toHaveURL(/\/groups/);
+  await expect(page.locator('.group-box[data-group-key="webshop"]').first()).toBeInViewport();
+});
+
 test('search: names at first, messages when asked, and a hit far up opens at its place', async ({ page }) => {
   await open(page, 'webshop');
   await send(page, 'design', ['A heron stands in the water.', ...Array.from({ length: 110 }, (_, i) => `Reed ${i}.`)]);

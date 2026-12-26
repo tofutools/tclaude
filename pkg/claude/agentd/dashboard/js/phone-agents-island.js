@@ -43,7 +43,7 @@ import { dashPrefs } from './prefs.js';
 import { openBoardGroup } from './phone-board.js';
 import { Check, Switch } from './ui-components.js';
 import { shellToast } from './shell-state.js';
-import { agentFocus, doneAgentFocus } from './agent-route.js';
+import { agentFocus, doneAgentFocus, groupFocus } from './agent-route.js';
 import { groupShellOffer, openGroupShell } from './phone-open-shell.js';
 import { GroupLinks } from './phone-group-links.js';
 import { PhonePagesSection } from './phone-live-page.js';
@@ -418,6 +418,13 @@ export function PhoneAgents({ state, order, actions, fetchImpl = globalThis.fetc
     { key: 'spawn', icon: '＋', label: 'New agent', onClick: () => spawn(only?.label || '') },
     { key: 'view', icon: ViewIcon, label: changed ? 'View: changed from the defaults' : 'View', dot: changed, onClick: openView },
   ] : [] }, !page);
+  const wanted = groupFocus.value;
+  useEffect(() => {
+    if (!active || !wanted || !snapshot) return;
+    groupFocus.value = '';
+    if (groupPage(snapshot, wanted, order)) setOpened([wanted]);
+    else shellToast(`No group ${wanted} here`, true);
+  }, [active, wanted, snapshot]);
   // A link to an agent (agent-route.js): open up what would hide it (a group
   // page over the list, the chips, its group's fold and every one above it,
   // Show offline, Show archived), then glow its row once it is drawn.

@@ -124,6 +124,12 @@ function InviteSheet({ channel, snapshot, actions, close }) {
     <${InviteFields} invite=${invite} channel=${channel} snapshot=${snapshot.value} actions=${actions} /><//>`;
 }
 
+// openChannelForm opens one of the forms in the open sheet's place.
+export function openChannelForm(what, props) {
+  const [label, Body] = what === 'invite' ? ['Invite agents', InviteSheet] : ['Edit the channel', EditChannelSheet];
+  openPhoneSheet({ label, Body, props });
+}
+
 // ChannelSheet is what a channel is, and who is in it with what they do. posts are the
 // loaded ones, for those who wrote and are gone. inThread are those of the open thread.
 function ChannelSheet({ channel, snapshot, boxes, posts, inThread = null, actions, onOpen, onThreads, close }) {
@@ -132,7 +138,7 @@ function ChannelSheet({ channel, snapshot, boxes, posts, inThread = null, action
   const [query, setQuery] = useState('');
   const can = allowedIn(channel, snapshot.value);
   // A form takes this sheet's place, for Back's sake as the agent's menu does.
-  const form = (label, Body) => () => openPhoneSheet({ label, Body, props: { channel, snapshot, actions } });
+  const form = (what) => () => openChannelForm(what, { channel, snapshot, actions });
   const act = (run) => () => { close(); void run(channel); };
   // The terminal is no sheet, so this one closes. The agent's menu is one, and takes this
   // one's place with its history step: closing first would break Back (phone-agent-menu.js).
@@ -144,8 +150,8 @@ function ChannelSheet({ channel, snapshot, boxes, posts, inThread = null, action
     ${channel.description && html`<p>${channel.description}</p>`}
     <${ButtonRow} buttons=${[
       { key: 'threads', label: '☰ Threads', onClick: () => { close(); onThreads(threadsItem({ in: channel.id })); } },
-      can.invite && { key: 'invite', label: '＋ Invite', onClick: form('Invite agents', InviteSheet) },
-      can.edit && { key: 'edit', label: '✎ Edit', onClick: form('Edit the channel', EditChannelSheet) },
+      can.invite && { key: 'invite', label: '＋ Invite', onClick: form('invite') },
+      can.edit && { key: 'edit', label: '✎ Edit', onClick: form('edit') },
     ].filter(Boolean)} />
     <${MembersList} parts=${parts} group=${channel.group || ''} boxes=${boxes} query=${query} setQuery=${setQuery} onTakeOut=${can.invite ? (member) => actions.takeOut(channel, member) : null} actions=${{ ...actions, terminal }} onOpen=${(id) => { close(); onOpen(id); }} />
     ${(can.archive || can.reopen || can.leave) && html`<${ButtonRow} buttons=${[

@@ -31,16 +31,22 @@ export function allowedIn(channel, snapshot) {
 
 export const editLabel = (can) => (can.rename ? 'Edit name and description…' : 'Edit the description…');
 
-// ChannelMenu is the ⋯ at the top of a channel. onManage(what) opens 'edit' or 'invite'.
-export function ChannelMenu({ channel, snapshot, actions, onManage }) {
+// channelItems are what the ⋯ menu and the channel's card offer. onManage(what) opens
+// 'edit' or 'invite'.
+export function channelItems({ channel, snapshot, actions, onManage }) {
   const can = allowedIn(channel, snapshot);
-  return html`<${RowMenu} keepSlot=${true} buttonClass="chat-more" label=${channel.name} title="More about this channel" items=${[
-    can.edit && { label: editLabel(can), run: () => onManage('edit') },
-    can.invite && { label: 'Invite agents…', run: () => onManage('invite') },
-    can.archive && { label: 'Archive the channel', run: () => actions.archive(channel) },
-    can.reopen && { label: 'Open it again', run: () => actions.reopen(channel) },
-    can.leave && { label: 'Leave', run: () => actions.leave(channel) },
-  ].filter(Boolean)} />`;
+  return [
+    can.edit && { key: 'edit', label: editLabel(can), run: () => onManage('edit') },
+    can.invite && { key: 'invite', label: 'Invite agents…', run: () => onManage('invite') },
+    can.archive && { key: 'archive', label: 'Archive the channel', run: () => actions.archive(channel) },
+    can.reopen && { key: 'reopen', label: 'Open it again', run: () => actions.reopen(channel) },
+    can.leave && { key: 'leave', label: 'Leave', run: () => actions.leave(channel) },
+  ].filter(Boolean);
+}
+
+// ChannelMenu is the ⋯ at the top of a channel.
+export function ChannelMenu(props) {
+  return html`<${RowMenu} keepSlot=${true} buttonClass="chat-more" label=${props.channel.name} title="More about this channel" items=${channelItems(props)} />`;
 }
 
 // useForm is a form's one request: submit runs it, and says in error why it failed.

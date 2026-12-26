@@ -128,6 +128,18 @@ export function jumpToAgent(target) {
   } catch (_) { /* a link must never break the page */ }
 }
 
+// jumpToGroup leaves for the Groups tab and shows a group of this node there; the phone
+// opens the group's page (agent-route.js).
+export async function jumpToGroup(group) {
+  const { findGroupRoute } = await import('./agent-route.js');
+  if (!group || !await findGroupRoute(group) || !live()) return;
+  try {
+    const target = { group, node: '', header: true };
+    revealDropTarget(target);
+    land((fallback) => findLanded(target, fallback));
+  } catch (_) { /* a link must never break the page */ }
+}
+
 // jumpToTask shows a task on its group's board: {shown, group, node, taskId}.
 export function jumpToTask(target) {
   if (!live() || !target?.taskId) return;

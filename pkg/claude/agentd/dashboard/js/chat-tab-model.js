@@ -74,6 +74,21 @@ export const isDirect = (channel) => channel?.kind === 'direct';
 export const directAddress = (agent) => DIRECT + agent;
 export const directWith = (address = '') => (address.startsWith(DIRECT) ? address.slice(DIRECT.length) : '');
 
+export const isAgent = (id) => !!id && id.startsWith('agt_');
+
+// cardFor is what an element needs for the card of an agent or a channel
+// (chat-tab-card.js). click also opens it with a click, nameCard with the keyboard too.
+export function cardFor(id, name, { click = false } = {}) {
+  if (!id || id === 'operator') return {};
+  return { 'data-card': id, 'data-card-name': name, ...(click ? { 'data-card-click': '' } : {}) };
+}
+export const nameCard = (id, name) => (isAgent(id) ? { ...cardFor(id, name, { click: true }), role: 'button', tabIndex: 0 } : {});
+// A direct message with one agent has the agent's card.
+export function cardForChannel(channel, options) {
+  const agent = channel.along ? '' : directWith(channel.address);
+  return cardFor(isAgent(agent) ? agent : channel.id, channel.name, options);
+}
+
 // ownKey is what a channel goes by in the page, for its pane and its drafts: a
 // direct message has the same one before and after its first post.
 export const ownKey = (channel) => (directWith(channel?.address) ? channel.address : channel?.id || '');
