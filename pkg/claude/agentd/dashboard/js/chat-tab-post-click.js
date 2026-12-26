@@ -13,7 +13,7 @@ const KEEPS = `${CONTROLS}, label, select, details, .chat-post-tools, .chat-file
 const OPEN = '.chat-card, .chat-post-menu, .chat-emoji-popover, .chat-head .gr-add-menu, .modal-overlay.show';
 // The same for a popover of the page around the chat. One that comes with the pointer goes with it.
 const POPOVERS = '.ui-popover:is([role="dialog"], [role="group"]):not(.ci-panel, .activity-hover-panel)';
-// A mouse that moved further was marking text.
+// A mouse that moved further was marking text. A finger moves with any tap.
 const MOVED_PX = 5;
 
 const SECOND = ['mousedown', 'mouseup', 'click', 'dblclick'];
@@ -35,7 +35,7 @@ export function usePostClicks(on) {
     return {
       // Before the document hears of it, and closes what is open.
       onPress: (event) => {
-        press = { x: event.clientX, y: event.clientY, taken: marked() || isOpen() };
+        press = { x: event.clientX, y: event.clientY, finger: event.pointerType === 'touch', taken: marked() || isOpen() };
       },
       // The channel gets narrower as the thread opens: what is under the mouse at the second
       // click of a double-click is something else, maybe a button.
@@ -43,11 +43,11 @@ export function usePostClicks(on) {
         if (event.detail > 1 && opened) { event.preventDefault(); event.stopImmediatePropagation(); } else if (event.type === 'mousedown') opened = false;
       },
       onClick: (event) => {
-        const { x, y, taken } = press || {};
+        const { x, y, finger, taken } = press || {};
         press = null;
         if (!latest.current || taken || event.defaultPrevented || event.button || event.detail > 1) return;
         if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.target.closest(KEEPS)) return;
-        if (Math.abs(event.clientX - x) > MOVED_PX || Math.abs(event.clientY - y) > MOVED_PX) return;
+        if (!finger && (Math.abs(event.clientX - x) > MOVED_PX || Math.abs(event.clientY - y) > MOVED_PX)) return;
         const row = event.target.closest(ROWS);
         if (!row || !opener(row) || marked() || isWriting()) return;
         opened = true;
