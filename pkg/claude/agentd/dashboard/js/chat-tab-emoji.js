@@ -1,12 +1,13 @@
 // chat-tab-emoji.js -- the picker for an emoji: those used lately, a search by name, and
-// all of them in their groups. The list (third_party/emoji) is loaded when a picker is
-// first opened. The arrow keys go through the emojis while the focus is in the search.
+// all of them in their groups. The list comes from the daemon when a picker is first
+// opened. The arrow keys go through the emojis while the focus is in the search.
 
 import { h } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { placeFor, under } from './chat-tab-card.js';
 import { useDismissablePopover } from './hover-popover.js';
+import { requestJSON } from './request-json.js';
 import { Button } from './ui-components.js';
 
 const html = htm.bind(h);
@@ -19,11 +20,8 @@ const SIGNS = { Smileys: '😀', People: '👋', 'Animals & Nature': '🐻', 'Fo
 let list = null;
 // loadEmojis answers [{ group, emojis: [[emoji, names, words]] }]. One that failed is
 // tried again with the next picker.
-export function loadEmojis(fetchImpl = (...args) => globalThis.fetch(...args)) {
-  list ||= fetchImpl(new URL('../third_party/emoji/emoji.json', import.meta.url)).then((answer) => {
-    if (!answer.ok) throw new Error(`the list of emojis could not be loaded (${answer.status})`);
-    return answer.json();
-  }).catch((error) => { list = null; throw error; });
+export function loadEmojis(fetchImpl) {
+  list ||= requestJSON('/v1/chat/emojis', { fetchImpl }).catch((error) => { list = null; throw error; });
   return list;
 }
 
@@ -107,12 +105,12 @@ export function EmojiPicker({ lately, onPick, phone = false, load = loadEmojis }
   const indexOf = (event) => event.target.closest?.('[data-at]')?.dataset.at;
   const cells = useMemo(() => {
     let index = 0;
-    return parts.map(({ group, emojis }) => html`<section key=${group} data-group=${group} role="group" aria-label=${group}>
+    return parts.map(({ group, emojis }) => html`<div class="chat-emoji-group" key=${group} data-group=${group} role="group" aria-label=${group}>
       <h3 class="ui-eyebrow">${group}</h3>
       <div class="chat-emoji-cells">${emojis.map(([emoji, names]) => {
         const name = names.split(' ')[0];
         return html`<button data-ui-exempt type="button" role="option" tabindex="-1" id=${`chat-emoji-${index}`} data-at=${index++} aria-label=${name.replaceAll('_', ' ') || emoji}>${emoji}</button>`;
-      })}</div></section>`);
+      })}</div></div>`);
   }, [parts]);
   const [emoji, names = ''] = all[at] || [];
   return html`<div class="chat-emoji">

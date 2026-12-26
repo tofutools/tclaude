@@ -27,7 +27,7 @@ import { ChatHome } from './phone-chat-home.js';
 import { keptDrafts } from './phone-chat-model.js';
 import { cardEvents, cardOf, cardOfChannel } from './chat-tab-card.js';
 import { openCardSheet } from './phone-chat-card.js';
-import { openChannelSheet, openPostMenu } from './phone-chat-sheets.js';
+import { openChannelSheet, openEmojiSheet, openPostMenu } from './phone-chat-sheets.js';
 import { agentMenuOpener, useHold } from './phone-hold.js';
 import { tabCovered, usePhonePage } from './phone-page.js';
 import { dashPrefs } from './prefs.js';
@@ -35,7 +35,7 @@ import { dashPrefs } from './prefs.js';
 const html = htm.bind(h);
 
 // What has a tap of its own inside a post. A miss beside Start opens no thread.
-const CONTROLS = '[data-card-click], .chat-offer, .chat-choices, a, button, input, textarea, summary, audio, video, [role="dialog"]';
+const CONTROLS = '[data-card-click], .chat-offer, .chat-choices, .chat-reactions, a, button, input, textarea, summary, audio, video, [role="dialog"]';
 
 // Posts holds a pane: a post in it that is touched and held opens its menu
 // (onMenu), and one that is tapped opens its thread (onTap), as in Slack's app.
@@ -43,7 +43,8 @@ const CONTROLS = '[data-card-click], .chat-offer, .chat-choices, a, button, inpu
 function Posts({ onMenu, onCard, onTap = null, hidden = false, boxRef = null, children }) {
   const held = useRef(null);
   const rowOf = (event) => (event.target.closest(CONTROLS) ? null : event.target.closest('.chat-post[data-post]'));
-  const heldOf = (event) => event.target.closest('[data-card-click]') || rowOf(event);
+  // A pill that is held opens the post's menu, which says who reacted.
+  const heldOf = (event) => event.target.closest('[data-card-click]') || event.target.closest('.chat-reactions')?.closest('.chat-post[data-post]') || rowOf(event);
   const { holding, handlers } = useHold(() => { const at = held.current; if (at) { if (at.dataset.post) onMenu(at.dataset.post); else onCard(at); } });
   useEffect(() => {
     const row = held.current;
@@ -173,7 +174,8 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
   const names = useNames({ listed: state.list.value.channels, channels: everywhere(state.list.value.channels, finder?.channels.value), group: opened?.group, load: finder?.load, feeds: [feed, threadFeed] });
   const toChannel = useMemo(() => channelClicks((id) => state.show({ channel: id })), []);
   // The line under the field is only read here: who is there opens with ⓘ.
-  const writing = { ...shared, phone: true, snapshot, names, people: peopleHere(inChannel, snapshot.value, boxes, { channel: opened, ready }), actions: { ...actions, ...(menu ? { agentMenu: menu } : {}) }, about: inChannel.map(({ id }) => id) };
+  const reactions = useMemo(() => (shared.reactions ? { ...shared.reactions, open: (post) => openEmojiSheet(post, shared.reactions) } : null), []);
+  const writing = { ...shared, reactions, phone: true, snapshot, names, people: peopleHere(inChannel, snapshot.value, boxes, { channel: opened, ready }), actions: { ...actions, ...(menu ? { agentMenu: menu } : {}) }, about: inChannel.map(({ id }) => id) };
   // A thread can be there before its channel is: it says itself where it is (place).
   const about = (those = null, place = opened) => openChannelSheet({ channel: place, now: state.channel, snapshot, boxes, posts: feed?.view.peek().posts, inThread: those, actions: writing.actions, onOpen: open, onThreads: (item) => state.show({ page: CHAT_THREADS, item, again: true }) });
   const open = (id) => state.show({ channel: id });

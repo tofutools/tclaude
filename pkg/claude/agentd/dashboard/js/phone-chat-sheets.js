@@ -8,10 +8,12 @@ import { AgentsContext, agentsById } from './chat-tab-agents.js';
 import { allowedIn, EditFields, InviteFields, inviteText, inviteTitle, useEdit, useInvite } from './chat-tab-manage.js';
 import { adminItem, MembersList, useChannelMembers, withWriters } from './chat-tab-members.js';
 import { threadsItem } from './chat-tab-threads.js';
-import { authorName, canDelete, canEdit, chatLocation, clockTime, isDirect, postTitle, wordsOf } from './chat-tab-model.js';
+import { authorName, canDelete, canEdit, chatLocation, clockTime, isDirect, OPERATOR, postTitle, wordsOf } from './chat-tab-model.js';
 import { NamesContext } from './chat-tab-names.js';
 import { Owners } from './chat-tab-owner.js';
 import { postText } from './chat-tab-drafts.js';
+import { EmojiPicker } from './chat-tab-emoji.js';
+import { ReactIcon, whoReacted } from './chat-tab-reactions.js';
 import { channelFacts } from './chat-tab-panes.js';
 import { ChatTextarea } from './chat-tab-textarea.js';
 import { writeClipboard } from './insecure-origin.js';
@@ -49,9 +51,30 @@ export function postEntries({ post, channel, onThread, writing, actions, edit })
   ].filter(Boolean);
 }
 
-function PostMenu({ post, entries, close }) {
+// EmojiSheet picks a reaction to a post.
+function EmojiSheet({ post, reactions, close }) {
+  return html`<div class="phone-chat-emoji"><${SheetTitle}>Add a reaction<//>
+    <${EmojiPicker} phone lately=${reactions.lately()} onPick=${(emoji) => { close(); void reactions.add(post, emoji); }} /></div>`;
+}
+export const openEmojiSheet = (post, reactions) => openPhoneSheet({ label: 'Add a reaction', Body: EmojiSheet, props: { post, reactions } });
+
+// How many of those used lately fit beside the one that leads to all.
+const QUICK = 5;
+
+// React is on top of a post's menu: a few emojis, one's own marked, and who has reacted.
+function React({ post, reactions, close }) {
+  const shown = reactions ? reactions.of(post) : post.reactions || [];
+  const mine = new Set(shown.filter(({ who }) => who.some(({ id }) => id === OPERATOR)).map(({ emoji }) => emoji));
+  return html`${reactions && html`<div class="phone-chat-react" role="group" aria-label="React">${reactions.lately().slice(0, QUICK).map((emoji) => html`<button data-ui-exempt key=${emoji} type="button" aria-pressed=${mine.has(emoji)} aria-label=${`React with ${emoji}`}
+      onClick=${() => { close(); void reactions.toggle(post, emoji); }}>${emoji}</button>`)}
+      <button data-ui-exempt type="button" aria-label="Another reaction" onClick=${() => openEmojiSheet(post, reactions)}><${ReactIcon} /></button></div>`}
+    ${shown.length > 0 && html`<ul class="phone-chat-reacted" aria-label="Reactions">${shown.map(({ emoji, who }) => html`<li key=${emoji}><span>${emoji}</span> ${whoReacted(who)}</li>`)}</ul>`}`;
+}
+
+function PostMenu({ post, entries, reactions, close }) {
   return html`<div class="phone-chat-menu">
     <p class="phone-chat-quote"><strong>${authorName(post)}</strong> ${clockTime(post.created_at)}<br />${postTitle(post.body) || post.files?.map((file) => file.filename).join(', ')}</p>
+    <${React} post=${post} reactions=${reactions} close=${close} />
     <ul class="phone-menu">${entries.map((entry) => html`<li key=${entry.key}><button data-ui-exempt type="button" class=${`phone-menu-item${entry.danger ? ' phone-menu-danger' : ''}`}
       onClick=${() => { close(); entry.run(); }}><span class="phone-menu-icon" aria-hidden="true">${entry.icon}</span><span class="phone-menu-label">${entry.label}</span></button></li>`)}</ul>
   </div>`;
@@ -93,7 +116,7 @@ function EditSheet({ post, channel, snapshot, people, names, absent, actions, cl
 
 export function openPostMenu({ post, channel, onThread, writing, actions }) {
   const edit = (one) => openPhoneSheet({ label: 'Edit your post', Body: EditSheet, props: { post: one, channel, snapshot: writing.snapshot, people: writing.people, names: writing.names, absent: writing.absent, actions } });
-  openPhoneSheet({ label: 'Post', Body: PostMenu, props: { post, entries: postEntries({ post, channel, onThread, writing, actions, edit }) } });
+  openPhoneSheet({ label: 'Post', Body: PostMenu, props: { post, reactions: writing?.reactions, entries: postEntries({ post, channel, onThread, writing, actions, edit }) } });
 }
 
 // FormSheet is a form of chat-tab-manage.js in a sheet, with its buttons.

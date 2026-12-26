@@ -68,7 +68,7 @@ export function createFeed(read, { at = 0 } = {}) {
       // has everything up to its version.
       version = more ? next : Math.max(next || 0, answer.channel.version);
       set({
-        error: null, channel: answer.channel, first: answer.first || null,
+        error: null, channel: answer.channel, first: newerOf(view.peek().first, answer.first || null),
         posts: takePosts(posts, inside, older ? oldest(posts) : 0),
       });
     }
