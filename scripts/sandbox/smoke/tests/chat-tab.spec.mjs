@@ -277,13 +277,20 @@ test('the line "New" is above the first new post, and a button goes there', asyn
   await expect(button).toHaveCount(0);
   await expect(page.locator('.chat-new-line + .chat-post')).toContainText('2.4 goes out');
   await expect(channel(page, 'releases')).not.toHaveClass(/chat-channel-new/);
+  // Another day: the first post since then, and back to the newest.
+  // The day shows once its own line is out of view.
+  await page.locator('.chat-channel-pane .chat-scroll').evaluate((el) => { el.scrollTop = 400; });
+  await page.getByLabel('Go to a day').fill('2020-01-01');
+  await expect(page.locator('.chat-channel-pane .chat-post').first()).toBeInViewport();
+  await page.getByRole('button', { name: 'To the newest' }).click();
+  await expect(page.getByText('Item 119')).toBeInViewport();
   // Gone once the channel was left.
   await channel(page, 'design').click();
   await channel(page, 'releases').click();
   await expect(page.getByText('Item 119')).toBeInViewport();
   await expect(line).toHaveCount(0);
   await expect(button).toHaveCount(0);
-  // Back from another tab the button takes some room, and the end stays in view.
+  // Back from another tab the button is there, and the end stays in view.
   await page.locator('nav [data-tab="groups"]').click();
   await send(page, 'releases', Array.from({ length: 10 }, (_, i) => `Later ${i}`));
   await unread();

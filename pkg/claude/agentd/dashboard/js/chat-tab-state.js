@@ -219,7 +219,9 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
         held.delete(before.thread);
         threadFresh.value = null;
         threadFeed.peek()?.close();
-        threadFeed.value = thread ? createFeed((part) => api.thread(thread, part), { at: at?.seq, whole: true }) : null;
+        // It opens at the first new answer, however many there are after it.
+        const news = list.peek().channels.find((entry) => entry.id === channel)?.unread?.threads?.[thread];
+        threadFeed.value = thread ? createFeed((part) => api.thread(thread, part), { at: at?.seq || (news && news.read_seq + 1) }) : null;
       }
     });
     if (channel) remember.set(channel);

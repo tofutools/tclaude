@@ -362,6 +362,10 @@ themselves. The tab's badge counts the threads that wait for you.
   its thread. Esc closes it.
 - Older posts load as you scroll up. While you read further up, new posts do not
   move the page; **↓ New posts** goes to them.
+- While you are further up, the day you are at is shown at the top. Click it to go to
+  another day: to its first post, or the next one after it.
+- A thread with new answers for you opens at the first of them, and loads the rest as you
+  scroll down. **↓ To the newest** goes to the end at once.
 - A channel with something new since you last had it open is bold, also when it is
   an answer in a thread. An amber number counts the new posts that name or ask
   you; for an answer it stays until you open its thread. The same in every

@@ -662,3 +662,32 @@ test('the field opens the first hit, and searches when asked to', async (t) => {
   assert.equal(searched.length, 4, 'not asked again');
   await mounted.unmount();
 });
+
+test('the way to the first new post is asked for once, also when it is not there after it', async (t) => {
+  const { harness, mounted: other } = await setup(t);
+  await other.unmount();
+  const { PostList } = await harness.importDashboardModule('js/chat-tab-posts.js');
+  const { signal } = harness.signals;
+  const post = (seq) => ({ id: `po_${seq}`, seq, author: 'agt_a', body: `p${seq}`, created_at: '2026-06-16T10:00:00Z' });
+  const view = signal({ phase: 'ready', error: null, posts: [post(90)], older: true, newer: false });
+  const asked = [];
+  let answer = () => [post(91)];
+  const feed = { view, loadOlder: async () => {}, loadNewer: async () => {}, openAt: async (seq) => { asked.push(seq); view.value = { ...view.value, posts: answer() }; } };
+  const mounted = await harness.mount(harness.html`<${PostList} feed=${feed} label="Posts" fresh=${{ after: 10, upTo: 95 }} />`);
+  const go = async () => { await harness.act(() => mounted.container.querySelector('.chat-to-new').click()); await harness.act(async () => { await new Promise((done) => setTimeout(done, 20)); }); };
+  await go();
+  assert.deepEqual(asked, [11]);
+  answer = () => [post(9), post(11)];
+  await go();
+  assert.deepEqual(asked, [11, 11]);
+  assert.ok(mounted.container.querySelector('.chat-new-line'));
+  // What lies over the posts comes and goes, and the list stays the same element.
+  const list = mounted.container.querySelector('.chat-scroll');
+  await harness.act(() => { view.value = { ...view.value, posts: [post(9)], older: false }; });
+  assert.equal(mounted.container.querySelector('.chat-over'), null);
+  assert.equal(mounted.container.querySelector('.chat-scroll'), list);
+  await harness.act(() => { view.value = { ...view.value, posts: [post(90)], older: true }; });
+  assert.ok(mounted.container.querySelector('.chat-over'));
+  assert.equal(mounted.container.querySelector('.chat-scroll'), list);
+  await mounted.unmount();
+});

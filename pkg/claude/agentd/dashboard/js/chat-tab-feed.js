@@ -9,14 +9,10 @@
 import { signal } from '@preact/signals';
 import { takePosts } from './chat-tab-model.js';
 
-// How many numbers a window opens with after its post, and grows by.
-const AFTER = 25;
-const STEP = 50;
-
-// createFeed reads with read({ before } | { changedAfter } | {}), which answers
-// { channel, posts, more, next_changed_after, first }. at is the number of the post to
-// open at; with whole everything from there on is loaded, as fits a thread.
-export function createFeed(read, { at = 0, whole = false } = {}) {
+// createFeed reads with read({ before } | { after } | { around } | { since } |
+// { changedAfter } | {}), which answers { channel, posts, more, older, newer,
+// next_changed_after, first }. at is the number of the post to open at.
+export function createFeed(read, { at = 0 } = {}) {
   const view = signal({ phase: 'loading', error: null, channel: null, first: null, posts: [], older: false, loadingOlder: false, newer: false, loadingNewer: false });
   let version = -1; // everything up to this version of the channel is taken in
   let wanted = 0;
@@ -33,30 +29,28 @@ export function createFeed(read, { at = 0, whole = false } = {}) {
   // Raised when the newest page takes the place of what was loaded: a page that was
   // on its way for that belongs nowhere then.
   let run = 0;
+  // Another place was asked for, and is not there yet. The last one asked for wins,
+  // whatever is on its way: wish counts them, and pending those that are not done.
+  let moving = false;
+  let wish = 0;
+  let pending = 0;
 
   const set = (patch) => { if (!closed) view.value = { ...view.peek(), ...patch }; };
   const oldest = (posts) => posts[0]?.seq || 0;
 
   const loadNewest = async () => {
-    const answer = await read({});
-    let posts = takePosts([], answer.posts);
-    let older = !!answer.more;
-    let to = Infinity;
-    if (!whole && at && older && at + AFTER < oldest(posts)) {
-      to = at + AFTER;
-      const around = await read({ before: to });
-      posts = takePosts([], around.posts);
-      older = !!around.more;
+    let answer;
+    for (let of = null; of !== at && !closed;) {
+      of = at;
+      answer = await read(of ? { around: of } : {});
     }
-    while (at && older && posts.length && at < oldest(posts)) {
-      const page = await read({ before: oldest(posts) });
-      posts = takePosts(posts, page.posts);
-      older = !!page.more;
-    }
-    end = to;
+    if (closed) return;
+    moving = false;
+    const posts = takePosts([], answer.posts);
+    end = at && answer.newer && posts.length ? posts.at(-1).seq + 1 : Infinity;
     run += 1;
     version = answer.channel.version;
-    set({ phase: 'ready', error: null, channel: answer.channel, first: answer.first || null, posts, older, newer: end !== Infinity, loadingOlder: false, loadingNewer: false });
+    set({ phase: 'ready', error: null, channel: answer.channel, first: answer.first || null, posts, older: !!(at ? answer.older : answer.more), newer: end !== Infinity, loadingOlder: false, loadingNewer: false });
   };
 
   const loadChanges = async () => {
@@ -104,6 +98,19 @@ export function createFeed(read, { at = 0, whole = false } = {}) {
     return running;
   };
 
+  // openAt shows the posts around a number in place of what is loaded.
+  const openAt = async (seq) => {
+    wish += 1;
+    pending += 1;
+    at = seq;
+    moving = true;
+    try {
+      await running;
+      if (moving) version = -1;
+      await sync();
+    } finally { pending -= 1; }
+  };
+
   return {
     view,
     sync,
@@ -126,8 +133,7 @@ export function createFeed(read, { at = 0, whole = false } = {}) {
         if (mine === run) set({ loadingOlder: false, error });
       }
     },
-    // loadNewer makes a window reach further towards the newest post, up to one that
-    // it did not have: whole stretches of numbers can be answers in threads.
+    // loadNewer makes a window reach further towards the newest post.
     async loadNewer() {
       const { phase, newer, loadingNewer } = view.peek();
       if (phase !== 'ready' || !newer || loadingNewer) return;
@@ -135,26 +141,34 @@ export function createFeed(read, { at = 0, whole = false } = {}) {
       beyond = [];
       const mine = run;
       try {
-        for (let had = view.peek().posts.at(-1)?.seq || 0; !closed && end !== Infinity && (view.peek().posts.at(-1)?.seq || 0) <= had;) {
-          const to = end + STEP;
-          const answer = await read({ before: to });
-          if (mine !== run) return;
-          end = to > answer.channel.last_seq ? Infinity : to;
-          const { posts, older } = view.peek();
-          const from = older ? oldest(posts) : 0;
-          set({ posts: takePosts(takePosts(posts, answer.posts, from), beyond.filter((post) => post.seq < end), from), newer: end !== Infinity });
-        }
-        set({ loadingNewer: false });
+        const answer = await read({ after: end - 1 });
+        if (mine !== run) return;
+        end = answer.newer && answer.posts.length ? answer.posts.at(-1).seq + 1 : Infinity;
+        const { posts, older } = view.peek();
+        const from = older ? oldest(posts) : 0;
+        set({ posts: takePosts(takePosts(posts, answer.posts, from), beyond.filter((post) => post.seq < end), from), newer: end !== Infinity, loadingNewer: false });
       } catch (error) {
         if (mine === run) set({ loadingNewer: false, error });
       }
     },
+    openAt,
     // toNewest leaves the window for the newest page.
-    async toNewest() {
-      await running;
-      at = 0;
-      version = -1;
-      return sync();
+    toNewest: () => openAt(0),
+    // moving is whether another place is on its way.
+    moving: () => pending > 0,
+    // openSince opens at the first post from a time on, and answers its id: "" when
+    // there is none, and then at the newest page. null: something else was asked for
+    // meanwhile.
+    async openSince(time) {
+      wish += 1;
+      pending += 1;
+      const mine = wish;
+      try {
+        const { posts: [post] } = await read({ since: time });
+        if (mine !== wish) return null;
+        await openAt(post?.seq || 0);
+        return mine + 1 === wish ? post?.id || '' : null;
+      } finally { pending -= 1; }
     },
     close() { closed = true; },
   };

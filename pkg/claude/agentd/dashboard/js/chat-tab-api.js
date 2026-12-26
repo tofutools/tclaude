@@ -10,11 +10,14 @@ const url = (path, params) => `/v1/chat/${path}?${new URLSearchParams(params)}`;
 export function createChatAPI({ fetchImpl } = {}) {
   const get = (path, params = {}, rest = {}) => requestJSON(url(path, params), { ...rest, fetchImpl });
   const send = (method, path, body) => requestJSON(`/v1/chat/${path}`, { method, body, fetchImpl });
-  // A page is the newest one, the one before a post's number, or what changed
-  // after a version.
-  const page = ({ before, changedAfter } = {}) => ({
-    limit: PAGE,
+  // A page is the newest one, the one before, after or around a post's number, the
+  // first post since a time, or what changed after a version.
+  const page = ({ before, after, around, since, changedAfter } = {}) => ({
+    limit: since !== undefined ? 1 : PAGE,
     ...(before !== undefined ? { before } : {}),
+    ...(after !== undefined ? { after } : {}),
+    ...(around !== undefined ? { around } : {}),
+    ...(since !== undefined ? { since } : {}),
     ...(changedAfter !== undefined ? { changed_after: changedAfter } : {}),
   });
   return {

@@ -11,12 +11,17 @@ function server() {
     return channels.get(id);
   };
   const view = ({ posts, ...rest }) => ({ ...rest });
-  const page = (c, posts, { before, changedAfter }, size = 3) => {
+  const page = (c, posts, { before, after, around, changedAfter }, size = 3) => {
     if (changedAfter !== undefined) {
       const changed = posts.filter((p) => p.version > changedAfter).sort((a, b) => a.version - b.version);
       const some = changed.slice(0, size);
       const more = changed.length > size;
       return { channel: view(c), posts: some.map((p) => ({ ...p })), more, next_changed_after: more ? some.at(-1).version : c.version };
+    }
+    if (after !== undefined || around !== undefined) {
+      const from = after !== undefined ? posts.findIndex((p) => p.seq > after) : Math.max(0, posts.findIndex((p) => p.seq >= around) - 1);
+      const some = from < 0 ? [] : posts.slice(from, from + size);
+      return { channel: view(c), posts: some.map((p) => ({ ...p })), older: from > 0, newer: from >= 0 && from + size < posts.length };
     }
     const upTo = posts.filter((p) => before === undefined || p.seq < before);
     return { channel: view(c), posts: upTo.slice(-size).map((p) => ({ ...p })), more: upTo.length > size };
@@ -519,4 +524,25 @@ test('a hit opens its channel at an old post, which marks nothing as read, and B
   state.show({ page: 'list' });
   state.show({ channel: 'a' });
   assert.equal(state.via.value, '', 'opened from the list there is no way back to a search');
+});
+
+test('a thread with many new answers opens at the first of them, with one request', async (t) => {
+  const { chat, state } = await setup(t);
+  const root = chat.post('a', 'first').id;
+  for (let i = 1; i <= 40; i += 1) chat.post('a', `answer ${i}`, root);
+  const channels = chat.api.channels;
+  chat.api.channels = async () => (await channels()).map((c) => ({ ...c, last_seq: 41, read_seq: 41, unread: { posts: 0, named: 30, threads: { [root]: { named: 30, read_seq: 11, last_seq: 41 } } } }));
+  const asked = [];
+  const thread = chat.api.thread;
+  chat.api.thread = async (id, at) => { asked.push(at); return thread(id, at); };
+  chat.api.read = async (what) => ({ id: 'a', last_seq: 41, read_seq: 41, ...what });
+  state.setShown(true);
+  await settled();
+  state.show({ channel: 'a', thread: root });
+  await settled();
+  assert.deepEqual(asked, [{ around: 12 }]);
+  const view = state.threadFeed.value.view.value;
+  assert.deepEqual(view.posts.map((p) => p.seq), [11, 12, 13]);
+  assert.deepEqual([view.older, view.newer], [true, true]);
+  assert.equal(state.threadFresh.value.after, 11);
 });
