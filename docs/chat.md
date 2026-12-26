@@ -1033,7 +1033,8 @@ The row says how many posts fit, and how many new ones are hidden. What is hidde
 marked as read. **Clear** shows everything. **Hide done** is remembered for each channel, on
 all your devices: the row can be closed then, and the button says **Filter · 1**. The rest
 ends when you leave the channel. The address holds the filter, so a link to it shows the same.
-Your own new post always shows. On a phone the button is **▽** in the top bar.
+Your own new post always shows, and so does the post of the thread that is open beside the
+channel, until you close that. On a phone the button is **▽** in the top bar.
 
 ### Links and previews in the dashboard
 
