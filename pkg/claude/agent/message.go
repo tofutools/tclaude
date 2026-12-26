@@ -49,16 +49,20 @@ type messageParams struct {
 	Multi     bool     `long:"multi" optional:"true" help:"With --option: several can be picked"`
 	Recommend int      `long:"recommend" optional:"true" help:"With --option: the number of the one you recommend, from 1"`
 	Pick      string   `long:"pick" optional:"true" help:"With --thread, when its question asks you and gives options: the number of the one you pick, from 1 (several with commas if it allows that). A text besides is optional"`
+	DryRun    bool     `long:"dry-run" help:"With a chat channel: post nothing, and say whom it would tell"`
+	JSON      bool     `long:"json" help:"With a chat channel: print the answer as JSON, with the post's id and its link in the dashboard"`
 
 	// Cobra's Changed state distinguishes an omitted recipient flag from an
 	// explicitly empty one. Boa binds values into the public fields above;
 	// messageCmd records presence here before runMessage validates them.
 	toSet        bool
 	recipientSet bool
+	// chatOnly: never an ordinary message, also with the chat off.
+	chatOnly bool
 }
 
 func messageCmd() *cobra.Command {
-	return boa.CmdT[messageParams]{
+	return messageLikeCmd(boa.CmdT[messageParams]{
 		Use:     "message",
 		Aliases: []string{"msg", "send"},
 		Short:   "Send a message to another agent (or 'group:<name|id>' to broadcast)",
@@ -67,6 +71,13 @@ func messageCmd() *cobra.Command {
 			"A target prefixed with 'group:' fans out: one row per non-sender member, queueing each for delivery. The group can be named ('group:reviewers'), given by numeric id ('group:7'), or left empty ('group:') to mean your own group — the latter is an error unless you are a member of exactly one group. " +
 			"The sender must be a member or owner of the group to broadcast. Add --role to broadcast only to members holding a given role. " +
 			"With the chat on (features.chat), 'ch:<channel>' posts in a channel instead, for everybody in it to read, and 'dm:operator' writes to the operator; see `tclaude agent chat --help`. A message to one agent ('ann' or 'dm:ann') and the replies to it are then also in the chat, as direct messages of the two.",
+	}, runMessage)
+}
+
+// messageLikeCmd is `agent message`, or another name for it.
+func messageLikeCmd(cmd boa.CmdT[messageParams], run func(*messageParams, io.Writer, io.Writer, io.Reader) int) *cobra.Command {
+	return boa.CmdT[messageParams]{
+		Use: cmd.Use, Aliases: cmd.Aliases, Short: cmd.Short, Long: cmd.Long,
 		ParamEnrich: common.DefaultParamEnricher(),
 		InitFuncCtx: func(ctx *boa.HookContext, p *messageParams, _ *cobra.Command) error {
 			boa.GetParamT(ctx, &p.Target).SetAlternativesFunc(completePositionalMessageTarget)
@@ -78,7 +89,7 @@ func messageCmd() *cobra.Command {
 		},
 		RunFunc: func(p *messageParams, cmd *cobra.Command, _ []string) {
 			recordMessageTargetFlags(p, cmd)
-			chatExit(runMessage(p, cliStdout, cliStderr, os.Stdin))
+			chatExit(run(p, cliStdout, cliStderr, os.Stdin))
 		},
 	}.ToCobra()
 }
@@ -118,7 +129,7 @@ func runMessage(p *messageParams, stdout, stderr io.Writer, stdin io.Reader) int
 		return rcInvalidArg
 	}
 	if !isChatTarget(p.Target) {
-		for flag, set := range map[string]bool{"--key": p.Key != "", "--thread": p.Thread != "", "--ask": p.Ask != "", "--done": p.Done,
+		for flag, set := range map[string]bool{"--key": p.Key != "", "--thread": p.Thread != "", "--ask": p.Ask != "", "--done": p.Done, "--dry-run": p.DryRun, "--json": p.JSON,
 			"--option": len(p.Option) > 0, "--multi": p.Multi, "--recommend": p.Recommend != 0, "--pick": p.Pick != ""} {
 			if set {
 				fmt.Fprintf(stderr, "Error: %s is only valid with a chat channel (ch:name)\n", flag)
@@ -146,6 +157,9 @@ func runMessage(p *messageParams, stdout, stderr io.Writer, stdin io.Reader) int
 	if isChatTarget(p.Target) {
 		if rc, handled := runMessageChat(p, body, stdout, stderr); handled {
 			return rc
+		}
+		if p.chatOnly || p.DryRun || p.JSON {
+			return chatOffError(stderr)
 		}
 		if filesOnly {
 			fmt.Fprintf(stderr, "Error: message body is empty\n")

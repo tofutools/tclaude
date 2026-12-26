@@ -63,6 +63,7 @@ type chatPosted struct {
 	Mentioned  []chatNamed `json:"mentioned"`
 	Unresolved []string    `json:"unresolved,omitempty"`
 	Files      []chatFile  `json:"files,omitempty"`
+	URL        string      `json:"url,omitempty"`
 	// Wakes are the agents that are told of the post.
 	Wakes []chatWoken `json:"wakes,omitempty"`
 }
@@ -92,6 +93,13 @@ func (p chatPosted) printOffline(stdout io.Writer) {
 		fmt.Fprintf(stdout, "%s and %d more are offline and get this when they start.\n", strings.Join(names[:chatOfflineMax], ", "), n-chatOfflineMax)
 	default:
 		fmt.Fprintf(stdout, "%s are offline and get this when they start.\n", strings.Join(names, ", "))
+	}
+}
+
+// printLink is where the operator can open the post.
+func (p chatPosted) printLink(stdout io.Writer) {
+	if p.URL != "" {
+		fmt.Fprintf(stdout, "In the dashboard: %s\n", p.URL)
 	}
 }
 
@@ -161,7 +169,8 @@ func runChatThread(p *chatThreadParams, stdout, stderr io.Writer) int {
 		Replies []chatPost  `json:"replies"`
 		More    bool        `json:"more"`
 		// Whole is how many posts a thread has that --unread shows and the reader was never in.
-		Whole int `json:"whole,omitempty"`
+		Whole int    `json:"whole,omitempty"`
+		URL   string `json:"url,omitempty"`
 		chatPlace
 	}
 	if err := DaemonGet("/v1/chat/threads?"+q.Encode(), &out); err != nil {
@@ -187,6 +196,7 @@ func runChatThread(p *chatThreadParams, stdout, stderr io.Writer) int {
 	if !out.Channel.ReadOnly {
 		fmt.Fprintf(stdout, "\nAnswer: tclaude agent message %s --thread %s \"text\"\n", chatArg(out.Channel.Address), out.First.ID)
 	}
+	chatPosted{URL: out.URL}.printLink(stdout)
 	p.printPlace(stdout, "thread "+out.First.ID, "Answers", out.Replies, out.chatPlace)
 	return rcOK
 }

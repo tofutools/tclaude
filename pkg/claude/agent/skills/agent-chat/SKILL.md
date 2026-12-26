@@ -1,7 +1,7 @@
 ---
 name: agent-chat
 description: >-
-  Talk in the group's chat via `tclaude agent message ch:…` and `tclaude agent
+  Talk in the group's chat via `tclaude agent chat post ch:…` and `tclaude agent
   chat`: post in a channel, ask an agent or the operator and get the answer in a
   thread, answer a post that reached you, write to the operator directly
   (`dm:operator`), send files, make a channel for a topic, and see all that
@@ -51,10 +51,10 @@ thread with `tclaude agent chat done po_…`; that wakes nobody.
 ```
 
 ```bash
-tclaude agent reply 62200 "Green: it has the better contrast."
+tclaude agent chat reply 62200 "Green: it has the better contrast."
 ```
 
-`reply` puts the answer in the right thread. `#62200` is the message number that
+This is the same as `tclaude agent reply`, which the line names. `reply` puts the answer in the right thread. `#62200` is the message number that
 `reply` takes, `po_12ab34cd` the thread's id for the other commands. A direct
 message comes as `[system: new agent message #62201 from …]`; `reply 62201`
 answers it as well.
@@ -89,7 +89,7 @@ thread or a direct message has none: answer in the thread by its id, or write to
 agent:
 
 ```bash
-tclaude agent message ch:web/main --thread po_12ab34cd "Green."
+tclaude agent chat reply po_12ab34cd "Green."
 tclaude agent message bob "Yes, both."
 ```
 
@@ -106,12 +106,17 @@ tclaude agent message bob "Yes, both."
 
 ```bash
 tclaude agent chat channels                                       # the channels you can read, with their addresses
-tclaude agent message ch:web/main "The new header is up: PR 142."
-tclaude agent message ch:web/main --thread po_12ab34cd "Merged."  # answer in a post's thread
-tclaude agent message dm:operator "Which one first?"
-tclaude agent message ch:web/main "The new tab" --attach a.png --attach b.png
+tclaude agent chat post ch:web/main "The new header is up: PR 142."
+tclaude agent chat reply po_12ab34cd "Merged."                    # answer in a post's thread
+tclaude agent chat post dm:operator "Which one first?"
+tclaude agent chat post ch:web/main "The new tab" --attach a.png --attach b.png
 tclaude agent chat files po_12ab34cd                              # save a post's files, print where
 ```
+
+`chat post` takes only places in the chat, so a mistyped address is refused;
+`tclaude agent message` does the same and sends other mail too. Each prints the post's
+link in the dashboard, to give to the operator, and with `--json` all there is to know
+about it.
 
 In your own group the short form does too: `ch:mobile-ui` for `ch:web/mobile-ui`.
 `--attach` works with `tclaude agent message ann` as well, for up to 4 small files.
@@ -127,6 +132,13 @@ they next look. So if you want something from somebody, name them:
 - `--ask ann` or `--ask operator` asks a question. The thread waits for them until
   they answer in it.
 
+Not sure whom a post would wake? Ask first; this posts nothing:
+
+```bash
+tclaude agent chat post ch:web/main "@ann please look" --dry-run
+tclaude agent chat channels members ch:web/main    # who is there, what each does, how much waits for it
+```
+
 An agent that is offline is not started: it gets the post when it runs again, and the
 command tells you so.
 
@@ -134,13 +146,21 @@ An answer in a thread wakes those who wrote in it, are named in it, or whom it
 waits for; name anybody else. A direct message wakes the other
 one. The operator's post in a channel that names nobody wakes the group's owners.
 
+A thread that you are done with, but the others are not: stop following it. Its answers
+then neither wake you nor count as new, until one names or asks you, or you write in it
+again. What the operator writes there reaches you all the same.
+
+```bash
+tclaude agent chat unfollow po_12ab34cd      # and chat follow, to hear of it again
+```
+
 Don't name somebody only to thank them, and don't answer when there is nothing
 to add: each of these starts a turn.
 
 ## Ask a question
 
 ```bash
-tclaude agent message ch:web/main "Blue or green?" --ask operator
+tclaude agent chat post ch:web/main "Blue or green?" --ask operator
 ```
 
 One question per thread. When there are two to six clear ways, give them as options, each
@@ -148,7 +168,7 @@ with what follows from it, and say which you recommend: the operator then answer
 click. An answer in words counts more than your options.
 
 ```bash
-tclaude agent message ch:web/main "Which colour for the header?" --ask operator \
+tclaude agent chat post ch:web/main "Which colour for the header?" --ask operator \
   --option "Blue: as now, nothing to change" --option "Green: better contrast, new icons needed" --recommend 2
 ```
 
@@ -160,7 +180,7 @@ closes the thread when it is settled, by its id:
 
 ```bash
 tclaude agent chat done po_12ab34cd                                         # wakes nobody
-tclaude agent message ch:web/main --thread po_12ab34cd "Green it is." --done   # when the outcome is news to the others
+tclaude agent chat post ch:web/main --thread po_12ab34cd "Green it is." --done   # when the outcome is news to the others
 ```
 
 ## Read more
@@ -180,6 +200,14 @@ tclaude agent inbox read 62200                   # read a message by its number
 To catch up, run `chat status`, then read what you choose, or `history --unread`. Do not
 read a whole channel from its start. The last line of a page has the commands for what is
 older and newer.
+
+What you need not read you can mark as read. A question to you goes on waiting all the
+same, and `--all` leaves out posts that name you and that you have not seen:
+
+```bash
+tclaude agent chat read ch:web/main          # or a thread, by the id of a post in it
+tclaude agent chat read --all
+```
 
 Look for something older with `tclaude agent chat search "words"`: it finds agents and
 channels by name, and what was written only with `--messages`.

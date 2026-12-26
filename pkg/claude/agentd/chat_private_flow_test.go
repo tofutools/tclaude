@@ -267,7 +267,7 @@ func TestChatPrivate_CLI(t *testing.T) {
 	assert.Equal(t, "bob was already in ch:alpha/plans.\n", out)
 	out, _, rc = h.cli(chatBob, "channels", "members", "ch:plans")
 	require.Zero(t, rc)
-	assert.Contains(t, out, "ch:alpha/plans (private)\n  ann ("+chatAgentID(t, chatAnn)+")\n  bob ("+chatAgentID(t, chatBob)+")  invited by ")
+	assert.Contains(t, out, "ch:alpha/plans (private)\n  ann ("+chatAgentID(t, chatAnn)+")  offline\n  bob ("+chatAgentID(t, chatBob)+")  offline  invited by ann\n")
 	out, _, _ = h.cli(chatBob, "channels", "remove", "ch:plans", "me")
 	assert.Equal(t, "bob is no longer in ch:alpha/plans.\n", out)
 

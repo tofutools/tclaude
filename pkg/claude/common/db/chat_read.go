@@ -68,6 +68,8 @@ var chatBase = chatSeqBefore(`c.id`, `(CASE WHEN c.kind <> 'direct' THEN COALESC
 // ?1 is the participant, ?2 the channels as a JSON list or ” for all, ?3 a group's id
 // or 0. For an agent they should be those that it can read: what the rest has would
 // be gone through too.
+// Of a thread that they stopped following (chat_follow.go) only the operator's answers are
+// fresh.
 var chatUnreadRows = `WITH marks AS (
 		SELECT id, kind, opened, base, MAX(opened, base) AS seq FROM (
 		SELECT c.id, c.kind, COALESCE(r.seq, 0) AS opened, ` + chatBase + ` AS base FROM chat_channels c
@@ -92,6 +94,7 @@ var chatUnreadRows = `WITH marks AS (
 		FROM marks m CROSS JOIN chat_posts p ON p.channel_id = m.id AND p.seq > m.seq
 		LEFT JOIN chat_read r ON r.participant = ?1 AND r.channel_id = m.id AND r.root_id = p.root_id
 		WHERE p.author <> ?1 AND p.deleted_at IS NULL AND p.seq > COALESCE(r.seq, 0)
+		AND (COALESCE(r.follows, 0) <> -1 OR p.author = '` + ChatOperator + `')
 		AND (p.source = '' OR EXISTS (SELECT 1 FROM names WHERE names.id = m.id AND names.seq = p.seq))
 		AND ` + chatNotReadAsMail + `
 	), named AS (
