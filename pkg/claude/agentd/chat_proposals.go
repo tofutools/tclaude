@@ -42,7 +42,7 @@ func chatConfirmer(by chatCaller, c *db.ChatChannel, root string, named []chatPa
 		return chatParticipant{}, &chatRefError{status: http.StatusBadRequest, code: "invalid_arg", message: message}
 	}
 	if ask.ID == by.ID {
-		return refuse("somebody else confirms what you propose; what is settled for you, close it: tclaude agent chat done")
+		return refuse("somebody else confirms what you propose; what is settled for you, mark it done: tclaude agent chat done")
 	} else if ask.ID != "" {
 		return ask, nil
 	}
@@ -85,11 +85,5 @@ func chatThreadChanged(w http.ResponseWriter, r *http.Request, by chatCaller, po
 	if !ok {
 		return
 	}
-	root := sent.post.Thread()
-	threads, err := db.ChatThreadsOf([]*db.ChatPost{{ID: root}})
-	if err != nil {
-		writeChatError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, chatThreadView(threads[root]))
+	writeChatThreadState(w, by, sent.post.Thread())
 }

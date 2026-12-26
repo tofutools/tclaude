@@ -60,6 +60,7 @@ var chatRoutes = []struct {
 	{"POST /v1/chat/wakes", handleChatWakes},
 	{"GET /v1/chat/mailboxes", handleChatMailboxes},
 	{"GET /v1/chat/search", handleChatSearch},
+	{"GET /v1/chat/refs", handleChatRefs},
 }
 
 func registerChatRoutes(mux *http.ServeMux) {
@@ -178,6 +179,8 @@ type chatPostJSON struct {
 	Reactions []chatReactionJSON `json:"reactions,omitempty"`
 	// State is the thread's that starts at this post, when it has one.
 	State *chatThreadJSON `json:"state,omitempty"`
+	// Found is the answer that fits a channel's filter, when the post itself does not.
+	Found *chatFoundJSON `json:"found,omitempty"`
 }
 
 func chatMentionViews(mentions []db.ChatMention) []chatParticipant {
@@ -221,6 +224,10 @@ func chatPostViews(by chatCaller, posts []*db.ChatPost) ([]chatPostJSON, error) 
 	if err != nil {
 		return nil, err
 	}
+	tasks, err := chatThreadTaskViews(by, posts)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]chatPostJSON, 0, len(posts))
 	for _, p := range posts {
 		view := chatPostJSON{ID: p.ID, ChannelID: p.ChannelID, Seq: p.Seq, Thread: p.RootID, Author: p.Author, AuthorName: p.AuthorName,
@@ -243,6 +250,7 @@ func chatPostViews(by chatCaller, posts []*db.ChatPost) ([]chatPostJSON, error) 
 		}
 		if t, ok := threads[p.ID]; ok {
 			view.State = new(chatThreadView(t))
+			view.State.Tasks = tasks[p.ID]
 		}
 		out = append(out, view)
 	}
@@ -564,6 +572,10 @@ func handleChatHistory(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	c, err := resolveChatChannel(r, by, r.URL.Query().Get("channel"), false)
 	if err != nil {
 		writeChatError(w, err)
+		return
+	}
+	if q := r.URL.Query(); q.Has("unread") && chatFiltering(q) {
+		writeError(w, http.StatusBadRequest, "invalid_arg", "unread is all that is new, and goes with no filter")
 		return
 	}
 	if r.URL.Query().Has("unread") {

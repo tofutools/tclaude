@@ -23,6 +23,8 @@ type ChatSearch struct {
 	Text string
 	// Channels are the only ones that are looked in, nil for every one there is.
 	Channels []string
+	// First: only those that begin a thread, written by somebody.
+	First bool
 	// Post is the one post to find, by its id.
 	Post string
 	// Authors are the participants of whom one wrote it, nil for anybody.
@@ -57,6 +59,9 @@ const (
 	// These enclose a match in what the index gives back.
 	chatMatchStart, chatMatchEnd = "\x02", "\x03"
 )
+
+// chatPieceSQL is the text around a match, for chatPieces.
+var chatPieceSQL = `snippet(chat_posts_fts, 0, char(2), char(3), '…', ` + strconv.Itoa(chatPieceWords) + `)`
 
 // ChatSearchable reports whether there is a word in the text to search for, and
 // whether the last one is too short to be the beginning of a longer one.
@@ -125,10 +130,13 @@ func SearchChatPosts(ctx context.Context, in ChatSearch) (hits []ChatHit, more b
 		number = `+f.rowid`
 		// The index gives its rows newest first, and only as many as are asked for.
 		from, order = `FROM chat_posts_fts f CROSS JOIN chat_posts p ON p.n = f.rowid`, `f.rowid`
-		piece = `snippet(chat_posts_fts, 0, char(2), char(3), '…', ` + strconv.Itoa(chatPieceWords) + `)`
+		piece = chatPieceSQL
 		need(`chat_posts_fts MATCH ?`, words)
 	}
 	where = append(where, `p.deleted_at IS NULL`)
+	if in.First {
+		where = append(where, `p.root_id IS NULL AND p.source = ''`)
+	}
 	for _, among := range []struct {
 		column string
 		values []string

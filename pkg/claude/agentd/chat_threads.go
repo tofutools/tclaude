@@ -27,6 +27,8 @@ type chatThreadJSON struct {
 	Version   int64            `json:"version,omitempty"`
 	// Proposed: somebody thinks that it is done, and somebody else is to confirm it.
 	Proposed *chatProposalJSON `json:"proposed,omitempty"`
+	// Tasks are its board tasks, in the order they were linked (chatThreadTaskViews).
+	Tasks []any `json:"tasks,omitempty"`
 }
 
 func chatThreadView(t db.ChatThread) chatThreadJSON {
@@ -119,6 +121,9 @@ type chatPostBody struct {
 	// is the one that the sender was shown: another one takes no pick.
 	Pick     []int  `json:"pick"`
 	Question string `json:"question"`
+	// ReadTo is up to which number the operator saw the channel, when a filter hid what is
+	// new: a post does not mark what is after it as read.
+	ReadTo *int64 `json:"read_to"`
 	// AttachmentToken names the files that the dashboard has uploaded.
 	AttachmentToken string `json:"attachment_token"`
 
@@ -296,7 +301,7 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 	}
 	in := db.NewChatPost{ChannelID: c.ID, ReplyTo: body.Thread, Author: by.ID, AuthorName: name, Title: body.title,
 		Body: text, Key: body.Key, Choices: choices, Pick: pick, Mentions: ids, Names: names, Links: links, WaitsFor: ask.ID, AskedAs: body.Ask, Done: body.Done,
-		Reopen: body.reopen, Confirm: body.confirm, Propose: body.propose, ProposeTo: confirmer.ID,
+		Reopen: body.reopen, Confirm: body.confirm, Propose: body.propose, ProposeTo: confirmer.ID, ReadTo: body.ReadTo,
 		Files: files.stored, HasFiles: files.any()}
 	sent.channel = c
 	if mail != nil {
@@ -622,6 +627,13 @@ func handleChatThread(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	if link := chatPostURL(p); link != "" {
 		out["url"] = link
 	}
+	if by.operator() {
+		// Where the page draws its line "New", also in a muted thread, which counts nothing.
+		if out["read_seq"], err = db.ChatThreadReadSeq(by.ID, c.ID, p.ID); err != nil {
+			writeChatError(w, err)
+			return
+		}
+	}
 	chatPageAnswer(w, r, by, c, p.ID, "replies", out)
 }
 
@@ -638,6 +650,9 @@ func handleChatThreadState(w http.ResponseWriter, r *http.Request, by chatCaller
 		Ask     string `json:"ask"`
 		// Confirm closes it with Done only while it is proposed.
 		Confirm bool `json:"confirm"`
+		// LinkTask and UnlinkTask are board tasks (tk_…).
+		LinkTask   string `json:"link_task"`
+		UnlinkTask string `json:"unlink_task"`
 		// Body is an answer that goes with the change, and Key that post's.
 		Body string `json:"body"`
 		Key  string `json:"key"`
@@ -646,13 +661,13 @@ func handleChatThreadState(w http.ResponseWriter, r *http.Request, by chatCaller
 		return
 	}
 	given := 0
-	for _, is := range []bool{body.Done != nil, body.Follow != nil, body.Propose} {
+	for _, is := range []bool{body.Done != nil, body.Follow != nil, body.Propose, body.LinkTask != "", body.UnlinkTask != ""} {
 		if is {
 			given++
 		}
 	}
-	if given != 1 || body.Follow != nil && body.Body != "" || body.Ask != "" && !body.Propose || body.Confirm && (body.Done == nil || !*body.Done) {
-		writeError(w, http.StatusBadRequest, "invalid_arg", "send done or follow, true or false, or propose; ask goes with propose, confirm with done, body not with follow")
+	if given != 1 || body.Done == nil && !body.Propose && body.Body != "" || body.Ask != "" && !body.Propose || body.Confirm && (body.Done == nil || !*body.Done) {
+		writeError(w, http.StatusBadRequest, "invalid_arg", "send done or follow, true or false, propose, link_task or unlink_task; ask goes with propose, confirm with done, body with done and propose")
 		return
 	}
 	p, c, err := resolveChatPost(r, by, body.Thread)
@@ -681,6 +696,10 @@ func handleChatThreadState(w http.ResponseWriter, r *http.Request, by chatCaller
 	if !requireChatPost(w, r, by, c) {
 		return
 	}
+	if body.LinkTask != "" || body.UnlinkTask != "" {
+		changeChatThreadTask(w, r, by, p, body.LinkTask+body.UnlinkTask, body.LinkTask != "")
+		return
+	}
 	post := chatPostBody{Thread: p.ID, Body: body.Body, Key: body.Key, Ask: body.Ask, propose: body.Propose, confirm: body.Confirm}
 	if body.Propose {
 		setAuditDetail(r, "proposed as done")
@@ -704,7 +723,7 @@ func handleChatThreadState(w http.ResponseWriter, r *http.Request, by chatCaller
 		writeChatError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, chatThreadView(t))
+	writeChatThreadState(w, by, t.RootID)
 }
 
 // handleChatWaiting lists the open threads that wait for somebody, and in confirm those that
