@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"net/http"
@@ -56,6 +57,10 @@ func runChatMembers(p *chatMembersParams, stdout, stderr io.Writer) int {
 		return printJSON(stdout, out)
 	}
 	fmt.Fprintf(stdout, "%s (%s)\n", out.Channel.title(), out.Channel.state())
+	names := map[string]string{}
+	for _, m := range out.Members {
+		names[m.ID] = m.Name
+	}
 	for _, m := range out.Members {
 		line := "  " + chatLine(m.Name)
 		if m.ID != m.Name {
@@ -82,7 +87,7 @@ func runChatMembers(p *chatMembersParams, stdout, stderr io.Writer) int {
 			}
 		}
 		if m.Invited && out.Channel.Kind != "direct" && m.AddedBy != m.ID {
-			line += "  invited by " + chatLine(m.AddedBy)
+			line += "  invited by " + chatLine(cmp.Or(names[m.AddedBy], m.AddedBy))
 		}
 		fmt.Fprintln(stdout, line)
 	}

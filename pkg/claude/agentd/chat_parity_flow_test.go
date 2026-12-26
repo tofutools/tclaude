@@ -247,6 +247,8 @@ func TestChatParity_Read(t *testing.T) {
 	}
 }
 
+//ci:reads pkg/claude/agent/skills/agent-chat/SKILL.md
+
 // Scenario: an agent does all that the skill shows, in the order it shows it.
 func TestChatParity_SkillCommandsWork(t *testing.T) {
 	const me = "chat-mia-aaaa-bbbb-cccc-000000000009"
