@@ -140,9 +140,10 @@ function ChannelSheet({ channel, snapshot, boxes, posts, inThread = null, action
   // A form takes this sheet's place, for Back's sake as the agent's menu does.
   const form = (what) => () => openChannelForm(what, { channel, snapshot, actions });
   const act = (run) => () => { close(); void run(channel); };
-  // The terminal is no sheet, so this one closes. The agent's menu is one, and takes this
+  // The terminal and the permissions are no sheets, so this one closes. The agent's menu is one, and takes this
   // one's place with its history step: closing first would break Back (phone-agent-menu.js).
-  const terminal = (...what) => { close(); return actions.terminal(...what); };
+  const leaving = (run) => (...what) => { close(); return run(...what); };
+  const inSheet = { ...actions, terminal: leaving(actions.terminal), permissions: leaving(actions.permissions) };
   const parts = [...(inThread ? [{ key: 'thread', title: 'In this thread', members: inThread }] : []), { key: 'channel', title: 'In the channel', members }];
   return html`<${AgentsContext.Provider} value=${agents}><div class="phone-chat-about">
     <${SheetTitle}>${channel.name}<//>
@@ -153,7 +154,7 @@ function ChannelSheet({ channel, snapshot, boxes, posts, inThread = null, action
       can.invite && { key: 'invite', label: '＋ Invite', onClick: form('invite') },
       can.edit && { key: 'edit', label: '✎ Edit', onClick: form('edit') },
     ].filter(Boolean)} />
-    <${MembersList} parts=${parts} group=${channel.group || ''} boxes=${boxes} query=${query} setQuery=${setQuery} onTakeOut=${can.invite ? (member) => actions.takeOut(channel, member) : null} actions=${{ ...actions, terminal }} onOpen=${(id) => { close(); onOpen(id); }} />
+    <${MembersList} parts=${parts} group=${channel.group || ''} boxes=${boxes} query=${query} setQuery=${setQuery} onTakeOut=${can.invite ? (member) => actions.takeOut(channel, member) : null} actions=${inSheet} onOpen=${(id) => { close(); onOpen(id); }} />
     ${(can.archive || can.reopen || can.leave) && html`<${ButtonRow} buttons=${[
       can.archive && { key: 'archive', label: 'Archive', onClick: act(actions.archive) },
       can.reopen && { key: 'reopen', label: 'Open it again', tone: 'pri', onClick: act(actions.reopen) },
