@@ -63,6 +63,8 @@ func newTeamFlow(t *testing.T) (h *chatFileFlow, root chatSent) {
 	h.sentFiles(h.postFiles(teamAnn, main(map[string]any{"body": "the notes"}), chatTestFile{"notes.md", "# hi"}))
 
 	h.create("", "team", "ops")
+	code, _ := h.setAdmin("", http.MethodPost, "ch:team/ops", "nan")
+	require.Equal(t, http.StatusOK, code)
 	require.Equal(t, http.StatusOK, h.invite("", "ch:team/ops", chatEve))
 	h.send(chatEve, map[string]any{"channel": "ch:team/ops", "body": "from outside"})
 	rec := h.call(teamAnn, http.MethodPost, "/v1/chat/channels", map[string]any{"group": "team", "name": "hush", "private": true})
