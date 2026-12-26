@@ -83,10 +83,12 @@ test('the number of open threads leads to those of this channel', async (t) => {
   assert.equal(count.textContent, '2 open threads');
   await harness.act(() => count.click());
   await settle();
-  assert.match(JSON.stringify(said.at(-1)), /ch_1/);
+  const [{ selection, item }] = said.at(-1);
+  const { readThreads } = await harness.importDashboardModule('js/chat-tab-threads.js');
+  assert.equal(selection, 'threads');
+  assert.deepEqual(readThreads(item), { done: false, confirm: false, in: 'ch_1' });
   const list = root.querySelector('.chat-threads');
   assert.equal(getByRole(list, 'button', { name: 'Open' }).getAttribute('aria-pressed'), 'true');
-  assert.equal(list.querySelector('[name="chat-threads-in"]').value, 'ch_1');
   await mounted.unmount();
 });
 
