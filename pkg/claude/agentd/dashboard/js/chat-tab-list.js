@@ -10,7 +10,7 @@ import { Button, Switch } from './ui-components.js';
 import { AgentsContext, agentStatus, StatusDot } from './chat-tab-agents.js';
 import { JumpField, SearchRow, useJump } from './chat-tab-jump.js';
 import { ArchivedBlock } from './chat-tab-manage.js';
-import { MuteBell, muteText } from './chat-tab-mute.js';
+import { MuteBell, mutedBy, muteText } from './chat-tab-mute.js';
 import { MailboxCount, mailboxText } from './chat-tab-mailboxes.js';
 import { foldable, SyncButton, treeKey, useGroupTree } from './chat-tab-tree.js';
 import { DisclosureTri } from './disclosure.js';
@@ -77,7 +77,7 @@ function GroupRow({ row: { depth, node, channel, open, hidden }, folds, arrows, 
   return html`<div class="chat-tree-row" role="none" style=${depth ? `--depth: ${depth}` : null}>
     ${arrows && (hasMore ? html`<button data-ui-exempt type="button" class="chat-tree-fold" tabindex="-1" aria-hidden="true" title=${`${open ? 'Fold' : 'Show what is in'} ${name}`} onClick=${toggle}><${DisclosureTri} open=${open} /></button>` : html`<span class="chat-tree-fold"></span>`)}
     ${shown ? html`<${ChannelRow} channel=${shown} tree=${tree} hidden=${hidden} ...${rest} current=${shown.id === rest.current} />`
-      : html`<div class=${`chat-channel chat-group-name${isNew ? ' chat-channel-new' : ''}${node.mute ? ' chat-channel-muted' : ''}`} ...${node.of && cardFor(`${GROUP_CARD}${name}`, name)} ...${tree} tabindex="0" aria-label=${[name, node.mute && muteText(node.mute), isNew && 'new posts', text].filter(Boolean).join(', ')} onClick=${toggle}
+      : html`<div class=${`chat-channel chat-group-name${isNew ? ' chat-channel-new' : ''}${node.mute ? ' chat-channel-muted' : ''}`} ...${node.of && cardFor(`${GROUP_CARD}${mutedBy(node)}`, name)} ...${tree} tabindex="0" aria-label=${[name, node.mute && muteText(node.mute), isNew && 'new posts', text].filter(Boolean).join(', ')} onClick=${toggle}
         onKeyDown=${(event) => { if (event.key !== 'Enter' && event.key !== ' ') return; event.preventDefault(); toggle(); }}><span class="chat-channel-name">${name}</span><${MuteBell} mute=${node.mute} /><${ForYouCount} count=${named} text=${text} /></div>`}
   </div>`;
 }

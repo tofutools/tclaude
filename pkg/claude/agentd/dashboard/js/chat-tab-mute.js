@@ -26,6 +26,10 @@ export function untilText({ until } = {}, now = Date.now()) {
 
 export const muteText = (mute) => `Muted ${mute.from === 'group' ? `with ${mute.group} ` : ''}${untilText(mute)}`;
 
+// mutedBy is the group whose mute a group's row shows: its own, or one above it. The
+// row opens the form for that one, which has Unmute.
+export const mutedBy = (node) => node.mute?.group || node.group;
+
 // longer is the one of two mutes that lasts longest. Either can be missing.
 export function longer(a, b) {
   if (!a || !b) return a || b || null;
@@ -34,12 +38,12 @@ export function longer(a, b) {
 
 export const MuteBell = ({ mute }) => (mute ? html`<span class="chat-muted-bell" role="img" aria-label=${muteText(mute)} title=${muteText(mute)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5a6 6 0 0 1 10-4.4M18 10c0 5 2 6.5 2 6.5H8M10 20a2.2 2.2 0 0 0 4 0M3.5 3.5l17 17M6 10c0 3.6-1 5.4-1.7 6.2" /></svg></span>` : null);
 
-const targetOf = (mute, channel) => (mute.from === 'group' ? { kind: 'group', id: mute.group } : { kind: 'channel', id: channel.id });
+const targetOf = (mute, channel) => (mute.from === 'group' ? { kind: 'group', id: mute.group, name: `All of ${mute.group}` } : { kind: 'channel', id: channel.id, name: channel.name });
 
 // muteItems are the entries of a channel's menus. onMute opens the form. A direct message
 // has a channel to mute only with its first post.
 export function muteItems({ channel, actions, onMute, what = '' }) {
-  if (!channel || !actions.mute || !onMute || channel.along || channel.read_only || !channel.version) return [];
+  if (!channel || !actions.mute || !onMute || channel.along || channel.read_only || (isDirect(channel) && !channel.version)) return [];
   const { mute } = channel;
   if (!mute) return [{ key: 'mute', label: `Mute${what && ` ${what}`}…`, run: onMute }];
   return [

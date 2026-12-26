@@ -448,9 +448,10 @@ body.slop .chat-tab { --chat-you: #ffd700; }
 /* What is muted, and the form that mutes (chat-tab-mute.js). */
 .chat-muted-bell { display: inline-flex; flex: none; color: var(--ui-muted); }
 .chat-muted-bell svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.chat-channel-muted .chat-channel-name { color: var(--ui-muted); font-weight: 400; }
+/* A muted row can still have news of what is folded under it. */
+.chat-channel-muted:not(.chat-channel-new) .chat-channel-name { color: var(--ui-muted); font-weight: 400; }
 .chat-tab .chat-thread-mute { margin-left: auto; }
-.chat-tab .chat-thread-mute ~ .chat-close, .chat-tab .chat-thread-mute ~ .chat-members-button { margin-left: 0; }
+.chat-tab .chat-done ~ .chat-thread-mute, .chat-tab .chat-thread-mute ~ .chat-close, .chat-tab .chat-thread-mute ~ .chat-members-button { margin-left: 0; }
 .chat-mute-now { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 0 0; }
 .chat-mute-times { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 12px 0 10px; }
 .chat-mute-own { display: flex; align-items: center; gap: 8px; }

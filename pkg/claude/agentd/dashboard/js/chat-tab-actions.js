@@ -5,6 +5,7 @@
 
 import { signal } from '@preact/signals';
 import { directAddress, isDirect } from './chat-tab-model.js';
+import { muteText } from './chat-tab-mute.js';
 import { spawnFrom } from './chat-tab-spawn.js';
 import { isLoopbackDashboard } from './helpers.js';
 import { toPath } from './nav-history-core.js';
@@ -28,6 +29,14 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
   };
   const rowAction = (act, agent, group = '') => orToast(async () => (await import('./row-action-handler.js')).handleRowAction({ data: {
     act, agent: agent.agent_id, conv: agent.conv_id, label: agent.title, harness: agent.state?.harness || '', group } }));
+  // setMute mutes a target of chat-tab-mute.js, { kind, id, name }, or with null unmutes
+  // it. Another mute, of a group, can still hold then.
+  const setMute = async ({ kind, id, name }, when) => {
+    if (when) await api.mute({ [kind]: id, ...when }); else await api.unmute({ [kind]: id });
+    await state.refresh();
+    const left = !when && state.list.peek().channels.find((entry) => (kind === 'group' ? entry.group : entry.id) === id && entry.mute?.from === 'group')?.mute;
+    notify(when ? `${name} is muted.` : left ? `${name}: still ${muteText(left).replace('Muted', 'muted')}.` : `${name} is no longer muted.`);
+  };
   const undoable = (text, undo) => notify(text, false, { action: { label: 'Undo', run: () => orToast(undo) } });
   // membersAt rises with each change of members made here: in an open channel nothing
   // else tells of a guest.
@@ -90,15 +99,10 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
       // A refusal means too that something changed.
       try { return await api.pick(what); } finally { void state.refresh(); }
     },
-    // setMute mutes a target of chat-tab-mute.js, { kind, id, name }, or with null unmutes it.
-    async setMute({ kind, id, name }, when) {
-      if (when) await api.mute({ [kind]: id, ...when }); else await api.unmute({ [kind]: id });
-      await state.refresh();
-      if (name) notify(when ? `${name} is muted.` : `${name} is no longer muted.`);
-    },
+    setMute,
     mute: true,
     mutes: () => state.list.peek().mutes,
-    unmute: (target) => orToast(() => api.unmute({ [target.kind]: target.id })),
+    unmute: (target) => orToast(() => setMute(target, null)),
     async edit(post, body) {
       const answer = await api.edit(post.id, body);
       said(answer);

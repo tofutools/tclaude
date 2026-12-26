@@ -25,13 +25,14 @@ test('the menu offers the form, and Unmute for what the mute is from', async (t)
   const actions = { mute: true, unmute: (target) => taken.push(target) };
   const items = (of) => mute.muteItems({ channel: of, actions, onMute: () => {} });
   assert.deepEqual(items(channel()).map(({ label }) => label), ['Mute…']);
-  assert.deepEqual(items(channel({ version: 0 })), [], 'a direct message without a post has no channel');
+  assert.equal(items(channel({ version: 0 })).length, 1, 'a channel nobody has written in');
+  assert.deepEqual(items({ id: 'dm:agt_1', kind: 'direct', address: 'dm:agt_1', version: 0 }), [], 'a direct message without a post has no channel');
   assert.deepEqual(items(channel({ along: 'private' })), []);
   items(channel({ mute: { from: 'channel' } }))[0].run();
   const [un] = items(channel({ mute: { from: 'group', group: 'shop' } }));
   assert.equal(un.label, 'Unmute shop');
   un.run();
-  assert.deepEqual(taken, [{ kind: 'channel', id: 'ch_1' }, { kind: 'group', id: 'shop' }]);
+  assert.deepEqual(taken, [{ kind: 'channel', id: 'ch_1', name: 'web' }, { kind: 'group', id: 'shop', name: 'All of shop' }]);
 });
 
 test('the form mutes the channel or its group, and names the group that has it muted', async (t) => {
@@ -53,4 +54,15 @@ test('a group has the longest mute of its own and of those above it', async (t) 
   assert.equal(a.children[0].mute.group, 'b');
   assert.equal(nodes([{ group: 'a' }, { group: 'b', until: soon }])[0].children[0].mute.group, 'a');
   assert.equal(nodes([{ group: 'b' }])[0].mute, null, 'not upwards');
+});
+
+test('after an unmute it is said when the group still mutes it', async (t) => {
+  const { createChatActions } = await load(t, 'actions');
+  const said = [];
+  const channels = [channel({ mute: { from: 'group', group: 'web' } })];
+  const actions = createChatActions({ api: { unmute: async () => {} }, state: { refresh: async () => {}, list: { peek: () => ({ channels }) } }, notify: (text) => said.push(text) });
+  await actions.setMute({ kind: 'channel', id: 'ch_1', name: 'web' }, null);
+  delete channels[0].mute;
+  await actions.setMute({ kind: 'channel', id: 'ch_1', name: 'web' }, null);
+  assert.deepEqual(said, ['web: still muted with web until you unmute it.', 'web is no longer muted.']);
 });

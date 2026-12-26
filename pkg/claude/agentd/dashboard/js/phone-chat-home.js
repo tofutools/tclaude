@@ -9,7 +9,7 @@ import { AsyncLoadState } from './async-load-state.js';
 import { AlongBlock, ChannelMark, ForYouCount, newsOf } from './chat-tab-list.js';
 import { ArchivedBlock } from './chat-tab-manage.js';
 import { MailboxCount, mailboxText } from './chat-tab-mailboxes.js';
-import { MuteBell, muteText } from './chat-tab-mute.js';
+import { MuteBell, mutedBy, muteText } from './chat-tab-mute.js';
 import { CHAT_THREADS, CHAT_WAITING, chatLocation, directChannels, directWith, ownChannels, waitingText } from './chat-tab-model.js';
 import { foldable, useFolds, useGroupTree } from './chat-tab-tree.js';
 import { Chevron } from './chevron-icon.js';
@@ -40,7 +40,7 @@ function Row({ channel, online, boxes, onOpen, onCard, hint = '', hidden: folded
 // GroupRow is a row of the groups' tree, with the arrow of one that has something under it.
 // Held, one without a channel opens the form that mutes the group (onGroup).
 function GroupRow({ row: { depth, node, channel, open, hidden }, folds, onGroup, ...rest }) {
-  const { holding, handlers } = useHold(onGroup && node?.of && !channel && !node.main ? () => onGroup(node.group) : null);
+  const { holding, handlers } = useHold(onGroup && node?.of && !channel && !node.main ? () => onGroup(mutedBy(node)) : null);
   const shown = channel || node.main;
   const { isNew, named, text } = newsOf(null, hidden);
   const name = node?.group || 'Deleted groups';
