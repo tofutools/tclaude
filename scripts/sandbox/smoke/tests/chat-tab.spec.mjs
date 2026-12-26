@@ -320,6 +320,14 @@ test('the phone has a plain field, and the one that draws when that is switched 
   await written(box).toBe('Swans:\n- one\n- two');
   await phone.getByRole('button', { name: 'Send', exact: true }).tap();
   await expect(phone.locator('.chat-post').filter({ hasText: 'Swans:' }).locator('li')).toHaveText(['one', 'two']);
+  // Switched off, the plain one is back with what is written.
+  await box.tap();
+  await phone.keyboard.type('Geese');
+  on = false;
+  await expect(phone.locator('.chat-composer textarea')).toHaveValue('Geese');
+  await expect(phone.locator('.chat-composer textarea')).toBeFocused();
+  await phone.keyboard.type(' stay');
+  await expect(phone.locator('.chat-composer textarea')).toHaveValue('Geese stay');
   await context.close();
 });
 
