@@ -117,10 +117,20 @@ func TestChatGroupExport_RoundTrip(t *testing.T) {
 
 			assert.Empty(t, h.unread("ch:copy/main"))
 			assert.Empty(t, h.unread("ch:copy/ops"))
+			var copied []string
+			channels, err := db.ListChatGroupChannels(res.GroupID, true)
+			require.NoError(t, err)
+			for _, c := range channels {
+				copied = append(copied, c.ID)
+			}
+			require.Len(t, copied, 2)
 			for _, conv := range []string{res.ConvRemaps[teamAnn], res.ConvRemaps[teamBob], res.ConvRemaps[teamCat]} {
-				for kind, u := range h.newFor(conv) {
-					assert.Zero(t, u.Posts, kind)
-					assert.Zero(t, u.Named, kind)
+				unread, err := db.ChatUnreadOf(chatAgentID(t, conv), copied)
+				require.NoError(t, err)
+				require.Len(t, unread, 2, "each has its mark")
+				for id, u := range unread {
+					assert.Zero(t, u.Posts, id)
+					assert.Zero(t, u.Named, id)
 				}
 				for _, m := range inboxOf(t, conv) {
 					assert.NotEmpty(t, m.Body, "no notice of a post")
