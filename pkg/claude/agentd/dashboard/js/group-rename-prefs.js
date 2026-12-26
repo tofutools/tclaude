@@ -4,6 +4,9 @@ const GROUP_ORDER_KEY = 'tclaude.dash.groupOrder';
 const LAST_GROUP_KEY = 'tclaude.dash.spawn.lastGroup';
 // What the chat's list has folded by itself (chat-tab-tree.js): { group: open }.
 const CHAT_FOLDS_KEY = 'tclaude.dash.chat.folds';
+// And its order (chat-tab-order.js): its own of the groups, and { group: channels }.
+const CHAT_ORDER_KEY = 'tclaude.dash.chat.groupOrder';
+const CHAT_CHANNELS_KEY = 'tclaude.dash.chat.channelOrder';
 const MAILBOX_KEY = 'tclaude.dash.mail.mailbox';
 
 const GROUP_KEY_PREFIXES = Object.freeze([
@@ -37,8 +40,9 @@ export function migrateGroupRenamePrefs(oldName, newName, prefs = dashPrefs) {
     movePref(prefs, prefix + oldName, prefix + newName);
   }
 
-  const rawOrder = prefs.getItem(GROUP_ORDER_KEY);
-  if (rawOrder) {
+  for (const key of [GROUP_ORDER_KEY, CHAT_ORDER_KEY]) {
+    const rawOrder = prefs.getItem(key);
+    if (!rawOrder) continue;
     try {
       const order = JSON.parse(rawOrder);
       if (Array.isArray(order) && (order.includes(oldName) || order.includes(newName))) {
@@ -47,15 +51,17 @@ export function migrateGroupRenamePrefs(oldName, newName, prefs = dashPrefs) {
           if (name === newName) continue;
           renamed.push(name === oldName ? newName : name);
         }
-        prefs.setItem(GROUP_ORDER_KEY, JSON.stringify(renamed));
+        prefs.setItem(key, JSON.stringify(renamed));
       }
     } catch (_) { /* leave malformed preferences for their owning reader */ }
   }
 
-  try {
-    const { [oldName]: open, [newName]: stale, ...folds } = JSON.parse(prefs.getItem(CHAT_FOLDS_KEY) || '{}');
-    if (open !== undefined || stale !== undefined) prefs.setItem(CHAT_FOLDS_KEY, JSON.stringify({ ...folds, ...(open === undefined ? {} : { [newName]: open }) }));
-  } catch (_) { /* leave malformed preferences for their owning reader */ }
+  for (const key of [CHAT_FOLDS_KEY, CHAT_CHANNELS_KEY]) {
+    try {
+      const { [oldName]: kept, [newName]: stale, ...others } = JSON.parse(prefs.getItem(key) || '{}');
+      if (kept !== undefined || stale !== undefined) prefs.setItem(key, JSON.stringify({ ...others, ...(kept === undefined ? {} : { [newName]: kept }) }));
+    } catch (_) { /* leave malformed preferences for their owning reader */ }
+  }
 
   const lastGroup = prefs.getItem(LAST_GROUP_KEY);
   if (lastGroup === oldName) prefs.setItem(LAST_GROUP_KEY, newName);

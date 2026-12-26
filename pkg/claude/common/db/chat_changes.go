@@ -66,7 +66,11 @@ func CountChatWaiting(participant string) (int, error) {
 }
 
 // chatWaitingCount counts the threads t that wait for ?1, as CountChatWaiting does.
-const chatWaitingCount = `SELECT count(*) FROM chat_threads t JOIN chat_channels c ON c.id = t.channel_id
+const chatWaitingCount = chatThreadCount + `t.waits_for = ?1 AND t.waits_for <> '' AND t.state = 'open'`
+
+// chatProposalCount counts the threads t that ?1 is to confirm.
+const chatProposalCount = chatThreadCount + `t.proposed_to = ?1 AND t.proposed_to <> ''`
+
+const chatThreadCount = `SELECT count(*) FROM chat_threads t JOIN chat_channels c ON c.id = t.channel_id
 		LEFT JOIN agent_groups g ON g.id = c.group_id
-		WHERE t.waits_for = ?1 AND t.waits_for <> '' AND t.state = 'open'
-		AND c.archived_at IS NULL AND g.archived_at IS NULL AND (c.kind = 'direct' OR g.id IS NOT NULL)`
+		WHERE c.archived_at IS NULL AND g.archived_at IS NULL AND (c.kind = 'direct' OR g.id IS NOT NULL) AND `

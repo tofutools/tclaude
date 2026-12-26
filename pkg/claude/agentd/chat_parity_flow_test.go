@@ -296,6 +296,7 @@ func TestChatParity_SkillCommandsWork(t *testing.T) {
 	}
 	asked := h.send(chatAnn, map[string]any{"channel": "ch:web/main", "body": "Blue or green?", "ask": "mia"})
 	number := strconv.FormatInt(inboxOf(t, me)[0].ID, 10)
+	reported := h.send(chatAnn, map[string]any{"channel": "ch:web/main", "body": "The button is on the right."})
 
 	ran := 0
 	for i, block := range strings.Split(string(skill), "```") {
@@ -303,7 +304,7 @@ func TestChatParity_SkillCommandsWork(t *testing.T) {
 		if i%2 == 0 || !isBash {
 			continue
 		}
-		commands = strings.NewReplacer("\\\n", " ", "po_12ab34cd", asked.ID, "62200", number).Replace(commands)
+		commands = strings.NewReplacer("\\\n", " ", "po_12ab34cd", asked.ID, "po_56ef78ab", reported.ID, "62200", number).Replace(commands)
 		for line := range strings.Lines(commands) {
 			args := skillWords(line)
 			if len(args) == 0 {

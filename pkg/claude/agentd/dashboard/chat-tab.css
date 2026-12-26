@@ -31,6 +31,10 @@ body.has-chat #tab-chat.active,
 .chat-new-people { max-height: 180px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
 .chat-group { margin-bottom: 6px; }
 .chat-group-name { cursor: default; }
+/* A row that is dragged, and the line where it would go. */
+.chat-dragged { opacity: 0.45; }
+.chat-drop-before { box-shadow: 0 -2px 0 var(--ui-focus); }
+.chat-drop-after { box-shadow: 0 2px 0 var(--ui-focus); }
 /* The groups as a tree: a row is set in by how deep it is. */
 .chat-tree-row { display: flex; align-items: stretch; padding-left: calc(min(var(--depth, 0), 7) * 14px); }
 .chat-tree-row > .chat-channel { flex: 1 1 auto; min-width: 0; }
@@ -206,6 +210,11 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 
 /* A post's text: Markdown, closer set than a document, line breaks as written */
 .chat-text { font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+/* Copy is over a block of code while the pointer is, and always where there is none. */
+.chat-code { position: relative; max-width: 100%; }
+.chat-code-copy { position: absolute; top: 5px; right: 5px; padding: 2px 8px; border: 1px solid var(--chat-line); border-radius: 5px; background: var(--ui-bg-raised, var(--ui-bg)); color: var(--ui-text); font-family: inherit; font-size: 12px; cursor: pointer; opacity: 0; }
+.chat-code:hover .chat-code-copy, .chat-code-copy:focus-visible { opacity: 1; }
+@media (hover: none) { .chat-code-copy { opacity: 1; } }
 .chat-text p { margin: 0 0 6px; white-space: pre-line; }
 .chat-text :is(ul, ol, pre, blockquote, table) { margin: 4px 0 8px; }
 .chat-text :is(h1, h2, h3, h4) { margin: 8px 0 4px; padding: 0; border: 0; font-size: 14.5px; }

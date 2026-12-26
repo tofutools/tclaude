@@ -35,9 +35,11 @@ type waitingItem struct {
 	Posts    int       `json:"posts,omitempty"`
 	Authors  int       `json:"authors,omitempty"`
 	// Whole is ChatUnseen.Whole of the thread.
-	Whole      int    `json:"whole,omitempty"`
-	AsksYou    bool   `json:"asks_you"`
-	NamesYou   bool   `json:"names_you"`
+	Whole    int  `json:"whole,omitempty"`
+	AsksYou  bool `json:"asks_you"`
+	NamesYou bool `json:"names_you"`
+	// Confirm: a thread is proposed as done, and the agent is to confirm it.
+	Confirm    bool   `json:"confirm,omitempty"`
 	Read       string `json:"read"`
 	fromNotice string
 }
@@ -69,6 +71,7 @@ func waitingItems(msgs []*db.AgentMessage) ([]*waitingItem, error) {
 		first.Newest, first.From, first.FromID, first.fromNotice = item.Newest, item.From, item.FromID, item.fromNotice
 		first.Operator = first.Operator || item.Operator
 		first.AsksYou, first.NamesYou = first.AsksYou || item.AsksYou, first.NamesYou || item.NamesYou
+		first.Confirm = first.Confirm || item.Confirm
 	}
 	return out, nil
 }
@@ -87,14 +90,21 @@ func waitingItemOf(m *db.AgentMessage, groups map[int64]string) (*waitingItem, s
 		if wake != nil {
 			post, closed = wake.posts[len(wake.posts)-1].Post, wake.closed
 			for _, p := range wake.posts {
-				item.AsksYou = item.AsksYou || p.Why == db.ChatWakeAsked
 				item.NamesYou = item.NamesYou || p.Why == db.ChatWakeNamed
 			}
+			item.AsksYou, item.Confirm = wake.why == db.ChatWakeAsked, wake.why == db.ChatWakeProposed
 		}
 	} else if chatEnabled() {
 		var err error
 		if post, err = db.ChatPostOfMessage(m.ID); err != nil {
 			return nil, "", err
+		}
+		if post != nil {
+			to, err := db.ChatPostConfirmer(post)
+			if err != nil {
+				return nil, "", err
+			}
+			item.Confirm = to == m.ToAgent && to != ""
 		}
 	}
 	if post == nil || closed || m.ToAgent == "" {
@@ -198,6 +208,8 @@ func (i *waitingItem) line(now time.Time) string {
 	why := "a thread you are in"
 	if i.AsksYou {
 		why = "asks you"
+	} else if i.Confirm {
+		why = "you confirm that it is done"
 	} else if i.NamesYou {
 		why = "names you"
 	}

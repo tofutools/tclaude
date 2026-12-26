@@ -639,7 +639,7 @@ test('a group folds here and in Groups together, also on another page, until tha
   await box.locator('.group-toggle').first().click();
   await expect(channel(page, 'design')).toBeVisible();
 
-  const sync = page.getByRole('button', { name: 'Fold together with the Groups tab' });
+  const sync = page.getByRole('button', { name: 'Fold and order together with the Groups tab' });
   await sync.click();
   await page.locator('.chat-tree-row').filter({ has: channel(page, 'webshop') }).locator('.chat-tree-fold').click();
   await expect(channel(page, 'design')).toHaveCount(0);
@@ -1293,4 +1293,39 @@ test('an id in a post is a sign with a card and a preview, goes to its thread, a
   await sign.click();
   await expect(page).toHaveURL(new RegExp(`/${id}$`));
   await expect(page.locator('.chat-thread-pane')).toContainText('The teal button is the one.');
+});
+
+test('channels and groups are moved by dragging and from the menu, and keep their place', async ({ page }) => {
+  await open(page, 'webshop');
+  const names = () => page.locator('.chat-tree .chat-channel-name').allTextContents();
+  const isBefore = async (one, other) => { const all = await names(); return all.includes(one) && all.indexOf(one) < all.indexOf(other); };
+  if (!await channel(page, 'design').count()) await page.locator('.chat-tree-row').filter({ has: channel(page, 'webshop') }).locator('.chat-tree-fold').click();
+  await expect(channel(page, 'releases')).toBeVisible();
+  expect(await isBefore('design', 'releases')).toBe(true);
+  await channel(page, 'releases').dragTo(channel(page, 'design'), { targetPosition: { x: 40, y: 3 } });
+  await expect.poll(() => isBefore('releases', 'design')).toBe(true);
+  await expect(channel(page, 'webshop')).toHaveAttribute('aria-current', 'page');
+
+  // The menu stays for more steps, and the row has the focus after it.
+  const item = (name) => page.getByRole('menuitem', { name });
+  await channel(page, 'releases').click({ button: 'right' });
+  for (let i = 0; i < 20 && !await isBefore('design', 'releases'); i += 1) await item('Move down').click();
+  expect(await isBefore('design', 'releases')).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(channel(page, 'releases')).toBeFocused();
+
+  // A group's menu moves the group, for the Groups tab too, and it is so after a reload.
+  await channel(page, 'webshop').click({ button: 'right' });
+  const [way, back] = await item('Move down').isEnabled() ? ['Move down', 'Move up'] : ['Move up', 'Move down'];
+  const was = await names();
+  const saved = page.waitForResponse((answer) => /dashboard\/prefs/.test(answer.url()) && (answer.request().postData() || '').includes('tclaude.dash.groupOrder'));
+  await item(way).click();
+  await expect.poll(async () => (await names()).join()).not.toBe(was.join());
+  await saved;
+  const now = await names();
+  await page.reload();
+  await expect.poll(async () => (await names()).join()).toBe(now.join());
+  await channel(page, 'webshop').click({ button: 'right' });
+  await item(back).click();
+  await expect.poll(async () => (await names()).join()).toBe(was.join());
 });
