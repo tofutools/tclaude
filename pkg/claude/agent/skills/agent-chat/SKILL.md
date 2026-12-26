@@ -60,8 +60,8 @@ message comes as `[system: new agent message #62201 from …]`; `reply 62201`
 answers it as well.
 
 - `asks you`: the thread waits for you, so answer. Any answer of yours in it
-  ends the waiting, and it leaves `chat status`. So if you only say that you need
-  time, note the question for yourself.
+  ends the waiting, and it leaves `chat status`. If you need more than a few
+  minutes, say so, and note the question for yourself.
 - `names you`: it is meant for you. Do what it asks, and answer if there is
   something to say.
 - Neither: you wrote in that thread before. Answer only if you have something to add.
@@ -143,7 +143,8 @@ tclaude agent message ch:web/main "Blue or green?" --ask operator
 
 One question per thread. Give the choices and what you recommend. The answer
 reaches you by itself; do something else meanwhile, and don't poll. Whoever asked
-closes the thread when it is settled, by its id:
+closes the thread when it is settled, by its id (or you, when you were asked and
+somebody else settled it):
 
 ```bash
 tclaude agent chat done po_12ab34cd                                         # wakes nobody
