@@ -114,3 +114,43 @@ func TestChatDone_ConfirmedIsRead(t *testing.T) {
 	assert.Empty(t, h.unread(main))
 	assert.Empty(t, h.quiet(main))
 }
+
+// Scenario: an agent asks the operator in a channel that they did not open. They mark the thread
+// done from the page of what waits for them, so that the question is read with it.
+func TestChatDone_ReadsTheFirstPost(t *testing.T) {
+	const main = "ch:alpha/main"
+	h := newChatFlow(t)
+	asked := h.send(chatAnn, map[string]any{"channel": main, "body": "which colour?", "ask": "operator"})
+	require.Equal(t, "1 1", h.unread(main))
+	h.setDone("", asked.ID, true)
+	assert.Empty(t, h.quiet(main))
+	h.setDone(chatAnn, asked.ID, false)
+	assert.Empty(t, h.unread(main), "nor is it new again")
+
+	// Mark unread is still what it says.
+	h.read(map[string]any{"post": asked.ID, "unread": true})
+	assert.Equal(t, "1 1", h.unread(main))
+	h.read(map[string]any{"post": asked.ID})
+
+	// All read, but for what names them: also when it began a thread that has answers.
+	second := h.send(chatAnn, map[string]any{"channel": main, "body": "@operator look"})
+	h.send(chatBob, map[string]any{"thread": second.ID, "body": "nice"})
+	h.read(map[string]any{"everything": true})
+	assert.Equal(t, "2 1", h.unread(main), "it, and the answer after it")
+}
+
+// Scenario: Hide done is on. An answer in a done thread is not said to be hidden, so that the
+// posts after it can be read.
+func TestChatDone_HiddenIsNotNew(t *testing.T) {
+	const main = "ch:alpha/main"
+	h := newChatFlow(t)
+	own := h.send("", map[string]any{"channel": main, "body": "which colour?"})
+	h.setDone("", own.ID, true)
+	h.send(chatAnn, map[string]any{"thread": own.ID, "body": "teal"})
+	h.say(chatAnn, "something else")
+	post, err := db.GetChatPost(own.ID)
+	require.NoError(t, err)
+	hidden, _, err := db.ChatHiddenNew(post.ChannelID, db.ChatOperator, 0, nil)
+	require.NoError(t, err)
+	assert.Equal(t, 1, hidden, "the other post alone, when nothing fits")
+}
