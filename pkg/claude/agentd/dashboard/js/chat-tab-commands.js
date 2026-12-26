@@ -21,6 +21,8 @@ import { isWizardActive } from './slop.js';
 
 // So many of the channels opened last lead the list before anything is typed.
 const LATELY_SHOWN = 8;
+const FIRST_LOOK_MS = 1000;
+const LOOK_AGAIN_MS = 15000;
 const POST = /^po_[0-9a-f]{12,}$/;
 
 const plain = (regular) => regular;
@@ -152,6 +154,16 @@ export function useChatCommands({ state, snapshot, finder, lately, opened, first
       } catch (error) { notify(error.message, true); }
     },
   };
+  // look reads the channels again when that is a while ago. Nothing waits for it: what is new
+  // comes into the open palette a moment later (COMMANDS_CHANGED_EVENT).
+  const looked = useRef(-Infinity);
+  const look = () => {
+    const now = globalThis.performance.now();
+    if (now - looked.current < LOOK_AGAIN_MS) return;
+    looked.current = now;
+    void finder?.load();
+    if (!state.shown.peek()) void state.refresh();
+  };
   latest.current = () => {
     const now = snapshot.peek();
     if (!now?.chat) return [];
@@ -160,9 +172,7 @@ export function useChatCommands({ state, snapshot, finder, lately, opened, first
     const wiz = (regular, arcane) => (wizard ? arcane : regular);
     const list = state.list.peek();
     const all = finder?.channels.peek();
-    // What nobody read yet comes a moment later (COMMANDS_CHANGED_EVENT).
-    if (finder && !all) void finder.load();
-    if (list.phase !== 'ready' && !state.shown.peek()) void state.refresh();
+    look();
     const key = [now, list.channels, all, lately, opened?.group, wizard];
     if (!kept.current.value || key.some((one, at) => one !== kept.current.key[at])) {
       kept.current = { key, value: placeCommands({ snapshot: now, channels: everywhere(list.channels, all), lately, group: opened?.group, wiz, does: { show: (...args) => calls.current.show(...args), manage: (...args) => calls.current.manage(...args), make: (...args) => calls.current.make(...args) } }) };
@@ -174,6 +184,12 @@ export function useChatCommands({ state, snapshot, finder, lately, opened, first
   };
   calls.current = does;
   useEffect(() => registerCommandProvider('chat', () => latest.current()), []);
+  const on = !!snapshot.value?.chat;
+  useEffect(() => {
+    if (!on) return undefined;
+    const timer = setTimeout(look, FIRST_LOOK_MS); // the page itself comes first
+    return () => clearTimeout(timer);
+  }, [on]);
   const listed = state.list.value.channels;
   const found = finder?.channels.value;
   useEffect(() => { globalThis.document.dispatchEvent(new CustomEvent(COMMANDS_CHANGED_EVENT)); }, [listed, found]);

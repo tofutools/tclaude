@@ -103,6 +103,10 @@ test('what comes while the palette is open keeps the row that is selected', asyn
   rows.unshift({ label: 'New', run() {} });
   palette.refresh();
   assert.equal(palette.selectedCommand().label, 'Two');
+  palette.show();
+  rows.unshift({ label: 'Newest', run() {} });
+  palette.refresh();
+  assert.equal(palette.selectedCommand().label, 'Newest', 'nobody moved: the first row is the best');
 });
 
 test('with hundreds of agents and channels a letter is ranked quickly', async (t) => {

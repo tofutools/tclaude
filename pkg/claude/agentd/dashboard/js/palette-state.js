@@ -61,13 +61,14 @@ export function createPaletteState({
     });
   }
 
-  // refresh takes in what came while the palette is open, and keeps the row that is selected.
+  // refresh takes in what came while the palette is open, and keeps the row that somebody
+  // moved to. The first row is what fits best, and stays that.
   function refresh() {
     if (!open.value) return;
-    const key = commandKey(selectedCommand());
+    const key = selected.value > 0 ? commandKey(selectedCommand()) : null;
     batch(() => {
       build();
-      selected.value = Math.max(0, filtered.value.findIndex((command) => commandKey(command) === key));
+      selected.value = key === null ? 0 : Math.max(0, filtered.value.findIndex((command) => commandKey(command) === key));
     });
   }
 
