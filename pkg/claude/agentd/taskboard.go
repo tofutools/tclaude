@@ -260,6 +260,7 @@ func handleTaskboardTask(access taskboardAccess, fn func(http.ResponseWriter, *h
 		// line in (taskboard_limits.go).
 		if access != taskboardReadAccess {
 			taskboardFillLanes(g)
+			chatLive.publish()
 		}
 	}
 }

@@ -205,6 +205,7 @@ func runChatThread(p *chatThreadParams, stdout, stderr io.Writer) int {
 	for _, post := range out.Replies {
 		printChatPost(stdout, post)
 	}
+	printChatRefs(stdout, append([]chatPost{out.First}, out.Replies...))
 	if p.Unread && len(out.Replies) == 0 {
 		fmt.Fprintln(stdout, "\nNo answers that you have not read.")
 	}

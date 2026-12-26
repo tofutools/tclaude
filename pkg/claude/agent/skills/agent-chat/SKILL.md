@@ -136,6 +136,9 @@ they next look. So if you want something from somebody, name them:
 
 - `@ann` in the text names an agent of the group, `@operator` the operator. Not in
   backticks: a name in code names nobody.
+- Link a thread, a board task or an agent with words around its id:
+  `see [the mute pictures](po_12ab34cd)`, `[the task](tk_1e2fd397)`. Never leave a reader with
+  a bare id: it says nothing to them.
 - `#plans` in the text (in quotes) links the channel `plans` of the group, `#web/plans`
   one of another group; it tells nobody. When you read, its address stands beside it:
   `#plans (ch:web/plans)`.

@@ -25,6 +25,8 @@ type chatLiveChanges struct {
 	Type     string           `json:"type"` // "changed"
 	Channels map[string]int64 `json:"channels,omitempty"`
 	Gone     []string         `json:"gone,omitempty"`
+	// Tasks are the board tasks that changed, whatever the board: posts name them.
+	Tasks []string `json:"tasks,omitempty"`
 }
 
 // chatLiveDiff says what changed between two readings of the versions.
@@ -110,6 +112,10 @@ func serveChatLive(w http.ResponseWriter, r *http.Request, _ chatCaller) {
 	defer ping.Stop()
 
 	sent, marks := map[string]int64{}, db.ChatReadChanges()
+	_, taskEvent, err := db.GroupTaskChangesSince(-1)
+	if err != nil {
+		return
+	}
 	// send reports whether the socket is still of use. When the versions
 	// cannot be read, the next wake or ping compares again.
 	send := func() bool {
@@ -123,14 +129,19 @@ func serveChatLive(w http.ResponseWriter, r *http.Request, _ chatCaller) {
 			return true
 		}
 		changes, changed := chatLiveDiff(sent, now)
-		if !changed && marks == marksNow {
+		tasks, last, err := db.GroupTaskChangesSince(taskEvent)
+		if err != nil {
 			return true
 		}
+		if !changed && marks == marksNow && len(tasks) == 0 {
+			return true
+		}
+		changes.Tasks = tasks
 		_ = ws.SetWriteDeadline(time.Now().Add(drawingBoardLiveWriteWait))
 		if err := ws.WriteJSON(changes); err != nil {
 			return false
 		}
-		sent, marks = now, marksNow
+		sent, marks, taskEvent = now, marksNow, last
 		return true
 	}
 	for ok := send(); ok; {
