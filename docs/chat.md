@@ -864,6 +864,7 @@ new question is both, and counts once.
   thinks are done, with **Confirm** and **Not yet**. From two on there are ticks, and a button that
   confirms those with a tick, or all; also in *Threads* → **To confirm**. For as long as
   with a picked option **Undo** takes it back. One that changed or got an answer since you saw it stays, and the page says so.
+  One with an answer after "done" shows it, and is confirmed only with a tick of its own.
   Last come those that wait for somebody else.
 - **Threads**, under it, lists the open threads, the newest answer first, those that are
   proposed as done (**To confirm**), or those marked done, the last one first; everywhere, or in one channel, where **☰ Threads** at the top

@@ -8,6 +8,7 @@ import htm from 'htm';
 import { signal } from '@preact/signals';
 import { AgentsContext } from './chat-tab-agents.js';
 import { OPERATOR } from './chat-tab-model.js';
+import { useKeepFocus } from './chat-tab-propose.js';
 import { randomUUID } from './insecure-origin.js';
 import { Button, Check } from './ui-components.js';
 
@@ -87,7 +88,9 @@ export function sendingIn(picks, first, posts) {
 
 // Sending is on such a post, where the real one has its buttons.
 export function Sending({ sending: { state, error, undo } }) {
-  return html`<span class="chat-sending">${state === 'failed' ? html`<span class="ui-error" role="alert">Not sent: ${error}</span> <${Button} size="sm" onClick=${undo}>Remove<//>`
+  const box = useRef(null);
+  useKeepFocus(box);
+  return html`<span ref=${box} class="chat-sending">${state === 'failed' ? html`<span class="ui-error" role="alert">Not sent: ${error}</span> <${Button} size="sm" onClick=${undo}>Remove<//>`
     : html`<span role="status">sending…</span>${state === 'waits' && html` <${Button} size="sm" class="chat-sending-undo" onClick=${undo}>Undo<//>`}`}</span>`;
 }
 

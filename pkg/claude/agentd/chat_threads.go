@@ -814,6 +814,8 @@ func handleChatWaiting(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		Question *chatPostJSON `json:"question,omitempty"`
 		// Proposal is the post that proposes the thread as done.
 		Proposal *chatPostJSON `json:"proposal,omitempty"`
+		// Last is the newest answer, when it came after the proposal.
+		Last *chatPostJSON `json:"last,omitempty"`
 	}
 	list := func(threads []db.ChatThread, whom func(db.ChatThread) string, second func(db.ChatThread) (*db.ChatPost, error)) (out []waiting, more bool, err error) {
 		out = []waiting{}
@@ -855,6 +857,13 @@ func handleChatWaiting(w http.ResponseWriter, r *http.Request, by chatCaller) {
 				return nil, false, err
 			} else if asked != nil && asked.ID != p.ID {
 				posts = append(posts, asked)
+				if t.ProposedTo != "" {
+					if later, err := db.ChatAnswerSince(t, asked); err != nil {
+						return nil, false, err
+					} else if later != nil {
+						posts = append(posts, later)
+					}
+				}
 			}
 			views, err := chatPostViews(by, posts)
 			if err != nil {
@@ -871,6 +880,9 @@ func handleChatWaiting(w http.ResponseWriter, r *http.Request, by chatCaller) {
 				} else {
 					row.Question = &views[1]
 				}
+			}
+			if len(views) > 2 {
+				row.Last = &views[2]
 			}
 			out = append(out, row)
 		}
