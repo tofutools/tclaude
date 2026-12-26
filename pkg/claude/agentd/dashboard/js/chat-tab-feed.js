@@ -15,12 +15,15 @@ const newerOf = (a, b) => (a && b && a.id === b.id && newest(a) > newest(b) ? a 
 // createFeed reads with read({ before } | { after } | { around } | { since } |
 // { changedAfter } | {}), which answers { channel, posts, more, older, newer,
 // next_changed_after, first }. at is the number of the post to open at.
-export function createFeed(read, { at = 0 } = {}) {
+// ownNow(id) reads a post that add put there, when it does not fit a filter: null is that
+// it is to go.
+export function createFeed(read, { at = 0, ownNow = async () => null } = {}) {
   const view = signal({ phase: 'loading', error: null, channel: null, first: null, posts: [], older: false, loadingOlder: false, newer: false, loadingNewer: false });
   let version = -1; // everything up to this version of the channel is taken in
   let wanted = 0;
   let running = null;
   let closed = false;
+  const own = new Map(); // what add put there, by id
   let again = false;
   // Changes that arrive while an older page is on its way: that page may have
   // been read before them.
@@ -40,6 +43,7 @@ export function createFeed(read, { at = 0 } = {}) {
 
   const set = (patch) => { if (!closed) view.value = { ...view.peek(), ...patch }; };
   const oldest = (posts) => posts[0]?.seq || 0;
+  const withOwn = (posts, older) => takePosts(posts, [...own.values()], older ? oldest(posts) : 0);
 
   const loadNewest = async () => {
     let answer;
@@ -53,12 +57,21 @@ export function createFeed(read, { at = 0 } = {}) {
     end = at && answer.newer && posts.length ? posts.at(-1).seq + 1 : Infinity;
     run += 1;
     version = answer.channel.version;
-    set({ phase: 'ready', error: null, channel: answer.channel, first: answer.first || null, read: answer.read_seq, posts, older: !!(at ? answer.older : answer.more), newer: end !== Infinity, loadingOlder: false, loadingNewer: false });
+    set({ phase: 'ready', error: null, channel: answer.channel, first: answer.first || null, read: answer.read_seq, filter: answer.filter || null, posts: end === Infinity ? withOwn(posts, !!(at ? answer.older : answer.more)) : posts, older: !!(at ? answer.older : answer.more), newer: end !== Infinity, loadingOlder: false, loadingNewer: false });
   };
 
   const loadChanges = async () => {
     for (let more = true; more && !closed;) {
       const answer = await read({ changedAfter: version });
+      // With a filter, some that changed do not fit any more. The operator's own stay, as
+      // they are now.
+      const gone = new Set(answer.gone || []);
+      const kept = [];
+      for (const id of gone) {
+        if (!own.has(id)) continue;
+        const now = await ownNow(id).catch(() => own.get(id));
+        if (now) { own.set(id, now); kept.push(now); gone.delete(id); } else own.delete(id);
+      }
       const { posts, older, loadingOlder, loadingNewer } = view.peek();
       const inside = answer.posts.filter((post) => post.seq < end);
       if (loadingOlder) meanwhile.push(...inside);
@@ -68,9 +81,11 @@ export function createFeed(read, { at = 0 } = {}) {
       // The channel was read before its posts, so a page that is the last one
       // has everything up to its version.
       version = more ? next : Math.max(next || 0, answer.channel.version);
+      const from = older ? oldest(posts) : 0;
+      const all = takePosts(takePosts(posts, inside, from, !!answer.filter), end === Infinity ? kept : [], from, true);
       set({
-        error: null, channel: answer.channel, first: newerOf(view.peek().first, answer.first || null),
-        posts: takePosts(posts, inside, older ? oldest(posts) : 0),
+        error: null, channel: answer.channel, first: newerOf(view.peek().first, answer.first || null), filter: answer.filter || null,
+        posts: gone.size && all.some(({ id }) => gone.has(id)) ? all.filter(({ id }) => !gone.has(id)) : all,
       });
     }
   };
@@ -116,11 +131,12 @@ export function createFeed(read, { at = 0 } = {}) {
 
   return {
     view,
-    // take shows a newer reading of a post that is loaded.
+    // take shows a newer reading of a post that is loaded. What a filter found in it stays.
     take(post) {
       const { posts, first } = view.peek();
+      const found = posts.find(({ id }) => id === post.id)?.found;
       if (first?.id === post.id) set({ first: newerOf(first, post) });
-      else if (posts.some(({ id }) => id === post.id)) set({ posts: takePosts(posts, [post]) });
+      else if (posts.some(({ id }) => id === post.id)) set({ posts: takePosts(posts, [found ? { ...post, found } : post]) });
     },
     sync,
     // reread reads once more, for what raises no version: whether the operator is
@@ -155,10 +171,16 @@ export function createFeed(read, { at = 0 } = {}) {
         end = answer.newer && answer.posts.length ? answer.posts.at(-1).seq + 1 : Infinity;
         const { posts, older } = view.peek();
         const from = older ? oldest(posts) : 0;
-        set({ posts: takePosts(takePosts(posts, answer.posts, from), beyond.filter((post) => post.seq < end), from), newer: end !== Infinity, loadingNewer: false });
+        const all = takePosts(takePosts(posts, answer.posts, from), beyond.filter((post) => post.seq < end), from);
+        set({ posts: end === Infinity ? withOwn(all, older) : all, newer: end !== Infinity, loadingNewer: false });
       } catch (error) {
         if (mine === run) set({ loadingNewer: false, error });
       }
+    },
+    // add shows a post of the operator's own, whether it fits the filter or not.
+    add(post) {
+      own.set(post.id, post);
+      if (view.peek().phase === 'ready' && !view.peek().newer) set({ posts: takePosts(view.peek().posts, [post]) });
     },
     openAt,
     // toNewest leaves the window for the newest page.

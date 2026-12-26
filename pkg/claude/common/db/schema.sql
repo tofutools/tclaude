@@ -3119,3 +3119,15 @@ CREATE TABLE chat_reactions (
 ) STRICT, WITHOUT ROWID;
 
 CREATE INDEX idx_chat_reactions_tell ON chat_reactions(tell) WHERE tell <> '';
+
+CREATE TABLE chat_mutes (
+	id         INTEGER PRIMARY KEY,
+	channel_id TEXT REFERENCES chat_channels(id) ON DELETE CASCADE,
+	root_id    TEXT NOT NULL DEFAULT '',
+	group_id   INTEGER REFERENCES agent_groups(id) ON DELETE CASCADE,
+	ends_at    INTEGER,
+	created_at INTEGER NOT NULL,
+	CHECK ((channel_id IS NULL) <> (group_id IS NULL)),
+	UNIQUE (channel_id, root_id),
+	UNIQUE (group_id)
+) STRICT;

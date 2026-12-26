@@ -80,7 +80,7 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
 
   // An address of the dashboard is written as the id of what it opens.
   const onPaste = (event) => {
-    const id = context && refOf(event.clipboardData?.getData('text/plain'));
+    const id = context && refOf(event.clipboardData?.getData?.('text/plain'));
     if (!id || readOnly) return;
     event.preventDefault();
     const { selectionStart: from, selectionEnd: to } = input.current;

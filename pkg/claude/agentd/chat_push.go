@@ -84,6 +84,9 @@ func pushChatPost(id string) error {
 	if wants, err := db.ChatPostWaitsUnseen(db.ChatOperator, p); err != nil || !wants {
 		return err
 	}
+	if muted, err := db.ChatPostMuted(p); err != nil || muted {
+		return err
+	}
 	conv, err := db.CurrentConvForAgent(p.Author)
 	if err != nil {
 		return err

@@ -12,6 +12,7 @@ import { signal } from '@preact/signals';
 import { authorName, cardFor, clockTime, dayLabel, postTitle } from './chat-tab-model.js';
 import { useDismissablePopover, useLeaveGrace } from './hover-popover.js';
 import { navigateToPath } from './nav-history.js';
+import { taskPath } from './task-route.js';
 
 const html = htm.bind(h);
 
@@ -168,7 +169,7 @@ export function RefDetails({ thing }) {
 
 // openRef goes to a thing: a post in its thread, a task on its board.
 export function openRef(thing, show) {
-  if (thing.kind === 'task') navigateToPath(`/groups?task=${encodeURIComponent(`${thing.id}:${thing.group}`)}`);
+  if (thing.kind === 'task') navigateToPath(taskPath({ taskId: thing.id, group: thing.group }));
   else if (thing.kind === 'channel') show({ channel: thing.id });
   else if (thing.kind === 'post') show({ channel: thing.channel.id, thread: thing.thread || thing.id, ...(thing.thread && thing.seq ? { at: { post: thing.id, seq: thing.seq } } : {}) });
 }

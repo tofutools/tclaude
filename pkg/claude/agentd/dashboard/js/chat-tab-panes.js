@@ -12,6 +12,7 @@ import { alongText, canWrite, cardForChannel, directWith, isDirect, newsInThread
 import { Activity, agentStatus } from './chat-tab-agents.js';
 import { allowedIn, ChannelMenu } from './chat-tab-manage.js';
 import { MembersButton } from './chat-tab-members.js';
+import { FilterButton, FilterRow, rowStays } from './chat-tab-filter.js';
 import { MuteBell, muteText } from './chat-tab-mute.js';
 import { MailboxHead } from './chat-tab-mailboxes.js';
 import { StartDirect } from './chat-tab-offline.js';
@@ -76,8 +77,9 @@ function Bottom({ channel, thread = '', placeholder, writing, endRef, snapshot =
 
 // focus is the post that a hit opened. via is the page that the channel was opened from, if
 // any, and onResults goes back there.
-export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, openThread, onThread, onBack, via = '', onResults, onThreads = null, onRetry, onManage = null, writing, online, here }) {
+export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, openThread, onThread, onBack, via = '', onResults, onThreads = null, onRetry, onManage = null, writing, online, here, filter = null }) {
   const end = useRef(null);
+  const counts = feed.view.value.filter;
   return html`<section class="chat-pane chat-channel-pane" aria-label=${channel ? `Channel ${channel.name}` : 'Channel'}>
     <div class="chat-head">
       ${via ? html`<${ResultsButton} via=${via} onResults=${onResults} />`
@@ -88,14 +90,16 @@ export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, open
         ${isDirect(channel) && writing.mailbox && html`<${MailboxHead} box=${writing.mailbox} limit=${writing.limit} />`}
         <${ThreadNews} channel=${channel} openThread=${openThread} onThread=${onThread} actions=${writing.actions} />
         ${onThreads && channel.version > 0 && html`<${ThreadsButton} channel=${channel} onThreads=${onThreads} />`}
+        ${filter && channel.version > 0 && html`<${FilterButton} ...${filter} hidden=${counts?.hidden_new} open=${filter.open || rowStays(filter.item)} />`}
         <${MembersButton} writing=${writing} />
         ${!isDirect(channel) && onManage && html`<${ChannelMenu} channel=${channel} snapshot=${snapshot} actions=${writing.actions} onManage=${onManage} />`}`}
     </div>
     ${channel?.description && html`<p class="chat-description">${channel.description}</p>`}
+    ${filter && (filter.open || rowStays(filter.item)) && html`<${FilterRow} item=${filter.item} channel=${channel} people=${filter.people} counts=${counts} focusNow=${filter.focusNow} onFilter=${filter.onFilter} />`}
     <${FeedState} feed=${feed} label="Posts" onRetry=${onRetry} />
     ${feed.view.value.phase === 'ready' && html`<${PostList} feed=${feed} fresh=${fresh} focus=${focus} here=${here} news=${channel?.unread?.threads} label=${`Posts in ${channel?.name || 'the channel'}`} openThread=${openThread} onThread=${onThread}
       writing=${canWrite(channel) ? writing : null} endRef=${end}
-      empty=${html`<p class="ui-empty chat-none">Nothing here yet.</p>`} />
+      empty=${html`<p class="ui-empty chat-none">${filter?.item ? 'No post fits the filter.' : 'Nothing here yet.'}</p>`} />
       <${Bottom} channel=${channel} placeholder=${`Message ${isDirect(channel) ? '' : '# '}${channel?.name || ''}`} writing=${writing} endRef=${end} snapshot=${snapshot} />`}
   </section>`;
 }
@@ -113,6 +117,14 @@ export function ThreadPane({ mute = null, onMute = null, feed, fresh = null, foc
   const pane = useRef(null);
   const end = useRef(null);
   useEffect(() => { pane.current?.focus({ preventScroll: true }); }, []);
+  // Then the field to reply in gets it, once it is there, unless somebody has gone on to
+  // something else by then. Not on the phone: the keyboard would cover the thread.
+  const ready = phase === 'ready';
+  useEffect(() => {
+    const { activeElement, body } = globalThis.document;
+    if (!ready || writing.phone || (activeElement && activeElement !== body && activeElement !== pane.current)) return;
+    pane.current?.querySelector('.chat-composer textarea')?.focus({ preventScroll: true });
+  }, [ready]);
   return html`<section class="chat-pane chat-thread-pane" aria-label="Thread" tabindex="-1" ref=${pane}>
     <div class="chat-head">
       ${via && html`<${ResultsButton} via=${via} onResults=${onResults} />`}
@@ -121,7 +133,7 @@ export function ThreadPane({ mute = null, onMute = null, feed, fresh = null, foc
       ${mine && first?.state && html`<${Button} size="sm" variant=${done ? '' : 'success'} class="chat-done" onClick=${() => mine.actions.setDone(first.id, !done)}>${done ? 'Reopen' : '✓ Mark done'}<//>`}
       ${onMute && first && !along && html`<${Button} size="sm" class="chat-thread-mute" pressed=${!!mute} title=${mute ? muteText(mute) : 'Mute this thread…'} aria-label=${mute ? `${muteText(mute)}: change it` : 'Mute this thread'} onClick=${() => onMute(first.id)}>${mute ? html`<${MuteBell} mute=${mute} />` : 'Mute'}<//>`}
       <${MembersButton} writing=${writing} />
-      <${Button} size="sm" class="chat-close" onClick=${onClose} aria-label="Close the thread" title="Close the thread (Esc)">✕<//>
+      <${Button} size="sm" class="chat-close" onClick=${onClose} aria-label="Close this pane" title="Close this pane (Esc)">✕<//>
     </div>
     <${FeedState} feed=${feed} label="Thread" onRetry=${onRetry} />
     ${phase === 'ready' && html`<${PostList} feed=${feed} fresh=${fresh} focus=${focus} here=${here} fromNew label="Replies" since=${first?.created_at} writing=${mine} endRef=${end}

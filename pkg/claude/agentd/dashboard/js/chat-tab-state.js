@@ -10,6 +10,7 @@ import { batch, computed, effect, signal, untracked } from '@preact/signals';
 import { createFeed } from './chat-tab-feed.js';
 import { createChatSearch } from './chat-tab-search.js';
 import { NO_MUTES } from './chat-tab-mute.js';
+import { filterParams, ONLY_OPEN, readFilter } from './chat-tab-filter.js';
 import { createRefs } from './chat-tab-refs.js';
 import { createThreadList } from './chat-tab-threads.js';
 import { CHAT_LIST, CHAT_PAGES, CHAT_SEARCH, CHAT_THREADS, CHAT_WAITING, chatLocation, directWith, firstChannel, firstNew, ownChannels } from './chat-tab-model.js';
@@ -17,7 +18,7 @@ import { CHAT_LIST, CHAT_PAGES, CHAT_SEARCH, CHAT_THREADS, CHAT_WAITING, chatLoc
 export const POLL_MS = 2000;
 export const NARROW = '(max-width: 1050px)';
 
-export function createChatState({ api, live, timers = globalThis, remember = { get: () => '', set: () => {} }, announce = () => {}, home = false }) {
+export function createChatState({ api, live, timers = globalThis, remember = { get: () => '', set: () => {} }, announce = () => {}, home = false, closedIn = { has: () => false, set: () => {} } }) {
   // mutes are the groups and threads that are muted themselves (chat-tab-mute.js).
   const list = signal({ phase: 'loading', error: null, channels: [], mutes: NO_MUTES });
   const open = signal({ channel: '', thread: '' });
@@ -38,6 +39,23 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   // what is open came from, a search or the threads: { page, item, thread }.
   const focus = signal(null);
   const via = signal(null);
+  // filter is what the open channel shows (chat-tab-filter.js), and filtering whether its
+  // row is open. closedIn remembers in which channels done threads are hidden.
+  const filter = signal('');
+  const filtering = signal(false);
+  // Up to where the open channel was read when it was opened. null: the list, which says
+  // it, is not there yet.
+  let newAfter = null;
+  const readChannel = (channel, item) => async (part) => {
+    if (readFilter(item).mine && newAfter === null) await loadList();
+    return api.history(channel, part, filterParams(item, newAfter));
+  };
+  // A post of the operator's own stays when it does not fit, but not a done one when those
+  // are hidden.
+  const channelFeedOf = (channel, item, at = 0) => createFeed(readChannel(channel, item), { at, ownNow: async (id) => {
+    const { first } = await api.thread(id, {});
+    return first && !(readFilter(item).open && first.state?.done) ? first : null;
+  } });
   const versions = new Map();
   const refs = createRefs({ load: (ids) => api.refs(ids), timers });
   const shown = signal(false);
@@ -68,6 +86,14 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   // In a narrow window a thread covers the channel (chat-tab.css, NARROW).
   const narrow = signal(false);
   const covered = () => !!open.value.thread && narrow.value;
+  // readTo is the last number of the open channel before what a filter hides of the new
+  // ones, which is not read. undefined: it hides none, or another channel is open.
+  const readTo = (channel = open.peek().channel) => {
+    if (!filter.peek() || idOf(channel) !== open.peek().channel) return undefined;
+    const counts = channelFeed.peek()?.view.peek().filter;
+    if (!counts) return list.peek().channels.find((entry) => entry.id === open.peek().channel)?.read_seq;
+    return counts.hidden_new > 0 && counts.hidden_new_from ? counts.hidden_new_from - 1 : undefined;
+  };
   // toTell is the next thing that is open, in view, and not told as read yet: the
   // channel, up to its newest post, and the thread beside it. A daemon that
   // keeps no such marks gives a channel no read_seq.
@@ -76,8 +102,9 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     const row = list.peek().channels.find((entry) => entry.id === channel);
     if (!shown.peek() || row?.read_seq === undefined) return null;
     const feed = channelFeed.peek();
+    const upTo = readTo() ?? Infinity;
     // Old posts that a hit opened are not everything up to the newest.
-    const seq = held.has(channel) || untracked(covered) || !feed || feed.view.peek().newer || feed.needsSync(versionNow()) ? 0 : feed.view.peek().channel?.last_seq || 0;
+    const seq = held.has(channel) || untracked(covered) || !feed || feed.view.peek().newer || feed.needsSync(versionNow()) ? 0 : Math.min(upTo, feed.view.peek().channel?.last_seq || 0);
     if (seq > Math.max(row.read_seq, told.get(channel) || 0)) return { of: channel, upTo: seq, what: { channel, seq } };
     const post = thread && threadFeed.peek()?.view.peek().posts.at(-1)?.id;
     return post && !held.has(thread) && told.get(thread) !== post ? { of: thread, upTo: post, what: { post } } : null;
@@ -122,6 +149,18 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   // takeRead puts a channel's row, as it is after reading, into the list.
   const takeRead = (row) => {
     list.value = { ...list.peek(), channels: list.peek().channels.map((entry) => (entry.id === row.id && row.last_seq >= entry.last_seq ? row : entry)) };
+    recount();
+  };
+  // recount asks again how much that is new a filter hides, when more or less of the
+  // channel is read than before: that raises no version.
+  let counted = { id: '', read: '' };
+  const recount = () => {
+    const row = list.peek().channels.find((entry) => entry.id === open.peek().channel);
+    if (!row) return;
+    const now = { id: row.id, read: JSON.stringify([row.read_seq, row.unread]) };
+    const feed = channelFeed.peek();
+    if (counted.id === now.id && counted.read !== now.read && feed?.view.peek().filter?.hidden_new > 0) void feed.reread();
+    counted = now;
   };
   // What fails is told again with the next tick.
   const tellRead = async () => {
@@ -167,6 +206,8 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
       const channels = along.peek() ? read : ownChannels(read);
       list.value = { phase: 'ready', error: null, channels, mutes, along: along.peek() };
       stale = false;
+      newAfter ??= channels.find((entry) => entry.id === idOf(open.peek().channel))?.read_seq ?? null;
+      recount();
       takeVersions(channels.map((channel) => [channel.id, channel.version]));
       if (shown.peek()) settle();
       noteLeft();
@@ -200,7 +241,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     if (shown.peek() && !channelFeed.peek()?.view.peek().channel?.version) fresh.value ??= { after: 0, upTo: 0 };
     open.value = { channel: id, thread };
     remember.set(id);
-    announce(chatLocation(id, thread), true);
+    announce(chatLocation(id, thread, filter.peek()), true);
     for (const feed of feeds()) if (feed.needsSync(versionNow())) void feed.sync(versionNow());
   };
   // settle opens a channel when none is, which corrects the address.
@@ -214,10 +255,18 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   // show opens a channel, and a thread beside it; or a page in their place. at is a
   // post to open it at, { post, seq }: in the thread, or else in the channel. item is what
   // a page of kept shows, and again reads that anew.
-  function show({ channel: named = '', thread = '', page: next = '', item = '', again = false, at = null }, { correction = false, silent = false } = {}) {
+  function show({ channel: named = '', thread = '', page: next = '', item = '', again = false, at = null, filter: asked = null }, { correction = false, silent = false } = {}) {
     const channel = idOf(named);
     const before = open.peek();
     const same = before.channel === channel && before.thread === thread && page.peek() === next;
+    if (same && channel && asked !== null && asked !== filter.peek()) { setFilter(asked, { silent }); return; }
+    if (same && thread && at) {
+      // The thread is open already: it goes to that answer.
+      threadFeed.peek()?.close();
+      batch(() => { focus.value = at; threadFeed.value = createFeed((part) => api.thread(thread, part), { at: at.seq }); });
+      void threadFeed.peek().sync(versionNow());
+      return;
+    }
     if (same && (!kept[next] || item === kept[next].item.peek())) {
       if (again) kept[next]?.open(item, true);
       return;
@@ -238,7 +287,12 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
         fresh.value = null;
         wasCovered = false;
         channelFeed.peek()?.close();
-        channelFeed.value = channel ? createFeed((part) => api.history(channel, part), { at: thread ? 0 : at?.seq }) : null;
+        // A post that a hit opened may not fit: then all is shown.
+        const remembered = closedIn.has(channel) && !(at && !thread) ? ONLY_OPEN : '';
+        filter.value = channel ? asked ?? remembered : '';
+        filtering.value = false;
+        newAfter = list.peek().channels.find((entry) => entry.id === channel)?.read_seq ?? null;
+        channelFeed.value = channel ? channelFeedOf(channel, filter.peek(), thread ? 0 : at?.seq) : null;
       }
       if (before.channel !== channel || before.thread !== thread) {
         told.delete(before.thread);
@@ -252,8 +306,25 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     });
     if (channel) remember.set(channel);
     for (const feed of feeds()) if (feed.needsSync()) void feed.sync(versionNow());
-    if (!silent) announce(chatLocation(channel || next, thread || item), correction);
+    if (!silent) announce(chatLocation(channel || next, thread || item, filter.peek()), correction);
+    else if (channel && filter.peek() !== (asked || '')) announce(chatLocation(channel, thread, filter.peek()), true);
     if (next === CHAT_WAITING) void loadList();
+  }
+
+  // setFilter shows other posts of the open channel. It is no step for Back.
+  function setFilter(item, { silent = false } = {}) {
+    const { channel, thread } = open.peek();
+    if (!channel || item === filter.peek()) return;
+    // Only what the operator does to that one switch is remembered, and not what a link has.
+    const hides = readFilter(item).open;
+    if (!silent && hides !== readFilter(filter.peek()).open) closedIn.set(channel, hides);
+    channelFeed.peek()?.close();
+    batch(() => {
+      filter.value = item;
+      channelFeed.value = channelFeedOf(channel, item);
+    });
+    void channelFeed.peek().sync(versionNow());
+    if (!silent) announce(chatLocation(channel, thread, item), true);
   }
 
   // tick asks for the list while nothing else brings news, and tries again
@@ -290,9 +361,20 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     // refresh fetches what the operator just changed, without waiting for the
     // live connection to tell.
     refresh: () => loadList(),
+    filter,
+    filtering,
+    setFilter,
+    readTo,
+    // showOwn shows what the operator just posted, which a filter could hide.
+    async showOwn(id, channel = open.peek().channel) {
+      const feed = channelFeed.peek();
+      if (!filter.peek() || !id || idOf(channel) !== open.peek().channel) return;
+      const { first } = await api.thread(id, {});
+      if (first && feed === channelFeed.peek()) feed.add(first);
+    },
     channelFeed,
     threadFeed,
-    location: computed(() => chatLocation(open.value.channel || page.value, open.value.thread || kept[page.value]?.item.value || '')),
+    location: computed(() => chatLocation(open.value.channel || page.value, open.value.thread || kept[page.value]?.item.value || '', filter.value)),
     search,
     threads,
     focus,
@@ -338,8 +420,8 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
         return;
       }
       if (CHAT_PAGES.includes(location?.selection)) show({ page: location.selection, item: kept[location.selection] ? location.item || '' : '' }, { silent: true });
-      else if (location?.selection) show({ channel: location.selection, thread: location.item || '' }, { silent: true });
-      else if (open.peek().channel) announce(chatLocation(open.peek().channel, open.peek().thread), true);
+      else if (location?.selection) show({ channel: location.selection, thread: location.item || '', filter: location.params?.filter ?? null }, { silent: true });
+      else if (open.peek().channel) announce(chatLocation(open.peek().channel, open.peek().thread, filter.peek()), true);
       else if (shown.peek()) settle();
     },
     // take shows a post as the daemon answered it, before the news of it comes.

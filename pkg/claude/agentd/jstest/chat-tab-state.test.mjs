@@ -300,7 +300,7 @@ test('the live connection comes back by itself, and stays away once stopped', as
   sockets[0].onopen();
   sockets[0].onmessage({ data: '{"type":"changed","channels":{"ch_1":4}}' });
   sockets[0].onmessage({ data: 'not json' });
-  assert.deepEqual(heard, [{ versions: { ch_1: 4 }, gone: [] }]);
+  assert.deepEqual(heard, [{ versions: { ch_1: 4 }, gone: [], tasks: [], allTasks: false }]);
   sockets[0].onclose();
   assert.equal(live.isOpen(), false);
   timers.fire();

@@ -84,14 +84,17 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
     wakes: (post) => api.wakes(post),
     mailboxes: (agent) => api.mailboxes(agent),
     async send({ files = [], ...draft }) {
+      // Another channel can be open once the files are there.
+      const readTo = state.readTo?.(draft.channel);
       // A pasted file has its name in the list only.
       const token = files.length ? await upload(files.map(({ file, name }) => (file.name === name ? file : new File([file], name, { type: file.type })))) : '';
       if (files.length && !token) throw new Error('The files could not be uploaded.');
-      const answer = await api.post({ ...draft, token }).catch((error) => {
+      const answer = await api.post({ ...draft, token, readTo: state.readTo?.(draft.channel) ?? readTo }).catch((error) => {
         // Without an answer of the daemon's own nobody knows whether it has it.
         throw Object.assign(error, { unsure: !error.status || error.status >= 500 });
       });
       said(answer);
+      if (!draft.thread) void state.showOwn?.(answer.id, draft.channel).catch(() => {});
       void state.refresh();
       return answer;
     },
@@ -99,14 +102,14 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
       // A refusal means too that something changed.
       try { return await api.pick(what); } finally { void state.refresh(); }
     },
-    setMute,
-    mute: true,
-    mutes: () => state.list.peek().mutes,
-    unmute: (target) => orToast(() => setMute(target, null)),
     async react(id, emoji, on) {
       // A refusal means too that something changed.
       try { state.take(await api.react(id, emoji, on)); } finally { void state.refresh(); }
     },
+    setMute,
+    mute: true,
+    mutes: () => state.list.peek().mutes,
+    unmute: (target) => orToast(() => setMute(target, null)),
     async edit(post, body) {
       const answer = await api.edit(post.id, body);
       said(answer);
