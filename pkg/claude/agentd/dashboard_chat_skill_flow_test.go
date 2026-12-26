@@ -63,5 +63,9 @@ func TestDashboardChatSkillInstall(t *testing.T) {
 
 	rows, err := db.ListAuditLog(db.AuditLogFilter{Verb: "chat.skill.install"})
 	require.NoError(t, err)
-	assert.Len(t, rows, 2)
+	var codes []int
+	for _, row := range rows {
+		codes = append(codes, row.Status)
+	}
+	assert.Equal(t, []int{200, 200, 404}, codes, "newest first; the agent's attempt is there too")
 }

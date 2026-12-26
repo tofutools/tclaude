@@ -58,12 +58,12 @@ test('a number that the daemon takes for the default is an empty field', async (
 
 test('the agents’ skill: its state, and the button that installs it', async (t) => {
   const harness = await createPreactHarness(t);
-  const { ChatSkillStatus, ChatSkillButton, chatSkill } = await harness.importDashboardModule('js/config-chat-skill.js');
+  const { ChatSkillTitle, ChatSkillStatus, ChatSkillButton, chatSkill } = await harness.importDashboardModule('js/config-chat-skill.js');
   const calls = [];
   let answer = { state: 'missing' };
   let ok = true;
   const fetchImpl = async (url, init) => { calls.push(`${init.method} ${url}`); return { ok, status: ok ? 200 : 500, json: async () => answer }; };
-  const mounted = await harness.mount(harness.html`<div><${ChatSkillStatus} open=${true} fetchImpl=${fetchImpl} /><${ChatSkillButton} fetchImpl=${fetchImpl} /></div>`);
+  const mounted = await harness.mount(harness.html`<div><${ChatSkillTitle} /><${ChatSkillStatus} open=${true} fetchImpl=${fetchImpl} /><${ChatSkillButton} fetchImpl=${fetchImpl} /></div>`);
   t.after(() => mounted.unmount());
   const settle = () => harness.act(async () => { for (let i = 0; i < 5; i += 1) await Promise.resolve(); });
   const text = () => mounted.container.textContent;

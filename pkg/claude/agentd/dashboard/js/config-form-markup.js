@@ -16,7 +16,7 @@ import { ExternalStewardManager } from './config-external-stewards.js';
 import { RelaunchPolicyTable } from './relaunch-policy-table.js';
 import { RemoteAdminPanel } from './remote-admin.js';
 import { ServicePanel } from './config-service.js';
-import { ChatSkillButton, ChatSkillStatus } from './config-chat-skill.js';
+import { ChatSkillButton, ChatSkillStatus, ChatSkillTitle } from './config-chat-skill.js';
 import { LauncherPanel } from './config-launcher.js';
 import { UpdatesPart, afterRender } from './config-installation.js';
 import { BackupSettings } from './backup-settings.js';
@@ -1247,7 +1247,7 @@ export function ConfigFormMarkup({ lists = {}, onListChange = () => {}, onFormEv
           more="Off by default. It needs no restart: the tab comes and goes a moment after you save. New agents of a group are told of the chat when they start, and those already running after their next compaction. Turning it off hides the chat and keeps what was written.">
           <${Toggle} id="cfg-feature-chat" />
         </${Setting}>
-        <${Setting} title="Agents’ skill" summary=${html`<${ChatSkillStatus} open=${shown === 'chat'} />`}>
+        <${Setting} title=${html`<${ChatSkillTitle} />`} summary=${html`<${ChatSkillStatus} open=${shown === 'chat'} />`}>
           <${ChatSkillButton} />
         </${Setting}>
       </${Group}>

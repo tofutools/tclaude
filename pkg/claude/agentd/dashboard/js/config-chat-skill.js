@@ -48,7 +48,13 @@ export async function installChatSkill(fetchImpl) {
   }
 }
 
-// ChatSkillStatus is the row's text: the state, what it means, and after an install where
+// ChatSkillTitle is the row's title, with the state beside it.
+export function ChatSkillTitle() {
+  const now = elsewhere() ? null : STATES[chatSkill.value.state];
+  return html`Agents’ skill ${!!now && html`<span class="ui-tag cfg-inst-state" data-state=${now.tag} id="cfg-chat-skill-state">${now.label}</span>`}`;
+}
+
+// ChatSkillStatus is the row's text: what the state means, and after an install where
 // the skill is, or why not. open says that the section is in view, which reads the state.
 export function ChatSkillStatus({ open, fetchImpl }) {
   const away = elsewhere();
@@ -56,9 +62,8 @@ export function ChatSkillStatus({ open, fetchImpl }) {
   const { state, paths, error, busy } = chatSkill.value;
   const now = STATES[state];
   return html`<div id="cfg-chat-skill-status">
-    ${!away && !!now && html`<span class="ui-tag cfg-inst-state" data-state=${now.tag} id="cfg-chat-skill-state">${now.label}</span> `}
     ${now && !away ? now.text : 'Agents learn the chat from a skill of theirs.'}${' '}
-    It can be installed before the chat is on. In a terminal: <code class="cfg-chat-skill-command">${CHAT_SKILL_COMMAND}</code>
+    ${state !== 'installed' && 'It can be installed before the chat is on. '}In a terminal: <code class="cfg-chat-skill-command">${CHAT_SKILL_COMMAND}</code>
     <div role="status">
       ${busy && 'Installing…'}
       ${paths.length > 0 && html`Installed in ${paths.map((path, i) => html`${i > 0 && ', '}<code key=${path}>${path}</code>`)}.`}
