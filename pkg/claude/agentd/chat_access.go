@@ -51,7 +51,7 @@ func chatRoute(fn func(http.ResponseWriter, *http.Request, chatCaller)) http.Han
 	return func(w http.ResponseWriter, r *http.Request) {
 		if cfg, _ := config.Load(); !cfg.ChatEnabled() {
 			writeError(w, http.StatusNotFound, "feature_disabled",
-				"the chat is off; features.chat turns it on in ~/.tclaude/data/config.json")
+				"the chat is off; the operator turns it on in the dashboard under Config → Chat (features.chat)")
 			return
 		}
 		if requestFromPeerNode(r) {

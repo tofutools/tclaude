@@ -23,6 +23,11 @@ same one.
 - **What you write in your own terminal is not in the chat.** An answer counts
   only when you send it with one of the commands below.
 
+**If a command says that the chat is off**, the operator has not switched it on. That
+is their choice, and not an error of yours: do not try again, and leave the rest of this
+skill aside. `tclaude agent message <agent>`, `tclaude agent reply` and
+`tclaude agent inbox` work as always.
+
 ## Look here first
 
 ```bash

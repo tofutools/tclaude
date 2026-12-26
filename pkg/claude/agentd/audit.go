@@ -290,6 +290,7 @@ var auditRoutes = []auditRoute{
 	// The chat (docs/chat.md): the channel, never a post's text. What was read
 	// (chat/read) is left out, like all reading.
 	{method: http.MethodPost, segs: []string{"chat", "posts"}, verb: "chat.post"},
+	{method: http.MethodPost, segs: []string{"chat", "skill"}, verb: "chat.skill.install"},
 	{method: http.MethodPatch, segs: []string{"chat", "posts"}, verb: "chat.post.edit"},
 	{method: http.MethodDelete, segs: []string{"chat", "posts"}, verb: "chat.post.delete"},
 	{method: http.MethodPatch, segs: []string{"chat", "threads"}, verb: "chat.thread.state"},

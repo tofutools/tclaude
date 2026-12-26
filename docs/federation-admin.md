@@ -258,7 +258,7 @@ fails, or (under `manual`) finds one.
 **Post-update setup.** With `post_update_setup.enabled`, the new daemon runs
 the NEW binary's `tclaude setup --yes` after a successful update that
 restarted it. You can add flags from an allowlist (`install-all`,
-`install-agent-skills`, `install-default-agent-permissions`,
+`install-agent-skills`, `install-chat-skills`, `install-default-agent-permissions`,
 `install-utility-skills`, `install-sandbox-hardening`, `install-proxy-skills`,
 `install-resume-threshold-override`, `all-harnesses`, `absolute-paths`) and
 `--harness <name>`; there is never free text. The job's `post_setup` records

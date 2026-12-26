@@ -44,6 +44,7 @@ export const TCLAUDE_DRIVEN = Object.freeze(['release', 'go_install', 'source_ch
 // The `tclaude setup` flags a post-update setup may pass (config.SetupFlags).
 export const SETUP_FLAGS = Object.freeze([
   { flag: 'install-agent-skills', label: 'Install agent skills' },
+  { flag: 'install-chat-skills', label: 'Chat skill, also while the chat is off' },
   { flag: 'install-default-agent-permissions', label: 'Default agent permissions' },
   { flag: 'install-utility-skills', label: 'Utility skills' },
   { flag: 'install-sandbox-hardening', label: 'Sandbox hardening' },

@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"bytes"
 	"embed"
 	"errors"
 	"fmt"
@@ -49,8 +50,8 @@ var bundledSkills = []string{
 	"tclaude-fleet",
 }
 
-// chatSkills are useful only while the chat is on (features.chat), so setup
-// installs them only then.
+// chatSkills are useful only while the chat is on (features.chat), so
+// --install-agent-skills adds them only then, and --install-chat-skills always.
 var chatSkills = []string{"agent-chat"}
 
 // bundledProxySkills are useful only when the operator has configured the
@@ -117,22 +118,90 @@ func ChatSkillHint() string {
 	if _, err := os.Stat(filepath.Join(root, chatSkills[0], "SKILL.md")); !errors.Is(err, fs.ErrNotExist) {
 		return ""
 	}
-	return "the chat is on, but agents lack its skill: run `tclaude setup --install-agent-skills`"
+	return "the chat is on, but agents lack its skill: run `tclaude setup --install-chat-skills`"
 }
 
-// InstallChatSkills writes the chat's skill into ~/.claude/skills/<name>/.
-func InstallChatSkills(force bool) ([]InstalledSkill, error) {
-	root, err := skillroots.Claude()
+// InstallChatSkills writes the chat's skill into every harness's user-scope skill
+// directory, over what is there, whether the chat is on or off.
+func InstallChatSkills() ([]InstalledSkill, error) {
+	roots, err := skillroots.All()
 	if err != nil {
 		return nil, err
 	}
-	return installSkillsInRoot(root, force, chatSkills)
+	var installed []InstalledSkill
+	for _, root := range roots {
+		got, err := installSkillsInRoot(root, true, chatSkills)
+		installed = append(installed, got...)
+		if err != nil {
+			return installed, err
+		}
+	}
+	return installed, nil
 }
 
-// InstallCodexChatSkills writes the chat's skill into Codex's user-scope skill
-// directories.
-func InstallCodexChatSkills(force bool) ([]InstalledSkill, error) {
-	return installCodexSkills(force, chatSkills)
+// What ChatSkillState finds.
+const (
+	ChatSkillInstalled = "installed" // every directory has the one of this tclaude
+	ChatSkillMissing   = "missing"   // no directory has any
+	ChatSkillOutdated  = "outdated"  // another version, or not in every directory
+)
+
+// ChatSkillState says whether the harnesses have the chat's skill of this tclaude.
+func ChatSkillState() (string, error) {
+	roots, err := skillroots.All()
+	if err != nil {
+		return "", err
+	}
+	found, current := false, true
+	for _, root := range roots {
+		for _, name := range chatSkills {
+			there, same, err := skillTreeState(name, filepath.Join(root, name))
+			if err != nil {
+				return "", err
+			}
+			found = found || there
+			current = current && same
+		}
+	}
+	switch {
+	case !found:
+		return ChatSkillMissing, nil
+	case !current:
+		return ChatSkillOutdated, nil
+	}
+	return ChatSkillInstalled, nil
+}
+
+// skillTreeState compares what is at dst with the bundled skill: whether any file of it
+// is there, and whether all are, as they are bundled.
+func skillTreeState(name, dst string) (there, same bool, err error) {
+	root := "skills/" + name
+	same = true
+	err = fs.WalkDir(skillsFS, root, func(p string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil || d.IsDir() {
+			return walkErr
+		}
+		want, err := fs.ReadFile(skillsFS, p)
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(root, p)
+		if err != nil {
+			return err
+		}
+		got, err := os.ReadFile(filepath.Join(dst, rel))
+		if errors.Is(err, fs.ErrNotExist) {
+			same = false
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		there = true
+		same = same && bytes.Equal(got, want)
+		return nil
+	})
+	return there, same, err
 }
 
 // InstallProxySkills writes the selected optional proxy skills into
