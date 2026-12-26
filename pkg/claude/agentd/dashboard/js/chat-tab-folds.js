@@ -108,6 +108,14 @@ const openRun = (posts, on) => {
   opened.value = next;
 };
 
+// openRunFor opens the run that a post is in, if any, and answers what folds it again.
+export function openRunFor(id) {
+  if (!id || opened.peek().has(id)) return undefined;
+  const set = (on) => { const next = new Set(opened.peek()); if (on) next.add(id); else next.delete(id); opened.value = next; };
+  set(true);
+  return () => set(false);
+}
+
 // DoneRun is the line of a run. New answers in it are not hidden.
 export function DoneRun({ posts, open, news }) {
   const its = posts.map((post) => news?.[post.id]).filter(Boolean);

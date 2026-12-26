@@ -242,6 +242,16 @@ const FOLLOWS_MS = 5 * 60 * 1000;
 
 const isNotice = (post) => !!post.source && !post.mentions?.length && !post.state;
 
+// withOpen puts the post of the open thread among those of its channel when a filter keeps it
+// out, at its place. Not where older or newer posts are still to be loaded in between: it
+// would look as if there were none.
+export function withOpen(posts, open, { older = false, newer = false } = {}) {
+  if (!open?.seq || posts.some(({ id }) => id === open.id)) return posts;
+  if ((older && !(open.seq > posts[0]?.seq)) || (newer && !(open.seq < posts.at(-1)?.seq))) return posts;
+  const at = posts.findIndex(({ seq }) => seq > open.seq);
+  return at < 0 ? [...posts, open] : [...posts.slice(0, at), open, ...posts.slice(at)];
+}
+
 // timeline is what a channel or a thread shows, in order: a line per day,
 // posts, and runs of automatic notices folded into one line. A notice that
 // names somebody or has a thread is not folded away. The day of `since` gets no

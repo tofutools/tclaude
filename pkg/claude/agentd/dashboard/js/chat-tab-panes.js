@@ -79,7 +79,7 @@ function Bottom({ channel, thread = '', placeholder, writing, endRef, snapshot =
 
 // focus is the post that a hit opened. via is the page that the channel was opened from, if
 // any, and onResults goes back there.
-export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, openThread, onThread, onBack, via = '', onResults, onThreads = null, onRetry, onManage = null, writing, online, here, filter = null }) {
+export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, openThread, openPost = null, onThread, onBack, via = '', onResults, onThreads = null, onRetry, onManage = null, writing, online, here, filter = null }) {
   const end = useRef(null);
   const counts = feed.view.value.filter;
   return html`<section class="chat-pane chat-channel-pane" aria-label=${channel ? `Channel ${channel.name}` : 'Channel'}>
@@ -100,7 +100,7 @@ export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, open
     ${channel?.description && html`<p class="chat-description">${channel.description}</p>`}
     ${filter && (filter.open || rowStays(filter.item)) && html`<${FilterRow} item=${filter.item} channel=${channel} people=${filter.people} counts=${counts} focusNow=${filter.focusNow} onFilter=${filter.onFilter} />`}
     <${FeedState} feed=${feed} label="Posts" onRetry=${onRetry} />
-    ${feed.view.value.phase === 'ready' && html`<${PostList} feed=${feed} fresh=${fresh} focus=${focus} here=${here} news=${channel?.unread?.threads} label=${`Posts in ${channel?.name || 'the channel'}`} openThread=${openThread} onThread=${onThread}
+    ${feed.view.value.phase === 'ready' && html`<${PostList} feed=${feed} fresh=${fresh} focus=${focus} here=${here} news=${channel?.unread?.threads} label=${`Posts in ${channel?.name || 'the channel'}`} openThread=${openThread} openPost=${openPost} onThread=${onThread}
       writing=${canWrite(channel) ? writing : null} endRef=${end}
       empty=${html`<p class="ui-empty chat-none">${filter?.item ? 'No post fits the filter.' : 'Nothing here yet.'}</p>`} />
       <${Bottom} channel=${channel} placeholder=${`Message ${isDirect(channel) ? '' : '# '}${channel?.name || ''}`} writing=${writing} endRef=${end} snapshot=${snapshot} />`}
