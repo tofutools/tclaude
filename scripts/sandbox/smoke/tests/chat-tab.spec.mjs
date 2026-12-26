@@ -1496,8 +1496,25 @@ test.describe('the Chat section of the Config page', () => {
     const staysClosed = async () => { await page.waitForTimeout(600); await expect(thread).toHaveCount(0); };
     await set(true);
     await expect(page.locator('.chat-tab')).toHaveAttribute('data-click-opens', 'on', { timeout: 15000 });
+    const marked = () => page.evaluate(() => getSelection().toString().trim());
+    // The first click of a double-click opens it, and the second does nothing.
     await text.dblclick({ position: { x: 12, y: 8 } });
-    expect(await page.evaluate(() => getSelection().toString().trim())).not.toBe('');
+    await expect(thread).toBeVisible();
+    expect(await marked()).toBe('');
+    // In the post whose thread is open a double-click marks a word.
+    await text.dblclick({ position: { x: 12, y: 8 } });
+    expect(await marked()).not.toBe('');
+    await expect(thread).toBeVisible();
+    await page.evaluate(() => getSelection().removeAllRanges());
+    await thread.locator('.chat-close').click();
+    await expect(thread).toHaveCount(0);
+    // Marking by dragging opens nothing.
+    const box = await text.boundingBox();
+    await page.mouse.move(box.x + 12, box.y + 8);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 90, box.y + 8, { steps: 5 });
+    await page.mouse.up();
+    expect(await marked()).not.toBe('');
     await staysClosed();
     // This press takes the mark away, and only the next one opens.
     await text.click({ position: { x: 12, y: 8 } });
