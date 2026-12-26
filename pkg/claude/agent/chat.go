@@ -43,7 +43,8 @@ func chatCmd() *cobra.Command {
 			"  tclaude agent chat post dm:operator \"text\"       a direct message, or dm:<agent>\n" +
 			"  tclaude agent chat history dm:operator         read them\n\n" +
 			"  tclaude agent chat post ch:mobile-ui \"text\" --attach shot.png   post a file with it, or without a text\n" +
-			"  tclaude agent chat files po_…                  save a post's files and print where they are\n\n" +
+			"  tclaude agent chat files po_…                  save a post's files and print where they are\n" +
+			"  tclaude agent chat react po_… eyes             put an emoji on a post, which wakes nobody\n\n" +
 			"A channel is ch:<name> in a group of yours, ch:<group>/<name> in any, or its id (ch_…). ch:<group>/main is a " +
 			"group's main channel. A name that fits several channels is refused, with the full addresses to choose from. " +
 			"'#name' works too, but only in quotes: a shell drops an unquoted # and the rest of the line.\n\n" +
@@ -57,7 +58,8 @@ func chatCmd() *cobra.Command {
 		SubCmds: []*cobra.Command{chatChannelsCmd(), chatHistoryCmd(), chatThreadCmd(), chatThreadsCmd(), chatUnreadCmd(), chatSearchCmd(), inboxStatusCmd(), chatWaitingCmd(),
 			chatDoneCmd("done", "Mark a thread done", true), chatDoneCmd("reopen", "Open a thread again", false),
 			chatPostCmd(), chatReplyCmd(), chatReadCmd(), chatFollowCmd("unfollow", "Not be told of a thread's answers any more", false), chatFollowCmd("follow", "Be told of a thread's answers again", true),
-			chatPostEditCmd(), chatPostDeleteCmd(), chatFilesCmd()},
+			chatMuteCmd(), chatUnmuteCmd(), chatMutedCmd(),
+			chatPostEditCmd(), chatPostDeleteCmd(), chatReactCmd(), chatFilesCmd()},
 	}.ToCobra()
 }
 
@@ -146,6 +148,8 @@ type chatPost struct {
 	// Choices are on a question that gives options, Pick on an answer that picks.
 	Choices *chatChoices `json:"choices,omitempty"`
 	Pick    *chatPick    `json:"pick,omitempty"`
+	// Reactions are in the order in which each emoji came first.
+	Reactions []chatReaction `json:"reactions,omitempty"`
 	// inThread: say which thread it is in.
 	inThread bool
 }
@@ -779,4 +783,5 @@ func printChatPost(stdout io.Writer, p chatPost) {
 	for _, f := range p.Files {
 		fmt.Fprintln(stdout, f)
 	}
+	printReactions(stdout, p.Reactions)
 }

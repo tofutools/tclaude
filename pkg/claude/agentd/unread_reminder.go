@@ -227,15 +227,17 @@ func sendUnreadReminder(conv string, sess *db.SessionRow, list []*db.AgentMessag
 			slog.Warn("unread-reminder: the notice's time could not be stored", "error", err, "conv", conv)
 		}
 	}
+	text, told := withReactionNews(conv, unreadReminderText(list))
 	// A number of its own: a harness that keeps the ids of what it was sent would
 	// take the message's own for a repeat.
-	if !sendNudgeBracket(conv, &db.AgentMessage{ID: -now.UnixNano(), ToConv: conv, ToAgent: list[0].ToAgent}, unreadReminderText(list)) {
+	if !sendNudgeBracket(conv, &db.AgentMessage{ID: -now.UnixNano(), ToConv: conv, ToAgent: list[0].ToAgent}, text) {
 		if gap {
 			_ = db.RestoreAgentNotice(conv, newest, last)
 		}
 		slog.Warn("unread-reminder: not sent", "tmux", sess.TmuxSession, "conv", conv)
 		return false
 	}
+	told()
 	return true
 }
 

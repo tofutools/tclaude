@@ -44,12 +44,18 @@ var chatRoutes = []struct {
 	{"POST /v1/chat/posts", handleChatPost},
 	{"PATCH /v1/chat/posts", handleChatPostEdit},
 	{"DELETE /v1/chat/posts", handleChatPostDelete},
+	{"POST /v1/chat/reactions", handleChatReactionAdd},
+	{"DELETE /v1/chat/reactions", handleChatReactionRemove},
+	{"GET /v1/chat/emojis", handleChatEmojis},
 	{"GET /v1/chat/posts/{post}/files", handleChatFiles},
 	{"GET /v1/chat/posts/{post}/files/{file}", handleChatFile},
 	{"GET /v1/chat/threads", handleChatThread},
 	{"PATCH /v1/chat/threads", handleChatThreadState},
 	{"GET /v1/chat/waiting", handleChatWaiting},
 	{"POST /v1/chat/read", handleChatRead},
+	{"GET /v1/chat/mutes", handleChatMutes},
+	{"POST /v1/chat/mutes", handleChatMute},
+	{"DELETE /v1/chat/mutes", handleChatUnmute},
 	{"GET /v1/chat/unread", handleChatUnread},
 	{"POST /v1/chat/wakes", handleChatWakes},
 	{"GET /v1/chat/mailboxes", handleChatMailboxes},
@@ -97,6 +103,8 @@ type chatChannelJSON struct {
 	// ReadSeq and Unread are in the operator's lists and pages.
 	ReadSeq *int64          `json:"read_seq,omitempty"`
 	Unread  *chatUnreadJSON `json:"unread,omitempty"`
+	// Mute is there while the operator has the whole channel muted.
+	Mute *chatMuteJSON `json:"mute,omitempty"`
 }
 
 func chatChannelView(c *db.ChatChannel, by chatCaller) chatChannelJSON {
@@ -166,6 +174,8 @@ type chatPostJSON struct {
 	// Choices are on a question that gives options, Pick on an answer that picks.
 	Choices *chatChoicesJSON `json:"choices,omitempty"`
 	Pick    *chatPickJSON    `json:"pick,omitempty"`
+	// Reactions are in the order in which each emoji came first.
+	Reactions []chatReactionJSON `json:"reactions,omitempty"`
 	// State is the thread's that starts at this post, when it has one.
 	State *chatThreadJSON `json:"state,omitempty"`
 }
@@ -207,12 +217,16 @@ func chatPostViews(by chatCaller, posts []*db.ChatPost) ([]chatPostJSON, error) 
 	if err != nil {
 		return nil, err
 	}
+	reactions, err := db.ChatReactionsOf(posts)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]chatPostJSON, 0, len(posts))
 	for _, p := range posts {
 		view := chatPostJSON{ID: p.ID, ChannelID: p.ChannelID, Seq: p.Seq, Thread: p.RootID, Author: p.Author, AuthorName: p.AuthorName,
 			Body: p.Body, Source: p.Source, CreatedAt: rfc3339(p.CreatedAt), EditedAt: rfc3339(p.EditedAt),
 			DeletedAt: rfc3339(p.DeletedAt), Version: p.Version, Mentions: chatMentionViews(mentions[p.ID]),
-			Files: chatFileViews(files[p.ID]), Channels: links[p.ID]}
+			Files: chatFileViews(files[p.ID]), Channels: links[p.ID], Reactions: chatReactionViews(reactions[p.ID])}
 		view.AuthorName = chatShownAuthor(p)
 		view.Title, view.Earlier, view.Cut = p.Title, p.Mail.Earlier, p.Mail.Cut
 		for _, id := range p.Mail.AlsoTo {
@@ -251,6 +265,8 @@ func writeChatError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusConflict, "away", err.Error())
 	case errors.Is(err, db.ErrChatReadOnly):
 		writeError(w, http.StatusConflict, "read_only", err.Error())
+	case errors.Is(err, db.ErrChatReactionLimit):
+		writeError(w, http.StatusConflict, "reaction_limit", err.Error())
 	case errors.Is(err, db.ErrChatNameTaken):
 		writeError(w, http.StatusConflict, "exists", err.Error())
 	case errors.Is(err, db.ErrChatNotAsked):
@@ -393,7 +409,14 @@ func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	if r.URL.Query().Get("unread") == "1" {
 		out = slices.DeleteFunc(out, func(c chatChannelJSON) bool { return c.Unread == nil })
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"channels": out})
+	answer := map[string]any{"channels": out}
+	if by.operator() {
+		if err := addChatMutes(answer); err != nil {
+			writeChatError(w, err)
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, answer)
 }
 
 func handleChatChannelCreate(w http.ResponseWriter, r *http.Request, by chatCaller) {

@@ -694,8 +694,10 @@ func DeleteChatPost(id, by string) (*ChatPost, error) {
 		if err := setChatLinksTx(tx, p.ID, nil); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(`DELETE FROM chat_post_files WHERE post_id = ?`, id); err != nil {
-			return err
+		for _, table := range []string{"chat_post_files", "chat_reactions"} {
+			if _, err := tx.Exec(`DELETE FROM `+table+` WHERE post_id = ?`, id); err != nil {
+				return err
+			}
 		}
 		if p.Asks != "" || p.Pick != nil {
 			if err := chatChoicesChangedTx(tx, p.Thread(), version); err != nil {

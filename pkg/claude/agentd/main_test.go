@@ -53,7 +53,8 @@ func TestMain(m *testing.M) {
 	}
 	if os.Getenv(harnessStandInEnv) != "" {
 		// A harness-named stand-in process (liveClaudeProcess): live until
-		// the test closes stdin, or dies with it.
+		// the test closes stdin, or dies with it. The line says that it is up.
+		fmt.Println(harnessStandInUp)
 		_, _ = io.Copy(io.Discard, os.Stdin)
 		os.Exit(0)
 	}

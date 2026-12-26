@@ -177,9 +177,10 @@ func TestChat_OffIsNoChat(t *testing.T) {
 	require.NoError(t, config.Save(&config.Config{}))
 	for _, who := range []string{"", chatAnn} {
 		for _, r := range [][2]string{{http.MethodGet, "/v1/chat/channels"}, {http.MethodPost, "/v1/chat/channels"},
-			{http.MethodPatch, "/v1/chat/channels"}, {http.MethodGet, "/v1/chat/history"}, {http.MethodPost, "/v1/chat/posts"}, {http.MethodPost, "/v1/chat/read"}, {http.MethodGet, "/v1/chat/unread"}, {http.MethodPost, "/v1/chat/wakes"}, {http.MethodGet, "/v1/chat/mailboxes"}, {http.MethodGet, "/v1/chat/search"},
+			{http.MethodPatch, "/v1/chat/channels"}, {http.MethodGet, "/v1/chat/history"}, {http.MethodPost, "/v1/chat/posts"}, {http.MethodPost, "/v1/chat/read"}, {http.MethodGet, "/v1/chat/unread"}, {http.MethodGet, "/v1/chat/mutes"}, {http.MethodPost, "/v1/chat/mutes"}, {http.MethodDelete, "/v1/chat/mutes"}, {http.MethodPost, "/v1/chat/wakes"}, {http.MethodGet, "/v1/chat/mailboxes"}, {http.MethodGet, "/v1/chat/search"},
 			{http.MethodPatch, "/v1/chat/posts"}, {http.MethodDelete, "/v1/chat/posts"}, {http.MethodGet, "/v1/chat/threads"},
 			{http.MethodPatch, "/v1/chat/threads"}, {http.MethodGet, "/v1/chat/waiting"},
+			{http.MethodPost, "/v1/chat/reactions"}, {http.MethodDelete, "/v1/chat/reactions"}, {http.MethodGet, "/v1/chat/emojis"},
 			{http.MethodGet, "/v1/chat/members"}, {http.MethodPost, "/v1/chat/members"}, {http.MethodDelete, "/v1/chat/members"}} {
 			rec := h.call(who, r[0], r[1], nil)
 			assert.Equal(t, http.StatusNotFound, rec.Code, r)

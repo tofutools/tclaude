@@ -27,3 +27,23 @@ func TestParseWhen(t *testing.T) {
 		}
 	}
 }
+
+func TestParseUntil(t *testing.T) {
+	zone := time.FixedZone("somewhere", 2*3600)
+	now := time.Date(2026, 12, 31, 13, 30, 0, 0, zone)
+	for in, want := range map[string]time.Time{
+		"14:00":            time.Date(2026, 12, 31, 14, 0, 0, 0, zone),
+		"08:00":            time.Date(2027, 1, 1, 8, 0, 0, 0, zone),
+		"tomorrow":         time.Date(2027, 1, 1, 8, 0, 0, 0, zone),
+		"2027-02-01T09:00": time.Date(2027, 2, 1, 9, 0, 0, 0, zone),
+	} {
+		if got, err := parseUntil(in, now); err != nil || !got.Equal(want) {
+			t.Errorf("%s: %v %v, want %v", in, got, err, want)
+		}
+	}
+	for _, in := range []string{"", "2026-12-30", "4h", "soon"} {
+		if got, err := parseUntil(in, now); err == nil {
+			t.Errorf("%q: %v, want an error", in, got)
+		}
+	}
+}
