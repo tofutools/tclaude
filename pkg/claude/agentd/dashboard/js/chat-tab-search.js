@@ -10,7 +10,7 @@ import htm from 'htm';
 import { signal } from '@preact/signals';
 import { AsyncLoadState } from './async-load-state.js';
 import { Avatar } from './chat-tab-posts.js';
-import { authorName, cardFor, cardForChannel, chatLocation, clockTime, dayLabel, directAddress, isDirect, OPERATOR } from './chat-tab-model.js';
+import { authorName, cardFor, cardForChannel, chatLocation, clockTime, dayLabel, directAddress, isDirect, OPERATOR, placeOf } from './chat-tab-model.js';
 import { ChannelNames } from './chat-tab-names.js';
 import { toPath } from './nav-history-core.js';
 import { Button, Check, Input, Select } from './ui-components.js';
@@ -122,7 +122,7 @@ const NOT_IN = { direct: 'between two agents, you are not in it', private: 'priv
 
 export const nameOf = (channel) => (isDirect(channel) ? channel.name : `${channel.private ? '🔒' : '#'} ${channel.name}`);
 const factsOf = (channel) => [
-  isDirect(channel) ? 'direct message' : channel.group && channel.group !== channel.name && channel.group,
+  isDirect(channel) ? 'direct message' : placeOf(channel),
   NOT_IN[channel.along],
   channel.group_deleted ? 'its group is deleted' : channel.archived_at ? 'archived' : channel.read_only && 'its group is archived',
 ].filter(Boolean).join(' · ');
@@ -170,7 +170,7 @@ const options = (list, chosen, none) => html`<option value="">${none}</option>${
 
 // PlaceSelect chooses one of the channels, or all.
 export function PlaceSelect({ name, value, channels, onChange }) {
-  const places = channels.map((channel) => ({ id: channel.id, name: isDirect(channel) ? channel.name : `${channel.group === channel.name ? '' : `${channel.group} / `}${channel.name}` })).sort(byName);
+  const places = channels.map((channel) => ({ id: channel.id, name: isDirect(channel) || !placeOf(channel) ? channel.name : `${placeOf(channel)} / ${channel.name}` })).sort(byName);
   return html`<${Select} size="sm" name=${name} value=${value} onChange=${(event) => onChange(event.currentTarget.value)}>${options(places, value, 'Everywhere')}<//>`;
 }
 

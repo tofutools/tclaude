@@ -15,9 +15,10 @@ const OwnersContext = createContext({ group: '', name: '', ids: [], admins: [] }
 // Owners tells the names in it who owns channel's group, and who its admins are.
 export function Owners({ snapshot, channel, children }) {
   const group = channel && !isDirect(channel) ? channel.group || '' : '';
-  const name = group ? channel.name : '';
+  const place = group || (channel?.no_group && !isDirect(channel));
+  const name = place ? channel.name : '';
   const ids = group ? groupMembers(snapshot, group).filter((member) => member.owner && member.agent_id).map((member) => member.agent_id).sort() : [];
-  const admins = group ? [...(channel.admins || [])].sort() : [];
+  const admins = place ? [...(channel.admins || [])].sort() : [];
   // The same value while nobody was made one: the rows are not drawn with each snapshot.
   const value = useMemo(() => ({ group, name, ids, admins }), [group, name, ids.join(' '), admins.join(' ')]);
   return html`<${OwnersContext.Provider} value=${value}>${children}<//>`;

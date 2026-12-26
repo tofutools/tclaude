@@ -59,11 +59,11 @@ export function threadStatus(thread) {
 
 // channelTree lists the channels by group: its main channel, and the others
 // under it by name. A channel whose group's main one is missing still shows.
-// Direct messages belong to no group and are not in this list.
+// Direct messages, and channels in no group (freeChannels), are not in this list.
 export function channelTree(channels = []) {
   const groups = new Map();
   for (const channel of channels) {
-    if (channel.kind === 'direct') continue;
+    if (channel.kind === 'direct' || channel.no_group) continue;
     const key = channel.group || '';
     if (!groups.has(key)) groups.set(key, { group: key, main: null, topics: [] });
     const entry = groups.get(key);
@@ -127,7 +127,7 @@ export function directChannels(channels = []) {
 // is ownChannels.
 export const ownChannels = (channels = []) => channels.filter((channel) => !channel.along);
 export function alongChannels(channels = []) {
-  const byPlace = (a, b) => `${a.group}/${a.name}`.localeCompare(`${b.group}/${b.name}`, undefined, { sensitivity: 'base', numeric: true });
+  const byPlace = (a, b) => byName(`${a.group || ''}/${a.name}`, `${b.group || ''}/${b.name}`);
   const of = (along) => channels.filter((channel) => channel.along === along);
   return { direct: of('direct'), private: of('private').sort(byPlace), left: of('left').sort(byPlace) };
 }
@@ -160,12 +160,11 @@ export function jumpIndex({ channels = [], agents = [], groups = [], gone = [], 
   const own = ownChannels(channels);
   const direct = directChannels(own);
   const known = new Set(direct.map((channel) => directWith(channel.address)));
-  const inGroup = (channel) => (channel.group === channel.name ? '' : channel.group);
   return [
-    ...own.filter((channel) => !isDirect(channel)).map((channel) => row(placeHint(channel) ? 1 : 0, channel, channel.name, [placeHint(channel), inGroup(channel)].filter(Boolean).join(' · '), channel.description)),
+    ...own.filter((channel) => !isDirect(channel)).map((channel) => row(placeHint(channel) ? 1 : 0, channel, channel.name, [placeHint(channel), placeOf(channel)].filter(Boolean).join(' · '), channel.description)),
     ...direct.map((channel) => row(!by.has(directWith(channel.address)) && retired.has(directWith(channel.address)) ? 2 : 0, channel, channel.name, facts(directWith(channel.address)), '', directWith(channel.address))),
     ...agents.filter((agent) => agent.agent_id && agent.title && !known.has(agent.agent_id)).map((agent) => withAgent(0, agent, facts(agent.agent_id))),
-    ...channels.filter((channel) => channel.along).map((channel) => row(1, channel, isDirect(channel) ? channel.name.split(', ').join(' and ') : channel.name, [placeHint(channel), inGroup(channel)].filter(Boolean).join(' · '), channel.description)),
+    ...channels.filter((channel) => channel.along).map((channel) => row(1, channel, isDirect(channel) ? channel.name.split(', ').join(' and ') : channel.name, [placeHint(channel), placeOf(channel)].filter(Boolean).join(' · '), channel.description)),
     ...gone.filter((agent) => agent.agent_id && !by.has(agent.agent_id) && !known.has(agent.agent_id)).map((agent) => withAgent(2, agent, 'retired')),
   ];
 }
@@ -332,8 +331,17 @@ export function channelParts(text, channels = []) {
 // channelLabel is what the channel is called now, with its group if that was written too.
 export function channelLabel(link, known = null) {
   const { group, name, kind } = known || link;
-  return `#${link.text.includes('/') ? `${group}/${kind === 'main' ? 'main' : name}` : name}`;
+  return `#${link.text.includes('/') ? `${group || ''}/${kind === 'main' ? 'main' : name}` : name}`;
 }
+
+// freeChannels are those in no group, by name.
+export const freeChannels = (channels = []) => channels.filter((channel) => channel.no_group).sort((a, b) => byName(a.name, b.name));
+
+// placeOf is where a channel is, in words, or '' for its group's main one: a channel in no
+// group is not one whose group was deleted.
+export const placeOf = (channel) => (channel.no_group ? 'in no group' : channel.group === channel.name ? '' : channel.group || '');
+// pathOf is its name with the group's before it.
+export const pathOf = (channel) => (placeOf(channel) ? `${channel.no_group ? '' : channel.group}/${channel.name}` : channel.name);
 
 // AVATAR_LOOKS is how many colours an author's square can have (chat-tab.css).
 export const AVATAR_LOOKS = 6;
@@ -397,7 +405,7 @@ export function nameQuery(text, caret) {
   const before = text.slice(0, caret);
   const thing = /\[\[([^[\]\n]*)$/.exec(before);
   if (thing) return { sign: '[[', from: thing.index, query: thing[1] };
-  const match = /(?:^|[^\p{L}\p{N}_@/])(@)([\p{L}\p{N}_-]*)$/u.exec(before) || /(?:^|[^\p{L}\p{N}\p{M}_./@`#\\&=?])(#)((?:[\p{L}\p{N}][\p{L}\p{N}\p{M}_/-]*)?)$/u.exec(before);
+  const match = /(?:^|[^\p{L}\p{N}_@/])(@)([\p{L}\p{N}_-]*)$/u.exec(before) || /(?:^|[^\p{L}\p{N}\p{M}_./@`#\\&=?])(#)((?:\/|\/?[\p{L}\p{N}][\p{L}\p{N}\p{M}_/-]*)?)$/u.exec(before);
   return match ? { sign: match[1], from: caret - match[2].length - 1, query: match[2] } : null;
 }
 
@@ -457,11 +465,11 @@ export function channelChoices(channels, group = '', query = '') {
   const typed = query.toLowerCase();
   const own = channels.filter((channel) => group && channel.group === group && !channel.archived_at);
   const alone = (name) => own.filter((channel) => channel.name.toLowerCase() === name.toLowerCase()).length === 1 && !/^\p{N}+$/u.test(name);
-  const full = (channel) => `${channel.group}/${channel.kind === 'main' ? 'main' : channel.name}`;
+  const full = (channel) => `${channel.group || ''}/${channel.kind === 'main' ? 'main' : channel.name}`;
   const fit = (channel) => (typed.includes('/') ? nameFit(full(channel), typed) : nameFit(channel.name, typed));
-  return ranked(channels.filter((channel) => !isDirect(channel) && channel.group && !channel.archived_at && !channel.group_deleted && !channel.read_only).map((of) => ({ of, fit: fit(of) })),
-    (a, b) => (b.group === group) - (a.group === group) || a.group.localeCompare(b.group) || (b.kind === 'main') - (a.kind === 'main') || a.name.localeCompare(b.name))
-    .map((channel) => ({ id: channel.id, name: channel.name, full: full(channel), private: !!channel.private, hint: channel.group === group || channel.kind === 'main' ? '' : channel.group,
+  return ranked(channels.filter((channel) => !isDirect(channel) && (channel.group || channel.no_group) && !channel.archived_at && !channel.group_deleted && !channel.read_only).map((of) => ({ of, fit: fit(of) })),
+    (a, b) => (b.group === group) - (a.group === group) || (a.group || '').localeCompare(b.group || '') || (b.kind === 'main') - (a.kind === 'main') || a.name.localeCompare(b.name))
+    .map((channel) => ({ id: channel.id, name: channel.name, full: full(channel), private: !!channel.private, hint: channel.group === group || channel.kind === 'main' ? '' : channel.no_group ? 'in no group' : channel.group,
       text: `#${channel.group === group && alone(channel.name) ? channel.name : full(channel)}` }));
 }
 

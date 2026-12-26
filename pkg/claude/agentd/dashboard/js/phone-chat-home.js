@@ -57,12 +57,12 @@ function Heading({ text, what, onNew }) {
 }
 
 // ChatHome stays under what is open over it (hidden), and keeps its place.
-export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }, prefs, folds, hidden = false, onOpen: go, onNewDirect, onNewChannel, onJoin, finder = null, onSearch, archived = null, archivedAt = 0, onCard, onGroup }) {
+export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }, prefs, folds, hidden = false, onOpen: go, onNewDirect, onNewChannel, onNewFree, onJoin, finder = null, onSearch, archived = null, archivedAt = 0, onCard, onGroup }) {
   const list = state.list.value;
   const along = state.along.value;
   const waiting = waitingCount(snapshot?.chat);
   const own = useMemo(() => ownChannels(list.channels), [list.channels]);
-  const { trees } = useGroupTree({ channels: own, mutes: list.mutes, snapshot, folds, prefs });
+  const { free, trees } = useGroupTree({ channels: own, mutes: list.mutes, snapshot, folds, prefs });
   const jump = useJump({ finder, own, snapshot });
   const { query, setQuery, text, found, messages, setMessages } = jump;
   const search = () => jump.search(onSearch);
@@ -86,6 +86,8 @@ export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }
         ${list.phase === 'ready' && list.error && html`<p class="chat-stale" role="status">No news at the moment: ${list.error.message}. Trying again.</p>`}
         <${Heading} text="Direct messages" what="New direct message" onNew=${onNewDirect} />
         ${directChannels(own).map((channel) => row(channel))}
+        <${Heading} text="Channels" what="New channel in no group" onNew=${onNewFree} />
+        ${free.topics.map((channel) => row(channel))}
         <${Heading} text="Groups" what="New channel" onNew=${onNewChannel} />
         ${trees.map(({ key, rows }) => html`<div class="phone-chat-group" key=${key}>
           ${rows.map((entry) => html`<${GroupRow} key=${entry.key} row=${entry} folds=${folds} onGroup=${onGroup} online=${online} boxes=${boxes} onOpen=${onOpen} onCard=${onCard} />`)}

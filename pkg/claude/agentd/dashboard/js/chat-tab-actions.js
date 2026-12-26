@@ -5,6 +5,7 @@
 
 import { signal } from '@preact/signals';
 import { directAddress, isDirect } from './chat-tab-model.js';
+import { groupMembers } from './message-access-dialog-model.js';
 import { muteText } from './chat-tab-mute.js';
 import { spawnFrom } from './chat-tab-spawn.js';
 import { isLoopbackDashboard } from './helpers.js';
@@ -45,6 +46,9 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
   const membersAt = signal(0);
   // archivedAt rises when a channel is archived or opened again here.
   const archivedAt = signal(0);
+  // notAdded are those who could not be let in as a channel was made (chat-tab-who.js):
+  // { channel, who: [{ agent, name, reason } or { group, reason }], busy }, or null.
+  const notAdded = signal(null);
   const setArchived = async (channel, archived) => {
     await api.editChannel(channel.id, { archived });
     archivedAt.value += 1;
@@ -122,11 +126,10 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
       const ok = await confirm({ title: 'Delete this post?', body: 'Its text and files are removed for good. Answers to it stay.', okLabel: 'Delete' });
       if (ok) await orToast(() => api.remove(post.id));
     },
-    // createChannel makes a channel, adds agents to a private one, and opens it.
-    async createChannel({ agents = [], ...channel }, open = (id) => state.show({ channel: id })) {
+    // createChannel makes a channel with those who are in it from the start, and opens it.
+    async createChannel(channel, open = (id) => state.show({ channel: id })) {
       const made = await api.createChannel(channel);
-      const missed = await each(api.add, made.id, agents);
-      if (missed.length) notify(`The channel is there, but these were not added: ${missed.join(', ')}.`, true);
+      if (made.not_added?.length) notAdded.value = { channel: made.id, who: made.not_added };
       await state.refresh();
       open(made.id);
     },
@@ -141,13 +144,32 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
       undoable(`${channel.name} is archived. It can still be read.`, () => setArchived(channel, false));
     }),
     reopen: (channel) => orToast(() => setArchived(channel, false)),
+    notAdded,
+    // addAgain tries once more. Of a group it takes those who are in it now.
+    async addAgain(channel) {
+      const { who } = notAdded.peek();
+      notAdded.value = { ...notAdded.peek(), busy: true };
+      const left = [];
+      const add = (agent, name) => api.add(channel.id, agent).catch((error) => { left.push({ agent, name, reason: error.message }); });
+      await membership(async () => {
+        for (const one of who) {
+          const members = one.group ? groupMembers(snapshot(), one.group).filter((member) => member.agent_id) : [];
+          if (!one.group) await add(one.agent, one.name);
+          else if (!members.length) left.push(one);
+          for (const member of members) await add(member.agent_id, member.title);
+        }
+      });
+      if (notAdded.peek()?.channel === channel.id) notAdded.value = left.length ? { channel: channel.id, who: left } : null;
+      if (!left.length) notify('Added.');
+      void state.refresh();
+    },
     addAll: (channel, agents) => forAll(api.add, channel, agents, 'added'),
     inviteAll: (channel, agents) => forAll(api.invite, channel, agents, 'invited'),
     takeBack: (channel, { id }) => orToast(() => membership(() => api.takeBack(channel.id, id))),
     // setAdmin asks first when nobody is left then.
     async setAdmin(channel, { id, name }, on) {
       const last = !on && channel.admins?.length === 1 && channel.admins[0] === id;
-      const left = channel.private ? `you, and owners of ${channel.group} who are in it,` : `you and the owners of ${channel.group}`;
+      const left = channel.no_group ? 'you' : channel.private ? `you, and owners of ${channel.group} who are in it,` : `you and the owners of ${channel.group}`;
       if (last && !await confirm({ title: `Remove ${name} as admin?`, body: `${channel.name} has no other admin. Only ${left} can manage it then.`, okLabel: 'Remove as admin' })) return;
       await orToast(() => membership(() => api.setAdmin(channel.id, id, on)));
     },
@@ -161,7 +183,7 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
         // The key makes it one message, however often it is sent.
         async dm(agent, post) {
           const { group, name, ...at } = channel();
-          const place = isDirect(at) ? 'a direct message' : `#${at.kind === 'main' ? 'main' : name} (${group})`;
+          const place = isDirect(at) ? 'a direct message' : `#${at.kind === 'main' ? 'main' : name} (${at.no_group ? 'in no group' : group})`;
           await api.post({ channel: directAddress(agent.id), key: `absent-${post.id}-${agent.id}`, body: `I named you in ${place}, where you are not a member:\n\n${post.body.replace(/^/gm, '> ')}` });
           void state.refresh();
         },
@@ -172,11 +194,16 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
       const add = async (to, id) => { await membership(() => api.add(to.id, id)); void state.refresh(); };
       try { await openSpawn({ groupName: channel.group, from: spawnFrom({ channel, snapshot, add, notify }) }); } catch (error) { notify(error.message, true); }
     }),
-    takeOut: (channel, { id, name }) => orToast(() => membership(async () => {
+    // Whoever is in as the Steward (steward) is out when the role is, and stays when it is
+    // of the channel's group. Without an id nobody has the role.
+    takeOut: (channel, { id, name, invited = false, steward = false, byRole = false }) => orToast(() => membership(async () => {
       const admin = !!channel.admins?.includes(id);
-      await api.takeOut(channel.id, id);
-      undoable(`${name} is no longer in ${channel.name}.`, () => membership(async () => {
-        await api.add(channel.id, id);
+      const itself = invited || !steward;
+      if (itself) await api.takeOut(channel.id, id);
+      if (steward) await api.takeOut(channel.id, 'steward');
+      undoable(itself || byRole ? `${name} is no longer in ${channel.name}.` : `The Steward is no longer in ${channel.name}${id ? `. ${name} stays, as one of ${channel.group}` : ''}.`, () => membership(async () => {
+        if (steward) await api.add(channel.id, 'steward');
+        if (itself) await api.add(channel.id, id);
         if (admin) await api.setAdmin(channel.id, id, true);
       }));
     })),

@@ -28,7 +28,23 @@ body.has-chat #tab-chat.active,
 .chat-list-heading { display: flex; align-items: center; justify-content: space-between; margin: 4px 2px 6px 8px; }
 .chat-list-heading h2 { margin: 0; }
 .chat-direct { margin-bottom: 14px; }
-.chat-new-people { max-height: 180px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+.chat-free { margin-bottom: 14px; }
+/* Who is in a new channel: chips, and the field that finds more. */
+.chat-who-row { align-items: flex-start; }
+.chat-who-row > .cron-create-label { padding-top: 8px; }
+.chat-who-side { flex: 1; min-width: 0; }
+.chat-who { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 6px; border: 1px solid var(--ui-line); border-radius: 6px; background: var(--ui-field-bg); }
+.chat-who:focus-within { border-color: var(--ui-focus); }
+.chat-who-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 2px 4px 2px 8px; border-radius: 12px; background: var(--ui-menu-hover); color: var(--ui-text-strong); font-size: 13px; }
+.chat-who-chip small { color: var(--ui-muted); }
+.chat-who-off { padding: 2px 6px; border: 0; border-radius: 10px; background: none; color: var(--ui-muted); font: inherit; line-height: 1; cursor: pointer; }
+.chat-who-off:hover { color: var(--ui-text-strong); }
+/* The list is a line of its own in the box: over what is below, a phone's sheet would cut it off. */
+.chat-who .filter-combobox { display: contents; }
+.chat-who .filter-combobox .filter-combobox-input { flex: 1; width: auto; min-width: 120px; padding: 3px 4px; border: 0; background: none; font-size: 13px; }
+.chat-who .filter-combobox .filter-combobox-list { flex: 1 0 100%; max-height: 220px; margin: 0; border-color: var(--ui-line); }
+.chat-not-added { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 16px; border-bottom: 1px solid var(--chat-line); color: var(--ui-warn-text); font-size: 13px; }
+.chat-not-added > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .chat-group { margin-bottom: 6px; }
 .chat-group-name { cursor: default; }
 /* A row that is dragged, and the line where it would go. */

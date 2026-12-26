@@ -199,3 +199,9 @@
 
 :root[data-layout="phone"] .chat-ref-close { width: 40px; height: 40px; top: 0; right: 0; }
 :root[data-layout="phone"] .phone-chat-card .chat-ref-text, :root[data-layout="phone"] .phone-chat-card .chat-ref-title { font-size: 15px; }
+
+/* Who is in a new channel, for a finger. */
+:root[data-layout="phone"] .chat-who-chip { padding: 0 0 0 12px; border-radius: 20px; font-size: 15px; }
+:root[data-layout="phone"] .chat-who-off { min-width: 40px; min-height: 40px; }
+:root[data-layout="phone"] .chat-who .filter-combobox .filter-combobox-input { min-height: 40px; font-size: 16px; }
+:root[data-layout="phone"] .chat-who .filter-combobox .add-member-row { min-height: 44px; align-items: center; font-size: 15px; }

@@ -182,7 +182,7 @@ export function openChannelForm(what, props) {
 function ChannelSheet({ channel: opened, now = null, snapshot, boxes, posts, inThread = null, actions, onOpen, onThreads, close }) {
   const agents = agentsById(snapshot.value);
   const channel = now?.value?.id === opened.id ? now.value : opened;
-  const { members: here, pending } = useChannelMembers({ channel, snapshot: snapshot.value, load: actions.members, at: actions.membersAt?.value });
+  const { members: here, pending, vacant } = useChannelMembers({ channel, snapshot: snapshot.value, load: actions.members, at: actions.membersAt?.value });
   const members = withWriters(here, posts, agents);
   const [query, setQuery] = useState('');
   const can = allowedIn(channel, snapshot.value);
@@ -206,7 +206,7 @@ function ChannelSheet({ channel: opened, now = null, snapshot, boxes, posts, inT
       can.edit && { key: 'edit', label: '✎ Edit', onClick: form('edit') },
     ].filter(Boolean)} />
     ${can.spawn && actions.spawn && html`<${ButtonRow} buttons=${[{ key: 'spawn', label: 'Spawn agent…', onClick: () => actions.spawn(channel) }]} />`}
-    <${MembersList} parts=${parts} group=${channel.group || ''} boxes=${boxes} query=${query} setQuery=${setQuery} pending=${pending} adminOf=${(member) => adminItem({ ...member, channel, members: here, actions: { setAdmin }, short: true })}
+    <${MembersList} parts=${parts} group=${channel.group || ''} boxes=${boxes} query=${query} setQuery=${setQuery} pending=${pending} vacant=${vacant} adminOf=${(member) => adminItem({ ...member, channel, members: here, actions: { setAdmin }, short: true })}
       onTakeOut=${can.invite ? (member) => actions.takeOut(channel, member) : null} onTakeBack=${can.invite ? (one) => actions.takeBack(channel, one) : null} actions=${inSheet} onOpen=${(id) => { close(); onOpen(id); }} />
     ${muteItems({ channel, actions, onMute: form('mute') }).map((item) => html`<${ButtonRow} key=${item.key} buttons=${[{ key: item.key, label: item.label, onClick: item.key === 'mute' ? item.run : act(item.run) }]} />`)}
     ${(can.archive || can.reopen || can.leave) && html`<${ButtonRow} buttons=${[

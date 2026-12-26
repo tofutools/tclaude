@@ -32,3 +32,11 @@ test('the crown is at the owners of the channel\'s group, as they are now', asyn
   assert.deepEqual(shield(), []);
   assert.equal(drawn, 2, 'the rows themselves are not drawn again');
 });
+
+test('a channel in no group has admins too', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { Signs, Owners } = await harness.importDashboardModule('js/chat-tab-owner.js');
+  const mounted = await harness.mount(harness.html`<${Owners} snapshot=${{ groups: [] }} channel=${{ id: 'ch_1', kind: 'topic', name: 'plans', no_group: true, admins: ['agt_a'] }}><${Signs} id="agt_a" /><//>`);
+  assert.equal(mounted.container.querySelector('.chat-admin').title, 'Admin of plans');
+  await mounted.unmount();
+});

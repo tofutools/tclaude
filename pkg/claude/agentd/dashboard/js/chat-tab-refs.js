@@ -12,6 +12,7 @@ import { signal } from '@preact/signals';
 import { authorName, cardFor, CHAT_PAGES, clockTime, dayLabel, postTitle } from './chat-tab-model.js';
 import { useDismissablePopover, useLeaveGrace } from './hover-popover.js';
 import { navigateToPath } from './nav-history.js';
+import { dashPrefs } from './prefs.js';
 import { taskPath } from './task-route.js';
 
 const html = htm.bind(h);
@@ -228,9 +229,9 @@ export function RefCard({ card, onClose }) {
 
 const CLOSED = 'tclaude.dash.chat.previews.closed';
 const CLOSED_MAX = 300;
-const closedOnes = () => { try { return JSON.parse(globalThis.localStorage.getItem(CLOSED) || '[]'); } catch { return []; } };
+const closedOnes = () => { try { const all = JSON.parse(dashPrefs.getItem(CLOSED) || '[]'); return Array.isArray(all) ? all : []; } catch { return []; } };
 
-// RefPreviews are the previews under a post. One that is closed stays so in this browser.
+// RefPreviews are the previews under a post. One that is closed stays so.
 export function RefPreviews({ post }) {
   const context = useContext(RefsContext);
   const ids = useMemo(() => previewsOf(post.body), [post.body]);
@@ -239,7 +240,7 @@ export function RefPreviews({ post }) {
   if (!context || !ids.length) return null;
   const close = (key) => {
     const all = [...closedOnes(), key].slice(-CLOSED_MAX);
-    try { globalThis.localStorage.setItem(CLOSED, JSON.stringify(all)); } catch { /* until the page is loaded again */ }
+    dashPrefs.setItem(CLOSED, JSON.stringify(all));
     setClosed(all);
   };
   return ids.map((id) => {
