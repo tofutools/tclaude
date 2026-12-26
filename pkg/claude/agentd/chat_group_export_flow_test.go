@@ -332,3 +332,30 @@ func TestChatGroupExport_LongPostAndAgain(t *testing.T) {
 	require.Len(t, chat.Channels, 1)
 	assert.Equal(t, "about beta", chat.Channels[0].Descr)
 }
+
+// Scenario: a post names two open channels and a private one. The copy's links lead to
+// the copy's channels, and the file tells nothing of the private one but the text.
+func TestChatGroupExport_ChannelLinks(t *testing.T) {
+	h, _ := newTeamFlow(t)
+	h.send(teamAnn, map[string]any{"channel": "ch:team/main", "body": "see #ops, #main and #hush"})
+	require.Equal(t, []string{"hush>ch:team/hush", "main>ch:team/main", "ops>ch:team/ops"}, h.links(teamAnn, "ch:team/main"))
+	g, err := db.GetAgentGroupByName("team")
+	require.NoError(t, err)
+	channels, err := db.ListChatGroupChannels(g.ID, true)
+	require.NoError(t, err)
+
+	file := h.export("", "format=zip").Body.Bytes()
+	exp, err := groupexport.Unmarshal(file)
+	require.NoError(t, err)
+	raw, err := json.Marshal(exp.Chat)
+	require.NoError(t, err)
+	for _, c := range channels {
+		if c.Private {
+			assert.NotContains(t, string(raw), c.ID)
+		}
+	}
+
+	importArchiveOK(t, h.f, file, h.f.TestCwd("copy"), "copy")
+	assert.Equal(t, []string{"main>ch:copy/main", "ops>ch:copy/ops"}, h.links("", "ch:copy/main"))
+	assert.Equal(t, []string{"hush>ch:team/hush", "main>ch:team/main", "ops>ch:team/ops"}, h.links(teamAnn, "ch:team/main"), "what is there stays as it is")
+}

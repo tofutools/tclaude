@@ -52,6 +52,16 @@ func CollectGroupChat(groupID int64, channels []*ChatChannel) (*groupexport.Chat
 		out.Channels = append(out.Channels, ch)
 		out.LeftOut.Files += files
 	}
+	// Nothing tells of a channel that is not in the file: it can be a private one.
+	in := map[string]bool{}
+	for _, c := range out.Channels {
+		in[c.ID] = true
+	}
+	for _, c := range out.Channels {
+		for i := range c.Posts {
+			c.Posts[i].Links = slices.DeleteFunc(c.Posts[i].Links, func(l groupexport.ChatLink) bool { return !in[l.Channel] })
+		}
+	}
 	return out, nil
 }
 
@@ -93,6 +103,19 @@ func collectChatPosts(d *sql.DB, channelID string) (out []groupexport.ChatPost, 
 	for _, m := range mentions {
 		p := of(m.post)
 		p.Mentions = append(p.Mentions, m.ChatMention)
+	}
+	type link struct {
+		post string
+		groupexport.ChatLink
+	}
+	links, err := queryRows(d, func(s rowScanner) (l link, err error) { return l, s.Scan(&l.post, &l.Text, &l.Channel) },
+		`SELECT l.post_id, l.text, l.channel_id FROM chat_channel_links l JOIN chat_posts p ON p.id = l.post_id WHERE p.channel_id = ? ORDER BY p.seq, l.text`, channelID)
+	if err != nil {
+		return nil, 0, err
+	}
+	for _, l := range links {
+		p := of(l.post)
+		p.Links = append(p.Links, l.ChatLink)
 	}
 	attached, err := queryRows(d, scanChatFile, chatFileSelect+` WHERE post_id IN (SELECT id FROM chat_posts WHERE channel_id = ?) ORDER BY post_id, ordinal`, channelID)
 	if err != nil {
@@ -219,6 +242,8 @@ type chatImport struct {
 	now  time.Time
 	// ids are the new ids of channels, posts and participants by those in the file.
 	ids map[string]string
+	// found are the channels that the posts name, by the new ids of both.
+	found map[string][]ChatLink
 }
 
 // chat lands the file's channels, which CheckGroupChat passed. The group is new, so they
@@ -228,7 +253,7 @@ func (c *importCtx) chat() error {
 	if c.exp.Chat == nil {
 		return nil
 	}
-	in := &chatImport{importCtx: c, chat: c.exp.Chat, now: time.Now(), ids: map[string]string{}}
+	in := &chatImport{importCtx: c, chat: c.exp.Chat, now: time.Now(), ids: map[string]string{}, found: map[string][]ChatLink{}}
 	if err := in.run(); err != nil {
 		return fmt.Errorf("import: chat: %w", err)
 	}
@@ -265,6 +290,11 @@ func (in *chatImport) run() error {
 	}
 	for i, c := range in.chat.Channels {
 		if err := in.channel(c, names[i]); err != nil {
+			return err
+		}
+	}
+	for post, links := range in.found {
+		if err := setChatLinksTx(in.tx, post, links); err != nil {
 			return err
 		}
 	}
@@ -429,6 +459,9 @@ func (in *chatImport) post(channelID string, seq int, p groupexport.ChatPost) er
 		dbTimeText(p.CreatedAt), nullableDBTimeText(p.EditedAt), nullableDBTimeText(p.DeletedAt)); err != nil {
 		return err
 	}
+	if p.DeletedAt == "" {
+		in.links(id, p.Links)
+	}
 	for _, m := range mentions {
 		if _, err := in.tx.Exec(`INSERT OR IGNORE INTO chat_mentions (participant, channel_id, seq, post_id, name) VALUES (?, ?, ?, ?, ?)`,
 			in.ids[m.ID], channelID, seq, id, m.Name); err != nil {
@@ -436,6 +469,16 @@ func (in *chatImport) post(channelID string, seq int, p groupexport.ChatPost) er
 		}
 	}
 	return nil
+}
+
+// links leaves out one to a channel that the file does not have. The others may come later
+// in the file, so that they are written at the end (run).
+func (in *chatImport) links(postID string, links []groupexport.ChatLink) {
+	for _, l := range links {
+		if slices.ContainsFunc(in.chat.Channels, func(c groupexport.ChatChannel) bool { return c.ID == l.Channel }) {
+			in.found[postID] = append(in.found[postID], ChatLink{Text: l.Text, Channel: in.ids[l.Channel]})
+		}
+	}
 }
 
 // chatNoFilesMax is how long the note about a post's files gets at most.

@@ -51,6 +51,8 @@ type ChatPost struct {
 	Choices    json.RawMessage `json:"choices,omitempty"`
 	Pick       json.RawMessage `json:"pick,omitempty"`
 	Mentions   []ChatMention   `json:"mentions,omitempty"`
+	// Links are the channels that the text names, only those that are in the file.
+	Links []ChatLink `json:"links,omitempty"`
 	// Files are those that it had, which are not in the file.
 	Files     []ChatFile `json:"files,omitempty"`
 	CreatedAt string     `json:"created_at"`
@@ -64,6 +66,12 @@ type ChatPost struct {
 type ChatMention struct {
 	ID   string `json:"id"`
 	Name string `json:"name,omitempty"`
+}
+
+// ChatLink is a channel, by its id in the file, and what the text calls it.
+type ChatLink struct {
+	Text    string `json:"text"`
+	Channel string `json:"channel"`
 }
 
 type ChatFile struct {
