@@ -170,7 +170,7 @@ export function NewTaskFromThread({ snapshot, channel, actions }) {
   const [picked, setPicked] = useState('');
   // Its board is that of the channel it was opened in: Back opens another one under it.
   const at = useRef({});
-  if (at.current.post !== post) at.current = { post, group: channel?.group || '' };
+  if (at.current.post !== post) at.current = { post, group: post?.board ?? (channel?.group || '') };
   const [board, setBoard] = useState(null);
   const close = () => { creating.value = null; setPicked(''); };
   useEffect(() => close, []);

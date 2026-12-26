@@ -306,12 +306,14 @@ test('the list marks what is new, and counts only what names the operator', asyn
   const [first, second] = [...root.querySelectorAll('.chat-group .chat-channel')];
   const set = (one, two) => harness.act(() => { state.list.value = { ...state.list.value, channels: [{ ...main, unread: one }, { ...topic, unread: two }] }; });
   await set({ posts: 2, named: 0 }, { posts: 3, named: 0 });
-  assert.ok(!first.classList.contains('chat-channel-new'), 'the open channel is being read');
+  assert.ok(first.classList.contains('chat-channel-new'), 'also in the one that is open');
   assert.ok(second.classList.contains('chat-channel-new'));
   assert.equal(second.getAttribute('aria-label'), 'bugs, new posts');
   assert.equal(second.querySelector('.ui-badge'), null);
   await set(undefined, { posts: 0, named: 1 });
-  assert.ok(!second.classList.contains('chat-channel-new'));
+  assert.ok(!first.classList.contains('chat-channel-new'), 'open, and nothing is new');
+  assert.equal(first.getAttribute('aria-current'), 'page');
+  assert.ok(second.classList.contains('chat-channel-new'), 'a number from a thread alone');
   assert.equal(second.getAttribute('aria-label'), 'bugs, 1 new for you');
   assert.equal(second.querySelector('.ui-badge').textContent, '1');
   await mounted.unmount();
@@ -937,11 +939,43 @@ const carded = async (t, extra = {}) => {
   return { ...page, did, right, card, labels, press };
 };
 
+test('a right-click on a post opens its menu; links, files and Shift keep the browser\'s own', async (t) => {
+  const { harness, root, right, mounted } = await carded(t);
+  const doc = root.ownerDocument;
+  const row = root.querySelector('.chat-post');
+  const text = row.querySelector('.chat-text');
+  const menu = () => root.querySelector('.chat-post-menu');
+  const items = () => [...menu().querySelectorAll('[role="menuitem"]')];
+  for (const [tag, name] of [['a', ''], ['img', ''], ['span', 'chat-file']]) {
+    const own = doc.createElement(tag);
+    if (tag === 'a') own.setAttribute('href', '#');
+    own.className = name;
+    text.append(own);
+    assert.equal(await right(own), false, tag + name);
+    own.remove();
+  }
+  assert.equal(await right(text, { shiftKey: true }), false);
+  assert.equal(menu(), null);
+  assert.equal(await right(text), true);
+  const labels = items().map((one) => one.textContent);
+  const order = ['Open the thread', 'Answer in thread', 'React…', 'Mute…', 'I think it’s done', 'Mark done', 'Reopen', 'Mark unread', 'Link a task', 'New task', 'Copy text', 'Copy link', 'Edit', 'Delete…'];
+  assert.deepEqual(labels, order.filter((one) => labels.includes(one)), 'in their order');
+  for (const one of ['Mark done', 'Mark unread', 'New task', 'Copy text', 'Copy link', 'Delete…']) assert.ok(labels.includes(one), one);
+  const key = (name) => harness.act(() => doc.activeElement.dispatchEvent(Object.assign(new doc.defaultView.Event('keydown', { bubbles: true, cancelable: true }), { key: name })));
+  assert.equal(doc.activeElement, items()[0]);
+  await key('ArrowUp');
+  assert.equal(doc.activeElement, items().at(-1), 'round');
+  await key('ArrowDown');
+  assert.equal(doc.activeElement, items()[0]);
+  await key('Escape');
+  assert.equal(menu(), null);
+  await mounted.unmount();
+});
+
 test('a right-click on a name or a picture opens the agent\'s card, and it follows the agent', async (t) => {
   const { harness, root, snapshot, did, right, card, labels, press, mounted } = await carded(t);
   const name = root.querySelector('.chat-post .chat-author');
   assert.equal(await right(name, { shiftKey: true }), false, 'the browser\'s own menu');
-  assert.equal(await right(root.querySelector('.chat-post .chat-text')), false, 'and on a text');
   assert.equal(await right(name), true);
   assert.match(card().querySelector('h2').textContent, /^ann/);
   assert.equal(card().querySelector('.chat-card-main').textContent, 'Terminal');

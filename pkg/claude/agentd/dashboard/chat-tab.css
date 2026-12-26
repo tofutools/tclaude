@@ -68,7 +68,10 @@ span.chat-tree-fold { cursor: default; }
 .chat-channel:hover { background: var(--ui-bg); }
 .chat-channel-new { color: var(--ui-text-strong); font-weight: 600; }
 .chat-channel .ui-badge { flex: none; align-self: center; margin-left: auto; }
-.chat-channel[aria-current="page"] { background: var(--ui-menu-hover); color: var(--ui-text-strong); }
+.chat-channel[aria-current="page"] { background: var(--ui-menu-hover); }
+/* A post that comes into the open channel is read at once: its name does not flash for it. */
+.chat-channel-new[aria-current="page"] { animation: chat-read-soon .8s; }
+@keyframes chat-read-soon { from, to { color: var(--ui-muted); font-weight: 400; } }
 .chat-channel:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
 .chat-channel-mark { flex: none; color: var(--ui-muted); font-weight: 400; }
 .chat-channel-mark.online { color: #3fb950; }
@@ -560,6 +563,8 @@ body.slop .chat-tab { --chat-you: #ffd700; }
 /* The card of an agent or a channel (chat-tab-card.js). Fixed, and what does not fit scrolls. */
 [data-card-click] { cursor: pointer; }
 .chat-author[data-card-click]:hover, .chat-title-card:hover { text-decoration: underline; }
+.chat-post-menu { position: fixed; z-index: var(--z-popover); min-width: 190px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow-y: auto; }
+.chat-post-menu > .ui-menu { border: 0; box-shadow: none; background: none; }
 .chat-card { position: fixed; z-index: var(--z-popover); box-sizing: border-box; width: 320px; max-width: calc(100vw - 16px); padding: 12px 14px 6px; overflow-y: auto; overscroll-behavior: contain; color: var(--ui-text); font-size: 12.5px; }
 .chat-card-gear.row-actions { position: absolute; top: 8px; right: 8px; opacity: 1; }
 .chat-card-gear .action-menu { position: fixed; bottom: auto; margin: 0; overflow-y: auto; }
