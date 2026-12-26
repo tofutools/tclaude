@@ -1523,7 +1523,7 @@ test('a board task is linked to a thread, follows its board, and is taken off', 
   await expect(post.locator('.chat-thread-chip')).toHaveCount(0);
 
   // The board moves on, and the line with it.
-  const done = await page.evaluate(async (id) => (await fetch(`/v1/taskboard/tasks/${id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ status: 'done' }) })).status, task.id);
+  const done = await page.evaluate(async (id) => (await fetch(`/v1/taskboard/tasks/${id}/status`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ status: 'done' }) })).status, task.id);
   expect(done).toBe(200);
   await expect(post.locator('.chat-task-stage')).toHaveText('Done');
 
