@@ -206,6 +206,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     list,
     open,
     page,
+    shown,
     along,
     // setAlong shows or hides what the operator is not in, at once, and closes it
     // when it is hidden.

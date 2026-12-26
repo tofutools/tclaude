@@ -1,0 +1,34 @@
+// chat-tab-writing.js -- what a view of the chat needs to show the open channel and
+// to write in it, the same for the Chat tab and the phone.
+
+import { useEffect, useMemo } from 'preact/hooks';
+import { createDrafts } from './chat-tab-drafts.js';
+import { directWith, isDirect, peopleOf } from './chat-tab-model.js';
+import { createMailboxes, mailboxText, useMailboxes } from './chat-tab-mailboxes.js';
+import { createOffline } from './chat-tab-offline.js';
+import { groupMembers } from './message-access-dialog-model.js';
+
+// useChatWriting gives the open channel with its name, who is online, how much waits
+// for the agents (boxes), and what the panes take as `writing`. A view adds its own
+// to that, and can bring its drafts.
+export function useChatWriting({ state, snapshot, actions, drafts: own = null }) {
+  const drafts = useMemo(() => own || createDrafts(), []);
+  const offline = useMemo(() => (actions.wakes ? createOffline({ wakes: actions.wakes, start: actions.start }) : null), []);
+  const mailboxes = useMemo(() => (actions.mailboxes ? createMailboxes({ mailboxes: actions.mailboxes }) : null), []);
+  const agents = snapshot.value?.agents || [];
+  const online = new Set(agents.filter((agent) => agent.online).map((agent) => agent.agent_id));
+  const channel = state.channel.value;
+  const other = agents.find((agent) => agent.agent_id === directWith(channel?.address));
+  // One that has no post yet has no name of its own.
+  const opened = channel && isDirect(channel) ? { ...channel, name: channel.name || other?.title || 'an agent' } : channel;
+  const boxes = mailboxes?.all.value || { limit: 0, by: {} };
+  const withAgent = opened && !opened.along ? directWith(opened.address) : '';
+  useMailboxes(mailboxes, { shown: state.shown.value, agent: withAgent, version: opened?.version });
+  const one = mailboxes?.one.value;
+  // The numbers of one on another machine (away) say nothing.
+  const mailbox = one && one.id === withAgent && !one.away ? one : null;
+  const members = (isDirect(opened) ? [other].filter(Boolean) : groupMembers(snapshot.value, opened?.group))
+    .map((member) => ({ ...member, note: mailboxText(boxes.by[member.agent_id], boxes.limit) }));
+  useEffect(() => { offline?.seen(online); });
+  return { opened, online, boxes, writing: { actions, drafts, offline, online, shown: state.shown.value, mailbox, limit: boxes.limit, last: mailbox?.last, members, people: peopleOf(members) } };
+}

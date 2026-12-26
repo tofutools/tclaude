@@ -11,6 +11,7 @@ import { postText } from './chat-tab-drafts.js';
 import { PostFiles } from './chat-tab-files.js';
 import { ChatTextarea } from './chat-tab-textarea.js';
 import { MarkdownDocument } from './markdown-document.js';
+import { StartOffer } from './chat-tab-offline.js';
 import { Button } from './ui-components.js';
 
 const html = htm.bind(h);
@@ -90,10 +91,12 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
         : html`${post.title && html`<div class="chat-post-title">${post.title}</div>`}${post.body && html`<${PostText} post=${post} />`}<${PostFiles} post=${post} />`}
       ${!post.deleted_at && postNotes(post) && html`<div class="chat-post-notes">${postNotes(post)}</div>`}
       ${post.edited_at && !post.deleted_at && html`<span class="chat-edited" title=${new Date(post.edited_at).toLocaleString()}>edited</span>`}
+      ${writing?.last?.post === post.id && !post.deleted_at && html`<small class="chat-last">${writing.last.state}</small>`}
       ${onThread && post.state && html`<button data-ui-exempt type="button" class="chat-thread-chip" aria-expanded=${threadOpen}
         data-waits=${threadStatus(post.state).kind === 'you' ? 'you' : null} onClick=${() => onThread(post.id)}>
         <span class="chat-thread-count">${!replies && waitsForYou(post.state) ? 'Answer' : `${replies} ${replies === 1 ? 'reply' : 'replies'}`}</span> <${ThreadStatus} thread=${post.state} />
       </button>`}
+      ${writing?.offline && !post.deleted_at && html`<${StartOffer} post=${post} offline=${writing.offline} />`}
     </div>
     ${!post.deleted_at && !editing && html`<div class="chat-post-tools">
       ${writing && canEdit(post) && html`<${Button} size="sm" onClick=${() => setEditing(true)}>Edit<//>`}

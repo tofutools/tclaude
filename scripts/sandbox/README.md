@@ -9,6 +9,7 @@ scripts/sandbox/ui.sh up               # build, seed the full fixture, print the
 scripts/sandbox/ui.sh up --port 7790   # a fixed port, on 127.0.0.1 only
 scripts/sandbox/ui.sh up --foreground  # the same, serving until stopped (for agent show)
 scripts/sandbox/ui.sh up --peer        # plus a live federation peer and hub
+scripts/sandbox/ui.sh restart          # a new server on the same data and port, as when the daemon restarts
 scripts/sandbox/ui.sh down             # stop it and delete its data
 scripts/sandbox/ui.sh tour [--peer]    # the route tour on a fresh sandbox
 scripts/sandbox/ui.sh smoke [--peer] [NAME]  # every Playwright test, or one file

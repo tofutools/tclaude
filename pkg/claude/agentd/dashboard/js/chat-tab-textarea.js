@@ -98,7 +98,7 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
       ${choices.map((choice, index) => html`<li key=${choice.id} id=${`${listId}-${index}`} role="option" aria-selected=${index === active}
         onMouseDown=${(event) => { event.preventDefault(); choose(choice); }} onMouseEnter=${() => setActive(index)}>
         <span class=${choice.online ? 'online' : 'offline'} aria-hidden="true">${choice.online === undefined ? '' : choice.online ? '●' : '○'}</span>
-        <span>${choice.name}</span>${choice.hint && html`<small>${choice.hint}</small>`}</li>`)}
+        <span>${choice.name}</span>${choice.hint && html`<small>${choice.hint}</small>`}${choice.note && html`<small class="chat-names-note">${choice.note}</small>`}</li>`)}
     </ul>`}
   </div>`;
 }

@@ -367,3 +367,147 @@ test('two agents of the same name are told apart in the list', async () => {
   const with_ = (id, name) => ({ id: `ch_${id}`, kind: 'direct', address: `dm:agt_${id}`, name });
   assert.deepEqual(directChannels([with_('22222222ff', 'ann'), with_('3', 'bob'), with_('11111111ff', 'Ann')]).map(({ name }) => name), ['Ann · agt_11111111', 'ann · agt_22222222', 'bob']);
 });
+
+test('who is offline is said at the field, and starting them is offered under the post', async (t) => {
+  const asked = [];
+  const started = [];
+  let refuse = '';
+  const bob = { id: 'agt_b', name: 'bob', online: false, can_start: true, why: 'named' };
+  const actions = { ...noActions, notify() {},
+    wakes: async (what) => { asked.push(what); return { wakes: what.body.includes('@bob') ? [bob] : [{ id: 'agt_a', name: 'ann', online: true }] }; },
+    send: async () => ({ id: 'po_1', wakes: [bob, { id: 'agt_c', name: 'gone', online: false, can_start: false }] }),
+    start: async (agent) => { started.push(agent.id); if (refuse) throw new Error(refuse); return true; } };
+  const { harness, root, settle, snapshot, mounted } = await setup(t, { actions });
+  const line = () => root.querySelector('.chat-channel-pane .chat-offline')?.textContent || '';
+  assert.equal(line(), '', 'the owner is online');
+  const type = async (text) => {
+    const field = root.querySelector('.chat-channel-pane textarea');
+    await harness.act(() => { field.value = text; field.dispatchEvent(new harness.window.Event('input', { bubbles: true })); });
+    await harness.act(() => new Promise((resolve) => { setTimeout(resolve, 450); }));
+    await settle();
+  };
+  await type('look here @bob');
+  assert.match(line(), /bob is offline and gets this when it starts/);
+  await type('nothing with a name');
+  assert.equal(line(), '');
+  const before = asked.length;
+  await type('nothing with a name in it');
+  assert.equal(asked.length, before, 'a text without a name is not asked about again');
+  await type('look here please @bob');
+  await harness.act(() => getByRole(root, 'button', { name: 'Send' }).click());
+  await settle();
+  const offer = () => root.querySelector('[data-post="po_1"] .chat-offer');
+  assert.match(offer().textContent, /bob is offline. Do you want to start it\?/);
+  refuse = 'no directory';
+  await harness.act(() => getByRole(offer(), 'button', { name: 'Start bob' }).click());
+  await settle();
+  assert.match(offer().textContent, /Not started. bob: no directory/);
+  refuse = '';
+  await harness.act(() => getByRole(offer(), 'button', { name: 'Start bob' }).click());
+  await settle();
+  assert.match(offer().textContent, /Starting bob…/);
+  assert.deepEqual(started, ['agt_b', 'agt_b']);
+  await harness.act(() => { snapshot.value = { ...snapshot.value, agents: [...snapshot.value.agents, { agent_id: 'agt_b', title: 'bob', online: true }] }; });
+  await settle();
+  assert.equal(offer(), null, 'it is online');
+  await mounted.unmount();
+});
+
+test('an agent is offered once in a channel, until it was online', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { createOffline, offlineText } = await harness.importDashboardModule('js/chat-tab-offline.js');
+  let time = 0;
+  const offline = createOffline({ wakes: async () => ({}), start: async () => true, now: () => time });
+  const wakes = ['a', 'b'].map((id) => ({ id, name: id, online: false, can_start: true }));
+  const posts = () => offline.offers.value.map((offer) => `${offer.post}:${offer.agents.map(({ id }) => id)}`);
+  offline.sent('ch_1', { id: 'p1', wakes });
+  offline.sent('ch_1', { id: 'p2', wakes });
+  offline.sent('ch_2', { id: 'p3', wakes });
+  assert.deepEqual(posts(), ['p1:a,b', 'p3:a,b']);
+  offline.dismiss('p1');
+  offline.sent('ch_1', { id: 'p4', wakes });
+  assert.deepEqual(posts(), ['p3:a,b'], 'put away is not asked again');
+  offline.seen(new Set(['a']));
+  offline.sent('ch_1', { id: 'p5', wakes });
+  assert.deepEqual(posts(), ['p3:b', 'p5:a']);
+  await offline.start(wakes[1]);
+  time = 61000;
+  offline.seen(new Set());
+  assert.equal(offline.starting.value.b.error, 'it is not online yet');
+  offline.seen(new Set(['b']));
+  offline.seen(new Set(['b']));
+  assert.deepEqual(offline.starting.value, {}, 'online: nothing is left of it');
+  const answers = [];
+  const two = createOffline({ wakes: () => new Promise((resolve) => { answers.push(resolve); }), start: async () => true });
+  void two.ask('channel', {});
+  void two.ask('thread', {});
+  void two.ask('thread', {});
+  answers[2]({ wakes: [] });
+  answers[1]({ wakes });
+  answers[0]({ wakes });
+  await new Promise((resolve) => { setTimeout(resolve); });
+  assert.deepEqual([two.known.value.channel.length, two.known.value.thread.length], [2, 0], 'each field has its own newest answer');
+  assert.equal(offlineText(wakes, true), 'Nobody who would be notified is online.');
+  assert.equal(offlineText([], false), '');
+  assert.match(offlineText([], true), /Nobody is notified/);
+});
+
+test('how much waits for an agent is beside it, and in full with a click', async (t) => {
+  const box = { id: 'agt_b', waiting: 6, undelivered: 2, unprocessed: 5, full: false, oldest_at: new Date(Date.now() - 5 * 60000).toISOString() };
+  let boxes = [box];
+  const actions = { ...noActions, notify() {},
+    mailboxes: async (agent) => ({ limit: 10, mailboxes: agent ? [{ ...boxes[0], received: 20, read: 14, last: { post: 'po_1', state: 'delivered' } }] : boxes }) };
+  const { harness, listed, state, root, settle, mounted } = await setup(t, { actions });
+  listed.rows = [...listed.rows, { id: 'dm_1', address: 'dm:agt_b', kind: 'direct', private: true, name: 'bob', version: 1 }];
+  await harness.act(() => state.refresh());
+  await settle();
+  const row = () => root.querySelector('.chat-direct .chat-channel');
+  assert.match(row().textContent, /bob\s*6 waiting/);
+  await harness.act(() => row().click());
+  await settle();
+  const head = root.querySelector('.chat-channel-pane .chat-head');
+  await harness.act(() => getByRole(head, 'button', { name: '6 waiting' }).click());
+  assert.match(head.textContent, /20 received · 14 read · 6 waiting: 2 not delivered yet, 4 delivered and not worked on · the oldest for 5 min/);
+  boxes = [{ ...box, away: true }];
+  await harness.act(() => state.show({ channel: 'ch_1' }));
+  await harness.act(() => state.show({ channel: 'dm_1' }));
+  await settle();
+  assert.doesNotMatch(root.querySelector('.chat-channel-pane .chat-head').textContent, /waiting|received/, 'on another machine');
+  boxes = [{ ...box, unprocessed: 10, full: true }];
+  await harness.act(() => state.show({ channel: 'ch_1' }));
+  await settle();
+  assert.match(row().textContent, /bob\s*full$/);
+  assert.match(row().getAttribute('aria-label'), /full, takes no more just now/);
+  await mounted.unmount();
+});
+
+test('a mailbox in words, and only the newest answer counts', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { createMailboxes, mailboxText, ageText } = await harness.importDashboardModule('js/chat-tab-mailboxes.js');
+  assert.equal(mailboxText(undefined, 10), '');
+  assert.equal(mailboxText({ waiting: 0, unprocessed: 0 }, 10), '');
+  assert.equal(mailboxText({ waiting: 30, unprocessed: 7 }, 10), '30 waiting', 'notices of posts have no limit');
+  assert.equal(mailboxText({ waiting: 8, unprocessed: 8 }, 10), 'nearly full, 8 of 10');
+  const start = new Date(0).toISOString();
+  assert.deepEqual([30000, 59 * 60000, 5 * 3600000, 72 * 3600000].map((ms) => ageText(start, ms)), ['less than a minute', '59 min', '5 h', '3 days']);
+  const answers = [];
+  const store = createMailboxes({ mailboxes: () => new Promise((resolve) => { answers.push(resolve); }) });
+  void store.ask('');
+  void store.ask('');
+  answers[1]({ limit: 10, mailboxes: [{ id: 'a', waiting: 2 }] });
+  answers[0]({ limit: 10, mailboxes: [{ id: 'a', waiting: 1 }] });
+  await new Promise((resolve) => { setTimeout(resolve); });
+  assert.equal(store.all.value.by.a.waiting, 2);
+  // The list's answer is there; the one of the agent is slow, and a newer list comes.
+  answers.length = 0;
+  void store.ask('a');
+  answers[0]({ limit: 10, mailboxes: [{ id: 'a', waiting: 6 }] });
+  await new Promise((resolve) => { setTimeout(resolve); });
+  assert.equal(store.all.value.by.a.waiting, 6, 'the list does not wait for the detail');
+  void store.ask('a');
+  answers[2]({ limit: 10, mailboxes: [] });
+  answers[3]({ limit: 10, mailboxes: [{ id: 'a', waiting: 0 }] });
+  answers[1]({ limit: 10, mailboxes: [{ id: 'a', waiting: 6 }] });
+  await new Promise((resolve) => { setTimeout(resolve); });
+  assert.deepEqual([store.all.value.by, store.one.value.waiting], [{}, 0], 'an old answer does not come over a newer one');
+});
