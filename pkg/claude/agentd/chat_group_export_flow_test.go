@@ -35,6 +35,7 @@ type teamPost struct {
 	AuthorName string `json:"author_name"`
 	Body       string `json:"body"`
 	DeletedAt  string `json:"deleted_at"`
+	State      struct{ Name string }
 	Mentions   []struct{ ID, Name string }
 }
 
@@ -54,6 +55,7 @@ func newTeamFlow(t *testing.T) (h *chatFileFlow, root chatSent) {
 	root = h.send(teamAnn, main(map[string]any{"body": "plan @rob"}))
 	h.send(teamBob, map[string]any{"thread": root.ID, "body": "see " + root.ID + " of " + chatAgentID(t, teamAnn)})
 	h.send("", map[string]any{"thread": root.ID, "body": "go @channel"})
+	require.Equal(t, http.StatusOK, h.call(teamAnn, http.MethodPatch, "/v1/chat/threads", map[string]any{"thread": root.ID, "name": "The plan"}).Code)
 	h.send(teamAnn, main(map[string]any{"body": "Blue or green?", "ask": "operator",
 		"options": []map[string]any{{"label": "Blue"}, {"label": "Green"}}}))
 	done := h.send(teamBob, main(map[string]any{"body": "small thing"}))
@@ -147,6 +149,7 @@ func TestChatGroupExport_RoundTrip(t *testing.T) {
 			require.Len(t, posts, 5, "the channel's own posts, one of them deleted")
 			first := posts[0]
 			assert.Equal(t, "plan @rob", first.Body)
+			assert.Equal(t, "The plan", first.State.Name)
 			assert.NotEqual(t, root.ID, first.ID)
 			assert.Equal(t, ann, first.Author)
 			assert.Equal(t, "nan", first.AuthorName)

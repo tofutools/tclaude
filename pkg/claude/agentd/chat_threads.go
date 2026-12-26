@@ -15,7 +15,9 @@ import (
 // addressed by the id of any post in it; its own id is its first post's.
 
 type chatThreadJSON struct {
-	Thread  string `json:"thread"`
+	Thread string `json:"thread"`
+	// Name is what somebody called it. Without one it goes by its first line.
+	Name    string `json:"name,omitempty"`
 	Replies int    `json:"replies"`
 	LastSeq int64  `json:"last_seq,omitempty"`
 	LastAt  string `json:"last_at,omitempty"`
@@ -32,7 +34,7 @@ type chatThreadJSON struct {
 }
 
 func chatThreadView(t db.ChatThread) chatThreadJSON {
-	out := chatThreadJSON{Thread: t.RootID, Replies: t.Replies, LastSeq: t.LastSeq, LastAt: rfc3339(t.LastAt), Done: t.Done, UpdatedBy: t.UpdatedBy,
+	out := chatThreadJSON{Thread: t.RootID, Name: t.Name, Replies: t.Replies, LastSeq: t.LastSeq, LastAt: rfc3339(t.LastAt), Done: t.Done, UpdatedBy: t.UpdatedBy,
 		UpdatedAt: rfc3339(t.UpdatedAt), Version: t.Version, Proposed: chatProposalOf(t)}
 	if t.WaitsFor != "" {
 		out.WaitsFor = &chatParticipant{ID: t.WaitsFor, Name: chatParticipantName(t.WaitsFor)}
@@ -672,6 +674,8 @@ func handleChatThreadState(w http.ResponseWriter, r *http.Request, by chatCaller
 		// LinkTask and UnlinkTask are board tasks (tk_…).
 		LinkTask   string `json:"link_task"`
 		UnlinkTask string `json:"unlink_task"`
+		// Name names the thread, "" takes its name away.
+		Name *string `json:"name"`
 		// Body is an answer that goes with the change, and Key that post's.
 		Body string `json:"body"`
 		Key  string `json:"key"`
@@ -680,13 +684,13 @@ func handleChatThreadState(w http.ResponseWriter, r *http.Request, by chatCaller
 		return
 	}
 	given := 0
-	for _, is := range []bool{body.Done != nil, body.Follow != nil, body.Propose, body.LinkTask != "", body.UnlinkTask != ""} {
+	for _, is := range []bool{body.Done != nil, body.Follow != nil, body.Propose, body.LinkTask != "", body.UnlinkTask != "", body.Name != nil} {
 		if is {
 			given++
 		}
 	}
 	if given != 1 || body.Done == nil && !body.Propose && body.Body != "" || body.Ask != "" && !body.Propose || body.Confirm && (body.Done == nil || !*body.Done) {
-		writeError(w, http.StatusBadRequest, "invalid_arg", "send done or follow, true or false, propose, link_task or unlink_task; ask goes with propose, confirm with done, body with done and propose")
+		writeError(w, http.StatusBadRequest, "invalid_arg", "send done or follow, true or false, propose, name, link_task or unlink_task; ask goes with propose, confirm with done, body with done and propose")
 		return
 	}
 	p, c, err := resolveChatPost(r, by, body.Thread)
@@ -713,6 +717,10 @@ func handleChatThreadState(w http.ResponseWriter, r *http.Request, by chatCaller
 		return
 	}
 	if !requireChatPost(w, r, by, c) {
+		return
+	}
+	if body.Name != nil {
+		renameChatThread(w, r, by, c, p, *body.Name)
 		return
 	}
 	if body.LinkTask != "" || body.UnlinkTask != "" {
@@ -743,6 +751,34 @@ func handleChatThreadState(w http.ResponseWriter, r *http.Request, by chatCaller
 		return
 	}
 	writeChatThreadState(w, by, t.RootID)
+}
+
+// renameChatThread names the thread that p is in, for the operator or who began it.
+func renameChatThread(w http.ResponseWriter, r *http.Request, by chatCaller, c *db.ChatChannel, p *db.ChatPost, name string) {
+	first := p
+	if p.RootID != "" {
+		var err error
+		if first, err = db.GetChatPost(p.RootID); err != nil {
+			writeChatError(w, err)
+			return
+		}
+	}
+	if !by.operator() {
+		if first.Author != by.ID || first.Source != "" {
+			writeError(w, http.StatusForbidden, "auth", "only who began a thread names it, and the operator")
+			return
+		}
+		// The other one reads the name as they would a post.
+		if c.Kind == db.ChatDirect && strings.TrimSpace(name) != "" && !requireChatDirect(w, r, by, c) {
+			return
+		}
+	}
+	setAuditDetail(r, "named the thread")
+	if err := db.RenameChatThread(first.ID, by.ID, name); err != nil {
+		writeChatError(w, err)
+		return
+	}
+	writeChatThreadState(w, by, first.ID)
 }
 
 // handleChatWaiting lists the open threads that wait for somebody, and in confirm those that

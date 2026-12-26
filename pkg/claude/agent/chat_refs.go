@@ -30,7 +30,7 @@ type chatRef struct {
 	StageName string     `json:"stage_name"`
 	Blocked   string     `json:"blocked"`
 	Assignee  *chatNamed `json:"assignee"`
-	// A channel's or an agent's.
+	// A channel's or an agent's, or that of the thread that a post starts.
 	Name    string `json:"name"`
 	Address string `json:"address"`
 	Retired bool   `json:"retired"`
@@ -41,7 +41,11 @@ func (r chatRef) String() string {
 	case r.Gone != "":
 		return "a " + r.Kind + ", " + r.Gone
 	case r.Kind == "post":
-		out := "post by " + chatOnePost(r.Author, r.AuthorName, r.Text, false, 0)
+		out := "post by "
+		if r.Name != "" {
+			out = "thread “" + chatLine(r.Name) + "”, by "
+		}
+		out += chatOnePost(r.Author, r.AuthorName, r.Text, false, 0)
 		if r.Done {
 			out += "  done"
 		}

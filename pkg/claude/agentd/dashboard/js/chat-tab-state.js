@@ -150,7 +150,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   };
   // takeRead puts a channel's row, as it is after reading, into the list.
   const takeRead = (row) => {
-    list.value = { ...list.peek(), channels: list.peek().channels.map((entry) => (entry.id === row.id && row.last_seq >= entry.last_seq ? row : entry)) };
+    list.value = { ...list.peek(), channels: list.peek().channels.map((entry) => (entry.id === row.id && row.last_seq >= entry.last_seq && row.version >= entry.version ? row : entry)) };
     recount();
   };
   // recount asks again how much that is new a filter hides, when more or less of the

@@ -60,13 +60,18 @@ func FilterChatChannel(ctx context.Context, channelID string, f ChatFilter) (fit
 	if f.onPost() {
 		// hits: the threads with a post that fits. Of its first post, own is 1 and the
 		// newest answer does not matter.
-		add(`WITH hits AS (SELECT COALESCE(h.root_id, h.id) AS root, MAX(h.root_id IS NULL) AS own, MAX(h.seq) AS last FROM `)
+		const hits = `hits AS (SELECT COALESCE(h.root_id, h.id) AS root, MAX(h.root_id IS NULL) AS own, MAX(h.seq) AS last FROM `
 		if words := chatFTSQuery(f.Text); words != "" {
+			// The words can also be in the thread's name, which counts as its first post.
+			named, _, err := chatThreadsNamed(ctx, d, f.Text, channelID)
+			if err != nil {
+				return nil, 0, err
+			}
 			// Without reading the posts of other channels, as in SearchChatPosts.
-			add(`chat_posts_fts w CROSS JOIN chat_posts h ON h.n = w.rowid WHERE chat_posts_fts MATCH ?
-				AND +w.rowid IN (SELECT n FROM chat_posts WHERE channel_id = ?)`, words, channelID)
+			add(`WITH found AS (SELECT w.rowid AS n FROM chat_posts_fts w WHERE chat_posts_fts MATCH ? AND +w.rowid IN (SELECT n FROM chat_posts WHERE channel_id = ?)
+				UNION SELECT n FROM chat_posts WHERE id IN (SELECT value FROM json_each(?))), `+hits+`found CROSS JOIN chat_posts h ON h.n = found.n WHERE 1`, words, channelID, named)
 		} else {
-			add(`chat_posts h WHERE h.channel_id = ?`, channelID)
+			add(`WITH `+hits+`chat_posts h WHERE h.channel_id = ?`, channelID)
 		}
 		add(` AND h.deleted_at IS NULL AND h.source = ''`)
 		if f.Authors != nil {

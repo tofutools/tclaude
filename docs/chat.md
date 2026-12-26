@@ -557,6 +557,17 @@ an answer without a question does not. Whoever can post in the channel can do
 both. A post without answers can be marked done too. In the dashboard a post that is done is
 one line in its channel.
 
+A thread goes by the first line of its first post. Whoever began it, and the operator where
+they can write, can give it a name of its own, up to 120 characters:
+
+```bash
+tclaude agent chat rename po_7be0c1d2a3f4 "Colour of the button"   # "" takes it away
+```
+
+The post stays as it is, nobody is told, and nothing is new by it. Lists, links and a task's
+threads show the name, and search and the filter find its words. Deleting the first post takes
+the name away too.
+
 **Proposing it as done.** What somebody else asked for, they should confirm:
 
 ```bash

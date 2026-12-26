@@ -141,12 +141,16 @@ func collectChatPosts(d *sql.DB, channelID string) (out []groupexport.ChatPost, 
 		p := of(f.PostID)
 		p.Files = append(p.Files, groupexport.ChatFile{Name: f.Filename, Bytes: f.SizeBytes})
 	}
-	done, err := queryRows(d, scanChatThread, chatThreadSelect+` WHERE t.channel_id = ? AND t.state = 'done'`, channelID)
+	threads, err := queryRows(d, scanChatThread, chatThreadSelect+` WHERE t.channel_id = ? AND (t.state = 'done' OR t.title <> '')`, channelID)
 	if err != nil {
 		return nil, 0, err
 	}
-	for _, t := range done {
+	for _, t := range threads {
 		p := of(t.RootID)
+		p.ThreadName = t.Name
+		if !t.Done {
+			continue
+		}
 		p.DoneBy, p.DoneAt = t.UpdatedBy, chatExportTime(t.UpdatedAt)
 	}
 	return out, files, nil
@@ -198,6 +202,9 @@ func CheckGroupChat(chat *groupexport.Chat) error {
 			}
 			if p.Root != "" && p.DoneAt != "" {
 				return chatInvalid("post %s is an answer and cannot be done", p.ID)
+			}
+			if name, err := CheckChatThreadName(p.ThreadName); err != nil || name != p.ThreadName || p.Root != "" && name != "" {
+				return chatInvalid("post %s names a thread as it cannot be", p.ID)
 			}
 			roots[p.ID] = cmp.Or(p.Root, p.ID)
 			if p.DeletedAt == "" {
@@ -456,15 +463,15 @@ func (in *chatImport) channel(c groupexport.ChatChannel, name string) error {
 	}
 	for _, p := range c.Posts {
 		t, answered := threads[p.ID]
-		if !answered && p.DoneAt == "" {
+		if !answered && p.DoneAt == "" && p.ThreadName == "" {
 			continue
 		}
 		state, by, at := "open", p.Author, p.CreatedAt
 		if p.DoneAt != "" {
 			state, by, at = "done", p.DoneBy, p.DoneAt
 		}
-		if _, err := in.tx.Exec(`INSERT INTO chat_threads (root_id, channel_id, state, replies, last_seq, updated_by, updated_at, version)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, in.ids[p.ID], id, state, t.replies, t.last, in.ids[by], dbTimeText(at), last); err != nil {
+		if _, err := in.tx.Exec(`INSERT INTO chat_threads (root_id, channel_id, title, state, replies, last_seq, updated_by, updated_at, version)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, in.ids[p.ID], id, p.ThreadName, state, t.replies, t.last, in.ids[by], dbTimeText(at), last); err != nil {
 			return err
 		}
 		if err := listChatThreadTx(in.tx, in.ids[p.ID]); err != nil {

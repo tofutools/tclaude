@@ -65,6 +65,8 @@ type ChatPost struct {
 	// DoneBy and DoneAt are set when the thread that it starts is done.
 	DoneBy string `json:"done_by,omitempty"`
 	DoneAt string `json:"done_at,omitempty"`
+	// ThreadName is what the thread that it starts is called.
+	ThreadName string `json:"thread_name,omitempty"`
 
 	Reactions []ChatReaction `json:"reactions,omitempty"`
 }
