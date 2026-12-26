@@ -8,10 +8,10 @@ import htm from 'htm';
 import { AsyncLoadState } from './async-load-state.js';
 import { AlongBlock, ChannelMark, ForYouCount } from './chat-tab-list.js';
 import { MailboxCount, mailboxText } from './chat-tab-mailboxes.js';
-import { CHAT_WAITING, channelTree, chatLocation, directChannels, directWith, ownChannels, unreadOf, waitingText } from './chat-tab-model.js';
+import { CHAT_WAITING, channelTree, chatLocation, directChannels, directWith, jumpTo, ownChannels, unreadOf, waitingText } from './chat-tab-model.js';
 import { Chevron } from './chevron-icon.js';
 import { toPath } from './nav-history-core.js';
-import { foldedGroups, jumpTo, saveFoldedGroups, shownTopics } from './phone-chat-model.js';
+import { foldedGroups, saveFoldedGroups, shownTopics } from './phone-chat-model.js';
 import { Empty, IconButton } from './phone-ui.js';
 import { Input, Switch } from './ui-components.js';
 

@@ -1,11 +1,9 @@
-// phone-chat-model.js -- the phone chat's own rules, without a page: what the
-// field on Home finds, which groups are folded, and the texts that are kept.
-// What waits, what is new and how channels are listed is chat-tab-model.js's.
+// phone-chat-model.js -- the phone chat's own rules, without a page: which
+// groups are folded, and the texts that are kept. What waits, what is new, how
+// channels are listed and what the field on Home finds is chat-tab-model.js's.
 
 import { effect } from '@preact/signals';
 import { createDrafts } from './chat-tab-drafts.js';
-
-export { jumpTo } from './chat-tab-model.js';
 
 // shownTopics are the channels under a group's main one: folded, only those with
 // something new.
