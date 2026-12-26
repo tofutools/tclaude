@@ -198,3 +198,34 @@ func TestInboxStatus_PrivateChannelOfAnother(t *testing.T) {
 	assert.NotContains(t, raw, "secret")
 	assert.NotContains(t, raw, "hush")
 }
+
+// Scenario: Eve uses alpha's channel only by a link. Of its threads she is told those that name
+// her, ask her, or answer in hers, and in her own group's channel of all.
+func TestInboxStatus_ChannelByALink(t *testing.T) {
+	const main = "ch:alpha/main"
+	h := newChatFlow(t)
+	h.linkGroups("beta", "alpha", db.LinkModeMembersToMembers)
+	hers := h.mustPost(chatEve, main, "Which port?")
+	h.say(chatBob, "for alpha")
+	other := h.say(chatBob, "of alpha's own")
+	h.send(chatAnn, map[string]any{"thread": other.ID, "body": "indeed"})
+	h.mustPost("", "ch:beta/main", "for beta")
+	st, text := h.status(chatEve)
+	assert.Empty(t, st.Waiting, text)
+	require.Len(t, st.Channels, 1, text)
+	assert.Equal(t, "ch:beta/main", st.Channels[0].Channel)
+	assert.NotContains(t, text, main)
+
+	named := h.say(chatBob, "see here @eve")
+	asked := h.send(chatBob, map[string]any{"channel": main, "body": "Done?", "ask": "eve"})
+	h.send(chatBob, map[string]any{"thread": hers.ID, "body": "Port 80."})
+	st, text = h.status(chatEve)
+	threads := []string{}
+	for _, w := range st.Waiting {
+		threads = append(threads, w.Thread)
+	}
+	assert.Equal(t, []string{named.ID, asked.ID, hers.ID}, threads, text)
+	require.Len(t, st.Channels, 1, text)
+	assert.NotContains(t, text, other.ID)
+	assert.NotContains(t, text, "for alpha")
+}
