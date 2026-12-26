@@ -8,7 +8,7 @@ import { h } from 'preact';
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { AgentsContext, agentStatus, StatusDot } from './chat-tab-agents.js';
-import { loadEditor, mountEditor, readyEditor } from './chat-tab-editor.js';
+import { loadEditor, mountEditor, readyEditor, richOnPhone } from './chat-tab-editor.js';
 import { channelParts, mentionParts, channelChoices, mentionChoices, nameIsWhole, nameQuery, putMention } from './chat-tab-model.js';
 import { NamesContext } from './chat-tab-names.js';
 import { refOf, refParts, RefsContext, useFound } from './chat-tab-refs.js';
@@ -149,8 +149,9 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
   };
 
   // The field that draws takes the plain one's place, with its text, cursor and focus.
-  // Not on the phone, whose keyboards write into a field each in their own way.
-  const rich = enterSends;
+  // On the phone only when it is wanted: keyboards there write into a field each in their
+  // own way.
+  const rich = enterSends || richOnPhone.value;
   const [drawn, setDrawn] = useState(() => rich && !!readyEditor());
   const host = useRef(null);
   const composing = useRef(false);

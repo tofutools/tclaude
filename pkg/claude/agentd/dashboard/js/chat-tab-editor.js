@@ -7,8 +7,12 @@
 // how the two and the browser meet.
 // dashboard-imperative-boundary: text-editor
 
+import { signal } from '@preact/signals';
 import { backspace, before, closeBox, cut, enter, escape, keep, lineBreak, opens, place, readLines, remove, rowOf, settle, tab } from './chat-tab-lines.js';
 import { canHostCodeMirror, loadCodeMirror } from './markdown-codemirror.js';
+
+// richOnPhone is chat.format_on_phone: the phone has the plain field otherwise.
+export const richOnPhone = signal(false);
 
 let library = null;
 let kit = null; // what is made of it, once for all fields

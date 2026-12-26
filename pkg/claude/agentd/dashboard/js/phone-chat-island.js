@@ -36,6 +36,7 @@ import { useFolds } from './chat-tab-tree.js';
 import { openChannelSheet, openEmojiSheet, openMuteSheet, openPostMenu, openRefSheet } from './phone-chat-sheets.js';
 import { agentMenuOpener, useHold } from './phone-hold.js';
 import { tabCovered, usePhonePage } from './phone-page.js';
+import { richOnPhone } from './chat-tab-editor.js';
 import { dashPrefs } from './prefs.js';
 
 const html = htm.bind(h);
@@ -167,6 +168,8 @@ function ThreadsScreen({ state, finder, active }) {
 
 export function PhoneChat({ state, snapshot, actions, active = { value: true }, store = globalThis.localStorage, prefs = dashPrefs }) {
   const { channel, thread } = state.open.value;
+  const rich = !!snapshot.value?.chat?.format_on_phone;
+  useEffect(() => { richOnPhone.value = rich; }, [rich]);
   const feed = state.channelFeed.value;
   const threadFeed = state.threadFeed.value;
   const drafts = useMemo(() => keptDrafts(store), []);

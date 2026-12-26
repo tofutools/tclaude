@@ -268,11 +268,19 @@ type ChatConfig struct {
 	MaxChannelsPerAgent *int `json:"max_channels_per_agent,omitempty"`
 	// ClickOpensThread: a click anywhere on a post in a channel opens its thread.
 	ClickOpensThread bool `json:"click_opens_thread,omitempty"`
+	// FormatOnPhone: the field to write in draws lists, code and bold while one types on
+	// the phone too, as it does elsewhere.
+	FormatOnPhone bool `json:"format_on_phone,omitempty"`
 }
 
 // ChatClickOpensThread reports whether chat.click_opens_thread is on.
 func (c *Config) ChatClickOpensThread() bool {
 	return c != nil && c.Chat != nil && c.Chat.ClickOpensThread
+}
+
+// ChatFormatOnPhone reports whether chat.format_on_phone is on.
+func (c *Config) ChatFormatOnPhone() bool {
+	return c != nil && c.Chat != nil && c.Chat.FormatOnPhone
 }
 
 // DefaultChatMaxChannelsPerAgent is chat.max_channels_per_agent's default.
