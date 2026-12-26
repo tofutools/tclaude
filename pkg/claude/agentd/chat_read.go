@@ -191,12 +191,27 @@ func handleChatRead(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		// Unread, it and what follows it was not.
 		Post   string `json:"post"`
 		Unread bool   `json:"unread"`
+		// Thread is any post of a thread that is read to its end.
+		Thread string `json:"thread"`
+		// Everything: all channels and threads, but for what names the caller and was
+		// not seen.
+		Everything bool `json:"everything"`
 	}
 	if !readChatBody(w, r, &body) {
 		return
 	}
-	if !by.operator() {
-		writeError(w, http.StatusForbidden, "auth", "an agent's posts count as read when it reads them")
+	if body.Everything || body.Thread != "" || !by.operator() {
+		one := 0
+		for _, given := range []bool{body.Everything, body.Thread != "", body.Channel != ""} {
+			if given {
+				one++
+			}
+		}
+		if one != 1 || body.Post != "" || body.Seq != nil || body.Unread {
+			writeError(w, http.StatusBadRequest, "invalid_arg", "send a channel, a thread or everything")
+			return
+		}
+		markChatRead(w, r, by, body.Channel, body.Thread)
 		return
 	}
 	if (body.Post != "") == (body.Channel != "") || body.Post != "" && (body.All || body.Seq != nil) || body.Channel != "" && body.Unread {

@@ -618,6 +618,19 @@ func EditChatPost(id, body string, mentions []string, names map[string]string) (
 			// Named by the asking, not by the text.
 			mentions = append([]string{p.Asks}, mentions...)
 		}
+		before, err := queryRows(tx, func(s rowScanner) (who string, err error) { return who, s.Scan(&who) },
+			`SELECT participant FROM chat_mentions WHERE post_id = ?`, id)
+		if err != nil {
+			return err
+		}
+		for _, who := range mentions {
+			if slices.Contains(before, who) {
+				continue
+			}
+			if err := chatFollowAgainTx(tx, c.ID, p.Thread(), who); err != nil {
+				return err
+			}
+		}
 		if err := setChatMentionsTx(tx, p, mentions, names); err != nil {
 			return err
 		}
@@ -1040,6 +1053,9 @@ func addChatPostTx(tx *sql.Tx, now time.Time, in NewChatPost) (post *ChatPost, c
 		named = append([]string{in.WaitsFor}, named...)
 	}
 	if err := setChatMentionsTx(tx, post, named, in.Names); err != nil {
+		return post, created, err
+	}
+	if err := chatFollowAgainTx(tx, c.ID, post.Thread(), append([]string{in.Author}, named...)...); err != nil {
 		return post, created, err
 	}
 	if err := addChatWakesTx(tx, post, c.GroupID, in.Wakes, now); err != nil {

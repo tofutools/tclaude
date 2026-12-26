@@ -246,13 +246,7 @@ func handlePeers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var groups []*db.AgentGroup
-	var err error
-	if isHuman || readsWholeFleet(r, myID) {
-		groups, err = db.ListAgentGroups()
-	} else {
-		groups, err = db.ListGroupsForConv(myID)
-	}
+	groups, err := peerGroups(r, myID, isHuman)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
 		return
@@ -367,6 +361,14 @@ func handlePeers(w http.ResponseWriter, r *http.Request) {
 		out = append(out, pe)
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// peerGroups are the groups whose members handlePeers shows to the caller.
+func peerGroups(r *http.Request, myID string, isHuman bool) ([]*db.AgentGroup, error) {
+	if isHuman || readsWholeFleet(r, myID) {
+		return db.ListAgentGroups()
+	}
+	return db.ListGroupsForConv(myID)
 }
 
 // matchVisibleGroup resolves a `--group` filter value against the

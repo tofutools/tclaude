@@ -26,22 +26,32 @@ type replyParams struct {
 }
 
 func replyCmd() *cobra.Command {
+	return replyLikeCmd("Reply to a message in your inbox by ID",
+		"Looks up the message, sends the body to its sender (Reply-To), and inherits a 'Re: <subject>' unless --subject is given. "+
+			"With the id of a post in the chat (po_…) it answers in that post's thread.")
+}
+
+// replyLikeCmd is `agent reply`, or its other name `agent chat reply`.
+func replyLikeCmd(short, long string) *cobra.Command {
 	return boa.CmdT[replyParams]{
 		Use:         "reply",
-		Short:       "Reply to a message in your inbox by ID",
-		Long:        "Looks up the message, sends the body to its sender (Reply-To), and inherits a 'Re: <subject>' unless --subject is given.",
+		Short:       short,
+		Long:        long,
 		ParamEnrich: common.DefaultParamEnricher(),
 		InitFuncCtx: func(ctx *boa.HookContext, p *replyParams, _ *cobra.Command) error {
 			boa.GetParamT(ctx, &p.ID).SetAlternativesFunc(completeInboxMessageIDs)
 			return nil
 		},
 		RunFunc: func(p *replyParams, _ *cobra.Command, _ []string) {
-			os.Exit(runReply(p, cliStdout, cliStderr, os.Stdin))
+			chatExit(runReply(p, cliStdout, cliStderr, os.Stdin))
 		},
 	}.ToCobra()
 }
 
 func runReply(p *replyParams, stdout, stderr io.Writer, stdin io.Reader) int {
+	if strings.HasPrefix(p.ID, "po_") {
+		return runReplyToPost(p, stdout, stderr, stdin)
+	}
 	id, err := strconv.ParseInt(p.ID, 10, 64)
 	if err != nil {
 		fmt.Fprintf(stderr, "Error: invalid message ID %q\n", p.ID)
@@ -103,6 +113,7 @@ func runReplyDaemon(id int64, subject, body string, atts []proto.AttachmentPaylo
 	if json.Unmarshal(raw, &post) == nil && post.Chat {
 		fmt.Fprintf(stdout, "Answered in %s: #%d (%s).\n", post.where(), post.Seq, post.ID)
 		post.printOffline(stdout)
+		post.printLink(stdout)
 		return rcOK
 	}
 	if err := json.Unmarshal(raw, &resp); len(raw) > 0 && err != nil {
