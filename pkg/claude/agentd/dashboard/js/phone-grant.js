@@ -120,7 +120,7 @@ function AgentStep({ snapshot, onPick, onBack }) {
         </button>
       </li>`)}</ul>
     <//>`)}
-    ${hidden > 0 && html`<${Button} class="phone-wide" aria-pressed=${offline ? 'true' : 'false'} onClick=${() => setOffline(!offline)}>
+    ${hidden > 0 && html`<${Button} class="phone-wide" onClick=${() => setOffline(!offline)}>
       ${offline ? 'Hide' : 'Show'} ${hidden} offline agent${hidden === 1 ? '' : 's'}<//>`}
   </div>`;
 }
