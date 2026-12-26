@@ -20,8 +20,8 @@
 # TCLAUDE_SANDBOX_AGENT_SOCKET=<agent title or conv id> in the environment of `up` also serves
 # the agent API as that seeded agent on a unix socket, whose path is written to
 # the state dir's serve/agent-socket: a real agent with TCLAUDE_AGENTD_SOCKET
-# set to it runs `tclaude agent ...` as that agent against the sandbox. The smoke tests
-# get it as SANDBOX_AGENT_SOCKET, of checkout-ui unless the variable names another.
+# set to it runs `tclaude agent ...` as that agent against the sandbox. With `smoke`
+# the tests get the path as SANDBOX_AGENT_SOCKET.
 #
 # Fixtures: full (the default: every page and tab has data), or any docshots
 # fixture (fleet, collab, steward, learn, page, collab-fleet, collab-quiet).
@@ -265,7 +265,6 @@ case "$cmd" in
     [[ "$cmd" == tour ]] && { (( $# == 0 )) || usage; set -- tour; }
     name="smoke-$$" foreground=""
     trap 'stop "$name"' EXIT
-    export TCLAUDE_SANDBOX_AGENT_SOCKET="${TCLAUDE_SANDBOX_AGENT_SOCKET:-checkout-ui}"
     start "$name" full "" "$peer"
     run_smoke "$name" "$@"
     echo "results and screenshots: $state_root/results-$name" >&2

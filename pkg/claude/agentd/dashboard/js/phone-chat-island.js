@@ -89,7 +89,7 @@ function ChannelScreen({ state, channel, feed, snapshot, online, writing, active
   };
   return html`<${Posts} onCard=${onCard} onMenu=${menu} onTap=${onThread} hidden=${covered}>
     ${channel && html`<${AgentLine} channel=${channel} writing=${writing} onThread=${onThread} />`}
-    <${ChannelPane} channel=${channel} online=${online} feed=${feed} fresh=${state.fresh.value} focus=${covered ? null : state.focus.value} snapshot=${snapshot.value} openThread=""
+    <${ChannelPane} channel=${channel} online=${online} feed=${feed} fresh=${state.fresh.value} here=${state.here} focus=${covered ? null : state.focus.value} snapshot=${snapshot.value} openThread=""
       onThread=${onThread} onBack=${state.leave} onRetry=${state.retry} writing=${writing} />
   <//>`;
 }
@@ -127,7 +127,7 @@ function ThreadScreen({ state, channel, feed, writing, active, onAbout, onCard }
     const post = first?.id === id ? first : feed.view.peek().posts.find((entry) => entry.id === id);
     if (post && !post.deleted_at) openPostMenu({ post, channel: place, onThread: null, writing: can ? writing : null, actions: writing.actions });
   };
-  return html`<${Posts} onCard=${onCard} onMenu=${menu} boxRef=${root}><${ThreadPane} along=${along} feed=${feed} fresh=${state.threadFresh.value} focus=${state.focus.value} onClose=${() => {}} onRetry=${state.retry} writing=${writing} /><//>`;
+  return html`<${Posts} onCard=${onCard} onMenu=${menu} boxRef=${root}><${ThreadPane} along=${along} feed=${feed} fresh=${state.threadFresh.value} here=${state.here} focus=${state.focus.value} onClose=${() => {}} onRetry=${state.retry} writing=${writing} /><//>`;
 }
 
 function WaitingScreen({ state, picks, active }) {

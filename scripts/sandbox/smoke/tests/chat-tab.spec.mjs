@@ -893,7 +893,7 @@ test('a file that a post names and that stays where it is: a link under the post
   await expect(row.getByRole('alert')).toHaveCount(0);
 });
 
-// says posts as the agent checkout-ui, over the sandbox's socket.
+// says posts as the agent of TCLAUDE_SANDBOX_AGENT_SOCKET, over the sandbox's socket.
 const says = (channelName, body) => new Promise((resolve, reject) => {
   const asked = request({ socketPath: process.env.SANDBOX_AGENT_SOCKET, path: '/v1/chat/posts', method: 'POST', headers: { 'Content-Type': 'application/json' } }, (answer) => {
     let text = '';
@@ -905,6 +905,7 @@ const says = (channelName, body) => new Promise((resolve, reject) => {
 });
 
 test('a page that nobody is at reads nothing: the list of a phone lights up by itself, until somebody is back', async ({ page, browser }) => {
+  test.skip(!process.env.SANDBOX_AGENT_SOCKET, 'needs TCLAUDE_SANDBOX_AGENT_SOCKET=checkout-ui');
   await page.clock.install();
   await open(page, 'releases');
   const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })).newPage();
@@ -921,12 +922,17 @@ test('a page that nobody is at reads nothing: the list of a phone lights up by i
   // The line comes where the page would have marked it as read.
   await expect(page.locator('.chat-new-line + .chat-post')).toContainText('the desktop is idle');
   await expect(channel(page, 'releases').locator('.ui-badge')).toHaveText('1');
+  // More than the view holds: the button leads to the line, which nobody saw.
+  for (let i = 0; i < 12; i += 1) await says('releases', `Idle ${i}\n\n- one\n- two\n- three`);
+  await expect(page.getByText('Idle 11')).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'To the first new post' })).toBeVisible();
   expect(read).toEqual([]);
   await page.mouse.move(300, 300);
   await page.mouse.move(320, 310);
   await expect(row).not.toHaveClass(/phone-chat-new/);
   await expect(row.locator('.ui-badge')).toHaveCount(0);
-  await expect(page.locator('.chat-new-line')).toBeVisible();
+  await page.getByRole('button', { name: 'To the first new post' }).click();
+  await expect(page.locator('.chat-new-line')).toBeInViewport();
   await phone.context().close();
 });
 

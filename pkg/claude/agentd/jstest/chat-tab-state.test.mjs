@@ -468,6 +468,7 @@ test('what was new when the channel was opened stays marked until it is left, an
 
 test('a page that nobody is at marks nothing as read, for the other pages too, until somebody comes back', async (t) => {
   const { harness, chat, state, told, news } = await marks(t);
+  const { read } = chat.api;
   const { createPresence, AWAY_MS } = await harness.importDashboardModule('js/chat-tab-presence.js');
   let time = 0;
   const { doc, win, move } = page();
@@ -496,6 +497,13 @@ test('a page that nobody is at marks nothing as read, for the other pages too, u
   await settled();
   assert.deepEqual([told.at(-1), await isNew()], ['a 4', 0]);
   assert.equal(state.fresh.value, line, 'nothing moves when they come back');
+  // A post that was marked unread keeps its line, whatever comes.
+  chat.api.read = async () => {};
+  await state.unread(state.channelFeed.value.view.value.posts.at(-1));
+  time += AWAY_MS;
+  await news('a');
+  assert.equal(state.fresh.value.after, 3);
+  chat.api.read = read;
   // The same for the thread that is open.
   state.show({ channel: 'a', thread: root.id });
   await settled();
@@ -539,6 +547,15 @@ test('new answers in a thread have a line of their own, and a channel is read wi
   state.show({ channel: 'a', thread: 'po_a1' });
   await settled();
   assert.deepEqual(state.threadFresh.value, { after: 0, upTo: 0 }, 'nothing new there now');
+  // Nobody is at the page: the line comes above the answer that does.
+  state.setHere(() => false);
+  Object.assign(row, { version: 2, last_seq: 5, unread: { posts: 0, named: 1, threads: { po_a1: { named: 1, read_seq: 4 } } } });
+  chat.api.thread = async (id) => ({ channel: { ...row }, first: { ...first, id }, posts: [{ ...first, id: 'po_a5', seq: 5, version: 2, thread: id }], more: false });
+  state.changed({ versions: { a: 2 }, gone: [] });
+  await settled();
+  await state.refresh();
+  await settled();
+  assert.deepEqual(state.threadFresh.value, { after: 4, upTo: 5 });
 });
 
 test('a hit opens its channel at an old post, which marks nothing as read, and Back finds the hits', async (t) => {

@@ -79,9 +79,9 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     return post && !held.has(thread) && told.get(thread) !== post ? { of: thread, upTo: post, what: { post } } : null;
   };
   // cameSince: something new is there that the line which is there (old) does not stand
-  // above, and nobody was at the page.
-  const cameSince = (old, now, posts) => {
-    if (telling || here()) return false;
+  // above, and nobody was at the page. A post marked unread (of) keeps its line.
+  const cameSince = (of, old, now, posts) => {
+    if (telling || held.has(of) || here()) return false;
     const first = firstNew(posts, now);
     return !!first && first !== firstNew(posts, old);
   };
@@ -94,7 +94,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     if (!thread || !shown.peek() || row?.read_seq === undefined || view?.phase !== 'ready') return;
     const news = row.unread?.threads?.[thread];
     const now = news ? { after: news.read_seq, upTo: row.last_seq } : { after: 0, upTo: 0 };
-    if (!threadFresh.peek() || cameSince(threadFresh.peek(), now, view.posts)) threadFresh.value = now;
+    if (!threadFresh.peek() || cameSince(thread, threadFresh.peek(), now, view.posts)) threadFresh.value = now;
   };
   // noteNew keeps what is new, before that is told as read. A channel that a
   // thread covered keeps its line after that, unless more has come.
@@ -109,7 +109,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     // Notices that name nobody raise the numbers, and are not new.
     const nothing = !row.unread?.posts && view.channel.last_seq <= row.last_seq;
     const now = { after, upTo: nothing ? after : Math.max(row.last_seq, view.channel.last_seq) };
-    if (fresh.peek() === null || (wasCovered && firstNew(view.posts, now)) || cameSince(fresh.peek(), now, view.posts)) fresh.value = now;
+    if (fresh.peek() === null || (wasCovered && firstNew(view.posts, now)) || cameSince(row.id, fresh.peek(), now, view.posts)) fresh.value = now;
     wasCovered = false;
   };
   // takeRead puts a channel's row, as it is after reading, into the list.
@@ -346,6 +346,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     // setHere takes what says whether the operator is at the page. seen is for when they
     // came back to it: what is open and in view is read then.
     setHere(says) { here = says; },
+    here: () => here(),
     seen: () => { if (shown.peek()) void tellRead(); },
     // setShown says whether the tab can be seen: a hidden one asks for nothing.
     setShown(now) {
