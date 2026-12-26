@@ -228,6 +228,17 @@ type templateImportResult struct {
 	Warnings []string `json:"warnings"`
 }
 
+// importedOwnerScopes is withoutFormerOwnerScopes for a file from before, and says whether it
+// left something out.
+func importedOwnerScopes(scopes map[string]PermissionScope) (map[string]PermissionScope, bool) {
+	if _, former := scopes[PermGroupsLinkAdd]; !former {
+		return scopes, false
+	}
+	scopes = maps.Clone(scopes)
+	delete(scopes, PermGroupsLinkAdd)
+	return scopes, true
+}
+
 // sanitizeImportedTemplate makes a foreign template instantiable on THIS
 // machine without hard-failing on references that may not exist locally
 // (JOH-341). It strips — and reports a warning for — each machine-local
@@ -247,9 +258,8 @@ type templateImportResult struct {
 // cleaned copy plus the ordered warning list.
 func sanitizeImportedTemplate(body templateJSON) (templateJSON, []string) {
 	warnings := []string{}
-	if _, former := body.OwnerScopes[PermGroupsLinkAdd]; former {
-		body.OwnerScopes = maps.Clone(body.OwnerScopes)
-		delete(body.OwnerScopes, PermGroupsLinkAdd)
+	if scopes, former := importedOwnerScopes(body.OwnerScopes); former {
+		body.OwnerScopes = scopes
 		warnings = append(warnings, fmt.Sprintf("owner scopes: dropped %q, which owning a group no longer gives", PermGroupsLinkAdd))
 	}
 	agents := make([]templateAgentJSON, len(body.Agents))

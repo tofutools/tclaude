@@ -366,3 +366,42 @@ func TestChatGroupLinks_ApprovalIsForWhatWasShown(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, now.Channels)
 }
+
+// Scenario: the operator is asked for a link to alpha, both ways, and is told of both. While
+// they think about it, another group takes alpha's name. Their yes makes no link to that one.
+func TestChatGroupLinks_ApprovalIsForTheGroupShown(t *testing.T) {
+	h := newChatFlow(t)
+	h.f.HaveGroup("gamma")
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	shown, restoreShown := agentd.StubCapturingApprovalForTest(false)
+	ask := func() int {
+		r := agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/groups/beta/links", map[string]any{"to": "alpha", "bidir": true}), chatEve)
+		r.Header.Set("X-Tclaude-Ask-Human", "30s")
+		return testharness.Serve(h.f.Mux, r).Code
+	}
+	assert.Equal(t, http.StatusForbidden, ask())
+	restoreShown()
+	require.Len(t, *shown, 1)
+	assert.Contains(t, (*shown)[0].Body, "The other way too: All agents of alpha may message the members of beta, and read and post in the open chat channels of beta.")
+
+	raised, answer, restore := agentd.StubWaitingApprovalForTest()
+	t.Cleanup(restore)
+	code := make(chan int, 1)
+	go func() { code <- ask() }()
+	select {
+	case <-raised:
+	case got := <-code:
+		t.Fatalf("answered %d without asking", got)
+	}
+	d, err := db.Open()
+	require.NoError(t, err)
+	for _, to := range [][2]string{{"alpha", "delta"}, {"gamma", "alpha"}} {
+		_, err = d.Exec(`UPDATE agent_groups SET name = ? WHERE name = ?`, to[1], to[0])
+		require.NoError(t, err)
+	}
+	answer()
+	assert.Equal(t, http.StatusConflict, <-code)
+	var links int
+	require.NoError(t, d.QueryRow(`SELECT COUNT(*) FROM agent_group_links`).Scan(&links))
+	assert.Zero(t, links)
+}
