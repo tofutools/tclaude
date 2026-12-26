@@ -67,6 +67,22 @@ func GetChatMember(channelID, participant string) (*ChatMember, error) {
 	return nil, err
 }
 
+// chatStewardSeat is the agent that has the Steward's seat.
+const chatStewardSeat = `(SELECT agent_id FROM steward_roster WHERE seat = 'active')`
+
+// ChatStewardIn returns the agent that is in the channel as the Steward, "" for none.
+func ChatStewardIn(channelID string) (agentID string, err error) {
+	d, err := Open()
+	if err != nil {
+		return "", err
+	}
+	err = d.QueryRow(`SELECT COALESCE(`+chatStewardSeat+`, '') FROM chat_members WHERE channel_id = ? AND participant = ?`, channelID, ChatSteward).Scan(&agentID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return agentID, err
+}
+
 // SetChatMember adds a stored member to a channel, which settles an invitation, or removes
 // one, who is no admin either then. It reports whether that changed anything. guest is
 // ChatMember.Guest.
@@ -144,14 +160,15 @@ func chatDirectChannelTx(tx *sql.Tx, now time.Time, from, to string) (*ChatChann
 }
 
 // ListChatChannelsOf lists the direct channels of the participant that have a
-// post in them, or with direct false the channels that it is a guest in.
+// post in them, or with direct false the channels that it is a guest in, also as the Steward.
 func ListChatChannelsOf(participant string, direct bool) ([]*ChatChannel, error) {
 	d, err := Open()
 	if err != nil {
 		return nil, err
 	}
-	return queryRows(d, scanChatChannel, chatChannelSelect+` WHERE c.id IN (SELECT channel_id FROM chat_members WHERE participant = ? AND (c.kind = 'direct' OR guest = 1))
-		AND (c.kind = 'direct') = ? AND (c.kind <> 'direct' OR c.last_seq > 0) ORDER BY c.created_at, c.id`, participant, direct)
+	return queryRows(d, scanChatChannel, chatChannelSelect+` WHERE c.id IN (SELECT channel_id FROM chat_members WHERE guest = 1 AND participant = 'steward' AND ?1 = `+chatStewardSeat+`
+			OR participant = ?1 AND (c.kind = 'direct' OR guest = 1))
+		AND (c.kind = 'direct') = ?2 AND (c.kind <> 'direct' OR c.last_seq > 0) ORDER BY c.created_at, c.id`, participant, direct)
 }
 
 // ListChatDirectChannels lists every direct channel with a post in it, the one

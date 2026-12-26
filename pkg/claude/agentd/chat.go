@@ -3,6 +3,7 @@ package agentd
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"slices"
@@ -90,10 +91,12 @@ type chatChannelJSON struct {
 	ReadOnly     bool   `json:"read_only"`
 	ArchivedAt   string `json:"archived_at,omitempty"`
 	GroupDeleted bool   `json:"group_deleted,omitempty"`
-	CreatedBy    string `json:"created_by,omitempty"`
-	CreatedAt    string `json:"created_at"`
-	LastSeq      int64  `json:"last_seq"`
-	Version      int64  `json:"version"`
+	// NoGroup: it was made in no group, so that only who was let in is in it.
+	NoGroup   bool   `json:"no_group,omitempty"`
+	CreatedBy string `json:"created_by,omitempty"`
+	CreatedAt string `json:"created_at"`
+	LastSeq   int64  `json:"last_seq"`
+	Version   int64  `json:"version"`
 	// MembersVersion goes up when somebody comes, goes, is invited or changes standing.
 	MembersVersion int64 `json:"members_version"`
 	// Admins are the ids of its admins, of those who are in it.
@@ -127,7 +130,7 @@ func chatChannelView(c *db.ChatChannel, by chatCaller) chatChannelJSON {
 // gives their names, for a list of many.
 func chatChannelViewWith(c *db.ChatChannel, by chatCaller, members []db.ChatMember, name func(id string) string) chatChannelJSON {
 	out := chatChannelJSON{ID: c.ID, Address: chatAddress(c), Kind: c.Kind, Group: c.GroupName, Name: c.Name, Descr: c.Descr,
-		Private: c.Private, ReadOnly: c.ReadOnly(), ArchivedAt: rfc3339(c.ArchivedAt), GroupDeleted: c.GroupDeleted(),
+		Private: c.Private, ReadOnly: c.ReadOnly(), ArchivedAt: rfc3339(c.ArchivedAt), GroupDeleted: c.GroupDeleted(), NoGroup: c.Ungrouped,
 		CreatedBy: c.CreatedBy, CreatedAt: rfc3339(c.CreatedAt), LastSeq: c.LastSeq, Version: c.Version, MembersVersion: c.MembersVersion}
 	if c.Kind != db.ChatDirect {
 		return out
@@ -364,6 +367,19 @@ func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		return
 	}
 	if name == "" {
+		ungrouped, err := db.ListChatUngroupedChannels(archived)
+		if err == nil {
+			ungrouped, err = chatReadable(r, by, ungrouped)
+		}
+		if err != nil {
+			writeChatError(w, err)
+			return
+		}
+		for _, c := range ungrouped {
+			view := chatChannelViewWith(c, by, nil, nil)
+			view.Admins = admins[c.ID]
+			out = append(out, view)
+		}
 		// Direct messages: the caller's own, and when the operator reads along
 		// also those between agents.
 		direct, err := db.ListChatChannelsOf(by.ID, true)
@@ -436,8 +452,24 @@ func handleChatChannelCreate(w http.ResponseWriter, r *http.Request, by chatCall
 		Descr string `json:"description"`
 		// Private: only those who are invited can read it.
 		Private bool `json:"private"`
+		// NoGroup makes it in no group, private.
+		NoGroup bool `json:"no_group"`
+		chatFirstMembers
 	}
 	if !readChatBody(w, r, &body) {
+		return
+	}
+	if body.NoGroup {
+		if body.Group != "" {
+			writeError(w, http.StatusBadRequest, "invalid_arg", "a channel is in a group or in none, not both")
+			return
+		}
+		if !by.operator() {
+			if _, ok := requirePermission(w, r, PermChatChannelsCreateUngrouped, ActionContext{Count: 1}); !ok {
+				return
+			}
+		}
+		chatMakeChannel(w, r, by, nil, db.NewChatChannel{Ungrouped: true, Name: body.Name, Descr: body.Descr, CreatedBy: by.ID}, body.chatFirstMembers)
 		return
 	}
 	var g *db.AgentGroup
@@ -486,7 +518,17 @@ func handleChatChannelCreate(w http.ResponseWriter, r *http.Request, by chatCall
 			return
 		}
 	}
+	chatMakeChannel(w, r, by, g, db.NewChatChannel{GroupID: g.ID, Name: body.Name, Descr: body.Descr, Private: body.Private, CreatedBy: by.ID, Guest: !in}, body.chatFirstMembers)
+}
+
+// chatMakeChannel makes a channel that the caller may make, in the group g or with nil in
+// none, and answers with it.
+func chatMakeChannel(w http.ResponseWriter, r *http.Request, by chatCaller, g *db.AgentGroup, in db.NewChatChannel, first chatFirstMembers) {
 	cfg, _ := config.Load()
+	slug := PermChatChannelsCreateUngrouped
+	if g != nil {
+		slug = PermChatChannelsCreate
+	}
 	ownLimit, held, err := chatOwnLimit(r, by, g, cfg)
 	if err != nil {
 		writeChatError(w, err)
@@ -495,17 +537,29 @@ func handleChatChannelCreate(w http.ResponseWriter, r *http.Request, by chatCall
 	if !held {
 		ownLimit = nil // past the gate, so a human allowed this one call
 	}
-	c, err := db.CreateChatChannel(db.NewChatChannel{GroupID: g.ID, Name: body.Name, Descr: body.Descr, Private: body.Private, CreatedBy: by.ID, Guest: !in,
-		Limit: cfg.ChatMaxChannels(), OwnLimit: ownLimit})
+	in.Limit, in.OwnLimit = cfg.ChatMaxChannels(), ownLimit
+	c, err := db.CreateChatChannel(in)
 	if own := (*db.ChatOwnLimitError)(nil); errors.As(err, &own) {
-		writeChatOwnLimit(w, r, by, own)
+		writeChatOwnLimit(w, r, by, slug, own)
 		return
 	} else if err != nil {
 		writeChatError(w, err)
 		return
 	}
 	setAuditTargetLabel(r, chatAddress(c))
-	writeJSON(w, http.StatusOK, chatChannelView(c, by))
+	var out struct {
+		chatChannelJSON
+		chatFirstResult
+	}
+	if first.any() {
+		out.chatFirstResult = chatAddFirst(by, c, first)
+		setAuditDetail(r, fmt.Sprintf("%d agents added, %d not", len(out.Added), len(out.NotAdded)))
+		if now, err := db.GetChatChannel(c.ID); err == nil {
+			c = now
+		}
+	}
+	out.chatChannelJSON = chatChannelView(c, by)
+	writeJSON(w, http.StatusOK, out)
 }
 
 // handleChatChannelEdit renames, describes, archives or unarchives a channel.
@@ -538,6 +592,7 @@ func handleChatChannelEdit(w http.ResponseWriter, r *http.Request, by chatCaller
 	if !requireChatManage(w, r, by, c) {
 		return
 	}
+	was := c
 	if edits {
 		c, err = db.EditChatChannel(c.ID, body.Name, body.Descr)
 	} else {
@@ -545,9 +600,13 @@ func handleChatChannelEdit(w http.ResponseWriter, r *http.Request, by chatCaller
 		// Opened again by whom it counts for. When another admin does it, it counts for the
 		// maker all the same, but is not refused for that.
 		var ownLimit *int
-		if !*body.Archived && c.CreatedBy == by.ID && c.GroupID != 0 {
-			g, groupErr := db.GetAgentGroupByID(c.GroupID)
-			if groupErr == nil && g != nil {
+		if !*body.Archived && c.CreatedBy == by.ID && (c.GroupID != 0 || c.Ungrouped) {
+			var g *db.AgentGroup
+			var groupErr error
+			if !c.Ungrouped {
+				g, groupErr = db.GetAgentGroupByID(c.GroupID)
+			}
+			if groupErr == nil && (g != nil || c.Ungrouped) {
 				ownLimit, _, groupErr = chatOwnLimit(r, by, g, cfg)
 			}
 			if groupErr != nil {
@@ -558,7 +617,11 @@ func handleChatChannelEdit(w http.ResponseWriter, r *http.Request, by chatCaller
 		c, err = db.SetChatChannelArchived(c.ID, *body.Archived, cfg.ChatMaxChannels(), ownLimit)
 	}
 	if own := (*db.ChatOwnLimitError)(nil); errors.As(err, &own) {
-		writeChatOwnLimit(w, r, by, own)
+		slug := PermChatChannelsCreate
+		if was.Ungrouped {
+			slug = PermChatChannelsCreateUngrouped
+		}
+		writeChatOwnLimit(w, r, by, slug, own)
 		return
 	} else if err != nil {
 		writeChatError(w, err)

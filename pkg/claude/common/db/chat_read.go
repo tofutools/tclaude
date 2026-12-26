@@ -46,13 +46,15 @@ func chatSeqBefore(channel, at string) string {
 
 // chatBase is the number up to which nothing in the channel c is new for the
 // participant ?1, whatever they have read (r is their mark): what was there before they
-// came to the group, came to own it or were invited. The operator is in every open
+// came to the group, came to own it, were invited, or as the Steward took the seat. The operator is in every open
 // channel, and some agents may read one without having come to it: one that they never
 // opened is new to them for 7 days.
 var chatBase = chatSeqBefore(`c.id`, `(CASE WHEN c.kind <> 'direct' THEN COALESCE((SELECT MIN(at) FROM (
 				SELECT joined_at AS at FROM agent_group_members WHERE c.private = 0 AND group_id = c.group_id AND agent_id = ?1
 				UNION ALL SELECT granted_at FROM agent_group_owners WHERE c.private = 0 AND group_id = c.group_id AND agent_id = ?1
-				UNION ALL SELECT added_at FROM chat_members WHERE channel_id = c.id AND participant = ?1)),
+				UNION ALL SELECT added_at FROM chat_members WHERE channel_id = c.id AND participant = ?1
+				UNION ALL SELECT MAX(m.added_at, s.since) FROM steward_roster s JOIN chat_members m ON m.channel_id = c.id AND m.participant = '` + ChatSteward + `'
+					WHERE s.agent_id = ?1 AND s.seat = 'active')),
 			CASE WHEN r.seq IS NULL THEN (CAST(strftime('%s', 'now') AS INTEGER) - 7 * 86400) * 1000000000 END) END)`)
 
 // chatUnreadRows are the rules of what is new, as two tables that every count
@@ -80,7 +82,7 @@ var chatUnreadRows = `WITH RECURSIVE ` + chatMutedGroups + `, marks AS (
 		LEFT JOIN agent_groups g ON g.id = c.group_id
 		WHERE (?2 = '' OR c.id IN (SELECT value FROM json_each(NULLIF(?2, '')))) AND (?3 = 0 OR c.group_id = ?3) AND c.archived_at IS NULL AND g.archived_at IS NULL
 		AND CASE c.kind WHEN 'direct' THEN EXISTS (SELECT 1 FROM chat_members m WHERE m.channel_id = c.id AND m.participant = ?1)
-			ELSE g.id IS NOT NULL AND COALESCE(r.follows, 0) <> -1
+			ELSE (g.id IS NOT NULL OR c.ungrouped = 1) AND COALESCE(r.follows, 0) <> -1
 				AND (?1 <> '` + ChatOperator + `' OR c.private = 0 OR EXISTS (SELECT 1 FROM chat_members m WHERE m.channel_id = c.id AND m.participant = ?1)) END)
 	), names AS (
 		SELECT m.id, n.seq FROM marks m JOIN chat_mentions n ON n.channel_id = m.id AND n.participant IN (?1, '` + ChatEveryone + `')

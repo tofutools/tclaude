@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/GiGurra/boa/pkg/boa"
@@ -30,27 +31,32 @@ func chatMembersCmd() *cobra.Command {
 	}.ToCobra()
 }
 
+type chatMemberRow struct {
+	chatNamed
+	Online  bool   `json:"online"`
+	Invited bool   `json:"invited"`
+	Steward bool   `json:"steward,omitempty"`
+	Guest   bool   `json:"guest,omitempty"`
+	AddedBy string `json:"added_by,omitempty"`
+	Owner   bool   `json:"owner,omitempty"`
+	Admin   bool   `json:"admin,omitempty"`
+	State   *struct {
+		Status        string `json:"status,omitempty"`
+		SubagentCount int    `json:"subagent_count,omitempty"`
+		Waiting       int    `json:"waiting"`
+		Full          bool   `json:"full,omitempty"`
+	} `json:"state,omitempty"`
+}
+
 func runChatMembers(p *chatMembersParams, stdout, stderr io.Writer) int {
 	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
 		return rc
 	}
 	var out struct {
-		Channel chatChannel `json:"channel"`
-		Members []struct {
-			chatNamed
-			Online  bool   `json:"online"`
-			Invited bool   `json:"invited"`
-			Guest   bool   `json:"guest,omitempty"`
-			AddedBy string `json:"added_by,omitempty"`
-			Owner   bool   `json:"owner,omitempty"`
-			Admin   bool   `json:"admin,omitempty"`
-			State   *struct {
-				Status        string `json:"status,omitempty"`
-				SubagentCount int    `json:"subagent_count,omitempty"`
-				Waiting       int    `json:"waiting"`
-				Full          bool   `json:"full,omitempty"`
-			} `json:"state,omitempty"`
-		} `json:"members"`
+		Channel chatChannel     `json:"channel"`
+		Members []chatMemberRow `json:"members"`
+		// Steward: whoever is the Steward is in it.
+		Steward bool `json:"steward"`
 		Pending []struct {
 			chatNamed
 			InvitedBy chatNamed `json:"invited_by"`
@@ -64,6 +70,9 @@ func runChatMembers(p *chatMembersParams, stdout, stderr io.Writer) int {
 		return printJSON(stdout, out)
 	}
 	fmt.Fprintf(stdout, "%s (%s)\n", out.Channel.title(), out.Channel.state())
+	if out.Steward && !slices.ContainsFunc(out.Members, func(m chatMemberRow) bool { return m.Steward }) {
+		fmt.Fprintln(stdout, "  the Steward: nobody now")
+	}
 	names := map[string]string{}
 	for _, m := range out.Members {
 		names[m.ID] = m.Name
@@ -72,6 +81,9 @@ func runChatMembers(p *chatMembersParams, stdout, stderr io.Writer) int {
 		line := "  " + chatLine(m.Name)
 		if m.ID != m.Name {
 			line += " (" + m.ID + ")"
+		}
+		if m.Steward {
+			line += "  as the Steward"
 		}
 		if m.Owner {
 			line += "  owner"

@@ -225,6 +225,9 @@ type chatMemberJSON struct {
 	Online bool `json:"online"`
 	// Invited: a stored member, and not only by being in the group.
 	Invited bool `json:"invited"`
+	// Steward: it is in as the Steward, for as long as it has the seat. Unless Invited too, it
+	// is taken out as "steward".
+	Steward bool `json:"steward,omitempty"`
 	// Guest: from outside the group.
 	Guest   bool   `json:"guest,omitempty"`
 	AddedBy string `json:"added_by,omitempty"`
@@ -250,7 +253,12 @@ func handleChatMembers(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		return
 	}
 	out, seen := []chatMemberJSON{}, map[string]bool{}
+	stewardIn := false
 	for _, m := range stored {
+		if m.Participant == db.ChatSteward {
+			stewardIn = true
+			continue
+		}
 		if in, err := chatStoredIsIn(m, c); err != nil {
 			writeChatError(w, err)
 			return
@@ -259,7 +267,7 @@ func handleChatMembers(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		}
 		seen[m.Participant] = true
 		out = append(out, chatMemberJSON{chatParticipant: chatParticipant{ID: m.Participant, Name: chatParticipantName(m.Participant)},
-			Online: chatOnline(m.Participant), Invited: true, Guest: m.Guest, AddedBy: m.AddedBy})
+			Online: chatOnline(m.Participant), Invited: true, Guest: m.Guest && !c.Ungrouped, AddedBy: m.AddedBy})
 	}
 	if !c.Private {
 		roster, err := chatRoster(c)
@@ -271,6 +279,20 @@ func handleChatMembers(w http.ResponseWriter, r *http.Request, by chatCaller) {
 			if !seen[p.ID] && p.ID != db.ChatOperator && chatCanRead(p.ID, c) {
 				out = append(out, chatMemberJSON{chatParticipant: p, Online: chatOnline(p.ID)})
 			}
+		}
+	}
+	if stewardIn {
+		id, err := db.ChatStewardIn(c.ID)
+		if err != nil {
+			writeChatError(w, err)
+			return
+		}
+		at := slices.IndexFunc(out, func(m chatMemberJSON) bool { return m.ID == id })
+		if at < 0 && id != "" {
+			at, out = len(out), append(out, chatMemberJSON{chatParticipant: chatWho(id), Online: chatOnline(id)})
+		}
+		if at >= 0 {
+			out[at].Steward = true
 		}
 	}
 	if c.GroupID != 0 {
@@ -304,7 +326,7 @@ func handleChatMembers(w http.ResponseWriter, r *http.Request, by chatCaller) {
 			return
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"channel": chatChannelView(c, by), "members": out, "pending": pending})
+	writeJSON(w, http.StatusOK, map[string]any{"channel": chatChannelView(c, by), "members": out, "pending": pending, "steward": stewardIn})
 }
 
 // handleChatAddMember lets an agent into a private channel, or as a guest into an open one,
@@ -321,7 +343,13 @@ func handleChatAddMember(w http.ResponseWriter, r *http.Request, by chatCaller) 
 		}
 		return
 	}
-	is, err := chatParticipantIsIn(id, c)
+	if id == db.ChatSteward {
+		if chatMayLetStewardIn(w, r, by, c) {
+			chatSetSteward(w, by, c, true)
+		}
+		return
+	}
+	is, err := chatParticipantIsInItself(id, c)
 	if err != nil {
 		writeChatError(w, err)
 		return
@@ -346,11 +374,70 @@ func handleChatAddMember(w http.ResponseWriter, r *http.Request, by chatCaller) 
 		return
 	}
 	if changed {
-		chatTell(id, "You are in "+chatAddress(c), chatIntro(by, "added you to", c)+
-			"\n\nRead it with `tclaude agent chat history "+c.ID+"`, leave with `tclaude agent chat channels remove "+c.ID+" me`.")
+		chatTellIn(by, id, c)
 	}
 	chatNameNow(post, id)
 	writeChatMember(w, c, id, changed)
+}
+
+// chatMayLetStewardIn gates letting the Steward in: that takes the right to add somebody and,
+// for an agent, to message who has the seat.
+func chatMayLetStewardIn(w http.ResponseWriter, r *http.Request, by chatCaller, c *db.ChatChannel) bool {
+	if !requireChatManage(w, r, by, c) {
+		return false
+	}
+	if by.operator() {
+		return true
+	}
+	id, err := db.ActiveStewardAgent()
+	if err != nil {
+		writeChatError(w, err)
+		return false
+	}
+	if id == "" {
+		writeError(w, http.StatusNotFound, "not_found", chatNoSteward)
+		return false
+	}
+	return id == by.ID || chatMayMessage(w, r, by, id)
+}
+
+const chatNoSteward = "nobody is the Steward now"
+
+// chatSetSteward lets the Steward in or out, whoever it is.
+func chatSetSteward(w http.ResponseWriter, by chatCaller, c *db.ChatChannel, in bool) {
+	changed, err := chatStewardInOut(by, c, in)
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	writeChatMember(w, c, db.ChatSteward, changed)
+}
+
+func chatStewardInOut(by chatCaller, c *db.ChatChannel, in bool) (changed bool, err error) {
+	id, err := db.ActiveStewardAgent()
+	if err != nil {
+		return false, err
+	}
+	was := false
+	if in && id != "" {
+		if was, err = chatParticipantIsIn(id, c); err != nil {
+			return false, err
+		}
+	}
+	if changed, err = db.SetChatMember(c.ID, db.ChatSteward, by.ID, in, true); err != nil {
+		return false, err
+	}
+	if in && changed && id != "" && id != by.ID && !was {
+		chatTell(id, "You are in "+chatAddress(c), chatIntro(by, "added the Steward to", c)+
+			"\n\nYou are in it for as long as you are the Steward. Read it with `tclaude agent chat history "+c.ID+"`.")
+	}
+	return changed, nil
+}
+
+// chatTellIn tells an agent that it was added.
+func chatTellIn(by chatCaller, id string, c *db.ChatChannel) {
+	chatTell(id, "You are in "+chatAddress(c), chatIntro(by, "added you to", c)+
+		"\n\nRead it with `tclaude agent chat history "+c.ID+"`, leave with `tclaude agent chat channels remove "+c.ID+" me`.")
 }
 
 // chatLetIn reads whom the caller lets in or invites, and gates it: that takes being an
@@ -369,7 +456,7 @@ func chatLetIn(w http.ResponseWriter, r *http.Request, by chatCaller) (c *db.Cha
 		return nil, "", "", false, false
 	}
 	c, id, ok = chatMemberTarget(w, r, by, body.Channel, body.Agent)
-	if !ok || id == db.ChatOperator {
+	if !ok || id == db.ChatOperator || id == db.ChatSteward {
 		return c, id, "", false, ok
 	}
 	named, err := chatNamingPost(body.Post, c, id)
@@ -394,7 +481,7 @@ func chatLetIn(w http.ResponseWriter, r *http.Request, by chatCaller) (c *db.Cha
 		writeError(w, http.StatusBadRequest, "invalid_arg", "every agent of the group is in an open channel already")
 		return nil, "", "", false, false
 	}
-	if is, err := chatParticipantIsIn(id, c); err != nil {
+	if is, err := chatParticipantIsInItself(id, c); err != nil {
 		writeChatError(w, err)
 		return nil, "", "", false, false
 	} else if is {
@@ -441,6 +528,22 @@ func handleChatRemoveMember(w http.ResponseWriter, r *http.Request, by chatCalle
 	if id != by.ID && !requireChatManage(w, r, by, c) {
 		return
 	}
+	if id == db.ChatSteward {
+		chatSetSteward(w, by, c, false)
+		return
+	}
+	if m, err := db.GetChatMember(c.ID, id); err != nil {
+		writeChatError(w, err)
+		return
+	} else if m == nil {
+		if is, err := chatIsInAsSteward(id, c); err != nil {
+			writeChatError(w, err)
+			return
+		} else if is {
+			writeError(w, http.StatusConflict, "in_as_steward", chatParticipantName(id)+" is in the channel as the Steward; an admin takes that out with: tclaude agent chat channels remove "+c.ID+" steward")
+			return
+		}
+	}
 	changed, err := db.SetChatMember(c.ID, id, by.ID, false, false)
 	if err != nil {
 		writeChatError(w, err)
@@ -473,6 +576,9 @@ func chatMemberTarget(w http.ResponseWriter, r *http.Request, by chatCaller, cha
 			return nil, "", false
 		}
 		return c, db.ChatOperator, true
+	case chatFold(who) == db.ChatSteward:
+		// Reserved: an agent with that name has its id.
+		return c, db.ChatSteward, true
 	case chatFold(who) == "me" || by.operator() && chatFold(who) == db.ChatOperator:
 		return c, by.ID, true
 	}

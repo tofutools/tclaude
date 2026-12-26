@@ -38,6 +38,9 @@ func chatAgentName(conv string) string {
 // chatParticipantName is what a participant is called now, its id when it has
 // no name.
 func chatParticipantName(id string) string {
+	if id == db.ChatSteward {
+		return "Steward"
+	}
 	if !strings.HasPrefix(id, "agt_") {
 		return id
 	}
@@ -89,6 +92,14 @@ func newChatNames(c *db.ChatChannel, before []db.ChatMention) (*chatNames, error
 			n.roster = append(n.roster, chatRosterName{p, folded})
 		}
 	}
+	// "@steward" is whoever is in the channel as that, unless somebody here has the name.
+	if c.Kind != db.ChatDirect && !slices.ContainsFunc(n.roster, func(k chatRosterName) bool { return k.folded == db.ChatSteward }) {
+		if id, err := db.ChatStewardIn(c.ID); err != nil {
+			return nil, err
+		} else if id != "" {
+			n.roster = append(n.roster, chatRosterName{chatParticipant{ID: id, Name: db.ChatSteward}, db.ChatSteward})
+		}
+	}
 	return n, nil
 }
 
@@ -114,6 +125,17 @@ func chatRoster(c *db.ChatChannel) ([]chatParticipant, error) {
 		return nil, err
 	}
 	for _, m := range stored {
+		if m.Participant == db.ChatSteward {
+			if id, err := db.ChatStewardIn(c.ID); err != nil {
+				return nil, err
+			} else if id != "" && !slices.ContainsFunc(out, func(p chatParticipant) bool { return p.ID == id }) {
+				out = append(out, chatParticipant{ID: id, Name: chatParticipantName(id)})
+			}
+			continue
+		}
+		if slices.ContainsFunc(out, func(p chatParticipant) bool { return p.ID == m.Participant }) {
+			continue
+		}
 		if m.Participant != db.ChatOperator && c.Kind != db.ChatDirect {
 			if in, err := chatStoredIsIn(m, c); err != nil {
 				return nil, err
@@ -128,11 +150,32 @@ func chatRoster(c *db.ChatChannel) ([]chatParticipant, error) {
 	if c.Private || c.GroupID == 0 {
 		return out, nil
 	}
-	members, err := db.ListAgentGroupMembers(c.GroupID)
+	convs, err := chatGroupConvs(c.GroupID)
 	if err != nil {
 		return nil, err
 	}
-	owners, err := db.ListAgentGroupOwners(c.GroupID)
+	for _, conv := range convs {
+		id, err := db.AgentIDForConv(conv)
+		if err != nil {
+			return nil, err
+		}
+		if slices.ContainsFunc(out, func(p chatParticipant) bool { return p.ID == id }) {
+			continue
+		}
+		if id != "" {
+			out = append(out, chatParticipant{ID: id, Name: cmp.Or(chatAgentName(conv), id)})
+		}
+	}
+	return out, nil
+}
+
+// chatGroupConvs lists the conversations of a group's members and owners.
+func chatGroupConvs(groupID int64) ([]string, error) {
+	members, err := db.ListAgentGroupMembers(groupID)
+	if err != nil {
+		return nil, err
+	}
+	owners, err := db.ListAgentGroupOwners(groupID)
 	if err != nil {
 		return nil, err
 	}
@@ -144,19 +187,7 @@ func chatRoster(c *db.ChatChannel) ([]chatParticipant, error) {
 		convs = append(convs, o.ConvID)
 	}
 	slices.Sort(convs)
-	for _, conv := range slices.Compact(convs) {
-		id, err := db.AgentIDForConv(conv)
-		if err != nil {
-			return nil, err
-		}
-		if slices.ContainsFunc(stored, func(m db.ChatMember) bool { return m.Participant == id }) {
-			continue
-		}
-		if id != "" {
-			out = append(out, chatParticipant{ID: id, Name: cmp.Or(chatAgentName(conv), id)})
-		}
-	}
-	return out, nil
+	return slices.Compact(convs), nil
 }
 
 // chatCanRead reports whether a participant can read the channel. The operator
