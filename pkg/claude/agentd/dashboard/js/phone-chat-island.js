@@ -167,7 +167,7 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
   const inThread = useMemo(() => (threadView ? writersOf([threadView.first, ...threadView.posts]) : []), [threadView]);
   const menu = agentMenuOpener();
   // The line under the field is only read here: who is there opens with ⓘ.
-  const writing = { ...shared, phone: true, actions: { ...actions, ...(menu ? { agentMenu: menu } : {}) }, about: inChannel.map(({ id }) => id) };
+  const writing = { ...shared, phone: true, snapshot, actions: { ...actions, ...(menu ? { agentMenu: menu } : {}) }, about: inChannel.map(({ id }) => id) };
   // A thread can be there before its channel is: it says itself where it is (place).
   const about = (those = null, place = opened) => openChannelSheet({ channel: place, snapshot, boxes, posts: feed?.view.peek().posts, inThread: those, actions: writing.actions, onOpen: open, onThreads: (item) => state.show({ page: CHAT_THREADS, item, again: true }) });
   const open = (id) => state.show({ channel: id });

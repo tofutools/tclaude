@@ -275,6 +275,8 @@ button.chat-activity:hover { color: var(--ui-text); }
 .chat-member-row:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
 .chat-member-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-member-name strong { font-weight: 500; }
+/* The crown stays in sight behind a long name. */
+.chat-member-name strong:has(+ .chat-crown) { display: inline-block; max-width: calc(100% - 3.5em); overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
 .chat-member small { color: var(--ui-muted); font-size: 11.5px; }
 .chat-member-does { display: block; overflow: hidden; text-overflow: ellipsis; }
 .chat-member-acts { display: flex; flex-wrap: wrap; gap: 5px; padding: 4px 8px 8px 27px; }

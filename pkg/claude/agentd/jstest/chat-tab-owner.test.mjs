@@ -16,7 +16,7 @@ test('the crown is at the owners of the channel\'s group, as they are now', asyn
   const crowned = () => [...container.querySelectorAll('p')].filter((row) => row.querySelector('.chat-crown')).map((row) => row.querySelector('strong').textContent);
   assert.deepEqual(crowned(), ['agt_a'], 'an owner of another group has none here');
   const crown = container.querySelector('.chat-crown');
-  assert.deepEqual([crown.getAttribute('aria-label'), crown.title], ['owner of web', 'Owner of web']);
+  assert.deepEqual([crown.getAttribute('aria-label'), crown.title], ['Owner of web', 'Owner of web']);
   await rerender(view(at('agt_b')));
   assert.deepEqual(crowned(), ['agt_b'], 'follows when the owner changes');
   await rerender(view(at('agt_b'), { ...channel, kind: 'direct', address: 'dm:agt_b' }));

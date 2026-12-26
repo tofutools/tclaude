@@ -31,5 +31,5 @@ export function useOwns() {
 // the name.
 export function Crown({ id }) {
   const { group, ids } = useContext(OwnersContext);
-  return ids.includes(id) ? html`<span class="chat-crown" role="img" aria-label=${`owner of ${group}`} title=${`Owner of ${group}`}>👑</span>` : null;
+  return ids.includes(id) ? html`<span class="chat-crown" role="img" aria-label=${`Owner of ${group}`} title=${`Owner of ${group}`}>👑</span>` : null;
 }
