@@ -1077,3 +1077,24 @@ test('who is named and not there is said under a new post, and under a first pos
   assert.deepEqual(added, [['agt_z', 'po_2']]);
   await mounted.unmount();
 });
+
+test('files that a post names and that stay where they are: each once under it, with its path', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { PostRow } = await harness.importDashboardModule('js/chat-tab-posts.js');
+  const link = (n, path, more = {}) => ({ start: 0, end: 4, label: '', path, filename: 'run.mp4', size_bytes: 2048, url: `/api/chat-posts/po_a/file-links/${n}`, ...more });
+  const row = (file_links, version, edited_at) => harness.html`<${PostRow} post=${post(1, { version, edited_at, body: 'The [film](/out/run.mp4)', file_links })} />`;
+  const mounted = await harness.mount(row([link(0, '/out/run.mp4', { label: 'film', video: true }), link(1, '/out/run.log', { filename: 'run.log' }), link(2, '/out/run.mp4'), { ...link(3, '/etc/x'), url: 'https://example.com/x' }], 1));
+  const lines = () => [...mounted.container.querySelectorAll('.chat-links > div')].map((one) => one.textContent.replace(/\s+/g, ' ').trim());
+  assert.equal(lines().length, 2);
+  assert.match(lines()[0], /^⤓ run\.mp4 \/out\/run\.mp4 2.*▶ Play$/, 'its own name, whatever the text calls it');
+  assert.match(lines()[1], /^⤓ run\.log \/out\/run\.log 2/);
+  const problem = () => mounted.container.querySelector('.file-link-problem');
+  globalThis.fetch = async () => ({ ok: false, status: 409 });
+  await harness.act(async () => { mounted.container.querySelector('.chat-links a').click(); for (let i = 0; i < 20; i += 1) await Promise.resolve(); });
+  assert.match(problem().textContent, /changed/);
+  await mounted.rerender(row([link(0, '/out/run.mp4')], 3, at(9)));
+  assert.equal(problem(), null, 'not said of the file as it is after an edit');
+  await mounted.rerender(row(undefined, 4));
+  assert.deepEqual(lines(), [], 'after a change, until they are checked again');
+  await mounted.unmount();
+});

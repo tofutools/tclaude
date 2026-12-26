@@ -57,15 +57,19 @@ export function FileLink({ link, written, fetchImpl, download = downloadURL }) {
   };
   const media = link.video || link.audio;
   const source = { key: link.url, href: () => link.url, check: () => fileLinkState(link.url, fetchImpl).then((s) => (s === 'ready' || s === 'error' ? s : 'gone')) };
-  return html`<span class="file-link"><a href=${link.url} download=${link.filename} title=${`Download ${link.path}`}
+  return html`<span class="file-link"><span class="file-link-name"><a href=${link.url} download=${link.filename} title=${`Download ${link.path}`}
     aria-busy=${busy ? 'true' : undefined} onClick=${onClick} onAuxClick=${onClick}>⤓ <bdi>${text}</bdi></a>${text !== link.path
-      && html` <bdi class="file-link-path">${link.path}</bdi>`} <span class="file-link-size">${attachmentSize(link.size_bytes)}</span>${media
+      && html` <bdi class="file-link-path" title=${link.path}>${link.path}</bdi>`}</span> <span class="file-link-size">${attachmentSize(link.size_bytes)}</span>${media
       && html` <button data-ui-exempt type="button" class="file-link-play" disabled=${busy}
         aria-label=${`Play ${link.filename}`} onClick=${() => run(() => setPlaying(true))}>▶ Play</button>`}${problem
       && html` <span class="file-link-problem" role="alert">${PROBLEMS[problem]}</span>`}${playing
       && html`<${MediaViewer} source=${source} attachment=${link} surface="file-link" downloadTitle="Download this file"
         onClose=${() => setPlaying(false)} />`}</span>`;
 }
+
+// ownFileLinks are those that lead to a file through this node's daemon: on a peer's page
+// the text is the peer's, but the addresses are this node's.
+export const ownFileLinks = (links) => (remoteNodeID() ? [] : (links || []).filter((link) => FILE_LINK_URL.test(link.url)));
 
 function linkURLs(source) {
   const urlRe = /https?:\/\/[^\s<>"']+/g;
@@ -99,10 +103,8 @@ export function LinkifiedBody({ text, fileLinks = [], fetchImpl }) {
   const source = String(text ?? '');
   const parts = [];
   let last = 0;
-  // On a peer's page the messages are the peer's, but these URLs are this
-  // node's files.
-  for (const link of (!remoteNodeID() && fileLinks) || []) {
-    if (!(link.start >= last && link.end > link.start && link.end <= source.length) || !FILE_LINK_URL.test(link.url)) continue;
+  for (const link of ownFileLinks(fileLinks)) {
+    if (!(link.start >= last && link.end > link.start && link.end <= source.length)) continue;
     parts.push(...linkURLs(source.slice(last, link.start)));
     parts.push(html`<${FileLink} key=${link.url} link=${link} written=${source.slice(link.start, link.end)} fetchImpl=${fetchImpl} />`);
     last = link.end;
