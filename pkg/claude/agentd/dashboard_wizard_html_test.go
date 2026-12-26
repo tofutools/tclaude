@@ -1278,8 +1278,10 @@ func TestDashboardHTML_WizardCommandPaletteSynonyms(t *testing.T) {
 	// query and resets selection before Signals repaint the keyed rows.
 	must("if (state.open.value) state.rebuild();",
 		"the tclaude:wizard listener rebuilds open-palette commands")
-	must("commands.value = commandBuilder(snapshot.value || {});\n      selected.value = 0;",
-		"a rebuild uses the accepted snapshot and resets selection")
+	must("const built = commandBuilder(snapshot.value || {});",
+		"the commands are built from the accepted snapshot")
+	must("      build();\n      selected.value = 0;",
+		"a rebuild resets the selection")
 
 	// The scorer's SYNONYMS map bridges the arcane verbs to the plain ones so
 	// typing either vocabulary finds the command in either theme.
