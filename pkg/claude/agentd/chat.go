@@ -178,6 +178,8 @@ type chatPostJSON struct {
 	Reactions []chatReactionJSON `json:"reactions,omitempty"`
 	// State is the thread's that starts at this post, when it has one.
 	State *chatThreadJSON `json:"state,omitempty"`
+	// Found is the answer that fits a channel's filter, when the post itself does not.
+	Found *chatFoundJSON `json:"found,omitempty"`
 }
 
 func chatMentionViews(mentions []db.ChatMention) []chatParticipant {

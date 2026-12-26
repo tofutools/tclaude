@@ -230,6 +230,7 @@ tclaude agent chat history ch:web/main           # read a channel; this marks it
 tclaude agent chat thread po_12ab34cd            # read a thread; this marks it read
 tclaude agent chat history ch:web/main --since 2h
 tclaude agent chat history ch:web/main --around po_12ab34cd
+tclaude agent chat history ch:web/main --grep button --no-closed   # threads with the word, first post or answer; also --by, --files, --for-me
 tclaude agent chat threads --in ch:web/main      # its open threads, the newest answer first; --done for the done ones
 tclaude agent inbox read 62200                   # read a message by its number
 ```

@@ -1,0 +1,95 @@
+package agent
+
+import (
+	"fmt"
+	"net/url"
+	"strings"
+)
+
+// ChatFilterParams leave only some of a channel's threads. Exported, or its flags are not
+// bound.
+type ChatFilterParams struct {
+	Grep     string `long:"grep" optional:"true" help:"Only threads with these words in the first post or an answer: all in one post, a phrase in \"quotes\""`
+	By       string `long:"by" optional:"true" help:"Only threads that this one wrote in: a name, agent id, operator, or me"`
+	NoClosed bool   `long:"no-closed" help:"Leave out closed threads"`
+	Files    bool   `long:"files" help:"Only threads with a file"`
+	ForMe    bool   `long:"for-me" help:"Only threads that name you, or wait for you to answer or to confirm"`
+}
+
+func (p *ChatFilterParams) any() bool {
+	return p.Grep != "" || p.By != "" || p.NoClosed || p.Files || p.ForMe
+}
+
+// set adds the filter to the request. The times are then about answers too.
+func (p *ChatFilterParams) set(q url.Values) {
+	if !p.any() {
+		return
+	}
+	for name, value := range map[string]string{"q": p.Grep, "by": p.By, "from_time": q.Get("since"), "to_time": q.Get("until")} {
+		if value != "" {
+			q.Set(name, value)
+		}
+	}
+	q.Del("since")
+	q.Del("until")
+	for name, on := range map[string]bool{"open": p.NoClosed, "files": p.Files, "for_me": p.ForMe} {
+		if on {
+			q.Set(name, "1")
+		}
+	}
+}
+
+// again are the flags for another page.
+func (p *chatHistoryParams) again() string {
+	f, out := p.ChatFilterParams, ""
+	if !f.any() {
+		return out
+	}
+	for _, x := range [][2]string{{"--grep", f.Grep}, {"--by", f.By}, {"--since", p.Since}, {"--until", p.Until}} {
+		if x[1] != "" {
+			out += " " + x[0] + " " + chatArg(x[1])
+		}
+	}
+	for _, x := range []struct {
+		flag string
+		on   bool
+	}{{"--no-closed", f.NoClosed}, {"--files", f.Files}, {"--for-me", f.ForMe}} {
+		if x.on {
+			out += " " + x.flag
+		}
+	}
+	return out
+}
+
+type chatFilter struct {
+	Matched       int   `json:"matched"`
+	Total         int   `json:"total"`
+	HiddenNew     int   `json:"hidden_new"`
+	HiddenNewFrom int64 `json:"hidden_new_from,omitempty"`
+	Whole         bool  `json:"whole,omitempty"`
+}
+
+func (f *chatFilter) String() string {
+	out := fmt.Sprintf("%d of %d posts fit", f.Matched, f.Total)
+	if f.Whole {
+		out += "; the last word is short, and was looked for whole"
+	}
+	return out
+}
+
+type chatFound struct {
+	Post       string      `json:"post"`
+	Seq        int64       `json:"seq"`
+	Author     string      `json:"author"`
+	AuthorName string      `json:"author_name,omitempty"`
+	CreatedAt  string      `json:"created_at"`
+	Piece      []chatPiece `json:"piece"`
+}
+
+func chatPieceText(pieces []chatPiece) string {
+	var b strings.Builder
+	for _, p := range pieces {
+		b.WriteString(p.Text)
+	}
+	return b.String()
+}
