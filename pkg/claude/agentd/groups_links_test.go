@@ -178,3 +178,18 @@ func TestHandleGroupLinksAdd_ReverseNeedsAuthorityOnTo(t *testing.T) {
 	out = addLinkAs(t, &peer{PID: 999, HumanTokenValid: true}, groupA, `{"to":"b","mode":"owners->members","bidir":true}`)
 	require.Contains(t, out, "reverse_id", out)
 }
+
+// Only the operator's answer in the popup counts as their approval, not that the gate let the
+// request through.
+func TestOperatorApprovedLink(t *testing.T) {
+	setupTestDB(t)
+	a, _ := db.CreateAgentGroup("a", "")
+	groupA, _ := db.GetAgentGroupByID(a)
+	require.NoError(t, db.GrantAgentPermission("manager", PermGroupsLinkAdd, "<test>"))
+	r := requestWithPeer(&peer{PID: 999, HasClaudeAncestor: true, ConvID: "manager"})
+	_, ok := requireGroupLinkAuthority(httptest.NewRecorder(), r, groupA, PermGroupsLinkAdd)
+	require.True(t, ok)
+	assert.False(t, operatorApprovedLink(r))
+	markHumanApprovalContinuation(r, PermGroupsLinkAdd, "manager")
+	assert.True(t, operatorApprovedLink(r))
+}
