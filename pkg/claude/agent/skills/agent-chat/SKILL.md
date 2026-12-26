@@ -135,6 +135,12 @@ they next look. So if you want something from somebody, name them:
 - `--ask ann` or `--ask operator` asks a question. The thread waits for them until
   they answer in it.
 
+If you name an agent that is not in the channel, the post is sent and that agent is not
+told. The command says so and prints what you can do: add it, invite it, or write to it
+directly. To choose with the post: `--absent add`, `--absent invite` (it is told when it
+joins) or `--absent dm` (it gets the text from you and cannot read the channel). Not
+everybody is worth adding for one question: then take `dm`.
+
 Not sure whom a post would wake? Ask first; this posts nothing:
 
 ```bash

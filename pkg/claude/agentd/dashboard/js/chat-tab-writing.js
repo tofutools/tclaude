@@ -2,6 +2,7 @@
 // to write in it, the same for the Chat tab and the phone.
 
 import { useEffect, useMemo } from 'preact/hooks';
+import { createAbsent, placeOf } from './chat-tab-absent.js';
 import { createPicks } from './chat-tab-choices.js';
 import { createDrafts } from './chat-tab-drafts.js';
 import { directWith, isDirect, peopleOf } from './chat-tab-model.js';
@@ -15,6 +16,7 @@ import { groupMembers } from './message-access-dialog-model.js';
 export function useChatWriting({ state, snapshot, actions, drafts: own = null, nameOf = () => '' }) {
   const drafts = useMemo(() => own || createDrafts(), []);
   const offline = useMemo(() => (actions.wakes ? createOffline({ wakes: actions.wakes, start: actions.start }) : null), []);
+  const absent = useMemo(() => (actions.absent ? createAbsent({ run: actions.absent(() => state.channel.peek()), place: () => placeOf(state.channel.peek()) }) : null), []);
   const mailboxes = useMemo(() => (actions.mailboxes ? createMailboxes({ mailboxes: actions.mailboxes }) : null), []);
   const picks = useMemo(() => (actions.pick ? createPicks({ pick: actions.pick, notify: actions.notify }) : null), []);
   // Whoever leaves the page has picked.
@@ -45,5 +47,5 @@ export function useChatWriting({ state, snapshot, actions, drafts: own = null, n
   const members = (isDirect(opened) ? [other].filter(Boolean) : groupMembers(snapshot.value, opened?.group))
     .map((member) => ({ ...member, note: mailboxText(boxes.by[member.agent_id], boxes.limit) }));
   useEffect(() => { offline?.seen(online); });
-  return { opened, online, boxes, writing: { actions, drafts, picks, offline, online, shown: state.shown.value, mailbox, limit: boxes.limit, last: mailbox?.last, members, people: peopleOf(members) } };
+  return { opened, online, boxes, writing: { actions, drafts, picks, absent, offline, online, shown: state.shown.value, mailbox, limit: boxes.limit, last: mailbox?.last, members, people: peopleOf(members) } };
 }

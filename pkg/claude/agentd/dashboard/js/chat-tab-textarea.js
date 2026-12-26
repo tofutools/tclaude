@@ -8,7 +8,7 @@ import htm from 'htm';
 import { AgentsContext, agentStatus, StatusDot } from './chat-tab-agents.js';
 import { channelChoices, mentionChoices, nameIsWhole, nameQuery, putMention } from './chat-tab-model.js';
 import { NamesContext } from './chat-tab-names.js';
-import { Crown } from './chat-tab-owner.js';
+import { Signs } from './chat-tab-owner.js';
 import { Textarea } from './ui-components.js';
 
 const html = htm.bind(h);
@@ -98,7 +98,7 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
   };
 
   // The chosen row stays in sight.
-  useLayoutEffect(() => { list.current?.children[active]?.scrollIntoView?.({ block: 'nearest' }); }, [active, choices.length > 0]);
+  useLayoutEffect(() => { list.current?.querySelectorAll('[role="option"]')[active]?.scrollIntoView?.({ block: 'nearest' }); }, [active, choices.length > 0]);
   const agents = useContext(AgentsContext);
   // A row says enough to tell two of a name apart.
   const facts = (choice) => [agentStatus(agents.get(choice.id))?.text, choice.note].filter(Boolean).join(' · ');
@@ -109,11 +109,11 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
       onInput=${(event) => { onInput(event.currentTarget.value); look(); }} onKeyDown=${onKeyDown}
       onClick=${look} onKeyUp=${(event) => { if (/^(Arrow(Left|Right)|Home|End)$/.test(event.key)) look(); }} onBlur=${() => setQuery(null)} />
     ${choices.length > 0 && html`<ul ref=${list} class="chat-names" id=${listId} role="listbox" onMouseDown=${(event) => event.preventDefault()} aria-label=${query.sign === '#' ? 'Channels' : 'Names'}>
-      ${choices.map((choice, index) => html`<li key=${choice.id} id=${`${listId}-${index}`} role="option" aria-selected=${index === active}
+      ${choices.map((choice, index) => html`${choice.away && !choices[index - 1]?.away && html`<li key="away" class="chat-names-away ui-eyebrow" role="presentation">${choice.away}</li>`}<li key=${choice.id} aria-description=${choice.away || null} id=${`${listId}-${index}`} role="option" aria-selected=${index === active}
         onMouseDown=${() => choose(choice)} onMouseMove=${() => { if (index !== active) setActive(index); }}>
         ${query.sign === '#' ? html`<span class="chat-names-sign" role="img" aria-label=${choice.private ? 'private' : 'channel'}>${choice.private ? '🔒' : '#'}</span>`
           : agents.has(choice.id) ? html`<${StatusDot} id=${choice.id} said />` : html`<span class=${choice.online ? 'online' : 'offline'} aria-hidden="true">${choice.online === undefined ? '' : choice.online ? '●' : '○'}</span>`}
-        <span class="chat-names-name">${choice.name}</span>${query.sign === '@' && html`<${Crown} id=${choice.id} />`}
+        <span class="chat-names-name">${choice.name}</span>${query.sign === '@' && html`<${Signs} id=${choice.id} />`}
         ${[choice.role, choice.hint].filter(Boolean).map((hint) => html`<small key=${hint}>${hint}</small>`)}
         ${query.sign === '@' && facts(choice) && html`<small class="chat-names-note">${facts(choice)}</small>`}</li>`)}
     </ul>`}

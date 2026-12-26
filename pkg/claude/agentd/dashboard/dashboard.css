@@ -6632,6 +6632,14 @@ button.perm-scope-twisty[aria-expanded="true"] .perm-scope-chevron { transform: 
 .perm-scope-dim-label code { color: #d2a8ff; }
 .perm-scope-dim-body { flex: 1; min-width: 0; }
 .perm-scope-hint { margin-top: 3px; }
+.perm-scope-number { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
+.perm-scope-number input {
+  width: 52px; box-sizing: border-box; background: #0d1117; border: 1px solid #2a3340; border-radius: 4px;
+  color: #d4d4d4; padding: 3px 8px; font: inherit; text-align: center;
+}
+.perm-scope-number input:focus { outline: none; border-color: #58a6ff; }
+.perm-scope-number input[aria-invalid="true"] { border-color: #f85149; }
+.perm-scope-hint.bad { color: #f85149; }
 /* The shared type-to-filter dropdown (filter-combobox.js): the agent
    picker's add-member rows, rendered in place under the box. */
 .filter-combobox { margin-top: 3px; max-width: 460px; }
@@ -6681,6 +6689,7 @@ button.perm-scope-twisty[aria-expanded="true"] .perm-scope-chevron { transform: 
 /* A plain button holding only a Chevron (chevron-icon.js): the icon centred. */
 .chevron-btn { display: inline-flex; align-items: center; justify-content: center; }
 .perm-row-covered { color: #8b949e; }
+.perm-row-info .perm-row-setting { white-space: normal; }
 .perm-row-covered b { color: #c9d1d9; font-weight: 600; }
 .perm-row-eff { flex: 0 0 78px; font-size: 10px; text-align: right; }
 .perm-row-eff.granted { color: #3fb950; }

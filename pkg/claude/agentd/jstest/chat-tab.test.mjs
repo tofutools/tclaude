@@ -10,7 +10,7 @@ const waits = { thread: 'po_2', replies: 1, version: 3, waits_for: { id: 'operat
 
 const noActions = { takesFiles: false };
 
-async function setup(t, { actions = noActions, channel = {}, search = null } = {}) {
+async function setup(t, { actions = noActions, channel = {}, search = null, first = {} } = {}) {
   const harness = await createPreactHarness(t);
   const [{ ChatTab, ChatBadge }, { createChatState }, { markdownToTree, loadMarkdownParser }] = await Promise.all([
     harness.importDashboardModule('js/chat-tab-island.js'),
@@ -20,7 +20,7 @@ async function setup(t, { actions = noActions, channel = {}, search = null } = {
   assert.ok(markdownToTree);
   await loadMarkdownParser();
   const said = [];
-  const posts = [post(1), post(2, { state: waits, mentions: [{ id: 'agt_b', name: 'bob' }], body: 'ask @bob, not `@bob`' }), post(3, { deleted_at: at(40), body: '' })];
+  const posts = [post(1), post(2, { state: waits, mentions: [{ id: 'agt_b', name: 'bob' }], body: 'ask @bob, not `@bob`', ...first }), post(3, { deleted_at: at(40), body: '' })];
   const listed = { rows: [topic, { ...main, ...channel }] };
   const unwritten = (id) => ({ id, address: id, kind: 'direct', private: true, name: '', version: 0, last_seq: 0 });
   const state = createChatState({
@@ -39,7 +39,7 @@ async function setup(t, { actions = noActions, channel = {}, search = null } = {
     timers: { setTimeout: () => 1, clearTimeout() {} },
     announce: (location, correction) => said.push([location, correction]),
   });
-  const snapshot = harness.signals.signal({ chat: { waiting: 1 }, groups: [{ name: 'web', members: [{ agent_id: 'agt_a', title: 'ann', online: true }, { agent_id: 'agt_b', title: 'bob' }] }], agents: [{ agent_id: 'agt_a', title: 'ann', online: true }] });
+  const snapshot = harness.signals.signal({ chat: { waiting: 1 }, groups: [{ name: 'web', members: [{ agent_id: 'agt_a', title: 'ann', online: true }, { agent_id: 'agt_b', title: 'bob' }] }], agents: [{ agent_id: 'agt_a', title: 'ann', online: true }, { agent_id: 'agt_b', title: 'bob' }] });
   const mounted = await harness.mount(harness.html`<${ChatTab} state=${state} snapshot=${snapshot} actions=${typeof actions === 'function' ? await actions(harness, state) : actions} />`);
   const settle = () => harness.act(async () => { for (let i = 0; i < 60; i += 1) await Promise.resolve(); });
   await harness.act(() => state.setShown(true));
@@ -119,7 +119,7 @@ test('Enter sends, Shift+Enter does not, and @ offers names', async (t) => {
   const box = root.querySelector('.chat-channel-pane .chat-composer textarea');
   assert.equal(getByRole(root.querySelector('.chat-channel-pane'), 'button', { name: 'Send' }).disabled, true, 'nothing to send yet');
   await type(harness, box, 'hello @bo');
-  assert.deepEqual([...root.querySelectorAll('.chat-names li')].map((li) => li.textContent.trim()), ['○bob']);
+  assert.deepEqual([...root.querySelectorAll('.chat-names li')].map((li) => li.textContent.trim()), ['boboffline']);
   await press(harness, box, 'Enter');
   assert.equal(box.value, 'hello @bob ', 'Enter takes the name and sends nothing');
   assert.equal(sent.length, 0);
@@ -480,6 +480,7 @@ test('an agent is offered once in a channel, until it was online', async (t) => 
   assert.equal(offlineText(wakes, true), 'Nobody who would be notified is online.');
   assert.equal(offlineText([], false), '');
   assert.match(offlineText([], true), /Nobody is notified/);
+  assert.equal(offlineText([], true, [{ name: 'gus' }]), 'gus is not in this channel and is not told.');
 });
 
 test('how much waits for an agent is beside it, and in full with a click', async (t) => {
@@ -549,7 +550,7 @@ const withCrew = (snapshot) => ({ ...snapshot, agents: [...crew, guest], groups:
 
 test('what agents do is at their names and under the field, and the members are at the right', async (t) => {
   const did = [];
-  const actions = { ...noActions, members: async () => [{ id: 'operator', name: 'operator' }, { id: 'agt_a', name: 'ann' }, { id: 'agt_g', name: 'gus', guest: true }], terminal: (one, group) => did.push(['terminal', one.agent_id, group]), startNow: (one) => did.push(['start', one.id]), copyId: (id) => did.push(['copy', id]) };
+  const actions = { ...noActions, members: async () => ({ members: [{ id: 'operator', name: 'operator' }, { id: 'agt_a', name: 'ann' }, { id: 'agt_g', name: 'gus', guest: true }] }), terminal: (one, group) => did.push(['terminal', one.agent_id, group]), startNow: (one) => did.push(['start', one.id]), copyId: (id) => did.push(['copy', id]) };
   const { harness, snapshot, state, settle, root, mounted } = await setup(t, { actions });
   await harness.act(() => { snapshot.value = withCrew(snapshot.value); });
   await harness.act(() => new Promise((done) => setTimeout(done, 1100)));
@@ -560,6 +561,7 @@ test('what agents do is at their names and under the field, and the members are 
   assert.equal(root.querySelector('.chat-members'), null);
   const button = root.querySelector('.chat-channel-pane .chat-members-button');
   assert.equal(button.getAttribute('aria-label'), 'Members, 5');
+  assert.match(root.querySelector('.chat-facts').textContent, /5 members, 4 online/, 'the line counts the guest as the button does');
   await harness.act(() => button.click());
   const rows = () => [...root.querySelectorAll('.chat-member')];
   const names = () => rows().map((row) => row.querySelector('strong').textContent);
@@ -602,7 +604,7 @@ test('Start in the panel starts the agent, with the real actions, and says what 
   const told = [];
   let status = 404;
   const actions = async (harness, state) => (await harness.importDashboardModule('js/chat-tab-actions.js')).createChatActions({
-    api: { members: async () => [], everything: async () => [], retired: async () => [], wakes: async () => ({ wakes: [] }), mailboxes: async () => ({ limit: 0, mailboxes: [] }) }, state, notify: (text) => told.push(text),
+    api: { members: async () => ({ members: [] }), everything: async () => [], retired: async () => [], wakes: async () => ({ wakes: [] }), mailboxes: async () => ({ limit: 0, mailboxes: [] }) }, state, notify: (text) => told.push(text),
     fetchImpl: async (url, init) => { asked.push([String(url), init?.method]); return new Response(JSON.stringify(status === 200 ? {} : { error: 'no such agent' }), { status }); },
   });
   const { harness, snapshot, settle, root, mounted } = await setup(t, { actions });
@@ -818,7 +820,7 @@ test('of an answer that was picked only the words are changed', async (t) => {
 
 test('a dialog keeps its channel when Back opens another one, and undoes no change of others', async (t) => {
   const sent = [];
-  const actions = { ...noActions, members: async () => [], editChannel: async ({ id }, change) => { sent.push(['edit', id, change]); }, inviteAll: async ({ id }, agents) => { sent.push(['invite', id, agents.map((agent) => agent.id)]); } };
+  const actions = { ...noActions, members: async () => ({ members: [] }), editChannel: async ({ id }, change) => { sent.push(['edit', id, change]); }, addAll: async ({ id }, agents) => { sent.push(['invite', id, agents.map((agent) => agent.id)]); } };
   const { harness, listed, snapshot, state, settle, root, mounted } = await setup(t, { actions });
   const doc = root.ownerDocument;
   const press = async (text) => { const button = [...doc.querySelectorAll('button')].find((one) => one.textContent.trim() === text); assert.ok(button, `${text} is there`); await harness.act(() => button.click()); await settle(); };
@@ -838,19 +840,19 @@ test('a dialog keeps its channel when Back opens another one, and undoes no chan
   await press('Save');
   await openBugs();
   await press('⋯');
-  await press('Invite agents…');
+  await press('Add agents…');
   await harness.act(() => state.restore({ tab: 'chat', selection: 'ch_1' }));
   await settle();
   const box = doc.querySelector('[name="chat-channel-invite"]');
   await harness.act(() => { box.checked = true; box.dispatchEvent(new doc.defaultView.Event('change', { bubbles: true })); });
-  await press('Invite 1');
+  await press('Add 1');
   assert.deepEqual(sent, [['edit', 'ch_2', { description: 'new' }], ['invite', 'ch_2', ['agt_g']]]);
   await mounted.unmount();
 });
 
 const carded = async (t, extra = {}) => {
   const did = [];
-  const actions = { ...noActions, members: async () => [], copyId: (id) => did.push(['copy', id]), terminal: (agent) => did.push(['terminal', agent.agent_id]), focusWindow: (agent) => did.push(['focus', agent.agent_id]), showGroup: (group) => did.push(['group', group]), showInGroups: (agent, group) => did.push(['in groups', agent.agent_id, group]), ...extra };
+  const actions = { ...noActions, members: async () => ({ members: [] }), copyId: (id) => did.push(['copy', id]), terminal: (agent) => did.push(['terminal', agent.agent_id]), focusWindow: (agent) => did.push(['focus', agent.agent_id]), showGroup: (group) => did.push(['group', group]), showInGroups: (agent, group) => did.push(['in groups', agent.agent_id, group]), ...extra };
   const page = await setup(t, { actions });
   const { harness, root, settle } = page;
   const View = root.ownerDocument.defaultView;
@@ -941,7 +943,7 @@ test('a channel\'s card has its id, its group and what the ⋯ menu has, for tha
   assert.equal(await right(bugs), true);
   assert.equal(state.open.value.channel, 'ch_1', 'nothing is opened by it');
   assert.match(card().textContent, /bugs.*ch_2.*in web.*What is broken/s);
-  assert.deepEqual(labels(), ['Open', 'Show in Groups', 'Threads', 'Copy link', 'Edit name and description…', 'Invite agents…', 'Archive the channel', 'Leave']);
+  assert.deepEqual(labels(), ['Open', 'Show in Groups', 'Threads', 'Copy link', 'Edit name and description…', 'Add agents…', 'Archive the channel', 'Leave']);
   await press('Show in Groups');
   assert.deepEqual(did, [['group', 'web']]);
   await right(bugs);
@@ -1026,5 +1028,52 @@ test('a channel in a post is a link with its name of now, and opens in the chat'
   await harness.act(() => a.dispatchEvent(new harness.window.Event('click', { bubbles: true, cancelable: true })));
   await settle();
   assert.equal(said.at(-1)[0].selection, 'ch_2');
+  await mounted.unmount();
+});
+
+test('the @ list has who is not in the channel under a heading of its own, once the members are known', async (t) => {
+  let tell; const known = new Promise((done) => { tell = done; });
+  const { harness, snapshot, root, settle, mounted } = await setup(t, { actions: { ...noActions, members: () => known } });
+  await harness.act(() => { snapshot.value = withCrew({ ...snapshot.value, agents: [] }); });
+  await harness.act(() => { snapshot.value = { ...snapshot.value, agents: [...snapshot.value.agents, agent('agt_z', 'zoe', 'idle', '', { groups: ['data'] })] }; });
+  const box = root.querySelector('.chat-channel-pane .chat-composer textarea');
+  await type(harness, box, '@');
+  assert.equal(root.querySelector('.chat-names-away'), null, 'gus could be a guest');
+  tell({ members: [{ id: 'agt_g', name: 'gus', guest: true }] });
+  await settle();
+  const rows = [...root.querySelectorAll('.chat-names li')];
+  const at = rows.findIndex((row) => row.className.includes('chat-names-away'));
+  assert.equal(rows[at].textContent, 'Not in this channel');
+  assert.equal(rows[at].getAttribute('role'), 'presentation');
+  assert.deepEqual(rows.slice(at + 1).map((row) => [row.querySelector('.chat-names-name').textContent, row.querySelector('.chat-names-note').textContent, row.getAttribute('aria-description')]), [['zoe', 'idle · data', 'Not in this channel']]);
+  await type(harness, box, '@zo');
+  await press(harness, box, 'Enter');
+  assert.equal(box.value, '@zoe ');
+  await mounted.unmount();
+});
+
+test('who is named and not there is said under a new post, and under a first post that was changed in its thread', async (t) => {
+  const absent = (id, name) => ({ kind: 'topic', absent: [{ id, name, may: ['add'] }] });
+  const added = [];
+  const actions = { takesFiles: false, absent: () => ({ add: async ({ id }, { id: post }) => { added.push([id, post]); } }),
+    send: async () => ({ id: 'po_1', ...absent('agt_g', 'gus') }), edit: async (post) => ({ id: post.id, ...absent('agt_z', 'zoe') }) };
+  const { harness, state, root, settle, mounted } = await setup(t, { actions, first: { author: 'operator' } });
+  const lines = (pane) => [...root.querySelectorAll(`.chat-${pane}-pane .chat-absent`)].map((line) => line.querySelector('[role="status"]').textContent);
+  const box = root.querySelector('.chat-channel-pane .chat-composer textarea');
+  await type(harness, box, '@gus look');
+  await press(harness, box, 'Enter');
+  await settle();
+  assert.deepEqual(lines('channel'), ['gus is not in this channel and was not told.']);
+
+  await harness.act(() => state.show({ channel: 'ch_1', thread: 'po_2' }));
+  await settle();
+  const button = (text) => [...root.querySelectorAll('.chat-thread-pane .chat-first button')].find((one) => one.textContent === text);
+  await harness.act(() => button('Edit').click());
+  await type(harness, root.querySelector('.chat-first textarea'), '@zoe look');
+  await harness.act(() => button('Save').click());
+  await settle();
+  assert.deepEqual(lines('thread'), ['zoe is not in this channel and was not told.']);
+  await harness.act(() => button('Add').click());
+  assert.deepEqual(added, [['agt_z', 'po_2']]);
   await mounted.unmount();
 });

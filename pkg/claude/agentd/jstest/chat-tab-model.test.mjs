@@ -216,3 +216,20 @@ test('a # that is not a channel stays text', () => {
   assert.equal(channelParts('see #plans now', channels).map((part) => (typeof part === 'string' ? part : part.text)).join(''), 'see #plans now');
   assert.equal(channelLabel(channels[0], { name: 'later', group: 'web' }), '#later');
 });
+
+test('who is not in the channel is offered after all others, and only a few until one types', () => {
+  const away = 'Not in this channel';
+  const people = [...['zed', 'bob', 'bo', 'boris', 'kim'].map((name, at) => ({ id: `agt_x${at}`, name, away })), { id: 'agt_1', name: 'bobby', online: true }, { id: 'agt_2', name: 'kim' }];
+  const texts = (query) => mentionChoices(people, query).map((choice) => (choice.away ? `(${choice.text})` : choice.text));
+  assert.deepEqual(texts(''), ['@bobby', '@kim', '@channel', '(@bo)', '(@bob)', '(@boris)']);
+  assert.deepEqual(texts('bo'), ['@bobby', '(@bo)', '(@bob)', '(@boris)'], 'also when their name fits better');
+  assert.deepEqual(texts('kim'), ['@kim', '(@agt_x4)'], 'the one who is here keeps the name');
+  assert.deepEqual(texts('zed'), ['(@zed)']);
+});
+
+test('a name that is typed whole is left as it is, also when another one comes first', () => {
+  const choices = mentionChoices([{ id: 'agt_1', name: 'bobby' }, { id: 'agt_2', name: 'bob', away: 'Not in this channel' }], 'bob');
+  assert.deepEqual(choices.map(({ text }) => text), ['@bobby', '@bob']);
+  assert.equal(nameIsWhole(choices, 'bob'), true);
+  assert.equal(nameIsWhole(choices.slice(0, 1), 'bob'), false);
+});

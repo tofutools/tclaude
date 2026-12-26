@@ -28,7 +28,7 @@ test('only what the daemon lets the operator do is offered', async (t) => {
   assert.deepEqual(can({ ...topic, kind: 'direct', address: 'dm:agt_a' }), []);
 });
 
-test('an agent is spawned with the dialog of Groups, and invited to a private channel once it is in the group', async (t) => {
+test('an agent is spawned with the dialog of Groups, and added to a private channel once it is in the group', async (t) => {
   const { harness, manage: { channelItems } } = await setup(t);
   const { createChatActions } = await harness.importDashboardModule('js/chat-tab-actions.js');
   const { spawnFrom } = await harness.importDashboardModule('js/chat-tab-spawn.js');
@@ -42,17 +42,17 @@ test('an agent is spawned with the dialog of Groups, and invited to a private ch
 
   const said = []; const invited = []; let now = snapshot; let waits = 0; let refuse = 1;
   const wait = async () => { waits += 1; if (waits === 2) now = { ...snapshot, groups: [{ name: 'web', members: [{ agent_id: 'agt_new' }] }] }; };
-  const invite = async (channel, id) => { if (refuse) { refuse -= 1; throw new Error('is gone'); } invited.push([channel.id, id]); };
-  const from = spawnFrom({ channel: { ...topic, private: true }, snapshot: () => now, invite, notify: (text) => said.push(text), wait });
+  const add = async (channel, id) => { if (refuse) { refuse -= 1; throw new Error('is gone'); } invited.push([channel.id, id]); };
+  const from = spawnFrom({ channel: { ...topic, private: true }, snapshot: () => now, add, notify: (text) => said.push(text), wait });
   assert.match(from.note, /bugs is private/);
   await from.onSpawned({ agent_id: 'agt_new' });
   assert.deepEqual([invited, waits, said], [[['ch_2', 'agt_new']], 3, []], 'waits for the group, and tries again');
   await from.onSpawned({});
   await from.onSpawned({ agent_id: 'agt_never' });
-  assert.match(said[0], /not invited to bugs: it does not run yet/);
+  assert.match(said[0], /not added to bugs: it does not run yet/);
   assert.match(said[1], /did not come up in time/);
   waits = 2;
-  const refused = spawnFrom({ channel: { ...topic, private: true }, snapshot: () => now, invite: async () => { throw Object.assign(new Error('it is archived'), { status: 409 }); }, notify: (text) => said.push(text), wait });
+  const refused = spawnFrom({ channel: { ...topic, private: true }, snapshot: () => now, add: async () => { throw Object.assign(new Error('it is archived'), { status: 409 }); }, notify: (text) => said.push(text), wait });
   await refused.onSpawned({ agent_id: 'agt_new' });
   assert.match(said[2], /it is archived/);
   assert.equal(waits, 2, 'a refusal is said at once');
@@ -116,4 +116,56 @@ test('archived channels are asked for when they are unfolded, and again when the
   await settle();
   assert.equal(asked, 3, 'one the operator is not in was opened again');
   await mounted.unmount();
+});
+
+test('agents are added at once, or invited and asked, and an invited one can be taken back', async (t) => {
+  const { harness, manage: { InviteDialog }, click, settle } = await setup(t);
+  const { MembersList, adminItem } = await harness.importDashboardModule('js/chat-tab-members.js');
+  const did = []; let closed = 0;
+  const pending = [{ id: 'agt_g', name: 'gus', invited_by: { id: 'operator' }, invited_at: new Date().toISOString() }];
+  let asked = [];
+  const actions = { members: async () => ({ members: [], pending: asked }), addAll: async (_, agents) => did.push(['add', ...agents.map(({ id }) => id)]), inviteAll: async (_, agents) => did.push(['invite', ...agents.map(({ id }) => id)]) };
+  for (const how of ['Add', 'Invite']) {
+    const { container, unmount } = await harness.mount(harness.html`<${InviteDialog} channel=${{ ...topic, version: 1 }} snapshot=${snapshot} actions=${actions} onClose=${() => { closed += 1; }} />`);
+    const doc = container.ownerDocument;
+    await settle();
+    assert.match(doc.querySelector('h3').textContent, /Add to bugs/, 'adding is what it starts with');
+    if (how === 'Invite') await click(doc.querySelector('.chat-how'), 'Invite');
+    assert.match(doc.querySelector('.chat-how').textContent, how === 'Add' ? /In at once, and told so/ : /Asked first, and in when they join/);
+    await harness.act(() => { const box = doc.querySelector('[name="chat-channel-invite"]'); box.checked = true; box.dispatchEvent(new harness.window.Event('change', { bubbles: true })); });
+    await click(doc, `${how} 1`);
+    await settle();
+    await unmount();
+  }
+  assert.deepEqual([did, closed], [[['add', 'agt_g'], ['invite', 'agt_g']], 2]);
+
+  asked = pending;
+  const dialog = await harness.mount(harness.html`<${InviteDialog} channel=${{ ...topic, version: 1 }} snapshot=${snapshot} actions=${actions} onClose=${() => {}} />`);
+  const doc = dialog.container.ownerDocument;
+  await settle();
+  assert.equal(doc.querySelectorAll('[name="chat-channel-invite"]').length, 1, 'an invited one can still be added');
+  await harness.act(() => { const box = doc.querySelector('[name="chat-channel-invite"]'); box.checked = true; box.dispatchEvent(new harness.window.Event('change', { bubbles: true })); });
+  assert.match(doc.body.textContent, /Add 1/);
+  await click(doc.querySelector('.chat-how'), 'Invite');
+  assert.doesNotMatch(doc.body.textContent, /Invite 1/, 'nobody is chosen who is not in the list');
+  assert.equal(doc.querySelectorAll('[name="chat-channel-invite"]').length, 0, 'but not invited twice');
+  await dialog.unmount();
+
+  const back = [];
+  const list = (onTakeBack, query = '') => harness.html`<${MembersList} parts=${[{ key: 'channel', title: '', members: [] }]} pending=${pending} group="web" boxes=${{ by: {}, limit: 0 }} query=${query} setQuery=${() => {}} onOpen=${() => {}} onTakeBack=${onTakeBack} actions=${{}} />`;
+  const mounted = await harness.mount(list((one) => back.push(one.id)));
+  assert.match(mounted.container.textContent, /Invited, no answer yet 1.*gus.*by you, \d/s);
+  await click(mounted.container, 'Take back');
+  assert.deepEqual(back, ['agt_g']);
+  await mounted.rerender(list(null));
+  assert.doesNotMatch(mounted.container.textContent, /Take back/, 'not where one may not');
+  await mounted.rerender(list(null, 'zoe'));
+  assert.doesNotMatch(mounted.container.textContent, /gus/);
+  await mounted.unmount();
+
+  const item = (channel, id = 'agt_a') => adminItem({ channel, id, name: 'ann', members: [{ id: 'agt_a' }], actions: {} })?.label;
+  assert.equal(item(topic), 'Make admin of bugs');
+  assert.equal(item({ ...topic, admins: ['agt_a'] }), 'Remove as admin of bugs');
+  for (const none of [{ ...topic, kind: 'main' }, { ...topic, read_only: true }, { ...topic, kind: 'direct' }, null]) assert.equal(item(none), undefined);
+  assert.equal(item(topic, 'agt_g'), undefined, 'only who is in the channel');
 });

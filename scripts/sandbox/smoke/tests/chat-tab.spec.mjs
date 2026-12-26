@@ -490,7 +490,7 @@ async function inMenu(page, name) {
   await page.getByRole('menuitem', { name }).click();
 }
 
-test('a channel is renamed, invited to, archived and opened again', async ({ page }) => {
+test('a channel is renamed, added to, archived and opened again', async ({ page }) => {
   await open(page, 'webshop');
   await page.getByRole('button', { name: 'New channel' }).click();
   const dialog = page.getByRole('dialog');
@@ -511,9 +511,9 @@ test('a channel is renamed, invited to, archived and opened again', async ({ pag
   await page.locator('.chat-channel-pane .chat-members-button').click();
   const members = page.locator('.chat-member');
   await expect(members).toHaveCount(1);
-  await page.getByRole('button', { name: '＋ Invite' }).click();
+  await page.getByRole('button', { name: '＋ Add' }).click();
   await dialog.getByLabel(/^perf-audit/).check();
-  await dialog.getByRole('button', { name: 'Invite 1' }).click();
+  await dialog.getByRole('button', { name: 'Add 1' }).click();
   await expect(members).toHaveCount(2);
   await members.filter({ hasText: 'perf-audit' }).locator('.chat-member-row').click();
   await page.getByRole('button', { name: 'Take out' }).click();
@@ -759,4 +759,122 @@ test('an agent is spawned from a private channel, invited to it, and the chat st
   expect(asked.name).toBe('newcomer');
   await expect(page).toHaveURL(new RegExp(`/chat/${made.id}$`));
   await expect.poll(() => page.evaluate(async (id) => (await (await fetch(`/v1/chat/members?channel=${id}`)).json()).members.map((member) => member.id), made.id)).toContain(made.agent);
+});
+
+test('admins of a channel, and an agent that is invited: made, seen at the names, and taken back', async ({ page }) => {
+  await page.goto('/chat');
+  await page.evaluate(async () => {
+    const post = async (path, body) => {
+      const response = await fetch(`/v1/chat/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      if (!response.ok) throw new Error(await response.text());
+      return response.json();
+    };
+    const { groups } = await (await fetch('/api/snapshot')).json();
+    const { id } = await post('channels', { group: 'webshop', name: 'who-may', private: true });
+    const lead = groups.find(({ name }) => name === 'webshop').members.find(({ title }) => title === 'lead').agent_id;
+    await post('members', { channel: id, agent: lead });
+  });
+  await channel(page, 'who-may').click();
+  await page.locator('.chat-channel-pane .chat-members-button').click();
+  const lead = page.locator('.chat-member').filter({ hasText: 'lead' });
+  const shield = lead.getByRole('img', { name: 'Admin of who-may' });
+  await expect(lead).toBeVisible();
+  await expect(shield).toHaveCount(0);
+  await lead.locator('.chat-member-row').click();
+  await lead.getByRole('button', { name: 'Make admin' }).click();
+  await expect(shield).toBeVisible();
+  // The last one: asked first, and Cancel keeps it.
+  const last = page.getByRole('dialog').filter({ hasText: 'has no other admin. Only you, and owners of webshop who are in it, can manage it then.' });
+  for (const [answer, left] of [['Cancel', 1], ['Remove as admin', 0]]) {
+    await lead.locator('.chat-member-row').click();
+    await lead.getByRole('button', { name: 'Remove as admin' }).click();
+    await last.getByRole('button', { name: answer }).click();
+    await expect(last).toHaveCount(0);
+    await expect(shield).toHaveCount(left);
+  }
+
+  await page.getByRole('button', { name: '＋ Add' }).click();
+  const dialog = page.locator('#chat-invite');
+  await dialog.getByRole('button', { name: 'Invite', exact: true }).click();
+  await dialog.getByLabel(/^perf-audit/).check();
+  await dialog.getByRole('button', { name: 'Invite 1' }).click();
+  const invited = page.locator('.chat-member-pending').filter({ hasText: 'perf-audit' });
+  await expect(invited).toContainText('by you');
+  await invited.getByRole('button', { name: /^Take back/ }).click();
+  await expect(invited).toHaveCount(0);
+  await page.locator('.chat-members .chat-close').click();
+});
+
+test('the limit on making channels is a number in the permissions, and is there again', async ({ page }) => {
+  await page.goto('/chat');
+  await channel(page, 'releases').click();
+  const editor = page.locator('#perm-edit-modal');
+  const row = editor.locator('.perm-row[data-slug="chat.channels.create"]');
+  const open = async () => {
+    await page.locator('.chat-channel-pane .chat-members-button').click();
+    const member = page.locator('.chat-member').filter({ hasText: 'lead' });
+    await member.locator('.chat-member-row').click();
+    await member.getByRole('button', { name: 'Permissions…' }).click();
+    await expect(row).toBeVisible();
+  };
+  const limit = editor.getByLabel(/^At most/);
+  await open();
+  await row.getByRole('button', { name: 'Grant', exact: true }).click();
+  await row.locator('button.perm-scope-twisty').click();
+  await limit.fill('two');
+  await editor.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(editor).toContainText('must be a whole number from 1');
+  await limit.fill('2');
+  await expect(row).toContainText('at most 2');
+  await editor.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(editor).toHaveCount(0);
+  await page.locator('.chat-members .chat-close').click();
+  await page.reload();
+  await open();
+  await expect(row).toContainText('at most 2');
+  await row.getByRole('button', { name: 'Default', exact: true }).click();
+  await editor.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(editor).toHaveCount(0);
+  await page.locator('.chat-members .chat-close').click();
+});
+
+test('a post that names agents who are not in the channel: added, invited, written to, or left', async ({ page }) => {
+  await page.goto('/chat');
+  await page.evaluate(async () => {
+    const response = await fetch('/v1/chat/channels', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ group: 'webshop', name: 'who-is-told', private: true }) });
+    if (!response.ok) throw new Error(await response.text());
+  });
+  await channel(page, 'who-is-told').click();
+  await field(page).pressSequentially('@perf');
+  await expect(page.locator('.chat-names-away')).toHaveText('Not in this channel');
+  await field(page).press('Enter');
+  await expect(field(page)).toHaveValue('@perf-audit ');
+  await field(page).fill('@perf-audit @checkout-ui and @lead: who knows the old export?');
+  await field(page).press('Enter');
+  const post = page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'who knows the old export?' });
+  const line = (name) => page.locator('.chat-channel-pane .chat-absent').filter({ hasText: name });
+  await expect(page.locator('.chat-channel-pane .chat-absent')).toHaveCount(3);
+
+  await line('perf-audit').getByRole('button', { name: 'Add: perf-audit' }).click();
+  await expect(line('perf-audit')).toContainText('was added and told.');
+  // The post counts for the agent: its name is a mention now.
+  await expect(post.locator('.chat-mention').filter({ hasText: '@perf-audit' })).toBeVisible();
+
+  await line('checkout-ui').getByRole('button', { name: 'Invite: checkout-ui' }).click();
+  await expect(line('checkout-ui')).toContainText('was invited.');
+  await line('lead').getByRole('button', { name: 'Send a direct message: lead' }).click();
+  await expect(line('lead')).toContainText('got it as a direct message.');
+
+  await page.locator('.chat-channel-pane .chat-members-button').click();
+  await expect(page.locator('.chat-member').filter({ hasText: 'perf-audit' })).toBeVisible();
+  await expect(page.locator('.chat-member-pending').filter({ hasText: 'checkout-ui' })).toBeVisible();
+  await page.locator('.chat-members .chat-close').click();
+  await channel(page, 'lead').first().click();
+  await expect(page.locator('.chat-channel-pane')).toContainText('I named you in #who-is-told (webshop), where you are not a member:');
+
+  // It was for the one who wrote it, and is not said again.
+  await page.reload();
+  await channel(page, 'who-is-told').click();
+  await expect(post).toBeVisible();
+  await expect(page.locator('.chat-absent')).toHaveCount(0);
 });

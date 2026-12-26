@@ -115,6 +115,12 @@ type chatMemberParams struct {
 	Agent   string `pos:"true" help:"The agent: its name or id"`
 }
 
+type chatAddParams struct {
+	Channel string `pos:"true" help:"The channel"`
+	Agent   string `pos:"true" help:"The agent: its name or id"`
+	Post    string `long:"post" optional:"true" help:"The post that named the agent (po_…): once it is in, the agent is told of it"`
+}
+
 type chatRemoveParams struct {
 	Channel string `pos:"true" help:"The channel"`
 	Agent   string `pos:"true" help:"The agent: its name or id, or 'me' to leave"`
@@ -124,17 +130,18 @@ type chatInviteParams struct {
 	Channel string `pos:"true" help:"The channel"`
 	Agent   string `pos:"true" help:"The agent: its name or id"`
 	Cancel  bool   `long:"cancel" help:"Take the invitation back"`
+	Post    string `long:"post" optional:"true" help:"The post that named the agent (po_…): when it joins, the agent is told of it"`
 }
 
 func chatAddCmd() *cobra.Command {
-	return boa.CmdT[chatMemberParams]{
+	return boa.CmdT[chatAddParams]{
 		Use: "add", Short: "Let an agent into a private channel, or a guest into an open one, at once",
 		Long: "The agent is in the channel at once, can read all that was written before, and gets a message that says so. To ask " +
 			"it first, use 'channels invite'. Both take being an admin of the channel, or chat.channels.manage; for an agent from " +
 			"outside the group also the right to message it. Anybody in a private channel can add the operator, who then has it in their list.",
 		ParamEnrich: common.DefaultParamEnricher(),
-		RunFunc: func(p *chatMemberParams, _ *cobra.Command, _ []string) {
-			chatExit(runChatMember(http.MethodPost, p.Channel, p.Agent, cliStdout, cliStderr))
+		RunFunc: func(p *chatAddParams, _ *cobra.Command, _ []string) {
+			chatExit(runChatMember(http.MethodPost, p.Channel, p.Agent, p.Post, cliStdout, cliStderr))
 		},
 	}.ToCobra()
 }
@@ -162,7 +169,7 @@ func runChatInvite(p *chatInviteParams, stdout, stderr io.Writer) int {
 	if p.Cancel {
 		method = http.MethodDelete
 	}
-	if rc := chatMemberCall(method, "/v1/chat/invitations", p.Channel, p.Agent, &out, stderr); rc != rcOK {
+	if rc := chatMemberCall(method, "/v1/chat/invitations", p.Channel, p.Agent, p.Post, &out, stderr); rc != rcOK {
 		return rc
 	}
 	did := map[bool]map[bool]string{
@@ -173,12 +180,17 @@ func runChatInvite(p *chatInviteParams, stdout, stderr io.Writer) int {
 	return rcOK
 }
 
-// chatMemberCall asks the daemon for a change about one agent in a channel.
-func chatMemberCall(method, path, channel, who string, out any, stderr io.Writer) int {
+// chatMemberCall asks the daemon for a change about one agent in a channel. post is the one
+// that named it, "" for none.
+func chatMemberCall(method, path, channel, who, post string, out any, stderr io.Writer) int {
 	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
 		return rc
 	}
-	body := any(map[string]any{"channel": channel, "agent": who})
+	in := map[string]any{"channel": channel, "agent": who}
+	if post != "" {
+		in["post"] = post
+	}
+	body := any(in)
 	if method == http.MethodDelete {
 		path, body = path+"?"+url.Values{"channel": {channel}, "agent": {who}}.Encode(), nil
 	}
@@ -211,7 +223,7 @@ func chatAdminsCmd() *cobra.Command {
 
 func runChatAdmin(method string, p *chatMemberParams, stdout, stderr io.Writer) int {
 	var out chatMemberChange
-	if rc := chatMemberCall(method, "/v1/chat/admins", p.Channel, p.Agent, &out, stderr); rc != rcOK {
+	if rc := chatMemberCall(method, "/v1/chat/admins", p.Channel, p.Agent, "", &out, stderr); rc != rcOK {
 		return rc
 	}
 	did := map[bool]map[bool]string{
@@ -322,14 +334,14 @@ func chatRemoveCmd() *cobra.Command {
 		Use: "remove", Short: "Take an agent out of a channel that it was added to, or leave it ('me')",
 		ParamEnrich: common.DefaultParamEnricher(),
 		RunFunc: func(p *chatRemoveParams, _ *cobra.Command, _ []string) {
-			chatExit(runChatMember(http.MethodDelete, p.Channel, p.Agent, cliStdout, cliStderr))
+			chatExit(runChatMember(http.MethodDelete, p.Channel, p.Agent, "", cliStdout, cliStderr))
 		},
 	}.ToCobra()
 }
 
-func runChatMember(method, channel, who string, stdout, stderr io.Writer) int {
+func runChatMember(method, channel, who, post string, stdout, stderr io.Writer) int {
 	var out chatMemberChange
-	if rc := chatMemberCall(method, "/v1/chat/members", channel, who, &out, stderr); rc != rcOK {
+	if rc := chatMemberCall(method, "/v1/chat/members", channel, who, post, &out, stderr); rc != rcOK {
 		return rc
 	}
 	did := map[bool]map[bool]string{

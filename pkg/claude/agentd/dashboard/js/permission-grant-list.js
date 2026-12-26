@@ -9,6 +9,8 @@
 // slug. Flattening would silently widen a grant the operator deliberately
 // narrowed — from a save they made for an unrelated reason.
 
+import { scopeNumberText } from './message-access-dialog-model.js';
+
 export function grantSlug(entry) {
   return typeof entry === 'string' ? entry : String(entry?.slug || '');
 }
@@ -25,7 +27,7 @@ export function grantScopeLabel(entry) {
   return Object.entries(scope)
     .filter(([, values]) => (values || []).length)
     .sort(([left], [right]) => left.localeCompare(right))
-    .map(([dim, values]) => `${dim}=${values.join(',')}`)
+    .map(([dim, values]) => scopeNumberText(dim, values) || `${dim}=${values.join(',')}`)
     .join(' ');
 }
 

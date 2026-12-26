@@ -8,7 +8,7 @@ import htm from 'htm';
 import { AgentCombobox } from './agent-picker.js';
 import { AttachmentList, useAttachmentIntake } from './attachment-intake.js';
 import { FILE_LIMITS } from './chat-tab-drafts.js';
-import { Crown, useOwns } from './chat-tab-owner.js';
+import { Signs, useSigned } from './chat-tab-owner.js';
 import { ChatTextarea } from './chat-tab-textarea.js';
 import { OfflineLine } from './chat-tab-offline.js';
 import { Activity } from './chat-tab-agents.js';
@@ -20,7 +20,7 @@ const html = htm.bind(h);
 // channel's agents: people to name (peopleOf), and whom to ask. onSend runs as a
 // post is sent: it is shown, wherever the operator was reading. phone is the field
 // on a phone: Enter starts a line there, and there is a button for the camera.
-export function Composer({ at, place = '', focusNow = false, channel, thread = '', placeholder, people, members, actions, drafts, picks = null, offline = null, online = null, version = 0, shown = true, phone = false, about = null, onMembers = null, onSend = () => {} }) {
+export function Composer({ at, place = '', focusNow = false, channel, thread = '', placeholder, people, members, actions, drafts, picks = null, absent = null, offline = null, online = null, version = 0, shown = true, phone = false, about = null, onMembers = null, onSend = () => {} }) {
   const draft = drafts.of(at).value;
   const { busy, error, asking } = draft;
   const root = useRef(null);
@@ -54,13 +54,14 @@ export function Composer({ at, place = '', focusNow = false, channel, thread = '
   }, []);
 
   const empty = drafts.isEmpty(draft);
-  const owns = useOwns();
+  const signed = useSigned();
   const send = async () => {
     if (busy || empty) return;
     onSend();
     const settled = await drafts.send(at, { channel, thread }, async (post) => {
       const answer = await actions.send(post);
       offline?.sent(place, answer);
+      absent?.sent(answer.id, answer);
       return answer;
     });
     // The field went meanwhile, or is out of sight, and its error with it.
@@ -78,7 +79,7 @@ export function Composer({ at, place = '', focusNow = false, channel, thread = '
       label=${placeholder} placeholder=${placeholder} onInput=${(text) => change({ text })} />
     ${draft.files.length > 0 && html`<${AttachmentList} attachments=${draft.files} remove=${intake.remove} busy=${busy} />`}
     ${asking && html`<div class="chat-ask"><span>Ask</span>
-      <${AgentCombobox} id=${`${id}-ask`} value=${draft.ask} agents=${members.map((member) => (owns(member.agent_id) ? { ...member, note: html`<${Crown} id=${member.agent_id} /> ${member.note}` } : member))} disabled=${busy} ariaLabel="Whom to ask"
+      <${AgentCombobox} id=${`${id}-ask`} value=${draft.ask} agents=${members.map((member) => (signed(member.agent_id) ? { ...member, note: html`<${Signs} id=${member.agent_id} /> ${member.note}` } : member))} disabled=${busy} ariaLabel="Whom to ask"
         placeholder="Who should answer?" emptyHint="No agents in this channel." onChange=${(ask) => change({ ask })} />
       <small>The thread waits for them until they answer.</small></div>`}
     ${error && html`<div class="ui-error" role="alert">${error}</div>`}

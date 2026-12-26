@@ -17,7 +17,7 @@ import {
   DEFAULT_SUDO_POLICY, SUDO_DURATION_PRESETS, groupMembers, permissionRows,
   permissionScopeSeed, permissionSeed, rowsByArea, scopeChips, scopeDimOptions, scopeDimRows,
   RESOURCE_KIND_LABELS, SCOPE_CHIPS_SHOWN, SCOPE_COMBOBOX_DIMS, scopeComboItems, scopeCountText,
-  scopeCatalogueIndex, scopeValueLabel, umbrellaCover,
+  SCOPE_NUMBER_DIMS, badScopeNumbers, scopeNumberValid, scopeCatalogueIndex, scopeValueLabel, umbrellaCover,
   scopeSupported, senderOnline, stewardAccessFor, sudoByAgent, sudoDurationSeconds, sudoDurationText, sudoGrantScope,
   sudoSecondsLeft, unreadableScopeSlugs, RECIPIENT_PICKS, combinePick,
   EMPTY_PERMISSION_FILTER, PERMISSION_FILTER_FACETS, PERMISSION_FILTER_FLAGS, permissionFilterActive, permissionRowMatches,
@@ -488,12 +488,15 @@ function ScopeSummary({ scope }) {
     // squeeze the slug column, and hover has to still answer "narrowed to what?".
     // Past three matchers the chip counts the rest, and its title stops at
     // twenty: a grant naming hundreds of resources is still one chip.
-    ? chips.map((chip) => html`<span key=${chip.dim} class="perm-scope-chip"
+    ? chips.map((chip) => (chip.number ? html`<${NumberChip} key=${chip.dim} chip=${chip} />` : html`<span key=${chip.dim} class="perm-scope-chip"
       title=${`${chip.dim} = ${chip.values.slice(0, 20).join(', ')}${chip.values.length > 20 ? `, … (${chip.values.length} in all)` : ''}`}><span class="dim">${chip.dim}=</span>${chip.values.length > 3
-        ? `${chip.values.slice(0, 2).join(', ')} +${chip.values.length - 2} more` : chip.values.join(', ')}</span>`)
+        ? `${chip.values.slice(0, 2).join(', ')} +${chip.values.length - 2} more` : chip.values.join(', ')}</span>`))
     : html`<span class="perm-scope-chip unscoped" title="This grant applies to every target — add a scope to narrow it">unscoped</span>`}
   </span>`;
 }
+
+// NumberChip is not there while the number is wrong: the field says so.
+const NumberChip = ({ chip }) => (scopeNumberValid(chip.values) ? html`<span class="perm-scope-chip" title=${`${chip.number} ${SCOPE_NUMBER_DIMS[chip.dim].after}`}>${chip.number}</span>` : null);
 
 // ScopeTwisty is the row's disclosure control. Every row in a dialog that has
 // any scopable slug gets the gutter so the list stays aligned; a row with
@@ -562,7 +565,23 @@ function PermissionFacets({ value, onChange, shown, total }) {
 // withdraws its draft (ScopeDimCombobox's unmount cleanup), so what Save
 // writes is always what the dialog was showing.
 function ScopeDimEditor(props) {
+  if (Object.hasOwn(SCOPE_NUMBER_DIMS, props.dim)) return html`<${ScopeDimNumber} ...${props} />`;
   return html`<${ScopeDimCombobox} ...${props} />`;
+}
+
+// ScopeDimNumber edits a limit. What is typed is the value at once, also when it is no
+// number: Save refuses that, where dropping it would store the grant without its limit.
+function ScopeDimNumber({ dim, values, onChange, declared = true }) {
+  const { before, after, hint } = SCOPE_NUMBER_DIMS[dim];
+  const bad = !scopeNumberValid(values);
+  return html`<div class="perm-scope-dim" data-dim=${dim}>
+    <${ScopeDimLabel} dim=${dim} declared=${declared} />
+    <div class="perm-scope-dim-body">
+      <label class="perm-scope-number">${before} <input type="text" inputmode="numeric" name=${`perm-scope-${dim}`} value=${values.join(', ')} autocomplete="off" aria-invalid=${bad}
+        onInput=${(event) => { const typed = event.currentTarget.value.trim(); onChange(typed ? [typed] : []); }} /> ${after}</label>
+      <div class=${`perm-scope-hint ui-hint${bad ? ' bad' : ''}`}>${bad ? 'A whole number from 1, or nothing.' : hint}</div>
+    </div>
+  </div>`;
 }
 
 function ScopeDimLabel({ dim, declared }) {
@@ -730,7 +749,7 @@ function SudoActive({ grants, duration, maxSeconds, busy, act, steward }) {
     const chips = scopeChips(sudoGrantScope(grant));
     return html`<div key=${grant.id} class="sudo-active-row" data-grant=${grant.id} title=${[grant.reason, grant.granted_by].filter(Boolean).join(' · ')}>
       <span class="sudo-active-slug">${grant.slug}</span>
-      ${chips.length ? html`<span class="perm-scope-chips">${chips.map((chip) => html`<span key=${chip.dim} class="perm-scope-chip"><span class="dim">${chip.dim}=</span>${chip.values.join(', ')}</span>`)}</span>` : null}
+      ${chips.length ? html`<span class="perm-scope-chips">${chips.map((chip) => (chip.number ? html`<${NumberChip} key=${chip.dim} chip=${chip} />` : html`<span key=${chip.dim} class="perm-scope-chip"><span class="dim">${chip.dim}=</span>${chip.values.join(', ')}</span>`))}</span>` : null}
       ${steward && html`<span class="perm-source">${grant.carried ? 'all future Stewards: revoking ends it for them too' : 'this Steward only'}</span>`}
       <span class="sudo-active-left">${sudoDurationText(sudoSecondsLeft(grant, now))} left</span>
       ${grant.uses_limit > 0 && html`<span class="sudo-active-left sudo-uses-left" title="Ends at whichever limit comes first">${grant.uses_left} of ${grant.uses_limit} uses left</span>`}
@@ -943,8 +962,14 @@ function PermissionsDialog({ descriptor: launched, state, actions, snapshot, con
     pendingScopeRef.current = { slug, dims: {} };
     return { ...current, [slug]: merged };
   };
+  // numbersRefused says why nothing is saved: a limit that is not a number.
+  const numbersRefused = () => {
+    const bad = badScopeNumbers(scopes, Object.keys(selection).filter((slug) => selection[slug] === 'grant' && !unreadable.has(slug)));
+    if (bad.length) setError(`The limit must be a whole number from 1, or empty: ${bad.join(', ')}.`);
+    return bad.length > 0;
+  };
   const submitSudo = async () => {
-    if (busyRef.current || !sudoReady) return;
+    if (busyRef.current || !sudoReady || numbersRefused()) return;
     busyRef.current = true;
     setBusy(true); setError('');
     const effectiveScopes = flushScopeDrafts(scopes);
@@ -973,6 +998,7 @@ function PermissionsDialog({ descriptor: launched, state, actions, snapshot, con
       setError('This node sent no permission catalogue, so there is nothing to save against.');
       return;
     }
+    if (numbersRefused()) return;
     const unreadableGroupGrants = groupMode
       ? [...unreadable].filter((slug) => currentEffect(slug) === 'grant') : [];
     if (unreadableGroupGrants.length) {
@@ -1144,6 +1170,7 @@ function PermissionsDialog({ descriptor: launched, state, actions, snapshot, con
         <span class="perm-row-desc" title=${row.description || row.descr || ''}>${row.description || row.descr || ''}</span>
         ${refusedWhy ? html`<span class="perm-row-desc perm-refused-why">${refusedWhy}</span>` : null}
         ${heldNote ? html`<span class="perm-row-desc perm-narrows-held">${heldNote}</span>` : null}
+        ${row.byMembership && row.scope_dims?.includes('max') ? html`<span class="perm-row-desc perm-row-setting">As a member: at most 5 channels, unless the setting chat.max_channels_per_agent says otherwise.</span>` : null}
         ${cover ? html`<span class="perm-row-desc perm-row-covered">covered by <b>${cover.slug}</b>${coverReach}</span>` : null}</div>
       ${scopable && html`<${ScopeSummary} scope=${scopeOf(row.slug)} />`}
       ${unreadableScope && html`<span class="perm-scope-chips"><span class="perm-scope-chip unreadable"
