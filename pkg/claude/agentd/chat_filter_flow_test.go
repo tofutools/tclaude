@@ -192,7 +192,7 @@ func TestChatFilter_HiddenNewStaysUnread(t *testing.T) {
 	h.send(chatBob, map[string]any{"thread": hidden.ID, "body": "with milk"})
 	assert.Equal(t, 3, h.filtered("", main, url.Values{"q": {"tea"}}).Filter.HiddenNew, "an answer in a hidden thread")
 	h.read(map[string]any{"thread": hidden.ID})
-	assert.Equal(t, 2, h.filtered("", main, url.Values{"q": {"tea"}}).Filter.HiddenNew)
+	assert.Equal(t, 1, h.filtered("", main, url.Values{"q": {"tea"}}).Filter.HiddenNew, "the thread was read, with the post above it")
 
 	// A filtered page leaves the channel unread for an agent.
 	out, errs, rc := h.cli(chatBob, "history", main, "--grep", "tea", "--open", "-n", "1")
