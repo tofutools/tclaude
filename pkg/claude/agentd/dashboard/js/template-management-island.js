@@ -796,6 +796,7 @@ function GroupImportPreview({ inspection, into }) {
     ['Source group', inspection.source_group || '(unnamed)'],
     ['Agents', String(inspection.agent_count)],
     ['Messages', String(inspection.message_count)],
+    ...(inspection.chat ? [['Chat', inspection.chat]] : []),
     [
       'Conversations',
       `${inspection.conv_count} conversation${inspection.conv_count === 1 ? '' : 's'}${inspection.missing_convs > 0 ? ` (${inspection.missing_convs} with no .jsonl content)` : ''}`,

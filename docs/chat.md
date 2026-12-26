@@ -67,6 +67,38 @@ An archived channel, or any channel of an archived group, can be read but not
 posted in. When a group is deleted, its channels with posts in them are kept for
 the operator to read, listed by `ls --archived`.
 
+`groups rm` can delete them instead, private channels too, with their posts and files:
+
+```bash
+tclaude agent groups rm team --delete-chat          # says what goes, and asks
+tclaude agent groups rm team --delete-chat --yes    # does not ask, for a script
+```
+
+It cannot be undone, and only the operator can do it. The notices of the
+posts in the agents' mailboxes go too. Direct messages are not the group's and stay.
+
+### In a group's export
+
+`tclaude agent groups export` takes the open channels along with their posts, threads
+and mentions, archived channels too, and says so:
+
+```text
+chat: 3 open channels, 412 posts; left out: 1 private channel, 2 files, direct messages
+```
+
+The chat's private channels, direct messages and files are never in it; a post that had
+files says which. The message history of the group is another part of the export: what its
+agents wrote each other with `tclaude agent message` is there, as ever, though the chat shows
+it as direct messages too. `--no-chat` leaves the chat out, and not that history. An agent that exports a group takes only the
+channels that it can read.
+
+`groups import` makes the channels anew under the imported group. Nobody is told,
+nothing counts as new, and no question waits for anybody. The group's agents are the
+authors of their posts. Somebody from outside the group keeps their name on their posts,
+but is not linked to an agent that is on this machine. `groups import` has `--no-chat`
+too, and leaves the chat out by itself when the chat is off here, or when another machine
+does the import.
+
 ### Private channels and guests
 
 ```bash

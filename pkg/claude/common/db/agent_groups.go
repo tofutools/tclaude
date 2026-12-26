@@ -537,6 +537,11 @@ func SetAgentGroupAttachment(name, url, label string) (int64, error) {
 //
 // No-op if the group doesn't exist.
 func DeleteAgentGroup(name string) error {
+	return deleteAgentGroup(name, nil)
+}
+
+// deleteAgentGroup is DeleteAgentGroup, with what else goes in the same transaction.
+func deleteAgentGroup(name string, also func(tx *sql.Tx, groupID int64) error) error {
 	db, err := Open()
 	if err != nil {
 		return err
@@ -555,6 +560,11 @@ func DeleteAgentGroup(name string) error {
 	}
 	if _, err := tx.Exec(`UPDATE agent_messages SET group_id = 0 WHERE group_id = ?`, gID); err != nil {
 		return err
+	}
+	if also != nil {
+		if err := also(tx, gID); err != nil {
+			return err
+		}
 	}
 	if err := chatGroupDeletedTx(tx, gID, name); err != nil {
 		return err

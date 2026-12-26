@@ -157,6 +157,7 @@ export function GroupExportDialog({ descriptor, state, actions, confirmDiscard }
   const [format, setFormat] = useState('paf');
   const [workflows, setWorkflows] = useState(false);
   const [board, setBoard] = useState(true);
+  const [chat, setChat] = useState(true);
   const [findings, setFindings] = useState(null);
   const [ack, setAck] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -166,7 +167,7 @@ export function GroupExportDialog({ descriptor, state, actions, confirmDiscard }
     setBusy(true);
     setError('');
     try {
-      const { blob, filename } = await actions.exportGroupArchive(descriptor.group, format, !!findings && ack, '', format === 'paf' && workflows, board);
+      const { blob, filename } = await actions.exportGroupArchive(descriptor.group, format, !!findings && ack, '', format === 'paf' && workflows, board, chat);
       downloadBlob(blob, filename);
       state.closeDialog();
     } catch (e) {
@@ -186,6 +187,8 @@ export function GroupExportDialog({ descriptor, state, actions, confirmDiscard }
       hint="Its saved processes. An older tclaude cannot import a file that carries workflows.">Carry its workflows</${Check}>`}
     <${Check} id="group-export-board" checked=${board} disabled=${busy} onChange=${setBoard}
       hint="Its task board's options and custom columns, never its tasks.">Board options</${Check}>
+    ${!!dashboardState.snapshot.value?.chat && !descriptor.node && html`<${Check} id="group-export-chat" checked=${chat} disabled=${busy} onChange=${(value) => { setChat(value); setFindings(null); setAck(false); }}
+      hint="Its open channels with their posts. Private channels, direct messages and files are left out.">Chat</${Check}>`}
     ${findings && html`<${FindingsPanel} findings=${findings} />
       <${Check} id="group-export-ack" checked=${ack} onChange=${setAck}>Export anyway; I have checked the findings</${Check}>`}
     <div class="cron-create-error ui-error-box" role="alert">${error}</div>
