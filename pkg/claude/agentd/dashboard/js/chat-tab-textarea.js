@@ -30,7 +30,7 @@ function namesIn(line, people, names) {
   };
   if (line.includes('@')) note(mentionParts(line, [{ id: 'operator', name: 'operator' }, { id: 'channel', name: 'channel' }, ...people].filter(({ name }) => line.toLowerCase().includes(`@${name.toLowerCase()}`))), () => 'chat-mention');
   if (line.includes('#')) {
-    const links = [...names.all.values()].flatMap(({ id, group, name, kind }) => [name, `${group}/${kind === 'main' ? 'main' : name}`].filter((text) => text && line.toLowerCase().includes(`#${text.toLowerCase()}`)).map((text) => ({ id, text: text.toLowerCase() })));
+    const links = [...names.all.values()].flatMap(({ id, group, name, kind }) => [name, `${group || ''}/${kind === 'main' ? 'main' : name}`].filter((text) => text && line.toLowerCase().includes(`#${text.toLowerCase()}`)).map((text) => ({ id, text: text.toLowerCase() })));
     note(channelParts(line, links), () => 'chat-channel-link');
   }
   if (line.includes('_')) note(refParts(line).flatMap((part) => (typeof part === 'string' ? [part] : [{ text: part.id }, part.after])), () => 'chat-ed-link');

@@ -27,7 +27,7 @@ func ChatVersions() (map[string]int64, error) {
 // ChatOperatorVersions is ChatVersions without the direct messages between agents, which
 // are never new for the operator.
 func ChatOperatorVersions() (map[string]int64, error) {
-	return chatVersions(`SELECT id, version FROM chat_channels WHERE group_id IS NOT NULL
+	return chatVersions(`SELECT id, version FROM chat_channels WHERE (group_id IS NOT NULL OR ungrouped = 1)
 		UNION ALL SELECT c.id, c.version FROM chat_members m CROSS JOIN chat_channels c ON c.id = m.channel_id WHERE m.participant = ? AND c.kind = 'direct'`, ChatOperator)
 }
 
@@ -73,4 +73,4 @@ const chatProposalCount = chatThreadCount + `t.proposed_to = ?1 AND t.proposed_t
 
 const chatThreadCount = `SELECT count(*) FROM chat_threads t JOIN chat_channels c ON c.id = t.channel_id
 		LEFT JOIN agent_groups g ON g.id = c.group_id
-		WHERE c.archived_at IS NULL AND g.archived_at IS NULL AND (c.kind = 'direct' OR g.id IS NOT NULL) AND `
+		WHERE c.archived_at IS NULL AND g.archived_at IS NULL AND (c.kind = 'direct' OR c.ungrouped = 1 OR g.id IS NOT NULL) AND `

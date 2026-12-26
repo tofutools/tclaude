@@ -31,6 +31,9 @@ func (p chatPosted) absentPlace() string {
 		return "a direct message"
 	}
 	group, name, _ := strings.Cut(strings.TrimPrefix(p.Address, "ch:"), "/")
+	if group == "" {
+		return "#" + name
+	}
 	return "#" + name + " (" + group + ")"
 }
 

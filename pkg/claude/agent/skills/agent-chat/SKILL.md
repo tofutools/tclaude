@@ -278,7 +278,12 @@ at once, `invite` asks it first; either way it gets a message about it:
 tclaude agent chat channels create plans --private
 tclaude agent chat channels add ch:plans ann
 tclaude agent chat channels invite ch:plans bob      # --cancel takes it back
+tclaude agent chat channels create launch --private --member ann   # in from the start; --members-of takes a whole group of yours
 ```
+
+`steward` in place of a name lets in whoever is the operator's Steward, now and later.
+`ch:/plans`, with nothing in front of the slash, is a channel in no group. To make one takes
+a permission of its own, which the operator grants.
 
 You are the admin of a channel that you make: you rename and archive it, and let others
 in. `channels admins add ch:plans ann` makes a second one, so that it does not hang on you.

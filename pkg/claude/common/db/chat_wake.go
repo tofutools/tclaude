@@ -20,6 +20,8 @@ const (
 	ChatWakeDirect   = "direct"
 	ChatWakeThread   = "thread"
 	ChatWakeOwner    = "owner"
+	ChatWakeSteward  = "steward"
+	ChatWakeAdmin    = "admin" // of a channel in no group, which has no owners
 	ChatWakeEveryone = "everyone"
 )
 

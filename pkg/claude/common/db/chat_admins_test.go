@@ -27,7 +27,7 @@ func TestMigrateV370toV371_TheMakerIsAdmin(t *testing.T) {
 	}
 	_, err = ChatMainChannel(group)
 	require.NoError(t, err)
-	for _, trigger := range []string{"chat_member_joined_group", "chat_owner_joined_group", "chat_member_left_group", "chat_owner_left_group"} {
+	for _, trigger := range []string{"chat_member_joined_group", "chat_owner_joined_group", "chat_member_left_group", "chat_owner_left_group", "chat_steward_seated", "chat_steward_left", "chat_steward_moved"} {
 		mustExec(t, d, `DROP TRIGGER `+trigger)
 	}
 	mustExec(t, d, `DROP TABLE chat_admins`)

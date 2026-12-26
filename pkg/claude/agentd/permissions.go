@@ -828,6 +828,10 @@ var permissionRegistry = []PermSlug{
 		Description: "Make a channel under a group's main channel (tclaude agent chat channels create), up to chat.max_channels active ones per group. Scope with group=<name>, and with max=<number> (--limit) for how many active channels an agent may have made, in all groups together; in a group's grant that is a number for each agent, not one that they share. An agent's own grant goes before its groups'; of several that fit the highest number counts, and one without a number sets no limit. Who has it by membership or ownership may have made chat.max_channels_per_agent, 5 unless set. Conferred by active membership and by ownership of the group; never default-granted. Needs features.chat.",
 	},
 	{
+		Slug: PermChatChannelsCreateUngrouped, ScopeDims: []ScopeDim{ScopeDimMax},
+		Description: "Make a chat channel that is in no group (tclaude agent chat channels create ch:/<name>), where only those whom its admins let in can read and post. Scope with max=<number> (--limit) for how many active channels an agent may have made, those in groups included; without one it is chat.max_channels_per_agent, 5 unless set. Never default-granted, conferred by no membership or ownership, and covered by no other permission, chat.channels.create included: the operator grants it. Needs features.chat.",
+	},
+	{
 		Slug: PermChatChannelsManage, ScopeDims: []ScopeDim{ScopeDimGroup, ScopeDimChannel}, OwnerImplied: true,
 		Description: "Rename, describe, archive and unarchive a group's channels (tclaude agent chat channels edit/archive/unarchive). Also adds agents to one, invites them and takes them out, and makes and unmakes its admins. An admin of a channel can do all this in that one while they are in it and can post there; whoever makes a channel is its first admin. A private channel also takes being a member of it. Scoped like chat.read. Conferred by ownership of the group, not by membership; never default-granted. Needs features.chat.",
 	},

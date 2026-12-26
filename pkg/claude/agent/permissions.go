@@ -496,7 +496,7 @@ type permissionsGrantParams struct {
 	Slug     string   `pos:"true" help:"Permission slug to grant (see 'tclaude agent permissions slugs')"`
 	Scope    []string `long:"scope" optional:"true" help:"Limit the grant with dim=v1,v2. Repeat for multiple dimensions."`
 	AskHuman string   `long:"ask-human" optional:"true" help:"On permission denial, ask the human via popup with this timeout (e.g. '30s' or '60'). Capped at 300s. Timeout = deny."`
-	Limit    *int     `long:"limit" optional:"true" help:"For chat.channels.create: how many active channels the agent may have made. Short for --scope max=N"`
+	Limit    *int     `long:"limit" optional:"true" help:"For chat.channels.create and chat.channels.create_ungrouped: how many active channels the agent may have made. Short for --scope max=N"`
 }
 
 func parsePermissionScopeFlags(flags []string) (permissionScope, error) {
