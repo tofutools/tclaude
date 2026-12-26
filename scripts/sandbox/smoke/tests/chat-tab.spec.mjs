@@ -589,7 +589,7 @@ test('waiting for you: a question opens from the list, and leaves it when answer
   const yours = page.locator('.chat-waiting-yours');
   await expect(yours.first()).toBeVisible();
   const before = await yours.count();
-  await yours.first().getByRole('button', { name: /^Open/ }).click();
+  await yours.first().locator('.chat-waiting-title').click();
   await field(page, 'thread').fill('Yes, do it');
   await field(page, 'thread').press('Enter');
   await expect(page.locator('.chat-thread-pane .chat-post').filter({ hasText: 'Yes, do it' })).toHaveCount(1);
