@@ -17,8 +17,10 @@ import (
 var (
 	chatFencePattern = regexp.MustCompile("^[\\s>]*(?:[-*+]\\s+)?(?:`{3,}|~{3,})[^`]*$")
 	chatBoxPattern   = regexp.MustCompile(`([-*+.)])[ \t]+\[[ xX]\]`)
-	chatBarePattern  = regexp.MustCompile(`^(?:[,;:]+|>*(?:[-*+]|[0-9]{1,9}[.)]|#{1,6})?)$`)
-	chatAnyName      = regexp.MustCompile(`^[\p{L}\p{N}][\p{L}\p{N}_-]*`)
+	chatBarePattern  = regexp.MustCompile(`^(?:[,;:]+|>*(?:[-*+]|#{1,6})?)$`)
+	// Without a blank after it a number is an answer.
+	chatNumberPattern = regexp.MustCompile(`(^|[\s>])[0-9]{1,9}[.)]\s`)
+	chatAnyName       = regexp.MustCompile(`^[\p{L}\p{N}][\p{L}\p{N}_-]*`)
 )
 
 // chatSaysNothing: the text has nothing but blanks, names, and the marks of a list, a quote
@@ -55,7 +57,7 @@ func chatSaysNothing(text string, names []string) (nothing bool, named []string)
 		if chatFencePattern.MatchString(line) {
 			continue
 		}
-		for _, word := range strings.Fields(chatBoxPattern.ReplaceAllString(line, "$1 ")) {
+		for _, word := range strings.Fields(chatNumberPattern.ReplaceAllString(chatBoxPattern.ReplaceAllString(line, "$1 "), "$1 ")) {
 			if !chatBarePattern.MatchString(word) {
 				return false, nil
 			}

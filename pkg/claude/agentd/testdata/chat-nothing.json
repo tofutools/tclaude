@@ -421,5 +421,39 @@
   ],
   "nothing": false,
   "named": []
+ },
+ {
+  "text": "2.",
+  "names": [
+   "lead"
+  ],
+  "nothing": false,
+  "named": []
+ },
+ {
+  "text": "2)",
+  "names": [
+   "lead"
+  ],
+  "nothing": false,
+  "named": []
+ },
+ {
+  "text": "@lead 2)",
+  "names": [
+   "lead"
+  ],
+  "nothing": false,
+  "named": []
+ },
+ {
+  "text": "1. @lead",
+  "names": [
+   "lead"
+  ],
+  "nothing": true,
+  "named": [
+   "@lead"
+  ]
  }
 ]

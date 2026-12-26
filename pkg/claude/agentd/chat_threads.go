@@ -232,7 +232,7 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 			return sent, false
 		}
 		// Before anything is made or asked for it.
-		if !files.any() && pick == nil {
+		if !files.any() && pick == nil && !body.propose {
 			if err := checkChatSays(text, chatParticipantName(to)); err != nil {
 				writeChatError(w, err)
 				return sent, false
@@ -258,7 +258,8 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 	var named []chatParticipant
 	var links []db.ChatLink
 	if !retry {
-		names, err := chatMentions(r, by, body.Body, files.any() || pick != nil, c, nil)
+		// A name alone says who is to confirm that a thread is done.
+		names, err := chatMentions(r, by, body.Body, files.any() || pick != nil || body.propose, c, nil)
 		if err == nil {
 			sent.absent, err = chatAbsentViews(by, c, names.absent)
 		}

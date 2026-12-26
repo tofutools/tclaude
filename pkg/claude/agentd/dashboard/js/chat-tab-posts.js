@@ -217,8 +217,9 @@ const OVER = 44;
 // rowAt is the first row that reaches under the top of the view, and whether a line
 // with a day is right there. The rows stand in order, so that few of them have to be
 // measured.
+const contentOf = (box) => box.querySelector('.chat-scroll-content');
 function rowAt(box, edge) {
-  const rows = box.firstElementChild.children;
+  const rows = contentOf(box).children;
   let from = 0;
   for (let to = rows.length; from < to;) {
     const middle = (from + to) >> 1;
@@ -237,7 +238,7 @@ function rowAt(box, edge) {
   return { row, dayLine };
 }
 const rowsOf = (box, id) => {
-  const rows = box.querySelectorAll(`[data-post=${JSON.stringify(id)}]`);
+  const rows = contentOf(box).querySelectorAll(`[data-post=${JSON.stringify(id)}]`);
   return rows.length ? rows : box.querySelectorAll(`[data-posts~=${JSON.stringify(id)}]`); // in a run of done ones
 };
 
@@ -309,7 +310,8 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   // pictures that come after would push it out of view.
   const atLine = useRef(false);
 
-  // It takes the place of the post's own end, and of nothing below that.
+  // It takes the place of the post's own end, and of nothing below that. It is in the box, so
+  // that a wheel or a finger on it scrolls.
   const isAway = () => {
     const box = boxRef.current;
     const first = anchor && box?.clientHeight && box.querySelector('.chat-first .chat-post');
@@ -370,7 +372,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     const atEnd = !feed.view.peek().newer && !atPost.current
       && (box.scrollHeight - box.scrollTop - box.clientHeight <= AT_END || (place.current.atEnd && box.scrollTop >= place.current.at));
     const edge = box.getBoundingClientRect().top;
-    const { row: first, dayLine } = rowAt(box, edge);
+    const { row: first, dayLine } = rowAt(box, edge + (isAway() ? under() : 0));
     place.current = { atEnd, id: first?.dataset.post || '', top: first ? first.getBoundingClientRect().top - edge : 0, at: box.scrollTop };
     if (atEnd) setNewer(false);
     // The post above a thread's answers is none of the feed's.
@@ -478,7 +480,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     if (!box || !globalThis.ResizeObserver) return undefined;
     const observer = new globalThis.ResizeObserver(() => { keep(); noteAnchor(); if (folding.current) { folding.current = false; note(); } });
     observer.observe(box);
-    observer.observe(box.firstElementChild);
+    observer.observe(contentOf(box));
     return () => observer.disconnect();
   }, []);
   // A page that does not fill the view cannot be scrolled for more.
@@ -498,11 +500,11 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   const rows = onThread && !filtered ? foldRuns(items, { found: focus?.post }) : items;
 
   return html`<div class="chat-scroll-wrap">
-    ${anchor && html`<${Anchor} key="anchor" post=${anchor} shown=${anchored} domRef=${anchorRef} onClick=${toFirst} />`}
     ${(toLineShows || !!day) && html`<div key="over" class="chat-over" style=${anchored ? `top:${under() + 8}px` : null}>${!!day && html`<${DayPicker} day=${day} onPick=${toDay} />`}
       ${toLineShows && html`<${Button} variant="primary" size="sm" class="chat-to-new" onClick=${toLine}>↑ To the first new post<//>`}</div>`}
     <div key="posts" class="chat-scroll" ref=${boxRef} onScroll=${onScroll} onWheel=${stopGoing} onTouchMove=${stopGoing} onPointerDown=${stopGoing} onClickCapture=${onFold} onKeyDown=${stopGoing} tabindex="0" role="log" aria-label=${label}>
-      <div class="chat-scroll-content">
+      ${anchor && html`<div key="anchor" class="chat-anchor-at"><${Anchor} post=${anchor} shown=${anchored} domRef=${anchorRef} onClick=${toFirst} /></div>`}
+      <div key="content" class="chat-scroll-content">
         ${before}
         ${older && html`<div class="chat-older">${loadingOlder ? 'Loading older posts…'
           : html`<${Button} size="sm" onClick=${() => feed.loadOlder()}>Older posts<//>`}</div>`}
