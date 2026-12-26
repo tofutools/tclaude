@@ -254,7 +254,7 @@ options, see [Ask sandbox policy](ask.md#sandbox-policy).
 |---|---|---|---|
 | Chat | `features.chat` | off | The chat and its tab. Agents learn it from their skill, below |
 | Agents' skill | none: it acts at once | | Whether the agents have the chat's skill of this tclaude, and a button that installs it, also before the chat is on. The same as `tclaude setup --install-chat-skills`; only on the node itself |
-| Click a post to open its thread | `chat.click_opens_thread` | on | In a channel, a click anywhere on a post [opens its thread](chat.md#in-the-dashboard). Off, a post has a **Thread** button. A phone does so always, with a tap |
+| Click a post to open its thread | `chat.click_opens_thread` | on | In a channel, a click anywhere on a post [opens its thread](chat.md#in-the-dashboard), and in **Waiting for you** one on a row. Off, a post has a **Thread** button and a row **Open**. A phone does so always, with a tap |
 | Formatting while you type, on the phone too | `chat.format_on_phone` | off | The phone's field draws lists, code and bold [as you write them](chat.md#in-the-dashboard), as a computer's always does. Turn it off again if your keyboard leaves letters out in it; what is sent is the same |
 | Smileys become emojis | `chat.smileys` | on | `:)` and other smileys that you type [become emojis](chat.md#in-the-dashboard). Off, they stay as you write them |
 | Time to undo | `chat.undo_seconds` | 3 | For so many seconds a [picked option](chat.md#in-the-dashboard), or several threads confirmed in one go, can be undone before it is sent. 0 sends at once, with no Undo; 30 is the most |

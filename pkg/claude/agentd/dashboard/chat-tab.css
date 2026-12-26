@@ -126,6 +126,12 @@ span.chat-tree-fold { cursor: default; }
 .chat-waiting-list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .chat-waiting-row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--chat-line); border-left: 3px solid var(--ui-focus); border-radius: 6px; background: var(--ui-bg); }
 .chat-waiting-yours { border-left-color: var(--chat-you); }
+/* A click on the row opens its thread: the button is for the keyboard and a screen reader. */
+:is(.chat-tab[data-click-opens], .phone-chat) .chat-waiting-row { position: relative; cursor: pointer; }
+.chat-tab[data-click-opens] .chat-waiting-row:hover { background: var(--ui-menu-hover); }
+.chat-waiting-row :is(.chat-choices, .chat-ended, .chat-proposed-bare) { cursor: auto; }
+:is(.chat-tab[data-click-opens], .phone-chat) .chat-waiting-open { position: absolute; top: 10px; right: 14px; }
+:is(.chat-tab[data-click-opens], .phone-chat) .chat-waiting-open:not(:focus-visible) { width: 1px; min-width: 0; height: 1px; min-height: 0; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); }
 .chat-waiting-row .chat-avatar { flex: none; }
 .chat-waiting-text { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; }
 .chat-waiting-title, .chat-waiting-facts { grid-column: 1; }
