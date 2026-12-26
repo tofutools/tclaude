@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
@@ -176,4 +177,19 @@ func mayHandOut(w http.ResponseWriter, r *http.Request, caller, perm string, app
 	}
 	markHumanApprovalContinuation(r, perm, caller)
 	return true
+}
+
+// handOutSlugs are the permissions by which one gives others permissions.
+var handOutSlugs = []string{
+	PermPermissionsGrant, PermGroupsOwnersManage, PermGroupsAdmin,
+	PermGroupsSettingsMemberPermissions, PermGroupsSettingsOwnerScopes,
+	PermGroupsMembersAdd, PermGroupsClone, PermAgentClone, PermConfigImport,
+	PermRolesManage, PermProfilesManage, PermTemplatesManage, PermTemplatesUse,
+}
+
+// sudoCanBeHandedOn says whether the agent could give others something with these slugs that
+// outlasts the sudo: by one of them, or, if it may grant already, each of them.
+func sudoCanBeHandedOn(convID string, slugs []string) bool {
+	return resolvePermission(convID, PermPermissionsGrant) == permAllow ||
+		slices.ContainsFunc(slugs, func(s string) bool { return slices.Contains(handOutSlugs, s) })
 }

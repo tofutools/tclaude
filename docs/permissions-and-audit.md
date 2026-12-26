@@ -108,6 +108,9 @@ The refusal names the permission that is missing. The agent asks for it with
 the operator approves is the operator's grant. The operator is not held to any of this, and
 what was granted before stays. Denying and revoking are not limited by it.
 
+What an agent gives others while it has a permission by sudo stays when the sudo ends. The
+popup for such a request says so.
+
 ### Defaults installed by setup
 
 `tclaude setup --install-default-agent-permissions` (idempotent) grants the

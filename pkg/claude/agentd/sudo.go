@@ -348,7 +348,7 @@ func handleSudoRequest(w http.ResponseWriter, r *http.Request) {
 	// they're approving (vs the per-call escape hatch's request body).
 	now := approvalNow()
 	expires := now.Add(dur)
-	preview := buildSudoApprovalPreview(body.Slugs, dur, expires, reason)
+	preview := buildSudoApprovalPreview(body.Slugs, dur, expires, reason, sudoCanBeHandedOn(p.ConvID, body.Slugs))
 	popupTimeout := policy.PopupTimeout
 	if wait > 0 {
 		popupTimeout = min(popupTimeout, wait)
@@ -807,7 +807,7 @@ func sudoGrantsToJSON(rows []*db.SudoGrant, now time.Time) []sudoGrantJSON {
 	return out
 }
 
-func buildSudoApprovalPreview(slugs []string, dur time.Duration, expires time.Time, reason string) string {
+func buildSudoApprovalPreview(slugs []string, dur time.Duration, expires time.Time, reason string, handsOn bool) string {
 	sort.Strings(slugs)
 	var b strings.Builder
 	b.WriteString("Sudo request:\n")
@@ -821,6 +821,9 @@ func buildSudoApprovalPreview(slugs []string, dur time.Duration, expires time.Ti
 	b.WriteString(dur.String())
 	b.WriteString("\n  expires_at: ")
 	b.WriteString(expires.Format(time.RFC3339))
+	if handsOn {
+		b.WriteString("\n  note: what the agent gives others in that time stays after it ends.")
+	}
 	if reason != "" {
 		b.WriteString("\n  reason: ")
 		b.WriteString(reason)

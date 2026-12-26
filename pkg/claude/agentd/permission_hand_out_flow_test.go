@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -190,4 +191,23 @@ func TestHandOut_ScheduleOfTheOperator(t *testing.T) {
 	require.NoError(t, db.GrantAgentPermission(handWorker, agentd.PermGroupsMessagesSchedule, "test"))
 	job = patch(handWorker, map[string]any{"spawn_instruction_template": "mine"})
 	assert.Equal(t, handWorker, job.OwnerConv)
+}
+
+// What was handed out stays when the sudo ends, and the operator is told before they approve.
+func TestHandOut_SudoPopupSaysWhatStays(t *testing.T) {
+	h := newHandOut(t)
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	shown, restore := agentd.StubCapturingApprovalForTest(false)
+	t.Cleanup(restore)
+	says := func(slug string) bool {
+		t.Helper()
+		*shown = nil
+		h.call(handLead, http.MethodPost, "/v1/sudo", map[string]any{"slugs": []string{slug}, "duration": "5m"})
+		require.Len(t, *shown, 1)
+		return strings.Contains((*shown)[0].Body, "stays after it ends")
+	}
+	assert.False(t, says(agentd.PermHumanNotify))
+	assert.True(t, says(agentd.PermGroupsOwnersManage))
+	h.leadHas(agentd.PermPermissionsGrant)
+	assert.True(t, says(agentd.PermHumanNotify), "an agent that may grant can hand on whatever it gets")
 }
