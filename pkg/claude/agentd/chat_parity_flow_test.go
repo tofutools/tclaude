@@ -247,7 +247,10 @@ func TestChatParity_Read(t *testing.T) {
 	}
 }
 
-//ci:reads pkg/claude/agent/skills/agent-chat/SKILL.md
+// The skill is no documentation for the selector: it is part of the package agent, whose
+// changes run these tests.
+//
+//ci:reads none
 
 // Scenario: an agent does all that the skill shows, in the order it shows it.
 func TestChatParity_SkillCommandsWork(t *testing.T) {
