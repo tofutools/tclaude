@@ -3,7 +3,7 @@
 //   PostRow    one post, with its author, text and the chip of its thread
 //   PostList   a scrolling run of them, which keeps its place
 
-import { h } from 'preact';
+import { Component, h } from 'preact';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { authorLook, authorName, canDelete, canEdit, clockTime, mentionParts, noticeSources, OPERATOR, postNotes, threadStatus, timeline, unreadOf, waitsForYou } from './chat-tab-model.js';
@@ -119,6 +119,59 @@ function Notices({ posts, onThread, writing, news, found }) {
   </div>`;
 }
 
+// A row is drawn again only when something that it shows changed: a snapshot comes every
+// two seconds, and there can be thousands of rows. What the agents do reaches the dots
+// past this, by their context.
+const same = (a, b, keys) => keys.every((key) => a[key] === b[key]);
+const newsOf = (news, id) => { const { posts, named } = news?.[id] || {}; return `${posts || 0} ${named || 0}`; };
+const lastOf = (writing, id) => (writing?.last?.post === id ? writing.last.state : '');
+class KeptPost extends Component {
+  shouldComponentUpdate(next) {
+    const { post, news, last } = this.props;
+    return !same(this.props, next, ['post', 'follows', 'onThread', 'threadOpen', 'writing', 'found'])
+      || newsOf(news, post.id) !== newsOf(next.news, post.id) || last !== next.last;
+  }
+  render(props) { return html`<${PostRow} ...${props} />`; }
+}
+class KeptNotices extends Component {
+  shouldComponentUpdate(next) {
+    const { posts, news } = this.props;
+    return !same(this.props, next, ['onThread', 'writing', 'found', 'last']) || posts.length !== next.posts.length
+      || posts.some((post, at) => post !== next.posts[at] || newsOf(news, post.id) !== newsOf(next.news, post.id));
+  }
+  render(props) { return html`<${Notices} ...${props} />`; }
+}
+
+// useSteady gives the rows one onThread and one writing for as long as there is one,
+// which always lead to those of the last drawing.
+function useSteady(onThread, writing) {
+  const now = useRef({});
+  now.current = { onThread, writing };
+  const steady = useMemo(() => ({
+    onThread: (id) => now.current.onThread?.(id),
+    writing: Object.defineProperties({}, Object.fromEntries(['people', 'actions', 'offline', 'last', 'phone']
+      .map((key) => [key, { enumerable: true, get: () => now.current.writing?.[key] }]))),
+  }), []);
+  return { onThread: onThread && steady.onThread, writing: writing && steady.writing };
+}
+
+// rowAt is the first row that reaches under a height of the window. The rows stand in
+// order, so that few of them have to be measured.
+function rowAt(box, edge) {
+  const rows = box.firstElementChild.children;
+  let from = 0;
+  for (let to = rows.length; from < to;) {
+    const middle = (from + to) >> 1;
+    if (rows[middle].getBoundingClientRect().bottom > edge) to = middle; else from = middle + 1;
+  }
+  for (; from < rows.length; from += 1) {
+    const post = rows[from].matches('[data-post]') ? rows[from] : rows[from].querySelector('[data-post]');
+    if (post) return post;
+  }
+  return null;
+}
+const rowsOf = (box, id) => box.querySelectorAll(`[data-post=${JSON.stringify(id)}]`);
+
 // Within this many pixels of the end counts as reading along.
 const AT_END = 40;
 // How near the top older posts are fetched.
@@ -190,7 +243,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     const atEnd = !feed.view.peek().newer && !atPost.current
       && (box.scrollHeight - box.scrollTop - box.clientHeight <= AT_END || (place.current.atEnd && box.scrollTop >= place.current.at));
     const edge = box.getBoundingClientRect().top;
-    const first = [...box.querySelectorAll('[data-post]')].find((row) => row.getBoundingClientRect().bottom > edge);
+    const first = rowAt(box, edge);
     place.current = { atEnd, id: first?.dataset.post || '', top: first ? first.getBoundingClientRect().top - edge : 0, at: box.scrollTop };
     if (atEnd) setNewer(false);
     noteLine();
@@ -198,7 +251,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   const keep = () => {
     const box = boxRef.current;
     if (!box) return;
-    const post = atPost.current && [...box.querySelectorAll('[data-post]')].findLast((entry) => entry.dataset.post === atPost.current);
+    const post = atPost.current && [...rowsOf(box, atPost.current)].at(-1);
     if (post) {
       box.scrollTop += post.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / POST_BELOW_TOP;
       note();
@@ -208,7 +261,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     if (line) { scrollToLine(line); return; }
     const { atEnd, id, top } = place.current;
     if (atEnd) { box.scrollTop = box.scrollHeight; place.current.at = box.scrollTop; return; }
-    const row = id && [...box.querySelectorAll('[data-post]')].find((entry) => entry.dataset.post === id);
+    const row = id && rowsOf(box, id)[0];
     if (row) box.scrollTop += row.getBoundingClientRect().top - box.getBoundingClientRect().top - top;
   };
   const stopGoing = () => { goingToLine.current = false; atLine.current = false; atPost.current = ''; };
@@ -260,6 +313,10 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     void feed.loadOlder();
   }, [posts, phase]);
 
+  const steady = useSteady(onThread, writing);
+  const marked = hidden ? null : fresh;
+  const items = useMemo(() => timeline(posts, { since, fresh: marked }), [posts, since, marked, new Date().toDateString()]);
+
   return html`<div class="chat-scroll-wrap">
     ${toLineShows && html`<div class="chat-to-new"><${Button} variant="primary" onClick=${toLine}>↑ To the first new post<//></div>`}
     <div class="chat-scroll" ref=${boxRef} onScroll=${onScroll} onWheel=${stopGoing} onTouchMove=${stopGoing} onPointerDown=${stopGoing} onKeyDown=${stopGoing} tabindex="0" role="log" aria-label=${label}>
@@ -268,11 +325,11 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
         ${older && html`<div class="chat-older">${loadingOlder ? 'Loading older posts…'
           : html`<${Button} size="sm" onClick=${() => feed.loadOlder()}>Older posts<//>`}</div>`}
         ${phase === 'ready' && !posts.length && empty}
-        ${timeline(posts, { since, fresh: hidden ? null : fresh }).map((item) => {
+        ${items.map((item) => {
           if (item.kind === 'day') return html`<div class="chat-day" key=${item.key} role="separator"><span>${item.label}</span></div>`;
           if (item.kind === 'new') return html`<div class="chat-day chat-new-line" key="new" role="separator"><span>New</span></div>`;
-          if (item.kind === 'notices') return html`<${Notices} key=${item.key} posts=${item.posts} onThread=${onThread} writing=${writing} news=${news} found=${focus?.post} />`;
-          return html`<${PostRow} key=${item.key} post=${item.post} follows=${item.follows} onThread=${onThread} threadOpen=${item.post.id === openThread} writing=${writing} news=${news} found=${item.post.id === focus?.post} />`;
+          if (item.kind === 'notices') return html`<${KeptNotices} key=${item.key} posts=${item.posts} onThread=${steady.onThread} writing=${steady.writing} last=${item.posts.map((post) => lastOf(writing, post.id)).join('')} news=${news} found=${focus?.post} />`;
+          return html`<${KeptPost} key=${item.key} post=${item.post} follows=${item.follows} onThread=${steady.onThread} threadOpen=${item.post.id === openThread} writing=${steady.writing} last=${lastOf(writing, item.post.id)} news=${news} found=${item.post.id === focus?.post} />`;
         })}
       </div>
     </div>
