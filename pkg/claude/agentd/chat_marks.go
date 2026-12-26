@@ -47,15 +47,14 @@ type chatNewsCache struct {
 	sync.Mutex
 	known    bool
 	marks    int64
-	waiting  int
 	versions map[string]int64
 	news     chatNewsJSON
 }
 
 var chatNews chatNewsCache
 
-// read gives the counts. waiting is how many threads wait for the operator: that
-// changes without a version when a group is archived.
+// read gives the counts. When they cannot be read, the threads that wait for the
+// operator (waiting) are all that is for them.
 func (c *chatNewsCache) read(waiting int) chatNewsJSON {
 	c.Lock()
 	defer c.Unlock()
@@ -63,7 +62,7 @@ func (c *chatNewsCache) read(waiting int) chatNewsJSON {
 	// meanwhile is counted the next time.
 	marks := db.ChatReadChanges()
 	versions, err := db.ChatOperatorVersions()
-	if err == nil && c.known && c.marks == marks && c.waiting == waiting && maps.Equal(c.versions, versions) {
+	if err == nil && c.known && c.marks == marks && maps.Equal(c.versions, versions) {
 		return c.news
 	}
 	var news db.ChatNews
@@ -71,7 +70,7 @@ func (c *chatNewsCache) read(waiting int) chatNewsJSON {
 		news, err = db.ChatNewsOf(db.ChatOperator)
 	}
 	if err != nil {
-		// What cannot be read shows no mark, but what waits still counts.
+		// What cannot be read shows no mark.
 		slog.Debug("snapshot: counting what is new in the chat failed", "error", err)
 		c.known = false
 		return chatNewsJSON{ForYou: waiting}
@@ -83,7 +82,7 @@ func (c *chatNewsCache) read(waiting int) chatNewsJSON {
 	for id, n := range news.Authors {
 		out.Agents[id] = chatAgentNewsJSON{chatCountJSON: chatCountJSON(n.ChatCount), Channel: n.ChannelID, Thread: n.RootID, Post: n.Newest}
 	}
-	c.known, c.marks, c.waiting, c.versions, c.news = true, marks, waiting, versions, out
+	c.known, c.marks, c.versions, c.news = true, marks, versions, out
 	return out
 }
 
