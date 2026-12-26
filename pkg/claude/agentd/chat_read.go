@@ -119,6 +119,11 @@ func addChatUnread(by chatCaller, rows []chatChannelJSON) error {
 		if u.Named == 0 && (u.Posts == 0 && len(u.Quiet) == 0 || rows[i].ByLink != "") {
 			continue
 		}
+		if rows[i].ByLink != "" {
+			// Of the rest it is not told.
+			u.Posts, u.Quiet = u.Named, nil
+			maps.DeleteFunc(u.Threads, func(_ string, t db.ChatUnreadThread) bool { return t.Named == 0 })
+		}
 		rows[i].Unread = &chatUnreadJSON{Posts: u.Posts, Named: u.Named, Threads: chatUnreadThreads(u.Threads), Quiet: chatUnreadThreads(u.Quiet)}
 	}
 	return nil

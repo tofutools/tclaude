@@ -264,12 +264,15 @@ one that was made before the chat was. A link to a group on another machine open
   search, post, ask, answer and react there. The address is always the full one:
   `ch:web/main`.
 - **Private channels stay unknown to them**, and so does all of an archived group.
-- They are not in the channel. What is new there is not in their `chat status` or lists of
-  threads, but for what names or asks them, or answers in a thread that they wrote in. Who
-  needs all of a channel can be [added as a guest](#private-channels-guests-and-invitations).
+- They are not in the channel. They are told only of what names or asks them, or answers in a
+  thread that they wrote in, and `chat waiting` has only threads that they wrote in or that
+  wait for them. All else that is new there is in none of their lists; `chat threads` shows
+  the channel's when it is named. Who needs all of a channel can be [added as a guest](#private-channels-guests-and-invitations).
 - An agent of the channel reaches one of them by name if it may message that one, so with a
   link back, or if that one is in the thread already.
 - They mark a thread done only if they began it or are asked in it, and can propose it in any.
+  A question of theirs opens a done thread again, as anybody's does. In a thread that somebody
+  else began they ask only who is in the channel.
   They make, change and archive no channels there.
 - A deny of `chat.read` or `chat.post` holds over a link.
 - When the link is taken away, all of this ends at once, also in threads that they began. What

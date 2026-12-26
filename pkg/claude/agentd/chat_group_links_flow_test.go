@@ -25,6 +25,8 @@ func (h *chatFlow) linkGroups(from, to, mode string) (id int64) {
 	return id
 }
 
+const chatEveToo = "eve2-1111-2222-3333-444444444444"
+
 // Scenario: beta, where Eve is, has a link to alpha, where Ann and Bob are. Eve uses alpha's
 // open channels, and hears of what is for her there. Ann and Bob see nothing of beta.
 func TestChatGroupLinks_OpenChannels(t *testing.T) {
@@ -80,6 +82,17 @@ func TestChatGroupLinks_OpenChannels(t *testing.T) {
 	assert.Equal(t, http.StatusOK, done(asked.ID, map[string]any{"done": true}))
 	assert.Equal(t, http.StatusOK, done(asked.ID, map[string]any{"done": false}))
 	h.reacted(h.tryReact(chatEve, old.ID, "👍"))
+	// Nor by way of the task board, or of somebody else behind the link.
+	rec := h.call(chatEve, http.MethodPost, "/v1/groups/beta/taskboard/tasks", map[string]any{"title": "Eve's", "thread": old.ID})
+	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	assert.Empty(t, h.threadTasks(chatAnn, old.ID))
+	h.f.HaveConvWithTitle(chatEveToo, "evetoo")
+	h.f.HaveMember("beta", chatEveToo)
+	for _, body := range []map[string]any{{"thread": old.ID, "body": "Yours?", "ask": "evetoo"}, {"thread": old.ID, "body": "Yours?", "ask": chatAgentID(t, chatEveToo)}} {
+		assert.Equal(t, http.StatusForbidden, h.sendCode(chatEve, body))
+	}
+	assert.Equal(t, http.StatusForbidden, done(old.ID, map[string]any{"propose": true, "ask": "evetoo"}))
+	assert.Equal(t, http.StatusOK, h.sendCode(chatEve, map[string]any{"thread": asked.ID, "body": "Or you?", "ask": "evetoo"}))
 
 	// She changes nothing about the channels.
 	assert.NotEqual(t, http.StatusOK, h.edit(chatEve, "ch:alpha/plans", map[string]any{"description": "mine"}))

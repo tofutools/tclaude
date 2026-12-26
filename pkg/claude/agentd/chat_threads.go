@@ -304,6 +304,9 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 		}
 		ask = chatParticipant{}
 	}
+	if !requireChatAskInside(w, r, by, c, root, cmp.Or(ask.ID, confirmer.ID)) {
+		return sent, false
+	}
 	if ask.ID == db.ChatOperator || confirmer.ID == db.ChatOperator {
 		// The question reaches them.
 		sent.unresolved = slices.DeleteFunc(sent.unresolved, func(word string) bool { return chatFold(word) == "@"+db.ChatOperator })
@@ -559,7 +562,7 @@ func handleChatPostEdit(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		writeChatError(w, err)
 		return
 	}
-	naming, err := chatMentions(r, by, body.Body, len(files) > 0 || p.Pick != nil, c, p.RootID, before[p.ID])
+	naming, err := chatMentions(r, by, body.Body, len(files) > 0 || p.Pick != nil, c, p.Thread(), before[p.ID])
 	if err != nil {
 		writeChatError(w, err)
 		return
@@ -567,7 +570,7 @@ func handleChatPostEdit(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	out := map[string]any{}
 	if len(naming.absent) > 0 {
 		// Of those that it named already, the author was told then.
-		old, err := chatMentions(r, by, p.Body, true, c, p.RootID, before[p.ID])
+		old, err := chatMentions(r, by, p.Body, true, c, p.Thread(), before[p.ID])
 		if err != nil {
 			writeChatError(w, err)
 			return
@@ -795,6 +798,27 @@ func requireChatThreadChange(w http.ResponseWriter, r *http.Request, by chatCall
 	return err == nil
 }
 
+// requireChatAskInside refuses that an agent that uses the channel only by a link has a thread
+// of somebody else wait for another such agent: who is waited for may mark it done.
+func requireChatAskInside(w http.ResponseWriter, r *http.Request, by chatCaller, c *db.ChatChannel, root, asked string) bool {
+	if root == "" || asked == "" || asked == db.ChatOperator {
+		return true
+	}
+	via, err := chatOnlyByLink(r, by, c)
+	if err == nil && via != nil && chatReadsOnlyByLink(asked, c) {
+		var first *db.ChatPost
+		if first, err = db.GetChatPost(root); err == nil && first.Author != by.ID && first.Author != asked {
+			writeError(w, http.StatusForbidden, "auth", "you use this channel by the link from "+via.Name+
+				": in a thread that you did not begin, ask somebody who is in the channel")
+			return false
+		}
+	}
+	if err != nil {
+		writeChatError(w, err)
+	}
+	return err == nil
+}
+
 // renameChatThread names the thread that p is in, for the operator or who began it.
 func renameChatThread(w http.ResponseWriter, r *http.Request, by chatCaller, c *db.ChatChannel, p *db.ChatPost, name string) {
 	first := p
@@ -888,7 +912,11 @@ func handleChatWaiting(w http.ResponseWriter, r *http.Request, by chatCaller) {
 			}
 			who := whom(t)
 			if byLink[c.ID] && who != by.ID {
-				continue
+				if in, err := db.ChatThreadHasPostBy(t.RootID, by.ID); err != nil {
+					return nil, false, err
+				} else if !in {
+					continue
+				}
 			}
 			if names[who] == "" {
 				names[who] = chatFold(chatParticipantName(who))
