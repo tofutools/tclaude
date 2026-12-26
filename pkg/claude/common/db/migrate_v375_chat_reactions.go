@@ -2,8 +2,8 @@ package db
 
 import "database/sql"
 
-// migrateV373toV374 adds chat_reactions: the emojis that participants put on posts.
-func migrateV373toV374(d *sql.DB) error {
+// migrateV374toV375 adds chat_reactions: the emojis that participants put on posts.
+func migrateV374toV375(d *sql.DB) error {
 	tx, err := d.Begin()
 	if err != nil {
 		return err
@@ -22,7 +22,7 @@ func migrateV373toV374(d *sql.DB) error {
 	PRIMARY KEY(post_id, emoji, participant)
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX idx_chat_reactions_tell ON chat_reactions(tell) WHERE tell <> '';
-UPDATE schema_version SET version = 374;`); err != nil {
+UPDATE schema_version SET version = 375;`); err != nil {
 		return err
 	}
 	return tx.Commit()
