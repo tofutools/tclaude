@@ -268,6 +268,14 @@ test('a click on a post opens its thread while the switch is on, and only a plai
   for (const extra of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }, { clientX: 40 }]) assert.equal(await click(text('po_1'), extra), '', JSON.stringify(extra));
   assert.equal(await click(row('po_2').querySelector('.chat-mention')), '', 'a name has its card');
   await harness.act(() => root.querySelector('.chat-card')?.dispatchEvent(Object.assign(new harness.window.Event('keydown', { bubbles: true }), { key: 'Escape' })));
+  assert.equal(await click(row('po_1').querySelector('.chat-post-tools')), '', 'beside the buttons');
+  for (const [tag, name] of [['a', ''], ['span', 'chat-file'], ['span', 'file-link'], ['div', 'chat-choices'], ['details', ''], ['video', '']]) {
+    const own = harness.document.createElement(tag);
+    own.className = name;
+    text('po_1').append(own);
+    assert.equal(await click(own), '', `${tag} ${name}`);
+    own.remove();
+  }
   // A double-click on a word, and a drag that marked something.
   await down(); await up(text('po_1')); await down(); await up(text('po_1'), { detail: 2 }); await wait();
   assert.equal(await opened(), '');

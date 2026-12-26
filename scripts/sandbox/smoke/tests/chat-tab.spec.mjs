@@ -956,15 +956,19 @@ test.describe('the Chat section of the Config page', () => {
       if (!saved.ok) throw new Error(await saved.text());
     }, on);
     await open(page, 'webshop');
-    const text = page.locator('.chat-channel-pane .chat-post-opens .chat-text p').last();
+    const text = page.locator('.chat-channel-pane .chat-text p').filter({ hasText: 'No reason to hold it back.' });
     const thread = page.locator('.chat-thread-pane');
+    // Longer than a thread takes to open.
+    const staysClosed = async () => { await page.waitForTimeout(600); await expect(thread).toHaveCount(0); };
     await set(true);
     await expect(page.locator('.chat-tab')).toHaveAttribute('data-click-opens', 'on', { timeout: 15000 });
     await text.dblclick({ position: { x: 12, y: 8 } });
     expect(await page.evaluate(() => getSelection().toString().trim())).not.toBe('');
+    await staysClosed();
     // This press takes the mark away, and only the next one opens.
     await text.click({ position: { x: 12, y: 8 } });
     await expect.poll(() => page.evaluate(() => getSelection().toString())).toBe('');
+    await staysClosed();
     await text.click({ position: { x: 12, y: 8 } });
     await expect(thread).toBeVisible();
     await page.keyboard.press('Escape');
