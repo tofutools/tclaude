@@ -210,6 +210,7 @@ test('what waits for the operator is listed first, and opens its thread', async 
   const { harness, said, settle, root, mounted } = await setup(t);
   const entry = root.querySelector('.chat-channel-waiting');
   assert.match(entry.textContent, /Waiting for you\s*1/);
+  assert.ok(entry.classList.contains('chat-channel-new'));
   await harness.act(() => entry.click());
   await settle();
   assert.deepEqual(said.at(-1), [{ tab: 'chat', selection: 'waiting' }, false]);
@@ -223,6 +224,19 @@ test('what waits for the operator is listed first, and opens its thread', async 
   await settle();
   assert.deepEqual(said.at(-1), [{ tab: 'chat', selection: 'ch_1', item: 'po_2' }, false]);
   assert.match(root.querySelector('.chat-thread-pane').textContent, /a reply/);
+  await mounted.unmount();
+});
+
+test('Waiting for you looks like every other row while nothing waits, also when it is open', async (t) => {
+  const { harness, snapshot, settle, root, mounted } = await setup(t);
+  const entry = root.querySelector('.chat-channel-waiting');
+  await harness.act(() => { snapshot.value = { ...snapshot.value, chat: { waiting: 0 } }; });
+  assert.ok(!entry.classList.contains('chat-channel-new'));
+  assert.equal(entry.querySelector('.ui-badge'), null);
+  await harness.act(() => entry.click());
+  await settle();
+  assert.equal(entry.getAttribute('aria-current'), 'page');
+  assert.ok(!entry.classList.contains('chat-channel-new'));
   await mounted.unmount();
 });
 

@@ -37,7 +37,7 @@ body.has-chat #tab-chat.active,
 }
 .chat-channel-topic { padding-left: 27px; }
 .chat-channel:hover { background: var(--ui-bg); }
-.chat-channel-new, .chat-channel-waiting { color: var(--ui-text-strong); font-weight: 600; }
+.chat-channel-new { color: var(--ui-text-strong); font-weight: 600; }
 .chat-channel .ui-badge { flex: none; align-self: center; margin-left: auto; }
 .chat-channel[aria-current="page"] { background: var(--ui-menu-hover); color: var(--ui-text-strong); }
 .chat-channel:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
