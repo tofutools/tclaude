@@ -112,21 +112,19 @@ export const KINDS = {
 const isKnown = (thing) => !!thing && !thing.hidden && !!KINDS[thing.kind];
 
 // Ref is the sign of one thing, as it is given: nothing is asked for. words are the
-// writer's own, in place of its mark and name. line is the form with a line to itself: a
-// task's stage, title, who has it and its pull request.
-export function Ref({ thing, words = null, line = false }) {
+// writer's own, in place of its mark and name.
+export function Ref({ thing, words = null }) {
   const context = useContext(RefsContext);
   if (!isKnown(thing)) return words || thing.id;
   if (thing.gone) return html`<span class="chat-ref chat-ref-gone" title=${thing.id}>${words || html`<s>${thing.id}</s>`} <small>deleted</small></span>`;
   const kind = KINDS[thing.kind];
   const note = kind.note(thing);
   const inside = words || html`<span class="chat-ref-mark" aria-hidden="true">${thing.private ? '🔒' : kind.mark}</span><span class="chat-ref-name">${kind.name(thing)}</span>${note && html`<small>${note}</small>`}`;
-  const more = line && thing.kind === 'task' && html`${thing.assignee && html`<small class="chat-ref-who">${thing.assignee.name}</small>`}${thing.pr && html`<small>PR #${thing.pr.number}${thing.pr.state ? `, ${thing.pr.state}` : ''}</small>`}`;
   // An agent has its own card, on a click, and a channel's is on a right-click, as elsewhere.
   const card = thing.kind === 'agent' ? cardFor(thing.id, thing.name, { click: true }) : thing.kind === 'channel' ? cardFor(thing.id, thing.name) : null;
   const peek = card ? {} : { onMouseEnter: (event) => context?.peek?.(thing, event.currentTarget), onMouseLeave: () => context?.peek?.(null), onFocus: (event) => { if (event.currentTarget.matches(':focus-visible')) context?.peek?.(thing, event.currentTarget); }, onBlur: () => context?.peek?.(null) };
-  return html`<button data-ui-exempt type="button" ...${card} ...${peek} class=${`chat-ref${words ? ' chat-ref-words' : ''}${line ? ' chat-ref-line' : ''}`} data-ref=${thing.id} title=${thing.id} disabled=${!context?.open}
-    onClick=${(event) => { if (thing.kind === 'agent') return; event.stopPropagation(); context.peek?.(null); context.open(thing); }}>${inside}${more}</button>`;
+  return html`<button data-ui-exempt type="button" ...${card} ...${peek} class=${`chat-ref${words ? ' chat-ref-words' : ''}`} data-ref=${thing.id} title=${thing.id} disabled=${!context?.open}
+    onClick=${(event) => { if (thing.kind === 'agent') return; event.stopPropagation(); context.peek?.(null); context.open(thing); }}>${inside}</button>`;
 }
 
 // RefById is it for an id in a text; until the daemon has answered it is the bare id.
@@ -264,7 +262,7 @@ export function useFound(words, find) {
     const timer = globalThis.setTimeout(async () => {
       let all = [];
       try { all = await find(words.trim()); } catch { /* nothing is offered */ }
-      if (live) setFound({ words, choices: all.filter(isKnown).map((thing) => ({ id: thing.id, text: thing.id, mark: KINDS[thing.kind].mark, name: KINDS[thing.kind].name(thing), hint: KINDS[thing.kind].note(thing) || (thing.created_at ? dayLabel(thing.created_at) : '') })) });
+      if (live) setFound({ words, choices: all.filter(isKnown).map((thing) => ({ thing, id: thing.id, text: thing.id, mark: KINDS[thing.kind].mark, name: KINDS[thing.kind].name(thing), hint: KINDS[thing.kind].note(thing) || (thing.created_at ? dayLabel(thing.created_at) : '') })) });
     }, TYPING_MS);
     return () => { live = false; globalThis.clearTimeout(timer); };
   }, [words, find]);

@@ -22,6 +22,7 @@ import { DiscardAsk, useDraftGuard } from './phone-draft-guard.js';
 import { canPropose, proposing } from './chat-tab-propose.js';
 import { MuteFields, muteItems, muteTitle } from './chat-tab-mute.js';
 import { RefDetails } from './chat-tab-refs.js';
+import { LinkTask, linking } from './chat-tab-tasks.js';
 import { openPhoneSheet, requestClosePhoneSheet } from './phone-sheet.js';
 import { ButtonRow, SheetTitle } from './phone-ui.js';
 
@@ -50,6 +51,7 @@ export function postEntries({ post, channel, onThread, writing, actions, edit })
     !channel.along && { key: 'unread', icon: '●', label: 'Mark unread', run: () => actions.markUnread(post) },
     writing && onThread && canPropose(post) && { key: 'propose', icon: '✓', label: 'I think it’s done', run: () => { proposing.value = post.id; onThread(post.id); } },
     writing && (post.state || onThread) && { key: 'done', icon: done ? '↺' : '✓', label: done ? 'Reopen thread' : 'Mark done', run: () => actions.setDone(post.id, !done) },
+    writing && !post.thread && { key: 'task', icon: '☑', label: 'Link a task', run: () => { linking.value = post; } },
     writing && canEdit(post) && { key: 'edit', icon: '✎', label: 'Edit', run: () => edit(post) },
     writing && canDelete(post) && { key: 'delete', icon: '🗑', label: 'Delete…', danger: true, run: () => actions.remove(post) },
   ].filter(Boolean);
@@ -168,6 +170,11 @@ function RefSheet({ thing, open, actions, close }) {
 }
 
 export const openRefSheet = (thing, open, actions) => openPhoneSheet({ label: 'About this link', Body: RefSheet, props: { thing, open, actions } });
+
+function LinkTaskSheet({ close, ...rest }) {
+  return html`<div><${SheetTitle}>Link a task<//><${LinkTask} ...${rest} onDone=${close} /></div>`;
+}
+export const openLinkSheet = (props) => openPhoneSheet({ label: 'Link a task', Body: LinkTaskSheet, props });
 
 // openChannelForm opens one of the forms in the open sheet's place.
 export function openChannelForm(what, props) {
