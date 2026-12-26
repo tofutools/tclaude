@@ -3,6 +3,7 @@ package agentd
 import (
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -135,7 +136,7 @@ func flushAgent(agentID string) int {
 		}
 		return 0
 	}
-	return flushQueue("agent:"+agentID,
+	return flushQueue(head, "agent:"+agentID,
 		func() ([]*db.AgentMessage, error) { return db.ListUndeliveredForAgent(agentID) },
 		func() bool { return deliverablePane(head) },
 		func(m *db.AgentMessage, nudge string) bool { return sendNudgeBracket(head, m, nudge) })
@@ -160,7 +161,7 @@ func flush(convID string, send flushSender) int {
 		}
 		return 0
 	}
-	return flushQueue("conv:"+convID,
+	return flushQueue(convID, "conv:"+convID,
 		func() ([]*db.AgentMessage, error) { return db.ListUndeliveredForExactConv(convID) },
 		func() bool { return deliverablePane(convID) },
 		send)
@@ -176,7 +177,12 @@ func flush(convID string, send flushSender) int {
 // human-input dialog would still create useless retry history and risk the
 // dialog swallowing injected text. Offline regular-message nudges are removed
 // before this core; internal nudges and online holds remain queued.
-func flushQueue(label string, list func() ([]*db.AgentMessage, error), canDeliver func() bool, send flushSender) int {
+//
+// All that is sent goes through the gap between two notices (notice_gap.go). What
+// has to wait stays queued, and the target is drained again.
+func flushQueue(convID, label string, list func() ([]*db.AgentMessage, error), canDeliver func() bool, send flushSender) int {
+	unlock := lockNotices(convID)
+	defer unlock()
 	msgs, err := list()
 	if err != nil {
 		slog.Warn("flush: list undelivered failed", "error", err, "target", label)
@@ -190,32 +196,85 @@ func flushQueue(label string, list func() ([]*db.AgentMessage, error), canDelive
 			"target", label, "queued", len(msgs))
 		return 0
 	}
-	delivered := 0
+	var inOrder, alone, rest []*db.AgentMessage
+	gap := noticeGap()
 	for _, m := range msgs {
-		if chatIsOffFor(m) {
-			continue
+		switch {
+		case chatIsOffFor(m) || !nudgeRetryDue(m, time.Now()):
+		case gap == 0 || noticeInOrder(m):
+			inOrder = append(inOrder, m)
+		case noticeStandingOrder(m):
+			alone = append(alone, m)
+		default:
+			rest = append(rest, m)
 		}
-		now := time.Now()
-		if !nudgeRetryDue(m, now) {
-			continue
-		}
-		// Re-check the gate each iteration: a settle gap (~1s/message) is long
-		// enough for the recipient to enter a human-input dialog or for its
-		// pane to die mid-batch. Stopping BEFORE the claim leaves the rest of
-		// the backlog undelivered for the next drain, rather than claiming a
-		// message we can no longer safely deliver.
+	}
+	delivered := 0
+	one := func(m *db.AgentMessage) bool {
+		// Re-check the gate each time: a settle gap (~1s/message) is long enough for
+		// the recipient to enter a human-input dialog or for its pane to die
+		// mid-batch. Stopping BEFORE the claim leaves the rest undelivered for the
+		// next drain, rather than claiming a message we can no longer safely deliver.
 		if !canDeliver() {
-			slog.Debug("flush: pausing batch; recipient no longer deliverable",
-				"target", label, "remaining", len(msgs)-delivered)
-			break
+			slog.Debug("flush: pausing batch; recipient no longer deliverable", "target", label)
+			return false
 		}
-		token, ok, err := db.ClaimAgentMessageNudge(m.ID, now)
+		if deliverNotice(convID, []*db.AgentMessage{m}, gap > 0, send, func() (string, bool) { return messageNudgeTextFor(m) }) {
+			delivered++
+		}
+		return true
+	}
+	for _, m := range inOrder {
+		if !one(m) {
+			return delivered
+		}
+	}
+	if len(alone)+len(rest) == 0 {
+		return delivered
+	}
+	anything, taken := noticeWaits(convID, sessionStatusOf(convID), noticeNow())
+	if !anything {
+		if taken {
+			// Only what the operator says themselves does not wait for the last one.
+			rest = slices.DeleteFunc(rest, func(m *db.AgentMessage) bool { return !noticeFromOperator(m) })
+		}
+		switch {
+		case len(rest) == 1:
+			one(rest[0])
+		case len(rest) > 1:
+			if items, err := waitingItems(rest); err != nil {
+				slog.Warn("flush: no summary could be made; one message goes alone", "target", label, "error", err)
+				one(rest[0])
+			} else if canDeliver() && deliverNotice(convID, rest, true, send, func() (string, bool) { return summaryNotice(items, noticeNow()), false }) {
+				delivered += len(rest)
+			}
+		default:
+			for _, m := range alone {
+				// One that is not due yet does not hold up the next.
+				before := delivered
+				if !one(m) || delivered > before {
+					break
+				}
+			}
+		}
+	}
+	return delivered
+}
+
+// deliverNotice claims the messages, sends one text for them and completes them.
+func deliverNotice(convID string, msgs []*db.AgentMessage, gap bool, send flushSender, text func() (nudge string, consumed bool)) bool {
+	type claim struct {
+		m     *db.AgentMessage
+		token db.AgentMessageNudgeClaim
+	}
+	var claims []claim
+	for _, m := range msgs {
+		token, ok, err := db.ClaimAgentMessageNudge(m.ID, time.Now())
 		if err != nil {
 			slog.Warn("flush: claim failed", "error", err, "msg_id", m.ID)
-			continue
 		}
-		if !ok {
-			// Another drain got there first. Skip.
+		if err != nil || !ok {
+			// Another drain got there first, or it was read meanwhile.
 			continue
 		}
 		// The periodic orphan reaper must not recycle a claim still owned by
@@ -223,49 +282,71 @@ func flushQueue(label string, list func() ([]*db.AgentMessage, error), canDelive
 		// may span many historical rows; process-local ownership closes the
 		// lease-expiry window without weakening restart recovery.
 		registerActiveNudge(m.ID, token)
-		nudge, consumed := messageNudgeTextFor(m)
-		// Command-input panes (currently the shell pseudo-harness) use the
-		// durable inbox as their only delivery surface. sendNudgeBracket returns
-		// true for those panes to record delivery without typing peer-authored
-		// bytes, so never mark that inbox copy read here.
-		if commandInputConv(m.ToConv) {
-			consumed = false
-		}
-		completed := func() bool {
-			defer unregisterActiveNudge(m.ID, token)
-			if !send(m, nudge) {
-				if released, rerr := db.ReleaseAgentMessageNudge(m.ID, token); rerr != nil || !released {
-					slog.Warn("flush: failed to release nudge claim",
-						"error", rerr, "released", released, "msg_id", m.ID)
-				}
-				slog.Warn("flush: nudge failed; queued for retry",
-					"msg_id", m.ID, "to", m.ToConv,
-					"attempt", m.NudgeAttempts+1,
-					"retry_in", nudgeRetryDelay(m.NudgeAttempts+1))
-				return false
-			}
-			stamped, err := db.CompleteAgentMessageNudgeState(m.ID, token, time.Now(), consumed)
-			if err != nil || !stamped {
-				// The pane may have received the nudge, but without the durable
-				// completion stamp we must preserve at-least-once semantics. Release
-				// our token if it is still ours; a later retry may duplicate the
-				// bracket, which is safe because it names the stable message id.
-				_, _ = db.ReleaseAgentMessageNudge(m.ID, token)
-				slog.Warn("flush: nudge landed but completion stamp failed; queued for retry",
-					"error", err, "completed", stamped, "msg_id", m.ID)
-				return false
-			}
-			return true
-		}()
-		if !completed {
-			continue
-		}
-		delivered++
+		defer unregisterActiveNudge(m.ID, token)
+		claims = append(claims, claim{m, token})
 	}
-	if delivered > 0 {
-		slog.Debug("flush: delivered queued nudges", "target", label, "count", delivered)
+	release := func() {
+		for _, c := range claims {
+			if released, err := db.ReleaseAgentMessageNudge(c.m.ID, c.token); err != nil || !released {
+				slog.Warn("flush: failed to release nudge claim", "error", err, "released", released, "msg_id", c.m.ID)
+			}
+		}
 	}
-	return delivered
+	if len(claims) == 0 {
+		return false
+	}
+	if len(claims) < len(msgs) {
+		// The text would tell of one that is settled. The next drain makes a new one.
+		release()
+		return false
+	}
+	// The newest names the notice, as its text does.
+	last := claims[len(claims)-1].m
+	nudge, consumed := text()
+	// Command-input panes (currently the shell pseudo-harness) use the
+	// durable inbox as their only delivery surface. sendNudgeBracket returns
+	// true for those panes to record delivery without typing peer-authored
+	// bytes, so never mark that inbox copy read here.
+	if commandInputConv(last.ToConv) {
+		consumed = false
+	}
+	if gap {
+		// Before it is sent: the harness may take it before the sender returns.
+		if err := db.SetAgentNotice(convID, last.ID, noticeNow()); err != nil {
+			slog.Warn("flush: the notice's time could not be stored", "error", err, "msg_id", last.ID)
+		}
+	}
+	if !send(last, nudge) {
+		release()
+		if gap {
+			_ = db.SettleAgentNotice(convID, last.ID, noticeNow())
+		}
+		slog.Warn("flush: nudge failed; queued for retry", "msg_id", last.ID, "messages", len(claims), "to", last.ToConv,
+			"attempt", last.NudgeAttempts+1, "retry_in", nudgeRetryDelay(last.NudgeAttempts+1))
+		return false
+	}
+	all := true
+	for _, c := range claims {
+		stamped, err := db.CompleteAgentMessageNudgeState(c.m.ID, c.token, time.Now(), consumed)
+		if err != nil || !stamped {
+			// The pane may have received the nudge, but without the durable
+			// completion stamp we must preserve at-least-once semantics. Release
+			// our token if it is still ours; a later retry may duplicate the
+			// bracket, which is safe because it names the stable message id.
+			_, _ = db.ReleaseAgentMessageNudge(c.m.ID, c.token)
+			slog.Warn("flush: nudge landed but completion stamp failed; queued for retry",
+				"error", err, "completed", stamped, "msg_id", c.m.ID)
+			all = false
+		}
+	}
+	return all
+}
+
+func sessionStatusOf(convID string) string {
+	if sess := pickNudgeSession(convID); sess != nil {
+		return sess.Status
+	}
+	return ""
 }
 
 func nudgeRetryDue(m *db.AgentMessage, now time.Time) bool {

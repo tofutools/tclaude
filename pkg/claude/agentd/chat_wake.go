@@ -2,6 +2,7 @@ package agentd
 
 import (
 	"fmt"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -164,7 +165,7 @@ func handleChatWakes(w http.ResponseWriter, r *http.Request, by chatCaller) {
 
 // chatWakeMessage is what a message says that tells of posts.
 type chatWakeMessage struct {
-	address, thread, why string
+	agent, address, thread, why string
 	posts                []db.ChatWokenBy
 	// closed: the agent cannot read the channel any more.
 	closed bool
@@ -180,13 +181,32 @@ func chatWakeOf(msg *db.AgentMessage) (*chatWakeMessage, error) {
 	if err != nil {
 		return nil, err
 	}
-	m := &chatWakeMessage{address: chatAddress(c), thread: posts[0].Post.Thread(), posts: posts, closed: !chatCanRead(msg.ToAgent, c)}
+	m := &chatWakeMessage{agent: msg.ToAgent, address: chatAddress(c), thread: posts[0].Post.Thread(), posts: posts, closed: !chatCanRead(msg.ToAgent, c)}
 	for _, why := range []string{db.ChatWakeAsked, db.ChatWakeNamed} {
 		if m.why == "" && slices.ContainsFunc(posts, func(p db.ChatWokenBy) bool { return p.Why == why }) {
 			m.why = why
 		}
 	}
 	return m, nil
+}
+
+// unseenElsewhere is what the agent has not seen of the thread and the message does
+// not tell of, counted now. After is from where to read it all.
+func (m *chatWakeMessage) unseenElsewhere() db.ChatUnseen {
+	if m.closed {
+		return db.ChatUnseen{}
+	}
+	unseen, err := db.ChatUnseenIn(m.agent, m.posts[0].Post.ChannelID, m.thread)
+	if err != nil {
+		slog.Warn("chat: the unseen posts of a thread could not be counted", "thread", m.thread, "error", err)
+		return db.ChatUnseen{}
+	}
+	for _, p := range m.posts {
+		if p.Post.Seq > unseen.After && p.Post.DeletedAt.IsZero() && p.Post.Author != m.agent {
+			unseen.Posts--
+		}
+	}
+	return unseen
 }
 
 func chatAuthorLabel(p *db.ChatPost) string {
@@ -259,6 +279,14 @@ func (m *chatWakeMessage) nudge(messageID int64) (text string, whole bool) {
 	case db.ChatWakeNamed:
 		head += "; names you"
 	}
+	if more := m.unseenElsewhere(); more.Posts > 0 {
+		// An answer to half a thread is worse than one more command.
+		posts := "1 more post"
+		if more.Posts > 1 {
+			posts = fmt.Sprintf("%d more posts", more.Posts)
+		}
+		return fmt.Sprintf("%s; %s in this thread since you last read it, read them before you answer: tclaude agent chat thread %s --after %d]", head, posts, m.thread, more.After), false
+	}
 	answer := fmt.Sprintf("; answer with: tclaude agent reply %d \"…\"]", messageID)
 	if body, err := m.text(); err == nil && pasteSafe(body) {
 		if text = head + answer + " " + body; len([]rune(text)) <= messageInlineMaxChars() {
@@ -290,9 +318,14 @@ func chatIsOffFor(m *db.AgentMessage) bool {
 	if m.Body != "" {
 		return false
 	}
-	if cfg, _ := config.Load(); cfg.ChatEnabled() {
+	if chatEnabled() {
 		return false
 	}
 	posts, err := db.ChatWakesOf(m.ID)
 	return err == nil && len(posts) > 0
+}
+
+func chatEnabled() bool {
+	cfg, _ := config.Load()
+	return cfg.ChatEnabled()
 }

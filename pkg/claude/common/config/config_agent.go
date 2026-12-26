@@ -600,6 +600,12 @@ type AgentConfig struct {
 	// inlining without affecting spawn briefings.
 	MessageInlineMaxChars *int `json:"message_inline_max_chars,omitempty"`
 
+	// NoticeGapSeconds is the least time between two notices to one agent (messages,
+	// reminders, posts in the chat), whatever they are about. What comes in between
+	// waits, also until the agent took the last notice, and more than one goes out as
+	// one summary. nil uses DefaultNoticeGapSeconds; <= 0 sends each at once.
+	NoticeGapSeconds *int `json:"notice_gap_seconds,omitempty"`
+
 	// DashboardPort pins the loopback TCP port the agentd dashboard +
 	// human-approval popup bind to. 0 / absent (the default) lets the OS
 	// pick a random free port at each `agentd serve`. A fixed port gives
@@ -735,6 +741,9 @@ const DefaultSpawnInlineMaxChars = 2000
 // pane path uses a bounded bracketed paste for multiline content, so regular
 // operator, peer, and system instructions share one product-level cutoff.
 const DefaultMessageInlineMaxChars = DefaultSpawnInlineMaxChars
+
+// DefaultNoticeGapSeconds is the least time between two notices to one agent.
+const DefaultNoticeGapSeconds = 3
 
 // ContextNudgeConfig controls the opt-in "consider reincarnating"
 // nudge that fires as a long-running agent's context fills. Off by

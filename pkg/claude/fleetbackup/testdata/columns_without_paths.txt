@@ -108,6 +108,8 @@ agent_messages.to_agent
 agent_messages.to_conv
 agent_messages.to_recipient_agents
 agent_messages.to_recipients
+agent_notices.marks_conv
+agent_notices.target
 agent_notify_prefs.agent_id
 agent_notify_prefs.mode
 agent_permissions.agent_id
