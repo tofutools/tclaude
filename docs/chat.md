@@ -280,7 +280,10 @@ it can be read, but does not count, unless it names or asks one personally. The 
 is in every open channel; one that they never opened has as new only what is less than 7
 days old. A thread counts from the first post in it that names one, or that one wrote.
 
-What was read is kept in the daemon, so it is the same in every browser. A post of the
+What was read is kept in the daemon, so it is the same in every browser. A dashboard marks
+what is open as read only while the operator is at it: the page is in view, its window has
+the focus, and a mouse, key or touch was used in it in the last minute. What comes to a page
+that nobody is at stays new, with the line **New** above it, until somebody is back. A post of the
 operator's own also marks what is above it in that channel or thread as read.
 `POST /v1/chat/read` sets it: `{"channel": …, "seq": …}` for an open channel,
 `{"post": …}` for the last answer seen in a thread.
