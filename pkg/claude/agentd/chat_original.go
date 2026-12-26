@@ -45,8 +45,8 @@ var errChatOriginalAddress = errors.New("this address is not one on the public w
 // to. Tests swap it, as their servers are on this machine.
 var chatOriginalMayDial = publicWebAddress
 
-// publicWebAddress reports whether to is a web server's port at a public address that is not
-// this machine's own.
+// publicWebAddress reports whether to is a web server's port at a public address outside of
+// this machine's own networks.
 func publicWebAddress(to netip.AddrPort) bool {
 	addr := to.Addr().Unmap().WithZone("")
 	if to.Port() != 80 && to.Port() != 443 {
@@ -58,18 +58,35 @@ func publicWebAddress(to netip.AddrPort) bool {
 	if addr.Is6() && (!globalIPv6.Contains(addr) || ietfIPv6.Contains(addr)) {
 		return false
 	}
-	own, err := net.InterfaceAddrs()
+	own, err := chatOriginalOwnAddrs()
 	if err != nil {
 		return false
 	}
 	for _, a := range own {
-		if n, ok := a.(*net.IPNet); ok {
-			if ip, ok := netip.AddrFromSlice(n.IP); ok && ip.Unmap() == addr {
-				return false
-			}
+		if n, ok := a.(*net.IPNet); ok && ownNetwork(n).Contains(addr) {
+			return false
 		}
 	}
 	return true
+}
+
+// chatOriginalOwnAddrs are the addresses of this machine. Tests swap it.
+var chatOriginalOwnAddrs = net.InterfaceAddrs
+
+// ownNetwork is the network around one of this machine's addresses. With IPv6 a router or
+// a printer beside it has a public address too, and a site's other subnets are in the same
+// /48 at the most.
+func ownNetwork(n *net.IPNet) netip.Prefix {
+	ip, ok := netip.AddrFromSlice(n.IP)
+	if !ok {
+		return netip.Prefix{}
+	}
+	ip = ip.Unmap()
+	bits, _ := n.Mask.Size()
+	if ip.Is6() {
+		bits = min(bits, 48)
+	}
+	return netip.PrefixFrom(ip, bits).Masked()
 }
 
 var (

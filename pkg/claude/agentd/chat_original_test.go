@@ -3,6 +3,8 @@ package agentd
 import (
 	"bytes"
 	"context"
+	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -29,6 +31,29 @@ func TestPublicWebAddress(t *testing.T) {
 	} {
 		assert.False(t, publicWebAddress(netip.MustParseAddrPort(no)), no)
 	}
+}
+
+// Routers and printers beside this machine have public addresses too, with IPv6.
+func TestPublicWebAddressRefusesTheOwnNetworks(t *testing.T) {
+	was := chatOriginalOwnAddrs
+	t.Cleanup(func() { chatOriginalOwnAddrs = was })
+	chatOriginalOwnAddrs = func() ([]net.Addr, error) {
+		var own []net.Addr
+		for _, cidr := range []string{"127.0.0.1/8", "2a01:db8:1:2::5/64", "2a02:db8:7:8::9/128", "93.184.215.10/28", "fe80::1/64"} {
+			ip, n, err := net.ParseCIDR(cidr)
+			require.NoError(t, err)
+			own = append(own, &net.IPNet{IP: ip, Mask: n.Mask})
+		}
+		return own, nil
+	}
+	for _, no := range []string{"[2a01:db8:1:2::5]:80", "[2a01:db8:1:2::1]:80", "[2a01:db8:1:ff::1]:443", "[2a02:db8:7:8::1]:80", "93.184.215.10:443", "93.184.215.14:80"} {
+		assert.False(t, publicWebAddress(netip.MustParseAddrPort(no)), no)
+	}
+	for _, ok := range []string{"[2a01:db8:2::1]:443", "[2606:2800:21f:cb07::1]:443", "93.184.215.30:443"} {
+		assert.True(t, publicWebAddress(netip.MustParseAddrPort(ok)), ok)
+	}
+	chatOriginalOwnAddrs = func() ([]net.Addr, error) { return nil, errors.New("no list") }
+	assert.False(t, publicWebAddress(netip.MustParseAddrPort("93.184.215.30:443")), "not knowing is a no")
 }
 
 // allowOnly lets the client connect to one test server.
