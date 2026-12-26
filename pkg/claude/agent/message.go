@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"slices"
 	"strings"
 	"unicode"
 
@@ -259,8 +258,7 @@ func runMessageDaemon(p *messageParams, body string, stdout, stderr io.Writer) i
 	if p.Gen != "" {
 		payload["gen"] = p.Gen
 	}
-	elsewhere := strings.HasPrefix(p.Target, "group:") || slices.ContainsFunc(append([]string{p.Target}, p.Cc...), func(to string) bool { return strings.Contains(to, "@") })
-	rc, err := sendMessageWithFiles("/v1/messages", payload, p.Attach, elsewhere, &resp, stderr)
+	rc, err := sendMessageWithFiles("/v1/messages", payload, p.Attach, append([]string{p.Target}, p.Cc...), &resp, stderr)
 	if rc != rcOK {
 		return rc
 	}

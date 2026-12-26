@@ -151,10 +151,6 @@ func handleMessageFiles(w http.ResponseWriter, r *http.Request) {
 			if want == "" || id(f) != want {
 				continue
 			}
-			if err := db.ForgetMessageFile(f.Path); err != nil {
-				writeError(w, http.StatusInternalServerError, "io", err.Error())
-				return
-			}
 			setAuditDetail(r, f.Name+" of "+f.Agent)
 			info, statErr := os.Lstat(f.Path)
 			shared := statErr == nil && slices.ContainsFunc(files, func(o db.MessageFile) bool {
@@ -164,9 +160,19 @@ func handleMessageFiles(w http.ResponseWriter, r *http.Request) {
 				other, err := os.Lstat(o.Path)
 				return err == nil && os.SameFile(info, other)
 			})
-			if os.Remove(f.Path) == nil {
-				_ = os.Remove(filepath.Dir(f.Path)) // only when empty
+			// The file first: what fails can be tried again.
+			err := os.Remove(f.Path)
+			if errors.Is(err, os.ErrNotExist) {
+				err = nil
 			}
+			if err == nil {
+				err = db.ForgetMessageFile(f.Path)
+			}
+			if err != nil {
+				writeError(w, http.StatusInternalServerError, "io", err.Error())
+				return
+			}
+			_ = os.Remove(filepath.Dir(f.Path)) // only when empty
 			writeJSON(w, http.StatusOK, map[string]any{"removed": want, "name": f.Name, "size_bytes": f.Size, "shared": shared})
 			return
 		}

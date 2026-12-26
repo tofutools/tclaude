@@ -157,6 +157,29 @@ func TestMessageFiles_CountForEachRecipient(t *testing.T) {
 	assert.NotContains(t, out, "on another message or post")
 }
 
+// Scenario: a name with an "@" is still an agent on this machine, which takes large files. When
+// one of two recipients is on another machine, nobody gets the message.
+func TestMessageFiles_WhoIsHere(t *testing.T) {
+	h := newChatFileFlow(t)
+	h.f.HaveMember("alpha", chatEve)
+	path, data := bigFile(t, "film.mp4", "frame ")
+	h.f.HaveConvWithTitle(chatBob, "bob@desk")
+	_, errs, rc := h.cli(chatAnn, "message", "bob@desk", "look", "--attach", path)
+	require.Zero(t, rc, errs)
+	_, got := h.lastFile(chatBob)
+	assert.True(t, bytes.Equal(data, got))
+
+	const home = "this node" // without federation
+	require.NoError(t, db.DepartFederationIdentity(chatEve, home, "elsewhere", "away",
+		db.FederationIdentity{Agent: chatAgentID(t, chatEve), Home: home, Hops: 1, Mail: true, Proofs: map[string]string{home: "nonce"}}))
+	before := len(inboxOf(t, chatBob))
+	_, errs, rc = h.cli(chatAnn, "message", chatBob, "look", "--cc", chatAgentID(t, chatEve), "--attach", path)
+	assert.NotZero(t, rc)
+	assert.Contains(t, errs, "on another machine")
+	assert.Len(t, inboxOf(t, chatBob), before)
+	assert.Equal(t, int64(1), h.storedFiles().AgentsFiles)
+}
+
 // Scenario: the operator sees whose files there are and removes one. The message stays.
 // An agent does neither.
 func TestMessageFiles_TheOperatorRemovesOne(t *testing.T) {
@@ -193,8 +216,7 @@ func TestMessageFiles_WhereLessIsTaken(t *testing.T) {
 	h := newChatFileFlow(t)
 	path, _ := bigFile(t, "notes.txt", "note ")
 	_, errs, rc := h.cli(chatAnn, "message", "carl@elsewhere", "look", "--attach", path)
-	assert.NotZero(t, rc)
-	assert.Contains(t, errs, "512 KiB")
+	assert.NotZero(t, rc, errs)
 	rec := h.withFiles(chatAnn, "/v1/messages", "message", map[string]any{"to": "group:alpha", "body": "look"}, chatTestFile{"a.txt", "a"})
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 	assert.Contains(t, rec.Body.String(), "group messages")

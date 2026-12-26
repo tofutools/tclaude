@@ -89,7 +89,7 @@ func runReplyDaemon(id int64, subject, body string, attach []string, stdout, std
 		"subject": subject,
 		"body":    body,
 	}
-	rc, err := sendMessageWithFiles(fmt.Sprintf("/v1/messages/%d/reply", id), payload, attach, false, &raw, stderr)
+	rc, err := sendMessageWithFiles(fmt.Sprintf("/v1/messages/%d/reply", id), payload, attach, nil, &raw, stderr)
 	if rc != rcOK {
 		return rc
 	}

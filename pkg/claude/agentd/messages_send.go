@@ -101,10 +101,6 @@ func storeMessageFiles(w http.ResponseWriter, fromConv string, files *chatPostFi
 	if files.payload = inline; !files.any() {
 		return true
 	}
-	if len(inline) > 0 && files.parts != nil {
-		writeError(w, http.StatusBadRequest, "invalid_arg", "send files as attachments or behind the message, not both")
-		return false
-	}
 	id, err := db.AgentIDForConv(fromConv)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
@@ -573,6 +569,10 @@ func handleMultiRecipient(w http.ResponseWriter, r *http.Request, fromID, primar
 	ccRecipients := make([]string, 0, len(resolved))
 	for _, r := range resolved {
 		ccRecipients = append(ccRecipients, r.ConvID)
+	}
+	if err := checkAwayFiles(req.files, append([]string{primaryConv}, ccRecipients...)); err != nil {
+		writeMailError(w, err)
+		return
 	}
 
 	out := sendResp{ViaGroup: primaryViaName, Recipients: []recipient{}}

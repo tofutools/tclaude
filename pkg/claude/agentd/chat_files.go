@@ -110,6 +110,10 @@ func (f *chatPostFiles) check(w http.ResponseWriter, by chatCaller) bool {
 // store puts the files into a new folder of the store, or answers with a
 // refusal.
 func (f *chatPostFiles) store(w http.ResponseWriter, by chatCaller) bool {
+	if len(f.payload) > 0 && f.parts != nil {
+		writeError(w, http.StatusBadRequest, "invalid_arg", "send files as attachments or behind the message, not both")
+		return false
+	}
 	if f.token != "" {
 		stored, dir, err := consumeOperatorAttachmentBatch(f.token)
 		if err != nil {
