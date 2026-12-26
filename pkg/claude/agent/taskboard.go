@@ -426,6 +426,7 @@ func taskboardWrite(peer, method, path string, body any, askHuman string, asJSON
 		return rc
 	}
 	printResolveNotes(stderr, t)
+	warnThreadNotLinked(stderr, body, t)
 	if asJSON {
 		return writeJSONTo(stdout, t)
 	}
@@ -444,6 +445,14 @@ func taskboardWrite(peer, method, path string, body any, askHuman string, asJSON
 func printResolveNotes(stderr io.Writer, t taskboardTask) {
 	for _, note := range t.ResolveNotes {
 		fmt.Fprintf(stderr, "warning: ref not linked: %s\n", note)
+	}
+}
+
+// warnThreadNotLinked says when a new task was made without the chat thread it was to be on.
+func warnThreadNotLinked(stderr io.Writer, body any, t taskboardTask) {
+	req, _ := body.(map[string]any)
+	if thread, _ := req["thread"].(string); thread != "" && len(t.Threads) == 0 {
+		fmt.Fprintf(stderr, "warning: the task is not linked to the thread; link it with: tclaude agent chat task add %s %s\n", chatArg(thread), t.ID)
 	}
 }
 
@@ -1258,6 +1267,7 @@ func runTaskboardAdd(p *taskboardAddParams, stdin io.Reader, stdout, stderr io.W
 		return rc
 	}
 	printResolveNotes(stderr, t)
+	warnThreadNotLinked(stderr, req, t)
 	if p.JSON {
 		return writeJSONTo(stdout, t)
 	}

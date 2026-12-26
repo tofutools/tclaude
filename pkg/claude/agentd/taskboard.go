@@ -1287,6 +1287,14 @@ func handleTaskboardCreate(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 		writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
 		return
 	}
+	// Before the lanes are locked: it can ask the human.
+	var thread *db.ChatPost
+	var linker chatCaller
+	if body.Thread != "" {
+		if linker, thread, ok = taskboardNewTaskThread(w, r, body.Thread); !ok {
+			return
+		}
+	}
 	// A task created in a lane (started for an agent, or in a column) meets
 	// the lane's limit. Queued, it is created short of the lane: held in
 	// next, or out of the column.
@@ -1317,13 +1325,6 @@ func handleTaskboardCreate(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 	}
 	if !validateTaskProcessChoice(w, r, g, process) {
 		return
-	}
-	var thread *db.ChatPost
-	var linker chatCaller
-	if body.Thread != "" {
-		if linker, thread, ok = taskboardNewTaskThread(w, r, body.Thread); !ok {
-			return
-		}
 	}
 	actor := taskboardActor(r)
 	atts, ok := storeTaskUploadsOrFail(w, files, actor)

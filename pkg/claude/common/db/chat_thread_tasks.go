@@ -25,7 +25,8 @@ func SetChatThreadTask(postID, taskID, by string, on bool) (changed bool, err er
 			return err
 		}
 		root := p.Thread()
-		kind := GroupTaskEventThreadLinked
+		// Everybody who reads the board reads its history: which thread is not in it.
+		kind, detail := GroupTaskEventThreadLinked, "linked to a chat thread"
 		var res sql.Result
 		if on {
 			var has int
@@ -37,7 +38,7 @@ func SetChatThreadTask(postID, taskID, by string, on bool) (changed bool, err er
 			}
 			res, err = tx.Exec(`INSERT OR IGNORE INTO chat_thread_tasks (root_id, task_id, added_by, added_at) VALUES (?, ?, ?, ?)`, root, taskID, by, dbTime(now))
 		} else {
-			kind = GroupTaskEventThreadUnlinked
+			kind, detail = GroupTaskEventThreadUnlinked, "taken off a chat thread"
 			res, err = tx.Exec(`DELETE FROM chat_thread_tasks WHERE root_id = ? AND task_id = ?`, root, taskID)
 		}
 		if err != nil {
@@ -63,7 +64,7 @@ func SetChatThreadTask(postID, taskID, by string, on bool) (changed bool, err er
 		if by == ChatOperator {
 			actor = "human:operator"
 		}
-		return addGroupTaskEventTx(tx, taskID, actor, kind, root, now)
+		return addGroupTaskEventTx(tx, taskID, actor, kind, detail, now)
 	})
 	return changed, err
 }

@@ -2,6 +2,7 @@ package agentd_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"testing"
 
@@ -81,7 +82,7 @@ func TestChatThreadTasks_BothWays(t *testing.T) {
 	require.Zero(t, rc, errs)
 	assert.NotContains(t, out, other)
 	out, _, _ = h.cli(chatBob, "thread", first.ID)
-	assert.Contains(t, out, "All of them are closed.")
+	assert.Contains(t, out, "All of them are done.")
 }
 
 // Scenario: who may link what, and who sees what of it.
@@ -103,6 +104,10 @@ func TestChatThreadTasks_Access(t *testing.T) {
 	shown := h.call(chatEve, http.MethodGet, "/v1/taskboard/tasks/"+beta.ID, nil)
 	require.Equal(t, http.StatusOK, shown.Code, shown.Body.String())
 	assert.NotContains(t, shown.Body.String(), first.ID, "a thread that Eve cannot read")
+	history := h.call(chatEve, http.MethodGet, "/v1/taskboard/tasks/"+beta.ID+"/activity", nil)
+	require.Equal(t, http.StatusOK, history.Code, history.Body.String())
+	assert.Contains(t, history.Body.String(), "linked to a chat thread")
+	assert.NotContains(t, history.Body.String(), first.ID)
 
 	assert.NotEqual(t, http.StatusOK, link(chatEve, first.ID, "link_task", beta.ID), "a channel that Eve cannot post in")
 	assert.Equal(t, http.StatusOK, link(chatAnn, first.ID, "unlink_task", beta.ID))
@@ -117,6 +122,19 @@ func TestChatThreadTasks_Access(t *testing.T) {
 	assert.NotEqual(t, http.StatusCreated, h.call("", http.MethodPost, "/v1/groups/beta/taskboard/tasks",
 		map[string]any{"title": "x", "thread": "po_000000000000"}).Code)
 	assert.Equal(t, had, count(), "no task without its thread")
+
+	full := h.say(chatAnn, "much to do")
+	for i := range db.ChatThreadTasksMax {
+		_, err := db.SetChatThreadTask(full.ID, fmt.Sprintf("tk_%08x", i), db.ChatOperator, true)
+		require.NoError(t, err)
+	}
+	alpha, err := db.GroupTaskTitles([]int64{mustGroup(t, "alpha")})
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusBadRequest, h.call("", http.MethodPost, "/v1/groups/alpha/taskboard/tasks",
+		map[string]any{"title": "one more", "thread": full.ID}).Code)
+	after, err := db.GroupTaskTitles([]int64{mustGroup(t, "alpha")})
+	require.NoError(t, err)
+	assert.Len(t, after, len(alpha), "refused before the task is made")
 
 	// A task that is gone from its board leaves its line, which says so.
 	gone := h.boardTask(map[string]any{"title": "old", "thread": first.ID})

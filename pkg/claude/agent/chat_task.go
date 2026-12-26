@@ -88,7 +88,7 @@ func printChatThreadTasks(stdout io.Writer, t chatThread) {
 		open = open || !one.closed()
 	}
 	if !open && !t.Done && t.Proposed == nil {
-		fmt.Fprintf(stdout, "All of them are closed. Is the thread done? tclaude agent chat done %s, with --propose if somebody else began it\n", t.Thread)
+		fmt.Fprintf(stdout, "All of them are done. Is the thread done? tclaude agent chat done %s, with --propose if somebody else began it\n", t.Thread)
 	}
 }
 

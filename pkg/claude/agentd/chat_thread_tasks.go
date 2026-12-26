@@ -1,6 +1,7 @@
 package agentd
 
 import (
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -219,6 +220,15 @@ func taskboardNewTaskThread(w http.ResponseWriter, r *http.Request, thread strin
 	}
 	if c.ReadOnly() {
 		writeChatError(w, db.ErrChatReadOnly)
+		return by, nil, false
+	}
+	has, err := db.ChatThreadTasks([]string{post.Thread()})
+	if err != nil {
+		writeChatError(w, err)
+		return by, nil, false
+	}
+	if len(has[post.Thread()]) >= db.ChatThreadTasksMax {
+		writeError(w, http.StatusBadRequest, "invalid_arg", fmt.Sprintf("a thread has at most %d tasks", db.ChatThreadTasksMax))
 		return by, nil, false
 	}
 	return by, post, requireChatPost(w, r, by, c)
