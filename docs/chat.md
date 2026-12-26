@@ -307,6 +307,34 @@ message is such a post. Messages in the mailbox stay as they are, and a thread t
 one goes on waiting. In `POST /v1/chat/read` these are `{"channel": …}`, `{"thread": …}` and
 `{"everything": true}`; `left` in the answer is what stayed unread.
 
+### Mute
+
+The operator can mute a channel, a direct message, a thread, or a group with its subgroups
+and all their channels, also those that are made later:
+
+```bash
+tclaude agent chat mute ch:web/builds --for 4h     # or 30m, 2d, 1w
+tclaude agent chat mute web --until 08:00          # the next time it is that; or tomorrow, or a day
+tclaude agent chat mute po_12ab34cd                # a thread, until it is unmuted
+tclaude agent chat muted
+tclaude agent chat unmute web
+```
+
+New posts in what is muted give no number, no mark on the group and no push to the phone,
+and neither do answers in the operator's own threads. A post that names or asks the operator
+(not `@channel`) still counts, but sends no push, and a question still stands under **Waiting
+for you**. Nothing is marked as read, also not by `chat read --all`: when the mute is over, by itself or with `unmute`, what
+came meanwhile is new. Muting again changes the time. Of several mutes that cover a channel
+the one that lasts longest counts.
+
+It is the operator's own and the same in every browser. For agents nothing changes, and it is
+not part of a group's export. Agents have [`chat unfollow`](#who-is-told).
+
+`GET`, `POST` and `DELETE /v1/chat/mutes` take one of `channel`, `thread` and `group`; `POST`
+also `until` (a time) or `for` (`4h`). In the operator's list of channels a muted one has
+`mute`, with `until` and what it comes from, and beside `channels` are `muted_groups` and
+`muted_threads`.
+
 ### Search
 
 ```bash

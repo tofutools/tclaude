@@ -1,0 +1,170 @@
+package db
+
+import (
+	"database/sql"
+	"time"
+)
+
+// What the operator muted: a channel, a thread, or a group with all its channels and
+// subgroups. In what is muted only a post that names or asks the operator themselves is
+// new (chatUnreadRows). EndChatMutes ends those whose time is up, so a row that is there
+// holds, and what came meanwhile is new again after it.
+
+// ChatMute is one of them.
+type ChatMute struct {
+	id int64
+	// ChannelID, with RootID for a thread in it, or GroupID says what is muted.
+	ChannelID string
+	RootID    string
+	GroupID   int64
+	// GroupName is the group's, in what is read.
+	GroupName string
+	// Until is zero when it holds until it is taken off.
+	Until time.Time
+	Since time.Time
+}
+
+// longer reports whether m lasts longer than other.
+func (m ChatMute) longer(other ChatMute) bool {
+	return !other.Until.IsZero() && (m.Until.IsZero() || m.Until.After(other.Until))
+}
+
+const (
+	// chatMutedGroups are the groups that are muted for ?1, with their subgroups.
+	chatMutedGroups = `muted_groups(id) AS (
+		SELECT group_id FROM chat_mutes WHERE group_id IS NOT NULL AND ?1 = '` + ChatOperator + `'
+		UNION SELECT g.id FROM muted_groups m JOIN agent_groups g ON g.parent_id = m.id)`
+	// chatIsMuted: the channel c is muted for ?1, by itself or with its group.
+	chatIsMuted = `(?1 = '` + ChatOperator + `' AND (COALESCE(c.group_id, 0) IN (SELECT id FROM muted_groups)
+		OR EXISTS (SELECT 1 FROM chat_mutes q WHERE q.channel_id = c.id AND q.root_id = '')))`
+	// chatThreadIsMuted: the thread that the post p is an answer in is muted for ?1.
+	chatThreadIsMuted = `(?1 = '` + ChatOperator + `' AND EXISTS (SELECT 1 FROM chat_mutes q WHERE q.channel_id = p.channel_id AND q.root_id = p.root_id))`
+)
+
+const chatMuteSelect = `SELECT q.id, COALESCE(q.channel_id, ''), q.root_id, COALESCE(q.group_id, 0), COALESCE(g.name, ''), q.ends_at, q.created_at
+	FROM chat_mutes q LEFT JOIN agent_groups g ON g.id = q.group_id`
+
+func scanChatMute(s rowScanner) (m ChatMute, err error) {
+	var until, since dbTimestamp
+	err = s.Scan(&m.id, &m.ChannelID, &m.RootID, &m.GroupID, &m.GroupName, &until, &since)
+	m.Until, m.Since = until.Time(), since.Time()
+	return m, err
+}
+
+// ListChatMutes returns what is muted, the oldest first.
+func ListChatMutes() ([]ChatMute, error) {
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	return queryRows(d, scanChatMute, chatMuteSelect+` ORDER BY q.created_at, q.id`)
+}
+
+// ChatMutedChannels returns, by channel, the mute that covers it whole: its own or that of a
+// group above it, the one that lasts longest.
+func ChatMutedChannels() (map[string]ChatMute, error) {
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	mutes, err := queryRows(d, scanChatMute, chatMuteSelect)
+	if err != nil || len(mutes) == 0 {
+		return nil, err
+	}
+	byID := map[int64]ChatMute{}
+	for _, m := range mutes {
+		byID[m.id] = m
+	}
+	type cover struct {
+		channel string
+		mute    int64
+	}
+	covers, err := queryRows(d, func(s rowScanner) (c cover, err error) { return c, s.Scan(&c.channel, &c.mute) }, `
+		WITH RECURSIVE covers(mute, group_id) AS (
+			SELECT id, group_id FROM chat_mutes WHERE group_id IS NOT NULL
+			UNION SELECT v.mute, g.id FROM covers v JOIN agent_groups g ON g.parent_id = v.group_id)
+		SELECT channel_id, id FROM chat_mutes WHERE channel_id IS NOT NULL AND root_id = ''
+		UNION ALL SELECT c.id, v.mute FROM covers v JOIN chat_channels c ON c.group_id = v.group_id`)
+	out := map[string]ChatMute{}
+	for _, c := range covers {
+		m, there := byID[c.mute]
+		if old, ok := out[c.channel]; there && (!ok || m.longer(old)) {
+			out[c.channel] = m
+		}
+	}
+	return out, err
+}
+
+// ChatPostMuted reports whether the operator muted the post's thread, channel or group.
+func ChatPostMuted(p *ChatPost) (muted bool, err error) {
+	d, err := Open()
+	if err != nil {
+		return false, err
+	}
+	err = d.QueryRow(`WITH RECURSIVE `+chatMutedGroups+`
+		SELECT `+chatIsMuted+` OR EXISTS (SELECT 1 FROM chat_mutes q WHERE q.channel_id = c.id AND q.root_id = ?3) FROM chat_channels c WHERE c.id = ?2`,
+		ChatOperator, p.ChannelID, p.Thread()).Scan(&muted)
+	return muted, err
+}
+
+// SetChatMute mutes something for the operator, or changes until when.
+func SetChatMute(m ChatMute) error {
+	_, err := changeChatMutes(func(tx *sql.Tx) (sql.Result, error) {
+		if m.GroupID == 0 {
+			if _, err := getChatChannel(tx, `c.id = ?`, m.ChannelID); err != nil {
+				return nil, err
+			}
+		}
+		target := `channel_id, root_id`
+		if m.GroupID != 0 {
+			target = `group_id`
+		}
+		return tx.Exec(`INSERT INTO chat_mutes (channel_id, root_id, group_id, ends_at, created_at) VALUES (NULLIF(?, ''), ?, NULLIF(?, 0), ?, ?)
+			ON CONFLICT (`+target+`) DO UPDATE SET ends_at = excluded.ends_at`, m.ChannelID, m.RootID, m.GroupID, nullableDBTime(m.Until), dbTime(time.Now()))
+	})
+	return err
+}
+
+// EndChatMute takes a mute off, and reports whether there was one.
+func EndChatMute(m ChatMute) (bool, error) {
+	return changeChatMutes(func(tx *sql.Tx) (sql.Result, error) {
+		if m.GroupID != 0 {
+			return tx.Exec(`DELETE FROM chat_mutes WHERE group_id = ?`, m.GroupID)
+		}
+		return tx.Exec(`DELETE FROM chat_mutes WHERE channel_id = ? AND root_id = ?`, m.ChannelID, m.RootID)
+	})
+}
+
+// EndChatMutes ends those whose time is up at now.
+func EndChatMutes(now time.Time) error {
+	const over = ` FROM chat_mutes WHERE ends_at <= ?`
+	d, err := Open()
+	if err != nil {
+		return err
+	}
+	var some bool
+	if err := d.QueryRow(`SELECT EXISTS (SELECT 1`+over+`)`, dbTime(now)).Scan(&some); err != nil || !some {
+		return err
+	}
+	_, err = changeChatMutes(func(tx *sql.Tx) (sql.Result, error) { return tx.Exec(`DELETE`+over, dbTime(now)) })
+	return err
+}
+
+// changeChatMutes counts as a read mark that the operator set: the numbers change.
+func changeChatMutes(fn func(tx *sql.Tx) (sql.Result, error)) (changed bool, err error) {
+	err = withChatReadTx(func(tx *sql.Tx, _ time.Time) error {
+		res, err := fn(tx)
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		changed = n > 0
+		return err
+	})
+	if err != nil || !changed {
+		return false, err
+	}
+	chatReadChanges.Add(1)
+	chatChanged()
+	return true, nil
+}

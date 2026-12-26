@@ -58,6 +58,7 @@ func chatCmd() *cobra.Command {
 		SubCmds: []*cobra.Command{chatChannelsCmd(), chatHistoryCmd(), chatThreadCmd(), chatThreadsCmd(), chatUnreadCmd(), chatSearchCmd(), inboxStatusCmd(), chatWaitingCmd(),
 			chatDoneCmd("done", "Mark a thread done", true), chatDoneCmd("reopen", "Open a thread again", false),
 			chatPostCmd(), chatReplyCmd(), chatReadCmd(), chatFollowCmd("unfollow", "Not be told of a thread's answers any more", false), chatFollowCmd("follow", "Be told of a thread's answers again", true),
+			chatMuteCmd(), chatUnmuteCmd(), chatMutedCmd(),
 			chatPostEditCmd(), chatPostDeleteCmd(), chatReactCmd(), chatFilesCmd()},
 	}.ToCobra()
 }

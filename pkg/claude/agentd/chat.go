@@ -53,6 +53,9 @@ var chatRoutes = []struct {
 	{"PATCH /v1/chat/threads", handleChatThreadState},
 	{"GET /v1/chat/waiting", handleChatWaiting},
 	{"POST /v1/chat/read", handleChatRead},
+	{"GET /v1/chat/mutes", handleChatMutes},
+	{"POST /v1/chat/mutes", handleChatMute},
+	{"DELETE /v1/chat/mutes", handleChatUnmute},
 	{"GET /v1/chat/unread", handleChatUnread},
 	{"POST /v1/chat/wakes", handleChatWakes},
 	{"GET /v1/chat/mailboxes", handleChatMailboxes},
@@ -100,6 +103,8 @@ type chatChannelJSON struct {
 	// ReadSeq and Unread are in the operator's lists and pages.
 	ReadSeq *int64          `json:"read_seq,omitempty"`
 	Unread  *chatUnreadJSON `json:"unread,omitempty"`
+	// Mute is there while the operator has the whole channel muted.
+	Mute *chatMuteJSON `json:"mute,omitempty"`
 }
 
 func chatChannelView(c *db.ChatChannel, by chatCaller) chatChannelJSON {
@@ -404,7 +409,14 @@ func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	if r.URL.Query().Get("unread") == "1" {
 		out = slices.DeleteFunc(out, func(c chatChannelJSON) bool { return c.Unread == nil })
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"channels": out})
+	answer := map[string]any{"channels": out}
+	if by.operator() {
+		if err := addChatMutes(answer); err != nil {
+			writeChatError(w, err)
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, answer)
 }
 
 func handleChatChannelCreate(w http.ResponseWriter, r *http.Request, by chatCaller) {

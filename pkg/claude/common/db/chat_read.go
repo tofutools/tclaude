@@ -70,10 +70,12 @@ var chatBase = chatSeqBefore(`c.id`, `(CASE WHEN c.kind <> 'direct' THEN COALESC
 // or 0. For an agent they should be those that it can read: what the rest has would
 // be gone through too.
 // Of a thread that they stopped following (chat_follow.go) only the operator's answers are
-// fresh.
-var chatUnreadRows = `WITH marks AS (
-		SELECT id, kind, opened, base, MAX(opened, base) AS seq FROM (
-		SELECT c.id, c.kind, COALESCE(r.seq, 0) AS opened, ` + chatBase + ` AS base FROM chat_channels c
+// fresh. Of what the operator muted (chat_mutes.go) nothing is, and only what names or asks
+// the operator themselves is named. m.muted stands alone, so that SQLite does not go through
+// the posts of a muted channel, which pile up.
+var chatUnreadRows = `WITH RECURSIVE ` + chatMutedGroups + `, marks AS (
+		SELECT id, kind, muted, opened, base, MAX(opened, base) AS seq FROM (
+		SELECT c.id, c.kind, ` + chatIsMuted + ` AS muted, COALESCE(r.seq, 0) AS opened, ` + chatBase + ` AS base FROM chat_channels c
 		LEFT JOIN chat_read r ON r.participant = ?1 AND r.channel_id = c.id AND r.root_id = ''
 		LEFT JOIN agent_groups g ON g.id = c.group_id
 		WHERE (?2 = '' OR c.id IN (SELECT value FROM json_each(NULLIF(?2, '')))) AND (?3 = 0 OR c.group_id = ?3) AND c.archived_at IS NULL AND g.archived_at IS NULL
@@ -102,13 +104,14 @@ var chatUnreadRows = `WITH marks AS (
 		WHERE p.author <> ?1 AND p.deleted_at IS NULL AND p.seq > COALESCE(r.seq, 0)
 		AND (COALESCE(r.follows, 0) <> -1 OR p.author = '` + ChatOperator + `')
 		AND (p.source = '' OR EXISTS (SELECT 1 FROM names WHERE names.id = m.id AND names.seq = p.seq))
-		AND ` + chatNotReadAsMail + `
+		AND NOT m.muted AND NOT ` + chatThreadIsMuted + ` AND ` + chatNotReadAsMail + `
 	), named AS (
 		SELECT m.id AS channel, p.n, p.id, p.author, p.root_id, p.seq, COALESCE(r.seq, 0) AS thread_seq
 		FROM names CROSS JOIN marks m ON m.id = names.id CROSS JOIN chat_posts p ON p.channel_id = names.id AND p.seq = names.seq
 		LEFT JOIN chat_read r ON r.participant = ?1 AND r.channel_id = m.id AND r.root_id = p.root_id
 		WHERE p.author <> ?1 AND p.deleted_at IS NULL
 		AND p.seq > CASE WHEN p.root_id IS NULL THEN m.opened ELSE COALESCE(r.seq, 0) END
+		AND (NOT (m.muted OR ` + chatThreadIsMuted + `) OR EXISTS (SELECT 1 FROM chat_mentions x WHERE x.participant = ?1 AND x.channel_id = p.channel_id AND x.seq = p.seq))
 		AND ` + chatNotReadAsMail + `
 	) `
 

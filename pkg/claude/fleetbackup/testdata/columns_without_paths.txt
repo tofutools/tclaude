@@ -292,6 +292,8 @@ chat_mentions.channel_id
 chat_mentions.name
 chat_mentions.participant
 chat_mentions.post_id
+chat_mutes.channel_id
+chat_mutes.root_id
 chat_post_files.content_type
 chat_post_files.filename
 chat_post_files.post_id
