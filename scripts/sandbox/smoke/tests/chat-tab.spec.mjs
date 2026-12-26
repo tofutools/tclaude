@@ -21,6 +21,9 @@ const channel = (page, name) => page.locator('.chat-channel').filter({ has: page
 const scroll = (page) => page.locator('.chat-channel-pane .chat-scroll');
 const chip = (page) => page.locator('.chat-thread-chip[data-waits="you"]');
 
+// phoneOf is a phone. Firefox has no such mode: there it is its size, touch and name.
+const phoneOf = (browser, { defaultBrowserType: _, isMobile, ...device }) => browser.newContext({ ...device, ...(browser.browserType().name() === 'firefox' ? {} : { isMobile }) });
+
 // send posts as the operator, from inside the page.
 const send = (page, name, bodies) => page.evaluate(async ([to, texts]) => {
   for (const body of texts) {
@@ -95,8 +98,7 @@ test('an answer in your thread lights up on the phone’s list and the desktop, 
     const { channels } = await (await fetch('/v1/chat/channels')).json();
     return { thread: (await post.json()).id, id: channels.find((entry) => entry.address === 'ch:webshop/releases').id };
   });
-  const { defaultBrowserType: _, ...iphone } = devices['iPhone 13'];
-  const context = await browser.newContext(iphone);
+  const context = await phoneOf(browser, devices['iPhone 13']);
   const phone = await context.newPage();
   await phone.goto('/chat');
   const row = phone.locator('.phone-chat-row').filter({ has: phone.locator('.phone-chat-name').getByText('releases', { exact: true }) });
@@ -416,8 +418,7 @@ const formatting = (page, on) => page.route('**/api/snapshot*', async (route) =>
 });
 
 test('the phone has a plain field, and the one that draws when that is switched on', async ({ browser }) => {
-  const { defaultBrowserType: _, ...iphone } = devices['iPhone 13'];
-  const context = await browser.newContext(iphone);
+  const context = await phoneOf(browser, devices['iPhone 13']);
   const phone = await context.newPage();
   let on = false;
   await formatting(phone, () => on);
@@ -449,9 +450,9 @@ test('the phone has a plain field, and the one that draws when that is switched 
   await context.close();
 });
 
-test('on an Android phone Send takes the word that is not finished, and the next post loses none', async ({ browser }) => {
-  const { defaultBrowserType: _, ...pixel } = devices['Pixel 7'];
-  const context = await browser.newContext(pixel);
+test('on an Android phone Send takes the word that is not finished, and the next post loses none', async ({ browser, browserName }) => {
+  test.skip(browserName !== 'chromium', 'only Chrome lets a test compose a word');
+  const context = await phoneOf(browser, devices['Pixel 7']);
   const phone = await context.newPage();
   const errors = [];
   phone.on('pageerror', (error) => errors.push(error.message));
@@ -1410,7 +1411,7 @@ test('a page that nobody is at reads nothing: the list of a phone lights up by i
   needsAgent();
   await page.clock.install();
   await open(page, 'releases');
-  const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })).newPage();
+  const phone = await (await phoneOf(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })).newPage();
   await phone.goto('/chat/list?layout=phone');
   const row = phone.locator('.phone-chat-row').filter({ has: phone.locator('.phone-chat-name').getByText('releases', { exact: true }) });
   await expect(row).toBeVisible();

@@ -10,7 +10,15 @@ name: Chat browser tests
 on:
   # By hand for any branch that has this file:
   # gh workflow run chat-browser-tests.yml --ref <branch>
+  # and in another engine than Chrome's, which only runs by hand:
+  # gh workflow run chat-browser-tests.yml --ref <branch> -f engine=webkit
   workflow_dispatch:
+    inputs:
+      engine:
+        description: The browser's engine
+        type: choice
+        options: [chrome, webkit, firefox]
+        default: chrome
   # Chat changes are merged without waiting for the run of their PR: main is what tells.
   # The paths are the same as below.
   push:
@@ -68,7 +76,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.engine || 'chrome' }}
   # A run on main is what tells of a fault there: the next merge does not end it.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
@@ -77,7 +85,7 @@ jobs:
     # The tests are split over jobs, each with a server of its own, so that none takes
     # long: add one when they come near 3 minutes. Within a job they run one after the
     # other, in the order of the files.
-    name: Chat in a browser (${{ matrix.shard }}/3)
+    name: Chat in ${{ inputs.engine && inputs.engine != 'chrome' && inputs.engine || 'a browser' }} (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -110,6 +118,16 @@ jobs:
         with:
           node-version: 26
 
+      - name: Get the engine
+        if: inputs.engine && inputs.engine != 'chrome'
+        working-directory: scripts/sandbox/smoke
+        shell: bash
+        env:
+          ENGINE: ${{ inputs.engine }}
+        run: |
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --no-audit --no-fund
+          npx playwright install --with-deps "$ENGINE"
+
       - name: Browser tests
         # Playwright ends by itself when the tests hang, so that ui.sh still stops the
         # server and keeps its log, and the upload has something to take.
@@ -118,13 +136,14 @@ jobs:
         env:
           # A test has this seeded agent post; without it that test is left out.
           TCLAUDE_SANDBOX_AGENT_SOCKET: checkout-ui
-        run: scripts/sandbox/ui.sh smoke tests/chat-tab.spec tests/zz-daemon-restart.spec --trace retain-on-failure --forbid-only --global-timeout 300000 --fully-parallel --shard ${{ matrix.shard }}/3
+          SANDBOX_ENGINE: ${{ inputs.engine }}
+        run: scripts/sandbox/ui.sh smoke tests/chat-tab.spec tests/zz-daemon-restart.spec --trace retain-on-failure --forbid-only --global-timeout ${{ inputs.engine && inputs.engine != 'chrome' && 440000 || 300000 }} --fully-parallel --shard ${{ matrix.shard }}/3
 
       - name: Upload pictures and traces
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: chat-browser-tests-${{ matrix.shard }}
+          name: chat-browser-tests-${{ inputs.engine || 'chrome' }}-${{ matrix.shard }}
           retention-days: 7
           if-no-files-found: ignore
           path: |
