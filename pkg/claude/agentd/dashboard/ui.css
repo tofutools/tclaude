@@ -72,6 +72,7 @@
   --ui-placeholder: #6e7681;
   --ui-focus: #58a6ff;
   --ui-pressed-bg: #30363d;
+  --ui-on: #58a6ff;
   --ui-field-bg: #0d1117;
   --ui-menu-bg: #0d1117;
   --ui-menu-hover: #1f6feb33;
@@ -121,6 +122,7 @@ body.wizard {
   --ui-strong-text: #f3e6c0;
   --ui-focus: #a97bd6;
   --ui-pressed-bg: #3b2a63;
+  --ui-on: #cfa8f5;
   --ui-field-bg: #100c17;
   --ui-menu-bg: #100c17;
   --ui-menu-hover: rgba(169, 123, 214, 0.25);
@@ -185,6 +187,7 @@ body.slop {
   --ui-strong-text: #ffe88c;
   --ui-focus: #ffd700;
   --ui-pressed-bg: rgba(255, 215, 0, 0.18);
+  --ui-on: #ffd700;
   --ui-field-bg: #1a0505;
   --ui-menu-bg: #1a0505;
   --ui-menu-hover: rgba(255, 215, 0, 0.18);
@@ -211,8 +214,13 @@ body.slop {
 .ui-btn:hover:not(:disabled) { background: var(--ui-bg-hover); color: var(--ui-text-strong); }
 .ui-btn:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 1px; }
 .ui-btn:disabled { opacity: .45; cursor: not-allowed; }
-.ui-btn[aria-pressed="true"],
-.ui-btn[aria-pressed="true"]:hover:not(:disabled) { background: var(--ui-pressed-bg); color: var(--ui-text-strong); }
+/* A button that is switched on: an edge, a tint and its text in one colour. */
+.ui-btn[aria-pressed="true"] { border-color: var(--ui-on); background: color-mix(in srgb, var(--ui-on) 14%, var(--ui-bg)); color: var(--ui-on); }
+.ui-btn[aria-pressed="true"]:hover:not(:disabled) { background: color-mix(in srgb, var(--ui-on) 22%, var(--ui-bg)); color: var(--ui-on); }
+/* The chosen one of several is not switched on. A group of them is a .ui-seg, or one of
+   these older rows. */
+:where(.usage-control-group, #costs-spans, #costs-month-nav, .page-mode, .recipient-picks) > .ui-btn[aria-pressed="true"],
+:where(.usage-control-group, #costs-spans, #costs-month-nav, .page-mode, .recipient-picks) > .ui-btn[aria-pressed="true"]:hover:not(:disabled) { border-color: var(--ui-btn-line); background: var(--ui-pressed-bg); color: var(--ui-text-strong); }
 .ui-btn[aria-busy="true"] { opacity: .7; cursor: progress; }
 
 .ui-btn-primary { background: var(--ui-primary); border-color: var(--ui-primary-line); color: var(--ui-primary-text); }
