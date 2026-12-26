@@ -4,6 +4,7 @@
 // or says so in a toast where there is no form.
 
 import { signal } from '@preact/signals';
+import { spawnFrom } from './chat-tab-spawn.js';
 import { isLoopbackDashboard } from './helpers.js';
 import { toPath } from './nav-history-core.js';
 import { uploadAttachments } from './message-access-dialog-actions.js';
@@ -12,7 +13,7 @@ import { dashboardState } from './snapshot-store.js';
 
 const quoted = (names) => names.map((name) => (name.startsWith('@') ? name : `@${name}`)).join(', ');
 
-export function createChatActions({ api, state, notify = shellToast, confirm = shellConfirm, upload = uploadAttachments, takesFiles = false, fetchImpl = (...args) => globalThis.fetch(...args) }) {
+export function createChatActions({ api, state, notify = shellToast, confirm = shellConfirm, upload = uploadAttachments, takesFiles = false, openSpawn = null, snapshot = () => null, fetchImpl = (...args) => globalThis.fetch(...args) }) {
   const said = (answer) => {
     if (answer?.unresolved?.length) notify(`Sent, but nobody was reached as ${quoted(answer.unresolved)}: no such name here, or several have it.`, true);
   };
@@ -113,6 +114,11 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
       });
       void state.refresh();
     },
+    // spawn opens the dialog that Groups has, on the channel's group.
+    spawn: openSpawn && (async (channel) => {
+      const invite = async (to, id) => { await membership(() => api.invite(to.id, id)); void state.refresh(); };
+      try { await openSpawn({ groupName: channel.group, from: spawnFrom({ channel, snapshot, invite, notify }) }); } catch (error) { notify(error.message, true); }
+    }),
     takeOut: (channel, { id, name }) => orToast(() => membership(async () => {
       await api.takeOut(channel.id, id);
       undoable(`${name} is no longer in ${channel.name}.`, () => membership(() => api.invite(channel.id, id)));

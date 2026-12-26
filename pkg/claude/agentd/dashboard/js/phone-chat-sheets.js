@@ -153,6 +153,7 @@ function ChannelSheet({ channel, snapshot, boxes, posts, inThread = null, action
       can.invite && { key: 'invite', label: '＋ Invite', onClick: form('invite') },
       can.edit && { key: 'edit', label: '✎ Edit', onClick: form('edit') },
     ].filter(Boolean)} />
+    ${can.spawn && actions.spawn && html`<${ButtonRow} buttons=${[{ key: 'spawn', label: 'Spawn agent…', onClick: () => actions.spawn(channel) }]} />`}
     <${MembersList} parts=${parts} group=${channel.group || ''} boxes=${boxes} query=${query} setQuery=${setQuery} onTakeOut=${can.invite ? (member) => actions.takeOut(channel, member) : null} actions=${{ ...actions, terminal }} onOpen=${(id) => { close(); onOpen(id); }} />
     ${(can.archive || can.reopen || can.leave) && html`<${ButtonRow} buttons=${[
       can.archive && { key: 'archive', label: 'Archive', onClick: act(actions.archive) },

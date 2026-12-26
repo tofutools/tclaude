@@ -227,10 +227,12 @@ type chatMemberJSON struct {
 	// Guest: from outside the group.
 	Guest   bool   `json:"guest,omitempty"`
 	AddedBy string `json:"added_by,omitempty"`
+	// State is there with ?state=1, of those that the caller may see it of.
+	State *chatMemberState `json:"state,omitempty"`
 }
 
 // handleChatMembers lists who can read a channel, the operator of the machine
-// aside unless it is in a direct one.
+// aside unless it is in a direct one. With ?state=1 also what they do.
 func handleChatMembers(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	c, err := resolveChatChannel(r, by, r.URL.Query().Get("channel"), false)
 	if err != nil {
@@ -251,7 +253,7 @@ func handleChatMembers(w http.ResponseWriter, r *http.Request, by chatCaller) {
 			continue
 		}
 		seen[m.Participant] = true
-		out = append(out, chatMemberJSON{chatParticipant{ID: m.Participant, Name: chatParticipantName(m.Participant)}, chatOnline(m.Participant), true, m.Guest, m.AddedBy})
+		out = append(out, chatMemberJSON{chatParticipant{ID: m.Participant, Name: chatParticipantName(m.Participant)}, chatOnline(m.Participant), true, m.Guest, m.AddedBy, nil})
 	}
 	if !c.Private {
 		roster, err := chatRoster(c)
@@ -263,6 +265,14 @@ func handleChatMembers(w http.ResponseWriter, r *http.Request, by chatCaller) {
 			if !seen[p.ID] && p.ID != db.ChatOperator && chatCanRead(p.ID, c) {
 				out = append(out, chatMemberJSON{chatParticipant: p, Online: chatOnline(p.ID)})
 			}
+		}
+	}
+	if r.URL.Query().Get("state") == "1" {
+		if ok, err := addChatMemberStates(w, r, by, out); err != nil {
+			writeChatError(w, err)
+			return
+		} else if !ok {
+			return
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"channel": chatChannelView(c, by), "members": out})

@@ -284,7 +284,7 @@ func inboxReadCmd() *cobra.Command {
 			return nil
 		},
 		RunFunc: func(p *inboxReadParams, _ *cobra.Command, _ []string) {
-			os.Exit(runInboxRead(p, cliStdout, cliStderr))
+			chatExit(runInboxRead(p, cliStdout, cliStderr))
 		},
 	}.ToCobra()
 }

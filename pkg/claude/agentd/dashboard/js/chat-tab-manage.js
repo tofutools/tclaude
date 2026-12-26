@@ -10,6 +10,7 @@ import { useMembers } from './chat-tab-members.js';
 import { canWrite, isDirect } from './chat-tab-model.js';
 import { groupMembers } from './message-access-dialog-model.js';
 import { RowMenu } from './row-menu.js';
+import { SpawnIcon } from './spawn-icon.js';
 import { shellConfirmDiscard } from './shell-state.js';
 import { Dialog } from './ui-dialog.js';
 import { Button, Check, Input } from './ui-components.js';
@@ -23,9 +24,10 @@ export function allowedIn(channel, snapshot) {
   const open = !channel.read_only;
   const topic = channel.kind === 'topic';
   const group = (snapshot?.groups || []).find((entry) => entry.name === channel.group);
+  const alive = !!group && !group.archived && !channel.group_deleted;
   return {
-    edit: open, rename: open && topic, invite: open, archive: open && topic, leave: canWrite(channel),
-    reopen: topic && !!channel.archived_at && !!group && !group.archived && !channel.group_deleted,
+    edit: open, rename: open && topic, invite: open, spawn: open && alive, archive: open && topic, leave: canWrite(channel),
+    reopen: topic && !!channel.archived_at && alive,
   };
 }
 
@@ -38,6 +40,7 @@ export function channelItems({ channel, snapshot, actions, onManage }) {
   return [
     can.edit && { key: 'edit', label: editLabel(can), run: () => onManage('edit') },
     can.invite && { key: 'invite', label: 'Invite agents…', run: () => onManage('invite') },
+    can.spawn && actions.spawn && { key: 'spawn', label: html`<${SpawnIcon} /> Spawn agent…`, run: () => actions.spawn(channel) },
     can.archive && { key: 'archive', label: 'Archive the channel', run: () => actions.archive(channel) },
     can.reopen && { key: 'reopen', label: 'Open it again', run: () => actions.reopen(channel) },
     can.leave && { key: 'leave', label: 'Leave', run: () => actions.leave(channel) },
@@ -45,9 +48,7 @@ export function channelItems({ channel, snapshot, actions, onManage }) {
 }
 
 // ChannelMenu is the ⋯ at the top of a channel.
-export function ChannelMenu(props) {
-  return html`<${RowMenu} keepSlot=${true} buttonClass="chat-more" label=${props.channel.name} title="More about this channel" items=${channelItems(props)} />`;
-}
+export const ChannelMenu = ({ channel, ...rest }) => html`<${RowMenu} keepSlot=${true} buttonClass="chat-more" label=${channel.name} title="More about this channel" items=${channelItems({ channel, ...rest })} />`;
 
 // useForm is a form's one request: submit runs it, and says in error why it failed.
 function useForm(run, onDone) {
