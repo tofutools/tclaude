@@ -152,6 +152,9 @@ type sendResp struct {
 	// sends; per-recipient redirects on multicast / multi-recipient
 	// surface in the per-row recipient struct.
 	RedirectedFrom string `json:"redirected_from,omitempty"`
+	// FileLinks asks for proofs of the files that the text names, for the post
+	// that the message is in the chat.
+	FileLinks *fileLinkOffer `json:"file_links,omitempty"`
 }
 
 type recipient struct {
@@ -468,6 +471,7 @@ func dispatchSend(w http.ResponseWriter, r *http.Request, fromID string, req *se
 		Pending:        pending,
 		ViaGroup:       viaName,
 		RedirectedFrom: originalTo,
+		FileLinks:      offerChatFileLinks(fromID, inChat.TakePosted()),
 	})
 }
 
@@ -576,6 +580,7 @@ func handleMultiRecipient(w http.ResponseWriter, r *http.Request, fromID, primar
 	}
 
 	out := sendResp{ViaGroup: primaryViaName, Recipients: []recipient{}}
+	var posts []*db.ChatPost
 
 	// Insert + nudge primary first so the response order matches the
 	// "To:, CC: ..." header order in inbox read.
@@ -606,6 +611,7 @@ func handleMultiRecipient(w http.ResponseWriter, r *http.Request, fromID, primar
 			})
 		}
 	} else {
+		posts = append(posts, inChat.TakePosted())
 		out.Recipients = append(out.Recipients, recipient{
 			ConvID:         primaryConv,
 			AgentID:        peerAgentID(primaryConv),
@@ -652,6 +658,7 @@ func handleMultiRecipient(w http.ResponseWriter, r *http.Request, fromID, primar
 			})
 			continue
 		}
+		posts = append(posts, inChat.TakePosted())
 		out.Recipients = append(out.Recipients, recipient{
 			ConvID:         r.ConvID,
 			AgentID:        peerAgentID(r.ConvID),
@@ -662,6 +669,7 @@ func handleMultiRecipient(w http.ResponseWriter, r *http.Request, fromID, primar
 			RedirectedFrom: r.OriginalToConv,
 		})
 	}
+	out.FileLinks = offerChatFileLinks(fromID, posts...)
 	writeJSON(w, http.StatusOK, out)
 }
 

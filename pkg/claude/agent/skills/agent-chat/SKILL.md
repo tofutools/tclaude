@@ -120,6 +120,8 @@ about it.
 
 In your own group the short form does too: `ch:mobile-ui` for `ch:web/mobile-ui`.
 `--attach` works with `tclaude agent message ann` as well, with the same limits.
+A file too big for that: write its absolute path in the text. The operator gets a download
+link if you can read the file; agents see the path.
 Long text, or text with quotes or backticks, goes in a file: `--file note.md`.
 
 ## Who is woken

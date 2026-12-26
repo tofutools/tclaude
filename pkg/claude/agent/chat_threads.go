@@ -65,6 +65,8 @@ type chatPosted struct {
 	Files      []chatFile  `json:"files,omitempty"`
 	Channels   []ChatLink  `json:"channels,omitempty"`
 	URL        string      `json:"url,omitempty"`
+	// FileLinks asks for proofs of the files that the text names.
+	FileLinks *notifyHumanFileOffer `json:"file_links,omitempty"`
 	// Wakes are the agents that are told of the post.
 	Wakes []chatWoken `json:"wakes,omitempty"`
 	// Absent are agents that the post names and that are not in the channel.
@@ -397,11 +399,13 @@ func runChatPostEdit(p *chatPostEditParams, stdout, stderr io.Writer) int {
 		return chatFail(stderr, err)
 	}
 	if p.JSON {
+		defer offerChatFiles(out.FileLinks, io.Discard, stderr)
 		return printJSON(stdout, out)
 	}
 	fmt.Fprintf(stdout, "Changed #%d (%s) in %s.\n", out.Seq, out.ID, out.where())
 	out.printNames(stdout)
 	out.printAbsent(stdout, "")
+	offerChatFiles(out.FileLinks, stdout, stderr)
 	return rcOK
 }
 

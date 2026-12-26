@@ -206,7 +206,7 @@ func chatSearchPosts(ctx context.Context, r *http.Request, by chatCaller, q url.
 			}
 			channels[post.ChannelID] = view(c)
 		}
-		post.Body = ""
+		post.Body, post.FileLinks = "", nil
 		out.Hits = append(out.Hits, chatHitJSON{Post: post, Channel: channels[post.ChannelID], Piece: hits[i].Piece})
 	}
 	out.More = more

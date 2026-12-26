@@ -45,6 +45,14 @@ type AgentMessageChat struct {
 	Posted *ChatPost
 }
 
+// TakePosted returns the post of the last message that was stored with it, nil for none.
+func (c *AgentMessageChat) TakePosted() (p *ChatPost) {
+	if c != nil {
+		p, c.Posted = c.Posted, nil
+	}
+	return p
+}
+
 // ErrChatAgentAway is returned for a direct message to an agent that has left for
 // another machine.
 var ErrChatAgentAway = errors.New("the agent is away on another machine, which the chat does not reach yet; `tclaude agent message` does")

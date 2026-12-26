@@ -136,7 +136,7 @@ func handleChatPost(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		return
 	}
 	if sent, ok := sendChatPost(w, r, by, body, files); ok {
-		writeChatPosted(w, by, sent.channel, sent.post, sent.unresolved, sent.answer())
+		writeChatPosted(w, by, sent.channel, sent.post, sent.unresolved, sent.answer(by))
 	}
 }
 
@@ -150,10 +150,15 @@ type chatSent struct {
 }
 
 // answer is what the sender learns beside the post.
-func (s chatSent) answer() map[string]any {
+func (s chatSent) answer(by chatCaller) map[string]any {
 	out := map[string]any{"created": s.created, "wakes": chatWakeViews(s.wakes)}
 	if len(s.absent) > 0 {
 		out["absent"] = s.absent
+	}
+	if s.created {
+		if offer := offerChatFileLinks(by.Conv, s.post); offer != nil {
+			out["file_links"] = offer
+		}
 	}
 	return out
 }
@@ -397,7 +402,7 @@ func answerChatMessage(w http.ResponseWriter, r *http.Request, conv string, mess
 	by := chatCaller{Conv: conv, ID: agentID}
 	body.Thread = p.Thread()
 	if sent, ok := sendChatPost(w, r, by, body, files); ok {
-		answer := sent.answer()
+		answer := sent.answer(by)
 		answer["chat"] = true
 		writeChatPosted(w, by, sent.channel, sent.post, sent.unresolved, answer)
 	}
@@ -516,6 +521,9 @@ func handleChatPostEdit(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	if p, err = db.EditChatPost(p.ID, body.Body, ids, names, links...); err != nil {
 		writeChatError(w, err)
 		return
+	}
+	if offer := offerChatFileLinks(by.Conv, p); offer != nil {
+		out["file_links"] = offer
 	}
 	writeChatPosted(w, by, c, p, naming.unresolved, out)
 }

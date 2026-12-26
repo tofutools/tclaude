@@ -260,6 +260,8 @@ func runMessageChat(p *messageParams, body string, stdout, stderr io.Writer) (rc
 		return chatFail(stderr, err), true
 	}
 	if p.JSON {
+		// After the answer, as it reads files.
+		defer offerChatFiles(post.FileLinks, io.Discard, stderr)
 		if p.Absent != "" && len(post.Absent) > 0 {
 			var err error
 			if raw, err = withChatAbsent(raw, p.Absent, post.tellAbsent(p.Absent, body, io.Discard, stderr)); err != nil {
@@ -286,6 +288,7 @@ func runMessageChat(p *messageParams, body string, stdout, stderr io.Writer) (rc
 		post.tellAbsent(p.Absent, body, stdout, stderr)
 	}
 	post.printOffline(stdout)
+	offerChatFiles(post.FileLinks, stdout, stderr)
 	post.printLink(stdout)
 	return rcOK, true
 }

@@ -99,6 +99,7 @@ var pathColumns = map[string]columnRule{
 	"chat_channels.descr":                        keep,
 	"chat_posts.body":                            keep,
 	"chat_posts.choices":                         keep,
+	"chat_posts.file_links":                      rewriteJSON,
 	"chat_posts.pick":                            keep,
 	"conv_index.first_prompt":                    keep,
 	"conv_index.summary":                         keep,

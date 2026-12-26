@@ -84,6 +84,8 @@ func runReplyDaemon(id int64, subject, body string, attach []string, stdout, std
 		Queued   bool   `json:"queued"`
 		Pending  int    `json:"pending"`
 		ViaGroup string `json:"via_group"`
+
+		FileLinks *notifyHumanFileOffer `json:"file_links"`
 	}
 	payload := map[string]any{
 		"subject": subject,
@@ -107,6 +109,7 @@ func runReplyDaemon(id int64, subject, body string, attach []string, stdout, std
 		post.printNames(stdout)
 		post.printAbsent(stdout, "")
 		post.printOffline(stdout)
+		offerChatFiles(post.FileLinks, stdout, stderr)
 		post.printLink(stdout)
 		return rcOK
 	}
@@ -123,5 +126,6 @@ func runReplyDaemon(id int64, subject, body string, attach []string, stdout, std
 		via = fmt.Sprintf("via group %q", resp.ViaGroup)
 	}
 	fmt.Fprintf(stdout, "Sent reply #%d %s (%s)\n", resp.ID, via, state)
+	offerChatFiles(resp.FileLinks, stdout, stderr)
 	return rcOK
 }

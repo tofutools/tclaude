@@ -133,6 +133,8 @@ type ChatPost struct {
 	// an answer; nil for none.
 	Choices *ChatChoices
 	Pick    *ChatPick
+	// FileLinks are the files on this machine that Body names and that its author can read.
+	FileLinks []HumanFileLink
 	// sent is NewChatPost.sent of a post with a key.
 	sent string
 	// Version is the channel's version at the post's last change.
@@ -628,7 +630,7 @@ func EditChatPost(id, body string, mentions []string, names map[string]string, l
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(`UPDATE chat_posts SET body = ?, edited_at = ?, version = ? WHERE id = ?`, body, dbTime(now), version, id); err != nil {
+		if _, err := tx.Exec(`UPDATE chat_posts SET body = ?, file_links = '', edited_at = ?, version = ? WHERE id = ?`, body, dbTime(now), version, id); err != nil {
 			return err
 		}
 		if p.Asks != "" {
@@ -677,7 +679,7 @@ func DeleteChatPost(id, by string) (*ChatPost, error) {
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(`UPDATE chat_posts SET body = '', title = '', choices = '', pick = '', deleted_at = ?, version = ? WHERE id = ?`, dbTime(now), version, id); err != nil {
+		if _, err := tx.Exec(`UPDATE chat_posts SET body = '', file_links = '', title = '', choices = '', pick = '', deleted_at = ?, version = ? WHERE id = ?`, dbTime(now), version, id); err != nil {
 			return err
 		}
 		if err := forgetChatWakesTx(tx, id); err != nil {
@@ -790,14 +792,14 @@ func chatGroupDeletedTx(tx *sql.Tx, groupID int64, name string) error {
 	return err
 }
 
-const chatPostSelect = `SELECT p.id, p.channel_id, p.seq, COALESCE(p.root_id, ''), p.author, p.author_name, p.body, p.title, p.mail, p.source, p.asks, p.choices, p.pick, p.sent,
+const chatPostSelect = `SELECT p.id, p.channel_id, p.seq, COALESCE(p.root_id, ''), p.author, p.author_name, p.body, p.title, p.mail, p.source, p.asks, p.choices, p.pick, p.file_links, p.sent,
 	p.version, p.created_at, p.edited_at, p.deleted_at FROM chat_posts p`
 
 func scanChatPost(s rowScanner) (*ChatPost, error) {
 	var p ChatPost
-	var mail, choices, pick string
+	var mail, choices, pick, fileLinks string
 	var created, edited, deleted dbTimestamp
-	if err := s.Scan(&p.ID, &p.ChannelID, &p.Seq, &p.RootID, &p.Author, &p.AuthorName, &p.Body, &p.Title, &mail, &p.Source, &p.Asks, &choices, &pick, &p.sent,
+	if err := s.Scan(&p.ID, &p.ChannelID, &p.Seq, &p.RootID, &p.Author, &p.AuthorName, &p.Body, &p.Title, &mail, &p.Source, &p.Asks, &choices, &pick, &fileLinks, &p.sent,
 		&p.Version, &created, &edited, &deleted); err != nil {
 		return nil, err
 	}
@@ -817,6 +819,11 @@ func scanChatPost(s rowScanner) (*ChatPost, error) {
 			return nil, err
 		}
 		p.Pick.Words = p.Pick.WordsOf(p.Body)
+	}
+	if fileLinks != "" {
+		if err := json.Unmarshal([]byte(fileLinks), &p.FileLinks); err != nil {
+			return nil, err
+		}
 	}
 	return &p, nil
 }
