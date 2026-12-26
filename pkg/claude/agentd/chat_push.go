@@ -1,0 +1,120 @@
+package agentd
+
+import (
+	"log/slog"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/tofutools/tclaude/pkg/claude/common/config"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/notify"
+)
+
+// A post that is meant for the operator goes to their devices (push.go): a direct
+// message, one that names them, or one that asks them. It waits a moment first: a
+// page that shows it marks it read meanwhile, and what is read is not pushed.
+
+// chatPushDelay is longer than an open page takes to show a post and say so, also
+// when it has no live connection and asks every two seconds.
+const chatPushDelay = 5 * time.Second
+
+type chatPush struct {
+	post string
+	due  time.Time
+}
+
+// chatPushQueue holds the posts that wait. It is not stored: what a restart
+// loses still has its mark in the chat.
+type chatPushQueue struct {
+	mu    sync.Mutex
+	posts []chatPush
+}
+
+var chatPushes chatPushQueue
+
+// add takes every new post; whom it is meant for is looked at when it is due.
+func (q *chatPushQueue) add(p *db.ChatPost) {
+	if p.Author == db.ChatOperator {
+		return
+	}
+	if cfg, err := config.Load(); err != nil || !cfg.Notifications.PushWanted(config.PushChatPosts) {
+		return
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.posts = append(q.posts, chatPush{post: p.ID, due: pushClock().Add(chatPushDelay)})
+}
+
+// take returns the posts that are due, oldest first.
+func (q *chatPushQueue) take(now time.Time) []string {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	var due []string
+	var rest []chatPush
+	for _, p := range q.posts {
+		if p.due.After(now) {
+			rest = append(rest, p)
+		} else {
+			due = append(due, p.post)
+		}
+	}
+	q.posts = rest
+	return due
+}
+
+// release queues a push for every due post that the operator has not seen.
+func (q *chatPushQueue) release(now time.Time) {
+	for _, id := range q.take(now) {
+		if err := pushChatPost(id); err != nil {
+			slog.Warn("push: a post of the chat", "post", id, "err", err)
+		}
+	}
+}
+
+func pushChatPost(id string) error {
+	if cfg, err := config.Load(); err != nil || !cfg.ChatEnabled() {
+		return err
+	}
+	p, err := db.GetChatPost(id)
+	if err != nil {
+		return err
+	}
+	if wants, err := db.ChatPostWaitsUnseen(db.ChatOperator, p); err != nil || !wants {
+		return err
+	}
+	conv, err := db.CurrentConvForAgent(p.Author)
+	if err != nil {
+		return err
+	}
+	if !notify.AllowedForConv(conv) {
+		return nil // the operator muted the agent, or its group
+	}
+	c, err := db.GetChatChannel(p.ChannelID)
+	if err != nil {
+		return err
+	}
+	who := strings.TrimSpace(p.AuthorName)
+	if who == "" {
+		who = chatParticipantName(p.Author)
+	}
+	what, place, link := " named you", "# "+c.Name, "/chat/"+c.ID
+	switch {
+	case p.Asks == db.ChatOperator:
+		what = " asks you"
+	case c.Kind == db.ChatDirect:
+		what = " wrote to you"
+	}
+	switch c.Kind {
+	case db.ChatDirect:
+		place = "direct message"
+	case db.ChatMain:
+		place = "# " + c.GroupName
+	}
+	// A question opens where it is answered, an answer where it was given.
+	if p.Asks == db.ChatOperator || p.RootID != "" {
+		link += "/" + p.Thread()
+	}
+	notify.SendChatPost(c.ID, who+what, place, link)
+	return nil
+}

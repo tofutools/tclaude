@@ -230,7 +230,8 @@ runs.
 
 Push notifications reach a device with the app closed or the phone locked:
 an agent asking for access, a question waiting for your answer, an agent
-waiting for a permission or asking you something. Open the settings from
+waiting for a permission or asking you something, a [chat](chat.md) post
+meant for you. Open the settings from
 **More › Phone push** on a phone, or **🔔 › Phone push…** on the desktop.
 There you have:
 
@@ -238,7 +239,7 @@ There you have:
   it on asks the browser for permission first.
 - **Send test**: send a test push to this device.
 - **Push me when…**: one switch per category. The defaults cover an agent
-  stuck waiting on you; the rest is off. See
+  stuck waiting on you and the chat posts meant for you; the rest is off. See
   [Notifications](notifications.md#push-to-your-phone-web-push).
 - **Content-free**: pushes say only "tclaude needs you", and the app shows
   what it is once opened.

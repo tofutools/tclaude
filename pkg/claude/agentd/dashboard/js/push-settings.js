@@ -17,6 +17,7 @@ const html = htm.bind(h);
 export const PUSH_CATEGORY_LABELS = Object.freeze({
   access_requests: 'an agent asks for access',
   operator_questions: 'a question waits for my answer',
+  chat_posts: 'a chat post is for me: a direct message, @operator or a question',
   awaiting_permission: 'an agent waits for a permission',
   awaiting_input: 'an agent asks me something',
   human_messages: 'an agent sends any other message',

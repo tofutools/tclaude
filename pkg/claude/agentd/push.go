@@ -159,6 +159,7 @@ func (s *pushSender) drain(ctx context.Context) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := pushClock()
+	chatPushes.release(now)
 	jobs, err := db.DuePushJobs(now, pushBatch)
 	if err != nil {
 		slog.Warn("push: reading the outbox", "err", err)
@@ -285,7 +286,12 @@ func pushState(cfg *config.Config) (map[string]any, error) {
 		n = cfg.Notifications
 	}
 	cats := make(map[string]bool, len(config.PushCategories))
+	order := []string{}
 	for _, c := range config.PushCategories {
+		if c == config.PushChatPosts && !cfg.ChatEnabled() {
+			continue
+		}
+		order = append(order, c)
 		cats[c] = n.PushCategoryOn(c)
 	}
 	devices, err := db.ListPushSubscriptions()
@@ -295,7 +301,7 @@ func pushState(cfg *config.Config) (map[string]any, error) {
 	out := map[string]any{
 		"enabled":        n != nil && n.Enabled,
 		"categories":     cats,
-		"category_order": config.PushCategories,
+		"category_order": order,
 		"content_free":   n.PushContentFree(),
 		"devices":        devices,
 	}

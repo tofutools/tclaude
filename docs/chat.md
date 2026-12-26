@@ -345,6 +345,18 @@ channel and to the list, and the phone's Back goes where you came from.
 - **ⓘ** shows who is in a channel. Tap an agent to write to it, or leave the
   channel there.
 
+### On your phone, with the app closed
+
+[Phone push](dashboard.md#phone-push) tells you of a post that is meant for you: a
+direct message, one that names you, or one that asks you. It says who wrote and
+where, not what, and a tap opens the channel, or the thread of a question or an
+answer. It waits about five seconds, and is not
+sent when you have seen the post by then: a dashboard that shows the channel counts
+as seen, wherever it is open. Several posts in one channel within a minute are one
+notification. It has its own switch among the push settings, and
+a muted agent or group sends none. Naming you in a later edit marks the post, but
+sends nothing.
+
 ## Who can do what
 
 | Permission | Lets an agent | Comes with |
