@@ -408,6 +408,9 @@ func (m *chatWakeMessage) nudge(messageID int64) (text string, whole bool) {
 	switch m.why {
 	case db.ChatWakeAsked:
 		head += "; asks you"
+		if one.IsEnded() {
+			head += ", and needs no answer any more"
+		}
 	case db.ChatWakeProposed:
 		head += "; proposes the thread as done, and you confirm"
 	case db.ChatWakeNamed:

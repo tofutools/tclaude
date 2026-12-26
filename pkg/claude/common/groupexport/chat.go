@@ -54,6 +54,7 @@ type ChatPost struct {
 	Asks     string          `json:"asks,omitempty"`
 	Choices  json.RawMessage `json:"choices,omitempty"`
 	Pick     json.RawMessage `json:"pick,omitempty"`
+	Ended    *ChatEnded      `json:"ended,omitempty"`
 	Mentions []ChatMention   `json:"mentions,omitempty"`
 	// Links are the channels that the text names, only those that are in the file.
 	Links []ChatLink `json:"links,omitempty"`
@@ -128,4 +129,11 @@ func Count(n int, noun string) string {
 		noun += "s"
 	}
 	return fmt.Sprintf("%d %s", n, noun)
+}
+
+// ChatEnded says that a question was ended without an answer.
+type ChatEnded struct {
+	By  string `json:"by"`
+	Why string `json:"why,omitempty"`
+	At  string `json:"at,omitempty"`
 }

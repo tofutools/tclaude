@@ -103,3 +103,20 @@ test('what is left of a batch is sent as the page is left in the middle of it', 
   confirms.flush();
   assert.deepEqual(sent, ['a', 'a!', 'b!', 'c!']);
 });
+
+test('a tick goes when the thread gets an answer after it, and nothing else is confirmed instead', async (t) => {
+  const { harness, waiting, sent, elapse, mounted, root, all, press, tick } = await setup(t);
+  const [a, b, c] = ['a', 'b', 'c'].map(row).map((one) => ({ ...one, last_seq: 7, proposal: { ...one.proposal, seq: 7 } }));
+  await harness.act(() => { waiting.value = { ...waiting.value, confirm: [a, b, c] }; });
+  await tick('a');
+  assert.equal(all().textContent, '✓ Confirm 1');
+  const now = { ...a, last_seq: 9, version: 99 };
+  await harness.act(() => { waiting.value = { ...waiting.value, confirm: [now, b, c] }; });
+  assert.equal(all(), null);
+  assert.match(root.querySelector('.chat-confirms').textContent, /1 changed since you ticked it/);
+  await tick('a');
+  await press('.chat-confirm-all');
+  await elapse();
+  assert.deepEqual(sent.map(([thread, seen]) => [thread, seen]), [['a', 99]]);
+  await mounted.unmount();
+});
