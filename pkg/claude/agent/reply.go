@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"strconv"
 	"strings"
@@ -12,7 +11,6 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 	"github.com/tofutools/tclaude/pkg/common"
-	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
 type replyParams struct {
@@ -22,7 +20,7 @@ type replyParams struct {
 	Subject string   `long:"subject" short:"s" optional:"true" help:"Override the auto-generated 'Re: …' subject"`
 	Stdin   bool     `long:"stdin" help:"Read body from stdin"`
 	File    string   `long:"file" short:"f" optional:"true" help:"Read body from a file ('-' reads stdin). Sidesteps shell quoting — best for long, multi-line, or backtick-containing bodies (the shell eats backticks from an inline body)."`
-	Attach  []string `long:"attach" collection:"array" short:"a" optional:"true" help:"Attach a file you can read (repeatable, 4 files and 512 KiB at most; images, text, data and PDF). Not on a reply to a remote message."`
+	Attach  []string `long:"attach" collection:"array" short:"a" optional:"true" help:"Attach a file you can read (repeatable, 20 files of any type and 256 MiB at most together). Not on a reply to a remote message."`
 }
 
 func replyCmd() *cobra.Command {
@@ -73,34 +71,30 @@ func runReply(p *replyParams, stdout, stderr io.Writer, stdin io.Reader) int {
 		return rcInvalidArg
 	}
 
-	atts, err := ReadAttachments(p.Attach)
-	if err != nil {
-		fmt.Fprintf(stderr, "Error: %v\n", err)
-		return rcInvalidArg
-	}
-
 	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
 		return rc
 	}
-	return runReplyDaemon(id, p.Subject, body, atts, stdout, stderr)
+	return runReplyDaemon(id, p.Subject, body, p.Attach, stdout, stderr)
 }
 
-func runReplyDaemon(id int64, subject, body string, atts []proto.AttachmentPayload, stdout, stderr io.Writer) int {
+func runReplyDaemon(id int64, subject, body string, attach []string, stdout, stderr io.Writer) int {
 	var raw json.RawMessage
 	var resp struct {
 		ID       int64  `json:"id"`
 		Queued   bool   `json:"queued"`
 		Pending  int    `json:"pending"`
 		ViaGroup string `json:"via_group"`
+
+		FileLinks *notifyHumanFileOffer `json:"file_links"`
 	}
 	payload := map[string]any{
 		"subject": subject,
 		"body":    body,
 	}
-	if len(atts) > 0 {
-		payload["attachments"] = atts
+	rc, err := sendMessageWithFiles(fmt.Sprintf("/v1/messages/%d/reply", id), payload, attach, nil, &raw, stderr)
+	if rc != rcOK {
+		return rc
 	}
-	err := DaemonRequest(http.MethodPost, fmt.Sprintf("/v1/messages/%d/reply", id), payload, &raw, DaemonOpts{})
 	if err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
@@ -115,6 +109,7 @@ func runReplyDaemon(id int64, subject, body string, atts []proto.AttachmentPaylo
 		post.printNames(stdout)
 		post.printAbsent(stdout, "")
 		post.printOffline(stdout)
+		offerChatFiles(post.FileLinks, stdout, stderr)
 		post.printLink(stdout)
 		return rcOK
 	}
@@ -131,5 +126,6 @@ func runReplyDaemon(id int64, subject, body string, atts []proto.AttachmentPaylo
 		via = fmt.Sprintf("via group %q", resp.ViaGroup)
 	}
 	fmt.Fprintf(stdout, "Sent reply #%d %s (%s)\n", resp.ID, via, state)
+	offerChatFiles(resp.FileLinks, stdout, stderr)
 	return rcOK
 }

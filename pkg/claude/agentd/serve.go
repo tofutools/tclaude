@@ -1509,6 +1509,7 @@ func buildMux() http.Handler {
 	mux.HandleFunc("/v1/peers", handlePeers)
 	registerFederationRoutes(mux)
 	mux.HandleFunc("/v1/messages", handleMessages)
+	mux.HandleFunc("/v1/message-files", handleMessageFiles)
 	mux.HandleFunc("/v1/messages/", handleMessageByIDOrReply)
 	mux.HandleFunc("/v1/inbox", handleInbox)
 	mux.HandleFunc("/v1/inbox/status", handleInboxStatus)

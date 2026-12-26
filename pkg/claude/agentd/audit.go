@@ -60,12 +60,15 @@ type auditCtx struct {
 // middleware after a command succeeds. It deliberately cannot carry request
 // request bodies.
 type auditResult struct {
-	targetConv        string
-	targetLabel       string
-	groupName         string
-	eventID           string
-	detail            string
-	spawnResolved     any
+	targetConv    string
+	targetLabel   string
+	groupName     string
+	eventID       string
+	detail        string
+	spawnResolved any
+	// requestBody is the message at the head of a request with files, which is not read
+	// before its handler.
+	requestBody       []byte
 	responseBody      []byte
 	responseTruncated bool
 	// permScope records the grant scope that authorized this command, when
@@ -87,6 +90,13 @@ func setAuditTargetLabel(r *http.Request, label string) {
 func setAuditGroup(r *http.Request, group string) {
 	if result, ok := r.Context().Value(auditResultContextKey{}).(*auditResult); ok {
 		result.groupName = auditClip(group, 120)
+	}
+}
+
+// setAuditBody gives the describer the JSON of a request that has files behind it.
+func setAuditBody(r *http.Request, body []byte) {
+	if result, ok := r.Context().Value(auditResultContextKey{}).(*auditResult); ok {
+		result.requestBody = body
 	}
 }
 
@@ -203,6 +213,7 @@ var auditRoutes = []auditRoute{
 	// prune; the two /api/mailbox/* routes are the dashboard's operator-side
 	// delete (a list of ids) and wipe (whole mailboxes by conv-id).
 	{method: http.MethodDelete, segs: []string{"messages", "{id}"}, verb: "message.delete", describe: describeMessageDelete},
+	{method: http.MethodDelete, segs: []string{"message-files"}, verb: "message-files.delete", pathOnly: true},
 	{method: http.MethodPost, segs: []string{"inbox", "prune"}, verb: "inbox.prune", describe: describeInboxPrune},
 	{method: http.MethodPost, segs: []string{"mailbox", "delete"}, verb: "message.delete", describe: describeMailboxDelete},
 	{method: http.MethodPost, segs: []string{"mailbox", "wipe"}, verb: "mailbox.wipe", describe: describeMailboxWipe},
@@ -637,6 +648,9 @@ func auditRequests(h http.Handler) http.Handler {
 			if captureResponse {
 				result.responseBody = append([]byte(nil), responseBody.Bytes()...)
 				result.responseTruncated = rec.captureTrunc
+			}
+			if result.requestBody != nil {
+				body = result.requestBody
 			}
 			recordAuditRow(r, route, vars, body, result, rec.code, source)
 		}

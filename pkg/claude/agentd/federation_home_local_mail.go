@@ -2,8 +2,10 @@ package agentd
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"strconv"
 	"time"
@@ -13,40 +15,91 @@ import (
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
+// awayFilesError: files that cannot follow an agent to the machine that it is on.
+type awayFilesError struct{ error }
+
+func (e *awayFilesError) Unwrap() error { return e.error }
+
+func writeMailError(w http.ResponseWriter, err error) {
+	var files *awayFilesError
+	if errors.As(err, &files) {
+		writeError(w, http.StatusBadRequest, "invalid_arg", "the agent is on another machine now: "+err.Error())
+		return
+	}
+	writeError(w, http.StatusInternalServerError, "io", err.Error())
+}
+
+// awayFromHome is where an agent of this node is that went to another machine, nil for one
+// that is here.
+func awayFromHome(conv string) (id string, p *db.AgentFederationPresence, err error) {
+	if id, err = db.AgentIDForConv(conv); err != nil {
+		return id, nil, err
+	}
+	p, err = db.GetAgentFederationPresence(id)
+	if err != nil || p == nil || p.State != "away" || p.HomeInstance != arrivalNode() || !p.Transfer.Mail {
+		return id, nil, err
+	}
+	return id, p, nil
+}
+
+// awayFiles reads files that go to an agent on another machine, which takes only small ones.
+func awayFiles(attachments []db.AgentMessageAttachment) ([]proto.AttachmentPayload, error) {
+	var atts []proto.AttachmentPayload
+	for _, a := range attachments {
+		f, err := os.Open(a.StoragePath)
+		if err != nil {
+			return nil, err
+		}
+		raw, err := io.ReadAll(io.LimitReader(f, proto.MaxAttachmentBytes+1))
+		_ = f.Close()
+		if err != nil {
+			return nil, err
+		}
+		atts = append(atts, proto.AttachmentPayload{Name: a.Filename, Data: raw})
+	}
+	if err := validateFedAttachments(atts); err != nil {
+		return nil, &awayFilesError{err}
+	}
+	return atts, nil
+}
+
+// checkAwayFiles refuses files that one of several recipients cannot get, before any is sent
+// the message.
+func checkAwayFiles(files *chatPostFiles, convs []string) error {
+	if len(files.stored) == 0 {
+		return nil
+	}
+	for _, conv := range convs {
+		if _, p, err := awayFromHome(conv); err != nil {
+			return err
+		} else if p == nil {
+			continue
+		}
+		var attachments []db.AgentMessageAttachment
+		for _, f := range files.stored {
+			attachments = append(attachments, db.AgentMessageAttachment{Filename: f.Filename, StoragePath: f.StoragePath})
+		}
+		_, err := awayFiles(attachments)
+		return err
+	}
+	return nil
+}
+
 // Local sends have already passed their ordinary direct/group/operator gates.
 // Keep their outbox copy and custody atomic; never wake the departed pane.
 func queueLocalHomeMail(m *db.AgentMessage, attachments []db.AgentMessageAttachment, policy ...int64) (int64, int, bool, error) {
 	if m.PinGen {
 		return 0, 0, false, nil
 	}
-	id, e := db.AgentIDForConv(m.ToConv)
-	if e != nil {
+	id, p, e := awayFromHome(m.ToConv)
+	if e != nil || p == nil {
 		return 0, 0, false, e
-	}
-	p, e := db.GetAgentFederationPresence(id)
-	if e != nil {
-		return 0, 0, false, e
-	}
-	if p == nil || p.State != "away" || p.HomeInstance != arrivalNode() || !p.Transfer.Mail {
-		return 0, 0, false, nil
 	}
 	if len(m.Body) > proto.MaxMailBody || len(m.Subject) > fedMaxSubject {
 		return 0, 0, true, fmt.Errorf("away agent mail is limited to %d body bytes and %d subject bytes", proto.MaxMailBody, fedMaxSubject)
 	}
-	var atts []proto.AttachmentPayload
-	for _, a := range attachments {
-		f, e := os.Open(a.StoragePath)
-		if e != nil {
-			return 0, 0, true, e
-		}
-		raw, e := io.ReadAll(io.LimitReader(f, proto.MaxAttachmentBytes+1))
-		_ = f.Close()
-		if e != nil {
-			return 0, 0, true, e
-		}
-		atts = append(atts, proto.AttachmentPayload{Name: a.Filename, Data: raw})
-	}
-	if e = validateFedAttachments(atts); e != nil {
+	atts, e := awayFiles(attachments)
+	if e != nil {
 		return 0, 0, true, e
 	}
 	sender, _ := db.AgentIDForConv(m.FromConv)

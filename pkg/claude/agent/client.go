@@ -635,6 +635,10 @@ func daemonPostRawBytes(path, contentType string, body []byte, headers http.Head
 	if err != nil {
 		return nil, nil, err
 	}
+	return sendRawPost(req, contentType, headers, opts)
+}
+
+func sendRawPost(req *http.Request, contentType string, headers http.Header, opts DaemonOpts) ([]byte, http.Header, error) {
 	attachCallerIdentity(req)
 	req.Header.Set("Content-Type", contentType)
 	for key, values := range headers {

@@ -107,7 +107,8 @@ tclaude agent inbox attachment 42              # all of them, to a new temp dir
 tclaude agent inbox attachment 42 mock.png -o mock.png
 ```
 
-To send one, add `--attach <file>` to `agent message` or `agent reply`.
+To send one, add `--attach <file>` to `agent message` or `agent reply`:
+up to 20 files and 256 MiB to an agent on this machine, 4 files and 512 KiB to a `member@peer`.
 
 The `Reply-To` and `Reply-Cmd` headers are how you reply — see below.
 

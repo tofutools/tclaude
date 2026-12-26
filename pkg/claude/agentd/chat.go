@@ -158,6 +158,9 @@ type chatPostJSON struct {
 	// the id "channel" for everybody.
 	Mentions []chatParticipant                  `json:"mentions,omitempty"`
 	Files    []*dashboardHumanMessageAttachment `json:"files,omitempty"`
+	// FileLinks are for the operator: the files on this machine that Body names and that the
+	// author can read (docs/chat.md).
+	FileLinks []dashboardFileLink `json:"file_links,omitempty"`
 	// Channels are those it names with "#" that the reader can read.
 	Channels []agent.ChatLink `json:"channels,omitempty"`
 	// Choices are on a question that gives options, Pick on an answer that picks.
@@ -214,6 +217,9 @@ func chatPostViews(by chatCaller, posts []*db.ChatPost) ([]chatPostJSON, error) 
 		view.Title, view.Earlier, view.Cut = p.Title, p.Mail.Earlier, p.Mail.Cut
 		for _, id := range p.Mail.AlsoTo {
 			view.AlsoTo = append(view.AlsoTo, chatParticipant{ID: id, Name: chatParticipantName(id)})
+		}
+		if by.operator() {
+			view.FileLinks = fileLinkViews(p.Body, p.FileLinks, "/api/chat-posts/"+p.ID+"/file-links/")
 		}
 		if view.Choices, err = chatChoicesView(by, p); err != nil {
 			return nil, err

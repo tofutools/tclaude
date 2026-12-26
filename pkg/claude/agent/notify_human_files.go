@@ -14,6 +14,7 @@ import (
 // names by path. The daemon made it from the text alone; it says nothing about
 // the files.
 type notifyHumanFileOffer struct {
+	Post  string   `json:"post"` // the post in the chat, "" for a notification
 	Nonce string   `json:"nonce"`
 	Paths []string `json:"paths"`
 	Over  []string `json:"over"`
@@ -34,45 +35,9 @@ func offerNotifyHumanFiles(id int64, offer *notifyHumanFileOffer, stdout, stderr
 	if offer == nil {
 		return
 	}
-	nonce, err := base64.StdEncoding.DecodeString(offer.Nonce)
-	if err != nil {
+	proofs, unread, ok := proveFiles(id, offer, stderr)
+	if !ok {
 		return
-	}
-	type result struct {
-		path  string
-		proof filelink.Proof
-		err   error
-	}
-	results := make(chan result, len(offer.Paths))
-	go func() {
-		for _, path := range offer.Paths {
-			proof, err := filelink.Answer(nonce, path)
-			results <- result{path, proof, err}
-		}
-	}()
-	proofs := map[string]filelink.Proof{}
-	unread := map[string]bool{}
-	deadline := time.After(notifyHumanFileBudget)
-wait:
-	for range offer.Paths {
-		select {
-		case r := <-results:
-			if r.err == nil {
-				proofs[r.path] = r.proof
-			} else {
-				unread[r.path] = true
-			}
-		case <-deadline:
-			break wait
-		}
-	}
-	if len(proofs) > 0 {
-		err := DaemonRequest(http.MethodPost, "/v1/notify-human/file-proofs",
-			map[string]any{"id": id, "nonce": offer.Nonce, "proofs": proofs}, nil, DaemonOpts{})
-		if err != nil {
-			fmt.Fprintf(stderr, "Warning: the message was sent, but its file paths stay plain text: %v\n", err)
-			return
-		}
 	}
 	for _, path := range offer.Paths {
 		switch {
@@ -90,4 +55,64 @@ wait:
 	if len(proofs) > 0 {
 		fmt.Fprintln(stdout, "An offered path becomes a link in the dashboard only if tclaude finds the same file there. You are not told whether it did.")
 	}
+}
+
+// offerChatFiles does the same for a post, or a message that is one, in a line: agents name
+// files to each other all the time.
+func offerChatFiles(offer *notifyHumanFileOffer, stdout, stderr io.Writer) {
+	if offer == nil {
+		return
+	}
+	switch proofs, _, ok := proveFiles(0, offer, stderr); {
+	case !ok || len(proofs) == 0:
+	case len(proofs) == 1:
+		fmt.Fprintln(stdout, "The operator is offered a download link to the file that the text names.")
+	default:
+		fmt.Fprintf(stdout, "The operator is offered download links to %d files that the text names.\n", len(proofs))
+	}
+}
+
+// proveFiles reads the files and sends the proofs. unread are the paths that are no readable
+// file; ok is false when nothing came through.
+func proveFiles(id int64, offer *notifyHumanFileOffer, stderr io.Writer) (proofs map[string]filelink.Proof, unread map[string]bool, ok bool) {
+	nonce, err := base64.StdEncoding.DecodeString(offer.Nonce)
+	if err != nil {
+		return nil, nil, false
+	}
+	type result struct {
+		path  string
+		proof filelink.Proof
+		err   error
+	}
+	results := make(chan result, len(offer.Paths))
+	go func() {
+		for _, path := range offer.Paths {
+			proof, err := filelink.Answer(nonce, path)
+			results <- result{path, proof, err}
+		}
+	}()
+	proofs, unread = map[string]filelink.Proof{}, map[string]bool{}
+	deadline := time.After(notifyHumanFileBudget)
+wait:
+	for range offer.Paths {
+		select {
+		case r := <-results:
+			if r.err == nil {
+				proofs[r.path] = r.proof
+			} else {
+				unread[r.path] = true
+			}
+		case <-deadline:
+			break wait
+		}
+	}
+	if len(proofs) > 0 {
+		err := DaemonRequest(http.MethodPost, "/v1/notify-human/file-proofs",
+			map[string]any{"id": id, "post": offer.Post, "nonce": offer.Nonce, "proofs": proofs}, nil, DaemonOpts{})
+		if err != nil {
+			fmt.Fprintf(stderr, "Warning: the message was sent, but its file paths stay plain text: %v\n", err)
+			return nil, nil, false
+		}
+	}
+	return proofs, unread, true
 }

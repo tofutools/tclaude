@@ -806,7 +806,13 @@ func TestFederation_Attachments(t *testing.T) {
 	require.Len(t, mp.Attachments, 1)
 	require.Equal(t, "build.log", mp.Attachments[0].Name)
 
-	// Local recipients do not take attachments.
+	// Larger files, behind the message, stay on this machine.
+	upload := &chatFileFlow{chatFlow: &chatFlow{t: t, f: f}}
+	rec = upload.withFiles(alice, "/v1/messages", "message", map[string]any{"to": "bob-agent@bob", "body": "x"}, chatTestFile{"a.txt", "x"})
+	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+	require.Contains(t, rec.Body.String(), "512 KiB")
+
+	// Nobody writes to themselves.
 	rec = postMessage(t, f, alice, map[string]any{"to": alice, "body": "x",
 		"attachments": []proto.AttachmentPayload{{Name: "a.txt", Data: []byte("x")}}})
 	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())

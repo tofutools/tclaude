@@ -22,6 +22,14 @@ async function settle(harness) {
   for (let i = 0; i < 5; i += 1) await harness.act(() => Promise.resolve());
 }
 
+test('a post in the chat has file links too, and no other address is one', async (t) => {
+  const { harness, LinkifiedBody } = await load(t);
+  for (const [url, links] of [['/api/chat-posts/po_0a1b2c/file-links/3', 1], ['/api/chat-posts/../x/file-links/3', 0], ['https://example.com/api/chat-posts/po_0a/file-links/3', 0]]) {
+    const { container } = await harness.mount(harness.html`<${LinkifiedBody} text=${`See ${PATH}`} fileLinks=${[link({ url })]} />`);
+    assert.equal(container.querySelectorAll('a').length, links, url);
+  }
+});
+
 test('only the parts the daemon names are file links; the rest of the text stays', async (t) => {
   const { harness, LinkifiedBody } = await load(t);
   const text = `See ${PATH}, not /etc/passwd. More: https://example.com/x.`;

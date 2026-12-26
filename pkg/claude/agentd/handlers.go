@@ -34,7 +34,9 @@ func handleInfo(w http.ResponseWriter, r *http.Request) {
 		"idempotency":    "v1",
 		"processes":      true,
 		"triggers":       true,
-		"proxy":          gitProxyRoutesEnabled(r),
+		// Messages take files behind them, as posts in the chat do.
+		"message_files": true,
+		"proxy":         gitProxyRoutesEnabled(r),
 		// Whether this agentd opened the dashboard itself at startup.
 		"auto_launched_dashboard": dashboardAutoLaunched.Load(),
 	})

@@ -8,7 +8,6 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
-	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
 // Posting, threads, and changes to a post (docs/chat.md). A thread is
@@ -137,7 +136,7 @@ func handleChatPost(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		return
 	}
 	if sent, ok := sendChatPost(w, r, by, body, files); ok {
-		writeChatPosted(w, by, sent.channel, sent.post, sent.unresolved, sent.answer())
+		writeChatPosted(w, by, sent.channel, sent.post, sent.unresolved, sent.answer(by))
 	}
 }
 
@@ -151,10 +150,15 @@ type chatSent struct {
 }
 
 // answer is what the sender learns beside the post.
-func (s chatSent) answer() map[string]any {
+func (s chatSent) answer(by chatCaller) map[string]any {
 	out := map[string]any{"created": s.created, "wakes": chatWakeViews(s.wakes)}
 	if len(s.absent) > 0 {
 		out["absent"] = s.absent
+	}
+	if s.created {
+		if offer := offerChatFileLinks(by.Conv, s.post); offer != nil {
+			out["file_links"] = offer
+		}
 	}
 	return out
 }
@@ -383,7 +387,7 @@ func chatAnswerable(messageID int64) bool {
 // answerChatMessage is a reply to a message that is a post in the chat and has
 // no agent to answer in the mailbox: it goes into the post's thread. It reports
 // whether the message is one.
-func answerChatMessage(w http.ResponseWriter, r *http.Request, conv string, messageID int64, body chatPostBody, atts []proto.AttachmentPayload) bool {
+func answerChatMessage(w http.ResponseWriter, r *http.Request, conv string, messageID int64, body chatPostBody, files *chatPostFiles) bool {
 	if cfg, _ := config.Load(); !cfg.ChatEnabled() {
 		return false
 	}
@@ -397,10 +401,8 @@ func answerChatMessage(w http.ResponseWriter, r *http.Request, conv string, mess
 	}
 	by := chatCaller{Conv: conv, ID: agentID}
 	body.Thread = p.Thread()
-	files := &chatPostFiles{payload: atts}
-	defer files.finish()
 	if sent, ok := sendChatPost(w, r, by, body, files); ok {
-		answer := sent.answer()
+		answer := sent.answer(by)
 		answer["chat"] = true
 		writeChatPosted(w, by, sent.channel, sent.post, sent.unresolved, answer)
 	}
@@ -519,6 +521,9 @@ func handleChatPostEdit(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	if p, err = db.EditChatPost(p.ID, body.Body, ids, names, links...); err != nil {
 		writeChatError(w, err)
 		return
+	}
+	if offer := offerChatFileLinks(by.Conv, p); offer != nil {
+		out["file_links"] = offer
 	}
 	writeChatPosted(w, by, c, p, naming.unresolved, out)
 }

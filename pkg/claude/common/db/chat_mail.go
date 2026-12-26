@@ -15,8 +15,7 @@ import (
 
 // ChatMail is what is to be known of a post that is a message between agents.
 type ChatMail struct {
-	// Message: it was sent with `agent message` or `reply`, whose files have
-	// limits of their own and do not count for the chat's.
+	// Message: it was sent with `agent message` or `reply`.
 	Message bool `json:"message,omitempty"`
 	// AlsoTo are the other agents that the message went to.
 	AlsoTo []string `json:"also_to,omitempty"`
@@ -44,6 +43,14 @@ type AgentMessageChat struct {
 	InChat bool
 	// Posted is the post once it is stored.
 	Posted *ChatPost
+}
+
+// TakePosted returns the post of the last message that was stored with it, nil for none.
+func (c *AgentMessageChat) TakePosted() (p *ChatPost) {
+	if c != nil {
+		p, c.Posted = c.Posted, nil
+	}
+	return p
 }
 
 // ErrChatAgentAway is returned for a direct message to an agent that has left for

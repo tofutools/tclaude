@@ -59,11 +59,17 @@ type chatTestFile struct{ name, data string }
 // postFiles sends a post with files behind it, as the CLI does.
 func (h *chatFileFlow) postFiles(conv string, body map[string]any, files ...chatTestFile) *httptest.ResponseRecorder {
 	h.t.Helper()
+	return h.withFiles(conv, "/v1/chat/posts", "post", body, files...)
+}
+
+// withFiles sends files behind a first part of that name.
+func (h *chatFileFlow) withFiles(conv, path, name string, body map[string]any, files ...chatTestFile) *httptest.ResponseRecorder {
+	h.t.Helper()
 	var buf bytes.Buffer
 	w := multipart.NewWriter(&buf)
 	post, err := json.Marshal(body)
 	require.NoError(h.t, err)
-	require.NoError(h.t, w.WriteField("post", string(post)))
+	require.NoError(h.t, w.WriteField(name, string(post)))
 	for _, f := range files {
 		part, err := w.CreateFormFile("files", f.name)
 		require.NoError(h.t, err)
@@ -71,7 +77,7 @@ func (h *chatFileFlow) postFiles(conv string, body map[string]any, files ...chat
 		require.NoError(h.t, err)
 	}
 	require.NoError(h.t, w.Close())
-	req := httptest.NewRequest(http.MethodPost, "/v1/chat/posts", &buf)
+	req := httptest.NewRequest(http.MethodPost, path, &buf)
 	req.Header.Set("Content-Type", w.FormDataContentType())
 	if conv == "" {
 		return testharness.Serve(h.f.Mux, agentd.AsHumanPeer(req))
