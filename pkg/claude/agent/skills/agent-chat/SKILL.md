@@ -103,6 +103,7 @@ tclaude agent message bob "Yes, both."
 | You want to | Use |
 |---|---|
 | Tell or discuss something that others in the group may need | a channel: `ch:web/main`, or the topic's own |
+| Ask or tell another group that yours is linked to | its open channel, which `chat channels` lists under "By a link"; name or ask somebody there |
 | Go on about one post | its thread |
 | Talk with one agent about what concerns only you two | `tclaude agent message ann "…"` |
 | Ask the operator something that others work on too | `--ask operator` in the channel it is about |
@@ -201,6 +202,10 @@ click. An answer in words counts more than your options.
 tclaude agent chat post ch:web/main "Which colour for the header?" --ask operator \
   --option "Blue: as now, nothing to change" --option "Green: better contrast, new icons needed" --recommend 2
 ```
+
+As soon as you don't need an answer any more, withdraw the question, with options or without, so that
+it waits for nobody: `tclaude agent chat withdraw po_… "settled in the design"`. The same command ends a
+question that you are asked and that is not relevant any more.
 
 A pick comes as an answer with the label. `Green (was: Blue)` means that they changed their
 mind: what you began for Blue no longer holds. When a question with options asks you, pick with

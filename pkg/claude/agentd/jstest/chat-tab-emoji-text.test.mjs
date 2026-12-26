@@ -59,3 +59,51 @@ test('the field offers emojis, takes one, and makes one of a whole name', async 
   assert.deepEqual([text.value, sent], ['so :te', 2], 'Ctrl+Enter sends in spite of the list');
   await own.unmount();
 });
+
+test('a smiley becomes an emoji as one writes on, when it stands alone', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { createSmileys, smileysOn } = await harness.importDashboardModule('js/chat-tab-emoji-text.js');
+  // write types each letter, and answers the text with what was put in on the way.
+  const write = (keys, smileys = createSmileys(), start = '') => {
+    let text = start;
+    for (const key of keys) {
+      text += key;
+      const next = smileys.typed(text, text.length);
+      if (next) { text = text.slice(0, next.from) + next.text + text.slice(next.to); smileys.typed(text, text.length); }
+    }
+    return { text, sent: smileys.final(text), smileys };
+  };
+  for (const [keys, want] of [[':) ', '🙂 '], ['ok ;-) x', 'ok 😉 x'], [':D\n', '😄\n'], [":'( ", '😢 '], ['<3 ', '❤️ '], ['</3 ', '💔 '], ['XD ', '😆 '], [':). ', '🙂. '], ['a\n:/ ', 'a\n😕 '],
+    ['8) ', '8) '], ['B) ', 'B) '], [':3 ', ':3 '], ['x:) ', 'x:) '], ['http://a ', 'http://a '], ['(:) ', '(:) '], [':)) ', ':)) '], ['`:) ', '`:) '], ['```\n:) ', '```\n:) '], ['| :| ', '| :| '], ['10:/ ', '10:/ ']]) assert.equal(write(keys).text, want, JSON.stringify(keys));
+  assert.deepEqual([write('thanks :)').text, write('thanks :)').sent, write('thanks :).').sent, write('`:)').sent], ['thanks :)', 'thanks 🙂', 'thanks 🙂.', '`:)']);
+  // Taken back, or pasted: it stays.
+  const { smileys } = write(':) ');
+  assert.equal(smileys.typed(':) ', 3), null);
+  assert.equal(write('x', smileys, ':) ').sent, ':) x');
+  const pasted = createSmileys();
+  assert.equal(pasted.typed('see :)', 6), null);
+  assert.equal(pasted.final('see :)'), 'see :)');
+  assert.equal(write(' ', pasted, 'see :)').text, 'see :) ');
+  smileysOn.value = false;
+  assert.equal(write(':) ').text, ':) ');
+  assert.equal(write(':)').sent, ':)');
+});
+
+test('Backspace right after a smiley gives the text back', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { ChatTextarea } = await harness.importDashboardModule('js/chat-tab-textarea.js');
+  const text = harness.signals.signal('');
+  const boxRef = { current: null };
+  const Field = () => harness.html`<${ChatTextarea} id="f" boxRef=${boxRef} value=${text.value} onInput=${(next) => { text.value = next; }} people=${[]} onSubmit=${() => {}} label="Text" />`;
+  const own = await harness.mount(harness.html`<${Field} />`);
+  const box = own.container.querySelector('textarea');
+  box.setSelectionRange = (from, to) => { box.selectionStart = from; box.selectionEnd = to; };
+  const input = (value) => harness.act(() => { box.value = value; box.setSelectionRange(value.length, value.length); box.dispatchEvent(new harness.window.Event('input', { bubbles: true })); });
+  for (const value of ['a', 'a ', 'a :', 'a :)', 'a :) ']) await input(value);
+  await harness.act(() => {});
+  assert.equal(text.value, 'a 🙂 ');
+  await harness.act(() => { box.dispatchEvent(Object.assign(new harness.window.Event('keydown', { bubbles: true, cancelable: true }), { key: 'Backspace' })); });
+  assert.equal(text.value, 'a :) ');
+  assert.equal(boxRef.current.final(text.value), 'a :) ');
+  await own.unmount();
+});

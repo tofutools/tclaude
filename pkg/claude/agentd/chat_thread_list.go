@@ -42,7 +42,8 @@ type chatLastAnswerJSON struct {
 
 // handleChatThreadList lists the open threads, with ?state=proposed those of them that are
 // proposed as done, or with ?state=done the done ones, the
-// newest first: those in ?channel=, or in all channels that the caller can read. For the
+// newest first: those in ?channel=, or in all channels that the caller can read not only by a
+// link. For the
 // operator these are the ones they are in, and with ?along=1 the others too. ?before= is
 // next of the page before. Read-only channels are among them.
 func handleChatThreadList(w http.ResponseWriter, r *http.Request, by chatCaller) {
@@ -107,6 +108,9 @@ func chatThreadListChannels(r *http.Request, by chatCaller, one string, along bo
 		return db.ListChatOperatorChannels(along)
 	}
 	readable, err := chatSearchChannels(r, by)
+	if err == nil {
+		readable, err = chatNotOnlyByLink(r, by, readable)
+	}
 	ids := []string{}
 	for _, c := range readable {
 		ids = append(ids, c.ID)

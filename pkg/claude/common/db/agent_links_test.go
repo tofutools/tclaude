@@ -15,12 +15,12 @@ func TestAgentGroupLink_InsertAndList(t *testing.T) {
 	a, _ := CreateAgentGroup("alpha", "")
 	b, _ := CreateAgentGroup("beta", "")
 
-	id, err := InsertAgentGroupLink(a, b, LinkModeMembersToMembers, "")
+	id, err := InsertAgentGroupLink(a, b, LinkModeMembersToMembers, "", true)
 	require.NoError(t, err, "InsertAgentGroupLink")
 	require.NotZero(t, id, "InsertAgentGroupLink id")
 
 	// Duplicate (same triple) → ErrLinkExists.
-	_, err = InsertAgentGroupLink(a, b, LinkModeMembersToMembers, "")
+	_, err = InsertAgentGroupLink(a, b, LinkModeMembersToMembers, "", true)
 	assert.True(t, errors.Is(err, ErrLinkExists), "duplicate insert err = %v, want ErrLinkExists", err)
 
 	out, err := ListAgentGroupLinks(a, LinkOut)
@@ -39,7 +39,7 @@ func TestAgentGroupLink_InsertAndList(t *testing.T) {
 func TestAgentGroupLink_SelfLinkRejected(t *testing.T) {
 	setupTestDB(t)
 	a, _ := CreateAgentGroup("alpha", "")
-	_, err := InsertAgentGroupLink(a, a, LinkModeMembersToMembers, "")
+	_, err := InsertAgentGroupLink(a, a, LinkModeMembersToMembers, "", true)
 	require.Error(t, err, "self-link should be rejected")
 }
 
@@ -48,7 +48,7 @@ func TestAgentGroupLink_InvalidModeRejected(t *testing.T) {
 	setupTestDB(t)
 	a, _ := CreateAgentGroup("alpha", "")
 	b, _ := CreateAgentGroup("beta", "")
-	_, err := InsertAgentGroupLink(a, b, "nonsense->stuff", "")
+	_, err := InsertAgentGroupLink(a, b, "nonsense->stuff", "", true)
 	require.Error(t, err, "invalid mode should be rejected")
 }
 
@@ -59,20 +59,19 @@ func TestAgentGroupLink_UpdateMode(t *testing.T) {
 	a, _ := CreateAgentGroup("alpha", "")
 	b, _ := CreateAgentGroup("beta", "")
 
-	id, err := InsertAgentGroupLink(a, b, LinkModeMembersToMembers, "")
+	id, err := InsertAgentGroupLink(a, b, LinkModeMembersToMembers, "", true)
 	require.NoError(t, err)
 
-	n, err := UpdateAgentGroupLinkMode(id, LinkModeOwnersToMembers)
-	require.NoError(t, err, "UpdateAgentGroupLinkMode")
-	require.Equal(t, int64(1), n, "UpdateAgentGroupLinkMode rows")
+	was, err := GetAgentGroupLinkByID(id)
+	require.NoError(t, err)
+	require.NoError(t, ChangeAgentGroupLink(was, LinkModeOwnersToMembers, true))
 	got, err := GetAgentGroupLinkByID(id)
 	require.NoError(t, err, "GetAgentGroupLinkByID")
 	require.NotNil(t, got, "post-update link")
 	require.Equal(t, LinkModeOwnersToMembers, got.Mode, "post-update link mode")
 
 	// Unknown mode rejected; row unchanged.
-	_, err = UpdateAgentGroupLinkMode(id, "garbage")
-	assert.Error(t, err, "invalid mode should reject")
+	assert.Error(t, ChangeAgentGroupLink(got, "garbage", true), "invalid mode should reject")
 	got, _ = GetAgentGroupLinkByID(id)
 	if assert.NotNil(t, got, "invalid update should leave row unchanged") {
 		assert.Equal(t, LinkModeOwnersToMembers, got.Mode, "invalid update should leave row unchanged, got %+v", got)
@@ -81,20 +80,23 @@ func TestAgentGroupLink_UpdateMode(t *testing.T) {
 	// Insert a second row at the new mode, then try to update the
 	// first into the same triple — should hit the UNIQUE constraint
 	// and surface ErrLinkExists.
-	id2, err := InsertAgentGroupLink(a, b, LinkModeMembersToMembers, "")
+	id2, err := InsertAgentGroupLink(a, b, LinkModeMembersToMembers, "", true)
 	require.NoError(t, err)
-	_, err = UpdateAgentGroupLinkMode(id2, LinkModeOwnersToMembers)
+	second, err := GetAgentGroupLinkByID(id2)
+	require.NoError(t, err)
+	err = ChangeAgentGroupLink(second, LinkModeOwnersToMembers, true)
 	assert.True(t, errors.Is(err, ErrLinkExists), "collision update err = %v, want ErrLinkExists", err)
 
-	// Update to the same mode is a no-op (rows-affected = 0 on SQLite
-	// when nothing changes; the helper still returns the count).
-	_, err = UpdateAgentGroupLinkMode(id, LinkModeOwnersToMembers)
-	assert.NoError(t, err, "no-op update")
+	assert.NoError(t, ChangeAgentGroupLink(got, LinkModeOwnersToMembers, true), "a change to the same")
 
-	// Updating a missing id returns 0 rows + no error.
-	n, err = UpdateAgentGroupLinkMode(9999, LinkModeMembersToMembers)
-	assert.NoError(t, err, "missing id update")
-	assert.Equal(t, int64(0), n, "missing id update rows")
+	// Only the link as it was read is changed.
+	assert.ErrorIs(t, ChangeAgentGroupLink(was, LinkModeMembersToMembers, true), ErrLinkChanged, "another mode since")
+	closed := *got
+	closed.Channels = false
+	assert.ErrorIs(t, ChangeAgentGroupLink(&closed, LinkModeOwnersToMembers, true), ErrLinkChanged, "opens channels since")
+	gone := *got
+	gone.ID = 9999
+	assert.ErrorIs(t, ChangeAgentGroupLink(&gone, LinkModeOwnersToMembers, true), ErrLinkChanged, "no such link")
 }
 
 // TestAgentGroupLink_DeleteAndCascade: explicit delete works; deleting
@@ -103,8 +105,8 @@ func TestAgentGroupLink_DeleteAndCascade(t *testing.T) {
 	setupTestDB(t)
 	a, _ := CreateAgentGroup("alpha", "")
 	b, _ := CreateAgentGroup("beta", "")
-	id, _ := InsertAgentGroupLink(a, b, LinkModeMembersToMembers, "")
-	id2, _ := InsertAgentGroupLink(b, a, LinkModeMembersToMembers, "")
+	id, _ := InsertAgentGroupLink(a, b, LinkModeMembersToMembers, "", true)
+	id2, _ := InsertAgentGroupLink(b, a, LinkModeMembersToMembers, "", true)
 
 	n, err := DeleteAgentGroupLink(id)
 	require.NoError(t, err, "DeleteAgentGroupLink")
@@ -132,7 +134,7 @@ func TestCanSenderReachTarget_ViaLink(t *testing.T) {
 	require.Nil(t, via, "pre-link alice→security should fail")
 
 	// Add the link; alice→security should now succeed via-link.
-	linkID, err := InsertAgentGroupLink(falcon, secReview, LinkModeMembersToMembers, "")
+	linkID, err := InsertAgentGroupLink(falcon, secReview, LinkModeMembersToMembers, "", true)
 	require.NoError(t, err)
 
 	via, reason, err := CanSenderReachTarget("alice", "security")
@@ -166,7 +168,7 @@ func TestCanSenderReachTarget_OwnerOnlyMode(t *testing.T) {
 	require.NoError(t, AddAgentGroupOwner(mgmt, "boss", ""))
 	require.NoError(t, AddAgentGroupMember(&AgentGroupMember{GroupID: mgmt, ConvID: "alice"}))
 	require.NoError(t, AddAgentGroupMember(&AgentGroupMember{GroupID: floor, ConvID: "worker"}))
-	_, err := InsertAgentGroupLink(mgmt, floor, LinkModeOwnersToMembers, "")
+	_, err := InsertAgentGroupLink(mgmt, floor, LinkModeOwnersToMembers, "", true)
 	require.NoError(t, err)
 
 	// boss → worker: owner side satisfied, target member, via-link OK.
@@ -197,7 +199,7 @@ func TestCanSenderReachTarget_DualRole(t *testing.T) {
 	require.NoError(t, AddAgentGroupMember(&AgentGroupMember{GroupID: mgmt, ConvID: "alice"}))
 	require.NoError(t, AddAgentGroupOwner(mgmt, "alice", ""))
 	require.NoError(t, AddAgentGroupMember(&AgentGroupMember{GroupID: floor, ConvID: "worker"}))
-	_, err := InsertAgentGroupLink(mgmt, floor, LinkModeOwnersToMembers, "")
+	_, err := InsertAgentGroupLink(mgmt, floor, LinkModeOwnersToMembers, "", true)
 	require.NoError(t, err)
 
 	via, reason, _ := CanSenderReachTarget("alice", "worker")
@@ -216,7 +218,7 @@ func TestCanSenderReachTarget_SharedGroupPriority(t *testing.T) {
 	require.NoError(t, AddAgentGroupMember(&AgentGroupMember{GroupID: a, ConvID: "alice"}))
 	require.NoError(t, AddAgentGroupMember(&AgentGroupMember{GroupID: a, ConvID: "bob"}))
 	require.NoError(t, AddAgentGroupMember(&AgentGroupMember{GroupID: b, ConvID: "bob"}))
-	_, err := InsertAgentGroupLink(a, b, LinkModeMembersToMembers, "")
+	_, err := InsertAgentGroupLink(a, b, LinkModeMembersToMembers, "", true)
 	require.NoError(t, err)
 
 	via, reason, _ := CanSenderReachTarget("alice", "bob")
