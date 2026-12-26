@@ -247,8 +247,8 @@ func TestReconcileEnvWrappers_RealProcesses(t *testing.T) {
 			return false
 		}
 		// The environment can read as empty for a moment during the exec.
-		for _, w := range wrappers {
-			if w.load(hostEnvWrapperProbe); !w.readable && runtime.GOOS == "linux" {
+		for _, pid := range pids {
+			if _, ok := readEnvWrapperScript(pid); !ok && runtime.GOOS == "linux" {
 				return false
 			}
 		}

@@ -29,7 +29,7 @@ func markChatPageRead(by chatCaller, c *db.ChatChannel, rootID string, ask chatA
 			shown = append(shown, p.ID)
 		}
 	}
-	middle := ask.changes || ask.hasAround || ask.Before > 0 || !ask.since.IsZero()
+	middle := ask.filter != nil || ask.changes || ask.hasAround || ask.Before > 0 || !ask.since.IsZero()
 	if !middle && ask.Forward && ask.After > 0 {
 		// It goes on behind posts that were not seen.
 		before, err := db.ChatUnseenIn(by.ID, c.ID, rootID, ask.After+1)

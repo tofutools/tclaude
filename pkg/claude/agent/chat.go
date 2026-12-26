@@ -152,6 +152,8 @@ type chatPost struct {
 	Reactions []chatReaction `json:"reactions,omitempty"`
 	// inThread: say which thread it is in.
 	inThread bool
+	// Found is the answer that fits the filter, when the post itself does not.
+	Found *chatFound `json:"found,omitempty"`
 }
 
 // chatText makes stored text safe to print: a post must not move the reader's
@@ -526,6 +528,7 @@ func chatChange(method, path string, body any, did string, asJSON bool, stdout, 
 type chatHistoryParams struct {
 	Channel string `pos:"true" optional:"true" help:"The channel: ch:name, ch:group/name or its id. Only --unread goes without: then it is all your channels and direct messages"`
 	ChatPageParams
+	ChatFilterParams
 }
 
 // ChatPageParams select a page of posts. Exported, or its flags are not bound.
@@ -609,10 +612,13 @@ func chatHistoryCmd() *cobra.Command {
 		Use: "history", Short: "Read a channel, the newest page first",
 		Long: "Prints a page of the channel's posts, oldest at the top, and the commands for what is before and after it. Replies in threads " +
 			"are counted, not shown; `tclaude agent chat thread` reads them.\n\n" +
+			"--grep, --by, --open, --files and --for-me show only the threads that fit, with words, author, files and --since and " +
+			"--until looked for in the first post and in each answer. Reading so leaves the channel unread.\n\n" +
 			"With --unread it prints what you have not read, the oldest first, also the new answers in threads that you are in. " +
 			"What was written before you joined the group or were invited is not unread, unless it names you.\n\n" +
 			"  tclaude agent chat history --unread -n 50          # all that is new for you, 50 posts at most\n" +
 			"  tclaude agent chat history ch:web/main --since 2h\n" +
+			"  tclaude agent chat history ch:web/main --grep button --open\n" +
 			"  tclaude agent chat history ch:web/main --around po_12ab34cd",
 		ParamEnrich: common.DefaultParamEnricher(),
 		RunFunc: func(p *chatHistoryParams, _ *cobra.Command, _ []string) {
@@ -634,12 +640,18 @@ func runChatHistory(p *chatHistoryParams, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return rcInvalidArg
 	}
+	if p.Unread && p.any() {
+		fmt.Fprintln(stderr, "Error: --unread shows all that is new; leave out --grep, --by, --open, --files and --for-me")
+		return rcInvalidArg
+	}
 	if p.Unread {
 		return runChatCatchUp(p, q, stdout, stderr)
 	}
 	q.Set("channel", p.Channel)
+	p.set(q)
 	var out struct {
 		Channel chatChannel `json:"channel"`
+		Filter  *chatFilter `json:"filter,omitempty"`
 		Posts   []chatPost  `json:"posts"`
 		More    bool        `json:"more"`
 		chatPlace
@@ -651,6 +663,9 @@ func runChatHistory(p *chatHistoryParams, stdout, stderr io.Writer) int {
 		return printJSON(stdout, out)
 	}
 	printChatHead(stdout, out.Channel)
+	if out.Filter != nil {
+		fmt.Fprintln(stdout, out.Filter)
+	}
 	if len(out.Posts) == 0 {
 		fmt.Fprintln(stdout, "No posts here.")
 		return rcOK
@@ -658,7 +673,7 @@ func runChatHistory(p *chatHistoryParams, stdout, stderr io.Writer) int {
 	for _, post := range out.Posts {
 		printChatPost(stdout, post)
 	}
-	p.printPlace(stdout, "history "+chatArg(out.Channel.Address), "Posts", out.Posts, out.chatPlace)
+	p.printPlace(stdout, "history "+chatArg(out.Channel.Address)+p.again(), "Posts", out.Posts, out.chatPlace)
 	return rcOK
 }
 
@@ -770,6 +785,9 @@ func printChatPost(stdout io.Writer, p chatPost) {
 		}
 	}
 	printChoices(stdout, p)
+	if f := p.Found; f != nil {
+		fmt.Fprintf(stdout, "  ↳ in the thread, #%d %s: %s\n", f.Seq, f.Post, chatOnePost(f.Author, f.AuthorName, chatPieceText(f.Piece), false, 0))
+	}
 	if p.Cut {
 		fmt.Fprintln(stdout, "  (cut: the whole message is in the mailbox)")
 	}

@@ -17,7 +17,7 @@ import (
 type chatDoneParams struct {
 	Thread  string `pos:"true" help:"Any post in the thread (po_…)"`
 	Text    string `pos:"true" optional:"true" help:"An answer in the thread that goes with it, such as what was done"`
-	Propose bool   `long:"propose" help:"Do not close it: say that it is done, for whoever began the thread to confirm"`
+	Propose bool   `long:"propose" help:"Do not mark it: say that it is done, for whoever began the thread to confirm"`
 	Ask     string `long:"ask" optional:"true" help:"With --propose: who confirms instead (name, agent id, or operator)"`
 	JSON    bool   `long:"json" help:"Print as JSON"`
 }
@@ -53,7 +53,7 @@ type chatConfirmParams struct {
 func chatConfirmCmd() *cobra.Command {
 	return boa.CmdT[chatConfirmParams]{
 		Use: "confirm", Short: "Confirm that a thread is done, as somebody proposed",
-		Long:        "Closes a thread that somebody proposed as done. When it is not done, say what is missing: chat reopen <po_…> \"…\".",
+		Long:        "Marks a thread done that somebody proposed as done. When it is not done, say what is missing: chat reopen <po_…> \"…\".",
 		ParamEnrich: common.DefaultParamEnricher(),
 		RunFunc: func(p *chatConfirmParams, _ *cobra.Command, _ []string) {
 			chatExit(runChatThreadState(p.Thread, map[string]any{"done": true, "confirm": true, "body": p.Text}, p.JSON, cliStdout, cliStderr))

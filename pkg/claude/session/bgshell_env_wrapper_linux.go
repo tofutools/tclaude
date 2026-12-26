@@ -20,10 +20,23 @@ func readEnvWrapperScript(pid int) (string, bool) {
 		return "", false
 	}
 	defer clear(data)
-	for entry := range bytes.SplitSeq(data, []byte{0}) {
+	return envWrapperScriptIn(data)
+}
+
+// envWrapperScriptIn finds the script in a process's environment. While bash
+// starts, it takes the variables over one by one, and for some microseconds
+// the one at hand has a zero byte in place of its "=". The value then follows
+// as if it were the next entry.
+func envWrapperScriptIn(environ []byte) (string, bool) {
+	named := false
+	for entry := range bytes.SplitSeq(environ, []byte{0}) {
+		if named {
+			return string(entry), true
+		}
 		if value, ok := bytes.CutPrefix(entry, []byte(envWrapperVar+"=")); ok {
 			return string(value), true
 		}
+		named = string(entry) == envWrapperVar
 	}
 	return "", false
 }
