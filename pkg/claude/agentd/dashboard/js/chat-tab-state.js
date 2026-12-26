@@ -123,7 +123,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     const row = list.peek().channels.find((entry) => entry.id === channel);
     const view = threadFeed.peek()?.view.peek();
     if (!thread || !shown.peek() || row?.read_seq === undefined || view?.phase !== 'ready') return;
-    const news = row.unread?.threads?.[thread];
+    const news = row.unread?.threads?.[thread] || row.unread?.quiet?.[thread];
     // In what is muted nothing is counted: the thread itself says then what was read.
     const after = news ? news.read_seq : row.mute || list.peek().mutes?.threads.some((one) => one.thread === thread) ? view.read : undefined;
     const now = after !== undefined ? { after, upTo: row.last_seq } : { after: 0, upTo: 0 };
@@ -300,7 +300,8 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
         threadFresh.value = null;
         threadFeed.peek()?.close();
         // It opens at the first new answer, however many there are after it.
-        const news = list.peek().channels.find((entry) => entry.id === channel)?.unread?.threads?.[thread];
+        const unread = list.peek().channels.find((entry) => entry.id === channel)?.unread;
+        const news = unread?.threads?.[thread] || unread?.quiet?.[thread];
         threadFeed.value = thread ? createFeed((part) => api.thread(thread, part), { at: at?.seq || (news && news.read_seq + 1) }) : null;
       }
     });

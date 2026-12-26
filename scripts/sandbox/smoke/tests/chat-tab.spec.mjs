@@ -1069,6 +1069,14 @@ test('a thread proposed as done waits for whoever began it: Not yet, then Confir
   await expect(row).toHaveCount(0);
   await page.goBack();
   await expect(post).toHaveClass(/chat-post-folded/);
+  // What comes after that is a small grey sign and no number, until the thread is opened.
+  await expect(post.locator('.chat-quiet')).toHaveCount(0);
+  await asAgent('POST', 'posts', { thread: id, body: '@operator And varnished.' });
+  await expect(post.locator('.chat-quiet')).toBeVisible();
+  await expect(post.locator('.ui-badge-warn')).toHaveCount(0);
+  await post.locator('.chat-folded-replies').click();
+  await expect(post.locator('.chat-quiet')).toHaveCount(0);
+  await page.keyboard.press('Escape');
   // The other way round the agent is asked, and nothing closes by itself.
   const { id: theirs } = await says('design', 'I will paint the dunlin.');
   await page.locator(`.chat-channel-pane [data-post="${theirs}"]`).hover();
