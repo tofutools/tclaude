@@ -20,7 +20,8 @@
 # TCLAUDE_SANDBOX_AGENT_SOCKET=<agent title or conv id> in the environment of `up` also serves
 # the agent API as that seeded agent on a unix socket, whose path is written to
 # the state dir's serve/agent-socket: a real agent with TCLAUDE_AGENTD_SOCKET
-# set to it runs `tclaude agent ...` as that agent against the sandbox.
+# set to it runs `tclaude agent ...` as that agent against the sandbox. With `smoke`
+# the tests get the path as SANDBOX_AGENT_SOCKET.
 #
 # Fixtures: full (the default: every page and tab has data), or any docshots
 # fixture (fleet, collab, steward, learn, page, collab-fleet, collab-quiet).
@@ -75,8 +76,9 @@ start() {
   launch "$name" "$fixture" "$port" "$peer"
   cp "$work/serve/url" "$state/url"
   [[ -f "$work/serve/fixture.json" ]] && cp "$work/serve/fixture.json" "$state/fixture.json"
-  rm -f "$state/remote.json"
+  rm -f "$state/remote.json" "$state/agent-socket"
   [[ -f "$work/serve/remote.json" ]] && cp "$work/serve/remote.json" "$state/remote.json"
+  [[ -f "$work/serve/agent-socket" ]] && cp "$work/serve/agent-socket" "$state/agent-socket"
   echo "up in $((SECONDS - t0))s" >&2
 }
 
@@ -193,7 +195,8 @@ run_smoke() {
   [[ -f "$state/fixture.json" ]] && fixture_env=(SANDBOX_FIXTURE_JSON="$state/fixture.json")
   # TCLAUDE_SANDBOX_REMOTE=1: the remote-access listener's URL and credentials.
   [[ -f "$state/remote.json" ]] && fixture_env+=(SANDBOX_REMOTE_JSON="$state/remote.json")
-  [[ -f "$work/serve/agent-socket" ]] && fixture_env+=(SANDBOX_AGENT_SOCKET="$(cat "$work/serve/agent-socket")")
+  # The agent API as a seeded agent, for a test in which an agent does something.
+  [[ -f "$state/agent-socket" ]] && fixture_env+=(SANDBOX_AGENT_SOCKET="$(cat "$state/agent-socket")")
   # Chrome writes under the XDG dirs, and ~/.config may not be writable under
   # an agent sandbox (crashpad then aborts), so they point at the throwaway dir.
   (
@@ -262,8 +265,6 @@ case "$cmd" in
     [[ "$cmd" == tour ]] && { (( $# == 0 )) || usage; set -- tour; }
     name="smoke-$$" foreground=""
     trap 'stop "$name"' EXIT
-    # The tests act as this agent.
-    export TCLAUDE_SANDBOX_AGENT_SOCKET="${TCLAUDE_SANDBOX_AGENT_SOCKET:-payments-fix}"
     start "$name" full "" "$peer"
     run_smoke "$name" "$@"
     echo "results and screenshots: $state_root/results-$name" >&2

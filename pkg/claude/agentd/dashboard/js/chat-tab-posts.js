@@ -94,7 +94,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
   const time = html`<time class="chat-time" datetime=${post.created_at} title=${new Date(post.created_at).toLocaleString()}>${clockTime(post.created_at)}</time>`;
   const replies = post.state?.replies || 0;
   const { named, text } = unreadOf(news?.[post.id]);
-  return html`<article class=${`chat-post${follows ? ' chat-post-follows' : ''}${threadOpen ? ' chat-post-open' : ''}${found ? ' chat-post-found' : ''}`} data-post=${post.id}
+  return html`<article class=${`chat-post${follows ? ' chat-post-follows' : ''}${threadOpen ? ' chat-post-open' : ''}${found ? ' chat-post-found' : ''}${onThread && !threadOpen && (post.state || !post.deleted_at) ? ' chat-post-opens' : ''}`} data-post=${post.id}
     aria-label=${`${authorName(post)}, ${clockTime(post.created_at)}`}>
     ${follows ? time : html`<${Avatar} post=${post} click />`}
     <div class="chat-post-main">
@@ -230,7 +230,8 @@ const FILL_PAGES = 5;
 // firstNew), and a button goes to it while it is further up; with fromNew the list
 // begins there. focus is a post, { post }, that it begins at instead and marks; the
 // feed can then be a window that ends before the newest post, and grows at the bottom.
-export function PostList({ feed, label, since = '', before = null, empty = null, onThread = null, openThread = '', writing = null, endRef = null, fresh = null, fromNew = false, news = null, focus = null }) {
+// here() says whether somebody is at the page: else a line in view was not seen.
+export function PostList({ feed, label, since = '', before = null, empty = null, onThread = null, openThread = '', writing = null, endRef = null, fresh = null, fromNew = false, news = null, focus = null, here = () => true }) {
   const { posts, older, loadingOlder, phase, newer: windowed } = feed.view.value;
   const boxRef = useRef(null);
   const place = useRef({ atEnd: true, id: '', top: 0, at: 0 });
@@ -259,8 +260,9 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     const line = lineOf();
     if (!line) setLineAbove(false);
     if (!line || !boxRef.current.clientHeight) return;
-    if (line.getBoundingClientRect().top >= boxRef.current.getBoundingClientRect().top) lineSeen.current = true;
-    setLineAbove(!lineSeen.current);
+    const inView = line.getBoundingClientRect().top >= boxRef.current.getBoundingClientRect().top;
+    if (inView && here()) lineSeen.current = true;
+    setLineAbove(!inView && !lineSeen.current);
   };
   const scrollToLine = (line) => {
     const box = boxRef.current;

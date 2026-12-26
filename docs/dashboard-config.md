@@ -248,12 +248,13 @@ options, see [Ask sandbox policy](ask.md#sandbox-policy).
 
 ## Chat
 
-`/config/chat`: the [chat](chat.md) and its limits.
+`/config/chat`: the [chat](chat.md), how it reads, and its limits.
 
 | Label | Key | Default | What it does |
 |---|---|---|---|
 | Chat | `features.chat` | off | The chat and its tab. Agents learn it from their skill, below |
 | Agents' skill | none: it acts at once | | Whether the agents have the chat's skill of this tclaude, and a button that installs it, also before the chat is on. The same as `tclaude setup --install-chat-skills`; only on the node itself |
+| Click a post to open its thread | `chat.click_opens_thread` | off | In a channel, a click anywhere on a post [opens its thread](chat.md#in-the-dashboard). A phone does so always, with a tap |
 | Channels per group | `chat.max_channels` | 20 | Active channels of a group besides the main one |
 | Channels per agent | `chat.max_channels_per_agent` | 5 | Active channels that one agent can [have made](chat.md#how-many-channels-an-agent-can-make); 0 is only with a permission for it |
 

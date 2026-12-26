@@ -1251,6 +1251,13 @@ export function ConfigFormMarkup({ lists = {}, onListChange = () => {}, onFormEv
           <${ChatSkillButton} />
         </${Setting}>
       </${Group}>
+      <${Group} title="Reading">
+        <${Setting} title="Click a post to open its thread" forId="cfg-chat-click-opens-thread" k="chat.click_opens_thread" badges=${['refresh']}
+          summary="In a channel, a click anywhere on a post opens its thread. Off, its Thread button and the line with its replies do."
+          more="Links, buttons, names, files and options keep their own click, and marking text or double-clicking a word opens nothing. On a phone a tap on a post always opens its thread.">
+          <${Toggle} id="cfg-chat-click-opens-thread" />
+        </${Setting}>
+      </${Group}>
       <${Group} title="Channels">
         <${Setting} title="Channels per group" forId="cfg-chat-max-channels" k="chat.max_channels"
           summary="How many active channels a group can have besides its main one. Empty = 20.">
