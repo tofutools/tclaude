@@ -65,6 +65,16 @@ type ChatPost struct {
 	// DoneBy and DoneAt are set when the thread that it starts is done.
 	DoneBy string `json:"done_by,omitempty"`
 	DoneAt string `json:"done_at,omitempty"`
+
+	Reactions []ChatReaction `json:"reactions,omitempty"`
+}
+
+// ChatReaction is one emoji by one participant.
+type ChatReaction struct {
+	Emoji string `json:"emoji"`
+	ID    string `json:"id"`
+	Name  string `json:"name,omitempty"`
+	At    string `json:"at"`
 }
 
 type ChatMention struct {

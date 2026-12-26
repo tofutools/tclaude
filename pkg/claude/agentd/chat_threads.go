@@ -333,27 +333,36 @@ func chatPostChannel(r *http.Request, by chatCaller, body chatPostBody) (c *db.C
 	if err != nil || body.Thread == "" {
 		return c, "", err
 	}
-	p, in, err := findChatPost(body.Thread)
+	p, in, err := chatPostToAnswer(r, by, body.Thread)
 	if err != nil {
 		return nil, "", err
-	}
-	reads := false
-	if in.Kind == db.ChatDirect {
-		// Whoever is written to can answer, also without the right to read.
-		reads, err = db.IsChatMember(in.ID, by.ID)
-	}
-	if err == nil && !reads {
-		reads, err = chatReads(r, by, in)
-	}
-	if err != nil {
-		return nil, "", err
-	} else if !reads {
-		return nil, "", chatNoPost(body.Thread)
 	}
 	if c != nil && c.ID != in.ID {
 		return nil, "", &chatRefError{status: http.StatusBadRequest, code: "invalid_arg", message: "the thread " + body.Thread + " is not in " + body.Channel}
 	}
 	return in, p.Thread(), nil
+}
+
+// chatPostToAnswer finds a post that the caller knows of: one that they can read, or in
+// their direct messages, as whoever is written to can answer without the right to read.
+func chatPostToAnswer(r *http.Request, by chatCaller, id string) (*db.ChatPost, *db.ChatChannel, error) {
+	p, c, err := findChatPost(id)
+	if err != nil {
+		return nil, nil, err
+	}
+	reads := false
+	if c.Kind == db.ChatDirect {
+		reads, err = db.IsChatMember(c.ID, by.ID)
+	}
+	if err == nil && !reads {
+		reads, err = chatReads(r, by, c)
+	}
+	if err != nil {
+		return nil, nil, err
+	} else if !reads {
+		return nil, nil, chatNoPost(id)
+	}
+	return p, c, nil
 }
 
 // send puts the post in the agent's mailbox and in the chat, or in neither.
