@@ -107,3 +107,31 @@ test('the picker by keyboard, and again after the list did not come', async (t) 
   assert.deepEqual(picked, ['😄', '👀']);
   await unmount();
 });
+
+test('the picker marks the category at the top, or the one that was clicked', async (t) => {
+  const { harness, EmojiPicker } = await load(t);
+  const { container, unmount } = await harness.mount(harness.html`<${EmojiPicker} lately=${['👍']} load=${async () => LIST} onPick=${() => {}} />`);
+  await harness.act(wait);
+  const marked = () => [...container.querySelectorAll('.chat-emoji-groups [aria-current="true"]')].map((one) => one.title).join();
+  assert.equal(marked(), 'Smileys', 'also while those used lately are above it');
+  const grid = container.querySelector('.chat-emoji-grid');
+  grid.getBoundingClientRect = () => ({ top: 100 });
+  const place = (tops) => { for (const part of grid.querySelectorAll('.chat-emoji-group')) part.getBoundingClientRect = () => ({ top: tops[part.dataset.group] ?? -500 }); };
+  const send = (type) => harness.act(async () => { grid.dispatchEvent(new harness.window.Event(type, { bubbles: true })); await new Promise((done) => { harness.window.requestAnimationFrame ? harness.window.requestAnimationFrame(done) : setTimeout(done, 20); }); await wait(); });
+  place({ Smileys: -200, People: 90 });
+  await send('scroll');
+  assert.equal(marked(), 'People');
+  // A click counts while it scrolls there, wherever that ends.
+  await harness.act(() => container.querySelector('.chat-emoji-groups [title="Smileys"]').click());
+  assert.equal(marked(), 'Smileys');
+  await send('scroll');
+  assert.equal(marked(), 'Smileys');
+  await send('wheel');
+  await send('scroll');
+  assert.equal(marked(), 'People');
+  const input = container.querySelector('input');
+  input.value = 'eyes';
+  await harness.act(() => input.dispatchEvent(new harness.window.Event('input', { bubbles: true })));
+  assert.equal(marked(), '', 'none while one searches');
+  await unmount();
+});
