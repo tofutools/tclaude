@@ -94,6 +94,8 @@ test('the picker by keyboard, and again after the list did not come', async (t) 
   const settle = () => harness.act(wait);
   await settle();
   assert.match(container.querySelector('[role="alert"]').textContent, /no answer/);
+  await harness.act(() => container.querySelector('.chat-emoji-groups [title="Flags"]').click());
+  assert.equal(container.querySelector('.chat-emoji-groups [aria-current]').title, 'Smileys', 'there is nothing to go to yet');
   assert.equal(container.querySelectorAll('[role="option"]').length, 1, 'those used lately are there without it');
   fails = false;
   await harness.act(() => container.querySelector('[role="alert"] button').click());

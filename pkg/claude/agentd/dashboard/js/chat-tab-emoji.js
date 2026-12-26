@@ -154,7 +154,7 @@ export function EmojiPicker({ lately, onPick, phone = false, load = loadEmojis }
     <${Input} domRef=${search} type="search" name="chat-emoji-search" placeholder="Search an emoji" aria-label="Search an emoji" role="combobox" aria-expanded="true" aria-controls="chat-emoji-grid" aria-activedescendant=${all.length ? `chat-emoji-${at}` : null}
       autocomplete="off" autocapitalize="off" spellcheck="false" value=${text} onKeyDown=${onKeyDown} onInput=${(event) => { inside.current = false; setText(event.currentTarget.value); setAt(0); grid.current.scrollTop = 0; }} />
     <div class="chat-emoji-groups" style=${text.trim() ? 'visibility: hidden' : null}>${Object.keys(SIGNS).map((one) => html`<button data-ui-exempt key=${one} type="button" title=${one} aria-label=${one} aria-current=${group === one && !text.trim() ? 'true' : null}
-      onClick=${() => { clicked.current = true; setGroup(one); goTo(one); }}>${SIGNS[one]}</button>`)}</div>
+      onClick=${() => { if (!groups) return; clicked.current = true; setGroup(one); goTo(one); }}>${SIGNS[one]}</button>`)}</div>
     <div ref=${grid} id="chat-emoji-grid" class="chat-emoji-grid" role="listbox" aria-label="Emojis" onClick=${(event) => { const index = indexOf(event); if (index !== undefined) pick(Number(index)); }}
       onPointerMove=${onPointerMove} onScroll=${later} onWheel=${byHand} onTouchMove=${byHand} onPointerDown=${byHand}>${cells}
       ${error ? html`<p class="ui-error" role="alert">${error} <${Button} size="sm" onClick=${get}>Try again<//></p>` : !groups ? html`<p class="ui-empty">Loading…</p>` : !all.length && html`<p class="ui-empty">No emoji is called that.</p>`}</div>
