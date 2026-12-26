@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -74,6 +75,7 @@ type chatChannel struct {
 	ReadOnly     bool   `json:"read_only"`
 	ArchivedAt   string `json:"archived_at,omitempty"`
 	GroupDeleted bool   `json:"group_deleted,omitempty"`
+	NoGroup      bool   `json:"no_group,omitempty"`
 	CreatedBy    string `json:"created_by,omitempty"`
 	CreatedAt    string `json:"created_at"`
 	LastSeq      int64  `json:"last_seq"`
@@ -427,9 +429,13 @@ func runChatChannelsLs(p *chatChannelsLsParams, stdout, stderr io.Writer) int {
 }
 
 type chatCreateParams struct {
-	Name  string `pos:"true" help:"Name of the channel, or ch:group/name"`
+	Name  string `pos:"true" help:"Name of the channel, or ch:group/name, or ch:/name for one in no group"`
 	Group string `long:"group" short:"g" optional:"true" help:"Group to make it in; needed only when you are in several"`
-	Descr string `long:"description" short:"d" optional:"true" help:"What the channel is for"`
+	// These have no short flag either.
+	Member    []string `long:"member" short:"-" optional:"true" help:"Let this agent in at once: name or id. Repeatable"`
+	MembersOf []string `long:"members-of" short:"-" optional:"true" help:"Let everybody in who is in this group now. Repeatable"`
+	NoGroup   bool     `long:"no-group" short:"-" help:"Make it in no group: only for those who are let in, from any group. The same as ch:/name"`
+	Descr     string   `long:"description" short:"d" optional:"true" help:"What the channel is for"`
 	// Private is last but for JSON, and has no short flag.
 	Private bool `long:"private" help:"Only for those who are let in, and the operator"`
 	JSON    bool `long:"json" help:"Print as JSON"`
@@ -441,7 +447,13 @@ func chatCreateCmd() *cobra.Command {
 		Long: "Makes an open channel: every member of the group can read it and post in it. With --private only you can, and those " +
 			"you add (channels add) or invite (channels invite); the operator can read it too. You are its first admin. A name has letters, digits, " +
 			"'-' and '_'. A group has a limited number of active channels (chat.max_channels, 20 unless changed), and so have you, " +
-			"of those that you made in any group (chat.max_channels_per_agent, 5 unless changed or granted otherwise): archive what is done with.",
+			"of those that you made in any group (chat.max_channels_per_agent, 5 unless changed or granted otherwise): archive what is done with.\n\n" +
+			"ch:/name makes one in no group. It is always private, for agents of any group whom you let in, and takes the permission " +
+			"chat.channels.create_ungrouped, which the operator grants.\n\n" +
+			"--member and --members-of let agents in at once and tell them so. The channel is made also when somebody cannot be added; " +
+			"it says who and why.\n\n" +
+			"  tclaude agent chat channels create plans --private --member ann\n" +
+			"  tclaude agent chat channels create ch:/release --member ann --members-of web",
 		ParamEnrich: common.DefaultParamEnricher(),
 		RunFunc: func(p *chatCreateParams, _ *cobra.Command, _ []string) {
 			chatExit(runChatCreate(p, cliStdout, cliStderr))
@@ -451,15 +463,26 @@ func chatCreateCmd() *cobra.Command {
 
 func runChatCreate(p *chatCreateParams, stdout, stderr io.Writer) int {
 	name, group := strings.TrimPrefix(p.Name, "ch:"), p.Group
+	none := p.NoGroup
 	if g, n, ok := strings.Cut(name, "/"); ok {
-		if group != "" && group != g {
+		none = none || g == ""
+		if group != "" && group != g || none && g != "" {
 			fmt.Fprintln(stderr, "Error: the name and --group say different groups")
 			return rcInvalidArg
 		}
 		group, name = g, n
 	}
-	return chatChange(http.MethodPost, "/v1/chat/channels", map[string]any{"group": group, "name": name, "description": p.Descr, "private": p.Private},
-		"Made", p.JSON, stdout, stderr)
+	body := map[string]any{"group": group, "name": name, "description": p.Descr, "private": p.Private}
+	if none {
+		body["no_group"] = true
+	}
+	if len(p.Member) > 0 {
+		body["members"] = p.Member
+	}
+	if len(p.MembersOf) > 0 {
+		body["groups"] = p.MembersOf
+	}
+	return chatChange(http.MethodPost, "/v1/chat/channels", body, "Made", p.JSON, stdout, stderr)
 }
 
 type chatEditParams struct {
@@ -514,7 +537,17 @@ func chatChange(method, path string, body any, did string, asJSON bool, stdout, 
 	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
 		return rc
 	}
-	var c chatChannel
+	var c struct {
+		chatChannel
+		// Of a channel that is made with members.
+		Added    []chatNamed `json:"added,omitempty"`
+		NotAdded []struct {
+			Agent  string `json:"agent,omitempty"`
+			Name   string `json:"name,omitempty"`
+			Group  string `json:"group,omitempty"`
+			Reason string `json:"reason"`
+		} `json:"not_added,omitempty"`
+	}
 	if err := DaemonRequest(method, path, body, &c, DaemonOpts{}); err != nil {
 		return chatFail(stderr, err)
 	}
@@ -522,6 +555,16 @@ func chatChange(method, path string, body any, did string, asJSON bool, stdout, 
 		return printJSON(stdout, c)
 	}
 	fmt.Fprintf(stdout, "%s %s (%s).\n", did, chatArg("ch:"+c.fullName()), c.ID)
+	for _, a := range c.Added {
+		fmt.Fprintf(stdout, "Added %s (%s).\n", chatLine(a.Name), a.ID)
+	}
+	for _, a := range c.NotAdded {
+		who := cmp.Or(a.Name, a.Agent)
+		if a.Group != "" {
+			who = "the group " + a.Group
+		}
+		fmt.Fprintf(stderr, "Not added: %s: %s.\n", chatLine(who), chatLine(a.Reason))
+	}
 	return rcOK
 }
 

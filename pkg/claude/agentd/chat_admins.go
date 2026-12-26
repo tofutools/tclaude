@@ -50,14 +50,24 @@ func chatMayManage(id string, c *db.ChatChannel) (bool, error) {
 	return silentAgentAllows(r, conv, PermChatChannelsManage, chatContext(c)), nil
 }
 
-// chatParticipantIsIn reports whether an agent is in the channel, stored or by its group.
+// chatParticipantIsIn reports whether an agent is in the channel, stored, by its group or as
+// the Steward.
 func chatParticipantIsIn(id string, c *db.ChatChannel) (bool, error) {
+	if is, err := chatParticipantIsInItself(id, c); err != nil || is {
+		return is, err
+	}
+	return chatIsInAsSteward(id, c)
+}
+
+// chatParticipantIsInItself is chatParticipantIsIn, but not as the Steward: whoever is in only
+// as that can be added, and then stays when the seat goes to another.
+func chatParticipantIsInItself(id string, c *db.ChatChannel) (bool, error) {
 	conv, err := db.CurrentConvForAgent(id)
 	if err != nil || conv == "" {
 		return false, err
 	}
 	by := chatCaller{Conv: conv, ID: id}
-	if is, err := chatIsIn(by, c); err != nil || is || c.Private {
+	if is, err := chatIsInItself(by, c); err != nil || is || c.Private {
 		return is, err
 	}
 	return chatInGroup(by, c.GroupID)
@@ -90,11 +100,14 @@ func chatSetAdmin(w http.ResponseWriter, r *http.Request, by chatCaller, channel
 	case id == db.ChatOperator:
 		writeError(w, http.StatusBadRequest, "invalid_arg", "the operator can do everything already")
 		return
+	case id == db.ChatSteward:
+		writeError(w, http.StatusBadRequest, "invalid_arg", "the Steward is a role; an admin is an agent that is in the channel itself")
+		return
 	case (admin || id != by.ID) && !requireChatManage(w, r, by, c):
 		return
 	}
 	if admin {
-		if in, err := chatParticipantIsIn(id, c); err != nil {
+		if in, err := chatParticipantIsInItself(id, c); err != nil {
 			writeChatError(w, err)
 			return
 		} else if !in {
@@ -193,7 +206,7 @@ func chatPending(c *db.ChatChannel) ([]chatPendingJSON, error) {
 		return nil, err
 	}
 	for _, i := range invitations {
-		if in, err := chatParticipantIsIn(i.Participant, c); err != nil {
+		if in, err := chatParticipantIsInItself(i.Participant, c); err != nil {
 			return nil, err
 		} else if in {
 			continue
@@ -223,6 +236,7 @@ type chatInvitationJSON struct {
 	ChannelID string          `json:"channel_id"`
 	Name      string          `json:"name"`
 	Group     string          `json:"group"`
+	NoGroup   bool            `json:"no_group,omitempty"`
 	Descr     string          `json:"description,omitempty"`
 	Private   bool            `json:"private"`
 	InvitedBy chatParticipant `json:"invited_by"`
@@ -239,7 +253,7 @@ func handleChatInvitations(w http.ResponseWriter, _ *http.Request, by chatCaller
 	out := []chatInvitationJSON{}
 	for _, i := range own {
 		if i.void == "" {
-			out = append(out, chatInvitationJSON{ChannelID: i.c.ID, Name: i.c.Name, Group: i.c.GroupName, Descr: i.c.Descr, Private: i.c.Private,
+			out = append(out, chatInvitationJSON{ChannelID: i.c.ID, Name: i.c.Name, Group: i.c.GroupName, NoGroup: i.c.Ungrouped, Descr: i.c.Descr, Private: i.c.Private,
 				InvitedBy: chatWho(i.InvitedBy), InvitedAt: rfc3339(i.InvitedAt)})
 		}
 	}
@@ -370,7 +384,11 @@ func handleChatInvitationAdd(w http.ResponseWriter, r *http.Request, by chatCall
 		writeError(w, http.StatusBadRequest, "invalid_arg", "the operator needs no invitation; add them")
 		return
 	}
-	if is, err := chatParticipantIsIn(id, c); err != nil {
+	if id == db.ChatSteward {
+		writeError(w, http.StatusBadRequest, "invalid_arg", "the Steward is a role, which cannot answer an invitation; add it, or invite the agent by its name")
+		return
+	}
+	if is, err := chatParticipantIsInItself(id, c); err != nil {
 		writeChatError(w, err)
 		return
 	} else if is {
@@ -461,12 +479,22 @@ func chatTell(id, subject, body string) {
 // group, nil for no limit. The highest number of the grants that fit the group counts, and
 // one without a number sets none. Who has the right by membership or ownership has the
 // config's number, or what the group's owner scopes say; so has one that does not hold the
-// right at all, which held tells.
+// right at all, which held tells. Without a group it is about channels in none: a grant for
+// those without a number has the config's.
 func chatOwnLimit(r *http.Request, by chatCaller, g *db.AgentGroup, cfg *config.Config) (limit *int, held bool, err error) {
 	if by.operator() {
 		return nil, true, nil
 	}
-	here := ActionContext{Group: g.Name, structuralGroup: g.Name}
+	slug, here := PermChatChannelsCreateUngrouped, ActionContext{}
+	if g != nil {
+		slug, here = PermChatChannelsCreate, ActionContext{Group: g.Name, structuralGroup: g.Name}
+	}
+	unlimited := func() (*int, bool, error) {
+		if g == nil {
+			return new(cfg.ChatMaxChannelsPerAgent()), true, nil
+		}
+		return nil, true, nil
+	}
 	// number is the scope's, 0 for none; fits is whether it covers the group.
 	number := func(scope PermissionScope) (n int, fits bool) {
 		if numbers := scope[ScopeDimMax]; len(numbers) > 0 {
@@ -477,12 +505,12 @@ func chatOwnLimit(r *http.Request, by chatCaller, g *db.AgentGroup, cfg *config.
 		return n, permissionScopeSatisfied(by.Conv, scope, here)
 	}
 	most := 0
-	for _, tier := range resolvePermissionVerdictForRequest(r, by.Conv, PermChatChannelsCreate).tiers() {
+	for _, tier := range resolvePermissionVerdictForRequest(r, by.Conv, slug).tiers() {
 		if tier.Resolution != permAllow {
 			continue
 		}
 		if len(tier.ScopeJSON) == 0 {
-			return nil, true, nil
+			return unlimited()
 		}
 		for _, raw := range tier.ScopeJSON {
 			scope, err := permissionScopeForEval(raw)
@@ -490,7 +518,7 @@ func chatOwnLimit(r *http.Request, by chatCaller, g *db.AgentGroup, cfg *config.
 				continue // it is no grant
 			}
 			if n, fits := number(scope); fits && n == 0 {
-				return nil, true, nil
+				return unlimited()
 			} else if fits {
 				most = max(most, n)
 			}
@@ -498,6 +526,9 @@ func chatOwnLimit(r *http.Request, by chatCaller, g *db.AgentGroup, cfg *config.
 	}
 	if most > 0 {
 		return &most, true, nil
+	}
+	if g == nil {
+		return new(cfg.ChatMaxChannelsPerAgent()), false, nil
 	}
 	if m, err := db.FindMemberInGroup(g.ID, by.Conv); err != nil {
 		return nil, false, err
@@ -515,8 +546,9 @@ func chatOwnLimit(r *http.Request, by chatCaller, g *db.AgentGroup, cfg *config.
 	return &most, held, nil
 }
 
-// writeChatOwnLimit refuses a channel with those that the caller has made.
-func writeChatOwnLimit(w http.ResponseWriter, r *http.Request, by chatCaller, e *db.ChatOwnLimitError) {
+// writeChatOwnLimit refuses a channel with those that the caller has made. slug is the
+// permission to make it.
+func writeChatOwnLimit(w http.ResponseWriter, r *http.Request, by chatCaller, slug string, e *db.ChatOwnLimitError) {
 	type channel struct {
 		ID      string `json:"id"`
 		Address string `json:"address"`
@@ -532,7 +564,9 @@ func writeChatOwnLimit(w http.ResponseWriter, r *http.Request, by chatCaller, e 
 	message := e.Error()
 	if e.Limit > 0 {
 		message += ": " + strings.Join(addresses, ", ") + ". Archive one that is done with, or ask the operator for a grant of " +
-			PermChatChannelsCreate + " with a higher --limit"
+			slug + " with a higher --limit"
+	} else if slug == PermChatChannelsCreateUngrouped {
+		message = "making a channel in no group takes a grant of " + slug + " with a --limit here"
 	}
 	writeJSON(w, http.StatusConflict, map[string]any{"error": message, "code": "chat_own_limit", "limit": e.Limit, "channels": channels})
 }

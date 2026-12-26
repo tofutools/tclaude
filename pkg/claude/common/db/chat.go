@@ -33,6 +33,10 @@ const (
 	// ChatOperator is the operator as a participant.
 	ChatOperator = OperatorAssignee
 
+	// ChatSteward is a stored member that means whoever has the Steward's seat now, and
+	// nobody while it is empty. It is nobody's id, and writes nothing itself.
+	ChatSteward = "steward"
+
 	// ChatMainName reaches a group's main channel whatever the group is
 	// called, so no other channel can have the name.
 	ChatMainName = "main"
@@ -50,7 +54,7 @@ const (
 var (
 	ErrChatChannelNotFound = errors.New("no such channel")
 	ErrChatPostNotFound    = errors.New("no such post")
-	ErrChatNameTaken       = errors.New("the group already has a channel with this name")
+	ErrChatNameTaken       = errors.New("there is a channel with this name already")
 	// ErrChatReadOnly: the channel or its group is archived, or its group is
 	// deleted.
 	ErrChatReadOnly = errors.New("the channel is archived and can only be read")
@@ -80,13 +84,16 @@ func (e *ChatLimitError) Error() string {
 type ChatChannel struct {
 	ID   string
 	Kind string
-	// GroupID is 0 for a direct channel, and once the group is deleted.
+	// GroupID is 0 for a direct channel, one in no group, and once the group is deleted.
 	GroupID int64
 	// GroupName is the group's name, the last one if the group is deleted.
 	GroupName     string
 	GroupArchived bool
 	// FormerGroupID is the deleted group's id, which no other group gets.
 	FormerGroupID int64
+	// Ungrouped: it was made in no group. It is private, and all who are in it are stored
+	// as guests are.
+	Ungrouped bool
 	// Name is the group's name for a main channel, "" for a direct one.
 	Name       string
 	Descr      string
@@ -103,7 +110,9 @@ type ChatChannel struct {
 }
 
 // GroupDeleted reports whether the channel is what is left of a deleted group.
-func (c *ChatChannel) GroupDeleted() bool { return c.Kind != ChatDirect && c.GroupID == 0 }
+func (c *ChatChannel) GroupDeleted() bool {
+	return c.Kind != ChatDirect && c.GroupID == 0 && !c.Ungrouped
+}
 
 // ReadOnly reports whether nobody can post in the channel.
 func (c *ChatChannel) ReadOnly() bool {
@@ -180,14 +189,14 @@ func IsChatPostID(s string) bool { return isChatID(s, "po_") }
 
 const chatChannelSelect = `SELECT c.id, c.kind, COALESCE(c.group_id, 0), COALESCE(g.name, c.group_name), COALESCE(c.former_group_id, 0),
 	g.archived_at IS NOT NULL, CASE c.kind WHEN 'main' THEN COALESCE(g.name, c.group_name) ELSE c.name END,
-	c.descr, c.private, c.created_by, c.created_at, c.archived_at, c.last_seq, c.version, c.members_version
+	c.descr, c.private, c.created_by, c.created_at, c.archived_at, c.last_seq, c.version, c.members_version, c.ungrouped
 	FROM chat_channels c LEFT JOIN agent_groups g ON g.id = c.group_id`
 
 func scanChatChannel(s rowScanner) (*ChatChannel, error) {
 	var c ChatChannel
 	var created, archived dbTimestamp
 	if err := s.Scan(&c.ID, &c.Kind, &c.GroupID, &c.GroupName, &c.FormerGroupID, &c.GroupArchived, &c.Name,
-		&c.Descr, &c.Private, &c.CreatedBy, &created, &archived, &c.LastSeq, &c.Version, &c.MembersVersion); err != nil {
+		&c.Descr, &c.Private, &c.CreatedBy, &created, &archived, &c.LastSeq, &c.Version, &c.MembersVersion, &c.Ungrouped); err != nil {
 		return nil, err
 	}
 	c.CreatedAt, c.ArchivedAt = created.Time(), archived.Time()
@@ -264,9 +273,11 @@ func NormalizeChatChannelName(name string) (string, error) {
 	return name, nil
 }
 
-// NewChatChannel is a channel to make under a group's main channel.
+// NewChatChannel is a channel to make under a group's main channel, or with Ungrouped in no
+// group, which is always private.
 type NewChatChannel struct {
 	GroupID   int64
+	Ungrouped bool
 	Name      string
 	Descr     string
 	Private   bool
@@ -294,11 +305,20 @@ func CreateChatChannel(in NewChatChannel) (*ChatChannel, error) {
 	if in.CreatedBy == "" {
 		return nil, chatInvalid("a channel needs a creator")
 	}
+	if in.Ungrouped {
+		if in.GroupID != 0 {
+			return nil, chatInvalid("a channel is in a group or in none")
+		}
+		in.Private, in.Guest = true, true
+	}
 	var out *ChatChannel
 	err = withChatTx(func(tx *sql.Tx, now time.Time) error {
 		var groupName string
 		var archived bool
-		err := tx.QueryRow(`SELECT name, archived_at IS NOT NULL FROM agent_groups WHERE id = ?`, in.GroupID).Scan(&groupName, &archived)
+		var err error
+		if !in.Ungrouped {
+			err = tx.QueryRow(`SELECT name, archived_at IS NOT NULL FROM agent_groups WHERE id = ?`, in.GroupID).Scan(&groupName, &archived)
+		}
 		if errors.Is(err, sql.ErrNoRows) {
 			return chatInvalid("no such group")
 		} else if err != nil {
@@ -314,8 +334,8 @@ func CreateChatChannel(in NewChatChannel) (*ChatChannel, error) {
 			return err
 		}
 		id := newChatID("ch_")
-		if _, err := tx.Exec(`INSERT INTO chat_channels (id, kind, group_id, name, descr, private, created_by, created_at)
-			VALUES (?, 'topic', ?, ?, ?, ?, ?, ?)`, id, in.GroupID, name, in.Descr, in.Private, in.CreatedBy, dbTime(now)); err != nil {
+		if _, err := tx.Exec(`INSERT INTO chat_channels (id, kind, group_id, ungrouped, name, descr, private, created_by, created_at)
+			VALUES (?, 'topic', NULLIF(?, 0), ?, ?, ?, ?, ?, ?)`, id, in.GroupID, in.Ungrouped, name, in.Descr, in.Private, in.CreatedBy, dbTime(now)); err != nil {
 			return err
 		}
 		if in.Private || in.Guest {
@@ -337,15 +357,18 @@ func CreateChatChannel(in NewChatChannel) (*ChatChannel, error) {
 }
 
 // chatNameFreeTx checks that the group can have one more active channel, with
-// this name.
+// this name. Group 0 is the channels in no group, which have no limit together.
 func chatNameFreeTx(tx *sql.Tx, groupID int64, groupName, name string, limit int) error {
 	// The main channel answers to the group's name.
 	if norm.NFC.String(strings.ToLower(groupName)) == name {
 		return ErrChatNameTaken
 	}
+	if groupID == 0 {
+		limit = 0
+	}
 	var active, same int
-	if err := tx.QueryRow(`SELECT count(*), COALESCE(sum(name = ?), 0) FROM chat_channels
-		WHERE group_id = ? AND kind = 'topic' AND archived_at IS NULL`, name, groupID).Scan(&active, &same); err != nil {
+	if err := tx.QueryRow(`SELECT count(*), COALESCE(sum(name = ?1), 0) FROM chat_channels
+		WHERE kind = 'topic' AND archived_at IS NULL AND CASE ?2 WHEN 0 THEN ungrouped = 1 ELSE group_id = ?2 END`, name, groupID).Scan(&active, &same); err != nil {
 		return err
 	}
 	if same > 0 {
@@ -368,7 +391,7 @@ func SetChatChannelArchived(id string, archived bool, limit int, ownLimit *int) 
 			return err
 		}
 		if c.Kind != ChatTopic {
-			return chatInvalid("only a channel made under a group's main channel can be archived")
+			return chatInvalid("a group's main channel is archived with its group")
 		}
 		if c.GroupArchived || c.GroupDeleted() {
 			return ErrChatReadOnly
@@ -436,13 +459,22 @@ func EditChatChannel(id string, name, descr *string) (*ChatChannel, error) {
 	return out, err
 }
 
+// ListChatUngroupedChannels lists the channels that are in no group, by name.
+func ListChatUngroupedChannels(withArchived bool) ([]*ChatChannel, error) {
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	return queryRows(d, scanChatChannel, chatChannelSelect+` WHERE c.ungrouped = 1 AND (? OR c.archived_at IS NULL) ORDER BY c.name, c.created_at`, withArchived)
+}
+
 // ListChatDeletedGroupChannels lists the channels kept of deleted groups.
 func ListChatDeletedGroupChannels() ([]*ChatChannel, error) {
 	d, err := Open()
 	if err != nil {
 		return nil, err
 	}
-	return queryRows(d, scanChatChannel, chatChannelSelect+` WHERE c.kind <> 'direct' AND c.group_id IS NULL
+	return queryRows(d, scanChatChannel, chatChannelSelect+` WHERE c.kind <> 'direct' AND c.group_id IS NULL AND c.ungrouped = 0
 		ORDER BY c.group_name, c.former_group_id, c.kind <> 'main', c.name`)
 }
 

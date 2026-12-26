@@ -46,7 +46,7 @@ func ChatAdmins(channelID string) (map[string][]string, error) {
 func SetChatAdmin(channelID, participant, by string, admin bool) (changed bool, err error) {
 	err = changeChatMembers(channelID, func(tx *sql.Tx, c *ChatChannel, now time.Time) (bool, error) {
 		if c.Kind != ChatTopic {
-			return false, chatInvalid("only a channel made under a group's main channel has admins")
+			return false, chatInvalid("a group's main channel has no admins")
 		}
 		if !admin {
 			return chatRowsChanged(tx, `DELETE FROM chat_admins WHERE channel_id = ? AND participant = ?`, c.ID, participant)
@@ -61,7 +61,7 @@ func SetChatAdmin(channelID, participant, by string, admin bool) (changed bool, 
 			return false, err
 		}
 		if !in {
-			return false, chatInvalid("only somebody in the channel can be its admin; add them first")
+			return false, chatInvalid("only somebody in the channel can be its admin, and not as the Steward alone; add them first")
 		}
 		return added, nil
 	}, &changed)
@@ -204,14 +204,14 @@ func (e *ChatOwnLimitError) Error() string {
 	return fmt.Sprintf("you may have made %d active channels, and have %d", e.Limit, len(e.Channels))
 }
 
-// chatOwnLimitTx refuses one more active channel of the maker, in whatever group; nil is
+// chatOwnLimitTx refuses one more active channel of the maker, in whatever group or none; nil is
 // no limit.
 func chatOwnLimitTx(tx *sql.Tx, maker string, limit *int) error {
 	if limit == nil {
 		return nil
 	}
 	made, err := queryRows(tx, scanChatChannel, chatChannelSelect+` WHERE c.created_by = ? AND c.kind = 'topic' AND c.archived_at IS NULL
-		AND g.id IS NOT NULL AND g.archived_at IS NULL ORDER BY c.created_at, c.id`, maker)
+		AND (c.ungrouped = 1 OR g.id IS NOT NULL AND g.archived_at IS NULL) ORDER BY c.created_at, c.id`, maker)
 	if err != nil {
 		return err
 	}

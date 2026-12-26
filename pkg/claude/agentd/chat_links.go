@@ -12,11 +12,11 @@ import (
 )
 
 // Channels in a post (docs/chat.md): #name of a channel in the same group, or the one
-// channel of that name that the author can read elsewhere, and #group/name. Which it
+// channel of that name that the author can read elsewhere, #group/name, and #/name in no group. Which it
 // means is found when the post is written, so that a rename does not lead astray. A
 // reader is told only of those that they can read; all else stays the text that it is.
 
-var chatLinkPattern = regexp.MustCompile(`#[\p{L}\p{N}]`)
+var chatLinkPattern = regexp.MustCompile(`#/?[\p{L}\p{N}]`)
 
 // chatLinksIn finds the channels that the caller's post names. before are those of an
 // edited post: such a name still means the same one.
@@ -116,7 +116,7 @@ func chatLinkViews(reader string, posts []*db.ChatPost) (map[string][]agent.Chat
 				channels[l.Channel] = c
 			}
 			if c != nil {
-				out[post] = append(out[post], agent.ChatLink{Text: l.Text, ID: c.ID, Address: chatAddress(c), Name: c.Name, Group: c.GroupName, Kind: c.Kind,
+				out[post] = append(out[post], agent.ChatLink{Text: l.Text, ID: c.ID, Address: chatAddress(c), Name: c.Name, Group: c.GroupName, NoGroup: c.Ungrouped, Kind: c.Kind,
 					Private: c.Private, ArchivedAt: rfc3339(c.ArchivedAt)})
 			}
 		}
