@@ -125,7 +125,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     const row = list.peek().channels.find((entry) => entry.id === channel);
     const view = threadFeed.peek()?.view.peek();
     if (!thread || !shown.peek() || row?.read_seq === undefined || view?.phase !== 'ready') return;
-    const news = row.unread?.threads?.[thread];
+    const news = row.unread?.threads?.[thread] || row.unread?.quiet?.[thread];
     // In what is muted nothing is counted: the thread itself says then what was read.
     const after = news ? news.read_seq : row.mute || list.peek().mutes?.threads.some((one) => one.thread === thread) ? view.read : undefined;
     const now = after !== undefined ? { after, upTo: row.last_seq } : { after: 0, upTo: 0 };
@@ -303,7 +303,8 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
         threadFresh.value = null;
         threadFeed.peek()?.close();
         // It opens at the first new answer, however many there are after it.
-        const news = list.peek().channels.find((entry) => entry.id === channel)?.unread?.threads?.[thread];
+        const unread = list.peek().channels.find((entry) => entry.id === channel)?.unread;
+        const news = unread?.threads?.[thread] || unread?.quiet?.[thread];
         threadFeed.value = thread ? createFeed((part) => api.thread(thread, part), { at: at?.seq || (news && news.read_seq + 1) }) : null;
       }
     });
@@ -388,10 +389,11 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     // unread marks a post of what is open, and what follows it, as not read. It
     // stays so until that is opened again, whatever comes meanwhile.
     async unread(post) {
-      const { channel } = open.peek();
+      const { channel, thread } = open.peek();
       const of = post.thread || channel;
       const last = channelFeed.peek()?.view.peek().channel?.last_seq || post.seq;
-      held.add(of);
+      // One that is not open is read as any other when it is opened.
+      if (of === channel || of === thread) held.add(of);
       try {
         await api.read({ post: post.id, unread: true });
       } catch (error) {

@@ -13,7 +13,7 @@ import { Avatar } from './chat-tab-posts.js';
 import { authorName, cardForChannel, CHAT_THREADS, chatLocation, clockTime, dayLabel, isDirect, OPERATOR, postLine, threadStatus, unreadOf } from './chat-tab-model.js';
 import { ChannelNames } from './chat-tab-names.js';
 import { FoundRow, nameOf, PlaceSelect } from './chat-tab-search.js';
-import { ForYouCount } from './chat-tab-list.js';
+import { ForYouCount, QuietNews } from './chat-tab-list.js';
 import { Button, Seg } from './ui-components.js';
 
 const html = htm.bind(h);
@@ -152,18 +152,19 @@ const when = (iso) => {
 
 function ThreadRow({ row, done, confirm, channels, onOpen }) {
   const { first, last, channel, replies = 0 } = row;
-  const news = unreadOf({ named: channels.find((entry) => entry.id === channel.id)?.unread?.threads?.[row.thread]?.named });
+  const unread = channels.find((entry) => entry.id === channel.id)?.unread;
+  const news = unreadOf({ named: unread?.threads?.[row.thread]?.named });
   const status = threadStatus(row);
   const by = row.updated_by === OPERATOR ? 'you' : row.updated_by_name || row.updated_by;
   const facts = [nameOf(channel), first.author === OPERATOR ? 'you' : authorName(first), replies > 0 && `${replies} ${replies === 1 ? 'reply' : 'replies'}`,
     done && !row.moved && by && `marked done by ${by}`].filter(Boolean).join(' · ');
   const tag = row.moved === 'gone' ? (confirm ? 'no longer to confirm' : 'no longer here') : row.moved ? (done ? 'opened again' : 'done') : ['you', 'other', 'proposed'].includes(status.kind) ? status.text : '';
-  return html`<${FoundRow} class="chat-hit chat-thread-row" data-thread=${row.thread} to=${chatLocation(channel.id, row.thread)} what=${{ channel: channel.id, thread: row.thread }} onOpen=${onOpen}>
+  return html`<${FoundRow} draggable=${false} class="chat-hit chat-thread-row" data-thread=${row.thread} to=${chatLocation(channel.id, row.thread)} what=${{ channel: channel.id, thread: row.thread }} onOpen=${onOpen}>
     <${Avatar} post=${first} />
     <span class="chat-hit-text">
       <span class="chat-thread-line"><span class=${`chat-thread-title${news.named ? ' chat-thread-new' : ''}`}><${ChannelNames} text=${postLine(first)} channels=${first.channels} row /></span><time datetime=${row.at}>${when(row.at)}</time></span>
       <span class="chat-thread-line"><span class="chat-thread-last">${last ? html`<b>${last.author === OPERATOR ? 'you' : authorName(last)}:</b> ${postLine(last)}` : html`<i>no answer yet</i>`}</span>
-        <${ForYouCount} count=${news.named} text=${news.text} /></span>
+        <${ForYouCount} count=${news.named} text=${news.text} /><${QuietNews} count=${unread?.quiet?.[row.thread]?.named} /></span>
       <span class="chat-thread-line"><small ...${cardForChannel(channel)}>${facts}</small>${tag && html`<span class=${`ui-tag${row.moved ? '' : status.kind === 'you' ? ' chat-status-you' : status.kind === 'proposed' ? ' chat-status-proposed' : ' ui-tag-accent'}`} title=${tag}>${status.kind === 'you' && !row.moved ? '◆ ' : ''}${tag}</span>`}</span>
     </span>
   <//>`;

@@ -8,6 +8,7 @@ import htm from 'htm';
 import { signal } from '@preact/signals';
 import { chatLocation, postTitle } from './chat-tab-model.js';
 import { canPropose, proposing, useKeepFocus } from './chat-tab-propose.js';
+import { restsOn } from './chat-tab-hover.js';
 import { refOf, RefsContext, useFound } from './chat-tab-refs.js';
 import { GroupCombobox } from './group-picker.js';
 import { toPath } from './nav-history-core.js';
@@ -86,11 +87,11 @@ function TaskLine({ task, onUnlink }) {
   if (task.hidden || task.gone) {
     return html`<li ref=${row} class="chat-task"><span class="chat-task-line chat-task-none" title=${task.id}><span aria-hidden="true">☑</span> ${task.hidden ? 'a task on another board' : html`<s>${task.id}</s> no longer on a board`}</span>${off}</li>`;
   }
-  const peek = (event) => context?.peek?.(task, event.currentTarget);
+  const peek = (event, byKeyboard) => context?.peek?.(task, event.currentTarget, byKeyboard);
   const leave = () => context?.peek?.(null);
   return html`<li ref=${row} class="chat-task"><button data-ui-exempt type="button" class="chat-task-line" data-ref=${task.id} disabled=${!context?.open}
-    onMouseEnter=${peek} onMouseLeave=${leave} onBlur=${leave} onFocus=${(event) => { if (event.currentTarget.matches(':focus-visible')) peek(event); }}
-    onClick=${(event) => { event.stopPropagation(); leave(); context.open(task); }}><span class="chat-task-mark" aria-hidden="true">☑</span> <${Facts} task=${task} /></button>${off}</li>`;
+    onPointerMove=${(event) => { if (restsOn(event)) peek(event); }} onMouseLeave=${leave} onBlur=${leave} onFocus=${(event) => { if (event.currentTarget.matches(':focus-visible')) peek(event, true); }}
+    onClick=${(event) => { event.stopPropagation(); context.closeCard?.(); context.open(task); }}><span class="chat-task-mark" aria-hidden="true">☑</span> <${Facts} task=${task} /></button>${off}</li>`;
 }
 
 // AllOver offers the end of a thread whose tasks are all done.
@@ -169,7 +170,7 @@ export function NewTaskFromThread({ snapshot, channel, actions }) {
   const [picked, setPicked] = useState('');
   // Its board is that of the channel it was opened in: Back opens another one under it.
   const at = useRef({});
-  if (at.current.post !== post) at.current = { post, group: channel?.group || '' };
+  if (at.current.post !== post) at.current = { post, group: post?.board ?? (channel?.group || '') };
   const [board, setBoard] = useState(null);
   const close = () => { creating.value = null; setPicked(''); };
   useEffect(() => close, []);

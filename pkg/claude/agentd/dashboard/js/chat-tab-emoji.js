@@ -5,7 +5,8 @@
 import { h } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
-import { placeFor, under } from './chat-tab-card.js';
+import { under } from './chat-tab-card.js';
+import { placeFor } from './chat-tab-place.js';
 import { useDismissablePopover } from './hover-popover.js';
 import { requestJSON } from './request-json.js';
 import { Button, Input } from './ui-components.js';

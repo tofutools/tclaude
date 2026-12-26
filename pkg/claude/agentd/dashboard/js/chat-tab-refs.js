@@ -10,7 +10,8 @@ import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } fro
 import htm from 'htm';
 import { signal } from '@preact/signals';
 import { authorName, cardFor, CHAT_PAGES, clockTime, dayLabel, postTitle } from './chat-tab-model.js';
-import { useDismissablePopover, useLeaveGrace } from './hover-popover.js';
+import { restsOn, useHoverCard } from './chat-tab-hover.js';
+import { useDismissablePopover } from './hover-popover.js';
 import { navigateToPath } from './nav-history.js';
 import { dashPrefs } from './prefs.js';
 import { taskPath } from './task-route.js';
@@ -122,9 +123,9 @@ export function Ref({ thing, words = null }) {
   const inside = words || html`<span class="chat-ref-mark" aria-hidden="true">${thing.private ? '🔒' : kind.mark}</span><span class="chat-ref-name">${kind.name(thing)}</span>${note && html`<small>${note}</small>`}`;
   // An agent has its own card, on a click, and a channel's is on a right-click, as elsewhere.
   const card = thing.kind === 'agent' ? cardFor(thing.id, thing.name, { click: true }) : thing.kind === 'channel' ? cardFor(thing.id, thing.name) : null;
-  const peek = card ? {} : { onMouseEnter: (event) => context?.peek?.(thing, event.currentTarget), onMouseLeave: () => context?.peek?.(null), onFocus: (event) => { if (event.currentTarget.matches(':focus-visible')) context?.peek?.(thing, event.currentTarget); }, onBlur: () => context?.peek?.(null) };
+  const peek = card ? {} : { onPointerMove: (event) => { if (restsOn(event)) context?.peek?.(thing, event.currentTarget); }, onMouseLeave: () => context?.peek?.(null), onFocus: (event) => { if (event.currentTarget.matches(':focus-visible')) context?.peek?.(thing, event.currentTarget, true); }, onBlur: () => context?.peek?.(null) };
   return html`<button data-ui-exempt type="button" ...${card} ...${peek} class=${`chat-ref${words ? ' chat-ref-words' : ''}`} data-ref=${thing.id} title=${thing.id} disabled=${!context?.open}
-    onClick=${(event) => { if (thing.kind === 'agent') return; event.stopPropagation(); context.peek?.(null); context.open(thing); }}>${inside}</button>`;
+    onClick=${(event) => { if (thing.kind === 'agent') return; event.stopPropagation(); context.closeCard?.(); context.open(thing); }}>${inside}</button>`;
 }
 
 // RefById is it for an id in a text; until the daemon has answered it is the bare id.
@@ -180,49 +181,41 @@ export function openRef(thing, show) {
 
 const AGAIN_MS = 60000;
 
+const WAIT_CARD_MS = 300;
+
 // useRefs is the context's value. What the live connection does not tell of, such as the
 // state of a pull request, is asked for now and then while the page is seen.
 export function useRefs(state, find) {
-  const [card, setCard] = useState(null);
-  const value = useMemo(() => (state.refs ? { refs: state.refs, find, open: (thing) => openRef(thing, state.show), peek: (thing, from = null) => setCard((now) => (thing ? { thing, from } : now && { ...now, left: true })) } : null), [state]);
+  const hover = useHoverCard(WAIT_CARD_MS);
+  const value = useMemo(() => (state.refs ? { refs: state.refs, find, open: (thing) => openRef(thing, state.show), closeCard: () => hover.close(), peek: (thing, from = null, byKeyboard = false) => (thing ? hover[byKeyboard ? 'focus' : 'rest'](from, from, () => ({ thing })) : hover.leave()) } : null), [state]);
   useEffect(() => {
     if (!state.refs) return undefined;
     const timer = globalThis.setInterval(() => { if (state.here()) state.refs.changed({ all: true }); }, AGAIN_MS);
     return () => globalThis.clearInterval(timer);
   }, [state]);
-  return { value, card, close: () => setCard(null) };
+  return { value, card: hover.card, hold: hover.hold, close: hover.close };
 }
 
-const WAIT_CARD_MS = 300;
 const EDGE = 8;
 
 // RefCard is the card of a post or a task beside its sign, for as long as the pointer is
 // on one of the two.
-export function RefCard({ card, onClose }) {
+export function RefCard({ card, hold, onClose }) {
   const { refs } = useContext(RefsContext);
   const root = useRef(null);
-  const [shown, setShown] = useState(false);
   const [place, setPlace] = useState(null);
-  const { schedule, cancel } = useLeaveGrace(onClose);
-  const { from, left } = card;
+  const { from } = card;
   const thing = refs.things.value.get(card.thing.id) || card.thing;
-  useEffect(() => {
-    setShown(false);
-    setPlace(null);
-    const timer = globalThis.setTimeout(() => setShown(true), WAIT_CARD_MS);
-    return () => globalThis.clearTimeout(timer);
-  }, [from]);
-  useEffect(() => { if (left) { if (shown) schedule(); else onClose(); } else cancel(); }, [left, from]);
   useLayoutEffect(() => {
-    if (!shown || !root.current) return;
+    if (!root.current) return;
     const at = from.getBoundingClientRect();
     const { offsetWidth: width, offsetHeight: height } = root.current;
     const below = at.bottom + 4;
     setPlace({ left: Math.max(EDGE, Math.min(at.left, globalThis.innerWidth - EDGE - width)), top: below + height <= globalThis.innerHeight - EDGE ? below : Math.max(EDGE, at.top - 4 - height) });
-  }, [shown, from]);
-  useDismissablePopover(root, shown, (why) => { if (why === 'escape' || why === 'outside') onClose(); });
-  if (!shown || !isKnown(thing) || thing.gone) return null;
-  return html`<div ref=${root} class="chat-ref-card ui-popover" role="tooltip" style=${place ? `left:${place.left}px;top:${place.top}px` : 'visibility:hidden'} onMouseEnter=${cancel} onMouseLeave=${schedule}><${RefDetails} thing=${thing} /></div>`;
+  }, [from]);
+  useDismissablePopover(root, true, (why) => { if (why === 'escape' || why === 'outside') onClose(); });
+  if (!isKnown(thing) || thing.gone) return null;
+  return html`<div ref=${root} class="chat-ref-card ui-popover" role="tooltip" style=${place ? `left:${place.left}px;top:${place.top}px` : 'visibility:hidden'} ...${hold}><${RefDetails} thing=${thing} /></div>`;
 }
 
 const CLOSED = 'tclaude.dash.chat.previews.closed';
