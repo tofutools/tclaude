@@ -119,6 +119,9 @@ type chatPostBody struct {
 	// is the one that the sender was shown: another one takes no pick.
 	Pick     []int  `json:"pick"`
 	Question string `json:"question"`
+	// ReadTo is up to which number the operator saw the channel, when a filter hid what is
+	// new: a post does not mark what is after it as read.
+	ReadTo *int64 `json:"read_to"`
 	// AttachmentToken names the files that the dashboard has uploaded.
 	AttachmentToken string `json:"attachment_token"`
 
@@ -296,7 +299,7 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 	}
 	in := db.NewChatPost{ChannelID: c.ID, ReplyTo: body.Thread, Author: by.ID, AuthorName: name, Title: body.title,
 		Body: text, Key: body.Key, Choices: choices, Pick: pick, Mentions: ids, Names: names, Links: links, WaitsFor: ask.ID, AskedAs: body.Ask, Done: body.Done,
-		Reopen: body.reopen, Confirm: body.confirm, Propose: body.propose, ProposeTo: confirmer.ID,
+		Reopen: body.reopen, Confirm: body.confirm, Propose: body.propose, ProposeTo: confirmer.ID, ReadTo: body.ReadTo,
 		Files: files.stored, HasFiles: files.any()}
 	sent.channel = c
 	if mail != nil {

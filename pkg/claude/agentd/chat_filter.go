@@ -21,8 +21,8 @@ type chatFilterJSON struct {
 	// Matched and Total are the channel's own posts, without notices.
 	Matched int `json:"matched"`
 	Total   int `json:"total"`
-	// HiddenNew are those that the operator has not read and that do not fit, HiddenNewFrom
-	// is the number of the first: the channel is not read from there on.
+	// HiddenNew are the posts and answers that the operator has not read, in threads that do
+	// not fit. HiddenNewFrom is the number of the first: the channel is not read from there on.
 	HiddenNew     int   `json:"hidden_new"`
 	HiddenNewFrom int64 `json:"hidden_new_from,omitempty"`
 	// Whole: the last word was too short to stand for longer ones.
@@ -46,10 +46,14 @@ type chatFiltered struct {
 	total int
 }
 
+func chatFiltering(q url.Values) bool {
+	return slices.ContainsFunc(chatFilterParams, func(name string) bool { return q.Get(name) != "" })
+}
+
 // chatFilterOf applies the filter of the request, nil without one.
 func chatFilterOf(r *http.Request, by chatCaller, c *db.ChatChannel, rootID string) (*chatFiltered, error) {
 	q := r.URL.Query()
-	if !slices.ContainsFunc(chatFilterParams, func(name string) bool { return q.Get(name) != "" }) {
+	if !chatFiltering(q) {
 		return nil, nil
 	}
 	bad := func(message string) error {

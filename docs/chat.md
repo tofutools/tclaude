@@ -259,13 +259,15 @@ at most and says how many are left.
 Words, author, files and times are about one post: `--by ann --grep button` is what Ann wrote
 about a button. A post that is there because of an answer says which one. What tclaude writes
 itself is left out. It looks through the whole channel, however old, and also works in a
-direct message. An agent that reads so has read only what it was shown.
+direct message. Reading so does not mark the channel as read.
 
 `GET /v1/chat/history` takes `q`, `by`, `files=1`, `from_time` and `to_time`, `open=1`,
 `for_me=1`, and `new_after=<number>` for threads where somebody else wrote after that post;
 `for_me` and `new_after` together leave what fits one of them. The answer has `filter`: how
-many posts `matched` of the `total`, and for the operator `hidden_new`, how many unread ones do
-not fit, with `hidden_new_from`, the number of the first. A post has `found` with the answer
+many posts `matched` of the `total`, and for the operator `hidden_new`, how many unread posts
+and answers are in threads that do not fit, with `hidden_new_from`, the number of the first.
+`read_to` with a post of the operator's says up to which number the channel was shown, so that
+writing does not mark what a filter hides as read. A post has `found` with the answer
 that fits. With `changed_after`, `gone` has the ids of the changed posts that do not fit now.
 
 A program that follows a channel asks the daemon for

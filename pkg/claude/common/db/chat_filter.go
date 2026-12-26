@@ -197,23 +197,39 @@ func ChatFoundIn(ids []string, text string) ([]ChatHit, error) {
 	return out, nil
 }
 
-// ChatHiddenNew counts the channel's own posts after readSeq that others wrote and that are
-// not among those that fit, and returns the number of the first, 0 for none.
+// ChatHiddenNew counts the posts and answers after readSeq that others wrote in threads that
+// are not among those that fit, and returns the number of the first, 0 for none. What was read
+// in its thread is not new, nor is what comes in a thread that is muted or not followed.
 func ChatHiddenNew(channelID, reader string, readSeq int64, fit ChatMatches) (n int, first int64, err error) {
 	d, err := Open()
 	if err != nil {
 		return 0, 0, err
 	}
-	fresh, err := queryRows(d, func(s rowScanner) (seq int64, err error) { return seq, s.Scan(&seq) },
-		`SELECT seq FROM chat_posts WHERE channel_id = ? AND root_id IS NULL AND seq > ? AND author <> ? AND deleted_at IS NULL AND source = '' ORDER BY seq`,
-		channelID, readSeq, reader)
-	for _, seq := range fresh {
-		if _, shown := slices.BinarySearchFunc(fit, seq, func(x ChatMatch, seq int64) int { return int(x.Seq - seq) }); shown {
+	type post struct {
+		root string
+		seq  int64
+	}
+	fresh, err := queryRows(d, func(s rowScanner) (p post, err error) { return p, s.Scan(&p.root, &p.seq) },
+		`SELECT COALESCE(p.root_id, p.id), p.seq FROM chat_posts p
+		LEFT JOIN chat_read r ON r.participant = ?1 AND r.channel_id = p.channel_id AND r.root_id = p.root_id
+		WHERE p.channel_id = ?2 AND p.seq > ?3 AND p.author <> ?1 AND p.deleted_at IS NULL AND p.source = ''
+		AND p.seq > COALESCE(r.seq, 0) AND COALESCE(r.follows, 0) <> -1
+		AND (p.root_id IS NULL OR NOT EXISTS (SELECT 1 FROM chat_mutes m WHERE m.channel_id = p.channel_id AND m.root_id = p.root_id))
+		ORDER BY p.seq`, reader, channelID, readSeq)
+	if err != nil || len(fresh) == 0 {
+		return 0, 0, err
+	}
+	shown := make(map[string]bool, len(fit))
+	for _, m := range fit {
+		shown[m.ID] = true
+	}
+	for _, p := range fresh {
+		if shown[p.root] {
 			continue
 		}
 		if n++; first == 0 {
-			first = seq
+			first = p.seq
 		}
 	}
-	return n, first, err
+	return n, first, nil
 }

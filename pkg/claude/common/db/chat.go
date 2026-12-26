@@ -937,6 +937,8 @@ type NewChatPost struct {
 	// ProposeTo.
 	Propose   bool
 	ProposeTo string
+	// ReadTo is how far the operator, who writes in a channel, was shown it; nil for all.
+	ReadTo *int64
 	// Confirm closes the thread with Done only while it is proposed.
 	Confirm bool
 	// Files are stored already. The caller removes them if no post is created.
@@ -1130,8 +1132,12 @@ func addChatPostTx(tx *sql.Tx, now time.Time, in NewChatPost) (post *ChatPost, c
 		return post, created, err
 	}
 	if in.Author == ChatOperator && in.Source == "" {
-		// Whoever writes has read what is above.
-		if _, err := setChatReadTx(tx, in.Author, ChatReading{ChannelID: c.ID, Thread: root, Seq: c.LastSeq + 1}, now); err != nil {
+		// Whoever writes has read what is above, as far as it was shown.
+		read := c.LastSeq + 1
+		if in.ReadTo != nil && root == "" {
+			read = min(read, max(0, *in.ReadTo))
+		}
+		if _, err := setChatReadTx(tx, in.Author, ChatReading{ChannelID: c.ID, Thread: root, Seq: read}, now); err != nil {
 			return post, created, err
 		}
 		if c.Kind != ChatDirect {
@@ -1279,7 +1285,10 @@ func ChatSeqRange(channelID, rootID string) (first, last int64, err error) {
 // rootID the replies of that thread. next is the version to go on from, and
 // more says that there is another page. A page has more than limit posts when its last
 // change touched several.
-func ListChatChanges(c *ChatChannel, rootID string, after int64, limit int) (posts []*ChatPost, next int64, more bool, err error) {
+//
+// With answers a channel's post has changed too when an answer to it was edited or deleted,
+// which can make it fit a filter or not.
+func ListChatChanges(c *ChatChannel, rootID string, after int64, limit int, answers bool) (posts []*ChatPost, next int64, more bool, err error) {
 	if limit <= 0 {
 		return nil, 0, false, chatInvalid("a page needs a limit")
 	}
@@ -1292,6 +1301,10 @@ func ListChatChanges(c *ChatChannel, rootID string, after int64, limit int) (pos
 	changed := `SELECT id, version FROM chat_posts WHERE channel_id = ? AND version > ? AND version <= ? AND root_id IS NULL
 		UNION ALL SELECT root_id, version FROM chat_threads WHERE channel_id = ? AND version > ? AND version <= ?`
 	args := []any{c.ID, after, c.Version, c.ID, after, c.Version}
+	if answers {
+		changed += ` UNION ALL SELECT root_id, version FROM chat_posts WHERE channel_id = ? AND version > ? AND version <= ? AND root_id IS NOT NULL`
+		args = append(args, c.ID, after, c.Version)
+	}
 	if rootID != "" {
 		changed = `SELECT id, version FROM chat_posts WHERE root_id = ? AND version > ? AND version <= ?`
 		args = []any{rootID, after, c.Version}

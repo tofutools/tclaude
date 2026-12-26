@@ -249,7 +249,7 @@ func chatPageAnswer(w http.ResponseWriter, r *http.Request, by chatCaller, c *db
 	}
 	var found chatPageFound
 	if ask.changes {
-		posts, next, more, err := db.ListChatChanges(c, rootID, ask.changedAfter, ask.Limit)
+		posts, next, more, err := db.ListChatChanges(c, rootID, ask.changedAfter, ask.Limit, ask.filter != nil)
 		if err != nil {
 			writeChatError(w, err)
 			return

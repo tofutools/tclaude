@@ -568,6 +568,10 @@ func handleChatHistory(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		writeChatError(w, err)
 		return
 	}
+	if q := r.URL.Query(); q.Has("unread") && chatFiltering(q) {
+		writeError(w, http.StatusBadRequest, "invalid_arg", "unread is all that is new, and goes with no filter")
+		return
+	}
 	if r.URL.Query().Has("unread") {
 		chatUnreadAnswer(w, r, by, c)
 		return

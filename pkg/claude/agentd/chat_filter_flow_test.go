@@ -162,6 +162,15 @@ func TestChatFilter_PagesAndChanges(t *testing.T) {
 	assert.Len(t, page.Gone, 2, "the edited one, and the new one that does not fit")
 	assert.Contains(t, page.Gone, posts[0])
 	assert.Equal(t, version(), strconv.FormatInt(page.NextChangedAfter, 10))
+
+	// An answer is edited so that it fits, and deleted.
+	since = version()
+	answer := h.send(chatBob, map[string]any{"thread": posts[3], "body": "well"})
+	require.Equal(t, http.StatusOK, h.call(chatBob, http.MethodPatch, "/v1/chat/posts", map[string]any{"post": answer.ID, "body": "well, tea"}).Code)
+	assert.Equal(t, []string{"coffee 3 <- well, [tea]"}, tea(url.Values{"changed_after": {since}}).texts())
+	since = version()
+	require.Equal(t, http.StatusOK, h.call(chatBob, http.MethodDelete, "/v1/chat/posts?post="+answer.ID, nil).Code)
+	assert.Equal(t, []string{posts[3]}, tea(url.Values{"changed_after": {since}}).Gone)
 }
 
 // Scenario: new posts that do not fit are told, and stay unread.
@@ -173,13 +182,19 @@ func TestChatFilter_HiddenNewStaysUnread(t *testing.T) {
 	h.say(chatAnn, "tea again")
 	hidden := h.say(chatAnn, "coffee")
 	h.say(chatAnn, "more coffee")
-	h.send("", map[string]any{"channel": main, "body": "my own coffee"})
+	from, err := strconv.ParseInt(seqOf(t, hidden.ID), 10, 64)
+	require.NoError(t, err)
+	h.send("", map[string]any{"channel": main, "body": "my own coffee", "read_to": from - 1})
 	page := h.filtered("", main, url.Values{"q": {"tea"}})
 	assert.Equal(t, 2, page.Filter.HiddenNew)
 	assert.Equal(t, seqOf(t, hidden.ID), strconv.FormatInt(page.Filter.HiddenNewFrom, 10))
 	assert.Zero(t, h.filtered("", main, url.Values{"open": {"1"}}).Filter.HiddenNew)
+	h.send(chatBob, map[string]any{"thread": hidden.ID, "body": "with milk"})
+	assert.Equal(t, 3, h.filtered("", main, url.Values{"q": {"tea"}}).Filter.HiddenNew, "an answer in a hidden thread")
+	h.read(map[string]any{"thread": hidden.ID})
+	assert.Equal(t, 2, h.filtered("", main, url.Values{"q": {"tea"}}).Filter.HiddenNew)
 
-	// An agent has read what it was shown, and no more.
+	// A filtered page leaves the channel unread for an agent.
 	out, errs, rc := h.cli(chatBob, "history", main, "--grep", "tea", "--no-closed", "-n", "1")
 	require.Zero(t, rc, errs)
 	assert.Contains(t, out, "2 of 5 posts fit")
@@ -187,7 +202,6 @@ func TestChatFilter_HiddenNewStaysUnread(t *testing.T) {
 	out, errs, rc = h.cli(chatBob, "history", main, "--unread")
 	require.Zero(t, rc, errs)
 	assert.Contains(t, out, "coffee")
-	assert.NotContains(t, out, "tea again")
 }
 
 // Scenario: in a direct message, only files, and with the command.
