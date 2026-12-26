@@ -14,7 +14,7 @@ import (
 // deleted ones and edits are never new; an automatic notice only when it names
 // them.
 type ChatUnread struct {
-	// ReadSeq is the channel's mark.
+	// ReadSeq is the channel's mark: what is before it is not new.
 	ReadSeq int64
 	// Posts came after the mark, answers included, except those that were seen
 	// in their thread.
@@ -37,9 +37,28 @@ type ChatUnreadThread struct {
 	LastSeq int64
 }
 
+// chatSeqBefore is the number of the channel's last post before a time, by
+// idx_chat_posts_time.
+func chatSeqBefore(channel, at string) string {
+	return `COALESCE((SELECT b.seq FROM chat_posts b WHERE b.channel_id = ` + channel + ` AND b.created_at < ` + at + ` ORDER BY b.created_at DESC, b.seq DESC LIMIT 1), 0)`
+}
+
+// chatBase is the number up to which nothing in the channel c is new for the
+// participant ?1, whatever they have read (r is their mark): what was there before they
+// came to the group or were invited. The operator is in every open channel: one that
+// they never opened is new to them for 7 days.
+var chatBase = chatSeqBefore(`c.id`, `(CASE
+			WHEN c.kind = 'direct' THEN NULL
+			WHEN c.private = 0 AND ?1 = '`+ChatOperator+`' THEN CASE WHEN r.seq IS NULL THEN (CAST(strftime('%s', 'now') AS INTEGER) - 7 * 86400) * 1000000000 END
+			WHEN c.private = 0 THEN (SELECT MIN(at) FROM (
+				SELECT joined_at AS at FROM agent_group_members WHERE group_id = c.group_id AND agent_id = ?1
+				UNION ALL SELECT added_at FROM chat_members WHERE channel_id = c.id AND participant = ?1))
+			ELSE (SELECT added_at FROM chat_members WHERE channel_id = c.id AND participant = ?1) END)`)
+
 // chatUnreadRows are the rules of what is new, as two tables that every count
 // reads: fresh are the posts that came after the channel's mark, named those
-// that name the participant and were not seen. They are independent: an answer
+// that name the participant and were not seen. What was there before the participant
+// (chatBase) is only new when it names them, and not everybody. They are independent: an answer
 // can be in one of them, or in both. thread_seq is the thread's mark.
 // They never go through the threads that nobody opened, whose answers pile up, nor
 // through the direct messages before the mark. What an agent has read as mail is not
@@ -47,17 +66,18 @@ type ChatUnreadThread struct {
 // SQLite reads a CROSS JOIN in the order written: a count by author would
 // otherwise go through every post there is, by the author's index.
 // ?1 is the participant, ?2 a channel or ”, ?3 a group's id or 0.
-const chatUnreadRows = `WITH marks AS (
-		SELECT c.id, c.kind, COALESCE(r.seq, 0) AS seq FROM chat_channels c
+var chatUnreadRows = `WITH marks AS (
+		SELECT id, kind, opened, base, MAX(opened, base) AS seq FROM (
+		SELECT c.id, c.kind, COALESCE(r.seq, 0) AS opened, ` + chatBase + ` AS base FROM chat_channels c
 		LEFT JOIN chat_read r ON r.participant = ?1 AND r.channel_id = c.id AND r.root_id = ''
 		LEFT JOIN agent_groups g ON g.id = c.group_id
 		WHERE (?2 = '' OR c.id = ?2) AND (?3 = 0 OR c.group_id = ?3) AND c.archived_at IS NULL AND g.archived_at IS NULL
 		AND CASE c.kind WHEN 'direct' THEN EXISTS (SELECT 1 FROM chat_members m WHERE m.channel_id = c.id AND m.participant = ?1)
 			ELSE g.id IS NOT NULL AND COALESCE(r.follows, 0) <> -1
-				AND (?1 <> '` + ChatOperator + `' OR c.private = 0 OR EXISTS (SELECT 1 FROM chat_members m WHERE m.channel_id = c.id AND m.participant = ?1)) END
+				AND (?1 <> '` + ChatOperator + `' OR c.private = 0 OR EXISTS (SELECT 1 FROM chat_members m WHERE m.channel_id = c.id AND m.participant = ?1)) END)
 	), names AS (
 		SELECT m.id, n.seq FROM marks m JOIN chat_mentions n ON n.channel_id = m.id AND n.participant IN (?1, '` + ChatEveryone + `')
-			WHERE m.kind <> 'direct'
+			WHERE m.kind <> 'direct' AND (n.participant = ?1 OR n.seq > m.base)
 		UNION
 		SELECT m.id, p.seq FROM marks m CROSS JOIN chat_posts p ON p.channel_id = m.id AND p.root_id IS NULL AND p.seq > m.seq WHERE m.kind = 'direct'
 		UNION
@@ -77,7 +97,7 @@ const chatUnreadRows = `WITH marks AS (
 		FROM names CROSS JOIN marks m ON m.id = names.id CROSS JOIN chat_posts p ON p.channel_id = names.id AND p.seq = names.seq
 		LEFT JOIN chat_read r ON r.participant = ?1 AND r.channel_id = m.id AND r.root_id = p.root_id
 		WHERE p.author <> ?1 AND p.deleted_at IS NULL
-		AND p.seq > CASE WHEN p.root_id IS NULL THEN m.seq ELSE COALESCE(r.seq, 0) END
+		AND p.seq > CASE WHEN p.root_id IS NULL THEN m.opened ELSE COALESCE(r.seq, 0) END
 		AND ` + chatNotReadAsMail + `
 	) `
 
@@ -88,8 +108,11 @@ const chatNotReadAsMail = `(?1 = '` + ChatOperator + `' OR NOT (
 			OR EXISTS (SELECT 1 FROM chat_wakes w JOIN agent_messages x ON x.id = w.message_id WHERE w.post_id = p.id AND x.to_agent = ?1 AND x.read_at IS NOT NULL)))`
 
 // chatUnreadQuery gives, per channel, a row with what is new in it, and one per
-// thread with what names the participant, the channel's own posts as thread ”.
-const chatUnreadQuery = chatUnreadRows + `
+// thread with what names the participant, the channel's own posts as thread ”. And each
+// channel's mark.
+var chatUnreadQuery = chatUnreadRows + `
+	SELECT id, '', seq, 0, 0, 0 FROM marks WHERE seq > 0
+	UNION ALL
 	SELECT channel, '', 0, COUNT(*), 0, 0 FROM fresh GROUP BY channel
 	UNION ALL
 	SELECT channel, COALESCE(root_id, ''), thread_seq, 0, COUNT(*), MAX(seq) FROM named GROUP BY channel, root_id`
@@ -142,6 +165,8 @@ func chatUnreadOf(participant, channelID string, groupID int64) (map[string]*Cha
 		u.Named += t.Named
 		if root != "" {
 			u.Threads[root] = t
+		} else {
+			u.ReadSeq = max(u.ReadSeq, t.ReadSeq)
 		}
 	}
 	return out, rows.Err()

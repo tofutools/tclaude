@@ -13,9 +13,10 @@ import (
 // what it showed (handleChatRead); an agent has read what its command printed.
 
 // markChatPageRead marks what an agent got: the newest page is the channel as it
-// is when opened, one that goes on from a post is read to its end, and one that
-// goes back marks nothing. What it was not shown is still sent to it.
-func markChatPageRead(by chatCaller, c *db.ChatChannel, rootID string, page db.ChatPostPage, changes bool, posts []chatPostJSON) error {
+// is when opened, one that goes on from a post is read to its end, and one from the
+// middle marks only its posts. What it was not shown is still sent to it.
+func markChatPageRead(by chatCaller, c *db.ChatChannel, rootID string, ask chatAsk, found chatFound) error {
+	posts := found.posts
 	if by.operator() {
 		return nil
 	}
@@ -24,16 +25,27 @@ func markChatPageRead(by chatCaller, c *db.ChatChannel, rootID string, page db.C
 		shown = append(shown, rootID)
 	}
 	for _, p := range posts {
-		shown = append(shown, p.ID)
+		if p.LeftOut == 0 {
+			shown = append(shown, p.ID)
+		}
 	}
-	if err := db.SeenChatPosts(by.ID, shown); err != nil || changes || page.Before > 0 {
+	middle := ask.changes || ask.hasAround || ask.Before > 0 || !ask.since.IsZero()
+	if !middle && ask.Forward && ask.After > 0 {
+		// It goes on behind posts that were not seen.
+		before, err := db.ChatUnseenIn(by.ID, c.ID, rootID, ask.After+1)
+		if err != nil {
+			return err
+		}
+		middle = before.Posts > 0
+	}
+	if err := db.SeenChatPosts(by.ID, shown); err != nil || middle || ask.unread && len(posts) == 0 {
 		return err
 	}
 	in := db.ChatReading{ChannelID: c.ID, Thread: rootID}
 	if len(posts) > 0 {
 		in.Seq = posts[len(posts)-1].Seq
 	}
-	if rootID == "" && !page.Forward {
+	if rootID == "" && !ask.Forward {
 		in.Seq = c.LastSeq
 	}
 	return db.SetChatRead(by.ID, in)

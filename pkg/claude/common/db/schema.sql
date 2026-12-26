@@ -3043,3 +3043,5 @@ CREATE TABLE agent_notices (
 	taken_at   INTEGER,
 	marks_conv TEXT NOT NULL DEFAULT ''
 ) STRICT, WITHOUT ROWID;
+
+CREATE INDEX idx_chat_posts_time ON chat_posts(channel_id, created_at, seq);

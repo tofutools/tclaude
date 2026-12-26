@@ -4,9 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -124,6 +126,7 @@ type chatPost struct {
 	AlsoTo    []chatNamed `json:"also_to,omitempty"`
 	Earlier   bool        `json:"earlier_generation,omitempty"`
 	Cut       bool        `json:"cut,omitempty"`
+	LeftOut   int         `json:"left_out,omitempty"`
 	Source    string      `json:"source,omitempty"`
 	CreatedAt string      `json:"created_at"`
 	EditedAt  string      `json:"edited_at,omitempty"`
@@ -133,6 +136,8 @@ type chatPost struct {
 	Mentions []chatNamed `json:"mentions,omitempty"`
 	Files    []chatFile  `json:"files,omitempty"`
 	State    *chatThread `json:"state,omitempty"`
+	// inThread: say which thread it is in.
+	inThread bool
 }
 
 // chatText makes stored text safe to print: a post must not move the reader's
@@ -457,53 +462,96 @@ func chatChange(method, path string, body any, did string, asJSON bool, stdout, 
 }
 
 type chatHistoryParams struct {
-	Channel string `pos:"true" help:"The channel: ch:name, ch:group/name or its id"`
+	Channel string `pos:"true" optional:"true" help:"The channel: ch:name, ch:group/name or its id. Only --unread goes without: then it is all your channels and direct messages"`
 	ChatPageParams
 }
 
 // ChatPageParams select a page of posts. Exported, or its flags are not bound.
 type ChatPageParams struct {
-	Limit   int    `long:"limit" short:"n" optional:"true" default:"30" help:"Posts per page, 200 at most"`
-	Before  *int64 `long:"before" optional:"true" help:"Only posts before this number"`
-	After   *int64 `long:"after" optional:"true" help:"Read on from this number, 0 for the start"`
-	Notices string `long:"notices" optional:"true" help:"Automatic notices: 'hide' leaves them out, 'only' shows nothing else"`
-	JSON    bool   `long:"json" help:"Print as JSON"`
+	Limit    int    `long:"limit" short:"n" optional:"true" default:"30" help:"Posts per page, 200 at most"`
+	Unread   bool   `long:"unread" help:"What you have not read, the oldest first. Marks as read what it shows"`
+	Before   *int64 `long:"before" optional:"true" help:"Only posts before this number"`
+	After    *int64 `long:"after" optional:"true" help:"Read on from this number, 0 for the start"`
+	Since    string `long:"since" optional:"true" help:"Read on from this time: 2026-12-26, 2026-12-26T09:00, 09:00 (today), or 2h or 3d ago"`
+	Until    string `long:"until" optional:"true" help:"Only posts before this time, written as for --since"`
+	Around   string `long:"around" optional:"true" help:"What is before and after this post (po_… or its number)"`
+	MaxChars int    `long:"max-chars" optional:"true" default:"20000" help:"End the page before its texts are longer than this together; 0 for no limit"`
+	Notices  string `long:"notices" optional:"true" help:"Automatic notices: 'hide' leaves them out, 'only' shows nothing else"`
+	JSON     bool   `long:"json" help:"Print as JSON"`
 }
 
-func (p *ChatPageParams) query() url.Values {
+func (p *ChatPageParams) query() (url.Values, error) {
 	q := url.Values{"limit": {strconv.Itoa(p.Limit)}}
+	if p.Unread {
+		q.Set("unread", "1")
+	}
 	if p.Before != nil {
 		q.Set("before", strconv.FormatInt(*p.Before, 10))
 	}
 	if p.After != nil {
 		q.Set("after", strconv.FormatInt(*p.After, 10))
 	}
+	if p.Around != "" {
+		q.Set("around", p.Around)
+	}
+	if p.MaxChars > 0 {
+		q.Set("max_chars", strconv.Itoa(p.MaxChars))
+	}
 	if p.Notices != "" {
 		q.Set("notices", p.Notices)
 	}
-	return q
+	return q, setWhen(q, p.Since, p.Until)
 }
 
-// printNext prints the command for the page after this one.
-func (p *ChatPageParams) printNext(stdout io.Writer, verb string, posts []chatPost) {
-	word, next := "Older", fmt.Sprintf("--before %d", posts[0].Seq)
-	if p.After != nil {
-		word, next = "Newer", fmt.Sprintf("--after %d", posts[len(posts)-1].Seq)
-	}
+// flags are those that the command for another page needs too.
+func (p *ChatPageParams) flags() string {
+	out := ""
 	if p.Limit != 30 {
-		next += fmt.Sprintf(" --limit %d", p.Limit)
+		out += fmt.Sprintf(" --limit %d", p.Limit)
+	}
+	if p.MaxChars != 20000 {
+		out += fmt.Sprintf(" --max-chars %d", p.MaxChars)
 	}
 	if p.Notices != "" {
-		next += " --notices " + p.Notices
+		out += " --notices " + p.Notices
 	}
-	fmt.Fprintf(stdout, "\n%s: tclaude agent chat %s %s\n", word, verb, next)
+	return out
+}
+
+// chatPlace is where a page is among all posts.
+type chatPlace struct {
+	Older    bool  `json:"older"`
+	Newer    bool  `json:"newer"`
+	FirstSeq int64 `json:"first_seq"`
+	LastSeq  int64 `json:"last_seq"`
+}
+
+// printPlace says where the page is, and the commands for what is before and after it.
+func (p *ChatPageParams) printPlace(stdout io.Writer, verb, what string, posts []chatPost, at chatPlace) {
+	if len(posts) == 0 {
+		return
+	}
+	first, last := posts[0].Seq, posts[len(posts)-1].Seq
+	line := fmt.Sprintf("\n%s #%d to #%d of #%d to #%d", what, first, last, at.FirstSeq, at.LastSeq)
+	if at.Older {
+		line += fmt.Sprintf("; older: tclaude agent chat %s --before %d%s", verb, first, p.flags())
+	}
+	if at.Newer {
+		line += fmt.Sprintf("; newer: tclaude agent chat %s --after %d%s", verb, last, p.flags())
+	}
+	fmt.Fprintln(stdout, line)
 }
 
 func chatHistoryCmd() *cobra.Command {
 	return boa.CmdT[chatHistoryParams]{
 		Use: "history", Short: "Read a channel, the newest page first",
-		Long: "Prints a page of the channel's posts, oldest at the top, and the command for the next page. Replies in threads " +
-			"are counted, not shown; `tclaude agent chat thread` reads them.",
+		Long: "Prints a page of the channel's posts, oldest at the top, and the commands for what is before and after it. Replies in threads " +
+			"are counted, not shown; `tclaude agent chat thread` reads them.\n\n" +
+			"With --unread it prints what you have not read, the oldest first, also the new answers in threads that you are in. " +
+			"What was written before you joined the group or were invited is not unread, unless it names you.",
+		Example: "  tclaude agent chat history --unread -n 50          # all that is new for you, 50 posts at most\n" +
+			"  tclaude agent chat history ch:web/main --since 2h\n" +
+			"  tclaude agent chat history ch:web/main --around po_12ab34cd",
 		ParamEnrich: common.DefaultParamEnricher(),
 		RunFunc: func(p *chatHistoryParams, _ *cobra.Command, _ []string) {
 			chatExit(runChatHistory(p, cliStdout, cliStderr))
@@ -515,12 +563,24 @@ func runChatHistory(p *chatHistoryParams, stdout, stderr io.Writer) int {
 	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
 		return rc
 	}
-	q := p.query()
+	if p.Channel == "" && !p.Unread {
+		fmt.Fprintln(stderr, "Error: which channel? Give its address, or --unread for all that is new")
+		return rcInvalidArg
+	}
+	q, err := p.query()
+	if err != nil {
+		fmt.Fprintf(stderr, "Error: %v\n", err)
+		return rcInvalidArg
+	}
+	if p.Unread {
+		return runChatCatchUp(p, q, stdout, stderr)
+	}
 	q.Set("channel", p.Channel)
 	var out struct {
 		Channel chatChannel `json:"channel"`
 		Posts   []chatPost  `json:"posts"`
 		More    bool        `json:"more"`
+		chatPlace
 	}
 	if err := DaemonGet("/v1/chat/history?"+q.Encode(), &out); err != nil {
 		return chatFail(stderr, err)
@@ -528,11 +588,7 @@ func runChatHistory(p *chatHistoryParams, stdout, stderr io.Writer) int {
 	if p.JSON {
 		return printJSON(stdout, out)
 	}
-	head := out.Channel.title()
-	if state := out.Channel.state(); state != "open" && state != "direct" {
-		head += " (" + state + ")"
-	}
-	fmt.Fprintln(stdout, head)
+	printChatHead(stdout, out.Channel)
 	if len(out.Posts) == 0 {
 		fmt.Fprintln(stdout, "No posts here.")
 		return rcOK
@@ -540,8 +596,70 @@ func runChatHistory(p *chatHistoryParams, stdout, stderr io.Writer) int {
 	for _, post := range out.Posts {
 		printChatPost(stdout, post)
 	}
-	if out.More {
-		p.printNext(stdout, "history "+chatArg(out.Channel.Address), out.Posts)
+	p.printPlace(stdout, "history "+chatArg(out.Channel.Address), "Posts", out.Posts, out.chatPlace)
+	return rcOK
+}
+
+func printChatHead(stdout io.Writer, c chatChannel) {
+	head := c.title()
+	if state := c.state(); state != "open" && state != "direct" {
+		head += " (" + state + ")"
+	}
+	fmt.Fprintln(stdout, head)
+}
+
+// runChatCatchUp prints what is new, in one channel or in all.
+func runChatCatchUp(p *chatHistoryParams, q url.Values, stdout, stderr io.Writer) int {
+	type place struct {
+		Channel   chatChannel    `json:"channel"`
+		Posts     []chatPost     `json:"posts"`
+		Left      int            `json:"left,omitempty"`
+		Elsewhere int            `json:"elsewhere,omitempty"`
+		Threads   map[string]int `json:"threads,omitempty"`
+	}
+	var out struct {
+		Places []place `json:"places"`
+		Left   int     `json:"left"`
+	}
+	path, again := "/v1/chat/catch-up?", "history"
+	if p.Channel != "" {
+		q.Set("channel", p.Channel)
+		path, again = "/v1/chat/history?", "history "+chatArg(p.Channel)
+	}
+	if err := DaemonGet(path+q.Encode(), &out); err != nil {
+		return chatFail(stderr, err)
+	}
+	if p.JSON {
+		return printJSON(stdout, out)
+	}
+	shown := 0
+	for i, x := range out.Places {
+		if len(x.Posts)+x.Elsewhere == 0 {
+			continue
+		}
+		if i > 0 {
+			fmt.Fprintln(stdout)
+		}
+		printChatHead(stdout, x.Channel)
+		for _, post := range x.Posts {
+			post.inThread = post.Thread != ""
+			printChatPost(stdout, post)
+		}
+		shown += len(x.Posts) + x.Elsewhere
+		for _, root := range slices.Sorted(maps.Keys(x.Threads)) {
+			fmt.Fprintf(stdout, "\n%s is a thread of %d posts that you have not been in. The first post and the last 10: tclaude agent chat thread %s -n 10\n", root, x.Threads[root], root)
+		}
+		if x.Elsewhere > 0 {
+			fmt.Fprintf(stdout, "\nNew answers in threads that you are not in: %d.\n", x.Elsewhere)
+		}
+	}
+	switch {
+	case out.Left > 0:
+		fmt.Fprintf(stdout, "\n%d more unread: tclaude agent chat %s --unread%s\n", out.Left, again, p.flags())
+	case shown == 0:
+		fmt.Fprintln(stdout, "Nothing new.")
+	default:
+		fmt.Fprintln(stdout, "\nThat is all that was new.")
 	}
 	return rcOK
 }
@@ -570,6 +688,9 @@ func printChatPost(stdout io.Writer, p chatPost) {
 		}
 		line += "  also to " + strings.Join(names, ", ")
 	}
+	if p.inThread {
+		line += "  in thread " + p.Thread
+	}
 	if p.State != nil {
 		line += p.State.String()
 	}
@@ -588,6 +709,13 @@ func printChatPost(stdout io.Writer, p chatPost) {
 	}
 	if p.Cut {
 		fmt.Fprintln(stdout, "  (cut: the whole message is in the mailbox)")
+	}
+	if p.LeftOut > 0 {
+		whole := "history " + p.ChannelID
+		if p.Thread != "" {
+			whole = "thread " + p.ID
+		}
+		fmt.Fprintf(stdout, "  (%d more characters: tclaude agent chat %s --around %s -n 1 --max-chars 0)\n", p.LeftOut, whole, p.ID)
 	}
 	for _, f := range p.Files {
 		fmt.Fprintln(stdout, f)

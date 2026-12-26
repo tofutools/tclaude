@@ -981,9 +981,9 @@ func addChatPostTx(tx *sql.Tx, now time.Time, in NewChatPost) (post *ChatPost, c
 
 // ChatPostPage selects a page of posts.
 type ChatPostPage struct {
-	// Forward reads on from After, 0 for the start. Without it the page is
-	// the newest posts, of those before Before when that is set. Neither
-	// number is itself in the page.
+	// The page is the newest posts, or with Forward the oldest, of those after
+	// After and before Before, where 0 is no limit. Neither number is itself in
+	// the page.
 	Forward bool
 	After   int64
 	Before  int64
@@ -1016,8 +1016,12 @@ func (p ChatPostPage) list(d *sql.DB, where string, arg string) ([]*ChatPost, er
 	}
 	order := `DESC`
 	if p.Forward {
-		where, args, order = where+` AND p.seq > ?`, append(args, p.After), `ASC`
-	} else if p.Before > 0 {
+		order = `ASC`
+	}
+	if p.Forward || p.After > 0 {
+		where, args = where+` AND p.seq > ?`, append(args, p.After)
+	}
+	if p.Before > 0 {
 		where, args = where+` AND p.seq < ?`, append(args, p.Before)
 	}
 	return queryRows(d, scanChatPost, `SELECT * FROM (`+chatPostSelect+` WHERE `+where+` ORDER BY p.seq `+order+` LIMIT ?)
@@ -1041,6 +1045,33 @@ func ListChatReplies(rootID string, page ChatPostPage) ([]*ChatPost, error) {
 		return nil, err
 	}
 	return page.list(d, `p.root_id = ?`, rootID)
+}
+
+// ChatSeqBefore returns the number of the channel's last post before the time, 0 for none.
+func ChatSeqBefore(channelID string, at time.Time) (int64, error) {
+	d, err := Open()
+	if err != nil {
+		return 0, err
+	}
+	var seq int64
+	err = d.QueryRow(`SELECT `+chatSeqBefore(`?1`, `?2`), channelID, dbTime(at)).Scan(&seq)
+	return seq, err
+}
+
+// ChatSeqRange returns the first and last number of the channel's own posts, or with
+// rootID of that thread's answers; 0 when there are none.
+func ChatSeqRange(channelID, rootID string) (first, last int64, err error) {
+	d, err := Open()
+	if err != nil {
+		return 0, 0, err
+	}
+	where, arg := `channel_id = ?1 AND root_id IS NULL`, channelID
+	if rootID != "" {
+		where, arg = `root_id = ?1`, rootID
+	}
+	// Each alone goes to one end of the index.
+	err = d.QueryRow(`SELECT COALESCE((SELECT MIN(seq) FROM chat_posts WHERE `+where+`), 0), COALESCE((SELECT MAX(seq) FROM chat_posts WHERE `+where+`), 0)`, arg).Scan(&first, &last)
+	return first, last, err
 }
 
 // ListChatChanges lists what changed after a version, up to the one that c was

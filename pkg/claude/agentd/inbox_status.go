@@ -67,7 +67,7 @@ func handleInboxStatus(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			channels = append(channels, inboxStatusChannel{Channel: chatAddress(c), Posts: unread[id].Posts,
-				Read: fmt.Sprintf("tclaude agent chat history %s --after %d", chatShellArg(chatAddress(c)), unread[id].ReadSeq)})
+				Read: fmt.Sprintf("tclaude agent chat history %s --unread", chatShellArg(chatAddress(c)))})
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"waiting": items, "lines": lines, "channels": channels, "more": len(msgs) == inboxStatusMax})

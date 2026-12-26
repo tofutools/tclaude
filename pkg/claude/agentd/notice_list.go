@@ -21,22 +21,24 @@ const (
 // waitingItem is a message, or the posts of one thread or direct message.
 type waitingItem struct {
 	// Kind is "message", "thread" or "direct".
-	Kind       string    `json:"kind"`
-	Messages   []int64   `json:"messages"`
-	At         time.Time `json:"at"`
-	Newest     time.Time `json:"newest"`
-	From       string    `json:"from"`
-	FromID     string    `json:"from_id,omitempty"`
-	Operator   bool      `json:"operator"`
-	Group      string    `json:"group,omitempty"`
-	Subject    string    `json:"subject,omitempty"`
-	Channel    string    `json:"channel,omitempty"`
-	Thread     string    `json:"thread,omitempty"`
-	Posts      int       `json:"posts,omitempty"`
-	Authors    int       `json:"authors,omitempty"`
-	AsksYou    bool      `json:"asks_you"`
-	NamesYou   bool      `json:"names_you"`
-	Read       string    `json:"read"`
+	Kind     string    `json:"kind"`
+	Messages []int64   `json:"messages"`
+	At       time.Time `json:"at"`
+	Newest   time.Time `json:"newest"`
+	From     string    `json:"from"`
+	FromID   string    `json:"from_id,omitempty"`
+	Operator bool      `json:"operator"`
+	Group    string    `json:"group,omitempty"`
+	Subject  string    `json:"subject,omitempty"`
+	Channel  string    `json:"channel,omitempty"`
+	Thread   string    `json:"thread,omitempty"`
+	Posts    int       `json:"posts,omitempty"`
+	Authors  int       `json:"authors,omitempty"`
+	// Whole is ChatUnseen.Whole of the thread.
+	Whole      int    `json:"whole,omitempty"`
+	AsksYou    bool   `json:"asks_you"`
+	NamesYou   bool   `json:"names_you"`
+	Read       string `json:"read"`
 	fromNotice string
 }
 
@@ -125,6 +127,9 @@ func waitingItemOf(m *db.AgentMessage, groups map[int64]string) (*waitingItem, s
 	} else {
 		item.Kind, item.Thread = "thread", root
 		item.Read = fmt.Sprintf("tclaude agent chat thread %s --after %d", root, seen.After)
+		if item.Whole = seen.Whole; item.Whole > 0 {
+			item.Read = threadFirstRead(root, item.Whole)
+		}
 	}
 	return item, c.ID + " " + root, nil
 }
@@ -201,6 +206,9 @@ func (i *waitingItem) line(now time.Time) string {
 		from = name + " and 1 other"
 	case i.Authors > 2:
 		from = fmt.Sprintf("%s and %d others", name, i.Authors-1)
+	}
+	if i.Whole > 0 {
+		news += fmt.Sprintf(" in %d posts that you have not been in", i.Whole)
 	}
 	return fmt.Sprintf("%s %s  %s  %s, from %s  → %s", noticeField(i.Channel, 2*noticeNameMax), i.Thread, why, news, from, i.Read)
 }
