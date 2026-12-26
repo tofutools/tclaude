@@ -637,7 +637,7 @@ test('the field opens the first hit, and searches when asked to', async (t) => {
   await settle();
   assert.deepEqual([state.open.value.channel, field.value, searched], ['ch_2', '', []]);
   await type('bug');
-  await harness.act(() => box().click());
+  await harness.act(() => { box().checked = true; box().dispatchEvent(new field.ownerDocument.defaultView.Event('change', { bubbles: true })); });
   await press(harness, field, 'Enter');
   await type('zzz');
   assert.ok(!box().checked, 'off again with each search');

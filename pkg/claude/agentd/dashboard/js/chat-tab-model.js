@@ -126,10 +126,10 @@ export function jumpIndex({ channels = [], agents = [], groups = [], gone = [], 
   const known = new Set(direct.map((channel) => directWith(channel.address)));
   const inGroup = (channel) => (channel.group === channel.name ? '' : channel.group);
   return [
-    ...own.filter((channel) => !isDirect(channel)).map((channel) => row(placeHint(channel) ? 1 : 0, channel, channel.name, [inGroup(channel), placeHint(channel)].filter(Boolean).join(' · '), channel.description)),
+    ...own.filter((channel) => !isDirect(channel)).map((channel) => row(placeHint(channel) ? 1 : 0, channel, channel.name, [placeHint(channel), inGroup(channel)].filter(Boolean).join(' · '), channel.description)),
     ...direct.map((channel) => row(0, channel, channel.name, facts(directWith(channel.address)), '', directWith(channel.address))),
     ...agents.filter((agent) => agent.agent_id && agent.title && !known.has(agent.agent_id)).map((agent) => withAgent(0, agent, facts(agent.agent_id))),
-    ...channels.filter((channel) => channel.along).map((channel) => row(1, channel, isDirect(channel) ? channel.name.split(', ').join(' and ') : channel.name, [inGroup(channel), placeHint(channel)].filter(Boolean).join(' · '), channel.description)),
+    ...channels.filter((channel) => channel.along).map((channel) => row(1, channel, isDirect(channel) ? channel.name.split(', ').join(' and ') : channel.name, [placeHint(channel), inGroup(channel)].filter(Boolean).join(' · '), channel.description)),
     ...gone.filter((agent) => agent.agent_id && !by.has(agent.agent_id) && !known.has(agent.agent_id)).map((agent) => withAgent(2, agent, 'retired')),
   ];
 }

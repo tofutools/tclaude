@@ -133,11 +133,11 @@ test('the field over the list finds everything by name, id, group and role', () 
     gone: [{ agent_id: 'agt_z', title: 'anna' }],
   });
   const find = (words) => jumpIn(index, words).map(({ name, hint, channel }) => [name, hint, channel.id]);
-  assert.deepEqual(find('ann'), [['ann', 'web', 'dm_1'], ['annex', 'web · private, you are not in it', 'ch_3'], ['ann and bob', 'between agents', 'dm_2'], ['anna', 'retired', 'dm:agt_z'], ['bugs', 'web', 'ch_2']]);
+  assert.deepEqual(find('ann'), [['ann', 'web', 'dm_1'], ['annex', 'private, you are not in it · web', 'ch_3'], ['ann and bob', 'between agents', 'dm_2'], ['anna', 'retired', 'dm:agt_z'], ['bugs', 'web', 'ch_2']]);
   assert.deepEqual(find('agt_b2'), [['bob', 'data, reviewer', 'dm:agt_b2c3']]);
   assert.deepEqual(find('b2c3'), find('agt_b2'));
   assert.deepEqual(find('review'), find('agt_b2'));
-  assert.deepEqual(find('old'), [['old', 'web · archived', 'ch_4']]);
+  assert.deepEqual(find('old'), [['old', 'archived · web', 'ch_4']]);
   assert.deepEqual(find('ch_4'), find('old'));
   assert.deepEqual(find('zz'), []);
 });

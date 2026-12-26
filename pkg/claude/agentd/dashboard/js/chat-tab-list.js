@@ -44,7 +44,7 @@ function ChannelRow({ channel, current, online, boxes, hrefOf, onOpen, topic = f
   const box = channel.along ? null : boxes.by[directWith(channel.address)];
   const label = [channel.name, hint, status?.text, news && 'new posts', text, mailboxText(box, boxes.limit)].filter(Boolean).join(', ');
   return html`<a class=${`chat-channel${topic ? ' chat-channel-topic' : ''}${news ? ' chat-channel-new' : ''}`} href=${hrefOf(channel.id)} onClick=${opens(() => onOpen(channel.id))}
-    aria-current=${current ? 'page' : null} aria-label=${label} title=${channel.description || null}>
+    aria-current=${current ? 'page' : null} aria-label=${label} title=${[hint && `${channel.name}: ${hint}`, channel.description].filter(Boolean).join(' · ') || null}>
     <${ChannelMark} channel=${channel} online=${online} />
     <span class="chat-channel-name">${channel.name}${hint && html` <small>${hint}</small>`}</span>
     <${MailboxCount} box=${box} limit=${boxes.limit} />
