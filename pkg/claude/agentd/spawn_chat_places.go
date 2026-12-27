@@ -101,7 +101,7 @@ func chatPlacesOf(r *http.Request, by chatCaller, g *db.AgentGroup, may func(*ht
 // chatPlacesFor are the places for the operator of a linked machine, for its form: the channels
 // that a link opens to them. It is nil where there are none.
 func chatPlacesFor(machine string, g *db.AgentGroup) *chatPlacesJSON {
-	if !chatEnabled() || !chatMachinesOn() {
+	if !chatEnabled() {
 		return nil
 	}
 	by := operatorElsewhere(machine)
