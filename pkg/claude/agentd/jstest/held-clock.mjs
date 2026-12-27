@@ -10,7 +10,8 @@
 // for those by what they show (waitForCondition).
 //
 // In harness.act a render comes when act ends. A timer that such a render begins needs an act of its
-// own: let the time pass in steps, with waitUntil or a loop.
+// own: let the time pass in steps, with waitUntil or a loop. Mount in act too: else Preact begins the
+// first effects 35 real ms later, and a test that nothing happens has looked before that.
 //
 // It does not mix with t.mock.timers in the same test.
 
@@ -65,8 +66,8 @@ export function holdClock(t) {
       next.run();
       await settle();
     }
-    ahead += until - at;
-    at = until;
+    // What ran may have let time pass itself.
+    if (until > at) { ahead += until - at; at = until; }
   };
   clock = { pass };
   const release = () => { Object.assign(globalThis, real); performance.now = realNow; clock = null; };

@@ -555,8 +555,7 @@ test('profile editor tolerates an actions object without the autonomy probe', as
   const cleanups = [];
   const host = harness.document.createElement('div');
   harness.document.body.appendChild(host);
-  mountManagementIsland({ host, state, actions: { async saveProfile() {} }, confirmDiscard: async () => true, openProfilePermissions() {}, registerCleanup(fn) { cleanups.push(fn); } });
-  await harness.act(() => Promise.resolve());
+  await harness.act(() => mountManagementIsland({ host, state, actions: { async saveProfile() {} }, confirmDiscard: async () => true, openProfilePermissions() {}, registerCleanup(fn) { cleanups.push(fn); } }));
   for (let i = 0; i < 3; i += 1) await harness.act(() => pass(260));
   assertAbsent(host.querySelector('#profile-editor-autonomy-warning'), 'no probe method → no warning, no crash');
   cleanups.reverse().forEach((fn) => fn());
@@ -2598,9 +2597,13 @@ test('blank new sandbox drafts do not request an enforcement prediction', async 
   const state = createManagementState();
   state.openDialog({ kind: 'sandbox-editor', seed: null, options: {} });
   let predictionCalls = 0;
-  const { host, unmount } = mountSandboxEditor(harness, mountManagementIsland, state, {
-    async predictSandbox() { predictionCalls++; throw new Error('blank drafts must not reach prediction'); },
+  let mounted;
+  await harness.act(() => {
+    mounted = mountSandboxEditor(harness, mountManagementIsland, state, {
+      async predictSandbox() { predictionCalls++; throw new Error('blank drafts must not reach prediction'); },
+    });
   });
+  const { host, unmount } = mounted;
   // In steps, as a render that starts the debounce comes only when act ends.
   for (let i = 0; i < 4; i += 1) await harness.act(() => pass(200));
   assert.equal(predictionCalls, 0);

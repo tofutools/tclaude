@@ -428,7 +428,7 @@ test('the panel fetches only while it is open', async (t) => {
     await leave(harness, root);
     assert.equal(mounted.container.querySelector('.ci-panel'), null);
     const settled = calls.length;
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await harness.act(() => pass(20_000));
     assert.equal(calls.length, settled, 'no polling continues after the pointer leaves');
   } finally {
     await mounted.unmount();
