@@ -1,7 +1,8 @@
 // chat-tab-machines.js -- the channels that links open on other machines, as the list has
 // them: each machine with its groups, and what is folded.
 //
-//   createMachines    what the machines say, asked once a minute while the chat is seen
+//   createMachines    what the machines say, asked once a minute while the chat is seen, and how
+//                     much there is for the operator, which this machine knows
 //   machineRows       a machine's groups and channels, as rows of the list
 //   useMachineFolds   what is folded; open is how all of it starts
 //
@@ -16,6 +17,7 @@ import { dashPrefs } from './prefs.js';
 
 export const LIST_MS = 60_000;
 export const MACHINE_SEEN = 'tclaude.dash.chat.machines.seen';
+const SHOWN_MOST = 500; // the daemon takes no more at once
 const AGAIN_MS = 10_000; // when tclaude here gave no answer
 
 // The answers of a machine that is off or busy.
@@ -60,6 +62,8 @@ const isNumber = (seq) => Number.isSafeInteger(seq) && seq >= 0;
 // createMachines keeps that list. tick is for as long as somebody sees the chat.
 export function createMachines({ api, now = Date.now, prefs = dashPrefs }) {
   const answered = signal([]);
+  const named = signal({}); // by channel
+  const told = new Map(); // by channel, which posts were said to be shown, and at what number
   const changes = signal(0);
   const seen = () => { try { return JSON.parse(prefs.getItem(MACHINE_SEEN)) || {}; } catch { return {}; } };
   const note = (patch) => { if (Object.keys(patch).length) { prefs.mergeItem(MACHINE_SEEN, patch); changes.value += 1; } };
@@ -68,7 +72,8 @@ export function createMachines({ api, now = Date.now, prefs = dashPrefs }) {
     const upTo = seen();
     return answered.value.map((machine) => ({ ...machine, channels: machine.channels.map((channel) => {
       const posts = (channel.last_seq || 0) - (upTo[channel.id] ?? Infinity);
-      return posts > 0 ? { ...channel, unread: { posts, named: 0 } } : channel;
+      const forYou = named.value[channel.id] || 0;
+      return posts > 0 || forYou ? { ...channel, unread: { posts: Math.max(0, posts), named: forYou } } : channel;
     }) }));
   });
   // Another browser can have seen more meanwhile, and that is not to be undone.
@@ -103,6 +108,16 @@ export function createMachines({ api, now = Date.now, prefs = dashPrefs }) {
   return {
     list,
     find: (id) => list.value.flatMap(({ channels }) => channels).find((channel) => channel.id === id) || null,
+    setNamed(next = {}) { if (JSON.stringify(next) !== JSON.stringify(named.peek())) named.value = next; },
+    // showed says which posts of a channel were in view, while some there are for the operator.
+    // A question stays for all that: its number is no reason to say the same again.
+    async showed(id, posts) {
+      const count = named.peek()[id];
+      const what = `${count} ${posts.join(' ')}`;
+      if (!count || !posts.length || !api.seenThere || told.get(id) === what) return;
+      told.set(id, what);
+      try { await api.seenThere(posts.slice(-SHOWN_MOST)); } catch { told.delete(id); }
+    },
     // see notes that a channel was seen up to a post, and seePosts that some posts were, which
     // says it of the channel only when nothing before them is new.
     see: (id, seq) => raise(id, () => (isNumber(seq) ? seq : -1)),
