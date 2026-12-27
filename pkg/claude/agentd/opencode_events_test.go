@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -849,8 +848,7 @@ func TestConsumeOpenCodeSSEReconnectsReconcilesAttentionAndStopsWithContext(t *t
 	// connection says that the second one's snapshots and events are in, and while that connection
 	// has no answer, nothing changes.
 	var eventConnections atomic.Int32
-	applied, answer, live := make(chan struct{}), make(chan struct{}), make(chan struct{})
-	signalLive := sync.OnceFunc(func() { close(live) })
+	applied, answer := make(chan struct{}), make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		user, pass, ok := r.BasicAuth()
 		assert.True(t, ok)
@@ -880,6 +878,8 @@ func TestConsumeOpenCodeSSEReconnectsReconcilesAttentionAndStopsWithContext(t *t
 			if connection == 2 {
 				return
 			}
+			_, _ = fmt.Fprintf(w, "data: %s\n\n", openCodeTestEvent(
+				"evt_reply", "question.replied", convID, `"requestID":"que_reconnect"`))
 			w.(http.Flusher).Flush()
 			<-r.Context().Done()
 		case "/session/status":
@@ -895,10 +895,6 @@ func TestConsumeOpenCodeSSEReconnectsReconcilesAttentionAndStopsWithContext(t *t
 		case "/permission":
 			_, _ = w.Write([]byte("[]"))
 		default:
-			// The history, which is read once the snapshots are in.
-			if eventConnections.Load() == 3 {
-				signalLive()
-			}
 			http.NotFound(w, r)
 		}
 	}))
@@ -932,7 +928,12 @@ func TestConsumeOpenCodeSSEReconnectsReconcilesAttentionAndStopsWithContext(t *t
 	assert.Equal(t, session.StatusAwaitingInput, state.Status)
 	assert.Equal(t, "Choose?", state.StatusDetail)
 	close(answer)
-	awaitForTest(t, live, "the third stream was not read")
+	// The answered question comes on the third stream, which then stays open: the consumer is
+	// reading it when it is cancelled.
+	require.Eventually(t, func() bool {
+		state, err := session.LoadSessionState(sessionID)
+		return err == nil && state.Status == session.StatusWorking
+	}, 30*time.Second, 10*time.Millisecond, "the third stream was not read")
 
 	cancel()
 	awaitForTest(t, done, "SSE consumer did not stop after context cancellation")

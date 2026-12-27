@@ -2,6 +2,7 @@ package agentd
 
 import (
 	"os/exec"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -25,6 +26,7 @@ type legacyRetryTmux struct {
 	failFirstSend bool
 	sendsFailed   int
 	sendsSeen     int
+	textsSent     int // of these, the ones that type the command: one for each re-send
 }
 
 func (r *legacyRetryTmux) Command(args ...string) *exec.Cmd {
@@ -37,6 +39,9 @@ func (r *legacyRetryTmux) Command(args ...string) *exec.Cmd {
 		return exec.Command("echo", r.sessionName)
 	case "send-keys":
 		r.sendsSeen++
+		if slices.Contains(args, "-l") {
+			r.textsSent++
+		}
 		if r.failFirstSend && r.sendsSeen == 1 {
 			r.sendsFailed++
 			return exec.Command("false")
@@ -178,7 +183,7 @@ func TestLegacySoftExitRetry_FinalAttemptAlivePaneRetainsIntentThroughWindow(t *
 	assert.NotEmpty(t, readIntent(),
 		"a still-alive pane after the final delivered re-send must not instantly clear the intent")
 	rt.mu.Lock()
-	assert.GreaterOrEqual(t, rt.sendsSeen, softExitMaxAttempts-1, "every re-send was made")
+	assert.Equal(t, softExitMaxAttempts-1, rt.textsSent, "every re-send was made")
 	rt.mu.Unlock()
 
 	endWindow()

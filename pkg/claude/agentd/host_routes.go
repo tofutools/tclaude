@@ -35,7 +35,7 @@ type hostRouteLease struct {
 	adapter      *routeadapter.Adapter
 	cancel       context.CancelFunc
 	audited      bool
-	closed       chan struct{} // closed once nothing of the lease is left
+	closed       chan struct{} // closed when closeHostRoute is through with the lease
 }
 
 var hostRouteLeases = struct {
