@@ -935,14 +935,9 @@ func approvalPreviewFacts(r *http.Request, slot *approvalTicket, bodyPreview, bo
 	var body []byte
 	if r.Body != nil {
 		var err error
-		from := io.Reader(r.Body)
-		if facts == nil {
-			// It is read closely below: no more than a request that gives rights needs.
-			from = io.LimitReader(r.Body, maxApprovalRestoreBody+1)
-		}
-		body, err = approvals.readBody(slot, from)
+		body, err = approvals.readBody(slot, r.Body)
 		if err == nil && facts == nil && len(body) > maxApprovalRestoreBody {
-			err = errApprovalBodyTooLarge
+			err = errApprovalBodyTooLarge // more than a request that gives rights needs
 		}
 		if err != nil {
 			return "", "", err

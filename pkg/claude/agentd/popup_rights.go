@@ -411,7 +411,7 @@ func keepShownLimits(r *http.Request, grants []db.PermissionGrant) {
 	}
 }
 
-// target names the agent that selector stands for now, and keeps it on r.
+// target names the agent that selector stands for now, and keeps it in s.shown.
 func (s *rightsSummary) target(selector string, orDefault bool) string {
 	resolve := resolveAgentTarget
 	if orDefault {
