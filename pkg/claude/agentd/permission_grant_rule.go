@@ -144,32 +144,60 @@ func heldBackGrants(convID, slug string, next *db.PermissionOverride) ([]conferr
 		given = []string{next.Scope}
 	}
 	out := openedGrants(cfg, before, after, slug, given)
-	if own.Effect != db.PermEffectDeny || next != nil && next.Effect == db.PermEffectDeny {
+	if next != nil && next.Effect == db.PermEffectDeny {
 		return out, nil
+	}
+	// A deny holds back what ownership and membership give, and so does a number,
+	// as far as its grant reaches.
+	limit := PermissionScope{}
+	if own.Effect != db.PermEffectDeny {
+		limit, err = permissionScopeForEval(own.Scope)
+		if err != nil || len(limit[ScopeDimMax]) == 0 {
+			return out, nil
+		}
 	}
 	structural, err := structuralGrants(convID, slug)
 	if err != nil {
 		return nil, err
+	}
+	if own.Effect != db.PermEffectDeny {
+		reach := withoutNumber(limit)
+		structural = slices.DeleteFunc(structural, func(grant conferredGrant) bool {
+			scope, err := permissionScopeForEval(grant.Scope)
+			if err != nil || !permissionScopeCovers(reach, scope) {
+				return err == nil
+			}
+			gives := cfg.ChatMaxChannelsPerAgent()
+			if numbers := scope[ScopeDimMax]; len(numbers) > 0 {
+				gives = permissionScopeCount(numbers[0])
+			}
+			return permissionScopeCount(limit[ScopeDimMax][0]) >= gives
+		})
 	}
 	known := slices.Clone(out)
 	for _, raw := range given {
 		known = append(known, conferredGrant{Slug: slug, Scope: raw})
 		// Its own number holds against what ownership and membership give.
 		if scope, err := permissionScopeForEval(raw); err == nil && len(scope[ScopeDimMax]) > 0 {
-			scope = clonePermissionScope(scope)
-			delete(scope, ScopeDimMax)
-			known = append(known, conferredGrant{Slug: slug, Scope: scopeJSONOf(scope)})
+			known = append(known, conferredGrant{Slug: slug, Scope: scopeJSONOf(withoutNumber(scope))})
 		}
 	}
 	return append(out, addedGrants(known, structural)...), nil
 }
 
+func withoutNumber(scope PermissionScope) PermissionScope {
+	scope = clonePermissionScope(scope)
+	delete(scope, ScopeDimMax)
+	return scope
+}
+
 // structuralGrants is what convID has of slug by owning groups and by being in them.
 func structuralGrants(convID, slug string) ([]conferredGrant, error) {
 	var out []conferredGrant
-	add := func(scope PermissionScope) {
-		if grant := (conferredGrant{Slug: slug, Scope: scopeJSONOf(scope)}); !slices.Contains(out, grant) {
-			out = append(out, grant)
+	add := func(scope PermissionScope, member bool) {
+		raw := scopeJSONOf(scope)
+		if !slices.ContainsFunc(out, func(grant conferredGrant) bool { return grant.Scope == raw }) {
+			out = append(out, conferredGrant{Slug: slug, Scope: raw, Member: member})
 		}
 	}
 	if entry, owns := ownerImpliedTierFor(convID)[slug]; owns {
@@ -177,10 +205,10 @@ func structuralGrants(convID, slug string) ([]conferredGrant, error) {
 			return nil, errors.New("what the agent has by owning groups cannot be read")
 		}
 		if entry.Unrestricted {
-			add(nil)
+			add(nil, false)
 		}
 		for _, scope := range entry.Scopes {
-			add(scope)
+			add(scope, false)
 		}
 	}
 	if !IsMemberImpliedSlug(slug) {
@@ -192,7 +220,7 @@ func structuralGrants(convID, slug string) ([]conferredGrant, error) {
 	}
 	for _, g := range groups {
 		if !g.IsArchived() {
-			add(PermissionScope{ScopeDimGroup: {g.Name}})
+			add(PermissionScope{ScopeDimGroup: {g.Name}}, true)
 		}
 	}
 	return out, nil
@@ -287,19 +315,21 @@ func checkHeldBack(granter string, conferee grantConferee, opens []conferredGran
 	return nil
 }
 
-// beyondOwnMembership leaves out of opens what granter has itself by being in the
-// same group. That is enough to let it through for another member, and gives
-// nothing to somebody outside.
+// beyondOwnMembership leaves out of opens what the other agent has by being in a
+// group that granter is in as well: granter has the same.
 func beyondOwnMembership(granter string, opens []conferredGrant) ([]conferredGrant, error) {
 	if granter == "" {
 		return opens, nil
 	}
 	var out []conferredGrant
 	for _, grant := range opens {
-		scope, err := permissionScopeForEval(grant.Scope)
-		if err != nil || !IsMemberImpliedSlug(grant.Slug) || len(scope) != 1 || len(scope[ScopeDimGroup]) != 1 {
+		if !grant.Member {
 			out = append(out, grant)
 			continue
+		}
+		scope, err := permissionScopeForEval(grant.Scope)
+		if err != nil {
+			return nil, err
 		}
 		member, err := memberOfAll(granter, scope[ScopeDimGroup])
 		if err != nil {

@@ -535,7 +535,7 @@ function CleanupDialog({ descriptor, actions, confirmDiscard }) {
       hint = 'Retires the selected agents: revokes their group memberships and permission grants so they stop being agents — the conversations stay on disk and can be reinstated later. The non-destructive soft-delete. Running sessions are also soft-stopped unless you untick the option below.';
       primaryLabel = count ? `Retire ${count} agent${count === 1 ? '' : 's'}` : 'Retire agents';
     } else if (effectiveTier === 'reinstate') {
-      hint = 'Reinstates the selected retired agents — returns them to the active roster. Their former groups and permissions are not restored; they start fresh.';
+      hint = 'Reinstates the selected retired agents — returns them to the active roster. Their former groups and granted permissions are not restored. What they were denied stays denied.';
       primaryLabel = count ? `Reinstate ${count} agent${count === 1 ? '' : 's'}` : 'Reinstate agents';
     } else {
       hint = 'Removes the selected agents from every group they belong to. They stay agents (and stay on disk) — only the group memberships are dropped.';
@@ -673,7 +673,7 @@ function CleanupDialog({ descriptor, actions, confirmDiscard }) {
           ${tierOption('unjoin', 'Unjoin from groups', 'stays an agent — only its group memberships are dropped')}
           ${tierOption('retire', 'Retire (soft-delete)', 'demote to a plain conversation: revokes groups + permissions, keeps the .jsonl, reinstatable')}
           ${tierOption('delete', 'Delete permanently', 'wipes the conversation from disk and every agent row — cannot be undone')}
-          ${tierOption('reinstate', 'Reinstate', 'return a retired agent to the active roster — groups and permissions are not restored')}
+          ${tierOption('reinstate', 'Reinstate', 'return a retired agent to the active roster — groups and granted permissions are not restored')}
         </div>
         <label id="cleanup-opt-owners-row" class=${effectiveTier === 'unjoin' ? '' : 'disabled'}><input
           type="checkbox" id="cleanup-opt-owners" checked=${includeOwners}

@@ -38,6 +38,8 @@ import (
 type conferredGrant struct {
 	Slug  string
 	Scope string
+	// Member marks what the conferee has by being in the group that Scope names.
+	Member bool
 }
 
 // grantConferee carries the actor a grant will authorize. Birth-time grants

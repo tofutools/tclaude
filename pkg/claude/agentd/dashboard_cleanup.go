@@ -422,7 +422,7 @@ func dashboardCleanupAgents(w http.ResponseWriter, r *http.Request) {
 		case mode == "reinstate":
 			// The inverse of retire: clear the retired flag, returning a
 			// demoted agent to the active roster. Groups and grants stay
-			// gone — retire stripped them.
+			// gone — retire stripped them; its denies stand.
 			did, rerr := reinstateAgentUnderLaunchLock(tg.convID)
 			switch {
 			case rerr != nil:
@@ -431,7 +431,10 @@ func dashboardCleanupAgents(w http.ResponseWriter, r *http.Request) {
 				out.Result, out.Detail = "skipped", "not a retired agent — nothing to reinstate"
 			default:
 				out.Result = "reinstated"
-				out.Detail = "returned to the active roster — groups and permissions were not restored"
+				out.Detail = "returned to the active roster — groups and granted permissions were not restored"
+				if denied := standingDenies(tg.convID); len(denied) > 0 {
+					out.Detail += "; still denied: " + strings.Join(denied, ", ")
+				}
 			}
 		case mode == "retire":
 			// Soft-delete: demote to a plain conversation. The .jsonl

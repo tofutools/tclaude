@@ -310,6 +310,9 @@ func (s *rightsSummary) revoke(body *permissionsMutateReq) error {
 		s.add("Agent: %s", agent)
 		return nil
 	}
+	if retired, err := agentIsRetired(target); err != nil || retired {
+		return errUnclearRequest{retiredKeepsDenies}
+	}
 	own, err := ownRow(target, slug)
 	if err != nil {
 		return errUnclearRequest{"what the agent has cannot be read"}
@@ -320,7 +323,7 @@ func (s *rightsSummary) revoke(body *permissionsMutateReq) error {
 	case effect == db.PermEffectDeny:
 		s.add("Lifts the deny of the permission: %s", quoted(slug))
 		s.add("Agent: %s", agent)
-		return s.letsThrough(target, slug)
+		return s.letsThrough(target, slug, noMore)
 	case effect == "":
 		s.add("Changes nothing: the agent has no grant or deny of its own of %s", quoted(slug))
 		s.add("Agent: %s", agent)
@@ -328,7 +331,7 @@ func (s *rightsSummary) revoke(body *permissionsMutateReq) error {
 		// Its own grant took the place of what it has from elsewhere.
 		s.add("Lifts the limit on the permission: %s", quoted(slug))
 		s.add("Agent: %s", agent)
-		if err := s.letsThrough(target, slug); err != nil {
+		if err := s.letsThrough(target, slug, noMore); err != nil {
 			return err
 		}
 		scope, err := permissionScopeForEval(raw)
@@ -339,7 +342,9 @@ func (s *rightsSummary) revoke(body *permissionsMutateReq) error {
 	default:
 		s.add("Takes away the agent's own grant of the permission: %s", quoted(slug))
 		s.add("Agent: %s", agent)
-		s.add("What its groups, ownership or the default list give stays")
+		if err := s.letsThrough(target, slug, "What its groups, ownership or the default list give stays"); err != nil {
+			return err
+		}
 		if raw != "" {
 			scope, err := permissionScopeForEval(raw)
 			if err != nil {
@@ -351,14 +356,26 @@ func (s *rightsSummary) revoke(body *permissionsMutateReq) error {
 	return nil
 }
 
-// letsThrough says what the agent gets when its own entry goes.
-func (s *rightsSummary) letsThrough(target *resolvedTarget, slug string) error {
+const retiredKeepsDenies = "the agent is retired and keeps what it is denied: reinstate it first"
+
+func agentIsRetired(target *resolvedTarget) (bool, error) {
+	if target.Sentinel {
+		return false, nil
+	}
+	state, err := db.AgentState(target.Key)
+	return state == db.AgentStateRetired, err
+}
+
+const noMore = "Its groups, ownership and the default list give it no more of this permission by that"
+
+// letsThrough says what the agent gets when its own entry goes, or none.
+func (s *rightsSummary) letsThrough(target *resolvedTarget, slug, none string) error {
 	opens, err := heldBackGrants(target.Key, slug, nil)
 	if err != nil {
 		return errUnclearRequest{"what the agent has cannot be read"}
 	}
 	if len(opens) == 0 {
-		s.add("It gets nothing more by that: its groups, ownership and the default list give no more now")
+		s.add("%s", none)
 		return nil
 	}
 	s.shown.opens = sayGrants(opens)

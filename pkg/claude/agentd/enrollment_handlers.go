@@ -468,10 +468,16 @@ func handleAgentReinstate(w http.ResponseWriter, r *http.Request, convID string)
 // addStandingDenies names in the answer to a reinstate what the agent is denied:
 // its denies stood through the retirement.
 func addStandingDenies(out map[string]any, convID string) {
+	if denied := standingDenies(convID); len(denied) > 0 {
+		out["denied"] = denied
+	}
+}
+
+func standingDenies(convID string) []string {
 	rows, err := agentPermissionOverrides(convID)
 	if err != nil {
 		slog.Warn("reinstate: the agent's denies cannot be read", "conv", convID, "error", err)
-		return
+		return nil
 	}
 	var denied []string
 	for slug, row := range rows {
@@ -479,10 +485,8 @@ func addStandingDenies(out map[string]any, convID string) {
 			denied = append(denied, slug)
 		}
 	}
-	if len(denied) > 0 {
-		slices.Sort(denied)
-		out["denied"] = denied
-	}
+	slices.Sort(denied)
+	return denied
 }
 
 func reinstateAgentUnderLaunchLock(convID string) (bool, error) {

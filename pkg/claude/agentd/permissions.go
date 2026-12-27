@@ -1633,6 +1633,12 @@ func writeEffectivePermissions(w http.ResponseWriter, r *http.Request, state per
 	owner := ownerImpliedSlugsFor(res.ConvID)
 	effective, ownerAdded, provenance, source := effectivePermsFor(state, res.ConvID, owner)
 	resp.Sources = permissionSourcesFor(state, res.ConvID, owner)
+	if retired, _ := agentIsRetired(&resolvedTarget{Key: res.ConvID}); retired {
+		// Nothing counts for it now; its denies stand when it is reinstated.
+		for _, slug := range standingDenies(res.ConvID) {
+			resp.Sources[slug] = []permissionSource{{Source: string(permSourceOverride), Effect: db.PermEffectDeny}}
+		}
+	}
 	sort.Strings(effective)
 	sort.Strings(ownerAdded)
 	resp.Effective = effective
@@ -2314,6 +2320,14 @@ func handlePermissionsRevoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !target.Sentinel && caller != "" {
+		// What the agent will have when it is reinstated isn't known now.
+		if retired, err := agentIsRetired(target); err != nil {
+			writeError(w, http.StatusInternalServerError, "io", err.Error())
+			return
+		} else if retired {
+			writeError(w, http.StatusConflict, "retired", retiredKeepsDenies)
+			return
+		}
 		own, err := ownRow(target, body.Slug)
 		var opens []conferredGrant
 		if err == nil {

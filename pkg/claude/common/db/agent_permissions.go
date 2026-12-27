@@ -439,7 +439,7 @@ func ListAllAgentPermissions() (map[string][]string, error) {
 	// live conv); the table is agent-keyed, so resolve through agents.
 	rows, err := db.Query(`SELECT ag.current_conv_id, p.slug
 		FROM agent_permissions p JOIN agents ag ON ag.agent_id = p.agent_id
-		WHERE p.effect = ? ORDER BY ag.current_conv_id, p.slug`,
+		WHERE ag.retired_at IS NULL AND p.effect = ? ORDER BY ag.current_conv_id, p.slug`,
 		PermEffectGrant)
 	if err != nil {
 		return nil, err
@@ -458,7 +458,8 @@ func ListAllAgentPermissions() (map[string][]string, error) {
 
 // ListAllAgentPermissionOverrides returns every per-conv override
 // (grant AND deny), nested conv-id → slug → effect. Convs with no
-// overrides are absent. Used by the dashboard snapshot so the per-agent
+// overrides are absent, and so are retired agents, which keep their denies:
+// ListAgentPermissionOverrideRowsForConv has those of one agent. Used by the dashboard snapshot so the per-agent
 // editor can render the current state without a round-trip per agent.
 func ListAllAgentPermissionOverrides() (map[string]map[string]string, error) {
 	db, err := Open()
@@ -469,7 +470,8 @@ func ListAllAgentPermissionOverrides() (map[string]map[string]string, error) {
 	// Omitting ORDER BY avoids a temp sort over the whole permission table on
 	// the dashboard's 2-second snapshot path.
 	rows, err := db.Query(`SELECT ag.current_conv_id, p.slug, p.effect
-		FROM agent_permissions p JOIN agents ag ON ag.agent_id = p.agent_id`)
+		FROM agent_permissions p JOIN agents ag ON ag.agent_id = p.agent_id
+		WHERE ag.retired_at IS NULL`)
 	if err != nil {
 		return nil, err
 	}
@@ -498,7 +500,7 @@ func ListAllAgentPermissionScopes() (map[string]map[string]string, error) {
 	}
 	rows, err := d.Query(`SELECT ag.current_conv_id, p.slug, p.scope_json
 		FROM agent_permissions p JOIN agents ag ON ag.agent_id = p.agent_id
-		WHERE p.scope_json <> ''`)
+		WHERE ag.retired_at IS NULL AND p.scope_json <> ''`)
 	if err != nil {
 		return nil, err
 	}
@@ -526,7 +528,7 @@ func ListAllAgentGrantRules() (map[string]map[string]GrantRule, error) {
 	}
 	rows, err := d.Query(`SELECT ag.current_conv_id, p.slug, p.grant_rule
 		FROM agent_permissions p JOIN agents ag ON ag.agent_id = p.agent_id
-		WHERE p.scope_json <> '' AND p.effect = ?`, PermEffectGrant)
+		WHERE ag.retired_at IS NULL AND p.scope_json <> '' AND p.effect = ?`, PermEffectGrant)
 	if err != nil {
 		return nil, err
 	}
