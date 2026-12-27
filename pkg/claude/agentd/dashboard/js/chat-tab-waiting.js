@@ -10,7 +10,7 @@ import { Proposed } from './chat-tab-propose.js';
 import { AsyncLoadState } from './async-load-state.js';
 import { WaitingThere } from './chat-tab-there.js';
 import { Avatar, TaskFor } from './chat-tab-posts.js';
-import { asYou, authorName, canPickIn, OPERATOR, postTitle, shownLine, waitedFor, waitsForYou } from './chat-tab-model.js';
+import { asYou, authorName, canPickIn, OPERATOR, postTitle, shownLine, waitedFor, waitsForYou, calledHere } from './chat-tab-model.js';
 import { Button } from './ui-components.js';
 
 const html = htm.bind(h);
@@ -22,11 +22,11 @@ function WaitingRow({ row, picks, onOpen }) {
   const post = row.question || row.first;
   const yours = waitsForYou(row);
   const title = asYou(post.title || postTitle(post.body), post.mentions) || post.files?.map((file) => file.filename).join(', ') || 'A question';
-  const facts = [placeOf(row.channel), row.name, post.author === OPERATOR ? 'you' : post.author_name, waitedFor(row.updated_at)].filter(Boolean).join(' · ');
+  const facts = [placeOf(row.channel), row.name, post.author === OPERATOR ? 'you' : calledHere(post.author, post.author_name), waitedFor(row.updated_at)].filter(Boolean).join(' · ');
   return html`<li class=${`chat-waiting-row${yours ? ' chat-waiting-yours' : ''}`}>
     <${Avatar} post=${post} />
     <div class="chat-waiting-text"><div class="chat-waiting-title">${title}</div><${TaskFor} start=${row.first?.task_for && (row.start || row.first.task_for)} /><div class="chat-waiting-facts">${facts}</div>
-      ${!yours && html`<div class="chat-waiting-on"><span class="ui-tag ui-tag-accent">waits for ${row.waits_for.name}</span></div>`}
+      ${!yours && html`<div class="chat-waiting-on"><span class="ui-tag ui-tag-accent">waits for ${calledHere(row.waits_for.id, row.waits_for.name)}</span></div>`}
       ${yours && post.choices && html`<${Choices} key=${post.id} post=${post} picks=${canPickIn(row.channel) ? picks : null} onWords=${() => onOpen(row.channel.id, row.thread)} />`}
       ${yours && !post.choices && post.question && picks && canPickIn(row.channel) && html`<${Ended} post=${post} picks=${picks} />`}</div>
     <${Button} size="sm" class="chat-waiting-open" variant=${yours ? 'primary' : ''} aria-label=${`Open: ${title}`} onClick=${() => onOpen(row.channel.id, row.thread)}>Open<//>
