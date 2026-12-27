@@ -475,7 +475,9 @@ function AgentSpawnDialog({ current, state, actions: localActions, confirmDiscar
     || attachments.length !== storedQueuedAttachments(queued).length;
   // What the opener keeps is not lost when the form closes.
   const kept = !!current.options.from?.keeps;
-  const dirty = spawnDraftIsDirty(draft, kept ? { ...baseline, ...carried } : baseline, (kept ? !keptFiles(attachments, current.options.attachments) : attachmentsChanged) ? 1 : 0);
+  const dirty = kept
+    ? spawnDraftIsDirty(draft, { ...baseline, ...carried }, keptFiles(attachments, current.options.attachments) ? 0 : 1)
+    : spawnDraftIsDirty(draft, baseline, attachmentsChanged ? 1 : 0);
   const nameHint = spawnNameHint(draft.name, context.normalizeNames);
   const permissionsLabel = spawnPermissionIndicator(draft.permissionOverrides);
   const selectedRoles = (draft.roleRefs || []).map((name) =>
