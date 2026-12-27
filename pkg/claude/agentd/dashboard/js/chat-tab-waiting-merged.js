@@ -136,7 +136,7 @@ export function createWaitingMerged({ fetchImpl = (...args) => globalThis.fetch(
       const misses = entryOf(node.id).misses + 1;
       if (closed.kind === 'away') put(node.id, { closed, misses });
       else put(node.id, { ...NONE, closed, misses });
-      plan.due = now() + (closed.kind === 'away' ? SILENT_MS[Math.min(misses, SILENT_MS.length) - 1] : REFUSED_MS);
+      plan.due = now() + (closed.kind === 'away' ? Math.max(SILENT_MS[Math.min(misses, SILENT_MS.length) - 1], list ? 0 : 2 * COUNT_MS) : REFUSED_MS);
     } finally {
       plan.busy = false;
       // It began to be looked at meanwhile.

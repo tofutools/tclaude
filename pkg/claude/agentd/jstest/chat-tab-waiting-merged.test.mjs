@@ -17,12 +17,13 @@ const listOf = (questions, confirm = [], more = {}) => ({ questions, questions_t
 async function setup(t, lists, { nodes = [LAPTOP, SERVER] } = {}) {
   const harness = await createPreactHarness(t);
   const { createWaitingMerged, countThere } = await harness.importDashboardModule('js/chat-tab-waiting-merged.js');
-  const clock = { at: Date.UTC(2026, 0, 2, 12), tick: () => {} };
+  const clock = { at: Date.UTC(2026, 0, 2, 12), tick: null };
+  const doc = { visibilityState: 'visible' };
   const calls = [];
   let n = 0;
   const merged = createWaitingMerged({
-    now: () => clock.at, uuid: () => `key-${++n}`, doc: { visibilityState: 'visible' },
-    timers: { setInterval: (tick) => { clock.tick = tick; return 1; }, clearInterval: () => { clock.tick = () => {}; } },
+    now: () => clock.at, uuid: () => `key-${++n}`, doc,
+    timers: { setInterval: (tick) => { clock.tick = tick; return 1; }, clearInterval: () => { clock.tick = null; } },
     fetchImpl: async (url, init) => {
       const [, id, path] = /^\/api\/peer\/([^/]+)\/human-chat(.*)$/.exec(url);
       const body = init.body && JSON.parse(init.body);
@@ -38,8 +39,8 @@ async function setup(t, lists, { nodes = [LAPTOP, SERVER] } = {}) {
   merged.self.value = HUB;
   merged.setNodes(nodes);
   const settle = () => harness.act(async () => { for (let i = 0; i < 30; i += 1) await null; await new Promise((resolve) => { setTimeout(resolve, 0); }); });
-  const pass = async (seconds) => { for (let i = 0; i < seconds; i += 1) { clock.at += 1000; clock.tick(); await settle(); } };
-  return { harness, merged, calls, pass, settle, clock, countThere };
+  const pass = async (seconds) => { for (let i = 0; i < seconds; i += 1) { clock.at += 1000; clock.tick?.(); await settle(); } };
+  return { harness, merged, calls, pass, doc, settle, clock, countThere };
 }
 
 test('the machines are asked how many there are, and for the list only while it is looked at', async (t) => {
@@ -54,6 +55,26 @@ test('the machines are asked how many there are, and for the list only while it 
   merged.look(true);
   await pass(11);
   assert.deepEqual(calls.filter(({ id }) => id === 'inst_laptop').map(({ path }) => path), ['', '', '']);
+});
+
+test('the count rests out of sight and with no other machine, and waits longer for one that does not answer', async (t) => {
+  let away = false;
+  const { merged, calls, pass, doc, clock } = await setup(t, { inst_laptop: () => (away ? { status: 502, code: 'peer_unreachable', error: 'x' } : { questions_total: 1 }) }, { nodes: [LAPTOP] });
+  await pass(1);
+  doc.visibilityState = 'hidden';
+  await pass(100);
+  assert.equal(calls.length, 1);
+  doc.visibilityState = 'visible';
+  away = true;
+  await pass(1);
+  assert.equal(calls.length, 2, 'at once when it is seen again');
+  await pass(39);
+  assert.equal(calls.length, 2);
+  await pass(1);
+  assert.equal(calls.length, 3);
+  merged.setNodes([]);
+  assert.equal(clock.tick, null);
+  assert.equal(merged.count.value, 0);
 });
 
 test('a machine that is away keeps what it showed, counts three readings more, and holds up nobody', async (t) => {
@@ -169,7 +190,7 @@ async function draw(t, lists, { own = {}, phone = false } = {}) {
 
 test('one list of all machines, the longest waiting first', async (t) => {
   const settled = new Set();
-  const { container, titles, click, button, shown, calls } = await draw(t, {
+  const { harness, merged, container, titles, click, button, shown, calls } = await draw(t, {
     inst_laptop: ({ path, body }) => {
       if (path === '/answer') { settled.add(body.thread); return { id: 'po_9', seq: 9 }; }
       const still = (rows) => rows.filter(({ thread }) => !settled.has(thread));
@@ -181,6 +202,8 @@ test('one list of all machines, the longest waiting first', async (t) => {
   assert.deepEqual([...container.querySelectorAll('.chat-waiting-row .scope-pill')].map((one) => one.textContent), ['server', 'laptop', '⌂ hub', 'laptop']);
   await click(button('Open'));
   assert.deepEqual(shown, [{ page: 'waiting', item: 'po_1@inst_server' }]);
+  await harness.act(() => merged.open('po_1@inst_server'));
+  assert.deepEqual([...container.querySelectorAll('[aria-current] .chat-waiting-title')].map((one) => one.textContent), ['Which day?'], 'what is open beside the list');
   await click(button('Yes'));
   assert.deepEqual(calls.find(({ path }) => path === '/answer'), { id: 'inst_laptop', path: '/answer', tag: undefined, body: { thread: 'po_1', question: 'po_1', key: 'picked', pick: [1] } });
   assert.deepEqual(titles(), ['Which day?', 'Blue or green?', 'Paint the shed']);

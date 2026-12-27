@@ -23,13 +23,13 @@ const html = htm.bind(h);
 // it was read. Nothing can be done with it then.
 const Facts = ({ node, asOf, children }) => html`<div class="chat-waiting-facts">${node && html`<${NodePill} node=${node} /> `}${children}${asOf && ` · as of ${asOf}`}</div>`;
 
-function WaitingRow({ row, picks, onOpen, node = null, asOf = '' }) {
+function WaitingRow({ row, picks, onOpen, node = null, asOf = '', open = false }) {
   // The question itself, where the daemon names it; else what the thread is of.
   const post = row.question || row.first;
   const yours = waitsForYou(row);
   const title = asYou(post.title || postTitle(post.body), post.mentions) || post.files?.map((file) => file.filename).join(', ') || 'A question';
   const facts = [placeOf(row.channel), row.name, post.author === OPERATOR ? 'you' : calledHere(post.author, post.author_name), waitedFor(row.updated_at)].filter(Boolean).join(' · ');
-  return html`<li class=${`chat-waiting-row${yours ? ' chat-waiting-yours' : ''}`}>
+  return html`<li class=${`chat-waiting-row${yours ? ' chat-waiting-yours' : ''}${open ? ' chat-waiting-beside' : ''}`} aria-current=${open ? 'true' : null}>
     <${Avatar} post=${post} />
     <div class="chat-waiting-text"><div class="chat-waiting-title">${title}</div><${TaskFor} start=${row.first?.task_for && (row.start || row.first.task_for)} /><${Facts} node=${node} asOf=${asOf}>${facts}<//>
       ${!yours && html`<div class="chat-waiting-on"><span class="ui-tag ui-tag-accent">${untoldText(row) ? threadStatus(row).text : `waits for ${calledHere(row.waits_for.id, row.waits_for.name)}`}</span></div>`}
@@ -43,12 +43,12 @@ function WaitingRow({ row, picks, onOpen, node = null, asOf = '' }) {
 const ALONE = { tick: () => null, note: () => '', going: null };
 
 // ConfirmRow is a thread that somebody thinks is done: what it was, and what was done.
-function ConfirmRow({ row, actions, several = ALONE, onOpen, node = null, asOf = '' }) {
+function ConfirmRow({ row, actions, several = ALONE, onOpen, node = null, asOf = '', open = false }) {
   const title = shownLine({ ...row.first, state: row });
   const facts = [`${row.proposed.by.name} thinks it is done`, placeOf(row.channel), waitedFor(row.proposed.at)].filter(Boolean).join(' · ');
   const note = several.note(row);
   const going = !!several.going?.has(row.thread);
-  return html`<li class=${`chat-waiting-row chat-waiting-confirm${going ? ' chat-confirm-going' : ''}`}>
+  return html`<li class=${`chat-waiting-row chat-waiting-confirm${going ? ' chat-confirm-going' : ''}${open ? ' chat-waiting-beside' : ''}`} aria-current=${open ? 'true' : null}>
     ${several.tick(row, title)}
     <${Avatar} post=${row.proposal || { author: row.proposed.by.id, author_name: row.proposed.by.name }} />
     <div class="chat-waiting-text"><div class="chat-waiting-title">${title}</div><${TaskFor} start=${row.first?.task_for && (row.start || row.first.task_for)} />
@@ -74,7 +74,7 @@ export function WaitingPane({ waiting, picks = null, confirms = null, actions = 
   const list = (some) => html`<ul class="chat-waiting-list">${some.map(({ row, ...of }) => html`<${WaitingRow} key=${row.thread} row=${row} picks=${picks} onOpen=${onOpen} ...${of} />`)}</ul>`;
   // farOf are the rows of the other machines, each with what it needs to be one of the list.
   const farOf = (part, of) => (together ? merged.shownNodes.value : []).filter(({ node }) => seen(node.id)).flatMap(({ node, rows: has, closed, at }) => has[part].map((row) => ({
-    row, node, asOf: closed ? timeOf(at) : '', onOpen: () => onShow({ page: CHAT_WAITING, item: row.thread }), ...of(row, row.answerable && !closed),
+    row, node, open: merged.item.value === row.thread, asOf: closed ? timeOf(at) : '', onOpen: () => onShow({ page: CHAT_WAITING, item: row.thread }), ...of(row, row.answerable && !closed),
   })));
   const own = (some) => (seen(self?.id) ? some.map((row) => ({ row, node: self })) : []);
   // Among several machines the one that has waited longest is first, whichever it is on.

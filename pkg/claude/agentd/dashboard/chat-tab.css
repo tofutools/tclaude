@@ -207,6 +207,7 @@ span.chat-tree-fold { cursor: default; }
 .chat-waiting-filter .scope-pill[aria-pressed="true"] { border-color: var(--nc); }
 .chat-waiting-filter:has([aria-pressed="true"]) .scope-pill:not([aria-pressed="true"]) { opacity: .5; }
 .chat-waiting .chat-waiting-next { margin: 8px 8px 0 0; }
+.chat-tab .chat-waiting-beside { background: color-mix(in srgb, var(--ui-focus) 14%, transparent); }
 .chat-waiting-now { padding: 10px 16px; border-top: 1px solid var(--chat-line); }
 
 /* A pane: the channel, and the thread beside it */
