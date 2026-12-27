@@ -68,7 +68,7 @@
 :root[data-layout="phone"] .phone-chat .chat-silent .ui-btn { min-height: 44px; }
 :root[data-layout="phone"] .phone-chat .chat-scroll { overscroll-behavior: contain; }
 :root[data-layout="phone"] .phone-chat .chat-text { font-size: 16px; }
-:root[data-layout="phone"] .phone-chat .chat-short { margin: -14px -16px; padding: 14px 16px; font-size: 14px; }
+:root[data-layout="phone"] .phone-chat .chat-short { margin: -14px -16px -14px -19px; padding: 14px 16px; font-size: 14px; }
 :root[data-layout="phone"] .phone-chat .chat-post-follows > .chat-short { top: -6px; left: 18px; width: 44px; height: 38px; margin: 0; padding: 0 4px 0 0; text-align: right; }
 :root[data-layout="phone"] .phone-chat .chat-short-file { min-height: 44px; padding-inline: 12px; font-size: 14px; }
 :root[data-layout="phone"] .phone-chat .chat-you-said::before { font-size: 16px; }

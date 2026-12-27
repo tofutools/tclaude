@@ -441,7 +441,7 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 .chat-text p { margin: 0 0 6px; white-space: pre-line; }
 /* A folded post (chat-tab-short.js). Its arrow is hit from further away than it looks. */
 .chat-text-cut { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-.chat-short { align-self: center; margin: -5px -8px; padding: 5px 8px; border: 0; background: none; color: var(--ui-muted); font: inherit; font-size: 12px; line-height: 1; cursor: pointer; }
+.chat-short { align-self: center; margin: -5px -8px -5px -12px; padding: 5px 8px; border: 0; background: none; color: var(--ui-muted); font: inherit; font-size: 12px; line-height: 1; cursor: pointer; }
 .chat-short:is(:hover, [aria-expanded="false"]) { color: var(--ui-text-strong); }
 .chat-short:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; border-radius: 4px; }
 /* Without a head it stands between the time and the text. */
