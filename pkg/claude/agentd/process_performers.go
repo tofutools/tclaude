@@ -406,8 +406,9 @@ func resolveAndDeliverProcessDispatch(row db.ProcessAgentDispatch, command engin
 				break
 			}
 			choice.spawn.params.AgentID = db.NewAgentID()
-			out, fail := executeSpawn(choice.spawn.group, choice.spawn.params)
+			out, fail := choice.spawn.launch()
 			if fail != nil {
+				announceManagedLaunchFailure(choice.spawn.source, fail)
 				choice.waitReason = "spawning a performer failed: " + fail.Msg
 				break
 			}
@@ -419,6 +420,7 @@ func resolveAndDeliverProcessDispatch(row db.ProcessAgentDispatch, command engin
 				choice.waitReason = "spawning a performer returned no stable agent identity"
 				break
 			}
+			rearmManagedRefusal(choice.spawn.source.Key)
 			if err := db.MarkProcessAgentDispatchDelivered(row.RunID, row.CommandID, row.State,
 				agentID, processResolutionSpawned, 0); err != nil {
 				slog.Warn("process performers: spawned delivery not recorded", "run", row.RunID, "node", row.NodeID, "error", err)
@@ -576,15 +578,16 @@ func resolveProcessPerformer(runID string, scope processRunScope, command engine
 			} else {
 				plan, status, detail := planProcessPerformerSpawn(runID, scope, group, command, profile, body)
 				if plan != nil {
-					rearmManagedProfileRefusal(processRefusalSource(runID, scope, group, command).Key)
+					plan.source = processRefusalSource(runID, scope, group, command, profile)
 					return processPerformerChoice{spawn: plan}
 				}
 				waitReason = fmt.Sprintf("no member can take the node and spawning a %q performer was refused (%s): %s",
 					profile, status, detail)
 				// A spawn profile refusal repeats until someone changes the
 				// profile: fail the node with it rather than wait silently.
+				refusalKind, refusalDetail = status, detail
 				if isManagedProfileRefusal(status) {
-					refusal, refusalKind, refusalDetail = waitReason, status, detail
+					refusal = waitReason
 				}
 				// A linked node's run fails the attempt rather than wait:
 				// its owner can never spawn, and a waiting node would hold the
@@ -600,10 +603,12 @@ func resolveProcessPerformer(runID string, scope processRunScope, command engine
 		if peerRefusal != "" {
 			return processPerformerChoice{failReason: peerRefusal}
 		}
+		// Announced only now: a node handed back to its previous performer
+		// above did not stop.
+		if refusalKind != "" {
+			announceManagedRefusal(processRefusalSource(runID, scope, group, command, profile), refusalKind, refusalDetail)
+		}
 		if refusal != "" {
-			// Announced only now: a node handed back to its previous
-			// performer above did not stop.
-			announceManagedProfileRefusal(processRefusalSource(runID, scope, group, command), refusalKind, refusalDetail)
 			return processPerformerChoice{failReason: refusal}
 		}
 		if action == model.FallbackFail {
@@ -839,15 +844,20 @@ func planProcessPerformerSpawn(runID string, scope processRunScope, group *db.Ag
 }
 
 // processRefusalSource is the automation a refused performer spawn stopped,
-// for the first-refusal notice. Its latch is keyed on the run owner and the
-// group, not the run, so a template that starts runs often announces once
-// and the latch stays bounded; a performer spawn there re-arms it.
-func processRefusalSource(runID string, scope processRunScope, group *db.AgentGroup, command engine.Command) managedRefusalSource {
+// for the first-refusal notice. Its latch is keyed on whom the performer is
+// spawned for, the group and the profile, not the run, so a template that
+// starts runs often announces once and the latch stays bounded; a performer
+// spawned with the same three re-arms it.
+func processRefusalSource(runID string, scope processRunScope, group *db.AgentGroup, command engine.Command, profile string) managedRefusalSource {
+	author, err := processStepAuthor(runID, command.NodeID, scope.Owner)
+	if err != nil {
+		author = scope.Owner
+	}
 	ownerConv := ""
-	if agentID, ok := strings.CutPrefix(scope.Owner, "agent:"); ok {
+	if agentID, ok := strings.CutPrefix(author, "agent:"); ok {
 		ownerConv, _ = db.CurrentConvForAgent(agentID)
 	}
-	return managedRefusalSource{Key: fmt.Sprintf("process:%s:%d", scope.Owner, group.ID),
+	return managedRefusalSource{Key: fmt.Sprintf("process:%s:%d:%s", author, group.ID, profile),
 		Label: fmt.Sprintf("process run %s (node %s)", runID, command.NodeID), OwnerConv: ownerConv,
 		RunID: runID, NodeID: command.NodeID, CommandID: command.ID}
 }

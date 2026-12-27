@@ -49,7 +49,7 @@ func TestRemoteScheduleVerbsGoThroughThePeerView(t *testing.T) {
 	assert.NotContains(t, out, "\nError: forged", "a peer's text stays on its row")
 	out = run(func(o, e *bytes.Buffer) int { return runCronLogs(&cronLogsParams{ID: "3", Remote: "bob"}, o, e) })
 	assert.Contains(t, out, "untrusted content")
-	out = run(func(o, e *bytes.Buffer) int { return runCronSetEnabled("3", "bob", false, o, e) })
+	out = run(func(o, e *bytes.Buffer) int { return runCronSetEnabled("3", "bob", false, 0, o, e) })
 	assert.Contains(t, out, "Disabled cron job #3 on bob")
 	out = run(func(o, e *bytes.Buffer) int { return runTriggersLs(o, e, "bob") })
 	assert.Contains(t, out, "Remote trigger rules of bob")

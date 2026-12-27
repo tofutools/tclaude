@@ -160,10 +160,26 @@ controlled Kubernetes-style with `--concurrency Forbid|Replace|Allow` plus
 `--max-live-workers`, and `--worker-deadline` bounds each worker's run. The
 job's owner is re-authorized at every firing — a job outliving its creator's
 permissions stops spawning.
-A disabled spawn profile, or an operator-only one under an agent-owned job,
-stops it the same way, whether it is the job's own profile or the group's or
-the global default profile: the run is recorded as failed with the profile's
-name, and the first such refusal is sent to the owner and to the operator.
+
+The workers start in the group's default directory, or without one in the
+owner's own. An agent's job needs that the agent can write there itself (see
+[Directory write-proof](spawning-and-lifecycle.md)), that it may spawn into the
+group, and that the spawn profile can be used: not disabled, not operator-only,
+and with a sandbox no wider than the agent's. The same holds for the triggers
+and process steps of an agent.
+
+- **When it is saved:** an agent that makes such a job, changes what it does or
+  switches it on is refused, with the reason, if it could start nothing as
+  things are. With `--ask-human <duration>` the operator can let it be saved all
+  the same. Its runs are still refused until the reason is gone: to have it run
+  as it is, the operator has to own the job. Switching it off, deleting it, another time and another name always
+  work. The operator can save anything and gets a warning. A process run is
+  refused at its start when a step names a spawn profile that could not start
+  and no member could take the step, and has a warning otherwise.
+- **At each start** the same is checked again. A refusal is recorded in the run
+  history. The first one of each reason that doesn't pass by itself is sent to
+  the owner and to the operator, with what to do about it. After a worker has
+  started, the next refusal is sent again.
 
 ## Triggers and standing orders
 

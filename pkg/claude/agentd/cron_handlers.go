@@ -210,6 +210,12 @@ func handleCronSetEnabled(w http.ResponseWriter, r *http.Request, id int64, enab
 		writeError(w, http.StatusMethodNotAllowed, "method", "POST")
 		return
 	}
+	withStartCheck(w, r, func(r *http.Request) *unstartableSave { return setCronEnabled(w, r, id, enabled) })
+}
+
+// setCronEnabled does what handleCronSetEnabled is asked for, or gives back why the schedule
+// that an agent switches on could not start.
+func setCronEnabled(w http.ResponseWriter, r *http.Request, id int64, enabled bool) (refused *unstartableSave) {
 	job, err := db.GetAgentCronJob(id)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "io", "lookup: "+err.Error())
@@ -244,11 +250,35 @@ func handleCronSetEnabled(w http.ResponseWriter, r *http.Request, id int64, enab
 	if _, ok := authCronJob(w, authRequest, job); !ok {
 		return
 	}
+	var warnings []string
+	if enabled && !job.Enabled {
+		var ok bool
+		if warnings, refused, ok = checkCronStart(w, r, job, cronJobOwnerConv(job)); !ok || refused != nil {
+			return refused
+		}
+	}
 	if err := db.SetAgentCronJobEnabledBy(id, enabled, changeByOf(r)); err != nil {
 		writeCronMutationError(w, "update", err)
 		return
 	}
+	if len(warnings) > 0 {
+		writeJSON(w, http.StatusOK, map[string]any{"warnings": warnings})
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+// cronJobOwnerConv is the conversation of the agent that a schedule belongs to, "" for the
+// operator's.
+func cronJobOwnerConv(job *db.AgentCronJob) string {
+	if job.OperatorAuthored {
+		return ""
+	}
+	if conv, _ := db.CurrentConvForAgent(job.OwnerAgent); conv != "" {
+		return conv
+	}
+	return job.OwnerConv
 }
 
 // writeCronMutationError keeps retired-owner denials stable across the CLI and
@@ -738,9 +768,17 @@ func handleCronCreate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		job.SpawnProfile = profile.Name
-		if warning := cronSpawnPreflightWarning(r, job.OwnerConv, ct.Group, profile.Name); warning != "" {
-			createWarnings = append(createWarnings, warning)
+		warnings, refused, ok := checkCronStart(w, r, job, job.OwnerConv)
+		if !ok {
+			return
 		}
+		if refused != nil {
+			if _, ok := asksToSaveUnstartable(w, r, refused.unstartable, refused.what); !ok {
+				return
+			}
+			warnings = []string{refused.approvedWarning()}
+		}
+		createWarnings = append(createWarnings, warnings...)
 	}
 
 	if refusal, err := cronWheelOwnerRefusal(job); err != nil {
@@ -790,28 +828,6 @@ func handleCronCreate(w http.ResponseWriter, r *http.Request) {
 	out := toJobJSON(row)
 	out.Warnings = createWarnings
 	writeJSON(w, http.StatusOK, out)
-}
-
-// cronSpawnPreflightWarning is advisory: permissions can change between job
-// creation and firing, so fire-time reauthorization remains authoritative.
-func cronSpawnPreflightWarning(r *http.Request, ownerConv string, g *db.AgentGroup, profile string) string {
-	if ownerConv == "" || g == nil {
-		return ""
-	}
-	authRequest := nonInteractiveCronAuthRequest(r)
-	ctx := ActionContext{Group: g.Name, SpawnProfile: profile,
-		SandboxProfile: ambientSandboxProfileName(g), structuralGroup: g.Name}
-	allowed, slug, _, err := spawnPermissionAllowsAction(authRequest, ownerConv, ctx)
-	if err != nil {
-		return "could not verify the owning agent's spawn permission; firing will reauthorize and may be denied"
-	}
-	if allowed && spawnAuthorityIsCounted(authRequest, ownerConv, slug, ctx) {
-		return "owning agent's spawn access is a use-limited sudo grant, which a schedule cannot spend; firing will be denied"
-	}
-	if !allowed {
-		return fmt.Sprintf("owning agent lacks %s or %s for group %s and spawn profile %s; firing will be denied until granted", PermAgentSpawn, PermGroupsMembersSpawn, g.Name, profile)
-	}
-	return ""
 }
 
 // resolveCronTarget turns a cron `target` selector into a concrete
@@ -1072,6 +1088,13 @@ func validateProposedCronJob(job *db.AgentCronJob) error {
 // JSON body are touched. A run_immediately false→true transition triggers one
 // fire and stamps last_run_at; true→true and true→false do not fire.
 func handleCronPatch(w http.ResponseWriter, r *http.Request, id int64) {
+	withStartCheck(w, r, func(r *http.Request) *unstartableSave { return patchCronJob(w, r, id) })
+}
+
+// patchCronJob does what handleCronPatch is asked for, or gives back why the schedule could not
+// start as an agent changes it.
+func patchCronJob(w http.ResponseWriter, r *http.Request, id int64) (refused *unstartableSave) {
+	var warnings []string
 	job, err := db.GetAgentCronJob(id)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "io", "lookup: "+err.Error())
@@ -1270,6 +1293,17 @@ func handleCronPatch(w http.ResponseWriter, r *http.Request, id int64) {
 			writeError(w, http.StatusBadRequest, "invalid_arg", refusal)
 			return
 		}
+		// When it runs, its name and switching it off need no check.
+		if patch.Changes || patch.OwnerConv != nil || proposedJob.Enabled && !job.Enabled {
+			ownerConv := cronJobOwnerConv(job)
+			if patch.OwnerConv != nil {
+				ownerConv = *patch.OwnerConv
+			}
+			var ok bool
+			if warnings, refused, ok = checkCronStart(w, r, proposedJob, ownerConv); !ok || refused != nil {
+				return refused
+			}
+		}
 	}
 	triggerImmediate := patch.RunImmediately != nil && *patch.RunImmediately && !job.RunImmediately
 	effectiveEnabled := job.Enabled
@@ -1332,7 +1366,10 @@ func handleCronPatch(w http.ResponseWriter, r *http.Request, id int64) {
 		}
 		row, _ = db.GetAgentCronJob(id)
 	}
-	writeJSON(w, http.StatusOK, toJobJSON(row))
+	out := toJobJSON(row)
+	out.Warnings = warnings
+	writeJSON(w, http.StatusOK, out)
+	return nil
 }
 
 // cronPatchTakesOver returns the agent that a job of the operator's belongs to from now on,

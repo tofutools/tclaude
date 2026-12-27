@@ -317,6 +317,9 @@ func TestStatuslineBroker_RateLimitIsShadowUntilTheOperatorEnablesIt(t *testing.
 		Payload:      statuslinePayload(slLayerConv, "Opus 5", "claude-opus-5", "high", 5, 1, 1, 200000, 0),
 	}
 
+	// The ceiling is per second, so the limiter's clock stands still.
+	t.Cleanup(agentd.FreezeBrokerLimiterClockForTest())
+
 	// Shadow mode (the default): well past the ceiling, still served.
 	for i := range 40 {
 		code, _ := postBrokeredRender(t, f, callerPID, render)

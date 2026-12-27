@@ -221,6 +221,13 @@ func Compare(expected, actual Provenance) error {
 	return nil
 }
 
+// Still reports whether the path leads to the directory that was recorded, and
+// not to a link or another directory put in its place.
+func (p PathIdentity) Still() bool {
+	now, err := capturePath(p.Path)
+	return err == nil && now == p
+}
+
 func comparePath(label string, expected, actual PathIdentity) error {
 	if expected.Path != actual.Path {
 		return fmt.Errorf("%s path changed: expected %s, found %s", label, expected.Path, actual.Path)

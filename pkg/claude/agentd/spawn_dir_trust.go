@@ -1,6 +1,7 @@
 package agentd
 
 import (
+	"net/http"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -59,6 +60,16 @@ import (
 const trustDirRestrictedMessage = "agent-initiated spawns may pre-trust only the calling agent's own launch " +
 	"directory or a subdirectory of it, or a worktree at the default <repo>-<branch> sibling path tclaude " +
 	"itself would create; leave trust_dir off or ask the human to spawn this child"
+
+// trustDirFailure refuses trust_dir for cwd to the agent spawnerConvID, after
+// callerOwnedDirTrustProved said no, with the reason it said so for.
+func trustDirFailure(spawnerConvID, cwd string) *spawnFailure {
+	msg := trustDirRestrictedMessage
+	if callerOwnedDirTrust(spawnerConvID, cwd) {
+		msg = "trust_dir for " + cwd + " needs the proof that the calling agent can write there itself, and the request has none"
+	}
+	return &spawnFailure{http.StatusForbidden, trustDirRestrictedKind, msg}
+}
 
 // callerOwnedDirTrust reports whether cwd is the launch directory of the
 // spawning agent identified by spawnerConvID, or lies beneath it, and may

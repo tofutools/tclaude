@@ -296,6 +296,18 @@ the spawn fails closed. The CLI answers the handshake automatically, so an
 authorized caller never sees it. Exempt: humans, unconfined parents, and
 Codex read-only children.
 
+An agent's schedule, trigger or process step starts agents only in a folder
+that the agent can write in itself, the same as when it starts one directly.
+Nobody is there to answer the challenge then, so at each start the daemon goes
+by the rules of the owner's own sandbox, as they were at its last launch and as
+they are now. For an owner in `tclaude-layer` that is every folder those rules
+let it write. For one in its harness's own sandbox it is the folder it was
+launched in and those below (hidden ones like `.git` excepted), with that
+folder's Git repository, and the agents started must use that same sandbox. What
+the operator owns starts agents in any folder. See
+[Spawning on a schedule](teams-at-scale.md#spawning-on-a-schedule) for what is
+checked when one is saved.
+
 The repository grant is the repository itself and its git metadata, never
 the folder that holds it: for a repo at `~/src/project`, a child gets
 `~/src/project` and `~/src/project/.git`, not `~/src`. So an agent cannot

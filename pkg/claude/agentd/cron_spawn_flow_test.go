@@ -421,6 +421,8 @@ func TestCronSpawnCreateWarnsAboutMissingGrantAndPatchEditsPayload(t *testing.T)
 	const owner = "cron-warning-owner"
 	f.HaveConvWithTitle(owner, "owner")
 	f.HaveMember("alpha", owner)
+	haveLaunchedIn(t, owner, f.World.HomeDir, harness.DefaultName, harness.ClaudeSandboxOff)
+	require.NoError(t, db.GrantAgentPermission(owner, agentd.PermGroupsMessagesSchedule, "test"))
 	rec := testharness.Serve(f.Mux, agentd.AsHumanPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/cron", map[string]any{
 		"name": "warning", "target": "group:alpha", "owner": owner, "interval": "8h",
 		"action_kind": "spawn", "spawn_profile": "scanner", "spawn_instruction_template": "scan",

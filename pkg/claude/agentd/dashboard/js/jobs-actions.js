@@ -66,6 +66,11 @@ export function createJobsActions({
     }
   }
 
+  // What was saved, but could start no agents as things are.
+  function tellWarnings(answer) {
+    for (const warning of answer?.warnings || []) notify(`Saved, but ${warning}`, true);
+  }
+
   function standingOrderCAS(order) {
     return `row_version=${encodeURIComponent(order.row_version)}`;
   }
@@ -110,6 +115,7 @@ export function createJobsActions({
         state.invalidateTriggers();
         announceAutomationsChanged();
         notify(`trigger ${editing ? 'saved' : 'created'}: ${trigger?.name || ('#' + (trigger?.id || ''))}`);
+        tellWarnings(trigger);
         return trigger;
       } catch (error) {
         throw new Error(detail(error), { cause: error });
@@ -196,10 +202,10 @@ export function createJobsActions({
     },
     toggleTrigger: (rule) => {
       const verb = rule.enabled ? 'disable' : 'enable';
-      return run(`trigger ${verb}: ${rule.name}`, () => requestMutation(
+      return run(`trigger ${verb}: ${rule.name}`, async () => tellWarnings(await requestMutation(
         `/api/triggers/${encodeURIComponent(rule.id)}/${verb}?row_version=${encodeURIComponent(rule.row_version)}`,
         { method: 'POST', refreshAfter: false },
-      ));
+      )));
     },
     deleteTrigger: async (rule) => {
       const yes = await confirm({
@@ -241,6 +247,7 @@ export function createJobsActions({
         else state.upsertCron(cron);
         announceAutomationsChanged();
         notify(`cron ${method === 'PATCH' ? 'saved' : 'created'}: ${cron?.name || ('#' + (cron?.id || ''))}`);
+        tellWarnings(cron);
         void refresh();
         return cron;
       } catch (error) {
@@ -278,8 +285,8 @@ export function createJobsActions({
     },
     toggleCron: (job) => {
       const verb = job.enabled ? 'disable' : 'enable';
-      return run(`cron ${verb}: ${job.name}`, () =>
-        requestMutation(`/api/cron/${encodeURIComponent(job.id)}/${verb}`, { method: 'POST' }));
+      return run(`cron ${verb}: ${job.name}`, async () =>
+        tellWarnings(await requestMutation(`/api/cron/${encodeURIComponent(job.id)}/${verb}`, { method: 'POST' })));
     },
     runCron: async (job) => {
       const spawn = job.action_kind === 'spawn';

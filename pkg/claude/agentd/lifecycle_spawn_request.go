@@ -1578,7 +1578,7 @@ func (req *spawnRequest) resolveHarnessOptions() *spawnFailure {
 			return &spawnFailure{http.StatusInternalServerError, "io", ownErr.Error()}
 		}
 		if !callerOwned {
-			return &spawnFailure{http.StatusForbidden, "trust_dir_restricted", trustDirRestrictedMessage}
+			return trustDirFailure(spawnerConvID, cwd)
 		}
 	}
 	req.askTimeout = askTimeout
