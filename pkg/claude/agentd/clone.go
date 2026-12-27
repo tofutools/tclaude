@@ -1841,10 +1841,13 @@ func runCloneOrchestration(w http.ResponseWriter, r *http.Request, target, calle
 	if !co.collectGroups(w) {
 		return
 	}
+	if !co.checkPolicy(w) {
+		return
+	}
 	if !co.checkRights(w) {
 		return
 	}
-	if !co.checkPolicy(w) {
+	if !co.claimSlot(w) {
 		return
 	}
 	if !co.planIdentity(w) {
@@ -2133,7 +2136,7 @@ func (co *cloneOrchestration) checkRights(w http.ResponseWriter) bool {
 
 // checkPolicy builds the destination policy groups, refuses an authorization
 // footprint that changed since the caller was authorized, and applies the
-// harness policy, the usage block and a non-human caller's gates.
+// harness policy and the usage block.
 func (co *cloneOrchestration) checkPolicy(w http.ResponseWriter) bool {
 	// The clone inherits memberships, and ownerships when copy_ownership asks
 	// for them. Build the union of
@@ -2199,7 +2202,11 @@ func (co *cloneOrchestration) checkPolicy(w http.ResponseWriter) bool {
 		writeSpawnFailure(w, fail)
 		return false
 	}
+	return true
+}
 
+// claimSlot takes the clone's place in the rate limit, after every check that can refuse it.
+func (co *cloneOrchestration) claimSlot(w http.ResponseWriter) bool {
 	// Rate limit: refuse a second clone of the same source within
 	// CloneCooldown — but only for agent-initiated clones. The gate
 	// exists to bound a runaway *agent*: clone is the only default-
