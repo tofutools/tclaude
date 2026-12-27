@@ -133,6 +133,11 @@ func TestPopup_ARevokeSaysWhatItLifts(t *testing.T) {
 	require.Len(t, *shown, 1)
 	assert.True(t, strings.HasPrefix((*shown)[0].Body, `Takes away the agent's own grant of the permission: "human.notify"`), (*shown)[0].Body)
 
+	require.NoError(t, db.GrantAgentPermissionWithScope(popupGets, agentd.PermHumanNotify, `{"group":["alpha"]}`, "test"))
+	assert.Equal(t, http.StatusForbidden, revoke())
+	require.Len(t, *shown, 1)
+	assert.True(t, strings.HasPrefix((*shown)[0].Body, `Lifts the limit on the permission: "human.notify"`), (*shown)[0].Body)
+
 	t.Cleanup(agentd.StubApprovalWithSideEffectForTest(true, func() {
 		require.NoError(t, db.SetAgentPermissionOverride(popupGets, agentd.PermHumanNotify, db.PermEffectDeny, "test"))
 	}))
@@ -156,6 +161,23 @@ func TestPopup_AGroupsGrantAndItsLimit(t *testing.T) {
 		require.Len(t, *shown, 1)
 		assert.Contains(t, (*shown)[0].Body, says)
 	}
+
+	// The limit that was shown is the one that is written, also when the stored one is gone.
+	for _, slug := range []string{agentd.PermGroupsSettingsMemberPermissions, agentd.PermPermissionsRevoke} {
+		require.NoError(t, db.GrantAgentPermission(popupAsks, slug, "test"))
+	}
+	asked := 0
+	t.Cleanup(agentd.StubApprovalWithSideEffectForTest(true, func() {
+		asked++
+		_ = db.ReplaceAgentGroupPermissionGrants(g.ID, nil, "test")
+	}))
+	rec := askPopup(f, http.MethodPatch, "/v1/groups/alpha", `{"permissions":["agent.spawn"]}`)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	rows, err := db.ListAgentGroupPermissionRows(g.ID)
+	require.NoError(t, err)
+	assert.Equal(t, 1, asked, "with one popup, the last look at what is stored is the one shown")
+	require.Len(t, rows, 1)
+	assert.JSONEq(t, `{"group":["a"]}`, rows[0].ScopeJSON)
 }
 
 // A title can be anything, so it cannot write lines of its own into the popup.

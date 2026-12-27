@@ -1181,6 +1181,7 @@ func (u *groupUpdate) applyMembershipPolicy(w http.ResponseWriter) bool {
 		} else if grantedBy == "" {
 			grantedBy = "<human>"
 		}
+		keepShownLimits(u.r, u.normalizedPermissions)
 		if err := db.ReplaceAgentGroupPermissionGrants(u.g.ID, u.normalizedPermissions, grantedBy); err != nil {
 			writeError(w, http.StatusInternalServerError, "io", err.Error())
 			return false

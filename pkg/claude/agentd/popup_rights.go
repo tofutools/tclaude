@@ -221,14 +221,20 @@ func (s *rightsSummary) revoke(body *permissionsMutateReq) error {
 	case effect == "":
 		s.add("Changes nothing: the agent has no grant or deny of its own of %s", quoted(slug))
 		s.add("Agent: %s", agent)
+	case raw != "":
+		// Its own grant took the place of what it has from elsewhere.
+		s.add("Lifts the limit on the permission: %s", quoted(slug))
+		s.add("Agent: %s", agent)
+		s.add("It has then what its groups, ownership or the default list give, which can be more")
+		scope, err := permissionScopeForEval(raw)
+		if err != nil {
+			return errUnclearRequest{"the limit that the agent has cannot be read"}
+		}
+		return s.limit("Its own grant, which goes,", scope)
 	default:
 		s.add("Takes away the agent's own grant of the permission: %s", quoted(slug))
 		s.add("Agent: %s", agent)
 		s.add("What its groups, ownership or the default list give stays")
-		scope, err := permissionScopeForEval(raw)
-		if err == nil && len(scope) > 0 {
-			return s.limit("The grant that goes", scope)
-		}
 	}
 	return nil
 }
@@ -306,6 +312,7 @@ func (s *rightsSummary) group(body *groupUpdateBody) error {
 		if err != nil {
 			return errUnclearRequest{"what the group gives now cannot be read"}
 		}
+		*s.r = *s.r.WithContext(context.WithValue(s.r.Context(), shownLimitsKey{}, had))
 		names := make([]string, 0, len(grants))
 		var unlimited []string
 		for _, grant := range grants {
@@ -370,6 +377,20 @@ func groupGrantScopes(group string) (map[string]string, error) {
 		scopes[row.Slug] = row.ScopeJSON
 	}
 	return scopes, err
+}
+
+// shownLimitsKey holds the limits that a group's grants had when the operator was asked.
+type shownLimitsKey struct{}
+
+// keepShownLimits gives each grant that is a name alone, and so keeps its limit, the one that
+// the operator was shown: the stored one can be gone by then.
+func keepShownLimits(r *http.Request, grants []db.PermissionGrant) {
+	shown, _ := r.Context().Value(shownLimitsKey{}).(map[string]string)
+	for i, grant := range grants {
+		if grant.Scope == "" && !grant.ScopeSpecified && shown[grant.Slug] != "" {
+			grants[i].Scope = shown[grant.Slug]
+		}
+	}
 }
 
 // shownTarget names the agent that selector stands for now, and keeps it on r.
