@@ -324,6 +324,7 @@ func groupOwnersView(g *db.AgentGroup) ([]ownerJSON, error) {
 // records "" for human-issued grants and the agent's conv-id for
 // agent-issued ones.
 func handleGroupOwnersAdd(w http.ResponseWriter, r *http.Request, g *db.AgentGroup) {
+	r, shown := withOwnerFacts(r, g)
 	grantedBy, ok := requireGroupPermission(w, r, PermGroupsOwnersManage, g)
 	if !ok {
 		return
@@ -336,11 +337,8 @@ func handleGroupOwnersAdd(w http.ResponseWriter, r *http.Request, g *db.AgentGro
 		writeSpawnFailure(w, fail)
 		return
 	}
-	// The gate's popup named the group and the new owner.
-	approved := grantedBy != "" && operatorApprovedRequest(r, grantedBy)
-	if !mayHandOut(w, r, grantedBy, PermGroupsOwnersManage, approved,
-		checkOwnership(grantedBy, grantConferee{agentID: peerAgentID(convID)}, g),
-		fmt.Sprintf("Ownership of the group %s for agent %s (%s)", g.Name, convDisplayTitle(convID), peerAgentID(convID))) {
+	if !mayHandOut(w, r, grantedBy, PermGroupsOwnersManage, *shown,
+		checkOwnership(grantedBy, grantConferee{agentID: peerAgentID(convID)}, g), sayOwner(g, convID)) {
 		return
 	}
 	fail = addGroupOwner(g, convID, auditedCaller(grantedBy, PermGroupsOwnersManage))

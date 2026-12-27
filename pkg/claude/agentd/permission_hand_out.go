@@ -26,10 +26,10 @@ func ownershipGrants(g, ownerScopes string) ([]conferredGrant, error) {
 	for _, slug := range OwnerImpliedSlugs() {
 		scope := scopes[slug]
 		if g != "" && containsScopeDim(permissionScopeDimsForSlug(slug), ScopeDimGroup) {
-			var ok bool
-			if scope, ok = ownerDerivedGroupScope(g, scope); !ok {
-				continue
-			}
+			// Also when the scopes name another group, which gives nothing now: the
+			// group can get that name.
+			scope = clonePermissionScope(scope)
+			scope[ScopeDimGroup] = []string{g}
 		}
 		raw := ""
 		if len(scope) > 0 {
@@ -53,6 +53,13 @@ func checkOwnership(granter string, conferee grantConferee, g *db.AgentGroup) er
 	name, scopes := "", ""
 	if g != nil {
 		name, scopes = g.Name, g.OwnerScopesJSON
+		owns, err := db.IsAgentGroupOwner(g.ID, granter)
+		if err != nil {
+			return err
+		}
+		if owns {
+			return checkCoOwnership(granter)
+		}
 	}
 	grants, err := ownershipGrants(name, scopes)
 	if err != nil {
@@ -64,22 +71,107 @@ func checkOwnership(granter string, conferee grantConferee, g *db.AgentGroup) er
 	return nil
 }
 
+// checkCoOwnership is checkOwnership for an owner of the same group, who has what an owner
+// has but for what it is denied itself.
+func checkCoOwnership(granter string) error {
+	src := loadPermSources(granter)
+	cfg, _ := config.LoadShared()
+	for _, slug := range OwnerImpliedSlugs() {
+		v := resolveEffectivePermissionVerdictFrom(src, slug,
+			cfg.HasDefaultPermission(slug), cfg.HasDefaultPermission(permissionUmbrellaFor(slug)))
+		if v.standing().Resolution == permDeny {
+			return fmt.Errorf("an owner of the group gets more than you have: permission %q, which you are denied", slug)
+		}
+	}
+	return nil
+}
+
 // checkOwnerScopes says whether granter has what ownerScopes gives the owners of g that they
 // do not have now.
-func checkOwnerScopes(granter string, g *db.AgentGroup, ownerScopes string) error {
+func checkOwnerScopes(granter string, g *db.AgentGroup, ownerScopes string) ([]conferredGrant, error) {
 	if granter == "" {
-		return nil
+		return nil, nil
 	}
 	is, err := ownershipGrants(g.Name, ownerScopes)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	was, err := ownershipGrants(g.Name, g.OwnerScopesJSON)
 	if err != nil {
 		// What cannot be read gives nothing.
 		was = nil
 	}
-	return checkGrantAttenuation(granter, grantConferee{}, addedGrants(was, is))
+	added := addedGrants(was, is)
+	return added, checkGrantAttenuation(granter, grantConferee{}, added)
+}
+
+// sayGrants lists grants for the operator, one to a line.
+func sayGrants(grants []conferredGrant) string {
+	lines := make([]string, 0, len(grants))
+	for _, grant := range grants {
+		scope, err := permissionScopeForEval(grant.Scope)
+		if err != nil {
+			lines = append(lines, "  - "+grant.Slug+" with the scope "+grant.Scope)
+			continue
+		}
+		lines = append(lines, "  - "+grant.Slug+", "+renderConferredScope(scope))
+	}
+	return strings.Join(lines, "\n")
+}
+
+// sayGrant is one grant to one target as the operator is asked for it.
+func sayGrant(slug string, scope PermissionScope, target *resolvedTarget) string {
+	who := "agent " + target.ConvTitle + " (" + target.AgentID + ")"
+	if target.Sentinel {
+		who = "every agent, by the default list"
+	}
+	return fmt.Sprintf("%s for %s: %s", slug, who, renderConferredScope(scope))
+}
+
+// withGrantFacts puts what a grant gives, and to whom, on the gate's popup. shown is what it
+// said, and "" when there was none.
+func withGrantFacts(r *http.Request) (withFacts *http.Request, shown *string) {
+	shown = new(string)
+	return withApprovalFacts(r, func(raw []byte) string {
+		var body permissionsMutateReq
+		if !decodeLikeHandler(raw, &body) {
+			return ""
+		}
+		scope, _, err := parsePermissionScope(body.Scope)
+		if err != nil {
+			return ""
+		}
+		target, err := resolveTarget(body.Target)
+		if err != nil {
+			return ""
+		}
+		*shown = sayGrant(strings.TrimSpace(body.Slug), scope, target)
+		return *shown
+	}), shown
+}
+
+// sayOwner is one new owner as the operator is asked for it.
+func sayOwner(g *db.AgentGroup, convID string) string {
+	return fmt.Sprintf("Ownership of the group %s for agent %s (%s)", g.Name, convDisplayTitle(convID), peerAgentID(convID))
+}
+
+// withOwnerFacts is withGrantFacts for a new owner of g.
+func withOwnerFacts(r *http.Request, g *db.AgentGroup) (withFacts *http.Request, shown *string) {
+	shown = new(string)
+	return withApprovalFacts(r, func(raw []byte) string {
+		var body struct {
+			Conv string `json:"conv"`
+		}
+		if !decodeLikeHandler(raw, &body) {
+			return ""
+		}
+		convID, fail := resolveGroupMemberConv(strings.TrimSpace(body.Conv))
+		if fail != nil {
+			return ""
+		}
+		*shown = sayOwner(g, convID)
+		return *shown
+	}), shown
 }
 
 // addedGrants leaves out of is what was already gives: an edit is judged by what it adds.
@@ -151,9 +243,10 @@ func notHeldError(slug string) error {
 
 // mayHandOut lets a request through that gives others rights, when the caller has them
 // (refusal is nil) or the operator approves. says is what the operator is shown: who gets
-// what. approved says that a popup that showed as much was approved already.
-func mayHandOut(w http.ResponseWriter, r *http.Request, caller, perm string, approved bool, refusal error, says string) bool {
-	if caller == "" || approved || refusal == nil {
+// what. shown is what the popup of an earlier gate said, "" for none: when it was the same,
+// and approved, that is the approval.
+func mayHandOut(w http.ResponseWriter, r *http.Request, caller, perm, shown string, refusal error, says string) bool {
+	if caller == "" || refusal == nil || shown == says && operatorApprovedRequest(r, caller) {
 		return true
 	}
 	timeout := parseAskHumanHeader(r)

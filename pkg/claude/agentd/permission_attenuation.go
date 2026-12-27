@@ -223,7 +223,8 @@ func checkGrantAttenuation(granterConvID string, conferee grantConferee, grants 
 	// Read the granter's permission sources ONCE. A spawn conferring a dozen
 	// overrides would otherwise pay a config load plus three queries per slug
 	// for one unchanging caller state.
-	src := loadPermSources(granterConvID)
+	// A sudo grant for a number of uses is for those, not for giving away.
+	src := withoutLimitedSudo(loadPermSources(granterConvID))
 	cfg, _ := config.LoadShared()
 	// The owner tier is read once too, and only matters for a slug the
 	// granter holds through ownership alone (see granterScopesForSlug).

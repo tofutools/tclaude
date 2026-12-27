@@ -929,8 +929,9 @@ func (u *groupUpdate) normalize(w http.ResponseWriter) bool {
 			return false
 		}
 		u.ownerScopes = canonical
-		if err := checkOwnerScopes(u.caller, u.g, canonical); err != nil {
-			writeError(w, http.StatusForbidden, "scope_not_attenuated", err.Error())
+		added, refusal := checkOwnerScopes(u.caller, u.g, canonical)
+		if !mayHandOut(w, u.r, u.caller, PermPermissionsGrant, "", refusal,
+			"More for the owners of the group "+u.g.Name+":\n"+sayGrants(added)) {
 			return false
 		}
 		if peer != nil {
@@ -986,8 +987,9 @@ func (u *groupUpdate) normalize(w http.ResponseWriter) bool {
 		for _, row := range rows {
 			has = append(has, conferredGrant{Slug: row.Slug, Scope: row.ScopeJSON})
 		}
-		if err := checkGrantAttenuation(u.caller, grantConferee{}, addedGrants(has, conferred)); err != nil {
-			writeError(w, http.StatusForbidden, "scope_not_attenuated", err.Error())
+		added := addedGrants(has, conferred)
+		if !mayHandOut(w, u.r, u.caller, PermPermissionsGrant, "", checkGrantAttenuation(u.caller, grantConferee{}, added),
+			"For every member of the group "+u.g.Name+", now and later:\n"+sayGrants(added)) {
 			return false
 		}
 		// A peer's caller reads as the human here, whom attenuation leaves

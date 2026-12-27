@@ -447,7 +447,8 @@ func profileConferralFailure(r *http.Request, caller string, before, after *db.S
 				return &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
 			}
 		}
-		if err := checkOwnership(caller, grantConferee{}, g); err != nil {
+		// A group that is being made will be the caller's own.
+		if err := checkOwnership(caller, grantConferee{}, g); err != nil && (group == "" || g != nil) {
 			return &spawnFailure{http.StatusForbidden, "scope_not_attenuated", fmt.Sprintf(
 				"profile %q makes its spawns group owners: %s (%s)", after.Name, err, why)}
 		}
@@ -477,7 +478,7 @@ func profileConferralFailure(r *http.Request, caller string, before, after *db.S
 	return nil
 }
 
-// grantsNotIn is the grants in m that had does not already carry identically:
+// grantsNotIn is the grants in m that had does not already cover:
 // what a write adds or widens. Denies are left out, since a deny only narrows.
 func grantsNotIn(m, had map[string]db.PermissionOverride) map[string]db.PermissionOverride {
 	out := map[string]db.PermissionOverride{}
@@ -485,7 +486,8 @@ func grantsNotIn(m, had map[string]db.PermissionOverride) map[string]db.Permissi
 		if override.Effect != db.PermEffectGrant {
 			continue
 		}
-		if prev, ok := had[slug]; ok && prev == override {
+		if prev, ok := had[slug]; ok && prev.Effect == db.PermEffectGrant && len(addedGrants(
+			[]conferredGrant{{Slug: slug, Scope: prev.Scope}}, []conferredGrant{{Slug: slug, Scope: override.Scope}})) == 0 {
 			continue
 		}
 		out[slug] = override

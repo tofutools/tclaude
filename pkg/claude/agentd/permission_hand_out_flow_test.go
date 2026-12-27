@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -210,4 +212,92 @@ func TestHandOut_SudoPopupSaysWhatStays(t *testing.T) {
 	assert.True(t, says(agentd.PermGroupsOwnersManage))
 	h.leadHas(agentd.PermPermissionsGrant)
 	assert.True(t, says(agentd.PermHumanNotify), "an agent that may grant can hand on whatever it gets")
+}
+
+// A sudo grant for a number of uses is for those: handing it on would make it one for good.
+func TestHandOut_SudoForAUseIsNotHandedOn(t *testing.T) {
+	h := newHandOut(t, agentd.PermPermissionsGrant)
+	now := time.Now()
+	sudo := func(uses int64) {
+		_, err := db.InsertSudoGrant(&db.SudoGrant{ConvID: handLead, Slug: agentd.PermHumanNotify,
+			GrantedAt: now, ExpiresAt: now.Add(time.Hour), GrantedBy: "test", UsesLimit: uses, UsesLeft: uses})
+		require.NoError(t, err)
+	}
+	grant := func() int {
+		return h.call(handLead, http.MethodPost, "/v1/permissions/grant",
+			map[string]any{"target": handWorker, "slug": agentd.PermHumanNotify}).Code
+	}
+	sudo(1)
+	assert.Equal(t, http.StatusForbidden, grant())
+	sudo(0)
+	assert.Equal(t, http.StatusOK, grant(), "one without a number is held while it lasts")
+}
+
+// An owner makes others owners of their group, whatever number of channels they have
+// themselves, but not when they are denied something that owners have.
+func TestHandOut_CoOwners(t *testing.T) {
+	h := newHandOut(t, agentd.PermGroupsOwnersManage)
+	g, err := db.GetAgentGroupByName("alpha")
+	require.NoError(t, err)
+	require.NoError(t, db.AddAgentGroupOwner(g.ID, handLead, "test"))
+	require.NoError(t, db.GrantAgentPermissionWithScope(handLead, agentd.PermChatChannelsCreate, `{"group":["alpha"],"max":["10"]}`, "test"))
+	own := func() int {
+		return h.call(handLead, http.MethodPost, "/v1/groups/alpha/owners", map[string]any{"conv": handWorker}).Code
+	}
+	assert.Equal(t, http.StatusOK, own())
+	require.NoError(t, db.SetAgentPermissionOverride(handLead, agentd.PermGroupsMembersSpawn, db.PermEffectDeny, "test"))
+	assert.Equal(t, http.StatusForbidden, own())
+}
+
+// Owner scopes that name another group give nothing now, and all when the group gets that name.
+func TestHandOut_OwnerScopesOfAnotherGroupsName(t *testing.T) {
+	h := newHandOut(t, agentd.PermGroupsOwnersManage)
+	for _, slug := range agentd.OwnerImpliedSlugs() {
+		if slug != agentd.PermGroupsMembersSpawn {
+			h.leadHas(slug)
+		}
+	}
+	rec := h.call("", http.MethodPatch, "/v1/groups/rich",
+		map[string]any{"owner_scopes": map[string]any{agentd.PermGroupsMembersSpawn: map[string]any{"group": []string{"other"}}}})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	own := func() *httptest.ResponseRecorder {
+		return h.call(handLead, http.MethodPost, "/v1/groups/rich/owners", map[string]any{"conv": handLead})
+	}
+	rec = own()
+	assert.Equal(t, http.StatusForbidden, rec.Code)
+	assert.Contains(t, rec.Body.String(), agentd.PermGroupsMembersSpawn)
+	h.leadHas(agentd.PermGroupsMembersSpawn)
+	rec = own()
+	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+}
+
+// The operator is shown what a group's members and owners would get, and approves that.
+func TestHandOut_GroupSettingsApproved(t *testing.T) {
+	h := newHandOut(t, agentd.PermPermissionsGrant, agentd.PermPermissionsRevoke, agentd.PermGroupsSettingsMemberPermissions)
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	shown, restore := agentd.StubCapturingApprovalForTest(true)
+	t.Cleanup(restore)
+	req := agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPatch, "/v1/groups/rich",
+		map[string]any{"permissions": []string{agentd.PermHumanNotify}}), handLead)
+	req.Header.Set("X-Tclaude-Ask-Human", "5s")
+	rec := testharness.Serve(h.f.Mux, req)
+	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.Len(t, *shown, 1)
+	assert.Contains(t, (*shown)[0].Body, agentd.PermHumanNotify)
+	assert.Contains(t, (*shown)[0].Body, "rich")
+}
+
+// The popup says what is given and to whom, whatever else is in the request.
+func TestHandOut_PopupNamesTheGrant(t *testing.T) {
+	h := newHandOut(t)
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	shown, restore := agentd.StubCapturingApprovalForTest(true)
+	t.Cleanup(restore)
+	req := agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/permissions/grant",
+		map[string]any{"note": strings.Repeat("x", 70<<10), "target": "default", "slug": agentd.PermHumanNotify}), handLead)
+	req.Header.Set("X-Tclaude-Ask-Human", "5s")
+	rec := testharness.Serve(h.f.Mux, req)
+	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.Len(t, *shown, 1)
+	assert.Contains(t, (*shown)[0].Body, "human.notify for every agent")
 }

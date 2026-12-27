@@ -2002,6 +2002,7 @@ func auditedCallerWithSudoGrant(callerConvID, perm string, decisionGrantID int64
 // is the sole vocabulary shared by grants, dashboard controls, sudo, imports,
 // and authorization gates.
 func handlePermissionsGrant(w http.ResponseWriter, r *http.Request) {
+	r, shown := withGrantFacts(r)
 	granter, ok := requirePermission(w, r, PermPermissionsGrant)
 	if !ok {
 		return
@@ -2044,22 +2045,15 @@ func handlePermissionsGrant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Attenuation-only delegation: an AGENT granter hands out only what it has, with a
-	// scope no wider than its own for this slug, unless the operator approves this grant. granter is "" for the human operator,
-	// who is unconstrained. Selector-bearing target_agent scopes additionally
+	// scope no wider than its own for this slug, unless the operator approves this grant.
+	// granter is "" for the human operator, who is unconstrained. Selector-bearing target_agent scopes additionally
 	// require this resolved conferee to be the granter or one of its
 	// descendants. This also covers the sentinel "default" target below:
 	// adding a slug there confers it UNSCOPED to every agent, which a scoped
 	// granter can never cover.
 	conferee := grantConferee{agentID: target.AgentID}
 	refusal := checkGrantAttenuation(granter, conferee, []conferredGrant{{Slug: body.Slug, Scope: scopeJSON}})
-	// The popup of the gate above showed the request, which names the right and who gets it.
-	approved := granter != "" && operatorApprovedRequest(r, granter)
-	who := "agent " + target.ConvTitle + " (" + target.AgentID + ")"
-	if target.Sentinel {
-		who = "every agent, by the default list"
-	}
-	if !mayHandOut(w, r, granter, PermPermissionsGrant, approved, refusal,
-		fmt.Sprintf("%s for %s: %s", body.Slug, who, renderConferredScope(scope))) {
+	if !mayHandOut(w, r, granter, PermPermissionsGrant, *shown, refusal, sayGrant(body.Slug, scope, target)) {
 		return
 	}
 	if selfNumberShedRefused(w, granter, target, body.Slug, scope) {

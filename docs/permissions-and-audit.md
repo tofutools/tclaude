@@ -104,8 +104,9 @@ by sudo counts, and what it is denied does not. The same holds for:
   so that it runs with the agent's rights. When and whether it runs can be changed without that.
 
 The refusal names the permission that is missing. The agent asks for it with
-`tclaude agent sudo request <slug>`, or for one grant or one owner with `--ask-human`: what
-the operator approves is the operator's grant. The operator is not held to any of this, and
+`tclaude agent sudo request <slug>`, or for one grant, one owner or one change of a group's
+grants or owner scopes with `--ask-human`: what the operator approves is the operator's grant.
+Sudo for a number of uses cannot be handed on. The operator is not held to any of this, and
 what was granted before stays. Denying and revoking are not limited by it.
 
 What an agent gives others while it has a permission by sudo stays when the sudo ends. The
