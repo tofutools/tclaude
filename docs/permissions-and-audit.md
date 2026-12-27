@@ -108,6 +108,12 @@ The refusal names the permission that is missing. The agent asks for it with
 what is given and to whom, and what the operator approves is the operator's grant. That works
 for a grant, an owner, a group's settings, a spawn, a scribe, a spawn profile, a role, and the
 deploy of a template, whose popup lists the rights of each new agent.
+
+Any popup for a spawn, a scribe, a role or a spawn profile starts with those rights, also when
+the agent asks because it may not spawn or edit profiles at all: one approval covers both. When
+what it gives has changed by the time the operator approves, they are asked again. For a spawn
+it also names the profile and the chat channel that the task goes to.
+
 Sudo for a number of uses cannot be handed on. The operator is not held to any of this, and
 what was granted before stays. Denying and revoking are not limited by it.
 
