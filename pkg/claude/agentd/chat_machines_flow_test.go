@@ -16,6 +16,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/testharness"
 )
 
+// setChatMachines switches the chat, and says whether the operator was told of the links there are.
 func setChatMachines(t *testing.T, chat, machines bool) {
 	t.Helper()
 	cfg, err := config.Load()
@@ -25,14 +26,9 @@ func setChatMachines(t *testing.T, chat, machines bool) {
 	}
 	cfg.Features.Chat = chat
 	require.NoError(t, config.Save(cfg))
-	if machines {
-		_, err = db.OpenChatMachines(nil)
-		require.NoError(t, err)
-		return
-	}
 	d, err := db.Open()
 	require.NoError(t, err)
-	_, err = d.Exec(`DELETE FROM chat_machines_open`)
+	_, err = d.Exec(`UPDATE federation_group_links SET channels_told = ?`, machines)
 	require.NoError(t, err)
 }
 

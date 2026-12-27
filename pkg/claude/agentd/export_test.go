@@ -240,8 +240,19 @@ func ApprovalTitleForTest(conv, title string) string {
 	return newAgentApprovalRequest(httptest.NewRequest(http.MethodPost, "/v1/x", nil), "x", conv, title, 0).convTitle
 }
 
-// MachineLinksNoticeForTest is the text about the links with all machines.
-func MachineLinksNoticeForTest() (subject, body string, err error) { return machineLinksNotice() }
+// MachineLinksNoticeForTest is the text about the links with all machines, as if
+// that nobody was told of yet.
+func MachineLinksNoticeForTest() (subject, body string, err error) {
+	links, err := db.ListFederationGroupLinks(0)
+	if err != nil {
+		return "", "", err
+	}
+	for i := range links {
+		links[i].ChannelsTold = false
+	}
+	subject, body, _, err = machineLinksNotice(links)
+	return subject, body, err
+}
 
 // LinkCarriesForTest is what a link carries as the operator is told, and beside it whether it
 // really lets mail and chat through: into the group here, or, for one that leads away, out of it

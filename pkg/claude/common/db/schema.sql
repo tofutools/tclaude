@@ -1937,7 +1937,7 @@ CREATE TABLE federation_group_links (
  direction TEXT NOT NULL CHECK(direction IN ('in','out')),
  mode TEXT NOT NULL CHECK(mode IN ('members->members','owners->members')),
  local_state TEXT NOT NULL, remote_state TEXT NOT NULL, proposal_id TEXT NOT NULL,
- item_id TEXT NOT NULL, remote_state_at INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, members_hidden INTEGER NOT NULL DEFAULT 0 CHECK(members_hidden IN (0, 1)), messaging_off INTEGER NOT NULL DEFAULT 0 CHECK(messaging_off IN (0, 1)), channels_off INTEGER NOT NULL DEFAULT 0 CHECK(channels_off IN (0, 1)),
+ item_id TEXT NOT NULL, remote_state_at INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, members_hidden INTEGER NOT NULL DEFAULT 0 CHECK(members_hidden IN (0, 1)), messaging_off INTEGER NOT NULL DEFAULT 0 CHECK(messaging_off IN (0, 1)), channels_off INTEGER NOT NULL DEFAULT 0 CHECK(channels_off IN (0, 1)), channels_told INTEGER NOT NULL DEFAULT 0 CHECK(channels_told IN (0, 1)),
  UNIQUE(proposal_id,item_id)
 ) STRICT;
 
@@ -3284,10 +3284,4 @@ CREATE TABLE chat_mutes_there (
 	created_at INTEGER NOT NULL,
 	CHECK (thread = '' OR channel <> ''),
 	UNIQUE (peer, channel, thread)
-) STRICT;
-
-CREATE TABLE chat_machines_open (
-	id         INTEGER PRIMARY KEY CHECK (id = 1),
-	message_id INTEGER NOT NULL DEFAULT 0,
-	opened_at  INTEGER NOT NULL
 ) STRICT;

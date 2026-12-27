@@ -2,8 +2,6 @@ package agentd
 
 import (
 	"fmt"
-	"log/slog"
-	"strings"
 
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -11,12 +9,13 @@ import (
 )
 
 // Who makes or accepts a link to a group on another machine is told there that it opens chat
-// channels too. The one message about older links (openChatMachines) doesn't know of it.
+// channels too, and so gets no message of it (tellOfLinkChannels).
 
 // linkChannelsNote says what l opens in the chat once it is active, for the page, and as note with
 // the command to have it carry messages only. Both are "" when it opens nothing.
 func linkChannelsNote(l *db.FederationGroupLink) (opens, note string) {
-	if l.MessagingOff || l.ChannelsOff || !chatMachinesOn() {
+	over := l.LocalState != "" && l.LocalState != "pending" && l.LocalState != "active"
+	if l.MessagingOff || l.ChannelsOff || over || !chatMachinesOn() {
 		return "", ""
 	}
 	g, err := db.GetAgentGroupByID(l.LocalGroupID)
@@ -34,7 +33,11 @@ func linkChannelsNote(l *db.FederationGroupLink) (opens, note string) {
 	there := proto.SafeName(l.RemoteGroupName, false)
 	opens = fmt.Sprintf("Once the link is active, %s of “%s”, and you, can also read and post in the open chat channels of “%s” on %s, if that machine opens them.", who, g.Name, there, machine)
 	if l.Direction == "in" {
-		opens = fmt.Sprintf("Once the link is active, %s of “%s” on %s, and the operator there, can also read and post in the open chat channels of “%s”.", who, there, machine, g.Name)
+		whom, err := linkLetsIn(l, machine)
+		if err != nil {
+			return "", ""
+		}
+		opens = fmt.Sprintf("Once the link is active, %s, can also read and post in the open chat channels of “%s”.", whom, g.Name)
 	}
 	return opens, fmt.Sprintf("%s For messages only: tclaude agent groups link set %s %s --channels off", opens, clcommon.ShellQuoteArg(g.Name), l.ID)
 }
@@ -46,41 +49,19 @@ func proposedLinkChannelsNote(proposalID, itemID string) (opens, note string) {
 	if err != nil || l == nil {
 		return "", ""
 	}
-	if l.LocalState == "pending" && l.Direction == "in" {
+	if l.LocalState == "pending" && l.Direction == "in" && !l.ChannelsTold {
 		l.ChannelsOff = false
 	}
 	return linkChannelsNote(l)
 }
 
-// tellOfAcceptedLinks puts into Messages which of the links that nobody here decided on open chat
-// channels.
-func tellOfAcceptedLinks(peer string, changes []db.ProposalLocalChange) {
-	var lines []string
-	for _, c := range changes {
-		if c.Link == nil {
-			continue
-		}
-		l, err := db.GetFederationGroupLink(c.Link.ID)
-		if err != nil || l == nil {
-			continue
-		}
-		if _, note := linkChannelsNote(l); note != "" {
-			lines = append(lines, "- "+note)
-		}
-	}
-	if len(lines) == 0 {
+// linkChannelsRead stores that the operator read there what these links open. If that fails they
+// get the message as well.
+func linkChannelsRead(ids []string) {
+	if len(ids) == 0 {
 		return
 	}
-	machine := peer
-	if p, err := db.GetFederationPeer(peer); err == nil && p != nil {
-		machine = peerDisplay(p)
+	if _, err := db.TellOfLinkChannels(ids, nil); err != nil {
+		logLink("could not store that the operator knows what the links open", "links", ids, "error", err)
 	}
-	const from = "Federation"
-	group, subject := db.FederationHumanGroup(peer), "A new link with "+machine+" opens chat channels"
-	body := "A proposal of " + machine + " was accepted without you, as that machine is trusted without limits:\n\n" + strings.Join(noticeLines(lines), "\n")
-	if _, err := db.InsertHumanMessage(&db.HumanMessage{FromTitle: from, GroupName: group, Subject: subject, Body: body}); err != nil {
-		slog.Warn("links between machines: can't tell the operator of a new one", "peer", peer, "error", err)
-		return
-	}
-	dispatchHumanMessageNotification("", from, group, subject, body)
 }

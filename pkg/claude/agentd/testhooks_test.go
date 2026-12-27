@@ -3341,8 +3341,8 @@ func ForgetDeliveryStateForTest() {
 
 func TellOfGroupLinksForTest() (bool, error) { return tellOfGroupLinks() }
 
-// OpenChatMachinesForTest is what the daemon does at its start and every minute until it is done.
-func OpenChatMachinesForTest() (bool, error) { return openChatMachines() }
+// TellOfLinkChannelsForTest is what the daemon does at its start and every minute.
+func TellOfLinkChannelsForTest() error { return tellOfLinkChannels() }
 
 // CountChatUnreadForTest counts how often what is new for the operator is worked out.
 func CountChatUnreadForTest() (count func() int64, restore func()) {

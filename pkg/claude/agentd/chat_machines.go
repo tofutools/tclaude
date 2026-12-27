@@ -3,6 +3,7 @@ package agentd
 import (
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -14,64 +15,60 @@ import (
 // never stored, and gone with the link. Each machine decides for its own half, by the link's
 // MessagingOff and ChannelsOff.
 
-// chatMachinesOn: the chat is on, and the operator was told what the links with other machines open
-// (openChatMachines). Before that no link opens anything.
-func chatMachinesOn() bool {
-	if !chatEnabled() {
-		return false
+// chatMachinesOn: the chat is on. A link opens channels once the operator was told of it as well
+// (tellOfLinkChannels), and until then nothing.
+func chatMachinesOn() bool { return chatEnabled() }
+
+var tellingOfLinkChannels sync.Mutex
+
+// tellOfLinkChannels puts into Messages which links with other machines open chat channels from
+// now on, and with that they do: of each once, and first the message. Those that carry nothing now,
+// such as one of an archived group, are told of when that changes. While the chat is off nobody is
+// told, and nothing opens.
+func tellOfLinkChannels() error {
+	if !chatMachinesOn() {
+		return nil
 	}
-	open, err := db.ChatMachinesOpen()
+	tellingOfLinkChannels.Lock()
+	defer tellingOfLinkChannels.Unlock()
+	links, err := db.ListFederationGroupLinks(0)
 	if err != nil {
-		slog.Warn("chat: whether links between machines open channels could not be read", "error", err)
+		return err
 	}
-	return open && err == nil
+	subject, body, opens, err := machineLinksNotice(links)
+	if err != nil || len(opens) == 0 {
+		return err
+	}
+	const from = "Federation"
+	told, err := db.TellOfLinkChannels(opens, &db.HumanMessage{FromTitle: from, Subject: subject, Body: body})
+	if err != nil || !told {
+		return err // told is false when one was changed meanwhile: the next time
+	}
+	// The other machines are told that this one takes notices of the chat now.
+	broadcastFederationCatalogs()
+	dispatchHumanMessageNotification("", from, "", subject, body)
+	return nil
 }
 
-// openChatMachines tells the operator once what the links with other machines open in the chat, and
-// with that they open it. The links were made for messages, before the chat had other machines. While
-// the chat is off nobody is told, and nothing opens. done: they are open.
-func openChatMachines() (done bool, err error) {
-	if !chatEnabled() {
-		return false, nil
+// tellOfLinkChannelsNow is tellOfLinkChannels after something that may have a link open channels.
+// If it fails they stay closed, and it is tried again within the minute.
+func tellOfLinkChannelsNow() {
+	if err := tellOfLinkChannels(); err != nil {
+		slog.Warn("chat: links between machines stay closed, as the operator could not be told of them", "error", err)
 	}
-	if open, err := db.ChatMachinesOpen(); err != nil || open {
-		return open, err
-	}
-	subject, body, err := machineLinksNotice()
-	if err != nil {
-		return false, err
-	}
-	var m *db.HumanMessage
-	if body != "" {
-		m = &db.HumanMessage{FromTitle: "tclaude update", Subject: subject, Body: body}
-	}
-	opened, err := db.OpenChatMachines(m)
-	if err != nil {
-		return false, err
-	}
-	if opened {
-		// The other machines are told that this one takes notices of the chat now.
-		broadcastFederationCatalogs()
-	}
-	return true, nil
 }
 
-// runChatMachinesNotice tries it again now and then: it may have failed, and the chat can be
-// switched on later.
-func runChatMachinesNotice(stop <-chan struct{}) {
+// runLinkChannelsNotice looks again each minute: it may have failed, the chat can be switched on,
+// and there are many ways for a link to begin to carry something.
+func runLinkChannelsNotice(stop <-chan struct{}) {
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()
 	for {
-		done, err := openChatMachines()
-		if err != nil {
-			slog.Warn("chat: links between machines stay closed, as the operator could not be told of them", "error", err)
-		} else if done {
-			return
-		}
 		select {
 		case <-stop:
 			return
 		case <-t.C:
+			tellOfLinkChannelsNow()
 		}
 	}
 }

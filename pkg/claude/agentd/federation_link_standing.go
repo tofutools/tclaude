@@ -59,16 +59,11 @@ func carriageOf(l *db.FederationGroupLink, r linkReach) linkCarriage {
 	if why != "" {
 		return linkCarriage{Why: why}
 	}
-	return linkCarriage{Messages: true, Channels: r.chat && !l.ChannelsOff}
+	return linkCarriage{Messages: true, Channels: r.chat && !l.ChannelsOff && l.ChannelsTold}
 }
 
 // linkCarries is what a link carries now.
 func linkCarries(l *db.FederationGroupLink) (linkCarriage, error) {
-	return linkCarriesWith(l, chatMachinesOn())
-}
-
-// linkCarriesWith is linkCarries with the chat used across machines or not.
-func linkCarriesWith(l *db.FederationGroupLink, chat bool) (linkCarriage, error) {
 	peer, err := db.GetFederationPeer(l.Peer)
 	if err != nil {
 		return linkCarriage{}, err
@@ -77,7 +72,14 @@ func linkCarriesWith(l *db.FederationGroupLink, chat bool) (linkCarriage, error)
 	if err != nil {
 		return linkCarriage{}, err
 	}
-	return carriageOf(l, linkReach{trusted: peer != nil, group: g != nil && !g.IsArchived(), shared: fedPeerGroupVisible(l.Peer, l.LocalGroupID), chat: chat}), nil
+	return carriageOf(l, linkReach{trusted: peer != nil, group: g != nil && !g.IsArchived(), shared: fedPeerGroupVisible(l.Peer, l.LocalGroupID), chat: chatMachinesOn()}), nil
+}
+
+// linkOnceTold is the link as it is once the operator was told of it, which is what they are told.
+func linkOnceTold(l *db.FederationGroupLink) *db.FederationGroupLink {
+	once := *l
+	once.ChannelsTold = true
+	return &once
 }
 
 // linkRests is why a link that both sides agreed to carries nothing now, for a list that shows its
@@ -130,7 +132,7 @@ func linksStanding(peer string, plan *db.FederationNodeProfilePlan) ([]linkStand
 	chat := chatMachinesOn()
 	out := []linkStanding{}
 	for i := range links {
-		l := &links[i]
+		l := linkOnceTold(&links[i])
 		if l.Peer != peer {
 			continue
 		}
@@ -198,32 +200,48 @@ func noticeLines(lines []string) []string {
 	return append(slices.Clone(lines[:machineLinksNoticeMost]), fmt.Sprintf("- and %d more, in Groups", more))
 }
 
-// machineLinksNotice is the text of the one message that tells the operator what the links with
-// other machines open once the chat is used across machines, and which stay for messages and why.
-// The body is "" for nobody to tell. It is made while they are still closed (openChatMachines).
-func machineLinksNotice() (subject, body string, err error) {
-	links, err := db.ListFederationGroupLinks(0)
-	if err != nil {
-		return "", "", err
+// linkLetsIn says who can come over a link into a group here, by machine's name.
+func linkLetsIn(l *db.FederationGroupLink, machine string) (string, error) {
+	there := proto.SafeName(l.RemoteGroupName, false)
+	// Its agents can be shut out as a whole (chatLinkIntoGroup).
+	if policy, err := db.GetFederationPeerAgentViews(l.Peer); err != nil {
+		return "", err
+	} else if policy != db.FederationPeerAgentViewsAllow {
+		return fmt.Sprintf("the operator of %s, by the link from “%s”", machine, there), nil
 	}
+	who := "the agents"
+	if l.Mode == db.LinkModeOwnersToMembers {
+		who = "the owners"
+	}
+	return fmt.Sprintf("%s of “%s” on %s, and the operator there", who, there, machine), nil
+}
+
+// machineLinksNotice is the text that tells the operator which of the links with other machines
+// open chat channels that they don't know of, opens their ids. The first one also says which don't
+// and why. It is made while they are still closed (tellOfLinkChannels).
+func machineLinksNotice(links []db.FederationGroupLink) (subject, body string, opens []string, err error) {
+	first := !slices.ContainsFunc(links, func(l db.FederationGroupLink) bool { return l.ChannelsTold })
 	var in, out, rest, stay []string
 	example, best := "", 0
 	for i := range links {
-		l := &links[i]
+		if links[i].ChannelsTold {
+			continue
+		}
+		l := linkOnceTold(&links[i])
 		peer, err := db.GetFederationPeer(l.Peer)
 		if err != nil {
-			return "", "", err
+			return "", "", nil, err
 		}
 		g, err := db.GetAgentGroupByID(l.LocalGroupID)
 		if err != nil {
-			return "", "", err
+			return "", "", nil, err
 		}
 		if peer == nil || g == nil || g.IsArchived() {
 			continue
 		}
-		carries, err := linkCarriesWith(l, true)
+		carries, err := linkCarries(l)
 		if err != nil {
-			return "", "", err
+			return "", "", nil, err
 		}
 		machine, there := peerDisplay(peer), proto.SafeName(l.RemoteGroupName, false)
 		who := "the agents"
@@ -234,14 +252,16 @@ func machineLinksNotice() (subject, body string, err error) {
 		if l.Direction == "in" {
 			way = fmt.Sprintf("“%s” on %s into “%s”", there, machine, g.Name)
 		}
+		if carries.Channels {
+			opens = append(opens, l.ID)
+		} else if !first {
+			continue
+		}
 		switch {
 		case carries.Channels && l.Direction == "in":
-			whom := fmt.Sprintf("%s of “%s” on %s, and the operator there", who, there, machine)
-			// Its agents can be shut out as a whole (chatLinkIntoGroup).
-			if policy, err := db.GetFederationPeerAgentViews(l.Peer); err != nil {
-				return "", "", err
-			} else if policy != db.FederationPeerAgentViewsAllow {
-				whom = fmt.Sprintf("the operator of %s, by the link from “%s”", machine, there)
+			whom, err := linkLetsIn(l, machine)
+			if err != nil {
+				return "", "", nil, err
 			}
 			in = append(in, fmt.Sprintf("- “%s”: %s", g.Name, whom))
 		case carries.Channels:
@@ -276,10 +296,15 @@ func machineLinksNotice() (subject, body string, err error) {
 		}
 	}
 	if example == "" {
-		return "", "", nil
+		return "", "", nil, nil
 	}
 	var b strings.Builder
-	b.WriteString("The chat now works between linked machines. Until now, links between groups carried messages only. Since this version a link also opens the open chat channels of the group that it leads to, to read all of them and to post there. Private channels and direct messages stay closed.\n")
+	const title = "Links between machines now cover open channels too"
+	if first {
+		b.WriteString("The chat now works between linked machines. Until now, links between groups carried messages only. Since this version a link also opens the open chat channels of the group that it leads to, to read all of them and to post there. Private channels and direct messages stay closed.\n")
+	} else {
+		b.WriteString("These links between groups now open the open chat channels of the group that they lead to as well, to read all of them and to post there. Private channels and direct messages stay closed.\n")
+	}
 	part := func(title string, lines []string) {
 		if len(lines) > 0 {
 			b.WriteString("\n" + title + "\n" + strings.Join(noticeLines(lines), "\n") + "\n")
@@ -290,5 +315,5 @@ func machineLinksNotice() (subject, body string, err error) {
 	part("These links carry nothing now. When that changes, they carry messages and open channels too:", rest)
 	part("These links carry messages only, as before:", stay)
 	b.WriteString("\nNothing has to be done. To change one, click \"chat channels\" or \"messages only\" at the link (Groups, then the links), or: `" + example + " off` (or `on`). Messages go on as before.")
-	return "Links between machines now cover open channels too", b.String(), nil
+	return title, b.String(), opens, nil
 }

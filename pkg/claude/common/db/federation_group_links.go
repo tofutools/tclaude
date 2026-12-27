@@ -36,6 +36,9 @@ type FederationGroupLink struct {
 	// members don't use the open chat channels of the linked group, on an inbound one we don't
 	// open ours. Node-local, like MembersHidden.
 	ChannelsOff bool
+	// ChannelsTold: the operator was told that the link opens channels, or read it where they made,
+	// accepted or changed it. Until then it opens none, whatever ChannelsOff says.
+	ChannelsTold bool
 }
 
 func ListFederationGroupLinks(groupID int64) ([]FederationGroupLink, error) {
@@ -43,7 +46,7 @@ func ListFederationGroupLinks(groupID int64) ([]FederationGroupLink, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := d.Query(`SELECT id,local_group_id,peer,remote_group_id,remote_group_name,direction,mode,local_state,remote_state,proposal_id,item_id,remote_state_at,created_at,updated_at,members_hidden,messaging_off,channels_off FROM federation_group_links WHERE (?=0 OR local_group_id=?) AND local_state!='deleted' ORDER BY created_at,id`, groupID, groupID)
+	rows, err := d.Query(`SELECT id,local_group_id,peer,remote_group_id,remote_group_name,direction,mode,local_state,remote_state,proposal_id,item_id,remote_state_at,created_at,updated_at,members_hidden,messaging_off,channels_off,channels_told FROM federation_group_links WHERE (?=0 OR local_group_id=?) AND local_state!='deleted' ORDER BY created_at,id`, groupID, groupID)
 	if err != nil {
 		return nil, err
 	}
@@ -52,7 +55,7 @@ func ListFederationGroupLinks(groupID int64) ([]FederationGroupLink, error) {
 	for rows.Next() {
 		var l FederationGroupLink
 		var r, c, u dbTimestamp
-		if err = rows.Scan(&l.ID, &l.LocalGroupID, &l.Peer, &l.RemoteGroupID, &l.RemoteGroupName, &l.Direction, &l.Mode, &l.LocalState, &l.RemoteState, &l.ProposalID, &l.ItemID, &r, &c, &u, &l.MembersHidden, &l.MessagingOff, &l.ChannelsOff); err != nil {
+		if err = rows.Scan(&l.ID, &l.LocalGroupID, &l.Peer, &l.RemoteGroupID, &l.RemoteGroupName, &l.Direction, &l.Mode, &l.LocalState, &l.RemoteState, &l.ProposalID, &l.ItemID, &r, &c, &u, &l.MembersHidden, &l.MessagingOff, &l.ChannelsOff, &l.ChannelsTold); err != nil {
 			return nil, err
 		}
 		l.RemoteStateAt, l.CreatedAt, l.UpdatedAt = r.Time(), c.Time(), u.Time()
@@ -158,4 +161,35 @@ func SetFederationGroupLinkFlags(id string, membersHidden, messagingOff, channel
 	}
 	n, err := res.RowsAffected()
 	return n == 1, err
+}
+
+// TellOfLinkChannels stores the message that these links open chat channels, and with it that the
+// operator was told, all or nothing. It stores neither and says false when they knew of one of
+// them already, as the text is about all. Without a message they read it elsewhere, and the marks
+// alone are stored.
+func TellOfLinkChannels(ids []string, m *HumanMessage) (told bool, err error) {
+	d, err := Open()
+	if err != nil {
+		return false, err
+	}
+	tx, err := d.Begin()
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	for _, id := range ids {
+		res, err := tx.Exec(`UPDATE federation_group_links SET channels_told=1 WHERE id=? AND channels_told=0 AND local_state!='deleted'`, id)
+		if err != nil {
+			return false, err
+		}
+		if n, err := res.RowsAffected(); err != nil || n == 0 && m != nil {
+			return false, err
+		}
+	}
+	if m != nil {
+		if _, err := insertHumanMessage(tx, m); err != nil {
+			return false, err
+		}
+	}
+	return true, tx.Commit()
 }

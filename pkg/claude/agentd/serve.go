@@ -733,10 +733,8 @@ func runServe(p *serveParams) error {
 	// the hold (restore_hold.go).
 	startWork := func() error {
 		// Before the first link is up, so that nothing is asked of this machine meanwhile.
-		if _, err := openChatMachines(); err != nil {
-			slog.Warn("chat: links between machines stay closed for now", "error", err)
-		}
-		go runChatMachinesNotice(cronStop)
+		tellOfLinkChannelsNow()
+		go runLinkChannelsNotice(cronStop)
 		startFederation()
 		startBoardUpdateChecker(cronStop)
 		startResilienceScheduler(cronStop)

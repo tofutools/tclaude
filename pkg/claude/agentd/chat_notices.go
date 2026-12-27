@@ -31,7 +31,8 @@ type chatToldThere struct {
 
 // chatNamesElsewhere are those on linked machines whom somebody here can ask or name in the
 // channel: who takes part in the thread, and by a link back the agents whom they may message, and
-// the operator there when it opens the channels as well. nil while the chat is not used across machines, or when the channel is not open to one.
+// the operator there when it opens the channels as well. nil while the chat is off, or when the
+// channel is not open to other machines.
 func chatNamesElsewhere(r *http.Request, by chatCaller, c *db.ChatChannel, root, text string) ([]chatRosterName, error) {
 	if !by.here() || !chatMachinesOn() || c.Private || c.Kind == db.ChatDirect || c.GroupID == 0 {
 		return nil, nil
@@ -55,10 +56,25 @@ func chatNamesElsewhere(r *http.Request, by chatCaller, c *db.ChatChannel, root,
 	}
 	seen := map[string]bool{}
 	for _, l := range links {
+		if !chatLinkOpens(l, l.Peer) {
+			continue
+		}
+		op := db.ChatElsewhere{Machine: l.Peer}
+		if into, err := chatLinkIntoGroup(op, c.GroupID); err != nil {
+			return nil, err
+		} else if into == nil {
+			continue
+		}
+		// What reaches the operator there is a channel that they can open, so both sides have to.
+		if back, err := chatLinkToMachine(r, by.Conv, PermChatPost, l.Peer, l.RemoteGroupID); err != nil {
+			return nil, err
+		} else if back != nil {
+			out = append(out, chatCalledElsewhere(op.String(), agent.ElsewhereName(op, ""))...)
+		}
 		if l.Mode != db.LinkModeMembersToMembers {
 			continue // see chatReachesThere
 		}
-		if !chatLinkOpens(l, l.Peer) || seen[l.Peer+" "+l.RemoteGroupID] {
+		if seen[l.Peer+" "+l.RemoteGroupID] {
 			continue
 		}
 		seen[l.Peer+" "+l.RemoteGroupID] = true
@@ -76,15 +92,6 @@ func chatNamesElsewhere(r *http.Request, by chatCaller, c *db.ChatChannel, root,
 		}
 		if cat == nil || opens == nil {
 			continue
-		}
-		// What reaches the operator there is a channel that they can open, so both sides have to.
-		back, err := chatLinkToMachine(r, by.Conv, PermChatPost, l.Peer, l.RemoteGroupID)
-		if err != nil {
-			return nil, err
-		}
-		if back != nil {
-			e := db.ChatElsewhere{Machine: l.Peer}
-			out = append(out, chatCalledElsewhere(e.String(), agent.ElsewhereName(e, ""))...)
 		}
 		for _, g := range cat.Groups {
 			if g.ID != l.RemoteGroupID {

@@ -58,7 +58,7 @@ func (resting restingLinks) again() []linkAgain {
 		if !resting[l.ID] {
 			continue
 		}
-		carries, err := linkCarries(l)
+		carries, err := linkCarries(linkOnceTold(l))
 		if err != nil || !carries.Messages {
 			continue
 		}

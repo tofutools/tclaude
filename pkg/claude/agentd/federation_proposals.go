@@ -454,7 +454,7 @@ func proposalView(row db.FederationPeerProposal, local string) map[string]any {
 				direction = "in"
 			}
 			v["direction"], v["mode"], v["peer_group_id"], v["peer_group_name"] = direction, item.Mode, item.SourceGroupID, item.SourceGroupName
-			if status != "declined" {
+			if status != "declined" && row.State != "expired" && row.State != "withdrawn" {
 				if opens, note := proposedLinkChannelsNote(row.ID, item.ID); note != "" {
 					v["opens_channels"], v["channels_note"] = opens, note
 				}
@@ -671,11 +671,9 @@ func applyProposalDecision(row db.FederationPeerProposal, p proto.PeerProposalPa
 		shareMembersOnOperatorAccept(p, changes)
 	}
 	if human || db.FederationPeerUnrestricted(row.Peer) {
-		openChannelsOnAccept(changes)
+		openChannelsOnAccept(changes, human)
 	}
-	if !human && p.Author == row.Peer { // else the operator here proposed them
-		tellOfAcceptedLinks(row.Peer, changes)
-	}
+	tellOfLinkChannelsNow()
 	logProposalLinkChanges(p, before, "decision "+d.Decision)
 	logLink("decision applied, sending it to the peer", "proposal", p.ID, "revision", p.Revision, "peer", row.Peer, "decision", d.Decision, "items", d.ItemIDs, "applied_here", d.AppliedIDs, "envelope", event.ID, "by_operator", human)
 	if rt := currentFederation(); rt != nil {
@@ -1041,6 +1039,7 @@ func (rt *fedRuntime) acceptPeerProposalDecision(peer *db.FederationPeer, env *p
 		return
 	}
 	logProposalLinkChanges(p, before, "peer applied its half")
+	tellOfLinkChannelsNow()
 	// A link that opened may share member status with the peer now.
 	broadcastFederationCatalogs()
 	local, _ := proposalLocalID()
@@ -1107,17 +1106,29 @@ func shareMembersOnOperatorAccept(p proto.PeerProposalPayload, changes []db.Prop
 
 // openChannelsOnAccept opens the chat channels over each inbound edge that an operator just
 // accepted, or that is accepted since the peer may do everything here. Whoever proposed it first:
-// the peer may have added or changed it in a counter. No choice of the operator's is lost, as
-// there is none before the edge is decided (remoteLinkChannelsShown).
-func openChannelsOnAccept(changes []db.ProposalLocalChange) {
+// the peer may have added or changed it in a counter. One that the operator set to messages only
+// before that stays so. An operator read in the proposal what its links open.
+func openChannelsOnAccept(changes []db.ProposalLocalChange, human bool) {
 	off := false
+	var read []string
 	for _, c := range changes {
-		if c.Link != nil && c.Link.Direction == "in" {
+		if c.Link == nil {
+			continue
+		}
+		l, err := db.GetFederationGroupLink(c.Link.ID)
+		if err != nil || l == nil || l.ChannelsTold && l.ChannelsOff {
+			continue
+		}
+		if human && chatMachinesOn() {
+			read = append(read, l.ID)
+		}
+		if l.Direction == "in" {
 			if _, err := db.SetFederationGroupLinkFlags(c.Link.ID, nil, nil, &off); err != nil {
 				logLink("could not open the chat channels on the accepted link", append(linkLogArgs(c.Link), "error", err)...)
 			}
 		}
 	}
+	linkChannelsRead(read)
 }
 
 func proposalLinks(p proto.PeerProposalPayload, local string) ([]db.FederationGroupLink, error) {
@@ -1209,11 +1220,12 @@ func handleRemoteGroupLinkAdd(w http.ResponseWriter, r *http.Request, g *db.Agen
 	}
 	cat, _, _ := fedCatalogFor(peer.InstanceID)
 	remoteGroup := proposalPeerGroup(cat, in.ToGroupID)
-	edges, notes := []map[string]any{}, []string{}
+	edges, notes, read := []map[string]any{}, []string{}, []string{}
 	for _, l := range links {
 		opens, note := linkChannelsNote(&l)
 		if note != "" {
 			notes = append(notes, note)
+			read = append(read, l.ID)
 		}
 		state := "pending"
 		if l.Direction == "out" && remoteGroup != nil && remoteGroup.HasCap(proto.CapGroupLinkAccept) {
@@ -1225,6 +1237,7 @@ func handleRemoteGroupLinkAdd(w http.ResponseWriter, r *http.Request, g *db.Agen
 		}
 		edges = append(edges, edge)
 	}
+	linkChannelsRead(read)
 	if rt := currentFederation(); rt != nil {
 		rt.kickOutbox()
 	}
@@ -1273,10 +1286,6 @@ func handleRemoteGroupLinkUpdate(w http.ResponseWriter, r *http.Request, g *db.A
 		writeError(w, 404, "not_found", "no link in this group")
 		return
 	}
-	if in.Channels != nil && link.LocalState == "pending" {
-		writeError(w, 409, "pending", "this link is not decided yet; its chat channels can be turned off once it is active")
-		return
-	}
 	var hidden, off, channelsOff *bool
 	if in.MemberVisibility != nil {
 		v := !*in.MemberVisibility
@@ -1296,6 +1305,9 @@ func handleRemoteGroupLinkUpdate(w http.ResponseWriter, r *http.Request, g *db.A
 	} else if !ok {
 		writeError(w, 404, "not_found", "no link in this group")
 		return
+	}
+	if in.Channels != nil {
+		linkChannelsRead([]string{id}) // it is what they just decided
 	}
 	link, err = db.GetFederationGroupLink(id)
 	if err != nil || link == nil {

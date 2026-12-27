@@ -232,6 +232,10 @@ func TestChatNotices_TheOperatorThere(t *testing.T) {
 		require.NoError(t, err)
 	}
 	h.got(2)
+	// They can read there also by a link for owners alone, and while their agents can't.
+	require.NoError(t, db.SetFederationPeerAgentViews(h.fh.peer.id.ID(), db.FederationPeerAgentViewsDeny))
+	_, err = d.Exec(`UPDATE federation_group_links SET mode = 'owners->members' WHERE direction = 'in'`)
+	require.NoError(t, err)
 	assert.Len(t, h.here(h.carl, map[string]any{"channel": "ch:web/plans", "body": "@operator@bob again"}).ToldThere, 1, "open again")
 }
 
