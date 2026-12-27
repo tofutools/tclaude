@@ -15,16 +15,17 @@ const CHANGES = ['trust', 'grant', 'extend', 'addPoolMember', 'applyProfile', 'e
 
 // withLinksAgain is the fleet actions with tell(links) called when a change brought links back.
 export function withLinksAgain(actions, tell) {
-  const out = Object.create(actions);
+  // Defined, not assigned: the actions are frozen, and so is what inherits from them.
+  const wrapped = {};
   for (const name of CHANGES) {
     if (!actions[name]) continue;
-    out[name] = async (...args) => {
+    wrapped[name] = { enumerable: true, value: async (...args) => {
       const answer = await actions[name](...args);
       if (answer?.links_again?.length) tell(answer.links_again);
       return answer;
-    };
+    } };
   }
-  return out;
+  return Object.create(actions, wrapped);
 }
 
 // linkWay says from which group into which a link goes.

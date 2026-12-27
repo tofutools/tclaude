@@ -458,7 +458,7 @@ test('a change that brings old links back names them, each with a way to change 
   s.actions.removeLink = async (link) => { s.log.push(['removeLink', link.id]); };
   const { withLinksAgain } = await s.harness.importDashboardModule('js/fleet-links-again.js');
   const told = [];
-  const wrapped = withLinksAgain({ grant: async () => ({ ok: true }), enroll: async () => ({ links_again: again }), grants: async () => ['as before'] }, (links) => told.push(links.length));
+  const wrapped = withLinksAgain(Object.freeze({ grant: async () => ({ ok: true }), enroll: async () => ({ links_again: again }), grants: async () => ['as before'] }), (links) => told.push(links.length));
   await wrapped.grant({}); await wrapped.enroll({});
   assert.deepEqual([told, await wrapped.grants()], [[2], ['as before']], 'only what came back is told');
 
