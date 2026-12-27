@@ -1,6 +1,7 @@
 package db
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -37,7 +38,10 @@ func TestChatElsewhere_WhatTheStoreTakes(t *testing.T) {
 	private, err := CreateChatChannel(NewChatChannel{GroupID: group, Name: "secret", Private: true, CreatedBy: ann})
 	require.NoError(t, err)
 	hidden := post(t, private.ID, "", ann, "hidden")
-	for _, who := range []string{ChatElsewhere{Machine: id.ID()}.String(), ChatElsewhere{Machine: id.ID(), Agent: ann}.String()} {
+	own := post(t, open.ID, "", ann, "x")
+	d, err := Open()
+	require.NoError(t, err)
+	for i, who := range []string{ChatElsewhere{Machine: id.ID()}.String(), ChatElsewhere{Machine: id.ID(), Agent: ann}.String()} {
 		root := post(t, open.ID, "", who, "a question")
 		assert.Equal(t, who, root.Author)
 		post(t, open.ID, root.ID, ann, "an answer")
@@ -62,6 +66,8 @@ func TestChatElsewhere_WhatTheStoreTakes(t *testing.T) {
 				_, _, err := AddChatPost(NewChatPost{ChannelID: open.ID, Author: ann, Body: "x", Mentions: []string{who}})
 				return err
 			},
+			"named by an edit": func() error { _, err := EditChatPost(own.ID, "y", []string{who}, nil); return err },
+			"named late":       func() error { _, err := NameInChatPost(own.ID, "ann", ChatWake{AgentID: who, Conv: "c"}); return err },
 			"asked": func() error {
 				_, _, err := AddChatPost(NewChatPost{ChannelID: open.ID, Author: ann, Body: "x", WaitsFor: who})
 				return err
@@ -95,10 +101,20 @@ func TestChatElsewhere_WhatTheStoreTakes(t *testing.T) {
 			"links a task":       func() error { _, err := SetChatThreadTask(root.ID, "tk_00000000", who, true); return err },
 			"says of themselves": func() error { _, err := ChangeAbout(who, nil, func(a *About) { a.Name = "x" }); return err },
 		}
+		var invalid *ChatInvalidError
 		for what, do := range refused {
-			var invalid *ChatInvalidError
 			assert.ErrorAs(t, do(), &invalid, "%s: %s", who, what)
 		}
+
+		topic, err := CreateChatChannel(NewChatChannel{GroupID: group, Name: fmt.Sprintf("topic-%d", i), CreatedBy: ann})
+		require.NoError(t, err)
+		there := post(t, topic.ID, "", who, "x")
+		_, err = EditChatPost(there.ID, "y", nil, nil)
+		require.NoError(t, err)
+		_, err = d.Exec(`UPDATE chat_channels SET private = 1 WHERE id = ?`, topic.ID)
+		require.NoError(t, err)
+		_, err = EditChatPost(there.ID, "z", nil, nil)
+		assert.ErrorAs(t, err, &invalid, "%s: an edit after the channel became private", who)
 	}
 	for _, who := range []string{"peer:laptop", "peer:" + id.ID() + "/agent:x"} {
 		_, _, err := AddChatPost(NewChatPost{ChannelID: open.ID, Author: who, Body: "x"})

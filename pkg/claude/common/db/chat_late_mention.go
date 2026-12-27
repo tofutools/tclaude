@@ -8,6 +8,9 @@ import (
 // NameInChatPost counts somebody as named in a post who came into the channel after it was
 // written, and wakes them as if they had been there. It reports whether that is new.
 func NameInChatPost(postID, name string, wake ChatWake) (added bool, err error) {
+	if err := chatHere(wake.AgentID); err != nil {
+		return false, err
+	}
 	err = withChatTx(func(tx *sql.Tx, now time.Time) error {
 		p, c, err := chatPostToChangeTx(tx, postID)
 		if err != nil || !p.DeletedAt.IsZero() || wake.AgentID == p.Author {

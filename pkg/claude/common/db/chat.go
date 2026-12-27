@@ -689,10 +689,16 @@ func chatChangedTx(tx *sql.Tx, c *ChatChannel) (int64, error) {
 // EditChatPost changes a post's text and whom it names; names says what those
 // are called now, and links which channels it names.
 func EditChatPost(id, body string, mentions []string, names map[string]string, links ...ChatLink) (*ChatPost, error) {
+	if err := chatHere(mentions...); err != nil {
+		return nil, err
+	}
 	var out *ChatPost
 	err := withChatTx(func(tx *sql.Tx, now time.Time) error {
 		p, c, err := chatPostToChangeTx(tx, id)
 		if err != nil {
+			return err
+		}
+		if err := chatMayChange(p.Author, c); err != nil {
 			return err
 		}
 		if !p.DeletedAt.IsZero() {
