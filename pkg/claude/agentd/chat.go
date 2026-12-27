@@ -433,7 +433,7 @@ func decodeChatBody(w http.ResponseWriter, body io.Reader, into any) bool {
 // handleChatChannels lists the channels that the caller can read, all of them
 // or those in ?group=. ?archived=1 adds archived ones, and for the
 // operator what is kept of deleted groups. ?machines=1 adds those that links open on other
-// machines, and in machines_silent which of them don't answer.
+// machines, and in machines_silent which of them don't answer; ?machines=only has nothing else.
 func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	archived := r.URL.Query().Get("archived") == "1"
 	// What the operator is not in is left out unless they ask for it.
@@ -441,6 +441,15 @@ func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	var groups []*db.AgentGroup
 	var err error
 	name := r.URL.Query().Get("group")
+	if r.URL.Query().Get("machines") == "only" && name == "" {
+		answer := map[string]any{}
+		if err := addChatChannelsThere(r, by, []chatChannelJSON{}, answer); err != nil {
+			writeChatError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, answer)
+		return
+	}
 	if name != "" {
 		g, err := db.GetAgentGroupByName(name)
 		if err != nil {
@@ -570,14 +579,9 @@ func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	answer := map[string]any{"channels": out}
 	// Other machines are asked only by who asks for them: this list is read often.
 	if r.URL.Query().Get("machines") == "1" && name == "" {
-		there, silent, err := chatChannelsThere(r, by)
-		if err != nil {
+		if err := addChatChannelsThere(r, by, out, answer); err != nil {
 			writeChatError(w, err)
 			return
-		}
-		answer["channels"] = append(out, there...)
-		if len(silent) > 0 {
-			answer["machines_silent"] = silent
 		}
 	}
 	if by.operator() {
@@ -587,6 +591,19 @@ func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		}
 	}
 	writeJSON(w, http.StatusOK, answer)
+}
+
+// addChatChannelsThere puts the channels on other machines behind those that are given.
+func addChatChannelsThere(r *http.Request, by chatCaller, channels []chatChannelJSON, answer map[string]any) error {
+	there, silent, err := chatChannelsThere(r, by)
+	if err != nil {
+		return err
+	}
+	answer["channels"] = append(channels, there...)
+	if len(silent) > 0 {
+		answer["machines_silent"] = silent
+	}
+	return nil
 }
 
 func handleChatChannelCreate(w http.ResponseWriter, r *http.Request, by chatCaller) {

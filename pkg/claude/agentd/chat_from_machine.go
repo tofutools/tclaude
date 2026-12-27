@@ -540,6 +540,17 @@ func chatNamesThere(body, ref string) string {
 type chatMachineProblem struct {
 	Machine string `json:"machine"`
 	Problem string `json:"problem"`
+	// Code tells one that doesn't answer (peer_unreachable) from one that opens nothing (not_found).
+	Code string `json:"code,omitempty"`
+}
+
+func newChatMachineProblem(machine string, err error) chatMachineProblem {
+	p := chatMachineProblem{Machine: machine, Problem: err.Error()}
+	var refused *chatRefError
+	if errors.As(err, &refused) {
+		p.Code = refused.code
+	}
+	return p
 }
 
 // chatChannelsThere are the open channels that links give to the caller on other machines, and
@@ -552,7 +563,7 @@ func chatChannelsThere(r *http.Request, by chatCaller) (channels []chatChannelJS
 	done, err := admitChatMachine(by)
 	if err != nil {
 		for _, g := range groups {
-			if one := (chatMachineProblem{Machine: chatMachineRef(g.peer), Problem: err.Error()}); !slices.Contains(problems, one) {
+			if one := newChatMachineProblem(chatMachineRef(g.peer), err); !slices.Contains(problems, one) {
 				problems = append(problems, one)
 			}
 		}
@@ -585,7 +596,7 @@ func chatChannelsThere(r *http.Request, by chatCaller) (channels []chatChannelJS
 		}
 		view := newChatMachineView(g, by)
 		if err := calls[i].answer(replies[i], errs[i], &page); err != nil {
-			one := chatMachineProblem{Machine: view.ref, Problem: err.Error()}
+			one := newChatMachineProblem(view.ref, err)
 			if !slices.Contains(problems, one) {
 				problems = append(problems, one)
 			}

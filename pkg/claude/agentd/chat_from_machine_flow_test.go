@@ -308,7 +308,30 @@ func TestChatFromMachine_OneIsAway(t *testing.T) {
 	rec := h.call(chatAnn, http.MethodPost, "/v1/chat/posts", map[string]any{"channel": "ch:web/plans@tower", "body": "x", "key": "k7"})
 	assert.Equal(t, http.StatusFailedDependency, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), "--key k7")
-	assert.NotContains(t, h.call(chatAnn, http.MethodGet, "/v1/chat/channels", nil).Body.String(), "@laptop", "only who asks for them gets them")
+	own := h.call("", http.MethodGet, "/v1/chat/channels", nil).Body.String()
+	assert.NotContains(t, own, "@laptop", "only who asks for them gets them")
+	assert.Contains(t, own, `"group":"alpha"`)
+
+	// The page asks for them alone.
+	for _, conv := range []string{"", chatAnn} {
+		rec = h.call(conv, http.MethodGet, "/v1/chat/channels?machines=only", nil)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var only struct {
+			Channels []struct {
+				Address string `json:"address"`
+				Machine string `json:"machine"`
+			} `json:"channels"`
+			Silent []map[string]string `json:"machines_silent"`
+		}
+		testharness.DecodeJSON(t, rec, &only)
+		require.NotEmpty(t, only.Channels)
+		for _, c := range only.Channels {
+			assert.Equal(t, "laptop", c.Machine, c.Address)
+		}
+		assert.Equal(t, []map[string]string{{"machine": "tower", "problem": "tower doesn't answer", "code": "peer_unreachable"}}, only.Silent)
+	}
+	setChatMachines(t, true, false)
+	assert.JSONEq(t, `{"channels":[]}`, h.call("", http.MethodGet, "/v1/chat/channels?machines=only", nil).Body.String())
 }
 
 // Nothing that a machine sends is trusted to be clean.
