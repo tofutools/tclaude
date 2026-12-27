@@ -578,8 +578,8 @@ durable decision; no other slug gets an always-allow shortcut.
 The daemon records a symbolic `audit_log` row for the commands on its audit
 list, from both the CLI and the dashboard: **who** ran **what** against **which
 target**, when, and with what outcome. Not every command is on the list. Reads
-leave no row, allowed or refused, and neither do some changes, such as saving
-roles, profiles, templates and wheels. Rows are symbolic — actor, verb, target,
+leave no row, allowed or refused, apart from those through the proxies below.
+Neither do some changes, such as saving templates and wheels. Rows are symbolic — actor, verb, target,
 group, a short bounded detail — never pane content, prompts, or subprocess
 output.
 
