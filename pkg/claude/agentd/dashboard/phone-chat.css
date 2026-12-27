@@ -87,6 +87,7 @@
 :root[data-layout="phone"] .phone-chat .chat-notices-toggle { min-height: 36px; font-size: 14px; }
 :root[data-layout="phone"] .phone-chat .chat-start-entry { font-size: 14px; }
 :root[data-layout="phone"] .phone-chat .chat-start-entry button { min-height: 44px; }
+:root[data-layout="phone"] .chat-file-opens { min-height: 44px; }
 /* A post's own buttons are in its menu. They stay there for a screen reader and
    the keyboard, which cannot touch and hold. */
 :root[data-layout="phone"] .phone-chat .chat-post-foot:not(:has(.chat-thread-chip)) { min-height: 0; margin: 0; }

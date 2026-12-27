@@ -802,7 +802,7 @@ test('files: pasted, dropped and picked, sent, seen large, and gone with the pos
   await page.keyboard.press('Escape');
   await expect(viewer).toHaveCount(0);
   await expect(thread).toBeVisible();
-  await thread.locator('.chat-post').getByRole('button', { name: 'View', exact: true }).click();
+  await thread.locator('.chat-post').getByRole('button', { name: 'View notes.md', exact: true }).click();
   await expect(page.getByRole('dialog').getByText('The list, on a small screen.')).toBeVisible();
   await page.keyboard.press('Escape');
 

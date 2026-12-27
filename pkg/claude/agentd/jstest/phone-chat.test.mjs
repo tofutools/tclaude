@@ -136,6 +136,19 @@ test('a post that is held offers its menu; marked unread it stays so while the c
   await h.mounted.unmount();
 });
 
+test('a file’s name opens the file and not the thread, and held it offers the post’s menu', async (t) => {
+  const h = await setup(t);
+  h.posts.find(({ id }) => id === 'po_2').files = [{ id: 1, filename: 'plan.md', size_bytes: 9, markdown: true, url: '/files/1' }];
+  await h.tap(h.row('web'));
+  const name = getByRole(h.postRow('po_2'), 'button', { name: 'View plan.md' });
+  await h.tap(name);
+  assert.ok(h.harness.document.querySelector('.markdown-preview-stage'));
+  assert.equal(h.root.querySelector('.chat-thread-pane'), null);
+  const items = await hold(h, name);
+  assert.equal(labels(items)[0], 'Open the thread');
+  await h.mounted.unmount();
+});
+
 test('a post of the operator is changed in a sheet', async (t) => {
   const h = await setup(t);
   await h.tap(h.row('web'));

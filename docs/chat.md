@@ -1381,6 +1381,8 @@ field, unless you turn on **Formatting while you type, on the phone too** in Con
   post, 25 MiB each. Pictures show in the post; click one to see it large.
 - A picture of a post on another machine loads once you see it, up to 10 MB, on the phone up to
   2 MB; a larger one on a click. A file that doesn't come says why, and a click tries again.
+- A file in a post opens with a click on its name, or with **View**. One that can't be shown here has
+  **Download** alone.
 - Files for a post on another machine go there by themselves, and the field shows how much has
   gone. Text and files stay in it until the post is there. When it failed, **Send** goes on where it was.
 - A file that an agent names by its path, and has shown that it can read, is a download
