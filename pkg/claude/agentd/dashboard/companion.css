@@ -65,7 +65,7 @@ body.dock-open { --chip-right: calc(var(--dock-w) + 16px); }
 [class*="companion-spot-footer-"] { bottom: calc((var(--footer-h, 29px) - 23px) / 2); }
 .companion-chip-slot[class*="companion-spot-footer-"] { height: 23px; }
 .companion-chips.compact { z-index: calc(var(--z-chrome) + 1); flex-wrap: nowrap; width: max-content; max-width: none; align-items: center; }
-body:has(.open-prs.is-open) .companion-chips.compact:not(.dragging) { z-index: calc(var(--z-popover) + 1); }
+:root[data-prs-open] .companion-chips.compact:not(.dragging) { z-index: calc(var(--z-popover) + 1); }
 .companion-chips.compact .companion-chip { height: 23px; box-sizing: border-box; padding: 0 9px 0 3px; gap: 5px; font-size: 11px; box-shadow: none; }
 .companion-chips.compact .companion-avatar { width: 17px; height: 17px; font-size: 9px; }
 /* A drag lifts the row and its outlines over everything it crosses. */

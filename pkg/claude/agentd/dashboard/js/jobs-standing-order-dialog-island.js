@@ -1,5 +1,6 @@
 import { Fragment, h } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { usePageMark } from './page-marks.js';
 import htm from 'htm';
 import { Button, Select } from './ui-components.js';
 import { useGuardedOverlayClose } from './management-overlay.js';
@@ -158,6 +159,7 @@ export function StandingOrderDialog({ descriptor, snapshot, actions, confirmDisc
   };
   const cancel = () => actions.closeStandingOrderDialog({ cancelled: true });
 
+  usePageMark('jobs-drawer', descriptor.drawer);
   return html`<${Dialog} id="standing-order-modal"
     overlayClass=${[editing ? 'standing-order-editing' : '', descriptor.drawer ? 'jobs-drawer' : ''].filter(Boolean).join(' ')} onClose=${cancel}
     onSubmitHotkey=${busy ? null : submit} dirty=${dirty} blocked=${busy}

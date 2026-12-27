@@ -1,5 +1,6 @@
 import { Fragment, h } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { usePageMark } from './page-marks.js';
 import htm from 'htm';
 import { Button, Select } from './ui-components.js';
 import { useGuardedOverlayClose } from './management-overlay.js';
@@ -158,6 +159,7 @@ export function CronDialog({ descriptor, snapshot, actions, confirmDiscard }) {
     : descriptor.kind === 'duplicate'
       ? `copy of #${descriptor.sourceID} · ${descriptor.job?.name || '(unnamed)'}` : '';
 
+  usePageMark('jobs-drawer', descriptor.drawer);
   return html`<${Fragment}>
     <${Dialog} id="cron-create-modal"
       overlayClass=${[editing ? 'cron-editing' : descriptor.kind === 'duplicate' ? 'cron-duplicating' : '', descriptor.drawer ? 'jobs-drawer' : ''].filter(Boolean).join(' ')} onClose=${actions.closeCronDialog}

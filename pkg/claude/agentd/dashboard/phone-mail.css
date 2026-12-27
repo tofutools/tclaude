@@ -1,13 +1,13 @@
 /* Mail (js/phone-mail-island.js)
    The desktop pins the Messages tab into a viewport-high flex column for its
    three panes; Mail is one column that scrolls with the page instead. */
-:root[data-layout="phone"] body:has(#tab-messages.active),
-:root[data-layout="phone"] body:has(#tab-messages.active) main,
-:root[data-layout="phone"] body:has(#tab-messages.active) #tab-messages.active,
+:root[data-layout="phone"][data-open-tab="messages"]:not(#_) > body,
+:root[data-layout="phone"][data-open-tab="messages"]:not(#_) > body main,
+:root[data-layout="phone"][data-open-tab="messages"]:not(#_) > body #tab-messages.active,
 :root[data-layout="phone"] #messages-root {
   display: block; height: auto; min-height: 0;
 }
-:root[data-layout="phone"] body:has(#tab-messages.active) main { padding: 0; overflow: visible; }
+:root[data-layout="phone"][data-open-tab="messages"]:not(#_) > body main { padding: 0; overflow: visible; }
 
 /* The list. */
 :root[data-layout="phone"] .phone-mail { padding-bottom: 88px; }

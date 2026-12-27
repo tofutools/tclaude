@@ -31,6 +31,7 @@ import { claimViewersRead, noteViewersRead } from './remote-viewers.js';
 import { claimRemoteInboxRead, readRemoteInboxes } from './remote-inbox.js';
 import { attachPageNotifications } from './peer-notifications.js';
 import { dashboardState, restoreUnchangedStatics } from './snapshot-store.js';
+import { showTab } from './page-marks.js';
 import { featureState } from './feature-state-registry.js';
 import {
   showShellStatus as showStatus,
@@ -424,11 +425,7 @@ function bindTabs() {
         return;
       }
       noteAutomationsSection(b.dataset.tab);
-      $$('nav [data-tab]').forEach(x => x.classList.toggle('active', x === b));
-      $$('main section').forEach(s => {
-        s.classList.toggle('active', s.id === 'tab-' + b.dataset.tab);
-      });
-      const changed = dashboardState.setActiveTab(b.dataset.tab);
+      const changed = showTab(b.dataset.tab);
       // A badge on Messages means there is operator work waiting. Put that
       // work under the cursor instead of merely restoring the last-opened
       // mailbox. The Messages controller applies access-before-notification
@@ -605,9 +602,7 @@ function activateAccessSubtab(name) {
 // selects a sub-view. Used by the sudo-manage deep link so a click on an
 // agent's 🔓 badge lands on the Sudo sub-view pre-filtered to that agent.
 export function showAccessTab(subtab) {
-  $$('nav [data-tab]').forEach(x => x.classList.toggle('active', x.dataset.tab === 'access'));
-  $$('main section').forEach(s => s.classList.toggle('active', s.id === 'tab-access'));
-  dashboardState.setActiveTab('access');
+  showTab('access');
   if (subtab) activateAccessSubtab(subtab);
 }
 

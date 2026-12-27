@@ -1559,6 +1559,7 @@ function renderAccessRequests(list, pending) {
   // folder does not have.
   const n = Array.isArray(list) && list.length ? list.filter(accessIsPending).length : (Array.isArray(list) ? 0 : pending || 0);
   banner.classList.toggle('show', n > 0);
+  document.documentElement.toggleAttribute('data-access-banner', n > 0);
   banner.setAttribute('aria-hidden', n > 0 ? 'false' : 'true');
   const label = $('#access-banner-text');
   if (label && n > 0) {

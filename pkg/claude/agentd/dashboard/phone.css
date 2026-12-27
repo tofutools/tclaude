@@ -172,7 +172,7 @@
   overflow-x: auto;
 }
 /* Under an own view no tab shows. !important: tab layouts such as Messages'
-   pin main with body:has(#tab-…) rules, whose id outranks any phone rule. */
+   pin main with [data-open-tab]:not(#_) rules, whose id outranks any phone rule. */
 :root[data-layout="phone"][data-phone-view] main { display: none !important; }
 
 :root[data-layout="phone"] .phone-bar {
@@ -305,7 +305,7 @@
 
 /* The More sheet: a bottom sheet over a scrim. */
 /* A message stands above an open sheet, not over its buttons. */
-:root[data-layout="phone"]:has(.phone-sheet) .toast { top: calc(12px + env(safe-area-inset-top)); bottom: auto; }
+:root[data-layout="phone"][data-sheet-open] .toast { top: calc(12px + env(safe-area-inset-top)); bottom: auto; }
 :root[data-layout="phone"] .phone-sheet-scrim {
   position: fixed; inset: 0; z-index: var(--z-dialog); background: rgba(1, 4, 9, 0.6);
 }

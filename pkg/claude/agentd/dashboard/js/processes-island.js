@@ -1,6 +1,7 @@
 import { h, render } from 'preact';
 import { effect } from '@preact/signals';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { usePageMark } from './page-marks.js';
 import htm from 'htm';
 import { Button } from './ui-components.js';
 import { TrashIcon } from './row-icons.js';
@@ -249,6 +250,7 @@ export function ProcessesApp({ state, actions, confirmDiscard, fleet = fleetStat
   useEffect(() => { const changed = (event) => { if (event.detail?.source !== 'processes' && state.view.value.active) void actions.refreshActive(); }; document.addEventListener('tclaude:process-library-changed', changed); return () => document.removeEventListener('tclaude:process-library-changed', changed); }, []);
   useEffect(() => { const reselected = (event) => { if (event.detail?.tab === 'processes' && state.view.value.active) void actions.refreshActive(); }; document.addEventListener('tclaude:tab-reselected', reselected); return () => document.removeEventListener('tclaude:tab-reselected', reselected); }, []);
   const spec = current.canvas;
+  usePageMark('process-editor', spec);
   // Processes is an Automations subtab: render the shared Automations row with
   // Processes active. Re-picking Processes returns to the template list.
   const selectEntry = (key) => { if (key === PROCESSES_SUBTAB) void actions.activateSubtab('templates'); else openAutomationsEntry(key); };

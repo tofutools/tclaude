@@ -32,7 +32,7 @@ html { overflow-y: scroll; }
    the document's scrollbar-adjusted height. Keep the document scrollbar itself
    visible, the house scrollbar (ui.css) like every other dashboard tab; only
    xterm's nested, redundant scrollbars are suppressed below. */
-html:has(#tab-terminals.active) {
+html[data-open-tab="terminals"]:not(#_) {
   height: 100%;
 }
 body {
@@ -386,7 +386,7 @@ footer .meta-time { font-variant-numeric: tabular-nums; }
 /* Reserve the fixed footer's height at the page bottom so scrolling to the
    end never leaves the last row hidden behind the bar. The Messages tab
    pins body to the viewport height and scrolls internally, so it shrinks
-   the app-shell by --footer-h instead (see the body:has rule below). */
+   the app-shell by --footer-h instead (see the [data-open-tab="messages"] rule below). */
 body { padding-bottom: var(--footer-h); }
 nav { background: #161b22; border-bottom: 1px solid #2a3340; }
 .nav-inner { display: flex; gap: 4px; padding: 0 24px; }
@@ -539,15 +539,17 @@ body.wizard .access-decided-at { color: #8f7bb5; }
    `- 108px` also forgot main's 16px bottom padding, which left a permanent
    ~15px global scrollbar on this tab regardless of content — pin
    body → main → section into a flex column at 100vh and let the mail
-   client flex into whatever height is left. Keyed off the .active toggle
-   bindTabs() already applies (same :has() trick as the slop lever), so it
-   needs no JS and self-corrects when the chrome height changes. */
-body:has(#tab-messages.active) {
+   client flex into whatever height is left. It self-corrects when the chrome
+   height changes. data-open-tab is on <html>, set by js/page-marks.js:
+   body:has(#tab-messages.active) would make the browser style the page again
+   for every element that is put in anywhere. The :not(#_) is true of every
+   page and gives the rule the weight of an id, over the tabs' own rules. */
+[data-open-tab="messages"]:not(#_) > body {
   height: 100vh;
   display: flex; flex-direction: column;
 }
-body:has(#tab-messages.active) main,
-body:has(#tab-messages.active) #tab-messages.active {
+[data-open-tab="messages"]:not(#_) > body main,
+[data-open-tab="messages"]:not(#_) > body #tab-messages.active {
   flex: 1 1 auto; min-height: 0;
   display: flex; flex-direction: column;
 }
@@ -570,9 +572,9 @@ body:has(#tab-messages.active) #tab-messages.active {
    on this tab (the only flex app-shell). flex:none freezes header + marquee
    + nav at their natural height so the tabs bar never moves; main alone
    absorbs the leftover height. */
-body:has(#tab-messages.active) > header,
-body:has(#tab-messages.active) > #slop-marquee,
-body:has(#tab-messages.active) > nav {
+[data-open-tab="messages"]:not(#_) > body > header,
+[data-open-tab="messages"]:not(#_) > body > #slop-marquee,
+[data-open-tab="messages"]:not(#_) > body > nav {
   flex: none;
 }
 .mail-client {
@@ -10439,35 +10441,35 @@ body.wizard #tab-processes .process-scribe-wizard { display: inline; }
    The editor's canvas view is its only vertical scroll boundary: tall windows
    give the graph every remaining pixel, while short windows scroll the fixed
    usable editor minimum without sending content behind the fixed footer. */
-body:has(#tab-processes.active #process-editor-view) {
+[data-open-tab="processes"]:where([data-process-editor]):not(#_ #_) > body {
   height: 100vh;
   display: flex;
   flex-direction: column;
 }
-body:has(#tab-processes.active #process-editor-view) > header,
-body:has(#tab-processes.active #process-editor-view) > #slop-marquee,
-body:has(#tab-processes.active #process-editor-view) > nav {
+[data-open-tab="processes"]:where([data-process-editor]):not(#_ #_) > body > header,
+[data-open-tab="processes"]:where([data-process-editor]):not(#_ #_) > body > #slop-marquee,
+[data-open-tab="processes"]:where([data-process-editor]):not(#_ #_) > body > nav {
   flex: none;
 }
-body:has(#tab-processes.active #process-editor-view) main,
-body:has(#tab-processes.active #process-editor-view) #tab-processes.active,
-body:has(#tab-processes.active #process-editor-view) #processes-root {
+[data-open-tab="processes"]:where([data-process-editor]):not(#_ #_) > body main,
+[data-open-tab="processes"]:where([data-process-editor]):not(#_ #_) > body #tab-processes.active,
+[data-open-tab="processes"]:where([data-process-editor]):not(#_ #_) > body #processes-root {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
   flex-direction: column;
 }
-body:has(#tab-processes.active #process-editor-view) .processes-island {
+[data-open-tab="processes"]:where([data-process-editor]):not(#_ #_) > body .processes-island {
   flex: 1 1 auto;
   min-height: 0;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   gap: 12px;
 }
-body:has(#tab-processes.active #process-editor-view) .process-subnav {
+[data-open-tab="processes"]:where([data-process-editor]):not(#_ #_) > body .process-subnav {
   margin-bottom: 0;
 }
-body:has(#tab-processes.active #process-editor-view) .process-canvas-view {
+[data-open-tab="processes"]:where([data-process-editor]):not(#_ #_) > body .process-canvas-view {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   gap: 10px;
@@ -10475,10 +10477,10 @@ body:has(#tab-processes.active #process-editor-view) .process-canvas-view {
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
 }
-body:has(#tab-processes.active #process-editor-view) [data-process-close-view] {
+[data-open-tab="processes"]:where([data-process-editor]):not(#_ #_) > body [data-process-close-view] {
   justify-self: start;
 }
-body:has(#tab-processes.active #process-editor-view) .process-canvas-mount {
+[data-open-tab="processes"]:where([data-process-editor]):not(#_ #_) > body .process-canvas-mount {
   margin-top: 0;
 }
 
@@ -10489,31 +10491,31 @@ body:has(#tab-processes.active #process-editor-view) .process-canvas-mount {
 
 /* The Terminals tab is a full-height app-shell like Messages: flex the
    body → main → section column through the document's content height so the
-   pane stack fills the space below the chrome (same :has() trick,
-   self-correcting, no JS). The percentage deliberately resolves after classic
+   pane stack fills the space below the chrome (same mark on <html>,
+   self-correcting). The percentage deliberately resolves after classic
    scrollbar space is removed; 100vh would stay a scrollbar-height too tall
    during horizontal page overflow and let the raised footer cover xterm.
    main's default padding is dropped so the terminal grid sits edge-to-edge
    like the standalone page. See the Messages block above for why the chrome
    rows are frozen. */
-body:has(#tab-terminals.active) {
+[data-open-tab="terminals"]:not(#_) > body {
   height: 100%;
   display: flex; flex-direction: column;
 }
-body:has(#tab-terminals.active) main,
-body:has(#tab-terminals.active) #tab-terminals.active {
+[data-open-tab="terminals"]:not(#_) > body main,
+[data-open-tab="terminals"]:not(#_) > body #tab-terminals.active {
   flex: 1 1 auto; min-height: 0;
   display: flex; flex-direction: column;
 }
-body:has(#tab-terminals.active) #terminals-root,
-body:has(#tab-terminals.active) #terminals-root > .terminal-shell-root {
+[data-open-tab="terminals"]:not(#_) > body #terminals-root,
+[data-open-tab="terminals"]:not(#_) > body #terminals-root > .terminal-shell-root {
   flex: 1 1 auto; min-height: 0;
   display: flex; flex-direction: column;
 }
-body:has(#tab-terminals.active) main { padding: 0; }
-body:has(#tab-terminals.active) > header,
-body:has(#tab-terminals.active) > #slop-marquee,
-body:has(#tab-terminals.active) > nav {
+[data-open-tab="terminals"]:not(#_) > body main { padding: 0; }
+[data-open-tab="terminals"]:not(#_) > body > header,
+[data-open-tab="terminals"]:not(#_) > body > #slop-marquee,
+[data-open-tab="terminals"]:not(#_) > body > nav {
   flex: none;
 }
 
@@ -11054,14 +11056,12 @@ body.vegas:not(.slop) #vegas-leaderboard { display: none; }
    dashboard. The gold stick drops on .slop-lever-pulled (added for the
    yank's duration) then springs back.
 
-   Revealed only when the Groups tab is the active one (:has(#tab-groups
-   .active)) — that tab is the only place the per-row slot machines
+   Revealed only when the Groups tab is the active one (data-open-tab on <html>,
+   js/page-marks.js) — that tab is the only place the per-row slot machines
    render, so a global "spin them all" lever is meaningless on Costs /
-   Messages / Vegas / etc. The :has() tracks the .active toggle that
-   bindTabs() (and the other tab-switch paths) already apply, so the
-   lever follows the tab with no extra JS. */
+   Messages / Vegas / etc. */
 #slop-lever { display: none; }
-body.slop:has(#tab-groups.active) #slop-lever {
+[data-open-tab="groups"]:not(#_) > body.slop #slop-lever {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -11079,7 +11079,7 @@ body.slop:has(#tab-groups.active) #slop-lever {
    mode stays intact. Specificity meets-and-exceeds the reveal rule above
    (the same two IDs plus the extra .hide-slop-lever class) and sits after
    it, so it wins without !important. */
-body.slop.hide-slop-lever:has(#tab-groups.active) #slop-lever { display: none; }
+[data-open-tab="groups"]:not(#_) > body.slop.hide-slop-lever #slop-lever { display: none; }
 .slop-lever-track {
   width: 14px;
   height: 90px;
@@ -19113,10 +19113,10 @@ body.wizard .ga-paused-mark { fill: var(--ui-wizard-gold); }
    open it centres over the page left of the drawer instead, where that is
    wide enough to hold it, and narrower the drawer starts below it: the
    banner never covers the editor's title. */
-body:has(.modal-overlay.jobs-drawer) .access-banner.show { left: calc((100vw - min(680px, 100vw)) / 2); }
+:root[data-jobs-drawer] .access-banner.show { left: calc((100vw - min(680px, 100vw)) / 2); }
 @media (max-width: 1080px) {
-  body:has(.modal-overlay.jobs-drawer) .access-banner.show { left: 50%; }
-  body:has(.access-banner.show) :is(#cron-create-modal, #standing-order-modal, #trigger-modal, #wheel-modal).jobs-drawer > .ui-dialog { padding-top: 64px; }
+  :root[data-jobs-drawer] .access-banner.show { left: 50%; }
+  :root[data-access-banner] :is(#cron-create-modal, #standing-order-modal, #trigger-modal, #wheel-modal).jobs-drawer > .ui-dialog { padding-top: 64px; }
 }
 .gr-rtable td { vertical-align: middle; }
 .gr-rtable td.gr-namecell { white-space: normal; overflow-wrap: anywhere; }
