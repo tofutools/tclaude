@@ -184,6 +184,7 @@ func serveNodeUpdate(w http.ResponseWriter, r *http.Request, actor string, autho
 			writeError(w, status, code, err.Error())
 			return
 		}
+		auditRowWritten(r)
 		recordFederationAudit("federation.node.update", actor, "", "", req.Action+" "+req.Version+" job="+job.ID+" accepted", 202)
 		writeJSON(w, 202, job)
 		return

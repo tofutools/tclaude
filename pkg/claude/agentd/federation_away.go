@@ -162,6 +162,7 @@ func handleFederationAway(w http.ResponseWriter, r *http.Request) {
 			warnings = append(warnings, "cover needs sessions.read and sessions.attach for group "+g.Name+" to answer harness prompts")
 		}
 	}
+	auditRowWritten(r)
 	recordFederationAudit("federation.away", "operator", "", "", "cover="+peer.InstanceID, 200)
 	writeJSON(w, 200, map[string]any{"away": a, "warnings": warnings})
 }
@@ -193,6 +194,7 @@ func handleFederationReturn(w http.ResponseWriter, r *http.Request) {
 		rt.away = nil
 		rt.awayWaiting = nil
 	}
+	auditRowWritten(r)
 	recordFederationAudit("federation.return", "operator", "", "", "coverage ended", 200)
 	writeJSON(w, 200, map[string]any{"away": nil})
 }
@@ -378,6 +380,7 @@ func handleFederationAwayAnswer(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := federationIdentity()
 	if err == nil {
+		auditRowWritten(r)
 		recordFederationAudit("federation.away.answer.out", id.ID(), "", "", "decider="+id.ID()+" origin="+peer.InstanceID+" request="+parts[0]+" decision="+in.Decision+" queued", 200)
 	}
 	writeJSON(w, 200, map[string]any{"envelope_id": row.EnvelopeID, "state": row.State})

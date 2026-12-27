@@ -1,13 +1,13 @@
 # Permissions and audit
 
-Running many agents seriously means giving them real autonomy without losing
-the ability to answer, later, exactly who did what and under which authority.
-tclaude's answer is a single choke point: every mutating `tclaude agent`
-action — from the CLI or the dashboard — goes through the `agentd` daemon,
-which decides the request against a permission model and writes the outcome
-to an audit trail. The daemon is fail-closed: the CLI refuses to fall back to
-direct database access when `agentd` is down, so killing the daemon never
-bypasses authorization.
+Running many agents seriously means giving them real autonomy without losing the
+ability to answer, later, exactly who did what and under which authority.
+tclaude's answer is a single choke point: every mutating `tclaude agent` action
+— from the CLI or the dashboard — goes through the `agentd` daemon, which
+decides the request against a permission model and records most commands in an
+audit trail (see [what it leaves out](#the-audit-trail)). The daemon is
+fail-closed: the CLI refuses to fall back to direct database access when
+`agentd` is down, so killing the daemon never bypasses authorization.
 
 The one exception to process identity is an [external steward](external-steward.md),
 which proves itself with a credential and is still judged as an ordinary agent.
@@ -31,8 +31,9 @@ every gate; an agent caller is checked against permission slugs.
 
 ## The slug model
 
-Every gated action maps to a named **permission slug**. The live registry —
-192 slugs — is the source of truth:
+Every gated action maps to a named **permission slug**. The live registry, about
+250 slugs, is the source of truth. It leaves out the slugs of proxies that are
+switched off:
 
 ```bash
 tclaude agent permissions slugs
@@ -41,14 +42,18 @@ tclaude agent permissions slugs
 Slugs fall into recognizable families: `self.*` (an agent acting on itself),
 `agent.*` (acting on any other agent), `groups.*` (roster and settings
 administration, including `groups.members.*`, `groups.settings.*`,
-`groups.link.*`, and `groups.triggers.*`), `permissions.*`, `human.*`
-(channels to the operator), `message.direct`, `templates.*`, `process.*`,
-`profiles.manage`, `roles.manage`, `routes.publish`/`routes.consume`/`routes.publish-host`,
-`sandbox-profiles.*`, `triggers.*`, and `proxy.*`. Don't memorize the list;
-query the registry.
+`groups.link.*`, and `groups.triggers.*`), `permissions.*`, `human.*` (channels
+to the operator), `message.direct`, `templates.*`, `process.*`,
+`profiles.manage`, `roles.manage`,
+`routes.publish`/`routes.consume`/`routes.publish-host`, `sandbox-profiles.*`,
+`triggers.*`, `proxy.*`, `chat.*`, `taskboard.*`, `drawing-boards.*`,
+`wheels.*`, `resources.*`, `dashboard.*`, `config.*`, and `node.*` and
+`sessions.*` (mostly for [linked machines](federation-peers.md)). Don't memorize
+the list; query the registry.
 
-An agent may perform an action when the slug appears in its **effective
-set**, the union of:
+An agent may perform an action when the slug appears in its **effective set**.
+It comes from these sources (see [Scoped grants](#scoped-grants) for which one
+counts when several have the slug):
 
 - global defaults (`agent.default_permissions` in
   `~/.tclaude/data/config.json`),
@@ -59,16 +64,27 @@ set**, the union of:
 - grants contributed by group ownership (see below),
 - slugs conferred by membership: a few group-scoped slugs are every active
   member's in that group, checked live at each request. They are
-  `groups.messages.schedule`, `groups.context.read` (read the group's
-  startup context with `groups show`), and `groups.resources.read` /
-  `groups.resources.write` (read and change the group's drawing boards; see
-  [Drawing boards › Group drawing boards are their members'](drawing-boards.md#group-drawing-boards-are-their-members)).
+  `groups.messages.schedule`, `groups.context.read` (read the group's startup
+  context with `groups show`), `groups.resources.read` /
+  `groups.resources.write` (read, change and delete the group's drawing boards
+  and [wheels](wheels.md), save the process templates pinned to it when the
+  agent is in every group they are pinned to, and read its process runs; see
+  [Drawing boards › Group drawing boards are their
+  members'](drawing-boards.md#group-drawing-boards-are-their-members)),
+  `chat.read`, `chat.post` and `chat.channels.create` (see [who can do what in the chat](chat-reference.md#who-can-do-what)), and
+  `taskboard.read`, `taskboard.own` and `taskboard.options.own.read` (see [Task
+  board](taskboard.md#permissions)).
 
 An explicit per-agent **deny** beats everything except sudo. A sudo grant with a
 scope speaks only for what the scope covers. For anything else, everything is as
 if the grant were not there: what the agent holds still counts, and so does a
-deny. `permissions ls` shows both, the sudo grant with its scope and end. If no source
-supplies the slug, the request is refused.
+deny. `permissions ls` shows both, the sudo grant with its scope and end. If no source supplies the slug, the request is refused.
+
+A deny covers one slug, not the action. Many actions have two: `agent.<verb>` for any
+agent and `groups.members.<verb>` for a group's members (`agent.spawn` and
+`groups.members.spawn`, `agent.retire` and `groups.members.retire`). Either one is
+enough, so to stop an agent, deny both. A denied agent can still ask with
+`--ask-human`, and your approval lets that one call through.
 
 ### Managing grants
 
@@ -86,9 +102,10 @@ gated, on `permissions.grant` and `permissions.revoke` — which in practice
 keeps them human-only, since those two slugs are also blocklisted from sudo.
 The magic target `default` edits the global defaults list; `deny` blocks an
 otherwise-default slug for one agent; `revoke` clears either back to the
-inherited state. An agent cannot revoke its own grant when that has a scope which holds it
-back ([below](#a-grant-adds-only-deny-takes-away)) or a number, nor a deny on itself. It can deny itself a slug; to take that back it needs you, or another agent
-with `permissions.revoke`.
+inherited state. An agent cannot revoke its own grant when that has a scope
+which holds it back ([below](#a-grant-adds-only-deny-takes-away)) or a number,
+nor a deny on itself. It can deny itself a slug; to take that back it needs you,
+or another agent with `permissions.revoke`.
 
 ### What an agent can give others
 
@@ -158,33 +175,44 @@ popup for such a request says so.
 
 `tclaude setup --install-default-agent-permissions` (idempotent) grants the
 self-management baseline: `self.rename`, `self.compact`, `self.interrupt`,
-`self.clone`, `self.schedule`, `self.remote-control`, `self.task`, `self.about`, `self.introspect`, `self.pr`,
-`self.tags`, `self.dir-repair`, `self.process`, `self.page`, `groups.pages.read`,
-`groups.pages.patch`, plus `process.templates.read`, `usage.read`, and `costs.read`.
-The two `groups.pages.*` defaults share a live page within its group
-([Live pages](live-page.md#sharing-a-page-with-the-group)); `groups.pages.manage`
-(eval and close) is not a default.
-The account read permissions expose quotas/forecasts and cost history through
-[`tclaude usage` and `tclaude costs`](usage-and-costs.md).
-Self-reincarnation deliberately needs no slug at all. These defaults let an
-agent manage its own conversation without letting it touch anyone else's —
-every cross-agent verb still needs a separate grant. See
-[Spawning and lifecycle](spawning-and-lifecycle.md) for the `--target`
-manager pattern and the slugs it checks.
+`self.clone`, `self.schedule`, `self.remote-control`, `self.task`, `self.about`,
+`self.introspect`, `self.pr`, `self.tags`, `self.dir-repair`, `self.process`,
+`self.page`, `groups.pages.read`, `groups.pages.patch`, plus
+`process.templates.read`, `usage.read`, and `costs.read`. The two
+`groups.pages.*` defaults share a live page within its group ([Live
+pages](live-page.md#sharing-a-page-with-the-group)); `groups.pages.manage` (eval
+and close) is not a default. `auto-permit.enter-worktree` is not one either: it
+lets tclaude answer Claude Code's safety check for EnterWorktree on the agent's
+behalf. Without it the agent waits there until somebody presses a key. The
+account read permissions expose quotas/forecasts and cost history through
+[`tclaude usage` and `tclaude costs`](usage-and-costs.md). Self-reincarnation
+deliberately needs no slug at all. These defaults let an agent manage its own
+conversation without letting it touch anyone else's — every cross-agent verb
+still needs a separate grant. See [Spawning and
+lifecycle](spawning-and-lifecycle.md) for the `--target` manager pattern and the
+slugs it checks.
 
 ### What ownership contributes
 
-Owning an active group structurally contributes grants scoped to that group:
-the `groups.*` roster/settings/attachment/nest/archive/schedule slugs,
-`groups.link.remove` (but not `groups.link.add`: see
-[Inter-group links](agents-and-groups.md#inter-group-links)),
-the read slugs `groups.context.read` and `groups.settings.read` (what
-`groups show` shows of the group), and the `groups.members.<verb>` manager
-slugs, `process.runs.start` (binding
-a new process run to the group), plus unscoped `human.notify` and
-`process.runs.read`. Ownership never confers slugs that mutate shared
-configuration (`process.templates.manage`, `agent.sandbox-impl`,
-`sandbox.harness-config`, `human.clipboard`, `usage-rules.manage`, and similar). `groups set-owner-scopes` can narrow what
+Owning an active group structurally contributes grants scoped to that group: the
+`groups.*` slugs for its roster, its owners (`groups.owners.manage`: an owner
+can make and remove owners), its name, settings, attachment, nesting, archiving,
+schedules and triggers (not `groups.create`, `groups.delete`, `groups.clone`,
+`groups.export`, `groups.import`, `groups.settings.default-spawn-target`,
+`groups.pages.*` or `groups.resources.*`; changing member permissions or owner
+scopes also takes `permissions.grant` and `permissions.revoke`),
+`groups.link.remove` (but not `groups.link.add`: see [Inter-group
+links](agents-and-groups.md#inter-group-links)), the read slugs
+`groups.context.read` and `groups.settings.read` (what `groups show` shows of
+the group), and the `groups.members.<verb>` manager slugs, `process.runs.start`
+(binding a new process run to the group), `process.advance`,
+`templates.instantiate`, the group's `chat.*` slugs (but not
+`chat.channels.create_ungrouped`), and its `taskboard.*` slugs (but not
+`taskboard.own` and `taskboard.options.own.*`, which are for members), plus
+unscoped `human.notify` and `process.runs.read`. Ownership never confers slugs
+that mutate shared configuration (`process.templates.manage`,
+`agent.sandbox-impl`, `sandbox.harness-config`, `human.clipboard`,
+`usage-rules.manage`, and similar). `groups set-owner-scopes` can narrow what
 owning a particular group confers — it only takes reach away, never adds.
 
 A group template can carry owner scopes too, and every group deployed from it
@@ -195,6 +223,13 @@ deleting a template that has them) also needs what changing a live group's
 does: `groups.settings.owner-scopes`, `permissions.grant` and
 `permissions.revoke`. Before this, `templates.manage` alone could loosen the
 narrowing a template's author declared for every later deployment.
+
+### The group umbrella: `groups.admin`
+
+`groups.admin` gives every `groups.*` permission in every group, also ones added
+later: spawning, deleting members, owners, export and import, running scripts in a
+group's pages. Only `groups.resources.lock` is not in it. It takes no scope. A deny of
+a single `groups.*` slug still wins.
 
 ### Resource umbrellas: `resources.read` and `resources.write`
 
@@ -209,12 +244,13 @@ instead of one per kind:
   implies `resources.read`. The per-kind
   write slugs still do not imply their read slugs.
 
-Both are scoped like any grant. `group=` reaches the resources linked to
-those groups, `resource=kind:id` (`drawing_board:plan`, `wheel:whl_…`, `process_template:ship`) the
-named ones, and no scope reaches every resource. A read passes through any
-one of a resource's groups; a write needs every one of them. Operations on
-the whole library (listing changes, imports, pinning, creating a new
-template) still need the unscoped per-kind slug.
+Both are scoped like any grant. `group=` reaches the resources linked to those
+groups, `resource=kind:id` (`drawing_board:plan`, `wheel:whl_…`,
+`process_template:ship`) the named ones, and no scope reaches every resource. A
+read passes through any one of a resource's groups; a write needs every one of
+them. Operations on the whole library (listing changes, imports, pinning,
+creating a new template) need a grant without a scope: the per-kind slug, or the
+umbrella itself.
 
 The umbrellas are never default-granted and never conferred by ownership or
 membership. A dedicated deny of a per-kind slug (or of `resources.read`)
@@ -244,8 +280,8 @@ evaluation rules:
 - Within a dimension, matchers **OR** (`group=dev,staging` matches either).
 - Across dimensions, scopes **AND** (every mentioned dimension must match).
 - An unmentioned dimension is unconstrained.
-- A non-matching scope decides nothing: the check goes on with the other
-  sources, and if none passes, the request gets a 403.
+- A scope that does not match decides nothing: the check goes on with the
+  other sources, and if none passes, the request gets a 403.
 
 ### A grant adds, only Deny takes away
 
@@ -261,9 +297,9 @@ tclaude agent permissions grant builder groups.members.spawn --scope group=dev -
 ```
 
 `grant` says in its answer what the new grant adds to, or holds back. The same grant again
-without `--instead` lets it add. A number (`--limit`) adds
-as well: when the agent has a higher one from elsewhere, the answer says that it limits nothing,
-and `--instead` holds the agent to it. A group's grant can hold back the defaults in the same way.
+without `--instead` lets it add. A number (`--limit`) adds as well: when the agent has a higher
+one from elsewhere, the answer says that it limits nothing, and `--instead` holds the agent to
+it. A group's grant can hold back the defaults in the same way.
 
 Grants with a scope from before tclaude had this choice hold back, as they always did, and
 so do those from an older file or an older linked machine. `permissions ls <agent>` lists
@@ -278,10 +314,13 @@ every source of a slug, and marks what is held back:
 The choice goes with the grant into clones, exports, templates, spawn profiles and roles.
 
 The registry advertises which dimensions each slug supports (`group`,
-`spawn_profile`, `sandbox_profile`, `process_template`, `resource`, `target_agent`, `channel`, and proxy-specific
+`spawn_profile`, `sandbox_profile`, `process_template`, `resource`,
+`target_agent`, `channel`, `peer` for [remote actions](#federation-scopes),
+`max` for how many chat channels an agent may have made, and proxy-specific
 dimensions). Two relational matchers exist on `agent.retire`,
-`groups.members.retire` and `agent.standdown`: `target_agent=@self-spawned` (agents the grantee spawned)
-and `@descendants` (its spawn lineage, up to 64 generations). Lineage is
+`groups.members.retire` and `agent.standdown`: `target_agent=@self-spawned`
+(agents the grantee spawned) and `@descendants` (its spawn lineage, up to 64
+generations). `agent.standdown` is reserved: nothing checks it yet. Lineage is
 recorded only for agent-initiated spawns made after the feature existed;
 reincarnation preserves descendants, but a clone is not a child.
 
@@ -315,30 +354,35 @@ sandbox lineage. Omitting all inherited profiles remains human-only.
 
 ### Federation scopes
 
-Remote actions use ordinary slugs with `--scope peer=<trusted-peer>[/<group>]`:
-`message.direct`, `groups.members.spawn`, `agent.spawn` and `routes.consume`.
-`agent.spawn` accepts only the peer, without a group suffix. Labels resolve
-to trusted instance ids at grant time; `peer=` cannot be combined with any
-other scope dimension.
+Remote actions use ordinary slugs with `--scope peer=<trusted-peer>[/<group>]`,
+such as `message.direct`, `groups.members.spawn`, `agent.spawn`,
+`routes.consume` and `sessions.watch`. All of them are in [Agent
+grants](federation-peers.md#agent-grants-what-your-agents-may-do-remotely).
+`agent.spawn` accepts only the peer, without a group suffix. Labels resolve to
+trusted instance ids at grant time; `peer=` cannot be combined with any other
+scope dimension.
 
 Local and remote grants are disjoint: unscoped grants, local scopes, defaults
-and group ownership never authorize remote actions, and peer-scoped grants
-never authorize local actions. A deny blocks the slug in both cases. The
-receiving operator must also grant the sending instance access to its local
-groups. See [Federation](federation-peers.md#peer-grants-what-a-peer-may-see-and-do)
-for the two grant sets and worked examples. `tclaude agent permissions
-peer-reach add|remove` merges one `peer=` matcher into an agent's or group's
-grant without replacing the others; see
+and group ownership never authorize remote actions, and peer-scoped grants never
+authorize local actions. The exception is a peer you trust unrestricted: towards
+it an agent's or a group's unscoped grant and the defaults count too, except for
+operations that ask for an explicit peer grant. A deny blocks the slug in both
+cases. The receiving operator must also grant the sending instance access to its
+local groups. See
+[Federation](federation-peers.md#peer-grants-what-a-peer-may-see-and-do) for the
+two grant sets and worked examples.
+`tclaude agent permissions peer-reach add|remove` merges one `peer=` matcher
+into an agent's or group's grant without replacing the others; see
 [Federation](federation-peers.md#discovery-what-your-agents-may-address).
 
 ### Denies are never scoped
 
-`permissions deny` takes no `--scope`, by design. A deny is a hole punched in
-an agent's authority, and a *scoped* deny would be a hole with edges you have
-to reason about: it would remove one slice while silently leaving every other
-slice granted, which reads like a narrowing but isn't one. If you want an
-agent to have less, grant less — use a scoped grant. A deny means "not this
-agent, not this slug, regardless of what any grant says."
+`permissions deny` takes no `--scope`, by design. A deny is a hole punched in an
+agent's authority, and a *scoped* deny would be a hole with edges you have to
+reason about: it would remove one slice while silently leaving every other slice
+granted, which reads like a narrowing but isn't one. If you want an agent to
+have less, grant less — use a scoped grant. A deny means "not this agent, not
+this slug, regardless of what any grant of this slug says." Only sudo passes it.
 
 ## How a request is decided
 
@@ -347,19 +391,20 @@ Putting the pieces together, one request — say agent `builder` running
 
 1. `agentd` resolves the caller's identity from the kernel. A human passes
    immediately; `builder` is an agent, so the gate applies.
-2. The daemon collects every source that could supply
-   `groups.members.spawn`: global defaults, `builder`'s group grants,
-   per-conversation grants, active sudo elevations, and
-   ownership-contributed grants.
-3. Scoped rows count only if their scope matches this request (here, the
-   `group` dimension must cover `dev`). Non-matching rows decide nothing, except a
+2. The daemon collects every source that could supply `groups.members.spawn`:
+   global defaults, `builder`'s group grants, per-conversation grants, active
+   sudo elevations, grants contributed by ownership and membership, and the
+   `groups.admin` umbrella.
+3. Scoped rows count only if their scope matches this request (here, the `group`
+   dimension must cover `dev`). Rows that do not match decide nothing, except a
    grant that [holds back](#a-grant-adds-only-deny-takes-away) what is below it.
-4. An explicit deny on `builder` for the slug refuses the request unless an
-   active sudo elevation supplies it.
-5. If a source passes, the command runs and the audit row records which
-   scope (if any) authorized it. If none passes, the result is a 403 — also
-   recorded — unless the call carried `--ask-human`, in which case the
-   human gets the last word.
+4. An explicit deny of `groups.members.spawn` on `builder` shuts out every
+   source of that slug but sudo. `agent.spawn` is checked on its own, and allows
+   the spawn if `builder` has it.
+5. If a source passes, the command runs and the audit row records which scope
+   (if any) authorized it. If none passes, the result is a 403, recorded too,
+   unless the call carried `--ask-human`, in which case the human gets the last
+   word.
 
 `tclaude agent permissions ls <agent>` shows the effective set the daemon
 would consult, and for messaging specifically,
@@ -368,28 +413,30 @@ authorizes a send.
 
 ### The operator's lock on a resource
 
-A process template, a collab drawing board or a live page can be locked against
-agent changes. While it is locked, any change an agent makes is refused with
-`resource_locked` (403), and no grant overrides that (not a slug, a sudo
-elevation of another slug, group ownership or `groups.admin`), except
-`groups.resources.lock` itself. Reads stay open: a group's members still read
-a locked drawing board. For a process template the lock refuses a save, a delete, a
-library-listing change, an unpin and an import over it; pinning it to
-another group is still allowed. For a drawing board it refuses the agent's patches,
-and for a page it refuses patches, eval, close and a re-show, by the shower
-as well as by members.
+A process template, a drawing board, a [wheel](wheels.md) or a live page can be
+locked against agent changes. While it is locked, any change an agent makes is
+refused with `resource_locked` (403), and no grant overrides that (not a slug, a
+sudo elevation of another slug, group ownership or `groups.admin`), except
+`groups.resources.lock` itself. Reads stay open: a group's members still read a
+locked drawing board. For a process template the lock refuses a save, a delete,
+a library-listing change, an unpin and an import over it; pinning it to another
+group is still allowed. For a wheel it refuses every change, its owner agent's
+too; drawing from it stays open. For a drawing board it refuses the agent's
+patches, and for a page it refuses patches, eval, close and a re-show, by the
+shower as well as by members.
 
 The operator sets or clears a lock from the dashboard
 (`POST /api/resource-locks`). An agent does it with
-`tclaude agent resources lock|unlock <kind> <id>` (`POST /v1/resource-locks`)
-when it holds `groups.resources.lock` in every group the resource belongs to
-(each group a process template is pinned to); a resource in no group needs an
-unscoped grant. The same grant lets the agent change the resource while it
-is locked, as the operator can, including a re-show that replaces a locked
+`tclaude agent resources lock|unlock <kind> <id>` (`POST /v1/resource-locks`;
+not for a wheel, which only you, or a linked peer with the grant, lock and
+unlock) when it holds `groups.resources.lock` in every group the resource
+belongs to (each group a process template is pinned to); a resource in no group
+needs an unscoped grant. The same grant lets the agent change the resource while
+it is locked, as the operator can, including a re-show that replaces a locked
 page, adopting a locked group page and a config-bundle import over a locked
 template. The resource stays locked to everyone else. The slug is never
-default-granted, never conferred by ownership or membership and not covered
-by `groups.admin`: the operator grants it, for example scoped to one group:
+default-granted, never conferred by ownership or membership and not covered by
+`groups.admin`: the operator grants it, for example scoped to one group:
 
 ```bash
 tclaude agent permissions grant <agent> groups.resources.lock --scope group=design
@@ -410,24 +457,27 @@ Resources until someone deletes it; deleting is optional. An agent deletes its
 own pages with `tclaude agent page rm` under `self.page`, with the same lock
 rule.
 
-An operator of a trusted federation peer can lock from their own dashboard
-only as far as this node's grants to that peer reach: the group-scoped peer
-grant `groups.resources.lock`, in every group the resource belongs to.
-Unrestricted trust holds it; it is never granted by default. A federated
-agent never toggles a lock on another node. Listing a group's resources
-there, with their locks, takes the separate peer grant
-`groups.resources.read` (also held by unrestricted trust, never by default). A process or drawing board
-lock is stored and is removed when its drawing board or template is deleted, so a new
-resource with the same id starts unlocked. A page lock lasts until the page
-is closed. A resource is unlocked by default.
+An operator of a trusted federation peer can lock from their own dashboard only
+as far as this node's grants to that peer reach: the group-scoped peer grant
+`groups.resources.lock`, in every group the resource belongs to. Unrestricted
+trust holds it; it is never granted by default. A federated agent never toggles
+a lock on another node. Listing a group's resources there, with their locks,
+takes the separate peer grant `groups.resources.read` (also held by unrestricted
+trust, never by default). A process or drawing board lock is stored and is
+removed when its drawing board or template is deleted, so a new resource with
+the same id starts unlocked. A private page's lock ends when it is closed. A
+page shared in a group is saved with its lock, and keeps it while closed and
+when it is reopened. A resource is unlocked by default.
 
 What a lock does not cover:
 - It locks a page's tclaude-side state, not its content: an agent still
   serves the page from its own dev server or files, and a page still
   closes when its agent retires.
-- A linked peer's operator reaching this node's process editor through
-  peer view acts as an operator, not as an agent, so the lock does not
-  refuse that. A peer never toggles a lock.
+- A linked peer's operator reaching this node's process editor through peer view
+  acts as an operator, not as an agent, so the lock does not refuse that. That
+  is only so for process templates: a locked drawing board refuses a peer's
+  change too, at any trust level. A peer's operator toggles a lock only with the
+  grant above; a peer's agent never does.
 
 ## Sudo: time-bounded elevation
 
@@ -439,7 +489,7 @@ tclaude agent sudo request agent.stop groups.members.spawn \
   --duration 30m --reason "winding down the review team"
 tclaude agent sudo ls          # my active elevations
 tclaude agent sudo ls --all    # everyone's (human view)
-tclaude agent sudo revoke <id> # end one early (or --conv <agent>, or --all)
+tclaude agent sudo revoke <id> # operator only: end one early (or --conv <agent>, or --all)
 ```
 
 Every agent-originated request raises a human-approval popup — there is no
@@ -447,8 +497,10 @@ silent path. On approval, the slugs join the agent's effective set until the
 window expires or a human revokes early. Duration is capped at **1 hour**
 (default 5 minutes). The permanent-escalation slugs `permissions.grant` and
 `permissions.revoke` are blocklisted from sudo: the audit trail of a
-time-bounded grant is the whole point of the model, and a sudo that could
-mint durable grants would defeat it.
+time-bounded grant is the whole point of the model, and a sudo that could mint
+durable grants would defeat it. These are the defaults: `agent.sudo` in the
+config, also per agent, changes the cap, the default duration, the popup timeout
+and the blocklist. An empty blocklist lets sudo hand out `permissions.grant`.
 
 The request waits for the human's answer for up to `--wait` (default 10m,
 capped at 30m). The popup still auto-denies after the daemon's popup timeout
@@ -498,7 +550,8 @@ These count:
   grant. A rejected save changes nothing and gives both back, but a save that fails
   after writing some fields keeps its uses. Reads spend nothing, and neither does an
   agent also covered by `groups.admin` or, for most of these slugs, by owning the group.
-- `message.direct`, `human.notify`, `human.clipboard`.
+- `message.direct`, `human.notify`, `human.clipboard`, `agent.sandbox-impl`,
+  `dashboard.forms.capture` and `dashboard.forms.fill`.
 - `templates.manage`, `templates.instantiate`, `profiles.manage`, `roles.manage`,
   `prompts.manage`, `process.templates.manage`, `process.runs.start`,
   `process.runs.manage`, `process.advance`, `usage-rules.manage` and
@@ -507,7 +560,8 @@ These count:
 Everything else takes no limit, and the editor says why on the row:
 
 - slugs that only read, or are part of a spawn such as `groups.members.spawn.model`.
-- `groups.admin`, which covers many actions: limit the specific permission.
+- `groups.admin`, `resources.read` and `resources.write`, which cover many
+  actions: limit the specific permission.
 - schedules and triggers, which act later with no request to count.
 - slugs one task checks many times: drawing boards, dashboard marks, the proxies, sessions and
   routes.
@@ -542,29 +596,30 @@ says so, and you should decline it. Any other request body that is not text is
 left out of the card rather than shown as raw bytes.
 
 For exactly two slugs — `human.clipboard` and `human.notify` — the card also
-offers **"Always allow for this agent"**, which persists an allow keyed to
-the stable agent id (recorded as granted by `human:popup-always`). These are
-the two agent-to-human channels, where "this agent may always reach me" is a
-sensible durable decision; no other slug gets an always-allow shortcut. Gates
-that describe a scope dimension offer a scoped variant of the same card.
+offers **"Always allow for this agent"**, which persists an allow keyed to the
+stable agent id (recorded as granted by `human:popup-always`). These are the two
+agent-to-human channels, where "this agent may always reach me" is a sensible
+durable decision; no other slug gets an always-allow shortcut.
 
 ## The audit trail
 
-The daemon records a symbolic `audit_log` row for every daemon-proxied
-command, from both the CLI and the dashboard: **who** ran **what** against
-**which target**, when, and with what outcome. Rows are symbolic — actor,
-verb, target, group, a short bounded detail — never pane content, prompts,
-or subprocess output.
+The daemon records a symbolic `audit_log` row for the commands on its audit
+list, from both the CLI and the dashboard: **who** ran **what** against **which
+target**, when, and with what outcome. Not every command is on the list. Reads
+leave no row, allowed or refused, apart from those through the proxies below.
+Neither do some changes, such as saving templates and wheels. Rows are symbolic — actor, verb, target,
+group, a short bounded detail — never pane content, prompts, or subprocess
+output.
 
 ![An audit row recording a rejected spawn: actor, verb, target, detail, and outcome](assets/audit-denial.png)
 
 *An audit row recording a rejected spawn: actor, verb, target, detail, and outcome*
 
-Three properties make the trail defensible rather than decorative:
+Four properties make the trail defensible rather than decorative:
 
-- **Denials are recorded too.** A 403 or any other failure writes a row, so
-  the trail answers "who *tried* to do what", not only "what landed". An
-  agent probing for authority it doesn't have is visible.
+- **Denials are recorded too.** A listed command that is refused or fails writes
+  a row, so the trail answers "who *tried* to do what", not only "what landed".
+  A refused read does not.
 - **Scoped authorization is attributed.** When a command passed its gate on a
   scoped grant, the row records which scope matched. "Spawned into dev"
   reads very differently once you know the same agent is barred from prod.
@@ -575,6 +630,24 @@ Three properties make the trail defensible rather than decorative:
   redacts the spawn rows already stored the same way, though scraps of the old
   rows can stay in the database file's free pages. Rotate a token you believe
   was exposed.
+
+Besides starting, stopping and messaging agents, the trail records these:
+
+- **Rights:** grants, denials and their revocation, `peer-reach`, sudo, the
+  answers to access requests, the locks on resources, and what a linked machine
+  may do here: grants, trust, node profiles and groups, proposals, and the
+  members and invites of hubs and boards.
+- **What agents start with:** saving, importing and deleting sandbox profiles,
+  roles and spawn profiles, and which are the default.
+- **The operator's logins:** each call through the git, GitHub, GitLab, Linear,
+  AWB and HTTP proxies, harness logins that are copied or restored, the Claude
+  subscription, and model gateways.
+- **What runs programs:** process runs that are started, paused, decided,
+  amended or cancelled, plugins, jobs, scripts and updates on a node, its
+  service, creating and cleaning up worktrees, and terminals that are ended.
+
+A row's path keeps names and ids. Its query is never stored, and neither is an
+invite's token or its hash.
 
 Browse and filter the trail in the dashboard's **Diagnostics › Audit** view. Retention
 defaults to 30 days; set `audit.retention_days` in

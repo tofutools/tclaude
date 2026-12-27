@@ -179,8 +179,7 @@ clone, or reincarnation reproduces what the agent actually launched with.
 ## tclaude db
 
 Inspects tclaude's own SQLite database at `~/.tclaude/data/db.sqlite`. (A
-pre-split `~/.tclaude/db.sqlite` is auto-relocated into `data/`; the command's
-help text still prints the legacy path, but the `data/` path is the real one.)
+pre-split `~/.tclaude/db.sqlite` is moved into `data/` by itself.)
 
 ```bash
 tclaude db schema              # canonical CREATE statements

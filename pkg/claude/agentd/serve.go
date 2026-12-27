@@ -1428,7 +1428,14 @@ func isLoopbackHost(host string) bool {
 	return false
 }
 
+// buildMux is the Unix socket's surface with what every request passes: the
+// idempotency keys, the log and the audit trail.
 func buildMux() http.Handler {
+	return idempotencyRequests(logRequest(auditRequests(countSudoUses(dispatchHTTPProxyGateway(newV1Mux())))))
+}
+
+// newV1Mux holds the /v1 routes alone, so a test can list them.
+func newV1Mux() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/v1/info", handleInfo)
 	mux.HandleFunc("/v1/dashboard/open", handleDashboardOpen)
@@ -1820,7 +1827,7 @@ func buildMux() http.Handler {
 	mux.HandleFunc("POST /v1/process/report", handleProcessReport)
 	mux.HandleFunc("POST /v1/process/runs/{id}/rescope", handleProcessRunRescope)
 	mux.HandleFunc("GET /v1/process/context", handleProcessContext)
-	return idempotencyRequests(logRequest(auditRequests(countSudoUses(dispatchHTTPProxyGateway(mux)))))
+	return mux
 }
 
 func logRequest(h http.Handler) http.Handler {

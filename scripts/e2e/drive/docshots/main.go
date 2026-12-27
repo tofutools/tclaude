@@ -548,7 +548,11 @@ func runStep(p *rod.Page, st Step) error {
 		if err := poll(p, st.Open, ""); err != nil {
 			return err
 		}
-		_, err := p.Eval(`(s) => document.querySelectorAll(s).forEach(d => { d.open = true; })`, st.Open)
+		_, err := p.Eval(`(s) => document.querySelectorAll(s).forEach(d => {
+		  if (d instanceof HTMLDetailsElement) { d.open = true; return; }
+		  const fold = d.querySelector('[aria-expanded]');
+		  if (fold.getAttribute('aria-expanded') === 'false') fold.click();
+		})`, st.Open)
 		return err
 	case st.Eval != "":
 		// The page loads its modules from /static/v-<hash>/. The plain

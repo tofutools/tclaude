@@ -4,12 +4,13 @@ tclaude runs just as well on a headless box (a VM, a home server, a cloud
 instance) as on a laptop. The difference is only in who keeps it running and
 how you reach it.
 
-**tclaude does not install a login service for you.** There is no
-`tclaude setup --install-service`. How `agentd` starts is your call: a systemd
-user unit, a system unit under a dedicated account, a launchd agent, a unit
-your config management templates, or `tclaude agentd serve` in a `tmux` or
-`screen` window you leave behind. The pages here show the common shapes so the
-choice is easy:
+**tclaude can write the login service for you.** `tclaude service install`, or
+**Config › Installation › Start automatically** in the dashboard, writes a
+systemd user unit (Linux) or a LaunchAgent (macOS) and enables it for your next
+login. You can also start `agentd` your own way: a system unit under a dedicated
+account, a unit your config management templates, or `tclaude agentd serve` in a
+`tmux` or `screen` window you leave behind. The pages here show the common
+shapes so the choice is easy:
 
 - [systemd](systemd.md): Linux user or system units, including cgroup
   delegation for per-agent resource limits.

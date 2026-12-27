@@ -47,11 +47,10 @@ itself. A later tutorial covers worktrees.
 Leave the rest at its defaults: your default harness and model. To use
 another harness, pick it under **Harness**. Click **Spawn**.
 
-**Auto focus** is on by default, so the agent's terminal opens in the
-**Terminals** tab. The first time a harness runs in a directory, it asks
-whether you trust it. Answer in that terminal. Until you do, the agent waits
-in the **Pending spawns** list in **Groups**; its **focus** button opens the
-same terminal.
+**Auto focus** is on by default, so the agent's terminal opens in the **Collab**
+tab. The first time a harness runs in a directory, it asks whether you trust it.
+Answer in that terminal. Until you do, the agent waits in the **Pending spawns**
+list in **Groups**; its **focus** button opens the same terminal.
 
 !!! info "Go deeper"
     [Dashboard → The spawn dialog](../dashboard-groups.md#the-spawn-dialog) lists
@@ -82,9 +81,8 @@ Read the row from left to right:
 ## 4. Open its terminal
 
 Click the row's **focus** button (the eye). It takes you to `alice`'s live
-terminal in **Terminals**. This is the real session, not a copy: the agent's
-answer is there, and what you type reaches the agent. Ask a follow-up
-question.
+terminal in **Collab**. This is the real session, not a copy: the agent's answer
+is there, and what you type reaches the agent. Ask a follow-up question.
 
 Use focus whenever you want to see an agent or answer it. Ctrl-click (⌘-click on a Mac)
 opens the terminal without leaving **Groups**. Focus and **✉ Message**,

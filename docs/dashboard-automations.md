@@ -10,8 +10,8 @@ Subtabs are **All** (the default), **Exports**, **Cron jobs**, **Standing
 orders**, **Triggers**, **🎡 Wheels** and **Processes**.
 
 Lists have a filter bar, sortable columns and page sizes from 25 to 200. Use **+
-new cron job** and **+ new standing order** to add one. A badge on the tab counts
-active exports.
+new cron job**, **+ new standing order** and **🎡 new wheel** to add one, and **+
+new trigger** under Triggers. A badge on the tab counts active exports.
 
 ### Exports
 
@@ -54,20 +54,25 @@ action can also draw its text from a [wheel](#wheels) (**🎡 From wheel**); its
 body template is then an optional prefix, and the firing history shows the
 message drawn.
 
-A worker launches from its spawn profile, then the group's default profile,
-then the global default profile, as a direct spawn naming that profile would.
-That covers its roles, role label, description, saved prompts and startup
-context, and the ownership and permission overrides it is born with. A rule
-owned by an agent confers only what that agent may grant: a default profile's
-grant or ownership the owner lacks the authority for is skipped, and the
-firing's detail says so, while the same on the worker's own profile refuses
-the firing (`permission_denied`).
-If any of those profiles is disabled, or is operator-only and an agent owns
-the job or rule, the run is refused: it shows as failed in the job's recent
-runs or the trigger's firing history (`profile_disabled` or
-`profile_operator_only`, with the profile's name). The first refusal also
-sends a notice to the owning agent and to your Messages tab. Later identical
-refusals are only recorded, until a run spawns again or the daemon restarts.
+A worker launches from its spawn profile, then the group's default profile, then
+the global default profile, as a direct spawn naming that profile would. That
+covers its roles, role label, description, saved prompts and startup context,
+and the ownership and permission overrides it is born with. A rule owned by an
+agent confers only what that agent may grant: a default profile's grant or
+ownership the owner lacks the authority for is skipped, and the firing's detail
+says so, while the same on the worker's own profile refuses the firing
+(`permission_denied`). If any of those profiles is disabled, or is operator-only
+and an agent owns the job or rule, the run is refused: it shows as failed in the
+job's recent runs or the trigger's firing history (`profile_disabled` or
+`profile_operator_only`, with the profile's name). The first refusal of each
+reason that doesn't pass by itself also sends a notice to the owning agent and
+to your Messages tab. Later identical refusals are only recorded, until a run spawns again or the daemon restarts.
+
+A job or rule of an agent starts workers only where that agent can write itself,
+in a group it may spawn into, and with a sandbox no wider than its own. This is
+checked when it is saved and again at each start. An agent that could start
+nothing is refused with the reason; you can save anything, and get a warning. See
+[Spawning on a schedule](teams-at-scale.md#spawning-on-a-schedule).
 
 ### Wheels
 

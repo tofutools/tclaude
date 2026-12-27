@@ -75,6 +75,9 @@ func hubOperatorRoute(operation string) http.HandlerFunc {
 				payload[key] = value
 			}
 		}
+		if instance, ok := payload["instance"].(string); ok {
+			setAuditDetail(r, "instance="+auditClip(instance, 120))
+		}
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
 			if stream := r.URL.Query().Get("stream"); stream != "" {
 				payload["stream"] = stream

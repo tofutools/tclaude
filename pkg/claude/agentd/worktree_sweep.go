@@ -753,6 +753,8 @@ func handleDashboardWorktreeCleanup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	setAuditDetail(r, fmt.Sprintf("%d worktrees, delete branches: %t", len(body.Paths), body.DeleteBranches))
+
 	// Re-read Git's registered worktree set at the destructive boundary.
 	// This is the authoritative fallback when a selected worktree directory
 	// has disappeared since discovery: inspecting that path necessarily says

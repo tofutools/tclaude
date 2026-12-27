@@ -442,6 +442,7 @@ func handleFederationPeerGrants(w http.ResponseWriter, r *http.Request) {
 		}
 		scope = db.FederationGroupScope(gid)
 	}
+	setAuditDetail(r, strings.TrimSpace(p.InstanceID+" "+in.Slug+" "+scope)) // for a refusal; the label below has it otherwise
 	warnings := []string{}
 	if r.Method == http.MethodPost && scope == "" && !instanceSlug && (in.Slug != PermModelsProxy && in.Slug != PermModelsProxyLeased) {
 		warnings = append(warnings, "WARNING: unscoped peer grant covers every active group, including future groups")
@@ -545,6 +546,7 @@ func handleFederationPeerGrants(w http.ResponseWriter, r *http.Request) {
 		label += " until " + in.ExpiresAt.UTC().Format(time.RFC3339)
 	}
 	setAuditTargetLabel(r, label)
+	setAuditDetail(r, "")
 	broadcastFederationCatalogs()
 	scheduleGrantExpiryBroadcast()
 	out := map[string]any{"ok": true, "warnings": warnings}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -108,6 +109,8 @@ func TestSnapshotSpawnFlow(t *testing.T) {
 	// The from-snapshot link is in the audit log.
 	entries, err := db.ListAuditLog(db.AuditLogFilter{Verb: "snapshot.spawn"})
 	require.NoError(t, err)
+	// The refused tries above are in it as well.
+	entries = slices.DeleteFunc(entries, func(e db.AuditLogEntry) bool { return e.Status != http.StatusOK })
 	require.Len(t, entries, 2)
 	for _, e := range entries {
 		assert.Equal(t, "from_snapshot known-good", e.Detail)

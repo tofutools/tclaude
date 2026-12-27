@@ -212,6 +212,7 @@ func serveNodeUpdateSettings(w http.ResponseWriter, r *http.Request, actor, acce
 			if refusal.errs != nil {
 				body["errors"] = refusal.errs
 			}
+			auditRowWritten(r)
 			recordFederationAudit("federation.node.update.settings", actor, "", "", "refused: "+refusal.msg, refusal.status)
 			writeJSON(w, refusal.status, body)
 			return
@@ -220,6 +221,7 @@ func serveNodeUpdateSettings(w http.ResponseWriter, r *http.Request, actor, acce
 			writeError(w, 500, "config_write_failed", err.Error())
 			return
 		}
+		auditRowWritten(r)
 		recordFederationAudit("federation.node.update.settings", actor, "", "", changedSelfUpdateFields(previous, next), 200)
 	}
 	probe := r.URL.Query().Get("install_dir")

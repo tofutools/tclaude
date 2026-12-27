@@ -249,6 +249,7 @@ func handleProcessRunAmend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if request.DryRun {
+		auditNothingDone(r)
 		writeProcessJSON(w, http.StatusOK, map[string]any{"summary": summary, "direct": direct})
 		return
 	}

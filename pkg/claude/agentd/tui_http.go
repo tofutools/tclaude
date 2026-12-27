@@ -17,6 +17,20 @@ import (
 // keeps an accidental dashboard bind from turning every agent-only endpoint
 // into a remotely reachable control plane.
 func buildTUIHTTPHandler() http.Handler {
+	// Preserve the same mutation idempotency, request logging, and audit path
+	// the Unix-socket /v1 mux applies. The prefix has already been stripped,
+	// so audit sees the canonical /v1 operation.
+	api := idempotencyRequests(logRequest(auditRequests(newTUIMux())))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !authenticateTUIHTTPRequest(w, r) {
+			return
+		}
+		api.ServeHTTP(w, asDashboardHumanPeer(r))
+	})
+}
+
+// newTUIMux holds the console's routes.
+func newTUIMux() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/peers", handlePeers)
 	mux.HandleFunc("GET /v1/groups", handleGroups)
@@ -30,17 +44,7 @@ func buildTUIHTTPHandler() http.Handler {
 	mux.HandleFunc("POST /v1/agent/{selector}/stop", handleAgentByConv)
 	mux.HandleFunc("POST /v1/agent/{selector}/retire", handleAgentByConv)
 	mux.HandleFunc("POST /v1/agent/{selector}/resume", handleAgentByConv)
-
-	// Preserve the same mutation idempotency, request logging, and audit path
-	// the Unix-socket /v1 mux applies. The prefix has already been stripped,
-	// so audit sees the canonical /v1 operation.
-	api := idempotencyRequests(logRequest(auditRequests(mux)))
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !authenticateTUIHTTPRequest(w, r) {
-			return
-		}
-		api.ServeHTTP(w, asDashboardHumanPeer(r))
-	})
+	return mux
 }
 
 // handleTUIAttachWS streams the selected agent's real tmux pane to a

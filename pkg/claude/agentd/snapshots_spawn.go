@@ -144,6 +144,7 @@ func handleSnapshotSpawn(w http.ResponseWriter, r *http.Request) {
 			res.Warnings = spawned.Warnings
 		}
 	}
+	auditRowWritten(r) // recordSnapshotSpawn wrote one for each agent
 	writeJSON(w, 200, res)
 }
 

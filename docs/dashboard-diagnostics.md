@@ -36,8 +36,10 @@ still refer to retired or deleted agents: copy
 database with those of a new one, and names what is missing or extra. It reads the names
 only, never what is stored, and repairs nothing.
 
+Under Tools, a line says whether tclaude's tmux [control
+mode](sessions.md#control-mode) is connected, off, or cannot connect, and why.
 The view never changes the host by itself. Results are cached for a minute;
-**Re-check** refreshes them.
+opening Doctor or **Re-check** refreshes them.
 
 ## Audit
 

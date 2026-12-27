@@ -179,6 +179,7 @@ func serveHarnessOperations(w http.ResponseWriter, r *http.Request, actor string
 			writeError(w, status, code, err.Error())
 			return
 		}
+		auditRowWritten(r)
 		recordFederationAudit("federation.harness.manage", actor, "", "", req.Action+" harness="+req.Harness+" job="+job.ID+" accepted", 202)
 		writeJSON(w, 202, job)
 		return

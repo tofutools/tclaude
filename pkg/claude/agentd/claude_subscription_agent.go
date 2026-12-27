@@ -26,10 +26,10 @@ func dashboardAgentClaudeSubscription(w http.ResponseWriter, r *http.Request, se
 		writeError(w, 404, "not_found", "no such agent")
 		return
 	}
-	switchAgentToOwnLogin(w, res.AgentID, "")
+	switchAgentToOwnLogin(w, r, res.AgentID, "")
 }
 
-func switchAgentToOwnLogin(w http.ResponseWriter, agentID, by string) {
+func switchAgentToOwnLogin(w http.ResponseWriter, r *http.Request, agentID, by string) {
 	marker, err := db.GetAgentClaudeSubscription(agentID)
 	if err != nil {
 		writeError(w, 503, "unavailable", "could not read the agent's Claude subscription marker")
@@ -44,6 +44,7 @@ func switchAgentToOwnLogin(w http.ResponseWriter, agentID, by string) {
 		return
 	}
 	dropClaudeSubscription(agentID)
+	auditRowWritten(r)
 	recordFederationAudit("federation.claude_subscription.switch_local", marker.Peer, "", "", "agent="+agentID+" by="+firstNonEmpty(by, "operator"), 200)
 	writeJSON(w, 200, map[string]any{"agent_id": agentID, "switched": true})
 }
@@ -86,7 +87,7 @@ func servePeerAgentClaudeSubscription(w http.ResponseWriter, r *http.Request, v 
 			writeError(w, 403, "permission", "only the subscription's owner, or an unrestricted peer, may switch this agent's login")
 			return
 		}
-		switchAgentToOwnLogin(w, target.AgentID, v.peer.InstanceID)
+		switchAgentToOwnLogin(w, r, target.AgentID, v.peer.InstanceID)
 		return
 	}
 	if marker == nil {
@@ -112,4 +113,3 @@ func servePeerAgentClaudeSubscription(w http.ResponseWriter, r *http.Request, v 
 	recordFederationAudit("federation.claude_subscription.resend", v.peer.InstanceID, target.CurrentConvID, v.groupName, "agent="+target.AgentID, 200)
 	writeJSON(w, 200, map[string]any{"agent_id": target.AgentID, "held": true})
 }
-

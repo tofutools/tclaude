@@ -508,6 +508,7 @@ func handleModelProxyControl(w http.ResponseWriter, r *http.Request) {
 		modelError(w, 400, err.Error())
 		return
 	}
+	setAuditDetail(r, fmt.Sprintf("gateway=%s peer=%s disabled=%t", in.Name, in.Peer, in.Disabled))
 	writeJSON(w, 200, map[string]any{"name": in.Name, "peer": in.Peer, "disabled": in.Disabled})
 }
 
