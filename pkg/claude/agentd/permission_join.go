@@ -31,9 +31,9 @@ func sayJoin(g *db.AgentGroup, grants []conferredGrant) string {
 
 // mayJoin lets an agent put itself into g when it has already what g gives its members, or the
 // operator approves. Whoever else may add members decides who is one: what members have was
-// decided with the group's grants.
+// decided with the group's grants. A linked node acts under its own grants, not as the agent.
 func mayJoin(w http.ResponseWriter, r *http.Request, caller, convID string, g *db.AgentGroup) bool {
-	if caller == "" || !targetIsCaller(caller, &resolvedTarget{Key: convID, AgentID: peerAgentID(convID)}) {
+	if caller == "" || peerActionFromRequest(r) != nil || peerGrantFromRequest(r) != nil || !targetIsCaller(caller, &resolvedTarget{Key: convID, AgentID: peerAgentID(convID)}) {
 		return true
 	}
 	member, err := db.FindMemberInGroup(g.ID, convID)
@@ -95,6 +95,7 @@ type clonedRights struct {
 	who   string
 	perms []db.AgentPermission
 	owns  []*db.AgentGroup
+	joins []string // the groups that it is a member of, for the popup
 }
 
 func (c clonedRights) grants() []conferredGrant {
@@ -130,6 +131,9 @@ func (c clonedRights) String() string {
 	}
 	for _, g := range c.owns {
 		says += "\n  - owner of the group " + g.Name + ", for good"
+	}
+	if len(c.joins) > 0 {
+		says += "\n  - member of " + strings.Join(c.joins, ", ") + ", with what members have there"
 	}
 	return says
 }

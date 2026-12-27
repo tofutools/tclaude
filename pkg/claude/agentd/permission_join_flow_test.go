@@ -128,6 +128,7 @@ func TestHandOut_CloneOfAnotherAgent(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, "a refused clone uses up no slot: %s", rec.Body.String())
 	require.Len(t, *shown, 1)
 	assert.Contains(t, (*shown)[0].Body, "A clone of agent ")
+	assert.Contains(t, (*shown)[0].Body, "- member of alpha, with what members have there")
 	assert.Contains(t, (*shown)[0].Body, "- "+agentd.PermHumanNotify)
 	var out struct {
 		NewConv string `json:"new_conv"`

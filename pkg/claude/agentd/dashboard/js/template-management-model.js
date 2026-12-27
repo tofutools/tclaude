@@ -184,7 +184,12 @@ export function templateAgentRights(agent, adopted = null, roles = []) {
     for (const grant of roles.find((role) => role.name === ref)?.permissions || [])
       all[grant.slug || grant] = grant.scope ? { effect: 'grant', scope: grant.scope } : 'grant';
   }
-  Object.assign(all, adopted?.permission_overrides, agent.effective_permission_overrides);
+  // A linked node from before the daemon said it: what the template itself has.
+  const own = agent.effective_permission_overrides || {
+    ...agent.profile_inline?.permission_overrides,
+    ...Object.fromEntries((agent.permissions || []).map((grant) => [grant.slug || grant, grant.scope ? { effect: 'grant', scope: grant.scope } : 'grant'])),
+  };
+  Object.assign(all, adopted?.permission_overrides, own);
   const gets = [], mayNot = [];
   for (const slug of Object.keys(all).sort()) {
     const { effect, scope } = typeof all[slug] === 'string' ? { effect: all[slug] } : all[slug];

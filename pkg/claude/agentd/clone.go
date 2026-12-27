@@ -2120,6 +2120,12 @@ func (co *cloneOrchestration) checkRights(w http.ResponseWriter) bool {
 	if targetIsCaller(caller, &resolvedTarget{Key: co.target, AgentID: peerAgentID(co.target)}) {
 		return co.extraGroup == nil || mayJoin(w, co.r, caller, co.target, co.extraGroup)
 	}
+	for _, g := range co.oldGroups {
+		rights.joins = append(rights.joins, g.Name)
+	}
+	if g := co.extraGroup; g != nil && !slices.Contains(rights.joins, g.Name) {
+		rights.joins = append(rights.joins, g.Name)
+	}
 	refusal := rights.check(caller)
 	return refusal == nil || askToHandOut(w, co.r, caller, PermPermissionsGrant,
 		&spawnFailure{http.StatusForbidden, "scope_not_attenuated", refusal.Error()}, rights.String())
