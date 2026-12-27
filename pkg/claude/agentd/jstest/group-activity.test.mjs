@@ -150,6 +150,19 @@ test('activity bot models preserve emoji tags, sprite poses and wizard vocabular
   assert.equal(wizardSprite.title, '1 hero awaiting a decree');
 });
 
+test('the still style is the regular default, and marks the working bot with a dot', () => {
+  const summary = activitySummary([on('working'), on('idle'), on('awaiting_input'), on('error')]);
+  const [regular, slop, wizard] = activityModeViews(summary, {});
+  assert.deepEqual([regular, slop, wizard].map((mode) => mode.style), ['still', 'sprites', 'emoji']);
+  const bot = Object.fromEntries(regular.bots.map((one) => [one.variant, one]));
+  assert.equal(bot.working.className, 'actbot actbot-still actbot-working');
+  assert.deepEqual(['working', 'idle', 'asking', 'error'].map((variant) => bot[variant].tag), ['●', '', '❓', '💥']);
+  assert.equal(bot.working.title, '1 working', 'the state is in words, not in the colour alone');
+  assert.equal(activityBotView('working', 1, 'emoji').tag, '', 'one that dances needs no dot');
+  const glyph = activityBotView('working', 1, 'still', true);
+  assert.deepEqual([glyph.face, glyph.tag, glyph.className], ['🧙', '', 'actbot actbot-still actbot-working']);
+});
+
 test('activity mode models omit disabled modes and never carry status detail strings', () => {
   const summary = activitySummary([on('working', '<img src=x onerror=alert(1)>')]);
   const regular = activityModeViews(summary, { regular: 'emoji', slop: 'off', wizard: 'off' });

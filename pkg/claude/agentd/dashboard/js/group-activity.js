@@ -87,13 +87,15 @@ export function themedSummaryText(summary, theme) {
 
 // Corner glyph layered over the 🤖 face for the variants whose animation
 // alone wouldn't read at a glance. working/idle differ by motion (dance
-// vs still) and carry no tag, keeping the common cases clean.
+// vs still) and carry no tag, keeping the common cases clean. In the still
+// style the working one has the dot of a member's row.
 const VARIANT_TAG = {
   asking: '❓',
   error: '💥',
   crashed: '💀',
   offline: '💤',
 };
+const STILL_TAG = { ...VARIANT_TAG, working: '●' };
 
 // memberVariant classifies a single snapshot member into one VARIANT_ORDER
 // key. Offline-first: a dead process's frozen state.status would mislabel
@@ -210,6 +212,7 @@ const WIZ_SPRITE_ANIM = {
 // strings never enter the model.
 export function activityBotView(variant, count, style, wizard = false) {
   const sprite = style === 'sprites';
+  const still = style === 'still';
   const theme = wizard ? 'wizard' : undefined;
   const animation = sprite
     ? (wizard ? WIZ_SPRITE_ANIM : SPRITE_ANIM)[variant] || (wizard ? 'wiz-static' : 'static')
@@ -219,10 +222,10 @@ export function activityBotView(variant, count, style, wizard = false) {
     variant,
     count,
     title: variantLabel(variant, count, theme),
-    className: `actbot${sprite ? ' actbot-sprite' : ''}${sprite && wizard ? ' actbot-wiz' : ''} actbot-${variant}`,
+    className: `actbot${sprite ? ' actbot-sprite' : ''}${sprite && wizard ? ' actbot-wiz' : ''}${still ? ' actbot-still' : ''} actbot-${variant}`,
     faceClassName: sprite ? `actbot-spr spr-${animation}` : 'actbot-face',
     face: sprite ? '' : wizard ? (WIZARD_FACE[variant] || '🧙') : '🤖',
-    tag: !sprite && !wizard ? (VARIANT_TAG[variant] || '') : '',
+    tag: !sprite && !wizard ? ((still ? STILL_TAG : VARIANT_TAG)[variant] || '') : '',
   };
 }
 
@@ -232,7 +235,7 @@ export function activityBotView(variant, count, style, wizard = false) {
 export function activityModeViews(summary, configured = {}) {
   if (!summary?.present?.length) return [];
   const specs = [
-    { key: 'regular', className: 'ga-regular', style: configured.regular || 'emoji', wizard: false },
+    { key: 'regular', className: 'ga-regular', style: configured.regular || 'still', wizard: false },
     { key: 'slop', className: 'ga-slop', style: configured.slop || 'sprites', wizard: false },
     { key: 'wizard', className: 'ga-wizard', style: configured.wizard || 'emoji', wizard: true },
   ];

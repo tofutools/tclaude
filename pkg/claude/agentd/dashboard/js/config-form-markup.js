@@ -680,17 +680,19 @@ export function ConfigFormMarkup({ lists = {}, onListChange = () => {}, onFormEv
       <${Group} title="Activity bots">
         <${Setting} title="Regular mode" forId="cfg-dashboard-activity-bots-regular" k="dashboard.activity_bots.regular"
           summary="Robot icons in each group header and the top bar, one per status present."
-          more=${html`Each group header (and the top bar) shows a little row of robot icons — one per <em>status</em> present among its members, deduped: a bot <strong>dancing</strong> when an agent is working, standing still when idle, raising a ❓ when one awaits input, and so on. A <em>folded</em> group rolls up every agent hidden in its nested groups; unfold it and those bots move down to the visible child headers. <strong>Emoji bots</strong> are lightweight emoji+CSS; <strong>Pixel sprites</strong> are animated pixel-art robots; <strong>Off</strong> hides them. This is the plain dashboard's style (default <em>Emoji bots</em>).`}>
+          more=${html`Each group header (and the top bar) shows a little row of robot icons — one per <em>status</em> present among its members, deduped: one with a <strong>green dot</strong> when an agent is working, a plain one when idle, one with a ❓ when an agent awaits input, and so on. A <em>folded</em> group rolls up every agent hidden in its nested groups; unfold it and those bots move down to the visible child headers. <strong>Still bots</strong> never move, which costs the browser nothing; <strong>Dancing bots</strong> are the same, but dance while an agent works; <strong>Pixel sprites</strong> are animated pixel-art robots; <strong>Off</strong> hides them. This is the plain dashboard's style (default <em>Still bots</em>).`}>
           <${ConfigSelect} id="cfg-dashboard-activity-bots-regular" aria-label="Activity bot style in regular mode">
-            <option value="emoji">Emoji bots</option>
+            <option value="still">Still bots</option>
+            <option value="emoji">Dancing bots</option>
             <option value="sprites">Pixel sprites</option>
             <option value="off">Off</option>
           </${ConfigSelect}>
         </${Setting}>
         <${Setting} title="Wizard mode 🧙" forId="cfg-dashboard-activity-bots-wizard" k="dashboard.activity_bots.wizard"
           summary="The same indicator while the 🧙 wizard skin is on."
-          more=${html`The same indicator's style when the dashboard's <strong>wizard</strong> mode (the 🧙 in the header) is on — chosen independently of the other modes. Default <em>Wizard glyphs</em> (the fantasy 🧙🕯️📜💥 row). Switch to <em>Pixel sprites</em> to swap in the animated <strong>wizard</strong> spellcasters (casting when working, pondering when awaiting, a backfiring spell on error, an impatient staff-tap when idle) instead, or turn them <em>Off</em>. (Reduced-motion browsers get the bots <em>without</em> animation either way.)`}>
+          more=${html`The same indicator's style when the dashboard's <strong>wizard</strong> mode (the 🧙 in the header) is on — chosen independently of the other modes. Default <em>Wizard glyphs</em> (the fantasy 🧙🕯️📜💥 row); <em>Still glyphs</em> are the same without movement. Switch to <em>Pixel sprites</em> to swap in the animated <strong>wizard</strong> spellcasters (casting when working, pondering when awaiting, a backfiring spell on error, an impatient staff-tap when idle) instead, or turn them <em>Off</em>. (Reduced-motion browsers get the bots <em>without</em> animation either way.)`}>
           <${ConfigSelect} id="cfg-dashboard-activity-bots-wizard" aria-label="Activity bot style in wizard mode">
+            <option value="still">Still glyphs</option>
             <option value="emoji">Wizard glyphs</option>
             <option value="sprites">Pixel sprites</option>
             <option value="off">Off</option>
@@ -698,9 +700,10 @@ export function ConfigFormMarkup({ lists = {}, onListChange = () => {}, onFormEv
         </${Setting}>
         <${Setting} title="Slop mode 🎰" forId="cfg-dashboard-activity-bots-slop" k="dashboard.activity_bots.slop"
           summary="The same indicator while the 🎰 casino skin is on."
-          more=${html`The group-header activity bots' style when the dashboard's casino <strong>slop</strong> mode (the 🎰 in the header) is on — chosen independently of regular mode, the way slop already swaps the state pill for a slot machine. Default <em>Pixel sprites</em> (the full dancing robots), but you can keep the emoji bots, or turn them off. (Reduced-motion browsers get the bots <em>without</em> animation either way.)`}>
+          more=${html`The group-header activity bots' style when the dashboard's casino <strong>slop</strong> mode (the 🎰 in the header) is on — chosen independently of regular mode, the way slop already swaps the state pill for a slot machine. Default <em>Pixel sprites</em> (the full dancing robots), but you can have the still or the dancing bots of regular mode, or turn them off. (Reduced-motion browsers get the bots <em>without</em> animation either way.)`}>
           <${ConfigSelect} id="cfg-dashboard-activity-bots-slop" aria-label="Activity bot style in slop mode">
-            <option value="emoji">Emoji bots</option>
+            <option value="still">Still bots</option>
+            <option value="emoji">Dancing bots</option>
             <option value="sprites">Pixel sprites</option>
             <option value="off">Off</option>
           </${ConfigSelect}>

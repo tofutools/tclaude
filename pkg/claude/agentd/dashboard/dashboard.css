@@ -3045,6 +3045,10 @@ body.wizard .ga-wizard { display: inline-flex; }
   text-shadow: 0 0 1px #000;
 }
 .actbot-count { bottom: -3px; right: -5px; }
+/* The still style: nothing of a bot moves, in any look. The working one has the green dot of a
+   member's row (.status-dot-online). */
+.actbot-still, .actbot-still > * { animation: none !important; }
+.actbot-still.actbot-working .actbot-tag { top: -0.42em; right: -0.2em; color: #3fb950; font-size: 1.05em; }
 
 /* Per-variant motion. working DANCES, idle stands still, asking head-TILTS under a bobbing ❓, error SHAKES, crashed lies
    toppled + greyed, offline dims to a sleeping 💤. */

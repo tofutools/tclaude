@@ -7,12 +7,14 @@ import (
 )
 
 // Activity-bot style values — the per-mode choices in ActivityBotsConfig.
-// "emoji" is the lightweight emoji/glyph+CSS bot row (fantasy glyphs in wizard
-// mode); "sprites" is the pixel-art animation (robots in slop mode,
+// "still" is a row of robots that never move, with a green dot on the working
+// one; "emoji" is the same row dancing (both fantasy glyphs in wizard mode);
+// "sprites" is the pixel-art animation (robots in slop mode,
 // spellcasters in wizard mode); "off" hides the indicator. An empty / unknown
 // value falls back to the per-mode default (see ActivityBotsRegular /
 // ActivityBotsSlop / ActivityBotsWizard).
 const (
+	ActivityBotsStill   = "still"
 	ActivityBotsEmoji   = "emoji"
 	ActivityBotsSprites = "sprites"
 	ActivityBotsOff     = "off"
@@ -88,7 +90,7 @@ type DashboardConfig struct {
 	// group <summary> header (visible even when the group is folded) and in
 	// the top bar, summarising member status at a glance. The style is
 	// chosen INDEPENDENTLY for the plain dashboard and for slop mode — see
-	// ActivityBotsConfig. Absent → defaults (emoji in regular, sprites in
+	// ActivityBotsConfig. Absent → defaults (still in regular, sprites in
 	// slop).
 	ActivityBots *ActivityBotsConfig `json:"activity_bots,omitempty"`
 	// AlwaysShowPluginsTab forces the dashboard's Plugins tab to stay
@@ -256,15 +258,15 @@ type DashboardConfig struct {
 }
 
 // ActivityBotsConfig picks the activity-bot visual independently per mode,
-// so the lightweight emoji bots can ride the plain dashboard while the full
+// so the still bots can ride the plain dashboard while the full
 // pixel-art robots come out for slop ("casino") mode — the defaults — or
 // any other mix, or off entirely. Wizard mode defaults to its own fantasy
 // glyphs and can opt into the wizard sprite sheets. Each field is one of
-// ActivityBots{Emoji,Sprites,Off}; empty / unknown falls back to that
+// ActivityBots{Still,Emoji,Sprites,Off}; empty / unknown falls back to that
 // mode's default. prefers-reduced-motion already drops just the animation
 // (keeping the bots); these are the change-the-style / turn-it-off knobs.
 type ActivityBotsConfig struct {
-	Regular string `json:"regular,omitempty"` // plain dashboard; default emoji
+	Regular string `json:"regular,omitempty"` // plain dashboard; default still
 	Slop    string `json:"slop,omitempty"`    // slop mode; default sprites (robots)
 	Wizard  string `json:"wizard,omitempty"`  // wizard mode; default emoji (glyphs); "sprites" = wizards
 }
@@ -501,7 +503,7 @@ func (c *Config) HidePullLever() bool {
 // hand-edited garbage value).
 func normalizeActivityBotsStyle(s string) string {
 	switch s {
-	case ActivityBotsEmoji, ActivityBotsSprites, ActivityBotsOff:
+	case ActivityBotsStill, ActivityBotsEmoji, ActivityBotsSprites, ActivityBotsOff:
 		return s
 	default:
 		return ""
@@ -510,14 +512,14 @@ func normalizeActivityBotsStyle(s string) string {
 
 // ActivityBotsRegular reports the activity-bot style for the plain
 // (non-slop) dashboard — config dashboard.activity_bots.regular. Default
-// "emoji" (absent block/key or an unknown value). Nil-safe on the receiver.
+// "still" (absent block/key or an unknown value). Nil-safe on the receiver.
 func (c *Config) ActivityBotsRegular() string {
 	if c != nil && c.Dashboard != nil && c.Dashboard.ActivityBots != nil {
 		if s := normalizeActivityBotsStyle(c.Dashboard.ActivityBots.Regular); s != "" {
 			return s
 		}
 	}
-	return ActivityBotsEmoji
+	return ActivityBotsStill
 }
 
 // ActivityBotsSlop reports the activity-bot style for slop ("casino") mode

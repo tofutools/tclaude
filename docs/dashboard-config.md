@@ -51,7 +51,7 @@ settings with no key link to the peer's own page instead.
 
 | Group | Label | Key | Default |
 |---|---|---|---|
-| Activity bots | Regular mode, Wizard mode 🧙, Slop mode 🎰 | `dashboard.activity_bots.*` | emoji; emoji; sprites |
+| Activity bots | Regular mode, Wizard mode 🧙, Slop mode 🎰 | `dashboard.activity_bots.*` | `still`; `emoji`; `sprites`; also `off` |
 | Tabs | Plugins tab | `dashboard.always_show_plugins_tab` | off |
 | Tabs | Vegas music in regular mode | `slop.vegas_in_regular_mode` | off |
 | Header & rows | Horizontal scroll | `dashboard.hscroll_follow` | on |
@@ -69,7 +69,13 @@ settings with no key link to the peer's own page instead.
 | Header & rows | Side panel at the edge › Advanced | `dashboard.side_panel_edge_zone_px`, `_retract_ms`, `_predict_min_speed`, `_predict_speed_distance_px`, `_predict_min_speed_floor`, `_predict_min_readings`, `_min_travel_px`, `_brake_percent`, `_peek_min_px` | 32 px, 500 ms, 1200 px/s, 600 px, 600 px/s, 4, 80 px, 70 %, 48 px; out-of-range values are clamped |
 | Slop mode 🎰 | Hide the pull lever | `slop.hide_pull_lever` | off |
 
-Idle and offline activity bots stand still. The others move 30 times a second; the pixel sprites
+The activity bots have four styles. **Still bots** (`still`) never move; a green dot marks the
+working one. **Dancing bots** (`emoji`) dance while an agent works. **Pixel sprites** (`sprites`)
+are animated pictures, and **Off** (`off`) hides them. In wizard mode the first two are the glyphs
+of that look, one for each state, without the dot. Once you have saved another style than the
+default, your choice stays in the config, also when you go back to the default.
+
+Dancing bots that are idle or offline stand still. The others move 30 times a second; the pixel sprites
 and small signs that never stand still, such as the pulse of a working terminal's tab, ten times.
 While the page is hidden nothing of this moves, nor with your system set to reduced motion. That
 keeps the browser's graphics process quiet. The decorations of the wizard and slop looks are drawn
