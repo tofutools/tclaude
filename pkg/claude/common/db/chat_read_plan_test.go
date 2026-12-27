@@ -25,7 +25,7 @@ func TestChatUnread_GoesThroughNewPostsOnly(t *testing.T) {
 	}{
 		"counts": {chatUnreadQuery, []any{ChatOperator, "", 0}},
 		"list":   {chatUnreadList + `SELECT channel, n FROM sorted`, []any{"agt_1", "", 0}},
-		"status": {chatFreshThreads, []any{"agt_1", "", 0}},
+		"status": {chatFreshThreads, []any{"agt_1", "", 0, 3}},
 		"thread": {chatUnseenQuery, []any{"agt_1", "ch_1", "po_1", 0}},
 	} {
 		steps, err := queryRows(d, func(s rowScanner) (p step, err error) { return p, s.Scan(&p.id, &p.parent, &p.unused, &p.detail) },

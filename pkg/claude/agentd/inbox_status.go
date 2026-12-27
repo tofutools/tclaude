@@ -15,17 +15,28 @@ import (
 // inboxStatusMax bounds what one answer lists.
 const inboxStatusMax = 1000
 
+// inboxStatusThreads is how many of a channel's threads an answer has, and inboxStatusTitle how
+// long their titles are: an agent that was away for a month has thousands of them.
+const (
+	inboxStatusThreads = 3
+	inboxStatusTitle   = 80
+)
+
 type inboxStatusChannel struct {
 	Channel string `json:"channel"`
 	Posts   int    `json:"posts"`
 	Read    string `json:"read"`
-	// Threads are where they are: first those that concern the agent, the newest first.
-	Threads []inboxStatusThread `json:"threads"`
+	// Threads are the first of those that they are in: those that concern the agent before the
+	// others, the newest first. ThreadCount is how many there are, ThreadsWithYou how many of them
+	// it wrote in or has a task of.
+	Threads        []inboxStatusThread `json:"threads"`
+	ThreadCount    int                 `json:"thread_count"`
+	ThreadsWithYou int                 `json:"threads_with_you"`
 }
 
 type inboxStatusThread struct {
 	Thread string `json:"thread"`
-	// Title is its name, or else the first line of its first post.
+	// Title is its name, or else the first line of its first post, cut.
 	Title string `json:"title"`
 	Posts int    `json:"posts"`
 	// Wrote: the agent wrote in it. Task is an open task of the agent that is linked to it.
@@ -42,7 +53,7 @@ func inboxStatusThreadOf(t db.ChatFreshThread, readChannel string) inboxStatusTh
 		read = readChannel
 	}
 	title, _, _ := strings.Cut(strings.TrimSpace(t.Body), "\n")
-	return inboxStatusThread{Thread: t.RootID, Title: cmp.Or(t.Name, strings.TrimSpace(title)), Posts: t.Posts, Wrote: t.Wrote, Task: t.Task, Read: read}
+	return inboxStatusThread{Thread: t.RootID, Title: truncateRunes(cmp.Or(t.Name, strings.TrimSpace(title)), inboxStatusTitle-1), Posts: t.Posts, Wrote: t.Wrote, Task: t.Task, Read: read}
 }
 
 // handleInboxStatus answers all that waits for an agent, oldest first, as the summary
@@ -87,7 +98,7 @@ func handleInboxStatus(w http.ResponseWriter, r *http.Request) {
 		threads := map[string][]db.ChatFreshThread{}
 		if err == nil {
 			var fresh []db.ChatFreshThread
-			fresh, err = db.ListChatFreshThreads(agentID, readable)
+			fresh, err = db.ListChatFreshThreads(agentID, readable, inboxStatusThreads)
 			for _, t := range fresh {
 				threads[t.ChannelID] = append(threads[t.ChannelID], t)
 			}
@@ -122,6 +133,7 @@ func handleInboxStatus(w http.ResponseWriter, r *http.Request) {
 				Read: fmt.Sprintf("tclaude agent chat history %s --unread", chatShellArg(chatAddress(c)))}
 			for _, t := range threads[id] {
 				one.Threads = append(one.Threads, inboxStatusThreadOf(t, one.Read))
+				one.ThreadCount, one.ThreadsWithYou = t.Threads, t.Yours
 			}
 			channels = append(channels, one)
 		}

@@ -35,6 +35,8 @@ type inboxStatusJSON struct {
 			Wrote               bool   `json:"you_wrote"`
 			Task                string `json:"your_task"`
 		} `json:"threads"`
+		ThreadCount    int `json:"thread_count"`
+		ThreadsWithYou int `json:"threads_with_you"`
 	} `json:"channels"`
 }
 
@@ -155,7 +157,9 @@ func TestInboxStatus_ThreadsOfAChannel(t *testing.T) {
 	require.Equal(t, http.StatusOK, h.call(chatBob, http.MethodPatch, "/v1/chat/threads", map[string]any{"thread": last.ID, "name": "The third"}).Code)
 	h.send(chatBob, map[string]any{"thread": mine.ID, "body": "or green"})
 	st, text = h.status(chatAnn)
-	require.Len(t, st.Channels[0].Threads, 5)
+	require.Len(t, st.Channels[0].Threads, 3)
+	assert.Equal(t, 5, st.Channels[0].ThreadCount)
+	assert.Equal(t, 2, st.Channels[0].ThreadsWithYou)
 	assert.Equal(t, 6, st.Channels[0].Posts)
 	assert.Contains(t, text, "ch:alpha/main  6 new in 5 threads, 2 with you in it  → ")
 	first := st.Channels[0].Threads[0]
@@ -178,6 +182,32 @@ func TestInboxStatus_ThreadsOfAChannel(t *testing.T) {
 		assert.NotContains(t, out, "No answers that you have not read")
 	}
 	assert.Empty(t, st.Channels)
+}
+
+// Scenario: an agent comes back after a long time. What it is sent does not grow with the threads
+// that are new, nor with how long their first lines are.
+func TestInboxStatus_AfterALongTime(t *testing.T) {
+	h := newChatFlow(t)
+	size := func(threads int) int {
+		t.Helper()
+		raw, errs, rc := h.cli(chatAnn, "status", "--json")
+		require.Zero(t, rc, errs)
+		st, _ := h.status(chatAnn)
+		require.Len(t, st.Channels, 1)
+		assert.Equal(t, threads, st.Channels[0].ThreadCount)
+		assert.Len(t, st.Channels[0].Threads, 3)
+		assert.LessOrEqual(t, len([]rune(st.Channels[0].Threads[0].Title)), 80)
+		return len(raw)
+	}
+	line := strings.Repeat("a long first line ", 40)
+	for range 5 {
+		h.say(chatBob, line)
+	}
+	few := size(5)
+	for range 30 {
+		h.say(chatBob, line)
+	}
+	assert.InDelta(t, few, size(35), 10)
 }
 
 // Scenario: Cat may look at Ann's inbox, but hears nothing of a private channel that only Ann and
