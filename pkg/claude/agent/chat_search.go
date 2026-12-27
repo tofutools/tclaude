@@ -30,10 +30,12 @@ func chatSearchCmd() *cobra.Command {
 		Use: "search", Short: "Find agents and channels by name, and with --messages what was written",
 		Long: "Finds agents, channels and direct messages by name or id. With --messages it also searches the text of every " +
 			"message that you can read, the newest first, archived channels and your direct messages included. " +
-			"--from, --in, --since and --until are for messages and search them alone. It marks nothing as read.\n\n" +
+			"--from, --in, --since and --until are for messages and search them alone. It marks nothing as read. " +
+			"What is on linked machines is only searched in one channel at a time, with --in.\n\n" +
 			"  tclaude agent chat search review\n" +
 			"  tclaude agent chat search --messages \"release plan\"\n" +
 			"  tclaude agent chat search '\"blue or green\"' --from ann --in ch:web/main\n" +
+			"  tclaude agent chat search \"release plan\" --in ch:web/plans@laptop\n" +
 			"  tclaude agent chat search --from operator --since 2026-12-24",
 		ParamEnrich: common.DefaultParamEnricher(),
 		RunFunc: func(p *chatSearchParams, _ *cobra.Command, _ []string) {
@@ -86,6 +88,7 @@ func runChatSearch(p *chatSearchParams, stdout, stderr io.Writer) int {
 		Hits      []chatHit     `json:"hits"`
 		More      bool          `json:"more"`
 		Whole     bool          `json:"whole,omitempty"`
+		chatOutside
 	}
 	if err := DaemonGet("/v1/chat/search?"+q.Encode(), &out); err != nil {
 		return chatFail(stderr, err)
@@ -93,6 +96,7 @@ func runChatSearch(p *chatSearchParams, stdout, stderr io.Writer) int {
 	if p.JSON {
 		return printJSON(stdout, out)
 	}
+	out.print(stdout)
 	if len(out.Agents) > 0 {
 		fmt.Fprintln(stdout, "Agents:")
 	}

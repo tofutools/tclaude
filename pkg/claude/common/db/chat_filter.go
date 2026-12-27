@@ -171,8 +171,9 @@ func chatPostsByID(ids []string) ([]*ChatPost, error) {
 	return queryRows(d, scanChatPost, chatPostSelect+` WHERE p.id IN (SELECT value FROM json_each(?))`, string(list))
 }
 
-// ChatFoundIn returns those posts, each with the part of its text around the words.
-func ChatFoundIn(ids []string, text string) ([]ChatHit, error) {
+// ChatFoundIn returns those posts, each with the part of its text around the words. It stops when ctx
+// ends.
+func ChatFoundIn(ctx context.Context, ids []string, text string) ([]ChatHit, error) {
 	posts, err := chatPostsByID(ids)
 	if err != nil || len(posts) == 0 {
 		return nil, err
@@ -191,7 +192,7 @@ func ChatFoundIn(ids []string, text string) ([]ChatHit, error) {
 			seq  int64
 			text string
 		}
-		found, err := queryRows(d, func(s rowScanner) (p piece, err error) { return p, s.Scan(&p.seq, &p.text) },
+		found, err := queryRows(untilDone{ctx, d}, func(s rowScanner) (p piece, err error) { return p, s.Scan(&p.seq, &p.text) },
 			`SELECT p.seq, `+chatPieceSQL+` FROM chat_posts_fts CROSS JOIN chat_posts p ON p.n = chat_posts_fts.rowid WHERE chat_posts_fts MATCH ?
 			AND +chat_posts_fts.rowid IN (SELECT n FROM chat_posts WHERE id IN (SELECT value FROM json_each(?)))`, words, string(list))
 		if err != nil {

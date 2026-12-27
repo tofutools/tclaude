@@ -2,6 +2,7 @@ package agentd
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -21,6 +22,8 @@ type chatMachineView struct {
 	by      chatCaller
 	// ours is this machine's id, "" when it can't be read: then nobody there is one of ours.
 	ours string
+	// files is what the machine lets one do with files, nil from an older one.
+	files *chatFilesCanJSON
 }
 
 func newChatMachineView(g chatGroupThere, by chatCaller) *chatMachineView {
@@ -43,6 +46,13 @@ type chatPageFromThere struct {
 	FirstSeq         int64           `json:"first_seq"`
 	LastSeq          int64           `json:"last_seq"`
 	NextChangedAfter int64           `json:"next_changed_after"`
+	// Files is nil from a machine whose tclaude doesn't give any yet.
+	Files *chatFilesCanJSON `json:"files"`
+	// Can is what else the reader can do there (chatCanSearch).
+	Can    []string        `json:"can"`
+	Filter *chatFilterJSON `json:"filter"`
+	// Gone are the posts that changed and don't fit the filter any more.
+	Gone []string `json:"gone"`
 }
 
 type chatPostedFromThere struct {
@@ -74,8 +84,24 @@ func (v *chatMachineView) page(in chatPageFromThere, route string) (map[string]a
 	}
 	out := map[string]any{"channel": channel, "more": in.More, "older": in.Older, "newer": in.Newer, "first_seq": in.FirstSeq, "last_seq": in.LastSeq,
 		"machine": v.ref, "outside": chatOutsideNote(v.ref)}
+	if v.files = in.Files; v.files != nil {
+		out["files"] = v.files
+	}
 	if in.NextChangedAfter != 0 {
 		out["next_changed_after"] = in.NextChangedAfter
+	}
+	if slices.Contains(in.Can, chatCanSearch) {
+		out["can"] = []string{chatCanSearch}
+	}
+	if f := in.Filter; f != nil {
+		out["filter"] = chatFilterJSON{Matched: max(0, f.Matched), Total: max(0, f.Total), Whole: f.Whole}
+		gone := []string{}
+		for _, id := range in.Gone {
+			if at := v.postAt(id); at != "" {
+				gone = append(gone, at)
+			}
+		}
+		out["gone"] = gone
 	}
 	if route == "history" {
 		out["posts"], ok = v.posts(in.Posts)
@@ -88,6 +114,37 @@ func (v *chatMachineView) page(in chatPageFromThere, route string) (map[string]a
 		return nil, v.invalid()
 	}
 	return out, nil
+}
+
+// found is what a search there found. Of a hit the post has no text: that is in the piece.
+// It was one channel that was searched, asked for by its id or name, for at most limit hits.
+func (v *chatMachineView) found(in chatSearchJSON, asked string, limit int) (map[string]any, error) {
+	hits := []chatHitJSON{}
+	for _, h := range in.Hits[:min(len(in.Hits), limit)] {
+		post, ok := v.post(h.Post)
+		channel, known := v.channel(h.Channel)
+		if !ok || !known || h.Post.ChannelID != h.Channel.ID || db.IsChatChannelID(asked) && h.Channel.ID != asked {
+			return nil, v.invalid()
+		}
+		post.Body = ""
+		hits = append(hits, chatHitJSON{Post: post, Channel: channel, Piece: chatOutsidePieces(h.Piece)})
+	}
+	return map[string]any{"agents": []chatAgentHitJSON{}, "channels": []chatChannelJSON{}, "direct": []chatChannelJSON{}, "more_names": false,
+		"messages": true, "hits": hits, "more": in.More && len(hits) > 0, "whole": in.Whole, "machine": v.ref, "outside": chatOutsideNote(v.ref)}, nil
+}
+
+// chatPieceMost is how much of a post a hit there can have, in bytes: more than a machine sends.
+const chatPieceMost = 4000
+
+func chatOutsidePieces(in []db.ChatPiece) []db.ChatPiece {
+	out, left := []db.ChatPiece{}, chatPieceMost
+	for _, p := range in[:min(len(in), 100)] {
+		if left -= len(p.Text); left < 0 {
+			break
+		}
+		out = append(out, db.ChatPiece{Text: chatOutsideText(p.Text), Match: p.Match})
+	}
+	return out
 }
 
 func (v *chatMachineView) posted(in chatPostedFromThere) (map[string]any, error) {
@@ -198,11 +255,7 @@ func (v *chatMachineView) post(p chatPostJSON) (out chatPostJSON, ok bool) {
 		Body: chatOutsideText(p.Body), LeftOut: max(0, p.LeftOut), Source: chatOutsideWord(p.Source), CreatedAt: chatOutsideTime(p.CreatedAt),
 		EditedAt: chatOutsideTime(p.EditedAt), DeletedAt: chatOutsideTime(p.DeletedAt), Version: p.Version, Mentions: v.people(p.Mentions),
 		Channels: v.links(p.Channels), TaskFor: v.start(p.TaskFor)}
-	for _, f := range p.Files {
-		if f != nil {
-			out.Files = append(out.Files, &dashboardHumanMessageAttachment{Filename: chatOutsideLine(f.Filename, 255), ContentType: chatOutsideLine(f.ContentType, 100), SizeBytes: max(0, f.SizeBytes)})
-		}
-	}
+	out.Files = v.filesOf(p.ID, p.Files)
 	if c := p.Choices; c != nil {
 		one := &chatChoicesJSON{Options: []db.ChatOption{}, Multi: c.Multi, Recommend: c.Recommend, Asked: v.who(c.Asked, "").ID, Picked: c.Picked, Answer: v.postAt(c.Answer)}
 		if c.PickedBy != "" {
@@ -230,6 +283,10 @@ func (v *chatMachineView) post(p chatPostJSON) (out chatPostJSON, ok bool) {
 			one.Ended = &chatEndedJSON{By: v.who(e.By.ID, e.By.Name), Why: chatOutsideLine(e.Why, 2000), At: chatOutsideTime(e.At)}
 		}
 		out.Asked = one
+	}
+	if f := p.Found; f != nil && db.IsChatPostID(f.Post) {
+		who := v.who(f.Author, f.AuthorName)
+		out.Found = &chatFoundJSON{Post: v.at(f.Post), Seq: f.Seq, Author: who.ID, AuthorName: who.Name, CreatedAt: chatOutsideTime(f.CreatedAt), Piece: chatOutsidePieces(f.Piece)}
 	}
 	for _, r := range p.Reactions {
 		out.Reactions = append(out.Reactions, chatReactionJSON{Emoji: chatOutsideLine(r.Emoji, 20), Count: max(0, r.Count), Who: v.people(r.Who)})

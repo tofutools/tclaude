@@ -71,8 +71,8 @@ type Plan struct {
 // tclaudeExcludes are the parts of ~/.tclaude that are rebuilt, only mean
 // something to the running daemon, or hold a harness's login.
 var tclaudeExcludes = []string{
-	"data/updates", "data/profiles", "data/knowledge", "data/pane-input-locks",
-	"data/human-message-files/.incoming", "data/output.log*", "data/debug.log*",
+	"data/updates", "data/chat-files-there", "data/profiles", "data/knowledge", "data/pane-input-locks",
+	"data/output.log*", "data/debug.log*",
 	"data/agentd.lock", "data/db.sqlite*", "data/backup", "data/backup-by-hand", "data/one-shot",
 	// A launch script may hold the daemon's environment, API keys included.
 	"data/launch-scripts", "data/exit-launch", "data/spawn-readiness", "data/opencode-launch-handshakes",

@@ -305,7 +305,7 @@ func TestChatFromMachine_WhatIsRefused(t *testing.T) {
 	}
 	assert.Equal(t, http.StatusOK, read(chatAnn, h.plans+"@laptop").Code)
 	assert.Equal(t, http.StatusNotFound, read(chatAnn, "ch:web/none@laptop").Code)
-	for _, query := range []string{plans + "&unread=1", plans + "&q=plan"} {
+	for _, query := range []string{plans + "&unread=1", plans + "&new_after=1"} {
 		assert.Equal(t, http.StatusBadRequest, read(chatAnn, query).Code, query)
 	}
 	setOperatorName(t, "Johanna")

@@ -63,7 +63,7 @@ func uploadWithFiles(what string, payload map[string]any, files []string, stderr
 }
 
 type chatFilesParams struct {
-	Post string `pos:"true" help:"The post (po_…)"`
+	Post string `pos:"true" help:"The post (po_…, also one on another machine, po_…@laptop)"`
 	Name string `pos:"true" optional:"true" help:"Only the file of this name"`
 	Dir  string `long:"dir" optional:"true" help:"Folder to save them in (default: a new one under the temp dir). A file that is there already is not overwritten"`
 }
@@ -86,6 +86,7 @@ func runChatFiles(p *chatFilesParams, stdout, stderr io.Writer) int {
 	}
 	base := "/v1/chat/posts/" + url.PathEscape(p.Post) + "/files"
 	var out struct {
+		chatOutside
 		Files []chatFile `json:"files"`
 	}
 	if err := DaemonGet(base, &out); err != nil {
@@ -104,6 +105,7 @@ func runChatFiles(p *chatFilesParams, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, "The post has no files.")
 		return rcOK
 	}
+	out.print(stdout)
 	dir, err := p.Dir, error(nil)
 	if dir == "" {
 		if dir, err = os.MkdirTemp("", "tclaude-chat-*"); err != nil {
