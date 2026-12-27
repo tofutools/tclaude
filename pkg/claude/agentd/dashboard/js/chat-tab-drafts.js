@@ -26,14 +26,15 @@ const isEmpty = (draft) => !postText(draft.text) && !draft.files.length;
 
 export function createDrafts({ uuid = randomUUID } = {}) {
   const drafts = new Map();
-  // A number for every file that was ever attached. The ids in a list start
-  // again when it was emptied.
-  const numbers = new WeakMap();
+  // An id for every file that was ever attached, which no other page gives. The ids in a list
+  // start again when it was emptied.
+  const ids = new WeakMap();
+  const page = randomUUID();
   let files = 0;
-  const numberOf = (entry) => {
+  const idOf = (entry) => {
     const file = entry.file || entry;
-    if (!numbers.has(file)) numbers.set(file, ++files);
-    return numbers.get(file);
+    if (!ids.has(file)) ids.set(file, `${page}-${++files}`);
+    return ids.get(file);
   };
   const of = (at) => {
     if (!drafts.has(at)) drafts.set(at, signal(EMPTY));
@@ -51,6 +52,16 @@ export function createDrafts({ uuid = randomUUID } = {}) {
   return {
     of,
     isEmpty,
+    idOf,
+    // knowFile gives a file that comes back after a reload the id that it had.
+    knowFile: (file, id) => { ids.set(file, id); },
+    // sentBefore is whether what the field has was sent and not confirmed: { ask }, whom it asked, or null.
+    sentBefore(at) {
+      const { text, files: its, tried } = of(at).peek();
+      const now = JSON.stringify([postText(text), its.map(idOf)]);
+      const what = Object.keys(tried).map((one) => JSON.parse(one)).findLast(([body, , of]) => JSON.stringify([body, of]) === now);
+      return what ? { ask: what[1] } : null;
+    },
     change: (at, patch) => edit(at, { error: '', ...patch }),
     refuse: (at, error) => set(at, { error, again: false }),
     // With another file it is another post.
@@ -78,7 +89,7 @@ export function createDrafts({ uuid = randomUUID } = {}) {
         return true;
       }
       const body = postText(draft.text);
-      const what = JSON.stringify([body, draft.ask, draft.files.map(numberOf)]);
+      const what = JSON.stringify([body, draft.ask, draft.files.map(idOf)]);
       const key = draft.tried[what] || uuid();
       set(at, { busy: true, error: '', tried: { ...draft.tried, [what]: key } });
       try {

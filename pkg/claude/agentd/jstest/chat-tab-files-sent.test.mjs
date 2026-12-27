@@ -9,13 +9,13 @@ const channel = { id: CH, address: CH, name: 'plans', group: 'web', kind: 'topic
 const file = (name, size = 1000) => ({ id: name, name, size, file: new File(['x'], name) });
 
 // setup is a channel there. answers are what the daemon says when it is asked how far the post is.
-async function setup(t, { files = { open: true, max_files: 20, max_bytes: 256 * MB, max_all_bytes: 256 * MB }, answers = [], post } = {}) {
+async function setup(t, { files = { open: true, max_files: 20, max_bytes: 256 * MB, max_all_bytes: 256 * MB }, answers = [], post, uploadFails = null } = {}) {
   const harness = await createPreactHarness(t);
   const { createElsewhere, ElsewhereChannel } = await harness.importDashboardModule('js/chat-tab-elsewhere.js');
   const { createDrafts } = await harness.importDashboardModule('js/chat-tab-drafts.js');
   const log = [];
   const api = {
-    history: async () => ({ channel, posts: [], more: false, files }),
+    history: async () => { await hold; return { channel, posts: [], more: false, files, can: ['search'] }; },
     post: async (body) => { log.push(['post', body]); return post ? post(body, log) : { sending: true, key: body.key, size_bytes: 10 * MB }; },
     sending: async (key) => {
       log.push(['sending', key]);
@@ -25,10 +25,11 @@ async function setup(t, { files = { open: true, max_files: 20, max_bytes: 256 * 
     },
   };
   let release;
+  let hold;
   const elsewhere = createElsewhere({ api, wait: () => new Promise((done) => { release = done; }) });
   const drafts = createDrafts({ uuid: () => 'key-1' });
   let uploads = 0;
-  const actions = { notify() {}, uploadFiles: async (list) => { uploads += 1; log.push(['upload', list.map(({ name }) => name)]); return `token-${uploads}`; } };
+  const actions = { notify() {}, uploadFiles: async (list) => { if (uploadFails) throw uploadFails; uploads += 1; log.push(['upload', list.map(({ name }) => name)]); return `token-${uploads}`; } };
   elsewhere.open(CH);
   const { container } = await harness.mount(harness.html`<${ElsewhereChannel} elsewhere=${elsewhere} writing=${{ actions, drafts }} onThread=${() => {}} onBack=${() => {}} />`);
   const settle = () => harness.act(async () => { for (let i = 0; i < 4; i += 1) await new Promise((done) => { setTimeout(done, 0); }); });
@@ -37,7 +38,7 @@ async function setup(t, { files = { open: true, max_files: 20, max_bytes: 256 * 
   const attach = async (...list) => { await harness.act(() => drafts.addFiles(CH, () => list)); };
   const send = async () => { await harness.act(() => { container.querySelector('.chat-send').click(); }); await settle(); };
   const ask = async () => { await harness.act(() => release()); await settle(); };
-  return { harness, container, log, drafts, attach, send, ask, draft: () => drafts.of(CH).value, picker: () => container.querySelector('[name="chat-files"]') };
+  return { harness, container, log, elsewhere, settle, holdReading: () => { hold = new Promise(() => {}); }, drafts, attach, send, ask, draft: () => drafts.of(CH).value, picker: () => container.querySelector('[name="chat-files"]') };
 }
 
 test('a machine that takes files has the button, an older one has none', async (t) => {
@@ -93,6 +94,23 @@ test('a refusal is said as it is', async (t) => {
   await send();
   await ask();
   assert.equal(draft().error, 'laptop takes no more files from here today');
+});
+
+test('an upload that did not get here is no silence of the other machine', async (t) => {
+  const { attach, send, draft, log } = await setup(t, { uploadFails: Object.assign(new Error('attachment upload failed: no space left'), { status: 500 }) });
+  await attach(file('plan.pdf'));
+  await send();
+  assert.equal(draft().error, 'attachment upload failed: no space left');
+  assert.deepEqual(log, []);
+});
+
+test('what the machine takes is still known while a filter has the channel read again', async (t) => {
+  const { harness, elsewhere, settle, holdReading } = await setup(t);
+  holdReading();
+  await harness.act(() => elsewhere.setFilter('q=plan'));
+  await settle();
+  assert.equal(elsewhere.channel.feed.value.view.value.channel, null);
+  assert.equal(elsewhere.searches.value.takes.maxFiles, 8);
 });
 
 test('a daemon that began anew is given the post again, and an upload that is gone too', async (t) => {

@@ -156,7 +156,7 @@ export function createElsewhere({ api, now = Date.now, covered = () => false, on
       filter.value = '';
       return api.history(address, part, {}, ended);
     });
-    if (here()) searches.value = answer.can?.includes('search') ? answer.channel : null;
+    if (here()) searches.value = answer.can?.includes('search') ? { ...answer.channel, takes: takesOf(answer.files || {}) } : null;
     return answer;
   }, now });
   const setFilter = (next) => {
@@ -175,7 +175,8 @@ export function createElsewhere({ api, now = Date.now, covered = () => false, on
     const { key } = post;
     const start = async () => {
       const known = uploads.get(key);
-      if (!known) uploads.set(key, await upload(files));
+      // One that does not get as far as here has not been posted.
+      if (!known) uploads.set(key, await upload(files).catch((error) => { throw Object.assign(error, { unsure: false }); }));
       return api.post({ ...post, token: uploads.get(key), later: true }).catch((error) => {
         if (error.code !== 'attachments') throw error;
         // It is kept for a day only.
@@ -241,7 +242,7 @@ export function createElsewhere({ api, now = Date.now, covered = () => false, on
         if (post.channel && post.channel === channel.address.peek()) setFilter(rememberedOf(filter.peek()));
         return answer;
       } catch (error) {
-        const unsure = error.unsure || !error.status || error.status >= 500 || UNSURE.includes(error.code);
+        const unsure = error.unsure ?? (!error.status || error.status >= 500 || UNSURE.includes(error.code));
         throw Object.assign(error, { unsure, ...(unsure && error.status ? { said: `${machineOf(post.thread || post.channel)} didn’t answer, so your post may have arrived or not.` } : {}) });
       } finally { void thread.check(); void channel.check(); }
     },
@@ -252,7 +253,7 @@ export const elsewherePlace = (channel) => (channel ? `# ${channel.name}${channe
 
 // useWriting is what a field there needs: whom it can name and ask, and the names around it. They
 // are who is in the channel's group, and who wrote or was named in what is shown.
-function useWriting({ elsewhere, writing, machine, channel, posts }) {
+function useWriting({ elsewhere, writing, machine, channel, takes = channel?.takes || null, posts }) {
   const address = channel?.address;
   // One that failed is tried again as the channel is read.
   useEffect(() => { if (address) void elsewhere.meet(address); }, [address, posts]);
@@ -267,7 +268,6 @@ function useWriting({ elsewhere, writing, machine, channel, posts }) {
     return [...all].map(([id, name]) => ({ id, name }));
   }, [of, rows, address, machine, posts]);
   const names = useMemo(() => ({ ...NO_NAMES, outside: true, lately: () => latelyIn(posts) }), [posts]);
-  const { takes = null } = channel || {};
   const actions = useMemo(() => ({ ...writing.actions, takesFiles: !!takes, async send(post) {
     const answer = await elsewhere.send(post, writing.actions.uploadFiles);
     const text = unreached(answer, `on ${machine}`);
@@ -341,7 +341,7 @@ export function ElsewhereChannel({ elsewhere, writing, known, filter = null, onM
   const open = placeThere(elsewhere.item.value).thread;
   const pane = useRef(null);
   const end = useRef(null);
-  const { names, field } = useWriting({ elsewhere, writing, machine, channel, posts });
+  const { names, field } = useWriting({ elsewhere, writing, machine, channel, takes: (read || elsewhere.searches.value)?.takes, posts });
   const nameOf = (id) => field.people.find((one) => one.id === id)?.name || id;
   const search = filter && elsewhere.searches.value ? { ...filter, there: true, people: field.people, nameOf } : null;
   // With a thread beside it, that has the focus.

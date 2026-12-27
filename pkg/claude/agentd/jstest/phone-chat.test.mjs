@@ -237,6 +237,34 @@ test('the files of a draft come back too, and one that does not is named', async
   assert.equal(drafts.of('ch_1').value.error, '');
 });
 
+test('a post with files that was on its way when the page went keeps its key, and says so', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { keptDrafts } = await harness.importDashboardModule('js/phone-chat-model.js');
+  const { createDrafts } = await harness.importDashboardModule('js/chat-tab-drafts.js');
+  const texts = new Map();
+  const store = { getItem: (key) => texts.get(key) ?? null, setItem: (key, value) => texts.set(key, value) };
+  const lying = new Map();
+  // The browser gives another File for the same content.
+  const files = { load: async (at) => (lying.get(at) || []).map((one) => ({ ...one, file: new File(['x'], one.name) })), save: async (at, list) => { if (list.length) lying.set(at, list); else lying.delete(at); } };
+  const settle = () => new Promise((resolve) => { setTimeout(resolve, 0); });
+  let n = 0;
+  const open = async () => { const drafts = keptDrafts(store, createDrafts({ uuid: () => `key-${++n}` }), files); drafts.of('ch_1'); await settle(); return drafts; };
+  for (const [text, ask] of [['see this', ''], ['', ''], ['what of this?', 'agt_b@laptop']]) {
+    const keys = [];
+    let drafts = await open();
+    drafts.change('ch_1', { text, asking: !!ask, ask });
+    drafts.addFiles('ch_1', () => [{ id: 1, file: new File(['x'], 'a.pdf'), name: 'a.pdf', size: 1, url: '' }]);
+    void drafts.send('ch_1', {}, ({ key }) => { keys.push(key); return new Promise(() => {}); });
+    await settle();
+    drafts = await open();
+    assert.match(drafts.of('ch_1').value.error, /not known whether this post has arrived.*safe to send it again/);
+    await drafts.send('ch_1', {}, async ({ key, ask: whom }) => { keys.push(key, whom); return {}; });
+    assert.deepEqual(keys, [keys[0], keys[0], ask], text);
+    drafts = await open();
+    assert.deepEqual([drafts.of('ch_1').value.error, drafts.of('ch_1').value.files.length], ['', 0]);
+  }
+});
+
 test('a post waits for the kept files, and does not go when one is missing', async (t) => {
   const harness = await createPreactHarness(t);
   const { keptDrafts } = await harness.importDashboardModule('js/phone-chat-model.js');
