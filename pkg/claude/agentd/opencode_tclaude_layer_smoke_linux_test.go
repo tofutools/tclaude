@@ -1324,8 +1324,6 @@ func TestRequestOpenCodeLayerSmokeShellBusyTimeoutIncludesLastBody(t *testing.T)
 		}
 		close(secondRequest)
 		<-secondRelease
-		time.Sleep(100 * time.Millisecond)
-		_, _ = writer.Write([]byte(`{"parts":[]}`))
 	}))
 	t.Cleanup(server.Close)
 
@@ -1345,23 +1343,16 @@ func TestRequestOpenCodeLayerSmokeShellBusyTimeoutIncludesLastBody(t *testing.T)
 			ctx, runtime, "true", 10*time.Millisecond, time.Millisecond)
 		result <- err
 	}()
-	// Start the timeout only after request two reaches the server. Runner
-	// scheduling before that boundary is not behavior this assertion covers.
+	// The context ends once request two is at the server, which answers only after the
+	// result is there: no clock decides which comes first.
 	select {
 	case <-secondRequest:
-	case <-time.After(time.Second):
-		t.Fatal("second OpenCode shell request did not reach the test server")
+	case err := <-result:
+		t.Fatalf("the OpenCode shell request ended before its second try: %v", err)
 	}
-	time.Sleep(10 * time.Millisecond)
 	cancel()
+	err := <-result
 	releaseSecond()
-
-	var err error
-	select {
-	case err = <-result:
-	case <-time.After(time.Second):
-		t.Fatal("OpenCode shell request did not stop after context cancellation")
-	}
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), busyBody)
 	assert.Equal(t, int32(2), requests.Load())
