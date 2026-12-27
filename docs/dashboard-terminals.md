@@ -293,7 +293,8 @@ when their session ends, because reconnecting would only start a fresh shell.
 Agent windows and detached terminals keep their tab. Change this under **Auto-close
 tabs** in [Config › Terminals & windows](dashboard-config.md#terminals-windows).
 
-When the last tab closes, the dashboard moves to Groups, unless you turn on
+When the last tab closes, the dashboard moves to Groups, or to Chat if that was in view
+later, unless you turn on
 **Stay after last close** in the same section.
 
 ## Background sessions
