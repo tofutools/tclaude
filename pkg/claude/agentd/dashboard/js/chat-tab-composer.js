@@ -8,6 +8,7 @@ import htm from 'htm';
 import { AgentCombobox } from './agent-picker.js';
 import { middleCut } from './attachment-files.js';
 import { AttachmentList, useAttachmentIntake } from './attachment-intake.js';
+import { bothNames, calledHere } from './chat-tab-model.js';
 import { FILE_LIMITS } from './chat-tab-drafts.js';
 import { NamesContext } from './chat-tab-names.js';
 import { nothingIn, useRefusal } from './chat-tab-nothing.js';
@@ -74,7 +75,7 @@ export function Composer({ at, place = '', focusNow = false, takeFocus = null, c
     if (busy) return;
     const final = box.current?.final(draft.text) ?? draft.text;
     if (final !== draft.text) change({ text: final });
-    const nothing = !draft.files.length && nothingIn(final, people.map(({ name }) => name));
+    const nothing = !draft.files.length && nothingIn(final, bothNames(people).map(({ name }) => name));
     if (nothing) {
       refusal.refuse(nothing);
       box.current?.focus();
@@ -105,7 +106,7 @@ export function Composer({ at, place = '', focusNow = false, takeFocus = null, c
     ${refusal.hint}
     ${draft.files.length > 0 && html`<${AttachmentList} attachments=${draft.files} remove=${intake.remove} busy=${busy} nameOf=${middleCut} />`}
     ${asking && html`<div class="chat-ask"><span>Ask</span>
-      <${AgentCombobox} short id=${`${id}-ask`} value=${draft.ask} agents=${asked.map((member) => (signed(member.agent_id) ? { ...member, note: html`<${Signs} id=${member.agent_id} /> ${member.note}` } : member))} disabled=${busy} ariaLabel="Whom to ask"
+      <${AgentCombobox} short id=${`${id}-ask`} value=${draft.ask} agents=${asked.map((one) => ({ ...one, title: calledHere(one.agent_id, one.title) })).map((member) => (signed(member.agent_id) ? { ...member, note: html`<${Signs} id=${member.agent_id} /> ${member.note}` } : member))} disabled=${busy} ariaLabel="Whom to ask"
         placeholder="Who should answer?" emptyHint="No agents in this channel." onChange=${(ask) => change({ ask })} />
       <small>The thread waits for them until they answer.</small></div>`}
     ${error && html`<div class="ui-error" role="alert">${error}</div>`}

@@ -111,3 +111,49 @@ test('a status ends when it says', async (t) => {
   assert.deepEqual([at('1h', friday), at('day', friday), at('week', friday)], [new Date(2027, 0, 1, 16, 30), new Date(2027, 0, 2), new Date(2027, 0, 4)]);
   assert.deepEqual(at('week', new Date(2027, 0, 3, 9)), new Date(2027, 0, 4), 'a Sunday is the last day');
 });
+
+test('the Steward is written and shown by its short name, unless another one is called that', async (t) => {
+  const { harness, say, mentionChoices, stewardNamed, asYou, authorName, cardFor, bothNames, threadStatus, mentionParts, stewardShort, peopleInEdit } = await load(t);
+  const { PostText } = await harness.importDashboardModule('js/chat-tab-posts.js');
+  const { html } = harness;
+  const agent = (agent_id, title) => ({ agent_id, title });
+  const agents = [agent('agt_s', 'Stewie-c9a6bc94'), agent('agt_g', 'Ghost-0a1b2c3d')];
+  const people = agents.map(({ agent_id: id, title: name }) => ({ id, name }));
+  const texts = (typed) => mentionChoices(people, typed, [], { everybody: false }).map(({ text }) => text);
+  assert.deepEqual(texts('stew'), ['@Stewie-c9a6bc94'], 'nobody has the seat');
+  const post = { body: '@Stewie-c9a6bc94 and @Ghost-0a1b2c3d, look', mentions: people, author: 'agt_s', author_name: 'Stewie-c9a6bc94' };
+  const mounted = await harness.mount(html`<${PostText} post=${post} />`);
+  const shown = () => [...mounted.container.querySelectorAll('.chat-mention')].map((one) => [one.textContent, one.dataset.cardName]);
+
+  await say({}, { steward_active: 'agt_s', agents });
+  assert.deepEqual(stewardNamed(), { id: 'agt_s', name: 'Stewie', full: 'Stewie-c9a6bc94' });
+  for (const typed of ['stew', 'Stewie', 'Stewie-c9', 'c9a6']) assert.deepEqual(texts(typed), ['@Stewie'], typed);
+  assert.equal(mentionChoices(people, 'stew')[0].steward, true);
+  assert.deepEqual(texts('ghost'), ['@Ghost-0a1b2c3d']);
+  const until = Date.now() + 10_000;
+  while (!shown().length && Date.now() < until) await harness.act(() => new Promise((done) => { setTimeout(done, 5); }));
+  assert.deepEqual(shown(), [['@Stewie', 'Stewie-c9a6bc94'], ['@Ghost-0a1b2c3d', 'Ghost-0a1b2c3d']], 'the card has the whole name');
+  assert.equal(authorName(post), 'Stewie');
+  assert.equal(cardFor('agt_s', 'Stewie')['data-card-name'], 'Stewie-c9a6bc94');
+  assert.equal(asYou('ask @Stewie-c9a6bc94 or @Stewie', [people[0]]), 'ask @Stewie or @Stewie');
+  assert.equal(threadStatus({ replies: 1, waits_for: people[0] }).text, 'waiting for Stewie');
+  assert.deepEqual(bothNames(people).map(({ name }) => name), ['Stewie-c9a6bc94', 'Stewie', 'Ghost-0a1b2c3d']);
+
+  assert.equal(stewardShort(null), null);
+
+  // A post from when another one had the seat.
+  const old = { id: 'agt_o', name: 'Stewie' };
+  assert.equal(mentionParts('@Stewie', [old, people[0]])[0].mention.id, 'agt_o');
+  assert.deepEqual(mentionChoices(peopleInEdit(people, [old]), 'stewie').map(({ text }) => text), ['@Stewie-c9a6bc94']);
+  assert.equal(peopleInEdit(people, [people[0]]), people);
+
+  await say({}, { steward_active: 'agt_s', agents: [...agents, agent('agt_x', 'Stewie-11112222')] });
+  assert.equal(stewardNamed().name, 'Stewie');
+  await say({}, { steward_active: 'agt_s', agents: [...agents, agent('agt_x', 'Stewie Two')] });
+  assert.equal(stewardNamed(), null);
+  await say({}, { steward_active: 'agt_s', agents: [...agents, agent('agt_x', 'stewie')] });
+  assert.equal(stewardNamed(), null);
+  assert.deepEqual(texts('stew'), ['@Stewie-c9a6bc94']);
+  assert.equal(shown()[0][0], '@Stewie-c9a6bc94');
+  await mounted.unmount();
+});
