@@ -719,7 +719,7 @@ func chatHistoryCmd() *cobra.Command {
 		Use: "history", Short: "Read a channel, the newest page first",
 		Long: "Prints a page of the channel's posts, oldest at the top, and the commands for what is before and after it. Replies in threads " +
 			"are counted, not shown; `tclaude agent chat thread` reads them.\n\n" +
-			"--grep, --by, --open, --files and --for-me show only the threads that fit, with words, author, files and --since and " +
+			"--grep, --by, --open, --done-since, --files and --for-me show only the threads that fit, with words, author, files and --since and " +
 			"--until looked for in the first post and in each answer. Reading so leaves the channel unread.\n\n" +
 			"With --unread it prints what you have not read, the oldest first, also the new answers in threads that you are in. " +
 			"What was written before you joined the group or were invited is not unread, unless it names you.\n\n" +
@@ -748,14 +748,17 @@ func runChatHistory(p *chatHistoryParams, stdout, stderr io.Writer) int {
 		return rcInvalidArg
 	}
 	if p.Unread && p.any() {
-		fmt.Fprintln(stderr, "Error: --unread shows all that is new; leave out --grep, --by, --open, --files and --for-me")
+		fmt.Fprintln(stderr, "Error: --unread shows all that is new; leave out --grep, --by, --open, --done-since, --files and --for-me")
 		return rcInvalidArg
 	}
 	if p.Unread {
 		return runChatCatchUp(p, q, stdout, stderr)
 	}
 	q.Set("channel", p.Channel)
-	p.set(q)
+	if err := p.set(q); err != nil {
+		fmt.Fprintf(stderr, "Error: %v\n", err)
+		return rcInvalidArg
+	}
 	var out struct {
 		Channel chatChannel `json:"channel"`
 		Filter  *chatFilter `json:"filter,omitempty"`
