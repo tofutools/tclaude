@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"io"
 	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
@@ -135,7 +136,7 @@ func TestChatFilesThere_FetchedOnceForAll(t *testing.T) {
 	rec := h.open(chatAnn, path)
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.True(t, bytes.Equal(data, rec.Body.Bytes()))
-	assert.Equal(t, 3, h.pieces())
+	assert.Equal(t, 4, h.pieces(), "of 1, 2, 4 and 2 MiB")
 	assert.Len(t, h.copies(), 1)
 	assert.Equal(t, "here", state().State)
 	assert.EqualValues(t, len(data), state().Have)
@@ -338,7 +339,7 @@ func TestChatFilesThere_GoesOnWhereItWas(t *testing.T) {
 	data := someBytes(9 << 20)
 	_, path := h.posted("film.bin", data)
 	h.answer = func(q url.Values, rec *httptest.ResponseRecorder) *httptest.ResponseRecorder {
-		if q.Get("offset") == fmt.Sprint(8<<20) {
+		if q.Get("offset") == fmt.Sprint(7<<20) {
 			return nil
 		}
 		return rec
@@ -347,7 +348,7 @@ func TestChatFilesThere_GoesOnWhereItWas(t *testing.T) {
 	h.answer = nil
 	h.pieces()
 	assert.True(t, bytes.Equal(data, h.open(chatBob, path).Body.Bytes()))
-	assert.Equal(t, 1, h.pieces())
+	assert.Equal(t, 2, h.pieces(), "the last 2 MiB")
 	assert.Len(t, h.copies(), 1)
 }
 
@@ -389,3 +390,54 @@ func TestChatFilesThere_CopiesGo(t *testing.T) {
 	assert.Equal(t, copies[2:], h.copies())
 	assert.Equal(t, http.StatusOK, h.open(chatAnn, paths[0]).Code, "it is only fetched again")
 }
+
+// Scenario: the line is slow, so that a large piece doesn't come in time. Smaller ones do.
+func TestChatFilesThere_ASlowLine(t *testing.T) {
+	h := newChatFilesBetween(t)
+	data := someBytes(3 << 20)
+	_, path := h.posted("film.bin", data)
+	h.answer = func(q url.Values, rec *httptest.ResponseRecorder) *httptest.ResponseRecorder {
+		if len(q.Get("length")) > len("300000") {
+			return nil
+		}
+		return rec
+	}
+	rec := h.open(chatAnn, path)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.True(t, bytes.Equal(data, rec.Body.Bytes()))
+}
+
+// Scenario: Ann opens a file, and the operator too while it comes. In the middle the laptop lets
+// Ann have no more of it. The operator gets all of it, asked for as themselves.
+func TestChatFilesThere_WhoJoinsDoesNotDependOnWhoBegan(t *testing.T) {
+	h := newChatFilesBetween(t)
+	data := someBytes(5 << 20)
+	_, path := h.posted("film.bin", data)
+	key := agentd.ChatFetchForTest{Hash: fmt.Sprintf("%x", sha256.Sum256(data)), Size: int64(len(data)), Machine: h.laptopID}
+	joined, refused := make(chan struct{}), &chatRefusedPiece{}
+	part := func(at, length int64) []byte { return data[at : at+length] }
+	began := key.Open(t.Context(), func(at, length int64) ([]byte, error) {
+		if at > 0 {
+			<-joined
+			return nil, refused
+		}
+		return part(at, length), nil
+	})
+	require.NoError(t, began.Begin())
+	second := key.Open(t.Context(), func(at, length int64) ([]byte, error) { return part(at, length), nil })
+	require.NoError(t, second.Begin())
+	close(joined)
+	got, err := io.ReadAll(second)
+	require.NoError(t, err)
+	assert.True(t, bytes.Equal(data, got))
+	_, err = io.ReadAll(began)
+	if err != nil {
+		assert.ErrorIs(t, err, refused, "or the other one was fast, and has it here")
+	}
+	began.Close()
+	second.Close()
+}
+
+type chatRefusedPiece struct{}
+
+func (*chatRefusedPiece) Error() string { return "not any more" }

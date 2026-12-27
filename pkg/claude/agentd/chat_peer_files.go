@@ -1,6 +1,7 @@
 package agentd
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -34,6 +35,8 @@ const (
 	chatPeerGivenPerDay     = 4 << 30
 	// chatFileGone is the code when a file was there and is not any more.
 	chatFileGone = "file_gone"
+	// chatPiecesBusy is the code while the machine is getting enough pieces already.
+	chatPiecesBusy = "pieces_busy"
 )
 
 var chatPeerPieces = &chatPeerLimiter{limit: chatPeerPiecesPerMinute, at: map[string][]time.Time{}}
@@ -108,15 +111,17 @@ func handlePeerChatFiles(w http.ResponseWriter, r *http.Request, by chatCaller, 
 	}
 	from, _ := db.ParseChatElsewhere(by.ID)
 	done, refused := chatGivenFiles.take(from.Machine, length)
-	if refused != "" {
-		wait := time.Minute
-		if refused == chatGivenEnough {
-			wait = time.Hour
-		}
-		chatPeerLimited(w, refused, wait)
+	switch refused {
+	case "":
+	case chatGivenEnough:
+		chatPeerLimited(w, refused, time.Hour)
+		return
+	default:
+		writeError(w, http.StatusConflict, chatPiecesBusy, "your machine "+refused+"; try again in a moment")
 		return
 	}
-	defer done()
+	// Until the answer is on its way, which is after this returns.
+	context.AfterFunc(r.Context(), done)
 	out.Data = make([]byte, length)
 	if _, err := f.ReadAt(out.Data, offset); err != nil && !errors.Is(err, io.EOF) {
 		writeError(w, http.StatusInternalServerError, "io", "the file can't be read")

@@ -95,7 +95,7 @@ func chatOnlyThere(ref string) error {
 		return nil
 	}
 	return &chatRefError{status: http.StatusBadRequest, code: "invalid_arg",
-		message: proto.StripControls(ref) + " is on another machine: it can be read with `chat history` and `chat thread`, posted in and answered, and nothing else yet"}
+		message: proto.StripControls(ref) + " is on another machine: it can be read with `chat history` and `chat thread`, posted in and answered, its files saved with `chat files`, and nothing else yet"}
 }
 
 // chatMachineRef is what stands behind the "@" in an address: the operator's label for the
@@ -271,7 +271,7 @@ const chatMachineFailed = http.StatusFailedDependency
 // chatMachineCodes are the refusals that are passed on, with the status that each has here.
 var chatMachineCodes = map[string]int{
 	"invalid_arg": http.StatusBadRequest, "not_found": http.StatusNotFound, "read_only": http.StatusConflict, "key_conflict": http.StatusConflict, "ambiguous": http.StatusConflict,
-	"away": http.StatusConflict, "machine_limited": http.StatusTooManyRequests, chatFileGone: http.StatusGone, "too_many_wakes": http.StatusConflict, "auth": http.StatusForbidden,
+	"away": http.StatusConflict, "machine_limited": http.StatusTooManyRequests, chatFileGone: http.StatusGone, chatPiecesBusy: http.StatusConflict, "too_many_wakes": http.StatusConflict, "auth": http.StatusForbidden,
 }
 
 // answer decodes what the machine answered into out, or says why there is none.

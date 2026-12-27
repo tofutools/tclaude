@@ -248,12 +248,17 @@ var chatFetches = struct {
 	slots map[string]chan struct{}
 }{of: map[chatFetchKey]*chatFetch{}, slots: map[string]chan struct{}{}}
 
-func (k chatFetchKey) fetch(piece chatPieceFrom) (f *chatFetch, mine bool) {
+// fetch begins to get the file into path, or joins who does. It is nil when the file has come in
+// the meantime.
+func (k chatFetchKey) fetch(path string, piece chatPieceFrom) (f *chatFetch, mine bool) {
 	chatFetches.Lock()
 	defer chatFetches.Unlock()
 	if f = chatFetches.of[k]; f != nil {
 		f.refs++
 		return f, false
+	}
+	if info, err := os.Stat(path); err == nil && info.Size() == k.size {
+		return nil, false
 	}
 	slots := chatFetches.slots[k.machine]
 	if slots == nil {
@@ -262,7 +267,7 @@ func (k chatFetchKey) fetch(piece chatPieceFrom) (f *chatFetch, mine bool) {
 	}
 	f = &chatFetch{key: k, refs: 1, news: make(chan struct{})}
 	chatFetches.of[k] = f
-	go f.run(k.path(), slots, piece)
+	go f.run(path, slots, piece)
 	return f, true
 }
 
@@ -324,19 +329,20 @@ func (f *chatFetch) run(path string, slots chan struct{}, piece chatPieceFrom) {
 		return
 	}
 	defer func() { _ = file.Close() }()
+	// What is there from before is checked with the whole.
 	have := int64(0)
-	if info, err := file.Stat(); err == nil {
-		have = min(info.Size(), f.key.size-1) / chatFilePiece * chatFilePiece
-	}
-	if err := file.Truncate(have); err != nil {
+	if info, err := file.Stat(); err == nil && info.Size() <= f.key.size {
+		have = info.Size()
+	} else if err := file.Truncate(0); err != nil {
 		f.tell(0, false, err)
 		return
 	}
+	length := chatFirstPiece
 	for have < f.key.size {
 		if !f.tell(have, false, nil) {
 			return
 		}
-		data, err := f.next(slots, piece, have)
+		data, err := f.next(slots, piece, have, &length)
 		if err == nil {
 			_, err = file.WriteAt(data, have)
 		}
@@ -361,21 +367,48 @@ func (f *chatFetch) run(path string, slots chan struct{}, piece chatPieceFrom) {
 	f.tell(have, true, nil)
 }
 
-// next gets one piece, and tries again when the machine was only busy or away for a moment.
-func (f *chatFetch) next(slots chan struct{}, piece chatPieceFrom, at int64) ([]byte, error) {
-	length := min(chatFilePiece, f.key.size-at)
+// The first piece of a file is small, for a slow line: each has fedPeerViewTimeout. They grow
+// while they come fast, and shrink when one doesn't come.
+const (
+	chatFirstPiece    int64 = 1 << 20
+	chatSmallestPiece int64 = 128 << 10
+	chatFastPiece           = 3 * time.Second
+	chatPieceTries          = 5
+)
+
+// next gets one piece of about size, and tries again when the machine was only busy or away for a
+// moment, or the line is slow.
+func (f *chatFetch) next(slots chan struct{}, piece chatPieceFrom, at int64, size *int64) ([]byte, error) {
 	slots <- struct{}{}
 	defer func() { <-slots }()
-	for try := 0; ; try++ {
+	for try := 1; ; try++ {
+		length := min(*size, f.key.size-at)
 		ctx, cancel := context.WithTimeout(context.Background(), fedPeerViewTimeout)
+		began := time.Now()
 		got, err := piece(ctx, at, length)
 		cancel()
 		if err == nil && (got.Offset != at || got.Size != f.key.size || int64(len(got.Data)) != length) {
 			return nil, &chatRefError{status: chatMachineFailed, code: "peer_invalid_response", message: "the file came broken; try again"}
 		}
+		if err == nil {
+			if time.Since(began) < chatFastPiece {
+				*size = min(*size*2, chatFilePiece)
+			}
+			return got.Data, nil
+		}
 		var ref *chatRefError
-		if err == nil || try == 2 || !errors.As(err, &ref) || ref.code != "peer_busy" && ref.code != "peer_unreachable" {
-			return got.Data, err
+		if !errors.As(err, &ref) || try == chatPieceTries {
+			return nil, err
+		}
+		switch ref.code {
+		case "peer_busy", chatPiecesBusy:
+		case "peer_unreachable":
+			if time.Since(began) < chatFastPiece && try >= 3 {
+				return nil, err // it is away, and not slow
+			}
+			*size = max(*size/4, chatSmallestPiece)
+		default:
+			return nil, err
 		}
 		time.Sleep(chatFetchPause)
 	}
@@ -390,26 +423,34 @@ type chatFetchReader struct {
 	pos   int64
 	file  *os.File
 	fetch *chatFetch
+	// mine: fetch asks for the pieces as this reader.
+	mine bool
 }
 
-// begin has the file open with its first piece, or says why it can't be had.
+// begin has the file open, as far as the reader is, or says why it can't be had.
 func (c *chatFetchReader) begin() error {
 	if c.file != nil || c.key.size == 0 {
 		return nil
 	}
+	path := c.key.path()
 	for {
 		if c.file = c.key.open(); c.file != nil {
 			return nil
 		}
-		fetch, mine := c.key.fetch(c.piece)
-		if _, err := fetch.wait(c.ctx, 0); err != nil {
+		fetch, mine := c.key.fetch(path, c.piece)
+		if fetch == nil {
+			if c.file, _ = os.Open(path); c.file != nil {
+				return nil
+			}
+			continue
+		}
+		if _, err := fetch.wait(c.ctx, c.pos); err != nil {
 			fetch.leave()
 			if !mine && c.ctx.Err() == nil {
 				continue // who began it may not read it any more, or went away
 			}
 			return err
 		}
-		path := c.key.path()
 		file, err := os.Open(path + ".partial")
 		if err != nil {
 			file, err = os.Open(path)
@@ -418,7 +459,7 @@ func (c *chatFetchReader) begin() error {
 			fetch.leave()
 			return err
 		}
-		c.file, c.fetch = file, fetch
+		c.file, c.fetch, c.mine = file, fetch, mine
 		return nil
 	}
 }
@@ -434,7 +475,13 @@ func (c *chatFetchReader) Read(out []byte) (int, error) {
 	if c.fetch != nil {
 		var err error
 		if have, err = c.fetch.wait(c.ctx, c.pos); err != nil {
-			return 0, err
+			if c.mine || c.ctx.Err() != nil {
+				return 0, err
+			}
+			// Who began it may not read it any more. This one asks for the rest as themselves.
+			c.Close()
+			c.file, c.fetch = nil, nil
+			return c.Read(out)
 		}
 	}
 	n, err := c.file.ReadAt(out[:min(int64(len(out)), have-c.pos)], c.pos)
