@@ -500,6 +500,11 @@ func runInboxReadDirect(p *inboxReadParams, id int64, stdout, stderr io.Writer) 
 			fromTitle = "human operator"
 		default:
 			fromTitle = "tclaude (system)"
+			if p, _ := db.ChatPostOfMessage(m.ID); p != nil {
+				if e, ok := db.ParseChatElsewhere(p.Author); ok {
+					fromTitle = ElsewhereName(e, p.AuthorName)
+				}
+			}
 		}
 	}
 

@@ -87,6 +87,9 @@ func ChatStewardIn(channelID string) (agentID string, err error) {
 // one, who is no admin either then. It reports whether that changed anything. guest is
 // ChatMember.Guest.
 func SetChatMember(channelID, participant, by string, member, guest bool) (changed bool, err error) {
+	if err := chatHere(participant, by); err != nil {
+		return false, err
+	}
 	if participant == "" || by == "" {
 		return false, chatInvalid("whom?")
 	}
@@ -142,6 +145,9 @@ func findChatDirect(q taskTx, from, to string) (*ChatChannel, error) {
 
 // chatDirectChannelTx returns the channel between two, made if there is none.
 func chatDirectChannelTx(tx *sql.Tx, now time.Time, from, to string) (*ChatChannel, error) {
+	if err := chatHere(from, to); err != nil {
+		return nil, err
+	}
 	if c, err := findChatDirect(tx, from, to); !errors.Is(err, ErrChatChannelNotFound) {
 		return c, err
 	}

@@ -237,7 +237,9 @@ func chatMentionViews(mentions []db.ChatMention) []chatParticipant {
 	for _, m := range mentions {
 		one := chatParticipant{ID: m.Participant, Name: m.Name}
 		operator := one.ID == db.ChatOperator || one.ID == db.ChatImportedOperator
-		if one.Name == "" || operator {
+		if e, ok := db.ParseChatElsewhere(one.ID); ok {
+			one.Name = agent.ElsewhereName(e, m.Name)
+		} else if one.Name == "" || operator {
 			one.Name = chatParticipantName(one.ID)
 		}
 		if operator && m.Name != one.Name && m.Name != one.ID {
@@ -249,13 +251,17 @@ func chatMentionViews(mentions []db.ChatMention) []chatParticipant {
 }
 
 // chatShownAuthor is what the author was called, "" for an agent whose name passes for the
-// operator's: a post from before such a name was left out. The operator is called as now.
+// operator's: a post from before such a name was left out. The operator is called as now, and
+// whoever is on another machine with that machine's name.
 func chatShownAuthor(p *db.ChatPost) string {
 	switch p.Author {
 	case db.ChatOperator:
 		return operatorCalled()
 	case db.ChatImportedOperator:
 		return p.Author
+	}
+	if e, ok := db.ParseChatElsewhere(p.Author); ok {
+		return agent.ElsewhereName(e, p.AuthorName)
 	}
 	if agent.PassesForOperator(p.AuthorName) {
 		return ""

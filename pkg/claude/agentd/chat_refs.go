@@ -300,7 +300,7 @@ func chatTaskViews(r *http.Request, by chatCaller, tasks []*db.GroupTask) (map[s
 }
 
 func chatReadsBoard(r *http.Request, by chatCaller, g *db.AgentGroup) bool {
-	return by.operator() || agentReadsTaskboard(r, by.Conv, g)
+	return by.operator() || by.agent() && agentReadsTaskboard(r, by.Conv, g)
 }
 
 func chatTaskView(v taskboardTaskView, columns []taskboardColumnView) chatTaskJSON {

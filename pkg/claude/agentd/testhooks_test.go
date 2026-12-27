@@ -3189,3 +3189,6 @@ func CountChatUnreadForTest() (count func() int64, restore func()) {
 	chatUnreadOfOperator = func() (map[string]*db.ChatUnread, error) { n.Add(1); return old() }
 	return n.Load, func() { chatUnreadOfOperator = old }
 }
+
+// NoticeNameForTest is a name as a notice has it.
+func NoticeNameForTest(name string, most int) string { return noticeName(name, most) }

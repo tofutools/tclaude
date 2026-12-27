@@ -238,6 +238,10 @@ func rebindFederationIdentityTx(tx *sql.Tx, old, next string, newKey, pinnedKey 
 	if _, err := tx.Exec(`UPDATE spawn_queue SET requester_peer=? WHERE requester_peer=?`, next, old); err != nil {
 		return err
 	}
+	// What its agents and its operator wrote in the chat here stays theirs.
+	if err := rebindChatElsewhereTx(tx, old, next); err != nil {
+		return err
+	}
 	// These tables read typed JSON as their source of truth, not the indexed
 	// peer column. Keep both representations in the same transaction.
 	for _, table := range []string{"federation_teleport_leases", "federation_teleports"} {

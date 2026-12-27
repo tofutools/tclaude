@@ -317,6 +317,9 @@ func ChatPlacesOf(participant string) (ChatPlaces, error) {
 // They are in an open channel unless they left it, and in a private one when it
 // keeps them as a member. Who joins by themselves has read what is there.
 func SetChatOperatorIn(channelID, by string, in bool) (changed bool, err error) {
+	if err := chatHere(by); err != nil {
+		return false, err
+	}
 	err = withChatTx(func(tx *sql.Tx, now time.Time) error {
 		c, err := getChatChannel(tx, `c.id = ?`, channelID)
 		if err != nil {
@@ -373,6 +376,9 @@ func ChatReadChanges() int64 { return chatReadChanges.Load() }
 
 // SetChatRead sets how far a participant has read.
 func SetChatRead(participant string, in ChatReading) error {
+	if err := chatHere(participant); err != nil {
+		return err
+	}
 	changed := false
 	err := withChatReadTx(func(tx *sql.Tx, now time.Time) error {
 		c, err := getChatChannel(tx, `c.id = ?`, in.ChannelID)

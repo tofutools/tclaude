@@ -19,6 +19,9 @@ const (
 // SetChatThreadTask gives the thread that a post is in the task, or takes it off. It changes
 // neither the thread's state nor whom it waits for, and reports whether anything changed.
 func SetChatThreadTask(postID, taskID, by string, on bool) (changed bool, err error) {
+	if err := chatHere(by); err != nil {
+		return false, err
+	}
 	err = withChatTx(func(tx *sql.Tx, now time.Time) error {
 		p, c, err := chatPostToChangeTx(tx, postID)
 		if err != nil {

@@ -203,6 +203,9 @@ func reactionName(who chatParticipant) string {
 	if who.ID == db.ChatOperator {
 		return "the operator"
 	}
+	if _, ok := db.ParseChatElsewhere(who.ID); ok {
+		return noticeName(who.Name, 2*noticeNameMax)
+	}
 	id := noticeField(who.ID, 40)
 	if len(id) > 12 {
 		id = id[:12]

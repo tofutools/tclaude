@@ -37,6 +37,9 @@ func SetChatReaction(postID, by, name, symbol string, on bool) (*ChatPost, error
 		if err != nil {
 			return err
 		}
+		if err := chatMayChange(by, c); err != nil {
+			return err
+		}
 		if !p.DeletedAt.IsZero() {
 			return chatInvalid("the post is deleted")
 		}
@@ -53,7 +56,7 @@ func SetChatReaction(postID, by, name, symbol string, on bool) (*ChatPost, error
 				return ErrChatReactionLimit
 			}
 			tell := p.Author
-			if tell == ChatOperator || tell == by || p.Source != "" {
+			if tell == ChatOperator || tell == by || p.Source != "" || chatHere(tell) != nil {
 				tell = ""
 			}
 			changed, err = chatRowsChanged(tx, `INSERT OR IGNORE INTO chat_reactions (post_id, emoji, participant, name, created_at, tell, place) VALUES (?1, ?2, ?3, ?4, ?5, ?6,

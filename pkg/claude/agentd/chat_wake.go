@@ -366,6 +366,9 @@ func chatAuthorLabel(p *db.ChatPost) string {
 		}
 		return "the human operator"
 	}
+	if _, ok := db.ParseChatElsewhere(p.Author); ok {
+		return chatShownAuthor(p) + " (on another machine)"
+	}
 	name := agent.NoticeSenderName(p.AuthorName)
 	if name == "" {
 		return p.Author
