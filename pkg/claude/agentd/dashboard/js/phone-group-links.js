@@ -22,7 +22,7 @@ import { openPhoneSheet, useSheetGuard } from './phone-sheet.js';
 import { ButtonRow, Empty, ErrorNote, Section, SheetHead, SheetTitle, StatePill } from './phone-ui.js';
 import { Switch } from './ui-components.js';
 import { dashboardActions } from './dashboard-actions.js';
-import { shellToast } from './shell-state.js';
+import { shellConfirm, shellToast } from './shell-state.js';
 import { deleteFields, groupLinks, linkState } from './group-links-model.js';
 
 export { deleteFields, groupLinks, linkState };
