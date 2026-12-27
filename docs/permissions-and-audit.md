@@ -558,7 +558,7 @@ Besides starting, stopping and messaging agents, the trail records these:
   subscription, and model gateways.
 - **What runs programs:** process runs that are started, paused, decided,
   amended or cancelled, plugins, jobs, scripts and updates on a node, its
-  service, worktrees, and terminals that are ended.
+  service, creating and cleaning up worktrees, and terminals that are ended.
 
 A row's path keeps names and ids. Its query is never stored, and neither is an
 invite's token or its hash.

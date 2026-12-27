@@ -103,6 +103,9 @@ func TestAudit_ResourceLocksAndProcessRuns(t *testing.T) {
 	rec = human(run+"/decide", map[string]any{"nodeId": "choose", "verdict": "approve", "comment": note})
 	row = requireOneAuditRow(t, "process.run.decide", rec.Code)
 	assert.NotContains(t, row.Detail+row.TargetLabel+row.Path, note)
+	rec = human(run+"/concerns", map[string]any{"reason": note})
+	row = requireOneAuditRow(t, "process.run.concern", rec.Code)
+	assert.NotContains(t, row.Detail+row.TargetLabel+row.Path, note)
 	rec = human(run+"/cancel", map[string]any{"reason": note})
 	row = requireOneAuditRow(t, "process.run.cancel", rec.Code)
 	assert.NotContains(t, row.Detail+row.TargetLabel+row.Path, note)
@@ -148,6 +151,10 @@ func TestAudit_SandboxProfilesAndRoles(t *testing.T) {
 	row := requireOneAuditRow(t, "sandbox-profile.create", rec.Code)
 	assert.Equal(t, "sandbox-profile tight", row.TargetLabel)
 	assert.NotContains(t, row.Detail+row.TargetLabel+row.Path, secret)
+
+	rec = fedHuman(t, f, http.MethodPost, "/v1/sandbox-profiles?dry_run=1", map[string]any{"name": "other", "filesystem": []any{}})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.Len(t, auditRows(t, "sandbox-profile.create"), 1, "a preview saves nothing")
 
 	rec = fedHuman(t, f, http.MethodPost, "/v1/roles", map[string]any{"name": "writer", "brief": secret})
 	row = requireOneAuditRow(t, "role.create", rec.Code)

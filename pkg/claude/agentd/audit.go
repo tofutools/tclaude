@@ -226,7 +226,7 @@ var auditRoutes = []auditRoute{
 	// Before the patterns below that take any verb.
 	{method: http.MethodPost, segs: []string{"agent", "{conv}", "teleport"}, verb: "teleport.send", pathOnly: true},
 	{method: http.MethodPost, segs: []string{"whoami", "teleport"}, verb: "teleport.send", pathOnly: true},
-	{method: http.MethodPost, segs: []string{"agent", "{conv}", "claude-subscription"}, verb: "claude-subscription.agent", pathOnly: true},
+	{method: http.MethodDelete, segs: []string{"agent", "{conv}", "claude-subscription"}, verb: "claude-subscription.agent", pathOnly: true},
 	// Messaging.
 	{method: http.MethodPost, segs: []string{"messages"}, verb: "message", describe: describeMessage},
 	// Reply to a received message — `tclaude agent reply` / `inbox watch`,

@@ -295,6 +295,7 @@ var auditStillOpen = []string{
 	"POST whoami/teleport/report",
 	"POST worktrees/discard",
 	"POST worktrees/prepare",
+	"PUT agent/{agent}/tags",
 	"PUT claude-settings/default-model",
 	"PUT federation/boards/updates",
 	"PUT federation/boards/{board}/items/{item}/pin",
@@ -606,6 +607,7 @@ var dispatchedRoutes = map[string][]string{
 		"DELETE /api/triggers/{id}",
 	},
 	"/v1/agent/": {
+		"PUT /v1/agent/{agent}/tags",
 		"DELETE /v1/agent/{agent}",
 	},
 	"/v1/agent/aliases/": {
@@ -685,10 +687,15 @@ func dispatchedAgentVerbs(t *testing.T) []string {
 		}
 	}
 	require.Greater(t, len(out), 15, "the verbs of handleAgentByConv")
+	ownMethod := map[string][]string{
+		"morph": postOnly, "promote": postOnly, "retire": postOnly, "reinstate": postOnly,
+		"claude-subscription": {http.MethodDelete},
+	}
 	for verb, v := range dashboardAgentVerbs {
 		methods := v.methods
 		if len(methods) == 0 {
-			methods = []string{http.MethodPost}
+			methods = ownMethod[verb]
+			assert.NotEmpty(t, methods, "%s checks its method itself: name it in ownMethod", verb)
 		}
 		for _, m := range methods {
 			if isMutatingMethod(m) {

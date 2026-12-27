@@ -377,11 +377,14 @@ func serveAccessRequestDecision(w http.ResponseWriter, r *http.Request) {
 	}
 	switch decision {
 	case approvalPickApprove, approvalPickAlways, approvalPickAlwaysScoped, approvalPickDeny:
-		if _, fail := decideApproval(req, decision); fail != nil {
+		sent, fail := decideApproval(req, decision)
+		if fail != nil {
 			fail.write(w)
 			return
 		}
-		auditRowWritten(r) // recordApprovalDecision writes it, when the decision takes effect
+		if sent {
+			auditRowWritten(r) // recordApprovalDecision writes it, when the decision takes effect
+		}
 		out := map[string]any{"decision": decision}
 		if decision == approvalPickAlwaysScoped {
 			out["scope"] = req.scopeDisplay

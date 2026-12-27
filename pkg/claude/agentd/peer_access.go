@@ -201,6 +201,7 @@ func servePeerAccessDecision(w http.ResponseWriter, r *http.Request, req *approv
 		select {
 		case req.decision <- outcomeDeny:
 			req.peerDecisionQueued = true
+			auditRowWritten(r) // as below
 			writeJSON(w, 200, map[string]any{"decision": "deny"})
 		default:
 			writeError(w, 409, "already_decided", "decision already queued")
