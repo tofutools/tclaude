@@ -252,13 +252,6 @@ func (g chatGroupThere) call(by chatCaller, method, route string, q url.Values, 
 	return c, nil
 }
 
-func (c chatMachineCall) do(ctx context.Context) (fedPeerViewReply, error) {
-	if c.as != nil {
-		ctx = withPeerViewPrincipal(ctx, c.as)
-	}
-	return askChatMachine(ctx, c.peer, c.req)
-}
-
 // chatMachineFailed is the status when the other machine gave nothing. Not one of 500 and up: the
 // commands would take those for a fault of the daemon here, and try again by themselves.
 const chatMachineFailed = http.StatusFailedDependency
@@ -607,10 +600,14 @@ type chatMachineProblem struct {
 	Code string `json:"code,omitempty"`
 	// Groups are those there that it is about.
 	Groups []string `json:"groups,omitempty"`
+	// Channels are what the machine gave last of these groups, for the operator, and AsOf when
+	// that was, the oldest of them.
+	Channels []chatChannelJSON `json:"channels,omitempty"`
+	AsOf     string            `json:"as_of,omitempty"`
 }
 
 // addChatMachineProblem notes why a group there gave no channels, once for each machine and reason.
-func addChatMachineProblem(problems []chatMachineProblem, g chatGroupThere, err error) []chatMachineProblem {
+func addChatMachineProblem(problems []chatMachineProblem, g chatGroupThere, err error, last []chatChannelJSON, at time.Time) []chatMachineProblem {
 	one := chatMachineProblem{Machine: chatMachineRef(g.peer), Problem: err.Error(), Groups: []string{chatOutsideLine(g.name, 200)}}
 	var refused *chatRefError
 	if errors.As(err, &refused) {
@@ -629,13 +626,16 @@ func addChatMachineProblem(problems []chatMachineProblem, g chatGroupThere, err 
 // which machines don't say. All are asked at once, and none for long.
 func chatChannelsThere(r *http.Request, by chatCaller) (channels []chatChannelJSON, problems []chatMachineProblem, err error) {
 	groups, err := chatGroupsThere(r, by, PermChatRead, nil)
+	if err == nil && by.operator() {
+		forgetChatLastListsBut(groups)
+	}
 	if err != nil || len(groups) == 0 {
 		return nil, nil, err
 	}
 	done, err := admitChatMachine(by)
 	if err != nil {
 		for _, g := range groups {
-			problems = addChatMachineProblem(problems, g, err)
+			problems = addChatMachineProblem(problems, g, err, nil, time.Time{})
 		}
 		return nil, problems, nil
 	}
@@ -666,14 +666,17 @@ func chatChannelsThere(r *http.Request, by chatCaller) (channels []chatChannelJS
 		}
 		view := newChatMachineView(g, by)
 		if err := calls[i].answer(replies[i], errs[i], &page); err != nil {
-			problems = addChatMachineProblem(problems, g, err)
+			var last chatLastList
+			if by.operator() {
+				last = lastChatListOf(g, err)
+			}
+			problems = addChatMachineProblem(problems, g, err, view.channels(last.channels), last.at)
 			continue
 		}
-		for _, c := range page.Channels {
-			if shown, ok := view.channel(c); ok {
-				channels = append(channels, shown)
-			}
+		if by.operator() {
+			keepChatLastList(g, page.Channels)
 		}
+		channels = append(channels, view.channels(page.Channels)...)
 	}
 	return channels, problems, nil
 }
