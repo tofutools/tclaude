@@ -384,9 +384,10 @@ func chatCanRead(id string, c *db.ChatChannel) bool {
 }
 
 // chatCanPost reports whether an agent that is told of a post in the channel can answer it there.
-// It asks nobody. When that cannot be found out it is yes: the answer itself then says why not.
+// It asks nobody. When that cannot be found out, or the channel is read-only for everybody, it is
+// yes: the answer itself then says why not.
 func chatCanPost(id string, c *db.ChatChannel) bool {
-	if c.Kind == db.ChatDirect {
+	if c.Kind == db.ChatDirect || c.ReadOnly() {
 		return true
 	}
 	by, err := agentHereByID(id)

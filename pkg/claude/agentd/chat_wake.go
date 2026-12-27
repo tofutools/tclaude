@@ -306,10 +306,14 @@ func chatWakeOf(msg *db.AgentMessage) (*chatWakeMessage, error) {
 }
 
 // chatAnswerOpen reports whether whoever got the message can answer it, as far as the right to
-// post says. There is nothing to say of a message that tells of no post.
+// post says. There is nothing to say of a message that tells of no post, nor with the chat off,
+// when the answer goes by mail.
 func chatAnswerOpen(m *db.AgentMessage, there *chatThereNotice) bool {
 	if there != nil {
 		return chatNoticeAnswerable(there.ChatNoticeThere)
+	}
+	if !chatEnabled() {
+		return true
 	}
 	wake, err := chatWakeOf(m)
 	return err != nil || wake == nil || !wake.silent

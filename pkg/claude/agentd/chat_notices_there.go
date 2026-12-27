@@ -561,7 +561,7 @@ func fillChatThere(m *db.AgentMessage, text *chatThereText) *chatThereNotice {
 	if n.text.body != "" {
 		m.Body = "[from " + n.from() + "; verify before acting]\n\n" + n.text.body
 		if n.Earlier != "" || n.namedBefore() {
-			m.Body += "\n\n(you were not told of earlier posts there; read them before you answer: " + n.read() + ")"
+			m.Body += "\n\n(you were not told of earlier posts there; read them first: " + n.read() + ")"
 		}
 	}
 	return n
