@@ -96,11 +96,12 @@ test('the picker by keyboard, and again after the list did not come', async (t) 
   assert.match(container.querySelector('[role="alert"]').textContent, /no answer/);
   await harness.act(() => container.querySelector('.chat-emoji-groups [title="Flags"]').click());
   assert.equal(container.querySelector('.chat-emoji-groups [aria-current]').title, 'Smileys', 'there is nothing to go to yet');
-  assert.equal(container.querySelectorAll('[role="option"]').length, 1, 'those used lately are there without it');
+  const options = () => [...container.querySelectorAll('[role="option"]')].filter((one) => one.style.display !== 'none').length;
+  assert.equal(options(), 1, 'those used lately are there without it');
   fails = false;
   await harness.act(() => container.querySelector('[role="alert"] button').click());
   await settle();
-  assert.equal(container.querySelectorAll('[role="option"]').length, 5);
+  assert.equal(options(), 5);
   const input = container.querySelector('input');
   const press = (key) => harness.act(() => input.dispatchEvent(Object.assign(new harness.window.Event('keydown', { bubbles: true, cancelable: true }), { key })));
   await press('ArrowDown');
@@ -120,13 +121,12 @@ test('the picker marks the category at the top, or the one that was clicked', as
   await harness.act(wait);
   const marked = () => [...container.querySelectorAll('.chat-emoji-groups [aria-current="true"]')].map((one) => one.title).join();
   const grid = container.querySelector('.chat-emoji-grid');
-  grid.getBoundingClientRect = () => ({ top: 100 });
-  const place = (tops) => { for (const part of grid.querySelectorAll('.chat-emoji-group')) part.getBoundingClientRect = () => ({ top: tops[part.dataset.group] ?? -500 }); };
   const send = (type) => harness.act(async () => { grid.dispatchEvent(new harness.window.Event(type, { bubbles: true })); await wait(); });
-  place({ Smileys: 160, People: 400 });
+  grid.scrollTop = 20;
   await send('scroll');
   assert.equal(marked(), 'Smileys', 'also while those used lately are above it');
-  place({ Smileys: -200, People: 90 });
+  // Each group has one row here: 34 px, and 28 for its name.
+  grid.scrollTop = 2 * 62 - 5;
   await send('scroll');
   assert.equal(marked(), 'People');
   // A click counts while it scrolls there, wherever that ends.
@@ -134,6 +134,7 @@ test('the picker marks the category at the top, or the one that was clicked', as
   assert.equal(marked(), 'Smileys');
   await send('scroll');
   assert.equal(marked(), 'Smileys');
+  grid.scrollTop = 2 * 62;
   await send('pointerdown');
   await send('scroll');
   assert.equal(marked(), 'People');
@@ -142,4 +143,71 @@ test('the picker marks the category at the top, or the one that was clicked', as
   await harness.act(() => input.dispatchEvent(new harness.window.Event('input', { bubbles: true })));
   assert.equal(marked(), '', 'none while one searches');
   await unmount();
+});
+
+const many = (group, count) => ({ group, emojis: Array.from({ length: count }, (_, n) => [`${group[0]}${n}`, `${group.toLowerCase()}_${n}`, '']) });
+
+test('the picker has rows for what is near, which stay as one goes elsewhere', async (t) => {
+  const { harness, EmojiPicker } = await load(t);
+  const LONG = [many('Smileys', 180), many('People', 400), many('Flags', 270)];
+  const { container, unmount } = await harness.mount(harness.html`<${EmojiPicker} lately=${['👍']} load=${async () => LONG} onPick=${() => {}} />`);
+  const settle = () => harness.act(wait);
+  await settle();
+  const grid = container.querySelector('.chat-emoji-grid');
+  let measured = 0;
+  for (const one of [grid, ...grid.querySelectorAll('*')]) one.getBoundingClientRect = () => { measured += 1; return { top: 0 }; };
+  const cells = [...grid.querySelectorAll('*')];
+  const shown = () => [...grid.querySelectorAll('[role="option"]')].filter((one) => one.style.display !== 'none').map((one) => one.textContent);
+  assert.ok(cells.length < 330, `${cells.length} elements for 851 emojis`);
+  assert.equal(grid.firstElementChild.style.height, `${62 + 708 + 1558 + 1048}px`, 'the list is as high as all of them');
+  await harness.act(() => container.querySelector('.chat-emoji-groups [title="Flags"]').click());
+  assert.equal(grid.scrollTop, 62 + 708 + 1558);
+  assert.ok(['F0', 'F100', 'P399'].every((one) => shown().includes(one)), 'it is there with the click, and what is around it');
+  assert.equal(grid.querySelector('[role="option"][aria-label="flags 0"]').parentNode.style.top, `${62 + 708 + 1558 + 28}px`);
+  assert.deepEqual([...grid.querySelectorAll('*')], cells, 'and nothing was put into the page or taken out');
+  assert.equal(grid.querySelector('[hidden]'), null, 'as this would style the page again');
+  assert.equal(measured, 0);
+  // The arrows go on from the one that is chosen, wherever the list was scrolled to.
+  const input = container.querySelector('input');
+  assert.equal(input.getAttribute('aria-activedescendant'), null, 'it is not in the page');
+  await harness.act(() => input.dispatchEvent(Object.assign(new harness.window.Event('keydown', { bubbles: true, cancelable: true }), { key: 'ArrowDown' })));
+  await settle();
+  const chosen = container.querySelector('[aria-selected]');
+  assert.equal(chosen.textContent, 'S0');
+  assert.equal(input.getAttribute('aria-activedescendant'), chosen.id);
+  assert.equal(grid.scrollTop, 62);
+  await unmount();
+});
+
+test('emojis are drawn once, a few in each frame, those in sight first', async (t) => {
+  const { harness } = await load(t);
+  const { createPainter } = await harness.importDashboardModule('js/chat-tab-emoji-draw.js');
+  let time = 0;
+  const drawn = [];
+  const pen = (canvas) => ({ measureText: () => ({}), fillText(text) { drawn.push(text); time += 3; canvas.text = text; }, clearRect() {}, drawImage(from) { (canvas.has ||= []).push(from.text); } });
+  const element = () => { const canvas = { getContext: () => pen(canvas) }; return canvas; };
+  globalThis.OffscreenCanvas = class { getContext() { return pen(this); } transferToImageBitmap() { return { text: this.text, close() {} }; } };
+  globalThis.getComputedStyle = () => ({ fontFamily: 'x', color: 'red' });
+  t.after(() => { delete globalThis.getComputedStyle; delete globalThis.OffscreenCanvas; });
+  const frames = [];
+  const rests = [];
+  const painter = createPainter({ grid: { scrollTop: 100, clientWidth: 90 }, row: 34, columns: 3, now: () => time, frame: (fn) => frames.push(fn), idle: (fn) => rests.push(fn) });
+  const above = element();
+  const sight = element();
+  painter.at(100);
+  painter.paint(above, ['a', 'b', 'c'], 0);
+  painter.paint(sight, ['d', 'e', 'f'], 100);
+  painter.ahead(['a', 'z']);
+  await Promise.resolve();
+  assert.deepEqual(drawn, ['d', 'e', 'f'], 'as many as the time allows');
+  assert.deepEqual(sight.has, ['d', 'e', 'f']);
+  frames.shift()();
+  assert.deepEqual(drawn.slice(3), ['a', 'b', 'c']);
+  rests.pop()({ timeRemaining: () => 50 });
+  assert.deepEqual(drawn.slice(6), ['z'], 'and none twice');
+  const again = element();
+  painter.paint(again, ['z', 'a', 'd'], 50);
+  await Promise.resolve();
+  assert.deepEqual(again.has, ['z', 'a', 'd']);
+  assert.equal(drawn.length, 7);
 });
