@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"testing"
 	"time"
 	"unicode/utf8"
 
@@ -304,7 +305,7 @@ func dispatch(sessionID, title, body string) int64 {
 		if n != nil && len(n.NotificationCommand) > 0 {
 			err = runNotificationCommand(n.NotificationCommand, sessionID, title, body)
 		} else {
-			err = platformSend(sessionID, title, body)
+			err = sendToDesktop(sessionID, title, body)
 		}
 		if err == nil {
 			delivered = true
@@ -627,6 +628,19 @@ func truncate(s string, maxLen int) string {
 		return s
 	}
 	return string(runes[:maxLen-1]) + "…"
+}
+
+// errRefusedInTest is what a test binary gets instead of a notification on the desktop.
+var errRefusedInTest = errors.New("no desktop notification from a test binary")
+
+// sendToDesktop is platformSend, but not in a test binary: on Linux that starts this program
+// again with "session notify-listen", and a test binary takes no such command but runs all its
+// tests once more, on its own and for as long as they take.
+func sendToDesktop(sessionID, title, body string) error {
+	if testing.Testing() {
+		return errRefusedInTest
+	}
+	return platformSend(sessionID, title, body)
 }
 
 // runNotificationCommand is the OS channel's custom-command runner. Delivery

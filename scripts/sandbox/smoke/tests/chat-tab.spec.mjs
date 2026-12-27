@@ -1075,6 +1075,27 @@ test('an agent that is offline: said before sending, and offered to start after'
   await expect(offer).toHaveCount(0); // asked once
 });
 
+test('the list is made wider by dragging its edge, and stays so', async ({ page }) => {
+  await open(page, 'webshop');
+  const width = async () => Math.round((await page.locator('.chat-list').boundingBox()).width);
+  const before = await width();
+  const drag = async (by) => {
+    const grip = await page.locator('.chat-grip-list').boundingBox();
+    const [x, y] = [grip.x + grip.width / 2, grip.y + 200];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + by, y, { steps: 5 });
+    await page.mouse.up();
+  };
+  await drag(70);
+  await expect.poll(width).toBe(before + 70);
+  await page.reload();
+  await expect(channel(page, 'webshop')).toBeVisible();
+  await expect.poll(width).toBe(before + 70);
+  await drag(-70);
+  await expect.poll(width).toBe(before);
+});
+
 test('members, their status, and the field that finds agents and channels', async ({ page }) => {
   await open(page, 'webshop');
   await expect(page.locator('.chat-members')).toHaveCount(0);

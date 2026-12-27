@@ -281,6 +281,8 @@ chat_channels.group_name
 chat_channels.id
 chat_channels.kind
 chat_channels.name
+chat_direct_list.channel_id
+chat_direct_list.participant
 chat_invitations.channel_id
 chat_invitations.invited_by
 chat_invitations.participant

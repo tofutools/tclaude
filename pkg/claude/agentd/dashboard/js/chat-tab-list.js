@@ -15,9 +15,10 @@ import { MuteBell, muteText } from './chat-tab-mute.js';
 import { MailboxCount, mailboxText } from './chat-tab-mailboxes.js';
 import { canDrag, useListDrag } from './chat-tab-order.js';
 import { foldable, freeRows, SyncButton, treeKey, useGroupTree } from './chat-tab-tree.js';
+import { Closable, DirectRows } from './chat-tab-direct.js';
 import { DisclosureTri } from './disclosure.js';
 import { dashPrefs } from './prefs.js';
-import { alongChannels, cardFor, cardForChannel, CHAT_THREADS, CHAT_WAITING, directChannels, directWith, GROUP_CARD, isDirect, ownChannels, pathOf, quietText, unreadOf, waitingText } from './chat-tab-model.js';
+import { alongChannels, cardFor, cardForChannel, CHAT_THREADS, CHAT_WAITING, directWith, GROUP_CARD, isDirect, ownChannels, pathOf, quietText, unreadOf, waitingText } from './chat-tab-model.js';
 
 const html = htm.bind(h);
 
@@ -122,7 +123,7 @@ export function AlongBlock({ channels, row, onJoin }) {
   </div>`;
 }
 
-export function ChannelList({ list, current, waiting, online, boxes = { limit: 0, by: {} }, hrefOf, onOpen, onWaiting, onThreads, onRetry, onNewDirect, onNewChannel, onNewFree, along, onAlong, onJoin, finder = null, snapshot = null, lately = [], onSearch = null, archived = null, archivedAt = 0, folds, prefs = dashPrefs }) {
+export function ChannelList({ list, current, waiting, online, boxes = { limit: 0, by: {} }, hrefOf, onOpen, onWaiting, onThreads, onRetry, onNewDirect, onNewChannel, onNewFree, along, onAlong, onJoin, onClose = null, finder = null, snapshot = null, lately = [], onSearch = null, archived = null, archivedAt = 0, folds, prefs = dashPrefs }) {
   const own = useMemo(() => ownChannels(list.channels), [list.channels]);
   const jump = useJump({ finder, own, snapshot, lately });
   const { roots, free, some, trees } = useGroupTree({ channels: own, mutes: list.mutes, snapshot, folds, prefs, current });
@@ -147,7 +148,7 @@ export function ChannelList({ list, current, waiting, online, boxes = { limit: 0
       <span class="chat-channel-name">Threads</span>
     </a>
     ${heading('Direct messages', 'New direct message', onNewDirect)}
-    <div class="chat-direct">${directChannels(own).map((channel) => row(channel))}</div>
+    <div class="chat-direct"><${DirectRows} channels=${own} snapshot=${snapshot} current=${current} row=${(channel) => (onClose ? html`<${Closable} key=${channel.id} channel=${channel} onClose=${onClose}>${row(channel)}<//>` : row(channel))} /></div>
     ${heading('Channels', 'New channel in no group', onNewFree)}
     <div class="chat-free" ...${on}>${freeRows(free).map((entry) => html`<div ...${look(entry)} key=${entry.key}><${ChannelRow} channel=${entry.channel} tree=${{ draggable: 'true' }}
       current=${entry.key === current} online=${online} boxes=${boxes} hrefOf=${hrefOf} onOpen=${onOpen} /></div>`)}</div>

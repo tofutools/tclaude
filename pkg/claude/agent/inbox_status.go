@@ -14,6 +14,7 @@ import (
 type inboxStatusParams struct {
 	JSON   bool   `long:"json" help:"Print as JSON, with nothing cut"`
 	Target string `long:"target" optional:"true" help:"Look at another agent's inbox (title / prefix / conv-id)."`
+	All    bool   `long:"all" help:"Print all of it, not only the first 50"`
 }
 
 // inboxStatusCmd is `inbox status` and `chat status`, which are the same.
@@ -21,7 +22,7 @@ func inboxStatusCmd() *cobra.Command {
 	return boa.CmdT[inboxStatusParams]{
 		Use: "status", Short: "Show all that waits for you, oldest first, with the command that reads each",
 		Long: "Lists every unread message, oldest first; the posts of one thread or direct message in the chat are one line. " +
-			"Then the channels with something new that was not meant for you, and once, who reacted to your posts. It marks nothing as read. " +
+			"Then the channels with something new that was not meant for you, with the threads that it is in, those that you wrote in or have a task of first, and once, who reacted to your posts. It marks nothing as read. " +
 			"The notice that several messages wait shows the first of these lines.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		RunFunc: func(p *inboxStatusParams, _ *cobra.Command, _ []string) {
@@ -43,14 +44,10 @@ func runInboxStatus(p *inboxStatusParams, stdout, stderr io.Writer) int {
 		return printJSON(stdout, raw)
 	}
 	var out struct {
-		Lines    []string `json:"lines"`
-		Channels []struct {
-			Channel string `json:"channel"`
-			Posts   int    `json:"posts"`
-			Read    string `json:"read"`
-		} `json:"channels"`
-		More      bool   `json:"more"`
-		Reactions string `json:"reactions"`
+		Lines     []string             `json:"lines"`
+		Channels  []inboxStatusChannel `json:"channels"`
+		More      bool                 `json:"more"`
+		Reactions string               `json:"reactions"`
 	}
 	if err := json.Unmarshal(raw, &out); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
@@ -66,17 +63,90 @@ func runInboxStatus(p *inboxStatusParams, stdout, stderr io.Writer) int {
 	if len(out.Lines) > 0 {
 		fmt.Fprintln(stdout, "Waits for you, oldest first:")
 	}
-	for _, line := range out.Lines {
+	lines, moreLines := chatFirst(out.Lines, p.All)
+	for _, line := range lines {
 		fmt.Fprintln(stdout, "  "+line)
 	}
-	if out.More {
+	if moreLines > 0 {
+		fmt.Fprintf(stdout, "  … and %d more: tclaude agent chat status --all\n", moreLines)
+	} else if out.More {
 		fmt.Fprintln(stdout, "  … and older ones: tclaude agent inbox ls --unread -n 5000")
 	}
 	if len(out.Channels) > 0 {
 		fmt.Fprintln(stdout, "New in your channels:")
 	}
-	for _, c := range out.Channels {
-		fmt.Fprintf(stdout, "  %s  %d new  → %s\n", chatLine(c.Channel), c.Posts, c.Read)
+	channels, moreChannels := chatFirst(out.Channels, p.All)
+	for _, c := range channels {
+		c.print(stdout)
+	}
+	if moreChannels > 0 {
+		fmt.Fprintf(stdout, "  … and %d more channels: tclaude agent chat status --all\n", moreChannels)
 	}
 	return rcOK
+}
+
+// chatListMax is how much of a list a command prints unless it is asked for all: an agent
+// pays for each line that it reads.
+const chatListMax = 50
+
+// chatFirst is what is printed of a list, and how many are left out.
+func chatFirst[T any](list []T, all bool) ([]T, int) {
+	if all || len(list) <= chatListMax {
+		return list, 0
+	}
+	return list[:chatListMax], len(list) - chatListMax
+}
+
+type inboxStatusChannel struct {
+	Channel string `json:"channel"`
+	Posts   int    `json:"posts"`
+	Read    string `json:"read"`
+	Threads []struct {
+		Thread string `json:"thread"`
+		Title  string `json:"title"`
+		Posts  int    `json:"posts"`
+		Wrote  bool   `json:"you_wrote"`
+		Task   string `json:"your_task"`
+	} `json:"threads"`
+}
+
+// inboxStatusThreads is how many of a channel's threads are shown.
+const inboxStatusThreads = 3
+
+func (c inboxStatusChannel) print(stdout io.Writer) {
+	line := fmt.Sprintf("  %s  %s new", chatLine(c.Channel), chatNewCount(c.Posts))
+	yours := 0
+	for _, t := range c.Threads {
+		if t.Wrote || t.Task != "" {
+			yours++
+		}
+	}
+	if len(c.Threads) > inboxStatusThreads {
+		line += fmt.Sprintf(" in %d threads", len(c.Threads))
+		if yours > 0 {
+			line += fmt.Sprintf(", %d with you in it", yours)
+		}
+	}
+	fmt.Fprintln(stdout, line+"  → "+c.Read)
+	for i, t := range c.Threads {
+		if i == inboxStatusThreads {
+			fmt.Fprintf(stdout, "    … and %d more\n", len(c.Threads)-i)
+			break
+		}
+		line := fmt.Sprintf("    %s  %s new", t.Thread, chatNewCount(t.Posts))
+		if t.Wrote {
+			line += "  you wrote there"
+		}
+		if t.Task != "" {
+			line += "  your task " + chatLine(t.Task)
+		}
+		title := []rune(chatLine(t.Title))
+		if len(title) > 80 {
+			title = append(title[:79], '…')
+		}
+		if len(title) > 0 {
+			line += "  “" + string(title) + "”"
+		}
+		fmt.Fprintln(stdout, line)
+	}
 }

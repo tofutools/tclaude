@@ -609,6 +609,7 @@ function populateConfigForm(cfg) {
   $('#cfg-chat-format-on-phone').checked = !!cfg.chat?.format_on_phone;
   $('#cfg-chat-smileys').checked = cfg.chat?.smileys !== false;
   $('#cfg-chat-undo-seconds').value = cfg.chat?.undo_seconds ?? '';
+  $('#cfg-chat-direct-shown').value = cfg.chat?.direct_shown ?? '';
   $('#cfg-chat-max-channels').value = cfg.chat?.max_channels > 0 ? cfg.chat.max_channels : '';
   $('#cfg-chat-max-channels-per-agent').value = cfg.chat?.max_channels_per_agent >= 0 ? cfg.chat.max_channels_per_agent : '';
   $('#cfg-feature-groups-route-map').checked = !!(cfg.features && cfg.features.groups_route_map);
@@ -1241,6 +1242,7 @@ function assembleConfig() {
     click_opens_thread: $('#cfg-chat-click-opens-thread').checked ? undefined : false,
     smileys: $('#cfg-chat-smileys').checked ? undefined : false,
     undo_seconds: cfgOptionalInt('cfg-chat-undo-seconds', 'Chat: Time to undo', 0, 30),
+    direct_shown: cfgOptionalInt('cfg-chat-direct-shown', 'Chat: Direct messages in the list', 0),
     format_on_phone: $('#cfg-chat-format-on-phone').checked || undefined };
   for (const key of Object.keys(chat)) if (chat[key] === undefined) delete chat[key];
   if (Object.keys(chat).length) cfg.chat = chat; else delete cfg.chat;
