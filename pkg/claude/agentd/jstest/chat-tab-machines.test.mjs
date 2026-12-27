@@ -33,7 +33,7 @@ async function setup(t, { phone = false, item = '', stored = {} } = {}) {
     channels: async () => [],
     channelsThere: async () => { there.asked += 1; if (there.answer instanceof Error) throw there.answer; return there.answer; },
     waiting: async () => ({ rows: [], more: false, there: there.page('', false) }),
-    waitingThere: async (after = '') => { there.textsAsked += 1; return there.page(after, true); },
+    waitingThere: async (after = '') => { there.textsAsked += 1; const answer = there.page(after, true); await there.hold; return answer; },
     seenThere: async (posts) => { there.seen.push(posts); },
     dropThere: async (id) => { if (there.refuse) throw there.refuse; there.dropped.push(id); there.waits = there.waits.filter((one) => one.post !== id); },
     mailboxes: async () => ({ limit: 100, mailboxes: [] }),
@@ -435,6 +435,43 @@ test('Waiting for you has what other machines ask, with texts that the page asks
     assert.equal(there.textsAsked, last, 'nobody looks at it');
     await unmount();
   }
+});
+
+test('an answer that was under way takes nothing back', async (t) => {
+  const { harness, root, state, there, press, pass, words, settle } = await setup(t);
+  const posts = () => state.waitingThere.view.value.rows.map(({ post: id }) => id.slice(13, 15));
+  there.waits = ['b1', 'b2', 'b3', 'b4', 'b5'].map((id) => waits(`0000000000${id}`, 'named'));
+  for (const { post: id } of there.waits) there.texts[id] = { author_name: 'bob@laptop', body: `about ${id.slice(13, 15)}` };
+  let answer;
+  there.hold = new Promise((done) => { answer = done; });
+  await harness.act(() => state.show({ page: 'waiting' }));
+  await settle();
+  assert.equal(there.textsAsked, 1);
+  const showMore = () => press([...root.querySelectorAll('.chat-waiting button')].find((one) => words(one).startsWith('Show ')));
+  const slow = answer;
+  there.hold = null;
+  await showMore();
+  assert.deepEqual(posts(), ['b1', 'b2', 'b3', 'b4']);
+  there.waits.unshift(waits('0000000000b0', 'asked'));
+  await harness.act(() => state.refresh());
+  await settle();
+  assert.deepEqual(posts(), ['b0', 'b1', 'b2', 'b3', 'b4']);
+  await harness.act(() => slow());
+  await settle();
+  assert.deepEqual(posts(), ['b0', 'b1', 'b2', 'b3', 'b4'], 'the first page alone, from before');
+  assert.match(words(root.querySelector('.chat-waiting')), /about b1/, 'its texts are taken');
+  assert.match(words(root.querySelector('.chat-waiting')), /Show 1 more/);
+
+  // What comes on top asks for no page that the operator didn't.
+  await pass(20);
+  const asked = there.textsAsked;
+  assert.equal(posts().length, 4);
+  there.waits.unshift(waits('0000000000a9', 'asked'));
+  await harness.act(() => state.refresh());
+  await settle();
+  await pass(20);
+  assert.equal(there.textsAsked, asked + 2);
+  assert.equal(posts().length, 4);
 });
 
 test('one that could not be removed stays, and it is said', async (t) => {

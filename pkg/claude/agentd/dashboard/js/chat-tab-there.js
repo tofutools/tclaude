@@ -30,35 +30,41 @@ export function createWaitingThere({ api, now = Date.now }) {
   const gone = new Set(); // what was removed here, for an answer from before that
   let asked = -Infinity;
   let asking = false;
+  let pages = 1; // how many the operator asked for
+  let turn = 0; // the list was changed, which an answer from before that doesn't know
+  const textOf = (row, had) => (row.author_name || !had?.author_name ? row : { ...row, ...Object.fromEntries(TEXT.map((key) => [key, had[key]])) });
   // set shows rows with the text that they had, when this answer has none.
   const set = (rows, more, next) => {
     const had = new Map(view.peek().rows.map((row) => [row.post, row]));
-    view.value = { more, next, rows: rows.filter(({ post }) => !gone.has(post)).map((row) => {
-      const before = had.get(row.post);
-      return row.author_name || !before?.author_name ? row : { ...row, ...Object.fromEntries(TEXT.map((key) => [key, before[key]])) };
-    }) };
+    turn += 1;
+    view.value = { more, next, rows: rows.filter(({ post }) => !gone.has(post)).map((row) => textOf(row, had.get(row.post))) };
   };
-  // take has the first page. What was shown behind it stays, as long as there is more than that.
+  const without = (rows, has) => rows.filter(({ post }) => !has.some((one) => one.post === post));
+  // take has the first page. The pages behind it stay, as long as there is more than that.
   const take = ({ rows = [], more = 0, next = '' } = {}) => {
-    const { rows: shown, ...rest } = view.peek();
+    const { rows: shown, next: nextBehind } = view.peek();
+    if (!more) pages = 1;
     const last = shown.findIndex(({ post }) => post === rows.at(-1)?.post);
-    const behind = more > 0 && last >= 0 ? shown.slice(last + 1).filter(({ post }) => !rows.some((one) => one.post === post)) : [];
-    if (behind.length) set([...rows, ...behind], Math.max(0, more - behind.length), rest.next);
-    else set(rows, more, next);
+    const behind = pages > 1 && last >= 0 ? without(shown.slice(last + 1), rows) : [];
+    if (behind.length) set([...rows, ...behind], Math.max(0, more - behind.length), nextBehind);
+    else { pages = 1; set(rows, more, next); }
   };
   // read asks the machines for the texts of all that is shown.
   const read = async () => {
     asking = true;
     asked = now();
+    const mine = turn;
     try {
-      const upTo = view.peek().rows.length;
       let answer = await api.waitingThere();
-      const { rows } = answer;
-      while (answer.more > 0 && answer.next && answer.rows.length && rows.length < upTo) {
+      const rows = [...answer.rows];
+      for (let page = 1; page < pages && answer.more > 0 && answer.next; page += 1) {
         answer = await api.waitingThere(answer.next);
-        rows.push(...answer.rows);
+        rows.push(...without(answer.rows, rows));
       }
-      set(rows, answer.more, answer.next);
+      if (mine === turn) { set(rows, answer.more, answer.next); return; }
+      // Meanwhile something came or went: then only the texts are news.
+      const read = new Map(rows.map((row) => [row.post, row]));
+      set(view.peek().rows.map((row) => read.get(row.post) || row), view.peek().more, view.peek().next);
     } catch { /* asked again later */ } finally { asking = false; }
   };
   return {
@@ -70,14 +76,17 @@ export function createWaitingThere({ api, now = Date.now }) {
       if (now() - asked >= (rows.every(hasText) ? TEXTS_MS : NEXT_MS)) void read();
     },
     async more() {
-      const answer = await api.waitingThere(view.peek().next);
-      const { rows } = view.peek();
-      set([...rows, ...answer.rows.filter(({ post }) => !rows.some((one) => one.post === post))], answer.more, answer.next);
+      const { next } = view.peek();
+      const answer = await api.waitingThere(next);
+      // The list ends elsewhere now: its button is there still.
+      if (view.peek().next !== next) return;
+      pages += 1;
+      set([...view.peek().rows, ...without(answer.rows, view.peek().rows)], answer.more, answer.next);
     },
     async remove({ post }) {
       await api.dropThere(post);
       gone.add(post);
-      view.value = { ...view.peek(), rows: view.peek().rows.filter((row) => row.post !== post) };
+      set(view.peek().rows, view.peek().more, view.peek().next);
     },
   };
 }
@@ -94,7 +103,7 @@ function ThereRow({ row, onOpen, onRemove }) {
   const facts = [author ? `${author} ${WHY[why] || WHY.named}` : '', place, waitedFor(row.created_at), problem].filter(Boolean).join(' · ');
   const remove = async () => { setBusy(true); try { await onRemove(row); } finally { setBusy(false); } };
   return html`<li class=${`chat-waiting-row chat-waiting-there${why === 'asked' ? ' chat-waiting-yours' : ''}`}>
-    <${Avatar} post=${{ author: `${author || ''}@${machine}`, author_name: author || machine }} />
+    <${Avatar} post=${{ author: `peer:${machine}/${author || ''}`, author_name: author || machine }} />
     <div class="chat-waiting-text"><div class="chat-waiting-title">${title}</div><div class="chat-waiting-facts">${facts}</div></div>
     <${Button} size="sm" class="chat-waiting-remove" title=${removeTitle(row)} aria-label=${`${removeTitle(row)} ${title}`} disabled=${busy} busy=${busy} onClick=${remove}>Remove<//>
     <${Button} size="sm" class="chat-waiting-open" variant=${why === 'asked' ? 'primary' : ''} aria-label=${`Open: ${title}`} onClick=${() => onOpen({ page: CHAT_ELSEWHERE, item: itemThere({ channel: row.channel_id, thread: row.thread }) })}>Open<//>
