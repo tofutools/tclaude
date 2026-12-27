@@ -5,7 +5,7 @@ import { relTime, shortId } from './helpers.js';
 import { dashboardState } from './snapshot-store.js';
 import { Button, Select } from './ui-components.js';
 import {
-  LINK_MODES, decisionFor, initialDraft, itemText, modeText, proposalLines,
+  LINK_MODES, decisionFor, initialDraft, itemText, modeText, opensChannels, proposalLines,
   proposalStateText, proposalTurn, withdrawLabel,
 } from './proposals-model.js';
 
@@ -84,6 +84,7 @@ export function ProposalReader({ request, controller }) {
   const primary = open ? decisionFor(view, draft) : null;
   const lines = proposalLines(view);
   const items = view.items || [];
+  const opens = opensChannels(items.filter((item) => draft.ticked[item.id]));
   return html`<${Fragment}>
     <div class="mail-reader-head">
       <div class="mail-subject">🤝 Proposal ${view.ours ? 'to' : 'from'} ${peer} <span class="mail-id">#${shortId(request.id)}</span></div>
@@ -105,6 +106,7 @@ export function ProposalReader({ request, controller }) {
       </div>
       <div class="proposal-items">${items.map((item) => html`<${ProposalItemRow} key=${item.id}
         item=${item} peer=${peer} draft=${draft} setDraft=${setDraft} open=${open} />`)}</div>
+      ${opens.length > 0 && html`<div class="proposal-hint ui-hint proposal-channels">${opens.join(' ')}</div>`}
       ${open && html`<${ShareBack} view=${view} draft=${draft} setDraft=${setDraft} />`}
       ${open && html`<div class="proposal-hint ui-hint">Each side applies only its own items. Accepting changes nothing else: no broader messaging and no further links.</div>`}
     </div>

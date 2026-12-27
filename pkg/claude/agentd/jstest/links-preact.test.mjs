@@ -634,6 +634,21 @@ test('the cross-node toast distinguishes connecting from a sent request', async 
     /^link request sent to bob: alpha → bob:builders · pending \(reverse asked separately\)$/);
 });
 
+test('who asks for a link is told that it opens chat channels, once for each direction', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { createLinksActions } = await harness.importDashboardModule('js/links-actions.js');
+  const said = [];
+  let edges = [{ direction: 'out', state: 'connecting', opens_channels: 'You can post there.' }, { direction: 'in', state: 'pending', opens_channels: 'They can post here.' }];
+  const actions = createLinksActions({ state: { closeEditor() {} }, notify: (text) => said.push(text),
+    fetchImpl: async () => new Response(JSON.stringify({ edges }), { status: 202 }) });
+  const ask = () => actions.createLink({ from: 'alpha', peer: { id: 'inst_bob', groupID: 'g_b', label: 'bob', groupName: 'builders' }, mode: 'members->members', bidir: true });
+  await ask();
+  assert.equal(said.at(-1), 'linking alpha → bob:builders: connecting, waiting for bob to acknowledge (reverse asked separately). You can post there. They can post here. You can set it to messages only in the group’s Links once it is active.');
+  edges = edges.map(({ opens_channels: _, ...edge }) => edge);
+  await ask();
+  assert.match(said.at(-1), /asked separately\)$/);
+});
+
 test('the link dialog hands a peer over to the proposal composer, which sends shares and edge pairs', async (t) => {
   const view = await mountLinks(t, { actions: { loadLinkTargets: async () => crossTargets } });
   const { harness, host, state, calls } = view;

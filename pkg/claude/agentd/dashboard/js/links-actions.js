@@ -1,4 +1,6 @@
 import { announceNodeChanged, nodeFetch } from './node-api.js';
+import { opensChannels } from './proposals-model.js';
+
 async function responseError(response) {
   return (await response.text()) || `HTTP ${response.status}`;
 }
@@ -85,7 +87,8 @@ export function createLinksActions({
         body: JSON.stringify(body),
       });
       state.closeEditor();
-      if (peer) notify(crossNodeLinkNotice(from, peer, out?.edges));
+      const opens = opensChannels(out?.edges);
+      if (peer) notify(`${crossNodeLinkNotice(from, peer, out?.edges)}${opens.length ? `. ${opens.join(' ')}` : ''}`);
       else notify(`linked: ${from} → ${to}${bidir ? ' (+reverse)' : ''}`);
       await changed(node);
     },
