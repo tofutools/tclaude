@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -233,14 +232,10 @@ func queueDirWriteProof(w http.ResponseWriter, e *db.SpawnQueueEntry, rawDirs []
 			return nil, "", false
 		}
 	}
-	token := newDirWriteProofToken()
-	for i, dir := range resolved {
-		marker := filepath.Join(dir, dirWriteProofFilePrefix+token)
-		if err := os.WriteFile(marker, nil, 0o600); err != nil {
-			cleanupDirWriteProofMarkers(token, resolved[:i])
-			writeError(w, http.StatusInternalServerError, "io", "queued write proof: "+err.Error())
-			return nil, "", false
-		}
+	token, err := mintDirWriteProof(resolved)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "io", "queued write proof: "+err.Error())
+		return nil, "", false
 	}
 	spawnQueueProofTokens.Lock()
 	spawnQueueProofTokens.byEntry[e.ID] = queueProof{token: token, dirs: resolved}

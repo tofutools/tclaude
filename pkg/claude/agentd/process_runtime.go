@@ -273,8 +273,11 @@ type processRunView struct {
 	// Action is a coarse one-word summary for humans and scripts. Commands and
 	// AwaitingDecisions are the addressable truth: a run under bounded
 	// concurrency can hold several of each at once.
-	Action         string `json:"action"`
-	NeedsReconcile bool   `json:"needsReconcile"`
+	Action string `json:"action"`
+	// Warnings says to who starts the run which steps could have no worker
+	// spawned as things are.
+	Warnings       []string `json:"warnings,omitempty"`
+	NeedsReconcile bool     `json:"needsReconcile"`
 	// AwaitingDecision repeats the first entry of AwaitingDecisions so existing
 	// single-decision clients keep working.
 	AwaitingDecision  *processRunDecisionView  `json:"awaitingDecision,omitempty"`
@@ -1231,7 +1234,17 @@ func handleProcessRunCreate(w http.ResponseWriter, r *http.Request) {
 // writes the created run's view.
 func startProcessRunAs(w http.ResponseWriter, r *http.Request, request processRunCreateRequest, actor string, scope db.ProcessRunScope) {
 	scope.Owner = actor
-	run, err := createProcessRun(r.Context(), request, actor, scope, changeByOf(r))
+	run, warnings, err := createProcessRun(r.Context(), request, actor, scope, changeByOf(r),
+		savesUnstartable(r) || !strings.HasPrefix(actor, "agent:"))
+	var stuck *processUnstartableError
+	if errors.As(err, &stuck) {
+		// Nothing is created yet: once more, when the operator says so.
+		if _, ok := asksToSaveUnstartable(w, r, stuck.unstartable,
+			"A run of the process "+strconv.Quote(strings.TrimSpace(request.TemplateID))+" in the group "+groupNameByID(scope.GroupID)+"."); !ok {
+			return
+		}
+		run, warnings, err = createProcessRun(r.Context(), request, actor, scope, changeByOf(r), true)
+	}
 	if err != nil {
 		writeProcessRuntimeError(w, err)
 		return
@@ -1255,6 +1268,7 @@ func startProcessRunAs(w http.ResponseWriter, r *http.Request, request processRu
 		writeProcessRuntimeError(w, err)
 		return
 	}
+	view.Warnings = warnings
 	writeProcessJSON(w, http.StatusCreated, view)
 }
 
@@ -1602,33 +1616,33 @@ func processRunTemplateRef(request processRunCreateRequest, templateID, headRef 
 	return pinned, nil
 }
 
-func createProcessRun(ctx context.Context, request processRunCreateRequest, actor string, scope db.ProcessRunScope, by db.ChangeBy) (*executor.Run, error) {
+func createProcessRun(ctx context.Context, request processRunCreateRequest, actor string, scope db.ProcessRunScope, by db.ChangeBy, stuckToo bool) (_ *executor.Run, warnings []string, _ error) {
 	templateID := strings.TrimSpace(request.TemplateID)
 	if templateID == "" {
-		return nil, fmt.Errorf("%w: templateId is required", db.ErrProcessRunInvalid)
+		return nil, nil, fmt.Errorf("%w: templateId is required", db.ErrProcessRunInvalid)
 	}
 	fs, err := store.NewFS(processStoreRoot())
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	head, err := fs.GetTemplateHead(ctx, templateID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	templateRef, err := processRunTemplateRef(request, templateID, head.Ref)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	stored, err := fs.GetTemplate(ctx, templateRef)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	// Subprocess template references are pinned and embedded here, once: the
 	// run snapshot then carries every body it executes, so preparation and a
 	// cold load never read the template store again.
 	tmpl, err := model.ResolveSubprocessRefs(stored, processSubprocessResolver(ctx, fs))
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", db.ErrProcessRunInvalid, err)
+		return nil, nil, fmt.Errorf("%w: %v", db.ErrProcessRunInvalid, err)
 	}
 	params := request.Params
 	if params == nil {
@@ -1636,14 +1650,21 @@ func createProcessRun(ctx context.Context, request processRunCreateRequest, acto
 	}
 	definition, err := engine.Prepare(tmpl, params)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	warnings, refused, err := processStartWarnings(definition, scope, actor)
+	if err != nil {
+		return nil, nil, err
+	}
+	if refused != nil && !stuckToo {
+		return nil, nil, &processUnstartableError{refused}
 	}
 	authorizations, err := normalizeProcessRunAuthorizations(request.AuthorizeProgramProfiles)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if missing := missingProcessProgramAuthorizations(tmpl, authorizations); len(missing) > 0 {
-		return nil, &processProgramAuthorizationError{Profiles: missing}
+		return nil, nil, &processProgramAuthorizationError{Profiles: missing}
 	}
 	runID := strings.TrimSpace(request.ID)
 	if runID == "" {
@@ -1651,23 +1672,23 @@ func createProcessRun(ctx context.Context, request processRunCreateRequest, acto
 	}
 	checkpoint, err := engine.Initialize(runID, definition)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	snapshot, err := model.CanonicalSemanticJSON(tmpl)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	paramsJSON, err := json.Marshal(params)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	authorizationsJSON, err := json.Marshal(authorizations)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	checkpointJSON, err := json.Marshal(checkpoint)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	payload, err := json.Marshal(struct {
 		TemplateRef           string   `json:"templateRef"`
@@ -1678,7 +1699,7 @@ func createProcessRun(ctx context.Context, request processRunCreateRequest, acto
 	}{TemplateRef: templateRef, ProgramAuthorizations: authorizations,
 		ScopeKind: scope.Kind, ScopeGroupID: scope.GroupID, ScopeAgentID: scope.AgentID})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	record := &db.ProcessRun{
 		ID: runID, TemplateRef: templateRef, TemplateSnapshotJSON: snapshot,
@@ -1701,7 +1722,7 @@ func createProcessRun(ctx context.Context, request processRunCreateRequest, acto
 			NodeID string `json:"nodeId"`
 		}{NodeID: obligation.NodeID})
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		initialEvents = append(initialEvents, db.ProcessRunEvent{
 			Sequence: int64(len(initialEvents)) + 1, OccurredAt: createdAt, NodeID: obligation.NodeID,
@@ -1715,9 +1736,10 @@ func createProcessRun(ctx context.Context, request processRunCreateRequest, acto
 		Scope: record.Scope, InitialEvents: initialEvents, By: by,
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return executor.LoadPreparedRun(record, definition)
+	run, err := executor.LoadPreparedRun(record, definition)
+	return run, warnings, err
 }
 
 type processProgramAuthorizationError struct{ Profiles []string }

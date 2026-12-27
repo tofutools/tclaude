@@ -19,7 +19,7 @@ import {
 import {
   DEFAULT_RUN_FILTER, RUN_KINDS, RUN_KIND_LABELS, busyPerformers, formatRunDuration, groupContextEntry, groupRunsFor,
   normalizeRunFilter, processContext, processRunApi, runDetailApi, runFilterHas, runFilterKinds, runNeedsYou,
-  unauthorizedProfiles, withPerformerNames,
+  tellRunWarnings, unauthorizedProfiles, withPerformerNames,
 } from './process-context.js';
 import { TemplateCombobox, namedItems } from './registry-picker.js';
 import { GroupsProcessesPlaceholder } from './groups-focus.js';
@@ -147,10 +147,11 @@ function StartRunForm({ group, api, source, onClose, wizard, initialTemplateId =
   };
   const begin = async (expectedRef = '') => {
     const scope = agentScoped ? { agent } : { group: group.name };
-    await api.startGroupRun({
+    const run = await api.startGroupRun({
       templateId, ...scope, params: values, authorizeProgramProfiles: [...authorized], ...(expectedRef ? { expectedRef } : {}),
       ...(task ? { task: task.id } : {}),
     });
+    tellRunWarnings(run, defaultNotify);
     onClose();
     void source.refresh();
   };

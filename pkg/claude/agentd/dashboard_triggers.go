@@ -42,6 +42,8 @@ type dashboardTriggerView struct {
 	MadeBy      *db.MadeByView         `json:"made_by,omitempty"`
 	Firings     []db.TriggerFiring     `json:"firings,omitempty"`
 	DwellStates []db.TriggerDwellState `json:"dwell_states,omitempty"`
+	// Warnings says to who saves it why it could start no agents as things are.
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 func handleDashboardTriggers(w http.ResponseWriter, r *http.Request) {
@@ -297,7 +299,11 @@ func writeDashboardTrigger(w http.ResponseWriter, id int64) {
 		writeError(w, 500, "io", err.Error())
 		return
 	}
-	writeJSON(w, 200, triggerView(rule))
+	view := triggerView(rule)
+	if rule.Enabled {
+		view.Warnings = triggerStartWarnings(rule)
+	}
+	writeJSON(w, 200, view)
 }
 func writeTriggerError(w http.ResponseWriter, err error) {
 	if writePeerTrustError(w, err) {

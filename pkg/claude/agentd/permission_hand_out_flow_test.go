@@ -18,6 +18,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/configbundle"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/testharness"
 )
 
@@ -166,7 +167,10 @@ func TestHandOut_DefaultListByABundle(t *testing.T) {
 
 // A schedule runs with the rights of who it belongs to.
 func TestHandOut_ScheduleOfTheOperator(t *testing.T) {
-	h := newHandOut(t, agentd.PermGroupsMessagesSchedule)
+	h := newHandOut(t, agentd.PermGroupsMessagesSchedule, agentd.PermGroupsMembersSpawn)
+	for _, conv := range []string{handLead, handWorker} {
+		haveLaunchedIn(t, conv, h.f.World.HomeDir, harness.DefaultName, harness.ClaudeSandboxOff)
+	}
 	_, err := db.CreateSpawnProfile(&db.SpawnProfile{Name: "p1"})
 	require.NoError(t, err)
 	g, err := db.GetAgentGroupByName("alpha")
@@ -193,6 +197,7 @@ func TestHandOut_ScheduleOfTheOperator(t *testing.T) {
 
 	// A worker that may change it does not start agents with the lead's rights either.
 	require.NoError(t, db.GrantAgentPermission(handWorker, agentd.PermGroupsMessagesSchedule, "test"))
+	require.NoError(t, db.GrantAgentPermission(handWorker, agentd.PermGroupsMembersSpawn, "test"))
 	job = patch(handWorker, map[string]any{"spawn_instruction_template": "mine"})
 	assert.Equal(t, handWorker, job.OwnerConv)
 }

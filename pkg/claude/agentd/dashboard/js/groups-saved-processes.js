@@ -13,7 +13,7 @@
 import { h } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import htm from 'htm';
-import { unauthorizedProfiles } from './process-context.js';
+import { tellRunWarnings, unauthorizedProfiles } from './process-context.js';
 import { viewToStepList } from './process-step-list.js';
 import { defaultNotify } from './groups-quickstart.js';
 import { DraftStartWarning, noteDraftOpened, reopenScribeDraft, scribeDraftsOf, scribeStartWarning } from './groups-scribe-draft.js';
@@ -72,12 +72,13 @@ function StartStrip({ group, process, api, source, wizard, notify, editing = '',
     }
   };
   const begin = async (expectedRef = '') => {
-    await api.startGroupRun({
+    const run = await api.startGroupRun({
       templateId: process.templateId, group: group.name, params: values,
       authorizeProgramProfiles: profiles.filter((profile) => authorized.has(profile)),
       ...(expectedRef ? { expectedRef } : {}),
     });
     notify(`Started ${process.name} in ${group.name}`);
+    tellRunWarnings(run, notify);
     void source?.refresh?.();
     onClose();
   };

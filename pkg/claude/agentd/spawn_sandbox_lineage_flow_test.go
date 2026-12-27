@@ -310,6 +310,12 @@ func haveSpawnCapableSandboxParent(t *testing.T, f *testharness.Flow, group, con
 	t.Helper()
 	f.HaveMember(group, convID)
 	require.NoError(t, db.GrantAgentPermission(convID, agentd.PermGroupsMembersSpawn, "test"))
+	haveLaunchedIn(t, convID, f.World.HomeDir, h, sandbox)
+}
+
+// haveLaunchedIn records that convID was launched in cwd, with a posture that may start agents.
+func haveLaunchedIn(t *testing.T, convID, cwd, h, sandbox string) {
+	t.Helper()
 	approval := "bypassPermissions"
 	switch h {
 	case harness.CodexName:
@@ -321,7 +327,7 @@ func haveSpawnCapableSandboxParent(t *testing.T, f *testharness.Flow, group, con
 		ID:                 "sess-" + convID,
 		TmuxSession:        "tmux-" + convID,
 		ConvID:             convID,
-		Cwd:                f.World.HomeDir,
+		Cwd:                cwd,
 		Status:             "running",
 		Harness:            h,
 		HarnessBuiltinMode: sandbox,

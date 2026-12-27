@@ -103,6 +103,8 @@ func TestSpawnOwnerScope_TriggerWorker(t *testing.T) {
 				grantWhatOwnersHave(t, owner)
 				c.apply(t, owner, alpha)
 
+				groupFolderIsWhereItRuns(t, target, owner)
+
 				outcome := openPR(t, ownerTriggerOn(t, f, target, owner), 9)
 				if !c.allowed[target] {
 					assert.Equalf(t, "permission_denied", outcome.Outcome, "%+v", outcome)

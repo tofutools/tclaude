@@ -1518,6 +1518,13 @@ func CanonicalSandboxPath(path string) string {
 	return path
 }
 
+// SandboxDenyCoversPath reports whether a launch in path has it only by the
+// workspace reopen under a deny. Such a launch gets less of its Git repository
+// (denyNarrowedGitWriteDirs).
+func SandboxDenyCoversPath(snapshot *sandboxpolicy.Snapshot, path string) bool {
+	return sandboxDenyCoversPath(snapshot, path)
+}
+
 // sandboxDenyCoversPath reports whether a STRICT ancestor of path is denied by
 // the effective profile. A deny at exactly path is not a "cover": normalization
 // folds a same-path grant to the strongest access, so that path is simply

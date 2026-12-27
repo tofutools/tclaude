@@ -244,6 +244,12 @@ func mayHandOut(w http.ResponseWriter, r *http.Request, caller, perm string, ref
 // to, and answers with the refusal otherwise. The approval is for says: a retry of the same
 // request with its write proof is not asked again as long as it gives the same.
 func askToHandOut(w http.ResponseWriter, r *http.Request, caller, perm string, refusal *spawnFailure, says string) bool {
+	return askOperatorFor(w, r, caller, perm, refusal, says, "The agent that asks may not give this by itself: ")
+}
+
+// askOperatorFor is askToHandOut for anything that caller is refused and the operator may
+// allow; why stands before the refusal in what the operator is shown.
+func askOperatorFor(w http.ResponseWriter, r *http.Request, caller, perm string, refusal *spawnFailure, says, why string) bool {
 	if refuseExternalStewardCeiling(w, peerFromContext(r.Context()), perm) {
 		return false
 	}
@@ -268,7 +274,7 @@ func askToHandOut(w http.ResponseWriter, r *http.Request, caller, perm string, r
 	}
 	defer approvals.release(slot)
 	req := newAgentApprovalRequest(r, perm, caller, convDisplayTitle(caller), timeout)
-	req.bodyPreview, req.bodyLabel = says+"\n\nRequest:\nThe agent that asks may not give this by itself: "+refusal.Msg, factsLabel
+	req.bodyPreview, req.bodyLabel = says+"\n\nRequest:\n"+why+refusal.Msg, factsLabel
 	req.targetGroup, req.targetConvID, req.targetConvTitle = extractApprovalTargets(r, "")
 	if !requestHumanApproval(req, popupBaseURL) {
 		writeError(w, http.StatusForbidden, "permission",

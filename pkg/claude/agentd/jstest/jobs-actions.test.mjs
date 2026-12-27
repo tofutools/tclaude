@@ -293,3 +293,24 @@ test("a standing order and its hook catalog for another node's group go to that 
   await actions.loadStandingOrderHooks();
   assert.deepEqual(urls, [`/api/peer/${node}/standing-order-hooks`, `/api/peer/${node}/standing-orders`, '/api/standing-order-hooks']);
 });
+
+test('Saving and switching on say what could start no agents', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { createJobsActions } = await harness.importDashboardModule('js/jobs-actions.js');
+  const notices = [];
+  const actions = createJobsActions({
+    state: { upsertCron: () => {}, invalidateTriggers: () => {} },
+    requestMutation: async () => ({ name: 'nightly', warnings: ["it can't start agents as things are"] }),
+    refresh: async () => {},
+    confirm: async () => true,
+    notify: (...args) => notices.push(args),
+    download: () => {},
+  });
+  await actions.saveCron({ path: '/api/cron', method: 'POST', payload: {} });
+  await actions.toggleCron({ id: 4, name: 'nightly', enabled: false });
+  await actions.saveTrigger({ editing: false, payload: {} });
+  await actions.toggleTrigger({ id: 5, name: 'nightly', enabled: false, row_version: 1 });
+  const warnings = notices.filter(([, bad]) => bad);
+  assert.equal(warnings.length, 4);
+  for (const [text] of warnings) assert.equal(text, "Saved, but it can't start agents as things are");
+});

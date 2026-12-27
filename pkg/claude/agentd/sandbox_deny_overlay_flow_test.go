@@ -257,6 +257,8 @@ func TestSandboxDenyIsInheritedByATriggerWorker(t *testing.T) {
 	ownerAgent, err := db.AgentIDForConv(owner.ConvID)
 	require.NoError(t, err)
 
+	groupFolderIsWhereItRuns(t, "alpha", owner.ConvID)
+
 	out := openPR(t, refusalTrigger(t, f, ownerAgent), 31)
 	require.Equalf(t, "spawned", out.Outcome, "%+v", out)
 	require.NotEmpty(t, out.SpawnedAgent)
