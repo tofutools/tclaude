@@ -43,7 +43,7 @@ function useSeen(box) {
     if (seen || !box.current) return undefined;
     let inView = !globalThis.IntersectionObserver;
     const look = () => { if (inView && globalThis.document.visibilityState !== 'hidden') setSeen(true); };
-    const watch = inView ? null : new IntersectionObserver((entries) => { inView = entries.at(-1).isIntersecting; look(); }, { rootMargin: '100px' });
+    const watch = inView ? null : new globalThis.IntersectionObserver((entries) => { inView = entries.at(-1).isIntersecting; look(); }, { rootMargin: '100px' });
     watch?.observe(box.current);
     globalThis.document.addEventListener('visibilitychange', look);
     look();
