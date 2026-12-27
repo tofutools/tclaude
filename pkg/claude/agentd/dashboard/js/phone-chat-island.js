@@ -222,7 +222,7 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
   menuFor.current = (row) => {
     const { post, parts } = postMenu({ row, state, opened, threadView, channelPosts: feed?.view.peek().posts, writing, actions: writing.actions, open: (where) => state.show(where),
       onMute: actions.mute && ((id) => openMuteSheet({ thread: id }, actions)), edit: (one) => editPost({ post: one, channel: opened || threadView?.channel, writing, actions: writing.actions }) });
-    if (parts.length) openPostMenu({ post, entries: parts, reactions: parts.flat().some(({ key }) => key === 'react') ? writing.reactions : null });
+    if (parts.length) openPostMenu({ post, parts, reactions: parts.flatMap(({ items }) => items).some(({ key }) => key === 'react') ? writing.reactions : null });
   };
   const menuAt = (row) => menuFor.current(row);
   // A finger that rests on a name is a hold (Posts), and not a right-click.

@@ -56,7 +56,7 @@ export function NewChannelDialog({ snapshot, where: suggested = '', onCreate, on
     event.preventDefault();
     void submit();
   };
-  return html`<${Dialog} id="chat-new-channel" dialogClass="cron-create-modal" title="New channel" onClose=${onClose} onSubmitHotkey=${submit}
+  return html`<${Dialog} id="chat-new-channel" dialogClass="cron-create-modal" title=${`New channel in ${alone ? 'no group' : form.where || 'a group'}`} onClose=${onClose} onSubmitHotkey=${submit}
     busy=${busy} dirty=${!!(form.name || form.description || who.join() !== first.join())} confirmDiscard=${shellConfirmDiscard} initialFocusRef=${nameRef} error=${error} cancel="Cancel"
     footer=${html`<${Button} variant="primary" disabled=${busy || !ready} busy=${busy} onClick=${submit}>${busy ? 'Creating…' : 'Create'}<//>`}>
     <div class="cron-create-row"><span class="cron-create-label">Where</span>

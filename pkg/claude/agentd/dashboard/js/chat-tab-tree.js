@@ -54,6 +54,8 @@ export function groupNodes({ channels = [], groups = [], mutes = NO_MUTES, prefs
 
 // freeNode has the channels in no group as its topics, and freeRows are their rows.
 export const freeNode = ({ channels = [], prefs = dashPrefs }) => ({ group: '', free: true, main: null, topics: topicsInOrder(freeChannels(channels), '', prefs), children: [], of: null, inside: NONE });
+// NO_CHANNELS says what they are for, while there is none.
+export const NO_CHANNELS = 'For a topic of more than one group.';
 export const freeRows = (node) => node.topics.map((channel) => ({ key: channel.id, depth: 0, path: [''], channel, inGroup: true }));
 
 export const foldable = (node) => node.topics.length > 0 || node.children.length > 0;

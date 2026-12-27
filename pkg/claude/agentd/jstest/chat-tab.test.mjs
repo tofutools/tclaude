@@ -410,6 +410,8 @@ test('a new channel is asked for by group and name, and stays when it is refused
   const { harness, root, settle, mounted } = await setup(t, { actions: { ...noActions, createChannel: async (what) => { asked.push(what); if (asked.length === 1) throw new Error('that name is taken'); } } });
   await harness.act(() => getByRole(root, 'button', { name: 'New channel' }).click());
   const dialog = harness.document.querySelector('#chat-new-channel');
+  assert.match(dialog.textContent, /New channel in web/);
+  assert.equal(root.querySelector('.chat-free-none').textContent, 'For a topic of more than one group.');
   const name = dialog.querySelector('[name="chat-channel-name"]');
   await harness.act(() => { name.value = ' plans '; name.dispatchEvent(new harness.window.Event('input', { bubbles: true })); });
   const tick = (box) => harness.act(() => { box.checked = true; box.dispatchEvent(new harness.window.Event('change', { bubbles: true })); });
@@ -1079,9 +1081,11 @@ test('a right-click on a post opens its menu; links, files and Shift keep the br
   assert.equal(menu(), null);
   assert.equal(await right(text), true);
   const labels = items().map((one) => one.textContent);
-  const order = ['Open the thread', 'Answer in thread', 'React…', 'Mute…', 'Rename…', 'I think it’s done', 'Mark done', 'Reopen', 'Mark unread', 'Link a task', 'New task', 'Copy text', 'Copy link', 'Edit', 'Delete…'];
+  const order = ['Open the thread', 'Answer in thread', 'React…', 'Copy text', 'Copy link', 'Mark unread', 'Edit', 'Mark done', 'Reopen', 'I think it’s done', 'Rename…', 'Mute…', 'Link a task', 'New task', 'Delete this post…'];
   assert.deepEqual(labels, order.filter((one) => labels.includes(one)), 'in their order');
-  for (const one of ['Mark done', 'Mark unread', 'New task', 'Copy text', 'Copy link', 'Delete…']) assert.ok(labels.includes(one), one);
+  assert.deepEqual([...menu().querySelectorAll('.ui-menu-heading')].map((one) => one.textContent), ['This post', 'Its thread']);
+  assert.equal(items().at(-1).parentElement.querySelectorAll('[role="menuitem"]').length, 1, 'Delete is by itself');
+  for (const one of ['Mark done', 'Mark unread', 'New task', 'Copy text', 'Copy link', 'Delete this post…']) assert.ok(labels.includes(one), one);
   const key = (name) => harness.act(() => doc.activeElement.dispatchEvent(Object.assign(new doc.defaultView.Event('keydown', { bubbles: true, cancelable: true }), { key: name })));
   assert.equal(doc.activeElement, items()[0]);
   await key('ArrowUp');

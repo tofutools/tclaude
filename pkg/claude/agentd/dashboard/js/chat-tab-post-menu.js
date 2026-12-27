@@ -16,7 +16,7 @@ import { creating, isThread, linking } from './chat-tab-tasks.js';
 import { useDismissablePopover } from './hover-popover.js';
 import { writeClipboard } from './insecure-origin.js';
 import { toPath } from './nav-history-core.js';
-import { Menu, MenuItem, MenuSep } from './ui-components.js';
+import { Menu, MenuHeading, MenuItem, MenuSep } from './ui-components.js';
 
 const html = htm.bind(h);
 
@@ -55,7 +55,7 @@ export function postEntries({ post, channel, onThread, writing, actions, edit, r
     first && onMute && mute && { key: 'unmute', icon: '🔔', label: 'Unmute', run: () => actions.unmute({ kind: 'thread', id: post.id, name: 'The thread' }) },
     first && onMute && { key: 'mute', icon: '🔕', label: mute ? `${muteText(mute)}…` : 'Mute…', run: () => onMute(post.id) },
     writing && first && there && { key: 'rename', icon: '✏', label: 'Rename…', run: () => { renaming.value = post; } },
-    writing && onThread && canPropose(post) && { key: 'propose', icon: '✓', label: 'I think it’s done', run: () => { proposing.value = post.id; onThread(post.id); },
+    writing && onThread && canPropose(post) && { key: 'propose', icon: '✓?', label: 'I think it’s done', run: () => { proposing.value = post.id; onThread(post.id); },
       bar: { words: 'I think it’s done', sign: 'Done?', title: 'I think it’s done: whoever began it confirms, or says what is missing' } },
     writing && first && (there || post.state) && { key: 'done', icon: done ? '↺' : '✓', label: done ? 'Reopen' : 'Mark done', run: () => actions.setDone(post.id, !done),
       bar: onThread && { words: done ? 'Reopen' : 'Mark done', title: done ? 'Open the thread again' : 'Mark done: the post becomes one line here' } },
@@ -71,8 +71,21 @@ export function postEntries({ post, channel, onThread, writing, actions, edit, r
     channel && { key: 'link', icon: '🔗', label: 'Copy link', run: () => copy(link(channel.id, post.thread || post.id), 'Link', notify) },
   ], [
     writing && edit && canEdit(post) && { key: 'edit', icon: '✎', label: 'Edit', run: () => edit(post), bar: { words: 'Edit' } },
-    writing && canDelete(post) && { key: 'delete', icon: '🗑', label: 'Delete…', danger: true, run: () => actions.remove(post), bar: { words: 'Delete' } },
+    writing && canDelete(post) && { key: 'delete', icon: '🗑', label: 'Delete this post…', danger: true, run: () => actions.remove(post), bar: { words: 'Delete' } },
   ]].map((part) => part.filter(Boolean)).filter((part) => part.length);
+}
+
+// What is about the whole thread, in the menu's order. The rest is about the post itself.
+const OF_THREAD = ['done', 'propose', 'rename', 'unmute', 'mute', 'task', 'new-task', 'start-agent'];
+const OF_POST = ['thread', 'react', 'copy', 'link', 'unread', 'end', 'ask-again', 'edit'];
+
+// menuParts are postEntries for the menu: { title, items }, the post, its thread, and Delete by
+// itself at the end. A post without anything of a thread has no titles.
+function menuParts(entries) {
+  const all = new Map(entries.flat().map((entry) => [entry.key, entry]));
+  const some = (keys) => keys.map((key) => all.get(key)).filter(Boolean);
+  const its = some(OF_THREAD);
+  return [{ title: its.length ? 'This post' : '', items: some(OF_POST) }, { title: 'Its thread', items: its }, { title: '', items: some(['delete']) }].filter(({ items }) => items.length);
 }
 
 // threadPost is a row of the Threads page as the first post of its thread. One that is gone
@@ -90,13 +103,13 @@ export function postRowOf(element) {
 
 // postMenu are the entries for a row of the page: a post in the channel or in its thread, a
 // done line, or a thread of the Threads page: { post, parts }. open(where) goes to a thread, and edit(post, pane)
-// changes a post. Without such a post there are no parts.
+// changes a post. The parts are as menuParts says; without such a post there are none.
 export function postMenu({ row, state, opened, threadView, channelPosts, writing, actions, open, onMute, edit }) {
   const { mutes, channels } = state.list.peek();
   const entries = (post, channel, may, more) => {
     if (!post || !channel) return { parts: [] };
     const { along } = channel;
-    return { post, parts: postEntries({ post, channel, writing: may ? writing : null, actions, react: writing.reactions?.open, mute: mutes?.threads.find((one) => one.thread === post.id), onMute: along ? null : onMute, ...more }) };
+    return { post, parts: menuParts(postEntries({ post, channel, writing: may ? writing : null, actions, react: writing.reactions?.open, mute: mutes?.threads.find((one) => one.thread === post.id), onMute: along ? null : onMute, ...more })) };
   };
   if (row.matches('.chat-thread-row')) {
     const listed = state.threads.view.peek().rows.find((one) => one.thread === row.dataset.thread);
@@ -147,7 +160,8 @@ export function PostMenu({ parts, at, from, onClose }) {
   };
   const run = (item) => () => { close(); void item.run(from.querySelector('.chat-post-react, .chat-folded-line') || from); };
   return html`<div ref=${root} class="chat-post-menu ui-popover" style=${place ? `left:${place.left}px;top:${place.top}px` : 'visibility:hidden'} onKeyDown=${onKeyDown}>
-    <${Menu} size="sm" aria-label="Post">${parts.map((part, index) => html`${index > 0 && html`<${MenuSep} />`}
-      ${part.map((item) => html`<${MenuItem} key=${item.key} danger=${item.danger} onClick=${run(item)}>${item.label}<//>`)}`)}<//>
+    <${Menu} size="sm" aria-label="Post">${parts.map(({ title, items: some }, index) => html`${index > 0 && html`<${MenuSep} />`}
+      <div role="group" class="chat-post-menu-part" aria-label=${title || null}>${title && html`<${MenuHeading}>${title}<//>`}
+      ${some.map((item) => html`<${MenuItem} key=${item.key} danger=${item.danger} onClick=${run(item)}>${item.label}<//>`)}</div>`)}<//>
   </div>`;
 }
