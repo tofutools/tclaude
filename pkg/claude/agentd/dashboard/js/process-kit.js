@@ -31,6 +31,7 @@ import { Button } from './ui-components.js';
 import { layoutProcessGraph } from './process-layout.js';
 import { loopEdgeSuffix } from './process-loops.js';
 import { writeClipboard } from './insecure-origin.js';
+import { madeByText, pausedWithTrust } from './made-by.js';
 
 const html = htm.bind(h);
 
@@ -652,11 +653,14 @@ export function ProcessFailure({ run }) {
   return html`<div class="pk-failure ui-error" role="status" data-run-failure=${failure.nodeId}>✖ <b>${failure.label || failure.nodeId}</b> failed${failure.reason ? html`: <span class="pk-failure-reason">${failure.reason}</span>` : ''}</div>`;
 }
 
-// ProcessPausedChip marks a run an operator paused.
+// ProcessPausedChip marks a run that is paused, and one that a linked machine set up here.
 export function ProcessPausedChip({ run }) {
-  if (!run?.paused) return null;
+  const made = madeByText(run);
+  if (!run?.paused) return made ? html`<span class="pk-chip ui-tag pk-made-by" title=${(run.madeBy || run.made_by).peer}>${made}</span>` : null;
   const by = run.paused.by ? ` by ${run.paused.by}` : '';
-  return html`<span class="pk-chip ui-tag pk-paused" data-process-paused title=${`Paused${by}: nothing new is dispatched until it is resumed`}>⏸ paused</span>`;
+  const ended = pausedWithTrust(run);
+  const why = ended ? made.replace(/^p/, 'P') : `Paused${by}${made && `, ${made}`}`;
+  return html`<span class="pk-chip ui-tag pk-paused" data-process-paused title=${`${why}: nothing new is dispatched until it is resumed`}>⏸ ${ended ? made : 'paused'}</span>`;
 }
 
 // ProcessPauseControl is the run-level Pause / Resume button. actions:

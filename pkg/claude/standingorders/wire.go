@@ -64,6 +64,8 @@ type OrderView struct {
 	Enabled          bool   `json:"enabled"`
 	DisabledReason   string `json:"disabled_reason,omitempty"`
 	OperatorAuthored bool   `json:"operator_authored"`
+	// MadeBy is the linked machine that set the order up here, or changed it last.
+	MadeBy *db.MadeByView `json:"made_by,omitempty"`
 
 	OwnerAgent string `json:"owner_agent,omitempty"`
 	OwnerConv  string `json:"owner_conv,omitempty"`
@@ -129,6 +131,7 @@ func NewOrderView(
 		Enabled:          o.Enabled,
 		DisabledReason:   o.DisabledReason,
 		OperatorAuthored: o.OperatorAuthored,
+		MadeBy:           o.MadeBy.View(),
 		OwnerAgent:       o.OwnerAgent,
 		OwnerConv:        o.OwnerConv,
 		Target: TargetView{

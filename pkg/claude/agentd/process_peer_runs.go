@@ -78,7 +78,17 @@ func servePeerProcessRuns(w http.ResponseWriter, r *http.Request, v *peerView, r
 		writeError(w, http.StatusForbidden, "permission", "requires "+rule.requires)
 		return
 	}
-	servePeerAsLocalOperator(w, r)
+	rec := httptest.NewRecorder()
+	servePeerAsLocalOperator(rec, r)
+	writeRedacted(w, rec, func(list map[string]any) {
+		// Which other machine set a run up here, and what it is called, stays here.
+		runs, _ := list["runs"].([]any)
+		for _, run := range runs {
+			if view, ok := run.(map[string]any); ok {
+				delete(view, "madeBy")
+			}
+		}
+	})
 }
 
 // servePeerProcessRunRead serves one run's view or its events, redacted.

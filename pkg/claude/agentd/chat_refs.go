@@ -287,7 +287,7 @@ func chatTaskViews(r *http.Request, by chatCaller, tasks []*db.GroupTask) (map[s
 		if g == nil || !chatReadsBoard(r, by, g) {
 			continue
 		}
-		views, err := taskboardViews(g.Name, its)
+		views, err := taskboardViews(r, g.Name, its)
 		if err != nil {
 			return nil, err
 		}

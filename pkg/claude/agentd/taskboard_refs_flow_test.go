@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
 // Several refs on a task (tk_01ad0884): the first is the task's ref as
@@ -187,6 +188,69 @@ func TestTaskboardPRRefCarriesItsStatus(t *testing.T) {
 	assert.Nil(t, unread.Refs[0].PR.Checks)
 }
 
+// The title of a pull request and who reviewed it are for the operator. An agent gets the number,
+// state, build and approval, wherever the board answers with a task.
+func TestTaskboardPRRefTitleIsForTheOperator(t *testing.T) {
+	h := newTaskboardFlow(t)
+	h.f.HaveGroup("crew")
+	const worker, pr, title, reviewer = "tb-refs-worker-1111", "https://github.com/acme/shop/pull/7", "the title of it", "rita-reviews"
+	h.agent(t, worker)
+	h.f.HaveMember("crew", worker)
+	crew, err := db.GetAgentGroupByName("crew")
+	require.NoError(t, err)
+	require.NoError(t, db.AddAgentGroupOwner(crew.ID, worker, "test"))
+	agentd.SeedPRCachesForTest(pr, "open", title, 3, 3, "approved")
+	agentd.SeedPRReviewerForTest(pr, reviewer)
+
+	epic := h.refsTask(http.MethodPost, "/v1/groups/crew/taskboard/tasks", map[string]any{"title": "all of it", "kind": "epic"}, http.StatusCreated)
+	rec := h.call(worker, http.MethodPost, "/v1/groups/crew/taskboard/tasks", map[string]any{"title": "a part", "stage": "next", "ref": pr, "parent": epic.ID, "mine": true})
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	var task tbRefsTask
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &task))
+	path := "/v1/taskboard/tasks/" + task.ID
+	bodies := map[string]string{"add": rec.Body.String()}
+	for name, ask := range map[string]struct {
+		method, path string
+		body         any
+	}{
+		"list":    {http.MethodGet, "/v1/groups/crew/taskboard", nil},
+		"show":    {http.MethodGet, path, nil},
+		"epic":    {http.MethodGet, "/v1/taskboard/tasks/" + epic.ID, nil},
+		"mine":    {http.MethodGet, "/v1/taskboard/mine", nil},
+		"context": {http.MethodGet, "/v1/taskboard/context", nil},
+		"edit":    {http.MethodPatch, path, map[string]any{"body": "more"}},
+	} {
+		rec := h.call(worker, ask.method, ask.path, ask.body)
+		require.Equal(t, http.StatusOK, rec.Code, "%s: %s", name, rec.Body.String())
+		bodies[name] = rec.Body.String()
+	}
+	for name, body := range bodies {
+		assert.Contains(t, body, `"decision":"approved"`, name)
+		assert.Contains(t, body, `"passed":3`, name)
+		assert.NotContains(t, body, title, name)
+		assert.NotContains(t, body, reviewer, name)
+	}
+	whole := h.call("", http.MethodGet, path, nil).Body.String()
+	assert.Contains(t, whole, title)
+	assert.Contains(t, whole, reviewer)
+}
+
+// acme/shop#7 can be an issue or a pull request. What a lookup found is kept for all who read the
+// board, but for a pull request's title.
+func TestTaskboardLookupKeepsNoPRTitle(t *testing.T) {
+	h := newTaskboardFlow(t)
+	h.f.HaveGroup("crew")
+	agentd.SaveTaskRefTrackerForTest("https://github.com/acme/shop/issues/7", "https://github.com/acme/shop/pull/7", "title of seven")
+	agentd.SaveTaskRefTrackerForTest("https://github.com/acme/shop/pull/8", "", "title of eight")
+	agentd.SaveTaskRefTrackerForTest("https://github.com/acme/shop/issues/9", "", "title of nine")
+	rec := h.call("", http.MethodPost, "/v1/groups/crew/taskboard/tasks",
+		map[string]any{"title": "all three", "add_refs": []string{"acme/shop#7", "acme/shop#8", "acme/shop#9"}})
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	assert.NotContains(t, rec.Body.String(), "title of seven")
+	assert.NotContains(t, rec.Body.String(), "title of eight")
+	assert.Contains(t, rec.Body.String(), "title of nine", "an issue's title stays")
+}
+
 // A task cloned or moved in keeps all of its refs.
 func TestTaskboardTransferKeepsRefs(t *testing.T) {
 	h := newTaskboardFlow(t)
@@ -223,7 +287,6 @@ func TestTaskboardTaskWithoutRefsSaysRefs(t *testing.T) {
 	_, hasRef := raw["ref"]
 	assert.False(t, hasRef, "no first ref")
 }
-
 
 // first_ref moves a ref to the front, named as rm_refs names one, after the
 // edit's other ref changes: the first ref is what --ref and the List show.

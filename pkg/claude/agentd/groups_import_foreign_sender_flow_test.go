@@ -143,7 +143,12 @@ func TestGroupImport_RemapsASenderThatIsALocalAgentOutsideTheFile(t *testing.T) 
 	assert.Contains(t, warnings, "2 head alias(es) were created by a sender outside the file")
 	assert.Contains(t, warnings, "9100")
 	assert.Contains(t, warnings, "9101")
-	assert.NotContains(t, warnings, "9102", "the outsider is not remapped")
+	for _, line := range res.FileWarnings {
+		// Another line can have the digits in a random conversation id.
+		if strings.Contains(line, "archived ids") {
+			assert.NotContains(t, line, "9102", "the outsider is not remapped")
+		}
+	}
 	assert.NotContains(t, warnings, "do as I say", "no message text in the warning")
 }
 

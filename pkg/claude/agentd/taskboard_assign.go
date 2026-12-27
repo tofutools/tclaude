@@ -419,7 +419,7 @@ func handleTaskboardAssign(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 	}
 	recordTaskboardNote(r, g, out, words, !sent)
 	announceTaskboardLimit(r, g, out, note, told)
-	writeTaskboardTaskLimit(w, http.StatusOK, g, out, note, startTaskProcessOnStart(r, g, out))
+	writeTaskboardTaskLimit(w, r, http.StatusOK, g, out, note, startTaskProcessOnStart(r, g, out))
 }
 
 // POST /v1/taskboard/tasks/{id}/unassign — the assignee releases its task, or
@@ -472,7 +472,7 @@ func handleTaskboardUnassign(w http.ResponseWriter, r *http.Request, t *db.Group
 		}
 	}
 	n.others(what, "", boardopts.RecipientAssignee)
-	writeTaskboardTask(w, http.StatusOK, g, out)
+	writeTaskboardTask(w, r, http.StatusOK, g, out)
 }
 
 // POST /v1/taskboard/tasks/{id}/report {"outcome":"done"|"failed","note":…} —
@@ -532,7 +532,7 @@ func handleTaskboardReport(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 		return
 	}
 	setAuditDetail(r, "reported "+outcome+" on "+t.ID)
-	views, err := taskboardViews(g.Name, []*db.GroupTask{rep.Task})
+	views, err := taskboardViews(r, g.Name, []*db.GroupTask{rep.Task})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "db", err.Error())
 		return
@@ -598,7 +598,7 @@ func handleTaskboardMine(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			continue
 		}
-		v, err := taskboardViews(a.GroupName, []*db.GroupTask{a.Task})
+		v, err := taskboardViews(r, a.GroupName, []*db.GroupTask{a.Task})
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "db", err.Error())
 			return

@@ -244,7 +244,7 @@ func handleTaskboardImport(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 		if k := taskboardRefKey(it.kind, it.refURL, it.refLabel); k != "" {
 			seen[k] = t.ID
 		}
-		if views, err := taskboardViews(g.Name, []*db.GroupTask{t}); err == nil {
+		if views, err := taskboardViews(r, g.Name, []*db.GroupTask{t}); err == nil {
 			results[i].Task = &views[0]
 		} else {
 			// Created all the same: report the task without its derived fields.
@@ -294,7 +294,7 @@ func taskboardRefFallbackTitle(kind, refURL, label string) string {
 func lookupTaskboardRef(r *http.Request, kind, refURL, label string) (title, resolvedURL, note string) {
 	title, resolvedURL, status, note := lookupTaskboardRefStatus(r, kind, refURL, label)
 	if note == "" {
-		saveTaskRefTracker(kind, firstNonEmpty(refURL, resolvedURL), label, title, status)
+		saveTaskRefTracker(kind, refURL, resolvedURL, label, title, status)
 	}
 	return title, resolvedURL, note
 }
@@ -337,7 +337,8 @@ func lookupTaskboardRefStatus(r *http.Request, kind, refURL, label string) (titl
 		// owner/repo#n names an issue or a pull request alike; try the pull
 		// request when no issue has the number.
 		if note != "" && !pull && strings.Contains(note, "no issue") {
-			return readTaskboardRefTitle(r, kind, "/v1/github/pr/view", body, repo, fallback, resolvedURL)
+			t, _, st, note := readTaskboardRefTitle(r, kind, "/v1/github/pr/view", body, repo, fallback, "")
+			return t, fmt.Sprintf("https://github.com/%s/pull/%d", repo, n), st, note
 		}
 		return t, u, st, note
 	default:
@@ -427,6 +428,9 @@ func readTaskboardRefTitle(r *http.Request, kind, path string, body any, repo, f
 	}
 	if resolvedURL == "" && kind == "linear" && validateTaskRefURL(issue.URL) == nil {
 		resolvedURL = issue.URL
+	}
+	if _, pr := taskRefPRNumber(issue.URL); pr && kind == "github" {
+		resolvedURL = issue.URL // the number was a pull request's
 	}
 	if kind == "linear" {
 		// The link says the team's workspace: its link-less refs link there.
@@ -567,7 +571,7 @@ func handleTaskboardRefLookup(w http.ResponseWriter, r *http.Request, g *db.Agen
 	if note == "" {
 		// The board shows it on the ref from now on: the dashboard looks a
 		// task's refs up when the operator opens the task.
-		saveTaskRefTracker(kind, firstNonEmpty(refURL, resolvedURL), label, title, status)
+		saveTaskRefTracker(kind, refURL, resolvedURL, label, title, status)
 	}
 	if refURL == "" {
 		refURL = resolvedURL

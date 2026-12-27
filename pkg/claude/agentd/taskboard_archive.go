@@ -60,7 +60,7 @@ func handleTaskboardArchive(w http.ResponseWriter, r *http.Request, t *db.GroupT
 		return
 	}
 	setAuditDetail(r, "archived "+t.ID)
-	writeTaskboardTask(w, http.StatusOK, g, out)
+	writeTaskboardTask(w, r, http.StatusOK, g, out)
 }
 
 // POST /v1/taskboard/tasks/{id}/unarchive — `taskboard unarchive`.
@@ -74,7 +74,7 @@ func handleTaskboardUnarchive(w http.ResponseWriter, r *http.Request, t *db.Grou
 		return
 	}
 	setAuditDetail(r, "unarchived "+t.ID)
-	writeTaskboardTask(w, http.StatusOK, g, out)
+	writeTaskboardTask(w, r, http.StatusOK, g, out)
 }
 
 // POST /v1/groups/{g}/taskboard/archive-done {"older_than"?: "7d"} — the

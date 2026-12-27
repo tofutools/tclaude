@@ -14,17 +14,28 @@ const html = htm.bind(h);
 const ASK_MS = 5000;
 // From this part of the limit on it is nearly full.
 const NEARLY = 0.8;
+// From this many on, the number of queued messages stands beside the agent. One that is being
+// worked on and one behind it are nothing to speak of.
+const MANY = 3;
 
 const isNearlyFull = (box, limit) => !!limit && box.unprocessed >= limit * NEARLY;
 
-// mailboxText is what stands beside an agent, "" when it has read all. The limit is
-// on `unprocessed`: what tells of a post in a channel has none.
-export function mailboxText(box, limit) {
-  if (!box) return '';
-  if (box.full) return 'full, takes no more just now';
-  if (isNearlyFull(box, limit)) return `nearly full, ${box.unprocessed} of ${limit}`;
-  return box.waiting ? `${box.waiting} unread` : '';
+// queuedText counts what waits for the agent and what it is working on: a message is in the
+// queue until the turn that it is worked on in ends.
+const queuedText = (box) => (box?.waiting ? `${box.waiting} queued` : 'nothing queued');
+
+// limitText warns of the limit, which is on `unprocessed`: what tells of a post in a
+// channel has none.
+function limitText(box, limit) {
+  if (box?.full) return 'full, takes no more just now';
+  return box && isNearlyFull(box, limit) ? `nearly full, ${box.unprocessed} of ${limit}` : '';
 }
+
+// mailboxText is what stands beside an agent, "" for a short queue.
+export const mailboxText = (box, limit) => limitText(box, limit) || (box?.waiting >= MANY ? queuedText(box) : '');
+
+// mailboxLine is for the agent's card: the warning, and all of mailboxFacts.
+export const mailboxLine = (box, limit) => [limitText(box, limit), mailboxFacts(box)].filter(Boolean).join(' · ') || queuedText(box);
 
 export function ageText(since, now = Date.now()) {
   const minutes = Math.floor((now - Date.parse(since)) / 60000);
@@ -34,15 +45,15 @@ export function ageText(since, now = Date.now()) {
   return `${Math.floor(minutes / 1440)} days`;
 }
 
-// mailboxFacts says it in full. received and read are known of one agent only.
+// mailboxFacts says it in full, also of a short queue. received and read are known of one agent only.
 export function mailboxFacts(box, now) {
   if (!box) return '';
   const { waiting = 0, undelivered = 0, received, read, oldest_at: oldest } = box;
-  const parts = [undelivered > 0 && `${undelivered} not delivered yet`, waiting > undelivered && `${waiting - undelivered} delivered and not worked on`].filter(Boolean);
+  const parts = [undelivered > 0 && `${undelivered} not delivered yet`, waiting > undelivered && `${waiting - undelivered} delivered`].filter(Boolean);
   return [
     received !== undefined && `${received} received`,
     read !== undefined && `${read} read`,
-    waiting ? `${waiting} unread: ${parts.join(', ')}` : 'nothing unread',
+    waiting ? `${queuedText(box)}: ${parts.join(', ')}` : queuedText(box),
     waiting > 0 && oldest && `the oldest for ${ageText(oldest, now)}`,
   ].filter(Boolean).join(' · ');
 }
@@ -97,7 +108,7 @@ export function useMailboxes(mailboxes, { shown, agent, version }) {
 // "full" and not for the rest.
 export function MailboxCount({ box, limit }) {
   const text = mailboxText(box, limit);
-  return text ? html`<small class=${`chat-mailbox${box.full || isNearlyFull(box, limit) ? ' chat-mailbox-full' : ''}`} title=${`${text}: messages that the agent has not read. ${mailboxFacts(box)}`}>${text.split(',')[0]}</small>` : null;
+  return text ? html`<small class=${`chat-mailbox${box.full || isNearlyFull(box, limit) ? ' chat-mailbox-full' : ''}`} title=${`${text}: messages that wait for the agent, with what it is working on. ${mailboxFacts(box)}`}>${text.split(',')[0]}</small>` : null;
 }
 
 // MailboxHead is at the top of a direct message. A click says it in full.
@@ -105,6 +116,6 @@ export function MailboxHead({ box, limit }) {
   const [open, setOpen] = useState(false);
   const text = mailboxText(box, limit);
   if (!text && !open) return null;
-  return html`<${Button} size="sm" class=${box?.full || (box && isNearlyFull(box, limit)) ? 'chat-mailbox-full' : ''} aria-expanded=${open} title=${mailboxFacts(box)} onClick=${() => setOpen(!open)}>${text || 'nothing unread'}<//>
+  return html`<${Button} size="sm" class=${box?.full || (box && isNearlyFull(box, limit)) ? 'chat-mailbox-full' : ''} aria-expanded=${open} title=${mailboxFacts(box)} onClick=${() => setOpen(!open)}>${text || queuedText(box)}<//>
     ${open && html`<span class="chat-mailbox-facts" role="status">${mailboxFacts(box)}</span>`}`;
 }

@@ -47,6 +47,9 @@ function daemon() {
 
 async function setup(t, phone) {
   const harness = await createPreactHarness(t);
+  // Time passes when a test says so. A second after it is there the page reads all channels for
+  // the command palette, and on a slow machine that would come anywhere in a test.
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const [{ ChatTab }, { PhoneChat }, { createChatState }, { createChatActions }, { createChatAPI }] = await Promise.all(
     ['chat-tab-island', 'phone-chat-island', 'chat-tab-state', 'chat-tab-actions', 'chat-tab-api'].map((name) => harness.importDashboardModule(`js/${name}.js`)));
   const far = daemon();
@@ -102,8 +105,7 @@ for (const phone of [false, true]) {
     await settle();
     assert.equal(drawn('a500'), 1);
     assert.equal(drawn('a'), 110);
-    // On a slow machine the page's own refresh comes in between, and reads as few.
-    assert.deepEqual([...new Set(lists.map((one) => one.pairs))], [10]);
+    assert.deepEqual(lists.map((one) => one.pairs), [10]);
 
     // While nobody looked, one that is listed and more than a page of others got posts: nothing
     // is missing after that, without a word.
@@ -136,7 +138,15 @@ for (const phone of [false, true]) {
     await harness.act(() => state.refresh());
     await settle();
     assert.equal(drawn('a1'), 0);
-    assert.ok(lists.every((one) => one.pairs === 0));
+    assert.deepEqual(lists.map((one) => one.pairs), [0, 0]);
+
+    // The command palette, which the phone has not, looks also in what the operator is not in.
+    lists.length = 0;
+    await harness.act(() => t.mock.timers.tick(1000));
+    await settle();
+    assert.deepEqual(lists.map(({ q, ...counts }) => counts), phone ? [] : [{ pairs: 10, own: 50, archived: 50 }]);
+    assert.equal(drawn('a1'), 0, 'and the list shows none of it');
+
     await harness.act(() => state.setAlong(true));
     await settle();
     assert.equal(drawn('a'), 10, 'it starts small again');
