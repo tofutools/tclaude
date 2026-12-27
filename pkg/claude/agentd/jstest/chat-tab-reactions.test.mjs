@@ -184,7 +184,7 @@ test('emojis are drawn once, a few in each frame, those in sight first', async (
   const { createPainter } = await harness.importDashboardModule('js/chat-tab-emoji-draw.js');
   let time = 0;
   const drawn = [];
-  const pen = (canvas) => ({ measureText: () => ({}), fillText(text) { drawn.push(text); time += 3; canvas.text = text; }, clearRect() {}, drawImage(from) { (canvas.has ||= []).push(from.text); } });
+  const pen = (canvas) => ({ measureText: () => ({}), fillText(text) { drawn.push(text); time += 3; canvas.text = text; }, clearRect() { canvas.has = []; }, drawImage(from) { (canvas.has ||= []).push(from.text); } });
   const element = () => { const canvas = { getContext: () => pen(canvas) }; return canvas; };
   globalThis.OffscreenCanvas = class { getContext() { return pen(this); } transferToImageBitmap() { return { text: this.text, close() {} }; } };
   globalThis.getComputedStyle = () => ({ fontFamily: 'x', color: 'red' });
@@ -210,4 +210,13 @@ test('emojis are drawn once, a few in each frame, those in sight first', async (
   await Promise.resolve();
   assert.deepEqual(again.has, ['z', 'a', 'd']);
   assert.equal(drawn.length, 7);
+  // Rows are used again: one that has to wait is empty, and not what it was before.
+  painter.at(0);
+  painter.paint(sight, ['g', 'h', 'i'], 0);
+  painter.paint(again, ['j', 'k', 'l'], 34);
+  assert.deepEqual([sight.has, again.has], [[], []]);
+  await Promise.resolve();
+  assert.deepEqual([sight.has, again.has], [['g', 'h', 'i'], []]);
+  frames.pop()();
+  assert.deepEqual(again.has, ['j', 'k', 'l']);
 });

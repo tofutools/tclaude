@@ -83,7 +83,10 @@ export function createPainter({ grid, row, columns, now = () => performance.now(
     // at says how far down the list one is. The grid is not asked in the middle of a change.
     at(y) { top = y; },
     // paint shows emojis in a row's canvas, y down in the list. The answer forgets the row.
+    // The canvas had another row's before, which must not stand over this one's buttons
+    // while it waits for its turn.
     paint(canvas, emojis, y) {
+      canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
       rows.set(canvas, { emojis, y });
       ask(globalThis.queueMicrotask);
       return () => { rows.delete(canvas); };
