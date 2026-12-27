@@ -673,7 +673,7 @@ func applyProposalDecision(row db.FederationPeerProposal, p proto.PeerProposalPa
 	if human || db.FederationPeerUnrestricted(row.Peer) {
 		openChannelsOnAccept(changes, human)
 	}
-	tellOfLinkChannelsNow()
+	tellOfLinkChannelsSoon()
 	logProposalLinkChanges(p, before, "decision "+d.Decision)
 	logLink("decision applied, sending it to the peer", "proposal", p.ID, "revision", p.Revision, "peer", row.Peer, "decision", d.Decision, "items", d.ItemIDs, "applied_here", d.AppliedIDs, "envelope", event.ID, "by_operator", human)
 	if rt := currentFederation(); rt != nil {
@@ -1039,7 +1039,7 @@ func (rt *fedRuntime) acceptPeerProposalDecision(peer *db.FederationPeer, env *p
 		return
 	}
 	logProposalLinkChanges(p, before, "peer applied its half")
-	tellOfLinkChannelsNow()
+	tellOfLinkChannelsSoon()
 	// A link that opened may share member status with the peer now.
 	broadcastFederationCatalogs()
 	local, _ := proposalLocalID()

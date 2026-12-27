@@ -42,7 +42,22 @@ func SetFederationPeerAgentViews(peer, policy string) error {
 	if err != nil {
 		return err
 	}
-	_, err = d.Exec(`INSERT INTO federation_peer_agent_views(peer, policy, updated_at) VALUES(?,?,?)
-		ON CONFLICT(peer) DO UPDATE SET policy=excluded.policy, updated_at=excluded.updated_at`, peer, policy, dbTime(time.Now()))
-	return err
+	tx, err := d.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if policy == FederationPeerAgentViewsAllow {
+		// While they were shut out, the operator was told that the links into groups here open chat
+		// channels to the machine's operator alone. They open none until it is told anew.
+		if _, err := tx.Exec(`UPDATE federation_group_links SET channels_told=0 WHERE peer=?1 AND direction='in'
+			AND EXISTS (SELECT 1 FROM federation_peer_agent_views WHERE peer=?1 AND policy=?2)`, peer, FederationPeerAgentViewsDeny); err != nil {
+			return err
+		}
+	}
+	if _, err = tx.Exec(`INSERT INTO federation_peer_agent_views(peer, policy, updated_at) VALUES(?,?,?)
+		ON CONFLICT(peer) DO UPDATE SET policy=excluded.policy, updated_at=excluded.updated_at`, peer, policy, dbTime(time.Now())); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

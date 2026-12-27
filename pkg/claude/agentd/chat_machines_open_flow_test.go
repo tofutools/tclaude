@@ -105,6 +105,8 @@ func TestChatMachinesOpen_ALinkThatComesLater(t *testing.T) {
 	for name, c := range map[string]struct{ rests, comes func() }{
 		"archived": {func() { require.NoError(t, db.ArchiveAgentGroup("web")) }, func() {
 			require.Equal(t, http.StatusOK, fedHuman(t, f, http.MethodPost, "/v1/groups/web/unarchive", nil).Code)
+			assert.False(t, linkOpens(t, in.ID), "nobody was told yet")
+			tellOfLinks(t)
 		}},
 		"not confirmed": {func() { exec(`UPDATE federation_group_links SET local_state = 'pending', remote_state = 'unknown'`) }, func() {
 			exec(`UPDATE federation_group_links SET local_state = 'active', remote_state = 'active'`)
@@ -135,6 +137,24 @@ func TestChatMachinesOpen_ALinkThatComesLater(t *testing.T) {
 		assert.True(t, linkOpens(t, in.ID), name)
 		assert.True(t, linkOpens(t, out.ID), name)
 	}
+
+	// Bob's agents were shut out when it was told, and are let in now: that is more than it said.
+	exec(`DELETE FROM human_messages; UPDATE federation_group_links SET channels_told = 0`)
+	views := func(policy string) {
+		t.Helper()
+		require.Equal(t, http.StatusOK, fedHuman(t, f, http.MethodPost, "/v1/federation/peers/agent-views", map[string]any{"instance": "bob", "policy": policy}).Code)
+	}
+	views("deny")
+	tellOfLinks(t)
+	assert.Contains(t, messagesAbout(t, linksOpen)[0], "“web”: the operator of bob")
+	assert.True(t, linkOpens(t, in.ID))
+	views("allow")
+	assert.False(t, linkOpens(t, in.ID))
+	tellOfLinks(t)
+	require.Len(t, messagesAbout(t, linksOpen), 2)
+	assert.Contains(t, messagesAbout(t, linksOpen)[1], "“web”: the agents of “counterslop” on bob, and the operator there")
+	views("allow")
+	assert.True(t, linkOpens(t, in.ID), "nothing changed")
 
 	// One more beside those that they know of: it is about that one alone.
 	exec(`DELETE FROM human_messages; UPDATE federation_group_links SET channels_told = 0 WHERE direction = 'out'`)

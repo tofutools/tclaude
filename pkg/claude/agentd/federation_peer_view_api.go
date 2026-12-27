@@ -78,6 +78,7 @@ func handleFederationPeerAgentViews(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusServiceUnavailable, "io", "could not save the agent view policy")
 			return
 		}
+		tellOfLinkChannelsSoon()
 	}
 	policy, err := db.GetFederationPeerAgentViews(peer.InstanceID)
 	if err != nil {

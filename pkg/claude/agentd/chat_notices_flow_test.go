@@ -237,6 +237,13 @@ func TestChatNotices_TheOperatorThere(t *testing.T) {
 	_, err = d.Exec(`UPDATE federation_group_links SET mode = 'owners->members' WHERE direction = 'in'`)
 	require.NoError(t, err)
 	assert.Len(t, h.here(h.carl, map[string]any{"channel": "ch:web/plans", "body": "@operator@bob again"}).ToldThere, 1, "open again")
+	// Over a link from here for owners alone, only an owner can.
+	_, err = d.Exec(`UPDATE federation_group_links SET mode = 'owners->members' WHERE direction = 'out'`)
+	require.NoError(t, err)
+	byCarl := map[string]any{"channel": "ch:web/plans", "body": "@operator@bob"}
+	assert.Empty(t, h.here(h.carl, byCarl).ToldThere, "a member")
+	require.NoError(t, db.AddAgentGroupOwner(h.group.ID, h.carl, "test"))
+	assert.Len(t, h.here(h.carl, byCarl).ToldThere, 1, "an owner")
 }
 
 // A machine that doesn't say that it takes notices gets none, and whoever names somebody there is

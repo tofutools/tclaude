@@ -50,16 +50,22 @@ func tellOfLinkChannels() error {
 	return nil
 }
 
-// tellOfLinkChannelsNow is tellOfLinkChannels after something that may have a link open channels.
-// If it fails they stay closed, and it is tried again within the minute.
-func tellOfLinkChannelsNow() {
-	if err := tellOfLinkChannels(); err != nil {
-		slog.Warn("chat: links between machines stay closed, as the operator could not be told of them", "error", err)
+// linkChannelsGather is how long the daemon waits after a change for others, so that several groups
+// that are unarchived in a row are in one message.
+const linkChannelsGather = 5 * time.Second
+
+var linkChannelsChanged = make(chan struct{}, 1)
+
+// tellOfLinkChannelsSoon has the daemon look after something that may have a link open channels.
+func tellOfLinkChannelsSoon() {
+	select {
+	case linkChannelsChanged <- struct{}{}:
+	default: // it will look already
 	}
 }
 
-// runLinkChannelsNotice looks again each minute: it may have failed, the chat can be switched on,
-// and there are many ways for a link to begin to carry something.
+// runLinkChannelsNotice looks after a change, and each minute: it may have failed, the chat can be
+// switched on, and there are many ways for a link to begin to carry something.
 func runLinkChannelsNotice(stop <-chan struct{}) {
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()
@@ -67,9 +73,22 @@ func runLinkChannelsNotice(stop <-chan struct{}) {
 		select {
 		case <-stop:
 			return
+		case <-linkChannelsChanged:
+			select {
+			case <-stop:
+				return
+			case <-time.After(linkChannelsGather):
+			}
 		case <-t.C:
-			tellOfLinkChannelsNow()
 		}
+		tellOfLinkChannelsNow()
+	}
+}
+
+// tellOfLinkChannelsNow is tellOfLinkChannels, tried again within the minute if it fails.
+func tellOfLinkChannelsNow() {
+	if err := tellOfLinkChannels(); err != nil {
+		slog.Warn("chat: links between machines stay closed, as the operator could not be told of them", "error", err)
 	}
 }
 

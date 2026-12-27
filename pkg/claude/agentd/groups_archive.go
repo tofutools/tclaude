@@ -49,7 +49,7 @@ func handleGroupUnarchive(w http.ResponseWriter, r *http.Request, g *db.AgentGro
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
 		return
 	}
-	tellOfLinkChannelsNow() // its links with other machines carry again
+	tellOfLinkChannelsSoon() // its links with other machines carry again
 	writeJSON(w, http.StatusOK, map[string]any{
 		"group":  g.Name,
 		"action": "unarchived",
