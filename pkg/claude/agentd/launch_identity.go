@@ -486,6 +486,30 @@ func profileConferralFailure(r *http.Request, caller string, before, after *db.S
 	return nil
 }
 
+// profileEditFailure is profileConferralFailure for an edit of a profile in the library. A new
+// name or alias is one that something may refer to already: a template, a process, a schedule.
+// All that the profile gives is new for whoever is spawned by it then.
+func profileEditFailure(r *http.Request, caller string, before, after *db.SpawnProfile) *spawnFailure {
+	if caller == "" || after == nil {
+		return nil
+	}
+	if before == nil || !takesHandle(before, after) {
+		return profileConferralFailure(r, caller, before, after, "", libraryProfileReach)
+	}
+	if fail := profileRelaunchRowsFailure(caller, before, after, libraryProfileReach); fail != nil {
+		return fail
+	}
+	judged := *after
+	judged.RelaunchPolicy = nil
+	return profileConferralFailure(r, caller, nil, &judged, "", libraryProfileReach)
+}
+
+func takesHandle(before, after *db.SpawnProfile) bool {
+	return slices.ContainsFunc(append([]string{after.Name}, after.Aliases...), func(handle string) bool {
+		return handle != before.Name && !slices.Contains(before.Aliases, handle)
+	})
+}
+
 // grantsNotIn is the grants in m that had does not already cover:
 // what a write adds or widens. Denies are left out, since a deny only narrows.
 func grantsNotIn(m, had map[string]db.PermissionOverride) map[string]db.PermissionOverride {

@@ -112,6 +112,32 @@ func (s *rightsSummary) role(body *roleJSON) error {
 	return s.birth(sayRole(before, after))
 }
 
+func (s *rightsSummary) rename(body *libraryRenameReq) error {
+	req := *body
+	req.Name, req.To = strings.TrimSpace(req.Name), strings.TrimSpace(req.To)
+	unknown := errUnclearRequest{"there is no such item " + quoted(req.Name)}
+	switch req.Kind {
+	case "roles":
+		before, after, err := roleRenamed(req)
+		if err != nil || before == nil {
+			return unknown
+		}
+		return s.birth(sayRole(before, after))
+	case "profiles":
+		before, after, err := profileRenamed(req)
+		if err != nil || before == nil {
+			return unknown
+		}
+		says, err := sayProfile(before, after, libraryReach)
+		if err != nil {
+			return errUnclearRequest{"the rights of its roles cannot be read"}
+		}
+		return s.birth(says)
+	}
+	s.add("Renames %s to %s (%s)", quoted(req.Name), quoted(req.To), quoted(req.Kind))
+	return nil
+}
+
 func (s *rightsSummary) profile(body *spawnProfileJSON) error {
 	var before *db.SpawnProfile
 	if s.named != "" {

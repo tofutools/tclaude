@@ -53,19 +53,25 @@ func handleLibraryRename(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, libraryRenameResp{Kind: req.Kind, Name: req.To, From: req.Name})
 		return
 	}
-	if req.Kind == "roles" {
-		// Renaming onto a name some profile already references hands that
-		// profile the role's grants (roleConferralFailure).
-		if existing, err := db.GetRole(req.Name); err != nil {
+	// Something can refer to the new name already, and gets what the role or profile gives.
+	switch req.Kind {
+	case "roles":
+		existing, renamed, err := roleRenamed(req)
+		if err != nil {
 			writeError(w, http.StatusInternalServerError, "io", err.Error())
 			return
-		} else if existing != nil {
-			renamed := *existing
-			renamed.Name = req.To
-			if fail := roleConferralFailure(caller, existing, &renamed); fail != nil {
-				writeSpawnFailure(w, fail)
-				return
-			}
+		}
+		if existing != nil && !mayGiveByRole(w, r, caller, roleConferralFailure(caller, existing, renamed), existing, renamed) {
+			return
+		}
+	case "profiles":
+		existing, renamed, err := profileRenamed(req)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "io", err.Error())
+			return
+		}
+		if existing != nil && !mayGiveByProfile(w, r, caller, profileEditFailure(r, caller, existing, renamed), existing, renamed, libraryReach) {
+			return
 		}
 	}
 	if fail := rename(req.Name, req.To); fail != nil {
@@ -73,6 +79,26 @@ func handleLibraryRename(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, libraryRenameResp{Kind: req.Kind, Name: req.To, From: req.Name})
+}
+
+// roleRenamed is the role that req names, nil for none, and as it is after the rename.
+func roleRenamed(req libraryRenameReq) (existing, renamed *db.Role, err error) {
+	if existing, err = db.GetRole(req.Name); err != nil || existing == nil {
+		return nil, nil, err
+	}
+	is := *existing
+	is.Name = req.To
+	return existing, &is, nil
+}
+
+// profileRenamed is roleRenamed for a spawn profile.
+func profileRenamed(req libraryRenameReq) (existing, renamed *db.SpawnProfile, err error) {
+	if existing, err = db.GetSpawnProfile(req.Name); err != nil || existing == nil {
+		return nil, nil, err
+	}
+	is := *existing
+	is.Name = req.To
+	return existing, &is, nil
 }
 
 func libraryRenamer(kind string) (func(from, to string) *spawnFailure, string) {

@@ -472,7 +472,7 @@ func planConfigBundleItem(r *http.Request, caller, section string, item configbu
 			}
 			before = current
 		}
-		if fail := profileConferralFailure(r, caller, before, judged, "", libraryProfileReach); fail != nil {
+		if fail := profileEditFailure(r, caller, before, judged); fail != nil {
 			return nil, bundleFailure(fail)
 		}
 		action := "create"

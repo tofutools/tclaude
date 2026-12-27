@@ -1209,7 +1209,7 @@ func importProfiles(caller string, env profileExportEnvelope, decisions []profil
 		if plan.action == "overwrite" {
 			before = existing
 		}
-		if fail := profileConferralFailure(nil, caller, before, built, "", libraryProfileReach); fail != nil {
+		if fail := profileEditFailure(nil, caller, before, built); fail != nil {
 			return profileImportResult{}, fail
 		}
 	}
@@ -1403,7 +1403,7 @@ func handleSpawnProfileByName(w http.ResponseWriter, r *http.Request) {
 			writeSpawnFailure(w, fail)
 			return
 		}
-		if !mayGiveByProfile(w, r, caller, profileConferralFailure(r, caller, existing, p, "", libraryProfileReach),
+		if !mayGiveByProfile(w, r, caller, profileEditFailure(r, caller, existing, p),
 			existing, p, libraryReach) {
 			return
 		}

@@ -2,6 +2,7 @@ package agentd_test
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -232,14 +233,56 @@ func TestLibraryConferral_RoleRenameOntoAReferencedName(t *testing.T) {
 	}
 	assert.Equal(t, http.StatusForbidden, patchRename("conferral-target"), "PATCH onto a referenced name")
 	assert.Equal(t, http.StatusForbidden, libraryRename("conferral-admin", "conferral-target"), "library rename onto a referenced name")
-	assert.Equal(t, http.StatusOK, libraryRename("conferral-admin", "conferral-elsewhere"),
-		"a rename no profile is waiting for adds nothing")
+	assert.Equal(t, http.StatusForbidden, libraryRename("conferral-admin", "conferral-elsewhere"),
+		"a template or a schedule can refer to any name")
 
 	mayConfer(t)
+	assert.Equal(t, http.StatusOK, libraryRename("conferral-admin", "conferral-elsewhere"))
 	assert.Equal(t, http.StatusOK, libraryRename("conferral-elsewhere", "conferral-target"), "with the authority to confer it")
 	got, err := db.GetRole("conferral-target")
 	require.NoError(t, err)
 	assert.NotNil(t, got)
+}
+
+// A profile's new name or alias can be referred to already as well, so taking one is judged as
+// giving all that the profile gives; what it was called before, and a profile that gives
+// nothing, are free.
+func TestLibraryConferral_ProfileTakesAnotherName(t *testing.T) {
+	f := libraryAgent(t)
+	for name, extra := range map[string]map[string]any{"gives": grantsReviewer, "plain": nil} {
+		require.Equal(t, http.StatusCreated, humanReq(t, f, http.MethodPost, "/v1/spawn-profiles", profileBody(name, extra)).Code)
+	}
+	patch := func(name string, body map[string]any) int {
+		return agentReq(t, f, librarian, http.MethodPatch, "/v1/spawn-profiles/"+name, body).Code
+	}
+	rename := func(from, to string) *httptest.ResponseRecorder {
+		return agentReq(t, f, librarian, http.MethodPost, "/v1/library/rename", map[string]any{"kind": "profiles", "name": from, "to": to})
+	}
+	with := func(name string, aliases ...string) map[string]any {
+		body := profileBody(name, grantsReviewer)
+		body["aliases"] = aliases
+		return body
+	}
+	assert.Equal(t, http.StatusOK, patch("gives", with("gives")), "an edit that keeps the name")
+	assert.Equal(t, http.StatusForbidden, patch("gives", with("other")))
+	assert.Equal(t, http.StatusForbidden, patch("gives", with("gives", "other")))
+	rec := rename("gives", "other")
+	assert.Equal(t, http.StatusForbidden, rec.Code)
+	assert.Contains(t, rec.Body.String(), "X-Tclaude-Ask-Human")
+	assert.Equal(t, http.StatusOK, rename("plain", "plainer").Code)
+
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	shown, restore := agentd.StubCapturingApprovalForTest(true)
+	t.Cleanup(restore)
+	h := &chatFlow{t: t, f: f}
+	rec = h.askHuman(librarian, http.MethodPost, "/v1/library/rename", map[string]any{"kind": "profiles", "name": "gives", "to": "other"})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.Len(t, *shown, 1)
+	assert.Contains(t, (*shown)[0].Body, `"other", named "gives" until now`)
+	assert.Contains(t, (*shown)[0].Body, "- "+reviewerSlug)
+
+	require.Equal(t, http.StatusOK, humanReq(t, f, http.MethodPatch, "/v1/spawn-profiles/other", with("other", "second")).Code)
+	assert.Equal(t, http.StatusOK, patch("other", with("second", "other")), "its own names, the other way round")
 }
 
 // A config bundle is judged while it is planned, so a refused profile leaves

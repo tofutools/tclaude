@@ -102,6 +102,8 @@ func rightsRouteOf(r *http.Request) *rightsRoute {
 		if r.Method == http.MethodPost || r.Method == http.MethodPatch {
 			return routeOf(r.PathValue("name"), (*rightsSummary).profile)
 		}
+	case "POST /v1/library/rename":
+		return routeOf("", (*rightsSummary).rename)
 	}
 	return nil
 }
