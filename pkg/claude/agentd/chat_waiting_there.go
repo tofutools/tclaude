@@ -45,6 +45,8 @@ type chatWaitingThereJSON struct {
 	// Link is the page's address of the thread.
 	Link      string `json:"link"`
 	CreatedAt string `json:"created_at"`
+	// Muted: the operator muted the thread, the channel or the machine.
+	Muted bool `json:"muted"`
 	// AuthorName and Body are there when the post was read within the last minute.
 	AuthorName string `json:"author_name,omitempty"`
 	Body       string `json:"body,omitempty"`
@@ -235,8 +237,14 @@ func addChatWaitingThere(r *http.Request, answer map[string]any, read bool) erro
 		}
 	}
 	out := make([]chatWaitingThereJSON, 0, len(notices))
+	mutes, err := readChatMutesThere()
+	if err != nil {
+		return err
+	}
 	for _, n := range notices {
-		out = append(out, chatOperatorNotice(n).waiting())
+		one := chatOperatorNotice(n).waiting()
+		one.Muted = mutes.covers(n)
+		out = append(out, one)
 	}
 	answer["there"], answer["there_more"] = out, more
 	if more > 0 {
@@ -246,7 +254,8 @@ func addChatWaitingThere(r *http.Request, answer map[string]any, read bool) erro
 	return nil
 }
 
-// addThere counts them in what is new for the operator. No machine is asked.
+// addThere counts them in what is new for the operator, of what is muted the questions alone. No
+// machine is asked.
 func (c *chatNewsJSON) addThere() {
 	notices, err := chatNoticesForOperator()
 	if err != nil {
@@ -255,8 +264,16 @@ func (c *chatNewsJSON) addThere() {
 	}
 	// The snapshot is asked for all the time, so that a text goes as soon as a link is closed.
 	forgetChatOperatorTexts(notices)
+	mutes, err := readChatMutesThere()
+	if err != nil {
+		slog.Debug("snapshot: reading what is muted on other machines failed", "error", err)
+		return
+	}
 	refs := map[string]string{}
 	for _, n := range notices {
+		if n.Why != db.ChatWakeAsked && mutes.covers(n) {
+			continue
+		}
 		if refs[n.Peer] == "" {
 			refs[n.Peer] = chatOperatorNotice(n).ref
 		}
@@ -325,9 +342,14 @@ func pushChatNoticesThere(due []db.ChatNoticeThere) {
 		if err != nil {
 			slog.Warn("push: posts on other machines", "err", err)
 		}
+		mutes, err := readChatMutesThere()
+		if err != nil {
+			slog.Warn("push: what is muted on other machines", "err", err)
+			return nil
+		}
 		forgetChatOperatorTexts(all)
 		return slices.DeleteFunc(all, func(n db.ChatNoticeThere) bool {
-			return !slices.ContainsFunc(due, func(d db.ChatNoticeThere) bool { return d.Peer == n.Peer && d.Post == n.Post })
+			return mutes.covers(n) || !slices.ContainsFunc(due, func(d db.ChatNoticeThere) bool { return d.Peer == n.Peer && d.Post == n.Post })
 		})
 	}
 	readChatNoticesForOperator(context.Background(), mine())

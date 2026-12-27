@@ -68,6 +68,8 @@ func chatMuteTarget(what string) string {
 		return "thread"
 	} else if isChatTarget(what) {
 		return "channel"
+	} else if strings.HasPrefix(what, "@") {
+		return "machine"
 	}
 	return "group"
 }
@@ -148,6 +150,7 @@ func runChatMuted(p *chatMutedParams, stdout, stderr io.Writer) int {
 		Channel string `json:"channel,omitempty"`
 		Thread  string `json:"thread,omitempty"`
 		Group   string `json:"group,omitempty"`
+		Machine string `json:"machine,omitempty"`
 		Name    string `json:"name"`
 		Until   string `json:"until,omitempty"`
 		Since   string `json:"since"`
@@ -170,6 +173,8 @@ func runChatMuted(p *chatMutedParams, stdout, stderr io.Writer) int {
 			what = m.Thread + " in " + what
 		} else if m.Group != "" {
 			what = "group " + what
+		} else if m.Machine != "" {
+			what = "machine " + what
 		}
 		fmt.Fprintf(stdout, "%s  %s\n", what, chatMutedUntil(m.Until))
 	}

@@ -135,19 +135,25 @@ func EndChatMute(m ChatMute) (bool, error) {
 	})
 }
 
-// EndChatMutes ends those whose time is up at now.
+// EndChatMutes ends those whose time is up at now, also on linked machines.
 func EndChatMutes(now time.Time) error {
-	const over = ` FROM chat_mutes WHERE ends_at <= ?`
 	d, err := Open()
 	if err != nil {
 		return err
 	}
-	var some bool
-	if err := d.QueryRow(`SELECT EXISTS (SELECT 1`+over+`)`, dbTime(now)).Scan(&some); err != nil || !some {
-		return err
+	for _, over := range []string{` FROM chat_mutes WHERE ends_at <= ?`, ` FROM chat_mutes_there WHERE ends_at <= ?`} {
+		var some bool
+		if err := d.QueryRow(`SELECT EXISTS (SELECT 1`+over+`)`, dbTime(now)).Scan(&some); err != nil {
+			return err
+		}
+		if !some {
+			continue
+		}
+		if _, err := changeChatMutes(func(tx *sql.Tx) (sql.Result, error) { return tx.Exec(`DELETE`+over, dbTime(now)) }); err != nil {
+			return err
+		}
 	}
-	_, err = changeChatMutes(func(tx *sql.Tx) (sql.Result, error) { return tx.Exec(`DELETE`+over, dbTime(now)) })
-	return err
+	return nil
 }
 
 // changeChatMutes counts as a read mark that the operator set: the numbers change.

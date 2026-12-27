@@ -317,6 +317,10 @@ chat_notices_there.thread
 chat_notices_there.why
 chat_mutes.channel_id
 chat_mutes.root_id
+chat_mutes_there.address
+chat_mutes_there.channel
+chat_mutes_there.peer
+chat_mutes_there.thread
 chat_post_files.content_type
 chat_post_files.filename
 chat_post_files.post_id

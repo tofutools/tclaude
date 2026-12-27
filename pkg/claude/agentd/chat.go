@@ -628,6 +628,16 @@ func addChatChannelsThere(r *http.Request, by chatCaller, channels []chatChannel
 	if err != nil {
 		return err
 	}
+	if by.operator() {
+		mutes, err := readChatMutesThere()
+		if err != nil {
+			return err
+		}
+		mutes.show(there)
+		for _, one := range silent {
+			mutes.show(one.Channels)
+		}
+	}
 	answer["channels"] = append(channels, there...)
 	if len(silent) > 0 {
 		answer["machines_silent"] = silent
