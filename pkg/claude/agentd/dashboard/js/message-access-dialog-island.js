@@ -642,7 +642,7 @@ function ScopeDimCombobox({ dim, values, options, onChange, declared = true, loa
     onDraft?.(dim, exact ? exact.key : typed);
   }} />
       ${loadError ? html`<div class="perm-scope-hint ui-hint perm-scope-load-error">Could not load the catalogue (${loadError}). Type a value and press Enter.</div>` : null}
-      ${values.length ? null : html`<div class="perm-scope-hint ui-hint">empty — unconstrained on this dimension</div>`}
+      ${values.length ? null : html`<div class="perm-scope-hint ui-hint">no limit</div>`}
     </div>
   </div>`;
 }
@@ -730,8 +730,8 @@ function ScopeDrawer({ row, scope, snapshot, onChange, effective, onDraft, loadV
   };
   return html`<div class="perm-scope-drawer" data-slug=${row.slug}>
     <div class="perm-scope-drawer-head">
-      <span class="perm-scope-drawer-hint ui-hint">Dimensions <b>AND</b> together; values within one dimension <b>OR</b>.
-        A dimension left empty is unconstrained, and a grant with no dimensions at all applies everywhere.</span>
+      <span class="perm-scope-drawer-hint ui-hint">Leave a box empty for no limit. Of several values in one box, any one may fit.
+        When you fill in several boxes, all of them must fit.</span>
       ${effective ? html`<span class=${`perm-row-eff ${effective.granted ? 'granted' : 'denied'}`}>${effective.text}</span>` : null}
     </div>
     ${dims.map(({ dim, declared }) => html`<${ScopeDimEditor} key=${dim} dim=${dim} declared=${declared}
