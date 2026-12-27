@@ -729,7 +729,7 @@ var auditRoutes = []auditRoute{
 	{method: http.MethodPost, segs: []string{"routes", "publish"}, verb: "route.publish", pathOnly: true},
 	{method: http.MethodPost, segs: []string{"routes", "open"}, verb: "route.open", pathOnly: true},
 	{method: http.MethodDelete, segs: []string{"routes", "{route}"}, verb: "route.withdraw", pathOnly: true},
-	{method: http.MethodPost, segs: []string{"routes", "{route}"}, verb: "route.open", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"routes", "{route}"}, pathOnly: true, describe: describeRouteOpen},
 	{method: http.MethodPost, segs: []string{"routes", "{route}", "host"}, verb: "route.host.open", pathOnly: true},
 	{method: http.MethodDelete, segs: []string{"routes", "host", "{lease}"}, verb: "route.host.close", pathOnly: true},
 	{method: http.MethodDelete, segs: []string{"routes", "leases", "{lease}"}, verb: "route.close", pathOnly: true},
@@ -2119,6 +2119,14 @@ func describePeerReach(c *auditCtx) {
 	slugs := slices.Clone(b.Slugs)
 	slices.Sort(slugs)
 	c.fields.Detail = auditClip(what+"peer="+peer+": "+strings.Join(slices.Compact(slugs), ", "), 240)
+}
+
+// describeRouteOpen leaves out routes/channel, over which the daemon's own
+// helper passes connections.
+func describeRouteOpen(c *auditCtx) {
+	if c.vars["route"] != "channel" {
+		c.fields.Verb = "route.open"
+	}
 }
 
 // describeNamed names the thing of this kind that the body creates or chooses.
