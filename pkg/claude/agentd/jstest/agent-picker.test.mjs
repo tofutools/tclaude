@@ -68,7 +68,8 @@ test('for a finger the list is short, and only namesakes have an id', async (t) 
   const { AgentCombobox } = await harness.importDashboardModule('js/agent-picker.js');
   for (const [short, ids] of [[true, 2], [false, 3]]) {
     const box = await harness.mount(harness.html`<${AgentCombobox} short=${short} id="ask" value="" agents=${agents} onChange=${() => {}} />`);
-    await harness.act(() => box.container.querySelector('input').focus());
+    await harness.input(box.container.querySelector('input'), 'crew');
+    assert.equal(rowsOf(box.container).length, 3);
     assert.equal(rowsOf(box.container).filter((text) => /agt_/.test(text)).length, ids);
     await box.unmount();
   }
