@@ -1,6 +1,7 @@
 package agentd
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -24,6 +25,8 @@ const (
 	// chatWaitingThereReads is how many posts one request reads at each machine, which lets this
 	// one read 120 a minute in all.
 	chatWaitingThereReads = 20
+	// chatWaitingThereBody is how much of a post the list has, in characters.
+	chatWaitingThereBody = 4000
 	// chatReadPostsMost is how many posts can be marked as shown at once.
 	chatReadPostsMost = 500
 )
@@ -109,20 +112,21 @@ func (n *chatThereNotice) waiting() chatWaitingThereJSON {
 	case n.text.silent:
 		out.Problem, out.Code = n.ref+" doesn't answer", "peer_unreachable"
 	case n.text.refused:
-		out.Problem, out.Code = n.ref+" doesn't give the post", "not_found"
+		out.Problem, out.Code = cmp.Or(n.text.problem, n.ref+" doesn't give the post"), cmp.Or(n.text.code, "not_found")
 	}
 	return out
 }
 
-// readChatNoticesForOperator reads the posts that were not read within the last minute, side by
-// side for the machines and at most chatWaitingThereReads of each. A machine that is silent is not
+// readChatNoticesForOperator reads the posts that were not asked for within the last minute, or
+// whose machine was silent then, side by side for the machines and at most chatWaitingThereReads of each. A machine that is silent is not
 // asked for the rest. What needs nothing of the operator any more is dropped.
-func readChatNoticesForOperator(ctx context.Context, notices []db.ChatNoticeThere) {
-	ctx, cancel := context.WithTimeout(ctx, chatNoticeReadWait)
+func readChatNoticesForOperator(caller context.Context, notices []db.ChatNoticeThere) {
+	ctx, cancel := context.WithTimeout(caller, chatNoticeReadWait)
 	defer cancel()
 	byPeer := map[string][]db.ChatNoticeThere{}
 	for _, n := range notices {
-		if len(byPeer[n.Peer]) < chatWaitingThereReads && !chatOperatorNotice(n).known() {
+		text := chatOperatorNotice(n).text
+		if len(byPeer[n.Peer]) < chatWaitingThereReads && (text.at.IsZero() || text.silent) {
 			byPeer[n.Peer] = append(byPeer[n.Peer], n)
 		}
 	}
@@ -149,7 +153,14 @@ func readChatNoticesForOperator(ctx context.Context, notices []db.ChatNoticeTher
 					}
 					continue
 				}
-				text.at = noticeNow()
+				if caller.Err() != nil {
+					return // whoever asked is gone, and the machine may be fine
+				}
+				if body := []rune(text.begin); len(body) > chatWaitingThereBody {
+					text.begin = string(body[:chatWaitingThereBody])
+					text.leftOut += len(body) - chatWaitingThereBody
+				}
+				text.body, text.at = "", noticeNow()
 				chatOperatorTexts.Lock()
 				chatOperatorTexts.texts[n.ID] = text
 				chatOperatorTexts.Unlock()
@@ -301,6 +312,7 @@ func pushChatNoticesThere(due []db.ChatNoticeThere) {
 		if err != nil {
 			slog.Warn("push: posts on other machines", "err", err)
 		}
+		forgetChatOperatorTexts(all)
 		return slices.DeleteFunc(all, func(n db.ChatNoticeThere) bool {
 			return !slices.ContainsFunc(due, func(d db.ChatNoticeThere) bool { return d.Peer == n.Peer && d.Post == n.Post })
 		})
@@ -315,6 +327,7 @@ func pushChatNoticesThere(due []db.ChatNoticeThere) {
 		case db.ChatWakeNamed:
 			what = " named you"
 		}
-		notify.SendChatPost(n.Channel+"@"+n.Peer, n.author()+what, n.address(), n.link())
+		// By machine: which channel it is, and how many there are, is only what that one says.
+		notify.SendChatPost("there@"+n.Peer, n.author()+what, n.address(), n.link())
 	}
 }

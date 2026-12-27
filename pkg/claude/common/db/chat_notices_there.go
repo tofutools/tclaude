@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"sync/atomic"
 	"time"
 )
 
@@ -135,7 +136,7 @@ func AddChatNoticeThere(n ChatNoticeThere, conv, envelope string, expiresAt time
 		return 0, err
 	}
 	if n.Participant == ChatOperator {
-		chatChanged()
+		operatorNoticesChanged()
 	}
 	return n.MessageID, nil
 }
@@ -170,6 +171,16 @@ func SettleChatNoticeThere(peer, post, participant string) error {
 		return err
 	}
 	return chatNoticeUpdate(`UPDATE chat_notices_there SET settled = 1 WHERE peer = ? AND post = ? AND participant = ? AND why = 'asked'`, peer, post, participant)
+}
+
+var operatorNoticeChanges atomic.Int64
+
+// OperatorNoticeChanges counts the changes of what linked machines tell the operator of.
+func OperatorNoticeChanges() int64 { return operatorNoticeChanges.Load() }
+
+func operatorNoticesChanged() {
+	operatorNoticeChanges.Add(1)
+	chatChanged()
 }
 
 // ChatNoticesForOperator are the notices for the operator, questions first and then the newest first.
@@ -213,7 +224,7 @@ func dropOperatorChatNotices(where, peer string, args ...any) (int, error) {
 	}
 	n, err := res.RowsAffected()
 	if n > 0 {
-		chatChanged()
+		operatorNoticesChanged()
 	}
 	return int(n), err
 }

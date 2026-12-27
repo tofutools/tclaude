@@ -159,6 +159,8 @@ type chatThereText struct {
 	group string
 	// silent: the machine did not answer. refused: it did, but not with the post. The rest is empty.
 	silent, refused bool
+	// code and problem say why there is no post.
+	code, problem string
 
 	agent string
 	at    time.Time
@@ -379,11 +381,15 @@ func readChatNoticeThere(ctx context.Context, n db.ChatNoticeThere) (text *chatT
 		slog.Info("chat: another machine gave no text for a notice", "msg_id", n.MessageID, "machine", n.Peer, "error", err)
 		var refused *chatRefError
 		silent := ctx.Err() != nil || errors.As(err, &refused) && refused.code == "peer_unreachable"
-		return &chatThereText{silent: silent, refused: !silent}, false, nil
+		out := &chatThereText{silent: silent, refused: !silent}
+		if refused != nil && !silent {
+			out.code, out.problem = refused.code, refused.message
+		}
+		return out, false, nil
 	}
 	view := newChatMachineView(g, by)
 	channel, ok := view.channel(page.Channel)
-	if !ok {
+	if !ok || page.Channel.ID != n.Channel || view.ours == "" {
 		return text, false, nil
 	}
 	if page.First != nil {

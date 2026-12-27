@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -45,6 +46,13 @@ func (h *chatThereFlow) waiting(query string) (out chatThereList) {
 
 func (h *chatThereFlow) question(id, body string) {
 	h.has(id, body, map[string]any{"question": map[string]any{"to": map[string]any{"id": "operator", "name": "operator"}}})
+	h.waitsFor("")
+}
+
+// waitsFor has the thread wait for an agent of this machine, or for the operator.
+func (h *chatThereFlow) waitsFor(agent string) {
+	id := db.ChatElsewhere{Machine: agentd.FederationInstanceIDForTest(), Agent: agent}.String()
+	h.has(thereRoot, "the first post", map[string]any{"state": map[string]any{"thread": thereRoot, "waits_for": map[string]any{"id": id, "name": "x"}}})
 }
 
 // Scenario: Ann on Bob's machine asks the operator here, names them, and answers in their thread.
@@ -102,6 +110,13 @@ func TestChatWaitingThere_OverSilentAndClosed(t *testing.T) {
 	require.Equal(t, proto.AckAccepted, h.tell("", "po_000000000003", "asked", false).Status)
 	assert.Equal(t, []string{"po_000000000003@bob"}, h.waiting("?machines=1").posts())
 
+	// Their thread waits for somebody else by now.
+	h.question("po_000000000004", "or you?")
+	require.Equal(t, proto.AckAccepted, h.tell("", "po_000000000004", "asked", false).Status)
+	h.waitsFor(h.id)
+	assert.Equal(t, []string{"po_000000000003@bob"}, h.waiting("?machines=1").posts(), "the one that was just read is not asked for again")
+	h.waitsFor("")
+
 	agentd.ResetChatTheresForTest()
 	h.silent = true
 	one := h.waiting("?machines=1").There[0]
@@ -135,7 +150,9 @@ func TestChatWaitingThere_ManyComeInPages(t *testing.T) {
 	}
 	add(1000, "asked")
 	for i := range 249 {
-		h.has(fmt.Sprintf("po_%012x", 1001+i), "text", nil)
+		if i < 235 {
+			h.has(fmt.Sprintf("po_%012x", 1001+i), strings.Repeat("é", 5000), nil)
+		}
 		add(1001+i, "named")
 	}
 	list := h.waiting("?machines=1")
@@ -143,6 +160,14 @@ func TestChatWaitingThere_ManyComeInPages(t *testing.T) {
 	assert.Equal(t, 150, list.More, "200 of a machine are kept")
 	assert.Equal(t, "asked", list.There[0]["why"], "a question is not pushed out")
 	assert.Len(t, h.asked, 20)
+	h.waiting("?machines=1")
+	assert.Len(t, h.asked, 40, "what the machine did not give is not in the way of the next ones")
+	last := h.waiting("").There[49]
+	assert.NotContains(t, last, "body", "not its turn yet")
+	h.waiting("?machines=1")
+	last = h.waiting("").There[49]
+	assert.Len(t, []rune(last["body"].(string)), 4000)
+	assert.EqualValues(t, 1000, last["left_out"])
 	seen := map[string]bool{}
 	for page := list; ; page = h.waiting("?there_after=" + page.Next) {
 		for _, p := range page.posts() {

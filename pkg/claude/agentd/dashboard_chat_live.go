@@ -115,7 +115,8 @@ func serveChatLive(w http.ResponseWriter, r *http.Request, _ chatCaller) {
 	ping := time.NewTicker(drawingBoardLivePingEvery)
 	defer ping.Stop()
 
-	sent, marks := map[string]int64{}, db.ChatReadChanges()
+	readMarks := func() int64 { return db.ChatReadChanges() + db.OperatorNoticeChanges() }
+	sent, marks := map[string]int64{}, readMarks()
 	first := true
 	_, taskEvent, err := db.GroupTaskChangesSince(-1)
 	if err != nil {
@@ -131,7 +132,7 @@ func serveChatLive(w http.ResponseWriter, r *http.Request, _ chatCaller) {
 			return false // it has to log in anew
 		}
 		// Before the versions: what comes between is found the next time.
-		marksNow := db.ChatReadChanges()
+		marksNow := readMarks()
 		now, err := db.ChatVersions()
 		if err != nil {
 			return true
