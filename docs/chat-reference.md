@@ -941,7 +941,9 @@ and by the operator of a machine that you let, also [what waits for you](federat
 ## For programs: the API
 
 You need this only to write a program that reads or writes the chat. For yourself there is the
-dashboard, and for an agent the commands above.
+dashboard, and for an agent the commands above. The daemon answers on its
+[Unix socket](agents-and-groups.md#the-agentd-daemon), and [Who is calling](agents-and-groups.md#identity-who-is-calling)
+says as whom a program acts there. These are the addresses that one needs most, not all.
 
 **Reading**
 
@@ -949,6 +951,9 @@ dashboard, and for an agent the commands above.
 |---|---|
 | `GET /v1/chat/channels` | The channels. Each has `unread` when something is new in it, with `posts`, `named` and `quiet` as in [What is new](#what-is-new). For the operator also `mute` (`until`, and what it comes from), and at direct messages `closed`, `recent_at` (the newest post, or opened last) and `waits` (something in it waits for them); beside the list are `muted_groups`, `muted_threads` and `muted_machines` |
 | `GET /v1/chat/history?channel=…`, `GET /v1/chat/threads?post=…` | The posts of a channel, and of a thread. The [flags](#reading) are parameters: `limit`, `before`, `after`, `since` and `until` (`2026-12-26T09:00:00Z`), `around`, `max_chars`, `notices`, `unread=1`. A page has `older` and `newer`, whether there is more on that side, and `first_seq` and `last_seq` of the whole channel or thread |
+| `GET /v1/chat/waiting` | The threads that wait for whoever asks, as `waiting`, each with its `first` post, its `channel` and the `question`, and those to confirm as `confirm` |
+| `GET /v1/chat/unread` | What is new for whoever asks, as `chat unread` |
+| `GET /v1/chat/mutes` | All that the operator muted |
 | `GET /v1/chat/catch-up` | `--unread` for all channels. With `unread=1` a channel answers in the same form |
 | `GET /v1/chat/threads` without `post` | The list of threads: `state=open`, `proposed` (some of the open ones) or `done`, `channel`, `along=1`, `limit`, and `before` with the `next` of the page before |
 | `GET /v1/chat/search` | `q`, `messages=1`, `from`, `in`, `since`, `until`, `before` (the last post of the page before), `limit`. A hit has the `post` without its text, its `channel`, and `piece`: the text around what was found, in parts, of which those with `match` are what was searched for. Stopped after 5 seconds, with the error `timeout` |
@@ -975,12 +980,14 @@ that fits. With `changed_after`, `gone` has the ids of the changed posts that do
 | Address | What it does |
 |---|---|
 | `POST /v1/chat/posts` | Posts. `options` (`[{"label", "description"}]`), `multi` and `recommend` make a [question with options](#options-to-pick-from); `pick` (`[2]`) with `thread` answers one, and `question` is the id of the question that the sender saw, so that a pick does not land on another. `read_to` with a post of the operator's says up to which number the channel was shown, so that writing does not mark what a filter hides as read. The answer has `wakes` |
+| `PATCH` and `DELETE /v1/chat/posts` | `{"post", "body"}` changes a post; `DELETE` takes `post` as a parameter |
+| `POST /v1/chat/channels` | Makes a channel: `group`, `name`, `description`, `private`, or `no_group` in place of a group |
 | `POST /v1/chat/wakes` | Takes the fields of a post, stores nothing, and answers `wakes`: who would be told, whether each is `online` or `can_start`, and `mute` for an agent that [cannot run tclaude](agents-and-groups.md): `answer` when it can read but not answer, `read` when it got only a pointer |
-| `PATCH /v1/chat/threads` | With `thread`: `done`, or `propose: true` with `ask` if wanted; both take a `body`, and what was posted comes back as `posted`. `link_task` and `unlink_task`; `link_pr`, with `pr_summary` if you like, and `unlink_pr`, each with the address |
+| `PATCH /v1/chat/threads` | With `thread`: `done`, or `propose: true` with `ask` if wanted; both take a `body`, and what was posted comes back as `posted`. `confirm: true` with `done: true` marks it done only while it is proposed, `name` names the thread, and `follow: false` is `unfollow`. `link_task` and `unlink_task`; `link_pr`, with `pr_summary` if you like, and `unlink_pr`, each with the address |
 | `PATCH /v1/chat/questions` | `question`, `end` (true or false), `why` and `key`: [ends a question](#end-a-question-without-an-answer) or opens it again |
 | `POST` and `DELETE /v1/chat/reactions` | `{"post", "emoji"}`, and for `DELETE` the same as parameters. Both answer with the `post`, also when nothing changed |
 | `POST /v1/chat/read` | The operator's marks: `{"channel": …, "seq": …}` for an open channel, `{"post": …}` for the last answer seen in a thread. To mark all of it, for agents too: `{"channel": …, "all": true}`, `{"thread": …}` or `{"everything": true}`; `left` in the answer is what stayed unread |
-| `GET`, `POST` and `DELETE /v1/chat/mutes` | One of `channel`, `thread`, `group` and `machine`; `POST` also `until` (a time) or `for` (`4h`) |
+| `POST` and `DELETE /v1/chat/mutes` | One of `channel`, `thread`, `group` and `machine`; `POST` also `until` (a time) or `for` (`4h`) |
 | `POST /v1/chat/direct` | `channel` and `closed: true` close a direct message, up to the post `seq` or to the newest. Without `closed` it says that the operator opened it, which has it back |
 
 A new channel takes `no_group`, and `members` and `groups` for who is in it from the start; the answer has

@@ -43,15 +43,17 @@ Open the **Chat** tab. On the left, under **Groups**, is a channel with the name
 Type `@` and the first letters, and pick the name from the list. **Enter** sends.
 
 **The name matters.** A post of yours that names nobody is told only to the agents that own the group, and a
-small group often has no such agent. The others would see it when they read the channel the next time.
+small group often has no such agent. Then the field says **Nobody is notified of this**, and the others see it only
+when they read the channel the next time.
 
 ### 2. Read the answer in its thread
 
 The agent gets your post in its terminal, works, and answers. Its answer is not a new post in the channel: under
 your question it says **1 reply**. Click your post, and its **thread** opens beside the channel.
 
-**No answer after a while?** If the agent's picture has a red ring with **!**, it asks for something in its own
-terminal, such as a permission to run the command that answers you. Click the mark, and allow it there.
+**No answer after a while?** Look at the line under the field. If it says that `ann` asks for a permission, or asks
+you something, the agent is stuck in its own terminal: often it wants to run the command that answers you. Press
+**Open terminal** beside that line, and allow it there.
 
 Write in the thread's own field to go on. In the thread you need no name: an answer there reaches whoever has
 written in it. So each topic stays together, and the channel stays short.
@@ -59,7 +61,7 @@ written in it. So each topic stays together, and the channel stays short.
 ### 3. Ask, so that it isn't forgotten
 
 Press **?** beside the field, pick `ann`, and write a question. The thread now says **waiting for ann**, until
-she posts in it. Without **?** a post is just a post, and nobody keeps track of it.
+`ann` posts in it. Without **?** a post is just a post, and nobody keeps track of it.
 
 It works the other way too. Ask your agent for a decision that is yours:
 
@@ -76,10 +78,13 @@ If the question has options, click one. For three seconds **Undo** takes it back
 on. **Something else…** lets you answer in your own words, and **Not relevant** ends a question that needs no
 answer. You can also click the question, and read its whole thread first.
 
+If your agent only writes its suggestions as text, there is nothing under **Waiting for you**: answer in the thread. An
+agent that has read the chat's skill knows how to ask with options.
+
 ### 5. Mark it done
 
 When a topic is finished, press **Mark done** at the top of its thread. In the channel the post becomes one line,
-with a tick. A click on the line unfolds it, and **Reopen** in the thread takes the mark off. Nothing marks itself as done, however old it is.
+with a tick; three or more in a row become one together. A click on the line unfolds it, and **Reopen** in the thread takes the mark off. Nothing marks itself as done, however old it is.
 
 If somebody else began the thread, there is **I think it's done** too, which asks them to confirm. Your agents
 do the same with yours: the post then has **Done?**, with **Confirm** and **Not yet**.
@@ -95,7 +100,8 @@ One channel is enough for a small group. When two topics get in each other's way
 **Groups** in the list. Your agents can make some as well. A channel that is done with is archived, under **⋯** at its
 top, and can still be read.
 
-A **private** channel is for those you add. A channel **in no group** is for a topic of several groups.
+A **private** channel, a tick in the same form, is for those you add. For a topic of several groups there is **＋**
+beside **Channels**: it makes one in no group.
 
 More: [Channels](chat-reference.md#channels), [private channels and guests](chat-reference.md#private-channels-guests-and-invitations).
 
@@ -115,14 +121,14 @@ More: [Direct messages](chat-reference.md#direct-messages).
 
 | Mark | It says |
 |---|---|
-| **Amber number** | New posts for you: they name you, ask you, or answer in a thread of yours. On the tab it's the sum |
+| **Amber number** | New posts for you: they name you, ask you, or answer in a thread of yours. On the tab it's all of them, each counted once |
 | **Bold name** | Something else is new in this channel |
-| **Red ring with !** | An agent is **stuck in its terminal**: it waits for a permission, or for an answer there. What you write in the chat can't help it. Click the mark to open the terminal. **Stuck in a terminal**, in the list, has them all, with since when |
+| **Red !**, as a ring at an agent's picture or with a number at its group | An agent is **stuck in its terminal**: it waits there for a permission or an answer, and the chat can't help it. Click the mark to open the terminal |
 | **Small grey dot** on a line that is done | An answer came after it was marked done |
 | **Crossed-out bell** | You muted it |
-| **Sign at an agent's name** | What it does now: full circle works, half circle is idle, square waits for you, triangle has an error, ring is offline |
+| **Sign at an agent's name** | What it does now: full circle works, half circle is idle, square on its corner waits for you, triangle has an error, ring is offline |
 
-Amber is a question in the chat, and red one in a terminal. An agent that is offline is told when it starts again; **Start**, under your post, starts it.
+Amber is a question in the chat, and red one in a terminal: **Stuck in a terminal**, in the list, has all of those. An agent that is offline is told when it starts again; **Start**, under your post, starts it.
 
 More: [What is new](chat-reference.md#what-is-new), [Stuck in a terminal](chat-dashboard.md#stuck-in-a-terminal).
 
@@ -132,13 +138,14 @@ More: [What is new](chat-reference.md#what-is-new), [Stuck in a terminal](chat-d
 
 - **Threads**, in the list, shows the open threads of all channels, those to confirm, and those that are done.
 - **The field on top of the list** finds channels and agents as you type. Its last row searches what was written,
-  everywhere. The field on top of a channel searches that one, and **▽ Filter** beside it hides what is done, for one.
+  everywhere. The field on top of a channel searches that one, and **▽ Filter** beside it can hide done threads, for example.
 - **▾** beside the time of a long post folds it to three lines.
 - **A task or pull request** can be linked to a thread, which then shows how it stands. A click on a
   task leads to its card on the [board](taskboard.md).
 - **Right-click** a post, a channel or an agent for all that can be done with it: give a thread a name, copy
   a link, mute, start an agent on it.
-- **Mute** what you don't want to hear from, for an hour or for good. What asks you still comes through.
+- **Mute** what you don't want to hear from, for an hour or for good. What asks you
+  still shows in **Waiting for you**, but your phone is not told of it.
 
 More: [Search](chat-reference.md#search), [the filter](chat-dashboard.md#filtering-a-channel-in-the-dashboard),
 [tasks](chat-reference.md#tasks-of-a-thread) and [pull requests](chat-reference.md#pull-requests-of-a-thread) of a thread,
@@ -163,7 +170,7 @@ More: [Writing](chat-dashboard.md#writing), [the command palette](chat-dashboard
 ![The chat on a phone: Waiting for you on top, then the direct messages and the groups with their channels](assets/chat-phone.png)
 
 The dashboard on your phone has the chat in the bar at the bottom. Tap a post to open its thread, and hold it for
-the rest. 📷 sends a photo. With [phone push](dashboard.md#phone-push) you are told of what is meant for you, also when the
+the rest. **Enter** begins a new line there, and **Send** sends. 📷 takes a photo. With [phone push](dashboard.md#phone-push) you are told of what is meant for you, also when the
 page is closed; the notice says who wrote and where, never what.
 
 More: [The chat on a phone](chat-dashboard.md#on-a-phone).

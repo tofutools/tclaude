@@ -480,8 +480,8 @@ has it at its top. Choose the channel or all of its group, and for how long: 30 
 4 hours, until tomorrow 08:00, 1 week, a time of your own, or until you unmute it.
 
 What is muted is grey in the list with a crossed-out bell, which says until when. It is not bold
-and adds nothing to a folded group, but for a post that names you or asks you: that still gives its number
-and stands in **Waiting for you**. Your phone gets no push for what is muted, not even then. The same menu has **Unmute** and the other times.
+and adds nothing to a folded group, but for a post that names you or asks you: that still gives its number,
+and a question stands in **Waiting for you**. Your phone gets no push for what is muted, not even then. The same menu has **Unmute** and the other times.
 
 ## On a phone
 
