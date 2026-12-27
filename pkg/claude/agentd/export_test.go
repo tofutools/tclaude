@@ -238,3 +238,19 @@ func WheelDrawAPIJSON(d db.WheelDraw) ([]byte, error) { return json.Marshal(whee
 func ApprovalTitleForTest(conv, title string) string {
 	return newAgentApprovalRequest(httptest.NewRequest(http.MethodPost, "/v1/x", nil), "x", conv, title, 0).convTitle
 }
+
+// MachineLinksNoticeForTest is the text about the links in force with all machines, which are
+// called by their ids.
+func MachineLinksNoticeForTest() (subject, body string, err error) {
+	links, err := linksStanding("")
+	if err != nil {
+		return "", "", err
+	}
+	subject, body = machineLinksNotice(links, func(peer string) string {
+		if p, _ := db.GetFederationPeer(peer); p != nil {
+			return peerDisplay(p)
+		}
+		return peer
+	})
+	return subject, body, nil
+}

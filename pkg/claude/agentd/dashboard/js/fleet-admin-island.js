@@ -242,6 +242,7 @@ export function TrustDialog({ row, actions, onClose, onDone }) {
           <label><input type="radio" name="fa-level" checked=${level === 'unrestricted'} onChange=${() => setLevel('unrestricted')} /> <b>Unrestricted</b></label>
         </div>`}
     ${plan?.conflicts?.length > 0 && html`<div class="cron-create-error ui-error-box">Profile conflicts: ${plan.conflicts.join('; ')}</div>`}
+    <${LinksAgain} links=${preview?.was ? [] : preview?.links} label=${label && labelOK ? label : row.label} />
     ${effective === 'unrestricted' && html`<${ConsequenceNote} />`}
     <label class="fa-ack"><input id="fleet-trust-ack" type="checkbox" checked=${checked} onChange=${(e) => setChecked(e.currentTarget.checked)} />
       <span>I compared this fingerprint with ${row.label}'s operator over another channel (e.g. <code>tclaude federation identity</code> on their node)</span></label>
@@ -285,6 +286,77 @@ export function UnrestrictDialog({ row, actions, onClose, onDone }) {
       <${Button} variant="danger" id="fleet-level-submit" disabled=${busy || !checked || !row.fingerprint} onClick=${submit}>${busy ? 'Saving…' : 'Make unrestricted'}</${Button}>
     </div>
   </${Dialog}>`;
+}
+
+// linkWay and linkCarries say what a link of the trust preview's is: from which group into which,
+// and what it carries.
+const linkWay = (l, peer) => (l.direction === 'in'
+  ? html`<b>${l.remote_group}</b> on ${peer} → <b>${l.group}</b>`
+  : html`<b>${l.group}</b> → <b>${l.remote_group}</b> on ${peer}`);
+const linkCarries = (l) => (l.channels ? 'messages and open chat channels' : l.messages ? 'messages only' : 'no messages');
+
+// RestrictDialog lowers a peer to its explicit grants. Its links between groups stay as they were
+// set, so those that still open chat channels here are named, each with a way to have it carry
+// messages only. Nothing is changed before the operator restricts.
+export function RestrictDialog({ row, actions, onClose, onDone }) {
+  const [links, setLinks] = useState(null);
+  const [only, setOnly] = useState(() => new Set());
+  const [restricted, setRestricted] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [unread, setUnread] = useState('');
+  useEffect(() => {
+    let gone = false;
+    actions.previewTrust({ instance: row.id })
+      .then((p) => { if (!gone) setLinks((p?.links || []).filter((l) => l.direction === 'in' && l.channels)); })
+      .catch((e) => { if (!gone) { setLinks([]); setUnread(errText(e)); } });
+    return () => { gone = true; };
+  }, [row.id]);
+  const mark = (id, on) => setOnly((was) => { const next = new Set(was); if (on) next.add(id); else next.delete(id); return next; });
+  const submit = async () => {
+    if (busy || !links) return;
+    setBusy(true); setError('');
+    let done = restricted;
+    try {
+      if (!done) { await setLevel(actions, { instance: row.id, level: 'restricted' }); done = true; setRestricted(true); }
+      for (const link of links) {
+        if (!only.has(link.id)) continue;
+        await actions.messagesOnly(link);
+        mark(link.id, false);
+        setLinks((all) => all.filter((l) => l.id !== link.id));
+      }
+      onDone(`${row.label} is now restricted${only.size ? `, ${only.size} link${only.size === 1 ? '' : 's'} set to messages only` : ''}`);
+    } catch (e) {
+      setError(done ? `${row.label} is restricted, but a link still opens chat channels: ${errText(e)}` : errText(e));
+    } finally { setBusy(false); }
+  };
+  return html`<${Dialog} id="fleet-restrict-modal" onClose=${restricted ? () => onDone(`${row.label} is now restricted`) : onClose} blocked=${busy} title=${html`Restrict ${row.label}?`}>
+    <p class="fa-para">${row.label} loses the implicit access unrestricted trust gave it: from now on it can do only what its explicit peer grants (${row.grants.total}) and its links between groups allow.</p>
+    ${links === null && html`<p class="fa-para muted">Reading its links…</p>`}
+    ${unread && html`<div class="cron-create-error ui-error-box">Its links could not be read (${unread}). They stay as they are: see the links in the Groups tab.</div>`}
+    ${links?.length > 0 && html`<div class="fa-links">
+      <p class="fa-para">These links stay as they were set, and still open chat channels here to it:</p>
+      <ul>${links.map((l) => html`<li key=${l.id} data-link=${l.id}><span>${linkWay(l, row.label)}</span>
+        <label><input name="fleet-restrict-link" type="checkbox" checked=${only.has(l.id)} disabled=${busy} onChange=${(e) => mark(l.id, e.currentTarget.checked)} /> messages only</label></li>`)}</ul>
+    </div>`}
+    <div class="cron-create-error ui-error-box" role="alert">${error}</div>
+    <div class="modal-buttons">
+      <${Button} disabled=${busy} onClick=${restricted ? () => onDone(`${row.label} is now restricted`) : onClose}>${restricted ? 'Close' : 'Cancel'}</${Button}>
+      <span class="spacer"></span>
+      <${Button} variant="danger" id="fleet-restrict-submit" disabled=${busy || !links} onClick=${submit}>${busy ? 'Saving…' : restricted ? 'Try again' : 'Restrict'}</${Button}>
+    </div>
+  </${Dialog}>`;
+}
+
+// LinksAgain names the links that a machine had before it was untrusted, and that carry again
+// what they did as soon as it is trusted.
+function LinksAgain({ links, label }) {
+  if (!links?.length) return null;
+  return html`<div class="fa-links fa-links-again" role="note">
+    <p class="fa-para"><b>It was trusted before.</b> ${links.length === 1 ? 'This link between groups is' : 'These links between groups are'} live again when you trust it:</p>
+    <ul>${links.map((l) => html`<li key=${l.id} data-link=${l.id}><span>${linkWay(l, label)}</span><span class=${l.channels ? 'fa-links-open' : 'muted'}>${linkCarries(l)}</span></li>`)}</ul>
+    <p class="fa-para muted">To change or remove one, open the links in the Groups tab, before or after.</p>
+  </div>`;
 }
 
 function grantsCell(g) {
@@ -455,18 +527,12 @@ export function FleetAdmin({
     title: `Untrust ${r.label}?`,
     body: `${r.label} (${r.id}) stops being a trusted peer. Every peer grant you gave it (${r.grants.total}) and its cached catalog are deleted, `
       + 'its node pools\' grants stop applying to it, and it can no longer read, message, attach to or spawn on this node. '
-      + 'Trusting it again starts from scratch, with a fresh fingerprint check.',
+      + 'Its links between groups carry nothing from now on, but they stay: trust it again, and they are live again as they were. '
+      + 'Trusting it again takes a fresh fingerprint check, and new grants.',
     okLabel: 'Untrust',
     busyLabel: 'Untrusting…',
     action: () => actions.untrust(r.id),
   }).then((ok) => { if (ok) done(`Untrusted ${r.label}`); }).catch((e) => toast(`Untrust failed: ${errText(e)}`, true));
-  const restrict = (r) => confirm({
-    title: `Restrict ${r.label}?`,
-    body: `${r.label} loses the implicit access unrestricted trust gave it: from now on it can do only what its explicit peer grants (${r.grants.total}) allow.`,
-    okLabel: 'Restrict',
-    busyLabel: 'Saving…',
-    action: () => setLevel(actions, { instance: r.id, level: 'restricted' }),
-  }).then((ok) => { if (ok) done(`${r.label} is now restricted`); }).catch((e) => toast(`Restrict failed: ${errText(e)}`, true));
 
   const progress = setupProgress(view);
   if (!landing.current) landing.current = progress.complete ? 'peers' : 'setup';
@@ -485,7 +551,7 @@ export function FleetAdmin({
           onOpenGrants=${openGrants} onPermissions=${(holder) => openHolderPermissions(holder, snapshot.value).catch((e) => toast(`Permissions: ${errText(e)}`, true))} />`
       : sub.id === 'peers'
       ? html`${active && html`<${ViewersPanel} view=${view} actions=${actions} confirm=${confirm} toast=${toast} timers=${timers} />`}<${PeersPage} view=${view} now=${now()} proposable=${proposable} onPropose=${remote ? null : (r) => { try { openProposalComposer(r.id); } catch (e) { toast(`Propose: ${e?.message || e}`, true); } }} onKey=${(r) => setDialog({ kind: 'key', row: r })} onTrust=${(r) => setDialog({ kind: 'trust', row: r })}
-          onUnrestrict=${(r) => setDialog({ kind: 'unrestrict', row: r })} onRestrict=${restrict} onUntrust=${untrust}
+          onUnrestrict=${(r) => setDialog({ kind: 'unrestrict', row: r })} onRestrict=${(r) => setDialog({ kind: 'restrict', row: r })} onUntrust=${untrust}
           onGrants=${(r) => openGrants(r.id)} />`
       : sub.id === 'harnesses'
       ? html`<${HarnessesPage} view=${view} actions=${harnessActions} confirm=${confirm} toast=${toast} copy=${copy} timers=${timers} />`
@@ -521,6 +587,7 @@ export function FleetAdmin({
     ${dialog?.kind === 'settings' && html`<${NodeSettingsDialog} self=${view.self} peers=${view.trusted} actions=${actions} confirm=${confirm} toast=${toast} onClose=${() => setDialog(null)} onDone=${done} />`}
     ${dialog?.kind === 'update' && html`<${NodeUpdateDialog} node=${{ id: view.self.id, label: view.self.name, local: true }} actions=${updateActions} confirm=${confirm} toast=${toast} timers=${timers} onClose=${() => setDialog(null)} />`}
     ${dialog?.kind === 'unrestrict' && html`<${UnrestrictDialog} row=${dialog.row} actions=${actions} onClose=${() => setDialog(null)} onDone=${done} />`}
+    ${dialog?.kind === 'restrict' && html`<${RestrictDialog} row=${dialog.row} actions=${actions} onClose=${() => setDialog(null)} onDone=${done} />`}
   </div>`;
 }
 

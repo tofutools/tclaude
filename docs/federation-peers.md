@@ -92,6 +92,11 @@ answers it from this node's human inbox). Each side chooses its own level;
 the hub cannot set it. Downgrading or untrusting affects subsequent authorization
 reads immediately, including reads by in-flight operations.
 
+[Links between groups](#group-links-and-peer-proposals) keep their settings through both. Restricting a
+peer leaves its links as they were set. An untrusted peer's links carry nothing,
+and are live again when you trust it again: `trust`, and the dialog in
+⚙ Fleet config → Peers, name them before you confirm.
+
 ## Peer grants: what a peer may see and do
 
 Trusted peers are permission principals. The receiving operator grants a
