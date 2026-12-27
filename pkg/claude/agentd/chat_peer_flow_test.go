@@ -81,6 +81,7 @@ func (h *peerChatFlow) paths(p *db.ChatPost) map[string]string {
 		"GET /v1/groups/{name}/chat/channels": "/v1/groups/" + h.id + "/chat/channels",
 		"GET /v1/groups/{name}/chat/history":  "/v1/groups/" + h.id + "/chat/history?channel=plans",
 		"GET /v1/groups/{name}/chat/thread":   "/v1/groups/" + h.id + "/chat/thread?post=" + p.ID,
+		"GET /v1/groups/{name}/chat/files":    "/v1/groups/" + h.id + "/chat/files?post=" + p.ID,
 		"GET /v1/groups/{name}/chat/search":   "/v1/groups/" + h.id + "/chat/search?channel=plans&q=hello",
 	}
 }

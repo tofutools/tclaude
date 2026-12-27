@@ -44,6 +44,7 @@ var peerChatRoutes = map[string]func(http.ResponseWriter, *http.Request, chatCal
 	"GET /v1/groups/{name}/chat/channels": handlePeerChatChannels,
 	"GET /v1/groups/{name}/chat/history":  handlePeerChatHistory,
 	"GET /v1/groups/{name}/chat/thread":   handlePeerChatThread,
+	"GET /v1/groups/{name}/chat/files":    handlePeerChatFiles,
 	"GET /v1/groups/{name}/chat/search":   handlePeerChatSearch,
 	"POST /v1/groups/{name}/chat/posts":   handlePeerChatPost,
 
@@ -75,7 +76,12 @@ func servePeerChat(w http.ResponseWriter, r *http.Request, v *peerView, handler 
 		return
 	}
 	machine := v.peer.InstanceID
-	if r.Method == http.MethodGet && !chatPeerReads.allow(machine) {
+	if r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/chat/files") {
+		if !chatPeerPieces.allow(machine) {
+			chatPeerLimited(w, fmt.Sprintf("has asked for files here %d times in the last minute", chatPeerPiecesPerMinute), time.Minute)
+			return
+		}
+	} else if r.Method == http.MethodGet && !chatPeerReads.allow(machine) {
 		chatPeerLimited(w, fmt.Sprintf("has read the chat here %d times in the last minute", chatPeerReadsPerMinute), time.Minute)
 		return
 	} else if r.Method != http.MethodGet && !chatPeerPosts.allow(machine) {

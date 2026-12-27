@@ -22,6 +22,8 @@ type chatMachineView struct {
 	by      chatCaller
 	// ours is this machine's id, "" when it can't be read: then nobody there is one of ours.
 	ours string
+	// files is what the machine lets one do with files, nil from an older one.
+	files *chatFilesCanJSON
 }
 
 func newChatMachineView(g chatGroupThere, by chatCaller) *chatMachineView {
@@ -44,6 +46,8 @@ type chatPageFromThere struct {
 	FirstSeq         int64           `json:"first_seq"`
 	LastSeq          int64           `json:"last_seq"`
 	NextChangedAfter int64           `json:"next_changed_after"`
+	// Files is nil from a machine whose tclaude doesn't give any yet.
+	Files *chatFilesCanJSON `json:"files"`
 	// Can is what else the reader can do there (chatCanSearch).
 	Can    []string        `json:"can"`
 	Filter *chatFilterJSON `json:"filter"`
@@ -80,6 +84,9 @@ func (v *chatMachineView) page(in chatPageFromThere, route string) (map[string]a
 	}
 	out := map[string]any{"channel": channel, "more": in.More, "older": in.Older, "newer": in.Newer, "first_seq": in.FirstSeq, "last_seq": in.LastSeq,
 		"machine": v.ref, "outside": chatOutsideNote(v.ref)}
+	if v.files = in.Files; v.files != nil {
+		out["files"] = v.files
+	}
 	if in.NextChangedAfter != 0 {
 		out["next_changed_after"] = in.NextChangedAfter
 	}
@@ -252,11 +259,7 @@ func (v *chatMachineView) post(p chatPostJSON) (out chatPostJSON, ok bool) {
 		Body: chatOutsideText(p.Body), LeftOut: max(0, p.LeftOut), Source: chatOutsideWord(p.Source), CreatedAt: chatOutsideTime(p.CreatedAt),
 		EditedAt: chatOutsideTime(p.EditedAt), DeletedAt: chatOutsideTime(p.DeletedAt), Version: p.Version, Mentions: v.people(p.Mentions),
 		Channels: v.links(p.Channels), TaskFor: v.start(p.TaskFor)}
-	for _, f := range p.Files {
-		if f != nil {
-			out.Files = append(out.Files, &dashboardHumanMessageAttachment{Filename: chatOutsideLine(f.Filename, 255), ContentType: chatOutsideLine(f.ContentType, 100), SizeBytes: max(0, f.SizeBytes)})
-		}
-	}
+	out.Files = v.filesOf(p.ID, p.Files)
 	if c := p.Choices; c != nil {
 		one := &chatChoicesJSON{Options: []db.ChatOption{}, Multi: c.Multi, Recommend: c.Recommend, Asked: v.who(c.Asked, "").ID, Picked: c.Picked, Answer: v.postAt(c.Answer)}
 		if c.PickedBy != "" {

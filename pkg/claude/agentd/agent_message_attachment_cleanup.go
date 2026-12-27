@@ -20,6 +20,7 @@ const (
 func startAgentMessageAttachmentCleanup(stop <-chan struct{}) {
 	migrateLegacyMessageAttachments()
 	reconcileAgentMessageAttachments()
+	tidyChatFilesThere()
 	go func() {
 		ticker := time.NewTicker(agentMessageAttachmentCleanupInterval)
 		defer ticker.Stop()
@@ -27,6 +28,7 @@ func startAgentMessageAttachmentCleanup(stop <-chan struct{}) {
 			select {
 			case <-ticker.C:
 				reconcileAgentMessageAttachments()
+				tidyChatFilesThere()
 			case <-stop:
 				return
 			}
