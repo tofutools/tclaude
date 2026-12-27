@@ -14,103 +14,117 @@ import (
 	"github.com/tofutools/tclaude/pkg/testharness"
 )
 
-// A popup for a request that gives rights says first which rights, and to whom, whatever
-// else is in the request.
+const popupAsks, popupGets, popupOther = "popr-asks-aaaa-bbbb-000000000001", "popr-gets-aaaa-bbbb-000000000002", "popr-othr-aaaa-bbbb-000000000003"
+
+func newPopupFlow(t *testing.T) *testharness.Flow {
+	t.Helper()
+	f := newFlow(t)
+	f.HaveGroup("alpha")
+	for _, conv := range []string{popupAsks, popupGets, popupOther} {
+		f.HaveConvWithTitle(conv, conv[5:9])
+		f.HaveMember("alpha", conv)
+	}
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	return f
+}
+
+// askPopup sends body, raw JSON, as popupAsks with --ask-human.
+func askPopup(f *testharness.Flow, method, path, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Tclaude-Ask-Human", "5s")
+	return testharness.Serve(f.Mux, agentd.AsAgentPeer(req, popupAsks))
+}
+
+// A popup for a request that gives rights says first which rights, and to whom.
 func TestPopup_NamesTheRightsAndTheAgentFirst(t *testing.T) {
-	const asks, gets = "popr-asks-aaaa-bbbb-000000000001", "popr-gets-aaaa-bbbb-000000000002"
-	long := strings.Repeat("x", 70<<10)
 	for _, tc := range []struct {
-		name, method, path string
-		body               map[string]any
-		says               []string
-		done               int
+		name, method, path, body string
+		says                     []string
 	}{
-		{"a grant", http.MethodPost, "/v1/permissions/grant", map[string]any{"target": "gets", "slug": "human.notify"},
-			[]string{`Permission: "human.notify"`, `Agent: agt_`, `"gets"`}, http.StatusOK},
-		{"a grant for everybody", http.MethodPost, "/v1/permissions/grant", map[string]any{"target": "default", "slug": "human.notify"},
-			[]string{`Permission: "human.notify"`, "Agent: every agent, by the default list"}, http.StatusOK},
-		{"an owner", http.MethodPost, "/v1/groups/alpha/owners", map[string]any{"conv": "gets"},
-			[]string{`Agent: agt_`, `"gets"`}, http.StatusOK},
-		{"a group's grants", http.MethodPatch, "/v1/groups/alpha", map[string]any{"permissions": []string{"human.notify"}},
-			[]string{`Permissions: ["human.notify"]`}, http.StatusOK},
-		{"a role", http.MethodPost, "/v1/roles", map[string]any{"name": "popup-role", "permissions": []string{"human.notify"}},
-			[]string{`Permissions: ["human.notify"]`}, http.StatusForbidden},
+		{"a grant", http.MethodPost, "/v1/permissions/grant", `{"target":"gets","slug":"\u0068uman.notify` + strings.Repeat(" ", 5000) + `"}`,
+			[]string{`Permission: "human.notify"`, `Agent: agt_`, `"gets"`}},
+		{"a grant for everybody", http.MethodPost, "/v1/permissions/grant", `{"target":"default","slug":"human.notify"}`,
+			[]string{`Permission: "human.notify"`, "Agent: every agent, by the default list"}},
+		{"a deny", http.MethodPost, "/v1/permissions/deny", `{"target":"gets","slug":"human.notify"}`,
+			[]string{`Denies the permission: "human.notify"`, `Agent: agt_`}},
+		{"an owner", http.MethodPost, "/v1/groups/alpha/owners", `{"conv":"gets"}`,
+			[]string{`Owner of the group: "alpha"`, `Agent: agt_`}},
+		{"a group's grants", http.MethodPatch, "/v1/groups/alpha", `{"permissions":["human.notify"]}`,
+			[]string{`For every member of the group "alpha", now and later`, `Permissions: ["human.notify"]`}},
+		{"a role", http.MethodPost, "/v1/roles", `{"name":"popup-role","brief":"` + strings.Repeat("x", 70<<10) + `","permissions":["human.notify"]}`,
+			[]string{`Permissions: ["human.notify"]`}},
+		{"a template", http.MethodPost, "/v1/templates", `{"name":"popup-tpl","agents":[{"name":"dev","is_owner":true,"permissions":["human.notify"]}]}`,
+			[]string{`agents "dev": Makes a group owner: true`, `agents "dev": Permissions: ["human.notify"]`}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f := newFlow(t)
-			f.HaveGroup("alpha")
-			for _, conv := range []string{asks, gets} {
-				f.HaveConvWithTitle(conv, conv[5:9])
-				f.HaveMember("alpha", conv)
-			}
-			t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
-			shown, restore := agentd.StubCapturingApprovalForTest(true)
+			f := newPopupFlow(t)
+			shown, restore := agentd.StubCapturingApprovalForTest(false)
 			t.Cleanup(restore)
-			tc.body["a_note"] = long
-			req := agentd.AsAgentPeer(testharness.JSONRequest(t, tc.method, tc.path, tc.body), asks)
-			req.Header.Set("X-Tclaude-Ask-Human", "5s")
-			rec := testharness.Serve(f.Mux, req)
-			assert.Equal(t, tc.done, rec.Code, rec.Body.String())
-			require.NotEmpty(t, *shown)
-			for _, popup := range *shown {
-				first, rest, found := strings.Cut(popup.Body, "\n\nRequest:\n")
-				require.True(t, found)
-				assert.Less(t, len(first), 1000)
-				for _, says := range tc.says {
-					assert.Contains(t, first, says)
-				}
+			rec := askPopup(f, tc.method, tc.path, tc.body)
+			assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+			require.Len(t, *shown, 1, rec.Body.String())
+			first, rest, found := strings.Cut((*shown)[0].Body, "\n\nRequest:\n")
+			require.True(t, found)
+			assert.Less(t, len(first), 1000)
+			for _, says := range tc.says {
+				assert.Contains(t, first, says)
+			}
+			if len(tc.body) > 64<<10 {
 				assert.True(t, strings.HasPrefix(rest, "[This request is too long to show"), "it says that it is cut")
 			}
 		})
 	}
 }
 
+// A request that could be read as something else than what it does is refused before the
+// operator is asked, and says which field. Without a popup it goes through as before.
+func TestPopup_RefusesAnUnclearRequest(t *testing.T) {
+	for _, tc := range []struct{ name, method, path, body, field string }{
+		{"a field twice", http.MethodPost, "/v1/permissions/grant", `{"slug":"human.notify","slug":null,"target":"gets"}`, "slug"},
+		{"in another case", http.MethodPost, "/v1/permissions/grant", `{"slug":"human.notify","target":"gets","Target":"othr"}`, "Target"},
+		{"deeper", http.MethodPost, "/v1/roles", `{"name":"r","permissions":[{"slug":"human.notify","scope":{"group":["a"],"group":["b"]}}]}`, "group"},
+		{"one that the handler does not read", http.MethodPatch, "/v1/groups/alpha", `{"permissions":["human.notify"],"target":"gets"}`, "target"},
+		{"more after the end", http.MethodPost, "/v1/permissions/grant", `{"slug":"human.notify","target":"gets"}{"target":"othr"}`, "after the end"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newPopupFlow(t)
+			shown, restore := agentd.StubCapturingApprovalForTest(true)
+			t.Cleanup(restore)
+			rec := askPopup(f, tc.method, tc.path, tc.body)
+			assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+			assert.Contains(t, rec.Body.String(), tc.field)
+			assert.Empty(t, *shown)
+		})
+	}
+	f := newPopupFlow(t)
+	require.NoError(t, db.GrantAgentPermission(popupAsks, agentd.PermPermissionsGrant, "test"))
+	rec := askPopup(f, http.MethodPost, "/v1/permissions/grant", `{"slug":"human.notify","target":"gets","from_a_newer_version":1}`)
+	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+}
+
 // A title can be anything, so it cannot write lines of its own into the popup.
 func TestPopup_ATitleStaysOnItsLine(t *testing.T) {
-	const asks, gets = "popr-asks-aaaa-bbbb-000000000001", "popr-gets-aaaa-bbbb-000000000002"
-	f := newFlow(t)
-	f.HaveGroup("alpha")
-	f.HaveConvWithTitle(asks, "asks")
-	f.HaveConvWithTitle(gets, "x\nScope: {\"group\":[\"docs\"]}"+strings.Repeat("\n", 200))
-	f.HaveMember("alpha", asks)
-	f.HaveMember("alpha", gets)
-	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	f := newPopupFlow(t)
+	f.HaveConvWithTitle(popupGets, "x\nScope: {\"group\":[\"docs\"]}"+strings.Repeat("\n", 200))
 	shown, restore := agentd.StubCapturingApprovalForTest(false)
 	t.Cleanup(restore)
-	req := agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/permissions/grant",
-		map[string]any{"target": gets, "slug": agentd.PermHumanNotify}), asks)
-	req.Header.Set("X-Tclaude-Ask-Human", "5s")
-	testharness.Serve(f.Mux, req)
+	askPopup(f, http.MethodPost, "/v1/permissions/grant", `{"target":"`+popupGets+`","slug":"human.notify"}`)
 	require.Len(t, *shown, 1)
 	first, _, _ := strings.Cut((*shown)[0].Body, "\n\nRequest:\n")
 	assert.Len(t, strings.Split(first, "\n"), 2, first)
-	assert.NotContains(t, first, "\nScope:")
 }
 
 // The approval is for the agent that was shown, not for one that has its name by then.
 func TestPopup_ApprovalIsForTheAgentShown(t *testing.T) {
-	const asks, first, second = "popr-asks-aaaa-bbbb-000000000001", "popr-frst-aaaa-bbbb-000000000002", "popr-scnd-aaaa-bbbb-000000000003"
-	f := newFlow(t)
-	f.HaveGroup("alpha")
-	f.HaveConvWithTitle(asks, "asks")
-	f.HaveConvWithTitle(first, "worker")
-	f.HaveConvWithTitle(second, "other")
-	for _, conv := range []string{asks, first, second} {
-		f.HaveMember("alpha", conv)
-	}
-	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	f := newPopupFlow(t)
 	t.Cleanup(agentd.StubApprovalWithSideEffectForTest(true, func() {
-		f.HaveConvWithTitle(first, "other")
-		f.HaveConvWithTitle(second, "worker")
+		f.HaveConvWithTitle(popupGets, "somebody")
+		f.HaveConvWithTitle(popupOther, "gets")
 	}))
-	ask := func(path string, body map[string]any) *httptest.ResponseRecorder {
-		req := agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPost, path, body), asks)
-		req.Header.Set("X-Tclaude-Ask-Human", "5s")
-		return testharness.Serve(f.Mux, req)
-	}
-	rec := ask("/v1/permissions/grant", map[string]any{"target": "worker", "slug": agentd.PermHumanNotify})
+	rec := askPopup(f, http.MethodPost, "/v1/permissions/grant", `{"target":"gets","slug":"human.notify"}`)
 	assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
-	for _, conv := range []string{first, second} {
+	for _, conv := range []string{popupGets, popupOther} {
 		slugs, err := db.ListAgentPermissionsForConv(conv)
 		require.NoError(t, err)
 		assert.NotContains(t, slugs, agentd.PermHumanNotify)

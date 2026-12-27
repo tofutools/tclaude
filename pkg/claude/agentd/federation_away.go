@@ -257,6 +257,10 @@ func forwardAwayApproval(req *approvalRequest) {
 	if a == nil {
 		return
 	}
+	// The other node's operator must see all that approving does; else it is asked here only.
+	if len(req.facts()) > proto.MaxMailBody-4<<10 {
+		return
+	}
 	req.mu.Lock()
 	if req.delegatedEpoch == a.Epoch || req.originalDeadline.IsZero() || !time.Now().Before(req.originalDeadline) {
 		req.mu.Unlock()

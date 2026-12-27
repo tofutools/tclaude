@@ -928,10 +928,8 @@ func withApprovalFacts(r *http.Request, facts approvalFactsFunc) *http.Request {
 // not be read whole, since a handler must never get a short body as if complete.
 func approvalPreviewFacts(r *http.Request, slot *approvalTicket, bodyPreview, bodyLabel string) (string, string, error) {
 	facts, _ := r.Context().Value(approvalFactsKey{}).(approvalFactsFunc)
-	if facts == nil && routeGivesRights(r.URL.Path) {
-		facts = func(body []byte) string { return rightsFacts(r, body) }
-	}
-	if facts == nil {
+	rights, group := rightsBodyFor(r.Method, r.URL.Path)
+	if facts == nil && rights == nil {
 		return bodyPreview, bodyLabel, nil
 	}
 	var body []byte
@@ -943,11 +941,19 @@ func approvalPreviewFacts(r *http.Request, slot *approvalTicket, bodyPreview, bo
 		}
 		r.Body = io.NopCloser(bytes.NewReader(body))
 	}
-	stated := facts(body)
+	stated := ""
+	if facts != nil {
+		stated = facts(body)
+	} else {
+		var err error
+		if stated, err = rightsFacts(r, rights, group, body); err != nil {
+			return "", "", err
+		}
+	}
 	if stated == "" {
 		return bodyPreview, bodyLabel, nil
 	}
-	return stated + "\n\nRequest:\n" + bodyPreview, "What approving does", nil
+	return stated + "\n\nRequest:\n" + bodyPreview, factsLabel, nil
 }
 
 func snapshotApprovalRequestBody(r *http.Request, _ string) string {

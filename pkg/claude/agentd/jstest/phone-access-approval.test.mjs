@@ -39,6 +39,23 @@ test('approvalAsk names a sudo plan and a one-off command in words', async (t) =
   assert.equal(gate.why, 'name: sudo-mobile · owner: lead · tags: a, b');
 });
 
+test('what approving does is on the card whole, the agent too', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { approvalAsk, approvalContext, approvalFactLines } = await harness.importDashboardModule('js/phone-now-model.js');
+  const request = { perm: 'permissions.grant', body_label: 'What approving does',
+    body: 'Permission: "human.notify"\nAgent: agt_1 "docs"\n\nRequest:\n{"target":"docs"}' };
+  assert.deepEqual(approvalFactLines(request), ['Permission: "human.notify"', 'Agent: agt_1 "docs"']);
+  assert.equal(approvalAsk(request).why, 'Permission: "human.notify" · Agent: agt_1 "docs"');
+  assert.match(approvalContext(request), /Agent: agt_1/);
+  assert.deepEqual(approvalFactLines({ body: 'push PR #1' }), []);
+  const card = await harness.importDashboardModule('js/phone-approval.js');
+  const mounted = await harness.mount(harness.html`<${card.PhoneApprovalCard} request=${{ id: 'r1', ...request }} onMore=${() => {}} />`);
+  const root = mounted.container;
+  assert.deepEqual([...root.querySelectorAll('.phone-approval-facts > div')].map((el) => el.textContent),
+    ['Permission: "human.notify"', 'Agent: agt_1 "docs"']);
+  assert.equal(root.querySelector('.phone-approval-why'), null);
+});
+
 test('requestFields reads only a flat JSON object; anything else stays as it is', async (t) => {
   const harness = await createPreactHarness(t);
   const { requestFields } = await harness.importDashboardModule('js/phone-now-model.js');

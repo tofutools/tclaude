@@ -189,9 +189,14 @@ const (
 	approvalPickDeny         = "deny"
 )
 
+// approvalFactsOnBoard is how long what approving does may be for the board's question, whose
+// text ends at GroupTaskQuestionBodyMax.
+const approvalFactsOnBoard = 4 << 10
+
 // approvalQuestion is the board's question for an agent's pending
 // --ask-human prompt: Allow, Always allow (where the prompt offers it,
-// scoped or not), Deny.
+// scoped or not), Deny. nil when what it does is too long to be shown there: it is asked
+// where it can be read whole.
 func approvalQuestion(req *approvalRequest) *db.GroupTaskQuestion {
 	who := cmp.Or(req.convTitle, req.agentID)
 	title := fmt.Sprintf("%s asks for %s", who, req.perm)
@@ -204,6 +209,14 @@ func approvalQuestion(req *approvalRequest) *db.GroupTaskQuestion {
 	}
 	if req.scopeDisplay != "" {
 		ctx = append(ctx, "Scope: "+req.scopeDisplay)
+	}
+	// Indented, so that it is shown as it is.
+	facts := req.facts()
+	if len(facts) > approvalFactsOnBoard {
+		return nil
+	}
+	if facts != "" {
+		ctx = append(ctx, "What approving does:\n\n    "+strings.ReplaceAll(facts, "\n", "\n    "))
 	}
 	if req.method != "" || req.path != "" {
 		ctx = append(ctx, "Request: `"+strings.TrimSpace(req.method+" "+req.path)+"`")
@@ -233,7 +246,11 @@ func mirrorApproval(req *approvalRequest) {
 	if g == nil {
 		return
 	}
-	if _, _, err := db.MirrorGroupTaskQuestion(g.ID, req.agentID, approvalQuestion(req)); err != nil {
+	q := approvalQuestion(req)
+	if q == nil {
+		return
+	}
+	if _, _, err := db.MirrorGroupTaskQuestion(g.ID, req.agentID, q); err != nil {
 		slog.Warn("taskboard mirror: --ask-human prompt", "request", req.id, "group", g.Name, "err", err)
 	}
 }
