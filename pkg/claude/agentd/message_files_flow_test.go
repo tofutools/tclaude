@@ -160,10 +160,10 @@ func TestMessageFiles_OnceForAllRecipients(t *testing.T) {
 	assert.Contains(t, out, "stored once with 1 more")
 	out, errs, rc = h.cli("", "stored-files", "rm", files.Files[0].ID)
 	require.Zero(t, rc, errs)
-	assert.Contains(t, out, "on another message or post")
+	assert.Contains(t, out, "on another message, post or notification")
 	out, errs, rc = h.cli("", "stored-files", "rm", files.Files[1].ID)
 	require.Zero(t, rc, errs)
-	assert.NotContains(t, out, "on another message or post")
+	assert.NotContains(t, out, "on another message, post or notification")
 }
 
 // Scenario: a name with an "@" is still an agent on this machine, which takes large files. When

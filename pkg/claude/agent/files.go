@@ -120,7 +120,7 @@ func runFilesRm(p *filesRmParams, stdout, stderr io.Writer) int {
 		}
 		fmt.Fprintf(stdout, "Removed %s (%s).\n", chatLine(out.Name), humanBytes(int(out.SizeBytes)))
 		if out.Shared {
-			fmt.Fprintln(stdout, "  The same bytes are on another message or post; the disk has the space back when that file goes too.")
+			fmt.Fprintln(stdout, "  The same bytes are on another message, post or notification; the disk has the space back when that file goes too.")
 		}
 	}
 	return rcOK

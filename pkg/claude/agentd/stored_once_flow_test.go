@@ -134,3 +134,54 @@ func TestStoredOnce_EveryWayIn(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: ann sends the same film to bob and to the operator, and eve posts it. There is one
+// file. Removing it from the message leaves the others theirs, and nobody sees by its time that
+// it was sent again. At the limit of all, it still goes through, and another one doesn't.
+func TestStoredOnce_AcrossMessagesAndNotifications(t *testing.T) {
+	h := newChatFileFlow(t)
+	h.f.HaveMember("alpha", chatEve)
+	require.NoError(t, db.SetAgentPermissionOverride(chatAnn, agentd.PermHumanNotify, db.PermEffectGrant, "test"))
+	path, data := bigFile(t, "film.mp4", "frame ")
+	_, errs, rc := h.cli(chatAnn, "message", "bob", "look", "--attach", path)
+	require.Zero(t, rc, errs)
+	toBob, _ := h.lastFile(chatBob)
+
+	meta, err := json.Marshal(map[string]any{"name": "film.mp4", "body": "look"})
+	require.NoError(t, err)
+	req := testharness.JSONRequest(t, http.MethodPost, "/v1/notify-human/attachment", nil)
+	req.Body, req.ContentLength = io.NopCloser(bytes.NewReader(data)), int64(len(data))
+	req.Header.Set("Content-Type", "video/mp4")
+	req.Header.Set("X-Tclaude-Notify-Metadata", base64.RawURLEncoding.EncodeToString(meta))
+	rec := testharness.Serve(h.f.Mux, agentd.AsAgentPeer(req, chatAnn))
+	require.Less(t, rec.Code, 300, rec.Body.String())
+
+	t.Cleanup(agentd.SetAttachmentLimitsForTest(1<<30, 1<<30))
+	agentd.SetAttachmentLimitsForTest(1<<30, int64(len(data))+1000)
+	_, errs, rc = h.cli(chatEve, "post", "ch:alpha", "look", "--attach", path)
+	require.Zero(t, rc, errs)
+	other, _ := bigFile(t, "other.mp4", "other ")
+	_, errs, rc = h.cli(chatEve, "post", "ch:alpha", "look", "--attach", other)
+	assert.NotZero(t, rc)
+	assert.Contains(t, errs, "quota is full")
+
+	names, files, _ := onDisk(t, h.stored, filepath.Join(config.DataDir(), "human-message-files"))
+	assert.Equal(t, 3, names)
+	assert.Equal(t, 1, files)
+	rec = h.call(chatBob, http.MethodGet, fmt.Sprintf("/v1/messages/%d/attachments/%d", toBob.MessageID, toBob.ID), nil)
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Empty(t, rec.Header().Get("Last-Modified"))
+
+	for _, f := range h.storedFiles().Files {
+		out, errs, rc := h.cli("", "stored-files", "rm", f.ID)
+		require.Zero(t, rc, errs)
+		assert.Contains(t, out, "The same bytes are on another", "the operator's message still has it")
+	}
+	agentd.ReconcileMessageAttachmentsForTest()
+	sent, err := db.ListHumanMessageAttachments()
+	require.NoError(t, err)
+	require.Len(t, sent, 1)
+	got, err := os.ReadFile(sent[0].StoragePath)
+	require.NoError(t, err)
+	assert.True(t, bytes.Equal(data, got))
+}

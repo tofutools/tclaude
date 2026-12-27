@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -45,7 +44,7 @@ func shareStoredFile(path string, size int64) bool {
 		}
 		link := path + ".same"
 		if os.Link(other, link) != nil {
-			continue
+			return false // this file system may have none, and others of the same bytes are no better
 		}
 		// It is on no message yet, and the cleanup spares only what is new.
 		now := time.Now()
@@ -70,6 +69,19 @@ func onDiskAs(path string) (fileOnDisk, bool) {
 		return fileOnDisk{}, false
 	}
 	return fileOnDisk{uint64(st.Dev), uint64(st.Ino)}, true //nolint:unconvert // Dev is an int32 on macOS
+}
+
+// otherNames is how many more messages, posts and notifications have the stored file at path.
+func otherNames(path string) int {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return 0
+	}
+	st, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		return 0
+	}
+	return max(0, int(st.Nlink)-1)
 }
 
 // storedRoom is the room that stored files take: of all, and of those of one sender.
@@ -115,17 +127,22 @@ func roomOf(stored []db.SentFile, add []string) (used, more storedRoom) {
 const announcedAbout = chatBodyMaxBytes + 64<<10
 
 // checkStoredFiles refuses new files of the sender whose files are Mine, past the limits. What is
-// announced may be a file that they sent before and takes no room: that shows when it has come.
+// announced may be a file that is there already and takes no room, in all or also of theirs: that
+// shows when it has come.
 func checkStoredFiles(sent []db.SentFile, paths []string, announced int64, files int) error {
 	used, more := roomOf(sent, paths)
-	mine := int64(0)
+	mine, toMine, toAll := int64(0), announced, announced
 	for _, f := range sent {
-		if !f.Mine {
-			continue
+		off := f.Size - announced
+		again := f.Size >= shareStoredFileFrom && off <= announcedAbout && -off <= announcedAbout
+		if again {
+			toAll = 0
 		}
-		mine++
-		if off := f.Size - announced; f.Size >= shareStoredFileFrom && off <= announcedAbout && -off <= announcedAbout {
-			announced = 0
+		if f.Mine {
+			mine++
+			if again {
+				toMine = 0
+			}
 		}
 	}
 	return humanMessageAttachmentLimits.check(
@@ -134,7 +151,7 @@ func checkStoredFiles(sent []db.SentFile, paths []string, announced int64, files
 			attachmentFilesPerAgent: mine, attachmentFilesTotal: int64(len(sent)),
 		},
 		attachmentLimits{
-			attachmentBytesPerAgent: more.mine + announced, attachmentBytesTotal: more.all + announced,
+			attachmentBytesPerAgent: more.mine + toMine, attachmentBytesTotal: more.all + toAll,
 			attachmentFilesPerAgent: int64(files), attachmentFilesTotal: int64(files),
 		})
 }
@@ -210,7 +227,7 @@ type messageFileJSON struct {
 	MessageID int64  `json:"message_id,omitempty"`
 	Post      string `json:"post,omitempty"`
 	SentAt    string `json:"sent_at"`
-	// Alike is on how many other messages and posts the same stored file is.
+	// Alike is on how many more messages, posts and notifications the same stored file is.
 	Alike int `json:"alike,omitempty"`
 }
 
@@ -244,14 +261,7 @@ func handleMessageFiles(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			setAuditDetail(r, f.Name+" of "+f.Agent)
-			info, statErr := os.Lstat(f.Path)
-			shared := statErr == nil && slices.ContainsFunc(files, func(o db.MessageFile) bool {
-				if o.Path == f.Path || o.Size != f.Size {
-					return false
-				}
-				other, err := os.Lstat(o.Path)
-				return err == nil && os.SameFile(info, other)
-			})
+			shared := otherNames(f.Path) > 0
 			// The file first: what fails can be tried again.
 			err := os.Remove(f.Path)
 			if errors.Is(err, os.ErrNotExist) {
@@ -272,17 +282,11 @@ func handleMessageFiles(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sent, err := db.MessageFilesOfAgents("")
-	used, _ := roomOf(sent, nil)
-	names := map[fileOnDisk]int{}
-	for _, f := range files {
-		if on, ok := onDiskAs(f.Path); ok {
-			names[on]++
-		}
-	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
 		return
 	}
+	used, _ := roomOf(sent, nil)
 	out, agents := []messageFileJSON{}, map[string]string{}
 	for _, f := range files {
 		name, known := agents[f.Agent]
@@ -292,12 +296,8 @@ func handleMessageFiles(w http.ResponseWriter, r *http.Request) {
 			}
 			agents[f.Agent] = name
 		}
-		alike := 0
-		if on, ok := onDiskAs(f.Path); ok {
-			alike = names[on] - 1
-		}
 		out = append(out, messageFileJSON{ID: id(f), Name: f.Name, SizeBytes: f.Size, Agent: f.Agent, AgentName: strings.TrimSpace(name),
-			MessageID: f.MessageID, Post: f.PostID, SentAt: rfc3339(f.SentAt), Alike: alike})
+			MessageID: f.MessageID, Post: f.PostID, SentAt: rfc3339(f.SentAt), Alike: otherNames(f.Path)})
 	}
 	limits := humanMessageAttachmentLimits
 	writeJSON(w, http.StatusOK, map[string]any{"files": out, "agents_bytes": used.all, "agents_files": len(sent),
