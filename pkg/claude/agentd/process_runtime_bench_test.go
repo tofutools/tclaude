@@ -110,9 +110,9 @@ func benchmarkWarmProcessRuns(b *testing.B, tasks int, enforceBudget bool) {
 	b.ResetTimer()
 	for i := range b.N {
 		started := time.Now()
-		run, err := createProcessRun(context.Background(), processRunCreateRequest{
+		run, _, err := createProcessRun(context.Background(), processRunCreateRequest{
 			TemplateID: benchmarkTemplateID(tasks), AuthorizeProgramProfiles: []string{"benchmark"},
-		}, "benchmark", db.ProcessRunScope{}, db.ChangeBy{Operator: true})
+		}, "benchmark", db.ProcessRunScope{}, db.ChangeBy{Operator: true}, false)
 		created := time.Now()
 		if err != nil {
 			b.Fatal(err)
@@ -151,9 +151,9 @@ func benchmarkColdProcessRuns(b *testing.B, tasks int) {
 	for i := range b.N {
 		// Persist the active fixture before the measured cold-start interval.
 		b.StopTimer()
-		fixture, err := createProcessRun(context.Background(), processRunCreateRequest{
+		fixture, _, err := createProcessRun(context.Background(), processRunCreateRequest{
 			TemplateID: benchmarkTemplateID(tasks), AuthorizeProgramProfiles: []string{"benchmark"},
-		}, "benchmark", db.ProcessRunScope{}, db.ChangeBy{Operator: true})
+		}, "benchmark", db.ProcessRunScope{}, db.ChangeBy{Operator: true}, false)
 		if err != nil {
 			b.Fatal(err)
 		}

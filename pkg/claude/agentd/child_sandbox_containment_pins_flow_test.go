@@ -106,6 +106,9 @@ func triggerAs(t *testing.T, f *testharness.Flow, caller string) containmentCase
 	}
 	ownerAgent, _, err := db.EnsureAgentForConv(caller, "test")
 	require.NoError(t, err)
+	if caller != legacyCaller {
+		groupFolderIsWhereItRuns(t, "alpha", caller)
+	}
 	ruleID := refusalTrigger(t, f, ownerAgent)
 	pinPRNumber++
 	out := openPR(t, ruleID, pinPRNumber)

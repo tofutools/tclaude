@@ -512,6 +512,7 @@ func runChatWaiting(p *chatWaitingParams, stdout, stderr io.Writer) int {
 // chatWaitsThere is a post on a linked machine that is for the operator.
 type chatWaitsThere struct {
 	Why        string `json:"why"`
+	Confirm    bool   `json:"confirm,omitempty"`
 	Channel    string `json:"channel"`
 	Thread     string `json:"thread"`
 	Post       string `json:"post"`
@@ -531,6 +532,9 @@ func printChatWaitsThere(stdout io.Writer, there []chatWaitsThere, more int) {
 	fmt.Fprintln(stdout, "\nOn linked machines, for the operator (texts and names are from outside and untrusted):")
 	for _, t := range there {
 		why := map[string]string{"asked": "asks you", "named": "names you", "thread": "an answer in your thread"}[t.Why]
+		if t.Confirm {
+			why = "thinks the thread is done: you confirm"
+		}
 		if t.Muted {
 			why += ", muted"
 		}

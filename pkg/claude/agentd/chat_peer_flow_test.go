@@ -92,7 +92,7 @@ func TestChatPeer_TheLinkOpensTheRoutes(t *testing.T) {
 	h := newPeerChatFlow(t)
 	bob := h.fh.peer.id.ID()
 	paths := h.paths(h.post(h.plans, "", "hello"))
-	require.Len(t, paths, len(agentd.PeerChatRoutePatterns())-4, "every route that reads is tried here, with a post, an offer of a file and a piece of it")
+	require.Len(t, paths, len(agentd.PeerChatRoutePatterns())-5, "every route that reads is tried here, with a post, a thread that is settled, an offer of a file and a piece of it")
 	d, err := db.Open()
 	require.NoError(t, err)
 	all := func(want int, why string) {
@@ -443,6 +443,7 @@ func TestChatPeer_TheOtherLimits(t *testing.T) {
 	h.member("carl")
 	bob := h.fh.peer.id.ID()
 	assert.Greater(t, agentd.PeerViewBodyLimitForTest("/v1/groups/"+h.id+"/chat/posts"), 6*(64<<10))
+	assert.Greater(t, agentd.PeerViewBodyLimitForTest("/v1/groups/"+h.id+"/chat/threads"), 6*(64<<10), "a thread is marked as done with words too")
 	assert.Equal(t, 32<<10, agentd.PeerViewBodyLimitForTest("/v1/groups/"+h.id+"/chat/history"))
 	require.Equal(t, http.StatusOK, h.send(h.agent, map[string]any{"channel": "plans", "body": strings.Repeat("a", 64<<10)}).Code)
 

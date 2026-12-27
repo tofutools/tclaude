@@ -204,6 +204,7 @@ type cronAddParams struct {
 	MaxLiveWorkers    int      `long:"max-live-workers" optional:"true" help:"Maximum concurrent workers for Allow (default 1)."`
 	WorkerDeadline    string   `long:"worker-deadline" optional:"true" help:"Optional worker deadline as a Go duration (for example 2h)."`
 	Remote            string   `long:"remote" optional:"true" help:"Schedule it on a linked node instead, under the grants it gave this node (groups.messages.schedule for --target group:NAME, groups.members.schedule for an agent id there). The job is your node's there: it sends messages only, never spawns, and stops firing if the grants are taken back."`
+	AskHuman          string   `long:"ask-human" optional:"true" help:"When agents could not be started by it as things are, or on permission denial, ask the human via popup with this timeout (e.g. 60s). Capped at 300s; timeout means deny."`
 }
 
 func cronAddCmd() *cobra.Command {
@@ -291,6 +292,10 @@ func runCronAdd(p *cronAddParams, stdin io.Reader, stdout, stderr io.Writer) int
 	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
 		return rc
 	}
+	ask, rc := parseAskHumanFlag(p.AskHuman, stdout, stderr)
+	if rc != rcOK {
+		return rc
+	}
 	body := map[string]any{
 		"target":             target,
 		"body":               jobBody,
@@ -335,7 +340,7 @@ func runCronAdd(p *cronAddParams, stdin io.Reader, stdout, stderr io.Writer) int
 		body["role"] = role
 	}
 	var resp cronJobJSON
-	if err := remoteRequest(remote, http.MethodPost, "/v1/cron", body, &resp); err != nil {
+	if err := remoteRequestOpts(remote, http.MethodPost, "/v1/cron", body, &resp, DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -362,9 +367,7 @@ func runCronAdd(p *cronAddParams, stdin io.Reader, stdout, stderr io.Writer) int
 	} else {
 		fmt.Fprintln(stdout, "  Offline ticks are discarded (pass --queue-when-offline to retain them).")
 	}
-	for _, warning := range resp.Warnings {
-		fmt.Fprintf(stdout, "  Warning: %s\n", warning)
-	}
+	printCronWarnings(stdout, resp.Warnings)
 	switch {
 	case resp.TargetKind == "group":
 		fmt.Fprintln(stdout, "  Group multicast — each tick fans out to every current member of the group (resolved at fire time).")
@@ -378,6 +381,12 @@ func runCronAdd(p *cronAddParams, stdin io.Reader, stdout, stderr io.Writer) int
 		}
 	}
 	return rcOK
+}
+
+func printCronWarnings(stdout io.Writer, warnings []string) {
+	for _, warning := range warnings {
+		fmt.Fprintf(stdout, "  Warning: %s\n", warning)
+	}
 }
 
 // ---- rm ----
@@ -435,14 +444,23 @@ type cronIDOnlyParams struct {
 	Remote string `long:"remote" optional:"true" help:"Act on a linked node instead, through its peer view under the grants it gave this node: the job is your node's there, sends messages only, and only you (or your operator) change, fire or delete it."`
 }
 
+type cronEnableParams struct {
+	cronIDOnlyParams
+	AskHuman string `long:"ask-human" optional:"true" help:"When agents could not be started by it as things are, or on permission denial, ask the human via popup with this timeout (e.g. 60s). Capped at 300s; timeout means deny."`
+}
+
 func cronEnableCmd() *cobra.Command {
-	return boa.CmdT[cronIDOnlyParams]{
+	return boa.CmdT[cronEnableParams]{
 		Use:         "enable",
 		Short:       "Re-enable a previously disabled cron job",
 		Long:        "Flips enabled=true. Does NOT touch last_run_at, so re-enabling a paused job doesn't fire immediately if it ran recently. " + CronJobAuth(),
 		ParamEnrich: common.DefaultParamEnricher(),
-		RunFunc: func(p *cronIDOnlyParams, _ *cobra.Command, _ []string) {
-			os.Exit(runCronEnable(p, true, cliStdout, cliStderr))
+		RunFunc: func(p *cronEnableParams, _ *cobra.Command, _ []string) {
+			ask, rc := parseAskHumanFlag(p.AskHuman, cliStdout, cliStderr)
+			if rc != rcOK {
+				os.Exit(rc)
+			}
+			os.Exit(runCronSetEnabled(p.ID, p.Remote, true, ask, cliStdout, cliStderr))
 		},
 	}.ToCobra()
 }
@@ -472,10 +490,10 @@ func cronRunNowCmd() *cobra.Command {
 }
 
 func runCronEnable(p *cronIDOnlyParams, enabled bool, stdout, stderr io.Writer) int {
-	return runCronSetEnabled(p.ID, p.Remote, enabled, stdout, stderr)
+	return runCronSetEnabled(p.ID, p.Remote, enabled, 0, stdout, stderr)
 }
 
-func runCronSetEnabled(rawID, remote string, enabled bool, stdout, stderr io.Writer) int {
+func runCronSetEnabled(rawID, remote string, enabled bool, ask time.Duration, stdout, stderr io.Writer) int {
 	id, err := strconv.ParseInt(strings.TrimSpace(rawID), 10, 64)
 	if err != nil {
 		fmt.Fprintf(stderr, "Error: id must be an integer; got %q\n", rawID)
@@ -489,10 +507,14 @@ func runCronSetEnabled(rawID, remote string, enabled bool, stdout, stderr io.Wri
 		verb = "disable"
 	}
 	path := "/v1/cron/" + strconv.FormatInt(id, 10) + "/" + verb
-	if err := remoteRequest(remote, http.MethodPost, path, nil, nil); err != nil {
+	var resp struct {
+		Warnings []string `json:"warnings"`
+	}
+	if err := remoteRequestOpts(remote, http.MethodPost, path, nil, &resp, DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
+	defer printCronWarnings(stdout, resp.Warnings)
 	on := remoteSuffix(remote)
 	if enabled {
 		fmt.Fprintf(stdout, "Enabled cron job #%d%s\n", id, on)

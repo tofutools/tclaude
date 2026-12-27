@@ -8,7 +8,7 @@
 import { h } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
-import { templateStartRequirements, unauthorizedProfiles } from './process-context.js';
+import { tellRunWarnings, templateStartRequirements, unauthorizedProfiles } from './process-context.js';
 import {
   fallbackAction, fallbackChoices, fallbackFromValue, fallbackNote, fallbackValue, firstSpawn, ownFallback, profileChoices,
   setStepFallback, stepFallbackValue, whoFromValue, whoNow, whoOptions, whoValue,
@@ -651,11 +651,12 @@ export function StepListEditor({ group, roster, list: initial, origin = '', save
       // old value behind in `values`.
       const params = Object.fromEntries(needs.params.filter((param) => values[param.name] !== undefined).map((param) => [param.name, values[param.name]]));
       const ref = created.current.ref;
-      await api.startGroupRun({
+      const run = await api.startGroupRun({
         templateId, ...(runAgent ? { agent: runAgent.id } : { group: group.name }), params, authorizeProgramProfiles: programProfiles.filter((p) => authorized.has(p)),
         ...(ref ? { [reviewed ? 'templateRef' : 'expectedRef']: ref } : {}),
       });
       notify(runAgent ? `Started ${label} for ${runAgent.name}` : `Started ${label} in ${group.name}`);
+      tellRunWarnings(run, notify);
       void source?.refresh?.();
       onClose();
     } catch (cause) {

@@ -19,6 +19,7 @@ type chatDoneParams struct {
 	Text    string `pos:"true" optional:"true" help:"Posted as an answer in the thread, such as what was done"`
 	Propose bool   `long:"propose" help:"Do not mark it: say that it is done, for whoever began the thread to confirm"`
 	Ask     string `long:"ask" optional:"true" help:"With --propose: who confirms instead (name, agent id, or operator)"`
+	Key     string `long:"key" optional:"true" help:"Your own key for the post that goes with it. A second time with it posts nothing more"`
 	JSON    bool   `long:"json" help:"Print as JSON"`
 }
 
@@ -36,9 +37,9 @@ func chatDoneCmd() *cobra.Command {
 				chatExit(rcInvalidArg)
 				return
 			}
-			body := map[string]any{"done": true, "body": p.Text}
+			body := map[string]any{"done": true, "body": p.Text, "key": p.Key}
 			if p.Propose {
-				body = map[string]any{"propose": true, "ask": p.Ask, "body": p.Text}
+				body = map[string]any{"propose": true, "ask": p.Ask, "body": p.Text, "key": p.Key}
 			}
 			chatExit(runChatThreadState(p.Thread, body, p.JSON, cliStdout, cliStderr))
 		},
@@ -48,6 +49,7 @@ func chatDoneCmd() *cobra.Command {
 type chatConfirmParams struct {
 	Thread string `pos:"true" help:"Any post in the thread (po_…)"`
 	Text   string `pos:"true" optional:"true" help:"An answer in the thread that goes with it"`
+	Key    string `long:"key" optional:"true" help:"Your own key for the post that goes with it. A second time with it posts nothing more"`
 	JSON   bool   `long:"json" help:"Print as JSON"`
 }
 
@@ -57,7 +59,7 @@ func chatConfirmCmd() *cobra.Command {
 		Long:        "Marks a thread done that somebody proposed as done. When it is not done, say what is missing: chat reopen <po_…> \"…\".",
 		ParamEnrich: common.DefaultParamEnricher(),
 		RunFunc: func(p *chatConfirmParams, _ *cobra.Command, _ []string) {
-			chatExit(runChatThreadState(p.Thread, map[string]any{"done": true, "confirm": true, "body": p.Text}, p.JSON, cliStdout, cliStderr))
+			chatExit(runChatThreadState(p.Thread, map[string]any{"done": true, "confirm": true, "body": p.Text, "key": p.Key}, p.JSON, cliStdout, cliStderr))
 		},
 	}.ToCobra()
 }
@@ -65,6 +67,7 @@ func chatConfirmCmd() *cobra.Command {
 type chatReopenParams struct {
 	Thread string `pos:"true" help:"Any post in the thread (po_…)"`
 	Text   string `pos:"true" optional:"true" help:"What is missing: an answer in the thread, which reaches who thought it was done"`
+	Key    string `long:"key" optional:"true" help:"Your own key for the post that goes with it. A second time with it posts nothing more"`
 	JSON   bool   `long:"json" help:"Print as JSON"`
 }
 
@@ -74,7 +77,7 @@ func chatReopenCmd() *cobra.Command {
 		Long:        "Opens a thread that is done, or that somebody proposed as done. Without a text nobody is told.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		RunFunc: func(p *chatReopenParams, _ *cobra.Command, _ []string) {
-			chatExit(runChatThreadState(p.Thread, map[string]any{"done": false, "body": p.Text}, p.JSON, cliStdout, cliStderr))
+			chatExit(runChatThreadState(p.Thread, map[string]any{"done": false, "body": p.Text, "key": p.Key}, p.JSON, cliStdout, cliStderr))
 		},
 	}.ToCobra()
 }
@@ -83,7 +86,10 @@ func runChatThreadState(thread string, body map[string]any, asJSON bool, stdout,
 	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
 		return rc
 	}
-	body["thread"], body["key"] = thread, uuid.NewString()
+	body["thread"] = thread
+	if body["key"] == "" {
+		body["key"] = uuid.NewString()
+	}
 	var t chatThread
 	if err := DaemonRequest(http.MethodPatch, "/v1/chat/threads", body, &t, DaemonOpts{}); err != nil {
 		return chatFail(stderr, err)

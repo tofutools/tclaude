@@ -583,7 +583,7 @@ func buildFederationCatalog(peer string, status ...*statusSnapshot) (*proto.Cata
 			delete(caps[group.ID], proto.CapAttachments)
 		}
 	}
-	cat := &proto.CatalogPayload{PeerProposals: true, AgentBundleChunks: true, RequesterPays: 1, ClaudeSubscription: 2, TeleportBackups: true, AgentTeleports: 1, ResilienceSnapshots: 2, AgentMoves: true, PAFVersions: paf.ReadVersions(), ManagedInstructions: 1, StableAgentIdentity: true, HomeRoutedMail: true, DirectAgentMoves: true, JobOutput: true, PeerViewAgents: true, ChatNotices: chatMachinesOn(), SpawnThreads: chatMachinesOn(), Groups: []proto.CatalogGroup{}, NodeAt: time.Now().UTC()}
+	cat := &proto.CatalogPayload{PeerProposals: true, AgentBundleChunks: true, RequesterPays: 1, ClaudeSubscription: 2, TeleportBackups: true, AgentTeleports: 1, ResilienceSnapshots: 2, AgentMoves: true, PAFVersions: paf.ReadVersions(), ManagedInstructions: 1, StableAgentIdentity: true, HomeRoutedMail: true, DirectAgentMoves: true, JobOutput: true, PeerViewAgents: true, ChatNotices: chatMachinesOn(), ChatConfirms: chatMachinesOn(), SpawnThreads: chatMachinesOn(), Groups: []proto.CatalogGroup{}, NodeAt: time.Now().UTC()}
 	if fedPeerReadsNode(peer) {
 		cat.Node = localNodeMetadata()
 	}
@@ -1232,6 +1232,7 @@ func (rt *fedRuntime) flushOutbox(ctx context.Context) {
 		slog.Warn("federation: proposal expiry failed", "error", err)
 	}
 	settleChatUntold(now)
+	passChatProposals(now)
 	if rt.cl.Status().State != client.StateConnected {
 		return
 	}

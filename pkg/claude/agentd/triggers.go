@@ -572,14 +572,14 @@ func triggerOwnerConv(rule *db.TriggerRule) (string, error) {
 		return "", err
 	}
 	if !owner.Active() {
-		return "", errors.New("owning agent is retired or unavailable")
+		return "", ownerRefusal("owning agent is retired or unavailable")
 	}
 	conv, err := db.CurrentConvForAgent(rule.OwnerAgent)
 	if err != nil {
 		return "", err
 	}
 	if conv == "" {
-		return "", errors.New("owning agent has no current conversation")
+		return "", ownerRefusal("owning agent has no current conversation")
 	}
 	if rule.ScopeKind == db.TriggerScopeGlobal {
 		allowed, authErr := durableOwnerAllows("trigger", conv, PermTriggersManage, ActionContext{})
@@ -587,7 +587,7 @@ func triggerOwnerConv(rule *db.TriggerRule) (string, error) {
 			return "", authErr
 		}
 		if !allowed {
-			return "", fmt.Errorf("owner lacks %s", PermTriggersManage)
+			return "", ownerRefusal(fmt.Sprintf("owner lacks %s", PermTriggersManage))
 		}
 		return conv, nil
 	}
@@ -596,7 +596,7 @@ func triggerOwnerConv(rule *db.TriggerRule) (string, error) {
 		return "", err
 	}
 	if g == nil || g.IsArchived() {
-		return "", errors.New("trigger group is unavailable")
+		return "", ownerRefusal("trigger group is unavailable")
 	}
 	allowed, authErr := durableOwnerAllows("trigger", conv, PermGroupsTriggersManage,
 		ActionContext{Group: g.Name, structuralGroup: g.Name})
@@ -604,7 +604,7 @@ func triggerOwnerConv(rule *db.TriggerRule) (string, error) {
 		return "", authErr
 	}
 	if !allowed {
-		return "", fmt.Errorf("owner lacks %s for group %s", PermGroupsTriggersManage, g.Name)
+		return "", ownerRefusal(fmt.Sprintf("owner lacks %s for group %s", PermGroupsTriggersManage, g.Name))
 	}
 	return conv, nil
 }
@@ -649,6 +649,12 @@ type managedSpawn struct {
 	// notes disclose the identity and access decisions a tier other than the
 	// rule made, such as a default profile's grant the owner could not confer.
 	notes []string
+	// proofDirs are the folders that the start needs a write proof for
+	// (ownerProvesLaunchDirs).
+	proofDirs []string
+	// source is the automation that starts it, for a notice, when the caller
+	// doesn't keep it itself.
+	source managedRefusalSource
 }
 
 // setInitialMessage replaces the planned brief, composing the plan's saved
@@ -700,7 +706,7 @@ func managedSpawnAuthority(g *db.AgentGroup, profile *db.SpawnProfile, ownerConv
 // and sandbox check of a daemon-initiated spawn with profileName into g on
 // behalf of ownerConv ("" for an operator-authored principal, which is then
 // rate-limited as ratePrincipal). It launches nothing: the caller reserves its
-// own tracking record and then calls executeSpawn(plan.group, plan.params).
+// own tracking record and then calls plan.launch().
 //
 // capacity, when set, is the caller's own live-worker bound, evaluated after
 // the owner's permission is established and before any rate slot is taken. A
@@ -709,6 +715,33 @@ func managedSpawnAuthority(g *db.AgentGroup, profile *db.SpawnProfile, ownerConv
 // On refusal it returns a nil plan with a machine status and a human detail.
 func planManagedSpawn(g *db.AgentGroup, profileName string, roleRefs []string, ownerConv, ratePrincipal,
 	name, initialMessage string, capacity func() (status, detail string)) (*managedSpawn, string, string) {
+	plan, status, detail := checkManagedSpawn(g, profileName, roleRefs, ownerConv, name, initialMessage, true, capacity)
+	if plan == nil {
+		return nil, status, detail
+	}
+	// Last, so that a refusal that repeats on every firing takes no slot.
+	rateFail := claimSpawnRateSlot(ownerConv)
+	if ownerConv == "" {
+		rateFail = claimDaemonSpawnRateSlot(ratePrincipal)
+	}
+	if rateFail != nil {
+		return nil, "rate_limited", rateFail.Msg
+	}
+	return plan, "", ""
+}
+
+// managedSpawnRefusal is why a worker with profileName could not start in g for
+// ownerConv as things are, "" when it could: the check of a rule that is being
+// saved. What passes by itself (a full group, the rate) is no part of it.
+func managedSpawnRefusal(g *db.AgentGroup, profileName string, roleRefs []string, ownerConv string) (status, detail string) {
+	_, status, detail = checkManagedSpawn(g, profileName, roleRefs, ownerConv, "check", "check", false, nil)
+	return status, detail
+}
+
+// checkManagedSpawn is planManagedSpawn without the rate; now is false for a
+// check ahead of time, which leaves out whether the group has room.
+func checkManagedSpawn(g *db.AgentGroup, profileName string, roleRefs []string, ownerConv,
+	name, initialMessage string, now bool, capacity func() (status, detail string)) (*managedSpawn, string, string) {
 	profile, err := db.ResolveSpawnProfile(profileName)
 	if err != nil {
 		return nil, "io", err.Error()
@@ -728,20 +761,22 @@ func planManagedSpawn(g *db.AgentGroup, profileName string, roleRefs []string, o
 			return nil, status, detail
 		}
 	}
-	// The default tiers too, before a rate slot is spent on a refusal that
-	// repeats on every firing.
+	// The default tiers too.
 	if fail := managedProfileRefusal(g, nil, ownerConv, true); fail != nil {
 		return nil, fail.Kind, fail.Msg
 	}
-	if fail := checkSpawnGuardrails(g, ownerConv, allowAnyGroup); fail != nil {
-		return nil, "guardrail_denied", fail.Msg
+	if ownerConv != "" && !allowAnyGroup {
+		if fail := checkSpawnGroupRestriction(g, ownerConv); fail != nil {
+			if fail.Status >= http.StatusInternalServerError {
+				return nil, "io", fail.Msg
+			}
+			return nil, "permission_denied", fail.Msg
+		}
 	}
-	rateFail := claimSpawnRateSlot(ownerConv)
-	if ownerConv == "" {
-		rateFail = claimDaemonSpawnRateSlot(ratePrincipal)
-	}
-	if rateFail != nil {
-		return nil, "rate_limited", rateFail.Msg
+	if now {
+		if fail := checkSpawnGuardrails(g, ownerConv, allowAnyGroup); fail != nil {
+			return nil, "guardrail_denied", fail.Msg
+		}
 	}
 
 	// Roles, role label, description, saved prompts, startup context, owner
@@ -802,7 +837,7 @@ func planManagedSpawn(g *db.AgentGroup, profileName string, roleRefs []string, o
 		if fail.Kind == "sandbox_profile_restricted" {
 			return nil, "permission_denied", fail.Msg
 		}
-		return nil, "spawn_failed", fail.Msg
+		return nil, managedLaunchFailureKind(fail), fail.Msg
 	}
 	// The owner's grant was conditioned on the inherited sandbox profile, so
 	// refuse when the spawn profile resolves a launch that would not enforce
@@ -815,7 +850,39 @@ func planManagedSpawn(g *db.AgentGroup, profileName string, roleRefs []string, o
 			"this firing is authorized by a grant scoped to sandbox profile %s, and its launch (spawn profile %s over the group's and the global default profiles) resolves a mode that would not enforce it",
 			ambientSandboxProfileName(g), profile.Name)
 	}
-	return &managedSpawn{group: g, params: p, promptRefs: promptRefs, notes: identity.notes}, "", ""
+	proofDirs, fail := ownerProvesLaunchDirs(ownerConv, &p)
+	if fail == nil {
+		fail = checkLaunchPosture(g, p, proofDirs)
+	}
+	if fail != nil {
+		return nil, managedLaunchFailureKind(fail), fail.Msg
+	}
+	return &managedSpawn{group: g, params: p, promptRefs: promptRefs, notes: identity.notes, proofDirs: proofDirs}, "", ""
+}
+
+// checkLaunchPosture asks the launch's own first checks whether it would take
+// p, with a proof for proofDirs. p is a copy: the launch decides again.
+func checkLaunchPosture(g *db.AgentGroup, p spawnParams, proofDirs []string) *spawnFailure {
+	if len(proofDirs) > 0 {
+		p.DirWriteProofToken, p.DirWriteProofDirs = "check", proofDirs
+	}
+	if fail := normalizeSpawnLaunchPosture(g, &p, spawnGroupName(g)); fail != nil {
+		return fail
+	}
+	_, fail := settleSpawnTrust(&p)
+	return fail
+}
+
+// managedLaunchFailureKind is the outcome a managed worker's run records for a
+// refused launch.
+func managedLaunchFailureKind(fail *spawnFailure) string {
+	switch {
+	case fail.Kind == launchDirRestrictedKind, fail.Kind == trustDirRestrictedKind, fail.Kind == "invalid_cwd":
+		return fail.Kind
+	case fail.Status >= http.StatusInternalServerError:
+		return "io"
+	}
+	return "spawn_failed"
 }
 
 // managedIdentityFailureKind maps a refused identity resolution onto the
@@ -855,6 +922,7 @@ func executeManagedSpawn(rule *db.TriggerRule, index int, spec *db.TriggerSpawnA
 		var err error
 		ownerConv, err = triggerOwnerConv(rule)
 		if err != nil {
+			announceOwnerRefusal(managedRefusalSource{Key: source.Tag, Label: managedSourceLabel(rule, source)}, rule.OwnerAgent, err)
 			return "permission_denied", err.Error(), ""
 		}
 	}
@@ -876,11 +944,11 @@ func executeManagedSpawn(rule *db.TriggerRule, index int, spec *db.TriggerSpawnA
 			return "", ""
 		})
 	if plan == nil {
-		announceManagedProfileRefusal(managedRefusalSource{Key: source.Tag,
+		announceManagedRefusal(managedRefusalSource{Key: source.Tag,
 			Label: managedSourceLabel(rule, source), OwnerConv: ownerConv}, status, detail)
 		return status, detail, ""
 	}
-	profileGroup, p := plan.group, plan.params
+	p := &plan.params
 	p.AgentID = db.NewAgentID()
 	worker := &db.TriggerWorker{RuleID: source.RuleID, FiringID: source.FiringID,
 		CronJobID: source.CronJobID, CronRunID: source.CronRunID,
@@ -892,8 +960,10 @@ func executeManagedSpawn(rule *db.TriggerRule, index int, spec *db.TriggerSpawnA
 	if err != nil {
 		return "spawn_failed", "reserve trigger worker: " + err.Error(), ""
 	}
-	out, fail := executeSpawn(profileGroup, p)
+	out, fail := plan.launch()
 	if fail != nil {
+		announceManagedLaunchFailure(managedRefusalSource{Key: source.Tag,
+			Label: managedSourceLabel(rule, source), OwnerConv: ownerConv}, fail)
 		_ = db.CompleteTriggerWorker(workerID, "failed", fail.Msg, time.Now().UTC())
 		return "spawn_failed", fail.Msg, ""
 	}
@@ -927,14 +997,14 @@ func executeManagedSpawn(rule *db.TriggerRule, index int, spec *db.TriggerSpawnA
 		return "spawned_tracking_failed", "worker reservation ended while spawn dispatch was in progress; launched worker was stopped best-effort", agentID
 	}
 	_ = db.AddAgentTags(agentID, source.Tag)
-	rearmManagedProfileRefusal(source.Tag)
+	rearmManagedRefusal(source.Tag)
 	return "spawned", strings.Join(plan.notes, "; "), agentID
 }
 
 // managedSourceLabel names a managed worker's automation for a notice.
 func managedSourceLabel(rule *db.TriggerRule, source managedWorkerSource) string {
 	if source.CronJobID != 0 {
-		return fmt.Sprintf("schedule %q", rule.Name)
+		return cronRefusalLabel(rule.Name)
 	}
 	return fmt.Sprintf("trigger %q", rule.Name)
 }

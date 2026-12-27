@@ -557,6 +557,10 @@ func checkSpawnDirProofMarker(args clcommon.SpawnArgs) error {
 		proof = args.DirWriteProof
 	}
 	if proof == "" {
+		// As session new does: Git grants of a daemon launch need the proof.
+		if len(args.GitWorktreeWriteDirs) > 0 || args.CodexGitCommonDir != "" {
+			return fmt.Errorf("internal Git write grants require a daemon write proof")
+		}
 		return nil
 	}
 	check := func(dir string) error {

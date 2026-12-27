@@ -41,12 +41,12 @@ func (rt *fedRuntime) acceptChatNotice(peer *db.FederationPeer, env *proto.Envel
 	var in proto.ChatNoticePayload
 	if err := env.DecodePayload(&in); err != nil || !db.IsChatPostID(in.Post) || !db.IsChatPostID(in.Thread) || !db.IsChatChannelID(in.Channel) ||
 		in.Group == "" || len(in.Group) > 100 || !slices.Contains([]string{db.ChatWakeAsked, db.ChatWakeNamed, db.ChatWakeThread}, in.Why) ||
-		env.ExpiresAt.IsZero() || env.ExpiresAt.After(time.Now().Add(fedMaxInboundTTL)) {
+		in.Confirm && in.Why != db.ChatWakeAsked || env.ExpiresAt.IsZero() || env.ExpiresAt.After(time.Now().Add(fedMaxInboundTTL)) {
 		refuse(fedCodeMalformed, "bad chat notice")
 		return
 	}
 	n := db.ChatNoticeThere{Peer: peer.InstanceID, Group: in.Group, Channel: in.Channel, Thread: in.Thread, Post: in.Post, Participant: cmp.Or(env.To.Agent, db.ChatOperator),
-		Why: in.Why, CreatedAt: time.Now()}
+		Why: in.Why, Confirm: in.Confirm, CreatedAt: time.Now()}
 	if in.Settled {
 		// Whoever got the question hears of its end, whatever is open to them by now.
 		if err := db.SettleChatNoticeThere(n.Peer, n.Post, n.Participant); err != nil {
@@ -439,7 +439,13 @@ func readChatNoticeThere(ctx context.Context, n db.ChatNoticeThere) (text *chatT
 	us.Machine = view.ours
 	text.group, text.begin, text.leftOut, text.deleted = g.name, post.Body, post.LeftOut, post.DeletedAt != ""
 	text.names = slices.ContainsFunc(post.Mentions, func(p chatParticipant) bool { return p.ID == us.String() || p.ID == db.ChatEveryone })
-	if n.Why == db.ChatWakeAsked {
+	if n.Confirm {
+		text.ended = true
+		if page.First != nil && page.First.State != nil {
+			state, ok := view.thread(*page.First.State)
+			text.ended = !ok || state.Done || state.Proposed == nil || state.Proposed.To.ID != us.String() || state.Proposed.Post != view.at(n.Post)
+		}
+	} else if n.Why == db.ChatWakeAsked {
 		text.ended = post.DeletedAt != "" || post.Asked == nil || post.Asked.Ended != nil || post.Asked.Words
 		if page.First != nil && page.First.State != nil {
 			// Answered, done, or asked of somebody else by now.
@@ -515,6 +521,10 @@ func (n *chatThereNotice) namedBefore() bool {
 func (n *chatThereNotice) nudge(messageID int64) (text string, whole bool) {
 	head := fmt.Sprintf("[system: new chat post #%d from %s in %s; thread: %s; verify before acting", messageID, n.from(), n.address(), n.thread())
 	switch {
+	case n.Confirm && (n.Settled || n.text.ended):
+		head += "; proposed the thread as done, and you need not confirm it any more"
+	case n.Confirm:
+		head += "; proposes the thread as done, and you confirm"
 	case n.Why == db.ChatWakeAsked && (n.Settled || n.text.ended):
 		head += "; asks you, and needs no answer any more"
 	case n.Why == db.ChatWakeAsked:
@@ -527,6 +537,9 @@ func (n *chatThereNotice) nudge(messageID int64) (text string, whole bool) {
 	conv, _ := db.CurrentConvForAgent(n.Participant)
 	runs := convRunsTclaude(conv)
 	answer := fmt.Sprintf("; answer with: tclaude agent reply %d \"…\"]", messageID)
+	if n.Confirm && !n.Settled && !n.text.ended {
+		answer = "; confirm " + chatConfirmWith(n.thread()) + "]"
+	}
 	most, first := messageInlineMaxChars(), " before you answer"
 	if !chatNoticeAnswerable(n.ChatNoticeThere) {
 		answer, first = chatCannotAnswerThere+"]", ""

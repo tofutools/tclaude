@@ -1,7 +1,6 @@
 package agentd
 
 import (
-	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -166,6 +165,7 @@ func fireCronSpawn(j *db.AgentCronJob, runID int64, now time.Time) (string, stri
 	}
 	ownerConv, err := cronSpawnOwnerConv(j)
 	if err != nil {
+		announceOwnerRefusal(managedRefusalSource{Key: cronRefusalKey(j.ID), Label: cronRefusalLabel(j.Name)}, j.OwnerAgent, err)
 		return "permission_denied", err.Error(), 0, ""
 	}
 	active, err := db.ListActiveCronWorkers(j.ID)
@@ -228,7 +228,7 @@ func fireCronSpawn(j *db.AgentCronJob, runID int64, now time.Time) (string, stri
 	event := db.TriggerPREvent{GroupIDs: []int64{j.GroupID}, OccurredAt: now}
 	status, detail, agentID := executeManagedSpawn(rule, 0, spec, event, now, managedWorkerSource{
 		CronJobID: j.ID, CronRunID: runID, RatePrincipal: fmt.Sprintf("cron:%d", j.ID),
-		Tag: fmt.Sprintf("cron:%d", j.ID), OwnerConv: ownerConv,
+		Tag: cronRefusalKey(j.ID), OwnerConv: ownerConv,
 	})
 	workerID, _ := db.ManagedWorkerIDForAgent(agentID)
 	if status == "spawned" && replaced {
@@ -236,6 +236,11 @@ func fireCronSpawn(j *db.AgentCronJob, runID int64, now time.Time) (string, stri
 	}
 	return status, detail, workerID, agentID
 }
+
+// cronRefusalKey and cronRefusalLabel name a schedule for the notice of a refusal.
+func cronRefusalKey(id int64) string { return fmt.Sprintf("cron:%d", id) }
+
+func cronRefusalLabel(name string) string { return fmt.Sprintf("schedule %q", name) }
 
 func cronSpawnOwnerConv(j *db.AgentCronJob) (string, error) {
 	if j.OperatorAuthored {
@@ -246,21 +251,21 @@ func cronSpawnOwnerConv(j *db.AgentCronJob) (string, error) {
 		return "", err
 	}
 	if !owner.Active() {
-		return "", errors.New("owning agent is retired or unavailable")
+		return "", ownerRefusal("owning agent is retired or unavailable")
 	}
 	conv, err := db.CurrentConvForAgent(j.OwnerAgent)
 	if err != nil {
 		return "", err
 	}
 	if conv == "" {
-		return "", errors.New("owning agent has no current conversation")
+		return "", ownerRefusal("owning agent has no current conversation")
 	}
 	g, err := db.GetAgentGroupByID(j.GroupID)
 	if err != nil {
 		return "", err
 	}
 	if g == nil || g.IsArchived() {
-		return "", errors.New("cron target group is unavailable")
+		return "", ownerRefusal("cron target group is unavailable")
 	}
 	allowed, authErr := durableOwnerAllows("cron", conv, PermGroupsMessagesSchedule,
 		ActionContext{Group: g.Name, structuralGroup: g.Name})
@@ -268,7 +273,7 @@ func cronSpawnOwnerConv(j *db.AgentCronJob) (string, error) {
 		return "", authErr
 	}
 	if !allowed {
-		return "", fmt.Errorf("owner lacks %s for group %s", PermGroupsMessagesSchedule, g.Name)
+		return "", ownerRefusal(fmt.Sprintf("owner lacks %s for group %s", PermGroupsMessagesSchedule, g.Name))
 	}
 	return conv, nil
 }

@@ -488,6 +488,12 @@ export function createProcessRunApi({ fetchImpl = (...args) => fetch(...args) } 
 
 export const processRunApi = createProcessRunApi();
 
+// tellRunWarnings says of a run just started which steps could have no worker
+// spawned as things are.
+export function tellRunWarnings(run, notify) {
+  for (const warning of run?.warnings || []) notify(`Started, but ${warning}`, true);
+}
+
 // RUN_EVENT_PAGES caps how many 16-event pages one events read walks, so a
 // long run's first open costs a bounded number of requests; later polls
 // continue from the last sequence seen.

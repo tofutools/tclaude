@@ -44,6 +44,7 @@ type processRunJSON struct {
 	StateVersion          int64                    `json:"stateVersion"`
 	Checkpoint            engine.Checkpoint        `json:"checkpoint"`
 	Action                string                   `json:"action"`
+	Warnings              []string                 `json:"warnings,omitempty"`
 	NeedsReconcile        bool                     `json:"needsReconcile"`
 	AwaitingDecision      *processRunDecisionJSON  `json:"awaitingDecision,omitempty"`
 	AwaitingDecisions     []processRunDecisionJSON `json:"awaitingDecisions"`
@@ -280,6 +281,9 @@ func runProcessRun(p *processRunParams, stdout, stderr io.Writer) error {
 	}
 	printProcessRemoteBanner(stdout, remote)
 	fmt.Fprintf(stdout, "Created process run %s\n", run.ID)
+	for _, warning := range run.Warnings {
+		fmt.Fprintf(stdout, "Warning: %s\n", displayProcessEventField(warning))
+	}
 	printProcessRun(stdout, &run)
 	if remote != "" {
 		fmt.Fprintf(stdout, "Next: tclaude process show %s --remote %s\n", run.ID, proto.SafeName(remote, false))

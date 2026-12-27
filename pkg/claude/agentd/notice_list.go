@@ -89,7 +89,8 @@ func waitingItemOf(m *db.AgentMessage, groups map[int64]string) (*waitingItem, s
 	if n := chatThereNoticeOf(m); n != nil {
 		item.Kind, item.Channel, item.Thread, item.From, item.fromNotice = "thread", n.address(), n.thread(), n.author(), n.author()
 		item.Outside, item.there, item.Posts = true, true, 1
-		item.AsksYou, item.NamesYou, item.Read = n.Why == db.ChatWakeAsked && !n.Settled && !n.text.ended, n.Why == db.ChatWakeNamed, "tclaude agent chat thread "+n.thread()
+		open := n.Why == db.ChatWakeAsked && !n.Settled && !n.text.ended
+		item.AsksYou, item.Confirm, item.NamesYou, item.Read = open && !n.Confirm, open && n.Confirm, n.Why == db.ChatWakeNamed, "tclaude agent chat thread "+n.thread()
 		return item, n.Peer + " " + n.Thread, nil
 	}
 	var post *db.ChatPost

@@ -1,6 +1,7 @@
 package agentd
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -164,7 +165,7 @@ func chatReachesThere(id string, c *db.ChatChannel, root string) (bool, error) {
 
 // chatNoticesFor decides who on linked machines is told of a post, as chatWakes does for the
 // agents here.
-func chatNoticesFor(by chatCaller, c *db.ChatChannel, root string, named []chatParticipant, ask string) ([]db.ChatNotice, error) {
+func chatNoticesFor(by chatCaller, c *db.ChatChannel, root string, named []chatParticipant, ask, confirm string) ([]db.ChatNotice, error) {
 	if !chatMachinesOn() || c.Private || c.Kind == db.ChatDirect || c.GroupID == 0 {
 		return nil, nil
 	}
@@ -175,7 +176,10 @@ func chatNoticesFor(by chatCaller, c *db.ChatChannel, root string, named []chatP
 			out = append(out, db.ChatNotice{Participant: id, Why: why})
 		}
 	}
-	add(ask, db.ChatWakeAsked)
+	add(cmp.Or(ask, confirm), db.ChatWakeAsked)
+	if len(out) > 0 {
+		out[0].Confirm = ask == ""
+	}
 	for _, p := range named {
 		add(p.ID, db.ChatWakeNamed)
 	}
@@ -204,6 +208,9 @@ func chatToldThereViews(notices []db.ChatNotice) []chatToldThere {
 	for _, n := range notices {
 		e, _ := db.ParseChatElsewhere(n.Participant)
 		view := chatToldThere{chatParticipant: chatParticipant{ID: n.Participant, Name: chatParticipantName(n.Participant)}, Why: n.Why}
+		if n.Confirm {
+			view.Why = db.ChatWakeProposed
+		}
 		if !chatMachineTakesNotices(e.Machine) {
 			view.Untold = "that machine's tclaude can't tell them of posts here yet; they see it when they read the thread"
 		}
@@ -281,7 +288,7 @@ func queueChatNotice(n db.ChatNotice, now time.Time) error {
 		}
 		if current, err := chatNoticeCurrent(&n); err != nil {
 			return err
-		} else if !current || !cat.ChatNotices {
+		} else if !current || !cat.ChatNotices || n.Confirm && !cat.ChatConfirms {
 			return db.ChatNoticeOver(n.ID)
 		}
 	} else {
@@ -317,7 +324,7 @@ func queueChatNotice(n db.ChatNotice, now time.Time) error {
 	} else if row == nil {
 		if _, err := queueFederatedEnvelope(fedOutgoing{envelopeID: id, peer: peer, kind: proto.KindChatNotice, toAgent: to.Agent, toLabel: chatParticipantName(n.Participant),
 			subject: "chat notice", preview: n.Post, ttl: ttl,
-			payload: proto.ChatNoticePayload{Group: n.Group, Channel: n.Channel, Thread: n.Thread, Post: n.Post, Why: n.Why, Settled: n.Asking}}); err != nil {
+			payload: proto.ChatNoticePayload{Group: n.Group, Channel: n.Channel, Thread: n.Thread, Post: n.Post, Why: n.Why, Confirm: n.Confirm, Settled: n.Asking}}); err != nil {
 			return err
 		}
 	}
@@ -349,6 +356,13 @@ func chatNoticeRowCurrent(row db.FederationOutboxRow) (bool, error) {
 	n, err := db.ChatNoticeOfEnvelope(row.EnvelopeID)
 	if err != nil || n == nil {
 		return err == nil, err
+	}
+	if n.Confirm {
+		// Their machine may have an older tclaude by now, which would take it for a question.
+		e, _ := db.ParseChatElsewhere(n.Participant)
+		if cat, _, err := fedCatalogFor(e.Machine); err != nil || cat != nil && !cat.ChatConfirms {
+			return false, err
+		}
 	}
 	if current, err := chatNoticeCurrent(n); err != nil || current {
 		return current, err

@@ -23,7 +23,7 @@ import { createFinder } from './chat-tab-jump.js';
 import { useChannelMembers, writersOf } from './chat-tab-members.js';
 import { WaitingPane } from './chat-tab-waiting.js';
 import { WaitingThread } from './chat-tab-waiting-far.js';
-import { ElsewhereChannel, ElsewherePane, elsewherePlace, itemThere, machineOf, mayReact, placeThere } from './chat-tab-elsewhere.js';
+import { doneThere, ElsewhereChannel, ElsewherePane, elsewherePlace, itemThere, machineOf, mayReact, placeThere, settleThere } from './chat-tab-elsewhere.js';
 import { ThreadsPane } from './chat-tab-threads.js';
 import { useChatWriting } from './chat-tab-writing.js';
 import { toParent } from './nav-back.js';
@@ -216,13 +216,15 @@ function ElsewhereChannelScreen({ state, writing, filter, active, covered, show 
 
 function ElsewhereThreadScreen({ state, writing, active, channel: parent }) {
   const { address, feed } = state.elsewhere.thread;
-  const { first, channel } = feed.value.view.value;
+  const { first, channel, can, phase } = feed.value.view.value;
+  const may = phase === 'ready' && doneThere(can, channel, first);
   const machine = machineOf(address.value);
   usePhonePage({
     title: (first && shownLine(first)) || 'Thread', sub: [elsewherePlace(channel), machine].filter(Boolean).join(' · '), hideNav: true, routed: true,
     onBack: () => (parent ? toParent(chatLocation(CHAT_ELSEWHERE, parent), () => state.show({ page: CHAT_ELSEWHERE, item: parent }, { correction: true }))
       : toParent(chatLocation(CHAT_LIST), () => state.show({ page: CHAT_LIST }, { correction: true }))),
-    actions: first ? muteAction(state.list.value.mutes?.threads.find((one) => one.thread === first.id), 'thread', { thread: first.id }, writing.actions) : [],
+    actions: first ? [...(may?.propose ? [{ key: 'done', icon: '✓ Done?', label: 'I think it’s done', onClick: () => { proposing.value = first.id; } }]
+      : may ? [{ key: 'done', icon: may.done ? 'Reopen' : '✓ Done', label: may.done ? 'Reopen the thread' : 'Mark the thread done', onClick: () => settleThere(state.elsewhere, writing.actions.notify).setDone(first.id, !may.done) }] : []), ...muteAction(state.list.value.mutes?.threads.find((one) => one.thread === first.id), 'thread', { thread: first.id }, writing.actions)] : [],
   }, active);
   return html`<${Posts} onMenu=${reactMenu(state.elsewhere.thread, writing)} onCard=${() => {}}><${ElsewherePane} elsewhere=${state.elsewhere} writing=${writing} here=${state.here} onBack=${state.leave} /><//>`;
 }

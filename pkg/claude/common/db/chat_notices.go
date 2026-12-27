@@ -21,6 +21,8 @@ type ChatNotice struct {
 	Participant string
 	// Why is ChatWakeAsked, ChatWakeNamed or ChatWakeThread.
 	Why string
+	// Confirm: a question whether the thread is done, which the post proposes.
+	Confirm bool
 	// Asking: their machine was told of the question. Settled: the thread doesn't wait for them
 	// because of it any more.
 	Asking, Settled bool
@@ -32,9 +34,9 @@ type ChatNotice struct {
 
 func addChatNoticesTx(tx *sql.Tx, p *ChatPost, groupID int64, notices []ChatNotice, now time.Time) error {
 	for _, n := range notices {
-		if _, err := tx.Exec(`INSERT OR IGNORE INTO chat_notices (post_id, root_id, channel_id, group_ref, participant, why, state, created_at)
-			VALUES (?, ?, ?, COALESCE((SELECT opaque_id FROM federation_group_identities WHERE group_id = ?), ''), ?, ?, 'new', ?)`,
-			p.ID, p.Thread(), p.ChannelID, groupID, n.Participant, n.Why, dbTime(now)); err != nil {
+		if _, err := tx.Exec(`INSERT OR IGNORE INTO chat_notices (post_id, root_id, channel_id, group_ref, participant, why, confirm, state, created_at)
+			VALUES (?, ?, ?, COALESCE((SELECT opaque_id FROM federation_group_identities WHERE group_id = ?), ''), ?, ?, ?, 'new', ?)`,
+			p.ID, p.Thread(), p.ChannelID, groupID, n.Participant, n.Why, n.Confirm, dbTime(now)); err != nil {
 			return err
 		}
 	}
@@ -43,13 +45,16 @@ func addChatNoticesTx(tx *sql.Tx, p *ChatPost, groupID int64, notices []ChatNoti
 
 // chatNoticeSettled is the condition for a notice n of a question that nobody there needs to
 // answer any more: the thread waits for somebody else or for nobody, or because of a newer
-// question, or nobody can answer in it.
-var chatNoticeSettled = `NOT EXISTS (SELECT 1 FROM chat_posts p
+// question, or nobody can answer in it. Of a proposal that it is not theirs to confirm any more.
+var chatNoticeSettled = `NOT IIF(n.confirm, EXISTS (SELECT 1 FROM chat_threads t
+	CROSS JOIN chat_channels c ON c.id = t.channel_id AND c.archived_at IS NULL
+	CROSS JOIN agent_groups g ON g.id = c.group_id AND g.archived_at IS NULL
+	WHERE t.root_id = n.root_id AND t.state = 'open' AND t.proposed_post = n.post_id AND t.proposed_to = n.participant), EXISTS (SELECT 1 FROM chat_posts p
 	CROSS JOIN chat_threads t ON t.root_id = n.root_id AND t.state = 'open' AND t.waits_for = n.participant
 	CROSS JOIN chat_channels c ON c.id = p.channel_id AND c.archived_at IS NULL
 	CROSS JOIN agent_groups g ON g.id = c.group_id AND g.archived_at IS NULL
 	WHERE p.id = n.post_id AND ` + chatLiveQuestion("p") + `
-		AND NOT EXISTS (SELECT 1 FROM chat_posts q WHERE q.root_id = n.root_id AND q.seq > p.seq AND ` + chatLiveQuestion("q") + `))`
+		AND NOT EXISTS (SELECT 1 FROM chat_posts q WHERE q.root_id = n.root_id AND q.seq > p.seq AND ` + chatLiveQuestion("q") + `)))`
 
 // OpenChatNotices lists the oldest notices after one, 0 for the first, with which there is
 // something to do: those that no machine was told of, and the questions that one was told of and
@@ -61,10 +66,10 @@ func OpenChatNotices(after int64, most int) ([]ChatNotice, error) {
 	}
 	return queryRows(d, func(s rowScanner) (n ChatNotice, err error) {
 		var created dbTimestamp
-		err = s.Scan(&n.ID, &n.Post, &n.Thread, &n.Channel, &n.Group, &n.Participant, &n.Why, &n.Asking, &n.Settled, &n.Arrived, &n.EnvelopeID, &created)
+		err = s.Scan(&n.ID, &n.Post, &n.Thread, &n.Channel, &n.Group, &n.Participant, &n.Why, &n.Confirm, &n.Asking, &n.Settled, &n.Arrived, &n.EnvelopeID, &created)
 		n.CreatedAt = created.Time()
 		return n, err
-	}, `SELECT n.id, n.post_id, n.root_id, n.channel_id, n.group_ref, n.participant, n.why, n.state = 'asking', n.why = 'asked' AND `+chatNoticeSettled+`, n.arrived, n.envelope_id, n.created_at
+	}, `SELECT n.id, n.post_id, n.root_id, n.channel_id, n.group_ref, n.participant, n.why, n.confirm, n.state = 'asking', n.why = 'asked' AND `+chatNoticeSettled+`, n.arrived, n.envelope_id, n.created_at
 		FROM chat_notices n WHERE n.state <> 'over' AND n.id > ? AND (n.state = 'new' OR `+chatNoticeSettled+`) ORDER BY n.id LIMIT ?`, after, most)
 }
 
@@ -156,8 +161,8 @@ func ChatNoticeOfEnvelope(envelope string) (*ChatNotice, error) {
 		return nil, err
 	}
 	n := &ChatNotice{EnvelopeID: envelope}
-	err = d.QueryRow(`SELECT id, post_id, root_id, channel_id, group_ref, participant, why FROM chat_notices WHERE envelope_id = ? AND envelope_id <> ''`,
-		envelope).Scan(&n.ID, &n.Post, &n.Thread, &n.Channel, &n.Group, &n.Participant, &n.Why)
+	err = d.QueryRow(`SELECT id, post_id, root_id, channel_id, group_ref, participant, why, confirm FROM chat_notices WHERE envelope_id = ? AND envelope_id <> ''`,
+		envelope).Scan(&n.ID, &n.Post, &n.Thread, &n.Channel, &n.Group, &n.Participant, &n.Why, &n.Confirm)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

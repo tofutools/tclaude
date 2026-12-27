@@ -124,6 +124,15 @@ func (d *Definition) authoredSteps() map[string]string {
 // prepared node id; "" is the default profile of the run's group.
 func (d *Definition) SpawnProfiles() map[string]string {
 	out := map[string]string{}
+	for id, agent := range d.SpawningSteps() {
+		_, out[id] = agent.Fallback()
+	}
+	return out
+}
+
+// SpawningSteps is every agent step that may have a performer spawned, by prepared node id.
+func (d *Definition) SpawningSteps() map[string]*AgentCommand {
+	out := map[string]*AgentCommand{}
 	for _, node := range d.nodes {
 		agent := node.agent
 		if node.check != nil {
@@ -132,8 +141,8 @@ func (d *Definition) SpawnProfiles() map[string]string {
 		if agent == nil {
 			continue
 		}
-		if action, profile := agent.Fallback(); action == model.FallbackSpawn {
-			out[node.id] = profile
+		if action, _ := agent.Fallback(); action == model.FallbackSpawn {
+			out[node.id] = agent
 		}
 	}
 	return out

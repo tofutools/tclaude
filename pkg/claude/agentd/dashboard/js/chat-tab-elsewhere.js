@@ -15,13 +15,15 @@ import { FilterButton, FilterContext, filterItem, filterParams, readFilter, reme
 import { ChannelSearch, SearchButton } from './chat-tab-search-row.js';
 import { Composer } from './chat-tab-composer.js';
 import { FILE_LIMITS } from './chat-tab-drafts.js';
-import { OPERATOR, canWrite, clockTime, latelyIn, threadStatus } from './chat-tab-model.js';
+import { OPERATOR, canWrite, clockTime, latelyIn, threadStatus, toConfirm } from './chat-tab-model.js';
 import { unreached } from './chat-tab-actions.js';
+import { ProposeLine, canPropose, proposing } from './chat-tab-propose.js';
 import { NamesContext, NO_NAMES } from './chat-tab-names.js';
 import { PostList, PostRow, ThreadStatus } from './chat-tab-posts.js';
 import { RefsContext } from './chat-tab-refs.js';
 import { MuteButton } from './chat-tab-mute.js';
 import { Button } from './ui-components.js';
+import { randomUUID as uuid } from './insecure-origin.js';
 
 const html = htm.bind(h);
 
@@ -61,8 +63,8 @@ function takesOf({ max_files: files = 0, max_bytes: bytes = 0, max_all_bytes: al
 // Who picked is told by an id: people are the names in the thread, kept from reading to reading,
 // as a later one brings only what changed.
 const plainPost = (people) => (post) => ({
-  ...ownReactions(post), channels: undefined,
-  ...(post.state ? { state: { ...post.state, tasks: undefined } } : {}),
+  ...ownReactions(post), channels: undefined, ours: OURS.test(post.author),
+  ...(post.state ? { state: { ...post.state, tasks: undefined, ...(OURS.test(post.state.proposed?.to?.id) ? { proposed: { ...post.state.proposed, to: { ...post.state.proposed.to, id: OPERATOR } } } : {}) } } : {}),
   ...(post.choices?.picked_by ? { choices: { ...post.choices, picked_by: people.get(post.choices.picked_by) || post.choices.picked_by } } : {}),
 });
 // The other machine calls this one's operator by the machine alone.
@@ -209,6 +211,8 @@ export function createElsewhere({ api, now = Date.now, covered = () => false, on
   };
   // members are those whom a post in a channel can name. This machine knows them itself.
   const members = signal({ of: '', rows: [] });
+  let tried = {};
+  const channelOf = () => thread.feed.peek()?.view.peek().channel?.id || '';
   return {
     item, channel, thread, members, filter, filtering, searching, searches, setFilter,
     async meet(of) {
@@ -245,6 +249,17 @@ export function createElsewhere({ api, now = Date.now, covered = () => false, on
         for (const { feed } of [channel, thread]) feed.peek()?.take(post);
       } finally { void thread.check(); void channel.check(); }
     },
+    // becomes says what becomes of a thread there. Sent again after a failure, its words have the
+    // same key, so that they are posted once.
+    async becomes(id, change) {
+      const what = JSON.stringify([id, change]);
+      if (tried.what !== what) tried = { what, key: uuid() };
+      try {
+        const answer = await api.becomes(id, { ...change, ...(change.body || change.propose ? { key: tried.key } : {}) });
+        tried = {};
+        if (answer?.posted) onSent({ channel_id: channelOf(), seq: answer.posted.seq });
+      } finally { void thread.check(); void channel.check(); }
+    },
     // upload answers a token for files.
     async send({ files = [], went, ...post }, upload = null) {
       try {
@@ -263,6 +278,37 @@ export function createElsewhere({ api, now = Date.now, covered = () => false, on
 
 // mayReact: an older tclaude there doesn't say that it takes reactions.
 export const mayReact = (can, channel) => !!can?.includes('react') && canWrite(channel);
+
+// doneThere is what the operator can do about whether a thread there is done, null for nothing. By a
+// link one settles what one began or is asked in, and proposes the rest.
+export function doneThere(can, channel, first) {
+  if (!can?.includes('done') || !canWrite(channel) || !first || first.deleted_at || toConfirm(first.state)) return null;
+  const mark = first.ours || OURS.test(first.state?.waits_for?.id);
+  const propose = canPropose(first);
+  return mark || propose ? { mark, propose, done: !!first.state?.done } : null;
+}
+
+// settleThere is what does it. Each answers whether it worked, and says why not.
+export function settleThere(elsewhere, notify) {
+  const tell = async (id, change) => {
+    try { await elsewhere.becomes(id, change); return true; } catch (error) { notify(error.message, true); return false; }
+  };
+  return {
+    setDone: (id, done, body = '') => tell(id, { done, ...(body ? { body } : {}) }),
+    propose: (id, body = '') => tell(id, { propose: true, ...(body ? { body } : {}) }),
+    // seen: what came since, they have not read.
+    confirm: (id) => {
+      const { first, posts } = elsewhere.thread.feed.peek().view.peek();
+      return tell(id, { done: true, confirm: true, seen: Math.max(first.state.version || 0, first.version || 0, ...posts.map((post) => post.version || 0)) });
+    },
+  };
+}
+
+// Settle has the buttons for it. On the phone they are in the top bar.
+function Settle({ may, first, actions }) {
+  return html`${may.propose && html`<${Button} size="sm" variant="success" class="chat-think-done" title="Whoever began it confirms, or says what is missing" onClick=${() => { proposing.value = first.id; }}>I think it’s done<//>`}
+    ${may.mark && html`<${Button} size="sm" class="chat-done" onClick=${() => actions.setDone(first.id, !may.done)}>${may.done ? 'Reopen' : 'Mark done'}<//>`}`;
+}
 
 export const elsewherePlace = (channel) => (channel ? `# ${channel.name}${channel.group && channel.kind !== 'main' ? ` in ${channel.group}` : ''}` : '');
 
@@ -289,8 +335,9 @@ function useWriting({ elsewhere, writing, machine, channel, takes = channel?.tak
     if (text) writing.actions.notify(text, true);
     return answer;
   } }), [elsewhere, machine, !!takes]);
+  const settle = useMemo(() => settleThere(elsewhere, writing.actions.notify), [elsewhere]);
   const reactions = mayReact(can, channel) ? writing.reactions : null;
-  return { names, reactions, field: { ...(takes ? { limits: takes } : {}), people, members: people.map(({ id, name }) => ({ agent_id: id, title: name })), actions, drafts: writing.drafts, phone: !!writing.phone } };
+  return { names, reactions, settle, field: { ...(takes ? { limits: takes } : {}), people, members: people.map(({ id, name }) => ({ agent_id: id, title: name })), actions, drafts: writing.drafts, phone: !!writing.phone } };
 }
 
 // There holds a pane of what is there: no name in it and no id is one of here.
@@ -318,7 +365,9 @@ export function ElsewherePane({ elsewhere, writing, mute = null, onMute = null, 
   const ready = phase === 'ready';
   const count = first?.state?.replies ?? posts.length;
   const shown = useMemo(() => [first, ...posts].filter(Boolean), [first, posts]);
-  const { names, field, reactions } = useWriting({ elsewhere, writing, machine, channel, can, posts: shown });
+  const { names, field, reactions, settle } = useWriting({ elsewhere, writing, machine, channel, can, posts: shown });
+  const may = ready && doneThere(can, channel, first);
+  const buttons = !writing.phone && may && html`<${Settle} may=${may} first=${first} actions=${settle} />`;
   useEffect(() => { pane.current?.focus({ preventScroll: true }); }, [address]);
   useEffect(() => {
     const { activeElement, body } = globalThis.document;
@@ -334,13 +383,15 @@ export function ElsewherePane({ elsewhere, writing, mute = null, onMute = null, 
       ${!onClose && html`<div class="chat-head-about"><span class="chat-facts">${elsewherePlace(channel)}</span></div>`}
       ${status}
       </div><div class="chat-head-tools">
+      ${buttons}
       ${onMute && first && html`<${MuteButton} mute=${mute} what="thread" onMute=${() => onMute(first.id)} />`}
       ${onClose && html`<${Button} size="sm" class="chat-close" onClick=${onClose} aria-label="Close this pane" title="Close this pane (Esc)">✕<//>`}
     </div></div>
     ${outside && html`<${Outside} machine=${machine}>${writing.phone && status && html`<span class="chat-outside-status">${status}</span>`}<//>`}
+    ${may && html`<${ProposeLine} first=${first} actions=${settle} phone=${!!writing.phone} mark=${!!writing.phone && may.mark} />`}
     <${Reading} reading=${elsewhere.thread} machine=${machine} />
     ${ready && html`<${PostList} key=${address} feed=${elsewhere.thread.feed.value} here=${here} reactions=${reactions} label="Replies" since=${first?.created_at} endRef=${end} anchor=${first}
-      before=${first && html`<div class="chat-first"><${PostRow} post=${first} reactions=${reactions} />
+      before=${first && html`<div class="chat-first"><${PostRow} post=${first} reactions=${reactions} answers=${can?.includes('done') && canWrite(channel) ? settle : null} />
         <div class="chat-day" role="separator"><span>${count ? `${count} ${count === 1 ? 'reply' : 'replies'}` : 'No replies yet'}</span></div></div>`} />
       ${canWrite(channel) ? html`<${Composer} key=${address} ...${field} at=${address} thread=${address} placeholder=${`Reply on ${machine}`} onSend=${() => end.current?.()} />`
         : html`<div class="chat-read-only">This channel is archived. It can be read, not written in.</div>`}`}

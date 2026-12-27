@@ -17,11 +17,12 @@ import (
 // ---- edit ----
 
 type cronEditParams struct {
-	ID      string `pos:"true" help:"Cron job ID (from 'tclaude agent cron ls')."`
-	Wheel   string `long:"wheel" optional:"true" help:"Draw each tick's message from this wheel of context (name or whl_ id); the body becomes an optional prefix. You need read access to the wheel."`
-	NoWheel bool   `long:"no-wheel" optional:"true" help:"Stop drawing from a wheel; the job sends its fixed body again (which must then be set)."`
-	Body    string `long:"body" optional:"true" help:"New message body (with a wheel: the prefix; pass --body '' to clear it)."`
-	Subject string `long:"subject" optional:"true" help:"New subject (with a wheel and no subject, the drawn entry's subject is used)."`
+	ID       string `pos:"true" help:"Cron job ID (from 'tclaude agent cron ls')."`
+	Wheel    string `long:"wheel" optional:"true" help:"Draw each tick's message from this wheel of context (name or whl_ id); the body becomes an optional prefix. You need read access to the wheel."`
+	NoWheel  bool   `long:"no-wheel" optional:"true" help:"Stop drawing from a wheel; the job sends its fixed body again (which must then be set)."`
+	Body     string `long:"body" optional:"true" help:"New message body (with a wheel: the prefix; pass --body '' to clear it)."`
+	Subject  string `long:"subject" optional:"true" help:"New subject (with a wheel and no subject, the drawn entry's subject is used)."`
+	AskHuman string `long:"ask-human" optional:"true" help:"When agents could not be started by it as things are, or on permission denial, ask the human via popup with this timeout (e.g. 60s). Capped at 300s; timeout means deny."`
 }
 
 func cronEditCmd() *cobra.Command {
@@ -54,6 +55,10 @@ func runCronEdit(p *cronEditParams, bodySet, subjectSet bool, stdout, stderr io.
 	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
 		return rc
 	}
+	ask, rc := parseAskHumanFlag(p.AskHuman, stdout, stderr)
+	if rc != rcOK {
+		return rc
+	}
 	body := map[string]any{}
 	if wheel != "" {
 		wheelID, err := resolveWheelSelector(wheel)
@@ -73,10 +78,11 @@ func runCronEdit(p *cronEditParams, bodySet, subjectSet bool, stdout, stderr io.
 		body["subject"] = p.Subject
 	}
 	var resp cronJobJSON
-	if err := remoteRequest("", http.MethodPatch, "/v1/cron/"+strconv.FormatInt(id, 10), body, &resp); err != nil {
+	if err := remoteRequestOpts("", http.MethodPatch, "/v1/cron/"+strconv.FormatInt(id, 10), body, &resp, DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
+	defer printCronWarnings(stdout, resp.Warnings)
 	if resp.BodyWheelID != "" {
 		name := resp.BodyWheelName
 		if name == "" {

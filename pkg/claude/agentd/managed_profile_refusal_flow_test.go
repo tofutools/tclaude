@@ -106,7 +106,8 @@ func TestManagedProfileRefusal_Trigger_OperatorOnlyNotifiesOwnerAndOperator(t *t
 	// sent after a default profile it could not use anyway.
 	denied := openPR(t, ruleID, 8)
 	assert.Equal(t, "permission_denied", denied.Outcome, "%+v", denied)
-	assert.Empty(t, operatorNotices(t))
+	require.Len(t, operatorNotices(t), 1)
+	assert.Contains(t, operatorNotices(t)[0].Body, agentd.PermGroupsMembersSpawn)
 
 	require.NoError(t, db.GrantAgentPermission(owner, agentd.PermGroupsMembersSpawn, "test"))
 	outcome := openPR(t, ruleID, 9)
@@ -120,7 +121,7 @@ func TestManagedProfileRefusal_Trigger_OperatorOnlyNotifiesOwnerAndOperator(t *t
 		subjects = append(subjects, m.Subject)
 	}
 	assert.Contains(t, subjects, `trigger "reviews" stopped: a spawn profile is operator-only`, "the owner hears about it")
-	require.Len(t, operatorNotices(t), 1, "and so does the operator")
+	require.Len(t, operatorNotices(t), 2, "and so does the operator")
 }
 
 // A spawn from the same automation re-arms the notice: the next refusal is

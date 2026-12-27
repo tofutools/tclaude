@@ -140,7 +140,7 @@ func settleSpawnTrust(p *spawnParams) (bool, *spawnFailure) {
 			return false, &spawnFailure{http.StatusInternalServerError, "io", ownErr.Error()}
 		}
 		if !callerOwned {
-			return false, &spawnFailure{http.StatusForbidden, "trust_dir_restricted", trustDirRestrictedMessage}
+			return false, trustDirFailure(p.SpawnedByConv, p.Cwd)
 		}
 	}
 	// Judges the LAUNCH mode for the same reason handleGroupSpawn does: the

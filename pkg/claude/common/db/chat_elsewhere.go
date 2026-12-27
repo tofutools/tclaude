@@ -47,8 +47,8 @@ func ParseChatElsewhere(participant string) (e ChatElsewhere, ok bool) {
 }
 
 // chatHere refuses whoever is not of this machine. From elsewhere one can write, react, and say
-// what becomes of a thread, in an open channel, and be asked and named there (chatMayName). Nobody
-// from there confirms that a thread is done, is let in, or has anything else kept for them here.
+// what becomes of a thread, in an open channel, and be asked and named there, or confirm that a
+// thread is done (chatMayName). Nobody from there is let in, or has anything else kept for them here.
 func chatHere(participants ...string) error {
 	for _, p := range participants {
 		if strings.HasPrefix(p, chatElsewherePrefix) {
@@ -87,7 +87,7 @@ func chatMayName(c *ChatChannel, participants ...string) error {
 // chatElsewhereColumns are where the chat stores whoever may be of another machine.
 var chatElsewhereColumns = [][2]string{
 	{"chat_mentions", "participant"}, {"chat_threads", "waits_for"}, {"chat_posts", "asks"}, {"chat_notices", "participant"},
-	{"chat_posts", "author"}, {"chat_threads", "updated_by"}, {"chat_threads", "proposed_by"}, {"chat_reactions", "participant"},
+	{"chat_posts", "author"}, {"chat_threads", "updated_by"}, {"chat_threads", "proposed_by"}, {"chat_threads", "proposed_to"}, {"chat_reactions", "participant"},
 	{"chat_starts", "started_by"},
 }
 
