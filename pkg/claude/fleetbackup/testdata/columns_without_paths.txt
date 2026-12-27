@@ -295,6 +295,14 @@ chat_mentions.channel_id
 chat_mentions.name
 chat_mentions.participant
 chat_mentions.post_id
+chat_notices.channel_id
+chat_notices.envelope_id
+chat_notices.group_ref
+chat_notices.participant
+chat_notices.post_id
+chat_notices.root_id
+chat_notices.state
+chat_notices.why
 chat_mutes.channel_id
 chat_mutes.root_id
 chat_post_files.content_type
