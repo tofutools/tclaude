@@ -277,6 +277,11 @@ func handleFederationTerminal(w http.ResponseWriter, r *http.Request, browser bo
 	}
 	readOnly := r.URL.Query().Get("read_only") == "1"
 	shell := r.URL.Query().Get("shell")
+	if q := r.URL.Query(); shell == "" {
+		setAuditDetail(r, "to "+auditClip(q.Get("target"), 120))
+	} else {
+		setAuditDetail(r, "to a shell on "+auditClip(q.Get("peer"), 120))
+	}
 	var peer *db.FederationPeer
 	var p proto.SessionOpenPayload
 	var err error
@@ -383,6 +388,7 @@ func handleFederationTerminal(w http.ResponseWriter, r *http.Request, browser bo
 	defer v.close()
 	conn, err := rt.openTerminalStream(v, p)
 	if err != nil {
+		auditRowWritten(r)
 		fedTerminalAudit("sessions.attach.open", caller, peer.InstanceID, p.Agent, p.Group, err.Error(), 502)
 		status, code := 502, "attach_failed"
 		var refused *fedTerminalRefusal
@@ -435,6 +441,7 @@ func handleFederationTerminal(w http.ResponseWriter, r *http.Request, browser bo
 			return
 		}
 	}
+	auditRowWritten(r)
 	fedTerminalAudit("sessions.attach.open", caller, peer.InstanceID, p.Agent, p.Group, "viewer="+v.ID+" read_only="+fmt.Sprint(readOnly), 200)
 	defer fedTerminalAudit("sessions.attach.close", caller, peer.InstanceID, p.Agent, p.Group, "viewer="+v.ID, 200)
 	check := func() bool {

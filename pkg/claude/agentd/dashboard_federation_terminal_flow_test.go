@@ -231,6 +231,11 @@ func TestDashboardFederationTerminalRefusalAndAuthority(t *testing.T) {
 	require.NoError(t, ws.ReadJSON(&closed))
 	require.Equal(t, "denied", closed["reason"])
 	require.Empty(t, fh.peer.envelopes(proto.KindSessionOpen))
+	refused, err := db.ListAuditLog(db.AuditLogFilter{Verb: "sessions.attach.open"})
+	require.NoError(t, err)
+	require.Len(t, refused, 1)
+	require.GreaterOrEqual(t, refused[0].Status, 400)
+	require.Contains(t, refused[0].Detail, row.Agent)
 	for _, path := range []string{"/api/federation/terminal?mode=watch", "/api/federation/sessions"} {
 		rec := testharness.Serve(agentd.PeerViewHandler(fh.peer.id.ID()), testharness.JSONRequest(t, "GET", path, nil))
 		require.Equal(t, 403, rec.Code)

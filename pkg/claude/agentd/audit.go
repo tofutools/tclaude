@@ -1158,6 +1158,9 @@ var auditSocketRoutes = []auditRoute{
 	{method: http.MethodGet, segs: []string{"open-window-ws", "{conv}"}, verb: "terminal.attach", pathOnly: true},
 	{method: http.MethodGet, segs: []string{"spawn-focus-ws", "{label}"}, verb: "terminal.attach", pathOnly: true, target: "label"},
 	{method: http.MethodGet, segs: []string{"tui", "attach-ws", "{conv}"}, verb: "terminal.attach", pathOnly: true},
+	// On a linked machine: once it is open, fedTerminalAudit writes the row.
+	{method: http.MethodGet, segs: []string{"federation", "terminal"}, verb: "sessions.attach.open", pathOnly: true},
+	{method: http.MethodGet, segs: []string{"federation", "attach"}, verb: "sessions.attach.open", pathOnly: true},
 }
 
 func matchAuditRoute(method, path string) (route *auditRoute, vars map[string]string, source string, ok bool) {

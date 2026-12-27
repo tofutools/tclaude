@@ -466,7 +466,7 @@ func TestFederation_TerminalOutgoingScopeAndOrigin(t *testing.T) {
 	require.Less(t, time.Since(revoked), 4*time.Second)
 	entries, err := db.ListAuditLog(db.AuditLogFilter{Verb: "sessions.attach.open"})
 	require.NoError(t, err)
-	require.NotEmpty(t, entries)
+	require.Len(t, entries, 1)
 }
 
 func TestFederation_TerminalAdmissionBeforePaneProbes(t *testing.T) {

@@ -700,6 +700,9 @@ func TestAudit_SocketsThatTakeInput(t *testing.T) {
 		assert.Contains(t, patterns, path)
 		assert.Equal(t, verb, auditVerbFor(http.MethodGet, path+"x"))
 	}
+	for _, path := range []string{"/api/federation/terminal", "/v1/federation/attach"} {
+		assert.Equal(t, "sessions.attach.open", auditVerbFor(http.MethodGet, path))
+	}
 }
 
 // A terminal's row is there while it is open, once; a refused one gets the
