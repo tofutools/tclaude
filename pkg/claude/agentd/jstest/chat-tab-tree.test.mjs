@@ -111,3 +111,31 @@ test('left and right fold, unfold and go through the tree', async (t) => {
   assert.equal(rows().length, 3);
   await unmount();
 });
+
+test('only groups with somebody online', async (t) => {
+  const { createFolds, groupNodes, withSomebody, ONLINE } = await load(t);
+  const on = { members: [{ online: false }, { online: true }] };
+  const off = { members: [{ online: false }] };
+  const all = [{ name: 'a', ...on }, { name: 'b', ...off }, { name: 'c', ...off }, { name: 'c1', parent: 'c', ...on }, { name: 'c2', parent: 'c', ...off }, { name: 'd', ...off }, { name: 'd1', parent: 'd', ...off }, { name: 'e', ...on }];
+  const rooms = (news = {}) => all.map(({ name }) => main(name, ...(news[name] || [])));
+  const prefs = memory();
+  const kept = (news, current) => { const { roots, away } = withSomebody(groupNodes({ channels: rooms(news), groups: all, prefs }), current); return [shape(roots), away]; };
+  assert.deepEqual(kept(), [[['a'], ['c', [['c1']]], ['e']], ['b', 'c2', 'd']], 'with the groups above it; what goes with its subgroups counts once');
+  assert.deepEqual(kept({ b: [1, 0], d1: [2, 1] })[0].map(([name]) => name), ['a', 'b', 'c', 'd', 'e'], 'with something new');
+  assert.deepEqual(kept({}, 'ch_d1')[1], ['b', 'c2'], 'with an open channel');
+  const folds = createFolds({ prefs, Channel: null, redraw() {} });
+  const show = () => folds.shows({ channels: rooms(), groups: all }, all, '');
+  const up = () => folds.moves({ group: 'e' })[0].run();
+  const order = () => groupNodes({ channels: rooms(), groups: all, prefs }).map(({ group }) => group);
+  show();
+  assert.equal(folds.onlineOnly(), false, 'off by itself');
+  folds.setOnlineOnly(true);
+  assert.equal(prefs.kept[ONLINE], '1');
+  up();
+  assert.deepEqual(order(), ['a', 'b', 'e', 'c', 'd'], 'before the one above it in the list, past the hidden one');
+  folds.all.value = true;
+  up();
+  assert.deepEqual(order(), ['a', 'e', 'b', 'c', 'd'], 'and by all of them while they are shown');
+  folds.setOnlineOnly(false);
+  assert.equal(folds.all.value, false);
+});

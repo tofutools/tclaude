@@ -1134,6 +1134,10 @@ new question is both, and counts once.
   if it has subgroups, is too. The button with the two arrows, beside **＋**, switches that
   off: then the list has a folding and an order of its own, on the phone too, beginning with
   what is there. Switched on again it has those of the Groups tab.
+- The button with the dot, beside it and on the phone too, leaves only the groups with an agent
+  online, or with a subgroup that has one, and the groups above them. One with something new
+  stays, and the one whose channel is open. The last line says how many are left out, and **Show**
+  shows them for now. The field on top of the list finds them all the same.
 - Drag a group up or down to move it, with all that is in it, among those beside it. Under
   which group it stands is changed in the Groups tab. Channels are dragged too, within their
   group; the Groups tab does not show them, so their order is always the list's own. **Move

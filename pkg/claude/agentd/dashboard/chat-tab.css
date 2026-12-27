@@ -73,7 +73,11 @@ span.chat-tree-fold { cursor: default; }
 .chat-tree-fold .disclosure-tri { font-size: 8.5px; }
 .chat-tree-fold:hover .disclosure-tri { color: var(--ui-text-strong); }
 .chat-tree-fold + .chat-channel { padding-left: 4px; }
-.chat-tab .chat-fold-sync { margin-left: auto; margin-right: 6px; }
+.chat-list-tools { display: flex; gap: 6px; margin-left: auto; margin-right: 6px; }
+.chat-online-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.chat-away { margin: 4px 8px 10px; color: var(--ui-muted); font-size: 12px; }
+.chat-away button { padding: 0; border: 0; background: none; color: var(--ui-focus); font: inherit; cursor: pointer; }
+.chat-away button:hover { text-decoration: underline; }
 .chat-sync-icon { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -2px; }
 .chat-channel {
   display: flex; align-items: baseline; gap: 8px; padding: 5px 8px; border-radius: 5px;
