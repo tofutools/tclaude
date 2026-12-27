@@ -24,5 +24,5 @@ func TestOpenRetainsSnapshotReadPool(t *testing.T) {
 	}
 
 	assert.Equal(t, sqliteMaxIdleConnections, database.Stats().Idle,
-		"all bounded snapshot-read connections stay warm between polls")
+		"the connections of a burst of reads stay warm for the next one")
 }

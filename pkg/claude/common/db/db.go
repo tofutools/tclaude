@@ -18,11 +18,16 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// Snapshot collection fans out at most eight independent reads. Keep that
-// many SQLite connections warm: database/sql otherwise retains only two idle
-// connections, forcing the other six (and their per-connection PRAGMAs) to be
-// reopened on every two-second dashboard poll.
-const sqliteMaxIdleConnections = 8
+// Keep SQLite connections warm: a new one runs its PRAGMAs and reads the whole
+// schema first (about 10 ms), and database/sql otherwise retains only two.
+// Snapshot collection fans out at most eight independent reads every two
+// seconds, and one chat post can wake a group of some 30 agents at once, each
+// of which reads. A connection holds 1 to 3 MB (the schema, and a page cache
+// of at most 2 MB), so those that a minute did not need are closed.
+const (
+	sqliteMaxIdleConnections = 32
+	sqliteMaxIdleTime        = time.Minute
+)
 
 var (
 	// stateMu guards the singleton state below. A plain sync.Once is not
@@ -413,6 +418,7 @@ func openSQLite(dbPath string) (*sql.DB, error) {
 		return nil, err
 	}
 	d.SetMaxIdleConns(sqliteMaxIdleConnections)
+	d.SetConnMaxIdleTime(sqliteMaxIdleTime)
 	return d, nil
 }
 

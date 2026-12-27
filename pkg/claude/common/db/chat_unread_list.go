@@ -1,5 +1,7 @@
 package db
 
+import "context"
+
 // ChatUnreadPlace is a channel with something new.
 type ChatUnreadPlace struct {
 	ChannelID string
@@ -13,7 +15,8 @@ type ChatUnreadPlace struct {
 // the channels themselves, what names them, and the answers in threads that they have
 // opened or wrote in, or that name them. With an answer come those before it in the
 // thread that were not seen, also when the channel was read past them (behind).
-var chatUnreadList = chatUnreadRows + `, threads AS (
+// threads is MATERIALIZED, or SQLite works it out again for each post.
+var chatUnreadList = chatUnreadRows + `, threads AS MATERIALIZED (
 		SELECT h.channel, h.root_id, ` + chatThreadStart(`h.channel`, `h.root_id`, `m.base`) + ` AS start
 		FROM (SELECT channel, root_id FROM fresh WHERE root_id IS NOT NULL UNION SELECT channel, root_id FROM named WHERE root_id IS NOT NULL) h
 		CROSS JOIN marks m ON m.id = h.channel
@@ -32,7 +35,7 @@ var chatUnreadList = chatUnreadRows + `, threads AS (
 	) `
 
 // ChatUnreadPlaces lists the channels with something new: those of channels, or all for nil.
-func ChatUnreadPlaces(participant string, channels []string) ([]ChatUnreadPlace, error) {
+func ChatUnreadPlaces(ctx context.Context, participant string, channels []string) ([]ChatUnreadPlace, error) {
 	only, err := chatOnly(channels)
 	if err != nil {
 		return nil, err
@@ -41,7 +44,7 @@ func ChatUnreadPlaces(participant string, channels []string) ([]ChatUnreadPlace,
 	if err != nil {
 		return nil, err
 	}
-	return queryRows(d, func(s rowScanner) (p ChatUnreadPlace, err error) {
+	return queryRows(untilDone{ctx, d}, func(s rowScanner) (p ChatUnreadPlace, err error) {
 		return p, s.Scan(&p.ChannelID, &p.LastSeq, &p.Elsewhere)
 	},
 		chatUnreadList+`SELECT s.channel, MAX(p.seq), SUM(NOT s.wanted) FROM sorted s JOIN chat_posts p ON p.n = s.n GROUP BY s.channel`, participant, only, 0)
@@ -50,7 +53,7 @@ func ChatUnreadPlaces(participant string, channels []string) ([]ChatUnreadPlace,
 // ListChatUnread lists what is new in the channels, at most limit posts: the channel
 // with the oldest first, and in each the oldest first. left is how many more there are,
 // by channel.
-func ListChatUnread(participant string, channels []string, limit int) (posts []*ChatPost, left map[string]int, err error) {
+func ListChatUnread(ctx context.Context, participant string, channels []string, limit int) (posts []*ChatPost, left map[string]int, err error) {
 	d, err := Open()
 	if err != nil {
 		return nil, nil, err
@@ -63,7 +66,7 @@ func ListChatUnread(participant string, channels []string, limit int) (posts []*
 		channel string
 		n       int64
 	}
-	rows, err := queryRows(d, func(s rowScanner) (r row, err error) { return r, s.Scan(&r.channel, &r.n) },
+	rows, err := queryRows(untilDone{ctx, d}, func(s rowScanner) (r row, err error) { return r, s.Scan(&r.channel, &r.n) },
 		chatUnreadList+`SELECT channel, n FROM (SELECT channel, n, MIN(n) OVER (PARTITION BY channel) AS oldest FROM sorted
 			WHERE wanted) ORDER BY oldest, n`, participant, only, 0)
 	if err != nil {
@@ -82,4 +85,49 @@ func ListChatUnread(participant string, channels []string, limit int) (posts []*
 		posts = append(posts, p...)
 	}
 	return posts, left, nil
+}
+
+// ChatFreshThread is a thread, or a post without an answer, with something that
+// ChatUnread.Posts counts.
+type ChatFreshThread struct {
+	ChannelID, RootID string
+	// Name is the thread's own, and Body its first post's text.
+	Name, Body string
+	Posts      int
+	// FirstNew: the first post is among them, which only reading the channel marks as read.
+	FirstNew bool
+	// Wrote: the participant wrote in it. Task is an open board task of theirs that is linked
+	// to it, "" for none.
+	Wrote bool
+	Task  string
+}
+
+// chatFreshThreads goes through a thread's posts for the participant's (+author), not through
+// all that they ever wrote.
+var chatFreshThreads = chatUnreadRows + `, news AS (
+		SELECT channel, COALESCE(root_id, id) AS root, COUNT(*) AS posts, MAX(root_id IS NULL) AS first_new, MAX(n) AS newest FROM fresh GROUP BY 1, 2
+	), told AS (
+		SELECT w.*,
+			EXISTS (SELECT 1 FROM chat_posts x WHERE x.root_id = w.root AND +x.author = ?1) OR EXISTS (SELECT 1 FROM chat_posts x WHERE x.id = w.root AND +x.author = ?1) AS wrote,
+			COALESCE((SELECT g.id FROM chat_thread_tasks l CROSS JOIN group_tasks g ON g.id = l.task_id
+				WHERE l.root_id = w.root AND g.assignee_id = ?1 AND g.status IN ('open', 'blocked') AND g.archived_at IS NULL ORDER BY l.n LIMIT 1), '') AS task
+		FROM news w
+	) SELECT o.channel, o.root, COALESCE(t.title, ''), f.body, o.posts, o.first_new, o.wrote, o.task
+	FROM told o CROSS JOIN chat_posts f ON f.id = o.root LEFT JOIN chat_threads t ON t.root_id = o.root
+	ORDER BY o.channel, (o.wrote OR o.task <> '') DESC, o.newest DESC`
+
+// ListChatFreshThreads lists them by channel: first those that the participant wrote in or has
+// a task of, and the newest first.
+func ListChatFreshThreads(participant string, channels []string) ([]ChatFreshThread, error) {
+	only, err := chatOnly(channels)
+	if err != nil {
+		return nil, err
+	}
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	return queryRows(d, func(s rowScanner) (t ChatFreshThread, err error) {
+		return t, s.Scan(&t.ChannelID, &t.RootID, &t.Name, &t.Body, &t.Posts, &t.FirstNew, &t.Wrote, &t.Task)
+	}, chatFreshThreads, participant, only, 0)
 }

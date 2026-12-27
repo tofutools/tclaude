@@ -160,9 +160,10 @@ func ChatThreadParticipants(root string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	return queryRows(d, func(s rowScanner) (id string, err error) { return id, s.Scan(&id) },
-		`SELECT author FROM chat_posts WHERE (id = ?1 OR root_id = ?1) AND source = ''
-		UNION SELECT n.participant FROM chat_posts p JOIN chat_mentions n ON n.channel_id = p.channel_id AND n.seq = p.seq WHERE p.id = ?1 OR p.root_id = ?1
-		UNION SELECT waits_for FROM chat_threads WHERE root_id = ?1 AND waits_for <> ''
-		UNION SELECT proposed_to FROM chat_threads WHERE root_id = ?1 AND proposed_to <> '' ORDER BY 1`, root)
+	return queryRows(d, func(s rowScanner) (id string, err error) { return id, s.Scan(&id) }, chatThreadParticipantsQuery, root)
 }
+
+const chatThreadParticipantsQuery = `SELECT author FROM chat_posts WHERE (id = ?1 OR root_id = ?1) AND source = ''
+		UNION SELECT n.participant FROM chat_posts p CROSS JOIN chat_mentions n ON n.post_id = p.id WHERE p.id = ?1 OR p.root_id = ?1
+		UNION SELECT waits_for FROM chat_threads WHERE root_id = ?1 AND waits_for <> ''
+		UNION SELECT proposed_to FROM chat_threads WHERE root_id = ?1 AND proposed_to <> '' ORDER BY 1`

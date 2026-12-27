@@ -18,7 +18,8 @@ type ChatUnread struct {
 	// ReadSeq is the channel's mark: what is before it is not new.
 	ReadSeq int64
 	// Posts came after the mark, answers included, except those that were seen
-	// in their thread.
+	// in their thread. For an agent ChatUnreadMax stands for that many or more: one that reads
+	// by its notices alone never marks a channel, and all since it came would be counted.
 	Posts int
 	// Named name or ask them, or everybody, and were not seen yet: an answer
 	// only counts as seen when its thread was opened. In a direct message it is
@@ -31,6 +32,11 @@ type ChatUnread struct {
 	// how much in Named. Posts, ChatUnread.Named and Threads leave out what is in a done thread.
 	Quiet map[string]ChatUnreadThread
 }
+
+// ChatUnreadMax is where ChatUnread.Posts of an agent ends.
+const ChatUnreadMax = 100
+
+const chatUnreadMax = `100` // in a query
 
 // ChatUnreadThread is a thread with answers that ChatUnread counts.
 type ChatUnreadThread struct {
@@ -72,21 +78,23 @@ var chatBase = chatSeqBefore(`c.id`, `(CASE WHEN c.kind <> 'direct' THEN COALESC
 // SQLite reads a CROSS JOIN in the order written: a count by author would
 // otherwise go through every post there is, by the author's index.
 // ?1 is the participant, ?2 the channels as a JSON list or ” for all, ?3 a group's id
-// or 0. For an agent they should be those that it can read: what the rest has would
+// or 0. marks and named_all are read several times, so they are MATERIALIZED.
+// For an agent the channels should be those that it can read: what the rest has would
 // be gone through too.
 // Of a thread that they stopped following (chat_follow.go) only the operator's answers are
 // fresh. Of what the operator muted (chat_mutes.go) nothing is, and only what names or asks
 // the operator themselves is named. m.muted stands alone, so that SQLite does not go through
 // the posts of a muted channel, which pile up.
+// Nothing is in a direct message that they closed (chat_direct_list.go).
 // Nothing in a thread that is done is fresh or named for the operator: quiet has what they
 // have not seen there, in a thread that they opened before or that is for them.
-var chatUnreadRows = `WITH RECURSIVE ` + chatMutedGroups + `, marks AS (
+var chatUnreadRows = `WITH RECURSIVE ` + chatMutedGroups + `, marks AS MATERIALIZED (
 		SELECT id, kind, muted, opened, base, MAX(opened, base) AS seq FROM (
 		SELECT c.id, c.kind, ` + chatIsMuted + ` AS muted, COALESCE(r.seq, 0) AS opened, ` + chatBase + ` AS base FROM chat_channels c
 		LEFT JOIN chat_read r ON r.participant = ?1 AND r.channel_id = c.id AND r.root_id = ''
 		LEFT JOIN agent_groups g ON g.id = c.group_id
 		WHERE (?2 = '' OR c.id IN (SELECT value FROM json_each(NULLIF(?2, '')))) AND (?3 = 0 OR c.group_id = ?3) AND c.archived_at IS NULL AND g.archived_at IS NULL
-		AND CASE c.kind WHEN 'direct' THEN EXISTS (SELECT 1 FROM chat_members m WHERE m.channel_id = c.id AND m.participant = ?1)
+		AND CASE c.kind WHEN 'direct' THEN EXISTS (SELECT 1 FROM chat_members m WHERE m.channel_id = c.id AND m.participant = ?1) AND NOT ` + chatIsClosed + `
 			ELSE (g.id IS NOT NULL OR c.ungrouped = 1) AND COALESCE(r.follows, 0) <> -1
 				AND (?1 <> '` + ChatOperator + `' OR c.private = 0 OR EXISTS (SELECT 1 FROM chat_members m WHERE m.channel_id = c.id AND m.participant = ?1)) END)
 	), names AS (
@@ -112,7 +120,7 @@ var chatUnreadRows = `WITH RECURSIVE ` + chatMutedGroups + `, marks AS (
 		AND (COALESCE(r.follows, 0) <> -1 OR p.author = '` + ChatOperator + `')
 		AND (p.source = '' OR EXISTS (SELECT 1 FROM names WHERE names.id = m.id AND names.seq = p.seq))
 		AND NOT m.muted AND NOT ` + chatThreadIsMuted + ` AND NOT ` + chatThreadIsDone + ` AND ` + chatNotReadAsMail + `
-	), named_all AS (
+	), named_all AS MATERIALIZED (
 		SELECT m.id AS channel, p.n, p.id, p.author, p.root_id, p.seq, CASE WHEN p.root_id IS NULL THEN 0 ELSE COALESCE(r.seq, 0) END AS thread_seq, ` + chatThreadIsDone + ` AS done
 		FROM names CROSS JOIN marks m ON m.id = names.id CROSS JOIN chat_posts p ON p.channel_id = names.id AND p.seq = names.seq
 		LEFT JOIN chat_read r ON r.participant = ?1 AND r.channel_id = m.id AND r.root_id = ` + chatThreadMarked + ` AND (p.root_id IS NOT NULL OR r.read_at > 0)
@@ -150,11 +158,14 @@ const chatNotReadAsMail = `(?1 = '` + ChatOperator + `' OR NOT (
 
 // chatUnreadQuery gives, per channel, a row with what is new in it, and one per
 // thread with what names the participant, the channel's own posts as thread ”. And each
-// channel's mark, and the done threads with something that was not seen.
+// channel's mark, and the done threads with something that was not seen. For an agent it stops
+// counting at ChatUnreadMax.
 var chatUnreadQuery = chatUnreadRows + `
 	SELECT id, '', seq, 0, 0, 0, 0 FROM marks WHERE seq > 0
 	UNION ALL
-	SELECT channel, '', 0, COUNT(*), 0, 0, 0 FROM fresh GROUP BY channel
+	SELECT channel, '', 0, COUNT(*), 0, 0, 0 FROM fresh WHERE ?1 = '` + ChatOperator + `' GROUP BY channel
+	UNION ALL
+	SELECT m.id, '', 0, (SELECT COUNT(*) FROM (SELECT 1 FROM fresh f WHERE f.channel = m.id LIMIT ` + chatUnreadMax + `)), 0, 0, 0 FROM marks m WHERE ?1 <> '` + ChatOperator + `'
 	UNION ALL
 	SELECT channel, COALESCE(root_id, ''), thread_seq, 0, COUNT(*), MAX(seq), 0 FROM named GROUP BY channel, root_id
 	UNION ALL

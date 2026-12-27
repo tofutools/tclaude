@@ -16,6 +16,7 @@ import { refOf, refParts, RefsContext, useFound } from './chat-tab-refs.js';
 import { latelyIn } from './chat-tab-reactions.js';
 import { Signs } from './chat-tab-owner.js';
 import { Textarea } from './ui-components.js';
+import { useSteady } from './use-steady.js';
 
 const html = htm.bind(h);
 
@@ -52,8 +53,9 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
   const list = useRef(null);
   const context = useContext(RefsContext);
   const { choices: things, late } = useFound(query?.sign === '[[' ? query.query : null, context?.find);
+  const steady = useSteady(query ? `${query.sign}${query.from} ${query.query}` : null);
   const choices = !query || readOnly ? [] : query.sign === '[[' ? things : query.sign === ':' ? emojiChoices(known.value, query.query, latelyIn().all()) : query.sign === '#' ? channelChoices([...names.all.values()], names.group, query.query)
-    : mentionChoices(people, query.query, names.lately());
+    : mentionChoices(people, query.query, names.lately(), { group: names.group, steady });
   // Else a name that is typed whole, also when another one comes first.
   const whole = (textOf) => choices.findIndex((choice) => textOf(choice).toLowerCase() === query.query.toLowerCase());
   const active = marked ?? [whole(({ text }) => text.slice(1)), whole(({ name }) => name), 0].find((at) => at >= 0);

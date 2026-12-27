@@ -37,10 +37,10 @@ export function peopleHere(members, snapshot, boxes, { channel = null, ready = f
   const here = new Set(members.map(({ id }) => id));
   const away = `Not in this ${placeOf(channel)}`;
   const others = ready ? (snapshot?.agents || []).filter((agent) => agent.agent_id && agent.title && !here.has(agent.agent_id))
-    .map((agent) => ({ id: agent.agent_id, name: agent.title, online: !!agent.online, note: (agent.groups || []).join(', '), away })) : [];
+    .map((agent) => ({ id: agent.agent_id, name: agent.title, online: !!agent.online, groups: agent.groups || [], note: (agent.groups || []).join(', '), away })) : [];
   return members.filter(({ id, name }) => name && agents.has(id)).map(({ id, name, role }) => {
     const note = mailboxText(boxes.by[id], boxes.limit);
-    return { id, name, online: !!agents.get(id).online, ...(role ? { role } : {}), ...(note ? { note } : {}) };
+    return { id, name, online: !!agents.get(id).online, groups: agents.get(id).groups || [], ...(role ? { role } : {}), ...(note ? { note } : {}) };
   }).concat(others);
 }
 

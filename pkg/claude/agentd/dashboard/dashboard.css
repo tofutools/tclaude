@@ -4964,12 +4964,8 @@ body.show-group-description .group-descr { display: inline; }
 body.wizard .force-mission-label-regular { display: none; }
 body.wizard .force-mission-label-wizard { display: inline; }
 /* The 🎯 task-force info toggle in the group action row: a small pressed
-   button; .folded warms it to a blue accent so a hidden
-   card is legible at a glance (the label already reads "show info"). Its label
+   button, which looks switched on (ui.css) while the card is hidden. Its label
    span-swaps regular → wizard the same way the mission label above does. */
-.ui-btn.force-fold-btn.folded {
-  color: #58a6ff; border-color: #1f3a5f; background: #10243d;
-}
 .force-fold-label-wizard { display: none; }
 body.wizard .force-fold-label-regular { display: none; }
 body.wizard .force-fold-label-wizard { display: inline; }
