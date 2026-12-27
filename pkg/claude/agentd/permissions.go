@@ -2136,14 +2136,13 @@ func handlePermissionsGrant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	conferee := grantConferee{agentID: target.AgentID}
-	held := false
+	var own db.PermissionOverride
 	grant := db.PermissionOverride{Effect: db.PermEffectGrant, Scope: scopeJSON}
 	var opens []conferredGrant
 	if !target.Sentinel {
 		stored, err := agentPermissionOverrides(target.Key)
 		if err == nil {
-			own := stored[body.Slug]
-			held = own.Effect == db.PermEffectGrant && own.Rule.HoldsBack(own.Scope)
+			own = stored[body.Slug]
 			grant.Rule = ruleAfter(own, scopeJSON, rule)
 			opens, err = heldBackGrants(target.Key, body.Slug, &grant)
 		}
@@ -2152,11 +2151,18 @@ func handlePermissionsGrant(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if shown := shownRightsOf(r); shown.row != nil && len(opens) > 0 && shown.opens != sayGrants(opens) {
+		refuseChanged(w)
+		return
+	}
 	refusal := checkGrantAttenuation(granter, conferee, []conferredGrant{{Slug: body.Slug, Scope: scopeJSON}})
 	if refusal == nil {
 		refusal = checkHeldBack(granter, conferee, opens)
 	}
 	if !mayHandOut(w, r, granter, PermPermissionsGrant, refusal, sayHeldBack(sayGrant(body.Slug, scope, target), opens)) {
+		return
+	}
+	if granter != "" && changedMeanwhile(w, target, body.Slug, own, &grant, opens) {
 		return
 	}
 	if selfNumberShedRefused(w, granter, target, body.Slug, scope) {
@@ -2187,7 +2193,7 @@ func handlePermissionsGrant(w http.ResponseWriter, r *http.Request) {
 		resp.Title = target.ConvTitle
 		slugs, _ := db.ListAgentPermissionsForConv(target.Key)
 		resp.Effective = slugs
-		if held && !grant.Rule.HoldsBack(grant.Scope) {
+		if own.Effect == db.PermEffectGrant && own.Rule.HoldsBack(own.Scope) && !grant.Rule.HoldsBack(grant.Scope) {
 			resp.Notes = append(resp.Notes, "Until now its own grant held it to a scope, in place of what its groups and the defaults give.")
 		}
 		if says := grantLimitNote(target, body.Slug, grant); says != "" {
@@ -2302,13 +2308,20 @@ func handlePermissionsRevoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !target.Sentinel && caller != "" {
-		opens, err := heldBackGrants(target.Key, body.Slug, nil)
+		own, err := ownRow(target, body.Slug)
+		var opens []conferredGrant
+		if err == nil {
+			opens, err = heldBackGrants(target.Key, body.Slug, nil)
+		}
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "io", err.Error())
 			return
 		}
 		if !mayHandOut(w, r, caller, PermPermissionsRevoke, checkHeldBack(caller, grantConferee{agentID: target.AgentID}, opens),
 			sayHeldBack(fmt.Sprintf("Takes away the own grant of %s from agent %s", body.Slug, sayAgent(target.AgentID, target.ConvTitle)), opens)) {
+			return
+		}
+		if changedMeanwhile(w, target, body.Slug, own, nil, opens) {
 			return
 		}
 	}

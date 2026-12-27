@@ -2,11 +2,14 @@ package agentd
 
 import (
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -364,4 +367,17 @@ func TestGrantRule_TheListOfSourcesAgreesWithTheGate(t *testing.T) {
 			}
 		}
 	})
+}
+
+// ChatOwnLimitForTest is how many channels in no group the agent may have made.
+func ChatOwnLimitForTest(conv string) (int, error) {
+	cfg, err := config.Load()
+	if err != nil {
+		return 0, err
+	}
+	n, _, err := chatOwnLimit(httptest.NewRequest(http.MethodGet, "/", nil), chatCaller{kind: chatAgentHere, Conv: conv}, nil, cfg)
+	if err != nil {
+		return 0, err
+	}
+	return *n, nil
 }

@@ -2,6 +2,7 @@ package agentd
 
 import (
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -43,66 +44,48 @@ func ruleAfter(stored db.PermissionOverride, scope string, given db.GrantRule) d
 	return ruleBeside(scope, given)
 }
 
-// A grant for this node and one for a peer hold back only their own kind, so a
-// row that is replaced by one of the other kind holds nothing any more.
-
-// holdsAt reports whether row keeps what is below it from counting, for local
-// actions or for those on a peer. scope is that of an own grant or a group's.
-func holdsAt(row *db.PermissionOverride, peer bool) bool {
-	if row == nil {
-		return false
-	}
-	if row.Effect == db.PermEffectDeny {
-		return true
-	}
-	if !row.Rule.HoldsBack(row.Scope) {
-		return false
-	}
-	scope, err := permissionScopeForEval(row.Scope)
-	return peer == (err == nil && len(scope[ScopeDimPeer]) != 0)
-}
-
-// letsThrough reports whether next, nil for none, lets something count that old
-// holds back, for local actions or for those on a peer. A next without a scope
-// gives all of it by itself for this node.
-func letsThrough(slug string, old, next *db.PermissionOverride, peer bool) bool {
-	if peer && !slices.Contains(permissionScopeDimsForSlug(slug), ScopeDimPeer) {
-		return false
-	}
-	if !holdsAt(old, peer) || holdsAt(next, peer) {
-		return false
-	}
-	return peer || next == nil || next.Scope != ""
-}
-
-// openedGrants is what src gives of slug beside an own grant, and old holds back
-// while next does not.
-func openedGrants(src permSources, slug string, old, next *db.PermissionOverride) []conferredGrant {
+// openedGrants is what counts of slug with the sources after and did not with
+// before, sudo left out, and beyond next, which is judged as the grant that it is.
+// Grants for this node and those for a peer hold back only their own kind, so
+// each kind is compared by itself.
+func openedGrants(before, after permSources, slug string, next []string) []conferredGrant {
 	var out []conferredGrant
-	add := func(src permSources) {
-		for _, grant := range standingGrantsWithout(src, slug) {
-			if !slices.Contains(out, grant) && (grant.Scope != "" || next == nil || next.Scope != "") {
+	compare := func(before, after permSources) {
+		had := standingGrants(before, slug)
+		if slices.Contains(had, conferredGrant{Slug: slug}) {
+			return
+		}
+		for _, grant := range standingGrants(after, slug) {
+			if !slices.Contains(had, grant) && !slices.Contains(next, grant.Scope) && !slices.Contains(out, grant) {
 				out = append(out, grant)
 			}
 		}
 	}
-	if letsThrough(slug, old, next, false) {
-		// An umbrella can give all of it already.
-		if local := localPermissionSources(src); !slices.Contains(standingGrants(local, slug), conferredGrant{Slug: slug}) {
-			add(local)
-		}
-	}
-	if letsThrough(slug, old, next, true) {
-		// Grants without a scope reach the peers with unrestricted trust.
-		reaches := func(raw string) (string, bool) {
-			scope, err := permissionScopeForEval(raw)
-			return raw, err == nil && (len(scope) == 0 || len(scope[ScopeDimPeer]) != 0)
-		}
-		remote := src
-		remote.group, remote.groupAdds = scopesWhere(src.group, reaches), scopesWhere(src.groupAdds, reaches)
-		add(remote)
+	compare(localPermissionSources(before), localPermissionSources(after))
+	if slices.Contains(permissionScopeDimsForSlug(slug), ScopeDimPeer) {
+		compare(peerPermissionSources(before), peerPermissionSources(after))
 	}
 	return out
+}
+
+// peerPermissionSources is what of src can count on some peer: the grants for
+// peers, and those without a scope, which reach the peers with unrestricted trust.
+// An own one without a scope holds nothing back there that it does not give.
+func peerPermissionSources(src permSources) permSources {
+	forPeers := func(raw string) bool {
+		scope, err := permissionScopeForEval(raw)
+		return err == nil && len(scope[ScopeDimPeer]) != 0
+	}
+	own := map[string]overridePermSource{}
+	for slug, override := range src.override {
+		if override.Effect == db.PermEffectDeny || forPeers(override.ScopeJSON) {
+			own[slug] = override
+		}
+	}
+	reaches := func(raw string) (string, bool) { return raw, raw == "" || forPeers(raw) }
+	src.override = own
+	src.group, src.groupAdds = scopesWhere(src.group, reaches), scopesWhere(src.groupAdds, reaches)
+	return src
 }
 
 // heldBackGrants is what convID gets of slug when its own grant is replaced by
@@ -118,36 +101,37 @@ func heldBackGrants(convID, slug string, next *db.PermissionOverride) ([]conferr
 	if !ok || own.Effect == db.PermEffectDeny && next == nil {
 		return nil, nil
 	}
-	if !letsThrough(slug, &own, next, false) && !letsThrough(slug, &own, next, true) {
-		return nil, nil
-	}
-	src, err := loadPermSourcesWithReadPolicy(convID, true)
+	before, err := loadPermSourcesWithReadPolicy(convID, true)
 	if err != nil {
 		return nil, err
 	}
-	return openedGrants(src, slug, &own, next), nil
+	after := before
+	after.override = maps.Clone(before.override)
+	delete(after.override, slug)
+	var given []string
+	if next != nil {
+		after.override[slug] = overridePermSource{Effect: next.Effect, ScopeJSON: next.Scope, Rule: next.Rule}
+		given = []string{next.Scope}
+	}
+	return openedGrants(before, after, slug, given), nil
 }
 
 // groupHeldBackGrants is heldBackGrants for the grants of a group: what each
 // member gets of the defaults, or of an umbrella that the group has, when rows
 // become next.
 func groupHeldBackGrants(rows []db.AgentGroupPermission, next []db.PermissionGrant) []conferredGrant {
-	after := map[string]*db.PermissionOverride{}
-	src := permSources{resolvable: true}
+	before, after := permSources{resolvable: true}, permSources{resolvable: true}
+	given := map[string][]string{}
+	for _, row := range rows {
+		before.addGroupGrant(row.Slug, row.ScopeJSON, row.Rule)
+	}
 	for _, grant := range next {
-		row := grant.Override()
-		after[grant.Slug] = &row
-		src.addGroupGrant(grant.Slug, grant.Scope, grant.Rule)
+		after.addGroupGrant(grant.Slug, grant.Scope, grant.Rule)
+		given[grant.Slug] = append(given[grant.Slug], grant.Scope)
 	}
 	var out []conferredGrant
-	all := func(raw string) (string, bool) { return raw, true }
 	for _, row := range rows {
-		without := src
-		without.group, without.groupAdds = scopesWhere(src.group, all), scopesWhere(src.groupAdds, all)
-		delete(without.group, row.Slug)
-		delete(without.groupAdds, row.Slug)
-		old := db.PermissionOverride{Effect: db.PermEffectGrant, Scope: row.ScopeJSON, Rule: row.Rule}
-		out = append(out, openedGrants(without, row.Slug, &old, after[row.Slug])...)
+		out = append(out, openedGrants(before, after, row.Slug, given[row.Slug])...)
 	}
 	return out
 }
@@ -166,18 +150,6 @@ func sayHeldBack(says string, opens []conferredGrant) string {
 		return says
 	}
 	return says + "\nIt gets with that what its grant holds back now:\n" + sayGrants(opens)
-}
-
-// standingGrantsWithout is what src gives of slug without the agent's own grant.
-func standingGrantsWithout(src permSources, slug string) []conferredGrant {
-	overrides := make(map[string]overridePermSource, len(src.override))
-	for key, override := range src.override {
-		if key != slug {
-			overrides[key] = override
-		}
-	}
-	src.override = overrides
-	return standingGrants(src, slug)
 }
 
 // standingGrants is what src gives of slug, sudo left out.

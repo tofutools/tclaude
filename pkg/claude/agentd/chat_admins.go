@@ -488,12 +488,6 @@ func chatOwnLimit(r *http.Request, by chatCaller, g *db.AgentGroup, cfg *config.
 	if g != nil {
 		slug, here = PermChatChannelsCreate, ActionContext{Group: g.Name, structuralGroup: g.Name}
 	}
-	unlimited := func() (*int, bool, error) {
-		if g == nil {
-			return new(cfg.ChatMaxChannelsPerAgent()), true, nil
-		}
-		return nil, true, nil
-	}
 	// number is the scope's, 0 for none; fits is whether it covers the group.
 	number := func(scope PermissionScope) (n int, fits bool) {
 		if numbers := scope[ScopeDimMax]; len(numbers) > 0 {
@@ -503,27 +497,38 @@ func chatOwnLimit(r *http.Request, by chatCaller, g *db.AgentGroup, cfg *config.
 		delete(scope, ScopeDimMax)
 		return n, permissionScopeSatisfied(by.Conv, scope, here)
 	}
-	most := 0
+	most, fitted := 0, false
 	for _, tier := range resolvePermissionVerdictForRequest(r, by.Conv, slug).tiers() {
 		if tier.Resolution != permAllow {
 			continue
 		}
-		if len(tier.ScopeJSON) == 0 {
-			return unlimited()
+		if len(tier.ScopeJSON) == 0 && g != nil {
+			return nil, true, nil
 		}
+		mine, bare := 0, len(tier.ScopeJSON) == 0
 		for _, raw := range tier.ScopeJSON {
 			scope, err := permissionScopeForEval(raw)
 			if err != nil {
 				continue // it is no grant
 			}
-			if n, fits := number(scope); fits && n == 0 {
-				return unlimited()
-			} else if fits {
-				most = max(most, n)
+			n, fits := number(scope)
+			switch {
+			case fits && n == 0 && g != nil:
+				return nil, true, nil
+			case fits && n == 0:
+				bare = true
+			case fits:
+				mine = max(mine, n)
 			}
 		}
+		if bare && (mine == 0 || !tier.Adds) {
+			mine = cfg.ChatMaxChannelsPerAgent()
+		} else if bare {
+			mine = max(mine, cfg.ChatMaxChannelsPerAgent())
+		}
+		most, fitted = max(most, mine), fitted || bare || mine > 0
 	}
-	if most > 0 {
+	if fitted {
 		return &most, true, nil
 	}
 	if g == nil {

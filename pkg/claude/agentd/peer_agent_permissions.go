@@ -151,7 +151,12 @@ func peerAgentPermissionsFailure(peer, conv string, overrides map[string]string,
 			}
 			rule := ruleAfter(stored, desired, given)
 			next := db.PermissionOverride{Effect: db.PermEffectGrant, Scope: desired, Rule: rule}
-			if held && (letsThrough(slug, &stored, &next, false) || letsThrough(slug, &stored, &next, true)) {
+			opens, err := heldBackGrants(conv, slug, &next)
+			if err != nil {
+				return http.StatusServiceUnavailable, "read the agent's permissions"
+			}
+			frees := held && !rule.HoldsBack(desired) && (stored.Effect == db.PermEffectDeny || stored.Rule.HoldsBack(stored.Scope))
+			if desired != "" && frees || len(opens) > 0 {
 				if err := peerCeilingCovers(peer, slug, nil); err != nil {
 					return http.StatusForbidden, "this grant of " + slug + " restores what the agent inherits: " + err.Error()
 				}

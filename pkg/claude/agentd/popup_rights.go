@@ -358,7 +358,7 @@ type shownRights struct {
 	target string                 // who, by resolvedTarget.identity; "" when the name stood for nobody
 	row    *db.PermissionOverride // what the agent had of its own when the operator was asked about a grant or a revoke
 	limits map[string]string      // what a group's grants were limited to
-	opens  string                 // what a group's grants held back, as sayGrants has it
+	opens  string                 // what comes to count with it, as sayGrants has it
 	birth  string                 // what new agents, or a new member, get, as sayBirth and sayJoin have it
 }
 
@@ -382,7 +382,30 @@ func approvedOtherRow(w http.ResponseWriter, r *http.Request, target *resolvedTa
 	if err == nil && *shown == own {
 		return false
 	}
+	refuseChanged(w)
+	return true
+}
+
+func refuseChanged(w http.ResponseWriter) {
 	writeError(w, http.StatusConflict, "changed", "what the agent has was changed after this was approved; nothing was changed now, ask again")
+}
+
+// changedMeanwhile refuses to put next in place of own, or for nil to take own
+// away, when the wait for the operator's answer was long enough for something to
+// change: the agent's own entry, or what comes to count by it.
+func changedMeanwhile(w http.ResponseWriter, target *resolvedTarget, slug string, own db.PermissionOverride, next *db.PermissionOverride, opens []conferredGrant) bool {
+	if target.Sentinel {
+		return false
+	}
+	now, err := ownRow(target, slug)
+	var opensNow []conferredGrant
+	if err == nil {
+		opensNow, err = heldBackGrants(target.Key, slug, next)
+	}
+	if err == nil && now == own && (len(opensNow) == 0 || sayGrants(opensNow) == sayGrants(opens)) {
+		return false
+	}
+	refuseChanged(w)
 	return true
 }
 
@@ -436,6 +459,7 @@ func (s *rightsSummary) grantRule(body *permissionsMutateReq) error {
 		return errUnclearRequest{"what the agent has cannot be read"}
 	}
 	if len(opens) > 0 {
+		s.shown.opens = sayGrants(opens)
 		s.add("With it the agent gets what its own entry holds back now:")
 		for _, line := range strings.Split(sayGrants(opens), "\n") {
 			s.add("%s", line)

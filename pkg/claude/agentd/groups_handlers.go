@@ -1046,6 +1046,16 @@ func (u *groupUpdate) normalize(w http.ResponseWriter) bool {
 			sayHeldBack("For every member of the group "+u.g.Name+", now and later:\n"+sayGrants(added), opens)) {
 			return false
 		}
+		if u.caller != "" {
+			// The operator's answer can have taken a while.
+			now, err := db.ListAgentGroupPermissionRows(u.g.ID)
+			if err != nil || !slices.EqualFunc(now, rows, func(a, b db.AgentGroupPermission) bool {
+				return a.Slug == b.Slug && a.ScopeJSON == b.ScopeJSON && a.Rule == b.Rule
+			}) {
+				writeError(w, http.StatusConflict, "changed", "what the group gives was changed after this was approved; nothing was changed now, ask again")
+				return false
+			}
+		}
 		// A peer's caller reads as the human here, whom attenuation leaves
 		// unconstrained: hold its rows to the peer ceiling instead.
 		if peer != nil {

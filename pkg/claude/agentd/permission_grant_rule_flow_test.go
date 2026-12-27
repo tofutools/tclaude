@@ -364,10 +364,12 @@ func TestGrantRule_ReapplyLetsThrough(t *testing.T) {
 // A grant for this node and one for a peer hold back only their own kind: to put one in place of
 // the other lets through what the first held back, whatever its rule says.
 func TestGrantRule_TheOtherKindHoldsNothing(t *testing.T) {
-	const slug, peer = agentd.PermGroupsMembersSpawn, `{"peer":["inst_p"]}`
-	peerScope := map[string]any{"peer": []string{"inst_p"}}
-	groupScope := map[string]any{"group": []string{"alpha"}}
+	const slug = agentd.PermGroupsMembersSpawn
 	h := newHandOut(t, agentd.PermPermissionsGrant, agentd.PermPermissionsRevoke, agentd.PermGroupsSettingsMemberPermissions)
+	id := linkedMachine(t, "p", "p")
+	peer := `{"peer":["` + id + `"]}`
+	peerScope := map[string]any{"peer": []string{id}}
+	groupScope := map[string]any{"group": []string{"alpha"}}
 	own := func(conv string, row db.PermissionOverride) {
 		t.Helper()
 		require.NoError(t, db.SetAgentPermission(conv, slug, row, "test"))
@@ -473,4 +475,48 @@ func TestGrantRule_ANumberThatLimitsNothingSaysSo(t *testing.T) {
 			assert.Contains(t, rec.Body.String(), " to 3: --instead")
 		})
 	}
+}
+
+// In place of a deny, a grant that holds back still lets an umbrella without a limit count. And
+// what the agent has either way is nobody's gift.
+func TestGrantRule_WhatCountsAfterIsCompared(t *testing.T) {
+	h := newHandOut(t, agentd.PermPermissionsGrant, agentd.PermPermissionsRevoke)
+	const slug = agentd.PermGroupsMembersRename
+	groupGives(t, "rich", db.PermissionGrant{Slug: agentd.PermGroupsAdmin})
+	h.f.HaveMember("rich", handWorker)
+	alpha := db.PermissionOverride{Effect: db.PermEffectGrant, Scope: ruleAlpha, Rule: db.GrantInstead}
+	require.NoError(t, db.SetAgentPermission(handLead, slug, alpha, "test"))
+	require.NoError(t, db.SetAgentPermission(handWorker, slug, db.Deny(), "test"))
+	rec := h.call(handLead, http.MethodPost, "/v1/permissions/grant", map[string]any{
+		"target": handWorker, "slug": slug, "scope": map[string]any{"group": []string{"alpha"}}, "rule": "instead"})
+	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	assert.Equal(t, db.Deny(), ownRowOf(t, handWorker, slug))
+
+	groupGives(t, "rich", db.PermissionGrant{Slug: ruleSlug, Scope: ruleAlpha, Rule: db.GrantAdds})
+	require.NoError(t, db.SetAgentPermission(handWorker, ruleSlug, scopedGrant(""), "test"))
+	rec = h.call(handLead, http.MethodPost, "/v1/permissions/revoke", map[string]any{"target": handWorker, "slug": ruleSlug})
+	assert.Equal(t, http.StatusOK, rec.Code, "its group gives the same: %s", rec.Body.String())
+}
+
+// A number for channels in no group counts beside a grant without one, which has the config's.
+func TestGrantRule_AHigherNumberCountsForUngroupedChannels(t *testing.T) {
+	h := newHandOut(t)
+	const slug = agentd.PermChatChannelsCreateUngrouped
+	limit := func() int {
+		t.Helper()
+		n, err := agentd.ChatOwnLimitForTest(handWorker)
+		require.NoError(t, err)
+		return n
+	}
+	groupGives(t, "alpha", db.PermissionGrant{Slug: slug})
+	assert.Equal(t, 5, limit())
+	for rule, want := range map[db.GrantRule]int{db.GrantAdds: 10, db.GrantInstead: 10} {
+		require.NoError(t, db.SetAgentPermission(handWorker, slug, db.PermissionOverride{Effect: db.PermEffectGrant, Scope: `{"max":["10"]}`, Rule: rule}, "test"))
+		assert.Equal(t, want, limit(), rule)
+	}
+	for rule, want := range map[db.GrantRule]int{db.GrantAdds: 5, db.GrantInstead: 3} {
+		require.NoError(t, db.SetAgentPermission(handWorker, slug, db.PermissionOverride{Effect: db.PermEffectGrant, Scope: `{"max":["3"]}`, Rule: rule}, "test"))
+		assert.Equal(t, want, limit(), rule)
+	}
+	_ = h
 }
