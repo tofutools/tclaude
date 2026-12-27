@@ -993,6 +993,7 @@ test('applying a restricted profile to an unrestricted peer says what stops', as
   await s.click(s.q('#fleet-profiles [data-profile="test-rig"] [data-fa="apply-profile"]'));
   assert.equal(s.q('#fleet-apply-modal .fa-stops'), null, 'forge is restricted already');
   await comboPick(s.harness, s.q('#fleet-apply-peer'), 'inst_lab');
+  for (let i = 0; i < 200 && !s.q('#fleet-apply-modal .fa-stops'); i++) await s.harness.act(() => new Promise((go) => { setTimeout(go, 5); }));
   assert.match(words(s.q('#fleet-apply-modal .fa-stops')), /stops what lab set up here: 1 schedule\..*nightly/);
   await s.click(s.q('#fleet-apply-submit'));
   assert.match(words(s.q('#fleet-apply-modal')), /lab is now restricted.*Paused: what lab set up here.*nightly/);
