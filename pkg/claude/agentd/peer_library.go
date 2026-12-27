@@ -335,7 +335,7 @@ var peerTemplateAgentFields = map[string]string{
 }
 
 var peerTemplateAgentFreeFields = map[string]bool{
-	"name": true, "descr": true, "wave": true, "effective_is_owner": true,
+	"name": true, "descr": true, "wave": true, "effective_is_owner": true, "effective_permission_overrides": true,
 	// Judged on their own below.
 	"permissions": true, "profile_inline": true,
 }

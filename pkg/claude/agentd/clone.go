@@ -1841,6 +1841,9 @@ func runCloneOrchestration(w http.ResponseWriter, r *http.Request, target, calle
 	if !co.collectGroups(w) {
 		return
 	}
+	if !co.checkRights(w) {
+		return
+	}
 	if !co.checkPolicy(w) {
 		return
 	}
@@ -2078,6 +2081,50 @@ func (co *cloneOrchestration) collectGroups(w http.ResponseWriter) bool {
 	return true
 }
 
+// checkRights reads the source's permissions, and has an agent give a clone of another agent
+// only what it has itself, or ask. A clone of itself has what it has; the group that such a
+// clone joins on top gives it more only by the same rule.
+func (co *cloneOrchestration) checkRights(w http.ResponseWriter) bool {
+	caller := co.caller
+	if isHumanCloneCaller(caller) {
+		caller = ""
+	}
+	var owns []*db.AgentGroup
+	if co.copyOwnership {
+		for _, id := range co.oldOwnedIDs {
+			g, err := db.GetAgentGroupByID(id)
+			if err != nil {
+				writeError(w, http.StatusInternalServerError, "io", "snapshot owned group: "+err.Error())
+				return false
+			}
+			if g != nil {
+				owns = append(owns, g)
+			}
+		}
+	}
+	// Copy the full permission posture — grant AND deny overrides, WITH
+	// their scopes — so the clone inherits the source's lockdown, not just
+	// its grants. Dropping the scope here would let any agent holding the
+	// default-granted self.clone mint an unscoped copy of a grant an
+	// operator deliberately narrowed.
+	rights, err := cloneOf(co.target, owns)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "io",
+			"snapshot perms: "+err.Error())
+		return false
+	}
+	co.oldPerms = rights.perms
+	if caller == "" {
+		return true
+	}
+	if targetIsCaller(caller, &resolvedTarget{Key: co.target, AgentID: peerAgentID(co.target)}) {
+		return co.extraGroup == nil || mayJoin(w, co.r, caller, co.target, co.extraGroup)
+	}
+	refusal := rights.check(caller)
+	return refusal == nil || askToHandOut(w, co.r, caller, PermPermissionsGrant,
+		&spawnFailure{http.StatusForbidden, "scope_not_attenuated", refusal.Error()}, rights.String())
+}
+
 // checkPolicy builds the destination policy groups, refuses an authorization
 // footprint that changed since the caller was authorized, and applies the
 // harness policy, the usage block and a non-human caller's gates.
@@ -2177,23 +2224,9 @@ func (co *cloneOrchestration) checkPolicy(w http.ResponseWriter) bool {
 	return true
 }
 
-// planIdentity reads what the clone inherits: the source's permission rows,
-// a unique title, the handoff group, the launch settings and the groups that
+// planIdentity reads what else the clone inherits: a unique title, the handoff group, the launch settings and the groups that
 // manage the launch.
 func (co *cloneOrchestration) planIdentity(w http.ResponseWriter) bool {
-	var err error
-	// Copy the full permission posture — grant AND deny overrides, WITH
-	// their scopes — so the clone inherits the source's lockdown, not just
-	// its grants. Dropping the scope here would let any agent holding the
-	// default-granted self.clone mint an unscoped copy of a grant an
-	// operator deliberately narrowed.
-	co.oldPerms, err = db.ListAgentPermissionOverrideRowsForConv(co.target)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "io",
-			"snapshot perms: "+err.Error())
-		return false
-	}
-
 	// Resolve the original's display title so the clone's title can be
 	// derived as `<base>-c-<N>`. Best-effort — an empty originalTitle
 	// just means uniqueCloneTitle falls back to a bare `c-<N>`.

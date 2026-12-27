@@ -30,7 +30,7 @@ type cloneParams struct {
 	File          string `long:"file" short:"f" optional:"true" help:"Read the follow-up from this file instead of the positional argument ('-' reads stdin). Sidesteps shell quoting — best for long, multi-line, or backtick-containing follow-ups. Mutually exclusive with the positional argument."`
 	Target        string `long:"target" optional:"true" help:"Clone ANOTHER agent instead of self. Selector: title, full conv-id, or 8+-char prefix."`
 	NoCopyConv    bool   `long:"no-copy-conv" help:"Spawn the clone with a fresh context (default: copy the original's jsonl so the clone starts with the same conversation history)."`
-	AskHuman      string `long:"ask-human" optional:"true" help:"On permission denial, ask the human via popup with this timeout (e.g. '30s'). Capped at 300s. Timeout = deny. Self-target only."`
+	AskHuman      string `long:"ask-human" optional:"true" help:"When the clone gets more than you may give yourself, or on permission denial, ask the human via popup with this timeout (e.g. '30s'). Capped at 300s. Timeout = deny."`
 	Cwd           string `long:"cwd" short:"C" optional:"true" help:"Spawn the clone in this directory (e.g. a git worktree) instead of the original's cwd. An agent caller must be able to write there."`
 	Group         string `long:"group" optional:"true" help:"Also add the clone to this group, on top of the groups it inherits. Requires the groups.members.add permission for that group."`
 	CopyOwnership bool   `long:"copy-ownership" help:"Also make the clone an owner of every group the original owns (default: off — the clone gets the original's memberships, roles and permissions, but no group ownership)."`
@@ -95,10 +95,6 @@ func runClone(p *cloneParams, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "brief), but NUL / escape / other control characters are not. A solo agent")
 		fmt.Fprintln(stderr, "(in no group) keeps a stricter 4096-char, single-line limit — the daemon")
 		fmt.Fprintln(stderr, "enforces that once it knows the agent's group membership.")
-		return rcInvalidArg
-	}
-	if target != "" && p.AskHuman != "" {
-		fmt.Fprintln(stderr, "Error: --ask-human is only supported when targeting self; cross-agent calls require an explicit slug grant or group ownership.")
 		return rcInvalidArg
 	}
 	if rc := RequireDaemonOrExit(stderr); rc != rcOK {

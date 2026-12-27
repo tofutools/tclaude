@@ -513,7 +513,9 @@ func normalizeBlueprintGrants(in []db.PermissionGrant) ([]db.PermissionGrant, *s
 // wave runner is far too late to refuse.
 //
 // access is what deployAccess found. An agent that is missing in it is refused by its wave.
-func checkTemplateDeployAttenuation(agents []db.GroupTemplateAgent, access map[string]db.WaveAccess, callerConvID string) error {
+// The owners of the roster own the group that the deploy makes; agents added to a group that is
+// there (reinforce) do not come to own it.
+func checkTemplateDeployAttenuation(agents []db.GroupTemplateAgent, access map[string]db.WaveAccess, callerConvID string, r *http.Request, group, ownerScopes string, reinforce bool) error {
 	if callerConvID == "" {
 		return nil
 	}
@@ -527,6 +529,11 @@ func checkTemplateDeployAttenuation(agents []db.GroupTemplateAgent, access map[s
 		}
 		if err := checkGrantAttenuation(callerConvID, grantConferee{descendantByConstruction: true}, grants); err != nil {
 			return fmt.Errorf("template agent %q: %w", a.Name, err)
+		}
+		if access[a.Name].Owner && !reinforce {
+			if err := checkNewGroupOwners(r, callerConvID, group, ownerScopes); err != nil {
+				return fmt.Errorf("template agent %q: %w", a.Name, err)
+			}
 		}
 	}
 	return nil

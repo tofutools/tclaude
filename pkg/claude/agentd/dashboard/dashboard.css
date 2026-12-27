@@ -9062,7 +9062,9 @@ body.wizard .directory-picker-action-modal .modal-buttons { border-top-color: rg
   border-radius: 4px; padding: 7px 10px; display: flex;
   flex-direction: column; gap: 3px; min-height: 24px;
 }
-.template-preview .tp-row { display: flex; gap: 8px; align-items: baseline; }
+.template-preview .tp-row { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: baseline; }
+.template-preview .tp-rights { flex-basis: 100%; padding-left: 12px; overflow-wrap: anywhere; }
+.template-preview .tp-denied { color: var(--ui-muted-text); }
 .template-preview .tp-name { color: #c9d1d9; font-weight: 600; }
 .template-preview .tp-meta { color: var(--ui-muted-text); }
 .template-preview .tp-owner { color: #d29922; }

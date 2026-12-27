@@ -375,7 +375,8 @@ func handleGroupOwnersRemove(w http.ResponseWriter, r *http.Request, g *db.Agent
 }
 
 func handleGroupMembersAdd(w http.ResponseWriter, r *http.Request, g *db.AgentGroup) {
-	if _, ok := requireGroupPermission(w, r, PermGroupsMembersAdd, g); !ok {
+	caller, ok := requireGroupPermission(w, r, PermGroupsMembersAdd, g)
+	if !ok {
 		return
 	}
 	if !requireGroupActive(w, g) {
@@ -384,7 +385,7 @@ func handleGroupMembersAdd(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 	if !routeMembershipMutationAllowed(w, g) {
 		return
 	}
-	convID, fail := addGroupMember(r, g)
+	convID, fail := addGroupMember(r, g, func(convID string) bool { return mayJoin(w, r, caller, convID, g) })
 	if fail != nil {
 		writeSpawnFailure(w, fail)
 		return
@@ -476,7 +477,8 @@ func handleGroupMembersMove(w http.ResponseWriter, r *http.Request, g *db.AgentG
 		writeError(w, http.StatusBadRequest, "invalid_arg", "source and target group are the same")
 		return
 	}
-	if _, ok := requireGroupPermission(w, r, PermGroupsMembersAdd, target); !ok {
+	caller, ok := requireGroupPermission(w, r, PermGroupsMembersAdd, target)
+	if !ok {
 		return
 	}
 	if !requireGroupActive(w, target) || !routeMembershipMutationAllowed(w, target) {
@@ -488,6 +490,9 @@ func handleGroupMembersMove(w http.ResponseWriter, r *http.Request, g *db.AgentG
 		return
 	}
 	if approvedOtherTarget(w, r, &resolvedTarget{Key: res.ConvID, AgentID: res.AgentID}) {
+		return
+	}
+	if !mayJoin(w, r, caller, res.ConvID, target) {
 		return
 	}
 	moved, err := db.MoveAgentGroupMember(res.ConvID, g.ID, target.ID, db.MoveOptions{

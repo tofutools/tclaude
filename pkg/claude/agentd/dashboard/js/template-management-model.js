@@ -176,6 +176,22 @@ export function effectiveTemplateOwner(agent, profiles) {
   return owner || !!agent.is_owner;
 }
 
+// What a deploy gives one agent: the daemon says it for the agent as the template has it
+// (effective_permission_overrides); adopted is the profile that it takes by default, if any.
+export function templateAgentRights(agent, adopted = null, roles = []) {
+  const all = {};
+  for (const ref of adopted ? (adopted.role_refs?.length ? adopted.role_refs : [adopted.role_ref]) : []) {
+    for (const grant of roles.find((role) => role.name === ref)?.permissions || [])
+      all[grant.slug || grant] = grant.scope ? { effect: 'grant', scope: grant.scope } : 'grant';
+  }
+  Object.assign(all, adopted?.permission_overrides, agent.effective_permission_overrides);
+  return Object.keys(all).sort().map((slug) => {
+    const { effect, scope } = typeof all[slug] === 'string' ? { effect: all[slug] } : all[slug];
+    const limit = Object.entries(scope || {}).map(([dim, values]) => `${dim}: ${[].concat(values).join(', ')}`).join('; ');
+    return { slug, denied: effect !== 'grant', limit };
+  });
+}
+
 export function moveItem(items, index, direction) {
   const next = [...items];
   const target = index + direction;

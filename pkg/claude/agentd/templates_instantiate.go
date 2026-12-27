@@ -97,28 +97,39 @@ type permOverride struct {
 	Override db.PermissionOverride
 }
 
-// effectiveTemplateAgentOwner computes the owner bit a deploy of this agent
-// would grant — resolveTemplateAgentAccess's owner tiers (referenced profile's
-// default → profile_inline tri-state → legacy flag raise), for DISPLAY
-// (templateToJSON's effective_is_owner). lookupProfile resolves a registry
-// profile by name; a nil result (dangling/unreadable ref) leaves that tier
-// silent instead of failing, because a GET must render the template either way
-// (the deploy path keeps its strict failure). Callers rendering many agents
-// feed a batch map, not a per-call DB read.
-func effectiveTemplateAgentOwner(a db.GroupTemplateAgent, lookupProfile func(string) *db.SpawnProfile) bool {
-	owner := false
+// shownTemplateAgentAccess is what a deploy of this agent would give it right now, for
+// DISPLAY (templateToJSON's effective_is_owner and effective_permission_overrides): the tiers
+// of resolveTemplateAgentAccess. lookupProfile and lookupRole find a registry entry by name; a
+// nil result (dangling/unreadable ref) leaves that tier silent instead of failing, because a
+// GET must render the template either way (the deploy path keeps its strict failure). Callers
+// rendering many agents feed a batch map, not a per-call DB read.
+func shownTemplateAgentAccess(a db.GroupTemplateAgent, lookupProfile func(string) *db.SpawnProfile, lookupRole func(string) *db.Role) (bool, map[string]db.PermissionOverride) {
+	var prof *db.SpawnProfile
 	if ref := strings.TrimSpace(a.SpawnProfile); ref != "" {
-		if prof := lookupProfile(ref); prof != nil && prof.IsOwner != nil {
-			owner = *prof.IsOwner
+		prof = lookupProfile(ref)
+	}
+	refs := []string{a.RoleRef}
+	if strings.TrimSpace(a.RoleRef) == "" && prof != nil {
+		if refs = prof.RoleRefs; len(refs) == 0 {
+			refs = []string{prof.RoleRef}
 		}
 	}
-	if p := a.ProfileInline; p != nil && p.IsOwner != nil {
-		owner = *p.IsOwner
+	var roles []*db.Role
+	for _, ref := range cleanRoleRefs(refs) {
+		if role := lookupRole(ref); role != nil {
+			roles = append(roles, role)
+		}
 	}
-	if a.IsOwner {
-		owner = true
+	owner, given, fail := composeTemplateAgentAccess(a, roles, prof)
+	if fail != nil {
+		// Roles that contradict each other: the deploy says so.
+		owner, given, _ = composeTemplateAgentAccess(a, nil, prof)
 	}
-	return owner
+	overrides := make(map[string]db.PermissionOverride, len(given))
+	for _, ov := range given {
+		overrides[ov.Slug] = ov.Override
+	}
+	return owner, overrides
 }
 
 // resolveTemplateAgentAccess computes the effective birth-time access controls
@@ -198,6 +209,32 @@ func resolveTemplateAgentRoles(a db.GroupTemplateAgent) ([]*db.Role, *spawnFailu
 // Roles contribute grants only, never denies or ownership. Launch profiles stay
 // independent, so a role cannot silently change how the agent is launched.
 func resolveTemplateAgentAccess(a db.GroupTemplateAgent, roles []*db.Role) (bool, []permOverride, *spawnFailure) {
+	// The agent's referenced spawn profile.
+	var prof *db.SpawnProfile
+	if ref := strings.TrimSpace(a.SpawnProfile); ref != "" || a.SpawnProfileID > 0 {
+		var err error
+		if a.SpawnProfileID > 0 {
+			prof, err = db.GetSpawnProfileByID(a.SpawnProfileID)
+		} else {
+			prof, err = db.ResolveSpawnProfile(ref)
+		}
+		if err != nil {
+			return false, nil, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+		}
+		if prof == nil {
+			return false, nil, &spawnFailure{http.StatusBadRequest, "invalid_profile",
+				fmt.Sprintf("references spawn profile %q which no longer exists", ref)}
+		}
+		if fail := disabledProfileFailure(prof); fail != nil {
+			return false, nil, fail
+		}
+	}
+	return composeTemplateAgentAccess(a, roles, prof)
+}
+
+// composeTemplateAgentAccess is resolveTemplateAgentAccess with the agent's spawn profile
+// read, nil for none.
+func composeTemplateAgentAccess(a db.GroupTemplateAgent, roles []*db.Role, prof *db.SpawnProfile) (bool, []permOverride, *spawnFailure) {
 	order := []string{}
 	eff := map[string]db.PermissionOverride{}
 	set := func(slug string, override db.PermissionOverride) {
@@ -232,24 +269,7 @@ func resolveTemplateAgentAccess(a db.GroupTemplateAgent, roles []*db.Role) (bool
 	// Tier 2: the agent's referenced spawn profile — its owner default + its
 	// grant/deny overrides. Profile slugs are applied in sorted order so a
 	// deploy's per-agent grant report is deterministic (the map itself is not).
-	if ref := strings.TrimSpace(a.SpawnProfile); ref != "" || a.SpawnProfileID > 0 {
-		var prof *db.SpawnProfile
-		var err error
-		if a.SpawnProfileID > 0 {
-			prof, err = db.GetSpawnProfileByID(a.SpawnProfileID)
-		} else {
-			prof, err = db.ResolveSpawnProfile(ref)
-		}
-		if err != nil {
-			return false, nil, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
-		}
-		if prof == nil {
-			return false, nil, &spawnFailure{http.StatusBadRequest, "invalid_profile",
-				fmt.Sprintf("references spawn profile %q which no longer exists", ref)}
-		}
-		if fail := disabledProfileFailure(prof); fail != nil {
-			return false, nil, fail
-		}
+	if prof != nil {
 		if prof.IsOwner != nil {
 			owner = *prof.IsOwner
 		}
@@ -821,7 +841,7 @@ func runInstantiation(w http.ResponseWriter, spec instantiateSpec) {
 		writeSpawnFailure(w, &spawnFailure{http.StatusForbidden, "scope_not_attenuated", err.Error()})
 		return
 	}
-	if err := checkTemplateDeployAttenuation(roster, access, spec.caller); err != nil {
+	if err := checkTemplateDeployAttenuation(roster, access, spec.caller, spec.request, spec.groupName, tmpl.OwnerScopesJSON, reinforce); err != nil {
 		refusal := &spawnFailure{http.StatusForbidden, "scope_not_attenuated", err.Error()}
 		approved := false
 		if spec.request == nil {

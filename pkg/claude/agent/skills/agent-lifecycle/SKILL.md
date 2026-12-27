@@ -455,8 +455,12 @@ Notes vs. self variants:
 - For the mutating verbs (`compact`, `reincarnate`, `clone`) the target
   must have an alive tmux session — if it's offline,
   `tclaude agent groups resume` it first.
-- `--ask-human` is **not** honored on cross-agent calls; the manager
-  pattern is opt-in via explicit grants, not a popup escape hatch.
+- `--ask-human` is **not** honored on cross-agent calls, but for `clone`; the
+  manager pattern is opt-in via explicit grants, not a popup escape hatch.
+- A clone has the permissions of the agent it is made of, and its ownerships with
+  `--copy-ownership`. You can give only what you have yourself: for more, `clone --target`
+  takes `--ask-human 60s`, and the popup lists it. A clone of yourself is not affected, unless
+  `--group` puts it into a group that gives more than you have.
 - When deliberately using `reincarnate`, the disk-handoff convention (persist
   task state before reincarnating) applies to the TARGET, not you. This mechanic
   is not a reason to reincarnate a Codex worker for context pressure. Best

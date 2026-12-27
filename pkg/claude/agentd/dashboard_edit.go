@@ -1924,7 +1924,7 @@ func dashboardAddMember(w http.ResponseWriter, r *http.Request, g *db.AgentGroup
 	if !routeMembershipMutationAllowed(w, g) {
 		return
 	}
-	convID, fail := addGroupMember(r, g)
+	convID, fail := addGroupMember(r, g, nil)
 	if fail != nil {
 		http.Error(w, fail.Msg, fail.Status)
 		return

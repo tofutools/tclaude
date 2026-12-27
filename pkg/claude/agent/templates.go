@@ -103,6 +103,25 @@ type templateAgentJSON struct {
 	// daemon (field absent) reads as nil and display falls back to the legacy
 	// flag.
 	EffectiveIsOwner *bool `json:"effective_is_owner,omitempty"`
+
+	// EffectivePermissionOverrides is the same for the agent's permissions, from its role,
+	// profile and own list. Empty with an older daemon.
+	EffectivePermissionOverrides map[string]db.PermissionOverride `json:"effective_permission_overrides,omitempty"`
+}
+
+// rights lists what a deploy gives the agent beyond its launch: a grant with its limit, and
+// what it is denied.
+func (a templateAgentJSON) rights() []string {
+	var out []string
+	for _, slug := range db.SortedOverrideSlugs(a.EffectivePermissionOverrides) {
+		ov := a.EffectivePermissionOverrides[slug]
+		if ov.Effect == db.PermEffectGrant {
+			out = append(out, (db.PermissionGrant{Slug: slug, Scope: ov.Scope}).Display())
+		} else {
+			out = append(out, "not "+slug)
+		}
+	}
+	return out
 }
 
 // effectiveOwner is the agent's owner bit for display: the daemon's derived
@@ -384,7 +403,9 @@ func renderTemplateHuman(stdout io.Writer, t templateJSON) {
 		if a.RoleRef != "" {
 			tags = append(tags, "role_ref="+a.RoleRef)
 		}
-		if len(a.Permissions) > 0 {
+		if rights := a.rights(); len(rights) > 0 {
+			tags = append(tags, "gets="+strings.Join(rights, ","))
+		} else if len(a.Permissions) > 0 {
 			tags = append(tags, "perms="+strings.Join(permissionGrantDisplays(a.Permissions), ","))
 		}
 		// Per-agent launch profile (JOH-239): show the profile reference and any

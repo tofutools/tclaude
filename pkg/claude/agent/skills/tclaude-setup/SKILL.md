@@ -35,8 +35,11 @@ so every setup follows the same loop:
    slugs, the time limit and your reason). `--duration` is capped at 1h. For a
    single one-off `groups …` change you may instead run that one command with
    `--ask-human 120s`. Only commands that list `--ask-human` in their `--help`
-   accept it: profile and sandbox-profile writes always go through
-   `sudo request`. Never retry a denied request; ask what to change.
+   accept it: sandbox-profile writes always go through
+   `sudo request`. You can give others only what you have yourself. For an owner
+   of a group that isn't yours, or a spawn, role or profile that gives permissions
+   you lack, add `--ask-human 120s` to that command: its popup lists what is
+   given. Never retry a denied request; ask what to change.
 5. **Execute** the plan step by step, stopping at the first error and saying
    what happened.
 6. **Verify** with the read commands, then point the operator at the result in

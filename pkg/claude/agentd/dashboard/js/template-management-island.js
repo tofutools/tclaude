@@ -21,6 +21,7 @@ import {
   agentInheritsDeployDefault,
   blankTemplateAgent,
   effectiveTemplateOwner,
+  templateAgentRights,
   filterTemplates,
   moveItem,
   templateDraft,
@@ -1253,7 +1254,7 @@ function suggestedGroup(name, groups) {
   return `${name}-${suffix}`;
 }
 
-function DeployRosterPreview({ template, prefix, profiles, defaultProfile }) {
+function DeployRosterPreview({ template, prefix, profiles, roles, defaultProfile, reinforcing }) {
   if (!template?.agents?.length)
     return html`<span class="ui-empty"
       ><${Words}
@@ -1268,16 +1269,13 @@ function DeployRosterPreview({ template, prefix, profiles, defaultProfile }) {
     const profile = agent.profile_inline
       ? 'custom'
       : agent.spawn_profile || (adopts ? `${defaultProfile} (default)` : '');
-    const owner =
-      effectiveTemplateOwner(agent, profiles) || (adopts && fallback.is_owner);
-    let permissions =
-      (agent.permissions || []).length +
-      Object.keys(agent.profile_inline?.permission_overrides || {}).length +
-      (adopts ? Object.keys(fallback.permission_overrides || {}).length : 0);
+    // Agents added to a group that is there do not come to own it.
+    const owner = !reinforcing &&
+      (effectiveTemplateOwner(agent, profiles) || (adopts && fallback.is_owner));
+    const rights = templateAgentRights(agent, adopts ? fallback : null, roles);
     const meta = [
       agent.role,
       profile && `⚙ ${profile}`,
-      permissions && `+${permissions}🔑`,
       owner && '★ owner',
     ]
       .filter(Boolean)
@@ -1285,6 +1283,8 @@ function DeployRosterPreview({ template, prefix, profiles, defaultProfile }) {
     return html`<div key=${`${agent.name}:${index}`} class="tp-row">
       <span class="tp-name">${shown}-${agent.name}</span>${meta &&
       html` <span class="tp-meta">${meta}</span>`}
+      ${rights.length > 0 && html`<span class="tp-rights" title="permissions of its own">🔑 ${rights.map((right, at) => html`${at > 0 && ', '}<span
+        class=${right.denied ? 'tp-denied' : ''}>${right.denied ? 'not ' : ''}${right.slug}${!right.denied && right.limit ? ` (${right.limit})` : ''}</span>`)}</span>`}
     </div>`;
   })}`;
 }
@@ -1916,7 +1916,9 @@ export function TemplateDeployDialog({
             template=${template}
             prefix=${reinforcing ? dropGroup.name : groupName}
             profiles=${current.profiles}
+            roles=${current.roles || []}
             defaultProfile=${defaultProfile}
+            reinforcing=${reinforcing}
           />
         </div>
       </div>
