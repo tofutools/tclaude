@@ -55,6 +55,23 @@ func AtLoad(dir func() string) string {
 	return dir()
 }
 
+// replaced is the HOME that Run took away, "" when it took none.
+var replaced string
+
+// Before is the HOME from before Run, for a test that needs it: a sandbox smoke whose folders
+// must not be temporary ones, or a run with the real login of a harness.
+func Before() (string, error) {
+	if replaced != "" {
+		return replaced, nil
+	}
+	return os.UserHomeDir()
+}
+
+// inherited are the variables that lead to the account's daemon or to a harness's folder there,
+// whatever HOME says.
+var inherited = []string{"TCLAUDE_AGENTD_SOCKET", "CLAUDE_CONFIG_DIR", "CODEX_HOME", "COPILOT_HOME", "GEMINI_CLI_HOME",
+	"PI_CODING_AGENT_DIR", "PI_CODING_AGENT_SESSION_DIR"}
+
 // Run is m.Run with a HOME of its own that goes away afterwards. A process that has another
 // HOME than the account's keeps it, as a helper that a test started. Go's caches and settings
 // stay where they are, for the tests that run go.
@@ -74,6 +91,11 @@ func Run(run func() int) int {
 		fmt.Fprintln(os.Stderr, "a HOME for the tests:", err)
 		return 1
 	}
+	for _, name := range inherited {
+		_ = os.Unsetenv(name)
+	}
+	replaced = home
+	defer func() { replaced = "" }()
 	return run()
 }
 

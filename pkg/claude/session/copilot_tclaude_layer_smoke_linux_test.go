@@ -14,6 +14,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/harness/copilotfixture"
+	"github.com/tofutools/tclaude/pkg/testhome"
 )
 
 const copilotTclaudeLayerSmokeProviderAddress = "198.18.0.1"
@@ -125,7 +126,7 @@ func TestCopilotTclaudeLayerNetworkSmoke(t *testing.T) {
 
 func newCopilotTclaudeLayerSmokeDirs(t *testing.T) copilotfixture.Dirs {
 	t.Helper()
-	home, err := os.UserHomeDir()
+	home, err := testhome.Before()
 	require.NoError(t, err)
 	base := filepath.Join(home, ".cache")
 	require.NoError(t, os.MkdirAll(base, 0o700))

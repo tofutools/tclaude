@@ -70,11 +70,19 @@ func TestRunHasAHomeOfItsOwn(t *testing.T) {
 	}
 	t.Setenv("HOME", accountHome())
 	t.Setenv("GOENV", filepath.Join(t.TempDir(), "none")) // not what the account has set
+	t.Setenv("TCLAUDE_AGENTD_SOCKET", "/run/live.sock")
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(accountHome(), ".claude"))
 	var scratch string
 	code := Run(func() int {
 		scratch = os.Getenv("HOME")
 		if IsAccountHome(scratch) {
 			t.Error("the tests ran with the account's home")
+		}
+		if before, err := Before(); err != nil || before != accountHome() {
+			t.Errorf("Before() = %q, %v", before, err)
+		}
+		if got := os.Getenv("TCLAUDE_AGENTD_SOCKET") + os.Getenv("CLAUDE_CONFIG_DIR"); got != "" {
+			t.Errorf("still leads to the account: %q", got)
 		}
 		if got, want := os.Getenv("GOPATH"), filepath.Join(accountHome(), "go"); got != want {
 			t.Errorf("GOPATH = %q, want %q", got, want)

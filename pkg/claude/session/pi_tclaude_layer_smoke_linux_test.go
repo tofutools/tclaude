@@ -17,6 +17,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/harness/pifixture"
+	"github.com/tofutools/tclaude/pkg/testhome"
 )
 
 // TestPiTclaudeLayerSmoke is the executing evidence that pi works inside
@@ -206,7 +207,7 @@ const piSmokeAuth = `{"unused":{"type":"api_key","key":"unused"}}`
 
 func newPiTclaudeLayerSmokeRoot(t *testing.T) string {
 	t.Helper()
-	home, err := os.UserHomeDir()
+	home, err := testhome.Before()
 	require.NoError(t, err)
 	base := filepath.Join(home, ".cache")
 	require.NoError(t, os.MkdirAll(base, 0o700))

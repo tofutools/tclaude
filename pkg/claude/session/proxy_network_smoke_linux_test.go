@@ -26,6 +26,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/common"
+	"github.com/tofutools/tclaude/pkg/testhome"
 )
 
 // The §8.1 tests 1–2 boundary for the proxy filtering engine. These are CI-only
@@ -457,7 +458,7 @@ func runProxyEngineLaunch(
 	}
 	t.Cleanup(func() { tclaudeLayerRelayPrefix = previousRelay })
 
-	home, err := os.UserHomeDir()
+	home, err := testhome.Before()
 	require.NoError(t, err)
 	smokeBase := filepath.Join(home, ".cache")
 	require.NoError(t, os.MkdirAll(smokeBase, 0o700))
