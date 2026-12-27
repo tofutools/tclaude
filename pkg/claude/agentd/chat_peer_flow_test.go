@@ -437,6 +437,7 @@ func TestChatPeer_TheOtherLimits(t *testing.T) {
 	h.member("carl")
 	bob := h.fh.peer.id.ID()
 	assert.Greater(t, agentd.PeerViewBodyLimitForTest("/v1/groups/"+h.id+"/chat/posts"), 6*(64<<10))
+	assert.Greater(t, agentd.PeerViewBodyLimitForTest("/v1/groups/"+h.id+"/chat/threads"), 6*(64<<10), "a thread is marked as done with words too")
 	assert.Equal(t, 32<<10, agentd.PeerViewBodyLimitForTest("/v1/groups/"+h.id+"/chat/history"))
 	require.Equal(t, http.StatusOK, h.send(h.agent, map[string]any{"channel": "plans", "body": strings.Repeat("a", 64<<10)}).Code)
 

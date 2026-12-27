@@ -357,6 +357,13 @@ func chatNoticeRowCurrent(row db.FederationOutboxRow) (bool, error) {
 	if err != nil || n == nil {
 		return err == nil, err
 	}
+	if n.Confirm {
+		// Their machine may have an older tclaude by now, which would take it for a question.
+		e, _ := db.ParseChatElsewhere(n.Participant)
+		if cat, _, err := fedCatalogFor(e.Machine); err != nil || cat != nil && !cat.ChatConfirms {
+			return false, err
+		}
+	}
 	if current, err := chatNoticeCurrent(n); err != nil || current {
 		return current, err
 	}

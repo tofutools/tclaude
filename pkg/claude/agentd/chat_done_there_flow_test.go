@@ -12,6 +12,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/testharness"
 )
 
@@ -197,6 +198,50 @@ func TestChatDoneThere_AnOlderMachineIsNotAsked(t *testing.T) {
 	}
 }
 
+// Scenario: a proposal waits for Ann's machine, which comes back with an older tclaude. It would read
+// a question, so it gets nothing, and the operator here confirms.
+func TestChatDoneThere_AMachineThatIsOlderByThen(t *testing.T) {
+	h := newChatNoticeFlow(t, true)
+	root := h.there(map[string]any{"channel": "plans", "body": "paint it"})
+	chatDoneOf(t, h.hereDone(h.carl, map[string]any{"thread": root, "propose": true, "key": "k"}))
+	h.got(1)
+	h.old = true
+	h.catalog(true)
+	before := len(h.fh.peer.envelopes(proto.KindChatNotice))
+	d, err := db.Open()
+	require.NoError(t, err)
+	_, err = d.Exec(`UPDATE federation_outbox SET next_attempt_at = 0 WHERE kind = 'chat_notice'`)
+	require.NoError(t, err)
+	fedEventually(t, "the operator is to confirm", func() bool {
+		agentd.FlushFederationOutboxForTest()
+		return h.state(root).ProposedTo == db.ChatOperator
+	})
+	for _, env := range h.fh.peer.envelopes(proto.KindChatNotice)[before:] {
+		var n proto.ChatNoticePayload
+		require.NoError(t, env.DecodePayload(&n))
+		assert.True(t, n.Settled || !n.Confirm, "%+v", n)
+	}
+}
+
+// While a channel is archived nobody can confirm, and Ann's machine is told so. When it is open again
+// the thread doesn't wait for her.
+func TestChatDoneThere_AfterAnArchive(t *testing.T) {
+	h := newChatNoticeFlow(t, true)
+	root := h.there(map[string]any{"channel": "plans", "body": "paint it"})
+	chatDoneOf(t, h.hereDone(h.carl, map[string]any{"thread": root, "propose": true, "key": "k"}))
+	h.got(1)
+	_, err := db.SetChatChannelArchived(h.plans.ID, true, 100, nil)
+	require.NoError(t, err)
+	assert.True(t, h.got(2)[1].Settled)
+	assert.NotEqual(t, db.ChatOperator, h.state(root).ProposedTo, "in the archive it stays as it was")
+	_, err = db.SetChatChannelArchived(h.plans.ID, false, 100, nil)
+	require.NoError(t, err)
+	fedEventually(t, "the operator is to confirm", func() bool {
+		agentd.FlushFederationOutboxForTest()
+		return h.state(root).ProposedTo == db.ChatOperator
+	})
+}
+
 // Scenario: Bob, on the laptop, proposes Ann's thread as done, and she confirms from here. Later
 // she proposes one of his.
 func TestChatDoneThere_TheCommands(t *testing.T) {
@@ -210,8 +255,11 @@ func TestChatDoneThere_TheCommands(t *testing.T) {
 	out, errs, rc := h.cli(chatAnn, "done", bobs)
 	assert.NotZero(t, rc, out)
 	assert.Contains(t, errs, "by a link")
-	out, errs, rc = h.cli(chatAnn, "done", bobs, "--propose", "I painted it")
+	out, errs, rc = h.cli(chatAnn, "done", bobs, "--propose", "I painted it", "--key", "painted")
 	require.Zero(t, rc, errs)
+	again, errs, rc := h.cli(chatAnn, "done", bobs, "--propose", "I painted it", "--key", "painted")
+	require.Zero(t, rc, errs)
+	assert.Equal(t, out, again, "the same key posts once")
 	assert.Contains(t, out, "Posted in ch:web/plans@laptop")
 	assert.Contains(t, out, "is proposed as done; bob@laptop confirms")
 	h.onLaptop(func() {

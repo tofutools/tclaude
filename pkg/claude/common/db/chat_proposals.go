@@ -98,7 +98,8 @@ type ChatProposedThere struct {
 	Thread, Channel, Post string
 	// By proposed it, and To is a ChatElsewhere.
 	By, To string
-	// Refused: they were not told of it and will not be.
+	// Refused: they were not told of it and will not be, or were told that it is over, as when the
+	// channel was archived for a while.
 	Refused bool
 }
 
@@ -112,11 +113,12 @@ func ListChatProposedThere(before time.Time) ([]ChatProposedThere, error) {
 	return queryRows(d, func(s rowScanner) (p ChatProposedThere, err error) {
 		return p, s.Scan(&p.Thread, &p.Channel, &p.Post, &p.By, &p.To, &p.Refused)
 	}, `SELECT t.root_id, t.channel_id, t.proposed_post, t.proposed_by, t.proposed_to,
-			COALESCE(CASE WHEN n.envelope_id = '' THEN n.state = 'over' OR n.created_at < ?2 ELSE b.state IN ('`+FedOutboxRefused+`', '`+FedOutboxExpired+`') END, 0)
+			n.id IS NULL OR n.state = 'over' OR COALESCE(CASE WHEN n.envelope_id = '' THEN n.created_at < ?2 ELSE b.state IN ('`+FedOutboxRefused+`', '`+FedOutboxExpired+`') END, 0)
 		FROM chat_threads t
 		LEFT JOIN chat_notices n ON n.post_id = t.proposed_post AND n.participant = t.proposed_to
 		LEFT JOIN federation_outbox b ON b.envelope_id = n.envelope_id
 		JOIN chat_channels c ON c.id = t.channel_id AND c.archived_at IS NULL
+		JOIN agent_groups g ON g.id = c.group_id AND g.archived_at IS NULL
 		WHERE t.state = 'open' AND t.proposed_to <> '' AND t.proposed_to >= ?1 AND substr(t.proposed_to, 1, length(?1)) = ?1 ORDER BY t.proposed_at, t.root_id`, chatElsewherePrefix, dbTime(before))
 }
 

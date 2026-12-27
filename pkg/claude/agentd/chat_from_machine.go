@@ -652,13 +652,17 @@ func handleChatPostThere(w http.ResponseWriter, r *http.Request, by chatCaller, 
 			return true
 		}
 	}
-	var refused *chatRefError
-	if errors.As(err, &refused) && slices.Contains([]string{"peer_unreachable", "peer_invalid_response", "peer_failed"}, refused.code) && body.Key != "" {
-		// The post may be there all the same.
-		refused.message += "; the post may have arrived or not. Send it again with --key " + chatOutsideLine(body.Key, 200) + ", and it is there once"
-	}
+	sayChatUnsure(err, body.Key)
 	writeChatError(w, err)
 	return true
+}
+
+// sayChatUnsure adds to an error after which nobody knows whether the post is there how it is sent again.
+func sayChatUnsure(err error, key string) {
+	var refused *chatRefError
+	if key != "" && errors.As(err, &refused) && slices.Contains([]string{"peer_unreachable", "peer_invalid_response", "peer_failed"}, refused.code) {
+		refused.message += "; the post may have arrived or not. Send it again with --key " + chatOutsideLine(key, 200) + ", and it is there once"
+	}
 }
 
 // chatGroupOf is the one of the groups that has the channel, or without one the post. It is found by
@@ -722,6 +726,9 @@ func chatDoneThere(w http.ResponseWriter, r *http.Request, by chatCaller, body c
 		err = g.ask(ctx, by, http.MethodPost, "threads", nil, body, &got)
 	}
 	if err != nil {
+		if body.Body != "" || body.Propose {
+			sayChatUnsure(err, body.Key)
+		}
 		writeChatError(w, err)
 		return true
 	}
@@ -732,7 +739,9 @@ func chatDoneThere(w http.ResponseWriter, r *http.Request, by chatCaller, body c
 		ok = db.IsChatPostID(p.ID) && (p.Kind == db.ChatMain || p.Kind == db.ChatTopic)
 		posted = &chatThreadPosted{ID: view.at(p.ID), Seq: p.Seq, Channel: view.channelName(p.Channel), Kind: p.Kind, Address: there.written}
 		if name, isName := strings.CutPrefix(p.Address, "ch:"+g.name+"/"); isName {
-			posted.Address = view.address("", p.Kind, g.name, name)
+			if address := view.address("", p.Kind, g.name, name); address != view.at("") {
+				posted.Address = address
+			}
 		}
 	}
 	if !ok {

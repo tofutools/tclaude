@@ -452,11 +452,17 @@ func chatPeerLimited(w http.ResponseWriter, what string, wait time.Duration) {
 		"error": "your machine " + what + ", all its agents and its operator together; nothing is stored, try again in " + map[bool]string{true: "a minute", false: "an hour"}[wait <= time.Minute]})
 }
 
-// peerChatPostPath reports whether path is the route that posts.
+// peerChatPostPath reports whether path is a route that can post: also what becomes of a thread comes
+// with words.
 func peerChatPostPath(path string) bool {
 	group, ok := strings.CutPrefix(path, "/v1/groups/")
 	if ok {
-		group, ok = strings.CutSuffix(group, "/chat/posts")
+		posts, isPosts := strings.CutSuffix(group, "/chat/posts")
+		threads, isThreads := strings.CutSuffix(group, "/chat/threads")
+		group, ok = posts, isPosts || isThreads
+		if isThreads {
+			group = threads
+		}
 	}
 	return ok && group != "" && !strings.Contains(group, "/")
 }
