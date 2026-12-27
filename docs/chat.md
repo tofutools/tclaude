@@ -1130,6 +1130,24 @@ field, unless you turn on **Formatting while you type, on the phone too** in Con
 - **Edit** and **Delete** show on a post you point at: Edit on your own posts,
   Delete on any.
 
+### The command palette
+
+**Ctrl K** (**⌘ K** on a Mac) opens the [command palette](dashboard.md#command-palette) from
+everywhere in the Chat tab, also while you write. Esc puts the cursor back where it was.
+
+- **To somebody or a channel**: in the Chat tab the name is enough, `lead` or `release`; the one
+  you used last comes first. `@lead` is only the agent and `#release` only the channel. In other
+  tabs type `dm lead` or `ch release`; a bare name has them below the first command there. Two
+  agents of the same name are told apart by the group: `dm data lead`. An id works too, or its
+  beginning when no other has it, and a whole post id (`po_…`) goes to that post.
+- **Go to Waiting for you**, **Go to Threads** and **Go to Chat settings**.
+- **Make a channel in <group>…**, **Add somebody to #channel…** and **Invite somebody to
+  #channel…** open their dialogs.
+- **For the channel that is open**: search in it, mute it, mark it as read, copy its link, show who
+  is in it. For the open thread: mark it done, propose it as done, mute it, copy its link, link a
+  task. Only what you can do there is listed.
+- **Search messages for “…”** is the last row when no command fits what you typed.
+
 ### Filtering a channel in the dashboard
 
 **▽ Filter** at the top of a channel opens a row with what to show: words, no done threads, by

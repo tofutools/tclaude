@@ -8,6 +8,8 @@
 import { matchesShortcut } from './keybindings.js';
 
 export const COMMAND_PALETTE_OPEN_EVENT = 'tclaude:command-palette-open';
+// A builder has more to offer than when the palette opened.
+export const COMMANDS_CHANGED_EVENT = 'tclaude:commands-changed';
 
 const providers = new Map();
 

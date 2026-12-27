@@ -148,7 +148,7 @@ export function alongText(channel) {
 }
 
 // What stands beside something the operator is not in, when it is found.
-const placeHint = (channel) => (channel.read_only || channel.archived_at ? 'archived' : { private: 'private, you are not in it', left: 'you left it', direct: 'between agents' }[channel.along] || '');
+export const placeHint = (channel) => (channel.read_only || channel.archived_at ? 'archived' : { private: 'private, you are not in it', left: 'you left it', direct: 'between agents' }[channel.along] || '');
 const JUMP_MAX = 60;
 
 // jumpIndex is what the field over the list can find, made once and not with each

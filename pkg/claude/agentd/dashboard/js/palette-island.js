@@ -5,16 +5,23 @@ import htm from 'htm';
 import { isWizardActive } from './slop.js';
 import {
   COMMAND_PALETTE_OPEN_EVENT,
+  COMMANDS_CHANGED_EVENT,
   isCommandPaletteShortcut,
 } from './command-registry.js';
 import { visiblePageSize } from './list-viewport.js';
-import { shortcutText, withShortcut } from './keybindings.js';
+import { matchesShortcut, shortcutText, withShortcut } from './keybindings.js';
 import { Keys } from './shortcut-keys.js';
 
 const html = htm.bind(h);
 
 export const DEFAULT_PLACEHOLDER =
   'Type a command…  (hide all windows · focus an agent · go to a tab · spawn…)';
+// Where the chat's commands lead, a bare name is enough.
+const CHAT_PLACEHOLDER = 'Type a name, a channel or a command…';
+const WIZARD_CHAT_PLACEHOLDER = 'Name a hero, a parley or a spell…';
+const placeholderFor = (wizard, inTheChat) => (inTheChat
+  ? (wizard ? WIZARD_CHAT_PLACEHOLDER : CHAT_PLACEHOLDER)
+  : (wizard ? WIZARD_PLACEHOLDER : DEFAULT_PLACEHOLDER));
 export const WIZARD_PLACEHOLDER =
   'Speak an incantation…  (banish a hero · scry a tab · summon…)';
 export const WIZARD_EMPTY = 'No such incantation in this tome';
@@ -31,11 +38,22 @@ export function isCommandPaletteShortcutTarget(target) {
   return !!element.closest?.('[contenteditable]:not([contenteditable="false"]), [role="textbox"], .cm-editor, .monaco-editor');
 }
 
+// inChat: the chat's fields leave the keys to the palette, and so do the dialogs over it. The
+// browser would take them for its own search.
+function inChat(target, doc) {
+  const element = target?.nodeType === 1 ? target : target?.parentElement;
+  if (element?.closest?.('.chat-tab')) return true;
+  return !!doc.querySelector('nav [data-tab="chat"].active') && !!element?.closest?.('.modal-overlay');
+}
+
 export function PaletteLauncher({ state, snapshot, documentRef = document }) {
   const terminalShortcutEnabled =
     !!snapshot?.value?.terminal_command_palette_shortcut_enabled;
   useEffect(() => {
     const onKeyDown = (event) => {
+      const chat = inChat(event.target, documentRef);
+      // Keys that are held down open nothing.
+      if (chat && event.repeat && matchesShortcut(event, 'palette')) { event.preventDefault(); return; }
       if (!isCommandPaletteShortcut(event)) return;
       // An anchored graph chooser is dialog state even though it deliberately
       // does not use the full-screen modal overlay. Claim the shortcut there
@@ -47,7 +65,7 @@ export function PaletteLauncher({ state, snapshot, documentRef = document }) {
       // Ctrl/Cmd-K belongs to inputs and embedded editors while the palette is
       // closed. Once open, its own input intentionally keeps the toggle-close
       // behavior.
-      if (!state.open.value && isCommandPaletteShortcutTarget(event.target)) return;
+      if (!state.open.value && !chat && isCommandPaletteShortcutTarget(event.target)) return;
       event.preventDefault();
       if (state.open.value) {
         state.close();
@@ -128,8 +146,13 @@ export function PaletteOverlay({
     const onWizard = () => {
       if (state.open.value) state.rebuild();
     };
+    const onChanged = () => state.refresh?.();
     documentRef.addEventListener('tclaude:wizard', onWizard);
-    return () => documentRef.removeEventListener('tclaude:wizard', onWizard);
+    documentRef.addEventListener(COMMANDS_CHANGED_EVENT, onChanged);
+    return () => {
+      documentRef.removeEventListener('tclaude:wizard', onWizard);
+      documentRef.removeEventListener(COMMANDS_CHANGED_EVENT, onChanged);
+    };
   }, [documentRef, state]);
 
   // If the whole island is torn down while open (pagehide or mount rollback),
@@ -166,7 +189,7 @@ export function PaletteOverlay({
         <input id="palette-input" ref=${inputRef} type="text" autocomplete="off" spellcheck="false"
           role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list"
           aria-activedescendant=${activeDescendant}
-          placeholder=${wizard ? WIZARD_PLACEHOLDER : DEFAULT_PLACEHOLDER}
+          placeholder=${placeholderFor(wizard, current.commands.some((command) => command.lead))}
           value=${current.query}
           onInput=${(event) => state.setQuery(event.currentTarget.value)}
           onKeyDown=${onInputKeyDown} />

@@ -1,8 +1,11 @@
 import { batch, computed, signal } from '@preact/signals';
-import { rankCommands } from './palette-score.js';
+import { rankScored } from './palette-score.js';
 import {
   commandKey, createMemoryRecentStore, rememberRecent, withRecentFirst,
 } from './palette-recent.js';
+
+// From this score on (palette-score.js) a command has what was typed as it stands.
+const FITS = 50;
 
 // The palette's durable interaction model. Command construction is injected so
 // this state stays independent of the legacy action modules that the commands
@@ -21,6 +24,9 @@ export function createPaletteState({
   const query = signal('');
   const selected = signal(0);
   const commands = signal([]);
+  // forQuery commands are made of what is typed: forQuery(query, { fits }) answers one, or
+  // null. fits: something in the list has the words in its name or as they stand.
+  const made = signal([]);
   const recent = signal(recentStore.load());
   // An empty query leads with the recently run commands; once the operator
   // types, matching decides and recency only breaks score ties.
@@ -28,8 +34,12 @@ export function createPaletteState({
     const keys = recent.value;
     if (!query.value.trim()) return withRecentFirst(commands.value, keys);
     const rank = new Map(keys.map((key, index) => [key, index]));
-    return rankCommands(commands.value, query.value,
+    const scored = rankScored(commands.value, query.value,
       (command) => rank.get(commandKey(command)) ?? Infinity);
+    const text = query.value.trim();
+    const fits = scored.some(({ score }) => score >= FITS);
+    const own = made.value.map((command) => { const one = command.forQuery(text, { fits }); return one && { ...command, ...one, once: true }; }).filter(Boolean);
+    return [...own.filter(({ top }) => top), ...scored.map(({ cmd }) => cmd), ...own.filter(({ top }) => !top)];
   });
   const view = computed(() => ({
     open: open.value,
@@ -38,16 +48,33 @@ export function createPaletteState({
     commands: filtered.value,
   }));
 
+  function build() {
+    const built = commandBuilder(snapshot.value || {});
+    commands.value = built.filter((command) => !command.forQuery);
+    made.value = built.filter((command) => command.forQuery);
+  }
+
   function rebuild() {
     batch(() => {
-      commands.value = commandBuilder(snapshot.value || {});
+      build();
       selected.value = 0;
+    });
+  }
+
+  // refresh takes in what came while the palette is open, and keeps the row that somebody
+  // moved to. The first row is what fits best, and stays that.
+  function refresh() {
+    if (!open.value) return;
+    const key = selected.value > 0 ? commandKey(selectedCommand()) : null;
+    batch(() => {
+      build();
+      selected.value = key === null ? 0 : Math.max(0, filtered.value.findIndex((command) => commandKey(command) === key));
     });
   }
 
   function show() {
     batch(() => {
-      commands.value = commandBuilder(snapshot.value || {});
+      build();
       recent.value = recentStore.load();
       query.value = '';
       selected.value = 0;
@@ -108,8 +135,10 @@ export function createPaletteState({
     const command = selectedCommand();
     if (!command) return false;
     if (command.enabled === false) return false;
-    recent.value = rememberRecent(recent.value, commandKey(command));
-    recentStore.save(recent.value);
+    if (!command.once) {
+      recent.value = rememberRecent(recent.value, commandKey(command));
+      recentStore.save(recent.value);
+    }
     close();
     beforeRun();
     try {
@@ -131,6 +160,7 @@ export function createPaletteState({
     show,
     close,
     rebuild,
+    refresh,
     setQuery,
     setSelected,
     move,

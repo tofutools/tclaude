@@ -1209,7 +1209,7 @@ func TestDashboardHTML_WizardCommandPalette(t *testing.T) {
 	// island (attribute/text cannot be swapped in CSS).
 	must("export const WIZARD_PLACEHOLDER", "the palette island defines the wizard placeholder copy")
 	must("export const WIZARD_EMPTY", "the palette island defines the wizard empty-state copy")
-	must("placeholder=${wizard ? WIZARD_PLACEHOLDER : DEFAULT_PLACEHOLDER}",
+	must("(wizard ? WIZARD_PLACEHOLDER : DEFAULT_PLACEHOLDER)",
 		"the Preact input derives its placeholder from the live theme")
 	must("wizard ? WIZARD_EMPTY : 'No matching commands'", "the no-match line is wizard-flavoured")
 }
@@ -1278,8 +1278,10 @@ func TestDashboardHTML_WizardCommandPaletteSynonyms(t *testing.T) {
 	// query and resets selection before Signals repaint the keyed rows.
 	must("if (state.open.value) state.rebuild();",
 		"the tclaude:wizard listener rebuilds open-palette commands")
-	must("commands.value = commandBuilder(snapshot.value || {});\n      selected.value = 0;",
-		"a rebuild uses the accepted snapshot and resets selection")
+	must("const built = commandBuilder(snapshot.value || {});",
+		"the commands are built from the accepted snapshot")
+	must("      build();\n      selected.value = 0;",
+		"a rebuild resets the selection")
 
 	// The scorer's SYNONYMS map bridges the arcane verbs to the plain ones so
 	// typing either vocabulary finds the command in either theme.

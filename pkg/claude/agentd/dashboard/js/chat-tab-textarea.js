@@ -258,7 +258,9 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
   const attrs = { id, role: 'combobox', spellcheck: 'true', autocapitalize: 'sentences', autocorrect: 'on', 'aria-label': label, 'aria-autocomplete': 'list', 'aria-expanded': String(choices.length > 0), 'aria-controls': listId, 'aria-multiline': 'true',
     ...(readOnly ? { 'aria-readonly': 'true' } : {}), ...(chosen ? { 'aria-activedescendant': chosen } : {}) };
   const wants = useRef(null);
-  wants.current = { onKeyDown, onPaste, onInput, onLook: look, onBlur: () => setQuery(null), onSubmit: () => { setQuery(null); onSubmit?.(); }, sends: enterSends, readOnly, attrs, namesIn: (text) => namesIn(text, people, names) };
+  // The command palette gives the focus back: the list of names stays.
+  const onBlur = (event) => { if (event?.relatedTarget?.id !== 'palette-input') setQuery(null); };
+  wants.current = { onKeyDown, onPaste, onInput, onLook: look, onBlur, onSubmit: () => { setQuery(null); onSubmit?.(); }, sends: enterSends, readOnly, attrs, namesIn: (text) => namesIn(text, people, names) };
   useLayoutEffect(() => {
     const at = from.current;
     if (!drawn) {
@@ -287,7 +289,7 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
       aria-label=${label} role="combobox" aria-autocomplete="list" aria-expanded=${choices.length > 0} aria-controls=${listId}
       aria-activedescendant=${chosen}
       onInput=${(event) => { afterUndo(event); onInput(event.currentTarget.value); look(); }} onKeyDown=${onKeyDown} onPaste=${onPaste} onCompositionStart=${() => { composing.current = true; }} onCompositionEnd=${() => { composing.current = false; }}
-      onClick=${look} onKeyUp=${(event) => { if (/^(Arrow(Left|Right)|Home|End)$/.test(event.key)) look(); }} onBlur=${() => setQuery(null)} />`}
+      onClick=${look} onKeyUp=${(event) => { if (/^(Arrow(Left|Right)|Home|End)$/.test(event.key)) look(); }} onBlur=${onBlur} />`}
     ${choices.length > 0 && html`<ul ref=${list} class="chat-names" id=${listId} role="listbox" onMouseDown=${(event) => event.preventDefault()} aria-label=${{ '#': 'Channels', '[[': 'Tasks and threads', ':': 'Emojis' }[query.sign] || 'Names'}>
       ${choices.map((choice, index) => html`${choice.away && !choices[index - 1]?.away && html`<li key="away" class="chat-names-away ui-eyebrow" role="presentation">${choice.away}</li>`}<li key=${choice.id} aria-description=${choice.away || null} id=${`${listId}-${index}`} role="option" aria-selected=${index === active}
         onMouseDown=${() => choose(choice)} onMouseMove=${() => { if (index !== active) setMarked(index); }}>
