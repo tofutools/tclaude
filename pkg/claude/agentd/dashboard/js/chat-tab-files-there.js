@@ -153,6 +153,8 @@ export function ButtonsThere({ file, onView }) {
   return html`${onView && button('View', onView)}${button('Download', save)}${why && html`<small class="chat-file-why" role="status">${why}</small>`}`;
 }
 
+// dashboard-imperative-boundary: browser-io
+// The link lives for the one click that hands the file to the browser.
 function save(file) {
   const link = Object.assign(document.createElement('a'), { href: file.url, download: file.filename });
   document.body.append(link);
