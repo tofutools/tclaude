@@ -446,6 +446,7 @@ func handleFederationPeerGrants(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost && scope == "" && !instanceSlug && (in.Slug != PermModelsProxy && in.Slug != PermModelsProxyLeased) {
 		warnings = append(warnings, "WARNING: unscoped peer grant covers every active group, including future groups")
 	}
+	resting := linksRestingNow()
 	switch r.Method {
 	case http.MethodPatch:
 		ok, err := db.SetFederationPeerGrantExpiry(p.InstanceID, in.Slug, scope, in.ExpiresAt)
@@ -546,7 +547,11 @@ func handleFederationPeerGrants(w http.ResponseWriter, r *http.Request) {
 	setAuditTargetLabel(r, label)
 	broadcastFederationCatalogs()
 	scheduleGrantExpiryBroadcast()
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "warnings": warnings})
+	out := map[string]any{"ok": true, "warnings": warnings}
+	if again := resting.again(); len(again) > 0 {
+		out["links_again"] = again
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func fedPeerMailCoversScope(peer string, groupID int64) bool {

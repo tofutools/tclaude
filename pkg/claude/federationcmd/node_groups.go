@@ -1,6 +1,7 @@
 package federationcmd
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -28,11 +29,13 @@ func nodeGroupMutation(method, path string, in any) {
 	if rc := agent.RequireDaemonOrExit(cliStderr); rc != 0 {
 		os.Exit(rc)
 	}
-	var out any
+	var out json.RawMessage
 	if err := agent.DaemonRequest(method, path, in, &out, agent.DaemonOpts{}); err != nil {
 		os.Exit(fail(cliStderr, err))
 	}
-	os.Exit(printJSON(cliStdout, out))
+	rc := printJSON(cliStdout, out)
+	printLinksWorkIn(cliStderr, out)
+	os.Exit(rc)
 }
 
 // NodeGroupsCmd is attached beneath the nodes discovery command.

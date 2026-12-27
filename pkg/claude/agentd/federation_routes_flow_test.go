@@ -32,16 +32,51 @@ func fedRouteAnswerFor(t *testing.T, p *fedPeer, sid string) proto.RouteAnswerPa
 	t.Helper()
 	var out proto.RouteAnswerPayload
 	fedEventually(t, "route answer", func() bool {
-		for _, e := range p.envelopes(proto.KindRouteAnswer) {
-			var a proto.RouteAnswerPayload
-			if e.DecodePayload(&a) == nil && a.Stream == sid {
-				out = a
-				return true
-			}
-		}
-		return false
+		a, ok := fedRouteAnswered(p, sid)
+		out = a
+		return ok
 	})
 	return out
+}
+
+func fedRouteAnswered(p *fedPeer, sid string) (proto.RouteAnswerPayload, bool) {
+	for _, e := range p.envelopes(proto.KindRouteAnswer) {
+		var a proto.RouteAnswerPayload
+		if e.DecodePayload(&a) == nil && a.Stream == sid {
+			return a, true
+		}
+	}
+	return proto.RouteAnswerPayload{}, false
+}
+
+// readRouteOpen is the next frame at the publisher's helper after the peer
+// opened sid. A refused open never gets there, so the test ends with the
+// answer's reason instead of running into the read's timeout.
+func readRouteOpen(t *testing.T, p *fedPeer, sid string, helper net.Conn) routebroker.Frame {
+	t.Helper()
+	type read struct {
+		frame routebroker.Frame
+		err   error
+	}
+	got := make(chan read, 1)
+	go func() {
+		_ = helper.SetReadDeadline(time.Now().Add(10 * time.Second))
+		frame, err := routebroker.ReadFrame(helper, routebroker.MaxFramePayload)
+		got <- read{frame, err}
+	}()
+	poll := time.NewTicker(10 * time.Millisecond)
+	defer poll.Stop()
+	for {
+		select {
+		case r := <-got:
+			require.NoError(t, r.err)
+			return r.frame
+		case <-poll.C:
+			if a, ok := fedRouteAnswered(p, sid); ok && !a.OK {
+				t.Fatalf("the route open was refused: %s", a.Reason)
+			}
+		}
+	}
 }
 
 // fedRouteAnswerTo builds the scripted peer's answer to one route_open, bound
@@ -108,12 +143,21 @@ func TestFederation_RoutesServeRemoteConsumer(t *testing.T) {
 	// The publisher's helper, attached to the daemon's broker.
 	helper, brokerSide := net.Pipe()
 	t.Cleanup(func() { _ = helper.Close() })
+	attached := make(chan error, 1)
 	go func() {
-		_ = agentd.GroupRouteBroker().AttachPublisher(context.Background(), routebroker.PublisherAuth{
+		_ = agentd.GroupRouteBroker().AttachPublisherReady(context.Background(), routebroker.PublisherAuth{
 			RouteID: routeID, AgentID: route["publisher_agent_id"].(string), ConvID: route["publisher_conv_id"].(string),
 			LaunchGeneration: route["publisher_launch_generation"].(string), GroupGeneration: int64(route["group_generation"].(float64)),
-		}, brokerSide)
+		}, brokerSide, func(err error) { attached <- err })
 	}()
+	// The catalog lists the route from the database, so it doesn't show that
+	// the publisher is attached, and an open before that is refused.
+	select {
+	case err := <-attached:
+		require.NoError(t, err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("the publisher did not attach")
+	}
 
 	// Exporting with routes lists the ready route in the catalog.
 	rec = fedGrantCaps(t, f, http.MethodPost, "/v1/federation/grants", map[string]any{"group": "svc", "peer": "bob", "caps": []string{"roster", "routes"}})
@@ -142,7 +186,7 @@ func TestFederation_RoutesServeRemoteConsumer(t *testing.T) {
 	sid = proto.NewEnvelopeID()
 	open := p.envelope(proto.KindRouteOpen, proto.Endpoint{}, proto.RouteOpenPayload{Route: routeID, Stream: sid, Key: kp.Pub})
 	p.send(open)
-	fr := readBrokerFrameWithin(t, helper, 10*time.Second)
+	fr := readRouteOpen(t, p, sid, helper)
 	require.Equal(t, routebroker.KindOpen, fr.Kind)
 	require.NoError(t, routebroker.WriteFrame(helper, routebroker.Frame{Kind: routebroker.KindOpenOK, Stream: fr.Stream}, 0))
 	// Server-speaks-first: the target greets before the peer has joined.
@@ -186,7 +230,7 @@ func TestFederation_RoutesServeRemoteConsumer(t *testing.T) {
 	// never presented to the target as a finished request.
 	sid = proto.NewEnvelopeID()
 	p.send(p.envelope(proto.KindRouteOpen, proto.Endpoint{}, proto.RouteOpenPayload{Route: routeID, Stream: sid, Key: kp.Pub}))
-	fr = readBrokerFrameWithin(t, helper, 10*time.Second)
+	fr = readRouteOpen(t, p, sid, helper)
 	require.Equal(t, routebroker.KindOpen, fr.Kind, "the replayed open must not have opened a stream")
 	require.NoError(t, routebroker.WriteFrame(helper, routebroker.Frame{Kind: routebroker.KindOpenOK, Stream: fr.Stream}, 0))
 	ans = fedRouteAnswerFor(t, p, sid)
@@ -203,7 +247,7 @@ func TestFederation_RoutesServeRemoteConsumer(t *testing.T) {
 	// CLOSE after one half-close is not the broker's orderly end.
 	sid = proto.NewEnvelopeID()
 	p.send(p.envelope(proto.KindRouteOpen, proto.Endpoint{}, proto.RouteOpenPayload{Route: routeID, Stream: sid, Key: kp.Pub}))
-	fr = readBrokerFrameWithin(t, helper, 10*time.Second)
+	fr = readRouteOpen(t, p, sid, helper)
 	require.Equal(t, routebroker.KindOpen, fr.Kind)
 	require.NoError(t, routebroker.WriteFrame(helper, routebroker.Frame{Kind: routebroker.KindOpenOK, Stream: fr.Stream}, 0))
 	ans = fedRouteAnswerFor(t, p, sid)

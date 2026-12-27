@@ -1,6 +1,7 @@
 package federationcmd
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -108,4 +109,37 @@ func printLinksKept(w io.Writer, links []standingLink) {
 
 func printMessagesOnly(w io.Writer, l standingLink) {
 	fmt.Fprintf(w, "    messages only: tclaude agent groups link set %s %s --channels off\n", clcommon.ShellQuoteArg(l.Group), l.ID)
+}
+
+// linkAgain is a link that carried nothing before a change of trust or sharing, and does again.
+type linkAgain struct {
+	standingLink
+	Machine  string `json:"machine"`
+	Messages bool   `json:"messages"`
+	Channels bool   `json:"channels"`
+}
+
+// printLinksWork says after a change which old links between groups work again with it.
+func printLinksWork(w io.Writer, links []linkAgain) {
+	if len(links) == 0 {
+		return
+	}
+	fmt.Fprintln(w, "Old links between groups work again with this:")
+	for _, l := range links {
+		l.Restricted = linkCarriage{Messages: l.Messages, Channels: l.Channels}
+		fmt.Fprintf(w, "  %s: %s: %s\n    remove it:     tclaude agent groups link rm %s %s\n", l.Machine, l.way(), l.carries("restricted"), clcommon.ShellQuoteArg(l.Group), l.ID)
+		if l.Channels {
+			printMessagesOnly(w, l.standingLink)
+		}
+	}
+}
+
+// printLinksWorkIn is printLinksWork for the answer of a command that prints it as JSON.
+func printLinksWorkIn(w io.Writer, answer json.RawMessage) {
+	var in struct {
+		Links []linkAgain `json:"links_again"`
+	}
+	if json.Unmarshal(answer, &in) == nil {
+		printLinksWork(w, in.Links)
+	}
 }

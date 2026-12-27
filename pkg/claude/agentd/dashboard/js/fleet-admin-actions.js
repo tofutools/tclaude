@@ -90,6 +90,7 @@ const settingRows = (v) => {
     // messagesOnly takes the chat channels out of a link between a group here and one of a peer
     // (a link of the trust preview's); messages go on.
     messagesOnly: (link) => requestJSON(`/api/groups/${enc(link.group)}/links/${enc(link.id)}`, { method: 'PATCH', body: { channels: false }, fetchImpl, ErrorClass: FleetAdminError }),
+    removeLink: (link) => requestJSON(`/api/groups/${enc(link.group)}/links/${enc(link.id)}`, { method: 'DELETE', fetchImpl, ErrorClass: FleetAdminError }),
     untrust: (instance) => call('POST', 'peers/untrust', { instance }),
     setHubEnabled: (enabled) => call('POST', 'config', { enabled }),
     // Hub setup: only the fields sent change (enabled, hub_url, name, invite,

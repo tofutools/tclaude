@@ -880,6 +880,7 @@ func handleFederationTrust(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "confirmation_required", "confirm fingerprint "+proto.Fingerprint(entry.PubKey)+": unrestricted grants all peer permissions on all live groups, automatic spawn, and local unscoped grants towards this peer; interactive terminal attach includes harness approval answers")
 		return
 	}
+	resting := linksRestingNow()
 	if profile != nil {
 		plan, err = db.PlanFederationNodeProfile(profile.ID, entry.InstanceID, req.PreviewToken, newPeer)
 	} else {
@@ -899,7 +900,14 @@ func handleFederationTrust(w http.ResponseWriter, r *http.Request) {
 			rt.sendControl(entry.InstanceID, proto.KindCatalogReq, "", struct{}{})
 		})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "instance_id": entry.InstanceID, "fingerprint": proto.Fingerprint(entry.PubKey), "level": req.Level, "profile": profile, "plan": plan})
+	out := map[string]any{"ok": true, "instance_id": entry.InstanceID, "fingerprint": proto.Fingerprint(entry.PubKey), "level": req.Level, "profile": profile, "plan": plan}
+	// A machine that is trusted anew had its links named before that, in the preview.
+	if existing != nil {
+		if again := resting.again(); len(again) > 0 {
+			out["links_again"] = again
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func validFedLabel(s string) bool {

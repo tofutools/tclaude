@@ -192,7 +192,9 @@ func runEnroll(p *enrollmentParams, become *becomeNodeParams) int {
 	if e = agent.DaemonRequest(http.MethodPost, path, in, &out, agent.DaemonOpts{Timeout: 45 * time.Second, NoRetry: true}); e != nil {
 		return fail(cliStderr, e)
 	}
-	return printJSON(cliStdout, out)
+	rc := printJSON(cliStdout, out)
+	printLinksWorkIn(cliStderr, out)
+	return rc
 }
 
 // becomeNodeWarn has the daemon check what become-node gives, prints the
