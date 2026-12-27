@@ -90,6 +90,8 @@ span.chat-tree-fold { cursor: default; }
 .chat-channel-mark { flex: none; color: var(--ui-muted); font-weight: 400; }
 .chat-channel-mark.online { color: #3fb950; }
 .chat-channel-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Agents of the same name have the start of their group before it, which gives way before the name does. */
+:is(.chat-channel-name, .phone-chat-name) .agent-group-prefix { flex: 0 100000 auto; min-width: 1ch; overflow: hidden; text-overflow: ellipsis; }
 
 /* The ✕ of a direct message stands where its number is, while the mouse or the focus is there. */
 .chat-direct-row { position: relative; }
@@ -186,6 +188,19 @@ span.chat-tree-fold { cursor: default; }
 .chat-open-threads:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -1px; border-radius: 3px; }
 /* The name gives way last: any less, and it loses a part of a pixel, which is "…". */
 .chat-facts { flex-shrink: 100000; min-width: 0; color: var(--ui-muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.companion-avatar.chat-steward-mark { align-self: center; width: 14px; height: 14px; font-size: 9px; }
+/* The groups of the agent stay longer than the facts. data-short: not all of them fit. */
+.chat-direct-groups { display: flex; flex: 0 100 auto; min-width: 0; margin-left: -2px; color: var(--ui-muted); font-size: 13px; white-space: nowrap; overflow: hidden; }
+.chat-direct-group { flex: none; white-space: pre; }
+.chat-direct-groups button { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.chat-direct-groups button:hover { color: var(--ui-text); text-decoration: underline; }
+.chat-direct-groups button:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -1px; border-radius: 3px; }
+.chat-direct-more-groups { display: none; flex: none; margin-left: 5px; }
+.chat-direct-groups[data-short] .chat-direct-other { display: none; }
+.chat-direct-groups[data-short] .chat-direct-more-groups { display: inline; }
+.chat-direct-groups[data-short] .chat-direct-group { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.chat-direct-groups[data-short] button { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+@container (max-width: 620px) { .chat-fact-place { display: none; } }
 .chat-tab .chat-back { display: none; }
 .chat-tab .chat-close { margin-left: auto; }
 .chat-tab .chat-done { margin-left: auto; }
@@ -851,3 +866,6 @@ body.slop .chat-tab { --chat-you: #ffd700; }
 .chat-profile-status > input { flex: 1 1 auto; min-width: 0; }
 .chat-profile-status > select { flex: none; width: 140px; }
 .chat-profile-emoji { padding: 10px; border: 1px solid var(--ui-line); border-radius: 8px; }
+/* On the phone it stands right after the name too, which otherwise takes all the room. */
+:root[data-layout="phone"] .phone-chat-row .phone-chat-name:has(+ .chat-steward-mark) { flex: 0 1 auto; }
+.phone-chat-name + .chat-steward-mark { margin-right: auto; }

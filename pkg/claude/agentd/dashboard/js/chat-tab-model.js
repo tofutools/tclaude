@@ -3,6 +3,7 @@
 // how a channel reads. The components only draw what these say.
 // (chat-window.js is something else: an agent's terminal in a window.)
 
+import { agentGroupMark, clashPrefixes } from './agent-group-prefix.js';
 import { byName, byNameAndPlace, peopleOrder } from './people-order.js';
 
 export const OPERATOR = 'operator';
@@ -119,15 +120,40 @@ export function cardForChannel(channel, options) {
 // direct message has the same one before and after its first post.
 export const ownKey = (channel) => (directWith(channel?.address) ? channel.address : channel?.id || '');
 
-// directChannels are the operator's own direct messages, by name. Agents of the
-// same name have their short id with it.
-export function directChannels(channels = []) {
-  const direct = channels.filter((channel) => isDirect(channel) && directWith(channel.address));
-  const times = new Map();
-  for (const { name } of direct) times.set(name.toLowerCase(), (times.get(name.toLowerCase()) || 0) + 1);
-  const twice = (name) => times.get(name.toLowerCase()) > 1;
-  return direct.map((channel) => (twice(channel.name) ? { ...channel, name: `${channel.name} · ${directWith(channel.address).slice(0, 12)}` } : channel))
-    .sort(byNameAndPlace);
+// A Steward's agent is named with a suffix, -c9a6bc94, which only tells it from the Stewards before it.
+const STEWARD_SUFFIX = /-[0-9a-f]{8}$/i;
+const isSteward = (id, { steward_active: seat, steward_roster: roster } = {}) => !!id && (id === seat || !!roster?.some((one) => one.agent_id === id));
+export const stewardName = (name, id, snapshot) => (isSteward(id, snapshot) ? name.replace(STEWARD_SUFFIX, '') || name : name);
+
+const counted = (keys) => { const times = new Map(); for (const key of keys) times.set(key, (times.get(key) || 0) + 1); return times; };
+
+// directChannels are the operator's own direct messages, by name, as the lists show them:
+// - a Steward goes without its suffix, unless another one is then called the same. full is
+//   its whole name, and steward says that it has the seat now;
+// - agents of the same name have the start of their group before it (prefix), as the tabs of
+//   Collab do. mark is that group with the agent's others;
+// - those of the same group too have their short id behind it.
+export function directChannels(channels = [], snapshot = {}) {
+  const own = channels.filter((channel) => isDirect(channel) && directWith(channel.address));
+  const short = (channel) => stewardName(channel.name, directWith(channel.address), snapshot);
+  const called = counted(own.map((channel) => short(channel).toLowerCase()));
+  const direct = own.map((channel) => ({
+    channel, name: called.get(short(channel).toLowerCase()) > 1 ? channel.name : short(channel),
+    mark: agentGroupMark(snapshot, directWith(channel.address)),
+  }));
+  const prefixes = clashPrefixes(direct.map(({ channel, name, mark }) => ({ key: channel.address, name, group: mark?.group || '' })));
+  const key = ({ name, mark }) => `${mark?.group || ''}/${name.toLowerCase()}`;
+  const times = counted(direct.map(key));
+  const place = ({ channel, name, mark }) => ({ id: channel.id, name, group: mark?.group });
+  return direct.sort((a, b) => byNameAndPlace(place(a), place(b))).map((one) => {
+    const { channel, name, mark } = one;
+    const prefix = prefixes.get(channel.address);
+    return {
+      ...channel, name: times.get(key(one)) > 1 ? `${name} · ${directWith(channel.address).slice(0, 12)}` : name,
+      ...(name !== channel.name && { full: channel.name }), ...(prefix && { prefix, mark }),
+      ...(directWith(channel.address) === snapshot?.steward_active && { steward: true }),
+    };
+  });
 }
 
 // A channel with `along` is one that the operator is not in: 'direct' between two
@@ -157,8 +183,8 @@ const JUMP_MAX = 60;
 // letter: channels by name, group and description, and agents by name, id, role and
 // group, those too that nobody has written with yet. gone are retired agents, and
 // lately the ids of the channels opened last, the newest first. there are the channels of
-// other machines.
-export function jumpIndex({ channels = [], agents = [], groups = [], gone = [], lately = [], there = [] }) {
+// other machines. stewards is the snapshot's part about them.
+export function jumpIndex({ channels = [], agents = [], groups = [], gone = [], lately = [], there = [], stewards = {} }) {
   const opened = new Map(lately.map((id, at) => [id, at - lately.length]));
   const by = new Map(agents.map((agent) => [agent.agent_id, agent]));
   const roles = new Map();
@@ -166,13 +192,14 @@ export function jumpIndex({ channels = [], agents = [], groups = [], gone = [], 
   const retired = new Set(gone.map((agent) => agent.agent_id));
   const facts = (id) => [...(by.get(id)?.groups || []), ...(roles.get(id) || []), !by.has(id) && retired.has(id) && 'retired'].filter(Boolean).join(', ');
   const row = (place, channel, name, hint, more = '', id = '') => ({ place, channel, name, hint, id, of: { id: id || channel.id, name, groups: by.get(id)?.groups || [channel.group || ''] }, order: opened.get(channel.id) ?? (channel.version === undefined ? (/^(working|main_agent_idle|awaiting_)/.test(by.get(id)?.state?.status || '') && by.get(id).online ? 1 : 2) : 0), its: name.toLowerCase(), more: `${hint} ${more}`.toLowerCase() });
-  const withAgent = (place, agent, hint) => row(place, { id: directAddress(agent.agent_id), address: directAddress(agent.agent_id), kind: 'direct', name: agent.title || agent.agent_id }, agent.title || agent.agent_id, hint, '', agent.agent_id);
+  const withAgent = (place, agent, hint) => row(place, { id: directAddress(agent.agent_id), address: directAddress(agent.agent_id), kind: 'direct', name: agent.title || agent.agent_id }, stewardName(agent.title || agent.agent_id, agent.agent_id, stewards), hint, agent.title, agent.agent_id);
   const own = ownChannels(channels);
-  const direct = directChannels(own);
+  // What is found has all its groups beside it, and needs no prefix.
+  const direct = directChannels(own, { ...stewards, agents }).map((channel) => (channel.prefix ? { ...channel, prefix: undefined } : channel));
   const known = new Set(direct.map((channel) => directWith(channel.address)));
   return [
     ...own.filter((channel) => !isDirect(channel)).map((channel) => row(placeHint(channel) ? 1 : 0, channel, channel.name, [placeHint(channel), placeOf(channel)].filter(Boolean).join(' · '), channel.description)),
-    ...direct.map((channel) => row(!by.has(directWith(channel.address)) && retired.has(directWith(channel.address)) ? 2 : 0, channel, channel.name, facts(directWith(channel.address)), '', directWith(channel.address))),
+    ...direct.map((channel) => row(!by.has(directWith(channel.address)) && retired.has(directWith(channel.address)) ? 2 : 0, channel, channel.name, facts(directWith(channel.address)), channel.full, directWith(channel.address))),
     ...agents.filter((agent) => agent.agent_id && agent.title && !known.has(agent.agent_id)).map((agent) => withAgent(0, agent, facts(agent.agent_id))),
     ...channels.filter((channel) => channel.along).map((channel) => row(1, channel, isDirect(channel) ? channel.name.split(', ').join(' and ') : channel.name, [placeHint(channel), placeOf(channel)].filter(Boolean).join(' · '), channel.description)),
     ...there.map((channel) => row(1, channel, channel.name, [`on ${channel.machine}`, channel.kind !== 'main' && channel.group].filter(Boolean).join(' · '), channel.description)),

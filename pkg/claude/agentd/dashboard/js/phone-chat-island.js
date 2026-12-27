@@ -14,6 +14,7 @@ import { channelClicks, NamesContext, peopleHere, useNames } from './chat-tab-na
 import { Owners } from './chat-tab-owner.js';
 import { MailboxHead } from './chat-tab-mailboxes.js';
 import { StartDirect } from './chat-tab-offline.js';
+import { asInList } from './chat-tab-direct.js';
 import { ChannelPane, ThreadNews, ThreadPane, channelFacts } from './chat-tab-panes.js';
 import { everywhere, SearchPane, searchItem } from './chat-tab-search.js';
 import { AgentsContext, agentsById } from './chat-tab-agents.js';
@@ -78,11 +79,12 @@ function AgentLine({ channel, writing, onThread }) {
 }
 
 function ChannelScreen({ state, channel, feed, snapshot, online, writing, active, covered, onThread, onAbout, onCard, onOwnCard, onMenu, filter }) {
+  const titled = channel && asInList(channel, state.list.value.channels, snapshot.value);
   const on = filterParts(filter.item).length;
   const hidden = !filter.open && on ? feed.view.value.filter?.hidden_new || 0 : 0;
   usePhonePage({
-    title: channel ? `${isDirect(channel) ? '' : channel.private ? '🔒 ' : '# '}${channel.name}` : '',
-    sub: channel ? channelFacts(channel, snapshot.value, writing.about) : '',
+    title: channel ? `${isDirect(channel) ? '' : channel.private ? '🔒 ' : '# '}${titled.name}` : '',
+    sub: channel ? [titled.steward && '✦ the Steward', channelFacts(channel, snapshot.value, writing.about)].filter(Boolean).join(' · ') : '',
     // What a hit opened is under the search, and what the threads opened under them.
     onBack: () => {
       const via = state.via.peek();

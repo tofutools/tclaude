@@ -16,7 +16,8 @@ import { MailboxCount, mailboxText } from './chat-tab-mailboxes.js';
 import { canDrag, useListDrag } from './chat-tab-order.js';
 import { machineRows, offText, useMachineFolds } from './chat-tab-machines.js';
 import { foldable, freeRows, NO_CHANNELS, SyncButton, treeKey, useGroupTree } from './chat-tab-tree.js';
-import { Closable, DirectRows } from './chat-tab-direct.js';
+import { TabName } from './agent-group-prefix-view.js';
+import { Closable, DirectRows, fullName, StewardMark } from './chat-tab-direct.js';
 import { MoreButton, SomeRows } from './chat-tab-more.js';
 import { DisclosureTri } from './disclosure.js';
 import { dashPrefs } from './prefs.js';
@@ -54,12 +55,13 @@ function ChannelRow({ channel, current, online, boxes, hrefOf, onOpen, hint = ''
   const status = agentStatus(useContext(AgentsContext).get(directWith(channel.address)));
   const { isNew, hasPosts, named, text } = newsOf(channel, hidden);
   const box = channel.along ? null : boxes.by[directWith(channel.address)];
-  const label = [channel.name, hint, status?.text, channel.mute && muteText(channel.mute), hasPosts && 'new posts', text, mailboxText(box, boxes.limit)].filter(Boolean).join(', ');
+  const label = [fullName(channel), channel.steward && 'the Steward', hint, status?.text, channel.mute && muteText(channel.mute), hasPosts && 'new posts', text, mailboxText(box, boxes.limit)].filter(Boolean).join(', ');
   return html`<a class=${`chat-channel${isNew ? ' chat-channel-new' : ''}${channel.mute ? ' chat-channel-muted' : ''}`} href=${hrefOf(channel.id)} ...${cardForChannel(channel)} onClick=${opens(() => onOpen(channel.id))}
-    ...${tree} aria-current=${current ? 'page' : null} aria-label=${label} title=${[hint && `${channel.name}: ${hint}`, channel.description].filter(Boolean).join(' · ') || null}>
+    ...${tree} aria-current=${current ? 'page' : null} aria-label=${label} title=${[hint ? `${channel.name}: ${hint}` : (channel.prefix || channel.full) && fullName(channel), channel.description].filter(Boolean).join(' · ') || null}>
     <${ChannelMark} channel=${channel} online=${online} />
-    <span class="chat-channel-name">${channel.name}${hint && html` <small>${hint}</small>`}</span>
+    <span class="chat-channel-name"><${TabName} name=${channel.name} prefix=${channel.prefix} />${hint && html` <small>${hint}</small>`}</span>
     ${isDirect(channel) && !channel.along && html`<${HarnessLogo} id=${directWith(channel.address)} />`}
+    <${StewardMark} channel=${channel} />
     <${MuteBell} mute=${channel.mute} />
     <${MailboxCount} box=${box} limit=${boxes.limit} />
     <${ForYouCount} count=${named} text=${text} />

@@ -8,7 +8,8 @@ import htm from 'htm';
 import { AsyncLoadState } from './async-load-state.js';
 import { AlongBlock, ChannelMark, ForYouCount, newsOf } from './chat-tab-list.js';
 import { ArchivedBlock } from './chat-tab-manage.js';
-import { DirectRows } from './chat-tab-direct.js';
+import { TabName } from './agent-group-prefix-view.js';
+import { DirectRows, fullName, StewardMark } from './chat-tab-direct.js';
 import { MailboxCount, mailboxText } from './chat-tab-mailboxes.js';
 import { CHAT_THREADS, CHAT_WAITING, chatLocation, directWith, locationOf, ownChannels, waitingCount, waitingText } from './chat-tab-model.js';
 import { MuteBell, muteText } from './chat-tab-mute.js';
@@ -28,11 +29,12 @@ function Row({ channel, online, boxes, onOpen, onCard, hint = '', hidden: folded
   const { holding, handlers } = useHold(onCard && (() => onCard(channel)));
   const { isNew, hasPosts, named, text } = newsOf(channel, folded);
   const box = channel.along ? null : boxes.by[directWith(channel.address)];
-  const label = [channel.name, hint, channel.mute && muteText(channel.mute), hasPosts && 'new posts', text, mailboxText(box, boxes.limit)].filter(Boolean).join(', ');
+  const label = [fullName(channel), channel.steward && 'the Steward', hint, channel.mute && muteText(channel.mute), hasPosts && 'new posts', text, mailboxText(box, boxes.limit)].filter(Boolean).join(', ');
   return html`<a ...${handlers} class=${`phone-chat-row phone-holdable${holding ? ' phone-holding' : ''}${isNew ? ' phone-chat-new' : ''}${channel.mute ? ' phone-chat-muted' : ''}`} href=${toPath(locationOf(channel.id))} aria-label=${label}
     onClick=${(event) => { event.preventDefault(); onOpen(channel.id); }}>
     <${ChannelMark} channel=${channel} online=${online} />
-    <span class="phone-chat-name">${channel.name}${hint && html` <small>${hint}</small>`}</span>
+    <span class="phone-chat-name"><${TabName} name=${channel.name} prefix=${channel.prefix} />${hint && html` <small>${hint}</small>`}</span>
+    <${StewardMark} channel=${channel} />
     <${MuteBell} mute=${channel.mute} />
     <${MailboxCount} box=${box} limit=${boxes.limit} />
     ${named ? html`<${ForYouCount} count=${named} text=${text} />` : isNew && html`<span class="phone-chat-dot" aria-hidden="true"></span>`}

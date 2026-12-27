@@ -18,6 +18,7 @@ import { MembersButton } from './chat-tab-members.js';
 import { FilterButton, FilterRow, rowStays } from './chat-tab-filter.js';
 import { MuteBell, muteText } from './chat-tab-mute.js';
 import { MailboxHead } from './chat-tab-mailboxes.js';
+import { DirectGroups, groupsWith, StewardMark } from './chat-tab-direct.js';
 import { StartDirect } from './chat-tab-offline.js';
 import { Button } from './ui-components.js';
 import { NotAdded } from './chat-tab-who.js';
@@ -33,8 +34,11 @@ function FeedState({ feed, label, onRetry }) {
 }
 
 // channelFacts is the line beside a channel's name. ids are those in it (useChannelMembers): with
-// its guests, and without who is gone.
-export const channelFacts = (channel, snapshot, ids) => factsOf(channel, snapshot, ids).join(' · ');
+// its guests, and without who is gone. A direct message has the agent's groups first.
+export function channelFacts(channel, snapshot, ids) {
+  const groups = groupsWith(channel, snapshot);
+  return [groups.length > 2 ? `${groups[0]} +${groups.length - 1}` : groups.join(', '), ...factsOf(channel, snapshot, ids)].filter(Boolean).join(' · ');
+}
 
 // openThreads is how many of the channel's threads are not done, '' for none.
 export const openThreads = ({ open_threads: count = 0 }) => (count ? `${count} open ${count === 1 ? 'thread' : 'threads'}` : '');
@@ -42,14 +46,18 @@ export const openThreads = ({ open_threads: count = 0 }) => (count ? `${count} o
 // Facts is that line at the top of a channel, where the open threads lead to their list.
 function Facts({ channel, snapshot, ids, onThreads }) {
   const threads = openThreads(channel);
-  return html`<span class="chat-facts">${factsOf(channel, snapshot, ids).map((fact, index) => html`${index > 0 && ' · '}${fact === threads && onThreads
-    ? html`<button data-ui-exempt type="button" class="chat-open-threads" title="Show them" onClick=${() => onThreads(threadsItem({ in: channel.id }))}>${fact}</button>` : fact}`)}</span>`;
+  const facts = factsOf(channel, snapshot, ids);
+  return html`<span class="chat-facts">${facts.map((fact, index) => (fact === PLACE ? html`<span class="chat-fact-place">${fact} · </span>` : html`${index > 0 && facts[index - 1] !== PLACE && ' · '}${fact === threads && onThreads
+    ? html`<button data-ui-exempt type="button" class="chat-open-threads" title="Show them" onClick=${() => onThreads(threadsItem({ in: channel.id }))}>${fact}</button>` : fact}`))}</span>`;
 }
+
+// PLACE gives way before the agent's state does.
+const PLACE = 'direct message';
 
 function factsOf(channel, snapshot, ids) {
   if (isDirect(channel)) {
     const other = (snapshot?.agents || []).find((agent) => agent.agent_id === directWith(channel.address));
-    return [...(!directWith(channel.address) ? ['direct message between two agents', 'reading along'] : ['direct message', statusWords(aboutOf(directWith(channel.address)).status), agentStatus(other)?.text || 'offline']), openThreads(channel)].filter(Boolean);
+    return [...(!directWith(channel.address) ? ['direct message between two agents', 'reading along'] : [PLACE, statusWords(aboutOf(directWith(channel.address)).status), agentStatus(other)?.text || 'offline']), openThreads(channel)].filter(Boolean);
   }
   const here = new Set(ids);
   const members = (snapshot?.agents || []).filter((agent) => here.has(agent.agent_id));
@@ -97,16 +105,19 @@ function Bottom({ channel, thread = '', placeholder, writing, endRef, snapshot =
 const nothingYet = (channel) => (!canWrite(channel) ? 'Nothing here yet.'
   : isDirect(channel) ? 'Nothing here yet. The agent gets what you write.' : 'Nothing here yet. Write to all here, or name an agent with @ to wake it.');
 
+// titled is the channel with the name that the list gives it (asInList).
 // focus is the post that a hit opened. via is the page that the channel was opened from, if
 // any, and onResults goes back there.
-export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, openThread, openPost = null, opening = null, takeFocus = null, onThread, onBack, via = '', onResults, onThreads = null, onRetry, onManage = null, writing, online, here, filter = null }) {
+export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, openThread, openPost = null, opening = null, takeFocus = null, onThread, onBack, via = '', onResults, onThreads = null, onRetry, onManage = null, writing, online, here, filter = null, mainOf = null, onOpen = null, titled = channel }) {
   const end = useRef(null);
   const counts = feed.view.value.filter;
   return html`<section class="chat-pane chat-channel-pane" aria-label=${channel ? `Channel ${channel.name}` : 'Channel'}>
     <div class="chat-head">
       ${via ? html`<${ResultsButton} via=${via} onResults=${onResults} />`
         : html`<${Button} size="sm" class="chat-back" onClick=${onBack} aria-label="Back to the channels">‹<//>`}
-      ${channel && html`<h2 class="chat-title"><span class="chat-title-card" ...${cardForChannel(channel, { click: true })} role="button" tabindex="0" title="Details"><${ChannelMark} channel=${channel} online=${online} /> ${channel.name}</span></h2>
+      ${channel && html`<h2 class="chat-title"><span class="chat-title-card" ...${cardForChannel(channel, { click: true })} role="button" tabindex="0" title=${titled.full ? `${titled.full}: details` : 'Details'}><${ChannelMark} channel=${channel} online=${online} /> ${titled.name}</span></h2>
+        <${StewardMark} channel=${titled} />
+        <${DirectGroups} channel=${channel} snapshot=${snapshot} mainOf=${mainOf} onOpen=${onOpen} />
         <${Facts} channel=${channel} snapshot=${snapshot} ids=${writing.about} onThreads=${onThreads} />
         ${canWrite(channel) && isDirect(channel) && writing.offline && html`<${StartDirect} at=${ownKey(channel)} offline=${writing.offline} />`}
         ${isDirect(channel) && writing.mailbox && html`<${MailboxHead} box=${writing.mailbox} limit=${writing.limit} />`}

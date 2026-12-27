@@ -10,7 +10,7 @@ import { everywhere, searchItem } from './chat-tab-search.js';
 import { allowedIn } from './chat-tab-manage.js';
 import { muteItems } from './chat-tab-mute.js';
 import { NO_GROUP } from './chat-tab-new.js';
-import { CHAT_SEARCH, CHAT_THREADS, CHAT_WAITING, chatLocation, directAddress, directChannels, directWith, isDirect, needsYou, canWrite, ownChannels, placeHint, waitingCount } from './chat-tab-model.js';
+import { CHAT_SEARCH, CHAT_THREADS, CHAT_WAITING, chatLocation, directAddress, directWith, isDirect, needsYou, canWrite, ownChannels, placeHint, waitingCount } from './chat-tab-model.js';
 import { postEntries } from './chat-tab-post-menu.js';
 import { proposing } from './chat-tab-propose.js';
 import { groupsForPicker } from './message-access-dialog-model.js';
@@ -43,7 +43,7 @@ export function placeCommands({ snapshot, channels, lately = [], group = '', doe
   const own = ownChannels(channels);
   const agents = (snapshot?.agents || []).filter((agent) => agent.agent_id && agent.title);
   const by = new Map(agents.map((agent) => [agent.agent_id, agent]));
-  const direct = new Map(directChannels(own).map((channel) => [directWith(channel.address), channel]));
+  const direct = new Map(own.filter((channel) => directWith(channel.address)).map((channel) => [directWith(channel.address), channel]));
   const people = [
     ...agents.map((agent) => ({ id: agent.agent_id, name: agent.title, online: !!agent.online, groups: agent.groups || [] })),
     ...[...direct].filter(([id, channel]) => id && channel.name && !by.has(id)).map(([id, channel]) => ({ id, name: channel.name, online: false, groups: [], gone: true })),

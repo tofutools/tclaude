@@ -147,3 +147,70 @@ test('the bare tab does not open a closed one, and the phone goes back to its li
   await phone.actions.closeDirect(phone.row('ch_b'));
   assert.equal(phone.state.open.value.channel, '');
 });
+
+const lead = (n, more = {}) => direct('lead', n, { id: `ch_${n}`, address: `dm:agt_${n}${n}${n}${n}${n}${n}${n}${n}${n}`, ...more });
+const agent = (n, ...groups) => ({ agent_id: `agt_${n}${n}${n}${n}${n}${n}${n}${n}${n}`, title: 'lead', groups });
+const shownAs = (rows) => rows.map(({ prefix, name }) => (prefix ? `${prefix}/${name}` : name));
+
+test('agents of one name have the start of their group, those of one group their id', async (t) => {
+  const { directRows, fullName } = await load(t);
+  const agents = [agent(1, 'webshop'), agent(2, 'tclaude', 'tools'), agent(3, 'webshop')];
+  const of = (...rows) => directRows([...rows, direct('ann', 9)], { snapshot: { agents } }).all;
+  assert.deepEqual(shownAs(of(lead(1))), ['ann', 'lead']);
+  assert.deepEqual(shownAs(of(lead(1), lead(2))), ['ann', 't/lead', 'w/lead']);
+  assert.deepEqual(of(lead(1), lead(2)).map(fullName), ['ann', 'tclaude/lead (also in tools)', 'webshop/lead']);
+  assert.deepEqual(shownAs(of(lead(1), lead(2, { closed: true }))), ['ann', 'lead'], 'a closed one does not count');
+  assert.deepEqual(shownAs(of(lead(1), lead(3))), ['ann', 'lead · agt_11111111', 'lead · agt_33333333']);
+  assert.deepEqual(shownAs(of(lead(1), lead(2), lead(3))), ['ann', 't/lead', 'w/lead · agt_11111111', 'w/lead · agt_33333333']);
+  assert.deepEqual(shownAs(of(lead(1), lead(4))), ['ann', 'lead', 'w/lead'], 'one that is in no group any more');
+});
+
+test('what is found by a name has the groups beside it, and no prefix', async (t) => {
+  const { jumpIn, jumpIndex } = await load(t, 'model');
+  const agents = [agent(1, 'webshop'), agent(2, 'tclaude')];
+  const found = jumpIn(jumpIndex({ channels: [lead(1), lead(2)], agents }), 'lead');
+  assert.deepEqual(found.map(({ name, hint, channel }) => [name, hint, channel.prefix]), [['lead', 'tclaude', undefined], ['lead', 'webshop', undefined]]);
+});
+
+test('the top of a direct message says the groups, and one opens its channel', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { DirectGroups } = await harness.importDashboardModule('js/chat-tab-direct.js');
+  const opened = [];
+  const mainOf = (group) => (group === 'tclaude' ? { id: 'ch_main' } : undefined);
+  const draw = async (...groups) => (await harness.mount(harness.html`<${DirectGroups} channel=${lead(2)} snapshot=${{ agents: [agent(2, ...groups)] }} mainOf=${mainOf} onOpen=${(id) => opened.push(id)} />`)).container;
+  const one = await draw('tclaude');
+  assert.equal(one.textContent, 'tclaude');
+  await harness.act(() => one.querySelector('button').click());
+  assert.deepEqual(opened, ['ch_main']);
+  const two = await draw('tclaude', 'tools');
+  assert.equal(two.querySelector('.chat-direct-groups').title, 'In tclaude, tools');
+  assert.equal(two.querySelectorAll('button').length, 1, 'a group without a channel is only said');
+  assert.equal(two.querySelector('.chat-direct-more-groups').textContent, '+1');
+  assert.equal((await draw()).textContent, '', 'in no group');
+});
+
+test('the phone says the groups first', async (t) => {
+  const { channelFacts } = await load(t, 'panes');
+  const said = (...groups) => channelFacts(lead(2), { agents: [agent(2, ...groups)] }, []).split(' · ')[0];
+  assert.deepEqual([said('tclaude'), said('a', 'b'), said('a', 'b', 'c'), said()], ['tclaude', 'a, b', 'a +2', 'direct message']);
+});
+
+test('a Steward goes without its suffix, and the one that has the seat is marked', async (t) => {
+  const { asInList, directRows, fullName } = await load(t);
+  const dm = (name, n) => direct(name, 1, { id: `ch_${n}`, address: `dm:agt_${n}` });
+  const now = dm('Stewie-c9a6bc94', 1);
+  const snapshot = { agents: [], steward_active: 'agt_1', steward_roster: [{ agent_id: 'agt_1' }, { agent_id: 'agt_2' }] };
+  const of = (...rows) => directRows(rows, { snapshot }).all.map((row) => [row.name, !!row.steward, fullName(row)]);
+  assert.deepEqual(of(now, dm('fix-deadbeef', 3)), [['fix-deadbeef', false, 'fix-deadbeef'], ['Stewie', true, 'Stewie-c9a6bc94']]);
+  assert.deepEqual(of(now, dm('Stewie-0011aabb', 2)).map(([name, seat]) => [name, seat]), [['Stewie-0011aabb', false], ['Stewie-c9a6bc94', true]], 'two that would be called the same');
+  assert.deepEqual(of(now, dm('stewie', 4)).map(([name]) => name), ['stewie', 'Stewie-c9a6bc94']);
+  assert.equal(asInList(now, [now], snapshot).name, 'Stewie');
+  for (const name of ['Alfred', 'Mary-Ann the Second', 'steward', 'x-1234567']) assert.equal(of(dm(`${name}-c9a6bc94`, 1))[0][0], name, 'whatever it is called');
+  assert.equal(of(dm('Mary-Ann', 1))[0][0], 'Mary-Ann', 'one without a suffix');
+  assert.equal(of(dm('Stewie-c9a6bc94', 3))[0][0], 'Stewie-c9a6bc94', 'one that is no Steward');
+  assert.equal(asInList(now, [now, dm('Stewie-0011aabb', 2)], snapshot).name, 'Stewie-c9a6bc94', 'the top says the same as the list');
+  const { jumpIn, jumpIndex } = await load(t, 'model');
+  const index = jumpIndex({ channels: [now], agents: [{ agent_id: 'agt_2', title: 'Other-0011aabb' }], stewards: snapshot });
+  assert.deepEqual(jumpIn(index, 'c9a6').map(({ name }) => name), ['Stewie'], 'its whole name finds it');
+  assert.deepEqual(jumpIn(index, 'other').map(({ name }) => name), ['Other']);
+});
