@@ -76,6 +76,6 @@ test('the footer\'s PR popover opens above overlay windows, and the footer chips
   assert.equal(footer, LAYERS.indexOf('popover') * 1000, 'the footer carries the popover on the popover layer');
   assert.ok(footer > zOf('.overlay-dock.floating') && footer > zOf('#agent-dock'), 'over the floating overlay dock and the agent dock');
   assert.ok(zOf('footer') >= LAYERS.indexOf('chrome') * 1000, 'resting, the bar and the window dock in it sit over every overlay window');
-  assert.ok(zOf('body:has(.open-prs.is-open) .companion-chips.compact:not(.dragging)') > footer, 'chips in the footer stay above the lifted bar');
+  assert.ok(zOf(':root[data-prs-open] .companion-chips.compact:not(.dragging)') > footer, 'chips in the footer stay above the lifted bar');
   assert.ok(zOf('.companion-chips.compact') > zOf('footer'), 'and above the resting bar, so they rise over windows with it');
 });

@@ -5,9 +5,9 @@ nav [data-tab="chat"], #tab-chat { display: none; }
 body.has-chat nav [data-tab="chat"] { display: flex; }
 
 /* The tab fills the window and its panes scroll, as in Messages. */
-body:has(#tab-chat.active) { height: 100vh; display: flex; flex-direction: column; }
-body:has(#tab-chat.active) > :is(header, #slop-marquee, nav) { flex: none; }
-body:has(#tab-chat.active) main,
+[data-open-tab="chat"]:not(#_) > body { height: 100vh; display: flex; flex-direction: column; }
+[data-open-tab="chat"]:not(#_) > body > :is(header, #slop-marquee, nav) { flex: none; }
+[data-open-tab="chat"]:not(#_) > body main,
 body.has-chat #tab-chat.active,
 #chat-root { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 

@@ -42,7 +42,7 @@ import htm from 'htm';
 import { isVegasActive } from './slop.js';
 import { isSlopSoundEnabled } from './slop-audio.js';
 import { dashPrefs } from './prefs.js';
-import { dashboardState } from './snapshot-store.js';
+import { showTab } from './page-marks.js';
 
 const html = htm.bind(h);
 
@@ -534,11 +534,7 @@ export function VegasPlayer() {
 function leaveVegasTabIfActive() {
   const sec = document.getElementById('tab-vegas');
   if (!sec || !sec.classList.contains('active')) return;
-  document.querySelectorAll('nav [data-tab]').forEach(b =>
-    b.classList.toggle('active', b.dataset.tab === 'groups'));
-  document.querySelectorAll('main section').forEach(s =>
-    s.classList.toggle('active', s.id === 'tab-groups'));
-  dashboardState.setActiveTab('groups');
+  showTab('groups');
 }
 
 // syncVegas brings the radio in line with the live state. It plays when

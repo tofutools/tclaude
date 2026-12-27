@@ -12,6 +12,7 @@
 
 import { Fragment, h } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { usePageMark } from './page-marks.js';
 import htm from 'htm';
 import { Button, Check, Input, Seg, Switch, Textarea } from './ui-components.js';
 import { useGuardedOverlayClose } from './management-overlay.js';
@@ -348,6 +349,7 @@ function WheelDialog({ descriptor, snapshot, actions, confirmDiscard }) {
       setBusy(false);
     }
   };
+  usePageMark('jobs-drawer', descriptor.drawer);
   const total = weightTotal(draft.entries);
   const agentOwned = !!original.owner;
   return html`<${Dialog} id="wheel-modal" overlayClass=${descriptor.drawer ? 'jobs-drawer' : ''} onClose=${close}

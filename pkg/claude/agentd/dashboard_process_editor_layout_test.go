@@ -35,19 +35,19 @@ func TestDashboardProcessEditorWorkspaceLayout(t *testing.T) {
 			}
 		}
 	}
-	mustRule("body:has(#tab-processes.active #process-editor-view)",
+	mustRule("[data-open-tab=\"processes\"]:where([data-process-editor]):not(#_ #_) > body",
 		"height: 100vh;", "display: flex;", "flex-direction: column;")
-	mustRule("body:has(#tab-processes.active #process-editor-view) #processes-root",
+	mustRule("[data-open-tab=\"processes\"]:where([data-process-editor]):not(#_ #_) > body #processes-root",
 		"flex: 1 1 auto;", "min-height: 0;", "display: flex;", "flex-direction: column;")
-	mustRule("body:has(#tab-processes.active #process-editor-view) .processes-island",
+	mustRule("[data-open-tab=\"processes\"]:where([data-process-editor]):not(#_ #_) > body .processes-island",
 		"flex: 1 1 auto;", "min-height: 0;", "display: grid;", "grid-template-rows: auto minmax(0, 1fr);", "gap: 12px;")
-	mustRule("body:has(#tab-processes.active #process-editor-view) .process-canvas-view",
+	mustRule("[data-open-tab=\"processes\"]:where([data-process-editor]):not(#_ #_) > body .process-canvas-view",
 		"display: grid;", "grid-template-rows: auto minmax(0, 1fr);", "overflow-y: auto;", "overscroll-behavior: contain;")
 	mustRule("#process-editor-canvas.process-editor-mount",
 		"--process-editor-min-height: 440px;", "height: 100%;", "min-height: var(--process-editor-min-height);", "overflow: hidden;")
 
 	for _, needle := range []string{
-		"body:has(#tab-processes.active #process-editor-view) main,",
+		"[data-open-tab=\"processes\"]:where([data-process-editor]):not(#_ #_) > body main,",
 		".process-editor { display: flex; flex-direction: column; height: 100%; min-height: 0; }",
 		".process-editor-stage { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; }",
 	} {

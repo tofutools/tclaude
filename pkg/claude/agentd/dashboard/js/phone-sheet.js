@@ -22,6 +22,7 @@
 
 import { h } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
+import { usePageMark } from './page-marks.js';
 import { signal } from '@preact/signals';
 import htm from 'htm';
 
@@ -168,6 +169,7 @@ function Sheet({ label, overNav = false, onClose, children }) {
   // Over the nav the sheet is not aria-modal: the nav stays in reach, for a
   // screen reader too.
   const above = overNav ? ' phone-sheet-over-nav' : '';
+  usePageMark('sheet-open', true);
   return html`<div class=${`phone-sheet-scrim${above}`} onClick=${onClose}></div>
     <div class=${`phone-sheet${above}`} role="dialog" aria-modal=${overNav ? undefined : 'true'} aria-label=${label} ref=${sheet}>
       <${Grab} sheet=${sheet} onClose=${onClose} />

@@ -98,9 +98,8 @@ func TestDashboardHTML_SlopExtras(t *testing.T) {
 	must("#slop-lever { display: none; }", "the lever is hidden in the plain dashboard")
 	must("body.slop .slop-hud", "the HUD is revealed only in slop mode")
 	// The lever is revealed only in slop mode AND only on the Groups tab
-	// (the one place slot machines render) — the :has() gate tracks the
-	// #tab-groups.active toggle so it follows the active tab with no JS.
-	must("body.slop:has(#tab-groups.active) #slop-lever", "the lever is revealed only in slop mode on the Groups tab")
+	// (the one place slot machines render).
+	must(`[data-open-tab="groups"]:not(#_) > body.slop #slop-lever`, "the lever is revealed only in slop mode on the Groups tab")
 
 	// Belt + braces: the new motion is reduced-motion gated, matching
 	// the rest of slop's CSS.
@@ -127,7 +126,7 @@ func TestDashboardHTML_HidePullLever(t *testing.T) {
 
 	// CSS: the hide rule meets-and-exceeds the reveal rule's specificity and
 	// sits after it, so the lever vanishes while the rest of slop stays.
-	must("body.slop.hide-slop-lever:has(#tab-groups.active) #slop-lever { display: none; }",
+	must(`[data-open-tab="groups"]:not(#_) > body.slop.hide-slop-lever #slop-lever { display: none; }`,
 		"the lever is hidden when body.hide-slop-lever is set")
 
 	// Config tab: the checkbox + its populate/assemble round-trip through

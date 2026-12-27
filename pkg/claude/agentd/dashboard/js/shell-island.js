@@ -2,6 +2,7 @@ import { Fragment, h, render } from 'preact';
 import { useBackLayer } from './back-layers.js';
 import { SpendLimitBanner } from './spend-limits.js';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { usePageMark } from './page-marks.js';
 import htm from 'htm';
 import { Button } from './ui-components.js';
 import { ResourceNameHost } from './resource-name-dialog.js';
@@ -656,6 +657,7 @@ function OpenPRs({ state }) {
     document.addEventListener('keydown', escape);
     return () => document.removeEventListener('keydown', escape);
   }, [open, confirmIgnore]);
+  usePageMark('prs-open', visible && open);
 
   if (!visible) return null;
   // A rolling 24h window is not "today" — a PR closed at 23:00 yesterday is in
@@ -817,6 +819,7 @@ function OpenMRs({ state }) {
     document.addEventListener('keydown', escape);
     return () => document.removeEventListener('keydown', escape);
   }, [open, confirmIgnore]);
+  usePageMark('prs-open', visible && open);
 
   if (!visible) return null;
   const age = view.updatedAt ? new Date(view.updatedAt).toLocaleTimeString() : '';

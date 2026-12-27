@@ -1,5 +1,6 @@
 import { Fragment, h } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
+import { usePageMark } from './page-marks.js';
 import htm from 'htm';
 import { Button, Input, Select } from './ui-components.js';
 import { Dialog } from './ui-dialog.js';
@@ -478,6 +479,7 @@ function TriggerDialog({ descriptor, state, actions }) {
       for_seconds: nextIsState ? (wasState ? value.for_seconds : (Number(value.for_seconds) || 300)) : 0,
     };
   });
+  usePageMark('jobs-drawer', descriptor.drawer);
   return html`<${Dialog} id="trigger-modal" dialogClass="cron-create-modal trigger-modal" labelledby="trigger-modal-title"
     overlayClass=${descriptor.drawer ? 'jobs-drawer' : ''}
     onClose=${state.closeTriggerDialog} blocked=${busy} resizeKey=${descriptor.drawer ? '' : 'tclaude.dash.modalSize.trigger'}>
