@@ -43,7 +43,7 @@ func resolveChatDirect(by chatCaller, ref string) (*db.ChatChannel, error) {
 			return c, err
 		}
 	}
-	if chatFold(name) != db.ChatOperator {
+	if !isOperatorsName(name) {
 		found, matches, err := agent.ResolveSelectorCached(name)
 		if err != nil {
 			e := &chatRefError{status: http.StatusNotFound, code: "not_found", message: err.Error()}

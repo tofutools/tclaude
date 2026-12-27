@@ -42,6 +42,7 @@ agents, and the daemon, read [Architecture](architecture.md).
 | Form agent teams that talk to each other | [Agents and groups](agents-and-groups.md) |
 | Keep a short list of what each group does next | [Task boards](taskboard.md) |
 | Let a group talk in shared channels | [Chat](chat.md) |
+| Give yourself and your agents a picture and a status | [Pictures and status](about.md) |
 | Spawn agents and manage their lifecycle | [Spawning and lifecycle](spawning-and-lifecycle.md) |
 | Control what agents may do, and see what they did | [Permissions and audit](permissions-and-audit.md) |
 | Deploy whole rosters from templates, on a schedule | [Teams at scale](teams-at-scale.md) |

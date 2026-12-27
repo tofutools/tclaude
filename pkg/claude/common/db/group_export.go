@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tofutools/tclaude/pkg/claude/common/aboutpic"
 	"github.com/tofutools/tclaude/pkg/claude/common/groupexport"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/common/reflink"
@@ -157,6 +158,9 @@ func CollectGroupExport(name string) (*groupexport.Export, error) {
 		return nil, err
 	}
 	if exp.Enrollments, err = collectEnrollments(d, convIDs); err != nil {
+		return nil, err
+	}
+	if exp.About, err = collectAbout(d, convIDs); err != nil {
 		return nil, err
 	}
 	if exp.Workdirs, err = collectWorkdirs(d, convIDs); err != nil {
@@ -669,6 +673,7 @@ func ImportGroup(plan GroupImportPlan) (*GroupImportResult, error) {
 	if err != nil {
 		return nil, err
 	}
+	pictures := importedPictures(plan.Export)
 	tx, err := d.Begin()
 	if err != nil {
 		return nil, err
@@ -680,7 +685,7 @@ func ImportGroup(plan GroupImportPlan) (*GroupImportResult, error) {
 		}
 	}()
 
-	c := &importCtx{tx: tx, plan: plan, exp: plan.Export}
+	c := &importCtx{tx: tx, plan: plan, exp: plan.Export, pictures: pictures}
 	if err := c.run(); err != nil {
 		return nil, err
 	}
@@ -716,6 +721,8 @@ type importCtx struct {
 	// Saved-prompt outcomes of defaultPrompts, reported to the operator.
 	promptsImported, promptsKept, promptsDropped []string
 	chatRenamed                                  []string
+	// pictures are the agents' own, by conversation in the export.
+	pictures map[string]*aboutpic.Pictures
 	// createdActors tracks the actor ids freshly minted by THIS import, so the
 	// enrollment metadata replay only restores archived facts (created_at,
 	// pending_name, retire triple) onto rows this import created — never onto a
@@ -850,7 +857,7 @@ func (c *importCtx) run() error {
 		return err
 	}
 	for _, step := range []func() error{
-		c.members, c.owners, c.audit, c.permissions, c.enrollments,
+		c.members, c.owners, c.audit, c.permissions, c.enrollments, c.about,
 		c.workdirs, c.headAliases, c.successions,
 		c.spawnHist, c.cloneHist, c.cronJobsAndRuns, c.messages,
 		c.transferLog, c.backfillAgentCompanions, c.scrubRetiredActorAuthority,

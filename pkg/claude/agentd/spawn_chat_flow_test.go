@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -16,6 +18,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/harness"
 )
 
 type startedFor struct{ ID, Name, State, Why string }
@@ -346,4 +349,67 @@ func TestChatPlaces_WhatTheCallerMayChoose(t *testing.T) {
 	_, standard, names = places("", "alpha")
 	assert.Equal(t, "none", standard)
 	assert.Contains(t, names, "ch:beta/main linked")
+}
+
+// Scenario: an agent in a sandbox that keeps it from the daemon could not follow a pointer to
+// the chat. It gets its task directly, and starting it in a thread is refused.
+func TestSpawnChat_AnAgentThatCannotRunTclaudeGetsItsTask(t *testing.T) {
+	h := newChatFlow(t)
+	h.mayStart(chatAnn)
+	for _, mode := range []string{harness.SandboxReadOnly, harness.SandboxWorkspaceWrite} {
+		out := h.mustSpawn("", map[string]any{"name": mode, "harness": "codex", "sandbox": mode, "initial_message": "Paint the shed"})
+		require.NotNil(t, out.Chat, out.Raw)
+		assert.Equal(t, "direct", out.Chat.State, mode)
+		assert.Contains(t, out.Chat.Reason, "cannot run tclaude")
+	}
+	assert.Empty(t, h.startPosts("", "channel=ch:alpha"))
+	out := h.mustSpawn("", map[string]any{"name": "managed", "harness": "codex", "sandbox": harness.SandboxManagedProfile, "initial_message": "Paint the shed"})
+	require.Equal(t, "posted", out.Chat.State, out.Raw)
+	refused := h.spawn("", map[string]any{"name": "again", "harness": "codex", "sandbox": harness.SandboxReadOnly, "chat_thread": out.Chat.Thread})
+	assert.Equal(t, http.StatusBadRequest, refused.Code, refused.Raw)
+}
+
+// Scenario: the operator attaches files in the form. They are on the post with the task, and the
+// agent is told to take them from there. What the dashboard did not upload is never read.
+func TestSpawnChat_AttachedFilesAreOnThePost(t *testing.T) {
+	h := newChatFileFlow(t)
+	h.mayStart(chatAnn)
+	h.upload("one", "shot.png")
+	h.upload("two", "notes.md")
+	shot, notes := filepath.Join(h.staging, "one", "shot.png"), filepath.Join(h.staging, "two", "notes.md")
+	agentd.RegisterDaemonStagedAttachmentForTest(shot)
+	agentd.RegisterDaemonStagedAttachmentForTest(notes)
+	secret := filepath.Join(t.TempDir(), "secret.txt")
+	require.NoError(t, os.WriteFile(secret, []byte("secret"), 0o600))
+	thread := func(id string) string {
+		return h.call(chatBob, http.MethodGet, "/v1/chat/threads?post="+id, nil).Body.String()
+	}
+	prompt := func(out startAnswer, has string) string {
+		h.f.AssertSpawnInitialPrompt(out.ConvID, has, 10*time.Second)
+		p, _ := h.f.World.SpawnInitialPrompt(out.ConvID)
+		return p
+	}
+
+	out := h.mustSpawn("", map[string]any{"name": "one", "initial_message": "Look at this", "attachments": []string{shot, notes}})
+	require.Equal(t, "posted", out.Chat.State, out.Raw)
+	assert.Contains(t, thread(out.Chat.Post), `"filename":"shot.png"`)
+	assert.Contains(t, thread(out.Chat.Post), `"filename":"notes.md"`)
+	assert.NotContains(t, prompt(out, "tclaude agent chat files "+out.Chat.Post), shot, "not a second time")
+	assert.FileExists(t, shot, "the form can be sent again")
+
+	only := h.mustSpawn("", map[string]any{"name": "two", "attachments": []string{shot}})
+	require.NotNil(t, only.Chat, only.Raw)
+	assert.Equal(t, "posted", only.Chat.State, "files alone are a task")
+	assert.Contains(t, thread(only.Chat.Post), `"filename":"shot.png"`)
+
+	stored := h.inStore()
+	other := h.mustSpawn("", map[string]any{"name": "three", "initial_message": "Read it", "attachments": []string{shot, secret}})
+	assert.NotContains(t, thread(other.Chat.Post), "filename")
+	prompt(other, secret)
+	mine := h.mustSpawn(chatAnn, map[string]any{"name": "four", "initial_message": "Read it", "attachments": []string{shot}})
+	assert.NotContains(t, thread(mine.Chat.Post), "filename", "an agent only names a path")
+	prompt(mine, shot)
+	direct := h.mustSpawn("", map[string]any{"name": "five", "initial_message": "Read it", "chat_channel": "none", "attachments": []string{shot}})
+	prompt(direct, shot)
+	assert.Equal(t, stored, h.inStore())
 }

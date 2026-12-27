@@ -21,6 +21,7 @@ func Cmd() *cobra.Command {
 			codexAppServerCmd(),
 			renameCmd(),
 			taskCmd(),
+			aboutCmd(),
 			presentPRCmd(),
 			tagsCmd(),
 			compactCmd(),

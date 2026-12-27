@@ -96,6 +96,8 @@ type chatPosted struct {
 	Wakes []chatWoken `json:"wakes,omitempty"`
 	// Absent are agents that the post names and that are not in the channel.
 	Absent []chatAbsent `json:"absent,omitempty"`
+	// Operator is there for a question or a direct message to the operator who has a status.
+	Operator *operatorNow `json:"operator,omitempty"`
 }
 
 type chatWoken struct {

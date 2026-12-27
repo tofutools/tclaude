@@ -177,6 +177,9 @@ type dashboardChat struct {
 	DirectShown int `json:"direct_shown"`
 	// Smileys is chat.smileys, in the same way.
 	Smileys bool `json:"smileys"`
+	// OperatorName is what the operator calls themselves, absent while they have not said:
+	// an agent whose name begins with it is written by its id.
+	OperatorName string `json:"operator_name,omitempty"`
 	// Unread, Groups and Agents are what is new for the operator (chat_marks.go).
 	chatNewsJSON
 }
@@ -194,5 +197,5 @@ func collectChatSnapshot(cfg *config.Config) *dashboardChat {
 	if err != nil {
 		slog.Debug("snapshot: counting the chat threads that the operator is to confirm failed", "error", err)
 	}
-	return &dashboardChat{Waiting: waiting, Confirm: confirm, ClickOpensThread: cfg.ChatClickOpensThread(), FormatOnPhone: cfg.ChatFormatOnPhone(), UndoSeconds: cfg.ChatUndoSeconds(), DirectShown: cfg.ChatDirectShown(), Smileys: cfg.ChatSmileys(), chatNewsJSON: chatNews.read(waiting + confirm)}
+	return &dashboardChat{Waiting: waiting, Confirm: confirm, ClickOpensThread: cfg.ChatClickOpensThread(), FormatOnPhone: cfg.ChatFormatOnPhone(), UndoSeconds: cfg.ChatUndoSeconds(), DirectShown: cfg.ChatDirectShown(), Smileys: cfg.ChatSmileys(), OperatorName: db.OperatorName(), chatNewsJSON: chatNews.read(waiting + confirm)}
 }

@@ -788,6 +788,17 @@ opencode_usage_activity.provider_id
 opencode_usage_activity.session_id
 opencode_usage_step_removals.conv_id
 opencode_usage_step_removals.message_id
+participant_about.about
+participant_about.agent_id
+participant_about.color
+participant_about.emoji
+participant_about.name
+participant_about.participant
+participant_about.picture
+participant_about.status_emoji
+participant_about.status_text
+participant_pictures.participant
+participant_pictures.png
 pending_spawns.agent_id
 pending_spawns.codex_app_server_source
 pending_spawns.codex_state_root_source

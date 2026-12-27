@@ -112,7 +112,7 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
   const threadView = threadFeed?.view.value;
   const channelPosts = feed?.view.value.posts;
   const inThread = useMemo(() => (threadView ? writersOf([threadView.first, ...threadView.posts]) : []), [threadView]);
-  const names = useNames({ listed: state.list.value.channels, channels: everywhere(state.list.value.channels, finder?.channels.value), group: opened?.group, load: finder?.load, feeds: [feed, threadFeed] });
+  const names = useNames({ operator: snapshot.value?.chat?.operator_name, listed: state.list.value.channels, channels: everywhere(state.list.value.channels, finder?.channels.value), group: opened?.group, load: finder?.load, feeds: [feed, threadFeed] });
   const people = peopleHere(inChannel, snapshot.value, boxes, { channel: opened, ready });
   const filter = useFilter(state, { people: inChannel, nameOf: finder?.nameOf });
   const things = useRefs(state, state.findRefs);

@@ -124,7 +124,7 @@ popup for such a request says so.
 
 `tclaude setup --install-default-agent-permissions` (idempotent) grants the
 self-management baseline: `self.rename`, `self.compact`, `self.interrupt`,
-`self.clone`, `self.schedule`, `self.remote-control`, `self.task`, `self.introspect`, `self.pr`,
+`self.clone`, `self.schedule`, `self.remote-control`, `self.task`, `self.about`, `self.introspect`, `self.pr`,
 `self.tags`, `self.dir-repair`, `self.process`, `self.page`, `groups.pages.read`,
 `groups.pages.patch`, plus `process.templates.read`, `usage.read`, and `costs.read`.
 The two `groups.pages.*` defaults share a live page within its group
@@ -422,10 +422,10 @@ These count:
   launch fails. A spawn that started and later died has used its count, and so has one
   whose pane was not seen to come up in time.
 - an agent's own actions, such as `self.rename`, `self.compact`, `self.clone`,
-  `self.task` and `self.tags`.
+  `self.task`, `self.about` and `self.tags`.
 - actions on other agents, as `agent.*` and `groups.members.*`: stop, resume, retire,
   delete, rename, compact, interrupt, clone, morph, promote, reincarnate, remote
-  control, task, tags, PR and process.
+  control, task, about, tags, PR and process.
 - group changes: `groups.create`, `groups.delete`, `groups.rename`, `groups.clone`,
   `groups.archive`, `groups.nest`, `groups.attachment`, `groups.import`,
   `groups.owners.manage`, `groups.link.add`, `groups.link.remove`,

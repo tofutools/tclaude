@@ -1213,7 +1213,7 @@ func resolveSpawnerTitle(spawnedByConv, spawnedByAgent string) string {
 		return ""
 	}
 	title := agent.FreshTitle(spawnedByConv)
-	if title == "" || title == agent.UnknownTitle || !isValidRenameTitle(title) {
+	if title == "" || title == agent.UnknownTitle || !isValidRenameTitle(title) || agent.PassesForOperator(title) {
 		return "another agent"
 	}
 	return title

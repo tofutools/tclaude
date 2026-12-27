@@ -309,7 +309,7 @@ const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export function mentionParts(text, mentions = []) {
   const byName = new Map();
   for (const mention of mentions) {
-    for (const name of [mention.name, mention.id]) if (name) byName.set(name.toLowerCase(), mention);
+    for (const name of [mention.name, mention.written, mention.id]) if (name) byName.set(name.toLowerCase(), mention);
   }
   if (!byName.size || !text.includes('@')) return [text];
   const names = [...byName.keys()].sort((a, b) => b.length - a.length).map(escaped).join('|');
@@ -431,8 +431,10 @@ const EVERYBODY = { id: 'channel', name: 'channel', hint: 'everybody in the chan
 const NAME_ROWS = 50;
 // So many of those who are not in the channel, before anything is typed.
 const AWAY_ROWS = 3;
-// Names that mean somebody else in a post, or that it cannot be written with.
-const notWritten = (name) => /^(operator|channel)$/i.test(name) || !/^\p{L}/u.test(name);
+// Names that mean somebody else in a post, or that it cannot be written with. One that begins
+// with a name of the operator would be theirs (chatNames.find in agentd/chat_mentions.go).
+const notWritten = (name, operator) => /^channel$/i.test(name) || !/^\p{L}/u.test(name)
+  || new RegExp(`^(?:operator${operator && `|${escaped(operator)}`})(?![\\p{L}\\p{N}_]|[-./@][\\p{L}\\p{N}_])`, 'iu').test(name);
 
 // nameFit is how well a name fits what was typed: 0 it is it, 1 it begins with it, 2 a
 // later word of it does, 3 it is in it, -1 not at all.
@@ -459,10 +461,10 @@ export const fitting = (people, typed, order) => ranked(people.map((of) => ({ of
 
 // mentionChoices are the people that fit what was typed, in the order of peopleOrder:
 // lately are who wrote here or was named, and group is that of the channel. steady keeps
-// an open list as it is (useSteady).
+// an open list as it is (useSteady). operator is the operator's name for themselves.
 // An agent goes by its id when another one has its name too, or the name cannot be used.
 // Those who are not in the channel (away) come after all others, and few until one types.
-export function mentionChoices(all, query = '', lately = [], { group = '', steady = (rows) => rows } = {}) {
+export function mentionChoices(all, query = '', lately = [], { group = '', steady = (rows) => rows, operator = '' } = {}) {
   const typed = query.toLowerCase();
   const people = all.filter(({ away }) => !away);
   const count = new Map();
@@ -478,7 +480,7 @@ export function mentionChoices(all, query = '', lately = [], { group = '', stead
   if (fit >= 0) here.splice(here.findLastIndex((person) => personFit(person, typed) <= fit) + 1, 0, EVERYBODY);
   return [...here.slice(0, NAME_ROWS), ...rank(others, 'away').slice(0, typed ? NAME_ROWS : AWAY_ROWS)]
     .map((person) => {
-      const shared = person !== EVERYBODY && ((person.away ? elsewhere : count).get(person.name.toLowerCase()) > 1 || notWritten(person.name));
+      const shared = person !== EVERYBODY && ((person.away ? elsewhere : count).get(person.name.toLowerCase()) > 1 || notWritten(person.name, operator));
       return { ...person, text: `@${shared ? person.id : person.name}`, hint: person.hint || (shared ? person.id : '') };
     });
 }

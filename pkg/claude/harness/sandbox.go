@@ -42,6 +42,10 @@ type SandboxCatalog interface {
 	// copy lives here, beside the modes it describes, so the dashboard
 	// renders it verbatim and it can't drift from what Modes() lists.
 	ModeHelp(mode string) string
+	// RunsTclaude reports whether an agent under it can run `tclaude agent …`: it may run
+	// commands, if need be once a human has said yes, and they reach the daemon. False for one
+	// that is not known (run_tclaude.go).
+	RunsTclaude(mode string) bool
 }
 
 // ResolveHarnessBuiltinMode is the entry point the *daemon* spawn boundaries

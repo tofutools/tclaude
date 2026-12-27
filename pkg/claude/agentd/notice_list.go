@@ -153,7 +153,7 @@ func (i *waitingItem) sender(m *db.AgentMessage) {
 	case m.FromConv == "" && m.FromAgent == "":
 		i.From, i.fromNotice = "tclaude", "tclaude"
 	default:
-		i.FromID, i.From = m.FromAgent, agent.TitleFor(m.FromConv)
+		i.FromID, i.From = m.FromAgent, agent.SenderTitle(m.FromConv)
 		i.fromNotice = agent.MessageSenderLabel(m.FromConv, m.FromAgent)
 	}
 }

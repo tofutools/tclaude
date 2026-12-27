@@ -1885,6 +1885,9 @@ func SetOperatorMessageAttachmentBasesForTest(staging, durable string) func() {
 	}
 }
 
+// RegisterDaemonStagedAttachmentForTest makes path a file that the dashboard uploaded.
+func RegisterDaemonStagedAttachmentForTest(path string) { registerDaemonStagedAttachment(path) }
+
 // SetQueuedSpawnAttachmentBasesForTest isolates browser attachment staging
 // and the queued-spawn attachment store for flow tests.
 func SetQueuedSpawnAttachmentBasesForTest(staging, queued string) func() {

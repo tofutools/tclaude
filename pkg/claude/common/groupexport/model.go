@@ -107,9 +107,21 @@ type Export struct {
 	// when the board sets nothing, or the export leaves it out. An older
 	// reader ignores it: losing it widens no authority.
 	Taskboard *Taskboard `json:"taskboard,omitempty"`
+	// About is what the group's agents say of themselves. An older reader ignores it.
+	About []About `json:"about,omitempty"`
 	// Chat is the group's open channels (chat.go). Absent when the chat is
 	// off, or the export leaves it out.
 	Chat *Chat `json:"chat,omitempty"`
+}
+
+// About is what one agent says of itself. Its status is left out: it is about now.
+type About struct {
+	ConvID string `json:"conv_id"`
+	Text   string `json:"text,omitempty"`
+	Emoji  string `json:"emoji,omitempty"`
+	Color  string `json:"color,omitempty"`
+	// Picture is its image. An import draws it anew, as with an upload.
+	Picture []byte `json:"picture,omitempty"`
 }
 
 // Taskboard is a board's setup: what a group export, a clone and a group
