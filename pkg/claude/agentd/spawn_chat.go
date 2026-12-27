@@ -184,25 +184,24 @@ func (req *spawnRequest) resolveChatStart(w http.ResponseWriter, r *http.Request
 		unable = "a shell cannot read the chat"
 	case body.NonInteractive:
 		unable = "a one-shot run cannot read the chat"
-	case req.h != nil && !req.runsTclaude():
-		unable = "in its sandbox or approval mode the agent cannot run tclaude, and so not read the chat"
 	case !chatEnabled():
 		if !explicit {
 			return nil
 		}
 		unable = "the chat is off"
+	case req.runsTclaude() == harness.RunsNot:
+		unable = "in its sandbox or approval mode the agent cannot run tclaude, and so not read the chat"
+	case req.runsTclaude() == harness.RunsIfAllowed && !explicit:
+		// Whoever names a place knows their own settings.
+		unable = "in its approval mode the agent runs tclaude only if your settings allow that; name a channel or a thread if they do"
 	case slices.ContainsFunc([]string{PermChatRead, PermChatPost}, func(slug string) bool {
 		o, is := req.identity.overrides[slug]
 		return is && o.Effect == db.PermEffectDeny
 	}):
 		unable = "the agent may not use the chat"
 	}
-	if unable != "" {
-		if thread {
-			return refuse(http.StatusBadRequest, "invalid_arg", unable+", so its task cannot be a thread")
-		}
-		direct(unable)
-		return nil
+	if unable != "" && thread {
+		return refuse(http.StatusBadRequest, "invalid_arg", unable+", so its task cannot be a thread")
 	}
 	by := chatCaller{ID: db.ChatOperator}
 	if req.spawnerConvID != "" {
@@ -213,6 +212,13 @@ func (req *spawnRequest) resolveChatStart(w http.ResponseWriter, r *http.Request
 		by = chatCaller{Conv: req.spawnerConvID, ID: id}
 	}
 	at, err := chatStartPlaceOf(r, by, req.g, body)
+	if unable != "" {
+		// Where no thread was wanted there is nothing to say.
+		if err != nil || at.Channel != nil {
+			direct(unable)
+		}
+		return nil
+	}
 	soft := at.Default || replay && text != ""
 	// Its name may be news to whoever spawns.
 	place := "the group's channel for tasks"
@@ -247,7 +253,10 @@ func (req *spawnRequest) resolveChatStart(w http.ResponseWriter, r *http.Request
 }
 
 // runsTclaude reports whether the agent can run tclaude, and so read the chat.
-func (req *spawnRequest) runsTclaude() bool {
+func (req *spawnRequest) runsTclaude() harness.Runs {
+	if req.h == nil {
+		return harness.RunsYes
+	}
 	mode := req.harnessBuiltinMode
 	// In tclaude's own sandbox the harness's is not the one that holds.
 	if launched, fail := resolveLaunchHarnessBuiltinMode(req.h, mode, req.body.SandboxImplementation); fail == nil {
