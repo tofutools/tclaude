@@ -67,8 +67,10 @@ may put any permission or owner into one. A **deploy** gives it: an agent that d
 what the roster gets (for an owner: `groups.create`, or `groups.owners.manage` and what owners
 have). `instantiate`, `reinforce` and `task-force deploy` take `--ask-human 120s` for that:
 the popup lists what each new agent gets. The same goes for `roles create|edit` and
-`profiles create|edit`, which reach every agent that uses them. The writing template verbs
-have no such flag.
+`profiles create|edit`, which reach every agent that uses them. `import` and `starters install`
+have the flag for the roles and profiles that a file brings along: without it, those that give
+more than you may are left out, with a warning. The other writing template verbs have no such
+flag.
 
 ## The safe edit loop
 

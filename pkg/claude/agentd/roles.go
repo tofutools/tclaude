@@ -123,10 +123,15 @@ func collectRolesSnapshot() []roleJSON {
 // default profile unattended workers included, so the role is held to the
 // same permissions.grant plus attenuation as a profile's overrides
 // (profileConferralFailure). When before is the role as it was, only grants
-// the write adds or widens are judged. A human (caller "") passes.
+// the write adds or widens are judged, and all of them when it gets another name. A human (caller "") passes.
 func roleConferralFailure(caller string, before, after *db.Role) *spawnFailure {
 	if caller == "" || after == nil {
 		return nil
+	}
+	if before != nil && before.Name != after.Name {
+		// As for a profile's new name (profileEditFailure): templates, schedules and
+		// profiles can refer to it already.
+		before = nil
 	}
 	grants, fail := roleNewGrants(before, after)
 	if fail != nil {

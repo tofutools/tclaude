@@ -1084,7 +1084,14 @@ func handleSpawnProfilesImport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "not valid spawn-profile JSON: "+err.Error())
 		return
 	}
-	res, fail := importProfiles(caller, profileImportRequestEnvelope(req), req.Decisions)
+	var res profileImportResult
+	fail, answered := runHandOutPlan(w, r, caller, func(plan *handOutPlan) (fail *spawnFailure) {
+		res, fail = importProfiles(caller, profileImportRequestEnvelope(req), req.Decisions, plan)
+		return fail
+	})
+	if answered {
+		return
+	}
 	if fail != nil {
 		writeSpawnFailure(w, fail)
 		return
@@ -1092,7 +1099,7 @@ func handleSpawnProfilesImport(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
-func importProfiles(caller string, env profileExportEnvelope, decisions []profileImportDecision) (profileImportResult, *spawnFailure) {
+func importProfiles(caller string, env profileExportEnvelope, decisions []profileImportDecision, handOut *handOutPlan) (profileImportResult, *spawnFailure) {
 	if fail := validateProfileEnvelope(env); fail != nil {
 		return profileImportResult{}, fail
 	}
@@ -1209,9 +1216,12 @@ func importProfiles(caller string, env profileExportEnvelope, decisions []profil
 		if plan.action == "overwrite" {
 			before = existing
 		}
-		if fail := profileConferralFailure(nil, caller, before, built, "", libraryProfileReach); fail != nil {
+		if fail := handOut.profile(profileEditFailure(nil, caller, before, built), caller, before, built, libraryReach); fail != nil {
 			return profileImportResult{}, fail
 		}
+	}
+	if handOut.stops() {
+		return profileImportResult{}, handOut.refusal
 	}
 
 	// Every check passed: create the embedded saved prompts the imported
@@ -1403,7 +1413,7 @@ func handleSpawnProfileByName(w http.ResponseWriter, r *http.Request) {
 			writeSpawnFailure(w, fail)
 			return
 		}
-		if !mayGiveByProfile(w, r, caller, profileConferralFailure(r, caller, existing, p, "", libraryProfileReach),
+		if !mayGiveByProfile(w, r, caller, profileEditFailure(r, caller, existing, p),
 			existing, p, libraryReach) {
 			return
 		}

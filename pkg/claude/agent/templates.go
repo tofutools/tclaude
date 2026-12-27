@@ -1163,7 +1163,8 @@ type templatesImportParams struct {
 	As     string `long:"as" optional:"true" help:"Import under this name instead of the name in the file (sidesteps a collision, or just renames)."`
 	Update bool   `long:"update" optional:"true" help:"Overwrite an existing template of the target name in place. Without it, a name collision is an error."`
 	// NoBoardOptions drops the file's board setup.
-	NoBoardOptions bool `long:"no-board-options" optional:"true" help:"Leave the file's task board setup (options, custom columns) out of the stored template"`
+	NoBoardOptions bool   `long:"no-board-options" optional:"true" help:"Leave the file's task board setup (options, custom columns) out of the stored template"`
+	AskHuman       string `long:"ask-human" optional:"true" help:"When it brings roles or profiles that give more than you may give yourself, or on permission denial, ask the human via popup with this timeout (e.g. 60s). Capped at 300s; timeout means deny."`
 }
 
 func templatesImportCmd() *cobra.Command {
@@ -1177,6 +1178,10 @@ func templatesImportCmd() *cobra.Command {
 			"default) and unknown permission slugs are dropped — each reported as a warning. An export from a NEWER " +
 			"tclaude is rejected with an upgrade message.",
 		ParamEnrich: common.DefaultParamEnricher(),
+		InitFuncCtx: func(ctx *boa.HookContext, p *templatesImportParams, _ *cobra.Command) error {
+			boa.GetParamT(ctx, &p.AskHuman).SetAlternativesFunc(completeAskHumanDurations)
+			return nil
+		},
 		RunFunc: func(p *templatesImportParams, _ *cobra.Command, _ []string) {
 			os.Exit(runTemplatesImport(p, os.Stdin, cliStdout, cliStderr))
 		},
@@ -1202,6 +1207,10 @@ func runTemplatesImport(p *templatesImportParams, stdin io.Reader, stdout, stder
 	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
 		return rc
 	}
+	ask, rc := parseAskHumanFlag(p.AskHuman, stderr, stderr)
+	if rc != rcOK {
+		return rc
+	}
 	path := "/v1/templates/import"
 	q := url.Values{}
 	if as := strings.TrimSpace(p.As); as != "" {
@@ -1221,7 +1230,7 @@ func runTemplatesImport(p *templatesImportParams, stdin io.Reader, stdout, stder
 		Updated  bool     `json:"updated"`
 		Warnings []string `json:"warnings"`
 	}
-	if err := DaemonPostRaw(path, "application/json", []byte(raw), &res); err != nil {
+	if err := DaemonPostRawWithOptions(path, "application/json", []byte(raw), nil, &res, DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -1379,8 +1388,9 @@ func runTemplatesStartersShow(p *templatesStartersShowParams, stdout, stderr io.
 }
 
 type templatesStartersInstallParams struct {
-	Name string `pos:"true" help:"Starter to install (from 'tclaude agent templates starters ls')."`
-	As   string `long:"as" optional:"true" help:"Install under this name instead of the starter's own name — installs a fresh copy, or sidesteps a name collision with an existing template."`
+	Name     string `pos:"true" help:"Starter to install (from 'tclaude agent templates starters ls')."`
+	As       string `long:"as" optional:"true" help:"Install under this name instead of the starter's own name — installs a fresh copy, or sidesteps a name collision with an existing template."`
+	AskHuman string `long:"ask-human" optional:"true" help:"When it brings roles or profiles that give more than you may give yourself, or on permission denial, ask the human via popup with this timeout (e.g. 60s). Capped at 300s; timeout means deny."`
 }
 
 func templatesStartersInstallCmd() *cobra.Command {
@@ -1391,6 +1401,10 @@ func templatesStartersInstallCmd() *cobra.Command {
 			"never clobbers: if a template of the target name already exists, the install is SKIPPED (your edited copy " +
 			"is sacred) — pass --as <name> to install a fresh copy under a different name. Works on a fresh empty DB.",
 		ParamEnrich: common.DefaultParamEnricher(),
+		InitFuncCtx: func(ctx *boa.HookContext, p *templatesStartersInstallParams, _ *cobra.Command) error {
+			boa.GetParamT(ctx, &p.AskHuman).SetAlternativesFunc(completeAskHumanDurations)
+			return nil
+		},
 		RunFunc: func(p *templatesStartersInstallParams, _ *cobra.Command, _ []string) {
 			os.Exit(runTemplatesStartersInstall(p, cliStdout, cliStderr))
 		},
@@ -1406,6 +1420,10 @@ func runTemplatesStartersInstall(p *templatesStartersInstallParams, stdout, stde
 	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
 		return rc
 	}
+	ask, rc := parseAskHumanFlag(p.AskHuman, stderr, stderr)
+	if rc != rcOK {
+		return rc
+	}
 	path := "/v1/starters/" + url.PathEscape(name) + "/install"
 	if as := strings.TrimSpace(p.As); as != "" {
 		q := url.Values{}
@@ -1413,7 +1431,7 @@ func runTemplatesStartersInstall(p *templatesStartersInstallParams, stdout, stde
 		path += "?" + q.Encode()
 	}
 	var res starterInstallResultJSON
-	if err := DaemonRequest(http.MethodPost, path, nil, &res, DaemonOpts{}); err != nil {
+	if err := DaemonRequest(http.MethodPost, path, nil, &res, DaemonOpts{AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}

@@ -211,6 +211,7 @@ func boardConfigImport(w http.ResponseWriter, r *http.Request, op string, ref bo
 	var response map[string]any
 	_ = json.Unmarshal(rec.Body.Bytes(), &response)
 	response["provenance"] = m
+	preview.NeedsHuman = "" // of who asks, not of what is imported
 	if op == "preview" {
 		nonce := make([]byte, 24)
 		if _, e = rand.Read(nonce); e != nil {

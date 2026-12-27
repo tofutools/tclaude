@@ -2,6 +2,7 @@ package agentd_test
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -232,14 +233,157 @@ func TestLibraryConferral_RoleRenameOntoAReferencedName(t *testing.T) {
 	}
 	assert.Equal(t, http.StatusForbidden, patchRename("conferral-target"), "PATCH onto a referenced name")
 	assert.Equal(t, http.StatusForbidden, libraryRename("conferral-admin", "conferral-target"), "library rename onto a referenced name")
-	assert.Equal(t, http.StatusOK, libraryRename("conferral-admin", "conferral-elsewhere"),
-		"a rename no profile is waiting for adds nothing")
+	assert.Equal(t, http.StatusForbidden, libraryRename("conferral-admin", "conferral-elsewhere"),
+		"a template or a schedule can refer to any name")
 
 	mayConfer(t)
+	assert.Equal(t, http.StatusOK, libraryRename("conferral-admin", "conferral-elsewhere"))
 	assert.Equal(t, http.StatusOK, libraryRename("conferral-elsewhere", "conferral-target"), "with the authority to confer it")
 	got, err := db.GetRole("conferral-target")
 	require.NoError(t, err)
 	assert.NotNil(t, got)
+}
+
+// A profile's new name or alias can be referred to already as well, so taking one is judged as
+// giving all that the profile gives; what it was called before, and a profile that gives
+// nothing, are free.
+func TestLibraryConferral_ProfileTakesAnotherName(t *testing.T) {
+	f := libraryAgent(t)
+	for name, extra := range map[string]map[string]any{"gives": grantsReviewer, "plain": nil} {
+		require.Equal(t, http.StatusCreated, humanReq(t, f, http.MethodPost, "/v1/spawn-profiles", profileBody(name, extra)).Code)
+	}
+	patch := func(name string, body map[string]any) int {
+		return agentReq(t, f, librarian, http.MethodPatch, "/v1/spawn-profiles/"+name, body).Code
+	}
+	rename := func(from, to string) *httptest.ResponseRecorder {
+		return agentReq(t, f, librarian, http.MethodPost, "/v1/library/rename", map[string]any{"kind": "profiles", "name": from, "to": to})
+	}
+	with := func(name string, aliases ...string) map[string]any {
+		body := profileBody(name, grantsReviewer)
+		body["aliases"] = aliases
+		return body
+	}
+	assert.Equal(t, http.StatusOK, patch("gives", with("gives")), "an edit that keeps the name")
+	assert.Equal(t, http.StatusForbidden, patch("gives", with("other")))
+	assert.Equal(t, http.StatusForbidden, patch("gives", with("gives", "other")))
+	rec := rename("gives", "other")
+	assert.Equal(t, http.StatusForbidden, rec.Code)
+	assert.Contains(t, rec.Body.String(), "X-Tclaude-Ask-Human")
+	assert.Equal(t, http.StatusOK, rename("plain", "plainer").Code)
+
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	shown, restore := agentd.StubCapturingApprovalForTest(true)
+	t.Cleanup(restore)
+	h := &chatFlow{t: t, f: f}
+	rec = h.askHuman(librarian, http.MethodPost, "/v1/library/rename", map[string]any{"kind": "profiles", "name": "gives", "to": "other"})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.Len(t, *shown, 1)
+	assert.Contains(t, (*shown)[0].Body, `"other", named "gives" until now`)
+	assert.Contains(t, (*shown)[0].Body, "- "+reviewerSlug)
+
+	require.Equal(t, http.StatusOK, humanReq(t, f, http.MethodPatch, "/v1/spawn-profiles/other", with("other", "second")).Code)
+	assert.Equal(t, http.StatusOK, patch("other", with("second", "other")), "its own names, the other way round")
+}
+
+// limitedRoles makes two roles that give one permission with different limits.
+func limitedRoles(t *testing.T, f *testharness.Flow) {
+	t.Helper()
+	for name, group := range map[string]string{"for-alpha": "alpha", "for-beta": "beta"} {
+		require.Equal(t, http.StatusCreated, humanReq(t, f, http.MethodPost, "/v1/roles", map[string]any{"name": name,
+			"permissions": []any{map[string]any{"slug": agentd.PermGroupsMembersSpawn,
+				"scope": map[string]any{"group": []string{group}}}}}).Code)
+	}
+}
+
+// A profile whose roles give one permission with different limits is refused when it is saved,
+// as a spawn with it is, whatever the agent may give.
+func TestLibraryConferral_ProfileWithRolesThatDiffer(t *testing.T) {
+	f := libraryAgent(t)
+	limitedRoles(t, f)
+	for _, slug := range []string{agentd.PermPermissionsGrant, agentd.PermGroupsMembersSpawn} {
+		require.NoError(t, db.GrantAgentPermission(librarian, slug, "test"))
+	}
+	require.Equal(t, http.StatusCreated, humanReq(t, f, http.MethodPost, "/v1/spawn-profiles", profileBody("worker", nil)).Code)
+	edit := func(roles ...string) (int, string) {
+		rec := agentReq(t, f, librarian, http.MethodPatch, "/v1/spawn-profiles/worker", profileBody("worker", map[string]any{"role_refs": roles}))
+		return rec.Code, rec.Body.String()
+	}
+	for _, refs := range [][]string{{"for-alpha", "for-beta"}, {"for-beta", "for-alpha"}} {
+		code, body := edit(refs...)
+		assert.Equal(t, http.StatusBadRequest, code, body)
+		assert.Contains(t, body, "role_scope_conflict")
+	}
+	code, body := edit("for-alpha")
+	assert.Equal(t, http.StatusOK, code, body)
+}
+
+func TestLibraryConferral_ConfigBundleWithRolesThatDiffer(t *testing.T) {
+	f := libraryAgent(t)
+	limitedRoles(t, f)
+	for _, slug := range []string{agentd.PermConfigImport, agentd.PermPermissionsGrant, agentd.PermGroupsMembersSpawn} {
+		require.NoError(t, db.GrantAgentPermission(librarian, slug, "test"))
+	}
+	require.Equal(t, http.StatusCreated, humanReq(t, f, http.MethodPost, "/v1/spawn-profiles",
+		profileBody("worker", map[string]any{"role_refs": []string{"for-alpha", "for-beta"}})).Code, "the operator is not held to it")
+	rec := humanReq(t, f, http.MethodGet, "/v1/config-bundle/export?only=roles/for-alpha&only=roles/for-beta&only=profiles/worker", nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var b configbundle.Bundle
+	testharness.DecodeJSON(t, rec, &b)
+	_, err := db.DeleteSpawnProfile("worker")
+	require.NoError(t, err)
+	for _, name := range []string{"for-alpha", "for-beta"} {
+		_, err = db.DeleteRole(name)
+		require.NoError(t, err)
+	}
+	apply := map[string]any{"bundle": b, "apply": true}
+	rec = agentReq(t, f, librarian, http.MethodPost, "/v1/config-bundle/import", apply)
+	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "incompatible scopes")
+	role, err := db.GetRole("for-alpha")
+	require.NoError(t, err)
+	assert.Nil(t, role, "nothing in the bundle applies")
+	assert.Equal(t, http.StatusOK, humanReq(t, f, http.MethodPost, "/v1/config-bundle/import", apply).Code)
+}
+
+func TestLibraryConferral_NoPopupForATakenName(t *testing.T) {
+	f := libraryAgent(t)
+	for _, name := range []string{"gives", "taken"} {
+		require.Equal(t, http.StatusCreated, humanReq(t, f, http.MethodPost, "/v1/roles",
+			map[string]any{"name": name, "permissions": []string{reviewerSlug}}).Code)
+		require.Equal(t, http.StatusCreated, humanReq(t, f, http.MethodPost, "/v1/spawn-profiles", profileBody(name, grantsReviewer)).Code)
+	}
+	shown := approving(t, true)
+	for _, kind := range []string{"roles", "profiles"} {
+		rec := (&chatFlow{t: t, f: f}).askHuman(librarian, http.MethodPost, "/v1/library/rename",
+			map[string]any{"kind": kind, "name": "gives", "to": "taken"})
+		assert.Equal(t, http.StatusConflict, rec.Code, "%s: %s", kind, rec.Body.String())
+	}
+	assert.Empty(t, *shown)
+}
+
+// What a role or profile gives can change while the operator looks at the popup of its rename.
+func TestLibraryConferral_RenameGivesWhatWasShown(t *testing.T) {
+	f := libraryAgent(t)
+	require.Equal(t, http.StatusCreated, humanReq(t, f, http.MethodPost, "/v1/roles",
+		map[string]any{"name": "shown", "permissions": []string{reviewerSlug}}).Code)
+	require.Equal(t, http.StatusCreated, humanReq(t, f, http.MethodPost, "/v1/spawn-profiles", profileBody("shown", grantsReviewer)).Code)
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	h := &chatFlow{t: t, f: f}
+	for kind, edit := range map[string]func() int{
+		"roles": func() int {
+			return humanReq(t, f, http.MethodPatch, "/v1/roles/shown",
+				map[string]any{"name": "shown", "permissions": []string{reviewerSlug, agentd.PermHumanClipboard}}).Code
+		},
+		"profiles": func() int {
+			return humanReq(t, f, http.MethodPatch, "/v1/spawn-profiles/shown", profileBody("shown", map[string]any{
+				"permission_overrides": map[string]string{reviewerSlug: "grant", agentd.PermHumanClipboard: "grant"}})).Code
+		},
+	} {
+		restore := agentd.StubApprovalWithSideEffectForTest(true, func() { assert.Equal(t, http.StatusOK, edit()) })
+		rec := h.askHuman(librarian, http.MethodPost, "/v1/library/rename", map[string]any{"kind": kind, "name": "shown", "to": "other"})
+		restore()
+		assert.Equal(t, http.StatusConflict, rec.Code, "%s: %s", kind, rec.Body.String())
+	}
 }
 
 // A config bundle is judged while it is planned, so a refused profile leaves

@@ -190,21 +190,20 @@ func addedGrants(was, is []conferredGrant) []conferredGrant {
 
 // checkDefaultPermissions says whether caller has what slugs adds to the list that every
 // agent has.
-func checkDefaultPermissions(caller string, slugs []string) error {
+func checkDefaultPermissions(caller string, slugs []string) (added []conferredGrant, _ error) {
 	if caller == "" {
-		return nil
+		return nil, nil
 	}
 	cfg, err := config.Load()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	var added []conferredGrant
 	for _, slug := range slugs {
 		if !cfg.HasDefaultPermission(slug) {
 			added = append(added, conferredGrant{Slug: slug})
 		}
 	}
-	return checkGrantAttenuation(caller, grantConferee{}, added)
+	return added, checkGrantAttenuation(caller, grantConferee{}, added)
 }
 
 // deniedUnder is a right that granter is denied and that umbrella would give, "" for none.
@@ -358,6 +357,11 @@ func sayProfile(before, after *db.SpawnProfile, reach string) (string, error) {
 	who := reach + ", by the spawn profile " + strconv.Quote(clipRunes(after.Name, 80))
 	if before != nil {
 		who += nameBefore(before.Name, after.Name)
+	}
+	for _, alias := range after.Aliases {
+		if before == nil || alias != before.Name && !slices.Contains(before.Aliases, alias) {
+			who += ", from now on also as " + strconv.Quote(clipRunes(alias, 80))
+		}
 	}
 	return sayBirth(who, isTrue(after.IsOwner), given), nil
 }

@@ -1,12 +1,15 @@
 package agentd
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/common/configbundle"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -110,6 +113,117 @@ func (s *rightsSummary) role(body *roleJSON) error {
 		return unclear(fail)
 	}
 	return s.birth(sayRole(before, after))
+}
+
+// planned says what an import gives that the caller may not by itself, by a dry run of its plan.
+// It adds nothing when there is no such thing.
+func (s *rightsSummary) planned(r *http.Request, run func(caller string, plan *handOutPlan) *spawnFailure) error {
+	caller := ""
+	if p := peerFromContext(r.Context()); p != nil {
+		caller = p.ConvID
+	}
+	plan := &handOutPlan{dry: true}
+	if fail := run(caller, plan); fail != nil && fail != plan.refusal {
+		return unclear(fail)
+	}
+	if !plan.open() {
+		return nil
+	}
+	return s.birth(strings.Join(plan.says, "\n"))
+}
+
+// has names all that a file brings, as the rights before it are only those that the caller lacks.
+func (s *rightsSummary) has(items []string) {
+	const most = 40
+	more := ""
+	if len(items) > most {
+		more = fmt.Sprintf(" and %d more", len(items)-most)
+		items = items[:most]
+	}
+	named := make([]string, 0, len(items))
+	for _, item := range items {
+		named = append(named, quoted(item))
+	}
+	if len(named) > 0 {
+		s.add("The file has %s%s", strings.Join(named, ", "), more)
+	}
+}
+
+func (s *rightsSummary) template(r *http.Request, env templateExportEnvelope) error {
+	name := env.Template.Name
+	if as := strings.TrimSpace(r.URL.Query().Get("as")); as != "" {
+		name = as
+	}
+	env.Profiles = normalizeLegacyProfileDisabledState(env.Profiles, env.FormatVersion, 3)
+	names := []string{"templates/" + name}
+	for _, rl := range env.Roles {
+		names = append(names, "roles/"+rl.Name)
+	}
+	for _, p := range env.Profiles {
+		names = append(names, "profiles/"+p.Name)
+	}
+	defer func() { s.has(names) }()
+	return s.planned(r, func(caller string, plan *handOutPlan) *spawnFailure {
+		return judgeEmbedded(caller, name, r.URL.Query().Get("update") == "true", env, plan)
+	})
+}
+
+func (s *rightsSummary) bundle(r *http.Request, in configBundleRequest) error {
+	if !in.Apply {
+		return nil
+	}
+	var names []string
+	defer func() { s.has(names) }()
+	return s.planned(r, func(caller string, plan *handOutPlan) *spawnFailure {
+		unresolved, kind, err := in.prepare()
+		if err != nil {
+			return &spawnFailure{http.StatusBadRequest, kind, err.Error()}
+		}
+		for _, section := range configbundle.Sections {
+			for _, item := range in.Bundle.Sections[section] {
+				names = append(names, section+"/"+item.Name)
+			}
+		}
+		answer := httptest.NewRecorder()
+		if importConfigBundle(answer, r, caller, in, unresolved, plan) {
+			// Only the reason: the rest of the answer shows what is stored here.
+			var why struct {
+				Error string `json:"error"`
+			}
+			_ = json.Unmarshal(answer.Body.Bytes(), &why)
+			return &spawnFailure{answer.Code, "invalid_item", why.Error}
+		}
+		return nil
+	})
+}
+
+func (s *rightsSummary) rename(body *libraryRenameReq) error {
+	req := *body
+	req.Name, req.To = strings.TrimSpace(req.Name), strings.TrimSpace(req.To)
+	if fail := renameBlocked(req); fail != nil {
+		return unclear(fail)
+	}
+	unknown := errUnclearRequest{"there is no such item " + quoted(req.Name)}
+	switch req.Kind {
+	case "roles":
+		before, after, err := roleRenamed(req)
+		if err != nil || before == nil {
+			return unknown
+		}
+		return s.birth(sayRole(before, after))
+	case "profiles":
+		before, after, err := profileRenamed(req)
+		if err != nil || before == nil {
+			return unknown
+		}
+		says, err := sayProfile(before, after, libraryReach)
+		if err != nil {
+			return errUnclearRequest{"the rights of its roles cannot be read"}
+		}
+		return s.birth(says)
+	}
+	s.add("Renames %s to %s (%s)", quoted(req.Name), quoted(req.To), quoted(req.Kind))
+	return nil
 }
 
 func (s *rightsSummary) profile(body *spawnProfileJSON) error {
