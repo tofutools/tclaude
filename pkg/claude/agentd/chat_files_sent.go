@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/convops"
-	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
 // A post with files to another machine (chat_peer_files_taken.go is its side). The files go first,

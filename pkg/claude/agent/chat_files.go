@@ -144,8 +144,8 @@ func waitForChatFiles(raw json.RawMessage, stderr io.Writer) (json.RawMessage, e
 		Sending bool   `json:"sending"`
 		Key     string `json:"key"`
 	}
-	if err := json.Unmarshal(raw, &way); err != nil || !way.Sending {
-		return raw, err
+	if json.Unmarshal(raw, &way) != nil || !way.Sending {
+		return raw, nil
 	}
 	told := time.Now()
 	for {
