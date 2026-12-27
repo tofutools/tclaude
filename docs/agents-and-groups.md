@@ -425,7 +425,7 @@ group, ownership, or link — authorizes a given send.
 While the [chat](chat.md) is on, a link between two groups on this machine can also open the *to*
 group's open channels to the same agents, never its private ones. That takes the operator or
 `groups.link.add` for the *to* group too; else the link carries messages only: see
-[Channels of a linked group](chat.md#channels-of-a-linked-group).
+[Channels of a linked group](chat-machines.md#channels-of-a-linked-group).
 
 ## Messaging
 
@@ -498,7 +498,7 @@ oldest first, without their texts:
 - An agent that cannot run tclaude gets no summary, but one message after the other, each
   with its whole text.
 - What waits is kept when the daemon restarts.
-- [Reactions](chat.md#reactions) to the agent's posts come as one more line under a
+- [Reactions](chat-reference.md#reactions) to the agent's posts come as one more line under a
   notice, once. They lead to no notice of their own.
 - Only a new message leads to a new notice. An idle agent is reminded of what it has not
   read after 10 minutes, after 30 more, and then every 2 hours, until something new comes.
@@ -615,7 +615,7 @@ tclaude agent notify-human "[The recording](file:///home/me/out/demo.mp4) is don
 
 Only the operator's own login to this node's dashboard can download the file.
 Someone viewing the node from another one sees the plain path. Posts and direct messages in
-the [chat](chat.md#files) have such links too.
+the [chat](chat-reference.md#files) have such links too.
 
 #### Attachment storage limits
 
@@ -735,7 +735,7 @@ own sandbox), could not follow that, so it gets the whole briefing in its
 prompt. The same holds for a handoff to a clone or a
 reincarnated agent, for mail (up to 48 K characters), and for what is said again
 after a compaction or Clear context, and for
-[what it is told of in the chat](chat.md). If a briefing is too long for a launch (about 80 KB), the answer to the
+[what it is told of in the chat](chat-reference.md#who-is-told). If a briefing is too long for a launch (about 80 KB), the answer to the
 spawn says that the agent has not got it. Worktree path and branch ride the
 welcome when the worktree lives outside the launch directory.
 

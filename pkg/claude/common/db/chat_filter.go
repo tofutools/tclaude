@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// The filter of a channel (docs/chat.md "Filter"). It finds the channel's own posts, those
+// The filter of a channel (docs/chat-reference.md "Filter"). It finds the channel's own posts, those
 // that begin a thread, by what stands in them or in an answer.
 
 // ChatFilter says which of a channel's own posts to show. All that is set must fit.

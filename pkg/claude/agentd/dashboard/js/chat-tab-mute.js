@@ -1,7 +1,7 @@
 // chat-tab-mute.js -- the operator's own mutes: a channel, a direct message, a thread, a
 // group with all in it or all of a linked machine, for a while or until it is taken off. The
 // daemon keeps them and
-// counts nothing in what is muted (docs/chat.md); here they are shown, set and taken off.
+// counts nothing in what is muted (docs/chat-reference.md); here they are shown, set and taken off.
 
 import { h } from 'preact';
 import { useState } from 'preact/hooks';

@@ -19,7 +19,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
-// Files on a post (docs/chat.md). They are taken and limited as notify-human's
+// Files on a post (docs/chat-reference.md). They are taken and limited as notify-human's
 // files are, or from the dashboard as those of its messages. They are stored and
 // cleaned up with the files of ordinary messages
 // (agent_message_attachment_cleanup.go). Whoever can read the post can read them.

@@ -347,7 +347,7 @@ tclaude agent groups set-taskboard-writers <group> [agent…] | --members | --sh
 
 `taskboard add … --thread po_…` links the new task to a thread of the group chat, which then
 shows it and where it stands. `chat task add` links one that is there. `taskboard show` names
-the threads. See [Tasks of a thread](chat.md#tasks-of-a-thread).
+the threads. See [Tasks of a thread](chat-reference.md#tasks-of-a-thread).
 
 ### Where a new task starts
 
@@ -1823,7 +1823,7 @@ http://127.0.0.1:<port>/groups?card=<task-id>:<group>
 
 This one shows where the task stands and opens nothing: the board scrolls to its card, outlines it
 for about two seconds and gives it the focus, so **Enter** opens the task. A click on a task in the
-[chat](chat.md#links-and-previews-in-the-dashboard) goes here.
+[chat](chat-dashboard.md#links-and-previews-in-the-dashboard) goes here.
 
 - What hides the card is out of the way while you are there: a folded group or board, the backlog,
   a hidden column, a filter, "+ n more". What you have set stays set, and is back when you leave

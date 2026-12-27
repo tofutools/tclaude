@@ -10,7 +10,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
-// Private channels, guests and direct messages (docs/chat.md).
+// Private channels, guests and direct messages (docs/chat-reference.md).
 
 // chatOther is the other participant of a direct channel that id is in, "" if
 // it is not in it.

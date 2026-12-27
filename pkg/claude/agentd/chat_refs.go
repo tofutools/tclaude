@@ -16,7 +16,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
 
-// What the ids in a text stand for (docs/chat.md "Links and previews"): posts, board tasks,
+// What the ids in a text stand for (docs/chat-reference.md "Links and previews"): posts, board tasks,
 // channels and agents. Each kind is an entry in chatRefKinds, found by how its ids begin.
 // What the caller may not see is answered like what is not there.
 

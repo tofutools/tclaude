@@ -12,7 +12,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
-// The filter at the top of a channel (docs/chat.md "Filter", db/chat_filter.go).
+// The filter at the top of a channel (docs/chat-reference.md "Filter", db/chat_filter.go).
 
 var chatFilterParams = []string{"q", "by", "from_time", "to_time", "open", "done_since", "files", "for_me", "new_after"}
 

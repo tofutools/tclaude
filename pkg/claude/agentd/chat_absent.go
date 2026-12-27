@@ -9,7 +9,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
-// An agent that a post names and that is not in the channel (docs/chat.md): the author is
+// An agent that a post names and that is not in the channel (docs/chat-reference.md): the author is
 // told, and chooses to add it, to invite it or to write to it.
 
 const (
