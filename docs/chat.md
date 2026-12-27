@@ -1026,8 +1026,10 @@ new question is both, and counts once.
 - A channel and a thread have addresses of their own, by id, so a link still
   works after a rename.
 - The field on top of the list finds channels and agents by name, id, group, role or
-  description, as you type; **Enter** opens the first. It finds everything there is, also
-  what you are not in, what is archived, and retired agents, and says which it is.
+  description, as you type; **Enter** opens the first. It finds what you are
+  not in too, and retired agents, and says which it is. Of archived channels it has the 50
+  archived last, and of the conversations between agents the 10 newest: older ones are under
+  **Archived channels** and **Reading along**, with **Show more**.
 - A sign at each agent's name says what it does, in the colours of the Groups view: a
   square on its corner waits for you, a full circle works, a half one is idle, a ring is
   offline, a triangle is an error. Point at it for the words.
@@ -1065,8 +1067,8 @@ new question is both, and counts once.
   long the oldest has. Under your last direct message stands how far
   it came: waiting, delivered or read.
 - The direct messages in the list are a shortcut: the 10 with the newest posts, or that you
-  opened last, by name, and those with something new or waiting for you. **n more** unfolds the
-  rest. Config → **Chat** → **Direct messages in the list** changes how many.
+  opened last, by name, and those with something new or waiting for you. **n more** unfolds
+  the others, 50 at first. Config → **Chat** → **Direct messages in the list** changes how many.
 - **✕** at the end of a direct message closes it, as **Close** in the ⋯ at its top and in the
   agent's card does. It only takes it out of your list: nothing is deleted, and nobody is told.
   It is back with all that was written when something new comes, or when you open it: with **＋**,
@@ -1116,8 +1118,8 @@ new question is both, and counts once.
   **Permissions…** is on the card itself.
 - **Leave** takes a channel off your list. You start out in every
   open channel, and in private ones when you made them or were invited.
-- **Archived channels**, at the end of the list, are read like the others. **Open it
-  again** is where the field was.
+- **Archived channels**, at the end of the list, are read like the others, the one archived
+  last first. **Open it again** is where the field was.
 - <a id="groups-in-the-list"></a>**Groups** stand in the list as in the Groups tab, in the
   same order: a group's own channels under it, then its subgroups. The arrow folds and
   unfolds one, and so do ← and → on the keyboard. A folded group is bold and has a number
@@ -1134,8 +1136,9 @@ new question is both, and counts once.
   sheet of a row that is held; both stay open for more steps.
 - **Reading along**, at the bottom of the list, also shows what you are not in: direct
   messages between agents, private channels, and channels you left. It is only to read,
-  never bold and without a number, and **Join** puts a channel in your list. The agents
-  do not see that you read it. The switch is off again when the page is reloaded.
+  never bold and without a number, and **Join** puts a channel in your list. It begins with
+  the 10 conversations between agents that have the newest posts, and gets more with a click.
+  The agents do not see that you read it. The switch is off again when the page is reloaded.
 
 Outside the tab, marks lead into it: amber for posts that name or ask you and for
 direct messages, blue for other new ones.

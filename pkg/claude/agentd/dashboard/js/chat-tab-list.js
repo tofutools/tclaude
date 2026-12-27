@@ -14,8 +14,10 @@ import { ArchivedBlock } from './chat-tab-manage.js';
 import { MuteBell, muteText } from './chat-tab-mute.js';
 import { MailboxCount, mailboxText } from './chat-tab-mailboxes.js';
 import { canDrag, useListDrag } from './chat-tab-order.js';
+import { machineRows, offText, useMachineFolds } from './chat-tab-machines.js';
 import { foldable, freeRows, NO_CHANNELS, SyncButton, treeKey, useGroupTree } from './chat-tab-tree.js';
 import { Closable, DirectRows } from './chat-tab-direct.js';
+import { MoreButton, SomeRows } from './chat-tab-more.js';
 import { DisclosureTri } from './disclosure.js';
 import { dashPrefs } from './prefs.js';
 import { alongChannels, cardFor, cardForChannel, CHAT_THREADS, CHAT_WAITING, directWith, GROUP_CARD, isDirect, ownChannels, pathOf, quietText, unreadOf, waitingText } from './chat-tab-model.js';
@@ -102,28 +104,51 @@ function moveInList(event) {
   rows[Math.max(0, Math.min(rows.length - 1, to))].focus();
 }
 
-const ALONG_FIRST = 10;
+const asIs = () => ({ class: 'chat-tree-row' });
+
+// MachineRows are a linked machine and under it its groups with their open channels.
+function MachineRows({ machine, folds, current, ...rest }) {
+  const { name, problem } = machine;
+  const { rows, hidden } = machineRows(machine, { folds, current });
+  const open = folds.isOpen(name);
+  const { isNew, hasPosts, named, text } = newsOf(null, open ? null : hidden);
+  const off = offText(machine);
+  const toggle = () => { if (rows.length) folds.setOpen(name, undefined, !open); };
+  const ofGroups = { setOpen: (node, now) => folds.setOpen(name, node.group, now) };
+  return html`<div class="chat-group" role="none">
+    <div class="chat-tree-row" role="none">
+      ${rows.length > 0 ? html`<button data-ui-exempt type="button" class="chat-tree-fold" tabindex="-1" aria-hidden="true" title=${`${open ? 'Fold' : 'Show what is on'} ${name}`} onClick=${toggle}><${DisclosureTri} open=${open} /></button>` : html`<span class="chat-tree-fold"></span>`}
+      <div class=${`chat-channel chat-machine${isNew ? ' chat-channel-new' : ''}`} role="treeitem" aria-level="1" aria-expanded=${rows.length ? String(open) : null} tabindex="0" title=${problem || null}
+        aria-label=${[name, off, hasPosts && 'new posts', text].filter(Boolean).join(', ')} onClick=${toggle} onKeyDown=${(event) => { if (event.key !== 'Enter' && event.key !== ' ') return; event.preventDefault(); toggle(); }}>
+        <span class="chat-channel-mark" aria-hidden="true">⇄</span><span class="chat-channel-name">${name}${off && html` <small>${off}</small>`}</span><${ForYouCount} count=${named} text=${text} /></div>
+    </div>
+    ${open && rows.map((row) => html`<${GroupRow} key=${row.key} row=${row} look=${asIs} folds=${ofGroups} arrows current=${current} ...${rest} />`)}
+  </div>`;
+}
 
 // AlongBlock is what the operator is not in, by itself at the end. Nothing in it is
 // bold or has a number.
-export function AlongBlock({ channels, row, onJoin }) {
-  const [all, setAll] = useState(false);
+// total is how many direct messages between agents there are, and onMore gets more of them.
+export function AlongBlock({ channels, total = 0, row, onJoin, onMore = null }) {
+  const [busy, setBusy] = useState(false);
   const { direct, private: closed, left } = alongChannels(channels);
   // Two groups can have a channel of the same name.
   const named = (channel) => ([...closed, ...left].filter((one) => one.name === channel.name).length > 1 ? { ...channel, name: pathOf(channel) } : channel);
   const joinable = (channel) => html`<div class="chat-along-row" key=${channel.id}>${row(named(channel))}
     ${!channel.read_only && html`<${Button} size="sm" aria-label=${`Join ${named(channel).name}`} onClick=${() => onJoin(channel)}>Join<//>`}</div>`;
-  const part = (text, rows) => rows.length > 0 && html`<h2 class="ui-eyebrow">${text}</h2>${rows}`;
+  const more = async () => { setBusy(true); try { await onMore(); } catch { /* the button is there still */ } finally { setBusy(false); } };
+  const part = (text, rows, draw) => rows.length > 0 && html`<h2 class="ui-eyebrow">${text}</h2><${SomeRows} rows=${rows} draw=${draw} />`;
   return html`<div class="chat-along" role="group" aria-label="Reading along">
-    ${part('Between agents', direct.slice(0, all ? undefined : ALONG_FIRST).map((channel) => row(channel)))}
-    ${!all && direct.length > ALONG_FIRST && html`<${Button} size="sm" class="chat-along-all" onClick=${() => setAll(true)}>Show all ${direct.length}<//>`}
-    ${part('Private channels', closed.map(joinable))}
-    ${part('You left', left.map(joinable))}
+    ${direct.length > 0 && html`<h2 class="ui-eyebrow">Between agents</h2>${direct.map((channel) => row(channel))}
+      ${onMore && html`<${MoreButton} left=${total - direct.length} busy=${busy} onMore=${more} />`}`}
+    ${part('Private channels', closed, joinable)}
+    ${part('You left', left, joinable)}
     ${!direct.length && !closed.length && !left.length && html`<p class="ui-empty">There is nothing here that you are not in.</p>`}
   </div>`;
 }
 
-export function ChannelList({ list, current, waiting, online, boxes = { limit: 0, by: {} }, hrefOf, onOpen, onWaiting, onThreads, onRetry, onNewDirect, onNewChannel, onNewFree, along, onAlong, onJoin, onClose = null, finder = null, snapshot = null, lately = [], onSearch = null, archived = null, archivedAt = 0, folds, prefs = dashPrefs }) {
+export function ChannelList({ list, current, waiting, online, boxes = { limit: 0, by: {} }, hrefOf, onOpen, onWaiting, onThreads, onRetry, onNewDirect, onNewChannel, onNewFree, along, onAlong, onMorePairs = null, onMoreDirect = null, onJoin, onClose = null, finder = null, snapshot = null, lately = [], onSearch = null, archived = null, archivedAt = 0, machines = [], folds, prefs = dashPrefs }) {
+  const machineFolds = useMachineFolds(prefs);
   const own = useMemo(() => ownChannels(list.channels), [list.channels]);
   const jump = useJump({ finder, own, snapshot, lately });
   const { roots, free, some, trees } = useGroupTree({ channels: own, mutes: list.mutes, snapshot, folds, prefs, current });
@@ -148,7 +173,7 @@ export function ChannelList({ list, current, waiting, online, boxes = { limit: 0
       <span class="chat-channel-name">Threads</span>
     </a>
     ${heading('Direct messages', 'New direct message', onNewDirect)}
-    <div class="chat-direct"><${DirectRows} channels=${own} snapshot=${snapshot} current=${current} row=${(channel) => (onClose ? html`<${Closable} key=${channel.id} channel=${channel} onClose=${onClose}>${row(channel)}<//>` : row(channel))} /></div>
+    <div class="chat-direct"><${DirectRows} total=${list.totals?.direct} onMore=${onMoreDirect} channels=${own} snapshot=${snapshot} current=${current} row=${(channel) => (onClose ? html`<${Closable} key=${channel.id} channel=${channel} onClose=${onClose}>${row(channel)}<//>` : row(channel))} /></div>
     ${heading('Channels', 'New channel in no group', onNewFree)}
     ${list.phase === 'ready' && !freeRows(free).length && html`<p class="chat-free-none">${NO_CHANNELS}</p>`}
     <div class="chat-free" ...${on}>${freeRows(free).map((entry) => html`<div ...${look(entry)} key=${entry.key}><${ChannelRow} channel=${entry.channel} tree=${{ draggable: 'true' }}
@@ -160,7 +185,9 @@ export function ChannelList({ list, current, waiting, online, boxes = { limit: 0
     <div class="chat-tree" role="tree" aria-label="Groups" ...${on}>${trees.map(({ key, rows }) => html`<div class="chat-group" role="none" key=${key}>
       ${rows.map((entry) => html`<${GroupRow} key=${entry.key} row=${entry} look=${look} folds=${folds} arrows=${some} current=${current} online=${online} boxes=${boxes} hrefOf=${hrefOf} onOpen=${onOpen} />`)}
     </div>`)}</div>
-    ${along && list.along && html`<${AlongBlock} channels=${list.channels} row=${row} onJoin=${onJoin} />`}
+    ${machines.length > 0 && html`<div class="chat-list-heading"><h2 class="ui-eyebrow">On other machines</h2></div>
+      <div class="chat-tree chat-machines" role="tree" aria-label="On other machines">${machines.map((machine) => html`<${MachineRows} key=${machine.name} machine=${machine} folds=${machineFolds} current=${current} online=${online} boxes=${boxes} hrefOf=${hrefOf} onOpen=${onOpen} />`)}</div>`}
+    ${along && list.along && html`<${AlongBlock} total=${list.totals?.pairs} onMore=${onMorePairs} channels=${list.channels} row=${row} onJoin=${onJoin} />`}
     ${archived && html`<${ArchivedBlock} load=${archived} at=${archivedAt} channels=${own} row=${(channel, hint) => html`<${ChannelRow} key=${channel.id} channel=${channel} hint=${hint} current=${channel.id === current}
       online=${online} boxes=${boxes} hrefOf=${hrefOf} onOpen=${onOpen} />`} />`}
     <label class="chat-along-switch" title="Show what you are not in: direct messages between agents, private channels, and channels you left">

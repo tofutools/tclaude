@@ -34,6 +34,8 @@ type fedPeer struct {
 	got []*proto.Envelope
 	// agentdPub is the local daemon's key as the hub directory reports it.
 	agentdID string
+	// disconnect takes it off the hub for good.
+	disconnect func()
 }
 
 func (p *fedPeer) envelopes(kind string) []*proto.Envelope {
@@ -165,7 +167,8 @@ func newFedHarness(t *testing.T) *fedHarness {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { cl.Run(ctx); close(done) }()
-	t.Cleanup(func() { cancel(); <-done })
+	p.disconnect = func() { cancel(); <-done }
+	t.Cleanup(p.disconnect)
 
 	rec := fedHuman(t, f, http.MethodPost, "/v1/federation/config", map[string]any{"enabled": true, "hub_url": url, "name": "alice-box"})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())

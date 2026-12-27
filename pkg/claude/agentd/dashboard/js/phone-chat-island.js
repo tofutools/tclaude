@@ -9,7 +9,7 @@ import htm from 'htm';
 import { AgentPickerDialog } from './agent-picker.js';
 import { mountChatTab } from './chat-tab-island.js';
 import { NewChannelDialog, NO_GROUP } from './chat-tab-new.js';
-import { CHAT_ELSEWHERE, CHAT_LIST, CHAT_SEARCH, CHAT_THREADS, CHAT_WAITING, canWrite, chatLocation, directAddress, directWith, isDirect, needsYou, ownKey, shownLine, toConfirm, waitsForYou } from './chat-tab-model.js';
+import { CHAT_ELSEWHERE, CHAT_LIST, CHAT_SEARCH, CHAT_THREADS, CHAT_WAITING, canWrite, chatLocation, directAddress, directWith, isDirect, needsYou, ownKey, rowPlace, shownLine, toConfirm, waitsForYou } from './chat-tab-model.js';
 import { channelClicks, NamesContext, peopleHere, useNames } from './chat-tab-names.js';
 import { Owners } from './chat-tab-owner.js';
 import { MailboxHead } from './chat-tab-mailboxes.js';
@@ -20,7 +20,7 @@ import { AgentsContext, agentsById } from './chat-tab-agents.js';
 import { createFinder } from './chat-tab-jump.js';
 import { useChannelMembers, writersOf } from './chat-tab-members.js';
 import { WaitingPane } from './chat-tab-waiting.js';
-import { ElsewherePane, elsewherePlace, machineOf } from './chat-tab-elsewhere.js';
+import { ElsewhereChannel, ElsewherePane, elsewherePlace, itemThere, machineOf, placeThere } from './chat-tab-elsewhere.js';
 import { ThreadsPane } from './chat-tab-threads.js';
 import { useChatWriting } from './chat-tab-writing.js';
 import { toParent } from './nav-back.js';
@@ -163,14 +163,40 @@ function ThreadsScreen({ state, finder, confirms, active, onMenu, onCard }) {
     onShow=${(item) => state.show({ page: CHAT_THREADS, item, again: true }, { correction: true })} onOpen=${state.show} onBack=${state.leave} /><//>`;
 }
 
-function ElsewhereScreen({ state, writing, active }) {
-  const { first, channel } = state.elsewhere.feed.value.view.value;
-  const machine = machineOf(state.elsewhere.item.value);
+// What is open on another machine: a channel, and a thread over it or by itself.
+function ElsewhereChannelScreen({ state, active, covered, show }) {
+  const { address, feed } = state.elsewhere.channel;
+  const known = state.machines.find(address.value);
+  const channel = feed.value.view.value.channel || known;
+  const machine = machineOf(address.value);
+  usePhonePage({
+    title: channel ? `# ${channel.name}` : 'Channel', sub: [channel?.kind !== 'main' && channel?.group, machine].filter(Boolean).join(' · '), hideNav: true, routed: true,
+    onBack: () => toParent(chatLocation(CHAT_LIST), () => state.show({ page: CHAT_LIST }, { correction: true })),
+  }, active && !covered);
+  const onTap = (event) => {
+    const row = !event.defaultPrevented && !event.target.closest(CONTROLS) && !globalThis.getSelection?.()?.toString() && event.target.closest('.chat-post[data-post]');
+    if (row) show(row.dataset.post);
+  };
+  return html`<div class="phone-chat-posts" hidden=${covered} onClick=${onTap}><${ElsewhereChannel} elsewhere=${state.elsewhere} known=${known} here=${state.here} onBack=${state.leave} onThread=${show} /></div>`;
+}
+
+function ElsewhereThreadScreen({ state, writing, active, channel: parent }) {
+  const { address, feed } = state.elsewhere.thread;
+  const { first, channel } = feed.value.view.value;
+  const machine = machineOf(address.value);
   usePhonePage({
     title: (first && shownLine(first)) || 'Thread', sub: [elsewherePlace(channel), machine].filter(Boolean).join(' · '), hideNav: true, routed: true,
-    onBack: () => toParent(chatLocation(CHAT_LIST), () => state.show({ page: CHAT_LIST }, { correction: true })),
+    onBack: () => (parent ? toParent(chatLocation(CHAT_ELSEWHERE, parent), () => state.show({ page: CHAT_ELSEWHERE, item: parent }, { correction: true }))
+      : toParent(chatLocation(CHAT_LIST), () => state.show({ page: CHAT_LIST }, { correction: true }))),
   }, active);
   return html`<div class="phone-chat-posts"><${ElsewherePane} elsewhere=${state.elsewhere} writing=${writing} here=${state.here} onBack=${state.leave} /></div>`;
+}
+
+function ElsewhereScreen({ state, writing, active }) {
+  const { channel, thread } = placeThere(state.elsewhere.item.value);
+  const show = (post) => state.show({ page: CHAT_ELSEWHERE, item: itemThere({ channel, thread: post }) });
+  return html`${channel && state.elsewhere.channel.feed.value && html`<${ElsewhereChannelScreen} key=${channel} state=${state} active=${active} covered=${!!thread} show=${show} />`}
+    ${thread && state.elsewhere.thread.feed.value && html`<${ElsewhereThreadScreen} key=${thread} state=${state} writing=${writing} active=${active} channel=${channel} />`}`;
 }
 
 export function PhoneChat({ state, snapshot, actions, active = { value: true }, store = globalThis.localStorage, prefs = dashPrefs }) {
@@ -217,7 +243,7 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
   const writing = { ...shared, reactions, phone: true, snapshot, names, people: peopleHere(inChannel, snapshot.value, boxes, { channel: opened, ready }), actions: { ...actions, ...(menu ? { agentMenu: menu } : {}) }, about: inChannel.map(({ id }) => id) };
   // A thread can be there before its channel is: it says itself where it is (place).
   const about = (those = null, place = opened) => openChannelSheet({ channel: place, now: state.channel, snapshot, boxes, posts: feed?.view.peek().posts, inThread: those, actions: writing.actions, onCard: ({ id, name }, more) => showCard({ agent: { id, name }, direct: known.find((entry) => directWith(entry.address) === id && !entry.along) }, more), onThreads: (item) => state.show({ page: CHAT_THREADS, item, again: true }) });
-  const open = (id) => state.show({ channel: id });
+  const open = (id) => state.show(rowPlace(id));
   const known = state.list.value.channels;
   const showCard = (of, more = {}) => openCardSheet({ of, snapshot, boxes, actions: writing.actions, current: opened, members: inChannel, folds, you: { channels: known, open: state.open.peek(), show: state.show }, onOpen: open, onThreads: (item) => state.show({ page: CHAT_THREADS, item, again: true }), ...more });
   const latest = useRef(null);
@@ -256,7 +282,7 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
       : state.page.value === CHAT_WAITING ? html`<${WaitingScreen} state=${state} picks=${shared.picks} confirms=${shared.confirms} actions=${actions} active=${up} />`
       : state.page.value === CHAT_SEARCH ? html`<${SearchScreen} state=${state} snapshot=${snapshot} finder=${finder} active=${up} />`
       : state.page.value === CHAT_THREADS ? html`<${ThreadsScreen} state=${state} finder=${finder} confirms=${shared.confirms} active=${up} onMenu=${menuAt} onCard=${cardAt} />`
-      : state.page.value === CHAT_ELSEWHERE && state.elsewhere.feed.value ? html`<${ElsewhereScreen} state=${state} writing=${writing} active=${up} />`
+      : state.page.value === CHAT_ELSEWHERE ? html`<${ElsewhereScreen} state=${state} writing=${writing} active=${up} />`
       : null}
     ${threadFeed && html`<${ThreadScreen} key=${thread} state=${state} channel=${opened} feed=${threadFeed} writing=${{ ...writing, about: inThread.map(({ id }) => id) }} active=${up} onAbout=${about} onCard=${cardAt} onMenu=${menuAt} />`}
     ${making === 'direct' && html`<${AgentPickerDialog} descriptor=${{ title: 'New direct message', touch: true }} snapshot=${snapshot.value} onClose=${() => setMaking('')}

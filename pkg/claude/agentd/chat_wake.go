@@ -237,12 +237,17 @@ func handleChatWakes(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	}
 	var ask chatParticipant
 	if body.Ask != "" && c.ID != "" {
-		if ask, err = resolveChatParticipant(by, body.Ask, c, root); err != nil {
+		if ask, err = resolveChatParticipant(r, by, body.Ask, c, root); err != nil {
 			writeChatError(w, err)
 			return
 		}
 	}
 	wakes, err := chatWakes(by, c, root, named, ask.ID)
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	there, err := chatNoticesFor(by, c, root, named, ask.ID)
 	if err != nil {
 		writeChatError(w, err)
 		return
@@ -260,6 +265,9 @@ func handleChatWakes(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	}
 	if len(absent) > 0 {
 		out["absent"] = absent
+	}
+	if len(there) > 0 && by.here() {
+		out["told_there"] = chatToldThereViews(there)
 	}
 	writeJSON(w, http.StatusOK, out)
 }

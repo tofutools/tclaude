@@ -56,7 +56,11 @@ body.has-chat #tab-chat.active,
 .chat-not-added { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 16px; border-bottom: 1px solid var(--chat-line); color: var(--ui-warn-text); font-size: 13px; }
 .chat-not-added > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .chat-group { margin-bottom: 6px; }
-.chat-group-name { cursor: default; }
+.chat-group-name, .chat-machine { cursor: default; }
+.chat-channel.chat-machine { font-weight: 600; }
+.chat-machine:not(.chat-channel-new) .chat-channel-name { color: var(--ui-text); }
+.chat-tree + .chat-list-heading { margin-top: 18px; }
+.chat-machine .chat-channel-name { white-space: normal; }
 /* A row that is dragged, and the line where it would go. */
 .chat-dragged { opacity: 0.45; }
 .chat-drop-before { box-shadow: 0 -2px 0 var(--ui-focus); }
@@ -633,6 +637,7 @@ button.chat-activity:hover { color: var(--ui-text); }
 
 body.slop .chat-tab { --chat-you: #ffd700; }
 .chat-thread-pane:focus-visible { outline-offset: -2px; }
+.chat-channel-pane.chat-elsewhere:focus-visible { outline: none; }
 
 /* The chat's marks in Groups and Messages (js/chat-marks.js): blue is new, amber
    is for the operator. */
