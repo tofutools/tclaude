@@ -114,6 +114,7 @@ var pathColumns = map[string]columnRule{
 	"group_tasks.outcome_note":                   keep,
 	"human_messages.body":                        keep,
 	"pending_spawns.initial_message":             keep,
+	"pending_spawns.briefing":                    keep,
 	// A run is a record of what was started, and templates are named by their
 	// hash. The report names the runs that were under way instead.
 	"process_runs.checkpoint_json":             keep,

@@ -1586,6 +1586,7 @@ func pendingSpawnFromParams(g *db.AgentGroup, p spawnParams, label string) *db.P
 		TaskURL:             p.TaskURL,
 		TaskLabel:           p.TaskLabel,
 		EffectiveSandbox:    p.EffectiveSandbox,
+		Briefing:            p.launchBriefing,
 	}
 	sshWorkaround := p.SSHWorkaround
 	pending.SSHWorkaround = &sshWorkaround

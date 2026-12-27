@@ -3,6 +3,8 @@ package agentd_test
 import (
 	"encoding/json"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -16,6 +18,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/testharness"
+	"github.com/tofutools/tclaude/pkg/testutil"
 )
 
 func briefNoteOf(t *testing.T, raw []byte) string {
@@ -114,5 +117,46 @@ func TestSpawn_ATypedWelcomeSaysThatTheBriefingIsNotRead(t *testing.T) {
 		spawn := f.AsHuman().SpawnWith("crew", map[string]any{"name": "pi-" + approval, "harness": "pi", "approval": approval, "initial_message": "Paint the shed."})
 		require.Equal(t, http.StatusOK, spawn.Code, spawn.Raw)
 		assert.Equal(t, want, briefNoteOf(t, spawn.Raw) != "", approval)
+	}
+}
+
+// Scenario: Codex agents wait at a startup gate and are enrolled later. The briefing of one is
+// short but for its attached files: it is pointed at its inbox, where the files are named. The
+// other's fits, and it is told nothing twice.
+func TestSpawn_TheSweeperGoesByWhatTheLaunchDid(t *testing.T) {
+	for name, tc := range map[string]struct {
+		task   string
+		points bool
+	}{
+		"above the limit with its files": {strings.Repeat("x", 1900), true},
+		"below it":                       {"Paint the shed", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFlow(t)
+			t.Cleanup(agentd.SetAsyncSpawnInlineGraceForTest(time.Nanosecond))
+			gated := &gatedCodexSpawner{t: t, w: f.World, inner: f.World.DefaultMocks(t).Spawner, sims: map[string]*testharness.CodexSim{}}
+			prev := agentd.Spawn
+			agentd.Spawn = gated
+			t.Cleanup(func() { agentd.Spawn = prev })
+			f.HaveGroup("crew")
+			file := filepath.Join(testutil.CanonicalTempDir(t), strings.Repeat("plan", 30)+".txt")
+			require.NoError(t, os.WriteFile(file, []byte("red"), 0o600))
+			spawn := f.AsHuman().SpawnWith("crew", map[string]any{"name": "worker", "harness": "codex", "async": true, "initial_message": tc.task, "attachments": []string{file}})
+			require.Equal(t, http.StatusOK, spawn.Code, string(spawn.Raw))
+			require.Empty(t, spawn.ConvID)
+			convID := gated.firstTurn(t, spawn.Label)
+			agentd.RunPendingSpawnSweepForTest()
+			agentd.WaitForBackgroundForTest()
+
+			msg, err := db.GetAgentMessage(soleInboxMessage(t, convID).ID)
+			require.NoError(t, err)
+			assert.Contains(t, msg.Body, filepath.Base(file))
+			assert.Equal(t, tc.points, msg.ReadAt.IsZero())
+			pointed := false
+			for _, sent := range f.World.Tmux.Sent() {
+				pointed = pointed || strings.Contains(sent.Text, "inbox read")
+			}
+			assert.Equal(t, tc.points, pointed)
+		})
 	}
 }

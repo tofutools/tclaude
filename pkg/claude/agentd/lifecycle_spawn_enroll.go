@@ -198,27 +198,22 @@ func finishSpawnEnrollment(g *db.AgentGroup, p spawnParams, convID string) *spaw
 	// Claude Code on the legacy-injection revert (NeedsSpawnSeed false) this is
 	// always false, so the welcome is injected over tmux exactly as before.
 	//
-	// Recomputed from the same inputs executeSpawn used to build the seed
-	// (harness + briefing + inline cap), so the two agree — except if the inline
-	// cap is reconfigured between launch and a gated Codex's eventual conv-id
-	// (pathological): a raised cap would skip a now-"short" briefing's pointer
-	// (the stand-by seed still tells the agent to read its inbox), a lowered cap
-	// would inject a redundant pointer after an already-inlined seed. Neither
-	// loses the briefing.
+	// The launch wrote down what it did (launchBriefing). A pending row from before that was kept
+	// has only the parts, without the attached files and the managed instructions: there it is
+	// worked out again.
 	//
 	// welcomeInSeed also drives the read-marking below (a seed-inlined briefing
-	// is marked read, since the agent already has its full text). The same
-	// raised-cap pathological case therefore also marks a stand-by (NOT actually
-	// inlined) briefing read — hiding it from the dashboard's unread list. The
-	// briefing is still NOT lost: the stand-by seed explicitly tells the agent to
-	// `tclaude agent inbox` for it, and a read message is still listed by a plain
-	// `inbox ls`. Fully closing this would mean persisting the launch-time inline
-	// decision on the pending_spawns row; deliberately skipped as disproportionate
-	// to an operator-induced, recoverable, cosmetic window.
+	// is marked read, since the agent already has its full text).
 	h := harnessForConv(convID)
 	groupName := spawnGroupName(g)
 	contextBody := buildSpawnContextBody(groupName, p.GroupContext, p.ProfileContext, p.InitialMessage, p.Attachments, p.ManagedInstructionsBody)
-	welcomeInSeed := h.NeedsSpawnSeed() && spawnBriefingFitsLaunch(contextBody, p.inlineCap(h, contextBody))
+	inPrompt := false
+	if p.launchBriefing != nil {
+		contextBody, inPrompt = p.launchBriefing.Body, p.launchBriefing.InPrompt
+	} else {
+		inPrompt = spawnBriefingFitsLaunch(contextBody, p.inlineCap(h, contextBody))
+	}
+	welcomeInSeed := h.NeedsSpawnSeed() && inPrompt
 	briefingInlined := contextBody != "" && welcomeInSeed
 	// actorCreated is deliberately dropped here: this path runs post-connect
 	// against a LIVE conversation, so even a partially-failed enrollment must
@@ -557,6 +552,9 @@ func enrollSpawnedConv(g *db.AgentGroup, p spawnParams, convID string, briefingI
 	// message; the spawn path marks it delivered once the welcome lands.
 	groupName := spawnGroupName(g)
 	spawnContext := buildSpawnContextBody(groupName, p.GroupContext, p.ProfileContext, p.InitialMessage, p.Attachments, p.ManagedInstructionsBody)
+	if p.launchBriefing != nil {
+		spawnContext = p.launchBriefing.Body
+	}
 	var spawnContextMsgID int64
 	if spawnContext != "" {
 		// Address the briefing FROM the reply-to actor's LIVE generation. On the

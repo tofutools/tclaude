@@ -242,8 +242,9 @@ func sweepOnePendingSpawn(ps *db.PendingSpawn) {
 		AgentID:                     ps.AgentID,
 		routeHelperLaunchGeneration: routeHelperGenerationForSession(ps.Label),
 		Harness:                     sess.Harness,
-		// For inlineCap, which only a harness that is seeded asks here (Codex). It has no tool
-		// governance, and the session row does not keep one.
+		launchBriefing:              ps.Briefing,
+		// For inlineCap, where a row from before has no briefing. Only a harness that is seeded
+		// asks it here (Codex); that has no tool governance, and the session row keeps none.
 		HarnessBuiltinMode:    sess.HarnessBuiltinMode,
 		SandboxImplementation: sess.SandboxImplementation,
 		ApprovalPolicy:        sess.ApprovalPolicy,
