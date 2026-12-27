@@ -46,11 +46,16 @@ test('a field is one line while its text fits beside the buttons', async (t) => 
   assert.equal(await is({ under: false }), true);
   await is(letters(40));
   assert.equal(await is(letters(0)), true, 'empty again');
-  assert.equal(await is({ ...letters(28), busy: true }), true);
-  assert.equal(await is({ ...letters(28), busy: false }), true);
+  // While it is sent it stays as it is, whatever comes or goes with that.
+  assert.equal(await is({ ...letters(40), busy: true }), true);
+  assert.equal(await is({ busy: false }), false);
+  assert.equal(await is({ ...letters(5), under: true }), false);
+  assert.equal(await is({ under: false, busy: true }), false, 'an error goes as it is sent again');
+  assert.equal(await is({ busy: false }), true);
+  await is(letters(28));
   const narrower = async (to) => { width = to; await harness.act(() => resized()); return box.classList.contains('chat-one-line'); };
   assert.equal(await narrower(380), false, 'the window got narrower');
   assert.equal(await narrower(390), false);
   assert.equal(await narrower(430), true);
-  assert.equal(await is({ ...letters(200), off: true }), false, 'not on a phone');
+  assert.equal(await is({ ...letters(5), off: true }), false, 'not on a phone');
 });

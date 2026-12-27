@@ -186,10 +186,11 @@ test('the channel goes to the post as its thread opens, and not when a page with
     const height = this.matches('[data-post]') ? 60 : 200;
     return { top, height, bottom: top + height, left: 0, right: 0, width: 0 };
   };
-  Object.defineProperty(box, 'clientHeight', { get: () => 200 });
+  let tall = 200;
+  Object.defineProperty(box, 'clientHeight', { get: () => tall });
   Object.defineProperty(box, 'scrollHeight', { get: () => rows().length * 60 });
   let scrolled = 0;
-  Object.defineProperty(box, 'scrollTop', { get: () => scrolled, set: (to) => { scrolled = Math.max(0, Math.min(to, box.scrollHeight - 200)); } });
+  Object.defineProperty(box, 'scrollTop', { get: () => scrolled, set: (to) => { scrolled = Math.max(0, Math.min(to, box.scrollHeight - tall)); } });
   const topOf = (n) => root.querySelector(`[data-post="po_${n}"]`).getBoundingClientRect().top;
   const scrollTo = (top) => act(() => { harness.fireEvent(box, 'keydown'); box.scrollTop = top; harness.fireEvent(box, 'scroll'); });
   await scrollTo(130);
@@ -211,6 +212,18 @@ test('the channel goes to the post as its thread opens, and not when a page with
   await scrollTo(640);
   await thread(3, false);
   assert.ok(topOf(3) >= 0 && topOf(3) < 200);
+  // The field below grows and shrinks: a scroll that comes with it is nobody's, and the end stays
+  // the end. Scrolled up, the place stays.
+  const field = (height) => act(() => { tall = height; harness.fireEvent(box, 'scroll'); });
+  await scrollTo(640);
+  await field(140);
+  assert.equal(box.scrollTop, 700);
+  await field(200);
+  await field(140);
+  assert.equal(box.scrollTop, 700);
+  await scrollTo(300);
+  await field(200);
+  assert.equal(box.scrollTop, 300);
   await mounted.unmount();
 });
 

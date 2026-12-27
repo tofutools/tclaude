@@ -524,7 +524,7 @@ button.chat-reaction:hover { background: var(--ui-bg-hover); }
 .chat-composer .chat-send { margin-left: auto; }
 /* The buttons beside the text, while that is one line (chat-tab-one-line.js). */
 .chat-one-line { flex-direction: row; align-items: center; padding: 5px 6px 5px 10px; }
-.chat-one-line .chat-textarea { flex: 1 1 0; min-width: 0; }
+.chat-one-line .chat-textarea { flex: 1 1 0; min-width: 0; position: static; }
 .chat-one-line .chat-composer-tools { flex: none; }
 .chat-one-line .chat-composer-tools .ui-btn:not(.chat-send) { min-width: 26px; justify-content: center; }
 .chat-one-line .chat-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
