@@ -55,7 +55,7 @@ func handleChatPlaces(w http.ResponseWriter, r *http.Request, by chatCaller) {
 			}
 			for _, c := range channels {
 				// What cannot be had is left out: the request would be refused.
-				at, err := chatStartPlaceOf(r, by, g, &agent.SpawnRequest{ChatChannel: c.ID})
+				at, err := chatStartPlaceOf(r, by, g, &agent.SpawnRequest{ChatChannel: c.ID}, false)
 				if err != nil {
 					continue
 				}
@@ -72,7 +72,7 @@ func handleChatPlaces(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	}
 	// The default is its id, "none", or "" for a channel that is not among them.
 	standard := db.ChatStartNone
-	if at, err := chatStartPlaceOf(r, by, g, &agent.SpawnRequest{}); err != nil {
+	if at, err := chatStartPlaceOf(r, by, g, &agent.SpawnRequest{}, false); err != nil {
 		standard = ""
 	} else if at.Channel != nil {
 		standard = ""
