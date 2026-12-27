@@ -699,7 +699,7 @@ function AgentSpawnDialog({ current, state, actions: localActions, confirmDiscar
   }, [draft.harness, draft.sandbox, draft.sandboxImpl, draft.approval, draft.cwd]);
 
   const chatPlaces = useChatPlaces(draft.group, { on: current.chat, load: actions.loadChatPlaces || loadChatPlaces });
-  const hasTask = !!draft.initialMessage.trim();
+  const hasTask = !!draft.initialMessage.trim() || attachments.length > 0;
   const update = (key, value) => {
     touched.current.add(key);
     operatorSet.current.add(key);
@@ -1376,7 +1376,7 @@ function AgentSpawnDialog({ current, state, actions: localActions, confirmDiscar
       <span class="cron-create-label">Chat thread</span>
       <span class="chat-start-field"><${ChatStartSelect} id="agent-spawn-chat-thread" answer=${chatPlaces} value=${draft.chatThread} thread=${draft.chatIn || null}
         hasText=${hasTask} disabled=${busy} onChange=${(value) => update('chatThread', value)} />
-      <small class="spawn-field-hint ui-hint" id="agent-spawn-chat-thread-hint">${chatStartHint(draft.chatThread, hasTask, chatPlaces)}</small></span>
+      <small class="spawn-field-hint ui-hint" id="agent-spawn-chat-thread-hint">${chatStartHint(draft.chatThread, hasTask, chatPlaces, attachments.length)}</small></span>
     </label>`}
     <div class="cron-create-row agent-spawn-prompts-row"
       title="Saved prompts open the task brief, in order, ahead of the initial message. Pre-filled from the profile, else the group's default prompts.">

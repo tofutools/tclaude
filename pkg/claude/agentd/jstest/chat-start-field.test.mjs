@@ -16,7 +16,9 @@ test('the choices: the group’s channel once, none, its others, and those of li
   assert.deepEqual(flat(placeOptions({ ...answer, default: 'none' })).slice(0, 3), ["Group's setting: no thread", '[web]', '# web (main)']);
   assert.equal(flat(placeOptions(answer, { thread: { id: 'po_1', title: 'Paint' } }))[0], 'In the thread: Paint');
   assert.deepEqual(['', 'none', 'ch_ui', 'po_1'].map(chatStartBody), [{}, { chat_channel: 'none' }, { chat_channel: 'ch_ui' }, { chat_thread: 'po_1' }]);
-  assert.match(chatStartHint('', false, answer), /Write a message/);
+  assert.equal(chatStartHint('', false, answer), 'Write a message to start a thread with it.');
+  assert.match(chatStartHint('', false, answer, 0), /or attach files/);
+  assert.match(chatStartHint('', true, answer, 2), /The message and the files start a thread/);
   assert.match(chatStartHint('', true, { ...answer, default: 'none' }), /directly/);
 });
 

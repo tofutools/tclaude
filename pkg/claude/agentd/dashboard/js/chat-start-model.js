@@ -27,10 +27,11 @@ export function placeOptions(answer, { thread = null, standard = true } = {}) {
   ];
 }
 
-export const chatStartHint = (value, hasText, answer) => {
+// files is how many are attached, null where none can be.
+export const chatStartHint = (value, hasText, answer, files = null) => {
   if (isThreadID(value)) return 'The agent reads all of the thread. A message here becomes a post in it.';
   if (value === NO_THREAD || (!value && answer?.default === NO_THREAD)) return 'The agent gets the message directly. Nobody sees it in the chat.';
-  return hasText ? 'The message starts a thread there, as a task for the new agent.' : 'Write a message to start a thread with it.';
+  return hasText ? `${files ? 'The message and the files start' : 'The message starts'} a thread there, as a task for the new agent.` : files === null ? 'Write a message to start a thread with it.' : 'Write a message or attach files to start a thread with them.';
 };
 
 export const chatStartBody = (value) => (!value ? {} : isThreadID(value) ? { chat_thread: value } : { chat_channel: value });
