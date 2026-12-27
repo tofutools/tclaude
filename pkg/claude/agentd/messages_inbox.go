@@ -586,6 +586,11 @@ func handleMessageByID(w http.ResponseWriter, r *http.Request) {
 			resp["reply_cmd"] = fmt.Sprintf("tclaude agent reply %d \"<your reply body>\"", m.ID)
 		}
 	}
+	if !chatAnswerOpen(m, there) {
+		replyable = false
+		delete(resp, "reply_to")
+		delete(resp, "reply_cmd")
+	}
 	resp["replyable"] = replyable
 	if operatorAuthored {
 		resp["from_title"] = "human operator"

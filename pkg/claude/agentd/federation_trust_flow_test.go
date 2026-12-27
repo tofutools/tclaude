@@ -12,6 +12,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/testharness"
+	"github.com/tofutools/tclaude/pkg/testutil"
 )
 
 func setFedTrustLevel(t *testing.T, fh *fedHarness, level string) {
@@ -120,7 +121,7 @@ func TestFederation_TrustDowngradeCatalogOrdering(t *testing.T) {
 	setFedTrustLevel(t, fh, "restricted")
 	// With the first build held, a replacement must wait. This bounded window
 	// catches the old path's empty catalog overtaking the unrestricted build.
-	require.Never(t, func() bool {
+	testutil.Never(t, func() bool {
 		return len(sinceUpgrade()) > 0
 	}, 200*time.Millisecond, 5*time.Millisecond, "downgrade catalog overtook the in-flight build")
 	release()

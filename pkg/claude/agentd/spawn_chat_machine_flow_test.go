@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strings"
 	"testing"
 	"time"
 
@@ -221,13 +220,27 @@ func TestSpawnChatThere_AQueuedStart(t *testing.T) {
 	}
 }
 
-// With the switch off nothing is posted, and a place that is named is refused as before.
-func TestSpawnChatThere_TheSwitchIsOff(t *testing.T) {
+// While the operator here was not told of the link, nothing is posted by it, also in a place that is
+// named: the agent gets its task directly, with the reason of a place that they cannot post in.
+// With the chat off a place that is named is refused.
+func TestSpawnChatThere_NobodyWasToldOfTheLink(t *testing.T) {
 	h := newSpawnThereFlow(t)
 	setChatMachines(t, true, false)
-	assert.Nil(t, h.started(map[string]any{"name": "worker", "initial_message": "Paint the shed"}).Chat)
-	out := h.start(map[string]any{"name": "second", "initial_message": "x", "chat_channel": "plans"})
+	for name, body := range map[string]map[string]any{
+		"worker": {"name": "worker", "initial_message": "Paint the shed"},
+		"second": {"name": "second", "initial_message": "Mow the lawn", "chat_channel": "plans"},
+	} {
+		out := h.started(body)
+		require.NotNil(t, out.Chat, name)
+		assert.Equal(t, "direct", out.Chat.State, name)
+		assert.Contains(t, out.Chat.Reason, "your machine cannot start a thread in the place", name)
+		h.fh.f.AssertSpawnInitialPrompt(out.ConvID, body["initial_message"].(string), 10*time.Second)
+	}
+	setChatMachines(t, false, true)
+	assert.Nil(t, h.started(map[string]any{"name": "third", "initial_message": "Paint the shed"}).Chat)
+	out := h.start(map[string]any{"name": "fourth", "initial_message": "x", "chat_channel": "plans"})
 	assert.Equal(t, http.StatusBadRequest, out.Code)
-	assert.True(t, strings.Contains(out.Raw, "chat_local"), out.Raw)
+	assert.Contains(t, out.Raw, "chat_local")
 	assert.Empty(t, h.postsIn(h.main))
+	assert.Empty(t, h.postsIn(h.plans))
 }
