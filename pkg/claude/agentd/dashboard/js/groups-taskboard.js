@@ -54,7 +54,7 @@ import { TaskProcess, TaskProcessLine, runWithProcessItem, taskProcessBoard } fr
 import { closeTaskRoute, copyLinkItem, dropCard, dropTaskRoute, onPhone, openCardAsTask, openTaskRoute, sameTask, shownCard, TaskLink, taskRoute } from './task-route.js';
 import {
   COLUMN_STATE, actorAgentId, columnLabel, createTaskboardContextSource, taskRowState, taskboardContext, taskboardCountsText,
-  useTaskboardEntry,
+  taskboardGroupEntry, useTaskboardEntry,
 } from './taskboard-context.js';
 import { ColGroup } from './table-kit.js';
 import { BoardOptionsButton, BoardOptionsDrawer, BoardOptionsSummary } from './groups-taskboard-options.js';
@@ -971,6 +971,26 @@ function inHiddenTree(el) {
   return !!globalThis.document?.documentElement?.classList?.contains('scope-fused') && !el?.closest?.('#fleetview-fused-groups-root');
 }
 
+// useLinkWithoutBoard lets go of a link to a task whose group has no Task board to show, and says so.
+function useLinkWithoutBoard(group, source, has) {
+  const at = useRef(null);
+  const node = group.fleet_node && !group.fleet_node.local ? group.fleet_node.id : '';
+  const task = taskRoute.value;
+  const link = has ? null : cardOn(shownCard.value, group) || (task && task.group === group.name && (task.node || '') === node ? task : null);
+  const status = source.status?.value;
+  useEffect(() => {
+    if (!link || at.current === link || (status !== 'ready' && status !== 'unavailable')) return;
+    // The board may be newer than what was read.
+    void Promise.resolve(source.refresh?.()).catch(() => {}).then(() => {
+      const still = shownCard.peek() === link || taskRoute.peek() === link;
+      if (at.current === link || !still || taskboardGroupEntry(source.context.peek(), group.name)) return;
+      at.current = link;
+      if (shownCard.peek() === link) dropCard(); else dropTaskRoute(link);
+      shellToast(`There is no Task board of “${group.name}” to show here.`, true);
+    });
+  }, [link, status]);
+}
+
 // TaskboardRows is the open section's list: the queue, the Ideas band, the
 // capture box, the history line and, unfolded, the recently closed tasks.
 // Without `actions` it is the read-only list.
@@ -1390,6 +1410,7 @@ export function TaskboardSection({ group: shown, snapshot, source: ownSource = t
   // operator's own fold or open is remembered and wins as before.
   const autoOpened = useRef(false);
   const [chosenAt, setChosenAt] = useState(0);
+  useLinkWithoutBoard(group, source, !!entry);
   if (!entry) return null;
   const wizard = isWizardActive();
   const counts = entry.counts || {};

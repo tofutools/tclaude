@@ -486,7 +486,7 @@ export function MergedGroups({
   // The toolbar's filter and view menu narrow this listing as they do one
   // node's (renderRevision: a column or order change re-renders).
   groups.renderRevision.value;
-  const view = buildGroupsView(merged, visibility, groups.query.value, fusedOrder);
+  const view = buildGroupsView(merged, visibility, groups.query.value, fusedOrder, groups.held?.value);
   // A group drag here (group-reorder.js) plans against this listing.
   const mergedRef = useRef(merged);
   mergedRef.current = merged;

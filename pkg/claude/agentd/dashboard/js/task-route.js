@@ -26,6 +26,7 @@ import { featureState } from './feature-state-registry.js';
 import { holdFolds, releaseFolds } from './groups-fused-sections.js';
 import { writeClipboard } from './insecure-origin.js';
 import { dashboardState } from './snapshot-store.js';
+import { followLinkedGroup } from './task-link-group.js';
 
 const TASK_ID = /^tk_[0-9a-z]+$/;
 const NODE_ID = /^inst_[0-9a-z]+$/;
@@ -124,12 +125,20 @@ export function dropTaskRoute(target) {
   announceOverlay({ replace: true });
 }
 
-// A link (or Back/Forward) asks for a task: unfold its group and Task board
-// so the board draws it, and let the board open the form.
+// reveal unfolds a link's group and its Task board, so that the board draws the task.
+function reveal(target, prefs) {
+  try { revealDropTarget({ group: target.group, node: target.node, section: 'taskboard', prefs }); } catch (_) { /* a link must never break the page */ }
+}
+
+// A link (or Back/Forward) asks for a task: the board of its group opens the
+// form, once that is there and unfolded.
+let stopTask = () => {};
 function askTask(target) {
   taskRoute.value = target;
+  stopTask();
   if (!target) return;
-  try { revealDropTarget({ group: target.group, node: target.node, section: 'taskboard' }); } catch (_) { /* a link must never break the page */ }
+  reveal(target);
+  stopTask = followLinkedGroup(target, { wanted: () => taskRoute.peek() === target, reveal: () => reveal(target), drop: () => dropTaskRoute(target) });
 }
 
 registerOverlayRoute('task', {
@@ -142,11 +151,15 @@ registerOverlayRoute('task', {
 // one that is drawn again meanwhile stays where the operator is.
 export const shownCard = signal(null);
 let asks = 0;
+let stopCard = () => {};
 
 function setShownCard(target) {
   const released = releaseFolds();
+  stopCard();
   if (target && !onPhone()) {
-    try { revealDropTarget({ group: target.group, node: target.node, section: 'taskboard', prefs: holdFolds }); } catch (_) { /* a link must never break the page */ }
+    const n = asks + 1;
+    reveal(target, holdFolds);
+    stopCard = followLinkedGroup(target, { wanted: () => shownCard.peek()?.n === n, reveal: () => reveal(target, holdFolds), drop: dropCard });
   } else if (released) featureState('groups')?.rerender?.();
   shownCard.value = target ? { ...target, n: ++asks } : null;
 }
