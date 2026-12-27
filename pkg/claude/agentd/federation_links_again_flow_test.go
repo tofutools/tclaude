@@ -162,9 +162,9 @@ func TestFederation_AMessageSaysWhichLinksCameBack(t *testing.T) {
 	var ours proto.PeerProposalPayload
 	fedEventually(t, "it is there", func() bool {
 		agentd.FlushFederationOutboxForTest()
-		for _, e := range p.envelopes(proto.KindPeerProposal) {
-			require.NoError(t, e.DecodePayload(&ours))
-		}
+		all := p.envelopes(proto.KindPeerProposal)
+		ours = proto.PeerProposalPayload{}
+		require.NoError(t, all[len(all)-1].DecodePayload(&ours))
 		return len(ours.Items) == 1 && ours.Items[0].Kind == proto.ProposalShareVisibility
 	})
 	accept := proto.PeerProposalDecisionPayload{ID: ours.ID, Revision: 1, RevisionHash: proposalDigest(t, ours), Decision: "accept", ItemIDs: []string{ours.Items[0].ID}}
