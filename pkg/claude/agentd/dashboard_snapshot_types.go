@@ -836,7 +836,9 @@ type dashboardLink struct {
 	Messaging *bool `json:"messaging,omitempty"`
 	// Channels: a local link also opens the open chat channels of To; absent while the
 	// chat is off.
-	Channels    *bool  `json:"channels,omitempty"`
+	Channels *bool `json:"channels,omitempty"`
+	// Rests: why a cross-node link carries nothing now though it is active (linkRests).
+	Rests       string `json:"rests,omitempty"`
 	RemoteStale bool   `json:"remote_stale,omitempty"`
 	RequestID   string `json:"request_id,omitempty"`
 	Deadline    string `json:"deadline,omitempty"`

@@ -12,7 +12,7 @@ export function filterLinks(rows, query) {
     String(link.to || '').toLowerCase().includes(needle) ||
     String(link.mode || '').toLowerCase().includes(needle) ||
     String(link.peer_label || '').toLowerCase().includes(needle) ||
-    String(link.remote_state || '').toLowerCase().includes(needle));
+    (link.rests ? `rests ${link.rests}` : String(link.remote_state || '')).toLowerCase().includes(needle));
 }
 
 export function createLinksState({

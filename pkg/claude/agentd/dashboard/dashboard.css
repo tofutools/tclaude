@@ -3433,6 +3433,7 @@ body.slop .ga-slop .actbot-working { animation: actbot-disco 1.2s linear infinit
 .link-state.conn { background: #10233d; color: #79c0ff; border-color: #1f4f8f; }
 .link-state.bad { background: #2d1517; color: #f85149; border-color: #8e2a2a; }
 .link-state.stale { border-style: dashed; border-color: #6e7681; }
+.link-rests { color: #8b949e; font-size: 11px; }
 
 /* Peer proposals (tcl-hj04jt): composer in the links island, reader card in
    Messages → Requests. Items are tickable rows; shares show member counts. */

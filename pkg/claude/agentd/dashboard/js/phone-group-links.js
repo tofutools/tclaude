@@ -54,7 +54,7 @@ export function GroupLinks({ group, snapshot, readOnly = false, fetchImpl = glob
     ${rows.length
       ? html`<ul class="phone-list phone-links-list">${rows.map((row) => html`<li key=${`${row.out ? 'out' : 'in'}-${row.link.id}`}>
           <button data-ui-exempt type="button" class="phone-links-row" aria-haspopup="dialog" data-link-id=${row.link.id}
-            aria-label=${`${row.out ? 'To' : 'From'} ${row.other}, ${modeText(row.link.mode)}${row.state ? `, ${row.state}` : ''}. ${readOnly ? 'Look at it' : 'Change or remove it'}`}
+            aria-label=${`${row.out ? 'To' : 'From'} ${row.other}, ${modeText(row.link.mode)}${row.state ? `, ${row.state}` : ''}${row.why ? `: ${row.why}` : ''}. ${readOnly ? 'Look at it' : 'Change or remove it'}`}
             onClick=${() => open(row)}>
             <span class="phone-links-dir" aria-hidden="true">${row.out ? '→' : '←'}</span>
             <span class="phone-links-text"><span class="phone-links-other">${row.remote ? '🌐 ' : ''}${row.other}</span>
@@ -138,6 +138,7 @@ export function LinkSheet({ row, group, readOnly = false, close, fetchImpl, refr
   return html`<div ref=${sheet} class="phone-agents-spawn phone-link-sheet" data-link-sheet=${link.id}>
     <${SheetTitle} clip>${link.from || '(deleted)'} → ${remote && row.out ? row.other : link.to || '(deleted)'}<//>
     <p class="phone-agent-sheet-meta">#${link.id} · ${row.out ? `from ${group}` : `into ${group}`}${remote ? ` · across nodes${row.state ? `: ${row.state}` : ''}` : ''}</p>
+    ${row.why && html`<p class="phone-agents-note">It carries nothing now: ${row.why}.</p>`}
     ${remote || readOnly
       ? html`<p class="phone-agents-note">${modeText(link.mode)}. ${MODE_HINTS[link.mode] || ''}${remote && !readOnly ? ' A cross-node link keeps the mode both nodes agreed; remove it and link again to change it.' : ''}</p>`
       : html`<${ModeField} mode=${mode} setMode=${setMode} disabled=${!!busy} />`}
