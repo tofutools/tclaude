@@ -50,7 +50,7 @@ func SetFederationPeerAgentViews(peer, policy string) error {
 	if policy == FederationPeerAgentViewsAllow {
 		// While they were shut out, the operator was told that the links into groups here open chat
 		// channels to the machine's operator alone. They open none until it is told anew.
-		if _, err := tx.Exec(`UPDATE federation_group_links SET channels_told=0 WHERE peer=?1 AND direction='in'
+		if _, err := tx.Exec(`UPDATE federation_group_links SET channels_told=0 WHERE peer=?1 AND direction='in' AND channels_off=0
 			AND EXISTS (SELECT 1 FROM federation_peer_agent_views WHERE peer=?1 AND policy=?2)`, peer, FederationPeerAgentViewsDeny); err != nil {
 			return err
 		}

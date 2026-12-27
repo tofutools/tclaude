@@ -206,7 +206,7 @@ func TestChatMachines_TheNoticeOfTheLinks(t *testing.T) {
 		assert.Equal(t, "Links between machines now cover open channels too", subject)
 		return body
 	}
-	const start = "The chat now works between linked machines. Until now, links between groups carried messages only. Since this version a link also opens the open chat channels of the group that it leads to, to read all of them and to post there. Private channels and direct messages stay closed.\n"
+	const start = "The chat works between linked machines: a link between groups also opens the open chat channels of the group that it leads to, to read all of them and to post there. Links used to carry messages only. Private channels and direct messages stay closed.\n"
 	there := "\nChannels on other machines, open from here if that machine opens them too:\n- “counterslop” on bob: the agents of “web”, and you\n"
 	end := func(id string) string {
 		return "\nNothing has to be done. To change one, click \"chat channels\" or \"messages only\" at the link (Groups, then the links), or: `tclaude agent groups link set web " + id + " --channels off` (or `on`). Messages go on as before."

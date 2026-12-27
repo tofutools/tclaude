@@ -300,20 +300,17 @@ func machineLinksNotice(links []db.FederationGroupLink) (subject, body string, o
 	}
 	var b strings.Builder
 	const title = "Links between machines now cover open channels too"
-	if first {
-		b.WriteString("The chat now works between linked machines. Until now, links between groups carried messages only. Since this version a link also opens the open chat channels of the group that it leads to, to read all of them and to post there. Private channels and direct messages stay closed.\n")
-	} else {
-		b.WriteString("These links between groups now open the open chat channels of the group that they lead to as well, to read all of them and to post there. Private channels and direct messages stay closed.\n")
-	}
+	b.WriteString("The chat works between linked machines: a link between groups also opens the open chat channels of the group that it leads to, to read all of them and to post there. Links used to carry messages only. Private channels and direct messages stay closed.\n")
 	part := func(title string, lines []string) {
 		if len(lines) > 0 {
-			b.WriteString("\n" + title + "\n" + strings.Join(noticeLines(lines), "\n") + "\n")
+			b.WriteString("\n" + title + "\n" + strings.Join(lines, "\n") + "\n")
 		}
 	}
+	// Each that opens is named, however many.
 	part("Channels here, open to others:", in)
 	part("Channels on other machines, open from here if that machine opens them too:", out)
-	part("These links carry nothing now. When that changes, they carry messages and open channels too:", rest)
-	part("These links carry messages only, as before:", stay)
+	part("These links carry nothing now. When that changes, they carry messages and open channels too:", noticeLines(rest))
+	part("These links carry messages only, as before:", noticeLines(stay))
 	b.WriteString("\nNothing has to be done. To change one, click \"chat channels\" or \"messages only\" at the link (Groups, then the links), or: `" + example + " off` (or `on`). Messages go on as before.")
 	return title, b.String(), opens, nil
 }

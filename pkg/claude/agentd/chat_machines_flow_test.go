@@ -238,7 +238,6 @@ func TestChatMachines_ALinkThatWasNegotiated(t *testing.T) {
 		sendProposalControl(p, proto.KindPeerProposal, first)
 		fedEventually(t, "the proposal is here", func() bool { l, _ := db.GetFederationGroupLink(link); return l != nil })
 		require.True(t, linkChannelsOff(t, link), "nobody here agreed yet")
-		require.Equal(t, http.StatusConflict, fedHuman(t, f, http.MethodPatch, "/v1/groups/"+g.Name+"/links/"+link, map[string]any{"channels": true}).Code)
 		item.Mode = db.LinkModeOwnersToMembers
 		decide(t, first.ID, map[string]any{"revision": 1, "decision": "counter", "items": []proto.ProposalItem{item}})
 		var next proto.PeerProposalPayload

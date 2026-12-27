@@ -160,7 +160,6 @@ func TestChatMachinesOpen_ALinkThatComesLater(t *testing.T) {
 	tellOfLinks(t)
 	require.Len(t, messagesAbout(t, linksOpen), 1)
 	assert.NotContains(t, messagesAbout(t, linksOpen)[0], "Channels here")
-	assert.NotContains(t, messagesAbout(t, linksOpen)[0], "Until now")
 	assert.Contains(t, messagesAbout(t, linksOpen)[0], "- “counterslop” on bob: the agents of “web”, and you")
 }
 
@@ -248,20 +247,55 @@ func TestChatMachinesOpen_ANewLinkSaysIt(t *testing.T) {
 	l := accept(id, link)
 	assert.True(t, l.ChannelsTold)
 	assert.False(t, l.ChannelsOff)
+	// Without messages it opens nothing, and the proposal says nothing of channels. So accepting it
+	// isn't knowing of them.
 	id, link = propose()
-	rec := fedHuman(t, f, http.MethodPatch, "/v1/groups/web/links/"+link, map[string]any{"channels": false})
+	rec := fedHuman(t, f, http.MethodPatch, "/v1/groups/web/links/"+link, map[string]any{"messaging": false})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Empty(t, note(id))
+	assert.False(t, accept(id, link).ChannelsTold)
+
+	id, link = propose()
+	rec = fedHuman(t, f, http.MethodPatch, "/v1/groups/web/links/"+link, map[string]any{"channels": false})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Empty(t, note(id))
+	row, err := db.GetFederationProposal(id)
+	require.NoError(t, err)
+	l, err = db.GetFederationGroupLink(link)
+	require.NoError(t, err)
+	same := *l
+	same.ChannelsOff = false
+	counter := *row
+	counter.Revision++
+	ok, err := db.SaveFederationProposal(counter, row.Revision, nil, same)
+	require.NoError(t, err)
+	require.True(t, ok)
+	l, err = db.GetFederationGroupLink(link)
+	require.NoError(t, err)
+	assert.True(t, l.ChannelsOff && l.ChannelsTold, "a counter that leaves the link as it is")
+	same.Mode = db.LinkModeMembersToMembers
+	counter.Revision++
+	_, err = db.SaveFederationProposal(counter, counter.Revision-1, nil, same)
+	require.NoError(t, err)
+	l, err = db.GetFederationGroupLink(link)
+	require.NoError(t, err)
+	assert.False(t, l.ChannelsOff || l.ChannelsTold, "one that makes another link of it")
+
+	id, link = propose()
+	rec = fedHuman(t, f, http.MethodPatch, "/v1/groups/web/links/"+link, map[string]any{"channels": false})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.True(t, accept(id, link).ChannelsOff, "set to messages only before it was accepted")
 	tellOfLinks(t)
 	assert.Empty(t, messagesAbout(t, linksOpen), "they decided on each")
 
 	setFedTrustLevel(t, fh, "unrestricted")
 	_, link = propose()
-	fedEventually(t, "it is accepted", func() bool {
-		l, _ := db.GetFederationGroupLink(link)
-		return l.LocalState == "active" && l.RemoteState == "active"
-	})
+	fedEventually(t, "it is accepted", func() bool { l, _ := db.GetFederationGroupLink(link); return l != nil && l.LocalState == "active" })
+	d, err := db.Open()
+	require.NoError(t, err)
+	_, err = d.Exec(`UPDATE federation_group_links SET remote_state = 'active' WHERE id = ?`, link)
+	require.NoError(t, err)
+	assert.False(t, linkOpens(t, link), "nobody was told")
 	tellOfLinks(t)
 	require.Len(t, messagesAbout(t, linksOpen), 1)
 	assert.True(t, linkOpens(t, link))

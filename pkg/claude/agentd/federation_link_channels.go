@@ -55,6 +55,16 @@ func proposedLinkChannelsNote(proposalID, itemID string) (opens, note string) {
 	return linkChannelsNote(l)
 }
 
+// shownLinkChannels are the links of a proposal of which its view says now that they open channels.
+func shownLinkChannels(p proto.PeerProposalPayload) (ids []string) {
+	for _, item := range p.Items {
+		if _, note := proposedLinkChannelsNote(p.ID, item.ID); note != "" {
+			ids = append(ids, "xlink_"+p.ID+"_"+item.ID)
+		}
+	}
+	return ids
+}
+
 // linkChannelsRead stores that the operator read there what these links open. If that fails they
 // get the message as well.
 func linkChannelsRead(ids []string) {

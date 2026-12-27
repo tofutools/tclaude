@@ -24,7 +24,7 @@ func TestMachineLinksNotice_NamesTenOfAPart(t *testing.T) {
 // The first thing that is missing is the reason.
 func TestCarriageOf_Why(t *testing.T) {
 	link := func(change func(*db.FederationGroupLink)) *db.FederationGroupLink {
-		l := &db.FederationGroupLink{Direction: "in", LocalState: "active", RemoteState: "active"}
+		l := &db.FederationGroupLink{Direction: "in", LocalState: "active", RemoteState: "active", ChannelsTold: true}
 		change(l)
 		return l
 	}
@@ -37,6 +37,7 @@ func TestCarriageOf_Why(t *testing.T) {
 		want  linkCarriage
 	}{
 		"all":                   {as, all, linkCarriage{Messages: true, Channels: true}},
+		"nobody was told":       {func(l *db.FederationGroupLink) { l.ChannelsTold = false }, all, linkCarriage{Messages: true}},
 		"messages only":         {func(l *db.FederationGroupLink) { l.ChannelsOff = true }, all, linkCarriage{Messages: true}},
 		"no chat across":        {as, but(func(r *linkReach) { r.chat = false }), linkCarriage{Messages: true}},
 		"messages off":          {func(l *db.FederationGroupLink) { l.MessagingOff = true }, all, linkCarriage{Why: linkOff}},

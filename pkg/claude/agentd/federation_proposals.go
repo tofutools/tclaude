@@ -363,6 +363,7 @@ func handlePeerProposalCreate(w http.ResponseWriter, r *http.Request) {
 	if rt := currentFederation(); rt != nil {
 		rt.kickOutbox()
 	}
+	linkChannelsRead(shownLinkChannels(p)) // the view says it
 	writeJSON(w, 202, proposalView(row, local))
 }
 
@@ -658,6 +659,10 @@ func applyProposalDecision(row db.FederationPeerProposal, p proto.PeerProposalPa
 	if err != nil {
 		return err
 	}
+	var shown []string
+	if human {
+		shown = shownLinkChannels(p)
+	}
 	before := proposalLinkStates(p)
 	resting := linksRestingNow()
 	ok, err := db.ApplyFederationProposal(p.ID, row.Peer, p.Revision, storedDecision, state, changes, event)
@@ -671,7 +676,7 @@ func applyProposalDecision(row db.FederationPeerProposal, p proto.PeerProposalPa
 		shareMembersOnOperatorAccept(p, changes)
 	}
 	if human || db.FederationPeerUnrestricted(row.Peer) {
-		openChannelsOnAccept(changes, human)
+		openChannelsOnAccept(changes, shown)
 	}
 	tellOfLinkChannelsSoon()
 	logProposalLinkChanges(p, before, "decision "+d.Decision)
@@ -808,6 +813,7 @@ func handlePeerProposalDecision(w http.ResponseWriter, r *http.Request) {
 		if rt := currentFederation(); rt != nil {
 			rt.kickOutbox()
 		}
+		linkChannelsRead(shownLinkChannels(next)) // the view says it
 		writeJSON(w, 202, proposalView(newRow, local))
 		return
 	}
@@ -1107,8 +1113,8 @@ func shareMembersOnOperatorAccept(p proto.PeerProposalPayload, changes []db.Prop
 // openChannelsOnAccept opens the chat channels over each inbound edge that an operator just
 // accepted, or that is accepted since the peer may do everything here. Whoever proposed it first:
 // the peer may have added or changed it in a counter. One that the operator set to messages only
-// before that stays so. An operator read in the proposal what its links open.
-func openChannelsOnAccept(changes []db.ProposalLocalChange, human bool) {
+// before that stays so. shown are the links of which an operator read in the proposal what they open.
+func openChannelsOnAccept(changes []db.ProposalLocalChange, shown []string) {
 	off := false
 	var read []string
 	for _, c := range changes {
@@ -1119,7 +1125,7 @@ func openChannelsOnAccept(changes []db.ProposalLocalChange, human bool) {
 		if err != nil || l == nil || l.ChannelsTold && l.ChannelsOff {
 			continue
 		}
-		if human && chatMachinesOn() {
+		if slices.Contains(shown, l.ID) {
 			read = append(read, l.ID)
 		}
 		if l.Direction == "in" {

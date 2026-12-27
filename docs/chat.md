@@ -333,7 +333,8 @@ tclaude agent chat thread po_12ab34cd56ef@laptop
 **The operator is told of each link before it opens a channel.** Whoever makes or accepts one reads
 there what it opens. Of all others a message under **Messages** says it first: links from before
 the update, one that was accepted without anybody here, and one that begins to carry something
-later, such as when its group is unarchived or the chat is switched on. To have a link carry
+later, such as when its group is unarchived or the chat is switched on. A link that was accepted
+by a standing permission (`groups.link.accept`) carries messages only, until you open it. To have a link carry
 messages only, use its switch in the group's Links, or this, also before it is accepted:
 
 ```bash
