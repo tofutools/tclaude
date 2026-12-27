@@ -512,6 +512,7 @@ test('Config stores a chosen activity-bot style from then on, the default too', 
   assert.deepEqual(await saved({ dashboard: { activity_bots: { regular: 'emoji' } } }), { regular: 'emoji' });
   assert.deepEqual(await saved({ dashboard: { activity_bots: { regular: 'emoji' } } }, 'still'), { regular: 'still' });
   assert.deepEqual(await saved({ dashboard: { activity_bots: { regular: 'still', slop: 'sprites' } } }), { regular: 'still', slop: 'sprites' });
+  assert.deepEqual(await saved({ dashboard: { activity_bots: { regular: 'new', slop: 'new', wizard: 'new' } } }), { regular: 'still', slop: 'sprites', wizard: 'emoji' }, 'an unknown one is the default, as on the page');
 });
 
 test('Config parses the OpenCode legacy pricing cutoff as a positive safe integer', async (t) => {

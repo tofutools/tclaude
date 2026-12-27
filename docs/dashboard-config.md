@@ -72,7 +72,8 @@ settings with no key link to the peer's own page instead.
 The activity bots have four styles. **Still bots** (`still`) never move; a green dot marks the
 working one. **Dancing bots** (`emoji`) dance while an agent works. **Pixel sprites** (`sprites`)
 are animated pictures, and **Off** (`off`) hides them. In wizard mode the first two are the glyphs
-of that look. A style you have chosen is written to the config, also when it is the default.
+of that look, one for each state, without the dot. Once you have saved another style than the
+default, your choice stays in the config, also when you go back to the default.
 
 Dancing bots that are idle or offline stand still. The others move 30 times a second; the pixel sprites
 and small signs that never stand still, such as the pulse of a working terminal's tab, ten times.

@@ -628,9 +628,11 @@ function populateConfigForm(cfg) {
   // Activity bots — per-mode style of the deduped robot indicator.
   // Defaults: regular still, wizard emoji, slop sprites (mirrors the Go resolvers).
   const ab = (cfg.dashboard && cfg.dashboard.activity_bots) || {};
-  setSelectValue($('#cfg-dashboard-activity-bots-regular'), ab.regular || 'still');
-  setSelectValue($('#cfg-dashboard-activity-bots-slop'), ab.slop || 'sprites');
-  setSelectValue($('#cfg-dashboard-activity-bots-wizard'), ab.wizard || 'emoji');
+  // A style this page doesn't know shows, like there, as the default.
+  const botStyle = (style, def) => (['still', 'emoji', 'sprites', 'off'].includes(style) ? style : def);
+  setSelectValue($('#cfg-dashboard-activity-bots-regular'), botStyle(ab.regular, 'still'));
+  setSelectValue($('#cfg-dashboard-activity-bots-slop'), botStyle(ab.slop, 'sprites'));
+  setSelectValue($('#cfg-dashboard-activity-bots-wizard'), botStyle(ab.wizard, 'emoji'));
 
   // Always show the Plugins tab even with no plugins installed. Default off
   // (the tab auto-hides when empty); lives in the dashboard block.
@@ -1269,10 +1271,10 @@ function assembleConfig() {
   if (Object.keys(slop).length) cfg.slop = slop; else delete cfg.slop;
 
   // dashboard is an optional block. activity_bots stores a
-  // per-mode style once it was chosen (defaults: regular still, wizard emoji,
-  // slop sprites), and from then on the default as well, so that a new default
-  // moves nobody who chose. Who never did has no key, and no spurious
-  // "dashboard": {}.
+  // per-mode style once one other than the default was saved (defaults: regular
+  // still, wizard emoji, slop sprites), and from then on the default as well, so
+  // that a new default moves nobody who chose. All others have no key, and no
+  // spurious "dashboard": {}.
   const dashboard = (cfg.dashboard && typeof cfg.dashboard === 'object') ? cfg.dashboard : {};
   const ab = (dashboard.activity_bots && typeof dashboard.activity_bots === 'object') ? dashboard.activity_bots : {};
   const abReg = controlValue($('#cfg-dashboard-activity-bots-regular'));
