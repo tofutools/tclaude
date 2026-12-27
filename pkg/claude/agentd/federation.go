@@ -583,7 +583,7 @@ func buildFederationCatalog(peer string, status ...*statusSnapshot) (*proto.Cata
 			delete(caps[group.ID], proto.CapAttachments)
 		}
 	}
-	cat := &proto.CatalogPayload{PeerProposals: true, AgentBundleChunks: true, RequesterPays: 1, ClaudeSubscription: 2, TeleportBackups: true, AgentTeleports: 1, ResilienceSnapshots: 2, AgentMoves: true, PAFVersions: paf.ReadVersions(), ManagedInstructions: 1, StableAgentIdentity: true, HomeRoutedMail: true, DirectAgentMoves: true, JobOutput: true, PeerViewAgents: true, Groups: []proto.CatalogGroup{}, NodeAt: time.Now().UTC()}
+	cat := &proto.CatalogPayload{PeerProposals: true, AgentBundleChunks: true, RequesterPays: 1, ClaudeSubscription: 2, TeleportBackups: true, AgentTeleports: 1, ResilienceSnapshots: 2, AgentMoves: true, PAFVersions: paf.ReadVersions(), ManagedInstructions: 1, StableAgentIdentity: true, HomeRoutedMail: true, DirectAgentMoves: true, JobOutput: true, PeerViewAgents: true, ChatNotices: chatMachinesOn(), Groups: []proto.CatalogGroup{}, NodeAt: time.Now().UTC()}
 	if fedPeerReadsNode(peer) {
 		cat.Node = localNodeMetadata()
 	}
@@ -810,6 +810,8 @@ func (rt *fedRuntime) handleInbound(from string, sealed *proto.Sealed) {
 		rt.acceptMail(peer, env)
 	case proto.KindGroupMail:
 		rt.acceptGroupMail(peer, env)
+	case proto.KindChatNotice:
+		rt.acceptChatNotice(peer, env)
 	case proto.KindAck:
 		rt.handleAck(env)
 	case proto.KindJobFollow, proto.KindJobOutput:

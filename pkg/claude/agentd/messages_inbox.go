@@ -85,6 +85,9 @@ func messageNudgeTextFor(m *db.AgentMessage) (text string, consumed bool) {
 		if wake, err := chatWakeOf(m); err == nil && wake != nil {
 			return wake.nudge(m.ID)
 		}
+		if there := chatThereNoticeOf(m); there != nil {
+			return there.nudge(m.ID)
+		}
 	}
 	if older, ok := directAfterUnread(m); ok && recipientReadsInbox(m) {
 		return older, false
@@ -360,6 +363,9 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 			"message #%d came with an imported group, from %s: nobody here can get an answer", id, orig.FromConv))
 		return
 	}
+	if answerChatThere(w, r, myID, orig, body.Body, files) {
+		return
+	}
 	if wake, err := chatWakeOf(orig); (orig.FromConv == "" || err == nil && wake != nil) && answerChatMessage(w, r, myID, orig.ID, chatPostBody{Body: body.Body, title: strings.TrimSpace(body.Subject)}, files) {
 		return
 	}
@@ -509,7 +515,16 @@ func handleMessageByID(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "auth", "message is not addressed to you")
 		return
 	}
-	if !isOperator && r.URL.Query().Get("keep-unread") != "1" {
+	var textThere *chatThereText
+	waits := false
+	if !isOperator {
+		var gone bool
+		if textThere, gone, waits = readChatThereFor(m); gone {
+			writeError(w, http.StatusNotFound, "not_found", fmt.Sprintf("no message #%d", id))
+			return
+		}
+	}
+	if !isOperator && !waits && r.URL.Query().Get("keep-unread") != "1" {
 		if err := db.MarkAgentMessageRead(id); err != nil {
 			// User asked us to mark read; if we can't, that's a real
 			// failure they should see — surface it instead of silently
@@ -522,6 +537,8 @@ func handleMessageByID(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	m.Body += mailOptionLines(m)
+	there := fillChatThere(m, textThere)
+	forgetChatThereText(m.ID)
 	fillChatWake(m)
 	groupName := ""
 	if g, _ := groupByID(m.GroupID); g != nil {
@@ -552,6 +569,11 @@ func handleMessageByID(w http.ResponseWriter, r *http.Request) {
 			resp["reply_cmd"] = fmt.Sprintf("tclaude agent reply %d \"<your reply body>\"", m.ID)
 		}
 	}
+	if there != nil {
+		replyable = true
+		resp["remote"], resp["reply_to"] = true, there.thread()
+		resp["reply_cmd"] = fmt.Sprintf("tclaude agent reply %d \"<your reply body>\"", m.ID)
+	}
 	if operatorAuthored && chatAnswerable(m.ID) {
 		replyable = true
 		resp["reply_to"] = "dm:" + db.ChatOperator
@@ -567,13 +589,15 @@ func handleMessageByID(w http.ResponseWriter, r *http.Request) {
 	resp["replyable"] = replyable
 	if operatorAuthored {
 		resp["from_title"] = "human operator"
+	} else if there != nil {
+		resp["from_title"] = there.from()
 	} else if m.FromConv == "" && remoteLabel == "" {
 		// Senderless mail the operator did not write is tclaude's own (a
 		// startup context, a task board notice). Without a title the CLI
 		// would render the empty sender as the operator.
 		resp["from_title"] = systemMailSender
 	}
-	if replyable && remoteLabel == "" && !operatorAuthored {
+	if replyable && remoteLabel == "" && !operatorAuthored && there == nil {
 		// Operator-authored mail has no mailbox return address and advertises
 		// replyable=false above. Senderless system mail is likewise not
 		// replyable. Agent-authored mail keeps the existing reply affordances.
@@ -698,6 +722,7 @@ func handleInbox(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]inboxItem, 0, len(msgs))
 	for _, m := range msgs {
+		there := fillChatThere(m, nil)
 		fillChatWake(m)
 		if unreadOnly && !m.ReadAt.IsZero() {
 			continue
@@ -724,6 +749,8 @@ func handleInbox(w http.ResponseWriter, r *http.Request) {
 			item.FromShort = agent.ShortAgentID(m.FromAgent, m.FromConv)
 			if db.IsOperatorAgentMessage(m.ID) {
 				item.FromShort = "human"
+			} else if there != nil {
+				item.FromShort = there.from()
 			} else if m.FromConv == "" {
 				if label, _ := remoteSenderLabel(m.ID); label == "" {
 					item.FromShort = "tclaude" // tclaude's own mail

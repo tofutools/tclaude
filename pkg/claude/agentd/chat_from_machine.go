@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -384,6 +385,21 @@ func chatPageThere(w http.ResponseWriter, r *http.Request, by chatCaller, there 
 		if err = g.ask(ctx, by, http.MethodGet, route, q, nil, &page); err == nil {
 			var out map[string]any
 			if out, err = newChatMachineView(g, by).page(page, route); err == nil {
+				if by.agent() {
+					var shown []string
+					all := slices.Concat(page.Posts, page.Replies)
+					if page.First != nil {
+						all = append(all, *page.First)
+					}
+					for _, p := range all {
+						if p.LeftOut == 0 {
+							shown = append(shown, p.ID)
+						}
+					}
+					if err := db.SeenChatNoticesThere(g.peer.InstanceID, by.ID, shown); err != nil {
+						slog.Warn("chat: that posts on another machine were read could not be kept", "error", err)
+					}
+				}
 				writeJSON(w, http.StatusOK, out)
 				return
 			}
@@ -485,6 +501,13 @@ func handleChatPostThere(w http.ResponseWriter, r *http.Request, by chatCaller, 
 	if err = groups[0].ask(ctx, by, http.MethodPost, "posts", nil, send, &posted); err == nil {
 		var out map[string]any
 		if out, err = newChatMachineView(groups[0], by).posted(posted); err == nil {
+			// Only now: it is there, also when this is a second try.
+			if err := db.WroteInChatThere(groups[0].peer.InstanceID, posted.Thread, by.ID, time.Now()); err != nil {
+				slog.Warn("chat: that somebody here wrote on another machine could not be kept", "error", err)
+			}
+			if body.reply {
+				out["chat"] = true
+			}
 			writeJSON(w, http.StatusOK, out)
 			return true
 		}
