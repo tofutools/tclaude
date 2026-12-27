@@ -56,6 +56,7 @@ var chatRoutes = []struct {
 	{"GET /v1/chat/threads", handleChatThread},
 	{"PATCH /v1/chat/threads", handleChatThreadState},
 	{"GET /v1/chat/waiting", handleChatWaiting},
+	{"POST /v1/chat/waiting/drop", handleChatWaitingDrop},
 	{"POST /v1/chat/read", handleChatRead},
 	{"GET /v1/chat/mutes", handleChatMutes},
 	{"POST /v1/chat/mutes", handleChatMute},

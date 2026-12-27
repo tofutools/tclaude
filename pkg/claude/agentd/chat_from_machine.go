@@ -505,6 +505,11 @@ func handleChatPostThere(w http.ResponseWriter, r *http.Request, by chatCaller, 
 			if err := db.WroteInChatThere(groups[0].peer.InstanceID, posted.Thread, by.ID, time.Now()); err != nil {
 				slog.Warn("chat: that somebody here wrote on another machine could not be kept", "error", err)
 			}
+			if by.operator() {
+				if err := db.AnsweredOperatorChatNotices(groups[0].peer.InstanceID, posted.Thread); err != nil {
+					slog.Warn("chat: that the operator answered on another machine could not be kept", "error", err)
+				}
+			}
 			if body.reply {
 				out["chat"] = true
 			}

@@ -202,5 +202,7 @@ func collectChatSnapshot(cfg *config.Config) *dashboardChat {
 	if err != nil {
 		slog.Debug("snapshot: counting the chat threads that the operator is to confirm failed", "error", err)
 	}
-	return &dashboardChat{Waiting: waiting, Confirm: confirm, ClickOpensThread: cfg.ChatClickOpensThread(), FormatOnPhone: cfg.ChatFormatOnPhone(), UndoSeconds: cfg.ChatUndoSeconds(), DirectShown: cfg.ChatDirectShown(), Smileys: cfg.ChatSmileys(), OperatorName: db.OperatorName(), chatNewsJSON: chatNews.read(waiting + confirm)}
+	news := chatNews.read(waiting + confirm)
+	news.addThere()
+	return &dashboardChat{Waiting: waiting, Confirm: confirm, ClickOpensThread: cfg.ChatClickOpensThread(), FormatOnPhone: cfg.ChatFormatOnPhone(), UndoSeconds: cfg.ChatUndoSeconds(), DirectShown: cfg.ChatDirectShown(), Smileys: cfg.ChatSmileys(), OperatorName: db.OperatorName(), chatNewsJSON: news}
 }

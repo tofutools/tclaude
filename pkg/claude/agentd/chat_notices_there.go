@@ -93,6 +93,12 @@ func (rt *fedRuntime) acceptChatNotice(peer *db.FederationPeer, env *proto.Envel
 		return
 	}
 	ack(proto.AckPayload{Status: proto.AckAccepted})
+	if conv == "" {
+		if err == nil {
+			chatPushes.addThere(n)
+		}
+		return
+	}
 	enqueueDeliveryForConv(conv)
 }
 
@@ -145,6 +151,12 @@ type chatThereText struct {
 	ended bool
 	// names: it names the agent, or everybody.
 	names bool
+	// begin is as much of the text as was given, and leftOut how much was not: body is whole or empty.
+	begin   string
+	leftOut int
+	deleted bool
+	// group is what the machine calls it.
+	group string
 	// silent: the machine did not answer. refused: it did, but not with the post. The rest is empty.
 	silent, refused bool
 
@@ -320,9 +332,12 @@ func readChatNoticesThere(all []db.ChatNoticeThere) (ok bool) {
 // chatNoticeGoneNow: the agent can't read there any more, by a deny or as the link is gone. It
 // gets no line either.
 func chatNoticeGoneNow(n db.ChatNoticeThere) (bool, error) {
-	conv, err := db.CurrentConvForAgent(n.Participant)
-	if err != nil || conv == "" {
-		return false, err
+	conv := ""
+	if n.Participant != db.ChatOperator {
+		var err error
+		if conv, err = db.CurrentConvForAgent(n.Participant); err != nil || conv == "" {
+			return false, err
+		}
 	}
 	reads, err := chatNoticeReadable(n, conv)
 	return !reads && err == nil, err
@@ -334,13 +349,12 @@ func readChatNoticeThere(ctx context.Context, n db.ChatNoticeThere) (text *chatT
 	if gone, err = chatNoticeGoneNow(n); gone || err != nil {
 		return text, gone, err
 	}
-	conv, err := db.CurrentConvForAgent(n.Participant)
-	if err != nil {
-		return text, false, err
-	}
-	by, err := agentHereByConv(conv)
-	if err != nil {
-		return text, false, err
+	by, us := theOperator(), db.ChatElsewhere{}
+	if n.Participant != db.ChatOperator {
+		if by, err = agentHereByID(n.Participant); err != nil {
+			return text, false, err
+		}
+		us.Agent = n.Participant
 	}
 	peer, err := db.GetFederationPeer(n.Peer)
 	if err != nil || peer == nil {
@@ -393,14 +407,15 @@ func readChatNoticeThere(ctx context.Context, n db.ChatNoticeThere) (text *chatT
 	if len(post.Files) > 0 && text.body != "" {
 		text.body += fmt.Sprintf("\n(with %d files, which stay on that machine)", len(post.Files))
 	}
-	us := db.ChatElsewhere{Machine: view.ours, Agent: n.Participant}.String()
-	text.names = slices.ContainsFunc(post.Mentions, func(p chatParticipant) bool { return p.ID == us || p.ID == db.ChatEveryone })
+	us.Machine = view.ours
+	text.group, text.begin, text.leftOut, text.deleted = g.name, post.Body, post.LeftOut, post.DeletedAt != ""
+	text.names = slices.ContainsFunc(post.Mentions, func(p chatParticipant) bool { return p.ID == us.String() || p.ID == db.ChatEveryone })
 	if n.Why == db.ChatWakeAsked {
 		text.ended = post.DeletedAt != "" || post.Asked == nil || post.Asked.Ended != nil || post.Asked.Words
 		if page.First != nil && page.First.State != nil {
 			// Answered, done, or asked of somebody else by now.
 			state, ok := view.thread(*page.First.State)
-			text.ended = text.ended || ok && (state.WaitsFor == nil || state.WaitsFor.ID != us)
+			text.ended = text.ended || ok && (state.WaitsFor == nil || state.WaitsFor.ID != us.String())
 		}
 	}
 	return text, false, nil

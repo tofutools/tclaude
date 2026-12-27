@@ -940,9 +940,22 @@ func renameChatThread(w http.ResponseWriter, r *http.Request, by chatCaller, c *
 // handleChatWaiting lists the open threads that wait for somebody, and in confirm those that
 // somebody is to confirm as done, in the
 // channels that the caller can read: ?on= a participant, ?channel= one
-// channel. Read-only channels are left out, since nobody can answer there.
+// channel. Read-only channels are left out, since nobody can answer there. For the operator, there
+// has what is for them on linked machines, with ?machines=1 read there now, and =only alone.
 func handleChatWaiting(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	q := r.URL.Query()
+	machines := q.Get("machines")
+	if machines == "only" {
+		answer := map[string]any{"there": []chatWaitingThereJSON{}, "there_more": 0}
+		if by.operator() {
+			if err := addChatWaitingThere(r, answer, true); err != nil {
+				writeChatError(w, err)
+				return
+			}
+		}
+		writeJSON(w, http.StatusOK, answer)
+		return
+	}
 	var only *db.ChatChannel
 	var err error
 	if q.Has("channel") {
@@ -1080,5 +1093,12 @@ func handleChatWaiting(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		writeChatError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"waiting": out, "more": more, "confirm": confirm, "confirm_more": moreConfirm})
+	answer := map[string]any{"waiting": out, "more": more, "confirm": confirm, "confirm_more": moreConfirm}
+	if by.operator() && only == nil && (on == "" || on == "me" || on == db.ChatOperator) && chatMachinesOn() {
+		if err := addChatWaitingThere(r, answer, machines == "1"); err != nil {
+			writeChatError(w, err)
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, answer)
 }
