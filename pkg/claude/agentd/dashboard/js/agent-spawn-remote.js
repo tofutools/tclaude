@@ -526,7 +526,7 @@ export function createRemoteSpawnActions(base, remote, { notify = () => {}, time
       api.status(request.id).then((next) => {
         if (finalStatus(next?.status)) {
           const failed = next.status !== 'approved';
-          const thread = remote.nodeId ? threadAction(next, undefined, remote.nodeId) : null;
+          const thread = remote.nodeId && !globalThis.__tclaudeRemoteNode?.id ? threadAction(next, undefined, remote.nodeId) : null;
           notify(`${node} spawn request #${next.id}: ${next.status}${next.result_agent ? ` — agent ${next.result_agent}` : ''}${next.reason ? ` — ${next.reason}` : ''}`, failed, ...(thread ? [{ action: thread }] : []));
         } else if (now() - startedAt < SPAWN_POLL_LIMIT_MS) {
           watch(next || request, startedAt);
