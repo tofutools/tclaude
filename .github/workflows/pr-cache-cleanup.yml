@@ -1,12 +1,12 @@
 name: Clean closed PR caches
 
 on:
-  # Every finished run starts a sweep, also on main after a merge. There is none
-  # at the closing of a PR: GitHub blocks pull_request_target in public
-  # repositories by default, and CI's cache post-steps can recreate entries after
-  # the closing anyway.
+  # Every finished run starts a sweep: CI's are those of PRs, Release runs on main
+  # after a merge. There is none at the closing of a PR: GitHub blocks
+  # pull_request_target in public repositories by default, and CI's cache
+  # post-steps can recreate entries after the closing anyway.
   workflow_run:
-    workflows: [CI, Group-route feasibility]
+    workflows: [CI, Group-route feasibility, Release]
     types: [completed]
 
 permissions:
@@ -43,8 +43,9 @@ jobs:
           # Take only numeric PR-owned refs from the list of all caches, read
           # once. Whether a PR is closed GitHub says, asked once for each PR:
           # neither the event, branch names nor PR code decide anything here.
+          # CI's caches are under a PR's merge ref, CodeQL's under its head.
           caches=$(gh api "repos/$GH_REPO/actions/caches?per_page=100" --paginate --jq '.actions_caches[] | "\(.ref) \(.id)"')
-          owned=$(sed -n 's#^refs/pull/\([0-9][0-9]*\)/merge \([0-9][0-9]*\)$#\1 \2#p' <<<"$caches" | sort -n)
+          owned=$(sed -nE 's#^refs/pull/([0-9]+)/(merge|head) ([0-9]+)$#\1 \3#p' <<<"$caches" | sort -n)
           asked=
           while read -r number id; do
             [ -n "$number" ] || continue
