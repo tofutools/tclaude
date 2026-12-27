@@ -10,7 +10,7 @@ import htm from 'htm';
 import { signal } from '@preact/signals';
 import { AsyncLoadState } from './async-load-state.js';
 import { Avatar, TaskFor } from './chat-tab-posts.js';
-import { authorName, cardForChannel, CHAT_THREADS, chatLocation, clockTime, dayLabel, isDirect, OPERATOR, postLine, threadStatus, unreadOf } from './chat-tab-model.js';
+import { authorName, cardForChannel, CHAT_THREADS, chatLocation, clockTime, dayLabel, isDirect, OPERATOR, shownLine, threadStatus, unreadOf } from './chat-tab-model.js';
 import { useConfirms } from './chat-tab-confirms.js';
 import { ChannelNames } from './chat-tab-names.js';
 import { FoundRow, nameOf, PlaceSelect } from './chat-tab-search.js';
@@ -164,7 +164,7 @@ function ThreadRow({ row, done, confirm, several, channels, onOpen }) {
   const facts = [nameOf(channel), first.author === OPERATOR ? 'you' : authorName(first), replies > 0 && `${replies} ${replies === 1 ? 'reply' : 'replies'}`,
     done && !row.moved && by && `marked done by ${by}`].filter(Boolean).join(' · ');
   const tag = row.moved === 'gone' ? (confirm ? 'no longer to confirm' : 'no longer here') : row.moved ? (done ? 'opened again' : 'done') : ['you', 'other', 'proposed'].includes(status.kind) ? status.text : '';
-  const title = postLine({ ...first, state: row });
+  const title = shownLine({ ...first, state: row });
   const note = confirm ? several.note(row) : '';
   // What was done, and after it the answer that came later.
   const did = confirm && proposal && proposal.id !== last?.id ? proposal : null;
@@ -173,8 +173,8 @@ function ThreadRow({ row, done, confirm, several, channels, onOpen }) {
     <span class="chat-hit-text">
       <span class="chat-thread-line"><span class=${`chat-thread-title${news.named ? ' chat-thread-new' : ''}`}><${ChannelNames} text=${title} channels=${first.channels} row /></span><time datetime=${row.at}>${when(row.at)}</time></span>
       ${!first.deleted_at && first.task_for && html`<span class="chat-thread-line"><${TaskFor} start=${row.start || first.task_for} plain /></span>`}
-      ${did && html`<span class="chat-thread-line"><span class="chat-thread-last"><b>${authorName(did)}:</b> ${postLine(did)}</span></span>`}
-      <span class="chat-thread-line"><span class="chat-thread-last">${last ? html`<b>${last.author === OPERATOR ? 'you' : authorName(last)}:</b> ${postLine(last)}` : html`<i>no answer yet</i>`}</span>
+      ${did && html`<span class="chat-thread-line"><span class="chat-thread-last"><b>${authorName(did)}:</b> ${shownLine(did)}</span></span>`}
+      <span class="chat-thread-line"><span class="chat-thread-last">${last ? html`<b>${last.author === OPERATOR ? 'you' : authorName(last)}:</b> ${shownLine(last)}` : html`<i>no answer yet</i>`}</span>
         <${ForYouCount} count=${news.named} text=${news.text} /><${QuietNews} count=${unread?.quiet?.[row.thread]?.named} /></span>
       <span class="chat-thread-line"><small ...${cardForChannel(channel)}>${facts}</small>${tag && html`<span class=${`ui-tag${row.moved ? '' : status.kind === 'you' ? ' chat-status-you' : status.kind === 'proposed' ? ' chat-status-proposed' : ' ui-tag-accent'}`} title=${tag}>${status.kind === 'you' && !row.moved ? '◆ ' : ''}${tag}</span>`}</span>
       ${note && html`<span class="chat-confirm-note">${note}</span>`}

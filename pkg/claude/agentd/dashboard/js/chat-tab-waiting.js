@@ -9,7 +9,7 @@ import { useConfirms } from './chat-tab-confirms.js';
 import { Proposed } from './chat-tab-propose.js';
 import { AsyncLoadState } from './async-load-state.js';
 import { Avatar, TaskFor } from './chat-tab-posts.js';
-import { authorName, canPickIn, OPERATOR, postLine, postTitle, waitedFor, waitsForYou } from './chat-tab-model.js';
+import { asYou, authorName, canPickIn, OPERATOR, postTitle, shownLine, waitedFor, waitsForYou } from './chat-tab-model.js';
 import { Button } from './ui-components.js';
 
 const html = htm.bind(h);
@@ -20,7 +20,7 @@ function WaitingRow({ row, picks, onOpen }) {
   // The question itself, where the daemon names it; else what the thread is of.
   const post = row.question || row.first;
   const yours = waitsForYou(row);
-  const title = post.title || postTitle(post.body) || post.files?.map((file) => file.filename).join(', ') || 'A question';
+  const title = asYou(post.title || postTitle(post.body), post.mentions) || post.files?.map((file) => file.filename).join(', ') || 'A question';
   const facts = [placeOf(row.channel), row.name, post.author === OPERATOR ? 'you' : post.author_name, waitedFor(row.updated_at)].filter(Boolean).join(' · ');
   return html`<li class=${`chat-waiting-row${yours ? ' chat-waiting-yours' : ''}`}>
     <${Avatar} post=${post} />
@@ -34,7 +34,7 @@ function WaitingRow({ row, picks, onOpen }) {
 
 // ConfirmRow is a thread that somebody thinks is done: what it was, and what was done.
 function ConfirmRow({ row, actions, several, onOpen }) {
-  const title = postLine({ ...row.first, state: row });
+  const title = shownLine({ ...row.first, state: row });
   const facts = [`${row.proposed.by.name} thinks it is done`, placeOf(row.channel), waitedFor(row.proposed.at)].filter(Boolean).join(' · ');
   const note = several.note(row);
   const going = !!several.going?.has(row.thread);
@@ -42,8 +42,8 @@ function ConfirmRow({ row, actions, several, onOpen }) {
     ${several.tick(row, title)}
     <${Avatar} post=${row.proposal || { author: row.proposed.by.id, author_name: row.proposed.by.name }} />
     <div class="chat-waiting-text"><div class="chat-waiting-title">${title}</div><${TaskFor} start=${row.first?.task_for && (row.start || row.first.task_for)} />
-      ${row.proposal && html`<div class="chat-waiting-did">${postLine(row.proposal)}</div>`}
-      ${row.last && html`<div class="chat-waiting-did chat-waiting-later"><b>${row.last.author === OPERATOR ? 'You' : authorName(row.last)}:</b> ${postLine(row.last)}</div>`}
+      ${row.proposal && html`<div class="chat-waiting-did">${shownLine(row.proposal)}</div>`}
+      ${row.last && html`<div class="chat-waiting-did chat-waiting-later"><b>${row.last.author === OPERATOR ? 'You' : authorName(row.last)}:</b> ${shownLine(row.last)}</div>`}
       <div class="chat-waiting-facts">${facts}</div>
       ${note && html`<div class="chat-confirm-note">${note}</div>`}
       ${!going && html`<${Proposed} bare thread=${row} id=${row.thread} actions=${actions} />`}</div>

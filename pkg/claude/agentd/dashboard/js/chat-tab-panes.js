@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef } from 'preact/hooks';
 import htm from 'htm';
 import { AsyncLoadState } from './async-load-state.js';
 import { ChannelMark } from './chat-tab-list.js';
-import { sendingIn } from './chat-tab-choices.js';
+import { sendingIn, withPicks } from './chat-tab-choices.js';
 import { Composer } from './chat-tab-composer.js';
 import { PostList, PostRow, ThreadStatus } from './chat-tab-posts.js';
 import { ResultsButton, ThreadsButton, threadsItem } from './chat-tab-threads.js';
@@ -139,6 +139,7 @@ export function ThreadPane({ mute = null, onMute = null, feed, fresh = null, foc
   // is out of sight, and Esc is for whoever has the focus.
   const pane = useRef(null);
   const picked = writing.picks?.picks.value;
+  const status = withPicks(first?.state, first?.id, writing.picks);
   const sending = useMemo(() => sendingIn(writing.picks, first, posts), [picked, first, posts]);
   const end = useRef(null);
   useEffect(() => { pane.current?.focus({ preventScroll: true }); }, []);
@@ -154,7 +155,7 @@ export function ThreadPane({ mute = null, onMute = null, feed, fresh = null, foc
     <div class="chat-head">
       ${via && html`<${ResultsButton} via=${via} onResults=${onResults} />`}
       <h2 class="chat-title">Thread</h2>
-      ${first?.state && threadStatus(first.state).kind !== 'open' && html`<${ThreadStatus} thread=${first.state} />`}
+      ${status && threadStatus(status).kind !== 'open' && html`<${ThreadStatus} thread=${status} />`}
       ${mine && first && !first.deleted_at && !toConfirm(first.state) && html`${canPropose(first) && html`<${Button} size="sm" variant="success" class="chat-think-done" title="Whoever began it confirms, or says what is missing" onClick=${() => { proposing.value = first.id; }} aria-label="I think it’s done"><span class="chat-head-wide">I think it’s done</span><span class="chat-head-slim">Done?</span><//>`}<${Button} size="sm" variant=${done || first.author !== OPERATOR ? '' : 'success'} class="chat-done" onClick=${() => mine.actions.setDone(first.id, !done)}>${done ? 'Reopen' : canPropose(first) ? 'Mark done' : '✓ Mark done'}<//>`}
       ${onMute && first && !along && html`<${Button} size="sm" class="chat-thread-mute" pressed=${!!mute} title=${mute ? muteText(mute) : 'Mute this thread…'} aria-label=${mute ? `${muteText(mute)}: change it` : 'Mute this thread'} onClick=${() => onMute(first.id)}>${mute ? html`<${MuteBell} mute=${mute} />` : 'Mute'}<//>`}
       <${MembersButton} writing=${writing} />

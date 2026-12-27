@@ -542,6 +542,12 @@ export const postNotes = (post) => [
 // postLine is a post in one line, whatever it is made of: the name of its thread, if that has one.
 export const postLine = (post) => (post.deleted_at ? 'This post was deleted.' : post.state?.name || post.title || postTitle(post.body || '') || (post.files || []).map((file) => file.filename).join(', ') || (post.task_for ? 'Read the thread: it is your task.' : ''));
 
+// asYou is a line of a post for the operator's own screen: their mention is "@you", or the name
+// they gave themselves. What is edited, copied or given to an agent keeps @operator.
+export const asYou = (text, mentions) => (mentions?.some(({ id }) => id === OPERATOR)
+  ? mentionParts(text, mentions).map((part) => (typeof part === 'string' ? part : part.mention.id === OPERATOR ? `@${operatorName() || 'you'}` : part.text)).join('') : text);
+export const shownLine = (post) => asYou(postLine(post), post.mentions);
+
 // startNote is how the start of an agent went, '' for one that is there.
 export const startNote = (start) => ({ starting: 'starting…', failed: `couldn't be started: ${start?.why}` }[start?.state] || '');
 

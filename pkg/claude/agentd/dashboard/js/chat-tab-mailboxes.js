@@ -17,13 +17,13 @@ const NEARLY = 0.8;
 
 const isNearlyFull = (box, limit) => !!limit && box.unprocessed >= limit * NEARLY;
 
-// mailboxText is what stands beside an agent, "" when nothing waits. The limit is
+// mailboxText is what stands beside an agent, "" when it has read all. The limit is
 // on `unprocessed`: what tells of a post in a channel has none.
 export function mailboxText(box, limit) {
   if (!box) return '';
   if (box.full) return 'full, takes no more just now';
   if (isNearlyFull(box, limit)) return `nearly full, ${box.unprocessed} of ${limit}`;
-  return box.waiting ? `${box.waiting} waiting` : '';
+  return box.waiting ? `${box.waiting} unread` : '';
 }
 
 export function ageText(since, now = Date.now()) {
@@ -42,7 +42,7 @@ export function mailboxFacts(box, now) {
   return [
     received !== undefined && `${received} received`,
     read !== undefined && `${read} read`,
-    waiting ? `${waiting} waiting: ${parts.join(', ')}` : 'nothing waiting',
+    waiting ? `${waiting} unread: ${parts.join(', ')}` : 'nothing unread',
     waiting > 0 && oldest && `the oldest for ${ageText(oldest, now)}`,
   ].filter(Boolean).join(' · ');
 }
@@ -97,7 +97,7 @@ export function useMailboxes(mailboxes, { shown, agent, version }) {
 // "full" and not for the rest.
 export function MailboxCount({ box, limit }) {
   const text = mailboxText(box, limit);
-  return text ? html`<small class=${`chat-mailbox${box.full || isNearlyFull(box, limit) ? ' chat-mailbox-full' : ''}`} title=${`${text}. ${mailboxFacts(box)}`}>${text.split(',')[0]}</small>` : null;
+  return text ? html`<small class=${`chat-mailbox${box.full || isNearlyFull(box, limit) ? ' chat-mailbox-full' : ''}`} title=${`${text}: messages that the agent has not read. ${mailboxFacts(box)}`}>${text.split(',')[0]}</small>` : null;
 }
 
 // MailboxHead is at the top of a direct message. A click says it in full.
@@ -105,6 +105,6 @@ export function MailboxHead({ box, limit }) {
   const [open, setOpen] = useState(false);
   const text = mailboxText(box, limit);
   if (!text && !open) return null;
-  return html`<${Button} size="sm" class=${box?.full || (box && isNearlyFull(box, limit)) ? 'chat-mailbox-full' : ''} aria-expanded=${open} title=${mailboxFacts(box)} onClick=${() => setOpen(!open)}>${text || 'nothing waiting'}<//>
+  return html`<${Button} size="sm" class=${box?.full || (box && isNearlyFull(box, limit)) ? 'chat-mailbox-full' : ''} aria-expanded=${open} title=${mailboxFacts(box)} onClick=${() => setOpen(!open)}>${text || 'nothing unread'}<//>
     ${open && html`<span class="chat-mailbox-facts" role="status">${mailboxFacts(box)}</span>`}`;
 }

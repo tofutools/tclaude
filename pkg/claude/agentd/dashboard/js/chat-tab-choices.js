@@ -7,7 +7,7 @@ import { useContext, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { signal } from '@preact/signals';
 import { AgentsContext } from './chat-tab-agents.js';
-import { OPERATOR } from './chat-tab-model.js';
+import { OPERATOR, waitsForYou } from './chat-tab-model.js';
 import { useKeepFocus } from './chat-tab-propose.js';
 import { EndButton, Ended, ending } from './chat-tab-question.js';
 import { randomUUID } from './insecure-origin.js';
@@ -45,7 +45,7 @@ export function createPicks({ pick, end = null, notify = () => {}, wait = () => 
       const key = before?.state === 'failed' && !isOver(post, before) && `${before.options}` === `${options}` ? before.key : uuid();
       // Who asked withdraws it without a post.
       const quiet = !options.length && post.author === OPERATOR;
-      const entry = { thread: post.thread || post.id, text: options.length ? textOf(post, options) : 'Not relevant any more.', quiet, at: new Date().toISOString(), options, version: post.version, key };
+      const entry = { thread: post.thread || post.id, text: options.length ? textOf(post, options) : 'Not relevant any more.', quiet, answers: !!options.length || !!post.choices?.can_pick, at: new Date().toISOString(), options, version: post.version, key };
       const send = async (keepalive = false) => {
         stop(post.id);
         put(post.id, { ...entry, state: 'sending' });
@@ -80,6 +80,16 @@ function textOf(post, options) {
 }
 
 const isOver = (post, entry) => ['sent', 'failed'].includes(entry.state) && post.version > entry.version;
+
+// withPicks is a thread's state after what was clicked in it: from the click on it does not wait
+// for the operator, until the daemon's own state has the answer, or it failed. An older question
+// that is ended there (not answers) changes nothing: the newest one is what it waits with.
+export function withPicks(thread, id, picks) {
+  if (!waitsForYou(thread)) return thread;
+  const answered = Object.values(picks?.picks.value || {}).some((entry) => entry.thread === id && entry.answers
+    && (['waits', 'sending'].includes(entry.state) || (entry.state === 'sent' && (thread.last_seq || 0) < entry.seq)));
+  return answered ? { ...thread, waits_for: null } : thread;
+}
 
 // sendingIn are the answers in a thread that are not there yet, as posts to show under
 // those that are: what was picked there. Each goes as the real one comes.
@@ -158,15 +168,15 @@ export function Choices({ post, picks = null, onWords = null }) {
       if (!can) return html`<div key=${number} class=${look(on)}>${what}</div>`;
       if (multi) return html`<${Check} key=${number} labelClass=${look(on)} name=${`chat-choice-${post.id}`} checked=${on} disabled=${state === 'sending'} onChange=${() => toggle(number)}><span>${what}</span><//>`;
       return html`<div key=${number} class="chat-choice-row"><button data-ui-exempt type="button" class=${look(on)} aria-pressed=${on} aria-disabled=${state === 'sending' ? 'true' : null}
-        onClick=${() => { if (!on) choose([number]); }}>${what}</button>${on && undo}</div>`;
+        onClick=${() => { if (!on) choose([number]); }}>${what}</button></div>`;
     })}
     ${can && html`<div class="chat-choice-tools">
-      ${multi && html`<${Button} size="sm" variant="primary" disabled=${!chosen.length || `${chosen}` === `${picked}` || state === 'sending'} onClick=${() => choose(chosen)}>Send<//>${undo}`}
+      ${multi && html`<${Button} size="sm" variant="primary" disabled=${!chosen.length || `${chosen}` === `${picked}` || state === 'sending'} onClick=${() => choose(chosen)}>Send<//>`}
       ${onWords && html`<${Button} size="sm" onClick=${() => { if (state === 'waits') picks.undo(post.id); picks.words.value = post.thread || post.id; onWords(); }}>Something else…<//>`}
       ${post.question?.can_end && !picked.length && html`<${EndButton} post=${post} picks=${picks} />`}</div>`}
     ${post.question && !picked.length && (ended || !can || entry?.state === 'failed') && html`<${Ended} post=${post} picks=${picks} bare=${can} />`}
     ${post.question?.words && !picked.length && !ended && html`<small class="chat-choice-by">Answered in words</small>`}
-    ${picked.length > 0 && html`<small class="chat-choice-by" role="status">${state === 'waits' ? `${names}: sent in a moment` : `${who} picked ${names}`}</small>`}
+    ${picked.length > 0 && html`<div class="chat-choice-now"><small class="chat-choice-by" role="status">${state === 'waits' ? 'Sent in a moment' : `${who} picked ${names}`}</small>${undo && html`<span aria-hidden="true">·</span>${undo}`}</div>`}
     ${error && html`<div class="ui-error" role="alert">Not confirmed: ${error}</div>`}
   </div>`;
 }

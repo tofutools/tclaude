@@ -6,7 +6,7 @@
 import { Component, h } from 'preact';
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
-import { authorLook, authorName, cardFor, clockTime, dayLabel, firstNew, mentionParts, nameCard, noticeSources, OPERATOR, postNotes, postShort, startNote, threadStatus, timeline, unreadOf, waitsForYou, withOpen, wordsOf } from './chat-tab-model.js';
+import { asYou, authorLook, authorName, cardFor, clockTime, dayLabel, firstNew, mentionParts, nameCard, noticeSources, OPERATOR, postNotes, postShort, startNote, threadStatus, timeline, unreadOf, waitsForYou, withOpen, wordsOf } from './chat-tab-model.js';
 import { Face, operatorName, OperatorMark, StatusSign } from './faces.js';
 import { ChannelNames } from './chat-tab-names.js';
 import { Signs } from './chat-tab-owner.js';
@@ -14,7 +14,7 @@ import { nothingIn, useRefusal } from './chat-tab-nothing.js';
 import { HarnessCorner, ModelName } from './chat-tab-runs.js';
 import { postText } from './chat-tab-drafts.js';
 import { Ended, Settled, settledText } from './chat-tab-question.js';
-import { Choices, Sending } from './chat-tab-choices.js';
+import { Choices, Sending, withPicks } from './chat-tab-choices.js';
 import { ReactIcon, Reactions } from './chat-tab-reactions.js';
 import { PostFiles, PostLinks } from './chat-tab-files.js';
 import { DoneRun, FoldButton, FoldedPost, foldRuns, openRunFor, unfold, useChanging, useFold } from './chat-tab-folds.js';
@@ -57,7 +57,7 @@ export function PostText({ post }) {
   return useMemo(() => {
     const words = (text) => (typeof text === 'string' && refParts(text).some((part) => part.id) ? html`<${RefText} text=${text} />` : text);
     const mark = (text) => mentionParts(text, post.mentions).map((part, index) => (typeof part === 'string' ? (post.channels ? html`<${ChannelNames} key=${index} text=${part} channels=${post.channels} plain=${words} />` : words(part))
-      : html`<span key=${index} class=${`chat-mention${part.mention.id === OPERATOR ? ' chat-mention-you' : ''}`} ...${nameCard(part.mention.id, part.mention.name)}>${you && part.mention.id === OPERATOR ? `@${you}` : part.text}</span>`));
+      : html`<span key=${index} class=${`chat-mention${part.mention.id === OPERATOR ? ' chat-mention-you' : ''}`} ...${nameCard(part.mention.id, part.mention.name)} title=${part.mention.id === OPERATOR ? '@operator' : null} aria-label=${part.mention.id === OPERATOR && !you ? '@you' : null}>${part.mention.id !== OPERATOR ? part.text : you ? `@${you}` : html`<span class="chat-you-said" data-you="@you">${part.text}</span>`}</span>`));
     return html`<${MarkdownDocument} source=${post.body} className="markdown-document chat-text" decorate=${mark} CodeBlock=${CodeBlock} thingOf=${refOf} thing=${(id, own) => html`<${RefById} id=${id} words=${own} />`} />`;
   }, [post, you]);
 }
@@ -145,6 +145,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
   // In the thread all of it stands.
   const settled = onThread && !post.found ? settledText(post, writing?.picks?.picks.value[post.id], (id) => agents.get(id)?.title) : '';
   const { named, text } = unreadOf(news?.[post.id]);
+  const state = withPicks(post.state, post.id, writing?.picks);
   const buttons = postEntries({ post, onThread: onThread && ((id) => { if (!threadOpen) onThread(id); }), writing, actions: writing?.actions || {}, edit: () => setEditing(true), react: writing?.reactions?.open }).flat().filter((entry) => entry.bar);
   return html`<article class=${`chat-post${follows ? ' chat-post-follows' : ''}${threadOpen ? ' chat-post-open' : ''}${found ? ' chat-post-found' : ''}${post.sending ? ' chat-post-sending' : ''}${onThread && !threadOpen && (post.state || !post.deleted_at) ? ' chat-post-opens' : ''}`} data-post=${post.id}
     aria-label=${`${authorName(post)}, ${clockTime(post.created_at)}`}>
@@ -168,8 +169,8 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
       <div class="chat-post-foot">
         ${post.sending && html`<${Sending} sending=${post.sending} />`}
         ${onThread && isThread(post.state) && html`<button data-ui-exempt type="button" class="chat-thread-chip" aria-expanded=${threadOpen}
-          data-waits=${threadStatus(post.state).kind === 'you' ? 'you' : null} onClick=${() => onThread(post.id)}>
-          <span class="chat-thread-count">${!replies && waitsForYou(post.state) ? 'Answer' : `${replies} ${replies === 1 ? 'reply' : 'replies'}`}</span> <${ForYouCount} count=${named} text=${text} /><${QuietNews} count=${news?.[post.id]?.quiet} /><${ThreadStatus} thread=${post.state} />${post.state.start?.state === 'failed' && post.state.start.id !== post.task_for?.id && html`<span class="ui-tag chat-start-failed">${post.state.start.name} couldn't be started</span>`}
+          data-waits=${threadStatus(state).kind === 'you' ? 'you' : null} onClick=${() => onThread(post.id)}>
+          <span class="chat-thread-count">${!replies && state !== post.state ? 'Thread' : !replies && waitsForYou(state) ? 'Answer' : `${replies} ${replies === 1 ? 'reply' : 'replies'}`}</span> <${ForYouCount} count=${named} text=${text} /><${QuietNews} count=${news?.[post.id]?.quiet} />${state === post.state && html`<${ThreadStatus} thread=${state} />`}${post.state.start?.state === 'failed' && post.state.start.id !== post.task_for?.id && html`<span class="ui-tag chat-start-failed">${post.state.start.name} couldn't be started</span>`}
         </button>${post.state.done && html` <${FoldButton} post=${post} />`}`}
         ${!post.deleted_at && !editing && buttons.length > 0 && html`<div class="chat-post-tools">
           ${buttons.map(({ key, icon, run, bar }) => (key === 'react' || key === 'task'
@@ -307,7 +308,7 @@ function Anchor({ post, shown, domRef, onClick }) {
   const { name, text, more } = useMemo(() => postShort(post), [post]);
   return html`<button data-ui-exempt type="button" ref=${domRef} class="chat-anchor" data-post=${post.id} data-shown=${shown ? '' : null} title="To the first post" onClick=${onClick}>
     <span class="chat-anchor-head"><strong>${authorName(post)}</strong> <time datetime=${post.created_at}>${clockTime(post.created_at)}</time>${more && html` <small>${more}</small>`}</span>
-    ${(name || text) && html`<span class="chat-anchor-text">${name && html`<strong>${name}</strong>${'\n'}`}<${ChannelNames} text=${text} channels=${post.channels} row /></span>`}
+    ${(name || text) && html`<span class="chat-anchor-text">${name && html`<strong>${name}</strong>${'\n'}`}<${ChannelNames} text=${asYou(text, post.mentions)} channels=${post.channels} row /></span>`}
   </button>`;
 }
 

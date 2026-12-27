@@ -611,12 +611,12 @@ test('how much waits for an agent is beside it, and in full with a click', async
   await harness.act(() => state.refresh());
   await settle();
   const row = () => root.querySelector('.chat-direct .chat-channel');
-  assert.match(row().textContent, /bob\s*6 waiting/);
+  assert.match(row().textContent, /bob\s*6 unread/);
   await harness.act(() => row().click());
   await settle();
   const head = root.querySelector('.chat-channel-pane .chat-head');
-  await harness.act(() => getByRole(head, 'button', { name: '6 waiting' }).click());
-  assert.match(head.textContent, /20 received · 14 read · 6 waiting: 2 not delivered yet, 4 delivered and not worked on · the oldest for 5 min/);
+  await harness.act(() => getByRole(head, 'button', { name: '6 unread' }).click());
+  assert.match(head.textContent, /20 received · 14 read · 6 unread: 2 not delivered yet, 4 delivered and not worked on · the oldest for 5 min/);
   boxes = [{ ...box, away: true }];
   await harness.act(() => state.show({ channel: 'ch_1' }));
   await harness.act(() => state.show({ channel: 'dm_1' }));
@@ -635,7 +635,7 @@ test('a mailbox in words, and only the newest answer counts', async (t) => {
   const { createMailboxes, mailboxText, ageText } = await harness.importDashboardModule('js/chat-tab-mailboxes.js');
   assert.equal(mailboxText(undefined, 10), '');
   assert.equal(mailboxText({ waiting: 0, unprocessed: 0 }, 10), '');
-  assert.equal(mailboxText({ waiting: 30, unprocessed: 7 }, 10), '30 waiting', 'notices of posts have no limit');
+  assert.equal(mailboxText({ waiting: 30, unprocessed: 7 }, 10), '30 unread', 'notices of posts have no limit');
   assert.equal(mailboxText({ waiting: 8, unprocessed: 8 }, 10), 'nearly full, 8 of 10');
   const start = new Date(0).toISOString();
   assert.deepEqual([30000, 59 * 60000, 5 * 3600000, 72 * 3600000].map((ms) => ageText(start, ms)), ['less than a minute', '59 min', '5 h', '3 days']);
@@ -887,7 +887,7 @@ test('a click picks after a moment in which it can be undone, and can be changed
   const { harness, root, picks, post, sent, words, button, click, later, by, mounted } = await choosing(t, {});
   assert.match(button('Green').textContent, /recommended/);
   await click('Blue');
-  assert.deepEqual([sent.length, by()], [0, 'Blue: sent in a moment']);
+  assert.deepEqual([sent.length, by()], [0, 'Sent in a moment']);
   await click('Undo');
   await later();
   assert.deepEqual([sent.length, by(), button('Undo')], [0, '', undefined]);
@@ -937,6 +937,44 @@ test('a pick stands in its thread at once, until the real answer is there', asyn
   assert.deepEqual(shown([{ id: 'po_b', seq: 9 }]), [['Green (was: Blue)', 10, 'failed', 'the thread is done']]);
   await harness.act(() => { post.value = { ...post.value, version: 9 }; });
   assert.deepEqual(shown([{ id: 'po_b', seq: 9 }]), [], 'the daemon’s word counts');
+  await mounted.unmount();
+});
+
+test('the operator is @you in a post, and @operator in what is copied from it', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { PostText } = await harness.importDashboardModule('js/chat-tab-posts.js');
+  const { container, unmount } = await harness.mount(harness.html`<${PostText} post=${{ id: 'po_1', body: '@operator and @bob', mentions: [{ id: 'operator', name: 'operator' }, { id: 'agt_b', name: 'bob' }] }} />`);
+  // The parser is loaded first.
+  const until = Date.now() + 5000;
+  while (!container.querySelector('.chat-mention') && Date.now() < until) await harness.act(() => new Promise((done) => { setTimeout(done, 5); }));
+  assert.ok(container.querySelector('.chat-mention'), 'the text was drawn');
+  const [you, bob] = container.querySelectorAll('.chat-mention');
+  assert.deepEqual([you.querySelector('[data-you]').dataset.you, you.textContent, you.title, you.getAttribute('aria-label')], ['@you', '@operator', '@operator', '@you']);
+  assert.deepEqual([bob.textContent, bob.querySelector('[data-you]')], ['@bob', null]);
+  await unmount();
+});
+
+test('from the click on a thread does not wait for the operator, until it failed', async (t) => {
+  const { harness, picks, post, trouble, click, later, mounted } = await choosing(t, {});
+  const { withPicks } = await harness.importDashboardModule('js/chat-tab-choices.js');
+  const thread = { last_seq: 5, waits_for: { id: 'operator', name: 'operator' } };
+  const waits = (state = thread, id = post.value.id) => !!withPicks(state, id, picks).waits_for;
+  assert.equal(waits(), true);
+  await click('Blue');
+  assert.deepEqual([waits(), waits(thread, 'po_other')], [false, true]);
+  await click('Undo');
+  assert.equal(waits(), true);
+  await click('Blue');
+  await later();
+  assert.equal(waits(), false, 'sent, and the thread not read again yet');
+  assert.equal(waits({ ...thread, last_seq: 10 }), true, 'asked again since');
+  await harness.act(() => picks.choose({ id: 'po_old', thread: 'po_q', version: 1, author: 'operator', question: { can_end: true } }, []));
+  assert.equal(waits({ ...thread, last_seq: 10 }), true, 'an older question withdrawn: the newer one still waits');
+  await harness.act(() => picks.undo('po_old'));
+  trouble.text = 'no';
+  await click('Green');
+  await later();
+  assert.equal(waits(), true);
   await mounted.unmount();
 });
 

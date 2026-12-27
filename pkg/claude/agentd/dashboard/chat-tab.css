@@ -259,6 +259,7 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 .chat-waiting-first { margin: 0 0 10px; }
 .chat-tab .chat-status-proposed { border-color: var(--ui-success-line); color: #3fb950; }
 .chat-choice-by { color: var(--ui-muted); }
+.chat-choice-now { display: flex; align-items: center; gap: 6px; color: var(--ui-muted); }
 .chat-older { padding: 6px 16px; text-align: center; color: var(--ui-muted); font-size: 12.5px; }
 .chat-day { display: flex; align-items: center; gap: 12px; margin: 12px 16px; color: var(--ui-muted); font-size: 12px; }
 .chat-day::before, .chat-day::after { content: ""; flex: 1; border-top: 1px solid var(--chat-line); }
@@ -374,6 +375,9 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 .chat-mention { padding: 0 3px; border-radius: 3px; background: var(--ui-menu-hover); color: var(--ui-focus); font-weight: 500; }
 .chat-channel-link { color: var(--ui-focus); font-weight: 500; text-decoration: none; cursor: pointer; }
 .chat-channel-link:hover { text-decoration: underline; }
+/* Copied, it is the @operator that was written. */
+.chat-you-said { font-size: 0; }
+.chat-you-said::before { content: attr(data-you); font-size: 14px; }
 .chat-mention-you { background: color-mix(in srgb, var(--chat-you) 22%, transparent); color: var(--ui-warn-text); }
 
 /* A thread's chip under its first post, and its status */
