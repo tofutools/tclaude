@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -53,10 +54,12 @@ func rightsFacts(r *http.Request, body []byte) string {
 		if len(raw) == 0 || string(raw) == "null" || json.Compact(&out, raw) != nil {
 			return
 		}
+		if n := lenOfJSON(raw); n > 20 {
+			what += fmt.Sprintf(" (%d)", n)
+		}
 		lines = append(lines, what+": "+out.String())
 	}
 	say("Permission", in.Slug)
-	say("Permissions", in.Slugs)
 	for i, selector := range []json.RawMessage{in.Target, in.Conv} {
 		var name string
 		if len(selector) == 0 || json.Unmarshal(selector, &name) != nil || strings.TrimSpace(name) == "" {
@@ -82,6 +85,8 @@ func rightsFacts(r *http.Request, body []byte) string {
 	}
 	say("Scope", in.Scope)
 	say("Makes a group owner", in.IsOwner)
+	// What can be long comes after who gets it.
+	say("Permissions", in.Slugs)
 	say("Permissions", in.Permissions)
 	say("Permissions", in.PermissionOverrides)
 	say("What the group's owners have, limited to", in.OwnerScopes)
@@ -89,6 +94,17 @@ func rightsFacts(r *http.Request, body []byte) string {
 	say("Roles", in.RoleRefs)
 	say("Spawn profile", in.Profile)
 	return strings.Join(lines, "\n")
+}
+
+// lenOfJSON is how many entries a list or an object has, 0 for anything else.
+func lenOfJSON(raw json.RawMessage) int {
+	var list []json.RawMessage
+	if json.Unmarshal(raw, &list) == nil {
+		return len(list)
+	}
+	var object map[string]json.RawMessage
+	_ = json.Unmarshal(raw, &object)
+	return len(object)
 }
 
 // sayAgent names an agent to the operator: its id, and its title on one line. A title can be
