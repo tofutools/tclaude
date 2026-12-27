@@ -2,6 +2,7 @@ package agentd
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -860,7 +861,7 @@ func notifyHumanCallerTitle(callerConv string) string {
 	if title == agent.UnknownTitle {
 		return ""
 	}
-	return title
+	return agent.ShownTitle(title, cmp.Or(peerAgentID(callerConv), callerConv))
 }
 
 // notifyHumanCallerGroup returns one group name the caller belongs to,

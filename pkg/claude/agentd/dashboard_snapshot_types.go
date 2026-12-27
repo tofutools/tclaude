@@ -1067,6 +1067,9 @@ type dashboardMember struct {
 	AgentID string `json:"agent_id,omitempty"`
 	ConvID  string `json:"conv_id"`
 	Title   string `json:"title"`
+	// OwnTitle is the title it has, where Title shows its id in place of it (agent.ShownTitle).
+	// Renaming starts from it.
+	OwnTitle string `json:"own_title,omitempty"`
 	// ClaudeSubscription names the peer operator whose own Claude
 	// subscription this agent runs on (claude_subscription.go); nil when it
 	// runs on this node's login.
@@ -1122,6 +1125,8 @@ type dashboardAgent struct {
 	AgentID string `json:"agent_id,omitempty"`
 	ConvID  string `json:"conv_id"`
 	Title   string `json:"title"`
+	// OwnTitle is dashboardMember.OwnTitle.
+	OwnTitle string `json:"own_title,omitempty"`
 	// agentLocationView carries `branch` (current branch) plus the
 	// startup/current directory split — see agent_location_view.go.
 	agentLocationView

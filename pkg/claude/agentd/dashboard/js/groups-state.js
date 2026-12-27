@@ -332,7 +332,7 @@ export function createGroupsState({
       agent: String(member.agent_id || member.conv_id || ''),
       label: String(member.title || member.conv_id || ''),
       group: String(group.name),
-      title: String(member.title || ''),
+      title: String(member.own_title || member.title || ''),
       role: String(member.role || ''),
       descr: String(member.descr || ''),
       tags: Array.isArray(member.tags) ? [...member.tags] : [],

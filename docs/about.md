@@ -45,7 +45,8 @@ On the dashboard a blue ✓ is behind your name, which no agent can get. Agents 
 goes on working, and `@Kari`, `dm:Kari` and `--ask Kari` mean you too.
 
 The name is yours alone. When an agent has the same one, `@Kari` still means you and never the
-agent. The agent is shown by its id in the chat, as one is that calls itself "operator", or has
+agent. The agent is shown by its id in the chat and on the dashboard, as one is that calls itself
+"operator", or has
 `(operator)` in its name in brackets of any kind. An agent called `Kari tests` is named by its
 id, as `@Kari tests …` means you; the list behind `@` writes it so by itself.
 

@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
@@ -482,7 +481,7 @@ func collectCosts(from, to time.Time, cfg *config.Config, includeWhatIf bool) (c
 		out.Agents = append(out.Agents, costAgentRow{
 			AgentID:            peerAgentID(k.conv),
 			ConvID:             k.conv,
-			Title:              agent.CachedTitle(k.conv),
+			Title:              shownTitleOf(k.conv),
 			Day:                k.day,
 			CostUSD:            a.usd,
 			RealCostUSD:        a.real,
@@ -546,7 +545,7 @@ func ignoredCostRows(ignored map[string]time.Time, deltas []costDelta, models ma
 			a = &agg{}
 		}
 		out = append(out, costIgnoredRow{
-			AgentID: peerAgentID(convID), ConvID: convID, Title: agent.CachedTitle(convID),
+			AgentID: peerAgentID(convID), ConvID: convID, Title: shownTitleOf(convID),
 			CostUSD: a.real + a.whatif, CostKind: costKind(a.real, a.whatif),
 			Harness: a.harness, Model: a.model, IgnoredAt: at.Format(time.RFC3339Nano),
 		})

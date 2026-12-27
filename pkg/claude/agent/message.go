@@ -582,6 +582,15 @@ func onlyLetters(name string, brackets bool) string {
 	}, norm.NFKC.String(name))
 }
 
+// ShownTitle is an agent's title where people read it: its id in place of one that would pass
+// for the operator.
+func ShownTitle(title, id string) string {
+	if id != "" && PassesForOperator(title) {
+		return id
+	}
+	return title
+}
+
 // SenderTitle is TitleFor for a sender, "" when it would pass for the operator.
 func SenderTitle(convID string) string {
 	title := TitleFor(convID)

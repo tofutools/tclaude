@@ -1,6 +1,7 @@
 package agentd
 
 import (
+	"cmp"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -479,7 +480,7 @@ func agentMailboxEntries(convs []string, counts map[string]db.MailboxCount,
 		_, retired := retiredSet[conv]
 		_, prev := prevGens[conv]
 		c := counts[conv]
-		title := agent.CachedTitleFromParts(convIndex[conv], convAgents[conv].PendingName)
+		title := agent.ShownTitle(agent.CachedTitleFromParts(convIndex[conv], convAgents[conv].PendingName), cmp.Or(convAgents[conv].AgentID, conv))
 		if title == agent.UnknownTitle {
 			title = ""
 		}
@@ -734,7 +735,7 @@ func handleDashboardMailbox(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
 		return
 	}
-	title := agent.CachedTitle(id)
+	title := shownTitleOf(id)
 	if title == agent.UnknownTitle {
 		title = ""
 	}
@@ -873,7 +874,7 @@ func mailboxDisplayTitle(id string) string {
 			conv = cur
 		}
 	}
-	t := agent.CachedTitle(conv)
+	t := shownTitleOf(conv)
 	if t == agent.UnknownTitle {
 		return ""
 	}
@@ -1315,4 +1316,16 @@ func handleDashboardMailboxMarkRead(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"marked": n})
+}
+
+// shownTitleOf is a conversation's cached title as people read it (agent.ShownTitle).
+func shownTitleOf(conv string) string { return shownTitle(conv, agent.CachedTitle(conv)) }
+
+// shownTitle is agent.ShownTitle for a conversation's title that is read already. It looks
+// the id up only when it is needed.
+func shownTitle(conv, title string) string {
+	if agent.PassesForOperator(title) {
+		return cmp.Or(peerAgentID(conv), conv)
+	}
+	return title
 }

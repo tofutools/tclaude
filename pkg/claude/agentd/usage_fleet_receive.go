@@ -13,7 +13,6 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/usagerules"
 )
@@ -375,7 +374,7 @@ func applyUsageFleetEnforce(label, peer string, unscoped bool, req usageFleetEnf
 			res := usageRulesHardStop(conv)
 			reply.Stopped++
 			slog.Info("usage fleet: standing stop", "peer", peer, "rule", req.RuleKey, "conv", conv, "result", res.Action)
-			title := agent.CachedTitle(conv)
+			title := shownTitleOf(conv)
 			if title == "" {
 				title = conv
 			}
