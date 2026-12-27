@@ -704,7 +704,7 @@ tclaude agent groups set-task-channel mobile-ui ideas                           
   [linked](#tasks-of-a-thread) to the thread.
 
 The thread is written as the start begins, for a start that waited in the queue when its turn
-comes. If the start fails, the thread stays: it says that the agent couldn't be started and why,
+comes. If the start fails, the thread stays: an entry of tclaude says that the agent couldn't be started and why,
 and whoever started it is named there. Start another agent in it with `--thread`. `task_for` of a
 post, and `start` of a thread's state, which is the newest one in it, have the agent and its `state`: `starting`, `running` or
 `failed`, with `why`.

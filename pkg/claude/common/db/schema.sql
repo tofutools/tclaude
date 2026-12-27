@@ -3177,6 +3177,7 @@ CREATE TABLE chat_starts (
 	root_id    TEXT NOT NULL,
 	agent_id   TEXT NOT NULL,
 	name       TEXT NOT NULL DEFAULT '',
+	profile    TEXT NOT NULL DEFAULT '',
 	state      TEXT NOT NULL CHECK(state IN ('starting', 'running', 'failed')),
 	why        TEXT NOT NULL DEFAULT '',
 	started_by TEXT NOT NULL,

@@ -323,6 +323,7 @@ chat_read.root_id
 chat_starts.agent_id
 chat_starts.name
 chat_starts.post_id
+chat_starts.profile
 chat_starts.root_id
 chat_starts.started_by
 chat_starts.state

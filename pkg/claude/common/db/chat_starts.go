@@ -28,18 +28,20 @@ type ChatStart struct {
 	RootID string
 	Agent  string
 	// Name is what the agent was called at its start.
-	Name  string
-	State string
+	Name string
+	// Profile is the spawn profile that its request named, "" for none.
+	Profile string
+	State   string
 	// Why is the reason of a failed start.
 	Why string
 	By  string
 	At  time.Time
 }
 
-const chatStartSelect = `SELECT s.post_id, s.root_id, s.agent_id, s.name, s.state, s.why, s.started_by, s.created_at FROM chat_starts s`
+const chatStartSelect = `SELECT s.post_id, s.root_id, s.agent_id, s.name, s.profile, s.state, s.why, s.started_by, s.created_at FROM chat_starts s`
 
 // chatStartNewestSQL is, for the thread t, its newest start, as chatStartNewest reads it.
-const chatStartNewestSQL = `COALESCE((SELECT json_object('Agent', s.agent_id, 'Name', s.name, 'State', s.state, 'Why', s.why)
+const chatStartNewestSQL = `COALESCE((SELECT json_object('Agent', s.agent_id, 'Name', s.name, 'Profile', s.profile, 'State', s.state, 'Why', s.why)
 	FROM chat_starts s JOIN chat_posts sp ON sp.id = s.post_id WHERE s.root_id = t.root_id ORDER BY sp.seq DESC LIMIT 1), '')`
 
 func chatStartNewest(stored string) (s *ChatStart, err error) {
@@ -52,7 +54,7 @@ func chatStartNewest(stored string) (s *ChatStart, err error) {
 func scanChatStart(s rowScanner) (*ChatStart, error) {
 	var out ChatStart
 	var at dbTimestamp
-	err := s.Scan(&out.PostID, &out.RootID, &out.Agent, &out.Name, &out.State, &out.Why, &out.By, &at)
+	err := s.Scan(&out.PostID, &out.RootID, &out.Agent, &out.Name, &out.Profile, &out.State, &out.Why, &out.By, &at)
 	out.At = at.Time()
 	return &out, err
 }
@@ -96,8 +98,8 @@ func ListChatStarting() ([]*ChatStart, error) {
 }
 
 func addChatStartTx(tx *sql.Tx, p *ChatPost, in *ChatStart, now time.Time) error {
-	_, err := tx.Exec(`INSERT INTO chat_starts (post_id, root_id, agent_id, name, state, started_by, created_at) VALUES (?, ?, ?, ?, 'starting', ?, ?)`,
-		p.ID, p.Thread(), in.Agent, in.Name, p.Author, dbTime(now))
+	_, err := tx.Exec(`INSERT INTO chat_starts (post_id, root_id, agent_id, name, profile, state, started_by, created_at) VALUES (?, ?, ?, ?, ?, 'starting', ?, ?)`,
+		p.ID, p.Thread(), in.Agent, in.Name, in.Profile, p.Author, dbTime(now))
 	return err
 }
 

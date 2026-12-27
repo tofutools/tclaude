@@ -21,6 +21,7 @@ type startedFor struct{ ID, Name, State, Why string }
 type startPost struct {
 	ID, Author, Body, Source string
 	Mentions                 []struct{ ID string }
+	AuthorName               string      `json:"author_name"`
 	TaskFor                  *startedFor `json:"task_for"`
 	State                    *struct {
 		Replies int
@@ -227,7 +228,8 @@ func TestSpawnChat_AFailedStartKeepsTheThread(t *testing.T) {
 	assert.Equal(t, "failed", root.State.Start.State)
 	thread := h.threadPosts(root.ID)
 	entry := thread[len(thread)-1]
-	assert.Contains(t, entry.Body, "@worker couldn't be started")
+	assert.Equal(t, "tclaude", entry.AuthorName)
+	assert.Regexp(t, "^worker couldn't be started: ", entry.Body)
 	assert.NotContains(t, entry.Body, "secret")
 	assert.NotContains(t, entry.Body, "TOKEN")
 	require.Len(t, entry.Mentions, 1)

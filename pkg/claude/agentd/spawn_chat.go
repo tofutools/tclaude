@@ -134,6 +134,8 @@ type chatStart struct {
 	text string
 	// task is the board task that the agent is started for.
 	task string
+	// profile is the spawn profile that the request names.
+	profile string
 
 	mu     sync.Mutex
 	begun  bool
@@ -235,7 +237,7 @@ func (req *spawnRequest) resolveChatStart(w http.ResponseWriter, r *http.Request
 	if err := db.CheckChatBody(text, thread); err != nil {
 		return refuse(http.StatusBadRequest, "invalid_initial_message", err.Error())
 	}
-	req.chat = &chatStart{at: at, by: by, text: text, task: boardTaskOfLink(body.TaskURL)}
+	req.chat = &chatStart{at: at, by: by, text: text, task: boardTaskOfLink(body.TaskURL), profile: strings.TrimSpace(body.Profile)}
 	return nil
 }
 
@@ -300,7 +302,7 @@ func (s *chatStart) begin(g *db.AgentGroup, p *spawnParams) {
 			return
 		}
 	}
-	post := chatPostBody{Channel: c.ID, Body: s.text, Key: "spawn:" + p.AgentID, start: &db.ChatStart{Agent: p.AgentID, Name: p.Name}}
+	post := chatPostBody{Channel: c.ID, Body: s.text, Key: "spawn:" + p.AgentID, start: &db.ChatStart{Agent: p.AgentID, Name: p.Name, Profile: s.profile}}
 	if s.at.Thread != "" {
 		post.Channel, post.Thread = "", s.at.Thread
 	}
@@ -435,7 +437,7 @@ func chatStartArrived(postID, agentID string) {
 }
 
 // chatStartFailed leaves the thread and says in it that the agent could not be started. Who
-// started it is named.
+// started it is named. The entry is tclaude's: the agent never was.
 func chatStartFailed(postID, why string) {
 	p, err := db.GetChatPost(postID)
 	if err != nil {
@@ -448,8 +450,8 @@ func chatStartFailed(postID, why string) {
 		return
 	}
 	name := cmp.Or(s.Name, s.Agent)
-	entry := db.NewChatPost{ChannelID: p.ChannelID, ReplyTo: p.ID, Author: s.Agent, AuthorName: s.Name, Source: db.ChatSourceStart, Mentions: []string{s.By},
-		Body: "@" + name + " couldn't be started: " + why + ".\nThe task is still open. To try again, start an agent in this thread: `tclaude agent spawn --thread " + p.Thread() + "`"}
+	entry := db.NewChatPost{ChannelID: p.ChannelID, ReplyTo: p.ID, Author: s.Agent, AuthorName: "tclaude", Source: db.ChatSourceStart, Mentions: []string{s.By},
+		Body: name + " couldn't be started: " + why + ".\nThe task is still open. To try again, start an agent in this thread: `tclaude agent spawn --thread " + p.Thread() + "`"}
 	if s.By != db.ChatOperator {
 		if conv, err := db.CurrentConvForAgent(s.By); err == nil && conv != "" {
 			entry.Wakes = []db.ChatWake{{AgentID: s.By, Conv: conv, Why: db.ChatWakeNamed}}
