@@ -941,6 +941,7 @@ func handleFederationKick(w http.ResponseWriter, r *http.Request) {
 	// operator's HTTP request indefinitely; detach its registry entry and
 	// force-close in the background if the bounded wait is exhausted.
 	rt.waitKickedTerminal(r.Context(), v)
+	auditRowWritten(r)
 	fedTerminalAudit("sessions.attach.kick", "", v.Peer, v.Agent, v.Group, "viewer="+v.ID, 200)
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }

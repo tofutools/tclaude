@@ -150,6 +150,7 @@ func serveNodeUpdateScripts(w http.ResponseWriter, r *http.Request, actor string
 		writeError(w, 400, "invalid_arg", err.Error())
 		return
 	}
+	auditRowWritten(r)
 	recordFederationAudit("federation.node.update", actor, "", "", "script="+req.Name+" job="+job.ID+" accepted", 202)
 	writeJSON(w, 202, job)
 }

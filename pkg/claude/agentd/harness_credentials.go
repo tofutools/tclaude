@@ -146,6 +146,7 @@ func serveHarnessCredentials(w http.ResponseWriter, r *http.Request, actor strin
 	if id, e := federationIdentity(); e == nil {
 		node = id.ID()
 	}
+	auditRowWritten(r)
 	recordFederationAudit("federation.credentials."+action, actor, "", "", "harness="+req.Harness+" node="+node+" backup="+receipt.BackupID+" restored_from="+req.Backup+" result="+fmt.Sprint(err == nil), status)
 	if err != nil {
 		writeJSON(w, status, map[string]any{"code": "credential_operation_failed", "error": err.Error(), "receipt": result})

@@ -534,6 +534,9 @@ func handleFederationEnroll(w http.ResponseWriter, r *http.Request) {
 			writeError(w, 409, "enrollment", e.Error())
 			return
 		}
+		if becomeNode {
+			auditRowWritten(r)
+		}
 		recordFederationAudit("federation.enroll.complete", t.Claims.Master, "", "", fedEnrollAuditDetail(t.Claims.TokenID, becomeNode, gift), 200)
 		broadcastFederationCatalogs()
 		// The master's first catalog may have arrived before its key was trusted.

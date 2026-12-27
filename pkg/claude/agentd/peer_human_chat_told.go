@@ -79,6 +79,7 @@ func handleFederationPeerHumanChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == http.MethodPost {
+		setAuditDetail(r, fmt.Sprintf("peer=%s off=%t", peer.InstanceID, *in.Off))
 		if err := db.SetPeerHumanChatOff(peer.InstanceID, *in.Off); err != nil {
 			writeError(w, http.StatusServiceUnavailable, "io", "could not save it")
 			return

@@ -1552,6 +1552,7 @@ func serveProposalAccessDecision(w http.ResponseWriter, r *http.Request, row db.
 		return
 	}
 	logLink("operator decided", "proposal", p.ID, "peer", row.Peer, "decision", in.Decision, "link", "xlink_"+p.ID+"_"+p.Items[0].ID)
+	setAuditDetail(r, in.Decision+": group link, peer="+row.Peer)
 	if err := applyProposalDecision(row, p, d, true, in.Decision == "approve_future"); err != nil {
 		logLink("operator decision refused", "proposal", p.ID, "peer", row.Peer, "decision", in.Decision, "reason", err.Error())
 		writeError(w, 409, "proposal_refused", err.Error())

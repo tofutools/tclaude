@@ -615,6 +615,7 @@ func serveNodeServiceLaunch(w http.ResponseWriter, r *http.Request, actor, acces
 	})
 	var refusal *launchRefusal
 	if errors.As(err, &refusal) {
+		auditRowWritten(r)
 		recordFederationAudit("node.service.launch", actor, "", "", "refused: "+refusal.msg, refusal.status)
 		if refusal.status == http.StatusConflict {
 			body := launchViewFor(nodeServiceLaunchView(), access)
@@ -632,6 +633,7 @@ func serveNodeServiceLaunch(w http.ResponseWriter, r *http.Request, actor, acces
 		writeError(w, http.StatusInternalServerError, "config_write_failed", err.Error())
 		return
 	}
+	auditRowWritten(r)
 	recordFederationAudit("node.service.launch", actor, "", "", launchAuditLine(previous, next), http.StatusOK)
 	// The app launcher bakes the profile's flags in; rewrite a managed one.
 	refreshStaleAppLauncher(r.Context())

@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -75,6 +76,9 @@ type auditResult struct {
 	// the caller passed the gate on a SCOPED grant. Empty on every unscoped
 	// decision, which is what makes its presence meaningful.
 	permScope string
+	// settled says that the middleware writes no row of its own: the handler
+	// wrote one, or the request turned out to change nothing.
+	settled bool
 }
 
 type auditResultContextKey struct{}
@@ -97,6 +101,21 @@ func setAuditGroup(r *http.Request, group string) {
 func setAuditBody(r *http.Request, body []byte) {
 	if result, ok := r.Context().Value(auditResultContextKey{}).(*auditResult); ok {
 		result.requestBody = body
+	}
+}
+
+// auditRowWritten tells the middleware that the handler has written, or will
+// write, the row of this action itself, so that it gets one and not two. A
+// refusal before that point still gets the middleware's.
+func auditRowWritten(r *http.Request) { settleAudit(r) }
+
+// auditNothingDone tells the middleware that the request changed nothing: it
+// asked what a change would do, or only put off a decision.
+func auditNothingDone(r *http.Request) { settleAudit(r) }
+
+func settleAudit(r *http.Request) {
+	if result, ok := r.Context().Value(auditResultContextKey{}).(*auditResult); ok {
+		result.settled = true
 	}
 }
 
@@ -182,6 +201,9 @@ type auditRoute struct {
 	// payloads, so the saving would be theoretical and the change would touch
 	// three surfaces this branch has no other reason to.
 	pathOnly bool
+	// target names the capture that is the thing acted on. Its value becomes
+	// the row's target.
+	target string
 }
 
 // auditRoutes is the allowlist of daemon-proxied commands. Canonical
@@ -201,6 +223,10 @@ var auditRoutes = []auditRoute{
 	{method: http.MethodPatch, segs: []string{"about", "{conv}"}, verb: "about", pathOnly: true, describe: describeAboutTarget},
 	{method: http.MethodPost, segs: []string{"about", "{conv}", "picture"}, verb: "about", pathOnly: true, describe: describeAboutTarget},
 	{method: http.MethodPost, segs: []string{"agent", "{conv}", "prs"}, verb: "present-pr", describe: describeAgentTarget},
+	// Before the patterns below that take any verb.
+	{method: http.MethodPost, segs: []string{"agent", "{conv}", "teleport"}, verb: "teleport.send", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"whoami", "teleport"}, verb: "teleport.send", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"agent", "{conv}", "claude-subscription"}, verb: "claude-subscription.agent", pathOnly: true},
 	// Messaging.
 	{method: http.MethodPost, segs: []string{"messages"}, verb: "message", describe: describeMessage},
 	// Reply to a received message — `tclaude agent reply` / `inbox watch`,
@@ -242,7 +268,6 @@ var auditRoutes = []auditRoute{
 	{segs: []string{"agent", "{conv}", "{verb}"}, describe: describeAgentVerb},
 	// Dashboard agent edit/delete with no verb segment.
 	{method: http.MethodDelete, segs: []string{"agent", "{conv}"}, verb: "delete", describe: describeAgentTarget},
-	{method: http.MethodPatch, segs: []string{"agent", "{conv}"}, verb: "edit", describe: describeAgentTarget},
 
 	// Spawn.
 	{method: http.MethodPost, segs: []string{"groups", "{name}", "spawn"}, verb: "spawn", describe: describeSpawn},
@@ -339,10 +364,6 @@ var auditRoutes = []auditRoute{
 	{method: http.MethodPost, segs: []string{"federation", "config"}, verb: "federation.config"},
 	{method: http.MethodPost, segs: []string{"federation", "peers", "trust"}, verb: "federation.trust"},
 	{method: http.MethodPost, segs: []string{"federation", "peers", "untrust"}, verb: "federation.untrust"},
-	{method: http.MethodPost, segs: []string{"federation", "exports"}, verb: "federation.export"},
-	{method: http.MethodDelete, segs: []string{"federation", "exports"}, verb: "federation.export.remove"},
-	{method: http.MethodPost, segs: []string{"federation", "imports"}, verb: "federation.import"},
-	{method: http.MethodDelete, segs: []string{"federation", "imports"}, verb: "federation.import.remove"},
 	{method: http.MethodPost, segs: []string{"federation", "send"}, verb: "federation.send"},
 	{method: http.MethodPost, segs: []string{"federation", "notify"}, verb: "federation.notify"},
 	{method: http.MethodPost, segs: []string{"federation", "spawn-requests"}, verb: "federation.spawn.request"},
@@ -373,6 +394,165 @@ var auditRoutes = []auditRoute{
 	{method: http.MethodPost, segs: []string{"permissions", "deny"}, verb: "permissions.deny", describe: describePerm},
 	{method: http.MethodPost, segs: []string{"permissions", "revoke"}, verb: "permissions.revoke", describe: describePerm},
 	{method: http.MethodPost, segs: []string{"permissions"}, verb: "permissions.set", describe: describePermSet},
+	{method: http.MethodPost, segs: []string{"permissions", "peer-reach"}, verb: "permissions.peer-reach", describe: describePeerReach},
+
+	// The lock that holds a resource against agents' changes.
+	{method: http.MethodPost, segs: []string{"resource-locks"}, verb: "resource.lock", describe: describeResourceLock},
+
+	// Rights of agents and the operator's answers. What was approved is in the
+	// detail, which the handler sets.
+	{method: http.MethodPost, segs: []string{"access-requests", "{id}", "decision"}, verb: "access-request.decide", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "access-requests", "{id}", "decision"}, verb: "access-request.decide", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "peer-reach"}, verb: "permissions.peer-reach", describe: describePeerReach},
+	{method: http.MethodDelete, segs: []string{"sudo"}, verb: "sudo.revoke", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"groups", "{name}", "members", "{conv}", "move"}, verb: "group.member.move", pathOnly: true},
+	{method: http.MethodDelete, segs: []string{"groups", "{name}", "kept-permissions", "{conv}"}, verb: "permissions.kept.drop", pathOnly: true},
+
+	// What agents start with: a sandbox profile says what one reaches, a role
+	// gives it rights, a spawn profile chooses both. A row has the name only.
+	{method: http.MethodPost, segs: []string{"sandbox-profiles"}, verb: "sandbox-profile.create", describe: describeNamed("sandbox-profile")},
+	{method: http.MethodPatch, segs: []string{"sandbox-profiles", "{profile}"}, verb: "sandbox-profile.update", pathOnly: true, target: "profile"},
+	{method: http.MethodDelete, segs: []string{"sandbox-profiles", "{profile}"}, verb: "sandbox-profile.delete", pathOnly: true, target: "profile"},
+	{method: http.MethodPost, segs: []string{"sandbox-profiles", "import"}, verb: "sandbox-profile.import", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"roles"}, verb: "role.create", describe: describeNamed("role")},
+	{method: http.MethodPatch, segs: []string{"roles", "{role}"}, verb: "role.update", pathOnly: true, target: "role"},
+	{method: http.MethodDelete, segs: []string{"roles", "{role}"}, verb: "role.delete", pathOnly: true, target: "role"},
+	{method: http.MethodPost, segs: []string{"spawn-profiles"}, verb: "spawn-profile.create", describe: describeNamed("spawn-profile")},
+	{method: http.MethodPatch, segs: []string{"spawn-profiles", "{profile}"}, verb: "spawn-profile.update", pathOnly: true, target: "profile"},
+	{method: http.MethodDelete, segs: []string{"spawn-profiles", "{profile}"}, verb: "spawn-profile.delete", pathOnly: true, target: "profile"},
+	{method: http.MethodPost, segs: []string{"spawn-profiles", "import"}, verb: "spawn-profile.import", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"spawn-profiles", "from-agent"}, verb: "spawn-profile.create", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"sandbox-profile-drafts", "{token}"}, verb: "sandbox-profile.draft", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"sandbox-profile-directories", "{action}"}, verb: "sandbox-profile.directories", pathOnly: true},
+	{method: http.MethodPut, segs: []string{"sandbox-profile-default"}, verb: "sandbox-profile.default", describe: describeNamed("sandbox-profile")},
+	{method: http.MethodDelete, segs: []string{"sandbox-profile-default"}, verb: "sandbox-profile.default.clear", pathOnly: true},
+	{method: http.MethodPut, segs: []string{"spawn-profile-default"}, verb: "spawn-profile.default", describe: describeNamed("spawn-profile")},
+	{method: http.MethodDelete, segs: []string{"spawn-profile-default"}, verb: "spawn-profile.default.clear", pathOnly: true},
+	{method: http.MethodPut, segs: []string{"groups", "{name}", "sandbox-profile"}, verb: "sandbox-profile.group", describe: describeNamed("sandbox-profile")},
+	{method: http.MethodDelete, segs: []string{"groups", "{name}", "sandbox-profile"}, verb: "sandbox-profile.group.clear", pathOnly: true},
+	{method: http.MethodPut, segs: []string{"sandbox-impl-default"}, verb: "sandbox-implementation.default", pathOnly: true},
+	{method: http.MethodDelete, segs: []string{"sandbox-impl-default"}, verb: "sandbox-implementation.default.clear", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"harness-config-repairs"}, verb: "harness-config.repair", pathOnly: true},
+
+	// Trust in linked machines and what they may do here.
+	{method: http.MethodPost, segs: []string{"federation", "grants"}, verb: "federation.grant", pathOnly: true},
+	{method: http.MethodPatch, segs: []string{"federation", "grants"}, verb: "federation.grant.expiry", pathOnly: true},
+	{method: http.MethodDelete, segs: []string{"federation", "grants"}, verb: "federation.grant.revoke", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "profiles"}, verb: "federation.profile.create", pathOnly: true},
+	{method: http.MethodPut, segs: []string{"federation", "profiles", "{profile}"}, verb: "federation.profile.update", pathOnly: true, target: "profile"},
+	{method: http.MethodDelete, segs: []string{"federation", "profiles", "{profile}"}, verb: "federation.profile.delete", pathOnly: true, target: "profile"},
+	{method: http.MethodPost, segs: []string{"federation", "profiles", "{profile}", "apply"}, verb: "federation.profile.apply", pathOnly: true, target: "profile"},
+	{method: http.MethodPost, segs: []string{"federation", "profiles", "{profile}", "offer"}, verb: "federation.profile.offer", pathOnly: true, target: "profile"},
+	{method: http.MethodPut, segs: []string{"federation", "default-peer-profile"}, verb: "federation.profile.default", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "proposals"}, verb: "federation.proposal", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "proposals", "{id}", "decision"}, verb: "federation.proposal.decide", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "peers", "trust-request"}, verb: "federation.trust-request", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "peers", "trust-request", "dismiss"}, verb: "federation.trust-request.dismiss", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "peers", "agent-views"}, verb: "federation.peer.agent-views", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "peers", "human-chat"}, verb: "federation.peer.human-chat", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "viewers", "{id}", "kick"}, verb: "sessions.attach.kick", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "away"}, verb: "federation.away", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "return"}, verb: "federation.return", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "answer"}, verb: "federation.away.answer", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "nodes", "groups"}, verb: "node-group.create", pathOnly: true},
+	{method: http.MethodDelete, segs: []string{"federation", "nodes", "groups", "{node-group}"}, verb: "node-group.delete", pathOnly: true, target: "node-group"},
+	{method: http.MethodPost, segs: []string{"federation", "nodes", "groups", "{node-group}", "members"}, verb: "node-group.member.add", pathOnly: true, target: "node-group"},
+	{method: http.MethodDelete, segs: []string{"federation", "nodes", "groups", "{node-group}", "members"}, verb: "node-group.member.remove", pathOnly: true, target: "node-group"},
+	{method: http.MethodPost, segs: []string{"federation", "boards"}, verb: "board.create", pathOnly: true},
+	{method: http.MethodDelete, segs: []string{"federation", "boards", "{board}"}, verb: "board.delete", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "boards", "join"}, verb: "board.join", pathOnly: true},
+	{method: http.MethodDelete, segs: []string{"federation", "boards", "{board}", "membership"}, verb: "board.leave", pathOnly: true},
+	{method: http.MethodPut, segs: []string{"federation", "boards", "{board}", "members", "{instance}"}, verb: "board.member.set", pathOnly: true, target: "instance"},
+	{method: http.MethodDelete, segs: []string{"federation", "boards", "{board}", "members", "{instance}"}, verb: "board.member.remove", pathOnly: true, target: "instance"},
+	{method: http.MethodPost, segs: []string{"federation", "boards", "{board}", "invites"}, verb: "board.invite.create", pathOnly: true},
+	{method: http.MethodDelete, segs: []string{"federation", "boards", "{board}", "invites", "{token_id}"}, verb: "board.invite.revoke", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "boards", "{board}", "rotate-key"}, verb: "board.key.rotate", pathOnly: true},
+	{method: http.MethodPut, segs: []string{"federation", "teleport"}, verb: "teleport.switch", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "move-agent"}, verb: "federation.move-agent", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "share-agent"}, verb: "federation.share-agent", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "agents", "{id}", "recall"}, verb: "teleport.recall", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "moves", "{id}", "abandon"}, verb: "federation.move.abandon", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "spawn-requests", "{id}", "abandon"}, verb: "federation.spawn.abandon", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"teleport", "recover"}, verb: "teleport.recover", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "join"}, verb: "federation.join", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "become-node"}, verb: "federation.become-node", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "identity", "rotate"}, verb: "federation.identity.rotate", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "identity", "recover"}, verb: "federation.identity.recover", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "identity", "recover-local"}, verb: "federation.identity.recover-local", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "identity", "revoke"}, verb: "federation.identity.revoke", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "hub", "claim"}, verb: "hub.claim", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "hub", "admins"}, verb: "hub.admin.add", pathOnly: true},
+	{method: http.MethodDelete, segs: []string{"federation", "hub", "admins", "{instance}"}, verb: "hub.admin.remove", pathOnly: true, target: "instance"},
+	{method: http.MethodPost, segs: []string{"federation", "hub", "admissions"}, verb: "hub.admission.admit", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "hub", "admissions", "cleanup"}, verb: "hub.admission.cleanup", pathOnly: true},
+	{method: http.MethodDelete, segs: []string{"federation", "hub", "admissions", "{instance}"}, verb: "hub.admission.revoke", pathOnly: true, target: "instance"},
+	{method: http.MethodPost, segs: []string{"federation", "hub", "invites"}, verb: "hub.invite.create", pathOnly: true},
+	{method: http.MethodDelete, segs: []string{"federation", "hub", "invites", "{token_hash}"}, verb: "hub.invite.revoke", pathOnly: true},
+	{method: http.MethodPatch, segs: []string{"federation", "hub", "boards", "{board}"}, verb: "hub.board.update", pathOnly: true},
+	{method: http.MethodDelete, segs: []string{"federation", "hub", "boards", "{board}"}, verb: "hub.board.delete", pathOnly: true},
+	{method: http.MethodPatch, segs: []string{"federation", "hub", "settings"}, verb: "hub.settings", pathOnly: true},
+	{method: http.MethodPut, segs: []string{"federation", "hub", "spaces"}, verb: "hub.space.set", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "hub", "identity", "recover"}, verb: "hub.identity.recover", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "hub", "identity", "revoke-old"}, verb: "hub.identity.revoke-old", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "hub", "run"}, verb: "hub.run", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "hub", "update"}, verb: "hub.update", pathOnly: true},
+
+	// The operator's logins and what is paid with them. No row names a secret.
+	{method: http.MethodPost, segs: []string{"import", "reveal"}, verb: "import.reveal", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"harnesses", "credentials", "push"}, verb: "harness.credentials.push", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"harnesses", "credentials", "backup"}, verb: "harness.credentials.backup", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"harnesses", "credentials", "restore"}, verb: "harness.credentials.restore", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"harnesses", "credentials"}, verb: "harness.manage", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"harnesses", "operations"}, verb: "harness.manage", pathOnly: true},
+	{method: http.MethodPut, segs: []string{"federation", "claude-subscription"}, verb: "claude-subscription.set", pathOnly: true},
+	{method: http.MethodDelete, segs: []string{"federation", "claude-subscription"}, verb: "claude-subscription.forget", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "models", "leases"}, verb: "models.lease.revoke", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"models", "leases"}, verb: "models.lease.revoke", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "models", "control"}, verb: "models.control", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"models", "control"}, verb: "models.control", pathOnly: true},
+	{method: http.MethodPut, segs: []string{"federation", "models", "gateways", "{gateway}"}, verb: "models.gateway.set", pathOnly: true, target: "gateway"},
+	{method: http.MethodDelete, segs: []string{"federation", "models", "gateways", "{gateway}"}, verb: "models.gateway.delete", pathOnly: true, target: "gateway"},
+	{method: http.MethodPost, segs: []string{"federation", "models", "gateway-test"}, verb: "models.gateway.test", pathOnly: true},
+
+	// What runs or stops programs on this machine or a linked one.
+	{method: http.MethodPost, segs: []string{"node", "run"}, verb: "node.run", pathOnly: true},
+	{method: http.MethodPut, segs: []string{"node", "run", "settings"}, verb: "node.run.settings", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"node", "update"}, verb: "node.update", pathOnly: true},
+	{method: http.MethodPut, segs: []string{"node", "update", "settings"}, verb: "node.update.settings", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"node", "update-scripts"}, verb: "node.update-scripts", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"node", "service", "restart"}, verb: "node.service.restart", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"node", "service", "autostart"}, verb: "node.service.autostart", pathOnly: true},
+	{method: http.MethodPut, segs: []string{"node", "service", "launch"}, verb: "node.service.launch", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"node", "launcher", "install"}, verb: "node.launcher.install", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"node", "launcher", "uninstall"}, verb: "node.launcher.uninstall", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "jobs"}, verb: "job.send", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "jobs", "{id}", "approve"}, verb: "job.approve", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "jobs", "{id}", "cancel"}, verb: "job.cancel", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "jobs", "{id}", "retry"}, verb: "job.retry", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"federation", "jobs", "{id}", "acknowledge-stopped"}, verb: "job.acknowledge-stopped", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"plugins"}, verb: "plugin.create", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"plugins", "check"}, verb: "plugin.check", pathOnly: true},
+	{method: http.MethodPut, segs: []string{"plugins", "{plugin}"}, verb: "plugin.update", pathOnly: true, target: "plugin"},
+	{method: http.MethodDelete, segs: []string{"plugins", "{plugin}"}, verb: "plugin.delete", pathOnly: true, target: "plugin"},
+	{method: http.MethodPost, segs: []string{"plugins", "{plugin}", "activate"}, verb: "plugin.activate", pathOnly: true, target: "plugin"},
+	{method: http.MethodPost, segs: []string{"plugins", "{plugin}", "deactivate"}, verb: "plugin.deactivate", pathOnly: true, target: "plugin"},
+	{method: http.MethodPost, segs: []string{"plugins", "{plugin}", "check"}, verb: "plugin.check", pathOnly: true, target: "plugin"},
+	{method: http.MethodPost, segs: []string{"plugins", "{plugin}", "steps", "{idx}", "run"}, verb: "plugin.step.run", pathOnly: true, target: "plugin"},
+	{method: http.MethodPost, segs: []string{"plugins", "{plugin}", "steps", "{idx}", "stop"}, verb: "plugin.step.stop", pathOnly: true, target: "plugin"},
+	{method: http.MethodPost, segs: []string{"templates", "{template}", "deploy"}, verb: "template.deploy", pathOnly: true, target: "template"},
+	{method: http.MethodPost, segs: []string{"snapshots", "{snapshot}", "spawn"}, verb: "snapshot.spawn", pathOnly: true, target: "snapshot"},
+	{method: http.MethodPost, segs: []string{"scribe"}, verb: "steward.summon", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"queued-spawns"}, verb: "spawn.queue.add", pathOnly: true},
+	{method: http.MethodPut, segs: []string{"queued-spawns", "{id}"}, verb: "spawn.queue.update", pathOnly: true},
+	{method: http.MethodDelete, segs: []string{"queued-spawns", "{id}"}, verb: "spawn.queue.cancel", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"git-repositories"}, verb: "repository.update", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"git-repositories", "batch"}, verb: "repository.update", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"worktrees"}, verb: "worktree.create", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"worktrees", "cleanup"}, verb: "worktree.cleanup", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"cleanup", "group"}, verb: "agents.cleanup", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"cleanup", "agents"}, verb: "agents.cleanup", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"background-terminals", "kill"}, verb: "terminal.kill", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"shells", "kill"}, verb: "terminal.kill", pathOnly: true},
 
 	// Sudo (time-bounded elevation).
 	{method: http.MethodPost, segs: []string{"sudo"}, verb: "sudo.grant", describe: describeSudo},
@@ -412,6 +592,22 @@ var auditRoutes = []auditRoute{
 	{method: http.MethodPost, segs: []string{"process", "runs", "{id}", "reissue"}, verb: "process.run.reissue"},
 	{method: http.MethodPost, segs: []string{"process", "runs", "{id}", "record-outcome"}, verb: "process.run.record-outcome"},
 	{method: http.MethodPost, segs: []string{"process", "runs", "{id}", "nodes", "{node}", "assign"}, verb: "process.run.assign"},
+	// Steering a run. The handlers add the run and the node; a decision's note
+	// and a concern's text are never in the row.
+	{method: http.MethodPost, segs: []string{"process", "runs", "{id}", "pause"}, verb: "process.run.pause", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"process", "runs", "{id}", "decide"}, verb: "process.run.decide", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"process", "runs", "{id}", "cancel"}, verb: "process.run.cancel", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"process", "runs", "{id}", "block"}, verb: "process.run.block", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"process", "runs", "{id}", "resolve-blocked"}, verb: "process.run.resolve-blocked", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"process", "runs", "{id}", "skip-wait"}, verb: "process.run.skip-wait", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"process", "runs", "{id}", "check-now"}, verb: "process.run.check-now", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"process", "runs", "{id}", "send-back"}, verb: "process.run.send-back", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"process", "runs", "{id}", "amendments"}, verb: "process.run.amend", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"process", "runs", "{id}", "amendments", "{amendment}", "save-back"}, verb: "process.run.amend.save-back", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"process", "runs", "{id}", "concerns"}, verb: "process.run.concern", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"process", "runs", "{id}", "concerns", "{concern}", "answer"}, verb: "process.run.concern.answer", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"process", "runs", "{id}", "overseer"}, verb: "process.run.overseer", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"process", "runs", "{id}", "rescope"}, verb: "process.run.rescope", pathOnly: true},
 	{method: http.MethodPost, segs: []string{"process", "report"}, verb: "process.report"},
 
 	// Remote-access administration (dashboard, cert-admin gated). Issuing a
@@ -442,6 +638,7 @@ var auditRoutes = []auditRoute{
 	{method: http.MethodPost, segs: []string{"http", "request"}, verb: "http.request", pathOnly: true},
 	{method: http.MethodPost, segs: []string{"git", "{verb}"}, describe: describeGitProxy},
 	{method: http.MethodPost, segs: []string{"github", "{resource}", "{action}"}, describe: describeGitHubProxy},
+	{method: http.MethodPost, segs: []string{"gitlab", "{resource}", "{action}"}, describe: describeGitLabProxy, pathOnly: true},
 	// Two shapes, because `whoami` has no resource to name. The one-segment
 	// route is matched first; a two-segment path falls through to the second.
 	{method: http.MethodPost, segs: []string{"linear", "{verb}"}, describe: describeLinearProxy},
@@ -493,6 +690,26 @@ var (
 		"run.log-failed": true,
 		"run.artifacts":  true,
 		"run.download":   true,
+	}
+	// auditedGitLabProxyVerbs must name every /v1/gitlab/{resource}/{action}
+	// route the mux registers, as auditedGitHubProxyVerbs does for GitHub.
+	auditedGitLabProxyVerbs = map[string]bool{
+		"mr.create":      true,
+		"mr.list":        true,
+		"mr.view":        true,
+		"mr.checks":      true,
+		"mr.comments":    true,
+		"mr.comment":     true,
+		"mr.edit":        true,
+		"mr.ready":       true,
+		"mr.merge":       true,
+		"issue.list":     true,
+		"issue.view":     true,
+		"issue.comment":  true,
+		"pipeline.list":  true,
+		"job.log-failed": true,
+		"job.artifacts":  true,
+		"job.download":   true,
 	}
 	// auditedLinearProxyVerbs must name EVERY /v1/linear/… route the mux
 	// registers, for exactly the reason auditedGitHubProxyVerbs must: a route
@@ -571,6 +788,15 @@ func describeGitHubProxy(c *auditCtx) {
 		c.fields.Verb = "github." + verb
 	} else {
 		c.fields.Verb = ""
+	}
+}
+
+// describeGitLabProxy names a gitlab-proxy row "gitlab.mr.create", … from the
+// path, never the body.
+func describeGitLabProxy(c *auditCtx) {
+	c.fields.Verb = ""
+	if verb := c.vars["resource"] + "." + c.vars["action"]; auditedGitLabProxyVerbs[verb] {
+		c.fields.Verb = "gitlab." + verb
 	}
 }
 
@@ -660,7 +886,9 @@ func auditRequests(h http.Handler) http.Handler {
 			if result.requestBody != nil {
 				body = result.requestBody
 			}
-			recordAuditRow(r, route, vars, body, result, rec.code, source)
+			if !result.settled {
+				recordAuditRow(r, route, vars, body, result, rec.code, source)
+			}
 		}
 	})
 }
@@ -870,6 +1098,9 @@ func recordAuditRow(r *http.Request, route *auditRoute, vars map[string]string, 
 	if sel := vars["conv"]; sel != "" {
 		fields.TargetConv, fields.TargetLabel = resolveAuditTarget(sel)
 	}
+	if route.target != "" {
+		fields.TargetLabel = auditClip(route.target+" "+vars[route.target], 120)
+	}
 	if route.describe != nil {
 		route.describe(&auditCtx{vars: vars, body: body, fields: &fields})
 	}
@@ -897,7 +1128,7 @@ func recordAuditRow(r *http.Request, route *auditRoute, vars map[string]string, 
 	if fields.Verb == "" {
 		return // unclassifiable — nothing useful to record
 	}
-	auditPath := safeHTTPLogPath(r.URL.Path)
+	auditPath := auditRowPath(route, r.URL.Path)
 
 	kind, conv, label := auditActor(r, source)
 	if _, err := db.InsertAuditLog(db.AuditLogEntry{
@@ -917,6 +1148,37 @@ func recordAuditRow(r *http.Request, route *auditRoute, vars map[string]string, 
 	}); err != nil {
 		slog.Warn("audit: failed to record command", "verb", fields.Verb, "err", err)
 	}
+}
+
+// auditPathKept are the captures whose value a row keeps in its path: ids and
+// names of things in tclaude. Any other capture is stored as its name in
+// braces, so a route whose path carries something else (a token's hash, a file
+// name) says nothing about it unless it is added here.
+var auditPathKept = map[string]bool{
+	"conv": true, "id": true, "name": true, "verb": true,
+	"node": true, "resource": true, "action": true, "process": true,
+	"amendment": true, "concern": true, "idx": true, "instance": true, "board": true,
+	"plugin": true, "template": true, "snapshot": true, "profile": true, "role": true, "node-group": true, "gateway": true,
+}
+
+// auditRowPath is the request's path as a row stores it. The query is never
+// part of it.
+func auditRowPath(route *auditRoute, path string) string {
+	projected, changed := projectSafeHTTPLogPath(path)
+	segs := splitPathSegments(path)
+	if changed || len(segs) != len(route.segs)+1 {
+		return projected
+	}
+	dropped := false
+	for i, tok := range route.segs {
+		if name, ok := strings.CutPrefix(tok, "{"); ok && !auditPathKept[strings.TrimSuffix(name, "}")] {
+			segs[i+1], dropped = tok, true
+		}
+	}
+	if !dropped {
+		return projected
+	}
+	return "/" + strings.Join(segs, "/")
 }
 
 // auditActor resolves the request's actor. A dashboard request is the
@@ -1236,10 +1498,13 @@ var auditedAgentVerbs = map[string]bool{
 	"stop":           true,
 	"resume":         true,
 	"delete":         true,
-	"promote":        true,
-	"retire":         true,
-	"reinstate":      true,
-	"notify":         true,
+	// The dashboard's restart, and the one that changes the sandbox with it.
+	"restart":         true,
+	"sandbox-restart": true,
+	"promote":         true,
+	"retire":          true,
+	"reinstate":       true,
+	"notify":          true,
 	// A durable rewrite of which layer confines an agent — including onto one
 	// with no access confinement at all. That is precisely the kind of change an
 	// operator reconstructing "when did this agent stop being sandboxed" needs to
@@ -1549,6 +1814,52 @@ func describePerm(c *auditCtx) {
 	default:
 		c.fields.TargetConv, c.fields.TargetLabel = resolveAuditTarget(sel)
 	}
+}
+
+// describePeerReach names the holder, the slugs and the peer, and whether the
+// reach was added or removed.
+func describePeerReach(c *auditCtx) {
+	var b peerReachReq
+	_ = json.Unmarshal(c.body, &b)
+	if sel := strings.TrimSpace(b.Target); sel != "" {
+		c.fields.TargetConv, c.fields.TargetLabel = resolveAuditTarget(sel)
+	}
+	c.fields.GroupName = auditClip(strings.TrimSpace(b.Group), 120)
+	peer := strings.TrimSpace(b.Peer)
+	if peer == "" {
+		return
+	}
+	what := "add "
+	if b.Remove {
+		what = "remove "
+	}
+	slugs := slices.Clone(b.Slugs)
+	slices.Sort(slugs)
+	c.fields.Detail = auditClip(what+"peer="+peer+": "+strings.Join(slices.Compact(slugs), ", "), 240)
+}
+
+// describeNamed names the thing of this kind that the body creates or chooses.
+func describeNamed(kind string) func(*auditCtx) {
+	return func(c *auditCtx) {
+		var b struct {
+			Name string `json:"name"`
+		}
+		_ = json.Unmarshal(c.body, &b)
+		if name := strings.TrimSpace(b.Name); name != "" {
+			c.fields.TargetLabel = auditClip(kind+" "+name, 120)
+		}
+	}
+}
+
+// describeResourceLock tells a lock from an unlock and names the resource. A
+// page's name comes from the handler, which knows it.
+func describeResourceLock(c *auditCtx) {
+	var b resourceLockRequest
+	_ = json.Unmarshal(c.body, &b)
+	if b.Locked != nil && !*b.Locked {
+		c.fields.Verb = "resource.unlock"
+	}
+	c.fields.TargetLabel = auditClip(strings.TrimSpace(b.Kind+" "+b.ID), 120)
 }
 
 func describePermSet(c *auditCtx) {

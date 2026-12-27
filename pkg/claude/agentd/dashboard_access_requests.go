@@ -364,8 +364,15 @@ func serveAccessRequestDecision(w http.ResponseWriter, r *http.Request) {
 	}
 
 	decision := strings.ToLower(strings.TrimSpace(body.Decision))
+	switch decision {
+	case approvalPickApprove, approvalPickAlways, approvalPickAlwaysScoped, approvalPickDeny, "extend":
+		setAuditDetail(r, decision+": "+req.perm)
+		setAuditTargetConv(r, req.convID)
+		setAuditTargetLabel(r, req.convTitle)
+		setAuditGroup(r, req.targetGroup)
+	}
 	if req.peerAccess != nil && decision != "extend" {
-		servePeerAccessDecision(w, req, decision, body.GrantTTLSeconds, body.GroupID, body.HTTPProxy, body.MaxUSD)
+		servePeerAccessDecision(w, r, req, decision, body.GrantTTLSeconds, body.GroupID, body.HTTPProxy, body.MaxUSD)
 		return
 	}
 	switch decision {
@@ -374,6 +381,7 @@ func serveAccessRequestDecision(w http.ResponseWriter, r *http.Request) {
 			fail.write(w)
 			return
 		}
+		auditRowWritten(r) // recordApprovalDecision writes it, when the decision takes effect
 		out := map[string]any{"decision": decision}
 		if decision == approvalPickAlwaysScoped {
 			out["scope"] = req.scopeDisplay
@@ -403,6 +411,7 @@ func serveAccessRequestDecision(w http.ResponseWriter, r *http.Request) {
 		case req.extend <- extendBy:
 		default:
 		}
+		auditNothingDone(r) // more time is no decision
 		writeJSON(w, http.StatusOK, map[string]any{"decision": "extend", "extended_by_secs": int(extendBy / time.Second), "capped": capped})
 	default:
 		writeError(w, http.StatusBadRequest, "invalid_arg", "decision must be approve, always, always_scoped, deny, or extend")
