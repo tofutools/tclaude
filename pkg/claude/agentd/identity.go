@@ -106,6 +106,22 @@ const (
 	classUnconfirmed
 )
 
+// String is for the log.
+func (c callerClass) String() string {
+	switch c {
+	case classAgent:
+		return "agent"
+	case classAgentUnknown:
+		return "agent, conversation unknown"
+	case classHuman:
+		return "operator"
+	case classUnconfirmed:
+		return "neither an agent nor the operator's token"
+	default:
+		return "process unknown"
+	}
+}
+
 // classify is THE policy chokepoint: it maps a resolved peer to one
 // callerClass. The precedence is deliberate and load-bearing:
 //

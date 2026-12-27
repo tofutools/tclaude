@@ -194,13 +194,18 @@ func (req *spawnRequest) resolveChatStart(w http.ResponseWriter, r *http.Request
 	if unable != "" && thread {
 		return refuse(http.StatusBadRequest, "invalid_arg", unable+", so its task cannot be a thread")
 	}
-	by := chatCaller{ID: db.ChatOperator}
-	if req.spawnerConvID != "" {
-		id, err := db.AgentIDForConv(req.spawnerConvID)
-		if err != nil {
-			return refuse(http.StatusInternalServerError, "io", err.Error())
+	by, err := agentHereByConv(req.spawnerConvID)
+	if err != nil {
+		return refuse(http.StatusInternalServerError, "io", err.Error())
+	}
+	if req.spawnerConvID == "" && callerIsHuman(r) {
+		by = theOperator()
+	}
+	if !by.here() {
+		if !explicit {
+			return nil
 		}
-		by = chatCaller{Conv: req.spawnerConvID, ID: id}
+		return refuse(http.StatusForbidden, "auth", "tclaude cannot tell who asks for the agent, so its task cannot be posted in anybody's name")
 	}
 	at, err := chatStartPlaceOf(r, by, req.g, body)
 	if unable != "" {
@@ -273,11 +278,10 @@ func (req *spawnRequest) sayChatStart(r *http.Request, identity launchIdentity) 
 		req.requestedTask == "" && strings.TrimSpace(body.ChatThread) == "" {
 		return "", nil
 	}
-	id, err := db.AgentIDForConv(req.spawnerConvID)
-	if err != nil {
+	by, err := agentHereByConv(req.spawnerConvID)
+	if err != nil || !by.agent() {
 		return "", err
 	}
-	by := chatCaller{Conv: req.spawnerConvID, ID: id}
 	at, err := chatStartPlaceOf(r, by, req.g, body)
 	if at.Default {
 		// The group's default is never a reason to refuse a spawn.
@@ -650,12 +654,8 @@ func groupChatStartChannel(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 }
 
 func groupSettingCaller(r *http.Request) (chatCaller, bool) {
-	if callerIsHuman(r) {
-		return chatCaller{ID: db.ChatOperator}, true
-	}
-	conv := confirmedAgentConv(r)
-	id, err := db.AgentIDForConv(conv)
-	return chatCaller{Conv: conv, ID: id}, err == nil && id != ""
+	by, err := chatCallerOf(r)
+	return by, err == nil && by.here()
 }
 
 // groupChatStartShown is the setting for a reader: "main", "none", or the channel's address;

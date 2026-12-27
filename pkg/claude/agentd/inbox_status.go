@@ -103,9 +103,9 @@ func handleInboxStatus(w http.ResponseWriter, r *http.Request) {
 				threads[t.ChannelID] = append(threads[t.ChannelID], t)
 			}
 		}
-		by := chatCaller{Conv: confirmedAgentConv(r)}
-		if by.Conv != "" {
-			by.ID = peerAgentID(by.Conv)
+		var by chatCaller
+		if err == nil {
+			by, err = chatCallerOf(r)
 		}
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "io", err.Error())

@@ -2,6 +2,7 @@ package agentd
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -25,7 +26,8 @@ import (
 //   - An archived group's channels can still be read by its members and
 //     owners, though the group confers nothing else then.
 //
-// Other machines have no access yet, not even a fully trusted one.
+// Other machines have no access yet, not even a fully trusted one. Whose a request is says
+// chatCallerOf.
 
 const (
 	PermChatRead           = "chat.read"
@@ -37,16 +39,6 @@ const (
 	PermChatMentionAll              = "chat.mention.all"
 )
 
-// chatCaller is who a chat request comes from.
-type chatCaller struct {
-	// Conv is the agent's conversation, "" for the operator.
-	Conv string
-	// ID is the participant.
-	ID string
-}
-
-func (c chatCaller) operator() bool { return c.Conv == "" }
-
 // chatRoute gates a chat route: the feature is on, and the caller is this
 // machine's operator or one of its live agents.
 func chatRoute(fn func(http.ResponseWriter, *http.Request, chatCaller)) http.HandlerFunc {
@@ -56,32 +48,35 @@ func chatRoute(fn func(http.ResponseWriter, *http.Request, chatCaller)) http.Han
 				"the chat is off; the operator turns it on in the dashboard under Config → Chat (features.chat)")
 			return
 		}
-		if requestFromPeerNode(r) {
-			writeError(w, http.StatusForbidden, "chat_local", "the chat cannot be reached from another machine")
-			return
-		}
-		if callerIsHuman(r) {
-			fn(w, r, chatCaller{ID: db.ChatOperator})
-			return
-		}
-		conv := confirmedAgentConv(r)
-		if conv == "" {
-			// The shared gate has the right refusal for everybody else.
-			if _, ok := requirePermission(w, r, PermChatRead); ok {
-				writeError(w, http.StatusForbidden, "auth", "could not tell who is calling")
-			}
-			return
-		}
-		id, err := db.AgentIDForConv(conv)
+		by, err := chatCallerOf(r)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "io", err.Error())
 			return
 		}
-		if id == "" {
-			writeError(w, http.StatusForbidden, "auth", "the chat needs an enrolled agent")
+		if !by.here() {
+			refuseChatCaller(w, r, by, PermChatRead)
 			return
 		}
-		fn(w, r, chatCaller{Conv: conv, ID: id})
+		fn(w, r, by)
+	}
+}
+
+// refuseChatCaller answers a request that is not of this machine, or of which nobody knows whose
+// it is.
+func refuseChatCaller(w http.ResponseWriter, r *http.Request, by chatCaller, slug string) {
+	slog.Warn("chat: refused a caller", "route", r.Method+" "+r.URL.Path, "caller", by.kind.String(), "id", by.ID,
+		"process", classify(peerFromContext(r.Context())).String(), "module", "agentd")
+	if by.kind != chatNobody {
+		writeError(w, http.StatusForbidden, "chat_local", "the chat cannot be reached from another machine")
+		return
+	}
+	if conv := confirmedAgentConv(r); conv != "" {
+		writeError(w, http.StatusForbidden, "auth", "tclaude knows this conversation, but it is no agent of any group yet; the operator adds it to one in the dashboard, or with `tclaude agent groups add <group> "+conv+"`")
+		return
+	}
+	// The shared gate has the right refusal for everybody else.
+	if _, ok := requirePermission(w, r, slug); ok {
+		writeError(w, http.StatusForbidden, "auth", "tclaude cannot tell who is calling, so it does nothing. An agent has to be started by tclaude; the operator uses the dashboard, or a terminal with the operator token")
 	}
 }
 
@@ -92,7 +87,7 @@ func chatContext(c *db.ChatChannel) ActionContext {
 // chatDenied reports whether an explicit deny of slug is in force for the
 // action.
 func chatDenied(r *http.Request, by chatCaller, slug string, actx ActionContext) bool {
-	return resolvePermissionVerdictForRequest(r, by.Conv, slug).denies(by.Conv, actx)
+	return !by.here() || resolvePermissionVerdictForRequest(r, by.Conv, slug).denies(by.Conv, actx)
 }
 
 // chatGrantNames reports whether the agent holds slug through a grant whose
@@ -109,7 +104,7 @@ func chatGrantNames(r *http.Request, by chatCaller, slug string, c *db.ChatChann
 // chatInGroup reports whether the agent is a member or an owner of the
 // group, archived or not.
 func chatInGroup(by chatCaller, groupID int64) (bool, error) {
-	if groupID == 0 {
+	if groupID == 0 || !by.agent() {
 		return false, nil
 	}
 	if m, err := db.FindMemberInGroup(groupID, by.Conv); err != nil || m != nil {
@@ -164,7 +159,7 @@ func chatHolds(r *http.Request, by chatCaller, slug string, c *db.ChatChannel) (
 // none. A link that opens channels covers the open channels of an active group on this machine and nothing else.
 // It is looked up each time, so that what it gave ends with it.
 func chatLinkVia(by chatCaller, c *db.ChatChannel) (*db.AgentGroup, error) {
-	if by.operator() || c.ID == "" || c.Private || c.Kind == db.ChatDirect || c.GroupID == 0 || c.GroupArchived || c.GroupDeleted() {
+	if !by.agent() || c.ID == "" || c.Private || c.Kind == db.ChatDirect || c.GroupID == 0 || c.GroupArchived || c.GroupDeleted() {
 		return nil, nil
 	}
 	return db.GroupLinkedInto(by.Conv, c.GroupID)
@@ -224,7 +219,7 @@ func chatLinksInto(by chatCaller, g *db.AgentGroup) ([]string, error) {
 
 // chatHoldsItself is chatHolds, but not by a link.
 func chatHoldsItself(r *http.Request, by chatCaller, slug string, c *db.ChatChannel) (bool, error) {
-	if c.GroupDeleted() {
+	if c.GroupDeleted() || !by.here() {
 		return false, nil
 	}
 	if c.ID == "" {
@@ -242,8 +237,8 @@ func chatHoldsItself(r *http.Request, by chatCaller, slug string, c *db.ChatChan
 
 // chatReads reports whether the caller may read the channel.
 func chatReads(r *http.Request, by chatCaller, c *db.ChatChannel) (bool, error) {
-	if by.operator() {
-		return true, nil
+	if !by.agent() {
+		return by.operator(), nil
 	}
 	if chatDenied(r, by, PermChatRead, chatContext(c)) {
 		return false, nil
@@ -266,6 +261,10 @@ func chatReads(r *http.Request, by chatCaller, c *db.ChatChannel) (bool, error) 
 
 // requireChatPost gates a post in a channel that the caller can read.
 func requireChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, c *db.ChatChannel) bool {
+	if !by.here() {
+		refuseChatCaller(w, r, by, PermChatPost)
+		return false
+	}
 	if c.Kind == db.ChatDirect {
 		// Between those two, by the rule for messages (requireChatDirect).
 		if c.ID == "" {
@@ -303,6 +302,10 @@ func requireChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, c *d
 // requireChatManage gates a change of a channel that the caller can read.
 // Its admins may, for as long as they are in it and can post in it.
 func requireChatManage(w http.ResponseWriter, r *http.Request, by chatCaller, c *db.ChatChannel) bool {
+	if !by.here() {
+		refuseChatCaller(w, r, by, PermChatChannelsManage)
+		return false
+	}
 	if by.operator() {
 		return true
 	}
@@ -358,6 +361,9 @@ func chatAddress(c *db.ChatChannel) string {
 // chatOwnGroups lists the groups that a short address looks in: the agent's
 // own, or every group for the operator.
 func chatOwnGroups(by chatCaller) ([]*db.AgentGroup, error) {
+	if !by.here() {
+		return nil, nil
+	}
 	all, err := db.ListAgentGroups()
 	if err != nil || by.operator() {
 		return all, err
@@ -411,7 +417,10 @@ func chatReachGroups(by chatCaller) ([]*db.AgentGroup, error) {
 // something: its own and those that a link leads to, or all when it holds a grant that can reach
 // further.
 func chatListedGroups(r *http.Request, by chatCaller) ([]*db.AgentGroup, error) {
-	if !by.operator() {
+	if !by.here() {
+		return nil, nil
+	}
+	if by.agent() {
 		for _, slug := range []string{PermChatRead, PermChatPost} {
 			if resolvePermissionVerdictForRequest(r, by.Conv, slug).Resolution == permAllow {
 				return db.ListAgentGroups()

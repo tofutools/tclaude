@@ -172,7 +172,7 @@ func chatAddOneFirst(by chatCaller, c *db.ChatChannel, id string) (added bool, r
 	} else if in {
 		return false, ""
 	}
-	who := chatCaller{Conv: conv, ID: id}
+	who := agentHere(conv, id)
 	if chatDenied(httpRequestAsAgent(conv), who, PermChatRead, chatContext(c)) {
 		return false, "a deny of " + PermChatRead + " covers the channel"
 	}

@@ -213,11 +213,11 @@ func chatStoredIsIn(m db.ChatMember, c *db.ChatChannel) (bool, error) {
 	if m.Guest || c.Kind == db.ChatDirect || m.Participant == db.ChatOperator {
 		return true, nil
 	}
-	conv, err := db.CurrentConvForAgent(m.Participant)
-	if err != nil || conv == "" {
+	by, err := agentHereByID(m.Participant)
+	if err != nil {
 		return false, err
 	}
-	return chatInGroup(chatCaller{Conv: conv, ID: m.Participant}, c.GroupID)
+	return chatInGroup(by, c.GroupID)
 }
 
 type chatMemberJSON struct {
@@ -472,7 +472,7 @@ func chatLetIn(w http.ResponseWriter, r *http.Request, by chatCaller) (c *db.Cha
 	if !ok {
 		return nil, "", "", false, false
 	}
-	inGroup, err := chatInGroup(chatCaller{Conv: conv, ID: id}, c.GroupID)
+	inGroup, err := chatInGroup(agentHere(conv, id), c.GroupID)
 	if err != nil {
 		writeChatError(w, err)
 		return nil, "", "", false, false

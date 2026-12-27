@@ -31,11 +31,11 @@ func chatMayManage(id string, c *db.ChatChannel) (bool, error) {
 	if id == db.ChatOperator {
 		return true, nil
 	}
-	conv, err := db.CurrentConvForAgent(id)
-	if err != nil || conv == "" {
+	by, err := agentHereByID(id)
+	if err != nil || !by.agent() {
 		return false, err
 	}
-	r, by := httpRequestAsAgent(conv), chatCaller{Conv: conv, ID: id}
+	r := httpRequestAsAgent(by.Conv)
 	if reads, err := chatReads(r, by, c); err != nil || !reads {
 		return false, err
 	}
@@ -47,7 +47,7 @@ func chatMayManage(id string, c *db.ChatChannel) (bool, error) {
 			return false, err
 		}
 	}
-	return silentAgentAllows(r, conv, PermChatChannelsManage, chatContext(c)), nil
+	return silentAgentAllows(r, by.Conv, PermChatChannelsManage, chatContext(c)), nil
 }
 
 // chatParticipantIsIn reports whether an agent is in the channel, stored, by its group or as
@@ -62,11 +62,10 @@ func chatParticipantIsIn(id string, c *db.ChatChannel) (bool, error) {
 // chatParticipantIsInItself is chatParticipantIsIn, but not as the Steward: whoever is in only
 // as that can be added, and then stays when the seat goes to another.
 func chatParticipantIsInItself(id string, c *db.ChatChannel) (bool, error) {
-	conv, err := db.CurrentConvForAgent(id)
-	if err != nil || conv == "" {
+	by, err := agentHereByID(id)
+	if err != nil || !by.agent() {
 		return false, err
 	}
-	by := chatCaller{Conv: conv, ID: id}
 	if is, err := chatIsInItself(by, c); err != nil || is || c.Private {
 		return is, err
 	}
@@ -141,15 +140,14 @@ func chatInvitationVoid(i db.ChatInvitation, c *db.ChatChannel) (string, error) 
 	if c.ReadOnly() {
 		return "the channel is archived", nil
 	}
-	conv, err := db.CurrentConvForAgent(i.Participant)
+	by, err := agentHereByID(i.Participant)
 	if err != nil {
 		return "", err
 	}
-	if conv == "" {
+	if !by.agent() {
 		return "the agent is gone", nil
 	}
-	by := chatCaller{Conv: conv, ID: i.Participant}
-	if chatDenied(httpRequestAsAgent(conv), by, PermChatRead, chatContext(c)) {
+	if chatDenied(httpRequestAsAgent(by.Conv), by, PermChatRead, chatContext(c)) {
 		return "a deny of " + PermChatRead + " covers the channel", nil
 	}
 	in, err := chatInGroup(by, c.GroupID)
@@ -164,7 +162,7 @@ func chatInvitationVoid(i db.ChatInvitation, c *db.ChatChannel) (string, error) 
 	} else if !may {
 		return "whoever sent it may not invite any more", nil
 	}
-	if may, err := chatMayAsk(i.InvitedBy, conv, in, c); err != nil {
+	if may, err := chatMayAsk(i.InvitedBy, by.Conv, in, c); err != nil {
 		return "", err
 	} else if !may {
 		return "whoever sent it may not message the agent any more", nil
@@ -178,12 +176,13 @@ func chatMayAsk(inviter, conv string, inGroup bool, c *db.ChatChannel) (bool, er
 	if inviter == db.ChatOperator {
 		return true, nil
 	}
-	from, err := db.CurrentConvForAgent(inviter)
-	if err != nil || from == "" {
+	by, err := agentHereByID(inviter)
+	if err != nil || !by.agent() {
 		return false, err
 	}
+	from := by.Conv
 	if inGroup {
-		if together, err := chatInGroup(chatCaller{Conv: from, ID: inviter}, c.GroupID); err != nil || together {
+		if together, err := chatInGroup(by, c.GroupID); err != nil || together {
 			return together, err
 		}
 	}
