@@ -186,7 +186,7 @@ func spawnChatPlaceThere(r *http.Request, conv string, peer *db.FederationPeer, 
 		return direct("the chat is not used across machines here")
 	}
 	if requestFromPeerNode(r) || peerGrantFromRequest(r) != nil {
-		// Trust lets another machine ask through this one, but not post in its operator's name.
+		// No route lets another machine ask through this one (peerViewOwnNodeRoute). This holds should one do.
 		return direct("whoever asks from another machine cannot post in the name of this one")
 	}
 	cat, _, err := fedCatalogFor(peer.InstanceID)

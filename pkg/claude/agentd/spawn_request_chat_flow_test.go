@@ -217,8 +217,8 @@ func TestSpawnRequestChat_TheGroupWantsNone(t *testing.T) {
 	assert.Contains(t, res.Chat.Reason, "or that the group has for tasks")
 }
 
-// Scenario: this machine trusts Bob's fully and has a link to it. Bob asks through this one for a
-// worker, on whichever machine: nothing is to be posted there in the name of the operator here.
+// Scenario: this machine trusts Bob's fully, and has a link. Bob cannot ask a further machine for a
+// worker through this one, where the brief would stand in the name of the operator here.
 func TestSpawnRequestChat_NobodyPostsThroughAnotherMachine(t *testing.T) {
 	h := newSpawnThereFlow(t)
 	require.NoError(t, db.PutFederationCatalog(h.fh.peer.id.ID(), string(mustJSON(t, proto.CatalogPayload{PeerProposals: true, PeerViewAgents: true, SpawnThreads: true,
@@ -245,8 +245,9 @@ func TestSpawnRequestChat_NobodyPostsThroughAnotherMachine(t *testing.T) {
 	}
 	require.NotNil(t, sent(fedHuman(t, h.fh.f, http.MethodPost, "/v1/federation/spawn-requests", body)), "the operator here may")
 	rec := testharness.Serve(h.operator, testharness.JSONRequest(t, http.MethodPost, "/api/federation/spawn-requests", body))
-	assert.Nil(t, sent(rec))
-	assert.Contains(t, rec.Body.String(), "cannot post in the name of this one")
+	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	agentd.FlushFederationOutboxForTest()
+	assert.Len(t, h.fh.peer.envelopes(proto.KindSpawnReq), 1, "the operator's own alone")
 }
 
 // Scenario: Bob asks from his view of this machine, which he may start agents on by himself.
