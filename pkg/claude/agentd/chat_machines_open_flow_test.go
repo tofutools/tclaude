@@ -188,7 +188,11 @@ func TestChatMachinesOpen_InARow(t *testing.T) {
 	}
 	assert.Empty(t, messagesAbout(t, linksOpen))
 	assert.False(t, linkOpens(t, "xlink_docs"))
-	gathered <- time.Now()
+	select {
+	case gathered <- time.Now():
+	case <-time.After(10 * time.Second):
+		t.Fatal("the daemon didn't hear that the groups are back")
+	}
 	fedEventually(t, "the message", func() bool { return len(messagesAbout(t, linksOpen)) > 0 })
 	require.Len(t, messagesAbout(t, linksOpen), 1)
 	for _, g := range []string{"web", "docs"} {
@@ -341,9 +345,12 @@ func TestChatMachinesOpen_ANewLinkSaysIt(t *testing.T) {
 	fedEventually(t, "it is accepted", func() bool { l, _ := db.GetFederationGroupLink(link); return l != nil && l.LocalState == "active" })
 	_, err = d.Exec(`UPDATE federation_group_links SET remote_state = 'active' WHERE id = ?`, link)
 	require.NoError(t, err)
-	assert.False(t, linkOpens(t, link), "nobody was told")
+	l, err = db.GetFederationGroupLink(link)
+	require.NoError(t, err)
+	assert.False(t, l.ChannelsTold)
 	tellOfLinks(t)
 	require.Len(t, messagesAbout(t, linksOpen), 1)
+	assert.Contains(t, messagesAbout(t, linksOpen)[0], link, "of that one alone")
 	assert.True(t, linkOpens(t, link))
 
 	setChatMachines(t, false, false)

@@ -664,13 +664,17 @@ func applyProposalDecision(row db.FederationPeerProposal, p proto.PeerProposalPa
 		shown = shownLinkChannels(p)
 	}
 	// One that a standing permission accepted before stays as it is.
-	decided := slices.DeleteFunc(slices.Clone(changes), func(c db.ProposalLocalChange) bool {
+	var decided []db.ProposalLocalChange
+	for _, c := range changes {
 		if c.Link == nil {
-			return true
+			continue
 		}
-		l, err := db.GetFederationGroupLink(c.Link.ID)
-		return err != nil || l != nil && l.LocalState == "active"
-	})
+		if l, err := db.GetFederationGroupLink(c.Link.ID); err != nil {
+			return err
+		} else if l == nil || l.LocalState != "active" {
+			decided = append(decided, c)
+		}
+	}
 	before := proposalLinkStates(p)
 	resting := linksRestingNow()
 	ok, err := db.ApplyFederationProposal(p.ID, row.Peer, p.Revision, storedDecision, state, changes, event)
