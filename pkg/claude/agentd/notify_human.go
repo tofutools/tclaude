@@ -935,6 +935,9 @@ type dashboardHumanMessageAttachment struct {
 	Markdown    bool   `json:"markdown,omitempty"`
 	Video       bool   `json:"video,omitempty"`
 	Audio       bool   `json:"audio,omitempty"`
+	// Width and Height are a picture's, in a post of the chat, so that its place is there first.
+	Width  int `json:"width,omitempty"`
+	Height int `json:"height,omitempty"`
 }
 
 func dashboardHumanMessageAttachmentView(messageID int64, a *db.HumanMessageAttachment) *dashboardHumanMessageAttachment {

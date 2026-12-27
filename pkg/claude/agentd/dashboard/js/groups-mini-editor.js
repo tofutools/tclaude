@@ -835,11 +835,14 @@ export function MiniGraphEditor({
     inflight.current = new Promise((resolve) => { done = resolve; });
     setBusy(quiet ? 'auto' : 'save');
     setError('');
+    // The draft as it is now, for the version it rests on now: a merge since the last render has
+    // moved both, and the draft of that render under the new version would take their steps out.
     const savedAt = model.current.rev;
+    const sent = viewOf(model.current);
     try {
-      const body = await api.saveTemplate(process.templateId, draft, { sourceHash: model.current.sourceHash, ...(publish ? { listed: true } : {}) });
+      const body = await api.saveTemplate(process.templateId, sent, { sourceHash: model.current.sourceHash, ...(publish ? { listed: true } : {}) });
       model.current.markSaved(body, savedAt);
-      base.current = { ...draft, sourceHash: model.current.sourceHash, currentRef: model.current.currentRef };
+      base.current = { ...sent, sourceHash: model.current.sourceHash, currentRef: model.current.currentRef };
       refused.current = 0;
       if (!quiet) notify(isDraft ? `Saved ${name}` : `Saved ${name} as a new version`);
       void source?.refresh?.();
