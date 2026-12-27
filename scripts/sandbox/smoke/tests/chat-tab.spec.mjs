@@ -2148,25 +2148,15 @@ test('channels and groups are moved by dragging and from the menu, and keep thei
   if (!await channel(page, 'design').count()) await page.locator('.chat-tree-row').filter({ has: channel(page, 'webshop') }).locator('.chat-tree-fold').click();
   await expect(channel(page, 'releases')).toBeVisible();
   expect(await isBefore('design', 'releases')).toBe(true);
-  // One that waits for somebody can come into the list meanwhile and move the rows down, so that
-  // the mouse is on another one: what is held and where it would go is looked at before it is let go.
+  // What is held and where it would go is looked at before it is let go: a row that comes into the
+  // list meanwhile moves the others, and the mouse would be on another one.
   const row = (name) => page.locator('.chat-tree-row').filter({ has: channel(page, name) });
-  const dragBefore = (name, other) => expect(async () => {
-    await channel(page, name).hover();
-    await page.mouse.down();
-    try {
-      for (const x of [40, 44]) await channel(page, other).hover({ position: { x, y: 3 }, timeout: 2000 });
-      await expect(row(name), `${name} is held`).toHaveClass(/chat-dragged/, { timeout: 500 });
-      await expect(row(other), `it goes before ${other}`).toHaveClass(/chat-drop-before/, { timeout: 500 });
-    } catch (error) {
-      // Let go where nothing takes it.
-      await page.locator('.chat-channel-pane .chat-title').hover({ timeout: 2000 });
-      await page.mouse.up();
-      throw error;
-    }
-    await page.mouse.up();
-  }).toPass({ timeout: 15000 });
-  await dragBefore('releases', 'design');
+  await channel(page, 'releases').hover();
+  await page.mouse.down();
+  for (const x of [40, 44]) await channel(page, 'design').hover({ position: { x, y: 3 } });
+  await expect(row('releases'), 'releases is held').toHaveClass(/chat-dragged/);
+  await expect(row('design'), 'it goes before design').toHaveClass(/chat-drop-before/);
+  await page.mouse.up();
   await expect.poll(() => isBefore('releases', 'design')).toBe(true);
   await expect(channel(page, 'webshop')).toHaveAttribute('aria-current', 'page');
 
