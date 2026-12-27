@@ -113,7 +113,7 @@ func chatNoticeReadable(n db.ChatNoticeThere, conv string) (bool, error) {
 
 // chatNoticeLetIn: somebody here is told of a post there that they may read. An agent also has to
 // have written in the thread, or a link leads from the group there to one that it is in, as for
-// mail. Trusting the machine is enough for the operator, also as for mail.
+// mail. For the operator it is enough that a link lets them read it.
 func chatNoticeLetIn(n db.ChatNoticeThere, conv string) (bool, error) {
 	if reads, err := chatNoticeReadable(n, conv); err != nil || !reads || conv == "" {
 		return reads, err
