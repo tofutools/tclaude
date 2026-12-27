@@ -9,6 +9,9 @@ const CHANNELS = [channel('ch_shop', 'shop'), channel('ch_launch', 'shop', { kin
   channel('ch_free', '', { kind: 'topic', name: 'free', no_group: true }), channel('dm_1', '', { kind: 'direct', address: 'dm:agt_1', name: 'ann' })];
 
 async function setup(t, { home = false } = {}) {
+  // Before the harness's own, which takes the document away.
+  const cleanups = [];
+  t.after(() => { for (const run of cleanups) run(); });
   const harness = await createPreactHarness(t);
   await harness.replaceDashboardModule('js/dashboard.js', 'export let lastSnapshot = null; export function setLastSnapshot(v) { lastSnapshot=v; } export function webTerminalDefault() { return false; }');
   await harness.replaceDashboardModule('js/agent-spawn-controller.js', 'export const opened = []; export function openAgentSpawnModal(options) { opened.push(options); } export function openRemoteAgentSpawn() {} export function refreshAgentSpawnSandboxPolicy() {} export function registerAgentSpawnController() {}');
@@ -25,11 +28,9 @@ async function setup(t, { home = false } = {}) {
   const state = createChatState({ api, home, live: { isOpen: () => true, start() {}, stop() {} }, timers: { setTimeout: () => 1, clearTimeout() {} } });
   const snapshot = { chat: { waiting: 0 }, groups: ['shop', 'data', 'other'].map((name) => ({ name, members: [] })), agents: [], profiles: [{ name: 'reviewer', harness: 'claude' }], harnesses: [{ name: 'claude' }] };
   const dashboard = { snapshot: signal(snapshot), activeTab: signal('chat') };
-  const cleanups = [];
   const doc = harness.document;
   await harness.act(() => mountChatTab({ host: doc.querySelector('#chat'), badgeHost: doc.querySelector('#badge'), state, actions: {}, dashboard, doc, Tab: () => null, width: null,
     presence: { here: () => true, stop() {} }, registerCleanup: (run) => cleanups.push(run) }));
-  t.after(() => { for (const run of cleanups) run(); });
   const settle = () => harness.act(async () => { for (let i = 0; i < 60; i += 1) await Promise.resolve(); });
   await settle();
   const go = async (...args) => { await harness.act(() => state.show(...args)); await settle(); };
