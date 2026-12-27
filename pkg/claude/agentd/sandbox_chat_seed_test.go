@@ -125,7 +125,7 @@ func seedSandboxChat(s *sandboxSeeder) {
 	}
 	form := post("checkout-ui", main, "One address form or two steps? Both are built, and I have to pick one before the release.", map[string]any{"ask": "operator"})
 	post("lead", "", "One form is faster for returning customers. Two steps make fewer mistakes on a phone. I would take one form.", in(form))
-	post("checkout-ui", "", "Which one do you want: **one form** or **two steps**?", map[string]any{"thread": form, "ask": "operator"})
+	post("checkout-ui", "", "@operator which one do you want: **one form** or **two steps**?", map[string]any{"thread": form, "ask": "operator"})
 	post("payments-fix", bug, "The fix is reviewed. When does it go out?", map[string]any{"ask": "operator", "recommend": 2, "options": []map[string]any{
 		{"label": "Now", "description": "On its own, today."}, {"label": "With 2.4", "description": "On Thursday, tested together."}}})
 	// A file that lies on this machine, with the proof that the command would send.
