@@ -928,14 +928,22 @@ func withApprovalFacts(r *http.Request, facts approvalFactsFunc) *http.Request {
 // not be read whole, since a handler must never get a short body as if complete.
 func approvalPreviewFacts(r *http.Request, slot *approvalTicket, bodyPreview, bodyLabel string) (string, string, error) {
 	facts, _ := r.Context().Value(approvalFactsKey{}).(approvalFactsFunc)
-	rights, group := rightsBodyFor(r.Method, r.URL.Path)
+	rights := rightsRouteOf(r)
 	if facts == nil && rights == nil {
 		return bodyPreview, bodyLabel, nil
 	}
 	var body []byte
 	if r.Body != nil {
 		var err error
-		body, err = approvals.readBody(slot, r.Body)
+		from := io.Reader(r.Body)
+		if facts == nil {
+			// It is read closely below: no more than a request that gives rights needs.
+			from = io.LimitReader(r.Body, maxApprovalRestoreBody+1)
+		}
+		body, err = approvals.readBody(slot, from)
+		if err == nil && facts == nil && len(body) > maxApprovalRestoreBody {
+			err = errApprovalBodyTooLarge
+		}
 		if err != nil {
 			return "", "", err
 		}
@@ -946,13 +954,15 @@ func approvalPreviewFacts(r *http.Request, slot *approvalTicket, bodyPreview, bo
 		stated = facts(body)
 	} else {
 		var err error
-		if stated, err = rightsFacts(r, rights, group, body); err != nil {
+		if stated, err = rights.facts(body); err != nil {
 			return "", "", err
 		}
 	}
 	if stated == "" {
 		return bodyPreview, bodyLabel, nil
 	}
+	// The first "Request:" is where the facts end, for whoever shows them alone.
+	stated = strings.ReplaceAll(stated, "\n\nRequest:\n", "\n\n Request:\n")
 	return stated + "\n\nRequest:\n" + bodyPreview, factsLabel, nil
 }
 

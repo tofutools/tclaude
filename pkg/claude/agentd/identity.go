@@ -1578,6 +1578,10 @@ func requirePermissionEx(w http.ResponseWriter, r *http.Request, perm string, ac
 			// bytes after approval; sensitive routes provide redacted previews.
 			bodyPreview := snapshotApprovalRequestBody(r, perm)
 			targetGroup, targetConvID, targetConvTitle := extractApprovalTargets(r, bodyPreview)
+			if g := actionContextOf(actx).Group; g != "" && targetGroup != "" {
+				// The group that this gate is about, which a move has two of.
+				targetGroup = g
+			}
 			// For a clipboard write, show the human the exact text about to
 			// be copied under a clear label — the JSON envelope would render
 			// newlines as literal \n and read poorly for a snippet. The raw
@@ -1666,7 +1670,8 @@ func extractApprovalTargets(r *http.Request, bodyPreview string) (group, targetC
 	}
 	// POST /v1/groups/{name}/members carries the target conv in the JSON
 	// body's "conv" field. Parse the snapshot we already buffered.
-	if targetConvID == "" && r.Method == http.MethodPost && bodyPreview != "" {
+	takesConv := group != "" && (strings.HasSuffix(r.URL.Path, "/members") || strings.HasSuffix(r.URL.Path, "/owners"))
+	if targetConvID == "" && takesConv && r.Method == http.MethodPost && bodyPreview != "" {
 		var body struct {
 			Conv string `json:"conv"`
 		}
