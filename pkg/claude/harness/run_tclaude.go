@@ -8,12 +8,30 @@ import (
 // Which agents can run `tclaude agent …`. One that cannot must be given what it needs directly:
 // a pointer to its task, its mail or a file is of no use to it.
 
+// Runs says whether an agent can run tclaude.
+type Runs int
+
+const (
+	RunsNot Runs = iota
+	// RunsIfAllowed: only if the operator's own settings allow it, which tclaude does not know.
+	RunsIfAllowed
+	RunsYes
+)
+
 // RunsTclaude reports whether an agent that is launched under these modes can run tclaude.
-func (h *Harness) RunsTclaude(sandboxMode, approval, tools string) bool {
-	return h != nil &&
-		(h.Sandbox == nil || h.Sandbox.RunsTclaude(sandboxMode)) &&
-		(h.Approval == nil || h.Approval.RunsTclaude(approval)) &&
-		(h.ToolGovernance == nil || h.ToolGovernance.RunsTclaude(tools))
+func (h *Harness) RunsTclaude(sandboxMode, approval, tools string) Runs {
+	if h == nil ||
+		h.Sandbox != nil && !h.Sandbox.RunsTclaude(sandboxMode) ||
+		h.Approval != nil && !h.Approval.RunsTclaude(approval) ||
+		h.ToolGovernance != nil && !h.ToolGovernance.RunsTclaude(tools) {
+		return RunsNot
+	}
+	// dontAsk refuses what is not allowed beforehand, but in Claude Code's own sandbox commands
+	// need no permission.
+	if h.Name == DefaultName && strings.TrimSpace(approval) == claudePermDontAsk && strings.TrimSpace(sandboxMode) != ClaudeSandboxOn {
+		return RunsIfAllowed
+	}
+	return RunsYes
 }
 
 // oneOf also takes a blank mode, which leaves it to the harness's own settings.

@@ -698,7 +698,9 @@ tclaude agent groups set-task-channel mobile-ui ideas                           
   a channel that who sets it can read.
 - **Not for an agent that cannot run tclaude**: a Codex agent in the raw `workspace-write` or
   `read-only` sandbox, an OpenCode agent whose tools are denied, a Gemini agent in `plan`, a pi
-  agent in `read-only`. It gets its task directly, as with the chat off.
+  agent in `read-only`. It gets its task directly, as with the chat off. So does a Claude Code
+  agent in `dontAsk` without its own sandbox on, unless the request names a channel or a thread:
+  there your settings decide whether it can run tclaude.
 - **Who**: whoever can post there. For a private channel they must also be able to let somebody
   in, and the new agent is let in. What is not allowed is refused, and starts nobody.
 - **In a thread that is there** the agent is told to read all of it. A text given too becomes a
