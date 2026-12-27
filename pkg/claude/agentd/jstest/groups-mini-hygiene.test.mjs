@@ -5,11 +5,11 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { installFastClock, waitUntil } from './fast-clock.mjs';
+import { holdClock, pass, waitUntil } from './held-clock.mjs';
 import { createPreactHarness } from './preact-harness.mjs';
 import { followName, rekeyStep, stepSlug } from '../dashboard/js/process-step-ids.js';
 
-installFastClock(0.05);
+holdClock();
 
 function view(nodes, { name = 'Ship it' } = {}) {
   const ids = Object.keys(nodes);
@@ -73,7 +73,7 @@ async function mountEditor(t, { scribes = [], nodes = STEPS, ran = false, untouc
 }
 
 const waitFor = (harness, condition, message) =>
-  waitUntil(condition, message, () => harness.act(() => new Promise((resolve) => setTimeout(resolve, 20))));
+  waitUntil(condition, message, () => harness.act(() => pass(100)));
 
 async function rename(harness, root, id, name) {
   await harness.act(async () => { root.querySelector(`[data-process-node="${id}"]`).click(); });

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { assertAbsent } from './assertions.mjs';
 import { createPreactHarness } from './preact-harness.mjs';
 import { comboPick } from './combobox-helpers.mjs';
+import { holdClock, pass } from './held-clock.mjs';
 
 const SNAPSHOT = {
   groups: [{ name: 'team', members: [] }, { name: 'ops', members: [] }],
@@ -14,6 +15,7 @@ const SNAPSHOT = {
 };
 
 async function mountManagement(t, actions, descriptor) {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const [{ createManagementState }, { mountManagementIsland }, { dashboardState }] = await Promise.all([
     harness.importDashboardModule('js/management-state.js'),
@@ -30,7 +32,7 @@ async function mountManagement(t, actions, descriptor) {
     confirm: async () => true, confirmDiscard: async () => true, openProfilePermissions() {},
     registerCleanup: (fn) => cleanups.push(fn),
   }));
-  const settle = () => harness.act(() => new Promise((resolve) => setTimeout(resolve, 400)));
+  const settle = () => harness.act(() => pass(400));
   const choose = async (select, value) => {
     if (select.classList.contains('choice-combobox')) return comboPick(harness, select, value);
     [...select.options].forEach((option) => option.removeAttribute('selected'));

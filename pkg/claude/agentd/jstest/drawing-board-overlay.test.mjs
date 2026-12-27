@@ -7,8 +7,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { assertAbsent } from './assertions.mjs';
 import { createPreactHarness } from './preact-harness.mjs';
+import { holdClock, pass, wait } from './held-clock.mjs';
 
-const wait = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 const COLLAB_ON = { agents: [], groups: [] };
 const DRAWING_BOARDS = [{ id: 'plan', title: 'Release plan' }, { id: 'map', title: 'Team map' }];
 
@@ -822,7 +822,8 @@ scenario('a tab dropped inside a group joins it, and a pill carries its group to
   assert.equal(joined.groups.length, 1);
 });
 
-scenario('a window dragged by its pill leaves the group as it was, and a pill that stays put still collapses', async ({ harness, overlayHost, overlayState, windows }) => {
+scenario('a window dragged by its pill leaves the group as it was, and a pill that stays put still collapses', async ({ harness, overlayHost, overlayState, windows, t }) => {
+  holdClock(t);
   await twoInOne(harness, overlayState, windows);
   await harness.act(async () => { const group = windows.startOverlayGroup('drawing_board:plan'); windows.groupOverlayTab('drawing_board:map', group); await wait(); await wait(); });
   const pill = overlayHost.querySelector('.mux-group-pill');
@@ -832,21 +833,22 @@ scenario('a window dragged by its pill leaves the group as it was, and a pill th
   await drag.move(220, 15);
   await drag.up(220, 15);
   await clickAt(220);
-  await harness.act(() => new Promise((resolve) => { setTimeout(resolve, 260); }));
+  await harness.act(() => pass(260));
   assert.equal(windows.overlayWindows.value[0].groups[0].collapsed, false);
   await drag.down(220, 15);
   await drag.up(220, 15);
   await clickAt(220);
-  await harness.act(() => new Promise((resolve) => { setTimeout(resolve, 260); }));
+  await harness.act(() => pass(260));
   assert.equal(windows.overlayWindows.value[0].groups[0].collapsed, true);
 });
 
-scenario('a finger held on a tab opens its menu and drags nothing, and a finger that moves does not', async ({ harness, overlayHost, overlayState, windows }) => {
+scenario('a finger held on a tab opens its menu and drags nothing, and a finger that moves does not', async ({ harness, overlayHost, overlayState, windows, t }) => {
+  holdClock(t);
   await twoInOne(harness, overlayState, windows);
   layOut(harness, overlayHost);
   const hold = pointer(harness, tabButton(overlayHost, 'Team map'), harness.window, 'touch');
   await hold.down(150, 15);
-  await harness.act(() => new Promise((resolve) => { setTimeout(resolve, 560); }));
+  await harness.act(() => pass(560));
   assert.ok(menuItems(harness).includes('Minimize tab'));
   await hold.move(150, 300);
   await hold.up(150, 300);
@@ -856,7 +858,7 @@ scenario('a finger held on a tab opens its menu and drags nothing, and a finger 
   const slide = pointer(harness, tabButton(overlayHost, 'Team map'), harness.window, 'touch');
   await slide.down(150, 15);
   await slide.move(150, 60);
-  await harness.act(() => new Promise((resolve) => { setTimeout(resolve, 560); }));
+  await harness.act(() => pass(560));
   assert.deepEqual(menuItems(harness), []);
   await slide.up(150, 300);
   assert.deepEqual(tabsByWindow(overlayHost), [['Release plan'], ['Team map']]);
@@ -1071,7 +1073,8 @@ scenario('an overlay tab dropped on the Collab strip lands beside the tab under 
   assert.ok(!host.querySelector('.overlay-landing'), 'the marker goes');
 });
 
-scenario('resting an overlay tab on the nav\'s Collab entry switches there, and a drop lands it at the end', async ({ harness, host, overlayHost, overlayState, windows, island }) => {
+scenario('resting an overlay tab on the nav\'s Collab entry switches there, and a drop lands it at the end', async ({ harness, host, overlayHost, overlayState, windows, island, t }) => {
+  holdClock(t);
   await twoInOne(harness, overlayState, windows);
   await harness.act(async () => { await overlayState.openDrawingBoardPane('third', 'Third'); await wait(); await wait(); });
   await harness.act(async () => { harness.fireEvent(harness.document.querySelector('nav [data-tab="groups"]'), 'click'); await wait(); });

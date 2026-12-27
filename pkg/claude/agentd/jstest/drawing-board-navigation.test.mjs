@@ -5,6 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPreactHarness } from './preact-harness.mjs';
+import { holdClock, pass } from './held-clock.mjs';
 
 const wait = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 
@@ -270,6 +271,7 @@ test('the map zooms about the pointer, within its limits, and follows the view',
 });
 
 test('pressing and dragging the map moves the main view, and it updates live', async (t) => {
+  holdClock(t);
   const { harness, mount } = await setup(t);
   const state = { version: 1, elements: [{ ...rect(0, 0, 400, 200), id: 'a' }] };
   const root = await mount(drawingBoardFetch(state));
@@ -300,7 +302,7 @@ test('pressing and dragging the map moves the main view, and it updates live', a
   const before = marker.style.width;
   state.elements = [{ ...rect(9000, 4000, 100, 100), id: 'far', version: 1, versionNonce: 1 }];
   state.version = 2;
-  await harness.act(() => wait(1100));
+  await harness.act(() => pass(1100));
   assert.ok(Number.parseFloat(marker.style.width) < Number.parseFloat(before), 'the map takes in an element an agent added');
 });
 
@@ -386,6 +388,7 @@ test('wheelIsMouse tells a mouse wheel from a touchpad', async (t) => {
 });
 
 test('on the canvas a mouse wheel zooms at the pointer and a touchpad pans', async (t) => {
+  holdClock(t);
   const { harness, mount } = await setup(t);
   const root = await mount(drawingBoardFetch({ version: 1, elements: [{ ...rect(0, 0, 100, 100), id: 'a' }] }));
   const svg = root.querySelector('svg.drawing-board-canvas');
@@ -395,7 +398,7 @@ test('on the canvas a mouse wheel zooms at the pointer and a touchpad pans', asy
   await fire(harness, svg, 'wheel', { deltaX: 0, deltaY: 4, wheelDeltaY: -12, clientX: 500, clientY: 300 });
   assert.notEqual(view(), start);
   assert.match(view(), /^scale\(1\)/, 'a touchpad pans');
-  await new Promise((r) => setTimeout(r, 200));
+  await pass(200);
   const panned = view();
   await fire(harness, svg, 'wheel', { deltaX: 0, deltaY: -Math.log(2) / 0.002, wheelDeltaY: 360, clientX: 500, clientY: 300 });
   assert.match(view(), /^scale\(2\)/, 'a mouse notch zooms');

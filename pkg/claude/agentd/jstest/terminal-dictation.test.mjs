@@ -1,15 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPreactHarness } from './preact-harness.mjs';
-import { installFastClock, waitUntil } from './fast-clock.mjs';
+import { holdClock, wait, waitUntil } from './held-clock.mjs';
 
-// The silence countdown, the recognizer reopen and the idle stop run on
-// second-scale timers; run them, and this file's waits, on a 5x clock (see
-// fast-clock.mjs). On that clock real render time counts 5x, so a check that a
-// countdown has or has not fired needs a margin of several hundred clock ms.
-// The two checks that sat within 250 ms flaked under parallel load and were
-// widened; give a new one the same room.
-installFastClock(0.2);
+// The silence countdown, the recognizer reopen and the idle stop run on second-scale timers.
+holdClock();
 
 function fakeRecognition() {
   const made = [];
@@ -267,7 +262,6 @@ test('a drawing in progress survives the terminal dropping', async (t) => {
   assert.ok(s.$('.annotate-send'), 'the overlay and its controls stay');
 });
 
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 test('silence sends after a countdown that shows, and never when off', async (t) => {
   const s = await setup(t, { silence: 1 });
@@ -574,10 +568,6 @@ test('hiding the tab ends it', async (t) => {
 });
 
 test('long silence ends it', async (t) => {
-  // A 2 s countdown leaves the still-running check over 1.5 s of clock (300
-  // ms of real time) of room, and the end is awaited rather than slept for:
-  // a 0.4 s countdown checked 140 ms before and 160 ms after it fired, which
-  // load on the fast clock overran in both directions.
   const s = await continuous(t, { voice: { continuous_idle_seconds: 2 } });
   await s.mic();
   await says(s, 'one send now');

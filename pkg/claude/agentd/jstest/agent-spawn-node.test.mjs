@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPreactHarness } from './preact-harness.mjs';
 import { comboKeys } from './combobox-helpers.mjs';
+import { holdClock, pass } from './held-clock.mjs';
 
 const NODE = 'inst_forge0001';
 const harnesses = [{
@@ -52,6 +53,7 @@ test("a node's spawn actions send every request to that node and keep this machi
 });
 
 test("the spawn dialog on another node is the local dialog over that node's snapshot", async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const [{ AgentSpawnApp }, { createAgentSpawnState }] = await Promise.all([
     harness.importDashboardModule('js/agent-spawn-island.js'),
@@ -77,7 +79,7 @@ test("the spawn dialog on another node is the local dialog over that node's snap
   const mounted = await harness.mount(harness.html`<${AgentSpawnApp} state=${state} actions=${actions} confirmDiscard=${async () => true} notify=${() => {}} />`, host);
   state.open({ groupName: 'build', target: { node: NODE, nodeId: NODE, name: 'forge', snapshot: { groups: [{ name: 'build' }], harnesses } } });
   await flush(harness);
-  await harness.act(() => new Promise((r) => setTimeout(r, 300)));
+  await harness.act(() => pass(300));
   await flush(harness);
   const q = (sel) => host.querySelector(sel);
   assert.match(q('#agent-spawn-title').textContent, /on forge/);

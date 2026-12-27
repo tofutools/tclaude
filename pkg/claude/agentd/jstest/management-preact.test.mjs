@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { comboKeys, comboPick } from './combobox-helpers.mjs';
 import { assertAbsent, assertDifferentNode, assertSameNode } from './assertions.mjs';
 import { createPreactHarness } from './preact-harness.mjs';
+import { holdClock, pass, waitUntil } from './held-clock.mjs';
 
 const catalog = [{ name: 'claude', display_name: 'Claude Code', models: ['sonnet'], effort_levels: ['low', 'high'], can_sandbox: true, can_builtin_os_sandbox: true, sandbox_modes: ['inherit', 'on'], default_sandbox: 'inherit', can_approval: true, approval_modes: ['inherit', 'plan'], default_approval: 'inherit', approval_mode_help: { inherit: 'keep settings', plan: 'plan only' }, can_tools: false, tools_modes: [], default_tools: '', tools_mode_help: {}, can_auto_review: false, can_ask_timeout: true, ask_timeout_modes: ['inherit', '60s'], default_ask_timeout: 'inherit', can_remote_control: true, can_auto_memory: true, can_ssh_workaround: true, can_dir_trust: true, dir_trust_store: '~/.claude.json' }, { name: 'codex', display_name: 'Codex CLI', models: [], can_sandbox: true, can_builtin_os_sandbox: true, sandbox_modes: ['workspace-write'], default_sandbox: 'workspace-write', can_approval: true, approval_modes: ['never', 'untrusted', 'on-failure', 'on-request'], default_approval: 'never', approval_mode_help: { never: 'never prompt', untrusted: 'ask for untrusted', 'on-failure': 'deprecated retry', 'on-request': 'ask when requested' }, can_tools: false, tools_modes: [], default_tools: '', tools_mode_help: {}, can_auto_review: true, can_remote_control: false, can_auto_memory: false, can_ssh_workaround: true, can_fast_mode: true, can_dir_trust: true, dir_trust_store: '~/.codex/config.toml' }, { name: 'opencode', display_name: 'OpenCode', models: [], effort_levels: [], can_sandbox: true, can_builtin_os_sandbox: false, sandbox_modes: ['access-control', 'tclaude-layer', 'off'], default_sandbox: 'access-control', sandbox_mode_help: { 'access-control': 'soft rules', 'tclaude-layer': 'OS containment', off: '⚠ No tclaude OS containment' }, can_approval: true, approval_modes: ['deny', 'ask', 'allow-tools'], default_approval: 'deny', profile_recommended_approval: 'allow-tools', approval_mode_help: { deny: 'deny edits', ask: 'ask for edits', 'allow-tools': 'allow scoped edits' }, profile_recommended_sandbox_implementation: 'tclaude-layer', can_tools: true, tools_modes: ['allow', 'ask', 'deny'], default_tools: 'allow', tools_mode_help: { allow: 'allow tools', ask: 'ask for tools', deny: 'deny tools' }, can_auto_review: false, can_remote_control: false, can_auto_memory: false, can_ssh_workaround: true, can_dir_trust: false, dir_trust_store: '' }];
 
@@ -544,6 +545,7 @@ test('role editor carries no launch controls or autonomy warning', async (t) => 
 // An actions object without the probe method (older callers, or a harness that
 // never wires it) must simply render no warning rather than throw.
 test('profile editor tolerates an actions object without the autonomy probe', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const [{ createManagementState }, { mountManagementIsland }] = await Promise.all([
     harness.importDashboardModule('js/management-state.js'), harness.importDashboardModule('js/management-island.js'),
@@ -555,7 +557,7 @@ test('profile editor tolerates an actions object without the autonomy probe', as
   harness.document.body.appendChild(host);
   mountManagementIsland({ host, state, actions: { async saveProfile() {} }, confirmDiscard: async () => true, openProfilePermissions() {}, registerCleanup(fn) { cleanups.push(fn); } });
   await harness.act(() => Promise.resolve());
-  await harness.act(async () => { await new Promise((resolve) => setTimeout(resolve, 260)); });
+  for (let i = 0; i < 3; i += 1) await harness.act(() => pass(260));
   assertAbsent(host.querySelector('#profile-editor-autonomy-warning'), 'no probe method → no warning, no crash');
   cleanups.reverse().forEach((fn) => fn());
 });
@@ -905,6 +907,7 @@ test('sandbox clone suggestions stay within the UTF-8 server limit across collis
 });
 
 test('the sandbox scribe opens in its chat window, and its draft reopens clones in explicit create mode', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   await harness.replaceDashboardModule('js/refresh.js', 'export function toast() {}');
   const [{ registerManagementController }, { summonSandboxScribe }, { createManagementState }, { mountManagementIsland }, { registerCompanionController }] = await Promise.all([
@@ -959,10 +962,10 @@ test('the sandbox scribe opens in its chat window, and its draft reopens clones 
   // Once that review's editor is gone, the next scribe's draft opens too,
   // rather than waiting in the queue for good.
   await summonSandboxScribe({ name: 'restricted-copy', filesystem: [] }, '', null, { editExisting: false, cloneSourceName: 'restricted' }, { confirm: async () => true });
-  for (let i = 0; i < 20 && deliveries < 2; i++) await harness.act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+  for (let i = 0; i < 20 && deliveries < 2; i++) await harness.act(() => pass(100));
   assert.equal(deliveries, 2, 'the review queue is released when the editor closes');
   // Its own watch ends on the next tick, with no editor and nothing waiting.
-  await harness.act(() => new Promise((resolve) => setTimeout(resolve, 700)));
+  await harness.act(() => pass(700));
   assert.equal(opened.options.targetName, '');
   assert.equal(opened.options.editExisting, false, 'the returned named draft remains a create');
   assert.equal(opened.options.cloneSourceName, 'restricted', 'the returned editor remains labeled as a clone');
@@ -2587,6 +2590,7 @@ test('effective-policy target alerts open their collapsed section without a comp
 });
 
 test('blank new sandbox drafts do not request an enforcement prediction', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const [{ createManagementState }, { mountManagementIsland }] = await Promise.all([
     harness.importDashboardModule('js/management-state.js'), harness.importDashboardModule('js/management-island.js'),
@@ -2597,10 +2601,8 @@ test('blank new sandbox drafts do not request an enforcement prediction', async 
   const { host, unmount } = mountSandboxEditor(harness, mountManagementIsland, state, {
     async predictSandbox() { predictionCalls++; throw new Error('blank drafts must not reach prediction'); },
   });
-  // Deliberately a fixed wait: this asserts that NOTHING happened inside the
-  // debounce window, which no rendered condition can stand in for. A slow
-  // runner only makes the negative more certain.
-  await harness.act(() => new Promise((resolve) => setTimeout(resolve, 400)));
+  // In steps, as a render that starts the debounce comes only when act ends.
+  for (let i = 0; i < 4; i += 1) await harness.act(() => pass(200));
   assert.equal(predictionCalls, 0);
   assertAbsent(host.querySelector('.sbx-capability-error'));
   unmount();
@@ -2733,6 +2735,7 @@ test('sandbox network selector retains empty domain and CIDR kinds through save 
 });
 
 test('new deny drafts apply default pack references once and pack rows stay read-only', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const [{ createManagementState }, { mountManagementIsland }] = await Promise.all([
     harness.importDashboardModule('js/management-state.js'), harness.importDashboardModule('js/management-island.js'),
@@ -2771,7 +2774,7 @@ test('new deny drafts apply default pack references once and pack rows stay read
   newState.openDialog({ kind: 'sandbox-editor', seed: null, options: {} });
   const newDraft = mountSandboxEditor(harness, mountManagementIsland, newState, {
     async loadCommonRuleCatalog() {
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      await pass(100);
       return COMMON_RULES;
     },
   });
@@ -2875,6 +2878,7 @@ test('new deny drafts apply default pack references once and pack rows stay read
 });
 
 test('network packs and manual destinations author deny mode without inline verdicts', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const [{ createManagementState }, { mountManagementIsland }] = await Promise.all([
     harness.importDashboardModule('js/management-state.js'), harness.importDashboardModule('js/management-island.js'),
@@ -2913,7 +2917,7 @@ test('network packs and manual destinations author deny mode without inline verd
     },
     async saveSandbox(value) { saved = value; },
   });
-  await harness.act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  await harness.act(() => pass(50));
   await waitForCondition(harness,
     () => [...mounted.host.querySelectorAll('.sbx-network-pack')].some((row) => /Local access/.test(row.textContent)),
     'the network packs should render');
@@ -3532,6 +3536,7 @@ test('a profile carrying retired baseline fields loads with no baseline UI at al
 // The catalog is a convenience, not a dependency: a feed that fails must never
 // block editing the table by hand.
 test('a failing common-rule feed blocks hidden pack authority but leaves manual filesystem editing usable', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const [{ createManagementState }, { mountManagementIsland }] = await Promise.all([
     harness.importDashboardModule('js/management-state.js'), harness.importDashboardModule('js/management-island.js'),
@@ -3576,7 +3581,7 @@ test('a failing common-rule feed blocks hidden pack authority but leaves manual 
   assert.equal(host.querySelectorAll('.sbx-section .sbx-path').length, 1, 'rows can still be added by hand');
   // Retry recovers the menu without a reopen.
   feedOffline = false;
-  await harness.act(() => { feedError.querySelector('button').click(); return new Promise((resolve) => setTimeout(resolve, 50)); });
+  await harness.act(() => { feedError.querySelector('button').click(); return pass(50); });
   assertAbsent(host.querySelector('#sandbox-profile-editor-common-rule-feed-error'));
   assert.equal(host.querySelectorAll('.sbx-common-rule-entry').length, COMMON_RULES.categories.length);
   assert.equal(host.querySelector('.sbx-common-rule-summary').textContent.includes('unavailable'), false);
@@ -3587,6 +3592,7 @@ test('a failing common-rule feed blocks hidden pack authority but leaves manual 
 });
 
 test('a failing common-rule feed also blocks hidden deny-pack intent under Allow all', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const [{ createManagementState }, { mountManagementIsland }] = await Promise.all([
     harness.importDashboardModule('js/management-state.js'), harness.importDashboardModule('js/management-island.js'),
@@ -3623,7 +3629,7 @@ test('a failing common-rule feed also blocks hidden deny-pack intent under Allow
   const feedError = host.querySelector('#sandbox-profile-editor-common-rule-feed-error');
   await harness.act(() => {
     feedError.querySelector('button').click();
-    return new Promise((resolve) => setTimeout(resolve, 50));
+    return pass(50);
   });
   assertAbsent(host.querySelector('.sbx-network-pack-visibility-error'));
   const localPack = [...host.querySelectorAll('.sbx-network-pack')]
@@ -3638,6 +3644,7 @@ test('a failing common-rule feed also blocks hidden deny-pack intent under Allow
 // second attempt can supersede a hung one, and a synchronous throw is a failure
 // like any other rather than a stuck "retrying…".
 test('a hung or synchronously throwing common-rule feed can still be retried', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const [{ createManagementState }, { mountManagementIsland }] = await Promise.all([
     harness.importDashboardModule('js/management-state.js'), harness.importDashboardModule('js/management-island.js'),
@@ -3660,11 +3667,11 @@ test('a hung or synchronously throwing common-rule feed can still be retried', a
   assert.notEqual(feedError().querySelector('button').disabled, true);
 
   mode = 'hang';
-  await harness.act(() => { feedError().querySelector('button').click(); return new Promise((resolve) => setTimeout(resolve, 50)); });
+  await harness.act(() => { feedError().querySelector('button').click(); return pass(50); });
   assert.notEqual(feedError().querySelector('button').disabled, true, 'a hung load never disables its own way out');
 
   mode = 'ok';
-  await harness.act(() => { feedError().querySelector('button').click(); return new Promise((resolve) => setTimeout(resolve, 50)); });
+  await harness.act(() => { feedError().querySelector('button').click(); return pass(50); });
   assertAbsent(feedError());
   assert.equal(host.querySelectorAll('.sbx-common-rule-entry').length, COMMON_RULES.categories.length);
   unmount();
@@ -3674,6 +3681,7 @@ test('a hung or synchronously throwing common-rule feed can still be retried', a
 // landing after one of those must not replace the reason the save was refused
 // with an explanation of an optional convenience.
 test('a late common-rule feed rejection does not overwrite a refused save', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const [{ createManagementState }, { mountManagementIsland }] = await Promise.all([
     harness.importDashboardModule('js/management-state.js'), harness.importDashboardModule('js/management-island.js'),
@@ -3707,7 +3715,7 @@ test('a late common-rule feed rejection does not overwrite a refused save', asyn
 
   // Only now does the feed give up.
   rejectFeed(new Error('feed offline'));
-  await harness.act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  await harness.act(() => pass(50));
   assert.match(host.querySelector('.cron-create-error').textContent, /JSON/i, 'the refusal reason survives the late rejection');
   assert.match(host.querySelector('#sandbox-profile-editor-common-rule-feed-error').textContent, /feed offline/);
   unmount();
@@ -4955,6 +4963,7 @@ test('sandbox raw-JSON pre-launch edits keep an explicit clear', async (t) => {
 // save. Structured mode reaches prediction and the scribe handoff without
 // passing through the raw projection, which is exactly where it leaked.
 test('sandbox tmpfs rows are wire-projected on the prediction and scribe paths', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const [{ createManagementState }, { mountManagementIsland }] = await Promise.all([
     harness.importDashboardModule('js/management-state.js'),
@@ -4975,10 +4984,9 @@ test('sandbox tmpfs rows are wire-projected on the prediction and scribe paths',
     configureSandboxWithAgent(draft) { handoffs.push(structuredClone(draft)); },
   });
   await harness.act(() => Promise.resolve());
-  await harness.act(() => new Promise((resolve) => setTimeout(resolve, 500)));
-
-  const predicted = predictions.find((draft) => (draft.tmpfs || []).length);
-  assert.ok(predicted, 'the prediction request carries the authored mounts');
+  const withMounts = () => predictions.find((draft) => (draft.tmpfs || []).length);
+  await waitUntil(withMounts, 'the prediction request carries the authored mounts', () => harness.act(() => pass(50)));
+  const predicted = withMounts();
   assert.deepEqual(predicted.tmpfs, [{ path: '/scratch', size: '512MiB' }]);
   assert.equal('_editor_id' in predicted.tmpfs[0], false,
     'editor row identities never reach the prediction endpoint');

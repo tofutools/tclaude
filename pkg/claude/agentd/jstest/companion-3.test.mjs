@@ -20,6 +20,7 @@ import {
   micCounting,
   CONTINUOUS_SNAPSHOT,
 } from './companion-helpers.mjs';
+import { holdClock, pass } from './held-clock.mjs';
 
 test('dictation fills the draft and sends when the operator ends with "send"', async (t) => {
   const prefs = memoryPrefs({ 'tclaude.dash.companion.tabs': JSON.stringify([A]) });
@@ -64,6 +65,7 @@ test('dictation fills the draft and sends when the operator ends with "send"', a
 });
 
 test('an agent cue draws marks on the operator view and names the ones it cannot find', async (t) => {
+  holdClock(t);
   const harness = await createPreactHarness(t);
   const { CompanionApp } = await harness.importDashboardModule('js/companion-island.js');
   const guide = await harness.importDashboardModule('js/companion-guide.js');
@@ -84,10 +86,10 @@ test('an agent cue draws marks on the operator view and names the ones it cannot
     snap.value = { groups: [], companion_cues: [{ id: 7, agent_name: 'steward', note: 'Rework never loops back', marks: [
       { kind: 'circle', target: 'Review' }, { kind: 'arrow', from: 'Rework', target: 'Review' }, { kind: 'underline', target: 'Nowhere' },
     ] }] };
-    await new Promise((r) => setTimeout(r, 50));
+    await pass(50);
   });
   // A mark that stays missing does not hold up the rest for the full timeout.
-  await harness.act(async () => { await new Promise((r) => setTimeout(r, 2000)); });
+  await harness.act(async () => { await pass(2000); });
   const paths = [...doc.querySelectorAll('.companion-guide-marks path')];
   assert.deepEqual(paths.map((p) => p.getAttribute('class')), ['mark-circle', 'mark-arrow']);
   assert.match(doc.querySelector('.companion-guide-note').textContent, /Couldn't find “Nowhere”/);
@@ -365,6 +367,7 @@ test('an unknown or missing look is the standard one, and the OS looks are opt-i
 });
 
 test('the standard look is − ⇄ × on the far right, and ⇄ opens the window in the Collab tab', async (t) => {
+  holdClock(t);
   const opened = [];
   const store = memoryPrefs({ 'tclaude.dash.companion.tabs': JSON.stringify([A, B]), 'tclaude.dash.companion.active': A });
   const { view, harness, controller } = await setup(t, { prefs: store, snapshot: { ...snapshotWith(), window_controls: 'auto' }, openTerminalsPane: (...args) => opened.push(args) });
@@ -378,7 +381,7 @@ test('the standard look is − ⇄ × on the far right, and ⇄ opens the window
   assert.ok([...group.querySelectorAll('button')].every((button) => button.querySelector('svg path')), 'each glyph drawn in its box');
   assert.deepEqual(buttonNames(group), ['Minimize (Ctrl .)', 'Open in the Collab tab', 'Close alpha']);
   for (const button of group.querySelectorAll('button')) assert.ok(button.title, `${button.className} has a tooltip`);
-  await harness.act(async () => { group.querySelector('.overlay-wc-collab').click(); await new Promise((r) => setTimeout(r, 80)); });
+  await harness.act(async () => { group.querySelector('.overlay-wc-collab').click(); await pass(80); });
   assert.deepEqual(opened.map(([agent]) => agent), [A], 'the cog item\'s move');
   assert.ok(!view.container.querySelector('.companion-tab[data-tab-id="chat:' + A + '"]'), 'and it left the window');
 });
@@ -796,13 +799,14 @@ test('with no Steward running its phrase summons nothing', async (t) => {
 });
 
 test('the Steward phrase said on the Steward starts a clean draft', async (t) => {
+  holdClock(t);
   const prefs = memoryPrefs({ 'tclaude.dash.companion.tabs': JSON.stringify([A]) });
   const dictated = micCounting();
   const { view, harness, controller } = await setup(t, { prefs, snapshot: CONTINUOUS_SNAPSHOT(), dictationImpl: dictated.impl });
   await harness.act(() => controller().open(S));
   await harness.act(() => view.container.querySelector('.companion-mic').click());
   await harness.act(async () => { dictated.callbacks.onSend('first'); await new Promise((r) => setTimeout(r, 0)); });
-  await harness.act(() => new Promise((r) => setTimeout(r, 260)));
+  await harness.act(() => pass(260));
   await harness.act(() => dictated.callbacks.onText('hey stewie check the'));
   await harness.act(() => {
     dictated.callbacks.onText('', { interim: '', settled: '' });
@@ -812,13 +816,14 @@ test('the Steward phrase said on the Steward starts a clean draft', async (t) =>
 });
 
 test('the mic stays held through the switch out of a loop on another tab', async (t) => {
+  holdClock(t);
   const prefs = memoryPrefs({ 'tclaude.dash.companion.tabs': JSON.stringify([A]) });
   const dictated = micCounting();
   const { view, harness, controller } = await setup(t, { prefs, snapshot: CONTINUOUS_SNAPSHOT(), dictationImpl: dictated.impl });
   await harness.act(() => controller().open(A));
   await harness.act(() => view.container.querySelector('.companion-mic').click());
   await harness.act(async () => { dictated.callbacks.onSend('first'); await new Promise((r) => setTimeout(r, 0)); });
-  await harness.act(() => new Promise((r) => setTimeout(r, 260)));
+  await harness.act(() => pass(260));
   dictated.reservations.length = 0;
   await harness.act(async () => { dictated.callbacks.onSteward('take over'); await new Promise((r) => setTimeout(r, 0)); });
   assert.equal(dictated.reservations[0], true, 'the door holds it until the Steward has it');

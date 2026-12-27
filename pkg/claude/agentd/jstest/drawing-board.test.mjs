@@ -8,11 +8,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createPreactHarness } from './preact-harness.mjs';
 import { comboKeys, comboPick } from './combobox-helpers.mjs';
-import { installFastClock, waitUntil } from './fast-clock.mjs';
+import { holdClock, wait, waitUntil } from './held-clock.mjs';
 
-// The islands under test debounce and retry on second-scale timers; run
-// them, and this file's waits, on a 10x clock (see fast-clock.mjs).
-installFastClock();
+// The islands under test debounce and retry on second-scale timers.
+holdClock();
 
 const A = `agt_${'a'.repeat(32)}`;
 
@@ -20,7 +19,6 @@ function ok(body, status = 200) {
   return { ok: true, status, json: async () => body };
 }
 
-const wait = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 
 // The editor polls and takes keys only while its section is active.
 function drawingBoardsSection(harness, active = true) {
