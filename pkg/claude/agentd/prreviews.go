@@ -89,6 +89,14 @@ type prReviewSummary struct {
 	FetchedAt          string       `json:"fetched_at,omitempty"`
 }
 
+// counts is the summary without who reviewed it. nil stays nil.
+func (s *prReviewSummary) counts() *prReviewSummary {
+	if s == nil {
+		return nil
+	}
+	return &prReviewSummary{Decision: s.Decision, Approved: s.Approved, ChangesRequested: s.ChangesRequested, FetchedAt: s.FetchedAt}
+}
+
 // prReviewObservation is what one GitHub read learned about a PR's reviews.
 // Reviewers is meaningful only when ReviewersFetched is set; a decision-only
 // observation keeps the previously cached list.

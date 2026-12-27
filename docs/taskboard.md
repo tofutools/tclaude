@@ -310,6 +310,9 @@ tclaude agent groups set-taskboard-writers <group> [agent…] | --members | --sh
     from the same caches the agent rows read, so a board read sends no
     request to the forge. A pull request no agent shows has whatever the
     hover cards last read for it, and at least its number.
+    Its title and who reviewed it are read with the operator's login, so only
+    the operator gets them: agents, and linked nodes under grants, get the
+    number, address, state, CI and whether it is approved.
   - An awb, Linear or GitHub issue ref carries its issue's title and status
     (`tracker`) as its last lookup found them. A lookup happens on
     `--resolve-ref`, an import, and the dashboard's ref lookup. A board read

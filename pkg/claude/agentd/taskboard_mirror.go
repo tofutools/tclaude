@@ -390,7 +390,7 @@ func answerMirroredQuestion(w http.ResponseWriter, r *http.Request, g *db.AgentG
 		writeTaskboardError(w, err)
 		return
 	}
-	writeTaskboardTask(w, http.StatusOK, g, out)
+	writeTaskboardTask(w, r, http.StatusOK, g, out)
 }
 
 // syncMirroredHumanMessage brings the board's question of notify-human

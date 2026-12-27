@@ -167,5 +167,5 @@ func handleTaskboardBlockOn(w http.ResponseWriter, r *http.Request, t *db.GroupT
 		return
 	}
 	setAuditDetail(r, t.ID+" blocked on "+target.ID)
-	writeTaskboardTask(w, http.StatusOK, g, out)
+	writeTaskboardTask(w, r, http.StatusOK, g, out)
 }

@@ -3189,6 +3189,16 @@ func SeedPRCachesForTest(rawURL, state, title string, passed, total int, decisio
 	savePRReviewObservation(rawURL, prReviewObservation{Decision: decision}, now)
 }
 
+// SeedPRReviewerForTest stores that login approved the PR, on top of SeedPRCachesForTest.
+func SeedPRReviewerForTest(rawURL, login string) {
+	savePRReviewObservation(rawURL, prReviewObservation{Decision: "approved", ReviewersFetched: true, Reviewers: []prReviewer{{Login: login, State: "approved"}}}, time.Now())
+}
+
+// SaveTaskRefTrackerForTest keeps what a lookup of a GitHub ref found, at resolvedURL.
+func SaveTaskRefTrackerForTest(refURL, resolvedURL, title string) {
+	saveTaskRefTracker("github", refURL, resolvedURL, "", title, "open")
+}
+
 // SetAWBCLIStatusForTest swaps the `awb status --json` run that tells the
 // board the awb CLI's server (taskboard_reflinks.go), and forgets what the
 // last one said. Returns a restore function for t.Cleanup.
