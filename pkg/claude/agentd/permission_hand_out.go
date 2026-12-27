@@ -284,10 +284,24 @@ func mayHandOut(w http.ResponseWriter, r *http.Request, caller, perm, shown stri
 	if caller == "" || refusal == nil || shown == says && operatorApprovedRequest(r, caller) {
 		return true
 	}
+	return askToHandOut(w, r, caller, perm, &spawnFailure{http.StatusForbidden, "scope_not_attenuated", refusal.Error()}, says)
+}
+
+// askToHandOut asks the operator for what caller may not give by itself, when the request says
+// to, and answers with the refusal otherwise. The approval is for says: a retry of the same
+// request with its write proof is not asked again as long as it gives the same.
+func askToHandOut(w http.ResponseWriter, r *http.Request, caller, perm string, refusal *spawnFailure, says string) bool {
+	if refuseExternalStewardCeiling(w, peerFromContext(r.Context()), perm) {
+		return false
+	}
+	approval := caller + "\n" + says
+	if hasWriteProofApprovalContinuation(r, caller, perm, approval) {
+		return true
+	}
 	timeout := parseAskHumanHeader(r)
 	if timeout <= 0 || popupBaseURL == "" {
-		writeError(w, http.StatusForbidden, "scope_not_attenuated",
-			refusal.Error()+" (or call again with "+askHumanHint+" to ask the human for this one via popup)")
+		writeError(w, refusal.Status, refusal.Kind,
+			refusal.Msg+" (or call again with "+askHumanHint+" to ask the human for this one via popup)")
 		return false
 	}
 	slot, ok := admitApproval(w, caller)
@@ -296,15 +310,57 @@ func mayHandOut(w http.ResponseWriter, r *http.Request, caller, perm, shown stri
 	}
 	defer approvals.release(slot)
 	req := newAgentApprovalRequest(r, perm, caller, convDisplayTitle(caller), timeout)
-	req.bodyPreview, req.bodyLabel = says+"\n\nThe agent that asks does not have this itself: "+refusal.Error(), "What it gives"
+	req.bodyPreview, req.bodyLabel = says+"\n\nThe agent that asks may not give this by itself: "+refusal.Msg, "What it gives"
 	req.targetGroup, req.targetConvID, req.targetConvTitle = extractApprovalTargets(r, "")
 	if !requestHumanApproval(req, popupBaseURL) {
 		writeError(w, http.StatusForbidden, "permission",
 			fmt.Sprintf("human declined or timed out after %s on: %s", timeout, strings.TrimSpace(says)))
 		return false
 	}
+	markWriteProofHumanApproval(r, perm, approval)
 	markHumanApprovalContinuation(r, perm, caller)
 	return true
+}
+
+// sayBirth is what a new agent gets, as the operator is asked for it: a line for who, and one
+// for each right.
+func sayBirth(who string, owner bool, overrides map[string]db.PermissionOverride) string {
+	lines := []string{who}
+	if owner {
+		lines = append(lines, "  - owner of its group, for good")
+	}
+	var denied []string
+	for _, slug := range db.SortedOverrideSlugs(overrides) {
+		if overrides[slug].Effect != db.PermEffectGrant {
+			denied = append(denied, "  - denied: "+slug)
+			continue
+		}
+		lines = append(lines, sayGrants([]conferredGrant{{Slug: slug, Scope: overrides[slug].Scope}}))
+	}
+	return strings.Join(append(lines, denied...), "\n")
+}
+
+// sayDeploy is sayBirth for each agent of a template's roster, false when one's rights cannot be
+// told. One whose profile is gone is not spawned (checkTemplateDeployAttenuation).
+func sayDeploy(roster []db.GroupTemplateAgent, group string, reinforce bool) (string, bool) {
+	out := []string{"New agents in the group " + group}
+	for _, a := range roster {
+		roles, fail := resolveTemplateAgentRoles(a)
+		if fail != nil {
+			return "", false
+		}
+		owner, given, fail := resolveTemplateAgentAccess(a, roles)
+		if fail != nil {
+			continue
+		}
+		overrides := make(map[string]db.PermissionOverride, len(given))
+		for _, ov := range given {
+			overrides[ov.Slug] = ov.Override
+		}
+		// Agents added to a group that is there do not become its owners.
+		out = append(out, sayBirth(strconv.Quote(clipRunes(a.Name, 80)), owner && !reinforce, overrides))
+	}
+	return strings.Join(out, "\n"), true
 }
 
 // handOutSlugs are the permissions by which one gives others permissions.

@@ -495,6 +495,7 @@ func handleTemplateInstantiate(w http.ResponseWriter, r *http.Request) {
 	runInstantiation(w, instantiateSpec{
 		tmpl:              tmpl,
 		caller:            caller,
+		request:           r,
 		groupName:         body.GroupName,
 		assignment:        task,
 		contextHeader:     "Task",
@@ -610,11 +611,12 @@ func resolveTemplateWorktreeInputs(w http.ResponseWriter, rawSharedPath string, 
 type instantiateSpec struct {
 	tmpl              *db.GroupTemplate
 	caller            string
-	groupName         string // already validated + collision-checked
-	assignment        string // the task / mission free text
-	contextHeader     string // "Task" | "Mission"
-	cwd               string // already resolved
-	worktreePath      string // optional shared worktree path, already resolved
+	request           *http.Request // the caller's, to ask the operator with; nil asks nobody
+	groupName         string        // already validated + collision-checked
+	assignment        string        // the task / mission free text
+	contextHeader     string        // "Task" | "Mission"
+	cwd               string        // already resolved
+	worktreePath      string        // optional shared worktree path, already resolved
 	worktreeBranch    string
 	perAgentWorktrees *db.WavePerAgentWorktrees
 	proofToken        string
@@ -814,9 +816,17 @@ func runInstantiation(w http.ResponseWriter, spec instantiateSpec) {
 	// leave the widest tier of the composition unexamined. See
 	// permission_attenuation.go.
 	if err := checkTemplateDeployAttenuation(roster, spec.caller); err != nil {
-		cleanupDirWriteProofMarkers(spec.proofToken, spec.proofDirs)
-		writeError(w, http.StatusForbidden, "scope_not_attenuated", err.Error())
-		return
+		refusal := &spawnFailure{http.StatusForbidden, "scope_not_attenuated", err.Error()}
+		says, ok := sayDeploy(roster, spec.groupName, reinforce)
+		if !ok || spec.request == nil {
+			writeSpawnFailure(w, refusal)
+		} else {
+			ok = askToHandOut(w, spec.request, spec.caller, PermPermissionsGrant, refusal, says)
+		}
+		if !ok || spec.request == nil {
+			cleanupDirWriteProofMarkers(spec.proofToken, spec.proofDirs)
+			return
+		}
 	}
 
 	// Freeze the target policy once for the whole template run. A create-new

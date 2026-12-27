@@ -71,6 +71,7 @@ type spawnQueueCandidate struct {
 	cwd          string
 	attachments  []string
 	externalPeer bool
+	birthAsked   bool // the operator approved what the new agent gets
 }
 
 // queueSpawnIfFull queues the spawn when capacity is full (or others already
@@ -168,6 +169,8 @@ func spawnNotQueueable(r *http.Request, c spawnQueueCandidate) string {
 		return "spawns on behalf of a federation peer are not queued"
 	case c.sudoGrant != 0:
 		return "it was authorized by a sudo grant use"
+	case c.birthAsked:
+		return "what the new agent gets was approved once by a human, and that approval cannot wait in a queue"
 	case len(c.attachments) > 0:
 		return "it carries attachments"
 	}

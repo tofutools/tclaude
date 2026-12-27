@@ -410,7 +410,7 @@ func handleGroupSpawn(w http.ResponseWriter, r *http.Request, g *db.AgentGroup) 
 		writeSpawnFailure(w, fail)
 		return
 	}
-	if fail := req.resolveIdentity(r); fail != nil {
+	if fail := req.resolveIdentity(w, r); fail != nil {
 		writeSpawnFailure(w, fail)
 		return
 	}

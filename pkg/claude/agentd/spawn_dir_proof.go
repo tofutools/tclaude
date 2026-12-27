@@ -80,11 +80,12 @@ type dirWriteChallenge struct {
 	// token is the daemon-minted token this challenge is stored under. The
 	// proof filename is built from it rather than from the request's echo of
 	// it, so paths the daemon creates or removes never carry request data.
-	token        string
-	convID       string
-	dirs         []string // symlink-resolved, deduped, sorted
-	expires      time.Time
-	continuation *writeProofApprovalContinuation
+	token   string
+	convID  string
+	dirs    []string // symlink-resolved, deduped, sorted
+	expires time.Time
+	// approvals are what the operator approved for this request: one for each popup.
+	approvals []writeProofApprovalContinuation
 }
 
 // writeProofApprovalContinuation carries a one-shot human approval across the
@@ -119,7 +120,7 @@ var (
 // mintDirWriteChallenge registers a fresh single-use challenge for convID
 // over the (already resolved) dirs and returns its token. "" on the
 // crypto/rand failure path — callers turn that into a 500.
-func mintDirWriteChallenge(convID string, dirs []string, continuation *writeProofApprovalContinuation) string {
+func mintDirWriteChallenge(convID string, dirs []string, approvals []writeProofApprovalContinuation) string {
 	token := newDirWriteProofToken()
 	if token == "" {
 		return ""
@@ -148,11 +149,11 @@ func mintDirWriteChallenge(convID string, dirs []string, continuation *writeProo
 		delete(dirWriteChallenges, oldest)
 	}
 	dirWriteChallenges[token] = dirWriteChallenge{
-		token:        token,
-		convID:       convID,
-		dirs:         dirs,
-		expires:      now.Add(dirWriteProofTTL),
-		continuation: continuation,
+		token:     token,
+		convID:    convID,
+		dirs:      dirs,
+		expires:   now.Add(dirWriteProofTTL),
+		approvals: approvals,
 	}
 	return token
 }
@@ -179,7 +180,9 @@ func markWriteProofHumanApproval(r *http.Request, perm, authTarget string) {
 	if !ok {
 		return
 	}
-	*r = *r.WithContext(context.WithValue(r.Context(), writeProofApprovalContextKey{}, continuation))
+	given, _ := r.Context().Value(writeProofApprovalContextKey{}).([]writeProofApprovalContinuation)
+	given = append(slices.Clone(given), *continuation)
+	*r = *r.WithContext(context.WithValue(r.Context(), writeProofApprovalContextKey{}, given))
 }
 
 // markHumanApprovalContinuation records that this exact in-flight operation
@@ -222,10 +225,10 @@ func hasWriteProofApprovalContinuation(r *http.Request, convID, perm, authTarget
 	dirWriteChallengeMu.Lock()
 	defer dirWriteChallengeMu.Unlock()
 	challenge, ok := dirWriteChallenges[token]
-	if !ok || challenge.convID != convID || time.Now().After(challenge.expires) || challenge.continuation == nil {
+	if !ok || challenge.convID != convID || time.Now().After(challenge.expires) {
 		return false
 	}
-	return *challenge.continuation == *continuation
+	return slices.Contains(challenge.approvals, *continuation)
 }
 
 // writeProofContinuationForRequest canonicalises a JSON request after removing
@@ -749,8 +752,8 @@ func requireTemplateDirWriteProof(w http.ResponseWriter, r *http.Request, caller
 // so the retry must still name the same launch, but they are left out of the
 // list the caller is told to write into.
 func writeDirWriteProofChallenge(w http.ResponseWriter, r *http.Request, convID string, dirs, vouched []string) {
-	continuation, _ := r.Context().Value(writeProofApprovalContextKey{}).(*writeProofApprovalContinuation)
-	token := mintDirWriteChallenge(convID, dirs, continuation)
+	approvals, _ := r.Context().Value(writeProofApprovalContextKey{}).([]writeProofApprovalContinuation)
+	token := mintDirWriteChallenge(convID, dirs, approvals)
 	if token == "" {
 		writeError(w, http.StatusInternalServerError, "io", "dir write-proof: mint challenge token")
 		return

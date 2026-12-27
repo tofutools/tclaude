@@ -171,6 +171,7 @@ func handleTemplateDeploy(w http.ResponseWriter, r *http.Request) {
 	runInstantiation(w, instantiateSpec{
 		tmpl:              tmpl,
 		caller:            caller,
+		request:           r,
 		groupName:         groupName,
 		assignment:        mission,
 		contextHeader:     "Mission",
@@ -334,6 +335,7 @@ func handleTemplateReinforce(w http.ResponseWriter, r *http.Request) {
 	runInstantiation(w, instantiateSpec{
 		tmpl:              tmpl,
 		caller:            caller,
+		request:           r,
 		groupName:         g.Name,
 		assignment:        body.Task,
 		contextHeader:     "Task",

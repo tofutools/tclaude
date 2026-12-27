@@ -619,6 +619,7 @@ type templatesInstantiateParams struct {
 	TaskFile string `long:"task-file" optional:"true" help:"Read the task text from this file ('-' reads stdin). Sidesteps shell quoting; best for long, multi-line briefs. Mutually exclusive with --task."`
 	Cwd      string `long:"cwd" optional:"true" help:"Working directory the agents spawn in (~ expands). Must exist. Empty inherits the daemon's cwd."`
 	Descr    string `long:"descr" optional:"true" help:"One-line description for the new group. Defaults to 'Instantiated from template <name>'."`
+	AskHuman string `long:"ask-human" optional:"true" help:"When the team gets more than you may give yourself, or on permission denial, ask the human via popup with this timeout (e.g. 60s). Capped at 300s; timeout means deny."`
 }
 
 func templatesInstantiateCmd() *cobra.Command {
@@ -633,6 +634,7 @@ func templatesInstantiateCmd() *cobra.Command {
 			"working against a mission — it is the mission-framed twin of this verb.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		InitFuncCtx: func(ctx *boa.HookContext, p *templatesInstantiateParams, _ *cobra.Command) error {
+			boa.GetParamT(ctx, &p.AskHuman).SetAlternativesFunc(completeAskHumanDurations)
 			boa.GetParamT(ctx, &p.Name).SetAlternativesFunc(completeTemplateNames)
 			return nil
 		},
@@ -753,6 +755,11 @@ func runTemplatesInstantiate(p *templatesInstantiateParams, stdin io.Reader, std
 		fmt.Fprintln(stderr, "Error: a template name is required")
 		return rcInvalidArg
 	}
+	ask, err := ParseAskHuman(p.AskHuman)
+	if err != nil {
+		fmt.Fprintf(stderr, "Error: %v\n", err)
+		return rcInvalidArg
+	}
 	if strings.TrimSpace(p.Group) == "" {
 		fmt.Fprintln(stderr, "Error: --group is required (the name for the new group)")
 		return rcInvalidArg
@@ -784,7 +791,7 @@ func runTemplatesInstantiate(p *templatesInstantiateParams, stdin io.Reader, std
 		return withWriteProofToken(body, writeProofToken)
 	}
 	if err := DaemonRequestWithWriteProof(http.MethodPost, "/v1/templates/"+url.PathEscape(name)+"/instantiate",
-		instBody, &resp, DaemonOpts{Timeout: 5 * time.Minute}); err != nil {
+		instBody, &resp, DaemonOpts{Timeout: 5 * time.Minute, AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
@@ -835,6 +842,7 @@ type templatesReinforceParams struct {
 	Task     string `long:"task" optional:"true" help:"Per-run task for the new members — folded into their startup briefing under '## Task'. Use --task-file for long or multi-line text."`
 	TaskFile string `long:"task-file" optional:"true" help:"Read the task text from this file ('-' reads stdin). Mutually exclusive with --task."`
 	Cwd      string `long:"cwd" optional:"true" help:"Working directory the new members spawn in (~ expands). Must exist. Defaults to the group's own default cwd."`
+	AskHuman string `long:"ask-human" optional:"true" help:"When the team gets more than you may give yourself, or on permission denial, ask the human via popup with this timeout (e.g. 60s). Capped at 300s; timeout means deny."`
 }
 
 func templatesReinforceCmd() *cobra.Command {
@@ -850,6 +858,7 @@ func templatesReinforceCmd() *cobra.Command {
 			"before anything spawns. Seeded rhythms and the kick-off work pattern still fire, scoped to the new members.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		InitFuncCtx: func(ctx *boa.HookContext, p *templatesReinforceParams, _ *cobra.Command) error {
+			boa.GetParamT(ctx, &p.AskHuman).SetAlternativesFunc(completeAskHumanDurations)
 			boa.GetParamT(ctx, &p.Name).SetAlternativesFunc(completeTemplateNames)
 			boa.GetParamT(ctx, &p.Group).SetAlternativesFunc(completeGroupNames)
 			return nil
@@ -864,6 +873,11 @@ func runTemplatesReinforce(p *templatesReinforceParams, stdin io.Reader, stdout,
 	name := strings.TrimSpace(p.Name)
 	if name == "" {
 		fmt.Fprintln(stderr, "Error: a template name is required")
+		return rcInvalidArg
+	}
+	ask, err := ParseAskHuman(p.AskHuman)
+	if err != nil {
+		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return rcInvalidArg
 	}
 	if strings.TrimSpace(p.Group) == "" {
@@ -892,7 +906,7 @@ func runTemplatesReinforce(p *templatesReinforceParams, stdin io.Reader, stdout,
 		return withWriteProofToken(body, writeProofToken)
 	}
 	if err := DaemonRequestWithWriteProof(http.MethodPost, "/v1/templates/"+url.PathEscape(name)+"/reinforce",
-		reinforceBody, &resp, DaemonOpts{Timeout: 5 * time.Minute}); err != nil {
+		reinforceBody, &resp, DaemonOpts{Timeout: 5 * time.Minute, AskHuman: ask}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}
