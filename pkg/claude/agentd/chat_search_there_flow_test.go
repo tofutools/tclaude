@@ -117,8 +117,9 @@ func TestChatSearchThere_AFilter(t *testing.T) {
 	h := newChatTwoMachines(t)
 	const plans = "ch:web/plans@laptop"
 	h.onLaptop(func() {
-		first := h.mustPost("", "ch:web/plans", "which colour?")
-		require.Equal(t, http.StatusOK, h.call(chatBobThere, http.MethodPost, "/v1/chat/posts", map[string]any{"thread": first.ID, "body": "blue, I think"}).Code)
+		h.mustPost("", "ch:web/plans", "which colour?")
+		page, _ := h.page("", "/v1/chat/history?channel=ch:web/plans")
+		require.Equal(t, http.StatusOK, h.call(chatBobThere, http.MethodPost, "/v1/chat/posts", map[string]any{"thread": page.Posts[0]["id"], "body": "blue, I think"}).Code)
 		h.mustPost("", "ch:web/plans", "something else")
 	})
 	type answer struct {
