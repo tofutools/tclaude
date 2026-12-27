@@ -1809,7 +1809,14 @@ test('a channel is filtered by words and done threads, the link keeps it, and do
   await page.locator('.chat-thread-pane .chat-send').click();
   await page.locator('.chat-thread-pane .chat-done').click();
   await page.keyboard.press('Escape');
-  await row.getByRole('button', { name: 'Hide done' }).click();
+  const pick = async (entry) => {
+    await row.locator('[data-choice="chat-filter-done"]').click();
+    await row.getByRole('menuitemradio', { name: entry, exact: true }).click();
+  };
+  await pick('7 days');
+  await expect(row.locator('[data-choice="chat-filter-done"]')).toContainText('Done hidden after 7 days');
+  await expect(post('The green one is not.')).toHaveCount(1);
+  await pick('Hide done threads');
   await expect(post('The green one is not.')).toHaveCount(0);
   await button.click();
   await expect(row).toHaveCount(0);
@@ -1828,7 +1835,7 @@ test('a channel is filtered by words and done threads, the link keeps it, and do
   await expect(post('The violet button is ready.')).toHaveCount(1);
   await expect(post('The green one is not.')).toHaveCount(0);
   await button.click();
-  await row.getByRole('button', { name: 'Hide done' }).click();
+  await pick('Show done threads');
   await expect(post('The green one is not.')).toHaveCount(1);
 });
 

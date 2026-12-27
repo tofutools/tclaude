@@ -342,7 +342,7 @@ func chatPageThere(w http.ResponseWriter, r *http.Request, by chatCaller, there 
 		if !slices.Contains(chatPeerPageParams, name) {
 			message := proto.SafeName(name, false) + " does not work in a channel on another machine"
 			if slices.Contains(chatFilterParams, name) {
-				message = "a channel on another machine can't be filtered (--grep, --by, --open, --files, --for-me)"
+				message = "a channel on another machine can't be filtered (--grep, --by, --open, --done-since, --files, --for-me)"
 			}
 			if name == "unread" {
 				message = "what you have read on another machine is not kept: read on from the last number that you saw, with --after"

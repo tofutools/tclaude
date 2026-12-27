@@ -42,10 +42,10 @@ function namesIn(line, people, names) {
 }
 
 // ChatTextarea takes value and onInput(text), the people that can be named,
-// onSubmit() for Enter, unless enterSends is false, and id, for the ids of its list. boxRef receives
+// onSubmit() for Enter, unless enterSends is false, onSpawn() for Ctrl+Shift+Enter, if any, and id, for the ids of its list. boxRef receives
 // { focus(), focusEnd(), final(text), mention() }: the second has the cursor after the text, the
 // third is the text to send, and the last is for a button that starts a name.
-export function ChatTextarea({ id, value, onInput, people, onSubmit, label, placeholder = '', readOnly = false, boxRef = null, enterSends = true }) {
+export function ChatTextarea({ id, value, onInput, people, onSubmit, label, placeholder = '', readOnly = false, boxRef = null, enterSends = true, onSpawn = null }) {
   const input = useRef(null);
   const caret = useRef(null); // where to put it after a name was written
   const [query, setQuery] = useState(null);
@@ -189,6 +189,13 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
       event.preventDefault();
       made.current = null;
       write(smile.back, smile.from, smile.caret, smile.was);
+      return;
+    }
+    if (onSpawn && event.key === 'Enter' && (event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey) {
+      event.preventDefault();
+      if (event.repeat) return;
+      setQuery(null);
+      onSpawn();
       return;
     }
     // It sends in spite of an open list; the field that draws does it itself.

@@ -364,6 +364,7 @@ at most and says how many are left.
 | `--files` | threads with a file |
 | `--since T`, `--until T` | with another of these flags: threads with a post from that time |
 | `--open` | threads that are not done |
+| `--done-since T` | all that are not done, and those that were marked as done since that time: `7d` leaves out what was done more than a week ago. An answer afterwards does not count |
 | `--for-me` | threads that name you, or wait for you to answer or to confirm; `@channel` is not meant |
 
 Words, author, files and times are about one post: `--by ann --grep button` is what Ann wrote
@@ -372,7 +373,7 @@ itself is left out. It looks through the whole channel, however old, and also wo
 direct message. Reading so does not mark the channel as read.
 
 `GET /v1/chat/history` takes `q`, `by`, `files=1`, `from_time` and `to_time`, `open=1`,
-`for_me=1`, and `new_after=<number>` for threads where somebody else wrote after that post;
+`done_since=<time>`, `for_me=1`, and `new_after=<number>` for threads where somebody else wrote after that post;
 `for_me` and `new_after` together leave what fits one of them. The answer has `filter`: how
 many posts `matched` of the `total`, and for the operator `hidden_new`, how many unread posts
 and answers are in threads that do not fit, with `hidden_new_from`, the number of the first.
@@ -762,7 +763,8 @@ tclaude agent groups set-task-channel mobile-ui ideas                           
   agent in `dontAsk` without its own sandbox on, unless the request names a channel or a thread:
   there your settings decide whether it can run tclaude.
 - **Who**: whoever can post there. For a private channel they must also be able to let somebody
-  in, and the new agent is let in. What is not allowed is refused, and starts nobody.
+  in, and the new agent is let in. The same holds for a [channel in no group](#channels-in-no-group),
+  which a start can name and a group's setting cannot. What is not allowed is refused, and starts nobody.
 - **In a thread that is there** the agent is told to read all of it. A text given too becomes a
   post in it.
 - **Files** that the operator attaches in the spawn form are on the post, for everybody who reads
@@ -778,7 +780,15 @@ file no thread is started. The field is not there with the chat off, for a plain
 another machine. *Spawn agent…* in the command palette starts with the group whose channel is open,
 in the Chat tab, or else with the one that was open last there. *Start an agent here…* in the menu of a thread's first post opens the form on that
 thread, and *Start an agent…* in a channel's menu on that channel. The group's settings have *Chat
-threads for tasks*. The entry of a failed start has a button for another try, with the same
+threads for tasks*.
+
+**Spawn** beside *Send* (`Ctrl+Shift+Enter`, `⌘ Shift+Enter`) opens the form with the text and the
+files of the field, on that channel or thread. From a direct message it is the group of that
+agent and its channel for tasks, never the direct message; from a channel in no group the group
+whose channel was open last. Both can be changed. The field keeps what is in it until the agent
+is started.
+
+The entry of a failed start has a button for another try, with the same
 name and profile. `GET /v1/chat/places?group=…` lists what the caller can choose.
 
 The short form on the phone takes files and a photo too, and a photo alone is a task. The note
@@ -1203,8 +1213,8 @@ new question is both, and counts once.
   what is there. Switched on again it has those of the Groups tab.
 - The button with the dot, beside it and on the phone too, leaves only the groups with an agent
   online, or with a subgroup that has one, and the groups above them. One with something new
-  stays, and the one whose channel is open. The last line says how many are left out, and **Show**
-  shows them for now. The field on top of the list finds them all the same.
+  stays, and the one whose channel is open. The last line says how many that leaves out, or would, and its
+  **Hide** and **Show** are the same switch as the button. The field on top of the list finds them all the same.
 - Drag a group up or down to move it, with all that is in it, among those beside it. Under
   which group it stands is changed in the Groups tab. Channels are dragged too, within their
   group; the Groups tab does not show them, so their order is always the list's own. **Move
@@ -1310,14 +1320,22 @@ everywhere in the Chat tab, also while you write. Esc puts the cursor back where
 
 ### Filtering a channel in the dashboard
 
-**▽ Filter** at the top of a channel opens a row with what to show: words, no done threads, by
+**▽ Filter** at the top of a channel opens a row with what to show: words, done threads, by
 whom, days, what is for you or new, and posts with files. All that is on must fit. It goes
 through the whole channel, not only what is loaded. Words are searched in the first post and in the answers
 of its thread, by the rules of the [search](#search). A post that is there because of an answer
 shows that answer in a line under it, and a click on it opens the thread there.
 
+Done threads can be shown, hidden, or hidden once they are done for more than a number of days:
+1, 3, 7, 30 or your own, up to 365. That counts from when a thread was marked as done, not from
+its last answer, and what is open always shows. The days are today, the last 7 or 30, a number
+of your own, or from one date to another. "Last 7 days" is today and the six days before it, and
+moves along: a link holds the number, not the dates. Both count from when the channel was
+loaded. They are about different things: the days about when something was written, the other
+about when a thread was done.
+
 The row says how many posts fit, and how many new ones are hidden. What is hidden is not
-marked as read, but for what is in done threads, which counts as nothing new. **Clear** shows everything. **Hide done** is remembered for each channel, on
+marked as read, but for what is in done threads, which counts as nothing new. **Clear** shows everything. Which done threads are hidden is remembered for each channel, on
 all your devices: the row can be closed then, and the button says **Filter · 1**. The rest
 ends when you leave the channel. The address holds the filter, so a link to it shows the same.
 Your own new post always shows, and so does the post of the thread that is open beside the
