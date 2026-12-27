@@ -3159,8 +3159,8 @@ func NotifyExternalStewardExpiriesForTest(now time.Time) {
 // RunSpawnQueueForTest runs one capacity-queue pass, as the daemon's ticker would.
 func RunSpawnQueueForTest() { runSpawnQueue() }
 
-// ReconcileSpawnQueueForTest settles launching entries, as daemon start does.
-func ReconcileSpawnQueueForTest() { reconcileSpawnQueue() }
+// ReconcileSpawnQueueAtForTest settles launching entries, as daemon start does, at the time now.
+func ReconcileSpawnQueueAtForTest(now time.Time) { reconcileSpawnQueue(now) }
 
 // SetCapacityResourcesForTest replaces the free RAM/disk probe: ramMB of free
 // RAM (negative: reading unavailable) and diskMB free on every directory.

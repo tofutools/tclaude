@@ -220,3 +220,22 @@ func TestSpawnQueue_ACancelledSpawnIsToldToItsMachine(t *testing.T) {
 	assert.Equal(t, "Queued spawn cancelled", mail.Subject)
 	assert.Contains(t, mail.Body, "was cancelled here and will not launch")
 }
+
+// Scenario: this daemon restarts while it launches a spawn of a linked machine's operator, and no
+// agent comes up. That operator is told, as of a refusal.
+func TestSpawnQueue_ARestartIsToldToTheMachineThatAsked(t *testing.T) {
+	fh := newFedHarness(t)
+	trustedMachineQueues(t, fh)
+	e := queueOutcome(t)
+	reserved := db.NewAgentID()
+	ok, err := db.ClaimSpawnQueueEntry(e.ID, reserved)
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.NoError(t, db.InsertPendingSpawn(&db.PendingSpawn{Label: "spwn-cut", AgentID: reserved, GroupID: e.GroupID, Launching: true, CapacityReserved: true}))
+	for _, later := range []time.Duration{time.Hour, 2 * time.Hour} {
+		agentd.ReconcileSpawnQueueAtForTest(time.Now().Add(later))
+	}
+	mail := queueMailToMachine(t, fh)
+	assert.Equal(t, "Queued spawn failed", mail.Subject)
+	assert.Contains(t, mail.Body, "restart")
+}

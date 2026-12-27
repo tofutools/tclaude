@@ -418,7 +418,10 @@ position and age, never the stored request, which may hold environment values.
 That request stays in the private database and is deleted when the entry
 launches, fails or is cancelled. The queue survives daemon restarts; an entry
 left mid-launch by a crash is settled from the launch's own records rather than
-launched twice. Queueing and cancelling are audited, and so is each launch the
+launched twice. One whose launch had not begun keeps its place. Otherwise
+whoever asked is told once, as after any launch: that it launched, if its agent
+runs or has ended since, or that it did not, at the earliest a minute after the
+launch began. It is not started again by itself. Queueing and cancelling are audited, and so is each launch the
 queue makes, as `spawn.queue.launched` or `spawn.queue.failed`.
 
 ## Spawn profiles and roles
