@@ -373,10 +373,11 @@ peer grant on every affected active group; clone/retire/move also cover owned gr
   visible group: `{group, approval: "automatic"|"operator", overrides:
   {cwd, harness, model, effort, profile, roles, sandbox, permissions,
   environment, owner, features, prompts, worktree}, profiles, harnesses?,
-  defaults?, catalog}`.
+  defaults?, catalog, chat?}`.
   The dashboard's spawn dialog reads it to disable what the peer may not set;
   `catalog` says the peer holds `node.spawn.read`, and only then are
-  `defaults` named.
+  `defaults` named. `chat` (`{group, default, places}`) has the channels here
+  in which the peer's operator can post by a link; it is not there without any.
 - `node.spawn.read`, read-only (other methods on these paths stay
   local-only): `GET /api/spawn-profiles`, `/api/spawn-profile-default`,
   `/api/spawn-launch-defaults`, `/api/saved-prompts`, `/api/roles`,

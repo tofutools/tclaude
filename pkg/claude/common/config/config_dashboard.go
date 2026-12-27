@@ -239,8 +239,8 @@ type DashboardConfig struct {
 	ShowFinalPRChecks bool `json:"show_final_pr_checks,omitempty"`
 	// StayOnTerminalsAfterLastClose keeps the dashboard on the Terminals tab
 	// when its last open terminal closes. By default the dashboard moves to
-	// the Groups tab instead, since an empty Terminals tab has nothing to act
-	// on. Flip this on to keep the old stay-put behavior. Default false. See
+	// Groups instead, or to Chat if that was in view later, since an empty
+	// Terminals tab has nothing to act on. Flip this on to keep the old stay-put behavior. Default false. See
 	// (*Config).StayOnTerminalsAfterLastClose.
 	StayOnTerminalsAfterLastClose bool `json:"stay_on_terminals_after_last_close,omitempty"`
 	// FusedToolbarFixedNode keeps the fused Groups view's toolbar (global
@@ -615,7 +615,7 @@ func (c *Config) DashboardKeybindings() map[string]string {
 // StayOnTerminalsAfterLastClose reports whether the dashboard should stay on
 // the Terminals tab when its last open terminal closes — config
 // dashboard.stay_on_terminals_after_last_close. Default false: the dashboard
-// moves to the Groups tab. Nil-safe on the receiver.
+// moves to Groups, or to Chat if that was in view later. Nil-safe on the receiver.
 func (c *Config) StayOnTerminalsAfterLastClose() bool {
 	return c != nil && c.Dashboard != nil && c.Dashboard.StayOnTerminalsAfterLastClose
 }

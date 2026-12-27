@@ -579,6 +579,10 @@ node's (never a third node's), and a "Show from" filter narrows both pickers:
   list the peer's repository worktrees and branches, and a new worktree is
   created on the peer just before the request is sent, as a local spawn
   creates one. The folder browser reads this machine, so paths are typed.
+- **Chat thread** has the peer's channels in which a link lets you post, and "no thread". Everybody
+  who can read the channel can read the brief, and the form says so. Without such a channel, or
+  with an older tclaude there, the field is not in the form and the worker gets the brief directly.
+  The form under unrestricted trust has the field too; files go to the agent and not into the thread.
 - Focus, attachments and queueing only mean something on this node and stay
   disabled.
 

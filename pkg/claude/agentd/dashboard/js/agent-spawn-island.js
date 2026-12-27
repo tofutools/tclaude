@@ -294,6 +294,8 @@ function AgentSpawnDialog({ current, state, actions: localActions, confirmDiscar
   const actions = useMemo(() => (remote ? createRemoteSpawnActions(localActions, remote, { notify })
     : target ? localActions.forNode(target) : localActions), [remote, target, localActions]);
   const away = !!target;
+  // Files are on no post of another machine, whether it named its channels or not.
+  const chatAway = !!remote || !!target?.nodeId;
   // "Save as profile…" saves on the spawn's node or the page's, where this
   // operator may create profiles; the profile editor offers the choice.
   const spawnNode = remote ? remote.nodeId || '' : target && !isPageNode(target.node) ? target.node : '';
@@ -316,6 +318,7 @@ function AgentSpawnDialog({ current, state, actions: localActions, confirmDiscar
     normalizeNames: current.normalizeNames,
     remoteSpawn: !!(current.remote || current.target),
     chat: current.chat,
+    chatAway: !!(current.remote || current.target?.nodeId),
   }), [current]);
   const rememberedEffort = (model) => actions.rememberedEffort(model);
   // A reopened queued spawn restores its stored draft over a fresh one, so a
@@ -703,7 +706,8 @@ function AgentSpawnDialog({ current, state, actions: localActions, confirmDiscar
   }, [draft.harness, draft.sandbox, draft.sandboxImpl, draft.approval, draft.cwd]);
 
   const chatPlaces = useChatPlaces(draft.group, { on: current.chat, load: actions.loadChatPlaces || loadChatPlaces });
-  const hasTask = !!draft.initialMessage.trim() || attachments.length > 0;
+  // A request to another machine always has a brief, and files are on no post there.
+  const hasTask = !!remote || !!draft.initialMessage.trim() || !chatAway && attachments.length > 0;
   const update = (key, value) => {
     touched.current.add(key);
     operatorSet.current.add(key);
@@ -1091,7 +1095,7 @@ function AgentSpawnDialog({ current, state, actions: localActions, confirmDiscar
       if (!state.isCurrent(current.generation)) return;
       if (policyDrifted()) throw new Error(STALE_POLICY_ERROR);
       // What a try before has posted is in the thread.
-      const files = context.chat && next.harness !== 'shell' ? newFiles(attachments, next.chatThread, next.chatIn) : attachments;
+      const files = context.chat && !chatAway && next.harness !== 'shell' ? newFiles(attachments, next.chatThread, next.chatIn) : attachments;
       const uploadKey = files.map((attachment) => (attachment.file
         ? `${attachment.id}:${attachKey(attachment.file)}` : `queued:${attachment.name}`)).join('|');
       let attachmentPaths = uploaded.current.key === uploadKey ? uploaded.current.paths : null;
@@ -1114,13 +1118,13 @@ function AgentSpawnDialog({ current, state, actions: localActions, confirmDiscar
       // every shown toggle: the spawn itself reports a real refusal.
       let omission = null;
       if (!remote && !away && actions.previewSpawn) {
-        const probe = buildSpawnRequest(next, context, worktreeSelection, attachmentPaths,
+        const probe = buildSpawnRequest(next, { ...context, chatPlaces }, worktreeSelection, attachmentPaths,
           { operatorSet: operatorSet.current, resolved: null });
         const resolved = await actions.previewSpawn(probe).catch(() => null);
         if (!state.isCurrent(current.generation)) return;
         if (resolved) omission = { operatorSet: operatorSet.current, resolved };
       }
-      const request = buildSpawnRequest(next, context, worktreeSelection, attachmentPaths, omission);
+      const request = buildSpawnRequest(next, { ...context, chatPlaces }, worktreeSelection, attachmentPaths, omission);
       if (policyDrifted()) throw new Error(STALE_POLICY_ERROR);
       setProgress('Launching agent…');
       markTiming('request_sent_ms');
@@ -1146,7 +1150,7 @@ function AgentSpawnDialog({ current, state, actions: localActions, confirmDiscar
       markTiming('elapsed_ms');
       void actions.reportTiming?.({ ...submitTiming, closed: false });
       if (state.isCurrent(current.generation)) {
-        const thread = threadOfFailure(cause, { text: next.initialMessage, files: attachments, before: next.chatIn });
+        const thread = threadOfFailure(cause, { text: next.initialMessage, files: chatAway ? [] : attachments, before: next.chatIn });
         if (thread) {
           setDraft((now) => ({ ...now, chatThread: thread.id, chatIn: thread }));
           current.options.from?.onStored?.();

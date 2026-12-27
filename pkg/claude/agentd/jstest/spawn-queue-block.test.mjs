@@ -58,7 +58,7 @@ test('the block is absent without capacity_queue and a one-line meter with room 
   assert.equal(m.formatWait(3720), '1h 2m');
 });
 
-test('a spawn of a trusted machine is tagged remote, and cancelling it does not promise to tell anybody', async (t) => {
+test('a spawn of a trusted machine is tagged remote, and cancelling it says that its operator is told', async (t) => {
   const harness = await createPreactHarness(t);
   const m = await harness.importDashboardModule('js/spawn-queue-block.js');
   const asked = [];
@@ -71,5 +71,5 @@ test('a spawn of a trusted machine is tagged remote, and cancelling it does not 
   assert.match(row.textContent, /operator of linked node bob/);
   harness.fireEvent(row.querySelector('button[data-act="spawn-queue-cancel"]'), 'click');
   await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.match(asked[0], /other machine is not told/);
+  assert.match(asked[0], /operator of the other machine is told/);
 });

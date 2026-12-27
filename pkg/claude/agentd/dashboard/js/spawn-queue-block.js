@@ -77,7 +77,7 @@ export async function cancelCapacityQueued(entry) {
     body: remote
       ? 'It leaves the spawn queue and the request is denied; the requesting peer is told.'
       : entry?.requester_kind === 'peer'
-        ? 'It leaves the spawn queue and will not launch. The other machine is not told.'
+        ? 'It leaves the spawn queue and will not launch. The operator of the other machine is told.'
         : 'It leaves the spawn queue and will not launch; the requester is told.',
     meta: `#${entry.position} ${label} → ${entry.group}`,
     okLabel: 'Cancel spawn',

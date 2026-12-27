@@ -30,6 +30,9 @@ export function createAgentSpawnState({ getSnapshot = () => null } = {}) {
     const snapshot = (remote
       ? remoteSpawnContext(remote.snapshot, remote.options, remote.catalogs, remote.group)
       : (target && (options.target.snapshot || nodeSnapshot(target.node))) || getSnapshot()) || {};
+    // What the opener has of the chat here is nowhere on another machine.
+    const away = !!remote || !!target?.nodeId;
+    const from = options?.from ? (away ? { ...options.from, thread: null, place: '' } : options.from) : null;
     const currentGeneration = ++generation;
     dialog.value = Object.freeze({
       remote,
@@ -55,9 +58,9 @@ export function createAgentSpawnState({ getSnapshot = () => null } = {}) {
         // from the chat { thread: { id, title } } or { place: a channel's id }. keeps: the
         // opener keeps the message and the files until onSpawned, or until onStored() says that
         // they are in the queue, or in the thread of a start that failed.
-        from: options?.from || null,
+        from,
         // Where the task becomes a thread (chat-start-field.js), chosen by the opener.
-        chatThread: String(carriedStart(options?.from, options?.chatThread)),
+        chatThread: String(away ? '' : carriedStart(from, options?.chatThread)),
         // A queued spawn reopened for edit (or launch, with autoSpawn): its id,
         // stored draft and queue time. Null for an ordinary fresh dialog.
         queued: options?.queued?.id ? Object.freeze({
@@ -82,8 +85,9 @@ export function createAgentSpawnState({ getSnapshot = () => null } = {}) {
       // should still execute the choice the form was opened under.
       defaultTerminal: snapshot.default_terminal === 'web' ? 'web' : 'native',
       normalizeNames: normalizesNames(getSnapshot()),
-      // The chat of this machine is on, and the agent starts here.
-      chat: !remote && !target && !globalThis.__tclaudeRemoteNode?.id && !!snapshot.chat,
+      // The task can be a thread in the chat of the machine where the agent starts. Another one
+      // says so when it is asked for the channels (placesThere).
+      chat: remote ? !!remote.options?.chat : target ? !!target.nodeId || !!snapshot.chat : !globalThis.__tclaudeRemoteNode?.id && !!snapshot.chat,
       sandboxRevision: 0,
     });
   }
