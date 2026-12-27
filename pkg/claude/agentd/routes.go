@@ -735,6 +735,7 @@ func handleRouteByID(w http.ResponseWriter, r *http.Request) {
 			writeRouteError(w, http.StatusConflict, "route_transition", err.Error())
 			return
 		}
+		closeHostRoutesOf(route.ID, "publisher requested withdrawal")
 		routeAdapterCloseRoute(route.ID)
 		broadcastFederationCatalogs()
 		writeJSON(w, http.StatusOK, routeViewFor(refreshRoutePublisher(mustRoute(route.ID))))
@@ -827,6 +828,7 @@ func handleRouteAction(w http.ResponseWriter, r *http.Request, route *db.AgentRo
 			writeRouteError(w, http.StatusConflict, "route_transition", err.Error())
 			return
 		}
+		closeHostRoutesOf(route.ID, "publisher requested withdrawal")
 		routeAdapterCloseRoute(route.ID)
 		broadcastFederationCatalogs()
 		writeJSON(w, http.StatusOK, routeViewFor(mustRoute(route.ID)))

@@ -89,6 +89,7 @@ func handleHostOnlyRoute(w http.ResponseWriter, r *http.Request, route *db.Agent
 		writeRouteError(w, 409, "route_transition", err.Error())
 		return
 	}
+	closeHostRoutesOf(route.ID, "publisher requested withdrawal")
 	routeAdapterCloseRoute(route.ID)
 	writeJSON(w, 200, routeViewFor(mustRoute(route.ID)))
 }

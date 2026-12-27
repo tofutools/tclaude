@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"syscall"
 	"testing"
 	"time"
 
@@ -97,7 +98,8 @@ func TestHostRoutesFlow(t *testing.T) {
 			require.Error(t, err)
 			require.Len(t, hostRoutesForRoute(route.ID), 1)
 			hostRouteLeases.Lock()
-			forged := hostRouteLeases.items[lease.ID].consumer
+			opened := hostRouteLeases.items[lease.ID]
+			forged := opened.consumer
 			hostRouteLeases.Unlock()
 			forged.AgentID = publisher
 			require.Error(t, (databaseRouteAuthority{}).AuthorizeConsumer(context.Background(), forged))
@@ -119,6 +121,8 @@ func TestHostRoutesFlow(t *testing.T) {
 				withdraw := httptest.NewRecorder()
 				buildMux().ServeHTTP(withdraw, AsAgentPeer(httptest.NewRequest(http.MethodPost, "/v1/routes/"+route.ID+"/withdraw", bytes.NewBufferString("{}")), "host-publisher"))
 				require.Equal(t, http.StatusOK, withdraw.Code, withdraw.Body.String())
+				require.NotContains(t, withdraw.Body.String(), "host_leases", "the withdrawal's own answer names no open endpoint")
+				require.Empty(t, hostRoutesForRoute(route.ID))
 			case "generation":
 				require.NoError(t, db.ReplaceAgentGroupPermissions(groupID, []string{PermRoutesPublish, PermRoutesConsume}, "changed"))
 			case "publisher-exit":
@@ -135,29 +139,23 @@ func TestHostRoutesFlow(t *testing.T) {
 			case "operator-close":
 				require.Equal(t, http.StatusNoContent, request(http.MethodDelete, "/api/routes/host/"+lease.ID).Code)
 			}
-			require.Eventually(t, func() bool {
-				c, err := net.DialTimeout("tcp4", lease.Endpoint, 50*time.Millisecond)
-				if err == nil {
-					_ = c.Close()
-					return false
-				}
-				return true
-			}, 3*time.Second, 20*time.Millisecond)
+			// The lease says itself when it is closed. A dial that fails does not: on a busy machine it
+			// may only have run out of time.
+			awaitForTest(t, opened.closed, "the lease was not closed")
+			require.Empty(t, hostRoutesForRoute(route.ID))
+			_, err = net.Dial("tcp4", lease.Endpoint)
+			require.ErrorIs(t, err, syscall.ECONNREFUSED)
 			require.NoError(t, conn.SetReadDeadline(time.Now().Add(3*time.Second)))
 			_, err = conn.Read(make([]byte, 1))
 			require.Error(t, err)
 			var timeout net.Error
 			require.False(t, errors.As(err, &timeout) && timeout.Timeout(), "revocation must close the active stream, not leave it blocked")
 
-			require.Empty(t, hostRoutesForRoute(route.ID))
 			database, err := db.Open()
 			require.NoError(t, err)
 			var count int
-			require.NoError(t, database.QueryRow(`SELECT COUNT(*) FROM agent_route_audit WHERE lease_id = ? AND action IN ('host-open', 'host-close')`, lease.ID).Scan(&count))
-			require.Eventually(t, func() bool {
-				err := database.QueryRow(`SELECT COUNT(*) FROM agent_route_audit WHERE route_id = ? AND action IN ('host-open', 'host-close')`, route.ID).Scan(&count)
-				return err == nil && count == 2
-			}, time.Second, time.Millisecond)
+			require.NoError(t, database.QueryRow(`SELECT COUNT(*) FROM agent_route_audit WHERE route_id = ? AND action IN ('host-open', 'host-close')`, route.ID).Scan(&count))
+			require.Equal(t, 2, count)
 		})
 	}
 }

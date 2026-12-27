@@ -2,6 +2,7 @@ package agentd
 
 import (
 	"os/exec"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -11,7 +12,6 @@ import (
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/session"
-	"github.com/tofutools/tclaude/pkg/testutil"
 )
 
 // legacyRetryTmux models exactly what the pid-keyed soft-exit retry
@@ -26,6 +26,7 @@ type legacyRetryTmux struct {
 	failFirstSend bool
 	sendsFailed   int
 	sendsSeen     int
+	textsSent     int // of these, the ones that type the command: one for each re-send
 }
 
 func (r *legacyRetryTmux) Command(args ...string) *exec.Cmd {
@@ -38,6 +39,9 @@ func (r *legacyRetryTmux) Command(args ...string) *exec.Cmd {
 		return exec.Command("echo", r.sessionName)
 	case "send-keys":
 		r.sendsSeen++
+		if slices.Contains(args, "-l") {
+			r.textsSent++
+		}
 		if r.failFirstSend && r.sendsSeen == 1 {
 			r.sendsFailed++
 			return exec.Command("false")
@@ -50,6 +54,35 @@ func (r *legacyRetryTmux) ListSessions() (map[string]struct{}, error) {
 	return map[string]struct{}{r.sessionName: {}}, nil
 }
 
+// holdLegacyObserverWindow keeps the observer window open until end is called. kept waits until the
+// retry has come to its end, and says whether it left the intent to that window.
+func holdLegacyObserverWindow(t *testing.T) (kept func() bool, end func()) {
+	t.Helper()
+	scheduled, open := make(chan struct{}, 1), make(chan struct{})
+	end = sync.OnceFunc(func() { close(open) })
+	restoreWait := SetAwaitUnknownIntentCleanupForTest(func() { <-open })
+	restoreHook := SetUnknownIntentCleanupScheduledForTest(func() { scheduled <- struct{}{} })
+	t.Cleanup(func() {
+		end()
+		WaitForBackgroundForTest()
+		restoreHook()
+		restoreWait()
+	})
+	return func() bool {
+		drained := make(chan struct{})
+		go func() {
+			WaitForBackgroundForTest()
+			close(drained)
+		}()
+		select {
+		case <-scheduled:
+			return true
+		case <-drained: // it ended, and no window is open
+			return false
+		}
+	}, end
+}
+
 // The pid-keyed retry engine (scheduleSoftExitRetry — the reincarnate
 // soft-exit path) only ever runs after the first /exit was delivered. A
 // transient failure of a RE-send must therefore not instantly erase the
@@ -60,7 +93,7 @@ func TestLegacySoftExitRetry_SendFailurePreservesDeliveredIntentThroughWindow(t 
 	setupTestDB(t)
 	t.Cleanup(SetInjectSettleDelayForTest(0))
 	t.Cleanup(SetSoftExitRetryDelayForTest(time.Millisecond))
-	t.Cleanup(SetUnknownIntentCleanupDelayForTest(time.Second))
+	kept, endWindow := holdLegacyObserverWindow(t)
 
 	const (
 		conv      = "legacy-retry-conv"
@@ -90,17 +123,14 @@ func TestLegacySoftExitRetry_SendFailurePreservesDeliveredIntentThroughWindow(t 
 			sessionID).Scan(&intent))
 		return intent
 	}
-	// The failed re-send lands within a few milliseconds (1ms retry delay);
-	// the 1s observer window comfortably outlasts this 200ms probe, so any
-	// clear observed here is the instant-clear regression, not the bounded
-	// cleanup.
-	testutil.Never(t, func() bool { return readIntent() == "" },
-		200*time.Millisecond, 10*time.Millisecond,
+	require.True(t, kept(), "a failed re-send must leave the intent to the observer window")
+	assert.NotEmpty(t, readIntent(),
 		"a failed re-send must not instantly clear the delivered exit's intent")
 	rt.mu.Lock()
 	assert.Equal(t, 1, rt.sendsFailed, "exactly the first re-send failed")
 	rt.mu.Unlock()
 
+	endWindow()
 	WaitForBackgroundForTest()
 	assert.Empty(t, readIntent(),
 		"the bounded observer window still cleans up; retention is not a leak")
@@ -117,7 +147,7 @@ func TestLegacySoftExitRetry_FinalAttemptAlivePaneRetainsIntentThroughWindow(t *
 	setupTestDB(t)
 	t.Cleanup(SetInjectSettleDelayForTest(0))
 	t.Cleanup(SetSoftExitRetryDelayForTest(time.Millisecond))
-	t.Cleanup(SetUnknownIntentCleanupDelayForTest(time.Second))
+	kept, endWindow := holdLegacyObserverWindow(t)
 
 	const (
 		conv      = "legacy-final-conv"
@@ -148,12 +178,15 @@ func TestLegacySoftExitRetry_FinalAttemptAlivePaneRetainsIntentThroughWindow(t *
 		return intent
 	}
 	// Every re-send succeeds and the pane stays alive, so the loop runs to
-	// completion within a few milliseconds; the 1s observer window
-	// comfortably outlasts this 200ms probe.
-	testutil.Never(t, func() bool { return readIntent() == "" },
-		200*time.Millisecond, 10*time.Millisecond,
+	// its end.
+	require.True(t, kept(), "a still-alive pane must leave the intent to the observer window")
+	assert.NotEmpty(t, readIntent(),
 		"a still-alive pane after the final delivered re-send must not instantly clear the intent")
+	rt.mu.Lock()
+	assert.Equal(t, softExitMaxAttempts-1, rt.textsSent, "every re-send was made")
+	rt.mu.Unlock()
 
+	endWindow()
 	WaitForBackgroundForTest()
 	assert.Empty(t, readIntent(),
 		"the bounded observer window still cleans up; retention is not a leak")

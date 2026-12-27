@@ -844,15 +844,27 @@ func TestConsumeOpenCodeSSEReconnectsReconcilesAttentionAndStopsWithContext(t *t
 		convID    = "ses_reconnect"
 		password  = "private-password"
 	)
+	// The consumer connects again only when it has applied all of the stream before. So its third
+	// connection says that the second one's snapshots and events are in, and while that connection
+	// has no answer, nothing changes.
 	var eventConnections atomic.Int32
+	applied, answer := make(chan struct{}), make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		user, pass, ok := r.BasicAuth()
-		require.True(t, ok)
+		assert.True(t, ok)
 		assert.Equal(t, openCodeServerUsername, user)
 		assert.Equal(t, password, pass)
 		switch r.URL.Path {
 		case "/event":
 			connection := eventConnections.Add(1)
+			if connection == 3 {
+				close(applied)
+				select {
+				case <-answer:
+				case <-r.Context().Done():
+					return
+				}
+			}
 			w.Header().Set("Content-Type", "text/event-stream")
 			w.WriteHeader(http.StatusOK)
 			if connection == 1 {
@@ -863,6 +875,11 @@ func TestConsumeOpenCodeSSEReconnectsReconcilesAttentionAndStopsWithContext(t *t
 			_, _ = w.Write([]byte("data: {\"id\":\"evt_connected\",\"type\":\"server.connected\",\"properties\":{}}\n\n"))
 			_, _ = fmt.Fprintf(w, "data: %s\n\n", openCodeTestEvent(
 				"evt_buffered_busy", "session.status", convID, `"status":{"type":"busy"}`))
+			if connection == 2 {
+				return
+			}
+			_, _ = fmt.Fprintf(w, "data: %s\n\n", openCodeTestEvent(
+				"evt_reply", "question.replied", convID, `"requestID":"que_reconnect"`))
 			w.(http.Flusher).Flush()
 			<-r.Context().Done()
 		case "/session/status":
@@ -881,7 +898,7 @@ func TestConsumeOpenCodeSSEReconnectsReconcilesAttentionAndStopsWithContext(t *t
 			http.NotFound(w, r)
 		}
 	}))
-	defer server.Close()
+	t.Cleanup(server.Close)
 
 	runtime := db.OpenCodeRuntime{
 		SessionID: sessionID, ConvID: convID, Cwd: "/tmp/project",
@@ -899,23 +916,28 @@ func TestConsumeOpenCodeSSEReconnectsReconcilesAttentionAndStopsWithContext(t *t
 		defer close(done)
 		consumeOpenCodeSSEWithRetry(ctx, runtime, 5*time.Millisecond)
 	}()
+	// Also when a check fails: the server closes only once the open stream has ended.
+	t.Cleanup(func() {
+		cancel()
+		<-done
+	})
 
+	awaitForTest(t, applied, "the consumer did not connect again")
+	state, err := session.LoadSessionState(sessionID)
+	require.NoError(t, err)
+	assert.Equal(t, session.StatusAwaitingInput, state.Status)
+	assert.Equal(t, "Choose?", state.StatusDetail)
+	close(answer)
+	// The answered question comes on the third stream, which then stays open: the consumer is
+	// reading it when it is cancelled.
 	require.Eventually(t, func() bool {
 		state, err := session.LoadSessionState(sessionID)
-		return err == nil && state.Status == session.StatusAwaitingInput &&
-			state.StatusDetail == "Choose?"
-	}, 2*time.Second, 10*time.Millisecond)
-	assert.GreaterOrEqual(t, eventConnections.Load(), int32(2))
+		return err == nil && state.Status == session.StatusWorking
+	}, 30*time.Second, 10*time.Millisecond, "the third stream was not read")
 
 	cancel()
-	select {
-	case <-done:
-	case <-time.After(time.Second):
-		t.Fatal("SSE consumer did not stop after context cancellation")
-	}
-	connectionsAtCancel := eventConnections.Load()
-	time.Sleep(25 * time.Millisecond)
-	assert.Equal(t, connectionsAtCancel, eventConnections.Load(),
+	awaitForTest(t, done, "SSE consumer did not stop after context cancellation")
+	assert.Equal(t, int32(3), eventConnections.Load(),
 		"cancelled consumer must not reconnect")
 }
 
