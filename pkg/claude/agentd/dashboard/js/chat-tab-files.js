@@ -27,9 +27,9 @@ export function PostFiles({ post }) {
       aria-label=${`View ${file.filename}`} onClick=${() => setViewing(file)}><img src=${file.url} alt="" loading="lazy" onError=${() => setBroken((ids) => [...ids, file.id])} /></button>`)}</div>`}
     ${others.map((file) => html`<div class="chat-file ui-card ui-inset" key=${file.id}>
       <span class="chat-file-name" title=${file.filename}>📄 ${middleCut(file.filename)}</span>
-      <small>${formatAttachmentSize(file.size_bytes)}</small>
+      <span class="chat-file-rest"><small>${formatAttachmentSize(file.size_bytes)}</small>
       ${viewerKind(file) && html`<${Button} size="sm" onClick=${() => setViewing(file)}>View<//>`}
-      <a class="ui-btn ui-sm" href=${file.url} download=${file.filename}>Download</a>
+      <a class="ui-btn ui-sm" href=${file.url} download=${file.filename}>Download</a></span>
     </div>`)}
     ${viewing && html`<${AttachmentViewer} source=${messageFileSource(`chat-${post.id}`)} attachment=${viewing} attachments=${files}
       surface="chat" onClose=${() => setViewing(null)} />`}
