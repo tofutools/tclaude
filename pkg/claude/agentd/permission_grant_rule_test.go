@@ -2,6 +2,7 @@ package agentd
 
 import (
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -176,8 +177,12 @@ func verdictAllows(v permVerdict, actx ActionContext) bool {
 	return evalPermissionScope(v, "", actx).Satisfied
 }
 
+// ruleSlugs also turns the log off: the gate warns of each scope that it cannot read.
 func ruleSlugs(t *testing.T) (slug, umbrella string) {
 	t.Helper()
+	log := slog.Default()
+	slog.SetDefault(slog.New(slog.DiscardHandler))
+	t.Cleanup(func() { slog.SetDefault(log) })
 	slug = PermGroupsMembersSpawn
 	umbrella = permissionUmbrellaFor(slug)
 	require.NotEmpty(t, umbrella)
