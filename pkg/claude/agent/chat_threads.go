@@ -236,6 +236,7 @@ type chatWaitingParams struct {
 	On      string `long:"on" optional:"true" help:"Only threads that wait for this one: 'me', 'operator', an agent's name or id"`
 	Channel string `long:"in" optional:"true" help:"Only threads in this channel"`
 	JSON    bool   `long:"json" help:"Print as JSON"`
+	All     bool   `long:"all" help:"Print all of them, not only the first 50 of each kind"`
 }
 
 type chatUnreadParams struct {
@@ -354,7 +355,8 @@ func runChatWaiting(p *chatWaitingParams, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, "No thread waits for an answer.")
 		return rcOK
 	}
-	for _, t := range out.Waiting {
+	asked, moreAsked := chatFirst(out.Waiting, p.All)
+	for _, t := range asked {
 		asks := t.First
 		if t.Question != nil {
 			asks = *t.Question
@@ -369,14 +371,21 @@ func runChatWaiting(p *chatWaitingParams, stdout, stderr io.Writer) int {
 		}
 		fmt.Fprintf(stdout, "%s  %s  waits for %s since %s\n  %s\n", t.Thread, chatArg(t.Channel.Address), waits, chatTime(t.UpdatedAt), string(text))
 	}
+	if moreAsked > 0 {
+		fmt.Fprintf(stdout, "… and %d more: --all\n", moreAsked)
+	}
 	if len(out.Confirm) > 0 {
 		fmt.Fprintln(stdout, "\nTo confirm as done:")
 	}
-	for _, t := range out.Confirm {
+	toConfirm, moreToConfirm := chatFirst(out.Confirm, p.All)
+	for _, t := range toConfirm {
 		fmt.Fprintf(stdout, "%s  %s%s\n  %s\n", t.Thread, chatArg(t.Channel.Address), t.String(), chatOnePost(t.First.Author, t.First.AuthorName, t.First.Body, t.First.DeletedAt != "", len(t.First.Files)))
 		if p := t.Proposal; p != nil {
 			fmt.Fprintln(stdout, "  "+chatOnePost(p.Author, p.AuthorName, p.Body, p.DeletedAt != "", len(p.Files)))
 		}
+	}
+	if moreToConfirm > 0 {
+		fmt.Fprintf(stdout, "… and %d more: --all\n", moreToConfirm)
 	}
 	if len(out.Confirm) > 0 {
 		fmt.Fprintln(stdout, "\nConfirm: tclaude agent chat confirm <po_…>, or say what is missing: tclaude agent chat reopen <po_…> \"…\"")
