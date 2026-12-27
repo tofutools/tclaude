@@ -130,6 +130,7 @@ tclaude agent cron add --cron '@daily' --body "Sweep stale branches."
 tclaude agent cron ls
 tclaude agent cron logs <job>
 tclaude agent cron run-now <job>
+tclaude agent cron edit <job> --body "New text."   # also --subject, --wheel, --no-wheel
 tclaude agent cron enable <job>    # and disable
 tclaude agent cron rm <job>
 ```
@@ -147,9 +148,11 @@ Offline ticks are **discarded by default** — the logs record
 burst of stale nudges. Pass `--queue-when-offline` only when scheduled
 messages should accumulate durably in the inbox until the target returns.
 
-Permissions: `self.schedule` (default-granted) covers self-targeted jobs;
-cross-agent jobs need `agent.schedule`; group-targeted jobs need
-`groups.messages.schedule`, which membership or ownership confers per group.
+Permissions: `self.schedule` (default-granted) covers self-targeted jobs; a job
+for another agent needs `agent.schedule`, or `groups.members.schedule` for every
+group that the agent is in, which owning those groups gives; group-targeted jobs
+need `groups.messages.schedule`, which membership or ownership confers per
+group.
 
 ### Spawning on a schedule
 
@@ -185,9 +188,12 @@ and process steps of an agent.
 
 Where cron fires on a wall clock, **triggers** fire on facts: PR and CI edge
 events, plus the dwell-based agent-state facts `agent.idle` and
-`agent.awaiting_input` (fired once per continuously-true episode). Trigger
-rules are created and edited through the dashboard / REST API; the CLI is
-read-only:
+`agent.awaiting_input` (fired once per continuously-true episode). Trigger rules
+are created and edited through the dashboard, and only by you; the CLI is
+read-only. An agent reads those of a group with `groups.triggers.read`, which
+its owners have, and global ones with `triggers.read`. The rights
+`triggers.manage` and `groups.triggers.manage` have no effect for agents yet, so
+granting them does nothing:
 
 ```bash
 tclaude agent triggers ls
@@ -244,11 +250,10 @@ Self-tagging needs `self.tags`; tagging another agent (`--target`) needs
 
 ## Task-reference links
 
-Each agent can carry one http(s) **task link** — a Linear issue, GitHub
-issue or PR, any ticket — rendered as a clickable label in the dashboard's
-Task column. The label is auto-derived (a Linear/AWB issue id, GitHub repository
-or `#456`, or the hostname)
-or set with `--task-label`.
+Each agent can carry one http(s) **task link** — a Linear issue, GitHub issue or
+PR, any ticket — rendered as a clickable label in the dashboard's Task column.
+The label is auto-derived (a Linear/AWB issue id, GitHub repository or `#456`,
+or the hostname) or set with `--label` (`--task-label` on `spawn`).
 
 ```bash
 tclaude agent task set https://linear.app/acme/issue/JOH-123

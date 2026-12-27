@@ -5,13 +5,6 @@ the operator any web page it serves, live and interactive inside the dashboard.
 tclaude does not build the page. It renders what the agent serves, in a
 sandboxed frame.
 
-!!! note "In progress"
-    So far the daemon's stage listener, its page sources, the agent commands and
-    the dashboard's Page tab exist: an agent can show, update, list and close
-    pages, the operator uses them live in the Collab view and draws on top of
-    them, and the agent reads the marks, renders snapshots and reads the DOM.
-    Live patches come in a later release.
-
 ## Showing a page
 
 An agent shows a page with `tclaude agent show <target>`, short for
@@ -91,7 +84,9 @@ rules.
   A saved page keeps its marks and live patches: a reopened page lists the
   operator's marks in `page marks` as before, and its patches are applied
   again. Shown into another group, it starts without the marks.
-- **Limits.** An agent may have 8 pages open, and the daemon 64.
+- **Limits.** An agent may have 8 pages open, and the daemon 64. A file over 64
+  MiB in a static directory is not served. Reload on save covers at most 20,000
+  files and folders, 32 levels deep. The daemon renders two snapshots at a time.
 
 The dashboard snapshot lists the open pages (`live_pages`), each with a revision
 that changes whenever the page is shown or updated, and the group it is shared
@@ -240,8 +235,8 @@ When a mark ends, the page's probe names the elements under it: a short CSS path
 press **Send to agent**. The marks, the note, the page's path, viewport and
 scroll go to the agent: its inbox gets `[page <name>] marks` with your note and
 how to read them. A note with no marks is a plain `[page <name>] note`. Nothing
-reaches the agent until you press Send. The batches are kept in memory with the
-page (the last 50) and end with it.
+reaches the agent until you press Send. The last 50 batches are kept. Those of a
+page shared in a group are saved with the page; a private page's end with it.
 
 The element paths and snippets come from the page, so they are treated as the
 page's content: checked, shown only as text, and kept out of the inbox message.
@@ -349,8 +344,6 @@ so the browser supplies its own scheme and host.
 - Redirects and start paths with dot segments, spelled any way (`..`,
   `%2e%2e`), are refused, because the browser would resolve them out of the
   page's path.
-- A page the operator let load other hosts is not served this way: its wider
-  sources would reach every other page on the shared origin.
 - A proxy that rewrites `Host` to the backend's address makes each page's CSP
   name the wrong host, so the page fails closed: it is blocked, not opened.
   `tailscale serve` keeps the client's `Host`. tclaude never trusts
@@ -454,9 +447,9 @@ never runs with the dashboard's origin, cookies or API.
   and drops any the page's server sends, so a page cannot loosen it. It allows
   the page's own origin plus `data:` and `blob:`, inline scripts and `eval` (dev
   servers need them), and connections to the page's own origin only
-  (`connect-src`). Only the dashboard may frame the page (`frame-ancestors`), and
-  `sandbox` keeps the document sandboxed even outside the frame. Other hosts are
-  allowed only by a per-page operator toggle, off by default.
+  (`connect-src`). Only the dashboard may frame the page (`frame-ancestors`),
+  and `sandbox` keeps the document sandboxed even outside the frame. Other hosts
+  are not allowed: a page has to serve its own fonts, scripts and images.
 - **Its own frame only.** A request whose `Origin` is neither `null` (the
   sandboxed frame) nor the page's own origin is refused, so another site that
   learned a token cannot drive the dev server.
@@ -483,8 +476,7 @@ Known limits of the boundary:
 
 - A page can still navigate its own frame to any URL. CSP does not govern
   navigation, so a page can send data out in a GET or make blind GETs to other
-  loopback services. Its fetches stay limited to its own origin unless the
-  operator allows other hosts.
+  loopback services. Its fetches stay limited to its own origin.
 - The frame may open `alert`, `confirm` and `prompt` dialogs (`allow-modals`). A
   dialog comes from the page, not from tclaude. Never type the operator token
   into one.
@@ -514,13 +506,12 @@ tclaude agent page dom <name> <selector> [--text|--html|--styles]
   `google-chrome`, `chromium` or `chromium-browser` on `PATH`, the macOS app
   bundles, or `TCLAUDE_CHROME`. tclaude never downloads a browser; without one,
   the command says so. Chrome runs on a throwaway profile with its background
-  networking off, and the daemon drives it over a pipe, not a debugging port.
-  A snapshot renders the page's own origin and nothing else: every other request
+  networking off, and the daemon drives it over a pipe, not a debugging port. A
+  snapshot renders the page's own origin and nothing else: every other request
   (a redirect, a navigation, a frame, an image) is refused inside Chrome, and a
   page that tries to leave its origin gets an error instead of a picture. The
-  page's snapshot token goes only on the page's own document requests. A page
-  the operator allowed to load other hosts is not rendered for the agent.
-  One snapshot or watch runs at a time per agent.
+  page's snapshot token goes only on the page's own document requests. One
+  snapshot or watch runs at a time per agent.
 - **A snapshot waits for the page to go calm.** A single-page app such as the
   tclaude dashboard loads its script, fetches its data and only then paints;
   until then it shows a loading curtain. So after the page loads, the snapshot
@@ -587,15 +578,14 @@ tclaude agent page patches <name> --reset [N]      # drop all, or only patch N
 ```
 
 - **`page css`** and the **`page dom`** patch flags each add a patch, numbered,
-  to the page's journal. The daemon keeps the journal in memory with the page
-  (at most 100 patches, 256 KiB), sends it to every open view, and each view
-  replays it after every load, a full HMR reload included. A css patch is a
-  `<style>` after everything else in the document. A dom patch changes every
-  element matching the selector once the document has parsed. An app that
-  renders its elements later (most client-rendered apps) misses the replay
-  after a reload, and one that renders them again undoes it; use css for
-  those.
-  `page snapshot` renders the page with the patches too.
+  to the page's journal. The daemon keeps the journal with the page (at most 100
+  patches, 256 KiB; saved for a page shared in a group), sends it to every open
+  view, and each view replays it after every load, a full HMR reload included. A
+  css patch is a `<style>` after everything else in the document. A dom patch
+  changes every element matching the selector once the document has parsed. An
+  app that renders its elements later (most client-rendered apps) misses the
+  replay after a reload, and one that renders them again undoes it; use css for
+  those. `page snapshot` renders the page with the patches too.
 - **`page eval`** runs a script once, in the open view `page dom` reads from,
   and prints its value as JSON (a promise is awaited; at most 16 KiB). It is
   listed in the journal as not replayed (the last 20, scripts clipped; they

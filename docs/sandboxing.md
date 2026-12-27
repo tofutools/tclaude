@@ -280,8 +280,11 @@ is per harness, persisted per conversation, and orthogonal to who enforces:
   default) | `workspace-write` | `read-only` | `danger-full-access`.
 - **Copilot**: `inherit` | `off` only — deliberately no `on`, because tclaude
   has no lever to enable Copilot's sandbox.
-- **OpenCode**: no built-in OS sandbox; tclaude’s sandbox is its real confinement
-  mode.
+- **OpenCode**: `access-control` (default, a command filter and not
+  confinement) | `tclaude-layer` | `off`. It has no built-in OS sandbox;
+  tclaude's sandbox is its real confinement.
+- **Gemini CLI**: `inherit` (default) | `off` | `seatbelt` (macOS only).
+- **pi** and **shell**: `off` only; they have no sandbox of their own.
 
 Under tclaude’s sandbox the mode is derived (forced off/danger inside the wall),
 not an operator escape hatch.
@@ -368,10 +371,10 @@ The axes:
   strictest-wins: an explicit `read` anywhere in the chain cannot be widened
   back to `write` by a later scope or include.
 - **`environment`** — `{name, value}` pairs, non-secret. Reserved names are
-  refused: `HOME`, `PATH`, `SHELL`, `TMPDIR`, `CLAUDE_CONFIG_DIR`,
-  `XDG_CONFIG_HOME`, `TMUX` and friends, plus the `TCLAUDE_`, `CLAUDE_CODE_`,
-  `CODEX_`, `LD_`, and `DYLD_` prefixes — with the single exception
-  `TCLAUDE_OFFLINE_MODEL`.
+  refused: `HOME`, `PATH`, `SHELL`, `TMPDIR`, `TMP`, `TEMP`, `BASH_ENV`, `ENV`,
+  `CLAUDE_CONFIG_DIR`, `XDG_CONFIG_HOME`, `TMUX`, `TMUX_PANE`, plus the
+  `TCLAUDE_`, `CLAUDE_CODE_`, `CODEX_`, `LD_`, and `DYLD_` prefixes — with the
+  single exception `TCLAUDE_OFFLINE_MODEL`.
 - **`agent_directories`** — environment-variable names bound to
   tclaude-materialized private per-agent directories.
 - **`filesystem_root`** — `inherit` prefers the read-only host root, `separate`
@@ -389,22 +392,22 @@ The axes:
   (`**` is refused). The agentd socket is a non-removable floor. Authoring this
   axis on an otherwise host-open profile switches the launch to a constructed
   root; see [Network filtering](network-filtering.md#namespace-and-the-unix-socket-axis).
-- **`resource_limits`** — `memory` → cgroup `memory.max`, `cpu` (cores ≥ 0.01)
-  → `cpu.max` at a 100 ms period, and `pids` (a whole count ≥ 1) → `pids.max`;
+- **`resource_limits`** — `memory` → cgroup `memory.max`, `cpu` (cores ≥ 0.01) →
+  `cpu.max` at a 100 ms period, and `pids` (a whole count ≥ 1) → `pids.max`;
   Linux cgroup v2, whole workload tree, orthogonal to confinement, works with
   any non-`off` implementation. The PID ceiling bounds an exhaustion the other
   two do not — a fork bomb, an unbounded `make -j`, a tool loop leaking
-  processes — and needs the delegated `pids` controller, which the documented
-  `Delegate=cpu memory` does not carry: author one and the delegation needs
-  `Delegate=cpu memory pids`, which the refusal names. All three blank means no
-  cgroup probing at all, except under `resource-only` (which
-  always creates its cgroup) and when launching with tclaude’s sandbox on
-  Linux (which tries, and degrades to a notice if the host cannot). macOS, `off`, and
-  hosts without delegated controllers refuse by default every cgroup a launch
-  cannot proceed without — an authored ceiling under any implementation, and
-  `resource-only` even with no ceiling; the dashboard's "Allow launch with
-  unenforced rules" checkbox is the one operator escape hatch and records a visible
-  degradation notice. Only the opportunistic layer boundary degrades instead.
+  processes — and needs the delegated `pids` controller, as in the documented
+  `Delegate=cpu memory pids`; a unit with only `Delegate=cpu memory` is refused,
+  and the refusal names the line it needs. All three blank means no cgroup
+  probing at all, except under `resource-only` (which always creates its cgroup)
+  and when launching with tclaude’s sandbox on Linux (which tries, and degrades
+  to a notice if the host cannot). macOS, `off`, and hosts without delegated
+  controllers refuse by default every cgroup a launch cannot proceed without —
+  an authored ceiling under any implementation, and `resource-only` even with no
+  ceiling; the dashboard's "Allow launch with unenforced rules" checkbox is the
+  one operator escape hatch and records a visible degradation notice. Only the
+  opportunistic layer boundary degrades instead.
 - **`darwin_allow_mach_register`** — a Seatbelt `(allow mach-register)` opt-in
   for browser/XPC workloads on macOS.
 - **`pre_launch`** — named, ordered operator-authored shell fragments that run
@@ -1436,8 +1439,8 @@ cause, not a restored pre-flight contract.
 
 - [Network filtering](network-filtering.md) — the two egress engines, packs,
   and the unix-socket axis.
-- [Credential proxies](proxies.md) — git, GitHub, and Linear without secrets in
-  the sandbox.
+- [Credential proxies](proxies.md) — git, GitHub, GitLab, Linear and more
+  without secrets in the sandbox.
 - [Spawning and lifecycle](spawning-and-lifecycle.md) — the full spawn
   guardrail list.
 - [Processes › Run scope](processes.md#run-scope) — program steps of an

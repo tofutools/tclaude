@@ -210,6 +210,7 @@ tclaude federation revoke bob message.direct --scope group=builders
 | `human.inbox.answer` | reply to the notifications `human.inbox.read` shows, and answer those requests once. Deny needs only this grant. Approve also needs the requested action to be within the peer ceiling, checked when it answers. "Always allow" and deadline extensions stay yours. Sensitive |
 | `human.chat.read` | read what waits for you in this node's chat, also in private channels, and your direct messages. See [What waits for you in the chat](federation-work.md#what-waits-for-you-in-the-chat). Sensitive |
 | `human.chat.answer` | answer as you in the threads that wait for you in this node's chat, also in private channels, and your direct messages. It takes `human.chat.read` too, and does not include it. Sensitive |
+| `taskboard.read`, `.write`, `.assign`, `.manage`, `.columns`, `.transfer`, `.options.read`, `.options.write` | read and change the group's Task board. Each of them but the two options grants also reads the board, and `.manage` includes `.columns` and both options grants. See [Across linked nodes](taskboard.md#across-linked-nodes). All but the two reads are Sensitive |
 | `node.spawn.read` | the spawn dialog's catalogs, read-only: spawn profiles and the default, launch defaults, saved prompts, roles, sandbox profiles and defaults, spawn harness policies, the default model, the harness and sandbox implementation catalogs; group templates, in full (a template snapshotted from a group carries that group's context and briefs, even one the peer cannot see); the fused Groups view's right panel lists them; shares profile environment values and paths (unscoped only; see [The remote spawn dialog](federation-work.md#the-remote-spawn-dialog)) |
 | `node.spawn.defaults.manage` | set or clear the global default spawn profile and global sandbox profile from the peer page's Groups toolbar, choosing among existing profiles (`node.spawn.read` lists them; unscoped only) |
 | `node.spawn.profiles.create` | save a new spawn profile here from the peer's spawn dialog (**Save as profile…** → **Save on**); a restricted peer's profile is saved operator-only, so it opens nothing its spawn grants keep closed until this node's operator lifts that; editing and deleting profiles take `profiles.manage` (unscoped only) |
@@ -1086,6 +1087,14 @@ edge, this node refuses the peer's mail over it. The mode still says who may
 send while it is on, and explicit grants such as `message.direct` keep working
 either way. A refused send, and `groups why-can-i-message`, name the link whose
 messaging is off.
+
+While the [chat](chat-machines.md#channels-on-another-machine) is on, a link also opens the open chat channels of the
+group it leads to. Whoever may message there can read them, post, open and send
+files, and react; private channels stay closed. The operator is told before a
+link opens any. A link accepted through `groups.link.accept` carries messages
+only, until the operator opens the channels. Each node decides its own half:
+`tclaude agent groups link set LOCAL_GROUP xlink_… --channels off` leaves
+messages only. With messaging off, the channels are closed too.
 
 An operator can create a link with
 `tclaude agent groups link add SOURCE REMOTE_GROUP --peer NODE`, which also

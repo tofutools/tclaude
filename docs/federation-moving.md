@@ -534,19 +534,20 @@ agent archives already cross nodes under.
 
 Uploads go the other way, in 512 KiB chunks: a spawn's attachments on a peer's
 group, from the shared spawn dialog, and a group archive imported into a peer.
-`POST /api/peer-upload/INSTANCE?path=PATH` (local-only) opens a staged upload
-on the peer (`POST /api/peer-uploads`) and appends the body chunk by chunk
+`POST /api/peer-upload/INSTANCE?path=PATH` (local-only) opens a staged upload on
+the peer (`POST /api/peer-uploads`) and appends the body chunk by chunk
 (`POST /api/peer-uploads/chunk?id=&offset=`). It then has the peer run the
-upload route on the whole file (`POST /api/peer-uploads/finish
-{"id","path","content_type"}`, a peer view job) and answers that route's reply.
-Only the upload routes take a staged upload, each under its own peer rule:
-spawn attachments under unrestricted trust only, and a group import
-(`/api/groups/import` and its `/inspect` preview) also under `groups.import`
-(see [peer grants](federation-peers.md)). A staged upload is appended to and
-finished only by the peer that opened it, and each peer keeps at most 8 open. The chunk route alone may carry a 512 KiB
-request; every other peer view request keeps its 32 KiB body limit. An upload
-is at most `federation.agent_transfer_max_bytes`, on top of the route's own
-caps.
+upload route on the whole file
+(`POST /api/peer-uploads/finish {"id","path","content_type"}`, a peer view job)
+and answers that route's reply. Only the upload routes take a staged upload,
+each under its own peer rule: spawn attachments under unrestricted trust only,
+and a group import (`/api/groups/import` and its `/inspect` preview) also under
+`groups.import` (see [peer grants](federation-peers.md)). A staged upload is
+appended to and finished only by the peer that opened it, and each peer keeps at
+most 8 open. The chunk route may carry a 512 KiB request, as may a piece of a
+chat file. A chat post or answer may carry 400 KiB and a drawing board export
+256 KiB; every other peer view request keeps its 32 KiB body limit. An upload is
+at most `federation.agent_transfer_max_bytes`, on top of the route's own caps.
 
 Agent mail's files cross the same way, under the same grant:
 `GET /api/peer-agent-attachments/INSTANCE/MESSAGE/ATTACHMENT` (local-only)

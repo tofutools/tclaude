@@ -40,21 +40,23 @@ to manage them or **Set a limit…** to add one. See
 
 ## Quota
 
-Subscription quota and forecasting: one card per provider × quota window
-(Claude "5 hour window", "7 day window" and "7 day Sonnet window"; Codex "5 hour
-window" and "7 day window"; GitHub Copilot "Monthly premium requests"). Each card shows the current percentage, sample age, and
-reset countdown over an SVG chart with the observed line, a dashed forecast
-line, reset markers, a now marker, and excluded points. Sampling runs every
-15 minutes with 90-day retention (Claude readings come from the status line of
-sessions that have just heard from Anthropic; an idle session resending its last
-known percentage is not a reading); history spans 24h to 90d and look-ahead 5h
-to 30d, persisted per series. Copilot cards can switch the headline, chart,
-tooltips, and forecast pace between percentage and native AIC credits; the
+Subscription quota and forecasting: one card per provider × quota window (Claude
+"5 hour window", "7 day window" and "7 day Sonnet window"; Codex "5 hour window"
+and "7 day window"; GitHub Copilot "Monthly premium requests (AIC)"). Each card
+shows the current percentage, sample age, and reset countdown over an SVG chart
+with the observed line, a dashed forecast line, reset markers, a now marker, and
+excluded points. Sampling runs every 15 minutes with 90-day retention (Claude
+readings come from the status line of sessions that have just heard from
+Anthropic; an idle session resending its last known percentage is not a
+reading); history spans 24h to 90d and look-ahead 5h to 30d, remembered per
+series and shared by your devices (7 days at first, 30 for Copilot's month).
+Copilot cards can switch the headline, chart, tooltips, and forecast pace
+between percentage, native AIC credits and dollars (one AIC is $0.01); the
 choice is remembered per series.
 
-![Per-provider quota windows with least-squares forecasts — here predicting the Claude five-hour window goes dark 34m before reset](assets/dashboard-usage.png)
+![Per-provider quota windows with their forecasts — here predicting the Claude five-hour window goes dark 34m before reset](assets/dashboard-usage.png)
 
-*Per-provider quota windows with least-squares forecasts — here predicting the Claude five-hour window goes dark 34m before reset*
+*Per-provider quota windows with their forecasts — here predicting the Claude five-hour window goes dark 34m before reset*
 
 The forecast detects resets (a declared boundary, or a downward step of at
 least 5 points or to 0%), then estimates a pace on the post-reset segment, yielding
@@ -72,20 +74,22 @@ choice persists per series:
   so brief dips don't lower the pace. It is the smoothest and the slowest to
   react: a long idle stretch holds it down well after usage starts climbing.
 
-All three are computed server-side for every card and ride on the same
-response, so switching is instant; all are anchored at the latest sample and
-clipped to the current segment, so no line is drawn across a reset. A forecast
-needs at least 3 samples over 30 minutes in its own window before it commits
-("Prediction warming up"), and reports statuses such as "limit hit Xh before
-reset" with the predicted no-quota window. **Click any point to exclude it**
-from all the math (and click again to restore) — useful when a one-off spike
-would poison the forecast. Providers sometimes report a reset that never
-happened; **click a reset marker's dashed line to ignore it as false** (and click
-again to restore it; the dot on it is the sample, which excludes as usual). An ignored reset stays on the chart, dimmed, but no longer splits
-the line, sets a post-reset baseline, or restarts the prediction, here or in
-the forecasts shown elsewhere. There is no per-model quota breakdown; providers
-do not expose reliable attribution. OpenCode activity raises a coverage-lag
-warning banner.
+All three are computed server-side for every card and ride on the same response,
+so switching is instant; all are anchored at the latest sample and clipped to
+the current segment, so no line is drawn across a reset. A forecast needs at
+least 3 samples over 30 minutes in its own window before it commits ("Prediction
+warming up"), and reports statuses such as "limit hit Xh before reset" with the
+predicted no-quota window. It says "Prediction paused" when the newest sample is
+over two hours old or the reported reset has passed. **Click any point to
+exclude it** from all the math (and click again to restore) — useful when a
+one-off spike would poison the forecast. Providers sometimes report a reset that
+never happened; **click a reset marker's dashed line to ignore it as false**
+(and click again to restore it; the dot on it is the sample, which excludes as
+usual). An ignored reset stays on the chart, dimmed, but no longer splits the
+line, sets a post-reset baseline, or restarts the prediction, here or in the
+forecasts shown elsewhere. There is no per-model quota breakdown; providers do
+not expose reliable attribution. OpenCode activity raises a coverage-lag warning
+banner.
 
 ## Costs
 
@@ -134,3 +138,8 @@ and `tclaude costs`. Ignored agents are listed in the collapsible **Ignored**
 section under the table, with the spend restoring them would add back to the
 current span; **Restore** counts them again. The recorded cost history is
 never modified. Restricted peer views show these buttons greyed out.
+
+**Served to peers** shows what this node's model gateways paid for each peer's
+agents; it is not in your own agents' totals. An agent whose model calls a peer
+paid for is ignored by itself, marked "billed to …", and cannot be restored. See
+[Costs](usage-and-costs.md#costs).

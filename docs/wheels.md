@@ -23,8 +23,9 @@ A wheel draws in one of two modes:
   a new round is dealt.
 
 Weights run from 0 to 100. Weight 0 **parks** an entry: it stays on the wheel
-but is never drawn. **No repeat** never draws the same entry twice in a row
-for a recipient, as long as another entry can be drawn.
+but is never drawn. **No repeat** never draws the same entry twice in a row for
+a recipient, as long as another entry can be drawn. A new entry has weight 50. A
+wheel holds at most 500 entries; a subject is at most 200 characters.
 
 Every recipient (an agent) has its own state on a wheel: its bag and the
 entry it last drew. A draw with no recipient, such as the operator's manual
@@ -41,6 +42,11 @@ Every real draw is logged: the wheel, the entry, its subject and text as
 they were when drawn, the recipient, and what drew it (`cron`, `trigger` or
 `manual`, with the job or rule id). A cron job's or trigger's draw also
 records the message it went out in.
+
+A wheel can be switched off with `tclaude agent wheels edit <wheel> --enabled off`.
+A job or trigger whose wheel is off, empty or not readable for its owner sends
+nothing, and its run says `wheel_unavailable`. `tclaude agent cron add --wheel
+<wheel>` makes a schedule that draws from it.
 
 ## Who can do what
 

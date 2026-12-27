@@ -142,9 +142,9 @@ branch.
 
 ## From the terminal
 
-The CLI has a few things the dashboard does not: compacting on demand,
-morphing without a profile, undoing a morph, and searching inside past
-conversations.
+The CLI has a few things the dashboard does not: morphing without a profile,
+undoing a morph, and searching past conversations with a regular expression.
+These are the commands for what this page covers:
 
 ```bash
 tclaude agent context-info -g hello           # context of every member

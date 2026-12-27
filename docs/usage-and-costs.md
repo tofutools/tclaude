@@ -49,7 +49,8 @@ The response contains `generated_at`, account `scope`, `windows`, and
   information; it does not assert current usage is zero.
 - `forecasts`: the Usage tab's `span`, `recent`, and `fit` predictions,
   including status, percentage points per hour, predicted limit time, and
-  forecast sample window. The span estimator uses a seven-day history view.
+  forecast sample window. The span estimator uses a seven-day history view, or
+  30 days for a monthly window.
 
 Missing windows are omitted; an empty array means no quota observations are
 available. Do not interpret an absent quota as unlimited capacity. Forecast

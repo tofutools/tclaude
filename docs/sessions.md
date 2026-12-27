@@ -136,14 +136,15 @@ dashboard spawn dialog's initial message; pass only one of the two.
 ## A resume keeps its recorded posture
 
 `tclaude session new --resume <id>` (and `tclaude conv resume`, watch-mode
-resume, and the daemon's resume/clone/reincarnate paths) relaunch a
-conversation the way it was recorded, not the way a fresh session would
-start. Every recorded posture flag — `--sandbox`, `--ask-for-approval`,
-`--auto-review`, `--tools`, `--ask-user-question-timeout`,
-`--remote-control`, `--auto-memory`, `--context-features`,
-`--auto-compact-window`, `--copilot-api`, `--codex-app-server` — is carried
-over from the record unless you pass that flag yourself. Passing it wins,
-even when you pass the default value.
+resume, and the daemon's resume/clone/reincarnate paths) relaunch a conversation
+the way it was recorded, not the way a fresh session would start. Every recorded
+posture flag — `--sandbox`, `--sandbox-impl`, `--ask-for-approval`,
+`--auto-review`, `--tools`, `--ask-user-question-timeout`, `--remote-control`,
+`--auto-memory`, `--peer-messaging`, `--context-features`,
+`--auto-compact-window`, `--context-window-max`, `--fast-mode`, `--model-proxy`,
+`--copilot-api`, `--codex-app-server` — is carried over from the record unless
+you pass that flag yourself. Passing it wins, even when you pass the default
+value.
 
 Because a resume can apply a posture you did not type, the carried flags are
 echoed on stderr:
@@ -153,10 +154,11 @@ Resuming with this conversation's recorded launch posture (--sandbox
 --auto-compact-window). Pass a flag explicitly to override it.
 ```
 
-A recorded value the relaunch cannot honour — a Claude-only posture on a
-Codex resume, for example — is dropped rather than failing the resume. When
-the drop leaves the launch *less* confined than the record (`--sandbox`,
-`--ask-for-approval`), it is warned about on stderr rather than only logged.
+A recorded value the relaunch cannot honour — a Claude-only posture on a Codex
+resume, for example — is dropped rather than failing the resume. When the drop
+leaves the launch *less* confined than the record (`--sandbox`,
+`--sandbox-impl`, `--ask-for-approval`), it is warned about on stderr rather
+than only logged.
 
 A posture field the conversation never recorded (a conversation started
 outside tclaude, or before that field was recorded) falls back to the global

@@ -29,9 +29,9 @@ focus the sender's terminal, change read state, or **delete**. The ⤓ menu down
 message or does **Copy as Markdown**. **✓ mark all read** and **🗑 delete read** clean up
 Human notifications.
 
-A notification with [options](companion.md#decisions) shows a button per option and
-**Dismiss**, for a decision that no longer matters. A dismissed one says who dismissed it
-and why.
+A notification with [options](companion.md#decisions) shows a button per option
+and **Dismiss**, for a decision that no longer matters. **Open ⤢** has the whole
+form, with a note. A dismissed one says who dismissed it and why.
 
 A notification can also carry one [action link](companion.md#action-links): a button
 that says what it does and, for a terminal, shows the directory.
@@ -41,7 +41,7 @@ that says what it does and, for a terminal, shows the directory.
 - **A group:** `✉ message` in the group's ⚙ menu, to the whole group or a ticked
   subset, with role filtering and attachments.
 - **One agent:** ✉ Message (Ctrl M) on its pane in
-  [Terminals](dashboard-terminals.md#sending-things-to-an-agent), or ✉ in the
+  [Collab](dashboard-terminals.md#sending-things-to-an-agent), or ✉ in the
   [companion](companion.md#title-bar-buttons).
 - **Everyone live:** **Announce to all live agents…** in the command palette.
 
@@ -63,8 +63,8 @@ node chip that narrows the view (`scope=<node>`); its All folder is the bare
 
 ## Attachments
 
-Attachments have image and video preview. They include a notification's files, files
-sent with agent mail, and the uploads listed in a startup briefing.
+Attachments have image, video and audio preview. They include a notification's
+files, files sent with agent mail, and the uploads listed in a startup briefing.
 
 A notification can also link files that stay on disk: a path in its text becomes
 a download link with the file's size, and ▶ Play opens a video or audio file.

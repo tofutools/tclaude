@@ -132,9 +132,9 @@ command the workflow would run, the roles it asks for and the signer, and an
 
 In the dashboard, **share** downloads a `.pwf` from a template's row, the full
 editor (saved versions only) or a group's process strip. Import one from the
-Processes toolbar, the dock, or a group: use *↥ Import .pwf* under a new process's canvas,
-or drop the file on the group in Groups › Processes. A group's import offers to
-pin the process to that group.
+Processes toolbar, the dock, or a group: use *↥ Import .pwf* under a new
+process's canvas, or drop the file on the group's open Automations section in
+Groups. A group's import offers to pin the process to that group.
 
 ### Saved to a group, or to the library
 
@@ -474,14 +474,14 @@ A concern climbs the escalation chain until someone settles it:
 2. **The group's escalation agent**, if the group has one: a member with the
    role `escalation` that holds `process.runs.manage`. It answers the same
    way.
-3. **The operator** gets a decision card in Messages, on the run in Groups ›
-   Processes, and on the run's phone page. The card names who raised it, why,
-   and how it got there. Its choices depend on what the run allows: **Resume**,
-   **Skip this step** (when the step is blocked), **Reassign** (when the step
-   has an agent attempt), **Keep paused**, and **Cancel the run** (when a
-   branch is blocked). The daemon applies the pick, records it in the run log
-   and mails it to the overseer. For Reassign, the overseer then hands the
-   step on with `tclaude process assign`.
+3. **The operator** gets a decision card in Messages, on the run in Groups, and
+   on the run's phone page. The card names who raised it, why, and how it got
+   there. Its choices depend on what the run allows: **Resume**, **Skip this
+   step** (when the step is blocked), **Reassign** (when the step has an agent
+   attempt), **Keep paused**, and **Cancel the run** (when a branch is blocked).
+   The daemon applies the pick, records it in the run log and mails it to the
+   overseer. For Reassign, the overseer then hands the step on with
+   `tclaude process assign`.
 
 A holder that does not answer within 30 minutes is passed over: the run
 pauses and the concern goes to the next level. A run only pauses when its
@@ -515,12 +515,11 @@ Every step is in the run's events and its log in the dashboard:
 each with its actor. `tclaude process show` prints the overseer and the open
 concerns. `tclaude process concerns <run-id> --all` lists settled ones too.
 
-In the dashboard the run focus (Groups › Processes › a run) has an
-oversight strip under its header. It shows who oversees the run, its open
-concerns with their answers, and ⚑ Raise a concern. The side pane switches
-between the selected step and the whole **Run log**. A run card wears ⚑ while a
-concern is open, and a concern waiting on the operator puts the run in
-"needs you".
+In the dashboard the run focus (a run opened in Groups) has an oversight strip
+under its header. It shows who oversees the run, its open concerns with their
+answers, and ⚑ Raise a concern. The side pane switches between the selected step
+and the whole **Run log**. A run card wears ⚑ while a concern is open, and a
+concern waiting on the operator puts the run in "needs you".
 
 ## Run scope
 
@@ -701,85 +700,84 @@ one change, with a line saying who changed what and *undo* to take it back
 out. Your own unsaved edits stay. When you both changed the same step, you
 choose *Use theirs* or *Keep mine*; their other changes merge either way.
 
-With *✨ Describe it*, describe the flow in plain words and press *Draft
-steps*: a process scribe drafts the steps in the background for the group's
-members and roles.
-This uses a model run, so it only ever starts from that click, after you
+With *✨ Describe it*, describe the flow in plain words and press *Draft steps*:
+a process scribe drafts the steps in the background for the group's members and
+roles. This uses a model run, so it only ever starts from that click, after you
 approve the scribe's access: the same grant as any process scribe
-(`process.templates.read` and `process.templates.manage`, every other
-permission denied; see *Co-design with a scribe* below). The grant is not
-limited to this draft: the scribe is asked to work on it, and it can save any
-process template. The draft is saved to the group (pinned, not listed in the library),
-and the scribe opens in its regular overlay terminal (a Collab tab
-without the companion), with your words as the first message: answer it or
-ask for changes there. The group body says whether it is working or waiting
-for you, and *⌨ terminal* brings it back. When it has saved a
-draft and is idle, *Review steps* opens the draft in the step list. *Stop
-scribe* stops it, keeps the draft and opens what it saved so far, and *open in
-graph editor* opens the draft in the graph editor, where *Get help* reaches
-the scribe. A reload or a tab
-change brings the panel back while the scribe is running; *hide* leaves the
-scribe working, and *✎ Scribe* in the process's ▶ strip reopens the panel. The
-scribe cannot start a run, and nothing runs until you press *Start now*. *Start
-now* runs the version on screen: if a newer one was saved after you opened it,
-say by asking the scribe for more through the graph editor's *Get help*, nothing
+(`process.templates.read` and `process.templates.manage`, every other permission
+denied; see *Co-design with a scribe* below). The grant is not limited to this
+draft: the scribe is asked to work on it, and it can save any process template.
+The draft is saved to the group (pinned, not listed in the library), and the
+scribe opens in its regular overlay terminal (a Collab tab without the
+companion), with your words as the first message: answer it or ask for changes
+there. The group body says whether it is working or waiting for you, and *⌨
+terminal* brings it back. When it has saved a draft and is idle, *Review steps*
+opens the draft in the step list. *Stop scribe* stops it, keeps the draft and
+opens what it saved so far, and *open in graph editor* opens the draft in the
+graph editor, where *Get help* reaches the scribe. A reload or a tab change
+brings the panel back while the scribe is running; *hide* leaves the scribe
+working, and *✎ Scribe* in the process's ▶ strip reopens the panel. The scribe
+cannot start a run, and nothing runs until you press *Start now*. *Start now*
+runs the version on screen: if a newer one was saved after you opened it, say by
+asking the scribe for more through the graph editor's *Get help*, nothing
 starts, and you choose between reviewing the newer version and starting the one
-you reviewed. *Start* in a process's ▶ strip, like the group's start form, runs the current
-version, and asks first only while a scribe is at work on it: when its scribe is mid-turn, or when
-a running scribe saved a version you have not opened from the group. Reviewing
-in the graph editor does not count, so that version can ask once. You then open
-the draft or start anyway, and if the version changes before you answer, nothing
-runs. An idle scribe with nothing new adds no step, so reruns stay one click. The
-step
-list edits a process as numbered steps, each done by a specific agent, any
-member with a role, anyone free in the group, a new agent, you, or a command.
-*A new agent…* spawns a fresh agent for every run of the step in a group, with
-the spawn profile you pick beside it (or the group's default); a run bound to
-one agent gives the step to that agent; the graph shows it as
-`a new agent · <profile>`. One line sets
-what an agent step does when no member can take it (wait, spawn a new agent
-with the group's default spawn profile or another profile you pick beside it,
-or fail: the template's
-`fallback`), and an agent step can override that with its own choice under
-its Who picker, or follow the process; a step that does not simply wait shows
-its fallback (`↯ spawn opus-lead`, `↯ fail`) on its node. A *you* step is
-one you perform: its text is what you are asked to do, you finish it as done
-or failed, and in the graph's inspector it can name outputs you fill in (see
-[Steps done by a person](#steps-done-by-a-person)). *◇ you decide* makes it
-your decision instead, whose answers branch to later steps. `{{name}}` in a
-prompt becomes a start input. A preview, the
-start inputs and who each step would use now (the daemon's resolve-preview,
-a dry run of the group rules) update as you edit. A command
-step runs on this host only after you tick *Allow step N to run* for its
-program profile. *Start now*
-runs the steps once in the group (saved as an unlisted template, so a one-off
-run leaves nothing behind in the library or the group); *Save to <group>*
-keeps them as one of the group's processes; *Save to library* lists them for
-every group; *open in graph editor* saves them and opens them below. A
-group's saved processes show as chips at the top of its body: ▶ asks only for
-the start inputs and command consent and starts it, *✎ Edit steps* reopens it
-as a step list (saving writes a new version), and the strip also publishes it
-to the library or removes it from the group. *✎* on a chip opens the process in
-place as a small graph, the same draft as the step list (*☰ Steps* / *◈
-Graph*): hover a step for *+ after*, *⑂ branch* (a decision's new outcome) and
-*⫴ alongside* (a parallel fan-out that joins at the next step), click it for a
-compact inspector with the step list's fields, right-click it for structure
-(insert before or after, branch, run alongside, duplicate, change kind,
-delete), or drag *+* into empty space to add a step. *⤢ full editor* opens the
-same draft (saved first) in the full graph editor, which also edits parallel,
-wait and subprocess nodes. It opens in an overlay window over
-Groups, so it can sit beside a *Get help* terminal; its *Open in the Processes
-tab* and *Open in the Collab tab* still move it there. *Save new version* writes it against the
-version it was opened at. A process the step list cannot
-show (parallel, wait or subprocess nodes) opens in the graph editor instead.
-An agreement gate (a decision several deciders must agree on, like the
-review in *Plan → vet → build → review → merge*) is a step like any other in
-the list: its who column lists the deciders (each a role, anyone, the lead,
-an agent or you; ✕ removes one, *+ decider* adds one) and *all must choose*
-the outcome they agree on. Its outcomes go where they go, with the rounds a
-going-back outcome may run. Deciders asked different things each show their
-own text. *+ another decider* on a plain decision makes it a gate; removing
-down to one decider makes it a plain decision again.
+you reviewed. *Start* in a process's ▶ strip, like the group's start form, runs
+the current version, and asks first only while a scribe is at work on it: when
+its scribe is mid-turn, or when a running scribe saved a version you have not
+opened from the group. Reviewing in the graph editor does not count, so that
+version can ask once. You then open the draft or start anyway, and if the
+version changes before you answer, nothing runs. An idle scribe with nothing new
+adds no step, so reruns stay one click. The step list edits a process as
+numbered steps, each done by a specific agent, any member with a role, anyone
+free in the group, a new agent, you, or a command, or a
+[message](#message-steps) to send. *A new agent…* spawns a fresh agent for every
+run of the step in a group, with the spawn profile you pick beside it (or the
+group's default); a run bound to one agent gives the step to that agent; the
+graph shows it as `a new agent · <profile>`. One line sets what an agent step
+does when no member can take it (wait, spawn a new agent with the group's
+default spawn profile or another profile you pick beside it, or fail: the
+template's `fallback`), and an agent step can override that with its own choice
+under its Who picker, or follow the process; a step that does not simply wait
+shows its fallback (`↯ spawn opus-lead`, `↯ fail`) on its node. A *you* step is
+one you perform: its text is what you are asked to do, you finish it as done or
+failed, and in the graph's inspector it can name outputs you fill in (see [Steps
+done by a person](#steps-done-by-a-person)). *◇ you decide* makes it your
+decision instead, whose answers branch to later steps. `{{name}}` in a prompt
+becomes a start input. A preview, the start inputs and who each step would use
+now (the daemon's resolve-preview, a dry run of the group rules) update as you
+edit. A command step runs on this host only after you tick *Allow step N to run*
+for its program profile. *Start now* runs the steps once in the group (saved as
+an unlisted template, so a one-off run leaves nothing behind in the library or
+the group); *Save to <group>* keeps them as one of the group's processes; *Save
+to library* lists them for every group; *open in graph editor* saves them and
+opens them below. A group's saved processes show as chips at the top of its
+body: ▶ asks only for the start inputs and command consent and starts it, *✎
+Edit steps* reopens it as a step list (saving writes a new version), and the
+strip also publishes it to the library or removes it from the group. Dragging
+the process onto the dock's Processes library publishes it too. *✎* on a chip
+opens the process in place as a small graph, the same draft as the step list (*☰
+Steps* / *◈ Graph*): hover a step for *+ after*, *⑂ branch* (a decision's new
+outcome) and *⫴ alongside* (a parallel fan-out that joins at the next step),
+click it for a compact inspector with the step list's fields, right-click it for
+structure (insert before or after, branch, run alongside, duplicate, change
+kind, delete), or drag *+* into empty space to add a step. Shift- or Ctrl-click
+takes in more steps, and so does a box dragged on the empty canvas; Delete
+removes them after a question. A step can also be a [wait](#wait-steps) or a
+[message](#message-steps). *⤢ full editor* opens the same draft (saved first) in
+the full graph editor, which also edits subprocess nodes, model and effort, and
+plan, check and review stages. It opens in an overlay window over Groups, so it
+can sit beside a *Get help* terminal; its *Open in the Processes tab* and *Open
+in the Collab tab* still move it there. *Save new version* writes it against the
+version it was opened at. A process the step list cannot show (parallel, wait or
+subprocess nodes) opens as the small graph instead. An agreement gate (a
+decision several deciders must agree on, like the review in *Plan → vet → build
+→ review → merge*) is a step like any other in the list: its who column lists
+the deciders (each a role, anyone, the lead, an agent or you; ✕ removes one, *+
+decider* adds one) and *all must choose* the outcome they agree on. Its outcomes
+go where they go, with the rounds a going-back outcome may run. Deciders asked
+different things each show their own text. *+ another decider* on a plain
+decision makes it a gate; removing down to one decider makes it a plain decision
+again.
 
 **Tracks in the small graph.** *⫴ alongside* on a step that is already a
 track of a fork adds another track to that fork, joined where the others
@@ -844,21 +842,21 @@ things there are specific to processes:
   the editor you last clicked in. Closing a floating editor, from the dock
   or with its window's close button, asks first when it has unsaved edits. A reload reopens an
   overlay tab on the last saved version.
-- **In a Collab tab.** **＋ New ▾** › **Process…** in the Collab side panel
-  lists every template, under the
-  groups it is pinned to (*Not pinned* last), with a box that searches names,
-  ids, descriptions and groups. Pick one to open its editor as a Collab tab, or
-  type a new name and *＋ New process* stores a blank template and opens it.
-  **＋ New ▾** › **New process** skips the list and opens an untitled one.
-  `/collab/processes/<id>` opens that template's tab, and
-  `/collab/processes` opens the list. A process tab reorders, joins tab
-  groups and drags off the strip like a drawing board tab, and its **View**
-  menu and right-click menu have *Open in overlay*, *Open in the Processes tab* and *Open in
-  separate window*; an overlay tab has *Open in the Collab tab*. The editor
-  moves as it does between the other places, draft and all, and an editor open
-  in the Processes tab moves to the strip when you pick it from **Process…**.
-  Closing a process tab asks first when it has unsaved edits. Back to the Processes tab's URL of a template in a Collab tab brings
-  the editor back there.
+- **In a Collab tab.** **＋ New ▾** › **Open a process…** in the Collab side
+  panel lists every template, under the groups it is pinned to (*Not pinned*
+  last), with a box that searches names, ids, descriptions and groups. Pick one
+  to open its editor as a Collab tab, or type a new name and *＋ New process*
+  stores a blank template and opens it. **＋ New ▾** › **New process** skips the
+  list and opens an untitled one. `/collab/processes/<id>` opens that template's
+  tab, and `/collab/processes` opens the list. A process tab reorders, joins tab
+  groups and drags off the strip like a drawing board tab, and its **View** menu
+  and right-click menu have *Open in overlay*, *Open in the Processes tab* and
+  *Open in separate window*; an overlay tab has *Open in the Collab tab*. The
+  editor moves as it does between the other places, draft and all, and an editor
+  open in the Processes tab moves to the strip when you pick it from **Open a
+  process…**. Closing a process tab asks first when it has unsaved edits. Back
+  to the Processes tab's URL of a template in a Collab tab brings the editor
+  back there.
 - **Subprocesses.** A ▣ node runs a nested graph (see
   [Subprocess nodes](#what-executes-today)). Double-click it to edit its body
   in place: a breadcrumb and a minimap of the parent show where you are, the
@@ -879,12 +877,12 @@ things there are specific to processes:
   node — the ports come from the connectors crossing its boundary — and
   *⇲ unwrap* inlines a body again.
 
-**Starting a run.** In Groups, in the **Both** or **Processes** focus, open
-the **＋** menu on the group and pick **▶ Run a process…**, and choose the group
-or one agent (for a run bound to that agent): pick a template, fill its params, and tick the
-program profiles you authorize it to run under (never pre-ticked). A group process
-is group-scoped (⌂) and an agent process is agent-scoped (◉). The CLI equivalent
-for an agent is `--agent`.
+**Starting a run.** In Groups, open the **＋** menu on the group's
+**Automations** section and pick **▶ Run a process…**, and choose the group or
+one agent (for a run bound to that agent): pick a template, fill its params, and
+tick the program profiles you authorize it to run under (never pre-ticked). A
+group process is group-scoped (⌂) and an agent process is agent-scoped (◉). The
+CLI equivalent for an agent is `--agent`.
 
 **Following it.**
 
@@ -892,11 +890,11 @@ for an agent is `--agent`.
   planned runs, and the optional Process column (turn it on under **▾ view**)
   shows a *run › node* badge on each member row for every run the agent works
   in (amber when parked on a human gate, dashed when queued).
-- **Groups, a group's Processes section** — each group's runs as live graph cards with the
-  agents on the nodes they perform, needs-you first. *open ›* focuses one run:
-  the live graph, a docked inspector (approve or request changes on a human
-  gate, the node's history), the group's agents as a performer dock, and the
-  run's ⏸ pause / ▶ resume.
+- **Groups, a group's Automations section** — each group's runs as live graph
+  cards with the agents on the nodes they perform, needs-you first. *open ›*
+  focuses one run: the live graph, a docked inspector (approve or request
+  changes on a human gate, the node's history), the group's agents as a
+  performer dock, and the run's ⏸ pause / ▶ resume.
 - **Terminals** — a pane whose agent takes part in a run shows a small
   top-right cluster of run icons (ring = run state, badge = this agent's step
   i/n), repeated on the tab. An icon opens a popover with the mini-graph and
@@ -1126,13 +1124,14 @@ unavailable: no engine is installed" error: `preview`, `apply`, `worklist`,
 `advance`, `unblock`, `observe`, `resolve`, `verify`, `repair`.
 
 These authoring features are valid in a stored template but refused at run
-creation with a path-specific diagnostic, rather than failing later: a
-person's step assigned to anyone but the operator, or with a `timeout` or
-compound stages; agent performer `timeout`; retry backoff waits; same-session retry feedback
-for program tasks (`retry.onFail: feedback-same-session` is executable only
-for agent tasks); retries on compound stages; `plan.approvalRetry`; human
-stage performers; poison handling; waiting for a signal (`wait.signal`);
-outputs (`captures`) on anything but a plain agent task or a person's step.
+creation with a path-specific diagnostic, rather than failing later: a person's
+step assigned to anyone but the operator, or with a `timeout` or compound
+stages; agent performer `timeout`; performer `contact` schedules; retry backoff
+waits; same-session retry feedback for program tasks
+(`retry.onFail: feedback-same-session` is executable only for agent tasks);
+retries on compound stages; `plan.approvalRetry`; human stage performers; poison
+handling; waiting for a signal (`wait.signal`); outputs (`captures`) on anything
+but a plain agent task or a person's step.
 
 ## Agent performers
 
@@ -1202,9 +1201,18 @@ is operator-only and an agent owns the run. The first such refusal for a run
 owner in a group is also sent to that owner and to the operator; a performer
 spawned there again re-arms the notice.
 
+Any other refusal leaves the step waiting as **needs performer**, with the
+reason: the run's owner may not spawn into the group, cannot write in the folder
+the agent would start in, or the profile's sandbox is wider than its own. For a
+step that an agent amended, that agent counts instead of the owner. The owner and
+the operator are told of the first refusal of each kind. A run is refused at its
+start when a step names a spawn profile that could not start and no member could
+take the step; otherwise the start gives a warning. See
+[Spawning on a schedule](teams-at-scale.md#spawning-on-a-schedule).
+
 | Scope | Resolution |
 | --- | --- |
-| group | the explicit `assignee`, if it names a current member; else, with `sameAs`, that step's performer; else a member the selector admits (its `role`, anyone, the lead, or the `profile` role) and `differentFrom` does not rule out, idle first, then busy, then offline, and among equals the one holding the fewest open process steps; else the fallback — a spawn only when the run owner could spawn into the group |
+| group | the explicit `assignee`, if it names a current member; else, with `sameAs`, that step's performer; else a member the selector admits (its `role`, anyone, the lead, or the `profile` role) and `differentFrom` does not rule out, idle first, then busy, then offline, and among equals the one holding the fewest open process steps; else the fallback — a spawn only when the run owner could start that agent itself |
 | agent | the bound agent performs every agent node; an `assignee` naming anyone else waits as needs performer |
 | none | only an explicit `assignee` (any active agent); otherwise the node waits as needs performer, or fails when its fallback is `fail` |
 
@@ -1315,10 +1323,10 @@ gets the prompt and is the only agent that may report; a previous performer is
 told to stop. A node that is not ready yet, already reported, or not agentic
 has nothing to reassign (409).
 
-In the dashboard the same operation is a drag: in Groups › Processes, drag
+In the dashboard the same operation is a drag: in Groups, open the run and drag
 an agent from a run's performer dock onto its agent node (or use the node
-inspector's reassign picker); in Terminals, the run popover's
-"reassign node" opens a picker of the group's members.
+inspector's reassign picker); in Terminals, the run popover's "reassign node"
+opens a picker of the group's members.
 
 **Pausing.** `tclaude process pause <run-id>` (HTTP
 `POST /v1/process/runs/{id}/pause`) holds a run: it dispatches no new agent

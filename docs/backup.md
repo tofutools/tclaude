@@ -2,8 +2,8 @@
 
 `tclaude backup` copies every agent and group on this machine to an encrypted
 repository: agent ids, conversations, groups, members, owners, permissions,
-schedules, task boards and inboxes, for offline agents too. It is off until you
-turn it on, and only you can use it: agents cannot.
+schedules, task boards, the chat and inboxes, for offline agents too. It is off
+until you turn it on, and only you can use it: agents cannot.
 
 Storage is done by [restic](https://restic.net), which you install yourself.
 It encrypts everything, stores only what changed, and can write to a folder, a
@@ -63,8 +63,9 @@ tclaude backup check                 # look for damage
 tclaude backup check --read-data 10% # also read back a tenth of the data
 ```
 
-When three backups in a row fail, or the last good one is more than a day old,
-you get one message in **Messages**. `tclaude backup status` then exits with 1.
+When three backups in a row fail, or the last good one is more than a day old
+(two intervals, if `every` is more than 12 hours), you get one message in
+**Messages**. `tclaude backup status` then exits with 1.
 
 The dashboard shows the same. While backups are on, the footer says
 how old the last good one is, and a click opens **Config ›
@@ -101,6 +102,7 @@ sees how the backups are doing, but not where they go; other peers see nothing.
   `extra_folders`.
 - Uncommitted or unpushed work in your repositories and worktrees, unless they
   are in an extra folder.
+- Copies of files in the chat that this machine fetched from another one.
 - Codex's logs and `thread_history_*.sqlite`. The conversations themselves are
   in, and Codex builds that file again from them when it opens one.
 
@@ -120,12 +122,12 @@ when.
 }
 ```
 
-**It is not encrypted.** Messages between agents and with you, task boards and
-settings can be read by anyone who can read the folder, and stay in its history.
-Columns that hold secrets are left out, and so are transfers between nodes that
-were under way, but a password that somebody wrote in a
-message is not: `tclaude backup status` says how many places look like a
-credential.
+**It is not encrypted.** Messages between agents and with you, the chat with its
+direct messages, task boards and settings can be read by anyone who can read the
+folder, and stay in its history. Columns that hold secrets are left out, and so
+are transfers between nodes that were under way, but a password that somebody
+wrote in a message is not: `tclaude backup status` says how many places look
+like a credential.
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -188,8 +190,9 @@ say where they are now; repeat the option as needed:
 tclaude backup restore --map /data/repos=/Volumes/repos
 ```
 
-Messages, conversations, task comments, running processes and the audit log
-keep the paths they were written with, and so do your own scripts and skills.
+Messages, chat posts, conversations, task comments, running processes and the
+audit log keep the paths they were written with, and so do your own scripts and
+skills.
 
 - What was a link to a place outside the backed-up folders is an ordinary
   folder afterwards.
