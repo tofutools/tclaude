@@ -95,7 +95,7 @@ func chatOnlyThere(ref string) error {
 		return nil
 	}
 	return &chatRefError{status: http.StatusBadRequest, code: "invalid_arg",
-		message: proto.StripControls(ref) + " is on another machine: it can be read with `chat history` and `chat thread`, posted in and answered, and nothing else yet"}
+		message: proto.StripControls(ref) + " is on another machine: it can be read with `chat history` and `chat thread`, searched with `chat search --in`, posted in and answered, and nothing else yet"}
 }
 
 // chatMachineRef is what stands behind the "@" in an address: the operator's label for the
@@ -271,7 +271,7 @@ const chatMachineFailed = http.StatusFailedDependency
 // chatMachineCodes are the refusals that are passed on, with the status that each has here.
 var chatMachineCodes = map[string]int{
 	"invalid_arg": http.StatusBadRequest, "not_found": http.StatusNotFound, "read_only": http.StatusConflict, "key_conflict": http.StatusConflict, "ambiguous": http.StatusConflict,
-	"away": http.StatusConflict, "machine_limited": http.StatusTooManyRequests, "too_many_wakes": http.StatusConflict, "auth": http.StatusForbidden,
+	"away": http.StatusConflict, "timeout": chatMachineFailed, "machine_limited": http.StatusTooManyRequests, "too_many_wakes": http.StatusConflict, "auth": http.StatusForbidden,
 }
 
 // answer decodes what the machine answered into out, or says why there is none.
@@ -351,11 +351,9 @@ func chatPageThere(w http.ResponseWriter, r *http.Request, by chatCaller, there 
 		if name == param || len(values) == 0 {
 			continue
 		}
-		if !slices.Contains(chatPeerPageParams, name) {
+		filters := route == "history" && slices.Contains(chatPeerFilterParams, name)
+		if !filters && !slices.Contains(chatPeerPageParams, name) {
 			message := proto.SafeName(name, false) + " does not work in a channel on another machine"
-			if slices.Contains(chatFilterParams, name) {
-				message = "a channel on another machine can't be filtered (--grep, --by, --open, --done-since, --files, --for-me)"
-			}
 			if name == "unread" {
 				message = "what you have read on another machine is not kept: read on from the last number that you saw, with --after"
 			}
@@ -372,6 +370,14 @@ func chatPageThere(w http.ResponseWriter, r *http.Request, by chatCaller, there 
 		q.Set("around", id)
 	}
 	q.Set(param, there.thing)
+	if q.Get("by") != "" {
+		who, err := chatAuthorThere(by, there.peer, q.Get("by"))
+		if err != nil {
+			writeChatError(w, err)
+			return
+		}
+		q.Set("by", who)
+	}
 	groups, err := there.groups(r, by, PermChatRead)
 	if err != nil {
 		writeChatError(w, err)
@@ -405,6 +411,84 @@ func chatPageThere(w http.ResponseWriter, r *http.Request, by chatCaller, there 
 						slog.Warn("chat: that posts on another machine were read could not be kept", "error", err)
 					}
 				}
+				writeJSON(w, http.StatusOK, out)
+				return
+			}
+		}
+		if !chatIsNotFound(err) {
+			break
+		}
+	}
+	writeChatError(w, err)
+}
+
+// chatAuthorThere is whose posts a search or a filter means, as the machine calls them. An agent here
+// that writes "operator" could mean either one.
+func chatAuthorThere(by chatCaller, peer *db.FederationPeer, ref string) (string, error) {
+	who := strings.TrimPrefix(strings.TrimSpace(ref), "@")
+	if _, ok := db.ParseChatElsewhere(who); ok || who == "me" || who == "." {
+		return who, nil
+	}
+	if at := strings.LastIndex(who, "@"); at > 0 {
+		if is, err := resolveFederationPeerOpt(who[at+1:], false); err == nil && is.InstanceID == peer.InstanceID {
+			return who[:at], nil
+		}
+	}
+	if isOperatorsName(who) {
+		if by.operator() {
+			return "me", nil
+		}
+		return "", &chatRefError{status: http.StatusBadRequest, code: "invalid_arg", message: "whose posts? operator@" + chatMachineRef(peer) + " is the operator there; your own operator's can't be searched for there"}
+	}
+	return who, nil
+}
+
+// chatSearchThere finds posts in a channel there. That machine searches, and nothing is kept here.
+func chatSearchThere(w http.ResponseWriter, r *http.Request, by chatCaller, there *chatThere) {
+	q, asked := url.Values{"channel": {there.thing}}, r.URL.Query()
+	for _, name := range chatPeerSearchParams {
+		if asked.Get(name) != "" {
+			q.Set(name, asked.Get(name))
+		}
+	}
+	bad := func(message string) { writeError(w, http.StatusBadRequest, "invalid_arg", message) }
+	for _, name := range []string{"q", "before"} {
+		id, machine, ok := strings.Cut(strings.TrimSpace(q.Get(name)), "@")
+		if !ok || !db.IsChatPostID(id) {
+			continue
+		}
+		if peer, err := resolveFederationPeerOpt(machine, false); err != nil || peer.InstanceID != there.peer.InstanceID {
+			bad("the post " + id + " is not on that machine")
+			return
+		}
+		q.Set(name, id)
+	}
+	if q.Get("from") != "" {
+		who, err := chatAuthorThere(by, there.peer, q.Get("from"))
+		if err != nil {
+			writeChatError(w, err)
+			return
+		}
+		q.Set("from", who)
+	}
+	groups, err := there.groups(r, by, PermChatRead)
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	done, err := admitChatMachine(by)
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	defer done()
+	ctx, cancel := context.WithTimeout(r.Context(), chatMachineWait)
+	defer cancel()
+	for _, g := range groups {
+		var found chatSearchJSON
+		if err = g.ask(ctx, by, http.MethodGet, "search", q, nil, &found); err == nil {
+			var out map[string]any
+			if out, err = newChatMachineView(g, by).found(found); err == nil {
 				writeJSON(w, http.StatusOK, out)
 				return
 			}

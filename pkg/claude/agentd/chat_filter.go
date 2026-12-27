@@ -99,11 +99,11 @@ func chatFilterOf(r *http.Request, by chatCaller, c *db.ChatChannel, rootID stri
 			return nil, err
 		}
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), chatSearchTimeout)
+	ctx, cancel := context.WithTimeout(r.Context(), chatSearchTime(by))
 	defer cancel()
 	out.fit, out.total, err = db.FilterChatChannel(ctx, c.ID, *f)
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return nil, &chatRefError{status: http.StatusServiceUnavailable, code: "timeout", message: "the search took too long and was stopped; search for more words"}
+		return nil, chatSearchStopped("")
 	}
 	return out, err
 }

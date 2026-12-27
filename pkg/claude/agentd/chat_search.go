@@ -71,6 +71,13 @@ type chatSearchJSON struct {
 func handleChatSearch(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	start := time.Now()
 	q := r.URL.Query()
+	if there, err := chatIsThere(by, q.Get("in")); err != nil {
+		writeChatError(w, err)
+		return
+	} else if there != nil {
+		chatSearchThere(w, r, by, there)
+		return
+	}
 	filtered := slices.ContainsFunc([]string{"from", "in", "since", "until", "before"}, func(name string) bool { return q.Get(name) != "" })
 	out := chatSearchJSON{Agents: []chatAgentHitJSON{}, Channels: []chatChannelJSON{}, Direct: []chatChannelJSON{}, Hits: []chatHitJSON{},
 		Messages: filtered || q.Get("messages") == "1" || q.Get("messages") == "true"}
@@ -107,7 +114,7 @@ func handleChatSearch(w http.ResponseWriter, r *http.Request, by chatCaller) {
 			switch {
 			case r.Context().Err() != nil: // the page has asked for something else
 			case errors.Is(ctx.Err(), context.DeadlineExceeded):
-				writeError(w, http.StatusServiceUnavailable, "timeout", "the search took too long and was stopped; search for more words, or in one channel")
+				writeChatError(w, chatSearchStopped(", or in one channel"))
 			default:
 				writeChatError(w, err)
 			}
@@ -228,6 +235,9 @@ func chatSearchAuthors(by chatCaller, ref string) ([]string, error) {
 	case chatWholeAgentID.MatchString(ref):
 		return []string{ref}, nil
 	}
+	if _, ok := db.ParseChatElsewhere(ref); ok {
+		return []string{ref}, nil
+	}
 	names, err := db.ListAgentNames()
 	if err != nil {
 		return nil, err
@@ -238,7 +248,24 @@ func chatSearchAuthors(by chatCaller, ref string) ([]string, error) {
 			ids = append(ids, a.AgentID)
 		}
 	}
+	if strings.Contains(ref, "@") {
+		there, err := chatAuthorsElsewhere(ref)
+		return append(ids, there...), err
+	}
 	return ids, nil
+}
+
+// chatAuthorsElsewhere are those on other machines who wrote here and are called so ("ann@laptop",
+// "operator@laptop"), or have that id ("agt_…@laptop").
+func chatAuthorsElsewhere(ref string) ([]string, error) {
+	wrote, err := db.ListChatAuthorsElsewhere()
+	ids := []string{}
+	for _, id := range wrote {
+		if slices.ContainsFunc(chatCalledElsewhere(id, chatParticipantName(id)), func(n chatRosterName) bool { return n.folded == chatFold(ref) }) {
+			ids = append(ids, id)
+		}
+	}
+	return ids, err
 }
 
 // chatSearchChannels lists the channels that the agent can open, its direct ones and

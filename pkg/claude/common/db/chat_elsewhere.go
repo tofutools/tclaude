@@ -129,6 +129,19 @@ func ChatNameElsewhere(participant string) (name string, err error) {
 	return name, err
 }
 
+// ListChatAuthorsElsewhere lists everybody on other machines who wrote here. It goes from one author
+// to the next in their index, and not through the posts.
+func ListChatAuthorsElsewhere() ([]string, error) {
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	return queryRows(d, func(s rowScanner) (id string, err error) { return id, s.Scan(&id) }, `WITH RECURSIVE a(id) AS (
+		SELECT MIN(author) FROM chat_posts WHERE author >= ?1
+		UNION ALL SELECT (SELECT MIN(p.author) FROM chat_posts p WHERE p.author > a.id) FROM a WHERE a.id IS NOT NULL AND substr(a.id, 1, length(?1)) = ?1)
+		SELECT id FROM a WHERE id IS NOT NULL AND substr(id, 1, length(?1)) = ?1`, chatElsewherePrefix)
+}
+
 // ChatPostedFrom counts what a machine has posted since, and the bytes of its texts.
 func ChatPostedFrom(machine string, since time.Time) (posts int, bytes int64, err error) {
 	d, err := Open()
