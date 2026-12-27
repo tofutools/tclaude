@@ -25,12 +25,13 @@ export function useChatWriting({ state, snapshot, actions, drafts: own = null, n
   const mailboxes = useMemo(() => (actions.mailboxes ? createMailboxes({ mailboxes: actions.mailboxes }) : null), []);
   const wait = () => { const seconds = snapshot.peek()?.chat?.undo_seconds; return seconds === undefined ? UNDO_MS : seconds * 1000; };
   const picks = useMemo(() => (actions.pick ? createPicks({ pick: actions.pick, end: actions.endQuestion, notify: actions.notify, wait }) : null), []);
+  const farPicks = useMemo(() => (state.merged ? createPicks({ pick: ({ thread, question, pick, key, keepalive }) => state.merged.answer(thread, question, { pick }, { key, keepalive }), notify: actions.notify, wait }) : null), []);
   const confirms = useMemo(() => (actions.confirmSeen ? createConfirms({ confirm: actions.confirmSeen, refresh: actions.refresh, notify: actions.notify, wait }) : null), []);
   const reactions = useMemo(() => (actions.react ? createReactions({ react: actions.react, notify: actions.notify }) : null), []);
   // Whoever leaves the page has picked, and confirmed.
   useEffect(() => {
-    if (!picks && !confirms) return undefined;
-    const flush = () => { picks?.flush(); confirms?.flush(); };
+    if (!picks && !confirms && !farPicks) return undefined;
+    const flush = () => { picks?.flush(); farPicks?.flush(); confirms?.flush(); };
     const doc = globalThis.document;
     const left = () => { if (doc.visibilityState === 'hidden') flush(); };
     doc.addEventListener('visibilitychange', left);
@@ -58,5 +59,5 @@ export function useChatWriting({ state, snapshot, actions, drafts: own = null, n
   const members = (isDirect(opened) ? [other].filter(Boolean) : groupMembers(snapshot.value, opened?.group))
     .map((member) => ({ ...member, note: mailboxText(boxes.by[member.agent_id], boxes.limit) }));
   useEffect(() => { offline?.seen(online); });
-  return { opened, online, boxes, writing: { actions, drafts, picks, confirms, reactions, absent, offline, online, shown: state.shown.value, mailbox, limit: boxes.limit, last: mailbox?.last, members, people: peopleOf(members) } };
+  return { opened, online, boxes, writing: { actions, drafts, picks, farPicks, confirms, reactions, absent, offline, online, shown: state.shown.value, mailbox, limit: boxes.limit, last: mailbox?.last, members, people: peopleOf(members) } };
 }

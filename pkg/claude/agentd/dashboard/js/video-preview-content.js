@@ -13,7 +13,7 @@ export function formatDuration(seconds) {
   return hrs ? `${hrs}:${String(min).padStart(2, '0')}:${sec}` : `${min}:${sec}`;
 }
 
-export function PlayerState({ state, kind = 'video' }) {
+export function PlayerState({ state, why = '', kind = 'video' }) {
   if (state === 'checking') {
     return html`<div class="image-preview-state" role="status">Loading ${kind}…</div>`;
   }
@@ -25,8 +25,8 @@ export function PlayerState({ state, kind = 'video' }) {
   }
   if (state === 'error') {
     return html`<div class="image-preview-state" role="alert">
-      <strong>This browser can't play this ${kind}.</strong>
-      <span>The codec may be unsupported or the file damaged. Download the original to ${kind === 'audio' ? 'listen to' : 'watch'} it locally.</span>
+      <strong>${why ? `The ${kind} did not come.` : `This browser can't play this ${kind}.`}</strong>
+      <span>${why || `The codec may be unsupported or the file damaged. Download the original to ${kind === 'audio' ? 'listen to' : 'watch'} it locally.`}</span>
     </div>`;
   }
   return null;

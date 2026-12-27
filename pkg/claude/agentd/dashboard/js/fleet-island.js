@@ -410,7 +410,7 @@ export function ScopeBanner({ state, doc = globalThis.document, loc = globalThis
   // The fused poll's peer snapshot, else the map's node summary, carries it.
   const theirLevel = (id) => peerSnapshot(id)?.peer_view?.level || current.summaries?.[id]?.summary?.peer_view?.level || '';
   return html`<div class="scope-banner" role="status" style=${`--nc:${self.color}`}>
-    <span>${label} shows this node, <span class="scope-pill" style=${`--nc:${self.color}`}>⌂ ${self.name}</span>.${peers.length ? '' : " Open another node's own view from its chip."}</span>
+    <span>${tab === 'chat' ? 'The channels are those of this node' : `${label} shows this node`}, <span class="scope-pill" style=${`--nc:${self.color}`}>⌂ ${self.name}</span>.${tab === 'chat' ? ' Waiting for you has all ticked nodes.' : peers.length ? '' : " Open another node's own view from its chip."}</span>
     ${peers.length ? html`<span class="scope-peers">${peers.map((peer) => {
       const reach = peerTabReach(peer, tab, loc, theirLevel(peer.id));
       return reach.href

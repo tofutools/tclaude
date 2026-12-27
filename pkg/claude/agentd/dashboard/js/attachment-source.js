@@ -7,6 +7,7 @@
 //   check(a)  'ready' | 'gone' | 'error': whether the file is there, and,
 //             for a source whose bytes must be fetched first, fetching them
 //   text(a)   { state, text }: the file as text, for the document viewer
+//   why(a)    optional: a sentence for a file that did not come, '' when it did
 //   key       names the files' owner (a message, a task) in dialog ids
 //
 // A notification's files have authenticated download routes, so its source

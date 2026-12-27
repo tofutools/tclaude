@@ -16,6 +16,7 @@ import { machineMute, MuteBell, muteText } from './chat-tab-mute.js';
 import { listedMachines, machineRows, MachinesButton, offText, SilentLine, useMachineFolds } from './chat-tab-machines.js';
 import { AwayLine, foldable, NO_CHANNELS, OnlineButton, useGroupTree } from './chat-tab-tree.js';
 import { Chevron } from './chevron-icon.js';
+import { countThere } from './chat-tab-waiting-merged.js';
 import { toPath } from './nav-history-core.js';
 import { useJump } from './chat-tab-jump.js';
 import { useHold } from './phone-hold.js';
@@ -83,7 +84,7 @@ function Heading({ text, what, onNew = null, children }) {
 export function ChatHome({ state, snapshot, online, boxes = { limit: 0, by: {} }, prefs, folds, hidden = false, onOpen: go, onNewDirect, onNewChannel, onNewFree, onJoin, finder = null, onSearch, archived = null, archivedAt = 0, onCard, onGroup, onMuteMachine = null }) {
   const list = state.list.value;
   const along = state.along.value;
-  const waiting = waitingCount(snapshot?.chat);
+  const waiting = waitingCount(snapshot?.chat) + countThere.value;
   const own = useMemo(() => ownChannels(list.channels), [list.channels]);
   const { roots, away, free, trees } = useGroupTree({ channels: own, mutes: list.mutes, snapshot, folds, prefs, opened: state.open.value.channel });
   const machines = state.machines?.list.value || [];

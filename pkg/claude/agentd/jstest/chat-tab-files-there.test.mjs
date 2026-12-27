@@ -120,6 +120,20 @@ test('a picture that came and cannot be shown goes by its name', async (t) => {
   assert.match(container.querySelector('.chat-file').textContent, /shop\.png.*Download/s);
 });
 
+test('the viewer says why the next file does not come', async (t) => {
+  const files = [1, 2].map((id) => ({ ...picture, id, filename: `${id}.png`, url: `/files/${id}` }));
+  let away = false;
+  const { harness, container, click, settle } = await draw(t, files, { answer: () => (away ? new Response(JSON.stringify({ error: 'laptop does not answer' }), { status: 424 }) : new Response('x')) });
+  await harness.act(() => harness.fireEvent(container.querySelector('img'), 'load'));
+  await click('.chat-picture');
+  away = true;
+  await harness.act(() => harness.fireEvent(harness.document.querySelectorAll('.attachment-preview-step')[1], 'click'));
+  await settle();
+  const says = harness.document.querySelector('.image-preview-stage').textContent;
+  assert.match(says, /laptop does not answer/);
+  assert.doesNotMatch(says, /damaged/);
+});
+
 test('three pictures load at once, the others after them', async (t) => {
   const files = [1, 2, 3, 4, 5].map((id) => ({ ...picture, id, filename: `${id}.png`, url: `/files/${id}` }));
   const { harness, container, settle } = await draw(t, files);

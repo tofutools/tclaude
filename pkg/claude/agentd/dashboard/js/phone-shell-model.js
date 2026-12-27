@@ -9,6 +9,7 @@
 
 import { companionAgents, pendingAccess, pendingApprovals, pendingDecisions } from './companion-model.js';
 import { forYou } from './chat-tab-model.js';
+import { countThere } from './chat-tab-waiting-merged.js';
 import { agentPR } from './phone-agents-model.js';
 
 // The bottom nav. A slot with a `tab` shows that dashboard tab; the others
@@ -30,7 +31,7 @@ export const slotsFor = (snapshot) => PHONE_SLOTS.filter((slot) => slot.id !== '
 
 // chatBadge is Chat's mark: how much is for you, or a dot for something new.
 export function chatBadge(snapshot) {
-  return { count: forYou(snapshot?.chat), dot: (snapshot?.chat?.unread?.posts || 0) > 0 };
+  return { count: forYou(snapshot?.chat) + (snapshot?.chat ? countThere.value : 0), dot: (snapshot?.chat?.unread?.posts || 0) > 0 };
 }
 
 // The shell's own views: what the content area shows instead of a tab.

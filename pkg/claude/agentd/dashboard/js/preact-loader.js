@@ -841,21 +841,23 @@ const chatDescriptor = createIslandDescriptor({
     const dashboardStateModule = import('./snapshot-store.js');
     const prefsModule = import('./prefs.js');
     const filterModule = import('./chat-tab-filter.js');
+    const mergedModule = import('./chat-tab-waiting-merged.js');
+    const fleetModule = import('./chat-tab-waiting-nodes.js');
     const openSpawn = async (options) => (await import('./agent-spawn-controller.js')).openAgentSpawnModal(options);
-    const [{ mountChatTab }, { createChatState }, { createChatAPI }, { createChatActions }, { createChatLive }, { dashboardState }, { dashPrefs }, { createClosed }] = await Promise.all([
-      islandModule, stateModule, apiModule, actionsModule, liveModule, dashboardStateModule, prefsModule, filterModule,
+    const [{ mountChatTab }, { createChatState }, { createChatAPI }, { createChatActions }, { createChatLive }, { dashboardState }, { dashPrefs }, { createClosed }, { createWaitingMerged }, { tickedMachines }] = await Promise.all([
+      islandModule, stateModule, apiModule, actionsModule, liveModule, dashboardStateModule, prefsModule, filterModule, mergedModule, fleetModule,
     ]);
     const LAST = 'tclaude.dash.chat.channel';
     const live = createChatLive({ onChange: (news) => state.changed(news) });
     const api = createChatAPI();
     const state = createChatState({
-      api, live, closedIn: createClosed(dashPrefs),
+      api, live, merged: createWaitingMerged(), closedIn: createClosed(dashPrefs),
       remember: { get: () => dashPrefs.getItem(LAST) || '', set: (id) => dashPrefs.setItem(LAST, id) },
       announce: (location, correction) => document.dispatchEvent(new CustomEvent('tclaude:navigated', { detail: { location, correction } })),
     });
     return {
       state,
-      mount: (registerCleanup) => mountChatTab({ host, badgeHost, state, actions: createChatActions({ api, state, takesFiles: true, openSpawn, snapshot: () => dashboardState.snapshot.peek() }), dashboard: dashboardState, registerCleanup }),
+      mount: (registerCleanup) => mountChatTab({ machines: tickedMachines, host, badgeHost, state, actions: createChatActions({ api, state, takesFiles: true, openSpawn, snapshot: () => dashboardState.snapshot.peek() }), dashboard: dashboardState, registerCleanup }),
     };
   },
 });
@@ -874,18 +876,20 @@ const phoneChatDescriptor = createIslandDescriptor({
     const prefsModule = import('./prefs.js');
     const filterModule = import('./chat-tab-filter.js');
     const openSpawn = ({ groupName, defaultGroup, from, initialMessage, attachments }) => openPhoneSpawn({ group: groupName || defaultGroup, from: { ...from, anyGroup: !groupName, message: initialMessage, files: attachments } });
-    const [{ mountPhoneChat }, { createChatState }, { createChatAPI }, { createChatActions }, { createChatLive }, { dashboardState }, { dashPrefs }, { createClosed }] = await Promise.all([
-      islandModule, stateModule, apiModule, actionsModule, liveModule, dashboardStateModule, prefsModule, filterModule,
+    const mergedModule = import('./chat-tab-waiting-merged.js');
+    const fleetModule = import('./chat-tab-waiting-nodes.js');
+    const [{ mountPhoneChat }, { createChatState }, { createChatAPI }, { createChatActions }, { createChatLive }, { dashboardState }, { dashPrefs }, { createClosed }, { createWaitingMerged }, { allMachines }] = await Promise.all([
+      islandModule, stateModule, apiModule, actionsModule, liveModule, dashboardStateModule, prefsModule, filterModule, mergedModule, fleetModule,
     ]);
     const live = createChatLive({ onChange: (news) => state.changed(news) });
     const api = createChatAPI();
     const state = createChatState({
-      api, live, home: true, closedIn: createClosed(dashPrefs),
+      api, live, merged: createWaitingMerged(), home: true, closedIn: createClosed(dashPrefs),
       announce: (location, correction) => document.dispatchEvent(new CustomEvent('tclaude:navigated', { detail: { location, correction } })),
     });
     return {
       state,
-      mount: (registerCleanup) => mountPhoneChat({ host, badgeHost, state, actions: createChatActions({ api, state, takesFiles: true, openSpawn, snapshot: () => dashboardState.snapshot.peek() }), dashboard: dashboardState, registerCleanup }),
+      mount: (registerCleanup) => mountPhoneChat({ machines: allMachines, host, badgeHost, state, actions: createChatActions({ api, state, takesFiles: true, openSpawn, snapshot: () => dashboardState.snapshot.peek() }), dashboard: dashboardState, registerCleanup }),
     };
   },
 });

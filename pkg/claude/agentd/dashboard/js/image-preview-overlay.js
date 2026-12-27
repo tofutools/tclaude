@@ -28,7 +28,7 @@ function safeIDPart(value) {
   return String(value ?? '').replace(/[^a-zA-Z0-9_-]/g, '-');
 }
 
-function PreviewState({ state }) {
+function PreviewState({ state, why }) {
   if (state === 'checking' || state === 'loading') {
     return html`<div class="image-preview-state" role="status">Loading preview…</div>`;
   }
@@ -41,7 +41,7 @@ function PreviewState({ state }) {
   if (state === 'error') {
     return html`<div class="image-preview-state" role="alert">
       <strong>Preview unavailable.</strong>
-      <span>The file may be damaged or no longer available. Download the original to inspect it.</span>
+      <span>${why || 'The file may be damaged or no longer available. Download the original to inspect it.'}</span>
     </div>`;
   }
   return null;
@@ -139,6 +139,7 @@ export function MediaViewer({ source, attachment: launcherAttachment, siblings =
   const [meta, setMeta] = useState(null);
   const open = true;
   const [loadState, setLoadState] = useState('idle');
+  const [why, setWhy] = useState('');
   const [natural, setNatural] = useState(null);
   const [scale, setScale] = useState(null);
   const [panning, setPanning] = useState(false);
@@ -150,6 +151,17 @@ export function MediaViewer({ source, attachment: launcherAttachment, siblings =
   const anchorRef = useRef(null);
   const href = attachment ? source.href(attachment) : '';
   const fileKey = `${source.key}:${attachment?.id ?? ''}:${attachment?.url || ''}`;
+  const shownKey = useRef('');
+  shownKey.current = fileKey;
+  // fail says that the file does not show, and why where the source knows.
+  const fail = async () => {
+    if (source.why) {
+      const reason = await source.why(attachment);
+      if (shownKey.current !== fileKey) return;
+      setWhy(reason);
+    }
+    setLoadState('error');
+  };
   const filename = attachment?.filename || 'attachment';
   // Several previews can share a message, so the attachment id keeps the
   // dialog's labelling ids unique.
@@ -269,6 +281,7 @@ export function MediaViewer({ source, attachment: launcherAttachment, siblings =
     if (!open) return undefined;
     let active = true;
     setLoadState('checking');
+    setWhy('');
     setScale(null);
     setNatural(null);
     setMeta(null);
@@ -279,7 +292,8 @@ export function MediaViewer({ source, attachment: launcherAttachment, siblings =
     source.check(attachment).then((state) => {
       if (!active) return;
       if (state === 'ready') setLoadState(player ? 'ready' : 'loading');
-      else setLoadState(state === 'gone' ? 'gone' : 'error');
+      else if (state === 'gone') setLoadState('gone');
+      else void fail();
     });
     return () => { active = false; };
   }, [fileKey, open, player]);
@@ -372,21 +386,21 @@ export function MediaViewer({ source, attachment: launcherAttachment, siblings =
         <div ref=${stageRef} class=${`image-preview-stage${video ? ' video-preview-stage' : audio ? ' audio-preview-stage' : ''}`} data-pannable=${!player && pannable} data-panning=${panning}
           tabIndex="0" role="region" onPointerDown=${player ? undefined : onStagePointerDown}
           aria-label=${video ? 'Video player' : audio ? 'Audio player' : 'Image canvas; pinch, Ctrl+scroll or + and − to zoom; drag or scroll to pan'}>
-          ${player ? html`<${PlayerState} state=${loadState} kind=${audio ? 'audio' : 'video'} />` : html`<${PreviewState} state=${loadState} />`}
+          ${player ? html`<${PlayerState} state=${loadState} why=${why} kind=${audio ? 'audio' : 'video'} />` : html`<${PreviewState} state=${loadState} why=${why} />`}
           ${audio && ready && html`<div class="audio-preview-card ui-card">
             <span class="audio-preview-icon" aria-hidden="true"><${AudioGlyph} /></span>
             <span class="audio-preview-name">${filename}</span>
             <span class="audio-preview-meta">${[attachmentSize(attachment.size_bytes), duration].filter(Boolean).join(' · ')}</span>
             <audio key=${href} class="audio-preview-audio" src=${href} controls preload="metadata" aria-label=${filename}
               onLoadedMetadata=${(event) => setMeta({ duration: event.currentTarget.duration })}
-              onError=${() => setLoadState('error')}></audio>
+              onError=${fail}></audio>
           </div>`}
           ${video && ready && html`<video key=${href} class="video-preview-video" src=${href}
             controls autoplay playsInline preload="auto" aria-label=${filename}
             onLoadedMetadata=${(event) => {
               const { videoWidth: w, videoHeight: h, duration } = event.currentTarget;
               setMeta({ w, h, duration });
-            }} onError=${() => setLoadState('error')}></video>`}
+            }} onError=${fail}></video>`}
           ${!player && (loadState === 'loading' || ready) && html`<img key=${href} ref=${imageRef}
             class="image-preview-image" src=${href} alt=${filename} draggable="false"
             data-sized=${Boolean(natural)} style=${imageStyle}
@@ -396,7 +410,7 @@ export function MediaViewer({ source, attachment: launcherAttachment, siblings =
               if (w > 0 && hgt > 0) setNatural({ w, h: hgt });
               setLoadState('ready');
             }}
-            onError=${() => setLoadState('error')} />`}
+            onError=${fail} />`}
         </div>
         ${!player && html`<footer class="image-preview-footer">
           <span class="image-preview-footer-file">${filename}</span>

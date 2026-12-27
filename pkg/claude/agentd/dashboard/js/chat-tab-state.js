@@ -23,7 +23,7 @@ import { CHAT_ELSEWHERE, CHAT_LIST, CHAT_PAGES, CHAT_SEARCH, CHAT_THREADS, CHAT_
 export const POLL_MS = 2000;
 export const NARROW = '(max-width: 1050px)';
 
-export function createChatState({ api, live, timers = globalThis, remember = { get: () => '', set: () => {} }, announce = () => {}, home = false, closedIn = { get: () => '', set: () => {} }, now = Date.now, prefs = null }) {
+export function createChatState({ api, live, timers = globalThis, remember = { get: () => '', set: () => {} }, announce = () => {}, home = false, closedIn = { get: () => '', set: () => {} }, now = Date.now, prefs = null, merged = null }) {
   // mutes are the groups and threads that are muted themselves (chat-tab-mute.js).
   const list = signal({ phase: 'loading', error: null, channels: [], mutes: NO_MUTES });
   const open = signal({ channel: '', thread: '' });
@@ -42,7 +42,8 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   const machines = createMachines({ api, now, ...(prefs ? { prefs } : {}) });
   const elsewhere = createElsewhere({ api, now, closedIn, covered: () => narrow.peek(), onSent: (answer) => machines.seePosts(answer.channel_id, [answer.seq]) });
   const waitingThere = createWaitingThere({ api, now });
-  const kept = { [CHAT_SEARCH]: search, [CHAT_THREADS]: threads, [CHAT_ELSEWHERE]: elsewhere };
+  // merged is what waits on the operator's other machines (chat-tab-waiting-merged.js).
+  const kept = { [CHAT_SEARCH]: search, [CHAT_THREADS]: threads, [CHAT_ELSEWHERE]: elsewhere, ...(merged ? { [CHAT_WAITING]: merged } : {}) };
   // focus is the post that a hit opened: { post, seq }. via is the page that
   // what is open came from, a search or the threads: { page, item, thread }.
   const focus = signal(null);
@@ -425,7 +426,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     if (!live.isOpen() || list.peek().error || (page.peek() === CHAT_WAITING && waiting.peek().error) || (page.peek() === CHAT_THREADS && threads.view.peek().error)) void loadList();
     for (const feed of feeds()) if (feed.needsSync(versionNow())) void feed.sync(versionNow());
     if (page.peek() === CHAT_ELSEWHERE) elsewhere.tick();
-    if (page.peek() === CHAT_WAITING) waitingThere.tick();
+    if (page.peek() === CHAT_WAITING) { waitingThere.tick(); merged?.tick(); }
     machines.tick();
     seeThere();
     void tellRead();
@@ -454,6 +455,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     },
     waiting,
     waitingThere,
+    merged,
     // setThere takes how much there is for the operator on linked machines, by channel.
     setThere: (counts) => machines.setNamed(counts),
     narrow,

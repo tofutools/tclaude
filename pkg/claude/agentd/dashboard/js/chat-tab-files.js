@@ -8,7 +8,7 @@ import htm from 'htm';
 import { fileIcon, formatAttachmentSize, middleCut } from './attachment-files.js';
 import { messageFileSource } from './attachment-source.js';
 import { AttachmentViewer, viewerKind } from './attachment-viewer.js';
-import { isThere, PictureThere, useAskFirst } from './chat-tab-files-there.js';
+import { isThere, PictureThere, useAskFirst, whyNot } from './chat-tab-files-there.js';
 import { downloadURL } from './download.js';
 import { FileLink, ownFileLinks } from './message-text.js';
 import { Button } from './ui-components.js';
@@ -50,7 +50,7 @@ export function PostFiles({ post }) {
     ${pictures.length > 0 && html`<div class="chat-pictures" data-count=${Math.min(pictures.length, 3)}>${pictures.map((file) => there ? html`<${PictureThere} key=${file.id} file=${file} alone=${pictures.length === 1} onView=${setViewing} onBroken=${() => goesByName(file)} />` : html`<button data-ui-exempt type="button" class="chat-picture" key=${file.id} title=${file.filename}
       aria-label=${`View ${file.filename}`} onClick=${() => setViewing(file)}><img src=${file.url} alt="" loading="lazy" onError=${() => goesByName(file)} /></button>`)}</div>`}
     ${others.map((file) => html`<${FileRow} key=${file.id} file=${file} there=${there} onView=${setViewing} />`)}
-    ${viewing && html`<${AttachmentViewer} source=${messageFileSource(`chat-${post.id}`)} attachment=${viewing} attachments=${files}
+    ${viewing && html`<${AttachmentViewer} source=${there ? { ...messageFileSource(`chat-${post.id}`), why: ({ url }) => whyNot(url) } : messageFileSource(`chat-${post.id}`)} attachment=${viewing} attachments=${files}
       surface="chat" onClose=${() => setViewing(null)} />`}
   </div>`;
 }
