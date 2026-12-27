@@ -532,7 +532,9 @@ export function PostList({ of = '', reading: given = null, feed, label, since = 
   // The line can be here while other posts are on their way: then it is asked for after them.
   const toNew = () => {
     goes.current += 1;
-    if (!feed.moving?.() || asking.current) { toLine(); return; }
+    // Pressed again while it is asked for: the press stopped the way there, as any other in the list.
+    if (asking.current) { goingToLine.current = true; return; }
+    if (!feed.moving?.()) { toLine(); return; }
     stopGoing();
     goingToLine.current = true;
     void askForLine();
