@@ -452,7 +452,7 @@ export function PostList({ of = '', reading: given = null, feed, label, since = 
     const box = boxRef.current;
     if (!box) return;
     tall.current = box.clientHeight;
-    if (spared.current && !folding.current) spare(Math.max(0, spared.current - Math.max(0, box.scrollHeight - box.scrollTop - box.clientHeight)));
+    if (spared.current && !folding.current) spare(box.scrollTop <= 0 ? 0 : Math.max(0, spared.current - Math.max(0, box.scrollHeight - box.scrollTop - box.clientHeight)));
     // At the end until it is scrolled up: a picture that arrives before the event of
     // the last scroll makes room below, which nobody scrolled away from.
     const atEnd = !feed.view.peek().newer && !atPost.current && !spared.current
@@ -477,6 +477,8 @@ export function PostList({ of = '', reading: given = null, feed, label, since = 
     spared.current = px;
     contentOf(boxRef.current).style.paddingBottom = px ? `${px + 14}px` : '';
   };
+  // unfilled is how much of the view the posts leave empty: that room gives nothing to scroll yet.
+  const unfilled = (box) => Math.max(0, box.clientHeight - box.scrollTop - (contentOf(box).getBoundingClientRect().bottom - box.getBoundingClientRect().top));
   const keep = () => {
     const box = boxRef.current;
     if (!box) return;
@@ -498,7 +500,7 @@ export function PostList({ of = '', reading: given = null, feed, label, since = 
     const off = () => { const its = row.getBoundingClientRect(); return its.top - box.getBoundingClientRect().top - (top + its.height > 0 ? top : OVER); };
     box.scrollTop += off();
     const lacks = held ? off() : 0;
-    if (lacks > 1) { spare(lacks); box.scrollTop += off(); } else if (held && !folding.current) note();
+    if (lacks > 1) { spare(lacks + unfilled(box)); box.scrollTop += off(); } else if (held && !folding.current) note();
   };
   const folding = useRef(false);
   const stopGoing = () => { folding.current = false; goingToLine.current = false; atLine.current = false; atPost.current = ''; };

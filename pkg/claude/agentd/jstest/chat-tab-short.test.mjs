@@ -87,6 +87,60 @@ test('what is folded is so after a reload, and in its thread the first post is b
   assert.deepEqual([h.cut(1), h.cut(1, 'thread')], [false, true]);
 });
 
+test('the last post keeps its place as it is folded, also where the posts do not fill the view then', async (t) => {
+  const observers = new Set();
+  const had = globalThis.ResizeObserver;
+  t.after(() => { globalThis.ResizeObserver = had; });
+  globalThis.ResizeObserver = class {
+    constructor(run) { this.run = run; this.on = new Set(); observers.add(this); }
+    observe(element) { this.on.add(element); }
+    unobserve(element) { this.on.delete(element); }
+    disconnect() { observers.delete(this); }
+  };
+  const h = await setup(t, { posts: [post(1, { body: 'One' }), post(2, { body: 'Two' }), post(3, { body: text(3, 20) })] });
+  // Rows of 60, a long one of 300 and 90 when it is folded, in a view of 400.
+  const view = 400;
+  const box = h.root.querySelector('.chat-channel-pane .chat-scroll');
+  const content = box.querySelector('.chat-scroll-content');
+  const rows = () => [...box.querySelectorAll('[data-post]')];
+  const high = (row) => (row.dataset.post !== 'po_3' ? 60 : row.querySelector('.chat-text-cut') ? 90 : 300);
+  const sum = (some) => some.reduce((all, row) => all + high(row), 0);
+  const room = () => parseFloat(content.style.paddingBottom) || 14;
+  const tall = () => sum(rows()) + room();
+  let scrolled = 0;
+  const most = () => Math.max(0, tall() - view);
+  Object.defineProperty(box, 'clientHeight', { get: () => view });
+  Object.defineProperty(box, 'scrollHeight', { get: () => Math.max(view, tall()) });
+  Object.defineProperty(box, 'scrollTop', { get: () => { scrolled = Math.min(scrolled, most()); return scrolled; }, set: (to) => { scrolled = Math.max(0, Math.min(to, most())); } });
+  const proto = h.harness.window.Element.prototype;
+  const was = proto.getBoundingClientRect;
+  t.after(() => { proto.getBoundingClientRect = was; });
+  proto.getBoundingClientRect = function rect() {
+    const row = this.closest('[data-post]');
+    const top = row ? sum(rows().slice(0, rows().indexOf(row))) - box.scrollTop : this === content ? -box.scrollTop : 0;
+    const height = row ? high(row) : this === content ? tall() : view;
+    return { top, height, bottom: top + height, left: 0, right: 0, width: 0 };
+  };
+  const scroll = (top) => h.act(() => { h.harness.fireEvent(box, 'wheel', { deltaY: top - box.scrollTop }); box.scrollTop = top; h.harness.fireEvent(box, 'scroll'); });
+  await scroll(34);
+  const head = () => h.row(3).getBoundingClientRect().top;
+  const resized = () => h.act(() => { for (const observer of [...observers]) if (observer.on.has(content)) observer.run([]); });
+  assert.equal(head(), 86);
+  await h.click(h.arrow(3));
+  assert.equal(h.cut(3), true);
+  await resized();
+  assert.equal(head(), 86);
+  await h.act(() => h.harness.fireEvent(box, 'scroll'));
+  h.feed.posts = [h.feed.posts[0], post(2, { body: 'Two', version: 9 }), h.feed.posts[2]];
+  await h.act(() => { h.state.changed({ versions: { ch_1: 9 }, gone: [] }); });
+  assert.equal(head(), 86, 'and at the next change');
+  await scroll(0);
+  assert.equal(room(), 14, 'scrolled up, the room goes');
+  await h.click(h.arrow(3));
+  await resized();
+  assert.equal(head(), 120);
+});
+
 test('Fold all counts up to the newest post, and one post by hand goes before it', async (t) => {
   const h = await setup(t, { posts: [post(2), post(3)] });
   const items = await h.menu('channel');
