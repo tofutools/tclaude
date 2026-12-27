@@ -135,6 +135,7 @@ func handleFederationNodeGroupMembers(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 500, "node_group", err.Error())
 		return
 	}
+	resting := linksRestingNow()
 	if r.Method == http.MethodPost {
 		err = db.AddFederationNodeGroupPeer(g.ID, p.InstanceID)
 	} else {
@@ -147,7 +148,11 @@ func handleFederationNodeGroupMembers(w http.ResponseWriter, r *http.Request) {
 	}
 	broadcastFederationCatalogs()
 	setAuditTargetLabel(r, "group:"+g.Name+"/"+p.InstanceID)
-	writeJSON(w, 200, map[string]any{"ok": true})
+	out := map[string]any{"ok": true}
+	if again := resting.again(); len(again) > 0 {
+		out["links_again"] = again
+	}
+	writeJSON(w, 200, out)
 }
 
 func nodeGroupMemberViews(peers []db.FederationPeer) []map[string]any {

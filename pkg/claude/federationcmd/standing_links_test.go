@@ -58,3 +58,21 @@ These carry nothing from now on, messages neither, until you share the group wit
 	require.ErrorContains(t, canAskAboutLinks(false, false), "nothing was changed")
 	require.ErrorContains(t, canAskAboutLinks(false, false), "--yes")
 }
+
+func TestStandingLinks_WhichWorkAgain(t *testing.T) {
+	var said strings.Builder
+	printLinksWorkIn(&said, []byte(`{"ok":true,"links_again":[
+		{"id":"xlink_a","machine":"laptop","group":"web","remote_group":"plans","direction":"in","messages":true,"channels":true},
+		{"id":"xlink_b","machine":"laptop","group":"web","remote_group":"plans","direction":"out","messages":true,"channels":false}]}`))
+	assert.Equal(t, `Old links between groups work again with this:
+  laptop: its group "plans" into "web": messages, and the open chat channels of "web"
+    remove it:     tclaude agent groups link rm web xlink_a
+    messages only: tclaude agent groups link set web xlink_a --channels off
+  laptop: "web" into its group "plans": messages only
+    remove it:     tclaude agent groups link rm web xlink_b
+`, said.String())
+	said.Reset()
+	printLinksWorkIn(&said, []byte(`{"ok":true}`))
+	printLinksWorkIn(&said, []byte(`null`))
+	assert.Empty(t, said.String())
+}

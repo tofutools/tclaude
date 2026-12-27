@@ -449,6 +449,43 @@ test('Restrict names the links that still open channels here, and sets the ticke
   assert.equal(s.toasts.at(-1), 'lab is now restricted, 1 link set to messages only');
 });
 
+test('a change that brings old links back names them, each with a way to change or remove it', async (t) => {
+  const again = [
+    { id: 'xlink_a', machine: 'lab', group: 'web', remote_group: 'plans', direction: 'in', messages: true, channels: true },
+    { id: 'xlink_b', machine: 'lab', group: 'web', remote_group: 'plans', direction: 'out', messages: true, channels: false },
+  ];
+  const s = await setup(t);
+  s.actions.removeLink = async (link) => { s.log.push(['removeLink', link.id]); };
+  const { withLinksAgain } = await s.harness.importDashboardModule('js/fleet-links-again.js');
+  const told = [];
+  const wrapped = withLinksAgain(Object.freeze({ grant: async () => ({ ok: true }), enroll: async () => ({ links_again: again }), grants: async () => ['as before'] }), (links) => told.push(links.length), (fn) => fn());
+  await wrapped.grant({}); await wrapped.enroll({});
+  assert.deepEqual([told, await wrapped.grants()], [[2], ['as before']], 'only what came back is told');
+
+  s.actions.trust = async (o) => { s.log.push(['trust', o]); return { ok: true, links_again: again }; };
+  await s.show();
+  await s.click(s.q('[data-peer="inst_forge"] [data-fa="unrestrict"]'));
+  await s.check(s.q('#fleet-level-ack'));
+  await s.click(s.q('#fleet-level-submit'));
+  assert.equal(s.q('#fleet-level-modal'), null, 'the change itself is done');
+  for (let i = 0; i < 200 && !s.q('#fleet-links-again-modal'); i++) await s.harness.act(() => new Promise((go) => { setTimeout(go, 5); }));
+  assert.equal(s.q('#fleet-links-again-modal').ownerDocument.activeElement, s.q('#fleet-links-again-done'));
+  const row = (id) => s.q(`#fleet-links-again-modal [data-link="${id}"]`);
+  assert.match(row('xlink_a').textContent, /plans on lab → web\s*messages and open chat channels/);
+  assert.match(row('xlink_b').textContent, /web → plans on lab\s*messages only/);
+  assert.equal(row('xlink_b').querySelector('[data-fa="messages-only"]'), null);
+  await s.click(row('xlink_a').querySelector('[data-fa="messages-only"]'));
+  assert.match(row('xlink_a').textContent, /messages only/);
+  await s.click(row('xlink_b').querySelector('[data-fa="remove-link"]'));
+  assert.match(row('xlink_b').textContent, /removed$/);
+  s.actions.removeLink = async () => { throw new Error('busy'); };
+  await s.click(row('xlink_a').querySelector('[data-fa="remove-link"]'));
+  assert.equal(s.q('#fleet-links-again-modal [role="alert"]').textContent, 'busy');
+  assert.deepEqual(s.log.filter((l) => /Link|Only/.test(l[0])), [['messagesOnly', 'xlink_a'], ['removeLink', 'xlink_b']]);
+  await s.click(s.q('#fleet-links-again-done'));
+  assert.equal(s.q('#fleet-links-again-modal'), null);
+});
+
 test('Restrict works without links, and when they cannot be read', async (t) => {
   const s = await setup(t);
   await s.show();

@@ -269,7 +269,9 @@ func applyPeerAccessOutcome(req *approvalRequest, outcome approvalOutcome) bool 
 	if pa.Slug == PermModelsProxy && pa.GrantProxy != "" {
 		scope = "http_proxy=" + pa.GrantProxy
 	}
+	var resting restingLinks
 	if outcome.approved() {
+		resting = linksRestingNow()
 		meaningful, groupSlugs := peerAccessCatalog()
 		approved, _ = db.ApproveFederationPeerAccessRequest(&pa, meaningful, groupSlugs)
 	}
@@ -283,6 +285,7 @@ func applyPeerAccessOutcome(req *approvalRequest, outcome approvalOutcome) bool 
 	} else {
 		broadcastFederationCatalogs()
 		scheduleGrantExpiryBroadcast()
+		resting.tell(pa.Peer, func(machine string) string { return "An access request of " + machine + " was approved" })
 	}
 	verb := "federation.access.deny"
 	status := 403

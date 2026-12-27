@@ -3433,6 +3433,7 @@ body.slop .ga-slop .actbot-working { animation: actbot-disco 1.2s linear infinit
 .link-state.conn { background: #10233d; color: #79c0ff; border-color: #1f4f8f; }
 .link-state.bad { background: #2d1517; color: #f85149; border-color: #8e2a2a; }
 .link-state.stale { border-style: dashed; border-color: #6e7681; }
+.link-rests { color: #8b949e; font-size: 11px; }
 
 /* Peer proposals (tcl-hj04jt): composer in the links island, reader card in
    Messages → Requests. Items are tickable rows; shares show member counts. */
@@ -17624,6 +17625,7 @@ body.wizard #launch-target :is(.lt-carry-k, .lt-consequence) { color: #e7d9f5; }
 .fa-links ul { margin: 0; padding: 0; list-style: none; }
 .fa-links li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; padding: 6px 0; border-top: 1px solid #21262d; overflow-wrap: anywhere; }
 .fa-links-open { color: #e3b341; }
+.fa-links-do { display: flex; flex-basis: 100%; justify-content: flex-end; gap: 6px; }
 .fa-grants-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 4px 0 10px; }
 .fa-grants-head .fa-grants-add { margin-left: auto; }
 .fa-grants-filter { flex: 1 1 16em; max-width: 420px; background: #0d1117; border: 1px solid #30363d; border-radius: 4px; color: #c9d1d9; padding: 3px 6px; font: inherit; }
