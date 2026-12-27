@@ -35,6 +35,8 @@ function snapshot() {
         local_state: 'active', remote_state: 'pending' },
       { id: 9, peer: 'peer-abcdef0123456', peer_label: 'laptop', direction: 'in', from: 'theirs', to: 'delta', mode: 'members->members',
         local_state: 'active', remote_state: 'active' },
+      { id: 10, peer: 'peer-abcdef0123456', peer_label: 'laptop', direction: 'in', from: 'more', to: 'delta', mode: 'members->members',
+        local_state: 'active', remote_state: 'active', rests: "delta isn't shared with laptop" },
     ],
   };
 }
@@ -162,6 +164,9 @@ test('cross-node links show their peer and state, and remove as the Links… man
   assert.equal(row(8).querySelector('[data-link-state]').textContent, 'pending', 'the state the peer reported');
   assert.equal(row(9).querySelector('[data-link-state]').textContent, 'active');
   assert.match(row(9).querySelector('.rowname').textContent, /🌐 laptop:theirs/);
+  assert.equal(row(10).querySelector('[data-link-state]').textContent, 'rests', 'active on both sides, and yet it carries nothing');
+  assert.equal(row(10).querySelector('.link-rests').textContent, "delta isn't shared with laptop");
+  assert.equal(row(9).querySelector('.link-rests'), null);
   const edit = row(8).querySelector('.gl-edit');
   assert.ok(edit.disabled, 'a cross-node link keeps the mode both nodes agreed');
   assert.equal(edit.hasAttribute('data-act'), false);

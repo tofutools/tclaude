@@ -98,7 +98,7 @@ function LinkRow({ row, group, draggable }) {
     </span></span></td>
     <td class="name-cell gr-namecell"><span class="rowname">${remote ? '🌐 ' : ''}${other}</span></td>
     <td class="gq-dim" title=${direction === 'out' ? `${group} may message ${other}` : `${other} may message ${group}`}>${direction === 'out' ? '→ out' : '← in'}</td>
-    <td>${row.state ? html`<span class=${`ui-tag link-state ${STATE_PILL[row.tone] || 'wait'}`} data-link-state=${row.state}>${row.state}</span>` : html`<span class="gq-dim">local</span>`}</td>
+    <td>${row.state ? html`<span class=${`ui-tag link-state ${STATE_PILL[row.tone] || 'wait'}`} data-link-state=${row.state} title=${row.why ? `This link carries nothing now: ${row.why}` : ''}>${row.state}</span>${row.why && html` <span class="link-rests">${row.why}</span>`}` : html`<span class="gq-dim">local</span>`}</td>
     <td class="gr-timecell"><span class="last-hook" title=${link.created_at || ''}>${relTime(link.created_at)}</span></td>
     <td><span class="id">${link.mode}</span></td>
   </tr>`;

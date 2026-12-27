@@ -684,3 +684,14 @@ test('the proposal composer never swaps a preset peer that cannot receive propos
   assert.equal(composer.querySelector('#proposal-submit').disabled, true);
   await view.cleanup();
 });
+
+test('a cross-node link that carries nothing rests, with the reason beside it', async (t) => {
+  const view = await mountLinks(t);
+  const link = { peer: 'inst_bob', peer_label: 'bob', direction: 'in', from: 'plans', to: 'alpha', mode: 'members->members', local_state: 'active', remote_state: 'active' };
+  await view.harness.act(() => { view.state.publish({ ...sample, links: [{ ...link, id: 'xlink_a', rests: "alpha isn't shared with bob" }, { ...link, id: 'xlink_b' }] }); view.state.openManager(); });
+  const pills = (id) => [...view.host.querySelectorAll(`tr[data-key="link-${id}"] .link-state`)].map((one) => one.textContent);
+  assert.deepEqual(pills('xlink_a'), ['rests', 'active']);
+  assert.equal(view.host.querySelector('tr[data-key="link-xlink_a"] .link-rests').textContent, "alpha isn't shared with bob");
+  assert.deepEqual(pills('xlink_b'), ['active', 'active']);
+  await view.cleanup();
+});

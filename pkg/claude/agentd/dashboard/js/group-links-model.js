@@ -33,11 +33,12 @@ export function groupLinks(snapshot, name) {
 }
 
 // linkState is a cross-node link's state in a word or two: this node's half
-// if it is not active, else what the peer last said of its own.
+// if it is not active or carries nothing (why), else what the peer last said of its own.
 export function linkState(link) {
   if (!link.peer) return { state: '', tone: '' };
   const local = link.local_state || 'active';
   if (local !== 'active') return { state: local, tone: local === 'revoked' || local === 'declined' ? 'err' : 'ask' };
+  if (link.rests) return { state: 'rests', tone: 'ask', why: link.rests };
   const remote = link.remote_state || 'unknown';
   if (link.remote_stale || remote === 'unknown') return { state: 'peer offline', tone: 'off' };
   if (remote === 'active') return { state: 'active', tone: 'work' };

@@ -75,6 +75,30 @@ func linkCarries(l *db.FederationGroupLink) (linkCarriage, error) {
 	return carriageOf(l, linkReach{trusted: peer != nil, group: g != nil && !g.IsArchived(), shared: fedPeerGroupVisible(l.Peer, l.LocalGroupID), chat: chatMachinesOn()}), nil
 }
 
+// linkRests is why a link that both sides agreed to carries nothing now, for a list that shows its
+// states and settings anyway: "" when it carries something, or when those say it. grants is for
+// one pass over a list.
+func linkRests(l *db.FederationGroupLink, peer *db.FederationPeer, group string, grants *fedGrantResolver) string {
+	machine := l.Peer
+	if peer != nil {
+		machine = peerDisplay(peer)
+	}
+	if group == "" {
+		group = "the group here"
+	}
+	shared := grants.allows(l.Peer, l.LocalGroupID, "") // reads the group too
+	g := grants.groups[l.LocalGroupID]
+	switch carriageOf(l, linkReach{trusted: peer != nil, group: g != nil && !g.IsArchived(), shared: shared}).Why {
+	case linkUntrusted:
+		return machine + " isn't trusted"
+	case linkNoGroup:
+		return group + " is archived"
+	case linkUnshared:
+		return group + " isn't shared with " + machine
+	}
+	return ""
+}
+
 // linkStanding is a link with a machine whose trust is about to change, and what it will carry at
 // either level. A link keeps its settings when the trust is lowered, and it outlasts the trust,
 // so whoever changes the trust is told of it.
