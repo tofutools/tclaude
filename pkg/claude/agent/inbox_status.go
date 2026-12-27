@@ -116,7 +116,20 @@ type inboxStatusChannel struct {
 // line each.
 const inboxStatusWithThreads = 10
 
+// inboxStatusThreads is how many threads the daemon sends of a channel.
+const inboxStatusThreads = 3
+
 func (c inboxStatusChannel) print(stdout io.Writer, withThreads bool) {
+	if c.ThreadCount < len(c.Threads) {
+		// A daemon from before it counted them, still running after an update, sends them all.
+		c.ThreadCount = len(c.Threads)
+		for _, t := range c.Threads {
+			if t.Wrote || t.Task != "" {
+				c.ThreadsWithYou++
+			}
+		}
+		c.Threads = c.Threads[:min(len(c.Threads), inboxStatusThreads)]
+	}
 	line := fmt.Sprintf("  %s  %s new", chatLine(c.Channel), chatNewCount(c.Posts))
 	more := c.ThreadCount - len(c.Threads)
 	switch {
@@ -140,8 +153,11 @@ func (c inboxStatusChannel) print(stdout io.Writer, withThreads bool) {
 		if t.Task != "" {
 			line += "  your task " + chatLine(t.Task)
 		}
-		if title := chatLine(t.Title); title != "" {
-			line += "  “" + title + "”"
+		if title := []rune(chatLine(t.Title)); len(title) > 0 {
+			if len(title) > 80 {
+				title = append(title[:79], '…')
+			}
+			line += "  “" + string(title) + "”"
 		}
 		fmt.Fprintln(stdout, line)
 	}
