@@ -198,15 +198,14 @@ func sweepOnePendingSpawn(ps *db.PendingSpawn) {
 	// Idempotency: a prior enrollment may have completed its membership and
 	// one-shot welcome but failed before clearing the pending row. The atomic
 	// claim above has now cleared it; do not deliver the welcome twice.
-	if m, err := db.FindMemberInGroup(g.ID, convID); err != nil {
-		slog.Warn("pending-spawn sweeper: membership check failed",
+	if enrolled, err := pendingSpawnEnrolled(g, ps, convID); err != nil {
+		slog.Warn("pending-spawn sweeper: enrollment check failed",
 			"label", ps.Label, "conv", convID, "error", err)
 		requeuePendingSpawn(ps.Label, ps)
 		return
-	} else if m != nil {
-		// A prior attempt got past the membership write but may have failed
-		// before the authorization lineage or task-ref write. Repair both before
-		// dropping the row: it is the only durable copy of this spawn intent.
+	} else if enrolled {
+		// Make sure of the authorization lineage and the task ref before dropping
+		// the row: it is the only durable copy of this spawn intent.
 		if !ensurePendingSpawnLineageBound(convID, ps) {
 			requeuePendingSpawn(ps.Label, ps)
 			return

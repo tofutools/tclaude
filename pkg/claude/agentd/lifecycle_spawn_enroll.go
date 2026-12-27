@@ -131,12 +131,12 @@ func completePendingSpawnBackfill(g *db.AgentGroup, p spawnParams, label, convID
 	if !claimed {
 		return
 	}
-	if m, err := db.FindMemberInGroup(g.ID, convID); err != nil {
-		slog.Warn("spawn: pending inline back-fill membership check failed",
+	if enrolled, err := pendingSpawnEnrolled(g, ps, convID); err != nil {
+		slog.Warn("spawn: pending inline back-fill enrollment check failed",
 			"label", label, "conv", convID, "error", err)
 		requeuePendingSpawn(label, ps)
 		return
-	} else if m != nil {
+	} else if enrolled {
 		// Same repairs the sweeper's already-enrolled path performs: a prior
 		// attempt may have committed membership but lost authorization lineage
 		// or the task-ref write. Requeue the only durable intent on failure.
@@ -159,6 +159,29 @@ func completePendingSpawnBackfill(g *db.AgentGroup, p spawnParams, label, convID
 	}
 	slog.Info("spawn: pending inline back-fill enrolled spawn",
 		"label", label, "conv", convID, "group", g.Name)
+}
+
+// pendingSpawnEnrolled reports whether an earlier attempt enrolled the agent to the end. One that
+// failed after the group had its member has not delivered the briefing, so the enrollment is done
+// again, whole: each of its writes can be repeated.
+func pendingSpawnEnrolled(g *db.AgentGroup, ps *db.PendingSpawn, convID string) (bool, error) {
+	m, err := db.FindMemberInGroup(g.ID, convID)
+	if err != nil || m == nil {
+		return false, err
+	}
+	if has, err := db.HasStartupContext(convID); err != nil || has {
+		return has, err
+	}
+	if ps.Briefing != nil && ps.Briefing.Body != "" {
+		return false, nil
+	}
+	// Without a briefing the snapshot is what is written last.
+	agentID, err := db.AgentIDForConv(convID)
+	if err != nil || agentID == "" {
+		return false, err
+	}
+	snapshot, err := db.GetAgentStartupSnapshot(agentID)
+	return snapshot != nil, err
 }
 
 func requeuePendingSpawn(label string, ps *db.PendingSpawn) {

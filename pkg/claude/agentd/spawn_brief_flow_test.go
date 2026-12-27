@@ -160,3 +160,53 @@ func TestSpawn_TheSweeperGoesByWhatTheLaunchDid(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: the enrollment of a waiting agent fails after it has become a member of its group.
+// The next sweep delivers its briefing; one after that, nothing twice.
+func TestSpawn_ARetriedEnrollmentDeliversTheBriefing(t *testing.T) {
+	f := newFlow(t)
+	t.Cleanup(agentd.SetAsyncSpawnInlineGraceForTest(time.Nanosecond))
+	gated := &gatedCodexSpawner{t: t, w: f.World, inner: f.World.DefaultMocks(t).Spawner, sims: map[string]*testharness.CodexSim{}}
+	prev := agentd.Spawn
+	agentd.Spawn = gated
+	t.Cleanup(func() { agentd.Spawn = prev })
+	f.HaveGroup("crew")
+	resp, _ := runSpawnCLI(t, f, &agent.SpawnParams{Group: "crew", Name: "worker", Harness: "codex", InitialMessage: strings.Repeat("Paint the shed. ", 200)})
+	require.Empty(t, resp.ConvID)
+	row, err := db.GetPendingSpawn(resp.Label)
+	require.NoError(t, err)
+	convID := gated.firstTurn(t, resp.Label)
+
+	database, err := db.Open()
+	require.NoError(t, err)
+	_, err = database.Exec(`CREATE TRIGGER busy BEFORE UPDATE OF effective_sandbox_config ON agents BEGIN SELECT RAISE(ABORT, 'busy'); END`)
+	require.NoError(t, err)
+	agentd.RunPendingSpawnSweepForTest()
+	require.Len(t, f.ListGroupMembers("crew"), 1, "it is a member already")
+	has, err := db.HasStartupContext(convID)
+	require.NoError(t, err)
+	require.False(t, has)
+
+	_, err = database.Exec(`DROP TRIGGER busy`)
+	require.NoError(t, err)
+	agentd.RunPendingSpawnSweepForTest()
+	agentd.WaitForBackgroundForTest()
+	pointers := func() (n int) {
+		for _, sent := range f.World.Tmux.Sent() {
+			n += strings.Count(sent.Text, "inbox read")
+		}
+		return n
+	}
+	soleInboxMessage(t, convID)
+	assert.Equal(t, 1, pointers())
+
+	require.NoError(t, db.InsertPendingSpawn(row))
+	agentd.RunPendingSpawnSweepForTest()
+	agentd.WaitForBackgroundForTest()
+	soleInboxMessage(t, convID)
+	assert.Equal(t, 1, pointers())
+	gone, err := db.GetPendingSpawn(resp.Label)
+	require.NoError(t, err)
+	assert.Nil(t, gone)
+	assert.Len(t, f.ListGroupMembers("crew"), 1)
+}
