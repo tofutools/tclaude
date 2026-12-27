@@ -70,7 +70,8 @@ func TestDashboardAssets_ForceBlockWired(t *testing.T) {
 //     on it, and emits the toggle button in the group action row
 //     with a native component callback;
 //   - groups-actions.js handles the toggle (flip the dashPref, re-render);
-//   - dashboard.css skins the toggle's folded accent + its wizard label swap.
+//   - dashboard.css swaps its wizard label; its look is that of every pressed
+//     button (ui.css).
 //
 // The default-open contract is load-bearing: a freshly deployed force must show
 // its card, so the pref is ABSENT by default and only a stored '1' folds it.
@@ -98,7 +99,6 @@ func TestDashboardAssets_ForceFoldWired(t *testing.T) {
 	}
 	css := string(cssBytes)
 	for _, needle := range []string{
-		".force-fold-btn.folded {",
 		"body.wizard .force-fold-label-regular",
 	} {
 		if !strings.Contains(css, needle) {

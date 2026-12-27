@@ -139,6 +139,11 @@ span.chat-tree-fold { cursor: default; }
 }
 .chat-tab .chat-threads-button { margin-left: auto; }
 .chat-post-title { color: var(--ui-text-strong); font-weight: 600; }
+/* For which new agent a post is a task, above its text. */
+.chat-task-for { display: block; min-width: 0; color: var(--ui-muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.chat-task-for small { font-size: 11.5px; }
+.chat-task-start::before { content: '· '; }
+.chat-task-failed .chat-task-start, .chat-tab .chat-start-failed { color: var(--ui-danger-text); }
 .chat-post-notes { color: var(--ui-muted); font-size: 12px; }
 
 .chat-channel-waiting, .chat-channel-threads { align-items: center; }
@@ -150,8 +155,9 @@ span.chat-tree-fold { cursor: default; }
 .chat-waiting-row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--chat-line); border-left: 3px solid var(--ui-focus); border-radius: 6px; background: var(--ui-bg); }
 .chat-waiting-yours { border-left-color: var(--chat-you); }
 /* A click on the row opens its thread: the button is for the keyboard and a screen reader. */
-:is(.chat-tab[data-click-opens], .phone-chat) .chat-waiting-row { position: relative; cursor: pointer; }
-.chat-tab[data-click-opens] .chat-waiting-row:hover { background: var(--ui-menu-hover); }
+:is(.chat-tab[data-click-opens], .phone-chat) .chat-waiting-row { position: relative; }
+.chat-tab:not(:has(.chat-words-line input:not(:placeholder-shown))):is([data-click-opens], .phone-chat) .chat-waiting-row { cursor: pointer; }
+.chat-tab[data-click-opens]:not(:has(.chat-words-line input:not(:placeholder-shown))) .chat-waiting-row:hover { background: color-mix(in srgb, var(--ui-text) 5%, var(--ui-bg)); }
 .chat-waiting-row :is(.chat-choices, .chat-ended, .chat-proposed-bare) { cursor: auto; }
 :is(.chat-tab[data-click-opens], .phone-chat) .chat-waiting-open { position: absolute; top: 10px; right: 14px; }
 :is(.chat-tab[data-click-opens], .phone-chat) .chat-waiting-open:not(:focus-visible) { width: 1px; min-width: 0; height: 1px; min-height: 0; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); }
@@ -390,18 +396,20 @@ button.chat-reaction:hover { background: var(--ui-bg-hover); }
 .chat-emoji-popover { position: fixed; z-index: var(--z-popover); box-sizing: border-box; width: 356px; max-width: calc(100vw - 16px); padding: 10px; color: var(--ui-text); }
 .chat-emoji { display: flex; flex-direction: column; gap: 6px; }
 .chat-emoji-groups { display: flex; justify-content: space-between; padding-bottom: 4px; border-bottom: 1px solid var(--chat-line, var(--ui-line)); }
-.chat-emoji button[aria-label]:not(.ui-btn) { display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 6px; background: none; cursor: pointer; line-height: 1; }
+.chat-emoji-groups button { display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 6px; background: none; cursor: pointer; line-height: 1; }
 .chat-emoji-groups button { position: relative; width: 32px; height: 28px; font-size: 16px; }
 /* The category at the top of the list: in full colour, with a line that lies on the row's own. */
 .chat-emoji-groups button:not([aria-current], :hover, :focus-visible) { opacity: .55; }
 .chat-emoji-groups button[aria-current]::after { content: ''; position: absolute; right: 3px; bottom: -5px; left: 3px; height: 2px; border-radius: 1px; background: var(--ui-focus); }
-.chat-emoji-grid { height: 268px; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
-.chat-emoji-group { content-visibility: auto; contain-intrinsic-size: auto calc(var(--rows) * 34px + 28px); }
-.chat-emoji-grid h3 { height: 18px; margin: 6px 2px 4px; line-height: 18px; }
-.chat-emoji-cells { display: grid; grid-template-columns: repeat(9, 1fr); }
-.chat-emoji-cells button { height: 34px; font-size: 21px; }
-.chat-emoji button:hover, .chat-emoji-cells button[aria-selected] { background: var(--ui-menu-hover); }
-.chat-emoji-popover .chat-emoji-cells button[aria-selected] { box-shadow: inset 0 0 0 1px var(--ui-focus); }
+.chat-emoji-grid { height: 268px; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; contain: layout paint style; }
+/* The heights are in chat-tab-emoji.js too: 34 a row, and 28 for the line above a group. */
+.chat-emoji-list { position: relative; overflow: hidden; }
+.chat-emoji-list h3 { position: absolute; left: 2px; height: 18px; margin: 6px 0 4px; line-height: 18px; }
+.chat-emoji-row { position: absolute; right: 0; left: 0; display: grid; grid-template-columns: repeat(9, 1fr); height: 34px; }
+.chat-emoji-row canvas { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.chat-emoji-row button { height: 34px; padding: 0; border: 0; border-radius: 6px; background: none; cursor: pointer; font-size: 21px; line-height: 34px; text-align: center; }
+.chat-emoji button:hover, .chat-emoji-row button[aria-selected] { background: var(--ui-menu-hover); }
+.chat-emoji-popover .chat-emoji-row button[aria-selected] { box-shadow: inset 0 0 0 1px var(--ui-focus); }
 .chat-emoji-name { display: flex; align-items: center; gap: 8px; height: 26px; margin: 0; color: var(--ui-muted); font-size: 12.5px; }
 .chat-emoji-name span { font-size: 21px; }
 
@@ -705,7 +713,10 @@ body.slop .chat-tab { --chat-you: #ffd700; }
 .chat-filter > input { flex: 1 1 220px; min-width: 0; }
 .chat-filter-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .chat-filter-chips label { display: inline-flex; align-items: center; gap: 4px; color: var(--ui-muted); font-size: 12.5px; }
-.chat-filter-button.active, .chat-filter-chips .active { border-color: var(--ui-focus); background: color-mix(in srgb, var(--ui-focus) 18%, transparent); color: var(--ui-text-strong); }
+/* The button that opens the filter, and the list of whom, look switched on (ui.css) while
+   something is set. They are no toggles, so they have no aria-pressed. */
+.ui-btn.chat-filter-button.active, .chat-filter-chips .ui-select.active { border-color: var(--ui-on); background-color: color-mix(in srgb, var(--ui-on) 14%, var(--ui-bg)); color: var(--ui-on); }
+.ui-btn.chat-filter-button.active:hover:not(:disabled) { background: color-mix(in srgb, var(--ui-on) 22%, var(--ui-bg)); color: var(--ui-on); }
 .chat-filter-new { color: var(--ui-focus); font-weight: 600; }
 .chat-filter-says { display: flex; flex: 1 0 100%; align-items: center; gap: 8px; color: var(--ui-muted); font-size: 12.5px; }
 .chat-filter-says strong { color: var(--ui-text-strong); font-weight: 600; }

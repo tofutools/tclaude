@@ -335,6 +335,7 @@ func (s *Service) run(req Request, job Job, authorize func() bool, opts ApplyOpt
 	if err != nil {
 		job.State = "failed"
 		job.Error = err.Error()
+		job.InstalledVersion = ""
 	} else if job.RestartRequired {
 		job.State = "restarting"
 		job.Phase = "restarting"

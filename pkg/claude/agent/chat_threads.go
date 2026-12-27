@@ -1,17 +1,20 @@
 package agent
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"maps"
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -32,6 +35,8 @@ type chatThread struct {
 	UpdatedBy string     `json:"updated_by,omitempty"`
 	UpdatedAt string     `json:"updated_at,omitempty"`
 	Version   int64      `json:"version,omitempty"`
+	// Start is the newest start of an agent in it.
+	Start *chatStarted `json:"start,omitempty"`
 	// Tasks are its board tasks.
 	Tasks []chatThreadTask `json:"tasks,omitempty"`
 	// Proposed: By thinks that it is done, and To is to confirm it.
@@ -62,6 +67,9 @@ func (t chatThread) String() string {
 	}
 	if t.Proposed != nil {
 		out += fmt.Sprintf("  done? %s thinks so, %s confirms", chatLine(t.Proposed.By.Name), chatLine(t.Proposed.To.Name))
+	}
+	if t.Start != nil && t.Start.State == "failed" {
+		out += "  @" + chatLine(t.Start.Name) + " couldn't be started"
 	}
 	out += t.taskWords()
 	return out
@@ -234,6 +242,7 @@ type chatWaitingParams struct {
 	On      string `long:"on" optional:"true" help:"Only threads that wait for this one: 'me', 'operator', an agent's name or id"`
 	Channel string `long:"in" optional:"true" help:"Only threads in this channel"`
 	JSON    bool   `long:"json" help:"Print as JSON"`
+	All     bool   `long:"all" help:"Print all of them, not only the first 50 of each kind"`
 }
 
 type chatUnreadParams struct {
@@ -250,6 +259,14 @@ func chatUnreadCmd() *cobra.Command {
 			chatExit(runChatUnread(p, cliStdout, cliStderr))
 		},
 	}.ToCobra()
+}
+
+// chatNewCount is how many posts are new: the daemon stops counting at 100.
+func chatNewCount(n int) string {
+	if n >= db.ChatUnreadMax {
+		return "99+"
+	}
+	return strconv.Itoa(n)
 }
 
 func runChatUnread(p *chatUnreadParams, stdout, stderr io.Writer) int {
@@ -281,7 +298,7 @@ func runChatUnread(p *chatUnreadParams, stdout, stderr io.Writer) int {
 		return rcOK
 	}
 	for _, c := range out.Channels {
-		line := fmt.Sprintf("%s  %d new", chatArg(c.Address), c.Unread.Posts)
+		line := fmt.Sprintf("%s  %s new", chatArg(c.Address), chatNewCount(c.Unread.Posts))
 		if c.Unread.Named > 0 {
 			line += fmt.Sprintf(", %d for you", c.Unread.Named)
 		}
@@ -344,7 +361,8 @@ func runChatWaiting(p *chatWaitingParams, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, "No thread waits for an answer.")
 		return rcOK
 	}
-	for _, t := range out.Waiting {
+	asked, moreAsked := chatFirst(out.Waiting, p.All)
+	for _, t := range asked {
 		asks := t.First
 		if t.Question != nil {
 			asks = *t.Question
@@ -357,16 +375,26 @@ func runChatWaiting(p *chatWaitingParams, stdout, stderr io.Writer) int {
 		if t.WaitsFor != nil {
 			waits = chatLine(t.WaitsFor.Name)
 		}
+		if t.First.TaskFor != nil {
+			waits += " (" + cmp.Or(t.Start, t.First.TaskFor).String() + ")"
+		}
 		fmt.Fprintf(stdout, "%s  %s  waits for %s since %s\n  %s\n", t.Thread, chatArg(t.Channel.Address), waits, chatTime(t.UpdatedAt), string(text))
+	}
+	if moreAsked > 0 {
+		fmt.Fprintf(stdout, "… and %d more: --all\n", moreAsked)
 	}
 	if len(out.Confirm) > 0 {
 		fmt.Fprintln(stdout, "\nTo confirm as done:")
 	}
-	for _, t := range out.Confirm {
+	toConfirm, moreToConfirm := chatFirst(out.Confirm, p.All)
+	for _, t := range toConfirm {
 		fmt.Fprintf(stdout, "%s  %s%s\n  %s\n", t.Thread, chatArg(t.Channel.Address), t.String(), chatOnePost(t.First.Author, t.First.AuthorName, t.First.Body, t.First.DeletedAt != "", len(t.First.Files)))
 		if p := t.Proposal; p != nil {
 			fmt.Fprintln(stdout, "  "+chatOnePost(p.Author, p.AuthorName, p.Body, p.DeletedAt != "", len(p.Files)))
 		}
+	}
+	if moreToConfirm > 0 {
+		fmt.Fprintf(stdout, "… and %d more: --all\n", moreToConfirm)
 	}
 	if len(out.Confirm) > 0 {
 		fmt.Fprintln(stdout, "\nConfirm: tclaude agent chat confirm <po_…>, or say what is missing: tclaude agent chat reopen <po_…> \"…\"")
@@ -440,4 +468,23 @@ func runChatPostDelete(p *chatPostDeleteParams, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintf(stdout, "Deleted #%d (%s).\n", out.Seq, out.ID)
 	return rcOK
+}
+
+// chatStarted says for whom a post is a task, and how the start of that agent went.
+type chatStarted struct {
+	chatNamed
+	// State is "starting", "running" or "failed", and Why the reason of the last.
+	State string `json:"state"`
+	Why   string `json:"why,omitempty"`
+}
+
+func (s *chatStarted) String() string {
+	out := "Task for @" + chatLine(s.Name) + " (" + s.ID + ")"
+	switch s.State {
+	case "starting":
+		return out + ", which is starting"
+	case "failed":
+		return out + ", which couldn't be started: " + chatLine(s.Why)
+	}
+	return out
 }

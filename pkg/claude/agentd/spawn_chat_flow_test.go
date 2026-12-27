@@ -1,0 +1,284 @@
+package agentd_test
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/common/config"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
+)
+
+type startedFor struct{ ID, Name, State, Why string }
+
+type startPost struct {
+	ID, Author, Body, Source string
+	Mentions                 []struct{ ID string }
+	AuthorName               string      `json:"author_name"`
+	TaskFor                  *startedFor `json:"task_for"`
+	State                    *struct {
+		Replies int
+		Start   *startedFor
+	}
+}
+
+type startAnswer struct {
+	Code    int
+	Raw     string
+	ConvID  string           `json:"conv_id"`
+	AgentID string           `json:"agent_id"`
+	Chat    *agent.SpawnChat `json:"chat"`
+}
+
+// spawn starts an agent in alpha as conv, "" for the operator.
+func (h *chatFlow) spawn(conv string, body map[string]any) (out startAnswer) {
+	h.t.Helper()
+	f := h.f.AsHuman()
+	if conv != "" {
+		f = h.f.AsAgent(conv)
+	}
+	resp := f.SpawnWith("alpha", body)
+	_ = json.Unmarshal(resp.Raw, &out)
+	out.Code, out.Raw = resp.Code, string(resp.Raw)
+	return out
+}
+
+func (h *chatFlow) mustSpawn(conv string, body map[string]any) startAnswer {
+	h.t.Helper()
+	out := h.spawn(conv, body)
+	require.Equal(h.t, http.StatusOK, out.Code, out.Raw)
+	return out
+}
+
+func (h *chatFlow) startPosts(conv, query string) []startPost {
+	h.t.Helper()
+	rec := h.call(conv, http.MethodGet, "/v1/chat/history?"+query, nil)
+	require.Equal(h.t, http.StatusOK, rec.Code, rec.Body.String())
+	var out struct{ Posts []startPost }
+	require.NoError(h.t, json.Unmarshal(rec.Body.Bytes(), &out))
+	return out.Posts
+}
+
+// threadPosts are the answers in a thread.
+func (h *chatFlow) threadPosts(id string) []startPost {
+	h.t.Helper()
+	rec := h.call("", http.MethodGet, "/v1/chat/threads?post="+id, nil)
+	require.Equal(h.t, http.StatusOK, rec.Code, rec.Body.String())
+	var out struct{ Replies []startPost }
+	require.NoError(h.t, json.Unmarshal(rec.Body.Bytes(), &out))
+	require.NotEmpty(h.t, out.Replies, rec.Body.String())
+	return out.Replies
+}
+
+func (h *chatFlow) mayStart(conv string) {
+	h.t.Helper()
+	require.NoError(h.t, db.GrantAgentPermission(conv, agentd.PermGroupsMembersSpawn, "test"))
+}
+
+// Scenario: the operator starts an agent with a task. The task is a thread in the group's main
+// channel, by the operator and for that agent, and the agent is told where it is.
+func TestSpawnChat_TheTaskIsAThread(t *testing.T) {
+	h := newChatFlow(t)
+	h.mayStart(chatAnn)
+	out := h.mustSpawn("", map[string]any{"name": "worker", "initial_message": "Paint the shed\nin green"})
+	require.NotNil(t, out.Chat, out.Raw)
+	assert.Equal(t, "posted", out.Chat.State)
+	assert.Equal(t, "ch:alpha/main", out.Chat.Channel)
+	posts := h.startPosts("", "channel=ch:alpha")
+	require.Len(t, posts, 1)
+	p := posts[0]
+	assert.Equal(t, out.Chat.Thread, p.ID)
+	assert.Equal(t, "operator", p.Author)
+	assert.Equal(t, "Paint the shed\nin green", p.Body, "word for word, and nothing else")
+	assert.Equal(t, &startedFor{ID: out.AgentID, Name: "worker", State: "running"}, p.TaskFor)
+	h.f.AssertSpawnInitialPrompt(out.ConvID, "tclaude agent chat thread "+p.ID, 10*time.Second)
+	prompt, _ := h.f.World.SpawnInitialPrompt(out.ConvID)
+	assert.NotContains(t, prompt, "in green")
+	assert.Empty(t, h.f.World.Tmux.Sent(), "the post wakes nobody")
+
+	// By an agent, it is that agent's. The CLI says for whom it is.
+	out = h.mustSpawn(chatAnn, map[string]any{"name": "second", "initial_message": "Mow the lawn"})
+	posts = h.startPosts(chatBob, "channel=ch:alpha")
+	require.Len(t, posts, 2)
+	assert.Equal(t, chatAgentID(t, chatAnn), posts[1].Author)
+	stdout, stderr, rc := h.cli(chatBob, "thread", posts[1].ID)
+	require.Zero(t, rc, stderr)
+	assert.Contains(t, stdout, "Task for @second ("+out.AgentID+")")
+}
+
+// Scenario: where the thread goes: nowhere, another channel, one that cannot be had, and the
+// group's own setting.
+func TestSpawnChat_Where(t *testing.T) {
+	h := newChatFlow(t)
+	h.mayStart(chatAnn)
+	h.mayStart(chatBob)
+	ops := h.create(chatAnn, "alpha", "ops")
+	task := func(more map[string]any) map[string]any {
+		body := map[string]any{"name": "w", "initial_message": "do it"}
+		for k, v := range more {
+			body[k] = v
+		}
+		return body
+	}
+	out := h.mustSpawn("", task(map[string]any{"chat_channel": "none"}))
+	assert.Nil(t, out.Chat)
+	h.f.AssertSpawnInitialPrompt(out.ConvID, "do it", 10*time.Second)
+	assert.Nil(t, h.mustSpawn("", map[string]any{"name": "idle"}).Chat, "no task, no thread")
+	assert.Equal(t, "ch:alpha/ops", h.mustSpawn(chatAnn, task(map[string]any{"chat_channel": "ops"})).Chat.Channel)
+
+	started := len(h.f.ListGroupMembers("alpha"))
+	for _, bad := range []map[string]any{{"chat_channel": "ch:beta/main"}, {"chat_channel": "ch:alpha/nowhere"},
+		{"chat_thread": "po_nothing"}, {"chat_channel": ops, "chat_thread": "po_nothing"}} {
+		assert.GreaterOrEqual(t, h.spawn(chatAnn, task(bad)).Code, 400, bad)
+	}
+	assert.Equal(t, http.StatusBadRequest, h.spawn("", task(map[string]any{"chat_channel": "ch:beta/main"})).Code, "alpha has no link to beta")
+
+	// Only who may let somebody into a private channel can start an agent there.
+	rec := h.call(chatAnn, http.MethodPost, "/v1/chat/channels", map[string]any{"group": "alpha", "name": "hush", "private": true})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, http.StatusNotFound, h.spawn(chatBob, task(map[string]any{"chat_channel": "ch:alpha/hush"})).Code)
+	require.Equal(t, http.StatusOK, h.call(chatAnn, http.MethodPost, "/v1/chat/members", map[string]any{"channel": "ch:alpha/hush", "agent": chatAgentID(t, chatBob)}).Code)
+	assert.Equal(t, http.StatusForbidden, h.spawn(chatBob, task(map[string]any{"chat_channel": "ch:alpha/hush"})).Code)
+	assert.Len(t, h.f.ListGroupMembers("alpha"), started, "what is refused starts nobody")
+	assert.Empty(t, h.startPosts(chatAnn, "channel=ch:alpha/hush"), "and makes no thread")
+	out = h.mustSpawn(chatAnn, task(map[string]any{"chat_channel": "ch:alpha/hush"}))
+	code, _ := h.history(out.ConvID, "channel=ch:alpha/hush")
+	assert.Equal(t, http.StatusOK, code, "the agent was let in")
+
+	set := func(to string) int {
+		return h.call("", http.MethodPatch, "/v1/groups/alpha", map[string]any{"chat_start_channel": to}).Code
+	}
+	require.Equal(t, http.StatusOK, set("ops"))
+	assert.Equal(t, "ch:alpha/ops", h.mustSpawn("", task(nil)).Chat.Channel)
+	require.Equal(t, http.StatusOK, set("none"))
+	assert.Nil(t, h.mustSpawn("", task(nil)).Chat)
+	assert.GreaterOrEqual(t, set("ch:alpha/nowhere"), 400)
+
+	// Who cannot read the group's channel gets the text directly, and nowhere hears its name.
+	rec = h.call(chatAnn, http.MethodPost, "/v1/chat/channels", map[string]any{"group": "alpha", "name": "veiled", "private": true})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.Equal(t, http.StatusOK, set("ch:alpha/veiled"))
+	out = h.mustSpawn(chatBob, task(nil))
+	assert.Equal(t, "direct", out.Chat.State)
+	require.NoError(t, db.GrantAgentPermission(chatBob, agentd.PermGroupsSettingsRead, "test"))
+	show := h.call(chatBob, http.MethodGet, "/v1/groups/alpha", nil)
+	require.Equal(t, http.StatusOK, show.Code, show.Body.String())
+	assert.Contains(t, show.Body.String(), "a channel that you cannot read")
+	assert.NotContains(t, show.Body.String()+out.Raw, "veiled")
+	require.Equal(t, http.StatusOK, set("none"))
+
+	// Setting it takes the right of that name, and no other.
+	asBob := func() int {
+		return h.call(chatBob, http.MethodPatch, "/v1/groups/alpha", map[string]any{"chat_start_channel": "none"}).Code
+	}
+	require.NoError(t, db.GrantAgentPermission(chatBob, agentd.PermGroupsSettingsDefaultContext, "test"))
+	assert.Equal(t, http.StatusForbidden, asBob())
+	require.NoError(t, db.GrantAgentPermission(chatBob, agentd.PermGroupsSettingsTaskChannel, "test"))
+	assert.Equal(t, http.StatusOK, asBob())
+
+	// With the chat off everything is as it was; who asks for a channel is told.
+	require.NoError(t, config.Save(&config.Config{}))
+	assert.Nil(t, h.mustSpawn("", task(nil)).Chat)
+	out = h.mustSpawn("", task(map[string]any{"chat_channel": "ops"}))
+	assert.Equal(t, "direct", out.Chat.State)
+	assert.Contains(t, out.Chat.Reason, "the chat is off")
+	h.f.AssertSpawnInitialPrompt(out.ConvID, "do it", 10*time.Second)
+}
+
+// Scenario: an agent that may spawn into a group that it is not in. That brings no right to
+// post there: its agent has the text, until the operator lets it post in the group's channels.
+func TestSpawnChat_TheRightToSpawnIsNoRightToPost(t *testing.T) {
+	h := newChatFlow(t)
+	prev := agentd.SpawnGroupRestriction
+	agentd.SpawnGroupRestriction = false
+	t.Cleanup(func() { agentd.SpawnGroupRestriction = prev })
+	require.NoError(t, db.GrantAgentPermission(chatEve, agentd.PermGroupsMembersSpawn, "test"))
+	out := h.mustSpawn(chatEve, map[string]any{"name": "one", "initial_message": "do it"})
+	require.NotNil(t, out.Chat, out.Raw)
+	assert.Equal(t, "direct", out.Chat.State)
+	h.f.AssertSpawnInitialPrompt(out.ConvID, "do it", 10*time.Second)
+	assert.Empty(t, h.startPosts("", "channel=ch:alpha"))
+	require.NoError(t, db.SetAgentPermissionOverrideWithScope(chatEve, agentd.PermChatPost, db.PermEffectGrant, `{"group":["alpha"]}`, "test"))
+	assert.Equal(t, "posted", h.mustSpawn(chatEve, map[string]any{"name": "two", "initial_message": "do it"}).Chat.State)
+}
+
+// Scenario: the start fails. The thread stays and says so, whoever started it is told, and
+// another agent can be started in it.
+func TestSpawnChat_AFailedStartKeepsTheThread(t *testing.T) {
+	h := newChatFlow(t)
+	h.mayStart(chatAnn)
+	h.mustSpawn("", map[string]any{"name": "warm-up"})
+	rec := recordSpawnArgs(t)
+	rec.fail = errors.New("cannot run /home/me/secret TOKEN=abc")
+	out := h.spawn(chatAnn, map[string]any{"name": "worker", "initial_message": "Paint the shed"})
+	require.GreaterOrEqual(t, out.Code, 400)
+	posts := h.startPosts("", "channel=ch:alpha")
+	require.Len(t, posts, 1)
+	root := posts[0]
+	assert.Contains(t, out.Raw, root.ID)
+	assert.Equal(t, "failed", root.TaskFor.State)
+	require.NotNil(t, root.State)
+	assert.Equal(t, "failed", root.State.Start.State)
+	thread := h.threadPosts(root.ID)
+	entry := thread[len(thread)-1]
+	assert.Equal(t, "tclaude", entry.AuthorName)
+	assert.Regexp(t, "^worker couldn't be started: ", entry.Body)
+	assert.NotContains(t, entry.Body, "secret")
+	assert.NotContains(t, entry.Body, "TOKEN")
+	require.Len(t, entry.Mentions, 1)
+	assert.Equal(t, chatAgentID(t, chatAnn), entry.Mentions[0].ID)
+
+	rec.fail = nil
+	again := h.mustSpawn(chatAnn, map[string]any{"name": "next", "chat_thread": root.ID})
+	assert.Equal(t, root.ID, again.Chat.Thread)
+	h.f.AssertSpawnInitialPrompt(again.ConvID, "tclaude agent chat thread "+root.ID, 10*time.Second)
+	root = h.startPosts("", "channel=ch:alpha")[0]
+	assert.Equal(t, "worker", root.TaskFor.Name, "what was stays")
+	assert.Equal(t, "failed", root.TaskFor.State)
+	next := &startedFor{ID: again.AgentID, Name: "next", State: "running"}
+	assert.Equal(t, next, root.State.Start, "the mark goes")
+	thread = h.threadPosts(root.ID)
+	assert.Equal(t, next, thread[len(thread)-1].TaskFor)
+}
+
+// Scenario: the daemon stopped while an agent was starting. The next one says what came of it.
+func TestSpawnChat_ABrokenOffStartIsSettled(t *testing.T) {
+	h := newChatFlow(t)
+	g, err := db.GetAgentGroupByName("alpha")
+	require.NoError(t, err)
+	c, err := db.ChatMainChannel(g.ID)
+	require.NoError(t, err)
+	start := func(id string) {
+		_, _, err := db.AddChatPost(db.NewChatPost{ChannelID: c.ID, Author: db.ChatOperator, Body: "for " + id, Start: &db.ChatStart{Agent: id, Name: "w"}})
+		require.NoError(t, err)
+	}
+	start(db.NewAgentID())
+	h.f.HaveAliveSession(chatBob, "bob", "tclaude-bob", t.TempDir())
+	start(chatAgentID(t, chatBob))
+	start(chatAgentID(t, chatAnn)) // in its group, but nothing has been seen of its process
+	agentd.RunPendingSpawnSweepForTest()
+	agentd.RunPendingSpawnSweepForTest()
+	posts := h.startPosts("", "channel=ch:alpha")
+	require.Len(t, posts, 3)
+	assert.Equal(t, "starting", posts[2].TaskFor.State)
+	assert.Equal(t, "failed", posts[0].TaskFor.State)
+	assert.Equal(t, 1, posts[0].State.Replies, "said once")
+	assert.Equal(t, "running", posts[1].TaskFor.State)
+}
+
+// Scenario: a schedule starts an agent. Nobody asked for it just now, so nothing is posted: it
+// would stand in the channel in the operator's name, whoever wrote the schedule.
+func TestSpawnChat_AScheduleStartsNoThread(t *testing.T) {
+	f, job := cronSpawnFixture(t, db.CronConcurrencyAllow, 2)
+	require.NoError(t, config.Save(&config.Config{Features: &config.FeaturesConfig{Chat: true}}))
+	require.Equal(t, "spawned", runCronNow(t, f, job.ID))
+	h := &chatFlow{t, f}
+	assert.Empty(t, h.startPosts("", "channel=ch:alpha"))
+}

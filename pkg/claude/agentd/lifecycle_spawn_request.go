@@ -133,6 +133,12 @@ type spawnRequest struct {
 
 	// Set by resolveRemoteControl.
 	remoteControl bool
+
+	// requestedTask is the initial message as the request has it, without the profile's and the
+	// saved prompts. Set by normalizeInitialMessage.
+	requestedTask string
+	// chat is the thread that it goes to. Set by resolveChatStart.
+	chat *chatStart
 }
 
 // decodeSpawnRequest reads the request body and refuses a non-interactive
@@ -341,6 +347,7 @@ func (req *spawnRequest) normalizeInitialMessage() *spawnFailure {
 				"are allowed (it is delivered to the agent's inbox, not typed into "+
 				"its pane), but other control characters are not", agent.MaxInitialMessageBytes)}
 	}
+	req.requestedTask = body.InitialMessage
 	if body.NonInteractive && body.InitialMessage == "" && len(cleanRoleRefs(body.PromptRefs)) == 0 {
 		return &spawnFailure{http.StatusBadRequest, "invalid_initial_message", "non_interactive requires initial_message"}
 	}
@@ -1957,6 +1964,9 @@ func (req *spawnRequest) serveOneShot(w http.ResponseWriter, r *http.Request, p 
 		writeSpawnFailure(w, runErr)
 		return
 	}
+	if chat := req.chat.view(); chat != nil && strings.TrimSpace(body.ChatChannel) != "" {
+		result.Notes = append(result.Notes, "no thread in the chat: "+chat.Reason)
+	}
 	writeJSON(w, http.StatusOK, result)
 }
 
@@ -1977,6 +1987,7 @@ func (req *spawnRequest) finishSpawnParams(p *spawnParams) {
 		spawnCopyTier(db.SpawnCopyTierGlobalDefault, globalProfile))
 	p.spawnCopyResolved = true
 	p.explicitLaunch = explicitLaunch
+	p.chat = req.chat
 	p.relaunchOverrides = resolveRelaunchOverrides(relaunchExplicit, relaunchTiers)
 }
 
@@ -2078,6 +2089,9 @@ func (req *spawnRequest) spawnResponse(p *spawnParams, outcome *spawnOutcome) ma
 	if p.TaskURL != "" {
 		resp["task_ref_url"] = p.TaskURL
 		resp["task_ref_state"] = taskRefBindState(outcome.ConvID, p.TaskURL)
+	}
+	if chat := req.chat.view(); chat != nil {
+		resp["chat"] = chat
 	}
 	// FocusMode is only ever non-empty when the caller asked for auto-focus.
 	// "browser" means the dashboard explicitly targeted a web terminal or

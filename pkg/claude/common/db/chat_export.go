@@ -100,6 +100,14 @@ func collectChatPosts(d *sql.DB, channelID string) (out []groupexport.ChatPost, 
 		}
 		return &groupexport.ChatPost{}
 	}
+	starts, err := ChatStartsOf(posts)
+	if err != nil {
+		return nil, 0, err
+	}
+	for id, s := range starts {
+		p := of(id)
+		p.StartedFor, p.StartFailed = &groupexport.ChatMention{ID: s.Agent, Name: s.Name}, s.Why
+	}
 	type mention struct {
 		post string
 		groupexport.ChatMention
@@ -212,7 +220,10 @@ func CheckGroupChat(chat *groupexport.Chat) error {
 			}
 			roots[p.ID] = cmp.Or(p.Root, p.ID)
 			if p.DeletedAt == "" {
-				if err := CheckChatBody(p.Body, len(p.Files) > 0); err != nil {
+				if p.StartedFor != nil && p.StartedFor.ID == "" || len(p.StartFailed) > ChatDescrMaxBytes {
+					return chatInvalid("post %s is a task for nobody", p.ID)
+				}
+				if err := CheckChatBody(p.Body, len(p.Files) > 0 || p.StartedFor != nil); err != nil {
 					return fmt.Errorf("post %s: %w", p.ID, err)
 				}
 			}
@@ -325,6 +336,11 @@ func (in *chatImport) run() error {
 					return err
 				}
 			}
+			if p.StartedFor != nil {
+				if err := in.participant(p.StartedFor.ID); err != nil {
+					return err
+				}
+			}
 			for _, m := range p.Mentions {
 				if err := in.participant(m.ID); err != nil {
 					return err
@@ -343,6 +359,11 @@ func (in *chatImport) run() error {
 	}
 	for i, c := range in.chat.Channels {
 		if err := in.channel(c, names[i]); err != nil {
+			return err
+		}
+	}
+	if at := in.exp.Group.ChatStartChannel; IsChatChannelID(at) && in.ids[at] != "" {
+		if err := in.chatStartChannel(in.ids[at]); err != nil {
 			return err
 		}
 	}
@@ -534,6 +555,9 @@ func (in *chatImport) post(channelID string, seq int, p groupexport.ChatPost) er
 	}
 	if p.DeletedAt == "" {
 		in.links(id, p.Links)
+		if err := in.start(id, p); err != nil {
+			return err
+		}
 		if err := in.reactions(id, p.Reactions); err != nil {
 			return err
 		}
@@ -545,6 +569,21 @@ func (in *chatImport) post(channelID string, seq int, p groupexport.ChatPost) er
 		}
 	}
 	return nil
+}
+
+// start says for whom the post is a task. How a start that was under way went, the file does
+// not know.
+func (in *chatImport) start(id string, p groupexport.ChatPost) error {
+	if p.StartedFor == nil {
+		return nil
+	}
+	state, why := ChatStartRunning, in.text(p.StartFailed)
+	if why != "" {
+		state = ChatStartFailed
+	}
+	_, err := in.tx.Exec(`INSERT INTO chat_starts (post_id, root_id, agent_id, name, state, why, started_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, cmp.Or(in.ids[p.Root], id), in.ids[p.StartedFor.ID], in.text(p.StartedFor.Name), state, why, in.ids[p.Author], dbTimeText(p.CreatedAt))
+	return err
 }
 
 // reactions leaves out what is no emoji here, as one that only a newer tclaude knows.

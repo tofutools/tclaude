@@ -205,6 +205,13 @@ func executeSpawn(g *db.AgentGroup, p spawnParams) (outcome *spawnOutcome, failu
 			"only an import whose conversation lands can land offline"}
 	}
 
+	// The start begins here: its thread is written first, so that everybody sees whose task it
+	// is, and stays whatever comes of the start.
+	if p.chat != nil {
+		p.chat.begin(g, &p)
+		defer func() { p.chat.settle(p.AgentID, outcome, failure) }()
+	}
+
 	// Async spawn of a server-authoritative harness (OpenCode): the managed
 	// server boot dominates spawn latency — typically seconds, bounded by
 	// openCodeStartupTimeout — and it runs BEFORE the pane fork, so the
@@ -1453,6 +1460,7 @@ func executeServerSpawnDeferred(g *db.AgentGroup, p spawnParams, syncProofCleanu
 					"label", label, "error", err)
 			}
 		}
+		p.chat.deferredDone(p.AgentID, fail)
 		mu.Lock()
 		defer mu.Unlock()
 		if !responded {

@@ -498,6 +498,12 @@ var permissionRegistry = []PermSlug{
 		Description:  "Set or clear a group's Claude Code remote-control policy (tclaude agent groups set-remote-control)",
 	},
 	{
+		Slug:         PermGroupsSettingsTaskChannel,
+		OwnerImplied: true,
+		ScopeDims:    []ScopeDim{ScopeDimGroup},
+		Description:  "Set the chat channel in which the tasks of a group's new agents are posted (tclaude agent groups set-task-channel). Gives no right to read or post there",
+	},
+	{
 		Slug:         PermGroupsSettingsMemberPermissions,
 		OwnerImplied: true,
 		ScopeDims:    []ScopeDim{ScopeDimGroup},
@@ -593,10 +599,10 @@ var permissionRegistry = []PermSlug{
 		Description: "Permanently delete another member when all current active groups containing it are covered.",
 	},
 	{
-		Slug:         PermGroupsLinkAdd,
-		OwnerImplied: true,
-		ScopeDims:    []ScopeDim{ScopeDimGroup},
-		Description:  "Create an inter-group link enabling messages from one group to another. Held for the target group too, the link also opens that group's open chat channels. Ownership contributes this slug scoped to each owned source group.",
+		// Not owner-implied: a link gives a whole group reach into another one.
+		Slug:        PermGroupsLinkAdd,
+		ScopeDims:   []ScopeDim{ScopeDimGroup},
+		Description: "Create an inter-group link enabling messages from one group to another, or change its mode. Held for the target group too, the link also opens that group's open chat channels. Owning a group does not give it.",
 	},
 	{
 		Slug:         PermGroupsLinkRemove,

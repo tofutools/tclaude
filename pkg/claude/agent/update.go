@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"bufio"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,9 +14,11 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/common"
 	"github.com/tofutools/tclaude/pkg/common/termtext"
 	"github.com/tofutools/tclaude/pkg/selfupdate"
+	"golang.org/x/term"
 )
 
 type updateParams struct {
@@ -32,7 +35,10 @@ type updateParams struct {
 }
 
 func UpdateCmd() *cobra.Command {
-	cmd := boa.CmdT[updateParams]{Use: "update", Short: "Check, test (--dry-run), apply or roll back a tclaude update (operator only)", ParamEnrich: common.DefaultParamEnricher(), RunFunc: func(p *updateParams, _ *cobra.Command, _ []string) { os.Exit(runUpdate(p, cliStdout, cliStderr)) }}.ToCobra()
+	cmd := boa.CmdT[updateParams]{Use: "update", Short: "Check, test (--dry-run), apply or roll back a tclaude update (operator only)", ParamEnrich: common.DefaultParamEnricher(), RunFunc: func(p *updateParams, _ *cobra.Command, _ []string) {
+		interactive := term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd()))
+		os.Exit(runUpdateAsking(p, os.Stdin, interactive, cliStdout, cliStderr))
+	}}.ToCobra()
 	cmd.AddCommand(updateConfigCmd())
 	return cmd
 }
@@ -42,7 +48,36 @@ func updateAPIPath(node, tail string) string {
 	}
 	return "/v1/federation/peer/" + url.PathEscape(node) + "/node/update" + tail
 }
+
+// runUpdate is an update command with nobody to ask.
 func runUpdate(p *updateParams, stdout, stderr io.Writer) int {
+	return runUpdateAsking(p, nil, false, stdout, stderr)
+}
+
+// offersInstall reports whether a finished check is followed by the question
+// to install: plain `tclaude update` with somebody at the terminal, and a
+// newer version out. An explicit --check only checks.
+func offersInstall(p *updateParams, interactive bool, job selfupdate.Job) bool {
+	return interactive && !p.JSON && !p.Check && job.Action == "check" && job.State == "succeeded" && job.UpdateAvailable != nil && *job.UpdateAvailable
+}
+
+// appliesHere reports whether the node whose update status raw is would take
+// an apply: not when its method only notifies, nor when a package manager
+// owns a binary and no method is chosen.
+func appliesHere(raw json.RawMessage) bool {
+	var status selfupdate.Status
+	if json.Unmarshal(raw, &status) != nil || status.ChosenMethod == selfupdate.MethodManual {
+		return false
+	}
+	for _, b := range status.Binaries {
+		if status.ChosenMethod == "" && b.ManagedBy != "" {
+			return false
+		}
+	}
+	return true
+}
+
+func runUpdateAsking(p *updateParams, stdin io.Reader, interactive bool, stdout, stderr io.Writer) int {
 	if p.Force && !p.Apply {
 		fmt.Fprintln(stderr, "Error: --force needs --apply")
 		return rcInvalidArg
@@ -102,22 +137,50 @@ func runUpdate(p *updateParams, stdout, stderr io.Writer) int {
 	if err := json.Unmarshal(raw, &job); err != nil {
 		return fail(err)
 	}
-	for _, warning := range job.Warnings {
-		fmt.Fprintln(stderr, "Warning:", termtext.Cell(warning))
+	warned := map[string]bool{}
+	warn := func() {
+		for _, warning := range job.Warnings {
+			if !warned[warning] {
+				warned[warning] = true
+				fmt.Fprintln(stderr, "Warning:", termtext.Cell(warning))
+			}
+		}
 	}
+	warn()
 	if p.NoWait {
 		return printUpdateResult(p, raw, stdout, stderr)
 	}
 	deadline := time.Now().Add(20 * time.Minute)
 	phase := ""
 	unreachableSince := time.Time{}
+	target := false
 	for time.Now().Before(deadline) {
 		if job.Phase != phase {
 			fmt.Fprintf(stderr, "Update %s: %s\n", job.ID, termtext.Cell(job.Phase))
 			phase = job.Phase
 		}
+		if !target && req.Action == "apply" && job.Version != "" && job.State == "running" {
+			target = true
+			fmt.Fprintf(stderr, "Installed: %s; updating to: %s\n", termtext.Cell(orUnknown(job.CurrentVersion)), termtext.Cell(job.Version))
+		}
+		warn()
 		if job.State == "succeeded" || job.State == "failed" {
-			return printUpdateResult(p, raw, stdout, stderr)
+			rc := printUpdateResult(p, raw, stdout, stderr)
+			if rc != 0 || !offersInstall(p, interactive, job) {
+				return rc
+			}
+			if err := request(http.MethodGet, updateAPIPath(p.Node, ""), nil); err != nil || !appliesHere(raw) {
+				return rc
+			}
+			fmt.Fprintf(stdout, "Install %s now? [y/N]: ", termtext.Cell(job.Version))
+			answer, _ := bufio.NewReader(stdin).ReadString('\n')
+			if a := strings.ToLower(strings.TrimSpace(answer)); a != "y" && a != "yes" {
+				return rc
+			}
+			// The same as typing the command that the check names.
+			install := *p
+			install.Apply = true
+			return runUpdate(&install, stdout, stderr)
 		}
 		time.Sleep(time.Second)
 		if err := request(http.MethodGet, updateAPIPath(p.Node, "/jobs/"+job.ID), nil); err != nil {
@@ -165,6 +228,12 @@ func printUpdateResult(p *updateParams, raw json.RawMessage, stdout, stderr io.W
 				available = fmt.Sprint(*job.UpdateAvailable)
 			}
 			fmt.Fprintf(stdout, "Current: %s; selected: %s; update available: %s\n", termtext.Cell(job.CurrentVersion), termtext.Cell(job.Version), available)
+			if job.UpdateAvailable == nil || *job.UpdateAvailable {
+				fmt.Fprintln(stdout, "This only checked; nothing was installed. To install it: "+applyCommand(p))
+			}
+		}
+		if job.Action == "apply" && job.State == "succeeded" && job.InstalledVersion != "" {
+			fmt.Fprintln(stdout, termtext.Cell(installedLine(job)))
 		}
 		if len(job.Commits) > 0 {
 			fmt.Fprintf(stdout, "New commits (%d):\n", len(job.Commits))
@@ -181,6 +250,37 @@ func printUpdateResult(p *updateParams, raw json.RawMessage, stdout, stderr io.W
 		return rcIOFailure
 	}
 	return 0
+}
+
+// applyCommand is the command that installs what a check found.
+func applyCommand(p *updateParams) string {
+	cmd := "tclaude update --apply"
+	if p.Node != "" {
+		cmd += " --node " + clcommon.ShellQuoteArg(p.Node)
+	}
+	if p.Version != "" {
+		cmd += " --version " + p.Version
+	}
+	return termtext.Cell(cmd)
+}
+
+// installedLine says what was installed before an apply and what is now.
+func installedLine(job selfupdate.Job) string {
+	if job.InstalledVersion != job.CurrentVersion {
+		return fmt.Sprintf("Installed: %s, before %s", job.InstalledVersion, orUnknown(job.CurrentVersion))
+	}
+	line := "Installed: still " + job.InstalledVersion
+	if job.Version != "" && job.Version != job.InstalledVersion {
+		line += ", not " + job.Version
+	}
+	return line
+}
+
+func orUnknown(version string) string {
+	if version == "" {
+		return "unknown"
+	}
+	return version
 }
 
 // printLaunchCheck reports whether the update kept agentd's flags and

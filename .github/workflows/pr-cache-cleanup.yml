@@ -1,63 +1,57 @@
 name: Clean closed PR caches
 
 on:
-  pull_request_target:
-    types: [closed]
-  # A PR may close while CI still runs; its cache post-steps can recreate
-  # entries after the close-event cleanup. Sweep again after those saves.
+  # Every finished run starts a sweep: CI's are those of PRs, Release runs on main
+  # after a merge. There is none at the closing of a PR: GitHub blocks
+  # pull_request_target in public repositories by default, and CI's cache
+  # post-steps can recreate entries after the closing anyway.
   workflow_run:
-    workflows: [CI, Group-route feasibility]
+    workflows: [CI, Group-route feasibility, Release]
     types: [completed]
 
 permissions:
   actions: write
   pull-requests: read
 
+# The sweeps share one group, so that they do not fill the queue: one runs, one
+# waits, and a newer one takes the place of the one that waits. Nothing is
+# missed by that, as each sweep looks at the caches of all PRs.
+concurrency:
+  group: pr-cache-cleanup
+  cancel-in-progress: false
+
 jobs:
   cleanup:
     runs-on: ubuntu-latest
     steps:
       # Never check out or execute PR code with a write token.
-      - name: Delete caches owned by this closed PR
+      - name: Delete caches owned by closed PRs
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          # The close event and each workflow_run sweep can race to delete the
-          # same caches, and `gh cache delete --all` fails the whole step when
-          # one it listed is already gone. Delete by ID instead: a 404 means
-          # someone else finished the job, so only other failures stay red.
-          delete_pr_caches() {
-            ids=$(gh api -X GET "repos/$GH_REPO/actions/caches" -f ref="refs/pull/$1/merge" \
-              -F per_page=100 --paginate --jq '.actions_caches[].id')
-            for id in $ids; do
-              if ! out=$(gh api -X DELETE "repos/$GH_REPO/actions/caches/$id" 2>&1); then
-                case "$out" in
-                  *"(HTTP 404)"*) echo "cache $id already deleted" ;;
-                  *) echo "$out" >&2; return 1 ;;
-                esac
-              fi
-            done
-          }
-          if [ -n "$PR_NUMBER" ]; then
-            delete_pr_caches "$PR_NUMBER"
-          else
-            # Use only numeric PR IDs from the trusted workflow event. Read
-            # state from GitHub; neither branch names nor PR code are executed.
-            numbers=$(jq -r '.workflow_run.pull_requests[].number' "$GITHUB_EVENT_PATH")
-            if [ -z "$numbers" ]; then
-              # Fork runs can omit associated PRs. Find only numeric PR-owned
-              # cache refs and still verify each PR is closed before deletion.
-              refs=$(gh api "repos/$GH_REPO/actions/caches?per_page=100" --paginate --jq '.actions_caches[].ref')
-              numbers=$(printf '%s\n' "$refs" | sed -n 's#^refs/pull/\([0-9][0-9]*\)/merge$#\1#p' | sort -u)
+          # GitHub or a person may delete a cache between the list and here: a
+          # 404 means the job is done, so only other failures stay red.
+          delete_cache() {
+            if ! out=$(gh api -X DELETE "repos/$GH_REPO/actions/caches/$1" 2>&1); then
+              case "$out" in
+                *"(HTTP 404)"*) echo "cache $1 already deleted" ;;
+                *) echo "$out" >&2; return 1 ;;
+              esac
             fi
-            printf '%s\n' "$numbers" |
-            while read -r number; do
-              case "$number" in '') continue ;; *[!0-9]*) exit 1 ;; esac
+          }
+          # Take only numeric PR-owned refs from the list of all caches, read
+          # once. Whether a PR is closed GitHub says, asked once for each PR:
+          # neither the event, branch names nor PR code decide anything here.
+          # CI's caches are under a PR's merge ref, CodeQL's under its head.
+          caches=$(gh api "repos/$GH_REPO/actions/caches?per_page=100" --paginate --jq '.actions_caches[] | "\(.ref) \(.id)"')
+          owned=$(sed -nE 's#^refs/pull/([0-9]+)/(merge|head) ([0-9]+)$#\1 \3#p' <<<"$caches" | sort -n)
+          asked=
+          while read -r number id; do
+            [ -n "$number" ] || continue
+            if [ "$number" != "$asked" ]; then
               state=$(gh api "repos/$GH_REPO/pulls/$number" --jq .state)
-              if [ "$state" = closed ]; then
-                delete_pr_caches "$number"
-              fi
-            done
-          fi
+              asked=$number
+            fi
+            if [ "$state" = closed ]; then delete_cache "$id"; fi
+          done <<<"$owned"

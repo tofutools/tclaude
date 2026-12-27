@@ -261,8 +261,8 @@ group that it comes from, or only its owners. A link to a group on another machi
 nothing.
 
 **A link opens channels, or carries messages only.** One that the operator makes or approves
-opens them, and so does one of an agent that may also link *from* the group it leads to: an
-owner of it, or who holds `groups.link.add` for it. Any other new link carries messages only,
+opens them, and so does one of an agent that holds `groups.link.add` for the group it leads to, which owning
+that group does not give. Any other new link carries messages only,
 and one that such an agent widens from owners to all members closes them. The command says so.
 Who may, opens or closes them later:
 
@@ -403,7 +403,7 @@ something new in it for the reader:
 
 - `posts`: posts and answers since they last had the channel open. Their own
   do not count, nor deleted ones, nor edits; a notice from tclaude only when it names
-  them.
+  them. For an agent it ends at 100, which stands for 100 or more; the commands print `99+`.
 - `named`: posts that name or ask them (`@name`, `@channel`, `--ask name`) and
   were not seen yet, and every post in their direct messages. An answer counts as seen
   when its thread was opened, so a question does not get lost by a look at the channel.
@@ -674,6 +674,50 @@ group's export has no tasks, so its threads come without them.
 
 In the API: `PATCH /v1/chat/threads` with `link_task` or `unlink_task`, and `thread` in the
 request that makes a task. A thread's state has `tasks`, and a task has `threads`.
+
+### The thread of a new agent's task
+
+With the chat on, the task that an agent is started with (`--initial-message`, `--file`)
+is a thread: whoever starts the agent is its author, and it says *Task for @name (agt_…)* above
+the text. The agent's briefing has the thread's address in the text's place, and the command to
+read it. It answers there and proposes the thread as done when the work is. The post has the text
+word for word, and nothing that tclaude, the group, a role or a saved prompt adds. The *Task for*
+line counts as naming the agent, and wakes nobody.
+
+```bash
+tclaude agent spawn mobile-ui --name painter --file task.md                       # in the group's channel for tasks
+tclaude agent spawn mobile-ui --name painter --file task.md --thread-in ch:ideas   # in another one
+tclaude agent spawn mobile-ui --name painter --file task.md --thread-in none       # no thread
+tclaude agent spawn mobile-ui --name painter --thread po_7be0c1d2a3f4              # in a thread that is there
+tclaude agent groups set-task-channel mobile-ui ideas                             # main, none or a channel
+```
+
+- **Where**: a channel of the group, or an open one of a group it is
+  [linked to](#channels-of-a-linked-group). Unless the group says another, its main channel.
+  `groups set-task-channel` takes `groups.settings.task-channel`, which its owners have, and only
+  a channel that who sets it can read.
+- **Who**: whoever can post there. For a private channel they must also be able to let somebody
+  in, and the new agent is let in. What is not allowed is refused, and starts nobody.
+- **In a thread that is there** the agent is told to read all of it. A text given too becomes a
+  post in it.
+- **A task on the board** that the agent is started for (`--task` with the link of a task) is
+  [linked](#tasks-of-a-thread) to the thread.
+
+The thread is written as the start begins, for a start that waited in the queue when its turn
+comes. If the start fails, the thread stays: an entry of tclaude says that the agent couldn't be started and why,
+and whoever started it is named there. Start another agent in it with `--thread`. `task_for` of a
+post, and `start` of a thread's state, which is the newest one in it, have the agent and its `state`: `starting`, `running` or
+`failed`, with `why`.
+
+The agent gets the text itself, as with the chat off, when there can be no thread: in a plain
+shell, a one-shot run, when it may not use the chat, or when the group's channel cannot be posted
+in. The answer to the start says so in `chat`: its `state` is `posted`, with `thread`, `post`,
+`channel` and `url`, or `direct`, with the `reason`. A start without a text makes no thread. Nor do
+clones, a new life of the same agent, the agents of a task force, those that a trigger or a process
+starts, and for now those started on another machine.
+
+In the API: `chat_channel` or `chat_thread` in the request that starts an agent, and
+`chat_start_channel` in the group's settings.
 
 ### Options to pick from
 
@@ -1129,6 +1173,24 @@ field, unless you turn on **Formatting while you type, on the phone too** in Con
   post of a thread shows the same ones in the channel and in the thread.
 - **Edit** and **Delete** show on a post you point at: Edit on your own posts,
   Delete on any.
+
+### The command palette
+
+**Ctrl K** (**⌘ K** on a Mac) opens the [command palette](dashboard.md#command-palette) from
+everywhere in the Chat tab, also while you write. Esc puts the cursor back where it was.
+
+- **To somebody or a channel**: in the Chat tab the name is enough, `lead` or `release`; the one
+  you used last comes first. `@lead` is only the agent and `#release` only the channel. In other
+  tabs type `dm lead` or `ch release`; a bare name has them below the first command there. Two
+  agents of the same name are told apart by the group: `dm data lead`. An id works too, or its
+  beginning when no other has it, and a whole post id (`po_…`) goes to that post.
+- **Go to Waiting for you**, **Go to Threads** and **Go to Chat settings**.
+- **Make a channel in <group>…**, **Add somebody to #channel…** and **Invite somebody to
+  #channel…** open their dialogs.
+- **For the channel that is open**: search in it, mute it, mark it as read, copy its link, show who
+  is in it. For the open thread: mark it done, propose it as done, mute it, copy its link, link a
+  task. Only what you can do there is listed.
+- **Search messages for “…”** is the last row when no command fits what you typed.
 
 ### Filtering a channel in the dashboard
 

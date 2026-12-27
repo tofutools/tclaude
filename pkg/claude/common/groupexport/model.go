@@ -152,6 +152,9 @@ type Group struct {
 	// DefaultPrompts is the ordered saved-prompt set fresh spawns into the
 	// group compose into their brief; bodies ride in Export.SavedPrompts.
 	DefaultPrompts []string `json:"default_prompts,omitempty"`
+	// ChatStartChannel is where a new agent's task goes as a thread: absent for the main
+	// channel, "none", or the id of a channel in Chat.
+	ChatStartChannel string `json:"chat_start_channel,omitempty"`
 	// DefaultModel is LEGACY / import-only (JOH-220). The vestigial
 	// per-group default_model column was dropped, so a current export
 	// never writes this field — CollectGroupExport leaves it "" and

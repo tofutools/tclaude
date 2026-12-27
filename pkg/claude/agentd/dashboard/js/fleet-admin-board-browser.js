@@ -346,7 +346,7 @@ function UploadPicker({ boards, onPick, onClose }) {
 function Facets({ rows, query, setQuery, boards }) {
   const f = parseQuery(query);
   const count = (pred) => rows.filter(pred).length;
-  const facet = (key, value, label, n) => html`<button type="button" data-ui-exempt key=${`${key}:${value}`} class=${`fa-cb-facet${f[key] === value.toLowerCase() ? ' on' : ''}`} data-facet=${`${key}:${value}`}
+  const facet = (key, value, label, n) => html`<button type="button" data-ui-exempt key=${`${key}:${value}`} class=${`fa-cb-facet${f[key] === value.toLowerCase() ? ' on' : ''}`} aria-pressed=${f[key] === value.toLowerCase() ? 'true' : 'false'} data-facet=${`${key}:${value}`}
     onClick=${() => setQuery(withToken(query, key, value))}><span>${label}</span><span class="muted">${n}</span></button>`;
   return html`<div class="fa-cb-facets">
     <h5 class="ui-eyebrow">Kind</h5>${KINDS.map((k) => facet('kind', k.id, k.label, count((r) => r.kind === k.id)))}

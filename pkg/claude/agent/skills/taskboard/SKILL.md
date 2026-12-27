@@ -37,6 +37,10 @@ tclaude agent taskboard release tk_1a2b3c4d   # give it back without a report
 - When a task is assigned to you, an inbox message from the assigner
   (`[taskboard] assigned to you by …: <group> · tk_… "title"`) carries the brief
   and the exact report commands. You don't need anything else.
+- So when you assign one, put everything into the brief and send no message besides:
+  the assignee would read it all twice. Add to it later with a comment, which reaches them too.
+  Assign it before they begin: only who holds a task can report on it. If you forgot, assign it
+  now, or they `take` it.
 - If the board has a custom column such as *In review* or *In CI*
   (`tclaude agent taskboard columns ls <group>`), move your task there when
   you open its PR and are waiting on review, CI or merge:
@@ -153,6 +157,7 @@ comments on it come to you as mail too.
 tclaude agent taskboard add <group> "title" [--ref tcl-a1b2c3|LIN-12|URL] [--next] [--body-file brief.md] [--attach shot.png]…
 tclaude agent taskboard edit tk_… --resolve-ref   # link a Linear (or awb) ref that has no link yet
 tclaude agent taskboard add <group> "title" --assignee <agent>      # starts in progress (assigned); --blocked "why" starts blocked; --done logs finished work
+tclaude agent taskboard assign tk_… --to <agent> --note "First of all, look at the log."   # your words, first in their message and a comment (add --assignee takes --note too)
 tclaude agent taskboard add <group> "title" --thread po_…           # out of a chat thread: the thread then shows the task and its stage
 tclaude agent taskboard attach tk_… <file>…   ;   detach tk_… <name>   # at most 10 files, 4 MiB each
 tclaude agent taskboard move tk_… --top | --before tk_… | --after tk_…

@@ -630,6 +630,7 @@ func planConfigBundleItem(r *http.Request, caller, section string, item configbu
 				check.Agents[n].ProfileInline = &inline
 			}
 		}
+		check.OwnerScopes, _ = importedOwnerScopes(check.OwnerScopes) // the import warns of it
 		built, fail := buildTemplateFromJSON(check)
 		if fail != nil {
 			return nil, bundleFailure(fail)

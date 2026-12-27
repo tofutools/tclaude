@@ -3140,3 +3140,11 @@ func ForgetDeliveryStateForTest() {
 }
 
 func TellOfGroupLinksForTest() (bool, error) { return tellOfGroupLinks() }
+
+// CountChatUnreadForTest counts how often what is new for the operator is worked out.
+func CountChatUnreadForTest() (count func() int64, restore func()) {
+	var n atomic.Int64
+	old := chatUnreadOfOperator
+	chatUnreadOfOperator = func() (map[string]*db.ChatUnread, error) { n.Add(1); return old() }
+	return n.Load, func() { chatUnreadOfOperator = old }
+}

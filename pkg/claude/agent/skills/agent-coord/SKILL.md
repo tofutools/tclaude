@@ -139,6 +139,9 @@ message by its number.
 `tclaude agent inbox status` shows all that waits for you, whenever you ask. Run it
 after a pause and when a piece of work is done.
 
+A message can arrive while a command of yours runs, and some harnesses then let the command go on
+in the background. Look at its result before you say that it passed.
+
 ## Replying
 
 The fastest path is `tclaude agent reply <id>`:
@@ -367,6 +370,14 @@ echo discloses the skip. Other launch flags never infer or pin the vendor.
 > Omitting them inherits whatever default profile is set, including a different
 > vendor.
 
+With the group's chat on, your `--initial-message` or `--file` becomes a thread by you, "Task for
+@name", and the new agent is told to read it there: write it so that others in the channel can
+follow. The spawn output names the thread; the agent answers there, not by mail. Choose the
+channel with `--thread-in ch:…` (`none` gives the agent the text directly), or start the agent in
+a thread that is there with `--thread po_…`. If the start fails the thread stays: try again with
+`--thread`, not with the same text once more. "Thread: none" in the output is no error, see "A
+task for a new agent" in the agent-chat skill.
+
 Inspect the defaults before you spawn:
 
 ```bash
@@ -444,8 +455,10 @@ generates no approval request for the reviewer to decide.
 - **Use `agent reply <id>`** for replies — the daemon resolves the
   sender from the message ID, so you don't need to copy conv-ids out
   of the headers. The reply inherits `Re: <subject>` automatically.
-- **Don't spam.** Tmux nudges interleave with the receiver's input box;
-  too many in quick succession will wreck their UX.
+- **Tell at once whoever waits for it or can go on with it**: that the work they gave you
+  is done, that something they need is in. When it changes nothing for them, such as a bare
+  "thanks", say nothing, or react to the post in the chat (`agent-chat`): each message
+  interrupts. In doubt, send it. A task on the board you report there, not by message too.
 - **Don't mutate group membership unless granted.** Mutating
   subcommands (`groups create|rm|add|remove|update-member` and group-setting
   verbs) are

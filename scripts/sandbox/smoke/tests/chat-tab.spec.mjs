@@ -1762,6 +1762,28 @@ test('a muted channel says until when, a muted group mutes all its channels, and
   await expect(page.locator('.chat-muted-bell')).toHaveCount(0);
 });
 
+test('Ctrl+K in the message field opens the palette, Esc gives the cursor back, and a name goes there', async ({ page }) => {
+  await open(page, 'webshop');
+  const palette = page.locator('#command-palette-modal');
+  await field(page).click();
+  await page.keyboard.type('Hello world');
+  for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ControlOrMeta+k');
+  await expect(palette.locator('#palette-input')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.type(' wide');
+  await expect(field(page)).toHaveText('Hello wide world');
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.press('Delete');
+  await page.keyboard.press('ControlOrMeta+k');
+  await palette.locator('#palette-input').fill('#design');
+  await expect(palette.locator('.palette-item').first()).toContainText('Go to #design');
+  await page.keyboard.press('Enter');
+  await expect(palette).not.toHaveClass(/show/);
+  await expect(page.locator('.chat-channel-pane .chat-head')).toContainText('design');
+});
+
 test('a channel is filtered by words and done threads, the link keeps it, and done ones stay hidden', async ({ page }) => {
   await open(page, 'webshop');
   await send(page, 'design', ['The violet button is ready.', 'The green one is not.']);

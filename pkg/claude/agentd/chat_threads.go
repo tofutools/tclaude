@@ -29,13 +29,15 @@ type chatThreadJSON struct {
 	Version   int64            `json:"version,omitempty"`
 	// Proposed: somebody thinks that it is done, and somebody else is to confirm it.
 	Proposed *chatProposalJSON `json:"proposed,omitempty"`
+	// Start is the newest start of an agent in it.
+	Start *chatStartJSON `json:"start,omitempty"`
 	// Tasks are its board tasks, in the order they were linked (chatThreadTaskViews).
 	Tasks []any `json:"tasks,omitempty"`
 }
 
 func chatThreadView(t db.ChatThread) chatThreadJSON {
 	out := chatThreadJSON{Thread: t.RootID, Name: t.Name, Replies: t.Replies, LastSeq: t.LastSeq, LastAt: rfc3339(t.LastAt), Done: t.Done, UpdatedBy: t.UpdatedBy,
-		UpdatedAt: rfc3339(t.UpdatedAt), Version: t.Version, Proposed: chatProposalOf(t)}
+		UpdatedAt: rfc3339(t.UpdatedAt), Version: t.Version, Proposed: chatProposalOf(t), Start: chatStartView(t.Start)}
 	if t.WaitsFor != "" {
 		out.WaitsFor = &chatParticipant{ID: t.WaitsFor, Name: chatParticipantName(t.WaitsFor)}
 	}
@@ -153,6 +155,10 @@ type chatPostBody struct {
 	confirm bool
 	// ends is a question that the post ends, and endWhy why (handleChatQuestionEnd).
 	ends, endWhy string
+	// start says for which new agent the post is a task. That its author may post here was
+	// settled before the spawn, and the post wakes nobody: the agent gets it with its brief,
+	// and it is nobody else's to take.
+	start *db.ChatStart
 }
 
 // handleChatPost adds a post or a reply. The author is the caller, whatever
@@ -205,7 +211,7 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 	auditChat(r, c)
 	// The store refuses a new post in a read-only channel, but still answers
 	// the retry of one from before.
-	if !c.ReadOnly() && !requireChatPost(w, r, by, c) {
+	if !c.ReadOnly() && body.start == nil && !requireChatPost(w, r, by, c) {
 		return sent, false
 	}
 	// A retry only asks for the post from before, whoever has left since.
@@ -277,7 +283,7 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 	var links []db.ChatLink
 	if !retry {
 		// A name alone says who is to confirm that a thread is done.
-		names, err := chatMentions(r, by, body.Body, files.any() || pick != nil || body.propose, c, root, nil)
+		names, err := chatMentions(r, by, body.Body, files.any() || pick != nil || body.propose || body.start != nil, c, root, nil)
 		if err == nil {
 			sent.absent, err = chatAbsentViews(by, c, names.absent)
 		}
@@ -286,6 +292,9 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 			return sent, false
 		}
 		named, sent.unresolved = names.named, names.unresolved
+		if body.start != nil {
+			named = append([]chatParticipant{{ID: body.start.Agent, Name: body.start.Name}}, named...)
+		}
 		if links, err = chatLinksIn(r, by, text, c, nil); err != nil {
 			writeChatError(w, err)
 			return sent, false
@@ -324,7 +333,7 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 	if confirmer.ID != "" && names[confirmer.ID] == "" {
 		names[confirmer.ID] = confirmer.Name
 	}
-	if !retry {
+	if !retry && body.start == nil {
 		if sent.wakes, err = chatWakes(by, c, root, named, cmp.Or(ask.ID, confirmer.ID)); err != nil {
 			writeChatError(w, err)
 			return sent, false
@@ -341,7 +350,7 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 	}
 	in := db.NewChatPost{ChannelID: c.ID, ReplyTo: body.Thread, Author: by.ID, AuthorName: name, Title: body.title,
 		Body: text, Key: body.Key, Choices: choices, Pick: pick, Ends: body.ends, EndWhy: body.endWhy, Mentions: ids, Names: names, Links: links, WaitsFor: ask.ID, AskedAs: body.Ask, Done: body.Done,
-		Reopen: body.reopen, Confirm: body.confirm, Propose: body.propose, ProposeTo: confirmer.ID, ReadTo: body.ReadTo,
+		Reopen: body.reopen, Confirm: body.confirm, Propose: body.propose, ProposeTo: confirmer.ID, ReadTo: body.ReadTo, Start: body.start,
 		Files: files.stored, HasFiles: files.any()}
 	sent.channel = c
 	if mail != nil {

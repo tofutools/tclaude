@@ -6,7 +6,7 @@
 import { Component, h } from 'preact';
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
-import { authorLook, authorName, cardFor, clockTime, dayLabel, firstNew, mentionParts, nameCard, noticeSources, OPERATOR, postNotes, postShort, threadStatus, timeline, unreadOf, waitsForYou, withOpen, wordsOf } from './chat-tab-model.js';
+import { authorLook, authorName, cardFor, clockTime, dayLabel, firstNew, mentionParts, nameCard, noticeSources, OPERATOR, postNotes, postShort, startNote, threadStatus, timeline, unreadOf, waitsForYou, withOpen, wordsOf } from './chat-tab-model.js';
 import { ChannelNames } from './chat-tab-names.js';
 import { Signs } from './chat-tab-owner.js';
 import { nothingIn, useRefusal } from './chat-tab-nothing.js';
@@ -39,6 +39,14 @@ export function ThreadStatus({ thread }) {
   const mark = { you: '◆ ', done: '✓ ', proposed: '✓ ' }[kind] || '';
   const tag = { you: 'ui-tag-warn', other: 'ui-tag-accent' }[kind] || '';
   return html`<span class=${`ui-tag ${tag} chat-status-${kind}`}>${mark}${text}</span>`;
+}
+
+// TaskFor says for which new agent a post is a task, and how its start went. plain: in a row
+// that is a link itself.
+export function TaskFor({ start, plain = false }) {
+  if (!start) return null;
+  const note = startNote(start);
+  return html`<span class=${`chat-task-for${start.state === 'failed' ? ' chat-task-failed' : ''}`}>Task for <span class="chat-mention" ...${plain ? cardFor(start.id, start.name) : nameCard(start.id, start.name)}>@${start.name}</span> <small title=${start.id}>(${start.id.slice(0, 12)})</small>${note && html` <span class="chat-task-start">${note}</span>`}</span>`;
 }
 
 // PostText needs a body and mentions, and the channels in it if any.
@@ -130,6 +138,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
     ${follows ? time : html`<${Avatar} post=${post} click />`}
     <div class="chat-post-main">
       ${!follows && html`<div class="chat-post-head"><strong class="chat-author" ...${nameCard(post.author, authorName(post))}>${authorName(post)}</strong> <${Signs} id=${post.author} /><${StatusDot} id=${post.author} /><${ModelName} id=${post.author} /> ${time}</div>`}
+      ${!post.deleted_at && html`<${TaskFor} start=${post.task_for} />`}
       ${settled && !editing ? html`${post.state?.name && html`<div class="chat-post-title">${post.state.name}</div>`}<${Settled} post=${post} text=${settled} />`
         : post.deleted_at ? html`<p class="chat-deleted">This post was deleted.</p>` : editing && writing ? html`<${EditPost} post=${post} writing=${writing} onClose=${() => setEditing(false)} />`
         : html`${post.state?.name && html`<div class="chat-post-title">${post.state.name}</div>`}${post.title && html`<div class="chat-post-title">${post.title}</div>`}${post.body && html`<${PostText} post=${post} /><${RefPreviews} post=${post} />`}<${PostFiles} post=${post} /><${PostLinks} post=${post} /><${FoundAnswer} post=${post} />`}
@@ -147,7 +156,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
         ${post.sending && html`<${Sending} sending=${post.sending} />`}
         ${onThread && isThread(post.state) && html`<button data-ui-exempt type="button" class="chat-thread-chip" aria-expanded=${threadOpen}
           data-waits=${threadStatus(post.state).kind === 'you' ? 'you' : null} onClick=${() => onThread(post.id)}>
-          <span class="chat-thread-count">${!replies && waitsForYou(post.state) ? 'Answer' : `${replies} ${replies === 1 ? 'reply' : 'replies'}`}</span> <${ForYouCount} count=${named} text=${text} /><${QuietNews} count=${news?.[post.id]?.quiet} /><${ThreadStatus} thread=${post.state} />
+          <span class="chat-thread-count">${!replies && waitsForYou(post.state) ? 'Answer' : `${replies} ${replies === 1 ? 'reply' : 'replies'}`}</span> <${ForYouCount} count=${named} text=${text} /><${QuietNews} count=${news?.[post.id]?.quiet} /><${ThreadStatus} thread=${post.state} />${post.state.start?.state === 'failed' && post.state.start.id !== post.task_for?.id && html`<span class="ui-tag chat-start-failed">${post.state.start.name} couldn't be started</span>`}
         </button>${post.state.done && html` <${FoldButton} post=${post} />`}`}
         ${!post.deleted_at && !editing && buttons.length > 0 && html`<div class="chat-post-tools">
           ${buttons.map(({ key, icon, run, bar }) => (key === 'react' || key === 'task'
