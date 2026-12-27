@@ -1199,8 +1199,9 @@ function PermissionsDialog({ descriptor: launched, state, actions, snapshot, con
     : `New hero${descriptor.label ? ` “${descriptor.label}”` : ''}${descriptor.group ? ` → ${descriptor.group}` : ''} · bestowed when summoned`;
   return html`<${Dialog} id="perm-edit-modal" dialogClass=${`perm-edit-modal${sudoMode ? ' sudo-edit-modal' : ''}${mayView ? ' perm-may-modal' : ''}`}
     onClose=${state.close} dirty=${dirty} blocked=${busy} confirmDiscard=${confirmDiscard}
-    guard=${{ requestClose, registerClose }} title=${html`<span class="perm-edit-title-regular">${mayView ? `Permissions of ${descriptor.label || shortConv}` : futureStewards ? 'Permissions for future Stewards' : sudoMode ? 'Grant sudo' : groupMode ? 'Edit group permissions' : roleMode ? 'Edit role permissions' : 'Edit permanent permissions'}</span>
-      <span class="perm-edit-title-wizard">${mayView ? `📕 The Grimoire of ${descriptor.label || shortConv}` : futureStewards ? '📕 The Stewards’ Grimoire' : sudoMode ? '⏳ Bounded Boon' : groupMode ? '✨ Party Boons' : roleMode ? '📕 Class Boons' : '📕 The Grimoire'}</span>`}>
+    guard=${{ requestClose, registerClose }} title=${mayView ? html`<span class="perm-edit-title-regular">Permissions of ${descriptor.label || shortConv}</span>
+      <span class="perm-edit-title-wizard">📕 The Grimoire of ${descriptor.label || shortConv}</span>` : html`<span class="perm-edit-title-regular">${futureStewards ? 'Permissions for future Stewards' : sudoMode ? 'Grant sudo' : groupMode ? 'Edit group permissions' : roleMode ? 'Edit role permissions' : 'Edit permanent permissions'}</span>
+      <span class="perm-edit-title-wizard">${futureStewards ? '📕 The Stewards’ Grimoire' : sudoMode ? '⏳ Bounded Boon' : groupMode ? '✨ Party Boons' : roleMode ? '📕 Class Boons' : '📕 The Grimoire'}</span>`}>
     ${mayLoading ? html`<div class="empty" role="status">Loading what it may do…</div>` : mayView ? agentView() : html`<div class="perm-edit-banner" id="perm-edit-banner">${futureStewards
       ? html`<strong>STORED</strong> — given to each new Steward. <strong>Grant</strong> adds a slug, <strong>Deny</strong> takes one away even if Reads or Writes give it, and <strong>Default</strong> leaves it to them.`
       : sudoMode
