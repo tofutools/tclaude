@@ -186,7 +186,8 @@ func cloneSSHWorkaround(relaunch *durableRelaunchConfig) bool {
 // the source's inbox, and the source's worktree is not carried. A source
 // without either record leaves the clone without it. A pi source's drive is
 // carried too: it is no session-new flag, so the clone's launch argv cannot
-// say it, and the clone's extension finds it here on its recheck.
+// say it, and the clone's extension finds it here on its recheck. So are OpenCode's tools, which
+// the session row does not keep.
 func inheritLaunchRecord(sourceConv, cloneConv string, groupID, briefMsgID int64) error {
 	sourceAgentID, err := db.AgentIDForConv(sourceConv)
 	if err != nil {
@@ -207,6 +208,13 @@ func inheritLaunchRecord(sourceConv, cloneConv string, groupID, briefMsgID int64
 	} else if drive {
 		if err := db.SetAgentPiDriveForConv(cloneConv, true); err != nil {
 			return fmt.Errorf("carry pi drive: %w", err)
+		}
+	}
+	if source, err := db.AgentRelaunchProfileForConv(sourceConv); err != nil {
+		return fmt.Errorf("read tools: %w", err)
+	} else if source != nil && source.ToolGovernance != nil {
+		if err := db.SetAgentToolGovernanceForConv(cloneConv, *source.ToolGovernance); err != nil {
+			return fmt.Errorf("carry tools: %w", err)
 		}
 	}
 	snapshot, err := db.GetAgentStartupSnapshot(sourceAgentID)

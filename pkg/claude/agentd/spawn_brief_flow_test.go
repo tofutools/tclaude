@@ -170,6 +170,8 @@ func TestSpawn_WhatComesLaterIsWholeForAnAgentThatCannotReadItsInbox(t *testing.
 		t.Run(approval, func(t *testing.T) {
 			f := newFlow(t)
 			f.HaveGroup("crew")
+			_, err := db.SetAgentGroupDefaultContext("crew", "Use brushes.")
+			require.NoError(t, err)
 			spawn := f.AsHuman().SpawnWith("crew", map[string]any{"name": "worker", "approval": approval, "sandbox": "off", "initial_message": long("task")})
 			require.Equal(t, http.StatusOK, spawn.Code, string(spawn.Raw))
 			agentd.WaitForBackgroundForTest()
@@ -186,6 +188,9 @@ func TestSpawn_WhatComesLaterIsWholeForAnAgentThatCannotReadItsInbox(t *testing.
 			require.True(t, ok)
 			assert.Equal(t, whole, strings.Contains(prompt, "end of handoff"))
 
+			_, err = db.SetAgentGroupDefaultContext("crew", "Use rollers.")
+			require.NoError(t, err)
+
 			require.Equal(t, http.StatusOK, postReincarnate(t, reincDashMux(t), spawn.ConvID, map[string]any{"mode": "clear"}).Code)
 			agentd.WaitForBackgroundForTest()
 			agentID, err := db.AgentIDForConv(spawn.ConvID)
@@ -196,6 +201,26 @@ func TestSpawn_WhatComesLaterIsWholeForAnAgentThatCannotReadItsInbox(t *testing.
 			prompt, ok = f.World.SpawnInitialPrompt(after.CurrentConvID)
 			require.True(t, ok)
 			assert.Equal(t, whole, strings.Contains(prompt, "end of task"))
+			assert.Contains(t, prompt, "Use rollers.", "the group's context as it is now")
 		})
 	}
+}
+
+// Scenario: an OpenCode agent whose tools are denied is cloned. The session row does not keep the
+// tools, so the clone's own record must: by it the daemon knows that it cannot read its inbox.
+func TestSpawn_ACloneKeepsItsToolsOnRecord(t *testing.T) {
+	f := newFlow(t)
+	f.HaveGroup("crew")
+	spawn := f.AsHuman().SpawnWith("crew", map[string]any{"name": "worker", "harness": "opencode", "tools": "deny"})
+	require.Equal(t, http.StatusOK, spawn.Code, string(spawn.Raw))
+	c := f.AsHuman().CloneWith(spawn.ConvID, map[string]any{"no_copy_conv": true})
+	require.Equal(t, http.StatusOK, c.Code, string(c.Raw))
+	profile, err := db.AgentRelaunchProfileForConv(c.NewConv)
+	require.NoError(t, err)
+	require.NotNil(t, profile)
+	require.NotNil(t, profile.ToolGovernance)
+	assert.Equal(t, "deny", *profile.ToolGovernance)
+	id, err := db.InsertAgentMessage(&db.AgentMessage{FromConv: "peer-aaaa-bbbb-cccc", ToConv: c.NewConv, Subject: "more", Body: strings.Repeat("and the door\r\n", 400) + "to the end"})
+	require.NoError(t, err)
+	assert.Contains(t, agentd.MessageNudgeTextForTest(id), "to the end")
 }

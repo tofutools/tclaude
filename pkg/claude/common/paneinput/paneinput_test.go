@@ -207,7 +207,7 @@ func TestExactInputTargetCanonicalMapping(t *testing.T) {
 // character or is taken for an option.
 func TestInjectTextAndSubmitStagesALongTextInParts(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	text := "x" + strings.Repeat("å", 12000) + strings.Repeat("-", 9000)
+	text := "x" + strings.Repeat("å", 12000) + strings.Repeat("-", 9000) + strings.Repeat(`\;`, 9000)
 	var buffer string
 	pasted := false
 	require.NoError(t, InjectTextAndSubmit("pane-long:0.0", text, Options{
@@ -218,6 +218,11 @@ func TestInjectTextAndSubmitStagesALongTextInParts(t *testing.T) {
 				require.Equal(t, buffer != "", args[1] == "-a")
 				require.Equal(t, "--", args[len(args)-2])
 				part := args[len(args)-1]
+				if text, ok := strings.CutSuffix(part, ";"); ok {
+					// tmux takes it for the end of the command, unless it is escaped.
+					require.True(t, strings.HasSuffix(text, "\\"))
+					part = strings.TrimSuffix(text, "\\") + ";"
+				}
 				require.True(t, utf8.ValidString(part))
 				require.LessOrEqual(t, len(part), 8*1024)
 				buffer += part

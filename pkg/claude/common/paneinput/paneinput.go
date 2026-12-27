@@ -25,6 +25,7 @@ import (
 	"github.com/gofrs/flock"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	tclcommon "github.com/tofutools/tclaude/pkg/common"
+	"github.com/tofutools/tclaude/pkg/federation/terminal"
 )
 
 // Runner executes one tmux command (without the leading tmux binary/socket
@@ -215,9 +216,9 @@ func InjectTextAndSubmit(tmuxTarget, text string, opts Options) error {
 		if opts.ForceBracketedPaste || strings.ContainsAny(text, "\n\t") {
 			buffer := fmt.Sprintf("tclaude-inject-%d-%d", os.Getpid(), pasteBufferSequence.Add(1))
 			for i, part := range bufferParts(text) {
-				args := []string{"set-buffer", "-b", buffer, "--", part}
+				args := []string{"set-buffer", "-b", buffer, "--", terminal.TmuxLiteralArg(part)}
 				if i > 0 {
-					args = []string{"set-buffer", "-a", "-b", buffer, "--", part}
+					args = []string{"set-buffer", "-a", "-b", buffer, "--", terminal.TmuxLiteralArg(part)}
 				}
 				if err := run(args...); err != nil {
 					if i > 0 {
@@ -230,7 +231,7 @@ func InjectTextAndSubmit(tmuxTarget, text string, opts Options) error {
 				_ = run("delete-buffer", "-b", buffer)
 				return fmt.Errorf("paste-buffer text: %w", err)
 			}
-		} else if err := run("send-keys", "-l", "-t", target, text); err != nil {
+		} else if err := run("send-keys", "-l", "-t", target, terminal.TmuxLiteralArg(text)); err != nil {
 			return fmt.Errorf("send-keys text: %w", err)
 		}
 		time.Sleep(opts.SettleDelay)

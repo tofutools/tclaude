@@ -283,7 +283,18 @@ func handleAgentReincarnate(w http.ResponseWriter, r *http.Request, targetConv s
 
 type reincarnateBody struct {
 	FollowUp string `json:"follow_up"`
+	// warning goes into the answer (ownFollowUpKey).
+	warning string
 }
+
+// ownFollowUpKey marks a request whose handoff the daemon wrote itself (Clear context); its value
+// is a warning for the answer, "" for none.
+type ownFollowUpKey struct{}
+
+// ownFollowUpMaxBytes bounds that handoff: a startup briefing is the group's and the profile's
+// context and the task, each as long as a handoff that somebody writes may be. It is below
+// wholeMailMaxChars, as a Codex agent gets it as mail.
+const ownFollowUpMaxBytes = 44 * 1024
 
 // decodeReincarnateBody parses + validates the REQUIRED follow_up
 // body field. Returns (followUp, true) on success; on failure the error
@@ -315,12 +326,17 @@ func decodeReincarnateBody(w http.ResponseWriter, r *http.Request) (reincarnateB
 	// grouped or solo — rides the inbox as an agent_messages row (the
 	// universal-inbox transport), so it tolerates the same ≤16384-byte,
 	// newline-friendly charset as a spawn --initial-message.
-	if !isValidInitialMessage(body.FollowUp) {
+	limit := agent.MaxInitialMessageBytes
+	if warning, own := r.Context().Value(ownFollowUpKey{}).(string); own {
+		body.warning = warning
+		limit = ownFollowUpMaxBytes
+	}
+	if !validFollowUp(body.FollowUp, limit) {
 		writeError(w, http.StatusBadRequest, "invalid_follow_up",
 			fmt.Sprintf("REJECTED. follow_up must be at most %d characters; newlines "+
 				"and tabs are allowed (a grouped successor receives the handoff in "+
 				"its inbox, like a spawn brief), but NUL / escape / other control "+
-				"characters are not.", agent.MaxInitialMessageBytes))
+				"characters are not.", limit))
 		return reincarnateBody{}, false
 	}
 	return body, true
@@ -371,6 +387,9 @@ func runReincarnationOrchestration(w http.ResponseWriter, target, caller, perm s
 	}
 	relaunchPolicy, effectiveSandbox := l.relaunchPolicy, l.effectiveSandbox
 	relaunchWarnings, relaunchChanged := l.warnings, l.changes
+	if body.warning != "" {
+		relaunchWarnings = append(relaunchWarnings, body.warning)
+	}
 	persistedAgentID, remoteControl := l.persistedAgentID, l.remoteControl
 	fastModeAtLaunch, spawnArgs := l.fastModeAtLaunch, l.spawnArgs
 	rollbackSandbox := func(removeUnusedDirs bool) {

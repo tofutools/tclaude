@@ -60,9 +60,7 @@ func ComposeReinjection(agentID string, boundary Boundary) (Reinjection, error) 
 }
 
 // ComposeReinjectionWithBrief is the same for an agent that cannot read its inbox: after a reset,
-// where nothing carries over, the original briefing itself is there and not a pointer to it. The
-// briefing has the group's and the profile's context as they were at the spawn, so those are not
-// added again.
+// where nothing carries over, the original briefing itself is there and not a pointer to it.
 func ComposeReinjectionWithBrief(agentID string, boundary Boundary) (Reinjection, error) {
 	return compose(agentID, boundary, true)
 }
@@ -165,13 +163,24 @@ func compose(agentID string, boundary Boundary, withBrief bool) (Reinjection, er
 				brief = strings.TrimSpace(m.Body)
 			}
 		}
+		// What the briefing has word for word is not said twice.
+		if strings.Contains(brief, strings.TrimSpace(groupContext)) {
+			groupContext = ""
+		}
+		if strings.Contains(brief, strings.TrimSpace(profileContext)) {
+			profileContext = ""
+		}
+		if body := ContextBody(groupName, groupContext, profileContext, "", nil); body != "" {
+			sections = append(sections, body)
+		}
 		if brief != "" {
 			sections = append(sections, "Your original startup briefing, to pick your work back up:\n\n"+brief)
-			pointless := *snap
-			pointless.BriefMessageID = 0
-			snap = &pointless
-		} else if body := ContextBody(groupName, groupContext, profileContext, "", nil); body != "" {
-			sections = append(sections, body)
+			told := *snap
+			told.BriefMessageID = 0
+			snap = &told
+			if strings.Contains(brief, strings.TrimSpace(managedBody)) {
+				managedBody = ""
+			}
 		}
 		if ref := briefReference(agentID, snap, boundary); ref != "" {
 			sections = append(sections, ref)

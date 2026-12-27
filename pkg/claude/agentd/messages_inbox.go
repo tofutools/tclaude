@@ -3,6 +3,7 @@ package agentd
 import (
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -91,6 +92,9 @@ func messageNudgeTextFor(m *db.AgentMessage) (text string, consumed bool) {
 	if inline, ok := messageInlineText(m); ok {
 		return inline, true
 	}
+	if m.Subject != db.StartupContextSubject && !recipientReadsInbox(m) {
+		slog.Warn("a message cannot be pasted whole, and its recipient cannot read its inbox", "msg_id", m.ID, "conv", m.ToConv)
+	}
 	if db.IsOperatorAgentMessage(m.ID) {
 		if chatAnswerable(m.ID) {
 			return fmt.Sprintf("[system: new agent message #%d from the human operator. Read it with: tclaude agent inbox read %d. Answer with: tclaude agent reply %d]", m.ID, m.ID, m.ID), false
@@ -167,6 +171,9 @@ func messageInlineText(m *db.AgentMessage) (string, bool) {
 		return "", false
 	}
 	body := m.Body + mailOptionLines(m)
+	if strings.Contains(body, "\r\n") && !recipientReadsInbox(m) {
+		body = strings.ReplaceAll(body, "\r\n", "\n")
+	}
 	if !pasteSafeLine(m.Subject) || !pasteSafe(body) {
 		return "", false
 	}
