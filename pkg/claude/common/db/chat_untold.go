@@ -26,6 +26,8 @@ type ChatAskedThere struct {
 	Untold      string
 	// Refused: the notice of it did not get there and is not sent again.
 	Refused bool
+	// envelope is that of the notice, "" for none.
+	envelope string
 }
 
 // ListChatAskedThere lists the open questions to people on other machines. One of which their
@@ -36,15 +38,38 @@ func ListChatAskedThere(before time.Time) ([]ChatAskedThere, error) {
 		return nil, err
 	}
 	return queryRows(d, func(s rowScanner) (q ChatAskedThere, err error) {
-		return q, s.Scan(&q.Thread, &q.Channel, &q.Question, &q.Asker, &q.Participant, &q.Untold, &q.Refused)
+		return q, s.Scan(&q.Thread, &q.Channel, &q.Question, &q.Asker, &q.Participant, &q.Untold, &q.Refused, &q.envelope)
 	}, `SELECT t.root_id, t.channel_id, n.post_id, a.author, t.waits_for, t.waits_untold,
-			CASE WHEN n.envelope_id = '' THEN n.created_at < ?2 ELSE COALESCE(b.state IN ('`+FedOutboxRefused+`', '`+FedOutboxExpired+`'), 0) END
+			CASE WHEN n.envelope_id = '' THEN n.created_at < ?2 ELSE COALESCE(b.state IN ('`+FedOutboxRefused+`', '`+FedOutboxExpired+`'), 0) END, n.envelope_id
 		FROM chat_threads t
 		CROSS JOIN chat_notices n ON n.id = (SELECT MAX(l.id) FROM chat_notices l WHERE l.root_id = t.root_id AND l.participant = t.waits_for AND l.why = 'asked')
 		CROSS JOIN chat_posts a ON a.id = n.post_id
 		LEFT JOIN federation_outbox b ON b.envelope_id = n.envelope_id
 		WHERE t.state = 'open' AND t.waits_for <> '' AND t.waits_for >= ?1 AND substr(t.waits_for, 1, length(?1)) = ?1 AND NOT `+chatNoticeSettled+`
 		ORDER BY n.id`, chatElsewherePrefix, dbTime(before))
+}
+
+// ChatNoticeNotTheirs is why a notice in the outbox was refused here: they can't read the channel, or
+// the post is gone.
+const ChatNoticeNotTheirs = "the post is not for them any more"
+
+// SendChatNoticeAgain has the notice of a question go out that was refused here, now that they can
+// read the channel again. It reports whether it does.
+func SendChatNoticeAgain(q ChatAskedThere, now time.Time) (bool, error) {
+	if q.envelope == "" {
+		return false, nil
+	}
+	d, err := Open()
+	if err != nil {
+		return false, err
+	}
+	res, err := d.Exec(`UPDATE federation_outbox SET state = ?1, last_error = '', next_attempt_at = ?2, updated_at = ?2
+		WHERE envelope_id = ?3 AND state = ?4 AND last_error = ?5 AND expires_at > ?2`, FedOutboxQueued, dbTime(now), q.envelope, FedOutboxRefused, ChatNoticeNotTheirs)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
 }
 
 // SetChatUntold keeps why the question will not be answered, or "" that it can be again. It

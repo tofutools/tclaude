@@ -1329,7 +1329,7 @@ func addChatPostTx(tx *sql.Tx, now time.Time, in NewChatPost) (post *ChatPost, c
 	}
 	if in.answers() {
 		// An answer from whom it waits for.
-		_, err = tx.Exec(`UPDATE chat_threads SET waits_for = '', updated_by = ?, updated_at = ?
+		_, err = tx.Exec(`UPDATE chat_threads SET waits_for = '', waits_untold = '', updated_by = ?, updated_at = ?
 			WHERE root_id = ? AND waits_for = ?`,
 			in.Author, dbTime(now), root, in.Author)
 		if err == nil {
