@@ -11,7 +11,7 @@ const CHANNELS = [channel('ch_shop', 'shop'), channel('ch_launch', 'shop', { kin
 async function setup(t, { home = false } = {}) {
   const harness = await createPreactHarness(t);
   await harness.replaceDashboardModule('js/dashboard.js', 'export let lastSnapshot = null; export function setLastSnapshot(v) { lastSnapshot=v; } export function webTerminalDefault() { return false; }');
-  await harness.replaceDashboardModule('js/agent-spawn-controller.js', 'export const opened = []; export function openAgentSpawnModal(options) { opened.push(options); }');
+  await harness.replaceDashboardModule('js/agent-spawn-controller.js', 'export const opened = []; export function openAgentSpawnModal(options) { opened.push(options); } export function openRemoteAgentSpawn() {} export function refreshAgentSpawnSandboxPolicy() {} export function registerAgentSpawnController() {}');
   harness.document.body.innerHTML = '<nav><button data-tab="groups"></button><button data-tab="chat" class="active"></button></nav><div id="chat"></div><div id="badge"></div>';
   const [{ mountChatTab }, { createChatState }, { buildCommands }, { opened }, last] = await Promise.all(
     ['chat-tab-island', 'chat-tab-state', 'palette', 'agent-spawn-controller', 'last-group'].map((name) => harness.importDashboardModule(`js/${name}.js`)));
