@@ -55,6 +55,8 @@
 :root[data-layout="phone"] .phone-chat-posts[hidden] { display: none; }
 :root[data-layout="phone"] .phone-chat .chat-pane { flex: 1; border: 0; }
 :root[data-layout="phone"] .phone-chat .chat-thread-pane:focus-visible { outline: none; }
+:root[data-layout="phone"] .phone-chat .chat-elsewhere .chat-post { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+:root[data-layout="phone"] .phone-chat .chat-silent .ui-btn { min-height: 44px; }
 :root[data-layout="phone"] .phone-chat .chat-scroll { overscroll-behavior: contain; }
 :root[data-layout="phone"] .phone-chat .chat-text { font-size: 16px; }
 :root[data-layout="phone"] .phone-chat .chat-you-said::before { font-size: 16px; }

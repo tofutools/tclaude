@@ -187,6 +187,10 @@ span.chat-tree-fold { cursor: default; }
 .chat-tab .chat-done { margin-left: auto; }
 .chat-tab .chat-done + .chat-close { margin-left: 0; }
 .chat-description { flex: none; margin: 0; padding: 6px 16px; color: var(--ui-muted); font-size: 12.5px; border-bottom: 1px solid var(--chat-line); }
+.chat-outside { flex: none; display: flex; gap: 8px; margin: 0; padding: 7px 16px; border-bottom: 1px solid var(--chat-line); background: color-mix(in srgb, var(--ui-badge-accent) 10%, transparent); color: var(--ui-text); font-size: 13px; }
+.chat-outside > :last-child { min-width: 0; overflow-wrap: anywhere; }
+.chat-silent { flex: none; display: flex; align-items: center; gap: 12px; padding: 8px 16px; border-bottom: 1px solid var(--chat-line); color: var(--ui-warn-text); font-size: 13px; }
+.chat-silent > p { flex: 1; min-width: 0; margin: 0; }
 .chat-stale { flex: none; margin: 0; padding: 6px 16px; color: var(--ui-warn-text); font-size: 12.5px; }
 .chat-none { margin: 16px; }
 
