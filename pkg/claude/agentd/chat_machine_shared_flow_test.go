@@ -1,6 +1,7 @@
 package agentd_test
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -165,4 +166,57 @@ func TestChatMachineShared_TheLastListOfASilentMachine(t *testing.T) {
 	_, out = list(false)
 	require.Len(t, out, 1)
 	assert.Empty(t, out[0].Channels, "what was closed does not come back")
+}
+
+// Scenario: Bob's machine is slow. The window that asked first is closed, and another one still gets
+// that answer. What was being read while the operator posted is not given to who asks after the
+// post. Nothing is asked for somebody who is gone already.
+func TestChatMachineShared_WhileItIsRead(t *testing.T) {
+	started, answer := make(chan struct{}, 10), make(chan struct{})
+	h, asked, _ := newChatSharedFlow(t, func(r *http.Request) (int, string) {
+		if r.Method == http.MethodPost {
+			return http.StatusOK, `{"id":"po_0000000000ff","thread":"` + thereRoot + `","channel_id":"` + thereChannel + `","channel_name":"plans","kind":"topic","seq":9,"created":true}`
+		}
+		started <- struct{}{}
+		<-answer
+		return http.StatusOK, sharedPage
+	})
+	const page = "/v1/chat/history?channel=" + thereChannel + "@bob"
+	// read asks in the background. gone is for the window that is closed.
+	read := func(path string) (status chan int, gone func()) {
+		status = make(chan int, 1)
+		r := agentd.AsHumanPeer(testharness.JSONRequest(t, http.MethodGet, path, nil))
+		ctx, gone := context.WithCancel(r.Context())
+		t.Cleanup(gone)
+		go func() { status <- testharness.Serve(h.fh.f.Mux, r.WithContext(ctx)).Code }()
+		return status, gone
+	}
+	first, gone := read(page)
+	<-started
+	gone()
+	assert.NotEqual(t, http.StatusOK, <-first)
+	second, _ := read(page)
+	answer <- struct{}{}
+	assert.Equal(t, http.StatusOK, <-second)
+	assert.EqualValues(t, 1, asked.Swap(0), "it went on for the second")
+
+	before, _ := read(page + "&limit=5")
+	<-started
+	rec := h.operatorAsks(http.MethodPost, "/v1/chat/posts", map[string]any{"thread": thereRoot + "@bob", "body": "hi"})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	answer <- struct{}{}
+	assert.Equal(t, http.StatusOK, <-before)
+	asked.Store(0)
+	after, _ := read(page + "&limit=5")
+	<-started
+	answer <- struct{}{}
+	assert.Equal(t, http.StatusOK, <-after)
+	assert.EqualValues(t, 1, asked.Swap(0))
+
+	r := agentd.AsHumanPeer(testharness.JSONRequest(t, http.MethodGet, page+"&limit=6", nil))
+	ctx, cancel := context.WithCancel(r.Context())
+	cancel()
+	assert.NotEqual(t, http.StatusOK, testharness.Serve(h.fh.f.Mux, r.WithContext(ctx)).Code)
+	agentd.WaitForBackgroundForTest()
+	assert.Zero(t, asked.Load())
 }

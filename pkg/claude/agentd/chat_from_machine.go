@@ -682,7 +682,7 @@ func chatChannelsThere(r *http.Request, by chatCaller) (channels []chatChannelJS
 			continue
 		}
 		if by.operator() {
-			keepChatLastList(g, page.Channels)
+			keepChatLastList(g, replies[i], page.Channels)
 		}
 		channels = append(channels, view.channels(page.Channels)...)
 	}

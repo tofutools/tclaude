@@ -3,6 +3,7 @@ package agentd
 import (
 	"context"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 )
@@ -48,6 +49,10 @@ func (c chatMachineCall) askShared(ctx context.Context) (fedPeerViewReply, error
 			}
 		default:
 		}
+	}
+	if err := ctx.Err(); read == nil && err != nil {
+		chatSharedReads.Unlock()
+		return fedPeerViewReply{}, err // nobody would wait for it
 	}
 	if read == nil {
 		read = &chatSharedRead{done: make(chan struct{})}
@@ -118,11 +123,15 @@ var chatLastLists = struct {
 
 func (g chatGroupThere) key() chatGroupKey { return chatGroupKey{g.peer.InstanceID, g.id} }
 
-// keepChatLastList keeps the group's channels as its machine gave them.
-func keepChatLastList(g chatGroupThere, channels []chatChannelJSON) {
+// keepChatLastList keeps the group's channels as its machine gave them, just now or for another
+// window up to chatSharedFor ago. A list that is too long to keep leaves none.
+func keepChatLastList(g chatGroupThere, reply fedPeerViewReply, channels []chatChannelJSON) {
+	if len(reply.Body) > chatSharedBytes {
+		channels = nil
+	}
 	chatLastLists.Lock()
 	defer chatLastLists.Unlock()
-	chatLastLists.of[g.key()] = chatLastList{channels: channels[:min(len(channels), chatLastListMost)], at: noticeNow()}
+	chatLastLists.of[g.key()] = chatLastList{channels: slices.Clone(channels[:min(len(channels), chatLastListMost)]), at: noticeNow()}
 }
 
 // lastChatListOf is the last list of a group whose machine gave none now. One that opens nothing any
