@@ -427,6 +427,15 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatCaller, body ch
 	if !retry && !by.here() && !chatPeerMayStore(w, r, by, c, len(sent.wakes), len(text)) {
 		return sent, false
 	}
+	if !retry && by.atMachine != "" {
+		wakes := len(sent.wakes)
+		if mail != nil {
+			wakes++
+		}
+		if !chatPeerMayWake(w, by.atMachine, wakes) {
+			return sent, false
+		}
+	}
 	in := db.NewChatPost{ChannelID: c.ID, ReplyTo: body.Thread, Author: by.ID, AuthorName: name, Title: body.title,
 		Body: text, Key: body.Key, Choices: choices, Pick: pick, Ends: body.ends, EndWhy: body.endWhy, Mentions: ids, Names: names, Links: links, WaitsFor: ask.ID, AskedAs: body.Ask, Done: body.Done,
 		Reopen: body.reopen, Confirm: body.confirm, Seen: body.seen, Propose: body.propose, ProposeTo: confirmer.ID, ReadTo: body.ReadTo, Start: body.start,

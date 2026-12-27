@@ -38,7 +38,9 @@ type chatWaitingThereJSON struct {
 	// Confirm: it proposes the thread as done, and the operator confirms.
 	Confirm bool   `json:"confirm,omitempty"`
 	Machine string `json:"machine"`
-	Group   string `json:"group,omitempty"`
+	// Instance is its id, which stays when it is called something else.
+	Instance string `json:"instance"`
+	Group    string `json:"group,omitempty"`
 	// ChannelID, Thread and Post are with the machine. Channel is the address, for showing.
 	ChannelID string `json:"channel_id"`
 	Channel   string `json:"channel"`
@@ -108,7 +110,7 @@ func (n *chatThereNotice) link() string {
 }
 
 func (n *chatThereNotice) waiting() chatWaitingThereJSON {
-	out := chatWaitingThereJSON{Why: n.Why, Confirm: n.Confirm, Machine: n.ref, ChannelID: n.Channel + "@" + n.ref, Channel: n.address(), Thread: n.thread(), Post: n.Post + "@" + n.ref,
+	out := chatWaitingThereJSON{Why: n.Why, Confirm: n.Confirm, Machine: n.ref, Instance: n.Peer, ChannelID: n.Channel + "@" + n.ref, Channel: n.address(), Thread: n.thread(), Post: n.Post + "@" + n.ref,
 		Link: n.link(), CreatedAt: rfc3339(n.CreatedAt)}
 	switch {
 	case n.known():

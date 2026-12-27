@@ -40,7 +40,7 @@ const (
 )
 
 func addPeerHumanChatRules(rules map[string]peerViewRule) {
-	rules["GET /api/human-chat"] = peerViewRule{feature: "human.chat", requires: PermHumanChatRead, group: true, humanChat: true, serve: servePeerHumanChat(peerHumanChatList)}
+	rules["GET /api/human-chat"] = peerViewRule{feature: "human.chat", requires: PermHumanChatRead, group: true, humanChat: true, summary: true, serve: servePeerHumanChat(peerHumanChatList)}
 	rules["GET /api/human-chat/thread"] = peerViewRule{feature: "human.chat", requires: PermHumanChatRead, group: true, humanChat: true, serve: servePeerHumanChat(peerHumanChatThread)}
 	rules["POST "+peerHumanChatAnswerPath] = peerViewRule{feature: "human.chat.answer", requires: PermHumanChatAnswer, group: true, humanChat: true, write: servePeerHumanChat(peerHumanChatAnswer)}
 }
@@ -78,7 +78,7 @@ func servePeerHumanChat(handler func(http.ResponseWriter, *http.Request, *peerVi
 			chatPeerLimited(w, "has "+did+" too often in the last minute", time.Minute)
 			return
 		}
-		handler(w, r, v, theOperatorAt(proto.SafeName(peerDisplay(v.peer), false)))
+		handler(w, r, v, theOperatorAt(peer, proto.SafeName(peerDisplay(v.peer), false)))
 	}
 }
 
@@ -120,11 +120,15 @@ type peerHumanChatRow struct {
 }
 
 // peerHumanChatList serves the questions and the proposals that wait for the operator, the
-// longest waiting first, ?part=questions or confirm with ?after=, the part's _next, for the next
+// longest waiting first, or with ?count=1 only how many. ?part=questions or confirm with ?after=, the part's _next, for the next
 // ones.
 func peerHumanChatList(w http.ResponseWriter, r *http.Request, v *peerView, by chatCaller) {
-	if !chatPeerQuery(w, r, "part", "after") {
+	if !chatPeerQuery(w, r, "part", "after", "count") {
 		return
+	}
+	most := peerHumanChatRows
+	if r.URL.Query().Get("count") == "1" {
+		most = 0
 	}
 	part, after := r.URL.Query().Get("part"), r.URL.Query().Get("after")
 	if part != "" && part != "questions" && part != "confirm" || after != "" && part == "" {
@@ -147,7 +151,7 @@ func peerHumanChatList(w http.ResponseWriter, r *http.Request, v *peerView, by c
 			writeChatError(w, err)
 			return
 		}
-		rows, total, next, err := peerHumanChatPart(peer, by, threads, one.name == "confirm", after)
+		rows, total, next, err := peerHumanChatPart(peer, by, threads, one.name == "confirm", after, most)
 		if err != nil {
 			writeChatError(w, err)
 			return
@@ -155,7 +159,10 @@ func peerHumanChatList(w http.ResponseWriter, r *http.Request, v *peerView, by c
 		for _, row := range rows {
 			shown = append(shown, row.Thread)
 		}
-		out[one.name], out[one.name+"_total"] = rows, total
+		if out[one.name+"_total"] = total; most == 0 {
+			continue
+		}
+		out[one.name] = rows
 		if next != "" {
 			out[one.name+"_next"] = next
 		}
@@ -164,7 +171,7 @@ func peerHumanChatList(w http.ResponseWriter, r *http.Request, v *peerView, by c
 	writeJSON(w, http.StatusOK, out)
 }
 
-func peerHumanChatPart(peer string, by chatCaller, threads []db.ChatThread, confirm bool, after string) (rows []peerHumanChatRow, total int, next string, err error) {
+func peerHumanChatPart(peer string, by chatCaller, threads []db.ChatThread, confirm bool, after string, most int) (rows []peerHumanChatRow, total int, next string, err error) {
 	rows = []peerHumanChatRow{}
 	channels := map[string]*db.ChatChannel{}
 	var last db.ChatThread
@@ -193,8 +200,10 @@ func peerHumanChatPart(peer string, by chatCaller, threads []db.ChatThread, conf
 			skip = place(t) != after
 			continue
 		}
-		if len(rows) == peerHumanChatRows {
-			next = place(last)
+		if len(rows) == most {
+			if most > 0 {
+				next = place(last)
+			}
 			continue
 		}
 		row, err := peerHumanChatRowOf(peer, by, t, c, confirm)
@@ -205,7 +214,7 @@ func peerHumanChatPart(peer string, by chatCaller, threads []db.ChatThread, conf
 	}
 	if skip {
 		// The last one that was shown changed or waits no more: from the start again.
-		return peerHumanChatPart(peer, by, threads, confirm, "")
+		return peerHumanChatPart(peer, by, threads, confirm, "", most)
 	}
 	return rows, total, next, nil
 }

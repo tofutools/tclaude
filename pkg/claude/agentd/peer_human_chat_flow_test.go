@@ -2,6 +2,7 @@ package agentd_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -228,7 +229,8 @@ func TestPeerHumanChat_Answers(t *testing.T) {
 	assert.NotContains(t, threadsOf(h.list("").Questions), h.open.ID)
 	page := h.get(h.operator, "/api/human-chat/thread?post="+h.open.ID)
 	require.Equal(t, http.StatusOK, page.Code, "it was in the list until now")
-	assert.Contains(t, page.Body.String(), `"author_name":"operator, from bob","from_machine":"bob"`)
+	assert.Contains(t, page.Body.String(), `"author_name":"operator, from bob"`)
+	assert.Contains(t, page.Body.String(), `"from_machine":"bob"`)
 	agentd.ForgetHumanChatShownForTest()
 	rec = h.answer(h.operator, map[string]any{"thread": h.open.ID, "question": h.open.ID, "body": "blue", "key": "k"})
 	assert.Contains(t, rec.Body.String(), `"created":false`, "also after a restart")
@@ -322,4 +324,67 @@ func TestPeerHumanChat_Parts(t *testing.T) {
 	again := h.list("?part=questions&after=" + first.Next)
 	assert.Len(t, again.Questions, 50, "it is the last one now, so from the start")
 	assert.Equal(t, http.StatusBadRequest, h.get(h.operator, "/api/human-chat?after=x").Code)
+}
+
+// An answer is an answer and no more, also with full trust: it begins nothing, lets nobody in,
+// starts nobody, and is held to what a machine may do here in a minute.
+func TestPeerHumanChat_OnlyAnAnswer(t *testing.T) {
+	h := newHumanChatFlow(t)
+	starts := recordSpawnArgs(t)
+	h.trust(db.FederationTrustUnrestricted)
+	h.tell()
+	for why, body := range map[string]map[string]any{
+		"a new thread": {"channel": "ch:web/plans", "body": "hello"}, "a new direct message": {"channel": "dm:carl", "body": "hello"},
+		"a question": {"thread": h.open.ID, "question": h.open.ID, "body": "and you?", "ask": "carl"}, "a post done at once": {"thread": h.open.ID, "question": h.open.ID, "body": "so", "done": true}} {
+		assert.Equal(t, http.StatusBadRequest, h.answer(h.operator, body).Code, why)
+	}
+	assert.Equal(t, http.StatusNotFound, h.answer(h.operator, map[string]any{"question": h.open.ID, "body": "hello"}).Code, "no thread")
+
+	dora, err := db.AgentIDForConv("chat-peer-dora")
+	require.NoError(t, err)
+	rec := h.answer(h.operator, map[string]any{"thread": h.secret.ID, "question": h.secret.ID, "body": "@dora knows, and @carl"})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	in, err := db.IsChatMember(h.hush.ID, dora)
+	require.NoError(t, err)
+	assert.False(t, in, "naming invites nobody")
+	invites, err := db.Open()
+	require.NoError(t, err)
+	var n int
+	require.NoError(t, invites.QueryRow(`SELECT COUNT(*) FROM chat_invitations`).Scan(&n))
+	assert.Zero(t, n)
+	assert.Empty(t, inboxOf(t, "chat-peer-dora"), "she hears nothing of it")
+	assert.Empty(t, append(starts.news, starts.resumes...), "nobody was started")
+
+	for i := range 30 {
+		h.member(fmt.Sprintf("m%d", i))
+	}
+	all := map[string]any{"thread": h.open.ID, "question": h.open.ID, "body": "@channel blue"}
+	rec = h.answer(h.operator, all)
+	assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "too_many_wakes")
+	assert.Contains(t, threadsOf(h.list("").Questions), h.open.ID, "nothing was stored")
+	last := 0
+	for range 20 {
+		last = h.answer(h.operator, map[string]any{"thread": h.open.ID}).Code
+	}
+	assert.Equal(t, http.StatusTooManyRequests, last)
+}
+
+// The number alone says nothing of the posts, shows no thread, and is not sent again unchanged.
+func TestPeerHumanChat_TheNumber(t *testing.T) {
+	h := newHumanChatFlow(t)
+	h.trust(db.FederationTrustUnrestricted)
+	h.tell()
+	rec := h.get(h.operator, "/api/human-chat?count=1")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"questions_total":3`)
+	assert.Contains(t, rec.Body.String(), `"confirm_total":1`)
+	assert.NotContains(t, rec.Body.String(), h.open.ID)
+	again := httptest.NewRequest(http.MethodGet, "http://peer/api/human-chat?count=1", nil)
+	again.Header.Set("If-None-Match", rec.Header().Get("ETag"))
+	assert.Equal(t, http.StatusNotModified, testharness.Serve(h.operator, again).Code)
+	_, _, err := db.AddChatPost(db.NewChatPost{ChannelID: h.plans.ID, ReplyTo: h.open.ID, Author: db.ChatOperator, AuthorName: db.ChatOperator, Body: "blue"})
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, testharness.Serve(h.operator, again).Code)
+	assert.Equal(t, http.StatusNotFound, h.get(h.operator, "/api/human-chat/thread?post="+h.open.ID).Code, "counted, never shown")
 }

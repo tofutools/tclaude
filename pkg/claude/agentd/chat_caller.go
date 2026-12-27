@@ -39,6 +39,8 @@ type chatCaller struct {
 	Name string
 	// At is the linked machine at which this machine's operator sits, "" for here.
 	At string
+	// atMachine is its instance id.
+	atMachine string
 }
 
 func (c chatCaller) operator() bool { return c.kind == chatOperatorHere }
@@ -52,9 +54,9 @@ func (c chatCaller) here() bool { return c.operator() || c.agent() }
 func theOperator() chatCaller { return chatCaller{kind: chatOperatorHere, ID: db.ChatOperator} }
 
 // theOperatorAt is this machine's operator, who answers from another one (peer_human_chat.go).
-func theOperatorAt(machine string) chatCaller {
+func theOperatorAt(machine, name string) chatCaller {
 	by := theOperator()
-	by.At = machine
+	by.At, by.atMachine = name, machine
 	return by
 }
 
