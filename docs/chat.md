@@ -1198,7 +1198,7 @@ new question is both, and counts once.
   what is there. Switched on again it has those of the Groups tab.
 - The button with the dot, beside it and on the phone too, leaves only the groups with an agent
   online, or with a subgroup that has one, and the groups above them. One with something new
-  stays, and the one whose channel is open. The last line says how many have nobody online, and its
+  stays, and the one whose channel is open. The last line says how many that leaves out, or would, and its
   **Hide** and **Show** are the same switch as the button. The field on top of the list finds them all the same.
 - Drag a group up or down to move it, with all that is in it, among those beside it. Under
   which group it stands is changed in the Groups tab. Channels are dragged too, within their
