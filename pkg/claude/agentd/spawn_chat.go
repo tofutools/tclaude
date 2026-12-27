@@ -132,6 +132,8 @@ type chatStart struct {
 	by chatCaller
 	// text is the task, "" with a thread that is there already.
 	text string
+	// files says that what the request attaches goes on the post.
+	files bool
 	// task is the board task that the agent is started for.
 	task string
 	// profile is the spawn profile that the request names.
@@ -167,9 +169,10 @@ func (req *spawnRequest) resolveChatStart(w http.ResponseWriter, r *http.Request
 	if origin == "" && !replay || req.externalSpawn {
 		return nil
 	}
-	// Without a task there is nothing to post.
+	// Without a task there is nothing to post. The operator's files are a task too.
 	text := req.requestedTask
-	if text == "" && !thread {
+	files := req.spawnerConvID == "" && daemonStaged(req.attachments)
+	if text == "" && !files && !thread {
 		return nil
 	}
 	direct := func(why string) {
@@ -236,10 +239,10 @@ func (req *spawnRequest) resolveChatStart(w http.ResponseWriter, r *http.Request
 			return errSpawnResponseWritten
 		}
 	}
-	if err := db.CheckChatBody(text, thread); err != nil {
+	if err := db.CheckChatBody(text, files || thread); err != nil {
 		return refuse(http.StatusBadRequest, "invalid_initial_message", err.Error())
 	}
-	req.chat = &chatStart{at: at, by: by, text: text, task: boardTaskOfLink(body.TaskURL), profile: strings.TrimSpace(body.Profile)}
+	req.chat = &chatStart{at: at, by: by, text: text, files: files, task: boardTaskOfLink(body.TaskURL), profile: strings.TrimSpace(body.Profile)}
 	return nil
 }
 
@@ -303,7 +306,7 @@ func (s *chatStart) begin(g *db.AgentGroup, p *spawnParams) {
 		startingChat.Delete(p.AgentID)
 		slog.Warn("spawn: no thread for the agent's task", "agent", p.AgentID, "channel", c.ID, "why", why)
 		s.result = agent.SpawnChat{State: agent.SpawnChatDirect, Reason: "its thread could not be written: " + why}
-		if s.text == "" {
+		if s.text == "" && s.at.Thread != "" {
 			p.InitialMessage = joinBrief(p.InitialMessage, "You were started for the thread "+s.at.Thread+" in "+chatAddress(c)+
 				", but you could not be brought into it: "+why+". Try `tclaude agent chat thread "+s.at.Thread+"`, else ask whoever started you.")
 		}
@@ -318,12 +321,20 @@ func (s *chatStart) begin(g *db.AgentGroup, p *spawnParams) {
 	if s.at.Thread != "" {
 		post.Channel, post.Thread = "", s.at.Thread
 	}
+	files := &chatPostFiles{}
+	if s.files {
+		files.staged = p.Attachments
+	}
 	rec := httptest.NewRecorder()
-	sent, ok := sendChatPost(rec, r, by, post, &chatPostFiles{})
+	sent, ok := sendChatPost(rec, r, by, post, files)
+	files.finish()
 	if !ok {
 		_, why := recordedSpawnResult(rec).Refusal()
 		fail(cmp.Or(why, "HTTP "+fmt.Sprint(rec.Code)))
 		return
+	}
+	if s.files {
+		p.Attachments = nil // it gets them with the thread
 	}
 	s.postID = sent.post.ID
 	s.result = agent.SpawnChat{State: agent.SpawnChatPosted, Thread: sent.post.Thread(), Post: sent.post.ID, Channel: chatAddress(c), URL: chatPostURL(sent.post)}
@@ -334,7 +345,7 @@ func (s *chatStart) begin(g *db.AgentGroup, p *spawnParams) {
 		}
 	}
 	// The text is last in the message, after an arrival's briefing and the saved prompts.
-	p.InitialMessage = joinBrief(strings.TrimSuffix(p.InitialMessage, s.text), chatStartHint(sent.post, c, s.at.Thread != ""))
+	p.InitialMessage = joinBrief(strings.TrimSuffix(p.InitialMessage, s.text), chatStartHint(sent.post, c, s.at.Thread != "", len(files.stored)))
 }
 
 func joinBrief(before, hint string) string {
@@ -345,7 +356,7 @@ func joinBrief(before, hint string) string {
 }
 
 // chatStartHint is what an agent gets in its task's place.
-func chatStartHint(p *db.ChatPost, c *db.ChatChannel, there bool) string {
+func chatStartHint(p *db.ChatPost, c *db.ChatChannel, there bool, files int) string {
 	id, title := p.Thread(), ""
 	if line, _, _ := strings.Cut(strings.TrimSpace(p.Body), "\n"); line != "" && !there {
 		title = fmt.Sprintf(" (%q)", guideText(line, 80))
@@ -354,8 +365,12 @@ func chatStartHint(p *db.ChatPost, c *db.ChatChannel, there bool) string {
 	if there {
 		what = "You were started for a thread in the chat: " + id + " in " + chatAddress(c) + ". What is said in it is your task."
 	}
+	get := ""
+	if files > 0 {
+		get = fmt.Sprintf("- It has files for you (%d). Save them and see where they are: `tclaude agent chat files %s`\n", files, p.ID)
+	}
 	return what + "\n\n" +
-		"- Read all of it first: `tclaude agent chat thread " + id + "`\n" +
+		"- Read all of it first: `tclaude agent chat thread " + id + "`\n" + get +
 		"- Answer there, and ask there: `tclaude agent message " + c.ID + " --thread " + id + " \"text\"`. Whoever started you reads it.\n" +
 		"- When it is done, post the result there and propose the thread as done: `tclaude agent chat done " + id + " --propose \"the result\"`"
 }

@@ -703,6 +703,10 @@ tclaude agent groups set-task-channel mobile-ui ideas                           
   in, and the new agent is let in. What is not allowed is refused, and starts nobody.
 - **In a thread that is there** the agent is told to read all of it. A text given too becomes a
   post in it.
+- **Files** that the operator attaches in the spawn form are on the post, for everybody who reads
+  the thread; files without a text are a task too. The agent is told to save them with
+  `tclaude agent chat files`. An agent that starts another cannot put files there this way: the
+  paths in its request go to the new agent directly.
 - **A task on the board** that the agent is started for (`--task` with the link of a task) is
   [linked](#tasks-of-a-thread) to the thread.
 
