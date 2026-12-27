@@ -174,13 +174,14 @@ func runNodeProfileApply(p *nodeProfileApplyParams) int {
 		}
 		in["apply"] = true
 		in["preview_token"] = plan.Token
-		var applied any
+		var applied json.RawMessage
 		if e := agent.DaemonRequest(http.MethodPost, path, in, &applied, agent.DaemonOpts{}); e != nil {
 			return fail(cliStderr, e)
 		}
 		if rc := printJSON(cliStdout, applied); rc != 0 {
 			return rc
 		}
+		printLinksWorkIn(cliStderr, applied)
 	}
 	return 0
 }

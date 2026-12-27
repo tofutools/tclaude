@@ -654,6 +654,7 @@ func applyProposalDecision(row db.FederationPeerProposal, p proto.PeerProposalPa
 		return err
 	}
 	before := proposalLinkStates(p)
+	resting := linksRestingNow()
 	ok, err := db.ApplyFederationProposal(p.ID, row.Peer, p.Revision, storedDecision, state, changes, event)
 	if err != nil {
 		return err
@@ -673,6 +674,16 @@ func applyProposalDecision(row db.FederationPeerProposal, p proto.PeerProposalPa
 		rt.kickOutbox()
 	}
 	broadcastFederationCatalogs()
+	// The links of the proposal itself are new, so they aren't among these.
+	resting.tell(row.Peer, func(machine string) string {
+		switch {
+		case human:
+			return "You accepted a proposal of " + machine
+		case p.Origin != row.Peer:
+			return machine + " accepted a proposal of yours"
+		}
+		return "A proposal of " + machine + " was accepted by a standing permission"
+	})
 	return nil
 }
 

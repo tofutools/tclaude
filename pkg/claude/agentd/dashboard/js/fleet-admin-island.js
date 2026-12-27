@@ -1,5 +1,5 @@
 import { h, render } from 'preact';
-import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { Button } from './ui-components.js';
 import { Tabs } from './ui-tabs.js';
@@ -38,6 +38,7 @@ import { LABEL_RE, UNRESTRICTED_CONSEQUENCE, adminView, shortFingerprint, shortI
 import { writeClipboard } from './insecure-origin.js';
 import { errText } from './cell-format.js';
 import { CopyCode, FaTable } from './fa-table.js';
+import { LinksAgainDialog, linkWay, withLinksAgain } from './fleet-links-again.js';
 
 const html = htm.bind(h);
 
@@ -288,11 +289,7 @@ export function UnrestrictDialog({ row, actions, onClose, onDone }) {
   </${Dialog}>`;
 }
 
-// linkWay and linkCarries say what a link of the trust preview's is: from which group into which,
-// and what it carries.
-const linkWay = (l, peer) => (l.direction === 'in'
-  ? html`<b>${l.remote_group}</b> on ${peer} → <b>${l.group}</b>`
-  : html`<b>${l.group}</b> → <b>${l.remote_group}</b> on ${peer}`);
+// linkCarries says what a link of the trust preview's carries at a level.
 const linkCarries = (l, level) => {
   const { messages, channels, why } = l[level] || {};
   if (channels) return 'messages and open chat channels';
@@ -438,10 +435,13 @@ async function loadProposable() {
 // hub connection and the peers it trusts. Its data is this node's own (never
 // a peer's), so a peer view hands the page back to this node.
 export function FleetAdmin({
-  state, actions, harnessActions = defaultHarnessActions(), runActions = defaultRunActions(), confirm = shellConfirm, toast = shellToast, copy = defaultCopy, snapshot = dashboardState.snapshot,
+  state, actions: fleetActions, harnessActions = defaultHarnessActions(), runActions = defaultRunActions(), confirm = shellConfirm, toast = shellToast, copy = defaultCopy, snapshot = dashboardState.snapshot,
   timers = globalThis, now = () => Date.now(), remote = remoteNodeID(), switchHome = defaultSwitchHome, updateActions,
 }) {
   const active = state.view.value.adminActive;
+  // The links that a change on any of the pages brought back, until the operator has read them.
+  const [linksAgain, setLinksAgain] = useState([]);
+  const actions = useMemo(() => withLinksAgain(fleetActions, (links) => setLinksAgain((was) => [...was.filter((l) => !links.some((n) => n.id === l.id)), ...links])), [fleetActions]);
   const [status, setStatus] = useState(null);
   const [pools, setPools] = useState([]);
   const [failure, setFailure] = useState('');
@@ -608,6 +608,7 @@ export function FleetAdmin({
     ${dialog?.kind === 'update' && html`<${NodeUpdateDialog} node=${{ id: view.self.id, label: view.self.name, local: true }} actions=${updateActions} confirm=${confirm} toast=${toast} timers=${timers} onClose=${() => setDialog(null)} />`}
     ${dialog?.kind === 'unrestrict' && html`<${UnrestrictDialog} row=${dialog.row} actions=${actions} onClose=${() => setDialog(null)} onDone=${done} />`}
     ${dialog?.kind === 'restrict' && html`<${RestrictDialog} row=${dialog.row} actions=${actions} onClose=${() => setDialog(null)} onDone=${done} />`}
+    ${linksAgain.length > 0 && html`<${LinksAgainDialog} links=${linksAgain} actions=${actions} onClose=${() => setLinksAgain([])} />`}
   </div>`;
 }
 

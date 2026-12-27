@@ -100,6 +100,13 @@ again, those into its groups are live again, and those into groups here as soon
 as you share the group with it, as untrusting removed its grants. `trust`, and the
 dialog in ⚙ Fleet config → Peers, name them before you confirm.
 
+Other changes can bring an old link back too: unrestricted trust, sharing a
+group (a grant to the peer or to its node pool), adding the peer to a pool, a
+node profile, or enrolling. The command and the page then name the links that
+work again, and what each carries. When a peer enrolls here with a token, an
+access request is approved or a proposal is accepted, a message in Messages
+names them instead.
+
 ## Peer grants: what a peer may see and do
 
 Trusted peers are permission principals. The receiving operator grants a
