@@ -264,7 +264,8 @@ func (rt *fedRuntime) reconcileIdentityRotations() {
 		rt.notifyIdentityChange(r.Statement, "accepted")
 		// Current trust checks close old-key streams; restarting the runtime also
 		// drops idle streams immediately, while backup deadlines remain durable.
-		go func() { _ = reloadFederationAfterRotation(rt) }()
+		// Not in rt.wg: the reload stops this runtime, which waits for rt.wg.
+		goBackground(func() { _ = reloadFederationAfterRotation(rt) })
 		return
 	}
 }

@@ -38,6 +38,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/agent"
@@ -458,6 +459,9 @@ func broadcastFederationCatalogs() {
 // peers are ever addressed: the payload is encrypted to the key pinned at
 // trust time.
 func (rt *fedRuntime) sendControl(to, kind, inReplyTo string, payload any) bool {
+	if hook := controlSendHook.Load(); hook != nil {
+		(*hook)(kind)
+	}
 	peer, err := db.GetFederationPeer(to)
 	if err != nil || peer == nil {
 		return false
@@ -469,6 +473,10 @@ func (rt *fedRuntime) sendControl(to, kind, inReplyTo string, payload any) bool 
 	env.InReplyTo = inReplyTo
 	return rt.deliverControl(to, peer, env)
 }
+
+// controlSendHook lets flow tests hold a control envelope before anything is
+// read for it. nil in production.
+var controlSendHook atomic.Pointer[func(kind string)]
 
 // sendControlEnvelope is sendControl for an envelope the caller built itself,
 // for a request whose answer must be bound to that envelope's ID.

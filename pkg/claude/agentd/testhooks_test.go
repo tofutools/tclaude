@@ -2320,6 +2320,25 @@ func SetCatalogBuiltHookForTest(fn func(*proto.CatalogPayload)) func() {
 	return func() { catalogBuiltHook.Lock(); catalogBuiltHook.fn = old; catalogBuiltHook.Unlock() }
 }
 
+// SetControlSendHookForTest runs fn at the start of each federation control
+// send, on the goroutine that sends.
+func SetControlSendHookForTest(fn func(kind string)) func() {
+	old := controlSendHook.Swap(&fn)
+	return func() { controlSendHook.Store(old) }
+}
+
+// HoldPendingApprovalsForTest holds the lock of the pending approvals.
+func HoldPendingApprovalsForTest() (release func()) {
+	approvals.mu.Lock()
+	return approvals.mu.Unlock
+}
+
+// HoldFederationLifecycleForTest keeps federation from starting or stopping.
+func HoldFederationLifecycleForTest() (release func()) {
+	fedLifecycleMu.Lock()
+	return fedLifecycleMu.Unlock
+}
+
 // SetStatusGatherHookForTest blocks/counts the common production gather.
 func SetStatusGatherHookForTest(fn func()) func() {
 	statusHook.Lock()

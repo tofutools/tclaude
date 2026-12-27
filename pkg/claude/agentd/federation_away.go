@@ -145,7 +145,7 @@ func handleFederationAway(w http.ResponseWriter, r *http.Request) {
 	}
 	rt.away = a
 	rt.awayWaiting = nil
-	go forwardPendingAwayApprovals()
+	goBackground(forwardPendingAwayApprovals)
 	warnings := []string{}
 	if !rt.sessionPeerOnline(peer.InstanceID) {
 		warnings = append(warnings, "covering peer is offline; notices queue until it returns or coverage ends")
