@@ -348,6 +348,14 @@ func SetAgentPiDriveForConv(convID string, on bool) error {
 	})
 }
 
+// SetAgentToolGovernanceForConv records what a conv's agent may do with its harness's tools. The
+// session row does not keep it.
+func SetAgentToolGovernanceForConv(convID, tools string) error {
+	return setAgentRelaunchFieldsForConv(convID, "SetAgentToolGovernanceForConv", func(p *AgentRelaunchProfile) {
+		p.ToolGovernance = &tools
+	})
+}
+
 // setAgentRelaunchFieldsForConv applies a field change to the conv's agent
 // relaunch profile in one transaction, starting an empty profile when the
 // agent has none yet, so unrelated durable launch intent is preserved.

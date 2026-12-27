@@ -569,3 +569,32 @@ func TestNoticeGap_WaitsForAHarnessThatStarts(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: messages wait for an agent that cannot run tclaude. A summary would name what it
+// cannot read, so it gets one after the other, whole, and also a long one.
+func TestNoticeGap_WhoCannotReadTheInboxGetsEachText(t *testing.T) {
+	g := newGapFlow(t)
+	sess, err := db.FindSessionByConvID(urRecipient)
+	require.NoError(t, err)
+	sess.HarnessBuiltinMode, sess.ApprovalPolicy = "off", "dontAsk"
+	require.NoError(t, db.SaveSession(sess))
+	first := g.send("first")
+	g.took(first)
+	long := strings.Repeat("a long way ", 500) + "to the end"
+	two := g.send("two")
+	three, err := db.InsertAgentMessage(&db.AgentMessage{FromConv: urSender, ToConv: urRecipient, Subject: "three", Body: long})
+	require.NoError(t, err)
+	g.pass(5 * time.Second)
+	got := g.notices()
+	require.Len(t, got, 2)
+	assert.Contains(t, got[1], "text of two")
+	g.took(two)
+	g.pass(5 * time.Second)
+	got = g.notices()
+	require.Len(t, got, 3)
+	assert.Contains(t, got[2], "to the end")
+	assert.False(t, g.message(three).ReadAt.IsZero())
+	g.took(three)
+	g.pass(time.Minute)
+	assert.Len(t, g.notices(), 3, "each came once")
+}

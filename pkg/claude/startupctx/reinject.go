@@ -56,6 +56,16 @@ type Reinjection struct {
 // "identity" re-injects identity only after a compaction too, and "off"
 // re-injects nothing at either boundary.
 func ComposeReinjection(agentID string, boundary Boundary) (Reinjection, error) {
+	return compose(agentID, boundary, false)
+}
+
+// ComposeReinjectionWithBrief is the same for an agent that cannot read its inbox: after a reset,
+// where nothing carries over, the original briefing itself is there and not a pointer to it.
+func ComposeReinjectionWithBrief(agentID string, boundary Boundary) (Reinjection, error) {
+	return compose(agentID, boundary, true)
+}
+
+func compose(agentID string, boundary Boundary, withBrief bool) (Reinjection, error) {
 	agentID = strings.TrimSpace(agentID)
 	if agentID == "" {
 		return Reinjection{}, nil
@@ -147,8 +157,30 @@ func ComposeReinjection(agentID string, boundary Boundary) (Reinjection, error) 
 		if snap != nil {
 			profileContext = snap.ProfileContext
 		}
+		brief := ""
+		if withBrief && boundary == BoundaryReset && snap != nil && snap.BriefMessageID > 0 {
+			if m, err := db.GetAgentMessage(snap.BriefMessageID); err == nil && m != nil {
+				brief = strings.TrimSpace(m.Body)
+			}
+		}
+		// What the briefing has word for word is not said twice.
+		if strings.Contains(brief, strings.TrimSpace(groupContext)) {
+			groupContext = ""
+		}
+		if strings.Contains(brief, strings.TrimSpace(profileContext)) {
+			profileContext = ""
+		}
 		if body := ContextBody(groupName, groupContext, profileContext, "", nil); body != "" {
 			sections = append(sections, body)
+		}
+		if brief != "" {
+			sections = append(sections, "Your original startup briefing, to pick your work back up:\n\n"+brief)
+			told := *snap
+			told.BriefMessageID = 0
+			snap = &told
+			if strings.Contains(brief, strings.TrimSpace(managedBody)) {
+				managedBody = ""
+			}
 		}
 		if ref := briefReference(agentID, snap, boundary); ref != "" {
 			sections = append(sections, ref)

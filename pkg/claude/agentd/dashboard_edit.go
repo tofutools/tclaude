@@ -2,6 +2,7 @@ package agentd
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1326,7 +1327,9 @@ func dashboardReincarnateAgent(w http.ResponseWriter, r *http.Request, convID st
 		r.ContentLength = int64(len(raw))
 		handleAgentReincarnate(w, asDashboardHumanPeer(r), convID)
 	case reincarnateModeClear:
-		followUp, err := json.Marshal(map[string]string{"follow_up": clearContextBrief(convID)})
+		brief, warning := clearContextBrief(convID)
+		r = r.WithContext(context.WithValue(r.Context(), ownFollowUpKey{}, warning))
+		followUp, err := json.Marshal(map[string]string{"follow_up": brief})
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "io", err.Error())
 			return
@@ -1345,35 +1348,45 @@ func dashboardReincarnateAgent(w http.ResponseWriter, r *http.Request, convID st
 // reincarnate carries no brief of its own, so a Steward gets its role again and
 // any other agent its durable startup context. Reincarnation needs a follow-up,
 // and whatever cannot be composed or would not fit falls back to a plain note.
-func clearContextBrief(conv string) string {
+func clearContextBrief(conv string) (brief, warning string) {
 	const note = "The operator cleared your context, so this is a new conversation. Your identity, groups and permissions are unchanged. " +
 		"Use `tclaude agent` commands to get your bearings, then wait for instructions."
 	if slices.Contains(stewardConvs(), conv) {
 		cfg, err := config.LoadShared()
 		if err != nil {
 			slog.Warn("clear context: read config failed", "error", err)
-			return note
+			return note, ""
 		}
 		const lead = "The operator cleared your context, so this is a new conversation. You are still their Steward. Wait for them.\n\n"
 		if brief := stewardBrief(lead+stewardRoleBrief(), cfg); isValidInitialMessage(brief) {
-			return brief
+			return brief, ""
 		}
-		return note
+		return note, ""
 	}
 	agentID, err := db.AgentIDForConv(conv)
 	if err != nil {
 		slog.Warn("clear context: resolve agent failed", "conv", short8(conv), "error", err)
-		return note
+		return note, ""
 	}
 	reinjection, err := startupctx.ComposeReinjection(agentID, startupctx.BoundaryReset)
 	if err != nil {
 		slog.Warn("clear context: compose startup context failed", "conv", short8(conv), "error", err)
-		return note
+		return note, ""
 	}
-	if reinjection.Body == "" || !isValidInitialMessage(reinjection.Body) {
-		return note
+	limit := agent.MaxInitialMessageBytes
+	if !convReadsInbox(conv) {
+		whole, err := startupctx.ComposeReinjectionWithBrief(agentID, startupctx.BoundaryReset)
+		if err == nil && validFollowUp(whole.Body, ownFollowUpMaxBytes) {
+			reinjection, limit = whole, ownFollowUpMaxBytes
+		} else {
+			slog.Warn("clear context: the agent cannot read its inbox, and its briefing does not fit", "conv", short8(conv), "error", err)
+			warning = "The agent has not got its startup briefing again: it is too long, and the agent cannot read its inbox. Give it the task in its terminal."
+		}
 	}
-	return reinjection.Body
+	if reinjection.Body == "" || !validFollowUp(reinjection.Body, limit) {
+		return note, warning
+	}
+	return reinjection.Body, warning
 }
 
 // dashboardAskSelfReincarnate is the "self" reincarnate mode — the

@@ -274,7 +274,8 @@ func flushQueue(convID, label string, list func() ([]*db.AgentMessage, error), c
 	case len(alone) > 0 && (len(rest) == 0 || alone[0].ID < rest[0].ID):
 		waiting--
 		one(alone[0])
-	case len(rest) == 1:
+	case len(rest) == 1 || len(rest) > 1 && !convReadsInbox(convID):
+		// A summary names what is to be read. Who cannot read it gets one text after the other.
 		waiting--
 		one(rest[0])
 	case len(rest) > 1 && canDeliver():

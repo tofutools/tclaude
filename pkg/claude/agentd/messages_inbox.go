@@ -3,6 +3,7 @@ package agentd
 import (
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -85,11 +86,14 @@ func messageNudgeTextFor(m *db.AgentMessage) (text string, consumed bool) {
 			return wake.nudge(m.ID)
 		}
 	}
-	if older, ok := directAfterUnread(m); ok {
+	if older, ok := directAfterUnread(m); ok && recipientReadsInbox(m) {
 		return older, false
 	}
 	if inline, ok := messageInlineText(m); ok {
 		return inline, true
+	}
+	if m.Subject != db.StartupContextSubject && !recipientReadsInbox(m) {
+		slog.Warn("a message cannot be pasted whole, and its recipient cannot read its inbox", "msg_id", m.ID, "conv", m.ToConv)
 	}
 	if db.IsOperatorAgentMessage(m.ID) {
 		if chatAnswerable(m.ID) {
@@ -163,10 +167,13 @@ func messageInlineText(m *db.AgentMessage) (string, bool) {
 	// archival row may briefly be undelivered while the new pane comes online;
 	// treating it as ordinary mail here would race the welcome and duplicate
 	// the briefing as a second turn.
-	if limit <= 0 || m.Subject == db.StartupContextSubject || strings.TrimSpace(m.Body) == "" {
+	if m.Subject == db.StartupContextSubject || strings.TrimSpace(m.Body) == "" {
 		return "", false
 	}
 	body := m.Body + mailOptionLines(m)
+	if strings.Contains(body, "\r\n") && !recipientReadsInbox(m) {
+		body = strings.ReplaceAll(body, "\r\n", "\n")
+	}
 	if !pasteSafeLine(m.Subject) || !pasteSafe(body) {
 		return "", false
 	}
@@ -213,8 +220,11 @@ func messageInlineText(m *db.AgentMessage) (string, bool) {
 		}
 	}
 	text := b.String()
-	if len([]rune(text)) > limit {
-		return "", false
+	if size := utf8.RuneCountInString(text); limit <= 0 || size > limit {
+		// An agent that cannot read its inbox gets all of it, whatever the setting.
+		if size > wholeMailMaxChars || recipientReadsInbox(m) {
+			return "", false
+		}
 	}
 	return text, true
 }
