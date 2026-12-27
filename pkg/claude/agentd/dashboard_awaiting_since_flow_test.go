@@ -39,7 +39,7 @@ func TestDashboardSnapshot_SaysSinceWhenAnAgentWaits(t *testing.T) {
 
 	// Who died while it waited is not waiting.
 	since("awaiting_input")
-	f.World.Tmux.KillBySignalForTest("tmux-awaiting-since")
+	f.MarkOffline("tmux-awaiting-since")
 	snap := fetchSnapshotOnly(t, agentd.BuildDashboardHandlerForTest())
 	assert.Equal(t, "exited", snap.Agents[0].State.Status)
 	assert.Empty(t, snap.Agents[0].State.AwaitingSince)
