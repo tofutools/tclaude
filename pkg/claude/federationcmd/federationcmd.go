@@ -423,7 +423,7 @@ func trustCmd() *cobra.Command {
 			}
 			again := preview.Was == "" && len(preview.Links) > 0
 			if again {
-				printLinksAgain(cliStderr, preview.Links)
+				printLinksAgain(cliStderr, preview.Links, preview.Level)
 				if e := canAskAboutLinks(p.Yes, term.IsTerminal(int(os.Stdin.Fd()))); e != nil {
 					os.Exit(fail(cliStderr, e))
 				}

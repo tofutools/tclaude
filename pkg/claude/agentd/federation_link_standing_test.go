@@ -2,25 +2,52 @@ package agentd
 
 import (
 	"fmt"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
 // Somebody with many links gets a message that can still be read.
-func TestMachineLinksNotice_ManyLinks(t *testing.T) {
-	on := true
-	links := []linkStanding{}
-	add := func(n int, direction string) {
-		for range n {
-			links = append(links, linkStanding{ID: "xlink_a", Group: fmt.Sprintf("web%d", len(links)), RemoteGroup: "plans", Direction: direction, Messages: true, Channels: &on, peer: "inst_x"})
-		}
+func TestMachineLinksNotice_NamesTenOfAPart(t *testing.T) {
+	lines := []string{}
+	for i := range 24 {
+		lines = append(lines, fmt.Sprintf("- %d", i))
 	}
-	add(10, "out")
-	add(24, "in")
-	_, body := machineLinksNotice(links, func(string) string { return "laptop" })
-	assert.Equal(t, 21, strings.Count(body, "\n- "))
-	assert.Equal(t, 1, strings.Count(body, "\n- and 14 more, in Groups\n"))
-	assert.Contains(t, body, "of “web9”, and you\n\nNothing has to be done.", "ten are all named")
+	assert.Equal(t, lines[:10], noticeLines(lines[:10]))
+	assert.Equal(t, append(append([]string{}, lines[:10]...), "- and 14 more, in Groups"), noticeLines(lines))
+	assert.Len(t, lines, 24)
+	assert.Equal(t, "- 10", lines[10], "the list itself stays")
+}
+
+// The first thing that is missing is the reason.
+func TestCarriageOf_Why(t *testing.T) {
+	link := func(change func(*db.FederationGroupLink)) *db.FederationGroupLink {
+		l := &db.FederationGroupLink{Direction: "in", LocalState: "active", RemoteState: "active"}
+		change(l)
+		return l
+	}
+	all := linkReach{trusted: true, group: true, shared: true, chat: true}
+	but := func(change func(*linkReach)) linkReach { r := all; change(&r); return r }
+	as := func(*db.FederationGroupLink) {}
+	for name, c := range map[string]struct {
+		link  func(*db.FederationGroupLink)
+		reach linkReach
+		want  linkCarriage
+	}{
+		"all":                   {as, all, linkCarriage{Messages: true, Channels: true}},
+		"messages only":         {func(l *db.FederationGroupLink) { l.ChannelsOff = true }, all, linkCarriage{Messages: true}},
+		"no chat across":        {as, but(func(r *linkReach) { r.chat = false }), linkCarriage{Messages: true}},
+		"messages off":          {func(l *db.FederationGroupLink) { l.MessagingOff = true }, all, linkCarriage{Why: linkOff}},
+		"not shared":            {as, but(func(r *linkReach) { r.shared = false }), linkCarriage{Why: linkUnshared}},
+		"away needs no sharing": {func(l *db.FederationGroupLink) { l.Direction = "out" }, but(func(r *linkReach) { r.shared = false }), linkCarriage{Messages: true, Channels: true}},
+		"archived":              {as, but(func(r *linkReach) { r.group = false }), linkCarriage{Why: linkNoGroup}},
+		"not trusted":           {as, but(func(r *linkReach) { r.trusted = false }), linkCarriage{Why: linkUntrusted}},
+		"pending":               {func(l *db.FederationGroupLink) { l.LocalState = "pending" }, all, linkCarriage{Why: linkNotActive}},
+		"not known there":       {func(l *db.FederationGroupLink) { l.RemoteState = "unknown" }, all, linkCarriage{Why: linkUnconfirmed}},
+		"taken back there":      {func(l *db.FederationGroupLink) { l.RemoteState = "revoked" }, all, linkCarriage{Why: linkNotActive}},
+	} {
+		assert.Equal(t, c.want, carriageOf(link(c.link), c.reach), name)
+	}
 }

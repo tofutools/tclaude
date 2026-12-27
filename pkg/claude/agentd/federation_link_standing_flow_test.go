@@ -9,81 +9,147 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/testharness"
 )
+
+type carriage struct {
+	Messages bool   `json:"messages"`
+	Channels bool   `json:"channels"`
+	Why      string `json:"why"`
+}
 
 type trustPreview struct {
 	Was   string `json:"was"`
 	Level string `json:"level"`
 	Links []struct {
-		ID          string `json:"id"`
-		Group       string `json:"group"`
-		RemoteGroup string `json:"remote_group"`
-		Direction   string `json:"direction"`
-		Messages    bool   `json:"messages"`
-		Channels    *bool  `json:"channels"`
+		ID           string   `json:"id"`
+		Group        string   `json:"group"`
+		RemoteGroup  string   `json:"remote_group"`
+		Direction    string   `json:"direction"`
+		Restricted   carriage `json:"restricted"`
+		Unrestricted carriage `json:"unrestricted"`
 	} `json:"links"`
 }
 
-// Before the trust in a machine is changed, the preview names the links with it that are in
-// force, and what each carries: they stay when the trust is lowered, and come back with it.
-func TestFederation_TrustPreviewNamesTheLinks(t *testing.T) {
+// What the operator is told that a link carries is what it lets through, and what the preview of
+// a trust says is what comes of it.
+func TestFederation_WhatALinkCarriesIsWhatIsSaid(t *testing.T) {
 	fh := newFedHarness(t)
 	f, bob := fh.f, fh.peer.id.ID()
 	setChatMachines(t, true, true)
 	g := f.HaveGroup("web")
 	out, in := openTwoWayLink(t, fh, g.Name, nil)
-	preview := func(peer string) trustPreview {
+	// carries is what a link carries, as it is said and as it is.
+	carries := func(id string) carriage {
+		t.Helper()
+		l, err := db.GetFederationGroupLink(id)
+		require.NoError(t, err)
+		mail, channels, why, reallyMail, reallyChannels := agentd.LinkCarriesForTest(t, l)
+		assert.Equal(t, reallyMail, mail, "messages of %s", l.Direction)
+		assert.Equal(t, reallyChannels, channels, "channels of %s", l.Direction)
+		return carriage{mail, channels, why}
+	}
+	preview := func() trustPreview {
 		t.Helper()
 		var p trustPreview
-		testharness.DecodeJSON(t, fedHuman(t, f, http.MethodPost, "/v1/federation/peers/trust", map[string]any{"instance": peer, "preview": true}), &p)
+		testharness.DecodeJSON(t, fedHuman(t, f, http.MethodPost, "/v1/federation/peers/trust", map[string]any{"instance": bob, "preview": true}), &p)
 		return p
 	}
-	// opens says of each link that the preview names whether it opens channels.
-	opens := func(p trustPreview) map[string]bool {
-		got := map[string]bool{}
+	// foretold sets the level, and holds what the preview said before against what is then.
+	foretold := func(level string) {
+		t.Helper()
+		p := preview()
+		require.Len(t, p.Links, 2)
+		rec := fedHuman(t, f, http.MethodPost, "/v1/federation/peers/trust", map[string]any{"instance": bob, "level": level, "confirm_fingerprint": proto.Fingerprint(fh.peer.id.Pub)})
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 		for _, l := range p.Links {
 			assert.Equal(t, "web", l.Group)
 			assert.Equal(t, "counterslop", l.RemoteGroup)
-			got[l.ID+" "+l.Direction] = l.Channels != nil && *l.Channels
+			want := l.Restricted
+			if level == "unrestricted" {
+				want = l.Unrestricted
+			}
+			assert.Equal(t, want, carries(l.ID), "%s, %s", l.Direction, level)
 		}
-		return got
 	}
-	both := map[string]bool{out.ID + " out": true, in.ID + " in": true}
-	set := func(body map[string]any) {
+	set := func(id string, body map[string]any) {
 		t.Helper()
-		require.Equal(t, http.StatusOK, fedHuman(t, f, http.MethodPatch, "/v1/groups/web/links/"+in.ID, body).Code)
+		require.Equal(t, http.StatusOK, fedHuman(t, f, http.MethodPatch, "/v1/groups/web/links/"+id, body).Code)
+	}
+	all, mail := carriage{Messages: true, Channels: true}, carriage{Messages: true}
+
+	assert.Equal(t, all, carries(in.ID))
+	assert.Equal(t, all, carries(out.ID))
+	foretold("unrestricted")
+	assert.Equal(t, "unrestricted", preview().Was)
+	foretold("restricted")
+	assert.Equal(t, all, carries(in.ID), "the group is shared, so it stays")
+
+	for _, id := range []string{in.ID, out.ID} {
+		set(id, map[string]any{"channels": false})
+		assert.Equal(t, mail, carries(id))
+		set(id, map[string]any{"channels": true, "messaging": false})
+		assert.Equal(t, carriage{Why: "off"}, carries(id))
+		set(id, map[string]any{"messaging": true})
 	}
 
-	setFedTrustLevel(t, fh, "unrestricted")
-	p := preview("bob")
-	assert.Equal(t, "unrestricted", p.Was)
-	assert.Equal(t, "restricted", p.Level)
-	assert.Equal(t, both, opens(p))
-	setFedTrustLevel(t, fh, "restricted")
-	assert.Equal(t, both, opens(preview("bob")), "lowered trust leaves them as they were set")
-
-	set(map[string]any{"messaging": false})
-	assert.Equal(t, map[string]bool{out.ID + " out": true, in.ID + " in": false}, opens(preview("bob")), "without messages a link opens nothing")
-	set(map[string]any{"messaging": true, "channels": false})
-	assert.Equal(t, map[string]bool{out.ID + " out": true, in.ID + " in": false}, opens(preview("bob")))
-
-	// Taken back and given again.
-	require.Equal(t, http.StatusOK, fedHuman(t, f, http.MethodPost, "/v1/federation/peers/untrust", map[string]any{"instance": "bob"}).Code)
-	p = preview(bob)
-	assert.Empty(t, p.Was)
-	assert.Equal(t, map[string]bool{out.ID + " out": true, in.ID + " in": false}, opens(p))
+	// Taken back, and given again: the grants are gone with it, so the way in rests.
+	require.Equal(t, http.StatusOK, fedHuman(t, f, http.MethodPost, "/v1/federation/peers/untrust", map[string]any{"instance": bob}).Code)
+	assert.Equal(t, carriage{Why: "untrusted"}, carries(in.ID))
+	assert.Empty(t, preview().Was)
 	peer, err := db.GetFederationPeer(bob)
 	require.NoError(t, err)
 	assert.Nil(t, peer, "a preview trusts nobody")
+	foretold("restricted")
+	assert.Equal(t, carriage{Why: "unshared"}, carries(in.ID))
+	assert.Equal(t, all, carries(out.ID))
+	foretold("unrestricted")
+	assert.Equal(t, all, carries(in.ID), "it sees every group")
+	foretold("restricted")
+	assert.Equal(t, carriage{Why: "unshared"}, carries(in.ID))
+	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: bob, Slug: agentd.PermGroupsVisibilityRead, Scope: db.FederationGroupScope(g.ID)}))
+	assert.Equal(t, all, carries(in.ID))
 
 	setChatMachines(t, true, false)
-	for _, l := range preview(bob).Links {
-		assert.Nil(t, l.Channels, "nothing about channels while the chat is not used across machines")
-		assert.True(t, l.Messages)
+	assert.Equal(t, mail, carries(in.ID))
+	assert.Equal(t, mail, carries(out.ID))
+	setChatMachines(t, true, true)
+	d, err := db.Open()
+	require.NoError(t, err)
+	for state, why := range map[string]string{"unknown": "unconfirmed", "revoked": "not_active", "active": ""} {
+		_, err = d.Exec(`UPDATE federation_group_links SET remote_state=?`, state)
+		require.NoError(t, err)
+		assert.Equal(t, why, carries(in.ID).Why)
+		assert.Equal(t, why, carries(out.ID).Why)
 	}
+	_, err = d.Exec(`UPDATE federation_group_links SET remote_state='active'`)
+	require.NoError(t, err)
 	require.NoError(t, db.ArchiveAgentGroup("web"))
-	assert.Empty(t, preview(bob).Links, "an archived group's links carry nothing")
+	assert.Equal(t, carriage{Why: "no_group"}, carries(in.ID))
+	assert.Equal(t, carriage{Why: "no_group"}, carries(out.ID))
+	assert.Empty(t, preview().Links)
+}
+
+// A profile that shares the group brings the way in back at once, and the preview knows it.
+func TestFederation_TrustPreviewCountsWhatTheProfileShares(t *testing.T) {
+	fh := newFedHarness(t)
+	f, bob := fh.f, fh.peer.id.ID()
+	g := f.HaveGroup("web")
+	_, in := openTwoWayLink(t, fh, g.Name, nil)
+	require.Equal(t, http.StatusOK, fedHuman(t, f, http.MethodPost, "/v1/federation/peers/untrust", map[string]any{"instance": bob}).Code)
+	require.NoError(t, db.SaveFederationNodeProfile(&db.FederationNodeProfile{Name: "shares-web", Definition: db.FederationNodeProfileSpec{TrustLevel: "restricted", Labels: []string{},
+		PeerGrants: []db.FederationPeerGrant{{Slug: agentd.PermGroupsVisibilityRead, Scope: db.FederationGroupScope(g.ID)}}}}))
+	for profile, why := range map[string]string{"": "unshared", "shares-web": ""} {
+		var p trustPreview
+		testharness.DecodeJSON(t, fedHuman(t, f, http.MethodPost, "/v1/federation/peers/trust", map[string]any{"instance": bob, "preview": true, "profile": profile}), &p)
+		for _, l := range p.Links {
+			if l.ID == in.ID {
+				assert.Equal(t, why, l.Restricted.Why, "profile %q", profile)
+			}
+		}
+		assert.Len(t, p.Links, 2)
+	}
 }
 
 // The one message about the links: which open channels, which stay for messages, and why.
@@ -117,7 +183,19 @@ func TestChatMachines_TheNoticeOfTheLinks(t *testing.T) {
 	assert.Contains(t, notice(), start+there+stays+"bob doesn't see who is in the group either\n")
 	_, err = db.SetFederationGroupLinkFlags(in.ID, &shown, nil, nil)
 	require.NoError(t, err)
-	assert.Contains(t, notice(), stays+"it was accepted by a standing permission (groups.link.accept), not by you\n")
+	assert.Contains(t, notice(), stays+"it was accepted by a standing permission (groups.link.accept), or it is set so here\n")
+
+	// Trusted again, the way in rests until the group is shared.
+	on := false
+	_, err = db.SetFederationGroupLinkFlags(in.ID, nil, nil, &on)
+	require.NoError(t, err)
+	bob := fh.peer.id.ID()
+	require.Equal(t, http.StatusOK, fedHuman(t, fh.f, http.MethodPost, "/v1/federation/peers/untrust", map[string]any{"instance": bob}).Code)
+	_, body, err = agentd.MachineLinksNoticeForTest()
+	require.NoError(t, err)
+	assert.Empty(t, body, "a machine that isn't trusted now")
+	require.Equal(t, http.StatusOK, fedHuman(t, fh.f, http.MethodPost, "/v1/federation/peers/trust", map[string]any{"instance": bob, "label": "bob"}).Code)
+	assert.Equal(t, start+there+"\nThese links carry nothing now. When that changes, they carry messages and open channels too:\n- “counterslop” on bob into “web”: “web” isn't shared with bob\n"+end(out.ID), notice())
 
 	// A link without messages has nothing to tell.
 	for _, id := range []string{in.ID, out.ID} {

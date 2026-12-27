@@ -93,9 +93,12 @@ the hub cannot set it. Downgrading or untrusting affects subsequent authorizatio
 reads immediately, including reads by in-flight operations.
 
 [Links between groups](#group-links-and-peer-proposals) keep their settings through both. Restricting a
-peer leaves its links as they were set. An untrusted peer's links carry nothing,
-and are live again when you trust it again: `trust`, and the dialog in
-⚙ Fleet config → Peers, name them before you confirm.
+peer leaves its links as they were set, but a link into a group here carries
+something only while the group is shared with the peer: by a grant, or by
+unrestricted trust. An untrusted peer's links carry nothing. When you trust it
+again, those into its groups are live again, and those into groups here as soon
+as you share the group with it, as untrusting removed its grants. `trust`, and the
+dialog in ⚙ Fleet config → Peers, name them before you confirm.
 
 ## Peer grants: what a peer may see and do
 
