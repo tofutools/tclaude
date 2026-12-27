@@ -16,7 +16,7 @@ export const proposing = signal('');
 
 // canPropose: a thread that somebody else began is theirs to confirm.
 // An automatic notice is nobody's.
-export const canPropose = (first) => !!first && !first.thread && !first.deleted_at && !first.source && first.author !== OPERATOR && !first.state?.done && !first.state?.proposed;
+export const canPropose = (first) => !!first && !first.thread && !first.deleted_at && !first.source && first.author !== OPERATOR && !first.ours && !first.state?.done && !first.state?.proposed;
 
 // The focus stays in the pane when what had it goes.
 export function useKeepFocus(ref) {
@@ -55,7 +55,7 @@ function WordsLine({ label, placeholder, send, look = 'success', onSend, onCance
 }
 
 // ProposeLine is at the top of its thread.
-export function ProposeLine({ first, actions, phone = false }) {
+export function ProposeLine({ first, actions, phone = false, mark = phone }) {
   const id = first?.id;
   const can = canPropose(first);
   const agents = useContext(AgentsContext);
@@ -67,7 +67,7 @@ export function ProposeLine({ first, actions, phone = false }) {
   // The daemon asks somebody else when the author is no longer there.
   return html`<div class="chat-propose"><p>${agents.has(first.author) ? first.author_name : 'Whoever is asked'} confirms it, or says what is missing.</p>
     <${WordsLine} label="What was done" placeholder="What was done (can stay empty)" send="I think it’s done" onCancel=${close} onSend=${(text) => actions.propose(first.id, text)}>
-      ${phone && html`<${Button} size="sm" onClick=${() => { close(); void actions.setDone(first.id, true); }}>Mark done<//>`}<//></div>`;
+      ${mark && html`<${Button} size="sm" onClick=${() => { close(); void actions.setDone(first.id, true); }}>Mark done<//>`}<//></div>`;
 }
 
 function Answers({ onConfirm, onMissing }) {

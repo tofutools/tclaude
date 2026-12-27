@@ -21,6 +21,8 @@ import (
 type chatNoticeFlow struct {
 	*peerChatFlow
 	carl string
+	// old: Bob's machine can't confirm.
+	old bool
 }
 
 func newChatNoticeFlow(t *testing.T, takes bool) *chatNoticeFlow {
@@ -34,12 +36,12 @@ func newChatNoticeFlow(t *testing.T, takes bool) *chatNoticeFlow {
 // catalog has Bob's machine say whom it shares, and whether it takes notices.
 func (h *chatNoticeFlow) catalog(takes bool) {
 	h.t.Helper()
-	sendProposalControl(h.fh.peer, proto.KindCatalog, proto.CatalogPayload{PeerProposals: true, PeerViewAgents: true, ChatNotices: takes, Groups: []proto.CatalogGroup{{
+	sendProposalControl(h.fh.peer, proto.KindCatalog, proto.CatalogPayload{PeerProposals: true, PeerViewAgents: true, ChatNotices: takes, ChatConfirms: takes && !h.old, Groups: []proto.CatalogGroup{{
 		ID: linkRemoteGroup, Name: "counterslop", Caps: []string{proto.CapRoster, proto.CapMail},
 		Members: []proto.CatalogMember{{Agent: "agt_ann", Name: "ann"}, {Agent: "agt_zoe", Name: "zoe"}}}}})
 	fedEventually(h.t, "Bob's catalog", func() bool {
 		raw, _, _ := db.GetFederationCatalog(h.fh.peer.id.ID())
-		return strings.Contains(raw, "agt_zoe") && strings.Contains(raw, "chat_notices") == takes
+		return strings.Contains(raw, "agt_zoe") && strings.Contains(raw, "chat_notices") == takes && strings.Contains(raw, "chat_confirms") == (takes && !h.old)
 	})
 }
 

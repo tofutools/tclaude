@@ -96,7 +96,7 @@ func chatOnlyThere(ref string) error {
 		return nil
 	}
 	return &chatRefError{status: http.StatusBadRequest, code: "invalid_arg",
-		message: proto.StripControls(ref) + " is on another machine: it can be read with `chat history` and `chat thread`, searched with `chat search --in`, posted in, answered and reacted to, its files saved with `chat files`, and nothing else yet"}
+		message: proto.StripControls(ref) + " is on another machine: it can be read with `chat history` and `chat thread`, searched with `chat search --in`, posted in, answered and reacted to, its threads marked as done, its files saved with `chat files`, and nothing else yet"}
 }
 
 // chatMachineRef is what stands behind the "@" in an address: the operator's label for the
@@ -273,6 +273,7 @@ const chatMachineFailed = http.StatusFailedDependency
 var chatMachineCodes = map[string]int{
 	"invalid_arg": http.StatusBadRequest, "not_found": http.StatusNotFound, "read_only": http.StatusConflict, "key_conflict": http.StatusConflict, "ambiguous": http.StatusConflict,
 	"away": http.StatusConflict, "timeout": chatMachineFailed, "machine_limited": http.StatusTooManyRequests, chatFileGone: http.StatusGone, chatPiecesBusy: http.StatusConflict, chatFileMissing: http.StatusConflict, "too_many_wakes": http.StatusConflict, "reaction_limit": http.StatusConflict, "auth": http.StatusForbidden,
+	"not_proposed": http.StatusConflict, "changed_meanwhile": http.StatusConflict,
 }
 
 // answer decodes what the machine answered into out, or says why there is none.
@@ -682,12 +683,16 @@ func postChatThere(ctx context.Context, by chatCaller, g chatGroupThere, body ch
 			return out, nil
 		}
 	}
-	var refused *chatRefError
-	if errors.As(err, &refused) && slices.Contains([]string{"peer_unreachable", "peer_invalid_response", "peer_failed"}, refused.code) && body.Key != "" {
-		// The post may be there all the same.
-		refused.message += "; the post may have arrived or not. Send it again with --key " + chatOutsideLine(body.Key, 200) + ", and it is there once"
-	}
+	sayChatUnsure(err, body.Key)
 	return nil, err
+}
+
+// sayChatUnsure adds to an error after which nobody knows whether the post is there how it is sent again.
+func sayChatUnsure(err error, key string) {
+	var refused *chatRefError
+	if key != "" && errors.As(err, &refused) && slices.Contains([]string{"peer_unreachable", "peer_invalid_response", "peer_failed"}, refused.code) {
+		refused.message += "; the post may have arrived or not. Send it again with --key " + chatOutsideLine(key, 200) + ", and it is there once"
+	}
 }
 
 // chatGroupOf is the one of the groups that has the channel, or without one the post. It is found by
@@ -706,6 +711,85 @@ func chatGroupOf(ctx context.Context, groups []chatGroupThere, by chatCaller, ch
 		}
 	}
 	return groups[0], nil
+}
+
+// chatDoneThere says what becomes of a thread on another machine. It reports whether the thread is
+// there, and has then answered.
+func chatDoneThere(w http.ResponseWriter, r *http.Request, by chatCaller, body chatDoneBody) bool {
+	if body.Done == nil && !body.Propose {
+		return false // refused where the post is looked for
+	}
+	there, err := chatIsThere(by, body.Thread)
+	if there == nil && err == nil {
+		return false
+	}
+	var groups []chatGroupThere
+	if err == nil {
+		ref := chatMachineRef(there.peer)
+		body.Thread, body.Body = there.thing, chatNamesThere(body.Body, ref)
+		if body.Ask != "" {
+			body.Ask, err = chatAskedThere(there.peer, ref, body.Ask)
+		}
+	}
+	if err == nil {
+		groups, err = there.groups(r, by, PermChatPost)
+	}
+	if err != nil {
+		writeChatError(w, err)
+		return true
+	}
+	setAuditDetail(r, "to "+there.peer.InstanceID)
+	done, err := admitChatMachine(by)
+	if err != nil {
+		writeChatError(w, err)
+		return true
+	}
+	defer done()
+	ctx, cancel := context.WithTimeout(r.Context(), chatMachineWait)
+	defer cancel()
+	g, err := chatGroupOf(ctx, groups, by, "", there.thing)
+	var got struct {
+		chatThreadJSON
+		Posted *chatThreadPosted `json:"posted"`
+	}
+	if err == nil {
+		err = g.ask(ctx, by, http.MethodPost, "threads", nil, body, &got)
+	}
+	if err != nil {
+		if body.Body != "" || body.Propose {
+			sayChatUnsure(err, body.Key)
+		}
+		writeChatError(w, err)
+		return true
+	}
+	view := newChatMachineView(g, by)
+	state, ok := view.thread(got.chatThreadJSON)
+	var posted *chatThreadPosted
+	if p := got.Posted; ok && p != nil {
+		ok = db.IsChatPostID(p.ID) && (p.Kind == db.ChatMain || p.Kind == db.ChatTopic)
+		posted = &chatThreadPosted{ID: view.at(p.ID), Seq: p.Seq, Channel: view.channelName(p.Channel), Kind: p.Kind, Address: there.written}
+		if name, isName := strings.CutPrefix(p.Address, "ch:"+g.name+"/"); isName {
+			if address := view.address("", p.Kind, g.name, name); address != view.at("") {
+				posted.Address = address
+			}
+		}
+	}
+	if !ok {
+		writeChatError(w, view.invalid())
+		return true
+	}
+	if posted != nil {
+		if err := db.WroteInChatThere(g.peer.InstanceID, got.Thread, by.ID, time.Now()); err != nil {
+			slog.Warn("chat: that somebody here wrote on another machine could not be kept", "error", err)
+		}
+	}
+	if by.operator() {
+		if err := db.AnsweredOperatorChatNotices(g.peer.InstanceID, got.Thread); err != nil {
+			slog.Warn("chat: that the operator settled a thread on another machine could not be kept", "error", err)
+		}
+	}
+	writeChatThreadPosted(w, state, posted)
+	return true
 }
 
 // chatAskedThere is whom a post asks, as the machine calls them. The bare word "operator", or our

@@ -259,6 +259,8 @@ type ChatNoticePayload struct {
 	Post    string `json:"post"`
 	// Why is "asked", "named" or "thread", for an answer in a thread that they are in.
 	Why string `json:"why"`
+	// Confirm goes with "asked": the post proposes the thread as done, and they are to confirm it.
+	Confirm bool `json:"confirm,omitempty"`
 	// Settled: the question that Post asks needs no answer from them any more.
 	Settled bool `json:"settled,omitempty"`
 }
@@ -305,6 +307,8 @@ type CatalogPayload struct {
 	PeerViewAgents bool `json:"peer_view_agents,omitempty"`
 	// ChatNotices: the node tells its agents and its operator of posts elsewhere (KindChatNotice).
 	ChatNotices bool `json:"chat_notices,omitempty"`
+	// ChatConfirms: they can confirm there that a thread is done (ChatNoticePayload.Confirm).
+	ChatConfirms bool `json:"chat_confirms,omitempty"`
 	// SpawnThreads: the node takes SpawnRequestPayload.Chat.
 	SpawnThreads bool `json:"spawn_threads,omitempty"`
 	// PAFVersions lists the PAF versions (MAJOR.MINOR) this peer imports

@@ -76,10 +76,13 @@ func TestSpawnChatThere_TheTaskIsAThreadByWhoeverAsked(t *testing.T) {
 	prompt, _ := h.fh.f.World.SpawnInitialPrompt(out.ConvID)
 	assert.NotContains(t, prompt, "in green")
 	assert.Contains(t, prompt, "operator@bob")
-	assert.NotContains(t, prompt, "--propose", "nobody confirms over a link")
+	assert.Contains(t, prompt, "--propose", "Bob can confirm from there")
 
+	h.old = true
+	h.catalog(true)
 	out = h.started(map[string]any{"name": "second", "initial_message": "Mow the lawn", "chat_channel": "plans"})
 	assert.Equal(t, "ch:web/plans", out.Chat.Channel)
+	h.fh.f.AssertSpawnInitialPrompt(out.ConvID, "tclaude agent chat done "+out.Chat.Thread+" \"the result\"", 10*time.Second) // an older tclaude can't
 	root := h.post(h.plans, "", "Who waters the plants?")
 	out = h.started(map[string]any{"name": "third", "chat_thread": root.ID})
 	assert.Equal(t, "posted", out.Chat.State, out.Chat.Reason)

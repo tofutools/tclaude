@@ -298,10 +298,14 @@ func chatForElsewhere(view *chatPostJSON) {
 		view.TaskFor.Why = ""
 	}
 	if view.State != nil {
-		view.State.Untold = "" // of a third machine it is none of theirs
-		if view.State.Start != nil {
-			view.State.Start.Why = ""
-		}
+		view.State.forElsewhere()
+	}
+}
+
+func (t *chatThreadJSON) forElsewhere() {
+	t.Untold = "" // of a third machine it is none of theirs
+	if t.Start != nil {
+		t.Start.Why = ""
 	}
 }
 

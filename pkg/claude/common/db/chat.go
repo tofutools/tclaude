@@ -1114,9 +1114,6 @@ func (in *NewChatPost) check() error {
 	if err := checkChatEndWhy(in.EndWhy); err != nil {
 		return err
 	}
-	if err := chatHere(in.ProposeTo); err != nil {
-		return err
-	}
 	for _, w := range in.Wakes {
 		if err := chatHere(w.AgentID); err != nil {
 			return err
@@ -1203,7 +1200,7 @@ func addChatPostTx(tx *sql.Tx, now time.Time, in NewChatPost) (post *ChatPost, c
 	if c.ReadOnly() {
 		return post, created, ErrChatReadOnly
 	}
-	if err := chatMayName(c, append([]string{in.Author, in.WaitsFor}, in.Mentions...)...); err != nil {
+	if err := chatMayName(c, append([]string{in.Author, in.WaitsFor, in.ProposeTo}, in.Mentions...)...); err != nil {
 		return post, created, err
 	}
 	for _, n := range in.Notices {

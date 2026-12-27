@@ -300,7 +300,7 @@ func machineLinksNotice(links []db.FederationGroupLink) (subject, body string, o
 	}
 	var b strings.Builder
 	const title = "Links between machines now cover open channels too"
-	b.WriteString("The chat works between linked machines: a link between groups also opens the open chat channels of the group that it leads to, to read all of them and to post there. It also covers the files in posts, reactions, and marking as done the threads that one began or is asked in: these come with a later version. Links used to carry messages only. Private channels and direct messages stay closed.\n")
+	b.WriteString("The chat works between linked machines: a link between groups also opens the open chat channels of the group that it leads to, to read all of them and to post there. It also covers the files in posts, reactions, and marking as done the threads that one began or is asked in. Links used to carry messages only. Private channels and direct messages stay closed.\n")
 	part := func(title string, lines []string) {
 		if len(lines) > 0 {
 			b.WriteString("\n" + title + "\n" + strings.Join(lines, "\n") + "\n")

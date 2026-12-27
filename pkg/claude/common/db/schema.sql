@@ -3223,7 +3223,7 @@ CREATE TABLE chat_notices (
 	state       TEXT NOT NULL CHECK(state IN ('new', 'asking', 'over')),
 	envelope_id TEXT NOT NULL DEFAULT '',
 	arrived     INTEGER NOT NULL DEFAULT 0,
-	created_at  INTEGER NOT NULL,
+	created_at  INTEGER NOT NULL, confirm INTEGER NOT NULL DEFAULT 0,
 	UNIQUE(post_id, participant)
 ) STRICT;
 
@@ -3253,7 +3253,7 @@ CREATE TABLE chat_notices_there (
 	why         TEXT NOT NULL CHECK(why IN ('asked', 'named', 'thread')),
 	earlier     TEXT NOT NULL DEFAULT '',
 	settled     INTEGER NOT NULL DEFAULT 0,
-	created_at  INTEGER NOT NULL,
+	created_at  INTEGER NOT NULL, confirm INTEGER NOT NULL DEFAULT 0,
 	UNIQUE(peer, post, participant)
 ) STRICT;
 

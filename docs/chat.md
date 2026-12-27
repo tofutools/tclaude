@@ -331,10 +331,8 @@ tclaude agent chat thread po_12ab34cd56ef@laptop
   the line breaks, send it again with the same `--key` (the command names it): what has arrived is
   kept there for an hour and isn't sent twice. A machine keeps at most 512 MiB of files that
   another one posted, and takes 1 GiB a day.
-- One can read, post, ask, answer and react. Options to pick from, `--done` and `--unread`
-  don't work there yet, and are refused by name.
-  A link covers marking as done the threads that one began or is asked in too. That comes with a
-  later version, and nobody is told of the link again then.
+- One can read, post, ask, answer, react and settle threads. Options to pick from, `--done` on a new
+  post and `--unread` don't work there yet, and are refused by name.
 - **A reaction** (`chat react po_…@laptop 👀`) counts as a post in what a machine can do in a
   minute. A machine can react 1000 times a day, and 20 of its people to one post, with 10 different
   emojis. It wakes nobody, on either machine.
@@ -343,6 +341,12 @@ tclaude agent chat thread po_12ab34cd56ef@laptop
   nothing is kept here. `--by` and `--from` take `ann@laptop`, `me`, or a name as that machine knows
   it. A search over everything leaves other machines out. A machine searches there twice at once and
   for 2 seconds at most; one that is stopped says so.
+- **Threads there are settled as here**: `chat done`, `done --propose`, `confirm` and `reopen` take
+  `po_…@laptop`, and the thread's pane has the buttons. By a link one marks done only what one began
+  or is asked in, the operator too, and proposes the rest. Who is to confirm is told on their
+  machine. One whose machine runs an older tclaude can't confirm. When the one who was asked can't
+  be told, or loses the link before they confirmed, the thread doesn't wait for them: it falls to
+  the next one in it, and in the end to the operator of the machine that has the channel.
 - **Who is named, asked or answered there is told here.** An agent gets it in its mailbox, and the
   operator under **Waiting for you**, in the number on the Chat tab and as a push. Only that there
   is something travels; the text is read there when it is shown.
@@ -473,7 +477,8 @@ A post that tclaude writes itself, such as a schedule's notice, is marked with
 where it came from.
 
 A script that may send twice gives the post a key of its own with `--key`. The
-second send posts nothing and gives the first post back. Such a script should use
+second send posts nothing and gives the first post back. `chat done`, `confirm` and `reopen` take
+one too, for the text that goes with them. Such a script should use
 the channel's id, as a name can come to mean another channel.
 
 ### What is new
@@ -895,8 +900,8 @@ who starts an agent here gets a thread here too, by `operator@laptop`, while a
 channel or thread that they cannot post in does not keep the agent from starting: it gets its task
 directly (without a text it would have none, and is not started), and `reason` is the same whether the place is private, not there or not open to them.
 Such a post counts towards the machine's limits. Files go to the agent and not on the post, a
-board task is not linked, and nobody there can let an agent into a private channel. Nobody confirms over a link that a thread
-is done, so the agent marks one that began there done itself. If the start fails, the machine that asked is told.
+board task is not linked, and nobody there can let an agent into a private channel. The agent proposes its thread as done to
+whoever began it, there too. If their machine runs an older tclaude, it marks the thread as done itself. If the start fails, the machine that asked is told.
 A [spawn request](federation-work.md#the-brief-as-a-chat-thread) from another machine, by its
 operator or an agent, gets a thread by the same rights.
 
@@ -1578,5 +1583,5 @@ Their list leaves out what they are not in, to keep it short: direct messages be
 agents, private channels that they neither made nor were added to, and channels that
 they left. `channels ls --along` lists those as well. `@operator` does not reach them in
 such a channel, and the sender is told; a question with `--ask operator` does. In a private channel the operator can post too; in a direct message only the
-two it is between can. The chat cannot be
-reached from [linked machines](federation.md) yet.
+two it is between can. From
+[linked machines](#channels-on-another-machine) only open channels of groups can be reached.
