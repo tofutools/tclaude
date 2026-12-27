@@ -96,6 +96,8 @@ func handleDashboardChatLive(w http.ResponseWriter, r *http.Request) {
 	chatRoute(serveChatLive)(w, asDashboardHumanPeer(r))
 }
 
+// serveChatLive takes no agents (only the dashboard opens it), so that it lasts at most as long as
+// the login.
 func serveChatLive(w http.ResponseWriter, r *http.Request, _ chatCaller) {
 	wake, ok := chatLive.subscribe()
 	if !ok {
@@ -124,6 +126,9 @@ func serveChatLive(w http.ResponseWriter, r *http.Request, _ chatCaller) {
 	send := func() bool {
 		if cfg, _ := config.Load(); !cfg.ChatEnabled() {
 			return false
+		}
+		if login, remote := r.Context().Value(remoteAuthedCtxKey{}).(remoteAuthSession); remote && !login.ExpiresAt.IsZero() && !time.Now().Before(login.ExpiresAt) {
+			return false // it has to log in anew
 		}
 		// Before the versions: what comes between is found the next time.
 		marksNow := db.ChatReadChanges()

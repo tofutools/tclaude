@@ -178,11 +178,11 @@ func chatReadableIDs(id string) ([]string, error) {
 		return nil, nil
 	}
 	out := []string{}
-	conv, err := db.CurrentConvForAgent(id)
-	if err != nil || conv == "" {
+	by, err := agentHereByID(id)
+	if err != nil || !by.agent() {
 		return out, err
 	}
-	r, by := httpRequestAsAgent(conv), chatCaller{Conv: conv, ID: id}
+	r := httpRequestAsAgent(by.Conv)
 	groups, err := chatListedGroups(r, by)
 	if err != nil {
 		return nil, err

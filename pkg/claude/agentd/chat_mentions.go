@@ -198,11 +198,11 @@ func chatReadsOnlyByLink(id string, c *db.ChatChannel) bool {
 	if id == db.ChatOperator || c.Private || c.GroupID == 0 {
 		return false
 	}
-	conv, err := db.CurrentConvForAgent(id)
-	if err != nil || conv == "" {
+	by, err := agentHereByID(id)
+	if err != nil || !by.agent() {
 		return false
 	}
-	via, err := chatOnlyByLink(httpRequestAsAgent(conv), chatCaller{Conv: conv, ID: id}, c)
+	via, err := chatOnlyByLink(httpRequestAsAgent(by.Conv), by, c)
 	return err != nil || via != nil
 }
 
@@ -294,11 +294,11 @@ func chatCanRead(id string, c *db.ChatChannel) bool {
 	if id == db.ChatOperator {
 		return true
 	}
-	conv, err := db.CurrentConvForAgent(id)
-	if err != nil || conv == "" {
+	by, err := agentHereByID(id)
+	if err != nil || !by.agent() {
 		return false
 	}
-	ok, err := chatReads(httpRequestAsAgent(conv), chatCaller{Conv: conv, ID: id}, c)
+	ok, err := chatReads(httpRequestAsAgent(by.Conv), by, c)
 	return err == nil && ok
 }
 

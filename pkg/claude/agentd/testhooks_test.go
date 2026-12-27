@@ -673,6 +673,37 @@ func AsHumanPeer(r *http.Request) *http.Request {
 	return r.WithContext(context.WithValue(r.Context(), peerKey{}, p))
 }
 
+// AsLinkedMachine marks a request as forwarded from a linked machine: by its operator with
+// unrestricted trust ("trusted"), or under grants by its operator ("operator") or an agent of it
+// ("agent").
+func AsLinkedMachine(r *http.Request, who string) *http.Request {
+	ctx := context.WithValue(r.Context(), remoteAuthedCtxKey{}, true)
+	const machine = "machine-elsewhere"
+	switch who {
+	case "operator":
+		ctx = context.WithValue(ctx, peerGrantKey{}, &peerGrantAuthority{peer: machine, principal: peerPrincipal(nil, machine)})
+	case "agent":
+		ctx = context.WithValue(ctx, peerGrantKey{}, &peerGrantAuthority{peer: machine,
+			principal: peerPrincipal(&peerView{agent: &proto.PeerViewAgent{ID: "agt_elsewhere"}}, machine)})
+	}
+	return r.WithContext(ctx)
+}
+
+// AsRemoteLogin marks a request as the operator's from a phone or another computer, logged in
+// until expires.
+func AsRemoteLogin(r *http.Request, expires time.Time) *http.Request {
+	return r.WithContext(context.WithValue(r.Context(), remoteAuthedCtxKey{}, remoteAuthSession{ExpiresAt: expires}))
+}
+
+// ChatRoutePatterns are the patterns of all chat routes.
+func ChatRoutePatterns() []string {
+	var out []string
+	for _, route := range chatRoutes {
+		out = append(out, route.pattern)
+	}
+	return out
+}
+
 // AsUnconfirmedPeer attaches a synthetic peer that classify() resolves
 // to classUnconfirmed — a caller with no Claude Code ancestor and no
 // operator token. Fail-closed: every human-vs-agent gate refuses it.

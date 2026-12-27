@@ -25,14 +25,9 @@ func groupChatForExport(r *http.Request, g *db.AgentGroup) (*groupexport.Chat, s
 	if queryFalse(r.URL.Query().Get("chat")) {
 		return nil, "left out", nil
 	}
-	by := chatCaller{ID: db.ChatOperator}
-	if !callerIsHuman(r) {
-		conv := confirmedAgentConv(r)
-		id, err := db.AgentIDForConv(conv)
-		if err != nil || id == "" {
-			return nil, "", err
-		}
-		by = chatCaller{Conv: conv, ID: id}
+	by, err := chatCallerOf(r)
+	if err != nil || !by.here() {
+		return nil, "", err
 	}
 	all, err := db.ListChatGroupChannels(g.ID, true)
 	if err != nil {

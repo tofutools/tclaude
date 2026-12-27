@@ -101,12 +101,12 @@ func storeMessageFiles(w http.ResponseWriter, fromConv string, files *chatPostFi
 	if files.payload = inline; !files.any() {
 		return true
 	}
-	id, err := db.AgentIDForConv(fromConv)
+	by, err := agentHereByConv(fromConv)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
 		return false
 	}
-	return files.store(w, chatCaller{Conv: fromConv, ID: id})
+	return files.store(w, by)
 }
 
 func (req *sendReq) inChat(fromConv string) *db.AgentMessageChat {

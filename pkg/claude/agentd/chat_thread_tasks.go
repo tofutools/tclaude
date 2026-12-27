@@ -59,7 +59,7 @@ func chatThreadTaskViews(by chatCaller, posts []*db.ChatPost) (map[string][]any,
 
 // chatRequestOf is a request of the caller's own, for what it may read.
 func chatRequestOf(by chatCaller) *http.Request {
-	if by.operator() {
+	if !by.agent() {
 		return nil
 	}
 	return httpRequestAsAgent(by.Conv)
@@ -142,18 +142,11 @@ type taskboardThreadView struct {
 // taskboardChatCaller is who asks for a board as the chat knows them, false for whom the chat
 // is not: another node, or while it is off.
 func taskboardChatCaller(r *http.Request) (chatCaller, bool) {
-	if cfg, _ := config.Load(); !cfg.ChatEnabled() || requestFromPeerNode(r) || taskboardPeerAuthor(r) != "" {
+	if cfg, _ := config.Load(); !cfg.ChatEnabled() {
 		return chatCaller{}, false
 	}
-	if callerIsHuman(r) {
-		return chatCaller{ID: db.ChatOperator}, true
-	}
-	conv := confirmedAgentConv(r)
-	if conv == "" {
-		return chatCaller{}, false
-	}
-	id, err := db.AgentIDForConv(conv)
-	return chatCaller{Conv: conv, ID: id}, err == nil && id != ""
+	by, err := chatCallerOf(r)
+	return by, err == nil && by.here()
 }
 
 // stampTaskThreads adds the threads that each task is on, those that the caller can read. A

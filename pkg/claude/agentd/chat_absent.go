@@ -85,7 +85,7 @@ func chatAbsentViews(by chatCaller, c *db.ChatChannel, absent []chatParticipant)
 		if err != nil {
 			return nil, err
 		}
-		who := chatCaller{Conv: conv, ID: p.ID}
+		who := agentHere(conv, p.ID)
 		view := chatAbsentJSON{chatParticipant: p, May: []string{}}
 		if manages && !chatDenied(httpRequestAsAgent(conv), who, PermChatRead, chatContext(c)) {
 			if in, err := chatParticipantIsIn(p.ID, c); err != nil {

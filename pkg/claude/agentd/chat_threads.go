@@ -438,7 +438,7 @@ func chatPostToAnswer(r *http.Request, by chatCaller, id string) (*db.ChatPost, 
 		return nil, nil, err
 	}
 	reads := false
-	if c.Kind == db.ChatDirect {
+	if c.Kind == db.ChatDirect && by.here() {
 		reads, err = db.IsChatMember(c.ID, by.ID)
 	}
 	if err == nil && !reads {
@@ -491,11 +491,10 @@ func answerChatMessage(w http.ResponseWriter, r *http.Request, conv string, mess
 	if err != nil || p == nil {
 		return false
 	}
-	agentID, err := db.AgentIDForConv(conv)
-	if err != nil || agentID == "" {
+	by, err := agentHereByConv(conv)
+	if err != nil || !by.agent() {
 		return false
 	}
-	by := chatCaller{Conv: conv, ID: agentID}
 	body.Thread = p.Thread()
 	if sent, ok := sendChatPost(w, r, by, body, files); ok {
 		answer := sent.answer(by)

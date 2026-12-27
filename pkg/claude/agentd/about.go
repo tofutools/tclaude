@@ -58,27 +58,16 @@ func aboutRoute(fn func(http.ResponseWriter, *http.Request, aboutOf)) http.Handl
 			writeError(w, http.StatusForbidden, "about_local", "what agents say of themselves cannot be reached from another machine")
 			return
 		}
-		of := aboutOf{by: chatCaller{ID: db.ChatOperator}}
-		if !callerIsHuman(r) {
-			of.by.Conv = confirmedAgentConv(r)
-			if of.by.Conv == "" {
-				// The shared gate has the right refusal.
-				if _, ok := requirePermission(w, r, PermSelfAbout); ok {
-					writeError(w, http.StatusForbidden, "auth", "could not tell who is calling")
-				}
-				return
-			}
-			id, err := db.AgentIDForConv(of.by.Conv)
-			if err != nil {
-				writeError(w, http.StatusInternalServerError, "io", err.Error())
-				return
-			}
-			if id == "" {
-				writeError(w, http.StatusForbidden, "auth", "this needs an enrolled agent")
-				return
-			}
-			of.by.ID = id
+		by, err := chatCallerOf(r)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "io", err.Error())
+			return
 		}
+		if !by.here() {
+			refuseChatCaller(w, r, by, PermSelfAbout)
+			return
+		}
+		of := aboutOf{by: by}
 		who := strings.TrimPrefix(strings.TrimSpace(r.PathValue("who")), "@")
 		switch {
 		case who == "me":

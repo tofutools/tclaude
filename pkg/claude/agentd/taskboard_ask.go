@@ -166,9 +166,12 @@ func handleTaskboardAsk(w http.ResponseWriter, r *http.Request, g *db.AgentGroup
 // message's attachments, in their own directory of the message store. A
 // full inbox is refused with the queue's answer (0, nil).
 func queueTaskboardAskWithFiles(w http.ResponseWriter, m *db.AgentMessage, files []taskboardUpload) (int64, error) {
-	from, err := db.AgentIDForConv(m.FromConv)
+	by, err := agentHereByConv(m.FromConv)
 	if err != nil {
 		return 0, err
+	}
+	if m.OperatorAuthored {
+		by = theOperator()
 	}
 	payloads, size := taskAttachmentPayloads(files), int64(0)
 	for _, p := range payloads {
@@ -176,7 +179,7 @@ func queueTaskboardAskWithFiles(w http.ResponseWriter, m *db.AgentMessage, files
 	}
 	chatFilesMu.Lock()
 	defer chatFilesMu.Unlock()
-	if err := checkMessageFileQuota(chatCaller{Conv: m.FromConv, ID: from}, size, len(payloads)); err != nil {
+	if err := checkMessageFileQuota(by, size, len(payloads)); err != nil {
 		writeHumanMessageAttachmentQuotaError(w, err)
 		return 0, nil
 	}
