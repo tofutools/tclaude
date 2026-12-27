@@ -912,3 +912,37 @@ test('rows: a group owner wears the desktop owner tag after its role', async (t)
   assert.equal(row('payments-fix').querySelector('.owner-badge'), null);
   assert.equal(c.querySelectorAll('.owner-badge').length, 2);
 });
+
+test('a sheet that the chat opened with a text closes without a question until something is changed', async (t) => {
+  const places = { group: 'steward', default: 'ch_main', places: [{ id: 'ch_main', name: 'steward', group: 'steward', kind: 'main' }] };
+  const fetchImpl = async (url) => (url.startsWith('/v1/chat/places') ? new Response(JSON.stringify(places), { status: 200 })
+    : new Response(JSON.stringify({ error: 'the launch failed', code: 'spawn', chat: { state: 'posted', thread: 'po_7', post: 'po_7' } }), { status: 500 }));
+  const { harness, state, c } = await setup(t, { fetchImpl });
+  const sheet = await harness.importDashboardModule('js/phone-agents-island.js');
+  const { requestClosePhoneSheet } = await harness.importDashboardModule('js/phone-sheet.js');
+  await harness.act(() => { state.snapshot.value = { ...SNAPSHOT, chat: {} }; });
+  let stored = 0;
+  const full = [];
+  const file = new File(['x'], 'a.txt');
+  const from = { note: '', onSpawned: null, onStored: () => { stored += 1; }, keeps: true, message: 'Paint', files: [{ id: 1, file, name: 'a.txt', size: 1 }] };
+  const form = () => c.querySelector('.phone-sheet form');
+  const open = async () => { await harness.act(() => sheet.openSpawnSheet({ state, group: 'steward', from, fetchImpl, uploadFiles: async () => [], openFull: (...args) => full.push(args) })); await settle(harness); };
+  const close = async () => { await harness.act(() => requestClosePhoneSheet()); await settle(harness); };
+  await open();
+  assert.equal(form().querySelector('textarea').value, 'Paint');
+  assert.match(form().textContent, /a\.txt/);
+  await close();
+  assert.equal(form(), null, 'the field in the chat has it all');
+  await open();
+  await harness.input(form().querySelector('[placeholder="Optional"]'), 'painter');
+  await close();
+  assert.ok(form(), 'a name is asked about');
+  await harness.act(() => [...form().querySelectorAll('button')].find((b) => /Keep|Go on|Back/.test(b.textContent)).click());
+  await harness.act(() => [...form().querySelectorAll('button')].find((b) => /All options/.test(b.textContent)).click());
+  assert.deepEqual([full[0][1].from.keeps, full[0][1].name, full[0][1].initialMessage], [false, 'painter', 'Paint']);
+  await open();
+  await harness.input(form().querySelector('textarea'), 'Paint it');
+  await close();
+  assert.ok(form(), 'so is another text');
+  assert.equal(stored, 0);
+});

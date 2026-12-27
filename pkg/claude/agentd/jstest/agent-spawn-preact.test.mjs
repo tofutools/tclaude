@@ -2142,10 +2142,10 @@ test('spawn saved prompts are chips sent as prompt_refs, separate from the typed
   }
 });
 
-function hotkey(harness, host, { shift = false } = {}) {
+function hotkey(harness, host, { shift = false, repeat = false } = {}) {
   const modal = host.querySelector('#agent-spawn-modal .cron-create-modal');
   const event = new harness.window.Event('keydown', { bubbles: true, cancelable: true });
-  Object.assign(event, { key: 'Enter', ctrlKey: true, shiftKey: shift });
+  Object.assign(event, { key: 'Enter', ctrlKey: true, shiftKey: shift, repeat });
   modal.dispatchEvent(event);
 }
 
@@ -2278,12 +2278,17 @@ test('a queued start in a thread keeps the thread, also when it is opened again'
   const places = { group: 'alpha', default: 'ch_a', places: [{ id: 'ch_a', name: 'alpha', group: 'alpha', kind: 'main' }] };
   const mounted = await mountSpawn(t, { ...queueActions(log), loadChatPlaces: async () => places, spawn: async (request) => { log.push(['spawn', request.body.chat_thread]); return {}; } }, { chat: {} });
   const { harness, host, state } = mounted;
-  state.open({ groupName: 'alpha', from: { note: '', onSpawned: null, thread: { id: 'po_1', title: 'Paint' } } });
+  let stored = 0;
+  state.open({ groupName: 'alpha', initialMessage: 'Now', from: { note: '', onSpawned: null, keeps: true, onStored: () => { stored += 1; }, thread: { id: 'po_1', title: 'Paint' } } });
   await flush(harness);
   await settleWorktrees(harness);
+  await harness.act(() => hotkey(harness, host, { shift: true, repeat: true }));
+  await flush(harness);
+  assert.equal(log.length, 0, 'the key that opened it is still held');
   await harness.act(() => hotkey(harness, host, { shift: true }));
   await flush(harness);
   const [, , draft] = log.find(([kind]) => kind === 'save');
+  assert.equal(stored, 1, 'the opener need not keep the text');
   state.open({ queued: { id: 9, created_at: new Date().toISOString(), draft } });
   await flush(harness);
   await settleWorktrees(harness);

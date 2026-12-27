@@ -53,7 +53,8 @@ export function createAgentSpawnState({ getSnapshot = () => null } = {}) {
         attachments: Object.freeze([...(options?.attachments || [])]),
         // Where it was opened from, when one stays there: { note, onSpawned(answer) }, and
         // from the chat { thread: { id, title } } or { place: a channel's id }. keeps: the
-        // opener keeps the message and the files until onSpawned.
+        // opener keeps the message and the files until onSpawned, or until onStored() says that
+        // they are in the queue, or in the thread of a start that failed.
         from: options?.from || null,
         // Where the task becomes a thread (chat-start-field.js), chosen by the opener.
         chatThread: String(carriedStart(options?.from, options?.chatThread)),

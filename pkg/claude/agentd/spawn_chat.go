@@ -91,7 +91,7 @@ func chatStartPlaceOf(r *http.Request, by chatCaller, g *db.AgentGroup, in *agen
 		}
 		reaches = reaches && !c.Private
 	}
-	if !reaches && at.Thread == "" && !(free && c.GroupID == 0) {
+	if !reaches && at.Thread == "" && !(free && !at.Default && c.GroupID == 0) {
 		return at, refuse(chatAddress(c) + " is no channel of group " + g.Name + ", nor open to it by a link")
 	}
 	at.LetIn = !reaches || c.Private

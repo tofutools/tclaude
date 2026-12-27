@@ -48,7 +48,7 @@ export function spawnFrom({ channel, thread = null, first = null, snapshot, add,
     note: free ? `The agent is let into ${channel.name}. One that you queue is not, unless its thread starts there.` : `${channel.name} is private: the agent is added to it once it runs. One that you queue is not.`,
     async onSpawned(answer) {
       // Its thread there has let it in.
-      if (free && answer?.chat?.thread) return;
+      if (free && answer?.chat?.thread && answer.chat.channel === channel.address) return;
       const id = answer?.agent_id;
       if (!id) { failed('it does not run yet'); return; }
       let why = 'it did not come up in time';

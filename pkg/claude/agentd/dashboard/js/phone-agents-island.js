@@ -160,8 +160,10 @@ export function SpawnSheet({ state, group: initial, from = null, fetchImpl = glo
   // With no group left the form is gone (the empty state below): nothing to
   // ask about, so the sheet closes.
   const form = useRef(null);
-  // The opener can keep what it handed over.
-  const kept = !!from?.keeps && prompt === (from.message || '') && keptFiles(files, from.files);
+  // The opener can keep what it handed over. Anything else that was chosen here is asked about.
+  const [first] = useState({ group, profile, name, chatThread });
+  const same = first.group === group && first.profile === profile && first.name === name && first.chatThread === chatThread;
+  const kept = !!from?.keeps && same && prompt === (from.message || '') && keptFiles(files, from.files);
   const guard = useDraftGuard(groups.length > 0 && hasTask && !kept, busy,
     () => form.current?.querySelector('textarea'));
   if (!groups.length) return html`<${Empty}>${from ? 'This group takes no new agents.' : 'Make a group on the desktop first.'}<//>`;
@@ -187,7 +189,7 @@ export function SpawnSheet({ state, group: initial, from = null, fetchImpl = glo
       close();
     } catch (cause) {
       const left = threadOfFailure(cause, { text: prompt, files, before: thread });
-      if (left) { setThread(left); setChatThread(left.id); }
+      if (left) { setThread(left); setChatThread(left.id); from?.onStored?.(); }
       shellToast(`Could not start it: ${cause?.message || cause}`, true);
       lock.current = false;
       setBusy(false);

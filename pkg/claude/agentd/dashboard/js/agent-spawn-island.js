@@ -1145,7 +1145,10 @@ function AgentSpawnDialog({ current, state, actions: localActions, confirmDiscar
       void actions.reportTiming?.({ ...submitTiming, closed: false });
       if (state.isCurrent(current.generation)) {
         const thread = threadOfFailure(cause, { text: next.initialMessage, files: attachments, before: next.chatIn });
-        if (thread) setDraft((now) => ({ ...now, chatThread: thread.id, chatIn: thread }));
+        if (thread) {
+          setDraft((now) => ({ ...now, chatThread: thread.id, chatIn: thread }));
+          current.options.from?.onStored?.();
+        }
         setError(errorMessage(cause));
         setProgress('');
         busyRef.current = false;
@@ -1202,6 +1205,7 @@ function AgentSpawnDialog({ current, state, actions: localActions, confirmDiscar
         ? { name: attachment.name, size: attachment.size, staged: stagedPaths[stagedIndex++] }
         : { name: attachment.name, size: attachment.size }));
       await actions.saveQueued(queued?.id || 0, queuedAttachments.length ? { ...next, attachments: queuedAttachments } : next);
+      current.options.from?.onStored?.();
       if (!state.isCurrent(current.generation)) return;
       state.close();
       actions.queued(next, !!queued);

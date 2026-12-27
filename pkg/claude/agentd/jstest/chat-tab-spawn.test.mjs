@@ -59,12 +59,16 @@ test('the form opens with the text and the files, on the channel or the thread',
   assert.deepEqual(options.from.thread, { id: 'po_1', title: 'The export' });
   options = await open(free);
   assert.deepEqual([options.groupName, !!options.defaultGroup, options.from.thread], [undefined, true, { id: 'ch_2', title: 'release' }]);
-  options.from.onSpawned({ agent_id: 'agt_b', chat: { thread: 'po_9' } });
+  options.from.onSpawned({ agent_id: 'agt_b', chat: { thread: 'po_9', channel: 'ch:/release' } });
   await new Promise((done) => { setTimeout(done, 0); });
   assert.deepEqual(added, [], 'the thread there has let it in');
   options.from.onSpawned({ agent_id: 'agt_b' });
+  options.from.onSpawned({ agent_id: 'agt_b', chat: { thread: 'po_9', channel: 'ch:web/main' } });
   await new Promise((done) => { setTimeout(done, 0); });
-  assert.deepEqual(added, [['ch_2', 'agt_b']]);
+  assert.deepEqual(added, [['ch_2', 'agt_b'], ['ch_2', 'agt_b']], 'also when its thread is elsewhere');
+  taken = 0;
+  options.from.onStored();
+  assert.equal(taken, 1, 'in the queue, or in the thread of a failed start');
 
   options = await open(direct, 'po_1');
   assert.deepEqual([!!options.defaultGroup, options.from.thread, options.from.place], [true, undefined, undefined], 'never in the direct message');

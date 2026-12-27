@@ -192,6 +192,7 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
     }
     if (onSpawn && event.key === 'Enter' && (event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey) {
       event.preventDefault();
+      if (event.repeat) return;
       setQuery(null);
       onSpawn();
       return;

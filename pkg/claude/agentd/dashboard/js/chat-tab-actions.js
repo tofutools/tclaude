@@ -85,7 +85,7 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
       if (answer?.chat?.thread !== thread) threadAction(answer)?.run();
     };
     try {
-      await openSpawn({ [group.fixed ? 'groupName' : 'defaultGroup']: group.name, initialMessage: postText(text), attachments: files.map(({ url, ...file }) => file), from: { ...from, keeps: true, onSpawned } });
+      await openSpawn({ [group.fixed ? 'groupName' : 'defaultGroup']: group.name, initialMessage: postText(text), attachments: files.map(({ url, ...file }) => file), from: { ...from, keeps: true, onSpawned, onStored: taken } });
     } catch (error) { notify(error.message, true); }
   });
   // spawnAgain is for the entry of a start that failed.
