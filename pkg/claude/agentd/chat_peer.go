@@ -31,7 +31,8 @@ const (
 	chatPeerPostBodyLimit = 400 << 10
 )
 
-// peerChatRoutes are open to a machine's agents as to its operator (agentPeerViewRefusal).
+// peerChatRoutes are open to a machine's agents as to its operator (agentPeerViewRefusal). {name}
+// is the group's identity (grp_…), and so is what stands for it among the agent's groups.
 var peerChatRoutes = map[string]func(http.ResponseWriter, *http.Request, chatCaller, *db.AgentGroup){
 	"GET /v1/groups/{name}/chat/channels": handlePeerChatChannels,
 	"GET /v1/groups/{name}/chat/history":  handlePeerChatHistory,

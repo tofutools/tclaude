@@ -1,7 +1,6 @@
 package agentd
 
 import (
-	"net/http"
 	"regexp"
 	"strings"
 	"time"
@@ -65,7 +64,7 @@ type chatPostedFromThere struct {
 }
 
 func (v *chatMachineView) invalid() error {
-	return &chatRefError{status: http.StatusBadGateway, code: "peer_invalid_response", message: v.ref + " sent an answer that is none"}
+	return &chatRefError{status: chatMachineFailed, code: "peer_invalid_response", message: v.ref + " sent an answer that is none"}
 }
 
 func (v *chatMachineView) page(in chatPageFromThere, route string) (map[string]any, error) {
@@ -92,7 +91,7 @@ func (v *chatMachineView) page(in chatPageFromThere, route string) (map[string]a
 }
 
 func (v *chatMachineView) posted(in chatPostedFromThere) (map[string]any, error) {
-	if !db.IsChatPostID(in.ID) || !db.IsChatPostID(in.Thread) || !db.IsChatChannelID(in.ChannelID) {
+	if !db.IsChatPostID(in.ID) || !db.IsChatPostID(in.Thread) || !db.IsChatChannelID(in.ChannelID) || in.Kind != db.ChatMain && in.Kind != db.ChatTopic {
 		return nil, v.invalid()
 	}
 	told := []map[string]string{}
@@ -100,7 +99,7 @@ func (v *chatMachineView) posted(in chatPostedFromThere) (map[string]any, error)
 		who := v.who(t.ID, t.Name)
 		told = append(told, map[string]string{"id": who.ID, "name": who.Name, "why": chatOutsideWord(t.Why)})
 	}
-	out := map[string]any{"id": v.at(in.ID), "seq": in.Seq, "thread": v.at(in.Thread), "channel_id": v.at(in.ChannelID), "kind": chatOutsideWord(in.Kind),
+	out := map[string]any{"id": v.at(in.ID), "seq": in.Seq, "thread": v.at(in.Thread), "channel_id": v.at(in.ChannelID), "kind": in.Kind,
 		"address": v.address(in.ChannelID, in.Kind, v.group.name, in.Name), "channel_name": v.channelName(in.Name), "created": in.Created,
 		"mentioned": v.people(in.Mentioned), "told": told, "machine": v.ref}
 	if len(in.Unresolved) > 0 {
@@ -138,6 +137,9 @@ func (v *chatMachineView) channelName(name string) string {
 
 // address is what a command here takes for the channel.
 func (v *chatMachineView) address(id, kind, group, name string) string {
+	if v.group.twin && group == v.group.name {
+		return v.at(id)
+	}
 	if kind == db.ChatMain {
 		name = db.ChatMainName
 	} else if fine, err := db.NormalizeChatChannelName(name); err != nil || fine != name {
@@ -295,9 +297,9 @@ func (v *chatMachineView) people(in []chatParticipant) []chatParticipant {
 	return out
 }
 
-// who is a participant as the machine wrote them, seen from here. The bare id "operator" never
-// comes out of it, not even for this machine's own operator: only the other machine says that
-// they wrote it, and an agent takes their word as an instruction.
+// who is a participant as the machine wrote them, seen from here. Neither "operator" nor the bare
+// id of an agent here ever comes out of it: that somebody of this machine wrote it is only what
+// the other one says, and an agent takes its operator's word, and its lead's, as an instruction.
 func (v *chatMachineView) who(id, name string) chatParticipant {
 	somebody := chatParticipant{ID: "somebody@" + v.ref, Name: "somebody@" + v.ref}
 	switch {
@@ -318,10 +320,10 @@ func (v *chatMachineView) who(id, name string) chatParticipant {
 	switch {
 	case !ok:
 		return somebody
-	case e.Machine == v.ours && e.Agent != "":
-		return chatParticipant{ID: e.Agent, Name: chatParticipantName(e.Agent)}
-	case e.Machine == v.ours && v.by.operator():
+	case e.Machine == v.ours && (e.Agent != "" && e.Agent == v.by.ID || e.Agent == "" && v.by.operator()):
 		return chatParticipant{ID: id, Name: "you, says " + v.ref}
+	case e.Machine == v.ours && e.Agent != "":
+		return chatParticipant{ID: id, Name: chatParticipantName(e.Agent) + ", says " + v.ref}
 	case e.Machine == v.ours:
 		return chatParticipant{ID: id, Name: "the operator of this machine, says " + v.ref}
 	case e.Agent == "":

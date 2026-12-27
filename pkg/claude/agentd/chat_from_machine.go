@@ -114,7 +114,14 @@ func chatMachineRef(p *db.FederationPeer) string {
 // chatGroupThere is a group on another machine whose open channels a link gives to the caller.
 type chatGroupThere struct {
 	peer *db.FederationPeer
+	// id is its identity (grp_…), for which the link was checked, and all that is sent. name is
+	// what it is called, for the eye: the other machine's catalog has it in few letters.
+	id   string
 	name string
+	// linked is what it was called when the link was made.
+	linked string
+	// twin: another group there that the caller can use has the same name.
+	twin bool
 	// via is the group here that the link comes from.
 	via string
 }
@@ -164,7 +171,12 @@ func chatGroupsThere(r *http.Request, by chatCaller, slug string, only *db.Feder
 				}
 			}
 		}
-		out = append(out, chatGroupThere{peer: peer, name: name, via: g.Name})
+		out = append(out, chatGroupThere{peer: peer, id: l.RemoteGroupID, name: name, linked: link.RemoteGroupName, via: g.Name})
+	}
+	for i := range out {
+		for j := range out {
+			out[i].twin = out[i].twin || i != j && out[i].peer.InstanceID == out[j].peer.InstanceID && out[i].name == out[j].name
+		}
 	}
 	return out, nil
 }
@@ -176,7 +188,13 @@ func (t *chatThere) groups(r *http.Request, by chatCaller, slug string) ([]chatG
 		return nil, err
 	}
 	if t.group != "" {
-		groups = slices.DeleteFunc(groups, func(g chatGroupThere) bool { return g.name != t.group })
+		// What it is called now goes before what it was called.
+		now := slices.ContainsFunc(groups, func(g chatGroupThere) bool { return g.name == t.group })
+		groups = slices.DeleteFunc(groups, func(g chatGroupThere) bool { return g.name != t.group && (now || g.linked != t.group) })
+		if len(groups) > 1 {
+			return nil, &chatRefError{status: http.StatusConflict, code: "ambiguous",
+				message: "there are several groups " + proto.StripControls(t.group) + " on " + chatMachineRef(t.peer) + ": use the channel's id, as `tclaude agent chat channels` shows it"}
+		}
 	}
 	if len(groups) == 0 {
 		return nil, t.none()
@@ -185,7 +203,7 @@ func (t *chatThere) groups(r *http.Request, by chatCaller, slug string) ([]chatG
 }
 
 func (g chatGroupThere) path(route string, q url.Values) string {
-	path := "/v1/groups/" + url.PathEscape(g.name) + "/chat/" + route
+	path := "/v1/groups/" + url.PathEscape(g.id) + "/chat/" + route
 	if len(q) > 0 {
 		path += "?" + q.Encode()
 	}
@@ -213,7 +231,7 @@ type chatMachineCall struct {
 func (g chatGroupThere) call(by chatCaller, method, route string, q url.Values, body any) (chatMachineCall, error) {
 	c := chatMachineCall{peer: g.peer, ref: chatMachineRef(g.peer), req: fedPeerViewRequest{Method: method, URI: g.path(route, q), Header: http.Header{}}}
 	if by.agent() {
-		c.as = &proto.PeerViewAgent{ID: by.ID, Name: proto.SafeName(agent.TitleFor(by.Conv), false), Groups: []string{g.name}}
+		c.as = &proto.PeerViewAgent{ID: by.ID, Name: proto.SafeName(agent.TitleFor(by.Conv), false), Groups: []string{g.id}}
 	}
 	if body != nil {
 		raw, err := json.Marshal(body)
@@ -233,9 +251,13 @@ func (c chatMachineCall) do(ctx context.Context) (fedPeerViewReply, error) {
 	return askChatMachine(ctx, c.peer, c.req)
 }
 
+// chatMachineFailed is the status when the other machine gave nothing. Not one of 500 and up: the
+// commands would take those for a fault of the daemon here, and try again by themselves.
+const chatMachineFailed = http.StatusFailedDependency
+
 // chatMachineCodes are the refusals that are passed on, with the status that each has here.
 var chatMachineCodes = map[string]int{
-	"invalid_arg": http.StatusBadRequest, "not_found": http.StatusNotFound, "read_only": http.StatusConflict, "key_conflict": http.StatusConflict,
+	"invalid_arg": http.StatusBadRequest, "not_found": http.StatusNotFound, "read_only": http.StatusConflict, "key_conflict": http.StatusConflict, "ambiguous": http.StatusConflict,
 	"away": http.StatusConflict, "machine_limited": http.StatusTooManyRequests, "too_many_wakes": http.StatusConflict, "auth": http.StatusForbidden,
 }
 
@@ -248,15 +270,15 @@ func (c chatMachineCall) answer(reply fedPeerViewReply, err error, out any) erro
 	case errors.Is(err, errPeerViewNoAgents):
 		return fail(http.StatusConflict, "peer_lacks_agent_views", c.ref+"'s tclaude is too old for this; its operator has to update it")
 	case errors.Is(err, errPeerViewBusy):
-		return fail(http.StatusServiceUnavailable, "peer_busy", "there are too many requests to "+c.ref+" just now, try again in a moment")
+		return fail(http.StatusConflict, "peer_busy", "there are too many requests to "+c.ref+" just now, try again in a moment")
 	case err != nil:
-		return fail(http.StatusBadGateway, "peer_unreachable", c.ref+" doesn't answer")
+		return fail(chatMachineFailed, "peer_unreachable", c.ref+" doesn't answer")
 	case !validPeerViewReply(reply):
-		return fail(http.StatusBadGateway, "peer_invalid_response", c.ref+" sent an answer that is none")
+		return fail(chatMachineFailed, "peer_invalid_response", c.ref+" sent an answer that is none")
 	}
 	if reply.Status == http.StatusOK {
 		if json.Unmarshal(reply.Body, out) != nil {
-			return fail(http.StatusBadGateway, "peer_invalid_response", c.ref+" sent an answer that is none")
+			return fail(chatMachineFailed, "peer_invalid_response", c.ref+" sent an answer that is none")
 		}
 		return nil
 	}
@@ -271,7 +293,9 @@ func (c chatMachineCall) answer(reply fedPeerViewReply, err error, out any) erro
 	}
 	status, known := chatMachineCodes[refusal.Code]
 	if !known {
-		status, refusal.Code = http.StatusBadGateway, "peer_refused"
+		if status, refusal.Code = chatMachineFailed, "peer_refused"; reply.Status >= http.StatusInternalServerError {
+			refusal.Code = "peer_failed"
+		}
 	}
 	if words == "" {
 		words = "no reason given"
@@ -316,6 +340,9 @@ func chatPageThere(w http.ResponseWriter, r *http.Request, by chatCaller, there 
 		}
 		if !slices.Contains(chatPeerPageParams, name) {
 			message := proto.SafeName(name, false) + " does not work in a channel on another machine"
+			if slices.Contains(chatFilterParams, name) {
+				message = "a channel on another machine can't be filtered (--grep, --by, --open, --files, --for-me)"
+			}
 			if name == "unread" {
 				message = "what you have read on another machine is not kept: read on from the last number that you saw, with --after"
 			}
@@ -456,7 +483,7 @@ func handleChatPostThere(w http.ResponseWriter, r *http.Request, by chatCaller, 
 		}
 	}
 	var refused *chatRefError
-	if errors.As(err, &refused) && refused.status == http.StatusBadGateway && refused.code != "peer_refused" && body.Key != "" {
+	if errors.As(err, &refused) && slices.Contains([]string{"peer_unreachable", "peer_invalid_response", "peer_failed"}, refused.code) && body.Key != "" {
 		// The post may be there all the same.
 		refused.message += "; the post may have arrived or not. Send it again with --key " + chatOutsideLine(body.Key, 200) + ", and it is there once"
 	}
@@ -464,8 +491,8 @@ func handleChatPostThere(w http.ResponseWriter, r *http.Request, by chatCaller, 
 	return true
 }
 
-// chatAskedThere is whom a post asks, as the machine calls them. The bare word "operator" would be
-// the one there, while whoever writes it here means their own.
+// chatAskedThere is whom a post asks, as the machine calls them. The bare word "operator", or our
+// operator's name, could be the one there, while whoever writes it here means their own.
 func chatAskedThere(peer *db.FederationPeer, ref, ask string) (string, error) {
 	who := strings.TrimPrefix(strings.TrimSpace(ask), "@")
 	if at := strings.LastIndex(who, "@"); at > 0 {
@@ -473,16 +500,17 @@ func chatAskedThere(peer *db.FederationPeer, ref, ask string) (string, error) {
 			return who[:at], nil
 		}
 	}
-	if strings.EqualFold(who, db.ChatOperator) {
+	if strings.EqualFold(who, db.ChatOperator) || isOperatorsName(who) {
 		return "", &chatRefError{status: http.StatusBadRequest, code: "invalid_arg",
 			message: "your operator can't be asked on another machine: ask them here, or the one there with --ask operator@" + ref}
 	}
 	return who, nil
 }
 
-var chatWordBeforeAt = regexp.MustCompile(`(?:^|[\s(])@[^\s@]+$`)
+var chatWordBeforeAt = regexp.MustCompile("(?:^|[^\\pL\\pN_/.@`])@[^\\s@]+$")
 
-// chatNamesThere writes "@ann@laptop" as "@ann", which is what names her on her machine.
+// chatNamesThere writes "@ann@laptop" as "@ann", which is what names her on her machine. A name with
+// spaces stays, as nothing says where it begins: her id does it (@agt_…@laptop).
 func chatNamesThere(body, ref string) string {
 	plain, at := agent.ChatWithoutCode(body), "@"+ref
 	var out strings.Builder

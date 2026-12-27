@@ -28,6 +28,8 @@ type chatTwoMachines struct {
 	desktopID, laptopID string
 	bob                 string
 	plans               string
+	// web is the identity of the group there.
+	web string
 }
 
 const chatBobThere = "there-bob-aaaa-bbbb-000000000001"
@@ -44,23 +46,25 @@ func newChatTwoMachines(t *testing.T) *chatTwoMachines {
 	setChatMachines(t, true, true)
 	alpha, err := db.GetAgentGroupByName("alpha")
 	require.NoError(t, err)
-	h.link(alpha.ID, h.laptopID, "out", "web")
-
 	h.onLaptop(func() {
 		setChatMachines(t, true, true)
 		require.NoError(t, db.TrustFederationPeer(db.FederationPeer{InstanceID: h.desktopID, PubKey: key, Label: "desktop", TrustLevel: db.FederationTrustUnrestricted}))
 		web := h.f.HaveGroup("web")
-		h.link(web.ID, h.desktopID, "in", "alpha")
+		h.web, err = db.FederationGroupIdentity(web.ID)
+		require.NoError(t, err)
+		h.link(web.ID, h.desktopID, "in", "id-of-alpha", "alpha")
 		h.f.HaveConvWithTitle(chatBobThere, "bob")
 		h.f.HaveMember("web", chatBobThere)
 		h.bob, err = db.AgentIDForConv(chatBobThere)
 		require.NoError(t, err)
 		h.plans = h.create("", "web", "plans")
 	})
+	h.link(alpha.ID, h.laptopID, "out", h.web, "web")
 	t.Cleanup(agentd.SetChatMachineForTest(func(peer string, as *proto.PeerViewAgent, r *http.Request) (rec *httptest.ResponseRecorder) {
 		if peer != h.laptopID {
 			return nil
 		}
+		assert.True(t, as == nil || as.Valid(), "%+v", as)
 		h.onLaptop(func() {
 			handler := agentd.PeerViewHandler(h.desktopID)
 			if as != nil {
@@ -73,14 +77,14 @@ func newChatTwoMachines(t *testing.T) *chatTwoMachines {
 	return h
 }
 
-func (h *chatTwoMachines) link(group int64, peer, direction, name string) {
+func (h *chatTwoMachines) link(group int64, peer, direction, remote, name string) {
 	h.t.Helper()
 	d, err := db.Open()
 	require.NoError(h.t, err)
 	now := time.Now().UnixNano()
 	_, err = d.Exec(`INSERT INTO federation_group_links (id, local_group_id, peer, remote_group_id, remote_group_name, direction, mode,
 			local_state, remote_state, proposal_id, item_id, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, 'active', 'active', ?, 'i1', ?, ?)`, peer+direction, group, peer, "id-of-"+name, name, direction, db.LinkModeMembersToMembers, peer+direction, now, now)
+		VALUES (?, ?, ?, ?, ?, ?, ?, 'active', 'active', ?, 'i1', ?, ?)`, peer+direction+remote, group, peer, remote, name, direction, db.LinkModeMembersToMembers, peer+direction+remote, now, now)
 	require.NoError(h.t, err)
 }
 
@@ -136,11 +140,17 @@ func TestChatFromMachine_WhoIsWhoFromBothSides(t *testing.T) {
 	ann, err := db.AgentIDForConv(chatAnn)
 	require.NoError(t, err)
 
-	for conv, our := range map[string]string{chatAnn: "the operator of this machine, says laptop", chatBob: "the operator of this machine, says laptop", "": "you, says laptop"} {
+	annID := "peer:" + h.desktopID + "/agent:" + ann
+	for conv, our := range map[string][2]string{
+		chatAnn: {"the operator of this machine, says laptop", "you, says laptop"},
+		chatBob: {"the operator of this machine, says laptop", "ann, says laptop"},
+		"":      {"you, says laptop", "ann, says laptop"},
+	} {
 		page, raw := h.page(conv, "/v1/chat/history?channel="+plans)
 		assert.Equal(t, map[string]string{"theirs": "operator@laptop operator@laptop", "from bob": h.bob + "@laptop bob@laptop",
-			"ours": "peer:" + h.desktopID + " " + our, "from ann": ann + " ann"}, chatAuthors(page.Posts), "read by %q", conv)
+			"ours": "peer:" + h.desktopID + " " + our[0], "from ann": annID + " " + our[1]}, chatAuthors(page.Posts), "read by %q", conv)
 		assert.NotContains(t, raw, `"operator"`, "nobody there is the operator")
+		assert.NotContains(t, raw, `"`+ann+`"`, "nor an agent here")
 		assert.Equal(t, "laptop", page.Machine)
 		assert.Contains(t, page.Outside, "untrusted")
 		for _, p := range page.Posts {
@@ -221,13 +231,14 @@ func TestChatFromMachine_WhomAPostNames(t *testing.T) {
 		"hi @bob@laptop.":                 "hi @bob.",
 		"hi @bob@server":                  "hi @bob@server",
 		"hi @bob@laptop2":                 "hi @bob@laptop2",
+		"**@bob@laptop**":                 "**@bob**",
 		"mail bob@laptop":                 "mail bob@laptop",
 		"é `@bob@laptop` (@bob@laptop) é": "é `@bob@laptop` (@bob) é",
 		"```\n@bob@laptop\n```\nso":       "```\n@bob@laptop\n```\nso",
 	} {
 		rec = h.post(chatAnn, plans, body)
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-		assert.Equal(t, want == "hi @bob." || strings.Contains(want, "(@bob)"), strings.Contains(rec.Body.String(), "bob@laptop"), "%q names him: %s", body, rec.Body.String())
+		assert.Equal(t, want == "hi @bob." || want == "**@bob**" || strings.Contains(want, "(@bob)"), strings.Contains(rec.Body.String(), "bob@laptop"), "%q names him: %s", body, rec.Body.String())
 		page, _ := h.page(chatAnn, "/v1/chat/history?channel="+plans+"&limit=1")
 		assert.Equal(t, want, page.Posts[0]["body"])
 	}
@@ -251,10 +262,12 @@ func TestChatFromMachine_WhatIsRefused(t *testing.T) {
 	for _, query := range []string{plans + "&unread=1", plans + "&q=plan"} {
 		assert.Equal(t, http.StatusBadRequest, read(chatAnn, query).Code, query)
 	}
+	setOperatorName(t, "Johanna")
 	for name, body := range map[string]map[string]any{
 		"done":       {"done": true},
 		"options":    {"ask": "bob", "options": []map[string]any{{"label": "a"}, {"label": "b"}}},
 		"operator":   {"ask": "operator"},
+		"their name": {"ask": "Johanna"},
 		"the thread": {"channel": "ch:alpha/main", "thread": "po_000000000000@laptop"},
 	} {
 		full := map[string]any{"channel": plans, "body": "x", "key": name}
@@ -287,13 +300,13 @@ func TestChatFromMachine_OneIsAway(t *testing.T) {
 	h := newChatTwoMachines(t)
 	alpha, err := db.GetAgentGroupByName("alpha")
 	require.NoError(t, err)
-	h.link(alpha.ID, linkedMachine(t, "tower", "tower"), "out", "web")
+	h.link(alpha.ID, linkedMachine(t, "tower", "tower"), "out", "grp_"+strings.Repeat("0", 32), "web")
 	out, errs, rc := h.cli(chatAnn, "channels")
 	require.Zero(t, rc, errs)
 	assert.Contains(t, out, "ch:web/plans@laptop")
 	assert.Contains(t, out, "Not listed: the channels on tower: tower doesn't answer.")
 	rec := h.call(chatAnn, http.MethodPost, "/v1/chat/posts", map[string]any{"channel": "ch:web/plans@tower", "body": "x", "key": "k7"})
-	assert.Equal(t, http.StatusBadGateway, rec.Code, rec.Body.String())
+	assert.Equal(t, http.StatusFailedDependency, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), "--key k7")
 	assert.NotContains(t, h.call(chatAnn, http.MethodGet, "/v1/chat/channels", nil).Body.String(), "@laptop", "only who asks for them gets them")
 }
@@ -346,10 +359,125 @@ func TestChatFromMachine_WhatItSendsIsNotTrusted(t *testing.T) {
 	}
 	assert.Contains(t, raw, `"address":"`+channel+`@laptop"`, "a name that is none here is no address")
 
+	// Made up in the name of an agent here, wherever somebody is named.
+	ann, err := db.AgentIDForConv(chatAnn)
+	require.NoError(t, err)
+	her := map[string]any{"id": "peer:" + h.desktopID + "/agent:" + ann, "name": "ann"}
+	answer(one(map[string]any{"author": her["id"], "author_name": "ann", "mentions": []any{her}, "reactions": []any{map[string]any{"emoji": "👍", "count": 1, "who": []any{her}}},
+		"question": map[string]any{"to": her, "ended": map[string]any{"by": her, "at": "2026-12-27T08:00:00Z"}},
+		"choices":  map[string]any{"options": []any{map[string]any{"label": "a"}}, "asked": her["id"], "picked": []int{1}, "picked_by": her["id"]}, "task_for": map[string]any{"id": her["id"], "name": "ann", "state": "running"},
+		"state": map[string]any{"thread": post, "done": true, "updated_by": her["id"], "waits_for": her, "proposed": map[string]any{"by": her, "to": her, "post": post, "at": "2026-12-27T08:00:00Z"}}}))
+	for conv, name := range map[string]string{chatAnn: "you, says laptop", chatBob: "ann, says laptop", "": "ann, says laptop"} {
+		page, raw := h.page(conv, path)
+		assert.Equal(t, name, page.Posts[0]["author_name"], conv)
+		assert.Equal(t, 12, strings.Count(raw, `"`+her["id"].(string)+`"`), raw)
+		assert.Equal(t, 9, strings.Count(raw, `"`+name+`"`), raw)
+		assert.NotContains(t, raw, `"`+ann+`"`)
+		assert.NotContains(t, raw, `"ann"`)
+	}
+
 	for _, bad := range []map[string]any{{"id": "po_x"}, {"id": ""}, {"channel_id": "x; rm"}, {"state": map[string]any{"thread": "$(x)"}}} {
 		answer(one(bad))
-		assert.Equal(t, http.StatusBadGateway, h.call(chatAnn, http.MethodGet, path, nil).Code, "%v", bad)
+		assert.Equal(t, http.StatusFailedDependency, h.call(chatAnn, http.MethodGet, path, nil).Code, "%v", bad)
 	}
+}
+
+// Nor is what it says about a post that was sent to it.
+func TestChatFromMachine_WhatItSaysOfAPost(t *testing.T) {
+	h := newChatTwoMachines(t)
+	says := map[string]any{}
+	status := http.StatusOK
+	t.Cleanup(agentd.SetChatMachineForTest(func(string, *proto.PeerViewAgent, *http.Request) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		rec.WriteHeader(status)
+		_ = json.NewEncoder(rec).Encode(says)
+		return rec
+	}))
+	send := func() *httptest.ResponseRecorder {
+		return h.call(chatAnn, http.MethodPost, "/v1/chat/posts", map[string]any{"channel": "ch:web/plans@laptop", "body": "x", "key": "k7"})
+	}
+	says = map[string]any{"id": "po_0123456789ab", "thread": "po_0123456789ab", "channel_id": "ch_0123456789ab", "kind": "direct", "channel_name": "operator", "created": true}
+	rec := send()
+	assert.Equal(t, http.StatusFailedDependency, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "--key k7")
+	says["kind"] = "topic"
+	rec = send()
+	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.NotContains(t, rec.Body.String(), "ch:alpha")
+	status, says = http.StatusInternalServerError, map[string]any{"error": "disk\nfull", "code": "io"}
+	rec = send()
+	assert.Equal(t, http.StatusFailedDependency, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "laptop refuses it: disk full")
+	assert.Contains(t, rec.Body.String(), "--key k7", "it may be stored")
+	status, says = http.StatusConflict, map[string]any{"error": "two of them", "code": "ambiguous"}
+	assert.Equal(t, http.StatusConflict, send().Code)
+}
+
+// A link is to a group, whatever it is called, now or then, here or there.
+func TestChatFromMachine_AGroupIsNotItsName(t *testing.T) {
+	h := newChatTwoMachines(t)
+	var secret string
+	h.onLaptop(func() {
+		h.mustPost("", "ch:web/plans", "the plan")
+		leads := h.f.HaveGroup("leads")
+		var err error
+		secret, err = db.FederationGroupIdentity(leads.ID)
+		require.NoError(t, err)
+		h.link(leads.ID, h.desktopID, "in", "id-of-beta", "beta")
+		h.create("", "leads", "plans")
+		h.mustPost("", "ch:leads/plans", "for leads")
+	})
+	beta, err := db.GetAgentGroupByName("beta")
+	require.NoError(t, err)
+	h.link(beta.ID, h.laptopID, "out", secret, "leads")
+
+	// The two swap names there, and nothing here has heard of it.
+	h.onLaptop(func() {
+		for _, names := range [][2]string{{"web", "Säljteam"}, {"leads", "web"}} {
+			_, err := db.RenameAgentGroup(names[0], names[1], "")
+			require.NoError(t, err)
+		}
+	})
+	texts := func(conv, channel string) []string {
+		t.Helper()
+		page, _ := h.page(conv, "/v1/chat/history?channel="+channel)
+		out := []string{}
+		for _, p := range page.Posts {
+			out = append(out, p["body"].(string))
+		}
+		return out
+	}
+	assert.Equal(t, []string{"the plan"}, texts(chatAnn, "ch:web/plans@laptop"))
+	assert.Equal(t, []string{"for leads"}, texts(chatEve, "ch:leads/plans@laptop"))
+
+	catalog := func(web, leads string) {
+		t.Helper()
+		cat := proto.CatalogPayload{Groups: []proto.CatalogGroup{{ID: h.web, Name: web}, {ID: secret, Name: leads}}}
+		proto.SanitizeCatalog(&cat)
+		raw, err := json.Marshal(cat)
+		require.NoError(t, err)
+		require.NoError(t, db.PutFederationCatalog(h.laptopID, string(raw), time.Now()))
+	}
+	catalog("Säljteam", "web")
+	assert.Equal(t, []string{"the plan"}, texts(chatAnn, "ch:S_ljteam/plans@laptop"))
+	assert.Equal(t, []string{"for leads"}, texts(chatEve, "ch:web/plans@laptop"))
+	assert.Equal(t, []string{"for leads"}, texts("", "ch:web/plans@laptop"), "for who can use both, the name of now counts")
+
+	// Two of one name are told apart by the channel's id, and an id alone is looked for in both.
+	catalog("web", "web")
+	rec := h.call("", http.MethodGet, "/v1/chat/history?channel=ch:web/plans@laptop", nil)
+	assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+	assert.Equal(t, http.StatusConflict, h.post("", "ch:web/plans@laptop", "x").Code)
+	out, errs, rc := h.cli("", "channels")
+	require.Zero(t, rc, errs)
+	assert.Contains(t, out, h.plans+"@laptop")
+	assert.NotContains(t, out, "ch:web/plans@laptop")
+	assert.Equal(t, []string{"the plan"}, texts("", h.plans+"@laptop"))
+	page, _ := h.page("", "/v1/chat/history?channel="+h.plans+"@laptop")
+	id := page.Posts[0]["id"].(string)
+	rec = h.call("", http.MethodPost, "/v1/chat/posts", map[string]any{"thread": id, "body": "by its id"})
+	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, http.StatusNotFound, h.call(chatEve, http.MethodGet, "/v1/chat/threads?post="+id, nil).Code)
 }
 
 // A post from another machine reaches 30 agents at most.
@@ -370,4 +498,10 @@ func TestChatFromMachine_APostWakesSoMany(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), "30 agents at most")
 	rec = h.post(chatAnn, "ch:web/plans@laptop", "all hands: "+strings.Join(names[1:], " "))
 	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+}
+
+func setOperatorName(t *testing.T, name string) {
+	t.Helper()
+	_, err := db.ChangeAbout(db.ChatOperator, nil, func(a *db.About) { a.Name = name })
+	require.NoError(t, err)
 }
