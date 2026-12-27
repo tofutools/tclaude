@@ -84,9 +84,9 @@ func TestRequireScopedLinkAuthority_GrantedSlugAllowsRegardlessOfSide(t *testing
 	assert.Equal(t, "manager", caller, "caller")
 }
 
-// TestRequireGroupLinkAuthority_OwnerBypassesWhenUndecided: with no
-// grant and no deny, owning the FROM group is enough to create a link.
-func TestRequireGroupLinkAuthority_OwnerBypassesWhenUndecided(t *testing.T) {
+// Owning the FROM group is not enough to create a link. The refusal says how to get one, and
+// the grant for the group is the way to have an owner do it alone.
+func TestRequireGroupLinkAuthority_OwnerNeedsTheGrant(t *testing.T) {
 	setupTestDB(t)
 	a, _ := db.CreateAgentGroup("a", "")
 	groupA, _ := db.GetAgentGroupByID(a)
@@ -94,13 +94,26 @@ func TestRequireGroupLinkAuthority_OwnerBypassesWhenUndecided(t *testing.T) {
 
 	w := httptest.NewRecorder()
 	r := requestWithPeer(&peer{PID: 999, HasClaudeAncestor: true, ConvID: "manager"})
+	_, ok := requireGroupLinkAuthority(w, r, groupA, PermGroupsLinkAdd)
+	require.False(t, ok)
+	assert.Equal(t, http.StatusForbidden, w.Code)
+	var refusal struct{ Error string }
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &refusal))
+	for _, say := range []string{"owning a group does not give it", askHumanHint, "permissions grant", "--scope group="} {
+		assert.Contains(t, refusal.Error, say)
+	}
+	_, ok = requireGroupLinkAuthority(httptest.NewRecorder(), r, groupA, PermGroupsLinkRemove)
+	assert.True(t, ok, "and it may cut the group's links")
+
+	require.NoError(t, db.SetAgentPermissionOverrideWithScope("manager", PermGroupsLinkAdd, db.PermEffectGrant, `{"group":["a"]}`, "<test>"))
+	w = httptest.NewRecorder()
 	caller, ok := requireGroupLinkAuthority(w, r, groupA, PermGroupsLinkAdd)
-	require.True(t, ok, "undecided owner should bypass slug; body=%s", w.Body.String())
+	require.True(t, ok, "body=%s", w.Body.String())
 	assert.Equal(t, "manager", caller, "caller")
 }
 
 // TestRequireGroupLinkAuthority_DenyBeatsOwnerBypass: an explicit
-// per-agent deny on groups.link.add is authoritative and suppresses the
+// per-agent deny on groups.link.remove is authoritative and suppresses the
 // owner-of-FROM bypass, matching every other owner-implied slug
 // (TCL-1018).
 func TestRequireGroupLinkAuthority_DenyBeatsOwnerBypass(t *testing.T) {
@@ -108,14 +121,14 @@ func TestRequireGroupLinkAuthority_DenyBeatsOwnerBypass(t *testing.T) {
 	a, _ := db.CreateAgentGroup("a", "")
 	groupA, _ := db.GetAgentGroupByID(a)
 	require.NoError(t, db.AddAgentGroupOwner(a, "manager", "<test>"))
-	require.NoError(t, db.SetAgentPermissionOverride("manager", PermGroupsLinkAdd, db.PermEffectDeny, "<test>"))
+	require.NoError(t, db.SetAgentPermissionOverride("manager", PermGroupsLinkRemove, db.PermEffectDeny, "<test>"))
 
 	w := httptest.NewRecorder()
 	r := requestWithPeer(&peer{PID: 999, HasClaudeAncestor: true, ConvID: "manager"})
-	_, ok := requireGroupLinkAuthority(w, r, groupA, PermGroupsLinkAdd)
-	require.False(t, ok, "denied owner should be refused link-create")
+	_, ok := requireGroupLinkAuthority(w, r, groupA, PermGroupsLinkRemove)
+	require.False(t, ok, "denied owner should be refused")
 	assert.Equal(t, http.StatusForbidden, w.Code, "status")
-	assert.Contains(t, w.Body.String(), PermGroupsLinkAdd, "403 should name the slug")
+	assert.Contains(t, w.Body.String(), PermGroupsLinkRemove, "403 should name the slug")
 }
 
 // TestRequireScopedLinkAuthority_DenyBeatsOwnerBypass: same for the
@@ -152,15 +165,18 @@ func addLinkAs(t *testing.T, p *peer, from *db.AgentGroup, body string) map[stri
 	return out
 }
 
-// The owner bypass is outbound-only, so an owner of FROM without the slug on
-// TO gets the forward edge but not TO → FROM, and is told why. Two-way is now
-// the clients' default, so this is the ordinary path for agent owners.
+// An agent that holds the slug for FROM alone gets the forward edge but not
+// TO → FROM, and is told why. Two-way is the clients' default.
 func TestHandleGroupLinksAdd_ReverseNeedsAuthorityOnTo(t *testing.T) {
 	setupTestDB(t)
 	a, _ := db.CreateAgentGroup("a", "")
 	b, _ := db.CreateAgentGroup("b", "")
 	groupA, _ := db.GetAgentGroupByID(a)
-	require.NoError(t, db.AddAgentGroupOwner(a, "manager", "<test>"))
+	may := func(scope string) {
+		require.NoError(t, db.SetAgentPermissionOverrideWithScope("manager", PermGroupsLinkAdd, db.PermEffectGrant, scope, "<test>"))
+	}
+	may(`{"group":["a"]}`)
+	require.NoError(t, db.AddAgentGroupOwner(b, "manager", "<test>"), "owning TO does not help")
 
 	out := addLinkAs(t, &peer{PID: 999, HasClaudeAncestor: true, ConvID: "manager"}, groupA, `{"to":"b","bidir":true}`)
 	require.NotContains(t, out, "reverse_id")
@@ -169,10 +185,9 @@ func TestHandleGroupLinksAdd_ReverseNeedsAuthorityOnTo(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, back, "no b → a edge")
 
-	// Owning both sides, or being the operator, creates both.
-	require.NoError(t, db.AddAgentGroupOwner(b, "manager", "<test>"))
-	c, _ := db.CreateAgentGroup("c", "")
-	require.NoError(t, db.AddAgentGroupOwner(c, "manager", "<test>"))
+	// Holding it for both sides, or being the operator, creates both.
+	_, _ = db.CreateAgentGroup("c", "")
+	may(`{"group":["a","c"]}`)
 	out = addLinkAs(t, &peer{PID: 999, HasClaudeAncestor: true, ConvID: "manager"}, groupA, `{"to":"c","bidir":true}`)
 	require.Contains(t, out, "reverse_id", out)
 	out = addLinkAs(t, &peer{PID: 999, HumanTokenValid: true}, groupA, `{"to":"b","mode":"owners->members","bidir":true}`)

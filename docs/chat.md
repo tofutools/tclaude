@@ -261,8 +261,8 @@ group that it comes from, or only its owners. A link to a group on another machi
 nothing.
 
 **A link opens channels, or carries messages only.** One that the operator makes or approves
-opens them, and so does one of an agent that may also link *from* the group it leads to: an
-owner of it, or who holds `groups.link.add` for it. Any other new link carries messages only,
+opens them, and so does one of an agent that holds `groups.link.add` for the group it leads to, which owning
+that group does not give. Any other new link carries messages only,
 and one that such an agent widens from owners to all members closes them. The command says so.
 Who may, opens or closes them later:
 

@@ -1624,6 +1624,12 @@ func requirePermissionEx(w http.ResponseWriter, r *http.Request, perm string, ac
 				fmt.Sprintf("caller is not granted permission %q for peer=%s (an operator grants it to the agent, or to a group it is in, with --scope peer=%s; or call again with "+askHumanHint+" to ask the human via popup)", perm, reach, reach))
 			return "", false
 		}
+		if perm == PermGroupsLinkAdd {
+			// Owners of a group had it until now.
+			writeError(w, http.StatusForbidden, "permission",
+				fmt.Sprintf("caller is not granted permission %q, and owning a group does not give it. Call again with "+askHumanHint+" to have the operator approve this one link; or ask the operator to grant it to you for the group: tclaude agent permissions grant <agent> %s --scope group=<group>", perm, perm))
+			return "", false
+		}
 		writeError(w, http.StatusForbidden, "permission",
 			fmt.Sprintf("caller is not granted permission %q (grant via agent.default_permissions or agent.permission_overrides in ~/.tclaude/data/config.json; or call again with "+askHumanHint+" to ask the human via popup)", perm))
 		return "", false
