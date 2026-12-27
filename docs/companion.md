@@ -214,7 +214,7 @@ once, each only when there is something for it to do:
   the spread is only how they are drawn. With reduced motion they move without gliding.
   It is offered only with two or more windows.
 
-  ![Show all windows: three agent terminals spread side by side over the dimmed page, live, and a minimized one as a card along the bottom](assets/companion-show-all-windows.png)
+  ![Show all windows: three agent terminals spread side by side over the dimmed page, live, and two minimized ones as cards along the bottom](assets/companion-show-all-windows.png)
 - **Untile all windows** floats every tiled window where it is, so nothing moves on
   screen, and takes it out of the split. A minimized window keeps its cell, and a
   maximized window stays maximized.
@@ -255,7 +255,7 @@ the refresh time and ☰, with the Steward's pill beside them when it fits. The
 phone layout has no footer; see [On a phone](dashboard.md#on-a-phone). The
 dock's menus open upwards, above any overlay window.
 
-![The footer at 1000 pixels wide: the version text on the left; on the right a +3 button whose list is open above it, one minimized agent terminal, ☰, the Steward's pill and Open PRs](assets/companion-footer-dock.png)
+![The footer at 1000 pixels wide: the version text on the left; on the right a +3 button whose list is open above it, one minimized agent terminal, ☰, the Steward's pill, the ◆ 1 to decide pill and Open PRs](assets/companion-footer-dock.png)
 
 A tab's – minimizes that tab to the dock and stops nothing, and so does `Minimize tab` on its
 menu, beside `Minimize other tabs` and `Minimize all tabs`. These never ask, even for a Steward,

@@ -19,7 +19,7 @@ it up.
 Click **✦ Steward**, then **Summon the Steward**. It starts as an agent in a
 floating window, the **companion**, so it stays with you as you move between tabs.
 
-![The companion window open over the Groups tab. It introduces the Steward as a helper for all of tclaude and has a green Summon the Steward button.](../assets/learn-steward-summon.png)
+![The companion window open over the Groups tab. It introduces the Steward as a helper for all of tclaude and has a blue Summon the Steward button.](../assets/learn-steward-summon.png)
 
 Or make an agent you already have the Steward: **✦ make Steward…** in its ⚙ menu.
 [Making another agent the Steward](../companion.md#making-another-agent-the-steward)
@@ -74,10 +74,7 @@ Once you approve, it starts a worker and follows the work through to a pull
 request. When it needs your taste, it sends a **decision**: a question with up
 to two options to answer with one click, and **Open ⤢** for all of them.
 
-![A decision at the top of the Steward's tab. It asks where the health check
-should live, with an Open button, buttons for Admin server, recommended with a
-star, and New server, and one more option behind “+1
-more…”.](../assets/companion-decision.png)
+![A decision at the top of the Steward's tab. It asks where the health check should live, with an Open button, buttons for Admin server, recommended with a star, and New server, and one more option behind “+1 more…”.](../assets/companion-decision.png)
 
 ## What you learned
 
