@@ -155,6 +155,7 @@ func TestAbout_TheDashboardShowsNoAgentAsTheOperator(t *testing.T) {
 		type row struct {
 			AgentID string `json:"agent_id"`
 			Title   string
+			Own     string `json:"own_title"`
 		}
 		var out struct {
 			Agents []row
@@ -166,17 +167,19 @@ func TestAbout_TheDashboardShowsNoAgentAsTheOperator(t *testing.T) {
 			rows = append(rows, g.Members...)
 		}
 		var got []string
+		own := ""
 		for _, r := range rows {
 			if r.AgentID == bob {
 				got = append(got, r.Title)
+				own += r.Own
 			}
 		}
 		assert.Equal(t, []string{want, want}, got, title)
-		rec = testharness.Serve(dash, testharness.JSONRequest(t, http.MethodGet, "/api/mailboxes", nil))
+		assert.Equal(t, map[bool]string{true: title}[want == bob], own, "what renaming starts from")
+		rec = testharness.Serve(dash, testharness.JSONRequest(t, http.MethodGet, "/api/mailboxes?include_empty=1", nil))
 		require.Equal(t, http.StatusOK, rec.Code)
-		if want == bob {
-			assert.NotContains(t, rec.Body.String(), title)
-		}
+		assert.Contains(t, rec.Body.String(), `"title":"`+want+`"`, title)
+		assert.Equal(t, want, agentd.ApprovalTitleForTest(chatBob), "who asks for access")
 	}
 }
 

@@ -1673,7 +1673,7 @@ func extractApprovalTargets(r *http.Request, bodyPreview string) (group, targetC
 			if res, _, err := agent.ResolveSelector(selector); err == nil {
 				targetConvID = res.ConvID
 				if res.Row != nil {
-					targetConvTitle = agent.DisplayTitle(res.Row)
+					targetConvTitle = shownTitle(res.ConvID, agent.DisplayTitle(res.Row))
 				}
 			}
 		}
@@ -1689,7 +1689,7 @@ func extractApprovalTargets(r *http.Request, bodyPreview string) (group, targetC
 			if res, _, err := agent.ResolveSelector(body.Conv); err == nil {
 				targetConvID = res.ConvID
 				if res.Row != nil {
-					targetConvTitle = agent.DisplayTitle(res.Row)
+					targetConvTitle = shownTitle(res.ConvID, agent.DisplayTitle(res.Row))
 				}
 			}
 		}

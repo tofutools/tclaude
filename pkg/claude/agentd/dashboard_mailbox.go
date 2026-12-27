@@ -1318,9 +1318,12 @@ func handleDashboardMailboxMarkRead(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"marked": n})
 }
 
-// shownTitleOf is agent.ShownTitle for a conversation.
-func shownTitleOf(conv string) string {
-	title := agent.CachedTitle(conv)
+// shownTitleOf is a conversation's cached title as people read it (agent.ShownTitle).
+func shownTitleOf(conv string) string { return shownTitle(conv, agent.CachedTitle(conv)) }
+
+// shownTitle is agent.ShownTitle for a conversation's title that is read already. It looks
+// the id up only when it is needed.
+func shownTitle(conv, title string) string {
 	if agent.PassesForOperator(title) {
 		return cmp.Or(peerAgentID(conv), conv)
 	}

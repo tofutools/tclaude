@@ -88,10 +88,12 @@ type convRowBundle struct {
 	ConvID  string
 	AgentID string
 	Title   string
-	Created string
-	Loc     agentLocationView
-	Links   repoLinksView
-	Online  bool
+	// OwnTitle is dashboardMember.OwnTitle.
+	OwnTitle string
+	Created  string
+	Loc      agentLocationView
+	Links    repoLinksView
+	Online   bool
 	// LaunchGeneration is the exact live session generation used by route
 	// capability checks. It stays internal to the snapshot projection.
 	LaunchGeneration string
@@ -199,8 +201,7 @@ func (rc *snapshotRowCache) inactiveActor(convID string) bool {
 // pending name > summary > first prompt > UnknownTitle) with zero queries. It is what every
 // view of the snapshot shows, so that no agent is read as the operator in one of them.
 func (rc *snapshotRowCache) titleFor(convID string) string {
-	a := rc.agents[convID]
-	return agent.ShownTitle(agent.CachedTitleFromParts(rc.convIndex[convID], a.PendingName), a.AgentID)
+	return agent.ShownTitle(rc.ownTitleFor(convID), rc.agents[convID].AgentID)
 }
 
 // createdFor returns a conv's Age timestamp from the batch, or "" when unknown.
@@ -252,6 +253,9 @@ func (rc *snapshotRowCache) viewFor(convID string) *convRowBundle {
 			b.State.FastMode = &value
 		}
 	}
+	if own := rc.ownTitleFor(convID); own != b.Title {
+		b.OwnTitle = own
+	}
 	rc.memo[convID] = b
 	return b
 }
@@ -275,4 +279,9 @@ func (rc *snapshotRowCache) flushCodexContextWrites() error {
 		rc.codexTelemetryTiming = rc.codexTelemetryTiming.add(timing)
 	}
 	return err
+}
+
+// ownTitleFor is the title that the conv has, for renaming only; views show titleFor.
+func (rc *snapshotRowCache) ownTitleFor(convID string) string {
+	return agent.CachedTitleFromParts(rc.convIndex[convID], rc.agents[convID].PendingName)
 }

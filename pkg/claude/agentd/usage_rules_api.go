@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/usagerules"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
@@ -106,7 +105,7 @@ func usageStatusViews(statuses []usageRuleStatus) []usageStatusView {
 			title, ok := titles[s.AgentID]
 			if !ok {
 				if a, err := db.GetAgent(s.AgentID); err == nil && a != nil {
-					title = agent.CachedTitle(a.CurrentConvID)
+					title = shownTitleOf(a.CurrentConvID)
 				}
 				titles[s.AgentID] = title
 			}
@@ -194,7 +193,7 @@ func collectUsageRulesOverview() (usageRulesOverview, error) {
 	sort.Strings(out.Templates)
 	if agents, err := db.ListActiveAgents(); err == nil {
 		for _, a := range agents {
-			out.Agents = append(out.Agents, usageAgentRefView{ID: a.AgentID, Title: agent.CachedTitle(a.CurrentConvID)})
+			out.Agents = append(out.Agents, usageAgentRefView{ID: a.AgentID, Title: shownTitleOf(a.CurrentConvID)})
 		}
 	}
 	for _, a := range assignments {
@@ -208,7 +207,7 @@ func collectUsageRulesOverview() (usageRulesOverview, error) {
 			v.ScopeName = templates[a.ScopeID]
 		case db.UsageScopeAgent:
 			if ag, err := db.GetAgent(a.ScopeID); err == nil && ag != nil {
-				v.ScopeName = agent.CachedTitle(ag.CurrentConvID)
+				v.ScopeName = shownTitleOf(ag.CurrentConvID)
 			}
 		}
 		out.Assignments = append(out.Assignments, v)

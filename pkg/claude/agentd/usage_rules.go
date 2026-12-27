@@ -8,7 +8,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/usagerules"
 	"github.com/tofutools/tclaude/pkg/claude/session"
@@ -695,7 +694,7 @@ func (st *usageRulesState) enforceStandingStops(t usageRuleTarget, pct float64, 
 		for _, conv := range st.runningConvs(t.agents) {
 			res := usageRulesHardStop(conv)
 			slog.Info("usage rules: hard stop still in force", "rule", t.ruleKey, "subject", t.subject, "conv", conv, "result", res.Action, "detail", res.Detail)
-			title := agent.CachedTitle(conv)
+			title := shownTitleOf(conv)
 			if title == "" {
 				title = conv
 			}
@@ -717,7 +716,7 @@ func usageRuleSubjectLabel(t usageRuleTarget, st *usageRulesState) string {
 	switch t.scope {
 	case usagerules.ScopeAgent:
 		if a := st.agents[t.subject]; a != nil {
-			return "Agent " + agent.CachedTitle(a.CurrentConvID)
+			return "Agent " + shownTitleOf(a.CurrentConvID)
 		}
 		return "Agent " + t.subject
 	case usagerules.ScopeGroup:

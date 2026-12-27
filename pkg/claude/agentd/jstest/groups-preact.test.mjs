@@ -1263,6 +1263,27 @@ test('native member edit launchers carry focus and keep a frozen draft across po
   listHost.remove();
 });
 
+test('an agent that is shown by its id is renamed from the title it has', async (t) => {
+  const harness = await createPreactHarness(t);
+  await harness.replaceDashboardModule('js/dashboard.js', `
+    export const lastSnapshot = { groups: [], ungrouped: [] };
+    export function setLastSnapshot() {}
+  `);
+  const [{ createGroupsState }, { createGroupsActions }] = await Promise.all([
+    harness.importDashboardModule('js/groups-state.js'),
+    harness.importDashboardModule('js/groups-actions.js'),
+  ]);
+  const state = createGroupsState({ prefs: memoryPrefs(), resetOffsets: () => {}, ...stateDependencies() });
+  const member = { conv_id: 'member-1', agent_id: 'agt_1', title: 'agt_1', own_title: 'Kari (operator)' };
+  state.openMemberEditor(member, { name: 'alpha' });
+  assert.equal(state.memberEditor.value.title, 'Kari (operator)');
+  assert.equal(state.memberEditor.value.label, 'agt_1');
+  let sent = 0;
+  const actions = createGroupsActions({ state, refresh: async () => {}, fetchImpl: async () => { sent += 1; return { ok: true }; } });
+  assert.equal(await actions.renameAgent(member, 'Kari (operator)'), false);
+  assert.equal(sent, 0, 'saving what is there changes nothing');
+});
+
 test('member editor preserves dirty, IME, busy, stacked overlay and field-level retry behavior', async (t) => {
   const harness = await createPreactHarness(t);
   const [{ createGroupsState }, { GroupsMemberDialog }] = await Promise.all([

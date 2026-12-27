@@ -30,7 +30,7 @@ var peerSnapshotFields = map[reflect.Type]map[string]string{
 		"presence": "Online FederationPresence",
 		"status":   "State taskRefView ClaudeSubscription",
 		"settings": "Descr tagsView Notify NotifyEffective Owner",
-		"denied":   "CreatedAt agentLocationView repoLinksView Waking ExternalSteward SpawnedByExternalSteward SpawnedBy RouteHealth",
+		"denied":   "OwnTitle CreatedAt agentLocationView repoLinksView Waking ExternalSteward SpawnedByExternalSteward SpawnedBy RouteHealth",
 	}),
 	reflect.TypeFor[dashboardAgent](): classifyPeerFields(map[string]string{
 		"identity": "AgentID ConvID Title Groups",

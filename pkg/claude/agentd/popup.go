@@ -376,7 +376,7 @@ func loadApprovalCallerDisplays(agentIDs []string) map[string]approvalCallerDisp
 		display := displays[id]
 		title := agent.CachedTitleFromParts(indexRows[actor.CurrentConvID], actor.PendingName)
 		if title != agent.UnknownTitle && strings.TrimSpace(title) != "" {
-			display.Title = title
+			display.Title = agent.ShownTitle(title, id)
 			display.TitleStatus = approvalTitleCurrent
 		}
 		displays[id] = display
@@ -637,7 +637,7 @@ func newAgentApprovalRequest(r *http.Request, perm, callerConv, callerTitle stri
 // has no fresh row.
 func convDisplayTitle(convID string) string {
 	if row := agent.FreshConvRowResolved(convID); row != nil {
-		return agent.DisplayTitle(row)
+		return shownTitle(convID, agent.DisplayTitle(row))
 	}
 	return ""
 }

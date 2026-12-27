@@ -350,7 +350,7 @@ func agentGenerationForConv(convID string) (agentID string, superseded bool) {
 }
 
 func backgroundConvTitle(convID string) string {
-	title := agent.CachedTitle(convID)
+	title := shownTitleOf(convID)
 	if title == "" || title == agent.UnknownTitle {
 		return short8(convID)
 	}

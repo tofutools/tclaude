@@ -398,7 +398,7 @@ func stewardPreview(cfg *config.Config, res *agent.Resolved) (*stewardHandoverPr
 		return nil, err
 	}
 	out := &stewardHandoverPreview{
-		AgentID: agentID, Name: agent.FreshTitle(conv), Online: pickAliveSession(conv) != nil,
+		AgentID: agentID, Name: shownTitle(conv, agent.FreshTitle(conv)), Online: pickAliveSession(conv) != nil,
 		Refused: stewardRefusal(conv, agentID, h), AlreadyActive: seat == agentID && slices.Contains(stewardConvs(), conv),
 		Gains: append([]string{}, plan.Gains...), Denied: plan.Denied, Withheld: plan.Withheld,
 		Notes: stewardHarnessNotes(h), Extra: stewardElevationOf(cfg, state, conv),
@@ -436,7 +436,7 @@ func stewardDisplayName(cfg *config.Config, conv string) string {
 	if name := cfg.StewardName(); name != "" {
 		return name
 	}
-	return agent.FreshTitle(conv)
+	return shownTitle(conv, agent.FreshTitle(conv))
 }
 
 // grantStewardRole gives an agent the role: its access, the group everything that
@@ -545,7 +545,7 @@ func seatSteward(cfg *config.Config, res *agent.Resolved, then, by string) (*ste
 		return nil, "", &spawnFailure{http.StatusInternalServerError, "io", "take the seat: " + err.Error()}
 	}
 	resumed := resumeStandbyJobs(agentID)
-	name := agent.FreshTitle(conv)
+	name := shownTitle(conv, agent.FreshTitle(conv))
 	out := &stewardHandoverOutcome{AgentID: agentID, Name: name}
 	note := "The operator made you their Steward. You keep this conversation, your working directory, your groups and what you already held. " +
 		"Finish or park what you were doing as they prefer. From now on this is your role:\n\n"
@@ -561,7 +561,7 @@ func seatSteward(cfg *config.Config, res *agent.Resolved, then, by string) (*ste
 		return out, "", nil
 	}
 	retiring, err := leaveStewardSeat(g, previous, name, then, by)
-	out.Previous, out.Then = agent.FreshTitle(previous), then
+	out.Previous, out.Then = shownTitle(previous, agent.FreshTitle(previous)), then
 	if err != nil {
 		out.Warning = "the old Steward kept its access: " + err.Error()
 		return out, "", nil
@@ -830,7 +830,7 @@ func handleStewardStepDown(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"name": agent.FreshTitle(conv), "then": then})
+	writeJSON(w, http.StatusOK, map[string]any{"name": shownTitle(conv, agent.FreshTitle(conv)), "then": then})
 }
 
 // POST /v1/steward/roster/remove: take a standby off the roster. It stays a

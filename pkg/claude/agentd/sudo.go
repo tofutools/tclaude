@@ -357,7 +357,7 @@ func handleSudoRequest(w http.ResponseWriter, r *http.Request) {
 		id:          newApprovalID(),
 		perm:        "sudo." + strings.Join(body.Slugs, ","),
 		convID:      p.ConvID,
-		convTitle:   title,
+		convTitle:   shownTitle(p.ConvID, title),
 		method:      r.Method,
 		path:        r.URL.Path,
 		bodyPreview: preview,
@@ -682,7 +682,7 @@ func insertSudoBundle(agentID, convID, title string, slugs []string, scopes map[
 			ID:               id,
 			AgentID:          agentID,
 			ConvID:           convID,
-			ConvTitle:        title,
+			ConvTitle:        shownTitle(convID, title),
 			Slug:             slug,
 			GrantedAt:        now.Format(time.RFC3339Nano),
 			ExpiresAt:        expires.Format(time.RFC3339Nano),
@@ -784,7 +784,7 @@ func sudoGrantsToJSON(rows []*db.SudoGrant, now time.Time) []sudoGrantJSON {
 	for _, g := range rows {
 		title := ""
 		if row := agent.FreshConvRowResolved(g.ConvID); row != nil {
-			title = agent.DisplayTitle(row)
+			title = shownTitle(g.ConvID, agent.DisplayTitle(row))
 		}
 		entry := sudoGrantJSON{
 			ID:        g.ID,

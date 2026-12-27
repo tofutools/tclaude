@@ -233,3 +233,6 @@ func FanOutWithContent(g *db.AgentGroup, fromConv string, content func(string) (
 
 // WheelDrawAPIJSON is a draw as the wheel API serves it.
 func WheelDrawAPIJSON(d db.WheelDraw) ([]byte, error) { return json.Marshal(wheelDrawToJSON(d)) }
+
+// ApprovalTitleForTest is what an access request calls the agent that asks.
+func ApprovalTitleForTest(conv string) string { return convDisplayTitle(conv) }

@@ -37,7 +37,7 @@ async function responseError(response, fallback) {
 function snapshotHasAgentTitle(snapshot, selector, title) {
   const matches = (row) => row &&
     (row.agent_id === selector || row.conv_id === selector) &&
-    row.title === title;
+    (row.own_title || row.title) === title;
   for (const group of snapshot?.groups || []) {
     if ((group.members || []).some(matches)) return true;
   }
@@ -231,7 +231,7 @@ export function createGroupsActions({
       state.rerender();
     },
     async renameAgent(member, rawTitle) {
-      const oldTitle = member.title || '';
+      const oldTitle = member.own_title || member.title || '';
       if (!String(rawTitle || '').trim()) return false;
       const title = resolveAgentTitle(
         rawTitle, state.snapshot?.value?.spawn_name_normalize !== false);
