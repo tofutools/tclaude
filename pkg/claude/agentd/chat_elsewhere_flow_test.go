@@ -273,7 +273,7 @@ func TestChatElsewhere_IsMarkedAsFromOutside(t *testing.T) {
 		}
 		assert.Equal(t, map[string]bool{local.ID: false, quiet.ID: true}, map[string]bool{local.ID: outside[local.ID], quiet.ID: outside[quiet.ID]})
 
-		rec := h.call(chatBob, http.MethodGet, "/v1/chat/thread?post="+root.ID, nil)
+		rec := h.call(chatBob, http.MethodGet, "/v1/chat/threads?post="+root.ID, nil)
 		assert.Equal(t, 2, strings.Count(rec.Body.String(), `"outside":true`), rec.Body.String())
 	})
 
