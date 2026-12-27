@@ -456,7 +456,7 @@ func TestGrantRule_WhatAChangeLetsThroughIsTheDifference(t *testing.T) {
 					if after != nil {
 						next = []string{after.ScopeJSON}
 					}
-					opens := openedGrants(sources[i], sources[j], slug, next)
+					opens := openedGrants(cfg, sources[i], sources[j], slug, next)
 					pairs++
 					useful := map[conferredGrant]bool{}
 					for k, actx := range actions {
