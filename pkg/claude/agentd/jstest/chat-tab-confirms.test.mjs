@@ -130,9 +130,9 @@ test('a click anywhere on a row that waits opens its thread, one on its buttons 
   const on = harness.signals.signal(true);
   const View = () => harness.html`<${WaitingPane} waiting=${{ phase: 'ready', rows: [asks('mine', 'operator'), asks('other', 'agt_b')], confirm: [row('done')] }} actions=${{}} onClick=${usePostClicks(on.value)} onOpen=${(_channel, thread) => opened.push(thread)} />`;
   const { container, unmount } = await harness.mount(harness.html`<${View} />`);
-  const press = (target, to = {}) => harness.act(() => {
+  const press = (target, to = {}, pointerType = 'mouse') => harness.act(() => {
     const send = (type, more) => target.dispatchEvent(Object.assign(new harness.window.Event(type, { bubbles: true, cancelable: true }), { clientX: 10, clientY: 10, button: 0, detail: 1, ...more }));
-    harness.window.dispatchEvent(Object.assign(new harness.window.Event('pointerdown'), { clientX: 10, clientY: 10 }));
+    harness.window.dispatchEvent(Object.assign(new harness.window.Event('pointerdown'), { clientX: 10, clientY: 10, pointerType }));
     send('click', to);
   });
   for (const line of container.querySelectorAll('.chat-waiting-facts')) await press(line);
@@ -140,10 +140,26 @@ test('a click anywhere on a row that waits opens its thread, one on its buttons 
   await press(container.querySelector('.chat-waiting-facts'), { clientX: 40 });
   await press(container.querySelector('.chat-proposed-bare, .chat-proposed'));
   assert.equal(opened.length, 3, 'text is marked, or a button is missed');
+  await press(container.querySelector('.chat-waiting-facts'), { clientX: 18 }, 'touch');
+  assert.equal(opened.pop(), 'mine', 'a finger moves a little with a tap');
   await harness.act(() => container.querySelector('.chat-waiting-open').click());
   assert.equal(opened.pop(), 'mine', 'the button for the keyboard');
   await harness.act(() => { on.value = false; });
   await press(container.querySelector('.chat-waiting-facts'));
   assert.equal(opened.length, 3, 'switched off');
   await unmount();
+});
+
+test('ticks stay while a thread is looked at', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { createConfirms } = await harness.importDashboardModule('js/chat-tab-confirms.js');
+  const { WaitingPane } = await harness.importDashboardModule('js/chat-tab-waiting.js');
+  const confirms = createConfirms({ confirm: async () => {} });
+  const show = () => harness.mount(harness.html`<${WaitingPane} waiting=${{ phase: 'ready', rows: [], confirm: [row('a'), row('b')] }} confirms=${confirms} actions=${{}} onOpen=${() => {}} />`);
+  const first = await show();
+  await harness.act(() => { const box = first.container.querySelector('input[name="confirm-a"]'); box.checked = true; box.dispatchEvent(new harness.window.Event('change', { bubbles: true })); });
+  await first.unmount();
+  const again = await show();
+  assert.equal(again.container.querySelector('.chat-confirm-all').textContent, '✓ Confirm 1');
+  await again.unmount();
 });

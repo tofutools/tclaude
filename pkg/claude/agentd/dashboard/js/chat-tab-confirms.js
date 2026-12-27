@@ -3,7 +3,7 @@
 // read: one that changed or got an answer meanwhile stays, and says so.
 
 import { h } from 'preact';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import htm from 'htm';
 import { signal } from '@preact/signals';
 import { UNDO_MS } from './chat-tab-choices.js';
@@ -28,6 +28,7 @@ const notConfirmed = ({ done, kept }) => `${done ? `${threads(done)} confirmed, 
 export function createConfirms({ confirm, refresh = async () => {}, notify = () => {}, wait = () => UNDO_MS, timers = globalThis }) {
   const going = signal(new Map()); // thread → 'waits' | 'sending'
   const result = signal(null); // { done, kept: thread → why }
+  const ticked = signal(new Map()); // thread → seenOf(row) at the tick. It outlives the page: one may open a thread to look
   let waiting = null; // { rows, timer }
   let last = Promise.resolve();
   const batches = new Set(); // what is being sent: { left, now, kept, rest }
@@ -70,6 +71,7 @@ export function createConfirms({ confirm, refresh = async () => {}, notify = () 
   return {
     going,
     result,
+    ticked,
     choose(rows) {
       send();
       result.value = null;
@@ -114,10 +116,10 @@ function ConfirmButton({ children, ...rest }) {
 // useConfirms gives a page of rows its ticks: bar is what stands above them, tick(row) the
 // box of a row, and note(row) what to say in it.
 export function useConfirms(confirms, rows, { more = false } = {}) {
-  const [ticked, setTicked] = useState(() => new Map()); // thread → seenOf(row) at the tick
   useEffect(() => { confirms?.forget(); return () => confirms?.forget(); }, [confirms]);
   if (!confirms) return { bar: null, tick: () => null, note: () => '' };
   const going = confirms.going.value;
+  const ticked = confirms.ticked.value;
   const result = confirms.result.value;
   const can = rows.filter((row) => toConfirm(row) && !row.moved && canWrite(row.channel) && !going.has(row.thread));
   const chosen = can.filter((row) => ticked.get(row.thread) === seenOf(row));
@@ -128,8 +130,8 @@ export function useConfirms(confirms, rows, { more = false } = {}) {
   const several = can.length > 1;
   const plain = can.filter((row) => !answeredSince(row));
   const all = !more && plain.length === can.length;
-  const choose = () => { confirms.choose(chosen.length ? chosen : plain); setTicked(new Map()); };
-  const toggle = (row) => setTicked((before) => { const next = new Map(before); if (chosen.includes(row)) next.delete(row.thread); else next.set(row.thread, seenOf(row)); return next; });
+  const choose = () => { confirms.choose(chosen.length ? chosen : plain); confirms.ticked.value = new Map(); };
+  const toggle = (row) => { const next = new Map(ticked); if (chosen.includes(row)) next.delete(row.thread); else next.set(row.thread, seenOf(row)); confirms.ticked.value = next; };
   const says = result && (result.kept.size ? notConfirmed(result) : `${threads(result.done)} confirmed`);
   const bar = (several || waits > 0 || going.size > 0 || says) && html`<div key="confirms" class="chat-confirms">
     ${several && (chosen.length || (!changed && plain.length)) > 0 && html`<${ConfirmButton} onClick=${choose}>${chosen.length ? `✓ Confirm ${chosen.length}` : all ? `✓ Confirm all ${can.length}` : `✓ Confirm ${plain.length} ${plain.length === 1 ? 'thread' : 'threads'}`}<//>`}
