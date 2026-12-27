@@ -380,7 +380,7 @@ function GroupLinkReader({ request, controller }) {
         <div class="access-row"><span class="access-k">Cancel</span><span class="access-v">from Inter-group links (cancel request)</span></div>` : html`
         <div class="access-row"><span class="access-k">Wants</span><span class="access-v">${who} of <b>${src}</b> may message members of <b>${dst}</b></span></div>
         <div class="access-row"><span class="access-k">Edge</span><span class="access-v mono">${src} → ${dst} · ${mode}</span></div>
-        <div class="access-row"><span class="access-k">Approving authorizes</span><span class="access-v">exactly this edge and mode, nothing broader.</span></div>
+        <div class="access-row"><span class="access-k">Approving authorizes</span><span class="access-v">exactly this edge and mode, ${opens.length > 0 ? 'and the chat channels below' : 'nothing broader'}.</span></div>
         <div class="access-row"><span class="access-k">Revoke</span><span class="access-v">any time from Inter-group links; takes effect on this node immediately</span></div>`}
       ${opens.length > 0 && html`<div class="access-row"><span class="access-k">Chat channels</span><span class="access-v">${opens.join(' ')}</span></div>`}
     </div></div>
