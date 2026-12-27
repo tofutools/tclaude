@@ -303,6 +303,13 @@ chat_notices.post_id
 chat_notices.root_id
 chat_notices.state
 chat_notices.why
+chat_notices_there.channel
+chat_notices_there.group_ref
+chat_notices_there.participant
+chat_notices_there.peer
+chat_notices_there.post
+chat_notices_there.thread
+chat_notices_there.why
 chat_mutes.channel_id
 chat_mutes.root_id
 chat_post_files.content_type
@@ -349,6 +356,9 @@ chat_threads.task_id
 chat_threads.title
 chat_threads.updated_by
 chat_threads.waits_for
+chat_threads_there.participant
+chat_threads_there.peer
+chat_threads_there.thread
 chat_wakes.post_id
 chat_wakes.why
 codex_app_server_capabilities.capability
