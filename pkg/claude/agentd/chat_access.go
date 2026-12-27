@@ -12,7 +12,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
-// Who may do what in the chat (docs/chat.md). The operator may read and post
+// Who may do what in the chat (docs/chat-reference.md). The operator may read and post
 // everywhere on this machine. For an agent:
 //
 //   - Membership or ownership of a group confers chat.read, chat.post and

@@ -15,7 +15,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
-// Names in a post (docs/chat.md): @name of an agent in the channel's group,
+// Names in a post (docs/chat-reference.md): @name of an agent in the channel's group,
 // @operator, @agt_… of any agent that can read the channel, and @channel for
 // everybody. What cannot be resolved is told to the sender and stays text.
 

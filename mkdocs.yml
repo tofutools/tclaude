@@ -74,6 +74,9 @@ nav:
       - Agents and groups: agents-and-groups.md
       - Task boards: taskboard.md
       - Chat: chat.md
+      - Chat in the dashboard: chat-dashboard.md
+      - Chat between machines: chat-machines.md
+      - Chat reference: chat-reference.md
       - Pictures and status: about.md
       - Spawning and lifecycle: spawning-and-lifecycle.md
       - Launch resolution: launch-resolution.md

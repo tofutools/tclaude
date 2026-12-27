@@ -8,7 +8,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
-// Who is let into a channel as it is made (docs/chat.md "Who is in it from the start"). The
+// Who is let into a channel as it is made (docs/chat-reference.md "Who is in it from the start"). The
 // channel is there whatever comes of it.
 
 // chatFirstMembers are agents, by name or id, or "steward", and whole groups: those who are in

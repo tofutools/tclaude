@@ -53,7 +53,7 @@ The flags that matter most:
   With the chat on, the brief becomes a thread that the agent reads and answers
   in; `--thread-in <channel>|none` says where, and `--thread po_…` starts the
   agent in a thread that is there. See
-  [The thread of a new agent's task](chat.md#the-thread-of-a-new-agents-task).
+  [The thread of a new agent's task](chat-reference.md#the-thread-of-a-new-agents-task).
   With `--harness shell`, omit the brief to start an interactive shell. To run
   a shell command, use `--non-interactive` with `--initial-message` or `--file`.
 - **Launch shape**: `--harness`, `--model`, `--effort`, `--sandbox`

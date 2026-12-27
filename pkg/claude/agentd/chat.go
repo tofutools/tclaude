@@ -14,7 +14,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
-// The chat's routes (docs/chat.md), all behind features.chat.
+// The chat's routes (docs/chat-reference.md), all behind features.chat.
 
 const (
 	chatPageDefault = 30
@@ -195,7 +195,7 @@ type chatPostJSON struct {
 	Mentions []chatParticipant                  `json:"mentions,omitempty"`
 	Files    []*dashboardHumanMessageAttachment `json:"files,omitempty"`
 	// FileLinks are for the operator: the files on this machine that Body names and that the
-	// author can read (docs/chat.md).
+	// author can read (docs/chat-reference.md).
 	FileLinks []dashboardFileLink `json:"file_links,omitempty"`
 	// Channels are those it names with "#" that the reader can read.
 	Channels []agent.ChatLink `json:"channels,omitempty"`

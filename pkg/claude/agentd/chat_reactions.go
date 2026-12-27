@@ -13,7 +13,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/emoji"
 )
 
-// Reactions to posts (docs/chat.md). Whoever can post there can react, for themselves only.
+// Reactions to posts (docs/chat-reference.md). Whoever can post there can react, for themselves only.
 
 type chatReactionJSON struct {
 	Emoji string `json:"emoji"`

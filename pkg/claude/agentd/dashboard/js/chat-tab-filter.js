@@ -1,6 +1,6 @@
 // chat-tab-filter.js -- the filter at the top of a channel: words (chat-tab-search-row.js), done threads, by whom,
 // days, what is for the operator or new, and files. The daemon applies it to the whole
-// channel, page by page (docs/chat.md). It stands in the address. Which done threads are
+// channel, page by page (docs/chat-dashboard.md). It stands in the address. Which done threads are
 // hidden is remembered for each channel; the rest ends when the channel is left.
 
 import { createContext, h } from 'preact';

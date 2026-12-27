@@ -7,7 +7,7 @@ import (
 )
 
 // How much waits for the agents, so that the operator sees who is overloaded
-// (docs/chat.md).
+// (docs/chat-reference.md).
 
 type chatMailboxJSON struct {
 	ID string `json:"id"`

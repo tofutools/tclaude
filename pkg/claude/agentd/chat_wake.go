@@ -13,7 +13,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 )
 
-// Whom a post wakes (docs/chat.md), and what they get. Nobody is started: the
+// Whom a post wakes (docs/chat-reference.md), and what they get. Nobody is started: the
 // message waits in the mailbox of an agent that is offline.
 
 // chatWakeJSON is an agent that a post wakes, or would.

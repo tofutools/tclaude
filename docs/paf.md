@@ -930,7 +930,7 @@ tclaude agent groups import team.paf --into "$PWD" --harness codex --model gpt-5
 - Each member is an agent carrying its own harness's native history.
 - tclaude's own group state (settings, owners, permissions, enrollment, cron
   jobs, messages and audit trail) travels in the `tclaude` extension, and so do the
-  open channels of its [chat](chat.md#in-a-groups-export), unless `--no-chat` leaves
+  open channels of its [chat](chat-reference.md#in-a-groups-export), unless `--no-chat` leaves
   them out.
 
 `--format zip` writes the legacy group export v5 instead, for importing into
