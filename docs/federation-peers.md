@@ -1036,8 +1036,9 @@ and mode, and ends when the link or one direction of it is deleted. An explicit
 deny of `agents.status.read` on an agent still wins. Each node holds its own
 half: on an outbound edge, its members hold `agents.status.read` scoped
 `peer=NODE/REMOTE_GROUP` (`permissions ls` shows it as "via link …"); on an
-inbound edge, it shares the group's member status with the linking peer. Both
-are on by default. Turn them off when creating the link (the dialog's
+inbound edge, it shares the group's member status with the linking peer while
+the group is shared with that peer, as its messages need too. Both are on by
+default. Turn them off when creating the link (the dialog's
 checkbox, or `--member-visibility=false`), or later per edge with
 `tclaude agent groups link set LOCAL_GROUP xlink_… --member-visibility off`.
 On an inbound edge the peer proposed, sharing is this node's operator's call:

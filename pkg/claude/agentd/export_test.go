@@ -282,3 +282,8 @@ func linkIntoGroupLetsThrough(l *db.FederationGroupLink) (mail, channels bool, e
 	open, err := chatLinkIntoGroup(db.ChatElsewhere{Machine: l.Peer}, l.LocalGroupID)
 	return mail, open != nil, err
 }
+
+// FedPeerAllowsForTest: the peer may use slug on the group here.
+func FedPeerAllowsForTest(peer string, group int64, slug string) bool {
+	return fedPeerAllows(peer, group, slug)
+}
