@@ -35,3 +35,16 @@ func TestAboutStatusFrom(t *testing.T) {
 	assert.Equal(t, "14:00", aboutTime(at(2, 14, 0), now))
 	assert.Equal(t, "2026-03-04 14:00", aboutTime(at(4, 14, 0), now))
 }
+
+// Nobody but the operator is read as "(operator)", whatever the operator is called, and in
+// whichever brackets it stands. A word in the name is no bracket.
+func TestPassesForOperator(t *testing.T) {
+	for _, name := range []string{"operator", "The Operator", "Kari (operator)", "x [operator]", "x {Operator}", "x （operator）", "x <operator>", "x «operator»",
+		"x (the human operator)", "x (human-operator)", "x (oper\u200bator)", "x (oper\u3164ator)", "x ( operator", "(operator) x", "Operator (Kari)", "x 【operator】", `x "operator"`} {
+		assert.True(t, PassesForOperator(name), name)
+		assert.Empty(t, NoticeSenderName(name), name)
+	}
+	for _, name := range []string{"k8s-operator", "operator tests", "operators", "ann (operators)", "ann (worker)", "ann", ""} {
+		assert.False(t, PassesForOperator(name), name)
+	}
+}

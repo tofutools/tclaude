@@ -24,7 +24,7 @@ func TestAboutGoesWithAGroupsExport(t *testing.T) {
 	require.NoError(t, err)
 	var in bytes.Buffer
 	require.NoError(t, png.Encode(&in, image.NewGray(image.Rect(0, 0, 30, 30))))
-	cut, err := aboutpic.Cut(in.Bytes())
+	cut, err := aboutpic.Cut(t.Context(), in.Bytes())
 	require.NoError(t, err)
 	_, err = ChangeAbout(agentID, &cut, func(a *About) { a.Text, a.StatusText = "I test", "busy" })
 	require.NoError(t, err)

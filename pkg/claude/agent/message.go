@@ -527,7 +527,7 @@ func NoticeSenderName(title string) string {
 		return r
 	}, title)
 	name = truncate(sanitizeNudgeTitle(name), nudgeSenderNameMax)
-	if PassesForOperator(name) {
+	if PassesForOperator(title) || PassesForOperator(name) {
 		return ""
 	}
 	return name
@@ -535,31 +535,35 @@ func NoticeSenderName(title string) string {
 
 // PassesForOperator reports whether a reader could take an agent of this name for
 // the human operator: by that word, by the name that the operator gave themselves, or with
-// the "(operator)" that stands behind it. Only its letters and digits count.
+// an "(operator)" behind or before another name, in brackets of any kind. Of the rest only its
+// letters and digits count.
 func PassesForOperator(name string) bool {
-	letters := onlyLetters(name, "")
-	switch strings.TrimPrefix(letters, "the") {
-	case "operator", "humanoperator":
+	if operatorWordPattern.MatchString(onlyLetters(name, true)) {
 		return true
 	}
-	if operatorBehindPattern.MatchString(onlyLetters(name, "()")) {
-		return true
+	letters := onlyLetters(name, false)
+	own := onlyLetters(db.OperatorName(), false)
+	if own == "" {
+		return false
 	}
-	own := onlyLetters(db.OperatorName(), "")
-	rest, is := strings.CutPrefix(letters, own)
-	return own != "" && is && (rest == "" || operatorBehindPattern.MatchString("("+rest+")"))
+	before, is := strings.CutSuffix(letters, own)
+	after, begins := strings.CutPrefix(letters, own)
+	return letters == own || is && operatorWordPattern.MatchString(before) || begins && operatorWordPattern.MatchString(after)
 }
 
-var operatorBehindPattern = regexp.MustCompile(`\((the)?(human)?operator\)`)
+var operatorWordPattern = regexp.MustCompile(`(^|\()(the)?(human)?operator(\(|$)`)
 
-// onlyLetters is the name's letters and digits, small, and of the rest what keep has.
-func onlyLetters(name, keep string) string {
+// onlyLetters is the name's letters and digits, small. brackets keeps those too, each as "(",
+// whichever way it opens: also quotes, and < > and |.
+func onlyLetters(name string, brackets bool) string {
 	return strings.Map(func(r rune) rune {
-		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+		switch {
+		case strings.ContainsRune("\u115f\u1160\u3164\uffa0", r): // letters that nobody sees
+			return -1
+		case unicode.IsLetter(r) || unicode.IsDigit(r):
 			return unicode.ToLower(r)
-		}
-		if strings.ContainsRune(keep, r) {
-			return r
+		case brackets && (unicode.In(r, unicode.Ps, unicode.Pe, unicode.Pi, unicode.Pf) || strings.ContainsRune("<>|\"'`", r)):
+			return '('
 		}
 		return -1
 	}, norm.NFKC.String(name))

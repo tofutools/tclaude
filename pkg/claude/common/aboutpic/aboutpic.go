@@ -5,6 +5,7 @@ package aboutpic
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -12,7 +13,6 @@ import (
 	"image/color"
 	"image/jpeg"
 	"image/png"
-	"sync"
 
 	"golang.org/x/image/draw"
 	"golang.org/x/image/webp"
@@ -24,6 +24,10 @@ const (
 	// maxPixels and maxSide bound what decoding takes, whatever the file's size says.
 	maxPixels = 25_000_000
 	maxSide   = 12_000
+	// A progressive JPEG is held as numbers four times its size, and each of its scans goes
+	// over all of it, however few bytes the scan has.
+	maxProgressive = 13_000_000
+	maxScans       = 64
 
 	// Small is drawn beside a post, Large on a card. Both are twice what the page shows.
 	Small = 96
@@ -39,11 +43,20 @@ type Pictures struct{ Small, Large []byte }
 // ErrFormat: it is none of the kinds of image that are taken.
 var ErrFormat = errors.New("the picture must be a PNG, JPEG or WebP image")
 
-// one keeps it to one image at a time: a large one takes 200 MB while it is decoded.
-var one sync.Mutex
+// one keeps it to one image at a time: a large one takes some 200 MB while it is decoded.
+var one = make(chan struct{}, 1)
 
-// Cut decodes an image and draws the square in its middle at both sizes.
-func Cut(data []byte) (Pictures, error) {
+// Again is Cut for a picture that a file says Cut made: a PNG no larger than that.
+func Again(ctx context.Context, data []byte) (Pictures, error) {
+	if c, err := png.DecodeConfig(bytes.NewReader(data)); err != nil || c.Width > Large || c.Height > Large {
+		return Pictures{}, ErrFormat
+	}
+	return Cut(ctx, data)
+}
+
+// Cut decodes an image and draws the square in its middle at both sizes. It waits for its
+// turn no longer than ctx.
+func Cut(ctx context.Context, data []byte) (Pictures, error) {
 	if len(data) > MaxBytes {
 		return Pictures{}, fmt.Errorf("the picture is larger than %d MB", MaxBytes>>20)
 	}
@@ -51,7 +64,7 @@ func Cut(data []byte) (Pictures, error) {
 	// would also take what other packages registered there.
 	var config func(r *bytes.Reader) (image.Config, error)
 	var decode func(r *bytes.Reader) (image.Image, error)
-	turn := 1
+	turn, most := 1, maxPixels
 	switch {
 	case bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")):
 		config = func(r *bytes.Reader) (image.Config, error) { return png.DecodeConfig(r) }
@@ -59,7 +72,14 @@ func Cut(data []byte) (Pictures, error) {
 	case bytes.HasPrefix(data, []byte{0xFF, 0xD8, 0xFF}):
 		config = func(r *bytes.Reader) (image.Config, error) { return jpeg.DecodeConfig(r) }
 		decode = func(r *bytes.Reader) (image.Image, error) { return jpeg.Decode(r) }
-		turn = orientation(data)
+		var progressive bool
+		turn, progressive = jpegHead(data)
+		if progressive {
+			most = maxProgressive
+		}
+		if bytes.Count(data, []byte{0xFF, 0xDA}) > maxScans {
+			return Pictures{}, errors.New("the picture is a JPEG in too many parts; save it anew")
+		}
 	case len(data) > 12 && string(data[:4]) == "RIFF" && string(data[8:12]) == "WEBP":
 		config = func(r *bytes.Reader) (image.Config, error) { return webp.DecodeConfig(r) }
 		decode = func(r *bytes.Reader) (image.Image, error) { return webp.Decode(r) }
@@ -70,11 +90,15 @@ func Cut(data []byte) (Pictures, error) {
 	if err != nil {
 		return Pictures{}, fmt.Errorf("the picture cannot be read: %w", err)
 	}
-	if c.Width < 1 || c.Height < 1 || c.Width > maxSide || c.Height > maxSide || c.Width*c.Height > maxPixels {
-		return Pictures{}, fmt.Errorf("the picture is %d × %d; the most is %d megapixels, and %d on a side", c.Width, c.Height, maxPixels/1_000_000, maxSide)
+	if c.Width < 1 || c.Height < 1 || c.Width > maxSide || c.Height > maxSide || c.Width*c.Height > most {
+		return Pictures{}, fmt.Errorf("the picture is %d × %d; the most is %d megapixels, and %d on a side", c.Width, c.Height, most/1_000_000, maxSide)
 	}
-	one.Lock()
-	defer one.Unlock()
+	select {
+	case one <- struct{}{}:
+		defer func() { <-one }()
+	case <-ctx.Done():
+		return Pictures{}, ctx.Err()
+	}
 	img, err := decode(bytes.NewReader(data))
 	if err != nil {
 		return Pictures{}, fmt.Errorf("the picture cannot be read: %w", err)
@@ -133,19 +157,31 @@ func turned(in *image.NRGBA, o int) *image.NRGBA {
 	return out
 }
 
-// orientation reads from a JPEG's Exif data how the camera was held, 1 when it says nothing.
-func orientation(data []byte) int {
+// jpegHead reads what comes before a JPEG's picture: from its Exif data how the camera was
+// held, 1 when it says nothing, and whether it is progressive, which one that cannot be read
+// counts as.
+func jpegHead(data []byte) (held int, progressive bool) {
+	held, progressive = 1, true
 	for at := 2; at+4 <= len(data) && data[at] == 0xFF; {
-		kind, size := data[at+1], int(binary.BigEndian.Uint16(data[at+2:]))
+		kind := data[at+1]
+		if kind == 0xFF { // filled up
+			at++
+			continue
+		}
+		size := int(binary.BigEndian.Uint16(data[at+2:]))
 		if kind == 0xDA || size < 2 || at+2+size > len(data) {
 			break
 		}
-		if body := data[at+4 : at+2+size]; kind == 0xE1 && bytes.HasPrefix(body, []byte("Exif\x00\x00")) {
-			return tiffOrientation(body[6:])
+		body := data[at+4 : at+2+size]
+		switch {
+		case kind == 0xC0 || kind == 0xC1:
+			progressive = false
+		case kind == 0xE1 && held == 1 && bytes.HasPrefix(body, []byte("Exif\x00\x00")):
+			held = tiffOrientation(body[6:])
 		}
 		at += 2 + size
 	}
-	return 1
+	return held, progressive
 }
 
 func tiffOrientation(tiff []byte) int {

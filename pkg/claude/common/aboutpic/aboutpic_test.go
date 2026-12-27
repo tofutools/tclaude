@@ -2,6 +2,7 @@ package aboutpic
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/binary"
 	"hash/crc32"
@@ -17,6 +18,8 @@ import (
 )
 
 var red, blue = color.NRGBA{220, 20, 20, 255}, color.NRGBA{20, 20, 220, 255}
+
+func cut(data []byte) (Pictures, error) { return Cut(context.Background(), data) }
 
 // halves is an image whose top half is red and whose bottom half is blue.
 func halves(w, h int) image.Image {
@@ -46,7 +49,7 @@ func decoded(t *testing.T, data []byte) image.Image {
 func TestCutDrawsSquares(t *testing.T) {
 	var in bytes.Buffer
 	require.NoError(t, png.Encode(&in, halves(300, 100)))
-	out, err := Cut(in.Bytes())
+	out, err := cut(in.Bytes())
 	require.NoError(t, err)
 	small, large := decoded(t, out.Small), decoded(t, out.Large)
 	assert.Equal(t, image.Rect(0, 0, Small, Small), small.Bounds())
@@ -73,7 +76,7 @@ func withExif(t *testing.T, img image.Image, held uint16) []byte {
 
 func TestCutTurnsAPhotoAndDropsItsData(t *testing.T) {
 	for held, topIsAt := range map[uint16]image.Point{1: {128, 20}, 3: {128, 236}, 6: {236, 128}, 8: {20, 128}} {
-		out, err := Cut(withExif(t, halves(200, 200), held))
+		out, err := cut(withExif(t, halves(200, 200), held))
 		require.NoError(t, err)
 		isLike(t, red, decoded(t, out.Large).At(topIsAt.X, topIsAt.Y))
 		assert.NotContains(t, string(out.Large)+string(out.Small), "taken-at-home")
@@ -84,7 +87,7 @@ func TestCutTurnsAPhotoAndDropsItsData(t *testing.T) {
 func TestCutTakesWebP(t *testing.T) {
 	one, err := base64.StdEncoding.DecodeString("UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==")
 	require.NoError(t, err)
-	out, err := Cut(one)
+	out, err := cut(one)
 	require.NoError(t, err)
 	assert.Equal(t, Large, decoded(t, out.Large).Bounds().Dx())
 }
@@ -102,17 +105,46 @@ func TestCutRefuses(t *testing.T) {
 		"nothing": nil, "a gif": anim.Bytes(), "an svg": []byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`),
 		"half a png": fine.Bytes()[:40], "a huge one": bomb, "too many bytes": append(fine.Bytes(), make([]byte, MaxBytes)...),
 	} {
-		_, err := Cut(data)
+		_, err := cut(data)
 		assert.Error(t, err, name)
 	}
-	_, err := Cut(bomb)
+	_, err := cut(bomb)
 	assert.ErrorContains(t, err, "60000 × 60000")
+}
+
+// Each scan goes over the whole picture, and has hardly any bytes.
+func TestCutRefusesAJPEGOfManyScans(t *testing.T) {
+	whole := withExif(t, halves(64, 64), 1)
+	_, err := cut(append(whole, bytes.Repeat([]byte{0xFF, 0xDA, 0, 2}, 1000)...))
+	assert.ErrorContains(t, err, "too many parts")
+}
+
+func TestCutWaitsNoLongerThanItsCaller(t *testing.T) {
+	one <- struct{}{}
+	defer func() { <-one }()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err := Cut(ctx, withExif(t, halves(8, 8), 1))
+	assert.ErrorIs(t, err, context.Canceled)
+}
+
+func TestAgainTakesOnlyWhatCutMade(t *testing.T) {
+	var large bytes.Buffer
+	require.NoError(t, png.Encode(&large, halves(300, 300)))
+	_, err := Again(t.Context(), large.Bytes())
+	assert.Error(t, err)
+	made, err := cut(large.Bytes())
+	require.NoError(t, err)
+	_, err = Again(t.Context(), made.Large)
+	assert.NoError(t, err)
 }
 
 func TestOrientationOfDamagedData(t *testing.T) {
 	whole := withExif(t, halves(8, 8), 6)
 	for n := range min(len(whole), 80) {
-		orientation(whole[:n])
+		jpegHead(whole[:n])
 	}
-	assert.Equal(t, 6, orientation(whole))
+	held, progressive := jpegHead(whole)
+	assert.Equal(t, 6, held)
+	assert.False(t, progressive)
 }

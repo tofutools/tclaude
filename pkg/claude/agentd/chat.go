@@ -205,10 +205,14 @@ type chatPostJSON struct {
 func chatMentionViews(mentions []db.ChatMention) []chatParticipant {
 	out := []chatParticipant{}
 	for _, m := range mentions {
-		if m.Name == "" || m.Participant == db.ChatOperator {
-			m.Name = chatParticipantName(m.Participant)
+		one := chatParticipant{ID: m.Participant, Name: m.Name}
+		if one.Name == "" || one.ID == db.ChatOperator {
+			one.Name = chatParticipantName(one.ID)
 		}
-		out = append(out, chatParticipant{ID: m.Participant, Name: m.Name})
+		if one.ID == db.ChatOperator && m.Name != one.Name && m.Name != one.ID {
+			one.Written = m.Name
+		}
+		out = append(out, one)
 	}
 	return out
 }

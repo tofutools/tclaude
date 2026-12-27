@@ -73,6 +73,7 @@ test('only the names that the daemon says are marked', () => {
   assert.deepEqual(marked('hey @agt_1'), ['@agt_1:agt_1']);
   assert.equal(mentionParts('x @ann y', mentions).map((p) => p.text ?? p).join(''), 'x @ann y', 'no text is lost');
   assert.deepEqual(mentionParts('@ann', []), ['@ann']);
+  assert.deepEqual(marked('@Kari and @operator', [{ id: 'operator', name: 'Kari (operator)', written: 'Kari' }]), ['@Kari:operator', '@operator:operator']);
 });
 
 test('an author looks the same everywhere, and the operator is You', () => {
@@ -95,6 +96,11 @@ test('a name is written where it is typed, by id when two have it', () => {
   const people = [{ id: 'agt_1', name: 'bob', online: false }, { id: 'agt_2', name: 'Bob', online: true }, { id: 'agt_3', name: 'abo', online: true }];
   assert.deepEqual(mentionChoices(people, 'bo').map((c) => c.text), ['@agt_2', '@agt_1', '@abo']);
   assert.deepEqual(mentionChoices([{ id: 'agt_4', name: 'operator' }, { id: 'agt_5', name: '(unknown)' }], 'o').map((c) => c.text).sort(), ['@agt_4', '@agt_5']);
+  // What begins with the operator's name would name them.
+  const like = ['Kari', 'kari tests', 'Karin', 'kari-ui', 'operator docs', 'k8s-operator'].map((name) => ({ id: `agt_${name}`, name }));
+  const byName = (operator) => mentionChoices(like, '', [], { operator }).filter(({ text, id }) => text !== `@${id}` && id !== 'channel').map(({ name }) => name).sort();
+  assert.deepEqual(byName('Kari'), ['Karin', 'k8s-operator', 'kari-ui']);
+  assert.deepEqual(byName(''), ['Kari', 'Karin', 'k8s-operator', 'kari tests', 'kari-ui']);
   assert.deepEqual(mentionChoices([], 'ch').map((c) => c.text), ['@channel']);
   assert.deepEqual(putMention('ask @bo now', 7, { from: 4 }, { text: '@bob' }), { text: 'ask @bob now', caret: 8 });
 });

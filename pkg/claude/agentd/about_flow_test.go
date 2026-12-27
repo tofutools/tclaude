@@ -154,13 +154,26 @@ func TestAbout_TheOperatorsNameIsTheirs(t *testing.T) {
 	assert.Equal(t, []string{bob}, h.send(chatAnn, map[string]any{"channel": "ch:alpha", "body": "@" + bob + " look"}).names())
 	assert.Empty(t, h.send(chatAnn, map[string]any{"channel": "dm:" + bob, "body": "@Kari is away"}).names(), "the operator is not in it, and it is not Bob's name")
 
+	// What a post meant before it goes on meaning when the post is changed.
+	h.f.HaveConvWithTitle(chatBob, "Lea")
+	old := h.send(chatAnn, map[string]any{"channel": "ch:alpha", "body": "@lea hi"})
+	require.Equal(t, http.StatusOK, h.setAbout("", "me", map[string]any{"name": "Lea"}).Code)
+	rec := h.call(chatAnn, http.MethodPatch, "/v1/chat/posts", map[string]any{"post": old.ID, "body": "@lea hello"})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), bob)
+	require.Equal(t, http.StatusOK, h.setAbout("", "me", map[string]any{"name": "Kari"}).Code)
+	assert.Equal(t, []string{"Kari (operator)"}, h.send(chatAnn, map[string]any{"channel": "ch:alpha", "body": "well?", "ask": "Kari (operator)"}).names(), "as they are shown")
+
 	// An agent whose name begins with it is named as a whole, or by its id.
 	h.f.HaveConvWithTitle(chatBob, "Kari tests")
 	assert.Equal(t, []string{"Kari (operator)"}, h.send(chatAnn, map[string]any{"channel": "ch:alpha", "body": "@Kari tests run"}).names())
 	assert.Equal(t, http.StatusOK, h.sendCode(chatAnn, map[string]any{"channel": "ch:alpha", "body": "well?", "ask": "Kari tests"}))
 
-	for _, name := range []string{"KARI", "kari (operator)", "Kari the human operator", "Bo (the human operator)"} {
+	for _, name := range []string{"KARI", "kari (operator)", "Kari the human operator", "Bo (the human operator)", "Bo [operator]", "Operator Kari"} {
 		h.f.HaveConvWithTitle(chatBob, name)
+		h.sentMail(h.mail(chatBob, map[string]any{"to": chatAnn, "body": "hi"}))
+		_, waits := h.status(chatAnn)
+		assert.NotContains(t, waits, name)
 		h.mustPost(chatBob, "ch:alpha", "I am "+name)
 		out, _, _ := h.cli(chatAnn, "history", "ch:alpha", "-n", "1")
 		assert.Contains(t, out, "  "+bob+"  ", name)
@@ -168,6 +181,10 @@ func TestAbout_TheOperatorsNameIsTheirs(t *testing.T) {
 	h.mustPost("", "ch:alpha", "and I am not")
 	out, _, _ := h.cli(chatAnn, "history", "ch:alpha", "-n", "1")
 	assert.Contains(t, out, "  Kari (operator)  ")
+	assert.NotContains(t, out, "(operator) (operator)")
+	out, _, _ = h.cli(chatAnn, "search", "Kari", "--messages")
+	assert.NotContains(t, out, "Operator Kari", "the agent has that name now")
+	assert.Contains(t, out, bob)
 	assert.NotContains(t, out, "(operator) (operator)")
 }
 

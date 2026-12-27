@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -339,7 +340,7 @@ func chatSearchNamed(r *http.Request, by chatCaller, text string, out *chatSearc
 		with = append(with, db.ChatOperator)
 	}
 	for _, a := range names {
-		if a.Name == "" {
+		if a.Name == "" || agent.PassesForOperator(a.Name) {
 			a.Name = a.AgentID
 		}
 		in := groups[a.ConvID]

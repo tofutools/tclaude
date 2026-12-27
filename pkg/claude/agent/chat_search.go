@@ -158,7 +158,7 @@ func (h chatHit) print(stdout io.Writer) {
 	who := chatLine(h.Post.AuthorName)
 	if who == "" {
 		who = h.Post.Author
-	} else if who != h.Post.Author {
+	} else if who != h.Post.Author && !strings.HasSuffix(who, "("+h.Post.Author+")") {
 		who += " (" + h.Post.Author + ")"
 	}
 	where := chatLine(h.Channel.Address)

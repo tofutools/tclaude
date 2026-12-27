@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -111,6 +112,11 @@ func aboutRoute(fn func(http.ResponseWriter, *http.Request, aboutOf)) http.Handl
 				writeAboutNotFound(w, who)
 				return
 			}
+		}
+		// The log would look for an agent of that name, and find one where the operator is meant.
+		if setAuditTargetLabel(r, of.participant); of.conv != "" {
+			setAuditTargetConv(r, of.conv)
+			setAuditTargetLabel(r, chatParticipantName(of.participant))
 		}
 		fn(w, r, of)
 	}
@@ -256,7 +262,7 @@ func handleAboutPictureChange(w http.ResponseWriter, r *http.Request, of aboutOf
 		writeError(w, http.StatusBadRequest, "invalid_arg", "the picture did not arrive whole")
 		return
 	}
-	pictures, err := aboutpic.Cut(data)
+	pictures, err := aboutpic.Cut(r.Context(), data)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_picture", err.Error())
 		return
@@ -313,10 +319,10 @@ func operatorCalled() string {
 	return db.ChatOperator
 }
 
-// isOperatorsName: the word means the operator, by the name that they gave themselves too.
+// isOperatorsName: the word means the operator, by the name that they gave themselves too,
+// or as they are shown.
 func isOperatorsName(word string) bool {
-	word = chatFold(strings.TrimSpace(word))
-	return word != "" && (word == db.ChatOperator || word == chatFold(db.OperatorName()))
+	return slices.Contains(chatOperatorNames(), chatFold(strings.TrimSpace(word)))
 }
 
 // operatorStatus is the operator's status for an agent that asks them something, nil for none.

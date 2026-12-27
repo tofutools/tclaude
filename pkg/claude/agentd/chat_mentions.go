@@ -24,6 +24,8 @@ const chatMaxUnresolved = 10
 type chatParticipant struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	// Written is how a post has the operator's name, when that is not Name.
+	Written string `json:"written,omitempty"`
 }
 
 // chatAgentName is the name that an agent has everywhere in tclaude, "" for
@@ -61,6 +63,8 @@ type chatNames struct {
 	channel *db.ChatChannel
 	roster  []chatRosterName
 	reads   map[string]bool
+	// before are those of newChatNames: what an edited post says goes on meaning them.
+	before []chatRosterName
 	// operator are the names of the operator, folded. They are never another's: an agent whose
 	// name begins with one is named by its id.
 	operator []string
@@ -94,9 +98,10 @@ func newChatNames(c *db.ChatChannel, before []db.ChatMention, linked []chatParti
 		}
 		n.reads[m.Participant] = true
 		if m.Name != "" {
-			n.roster = append(n.roster, chatRosterName{chatParticipant{ID: m.Participant, Name: m.Name}, chatFold(m.Name)})
+			n.before = append(n.before, chatRosterName{chatParticipant{ID: m.Participant, Name: m.Name}, chatFold(m.Name)})
 		}
 	}
+	n.roster = slices.Clone(n.before)
 	kept := n.roster
 	for _, p := range roster {
 		folded := chatFold(p.Name)
@@ -310,6 +315,11 @@ func (n *chatNames) find(text string) (who chatParticipant, length int) {
 	}
 	for _, name := range n.operator {
 		if strings.HasPrefix(text, name) && agent.ChatNameEnds(text[len(name):]) && (!n.whole || text == name) {
+			for _, p := range n.before {
+				if p.ID != db.ChatOperator && len(p.folded) >= len(name) && strings.HasPrefix(text, p.folded) && agent.ChatNameEnds(text[len(p.folded):]) {
+					return p.chatParticipant, len(p.folded)
+				}
+			}
 			if n.canRead(db.ChatOperator) {
 				who = chatParticipant{ID: db.ChatOperator, Name: cmp.Or(db.OperatorName(), db.ChatOperator)}
 			}
@@ -338,7 +348,7 @@ func (n *chatNames) find(text string) (who chatParticipant, length int) {
 func chatOperatorNames() []string {
 	names := []string{db.ChatOperator}
 	if own := chatFold(db.OperatorName()); own != "" {
-		names = append(names, own)
+		names = append(names, own, own+" ("+db.ChatOperator+")")
 	}
 	slices.SortFunc(names, func(a, b string) int { return len(b) - len(a) })
 	return names
