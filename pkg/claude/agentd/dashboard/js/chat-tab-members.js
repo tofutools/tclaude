@@ -199,7 +199,7 @@ export function MembersPanel({ focusNow, onFocused, onClose, onInvite = null, on
     if (query) setQuery(''); else onClose();
   };
   return html`<aside ref=${root} class="chat-pane chat-members" aria-label="Members" onKeyDown=${onKeyDown}>
-    <div class="chat-head"><h2 class="chat-title">Members</h2>${onInvite && html`<${Button} size="sm" class="chat-invite" onClick=${onInvite}>＋ Add<//>`}${onSpawn && html`<${Button} size="sm" class="chat-spawn" onClick=${onSpawn} aria-label="Spawn agent into this group" title="Spawn agent: start a new one in this group"><${SpawnIcon} /><//>`}<${Button} size="sm" class="chat-close" onClick=${onClose} aria-label="Hide the members" title="Hide the members (Esc)">✕<//></div>
+    <div class="chat-head"><h2 class="chat-title">Members</h2>${onInvite && html`<${Button} size="sm" class="chat-invite" onClick=${onInvite}>＋ Add<//>`}${onSpawn && html`<${Button} size="sm" class="chat-spawn" onClick=${onSpawn} aria-label="Start an agent in this group" title="Start an agent in this group"><${SpawnIcon} /><//>`}<${Button} size="sm" class="chat-close" onClick=${onClose} aria-label="Hide the members" title="Hide the members (Esc)">✕<//></div>
     <${MembersList} ...${rest} query=${query} setQuery=${setQuery} />
   </aside>`;
 }

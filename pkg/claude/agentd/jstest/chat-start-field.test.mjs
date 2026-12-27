@@ -59,6 +59,7 @@ test('the request has the choice only where there is a chat to post in', async (
   assert.equal(chat({ ...draft, harness: 'shell' }), '');
   assert.equal(validateSpawnDraft(draft, context), '', 'the thread is the task');
   assert.match(validateSpawnDraft({ ...draft, chatThread: '' }, context), /name or an initial/);
+  assert.equal(validateSpawnDraft({ ...draft, chatThread: '' }, context, 1), '', 'so is a file');
   const moved = (chatThread, to) => selectSpawnGroup({ ...draft, chatThread }, to, context).chatThread;
   assert.deepEqual([moved('ch_ui', 'design'), moved('ch_ui', 'web'), moved('none', 'design'), moved('po_1', 'design')], ['', 'ch_ui', 'none', 'po_1']);
 });

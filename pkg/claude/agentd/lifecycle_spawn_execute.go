@@ -21,6 +21,9 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
 
+// spawnFilesTask is the task of an agent that is started with files and no text.
+const spawnFilesTask = "Your task is in the attached files: look at them now. If they do not say what to do, ask whoever started you."
+
 // executeSpawn runs the validated spawn sequence: it forks a detached
 // `tclaude session new`, polls the sessions table for the conv-id, and —
 // once the conv-id is known — joins the conv to the group, records the
@@ -215,6 +218,10 @@ func executeSpawn(g *db.AgentGroup, p spawnParams) (outcome *spawnOutcome, failu
 	if p.chat != nil {
 		p.chat.begin(g, &p)
 		defer func() { p.chat.settle(p.AgentID, outcome, failure) }()
+	}
+	// Files alone are a task too. Without a word an agent that gets them itself would wait for one.
+	if p.InitialMessage == "" && len(p.Attachments) > 0 && p.Harness != harness.ShellName && p.BundleHistory == nil {
+		p.InitialMessage = spawnFilesTask
 	}
 
 	// Async spawn of a server-authoritative harness (OpenCode): the managed

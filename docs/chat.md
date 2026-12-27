@@ -715,9 +715,13 @@ tclaude agent groups set-task-channel mobile-ui ideas                           
 In the dashboard both spawn forms have the field **Chat thread** under the message, with the
 group's channel chosen. It is not there with the chat off, for a plain shell, or for an agent on
 another machine. *Start an agent here…* in the menu of a thread's first post opens the form on that
-thread, and *Spawn agent…* in a channel's menu on that channel. The group's settings have *Chat
+thread, and *Start an agent…* in a channel's menu on that channel. The group's settings have *Chat
 threads for tasks*. The entry of a failed start has a button for another try, with the same
 name and profile. `GET /v1/chat/places?group=…` lists what the caller can choose.
+
+The short form on the phone takes files and a photo too, and a photo alone is a task. The note
+after a start has *Open the thread*. When a start fails, the form stays open on the thread that
+was written, and another try posts only what is new.
 
 The thread is written as the start begins, for a start that waited in the queue when its turn
 comes. If the start fails, the thread stays: an entry of tclaude says that the agent couldn't be started and why,
@@ -1069,7 +1073,7 @@ new question is both, and counts once.
   archives the channel, and leaves it. A group's main channel keeps its name and is not
   archived. To an open channel only agents of other groups are added, as guests; its
   own group is in it already.
-- **Spawn agent…**, in **⋯** and at the top of the members, opens the dialog that Groups
+- **Start an agent…**, in **⋯** and at the top of the members, opens the dialog that Groups
   has, for the channel's group, and the chat stays open: a terminal in the browser
   waits in the Terminals tab, and on a phone it is not opened. The new agent is in the group's
   open channels by itself; to a private one it is added as soon as it runs, while the

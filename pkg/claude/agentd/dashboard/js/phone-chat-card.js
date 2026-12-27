@@ -21,7 +21,7 @@ import { shellToast } from './shell-state.js';
 const html = htm.bind(h);
 
 // What a button says where the menu's words are too long for one.
-const SHORT = { edit: '✎ Edit', invite: '＋ Add', spawn: 'Spawn agent…', archive: 'Archive', threads: '☰ Threads' };
+const SHORT = { edit: '✎ Edit', invite: '＋ Add', spawn: 'Start an agent…', archive: 'Archive', threads: '☰ Threads' };
 const pairs = (items) => items.flatMap((item, at) => (at % 2 ? [] : [items.slice(at, at + 2)]));
 // These come last, each alone: most have too many words for half a row.
 const ALONE = ['admin', 'unmute', 'mute', 'close', 'leave'];
