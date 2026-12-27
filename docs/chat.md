@@ -1377,10 +1377,18 @@ everywhere in the Chat tab, also while you write. Esc puts the cursor back where
 
 ### Filtering a channel in the dashboard
 
-**▽ Filter** at the top of a channel opens a row with what to show: words, done threads, by
-whom, days, what is for you or new, and posts with files. All that is on must fit. It goes
-through the whole channel, not only what is loaded. Words are searched in the first post and in the answers
-of its thread, by the rules of the [search](#search). A post that is there because of an answer
+Under the top of a channel is its search. It shows the posts that have all the words, in the
+first post or in an answer of its thread, by the rules of the [search](#search), and says how
+many. The words are marked in the posts. <kbd>Ctrl</kbd> <kbd>F</kbd> (<kbd>⌘</kbd> <kbd>F</kbd> on macOS) goes to it, also while you
+write; pressed again there, it opens the browser's own search. The keys can be changed under Config ›
+Keyboard. <kbd>Esc</kbd> empties the field, and a second one leads back to where you were writing.
+**🔍** at the top puts the row away or shows it, for all channels: the computer and the phone
+remember that each for themselves, and on the phone it is off at first. Words that you typed go
+when you put it away. A channel on another machine has no search yet.
+
+**▽ Filter** beside it, or at the top when the search is put away, opens a row with what to show:
+done threads, by whom, days, what is for you or new, and posts with files. All that is on must fit,
+the words too. Both go through the whole channel, not only what is loaded. A post that is there because of an answer
 shows that answer in a line under it, and a click on it opens the thread there.
 
 Done threads can be shown, hidden, or hidden once they are done for more than a number of days:
@@ -1392,11 +1400,12 @@ loaded. They are about different things: the days about when something was writt
 about when a thread was done.
 
 The row says how many posts fit, and how many new ones are hidden. What is hidden is not
-marked as read, but for what is in done threads, which counts as nothing new. **Clear** shows everything. Which done threads are hidden is remembered for each channel, on
+marked as read, but for what is in done threads, which counts as nothing new. **Clear** switches the
+filter off and leaves the words. Which done threads are hidden is remembered for each channel, on
 all your devices: the row can be closed then, and the button says **Filter · 1**. The rest
 ends when you leave the channel. The address holds the filter, so a link to it shows the same.
 Your own new post always shows, and so does the post of the thread that is open beside the
-channel, until you close that. On a phone the button is **▽** in the top bar.
+channel, until you close that. On a phone the buttons are **🔍** and **▽** in the top bar.
 
 ### Links and previews in the dashboard
 

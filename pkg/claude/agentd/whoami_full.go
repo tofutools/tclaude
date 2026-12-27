@@ -266,7 +266,7 @@ func whoamiFullGroups(convID string) ([]whoamiFullGroup, error) {
 		entry := add(g)
 		entry.Member = true
 		if m, err := db.FindMemberInGroup(g.ID, convID); err == nil && m != nil {
-			entry.Role, entry.Descr = m.Role, m.Descr
+			entry.Role, entry.Descr = m.Role, db.ShownMemberDescr(m.Descr)
 		}
 	}
 	for _, name := range ownedGroupNamesFor(convID) {
