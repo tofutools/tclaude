@@ -81,6 +81,11 @@ func waitingItems(msgs []*db.AgentMessage) ([]*waitingItem, error) {
 func waitingItemOf(m *db.AgentMessage, groups map[int64]string) (*waitingItem, string, error) {
 	item := &waitingItem{Kind: "message", Messages: []int64{m.ID}, At: m.CreatedAt, Newest: m.CreatedAt, Group: groups[m.GroupID],
 		Read: fmt.Sprintf("tclaude agent inbox read %d", m.ID)}
+	if n := chatThereNoticeOf(m); n != nil {
+		item.Kind, item.Channel, item.Thread, item.From, item.fromNotice = "thread", n.address(), n.thread(), n.from(), n.from()
+		item.AsksYou, item.NamesYou, item.Read = n.Why == db.ChatWakeAsked && !n.Settled, n.Why == db.ChatWakeNamed, "tclaude agent chat thread "+n.thread()
+		return item, n.Peer + " " + n.Thread, nil
+	}
 	var post *db.ChatPost
 	closed := false
 	if m.Body == "" {

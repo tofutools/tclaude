@@ -728,6 +728,41 @@ func SetChatMachineForTest(answer func(peer string, as *proto.PeerViewAgent, r *
 	return func() { askChatMachine = was }
 }
 
+// ChatReadsAtOnceForTest has what is read on another machine for a notice read by who asks for it.
+func ChatReadsAtOnceForTest() (restore func()) {
+	was := chatReadLater
+	chatReadLater = func(f func()) { f() }
+	return func() { chatReadLater = was }
+}
+
+// ChatNoticesThereReadyForTest hands an agent's waiting messages through what a delivery does with
+// them first, and returns how many can be given to it now.
+func ChatNoticesThereReadyForTest(agentID string) int {
+	msgs, err := db.ListUndeliveredForAgent(agentID)
+	if err != nil {
+		panic(err)
+	}
+	return len(withoutChatUnread(agentID, msgs))
+}
+
+// ResetChatTheresForTest forgets the posts that were read on other machines.
+func ResetChatTheresForTest() {
+	chatTheresRead.Lock()
+	defer chatTheresRead.Unlock()
+	clear(chatTheresRead.texts)
+	clear(chatTheresRead.reading)
+}
+
+// FederationCatalogForTest is what this machine says of itself to a linked one.
+func FederationCatalogForTest(peer string) (string, error) {
+	cat, err := buildFederationCatalog(peer)
+	if err != nil {
+		return "", err
+	}
+	raw, err := json.Marshal(cat)
+	return string(raw), err
+}
+
 // FederationPublicKeyForTest is the key behind FederationInstanceIDForTest.
 func FederationPublicKeyForTest() []byte {
 	id, err := federationIdentity()

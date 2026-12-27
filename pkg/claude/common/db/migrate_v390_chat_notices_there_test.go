@@ -22,7 +22,7 @@ func TestMigrateV389toV390_ChatNoticesThere(t *testing.T) {
 	now := time.Now()
 	add := func(post, why, participant string) (int64, error) {
 		return AddChatNoticeThere(ChatNoticeThere{Peer: "inst_a", Group: "grp_a", Channel: "ch_a", Thread: "po_root", Post: post, Participant: participant, Why: why, CreatedAt: now},
-			"conv-ann", FederationInbound{EnvelopeID: "env_" + post + participant, FromInstance: "inst_a"}, now.Add(time.Hour))
+			"conv-ann", "env_"+post+participant, now.Add(time.Hour))
 	}
 	first, err := add("po_1", ChatWakeThread, "agt_ann")
 	require.NoError(t, err)

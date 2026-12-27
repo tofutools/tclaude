@@ -1,0 +1,440 @@
+package agentd
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/harness"
+	"github.com/tofutools/tclaude/pkg/federation/proto"
+)
+
+// A linked machine tells of posts there that are for somebody here (chat_notices.go is its side).
+// What comes has ids alone. It waits in the agent's mailbox as a message, and the post is read
+// there when the agent is given it, with the rights that the agent has then.
+
+const (
+	// chatNoticesThereMost is how many of a machine's notices wait for one agent.
+	chatNoticesThereMost = 10
+	// chatNoticeReadWait is for all that one machine is asked for at one time.
+	chatNoticeReadWait = 3 * time.Second
+)
+
+// acceptChatNotice takes a notice in.
+func (rt *fedRuntime) acceptChatNotice(peer *db.FederationPeer, env *proto.Envelope) {
+	ack := func(p proto.AckPayload) { rt.sendControl(env.From.Instance, proto.KindAck, env.ID, p) }
+	refuse := func(code, reason string) {
+		slog.Info("federation: refused a chat notice", "from", env.From.Instance, "to_agent", env.To.Agent, "code", code)
+		ack(proto.AckPayload{Status: proto.AckRefused, Code: code, Reason: reason})
+	}
+	var in proto.ChatNoticePayload
+	if err := env.DecodePayload(&in); err != nil || !db.IsChatPostID(in.Post) || !db.IsChatPostID(in.Thread) || !db.IsChatChannelID(in.Channel) ||
+		in.Group == "" || len(in.Group) > 100 || !slices.Contains([]string{db.ChatWakeAsked, db.ChatWakeNamed, db.ChatWakeThread}, in.Why) ||
+		env.ExpiresAt.IsZero() || env.ExpiresAt.After(time.Now().Add(fedMaxInboundTTL)) {
+		refuse(fedCodeMalformed, "bad chat notice")
+		return
+	}
+	n := db.ChatNoticeThere{Peer: peer.InstanceID, Group: in.Group, Channel: in.Channel, Thread: in.Thread, Post: in.Post, Participant: cmp.Or(env.To.Agent, db.ChatOperator),
+		Why: in.Why, CreatedAt: time.Now()}
+	if in.Settled {
+		// Whoever got the question hears of its end, whatever is open to them by now.
+		if err := db.SettleChatNoticeThere(n.Peer, n.Post, n.Participant); err != nil {
+			refuse(fedCodeInternal, "could not store it")
+			return
+		}
+		ack(proto.AckPayload{Status: proto.AckAccepted})
+		return
+	}
+	if seen, _ := db.FederationEnvelopeSeen(peer.InstanceID, env.ID); seen {
+		ack(proto.AckPayload{Status: proto.AckAccepted})
+		return
+	}
+	if !rt.allowInbound(peer.InstanceID) {
+		refuse(fedCodeRateLimited, "peer exceeded inbound mail rate")
+		return
+	}
+	conv := ""
+	if n.Participant != db.ChatOperator {
+		if conv, _ = db.CurrentConvForAgent(n.Participant); conv == "" {
+			refuse(fedCodeNotExported, "not for anybody here")
+			return
+		}
+	}
+	// One answer for all that is not let in: why is nothing for the other machine.
+	if in, err := chatNoticeLetIn(n, conv); err != nil {
+		refuse(fedCodeInternal, "could not check it")
+		return
+	} else if !in {
+		refuse(fedCodeNotExported, "not for anybody here")
+		return
+	}
+	if waiting, err := db.CountChatNoticesThere(n.Peer, n.Participant); err != nil {
+		refuse(fedCodeInternal, "could not store it")
+		return
+	} else if conv != "" && waiting >= chatNoticesThereMost {
+		refuse("too_many_notices", "too many of its notices wait there")
+		return
+	}
+	_, err := db.AddChatNoticeThere(n, conv, env.ID, env.ExpiresAt)
+	if err != nil && !errors.Is(err, db.ErrFederationDuplicate) {
+		slog.Error("federation: a chat notice could not be stored", "error", err)
+		refuse(fedCodeInternal, "could not store it")
+		return
+	}
+	ack(proto.AckPayload{Status: proto.AckAccepted})
+	enqueueDeliveryForConv(conv)
+}
+
+// chatNoticeReadable reports whether somebody here may read the group's open channels there now.
+func chatNoticeReadable(n db.ChatNoticeThere, conv string) (bool, error) {
+	r, err := http.NewRequest(http.MethodGet, "http://tclaude/internal/chat-notice", nil)
+	if err != nil {
+		return false, err
+	}
+	link, err := chatLinkToMachine(r, conv, PermChatRead, n.Peer, n.Group)
+	return link != nil, err
+}
+
+// chatNoticeLetIn: somebody here is told of a post there that they may read. An agent also has to
+// have written in the thread, or a link leads from the group there to one that it is in, as for
+// mail. Trusting the machine is enough for the operator, also as for mail.
+func chatNoticeLetIn(n db.ChatNoticeThere, conv string) (bool, error) {
+	if reads, err := chatNoticeReadable(n, conv); err != nil || !reads || conv == "" {
+		return reads, err
+	}
+	if wrote, err := db.ChatWroteThere(n.Peer, n.Thread, n.Participant, time.Now()); err != nil || wrote {
+		return wrote, err
+	}
+	links, err := db.ListFederationGroupLinks(0)
+	if err != nil {
+		return false, err
+	}
+	for _, l := range links {
+		if l.Direction != "in" || l.Peer != n.Peer || l.RemoteGroupID != n.Group || l.LocalState != "active" || l.RemoteState != "active" || l.MessagingOff {
+			continue
+		}
+		if member, err := db.FindMemberInGroup(l.LocalGroupID, conv); err != nil {
+			return false, err
+		} else if member != nil {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// chatThereText is what the machine said of a post when it was read, for the agent.
+type chatThereText struct {
+	author, address, body string
+	// ended: it asks, and needs no answer any more.
+	ended bool
+	// failed: there was no answer, and author and body are empty.
+	failed bool
+}
+
+// chatTheresRead are the posts that were read for messages which are not delivered yet.
+var chatTheresRead = struct {
+	sync.Mutex
+	texts   map[int64]*chatThereText
+	reading map[int64]bool
+}{texts: map[int64]*chatThereText{}, reading: map[int64]bool{}}
+
+func chatThereTextOf(messageID int64) *chatThereText {
+	chatTheresRead.Lock()
+	defer chatTheresRead.Unlock()
+	return chatTheresRead.texts[messageID]
+}
+
+// chatReadLater runs what waits for another machine. Tests run it at once.
+var chatReadLater = goBackground
+
+// withoutChatUnread takes out of what an agent is to be given the notices from other machines whose
+// post was not read yet, and has them read. The agent is served again when that is done, so that
+// nothing else waits for another machine.
+func withoutChatUnread(agentID string, msgs []*db.AgentMessage) []*db.AgentMessage {
+	var due []db.ChatNoticeThere
+	out := slices.DeleteFunc(msgs, func(m *db.AgentMessage) bool {
+		if m.Body != "" || m.FromConv != "" {
+			return false
+		}
+		n, err := db.ChatNoticeThereOf(m.ID)
+		if err != nil {
+			slog.Warn("chat: a notice from another machine could not be read", "msg_id", m.ID, "error", err)
+			return true
+		}
+		if n == nil {
+			return false
+		}
+		if !chatMachinesOn() {
+			return true // it waits, as chatIsOffFor
+		}
+		chatTheresRead.Lock()
+		defer chatTheresRead.Unlock()
+		if chatTheresRead.texts[m.ID] != nil {
+			return false
+		}
+		if !chatTheresRead.reading[m.ID] {
+			chatTheresRead.reading[m.ID] = true
+			due = append(due, *n)
+		}
+		return true
+	})
+	if len(due) > 0 {
+		chatReadLater(func() {
+			readChatNoticesThere(due)
+			enqueueAgentNudge(agentID)
+		})
+	}
+	return out
+}
+
+// readChatNoticesThere reads the posts for the messages. Machines are asked side by side, and one
+// that is silent is not asked for the rest.
+func readChatNoticesThere(all []db.ChatNoticeThere) {
+	byPeer := map[string][]db.ChatNoticeThere{}
+	for _, n := range all {
+		byPeer[n.Peer] = append(byPeer[n.Peer], n)
+	}
+	var wg sync.WaitGroup
+	for _, notices := range byPeer {
+		wg.Go(func() {
+			ctx, cancel := context.WithTimeout(context.Background(), chatNoticeReadWait)
+			defer cancel()
+			silent := false
+			for _, n := range notices {
+				text, gone, err := &chatThereText{failed: true}, false, error(nil)
+				if silent {
+					gone, err = chatNoticeGoneNow(n)
+				} else if text, gone, err = readChatNoticeThere(ctx, n); text.failed {
+					silent = true
+				}
+				if err != nil {
+					slog.Warn("chat: a post on another machine could not be read for its notice", "msg_id", n.MessageID, "error", err)
+				}
+				if gone {
+					if _, err := db.DeleteAgentMessagesByIDs([]int64{n.MessageID}); err != nil {
+						slog.Warn("chat: a notice that is not for the agent any more could not be dropped", "msg_id", n.MessageID, "error", err)
+						text = nil // it is asked again the next time
+					}
+				}
+				chatTheresRead.Lock()
+				delete(chatTheresRead.reading, n.MessageID)
+				if !gone && err == nil {
+					chatTheresRead.texts[n.MessageID] = text
+				}
+				chatTheresRead.Unlock()
+			}
+		})
+	}
+	wg.Wait()
+}
+
+// chatNoticeGoneNow: the agent can't read there any more, by a deny or as the link is gone. It
+// gets no line either.
+func chatNoticeGoneNow(n db.ChatNoticeThere) (bool, error) {
+	conv, err := db.CurrentConvForAgent(n.Participant)
+	if err != nil || conv == "" {
+		return false, err
+	}
+	reads, err := chatNoticeReadable(n, conv)
+	return !reads && err == nil, err
+}
+
+// readChatNoticeThere reads one post as the agent. text is never nil. err is for a fault here.
+func readChatNoticeThere(ctx context.Context, n db.ChatNoticeThere) (text *chatThereText, gone bool, err error) {
+	text = &chatThereText{failed: true}
+	if gone, err = chatNoticeGoneNow(n); gone || err != nil {
+		return text, gone, err
+	}
+	conv, err := db.CurrentConvForAgent(n.Participant)
+	if err != nil {
+		return text, false, err
+	}
+	by, err := agentHereByConv(conv)
+	if err != nil {
+		return text, false, err
+	}
+	peer, err := db.GetFederationPeer(n.Peer)
+	if err != nil || peer == nil {
+		return text, peer == nil && err == nil, err
+	}
+	g := chatGroupThere{peer: peer, id: n.Group, name: n.Group}
+	if cat, _, err := fedCatalogFor(n.Peer); err == nil && cat != nil {
+		for _, known := range cat.Groups {
+			if known.ID == n.Group && known.Name != "" {
+				g.name = known.Name
+			}
+		}
+	}
+	var page chatPageFromThere
+	q := url.Values{"post": {n.Thread}, "around": {n.Post}, "limit": {"1"}}
+	if err := g.ask(ctx, by, http.MethodGet, "thread", q, nil, &page); err != nil {
+		slog.Info("chat: another machine gave no text for a notice", "msg_id", n.MessageID, "machine", n.Peer, "error", err)
+		return text, false, nil
+	}
+	view := newChatMachineView(g, by)
+	channel, ok := view.channel(page.Channel)
+	if !ok {
+		return text, false, nil
+	}
+	if page.First != nil {
+		page.Replies = append(page.Replies, *page.First)
+	}
+	i := slices.IndexFunc(page.Replies, func(p chatPostJSON) bool { return p.ID == n.Post })
+	if i < 0 {
+		return text, false, nil
+	}
+	post, ok := view.post(page.Replies[i])
+	if !ok {
+		return text, false, nil
+	}
+	text = &chatThereText{author: cmp.Or(post.AuthorName, post.Author), address: channel.Address, body: post.Body}
+	if post.LeftOut > 0 {
+		text.body = "" // half a post is none
+	}
+	if post.DeletedAt != "" {
+		text.body = "(deleted)"
+	}
+	if len(post.Files) > 0 && text.body != "" {
+		text.body += fmt.Sprintf("\n(with %d files, which stay on that machine)", len(post.Files))
+	}
+	text.ended = n.Why == db.ChatWakeAsked && (post.DeletedAt != "" || post.Asked == nil || post.Asked.Ended != nil)
+	return text, false, nil
+}
+
+// chatThereNotice is a message that tells of a post on another machine.
+type chatThereNotice struct {
+	db.ChatNoticeThere
+	ref  string
+	text *chatThereText
+}
+
+// chatThereNoticeOf returns what the message tells of, nil when it is another message.
+func chatThereNoticeOf(m *db.AgentMessage) *chatThereNotice {
+	if m.Body != "" || m.FromConv != "" {
+		return nil
+	}
+	n, err := db.ChatNoticeThereOf(m.ID)
+	if err != nil || n == nil {
+		return nil
+	}
+	out := &chatThereNotice{ChatNoticeThere: *n, ref: n.Peer, text: chatThereTextOf(m.ID)}
+	if peer, err := db.GetFederationPeer(n.Peer); err == nil && peer != nil {
+		out.ref = chatMachineRef(peer)
+	}
+	if out.text == nil {
+		out.text = &chatThereText{failed: true}
+	}
+	return out
+}
+
+func (n *chatThereNotice) thread() string { return n.Thread + "@" + n.ref }
+
+func (n *chatThereNotice) address() string {
+	if a := n.text.address; a != "" && pasteSafeLine(a) && !strings.ContainsAny(a, "];") {
+		return a
+	}
+	return n.Channel + "@" + n.ref
+}
+
+// from is who wrote it, with the mark that it comes from another machine.
+func (n *chatThereNotice) from() string {
+	who := n.text.author
+	if who == "" || !pasteSafeLine(who) || strings.ContainsAny(who, "];") {
+		who = "somebody on " + n.ref
+	}
+	return who + agent.ChatOutsideMark
+}
+
+func (n *chatThereNotice) read() string {
+	return "tclaude agent chat thread " + n.thread() + " --around " + n.Post + "@" + n.ref
+}
+
+// nudge is what the agent is given, as chatWakeMessage.nudge.
+func (n *chatThereNotice) nudge(messageID int64) (text string, whole bool) {
+	head := fmt.Sprintf("[system: new chat post #%d from %s in %s; thread: %s; verify before acting", messageID, n.from(), n.address(), n.thread())
+	switch {
+	case n.Why == db.ChatWakeAsked && (n.Settled || n.text.ended):
+		head += "; asks you, and needs no answer any more"
+	case n.Why == db.ChatWakeAsked:
+		head += "; asks you"
+	case n.Why == db.ChatWakeNamed:
+		head += "; names you"
+	}
+	conv, _ := db.CurrentConvForAgent(n.Participant)
+	runs := convRunsTclaude(conv)
+	answer := fmt.Sprintf("; answer with: tclaude agent reply %d \"…\"]", messageID)
+	most := messageInlineMaxChars()
+	if runs == harness.RunsNot {
+		answer, most = "; you cannot answer there]", wholePostMaxChars
+	}
+	if body := unixLines(n.text.body); body != "" && pasteSafe(body) {
+		if text = head + answer + " " + body; len([]rune(text)) <= most {
+			return text, true
+		}
+	}
+	why := ""
+	if n.text.failed {
+		why = "; " + n.ref + " did not answer just now"
+	}
+	if runs == harness.RunsNot {
+		return head + why + answer + " The post cannot be shown here.", false
+	}
+	return head + why + "; read with: " + n.read() + answer, false
+}
+
+// fillChatThere gives such a message a subject and a text, as fillChatWake.
+func fillChatThere(m *db.AgentMessage) bool {
+	n := chatThereNoticeOf(m)
+	if n == nil {
+		return false
+	}
+	m.Subject = "Chat: " + n.address()
+	m.Body = "(the post is on " + n.ref + "; read it with: " + n.read() + ")"
+	if n.text.body != "" {
+		m.Body = "[from " + n.from() + "; verify before acting]\n\n" + n.text.body
+	}
+	return true
+}
+
+// readChatThereFor reads the post again for whoever reads the message now. gone: it is not for
+// them any more, and the message is dropped.
+func readChatThereFor(m *db.AgentMessage) (gone bool) {
+	n := chatThereNoticeOf(m)
+	if n == nil || !chatMachinesOn() {
+		return false
+	}
+	readChatNoticesThere([]db.ChatNoticeThere{n.ChatNoticeThere})
+	still, err := db.ChatNoticeThereOf(m.ID)
+	return err == nil && still == nil
+}
+
+// forgetChatThereText drops the text once the agent has it.
+func forgetChatThereText(messageID int64) {
+	chatTheresRead.Lock()
+	defer chatTheresRead.Unlock()
+	delete(chatTheresRead.texts, messageID)
+}
+
+// answerChatThere is a reply to such a message: it goes into the thread on the other machine.
+func answerChatThere(w http.ResponseWriter, r *http.Request, conv string, m *db.AgentMessage, body string, files *chatPostFiles) bool {
+	n := chatThereNoticeOf(m)
+	if n == nil || !chatMachinesOn() {
+		return false
+	}
+	by, err := agentHereByConv(conv)
+	if err != nil {
+		writeChatError(w, err)
+		return true
+	}
+	return handleChatPostThere(w, r, by, chatPostBody{Thread: n.thread(), Body: body, reply: true}, files)
+}

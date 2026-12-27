@@ -2,6 +2,7 @@ package db
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"time"
 )
@@ -57,7 +58,7 @@ func ChatWroteThere(peer, thread, participant string, now time.Time) (wrote bool
 // AddChatNoticeThere stores what a machine tells somebody here of, for an agent with a message to
 // its conversation. It takes the place of one that waits about an older post of the thread, but
 // for a question. ErrFederationDuplicate: it was told before.
-func AddChatNoticeThere(n ChatNoticeThere, conv string, in FederationInbound, expiresAt time.Time) (int64, error) {
+func AddChatNoticeThere(n ChatNoticeThere, conv, envelope string, expiresAt time.Time) (int64, error) {
 	d, err := Open()
 	if err != nil {
 		return 0, err
@@ -67,7 +68,7 @@ func AddChatNoticeThere(n ChatNoticeThere, conv string, in FederationInbound, ex
 		return 0, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	res, err := tx.Exec(`INSERT OR IGNORE INTO federation_seen (from_instance, envelope_id, expires_at) VALUES (?, ?, ?)`, in.FromInstance, in.EnvelopeID, dbTime(expiresAt))
+	res, err := tx.Exec(`INSERT OR IGNORE INTO federation_seen (from_instance, envelope_id, expires_at) VALUES (?, ?, ?)`, n.Peer, envelope, dbTime(expiresAt))
 	if err != nil {
 		return 0, err
 	}
@@ -91,10 +92,6 @@ func AddChatNoticeThere(n ChatNoticeThere, conv string, in FederationInbound, ex
 		if _, err := tx.Exec(`UPDATE agent_messages SET chat_wake = 1 WHERE id = ?`, id); err != nil {
 			return 0, err
 		}
-		if _, err := tx.Exec(`INSERT INTO federation_inbound (message_id, envelope_id, from_instance, from_agent, from_name, received_at) VALUES (?, ?, ?, ?, ?, ?)`,
-			id, in.EnvelopeID, in.FromInstance, in.FromAgent, in.FromName, dbTime(n.CreatedAt)); err != nil {
-			return 0, err
-		}
 		message, n.MessageID = id, id
 	}
 	if _, err := tx.Exec(`INSERT INTO chat_notices_there (message_id, peer, group_ref, channel, thread, post, participant, why, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -103,6 +100,27 @@ func AddChatNoticeThere(n ChatNoticeThere, conv string, in FederationInbound, ex
 		return 0, err
 	}
 	return n.MessageID, tx.Commit()
+}
+
+// CountChatNoticesThere counts the machine's notices that the agent did not read yet.
+func CountChatNoticesThere(peer, participant string) (n int, err error) {
+	d, err := Open()
+	if err != nil {
+		return 0, err
+	}
+	err = d.QueryRow(`SELECT count(*) FROM chat_notices_there o JOIN agent_messages m ON m.id = o.message_id
+		WHERE o.peer = ? AND o.participant = ? AND m.read_at IS NULL AND m.delivered_at IS NULL`, peer, participant).Scan(&n)
+	return n, err
+}
+
+// SeenChatNoticesThere: an agent was shown the posts by a command of its own, as SeenChatPosts.
+func SeenChatNoticesThere(peer, participant string, posts []string) error {
+	ids, err := json.Marshal(posts)
+	if err != nil {
+		return err
+	}
+	return chatNoticeUpdate(`UPDATE agent_messages SET read_at = ?1 WHERE read_at IS NULL AND nudge_claimed_at IS NULL AND id IN (SELECT message_id FROM chat_notices_there
+		WHERE peer = ?2 AND participant = ?3 AND message_id IS NOT NULL AND post IN (SELECT value FROM json_each(?4)))`, dbTime(time.Now()), peer, participant, string(ids))
 }
 
 // SettleChatNoticeThere keeps that a question needs no answer any more.

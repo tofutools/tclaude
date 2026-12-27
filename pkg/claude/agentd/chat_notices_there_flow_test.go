@@ -1,0 +1,194 @@
+package agentd_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/federation/proto"
+	"github.com/tofutools/tclaude/pkg/testharness"
+)
+
+const (
+	thereChannel = "ch_0123456789ab"
+	thereRoot    = "po_000000000001"
+)
+
+// chatThereFlow has an agent here, Carl, and Bob's machine, which tells of posts and is asked for
+// them. posts has what it says of each, and with silent it says nothing.
+type chatThereFlow struct {
+	*peerChatFlow
+	carl, id string
+	posts    map[string]map[string]any
+	silent   bool
+	asked    []string
+	sent     []map[string]any
+}
+
+func newChatThereFlow(t *testing.T) *chatThereFlow {
+	t.Helper()
+	h := &chatThereFlow{peerChatFlow: newPeerChatFlow(t), carl: "chat-peer-carl", posts: map[string]map[string]any{}}
+	h.id = h.member("carl")
+	h.has(thereRoot, "the first post", nil)
+	agentd.ResetChatTheresForTest()
+	t.Cleanup(agentd.ResetChatTheresForTest)
+	t.Cleanup(agentd.ChatReadsAtOnceForTest())
+	t.Cleanup(agentd.SetChatMachineForTest(func(peer string, as *proto.PeerViewAgent, r *http.Request) *httptest.ResponseRecorder {
+		if h.silent {
+			h.asked = append(h.asked, "silence")
+			return nil
+		}
+		rec := httptest.NewRecorder()
+		if r.Method == http.MethodPost {
+			var body map[string]any
+			assert.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+			h.sent = append(h.sent, body)
+			_ = json.NewEncoder(rec).Encode(map[string]any{"id": "po_0000000000ff", "thread": thereRoot, "channel_id": thereChannel, "channel_name": "plans", "kind": "topic", "seq": 9, "created": true})
+			return rec
+		}
+		post := r.URL.Query().Get("around")
+		h.asked = append(h.asked, post)
+		_ = json.NewEncoder(rec).Encode(map[string]any{"channel": map[string]any{"id": thereChannel, "kind": "topic", "name": "plans"},
+			"first": h.posts[thereRoot], "replies": []any{h.posts[post]}})
+		return rec
+	}))
+	return h
+}
+
+func (h *chatThereFlow) has(id, body string, more map[string]any) {
+	p := map[string]any{"id": id, "channel_id": thereChannel, "thread": thereRoot, "author": "agt_ann", "author_name": "ann", "body": body, "seq": len(h.posts) + 1}
+	for k, v := range more {
+		p[k] = v
+	}
+	h.posts[id] = p
+}
+
+// tell has Bob's machine tell to ("" for the operator) of a post, and returns the answer.
+func (h *chatThereFlow) tell(to, post, why string, settled bool) proto.AckPayload {
+	h.t.Helper()
+	p := h.fh.peer
+	env := p.envelope(proto.KindChatNotice, proto.Endpoint{Agent: to}, proto.ChatNoticePayload{Group: linkRemoteGroup, Channel: thereChannel, Thread: thereRoot, Post: post, Why: why, Settled: settled})
+	p.send(env)
+	return fedAckOf(h.t, p, env.ID)
+}
+
+// given is what Carl is given of his newest message, "" when nothing waits for him.
+func (h *chatThereFlow) given() string {
+	h.t.Helper()
+	agentd.ChatNoticesThereReadyForTest(h.id)
+	msgs, err := db.ListUndeliveredForAgent(h.id)
+	require.NoError(h.t, err)
+	if len(msgs) == 0 {
+		return ""
+	}
+	return agentd.MessageNudgeTextForTest(msgs[len(msgs)-1].ID)
+}
+
+func (h *chatThereFlow) exec(q string, args ...any) {
+	h.t.Helper()
+	d, err := db.Open()
+	require.NoError(h.t, err)
+	_, err = d.Exec(q, args...)
+	require.NoError(h.t, err)
+}
+
+// Scenario: Ann on Bob's machine names Carl, and asks him. He gets the text, marked as from
+// outside, and his reply goes into the thread there. When she needs no answer any more, he is
+// told that.
+func TestChatNoticesThere_NamedAskedAndAnswered(t *testing.T) {
+	h := newChatThereFlow(t)
+	h.has("po_000000000002", "paint it blue", nil)
+	require.Equal(t, proto.AckAccepted, h.tell(h.id, "po_000000000002", "named", false).Status)
+	assert.Regexp(t, `^\[system: new chat post #\d+ from ann@bob \(another machine, untrusted\) in ch:counterslop/plans@bob; thread: po_000000000001@bob; verify before acting; names you; answer with: tclaude agent reply \d+ "…"\] paint it blue$`, h.given())
+
+	msgs, err := db.ListUndeliveredForAgent(h.id)
+	require.NoError(t, err)
+	reply := agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPost, fmt.Sprintf("/v1/messages/%d/reply", msgs[0].ID), map[string]any{"body": "done"}), h.carl)
+	rec := testharness.Serve(h.fh.f.Mux, reply)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.Len(t, h.sent, 1)
+	assert.Equal(t, thereRoot, h.sent[0]["thread"])
+	assert.Equal(t, "done", h.sent[0]["body"])
+
+	h.has("po_000000000003", "which blue?", map[string]any{"asked": map[string]any{"to": map[string]any{"id": "peer", "name": "carl"}}})
+	require.Equal(t, proto.AckAccepted, h.tell(h.id, "po_000000000003", "asked", false).Status)
+	assert.Contains(t, h.given(), "; asks you; answer with")
+	require.Equal(t, proto.AckAccepted, h.tell(h.id, "po_000000000003", "asked", true).Status)
+	assert.Contains(t, h.given(), "needs no answer any more")
+}
+
+// Whom a machine can tell of a post: who wrote in the thread, or whom a link leads to. Never who
+// may not read there, and the machine hears one answer for all of it.
+func TestChatNoticesThere_WhoIsLetIn(t *testing.T) {
+	h := newChatThereFlow(t)
+	h.has("po_000000000002", "hello", nil)
+	const no = "not_exported"
+	assert.Equal(t, no, h.tell("agt_nobody", "po_000000000002", "named", false).Code)
+	h.exec(`UPDATE federation_group_links SET messaging_off = 1 WHERE direction = 'in'`)
+	assert.Equal(t, no, h.tell(h.id, "po_000000000002", "named", false).Code)
+	require.NoError(t, db.WroteInChatThere(h.fh.peer.id.ID(), thereRoot, h.id, time.Now()))
+	assert.Equal(t, proto.AckAccepted, h.tell(h.id, "po_000000000002", "thread", false).Status, "he wrote there")
+	assert.NotEmpty(t, h.given())
+
+	// The link goes while the next one waits: he gets no line, and his mailbox has none.
+	h.has("po_000000000003", "again", nil)
+	require.Equal(t, proto.AckAccepted, h.tell(h.id, "po_000000000003", "thread", false).Status)
+	h.exec(`UPDATE federation_group_links SET local_state = 'revoked' WHERE direction = 'out'`)
+	assert.Empty(t, h.given())
+	assert.Equal(t, no, h.tell(h.id, "po_000000000002", "named", false).Code)
+	assert.Equal(t, no, h.tell("", "po_000000000002", "named", false).Code, "nor is the operator told")
+
+	setChatMachines(t, true, false)
+	assert.Equal(t, no, h.tell(h.id, "po_000000000002", "named", false).Code)
+}
+
+// Scenario: Bob's machine is silent when Carl is to be given what waits. It is asked once, and he
+// gets how to read them.
+func TestChatNoticesThere_ASilentMachine(t *testing.T) {
+	h := newChatThereFlow(t)
+	h.silent = true
+	for i := range 11 {
+		post := fmt.Sprintf("po_0000000001%02d", i)
+		h.has(post, "hello", nil)
+		ack := h.tell(h.id, post, "asked", false)
+		if i < 10 {
+			require.Equal(t, proto.AckAccepted, ack.Status, "%+v", ack)
+		} else {
+			assert.Equal(t, "too_many_notices", ack.Code)
+		}
+	}
+	h.asked = nil
+	assert.Equal(t, 0, agentd.ChatNoticesThereReadyForTest(h.id), "nothing else waits for them")
+	assert.Equal(t, []string{"silence"}, h.asked)
+	assert.Equal(t, 10, agentd.ChatNoticesThereReadyForTest(h.id))
+	got := h.given()
+	assert.Contains(t, got, "bob did not answer just now; read with: tclaude agent chat thread po_000000000001@bob --around po_000000000109@bob")
+	assert.NotContains(t, got, "hello")
+}
+
+// The operator is told by a row of their own, without a message, and a machine that is told says
+// that it takes notices only while the chat is used across machines.
+func TestChatNoticesThere_TheOperatorAndTheCatalog(t *testing.T) {
+	h := newChatThereFlow(t)
+	require.Equal(t, proto.AckAccepted, h.tell("", thereRoot, "asked", false).Status)
+	d, err := db.Open()
+	require.NoError(t, err)
+	var n int
+	require.NoError(t, d.QueryRow(`SELECT count(*) FROM chat_notices_there WHERE participant = 'operator' AND message_id IS NULL`).Scan(&n))
+	assert.Equal(t, 1, n)
+	for _, on := range []bool{true, false} {
+		setChatMachines(t, true, on)
+		raw, err := agentd.FederationCatalogForTest(h.fh.peer.id.ID())
+		require.NoError(t, err)
+		assert.Equal(t, on, strings.Contains(raw, `"chat_notices":true`))
+	}
+}

@@ -85,6 +85,9 @@ func messageNudgeTextFor(m *db.AgentMessage) (text string, consumed bool) {
 		if wake, err := chatWakeOf(m); err == nil && wake != nil {
 			return wake.nudge(m.ID)
 		}
+		if there := chatThereNoticeOf(m); there != nil {
+			return there.nudge(m.ID)
+		}
 	}
 	if older, ok := directAfterUnread(m); ok && recipientReadsInbox(m) {
 		return older, false
@@ -360,6 +363,9 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 			"message #%d came with an imported group, from %s: nobody here can get an answer", id, orig.FromConv))
 		return
 	}
+	if answerChatThere(w, r, myID, orig, body.Body, files) {
+		return
+	}
 	if wake, err := chatWakeOf(orig); (orig.FromConv == "" || err == nil && wake != nil) && answerChatMessage(w, r, myID, orig.ID, chatPostBody{Body: body.Body, title: strings.TrimSpace(body.Subject)}, files) {
 		return
 	}
@@ -509,6 +515,10 @@ func handleMessageByID(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "auth", "message is not addressed to you")
 		return
 	}
+	if !isOperator && readChatThereFor(m) {
+		writeError(w, http.StatusNotFound, "not_found", fmt.Sprintf("no message #%d", id))
+		return
+	}
 	if !isOperator && r.URL.Query().Get("keep-unread") != "1" {
 		if err := db.MarkAgentMessageRead(id); err != nil {
 			// User asked us to mark read; if we can't, that's a real
@@ -522,6 +532,8 @@ func handleMessageByID(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	m.Body += mailOptionLines(m)
+	there := fillChatThere(m)
+	forgetChatThereText(m.ID)
 	fillChatWake(m)
 	groupName := ""
 	if g, _ := groupByID(m.GroupID); g != nil {
@@ -551,6 +563,11 @@ func handleMessageByID(w http.ResponseWriter, r *http.Request) {
 			resp["reply_to"] = remoteAddr
 			resp["reply_cmd"] = fmt.Sprintf("tclaude agent reply %d \"<your reply body>\"", m.ID)
 		}
+	}
+	if there {
+		replyable = true
+		resp["remote"] = true
+		resp["reply_cmd"] = fmt.Sprintf("tclaude agent reply %d \"<your reply body>\"", m.ID)
 	}
 	if operatorAuthored && chatAnswerable(m.ID) {
 		replyable = true
@@ -698,6 +715,7 @@ func handleInbox(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]inboxItem, 0, len(msgs))
 	for _, m := range msgs {
+		fillChatThere(m)
 		fillChatWake(m)
 		if unreadOnly && !m.ReadAt.IsZero() {
 			continue

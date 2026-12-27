@@ -159,6 +159,8 @@ type chatPostBody struct {
 
 	// title is the subject of a reply that was sent as a message.
 	title string
+	// reply: it answers a message, to the command for that.
+	reply bool
 	// propose has the thread proposed as done, for Ask to confirm if it is given, and reopen
 	// opens it again (handleChatThreadState).
 	propose, reopen bool
