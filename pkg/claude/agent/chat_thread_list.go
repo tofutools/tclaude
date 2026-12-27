@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"net/url"
@@ -100,6 +101,9 @@ func runChatThreads(p *chatThreadsParams, stdout, stderr io.Writer) int {
 			line += ", marked by " + chatLine(t.UpdatedByName)
 		}
 		fmt.Fprintln(stdout, line)
+		if t.First.TaskFor != nil && t.First.DeletedAt == "" {
+			fmt.Fprintln(stdout, "  "+cmp.Or(t.Start, t.First.TaskFor).String())
+		}
 		fmt.Fprintln(stdout, "  "+chatOnePost(t.First.Author, t.First.AuthorName, t.First.Body, t.First.DeletedAt != "", len(t.First.Files)))
 		if l := t.Last; l != nil {
 			fmt.Fprintln(stdout, "  last: "+chatOnePost(l.Author, l.AuthorName, l.Body, l.DeletedAt != "", len(l.Files)))

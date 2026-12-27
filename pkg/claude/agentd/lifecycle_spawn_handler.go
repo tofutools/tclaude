@@ -447,6 +447,10 @@ func handleGroupSpawn(w http.ResponseWriter, r *http.Request, g *db.AgentGroup) 
 		writeSpawnFailure(w, fail)
 		return
 	}
+	if fail := req.resolveChatStart(w, r); fail != nil {
+		writeSpawnFailure(w, fail)
+		return
+	}
 	// A spawn preview stops here, before the first side effect (the rate
 	// limit slot below): it has resolved and validated the request exactly as
 	// the spawn would, and answers with what it would launch. Nothing above
@@ -486,6 +490,9 @@ func handleGroupSpawn(w http.ResponseWriter, r *http.Request, g *db.AgentGroup) 
 		// The child may merely be slow, so this launch may well be running.
 		if fail.Kind == spawnUnconfirmedKind {
 			spawnUse.keep()
+		}
+		if chat := p.chat.view(); chat != nil && chat.Thread != "" && fail.Kind != spawnUnconfirmedKind {
+			fail.Msg += " (its thread " + chat.Thread + " stays: start another agent in it with chat_thread)"
 		}
 		writeSpawnFailure(w, fail)
 		return

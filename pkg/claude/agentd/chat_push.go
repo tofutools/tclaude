@@ -109,6 +109,10 @@ func pushChatPost(id string) error {
 	}
 	proposes := confirms == db.ChatOperator
 	switch {
+	case p.Source == db.ChatSourceStart:
+		// The entry is tclaude's, and begins with the agent's name.
+		who, _, _ = strings.Cut(p.Body, " couldn't be started")
+		what = " couldn't be started"
 	case p.Asks == db.ChatOperator:
 		what = " asks you"
 	case c.Kind == db.ChatDirect:

@@ -37,7 +37,7 @@ func TestGroupUpdate_ARejectedFieldWritesNothing(t *testing.T) {
 		message string
 	}{
 		{"nothing to update", map[string]any{}, "invalid_arg",
-			"nothing to update (expected descr, default_cwd, default_context, environment, default_spawn_group, default_profile, default_prompts, max_members, notify_enabled, remote_control_policy, reinject_after_compact, permissions and/or owner_scopes)"},
+			"nothing to update (expected descr, default_cwd, default_context, environment, default_spawn_group, default_profile, default_prompts, max_members, notify_enabled, remote_control_policy, reinject_after_compact, chat_start_channel, permissions and/or owner_scopes)"},
 		{"an invalid environment", map[string]any{"environment": []map[string]string{{"name": "", "value": "x"}}},
 			"invalid_environment", ""},
 		{"an invalid re-injection mode", map[string]any{"reinject_after_compact": "sideways"},

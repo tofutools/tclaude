@@ -701,6 +701,9 @@ type groupUpdateBody struct {
 	// ReinjectAfterCompact sets what tclaude re-injects into member agents
 	// after a compaction or /clear: "contexts", "identity" or "off".
 	ReinjectAfterCompact *string `json:"reinject_after_compact,omitempty"`
+	// ChatStartChannel is where a new agent's task goes as a thread: "" for the group's main
+	// channel, "none", or a channel that the group reaches.
+	ChatStartChannel *string `json:"chat_start_channel,omitempty"`
 	// Permissions is a complete replacement allowlist. Pointer distinguishes
 	// omitted (unchanged) from [] (clear every group grant).
 	Permissions *[]db.PermissionGrant `json:"permissions,omitempty"`
@@ -784,6 +787,7 @@ type groupUpdate struct {
 	ownerScopes           string
 	normalizedEnvironment []sandboxpolicy.EnvironmentEntry
 	reinjectMode          string
+	chatStart             string
 	normalizedPermissions []db.PermissionGrant
 	cwd                   string
 	ctx                   string
@@ -810,9 +814,9 @@ func (u *groupUpdate) decode(w http.ResponseWriter) bool {
 		writeError(w, http.StatusBadRequest, "json", err.Error())
 		return false
 	}
-	if u.body.Descr == nil && u.body.DefaultCwd == nil && u.body.DefaultContext == nil && u.body.Environment == nil && u.body.DefaultSpawnGroup == nil && u.body.DefaultProfile == nil && u.body.DefaultPrompts == nil && u.body.MaxMembers == nil && u.body.NotifyEnabled == nil && u.body.RemoteControlPolicy == nil && u.body.ReinjectAfterCompact == nil && u.body.Permissions == nil && u.body.OwnerScopes == nil {
+	if u.body.Descr == nil && u.body.DefaultCwd == nil && u.body.DefaultContext == nil && u.body.Environment == nil && u.body.DefaultSpawnGroup == nil && u.body.DefaultProfile == nil && u.body.DefaultPrompts == nil && u.body.MaxMembers == nil && u.body.NotifyEnabled == nil && u.body.RemoteControlPolicy == nil && u.body.ReinjectAfterCompact == nil && u.body.ChatStartChannel == nil && u.body.Permissions == nil && u.body.OwnerScopes == nil {
 		writeError(w, http.StatusBadRequest, "invalid_arg",
-			"nothing to update (expected descr, default_cwd, default_context, environment, default_spawn_group, default_profile, default_prompts, max_members, notify_enabled, remote_control_policy, reinject_after_compact, permissions and/or owner_scopes)")
+			"nothing to update (expected descr, default_cwd, default_context, environment, default_spawn_group, default_profile, default_prompts, max_members, notify_enabled, remote_control_policy, reinject_after_compact, chat_start_channel, permissions and/or owner_scopes)")
 		return false
 	}
 	if u.body.DefaultContextIfMatch != nil && u.body.DefaultContext == nil {
@@ -826,7 +830,7 @@ func (u *groupUpdate) decode(w http.ResponseWriter) bool {
 // that the group is active, and a peer's limits on the default profile and
 // prompts.
 func (u *groupUpdate) authorize(w http.ResponseWriter) bool {
-	required := make([]string, 0, 10)
+	required := make([]string, 0, 11)
 	if u.body.Descr != nil {
 		required = append(required, PermGroupsSettingsDescription)
 	}
@@ -856,6 +860,9 @@ func (u *groupUpdate) authorize(w http.ResponseWriter) bool {
 	}
 	if u.body.RemoteControlPolicy != nil {
 		required = append(required, PermGroupsSettingsRemoteControlPolicy)
+	}
+	if u.body.ChatStartChannel != nil {
+		required = append(required, PermGroupsSettingsTaskChannel)
 	}
 	if u.body.Permissions != nil {
 		required = append(required, PermGroupsSettingsMemberPermissions)
@@ -950,6 +957,12 @@ func (u *groupUpdate) normalize(w http.ResponseWriter) bool {
 		if u.reinjectMode == "" || !db.ValidReinjectAfterCompact(u.reinjectMode) {
 			writeError(w, http.StatusBadRequest, "invalid_reinject_after_compact",
 				fmt.Sprintf("invalid reinject_after_compact %q (want contexts, identity, or off)", u.reinjectMode))
+			return false
+		}
+	}
+	if u.body.ChatStartChannel != nil {
+		var ok bool
+		if u.chatStart, ok = groupChatStartChannel(w, u.r, u.g, *u.body.ChatStartChannel); !ok {
 			return false
 		}
 	}
@@ -1158,6 +1171,12 @@ func (u *groupUpdate) applyMembershipPolicy(w http.ResponseWriter) bool {
 	if u.body.ReinjectAfterCompact != nil {
 		// Validated above, before any write landed.
 		if !u.writeField(w, "reinject_after_compact", func() (int64, error) { return db.SetAgentGroupReinjectAfterCompact(u.g.Name, u.reinjectMode) }, u.reinjectMode) {
+			return false
+		}
+	}
+
+	if u.body.ChatStartChannel != nil {
+		if !u.writeField(w, "chat_start_channel", func() (int64, error) { return db.SetAgentGroupChatStartChannel(u.g.Name, u.chatStart) }, u.chatStart) {
 			return false
 		}
 	}

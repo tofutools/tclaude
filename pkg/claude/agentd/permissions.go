@@ -498,6 +498,12 @@ var permissionRegistry = []PermSlug{
 		Description:  "Set or clear a group's Claude Code remote-control policy (tclaude agent groups set-remote-control)",
 	},
 	{
+		Slug:         PermGroupsSettingsTaskChannel,
+		OwnerImplied: true,
+		ScopeDims:    []ScopeDim{ScopeDimGroup},
+		Description:  "Set the chat channel in which the tasks of a group's new agents are posted (tclaude agent groups set-task-channel). Gives no right to read or post there",
+	},
+	{
 		Slug:         PermGroupsSettingsMemberPermissions,
 		OwnerImplied: true,
 		ScopeDims:    []ScopeDim{ScopeDimGroup},

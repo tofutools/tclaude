@@ -68,6 +68,10 @@ type ChatPost struct {
 	// DoneBy and DoneAt are set when the thread that it starts is done.
 	DoneBy string `json:"done_by,omitempty"`
 	DoneAt string `json:"done_at,omitempty"`
+	// StartedFor is the agent that the post is a task for, and StartFailed why it could not be
+	// started.
+	StartedFor  *ChatMention `json:"started_for,omitempty"`
+	StartFailed string       `json:"start_failed,omitempty"`
 	// ThreadName is what the thread that it starts is called.
 	ThreadName string `json:"thread_name,omitempty"`
 

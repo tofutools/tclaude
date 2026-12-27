@@ -139,6 +139,11 @@ span.chat-tree-fold { cursor: default; }
 }
 .chat-tab .chat-threads-button { margin-left: auto; }
 .chat-post-title { color: var(--ui-text-strong); font-weight: 600; }
+/* For which new agent a post is a task, above its text. */
+.chat-task-for { display: block; min-width: 0; color: var(--ui-muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.chat-task-for small { font-size: 11.5px; }
+.chat-task-start::before { content: '· '; }
+.chat-task-failed .chat-task-start, .chat-tab .chat-start-failed { color: var(--ui-danger-text); }
 .chat-post-notes { color: var(--ui-muted); font-size: 12px; }
 
 .chat-channel-waiting, .chat-channel-threads { align-items: center; }

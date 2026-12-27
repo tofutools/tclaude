@@ -73,6 +73,7 @@ spawns start there. `tclaude agent spawn` sends your own directory, so pass
 | Default profile | `tclaude agent groups set-default-profile <group> <profile>` | `groups.settings.default-profile` |
 | Description | `tclaude agent groups set-descr <group> "<text>"` | `groups.settings.description` |
 | Member cap | `tclaude agent groups set-max-members <group> <n>` | `groups.settings.max-members` |
+| Channel for tasks (chat on) | `tclaude agent groups set-task-channel <group> <channel>` | `groups.settings.task-channel` |
 
 - Check the directory exists (`ls -d <dir>`) before setting it; expand `~`
   to an absolute path.

@@ -82,13 +82,13 @@ func CollectGroupExport(name string) (*groupexport.Export, error) {
 	var missionRow AgentGroup
 	if err := d.QueryRow(`
 		SELECT descr, default_context, environment_json, default_prompts, attachment_url, attachment_label,
-		       max_members, created_at, archived_at, mission, mission_header
+		       max_members, created_at, archived_at, mission, mission_header, chat_start_channel
 		FROM agent_groups WHERE id = ?`, g.ID).Scan(
 		&exp.Group.Descr, &exp.Group.DefaultContext,
 		&environmentJSON, &defaultPrompts,
 		&exp.Group.AttachmentURL, &exp.Group.AttachmentLabel,
 		&exp.Group.MaxMembers, &groupCreatedAt, &groupArchivedAt,
-		&missionRow.Mission, &missionRow.MissionHeader); err != nil {
+		&missionRow.Mission, &missionRow.MissionHeader, &exp.Group.ChatStartChannel); err != nil {
 		return nil, fmt.Errorf("collect group row: %w", err)
 	}
 	// The export format predates the mission split and carries no mission:
@@ -991,7 +991,20 @@ func (c *importCtx) group() error {
 	if err := c.defaultPrompts(); err != nil {
 		return err
 	}
+	if g.ChatStartChannel == ChatStartNone {
+		// A channel's id is set with the chat that brings the channel.
+		if err := c.chatStartChannel(ChatStartNone); err != nil {
+			return err
+		}
+	}
 	return c.legacyDefaultModelProfile()
+}
+
+func (c *importCtx) chatStartChannel(channel string) error {
+	if _, err := c.tx.Exec(`UPDATE agent_groups SET chat_start_channel = ? WHERE id = ?`, channel, c.newGroupID); err != nil {
+		return fmt.Errorf("import: group's channel for new agents: %w", err)
+	}
+	return nil
 }
 
 // defaultPrompts restores the group's saved-prompt defaults: embedded prompts

@@ -77,6 +77,7 @@ type GroupShow struct {
 		MaxMembers          int                        `json:"max_members,omitempty"`
 		NotifyEnabled       bool                       `json:"notify_enabled"`
 		RemoteControlPolicy string                     `json:"remote_control_policy"`
+		ChatStartChannel    string                     `json:"chat_start_channel,omitempty"`
 		OwnerScopes         map[string]json.RawMessage `json:"owner_scopes,omitempty"`
 		DefaultSpawnGroup   bool                       `json:"default_spawn_group,omitempty"`
 		TaskboardLocked     bool                       `json:"taskboard_locked,omitempty"`
@@ -215,6 +216,7 @@ func printGroupShow(w io.Writer, g GroupShow) {
 		}
 		line("  notifications", notify)
 		line("  remote control", s.RemoteControlPolicy)
+		line("  tasks posted in", s.ChatStartChannel)
 		if s.DefaultSpawnGroup {
 			line("  default spawn target", "yes")
 		}

@@ -50,9 +50,12 @@ type groupShowSettings struct {
 	SandboxProfile string `json:"sandbox_profile,omitempty"`
 	// EnvironmentKeys names the group's spawn environment. Values are never
 	// shown here.
-	EnvironmentKeys     []string                   `json:"environment_keys,omitempty"`
-	MaxMembers          int                        `json:"max_members,omitempty"`
-	NotifyEnabled       bool                       `json:"notify_enabled"`
+	EnvironmentKeys []string `json:"environment_keys,omitempty"`
+	MaxMembers      int      `json:"max_members,omitempty"`
+	NotifyEnabled   bool     `json:"notify_enabled"`
+	// ChatStartChannel is where a new agent's task goes as a thread: "main", "none" or a
+	// channel's address.
+	ChatStartChannel    string                     `json:"chat_start_channel,omitempty"`
 	RemoteControlPolicy string                     `json:"remote_control_policy"`
 	OwnerScopes         map[string]PermissionScope `json:"owner_scopes,omitempty"`
 	DefaultSpawnGroup   bool                       `json:"default_spawn_group,omitempty"`
@@ -117,7 +120,7 @@ func handleGroupShow(w http.ResponseWriter, r *http.Request, g *db.AgentGroup) {
 		return
 	}
 	if allowed {
-		settings, err := groupShowSettingsFor(g)
+		settings, err := groupShowSettingsFor(r, g)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "io", err.Error())
 			return
@@ -129,7 +132,7 @@ func handleGroupShow(w http.ResponseWriter, r *http.Request, g *db.AgentGroup) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-func groupShowSettingsFor(g *db.AgentGroup) (*groupShowSettings, error) {
+func groupShowSettingsFor(r *http.Request, g *db.AgentGroup) (*groupShowSettings, error) {
 	rows, err := db.ListAgentGroupPermissionRows(g.ID)
 	if err != nil {
 		return nil, err
@@ -150,6 +153,7 @@ func groupShowSettingsFor(g *db.AgentGroup) (*groupShowSettings, error) {
 		DefaultCwd: g.DefaultCwd, DefaultProfile: g.DefaultProfile, SandboxProfile: g.SandboxProfile,
 		EnvironmentKeys: keys, MaxMembers: g.MaxMembers, NotifyEnabled: g.NotifyEnabled,
 		RemoteControlPolicy: remoteControlPolicyToWire(g.RemoteControl),
+		ChatStartChannel:    groupChatStartShown(r, g),
 		OwnerScopes:         ownerScopesWireOmitEmpty(g.OwnerScopesJSON),
 		DefaultSpawnGroup:   g.DefaultSpawnGroup,
 		TaskboardLocked:     lock.Locked, TaskboardWriters: slices.Clone(lock.Writers),

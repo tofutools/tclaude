@@ -213,7 +213,7 @@ read model:
 (`add`, `remove`, `move`, `update-member`, `rename`, `rm`), groups carry a family
 of settings verbs — `set-context`, `set-default-dir`,
 `set-default-profile`, `set-environment`, `set-descr`, `set-max-members`,
-`set-notifications`, `set-owner-scopes`, `set-remote-control` — plus
+`set-notifications`, `set-owner-scopes`, `set-remote-control`, `set-task-channel` — plus
 `archive`/`unarchive`, `clone`, bulk `stop`/`resume`/`retire`, `rebrief`,
 `export`/`import` (human-only by default; `groups.export` and `groups.import`), persistent `attachment` reference links,
 and `nest` (dashboard tree cosmetics only — nesting inherits nothing).
