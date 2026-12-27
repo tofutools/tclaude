@@ -175,10 +175,9 @@ churning production code on designs that may be rejected.
 The same loop works agent-to-agent. A lead can ask the implementing agent for
 a mock before green-lighting implementation, or send the implementor a
 rendered mock of what is wanted; either side re-renders and replies with an
-updated image, passing an absolute path the peer can read in the message body
-(`tclaude agent send` to a local peer carries text only; attachments exist on
-notify-human and for remote `member@peer` recipients), iterating on the design together before any production code is
-written. Bring the human in with notify-human whenever a decision is taste 
+updated image, attached to the message (`tclaude agent send <peer> --attach
+out.png "…"`), iterating on the design together before any production code is
+written. Bring the human in with notify-human whenever a decision is taste
 rather than mechanics.
 
 ## Git, commits, and PRs
