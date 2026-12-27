@@ -34,7 +34,9 @@ const (
 // chatWaitingThereJSON is a post on another machine that is for the operator.
 type chatWaitingThereJSON struct {
 	// Why is "asked", "named" or "thread", an answer in a thread that they wrote in.
-	Why     string `json:"why"`
+	Why string `json:"why"`
+	// Confirm: it proposes the thread as done, and the operator confirms.
+	Confirm bool   `json:"confirm,omitempty"`
 	Machine string `json:"machine"`
 	Group   string `json:"group,omitempty"`
 	// ChannelID, Thread and Post are with the machine. Channel is the address, for showing.
@@ -106,7 +108,7 @@ func (n *chatThereNotice) link() string {
 }
 
 func (n *chatThereNotice) waiting() chatWaitingThereJSON {
-	out := chatWaitingThereJSON{Why: n.Why, Machine: n.ref, ChannelID: n.Channel + "@" + n.ref, Channel: n.address(), Thread: n.thread(), Post: n.Post + "@" + n.ref,
+	out := chatWaitingThereJSON{Why: n.Why, Confirm: n.Confirm, Machine: n.ref, ChannelID: n.Channel + "@" + n.ref, Channel: n.address(), Thread: n.thread(), Post: n.Post + "@" + n.ref,
 		Link: n.link(), CreatedAt: rfc3339(n.CreatedAt)}
 	switch {
 	case n.known():
@@ -356,10 +358,12 @@ func pushChatNoticesThere(due []db.ChatNoticeThere) {
 	for _, one := range mine() {
 		n := chatOperatorNotice(one)
 		what := " answered in your thread"
-		switch n.Why {
-		case db.ChatWakeAsked:
+		switch {
+		case n.Confirm:
+			what = " thinks a thread is done: you confirm"
+		case n.Why == db.ChatWakeAsked:
 			what = " asks you"
-		case db.ChatWakeNamed:
+		case n.Why == db.ChatWakeNamed:
 			what = " named you"
 		}
 		// By machine: which channel it is, and how many there are, is only what that one says.

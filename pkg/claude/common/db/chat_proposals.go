@@ -92,3 +92,67 @@ func ChatThreadAuthors(root string) ([]string, error) {
 	return queryRows(d, func(s rowScanner) (id string, err error) { return id, s.Scan(&id) },
 		`SELECT author FROM chat_posts WHERE (id = ?1 OR root_id = ?1) AND source = '' GROUP BY author ORDER BY MAX(seq) DESC`, root)
 }
+
+// ChatProposedThere is a thread that somebody on another machine is to confirm as done.
+type ChatProposedThere struct {
+	Thread, Channel, Post string
+	// By proposed it, and To is a ChatElsewhere.
+	By, To string
+	// Refused: they were not told of it and will not be.
+	Refused bool
+}
+
+// ListChatProposedThere lists the open proposals to people on other machines. One of which their
+// machine could not be told before the given time counts as refused.
+func ListChatProposedThere(before time.Time) ([]ChatProposedThere, error) {
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	return queryRows(d, func(s rowScanner) (p ChatProposedThere, err error) {
+		return p, s.Scan(&p.Thread, &p.Channel, &p.Post, &p.By, &p.To, &p.Refused)
+	}, `SELECT t.root_id, t.channel_id, t.proposed_post, t.proposed_by, t.proposed_to,
+			COALESCE(CASE WHEN n.envelope_id = '' THEN n.state = 'over' OR n.created_at < ?2 ELSE b.state IN ('`+FedOutboxRefused+`', '`+FedOutboxExpired+`') END, 0)
+		FROM chat_threads t
+		LEFT JOIN chat_notices n ON n.post_id = t.proposed_post AND n.participant = t.proposed_to
+		LEFT JOIN federation_outbox b ON b.envelope_id = n.envelope_id
+		JOIN chat_channels c ON c.id = t.channel_id AND c.archived_at IS NULL
+		WHERE t.state = 'open' AND t.proposed_to <> '' AND t.proposed_to >= ?1 AND substr(t.proposed_to, 1, length(?1)) = ?1 ORDER BY t.proposed_at, t.root_id`, chatElsewherePrefix, dbTime(before))
+}
+
+// ChatToldThere reports whether there is a notice of the post for the participant.
+func ChatToldThere(post, participant string) (told bool, err error) {
+	d, err := Open()
+	if err != nil {
+		return false, err
+	}
+	err = d.QueryRow(`SELECT EXISTS (SELECT 1 FROM chat_notices WHERE post_id = ? AND participant = ?)`, post, participant).Scan(&told)
+	return told, err
+}
+
+// PassChatProposal has somebody else confirm what was proposed. It reports whether it did, and
+// changes nothing once the thread is not as p says any more.
+func PassChatProposal(p ChatProposedThere, to string) (changed bool, err error) {
+	err = withChatTx(func(tx *sql.Tx, now time.Time) error {
+		post, c, err := chatPostToChangeTx(tx, p.Post)
+		if err != nil {
+			return err
+		}
+		if err := chatMayName(c, to); err != nil {
+			return err
+		}
+		changed, err = chatRowsChanged(tx, `UPDATE chat_threads SET proposed_to = ?, version = ? WHERE root_id = ? AND state = 'open' AND proposed_post = ? AND proposed_to = ?`,
+			to, c.Version+1, p.Thread, p.Post, p.To)
+		if err != nil || !changed {
+			return err
+		}
+		if _, err := chatChangedTx(tx, c); err != nil {
+			return err
+		}
+		if _, elsewhere := ParseChatElsewhere(to); elsewhere {
+			return addChatNoticesTx(tx, post, c.GroupID, []ChatNotice{{Participant: to, Why: ChatWakeAsked, Confirm: true}}, now)
+		}
+		return nil
+	})
+	return changed, err
+}

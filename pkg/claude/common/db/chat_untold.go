@@ -42,7 +42,7 @@ func ListChatAskedThere(before time.Time) ([]ChatAskedThere, error) {
 	}, `SELECT t.root_id, t.channel_id, n.post_id, a.author, t.waits_for, t.waits_untold,
 			CASE WHEN n.envelope_id = '' THEN n.created_at < ?2 ELSE COALESCE(b.state IN ('`+FedOutboxRefused+`', '`+FedOutboxExpired+`'), 0) END, n.envelope_id
 		FROM chat_threads t
-		CROSS JOIN chat_notices n ON n.id = (SELECT MAX(l.id) FROM chat_notices l WHERE l.root_id = t.root_id AND l.participant = t.waits_for AND l.why = 'asked')
+		CROSS JOIN chat_notices n ON n.id = (SELECT MAX(l.id) FROM chat_notices l WHERE l.root_id = t.root_id AND l.participant = t.waits_for AND l.why = 'asked' AND l.confirm = 0)
 		CROSS JOIN chat_posts a ON a.id = n.post_id
 		LEFT JOIN federation_outbox b ON b.envelope_id = n.envelope_id
 		WHERE t.state = 'open' AND t.waits_for <> '' AND t.waits_for >= ?1 AND substr(t.waits_for, 1, length(?1)) = ?1 AND NOT `+chatNoticeSettled+`

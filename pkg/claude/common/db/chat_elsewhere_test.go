@@ -83,7 +83,7 @@ func TestChatElsewhere_WhatTheStoreTakes(t *testing.T) {
 				return err
 			},
 			"to confirm": func() error {
-				_, _, err := AddChatPost(NewChatPost{ChannelID: open.ID, ReplyTo: root.ID, Author: ann, Body: "x", Propose: true, ProposeTo: who})
+				_, _, err := AddChatPost(NewChatPost{ChannelID: private.ID, ReplyTo: hidden.ID, Author: ann, Body: "x", Propose: true, ProposeTo: who})
 				return err
 			},
 			"waked": func() error {

@@ -48,6 +48,7 @@ var peerChatRoutes = map[string]func(http.ResponseWriter, *http.Request, chatCal
 	"POST /v1/groups/{name}/chat/posts":   handlePeerChatPost,
 
 	"POST /v1/groups/{name}/chat/reactions": handlePeerChatReaction,
+	"POST /v1/groups/{name}/chat/threads":   handlePeerChatThreadState,
 }
 
 func addPeerChatRules(rules map[string]peerViewRule) {
@@ -164,7 +165,7 @@ func handlePeerChatHistory(w http.ResponseWriter, r *http.Request, by chatCaller
 		writeChatError(w, err)
 		return
 	}
-	chatPageAnswer(w, r, by, c, "", "posts", map[string]any{"can": []string{chatCanSearch, chatCanReact}})
+	chatPageAnswer(w, r, by, c, "", "posts", map[string]any{"can": []string{chatCanSearch, chatCanReact, chatCanDone}})
 }
 
 // chatPeerFilterParams are those of a filter that work over a link. What is new to somebody there
@@ -177,6 +178,9 @@ const chatCanSearch = "search"
 
 // chatCanReact says it of reactions, for a thread too.
 const chatCanReact = "react"
+
+// chatCanDone says it of marking threads as done, proposing that and confirming it.
+const chatCanDone = "done"
 
 // handlePeerChatSearch finds posts in the one channel of ?channel=, by its id or its name in the
 // group. Names of agents and channels are not searched.
@@ -339,15 +343,43 @@ func handlePeerChatReaction(w http.ResponseWriter, r *http.Request, by chatCalle
 		writeError(w, http.StatusBadRequest, "invalid_arg", "which post?")
 		return
 	}
-	_, c, err := resolveChatPost(r, by, body.Post)
-	if err == nil && c.GroupID != g.ID {
-		err = chatNoPost(body.Post)
-	}
-	if err != nil {
-		writeChatError(w, err)
+	if _, _, ok := chatPeerPost(w, r, by, g, body.Post); !ok {
 		return
 	}
 	setChatReaction(w, r, by, body.Post, body.Emoji, !body.Remove)
+}
+
+// chatPeerPost finds a post in the group, or answers that it is not there.
+func chatPeerPost(w http.ResponseWriter, r *http.Request, by chatCaller, g *db.AgentGroup, id string) (*db.ChatPost, *db.ChatChannel, bool) {
+	p, c, err := resolveChatPost(r, by, id)
+	if err == nil && c.GroupID != g.ID {
+		err = chatNoPost(proto.SafeName(id, false))
+	}
+	if err != nil {
+		writeChatError(w, err)
+	}
+	return p, c, err == nil
+}
+
+// handlePeerChatThreadState marks a thread done or open, proposes it as done or confirms that, as
+// PATCH /v1/chat/threads does here. The rest of that route is for this machine.
+func handlePeerChatThreadState(w http.ResponseWriter, r *http.Request, by chatCaller, g *db.AgentGroup) {
+	var body chatDoneBody
+	if !chatPeerQuery(w, r) || !readChatBody(w, r, &body) {
+		return
+	}
+	if body.Propose == (body.Done != nil) || !body.fits() {
+		writeError(w, http.StatusBadRequest, "invalid_arg", "send done, true or false, or propose")
+		return
+	}
+	p, c, ok := chatPeerPost(w, r, by, g, body.Thread)
+	if !ok {
+		return
+	}
+	auditChat(r, c)
+	if requireChatPost(w, r, by, c) {
+		setChatDone(w, r, by, p, c, body)
+	}
 }
 
 // chatPeerDays counts what each machine does in 24 hours, from the first on. It begins anew with the daemon.

@@ -22,6 +22,8 @@ type ChatNoticeThere struct {
 	Participant string
 	// Why is ChatWakeAsked, ChatWakeNamed or ChatWakeThread.
 	Why string
+	// Confirm: a question whether the thread is done.
+	Confirm bool
 	// Earlier is the oldest post of the thread that the agent was to be told of and was not, as a
 	// newer notice took the place of that one.
 	Earlier string
@@ -122,8 +124,8 @@ func AddChatNoticeThere(n ChatNoticeThere, conv, envelope string, expiresAt time
 		}
 		message, n.MessageID = id, id
 	}
-	if _, err := tx.Exec(`INSERT INTO chat_notices_there (message_id, peer, group_ref, channel, thread, post, participant, why, earlier, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		message, n.Peer, n.Group, n.Channel, n.Thread, n.Post, n.Participant, n.Why, n.Earlier, dbTime(n.CreatedAt)); err != nil {
+	if _, err := tx.Exec(`INSERT INTO chat_notices_there (message_id, peer, group_ref, channel, thread, post, participant, why, confirm, earlier, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		message, n.Peer, n.Group, n.Channel, n.Thread, n.Post, n.Participant, n.Why, n.Confirm, n.Earlier, dbTime(n.CreatedAt)); err != nil {
 		return 0, err
 	}
 	if n.Participant == ChatOperator {
@@ -191,10 +193,10 @@ func ChatNoticesForOperator() ([]ChatNoticeThere, error) {
 	}
 	return queryRows(d, func(s rowScanner) (n ChatNoticeThere, err error) {
 		var created dbTimestamp
-		err = s.Scan(&n.ID, &n.Peer, &n.Group, &n.Channel, &n.Thread, &n.Post, &n.Participant, &n.Why, &created)
+		err = s.Scan(&n.ID, &n.Peer, &n.Group, &n.Channel, &n.Thread, &n.Post, &n.Participant, &n.Why, &n.Confirm, &created)
 		n.CreatedAt = created.Time()
 		return n, err
-	}, `SELECT id, peer, group_ref, channel, thread, post, participant, why, created_at FROM chat_notices_there
+	}, `SELECT id, peer, group_ref, channel, thread, post, participant, why, confirm, created_at FROM chat_notices_there
 		WHERE participant = ? ORDER BY why = 'asked' DESC, id DESC`, ChatOperator)
 }
 
@@ -237,8 +239,8 @@ func ChatNoticeThereOf(messageID int64) (*ChatNoticeThere, error) {
 	}
 	n := &ChatNoticeThere{MessageID: messageID}
 	var created dbTimestamp
-	err = d.QueryRow(`SELECT id, peer, group_ref, channel, thread, post, participant, why, earlier, settled, created_at FROM chat_notices_there WHERE message_id = ?`, messageID).
-		Scan(&n.ID, &n.Peer, &n.Group, &n.Channel, &n.Thread, &n.Post, &n.Participant, &n.Why, &n.Earlier, &n.Settled, &created)
+	err = d.QueryRow(`SELECT id, peer, group_ref, channel, thread, post, participant, why, confirm, earlier, settled, created_at FROM chat_notices_there WHERE message_id = ?`, messageID).
+		Scan(&n.ID, &n.Peer, &n.Group, &n.Channel, &n.Thread, &n.Post, &n.Participant, &n.Why, &n.Confirm, &n.Earlier, &n.Settled, &created)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

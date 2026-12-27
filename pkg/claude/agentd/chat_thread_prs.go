@@ -412,7 +412,7 @@ func chatThreadForPRHint(r *http.Request, conv, url string) string {
 	if err != nil || c.ReadOnly() {
 		return ""
 	}
-	if via, err := chatThreadChangeRefused(r, by, c, p); err != nil || via != nil {
+	if via, err := chatThreadChangeRefused(r, by, c, p); err != nil || via != "" {
 		return ""
 	}
 	return fmt.Sprintf("You wrote in the thread %s%s lately. If it belongs there: "+presentPRCommand, root, chatThreadCalled(p), chatShellArg(url), root)

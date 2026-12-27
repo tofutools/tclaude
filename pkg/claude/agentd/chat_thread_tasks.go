@@ -151,6 +151,9 @@ func chatThreadState(by chatCaller, root string) (*chatThreadJSON, error) {
 	view.Tasks = tasks[root]
 	prs, err := chatThreadPRViews(by, []string{root}, tasks)
 	view.PRs = prs[root]
+	if !by.here() {
+		view.forElsewhere()
+	}
 	return &view, err
 }
 

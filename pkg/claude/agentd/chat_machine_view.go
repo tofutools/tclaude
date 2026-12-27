@@ -84,7 +84,7 @@ func (v *chatMachineView) page(in chatPageFromThere, route string) (map[string]a
 		out["next_changed_after"] = in.NextChangedAfter
 	}
 	can := []string{}
-	for _, one := range []string{chatCanSearch, chatCanReact} {
+	for _, one := range []string{chatCanSearch, chatCanReact, chatCanDone} {
 		if slices.Contains(in.Can, one) {
 			can = append(can, one)
 		}
