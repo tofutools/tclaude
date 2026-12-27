@@ -728,7 +728,7 @@ func agentPeerViewRefusal(instanceID, pattern string, r *http.Request, principal
 	}
 	if _, chat := peerChatRoutes[pattern]; chat {
 		// Its node asks for the link, and not for a grant (chatLinkToMachine).
-		if name := r.PathValue("name"); !slices.Contains(principal.Groups, name) {
+		if name := r.PathValue("name"); chatMachinesOn() && !slices.Contains(principal.Groups, name) {
 			return http.StatusForbidden, "agent_footprint", fmt.Sprintf("this touches group:%s, which your node did not check a link of the agent's for", name)
 		}
 		return 0, "", ""

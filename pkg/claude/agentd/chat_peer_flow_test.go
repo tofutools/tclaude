@@ -60,6 +60,17 @@ func (h *peerChatFlow) post(c *db.ChatChannel, thread, body string) *db.ChatPost
 	return p
 }
 
+// member is an agent of the group with this name; it returns its id.
+func (h *peerChatFlow) member(name string) string {
+	h.t.Helper()
+	conv := "chat-peer-" + name
+	h.fh.f.HaveConvWithTitle(conv, name)
+	h.fh.f.HaveMember("web", conv)
+	id, err := db.AgentIDForConv(conv)
+	require.NoError(h.t, err)
+	return id
+}
+
 // peerChatPaths has a path for each route that reads, all of which answer.
 func (h *peerChatFlow) paths(p *db.ChatPost) map[string]string {
 	return map[string]string{
@@ -113,9 +124,13 @@ func TestChatPeer_TheLinkOpensTheRoutes(t *testing.T) {
 // A linked machine reads the group's open channels by these routes, and nothing else of the chat.
 func TestChatPeer_WhatIsRead(t *testing.T) {
 	h := newPeerChatFlow(t)
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:1"))
 	hush, err := db.CreateChatChannel(db.NewChatChannel{GroupID: h.group.ID, Name: "hush", Private: true, CreatedBy: db.ChatOperator})
 	require.NoError(t, err)
 	other, err := db.ChatMainChannel(h.fh.f.HaveGroup("other").ID)
+	require.NoError(t, err)
+	h.member("dora")
+	_, err = db.CreateChatChannel(db.NewChatChannel{GroupID: h.group.ID, Name: "hers", CreatedBy: h.member("carl")})
 	require.NoError(t, err)
 	first := h.post(h.plans, "", "the plan")
 	h.post(h.plans, first.ID, "an answer")
@@ -136,7 +151,7 @@ func TestChatPeer_WhatIsRead(t *testing.T) {
 				assert.NotContains(t, c, key, who)
 			}
 		}
-		assert.ElementsMatch(t, []any{h.main.Name, "plans"}, names, who)
+		assert.ElementsMatch(t, []any{h.main.Name, "plans", "hers"}, names, who)
 
 		for _, ref := range []string{"plans", h.plans.ID} {
 			rec = h.get(as, "/v1/groups/web/chat/history?channel="+ref)
@@ -185,9 +200,9 @@ func TestChatPeer_AMachineReadsSoMuch(t *testing.T) {
 // the agents here that they name.
 func TestChatPeer_WhatIsPosted(t *testing.T) {
 	h := newPeerChatFlow(t)
-	const carl = "chat-peer-carl-0001"
-	h.fh.f.HaveConvWithTitle(carl, "carl")
-	h.fh.f.HaveMember("web", carl)
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:1"))
+	h.member("carl")
+	const carl = "chat-peer-carl"
 	bob := h.fh.peer.id.ID()
 	first := h.post(h.plans, "", "the plan")
 
@@ -289,4 +304,163 @@ func TestChatPeer_AMachinePostsSoMuch(t *testing.T) {
 	posts, _, err = db.ChatPostedFrom(bob, time.Now().Add(time.Hour))
 	require.NoError(t, err)
 	assert.Zero(t, posts)
+}
+
+// All reasons for which a group is not open have one answer, and nothing is stored for the asking.
+func TestChatPeer_NothingIsThere(t *testing.T) {
+	h := newPeerChatFlow(t)
+	h.fh.f.HaveGroup("not-linked")
+	before, err := db.ChatVersions()
+	require.NoError(t, err)
+	bob := h.fh.peer.id.ID()
+	answers := map[string]bool{}
+	ask := func(group string) {
+		for _, as := range []http.Handler{agentd.PeerViewHandler(bob), agentd.PeerAgentViewHandlerForTest(bob, "agt_ann", "ann", group)} {
+			rec := h.get(as, "/v1/groups/"+group+"/chat/channels")
+			assert.Equal(t, http.StatusNotFound, rec.Code, group)
+			answers[rec.Body.String()] = true
+		}
+	}
+	ask("no-such-group")
+	ask("not-linked")
+	d, err := db.Open()
+	require.NoError(t, err)
+	_, err = d.Exec(`UPDATE federation_group_links SET channels_off = 1 WHERE id = ?`, h.in.ID)
+	require.NoError(t, err)
+	ask("web")
+	assert.Len(t, answers, 1, "%v", answers)
+	after, err := db.ChatVersions()
+	require.NoError(t, err)
+	assert.Equal(t, before, after)
+}
+
+// A key is its sender's, machine included.
+func TestChatPeer_AKeyIsItsSenders(t *testing.T) {
+	h := newPeerChatFlow(t)
+	h.member("carl")
+	seen := map[string]bool{}
+	body := map[string]any{"channel": "plans", "body": "the same", "key": "k"}
+	for _, as := range []http.Handler{h.operator, h.agent, agentd.PeerAgentViewHandlerForTest(h.fh.peer.id.ID(), "agt_eve", "eve", "web")} {
+		rec := h.send(as, body)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var sent struct {
+			ID      string `json:"id"`
+			Created bool   `json:"created"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &sent))
+		assert.True(t, sent.Created)
+		seen[sent.ID] = true
+	}
+	for _, by := range []string{db.ChatOperator, db.ChatElsewhere{Machine: "inst_another", Agent: "agt_ann"}.String()} {
+		used, err := db.ChatKeyUsed(h.plans.ID, by, "k")
+		require.NoError(t, err)
+		assert.False(t, used, by)
+	}
+	assert.Len(t, seen, 3)
+}
+
+// Where the operator here meets a question from another machine, it says from which.
+func TestChatPeer_AQuestionToTheOperator(t *testing.T) {
+	h := newPeerChatFlow(t)
+	p := newPushFixtureOn(t, h.fh.f)
+	p.svc.subscribe(t, p.dashboard, "phone")
+	rec := h.send(h.agent, map[string]any{"channel": "plans", "body": "which one?", "ask": "operator"})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.NotContains(t, rec.Body.String(), "status", "nor is told whether they are there")
+	waiting := fedHuman(t, h.fh.f, http.MethodGet, "/v1/chat/waiting?on=me", nil).Body.String()
+	assert.Contains(t, waiting, `"author_name":"ann@`)
+	assert.NotContains(t, waiting, `"author_name":"ann"`)
+	p.advance(2 * time.Minute)
+	agentd.DrainPushForTest()
+	got := p.svc.pushes()
+	require.Len(t, got, 1)
+	assert.Regexp(t, `^tclaude: ann@\S+ asks you$`, got[0].Payload.Title)
+}
+
+// What a post says of things that the other machine cannot see is not filled in for it.
+func TestChatPeer_WhatAPostSaysOfThingsHere(t *testing.T) {
+	h := newPeerChatFlow(t)
+	hush, err := db.CreateChatChannel(db.NewChatChannel{GroupID: h.group.ID, Name: "hush-name", Private: true, CreatedBy: db.ChatOperator})
+	require.NoError(t, err)
+	quoted := h.post(hush, "", "quoted words")
+	root, _, err := db.AddChatPost(db.NewChatPost{ChannelID: h.plans.ID, Author: db.ChatOperator, AuthorName: db.ChatOperator, Body: "see #x, #y and " + quoted.ID,
+		Links: []db.ChatLink{{Text: "x", Channel: hush.ID}, {Text: "y", Channel: h.main.ID}}, HasFiles: true,
+		Files: []db.ChatFile{{Filename: "plan.txt", ContentType: "text/plain", SizeBytes: 3, StoragePath: "/somewhere/secret-path"}}})
+	require.NoError(t, err)
+	task, err := db.CreateGroupTask(db.NewGroupTask{GroupID: h.group.ID, Title: "task title", Actor: "human"})
+	require.NoError(t, err)
+	_, err = db.SetChatThreadTask(root.ID, task.ID, db.ChatOperator, true)
+	require.NoError(t, err)
+	path := "/v1/groups/web/chat/thread?post=" + root.ID
+	for who, as := range map[string]http.Handler{"operator": h.operator, "agent": h.agent} {
+		page := h.get(as, path).Body.String()
+		assert.Contains(t, page, h.main.ID, who)
+		assert.Contains(t, page, "plan.txt", who)
+		for _, hidden := range []string{"hush-name", hush.ID, "quoted words", "task title", "secret-path", "/v1/chat/posts/"} {
+			assert.NotContains(t, page, hidden, who)
+		}
+	}
+	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: h.fh.peer.id.ID(), Slug: agentd.PermTaskboardRead, Scope: db.FederationGroupScope(h.group.ID)}))
+	assert.Contains(t, h.get(h.operator, path).Body.String(), "task title", "the machine reads the board")
+	assert.NotContains(t, h.get(h.agent, path).Body.String(), "task title", "its agents ask at the board")
+
+	// A failed start says that, and not why.
+	failed, _, err := db.AddChatPost(db.NewChatPost{ChannelID: h.plans.ID, ReplyTo: root.ID, Author: db.ChatOperator, AuthorName: "tclaude", Source: db.ChatSourceStart,
+		Body: "zed couldn't be started: no such folder /somewhere"})
+	require.NoError(t, err)
+	page := h.get(h.agent, path).Body.String()
+	assert.Contains(t, page, failed.ID)
+	assert.Contains(t, page, "zed couldn't be started")
+	assert.NotContains(t, page, "no such folder")
+
+	// "#" in a post from there means a channel of the group, and only one that is open to them.
+	rec := h.send(h.agent, map[string]any{"channel": "plans", "body": "see #main and #hush-name"})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), h.main.ID)
+	assert.NotContains(t, rec.Body.String(), hush.ID)
+}
+
+// The limits on whom a machine wakes, how much text it sends, and how large one post is.
+func TestChatPeer_TheOtherLimits(t *testing.T) {
+	h := newPeerChatFlow(t)
+	h.member("carl")
+	bob := h.fh.peer.id.ID()
+	assert.Greater(t, agentd.PeerViewBodyLimitForTest("/v1/groups/web/chat/posts"), 6*(64<<10))
+	assert.Equal(t, 32<<10, agentd.PeerViewBodyLimitForTest("/v1/groups/web/chat/history"))
+	require.Equal(t, http.StatusOK, h.send(h.agent, map[string]any{"channel": "plans", "body": strings.Repeat("a", 64<<10)}).Code)
+
+	require.True(t, agentd.SpendInboundMailForTest(bob, 30))
+	rec := h.send(h.agent, map[string]any{"channel": "plans", "body": "hello @carl"})
+	assert.Equal(t, http.StatusTooManyRequests, rec.Code, rec.Body.String())
+	assert.Equal(t, http.StatusOK, h.send(h.agent, map[string]any{"channel": "plans", "body": "hello all"}).Code, "it wakes nobody")
+
+	author := db.ChatElsewhere{Machine: bob}.String()
+	for range 255 {
+		_, _, err := db.AddChatPost(db.NewChatPost{ChannelID: h.main.ID, Author: author, Body: strings.Repeat("a", 64<<10)})
+		require.NoError(t, err)
+	}
+	rec = h.send(h.agent, map[string]any{"channel": "plans", "body": "one more"})
+	assert.Equal(t, http.StatusTooManyRequests, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "16 MiB")
+}
+
+// In somebody else's thread, a linked machine asks only who is in the channel.
+func TestChatPeer_WhomItAsks(t *testing.T) {
+	h := newPeerChatFlow(t)
+	h.member("carl")
+	f := h.fh.f
+	f.HaveGroup("ops")
+	const dora = "chat-peer-dora"
+	f.HaveConvWithTitle(dora, "dora")
+	f.HaveMember("ops", dora)
+	rec := fedHuman(t, f, http.MethodPost, "/v1/groups/ops/links", map[string]any{"to": "web", "mode": db.LinkModeMembersToMembers, "channels": true})
+	require.Less(t, rec.Code, 300, rec.Body.String())
+	id, err := db.AgentIDForConv(dora)
+	require.NoError(t, err)
+	root := h.post(h.plans, "", "who takes it?")
+	_, _, err = db.AddChatPost(db.NewChatPost{ChannelID: h.plans.ID, ReplyTo: root.ID, Author: id, AuthorName: "dora", Body: "me?"})
+	require.NoError(t, err)
+	rec = h.send(h.agent, map[string]any{"thread": root.ID, "body": "yes?", "ask": "dora"})
+	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	assert.Equal(t, http.StatusOK, h.send(h.agent, map[string]any{"thread": root.ID, "body": "yes?", "ask": "carl"}).Code)
 }

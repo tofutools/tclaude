@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
@@ -272,6 +273,11 @@ func chatShownAuthor(p *db.ChatPost) string {
 // chatForElsewhere leaves out what is of use on this machine only: where a file is served, and why
 // an agent did not start.
 func chatForElsewhere(view *chatPostJSON) {
+	if view.Source == db.ChatSourceStart && view.DeletedAt == "" {
+		// The entry of a failed start begins with the agent's name.
+		name, _, _ := strings.Cut(view.Body, chatStartFailedWords)
+		view.Body = name + chatStartFailedWords
+	}
 	for _, f := range view.Files {
 		f.URL = ""
 	}

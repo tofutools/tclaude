@@ -300,7 +300,8 @@ func chatTaskViews(r *http.Request, by chatCaller, tasks []*db.GroupTask) (map[s
 }
 
 func chatReadsBoard(r *http.Request, by chatCaller, g *db.AgentGroup) bool {
-	if from, ok := db.ParseChatElsewhere(by.ID); ok && !by.here() {
+	if from, ok := db.ParseChatElsewhere(by.ID); ok && by.kind == chatOperatorElsewhere {
+		// Not for its agents: whether one may read a board, their machine asks at the board's routes.
 		return peerTaskboardReads(from.Machine, g.ID)
 	}
 	return by.operator() || by.agent() && agentReadsTaskboard(r, by.Conv, g)

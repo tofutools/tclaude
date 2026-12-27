@@ -70,18 +70,9 @@ func servePeerChat(w http.ResponseWriter, r *http.Request, v *peerView, handler 
 		chatPeerLimited(w, fmt.Sprintf("has tried to post here %d times in the last minute", chatPeerPostsPerMinute), time.Minute)
 		return
 	}
-	g, err := db.GetAgentGroupByName(r.PathValue("name"))
-	if err != nil {
-		writeChatError(w, err)
-		return
-	}
-	if g == nil || g.IsArchived() {
-		nothing()
-		return
-	}
 	// The authority holds no gate: what asks for a right on the way is refused.
-	r = r.WithContext(context.WithValue(context.WithValue(r.Context(), remoteAuthedCtxKey{}, true), peerGrantKey{}, &peerGrantAuthority{
-		peer: machine, group: g, author: peerFollowUpAuthor(v, machine), principal: peerPrincipal(v, machine), operator: v.agent == nil}))
+	a := &peerGrantAuthority{peer: machine, author: peerFollowUpAuthor(v, machine), principal: peerPrincipal(v, machine), operator: v.agent == nil}
+	r = r.WithContext(context.WithValue(context.WithValue(r.Context(), remoteAuthedCtxKey{}, true), peerGrantKey{}, a))
 	by, err := chatCallerOf(r)
 	if err != nil {
 		writeChatError(w, err)
@@ -90,18 +81,16 @@ func servePeerChat(w http.ResponseWriter, r *http.Request, v *peerView, handler 
 	if v.agent != nil {
 		by.Name = v.agent.Name
 	}
-	main, err := db.ChatMainChannel(g.ID)
+	g, err := chatGroupForMachine(by, r.PathValue("name"))
 	if err != nil {
 		writeChatError(w, err)
 		return
 	}
-	if ok, err := chatReads(r, by, main); err != nil {
-		writeChatError(w, err)
-		return
-	} else if !ok {
+	if g == nil {
 		nothing()
 		return
 	}
+	a.group = g
 	v.groupName = g.Name
 	handler(w, r, by, g)
 }

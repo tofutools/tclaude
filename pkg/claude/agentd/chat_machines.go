@@ -30,7 +30,13 @@ func chatLinkFromMachine(by chatCaller, c *db.ChatChannel) (*db.FederationGroupL
 	if c.ID == "" || c.Private || c.Kind == db.ChatDirect || c.GroupID == 0 || c.GroupArchived || c.GroupDeleted() {
 		return nil, nil
 	}
-	if peer, err := db.GetFederationPeer(from.Machine); err != nil || peer == nil || !fedPeerGroupVisible(from.Machine, c.GroupID) {
+	return chatLinkIntoGroup(from, c.GroupID)
+}
+
+// chatLinkIntoGroup is the link that opens the channels of an active group here to somebody of
+// another machine.
+func chatLinkIntoGroup(from db.ChatElsewhere, groupID int64) (*db.FederationGroupLink, error) {
+	if peer, err := db.GetFederationPeer(from.Machine); err != nil || peer == nil || !fedPeerGroupVisible(from.Machine, groupID) {
 		return nil, err
 	}
 	if from.Agent != "" {
@@ -38,14 +44,50 @@ func chatLinkFromMachine(by chatCaller, c *db.ChatChannel) (*db.FederationGroupL
 			return nil, err
 		}
 	}
-	links, err := db.ListFederationGroupLinks(c.GroupID)
+	links, err := db.ListFederationGroupLinks(groupID)
 	if err != nil {
 		return nil, err
 	}
 	for i, l := range links {
-		if l.Peer == from.Machine && l.Direction == "in" && l.LocalState == "active" && l.RemoteState == "active" && !l.MessagingOff && !l.ChannelsOff {
+		if chatLinkOpens(l, from.Machine) {
 			return &links[i], nil
 		}
+	}
+	return nil, nil
+}
+
+// chatLinkOpens: the link's half here opens channels to the machine.
+func chatLinkOpens(l db.FederationGroupLink, machine string) bool {
+	return l.Peer == machine && l.Direction == "in" && l.LocalState == "active" && l.RemoteState == "active" && !l.MessagingOff && !l.ChannelsOff
+}
+
+// chatGroupForMachine finds a group by its name among those whose channels are open to somebody
+// of another machine, nil for none. It starts from the links, so that a group that is not there
+// and one that is only not open take the same way, and nothing is stored for either.
+func chatGroupForMachine(by chatCaller, name string) (*db.AgentGroup, error) {
+	from, ok := db.ParseChatElsewhere(by.ID)
+	if !ok || by.here() || !chatMachinesOn() {
+		return nil, nil
+	}
+	links, err := db.ListFederationGroupLinks(0)
+	if err != nil {
+		return nil, err
+	}
+	for _, l := range links {
+		if !chatLinkOpens(l, from.Machine) {
+			continue
+		}
+		g, err := db.GetAgentGroupByID(l.LocalGroupID)
+		if err != nil {
+			return nil, err
+		}
+		if g == nil || g.Name != name || g.IsArchived() {
+			continue
+		}
+		if link, err := chatLinkIntoGroup(from, g.ID); err != nil || link == nil {
+			return nil, err
+		}
+		return g, nil
 	}
 	return nil, nil
 }

@@ -24,7 +24,14 @@ func chatLinksIn(r *http.Request, by chatCaller, body string, in *db.ChatChannel
 	if !chatLinkPattern.MatchString(body) || !chatLinkPattern.MatchString(agent.ChatWithoutCode(body)) {
 		return nil, nil
 	}
-	channels, err := chatSearchChannels(r, by)
+	var channels []*db.ChatChannel
+	var err error
+	if by.here() {
+		channels, err = chatSearchChannels(r, by)
+	} else if channels, err = db.ListChatGroupChannels(in.GroupID, true); err == nil {
+		// Of the group that the link leads to.
+		channels, err = chatReadable(r, by, channels)
+	}
 	if err != nil {
 		return nil, err
 	}

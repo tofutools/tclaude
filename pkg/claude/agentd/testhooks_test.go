@@ -711,6 +711,14 @@ func PeerAgentViewHandlerForTest(instanceID, agentID, name string, groups ...str
 	return peerViewHandlerFor(instanceID, &proto.PeerViewAgent{ID: agentID, Name: name, Groups: groups})
 }
 
+// SpendInboundMailForTest uses up n of what a linked machine can send agents here in a minute.
+func SpendInboundMailForTest(instanceID string, n int) bool {
+	return currentFederation().allowInboundN(instanceID, n)
+}
+
+// PeerViewBodyLimitForTest is how large a request of a linked machine to path may be.
+func PeerViewBodyLimitForTest(path string) int { return peerViewBodyLimit(path) }
+
 // ResetChatPeerLimitsForTest forgets what linked machines asked for.
 func ResetChatPeerLimitsForTest() {
 	for _, l := range []*chatPeerLimiter{chatPeerReads, chatPeerPosts} {
