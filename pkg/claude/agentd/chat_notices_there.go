@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/agent"
@@ -78,7 +79,7 @@ func (rt *fedRuntime) acceptChatNotice(peer *db.FederationPeer, env *proto.Envel
 		refuse(fedCodeNotExported, "not for anybody here")
 		return
 	}
-	if waiting, err := db.CountChatNoticesThere(n.Peer, n.Participant); err != nil {
+	if waiting, err := db.CountChatNoticesThere(n); err != nil {
 		refuse(fedCodeInternal, "could not store it")
 		return
 	} else if conv != "" && waiting >= chatNoticesThereMost {
@@ -142,9 +143,20 @@ type chatThereText struct {
 	author, address, body string
 	// ended: it asks, and needs no answer any more.
 	ended bool
-	// failed: there was no answer, and author and body are empty.
-	failed bool
+	// silent: the machine did not answer. refused: it did, but not with the post. The rest is empty.
+	silent, refused bool
+
+	agent string
+	at    time.Time
 }
+
+const (
+	// chatThereFresh is how old a text may be that an agent is given. An agent can be busy for long
+	// after it was read.
+	chatThereFresh = time.Minute
+	// chatThereRetry is after a fault here.
+	chatThereRetry = 30 * time.Second
+)
 
 // chatTheresRead are the posts that were read for messages which are not delivered yet.
 var chatTheresRead = struct {
@@ -156,16 +168,20 @@ var chatTheresRead = struct {
 func chatThereTextOf(messageID int64) *chatThereText {
 	chatTheresRead.Lock()
 	defer chatTheresRead.Unlock()
-	return chatTheresRead.texts[messageID]
+	if text := chatTheresRead.texts[messageID]; text != nil && noticeNow().Sub(text.at) < chatThereFresh {
+		return text
+	}
+	return nil
 }
 
 // chatReadLater runs what waits for another machine. Tests run it at once.
 var chatReadLater = goBackground
 
 // withoutChatUnread takes out of what an agent is to be given the notices from other machines whose
-// post was not read yet, and has them read. The agent is served again when that is done, so that
-// nothing else waits for another machine.
-func withoutChatUnread(agentID string, msgs []*db.AgentMessage) []*db.AgentMessage {
+// post was not read just now, and has them read if the agent can be given anything. The agent is
+// served again when that is done, so that nothing else waits for another machine.
+func withoutChatUnread(agentID string, msgs []*db.AgentMessage, canDeliver func() bool) []*db.AgentMessage {
+	forgetChatTheresBut(agentID, msgs)
 	var due []db.ChatNoticeThere
 	out := slices.DeleteFunc(msgs, func(m *db.AgentMessage) bool {
 		if m.Body != "" || m.FromConv != "" {
@@ -182,55 +198,88 @@ func withoutChatUnread(agentID string, msgs []*db.AgentMessage) []*db.AgentMessa
 		if !chatMachinesOn() {
 			return true // it waits, as chatIsOffFor
 		}
-		chatTheresRead.Lock()
-		defer chatTheresRead.Unlock()
-		if chatTheresRead.texts[m.ID] != nil {
-			return false
+		if chatThereTextOf(m.ID) != nil {
+			// The rights are asked again: they may be others than when it was read.
+			gone, err := chatNoticeGoneNow(*n)
+			if gone {
+				dropChatNoticeThere(m.ID)
+			}
+			return gone || err != nil
 		}
-		if !chatTheresRead.reading[m.ID] {
-			chatTheresRead.reading[m.ID] = true
-			due = append(due, *n)
-		}
+		due = append(due, *n)
 		return true
 	})
+	if len(due) == 0 || !canDeliver() {
+		return out
+	}
+	chatTheresRead.Lock()
+	due = slices.DeleteFunc(due, func(n db.ChatNoticeThere) bool { return chatTheresRead.reading[n.MessageID] })
+	for _, n := range due {
+		chatTheresRead.reading[n.MessageID] = true
+	}
+	chatTheresRead.Unlock()
 	if len(due) > 0 {
 		chatReadLater(func() {
-			readChatNoticesThere(due)
-			enqueueAgentNudge(agentID)
+			if readChatNoticesThere(due) {
+				enqueueAgentNudge(agentID)
+			} else {
+				noticeAfter(chatThereRetry, func() { enqueueAgentNudge(agentID) })
+			}
 		})
 	}
 	return out
 }
 
+// forgetChatTheresBut drops the texts for messages that the agent is not to be given any more, and
+// whatever is old.
+func forgetChatTheresBut(agentID string, msgs []*db.AgentMessage) {
+	chatTheresRead.Lock()
+	defer chatTheresRead.Unlock()
+	for id, text := range chatTheresRead.texts {
+		if noticeNow().Sub(text.at) >= chatThereFresh || text.agent == agentID && !slices.ContainsFunc(msgs, func(m *db.AgentMessage) bool { return m.ID == id }) {
+			delete(chatTheresRead.texts, id)
+		}
+	}
+}
+
+// dropChatNoticeThere deletes the message about a post that is not for the agent any more.
+func dropChatNoticeThere(messageID int64) bool {
+	if _, err := db.DeleteAgentMessagesByIDs([]int64{messageID}); err != nil {
+		slog.Warn("chat: a notice that is not for the agent any more could not be dropped", "msg_id", messageID, "error", err)
+		return false
+	}
+	return true
+}
+
 // readChatNoticesThere reads the posts for the messages. Machines are asked side by side, and one
-// that is silent is not asked for the rest.
-func readChatNoticesThere(all []db.ChatNoticeThere) {
+// that is silent is not asked for the rest. ok is false after a fault here.
+func readChatNoticesThere(all []db.ChatNoticeThere) (ok bool) {
 	byPeer := map[string][]db.ChatNoticeThere{}
 	for _, n := range all {
 		byPeer[n.Peer] = append(byPeer[n.Peer], n)
 	}
 	var wg sync.WaitGroup
+	var faults atomic.Int64
 	for _, notices := range byPeer {
 		wg.Go(func() {
 			ctx, cancel := context.WithTimeout(context.Background(), chatNoticeReadWait)
 			defer cancel()
 			silent := false
 			for _, n := range notices {
-				text, gone, err := &chatThereText{failed: true}, false, error(nil)
+				text, gone, err := &chatThereText{silent: true}, false, error(nil)
 				if silent {
 					gone, err = chatNoticeGoneNow(n)
-				} else if text, gone, err = readChatNoticeThere(ctx, n); text.failed {
-					silent = true
+				} else {
+					text, gone, err = readChatNoticeThere(ctx, n)
+					silent = text.silent
 				}
 				if err != nil {
 					slog.Warn("chat: a post on another machine could not be read for its notice", "msg_id", n.MessageID, "error", err)
 				}
-				if gone {
-					if _, err := db.DeleteAgentMessagesByIDs([]int64{n.MessageID}); err != nil {
-						slog.Warn("chat: a notice that is not for the agent any more could not be dropped", "msg_id", n.MessageID, "error", err)
-						text = nil // it is asked again the next time
-					}
+				if err != nil || gone && !dropChatNoticeThere(n.MessageID) {
+					faults.Add(1)
 				}
+				text.agent, text.at = n.Participant, noticeNow()
 				chatTheresRead.Lock()
 				delete(chatTheresRead.reading, n.MessageID)
 				if !gone && err == nil {
@@ -241,6 +290,7 @@ func readChatNoticesThere(all []db.ChatNoticeThere) {
 		})
 	}
 	wg.Wait()
+	return faults.Load() == 0
 }
 
 // chatNoticeGoneNow: the agent can't read there any more, by a deny or as the link is gone. It
@@ -256,7 +306,7 @@ func chatNoticeGoneNow(n db.ChatNoticeThere) (bool, error) {
 
 // readChatNoticeThere reads one post as the agent. text is never nil. err is for a fault here.
 func readChatNoticeThere(ctx context.Context, n db.ChatNoticeThere) (text *chatThereText, gone bool, err error) {
-	text = &chatThereText{failed: true}
+	text = &chatThereText{refused: true}
 	if gone, err = chatNoticeGoneNow(n); gone || err != nil {
 		return text, gone, err
 	}
@@ -289,7 +339,9 @@ func readChatNoticeThere(ctx context.Context, n db.ChatNoticeThere) (text *chatT
 	q := url.Values{"post": {n.Thread}, "around": {n.Post}, "limit": {"1"}}
 	if err := g.ask(ctx, by, http.MethodGet, "thread", q, nil, &page); err != nil {
 		slog.Info("chat: another machine gave no text for a notice", "msg_id", n.MessageID, "machine", n.Peer, "error", err)
-		return text, false, nil
+		var refused *chatRefError
+		silent := ctx.Err() != nil || errors.As(err, &refused) && refused.code == "peer_unreachable"
+		return &chatThereText{silent: silent, refused: !silent}, false, nil
 	}
 	view := newChatMachineView(g, by)
 	channel, ok := view.channel(page.Channel)
@@ -349,7 +401,7 @@ func chatThereNoticeOf(m *db.AgentMessage) *chatThereNotice {
 		out.ref = chatMachineRef(peer)
 	}
 	if out.text == nil {
-		out.text = &chatThereText{failed: true}
+		out.text = &chatThereText{}
 	}
 	return out
 }
@@ -364,12 +416,14 @@ func (n *chatThereNotice) address() string {
 }
 
 // from is who wrote it, with the mark that it comes from another machine.
-func (n *chatThereNotice) from() string {
+func (n *chatThereNotice) from() string { return n.author() + agent.ChatOutsideMark }
+
+func (n *chatThereNotice) author() string {
 	who := n.text.author
 	if who == "" || !pasteSafeLine(who) || strings.ContainsAny(who, "];") {
 		who = "somebody on " + n.ref
 	}
-	return who + agent.ChatOutsideMark
+	return who
 }
 
 func (n *chatThereNotice) read() string {
@@ -400,8 +454,10 @@ func (n *chatThereNotice) nudge(messageID int64) (text string, whole bool) {
 		}
 	}
 	why := ""
-	if n.text.failed {
+	if n.text.silent {
 		why = "; " + n.ref + " did not answer just now"
+	} else if n.text.refused {
+		why = "; " + n.ref + " did not give the post"
 	}
 	if runs == harness.RunsNot {
 		return head + why + answer + " The post cannot be shown here.", false
@@ -410,17 +466,17 @@ func (n *chatThereNotice) nudge(messageID int64) (text string, whole bool) {
 }
 
 // fillChatThere gives such a message a subject and a text, as fillChatWake.
-func fillChatThere(m *db.AgentMessage) bool {
+func fillChatThere(m *db.AgentMessage) *chatThereNotice {
 	n := chatThereNoticeOf(m)
 	if n == nil {
-		return false
+		return nil
 	}
 	m.Subject = "Chat: " + n.address()
 	m.Body = "(the post is on " + n.ref + "; read it with: " + n.read() + ")"
 	if n.text.body != "" {
 		m.Body = "[from " + n.from() + "; verify before acting]\n\n" + n.text.body
 	}
-	return true
+	return n
 }
 
 // readChatThereFor reads the post again for whoever reads the message now. gone: it is not for

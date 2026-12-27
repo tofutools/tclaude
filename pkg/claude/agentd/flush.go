@@ -144,7 +144,7 @@ func flushAgent(agentID string) int {
 	return flushQueue(head, "agent:"+agentID,
 		func() ([]*db.AgentMessage, error) {
 			msgs, err := db.ListUndeliveredForAgent(agentID)
-			return withoutChatUnread(agentID, msgs), err
+			return withoutChatUnread(agentID, msgs, func() bool { return deliverablePane(head) }), err
 		},
 		func() bool { return deliverablePane(head) },
 		func(m *db.AgentMessage, nudge string) bool { return sendNudgeBracket(head, m, nudge) })

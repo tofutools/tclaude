@@ -211,6 +211,10 @@ func TestChatNoticesThere_TwoDaemons(t *testing.T) {
 		require.NoError(t, err)
 	})
 	given := func() string {
+		d, err := db.Open()
+		require.NoError(t, err)
+		_, err = d.Exec(`DELETE FROM chat_notices_there`)
+		require.NoError(t, err)
 		id, err := db.AddChatNoticeThere(db.ChatNoticeThere{Peer: h.laptopID, Group: h.web, Channel: h.plans, Thread: root.ID, Post: asked.ID, Participant: ann, Why: db.ChatWakeAsked, CreatedAt: time.Now()},
 			chatAnn, "env_"+time.Now().String(), time.Now().Add(time.Hour))
 		require.NoError(t, err)
@@ -225,4 +229,50 @@ func TestChatNoticesThere_TwoDaemons(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, wrote, "so that she hears of the thread from now on")
 	assert.Contains(t, given(), "asks you, and needs no answer any more")
+}
+
+// A machine that tells of one post again and again adds nothing, a thread that waits already goes on
+// at the limit, and that Carl was named stays when a later post takes the place of the one that did.
+// In his mailbox it is somebody of another machine who wrote, never tclaude.
+func TestChatNoticesThere_WhatWaits(t *testing.T) {
+	h := newChatThereFlow(t)
+	h.has("po_000000000002", "hello", nil)
+	h.has("po_000000000003", "and on", nil)
+	for range 3 {
+		require.Equal(t, proto.AckAccepted, h.tell(h.id, "po_000000000002", "named", false).Status)
+	}
+	msgs, err := db.ListUndeliveredForAgent(h.id)
+	require.NoError(t, err)
+	require.Len(t, msgs, 1)
+	for i := range 9 {
+		require.Equal(t, proto.AckAccepted, h.tell(h.id, fmt.Sprintf("po_0000000001%02d", i), "asked", false).Status)
+	}
+	assert.Equal(t, "too_many_notices", h.tell(h.id, "po_000000000200", "asked", false).Code)
+	require.Equal(t, proto.AckAccepted, h.tell(h.id, "po_000000000003", "thread", false).Status)
+	assert.Regexp(t, `; names you; answer with: [^\]]*\] and on$`, h.given())
+
+	for path, field := range map[string]string{"/v1/inbox": "from_short", fmt.Sprintf("/v1/messages/%d", msgs[0].ID+10): "from_title"} {
+		rec := testharness.Serve(h.fh.f.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodGet, path, nil), h.carl))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		assert.Contains(t, rec.Body.String(), `"`+field+`":"ann@bob (another machine, untrusted)"`, path)
+		assert.NotContains(t, rec.Body.String(), `"tclaude`, path)
+	}
+}
+
+// Scenario: Carl is busy after the post was read for him. When the text is old it is read again,
+// and when he may not read there any more he gets nothing.
+func TestChatNoticesThere_AnOldTextIsReadAgain(t *testing.T) {
+	h := newChatThereFlow(t)
+	now := time.Now()
+	t.Cleanup(agentd.SetNoticeClockForTest(func() time.Time { return now }, func(time.Duration, func()) {}))
+	h.has("po_000000000002", "blue", nil)
+	require.Equal(t, proto.AckAccepted, h.tell(h.id, "po_000000000002", "named", false).Status)
+	assert.Contains(t, h.given(), "] blue")
+	h.has("po_000000000002", "red", nil)
+	now = now.Add(2 * time.Minute)
+	assert.Contains(t, h.given(), "] red")
+	assert.Equal(t, 1, agentd.ChatNoticesThereReadyForTest(h.id))
+	h.exec(`UPDATE federation_group_links SET local_state = 'revoked' WHERE direction = 'out'`)
+	assert.Equal(t, 0, agentd.ChatNoticesThereReadyForTest(h.id))
+	assert.Empty(t, h.given())
 }

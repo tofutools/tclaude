@@ -30,6 +30,9 @@ type ChatNoticeThere struct {
 // the last time.
 const ChatThreadThereKept = 90 * 24 * time.Hour
 
+// chatNoticesThereOperator is how many of a machine's notices are kept for the operator, the newest.
+const chatNoticesThereOperator = 200
+
 // WroteInChatThere keeps that somebody here wrote in a thread there, and drops what is too old.
 func WroteInChatThere(peer, thread, participant string, now time.Time) error {
 	d, err := Open()
@@ -77,9 +80,29 @@ func AddChatNoticeThere(n ChatNoticeThere, conv, envelope string, expiresAt time
 	} else if new == 0 {
 		return 0, ErrFederationDuplicate
 	}
+	// A post is told once, whatever envelope it comes in.
+	var told bool
+	if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM chat_notices_there WHERE peer = ? AND post = ? AND participant = ?)`, n.Peer, n.Post, n.Participant).Scan(&told); err != nil {
+		return 0, err
+	}
+	if told {
+		if err := tx.Commit(); err != nil {
+			return 0, err
+		}
+		return 0, ErrFederationDuplicate
+	}
 	var message any
 	if n.Participant != ChatOperator {
 		if n.Why != ChatWakeAsked {
+			// What the one said that this replaces is still so.
+			var named bool
+			if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM chat_notices_there o JOIN agent_messages m ON m.id = o.message_id
+				WHERE o.peer = ? AND o.thread = ? AND o.participant = ? AND o.why = 'named' AND `+chatWakeWaiting+`)`, n.Peer, n.Thread, n.Participant).Scan(&named); err != nil {
+				return 0, err
+			}
+			if named {
+				n.Why = ChatWakeNamed
+			}
 			if _, err := tx.Exec(`DELETE FROM agent_messages WHERE id IN (SELECT m.id FROM chat_notices_there o JOIN agent_messages m ON m.id = o.message_id
 				WHERE o.peer = ? AND o.thread = ? AND o.participant = ? AND o.why <> 'asked' AND `+chatWakeWaiting+`)`, n.Peer, n.Thread, n.Participant); err != nil {
 				return 0, err
@@ -94,22 +117,29 @@ func AddChatNoticeThere(n ChatNoticeThere, conv, envelope string, expiresAt time
 		}
 		message, n.MessageID = id, id
 	}
-	if _, err := tx.Exec(`INSERT INTO chat_notices_there (message_id, peer, group_ref, channel, thread, post, participant, why, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT (peer, post, participant) DO UPDATE SET message_id = excluded.message_id, why = excluded.why, created_at = excluded.created_at`,
+	if _, err := tx.Exec(`INSERT INTO chat_notices_there (message_id, peer, group_ref, channel, thread, post, participant, why, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		message, n.Peer, n.Group, n.Channel, n.Thread, n.Post, n.Participant, n.Why, dbTime(n.CreatedAt)); err != nil {
 		return 0, err
+	}
+	if n.Participant == ChatOperator {
+		if _, err := tx.Exec(`DELETE FROM chat_notices_there WHERE peer = ?1 AND participant = ?2 AND id NOT IN (
+			SELECT id FROM chat_notices_there WHERE peer = ?1 AND participant = ?2 ORDER BY id DESC LIMIT ?3)`, n.Peer, n.Participant, chatNoticesThereOperator); err != nil {
+			return 0, err
+		}
 	}
 	return n.MessageID, tx.Commit()
 }
 
-// CountChatNoticesThere counts the machine's notices that the agent did not read yet.
-func CountChatNoticesThere(peer, participant string) (n int, err error) {
+// CountChatNoticesThere counts the machine's notices that wait for the agent, without those that
+// next would replace.
+func CountChatNoticesThere(next ChatNoticeThere) (n int, err error) {
 	d, err := Open()
 	if err != nil {
 		return 0, err
 	}
 	err = d.QueryRow(`SELECT count(*) FROM chat_notices_there o JOIN agent_messages m ON m.id = o.message_id
-		WHERE o.peer = ? AND o.participant = ? AND m.read_at IS NULL AND m.delivered_at IS NULL`, peer, participant).Scan(&n)
+		WHERE o.peer = ?1 AND o.participant = ?2 AND m.read_at IS NULL AND m.delivered_at IS NULL
+		AND NOT (?3 <> 'asked' AND o.why <> 'asked' AND o.thread = ?4 AND `+chatWakeWaiting+`)`, next.Peer, next.Participant, next.Why, next.Thread).Scan(&n)
 	return n, err
 }
 

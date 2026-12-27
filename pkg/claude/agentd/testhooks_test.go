@@ -742,7 +742,7 @@ func ChatNoticesThereReadyForTest(agentID string) int {
 	if err != nil {
 		panic(err)
 	}
-	return len(withoutChatUnread(agentID, msgs))
+	return len(withoutChatUnread(agentID, msgs, func() bool { return true }))
 }
 
 // ResetChatTheresForTest forgets the posts that were read on other machines.

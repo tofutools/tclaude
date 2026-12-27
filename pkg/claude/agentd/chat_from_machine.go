@@ -387,7 +387,11 @@ func chatPageThere(w http.ResponseWriter, r *http.Request, by chatCaller, there 
 			if out, err = newChatMachineView(g, by).page(page, route); err == nil {
 				if by.agent() {
 					var shown []string
-					for _, p := range slices.Concat(page.Posts, page.Replies) {
+					all := slices.Concat(page.Posts, page.Replies)
+					if page.First != nil {
+						all = append(all, *page.First)
+					}
+					for _, p := range all {
 						if p.LeftOut == 0 {
 							shown = append(shown, p.ID)
 						}

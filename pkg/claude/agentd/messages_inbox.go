@@ -564,9 +564,9 @@ func handleMessageByID(w http.ResponseWriter, r *http.Request) {
 			resp["reply_cmd"] = fmt.Sprintf("tclaude agent reply %d \"<your reply body>\"", m.ID)
 		}
 	}
-	if there {
+	if there != nil {
 		replyable = true
-		resp["remote"] = true
+		resp["remote"], resp["reply_to"] = true, there.thread()
 		resp["reply_cmd"] = fmt.Sprintf("tclaude agent reply %d \"<your reply body>\"", m.ID)
 	}
 	if operatorAuthored && chatAnswerable(m.ID) {
@@ -584,13 +584,15 @@ func handleMessageByID(w http.ResponseWriter, r *http.Request) {
 	resp["replyable"] = replyable
 	if operatorAuthored {
 		resp["from_title"] = "human operator"
+	} else if there != nil {
+		resp["from_title"] = there.from()
 	} else if m.FromConv == "" && remoteLabel == "" {
 		// Senderless mail the operator did not write is tclaude's own (a
 		// startup context, a task board notice). Without a title the CLI
 		// would render the empty sender as the operator.
 		resp["from_title"] = systemMailSender
 	}
-	if replyable && remoteLabel == "" && !operatorAuthored {
+	if replyable && remoteLabel == "" && !operatorAuthored && there == nil {
 		// Operator-authored mail has no mailbox return address and advertises
 		// replyable=false above. Senderless system mail is likewise not
 		// replyable. Agent-authored mail keeps the existing reply affordances.
@@ -715,7 +717,7 @@ func handleInbox(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]inboxItem, 0, len(msgs))
 	for _, m := range msgs {
-		fillChatThere(m)
+		there := fillChatThere(m)
 		fillChatWake(m)
 		if unreadOnly && !m.ReadAt.IsZero() {
 			continue
@@ -742,6 +744,8 @@ func handleInbox(w http.ResponseWriter, r *http.Request) {
 			item.FromShort = agent.ShortAgentID(m.FromAgent, m.FromConv)
 			if db.IsOperatorAgentMessage(m.ID) {
 				item.FromShort = "human"
+			} else if there != nil {
+				item.FromShort = there.from()
 			} else if m.FromConv == "" {
 				if label, _ := remoteSenderLabel(m.ID); label == "" {
 					item.FromShort = "tclaude" // tclaude's own mail
