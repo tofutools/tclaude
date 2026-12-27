@@ -370,7 +370,7 @@ function GroupLinkReader({ request, controller }) {
           ? html`<span class="mail-state-pending">waiting for ${peer}'s operator · ${controller.accessCountdown(request.deadline)}</span>`
           : handled
           ? html`<span class=${`access-outcome ${outcome.cls}`}>${outcome.txt}</span>`
-          : html`<span class="mail-state-pending">pending · auto-declines ${controller.accessCountdown(request.deadline)}</span>`}</${HeaderRow}>
+          : html`<span class="mail-state-pending">pending · ${controller.accessCountdown(request.deadline)}</span>`}</${HeaderRow}>
         <${HeaderRow} label="Created">${request.created_at ? new Date(request.created_at).toLocaleString() : ''}</${HeaderRow}>
       </div>
     </div>
