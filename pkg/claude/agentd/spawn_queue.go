@@ -524,10 +524,10 @@ func spawnQueueReplayRequest(e *db.SpawnQueueEntry, g *db.AgentGroup) (*http.Req
 			return nil, db.SpawnQueuePeerUnlinked
 		}
 		if !db.FederationPeerUnrestricted(e.RequesterPeer) {
-			return nil, "the requesting machine lost its unrestricted trust while the spawn waited"
+			return nil, db.SpawnQueuePeerRestricted
 		}
 		req = req.WithContext(context.WithValue(withImportForwarded(req.Context()), remoteAuthedCtxKey{}, true))
-		req = asDashboardSpawnPeer(withPeerNode(req, e.RequesterPeer))
+		req = asDashboardSpawnPeer(withPeerNode(req, e.RequesterPeer, true))
 	case db.SpawnRequesterDashboard:
 		req = asDashboardSpawnPeer(req)
 	case db.SpawnRequesterHuman:
@@ -561,11 +561,11 @@ func queuedSpawnsOfPeer(instanceID string) []*db.SpawnQueueEntry {
 	return slices.DeleteFunc(entries, func(e *db.SpawnQueueEntry) bool { return e.RequesterPeer != instanceID })
 }
 
-// tellSpawnsEndedByUnlink tells of those of the spawns that ended with their machine's link.
-func tellSpawnsEndedByUnlink(waited []*db.SpawnQueueEntry) {
+// tellSpawnsEndedWithTrust tells of those that ended with the trust in the machine.
+func tellSpawnsEndedWithTrust(waited []*db.SpawnQueueEntry) {
 	for _, e := range waited {
 		now, err := db.GetSpawnQueueEntry(e.ID)
-		if err == nil && now != nil && now.State == db.SpawnQueueFailed && now.Reason == db.SpawnQueuePeerUnlinked {
+		if err == nil && now != nil && now.State == db.SpawnQueueFailed && (now.Reason == db.SpawnQueuePeerUnlinked || now.Reason == db.SpawnQueuePeerRestricted) {
 			tellSpawnQueueOutcome(e, now.State, now.Reason, "")
 		}
 	}

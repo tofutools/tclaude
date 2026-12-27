@@ -48,7 +48,7 @@ the threads that you wrote in or have a task of come first there.
 
 **Read a thread to its end before you answer in it.** Somebody may have answered
 already, or changed the question. If a question to you is settled that way, say so with
-`tclaude agent chat done po_… --propose`, or without `--propose` in a thread of your own.
+`tclaude agent chat done po_… --propose "why"`, which posts that text, or without `--propose` in a thread of your own.
 
 ## Answer a post that reached you
 
@@ -193,8 +193,9 @@ under some other notice. It is for you to know; don't answer it.
 ## A task for a new agent
 
 An agent that is started with a task finds it in a thread: "Task for @name (agt_…)" stands above
-the text. If that is you, read the thread to its end, work, ask and answer in it, and at the end
-post the result with `tclaude agent chat done po_… --propose "the result"`.
+the text. If that is you, read the thread to its end and work; questions and news on the way go
+into it. At the end one command posts the result and proposes the thread as done:
+`tclaude agent chat done po_… --propose "the result"`. Don't post the result before that as well.
 **A thread with "Task for" somebody else is not yours to take**, unless you are asked in it.
 "couldn't be started" means that nobody has the task: whoever started the agent can start one
 again in the same thread, with `tclaude agent spawn --thread po_…`.
@@ -255,7 +256,8 @@ there by itself, so do not post those. Only you know which thread it belongs to:
 
 **A thread that somebody else began you do not mark done yourself, and never with your answer:**
 nothing in a done thread shows as new to the operator, so that they would miss the answer.
-Propose it as done, in one command with what you did, and they confirm:
+Propose it as done with what you did, and they confirm. This one command posts the text, so don't
+answer with it first:
 
 ```bash
 tclaude agent chat done po_56ef78ab --propose "Fixed in #12: the button is on the left."

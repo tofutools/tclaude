@@ -389,7 +389,7 @@ const processConcernRunEnded = "run_ended"
 // operator's pause.
 func pauseProcessRunFor(runID, actor string) error {
 	processRunPauseGate.Lock()
-	_, changed, err := db.SetProcessRunPaused(runID, true, actor)
+	_, changed, err := db.SetProcessRunPaused(runID, true, actor, db.ChangeBy{})
 	processRunPauseGate.Unlock()
 	if err != nil {
 		return err
@@ -401,8 +401,8 @@ func pauseProcessRunFor(runID, actor string) error {
 }
 
 // resumeProcessRunFor releases a run's pause as actor and starts it again.
-func resumeProcessRunFor(runID, actor string) error {
-	unpaused, err := releaseProcessRunPause(runID, actor)
+func resumeProcessRunFor(runID, actor string, by db.ChangeBy) error {
+	unpaused, err := releaseProcessRunPause(runID, actor, by)
 	if err != nil {
 		return err
 	}

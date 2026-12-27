@@ -337,3 +337,14 @@ func TestPreparePerAgentWorktreeWriteProof_RefusesPlantedMarkerSymlink(t *testin
 	require.NoError(t, err)
 	assert.Equal(t, "keep me", string(got), "the symlink target must not be truncated")
 }
+
+// A deployment that ends between two agents of a wave starts none of the rest.
+func TestSpawnWaveAgents_StopsWhenTheDeploymentEnds(t *testing.T) {
+	g := waveStepsPinGroup(t)
+	asked := 0
+	wr := spawnWaveAgents(g, []db.GroupTemplateAgent{{Name: "first"}, {Name: "second"}},
+		map[string]string{"crew-first": "conv-first", "crew-second": "conv-second"},
+		waveDeploy{cwd: t.TempDir(), over: func() (bool, error) { asked++; return asked == 2, nil }})
+	assert.True(t, wr.Ended)
+	assert.Equal(t, []string{"conv-first"}, wr.SpawnedOrder)
+}

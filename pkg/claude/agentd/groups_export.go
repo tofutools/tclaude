@@ -480,7 +480,7 @@ func handleGroupImport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "import: "+err.Error())
 		return
 	}
-	resp, status, err := runGroupImport(archive, into, asName, caller, landing, readImportKeep(r))
+	resp, status, err := runGroupImport(archive, into, asName, caller, landing, readImportKeep(r), changeByOf(r))
 	if err != nil {
 		code := "io"
 		var cut *groupHistoryCutError
@@ -864,7 +864,7 @@ func canonicalImportedPermissionScopeForSlug(slug, raw string) (string, error) {
 	return canonical, nil
 }
 
-func runGroupImport(archive []byte, into, asName, caller string, landing groupLandingOptions, keep importKeep) (resp *importResponse, status int, err error) {
+func runGroupImport(archive []byte, into, asName, caller string, landing groupLandingOptions, keep importKeep, by db.ChangeBy) (resp *importResponse, status int, err error) {
 	decoded, err := decodeGroupArchive(archive)
 	if err != nil {
 		return nil, http.StatusBadRequest, fmt.Errorf("import: %w", err)
@@ -1177,6 +1177,7 @@ func runGroupImport(archive []byte, into, asName, caller string, landing groupLa
 	// --- the transactional DB write ---
 	result, err := db.ImportGroup(db.GroupImportPlan{
 		Export:                      exp,
+		By:                          by,
 		TargetName:                  targetName,
 		TargetCwd:                   targetCwd,
 		ConvRemap:                   convRemap,

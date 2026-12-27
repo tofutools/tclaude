@@ -1848,6 +1848,7 @@ func (req *spawnRequest) buildSpawnParams(r *http.Request) (*spawnParams, *spawn
 		FastModeSet:                 fastModeSet,
 		ReplyToConv:                 replyToConv,
 		SpawnedByConv:               spawnerConvID,
+		RequesterPeer:               peerNodeOf(r),
 		externalStewardGated:        externalSpawn,
 		IsOwner:                     identity.isOwner,
 		PermissionOverrides:         identity.overrides,

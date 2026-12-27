@@ -76,7 +76,7 @@ func dashboardSetGroupStandingOrder(
 	}
 	assigned := r.Method == http.MethodPost
 	order, err = db.SetStandingOrderGroupScope(
-		orderID, group.ID, rowVersion, assigned)
+		orderID, group.ID, rowVersion, assigned, dashboardChangeBy(r))
 	if err != nil {
 		writeDashboardStandingOrderError(w, "set group scope", err)
 		return

@@ -2,9 +2,9 @@ package db
 
 import "database/sql"
 
-// migrateV390toV391 creates chat_thread_prs: the pull requests on a thread (chat_thread_prs.go).
+// migrateV391toV392 creates chat_thread_prs: the pull requests on a thread (chat_thread_prs.go).
 // It is the chat's alone and nothing refers to it: dropped, threads just don't show them.
-func migrateV390toV391(d *sql.DB) error {
+func migrateV391toV392(d *sql.DB) error {
 	tx, err := d.Begin()
 	if err != nil {
 		return err
@@ -24,7 +24,7 @@ CREATE INDEX idx_chat_thread_prs_key ON chat_thread_prs(pr_key);
 CREATE INDEX idx_chat_thread_prs_by ON chat_thread_prs(added_by);`); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`UPDATE schema_version SET version = 391`); err != nil {
+	if _, err := tx.Exec(`UPDATE schema_version SET version = 392`); err != nil {
 		return err
 	}
 	return tx.Commit()

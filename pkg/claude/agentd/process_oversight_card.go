@@ -196,7 +196,7 @@ func applyProcessConcernChoice(c db.ProcessRunConcern, choice, note string) erro
 	actor := processOwnerOperator
 	switch choice {
 	case processChoiceResume:
-		return resumeProcessRunFor(c.RunID, actor)
+		return resumeProcessRunFor(c.RunID, actor, db.ChangeBy{Operator: true})
 	case processChoiceKeepPaused:
 		return pauseProcessRunFor(c.RunID, actor)
 	case processChoiceReassign:
@@ -212,7 +212,7 @@ func applyProcessConcernChoice(c db.ProcessRunConcern, choice, note string) erro
 		}
 		kickProcessAgentDispatch(c.RunID)
 		// The step runs again: what waited on the concern can go on.
-		return resumeProcessRunFor(c.RunID, actor)
+		return resumeProcessRunFor(c.RunID, actor, db.ChangeBy{Operator: true})
 	case processChoiceCancel:
 		_, err := processRuns.submit(c.RunID, actor, processRunInput{cancel: &processRunCancelInput{
 			note: truncateBytes(strings.TrimSpace("concern #"+fmt.Sprint(c.ID)+": "+note), executor.MaxResolutionNoteBytes),
@@ -235,7 +235,7 @@ func applyProcessConcernChoice(c db.ProcessRunConcern, choice, note string) erro
 			return err
 		}
 		// What waited on the skipped step can go on.
-		return resumeProcessRunFor(c.RunID, actor)
+		return resumeProcessRunFor(c.RunID, actor, db.ChangeBy{Operator: true})
 	}
 	return fmt.Errorf("unknown choice %q", choice)
 }

@@ -10,13 +10,13 @@ import (
 
 // A database from before can be taken there, and back by dropping what is new. Then a thread has
 // each pull request once, 20 at most, and deleting nothing of them deletes the thread.
-func TestMigrateV390toV391_ChatThreadPRs(t *testing.T) {
+func TestMigrateV391toV392_ChatThreadPRs(t *testing.T) {
 	setupTestDB(t)
 	d, err := Open()
 	require.NoError(t, err)
-	_, err = d.Exec(`DROP TABLE chat_thread_prs; UPDATE schema_version SET version = 390`)
+	_, err = d.Exec(`DROP TABLE chat_thread_prs; UPDATE schema_version SET version = 391`)
 	require.NoError(t, err, "and so it can be migrated away from")
-	require.NoError(t, migrateV390toV391(d))
+	require.NoError(t, migrateV391toV392(d))
 
 	_, main := chatGroup(t, "team")
 	p := post(t, main.ID, "", "agt_ann", "a plan")

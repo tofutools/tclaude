@@ -134,13 +134,13 @@ func TestTriggerCIPollerRebaselinesOnlyNewlyReenabledScope(t *testing.T) {
 	agentd.PollTriggerCITransitionsForTest(base)
 	rule, err := db.GetTriggerRule(ruleB)
 	require.NoError(t, err)
-	require.NoError(t, db.SetTriggerRuleEnabled(ruleB, rule.RowVersion, false))
+	require.NoError(t, db.SetTriggerRuleEnabled(ruleB, rule.RowVersion, false, db.ChangeBy{Operator: true}))
 	agentd.PollTriggerCITransitionsForTest(base.Add(time.Second)) // observes B leaving the watched set
 	states["101"], states["102"] = "failing", "failing"
 	agentd.PollTriggerCITransitionsForTest(base.Add(2 * time.Second))
 	rule, err = db.GetTriggerRule(ruleB)
 	require.NoError(t, err)
-	require.NoError(t, db.SetTriggerRuleEnabled(ruleB, rule.RowVersion, true))
+	require.NoError(t, db.SetTriggerRuleEnabled(ruleB, rule.RowVersion, true, db.ChangeBy{Operator: true}))
 	agentd.PollTriggerCITransitionsForTest(base.Add(3 * time.Second))
 	agentd.RunTriggerTickForTest(base.Add(4 * time.Second))
 	firingsA, err := db.ListTriggerFirings(ruleA, 10)

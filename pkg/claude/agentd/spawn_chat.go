@@ -418,9 +418,9 @@ func chatStartHint(p *db.ChatPost, c *db.ChatChannel, there bool, files int) str
 	if line, _, _ := strings.Cut(strings.TrimSpace(p.Body), "\n"); line != "" && !there {
 		title = fmt.Sprintf(" (%q)", guideText(line, 80))
 	}
-	what := "Your task is in the chat, in the thread " + id + title + " in " + chatAddress(c) + ". It is for you: the post names you."
+	what := "Your task is in the chat, in the thread " + id + title + " in " + chatAddress(c) + ". The post names you."
 	if there {
-		what = "You were started for a thread in the chat: " + id + " in " + chatAddress(c) + ". What is said in it is your task."
+		what = "You were started for the chat thread " + id + " in " + chatAddress(c) + ". Its posts are your task."
 	}
 	get := ""
 	if files > 0 {
@@ -428,8 +428,8 @@ func chatStartHint(p *db.ChatPost, c *db.ChatChannel, there bool, files int) str
 	}
 	return what + "\n\n" +
 		"- Read all of it first: `tclaude agent chat thread " + id + "`\n" + get +
-		"- Answer there, and ask there: `tclaude agent message " + c.ID + " --thread " + id + " \"text\"`. Whoever started you reads it.\n" +
-		"- When it is done, post the result there and propose the thread as done: `tclaude agent chat done " + id + " --propose \"the result\"`"
+		"- Questions and news for whoever started you: `tclaude agent message " + c.ID + " --thread " + id + " \"text\"`\n" +
+		"- When done, one command posts the result and proposes the thread as done: `tclaude agent chat done " + id + " --propose \"the result\"`. Don't post it separately."
 }
 
 // view is what the answer to the spawn says of the thread, nil for nothing.

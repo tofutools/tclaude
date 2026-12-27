@@ -275,7 +275,7 @@ CREATE TABLE "agent_cron_jobs" (
 			last_run_at      INTEGER,
 			last_run_status  TEXT NOT NULL DEFAULT ''
 		, target_kind TEXT NOT NULL DEFAULT 'conv'
-			CHECK (target_kind IN ('conv', 'group')), cron_expr TEXT NOT NULL DEFAULT '', target_role TEXT NOT NULL DEFAULT '', disabled_reason TEXT NOT NULL DEFAULT '', run_immediately INTEGER NOT NULL DEFAULT 0, queue_when_offline INTEGER NOT NULL DEFAULT 0, operator_authored INTEGER NOT NULL DEFAULT 0, action_kind TEXT NOT NULL DEFAULT 'message' CHECK (action_kind IN ('message','spawn')), spawn_profile TEXT NOT NULL DEFAULT '', spawn_role_refs_json TEXT NOT NULL DEFAULT '[]', spawn_name_template TEXT NOT NULL DEFAULT '', spawn_instruction_template TEXT NOT NULL DEFAULT '', spawn_concurrency_policy TEXT NOT NULL DEFAULT 'Forbid' CHECK (spawn_concurrency_policy IN ('Forbid','Replace','Allow')), spawn_max_live_workers INTEGER NOT NULL DEFAULT 1 CHECK (spawn_max_live_workers > 0), spawn_worker_deadline_seconds INTEGER NOT NULL DEFAULT 0 CHECK (spawn_worker_deadline_seconds >= 0), owner_peer TEXT NOT NULL DEFAULT '', owner_peer_agent TEXT NOT NULL DEFAULT '', body_wheel_id TEXT NOT NULL DEFAULT '') STRICT;
+			CHECK (target_kind IN ('conv', 'group')), cron_expr TEXT NOT NULL DEFAULT '', target_role TEXT NOT NULL DEFAULT '', disabled_reason TEXT NOT NULL DEFAULT '', run_immediately INTEGER NOT NULL DEFAULT 0, queue_when_offline INTEGER NOT NULL DEFAULT 0, operator_authored INTEGER NOT NULL DEFAULT 0, action_kind TEXT NOT NULL DEFAULT 'message' CHECK (action_kind IN ('message','spawn')), spawn_profile TEXT NOT NULL DEFAULT '', spawn_role_refs_json TEXT NOT NULL DEFAULT '[]', spawn_name_template TEXT NOT NULL DEFAULT '', spawn_instruction_template TEXT NOT NULL DEFAULT '', spawn_concurrency_policy TEXT NOT NULL DEFAULT 'Forbid' CHECK (spawn_concurrency_policy IN ('Forbid','Replace','Allow')), spawn_max_live_workers INTEGER NOT NULL DEFAULT 1 CHECK (spawn_max_live_workers > 0), spawn_worker_deadline_seconds INTEGER NOT NULL DEFAULT 0 CHECK (spawn_worker_deadline_seconds >= 0), owner_peer TEXT NOT NULL DEFAULT '', owner_peer_agent TEXT NOT NULL DEFAULT '', body_wheel_id TEXT NOT NULL DEFAULT '', made_by_peer TEXT NOT NULL DEFAULT '', made_by_act TEXT NOT NULL DEFAULT '') STRICT;
 
 CREATE INDEX idx_agent_cron_jobs_owner ON agent_cron_jobs(owner_agent);
 
@@ -577,7 +577,7 @@ CREATE TABLE "pending_spawns" (
 			worktree_path   TEXT NOT NULL DEFAULT '',
 			worktree_branch TEXT NOT NULL DEFAULT '',
 			created_at      INTEGER NOT NULL
-		, reply_to_agent TEXT NOT NULL DEFAULT '', spawned_by_agent TEXT NOT NULL DEFAULT '', is_owner INTEGER NOT NULL DEFAULT 0, permission_overrides TEXT NOT NULL DEFAULT '', process_command_id TEXT NOT NULL DEFAULT '', effective_sandbox_config TEXT NOT NULL DEFAULT '', agent_id TEXT NOT NULL DEFAULT '', launching INTEGER NOT NULL DEFAULT 0, task_url TEXT NOT NULL DEFAULT '', task_label TEXT NOT NULL DEFAULT '', profile_context TEXT NOT NULL DEFAULT '', codex_app_server INTEGER, codex_app_server_source TEXT NOT NULL DEFAULT '', codex_state_root TEXT NOT NULL DEFAULT '', codex_state_root_source TEXT NOT NULL DEFAULT '', fast_mode_at_launch INTEGER, ssh_workaround INTEGER, capacity_reserved INTEGER NOT NULL DEFAULT 0, briefing TEXT, briefing_in_prompt INTEGER NOT NULL DEFAULT 0) STRICT;
+		, reply_to_agent TEXT NOT NULL DEFAULT '', spawned_by_agent TEXT NOT NULL DEFAULT '', is_owner INTEGER NOT NULL DEFAULT 0, permission_overrides TEXT NOT NULL DEFAULT '', process_command_id TEXT NOT NULL DEFAULT '', effective_sandbox_config TEXT NOT NULL DEFAULT '', agent_id TEXT NOT NULL DEFAULT '', launching INTEGER NOT NULL DEFAULT 0, task_url TEXT NOT NULL DEFAULT '', task_label TEXT NOT NULL DEFAULT '', profile_context TEXT NOT NULL DEFAULT '', codex_app_server INTEGER, codex_app_server_source TEXT NOT NULL DEFAULT '', codex_state_root TEXT NOT NULL DEFAULT '', codex_state_root_source TEXT NOT NULL DEFAULT '', fast_mode_at_launch INTEGER, ssh_workaround INTEGER, capacity_reserved INTEGER NOT NULL DEFAULT 0, briefing TEXT, briefing_in_prompt INTEGER NOT NULL DEFAULT 0, made_by_peer TEXT NOT NULL DEFAULT '') STRICT;
 
 CREATE UNIQUE INDEX idx_pending_spawns_process_command ON pending_spawns(process_command_id) WHERE process_command_id <> '';
 
@@ -888,7 +888,7 @@ CREATE TABLE "group_wave_choreography" (
 			group_name TEXT NOT NULL,
 			state      TEXT NOT NULL DEFAULT '{}',
 			updated_at INTEGER NOT NULL
-		) STRICT;
+		, made_by_peer TEXT NOT NULL DEFAULT '') STRICT;
 
 CREATE TABLE "access_requests" (
 			id                TEXT PRIMARY KEY,
@@ -1099,7 +1099,7 @@ CREATE TABLE "process_runs" (
 			CHECK(length(CAST(owner AS BLOB)) <= 256), scope_state TEXT NOT NULL DEFAULT 'bound'
 			CHECK(scope_state IN ('bound', 'orphaned')), paused_at INTEGER, paused_by TEXT NOT NULL DEFAULT ''
 			CHECK(length(CAST(paused_by AS BLOB)) <= 256), task_id TEXT NOT NULL DEFAULT ''
-			CHECK(length(CAST(task_id AS BLOB)) <= 128)) STRICT;
+			CHECK(length(CAST(task_id AS BLOB)) <= 128), made_by_peer TEXT NOT NULL DEFAULT '', made_by_act TEXT NOT NULL DEFAULT '') STRICT;
 
 CREATE INDEX idx_process_runs_active
 			ON process_runs(id)
@@ -1212,7 +1212,7 @@ CREATE TABLE "agent_standing_orders" (
 			operator_authored INTEGER NOT NULL DEFAULT 0,
 			created_at        INTEGER    NOT NULL,
 			updated_at        INTEGER
-		, cooldown_seconds INTEGER NOT NULL DEFAULT 0, match_field TEXT NOT NULL DEFAULT '', match_regex TEXT NOT NULL DEFAULT '', row_version INTEGER NOT NULL DEFAULT 1, debounce_seconds INTEGER NOT NULL DEFAULT 0) STRICT;
+		, cooldown_seconds INTEGER NOT NULL DEFAULT 0, match_field TEXT NOT NULL DEFAULT '', match_regex TEXT NOT NULL DEFAULT '', row_version INTEGER NOT NULL DEFAULT 1, debounce_seconds INTEGER NOT NULL DEFAULT 0, made_by_peer TEXT NOT NULL DEFAULT '', made_by_act TEXT NOT NULL DEFAULT '') STRICT;
 
 CREATE INDEX idx_agent_standing_orders_owner
 			ON agent_standing_orders(owner_agent);
@@ -1577,7 +1577,7 @@ CREATE TABLE "trigger_rules" (
 			for_seconds INTEGER NOT NULL DEFAULT 0 CHECK (for_seconds >= 0),
 			actions_json TEXT NOT NULL,
 			created_at INTEGER NOT NULL,
-			updated_at INTEGER NOT NULL,
+			updated_at INTEGER NOT NULL, made_by_peer TEXT NOT NULL DEFAULT '', made_by_act TEXT NOT NULL DEFAULT '', disabled_reason TEXT NOT NULL DEFAULT '',
 			CHECK ((scope_kind = 'group') = (group_id IS NOT NULL))
 		) STRICT;
 

@@ -138,9 +138,13 @@ type AgentCronJob struct {
 	// and fires only while the peer's grants still reach its target.
 	OwnerPeer      string
 	OwnerPeerAgent string
-	CreatedAt      time.Time
-	LastRunAt      time.Time // zero → never run; both modes anchor first due time on CreatedAt
-	LastRunStatus  string
+	// MadeBy names the linked machine that set up this job of this node's (schema v391).
+	MadeBy PeerMark
+	// By is who asks for the insert; it isn't stored.
+	By            ChangeBy
+	CreatedAt     time.Time
+	LastRunAt     time.Time // zero → never run; both modes anchor first due time on CreatedAt
+	LastRunStatus string
 }
 
 // IsGroupTarget reports whether the job fans out to a group rather than
@@ -235,7 +239,7 @@ const cronSelect = `SELECT j.id, j.name,
 	j.disabled_reason, j.run_immediately, j.queue_when_offline, j.operator_authored,
 	j.action_kind,j.spawn_profile,j.spawn_role_refs_json,j.spawn_name_template,
 	j.spawn_instruction_template,j.spawn_concurrency_policy,j.spawn_max_live_workers,
-	j.spawn_worker_deadline_seconds, j.owner_peer, j.owner_peer_agent, j.body_wheel_id
+	j.spawn_worker_deadline_seconds, j.owner_peer, j.owner_peer_agent, j.body_wheel_id, j.made_by_peer, j.made_by_act
 	FROM agent_cron_jobs j
 	LEFT JOIN agents ow ON ow.agent_id = j.owner_agent
 	LEFT JOIN agents tg ON tg.agent_id = j.target_agent`
@@ -282,6 +286,13 @@ func insertAgentCronJob(j *AgentCronJob, routingCaller *string) (int64, error) {
 	if j.OwnerPeer != "" && (j.OwnerConv != "" || j.OperatorAuthored || j.ActionKind == CronActionSpawn) {
 		return 0, errors.New("a peer-owned cron job has no local owner, is not operator-authored and sends messages only")
 	}
+	if err := requirePeerTrustTx(tx, j.By); err != nil {
+		return 0, err
+	}
+	mark := j.By.made()
+	if j.OwnerPeer != "" {
+		mark = PeerMark{} // the machine's own job, which it says itself
+	}
 	ownerAgent, err := cronConvToAgentTx(tx, j.OwnerConv)
 	if err != nil {
 		return 0, err
@@ -319,12 +330,12 @@ func insertAgentCronJob(j *AgentCronJob, routingCaller *string) (int64, error) {
 		 cron_expr, subject, body, enabled, run_immediately, queue_when_offline, operator_authored,
 		 action_kind,spawn_profile,spawn_role_refs_json,spawn_name_template,spawn_instruction_template,
 		 spawn_concurrency_policy,spawn_max_live_workers,spawn_worker_deadline_seconds,
-		 owner_peer,owner_peer_agent,body_wheel_id,created_at,last_run_at,last_run_status)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, '')`,
+		 owner_peer,owner_peer_agent,body_wheel_id,made_by_peer,made_by_act,created_at,last_run_at,last_run_status)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, '')`,
 		j.Name, ownerAgent, kind, targetAgent, j.GroupID, j.TargetRole, j.IntervalSeconds,
 		j.CronExpr, j.Subject, j.Body, boolToInt(j.Enabled), boolToInt(j.RunImmediately), boolToInt(j.QueueWhenOffline), boolToInt(j.OperatorAuthored),
 		actionKind, j.SpawnProfile, string(rolesJSON), j.SpawnNameTemplate, j.SpawnInstructionTemplate,
-		policy, maxLive, j.SpawnWorkerDeadlineSeconds, j.OwnerPeer, j.OwnerPeerAgent, j.BodyWheelID, now)
+		policy, maxLive, j.SpawnWorkerDeadlineSeconds, j.OwnerPeer, j.OwnerPeerAgent, j.BodyWheelID, mark.Peer, mark.Act, now)
 	if err != nil {
 		return 0, err
 	}
@@ -594,6 +605,13 @@ func UpdateAgentCronJobLastRun(id int64, when time.Time, status string) error {
 // manually re-enabled after an emptying retire therefore won't be silently
 // re-touched, and one the human manually paused stays paused across a resume.
 func SetAgentCronJobEnabled(id int64, enabled bool) error {
+	return SetAgentCronJobEnabledBy(id, enabled, ChangeBy{})
+}
+
+// SetAgentCronJobEnabledBy is SetAgentCronJobEnabled for a caller that says who asks. What was
+// paused with the trust in a machine is switched on by the operator alone, and keeps its marker
+// when anybody else switches it off.
+func SetAgentCronJobEnabledBy(id int64, enabled bool, by ChangeBy) error {
 	d, err := Open()
 	if err != nil {
 		return err
@@ -610,11 +628,39 @@ func SetAgentCronJobEnabled(id int64, enabled bool) error {
 	if !exists {
 		return nil
 	}
+	mark, reason, err := cronSwitchTx(tx, id, &enabled, false, by)
+	if err != nil {
+		return fmt.Errorf("SetAgentCronJobEnabled: %w", err)
+	}
 	if _, err := tx.Exec(`UPDATE agent_cron_jobs
-		SET enabled = ?, disabled_reason = '' WHERE id = ?`, boolToInt(enabled), id); err != nil {
+		SET enabled = ?, disabled_reason = ?, made_by_peer = ?, made_by_act = ? WHERE id = ?`,
+		boolToInt(enabled), reason, mark.Peer, mark.Act, id); err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+// cronSwitchTx is the mark and the disabled marker of job id once by has changed it: switched it
+// to enabled (nil: left as it is), or changed what it does or whom it reaches.
+func cronSwitchTx(tx *sql.Tx, id int64, enabled *bool, changed bool, by ChangeBy) (PeerMark, string, error) {
+	if err := requirePeerTrustTx(tx, by); err != nil {
+		return PeerMark{}, "", err
+	}
+	var on int
+	var reason, ownerPeer string
+	var mark PeerMark
+	if err := tx.QueryRow(`SELECT enabled, disabled_reason, owner_peer, made_by_peer, made_by_act FROM agent_cron_jobs WHERE id = ?`, id).
+		Scan(&on, &reason, &ownerPeer, &mark.Peer, &mark.Act); err != nil {
+		return PeerMark{}, "", err
+	}
+	next, err := switchedReason(reason, enabled, by)
+	if err != nil {
+		return PeerMark{}, "", err
+	}
+	if ownerPeer == "" {
+		mark = mark.after(by, changed, on == 0 && enabled != nil && *enabled)
+	}
+	return mark, next, nil
 }
 
 // DisableEnabledAgentCronJob disables job id only while it is enabled, as a
@@ -712,6 +758,10 @@ func DeleteGroupTargetCronJobs(groupID int64) (int, error) {
 // nil → leave field unchanged. Pointer-shaped so callers can distinguish
 // "set to zero" from "don't touch".
 type UpdateCronPatch struct {
+	// By is who asks, and Changes that the patch changes what the job does or whom it reaches.
+	// Neither is a change by itself.
+	By                         ChangeBy
+	Changes                    bool
 	Name                       *string
 	OwnerConv                  *string
 	TargetKind                 *string
@@ -854,9 +904,15 @@ func UpdateAgentCronJobFields(id int64, p UpdateCronPatch) (int, error) {
 		// group/agent retirement pause marker. Clear the marker for both true
 		// and false: otherwise a later group resume could resurrect a job the
 		// human explicitly kept disabled.
-		sets = append(sets, "enabled = ?", "disabled_reason = ''")
+		sets = append(sets, "enabled = ?")
 		args = append(args, boolToInt(*p.Enabled))
 	}
+	mark, reason, err := cronSwitchTx(tx, id, p.Enabled, p.Changes, p.By)
+	if err != nil {
+		return 0, fmt.Errorf("UpdateAgentCronJobFields: %w", err)
+	}
+	sets = append(sets, "disabled_reason = ?", "made_by_peer = ?", "made_by_act = ?")
+	args = append(args, reason, mark.Peer, mark.Act)
 	if p.RunImmediately != nil {
 		sets = append(sets, "run_immediately = ?")
 		args = append(args, boolToInt(*p.RunImmediately))
@@ -1013,7 +1069,7 @@ func scanAgentCronJob(s rowScanner) (*AgentCronJob, error) {
 		&j.DisabledReason, &runImmediately, &queueWhenOffline, &operatorAuthored,
 		&j.ActionKind, &j.SpawnProfile, &rolesJSON, &j.SpawnNameTemplate, &j.SpawnInstructionTemplate,
 		&j.SpawnConcurrencyPolicy, &j.SpawnMaxLiveWorkers, &j.SpawnWorkerDeadlineSeconds,
-		&j.OwnerPeer, &j.OwnerPeerAgent, &j.BodyWheelID)
+		&j.OwnerPeer, &j.OwnerPeerAgent, &j.BodyWheelID, &j.MadeBy.Peer, &j.MadeBy.Act)
 	if err != nil {
 		return nil, err
 	}

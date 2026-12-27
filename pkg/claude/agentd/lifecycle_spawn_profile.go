@@ -413,6 +413,8 @@ type spawnParams struct {
 	// correlation such as scribe summon approvals; ordinary spawn requests
 	// leave it empty and retain the existing granterLabel(SpawnedByConv) path.
 	PermissionGranter string
+	// RequesterPeer is the linked machine whose operator asked for the spawn, "" for none.
+	RequesterPeer string
 	// Timeout bounds the conv-id poll; <= 0 falls back to 30s. On the
 	// synchronous path it is the hard deadline before a spawn fails; on the
 	// Async path the poll is capped at the shorter asyncSpawnInlineGrace

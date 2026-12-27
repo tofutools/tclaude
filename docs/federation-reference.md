@@ -196,7 +196,9 @@ Important shared request shapes for dashboard clients:
   `no_default_profile`, `preview`, `preview_token`, and
   `confirm_fingerprint`. Changing to unrestricted requires the exact displayed
   fingerprint; selecting a profile preserves the CLI preview/apply contract.
-  Untrust uses `instance`.
+  Untrust uses `instance` and optional `preview`. Both previews carry
+  `stops: {items: [{kind, id, name, act, off}], older}`, what the peer set up here and
+  what stops with the trust; both answers carry `stopped`, the same rows.
 - Grants use `peer`, `slug`, optional `scope` and `spawn_policy`. Read a peer's
   grants with `?peer=<instance_id>`; a local pool selector is `group:<name>`.
 - Profiles are `{name, revision, definition}` with the existing definition

@@ -109,7 +109,24 @@ func writeChatThreadState(w http.ResponseWriter, by chatCaller, root string) {
 		writeChatError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, view)
+	writeChatThreadPosted(w, view, nil)
+}
+
+// chatThreadPosted is the post that changed a thread's state.
+type chatThreadPosted struct {
+	ID      string `json:"id"`
+	Seq     int64  `json:"seq"`
+	Address string `json:"address"`
+	Channel string `json:"channel_name"`
+	Kind    string `json:"kind"`
+}
+
+// writeChatThreadPosted answers with the state, and with the post that changed it, nil for none.
+func writeChatThreadPosted(w http.ResponseWriter, view *chatThreadJSON, posted *chatThreadPosted) {
+	writeJSON(w, http.StatusOK, struct {
+		*chatThreadJSON
+		Posted *chatThreadPosted `json:"posted,omitempty"`
+	}{view, posted})
 }
 
 // chatThreadState is the state of the thread that begins at root, with all that is linked to it.

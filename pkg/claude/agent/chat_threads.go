@@ -51,6 +51,14 @@ type chatThread struct {
 		Post string    `json:"post"`
 		At   string    `json:"at"`
 	} `json:"proposed,omitempty"`
+	// Posted is the post that just changed the state.
+	Posted *struct {
+		ID      string `json:"id"`
+		Seq     int64  `json:"seq"`
+		Address string `json:"address"`
+		Channel string `json:"channel_name"`
+		Kind    string `json:"kind"`
+	} `json:"posted,omitempty"`
 }
 
 func (t chatThread) String() string {

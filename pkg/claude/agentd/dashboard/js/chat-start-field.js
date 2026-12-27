@@ -2,13 +2,15 @@
 // "Chat thread" of both spawn forms, and the group's setting for it.
 //
 //   useChatPlaces     what can be chosen for a group, null with the chat off
+//   ChatStartField    the choice with a mark beside it that says what comes of it
 //   ChatStartSelect   the choice: '' (the group's), 'none', a channel's id, or a thread's
 //   ChatPlaceSetting  the group's own: '' for its main channel, 'none', or a channel's id
 
 import { h } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import htm from 'htm';
-import { NO_THREAD, placeOptions } from './chat-start-model.js';
+import { chatStartHint, NO_THREAD, noThread, placeOptions } from './chat-start-model.js';
+import { HelpDisclosure } from './help-field.js';
 import { requestJSON } from './request-json.js';
 import { Select } from './ui-components.js';
 
@@ -29,7 +31,7 @@ export function useChatPlaces(group, { on = true, load = loadChatPlaces } = {}) 
   return on && answer.group === group ? answer.places : null;
 }
 
-export function ChatStartSelect({ id, answer, value, thread = null, hasText, disabled = false, onChange, className = '' }) {
+export function ChatStartSelect({ id, answer, value, thread = null, disabled = false, onChange, className = '', describedBy = null }) {
   const options = placeOptions(answer, { thread });
   const own = value === answer.default; // the group's, which is the choice ''
   const known = own || options.flatMap((entry) => entry.options || [entry]).some((entry) => entry.value === value);
@@ -37,9 +39,18 @@ export function ChatStartSelect({ id, answer, value, thread = null, hasText, dis
   useEffect(() => { if (!known) onChange(''); }, [known]);
   const now = known && !own ? value : '';
   const draw = (entry) => html`<option key=${entry.value} value=${entry.value} selected=${entry.value === now}>${entry.label}</option>`;
-  return html`<${Select} id=${id} class=${className} value=${now} disabled=${disabled || (!hasText && !thread)} onChange=${(event) => onChange(event.currentTarget.value)}>
+  return html`<${Select} id=${id} class=${className} value=${now} disabled=${disabled} aria-describedby=${describedBy} onChange=${(event) => onChange(event.currentTarget.value)}>
     ${options.map((entry) => (entry.options ? html`<optgroup key=${entry.label} label=${entry.label}>${entry.options.map(draw)}</optgroup>` : draw(entry)))}
   <//>`;
+}
+
+// files is how many are attached, again whether a form that failed has nothing new. open and
+// setOpen say which help of the form shows, by its field's id.
+export function ChatStartField({ id, answer, value, thread, hasText, files, again, open, setOpen, ...rest }) {
+  return html`<div class="spawn-field-with-help chat-start-field">
+    <${ChatStartSelect} id=${id} answer=${answer} value=${value} thread=${thread} describedBy=${`${id}-hint`} ...${rest} />
+    <${HelpDisclosure} id=${id} label="Chat thread" hover help=${chatStartHint(value, hasText, answer, files, again)} warn=${noThread(value, hasText, again)} open=${open === id} setOpen=${setOpen} />
+  </div>`;
 }
 
 export function ChatPlaceSetting({ id, answer, value, onChange }) {

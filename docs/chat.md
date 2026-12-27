@@ -637,8 +637,8 @@ tclaude agent chat confirm po_7be0c1d2a3f4                       # marks it done
 tclaude agent chat reopen po_7be0c1d2a3f4 "Not on the phone."    # not yet
 ```
 
-The thread stays open, and the text is an answer in it ("I think this is done." without
-one). Whoever began the thread confirms. For a thread of one's own it is the one that the text
+The thread stays open, and the command posts the text as an answer in it ("I think this is done."
+without one), so nobody has to post it before. Whoever began the thread confirms. For a thread of one's own it is the one that the text
 names, or else the last other one who wrote there; `--ask <name>` chooses somebody. An agent
 gets the two commands with the notice, and the operator the usual number and push for an
 answer in their thread. `chat waiting` lists what is to be confirmed after the questions, and
@@ -649,7 +649,7 @@ thread waits for.
 
 In the API it is `PATCH /v1/chat/threads` with `{"thread": …, "propose": true}` and, if
 wanted, `ask` and `body`; `body` goes with `done` too. The thread's state then has `proposed`
-with `by`, `to`, `post` and `at`.
+with `by`, `to`, `post` and `at`. When something was posted, the answer has it as `posted`.
 
 `chat threads` lists the open threads in all channels and direct messages that one can
 read, the newest answer first, with how each began, its last answer and whom it waits for.
@@ -767,8 +767,10 @@ tclaude agent groups set-task-channel mobile-ui ideas                           
   [linked](#tasks-of-a-thread) to the thread.
 
 In the dashboard both spawn forms have the field **Chat thread** under the message, with the
-group's channel chosen. It is not there with the chat off, for a plain shell, or for an agent on
-another machine. *Start an agent here…* in the menu of a thread's first post opens the form on that
+group's channel chosen. The mark beside it says what comes of the choice: without a message or a
+file no thread is started. The field is not there with the chat off, for a plain shell, or for an agent on
+another machine. *Spawn agent…* in the command palette starts with the group whose channel is open,
+in the Chat tab, or else with the one that was open last there. *Start an agent here…* in the menu of a thread's first post opens the form on that
 thread, and *Start an agent…* in a channel's menu on that channel. The group's settings have *Chat
 threads for tasks*. The entry of a failed start has a button for another try, with the same
 name and profile. `GET /v1/chat/places?group=…` lists what the caller can choose.

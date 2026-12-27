@@ -108,6 +108,8 @@ func TestSpawnChat_TheTaskIsAThread(t *testing.T) {
 	h.f.AssertSpawnInitialPrompt(out.ConvID, "tclaude agent chat thread "+p.ID, 10*time.Second)
 	prompt, _ := h.f.World.SpawnInitialPrompt(out.ConvID)
 	assert.NotContains(t, prompt, "in green")
+	assert.Contains(t, prompt, "one command posts the result and proposes the thread as done: `tclaude agent chat done "+p.ID+" --propose \"the result\"`. Don't post it separately.")
+	assert.Contains(t, prompt, "Questions and news for whoever started you: `tclaude agent message ")
 	assert.Empty(t, h.f.World.Tmux.Sent(), "the post wakes nobody")
 
 	// By an agent, it is that agent's. The CLI says for whom it is.

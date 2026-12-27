@@ -429,7 +429,7 @@ func TestStandingOrderDisabledDeliversNothing(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, order)
 	require.NoError(t, db.SetStandingOrderEnabled(
-		id, false, order.RowVersion))
+		id, false, order.RowVersion, db.ChangeBy{Operator: true}))
 
 	assert.Empty(t, dispatch(t, sessionStart(db.StandingSourceCompact)))
 }

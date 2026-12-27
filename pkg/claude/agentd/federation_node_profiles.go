@@ -328,7 +328,22 @@ func handleFederationNodeProfileApply(w http.ResponseWriter, r *http.Request) {
 		token = in.Token
 	}
 	resting := linksRestingNow()
-	plan, e := db.PlanFederationNodeProfile(p.ID, peer.InstanceID, token, nil)
+	var plan *db.FederationNodeProfilePlan
+	apply := func() ([]db.PeerSetup, error) {
+		var err error
+		if plan, err = db.PlanFederationNodeProfile(p.ID, peer.InstanceID, token, nil); err != nil {
+			return nil, err
+		}
+		return plan.Stops, nil
+	}
+	if in.Apply {
+		_, e = endPeerSetups(*peer, false, apply)
+	} else if _, e = apply(); e == nil && peer.TrustLevel == db.FederationTrustUnrestricted && p.Definition.TrustLevel != peer.TrustLevel {
+		var stops peerStops
+		if stops, e = whatStops(peer.InstanceID, false); e == nil {
+			plan.Stops, plan.StopsOlder = stops.Items, stops.Older
+		}
+	}
 	finish()
 	if e != nil {
 		if plan != nil {
