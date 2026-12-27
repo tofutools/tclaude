@@ -2269,7 +2269,7 @@ test('after a failed start the dialog stands on its thread, and posts only what 
   assert.equal(host.querySelector('.att-name').textContent, 'IMG_1.jpg');
   assert.doesNotMatch(host.querySelector('#agent-spawn-init-msg').placeholder, /thread/);
   await spawn();
-  assert.deepEqual(log.filter(([kind]) => kind === 'spawn').at(-1).slice(1), ['', undefined, ['/up/IMG_1.jpg']]);
+  assert.deepEqual(log.filter(([kind]) => kind === 'spawn').at(-1).slice(1), ['review this', undefined, ['/up/IMG_1.jpg']], 'with the text of the profile, which stands in the field');
   mounted.cleanup();
 });
 
