@@ -413,3 +413,24 @@ func TestSpawnChat_AttachedFilesAreOnThePost(t *testing.T) {
 	prompt(direct, shot)
 	assert.Equal(t, stored, h.inStore())
 }
+
+// Scenario: whether an agent can run tclaude depends on the operator's settings. By default it
+// gets its task directly; whoever names a place gets the thread. Where no thread was wanted,
+// nothing is said of one.
+func TestSpawnChat_AnAgentThatPerhapsRunsTclaude(t *testing.T) {
+	h := newChatFlow(t)
+	ask := map[string]any{"name": "one", "approval": "dontAsk", "sandbox": "off", "initial_message": "Paint the shed"}
+	out := h.mustSpawn("", ask)
+	require.NotNil(t, out.Chat, out.Raw)
+	assert.Equal(t, "direct", out.Chat.State)
+	assert.Contains(t, out.Chat.Reason, "your settings")
+	ask["name"], ask["chat_channel"] = "two", "ch:alpha/main"
+	named := h.mustSpawn("", ask)
+	require.Equal(t, "posted", named.Chat.State, named.Raw)
+	delete(ask, "chat_channel")
+	ask["name"], ask["chat_thread"] = "three", named.Chat.Thread
+	assert.Equal(t, "posted", h.mustSpawn("", ask).Chat.State)
+
+	raw := map[string]any{"name": "four", "harness": "codex", "sandbox": harness.SandboxReadOnly, "initial_message": "Paint the shed", "chat_channel": "none"}
+	assert.Nil(t, h.mustSpawn("", raw).Chat)
+}

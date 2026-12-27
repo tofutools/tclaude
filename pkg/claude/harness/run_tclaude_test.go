@@ -35,8 +35,13 @@ func TestRunsTclaude_EveryMode(t *testing.T) {
 			judge("tools", h.ToolGovernance.Modes(), h.ToolGovernance.RunsTclaude)
 			assert.True(t, h.ToolGovernance.RunsTclaude("all,env=allow"))
 		}
-		assert.Equal(t, name != ShellName, h.RunsTclaude("", "", ""), name)
+		assert.Equal(t, name != ShellName, h.RunsTclaude("", "", "") == RunsYes, name)
 	}
 	codex, _ := Resolve(CodexName)
-	assert.False(t, codex.RunsTclaude(SandboxReadOnly, ApprovalNever, ""))
+	assert.Equal(t, RunsNot, codex.RunsTclaude(SandboxReadOnly, ApprovalNever, ""))
+	claude, _ := Resolve(DefaultName)
+	assert.Equal(t, RunsYes, claude.RunsTclaude(ClaudeSandboxOn, claudePermDontAsk, ""))
+	for _, mode := range []string{"", ClaudeSandboxInherit, ClaudeSandboxOff} {
+		assert.Equal(t, RunsIfAllowed, claude.RunsTclaude(mode, claudePermDontAsk, ""), mode)
+	}
 }
