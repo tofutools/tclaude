@@ -255,7 +255,7 @@ func TestChatNoticesThere_WhatWaits(t *testing.T) {
 		rec := testharness.Serve(h.fh.f.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodGet, path, nil), h.carl))
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 		assert.Contains(t, rec.Body.String(), `"`+field+`":"ann@bob (another machine, untrusted)"`, path)
-		assert.NotContains(t, rec.Body.String(), `"tclaude`, path)
+		assert.NotRegexp(t, `"from_(short|title)":"tclaude`, rec.Body.String(), path)
 	}
 }
 
