@@ -49,6 +49,12 @@ func CurrentTemplate(runID string) (*model.Template, map[string]string, error) {
 	return &tmpl, params, nil
 }
 
+// AmendableSteps are the authored steps that the run has reached, which an amendment leaves as
+// they are, and those of them that it may still reroute.
+func (r *Run) AmendableSteps() (reached, reroutable map[string]bool) {
+	return r.definition.StartedSteps(r.checkpoint), r.definition.ReroutableSteps(r.checkpoint)
+}
+
 // PlanAmendment checks an amended template against the run as it is now,
 // without changing anything: the new checkpoint and what changed, or why the
 // run cannot take it.

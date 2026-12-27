@@ -108,6 +108,7 @@ by sudo counts, and what it is denied does not. The same holds for:
   the copy, with the same owners
 - membership in a group that has permissions, when an agent adds, moves or clones **itself**
   into it
+- a process run: the worker of a step that an agent adds or changes in a run
 - a schedule: an agent that changes what one of the operator's schedules does takes it over,
   so that it runs with the agent's rights. When and whether it runs can be changed without that.
 
@@ -119,7 +120,7 @@ The refusal names the permission that is missing. The agent asks for it with
 `tclaude agent sudo request <slug>`, or repeats the command with `--ask-human`: the popup lists
 what is given and to whom, and what the operator approves is the operator's grant. That works
 for a grant, an owner, a group's settings, a spawn, a scribe, a spawn profile, a role, and the
-deploy of a template, a clone, or joining a group. The popup of a deploy lists the rights of each
+deploy of a template, a clone, joining a group, or amending a process run. The popup of a deploy lists the rights of each
 new agent.
 
 The dashboard's deploy dialog and `tclaude agent templates show` list what each agent of a

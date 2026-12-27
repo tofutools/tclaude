@@ -38,6 +38,9 @@ type AmendSummary struct {
 	Changed  []string `json:"changed,omitempty"`
 	Rerouted []string `json:"rerouted,omitempty"`
 	Settings bool     `json:"settings,omitempty"`
+	// Workers are the prepared nodes whose spawned performer the amendment decides
+	// (decidedWorkers).
+	Workers []string `json:"workers,omitempty"`
 }
 
 // Empty reports whether the amendment changes nothing.
@@ -89,20 +92,74 @@ func DiffTemplates(current, amended *model.Template) AmendSummary {
 	return s
 }
 
-// authoredRoot is the authored step a prepared node id belongs to.
-func authoredRoot(nodeID string) string {
-	if i := strings.IndexAny(nodeID, "./"); i >= 0 {
-		return nodeID[:i]
+// authoredSteps maps every prepared node to the authored step it belongs to: a stage to its
+// task, a vote and the tally to their gate, the body of a subprocess to the subprocess. Ids do
+// not say it, as an authored one may have dots too.
+func (d *Definition) authoredSteps() map[string]string {
+	gateOf := map[int]string{}
+	for id, tally := range d.gates {
+		gateOf[tally] = id
+		for _, voter := range d.nodes[tally].voters {
+			gateOf[voter] = id
+		}
 	}
-	return nodeID
+	out := make(map[string]string, len(d.nodes))
+	for index, node := range d.nodes {
+		for d.nodes[index].parent >= 0 || d.nodes[index].scope >= 0 {
+			if d.nodes[index].parent >= 0 {
+				index = d.nodes[index].parent
+			} else {
+				index = d.nodes[index].scope
+			}
+		}
+		out[node.id] = d.nodes[index].id
+		if gate, ok := gateOf[index]; ok {
+			out[node.id] = gate
+		}
+	}
+	return out
+}
+
+// SpawnProfiles is the spawn profile of every agent step that may have a performer spawned, by
+// prepared node id; "" is the default profile of the run's group.
+func (d *Definition) SpawnProfiles() map[string]string {
+	out := map[string]string{}
+	for _, node := range d.nodes {
+		agent := node.agent
+		if node.check != nil {
+			agent = node.check.agent
+		}
+		if agent == nil {
+			continue
+		}
+		if action, profile := agent.Fallback(); action == model.FallbackSpawn {
+			out[node.id] = profile
+		}
+	}
+	return out
+}
+
+// decidedWorkers are the nodes of newDef whose spawned performer the amendment decides: those of
+// the steps it adds or changes, and those that it gives another fallback by the settings.
+func decidedWorkers(s AmendSummary, oldDef, newDef *Definition) []string {
+	var out []string
+	was, steps := oldDef.SpawnProfiles(), newDef.authoredSteps()
+	for id, profile := range newDef.SpawnProfiles() {
+		old, had := was[id]
+		if !had || old != profile || slices.Contains(s.Added, steps[id]) || slices.Contains(s.Changed, steps[id]) {
+			out = append(out, id)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // StartedSteps are the authored steps of a run that have started.
-func StartedSteps(checkpoint Checkpoint) map[string]bool {
-	started := map[string]bool{}
+func (d *Definition) StartedSteps(checkpoint Checkpoint) map[string]bool {
+	started, steps := map[string]bool{}, d.authoredSteps()
 	for id, status := range checkpoint.Nodes {
 		if status != NodePending {
-			started[authoredRoot(id)] = true
+			started[steps[id]] = true
 		}
 	}
 	return started
@@ -110,17 +167,17 @@ func StartedSteps(checkpoint Checkpoint) map[string]bool {
 
 // ReroutableSteps are the started steps an amendment may still reroute: none
 // of their ways out has settled yet.
-func ReroutableSteps(checkpoint Checkpoint) map[string]bool {
-	out := map[string]bool{}
+func (d *Definition) ReroutableSteps(checkpoint Checkpoint) map[string]bool {
+	out, steps := map[string]bool{}, d.authoredSteps()
 	settled := map[string]bool{}
 	for from, outcomes := range checkpoint.Edges {
 		for _, disposition := range outcomes {
 			if disposition != EdgeUnresolved {
-				settled[authoredRoot(from)] = true
+				settled[steps[from]] = true
 			}
 		}
 	}
-	for id := range StartedSteps(checkpoint) {
+	for id := range d.StartedSteps(checkpoint) {
 		if !settled[id] {
 			out[id] = true
 		}
@@ -148,13 +205,13 @@ func Amend(checkpoint Checkpoint, oldDef *Definition, current, amended *model.Te
 	if summary.Empty() {
 		return refuse("the amendment changes nothing")
 	}
-	started := StartedSteps(checkpoint)
+	started, steps := oldDef.StartedSteps(checkpoint), oldDef.authoredSteps()
 	// A step that ran before (and was reset by a send-back or a new loop
 	// round) keeps its attempt numbers: removing it would lose them, and
 	// adding it back would reuse attempt ids already handed out.
 	ran := map[string]bool{}
 	for id := range checkpoint.Attempts {
-		ran[authoredRoot(id)] = true
+		ran[steps[id]] = true
 	}
 	for _, id := range summary.Removed {
 		if ran[id] {
@@ -173,7 +230,7 @@ func Amend(checkpoint Checkpoint, oldDef *Definition, current, amended *model.Te
 			continue
 		}
 		for from, outcomes := range checkpoint.Edges {
-			if authoredRoot(from) != id {
+			if steps[from] != id {
 				continue
 			}
 			for _, disposition := range outcomes {
@@ -183,6 +240,7 @@ func Amend(checkpoint Checkpoint, oldDef *Definition, current, amended *model.Te
 			}
 		}
 	}
+	summary.Workers = decidedWorkers(summary, oldDef, newDef)
 	for _, id := range slices.Concat(summary.Added, summary.Changed) {
 		node := amended.Nodes[id]
 		if node.Type == model.NodeTypeSubprocess || node.Subprocess != nil {
@@ -203,7 +261,7 @@ func Amend(checkpoint Checkpoint, oldDef *Definition, current, amended *model.Te
 			continue
 		}
 		if checkpoint.Attempts[node.id] > 0 {
-			return refuse("a rule would read step %s, which has already run with nothing recording it; send the run back to before it and amend again", authoredRoot(node.id))
+			return refuse("a rule would read step %s, which has already run with nothing recording it; send the run back to before it and amend again", steps[node.id])
 		}
 	}
 
