@@ -17,7 +17,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
-// The search (docs/chat.md): agents, channels and direct messages by their names, and
+// The search (docs/chat-reference.md): agents, channels and direct messages by their names, and
 // the text of the posts only when asked for, as it costs more. The operator finds
 // everything there is, an agent only what the lists and pages of the chat and
 // `agent ls` give it. What is elsewhere is not there for it: no hit, no number and no

@@ -145,7 +145,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		prs  map[string]docPR
 	)
 	switch fixture {
-	case "fleet", "collab", "steward", "page", "collab-fleet", "collab-quiet", sandboxFullFixture:
+	case "fleet", "collab", "steward", "page", "chat", "chat-asks", "chat-stuck", "collab-fleet", "collab-quiet", sandboxFullFixture:
 		repo = docRepo
 		prs = map[string]docPR{
 			"checkout-redesign": {1482, "open", docChecks(14, 0)},
@@ -183,6 +183,8 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		seedDocSteward(t, f)
 	case "page":
 		seedDocPage(t)
+	case "chat", "chat-asks", "chat-stuck":
+		seedDocChat(t, f, fixture)
 	case sandboxFullFixture:
 		seedDocSteward(t, f)
 		seedSandboxFull(t, f)
@@ -309,6 +311,62 @@ func seedDocFleet(t *testing.T, f *testharness.Flow) {
 	seedDocSandboxProfile(t)
 	seedDocTemplate(t)
 	seedDocProcess(t, f)
+}
+
+// seedDocChat switches the chat on and has the team talk in it, as the sandbox does. In
+// "chat" all is calm; in "chat-asks" two questions wait for the operator, and in "chat-stuck" an
+// agent is stuck in its terminal too.
+func seedDocChat(t *testing.T, f *testharness.Flow, fixture string) {
+	t.Helper()
+	// One model name, as the chat says it, in all pictures.
+	if err := db.UpdateSessionModel("lbl-cold-reviewer", "Haiku 5.5"); err != nil {
+		t.Fatalf("model: %v", err)
+	}
+	if fixture != "chat-stuck" {
+		row, err := db.LoadSession("lbl-payments-fix")
+		if err != nil || row == nil {
+			t.Fatalf("payments-fix: %v", err)
+		}
+		row.Status = "idle"
+		if err := db.SaveSession(row); err != nil {
+			t.Fatalf("payments-fix: %v", err)
+		}
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatalf("config: %v", err)
+	}
+	cfg.Features = &config.FeaturesConfig{Taskboard: new(true), Chat: true}
+	if err := config.Save(cfg); err != nil {
+		t.Fatalf("config: %v", err)
+	}
+	s := &sandboxSeeder{t: t, f: f, dash: agentd.BuildDashboardHandlerForTest()}
+	seedSandboxDrawingBoards(s) // the board's tasks have some
+	seedSandboxTaskboard(s)
+	seedSandboxChat(s)
+	if fixture != "chat" {
+		return
+	}
+	var asked struct {
+		Waiting []struct {
+			First struct {
+				ID   string `json:"id"`
+				Body string `json:"body"`
+			} `json:"first"`
+		} `json:"waiting"`
+	}
+	s.api(http.MethodGet, "/v1/chat/waiting?on=operator", nil, &asked)
+	if len(asked.Waiting) != 2 {
+		t.Fatalf("the team asks two things, and here it is %d", len(asked.Waiting))
+	}
+	for _, thread := range asked.Waiting {
+		answer := "One form, please."
+		if strings.Contains(thread.First.Body, "go out") {
+			answer = "With 2.4, on Thursday."
+		}
+		s.api(http.MethodPost, "/v1/chat/posts", map[string]any{"thread": thread.First.ID, "body": answer}, nil)
+	}
+	s.api(http.MethodPost, "/v1/chat/read", map[string]any{"everything": true}, nil)
 }
 
 // seedDocSteward summons the Steward through the real route and has it put one

@@ -23,7 +23,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
-// chatCmd is `tclaude agent chat …` (docs/chat.md). Posting is `tclaude agent
+// chatCmd is `tclaude agent chat …` (docs/chat-reference.md). Posting is `tclaude agent
 // message` with a channel as the target.
 func chatCmd() *cobra.Command {
 	return boa.CmdT[struct{}]{

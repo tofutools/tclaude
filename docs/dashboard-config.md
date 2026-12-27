@@ -271,15 +271,15 @@ options, see [Ask sandbox policy](ask.md#sandbox-policy).
 |---|---|---|---|
 | Chat | `features.chat` | off | The chat and its tab. Agents learn it from their skill, below |
 | Agents' skill | none: it acts at once | | Whether the agents have the chat's skill of this tclaude, and a button that installs it, also before the chat is on. The same as `tclaude setup --install-chat-skills`; only on the node itself |
-| Click a post to open its thread | `chat.click_opens_thread` | on | In a channel, a click anywhere on a post [opens its thread](chat.md#in-the-dashboard), and in **Waiting for you** one on a row. Off, a post has a **Thread** button and a row **Open**. A phone does so always, with a tap |
-| Open a task from the chat right away | `chat.click_opens_task` | off | A click on a task in the chat [opens it](chat.md#links-and-previews-in-the-dashboard). Off, it goes to [the task's card on the board](taskboard.md#a-link-to-a-tasks-card) and highlights it |
-| Fold long posts by themselves | `chat.fold_long` | off | Posts of more than 15 lines are [folded to three](chat.md#in-the-dashboard) once you have read them, when you open their channel the next time. One that you unfold stays open |
-| Formatting while you type, on the phone too | `chat.format_on_phone` | off | The phone's field draws lists, code and bold [as you write them](chat.md#in-the-dashboard), as a computer's always does. Turn it off again if your keyboard leaves letters out in it; what is sent is the same |
-| Direct messages in the list | `chat.direct_shown` | 10 | How many direct messages [the list](chat.md#in-the-dashboard) shows, the most recent ones; the rest unfolds below them. 0 is all |
-| Smileys become emojis | `chat.smileys` | on | `:)` and other smileys that you type [become emojis](chat.md#in-the-dashboard). Off, they stay as you write them |
-| Time to undo | `chat.undo_seconds` | 3 | For so many seconds a [picked option](chat.md#in-the-dashboard), or several threads confirmed in one go, can be undone before it is sent. 0 sends at once, with no Undo; 30 is the most |
+| Click a post to open its thread | `chat.click_opens_thread` | on | In a channel, a click anywhere on a post [opens its thread](chat-dashboard.md#a-post), and in **Waiting for you** one on a row. Off, a post has a **Thread** button and a row **Open**. A phone does so always, with a tap |
+| Open a task from the chat right away | `chat.click_opens_task` | off | A click on a task in the chat [opens it](chat-dashboard.md#links-and-previews-in-the-dashboard). Off, it goes to [the task's card on the board](taskboard.md#a-link-to-a-tasks-card) and highlights it |
+| Fold long posts by themselves | `chat.fold_long` | off | Posts of more than 15 lines are [folded to three](chat-dashboard.md#a-post) once you have read them, when you open their channel the next time. One that you unfold stays open |
+| Formatting while you type, on the phone too | `chat.format_on_phone` | off | The phone's field draws lists, code and bold [as you write them](chat-dashboard.md#writing), as a computer's always does. Turn it off again if your keyboard leaves letters out in it; what is sent is the same |
+| Direct messages in the list | `chat.direct_shown` | 10 | How many direct messages [the list](chat-dashboard.md#the-list-on-the-left) shows, the most recent ones; the rest unfolds below them. 0 is all |
+| Smileys become emojis | `chat.smileys` | on | `:)` and other smileys that you type [become emojis](chat-dashboard.md#links-and-previews-in-the-dashboard). Off, they stay as you write them |
+| Time to undo | `chat.undo_seconds` | 3 | For so many seconds a [picked option](chat-dashboard.md#a-question-with-options), or several threads confirmed in one go, can be undone before it is sent. 0 sends at once, with no Undo; 30 is the most |
 | Channels per group | `chat.max_channels` | 20 | Active channels of a group besides the main one |
-| Channels per agent | `chat.max_channels_per_agent` | 5 | Active channels that one agent can [have made](chat.md#how-many-channels-an-agent-can-make); 0 is only with a permission for it |
+| Channels per agent | `chat.max_channels_per_agent` | 5 | Active channels that one agent can [have made](chat-reference.md#how-many-channels-an-agent-can-make); 0 is only with a permission for it |
 
 ## Git & forges
 

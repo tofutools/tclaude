@@ -514,7 +514,8 @@ scripts/docs/screenshots.sh --only 'learn-'  # capture matching shots
 ```
 
 The manifest `scripts/docs/shots.json` lists each shot's name, fixture, page,
-tab, target and setup steps. To add an image, add a shot; to add data, extend
+tab, target and setup steps, and, where needed, `clip` (a CSS selector: only that
+element is in the image) or `phone` (the phone's layout). To add an image, add a shot; to add data, extend
 the seeds in `pkg/claude/agentd/docshots_test.go`. `TestDocShotsManifest` fails
 in CI if a docs image is missing from the manifest. Terminal images
 (`term-*.png`) are drawn by hand.

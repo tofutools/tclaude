@@ -11,19 +11,21 @@ const channel = { id: 'ch_aa11bb22cc33@laptop', address: 'ch:web/plans@laptop', 
 const post = (seq, extra) => ({ id: `po_00000000000${seq}@laptop`, channel_id: channel.id, seq, version: seq, thread: T, created_at: at(seq), ...bob, ...extra });
 const silent = () => Object.assign(new Error("laptop doesn't answer; send it again with --key x"), { status: 424, code: 'peer_unreachable' });
 
-async function setup(t, { phone = false, first = {}, replies = [], shown = true, can } = {}) {
+async function setup(t, { phone = false, first = {}, replies = [], shown = true, can, prefs } = {}) {
   const harness = await createPreactHarness(t);
   const [{ ChatTab }, { PhoneChat }, { createChatState }, { phonePage }, { loadMarkdownParser }, { createChatActions }] = await Promise.all(
     ['chat-tab-island', 'phone-chat-island', 'chat-tab-state', 'phone-page', 'markdown-model', 'chat-tab-actions'].map((name) => harness.importDashboardModule(`js/${name}.js`)));
   await loadMarkdownParser();
-  const there = { hold: null, away: false, version: 3, reads: 0, sent: [], reacted: [], became: [], refuse: null, error: silent,
+  const there = { hold: null, away: false, found: [], around: [], version: 3, reads: 0, sent: [], reacted: [], became: [], refuse: null, error: silent,
     first: { ...post(1, { body: 'Which day?' }), id: T, thread: undefined, state: { thread: T, replies: replies.length, version: 1, waits_for: { id: us, name: 'you, says laptop' } }, ...first }, replies: [...replies] };
   const api = {
     channels: async () => [],
     waiting: async () => ({ rows: [], more: false }),
     mailboxes: async () => ({ limit: 100, mailboxes: [] }),
-    thread: async (address, { changedAfter } = {}) => {
+    history: async () => ({ channel, can: ['search'], posts: there.found, more: false }),
+    thread: async (address, { changedAfter, around } = {}) => {
       assert.equal(address, T);
+      if (changedAfter === undefined) there.around.push(around);
       there.reads += 1;
       if (there.away) throw there.error();
       const answer = { channel: { ...channel, version: there.version }, first: there.first, posts: there.replies.filter((one) => changedAfter === undefined || one.version > changedAfter), more: false, next_changed_after: there.version, can };
@@ -59,7 +61,7 @@ async function setup(t, { phone = false, first = {}, replies = [], shown = true,
   const actions = createChatActions({ api, state, notify: () => {}, takesFiles: true });
   const snapshot = harness.signals.signal({ chat: { waiting: 0 }, groups: [], agents: [] });
   const settle = () => harness.act(async () => { for (let i = 0; i < 80; i += 1) await Promise.resolve(); });
-  const { container: root, unmount } = await harness.mount(harness.html`<${phone ? PhoneChat : ChatTab} state=${state} snapshot=${snapshot} actions=${actions} />`);
+  const { container: root, unmount } = await harness.mount(harness.html`<${phone ? PhoneChat : ChatTab} state=${state} snapshot=${snapshot} actions=${actions} ...${prefs ? { prefs } : {}} />`);
   await harness.act(() => state.restore({ tab: 'chat', selection: 'elsewhere', item: T }));
   if (shown) await harness.act(() => state.setShown(true));
   await settle();
@@ -308,5 +310,45 @@ test('what is proposed to the operator they confirm with what was read, or say w
   await click('✓ Confirm');
   assert.deepEqual(there.became[0].slice(0, 2), [T, { done: true, confirm: true, seen: 7 }]);
   assert.equal(root.querySelector('.chat-proposed'), null);
+  await unmount();
+});
+
+for (const phone of [false, true]) test(`an answer that a filter found opens its thread there at that answer, whole (${phone ? 'phone' : 'desktop'})`, async (t) => {
+  // All posts are folded in the thread.
+  const kept = { 'tclaude.dash.chat.shortplaces': JSON.stringify({ [T]: [9, 5] }) };
+  const prefs = { getItem: (key) => kept[key] ?? null, setItem() {}, removeItem() {}, mergeItem() {}, watch: () => () => {}, refreshAll: async () => true };
+  const long = Array.from({ length: 20 }, (_, i) => `Line ${i} of it.`).join('\n\n');
+  const { root, harness, state, there, settle, unmount } = await setup(t, { phone, prefs, replies: [post(2, { body: long }), post(3, { body: long })] });
+  const found = (seq) => ({ post: `po_00000000000${seq}@laptop`, seq, author: bob.author, author_name: bob.author_name, created_at: at(seq), piece: [{ text: 'Line', match: true }] });
+  there.found = [{ ...there.first, found: found(2) }];
+  await harness.act(() => state.restore({ tab: 'chat', selection: 'elsewhere', item: channel.id }));
+  await harness.act(() => state.elsewhere.tick());
+  await settle();
+  there.around = [];
+  const cut = () => [...root.querySelectorAll('.chat-post')].filter((row) => row.querySelector('.chat-text-cut')).map((row) => row.dataset.post);
+  const lit = () => [...root.querySelectorAll('.chat-post-found')].map((one) => one.dataset.post);
+  const press = async () => { await harness.act(() => root.querySelector('.chat-found-answer').click()); await harness.act(() => state.elsewhere.tick()); await settle(); };
+  await press();
+  assert.equal(state.elsewhere.thread.address.peek(), T);
+  assert.deepEqual(there.around, [2]);
+  assert.deepEqual(lit(), [found(2).post]);
+  assert.deepEqual(cut(), [found(3).post], 'whole, though all are folded there');
+  if (!phone) {
+    // Its thread is open beside it: another answer in it is gone to.
+    there.found = [{ ...there.first, version: 9, found: found(3) }];
+    await harness.act(() => state.elsewhere.channel.open(channel.id, true));
+    await harness.act(() => state.elsewhere.tick());
+    await settle();
+    await press();
+    assert.deepEqual(there.around, [2, 3]);
+    assert.deepEqual(lit(), [found(3).post]);
+  }
+  // Opened in another way, it is at its newest as before.
+  await harness.act(() => state.restore({ tab: 'chat', selection: 'elsewhere', item: channel.id }));
+  await harness.act(() => state.restore({ tab: 'chat', selection: 'elsewhere', item: T }));
+  await harness.act(() => state.elsewhere.tick());
+  await settle();
+  assert.equal(there.around.at(-1), undefined);
+  assert.deepEqual(lit(), []);
   await unmount();
 });

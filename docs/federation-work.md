@@ -423,7 +423,7 @@ A visible group without a spawn grant queues the request for human approval.
 
 #### The brief as a chat thread
 
-With the [chat](chat.md#channels-of-a-linked-group) on at both, the brief is a thread in the peer's chat, in the name of whoever asked (`lead@alice`), where
+With the [chat](chat-machines.md#channels-of-a-linked-group) on at both, the brief is a thread in the peer's chat, in the name of whoever asked (`lead@alice`), where
 a link lets them post in that channel. **Everybody in the channel can read it.** They read the
 thread and answer in it from their own machine:
 

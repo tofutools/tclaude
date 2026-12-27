@@ -71,7 +71,7 @@ counts when several have the slug):
   agent is in every group they are pinned to, and read its process runs; see
   [Drawing boards › Group drawing boards are their
   members'](drawing-boards.md#group-drawing-boards-are-their-members)),
-  `chat.read`, `chat.post` and `chat.channels.create` (see [Chat](chat.md)), and
+  `chat.read`, `chat.post` and `chat.channels.create` (see [who can do what in the chat](chat-reference.md#who-can-do-what)), and
   `taskboard.read`, `taskboard.own` and `taskboard.options.own.read` (see [Task
   board](taskboard.md#permissions)).
 

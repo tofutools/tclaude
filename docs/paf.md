@@ -932,7 +932,7 @@ tclaude agent groups import team.paf --into "$PWD" --harness codex --model gpt-5
   jobs, messages, audit trail, the [task board's
   setup](taskboard.md#carrying-a-boards-setup) and the members' [pictures and
   about texts](about.md)) travels in the `tclaude` extension, and so do the open
-  channels of its [chat](chat.md#in-a-groups-export), unless `--no-chat` leaves
+  channels of its [chat](chat-reference.md#in-a-groups-export), unless `--no-chat` leaves
   them out.
 
 `--format zip` writes the legacy group export v5 instead, for importing into

@@ -11,7 +11,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
-// Channels in a post (docs/chat.md): #name of a channel in the same group, or the one
+// Channels in a post (docs/chat-reference.md): #name of a channel in the same group, or the one
 // channel of that name that the author can read elsewhere, #group/name, and #/name in no group. Which it
 // means is found when the post is written, so that a rename does not lead astray. A
 // reader is told only of those that they can read; all else stays the text that it is.

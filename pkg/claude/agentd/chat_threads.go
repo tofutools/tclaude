@@ -11,7 +11,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
-// Posting, threads, and changes to a post (docs/chat.md). A thread is
+// Posting, threads, and changes to a post (docs/chat-reference.md). A thread is
 // addressed by the id of any post in it; its own id is its first post's.
 
 type chatThreadJSON struct {

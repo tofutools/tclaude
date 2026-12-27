@@ -1,4 +1,4 @@
-// chat-tab-api.js -- the chat's requests, as the operator (docs/chat.md).
+// chat-tab-api.js -- the chat's requests, as the operator (docs/chat-reference.md).
 
 import { directWith, OPERATOR } from './chat-tab-model.js';
 import { ARCHIVED_FIRST, DIRECT_FIRST, MORE, PAIRS_FIRST } from './chat-tab-pages.js';

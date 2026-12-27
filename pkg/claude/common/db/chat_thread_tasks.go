@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// Board tasks of a thread (docs/chat.md "Tasks of a thread"). They belong to its first post.
+// Board tasks of a thread (docs/chat-reference.md "Tasks of a thread"). They belong to its first post.
 
 const (
 	// ChatThreadTasksMax is how many tasks a thread can have.

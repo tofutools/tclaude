@@ -12,7 +12,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
-// Admins of a channel, invitations to one, and the limit on making them (docs/chat.md).
+// Admins of a channel, invitations to one, and the limit on making them (docs/chat-reference.md).
 
 // chatIsAdmin reports whether the caller is an admin of the channel with a say in it now:
 // one that is in it, may post there and is not denied to change it.

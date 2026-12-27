@@ -1088,7 +1088,7 @@ send while it is on, and explicit grants such as `message.direct` keep working
 either way. A refused send, and `groups why-can-i-message`, name the link whose
 messaging is off.
 
-While the [chat](chat.md) is on, a link also opens the open chat channels of the
+While the [chat](chat-machines.md#channels-on-another-machine) is on, a link also opens the open chat channels of the
 group it leads to. Whoever may message there can read them, post, open and send
 files, and react; private channels stay closed. The operator is told before a
 link opens any. A link accepted through `groups.link.accept` carries messages
