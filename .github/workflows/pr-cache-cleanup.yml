@@ -1,11 +1,10 @@
 name: Clean closed PR caches
 
 on:
-  pull_request_target:
-    types: [closed]
-  # A PR may close while CI still runs; its cache post-steps can recreate
-  # entries after the close-event cleanup. Sweep again after those saves.
-  # Every finished run starts one, also for a PR that is still open.
+  # Every finished run starts a sweep, also on main after a merge. There is none
+  # at the closing of a PR: GitHub blocks pull_request_target in public
+  # repositories by default, and CI's cache post-steps can recreate entries after
+  # the closing anyway.
   workflow_run:
     workflows: [CI, Group-route feasibility]
     types: [completed]
@@ -18,7 +17,7 @@ permissions:
 # waits, and a newer one takes the place of the one that waits. Nothing is
 # missed by that, as each sweep looks at the caches of all PRs.
 concurrency:
-  group: pr-cache-cleanup-${{ github.event.pull_request.number || 'sweep' }}
+  group: pr-cache-cleanup
   cancel-in-progress: false
 
 jobs:
@@ -30,12 +29,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          # The close event and a sweep can race to delete the same caches, and
-          # `gh cache delete --all` fails the whole step when one it listed is
-          # already gone. Delete by ID instead: a 404 means someone else
-          # finished the job, so only other failures stay red.
+          # GitHub or a person may delete a cache between the list and here: a
+          # 404 means the job is done, so only other failures stay red.
           delete_cache() {
             if ! out=$(gh api -X DELETE "repos/$GH_REPO/actions/caches/$1" 2>&1); then
               case "$out" in
@@ -44,12 +40,6 @@ jobs:
               esac
             fi
           }
-          if [ -n "$PR_NUMBER" ]; then
-            ids=$(gh api -X GET "repos/$GH_REPO/actions/caches" -f ref="refs/pull/$PR_NUMBER/merge" \
-              -F per_page=100 --paginate --jq '.actions_caches[].id')
-            for id in $ids; do delete_cache "$id"; done
-            exit 0
-          fi
           # Take only numeric PR-owned refs from the list of all caches, read
           # once. Whether a PR is closed GitHub says, asked once for each PR:
           # neither the event, branch names nor PR code decide anything here.
