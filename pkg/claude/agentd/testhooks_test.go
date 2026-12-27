@@ -824,6 +824,9 @@ func PeerViewBodyLimitForTest(path string) int { return peerViewBodyLimit(path) 
 
 // ResetChatPeerLimitsForTest forgets what linked machines asked for.
 func ResetChatPeerLimitsForTest() {
+	chatPeerReacts.mu.Lock()
+	clear(chatPeerReacts.days)
+	chatPeerReacts.mu.Unlock()
 	for _, l := range []*chatPeerLimiter{chatPeerReads, chatPeerPosts} {
 		l.mu.Lock()
 		clear(l.at)

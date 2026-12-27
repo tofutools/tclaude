@@ -19,6 +19,13 @@ const ChatReactionsMax = 20
 // ErrChatReactionLimit: the post has ChatReactionsMax others.
 var ErrChatReactionLimit = fmt.Errorf("the post already has %d different emojis, which is the most; use one of those", ChatReactionsMax)
 
+// ChatReactionPeopleMax is how many of one linked machine can react to a post: whether they exist is
+// only what that machine says.
+const ChatReactionPeopleMax = 20
+
+// ErrChatReactionPeople: ChatReactionPeopleMax others of the participant's machine did.
+var ErrChatReactionPeople = fmt.Errorf("%d others of that machine have reacted to the post already, which is the most", ChatReactionPeopleMax)
+
 // ChatReaction is an emoji on a post, with who put it there, the first one first.
 type ChatReaction struct {
 	Emoji string
@@ -54,6 +61,16 @@ func SetChatReaction(postID, by, name, symbol string, on bool) (*ChatPost, error
 		if on {
 			if !there && others >= ChatReactionsMax {
 				return ErrChatReactionLimit
+			}
+			if from, ok := ParseChatElsewhere(by); ok {
+				var people int
+				if err := tx.QueryRow(`SELECT COUNT(DISTINCT participant) FROM chat_reactions WHERE post_id = ?1 AND participant <> ?2
+					AND (participant = ?3 OR substr(participant, 1, length(?3) + 1) = ?3 || '/')`, postID, by, ChatElsewhere{Machine: from.Machine}.String()).Scan(&people); err != nil {
+					return err
+				}
+				if people >= ChatReactionPeopleMax {
+					return ErrChatReactionPeople
+				}
 			}
 			tell := p.Author
 			if tell == ChatOperator || tell == by || p.Source != "" || chatHere(tell) != nil {

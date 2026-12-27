@@ -403,7 +403,7 @@ func writeChatError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusConflict, "changed_meanwhile", err.Error())
 	case errors.Is(err, db.ErrChatNotProposed):
 		writeError(w, http.StatusConflict, "not_proposed", err.Error())
-	case errors.Is(err, db.ErrChatReactionLimit):
+	case errors.Is(err, db.ErrChatReactionLimit), errors.Is(err, db.ErrChatReactionPeople):
 		writeError(w, http.StatusConflict, "reaction_limit", err.Error())
 	case errors.Is(err, db.ErrChatNameTaken):
 		writeError(w, http.StatusConflict, "exists", err.Error())
