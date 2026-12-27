@@ -98,8 +98,11 @@ const peerInboxWatchWhy = "delivers another member's mail into the calling agent
 // and the slug only revalidates an agent owner no path creates.
 const peerTriggersManageWhy = "trigger rules are authored only by this node's operator"
 
-// peerChatWhy: linked machines are a later step of the chat.
-const peerChatWhy = "the chat stays on its own machine for now"
+// peerChatWhy: between machines a link between two groups opens the open
+// channels (docs/chat-machines.md), not a grant.
+const peerChatWhy = "on another machine, a link to one of its groups opens the chat's channels, not a permission"
+
+const peerChatChannelsWhy = "the chat's channels are made and managed on the machine that has them"
 
 const peerAboutWhy = "what an agent says of itself stays on its own machine for now"
 
@@ -150,10 +153,10 @@ var slugFederationReach = map[string]FedReach{
 	PermSelfIntrospect:                    {Kind: FedLocal, Why: "reads the calling agent itself"},
 	PermChatRead:                          {Kind: FedLocal, Why: peerChatWhy},
 	PermChatPost:                          {Kind: FedLocal, Why: peerChatWhy},
-	PermChatChannelsCreate:                {Kind: FedLocal, Why: peerChatWhy},
-	PermChatChannelsCreateUngrouped:       {Kind: FedLocal, Why: peerChatWhy},
-	PermChatChannelsManage:                {Kind: FedLocal, Why: peerChatWhy},
-	PermChatMentionAll:                    {Kind: FedLocal, Why: peerChatWhy},
+	PermChatChannelsCreate:                {Kind: FedLocal, Why: peerChatChannelsWhy},
+	PermChatChannelsCreateUngrouped:       {Kind: FedLocal, Why: peerChatChannelsWhy},
+	PermChatChannelsManage:                {Kind: FedLocal, Why: peerChatChannelsWhy},
+	PermChatMentionAll:                    {Kind: FedLocal, Why: peerChatChannelsWhy},
 	PermSelfTaskboard:                     {Kind: FedLocal, Why: "acts on the calling agent itself"},
 	PermTaskboardOwn:                      {Kind: FedLocal, Why: "an agent's own work on its own group's board, on its own node"},
 	PermTaskboardRead:                     {Kind: FedPeerGroup, Cap: "taskboard_read", SelfGate: true},
@@ -220,7 +223,7 @@ var slugFederationReach = map[string]FedReach{
 	PermGroupsSettingsMaxMembers:          {Kind: FedPeerAlias, Via: []string{PermGroupsSettings}},
 	PermGroupsSettingsNotifications:       {Kind: FedPeerAlias, Via: []string{PermGroupsSettings}},
 	PermGroupsSettingsRemoteControlPolicy: {Kind: FedPeerAlias, Via: []string{PermGroupsSettings}},
-	PermGroupsSettingsTaskChannel:         {Kind: FedLocal, Why: peerChatWhy},
+	PermGroupsSettingsTaskChannel:         {Kind: FedLocal, Why: peerChatChannelsWhy},
 	PermGroupsSettingsMemberPermissions:   {Kind: FedPeerGroup, Cap: "member_permissions", SelfGate: true, Sensitive: true},
 	PermGroupsSettingsOwnerScopes:         {Kind: FedPeerGroup, Cap: "owner_scopes", SelfGate: true, Sensitive: true},
 	PermGroupsMembersAdd:                  {Kind: FedPeerGroup, Cap: "members_add", Sensitive: true},

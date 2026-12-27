@@ -397,7 +397,8 @@ var peerViewOwnNodeRoutes = []string{
 	"PUT /api/drawing-boards/{id}/snapshot", "GET /api/drawing-boards/{id}/snapshot",
 	"GET /api/drawing-boards/{id}/live", "POST /api/drawing-boards/{id}/undo", "POST /api/drawing-boards/{id}/participants", "POST /api/drawing-boards/{id}/events", "POST /api/drawing-boards/{id}/view",
 	"DELETE /api/drawing-boards/{id}/sessions",
-	// The chat cannot be reached from another machine (chat_access.go).
+	// The dashboard's live socket of the chat stays on its own machine; between
+	// machines a link between two groups opens channels.
 	"GET /api/chat/live",
 	// It writes into the home of this node's operator.
 	"GET /api/chat/skill", "POST /api/chat/skill",

@@ -47,7 +47,7 @@ refusal is a lock on that drawing board, not a missing slug: reads still work, a
 `drawing-board show`/`ls` say it is locked. Wait for the operator to unlock it. An
 agent the operator granted `groups.resources.lock` for the group may change a
 locked drawing board and lock or unlock it:
-`tclaude agent resources lock|unlock drawing board <id>`; `tclaude agent resources ls
+`tclaude agent resources lock|unlock drawing_board <id>`; `tclaude agent resources ls
 <group>` lists the group's resources with their locks.
 
 ## Read

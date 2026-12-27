@@ -118,4 +118,6 @@ dashboard):
 | `POST /wheels/{id}/preview` | A dry run of `n` draws (10 by default). |
 | `GET /wheels/{id}/draws` | The draw log, newest first (`?limit=`, 500 at most). |
 
-The lock goes through `POST /api/resource-locks` with `kind: "wheel"`.
+The lock goes through `POST /api/resource-locks` with `kind: "wheel"`, or
+`tclaude agent resources lock|unlock wheel <id>` in your own terminal. An agent
+cannot set or clear it.

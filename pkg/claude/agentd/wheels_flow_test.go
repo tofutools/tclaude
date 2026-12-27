@@ -203,6 +203,23 @@ func TestWheels_GroupWheelLockCASAndInUse(t *testing.T) {
 	w = decodeWheel(t, h.operator(http.MethodPatch, "/api/wheels/"+w.ID, map[string]any{"revision": edited.Revision, "enabled": true}), http.StatusOK)
 	require.Equal(t, http.StatusOK, h.operator(http.MethodPost, "/api/resource-locks", map[string]any{"kind": "wheel", "id": w.ID, "locked": false}).Code)
 
+	// The command locks it for the operator only: a locked wheel's entries go
+	// out as their own words. groups.resources.lock does not change that.
+	require.NoError(t, db.SetAgentPermissionOverrideWithScope(member, agentd.PermGroupsResourcesLock, db.PermEffectGrant, `{"group":["design"]}`, "test"))
+	lock := func(locked bool) map[string]any { return map[string]any{"kind": "wheel", "id": w.ID, "locked": locked} }
+	rec = h.agent(member, http.MethodPost, "/v1/resource-locks", lock(true))
+	require.Equal(t, http.StatusForbidden, rec.Code)
+	assert.Contains(t, rec.Body.String(), "the operator's own words")
+	assert.False(t, decodeWheel(t, h.operator(http.MethodGet, "/api/wheels/"+w.ID, nil), http.StatusOK).Locked)
+	byCommand := func(locked bool) int {
+		return testharness.Serve(h.f.Mux, agentd.AsHumanPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/resource-locks", lock(locked)))).Code
+	}
+	require.Equal(t, http.StatusOK, byCommand(true))
+	assert.True(t, decodeWheel(t, h.operator(http.MethodGet, "/api/wheels/"+w.ID, nil), http.StatusOK).Locked)
+	require.Equal(t, http.StatusOK, byCommand(false))
+	_, err = db.RevokeAgentPermission(member, agentd.PermGroupsResourcesLock)
+	require.NoError(t, err)
+
 	// A patch at a stale revision is refused with the wheel as it is now.
 	name := "daily standup"
 	rec = h.agent(member, http.MethodPatch, "/v1/wheels/"+w.ID, map[string]any{"revision": w.Revision - 1, "name": name})
