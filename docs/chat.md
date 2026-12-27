@@ -320,6 +320,8 @@ tclaude agent chat thread po_12ab34cd56ef@laptop
   next command. In a post `@bob@laptop` names Bob there.
 - One can read, post, ask and answer. Files, options to pick from, `--done`, `--unread`, the
   filters and reactions don't work there yet, and are refused by name.
+  A link covers reactions too, and marking as done the threads that one began or is asked in.
+  Both come with a later version, and nobody is told of the link again then.
 - **Who is named, asked or answered there is told here.** An agent gets it in its mailbox, and the
   operator under **Waiting for you**, in the number on the Chat tab and as a push. Only that there
   is something travels; the text is read there when it is shown.
