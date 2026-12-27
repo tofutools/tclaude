@@ -1762,6 +1762,52 @@ test('a muted channel says until when, a muted group mutes all its channels, and
   await expect(page.locator('.chat-muted-bell')).toHaveCount(0);
 });
 
+test('the top of a channel and of a thread beside it takes more rows, and no button leaves its pane', async ({ page }) => {
+  await page.setViewportSize({ width: 1500, height: 860 });
+  await open(page, 'webshop');
+  await send(page, 'main', ['Which buttons fit?']);
+  const post = page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'Which buttons fit?' });
+  await post.hover();
+  await post.getByRole('button', { name: 'Thread', exact: true }).press('Enter');
+  await expect(page.locator('.chat-thread-pane .chat-post').first()).toBeVisible();
+  for (const pane of ['channel', 'thread']) {
+    const heights = await page.evaluate(async (which) => {
+      const tab = document.querySelector('.chat-tab');
+      const head = document.querySelector(`.chat-${which}-pane .chat-head`);
+      const shown = [];
+      // What is cut away by a part around it is neither seen nor clicked.
+      const seen = (part, until) => {
+        let { left, right, top, bottom } = part.getBoundingClientRect();
+        for (let over = part.parentElement; over && over !== until; over = over.parentElement) {
+          if (getComputedStyle(over).overflowX === 'visible') continue;
+          const box = over.getBoundingClientRect();
+          [left, right, top, bottom] = [Math.max(left, box.left), Math.min(right, box.right), Math.max(top, box.top), Math.min(bottom, box.bottom)];
+        }
+        return { left, right, top, bottom };
+      };
+      for (let width = 240; width <= 900; width += 20) {
+        tab.style.gridTemplateColumns = which === 'thread' ? `200px minmax(0, 1fr) ${width}px` : `200px ${width}px minmax(0, 1fr)`;
+        await new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); });
+        const box = head.getBoundingClientRect();
+        const parts = [...head.querySelectorAll('button, .chat-title, .ui-tag')].filter((part) => part.getClientRects().length)
+          .map((part) => [part, seen(part, head)]).filter(([, at]) => at.right > at.left && at.bottom > at.top);
+        for (const [part, at] of parts) {
+          const text = `${part.getAttribute('aria-label') || part.textContent} at ${width}`;
+          if (at.left < box.left - 1 || at.right > box.right + 1 || at.bottom > box.bottom + 1) throw new Error(`${text} is out of its pane`);
+          for (const [other, to] of parts) {
+            if (other !== part && !other.contains(part) && !part.contains(other) && at.left < to.right - 2 && to.left < at.right - 2 && at.top < to.bottom - 2 && to.top < at.bottom - 2) throw new Error(`${text} is over another`);
+          }
+        }
+        shown.push(Math.round(box.height));
+      }
+      tab.style.gridTemplateColumns = '';
+      return shown;
+    }, pane);
+    expect(heights.at(-1), 'one row where all fits').toBeLessThan(50);
+    expect(heights[0]).toBeGreaterThan(heights.at(-1));
+  }
+});
+
 test('Ctrl+K in the message field opens the palette, Esc gives the cursor back, and a name goes there', async ({ page }) => {
   await open(page, 'webshop');
   const palette = page.locator('#command-palette-modal');
@@ -1791,16 +1837,31 @@ test('a channel is filtered by words and done threads, the link keeps it, and do
   const post = (text) => page.locator('.chat-channel-pane .chat-post').filter({ hasText: text });
   const button = page.locator('.chat-filter-button');
   const row = page.locator('.chat-filter');
-  await button.click();
+  const search = page.locator('.chat-channel-pane .chat-channel-search');
+  const words = search.locator('input[type=search]');
+  await field(page).click();
+  await page.keyboard.press('ControlOrMeta+f');
+  await expect(words).toBeFocused();
   await page.keyboard.type('violet');
-  await expect(row.locator('.chat-filter-says')).toContainText('1 of ');
+  await expect(search).toContainText('1 of ');
   await expect(post('The green one is not.')).toHaveCount(0);
   await expect(post('The violet button is ready.')).toHaveCount(1);
   await page.reload();
-  await expect(row.locator('input[type=search]')).toHaveValue('violet');
+  await expect(words).toHaveValue('violet');
   await expect(post('The green one is not.')).toHaveCount(0);
-  await row.getByRole('button', { name: 'Clear' }).click();
+  await words.press('Escape');
+  await expect(words).toHaveValue('');
   await expect(post('The green one is not.')).toHaveCount(1);
+  // The switch puts the row away, also after a reload, and the filter is reached at the top then.
+  const magnifier = page.locator('.chat-head .chat-search-button');
+  await magnifier.click();
+  await page.reload();
+  await expect(magnifier).toHaveAttribute('aria-pressed', 'false');
+  await expect(search).toHaveCount(0);
+  await expect(page.locator('.chat-head .chat-filter-button')).toBeVisible();
+  await magnifier.click();
+  await expect(words).toBeFocused();
+  await button.click();
 
   // Its thread is done, and goes.
   await post('The green one is not.').hover();

@@ -21,6 +21,7 @@
 
 export const SHORTCUT_SCOPES = Object.freeze([
   { id: 'global', title: 'Anywhere', summary: 'Work from any tab. Those marked yes also work while a web terminal has focus.' },
+  { id: 'chat', title: 'Chat', summary: 'In the Chat tab.' },
   { id: 'terminal', title: 'Web terminals', summary: 'While a web terminal or its tab strip has focus.' },
   { id: 'dialog', title: 'Dialogs', summary: 'Inside the dialog or editor that has focus.' },
   { id: 'process', title: 'Process editor', summary: 'While a process template is open in the editor. The review keys work while reviewing changes.' },
@@ -48,6 +49,8 @@ export const SHORTCUTS = Object.freeze([
   S('node-switch', 'global', 'Alt+Digit1-9', 'Switch node: this node, then peers in order', { fixed: true }),
   S('wizard', 'global', 'Mod+Alt+Shift+KeyW', 'Toggle wizard mode'),
   S('slop', 'global', 'Mod+Alt+Shift+KeyS', 'Toggle slop mode'),
+
+  S('chat-search', 'chat', 'Mod+KeyF', 'Search in the open channel. Pressed again in the field: the browser’s own search'),
 
   S('terminal-copy', 'terminal', 'Mod+Shift+KeyC', 'Copy the selected terminal text', { terminal: true }),
   S('terminal-paste', 'terminal', 'Mod+KeyV', 'Paste text or files', { terminal: true, fixed: true }),
@@ -344,7 +347,7 @@ export function ariaKeyShortcuts(id, os) {
 // shortcutDocsTable is the shortcut table in docs/dashboard.md, between its
 // shortcuts:begin/end markers; a jstest keeps the two equal. Regenerate:
 //   node -e "import('./pkg/claude/agentd/dashboard/js/keybindings.js').then(m => process.stdout.write(m.shortcutDocsTable()))"
-export function shortcutDocsTable(scopes = ['global', 'terminal', 'dialog']) {
+export function shortcutDocsTable(scopes = ['global', 'chat', 'terminal', 'dialog']) {
   const kbd = (chord, os) => chordParts(chord, os).map(part => `<kbd>${part === '|' ? '&#124;' : part}</kbd>`).join(' ');
   const keys = (id, os) => shortcutChords(id, { defaults: true }).map(chord => kbd(chord, os)).join(' or ');
   const where = { true: 'yes', false: 'no', setting: 'with **Command palette in terminals**' };
