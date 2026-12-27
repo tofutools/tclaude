@@ -1,5 +1,8 @@
 // chat-tab-one-line.js -- a field for a post is one line, its buttons beside the text, for as
 // long as the text fits there. Then the buttons go under it, and the text has the full width.
+//
+// It makes a canvas to measure text with, which is never put into the page.
+// dashboard-imperative-boundary: browser-io
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 
