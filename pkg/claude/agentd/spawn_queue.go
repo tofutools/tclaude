@@ -511,7 +511,11 @@ func spawnQueueReplayRequest(e *db.SpawnQueueEntry, g *db.AgentGroup) (*http.Req
 		}
 		req = req.WithContext(context.WithValue(req.Context(), peerKey{}, &peer{PID: -1, ConvID: a.CurrentConvID, HasClaudeAncestor: true}))
 	case db.SpawnRequesterPeer:
-		// Trust is asked now, as on each request of the machine.
+		// Trust is asked now, as on each request of the machine, and none comes while
+		// federation is off.
+		if cfg, err := config.Load(); err != nil || cfg.Federation == nil || !cfg.Federation.Enabled {
+			return nil, "federation was off when its turn came"
+		}
 		p, err := db.GetFederationPeer(e.RequesterPeer)
 		if err != nil {
 			return nil, "cannot read the requesting machine: " + err.Error()
@@ -543,9 +547,34 @@ func finishSpawnQueueEntry(e *db.SpawnQueueEntry, state, reason, agentID string)
 		slog.Warn("spawn queue: finish failed", "queue_id", e.ID, "error", err)
 		return
 	}
-	if !ended {
-		return
+	if ended {
+		tellSpawnQueueOutcome(e, state, reason, agentID)
 	}
+}
+
+// queuedSpawnsOfPeer are the spawns of a linked machine's operator that wait.
+func queuedSpawnsOfPeer(instanceID string) []*db.SpawnQueueEntry {
+	entries, err := db.ListSpawnQueue(false)
+	if err != nil {
+		slog.Warn("spawn queue: list failed", "error", err)
+	}
+	return slices.DeleteFunc(entries, func(e *db.SpawnQueueEntry) bool { return e.RequesterPeer != instanceID })
+}
+
+// tellSpawnsEndedByUnlink tells of those of the spawns that ended with their machine's link.
+func tellSpawnsEndedByUnlink(waited []*db.SpawnQueueEntry) {
+	for _, e := range waited {
+		now, err := db.GetSpawnQueueEntry(e.ID)
+		if err == nil && now != nil && now.State == db.SpawnQueueFailed && now.Reason == db.SpawnQueuePeerUnlinked {
+			tellSpawnQueueOutcome(e, now.State, now.Reason, "")
+		}
+	}
+	if len(waited) > 0 {
+		kickSpawnQueue()
+	}
+}
+
+func tellSpawnQueueOutcome(e *db.SpawnQueueEntry, state, reason, agentID string) {
 	slog.Info("spawn queue entry ended", "queue_id", e.ID, "group", e.GroupName, "name", e.Name, "state", state, "reason", reason)
 	// A remote requester hears the outcome of its request as a spawn result,
 	// and the request has its own federation audit trail.

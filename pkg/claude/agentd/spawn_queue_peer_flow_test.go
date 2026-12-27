@@ -2,6 +2,7 @@ package agentd_test
 
 import (
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -89,10 +90,17 @@ func TestSpawnQueue_AMachineWithoutTrustLaunchesNothing(t *testing.T) {
 	}{
 		"lowered": {func(t *testing.T, fh *fedHarness) { setFedTrustLevel(t, fh, db.FederationTrustRestricted) }, "lost its unrestricted trust"},
 		"unlinked": {func(t *testing.T, fh *fedHarness) {
-			gone, err := db.UntrustFederationPeer(fh.peer.id.ID())
-			require.NoError(t, err)
-			require.True(t, gone)
+			rec := fedHuman(t, fh.f, http.MethodPost, "/v1/federation/peers/untrust", map[string]any{"instance": "bob"})
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			assert.Equal(t, db.SpawnQueueFailed, queueOutcome(t).State, "at once")
 		}, "was unlinked"},
+		"federation off": {func(t *testing.T, _ *fedHarness) {
+			_, err := config.Update(func(c *config.Config, e error) error {
+				c.Federation.Enabled = false
+				return e
+			})
+			require.NoError(t, err)
+		}, "federation was off"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			fh := newFedHarness(t)
@@ -103,6 +111,22 @@ func TestSpawnQueue_AMachineWithoutTrustLaunchesNothing(t *testing.T) {
 			e := queueOutcome(t)
 			assert.Equal(t, db.SpawnQueueFailed, e.State)
 			assert.Contains(t, e.Reason, c.reason)
+			told, err := db.ListHumanMessagesPage(db.HumanMessageFilter{}, 0, 50)
+			require.NoError(t, err)
+			notices := 0
+			for _, m := range told {
+				if m.Subject == "Queued spawn failed" {
+					notices++
+					assert.Contains(t, m.Body, "of the operator of linked node bob")
+					assert.Contains(t, m.Body, c.reason)
+				}
+			}
+			assert.Equal(t, 1, notices)
+			rows, err := db.ListAuditLog(db.AuditLogFilter{Limit: 100})
+			require.NoError(t, err)
+			assert.True(t, slices.ContainsFunc(rows, func(row db.AuditLogEntry) bool {
+				return row.Verb == "spawn.queue.failed" && row.ActorLabel == "remote:operator@"+fh.peer.id.ID()
+			}))
 			for _, m := range fh.f.ListGroupMembers("crew") {
 				assert.NotEqual(t, "waiter", m.Title)
 			}
