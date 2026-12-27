@@ -57,6 +57,10 @@ func (o Origin) Known() bool {
 // chatPostHeader is the start of what an agent gets about posts in the chat.
 var chatPostHeader = regexp.MustCompile(`^\[system: (?:new chat post|[0-9]+ new chat posts) #`)
 
+// operatorElsewhere follows the operator's name when they wrote from another machine of theirs.
+// Somebody of another machine has an "@" in their name, and an agent its id in brackets.
+var operatorElsewhere = regexp.MustCompile(`^, from [^@()]+$`)
+
 // ClassifyUserText sorts user-side text a harness recorded as the user's:
 // a tclaude agent message or a post in the chat is a peer's, or the operator's when the operator
 // sent it, or the system's when it names no sender; other tclaude notices
@@ -74,7 +78,7 @@ func ClassifyUserText(text string) (Origin, string) {
 			sender, _, _ := strings.Cut(from, ";")
 			if rest, ok := strings.CutPrefix(sender, "the human operator"); ok && !strings.Contains(sender, " (agt_") {
 				chat := chatPostHeader.MatchString(header) && (strings.HasPrefix(rest, " in ch:") || strings.HasPrefix(rest, " in ch_"))
-				if chat || rest == "" || strings.HasPrefix(rest, ". Read it with") {
+				if chat || rest == "" || operatorElsewhere.MatchString(rest) || strings.HasPrefix(rest, ". Read it with") {
 					return OriginHuman, ""
 				}
 			}

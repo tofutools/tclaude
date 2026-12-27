@@ -235,14 +235,15 @@ without either the command says what the machine can do now.
 Nothing else of the chat is open by this: no list of channels, no search, and no
 thread that waits for somebody else (`404`). A thread can be read and answered in
 for ten minutes after it was last in the list. Links in it to other channels stay
-names, and files, tasks and pull requests are not opened with it. An answer says
-where it came from: the thread and the agents who are told of it name "operator,
+names, and files, tasks and pull requests are not opened with it. The words of an answer
+work as yours do, so `@name` and `@channel` wake agents. An answer says where it came from: the thread and the agents who are told of it name "operator,
 from hub". Both nodes audit each answer.
 
 Routes: `GET /api/human-chat` (50 of each part, then
-`?part=questions|confirm&after=THREAD`), `GET /api/human-chat/thread?post=ID` and
-`POST /api/human-chat/answer {thread, body | pick+question | confirm+seen |
-not_yet, key}`.
+`?part=questions|confirm&after=` with the part's `_next`), `GET /api/human-chat/thread?post=ID` and
+`POST /api/human-chat/answer {thread, question, body | pick | confirm+seen |
+not_yet, key}`. `question` is the post that was answered or confirmed, as shown: if another
+one waits by then, the answer is refused.
 
 ## Operator access requests
 

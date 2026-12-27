@@ -22,10 +22,10 @@ func migrateV397toV398(d *sql.DB) error {
 	if there, err := txTableExists(tx, "federation_peers"); err != nil {
 		return fmt.Errorf("migrate v397→v398 (peer human chat): %w", err)
 	} else if there {
-		// Full trust that ends, by whatever way, is told of anew when it comes back.
+		// Full trust that is given, by whatever way, is told of, also when it was there before.
 		stmts = append(stmts,
 			`CREATE TRIGGER IF NOT EXISTS federation_peer_human_chat_restricted AFTER UPDATE OF trust_level ON federation_peers
-			WHEN NEW.trust_level != 'unrestricted' BEGIN
+			WHEN NEW.trust_level != OLD.trust_level BEGIN
 				UPDATE federation_peer_human_chat SET told = 0 WHERE peer = NEW.instance_id;
 			END`,
 			`CREATE TRIGGER IF NOT EXISTS federation_peer_human_chat_gone AFTER DELETE ON federation_peers BEGIN

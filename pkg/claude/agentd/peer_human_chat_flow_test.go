@@ -40,7 +40,7 @@ type humanChatRow struct {
 type humanChatList struct {
 	Questions []humanChatRow `json:"questions"`
 	Total     int            `json:"questions_total"`
-	More      bool           `json:"questions_more"`
+	Next      string         `json:"questions_next"`
 	Confirm   []humanChatRow `json:"confirm"`
 }
 
@@ -103,6 +103,14 @@ func (h *humanChatFlow) list(query string) (out humanChatList) {
 	return out
 }
 
+func (h *humanChatFlow) newestAnswer() *db.ChatPost {
+	h.t.Helper()
+	posts, err := db.ListChatReplies(h.secret.ID, db.ChatPostPage{Limit: 1})
+	require.NoError(h.t, err)
+	require.Len(h.t, posts, 1)
+	return posts[0]
+}
+
 func threadsOf(rows []humanChatRow) (out []string) {
 	for _, row := range rows {
 		out = append(out, row.Thread)
@@ -114,7 +122,7 @@ func threadsOf(rows []humanChatRow) (out []string) {
 func (h *humanChatFlow) codes(as http.Handler) [3]int {
 	h.t.Helper()
 	return [3]int{h.get(as, "/api/human-chat").Code, h.get(as, "/api/human-chat/thread?post="+h.open.ID).Code,
-		h.answer(as, map[string]any{"thread": h.open.ID, "body": "from afar"}).Code}
+		h.answer(as, map[string]any{"thread": h.open.ID, "question": h.open.ID, "body": "from afar"}).Code}
 }
 
 const humanChatTold = "can be answered from your other machines"
@@ -184,7 +192,7 @@ func TestPeerHumanChat_TheTwoRights(t *testing.T) {
 	assert.True(t, got.Questions[0].Answerable)
 	for why, id := range map[string]string{"a direct message": h.direct.ID, "it waits for somebody else": h.carls.ID, "none": "po_000000000000", "no id": "x"} {
 		assert.Equal(t, http.StatusNotFound, h.get(h.operator, "/api/human-chat/thread?post="+id).Code, why)
-		assert.Equal(t, http.StatusNotFound, h.answer(h.operator, map[string]any{"thread": id, "body": "hi"}).Code, why)
+		assert.Equal(t, http.StatusNotFound, h.answer(h.operator, map[string]any{"thread": id, "question": id, "body": "hi"}).Code, why)
 	}
 	h.setOff(true)
 	assert.Equal(t, [3]int{403, 403, 403}, h.codes(h.operator), "shut, whatever is given")
@@ -195,7 +203,7 @@ func TestPeerHumanChat_TheTwoRights(t *testing.T) {
 	assert.Equal(t, []string{h.open.ID, h.secret.ID, h.direct.ID}, threadsOf(got.Questions))
 	assert.False(t, got.Questions[2].Answerable, "that right is for the group alone")
 	assert.Equal(t, http.StatusOK, h.get(h.operator, "/api/human-chat/thread?post="+h.direct.ID).Code)
-	assert.Equal(t, http.StatusForbidden, h.answer(h.operator, map[string]any{"thread": h.direct.ID, "body": "go"}).Code)
+	assert.Equal(t, http.StatusForbidden, h.answer(h.operator, map[string]any{"thread": h.direct.ID, "question": h.direct.ID, "body": "go"}).Code)
 }
 
 // An answer is the operator's, says from which machine it came, and can be read for a while after.
@@ -205,27 +213,31 @@ func TestPeerHumanChat_Answers(t *testing.T) {
 	h.tell()
 	got := h.list("")
 	require.Len(t, got.Confirm, 1)
-	seen := got.Confirm[0].Version
+	seen, proposal := got.Confirm[0].Version, got.Confirm[0].Proposal["id"]
 
 	for why, body := range map[string]map[string]any{
-		"nothing": {}, "two at once": {"confirm": true, "seen": seen, "not_yet": true}, "no version": {"confirm": true}, "a pick of nothing": {"pick": []int{1}}} {
-		body["thread"] = h.done.ID
+		"nothing": {}, "two at once": {"confirm": true, "seen": seen, "not_yet": true}, "no version": {"confirm": true}, "a pick and not yet": {"pick": []int{1}, "not_yet": true}} {
+		body["thread"], body["question"] = h.done.ID, proposal
 		assert.Equal(t, http.StatusBadRequest, h.answer(h.operator, body).Code, why)
 	}
-	rec := h.answer(h.operator, map[string]any{"thread": h.open.ID, "body": "blue", "key": "k"})
+	rec := h.answer(h.operator, map[string]any{"thread": h.open.ID, "question": h.open.ID, "body": "blue", "key": "k"})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), `"created":true`)
-	rec = h.answer(h.operator, map[string]any{"thread": h.open.ID, "body": "blue", "key": "k"})
+	rec = h.answer(h.operator, map[string]any{"thread": h.open.ID, "question": h.open.ID, "body": "blue", "key": "k"})
 	assert.Contains(t, rec.Body.String(), `"created":false`, "the same key answers once")
 	assert.NotContains(t, threadsOf(h.list("").Questions), h.open.ID)
 	page := h.get(h.operator, "/api/human-chat/thread?post="+h.open.ID)
 	require.Equal(t, http.StatusOK, page.Code, "it was in the list until now")
-	assert.Contains(t, page.Body.String(), `"author_name":"operator, from bob"`)
+	assert.Contains(t, page.Body.String(), `"author_name":"operator, from bob","from_machine":"bob"`)
+	agentd.ForgetHumanChatShownForTest()
+	rec = h.answer(h.operator, map[string]any{"thread": h.open.ID, "question": h.open.ID, "body": "blue", "key": "k"})
+	assert.Contains(t, rec.Body.String(), `"created":false`, "also after a restart")
+	assert.Equal(t, http.StatusNotFound, h.answer(h.operator, map[string]any{"thread": h.open.ID, "question": h.open.ID, "body": "green", "key": "l"}).Code)
 
 	// Something was said after it was read.
 	_, _, err := db.AddChatPost(db.NewChatPost{ChannelID: h.plans.ID, ReplyTo: h.done.ID, Author: h.carl, AuthorName: "carl", Body: "wait, not the door"})
 	require.NoError(t, err)
-	confirm := map[string]any{"thread": h.done.ID, "confirm": true, "seen": seen}
+	confirm := map[string]any{"thread": h.done.ID, "question": proposal, "confirm": true, "seen": seen}
 	assert.Equal(t, http.StatusConflict, h.answer(h.operator, confirm).Code)
 	got = h.list("?part=confirm")
 	require.Len(t, got.Confirm, 1, "it still waits")
@@ -233,12 +245,19 @@ func TestPeerHumanChat_Answers(t *testing.T) {
 	rec = h.answer(h.operator, confirm)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), `"done":true`)
+	assert.Equal(t, http.StatusConflict, h.answer(h.operator, map[string]any{"thread": h.done.ID, "question": proposal, "not_yet": true}).Code, "it is settled")
 
-	rec = h.answer(h.operator, map[string]any{"thread": h.direct.ID, "body": "go home"})
+	// Another question than the one that was read.
+	_, _, err = db.AddChatPost(db.NewChatPost{ChannelID: h.hush.ID, ReplyTo: h.secret.ID, Author: h.carl, AuthorName: "carl", Body: "and drop the database?", WaitsFor: db.ChatOperator})
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusConflict, h.answer(h.operator, map[string]any{"thread": h.secret.ID, "question": h.secret.ID, "body": "yes"}).Code)
+	h.secret = h.newestAnswer()
+
+	rec = h.answer(h.operator, map[string]any{"thread": h.direct.ID, "question": h.direct.ID, "body": "go home"})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
 	long := strings.Repeat("word ", 7000)
-	rec = h.answer(h.operator, map[string]any{"thread": h.secret.ID, "body": long})
+	rec = h.answer(h.operator, map[string]any{"thread": h.secret.RootID, "question": h.secret.ID, "body": long})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.GreaterOrEqual(t, agentd.PeerViewBodyLimitForTest("/api/human-chat/answer"), len(long), "it gets here whole")
 
@@ -290,16 +309,17 @@ func TestPeerHumanChat_Parts(t *testing.T) {
 	}
 	first := h.list("")
 	require.Len(t, first.Questions, 50)
-	assert.True(t, first.More)
+	require.NotEmpty(t, first.Next)
 	assert.Equal(t, 63, first.Total)
-	rest := h.list("?part=questions&after=" + first.Questions[49].Thread)
+	rest := h.list("?part=questions&after=" + first.Next)
 	assert.Len(t, rest.Questions, 13)
-	assert.False(t, rest.More)
+	assert.Empty(t, rest.Next)
 	assert.Equal(t, 63, rest.Total)
 	assert.Empty(t, rest.Confirm)
 	assert.NotContains(t, threadsOf(first.Questions), rest.Questions[0].Thread)
-	require.Equal(t, http.StatusOK, h.answer(h.operator, map[string]any{"thread": first.Questions[49].Thread, "body": "yes"}).Code)
-	again := h.list("?part=questions&after=" + first.Questions[49].Thread)
-	assert.Len(t, again.Questions, 50, "it waits no more, so from the start")
+	_, _, err := db.AddChatPost(db.NewChatPost{ChannelID: h.plans.ID, ReplyTo: first.Questions[49].Thread, Author: h.carl, AuthorName: "carl", Body: "or that?", WaitsFor: db.ChatOperator})
+	require.NoError(t, err)
+	again := h.list("?part=questions&after=" + first.Next)
+	assert.Len(t, again.Questions, 50, "it is the last one now, so from the start")
 	assert.Equal(t, http.StatusBadRequest, h.get(h.operator, "/api/human-chat?after=x").Code)
 }

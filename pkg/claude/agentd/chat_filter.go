@@ -31,13 +31,14 @@ type chatFilterJSON struct {
 
 // chatFoundJSON is an answer for which a post is shown that does not fit itself.
 type chatFoundJSON struct {
-	Post       string         `json:"post"`
-	Seq        int64          `json:"seq"`
-	Author     string         `json:"author"`
-	AuthorName string         `json:"author_name,omitempty"`
-	Outside    bool           `json:"outside,omitempty"`
-	CreatedAt  string         `json:"created_at"`
-	Piece      []db.ChatPiece `json:"piece"`
+	Post        string         `json:"post"`
+	Seq         int64          `json:"seq"`
+	Author      string         `json:"author"`
+	AuthorName  string         `json:"author_name,omitempty"`
+	FromMachine string         `json:"from_machine,omitempty"`
+	Outside     bool           `json:"outside,omitempty"`
+	CreatedAt   string         `json:"created_at"`
+	Piece       []db.ChatPiece `json:"piece"`
 }
 
 // chatFiltered are the posts of a channel that fit a request's filter.
@@ -165,7 +166,7 @@ func (f *chatFiltered) addFound(parent context.Context, posts []chatPostJSON) er
 	}
 	for _, hit := range found {
 		p := hit.Post
-		posts[at[p.ID]].Found = &chatFoundJSON{Post: p.ID, Seq: p.Seq, Author: p.Author, AuthorName: chatShownAuthor(p), Outside: chatFromOutside(p),
+		posts[at[p.ID]].Found = &chatFoundJSON{Post: p.ID, Seq: p.Seq, Author: p.Author, AuthorName: chatShownAuthor(p), FromMachine: chatOperatorMachine(p), Outside: chatFromOutside(p),
 			CreatedAt: rfc3339(p.CreatedAt), Piece: hit.Piece}
 	}
 	return err

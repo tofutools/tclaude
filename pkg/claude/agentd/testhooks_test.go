@@ -3516,3 +3516,10 @@ func (k ChatFetchForTest) Open(ctx context.Context, piece func(at, length int64)
 			return chatFilePieceJSON{Size: k.Size, Offset: at, Data: data}, err
 		}}}
 }
+
+// ForgetHumanChatShownForTest is a restart, for what the machines were shown.
+func ForgetHumanChatShownForTest() {
+	peerHumanChatShown.Lock()
+	defer peerHumanChatShown.Unlock()
+	clear(peerHumanChatShown.at)
+}

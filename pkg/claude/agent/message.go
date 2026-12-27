@@ -546,15 +546,25 @@ func NoticeSenderName(title string) string {
 // the human operator: by that word, by the name that the operator gave themselves, or with
 // an "(operator)" behind or before another name, in brackets of any kind. Of the rest only its
 // letters and digits count. So does a name that reads like somebody's on another machine
-// (ElsewhereName), as "ann@laptop" when a machine of that name is linked.
+// (ElsewhereName), as "ann@laptop" when a machine of that name is linked, and one like "operator,
+// from laptop".
 func PassesForOperator(name string) bool {
 	if passesForElsewhere(name) || operatorWordPattern.MatchString(onlyLetters(name, true)) || operatorInBrackets.MatchString(notLetters.ReplaceAllString(strings.Map(bracketSign, norm.NFKC.String(name)), " ")) {
+		return true
+	}
+	spaced := func(s string) string {
+		return strings.TrimSpace(notLetters.ReplaceAllString(strings.Map(bracketSign, norm.NFKC.String(s)), " "))
+	}
+	if operatorFrom.MatchString(spaced(name)) {
 		return true
 	}
 	letters := onlyLetters(name, false)
 	own := onlyLetters(db.OperatorName(), false)
 	if own == "" {
 		return false
+	}
+	if strings.HasPrefix(spaced(name), spaced(db.OperatorName())+" from ") {
+		return true
 	}
 	before, is := strings.CutSuffix(letters, own)
 	after, begins := strings.CutPrefix(letters, own)
@@ -566,7 +576,9 @@ var operatorWordPattern = regexp.MustCompile(`(^|\()(the)?(human)?operator(\(|$)
 // Also with more in the brackets, as "(operator - away)": the word begins or ends what is in them.
 var (
 	operatorInBrackets = regexp.MustCompile(`\( *(the )?(human )?operator( |\(|$)|\(([^(]* )?operator *(\(|$)`)
-	notLetters         = regexp.MustCompile(`[^\p{L}\p{N}(]+`)
+	// As the operator is called at an answer from another machine.
+	operatorFrom = regexp.MustCompile(`^(the )?(human )?operator from `)
+	notLetters   = regexp.MustCompile(`[^\p{L}\p{N}(]+`)
 )
 
 // bracketSign is a small letter, "(" for a bracket of any kind, whichever way it opens, also

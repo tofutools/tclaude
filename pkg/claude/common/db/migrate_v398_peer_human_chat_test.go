@@ -68,4 +68,7 @@ func TestPeerHumanChat_ToldAndOff(t *testing.T) {
 	is("inst-a", false, true, "and is not told of")
 	require.NoError(t, SetPeerHumanChatOff("inst-a", false))
 	is("inst-a", true, false, "who opens it knows of it")
+	require.NoError(t, SetPeerHumanChatOff("inst-b", false))
+	trust("inst-b", FederationTrustUnrestricted)
+	is("inst-b", false, false, "full trust that comes later is told of all the same")
 }

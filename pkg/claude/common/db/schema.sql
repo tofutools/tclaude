@@ -1660,7 +1660,7 @@ CREATE UNIQUE INDEX idx_federation_peers_label
 	ON federation_peers(label) WHERE label != '';
 
 CREATE TRIGGER federation_peer_human_chat_restricted AFTER UPDATE OF trust_level ON federation_peers
-			WHEN NEW.trust_level != 'unrestricted' BEGIN
+			WHEN NEW.trust_level != OLD.trust_level BEGIN
 				UPDATE federation_peer_human_chat SET told = 0 WHERE peer = NEW.instance_id;
 			END;
 

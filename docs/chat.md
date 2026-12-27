@@ -1582,4 +1582,5 @@ agents, private channels that they neither made nor were added to, and channels 
 they left. `channels ls --along` lists those as well. `@operator` does not reach them in
 such a channel, and the sender is told; a question with `--ask operator` does. In a private channel the operator can post too; in a direct message only the
 two it is between can. From
-[linked machines](#channels-on-another-machine) only open channels of groups can be reached.
+[linked machines](#channels-on-another-machine) only open channels of groups can be reached,
+and by the operator of a machine that you let, also [what waits for you](federation-work.md#what-waits-for-you-in-the-chat).

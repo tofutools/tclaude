@@ -3,6 +3,7 @@ package agentd
 import (
 	"cmp"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"sync"
@@ -119,7 +120,8 @@ type peerHumanChatRow struct {
 }
 
 // peerHumanChatList serves the questions and the proposals that wait for the operator, the
-// longest waiting first, ?part=questions or confirm with ?after=<thread> for the next ones.
+// longest waiting first, ?part=questions or confirm with ?after=, the part's _next, for the next
+// ones.
 func peerHumanChatList(w http.ResponseWriter, r *http.Request, v *peerView, by chatCaller) {
 	if !chatPeerQuery(w, r, "part", "after") {
 		return
@@ -145,7 +147,7 @@ func peerHumanChatList(w http.ResponseWriter, r *http.Request, v *peerView, by c
 			writeChatError(w, err)
 			return
 		}
-		rows, total, more, err := peerHumanChatPart(peer, by, threads, one.name == "confirm", after)
+		rows, total, next, err := peerHumanChatPart(peer, by, threads, one.name == "confirm", after)
 		if err != nil {
 			writeChatError(w, err)
 			return
@@ -153,15 +155,21 @@ func peerHumanChatList(w http.ResponseWriter, r *http.Request, v *peerView, by c
 		for _, row := range rows {
 			shown = append(shown, row.Thread)
 		}
-		out[one.name], out[one.name+"_total"], out[one.name+"_more"] = rows, total, more
+		out[one.name], out[one.name+"_total"] = rows, total
+		if next != "" {
+			out[one.name+"_next"] = next
+		}
 	}
 	peerHumanChatShow(peer, shown, time.Now())
 	writeJSON(w, http.StatusOK, out)
 }
 
-func peerHumanChatPart(peer string, by chatCaller, threads []db.ChatThread, confirm bool, after string) (rows []peerHumanChatRow, total int, more bool, err error) {
+func peerHumanChatPart(peer string, by chatCaller, threads []db.ChatThread, confirm bool, after string) (rows []peerHumanChatRow, total int, next string, err error) {
 	rows = []peerHumanChatRow{}
 	channels := map[string]*db.ChatChannel{}
+	var last db.ChatThread
+	// A thread that changed may be elsewhere in the list now, so its version is part of the place.
+	place := func(t db.ChatThread) string { return fmt.Sprintf("%s.%d", t.RootID, t.Version) }
 	skip := after != ""
 	for _, t := range threads {
 		if confirm && t.ProposedTo != db.ChatOperator {
@@ -170,7 +178,7 @@ func peerHumanChatPart(peer string, by chatCaller, threads []db.ChatThread, conf
 		c, seen := channels[t.ChannelID]
 		if !seen {
 			if c, err = db.GetChatChannel(t.ChannelID); err != nil {
-				return nil, 0, false, err
+				return nil, 0, "", err
 			}
 			if c.ReadOnly() || !peerHumanChatHolds(peer, PermHumanChatRead, c) {
 				c = nil
@@ -182,23 +190,24 @@ func peerHumanChatPart(peer string, by chatCaller, threads []db.ChatThread, conf
 		}
 		total++
 		if skip {
-			skip = t.RootID != after
+			skip = place(t) != after
 			continue
 		}
-		if more = more || len(rows) == peerHumanChatRows; more {
+		if len(rows) == peerHumanChatRows {
+			next = place(last)
 			continue
 		}
 		row, err := peerHumanChatRowOf(peer, by, t, c, confirm)
 		if err != nil {
-			return nil, 0, false, err
+			return nil, 0, "", err
 		}
-		rows = append(rows, row)
+		rows, last = append(rows, row), t
 	}
 	if skip {
-		// The last one that was shown waits no more: from the start again.
+		// The last one that was shown changed or waits no more: from the start again.
 		return peerHumanChatPart(peer, by, threads, confirm, "")
 	}
-	return rows, total, more, nil
+	return rows, total, next, nil
 }
 
 func peerHumanChatRowOf(peer string, by chatCaller, t db.ChatThread, c *db.ChatChannel, confirm bool) (row peerHumanChatRow, err error) {
@@ -272,8 +281,40 @@ func (t *chatThreadJSON) stripForPeerHuman() {
 
 // peerHumanChatFind returns the thread's first post when the machine may read it: it waits for
 // the operator, or did until a moment ago. Every other reason is the same 404.
-func peerHumanChatFind(peer, id string) (*db.ChatPost, *db.ChatChannel, error) {
-	none := &chatRefError{status: http.StatusNotFound, code: "not_found", message: "no such thread waits for the operator"}
+// With the key of an answer that is there already it finds the thread for the second try.
+func peerHumanChatFind(peer, id, key string) (*db.ChatPost, *db.ChatChannel, db.ChatThread, error) {
+	none := db.ChatThread{}
+	p, c, err := peerHumanChatRoot(peer, id)
+	if err != nil {
+		return nil, nil, none, err
+	}
+	states, err := db.ChatThreadsOf([]*db.ChatPost{p})
+	if err != nil {
+		return nil, nil, none, err
+	}
+	t, now := states[p.ID], time.Now()
+	if !t.Done && (t.WaitsFor == db.ChatOperator || t.ProposedTo == db.ChatOperator) {
+		peerHumanChatShow(peer, []string{p.ID}, now)
+		return p, c, t, nil
+	}
+	if peerHumanChatStillShown(peer, p.ID, now) {
+		return p, c, t, nil
+	}
+	if key != "" {
+		if used, err := db.ChatKeyUsed(c.ID, db.ChatOperator, key); err != nil || used {
+			return p, c, t, err
+		}
+	}
+	return nil, nil, none, errNoHumanChatThread()
+}
+
+func errNoHumanChatThread() error {
+	return &chatRefError{status: http.StatusNotFound, code: "not_found", message: "no such thread waits for the operator"}
+}
+
+// peerHumanChatRoot returns the first post of a thread in a channel that the machine's right covers.
+func peerHumanChatRoot(peer, id string) (*db.ChatPost, *db.ChatChannel, error) {
+	none := errNoHumanChatThread()
 	if !db.IsChatPostID(id) {
 		return nil, nil, none
 	}
@@ -286,16 +327,6 @@ func peerHumanChatFind(peer, id string) (*db.ChatPost, *db.ChatChannel, error) {
 	if p.RootID != "" || !peerHumanChatHolds(peer, PermHumanChatRead, c) {
 		return nil, nil, none
 	}
-	states, err := db.ChatThreadsOf([]*db.ChatPost{p})
-	if err != nil {
-		return nil, nil, err
-	}
-	t := states[p.ID]
-	if t.Done || t.WaitsFor != db.ChatOperator && t.ProposedTo != db.ChatOperator {
-		if !peerHumanChatStillShown(peer, p.ID, time.Now()) {
-			return nil, nil, none
-		}
-	}
 	return p, c, nil
 }
 
@@ -305,7 +336,7 @@ func peerHumanChatThread(w http.ResponseWriter, r *http.Request, v *peerView, by
 	if !chatPeerQuery(w, r, "post", "limit", "before", "after") {
 		return
 	}
-	p, c, err := peerHumanChatFind(v.peer.InstanceID, r.URL.Query().Get("post"))
+	p, c, _, err := peerHumanChatFind(v.peer.InstanceID, r.URL.Query().Get("post"), "")
 	if err != nil {
 		writeChatError(w, err)
 		return
@@ -340,9 +371,11 @@ func peerHumanChatAnswer(w http.ResponseWriter, r *http.Request, v *peerView, by
 		Thread string `json:"thread"`
 		// Body is the answer, or goes with one of the others.
 		Body string `json:"body"`
-		// Pick are numbers of options of Question, as it was shown.
-		Pick     []int  `json:"pick"`
+		// Question is the post that asked, or proposed the thread as done, as it was shown: an
+		// answer to another one than waits now is refused.
 		Question string `json:"question"`
+		// Pick are numbers of its options.
+		Pick []int `json:"pick"`
 		// Confirm that the thread is done, as it was at version Seen, or say that it is NotYet.
 		Confirm bool   `json:"confirm"`
 		Seen    int64  `json:"seen"`
@@ -353,7 +386,7 @@ func peerHumanChatAnswer(w http.ResponseWriter, r *http.Request, v *peerView, by
 		return
 	}
 	peer := v.peer.InstanceID
-	p, c, err := peerHumanChatFind(peer, body.Thread)
+	p, c, state, err := peerHumanChatFind(peer, body.Thread, body.Key)
 	if err != nil {
 		writeChatError(w, err)
 		return
@@ -364,12 +397,24 @@ func peerHumanChatAnswer(w http.ResponseWriter, r *http.Request, v *peerView, by
 		return
 	}
 	picks, words := len(body.Pick) > 0, strings.TrimSpace(body.Body)
-	if body.Confirm && body.NotYet || picks && (body.Confirm || body.NotYet) || picks != (body.Question != "") ||
+	if body.Confirm && body.NotYet || picks && (body.Confirm || body.NotYet) || body.Question == "" ||
 		body.Confirm != (body.Seen > 0) || !picks && !body.Confirm && !body.NotYet && words == "" {
-		writeError(w, http.StatusBadRequest, "invalid_arg", "give one answer: words, a pick with its question, confirm with the version that was read, or not_yet")
+		writeError(w, http.StatusBadRequest, "invalid_arg", "give the question that is answered, and one answer: words, a pick, confirm with the version that was read, or not_yet")
 		return
 	}
-	post := chatPostBody{Thread: p.ID, Body: body.Body, Key: body.Key, Pick: body.Pick, Question: body.Question}
+	post := chatPostBody{Thread: p.ID, Body: body.Body, Key: body.Key, Pick: body.Pick}
+	if retry, err := db.ChatKeyUsed(c.ID, by.ID, body.Key); err != nil {
+		writeChatError(w, err)
+		return
+	} else if !retry {
+		if same, err := peerHumanChatSame(state, body.Question, body.NotYet); err != nil || !same {
+			writeChatError(w, cmp.Or(err, db.ErrChatChangedMeanwhile))
+			return
+		}
+	}
+	if picks {
+		post.Question = body.Question
+	}
 	v.auditDetail = "answer thread=" + p.ID
 	switch {
 	case body.Confirm:
@@ -384,11 +429,25 @@ func peerHumanChatAnswer(w http.ResponseWriter, r *http.Request, v *peerView, by
 	if !ok {
 		return
 	}
-	state, err := chatThreadState(by, p.ID)
+	now, err := chatThreadState(by, p.ID)
 	if err != nil {
 		writeChatError(w, err)
 		return
 	}
-	state.stripForPeerHuman()
-	writeJSON(w, http.StatusOK, map[string]any{"id": sent.post.ID, "seq": sent.post.Seq, "created": sent.created, "state": state})
+	now.stripForPeerHuman()
+	writeJSON(w, http.StatusOK, map[string]any{"id": sent.post.ID, "seq": sent.post.Seq, "created": sent.created, "state": now})
+}
+
+// peerHumanChatSame reports whether what waits for the operator in the thread is still the question
+// or the proposal that they were shown. When nothing waits any more, words are one more answer, but
+// "not yet" would open again what somebody has settled.
+func peerHumanChatSame(t db.ChatThread, question string, notYet bool) (bool, error) {
+	if t.ProposedTo != "" || notYet {
+		return t.ProposedPost == question, nil
+	}
+	if t.WaitsFor != db.ChatOperator {
+		return true, nil
+	}
+	asked, err := db.ChatWaitedQuestion(t)
+	return asked == nil || asked.ID == question, err
 }

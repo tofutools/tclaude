@@ -40,12 +40,12 @@ const chatWakeWaiting = `m.delivered_at IS NULL AND m.read_at IS NULL AND m.nudg
 func addChatWakesTx(tx *sql.Tx, p *ChatPost, groupID int64, wakes []ChatWake, now time.Time) error {
 	for _, w := range wakes {
 		var id int64
-		var author string
+		var author, name string
 		// Only the newest, so that posts come in order, and only of one author: a
-		// message belongs to who sent it.
-		err := tx.QueryRow(`SELECT m.id, p.author FROM chat_wakes w JOIN agent_messages m ON m.id = w.message_id JOIN chat_posts p ON p.id = w.post_id
-			WHERE (p.id = ?1 OR p.root_id = ?1) AND m.to_agent = ?2 AND `+chatWakeWaiting+` ORDER BY m.id DESC LIMIT 1`, p.Thread(), w.AgentID).Scan(&id, &author)
-		if errors.Is(err, sql.ErrNoRows) || err == nil && author != p.Author {
+		// message belongs to who sent it, and says from which machine the operator did.
+		err := tx.QueryRow(`SELECT m.id, p.author, p.author_name FROM chat_wakes w JOIN agent_messages m ON m.id = w.message_id JOIN chat_posts p ON p.id = w.post_id
+			WHERE (p.id = ?1 OR p.root_id = ?1) AND m.to_agent = ?2 AND `+chatWakeWaiting+` ORDER BY m.id DESC LIMIT 1`, p.Thread(), w.AgentID).Scan(&id, &author, &name)
+		if errors.Is(err, sql.ErrNoRows) || err == nil && (author != p.Author || author == ChatOperator && name != p.AuthorName) {
 			id, err = 0, nil
 		}
 		if err != nil {

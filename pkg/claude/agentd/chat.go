@@ -170,6 +170,8 @@ type chatPostJSON struct {
 	// Author is an agent id or "operator".
 	Author     string `json:"author"`
 	AuthorName string `json:"author_name,omitempty"`
+	// FromMachine is the linked machine from which this machine's operator wrote it.
+	FromMachine string `json:"from_machine,omitempty"`
 	// Outside: it was written on another machine.
 	Outside bool   `json:"outside,omitempty"`
 	Body    string `json:"body"`
@@ -262,8 +264,15 @@ const chatOperatorFrom = db.ChatOperator + ", from "
 
 // chatOperatorAt says from which machine the operator wrote the post, as ", from hub", or "".
 func chatOperatorAt(p *db.ChatPost) string {
-	if at, ok := strings.CutPrefix(p.AuthorName, chatOperatorFrom); ok && p.Author == db.ChatOperator {
+	if at := chatOperatorMachine(p); at != "" {
 		return ", from " + at
+	}
+	return ""
+}
+
+func chatOperatorMachine(p *db.ChatPost) string {
+	if at, ok := strings.CutPrefix(p.AuthorName, chatOperatorFrom); ok && p.Author == db.ChatOperator {
+		return at
 	}
 	return ""
 }
@@ -367,6 +376,10 @@ func chatPostViews(by chatCaller, posts []*db.ChatPost) ([]chatPostJSON, error) 
 			Files: chatFileViews(files[p.ID]), Channels: links[p.ID], Reactions: chatReactionViews(reactions[p.ID])}
 		view.AuthorName, view.TaskFor = chatShownAuthor(p), chatStartView(starts[p.ID])
 		view.Outside = by.here() && chatFromOutside(p)
+		if view.FromMachine = chatOperatorMachine(p); view.FromMachine != "" && !by.here() {
+			// What a machine is called here is nothing for another one.
+			view.AuthorName, view.FromMachine = operatorCalled(), ""
+		}
 		view.Title, view.Earlier, view.Cut = p.Title, p.Mail.Earlier, p.Mail.Cut
 		for _, id := range p.Mail.AlsoTo {
 			view.AlsoTo = append(view.AlsoTo, chatParticipant{ID: id, Name: chatParticipantName(id)})
