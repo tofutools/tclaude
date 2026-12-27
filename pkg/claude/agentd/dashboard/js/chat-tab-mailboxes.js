@@ -24,14 +24,18 @@ const isNearlyFull = (box, limit) => !!limit && box.unprocessed >= limit * NEARL
 // queue until the turn that it is worked on in ends.
 const queuedText = (box) => (box?.waiting ? `${box.waiting} queued` : 'nothing queued');
 
-// mailboxText is what stands beside an agent, "" for a short queue. The limit is
-// on `unprocessed`: what tells of a post in a channel has none.
-export function mailboxText(box, limit) {
-  if (!box) return '';
-  if (box.full) return 'full, takes no more just now';
-  if (isNearlyFull(box, limit)) return `nearly full, ${box.unprocessed} of ${limit}`;
-  return box.waiting >= MANY ? queuedText(box) : '';
+// limitText warns of the limit, which is on `unprocessed`: what tells of a post in a
+// channel has none.
+function limitText(box, limit) {
+  if (box?.full) return 'full, takes no more just now';
+  return box && isNearlyFull(box, limit) ? `nearly full, ${box.unprocessed} of ${limit}` : '';
 }
+
+// mailboxText is what stands beside an agent, "" for a short queue.
+export const mailboxText = (box, limit) => limitText(box, limit) || (box?.waiting >= MANY ? queuedText(box) : '');
+
+// mailboxLine is for the agent's card: the warning, and all of mailboxFacts.
+export const mailboxLine = (box, limit) => [limitText(box, limit), mailboxFacts(box)].filter(Boolean).join(' · ') || queuedText(box);
 
 export function ageText(since, now = Date.now()) {
   const minutes = Math.floor((now - Date.parse(since)) / 60000);

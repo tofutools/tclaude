@@ -648,6 +648,24 @@ test('how much waits for an agent is beside it, and in full with a click', async
   await mounted.unmount();
 });
 
+test('the card of an agent says its queue in full, and warns of the limit', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { AgentDetails } = await harness.importDashboardModule('js/chat-tab-card.js');
+  const mail = async (box) => {
+    const root = harness.document.createElement('div');
+    harness.document.body.append(root);
+    const mounted = await harness.mount(harness.html`<${AgentDetails} agent=${{ id: 'agt_b', name: 'bob' }} snapshot=${{ agents: [{ agent_id: 'agt_b', title: 'bob', online: true }] }} boxes=${{ limit: 10, by: box ? { agt_b: box } : {} }} onGroup=${() => {}} />`, root);
+    const key = [...root.querySelectorAll('.chat-card-rows dt')].find((dt) => dt.textContent === 'Mail');
+    const text = key.nextElementSibling.textContent;
+    await mounted.unmount();
+    return text;
+  };
+  assert.equal(await mail(null), 'nothing queued');
+  assert.equal(await mail({ waiting: 1, undelivered: 1, unprocessed: 1 }), '1 queued: 1 not delivered yet');
+  assert.equal(await mail({ waiting: 8, undelivered: 0, unprocessed: 8 }), 'nearly full, 8 of 10 · 8 queued: 8 delivered');
+  assert.equal(await mail({ waiting: 10, undelivered: 0, unprocessed: 10, full: true }), 'full, takes no more just now · 10 queued: 10 delivered');
+});
+
 test('a mailbox in words, and only the newest answer counts', async (t) => {
   const harness = await createPreactHarness(t);
   const { createMailboxes, mailboxFacts, mailboxText, ageText } = await harness.importDashboardModule('js/chat-tab-mailboxes.js');
