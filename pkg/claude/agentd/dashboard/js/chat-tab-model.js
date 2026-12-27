@@ -363,17 +363,24 @@ export const pathOf = (channel) => (placeOf(channel) ? `${channel.no_group ? '' 
 // AVATAR_LOOKS is how many colours an author's square can have (chat-tab.css).
 export const AVATAR_LOOKS = 6;
 
-// authorLook is an author's initials and colour, the same everywhere.
+// operatorName is what the operator calls themselves, '' for nothing: faces.js says it, from the
+// snapshot.
+let operatorName = () => '';
+export const nameOperatorBy = (name) => { operatorName = name; };
+
+// authorLook is an author's initials and colour, the same everywhere, for who has no picture (faces.js).
 export function authorLook(id, name = '') {
-  if (id === OPERATOR) return { initials: 'You', look: 'you' };
-  const words = name.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const own = id === OPERATOR;
+  if (own && !operatorName()) return { initials: 'You', look: 'you' };
+  const words = (own ? operatorName() : name).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   const initials = (words.length > 1 ? words[0][0] + words[1][0] : (words[0] || '?').slice(0, 2)).toUpperCase();
+  if (own) return { initials, look: 'you' };
   let hash = 0;
   for (const char of id || name) hash = (hash * 31 + char.codePointAt(0)) >>> 0;
   return { initials, look: String(hash % AVATAR_LOOKS) };
 }
 
-export const authorName = (post) => (post.author === OPERATOR ? 'You' : post.author_name || post.author);
+export const authorName = (post) => (post.author === OPERATOR ? operatorName() || 'You' : post.author_name || post.author);
 
 // These stand where a channel's id would. CHAT_LIST is the list alone, which is
 // a page of its own in a narrow window; the bare tab opens a channel instead.

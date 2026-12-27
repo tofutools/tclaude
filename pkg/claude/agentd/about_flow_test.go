@@ -141,6 +141,38 @@ func TestAbout_Pictures(t *testing.T) {
 	assert.Empty(t, h.about("", "eve").Color)
 }
 
+// Scenario: the dashboard sends a picture and a status, and the next snapshot has them. A status
+// that has ended is in none.
+func TestAbout_TheDashboardShowsIt(t *testing.T) {
+	h := newChatFlow(t)
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	dash, ann := agentd.BuildDashboardHandlerForTest(), chatAgentID(t, chatAnn)
+	upload := httptest.NewRequest(http.MethodPost, aboutPath(ann)+"/picture", bytes.NewReader(aboutImage(t, 30)))
+	require.Equal(t, http.StatusOK, testharness.Serve(dash, upload).Code)
+	require.Equal(t, http.StatusOK, testharness.Serve(dash, testharness.JSONRequest(t, http.MethodPatch, aboutPath("operator"),
+		map[string]any{"name": "Kari", "status": map[string]any{"emoji": "🍽", "text": "back soon"}})).Code)
+	type about struct {
+		Name, Picture string
+		Status        *struct{ Emoji, Text string }
+	}
+	shown := func() map[string]about {
+		rec := testharness.Serve(dash, testharness.JSONRequest(t, http.MethodGet, "/api/snapshot", nil))
+		require.Equal(t, http.StatusOK, rec.Code)
+		var out struct{ About map[string]about }
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+		return out.About
+	}
+	got := shown()
+	assert.Len(t, got, 2)
+	assert.Equal(t, h.about("", "ann").Picture, got[ann].Picture)
+	assert.Equal(t, "Kari", got["operator"].Name)
+	require.NotNil(t, got["operator"].Status)
+	assert.Equal(t, "back soon", got["operator"].Status.Text)
+	_, err := db.ChangeAbout(db.ChatOperator, nil, func(a *db.About) { a.StatusUntil = time.Now().Add(-time.Second) })
+	require.NoError(t, err)
+	assert.Nil(t, shown()["operator"].Status)
+}
+
 // Scenario: the operator is called Kari, and so is an agent. The name means the operator
 // wherever one can be named, never the agent, which is shown by its id.
 func TestAbout_TheOperatorsNameIsTheirs(t *testing.T) {

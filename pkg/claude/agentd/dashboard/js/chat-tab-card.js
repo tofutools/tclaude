@@ -12,6 +12,7 @@ import { channelItems } from './chat-tab-manage.js';
 import { mailboxText } from './chat-tab-mailboxes.js';
 import { adminItem, agentItems } from './chat-tab-members.js';
 import { cardForChannel, chatLocation, directWith, GROUP_CARD, isAgent, isDirect, OPERATOR, shownChannels } from './chat-tab-model.js';
+import { ProfileHead } from './chat-tab-card-head.js';
 import { closeItems } from './chat-tab-direct.js';
 import { mutedBy, muteItems } from './chat-tab-mute.js';
 import { Signs } from './chat-tab-owner.js';
@@ -123,6 +124,9 @@ const groupsOf = (snapshot, id) => (snapshot?.groups || []).flatMap((group) => {
   return member ? [{ name: group.name, as: [member.role, member.owner && 'owner'].filter(Boolean).join(', ') || 'member' }] : [];
 });
 
+// descriptionOf is what the group's list says of an agent: that of the first group which says something.
+const descriptionOf = (snapshot, id) => (snapshot?.groups || []).flatMap((group) => group.members || []).find((entry) => entry.agent_id === id && entry.descr)?.descr || '';
+
 const link = (url, text) => html`<a href=${url} target="_blank" rel="noopener noreferrer">${text}</a>`;
 
 function sandboxText(agent) {
@@ -152,9 +156,8 @@ export function AgentDetails({ agent: { id, name }, snapshot, boxes, onGroup, ma
     ['Started by', starter],
   ] : [];
   const line = ([key, value]) => html`<dt key=${`${key}?`}>${key}</dt><dd key=${key} title=${typeof value === 'string' ? value : null}>${value || '–'}</dd>`;
-  return html`<h2 class="chat-card-name">${agent?.title || name} <${Signs} id=${id} /> <small title=${id}>${shortAgentId(id)}</small></h2>
-    <p class="chat-card-groups">${groupsOf(snapshot, id).map((group) => html`<span key=${group.name}><button data-ui-exempt type="button" class="chat-card-link" title=${`Show it in ${group.name}`} onClick=${() => onGroup(group.name)}>${group.name}</button> <small>${group.as}</small></span>`)}
-      ${agent && !groupsOf(snapshot, id).length && html`<small>in no group</small>`}</p>
+  return html`<${ProfileHead} id=${id} name=${agent?.title || name} title=${html`${agent?.title || name} <${Signs} id=${id} /> <small title=${id}>${shortAgentId(id)}</small>`} about=${agent && descriptionOf(snapshot, id)} under=${html`<p class="chat-card-groups">${groupsOf(snapshot, id).map((group) => html`<span key=${group.name}><button data-ui-exempt type="button" class="chat-card-link" title=${`Show it in ${group.name}`} onClick=${() => onGroup(group.name)}>${group.name}</button> <small>${group.as}</small></span>`)}
+      ${agent && !groupsOf(snapshot, id).length && html`<small>in no group</small>`}</p>`} />
     ${agent ? html`<p class="chat-card-now"><${StatePill} state=${state} online=${agent.online} conv=${agent.conv_id} waking=${agent.waking} /><${ActivityBadges} state=${state} /><${ContextMeter} state=${state} /><span title="the last sign of life">${relTime(state.last_hook)}</span></p>
       ${main}
       <dl class="chat-card-rows">${rows.map(line)}</dl>
@@ -233,7 +236,7 @@ export function Card(props) {
   return html`<${GroupsInteractionProvider}><${CardBody} ...${props} /><//>`;
 }
 
-function CardBody({ of, at, from, pinned = true, hold, onPin, snapshot, boxes, actions, current, onClose, onOpen, onThreads, onManage, onMute, you, folds = null, members = [], onTakeOut }) {
+function CardBody({ of, at, from, pinned = true, hold, onPin, snapshot, boxes, actions, current, onClose, onOpen, onThreads, onManage, onMute, onProfile = null, you, folds = null, members = [], onTakeOut }) {
   const moved = folds?.changes.value;
   const moves = !of.agent && !of.you && folds ? folds.moves(of) : [];
   const root = useRef(null);
@@ -265,11 +268,11 @@ function CardBody({ of, at, from, pinned = true, hold, onPin, snapshot, boxes, a
     if (activeElement === body || activeElement?.disabled) (root.current?.querySelector('[data-stays]:not(:disabled)') || root.current)?.focus({ preventScroll: true });
   }, [moved]);
   const onGroup = (group) => { close(); void (of.agent ? actions.showInGroups({ agent_id: of.agent.id, groups: [group] }, group) : actions.showGroup(group)); };
-  const items = of.agent ? agentItems({ ...of.agent, agent: agentsById(snapshot).get(of.agent.id), group: current?.group, actions, onOpen, admin: adminItem({ ...of.agent, channel: current, members, actions }), onTakeOut: onTakeOut && (() => onTakeOut(members.find(({ id }) => id === of.agent.id) || of.agent)) }) : [];
+  const items = of.agent ? agentItems({ ...of.agent, agent: agentsById(snapshot).get(of.agent.id), group: current?.group, actions, onOpen, onProfile, admin: adminItem({ ...of.agent, channel: current, members, actions }), onTakeOut: onTakeOut && (() => onTakeOut(members.find(({ id }) => id === of.agent.id) || of.agent)) }) : [];
   if (of.agent) items.push(...muteItems({ channel: of.direct, actions, what: 'your messages', onMute: () => onManage('mute') }), ...closeItems({ channel: of.direct, actions, what: 'your messages' }));
   const gear = of.agent && gearOf(snapshot, of.agent.id, current?.group);
   const main = items.find((item) => item.main);
-  const parts = of.agent ? [items.filter((item) => item !== main)] : of.you ? [operatorItems({ chat: snapshot?.chat, ...you })] : of.group ? groupCardItems({ group: of.group, node: folds.nodeOf(of.group), actions, moves, onMute }) : channelCardItems({ channel: of.channel, moves, open: current?.id === of.channel.id, snapshot, actions, onOpen, onThreads, onManage });
+  const parts = of.agent ? [items.filter((item) => item !== main)] : of.you ? [operatorItems({ chat: snapshot?.chat, onProfile, ...you })] : of.group ? groupCardItems({ group: of.group, node: folds.nodeOf(of.group), actions, moves, onMute }) : channelCardItems({ channel: of.channel, moves, open: current?.id === of.channel.id, snapshot, actions, onOpen, onThreads, onManage });
   const style = place ? `left:${place.left}px;top:${place.top}px;max-height:${globalThis.innerHeight - EDGE - place.top}px` : 'visibility:hidden';
   return html`<div ref=${root} class="chat-card ui-popover" role="dialog" tabindex="-1" aria-label=${cardLabel(of)} style=${style} ...${pinned ? {} : hold} onPointerDown=${onPin}>
     ${gear?.member && html`<${Gear} gear=${gear} snapshot=${snapshot} onPicked=${() => { giveBack(); setTimeout(onClose); }} />`}

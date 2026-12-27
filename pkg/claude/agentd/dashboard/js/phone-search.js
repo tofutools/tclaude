@@ -116,7 +116,7 @@ export function SearchSheet({ state, actions, boardSource = null, close }) {
     ${none && html`<${Empty}>Nothing matches “${query.trim()}”.<//>`}
     <${Kind} title="Agents" found=${hits.agents}>
       ${hits.agents.items.map((agent) => html`<${Hit} key=${agent.agentId} onClick=${go(() => actions.openTerminal(agent))}
-        lead=${html`<${Avatar} bot glyph=${agent.steward ? '✦' : '🤖'} dim=${!agent.online} />`}
+        lead=${html`<${Avatar} id=${agent.steward ? '' : agent.agentId} bot glyph=${agent.steward ? '✦' : '🤖'} dim=${!agent.online} />`}
         title=${agent.name} sub=${[agent.group, agent.harness].filter(Boolean).join(' · ')}
         tail=${html`<${StatePill} state=${agentState(agent)} />`} />`)}
     <//>
@@ -128,7 +128,7 @@ export function SearchSheet({ state, actions, boardSource = null, close }) {
     <${Kind} title="Mail" found=${hits.mail}>
       ${hits.mail.items.map((message) => html`<${Hit} key=${message.id}
         onClick=${go(() => { actions.showTab('messages'); openHumanNotifications(message.from_agent || message.from_conv, message.id); })}
-        lead=${html`<${Avatar} name=${sender(message)} />`} title=${message.subject || message.body}
+        lead=${html`<${Avatar} id=${message.from_agent} name=${sender(message)} />`} title=${message.subject || message.body}
         sub=${[sender(message), message.group].filter(Boolean).join(' · ')} />`)}
     <//>
     <${Kind} title="Tasks" found=${hits.tasks}>
