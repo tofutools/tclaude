@@ -58,7 +58,7 @@ type chatFileToSend struct {
 }
 
 // startChatSending notes a post that is to be sent, or finds the one with its key that is under
-// way or arrived.
+// way. One that arrived is sent again: the other machine knows the key, and has the files.
 func startChatSending(by chatCaller, key string, total int64) (s *chatSending, begun bool, err error) {
 	chatSendings.Lock()
 	defer chatSendings.Unlock()
@@ -75,7 +75,7 @@ func startChatSending(by chatCaller, key string, total int64) (s *chatSending, b
 		}
 	}
 	id := chatSendingKey{by.ID, key}
-	if one := chatSendings.of[id]; one != nil && (!one.done || one.err == nil) {
+	if one := chatSendings.of[id]; one != nil && !one.done {
 		return one, false, nil
 	}
 	if all >= chatSendingsAtOnce || own >= chatSendingsOfOne {
@@ -215,11 +215,11 @@ func sendChatFilesThere(w http.ResponseWriter, r *http.Request, by chatCaller, g
 		return
 	}
 	if begun {
-		go func() {
+		goBackground(func() {
 			out, err := s.run(context.WithoutCancel(r.Context()), by, g, body, send, local)
 			clear(err == nil)
 			s.finish(out, err)
-		}()
+		})
 	} else {
 		clear(false)
 	}

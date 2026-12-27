@@ -137,20 +137,30 @@ func TestChatFilesSent_GoesOnAfterABreak(t *testing.T) {
 // Scenario: the page sends a post with files and asks how far it is, by the key.
 func TestChatFilesSent_LaterTellsHowFar(t *testing.T) {
 	h := newChatFilesSent(t)
-	rec := h.files.postFiles(chatAnn, map[string]any{"channel": "ch:web/plans@laptop", "body": "look", "key": "k", "later": true}, chatTestFile{"a.txt", "abc"})
-	require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
-	var is struct {
+	type sending struct {
 		State string
 		Sent  int64 `json:"sent_bytes"`
 		Size  int64 `json:"size_bytes"`
 		Post  struct{ ID string }
 	}
-	require.Eventually(t, func() bool {
+	ask := func() (is sending) {
 		rec := h.call(chatAnn, http.MethodGet, "/v1/chat/sending?key=k", nil)
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &is))
-		return is.State != "sending"
-	}, 30*time.Second, 10*time.Millisecond)
+		return is
+	}
+	var during []sending
+	h.fail = func(r *http.Request, rec *httptest.ResponseRecorder) *httptest.ResponseRecorder {
+		if strings.HasSuffix(r.URL.Path, "/chat/posts") {
+			during = append(during, ask())
+		}
+		return rec
+	}
+	rec := h.files.postFiles(chatAnn, map[string]any{"channel": "ch:web/plans@laptop", "body": "look", "key": "k", "later": true}, chatTestFile{"a.txt", "abc"})
+	require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
+	agentd.WaitForBackgroundForTest()
+	assert.Equal(t, []sending{{State: "sending", Sent: 3, Size: 3}}, during)
+	is := ask()
 	assert.Equal(t, "sent", is.State)
 	assert.Equal(t, []int64{3, 3}, []int64{is.Sent, is.Size})
 	assert.True(t, strings.HasSuffix(is.Post.ID, "@laptop"), is.Post.ID)
