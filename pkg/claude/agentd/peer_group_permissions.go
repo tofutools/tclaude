@@ -97,8 +97,9 @@ func peerOwnerRemoveFailure(v *peerView, _ *http.Request, g *db.AgentGroup, _ []
 
 // peerGroupPermissionsFailure checks a peer's replacement of g's member
 // permission rows. The peer must have been shown the current rows; every row
-// it adds or changes must be within its ceiling, and a row it drops needs
-// nothing more, nor does one whose new scope only narrows the stored one. A
+// it adds or changes must be within its ceiling, and so must opens, what a row
+// that goes or changes holds back now. A row it drops needs nothing more, nor
+// does one whose new scope only narrows the stored one. A
 // row given with no scope keeps the stored one
 // (ReplaceAgentGroupPermissionGrants), so it is unchanged.
 func peerGroupPermissionsFailure(peer string, g *db.AgentGroup, next []db.PermissionGrant, opens []conferredGrant) error {

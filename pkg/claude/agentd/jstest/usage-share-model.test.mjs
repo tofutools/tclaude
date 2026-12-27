@@ -47,3 +47,14 @@ test('a spawn billed to a share names the gateway and grants the worker its scop
   assert.deepEqual(m.shareSpawnFields(null), {});
   assert.match(m.shareHint(forge), /^forge pays for this agent's model calls through team-key\. Models: claude-sonnet-5\*, claude-opus-5-5\.$/);
 });
+
+test('a share keeps the hold of the grant that it replaces', async (t) => {
+  const harness = await createPreactHarness(t);
+  const m = await harness.importDashboardModule('js/usage-share-model.js');
+  const rule = (had) => m.shareSpawnFields(forge, { 'models.proxy': had }).permission_overrides['models.proxy'].rule;
+  const scope = { http_proxy: ['own'] };
+  assert.equal(rule({ effect: 'grant', scope }), 'instead');
+  assert.equal(rule({ effect: 'grant', scope, rule: 'instead' }), 'instead');
+  assert.equal(rule({ effect: 'grant', scope, rule: 'adds' }), 'adds');
+  assert.equal(rule({ effect: 'grant' }), 'adds');
+});

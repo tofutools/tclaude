@@ -10,7 +10,8 @@ import (
 //
 // No row is rewritten. Each gets the empty rule, which holds back as every grant
 // with a scope did before, so nobody may do more after the update. To go back,
-// drop the columns.
+// drop the columns. One that is still there is emptied: an older tclaude may have
+// written other scopes beside its rules.
 func migrateV399toV400(d *sql.DB) error {
 	const about = "migrate v399→v400 (grant rule)"
 	tx, err := d.Begin()
@@ -27,6 +28,9 @@ func migrateV399toV400(d *sql.DB) error {
 		}
 		if err := addColumnIfMissing(tx, table, "grant_rule",
 			`ALTER TABLE `+table+` ADD COLUMN grant_rule TEXT NOT NULL DEFAULT ''`); err != nil {
+			return fmt.Errorf("%s: %w", about, err)
+		}
+		if _, err := tx.Exec(`UPDATE ` + table + ` SET grant_rule = '' WHERE grant_rule <> ''`); err != nil {
 			return fmt.Errorf("%s: %w", about, err)
 		}
 	}

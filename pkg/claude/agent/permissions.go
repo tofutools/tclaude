@@ -567,7 +567,7 @@ type permissionsGrantParams struct {
 	Slug     string   `pos:"true" help:"Permission slug to grant (see 'tclaude agent permissions slugs')"`
 	Scope    []string `long:"scope" optional:"true" help:"Limit the grant with dim=v1,v2. Repeat for multiple dimensions."`
 	AskHuman string   `long:"ask-human" optional:"true" help:"On permission denial, ask the human via popup with this timeout (e.g. '30s' or '60'). Capped at 300s. Timeout = deny."`
-	Instead  bool     `long:"instead" optional:"true" help:"With --scope: hold the agent to this scope, in place of what its groups and the defaults give. Without it the grant adds to them."`
+	Instead  bool     `long:"instead" optional:"true" help:"With --scope: hold the agent to this scope, in place of what its groups and the defaults give. Without it the grant adds to them. A number (max, --limit) adds as well: with a higher one elsewhere it limits nothing."`
 	Limit    *int     `long:"limit" optional:"true" help:"For chat.channels.create and chat.channels.create_ungrouped: how many active channels the agent may have made. Short for --scope max=N"`
 }
 
@@ -754,7 +754,7 @@ func runPermissionsMutate(path, verb, target, slug string, scopeFlags []string, 
 		fmt.Fprintf(stdout, "%s %q on %s. Effective: %s\n",
 			verb, slug, label, strings.Join(resp.Effective, ", "))
 	}
-	if rule != "" && resp.Rule != rule {
+	if rule == "adds" && resp.Rule != rule {
 		fmt.Fprintln(stderr, "warning: the running agentd is older than this CLI and does not know whether a grant adds: "+
 			"this one holds the agent to its scope, in place of what its groups and the defaults give. Restart agentd to change that.")
 	}

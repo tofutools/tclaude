@@ -1038,6 +1038,10 @@ func (u *groupUpdate) normalize(w http.ResponseWriter) bool {
 		if refusal == nil {
 			refusal = checkHeldBack(u.caller, grantConferee{}, opens)
 		}
+		if shown := shownRightsOf(u.r); shown.named && len(opens) > 0 && shown.opens != sayGrants(opens) {
+			writeError(w, http.StatusConflict, "changed", "what the group gives was changed after this was approved; nothing was changed now, ask again")
+			return false
+		}
 		if !mayHandOut(w, u.r, u.caller, PermPermissionsGrant, refusal,
 			sayHeldBack("For every member of the group "+u.g.Name+", now and later:\n"+sayGrants(added), opens)) {
 			return false

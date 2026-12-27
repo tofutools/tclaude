@@ -192,7 +192,8 @@ tclaude agent permissions grant ann chat.channels.create --limit 10
 tclaude agent permissions grant bob chat.channels.create --scope group=web --scope max=10
 ```
 
-As with every permission, an agent's own grant goes before those of its groups. When several
+A grant with a number adds to the others, as every grant does: `--limit 3` limits nothing when
+a group gives 10, and the answer says so. To hold the agent to 3, add `--instead`. When several
 of the same kind fit, the highest number counts, and one without a number sets no limit. In a
 group's grant it is a number for each agent, not one that they share. An agent whose grant has
 a number cannot hand on a higher one.

@@ -145,11 +145,15 @@ func peerAgentPermissionsFailure(peer, conv string, overrides map[string]string,
 			}
 			// A grant that adds lets through what the row that is there holds
 			// back: that restores what the agent inherits, as dropping it does.
-			rule := ruleAfter(stored, desired, db.GrantRule(rules[slug]))
-			if held && desired != "" && !rule.HoldsBack(desired) &&
-				(stored.Effect == db.PermEffectDeny || stored.Rule.HoldsBack(stored.Scope)) {
+			given, err := parseGrantRule(rules[slug])
+			if err != nil {
+				return http.StatusBadRequest, err.Error()
+			}
+			rule := ruleAfter(stored, desired, given)
+			next := db.PermissionOverride{Effect: db.PermEffectGrant, Scope: desired, Rule: rule}
+			if held && (letsThrough(slug, &stored, &next, false) || letsThrough(slug, &stored, &next, true)) {
 				if err := peerCeilingCovers(peer, slug, nil); err != nil {
-					return http.StatusForbidden, "letting " + slug + " add restores what the agent inherits: " + err.Error()
+					return http.StatusForbidden, "this grant of " + slug + " restores what the agent inherits: " + err.Error()
 				}
 			}
 			if held && stored.Effect == db.PermEffectGrant {

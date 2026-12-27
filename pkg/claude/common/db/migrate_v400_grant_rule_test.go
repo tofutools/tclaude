@@ -24,7 +24,9 @@ func TestMigrateV399toV400_GrantRule(t *testing.T) {
 		VALUES (?, 'human.notify', 1, 'test', 'grant', ?)`, agentID, scope)
 	require.NoError(t, err)
 	require.NoError(t, migrateV399toV400(d))
-	require.NoError(t, migrateV399toV400(d), "again")
+	_, err = d.Exec(`UPDATE agent_permissions SET grant_rule = 'adds'`)
+	require.NoError(t, err)
+	require.NoError(t, migrateV399toV400(d), "again, over a column that an older tclaude left as it was")
 
 	rows, err := ListAgentPermissionOverrideRowsForConv(conv)
 	require.NoError(t, err)

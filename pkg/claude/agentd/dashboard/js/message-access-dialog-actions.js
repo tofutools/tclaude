@@ -244,5 +244,13 @@ export function createMessageAccessDialogActions({
     return response.items || [];
   }
 
-  return Object.freeze({ sendMessage, sendDirectMessages, sendOperatorMessage, replyHuman, grantSudo, sudoPolicy, extendSudo, revokeSudo, savePermissions, loadScopeValues });
+  // limitSays is what the daemon says of a number typed for an agent, '' when it
+  // limits something. A linked node answers its own operator only.
+  async function limitSays(descriptor, slug, scope, rule) {
+    if (descriptor.node || !descriptor.conv) return '';
+    const query = new URLSearchParams({ conv: descriptor.conv, slug, scope: JSON.stringify(scope), rule });
+    return (await requestJSON(on(''), `/api/permissions/limit?${query}`)).says || '';
+  }
+
+  return Object.freeze({ limitSays, sendMessage, sendDirectMessages, sendOperatorMessage, replyHuman, grantSudo, sudoPolicy, extendSudo, revokeSudo, savePermissions, loadScopeValues });
 }

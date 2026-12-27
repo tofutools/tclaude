@@ -253,6 +253,8 @@ var peerViewLocalRoutes = []string{
 	// The resource catalogue the permission editor's resource= picker
 	// searches: every drawing board and template with its groups, like the editor.
 	"GET /api/permissions/scope-values",
+	// What a number typed there would limit, judged by all that the agent has.
+	"GET /api/permissions/limit",
 	"/api/power-on",
 	"/api/pr-checks",
 	"/api/pr-details",

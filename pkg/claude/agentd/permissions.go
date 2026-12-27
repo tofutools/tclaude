@@ -845,7 +845,7 @@ var permissionRegistry = []PermSlug{
 	},
 	{
 		Slug: PermChatChannelsCreate, ScopeDims: []ScopeDim{ScopeDimGroup, ScopeDimMax}, OwnerImplied: true, MemberImplied: true,
-		Description: "Make a channel under a group's main channel (tclaude agent chat channels create), up to chat.max_channels active ones per group. Scope with group=<name>, and with max=<number> (--limit) for how many active channels an agent may have made, in all groups together; in a group's grant that is a number for each agent, not one that they share. An agent's own grant goes before its groups'; of several that fit the highest number counts, and one without a number sets no limit. Who has it by membership or ownership may have made chat.max_channels_per_agent, 5 unless set. Conferred by active membership and by ownership of the group; never default-granted. Needs features.chat.",
+		Description: "Make a channel under a group's main channel (tclaude agent chat channels create), up to chat.max_channels active ones per group. Scope with group=<name>, and with max=<number> (--limit) for how many active channels an agent may have made, in all groups together; in a group's grant that is a number for each agent, not one that they share. Of several grants that fit the highest number counts, and one without a number sets no limit; an agent's own that holds back (--instead) goes before its groups'. Who has it by membership or ownership may have made chat.max_channels_per_agent, 5 unless set. Conferred by active membership and by ownership of the group; never default-granted. Needs features.chat.",
 	},
 	{
 		Slug: PermChatChannelsCreateUngrouped, ScopeDims: []ScopeDim{ScopeDimMax},
@@ -2132,13 +2132,19 @@ func handlePermissionsGrant(w http.ResponseWriter, r *http.Request) {
 	// descendants. This also covers the sentinel "default" target below:
 	// adding a slug there confers it UNSCOPED to every agent, which a scoped
 	// granter can never cover.
+	if approvedOtherRow(w, r, target, body.Slug) {
+		return
+	}
 	conferee := grantConferee{agentID: target.AgentID}
+	held := false
 	grant := db.PermissionOverride{Effect: db.PermEffectGrant, Scope: scopeJSON}
 	var opens []conferredGrant
 	if !target.Sentinel {
 		stored, err := agentPermissionOverrides(target.Key)
 		if err == nil {
-			grant.Rule = ruleAfter(stored[body.Slug], scopeJSON, rule)
+			own := stored[body.Slug]
+			held = own.Effect == db.PermEffectGrant && own.Rule.HoldsBack(own.Scope)
+			grant.Rule = ruleAfter(own, scopeJSON, rule)
 			opens, err = heldBackGrants(target.Key, body.Slug, &grant)
 		}
 		if err != nil {
@@ -2147,7 +2153,7 @@ func handlePermissionsGrant(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	refusal := checkGrantAttenuation(granter, conferee, []conferredGrant{{Slug: body.Slug, Scope: scopeJSON}})
-	if refusal == nil && scopeJSON != "" {
+	if refusal == nil {
 		refusal = checkHeldBack(granter, conferee, opens)
 	}
 	if !mayHandOut(w, r, granter, PermPermissionsGrant, refusal, sayHeldBack(sayGrant(body.Slug, scope, target), opens)) {
@@ -2181,7 +2187,14 @@ func handlePermissionsGrant(w http.ResponseWriter, r *http.Request) {
 		resp.Title = target.ConvTitle
 		slugs, _ := db.ListAgentPermissionsForConv(target.Key)
 		resp.Effective = slugs
-		resp.Notes = grantRuleNotes(target.Key, body.Slug, grant)
+		if held && !grant.Rule.HoldsBack(grant.Scope) {
+			resp.Notes = append(resp.Notes, "Until now its own grant held it to a scope, in place of what its groups and the defaults give.")
+		}
+		if says := grantLimitNote(target, body.Slug, grant); says != "" {
+			resp.Notes = append(resp.Notes, says+limitHoldHint(target, scope))
+		} else {
+			resp.Notes = append(resp.Notes, grantRuleNotes(target.Key, body.Slug, grant)...)
+		}
 	}
 	writeJSON(w, http.StatusOK, resp)
 }

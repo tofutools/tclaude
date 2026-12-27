@@ -71,6 +71,20 @@ func permissionSourcesOf(src permSources, slug string, defaults map[string]bool,
 	// An umbrella without a scope answers for the slug's own grants too.
 	count(resolvePermissionVerdictFrom(standing, slug, defaults[slug]), false)
 	denied := verdict.standing().Resolution == permDeny
+	// Below a grant without a scope nothing more is needed, but nothing is held back.
+	if own := standing.override[slug]; own.Effect == db.PermEffectGrant && own.ScopeJSON == "" {
+		under := standing
+		under.override = nil
+		count(resolvePermissionVerdictFrom(under, slug, defaults[slug]), false)
+	}
+	if slices.Contains(standing.group[slug], "") && counts[tier{permSourceGroup, slug, false}] && defaults[slug] {
+		counts[tier{permSourceDefault, slug, false}] = true
+	}
+	if exact := resolvePermissionVerdictFrom(standing, slug, defaults[slug]); contextFreeResolution(exact) == permAllow {
+		if up := permissionUmbrellaFor(slug); up != "" {
+			count(resolveEffectivePermissionVerdictFrom(standing, up, defaults[up], false), false)
+		}
+	}
 
 	var out []permissionSource
 	add := func(kind permSource, of, raw string, row permissionSource) {
@@ -102,7 +116,8 @@ func permissionSourcesOf(src permSources, slug string, defaults map[string]bool,
 			if own.Effect == db.PermEffectDeny {
 				row.Effect = own.Effect
 			} else {
-				row.Rule, row.HoldsBack = own.Rule, own.Rule.HoldsBack(own.ScopeJSON)
+				row.Rule = own.Rule
+				row.HoldsBack = own.Rule.HoldsBack(own.ScopeJSON) || src.externalSteward && own.ScopeJSON != ""
 			}
 			add(permSourceOverride, of, own.ScopeJSON, row)
 		}

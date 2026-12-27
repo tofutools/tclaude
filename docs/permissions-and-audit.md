@@ -261,7 +261,9 @@ tclaude agent permissions grant builder groups.members.spawn --scope group=dev -
 ```
 
 `grant` says in its answer what the new grant adds to, or holds back. The same grant again
-without `--instead` lets it add. A group's grant can hold back the defaults in the same way.
+without `--instead` lets it add. A number (`--limit`) adds
+as well: when the agent has a higher one from elsewhere, the answer says that it limits nothing,
+and `--instead` holds the agent to it. A group's grant can hold back the defaults in the same way.
 
 Grants with a scope from before tclaude had this choice hold back, as they always did, and
 so do those from an older file or an older linked machine. `permissions ls <agent>` lists

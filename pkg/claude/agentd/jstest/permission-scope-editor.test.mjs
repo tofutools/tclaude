@@ -988,5 +988,53 @@ test('the editor says when an older machine holds a grant to its scope, and send
     await harness.act(async () => { opened.host.querySelector('#perm-edit-submit').click(); await Promise.resolve(); });
     assert.deepEqual(saved.at(-1), sent);
     await opened.mounted.unmount();
+
+    // A spawn that starts there, edited over the page's own catalog.
+    const page = scopeSnapshot({ slugs: [SPAWN], dimOptions: { group: { values: ['alpha', 'beta'] }, spawn_profile: { values: [] } } });
+    page.permissions.rules = {};
+    const spawned = await openEditor(harness, page, actions, { mode: 'buffer', launchNode: 'inst_old',
+      overrides: { 'groups.members.spawn': { effect: 'grant' } } });
+    await harness.act(() => spawned.host.querySelector(`${spawn} button.perm-scope-twisty`).click());
+    await comboPick(harness, dimBox(spawned.host, 'group'), 'beta');
+    assert.equal(!!spawned.host.querySelector('#perm-edit-older-node'), note);
+    await harness.act(async () => { spawned.host.querySelector('#perm-edit-submit').click(); await Promise.resolve(); });
+    assert.deepEqual(saved.at(-1), sent);
+    await spawned.mounted.unmount();
   }
+});
+
+test('a number that limits nothing says so, with the choice to hold the agent to it', async (t) => {
+  const harness = await createPreactHarness(t);
+  const says = 'ann may already make 10 through the group webshop, so this limits nothing.';
+  const saved = [];
+  const asked = [];
+  const actions = {
+    ...noopActions,
+    savePermissions: async (...args) => saved.push(args[5]),
+    limitSays: async (descriptor, slug, scope, rule) => { asked.push([slug, scope, rule]); return Number(scope.max[0]) > 10 ? '' : says; },
+  };
+  const snapshot = scopeSnapshot({ slugs: [CREATE], overrides: { [CREATE.slug]: 'grant' }, scopes: {} });
+  snapshot.permissions.rules = {};
+  const { host, mounted } = await openEditor(harness, snapshot, actions, null);
+  await harness.act(() => limitRow(host).querySelector('button.perm-scope-twisty').click());
+  if (!limitRow(host).querySelector('[data-effect="grant"]').classList.contains('active')) {
+    await harness.act(() => limitRow(host).querySelector('[data-effect="grant"]').click());
+  }
+  const note = () => host.querySelector('.perm-limit-note');
+  const type = async (value) => {
+    await harness.act(() => { const field = limitField(host); field.value = value; field.dispatchEvent(new harness.window.Event('input', { bubbles: true })); });
+    const count = asked.length;
+    for (let i = 0; i < 100 && asked.length === count; i += 1) await harness.act(() => new Promise((done) => { setTimeout(done, 20); }));
+    assert.equal(asked.length, count + 1, 'the daemon is asked');
+  };
+  await type('12');
+  assertAbsent(note());
+  await type('3');
+  assert.match(note().textContent, /ann may already make 10 .* limits nothing/);
+  assert.deepEqual(asked.at(-1), [CREATE.slug, { max: ['3'] }, 'adds']);
+  await harness.act(() => note().querySelector('button').click());
+  assert.match(note().textContent, /Holds the agent to 3, in place of/);
+  await harness.act(async () => { host.querySelector('#perm-edit-submit').click(); for (let i = 0; i < 20; i += 1) await Promise.resolve(); });
+  assert.deepEqual(saved, [{ [CREATE.slug]: 'instead' }]);
+  await mounted.unmount();
 });

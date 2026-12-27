@@ -227,14 +227,15 @@ export function permissionScopeSeed(snapshot, descriptor) {
 // grantRules is the rule to send for each scope in scoped. A grant that had a
 // scope when the editor opened keeps its rule: a buffered one carries it, and the
 // daemon keeps that of an agent's or a group's when none is sent. A new one adds to
-// what the agent's groups and the defaults give.
-export function grantRules(descriptor, scoped, effectBefore, scopesBefore) {
+// what the agent's groups and the defaults give. held has the slugs that the operator chose to hold back.
+export function grantRules(descriptor, scoped, effectBefore, scopesBefore, held = {}) {
   const out = {};
   for (const [slug, scope] of Object.entries(scoped || {})) {
     if (!Object.keys(scope || {}).length) continue;
     const had = effectBefore(slug) === 'grant' && Object.keys(scopesBefore[slug] || {}).length > 0;
     const rule = !had ? 'adds' : descriptor.mode === 'buffer' ? descriptor.overrides?.[slug]?.rule : '';
-    if (rule) out[slug] = rule;
+    if (held[slug]) out[slug] = 'instead';
+    else if (rule) out[slug] = rule;
   }
   return out;
 }

@@ -756,7 +756,7 @@ func persistAlwaysAllowGrant(req *approvalRequest, scopeJSON string) {
 	// let through what that one keeps out.
 	if held, err := db.AgentPermissionOverrideByAgentID(req.agentID, req.perm); err != nil {
 		grant.Rule = db.GrantRuleUnset
-	} else if held != nil && held.Effect == db.PermEffectGrant && held.Rule.HoldsBack(held.ScopeJSON) {
+	} else if held != nil && (held.Effect == db.PermEffectDeny || held.Rule.HoldsBack(held.ScopeJSON)) {
 		grant.Rule = held.Rule
 	}
 	if err := db.SetAgentPermissionByAgentID(req.agentID, req.perm, grant, popupAlwaysGranter(scopeJSON)); err != nil {

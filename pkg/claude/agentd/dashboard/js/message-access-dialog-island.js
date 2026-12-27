@@ -693,7 +693,30 @@ function ScopeChipSheet({ dim, values, catalogue, remove }) {
   </div>`;
 }
 
-function ScopeDrawer({ row, scope, snapshot, onChange, effective, onDraft, loadValues }) {
+// LimitNote says when a number limits nothing, since the agent has more from
+// elsewhere, and lets the operator hold the agent to it. The daemon judges it.
+function LimitNote({ slug, scope, rule, held, ask, hold }) {
+  const [says, setSays] = useState('');
+  const asked = JSON.stringify([slug, scope, rule]);
+  useEffect(() => {
+    setSays('');
+    if (!ask || held || !scopeNumberValid(scope.max)) return undefined;
+    let current = true;
+    const timer = setTimeout(async () => {
+      try {
+        const answer = await ask(slug, scope, rule);
+        if (current) setSays(answer);
+      } catch (_) { /* the save's answer still counts */ }
+    }, 200);
+    return () => { current = false; clearTimeout(timer); };
+  }, [asked, held]);
+  if (!held && !says) return null;
+  return html`<div class="perm-limit-note ui-hint" role="status"><span>${held
+    ? `Holds the agent to ${scope.max[0]}, in place of what its groups and the defaults give.` : says}</span>
+    <${Button} size="sm" onClick=${() => hold(!held)}>${held ? 'Let it add' : `Hold to ${scope.max[0]}`}<//></div>`;
+}
+
+function ScopeDrawer({ row, scope, snapshot, onChange, effective, onDraft, loadValues, note }) {
   const dims = scopeDimRows(row, scope);
   const setDim = (dim, values) => {
     const next = { ...scope };
@@ -712,6 +735,7 @@ function ScopeDrawer({ row, scope, snapshot, onChange, effective, onDraft, loadV
     ${dims.map(({ dim, declared }) => html`<${ScopeDimEditor} key=${dim} dim=${dim} declared=${declared}
       values=${scope[dim] || []} options=${scopeDimOptions(snapshot, dim)} loadValues=${loadValues}
       onDraft=${onDraft} onChange=${(values) => setDim(dim, values)} />`)}
+    ${note}
   </div>`;
 }
 
@@ -834,6 +858,8 @@ function PermissionsDialog({ descriptor: launched, state, actions, snapshot, con
   const [scopeBaseline] = useState(() => permissionScopeSeed(snapshot, descriptor));
   const [unreadable] = useState(() => unreadableScopeSlugs(snapshot, descriptor));
   const [scopes, setScopes] = useState(() => ({ ...scopeBaseline }));
+  // The grants whose number is to count in place of a higher one elsewhere.
+  const [heldTo, setHeldTo] = useState({});
   const [openScope, setOpenScope] = useState('');
   // Bumped when Save folds an uncommitted free-text draft into the scopes, to
   // remount the drawer's boxes empty (see submit).
@@ -925,6 +951,7 @@ function PermissionsDialog({ descriptor: launched, state, actions, snapshot, con
   // that is stored for future ones, set back to Default in this draft.
   const keepChoiceShown = (slug) => !sudoMode && !!stewardAccess && stewardAccess.carried[slug] === 'grant'
     && baselineEffect(slug) === 'grant' && currentEffect(slug) === 'default';
+  const heldNumbers = (scoped) => Object.fromEntries(Object.entries(heldTo).filter(([slug, on]) => on && scoped[slug]?.max?.length));
   const setScope = (slug, scope) => setScopes((current) => {
     const next = { ...current };
     if (Object.keys(scope).length) next[slug] = scope; else delete next[slug];
@@ -1076,7 +1103,7 @@ function PermissionsDialog({ descriptor: launched, state, actions, snapshot, con
     };
     try {
       // A linked node from before the rules refuses them. The note above the list says so.
-      const rules = knowsGrantRules(snapshot) ? grantRules(descriptor, scoped, baselineEffect, scopeBaseline) : {};
+      const rules = storesRules ? grantRules(descriptor, scoped, baselineEffect, scopeBaseline, heldNumbers(scoped)) : {};
       await (Object.keys(carry).length || Object.keys(rules).length
         ? actions.savePermissions(descriptor, full, scoped, ownerScopePayload, carry, rules)
         : actions.savePermissions(descriptor, full, scoped, ownerScopePayload));
@@ -1088,7 +1115,10 @@ function PermissionsDialog({ descriptor: launched, state, actions, snapshot, con
   const shortConv = String(descriptor.conv || '').slice(0, 8);
   const futureStewards = !!descriptor.stewardLevels;
   // What the operator is about to give with a scope on a machine that can't add it.
-  const scopesHoldThere = !sudoMode && !!descriptor.node && !!snapshot && !knowsGrantRules(snapshot)
+  // A buffered spawn reads the page's catalog, and starts on launchNode.
+  const there = descriptor.launchNode ? nodeSnapshot(descriptor.launchNode) : null;
+  const storesRules = knowsGrantRules(there?.permissions ? there : snapshot);
+  const scopesHoldThere = !sudoMode && !!(descriptor.node || descriptor.launchNode) && !!snapshot && !storesRules
     && Object.keys(grantRules(descriptor, Object.fromEntries(Object.entries(scopes).filter(([slug]) => currentEffect(slug) === 'grant')), baselineEffect, scopeBaseline)).length > 0;
   const subtitle = futureStewards ? 'Future Stewards · shows what a new Steward would hold; running Stewards keep what they have'
     : sudoMode ? `Agent: ${descriptor.label} · ${shortAgentId(descriptor.agentID)}`
@@ -1206,6 +1236,11 @@ function PermissionsDialog({ descriptor: launched, state, actions, snapshot, con
       row=${row} scope=${scopeOf(row.slug)}
       snapshot=${snapshot} onChange=${(scope) => setScope(row.slug, scope)}
       onDraft=${(dim, value) => noteScopeDraft(row.slug, dim, value)}
+      note=${!sudoMode && descriptor.mode === 'agent' && storesRules && currentEffect(row.slug) === 'grant' && scopeOf(row.slug).max?.length > 0
+        ? html`<${LimitNote} slug=${row.slug} scope=${scopeOf(row.slug)} held=${!!heldTo[row.slug]}
+          rule=${grantRules(descriptor, { [row.slug]: scopeOf(row.slug) }, baselineEffect, scopeBaseline)[row.slug] || ''}
+          ask=${actions.limitSays ? (...args) => actions.limitSays(descriptor, ...args) : null}
+          hold=${(on) => setHeldTo((current) => ({ ...current, [row.slug]: on }))} />` : null}
       loadValues=${actions.loadScopeValues ? (dim) => actions.loadScopeValues(descriptor, dim) : null}
       effective=${{ granted: row.granted, text: effText }} />`}
     </${Fragment}>`;

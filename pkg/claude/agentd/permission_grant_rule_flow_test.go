@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -357,5 +358,119 @@ func TestGrantRule_ReapplyLetsThrough(t *testing.T) {
 		code, raw = reapply("")
 		assert.Equal(t, http.StatusOK, code, "the operator, %s: %s", name, raw)
 		assert.NotEqual(t, scopedGrant(""), ownRowOf(t, a.ConvID, ruleSlug))
+	}
+}
+
+// A grant for this node and one for a peer hold back only their own kind: to put one in place of
+// the other lets through what the first held back, whatever its rule says.
+func TestGrantRule_TheOtherKindHoldsNothing(t *testing.T) {
+	const slug, peer = agentd.PermGroupsMembersSpawn, `{"peer":["inst_p"]}`
+	peerScope := map[string]any{"peer": []string{"inst_p"}}
+	groupScope := map[string]any{"group": []string{"alpha"}}
+	h := newHandOut(t, agentd.PermPermissionsGrant, agentd.PermPermissionsRevoke, agentd.PermGroupsSettingsMemberPermissions)
+	own := func(conv string, row db.PermissionOverride) {
+		t.Helper()
+		require.NoError(t, db.SetAgentPermission(conv, slug, row, "test"))
+	}
+	peerRow := db.PermissionOverride{Effect: db.PermEffectGrant, Scope: peer, Rule: db.GrantInstead}
+	grant := func(scope map[string]any, rule string) (int, string) {
+		body := map[string]any{"target": handWorker, "slug": slug, "scope": scope}
+		if rule != "" {
+			body["rule"] = rule
+		}
+		rec := h.call(handLead, http.MethodPost, "/v1/permissions/grant", body)
+		return rec.Code, rec.Body.String()
+	}
+	groupGives(t, "rich", db.PermissionGrant{Slug: slug})
+	h.f.HaveMember("rich", handWorker)
+	own(handLead, peerRow)
+	for name, stored := range map[string]db.PermissionOverride{"a hold": scopedGrant(""), "a deny": db.Deny()} {
+		for _, rule := range []string{"", "instead", "adds"} {
+			own(handWorker, stored)
+			code, body := grant(peerScope, rule)
+			assert.Equal(t, http.StatusForbidden, code, "%s, %q: %s", name, rule, body)
+			assert.Equal(t, stored, ownRowOf(t, handWorker, slug))
+		}
+	}
+	// The other way round: the group's reach to another peer.
+	groupGives(t, "rich", db.PermissionGrant{Slug: slug, Scope: `{"peer":["inst_q"]}`, Rule: db.GrantAdds})
+	own(handLead, scopedGrant(db.GrantInstead))
+	own(handWorker, peerRow)
+	code, body := grant(groupScope, "instead")
+	assert.Equal(t, http.StatusForbidden, code, body)
+
+	// What a peer's grant never held back is no reason to refuse.
+	groupGives(t, "rich", db.PermissionGrant{Slug: slug, Scope: `{"group":["rich"]}`, Rule: db.GrantAdds})
+	code, body = grant(groupScope, "instead")
+	assert.Equal(t, http.StatusOK, code, body)
+
+	// A group's grants and the defaults.
+	require.NoError(t, config.Save(&config.Config{Agent: &config.AgentConfig{DefaultPermissions: []string{slug}}}))
+	groupGives(t, "rich", db.PermissionGrant{Slug: slug, Scope: ruleAlpha})
+	own(handLead, peerRow)
+	rec := h.call(handLead, http.MethodPatch, "/v1/groups/rich", map[string]any{"permissions": []any{
+		map[string]any{"slug": slug, "scope": peerScope, "rule": "instead"}}})
+	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	assert.Equal(t, ruleAlpha, groupRowOf(t, "rich", slug).ScopeJSON)
+}
+
+// The popup for a group's grants says what they let through.
+func TestGrantRule_GroupPopupSaysWhatItLetsThrough(t *testing.T) {
+	h := newHandOut(t)
+	require.NoError(t, config.Save(&config.Config{Agent: &config.AgentConfig{DefaultPermissions: []string{ruleSlug}}}))
+	groupGives(t, "rich", db.PermissionGrant{Slug: ruleSlug, Scope: ruleAlpha})
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	shown, restore := agentd.StubCapturingApprovalForTest(true)
+	t.Cleanup(restore)
+	req := agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPatch, "/v1/groups/rich", map[string]any{"permissions": []any{
+		map[string]any{"slug": ruleSlug, "scope": map[string]any{"group": []string{"alpha"}}, "rule": "adds"}}}), handLead)
+	req.Header.Set("X-Tclaude-Ask-Human", "5s")
+	rec := testharness.Serve(h.f.Mux, req)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.NotEmpty(t, *shown)
+	assert.Contains(t, (*shown)[0].Body, "Beside what the default list gives: "+ruleSlug)
+	assert.Contains(t, (*shown)[0].Body, "what the group's grants hold back now")
+	assert.Contains(t, (*shown)[0].Body, ruleSlug+", with no limit")
+}
+
+// A number adds like every grant. One that limits nothing says so, in the answer and in the editor.
+func TestGrantRule_ANumberThatLimitsNothingSaysSo(t *testing.T) {
+	const slug = agentd.PermChatChannelsCreate
+	h := newHandOut(t)
+	h.f.HaveMember("rich", handWorker)
+	dash := dashMessageMux(t)
+	for _, tc := range []struct {
+		name, group, own, rule, says string
+	}{
+		{"a higher one", `{"max":["10"]}`, `{"max":["3"]}`, "adds", "may already make 10 through the group rich, so this limits nothing."},
+		{"as many", `{"max":["3"]}`, `{"max":["3"]}`, "adds", "may already make 3 through the group rich, so this limits nothing."},
+		{"no number", ``, `{"max":["3"]}`, "adds", "may already make any number through the group rich, so this limits nothing."},
+		{"in one group", `{"group":["rich"],"max":["10"]}`, `{"max":["3"]}`, "adds", "may already make 10 in rich through the group rich, so this limits nothing there."},
+		{"a lower one", `{"max":["2"]}`, `{"max":["3"]}`, "adds", ""},
+		{"for another group", `{"group":["alpha"],"max":["10"]}`, `{"group":["rich"],"max":["3"]}`, "adds", ""},
+		{"held to it", `{"max":["10"]}`, `{"max":["3"]}`, "instead", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := db.RevokeAgentPermission(handWorker, slug)
+			require.NoError(t, err)
+			groupGives(t, "rich", db.PermissionGrant{Slug: slug, Scope: tc.group, Rule: db.GrantAdds})
+			query := url.Values{"conv": {handWorker}, "slug": {slug}, "scope": {tc.own}, "rule": {tc.rule}}
+			rec := testharness.Serve(dash, testharness.JSONRequest(t, http.MethodGet, "/api/permissions/limit?"+query.Encode(), nil))
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			var editor struct{ Says string }
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &editor))
+
+			rec = h.call("", http.MethodPost, "/v1/permissions/grant", map[string]any{
+				"target": handWorker, "slug": slug, "scope": json.RawMessage(tc.own), "rule": tc.rule})
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			if tc.says == "" {
+				assert.Empty(t, editor.Says)
+				assert.NotContains(t, rec.Body.String(), "limits nothing")
+				return
+			}
+			assert.Contains(t, editor.Says, tc.says)
+			assert.Contains(t, rec.Body.String(), tc.says)
+			assert.Contains(t, rec.Body.String(), " to 3: --instead")
+		})
 	}
 }

@@ -356,8 +356,9 @@ type shownRights struct {
 	named  bool                   // the popup said what the request gives
 	asked  bool                   // the popup named an agent
 	target string                 // who, by resolvedTarget.identity; "" when the name stood for nobody
-	row    *db.PermissionOverride // what the agent had of its own when the operator was asked about a revoke
+	row    *db.PermissionOverride // what the agent had of its own when the operator was asked about a grant or a revoke
 	limits map[string]string      // what a group's grants were limited to
+	opens  string                 // what a group's grants held back, as sayGrants has it
 	birth  string                 // what new agents, or a new member, get, as sayBirth and sayJoin have it
 }
 
@@ -370,7 +371,7 @@ func shownRightsOf(r *http.Request) *shownRights {
 	return &shownRights{}
 }
 
-// approvedOtherRow refuses a revoke when what it takes away is no longer what the operator was
+// approvedOtherRow refuses a grant or a revoke when what it replaces is no longer what the operator was
 // shown.
 func approvedOtherRow(w http.ResponseWriter, r *http.Request, target *resolvedTarget, slug string) bool {
 	shown := shownRightsOf(r).row
@@ -392,11 +393,10 @@ func (s *rightsSummary) grant(body *permissionsMutateReq) error {
 	if err != nil {
 		return errUnclearRequest{clipRunes(err.Error(), 200)}
 	}
-	if len(scope) == 0 {
-		return nil
-	}
-	if err := s.limit("It", scope); err != nil {
-		return err
+	if len(scope) > 0 {
+		if err := s.limit("It", scope); err != nil {
+			return err
+		}
 	}
 	return s.grantRule(body)
 }
@@ -416,12 +416,21 @@ func (s *rightsSummary) grantRule(body *permissionsMutateReq) error {
 	if err != nil {
 		return errUnclearRequest{"what the agent has cannot be read"}
 	}
-	next := db.PermissionOverride{Effect: db.PermEffectGrant, Scope: "scoped", Rule: ruleAfter(own, "scoped", rule)}
-	if next.Rule != db.GrantAdds {
-		s.add("It holds the agent to that, instead of what its groups or the default list give")
-		return nil
+	s.shown.row = &own
+	scope, _, err := parsePermissionScope(body.Scope)
+	if err != nil {
+		return errUnclearRequest{clipRunes(err.Error(), 200)}
 	}
-	s.add("It adds to what its groups or the default list give")
+	raw, err := normalizePeerScopeForSlug(slug, scope)
+	if err != nil {
+		return nil // the handler says so
+	}
+	next := db.PermissionOverride{Effect: db.PermEffectGrant, Scope: raw, Rule: ruleAfter(own, raw, rule)}
+	if next.Rule.HoldsBack(next.Scope) {
+		s.add("It counts instead of what its groups or the default list give")
+	} else if next.Scope != "" {
+		s.add("It adds to what its groups or the default list give")
+	}
 	opens, err := heldBackGrants(target.Key, slug, &next)
 	if err != nil {
 		return errUnclearRequest{"what the agent has cannot be read"}
@@ -496,10 +505,17 @@ func (s *rightsSummary) group(body *groupUpdateBody) error {
 			return errUnclearRequest{clipRunes(fail.Msg, 200)}
 		}
 		s.add("For every member of the group %s, now and later, in place of what they have by it", quoted(s.named))
-		had, err := groupGrantScopes(s.named)
+		rows, err := groupGrantRows(s.named)
 		if err != nil {
 			return errUnclearRequest{"what the group gives now cannot be read"}
 		}
+		had, stored := map[string]string{}, map[string]db.PermissionOverride{}
+		for _, row := range rows {
+			had[row.Slug] = row.ScopeJSON
+			stored[row.Slug] = db.PermissionOverride{Effect: db.PermEffectGrant, Scope: row.ScopeJSON, Rule: row.Rule}
+		}
+		var next []db.PermissionGrant
+		var adds, holds []string
 		s.shown.limits = had
 		names := make([]string, 0, len(grants))
 		var unlimited []string
@@ -518,8 +534,15 @@ func (s *rightsSummary) group(body *groupUpdateBody) error {
 			if err != nil {
 				return errUnclearRequest{clipRunes(err.Error(), 200)}
 			}
+			rule := ruleAfter(stored[grant.Slug], raw, grant.Rule)
+			next = append(next, db.PermissionGrant{Slug: grant.Slug, Scope: raw, Rule: rule})
 			if len(scope) > 0 {
 				limits = append(limits, limited{grant.Slug, scope})
+				if rule.HoldsBack(raw) {
+					holds = append(holds, grant.Slug)
+				} else {
+					adds = append(adds, grant.Slug)
+				}
 			}
 		}
 		if len(names) == 0 {
@@ -527,6 +550,15 @@ func (s *rightsSummary) group(body *groupUpdateBody) error {
 		}
 		s.list("Permissions", names)
 		s.list("Without the limit that is there now", unlimited)
+		s.list("Beside what the default list gives", adds)
+		s.list("Instead of what the default list gives", holds)
+		if opens := groupHeldBackGrants(rows, next); len(opens) > 0 {
+			s.shown.opens = sayGrants(opens)
+			s.add("With it they get what the group's grants hold back now:")
+			for _, line := range strings.Split(s.shown.opens, "\n") {
+				s.add("%s", line)
+			}
+		}
 	}
 	if body.OwnerScopes != nil {
 		scopes, _, err := parseOwnerScopes(*body.OwnerScopes)
@@ -553,18 +585,13 @@ func (s *rightsSummary) group(body *groupUpdateBody) error {
 	return nil
 }
 
-// groupGrantScopes is what a group's grants are limited to now, by their names.
-func groupGrantScopes(group string) (map[string]string, error) {
+// groupGrantRows is what a group gives its members now, nil for no such group.
+func groupGrantRows(group string) ([]db.AgentGroupPermission, error) {
 	g, err := db.GetAgentGroupByName(group)
 	if err != nil || g == nil {
 		return nil, err
 	}
-	rows, err := db.ListAgentGroupPermissionRows(g.ID)
-	scopes := make(map[string]string, len(rows))
-	for _, row := range rows {
-		scopes[row.Slug] = row.ScopeJSON
-	}
-	return scopes, err
+	return db.ListAgentGroupPermissionRows(g.ID)
 }
 
 // keepShownLimits gives each grant that is a name alone, and so keeps its limit, the one that
