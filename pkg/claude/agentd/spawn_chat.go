@@ -175,24 +175,10 @@ func (req *spawnRequest) resolveChatStart(w http.ResponseWriter, r *http.Request
 	direct := func(why string) {
 		req.chat = &chatStart{begun: true, result: agent.SpawnChat{State: agent.SpawnChatDirect, Reason: why}}
 	}
-	unable := ""
-	switch {
-	case req.h != nil && req.h.Name == harness.ShellName:
-		unable = "a shell cannot read the chat"
-	case body.NonInteractive:
-		unable = "a one-shot run cannot read the chat"
-	case !chatEnabled():
-		if !explicit {
-			return nil
-		}
-		unable = "the chat is off"
-	case slices.ContainsFunc([]string{PermChatRead, PermChatPost}, func(slug string) bool {
-		o, is := req.identity.overrides[slug]
-		return is && o.Effect == db.PermEffectDeny
-	}):
-		unable = "the agent may not use the chat"
+	if !chatEnabled() && !explicit {
+		return nil
 	}
-	if unable != "" {
+	if unable := req.chatUnable(req.identity); unable != "" {
 		if thread {
 			return refuse(http.StatusBadRequest, "invalid_arg", unable+", so its task cannot be a thread")
 		}
@@ -239,6 +225,60 @@ func (req *spawnRequest) resolveChatStart(w http.ResponseWriter, r *http.Request
 	}
 	req.chat = &chatStart{at: at, by: by, text: text, task: boardTaskOfLink(body.TaskURL), profile: strings.TrimSpace(body.Profile)}
 	return nil
+}
+
+// chatUnable is why the new agent can have no thread, "" when it can.
+func (req *spawnRequest) chatUnable(identity launchIdentity) string {
+	switch {
+	case req.h != nil && req.h.Name == harness.ShellName:
+		return "a shell cannot read the chat"
+	case req.body.NonInteractive:
+		return "a one-shot run cannot read the chat"
+	case !chatEnabled():
+		return "the chat is off"
+	case slices.ContainsFunc([]string{PermChatRead, PermChatPost}, func(slug string) bool {
+		o, is := identity.overrides[slug]
+		return is && o.Effect == db.PermEffectDeny
+	}):
+		return "the agent may not use the chat"
+	}
+	return ""
+}
+
+// sayChatStart is where the thread with the task goes, for the popup of the spawn, "" when there
+// is none. It posts nothing: resolveChatStart decides again.
+func (req *spawnRequest) sayChatStart(r *http.Request, identity launchIdentity) (string, error) {
+	body := &req.body
+	if origin, _ := r.Context().Value(spawnQueueOriginKey{}).(string); origin == "" || req.chatUnable(identity) != "" ||
+		req.requestedTask == "" && strings.TrimSpace(body.ChatThread) == "" {
+		return "", nil
+	}
+	id, err := db.AgentIDForConv(req.spawnerConvID)
+	if err != nil {
+		return "", err
+	}
+	by := chatCaller{Conv: req.spawnerConvID, ID: id}
+	at, err := chatStartPlaceOf(r, by, req.g, body)
+	if at.Default {
+		// The group's default is never a reason to refuse a spawn.
+		if err != nil || at.Channel == nil {
+			return "", nil
+		}
+		if may, err := chatStartMay(r, by, at); err != nil || !may {
+			return "", nil
+		}
+	}
+	if err != nil || at.Channel == nil {
+		return "", err
+	}
+	says := "Its task starts a thread in " + chatAddress(at.Channel)
+	if at.Thread != "" {
+		says = "It takes part in the thread " + at.Thread + " in " + chatAddress(at.Channel)
+	}
+	if at.LetIn {
+		says += ", and it is let into that channel"
+	}
+	return says, nil
 }
 
 // boardTaskOfLink is the task on a board of this machine that a task link leads to, "" for none.

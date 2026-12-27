@@ -1,0 +1,132 @@
+package agentd
+
+import (
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
+)
+
+// What the popup of a gate says first when the request makes agents, or a role or profile that
+// new agents get their rights by. The words are those of the handler's own popup (askToHandOut),
+// which is then not needed: the operator is asked once.
+
+// birth adds what new agents get. The handler compares it with what it gives in the end.
+func (s *rightsSummary) birth(says string) error {
+	for line := range strings.SplitSeq(says, "\n") {
+		if len(line) > maxShownScope+200 {
+			return errUnclearRequest{"the scope of a permission is too long to be shown"}
+		}
+		s.lines = append(s.lines, onOneLine(line))
+	}
+	s.shown.birth = says
+	return nil
+}
+
+// unclear is a request that the handler would refuse after the popup.
+func unclear(fail *spawnFailure) error { return errUnclearRequest{clipRunes(fail.Msg, 300)} }
+
+// spawn works out the new agent by the steps of the handler (handleGroupSpawn), without
+// anything that asks, writes or starts.
+func (s *rightsSummary) spawn(r *http.Request, body *agent.SpawnRequest) error {
+	g, err := db.GetAgentGroupByName(s.named)
+	if err != nil || g == nil {
+		return errUnclearRequest{"the group cannot be read"}
+	}
+	req := &spawnRequest{g: g, body: *body}
+	if p := peerFromContext(r.Context()); p != nil {
+		req.spawnerConvID = p.ConvID
+	}
+	for _, step := range []func() *spawnFailure{
+		req.normalizeInitialMessage, req.normalizeName, req.normalizePermissionOverrides, req.resolveProfileTiers,
+	} {
+		if fail := step(); fail != nil {
+			return unclear(fail)
+		}
+	}
+	if req.h, err = resolveSpawnHarness(req.body.Harness); err != nil {
+		return errUnclearRequest{clipRunes(err.Error(), 200)}
+	}
+	req.resolveName()
+	identity, _, fail := req.resolveBirth(r, false, nil)
+	if fail != nil {
+		return unclear(fail)
+	}
+	if err := s.birth(req.sayNew(identity)); err != nil {
+		return err
+	}
+	for _, tier := range req.profileTiers {
+		if tier.profile != nil {
+			s.add("Spawn profile: %s", quoted(tier.profile.Name))
+			break
+		}
+	}
+	chat, err := req.sayChatStart(r, identity)
+	if err != nil {
+		return errUnclearRequest{clipRunes(err.Error(), 200)}
+	}
+	if chat != "" {
+		s.add("%s", chat)
+	}
+	return nil
+}
+
+// sayNew is what the agent of the spawn gets.
+func (req *spawnRequest) sayNew(identity launchIdentity) string {
+	who := "A new agent in the group " + req.g.Name
+	if req.body.NonInteractive {
+		who = "A one-shot run in the group " + req.g.Name
+	}
+	if req.body.Name != "" {
+		who = fmt.Sprintf("%s, named %s", who, strconv.Quote(clipRunes(req.body.Name, 80)))
+	}
+	return sayBirth(who, identity.isOwner, identity.overrides)
+}
+
+func (s *rightsSummary) scribe(body *scribeSummonRequest) error {
+	if body.Scope != nil && strings.TrimSpace(body.Scope.Kind) == stewardScopeKind {
+		return errUnclearRequest{"only the operator summons a Steward"}
+	}
+	overrides, wrong := scribeOverrides(body, false)
+	if wrong != "" {
+		return errUnclearRequest{clipRunes(wrong, 300)}
+	}
+	return s.birth(sayScribe(body.Name, overrides))
+}
+
+func (s *rightsSummary) role(body *roleJSON) error {
+	var before *db.Role
+	if s.named != "" {
+		var err error
+		if before, err = db.GetRole(s.named); err != nil || before == nil {
+			return errUnclearRequest{"there is no role " + quoted(s.named)}
+		}
+	}
+	after, fail := buildRoleFromJSON(*body)
+	if fail != nil {
+		return unclear(fail)
+	}
+	return s.birth(sayRole(before, after))
+}
+
+func (s *rightsSummary) profile(body *spawnProfileJSON) error {
+	var before *db.SpawnProfile
+	if s.named != "" {
+		var err error
+		if before, err = db.ResolveSpawnProfile(s.named); err != nil || before == nil {
+			return errUnclearRequest{"there is no spawn profile " + quoted(s.named)}
+		}
+	}
+	after, fail := buildProfileFromJSON(*body)
+	if fail != nil {
+		return unclear(fail)
+	}
+	says, err := sayProfile(before, after, libraryReach)
+	if err != nil {
+		return errUnclearRequest{"the rights of its roles cannot be read"}
+	}
+	return s.birth(says)
+}

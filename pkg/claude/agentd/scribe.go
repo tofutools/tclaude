@@ -128,6 +128,44 @@ type scribeOutcome struct {
 	FocusWS   string // set when FocusMode == "browser"
 }
 
+// scribeOverrides are the rights that a summon gives, or what is wrong with them.
+func scribeOverrides(body *scribeSummonRequest, isSteward bool) (_ map[string]db.PermissionOverride, wrong string) {
+	in := make(map[string]db.PermissionOverride, len(body.Slugs))
+	for _, s := range body.Slugs {
+		if s = strings.TrimSpace(s); s != "" {
+			in[s] = db.Grant()
+		}
+	}
+	if isSteward {
+		mergeStewardCarried(in)
+	}
+	for _, s := range body.DenySlugs {
+		if s = strings.TrimSpace(s); s != "" {
+			if in[s].Effect == db.PermEffectGrant {
+				return nil, "permission slug " + s + " cannot be both granted and denied"
+			}
+			in[s] = db.Deny()
+		}
+	}
+	if body.Exclusive {
+		for _, spec := range permissionRegistry {
+			if in[spec.Slug].Effect != db.PermEffectGrant {
+				in[spec.Slug] = db.Deny()
+			}
+		}
+	}
+	overrides, wrong := normalizeSpawnPermissionOverrides(in)
+	if wrong == "" && len(overrides) == 0 {
+		wrong = "at least one permission slug is required to summon a scribe"
+	}
+	return overrides, wrong
+}
+
+// sayScribe is what a summoned scribe gets, as the operator is asked for it.
+func sayScribe(name string, overrides map[string]db.PermissionOverride) string {
+	return sayBirth("A new scribe, or the one made for the same before, named "+strconv.Quote(clipRunes(name, 80)), false, overrides)
+}
+
 // handleScribeSummon is the shared /v1 handler. The human (dashboard peer or a
 // human on the socket) always passes; an agent caller must hold groups.members.spawn —
 // and, because a summon applies birth-time grants, permissions.grant too. That
@@ -217,38 +255,9 @@ func summonScribeHTTP(w http.ResponseWriter, r *http.Request, defaultFocus scrib
 	// A scribe summon names bare slugs, so every grant it mints is UNSCOPED —
 	// the widest form. checkGrantAttenuation below is what stops a caller
 	// whose own hold on a slug is scoped from laundering it wide this way.
-	in := make(map[string]db.PermissionOverride, len(body.Slugs))
-	for _, s := range body.Slugs {
-		if s = strings.TrimSpace(s); s != "" {
-			in[s] = db.Grant()
-		}
-	}
-	if isSteward {
-		mergeStewardCarried(in)
-	}
-	for _, s := range body.DenySlugs {
-		if s = strings.TrimSpace(s); s != "" {
-			if in[s].Effect == db.PermEffectGrant {
-				writeError(w, http.StatusBadRequest, "slugs", "permission slug "+s+" cannot be both granted and denied")
-				return
-			}
-			in[s] = db.Deny()
-		}
-	}
-	if body.Exclusive {
-		for _, spec := range permissionRegistry {
-			if in[spec.Slug].Effect != db.PermEffectGrant {
-				in[spec.Slug] = db.Deny()
-			}
-		}
-	}
-	overrides, povErr := normalizeSpawnPermissionOverrides(in)
-	if povErr != "" {
-		writeError(w, http.StatusBadRequest, "slugs", povErr)
-		return
-	}
-	if len(overrides) == 0 {
-		writeError(w, http.StatusBadRequest, "slugs", "at least one permission slug is required to summon a scribe")
+	overrides, wrong := scribeOverrides(&body, isSteward)
+	if wrong != "" {
+		writeError(w, http.StatusBadRequest, "slugs", wrong)
 		return
 	}
 
@@ -270,7 +279,7 @@ func summonScribeHTTP(w http.ResponseWriter, r *http.Request, defaultFocus scrib
 		}
 		permissionGrantSudoID = sudoID
 		if refusal != nil && !askToHandOut(w, r, spawnerConvID, PermPermissionsGrant, refusal,
-			sayBirth("A new scribe, or the one made for the same before, named "+strconv.Quote(clipRunes(body.Name, 80)), false, overrides)) {
+			sayScribe(body.Name, overrides)) {
 			return
 		}
 	}

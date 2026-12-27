@@ -495,6 +495,20 @@ func (req *spawnRequest) applyDefaultCwd() {
 // group and global defaults — gates the relaunch overrides against it, and
 // resolves the harness through it.
 func (req *spawnRequest) resolveProfiles(w http.ResponseWriter, r *http.Request) *spawnFailure {
+	if fail := req.resolveProfileTiers(); fail != nil {
+		return fail
+	}
+	relaunchExplicit, relaunchOK := gateSpawnRelaunchOverrides(w, r, req.body.RelaunchPolicy, req.relaunchTiers)
+	if !relaunchOK {
+		return errSpawnResponseWritten
+	}
+	req.relaunchExplicit = relaunchExplicit
+	return nil
+}
+
+// resolveProfileTiers finds the profiles that apply, and the harness by them. It asks nobody
+// and changes nothing but req.
+func (req *spawnRequest) resolveProfileTiers() *spawnFailure {
 	body := &req.body
 	spawnerConvID := req.spawnerConvID
 	g := req.g
@@ -528,10 +542,6 @@ func (req *spawnRequest) resolveProfiles(w http.ResponseWriter, r *http.Request)
 		namedProfileSource = fmt.Sprintf(`profile %q via alias %q`, namedProfile.Name, namedProfileHandle)
 	}
 	relaunchTiers := []*db.SpawnProfile{namedProfile, groupProfile, globalProfile}
-	relaunchExplicit, relaunchOK := gateSpawnRelaunchOverrides(w, r, body.RelaunchPolicy, relaunchTiers)
-	if !relaunchOK {
-		return errSpawnResponseWritten
-	}
 	profileTiers := []launchProfileTier{
 		{profile: namedProfile, source: namedProfileSource},
 		{profile: groupProfile, source: profileSource(groupProfile, agent.ProvGroupProfileSource),
@@ -558,7 +568,6 @@ func (req *spawnRequest) resolveProfiles(w http.ResponseWriter, r *http.Request)
 	req.groupProfile = groupProfile
 	req.globalProfile = globalProfile
 	req.relaunchTiers = relaunchTiers
-	req.relaunchExplicit = relaunchExplicit
 	req.profileTiers = profileTiers
 	req.harnessSource = harnessSource
 	return nil
@@ -850,30 +859,12 @@ func (req *spawnRequest) resolveLaunchBools() *spawnFailure {
 	return nil
 }
 
-// resolveIdentity resolves who the new agent is: its name, roles, description,
-// saved prompts, task brief, auto-focus and birth-time access controls.
-func (req *spawnRequest) resolveIdentity(w http.ResponseWriter, r *http.Request) *spawnFailure {
+// resolveName gives the new agent the name of the request, or else of a profile. The note says
+// which profile's name could not be used.
+func (req *spawnRequest) resolveName() (note string) {
 	body := &req.body
-	spawnerConvID := req.spawnerConvID
-	permOverrides := req.permOverrides
-	g := req.g
-	profileTiers := req.profileTiers
-	h := req.h
-	var fieldFail *spawnFailure
-	// Identity, the auto-focus toggle and the birth-time access controls ride
-	// the same tier stack, and for the same reason group-context inclusion does:
-	// a caller that merely NAMES a profile must get what that profile says. The
-	// agentd TUI's spawn form is exactly such a caller — it has boxes for the
-	// name and the brief only, so role, descr, auto-focus, the owner flag and
-	// the permission overrides reached the daemon unspoken and were dropped.
-	//
-	// PRESENCE on the wire, not a non-empty value, is what counts as the caller
-	// speaking (see resolveIdentityLaunchField). That is what keeps a dashboard
-	// operator who clears a profile-prefilled Role from having it restored.
-	var identityNotes []string
-	var profileNameNote string
-	body.Name, _, profileNameNote = resolveIdentityLaunchField(
-		nameField, body.Name, body.NameSpecified(), profileTiers,
+	body.Name, _, note = resolveIdentityLaunchField(
+		nameField, body.Name, body.NameSpecified(), req.profileTiers,
 		func(p *db.SpawnProfile) string { return p.AgentName },
 		func(raw string) (string, bool) {
 			// A profile's agent_name is held to looser rules than a spawn name
@@ -888,7 +879,46 @@ func (req *spawnRequest) resolveIdentity(w http.ResponseWriter, r *http.Request)
 			}
 			return raw, raw != "" && isValidSpawnName(raw)
 		})
-	if profileNameNote != "" {
+	return note
+}
+
+// resolveBirth is resolveLaunchIdentity for the request. With a refusal, the spawner may not
+// give by itself what the identity has: that is what the operator can be asked for, and what
+// is used then.
+func (req *spawnRequest) resolveBirth(r *http.Request, federationJob bool, workerDefaults map[string]db.PermissionOverride) (identity launchIdentity, refusal, fail *spawnFailure) {
+	asked := launchIdentityRequest{
+		body: req.body, overrides: req.permOverrides, group: req.g, harness: req.h.Name, tiers: req.profileTiers,
+		spawner: req.spawnerConvID, request: r, oneShot: req.body.NonInteractive && !federationJob,
+		nonInteractive: req.body.NonInteractive, workerDefaults: workerDefaults}
+	identity, fail = resolveLaunchIdentity(asked)
+	if fail == nil || fail.Status != http.StatusForbidden || req.spawnerConvID == "" {
+		return identity, nil, fail
+	}
+	refusal = fail
+	asked.approved = true
+	identity, fail = resolveLaunchIdentity(asked)
+	return identity, refusal, fail
+}
+
+// resolveIdentity resolves who the new agent is: its name, roles, description,
+// saved prompts, task brief, auto-focus and birth-time access controls.
+func (req *spawnRequest) resolveIdentity(w http.ResponseWriter, r *http.Request) *spawnFailure {
+	body := &req.body
+	spawnerConvID := req.spawnerConvID
+	profileTiers := req.profileTiers
+	var fieldFail *spawnFailure
+	// Identity, the auto-focus toggle and the birth-time access controls ride
+	// the same tier stack, and for the same reason group-context inclusion does:
+	// a caller that merely NAMES a profile must get what that profile says. The
+	// agentd TUI's spawn form is exactly such a caller — it has boxes for the
+	// name and the brief only, so role, descr, auto-focus, the owner flag and
+	// the permission overrides reached the daemon unspoken and were dropped.
+	//
+	// PRESENCE on the wire, not a non-empty value, is what counts as the caller
+	// speaking (see resolveIdentityLaunchField). That is what keeps a dashboard
+	// operator who clears a profile-prefilled Role from having it restored.
+	var identityNotes []string
+	if profileNameNote := req.resolveName(); profileNameNote != "" {
 		identityNotes = append(identityNotes, profileNameNote)
 	}
 	// Receiver-owned worker defaults override role and launch-profile grants.
@@ -910,24 +940,15 @@ func (req *spawnRequest) resolveIdentity(w http.ResponseWriter, r *http.Request)
 	// Roles, role label, description, saved prompts, startup context and the
 	// birth-time access controls, with their access gate: the same resolution
 	// a trigger, schedule or process worker gets (resolveLaunchIdentity).
-	asked := launchIdentityRequest{
-		body: *body, overrides: permOverrides, group: g, harness: h.Name, tiers: profileTiers,
-		spawner: spawnerConvID, request: r, oneShot: body.NonInteractive && !federationJob,
-		nonInteractive: body.NonInteractive, workerDefaults: workerDefaults}
-	identity, identityFail := resolveLaunchIdentity(asked)
-	if refusal := identityFail; refusal != nil && refusal.Status == http.StatusForbidden && spawnerConvID != "" {
-		// The operator may allow it: they are shown what comes out, and that is what is used.
-		asked.approved = true
-		if identity, identityFail = resolveLaunchIdentity(asked); identityFail == nil {
-			who := fmt.Sprintf("A new agent in the group %s, named %s", g.Name, strconv.Quote(clipRunes(body.Name, 80)))
-			if !askToHandOut(w, r, spawnerConvID, PermPermissionsGrant, refusal, sayBirth(who, identity.isOwner, identity.overrides)) {
-				return errSpawnResponseWritten
-			}
-			req.birthAsked = true
-		}
-	}
+	identity, refusal, identityFail := req.resolveBirth(r, federationJob, workerDefaults)
 	if identityFail != nil {
 		return identityFail
+	}
+	if refusal != nil {
+		if !askToHandOut(w, r, spawnerConvID, PermPermissionsGrant, refusal, req.sayNew(identity)) {
+			return errSpawnResponseWritten
+		}
+		req.birthAsked = true
 	}
 	identityNotes = append(identityNotes, identity.notes...)
 	body.RoleRefs = identity.roleRefs
