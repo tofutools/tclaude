@@ -928,6 +928,9 @@ func withApprovalFacts(r *http.Request, facts approvalFactsFunc) *http.Request {
 // not be read whole, since a handler must never get a short body as if complete.
 func approvalPreviewFacts(r *http.Request, slot *approvalTicket, bodyPreview, bodyLabel string) (string, string, error) {
 	facts, _ := r.Context().Value(approvalFactsKey{}).(approvalFactsFunc)
+	if facts == nil && routeGivesRights(r.URL.Path) {
+		facts = func(body []byte) string { return rightsFacts(r, body) }
+	}
 	if facts == nil {
 		return bodyPreview, bodyLabel, nil
 	}
@@ -1024,17 +1027,17 @@ func snapshotRequestBody(r *http.Request) string {
 	// Prettify JSON if it parses; otherwise show raw.
 	var pretty bytes.Buffer
 	if err := json.Indent(&pretty, preview, "", "  "); err == nil {
-		out := pretty.String()
-		if truncated {
-			out += "\n…[truncated]"
-		}
-		return out
+		return markCutPreview(pretty.String(), truncated)
 	}
-	out := string(preview)
-	if truncated {
-		out += "\n…[truncated]"
+	return markCutPreview(string(preview), truncated)
+}
+
+// markCutPreview says at both ends of a preview that is cut that it is.
+func markCutPreview(preview string, truncated bool) string {
+	if !truncated {
+		return preview
 	}
-	return out
+	return "[This request is too long to show: its end is missing here.]\n" + preview + "\n…[truncated]"
 }
 
 // openBrowser launches the platform's default browser pointed at url.
