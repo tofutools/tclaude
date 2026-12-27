@@ -39,6 +39,11 @@ type chatThread struct {
 	Start *chatStarted `json:"start,omitempty"`
 	// Tasks are its board tasks.
 	Tasks []chatThreadTask `json:"tasks,omitempty"`
+	// PRs are its pull requests, in a list the first few, and MorePRs how many there are besides.
+	PRs     []chatThreadPR `json:"prs,omitempty"`
+	MorePRs int            `json:"prs_more,omitempty"`
+	// Hint is a line for whoever changed it.
+	Hint string `json:"hint,omitempty"`
 	// Proposed: By thinks that it is done, and To is to confirm it.
 	Proposed *struct {
 		By   chatNamed `json:"by"`
@@ -79,7 +84,7 @@ func (t chatThread) String() string {
 	if t.Start != nil && t.Start.State == "failed" {
 		out += "  @" + chatLine(t.Start.Name) + " couldn't be started"
 	}
-	out += t.taskWords()
+	out += t.taskWords() + t.prWords()
 	return out
 }
 
@@ -111,6 +116,8 @@ type chatPosted struct {
 	// Machine is the linked machine that the post is on, and Told whom it reaches there.
 	Machine string      `json:"machine,omitempty"`
 	Told    []chatNamed `json:"told,omitempty"`
+	// Hint is a line for an agent that began a thread.
+	Hint string `json:"hint,omitempty"`
 }
 
 type chatToldThere struct {
@@ -282,6 +289,7 @@ func runChatThread(p *chatThreadParams, stdout, stderr io.Writer) int {
 	printChatPost(stdout, out.First)
 	if out.First.State != nil {
 		printChatThreadTasks(stdout, *out.First.State)
+		printChatThreadPRs(stdout, *out.First.State)
 	}
 	if out.Older {
 		fmt.Fprintln(stdout, "\n(older answers left out)")

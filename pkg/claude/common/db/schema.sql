@@ -3258,3 +3258,18 @@ CREATE TABLE chat_notices_there (
 ) STRICT;
 
 CREATE INDEX idx_chat_notices_there_thread ON chat_notices_there(peer, thread, participant);
+
+CREATE TABLE chat_thread_prs (
+	n        INTEGER PRIMARY KEY AUTOINCREMENT,
+	root_id  TEXT NOT NULL REFERENCES chat_posts(id) ON DELETE CASCADE,
+	pr_key   TEXT NOT NULL,
+	url      TEXT NOT NULL,
+	summary  TEXT NOT NULL DEFAULT '',
+	added_by TEXT NOT NULL,
+	added_at INTEGER NOT NULL,
+	UNIQUE (root_id, pr_key)
+) STRICT;
+
+CREATE INDEX idx_chat_thread_prs_key ON chat_thread_prs(pr_key);
+
+CREATE INDEX idx_chat_thread_prs_by ON chat_thread_prs(added_by);

@@ -102,9 +102,14 @@ func changeChatThreadTask(w http.ResponseWriter, r *http.Request, by chatCaller,
 	writeChatThreadState(w, by, p.Thread())
 }
 
-// writeChatThreadState answers with the state of the thread that begins at root, and its tasks.
+// writeChatThreadState answers with the state of the thread that begins at root.
 func writeChatThreadState(w http.ResponseWriter, by chatCaller, root string) {
-	writeChatThreadPosted(w, by, root, nil)
+	view, err := chatThreadState(by, root)
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	writeChatThreadPosted(w, view, nil)
 }
 
 // chatThreadPosted is the post that changed a thread's state.
@@ -117,16 +122,22 @@ type chatThreadPosted struct {
 }
 
 // writeChatThreadPosted answers with the state, and with the post that changed it, nil for none.
-func writeChatThreadPosted(w http.ResponseWriter, by chatCaller, root string, posted *chatThreadPosted) {
+func writeChatThreadPosted(w http.ResponseWriter, view *chatThreadJSON, posted *chatThreadPosted) {
+	writeJSON(w, http.StatusOK, struct {
+		*chatThreadJSON
+		Posted *chatThreadPosted `json:"posted,omitempty"`
+	}{view, posted})
+}
+
+// chatThreadState is the state of the thread that begins at root, with all that is linked to it.
+func chatThreadState(by chatCaller, root string) (*chatThreadJSON, error) {
 	first, err := db.GetChatPost(root)
 	if err != nil {
-		writeChatError(w, err)
-		return
+		return nil, err
 	}
 	threads, err := db.ChatThreadsOf([]*db.ChatPost{first})
 	if err != nil {
-		writeChatError(w, err)
-		return
+		return nil, err
 	}
 	t, ok := threads[root]
 	if !ok {
@@ -135,14 +146,12 @@ func writeChatThreadPosted(w http.ResponseWriter, by chatCaller, root string, po
 	view := chatThreadView(t)
 	tasks, err := chatThreadTaskViews(by, []*db.ChatPost{first})
 	if err != nil {
-		writeChatError(w, err)
-		return
+		return nil, err
 	}
 	view.Tasks = tasks[root]
-	writeJSON(w, http.StatusOK, struct {
-		chatThreadJSON
-		Posted *chatThreadPosted `json:"posted,omitempty"`
-	}{view, posted})
+	prs, err := chatThreadPRViews(by, []string{root}, tasks)
+	view.PRs = prs[root]
+	return &view, err
 }
 
 // taskboardThreadView is a chat thread that has a task.
