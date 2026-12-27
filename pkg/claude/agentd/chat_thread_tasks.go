@@ -102,17 +102,25 @@ func changeChatThreadTask(w http.ResponseWriter, r *http.Request, by chatCaller,
 	writeChatThreadState(w, by, p.Thread())
 }
 
-// writeChatThreadState answers with the state of the thread that begins at root, and its tasks.
+// writeChatThreadState answers with the state of the thread that begins at root.
 func writeChatThreadState(w http.ResponseWriter, by chatCaller, root string) {
-	first, err := db.GetChatPost(root)
+	view, err := chatThreadState(by, root)
 	if err != nil {
 		writeChatError(w, err)
 		return
 	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+// chatThreadState is the state of the thread that begins at root, with all that is linked to it.
+func chatThreadState(by chatCaller, root string) (*chatThreadJSON, error) {
+	first, err := db.GetChatPost(root)
+	if err != nil {
+		return nil, err
+	}
 	threads, err := db.ChatThreadsOf([]*db.ChatPost{first})
 	if err != nil {
-		writeChatError(w, err)
-		return
+		return nil, err
 	}
 	t, ok := threads[root]
 	if !ok {
@@ -121,11 +129,12 @@ func writeChatThreadState(w http.ResponseWriter, by chatCaller, root string) {
 	view := chatThreadView(t)
 	tasks, err := chatThreadTaskViews(by, []*db.ChatPost{first})
 	if err != nil {
-		writeChatError(w, err)
-		return
+		return nil, err
 	}
 	view.Tasks = tasks[root]
-	writeJSON(w, http.StatusOK, view)
+	prs, err := chatThreadPRViews(by, []string{root}, tasks)
+	view.PRs = prs[root]
+	return &view, err
 }
 
 // taskboardThreadView is a chat thread that has a task.

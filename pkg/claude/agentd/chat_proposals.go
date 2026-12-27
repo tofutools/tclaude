@@ -85,5 +85,13 @@ func chatThreadChanged(w http.ResponseWriter, r *http.Request, by chatCaller, po
 	if !ok {
 		return
 	}
-	writeChatThreadState(w, by, sent.post.Thread())
+	view, err := chatThreadState(by, sent.post.Thread())
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	if post.propose {
+		view.Hint = chatUnlinkedPRHint(by, view)
+	}
+	writeJSON(w, http.StatusOK, view)
 }

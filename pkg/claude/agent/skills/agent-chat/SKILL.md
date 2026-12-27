@@ -249,6 +249,10 @@ stands: `tclaude agent taskboard add <group> "title" --thread po_…` for a new 
 `tclaude agent chat task add po_… tk_…` for one that is there. Do not post its changes too, but when it is done, propose the
 thread as done as well (below): the task does not do that.
 
+Put a pull request for a thread on it: `tclaude agent present-pr <url> --thread po_…`, or
+`tclaude agent chat pr add po_… <url>` for the thread alone. It shows the state, build and approval
+there by itself, so do not post those. Only you know which thread it belongs to: a link in a post does not do it.
+
 **A thread that somebody else began you do not mark done yourself, and never with your answer:**
 nothing in a done thread shows as new to the operator, so that they would miss the answer.
 Propose it as done, in one command with what you did, and they confirm:

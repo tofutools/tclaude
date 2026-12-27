@@ -1442,6 +1442,12 @@ func SetPresentedPRInfoWithChecksResolverForTest(fn func(rawURL string) (number 
 	return func() { presentedPRInfoResolver = prev }
 }
 
+// SavePresentedPRTitleForTest stores what was read of an open PR a moment ago.
+func SavePresentedPRTitleForTest(url, title string) {
+	now := time.Now()
+	savePresentedPRCache(presentedPRCacheKey(url), url, presentedPRInfo{Title: title, URL: url, State: "open", FetchedAt: now}, now)
+}
+
 // SetBranchPRTitleForTest layers a PR title onto whatever the current
 // gitInfoResolver returns, modelling the `title` field the branch lookup's
 // `gh pr list` returns in production. Install it after the resolver it wraps.

@@ -97,6 +97,7 @@ func runChatThreadState(thread string, body map[string]any, asJSON bool, stdout,
 	default:
 		fmt.Fprintf(stdout, "The thread %s is open.\n", t.Thread)
 	}
+	printChatHint(stdout, t.Hint)
 	return rcOK
 }
 

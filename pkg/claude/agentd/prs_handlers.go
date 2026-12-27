@@ -126,7 +126,7 @@ func runPRUpdate(w http.ResponseWriter, r *http.Request, target, caller string) 
 			writeError(w, http.StatusInternalServerError, "db", err.Error())
 			return
 		}
-		writePRUpdateResponse(w, target, caller, presentedPRView{URL: body.URL, Number: deriveForgePRNumber(body.URL), State: "handled"}, true)
+		writePRUpdateResponse(w, target, caller, presentedPRView{URL: body.URL, Number: deriveForgePRNumber(body.URL), State: "handled"}, true, "")
 		return
 	}
 	var row db.AgentPR
@@ -145,7 +145,11 @@ func runPRUpdate(w http.ResponseWriter, r *http.Request, target, caller string) 
 		view = views[0]
 	}
 	dispatchPresentedPRNotification(target, view.URL, body.Summary)
-	writePRUpdateResponse(w, target, caller, view, false)
+	hint := ""
+	if caller == target {
+		hint = chatThreadForPRHint(r, caller, view.URL)
+	}
+	writePRUpdateResponse(w, target, caller, view, false, hint)
 }
 
 // dispatchPresentedPRNotification raises the opt-in notification for a
@@ -197,11 +201,14 @@ func writePRsResponse(w http.ResponseWriter, convID, caller string) {
 	})
 }
 
-func writePRUpdateResponse(w http.ResponseWriter, target, caller string, view presentedPRView, handled bool) {
+func writePRUpdateResponse(w http.ResponseWriter, target, caller string, view presentedPRView, handled bool, hint string) {
 	resp := map[string]any{
 		"conv_id": target,
 		"pr":      view,
 		"handled": handled,
+	}
+	if hint != "" {
+		resp["hint"] = hint
 	}
 	if caller != "" && caller != target {
 		resp["caller_conv"] = caller
