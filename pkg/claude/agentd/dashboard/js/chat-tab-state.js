@@ -11,6 +11,7 @@ import { createFeed } from './chat-tab-feed.js';
 import { createChatSearch } from './chat-tab-search.js';
 import { NO_MUTES } from './chat-tab-mute.js';
 import { filterParams, ONLY_OPEN, readFilter } from './chat-tab-filter.js';
+import { createThreadPRs } from './chat-tab-prs.js';
 import { createRefs } from './chat-tab-refs.js';
 import { createElsewhere } from './chat-tab-elsewhere.js';
 import { createMachines } from './chat-tab-machines.js';
@@ -63,6 +64,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   } });
   const versions = new Map();
   const refs = createRefs({ load: (ids) => api.refs(ids), timers });
+  const prs = createThreadPRs({ load: (ids) => api.threadPRs(ids), here: () => shown.peek() && here(), timers });
   const shown = signal(false);
   // How many times somebody opened a channel. Closing a thread is none.
   const opens = signal(0);
@@ -534,8 +536,9 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
     // came back to it: what is open and in view is read then.
     setHere(says) { here = says; },
     here: () => here(),
-    seen: () => { refs.changed({ all: true }); if (shown.peek()) void tellRead(); },
+    seen: () => { refs.changed({ all: true }); prs.again(); if (shown.peek()) void tellRead(); },
     refs,
+    prs,
     findRefs: (words, kind) => api.findRefs(words, kind),
     // findThing asks what one id is, or null when the operator may not see it.
     findThing: async (id) => { const thing = (await api.refs([id]))[id]; return thing && !thing.hidden ? thing : null; },
@@ -553,6 +556,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
         return;
       }
       live.start();
+      prs.again();
       // What is open and in view is read, as soon as it is there.
       const stopSeeing = effect(() => {
         void [elsewhere.channel.feed.value?.view.value, elsewhere.thread.feed.value?.view.value, narrow.value, machines.list.value];

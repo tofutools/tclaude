@@ -716,8 +716,12 @@ presented it. The title and who reviewed it are read with your login, so a threa
 machines get none of it.
 
 GitHub and GitLab are asked with the same login and into the same store as for the agents' rows, so
-nothing is asked twice. A pull request of a thread is asked for when somebody opens the thread while it is not done and
-what is known is older than 90 seconds, and never again once the pull request is merged or closed.
+nothing is asked twice. A pull request of a thread is asked for while the thread is not done and somebody looks at it, as they
+open it or have it in view in the dashboard, when what is known is older than 90 seconds, and never again once the pull request is merged or closed.
+
+In the dashboard the thread's line in the channel has the marks of the Groups tab, with the same cards: three at most, two on
+the phone, and `+N` for the rest. The opened thread has all of them below its tasks, with their titles and who linked each. **＋ Link a PR**
+there, and **Link a pull request** in the post's menu, take an address; ✕ takes one off again. One that is there by a task has no ✕.
 
 Agents are reminded in one line, in the answer to a command that they ran anyway, and nobody is woken for it:
 

@@ -117,6 +117,24 @@ func TestChatThreadPRs_OnAThread(t *testing.T) {
 	assert.Equal(t, []int{2, 3, 4}, page.Posts[0].State.numbers())
 	assert.Equal(t, 1, page.Posts[0].State.More)
 
+	// The page asks for those of the threads in view, all of them.
+	other := h.say(chatAnn, "something else")
+	rec = h.call("", http.MethodGet, "/v1/chat/threads?prs="+first.ID+","+other.ID, nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var now struct {
+		Threads map[string][]threadPRSeen
+		Asked   bool
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &now))
+	assert.Len(t, now.Threads, 1)
+	assert.Equal(t, []int{1, 2, 3, 4}, threadPRsSeen{PRs: now.Threads[first.ID]}.numbers())
+	assert.False(t, now.Asked, "all is known")
+	require.Equal(t, http.StatusOK, h.linkPR(chatBob, other.ID, "link_pr", shopPR(2)))
+	agentd.HoldPresentedPRForTest(t, shopPR(2))
+	require.NoError(t, json.Unmarshal(h.call("", http.MethodGet, "/v1/chat/threads?prs="+other.ID, nil).Body.Bytes(), &now))
+	assert.True(t, now.Asked, "somebody else's question is under way")
+	assert.Equal(t, http.StatusForbidden, h.call(chatAnn, http.MethodGet, "/v1/chat/threads?prs="+first.ID, nil).Code)
+
 	assert.Equal(t, http.StatusBadRequest, h.linkPR(chatBob, first.ID, "unlink_pr", shopPR(4)), "it goes with the task")
 	assert.Equal(t, http.StatusNotFound, h.linkPR(chatBob, first.ID, "unlink_pr", shopPR(9)))
 	assert.Equal(t, http.StatusOK, h.linkPR(chatAnn, first.ID, "unlink_pr", shopPR(3)))

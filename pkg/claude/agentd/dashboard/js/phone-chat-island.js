@@ -30,6 +30,7 @@ import { ChatHome } from './phone-chat-home.js';
 import { keptDrafts } from './phone-chat-model.js';
 import { RefsContext, useRefs } from './chat-tab-refs.js';
 import { renaming } from './chat-tab-rename.js';
+import { linkingPR } from './chat-tab-prs.js';
 import { creating, linking } from './chat-tab-tasks.js';
 import { cardEvents, cardOf, cardOfChannel } from './chat-tab-card.js';
 import { canPropose, proposing } from './chat-tab-propose.js';
@@ -38,7 +39,7 @@ import { FilterContext, filterParts, newText, useFilter } from './chat-tab-filte
 import { muteText } from './chat-tab-mute.js';
 import { useFolds } from './chat-tab-tree.js';
 import { postMenu } from './chat-tab-post-menu.js';
-import { editPost, openChannelSheet, openEmojiSheet, openLinkSheet, openMuteSheet, openNewTaskSheet, openPostMenu, openRefSheet, openRenameSheet } from './phone-chat-sheets.js';
+import { editPost, openChannelSheet, openEmojiSheet, openLinkPRSheet, openLinkSheet, openMuteSheet, openNewTaskSheet, openPostMenu, openRefSheet, openRenameSheet } from './phone-chat-sheets.js';
 import { agentMenuOpener, useHold } from './phone-hold.js';
 import { tabCovered, usePhonePage } from './phone-page.js';
 import { richOnPhone } from './chat-tab-editor.js';
@@ -220,13 +221,19 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
   const folds = useFolds(prefs);
   const names = useNames({ operator: snapshot.value?.chat?.operator_name, listed: state.list.value.channels, channels: everywhere(state.list.value.channels, finder?.channels.value), group: opened?.group, load: finder?.load, feeds: [feed, threadFeed] });
   const filter = useFilter(state, { people: inChannel, nameOf: finder?.nameOf });
-  const things = useRefs(state, state.findRefs);
+  const things = useRefs(state, state.findRefs, { few: 2 });
   const linkTo = linking.value;
   useEffect(() => {
     if (!linkTo) return;
     linking.value = null;
     openLinkSheet({ post: linkTo, refs: state.refs, find: state.findRefs, actions });
   }, [linkTo]);
+  const prTo = linkingPR.value;
+  useEffect(() => {
+    if (!prTo) return;
+    linkingPR.value = null;
+    openLinkPRSheet({ post: prTo, actions });
+  }, [prTo]);
   const toName = renaming.value;
   useEffect(() => {
     if (!toName) return;
