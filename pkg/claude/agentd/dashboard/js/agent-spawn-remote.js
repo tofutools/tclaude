@@ -29,6 +29,7 @@
 // other prompt is written into the brief.
 
 import { createAgentSpawnActions } from './agent-spawn-actions.js';
+import { placesThere, threadAction } from './chat-start-model.js';
 import { requestJSON } from './request-json.js';
 
 const SPAWN_POLL_MS = 2000;
@@ -87,6 +88,7 @@ const FIELD_CONTROLS = Object.freeze({
   'agent-spawn-name': 'always',
   'agent-spawn-role': 'always',
   'agent-spawn-init-msg': 'always',
+  'agent-spawn-chat-thread': 'always',
   'agent-spawn-cancel': 'always',
   'agent-spawn-submit': 'always',
   'agent-spawn-load-profile': 'profile',
@@ -180,6 +182,7 @@ export function normalizeRemoteSpawnOptions(raw) {
     harnesses: Object.freeze((Array.isArray(raw?.harnesses) ? raw.harnesses : []).filter((h) => typeof h === 'string' && h)),
     defaults: Object.freeze({ ...(raw?.defaults && typeof raw.defaults === 'object' ? raw.defaults : {}) }),
     catalog: raw?.catalog === true,
+    chat: placesThere(raw),
     defaultPrompts: Object.freeze(list(raw?.default_prompts).filter((p) => typeof p === 'string' && p)),
   });
 }
@@ -457,6 +460,11 @@ export function remoteSpawnBody(request, explicit, options, prompts = [], { prom
       launch.worktree_branch = text(body.worktree_branch);
     }
   }
+  // Where the brief is to stand in the peer's chat. An older one, or one whose chat is not open
+  // to this node, named no channels and gets none.
+  if (options?.chat && body.chat_channel !== 'none') {
+    out.chat = body.chat_thread ? { thread: body.chat_thread } : body.chat_channel ? { channel: body.chat_channel } : {};
+  }
   // The choice only: this node's peer proxy adds the token itself.
   if (body.claude_subscription === true) out.claude_subscription = true;
   if (Object.keys(launch).length) out.launch = launch;
@@ -518,7 +526,8 @@ export function createRemoteSpawnActions(base, remote, { notify = () => {}, time
       api.status(request.id).then((next) => {
         if (finalStatus(next?.status)) {
           const failed = next.status !== 'approved';
-          notify(`${node} spawn request #${next.id}: ${next.status}${next.result_agent ? ` — agent ${next.result_agent}` : ''}${next.reason ? ` — ${next.reason}` : ''}`, failed);
+          const thread = remote.nodeId ? threadAction(next, undefined, remote.nodeId) : null;
+          notify(`${node} spawn request #${next.id}: ${next.status}${next.result_agent ? ` — agent ${next.result_agent}` : ''}${next.reason ? ` — ${next.reason}` : ''}`, failed, ...(thread ? [{ action: thread }] : []));
         } else if (now() - startedAt < SPAWN_POLL_LIMIT_MS) {
           watch(next || request, startedAt);
         }
@@ -538,6 +547,7 @@ export function createRemoteSpawnActions(base, remote, { notify = () => {}, time
     rememberLaunchPreferences() {},
     dashboardDefaultProfile: () => target?.defaultProfile || '',
     async loadProfiles() { return remoteSpawnProfiles(remote); },
+    loadChatPlaces: async () => remote.options.chat,
     async loadWorktrees(repo) {
       if (worktrees) return worktrees.loadWorktrees(repo);
       return { repo: text(repo).trim(), isRepo: false, empty: true, hasCommits: true, repoRoot: '', worktrees: [], branches: [], defaultBranch: '', subRepos: [] };

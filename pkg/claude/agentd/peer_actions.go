@@ -494,6 +494,9 @@ type peerSpawnOptions struct {
 	// default profile in Defaults["group_profile"]): named with Catalog, so
 	// the dialog pre-fills them whatever the peer-view snapshot shares.
 	DefaultPrompts []string `json:"default_prompts,omitempty"`
+	// Chat is where in the chat here the brief can be a thread, for the operator there. Without it
+	// the dialog has no such choice.
+	Chat *chatPlacesJSON `json:"chat,omitempty"`
 }
 
 func servePeerSpawnOptions(w http.ResponseWriter, r *http.Request, v *peerView, rule peerViewRule) {
@@ -529,6 +532,9 @@ func servePeerSpawnOptions(w http.ResponseWriter, r *http.Request, v *peerView, 
 				}
 			}
 		}
+	}
+	if v.agent == nil {
+		out.Chat = chatPlacesFor(v.peer.InstanceID, g)
 	}
 	v.groupName = g.Name
 	writeJSON(w, 200, out)

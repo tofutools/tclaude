@@ -239,3 +239,19 @@ test("a failed sandbox preview says why on submit and loads again", async (t) =>
   assert.deepEqual(spawned, ['groups/build/spawn'], 'the reloaded preview lets the spawn through');
   await mounted.unmount();
 });
+
+test("a node's own dialog asks it for the channels, and opens the thread there", async (t) => {
+  const harness = await createPreactHarness(t);
+  const { createAgentSpawnActions } = await harness.importDashboardModule('js/agent-spawn-actions.js');
+  const places = { group: 'build', default: 'none', places: [{ id: 'ch_plans', name: 'plans', group: 'build', kind: 'topic' }] };
+  const calls = []; const notes = [];
+  let chat = places;
+  const fetchImpl = async (url) => { calls.push(String(url)); return respond({ chat }); };
+  const actions = createAgentSpawnActions({ fetchImpl, notify: (...note) => notes.push(note) }).forNode({ node: NODE, nodeId: NODE, name: 'forge' });
+  assert.deepEqual(await actions.loadChatPlaces('build'), { ...places, there: true });
+  assert.deepEqual(calls, [`/api/peer/${NODE}/spawn-options/build`]);
+  chat = undefined;
+  assert.equal(await actions.loadChatPlaces('build'), null, 'an older tclaude has none');
+  await actions.complete({ agent_id: 'agt_new1', chat: { thread: 'po_1' } }, { name: 'w', group: 'build' });
+  assert.equal(notes[0][2].action.label, 'Open the thread', 'though the answer has no address');
+});

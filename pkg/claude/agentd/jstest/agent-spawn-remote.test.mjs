@@ -541,3 +541,57 @@ test('a remote spawn takes its worktree from the submit and names the prompt set
     .spawn({ body: { initial_message: 'go' }, explicit: ['promptRefs'], promptRefs: ['local:mine'], prompts: ['Mine.'] });
   assert.deepEqual(sent.pop(), { brief: 'Mine.\n\ngo' }, 'the peer keeps applying its own defaults');
 });
+
+const PLACES = { group: 'build', default: 'ch_main', places: [{ id: 'ch_main', name: 'main', group: 'build', kind: 'main' }, { id: 'ch_plans', name: 'plans', group: 'build', kind: 'topic' }] };
+
+test('a request takes the place of its brief in the chat there, where the peer named channels', async (t) => {
+  const harness = await createPreactHarness(t);
+  const mod = await harness.importDashboardModule('js/agent-spawn-remote.js');
+  const opens = (chat) => mod.normalizeRemoteSpawnOptions({ approval: 'automatic', overrides: {}, chat });
+  const sent = (extra, chat = PLACES) => mod.remoteSpawnBody({ body: { initial_message: 'go', ...extra } }, [], opens(chat));
+  assert.deepEqual(sent({}), { brief: 'go', chat: {} }, "the group's channel");
+  assert.deepEqual(sent({ chat_channel: 'ch_plans' }).chat, { channel: 'ch_plans' });
+  assert.deepEqual(sent({ chat_channel: 'none' }), { brief: 'go' });
+  assert.deepEqual(sent({ chat_channel: 'ch_plans' }, undefined).chat, { channel: 'ch_plans' });
+  assert.equal(opens(null).chat, null);
+  assert.deepEqual(mod.remoteSpawnBody({ body: { initial_message: 'go', chat_channel: 'ch_plans' } }, [], opens(null)), { brief: 'go' }, 'an older tclaude is not asked');
+  assert.equal(opens({ ...PLACES, places: [] }).chat, null);
+});
+
+test('the dialog for a peer has its channels, and says who reads the brief', async (t) => {
+  const harness = await createPreactHarness(t);
+  const [{ AgentSpawnApp }, { createAgentSpawnState }, mod] = await Promise.all([
+    harness.importDashboardModule('js/agent-spawn-island.js'),
+    harness.importDashboardModule('js/agent-spawn-state.js'),
+    harness.importDashboardModule('js/agent-spawn-remote.js'),
+  ]);
+  const sent = [];
+  const api = { spawn: async (group, body) => { sent.push(body); return { id: 9, status: 'approved' }; } };
+  const actions = { autoFocusDefault: () => true, confirmAutoName: async () => true, openProfileEditor: () => {}, openPermissions: () => {} };
+  const state = createAgentSpawnState({ getSnapshot: () => ({ groups: [], harnesses: [], chat: true }) });
+  harness.window.HTMLElement.prototype.scrollIntoView = () => {};
+  const host = harness.document.body.appendChild(harness.document.createElement('div'));
+  const mounted = await harness.mount(harness.html`<${AgentSpawnApp} state=${state} actions=${actions} confirmDiscard=${async () => true} notify=${() => {}} />`, host);
+  const q = (sel) => host.querySelector(sel);
+  const open = async (chat, from) => {
+    const options = mod.normalizeRemoteSpawnOptions({ approval: 'automatic', overrides: {}, chat });
+    state.open({ groupName: 'build', from, remote: { node: 'forge', nodeId: 'inst_forge', group: 'build', api, options, snapshot: { groups: [{ name: 'build' }], harnesses } } });
+    await flush(harness);
+    await harness.act(() => new Promise((r) => setTimeout(r, 400)));
+    await flush(harness);
+  };
+  await open(null);
+  assert.equal(q('#agent-spawn-chat-thread'), null, 'nothing to choose without channels');
+  await open(PLACES, { thread: { id: 'po_here', title: 'A thread of this machine' } });
+  const field = q('#agent-spawn-chat-thread');
+  assert.equal(field.disabled, false);
+  assert.deepEqual([...field.querySelectorAll('option')].map((o) => o.getAttribute('value') || ''), ['', 'none', 'ch_plans'], 'no thread of this machine');
+  assert.match(q('.chat-start-readers').textContent, /Everybody who can read the channel can read the message/);
+  setValue(field, 'ch_plans'); await harness.act(() => harness.fireEvent(field, 'change'));
+  const brief = q('#agent-spawn-init-msg'); setValue(brief, 'port the parser'); await harness.act(() => harness.fireEvent(brief, 'input'));
+  const name = q('#agent-spawn-name'); setValue(name, 'parser'); await harness.act(() => harness.fireEvent(name, 'input'));
+  await harness.act(() => q('#agent-spawn-submit').click());
+  await harness.act(() => new Promise((r) => setTimeout(r, 50)));
+  assert.deepEqual(sent, [{ brief: 'port the parser', name: 'parser', chat: { channel: 'ch_plans' } }]);
+  await mounted.unmount();
+});
