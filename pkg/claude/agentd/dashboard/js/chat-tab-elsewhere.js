@@ -28,6 +28,8 @@ const html = htm.bind(h);
 // minute, its agents too. One that doesn't answer is asked less and less often.
 export const READ_MS = 10_000;
 const SILENT_MS = [20_000, 40_000, 60_000];
+// It lets this machine search only so often at once, which is soon over.
+const LIMITED_MS = 2_000;
 
 // machineOf is the machine in an address, "po_…@laptop".
 export const machineOf = (address) => address.slice(address.indexOf('@') + 1);
@@ -80,6 +82,7 @@ function createReading({ read, now }) {
   let silent = 0;
   let running = null; // the feed that is being read
   let more = false; // and it was asked for again since
+  let ending = null; // ends what is on its way for the feed
   const check = async () => {
     const mine = feed.peek();
     if (!mine) return;
@@ -94,11 +97,12 @@ function createReading({ read, now }) {
     } while (more);
     running = null;
     busy.value = false;
-    silent = mine.view.peek().error ? silent + 1 : 0;
+    const { error } = mine.view.peek();
+    silent = error ? silent + 1 : 0;
     if (!silent) readAt.value = now();
-    due = now() + (silent ? SILENT_MS[Math.min(silent, SILENT_MS.length) - 1] : READ_MS);
+    due = now() + (silent === 1 && error.code === 'machine_limited' ? LIMITED_MS : silent ? SILENT_MS[Math.min(silent, SILENT_MS.length) - 1] : READ_MS);
   };
-  const stop = () => { feed.peek()?.close(); feed.value = null; };
+  const stop = () => { feed.peek()?.close(); ending?.abort(); feed.value = null; address.value = ''; };
   return {
     address, feed, readAt, busy, check, stop,
     tick() { if (now() >= due) void check(); },
@@ -113,7 +117,8 @@ function createReading({ read, now }) {
       busy.value = false;
       if (!next) return;
       const people = new Map();
-      feed.value = createFeed(async (part) => plainThread(await read(next, part), people));
+      const { signal: ended } = ending = new AbortController();
+      feed.value = createFeed(async (part) => plainThread(await read(next, part, ended), people));
     },
   };
 }
@@ -131,9 +136,15 @@ export function createElsewhere({ api, now = Date.now, covered = () => false, on
   const searching = signal(false);
   const searches = signal(null);
   let since = 0; // days count from when the filter was set, so that all pages are of one
-  const channel = createReading({ read: async (address, part) => {
-    const answer = await api.history(address, part, filterParams(filter.peek(), null, since));
-    if (address === channel.address.peek()) searches.value = answer.can?.includes('search') ? answer.channel : null;
+  const channel = createReading({ read: async (address, part, ended) => {
+    const here = () => !ended.aborted;
+    const answer = await api.history(address, part, filterParams(filter.peek(), null, since), ended).catch((error) => {
+      // What is remembered must not keep the channel shut, when its machine is older or too slow for it.
+      if (!here() || searches.peek() || !filter.peek() || !['invalid_arg', 'timeout'].includes(error.code)) throw error;
+      filter.value = '';
+      return api.history(address, part, {}, ended);
+    });
+    if (here()) searches.value = answer.can?.includes('search') ? answer.channel : null;
     return answer;
   }, now });
   const setFilter = (next) => {
@@ -155,7 +166,9 @@ export function createElsewhere({ api, now = Date.now, covered = () => false, on
       const rows = await api.membersThere?.(of).catch(() => null);
       if (members.peek().of === of) members.value = { of: rows ? of : '', rows: rows || [] };
     },
-    stop() { channel.stop(); thread.stop(); },
+    stop() {
+      batch(() => { channel.stop(); thread.stop(); filter.value = ''; filtering.value = searching.value = false; searches.value = null; });
+    },
     tick() {
       if (!thread.feed.peek() || !covered()) channel.tick();
       thread.tick();
@@ -166,7 +179,6 @@ export function createElsewhere({ api, now = Date.now, covered = () => false, on
         item.value = next;
         if (place.channel !== channel.address.peek()) {
           since = now();
-          // An older machine there doesn't take it, and then the first reading says so.
           filter.value = place.channel ? closedIn.get(place.channel) : '';
           filtering.value = searching.value = false;
           searches.value = null;
@@ -180,7 +192,7 @@ export function createElsewhere({ api, now = Date.now, covered = () => false, on
         const answer = await api.post(post);
         onSent(answer);
         // A filter could hide what was just written.
-        if (post.channel) setFilter(rememberedOf(filter.peek()));
+        if (post.channel && post.channel === channel.address.peek()) setFilter(rememberedOf(filter.peek()));
         return answer;
       } catch (error) {
         const unsure = !error.status || error.status >= 500 || UNSURE.includes(error.code);
@@ -300,7 +312,7 @@ export function ElsewhereChannel({ elsewhere, writing, known, filter = null, onM
     <${Outside} machine=${machine} />
     ${channel?.description && html`<p class="chat-description">${channel.description}</p>`}
     <${Reading} reading=${elsewhere.channel} machine=${machine} what="channel" />
-    ${phase === 'ready' && html`<${FilterContext.Provider} value=${{ onFound: ({ thread }) => onThread(thread) }}><${PostList} key=${address} feed=${elsewhere.channel.feed.value} here=${here} endRef=${end} label=${`Posts in ${channel.name}`} openThread=${open} openPost=${elsewhere.thread.feed.value?.view.value.first} onThread=${onThread}
+    ${phase === 'ready' && html`<${FilterContext.Provider} value=${{ onFound: ({ thread }) => { if (thread !== open) onThread(thread); } }}><${PostList} key=${address} feed=${elsewhere.channel.feed.value} here=${here} endRef=${end} label=${`Posts in ${channel.name}`} openThread=${open} openPost=${elsewhere.thread.feed.value?.view.value.first} onThread=${onThread}
         empty=${html`<p class="ui-empty chat-none">${elsewhere.filter.value ? (withoutWords(elsewhere.filter.value) ? 'No post fits the filter.' : 'Nothing found with these words.') : 'Nothing has been posted here yet.'}</p>`} /><//>`}
     ${(phase === 'ready' || search) && html`${canWrite(channel) ? html`<${Composer} key=${address} ...${field} at=${address} channel=${address} placeholder=${`Post in # ${channel.name} on ${machine}`} onSend=${() => end.current?.()} />`
         : html`<div class="chat-read-only">This channel is archived. It can be read, not written in.</div>`}`}

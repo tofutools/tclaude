@@ -187,7 +187,7 @@ function searchActions(filter) {
 function ElsewhereChannelScreen({ state, writing, filter, active, covered, show }) {
   const { address, feed } = state.elsewhere.channel;
   const known = state.machines.find(address.value);
-  const channel = feed.value.view.value.channel || known;
+  const channel = feed.value.view.value.channel || known || state.elsewhere.searches.value;
   const machine = machineOf(address.value);
   usePhonePage({
     title: channel ? `# ${channel.name}` : 'Channel', sub: [channel?.kind !== 'main' && channel?.group, machine].filter(Boolean).join(' · '), hideNav: true, routed: true,
