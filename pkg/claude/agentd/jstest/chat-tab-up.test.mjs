@@ -16,6 +16,7 @@ async function setup(t, { posts, replies = [], more = false, channel = web }) {
   const [{ ChatTab }, { createChatState }, { createChatActions }, { loadMarkdownParser }] = await Promise.all(['chat-tab-island', 'chat-tab-state', 'chat-tab-actions', 'markdown-model'].map((name) => harness.importDashboardModule(`js/${name}.js`)));
   await loadMarkdownParser();
   const edits = [];
+  const slow = {};
   const api = {
     channels: async () => [channel],
     history: async () => ({ channel, posts, more: false }),
@@ -25,7 +26,8 @@ async function setup(t, { posts, replies = [], more = false, channel = web }) {
     read: async () => channel,
     mailboxes: async () => ({ limit: 100, mailboxes: [] }),
     wakes: async () => ({ wakes: [] }),
-    edit: async (id, body) => { edits.push([id, body]); return {}; },
+    edit: async (id, body) => { edits.push([id, body]); await slow.edit; return {}; },
+    post: async ({ body }) => { const sent = mine(50, { body }); (slow.feed || posts).push(sent); return sent; },
   };
   const state = createChatState({ api, live: { isOpen: () => true, start() {}, stop() {} }, timers: { setTimeout: () => 1, clearTimeout() {} }, announce() {} });
   const actions = createChatActions({ api, state, notify() {}, confirm: async () => true });
@@ -37,7 +39,7 @@ async function setup(t, { posts, replies = [], more = false, channel = web }) {
   await settle();
   const field = (pane = 'channel') => root.querySelector(`.chat-${pane}-pane .chat-composer:not(.chat-edit) textarea`);
   return {
-    harness, root, state, settle, edits, field,
+    harness, root, state, settle, edits, slow, field,
     form: () => root.querySelector('.chat-edit textarea'),
     formOf: () => root.querySelector('.chat-edit')?.closest('[data-post]').dataset.post,
     focused: () => harness.document.activeElement,
@@ -116,6 +118,46 @@ test('a done post is unfolded for it, also out of a run, and is a line again aft
   assert.equal(h.focused(), h.field());
 });
 
+test('so it is after a second arrow, and when the channel is left with the form open', async (t) => {
+  const h = await setup(t, { posts: [theirs(1), mine(2, done(2)), theirs(3)] });
+  await h.press(h.field(), 'ArrowUp');
+  h.field().focus();
+  await h.press(h.field(), 'ArrowUp');
+  assert.equal(h.focused(), h.form());
+  await h.press(h.form(), 'Escape');
+  assert.ok(h.root.querySelector('.chat-post-folded[data-post="po_2"]'));
+  await h.press(h.field(), 'ArrowUp');
+  assert.equal(h.formOf(), 'po_2');
+  await h.show({ page: 'threads' });
+  await h.show({ channel: 'ch_1' });
+  assert.ok(h.root.querySelector('.chat-post-folded[data-post="po_2"]'));
+});
+
+test('right after sending, the post before is not taken for the last', async (t) => {
+  const h = await setup(t, { posts: [mine(1)] });
+  h.slow.feed = []; // the page has not read it yet
+  await h.write(h.field(), 'just sent');
+  await h.press(h.field(), 'Enter');
+  assert.equal(h.field().value, '');
+  assert.equal(await h.press(h.field(), 'ArrowUp'), false);
+  assert.equal(h.form(), null);
+});
+
+test('a save that is answered late leaves the focus where one writes by then', async (t) => {
+  const h = await setup(t, { posts: [mine(1), theirs(2)], replies: [theirs(3, { thread: 'po_2' })] });
+  await h.show({ channel: 'ch_1', thread: 'po_2' });
+  await h.press(h.field(), 'ArrowUp');
+  await h.write(h.form(), 'better');
+  let answer;
+  h.slow.edit = new Promise((resolve) => { answer = resolve; });
+  await h.press(h.form(), 'Enter');
+  h.field('thread').focus();
+  answer();
+  await h.settle();
+  assert.equal(h.form(), null);
+  assert.equal(h.focused(), h.field('thread'));
+});
+
 test('an answer that waits to be sent is taken back instead', async (t) => {
   const harness = await createPreactHarness(t);
   const { PostList } = await harness.importDashboardModule('js/chat-tab-posts.js');
@@ -155,6 +197,10 @@ test('on a touch screen a button brings up no keyboard, and a key on a real one 
   assert.ok(h.focused().matches('.chat-scroll'));
   await edit();
   await h.press(h.form(), 'Escape');
+  assert.equal(h.focused(), h.field());
+  await edit();
+  await h.write(h.form(), 'better');
+  await h.press(h.form(), 'Enter');
   assert.equal(h.focused(), h.field());
 });
 

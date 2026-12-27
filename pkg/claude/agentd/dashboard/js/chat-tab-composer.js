@@ -39,6 +39,7 @@ export function Composer({ at, place = '', focusNow = false, takeFocus = null, c
   const box = useRef(null);
   const picker = useRef(null);
   const camera = useRef(null);
+  const sent = useRef(null); // the last post from here
   const change = (patch) => drafts.change(at, patch);
   const intake = useAttachmentIntake({
     attachments: draft.files, limits, revoke: false, busy: () => drafts.of(at).peek().busy, onReject: (why) => drafts.refuse(at, why),
@@ -89,6 +90,7 @@ export function Composer({ at, place = '', focusNow = false, takeFocus = null, c
     onSend();
     const settled = await drafts.send(at, { channel, thread }, async (post) => {
       const answer = await actions.send(post);
+      sent.current = answer;
       offline?.sent(place, answer);
       absent?.sent(answer.id, answer);
       return answer;
@@ -113,7 +115,7 @@ export function Composer({ at, place = '', focusNow = false, takeFocus = null, c
   const below = offline && html`<${OfflineLine} at=${at} channel=${channel} thread=${thread} draft=${draft} offline=${offline} online=${online} version=${version} shown=${shown} />`;
   const status = html`<div class="chat-below">${below}${about && html`<${Activity} about=${about} onMembers=${onMembers} bar=${phone} />`}</div>`;
   return html`${phone && about && html`<${StuckBar} about=${about} />`}<div ref=${root} class=${`chat-composer${oneLine ? ' chat-one-line' : ''}${intake.dragOver ? ' files-drag-over' : ''}`} onPaste=${actions.takesFiles ? intake.handlers.onPaste : null}>
-    <${ChatTextarea} id=${id} boxRef=${box} value=${draft.text} readOnly=${busy} people=${people} onSubmit=${send} onSpawn=${onSpawn && spawn} onUp=${onUp && (() => !draft.files.length && onUp())} enterSends=${!phone}
+    <${ChatTextarea} id=${id} boxRef=${box} value=${draft.text} readOnly=${busy} people=${people} onSubmit=${send} onSpawn=${onSpawn && spawn} onUp=${onUp && (() => !draft.files.length && onUp(sent.current))} enterSends=${!phone}
       label=${placeholder} placeholder=${placeholder} onInput=${(text) => { refusal.clear(); change({ text }); }} />
     ${refusal.hint}
     ${draft.files.length > 0 && html`<${AttachmentList} attachments=${draft.files} remove=${intake.remove} busy=${busy} nameOf=${middleCut} />`}

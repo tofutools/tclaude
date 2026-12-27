@@ -92,10 +92,10 @@ function EditPost({ post, writing, how, onClose }) {
     if (root.current && !toField(root.current, byKey || !!how.up)) root.current.closest('.chat-scroll')?.focus({ preventScroll: true });
     onClose();
   };
-  const save = async () => {
+  const save = async (byKey = false) => {
     if (busy) return;
     const final = box.current.final(text);
-    if (postText(final) === written) { close(); return; }
+    if (postText(final) === written) { close(byKey); return; }
     const nothing = !post.files?.length && !post.pick && nothingIn(final, bothNames(writing.people).map(({ name }) => name));
     if (nothing) { refusal.refuse(nothing); box.current.focus(); return; }
     setBusy(true);
@@ -103,7 +103,9 @@ function EditPost({ post, writing, how, onClose }) {
     try {
       const answer = await writing.actions.edit(post, postText(final));
       writing.absent?.sent(post.id, answer);
-      close();
+      // Somebody can write elsewhere by now.
+      const { activeElement, body } = globalThis.document;
+      if (!activeElement || activeElement === body || root.current?.contains(activeElement)) close(byKey); else onClose();
     } catch (cause) {
       setError(cause.message);
       setBusy(false);
@@ -115,11 +117,11 @@ function EditPost({ post, writing, how, onClose }) {
     close(true);
   };
   return html`<div ref=${root} class="chat-composer chat-edit" onKeyDown=${onKeyDown}>
-    <${ChatTextarea} id=${`chat-edit-${post.id}`} boxRef=${box} value=${text} onInput=${(next) => { refusal.clear(); setText(next); }} readOnly=${busy} people=${peopleInEdit(writing.people, post.mentions)} label="The post's text" onSubmit=${save} enterSends=${!writing.phone} />
+    <${ChatTextarea} id=${`chat-edit-${post.id}`} boxRef=${box} value=${text} onInput=${(next) => { refusal.clear(); setText(next); }} readOnly=${busy} people=${peopleInEdit(writing.people, post.mentions)} label="The post's text" onSubmit=${() => save(true)} enterSends=${!writing.phone} />
     ${refusal.hint}
     ${error && html`<div class="ui-error" role="alert">${error}</div>`}
     <div class="chat-composer-tools"><${Button} size="sm" class="chat-send" disabled=${busy} onClick=${() => close()}>Cancel<//>
-      <${Button} size="sm" variant="primary" disabled=${busy} busy=${busy} onClick=${save}>${busy ? 'Saving…' : 'Save'}<//></div>
+      <${Button} size="sm" variant="primary" disabled=${busy} busy=${busy} onClick=${() => save()}>${busy ? 'Saving…' : 'Save'}<//></div>
   </div>`;
 }
 
@@ -142,7 +144,14 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
   const [editing, setEditing] = useState(null);
   useChanging(post.id, !!editing);
   const wanted = asked.value?.id === post.id && asked.value.pane === (onThread ? 'channel' : 'thread');
-  useLayoutEffect(() => { if (wanted) { setEditing(asked.value); asked.value = null; } }, [wanted]);
+  useLayoutEffect(() => {
+    if (!wanted) return;
+    const { unfolded, ...how } = asked.value;
+    asked.value = null;
+    setEditing((now) => ({ ...how, unfolded: unfolded || !!now?.unfolded }));
+  }, [wanted]);
+  // What was unfolded for the edit is a line again after it, also when the channel is left.
+  useLayoutEffect(() => (editing?.unfolded ? () => unfold(post.id, false) : undefined), [!!editing?.unfolded]);
   // One that a filter shows because of an answer says so, which a line has no room for.
   const folded = useFold({ post, canFold: !!onThread, shown: found }) && !editing && !post.found;
   if (folded) return html`<${FoldedPost} post=${post} news=${news?.[post.id]} threadOpen=${threadOpen} onThread=${onThread} />`;
@@ -162,7 +171,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
       ${!follows && html`<div class="chat-post-head"><strong class="chat-author" ...${nameCard(post.author, authorName(post))}>${authorName(post)}</strong> <${OperatorMark} id=${post.author} /><${Signs} id=${post.author} /><${StatusSign} id=${post.author} /><${StatusDot} id=${post.author} /><${ModelName} id=${post.author} /> ${time}</div>`}
       ${!post.deleted_at && html`<${TaskFor} start=${post.task_for} />`}
       ${settled && !editing ? html`${post.state?.name && html`<div class="chat-post-title">${post.state.name}</div>`}<${Settled} post=${post} text=${settled} />`
-        : post.deleted_at ? html`<p class="chat-deleted">This post was deleted.</p>` : editing && writing ? html`<${EditPost} post=${post} writing=${writing} how=${editing} onClose=${() => { setEditing(null); if (editing.unfolded) unfold(post.id, false); }} />`
+        : post.deleted_at ? html`<p class="chat-deleted">This post was deleted.</p>` : editing && writing ? html`<${EditPost} post=${post} writing=${writing} how=${editing} onClose=${() => setEditing(null)} />`
         : html`${post.state?.name && html`<div class="chat-post-title">${post.state.name}</div>`}${post.title && html`<div class="chat-post-title">${post.title}</div>`}${post.body && html`<${PostText} post=${post} /><${RefPreviews} post=${post} />`}<${PostFiles} post=${post} /><${PostLinks} post=${post} /><${FoundAnswer} post=${post} />`}
       ${post.choices && !post.deleted_at && !(settled && !editing) && html`<${Choices} post=${post} picks=${writing?.picks} onWords=${() => { if (onThread && !threadOpen) onThread(post.id); }} />`}
       ${post.question && !post.choices && !settled && !post.deleted_at && html`<${Ended} post=${post} picks=${writing?.picks} bare />`}
@@ -534,10 +543,11 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
   if (endRef) endRef.current = toEnd;
   // changeLast lets the operator change their newest post of those that are loaded, and says
   // whether there is one. In a thread its first post is the last to be asked, once all answers
-  // are there. An answer that was picked and is not sent yet is taken back instead.
-  const changeLast = () => {
+  // are there. An answer that was picked and is not sent yet is taken back instead. sent is what
+  // was posted from the field last: until it is loaded, another would be taken for the last.
+  const changeLast = (sent = null) => {
     const { posts: now, older: more, newer: ends } = feed.view.peek();
-    if (!writing || ends) return false;
+    if (!writing || ends || (sent && (now.at(-1)?.seq || 0) < sent.seq)) return false;
     const waits = sending.findLast((post) => post.sending.state === 'waits');
     if (waits) { waits.sending.undo(); return true; }
     const last = now.findLast(canEdit) || (anchor && !more && canEdit(anchor) ? anchor : null);

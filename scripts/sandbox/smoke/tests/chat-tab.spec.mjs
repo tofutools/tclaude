@@ -270,8 +270,14 @@ test('writing: a name from the list, a post, a change and a deletion', async ({ 
   await page.keyboard.press('Enter');
   await expect(mine.locator('.chat-text')).toHaveText('Ready for the shelves, changed again');
   await expect(field(page)).toBeFocused();
+  // A name at the end of the post is offered only once one types on.
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.type(' @payments-fix');
+  await page.keyboard.press('Control+Enter');
+  await expect(page.locator('.chat-edit')).toHaveCount(0);
   await page.keyboard.press('ArrowUp');
   await expect(page.locator('.chat-edit')).toBeVisible();
+  await expect(page.locator('.chat-names')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(page.locator('.chat-edit')).toHaveCount(0);
   await expect(field(page)).toBeFocused();

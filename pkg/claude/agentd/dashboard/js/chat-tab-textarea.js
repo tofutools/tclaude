@@ -142,7 +142,7 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
       final: (text) => smileys.final(text),
       focusEnd: () => {
         const field = input.current;
-        field?.setSelectionRange?.(field.value.length, field.value.length);
+        if (field?.toEnd) field.toEnd(); else field?.setSelectionRange?.(field.value.length, field.value.length);
         field?.focus({ preventScroll: true });
       },
       mention() {

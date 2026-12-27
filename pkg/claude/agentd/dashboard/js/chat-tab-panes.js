@@ -110,7 +110,7 @@ function Bottom({ channel, thread = '', placeholder, writing, endRef, upRef, sna
     return html`<div class="chat-read-only chat-is-archived"><span>This channel is archived. It can be read, not written in.${unsent()}</span>
       ${!thread && allowedIn(channel, snapshot).reopen && html`<${Button} size="sm" variant="primary" onClick=${() => writing.actions.reopen(channel)}>Open it again<//>`}</div>`;
   }
-  return html`<${Composer} at=${thread || ownKey(channel)} place=${ownKey(channel)} version=${channel.version} takeFocus=${takeFocus} focusNow=${!takeFocus && !thread && isDirect(channel) && !channel.version} channel=${channel.id} thread=${thread} placeholder=${placeholder} ...${writing} onSend=${() => endRef.current?.()} onUp=${() => upRef.current?.()}
+  return html`<${Composer} at=${thread || ownKey(channel)} place=${ownKey(channel)} version=${channel.version} takeFocus=${takeFocus} focusNow=${!takeFocus && !thread && isDirect(channel) && !channel.version} channel=${channel.id} thread=${thread} placeholder=${placeholder} ...${writing} onSend=${() => endRef.current?.()} onUp=${(sent) => upRef.current?.(sent)}
     onSpawn=${writing.actions.spawnWith && writing.actions.spawnsFrom(channel) ? (draft, taken) => writing.actions.spawnWith(channel, thread, draft, taken) : null} />`;
 }
 

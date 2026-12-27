@@ -369,6 +369,12 @@ export function mountEditor(parent, { doc, selection = null, placeholder = '', o
       return ['code', 'open', 'opening'].includes(line.kind) || !!line.code || quiet.some(([from, to]) => main.from > from && main.from < to);
     },
     setSelectionRange: (from, to) => later(() => view.dispatch({ selection: { anchor: from, head: to } })),
+    // toEnd leaves a cursor that is at the end alone: a move offers the names that fit there.
+    toEnd: () => later(() => {
+      const { lines, main } = now(view);
+      const head = place(lines, view.state.doc.length);
+      if (!main.empty || main.head !== head) view.dispatch({ selection: { anchor: head } });
+    }),
     focus: () => view.focus(),
     edit: (text, at) => { apply(view, { text, at }, { alone: true }); view.focus(); },
     // paste puts a text where the cursor is, as if it had been pasted.
