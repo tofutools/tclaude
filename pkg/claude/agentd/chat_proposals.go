@@ -79,11 +79,13 @@ func chatConfirmer(by chatCaller, c *db.ChatChannel, root string, named []chatPa
 	return refuse("nobody else is in this thread: say who confirms with ask")
 }
 
-// chatThreadChanged answers with the thread's state after a post of the caller's changed it.
+// chatThreadChanged answers with the thread's state after a post of the caller's changed it, and
+// with that post.
 func chatThreadChanged(w http.ResponseWriter, r *http.Request, by chatCaller, post chatPostBody) {
 	sent, ok := sendChatPost(w, r, by, post, &chatPostFiles{})
 	if !ok {
 		return
 	}
-	writeChatThreadState(w, by, sent.post.Thread())
+	c := chatChannelView(sent.channel, by)
+	writeChatThreadPosted(w, by, sent.post.Thread(), &chatThreadPosted{ID: sent.post.ID, Seq: sent.post.Seq, Address: c.Address, Channel: c.Name, Kind: c.Kind})
 }

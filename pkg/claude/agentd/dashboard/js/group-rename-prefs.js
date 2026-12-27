@@ -1,7 +1,8 @@
 import { dashPrefs } from './prefs.js';
 
 const GROUP_ORDER_KEY = 'tclaude.dash.groupOrder';
-const LAST_GROUP_KEY = 'tclaude.dash.spawn.lastGroup';
+// The group touched last, and the one whose channel was open last (last-group.js).
+const LAST_GROUP_KEYS = ['tclaude.dash.spawn.lastGroup', 'tclaude.dash.chat.lastGroup'];
 // What the chat's list has folded by itself (chat-tab-tree.js): { group: open }.
 const CHAT_FOLDS_KEY = 'tclaude.dash.chat.folds';
 // And its order (chat-tab-order.js): its own of the groups, and { group: channels }.
@@ -63,9 +64,11 @@ export function migrateGroupRenamePrefs(oldName, newName, prefs = dashPrefs) {
     } catch (_) { /* leave malformed preferences for their owning reader */ }
   }
 
-  const lastGroup = prefs.getItem(LAST_GROUP_KEY);
-  if (lastGroup === oldName) prefs.setItem(LAST_GROUP_KEY, newName);
-  else if (lastGroup === newName) prefs.removeItem(LAST_GROUP_KEY);
+  for (const key of LAST_GROUP_KEYS) {
+    const lastGroup = prefs.getItem(key);
+    if (lastGroup === oldName) prefs.setItem(key, newName);
+    else if (lastGroup === newName) prefs.removeItem(key);
+  }
   const mailbox = prefs.getItem(MAILBOX_KEY);
   if (mailbox === `group:${oldName}`) prefs.setItem(MAILBOX_KEY, `group:${newName}`);
   else if (mailbox === `group:${newName}`) prefs.removeItem(MAILBOX_KEY);

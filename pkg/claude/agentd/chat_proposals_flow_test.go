@@ -3,6 +3,7 @@ package agentd_test
 import (
 	"encoding/json"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -144,7 +145,9 @@ func TestChatPropose_AnAgentAndTheCommands(t *testing.T) {
 	first := h.say(chatAnn, "please move the button")
 	out, errs, rc := h.cli(chatBob, "done", first.ID, "--propose", "moved")
 	require.Zero(t, rc, errs)
-	assert.Equal(t, "The thread "+first.ID+" is proposed as done; ann confirms.\n", out)
+	assert.Regexp(t, `^Posted in ch:alpha/main: #2 \(po_[0-9a-f]+\)\. The thread `+first.ID+` is proposed as done; ann confirms\.\n$`, out)
+	posted := regexp.MustCompile(`\((po_[0-9a-f]+)\)`).FindStringSubmatch(out)[1]
+	assert.Contains(t, h.call("", http.MethodGet, "/v1/chat/threads?post="+posted, nil).Body.String(), `"body":"moved"`)
 	h.f.AssertSentContains("tclaude-spwn-ann", "tclaude agent chat confirm "+first.ID, 5*time.Second)
 	out, errs, rc = h.cli(chatAnn, "waiting", "--on", "me")
 	require.Zero(t, rc, errs)
@@ -162,7 +165,11 @@ func TestChatPropose_AnAgentAndTheCommands(t *testing.T) {
 	h.cli(chatBob, "done", first.ID, "--propose")
 	out, errs, rc = h.cli(chatAnn, "confirm", first.ID)
 	require.Zero(t, rc, errs)
-	assert.Contains(t, out, "is done")
+	assert.Equal(t, "The thread "+first.ID+" is done.\n", out, "nothing was posted")
+	h.cli(chatAnn, "reopen", first.ID)
+	out, errs, rc = h.cli(chatAnn, "done", first.ID, "all good")
+	require.Zero(t, rc, errs)
+	assert.Regexp(t, `^Posted in ch:alpha/main: #\d+ \(po_[0-9a-f]+\)\. The thread `+first.ID+` is done\.\n$`, out)
 	out, _, _ = h.cli("", "threads", "--proposed")
 	assert.True(t, strings.HasPrefix(out, "No threads"), out)
 }

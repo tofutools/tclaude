@@ -91,6 +91,9 @@
 :root[data-layout="phone"] .phone-agents-spawn { display: flex; flex-direction: column; gap: 10px; }
 :root[data-layout="phone"] .phone-agents-label { display: flex; flex-direction: column; gap: 4px; color: var(--ui-muted-text); font-size: 13px; }
 :root[data-layout="phone"] .phone-agents-field { width: 100%; box-sizing: border-box; min-height: var(--phone-tap); font-size: 16px; }
+:root[data-layout="phone"] .phone-agents-label .spawn-field-with-help { grid-template-columns: minmax(0, 1fr) var(--phone-tap); }
+:root[data-layout="phone"] .phone-agents-label .spawn-field-help-trigger { font-size: 16px; }
+:root[data-layout="phone"] .phone-agents-label .spawn-field-help-trigger + .spawn-field-description { font-size: 14px; }
 :root[data-layout="phone"] textarea.phone-agents-field { min-height: 96px; resize: vertical; }
 :root[data-layout="phone"] .phone-agents-files { display: flex; gap: 8px; }
 :root[data-layout="phone"] .phone-agents-files button { min-width: var(--phone-tap); min-height: var(--phone-tap); }

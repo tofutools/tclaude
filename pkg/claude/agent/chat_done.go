@@ -16,7 +16,7 @@ import (
 
 type chatDoneParams struct {
 	Thread  string `pos:"true" help:"Any post in the thread (po_…)"`
-	Text    string `pos:"true" optional:"true" help:"An answer in the thread that goes with it, such as what was done"`
+	Text    string `pos:"true" optional:"true" help:"Posted as an answer in the thread, such as what was done"`
 	Propose bool   `long:"propose" help:"Do not mark it: say that it is done, for whoever began the thread to confirm"`
 	Ask     string `long:"ask" optional:"true" help:"With --propose: who confirms instead (name, agent id, or operator)"`
 	JSON    bool   `long:"json" help:"Print as JSON"`
@@ -26,6 +26,7 @@ func chatDoneCmd() *cobra.Command {
 	return boa.CmdT[chatDoneParams]{
 		Use: "done", Short: "Mark a thread done, or with --propose let whoever began it confirm that it is",
 		Long: "Marks a thread done. Whoever can post in the channel can. It waits for nobody afterwards.\n\n" +
+			"A text is posted in the thread by this command: don't post it before as well.\n\n" +
 			"With --propose it stays open until it is confirmed: use that for what somebody else reported or asked for. Whoever began " +
 			"the thread confirms; for a thread of your own the one that the text names, or else the last other one who wrote in it.",
 		ParamEnrich: common.DefaultParamEnricher(),
@@ -87,9 +88,13 @@ func runChatThreadState(thread string, body map[string]any, asJSON bool, stdout,
 	if err := DaemonRequest(http.MethodPatch, "/v1/chat/threads", body, &t, DaemonOpts{}); err != nil {
 		return chatFail(stderr, err)
 	}
-	switch {
-	case asJSON:
+	if asJSON {
 		return printJSON(stdout, t)
+	}
+	if p := t.Posted; p != nil {
+		fmt.Fprintf(stdout, "Posted in %s: #%d (%s). ", chatPosted{Kind: p.Kind, Channel: p.Channel, Address: p.Address}.where(), p.Seq, p.ID)
+	}
+	switch {
 	case t.Done:
 		fmt.Fprintf(stdout, "The thread %s is done.\n", t.Thread)
 	case t.Proposed != nil:

@@ -75,7 +75,7 @@ import { openSpawnHarnessPolicy } from './spawn-harness-policy-controller.js';
 import { openLinksManager } from './links-controller.js';
 import { openGroupCreateModal } from './group-create-controller.js';
 import { toggleSlop, isSlopActive, toggleWizard, isWizardActive } from './slop.js';
-import { recordGroupInteraction, lastInteractedGroup } from './last-group.js';
+import { recordGroupInteraction, spawnDefaultGroup } from './last-group.js';
 import { setDockOpen } from './dock.js';
 import { scribeVisible } from './virtual-groups.js';
 import { scribeGroupVisible } from './scribe-groups.js';
@@ -441,25 +441,26 @@ export function buildCommands(snapshot) {
 
   // 2) Spawn a new agent. The plain command DEFAULTS the dialog's group
   //    picker to the group the operator last interacted with (folded /
-  //    spawned / palette-touched) but leaves it changeable; the per-group
+  //    spawned / palette-touched), in the Chat tab to that of the open
+  //    channel, but leaves it changeable; the per-group
   //    variants below PIN a specific group each (hiding the picker). Both
   //    reuse the existing spawn modal — `defaultGroup` preselects without
   //    forcing, `groupName` fixes + hides the picker.
-  const lastGroup = lastInteractedGroup();
-  const lastGroupLive = groups.some(g => g.name === lastGroup);
+  const { name: lastGroup, fromChat } = spawnDefaultGroup(groups, { inChat: !!$('nav [data-tab="chat"].active') });
+  const why = fromChat ? 'from the chat' : 'last used';
   cmds.push({
     peerView: 'spawn', icon: wiz('＋', '🔮'), label: wiz('Spawn agent…', 'Summon a hero…'),
-    hint: lastGroupLive
-      ? wiz(`open the spawn dialog (defaults to ${lastGroup} — last used)`,
-        `open the summoning circle (defaults to ${lastGroup} — last used)`)
+    hint: lastGroup
+      ? wiz(`open the spawn dialog (defaults to ${lastGroup} — ${why})`,
+        `open the summoning circle (defaults to ${lastGroup} — ${why})`)
       : wiz('open the spawn dialog', 'open the summoning circle'),
     keywords: 'new agent create spawn launch start'
       + ' summon conjure invoke call forth hero'
-      + (lastGroupLive ? ' ' + lastGroup : ''),
-    run: () => openAgentSpawnModal(lastGroupLive ? { defaultGroup: lastGroup } : {}),
+      + (lastGroup ? ' ' + lastGroup : ''),
+    run: () => openAgentSpawnModal(lastGroup ? { defaultGroup: lastGroup } : {}),
   });
   cmds.push(...buildProfileSpawnCommands(snap, {
-    defaultGroup: lastGroupLive ? lastGroup : '',
+    defaultGroup: lastGroup,
     wiz,
     openSpawn: openAgentSpawnModal,
   }));
