@@ -1137,7 +1137,7 @@ func spawnWelcomePrefix(name, role, descr, groupName, worktreePath, worktreeBran
 	if spawnedBy != "" {
 		attribution = "spawned by " + spawnedBy
 	}
-	return startupctx.IdentityPrefix(attribution, name, role, shownMemberDescr(descr), groupName, worktreePath, worktreeBranch)
+	return startupctx.IdentityPrefix(attribution, name, role, descr, groupName, worktreePath, worktreeBranch)
 }
 
 // buildSpawnLaunchPrompt builds the positional launch prompt for the

@@ -556,7 +556,8 @@ func summonScribe(name, titleBase string, overrides map[string]db.PermissionOver
 	return out, false, nil
 }
 
-// scribeRole and stewardRole are what the members' lists call such an agent. Nothing goes by them.
+// scribeRole and stewardRole are what the members' lists call such an agent. No code goes by
+// them; a schedule or a standing order that the operator limited to a role does.
 const (
 	scribeRole  = "scribe"
 	stewardRole = "steward"
@@ -579,21 +580,10 @@ func scribeScopeDescr(scopeKey string) string {
 	return scribeScopeDescrPrefix + scopeKey
 }
 
-const stewardShownDescr = "Steward of this machine"
-
-// shownMemberDescr is a member's description for the eye. A Steward's stored one is what it is
-// recognised by (stewardConvs), and says scribe.
-func shownMemberDescr(descr string) string {
-	if descr == scribeScopeDescr(stewardScopeKind+"/") {
-		return stewardShownDescr
-	}
-	return descr
-}
-
-// storedMemberDescr is shownMemberDescr the other way, for what comes back from an editor.
+// storedMemberDescr is db.ShownMemberDescr the other way, for what comes back from a reader.
 func storedMemberDescr(g *db.AgentGroup, descr string) string {
-	if descr == stewardShownDescr && g.Name == stewardGroupName && isScribeGroup(g) {
-		return scribeScopeDescr(stewardScopeKind + "/")
+	if strings.TrimSpace(descr) == db.StewardShownDescr && g.Name == stewardGroupName && isScribeGroup(g) {
+		return db.StewardMemberDescr
 	}
 	return descr
 }

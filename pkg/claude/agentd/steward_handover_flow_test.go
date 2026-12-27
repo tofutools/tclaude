@@ -170,8 +170,9 @@ func TestStewardHandover_RosterSwitchIsReversible(t *testing.T) {
 // the role, or there before the word. What it is recognised by stays as it is stored.
 func TestSteward_TheRoleSaysSteward(t *testing.T) {
 	const marker = "Reusable scribe scope: steward/"
+	require.Equal(t, marker, db.StewardMemberDescr)
 	s := newStewardHandoverFlow(t)
-	s.mustHandover(handoverWorker, "roster")
+	summoned := s.summon()
 	g, err := db.GetAgentGroupByName("steward")
 	require.NoError(t, err)
 	stored := func(conv string) *db.AgentGroupMember {
@@ -181,13 +182,11 @@ func TestSteward_TheRoleSaysSteward(t *testing.T) {
 		require.NotNil(t, m)
 		return m
 	}
-	members, err := db.ListAgentGroupMembers(g.ID)
-	require.NoError(t, err)
-	require.NotEmpty(t, members)
-	for _, m := range members {
-		assert.Equal(t, "steward", m.Role)
-		assert.Equal(t, marker, m.Descr)
-	}
+	assert.Equal(t, "steward", stored(summoned).Role)
+	assert.Equal(t, marker, stored(summoned).Descr)
+	s.mustHandover(handoverWorker, "roster")
+	assert.Equal(t, "steward", stored(handoverWorker).Role)
+	assert.Equal(t, marker, stored(handoverWorker).Descr)
 
 	type row struct{ Role, Descr string }
 	shown := func() row {
@@ -211,6 +210,9 @@ func TestSteward_TheRoleSaysSteward(t *testing.T) {
 	rec := testharness.Serve(s.dash, testharness.JSONRequest(t, http.MethodGet, "/api/snapshot", nil))
 	assert.Contains(t, rec.Body.String(), `"descr":"Steward of this machine"`)
 	assert.NotContains(t, rec.Body.String(), marker)
+	rec = testharness.Serve(s.f.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodGet, "/v1/whoami/full", nil), handoverWorker))
+	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.NotContains(t, rec.Body.String(), marker)
 
 	// One from before is renamed when the daemon starts; a role that somebody wrote stays.
 	set := func(role string) {
@@ -229,6 +231,10 @@ func TestSteward_TheRoleSaysSteward(t *testing.T) {
 	edit := testharness.JSONRequest(t, http.MethodPatch, "/v1/groups/steward/members/"+handoverWorker, map[string]any{"descr": "Steward of this machine"})
 	rec = testharness.Serve(s.f.Mux, agentd.AsHumanPeer(edit))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, marker, stored(handoverWorker).Descr)
+	add := testharness.JSONRequest(t, http.MethodPost, "/v1/groups/steward/members", map[string]any{"conv": handoverWorker, "role": "steward", "descr": "Steward of this machine"})
+	rec = testharness.Serve(s.f.Mux, agentd.AsHumanPeer(add))
+	require.Less(t, rec.Code, 300, rec.Body.String())
 	assert.Equal(t, marker, stored(handoverWorker).Descr)
 	assert.Equal(t, handoverWorker, s.addressee(handoverWorker))
 }
