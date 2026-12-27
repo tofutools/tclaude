@@ -1,6 +1,7 @@
 import { cronRunSucceeded } from './jobs-format.js';
 import { announceNodeChanged, nodeFetch } from './node-api.js';
 import { announceAutomationsChanged } from './jobs-controller.js';
+import { pausedWithTrust } from './made-by.js';
 
 // requestOnNode sends a JSON mutation to another node, failing as
 // requestMutation does (error.body carries the answer).
@@ -316,7 +317,7 @@ export function createJobsActions({
     },
     toggleStandingOrder: async (order) => {
       const verb = order.enabled ? 'disable' : 'enable';
-      if (!order.enabled && order.disabled_reason) {
+      if (!order.enabled && order.disabled_reason && !pausedWithTrust(order)) {
         const yes = await confirm({
           title: 'Re-enable automatically disabled order?',
           body: `This order was disabled automatically (${order.disabled_reason}). Re-enabling is an explicit override and clears that retirement marker.`,
