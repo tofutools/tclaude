@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/testhome"
 )
 
 // Migrated fixture databases are expensive to build: a fresh database at the
@@ -26,7 +27,7 @@ var (
 )
 
 func TestMain(m *testing.M) {
-	code := m.Run()
+	code := testhome.Run(m.Run)
 	if fixtureTemplateDir != "" {
 		_ = os.RemoveAll(fixtureTemplateDir)
 	}

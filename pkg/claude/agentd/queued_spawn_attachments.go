@@ -12,6 +12,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/convops"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/testhome"
 )
 
 // Queued-spawn attachments. A queued spawn may wait for days and across daemon
@@ -24,7 +25,7 @@ import (
 
 // queuedSpawnAttachmentsBase holds one dir per queued spawn id. A var so tests
 // can repoint it.
-var queuedSpawnAttachmentsBase = filepath.Join(config.DataDir(), "queued-spawn-attachments")
+var queuedSpawnAttachmentsBase = filepath.Join(testhome.AtLoad(config.DataDir), "queued-spawn-attachments")
 
 // queuedSpawnAttachmentsMu serialises the queue's attachment-dir writes with
 // the row writes that reference them.

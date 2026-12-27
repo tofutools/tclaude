@@ -5,7 +5,10 @@ import (
 	"os"
 	"path/filepath"
 	"sync/atomic"
+	"testing"
 	"time"
+
+	"github.com/tofutools/tclaude/pkg/testhome"
 )
 
 // tclaude's on-disk home is split by ACCESS CLASS so a sandboxed agent can be
@@ -31,11 +34,14 @@ import (
 // can resolve the same paths. config.DataDir()/APIDir() delegate here.
 
 // TclaudeDir returns the tclaude root directory (~/.tclaude), or "" if the home
-// directory cannot be resolved.
+// directory cannot be resolved. A test gets only one in a HOME of its own (testhome.Refuse).
 func TclaudeDir() string {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return ""
+	}
+	if testing.Testing() {
+		testhome.Refuse(home)
 	}
 	return filepath.Join(home, ".tclaude")
 }

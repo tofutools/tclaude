@@ -68,12 +68,14 @@ func defaultDBPath() (string, bool) {
 	if d := os.Getenv("TCLAUDE_HUB_DIR"); d != "" {
 		return filepath.Join(d, "hub.sqlite"), false
 	}
+	// First, as it keeps a test out of the legacy folder too.
+	data := common.TclaudeDataDir()
 	home, _ := os.UserHomeDir()
 	legacy := filepath.Join(home, ".tclaude-hub")
 	if info, err := os.Stat(legacy); err == nil && info.IsDir() {
 		return filepath.Join(legacy, "hub.sqlite"), true
 	}
-	return filepath.Join(home, ".tclaude", "data", "hub", "hub.sqlite"), false
+	return filepath.Join(data, "hub", "hub.sqlite"), false
 }
 
 // DBParam exposes the shared database flag to Boa when embedded in command parameters.

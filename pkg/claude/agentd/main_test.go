@@ -20,6 +20,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/federation/hub"
+	"github.com/tofutools/tclaude/pkg/testhome"
 )
 
 var agentdTestTmuxBase string
@@ -201,7 +202,7 @@ func TestMain(m *testing.M) {
 			return json.RawMessage(`{"requirements":null}`), nil
 		})
 	restoreCodexNativeRegistry := agentd.SetCodexNativeRegistryReadinessForTest(func() error { return nil })
-	code := m.Run()
+	code := testhome.Run(m.Run)
 	restoreOpenCodeRefresh()
 	restoreCodexNativeRegistry()
 	restoreCodexProbe()
@@ -239,6 +240,12 @@ func TestMainIsolatesTmuxServer(t *testing.T) {
 	want := filepath.Join(agentdTestTmuxBase, fmt.Sprintf("tmux-%d", os.Getuid()))
 	if got != want {
 		t.Fatalf("tclaude tmux socket directory = %q, want isolated directory %q", got, want)
+	}
+}
+
+func TestMainIsolatesHome(t *testing.T) {
+	if testhome.IsAccountHome(os.Getenv("HOME")) {
+		t.Fatal("agentd's tests have the HOME of the account that runs them")
 	}
 }
 

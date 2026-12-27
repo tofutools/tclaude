@@ -76,7 +76,7 @@ func LegacyAPISocketPath() string {
 // previously installed sandbox settings. New code must use CanonicalSocketPath.
 func LegacyHomeSocketPath() string {
 	home, err := os.UserHomeDir()
-	if err != nil {
+	if err != nil || common.TclaudeDir() == "" { // which also keeps tests off the account's daemon
 		return ""
 	}
 	return filepath.Join(home, ".tclaude-agentd.sock")

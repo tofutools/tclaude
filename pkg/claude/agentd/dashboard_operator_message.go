@@ -17,6 +17,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/convops"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/session"
+	"github.com/tofutools/tclaude/pkg/testhome"
 )
 
 const (
@@ -28,11 +29,11 @@ const (
 // under the data root, which no sandboxed agent can reach, so a file goes only
 // to whoever may read its message, through GET
 // /v1/messages/{id}/attachments/{attachment}.
-var operatorMessageAttachmentsBase = filepath.Join(config.DataDir(), "message-files")
+var operatorMessageAttachmentsBase = filepath.Join(testhome.AtLoad(config.DataDir), "message-files")
 
 // legacyMessageAttachmentsBase is where they lived in the agent-visible API
 // tree, readable by every local agent. The daemon moves them out at startup.
-var legacyMessageAttachmentsBase = filepath.Join(config.APIDir(), "message-files")
+var legacyMessageAttachmentsBase = filepath.Join(testhome.AtLoad(config.APIDir), "message-files")
 
 func registerDashboardOperatorMessageRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/operator-message", handleDashboardOperatorMessage)

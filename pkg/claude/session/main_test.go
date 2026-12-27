@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
+	"github.com/tofutools/tclaude/pkg/testhome"
 )
 
 // TestMain scrubs the launch-identity environment a tclaude-managed pane
@@ -32,5 +33,5 @@ func TestMain(m *testing.M) {
 	codexRequirementsReader = func(string, []sandboxpolicy.EnvironmentEntry) (json.RawMessage, error) {
 		return json.RawMessage(`{"requirements":null}`), nil
 	}
-	os.Exit(m.Run())
+	os.Exit(testhome.Run(m.Run))
 }

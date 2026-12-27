@@ -333,6 +333,13 @@ can reach passed", not "the whole suite ran". And running the selector by hand
 against your working tree under-reports untracked files, since it grades a
 `git diff`; commit first, or pass `-head`.
 
+### A HOME for tests
+
+A test never uses the `~/.tclaude` of the account that runs it: `TclaudeDir()`
+panics there in a test binary. Give the test a HOME of its own with
+`t.Setenv("HOME", t.TempDir())`, or its whole package with `testhome.Run` in
+`TestMain`. A package variable is set before both: use `testhome.AtLoad` there.
+
 ### Filesystem paths in tests
 
 A temporary directory's spelling is not its identity. macOS commonly returns
