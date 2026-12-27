@@ -567,23 +567,26 @@ test('on a phone: a finger that begins on a button over the posts scrolls them, 
   await send(phone, 'design', ['A heron flies off.']);
   const cdp = await context.newCDPSession(phone);
   const finger = (type, at) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: at ? [at] : [] });
-  // down puts the finger on a button, and says where. What comes in below the posts meanwhile, such
-  // as the line of an agent that waits, moves the button away from where it was measured.
+  // down puts the finger on a button, and says where, and where the list was. What comes in below the
+  // posts meanwhile, such as the line of an agent that waits, moves the button away from where it
+  // was measured.
   const down = async (button, name) => {
+    await expect(button, `${name} is there`).toBeVisible();
     let at;
+    let was;
     await expect(async () => {
       const { x, y, width, height } = await button.boundingBox();
       at = { x: x + width / 2, y: y + height / 2 };
-      await phone.evaluate(() => { window.touched = null; addEventListener('touchstart', ({ target }) => { window.touched = target; }, { capture: true, once: true, passive: true }); });
+      await box.evaluate((of) => { window.touched = null; addEventListener('touchstart', ({ target }) => { window.touched = { target, top: of.scrollTop }; }, { capture: true, once: true, passive: true }); });
       await finger('touchStart', at);
-      const on = await button.evaluate((of) => of.contains(window.touched));
-      if (!on) await finger('touchCancel');
-      expect(on, `the finger is on ${name}`).toBe(true);
+      const touched = await button.evaluate((of) => ({ on: of.contains(window.touched?.target), top: window.touched?.top }));
+      if (!touched.on) await finger('touchCancel');
+      expect(touched.on, `the finger is on ${name}`).toBe(true);
+      was = touched.top;
     }).toPass({ timeout: 10000 });
-    return at;
+    return { at, was };
   };
-  // stands waits until the list stands still: it coasts on after the finger is gone, and a tap in
-  // that time only stops it.
+  // stands waits until the list stands still, and says where.
   const stands = () => box.evaluate((of) => new Promise((done, fail) => {
     const until = performance.now() + 10000;
     let last = NaN;
@@ -598,11 +601,13 @@ test('on a phone: a finger that begins on a button over the posts scrolls them, 
     look();
   }));
   for (const over of ['.chat-newer', '.chat-over button']) {
-    const at = await down(phone.locator(`.chat-channel-pane ${over}`).first(), over);
-    const was = await top();
+    const { at, was } = await down(phone.locator(`.chat-channel-pane ${over}`).first(), over);
     for (let by = 20; by <= 200; by += 20) await finger('touchMove', { ...at, y: at.y + by });
+    // The finger rests before it is taken away. Otherwise the list coasts on, the further the faster
+    // the moves came, up to where older posts load; and a tap in that time only stops it.
+    const now = await stands();
     await finger('touchEnd');
-    expect(was - await stands(), `how far a swipe on ${over} scrolls`).toBeGreaterThan(100);
+    expect(was - now, `how far a swipe on ${over} scrolls`).toBeGreaterThan(100);
   }
   await phone.locator('.chat-channel-pane .chat-newer').tap();
   await expect(phone.getByText('A heron flies off.')).toBeInViewport();
