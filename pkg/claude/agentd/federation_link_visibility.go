@@ -107,7 +107,8 @@ func linkSenderMember(conv string, l db.FederationGroupLink) bool {
 }
 
 // linkDerivedPeerStatusShare reports whether an active inbound link from
-// peer into groupID shares the group's member status with that peer.
+// peer into groupID shares the group's member status with that peer. The
+// caller asks whether the group is shared with it.
 func linkDerivedPeerStatusShare(peer string, groupID int64) bool {
 	links, err := db.ListFederationGroupLinks(groupID)
 	if err != nil {
