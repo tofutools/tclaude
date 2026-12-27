@@ -69,3 +69,17 @@ func TestPeerSetups_RetiringTheOwnerKeepsThePause(t *testing.T) {
 	assert.False(t, job.Enabled)
 	assert.Equal(t, DisabledReasonTrustEnded, job.DisabledReason)
 }
+
+// A restricted machine that hands over a step of a run doesn't take over whose the run is.
+func TestPeerSetups_ARestrictedMachineTakesOverNothing(t *testing.T) {
+	by := trustedSetupsPeer(t)
+	require.NoError(t, TrustFederationPeer(FederationPeer{InstanceID: "machine-r", PubKey: []byte("r"), Label: "r", TrustLevel: FederationTrustRestricted}))
+	run := processRunFixture(t, "run_theirs", "running", []byte(`{}`))
+	run.By = by
+	require.NoError(t, CreateProcessRun(run))
+	require.NoError(t, MarkProcessRunChanged("run_theirs", ChangeBy{Peer: "machine-r"}))
+	_, stopped, err := UntrustFederationPeerPausing(setupsPeer)
+	require.NoError(t, err)
+	require.Len(t, stopped, 1)
+	assert.Equal(t, "run_theirs", stopped[0].ID)
+}

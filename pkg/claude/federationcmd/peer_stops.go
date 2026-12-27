@@ -42,6 +42,9 @@ func peerStopLine(s db.PeerSetup) string {
 	case db.PeerActEnabled:
 		line += ", which it switched on"
 	}
+	if s.Off {
+		line += " (off already)"
+	}
 	return line
 }
 

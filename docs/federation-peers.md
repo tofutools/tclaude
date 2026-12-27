@@ -105,7 +105,8 @@ afterwards.
 - Switch on what should go on. Only you can, or another peer you trust
   unrestricted, which then answers for it. What you switch on, or change, is yours
   from then on.
-- Trusting the peer again switches nothing on.
+- Trusting the peer again switches nothing on, and neither does resuming a group:
+  what was off already is listed too, and stays off.
 - A new time, or switching something off, does not make it the peer's.
 - What was set up before tclaude kept this names no machine. The list says so as
   long as something of that kind goes on: look through your automations yourself.

@@ -175,9 +175,12 @@ func peerSetupLine(s db.PeerSetup, label string) string {
 	}
 	switch s.Act {
 	case db.PeerActChanged:
-		return name + ", changed by " + label
+		name += ", changed by " + label
 	case db.PeerActEnabled:
-		return name + ", switched on by " + label
+		name += ", switched on by " + label
+	}
+	if s.Off {
+		name += " (off already)"
 	}
 	return name
 }

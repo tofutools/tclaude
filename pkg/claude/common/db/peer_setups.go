@@ -59,14 +59,15 @@ func (by ChangeBy) made() PeerMark {
 
 // after is the mark once by has changed what the thing does or whom it reaches (changed), or
 // switched it on. When it runs, and that it is switched off, are no such change. What the
-// operator decides is theirs from then on.
+// operator decides is theirs from then on. A machine that isn't fully trusted acts under its own
+// grants, and takes over nothing.
 func (m PeerMark) after(by ChangeBy, changed, switchedOn bool) PeerMark {
 	switch {
 	case !changed && !switchedOn:
 		return m
 	case by.Operator:
 		return PeerMark{}
-	case by.Peer == "" || by.Peer == m.Peer:
+	case !by.Full || by.Peer == m.Peer:
 		return m
 	case changed:
 		return PeerMark{Peer: by.Peer, Act: PeerActChanged}
@@ -140,12 +141,14 @@ const (
 	PeerSetupWaves         = "waves" // a deployed template whose later agents haven't started
 )
 
-// PeerSetup is one thing that a linked machine set up here and that goes on by itself.
+// PeerSetup is one thing that a linked machine set up here and that goes on by itself. Off: it was
+// off or paused already, and what paused it can't bring it back any more.
 type PeerSetup struct {
 	Kind string `json:"kind"`
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	Act  string `json:"act"`
+	Off  bool   `json:"off,omitempty"`
 }
 
 // Ends reports what cannot be switched on again: it is over, not paused.
@@ -157,28 +160,29 @@ type peerSetupQuery struct {
 }
 
 const (
-	processRunGoesOn = `status NOT IN ('` + ProcessRunStatusCompleted + `','` + ProcessRunStatusFailed + `','` + ProcessRunStatusCanceled + `')`
+	processRunGoesOn     = `status NOT IN ('` + ProcessRunStatusCompleted + `','` + ProcessRunStatusFailed + `','` + ProcessRunStatusCanceled + `')`
+	processRunNotByTrust = `(paused_at IS NULL OR COALESCE(paused_by,'')<>'` + ProcessRunPausedByTrust + `')`
 	// A restricted machine owns the runs that it starts itself.
 	processRunOwnedByPeer = `(owner = 'peer:' || ? OR substr(owner, 1, length(?) + 6) = 'peer:' || ? || '/')`
 )
 
-// peerSetupQueries finds what goes on now. unlinked: the machine isn't trusted at all any more.
+// peerSetupQueries finds what goes on now, and what is off for another reason than the trust. unlinked: the machine isn't trusted at all any more.
 func peerSetupQueries(peer string, unlinked bool) []peerSetupQuery {
 	runs := peerSetupQuery{"process_runs", PeerSetupRun,
-		`SELECT id, template_ref, made_by_act FROM process_runs WHERE made_by_peer=? AND paused_at IS NULL AND ` + processRunGoesOn + ` ORDER BY created_at, id`,
+		`SELECT id, template_ref, made_by_act, paused_at IS NOT NULL FROM process_runs WHERE made_by_peer=? AND ` + processRunNotByTrust + ` AND ` + processRunGoesOn + ` ORDER BY created_at, id`,
 		[]any{peer}}
 	if unlinked {
-		runs.query = `SELECT id, template_ref, CASE WHEN made_by_peer=? THEN made_by_act ELSE '` + PeerActMade + `' END
-			FROM process_runs WHERE (made_by_peer=? OR ` + processRunOwnedByPeer + `) AND paused_at IS NULL AND ` + processRunGoesOn + ` ORDER BY created_at, id`
+		runs.query = `SELECT id, template_ref, CASE WHEN made_by_peer=? THEN made_by_act ELSE '` + PeerActMade + `' END, paused_at IS NOT NULL
+			FROM process_runs WHERE (made_by_peer=? OR ` + processRunOwnedByPeer + `) AND ` + processRunNotByTrust + ` AND ` + processRunGoesOn + ` ORDER BY created_at, id`
 		runs.args = []any{peer, peer, peer, peer, peer}
 	}
 	return []peerSetupQuery{
-		{"agent_cron_jobs", PeerSetupSchedule, `SELECT id, name, made_by_act FROM agent_cron_jobs WHERE made_by_peer=? AND enabled=1 ORDER BY id`, []any{peer}},
-		{"trigger_rules", PeerSetupTrigger, `SELECT id, name, made_by_act FROM trigger_rules WHERE made_by_peer=? AND enabled=1 ORDER BY id`, []any{peer}},
-		{"agent_standing_orders", PeerSetupStandingOrder, `SELECT id, name, made_by_act FROM agent_standing_orders WHERE made_by_peer=? AND enabled=1 ORDER BY id`, []any{peer}},
+		{"agent_cron_jobs", PeerSetupSchedule, `SELECT id, name, made_by_act, enabled=0 FROM agent_cron_jobs WHERE made_by_peer=? AND (enabled=1 OR disabled_reason<>?) ORDER BY id`, []any{peer, DisabledReasonTrustEnded}},
+		{"trigger_rules", PeerSetupTrigger, `SELECT id, name, made_by_act, enabled=0 FROM trigger_rules WHERE made_by_peer=? AND (enabled=1 OR disabled_reason<>?) ORDER BY id`, []any{peer, DisabledReasonTrustEnded}},
+		{"agent_standing_orders", PeerSetupStandingOrder, `SELECT id, name, made_by_act, enabled=0 FROM agent_standing_orders WHERE made_by_peer=? AND (enabled=1 OR disabled_reason<>?) ORDER BY id`, []any{peer, DisabledReasonTrustEnded}},
 		runs,
-		{"spawn_queue", PeerSetupSpawn, `SELECT id, name, '` + PeerActMade + `' FROM spawn_queue WHERE requester_peer=? AND state='` + SpawnQueueQueued + `' ORDER BY id`, []any{peer}},
-		{"group_wave_choreography", PeerSetupWaves, `SELECT group_id, group_name, '` + PeerActMade + `' FROM group_wave_choreography WHERE made_by_peer=? ORDER BY group_id`, []any{peer}},
+		{"spawn_queue", PeerSetupSpawn, `SELECT id, name, '` + PeerActMade + `', 0 FROM spawn_queue WHERE requester_peer=? AND state='` + SpawnQueueQueued + `' ORDER BY id`, []any{peer}},
+		{"group_wave_choreography", PeerSetupWaves, `SELECT group_id, group_name, '` + PeerActMade + `', 0 FROM group_wave_choreography WHERE made_by_peer=? ORDER BY group_id`, []any{peer}},
 	}
 }
 
@@ -197,7 +201,7 @@ func peerSetupsTx(tx *sql.Tx, peer string, unlinked bool) ([]PeerSetup, error) {
 		}
 		for rows.Next() {
 			s := PeerSetup{Kind: q.kind}
-			if err := rows.Scan(&s.ID, &s.Name, &s.Act); err != nil {
+			if err := rows.Scan(&s.ID, &s.Name, &s.Act, &s.Off); err != nil {
 				_ = rows.Close()
 				return nil, err
 			}
@@ -241,7 +245,7 @@ func OlderSetupsGoOn() (bool, error) {
 }
 
 // pausePeerSetupsTx stops what a linked machine set up here, in the transaction in which the
-// trust in it is lowered or ends (unlinked), and lists what was going on. Schedules, triggers,
+// trust in it is lowered or ends (unlinked), and lists it. Schedules, triggers,
 // standing orders and runs are paused; what is off already stays off, and only the operator
 // switches it on from now on, no automatic return either. Spawns that wait, and the agents of a
 // deployment that haven't started, don't start any more. Agents that run stay.
@@ -282,7 +286,7 @@ func pausePeerSetupsTx(tx *sql.Tx, peer string, unlinked bool) ([]PeerSetup, err
 		}
 	}
 	for _, s := range stopped {
-		if s.Kind != PeerSetupRun {
+		if s.Kind != PeerSetupRun || s.Off {
 			continue
 		}
 		if err := appendProcessRunEventTx(tx, s.ID, ProcessRunEvent{
@@ -335,7 +339,7 @@ func rebindPeerMarksTx(tx *sql.Tx, old, next string) error {
 // MarkProcessRunChanged records that by changed what a run does or whom it reaches. If the trust
 // in that machine has ended meanwhile, the run is paused, as it would have been.
 func MarkProcessRunChanged(runID string, by ChangeBy) error {
-	if by.Peer == "" && !by.Operator {
+	if !by.Operator && !by.Full {
 		return nil
 	}
 	d, err := Open()

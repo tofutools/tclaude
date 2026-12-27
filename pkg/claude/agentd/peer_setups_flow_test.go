@@ -36,7 +36,7 @@ func createSetups(t *testing.T, h *peerProcessHarness, name string, call func(me
 	trigger := triggerMessageBody("crew", 0)
 	trigger["name"] = name + " trigger"
 	create("/api/triggers", trigger)
-	order := standingOrderBody(h.member, 0)
+	order := standingOrderBody("group:crew", 0)
 	order["name"] = name + "-order"
 	create("/api/standing-orders", order)
 	s.run = "run_" + name
@@ -320,4 +320,39 @@ func TestPeerSetups_LaterWavesDontStart(t *testing.T) {
 	told := pausedNotices(t)
 	require.Len(t, told, 1)
 	assert.Contains(t, told[0].Body, `"raid"`)
+}
+
+// Scenario: the group was paused before the trust ended: its schedules and standing orders are off
+// with it, and the operator had paused the run. All of the machine's is listed all the same, and
+// resuming the group brings back only what the operator here made.
+func TestPeerSetups_ResumingAGroupBringsNothingBack(t *testing.T) {
+	h, theirs, own := newMachineSetups(t)
+	_, err := db.DisableGroupTargetCronJobsForRetire(h.group.ID)
+	require.NoError(t, err)
+	_, err = db.DisableGroupTargetStandingOrdersForRetire(h.group.ID)
+	require.NoError(t, err)
+	_, _, err = db.SetProcessRunPaused(theirs.run, true, "human:operator", db.ChangeBy{Operator: true})
+	require.NoError(t, err)
+	require.Equal(t, [4]bool{false, true, false, false}, goesOn(t, theirs))
+
+	setFedTrustLevel(t, h.fedHarness, db.FederationTrustRestricted)
+	told := pausedNotices(t)
+	require.Len(t, told, 1)
+	assert.Contains(t, told[0].Body, `"theirs-job" (off already)`)
+	assert.Contains(t, told[0].Body, `"theirs-order" (off already)`)
+	assert.Contains(t, told[0].Body, `(run_theirs) (off already)`)
+
+	code, out := onHere(t, h)(http.MethodPost, "/v1/groups/crew/resume", map[string]any{})
+	require.Equal(t, http.StatusOK, code, out)
+	assert.Equal(t, allRunning, goesOn(t, own), "the group's own come back")
+	assert.Equal(t, allPaused, goesOn(t, theirs))
+	job, err := db.GetAgentCronJob(theirs.job)
+	require.NoError(t, err)
+	assert.Equal(t, db.DisabledReasonTrustEnded, job.DisabledReason)
+	order, err := db.GetStandingOrder(theirs.order)
+	require.NoError(t, err)
+	assert.Equal(t, db.DisabledReasonTrustEnded, order.DisabledReason)
+	_, _, err = db.SetProcessRunPaused(theirs.run, false, "agent:someone", db.ChangeBy{})
+	assert.ErrorIs(t, err, db.ErrTrustPause)
+	assert.Empty(t, untrustBob(t, h, true).Stops.Items, "listed once")
 }
