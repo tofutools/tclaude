@@ -110,10 +110,10 @@ function droppedNote(list) {
 }
 
 // chatNote says where in the chat a request's brief is going to stand, for whoever decides.
-function chatNote({ chat, from }) {
+function chatNote({ chat }) {
   if (!chat) return '';
   if (!chat.channel) return `The worker gets the brief directly, without a chat thread: ${chat.reason}.`;
-  return `The brief ${chat.thread ? `goes into the chat thread ${chat.thread}` : 'starts a chat thread'} in ${chat.channel}, under the name of ${from}. Everybody in that channel can read it.`;
+  return `The brief ${chat.thread ? `goes into the chat thread ${chat.thread}` : 'starts a chat thread'} in ${chat.channel}, under the name of ${chat.by}. Everybody in that channel can read it.`;
 }
 
 // ApproveDialog launches a peer's requested worker here, optionally

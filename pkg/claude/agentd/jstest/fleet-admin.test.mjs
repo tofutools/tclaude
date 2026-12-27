@@ -124,7 +124,7 @@ async function setup(t, { preview = { instance_id: 'inst_carol', fingerprint: FP
     setDefaultProfile: async (n) => { log.push(['setDefaultProfile', n]); return { profile_id: n }; },
     deleteProfile: async (n) => { log.push(['deleteProfile', n]); return { ok: true }; },
     spawnRequests: async () => { log.push(['spawnRequests']); return [
-      { id: 7, from: 'ada@forge', instance: 'inst_forge', group: 'ops', name: 'fixer', role: 'dev', brief: 'Fix the flaky deploy test', status: 'pending', chat: { channel: 'ch:ops/main' }, credentials: 'proxy:claude@inst_forge', model_lease: 'lease_1', overrides: { harness: 'codex', model: 'gpt-5', effort: 'high' }, would_drop: ['model'], overrides_allowed: ['effort', 'harness'], created_at: '2026-10-10T09:00:00Z', expires_at: '2099-01-01T00:00:00Z' },
+      { id: 7, from: 'ada@forge', instance: 'inst_forge', group: 'ops', name: 'fixer', role: 'dev', brief: 'Fix the flaky deploy test', status: 'pending', chat: { channel: 'ch:ops/main', by: 'ada@forge' }, credentials: 'proxy:claude@inst_forge', model_lease: 'lease_1', overrides: { harness: 'codex', model: 'gpt-5', effort: 'high' }, would_drop: ['model'], overrides_allowed: ['effort', 'harness'], created_at: '2026-10-10T09:00:00Z', expires_at: '2099-01-01T00:00:00Z' },
       { id: 6, from: 'ada@forge', instance: 'inst_forge', group: 'ops', brief: 'Bench run', status: 'launching', result_agent: 'agt_late1', created_at: '2026-10-10T08:00:00Z', expires_at: '2099-01-01T00:00:00Z' },
       { id: 5, from: 'bob@lab', instance: 'inst_lab', group: 'ops', brief: 'Old', status: 'denied', reason: 'busy', created_at: '2026-10-09T08:00:00Z', expires_at: '2026-10-12T08:00:00Z' },
     ]; },

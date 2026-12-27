@@ -293,7 +293,7 @@ func (req *spawnRequest) resolveChatStartThere(r *http.Request, by chatCaller, a
 		return nil
 	}
 	at, err := chatStartPlaceOf(r, by, req.g, body)
-	if err == nil && at.Channel == nil {
+	if err == nil && at.Channel == nil && asked == nil {
 		return nil
 	}
 	unable := req.chatUnable(req.identity)

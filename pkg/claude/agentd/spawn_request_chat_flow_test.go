@@ -183,6 +183,11 @@ func TestSpawnRequestChat_ASecondTryIsInTheSameThread(t *testing.T) {
 	posts := h.postsIn(h.main)
 	require.Len(t, posts, 1)
 	assert.Equal(t, posts[0].ID, h.shown(req).Thread)
+	// A try in between that gets no thread does not forget the first.
+	setChatMachines(t, true, false)
+	_, rec = h.approve(req)
+	require.GreaterOrEqual(t, rec.Code, 400)
+	setChatMachines(t, true, true)
 	args.fail = nil
 	_, rec = h.approve(req)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -192,6 +197,56 @@ func TestSpawnRequestChat_ASecondTryIsInTheSameThread(t *testing.T) {
 	assert.Len(t, h.postsIn(h.main), 1)
 	page := h.get(h.operator, "/v1/groups/"+h.id+"/chat/thread?post="+posts[0].ID)
 	assert.Equal(t, 1, strings.Count(page.Body.String(), "Paint the shed"))
+}
+
+// Scenario: the group starts no threads for new agents. Ann is told that there is none, as for any
+// other reason.
+func TestSpawnRequestChat_TheGroupWantsNone(t *testing.T) {
+	h := newChatNoticeFlow(t, true)
+	d, err := db.Open()
+	require.NoError(t, err)
+	_, err = d.Exec(`UPDATE agent_groups SET chat_start_channel = 'none' WHERE id = ?`, h.group.ID)
+	require.NoError(t, err)
+	req := h.asks("Paint the shed", &proto.SpawnChatPlace{Groups: []string{h.id}})
+	assert.Contains(t, h.shown(req).Reason, "cannot post")
+	conv, rec := h.approve(req)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	h.fh.f.AssertSpawnInitialPrompt(conv, "Paint the shed", 10*time.Second)
+	res := h.told(req)
+	require.NotNil(t, res.Chat)
+	assert.Contains(t, res.Chat.Reason, "or that the group has for tasks")
+}
+
+// Scenario: this machine trusts Bob's fully and has a link to it. Bob asks through this one for a
+// worker, on whichever machine: nothing is to be posted there in the name of the operator here.
+func TestSpawnRequestChat_NobodyPostsThroughAnotherMachine(t *testing.T) {
+	h := newSpawnThereFlow(t)
+	require.NoError(t, db.PutFederationCatalog(h.fh.peer.id.ID(), string(mustJSON(t, proto.CatalogPayload{PeerProposals: true, PeerViewAgents: true, SpawnThreads: true,
+		Groups: []proto.CatalogGroup{{ID: linkRemoteGroup, Name: "counterslop", Caps: []string{proto.CapSpawn}}}})), time.Now()))
+	body := map[string]any{"peer": "bob", "group": "counterslop", "brief": "Paint the shed"}
+	sent := func(rec *httptest.ResponseRecorder) *proto.SpawnChatPlace {
+		t.Helper()
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var out struct {
+			EnvelopeID string `json:"envelope_id"`
+		}
+		testharness.DecodeJSON(t, rec, &out)
+		var payload proto.SpawnRequestPayload
+		fedEventually(t, "the request there", func() bool {
+			agentd.FlushFederationOutboxForTest()
+			for _, e := range h.fh.peer.envelopes(proto.KindSpawnReq) {
+				if e.ID == out.EnvelopeID {
+					return e.DecodePayload(&payload) == nil
+				}
+			}
+			return false
+		})
+		return payload.Chat
+	}
+	require.NotNil(t, sent(fedHuman(t, h.fh.f, http.MethodPost, "/v1/federation/spawn-requests", body)), "the operator here may")
+	rec := testharness.Serve(h.operator, testharness.JSONRequest(t, http.MethodPost, "/api/federation/spawn-requests", body))
+	assert.Nil(t, sent(rec))
+	assert.Contains(t, rec.Body.String(), "cannot post in the name of this one")
 }
 
 // Scenario: Bob asks from his view of this machine, which he may start agents on by himself.

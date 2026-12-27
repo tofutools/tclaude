@@ -1053,17 +1053,18 @@ type spawnRequestChat struct {
 	Channel string `json:"channel,omitempty"`
 	Thread  string `json:"thread,omitempty"`
 	Reason  string `json:"reason,omitempty"`
+	By      string `json:"by"`
 }
 
 // says is what a decision on the request does with its brief.
-func (c *spawnRequestChat) says(from string) string {
+func (c *spawnRequestChat) says() string {
 	switch {
 	case c.Channel == "":
 		return "no thread, the worker gets the brief directly: " + c.Reason
 	case c.Thread != "":
-		return "thread " + c.Thread + " in " + c.Channel + ", by " + from + ", for everybody in the channel to read"
+		return "thread " + c.Thread + " in " + c.Channel + ", by " + c.By + ", for everybody in the channel to read"
 	}
-	return "a new thread in " + c.Channel + ", by " + from + ", for everybody in the channel to read"
+	return "a new thread in " + c.Channel + ", by " + c.By + ", for everybody in the channel to read"
 }
 
 type requestsParams struct {
@@ -1121,7 +1122,7 @@ func requestsCmd() *cobra.Command {
 					}
 				}
 				if r.Chat != nil {
-					fmt.Fprintf(cliStdout, "    chat: %s\n", r.Chat.says(r.From))
+					fmt.Fprintf(cliStdout, "    chat: %s\n", r.Chat.says())
 				}
 				if r.Credentials != "" {
 					fmt.Fprintf(cliStdout, "    credentials: %s  requester lease: %s\n", r.Credentials, r.ModelLease)

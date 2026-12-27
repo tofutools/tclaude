@@ -29,6 +29,8 @@ type chatStartAsked struct {
 	// groups are those in which the asker's machine lets them post, nil when they are its operator
 	// in a view of this machine.
 	groups []string
+	// earlier is the thread of a launch that failed, which has the brief.
+	earlier *proto.SpawnChatResult
 }
 
 type chatStartAskedKey struct{}
@@ -45,7 +47,7 @@ func fedSpawnChatAsked(req *db.FederationSpawnRequest) (*chatStartAsked, *agent.
 	asked := &chatStartAsked{request: req.ID, by: by, text: strings.TrimSpace(req.Brief), profile: req.Profile, groups: req.Chat.Groups}
 	place := &agent.SpawnRequest{ChatChannel: req.Chat.Channel, ChatThread: req.Chat.Thread}
 	if req.ChatResult != nil && req.ChatResult.Thread != "" {
-		// An earlier launch failed, and its thread has the brief.
+		asked.earlier = req.ChatResult
 		asked.text, place.ChatChannel, place.ChatThread = "", "", req.ChatResult.Thread
 	}
 	return asked, place
@@ -56,7 +58,12 @@ func (s *chatStart) keepAsked() {
 	if s.asked == nil {
 		return
 	}
-	if err := db.SetFederationSpawnChatResult(s.asked.request, proto.SpawnChatResult{Thread: s.result.Thread, Channel: s.result.Channel, Reason: s.result.Reason}); err != nil {
+	result := proto.SpawnChatResult{Thread: s.result.Thread, Channel: s.result.Channel, Reason: s.result.Reason}
+	if earlier := s.asked.earlier; earlier != nil && result.Thread == "" {
+		// The brief stands there still, though this agent is not in it.
+		result.Thread, result.Channel = earlier.Thread, earlier.Channel
+	}
+	if err := db.SetFederationSpawnChatResult(s.asked.request, result); err != nil {
 		slog.Warn("federation: the thread of a spawn request could not be kept", "request", s.asked.request, "error", err)
 	}
 }
@@ -84,6 +91,8 @@ type fedSpawnChatJSON struct {
 	Channel string `json:"channel,omitempty"`
 	Thread  string `json:"thread,omitempty"`
 	Reason  string `json:"reason,omitempty"`
+	// By is whose name it is under.
+	By string `json:"by"`
 }
 
 func fedSpawnChatView(req *db.FederationSpawnRequest) *fedSpawnChatJSON {
@@ -91,36 +100,37 @@ func fedSpawnChatView(req *db.FederationSpawnRequest) *fedSpawnChatJSON {
 	if asked == nil {
 		return nil
 	}
+	from, _ := db.ParseChatElsewhere(asked.by.ID)
+	by := agent.ElsewhereName(from, asked.by.Name)
+	without := func(why string) *fedSpawnChatJSON { return &fedSpawnChatJSON{Reason: why, By: by} }
 	if req.Status != db.FedSpawnPending && req.Status != db.FedSpawnQueued && req.Status != "" {
 		if done := req.ChatResult; done != nil {
-			return &fedSpawnChatJSON{Channel: done.Channel, Thread: done.Thread, Reason: done.Reason}
+			return &fedSpawnChatJSON{Channel: done.Channel, Thread: done.Thread, Reason: done.Reason, By: by}
 		}
 		return nil
 	}
 	if !chatEnabled() {
-		return &fedSpawnChatJSON{Reason: chatIsOff}
+		return without(chatIsOff)
 	}
 	if !chatMachinesOn() {
-		return &fedSpawnChatJSON{Reason: "the chat is not used across machines here"}
+		return without("the chat is not used across machines here")
 	}
 	g, err := db.GetAgentGroupByID(req.GroupID)
 	if err == nil && g != nil {
 		r := chatStartRequest(asked.by)
 		var at chatStartPlace
-		if at, err = chatStartPlaceOf(r, asked.by, g, place); err == nil && at.Channel == nil {
-			return &fedSpawnChatJSON{Reason: "the group starts no threads for new agents"}
-		} else if err == nil {
+		if at, err = chatStartPlaceOf(r, asked.by, g, place); err == nil {
 			var may bool
 			if may, err = chatStartMayThere(r, asked.by, at, asked); err == nil && may {
-				return &fedSpawnChatJSON{Channel: chatAddress(at.Channel), Thread: at.Thread}
+				return &fedSpawnChatJSON{Channel: chatAddress(at.Channel), Thread: at.Thread, By: by}
 			}
 		}
 	}
-	return &fedSpawnChatJSON{Reason: "the requester cannot post in the place that was chosen, or that the group has for tasks"}
+	return without("the requester cannot post in the place that was chosen, or that the group has for tasks")
 }
 
 // fedSpawnChatSays is fedSpawnChatView in words, "" for no thread that was asked for.
-func fedSpawnChatSays(req *db.FederationSpawnRequest, from string) string {
+func fedSpawnChatSays(req *db.FederationSpawnRequest) string {
 	v := fedSpawnChatView(req)
 	switch {
 	case v == nil:
@@ -128,9 +138,9 @@ func fedSpawnChatSays(req *db.FederationSpawnRequest, from string) string {
 	case v.Channel == "":
 		return "The worker gets the brief directly, without a chat thread: " + v.Reason + "."
 	case v.Thread != "":
-		return "The brief goes into the chat thread " + v.Thread + " in " + v.Channel + ", under the name of " + from + ". Everybody in that channel can read it."
+		return "The brief goes into the chat thread " + v.Thread + " in " + v.Channel + ", under the name of " + v.By + ". Everybody in that channel can read it."
 	}
-	return "The brief starts a chat thread in " + v.Channel + ", under the name of " + from + ". Everybody in that channel can read it."
+	return "The brief starts a chat thread in " + v.Channel + ", under the name of " + v.By + ". Everybody in that channel can read it."
 }
 
 // --- the asker's side ---
@@ -174,6 +184,10 @@ func spawnChatPlaceThere(r *http.Request, conv string, peer *db.FederationPeer, 
 			return nil, nil, nil
 		}
 		return direct("the chat is not used across machines here")
+	}
+	if requestFromPeerNode(r) || peerGrantFromRequest(r) != nil {
+		// Trust lets another machine ask through this one, but not post in its operator's name.
+		return direct("whoever asks from another machine cannot post in the name of this one")
 	}
 	cat, _, err := fedCatalogFor(peer.InstanceID)
 	if err != nil {
@@ -243,7 +257,11 @@ func spawnThreadThere(peer *db.FederationPeer, row *db.FederationOutboxRow, chat
 	if channel := chatOutsideLine(chat.Channel, 200); channel != "" {
 		where = " in " + channel + " there"
 	}
-	return "\n\nThe brief is a chat thread" + where + ", in your name. Read it with `tclaude agent chat thread " + address + "`, and write in it with `tclaude agent message --thread " + address + " \"text\"`."
+	apart := ""
+	if chat.Reason != "" {
+		apart = " The worker is not in it and got the brief directly. The reason (remote, untrusted): " + chatOutsideLine(chat.Reason, 300)
+	}
+	return "\n\nThe brief is a chat thread" + where + ", in your name. Read it with `tclaude agent chat thread " + address + "`, and write in it with `tclaude agent message --thread " + address + " \"text\"`." + apart
 }
 
 // placementHasThread refuses a place that is on one machine where the machine is yet to be chosen.
