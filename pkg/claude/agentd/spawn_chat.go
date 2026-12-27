@@ -306,12 +306,7 @@ func (req *spawnRequest) runsTclaude() harness.Runs {
 	if req.h == nil {
 		return harness.RunsYes
 	}
-	mode := req.harnessBuiltinMode
-	// In tclaude's own sandbox the harness's is not the one that holds.
-	if launched, fail := resolveLaunchHarnessBuiltinMode(req.h, mode, req.body.SandboxImplementation); fail == nil {
-		mode = launched
-	}
-	return req.h.RunsTclaude(mode, req.approvalPolicy, req.toolGovernance)
+	return launchRunsTclaude(req.h, req.harnessBuiltinMode, req.body.SandboxImplementation, req.approvalPolicy, req.toolGovernance)
 }
 
 // boardTaskOfLink is the task on a board of this machine that a task link leads to, "" for none.

@@ -218,7 +218,7 @@ func finishSpawnEnrollment(g *db.AgentGroup, p spawnParams, convID string) *spaw
 	h := harnessForConv(convID)
 	groupName := spawnGroupName(g)
 	contextBody := buildSpawnContextBody(groupName, p.GroupContext, p.ProfileContext, p.InitialMessage, p.Attachments, p.ManagedInstructionsBody)
-	welcomeInSeed := h.NeedsSpawnSeed() && spawnBriefingFitsLaunch(contextBody, spawnInlineMaxChars())
+	welcomeInSeed := h.NeedsSpawnSeed() && spawnBriefingFitsLaunch(contextBody, p.inlineCap(h, contextBody))
 	briefingInlined := contextBody != "" && welcomeInSeed
 	// actorCreated is deliberately dropped here: this path runs post-connect
 	// against a LIVE conversation, so even a partially-failed enrollment must

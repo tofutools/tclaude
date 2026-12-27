@@ -2116,6 +2116,10 @@ func (req *spawnRequest) spawnResponse(p *spawnParams, outcome *spawnOutcome) ma
 	if chat := req.chat.view(); chat != nil {
 		resp["chat"] = chat
 	}
+	if outcome.BriefNote != "" {
+		resp["brief_note"] = outcome.BriefNote
+		resolvedLaunch.Warnings = append(resolvedLaunch.Warnings, outcome.BriefNote)
+	}
 	// FocusMode is only ever non-empty when the caller asked for auto-focus.
 	// "browser" means the dashboard explicitly targeted a web terminal or
 	// openTerminal couldn't pop a native window; in either case the spawn modal

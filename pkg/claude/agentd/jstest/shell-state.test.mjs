@@ -23,6 +23,8 @@ test('shell feedback state replaces and cleans timers and resolves confirmations
   assert.equal(timer.ms, 3000);
   timer.fn();
   assert.equal(state.toast.value.visible, false);
+  state.notify('x'.repeat(121), true);
+  assert.equal([...timers.values()].at(-1).ms, 10000, 'a long message stays longer');
 
   const first = state.confirm({ title: 'One' });
   const second = state.confirm({ title: 'Two', cancelLabel: 'Keep' });

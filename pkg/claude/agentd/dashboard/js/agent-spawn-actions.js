@@ -454,6 +454,8 @@ export function createAgentSpawnActions(dependencies = {}) {
     // terminal covers the page, so there it is not opened.
     async complete(payload, draft, { stay = false } = {}) {
       const label = draft.name || (payload.conv_id ? shortID(payload.conv_id) : 'agent');
+      // One toast holds one message, so what went wrong with the briefing is part of the last.
+      const say = (text, error = false) => notify(payload.brief_note ? `${text}. ${payload.brief_note}` : text, error || !!payload.brief_note);
       const covered = stay && globalThis.document?.documentElement?.dataset?.layout === 'phone';
       if (draft.autoFocus && payload.focus_mode === 'browser' && payload.focus_ws && !covered) {
         const agent = payload.agent_id || payload.conv_id || payload.label || label;
@@ -466,13 +468,13 @@ export function createAgentSpawnActions(dependencies = {}) {
             agent,
             harness: draft.harness || '',
           }, ...(stay ? [{ reveal: false, activate: false }] : []));
-          if (pane) notify(`spawned ${label} → ${draft.group} — opened in Terminals tab`);
-          else notify(`spawned ${label} → ${draft.group} — terminal pane did not open`, true);
+          if (pane) say(`spawned ${label} → ${draft.group} — opened in Terminals tab`);
+          else say(`spawned ${label} → ${draft.group} — terminal pane did not open`, true);
         } catch (cause) {
-          notify(`spawned ${label} → ${draft.group} — terminal pane failed: ${cause?.message || cause}`, true);
+          say(`spawned ${label} → ${draft.group} — terminal pane failed: ${cause?.message || cause}`, true);
         }
       } else {
-        notify(`spawned ${label} → ${draft.group}${draft.autoFocus && !covered ? ' — opening terminal' : ''}`);
+        say(`spawned ${label} → ${draft.group}${draft.autoFocus && !covered ? ' — opening terminal' : ''}`);
       }
       celebrateSlop();
       celebrateWizard();

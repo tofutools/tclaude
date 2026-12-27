@@ -119,7 +119,7 @@ func enrollOrSeedSpawn(g *db.AgentGroup, p *spawnParams, spawnArgs *clcommon.Spa
 		spawnContextBody := buildSpawnContextBody(groupName, p.GroupContext, p.ProfileContext, p.InitialMessage, p.Attachments, p.ManagedInstructionsBody)
 		spawnArgs.InitialPrompt = buildSpawnSeedPrompt(p.Name, p.Role, p.Descr, groupName,
 			p.InitialMessage != "", spawnContextBody, p.WorktreePath, p.WorktreeBranch,
-			resolveSpawnerTitle(p.SpawnedByConv, p.SpawnedByAgent), spawnInlineMaxChars())
+			resolveSpawnerTitle(p.SpawnedByConv, p.SpawnedByAgent), p.inlineCap(spawnHarness, spawnContextBody))
 	}
 	return preConvID, preMsgID, briefingInlined, nil
 }

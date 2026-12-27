@@ -26,7 +26,9 @@ import (
 
 const (
 	tclaudeLayerDarwinProxyLauncherCommand = "tclaude-layer-darwin-proxy-launcher"
-	darwinProxyLaunchSpecEncodingLimit     = 64 << 10
+	// The spec carries the harness's command with the environment and the first prompt, which
+	// may be a whole briefing (agentd's spawnBriefMaxArg). macOS takes about 1 MiB of arguments.
+	darwinProxyLaunchSpecEncodingLimit = 512 << 10
 )
 
 var darwinProxyLauncherPrefix = func() string {
