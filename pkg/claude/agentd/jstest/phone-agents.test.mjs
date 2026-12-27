@@ -926,7 +926,7 @@ test('a sheet that the chat opened with a text closes without a question until s
   const file = new File(['x'], 'a.txt');
   const from = { note: '', onSpawned: null, onStored: () => { stored += 1; }, keeps: true, message: 'Paint', files: [{ id: 1, file, name: 'a.txt', size: 1 }] };
   const form = () => c.querySelector('.phone-sheet form');
-  const open = async () => { await harness.act(() => sheet.openSpawnSheet({ state, group: 'steward', from, fetchImpl, uploadFiles: async () => [], openFull: (...args) => full.push(args) })); await settle(harness); };
+  const open = async (more = {}) => { await harness.act(() => sheet.openSpawnSheet({ state, group: 'steward', from: { ...from, ...more }, fetchImpl, openFull: (...args) => full.push(args) })); await settle(harness); };
   const close = async () => { await harness.act(() => requestClosePhoneSheet()); await settle(harness); };
   await open();
   assert.equal(form().querySelector('textarea').value, 'Paint');
@@ -940,7 +940,7 @@ test('a sheet that the chat opened with a text closes without a question until s
   await harness.act(() => [...form().querySelectorAll('button')].find((b) => /Keep|Go on|Back/.test(b.textContent)).click());
   await harness.act(() => [...form().querySelectorAll('button')].find((b) => /All options/.test(b.textContent)).click());
   assert.deepEqual([full[0][1].from.keeps, full[0][1].name, full[0][1].initialMessage], [false, 'painter', 'Paint']);
-  await open();
+  await open({ files: [] });
   await harness.input(form().querySelector('textarea'), 'Paint it');
   await close();
   assert.ok(form(), 'so is another text');
