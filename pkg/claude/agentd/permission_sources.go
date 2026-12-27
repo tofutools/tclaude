@@ -34,11 +34,11 @@ type permissionSource struct {
 // permissionSourcesFor lists for each slug all that speaks for or against it,
 // highest first. What counts is read off the gate's resolver.
 func permissionSourcesFor(state permissionsState, convID string, ownerImplied ownerImpliedTier) map[string][]permissionSource {
-	defaults := map[string]bool{}
-	for _, slug := range state.Defaults {
-		defaults[slug] = true
-	}
-	src := loadPermSources(convID)
+	return permissionSourcesFrom(state, loadPermSources(convID), convID, ownerImplied)
+}
+
+func permissionSourcesFrom(state permissionsState, src permSources, convID string, ownerImplied ownerImpliedTier) map[string][]permissionSource {
+	defaults := defaultSlugSet(state)
 	out := map[string][]permissionSource{}
 	for _, slug := range candidatePermissionSlugs(state, convID, ownerImplied, src) {
 		if sources := permissionSourcesOf(src, slug, defaults, convID, ownerImplied); len(sources) > 0 {
@@ -46,6 +46,14 @@ func permissionSourcesFor(state permissionsState, convID string, ownerImplied ow
 		}
 	}
 	return out
+}
+
+func defaultSlugSet(state permissionsState) map[string]bool {
+	defaults := map[string]bool{}
+	for _, slug := range state.Defaults {
+		defaults[slug] = true
+	}
+	return defaults
 }
 
 func permissionSourcesOf(src permSources, slug string, defaults map[string]bool, convID string, ownerImplied ownerImpliedTier) []permissionSource {
