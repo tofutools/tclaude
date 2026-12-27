@@ -66,6 +66,9 @@ func resolveChatPost(r *http.Request, by chatCaller, id string) (*db.ChatPost, *
 // findChatPost finds a post by its id, whoever can read it.
 func findChatPost(id string) (*db.ChatPost, *db.ChatChannel, error) {
 	if !db.IsChatPostID(id) {
+		if err := chatOnlyThere(id); err != nil {
+			return nil, nil, err
+		}
 		return nil, nil, &chatRefError{status: http.StatusBadRequest, code: "invalid_arg", message: "which post? Give its id (po_…), as chat history shows it"}
 	}
 	p, err := db.GetChatPost(id)
@@ -175,6 +178,9 @@ func handleChatPost(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	}
 	defer files.finish()
 	if files.token = body.AttachmentToken; !files.check(w, by) {
+		return
+	}
+	if handleChatPostThere(w, r, by, body, files) {
 		return
 	}
 	if sent, ok := sendChatPost(w, r, by, body, files); ok {
@@ -675,6 +681,13 @@ func handleChatPostDelete(w http.ResponseWriter, r *http.Request, by chatCaller)
 func handleChatThread(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	if !r.URL.Query().Has("post") {
 		handleChatThreadList(w, r, by)
+		return
+	}
+	if there, err := chatIsThere(by, r.URL.Query().Get("post")); err != nil {
+		writeChatError(w, err)
+		return
+	} else if there != nil {
+		chatPageThere(w, r, by, there, "thread", "post")
 		return
 	}
 	p, c, err := resolveChatPost(r, by, r.URL.Query().Get("post"))

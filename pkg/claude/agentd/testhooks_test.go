@@ -1,6 +1,7 @@
 package agentd
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"encoding/json"
@@ -12,6 +13,7 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -709,6 +711,30 @@ func PeerChatRoutePatterns() []string {
 // machine checked.
 func PeerAgentViewHandlerForTest(instanceID, agentID, name string, groups ...string) http.Handler {
 	return peerViewHandlerFor(instanceID, &proto.PeerViewAgent{ID: agentID, Name: name, Groups: groups})
+}
+
+// SetChatMachineForTest puts answer behind every linked machine. as is nil for the operator.
+func SetChatMachineForTest(answer func(peer string, as *proto.PeerViewAgent, r *http.Request) *httptest.ResponseRecorder) (restore func()) {
+	was := askChatMachine
+	askChatMachine = func(ctx context.Context, peer *db.FederationPeer, req fedPeerViewRequest) (fedPeerViewReply, error) {
+		r := httptest.NewRequest(req.Method, "http://peer"+req.URI, bytes.NewReader(req.Body))
+		r.Header = req.Header
+		rec := answer(peer.InstanceID, peerViewPrincipalFrom(ctx), r)
+		if rec == nil {
+			return fedPeerViewReply{}, errPeerViewOffline
+		}
+		return fedPeerViewReply{Status: rec.Code, Header: rec.Header(), Body: rec.Body.Bytes()}, nil
+	}
+	return func() { askChatMachine = was }
+}
+
+// FederationPublicKeyForTest is the key behind FederationInstanceIDForTest.
+func FederationPublicKeyForTest() []byte {
+	id, err := federationIdentity()
+	if err != nil {
+		panic(err)
+	}
+	return id.Pub
 }
 
 // SpendInboundMailForTest uses up n of what a linked machine can send agents here in a minute.

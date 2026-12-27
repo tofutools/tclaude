@@ -1,0 +1,362 @@
+package agentd
+
+import (
+	"net/http"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/federation/proto"
+)
+
+// What a linked machine answers is in its own words: "operator" is its operator, and "agt_…" its
+// agent. chatMachineView writes it down anew as it is seen from here, field by field: a field that
+// is not named here is not passed on, and no text or name goes on unchecked.
+
+type chatMachineView struct {
+	machine string
+	ref     string
+	group   chatGroupThere
+	by      chatCaller
+	// ours is this machine's id, "" when it can't be read: then nobody there is one of ours.
+	ours string
+}
+
+func newChatMachineView(g chatGroupThere, by chatCaller) *chatMachineView {
+	v := &chatMachineView{machine: g.peer.InstanceID, ref: chatMachineRef(g.peer), group: g, by: by}
+	if id, err := federationIdentity(); err == nil {
+		v.ours = id.ID()
+	}
+	return v
+}
+
+// chatPageFromThere is a page of a channel or a thread, chatPostedFromThere the answer to a post.
+type chatPageFromThere struct {
+	Channel          chatChannelJSON `json:"channel"`
+	Posts            []chatPostJSON  `json:"posts"`
+	First            *chatPostJSON   `json:"first"`
+	Replies          []chatPostJSON  `json:"replies"`
+	More             bool            `json:"more"`
+	Older            bool            `json:"older"`
+	Newer            bool            `json:"newer"`
+	FirstSeq         int64           `json:"first_seq"`
+	LastSeq          int64           `json:"last_seq"`
+	NextChangedAfter int64           `json:"next_changed_after"`
+}
+
+type chatPostedFromThere struct {
+	ID         string            `json:"id"`
+	Seq        int64             `json:"seq"`
+	Thread     string            `json:"thread"`
+	ChannelID  string            `json:"channel_id"`
+	Name       string            `json:"channel_name"`
+	Kind       string            `json:"kind"`
+	Created    bool              `json:"created"`
+	DeletedAt  string            `json:"deleted_at"`
+	Mentioned  []chatParticipant `json:"mentioned"`
+	Unresolved []string          `json:"unresolved"`
+	Channels   []agent.ChatLink  `json:"channels"`
+	Told       []struct {
+		chatParticipant
+		Why string `json:"why"`
+	} `json:"told"`
+}
+
+func (v *chatMachineView) invalid() error {
+	return &chatRefError{status: http.StatusBadGateway, code: "peer_invalid_response", message: v.ref + " sent an answer that is none"}
+}
+
+func (v *chatMachineView) page(in chatPageFromThere, route string) (map[string]any, error) {
+	channel, ok := v.channel(in.Channel)
+	if !ok {
+		return nil, v.invalid()
+	}
+	out := map[string]any{"channel": channel, "more": in.More, "older": in.Older, "newer": in.Newer, "first_seq": in.FirstSeq, "last_seq": in.LastSeq,
+		"machine": v.ref, "outside": chatOutsideNote(v.ref)}
+	if in.NextChangedAfter != 0 {
+		out["next_changed_after"] = in.NextChangedAfter
+	}
+	if route == "history" {
+		out["posts"], ok = v.posts(in.Posts)
+	} else if in.First == nil {
+		ok = false
+	} else if out["first"], ok = v.post(*in.First); ok {
+		out["replies"], ok = v.posts(in.Replies)
+	}
+	if !ok {
+		return nil, v.invalid()
+	}
+	return out, nil
+}
+
+func (v *chatMachineView) posted(in chatPostedFromThere) (map[string]any, error) {
+	if !db.IsChatPostID(in.ID) || !db.IsChatPostID(in.Thread) || !db.IsChatChannelID(in.ChannelID) {
+		return nil, v.invalid()
+	}
+	told := []map[string]string{}
+	for _, t := range in.Told {
+		who := v.who(t.ID, t.Name)
+		told = append(told, map[string]string{"id": who.ID, "name": who.Name, "why": chatOutsideWord(t.Why)})
+	}
+	out := map[string]any{"id": v.at(in.ID), "seq": in.Seq, "thread": v.at(in.Thread), "channel_id": v.at(in.ChannelID), "kind": chatOutsideWord(in.Kind),
+		"address": v.address(in.ChannelID, in.Kind, v.group.name, in.Name), "channel_name": v.channelName(in.Name), "created": in.Created,
+		"mentioned": v.people(in.Mentioned), "told": told, "machine": v.ref}
+	if len(in.Unresolved) > 0 {
+		words := []string{}
+		for _, word := range in.Unresolved {
+			words = append(words, chatOutsideLine(word, 100))
+		}
+		out["unresolved"] = words
+	}
+	if links := v.links(in.Channels); len(links) > 0 {
+		out["channels"] = links
+	}
+	if at := chatOutsideTime(in.DeletedAt); at != "" {
+		out["deleted_at"] = at
+	}
+	return out, nil
+}
+
+func (v *chatMachineView) at(id string) string { return id + "@" + v.ref }
+
+// postAt is a post's id with its machine, "" for what is no id.
+func (v *chatMachineView) postAt(id string) string {
+	if !db.IsChatPostID(id) {
+		return ""
+	}
+	return v.at(id)
+}
+
+func (v *chatMachineView) channelName(name string) string {
+	if fine, err := db.NormalizeChatChannelName(name); err == nil && fine == name {
+		return name
+	}
+	return proto.SafeName(name, false)
+}
+
+// address is what a command here takes for the channel.
+func (v *chatMachineView) address(id, kind, group, name string) string {
+	if kind == db.ChatMain {
+		name = db.ChatMainName
+	} else if fine, err := db.NormalizeChatChannelName(name); err != nil || fine != name {
+		return v.at(id)
+	}
+	if group == "" || group != chatOutsideLine(group, 200) || strings.Contains(group, "/") {
+		return v.at(id)
+	}
+	return v.at("ch:" + group + "/" + name)
+}
+
+func (v *chatMachineView) channel(c chatChannelJSON) (out chatChannelJSON, ok bool) {
+	if !db.IsChatChannelID(c.ID) || c.Kind != db.ChatMain && c.Kind != db.ChatTopic {
+		return out, false
+	}
+	// The group is the one that was asked for, whatever the answer calls it.
+	group := v.group.name
+	return chatChannelJSON{ID: v.at(c.ID), Address: v.address(c.ID, c.Kind, group, c.Name), Kind: c.Kind, Group: chatOutsideLine(group, 200),
+		Name: v.channelName(c.Name), Descr: chatOutsideLine(c.Descr, 1000), Private: c.Private, ReadOnly: c.ReadOnly, ArchivedAt: chatOutsideTime(c.ArchivedAt),
+		CreatedBy: v.who(c.CreatedBy, "").ID, CreatedAt: chatOutsideTime(c.CreatedAt), LastSeq: c.LastSeq, Version: c.Version, MembersVersion: c.MembersVersion,
+		OpenThreads: max(0, c.OpenThreads), ByLink: v.group.via, Machine: v.ref}, true
+}
+
+func (v *chatMachineView) posts(in []chatPostJSON) ([]chatPostJSON, bool) {
+	out := []chatPostJSON{}
+	for _, p := range in {
+		post, ok := v.post(p)
+		if !ok {
+			return nil, false
+		}
+		out = append(out, post)
+	}
+	return out, true
+}
+
+func (v *chatMachineView) post(p chatPostJSON) (out chatPostJSON, ok bool) {
+	if !db.IsChatPostID(p.ID) || !db.IsChatChannelID(p.ChannelID) {
+		return out, false
+	}
+	author := v.who(p.Author, p.AuthorName)
+	out = chatPostJSON{ID: v.at(p.ID), ChannelID: v.at(p.ChannelID), Seq: p.Seq, Thread: v.postAt(p.Thread), Author: author.ID, AuthorName: author.Name,
+		Body: chatOutsideText(p.Body), LeftOut: max(0, p.LeftOut), Source: chatOutsideWord(p.Source), CreatedAt: chatOutsideTime(p.CreatedAt),
+		EditedAt: chatOutsideTime(p.EditedAt), DeletedAt: chatOutsideTime(p.DeletedAt), Version: p.Version, Mentions: v.people(p.Mentions),
+		Channels: v.links(p.Channels), TaskFor: v.start(p.TaskFor)}
+	for _, f := range p.Files {
+		if f != nil {
+			out.Files = append(out.Files, &dashboardHumanMessageAttachment{Filename: chatOutsideLine(f.Filename, 255), ContentType: chatOutsideLine(f.ContentType, 100), SizeBytes: max(0, f.SizeBytes)})
+		}
+	}
+	if c := p.Choices; c != nil {
+		one := &chatChoicesJSON{Options: []db.ChatOption{}, Multi: c.Multi, Recommend: c.Recommend, Asked: v.who(c.Asked, "").ID, Picked: c.Picked, Answer: v.postAt(c.Answer)}
+		if c.PickedBy != "" {
+			one.PickedBy = v.who(c.PickedBy, "").ID
+		}
+		for _, o := range c.Options {
+			one.Options = append(one.Options, db.ChatOption{Label: chatOutsideLine(o.Label, 500), Descr: chatOutsideLine(o.Descr, 2000)})
+		}
+		out.Choices = one
+	}
+	if k := p.Pick; k != nil {
+		one := &chatPickJSON{Words: chatOutsideText(k.Words)}
+		one.Question, one.Options = v.postAt(k.Question), k.Options
+		for _, label := range k.Labels {
+			one.Labels = append(one.Labels, chatOutsideLine(label, 500))
+		}
+		for _, label := range k.Was {
+			one.Was = append(one.Was, chatOutsideLine(label, 500))
+		}
+		out.Pick = one
+	}
+	if a := p.Asked; a != nil {
+		one := &chatAskedJSON{To: v.who(a.To.ID, a.To.Name), Words: a.Words}
+		if e := a.Ended; e != nil {
+			one.Ended = &chatEndedJSON{By: v.who(e.By.ID, e.By.Name), Why: chatOutsideLine(e.Why, 2000), At: chatOutsideTime(e.At)}
+		}
+		out.Asked = one
+	}
+	for _, r := range p.Reactions {
+		out.Reactions = append(out.Reactions, chatReactionJSON{Emoji: chatOutsideLine(r.Emoji, 20), Count: max(0, r.Count), Who: v.people(r.Who)})
+	}
+	if p.State != nil {
+		if out.State, ok = v.thread(*p.State); !ok {
+			return out, false
+		}
+	}
+	return out, true
+}
+
+func (v *chatMachineView) thread(t chatThreadJSON) (*chatThreadJSON, bool) {
+	if !db.IsChatPostID(t.Thread) {
+		return nil, false
+	}
+	out := &chatThreadJSON{Thread: v.at(t.Thread), Name: chatOutsideLine(t.Name, 300), Replies: max(0, t.Replies), LastSeq: t.LastSeq, LastAt: chatOutsideTime(t.LastAt),
+		Done: t.Done, UpdatedAt: chatOutsideTime(t.UpdatedAt), Version: t.Version, Start: v.start(t.Start)}
+	if t.UpdatedBy != "" {
+		out.UpdatedBy = v.who(t.UpdatedBy, "").ID
+	}
+	if t.WaitsFor != nil {
+		who := v.who(t.WaitsFor.ID, t.WaitsFor.Name)
+		out.WaitsFor = &who
+	}
+	if p := t.Proposed; p != nil {
+		out.Proposed = &chatProposalJSON{By: v.who(p.By.ID, p.By.Name), To: v.who(p.To.ID, p.To.Name), Post: v.postAt(p.Post), At: chatOutsideTime(p.At)}
+	}
+	for _, one := range t.Tasks {
+		if task := v.task(one); task != nil {
+			out.Tasks = append(out.Tasks, task)
+		}
+	}
+	return out, true
+}
+
+func (v *chatMachineView) start(s *chatStartJSON) *chatStartJSON {
+	if s == nil {
+		return nil
+	}
+	return &chatStartJSON{chatParticipant: v.who(s.ID, s.Name), State: chatOutsideWord(s.State)}
+}
+
+var chatTaskThere = regexp.MustCompile(`^tk_[0-9a-f]{8,32}$`)
+
+// task is a board task of a thread. An agent has only its id: the other machine tells no more.
+func (v *chatMachineView) task(one any) any {
+	in, _ := one.(map[string]any)
+	word := func(name string) string { s, _ := in[name].(string); return s }
+	if !chatTaskThere.MatchString(word("id")) {
+		return nil
+	}
+	id := v.at(word("id"))
+	if !v.by.operator() || in["hidden"] == true || word("title") == "" {
+		return map[string]any{"id": id, "hidden": true}
+	}
+	return chatTaskJSON{ID: id, Group: chatOutsideLine(word("group"), 200), Title: chatOutsideLine(word("title"), 500), Stage: chatOutsideWord(word("stage")),
+		StageName: chatOutsideLine(word("stage_name"), 100), Status: chatOutsideWord(word("status"))}
+}
+
+// links are the channels that a post names with "#".
+func (v *chatMachineView) links(in []agent.ChatLink) []agent.ChatLink {
+	var out []agent.ChatLink
+	for _, l := range in {
+		if !db.IsChatChannelID(l.ID) || l.Kind != db.ChatMain && l.Kind != db.ChatTopic {
+			continue
+		}
+		out = append(out, agent.ChatLink{Text: chatOutsideLine(l.Text, 300), ID: v.at(l.ID), Address: v.address(l.ID, l.Kind, l.Group, l.Name),
+			Name: v.channelName(l.Name), Group: chatOutsideLine(l.Group, 200), Kind: l.Kind})
+	}
+	return out
+}
+
+func (v *chatMachineView) people(in []chatParticipant) []chatParticipant {
+	var out []chatParticipant
+	for _, one := range in {
+		out = append(out, v.who(one.ID, one.Name))
+	}
+	return out
+}
+
+// who is a participant as the machine wrote them, seen from here. The bare id "operator" never
+// comes out of it, not even for this machine's own operator: only the other machine says that
+// they wrote it, and an agent takes their word as an instruction.
+func (v *chatMachineView) who(id, name string) chatParticipant {
+	somebody := chatParticipant{ID: "somebody@" + v.ref, Name: "somebody@" + v.ref}
+	switch {
+	case id == "":
+		return chatParticipant{}
+	case id == db.ChatEveryone:
+		return chatParticipant{ID: id, Name: id}
+	case id == db.ChatOperator:
+		return chatParticipant{ID: v.at(db.ChatOperator), Name: agent.ElsewhereName(db.ChatElsewhere{Machine: v.machine}, "")}
+	case strings.HasPrefix(id, db.AgentIDPrefix):
+		e, ok := db.ParseChatElsewhere(db.ChatElsewhere{Machine: v.machine, Agent: id}.String())
+		if !ok {
+			return somebody
+		}
+		return chatParticipant{ID: v.at(id), Name: agent.ElsewhereName(e, name)}
+	}
+	e, ok := db.ParseChatElsewhere(id)
+	switch {
+	case !ok:
+		return somebody
+	case e.Machine == v.ours && e.Agent != "":
+		return chatParticipant{ID: e.Agent, Name: chatParticipantName(e.Agent)}
+	case e.Machine == v.ours && v.by.operator():
+		return chatParticipant{ID: id, Name: "you"}
+	case e.Machine == v.ours:
+		return chatParticipant{ID: id, Name: "the operator of this machine, says " + v.ref}
+	case e.Agent == "":
+		return chatParticipant{ID: db.ChatOperator + "@" + e.Machine, Name: agent.ElsewhereName(e, "")}
+	}
+	// One of a third machine comes with the name that this one has for it.
+	name, _, _ = strings.Cut(name, "@")
+	return chatParticipant{ID: e.Agent + "@" + e.Machine, Name: agent.ElsewhereName(e, name)}
+}
+
+// chatOutsideText is a text from another machine without what moves a cursor or turns the reading
+// direction around.
+func chatOutsideText(s string) string { return proto.StripControls(strings.ToValidUTF8(s, "")) }
+
+// chatOutsideLine is chatOutsideText on one line, of limit characters at most.
+func chatOutsideLine(s string, limit int) string {
+	s = strings.Join(strings.Fields(chatOutsideText(s)), " ")
+	if runes := []rune(s); len(runes) > limit {
+		return string(runes[:limit])
+	}
+	return s
+}
+
+// chatOutsideWord is a word of tclaude's own, such as a state.
+func chatOutsideWord(s string) string {
+	if s == "" {
+		return ""
+	}
+	return proto.SafeName(s, false)
+}
+
+func chatOutsideTime(s string) string {
+	at, err := time.Parse(time.RFC3339, s)
+	if err != nil {
+		return ""
+	}
+	return rfc3339(at)
+}
