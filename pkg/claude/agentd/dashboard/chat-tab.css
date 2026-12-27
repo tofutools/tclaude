@@ -153,7 +153,7 @@ span.chat-tree-fold { cursor: default; }
 .chat-head-slim { display: none; }
 @container (max-width: 460px) { .chat-head-wide { display: none; } .chat-head-slim { display: inline; } }
 @container (max-width: 560px) {
-  .chat-facts:has(~ .chat-news-group), .chat-thread-news-where, .chat-threads-button span { display: none; }
+  .chat-facts:has(~ .chat-news-group), .chat-thread-news-where, .chat-threads-button span, .chat-head:has(.chat-news-group) .chat-filter-word { display: none; }
 }
 .chat-tab .chat-threads-button { margin-left: auto; }
 .chat-post-title { color: var(--ui-text-strong); font-weight: 600; }

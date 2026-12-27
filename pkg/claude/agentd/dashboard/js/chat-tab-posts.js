@@ -595,7 +595,7 @@ export function PostList({ feed, label, since = '', before = null, empty = null,
     // The thread made the channel narrower: first all is where it was.
     keep();
     if (isInView(boxRef.current, openThread) || (place.current.atEnd && opening.inView)) return;
-    elsewhere();
+    stopGoing(); // a thread that is being fetched (goTo) is still gone to
     begun.current = true;
     atPost.current = openThread;
     atDay.current = false;
