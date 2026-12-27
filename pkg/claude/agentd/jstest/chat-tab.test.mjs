@@ -869,7 +869,7 @@ async function choosing(t, { choices, fail = '', wait = 3000 }) {
   const trouble = { text: fail };
   const told = [];
   const picks = createPicks({
-    pick: async (what) => { sent.push(what); if (trouble.text) throw new Error(trouble.text); return { id: 'po_b', seq: 9, version: 8 }; }, wait: () => wait, uuid: () => `key-${sent.length}`, notify: (text) => told.push(text),
+    pick: async (what) => { sent.push(what); if (trouble.text) throw new Error(trouble.text); return { id: 'po_b', seq: 9 }; }, wait: () => wait, uuid: () => `key-${sent.length}`, notify: (text) => told.push(text),
     timers: { setTimeout: (run) => { due.push(run); return due.length; }, clearTimeout: (id) => { due[id - 1] = null; } },
   });
   const post = harness.signals.signal({ id: 'po_q', version: 5, choices: { options: [{ label: 'Blue', description: 'as now' }, { label: 'Green' }], recommend: 2, can_pick: true, ...choices } });
@@ -940,10 +940,20 @@ test('a pick stands in its thread at once, until the real answer is there', asyn
   await mounted.unmount();
 });
 
+test('the operator is @you in a post, and @operator in what is copied from it', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { PostText } = await harness.importDashboardModule('js/chat-tab-posts.js');
+  const { container, unmount } = await harness.mount(harness.html`<${PostText} post=${{ id: 'po_1', body: '@operator and @bob', mentions: [{ id: 'operator', name: 'operator' }, { id: 'agt_b', name: 'bob' }] }} />`);
+  const [you, bob] = container.querySelectorAll('.chat-mention');
+  assert.deepEqual([you.querySelector('[data-you]').dataset.you, you.textContent, you.title, you.getAttribute('aria-label')], ['@you', '@operator', '@operator', '@you']);
+  assert.deepEqual([bob.textContent, bob.querySelector('[data-you]')], ['@bob', null]);
+  await unmount();
+});
+
 test('from the click on a thread does not wait for the operator, until it failed', async (t) => {
   const { harness, picks, post, trouble, click, later, mounted } = await choosing(t, {});
   const { withPicks } = await harness.importDashboardModule('js/chat-tab-choices.js');
-  const thread = { version: 5, waits_for: { id: 'operator', name: 'operator' } };
+  const thread = { last_seq: 5, waits_for: { id: 'operator', name: 'operator' } };
   const waits = (state = thread, id = post.value.id) => !!withPicks(state, id, picks).waits_for;
   assert.equal(waits(), true);
   await click('Blue');
@@ -953,7 +963,10 @@ test('from the click on a thread does not wait for the operator, until it failed
   await click('Blue');
   await later();
   assert.equal(waits(), false, 'sent, and the thread not read again yet');
-  assert.equal(waits({ ...thread, version: 9 }), true, 'asked again since');
+  assert.equal(waits({ ...thread, last_seq: 10 }), true, 'asked again since');
+  await harness.act(() => picks.choose({ id: 'po_old', thread: 'po_q', version: 1, author: 'operator', question: { can_end: true } }, []));
+  assert.equal(waits({ ...thread, last_seq: 10 }), true, 'an older question withdrawn: the newer one still waits');
+  await harness.act(() => picks.undo('po_old'));
   trouble.text = 'no';
   await click('Green');
   await later();

@@ -6,7 +6,7 @@
 import { Component, h } from 'preact';
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
-import { authorLook, authorName, cardFor, clockTime, dayLabel, firstNew, mentionParts, nameCard, noticeSources, OPERATOR, postNotes, postShort, startNote, threadStatus, timeline, unreadOf, waitsForYou, withOpen, wordsOf } from './chat-tab-model.js';
+import { asYou, authorLook, authorName, cardFor, clockTime, dayLabel, firstNew, mentionParts, nameCard, noticeSources, OPERATOR, postNotes, postShort, startNote, threadStatus, timeline, unreadOf, waitsForYou, withOpen, wordsOf } from './chat-tab-model.js';
 import { Face, operatorName, OperatorMark, StatusSign } from './faces.js';
 import { ChannelNames } from './chat-tab-names.js';
 import { Signs } from './chat-tab-owner.js';
@@ -308,7 +308,7 @@ function Anchor({ post, shown, domRef, onClick }) {
   const { name, text, more } = useMemo(() => postShort(post), [post]);
   return html`<button data-ui-exempt type="button" ref=${domRef} class="chat-anchor" data-post=${post.id} data-shown=${shown ? '' : null} title="To the first post" onClick=${onClick}>
     <span class="chat-anchor-head"><strong>${authorName(post)}</strong> <time datetime=${post.created_at}>${clockTime(post.created_at)}</time>${more && html` <small>${more}</small>`}</span>
-    ${(name || text) && html`<span class="chat-anchor-text">${name && html`<strong>${name}</strong>${'\n'}`}<${ChannelNames} text=${text} channels=${post.channels} row /></span>`}
+    ${(name || text) && html`<span class="chat-anchor-text">${name && html`<strong>${name}</strong>${'\n'}`}<${ChannelNames} text=${asYou(text, post.mentions)} channels=${post.channels} row /></span>`}
   </button>`;
 }
 

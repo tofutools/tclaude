@@ -45,13 +45,13 @@ export function createPicks({ pick, end = null, notify = () => {}, wait = () => 
       const key = before?.state === 'failed' && !isOver(post, before) && `${before.options}` === `${options}` ? before.key : uuid();
       // Who asked withdraws it without a post.
       const quiet = !options.length && post.author === OPERATOR;
-      const entry = { thread: post.thread || post.id, text: options.length ? textOf(post, options) : 'Not relevant any more.', quiet, at: new Date().toISOString(), options, version: post.version, key };
+      const entry = { thread: post.thread || post.id, text: options.length ? textOf(post, options) : 'Not relevant any more.', quiet, answers: !!options.length || !!post.choices?.can_pick, at: new Date().toISOString(), options, version: post.version, key };
       const send = async (keepalive = false) => {
         stop(post.id);
         put(post.id, { ...entry, state: 'sending' });
         try {
           const answer = await (options.length ? pick({ thread: entry.thread, question: post.id, pick: options, key, keepalive }) : end({ question: post.id, end: true, key, keepalive }));
-          put(post.id, { ...entry, state: 'sent', seq: answer?.seq || 0, came: answer?.version || 0 });
+          put(post.id, { ...entry, state: 'sent', seq: answer?.seq || 0 });
         } catch (error) {
           put(post.id, { ...entry, state: 'failed', error: error.message });
           notify(!options.length ? `The question was not ended: ${error.message}` : `Your pick “${options.map((number) => post.choices.options[number - 1]?.label).join(', ')}” was not confirmed: ${error.message}`, true);
@@ -82,11 +82,12 @@ function textOf(post, options) {
 const isOver = (post, entry) => ['sent', 'failed'].includes(entry.state) && post.version > entry.version;
 
 // withPicks is a thread's state after what was clicked in it: from the click on it does not wait
-// for the operator, until the daemon's own state has the answer, or it failed.
+// for the operator, until the daemon's own state has the answer, or it failed. An older question
+// that is ended there (not answers) changes nothing: the newest one is what it waits with.
 export function withPicks(thread, id, picks) {
   if (!waitsForYou(thread)) return thread;
-  const answered = Object.values(picks?.picks.value || {}).some((entry) => entry.thread === id
-    && (['waits', 'sending'].includes(entry.state) || (entry.state === 'sent' && thread.version < entry.came)));
+  const answered = Object.values(picks?.picks.value || {}).some((entry) => entry.thread === id && entry.answers
+    && (['waits', 'sending'].includes(entry.state) || (entry.state === 'sent' && (thread.last_seq || 0) < entry.seq)));
   return answered ? { ...thread, waits_for: null } : thread;
 }
 
