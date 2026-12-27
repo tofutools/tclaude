@@ -210,8 +210,10 @@ func TestSteward_TheRoleSaysSteward(t *testing.T) {
 	rec := testharness.Serve(s.dash, testharness.JSONRequest(t, http.MethodGet, "/api/snapshot", nil))
 	assert.Contains(t, rec.Body.String(), `"descr":"Steward of this machine"`)
 	assert.NotContains(t, rec.Body.String(), marker)
+	require.NoError(t, db.GrantAgentPermission(handoverWorker, agentd.PermSelfIntrospect, "test"))
 	rec = testharness.Serve(s.f.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodGet, "/v1/whoami/full", nil), handoverWorker))
-	assert.Equal(t, http.StatusOK, rec.Code)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "Steward of this machine")
 	assert.NotContains(t, rec.Body.String(), marker)
 
 	// One from before is renamed when the daemon starts; a role that somebody wrote stays.
