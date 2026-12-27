@@ -129,8 +129,7 @@ func handlePeerChatFiles(w http.ResponseWriter, r *http.Request, by chatCaller, 
 	}
 	// Until the answer is on its way, which is after this returns.
 	context.AfterFunc(r.Context(), done)
-	out.Data = make([]byte, length)
-	if _, err := f.ReadAt(out.Data, offset); err != nil && !errors.Is(err, io.EOF) {
+	if out.Data, err = io.ReadAll(io.NewSectionReader(f, offset, length)); err != nil {
 		writeError(w, http.StatusInternalServerError, "io", "the file can't be read")
 		return
 	}
